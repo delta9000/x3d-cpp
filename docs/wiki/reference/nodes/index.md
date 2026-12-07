@@ -15,8 +15,8 @@ Each component page lists its nodes; each node page gives the field table the bi
 |---|---|
 | Nodes | 267 in 37 components |
 | Nodes with a scene | 267 |
-| Open or deferred findings | 3 major, 11 minor, 5 low (2 deferred) |
-| Fixed or closed findings | 433 |
+| Open or deferred findings | 3 major, 10 minor, 4 low (2 deferred) |
+| Fixed or closed findings | 435 |
 
 ## Components
 
@@ -38,11 +38,11 @@ Each component page lists its nodes; each node page gives the field table the bi
 | [HAnim](HAnim/index.md) | 1,2 | 7 | 3✓ 4◑ | 7 | 39/125 | — | — | 2 low | Full |
 | [Interpolation](Interpolation/index.md) | 1,2,3,4,5 | 13 | 13✓ | 13 | 32/75 | — | 13✓ | — | Inter, Iact, Imm, Full |
 | [KeyDeviceSensor](KeyDeviceSensor/index.md) | 1,2 | 2 | 2✓ | 2 | 15/18 | — | 2✓ | — | Iact, Imm, Full |
-| [Layering](Layering/index.md) | 1 | 3 | 3◑ | 3 | 13/21 | — | — | 1 maj, 2 low | Full |
-| [Layout](Layout/index.md) | 1,2 | 5 | 1✓ 4◑ | 5 | 25/43 | — | — | 3 low | Full |
+| [Layering](Layering/index.md) | 1 | 3 | 3◑ | 3 | 13/21 | — | — | 1 maj, 1 low | Full |
+| [Layout](Layout/index.md) | 1,2 | 5 | 1✓ 4◑ | 5 | 25/43 | — | — | 2 low | Full |
 | [Lighting](Lighting/index.md) | 1,2 | 4 | 4✓ | 4 | 36/47 | — | — | — | Inter, Iact, Imm, Full |
 | [NURBS](NURBS/index.md) | 1,2,3,4 | 13 | 12✓ 1◑ | 13 | 15/107 | 5/5 | — | 1 min | Full |
-| [Navigation](Navigation/index.md) | 1,2,3 | 7 | 3✓ 4◑ | 7 | 20/83 | — | 3✓ 1◑ | 1 min, 1 low | Inter, Iact, Imm, Full |
+| [Navigation](Navigation/index.md) | 1,2,3 | 7 | 4✓ 3◑ | 7 | 20/83 | — | 3✓ 1◑ | 1 low | Inter, Iact, Imm, Full |
 | [Networking](Networking/index.md) | 2,3,4 | 4 | 1✓ 3◑ | 4 | 20/42 | 0/1 | 1✓ | 1 min, 1 low | Iact, Imm, Full |
 | [ParticleSystems](ParticleSystems/index.md) | 1,2 | 10 | 9✓ 1◑ | 10 | 56/86 | — | — | 1 low | Full |
 | [Picking](Picking/index.md) | 1,2,3 | 5 | 4✓ 1◑ | 5 | 15/59 | — | 4✓ | 1 low | Full |

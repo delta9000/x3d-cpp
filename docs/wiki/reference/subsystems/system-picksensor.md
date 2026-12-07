@@ -1,6 +1,6 @@
 ---
 title: Pick sensors
-summary: The §38 Picking component — Line, Point, Primitive and Volume pick sensors tested against their pickTarget shapes each tick, with PickableGroup filtering.
+summary: The §38 Picking component — Line, Point, Primitive and Volume pick sensors tested against their pickTarget shapes each tick, with PickableGroup and layer filtering.
 tags: [subsystem, sensors, picking]
 updated: 2026-12-03
 related:
@@ -26,7 +26,7 @@ sensor or a target (by ROUTE, script or host write) is enough.
 
 | File | Role |
 |---|---|
-| `runtime/events/PickSensorSystem.hpp` | The System: target placement, PickableGroup filtering, the four sensors' tests, sort order and outputs |
+| `runtime/events/PickSensorSystem.hpp` | The System: target placement, PickableGroup and layer filtering, the four sensors' tests, sort order and outputs |
 | `runtime/scene/ConvexOverlap.hpp` | `convex::Volume` (sphere, box, cylinder, cone, convex hull under an affine matrix), GJK `intersects()`, `contains()` |
 | `runtime/scene/PickSystem.hpp` | `intersectGeometryHit()`: the analytic narrow phase with normal and texture coordinate |
 | `runtime/events/X3DSceneBridge.cpp` | Registers the System in `attachStandardRuntime` |
@@ -43,8 +43,8 @@ sensor or a target (by ROUTE, script or host write) is enough.
 | Inline | A hit inside an Inline reports the Inline (§38.2.3) |
 | ParticleSystem | Tested as its live QUAD, TRIANGLE or GEOMETRY particles from the previous tick and reported as the ParticleSystem; POINT, LINE and SPRITE particles cannot be picked (§40.2.5; see [Particle systems](particles.md)) |
 | Rendering | `pickTarget` and `pickingGeometry` are not drawn under the sensor; a target is drawn where the scene places it |
-| `pickable` | A PickableGroup with `pickable` FALSE, above or inside the target, removes its subtree |
-| `objectType` | Every PickableGroup on the path must match the sensor. A shape outside any PickableGroup is `"ALL"`. `"NONE"` on either side matches nothing; `"ALL"` on either side matches everything |
+| `pickable` | A PickableGroup with `pickable` FALSE, above or inside the target, removes its subtree; a Layer or LayoutLayer with `pickable` FALSE removes its targets (§35.3.1) |
+| `objectType` | Every PickableGroup on the path, and the Layer or LayoutLayer that holds it, must match the sensor. A shape outside any PickableGroup in a layer of `"ALL"` is `"ALL"`. `"NONE"` on either side matches nothing; `"ALL"` on either side matches everything |
 | `matchCriterion` | Against each group's labels: `MATCH_ANY` one shared label, `MATCH_EVERY` all the sensor's labels, `MATCH_ONLY_ONE` exactly one shared label |
 
 ### Tests
@@ -81,7 +81,7 @@ Each output is posted when its value changes. Disabling a sensor posts
 | Test | Covers |
 |---|---|
 | `runtime/events/tests/pick_sensor_test.cpp` | LinePickSensor wiring, `enabled`, sensor `objectType` NONE |
-| `runtime/events/tests/pick_sensor_component_test.cpp` | Every sensor in GEOMETRY and BOUNDS, sortOrder, PickableGroup rules, nested sensors, frames, scaled volumes, an interpolated target |
+| `runtime/events/tests/pick_sensor_component_test.cpp` | Every sensor in GEOMETRY and BOUNDS, sortOrder, PickableGroup and layer rules, nested sensors, frames, scaled volumes, an interpolated target |
 
 ## Related
 

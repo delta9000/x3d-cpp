@@ -1,7 +1,7 @@
 // pick_sensor_component_test.cpp — the §38 Picking component end to end:
 // scenes parsed from X3D, the standard runtime attached, sensors read back.
 // Covers each pick sensor's GEOMETRY and BOUNDS tests, sortOrder, the
-// PickableGroup objectType / matchCriterion / pickable rules, nested sensors,
+// PickableGroup and layer objectType / matchCriterion / pickable rules, nested sensors,
 // outputs in the sensor's frame, and a target animated through a ROUTE.
 
 #include "doctest/doctest.h"
@@ -204,6 +204,30 @@ TEST_CASE("a PickableGroup above the target applies, and pickable=false hides it
   CHECK_FALSE(w.as<LinePickSensor>("Water")->getIsActive());
   CHECK(w.as<LinePickSensor>("Ground")->getIsActive());
   CHECK_FALSE(w.as<LinePickSensor>("Hidden")->getIsActive());
+}
+
+TEST_CASE("a Layer's and a LayoutLayer's objectType and pickable filter the pick sensors in it") {
+  // §35.3.1: a layer's objectType labels classify it for pick sensors, as a
+  // PickableGroup's do, and a layer with pickable FALSE takes no part in picking.
+  auto active = [](const std::string &layer, const std::string &layerTypes,
+                   const std::string &sensorTypes, const std::string &pickable = "true") {
+    World w("<LayerSet order='1'><" + layer + " objectType='" + layerTypes + "' pickable='" +
+            pickable + "'>"
+            "<Transform DEF='T'><Shape><Box size='2 2 2'/></Shape></Transform>"
+            "<LinePickSensor DEF='S' objectType='" + sensorTypes + "'>" + segment(0) +
+            "<Transform USE='T' containerField='pickTarget'/></LinePickSensor>"
+            "</" + layer + "></LayerSet>");
+    w.ctx.tick(1.0);
+    return w.as<LinePickSensor>("S")->getIsActive();
+  };
+  for (const std::string layer : {"Layer", "LayoutLayer"}) {
+    CAPTURE(layer);
+    CHECK(active(layer, "\"ALL\"", "\"WATER\""));
+    CHECK(active(layer, "\"WATER\"", "\"WATER\""));
+    CHECK_FALSE(active(layer, "\"TERRAIN\"", "\"WATER\""));
+    CHECK_FALSE(active(layer, "\"NONE\"", "\"ALL\""));
+    CHECK_FALSE(active(layer, "\"ALL\"", "\"ALL\"", "false"));
+  }
 }
 
 TEST_CASE("a nested pick sensor's targets are not an outer sensor's candidates") {

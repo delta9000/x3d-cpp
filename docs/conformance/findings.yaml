@@ -4417,20 +4417,21 @@
 
 - id: VPGROUP-FIELDS
   nodes: [ViewpointGroup]
-  clause: "23.4.8"
+  clause: "23.4.7"
   severity: minor
-  status: open
+  status: closed
   fields: [ViewpointGroup.center, ViewpointGroup.size, ViewpointGroup.displayed, ViewpointGroup.retainUserOffsets, ViewpointGroup.description]
-  summary: "ViewpointGroup is only traversed: its proximity region (center, size), displayed and retainUserOffsets are not read, so the viewpoint list never hides or groups its viewpoints."
-  note: "Only unit conversion of center and size names the node."
+  summary: "ViewpointGroup was only traversed: its proximity region (center, size), displayed and retainUserOffsets were not read, so the viewpoint list never hid or grouped its viewpoints."
+  note: "X3DExecutionContext::viewpoints() gives each viewpoint its enclosing groups (description, displayed, retainUserOffsets, inRange: the viewer of the group's layer inside center ± size/2 in the group's frame, or size 0 0 0) and usable / listed; viewpointGroupsOf() and the C ABI's x3d_session_viewpoint_group carry the same. The standard leaves three readings to the runtime: a group's retainUserOffsets TRUE keeps the stored offset of every viewpoint in it on bind, as the viewpoint's own field does; x3d_session_bind_viewpoint refuses a viewpoint whose group is out of range, while set_bind events still bind it; a ViewpointGroup may nest (the UOM allows it, the prose names only X3DViewpointNode children). Tested in camera_feed_test, viewpoint_bind_test and c_api_doctest."
 
 - id: PICK-LAYER-OBJECTTYPE
   nodes: [Layer, LayoutLayer]
-  clause: "35.4.1"
+  clause: "35.3.1, 38.3.2"
   severity: low
-  status: open
+  status: closed
   fields: [Layer.objectType, LayoutLayer.objectType]
-  summary: "Layer and LayoutLayer objectType are not used: pick sensors filter by PickableGroup objectType only."
+  summary: "Layer and LayoutLayer objectType were not used: pick sensors filtered by PickableGroup objectType only."
+  note: "PickSensorSystem treats a Layer or LayoutLayer above a target as it treats a PickableGroup: its objectType is matched against the sensor's under matchCriterion, and pickable FALSE removes its targets (35.3.1 gives objectType no prose, so it takes PickableGroup's meaning). Tested in pick_sensor_component_test."
 
 - id: TEXT-FONT-LANGUAGE
   nodes: [FontStyle, ScreenFontStyle]

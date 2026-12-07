@@ -19,4 +19,4 @@ Levels 1, 2, 3 · profiles: Interchange, Interactive, Immersive, Full. Status co
 | [NavigationInfo](NavigationInfo.md) | 1 | ✓ | — | ✓ | 4 | 5/12 | — |
 | [OrthoViewpoint](OrthoViewpoint.md) | 3 | ✓ | — | ✓ | 1 | 2/15 | — |
 | [Viewpoint](Viewpoint.md) | 1 | ✓ | — | ✓ | 9 | 9/15 | — |
-| [ViewpointGroup](ViewpointGroup.md) | 3 | ◑ | — | — | 1 | 1/7 | VPGROUP-FIELDS |
+| [ViewpointGroup](ViewpointGroup.md) | 3 | ✓ | — | — | 1 | 1/7 | — |

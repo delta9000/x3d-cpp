@@ -34,7 +34,7 @@ In scenes counts the scenes that read or send the field. Notes name the errata a
 | `children` | MFNode | inputOutput |  |  | 3.2 | — |  |
 | `layout` | SFNode | inputOutput | `NULL` |  | 3.2 | — |  |
 | `metadata` | SFNode | inputOutput | `NULL` |  | 3.2 | — |  |
-| `objectType` | MFString | inputOutput | `"ALL"` |  | 4.0 | 1 | **Gap:** PICK-LAYER-OBJECTTYPE (open) |
+| `objectType` | MFString | inputOutput | `"ALL"` |  | 4.0 | 1 | PICK-LAYER-OBJECTTYPE (closed) |
 | `pickable` | SFBool | inputOutput | `true` |  | 4.0 | 1 |  |
 | `removeChildren` | MFNode | inputOnly |  |  | 3.2 | — |  |
 | `viewport` | SFNode | inputOutput | `NULL` |  | 3.2 | — |  |
@@ -44,9 +44,8 @@ In scenes counts the scenes that read or send the field. Notes name the errata a
 
 - **LAY-ORDINAL-BASE** [major/open · deviation] (35.4.2): Layer ordinals follow the X3D 3.3 numbering (1 is the first layers entry, 0 the content outside the LayerSet); the 4.0 text of 35.4.2 starts ordinals at 0 for the first entry.
     - ISO/IEC 19775-1:2013 35.4.2 says ordinals start with the numeral 1, the 2023 edition and the 4.1 draft say 0, and both say nodes outside a layer are the first nodes in layer 0. Under the 4.0 wording the default order [0] draws the first layer together with the loose nodes; the runtime draws only the loose nodes and needs order "0 1" for the same picture, as X\_ITE does (LAY-ORDINALS). Scenes written to the 4.0 wording therefore show one layer less or a different one. Kept deliberately (2026-12-03): the runtime stays with the 2013 numbering that X\_ITE and existing content use. Held by tests/scenes/Layering/layer, Layering/layer-set, Layout/layout-group, Layout/layout-layer and Layout/hidden-hierarchy-accepts-three-dimensional-content.
-- **PICK-LAYER-OBJECTTYPE** [low/open] (35.4.1): Layer and LayoutLayer objectType are not used: pick sensors filter by PickableGroup objectType only.
 
-??? note "Fixed and closed findings (6)"
+??? note "Fixed and closed findings (7)"
 
     - **LAY-PICK-HIDDEN** [major/fixed] (35.4.2): A layer with visible FALSE took no part in picking; 35.4.2 says picking by the pickable field occurs even if the layer is not visible.
     - **PROTO-EMPTY-OVERRIDE-WRITE** [major/fixed] (ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10): JSON and Classic writers retain explicit NULL and empty MFNode prototype overrides.
@@ -54,6 +53,7 @@ In scenes counts the scenes that read or send the field. Notes name the errata a
     - **REQ-LAYOUT** [major/fixed] (36.2; 36.4.1-36.4.5): Layout rectangles and screen-relative transforms are absent; ScreenFontStyle.pointSize is treated as a world-space size.
     - **ROUTE-IO-ALIAS** [major/fixed] (4.4.2.2, 4.4.8.2): Document ROUTEs using set\_zzz / zzz\_changed aliases of an inputOutput field were rejected.
     - **META-EXTENDED-ATTRIBUTES-WRITE** [minor/fixed] (ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2): JSON writer retains dir, lang, scheme, and http-equiv metadata attributes.
+    - **PICK-LAYER-OBJECTTYPE** [low/closed] (35.3.1, 38.3.2): Layer and LayoutLayer objectType were not used: pick sensors filtered by PickableGroup objectType only.
 
 ## Scenes
 

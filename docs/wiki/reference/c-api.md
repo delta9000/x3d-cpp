@@ -167,7 +167,8 @@ apply on the next tick.
 | `x3d_session_set_nav_mode` | Overrides `NavigationInfo.type`; `X3D_NAV_SCENE` restores it. |
 | `x3d_session_navigation` | The mode the last tick used, the modes the bound NavigationInfo offers (bit `1 << mode`), `speed`, `avatar_size`, `visibility_limit`, the bound viewpoint's `near_distance` and `far_distance` (-1 when not authored) and its index in the viewpoint list. |
 | `x3d_session_viewpoint_count`, `x3d_session_viewpoint` | The scene's viewpoints in document order: node, description, type name and whether it is bound. Every viewpoint call walks the current scene, so an index always names the same viewpoint in all of them. |
-| `x3d_session_bind_viewpoint` | Queues `set_bind` TRUE on a viewpoint by index. |
+| `x3d_session_viewpoint_group_count`, `x3d_session_viewpoint_group` | The ViewpointGroups enclosing a viewpoint, outermost first (§23.4.7): node, description, `displayed`, `in_range` (size 0 0 0, or the last tick's viewer inside `center` ± `size`/2) and `retain_user_offsets`. A viewpoint is usable when every group is in range, and belongs in the list when it is usable and every group is displayed. |
+| `x3d_session_bind_viewpoint` | Queues `set_bind` TRUE on a viewpoint by index. `X3D_ERR_ARGUMENT` when an enclosing ViewpointGroup is out of range. |
 
 An Anchor whose url is a fragment binds that viewpoint in the runtime. Any
 other url reaches `anchor_handler` during the tick with the authored urls,

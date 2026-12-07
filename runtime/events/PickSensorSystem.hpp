@@ -5,8 +5,9 @@
 // walked once per tick to place every target instance (a DEF/USE target is
 // tested at every place it appears) and to collect the PickableGroups above
 // it; then each sensor:
-//   - filters candidate shapes by PickableGroup `pickable` and `objectType`
-//     against its own `objectType` under `matchCriterion` (§38.3.1, §38.3.2);
+//   - filters candidate shapes by the `pickable` and `objectType` of the
+//     PickableGroups and the Layer or LayoutLayer above them (§35.3.1) against
+//     its own `objectType` under `matchCriterion` (§38.3.1, §38.3.2);
 //     a nested pick sensor's targets are not candidates of an outer one, and
 //     a hit inside an Inline reports the Inline (§38.2.3);
 //   - tests each candidate by `intersectionType`: BOUNDS against the target
@@ -59,7 +60,7 @@ namespace x3d::runtime {
 
 /**
  * @brief Drives the X3D pick sensors (§38): Line, Point, Primitive and Volume
- *        pick sensors, with PickableGroup filtering.
+ *        pick sensors, with PickableGroup and layer filtering.
  */
 class PickSensorSystem : public System {
 public:
@@ -92,11 +93,11 @@ private:
     X3DNode *geometry = nullptr;
     std::shared_ptr<X3DNode> report; // pickedGeometry entry: the geometry, or its Inline
     Mat4 world;                // geometry local -> world
-    std::vector<const X3DNode *> groups; // enclosing PickableGroups, outermost first
+    std::vector<const X3DNode *> groups; // enclosing PickableGroups and layer, outermost first
   };
 
   // Where a pickTarget sits: the frame of its parent and the PickableGroups
-  // above it. `excluded` when an ancestor PickableGroup is not pickable.
+  // and layer above it. `excluded` when one of them is not pickable.
   struct Placement {
     Mat4 parentWorld;
     std::vector<const X3DNode *> groups;
@@ -225,8 +226,11 @@ private:
     return dynamic_cast<const x3d::nodes::X3DPickSensorNode *>(n) != nullptr;
   }
 
-  static bool isPickableGroup(const X3DNode *n) {
-    return n->nodeTypeName() == "PickableGroup";
+  // A node whose `pickable` and `objectType` filter the pick sensors below it:
+  // a PickableGroup (§38.4.4) or a layer (§35.3.1 X3DLayerNode).
+  static bool isPickFilter(const X3DNode *n) {
+    const std::string &type = n->nodeTypeName();
+    return type == "PickableGroup" || type == "Layer" || type == "LayoutLayer";
   }
 
   // Record where every pickTarget of every enabled sensor sits in the scene.
@@ -253,7 +257,7 @@ private:
     if (std::find(path.begin(), path.end(), n) != path.end()) return; // cycle
     if (targets.count(n)) placements_[n].push_back(Placement{world, groups, excluded});
     if (isPickSensor(n)) return; // its pickTarget is not part of the scene's placement
-    const bool group = isPickableGroup(n);
+    const bool group = isPickFilter(n);
     if (group) {
       if (!geombounds::getField<bool>(*n, "pickable", true)) excluded = true;
       groups.push_back(n);
@@ -269,7 +273,7 @@ private:
     if (group) groups.pop_back();
   }
 
-  // Every placed shape under target `t`, with its enclosing PickableGroups.
+  // Every placed shape under target `t`, with its enclosing PickableGroups and layer.
   void gatherCandidates(const std::shared_ptr<X3DNode> &target, X3DExecutionContext &ctx,
                         std::vector<Candidate> &out) {
     const X3DNode *t = target.get();
@@ -299,7 +303,7 @@ private:
     if (++visits > kMaxVisits || path.size() >= kMaxDepth) return;
     if (std::find(path.begin(), path.end(), n) != path.end()) return;
     if (isPickSensor(n)) return; // §38.3.2: a nested sensor's targets are its own
-    const bool group = isPickableGroup(n);
+    const bool group = isPickFilter(n);
     if (group) {
       if (!geombounds::getField<bool>(*n, "pickable", true)) return;
       groups.push_back(n);
@@ -335,7 +339,7 @@ private:
     return std::find(v.begin(), v.end(), s) != v.end();
   }
 
-  // Sensor `want` against one PickableGroup's `objectType` under `criterion`.
+  // Sensor `want` against one PickableGroup's or layer's `objectType` under `criterion`.
   static bool labelsMatch(const MFString &want, const MFString &have, const std::string &criterion) {
     if (has(have, "NONE") || has(want, "NONE")) return false;
     if (has(have, "ALL") || has(want, "ALL")) return true;

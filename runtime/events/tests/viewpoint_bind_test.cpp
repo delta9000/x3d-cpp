@@ -6,7 +6,8 @@
 // never the authored fields.
 // Cases: (1) jump=`FALSE` keeps the effective view continuous across a bind;
 // (2) jump=`TRUE` + retainUserOffsets=`FALSE` snaps to the authored pose (offset reset);
-// (3) retainUserOffsets=`TRUE` keeps the viewpoint's stored offset on rebind.
+// (3) retainUserOffsets=`TRUE` keeps the viewpoint's stored offset on rebind,
+//     also when it comes from an enclosing ViewpointGroup (§23.4.7).
 
 #include "ViewpointBindSystem.hpp"
 #include "ViewpointOffset.hpp"
@@ -16,6 +17,7 @@
 #include "Mat4.hpp"
 #include "x3d/nodes/NavigationInfo.hpp"
 #include "x3d/nodes/Viewpoint.hpp"
+#include "x3d/nodes/ViewpointGroup.hpp"
 
 #include <any>
 #include <cmath>
@@ -88,6 +90,27 @@ TEST_CASE("viewpoint bind: retain user offsets") {
   ctx.postEvent(A.get(), "set_bind", std::any(SFBool{true}));
   ctx.tick(3.0);
   CHECK_MESSAGE((feq(ctx.cameraWorldPosition().z, 5)), ("retainUserOffsets=TRUE: rebind A keeps stored offset (0,0,5)"));
+}
+
+// (3b) an enclosing ViewpointGroup's retainUserOffsets=`TRUE` applies to its viewpoints.
+TEST_CASE("viewpoint bind: ViewpointGroup retainUserOffsets") {
+  auto A = std::make_shared<Viewpoint>(); A->setPosition(SFVec3f{0, 0, 10});
+  auto G = std::make_shared<ViewpointGroup>();
+  setF(G, "retainUserOffsets", std::any(SFBool{true}));
+  G->setChildren(MFNode{std::static_pointer_cast<X3DNode>(A)});
+  auto B = std::make_shared<Viewpoint>(); B->setPosition(SFVec3f{0, 0, 100});
+  Scene scene; scene.addRootNode(G); scene.addRootNode(B);
+  X3DExecutionContext ctx; ctx.buildSceneGraph(scene);
+  attachViewpointBind(ctx);
+  ctx.tick(0.0);
+  REQUIRE(ctx.boundViewpoint() == A.get());
+  ctx.setViewpointOffset(A.get(), ViewpointOffset{Mat4::translation(SFVec3f{0, 0, -5})});
+  ctx.tick(1.0);
+  ctx.postEvent(B.get(), "set_bind", std::any(SFBool{true}));
+  ctx.tick(2.0);
+  ctx.postEvent(A.get(), "set_bind", std::any(SFBool{true}));
+  ctx.tick(3.0);
+  CHECK_MESSAGE((feq(ctx.cameraWorldPosition().z, 5)), ("group retainUserOffsets=TRUE: rebind A keeps stored offset (0,0,5)"));
 }
 
 // (4) binding a viewpoint dispatches set_bind to its navigationInfo.

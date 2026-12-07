@@ -6105,7 +6105,7 @@
         {
           "behaves": "n/a",
           "behavioral": false,
-          "clause": "35.3.1; 35.4.3; 4.4.2.2, 4.4.8.2; 35.2.3; 35.4.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8; ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10; 35.4.2; 35.4.1",
+          "clause": "35.3.1; 35.4.3; 4.4.2.2, 4.4.8.2; 35.2.3; 35.4.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8; ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10; 35.4.2; 35.3.1, 38.3.2",
           "exists": true,
           "extracts": "n/a",
           "field_count": 8,
@@ -6396,7 +6396,7 @@
         {
           "behaves": "n/a",
           "behavioral": false,
-          "clause": "4.4.2.2, 4.4.8.2; 36.2; 36.4.1-36.4.5; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8; ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10; 35.4.2; 35.4.1",
+          "clause": "4.4.2.2, 4.4.8.2; 36.2; 36.4.1-36.4.5; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8; ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10; 35.4.2; 35.3.1, 38.3.2",
           "exists": true,
           "extracts": "n/a",
           "field_count": 9,
@@ -7776,7 +7776,7 @@
         {
           "behaves": "n/a",
           "behavioral": false,
-          "clause": "4.4.2.2, 4.4.8.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8; ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10; 4.4.3, 4.4.8.2; 23.4.8",
+          "clause": "4.4.2.2, 4.4.8.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8; ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10; 4.4.3, 4.4.8.2; 23.4.7",
           "exists": true,
           "extracts": "n/a",
           "field_count": 7,
@@ -7806,7 +7806,7 @@
           "scenes": [
             "Navigation/viewpoint-group"
           ],
-          "support": "gaps"
+          "support": "no-known-gaps"
         }
       ],
       "profiles": [
@@ -21066,7 +21066,7 @@
       "summary": "bboxDisplay and the TextureProperties hints borderWidth, texturePriority and textureCompression are not carried in the render feed; a host must read them from the node."
     },
     {
-      "clause": "23.4.8",
+      "clause": "23.4.7",
       "fields": [
         "ViewpointGroup.center",
         "ViewpointGroup.size",
@@ -21078,13 +21078,13 @@
       "nodes": [
         "ViewpointGroup"
       ],
-      "note": "Only unit conversion of center and size names the node.",
+      "note": "X3DExecutionContext::viewpoints() gives each viewpoint its enclosing groups (description, displayed, retainUserOffsets, inRange: the viewer of the group's layer inside center \u00b1 size/2 in the group's frame, or size 0 0 0) and usable / listed; viewpointGroupsOf() and the C ABI's x3d_session_viewpoint_group carry the same. The standard leaves three readings to the runtime: a group's retainUserOffsets TRUE keeps the stored offset of every viewpoint in it on bind, as the viewpoint's own field does; x3d_session_bind_viewpoint refuses a viewpoint whose group is out of range, while set_bind events still bind it; a ViewpointGroup may nest (the UOM allows it, the prose names only X3DViewpointNode children). Tested in camera_feed_test, viewpoint_bind_test and c_api_doctest.",
       "severity": "minor",
-      "status": "open",
-      "summary": "ViewpointGroup is only traversed: its proximity region (center, size), displayed and retainUserOffsets are not read, so the viewpoint list never hides or groups its viewpoints."
+      "status": "closed",
+      "summary": "ViewpointGroup was only traversed: its proximity region (center, size), displayed and retainUserOffsets were not read, so the viewpoint list never hid or grouped its viewpoints."
     },
     {
-      "clause": "35.4.1",
+      "clause": "35.3.1, 38.3.2",
       "fields": [
         "Layer.objectType",
         "LayoutLayer.objectType"
@@ -21094,9 +21094,10 @@
         "Layer",
         "LayoutLayer"
       ],
+      "note": "PickSensorSystem treats a Layer or LayoutLayer above a target as it treats a PickableGroup: its objectType is matched against the sensor's under matchCriterion, and pickable FALSE removes its targets (35.3.1 gives objectType no prose, so it takes PickableGroup's meaning). Tested in pick_sensor_component_test.",
       "severity": "low",
-      "status": "open",
-      "summary": "Layer and LayoutLayer objectType are not used: pick sensors filter by PickableGroup objectType only."
+      "status": "closed",
+      "summary": "Layer and LayoutLayer objectType were not used: pick sensors filtered by PickableGroup objectType only."
     },
     {
       "clause": "15.4.1",
@@ -21392,15 +21393,15 @@
     ]
   },
   "summary": {
-    "closed_count": 433,
+    "closed_count": 435,
     "component_count": 37,
     "deferred_count": 2,
     "finding_count": 452,
     "inert_behavioral_nodes": [],
     "open_by_severity": {
-      "low": 5,
+      "low": 4,
       "major": 3,
-      "minor": 11
+      "minor": 10
     }
   },
   "unresolved_findings": []
