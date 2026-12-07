@@ -35,9 +35,9 @@ runtime::X3DDocument JsonReader::readDocument(const std::string &text) {
   const json::Value *sceneObj = nullptr;
   if (x3d && x3d->isObject()) {
     if (const json::Value *p = x3d->member("@profile"); p && p->isString())
-      doc.setProfileToken(p->str);
+      doc.setProfileToken(std::string(p->str()));
     if (const json::Value *v = x3d->member("@version"); v && v->isString()) {
-      doc.version = v->str;
+      doc.version = v->str();
       doc.versionDeclared = true;
     }
     if (const json::Value *h = x3d->member("head"); h && h->isObject())
@@ -59,40 +59,40 @@ runtime::X3DDocument JsonReader::readDocument(const std::string &text) {
 void JsonReader::readHead(const json::Value &head, runtime::Head &out) {
   if (const json::Value *comps = head.member("component");
       comps && comps->isArray()) {
-    for (const auto &c : comps->array) {
-      if (!c || !c->isObject())
+    for (const auto &c : comps->array()) {
+      if (!c.isObject())
         continue;
       runtime::Component comp;
-      comp.name = strMember(*c, "@name");
-      comp.level = intMember(*c, "@level", 1);
+      comp.name = strMember(c, "@name");
+      comp.level = intMember(c, "@level", 1);
       out.components.push_back(std::move(comp));
     }
   }
   if (const json::Value *units = head.member("unit");
       units && units->isArray()) {
-    for (const auto &u : units->array) {
-      if (!u || !u->isObject())
+    for (const auto &u : units->array()) {
+      if (!u.isObject())
         continue;
       runtime::Unit unit;
-      unit.category = strMember(*u, "@category");
-      unit.name = strMember(*u, "@name");
-      unit.conversionFactor = doubleMember(*u, "@conversionFactor",
+      unit.category = strMember(u, "@category");
+      unit.name = strMember(u, "@name");
+      unit.conversionFactor = doubleMember(u, "@conversionFactor",
                                            std::numeric_limits<double>::quiet_NaN());
       out.units.push_back(std::move(unit));
     }
   }
   if (const json::Value *metas = head.member("meta");
       metas && metas->isArray()) {
-    for (const auto &m : metas->array) {
-      if (!m || !m->isObject())
+    for (const auto &m : metas->array()) {
+      if (!m.isObject())
         continue;
       runtime::Meta meta;
-      meta.name = strMember(*m, "@name");
-      meta.content = strMember(*m, "@content");
-      meta.dir = strMember(*m, "@dir");
-      meta.httpEquiv = strMember(*m, "@http-equiv");
-      meta.lang = strMember(*m, "@lang");
-      meta.scheme = strMember(*m, "@scheme");
+      meta.name = strMember(m, "@name");
+      meta.content = strMember(m, "@content");
+      meta.dir = strMember(m, "@dir");
+      meta.httpEquiv = strMember(m, "@http-equiv");
+      meta.lang = strMember(m, "@lang");
+      meta.scheme = strMember(m, "@scheme");
       out.meta.push_back(std::move(meta));
     }
   }
@@ -103,13 +103,13 @@ void JsonReader::readScene(const json::Value &scene, runtime::Scene &out) {
   // "ROUTE" / "IMPORT" / "EXPORT" members at scene scope.
   if (const json::Value *children = scene.member("-children");
       children && children->isArray()) {
-    for (const auto &c : children->array) {
-      if (!c || !c->isObject())
+    for (const auto &c : children->array()) {
+      if (!c.isObject())
         continue;
       // PROTO statements at scene scope: capture, don't pass to factory.
-      if (tryReadStatement(*c, out, nullptr, "", nullptr))
+      if (tryReadStatement(c, out, nullptr, "", nullptr))
         continue;
-      auto node = readNode(*c, out);
+      auto node = readNode(c, out);
       if (node)
         out.addRootNode(node);
     }
@@ -130,9 +130,8 @@ void JsonReader::readRoutesInto(const json::Value *v,
                         strMember(r, "@toNode"), strMember(r, "@toField"));
   };
   if (v->isArray()) {
-    for (const auto &r : v->array)
-      if (r)
-        one(*r);
+    for (const auto &r : v->array())
+      one(r);
   } else {
     one(*v);
   }
@@ -151,9 +150,8 @@ void JsonReader::readImports(const json::Value *v, runtime::Scene &out) {
     out.imports.push_back(std::move(imp));
   };
   if (v->isArray()) {
-    for (const auto &r : v->array)
-      if (r)
-        one(*r);
+    for (const auto &r : v->array())
+      one(r);
   } else {
     one(*v);
   }
@@ -171,9 +169,8 @@ void JsonReader::readExports(const json::Value *v, runtime::Scene &out) {
     out.exports.push_back(std::move(exp));
   };
   if (v->isArray()) {
-    for (const auto &r : v->array)
-      if (r)
-        one(*r);
+    for (const auto &r : v->array())
+      one(r);
   } else {
     one(*v);
   }
@@ -183,16 +180,16 @@ std::shared_ptr<X3DNode>
 JsonReader::readNode(const json::Value &wrapper, runtime::Scene &scene,
                      runtime::ProtoBody *currentProtoBody) {
   // The wrapper has exactly one member: TypeName -> body object.
-  if (wrapper.object.empty())
+  if (wrapper.object().empty())
     return nullptr;
-  const std::string &typeName = wrapper.object.front().first;
-  const json::Value *body = wrapper.object.front().second.get();
+  const std::string typeName(wrapper.object().front().first);
+  const json::Value *body = &wrapper.object().front().second;
   if (!body || !body->isObject())
     return nullptr;
 
   // USE: resolve to the existing shared node; ignore this object's fields.
   if (const json::Value *use = body->member("@USE"); use && use->isString()) {
-    return build::resolveUse(scene, use->str);
+    return build::resolveUse(scene, use->str());
   }
 
   if (capturingProtoFieldValue_ && typeName == "ProtoInstance")
@@ -208,9 +205,9 @@ JsonReader::readNode(const json::Value &wrapper, runtime::Scene &scene,
   }
 
   // Pass 1: value "@field" members (and @DEF).
-  for (const auto &kv : body->object) {
-    const std::string &key = kv.first;
-    const json::Value *val = kv.second.get();
+  for (const auto &kv : body->object()) {
+    const std::string key(kv.first);
+    const json::Value *val = &kv.second;
     if (key.empty() || !val)
       continue;
     if (key[0] != '@')
@@ -248,9 +245,9 @@ JsonReader::readNode(const json::Value &wrapper, runtime::Scene &scene,
   // Pass 2: "-childField" members (arrays of child node objects). The batch
   // writes each MFNode field once, so a parent with n children costs O(n).
   build::ChildBatch children(*node);
-  for (const auto &kv : body->object) {
-    const std::string &key = kv.first;
-    const json::Value *val = kv.second.get();
+  for (const auto &kv : body->object()) {
+    const std::string key(kv.first);
+    const json::Value *val = &kv.second;
     if (key.empty() || !val)
       continue;
     if (key[0] != '-')
@@ -274,29 +271,28 @@ JsonReader::readUnknownNode(const std::string &typeName, const json::Value &body
        true});
   auto node = std::make_shared<runtime::UnknownNode>(typeName);
   const auto atom = [](const json::Value &v) -> std::optional<opaque::Atom> {
-    if (v.isString()) return opaque::Atom{v.str, true};
-    if (v.isNumber()) return opaque::Atom{v.numberLexeme, false};
+    if (v.isString()) return opaque::Atom{std::string(v.str()), true};
+    if (v.isNumber()) return opaque::Atom{std::string(v.numberLexeme()), false};
     if (v.isBool()) return opaque::Atom{v.boolean ? "true" : "false", false};
     return std::nullopt;
   };
-  for (const auto &kv : body.object) {
-    const std::string &key = kv.first;
-    const json::Value *val = kv.second.get();
+  for (const auto &kv : body.object()) {
+    const std::string key(kv.first);
+    const json::Value *val = &kv.second;
     if (key.size() < 2 || key[0] != '@' || !val) continue;
     if (key == "@DEF") {
-      if (val->isString()) node->setDEF(val->str);
+      if (val->isString()) node->setDEF(std::string(val->str()));
       continue;
     }
     if (key == "@containerField") {
-      if (val->isString()) node->containerField = val->str;
+      if (val->isString()) node->containerField = val->str();
       continue;
     }
     opaque::Value value;
     if (val->isArray()) {
       value.list = true;
-      for (const auto &item : val->array)
-        if (item)
-          if (auto a = atom(*item)) value.atoms.push_back(std::move(*a));
+      for (const auto &item : val->array())
+        if (auto a = atom(item)) value.atoms.push_back(std::move(*a));
     } else if (auto a = atom(*val)) {
       value.atoms.push_back(std::move(*a));
     } else {
@@ -305,23 +301,23 @@ JsonReader::readUnknownNode(const std::string &typeName, const json::Value &body
     node->attributes.emplace_back(key.substr(1), opaque::toWire(value));
   }
   if (const json::Value *source = body.member("#sourceText")) {
-    if (source->isString()) node->text = source->str;
+    if (source->isString()) node->text = source->str();
     else if (source->isArray())
-      for (const auto &line : source->array)
-        if (line && line->isString()) node->text += (node->text.empty() ? "" : "\n") + line->str;
+      for (const auto &line : source->array())
+        if (line.isString()) node->text += (node->text.empty() ? "" : "\n") + std::string(line.str());
   }
   if (!node->getDEF().empty()) build::defineDef(scene, node->getDEF(), node);
   OpenNodeScope open(node->getDEF().empty() ? nullptr : node.get());
   // Author field declarations live in the author-field store, as on Script.
   if (body.member("field"))
     captureAuthorInterface(body, node, scene, currentProtoBody);
-  for (const auto &kv : body.object) {
-    const std::string &key = kv.first;
-    if (key.size() < 2 || !kv.second) continue;
+  for (const auto &kv : body.object()) {
+    const std::string key(kv.first);
+    if (key.size() < 2) continue;
     if (key[0] == '-') {
       const std::size_t instanceCount =
           currentProtoBody ? currentProtoBody->nestedInstances.size() : 0;
-      attachChildren(*node, key.substr(1), *kv.second, scene, node, currentProtoBody);
+      attachChildren(*node, key.substr(1), kv.second, scene, node, currentProtoBody);
       // Inside a PROTO body an instance under an opaque node has no placement
       // the body records; drop it with a warning rather than leave it unplaced.
       if (currentProtoBody && currentProtoBody->nestedInstances.size() > instanceCount) {
@@ -365,9 +361,8 @@ void JsonReader::attachChildren(X3DNode &node, const std::string &slot,
       currentProtoBody->recordChildNode(parentNode, slot, child);
   };
   if (val.isArray()) {
-    for (const auto &c : val.array)
-      if (c)
-        attachOne(*c);
+    for (const auto &c : val.array())
+      attachOne(c);
   } else if (val.isObject()) {
     // Tolerate a bare object (single SFNode child) even though JsonWriter
     // always wraps children in an array.
@@ -380,10 +375,10 @@ bool JsonReader::tryReadStatement(const json::Value &wrapper,
                                   const std::shared_ptr<X3DNode> &parent,
                                   const std::string &slot,
                                   runtime::ProtoBody *body) {
-  if (wrapper.object.empty())
+  if (wrapper.object().empty())
     return false;
-  const std::string &key = wrapper.object.front().first;
-  const json::Value *obj = wrapper.object.front().second.get();
+  const std::string key(wrapper.object().front().first);
+  const json::Value *obj = &wrapper.object().front().second;
   if (!obj)
     return false;
   if (key == "ROUTE") {
@@ -416,7 +411,7 @@ bool JsonReader::tryReadStatement(const json::Value &wrapper,
     if (const json::Value *use = obj->member("@USE");
         use && use->isString() &&
         std::dynamic_pointer_cast<runtime::ProtoInstanceTemplate>(
-            build::resolveUse(scene, use->str)))
+            build::resolveUse(scene, use->str())))
       return false;
     if (capturingProtoFieldValue_)
       return false;
@@ -460,31 +455,30 @@ void JsonReader::readJsonInterfaceFields(const json::Value &iface,
     if (pf.type == X3DFieldType::SFNode || pf.type == X3DFieldType::MFNode) {
       if (const json::Value *kids = f.member("-children");
           kids && kids->isArray()) {
-        for (const auto &c : kids->array) {
-          if (!c || !c->isObject()) continue;
-          if (const json::Value *pi = c->member("ProtoInstance");
+        for (const auto &c : kids->array()) {
+          if (!c.isObject()) continue;
+          if (const json::Value *pi = c.member("ProtoInstance");
               pi && pi->isObject()) {
             if (const json::Value *use = pi->member("@USE");
                 use && use->isString()) {
-              if (auto n = build::resolveUse(scene, use->str))
+              if (auto n = build::resolveUse(scene, use->str()))
                 pf.nodeDefault.push_back(n);
             } else
               pf.nodeDefault.push_back(readJsonInstanceTemplate(*pi, scene));
-          } else if (auto n = readNode(*c, scene, body)) {
+          } else if (auto n = readNode(c, scene, body)) {
             pf.nodeDefault.push_back(n);
           }
         }
       }
     } else {
       if (const json::Value *v = f.member("@value"))
-        pf.value = parseValue(pf.type, v->isString() ? v->str : jsonToWire(*v, pf.type));
+        pf.value = parseValue(pf.type, v->isString() ? std::string(v->str()) : jsonToWire(*v, pf.type));
     }
     out.push_back(std::move(pf));
   };
   if (fields->isArray()) {
-    for (const auto &f : fields->array)
-      if (f)
-        one(*f);
+    for (const auto &f : fields->array())
+      one(f);
   } else {
     one(*fields);
   }
@@ -533,11 +527,11 @@ JsonReader::readJsonExternProtoDeclare(const json::Value &obj,
   // list via parseMFString of the quoted MFString attribute.
   if (const json::Value *u = obj.member("@url")) {
     if (u->isArray()) {
-      for (const auto &e : u->array)
-        if (e && e->isString())
-          decl->url.push_back(e->str);
+      for (const auto &e : u->array())
+        if (e.isString())
+          decl->url.push_back(std::string(e.str()));
     } else if (u->isString()) {
-      decl->url = parseMFString(u->str);
+      decl->url = parseMFString(std::string(u->str()));
     }
   }
   readJsonInterfaceFields(obj, decl->interface, scene);
@@ -550,13 +544,13 @@ void JsonReader::readJsonProtoBody(const json::Value &obj,
                                    runtime::ProtoBody &out) {
   if (const json::Value *kids = obj.member("-children");
       kids && kids->isArray()) {
-    for (const auto &c : kids->array) {
-      if (!c || !c->isObject())
+    for (const auto &c : kids->array()) {
+      if (!c.isObject())
         continue;
       // A body child may itself be a PROTO statement (nested instance).
-      if (tryReadStatement(*c, scene, nullptr, "", &out))
+      if (tryReadStatement(c, scene, nullptr, "", &out))
         continue;
-      auto node = readNode(*c, scene, &out);
+      auto node = readNode(c, scene, &out);
       if (!node)
         continue;
       out.nodes.push_back(node);
@@ -570,9 +564,9 @@ void JsonReader::readJsonProtoBody(const json::Value &obj,
 void JsonReader::collectJsonIsConnections(const json::Value &wrapper,
                                           const std::shared_ptr<X3DNode> &node,
                                           runtime::ProtoBody &out) {
-  if (wrapper.object.empty())
+  if (wrapper.object().empty())
     return;
-  const json::Value *bodyObj = wrapper.object.front().second.get();
+  const json::Value *bodyObj = &wrapper.object().front().second;
   if (!bodyObj || !bodyObj->isObject())
     return;
   const json::Value *is = bodyObj->member("IS");
@@ -588,9 +582,8 @@ void JsonReader::collectJsonIsConnections(const json::Value &wrapper,
         {node, strMember(c, "@nodeField"), strMember(c, "@protoField")});
   };
   if (conns->isArray()) {
-    for (const auto &c : conns->array)
-      if (c)
-        one(*c);
+    for (const auto &c : conns->array())
+      one(c);
   } else {
     one(*conns);
   }
@@ -638,16 +631,16 @@ void JsonReader::captureAuthorInterface(const json::Value &body,
   if (const json::Value *st = body.member("#sourceText")) {
     if (st->isArray()) {
       bool first = true;
-      for (const auto &line : st->array) {
-        if (!line || !line->isString())
+      for (const auto &line : st->array()) {
+        if (!line.isString())
           continue;
         if (!first)
           source += '\n';
         first = false;
-        source += line->str;
+        source += line.str();
       }
     } else if (st->isString()) {
-      source = st->str;
+      source = st->str();
     }
   }
   if (!source.empty()) {
@@ -711,27 +704,26 @@ void JsonReader::readJsonProtoInstance(const json::Value &obj,
       // Node-typed override: child node element(s) in "-children".
       if (const json::Value *kids = fv.member("-children");
           (nodeTyped || !fv.member("@value")) && kids && kids->isArray()) {
-        for (const auto &c : kids->array)
-          if (c && c->isObject())
-            pushNodeValue(pv.nodeValue, readNode(*c, scene, body), readerWarnings_);
+        for (const auto &c : kids->array())
+          if (c.isObject())
+            pushNodeValue(pv.nodeValue, readNode(c, scene, body), readerWarnings_);
       }
       if (pv.nodeValue.empty()) {
         if (const json::Value *v = fv.member("@value")) {
           if (decl) {
-            const std::string wire = v->isString() ? v->str : jsonToWire(*v, decl->type);
+            const std::string wire = v->isString() ? std::string(v->str()) : jsonToWire(*v, decl->type);
             noteValueSyntax(inst.name, pv.name, decl->type, wire);
             pv.value = parseValue(decl->type, wire);
           }
           else if (v->isString())
-            pv.value = v->str;
+            pv.value = v->str();
         }
       }
       inst.fieldValues.push_back(std::move(pv));
     };
     if (fvs->isArray()) {
-      for (const auto &fv : fvs->array)
-        if (fv)
-          one(*fv);
+      for (const auto &fv : fvs->array())
+        one(fv);
     } else {
       one(*fvs);
     }
@@ -748,9 +740,8 @@ void JsonReader::readJsonProtoInstance(const json::Value &obj,
         inst.isConnections.push_back(std::move(ic));
       };
       if (conns->isArray()) {
-        for (const auto &c : conns->array)
-          if (c)
-            one(*c);
+        for (const auto &c : conns->array())
+          one(c);
       } else {
         one(*conns);
       }
@@ -788,7 +779,7 @@ std::string JsonReader::jsonToWire(const json::Value &val, X3DFieldType type) {
   // SFString: take the string verbatim (parseValue(SFString) is identity).
   if (type == X3DFieldType::SFString) {
     if (val.isString())
-      return val.str;
+      return std::string(val.str());
     return scalarToken(val);
   }
   // MFString: a JSON array of strings (or a lone string) -> re-quoted list so
@@ -798,12 +789,11 @@ std::string JsonReader::jsonToWire(const json::Value &val, X3DFieldType type) {
     auto emit = [&](const json::Value &e) {
       if (!out.empty())
         out += ' ';
-      out += build::requote(e.isString() ? e.str : scalarToken(e));
+      out += build::requote(e.isString() ? std::string(e.str()) : scalarToken(e));
     };
     if (val.isArray()) {
-      for (const auto &e : val.array)
-        if (e)
-          emit(*e);
+      for (const auto &e : val.array())
+        emit(e);
     } else {
       emit(val);
     }
@@ -815,12 +805,10 @@ std::string JsonReader::jsonToWire(const json::Value &val, X3DFieldType type) {
   // JsonWriter never nests numeric arrays).
   if (val.isArray()) {
     std::string out;
-    for (const auto &e : val.array) {
-      if (!e)
-        continue;
+    for (const auto &e : val.array()) {
       if (!out.empty())
         out += ' ';
-      out += scalarToken(*e);
+      out += scalarToken(e);
     }
     return out;
   }
@@ -830,11 +818,11 @@ std::string JsonReader::jsonToWire(const json::Value &val, X3DFieldType type) {
 std::string JsonReader::scalarToken(const json::Value &v) {
   switch (v.type) {
   case json::Type::Number:
-    return v.numberLexeme;
+    return std::string(v.numberLexeme());
   case json::Type::Bool:
     return v.boolean ? "true" : "false";
   case json::Type::String:
-    return v.str;
+    return std::string(v.str());
   case json::Type::Null:
     return "";
   default:
@@ -849,7 +837,7 @@ std::string JsonReader::strMemberOr(const json::Value &obj,
   if (!v)
     return fallback;
   if (v->isString())
-    return v->str;
+    return std::string(v->str());
   const std::string s = scalarToken(*v);
   return s.empty() ? fallback : s;
 }
@@ -860,7 +848,7 @@ std::string JsonReader::strMember(const json::Value &obj,
   if (!v)
     return "";
   if (v->isString())
-    return v->str;
+    return std::string(v->str());
   return scalarToken(*v);
 }
 
@@ -878,7 +866,7 @@ int JsonReader::intMember(const json::Value &obj, const std::string &key,
     return static_cast<int>(v->number);
   }
   if (v->isString())
-    return parseInt(v->str);
+    return parseInt(std::string(v->str()));
   return fallback;
 }
 
@@ -890,7 +878,7 @@ double JsonReader::doubleMember(const json::Value &obj, const std::string &key,
   if (v->isNumber())
     return v->number;
   if (v->isString())
-    return parseDouble(v->str);
+    return parseDouble(std::string(v->str()));
   return fallback;
 }
 

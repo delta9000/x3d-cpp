@@ -108,17 +108,17 @@ template <class S>
 std::optional<Failure> numbers(const JsonValue &json, std::size_t width, bool multi,
                                std::vector<S> &out) {
   if (!json.isArray()) return Failure{"", "expected an array"};
-  const auto n = json.array.size();
+  const auto n = json.array().size();
   if (multi ? n % width != 0 : n != width)
     return Failure{"", multi ? "array length must be a multiple of " + std::to_string(width)
                              : "expected " + std::to_string(width) + " numbers"};
   out.resize(n);
   for (std::size_t i = 0; i < n; ++i) {
     const char *why = nullptr;
-    if constexpr (std::is_same_v<S, float>) why = toFloat(*json.array[i], out[i]);
+    if constexpr (std::is_same_v<S, float>) why = toFloat(json.array()[i], out[i]);
     else {
       double d = 0;
-      why = finiteNumber(*json.array[i], d);
+      why = finiteNumber(json.array()[i], d);
       out[i] = d;
     }
     if (why) return Failure{pointerToken(i), why};
@@ -135,12 +135,12 @@ template <class E, class S> std::vector<E> pack(const std::vector<S> &flat, std:
 
 std::optional<Failure> image(const JsonValue &json, core::SFImage &out) {
   if (!json.isArray()) return Failure{"", "expected an SFImage array"};
-  const auto &a = json.array;
+  const auto &a = json.array();
   if (a.size() < 3) return Failure{"", "an SFImage needs width, height and components"};
   long long w = 0, h = 0, c = 0;
-  if (const char *why = toInt(*a[0], 0, INT_MAX, w)) return Failure{"/0", why};
-  if (const char *why = toInt(*a[1], 0, INT_MAX, h)) return Failure{"/1", why};
-  if (const char *why = toInt(*a[2], 0, 4, c)) return Failure{"/2", why};
+  if (const char *why = toInt(a[0], 0, INT_MAX, w)) return Failure{"/0", why};
+  if (const char *why = toInt(a[1], 0, INT_MAX, h)) return Failure{"/1", why};
+  if (const char *why = toInt(a[2], 0, 4, c)) return Failure{"/2", why};
   const auto pixels = static_cast<unsigned long long>(w) * static_cast<unsigned long long>(h);
   if (pixels != a.size() - 3)
     return Failure{"", "an SFImage of " + std::to_string(w) + "x" + std::to_string(h) +
@@ -153,7 +153,7 @@ std::optional<Failure> image(const JsonValue &json, core::SFImage &out) {
   const long long maxPixel = c == 4 ? 0xFFFFFFFFLL : (1LL << (8 * c)) - 1;
   for (unsigned long long p = 0; p < pixels; ++p) {
     long long v = 0;
-    if (const char *why = toInt(*a[p + 3], 0, maxPixel, v))
+    if (const char *why = toInt(a[p + 3], 0, maxPixel, v))
       return Failure{pointerToken(static_cast<std::size_t>(p + 3)), why};
     for (long long k = 0; k < c; ++k)
       out.data[p * c + k] = static_cast<unsigned char>((v >> (8 * (c - 1 - k))) & 0xFF);
@@ -206,9 +206,9 @@ Decoded decodeValue(X3DFieldType type, const JsonValue &json) {
     } else {
       if (!json.isArray()) return fail("", "expected an array");
       std::vector<bool> out;
-      for (std::size_t i = 0; i < json.array.size(); ++i) {
-        if (!json.array[i]->isBool()) return fail(pointerToken(i), "expected true or false");
-        out.push_back(json.array[i]->boolean);
+      for (std::size_t i = 0; i < json.array().size(); ++i) {
+        if (!json.array()[i].isBool()) return fail(pointerToken(i), "expected true or false");
+        out.push_back(json.array()[i].boolean);
       }
       return ok(std::move(out));
     }
@@ -220,9 +220,9 @@ Decoded decodeValue(X3DFieldType type, const JsonValue &json) {
     } else {
       if (!json.isArray()) return fail("", "expected an array");
       std::vector<int> out;
-      for (std::size_t i = 0; i < json.array.size(); ++i) {
+      for (std::size_t i = 0; i < json.array().size(); ++i) {
         long long v = 0;
-        if (const char *why = toInt(*json.array[i], INT32_MIN, INT32_MAX, v))
+        if (const char *why = toInt(json.array()[i], INT32_MIN, INT32_MAX, v))
           return fail(pointerToken(i), why);
         out.push_back(static_cast<int>(v));
       }
@@ -231,16 +231,16 @@ Decoded decodeValue(X3DFieldType type, const JsonValue &json) {
   case Kind::String:
     if (!s.multi) {
       if (!json.isString()) return fail("", "expected a string");
-      if (!validUtf8(json.str)) return fail("", "expected a string of Unicode scalar values");
-      return ok(json.str);
+      if (!validUtf8(json.str())) return fail("", "expected a string of Unicode scalar values");
+      return ok(std::string(json.str()));
     } else {
       if (!json.isArray()) return fail("", "expected an array of strings");
       std::vector<std::string> out;
-      for (std::size_t i = 0; i < json.array.size(); ++i) {
-        if (!json.array[i]->isString()) return fail(pointerToken(i), "expected a string");
-        if (!validUtf8(json.array[i]->str))
+      for (std::size_t i = 0; i < json.array().size(); ++i) {
+        if (!json.array()[i].isString()) return fail(pointerToken(i), "expected a string");
+        if (!validUtf8(json.array()[i].str()))
           return fail(pointerToken(i), "expected a string of Unicode scalar values");
-        out.push_back(json.array[i]->str);
+        out.push_back(std::string(json.array()[i].str()));
       }
       return ok(std::move(out));
     }
@@ -251,9 +251,9 @@ Decoded decodeValue(X3DFieldType type, const JsonValue &json) {
       return ok(std::move(img));
     } else {
       if (!json.isArray()) return fail("", "expected an array of SFImage arrays");
-      std::vector<core::SFImage> out(json.array.size());
-      for (std::size_t i = 0; i < json.array.size(); ++i)
-        if (auto f = image(*json.array[i], out[i]))
+      std::vector<core::SFImage> out(json.array().size());
+      for (std::size_t i = 0; i < json.array().size(); ++i)
+        if (auto f = image(json.array()[i], out[i]))
           return fail(pointerToken(i) + f->pointer, f->message);
       return ok(std::move(out));
     }
@@ -323,20 +323,8 @@ Decoded decodeElement(X3DFieldType type, const JsonValue &json) {
     return decodeValue(type, json);
   // Wrap a scalar, string or SFImage in a one-element array and drop the
   // wrapper's "/0" from any pointer.
-  JsonValue wrapper;
-  wrapper.type = JsonType::Array;
-  wrapper.array.push_back(std::make_unique<JsonValue>());
-  JsonValue &inner = *wrapper.array.back();
-  inner.type = json.type;
-  inner.boolean = json.boolean;
-  inner.number = json.number;
-  inner.numberLexeme = json.numberLexeme;
-  inner.str = json.str;
-  // Only an SFImage element has children; borrow them for the decode.
-  auto &children = const_cast<JsonValue &>(json).array;
-  inner.array.swap(children);
+  const JsonValue wrapper = JsonValue::arrayOf(&json, 1);
   Decoded d = decodeValue(type, wrapper);
-  children.swap(inner.array);
   if (!d.value) {
     auto &p = d.error.pointer;
     if (p == "/0") p.clear();

@@ -83,12 +83,11 @@ const x3d::json::Value &member(const x3d::json::Value &value, const char *name) 
 std::vector<std::vector<float>> accessorRows(const Glb &g, double index) {
   const auto json = x3d::json::parse(g.json);
   REQUIRE(json);
-  const auto *accessor = json->member("accessors")->array.at(std::size_t(index)).get();
-  const std::string &type = accessor->member("type")->str;
+  const auto *accessor = &json->member("accessors")->at(std::size_t(index));
+  const std::string type(accessor->member("type")->str());
   const std::size_t width = type == "SCALAR" ? 1 : std::size_t(type.back() - '0');
-  const auto *view = json->member("bufferViews")
-                         ->array.at(std::size_t(accessor->member("bufferView")->number))
-                         .get();
+  const auto *view = &json->member("bufferViews")
+                          ->at(std::size_t(accessor->member("bufferView")->number));
   std::size_t at = 0;
   if (const auto *o = view->member("byteOffset")) at += std::size_t(o->number);
   if (const auto *o = accessor->member("byteOffset")) at += std::size_t(o->number);
@@ -108,10 +107,10 @@ std::vector<std::vector<float>> morphAttribute(const Glb &g, std::size_t mesh,
   const auto json = x3d::json::parse(g.json);
   REQUIRE(json);
   const auto *primitive =
-      json->member("meshes")->array.at(mesh)->member("primitives")->array.at(0).get();
+      &json->member("meshes")->at(mesh).member("primitives")->at(0);
   const x3d::json::Value *attributes =
       target < 0 ? primitive->member("attributes")
-                 : primitive->member("targets")->array.at(std::size_t(target)).get();
+                 : &primitive->member("targets")->at(std::size_t(target));
   const auto *index = attributes->member(name);
   REQUIRE(index);
   return accessorRows(g, index->number);
@@ -120,9 +119,9 @@ std::vector<std::vector<float>> morphAttribute(const Glb &g, std::size_t mesh,
 std::size_t morphTargetCount(const Glb &g, std::size_t mesh) {
   const auto json = x3d::json::parse(g.json);
   const auto *primitive =
-      json->member("meshes")->array.at(mesh)->member("primitives")->array.at(0).get();
+      &json->member("meshes")->at(mesh).member("primitives")->at(0);
   const auto *targets = primitive->member("targets");
-  return targets ? targets->array.size() : 0;
+  return targets ? targets->array().size() : 0;
 }
 
 } // namespace
@@ -170,8 +169,8 @@ TEST_CASE("glb: an X3D 4.1 Tangent becomes a unit TANGENT with a sign") {
   CHECK(count(g.json, "\"TANGENT\":") == 1); // only the mesh that authored one
   const auto json = x3d::json::parse(g.json);
   REQUIRE(json);
-  const auto *attrs = json->member("meshes")->array.at(0)->member("primitives")
-                          ->array.at(0)->member("attributes");
+  const auto *attrs = json->member("meshes")->at(0).member("primitives")
+                          ->at(0).member("attributes");
   REQUIRE(attrs->member("NORMAL"));
   REQUIRE(attrs->member("TANGENT"));
   const auto rows = accessorRows(g, attrs->member("TANGENT")->number);
@@ -374,12 +373,12 @@ TEST_CASE("glb: GeoViewpoint uses its GeoOrigin and geographic tangent frame") {
       "<Viewpoint DEF='Other'/>");
   REQUIRE(g.report.cameras == 2);
   const auto json = x3d::json::parseComplete(g.json);
-  const auto &camera = *member(*json, "cameras").array.at(0);
-  CHECK(member(camera, "name").str == "Survey");
+  const auto &camera = member(*json, "cameras").at(0);
+  CHECK(member(camera, "name").str() == "Survey");
   CHECK(member(member(camera, "perspective"), "yfov").number == 0.625);
-  const auto &node = *member(*json, "nodes").array.at(0);
+  const auto &node = member(*json, "nodes").at(0);
   CHECK(member(node, "camera").number == 0);
-  const auto &m = member(node, "matrix").array;
+  const auto &m = member(node, "matrix").array();
   REQUIRE(m.size() == 16);
 
   // WGS84 geodetic to ECEF, then map the equatorial origin's east/up/south
@@ -389,13 +388,13 @@ TEST_CASE("glb: GeoViewpoint uses its GeoOrigin and geographic tangent frame") {
   constexpr double e2 = f * (2.0 - f);
   const double lat = std::acos(-1.0) / 180.0, lon = 2 * lat;
   const double n = a / std::sqrt(1.0 - e2 * std::sin(lat) * std::sin(lat));
-  CHECK(m[12]->number == doctest::Approx(1 + (n + 50) * std::cos(lat) * std::sin(lon)).epsilon(1e-7));
-  CHECK(m[13]->number == doctest::Approx(2 + (n + 50) * std::cos(lat) * std::cos(lon) - (a + 10)).epsilon(1e-7));
-  CHECK(m[14]->number == doctest::Approx(3 - (n * (1.0 - e2) + 50) * std::sin(lat)).epsilon(1e-7));
+  CHECK(m[12].number == doctest::Approx(1 + (n + 50) * std::cos(lat) * std::sin(lon)).epsilon(1e-7));
+  CHECK(m[13].number == doctest::Approx(2 + (n + 50) * std::cos(lat) * std::cos(lon) - (a + 10)).epsilon(1e-7));
+  CHECK(m[14].number == doctest::Approx(3 - (n * (1.0 - e2) + 50) * std::sin(lat)).epsilon(1e-7));
   // A quarter-turn about the camera's tangent +Z sends its +X to geodetic up.
-  CHECK(m[0]->number == doctest::Approx(std::cos(lat) * std::sin(lon)).epsilon(1e-6));
-  CHECK(m[1]->number == doctest::Approx(std::cos(lat) * std::cos(lon)).epsilon(1e-6));
-  CHECK(m[2]->number == doctest::Approx(-std::sin(lat)).epsilon(1e-6));
+  CHECK(m[0].number == doctest::Approx(std::cos(lat) * std::sin(lon)).epsilon(1e-6));
+  CHECK(m[1].number == doctest::Approx(std::cos(lat) * std::cos(lon)).epsilon(1e-6));
+  CHECK(m[2].number == doctest::Approx(-std::sin(lat)).epsilon(1e-6));
 }
 
 TEST_CASE("glb: GeoViewpoint orientation and field of view animate") {
@@ -414,32 +413,32 @@ TEST_CASE("glb: GeoViewpoint orientation and field of view animate") {
   CHECK(g.report.pointerChannels == 1);
   CHECK(g.report.skippedAnimationRoutes == 0);
   const auto json = x3d::json::parseComplete(g.json);
-  const auto &nodes = member(*json, "nodes").array;
-  const auto &frame = *nodes.at(0);
-  CHECK(member(frame, "matrix").array.at(13)->number == 40);
-  const auto child = static_cast<std::size_t>(member(frame, "children").array.at(0)->number);
-  const auto &camera = *nodes.at(child);
+  const auto &nodes = member(*json, "nodes").array();
+  const auto &frame = nodes.at(0);
+  CHECK(member(frame, "matrix").at(13).number == 40);
+  const auto child = static_cast<std::size_t>(member(frame, "children").at(0).number);
+  const auto &camera = nodes.at(child);
   CHECK(member(camera, "camera").number == 0);
-  CHECK(member(camera, "rotation").array.at(1)->number == doctest::Approx(std::sin(0.25)));
+  CHECK(member(camera, "rotation").at(1).number == doctest::Approx(std::sin(0.25)));
   CHECK(!camera.member("translation"));
-  const auto &anim = *member(*json, "animations").array.at(0);
-  const auto &samplers = member(anim, "samplers").array;
-  const auto &channels = member(anim, "channels").array;
+  const auto &anim = member(*json, "animations").at(0);
+  const auto &samplers = member(anim, "samplers").array();
+  const auto &channels = member(anim, "channels").array();
   REQUIRE(channels.size() == 2);
   bool sawRotation = false, sawFov = false;
   for (const auto &ch : channels) {
-    const auto &target = member(*ch, "target");
-    const auto &sampler = *samplers.at(static_cast<std::size_t>(member(*ch, "sampler").number));
+    const auto &target = member(ch, "target");
+    const auto &sampler = samplers.at(static_cast<std::size_t>(member(ch, "sampler").number));
     const auto values = accessorRows(g, member(sampler, "output").number);
     REQUIRE(values.size() == 2);
-    if (member(target, "path").str == "rotation") {
+    if (member(target, "path").str() == "rotation") {
       sawRotation = true;
       CHECK(member(target, "node").number == child);
       CHECK(values.back().at(1) == doctest::Approx(std::sin(0.75)));
     } else {
       sawFov = true;
       const auto &pointer = member(member(target, "extensions"), "KHR_animation_pointer");
-      CHECK(member(pointer, "pointer").str == "/cameras/0/perspective/yfov");
+      CHECK(member(pointer, "pointer").str() == "/cameras/0/perspective/yfov");
       CHECK(values.front().at(0) == 0.00005f);
       CHECK(values.back().at(0) == 3.14158f);
     }
@@ -459,8 +458,8 @@ TEST_CASE("glb: geographic position animation is reported and retains the static
   CHECK(g.report.skippedAnimationRoutes == 1);
   CHECK(g.report.animationChannels == 0);
   const auto json = x3d::json::parseComplete(g.json);
-  const auto &camera = *member(*json, "nodes").array.at(0);
-  CHECK(member(camera, "matrix").array.at(13)->number == 40);
+  const auto &camera = member(*json, "nodes").at(0);
+  CHECK(member(camera, "matrix").at(13).number == 40);
 }
 
 TEST_CASE("glb: non-finite perspective fields produce a usable projection") {
@@ -470,7 +469,7 @@ TEST_CASE("glb: non-finite perspective fields produce a usable projection") {
   camera.yfov = std::numeric_limits<float>::quiet_NaN();
   const auto bytes = sdk::writeGlb({}, extras);
   const auto json = x3d::json::parseComplete(bytes.substr(20, u32(bytes, 12)));
-  const auto &projection = member(*member(*json, "cameras").array.at(0), "perspective");
+  const auto &projection = member(member(*json, "cameras").at(0), "perspective");
   CHECK(member(projection, "yfov").number == doctest::Approx(std::acos(-1) / 4));
   CHECK(member(projection, "znear").number == 0.1);
   CHECK_FALSE(projection.member("zfar"));
@@ -485,35 +484,35 @@ TEST_CASE("glb: bound Background writes gradients, the clear colour and six imag
       "    topUrl='&quot;top.jpg&quot;' bottomUrl='&quot;bottom.jpeg&quot;'/>"
       "<Background skyColor='0 0 0' frontUrl='&quot;ignored.png&quot;'/>");
   const auto json = x3d::json::parseComplete(g.json);
-  const auto &scene = *member(*json, "scenes").array.at(0);
+  const auto &scene = member(*json, "scenes").at(0);
   const auto &x3d = member(member(scene, "extras"), "x3d");
   const auto &bg = member(x3d, "background");
-  CHECK(member(bg, "type").str == "Background");
+  CHECK(member(bg, "type").str() == "Background");
   CHECK(member(bg, "transparency").number == 0.25);
-  const auto &skyAngle = member(bg, "skyAngle").array;
+  const auto &skyAngle = member(bg, "skyAngle").array();
   REQUIRE(skyAngle.size() == 2);
-  CHECK(skyAngle[0]->number == 0.25);
-  CHECK(skyAngle[1]->number == 1);
-  const auto &skyColor = member(bg, "skyColor").array;
+  CHECK(skyAngle[0].number == 0.25);
+  CHECK(skyAngle[1].number == 1);
+  const auto &skyColor = member(bg, "skyColor").array();
   REQUIRE(skyColor.size() == 3);
   for (std::size_t i = 0; i < skyColor.size(); ++i)
     for (std::size_t j = 0; j < 3; ++j)
-      CHECK(skyColor[i]->array.at(j)->number == (i == j ? 1 : 0));
-  CHECK(member(bg, "groundAngle").array.at(0)->number == 0.5);
-  CHECK(member(bg, "groundColor").array.at(0)->array.at(2)->number == 1);
-  const auto &clear = member(x3d, "clearColor").array;
+      CHECK(skyColor[i].at(j).number == (i == j ? 1 : 0));
+  CHECK(member(bg, "groundAngle").at(0).number == 0.5);
+  CHECK(member(bg, "groundColor").at(0).at(2).number == 1);
+  const auto &clear = member(x3d, "clearColor").array();
   REQUIRE(clear.size() == 3);
-  CHECK(clear[0]->number == 1);
-  CHECK(clear[1]->number == 0);
-  CHECK(clear[2]->number == 0);
+  CHECK(clear[0].number == 1);
+  CHECK(clear[1].number == 0);
+  CHECK(clear[2].number == 0);
   const auto &faces = member(bg, "faces");
-  const auto &images = member(*json, "images").array;
+  const auto &images = member(*json, "images").array();
   REQUIRE(images.size() == 6);
   for (const auto &[face, uri] : {std::pair{"front", "front.png"}, {"back", "back.png"},
                                  {"left", "left.png"}, {"right", "right.png"},
                                  {"top", "top.jpg"}, {"bottom", "bottom.jpeg"}}) {
     const auto image = static_cast<std::size_t>(member(faces, face).number);
-    CHECK(member(*images.at(image), "uri").str == uri);
+    CHECK(member(images.at(image), "uri").str() == uri);
   }
   CHECK(g.report.externalImages == 6);
   CHECK(!json->member("textures"));
@@ -528,12 +527,12 @@ TEST_CASE("glb: environment and first camera use the active layer's live binding
       "    <GeoViewpoint description='Map' nearDistance='0.125' farDistance='900'/>"
       "  </Layer></LayerSet>");
   const auto json = x3d::json::parseComplete(g.json);
-  const auto &env = member(member(*member(*json, "scenes").array.at(0), "extras"), "x3d");
-  CHECK(member(member(env, "background"), "type").str == "TextureBackground");
-  CHECK(member(env, "clearColor").array.at(2)->number == 1);
+  const auto &env = member(member(member(*json, "scenes").at(0), "extras"), "x3d");
+  CHECK(member(member(env, "background"), "type").str() == "TextureBackground");
+  CHECK(member(env, "clearColor").at(2).number == 1);
   CHECK(member(member(env, "fog"), "visibilityRange").number == 30);
-  const auto &camera = *member(*json, "cameras").array.at(0);
-  CHECK(member(camera, "name").str == "Map");
+  const auto &camera = member(*json, "cameras").at(0);
+  CHECK(member(camera, "name").str() == "Map");
   CHECK(member(member(camera, "perspective"), "znear").number == 0.125);
   CHECK(member(member(camera, "perspective"), "zfar").number == 900);
 }
@@ -613,13 +612,13 @@ TEST_CASE("glb: large finite scales retain a finite global and local fog range")
       "<Transform scale='1e20 1e20 1e20'><Fog visibilityRange='2'/>"
       "<LocalFog visibilityRange='3'/><LocalFog visibilityRange='1e20'/></Transform>");
   const auto json = x3d::json::parseComplete(g.json);
-  const auto &scene = *member(*json, "scenes").array.at(0);
+  const auto &scene = member(*json, "scenes").at(0);
   const auto &env = member(member(scene, "extras"), "x3d");
   CHECK(member(member(env, "fog"), "visibilityRange").number / 1e20 == doctest::Approx(2));
-  const auto &node = *member(*json, "nodes").array.at(0);
-  const auto &locals = member(member(member(node, "extras"), "x3d"), "localFogs").array;
-  CHECK(member(*locals.at(0), "visibilityRange").number / 1e20 == doctest::Approx(3));
-  CHECK(member(*locals.at(1), "visibilityRange").number / std::numeric_limits<float>::max() ==
+  const auto &node = member(*json, "nodes").at(0);
+  const auto &locals = member(member(member(node, "extras"), "x3d"), "localFogs").array();
+  CHECK(member(locals.at(0), "visibilityRange").number / 1e20 == doctest::Approx(3));
+  CHECK(member(locals.at(1), "visibilityRange").number / std::numeric_limits<float>::max() ==
         doctest::Approx(1));
 }
 
@@ -649,35 +648,35 @@ TEST_CASE("glb: LocalFog extras follow enclosing placements and leave siblings o
       "<Shape DEF='Outside'><Box/></Shape>"
       "<Group DEF='Empty'><LocalFog visibilityRange='55'/></Group>");
   const auto json = x3d::json::parseComplete(g.json);
-  const auto &nodes = member(*json, "nodes").array;
-  const auto &scene = *member(*json, "scenes").array.at(0);
-  auto fogsOf = [](const x3d::json::Value &owner) -> const auto & {
-    return member(member(member(owner, "extras"), "x3d"), "localFogs").array;
+  const auto &nodes = member(*json, "nodes").array();
+  const auto &scene = member(*json, "scenes").at(0);
+  auto fogsOf = [](const x3d::json::Value &owner) {
+    return member(member(member(owner, "extras"), "x3d"), "localFogs").array();
   };
   REQUIRE(fogsOf(scene).size() == 1);
-  CHECK(member(*fogsOf(scene)[0], "visibilityRange").number == 200);
-  const auto &roots = member(scene, "nodes").array;
+  CHECK(member(fogsOf(scene)[0], "visibilityRange").number == 200);
+  const auto &roots = member(scene, "nodes").array();
   REQUIRE(roots.size() == 4);
   for (std::size_t i = 0; i < 2; ++i) {
-    const auto &scope = *nodes.at(static_cast<std::size_t>(roots[i]->number));
-    CHECK(member(scope, "name").str == "Scope");
+    const auto &scope = nodes.at(static_cast<std::size_t>(roots[i].number));
+    CHECK(member(scope, "name").str() == "Scope");
     const auto &fogs = fogsOf(scope);
     REQUIRE(fogs.size() == 1);
-    CHECK(member(*fogs[0], "visibilityRange").number == (i == 0 ? 40 : 20));
-    const auto &children = member(scope, "children").array;
+    CHECK(member(fogs[0], "visibilityRange").number == (i == 0 ? 40 : 20));
+    const auto &children = member(scope, "children").array();
     REQUIRE(children.size() == 2);
-    CHECK(member(*nodes.at(static_cast<std::size_t>(children[0]->number)), "name").str == "Inside");
-    const auto &inner = *nodes.at(static_cast<std::size_t>(children[1]->number));
-    CHECK(member(inner, "name").str == "Inner");
-    CHECK(member(*fogsOf(inner).at(0), "fogType").str == "EXPONENTIAL");
-    CHECK(member(*fogsOf(inner).at(0), "visibilityRange").number == (i == 0 ? 20 : 10));
+    CHECK(member(nodes.at(static_cast<std::size_t>(children[0].number)), "name").str() == "Inside");
+    const auto &inner = nodes.at(static_cast<std::size_t>(children[1].number));
+    CHECK(member(inner, "name").str() == "Inner");
+    CHECK(member(fogsOf(inner).at(0), "fogType").str() == "EXPONENTIAL");
+    CHECK(member(fogsOf(inner).at(0), "visibilityRange").number == (i == 0 ? 20 : 10));
   }
-  const auto &outside = *nodes.at(static_cast<std::size_t>(roots[2]->number));
-  CHECK(member(outside, "name").str == "Outside");
+  const auto &outside = nodes.at(static_cast<std::size_t>(roots[2].number));
+  CHECK(member(outside, "name").str() == "Outside");
   CHECK(!outside.member("extras"));
-  const auto &empty = *nodes.at(static_cast<std::size_t>(roots[3]->number));
-  CHECK(member(empty, "name").str == "Empty");
-  CHECK(member(*fogsOf(empty).at(0), "visibilityRange").number == 55);
+  const auto &empty = nodes.at(static_cast<std::size_t>(roots[3].number));
+  CHECK(member(empty, "name").str() == "Empty");
+  CHECK(member(fogsOf(empty).at(0), "visibilityRange").number == 55);
 }
 
 TEST_CASE("glb: reference lists and collision proxies create no extra fog placements") {
@@ -691,7 +690,7 @@ TEST_CASE("glb: reference lists and collision proxies create no extra fog placem
   CHECK(count(g.json, "\"localFogs\"") == 1);
   CHECK(has(g.json, "\"visibilityRange\":12"));
   const auto json = x3d::json::parseComplete(g.json);
-  const auto &scene = *member(*json, "scenes").array.at(0);
+  const auto &scene = member(*json, "scenes").at(0);
   CHECK_FALSE(scene.member("extras"));
 }
 
@@ -703,13 +702,13 @@ TEST_CASE("glb: a fog scope keeps a static light's extracted world pose") {
       "</Group>");
   REQUIRE(g.report.lights == 1);
   const auto json = x3d::json::parseComplete(g.json);
-  const auto &nodes = member(*json, "nodes").array;
-  const auto &scope = *nodes.at(0);
-  CHECK(member(scope, "name").str == "Scope");
-  const auto light = static_cast<std::size_t>(member(scope, "children").array.at(0)->number);
-  const auto &p = member(*nodes.at(light), "translation").array;
-  CHECK(p.at(0)->number == doctest::Approx(2));
-  CHECK(std::fabs(p.at(2)->number) < 1e-6);
+  const auto &nodes = member(*json, "nodes").array();
+  const auto &scope = nodes.at(0);
+  CHECK(member(scope, "name").str() == "Scope");
+  const auto light = static_cast<std::size_t>(member(scope, "children").at(0).number);
+  const auto &p = member(nodes.at(light), "translation").array();
+  CHECK(p.at(0).number == doctest::Approx(2));
+  CHECK(std::fabs(p.at(2).number) < 1e-6);
 }
 
 TEST_CASE("glb: a scene with no viewpoint or light writes neither section") {
@@ -1306,15 +1305,15 @@ TEST_CASE("glb: a skinned humanoid becomes a glTF skin") {
   const auto json = x3d::json::parseComplete(g.json);
   REQUIRE(json->member("nodes"));
   REQUIRE(json->member("skins"));
-  const auto &nodes = json->member("nodes")->array;
-  const auto &skin = json->member("skins")->array.at(0);
+  const auto &nodes = json->member("nodes")->array();
+  const auto *skin = &json->member("skins")->at(0);
   REQUIRE(skin->member("joints"));
-  const auto &joints = skin->member("joints")->array;
+  const auto &joints = skin->member("joints")->array();
   REQUIRE(skin->member("skeleton"));
   REQUIRE(joints.size() == 6);
   const auto root = static_cast<std::size_t>(skin->member("skeleton")->number);
-  CHECK(joints[0]->number == static_cast<double>(root));
-  const auto *extras = nodes.at(root)->member("extras");
+  CHECK(joints[0].number == static_cast<double>(root));
+  const auto *extras = nodes.at(root).member("extras");
   REQUIRE(extras);
   const auto *x3d = extras->member("x3d");
   REQUIRE(x3d);
@@ -1323,21 +1322,21 @@ TEST_CASE("glb: a skinned humanoid becomes a glTF skin") {
   REQUIRE(identity->member("name"));
   REQUIRE(identity->member("loa"));
   REQUIRE(identity->member("version"));
-  CHECK(identity->member("name")->str == "Performer");
+  CHECK(identity->member("name")->str() == "Performer");
   CHECK(identity->member("loa")->number == 2);
-  CHECK(identity->member("version")->str == "2.1");
+  CHECK(identity->member("version")->str() == "2.1");
   const auto *jointNames = identity->member("jointNames");
   REQUIRE(jointNames);
-  CHECK(jointNames->object.size() == 5);
+  CHECK(jointNames->object().size() == 5);
   const std::vector<std::string> expected{"pelvis/main", "knee", "a", "b", "c"};
   for (std::size_t i = 1; i < joints.size(); ++i) {
-    const auto index = static_cast<std::size_t>(joints[i]->number);
-    const auto *exportedName = nodes.at(index)->member("name");
+    const auto index = static_cast<std::size_t>(joints[i].number);
+    const auto *exportedName = nodes.at(index).member("name");
     const auto *mappedName = jointNames->member(std::to_string(index));
     REQUIRE(exportedName);
     REQUIRE(mappedName);
-    CHECK(exportedName->str == expected[i - 1]);
-    CHECK(mappedName->str == expected[i - 1]);
+    CHECK(exportedName->str() == expected[i - 1]);
+    CHECK(mappedName->str() == expected[i - 1]);
   }
   CHECK(has(g.json, "\"count\":6,\"type\":\"MAT4\""));
   // Five influences need two JOINTS/WEIGHTS sets.
@@ -1371,9 +1370,9 @@ TEST_CASE("glb: bindings sharing a skin frame write one identity marker") {
     const auto json = glb.substr(20, u32(glb, 12));
     CHECK(count(json, "\"hanim\"") == 1);
     const auto parsed = x3d::json::parseComplete(json);
-    const auto &skins = parsed->member("skins")->array;
+    const auto &skins = parsed->member("skins")->array();
     REQUIRE(skins.size() == 2);
-    CHECK(skins[0]->member("skeleton")->number == skins[1]->member("skeleton")->number);
+    CHECK(skins[0].member("skeleton")->number == skins[1].member("skeleton")->number);
   }
   SUBCASE("incomplete ancestor path uses the static mesh") {
     second.path = {first.path.back(), binding->humanoid};
@@ -1425,9 +1424,9 @@ TEST_CASE("glb: a nonlooping motion with a large stride reaches the boundary pos
       "</HAnimHumanoid>");
   const auto doc = x3d::json::parseComplete(g.json);
   REQUIRE(g.report.animations == 1);
-  const auto &samplers = doc->member("animations")->array.at(0)->member("samplers")->array;
+  const auto &samplers = doc->member("animations")->at(0).member("samplers")->array();
   REQUIRE(samplers.size() == 1);
-  const auto positions = accessorRows(g, samplers.front()->member("output")->number);
+  const auto positions = accessorRows(g, samplers.front().member("output")->number);
   REQUIRE(positions.size() == 3);
   CHECK(positions.at(0).at(0) == 10);
   CHECK(positions.at(1).at(0) == 20);
@@ -1565,16 +1564,16 @@ TEST_CASE("glb: a non-finite transform is written as a decomposable identity mat
   const std::string json = glb.substr(20, u32(glb, 12));
   const auto parsed = x3d::json::parse(json);
   REQUIRE(parsed);
-  for (const auto &node : parsed->member("nodes")->array) {
-    const auto *matrix = node->member("matrix");
+  for (const auto &node : parsed->member("nodes")->array()) {
+    const auto *matrix = node.member("matrix");
     if (!matrix) continue;
-    REQUIRE(matrix->array.size() == 16);
-    CHECK(matrix->array[3]->number == 0);
-    CHECK(matrix->array[7]->number == 0);
-    CHECK(matrix->array[11]->number == 0);
-    CHECK(matrix->array[15]->number == 1);
+    REQUIRE(matrix->array().size() == 16);
+    CHECK(matrix->array()[3].number == 0);
+    CHECK(matrix->array()[7].number == 0);
+    CHECK(matrix->array()[11].number == 0);
+    CHECK(matrix->array()[15].number == 1);
     // No all-zero 3x3 block.
-    CHECK((matrix->array[0]->number != 0 || matrix->array[1]->number != 0 ||
-           matrix->array[2]->number != 0));
+    CHECK((matrix->array()[0].number != 0 || matrix->array()[1].number != 0 ||
+           matrix->array()[2].number != 0));
   }
 }
