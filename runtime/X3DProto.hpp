@@ -130,7 +130,10 @@ struct ReaderWarning {
   // Version: a node type or field newer than the version the document declares
   // (kept and typed; see X3DVersionFit.hpp).
   // UnknownField: a field name the node type does not have; its value is
-  // discarded.
+  // discarded. Also a child node whose containerField (XML) or field key
+  // (JSON) names no field of its parent: it is placed in `children`, else the
+  // first storage node field (`preserved`), or dropped when its field cannot
+  // hold a node (an input-only MFNode such as addChildren).
   // Syntax: a ClassicVRML/VRML97 reader recovery (a stray token, a missing
   // '}', a header the reader had to assume); `preserved` says whether content
   // was kept.

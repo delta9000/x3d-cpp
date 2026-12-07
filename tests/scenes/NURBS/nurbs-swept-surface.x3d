@@ -12,7 +12,7 @@
         <NurbsSweptSurface>
           <NurbsCurve2D containerField="crossSectionCurve" order="2" knot="0 0.5 1 1.5" controlPoint="0 0 0 1"/>
           <NurbsCurve containerField="trajectoryCurve" order="2" knot="0 0.5 1 1.5">
-            <Coordinate point="0 0 0 0 2 0"/>
+            <Coordinate point="0 0 0 0 2 0" containerField="controlPoint"/>
           </NurbsCurve>
         </NurbsSweptSurface>
       </Shape>
@@ -22,7 +22,7 @@
       <NurbsSweptSurface solid="false" ccw="false">
         <NurbsCurve2D containerField="crossSectionCurve" order="2" knot="0 0.5 1 1.5" controlPoint="0 0 0 1"/>
         <NurbsCurve containerField="trajectoryCurve" order="2" knot="0 0.5 1 1.5">
-          <Coordinate point="3 0 0 3 2 0"/>
+          <Coordinate point="3 0 0 3 2 0" containerField="controlPoint"/>
         </NurbsCurve>
       </NurbsSweptSurface>
     </Shape>

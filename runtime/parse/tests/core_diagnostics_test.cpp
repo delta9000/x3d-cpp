@@ -3,6 +3,7 @@
 
 #include "X3DCodecs.hpp"
 #include "JsonLite.hpp"
+#include "NodeBuilder.hpp"
 #include "X3DParse.hpp"
 #include "X3DRuntime.hpp"
 #include "X3DExecutionContext.hpp"
@@ -825,6 +826,79 @@ TEST_CASE("an unknown field name is an UnknownField reader warning in every read
         R"({"X3D":{"@version":"4.0","Scene":{"-children":[)"
         R"({"Transform":{"@translaton":[1,2,3]}}]}}})",
         codec::Encoding::JSON));
+  }
+}
+
+TEST_CASE("a child whose containerField the parent lacks is placed and noted") {
+  // Coordinate defaults to containerField 'coord'; NurbsPositionInterpolator
+  // keeps its control points in 'controlPoint'.
+  const auto check = [](const runtime::X3DDocument &doc) {
+    const auto placed = warningsOf(doc, ReaderWarning::Kind::UnknownField);
+    REQUIRE(placed.size() == 1);
+    CHECK(placed.front()->detail.find("placed in 'controlPoint'") != std::string::npos);
+    CHECK(placed.front()->detail.find("no field 'coord'") != std::string::npos);
+    CHECK(placed.front()->preserved);
+    REQUIRE(doc.scene.rootNodes.size() == 1);
+    const auto &root = *doc.scene.rootNodes.front();
+    const auto *f = codec::build::findField(root.fields(), "controlPoint");
+    REQUIRE(f);
+    CHECK(std::any_cast<std::shared_ptr<x3d::nodes::X3DNode>>(f->get(root)));
+  };
+  SUBCASE("XML") {
+    check(codec::parseDocument("<X3D version='4.0'><Scene><NurbsPositionInterpolator>"
+                               "<Coordinate point='0 0 0 1 0 0'/>"
+                               "</NurbsPositionInterpolator></Scene></X3D>"));
+  }
+  SUBCASE("JSON") {
+    check(codec::parseDocument(
+        R"({"X3D":{"@version":"4.0","Scene":{"-children":[{"NurbsPositionInterpolator":)"
+        R"({"-coord":[{"Coordinate":{"@point":[0,0,0,1,0,0]}}]}}]}}})",
+        codec::Encoding::JSON));
+  }
+  SUBCASE("an authored containerField is not noted") {
+    auto doc = codec::parseDocument("<X3D version='4.0'><Scene><NurbsPositionInterpolator>"
+                                    "<Coordinate containerField='controlPoint'/>"
+                                    "</NurbsPositionInterpolator></Scene></X3D>");
+    CHECK(warningsOf(doc, ReaderWarning::Kind::UnknownField).empty());
+  }
+}
+
+TEST_CASE("a child in an input-only node field is dropped with a warning, not a failed load") {
+  // addChildren has no getter to append through; reading it used to throw
+  // std::bad_function_call out of the JSON and ClassicVRML readers.
+  const auto check = [](const runtime::X3DDocument &doc) {
+    const auto dropped = warningsOf(doc, ReaderWarning::Kind::UnknownField);
+    REQUIRE(dropped.size() == 1);
+    CHECK(dropped.front()->detail.find("'addChildren' cannot hold") != std::string::npos);
+    CHECK_FALSE(dropped.front()->preserved);
+    REQUIRE(doc.scene.rootNodes.size() == 2);
+    CHECK(doc.scene.rootNodes.back()->nodeTypeName() == "Shape");
+  };
+  SUBCASE("XML") {
+    check(codec::parseDocument("<X3D version='4.0'><Scene><Group>"
+                               "<Transform containerField='addChildren'/></Group>"
+                               "<Shape/></Scene></X3D>"));
+  }
+  SUBCASE("ClassicVRML") {
+    check(codec::parseDocument(
+        "#X3D V4.0 utf8\nGroup { addChildren [ Transform {} ] }\nShape {}\n",
+        codec::Encoding::ClassicVRML));
+  }
+  SUBCASE("JSON") {
+    check(codec::parseDocument(
+        R"({"X3D":{"@version":"4.0","Scene":{"-children":[)"
+        R"({"Group":{"-addChildren":[{"Transform":{}}]}},{"Shape":{}}]}}})",
+        codec::Encoding::JSON));
+  }
+  SUBCASE("JSON fallback skips an input-only field") {
+    // NurbsTrimmedSurface lists addTrimmingContour before controlPoint.
+    auto doc = codec::parseDocument(
+        R"({"X3D":{"@version":"4.0","Scene":{"-children":[{"NurbsTrimmedSurface":)"
+        R"({"-coord":[{"Coordinate":{}}]}}]}}})",
+        codec::Encoding::JSON);
+    const auto placed = warningsOf(doc, ReaderWarning::Kind::UnknownField);
+    REQUIRE(placed.size() == 1);
+    CHECK(placed.front()->detail.find("placed in 'controlPoint'") != std::string::npos);
   }
 }
 

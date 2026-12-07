@@ -12,14 +12,14 @@
         <NurbsPatchSurface DEF="Patch" uDimension="3" vDimension="2" uOrder="2" vOrder="2"
                            uKnot="0 0.5 1 1.5 2" vKnot="0 0.5 1 1.5"
                            weight="1 1 1 1 1 1">
-          <Coordinate point="0 0 0 1 0 0 2 0 0 0 1 0 1 1 0 2 1 0"/>
+          <Coordinate point="0 0 0 1 0 0 2 0 0 0 1 0 1 1 0 2 1 0" containerField="controlPoint"/>
         </NurbsPatchSurface>
       </Shape>
     </Transform>
     <Shape>
       <NurbsPatchSurface DEF="Open" uDimension="3" vDimension="2" uOrder="2" vOrder="2"
                          uKnot="0 0.5 1 1.5 2" vKnot="0 0.5 1 1.5" solid="false">
-        <Coordinate point="-4 0 0 -3 0 0 -2 0 0 -4 1 0 -3 1 0 -2 1 0"/>
+        <Coordinate point="-4 0 0 -3 0 0 -2 0 0 -4 1 0 -3 1 0 -2 1 0" containerField="controlPoint"/>
       </NurbsPatchSurface>
     </Shape>
   </Scene>

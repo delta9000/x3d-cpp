@@ -5,7 +5,7 @@
   <Scene>
     <RigidBodyCollection DEF="World" enabled="false">
       <RigidBody DEF="Body" containerField="bodies" position="1 2 3" linearVelocity="5 0 0" finiteRotationAxis="0 1 0">
-        <CollidableShape containerField="geometry"><Shape DEF="Hidden"><Box/></Shape></CollidableShape>
+        <CollidableShape containerField="geometry"><Shape DEF="Hidden" containerField="shape"><Box/></Shape></CollidableShape>
       </RigidBody>
     </RigidBodyCollection>
   </Scene>

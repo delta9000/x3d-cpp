@@ -3,6 +3,6 @@
 <X3D profile="Immersive" version="4.0">
   <head><component name="RigidBodyPhysics" level="2"/></head>
   <Scene>
-    <CollidableShape DEF="Target" translation="2 3 0"><Shape DEF="Visual"><Box size="2 4 6"/></Shape></CollidableShape>
+    <CollidableShape DEF="Target" translation="2 3 0"><Shape DEF="Visual" containerField="shape"><Box size="2 4 6"/></Shape></CollidableShape>
   </Scene>
 </X3D>

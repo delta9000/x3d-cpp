@@ -353,7 +353,7 @@ void JsonReader::attachChildren(X3DNode &node, const std::string &slot,
     auto child = readNode(childWrapper, scene, currentProtoBody);
     if (!child)
       return;
-    if (!build::attachChild(node, slot, child, &scene)) {
+    if (!build::attachChild(node, slot, child, &scene, &readerWarnings_)) {
       noteEnclosingUse(readerWarnings_, *child);
       return;
     }
@@ -426,7 +426,7 @@ bool JsonReader::tryReadStatement(const json::Value &wrapper,
       auto node = std::make_shared<runtime::ProtoInstanceTemplate>(inst);
       inst.placementTemplate = node;
       build::defineDef(scene, inst.DEF, node);
-      build::attachChild(*parent, slot, node, &scene);
+      build::attachChild(*parent, slot, node, &scene, &readerWarnings_);
     }
     if (body && !parent) body->recordInstance(body->nestedInstances.size() - 1);
     if (body && parent)

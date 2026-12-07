@@ -4,7 +4,7 @@
   <Scene>
     <CADPart DEF="Part">
       <CADFace DEF="Empty"/>
-      <CADFace DEF="Source"><Shape DEF="Surface"><Box size="4 2 2"/></Shape></CADFace>
+      <CADFace DEF="Source"><Shape DEF="Surface" containerField="shape"><Box size="4 2 2"/></Shape></CADFace>
     </CADPart>
   </Scene>
 </X3D>
