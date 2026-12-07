@@ -4376,11 +4376,21 @@
 - id: SND-LISTENER-REGISTER
   nodes: [ListenerPointSource]
   component: Sound
-  clause: "16.4"
+  clause: "16.4.13"
   severity: minor
-  status: open
-  summary: "A ListenerPointSource in the scene has no effect until the host passes it to SoundSystem::setListener; SoundSystem does not find it in the scene, so SpatialSound follows the view instead."
-  note: "No runtime, session or C ABI code calls setListener; only the sound tests do."
+  status: fixed
+  summary: "SoundSystem picks up a scene ListenerPointSource when it attaches the scene; setListener stays as a host override."
+  note: "Each update selects the override, else the first enrolled listener in scene order that is enabled and isActive, else the view. SoundTimeSystem runs the listener's start/stop/pause lifecycle. Tests: sound_breadth_test.cpp scene listener cases (scene order, enabled toggles, stopTime, override, detach)."
+
+- id: SND-LISTENER-SINGLE
+  nodes: [ListenerPointSource]
+  component: Sound
+  clause: "16.4.13"
+  severity: minor
+  status: closed
+  kind: interpretation
+  summary: "One ListenerPointSource is heard from at a time, as with one Web Audio AudioListener; a listener in an audio graph's children adds no signal."
+  note: "16.4.13 lets several listeners be active and says the node provides sound channels as output, without saying how a listener's output enters a graph. SoundSystem follows Web Audio, which X3D 4 sound is modelled on: one listener pose per context, as X_ITE also drives from its enabled ListenerPointSource nodes. The pose comes from the first enabled and active listener in scene order. sound_breadth_test.cpp covers the fallback to the next listener."
 
 - id: SND-SOURCE-CHANNEL-MODE
   nodes: [BufferAudioSource, StreamAudioSource]

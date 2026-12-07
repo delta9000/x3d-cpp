@@ -11852,6 +11852,7 @@
         "SND-ENABLED-IGNORED",
         "SND-GAIN-TYPE",
         "SND-LISTENER-REGISTER",
+        "SND-LISTENER-SINGLE",
         "SND-SOURCE-CHANNEL-MODE",
         "SND-UNUSED-FIELDS",
         "TDN-5",
@@ -12465,7 +12466,7 @@
           "support": "no-known-gaps"
         },
         {
-          "behaves": "unverified",
+          "behaves": "partial",
           "behavioral": true,
           "clause": "16.4 (SpatialSound, ListenerPointSource); 16.4; 16.4.13; 4.4.2.2, 4.4.8.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8; ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10; 4.4.3, 4.4.8.2",
           "exists": true,
@@ -12494,6 +12495,7 @@
             "SND-3",
             "SND-GAIN-TYPE",
             "SND-LISTENER-REGISTER",
+            "SND-LISTENER-SINGLE",
             "UOM-SND-1"
           ],
           "geometry": false,
@@ -20950,16 +20952,29 @@
       "summary": "enabled FALSE silences a Sound or SpatialSound, turns a channel node into a plain connection, and drops a PeriodicWave from its oscillator."
     },
     {
-      "clause": "16.4",
+      "clause": "16.4.13",
       "component": "Sound",
       "id": "SND-LISTENER-REGISTER",
       "nodes": [
         "ListenerPointSource"
       ],
-      "note": "No runtime, session or C ABI code calls setListener; only the sound tests do.",
+      "note": "Each update selects the override, else the first enrolled listener in scene order that is enabled and isActive, else the view. SoundTimeSystem runs the listener's start/stop/pause lifecycle. Tests: sound_breadth_test.cpp scene listener cases (scene order, enabled toggles, stopTime, override, detach).",
       "severity": "minor",
-      "status": "open",
-      "summary": "A ListenerPointSource in the scene has no effect until the host passes it to SoundSystem::setListener; SoundSystem does not find it in the scene, so SpatialSound follows the view instead."
+      "status": "fixed",
+      "summary": "SoundSystem picks up a scene ListenerPointSource when it attaches the scene; setListener stays as a host override."
+    },
+    {
+      "clause": "16.4.13",
+      "component": "Sound",
+      "id": "SND-LISTENER-SINGLE",
+      "kind": "interpretation",
+      "nodes": [
+        "ListenerPointSource"
+      ],
+      "note": "16.4.13 lets several listeners be active and says the node provides sound channels as output, without saying how a listener's output enters a graph. SoundSystem follows Web Audio, which X3D 4 sound is modelled on: one listener pose per context, as X_ITE also drives from its enabled ListenerPointSource nodes. The pose comes from the first enabled and active listener in scene order. sound_breadth_test.cpp covers the fallback to the next listener.",
+      "severity": "minor",
+      "status": "closed",
+      "summary": "One ListenerPointSource is heard from at a time, as with one Web Audio AudioListener; a listener in an audio graph's children adds no signal."
     },
     {
       "clause": "16.4",
@@ -21518,6 +21533,7 @@
       "LayoutLayer",
       "LinePickSensor",
       "LineSet",
+      "ListenerPointSource",
       "LoadSensor",
       "MicrophoneSource",
       "MotorJoint",
@@ -21631,14 +21647,14 @@
     ]
   },
   "summary": {
-    "closed_count": 453,
+    "closed_count": 455,
     "component_count": 37,
     "deferred_count": 2,
-    "finding_count": 462,
+    "finding_count": 463,
     "inert_behavioral_nodes": [],
     "open_by_severity": {
       "major": 2,
-      "minor": 7
+      "minor": 6
     }
   },
   "unresolved_findings": []

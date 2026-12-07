@@ -15,8 +15,8 @@ Each component page lists its nodes; each node page gives the field table the bi
 |---|---|
 | Nodes | 267 in 37 components |
 | Nodes with a scene | 267 |
-| Open or deferred findings | 2 major, 7 minor (2 deferred) |
-| Fixed or closed findings | 453 |
+| Open or deferred findings | 2 major, 6 minor (2 deferred) |
+| Fixed or closed findings | 455 |
 
 ## Components
 
@@ -52,7 +52,7 @@ Each component page lists its nodes; each node page gives the field table the bi
 | [Scripting](Scripting/index.md) | 1 | 1 | 1◑ | 1 | 1/10 | — | 1◑ | 1 maj, 1 min | Imm, Full |
 | [Shaders](Shaders/index.md) | 1 | 8 | 8✓ | 8 | 29/51 | — | — | — | Full |
 | [Shape](Shape/index.md) | 1,2,3,4,5 | 10 | 10✓ | 10 | 46/104 | — | — | — | Inter, Iact, Imm, Full |
-| [Sound](Sound/index.md) | 1,2 | 21 | 14✓ 7◑ | 21 | 96/322 | — | 9✓ 3◑ 1? | 2 min | Imm, Full |
+| [Sound](Sound/index.md) | 1,2 | 21 | 14✓ 7◑ | 21 | 96/322 | — | 9✓ 4◑ | 1 min | Imm, Full |
 | [Text](Text/index.md) | 1,2 | 3 | 3✓ | 3 | 20/25 | 1/1 | — | — | Imm, Full |
 | [TextureProjection](TextureProjection/index.md) | 2 | 2 | 2◑ | 2 | 19/34 | — | — | 1 min | Full |
 | [Texturing](Texturing/index.md) | 1,2,3,4 | 11 | 10✓ 1◑ | 11 | 49/98 | — | 1✓ | — | Inter, Iact, Imm, Full |
