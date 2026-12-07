@@ -19,7 +19,7 @@ ViewpointGroup can contain Viewpoint, OrthoViewpoint, GeoViewpoint and other Vie
 | Specification | [ViewpointGroup](https://www.web3d.org/specifications/X3Dv4Draft/ISO-IEC19775-1v4.1-CD/Part01/components/navigation.html#ViewpointGroup) (4.1 draft) |
 | Inherits | X3DChildNode |
 | containerField | `children` |
-| Support | ◑ Open findings below |
+| Support | ✓ No open finding |
 | Extraction | Not a geometry node |
 | Behaviour | — Not an event-driven node |
 | Scenes | 1, touching 1 of 7 fields |
@@ -30,26 +30,26 @@ In scenes counts the scenes that read or send the field. Notes name the errata a
 
 | Field | Type | Access | Default | Range | Since | In scenes | Notes |
 |---|---|---|---|---|---|---|---|
-| `center` | SFVec3f | inputOutput | `0 0 0` |  | 3.2 | — | **Gap:** VPGROUP-FIELDS (open) |
+| `center` | SFVec3f | inputOutput | `0 0 0` |  | 3.2 | — | VPGROUP-FIELDS (closed) |
 | `children` | MFNode | inputOutput |  |  | 3.2 | — |  |
-| `description` | SFString | inputOutput |  |  | 3.2 | — | **Gap:** VPGROUP-FIELDS (open) |
-| `displayed` | SFBool | inputOutput | `true` |  | 3.2 | 1 | **Gap:** VPGROUP-FIELDS (open) |
+| `description` | SFString | inputOutput |  |  | 3.2 | — | VPGROUP-FIELDS (closed) |
+| `displayed` | SFBool | inputOutput | `true` |  | 3.2 | 1 | VPGROUP-FIELDS (closed) |
 | `metadata` | SFNode | inputOutput | `NULL` |  | 3.2 | — |  |
-| `retainUserOffsets` | SFBool | inputOutput | `false` |  | 3.2 | — | **Gap:** VPGROUP-FIELDS (open) |
-| `size` | SFVec3f | inputOutput | `0 0 0` |  | 3.2 | — | **Gap:** VPGROUP-FIELDS (open) |
+| `retainUserOffsets` | SFBool | inputOutput | `false` |  | 3.2 | — | VPGROUP-FIELDS (closed) |
+| `size` | SFVec3f | inputOutput | `0 0 0` |  | 3.2 | — | VPGROUP-FIELDS (closed) |
 
 ## Findings
 
-- **VPGROUP-FIELDS** [minor/open] (23.4.8): ViewpointGroup is only traversed: its proximity region (center, size), displayed and retainUserOffsets are not read, so the viewpoint list never hides or groups its viewpoints.
-    - Only unit conversion of center and size names the node.
+No open or deferred findings.
 
-??? note "Fixed and closed findings (5)"
+??? note "Fixed and closed findings (6)"
 
     - **PROTO-EMPTY-OVERRIDE-WRITE** [major/fixed] (ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10): JSON and Classic writers retain explicit NULL and empty MFNode prototype overrides.
     - **PROTO-INSTANCE-IS-WRITE** [major/fixed] (ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8): All four writers retain IS mappings on nested prototype instances.
     - **ROUTE-IO-ALIAS** [major/fixed] (4.4.2.2, 4.4.8.2): Document ROUTEs using set\_zzz / zzz\_changed aliases of an inputOutput field were rejected.
     - **ROUTE-LOST-ON-REMOVAL** [major/fixed] (4.4.3, 4.4.8.2): A node removed from the scene graph lost its ROUTEs, so reinserting it later did not reconnect them.
     - **META-EXTENDED-ATTRIBUTES-WRITE** [minor/fixed] (ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2): JSON writer retains dir, lang, scheme, and http-equiv metadata attributes.
+    - **VPGROUP-FIELDS** [minor/closed] (23.4.7): ViewpointGroup was only traversed: its proximity region (center, size), displayed and retainUserOffsets were not read, so the viewpoint list never hid or grouped its viewpoints.
 
 ## Scenes
 

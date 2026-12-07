@@ -121,8 +121,9 @@ button and the Shift, Ctrl and Alt modifiers) and held arrow keys with
 `x3d_session_set_nav_key`. Map the wheel to `x3d_session_nav_zoom`, a
 secondary-button drag to `x3d_session_nav_pan`, and View All and Home commands
 to `x3d_session_nav_view_all` and `x3d_session_nav_reset`. Fill a viewpoint
-menu from `x3d_session_viewpoint` and bind with
-`x3d_session_bind_viewpoint`. `on_anchor` receives Anchor urls that leave
+menu from `x3d_session_viewpoint`, nest it under the groups
+`x3d_session_viewpoint_group` reports and leave out entries whose groups are
+hidden or out of range, and bind with `x3d_session_bind_viewpoint`. `on_anchor` receives Anchor urls that leave
 the scene; load them after the tick returns. Read the camera from
 `x3d_session_camera` after each tick, and the clip and mode details from
 `x3d_session_navigation`.

@@ -37,7 +37,8 @@ The subsystem realises this protocol and enforces three additional invariants re
   `jump` and `retainUserOffsets`. If `jump=false` the effective camera does not
   move across the bind; if `jump=true` and `retainUserOffsets=false` the offset
   is reset so the camera snaps to the authored pose; if `retainUserOffsets=true`
-  the stored offset is left in place.
+  on the viewpoint or on an enclosing ViewpointGroup (§23.4.7) the stored
+  offset is left in place.
 
 - Animated transitions: unless the governing `NavigationInfo` has
   `TELEPORT` as its first recognised `transitionType` token (unknown tokens
@@ -100,6 +101,7 @@ CameraDesc cameraOf(const X3DNode *layer) const; // view matrix, fieldOfView or 
                                                  // planes: nearDistance/farDistance (§23.3.1), else the
                                                  // NavigationInfo avatarSize[0]/2 and visibilityLimit (§23.4.4)
 std::vector<ViewpointDesc> viewpoints(const X3DNode *layer); // the layer's viewpoints, document order
+std::vector<ViewpointGroupDesc> viewpointGroupsOf(const X3DNode *vp); // enclosing ViewpointGroups, outermost first
 
 const ViewpointOffset &viewpointOffset(X3DNode *vp) const;
 void setViewpointOffset(X3DNode *vp, const ViewpointOffset &off);

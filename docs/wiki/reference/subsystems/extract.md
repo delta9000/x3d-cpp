@@ -248,7 +248,7 @@ lists the layer's viewpoints.
 | `nearPlane` | Viewpoint `nearDistance` when positive, else the bound NavigationInfo's `avatarSize[0] / 2` (§23.4.4), else 0.1 |
 | `farPlane`, `farLimited` | Viewpoint `farDistance` when positive, else a non-zero `visibilityLimit`; `farLimited` says one applied. Otherwise 10000 and `farLimited` false: a host may push the plane out to its content |
 | `cameraChanged` | Differs from the previous camera handed out for the same layer |
-| `ctx.viewpoints(layer)` | Every Viewpoint / OrthoViewpoint of the layer in document order: `NodeId`, description, authored world pose (no navigation offset), the `CameraDesc` it gives when bound, and whether it is bound |
+| `ctx.viewpoints(layer)` | Every Viewpoint / OrthoViewpoint of the layer in document order: `NodeId`, description, authored world pose (no navigation offset), the `CameraDesc` it gives when bound, whether it is bound, and its enclosing ViewpointGroups (§23.4.7: description, `displayed`, `retainUserOffsets`, `inRange` against the layer's viewer) with `usable` (every group in range) and `listed` (usable and every group displayed) |
 | `verticalFov(cam, aspect)` | `fieldOfView` as a vertical angle: unchanged for a wide viewport, widened for a tall one |
 | `projection(cam, aspect)` | GL clip-space perspective or orthographic matrix (`CameraFit.hpp`) |
 | `lookAt(eye, target, up)` | World->camera matrix |
