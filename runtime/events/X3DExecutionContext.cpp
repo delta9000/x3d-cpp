@@ -4,6 +4,15 @@
 #include "X3DExecutionContext.hpp"
 #include "X3DScene.hpp"
 
+#include "FieldRead.hpp"
+#include "RecursionLimits.hpp"
+
+#include "x3d/nodes/X3DViewpointNode.hpp"
+
+#include <algorithm>
+#include <cmath>
+#include <unordered_map>
+
 namespace x3d::runtime {
 const char * fieldWriteResultName(FieldWriteResult r) {
   switch (r) {
@@ -692,10 +701,81 @@ extract::CameraDesc X3DExecutionContext::cameraOf(const X3DNode *layer) const {
   return cam;
 }
 
+namespace {
+
+// The ViewpointGroups above every viewpoint in the scene, outermost first, at
+// the viewpoint's first place in document order (§23.2.5 lists viewpoints in
+// scene graph order).
+using GroupChains = std::unordered_map<const X3DNode *, std::vector<const X3DNode *>>;
+
+void collectGroupChains(const X3DNode *n, std::vector<const X3DNode *> &groups,
+                        std::vector<const X3DNode *> &path, std::size_t &visits,
+                        GroupChains &out) {
+  constexpr std::size_t kMaxVisits = std::size_t{1} << 20;
+  if (!n || ++visits > kMaxVisits || path.size() >= kMaxNestingDepth) return;
+  if (std::find(path.begin(), path.end(), n) != path.end()) return; // cycle
+  if (dynamic_cast<const x3d::nodes::X3DViewpointNode *>(n)) out.try_emplace(n, groups);
+  const bool group = n->nodeTypeName() == "ViewpointGroup";
+  if (group) groups.push_back(n);
+  path.push_back(n);
+  forEachChildNode(*n, [&](const FieldInfo &, const std::shared_ptr<X3DNode> &c) {
+    collectGroupChains(c.get(), groups, path, visits, out);
+  });
+  path.pop_back();
+  if (group) groups.pop_back();
+}
+
+GroupChains groupChains(const std::vector<const X3DNode *> &roots) {
+  GroupChains out;
+  std::vector<const X3DNode *> groups, path;
+  std::size_t visits = 0;
+  for (const X3DNode *root : roots) collectGroupChains(root, groups, path, visits, out);
+  return out;
+}
+
+} // namespace
+
+std::vector<ViewpointGroupDesc> X3DExecutionContext::describeGroups(
+    const std::vector<const X3DNode *> &chain) {
+  std::vector<ViewpointGroupDesc> out;
+  out.reserve(chain.size());
+  for (const X3DNode *g : chain) {
+    ViewpointGroupDesc d;
+    d.id = idOf(g);
+    d.node = g;
+    d.description = geombounds::getField<std::string>(*g, "description", {});
+    d.displayed = geombounds::getField<bool>(*g, "displayed", true);
+    d.retainUserOffsets = geombounds::getField<bool>(*g, "retainUserOffsets", false);
+    // §23.4.7: center and size are defined as ProximitySensor's; 0 0 0 means
+    // always usable and displayable.
+    const SFVec3f size = geombounds::getField<SFVec3f>(*g, "size", {0, 0, 0});
+    if (size.x != 0.0f || size.y != 0.0f || size.z != 0.0f) {
+      const SFVec3f center = geombounds::getField<SFVec3f>(*g, "center", {0, 0, 0});
+      const auto inv = pick_.worldOf(g).tryInverse();
+      const SFVec3f eye = inv ? inv->transformPoint(cameraWorldPosition(layerOf(g)))
+                              : SFVec3f{0, 0, 0};
+      d.inRange = inv && size.x > 0.0f && size.y > 0.0f && size.z > 0.0f &&
+                  std::fabs(eye.x - center.x) <= size.x * 0.5f &&
+                  std::fabs(eye.y - center.y) <= size.y * 0.5f &&
+                  std::fabs(eye.z - center.z) <= size.z * 0.5f;
+    }
+    out.push_back(std::move(d));
+  }
+  return out;
+}
+
+std::vector<ViewpointGroupDesc> X3DExecutionContext::viewpointGroupsOf(const X3DNode *vp) {
+  if (!vp) return {};
+  const GroupChains chains = groupChains(sceneRoots());
+  const auto it = chains.find(vp);
+  return it == chains.end() ? std::vector<ViewpointGroupDesc>{} : describeGroups(it->second);
+}
+
 std::vector<ViewpointDesc> X3DExecutionContext::viewpoints(const X3DNode *layer) {
   std::vector<ViewpointDesc> out;
   const X3DNode *nav = boundNavigationInfo(layer);
   const X3DNode *bound = boundViewpoint(layer);
+  const GroupChains chains = groupChains(sceneRoots());
   for (X3DNode *vp : bindings_.enrolled("Viewpoint", layer)) {
     ViewpointDesc d;
     d.id = idOf(vp);
@@ -705,6 +785,11 @@ std::vector<ViewpointDesc> X3DExecutionContext::viewpoints(const X3DNode *layer)
     d.camera.viewMatrix = d.worldPose.inverse();
     applyViewpointProjection(d.camera, vp, nav);
     d.bound = vp == bound;
+    if (const auto it = chains.find(vp); it != chains.end()) d.groups = describeGroups(it->second);
+    for (const ViewpointGroupDesc &g : d.groups) {
+      d.usable = d.usable && g.inRange;
+      d.listed = d.listed && g.inRange && g.displayed;
+    }
     out.push_back(std::move(d));
   }
   return out;

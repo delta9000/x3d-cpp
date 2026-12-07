@@ -1011,7 +1011,24 @@ typedef struct x3d_viewpoint_data {
 X3D_C_API x3d_status x3d_session_viewpoint_count(const x3d_session *session, size_t *out);
 X3D_C_API x3d_status x3d_session_viewpoint(const x3d_session *session, size_t index,
                                           x3d_viewpoint_data *out);
-/* Queue set_bind TRUE on viewpoint `index` for the next tick. */
+typedef struct x3d_viewpoint_group_data {
+  const x3d_node *node;        /* Valid until the session is destroyed. */
+  const char *description;     /* Valid until the next viewpoint call. */
+  uint8_t displayed;           /* The authored displayed field. */
+  uint8_t in_range;            /* size 0 0 0, or the viewer is inside center +- size/2. */
+  uint8_t retain_user_offsets; /* The authored retainUserOffsets field. */
+} x3d_viewpoint_group_data;
+/* The ViewpointGroups enclosing viewpoint `index` (ISO 19775-1 23.4.7), outermost
+ * first at `depth` 0: the viewpoint's path in a tree-shaped viewpoint list. A
+ * viewpoint is usable when every group is in range, and belongs in the list when
+ * it is usable and every group is displayed. in_range is tested against the
+ * viewer of the last tick. */
+X3D_C_API x3d_status x3d_session_viewpoint_group_count(const x3d_session *session, size_t index,
+                                                      size_t *out);
+X3D_C_API x3d_status x3d_session_viewpoint_group(const x3d_session *session, size_t index,
+                                                size_t depth, x3d_viewpoint_group_data *out);
+/* Queue set_bind TRUE on viewpoint `index` for the next tick. X3D_ERR_ARGUMENT
+ * when an enclosing ViewpointGroup is out of range (the viewpoint is not usable). */
 X3D_C_API x3d_status x3d_session_bind_viewpoint(x3d_session *session, size_t index);
 
 typedef struct x3d_pointer_target {

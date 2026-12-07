@@ -628,6 +628,53 @@ TEST_CASE("C API writes enum tokens, indexes the bound viewpoint and keeps cube-
   REQUIRE(x3d_session_destroy(session) == X3D_OK);
 }
 
+TEST_CASE("C API viewpoint list carries ViewpointGroup nesting and proximity") {
+  const char xml[] = R"(<X3D profile='Full' version='4.0'><Scene>
+    <Viewpoint description='Start' position='0 0 10'/>
+    <ViewpointGroup DEF='Tour' description='Tour' retainUserOffsets='true'>
+      <ViewpointGroup description='Hidden' displayed='false'>
+        <Viewpoint description='Secret'/>
+      </ViewpointGroup>
+    </ViewpointGroup>
+    <ViewpointGroup description='Room' center='100 0 0' size='4 4 4'>
+      <Viewpoint description='Inside'/>
+    </ViewpointGroup>
+  </Scene></X3D>)";
+  x3d_doc *doc = nullptr;
+  x3d_session *session = nullptr;
+  REQUIRE(x3d_doc_load_memory(xml, sizeof xml - 1, X3D_ENCODING_AUTO, nullptr, &doc) == X3D_OK);
+  REQUIRE(x3d_session_create(&doc, &session) == X3D_OK);
+  REQUIRE(x3d_session_tick(session, 0) == X3D_OK);
+
+  size_t depth = 9;
+  REQUIRE(x3d_session_viewpoint_group_count(session, 0, &depth) == X3D_OK);
+  CHECK(depth == 0);
+  REQUIRE(x3d_session_viewpoint_group_count(session, 1, &depth) == X3D_OK);
+  REQUIRE(depth == 2);
+  x3d_viewpoint_group_data group{};
+  REQUIRE(x3d_session_viewpoint_group(session, 1, 0, &group) == X3D_OK);
+  CHECK(std::string(group.description) == "Tour");
+  CHECK(group.displayed == 1);
+  CHECK(group.in_range == 1);
+  CHECK(group.retain_user_offsets == 1);
+  const x3d_node *tour = nullptr;
+  REQUIRE(x3d_session_find_def(session, "Tour", &tour) == X3D_OK);
+  CHECK(group.node == tour);
+  REQUIRE(x3d_session_viewpoint_group(session, 1, 1, &group) == X3D_OK);
+  CHECK(std::string(group.description) == "Hidden");
+  CHECK(group.displayed == 0);
+  CHECK(x3d_session_viewpoint_group(session, 1, 2, &group) == X3D_ERR_NOT_FOUND);
+  CHECK(x3d_session_viewpoint_group_count(session, 3, &depth) == X3D_ERR_NOT_FOUND);
+
+  // The viewer at 0 0 10 is outside the room's box: its viewpoint is not usable.
+  REQUIRE(x3d_session_viewpoint_group(session, 2, 0, &group) == X3D_OK);
+  CHECK(std::string(group.description) == "Room");
+  CHECK(group.in_range == 0);
+  CHECK(x3d_session_bind_viewpoint(session, 2) == X3D_ERR_ARGUMENT);
+  CHECK(x3d_session_bind_viewpoint(session, 1) == X3D_OK);
+  x3d_session_destroy(session);
+}
+
 TEST_CASE("C API reaches an IS-connected PROTO interface field") {
   const char xml[] = R"(<X3D profile='Full' version='4.0'><Scene>
     <ProtoDeclare name='Ball'><ProtoInterface>
