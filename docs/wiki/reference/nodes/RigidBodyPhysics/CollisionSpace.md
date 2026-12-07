@@ -19,7 +19,7 @@ CollisionSpace holds collection of objects considered together for resolution of
 | Specification | [CollisionSpace](https://www.web3d.org/specifications/X3Dv4Draft/ISO-IEC19775-1v4.1-CD/Part01/components/rigidBodyPhysics.html#CollisionSpace) (4.1 draft) |
 | Inherits | X3DNBodyCollisionSpaceNode |
 | containerField | `children` |
-| Support | ◑ Open findings below |
+| Support | ✓ No open finding |
 | Extraction | Not a geometry node |
 | Behaviour | — Not an event-driven node |
 | Scenes | 1, touching 4 of 8 fields |
@@ -36,21 +36,21 @@ In scenes counts the scenes that read or send the field. Notes name the errata a
 | `collidables` | MFNode | inputOutput |  |  | 3.2 | — |  |
 | `enabled` | SFBool | inputOutput | `true` |  | 3.2 | 1 |  |
 | `metadata` | SFNode | inputOutput | `NULL` |  | 3.2 | — |  |
-| `useGeometry` | SFBool | inputOutput | `false` |  | 3.2 | 1 | **Gap:** RBP-SET-CONTACTS (open) |
+| `useGeometry` | SFBool | inputOutput | `false` |  | 3.2 | 1 | RBP-SET-CONTACTS (fixed) |
 | `visible` | SFBool | inputOutput | `true` |  | 4.0 | — |  |
 
 ## Findings
 
-- **RBP-SET-CONTACTS** [minor/open] (37.4.11, 37.4.5): RigidBodyCollection.set\_contacts and CollisionSpace.useGeometry are not read: Contact nodes sent to a collection are not applied, and a space always collides its collidables' geometry.
-    - The Jolt backend generates contacts itself; no runtime code reads either field.
+No open or deferred findings.
 
-??? note "Fixed and closed findings (5)"
+??? note "Fixed and closed findings (6)"
 
     - **CONF-RBP** [major/fixed] (37): CollisionSensor reports collisions: contacts (Contact nodes), intersections, and isActive are emitted from the watched CollisionCollection's collidables (§37.4.4-.4.7).
     - **PROTO-EMPTY-OVERRIDE-WRITE** [major/fixed] (ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10): JSON and Classic writers retain explicit NULL and empty MFNode prototype overrides.
     - **PROTO-INSTANCE-IS-WRITE** [major/fixed] (ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8): All four writers retain IS mappings on nested prototype instances.
     - **ROUTE-IO-ALIAS** [major/fixed] (4.4.2.2, 4.4.8.2): Document ROUTEs using set\_zzz / zzz\_changed aliases of an inputOutput field were rejected.
     - **META-EXTENDED-ATTRIBUTES-WRITE** [minor/fixed] (ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2): JSON writer retains dir, lang, scheme, and http-equiv metadata attributes.
+    - **RBP-SET-CONTACTS** [minor/fixed] (37.4.11, 37.4.6): Contact nodes sent to RigidBodyCollection.set\_contacts act on the bodies for the next frame, and a CollisionSpace with useGeometry FALSE collides its collidables by their bounds.
 
 ## Scenes
 

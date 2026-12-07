@@ -49,17 +49,15 @@ In scenes counts the scenes that read or send the field. Notes name the errata a
 | `maxCorrectionSpeed` | SFFloat | inputOutput | `-1` |  | 3.2 | — |  |
 | `metadata` | SFNode | inputOutput | `NULL` |  | 3.2 | — |  |
 | `preferAccuracy` | SFBool | inputOutput | `false` |  | 3.2 | 1 |  |
-| `set_contacts` | MFNode | inputOnly |  |  | 3.2 | — | **Gap:** RBP-SET-CONTACTS (open) |
+| `set_contacts` | MFNode | inputOnly |  |  | 3.2 | — | RBP-SET-CONTACTS (fixed) |
 | `visible` | SFBool | inputOutput | `true` |  | 4.0 | — |  |
 
 ## Findings
 
 - **CONF-RBP-SOLVER** [minor/deferred] (37): RigidBodyCollection.constantForceMix is ignored: Jolt's contact and joint solver has no constraint force mixing.
     - The other solver fields cross the seam when off their §37 default: iterations -&gt; velocity steps, errorCorrection -&gt; Baumgarte, contactSurfaceThickness -&gt; penetration slop, maxCorrectionSpeed -&gt; max penetration distance per position step, preferAccuracy -&gt; twice the velocity and position steps. Tests: physics\_solver\_settings\_test (seam hand-off), jolt\_backend\_test (preferAccuracy accepted).
-- **RBP-SET-CONTACTS** [minor/open] (37.4.11, 37.4.5): RigidBodyCollection.set\_contacts and CollisionSpace.useGeometry are not read: Contact nodes sent to a collection are not applied, and a space always collides its collidables' geometry.
-    - The Jolt backend generates contacts itself; no runtime code reads either field.
 
-??? note "Fixed and closed findings (10)"
+??? note "Fixed and closed findings (11)"
 
     - **PROTO-EMPTY-OVERRIDE-WRITE** [major/fixed] (ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10): JSON and Classic writers retain explicit NULL and empty MFNode prototype overrides.
     - **PROTO-INSTANCE-IS-WRITE** [major/fixed] (ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8): All four writers retain IS mappings on nested prototype instances.
@@ -68,6 +66,7 @@ In scenes counts the scenes that read or send the field. Notes name the errata a
     - **ROUTE-IO-ALIAS** [major/fixed] (4.4.2.2, 4.4.8.2): Document ROUTEs using set\_zzz / zzz\_changed aliases of an inputOutput field were rejected.
     - **ROUTE-LOST-ON-REMOVAL** [major/fixed] (4.4.3, 4.4.8.2): A node removed from the scene graph lost its ROUTEs, so reinserting it later did not reconnect them.
     - **META-EXTENDED-ATTRIBUTES-WRITE** [minor/fixed] (ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2): JSON writer retains dir, lang, scheme, and http-equiv metadata attributes.
+    - **RBP-SET-CONTACTS** [minor/fixed] (37.4.11, 37.4.6): Contact nodes sent to RigidBodyCollection.set\_contacts act on the bodies for the next frame, and a CollisionSpace with useGeometry FALSE collides its collidables by their bounds.
     - **CONF-RBP-CAP** [low/fixed] (37): Jolt worlds were capped at 1024 bodies with a fixed 10 MB temp allocator, a body over the cap was refused with only a stderr line, and the 1/60 s step could not be shortened against tunnelling.
     - **CONF-RBP-DAMP** [low/fixed] (37): Sleeping follows Jolt's world-wide thresholds: disableAngularSpeed and the per-body RigidBody.disableTime/disableLinearSpeed/disableAngularSpeed are ignored.
     - **CONF-RBP-DETERMINISM** [low/fixed] (37): Determinism is now host-INDEPENDENT — JoltBackend defaults to a single-threaded deterministic job system (identical results regardless of CPU core count).

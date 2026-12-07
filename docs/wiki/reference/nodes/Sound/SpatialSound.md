@@ -45,7 +45,7 @@ In scenes counts the scenes that read or send the field. Notes name the errata a
 | `location` | SFVec3f | inputOutput | `0 0 0` |  | 4.0 | — |  |
 | `maxDistance` | SFFloat | inputOutput | `10000` | [0, ∞) | 4.0 | 1 |  |
 | `metadata` | SFNode | inputOutput | `NULL` |  | 4.0 | — |  |
-| `priority` | SFFloat | inputOutput | `0` | [0, 1] | 4.0 | — | **Gap:** SND-UNUSED-FIELDS (open) |
+| `priority` | SFFloat | inputOutput | `0` | [0, 1] | 4.0 | — | SND-UNUSED-FIELDS (fixed) |
 | `referenceDistance` | SFFloat | inputOutput | `1` | [0, ∞) | 4.0 | 1 |  |
 | `rolloffFactor` | SFFloat | inputOutput | `1` | [0, ∞) | 4.0 | 1 |  |
 | `spatialize` | SFBool | initializeOnly | `true` |  | 4.0 | — |  |
@@ -54,10 +54,8 @@ In scenes counts the scenes that read or send the field. Notes name the errata a
 
 - **SND-ENABLED-IGNORED** [minor/open] (16.4): enabled is not read on Sound, SpatialSound, the three channel nodes or PeriodicWave: setting it FALSE does not silence or bypass the node.
     - SoundSystem passes enabled to the backend for sources, processors and AudioDestination/StreamAudioDestination only; channelParams carries gain and the channel modes but not enabled, and the Sound and SpatialSound panners have no enabled parameter.
-- **SND-UNUSED-FIELDS** [minor/open] (16.4.12, 16.4.13, 16.4.1, 12.4.2): Sound and SpatialSound priority are unused, and AcousticProperties is not read: surfaces carry no acoustic model.
-    - The built-in mixer has no voice prioritization or surface reflection model; Sound subsystem page, Other field or node table.
 
-??? note "Fixed and closed findings (6)"
+??? note "Fixed and closed findings (7)"
 
     - **PROTO-EMPTY-OVERRIDE-WRITE** [major/fixed] (ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10): JSON and Classic writers retain explicit NULL and empty MFNode prototype overrides.
     - **PROTO-INSTANCE-IS-WRITE** [major/fixed] (ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8): All four writers retain IS mappings on nested prototype instances.
@@ -65,6 +63,7 @@ In scenes counts the scenes that read or send the field. Notes name the errata a
     - **ROUTE-LOST-ON-REMOVAL** [major/fixed] (4.4.3, 4.4.8.2): A node removed from the scene graph lost its ROUTEs, so reinserting it later did not reconnect them.
     - **SND-3** [major/fixed] (16.4 (SpatialSound, ListenerPointSource)): SpatialSound.enableHRTF renders binaurally through a spherical-head structural HRTF (ADR-0105).
     - **META-EXTENDED-ATTRIBUTES-WRITE** [minor/fixed] (ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2): JSON writer retains dir, lang, scheme, and http-equiv metadata attributes.
+    - **SND-UNUSED-FIELDS** [minor/fixed] (16.2.2, 16.4.12, 16.4.13, 12.4.1, 12.4.2): Sound and SpatialSound priority rank voices for SoundSystem::setMaxVoices, and AcousticProperties reach the host on every render material.
 
 ## Scenes
 

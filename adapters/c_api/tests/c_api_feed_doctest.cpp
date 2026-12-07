@@ -614,6 +614,41 @@ TEST_CASE("C feed: LineProperties, PointProperties and FillProperties") {
   x3d_material_free(material);
 }
 
+TEST_CASE("C feed: AcousticProperties on the material") {
+  Session s(R"(<X3D profile='Full' version='4.0'><Scene>
+    <Shape><Appearance>
+      <AcousticProperties absorption='0.25' diffuse='0.5' refraction='0.125' specular='0.75'
+                          description='brick'/>
+    </Appearance><Box/></Shape>
+    <Shape><Appearance><Material/></Appearance><Sphere/></Shape>
+  </Scene></X3D>)");
+  REQUIRE(s.items.size() == 2);
+  int found = 0, absent = 0;
+  for (uint32_t id : s.items) {
+    x3d_material *material = nullptr;
+    REQUIRE(x3d_session_item_material(s.session, id, &material) == X3D_OK);
+    x3d_acoustic_data a{};
+    const x3d_status status = x3d_material_acoustic(material, &a);
+    if (status == X3D_OK) {
+      ++found;
+      CHECK(a.enabled == 1);
+      CHECK(a.absorption == doctest::Approx(0.25));
+      CHECK(a.diffuse == doctest::Approx(0.5));
+      CHECK(a.refraction == doctest::Approx(0.125));
+      CHECK(a.specular == doctest::Approx(0.75));
+      CHECK(std::string(a.description) == "brick");
+    } else {
+      ++absent;
+      CHECK(status == X3D_ERR_NOT_FOUND);
+    }
+    x3d_material_free(material);
+  }
+  CHECK(found == 1);
+  CHECK(absent == 1);
+  x3d_acoustic_data a{};
+  CHECK(x3d_material_acoustic(nullptr, &a) == X3D_ERR_ARGUMENT);
+}
+
 TEST_CASE("C feed: a MovieTexture autoRefresh changes refresh_generation") {
   Session s(R"(<X3D profile='Full' version='4.1'><Scene>
     <Shape><Appearance><MovieTexture url='"clip.mp4"' autoRefresh='1'/></Appearance><Box/></Shape>

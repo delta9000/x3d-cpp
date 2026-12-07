@@ -1,12 +1,16 @@
 // §37 through RuntimeSession on Jolt: SessionOptions::physics, body state,
-// kinematic bodies and world capacity.
+// kinematic bodies, world capacity, set_contacts and CollisionSpace.useGeometry.
 #include "doctest/doctest.h"
 #include "x3d/physics.hpp"
 #include "x3d/nodes/CollisionSensor.hpp"
 #include "x3d/nodes/Contact.hpp"
+#include "x3d/core/X3Denums.hpp"
 
+#include <any>
 #include <cmath>
+#include <memory>
 #include <string>
+#include <vector>
 
 using namespace x3d::runtime;
 using x3d::core::SFVec3f;
@@ -314,4 +318,149 @@ TEST_CASE("Physics session: massDensityModel sets the inertia a torque turns") {
   CHECK(spin("<Sphere containerField='massDensityModel' radius='2'/>") ==
         doctest::Approx(1.0 / 1.6).epsilon(0.03));
   CHECK(spin("") == doctest::Approx(6.0).epsilon(0.03));
+}
+
+namespace {
+
+// A Contact between `b1` (a RigidBody, or null for the world) and the world,
+// as set_contacts receives it.
+x3d::core::SFNode contact(const x3d::core::SFNode &b1, SFVec3f normal, float depth,
+                          std::vector<x3d::core::AppliedParametersChoices> applied,
+                          float bounce = 0, x3d::core::SFVec2f friction = {0, 0},
+                          SFVec3f position = {0, 0, 0}) {
+  auto c = std::make_shared<x3d::nodes::Contact>();
+  c->setPosition(position);
+  c->setBody1(b1);
+  c->setContactNormal(normal);
+  c->setDepth(depth);
+  c->setAppliedParameters(std::move(applied));
+  c->setBounceUnchecked(bounce);
+  c->setFrictionCoefficientsUnchecked(friction);
+  return c;
+}
+
+// Run `seconds`, sending `contacts(i)` to the collection before each tick.
+template <class F>
+void runWithContacts(RuntimeSession &s, const char *collection, double seconds, F contacts) {
+  auto *rbc = s.scene().resolve(collection).get();
+  REQUIRE(rbc);
+  s.tick(0);
+  const int ticks = static_cast<int>(seconds * 60.0 + 0.5);
+  for (int i = 1; i <= ticks; ++i) {
+    x3d::core::MFNode set = contacts(i);
+    if (!set.empty()) s.context().postEvent(rbc, "set_contacts", std::any(set));
+    s.tick(i / 60.0);
+  }
+}
+
+// A body with no collidable: Jolt never collides it, so only set_contacts can.
+std::string ghost(const char *def, const char *position, const char *extra = "") {
+  return std::string("<RigidBody DEF='") + def + "' containerField='bodies' position='" +
+         position + "' " + extra + "/>";
+}
+
+} // namespace
+
+TEST_CASE("Physics session: set_contacts holds a body that collides with nothing") {
+  // A Contact against the world below, sent every tick, stops the fall; the
+  // normal points from body1 down to the world.
+  auto s = session("<RigidBodyCollection DEF='C'>" + ghost("B", "0 5 0") +
+                       "</RigidBodyCollection>",
+                   {sdk::makeJoltBackend()});
+  const auto b = s->scene().resolve("B");
+  runWithContacts(*s, "C", 1.0, [&](int) {
+    return x3d::core::MFNode{contact(b, SFVec3f{0, -1, 0}, 0, {}, 0, {0, 0}, positionOf(*s, "B"))};
+  });
+  CHECK(s->physics()->lastAppliedContactCount() == 1);
+  CHECK(s->physics()->ignoredContactCount() == 0);
+  const auto state = s->physics()->bodyState(body(*s, "B"));
+  CHECK(state->position.y == doctest::Approx(5.0).epsilon(0.01));
+  CHECK(std::fabs(state->linearVelocity.y) < 0.2f);
+
+  // Without contacts the same body falls.
+  auto free = run("<RigidBodyCollection>" + ghost("B", "0 5 0") + "</RigidBodyCollection>", 1.0);
+  CHECK(positionOf(*free, "B").y < 1.0f);
+}
+
+TEST_CASE("Physics session: set_contacts BOUNCE reverses the approach speed") {
+  auto s = session("<RigidBodyCollection DEF='C' gravity='0 0 0'>" +
+                       ghost("B", "0 0 0", "linearVelocity='0 -2 0'") + "</RigidBodyCollection>",
+                   {sdk::makeJoltBackend()});
+  const auto b = s->scene().resolve("B");
+  using AP = x3d::core::AppliedParametersChoices;
+  runWithContacts(*s, "C", 0.1, [&](int i) {
+    return i == 1 ? x3d::core::MFNode{contact(b, SFVec3f{0, -1, 0}, 0, {AP::BOUNCE}, 0.5f)}
+                  : x3d::core::MFNode{};
+  });
+  CHECK(s->physics()->bodyState(body(*s, "B"))->linearVelocity.y ==
+        doctest::Approx(1.0).epsilon(0.02));
+}
+
+TEST_CASE("Physics session: set_contacts friction stops a sliding body") {
+  // Held up by a contact at its centre (so friction does not spin it);
+  // FRICTION_COEFFICIENT-2 brings the slide to rest, a frictionless contact
+  // lets it keep going.
+  auto slide = [](std::vector<x3d::core::AppliedParametersChoices> applied) {
+    auto s = session("<RigidBodyCollection DEF='C'>" +
+                         ghost("B", "0 1 0", "linearVelocity='3 0 0'") + "</RigidBodyCollection>",
+                     {sdk::makeJoltBackend()});
+    const auto b = s->scene().resolve("B");
+    runWithContacts(*s, "C", 1.0, [&](int) {
+      const SFVec3f at = positionOf(*s, "B");
+      return x3d::core::MFNode{
+          contact(b, SFVec3f{0, -1, 0}, 0, applied, 0, x3d::core::SFVec2f{1, 1}, at)};
+    });
+    return s->physics()->bodyState(body(*s, "B"))->linearVelocity.x;
+  };
+  using AP = x3d::core::AppliedParametersChoices;
+  CHECK(std::fabs(slide({AP::FRICTION_COEFFICIENT_2})) < 0.05f);
+  CHECK(slide({}) == doctest::Approx(3.0).epsilon(0.01));
+}
+
+TEST_CASE("Physics session: set_contacts naming no body of the collection is ignored") {
+  auto s = session("<RigidBodyCollection DEF='C'>" + ghost("B", "0 5 0") +
+                       "</RigidBodyCollection>",
+                   {sdk::makeJoltBackend()});
+  runWithContacts(*s, "C", 0.5, [&](int) {
+    return x3d::core::MFNode{contact(nullptr, SFVec3f{0, -1, 0}, 0, {})};
+  });
+  CHECK(s->physics()->lastAppliedContactCount() == 0);
+  CHECK(s->physics()->ignoredContactCount() > 0);
+  CHECK(positionOf(*s, "B").y < 4.5f);
+}
+
+TEST_CASE("Physics session: CollisionSpace.useGeometry chooses bounds or geometry") {
+  // A small ball dropped near the edge of a fixed sphere. In a space with
+  // useGeometry FALSE the sphere collides as its bounding box and holds the
+  // ball on the flat top (y = 1.1); with TRUE the ball slides off the curve.
+  auto drop = [](const char *useGeometry) {
+    return session(std::string("<RigidBodyCollection DEF='C'>") +
+                       "<RigidBody DEF='Dome' containerField='bodies' fixed='true'>" +
+                       shape("DomeShape", "<Sphere radius='1'/>") + "</RigidBody>"
+                       "<RigidBody DEF='Ball' containerField='bodies' position='0.9 2 0'>" +
+                       shape("BallShape", "<Sphere radius='0.1'/>") + "</RigidBody>"
+                       "<CollisionCollection containerField='collider'>"
+                       "<CollisionSpace DEF='Space' useGeometry='" + useGeometry + "'>"
+                       "<CollidableShape USE='DomeShape'/></CollisionSpace>"
+                       "<CollidableShape USE='BallShape'/></CollisionCollection>"
+                       "</RigidBodyCollection>",
+                   {sdk::makeJoltBackend()});
+  };
+  auto settle = [](RuntimeSession &s, double from, double seconds) {
+    const int first = static_cast<int>(from * 60.0 + 0.5);
+    const int ticks = static_cast<int>(seconds * 60.0 + 0.5);
+    for (int i = first; i <= first + ticks; ++i) s.tick(i / 60.0);
+  };
+  auto bounds = drop("false");
+  settle(*bounds, 0, 1.5);
+  CHECK(positionOf(*bounds, "Ball").y == doctest::Approx(1.1).epsilon(0.03));
+  auto geometry = drop("true");
+  settle(*geometry, 0, 1.5);
+  CHECK(positionOf(*geometry, "Ball").y < 0.9f);
+
+  // Switching the space to geometry at run time drops the resting ball.
+  REQUIRE(bounds->context().writeField(bounds->scene().resolve("Space").get(), "useGeometry",
+                                       x3d::core::SFBool{true}) == FieldWriteResult::Ok);
+  settle(*bounds, 1.6, 1.5);
+  CHECK(positionOf(*bounds, "Ball").y < 0.9f);
 }

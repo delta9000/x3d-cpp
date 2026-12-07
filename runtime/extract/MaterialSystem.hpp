@@ -341,6 +341,18 @@ inline MaterialDesc materialOf(const X3DNode *appearance) {
         geombounds::getField<float>(*pp, "pointSizeMaxValue", 1.0f);
   }
 
+  // §12.4.1: the surface's acoustic coefficients, whatever the material.
+  if (auto ap = geombounds::getNode(*appearance, "acousticProperties")) {
+    AcousticDesc a;
+    a.enabled = geombounds::getField<bool>(*ap, "enabled", true);
+    a.absorption = geombounds::getField<float>(*ap, "absorption", 0.0f);
+    a.diffuse = geombounds::getField<float>(*ap, "diffuse", 0.0f);
+    a.refraction = geombounds::getField<float>(*ap, "refraction", 0.0f);
+    a.specular = geombounds::getField<float>(*ap, "specular", 0.0f);
+    a.description = geombounds::getField<std::string>(*ap, "description", std::string{});
+    m.acoustic = std::move(a);
+  }
+
   auto material = geombounds::getNode(*appearance, "material");
   if (!material) {
     // Present Appearance, material=NULL => equivalent to a default UnlitMaterial:

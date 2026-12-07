@@ -2,7 +2,7 @@
 title: Rigid-body physics
 summary: "X3D §37 rigid-body dynamics via a engine-agnostic seam + a flag-gated Jolt example backend; sim traces it."
 tags: [subsystem, physics, seam, jolt]
-updated: 2026-12-06
+updated: 2026-12-07
 related:
   - ../../explanation/architecture.md
   - ../../explanation/decisions/0019-physics-seam.md
@@ -28,6 +28,7 @@ The implementation is split at the engine boundary.
 | `runtime/physics/BodyShape.cpp` | Collision shape of a RigidBody from its collidables; massDensityModel shape and inertia |
 | `runtime/physics/JointDriver.hpp` | Joint constraints, run-time joint changes, joint forces, and joint outputs |
 | `runtime/physics/ContactReporter.hpp` | CollisionSensor output from resolved contacts |
+| `runtime/physics/ContactSolver.cpp` | `set_contacts` Contacts applied as impulses (§37.4.11) |
 | `runtime/physics/jolt/JoltBackend.cpp` | Jolt implementation |
 | `include/x3d/physics.hpp` | Facade for `x3d_cpp::physics_jolt`: `JoltBackend`, `JoltOptions`, `makeJoltBackend` |
 | `cmake/x3d/backends.cmake` | Optional backend build and install |
@@ -127,7 +128,14 @@ builds each body's collision shape with `buildBodyShape`:
 | CollidableShape with Box, Sphere or Cylinder | That exact primitive |
 | CollidableShape with any other surface geometry (Cone, IndexedFaceSet, Extrusion, NURBS, Text, ...) | The renderer's tessellation (`extract::buildLocalMesh`), welded into a triangle mesh |
 | CollidableOffset | Its collidable, placed by the offset's translation and rotation; nesting composes, up to 64 levels |
+| CollidableShape whose nearest enclosing CollisionSpace in the collection's `collider` has `useGeometry FALSE` (the default) | The box bounding its geometry, centred on the geometry's bounds |
 | `enabled FALSE` | Left out |
+
+CollidableShapes outside any CollisionSpace, and those under a space with
+`useGeometry TRUE`, keep their geometry (§37.4.6). A run-time `useGeometry`
+change rebuilds the shapes of the collection's bodies before the next step
+through `PhysicsBackend::setBodyShape`, which keeps each body's mass, inertia,
+centre of mass and pose.
 
 Each part sits at its collidables' composed translation and rotation from the
 body's centre (§37.3.1). One part at no offset is a plain shape; anything else
@@ -247,6 +255,36 @@ CollisionSensor contacts, intersections, and isActive. A contact's geometry is
 the CollidableShape of the part it touched; a CollidableOffset in a
 CollisionCollection watches the CollidableShapes inside it. Reports are read-only;
 contacts are not fed back to the solver (§37.4.5).
+
+## Contacts from the scene
+
+Contact nodes sent to `RigidBodyCollection.set_contacts` (§37.4.11) act on the
+next tick that steps, before each of its steps, and are then dropped; the
+latest event of a tick replaces earlier ones. `ContactSolver` reads each
+body's centre of mass, velocities, inverse mass and inertia, and the
+accelerations the step adds (gravity and accumulated force), through
+`PhysicsBackend::getBodyDynamics`, solves the contacts as sequential impulses
+over `iterations` passes, and applies the result with `applyImpulse`.
+
+| Contact field | Effect |
+|---|---|
+| `body1`, `body2` | Bodies of this collection; any other node, or NULL, is the immovable world |
+| `contactNormal` | Points from body1 to body2, as CollisionSensor reports it; the contact pushes body2 along it and body1 against it |
+| `position`, `depth` | Impulse point; `depth` is corrected by the error-correction fraction over the tick, capped by the collection's `maxCorrectionSpeed` |
+| `bounce`, `minBounceSpeed` | With `BOUNCE`: the approach speed above minBounceSpeed reverses at bounce times itself; without it, no rebound |
+| `frictionCoefficients` | With `FRICTION_COEFFICIENT-2`: Coulomb coefficients along friction directions 1 and 2; without it, frictionless |
+| `frictionDirection` | With `USER_FRICTION`: direction 1, projected onto the contact plane; otherwise the sliding direction |
+| `surfaceSpeed` | With `SPEED-1` / `SPEED-2`: body2's target speed over body1 along direction 1 / 2 |
+| `slipCoefficients` | With `SLIP-1` / `SLIP-2`: sliding speed per newton of friction force along direction 1 / 2 |
+| `softnessConstantForceMix` | With `CONSTANT_FORCE`; otherwise the collection's `constantForceMix` |
+| `softnessErrorCorrection` | With `ERROR_REDUCTION`; otherwise the collection's `errorCorrection` |
+| `geometry1`, `geometry2` | Not read |
+
+`lastAppliedContactCount()` reports the Contacts the last stepping tick
+applied; `ignoredContactCount()` counts those left out (no body of the
+collection, a zero normal, or no movable body). These contacts add to the
+engine's own collisions; routing a CollisionSensor's contacts back in applies
+them twice (§37.4.5 leaves that undefined).
 
 The engine boundary is recorded in
 [ADR-0019](../../explanation/decisions/0019-physics-seam.md).

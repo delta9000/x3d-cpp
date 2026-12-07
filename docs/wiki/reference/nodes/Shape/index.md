@@ -13,8 +13,8 @@ Levels 1, 2, 3, 4, 5 · profiles: Interchange, Interactive, Immersive, Full. Sta
 
 | Node | Level | Support | Extract | Behaves | Scenes | Fields in scenes | Open findings |
 |---|---|---|---|---|---|---|---|
-| [AcousticProperties](AcousticProperties.md) | 5 | ◑ | — | — | 1 | 5/7 | SND-UNUSED-FIELDS |
-| [Appearance](Appearance.md) | 1 | ◑ | — | — | 4 | 4/12 | SND-UNUSED-FIELDS |
+| [AcousticProperties](AcousticProperties.md) | 5 | ✓ | — | — | 1 | 5/7 | — |
+| [Appearance](Appearance.md) | 1 | ✓ | — | — | 4 | 4/12 | — |
 | [FillProperties](FillProperties.md) | 3 | ✓ | — | — | 1 | 4/5 | — |
 | [LineProperties](LineProperties.md) | 2 | ✓ | — | — | 1 | 3/4 | — |
 | [Material](Material.md) | 1 | ✓ | — | — | 4 | 7/23 | — |

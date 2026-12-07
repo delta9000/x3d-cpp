@@ -8,10 +8,13 @@
 #include "x3d/core/X3Dtypes.hpp"
 
 #include <cstddef>
+#include <unordered_set>
 #include <vector>
 
 namespace x3d::nodes {
+class X3DNode;
 class RigidBody;
+class RigidBodyCollection;
 }
 namespace x3d::runtime::geo {
 class GeoProjection;
@@ -53,10 +56,26 @@ struct BodyShape {
  *          CollidableOffset (§37.4.3, §37.4.4). Box, Sphere and Cylinder are
  *          exact primitives; any other geometry is tessellated as the
  *          renderer sees it (extract::buildLocalMesh) into a triangle mesh.
+ *          A CollidableShape in `boundsOnly` collides as the box bounding its
+ *          geometry instead (§37.4.6 CollisionSpace.useGeometry FALSE).
  * @return false when no part was built.
  */
 bool buildBodyShape(const nodes::RigidBody &body, const geo::GeoProjection &projection,
-                    const extract::MeshBuildOptions &options, BodyShape &out);
+                    const extract::MeshBuildOptions &options, BodyShape &out,
+                    const std::unordered_set<const nodes::X3DNode *> *boundsOnly = nullptr);
+
+/**
+ * @brief The CollidableShapes of a RigidBodyCollection's collider that
+ *        collide by their bounds (§37.4.6).
+ * @details Walks the collider CollisionCollection's collidables through
+ *          CollisionSpaces and CollidableOffsets; a CollidableShape whose
+ *          nearest enclosing CollisionSpace has useGeometry FALSE is listed.
+ *          Shapes outside any space keep their geometry. `spaces` receives
+ *          every CollisionSpace visited, so a useGeometry change can be watched.
+ */
+std::unordered_set<const nodes::X3DNode *>
+boundsOnlyCollidables(const nodes::RigidBodyCollection &collection,
+                      std::vector<const nodes::X3DNode *> *spaces = nullptr);
 
 /// §37.4.10 massDensityModel as a shape: a Box, Sphere or Cylinder; anything
 /// else is a unit sphere.

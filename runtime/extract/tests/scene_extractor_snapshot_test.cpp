@@ -139,6 +139,43 @@ TEST_CASE("FillProperties field edits and replacement update render material") {
   CHECK(ex.item(id).material.fill.hatchStyle == 6);
 }
 
+TEST_CASE("AcousticProperties reach the render material and follow field edits") {
+  auto shape = makeTriShape();
+  auto app = createX3DNode("Appearance");
+  setF(shape, "appearance", std::any(std::shared_ptr<X3DNode>(app)));
+  Scene scene; scene.addRootNode(shape);
+  X3DExecutionContext ctx; ctx.buildSceneGraph(scene);
+  extract::SceneExtractor ex(ctx, scene);
+  auto snap = ex.fullSnapshot();
+  REQUIRE(snap.added.size() == 1);
+  const auto id = snap.added[0];
+  CHECK_FALSE(ex.item(id).material.acoustic.has_value());
+
+  auto acoustic = createX3DNode("AcousticProperties");
+  setF(acoustic, "absorption", std::any(SFFloat{0.4f}));
+  setF(acoustic, "description", std::any(SFString{"carpet"}));
+  REQUIRE(ctx.writeField(app.get(), "acousticProperties",
+                         std::any(std::shared_ptr<X3DNode>(acoustic))) == FieldWriteResult::Ok);
+  ctx.tick(1.0);
+  auto delta = ex.delta();
+  REQUIRE(delta.added.size() == 1);
+  const auto again = delta.added[0];
+  REQUIRE(ex.item(again).material.acoustic.has_value());
+  CHECK(ex.item(again).material.acoustic->absorption == doctest::Approx(0.4f));
+  CHECK(ex.item(again).material.acoustic->description == "carpet");
+  CHECK(ex.item(again).material.acoustic->enabled);
+
+  REQUIRE(ctx.writeField(acoustic.get(), "specular", std::any(SFFloat{0.9f})) ==
+          FieldWriteResult::Ok);
+  REQUIRE(ctx.writeField(acoustic.get(), "enabled", std::any(SFBool{false})) ==
+          FieldWriteResult::Ok);
+  ctx.tick(2.0);
+  delta = ex.delta();
+  CHECK(delta.updatedMaterial == std::vector<extract::RenderItemId>{again});
+  CHECK(ex.item(again).material.acoustic->specular == doctest::Approx(0.9f));
+  CHECK_FALSE(ex.item(again).material.acoustic->enabled);
+}
+
 TEST_CASE("scene extractor snapshot: Switch whichChoice -1 draws nothing") {
   auto sw = createX3DNode("Switch");
   addChild(sw, makeTriShape());

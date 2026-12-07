@@ -18,12 +18,12 @@ Levels 1, 2 · profiles: Full. Status columns are explained in the [node referen
 | [CollidableShape](CollidableShape.md) | 1 | ✓ | — | — | 2 | 3/9 | — |
 | [CollisionCollection](CollisionCollection.md) | 1 | ✓ | — | — | 1 | 6/16 | — |
 | [CollisionSensor](CollisionSensor.md) | 1 | ✓ | — | ✓ | 1 | 5/7 | — |
-| [CollisionSpace](CollisionSpace.md) | 1 | ◑ | — | — | 1 | 4/8 | RBP-SET-CONTACTS |
+| [CollisionSpace](CollisionSpace.md) | 1 | ✓ | — | — | 1 | 4/8 | — |
 | [Contact](Contact.md) | 2 | ✓ | — | — | 1 | 8/17 | — |
 | [DoubleAxisHingeJoint](DoubleAxisHingeJoint.md) | 2 | ✓ | — | — | 2 | 7/26 | — |
 | [MotorJoint](MotorJoint.md) | 2 | ✓ | — | — | 1 | 7/27 | — |
 | [RigidBody](RigidBody.md) | 2 | ✓ | — | — | 8 | 10/28 | — |
-| [RigidBodyCollection](RigidBodyCollection.md) | 2 | ◑ | — | — | 2 | 5/21 | CONF-RBP-SOLVER, RBP-SET-CONTACTS |
+| [RigidBodyCollection](RigidBodyCollection.md) | 2 | ◑ | — | — | 2 | 5/21 | CONF-RBP-SOLVER |
 | [SingleAxisHingeJoint](SingleAxisHingeJoint.md) | 2 | ✓ | — | — | 1 | 6/14 | — |
 | [SliderJoint](SliderJoint.md) | 2 | ✓ | — | — | 1 | 7/12 | — |
 | [UniversalJoint](UniversalJoint.md) | 2 | ✓ | — | — | 1 | 7/15 | — |

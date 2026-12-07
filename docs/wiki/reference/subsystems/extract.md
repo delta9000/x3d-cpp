@@ -2,7 +2,7 @@
 title: Extraction pipeline
 summary: SceneExtractor → MeshBuilder → PackedMesh + RenderItem — the pull-based geometry extraction seam for renderers.
 tags: [subsystem, extract, scene-extractor, mesh-builder, packed-mesh, render-item, nurbs]
-updated: 2026-12-06
+updated: 2026-12-07
 related:
   - ../../explanation/architecture.md
   - extract-textures.md
@@ -302,7 +302,11 @@ to worker threads without reconciling `snapshotLights()` against `lightsOf()`.
   `item.geometry_ext.is_packed()` first. If true, use `item.geometry_ext.packed`
   (`PackedMeshRef` = `shared_ptr<const PackedMesh>`, non-null; every placement
   of one external geometry node shares it). Otherwise, use `item.mesh`.
-- `material` (`MaterialDesc`) — full Phong/Physical/Unlit descriptor with textures.
+- `material` (`MaterialDesc`) — full Phong/Physical/Unlit descriptor with textures,
+  the Appearance's line, point and fill properties, and `acoustic`: the §12.4.1
+  AcousticProperties (`enabled`, `absorption`, `diffuse`, `refraction`,
+  `specular`, `description`), absent without one. With the placement's world
+  transform and mesh, it gives a host acoustic engine its surfaces.
 - `mesh` (`MeshRef` = `shared_ptr<const MeshData>`) holds the immutable
   local-frame AoS mesh, shared across placements of one `GeomId`. A packed
   item points at a non-null `emptyMeshRef()` for compatibility, as covered by

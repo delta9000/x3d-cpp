@@ -84,6 +84,10 @@ public:
                        const SFVec3f &ang) override;
   void getBodyVelocity(WorldHandle world, BodyHandle body, SFVec3f &lin,
                        SFVec3f &ang) const override;
+  bool getBodyDynamics(WorldHandle world, BodyHandle body, BodyDynamics &out) const override;
+  void applyImpulse(WorldHandle world, BodyHandle body, const SFVec3f &linear,
+                    const SFVec3f &angular) override;
+  bool setBodyShape(WorldHandle world, BodyHandle body, const ShapeDesc &shape) override;
   void step(WorldHandle world, double dt) override;
   void getBodyTransform(WorldHandle world, BodyHandle body, SFVec3f &pos,
                         SFRotation &ori) const override;
