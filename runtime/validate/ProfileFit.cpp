@@ -160,6 +160,17 @@ std::vector<ComponentShortfall> profileShortfalls(const Scene &scene, Profile pr
   return out;
 }
 
+std::vector<Component> profileComponents(Profile profile) {
+  std::vector<Component> out;
+  for (const ProfileDef &def : profileDefs()) {
+    if (def.profile != profile) continue;
+    for (const auto &[name, level] : def.allowed) out.push_back({name, level});
+  }
+  std::sort(out.begin(), out.end(),
+            [](const Component &a, const Component &b) { return a.name < b.name; });
+  return out;
+}
+
 std::optional<Profile> fittingProfile(const Scene &scene, std::span<const Profile> candidates) {
   const auto usage = componentUsage(scene);
   if (candidates.empty()) {

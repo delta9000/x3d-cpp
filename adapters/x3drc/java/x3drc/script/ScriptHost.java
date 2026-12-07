@@ -210,6 +210,7 @@ public final class ScriptHost {
           s.impl.shutdown();
           break;
         case "script.invoke": s.invoke((String) p.get("field"), p.get("value"), time); break;
+        case "script.notify": s.notify(((Number) p.get("watch")).longValue(), time); break;
         default: throw new IllegalArgumentException("unknown method " + method);
       }
     } finally {
@@ -248,6 +249,7 @@ public final class ScriptHost {
     private final Map<String, NodeRef> nodes = new HashMap<>();
     private final String browserName, browserVersion;
     private String description = "";
+    final BrowserImpl browser = new BrowserImpl();
 
     @SuppressWarnings("unchecked")
     Instance(String id, Map<String, Object> p) {
@@ -278,7 +280,7 @@ public final class ScriptHost {
       if (!X3DScriptImplementation.class.isAssignableFrom(cls))
         throw new IllegalArgumentException(cls.getName() + " does not implement X3DScriptImplementation");
       impl = (X3DScriptImplementation) cls.getDeclaredConstructor().newInstance();
-      impl.setBrowser(new BrowserImpl());
+      impl.setBrowser(browser);
       impl.setFields(self, Collections.unmodifiableMap(new LinkedHashMap<String, X3DField>(fields)));
     }
 
@@ -287,6 +289,16 @@ public final class ScriptHost {
       if (f == null && field.startsWith("set_")) f = fields.get(field.substring(4));
       if (f == null) return;
       values.put(f.name, value);
+      X3DFieldEvent ev = new X3DFieldEvent(f, time, f.getUserData());
+      for (X3DFieldEventListener l : new ArrayList<>(f.listeners)) l.readableFieldChanged(ev);
+    }
+
+    /** Fields of other nodes with listeners, by the runtime's watch id. */
+    private final Map<Long, Fields.Base> watched = new HashMap<>();
+
+    void notify(long watch, double time) {
+      Fields.Base f = watched.get(watch);
+      if (f == null) return;
       X3DFieldEvent ev = new X3DFieldEvent(f, time, f.getUserData());
       for (X3DFieldEventListener l : new ArrayList<>(f.listeners)) l.readableFieldChanged(ev);
     }
@@ -324,6 +336,8 @@ public final class ScriptHost {
 
     @Override public boolean local() { return true; }
 
+    @Override public void watch(Fields.Base f, boolean on) {}
+
     @Override public X3DNode node(Object wire) {
       String h = Fields.refHandle(wire);
       return h == null ? null : nodeRef(h, null);
@@ -340,10 +354,38 @@ public final class ScriptHost {
     }
 
     /** A node of the runtime, by address: "$self" or "$n-…". */
-    final class NodeRef implements X3DScriptNode, Fields.Backing {
+    final class NodeRef implements X3DScriptNode, X3DMetadataObject, Fields.Backing {
       final String at;
       private String type;
+      private boolean disposed;
       private final Map<String, Fields.Base> remote = new HashMap<>();
+
+      private void live() {
+        if (disposed) throw new InvalidNodeException("the node handle was disposed");
+      }
+
+      @Override public X3DFieldDefinition[] getFieldDefinitions() {
+        live();
+        return Browsers.fields(browser.call("fieldDefinitions", at));
+      }
+
+      @Override public void setMetadata(X3DMetadataObject node) { ((SFNode) getField("metadata")).setValue(node); }
+
+      @Override public X3DMetadataObject getMetadata() { return (X3DMetadataObject) ((SFNode) getField("metadata")).getValue(); }
+
+      @Override public void realize() { live(); }
+
+      @Override public boolean isRealized() { return !disposed; }
+
+      @Override public int[] getNodeType() {
+        throw new NotSupportedException("getNodeType: this binding has no node type constants; use getNodeName");
+      }
+
+      @Override public void dispose() {
+        if (this == self) return;
+        disposed = true;
+        nodes.remove(at.substring(1));
+      }
 
       NodeRef(String at, String type) {
         this.at = at;
@@ -365,6 +407,7 @@ public final class ScriptHost {
 
       @Override @SuppressWarnings("unchecked")
       public X3DField getField(String name) {
+        live();
         if (this == self) {
           Fields.Base f = fields.get(name);
           if (f != null) return f;
@@ -395,6 +438,25 @@ public final class ScriptHost {
 
       @Override public boolean local() { return false; }
 
+      private final Map<Fields.Base, Long> watchIds = new HashMap<>();
+
+      @Override @SuppressWarnings("unchecked")
+      public void watch(Fields.Base f, boolean on) {
+        if (on) {
+          Map<String, Object> p = new LinkedHashMap<>();
+          p.put("at", at);
+          p.put("field", f.name);
+          long id = ((Number) ((Map<String, Object>) sai("sai.watch", p)).get("watch")).longValue();
+          watchIds.put(f, id);
+          watched.put(id, f);
+        } else {
+          Long id = watchIds.remove(f);
+          if (id == null) return;
+          watched.remove(id);
+          sai("sai.unwatch", new LinkedHashMap<>(Map.of("watch", (double) id)));
+        }
+      }
+
       @Override public X3DNode node(Object wire) { return Instance.this.node(wire); }
 
       @Override public Object ref(X3DNode node) { return Instance.this.ref(node); }
@@ -419,11 +481,54 @@ public final class ScriptHost {
       public String getDestinationField() { return toField; }
     }
 
-    final class BrowserImpl implements Browser, X3DExecutionContext {
+    /** The Browser, and the live scene as its execution context. */
+    final class BrowserImpl implements Browser, X3DScene {
+      private List<ProfileInfo> profiles;
+
+      /** A runtime Browser service: sai.browser {op, args}; its value. */
+      @SuppressWarnings("unchecked")
+      Object call(String op, Object... args) {
+        Map<String, Object> p = new LinkedHashMap<>();
+        p.put("op", op);
+        p.put("args", new ArrayList<>(java.util.Arrays.asList(args)));
+        Frame f = frameOf(Instance.this);
+        p.put("script", id);
+        p.put("call", f.callId);
+        try {
+          return ((Map<String, Object>) request("sai.browser", p)).get("value");
+        } catch (SaiError e) {
+          if (e.code == -32601) throw new NotSupportedException(e.getMessage());
+          if ("not_found".equals(e.kind) || "stale_handle".equals(e.kind)) throw new InvalidNodeException(e.getMessage());
+          throw e.toSai();
+        }
+      }
+
+      @SuppressWarnings("unchecked")
+      List<Object> list(Object v) { return v instanceof List ? (List<Object>) v : List.of(); }
+
+      X3DNode[] nodeArray(Object v) {
+        List<X3DNode> out = new ArrayList<>();
+        for (Object o : list(v)) out.add(node(o));
+        return out.toArray(new X3DNode[0]);
+      }
+
+      String[] strings(Object v) {
+        List<String> out = new ArrayList<>();
+        for (Object o : list(v)) out.add((String) o);
+        return out.toArray(new String[0]);
+      }
+
+      Object refOf(X3DNode n) {
+        if (n == null) throw new InvalidNodeException("null node");
+        return ref(n);
+      }
+
+      // ---- Browser ----
+
       public String getName() { return browserName; }
       public String getVersion() { return browserVersion; }
-      public float getCurrentSpeed() { return 0f; }
-      public float getCurrentFrameRate() { return 0f; }
+      public float getCurrentSpeed() { return (float) Fields.num(call("currentSpeed")); }
+      public float getCurrentFrameRate() { return (float) Fields.num(call("currentFrameRate")); }
       public String getDescription() { return description; }
       public void setDescription(String desc) { description = desc; }
       public X3DExecutionContext getExecutionContext() { return this; }
@@ -431,6 +536,132 @@ public final class ScriptHost {
       public void print(Object msg) { sai("sai.print", new LinkedHashMap<>(Map.of("message", String.valueOf(msg)))); }
 
       public void println(Object msg) { print(msg + "\n"); }
+
+      public ProfileInfo[] getSupportedProfiles() { return profiles().toArray(new ProfileInfo[0]); }
+
+      List<ProfileInfo> profiles() {
+        if (profiles == null) {
+          profiles = new ArrayList<>();
+          for (Object o : list(call("profiles"))) {
+            Map<String, Object> m = Browsers.map(o);
+            profiles.add(new Browsers.Profile((String) m.get("name"), Browsers.components(m.get("components"))));
+          }
+        }
+        return profiles;
+      }
+
+      public ProfileInfo getProfile(String name) {
+        for (ProfileInfo p : profiles())
+          if (p.getName().equals(name)) return p;
+        throw new NotSupportedException("no profile " + name);
+      }
+
+      /** Every component at the highest level any profile holds it. */
+      public ComponentInfo[] getSupportedComponents() {
+        Map<String, ComponentInfo> best = new java.util.TreeMap<>();
+        for (ProfileInfo p : profiles())
+          for (ComponentInfo c : p.getComponents())
+            best.merge(c.getName(), c, (a, b) -> a.getLevel() >= b.getLevel() ? a : b);
+        return best.values().toArray(new ComponentInfo[0]);
+      }
+
+      public ComponentInfo getComponentInfo(String name, int level) {
+        for (ComponentInfo c : getSupportedComponents())
+          if (c.getName().equals(name) && level <= c.getLevel()) return new Browsers.Component(name, level);
+        throw new NotSupportedException("component " + name + " level " + level + " is not supported");
+      }
+
+      public X3DScene createScene(ProfileInfo profile, ComponentInfo[] components) {
+        return new Browsers.Detached(this, profile, components == null ? new ComponentInfo[0] : components.clone(), new X3DNode[0]);
+      }
+
+      public void replaceWorld(X3DScene scene) {
+        List<Object> roots = new ArrayList<>();
+        for (X3DNode n : scene.getRootNodes()) roots.add(refOf(n));
+        call("replaceWorld", roots);
+      }
+
+      public void loadURL(String[] url, Map<String, Object> parameters) {
+        List<Object> params = new ArrayList<>();
+        if (parameters != null)
+          for (Map.Entry<String, Object> e : parameters.entrySet()) params.add(e.getKey() + "=" + e.getValue());
+        call("loadURL", new ArrayList<Object>(List.of((Object[]) url)), params);
+      }
+
+      public X3DScene createX3DFromString(String x3d) {
+        return new Browsers.Detached(this, null, new ComponentInfo[0], nodeArray(call("createX3DFromString", x3d)));
+      }
+
+      public X3DScene createX3DFromStream(String fileParent, java.io.InputStream is) {
+        try {
+          byte[] bytes = is.readNBytes(Browsers.MAX_STREAM_BYTES + 1);
+          if (bytes.length > Browsers.MAX_STREAM_BYTES)
+            throw new InvalidFieldValueException("createX3DFromStream: more than " + Browsers.MAX_STREAM_BYTES + " bytes");
+          return createX3DFromString(new String(bytes, StandardCharsets.UTF_8));
+        } catch (java.io.IOException e) {
+          throw new InvalidURLException("createX3DFromStream: " + e.getMessage());
+        }
+      }
+
+      public X3DScene createX3DFromURL(String[] url) {
+        throw new NotSupportedException(
+            "createX3DFromURL(String[]): the runtime never blocks a cascade on a fetch; use createX3DFromURL(url, node, event)");
+      }
+
+      public void createX3DFromURL(String[] url, X3DNode node, String event) {
+        call("createX3DFromURL", new ArrayList<Object>(List.of((Object[]) url)), refOf(node), event);
+      }
+
+      public X3DScene importDocument(org.w3c.dom.Node element) {
+        try {
+          java.io.StringWriter out = new java.io.StringWriter();
+          javax.xml.transform.Transformer t = javax.xml.transform.TransformerFactory.newInstance().newTransformer();
+          t.setOutputProperty(javax.xml.transform.OutputKeys.OMIT_XML_DECLARATION, "yes");
+          t.transform(new javax.xml.transform.dom.DOMSource(element), new javax.xml.transform.stream.StreamResult(out));
+          return createX3DFromString(out.toString());
+        } catch (javax.xml.transform.TransformerException e) {
+          throw new InvalidFieldValueException("importDocument: " + e.getMessage());
+        }
+      }
+
+      private void viewpoint(int layer, String which) { call("viewpoint", (double) layer, which); }
+
+      public void nextViewpoint() { viewpoint(-1, "next"); }
+      public void nextViewpoint(int layer) { viewpoint(layer, "next"); }
+      public void previousViewpoint() { viewpoint(-1, "previous"); }
+      public void previousViewpoint(int layer) { viewpoint(layer, "previous"); }
+      public void firstViewpoint() { viewpoint(-1, "first"); }
+      public void firstViewpoint(int layer) { viewpoint(layer, "first"); }
+      public void lastViewpoint() { viewpoint(-1, "last"); }
+      public void lastViewpoint(int layer) { viewpoint(layer, "last"); }
+
+      public Map<String, Object> getRenderingProperties() { return Map.of(); }
+
+      public Map<String, Object> getBrowserProperties() { return Browsers.BROWSER_PROPERTIES; }
+
+      // ---- X3DExecutionContext and X3DScene: the live scene ----
+
+      private Map<String, Object> document() { return Browsers.map(call("document")); }
+
+      public String getSpecificationVersion() { return (String) document().get("version"); }
+
+      public int getEncoding() { return Browsers.encodingOf(getWorldURL()); }
+
+      public ProfileInfo getProfile() { return getProfile((String) document().get("profile")); }
+
+      public ComponentInfo[] getComponents() { return Browsers.components(document().get("components")); }
+
+      public String getWorldURL() { return (String) call("worldURL"); }
+
+      public X3DRoute[] getRoutes() {
+        List<X3DRoute> out = new ArrayList<>();
+        for (Object o : list(call("routes"))) {
+          Map<String, Object> r = Browsers.map(o), from = Browsers.map(r.get("from")), to = Browsers.map(r.get("to"));
+          out.add(new RouteImpl(nodeRef((String) from.get("node"), null), (String) from.get("field"),
+              nodeRef((String) to.get("node"), null), (String) to.get("field")));
+        }
+        return out.toArray(new X3DRoute[0]);
+      }
 
       @SuppressWarnings("unchecked")
       public X3DNode getNamedNode(String name) {
@@ -452,12 +683,89 @@ public final class ScriptHost {
       }
 
       public void removeRoute(X3DRoute route) {
-        RouteImpl r = (RouteImpl) route;
         Map<String, Object> p = new LinkedHashMap<>();
-        p.put("from", end(r.from, r.fromField));
-        p.put("to", end(r.to, r.toField));
+        p.put("from", end(route.getSourceNode(), route.getSourceField()));
+        p.put("to", end(route.getDestinationNode(), route.getDestinationField()));
         sai("sai.deleteRoute", p);
       }
+
+      private List<Map<String, Object>> protos(boolean extern) {
+        List<Map<String, Object>> out = new ArrayList<>();
+        for (Object o : list(call("protoDeclarations"))) {
+          Map<String, Object> m = Browsers.map(o);
+          if (m.containsKey("urls") == extern) out.add(m);
+        }
+        return out;
+      }
+
+      private Map<String, Object> proto(String name, boolean extern) {
+        for (Map<String, Object> m : protos(extern))
+          if (name.equals(m.get("name"))) return m;
+        throw new InvalidNodeException("no " + (extern ? "EXTERNPROTO " : "PROTO ") + name);
+      }
+
+      public String[] getProtosNames() {
+        return protos(false).stream().map(m -> (String) m.get("name")).toArray(String[]::new);
+      }
+
+      public X3DProtoDeclaration getProtoDeclaration(String name) { return new Browsers.Proto(proto(name, false)); }
+
+      public String[] getExternProtoNames() {
+        return protos(true).stream().map(m -> (String) m.get("name")).toArray(String[]::new);
+      }
+
+      public X3DExternProtoDeclaration getExternProtoDeclaration(String name) {
+        return new Browsers.ExternProto(proto(name, true));
+      }
+
+      public void updateProtoDeclaration(String name, X3DProtoDeclaration proto) { throw Browsers.noProtoEdits(); }
+      public void removeProtoDeclaration(String name) { throw Browsers.noProtoEdits(); }
+      public void updateExternProtoDeclaration(String name, X3DExternProtoDeclaration p) { throw Browsers.noProtoEdits(); }
+      public void removeExternProtoDeclaration(String name) { throw Browsers.noProtoEdits(); }
+      public X3DProtoInstance createProto(String name) { throw Browsers.noProtoEdits(); }
+
+      public String[] getNamedNodes() { return strings(call("namedNodes")); }
+
+      public X3DNode getImportedNode(String name) { return node(call("importedNode", name)); }
+
+      public void removeImportedNode(String importName) { call("removeImportedNode", importName); }
+
+      public void updateImportedNode(String exportedName, String importedName, X3DNode inline) {
+        call("updateImportedNode", exportedName, importedName, refOf(inline));
+      }
+
+      public void updateNamedNode(String nodeName, X3DNode node) { call("updateNamedNode", nodeName, refOf(node)); }
+
+      public void removeNamedNode(String name) { call("removeNamedNode", name); }
+
+      public X3DNode[] getRootNodes() { return nodeArray(call("rootNodes")); }
+
+      public X3DNode createNode(String name) { return node(call("createNode", name)); }
+
+      public void addMetaData(String name, String value) { call("addMetaData", name, value); }
+
+      public Map<String, String> getMetaData() {
+        Map<String, String> out = new LinkedHashMap<>();
+        for (Object o : list(document().get("meta"))) {
+          List<Object> pair = list(o);
+          out.put((String) pair.get(0), (String) pair.get(1));
+        }
+        return out;
+      }
+
+      public void removeMetaData(String name) { call("removeMetaData", name); }
+
+      public X3DNode getExportedNode(String name) { return node(call("exportedNode", name)); }
+
+      public String[] getExportedNodes() { return strings(call("exportedNodes")); }
+
+      public void updateExportedNode(String localName, String exportName) { call("updateExportedNode", localName, exportName); }
+
+      public void removeExportedNode(String name) { call("removeExportedNode", name); }
+
+      public void addRootNode(X3DNode node) { call("addRootNode", refOf(node)); }
+
+      public void removeRootNode(X3DNode node) { call("removeRootNode", refOf(node)); }
     }
   }
 
