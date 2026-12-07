@@ -15,8 +15,8 @@ Each component page lists its nodes; each node page gives the field table the bi
 |---|---|
 | Nodes | 267 in 37 components |
 | Nodes with a scene | 267 |
-| Open or deferred findings | 3 major, 11 minor, 5 low (2 deferred) |
-| Fixed or closed findings | 433 |
+| Open or deferred findings | 3 major, 9 minor, 5 low (2 deferred) |
+| Fixed or closed findings | 435 |
 
 ## Components
 
@@ -48,11 +48,11 @@ Each component page lists its nodes; each node page gives the field table the bi
 | [Picking](Picking/index.md) | 1,2,3 | 5 | 4✓ 1◑ | 5 | 15/59 | — | 4✓ | 1 low | Full |
 | [PointingDeviceSensor](PointingDeviceSensor/index.md) | 1 | 4 | 4✓ | 4 | 25/43 | — | 4✓ | — | Iact, Imm, Full |
 | [Rendering](Rendering/index.md) | 1,2,3,5 | 16 | 16✓ | 16 | 20/119 | 9/9 | — | — | Inter, Iact, Imm, Full |
-| [RigidBodyPhysics](RigidBodyPhysics/index.md) | 1,2 | 14 | 12✓ 2◑ | 14 | 84/216 | — | 1✓ | 2 min | Full |
+| [RigidBodyPhysics](RigidBodyPhysics/index.md) | 1,2 | 14 | 13✓ 1◑ | 14 | 84/216 | — | 1✓ | 1 min | Full |
 | [Scripting](Scripting/index.md) | 1 | 1 | 1◑ | 1 | 1/10 | — | 1◑ | 1 maj, 1 min | Imm, Full |
 | [Shaders](Shaders/index.md) | 1 | 8 | 5✓ 3◑ | 8 | 29/51 | — | — | 1 min | Full |
-| [Shape](Shape/index.md) | 1,2,3,4,5 | 10 | 6✓ 4◑ | 10 | 46/104 | — | — | 1 maj, 1 min, 1 low | Inter, Iact, Imm, Full |
-| [Sound](Sound/index.md) | 1,2 | 21 | 11✓ 10◑ | 21 | 96/322 | — | 7✓ 5◑ 1? | 3 min | Imm, Full |
+| [Shape](Shape/index.md) | 1,2,3,4,5 | 10 | 8✓ 2◑ | 10 | 46/104 | — | — | 1 maj, 1 low | Inter, Iact, Imm, Full |
+| [Sound](Sound/index.md) | 1,2 | 21 | 12✓ 9◑ | 21 | 96/322 | — | 7✓ 5◑ 1? | 2 min | Imm, Full |
 | [Text](Text/index.md) | 1,2 | 3 | 1✓ 2◑ | 3 | 20/25 | 1/1 | — | 1 min, 1 low | Imm, Full |
 | [TextureProjection](TextureProjection/index.md) | 2 | 2 | 2◑ | 2 | 19/34 | — | — | 1 min | Full |
 | [Texturing](Texturing/index.md) | 1,2,3,4 | 11 | 7✓ 4◑ | 11 | 49/98 | — | 1◑ | 1 min, 1 low | Inter, Iact, Imm, Full |

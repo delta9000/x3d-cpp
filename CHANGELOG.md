@@ -8,6 +8,21 @@ versioning is [SemVer](https://semver.org) with the 0.x caveats in
 
 ### Added
 
+- **Scene-supplied physics contacts.** Contact nodes sent to
+  `RigidBodyCollection.set_contacts` act on the next tick's steps as impulses
+  (`runtime/physics/ContactSolver.hpp`): bounce, friction, user friction
+  direction, surface speed, slip, softness and depth correction per
+  `appliedParameters`. `PhysicsBackend` gains `getBodyDynamics`,
+  `applyImpulse` and `setBodyShape` (defaults do nothing, so other backends
+  still build); `PhysicsSystem::lastAppliedContactCount()` and
+  `ignoredContactCount()` report them.
+- **Sound voice priority.** `SoundSystem::setMaxVoices` plays only the
+  highest-ranked Sound and SpatialSound voices by the §16.2.2 keys (priority,
+  recency above 0.5, level at the listener); `voices()` reports the ranking.
+- **AcousticProperties in the render feed.** `MaterialDesc::acoustic` and the
+  C call `x3d_material_acoustic` carry an Appearance's AcousticProperties to
+  the host.
+
 - **C load limits and cancel.** `x3d_load_options` with
   `x3d_doc_load_memory_with_options` and `x3d_doc_load_file_with_options`
   sets the parse work limits and a timeout. An `x3d_cancel`, requestable
@@ -585,6 +600,11 @@ versioning is [SemVer](https://semver.org) with the 0.x caveats in
 
 ### Changed
 
+- **CollisionSpace.useGeometry is honoured.** A CollidableShape under a
+  CollisionSpace in a RigidBodyCollection's `collider` now collides by the box
+  bounding its geometry unless the space sets `useGeometry TRUE` (the §37.4.6
+  default is FALSE). Shapes outside any space keep their geometry.
+  `buildBodyShape` takes the bounds-only set as an optional argument.
 - C session calls that only read take `const x3d_session *`:
   `x3d_session_find_def`, `node_type`, `field_count`, `field_desc`,
   `find_field`, `viewpoint_count`, `viewpoint`, `pointer_target` and

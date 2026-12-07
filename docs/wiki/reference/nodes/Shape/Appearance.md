@@ -19,7 +19,7 @@ Appearance specifies the visual properties of geometry by containing the Materia
 | Specification | [Appearance](https://www.web3d.org/specifications/X3Dv4Draft/ISO-IEC19775-1v4.1-CD/Part01/components/shape.html#Appearance) (4.1 draft) |
 | Inherits | X3DAppearanceNode |
 | containerField | `appearance` |
-| Support | ◑ Open findings below |
+| Support | ✓ No open finding |
 | Extraction | Not a geometry node |
 | Behaviour | — Not an event-driven node |
 | Scenes | 4, touching 4 of 12 fields |
@@ -30,7 +30,7 @@ In scenes counts the scenes that read or send the field. Notes name the errata a
 
 | Field | Type | Access | Default | Range | Since | In scenes | Notes |
 |---|---|---|---|---|---|---|---|
-| `acousticProperties` | SFNode | inputOutput | `NULL` |  | 4.0 | — | **Gap:** SND-UNUSED-FIELDS (open) |
+| `acousticProperties` | SFNode | inputOutput | `NULL` |  | 4.0 | — | SND-UNUSED-FIELDS (fixed) |
 | `alphaCutoff` | SFFloat | inputOutput | `0.5` | [0, 1] | 4.0 | 1 |  |
 | `alphaMode` | SFString | inputOutput | `AUTO` |  | 4.0 | 1 |  |
 | `backMaterial` | SFNode | inputOutput | `NULL` |  | 4.0 | 1 |  |
@@ -45,10 +45,9 @@ In scenes counts the scenes that read or send the field. Notes name the errata a
 
 ## Findings
 
-- **SND-UNUSED-FIELDS** [minor/open] (16.4.12, 16.4.13, 16.4.1, 12.4.2): Sound and SpatialSound priority are unused, and AcousticProperties is not read: surfaces carry no acoustic model.
-    - The built-in mixer has no voice prioritization or surface reflection model; Sound subsystem page, Other field or node table.
+No open or deferred findings.
 
-??? note "Fixed and closed findings (9)"
+??? note "Fixed and closed findings (10)"
 
     - **MAT-001** [critical/closed] (12.4.2, 17.2.2.4): Appearance with material=NULL extracts a grey Phong material; spec mandates an UnlitMaterial white(1,1,1), lighting off, and the texture as emissive — a visibly wrong lit-grey surface.
     - **DELTA-HOST-WRITES** [major/fixed] (ISO/IEC 19775-1 §4.4.8.3): Field writes from the native host between ticks reach the render feed.
@@ -58,6 +57,7 @@ In scenes counts the scenes that read or send the field. Notes name the errata a
     - **MAT-006** [minor/closed] (12.2.3, 12.4.2): Appearance.backMaterial (two-sided, solid=FALSE) not extracted — no separate back-face MaterialDesc.
     - **MAT-010** [minor/closed] (12.2.3, 12.4.2): Appearance.backMaterial constraint checks material-model type only — texture-set match between front and back materials is not validated.
     - **META-EXTENDED-ATTRIBUTES-WRITE** [minor/fixed] (ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2): JSON writer retains dir, lang, scheme, and http-equiv metadata attributes.
+    - **SND-UNUSED-FIELDS** [minor/fixed] (16.2.2, 16.4.12, 16.4.13, 12.4.1, 12.4.2): Sound and SpatialSound priority rank voices for SoundSystem::setMaxVoices, and AcousticProperties reach the host on every render material.
     - **MAT-009** [low/closed] (12.4.2): Gamma/sRGB output encoding stance not documented or enforced — PoC consumer rendered in linear space.
 
 ## Scenes

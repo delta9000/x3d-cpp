@@ -307,6 +307,15 @@ if(X3D_CPP_BUILD_TESTS)
         "${CMAKE_CURRENT_SOURCE_DIR}/runtime/physics")
     add_test(NAME x3d_contact_response COMMAND x3d_contact_response)
 
+    # §37.4.11 set_contacts: Contact appliedParameters, the impulse solve and
+    # PhysicsSystem's wiring. Ungated — a scripted backend reports the bodies.
+    add_executable(x3d_contact_solver
+        "${CMAKE_CURRENT_SOURCE_DIR}/runtime/physics/tests/contact_solver_test.cpp")
+    target_link_libraries(x3d_contact_solver PRIVATE x3d_cpp::x3d_cpp x3d_doctest_main)
+    target_include_directories(x3d_contact_solver PRIVATE
+        "${CMAKE_CURRENT_SOURCE_DIR}/runtime/physics")
+    add_test(NAME x3d_contact_solver COMMAND x3d_contact_solver)
+
     # Pass the fixture directory so the test runs from any working directory.
     add_executable(x3d_event_scene_bridge
         "${CMAKE_CURRENT_SOURCE_DIR}/runtime/events/tests/scene_bridge_test.cpp")
@@ -575,6 +584,14 @@ if(X3D_CPP_BUILD_TESTS)
     target_include_directories(x3d_sound_immersive PRIVATE
         "${CMAKE_CURRENT_SOURCE_DIR}/runtime/io/wav")
     add_test(NAME x3d_sound_immersive COMMAND x3d_sound_immersive)
+
+    # §16.2.2 voice selection: priority, startTime and listener level rank
+    # Sound and SpatialSound voices; setMaxVoices silences the rest.
+    add_executable(x3d_sound_priority
+        "${CMAKE_CURRENT_SOURCE_DIR}/runtime/sound/dsp/BuiltinDspBackend.cpp"
+        "${CMAKE_CURRENT_SOURCE_DIR}/runtime/sound/tests/sound_priority_test.cpp")
+    target_link_libraries(x3d_sound_priority PRIVATE x3d_cpp::x3d_cpp x3d_doctest_main)
+    add_test(NAME x3d_sound_priority COMMAND x3d_sound_priority)
 
     # §16.4.9 DynamicsCompressor: SoundSystem graph wiring (recording
     # tier) + feed-forward compressor DSP on the built-in backend (DSP tier).

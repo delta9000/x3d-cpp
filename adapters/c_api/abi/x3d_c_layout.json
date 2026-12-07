@@ -478,6 +478,36 @@
     ]
    ]
   },
+  "x3d_acoustic_data": {
+   "size": 32,
+   "align": 8,
+   "members": [
+    [
+     "enabled",
+     0
+    ],
+    [
+     "absorption",
+     4
+    ],
+    [
+     "diffuse",
+     8
+    ],
+    [
+     "refraction",
+     12
+    ],
+    [
+     "specular",
+     16
+    ],
+    [
+     "description",
+     24
+    ]
+   ]
+  },
   "x3d_camera_data": {
    "size": 96,
    "align": 4,

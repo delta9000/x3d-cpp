@@ -479,6 +479,18 @@ X3D_C_API x3d_status x3d_material_texture_stage(const x3d_material *material, si
 /* Appearance.backMaterial. ERR_NOT_FOUND without one. The result borrows
  * from `material` and needs no free. */
 X3D_C_API x3d_status x3d_material_back(const x3d_material *material, const x3d_material **out);
+
+/* §12.4.1 AcousticProperties: the surface's sound-propagation coefficients,
+ * each in [0, 1], for a host's acoustic engine. */
+typedef struct x3d_acoustic_data {
+  uint8_t enabled;
+  float absorption, diffuse, refraction, specular;
+  const char *description;    /* NUL-terminated; valid until the material is freed. */
+} x3d_acoustic_data;
+
+/* Appearance.acousticProperties. ERR_NOT_FOUND without one. */
+X3D_C_API x3d_status x3d_material_acoustic(const x3d_material *material,
+                                          x3d_acoustic_data *out);
 X3D_C_API void x3d_material_free(x3d_material *material);
 
 typedef struct x3d_camera_data {

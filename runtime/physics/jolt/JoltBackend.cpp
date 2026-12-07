@@ -1118,6 +1118,70 @@ void JoltBackend::getBodyVelocity(WorldHandle world, BodyHandle body,
   ang = SFVec3f{av.GetX(), av.GetY(), av.GetZ()};
 }
 
+bool JoltBackend::getBodyDynamics(WorldHandle world, BodyHandle body, BodyDynamics &out) const {
+  auto it = impl_->worlds.find(world);
+  if (it == impl_->worlds.end()) return false;
+  const JoltWorld &w = it->second;
+  const Body *b = bodyPtrForHandle(w, body);
+  if (b == nullptr) return false;
+  const RVec3 com = b->GetCenterOfMassPosition();
+  const Vec3 lin = b->GetLinearVelocity(), ang = b->GetAngularVelocity();
+  out = BodyDynamics{};
+  out.centerOfMass = SFVec3f{static_cast<float>(com.GetX()), static_cast<float>(com.GetY()),
+                             static_cast<float>(com.GetZ())};
+  out.linearVelocity = SFVec3f{lin.GetX(), lin.GetY(), lin.GetZ()};
+  out.angularVelocity = SFVec3f{ang.GetX(), ang.GetY(), ang.GetZ()};
+  if (b->IsDynamic()) {
+    out.inverseMass = b->GetMotionProperties()->GetInverseMass();
+    const Mat44 inv = b->GetInverseInertia();
+    for (int r = 0; r < 3; ++r)
+      for (int c = 0; c < 3; ++c) out.inverseInertia.matrix[r][c] = inv(r, c);
+    const MotionProperties *mp = b->GetMotionProperties();
+    const Vec3 a = w.physics->GetGravity() * mp->GetGravityFactor() +
+                   b->GetAccumulatedForce() * mp->GetInverseMass();
+    const Vec3 alpha = inv.Multiply3x3(b->GetAccumulatedTorque());
+    out.linearAcceleration = SFVec3f{a.GetX(), a.GetY(), a.GetZ()};
+    out.angularAcceleration = SFVec3f{alpha.GetX(), alpha.GetY(), alpha.GetZ()};
+  }
+  return true;
+}
+
+void JoltBackend::applyImpulse(WorldHandle world, BodyHandle body, const SFVec3f &linear,
+                               const SFVec3f &angular) {
+  auto it = impl_->worlds.find(world);
+  if (it == impl_->worlds.end()) return;
+  JoltWorld &w = it->second;
+  Body *b = bodyPtrForHandle(w, body);
+  if (b == nullptr || !b->IsDynamic()) return;
+  BodyInterface &bi = w.physics->GetBodyInterface();
+  // AddImpulse / AddAngularImpulse wake the body.
+  bi.AddImpulse(b->GetID(), Vec3(linear.x, linear.y, linear.z));
+  bi.AddAngularImpulse(b->GetID(), Vec3(angular.x, angular.y, angular.z));
+}
+
+bool JoltBackend::setBodyShape(WorldHandle world, BodyHandle body, const ShapeDesc &shape) {
+  auto it = impl_->worlds.find(world);
+  if (it == impl_->worlds.end()) return false;
+  JoltWorld &w = it->second;
+  Body *b = bodyPtrForHandle(w, body);
+  if (b == nullptr) return false;
+  ShapeRefC next = buildShape(shape, !b->IsDynamic(), 0);
+  if (next == nullptr) return false;
+  // Keep the centre of mass where it is, so the body neither jumps nor
+  // changes its balance.
+  const Vec3 offset = b->GetShape()->GetCenterOfMass() - next->GetCenterOfMass();
+  if (!offset.IsNearZero()) {
+    OffsetCenterOfMassShapeSettings com(offset, next);
+    com.SetEmbedded();
+    ShapeSettings::ShapeResult res = com.Create();
+    if (res.HasError()) return false;
+    next = res.Get();
+  }
+  w.physics->GetBodyInterface().SetShape(b->GetID(), next, /*inUpdateMassProperties=*/false,
+                                         EActivation::Activate);
+  return true;
+}
+
 void JoltBackend::step(WorldHandle world, double dt) {
   auto it = impl_->worlds.find(world);
   if (it == impl_->worlds.end()) return;

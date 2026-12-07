@@ -19,7 +19,7 @@ The SpatialSound node controls the 3D spatialization of sound playback by a chil
 | Specification | [SpatialSound](https://www.web3d.org/specifications/X3Dv4Draft/ISO-IEC19775-1v4.1-CD/Part01/components/sound.html#Sound) (4.1 draft) |
 | Inherits | X3DSoundNode |
 | containerField | `children` |
-| Support | ◑ Open findings below |
+| Support | ✓ No open finding |
 | Extraction | Not a geometry node |
 | Behaviour | — Not an event-driven node |
 | Scenes | 1, touching 4 of 19 fields |
@@ -45,17 +45,16 @@ In scenes counts the scenes that read or send the field. Notes name the errata a
 | `location` | SFVec3f | inputOutput | `0 0 0` |  | 4.0 | — |  |
 | `maxDistance` | SFFloat | inputOutput | `10000` | [0, ∞) | 4.0 | 1 |  |
 | `metadata` | SFNode | inputOutput | `NULL` |  | 4.0 | — |  |
-| `priority` | SFFloat | inputOutput | `0` | [0, 1] | 4.0 | — | **Gap:** SND-UNUSED-FIELDS (open) |
+| `priority` | SFFloat | inputOutput | `0` | [0, 1] | 4.0 | — | SND-UNUSED-FIELDS (fixed) |
 | `referenceDistance` | SFFloat | inputOutput | `1` | [0, ∞) | 4.0 | 1 |  |
 | `rolloffFactor` | SFFloat | inputOutput | `1` | [0, ∞) | 4.0 | 1 |  |
 | `spatialize` | SFBool | initializeOnly | `true` |  | 4.0 | — |  |
 
 ## Findings
 
-- **SND-UNUSED-FIELDS** [minor/open] (16.4.12, 16.4.13, 16.4.1, 12.4.2): Sound and SpatialSound priority are unused, and AcousticProperties is not read: surfaces carry no acoustic model.
-    - The built-in mixer has no voice prioritization or surface reflection model; Sound subsystem page, Other field or node table.
+No open or deferred findings.
 
-??? note "Fixed and closed findings (6)"
+??? note "Fixed and closed findings (7)"
 
     - **PROTO-EMPTY-OVERRIDE-WRITE** [major/fixed] (ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10): JSON and Classic writers retain explicit NULL and empty MFNode prototype overrides.
     - **PROTO-INSTANCE-IS-WRITE** [major/fixed] (ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8): All four writers retain IS mappings on nested prototype instances.
@@ -63,6 +62,7 @@ In scenes counts the scenes that read or send the field. Notes name the errata a
     - **ROUTE-LOST-ON-REMOVAL** [major/fixed] (4.4.3, 4.4.8.2): A node removed from the scene graph lost its ROUTEs, so reinserting it later did not reconnect them.
     - **SND-3** [major/fixed] (16.4 (SpatialSound, ListenerPointSource)): SpatialSound.enableHRTF renders binaurally through a spherical-head structural HRTF (ADR-0105).
     - **META-EXTENDED-ATTRIBUTES-WRITE** [minor/fixed] (ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2): JSON writer retains dir, lang, scheme, and http-equiv metadata attributes.
+    - **SND-UNUSED-FIELDS** [minor/fixed] (16.2.2, 16.4.12, 16.4.13, 12.4.1, 12.4.2): Sound and SpatialSound priority rank voices for SoundSystem::setMaxVoices, and AcousticProperties reach the host on every render material.
 
 ## Scenes
 

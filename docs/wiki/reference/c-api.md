@@ -2,7 +2,7 @@
 title: C API
 summary: Look up the C ABI functions, field representations, ownership rules, and status codes.
 tags: [reference, c-api, sdk]
-updated: 2026-12-05
+updated: 2026-12-07
 related:
   - ../how-to/use-x3d-cpp-from-c.md
   - ../explanation/decisions/0089-c-api-abi.md
@@ -191,7 +191,7 @@ host loads the url after the tick returns.
 | `x3d_mesh_view`, `x3d_mesh_free` | Borrow mesh arrays and topology, or release the mesh. |
 | `x3d_mesh_texcoord_set` | Borrows texture coordinate set *n* (2 floats per vertex). |
 | `x3d_session_item_material` | Copies the placement's material, its textures and its back material. |
-| `x3d_material_view`, `x3d_material_texture`, `x3d_material_texture_stage`, `x3d_material_back`, `x3d_material_free` | Borrow material parameters, a texture, a texture's stage, or the back material, or release the copy. |
+| `x3d_material_view`, `x3d_material_texture`, `x3d_material_texture_stage`, `x3d_material_back`, `x3d_material_acoustic`, `x3d_material_free` | Borrow material parameters, a texture, a texture's stage, the back material, or the AcousticProperties, or release the copy. |
 | `x3d_session_camera` | Copies the navigation layer's camera: view matrix, field of view, clip planes, and OrthoViewpoint extents. |
 | `x3d_session_lights`, `x3d_lights_count`, `x3d_lights_get`, `x3d_lights_free` | Copy the extracted lights in world space, read one, or release the copy. |
 | `x3d_session_item_lights` | Writes the indices of the lights that reach a placement into a caller buffer and reports the total. |
@@ -239,7 +239,8 @@ the session was created with `emit_collision_proxies`.
 filters, mipmaps, anisotropy), a TextureCoordinateGenerator mode with its
 parameters and the TextureTransform to apply after generation, and the 3D
 texture transform. `x3d_material_data` carries LineProperties,
-PointProperties and FillProperties.
+PointProperties and FillProperties; `x3d_material_acoustic` returns the
+AcousticProperties coefficients, or `X3D_ERR_NOT_FOUND` without one.
 
 The C feed does not expose §31 shader programs or X3D 4.1 material extension
 nodes. A host that needs them uses the C++ SDK.

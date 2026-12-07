@@ -1663,6 +1663,21 @@ x3d_status x3d_material_back(const x3d_material *pointer, const x3d_material **o
   });
 }
 
+x3d_status x3d_material_acoustic(const x3d_material *pointer, x3d_acoustic_data *out) {
+  return boundary([&] {
+    auto &result = output(out);
+    const auto &material = required(pointer);
+    const auto &acoustic = material.desc.acoustic;
+    require(acoustic.has_value(), X3D_ERR_NOT_FOUND, "material has no acoustic properties");
+    result.enabled = acoustic->enabled;
+    result.absorption = acoustic->absorption;
+    result.diffuse = acoustic->diffuse;
+    result.refraction = acoustic->refraction;
+    result.specular = acoustic->specular;
+    result.description = acoustic->description.c_str();
+  });
+}
+
 void x3d_material_free(x3d_material *material) { delete material; }
 
 x3d_status x3d_session_camera(const x3d_session *pointer, x3d_camera_data *out) {

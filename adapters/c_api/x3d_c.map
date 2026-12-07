@@ -36,6 +36,7 @@ X3D_C_2 {
     x3d_lights_count;
     x3d_lights_free;
     x3d_lights_get;
+    x3d_material_acoustic;
     x3d_material_back;
     x3d_material_free;
     x3d_material_texture;

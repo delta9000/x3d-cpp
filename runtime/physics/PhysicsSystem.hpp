@@ -4,6 +4,7 @@
 #define X3D_RUNTIME_PHYSICS_SYSTEM_HPP
 
 #include "BodyShape.hpp"
+#include "ContactSolver.hpp"
 #include "JointDriver.hpp"
 #include "PhysicsBackend.hpp"
 
@@ -17,6 +18,7 @@
 #include "x3d/nodes/RigidBody.hpp"
 #include "x3d/nodes/RigidBodyCollection.hpp"
 #include "x3d/nodes/CollisionSensor.hpp"
+#include "x3d/nodes/Contact.hpp"
 #include "ContactReporter.hpp"
 
 #include <algorithm>
@@ -111,6 +113,17 @@ public:
     WorldHandle world = backend_->createWorld(collection->getGravity());
     if (world == kInvalidWorldHandle) return;
     worlds_[collection] = world;
+    CollectionState &state = collections_[collection];
+    state.world = world;
+    // §37.4.6: collidables of a CollisionSpace with useGeometry FALSE collide
+    // by their bounds.
+    const auto boundsOnly = boundsOnlyCollidables(*collection, &state.spaces);
+    // §37.4.11: Contacts sent to set_contacts act on the next step.
+    collection->setOnSet_contactsHandler(
+        ctx.guardCallback(*this, [this, collection](const MFNode &contacts) {
+          if (auto it = collections_.find(collection); it != collections_.end())
+            it->second.contacts = contacts;
+        }));
 
     // RigidBody* -> BodyHandle, for resolving joints' body1/body2 below. Scoped
     // to this collection (each world owns its own bodies + joints).
@@ -127,7 +140,7 @@ public:
       BodyShape bodyShape;
       extract::MeshBuildOptions meshOptions;
       meshOptions.nurbsWeightMode = ctx.nurbsWeightMode();
-      if (!buildBodyShape(*body, ctx.geoProjection(), meshOptions, bodyShape)) {
+      if (!buildBodyShape(*body, ctx.geoProjection(), meshOptions, bodyShape, &boundsOnly)) {
         if (bodyShape.enabledCollidables > 0) {
           // Every enabled collidable has geometry with no surface (lines,
           // points, empty) or past the triangle budget.
@@ -238,6 +251,9 @@ public:
   void detach(X3DNode *node, X3DExecutionContext &) override {
     if (auto *sensor = dynamic_cast<xn::CollisionSensor *>(node))
       reporter_.removeSensor(sensor);
+    if (auto *collection = dynamic_cast<xn::RigidBodyCollection *>(node);
+        collection && collections_.erase(collection))
+      collection->setOnSet_contactsHandler({});
     WorldHandle world = kInvalidWorldHandle;
     if (auto it = worlds_.find(node); it != worlds_.end()) {
       world = it->second;
@@ -292,6 +308,7 @@ public:
     int planned = 0;
     for (double left = accumulator_; left >= fixedStep_ && planned < maxSubsteps_; left -= fixedStep_)
       ++planned;
+    if (planned > 0) rebuildShapes(ctx);
     // A host-moved fixed body reaches its new pose over this tick's steps.
     if (planned > 0)
       for (auto &m : bodies_)
@@ -313,6 +330,7 @@ public:
       WorldHandle lastWorld = kInvalidWorldHandle;
       for (const auto &m : bodies_) {
         if (m.world != lastWorld) {
+          applyContacts(*m.collection, planned, substeps == 0);
           backend_->step(m.world, fixedStep_);
           lastWorld = m.world;
         }
@@ -325,6 +343,10 @@ public:
       accumulator_ = std::fmod(accumulator_, fixedStep_);
     lastSubsteps_ = substeps;
     if (substeps == 0) return;  // not enough time accumulated to take a step yet
+    // §37.4.11: a set_contacts set holds for one frame.
+    lastAppliedContacts_ = appliedThisTick_;
+    appliedThisTick_ = 0;
+    for (auto &[collection, state] : collections_) state.contacts.clear();
 
     // Write back each body's integrated pose and changed velocities: they
     // write the RigidBody's own fields and fan out along the author ROUTEs to
@@ -461,6 +483,14 @@ public:
   /** Count contacts skipped because a body has no enrolled scene node. */
   std::size_t unmappedContactCount() const { return unmappedContacts_; }
 
+  /** Contacts from RigidBodyCollection.set_contacts applied in the last tick
+   *  that stepped (§37.4.11); each acts on every step of that tick. */
+  std::size_t lastAppliedContactCount() const { return lastAppliedContacts_; }
+
+  /** Count set_contacts Contacts left unapplied: no body of the collection
+   *  named, a degenerate normal, or no movable body. */
+  std::size_t ignoredContactCount() const { return ignoredContacts_; }
+
 private:
   /// A body's collidable and its authored offset from the body's centre.
   struct Placed {
@@ -489,8 +519,73 @@ private:
     bool asleep = false; // put to sleep by auto-disable
   };
 
+  /// Per-RigidBodyCollection state beyond its world.
+  struct CollectionState {
+    WorldHandle world = kInvalidWorldHandle;
+    /// The CollisionSpaces under the collider, watched for useGeometry.
+    std::vector<const X3DNode *> spaces;
+    bool shapesDirty = false;
+    /// The latest set_contacts value, applied on each step of the next tick.
+    MFNode contacts;
+  };
+
   static bool same(const SFVec3f &a, const SFVec3f &b) {
     return a.x == b.x && a.y == b.y && a.z == b.z;
+  }
+
+  // §37.4.11: resolve the collection's pending Contacts to its bodies and
+  // apply them as impulses before this step. A body outside the collection
+  // (or none) is the immovable world.
+  void applyContacts(const xn::RigidBodyCollection &collection, int planned, bool first) {
+    auto it = collections_.find(&collection);
+    if (it == collections_.end() || it->second.contacts.empty()) return;
+    const CollectionState &state = it->second;
+    auto handleOf = [&](const SFNode &node) {
+      for (const Mapped &m : bodies_)
+        if (m.world == state.world && static_cast<const X3DNode *>(m.body) == node.get())
+          return m.handle;
+      return kInvalidBodyHandle;
+    };
+    std::vector<ContactConstraint> constraints;
+    for (const SFNode &n : state.contacts) {
+      auto *contact = dynamic_cast<const xn::Contact *>(n.get());
+      if (contact == nullptr) continue;
+      ContactConstraint c = contactConstraint(*contact, collection);
+      c.body1 = handleOf(contact->getBody1());
+      c.body2 = handleOf(contact->getBody2());
+      constraints.push_back(c);
+    }
+    ContactSolveSettings settings;
+    settings.iterations = collection.getIterations();
+    settings.stepTime = fixedStep_;
+    settings.frameTime = std::max(1, planned) * fixedStep_;
+    settings.maxCorrectionSpeed = collection.getMaxCorrectionSpeed();
+    const std::size_t applied = solveContacts(*backend_, state.world, constraints, settings);
+    if (!first) return; // the set is counted once per tick
+    appliedThisTick_ += applied;
+    ignoredContacts_ += state.contacts.size() - applied;
+  }
+
+  // §37.4.6: a useGeometry change rebuilds the shapes of the collection's
+  // bodies, keeping their mass and pose.
+  void rebuildShapes(X3DExecutionContext &ctx) {
+    for (auto &[collection, state] : collections_) {
+      if (!state.shapesDirty) continue;
+      state.shapesDirty = false;
+      state.spaces.clear();
+      const auto boundsOnly = boundsOnlyCollidables(*collection, &state.spaces);
+      extract::MeshBuildOptions meshOptions;
+      meshOptions.nurbsWeightMode = ctx.nurbsWeightMode();
+      for (const Mapped &m : bodies_) {
+        if (m.collection != collection) continue;
+        BodyShape shape;
+        if (!buildBodyShape(*m.body, ctx.geoProjection(), meshOptions, shape, &boundsOnly))
+          continue;
+        if (!backend_->setBodyShape(m.world, m.handle, shape.shape)) continue;
+        if (auto ref = bodyRef_.find({m.world, m.handle}); ref != bodyRef_.end())
+          ref->second.partNodes = std::move(shape.partNodes);
+      }
+    }
   }
   static bool same(const SFRotation &a, const SFRotation &b) {
     return a.x == b.x && a.y == b.y && a.z == b.z && a.angle == b.angle;
@@ -503,6 +598,12 @@ private:
   void onBodyWrite(const FieldAddress &a) {
     std::string field = a.field;
     if (field.rfind("set_", 0) == 0) field = field.substr(4);
+    if (field == "useGeometry") {
+      for (auto &[collection, state] : collections_)
+        if (std::find(state.spaces.begin(), state.spaces.end(), a.node) != state.spaces.end())
+          state.shapesDirty = true;
+      return;
+    }
     const bool pose = field == "position" || field == "orientation";
     const bool velocity = field == "linearVelocity" || field == "angularVelocity";
     if (!pose && !velocity) return;
@@ -628,6 +729,10 @@ private:
   std::unique_ptr<JointDriver> joints_; // §37 joints of every enrolled collection
   std::vector<Mapped> bodies_;
   std::unordered_map<X3DNode *, WorldHandle> worlds_;
+  std::unordered_map<const xn::RigidBodyCollection *, CollectionState> collections_;
+  std::size_t appliedThisTick_ = 0;
+  std::size_t lastAppliedContacts_ = 0;
+  std::size_t ignoredContacts_ = 0;
   std::size_t droppedBodies_ = 0;  // excluded for unsupported collidable geometry
   std::size_t skippedParts_ = 0;   // collidables left out of their body's shape
   bool haveLast_ = false;

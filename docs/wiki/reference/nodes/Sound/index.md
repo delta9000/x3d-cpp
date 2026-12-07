@@ -29,8 +29,8 @@ Levels 1, 2 · profiles: Immersive, Full. Status columns are explained in the [n
 | [MicrophoneSource](MicrophoneSource.md) | 2 | ✓ | — | ✓ | 1 | 4/12 | — |
 | [OscillatorSource](OscillatorSource.md) | 2 | ✓ | — | ✓ | 5 | 10/14 | — |
 | [PeriodicWave](PeriodicWave.md) | 2 | ✓ | — | — | 1 | 4/6 | — |
-| [Sound](Sound.md) | 1 | ◑ | — | — | 1 | 5/13 | SND-UNUSED-FIELDS, UOM-SND-1 |
-| [SpatialSound](SpatialSound.md) | 2 | ◑ | — | — | 1 | 4/19 | SND-UNUSED-FIELDS |
+| [Sound](Sound.md) | 1 | ◑ | — | — | 1 | 5/13 | UOM-SND-1 |
+| [SpatialSound](SpatialSound.md) | 2 | ✓ | — | — | 1 | 4/19 | — |
 | [StreamAudioDestination](StreamAudioDestination.md) | 2 | ◑ | — | — | 1 | 4/11 | UOM-SND-1 |
 | [StreamAudioSource](StreamAudioSource.md) | 2 | ◑ | — | ◑ | 1 | 4/14 | UOM-SND-1 |
 | [WaveShaper](WaveShaper.md) | 2 | ◑ | — | ◑ | 1 | 4/18 | UOM-SND-1 |
