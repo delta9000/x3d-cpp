@@ -8,6 +8,7 @@ spec:
 covers: [InlineGeometry]
 run: {fps: 10, duration: 1}
 inputs:
+  - {at: 0.2, send: Mesh.set_smooth, value: false}
   - {at: 0.3, send: Mesh.set_solid, value: true}
   - {at: 0.4, send: Mesh.set_load, value: false}
   - {at: 0.6, send: Mesh.set_load, value: true}
@@ -16,6 +17,10 @@ expect:
     at: 0
     equals: true
     why: "ISO/IEC 19775-1 4.1 draft §9.4.3: the field signature defaults the smooth rendering hint to TRUE."
+  - field: Mesh.smooth
+    at: 0.2
+    equals: false
+    why: "ISO/IEC 19775-1 4.1 draft §9.4.3 declares smooth inputOutput; §4.4.2.2 stores the sent FALSE value."
   - field: Mesh.solid
     at: 0
     equals: false

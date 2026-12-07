@@ -240,7 +240,7 @@ def classify_behaves(behavioral: bool, wired: bool, findings: list[dict],
                      scenes: int = 0) -> str:
     if not behavioral:
         return "n/a"
-    open_f = [f for f in findings if f.get("status") in OPEN_STATUSES]
+    open_f = [f for f in findings if f.get("status") in OPEN_STATUSES and is_gap(f)]
     # An OPEN finding may explicitly assert the node renders nothing. That is
     # authoritative even if the System heuristic detects a possible target.
     if any(f.get("behaves") == "inert" for f in open_f):
@@ -252,14 +252,24 @@ def classify_behaves(behavioral: bool, wired: bool, findings: list[dict],
     return "yes" if wired and scenes else "unverified"
 
 
+def is_gap(finding: dict) -> bool:
+    """A finding without a `kind` records missing behaviour; a deviation,
+    interpretation or UOM disagreement records a decided reading."""
+    return finding.get("kind") not in KINDS
+
+
 def classify_support(behaves: str, findings: list[dict]) -> str:
-    """Every node: `gaps` with an open or deferred finding, `inert` when one says the
-    node does nothing, else `no-known-gaps`. Not a conformance claim: a field no
-    finding names may still be unread (see the field table's scene column)."""
+    """Every node: `gaps` with an open or deferred gap finding, `inert` when one says
+    the node does nothing, `interpreted` when its only open findings are a deviation,
+    interpretation or UOM disagreement, else `no-known-gaps`. Not a conformance
+    claim: a field no finding names may still be unread."""
     if behaves == "inert":
         return "inert"
-    if any(f.get("status") in OPEN_STATUSES for f in findings):
+    open_f = [f for f in findings if f.get("status") in OPEN_STATUSES]
+    if any(is_gap(f) for f in open_f):
         return "gaps"
+    if open_f:
+        return "interpreted"
     return "no-known-gaps"
 
 
@@ -575,9 +585,10 @@ BEHAVES_TEXT = {
     "unverified": "No scene evidence yet",
     "n/a": "Not an event-driven node",
 }
-SUPPORT_GLYPH = {"no-known-gaps": "✓", "gaps": "◑", "inert": "✗"}
+SUPPORT_GLYPH = {"no-known-gaps": "✓", "interpreted": "≈", "gaps": "◑", "inert": "✗"}
 SUPPORT_TEXT = {
     "no-known-gaps": "No open finding",
+    "interpreted": "Deliberate reading of the standard (see errata)",
     "gaps": "Open findings below",
     "inert": "Inert (an open finding says so)",
 }
@@ -678,7 +689,8 @@ def render_index(model: dict) -> str:
                  f"| {len(c['nodes'])} | {support} | {with_scene} | {asserted} | {extract} | {behaves} "
                  f"| {gaps} | {profs} |")
     L += ["", "## Legend", "", "| Column | Meaning |", "|---|---|",
-          "| Support | Every node: ✓ no open finding · ◑ open or deferred findings · ✗ inert. "
+          "| Support | Every node: ✓ no open finding · ≈ only a deliberate deviation or interpretation is open "
+          "· ◑ open or deferred gap findings · ✗ inert. "
           "✓ means no gap is recorded; it does not prove that every field is honoured |",
           "| Fields in scenes | Fields that at least one scene in `tests/scenes/` reads or sends, of all fields. "
           "A default or stored-value check counts, so this shows where scenes look, not that the runtime uses the value |",

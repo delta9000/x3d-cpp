@@ -22,10 +22,12 @@
 
 namespace x3d::nodes {
 using x3d::core::FieldTable;
+using x3d::core::MFInt32;
 using x3d::core::MFNode;
 using x3d::core::NodeVisitor;
 using x3d::core::SFBool;
 using x3d::core::SFInt32;
+using x3d::core::SFString;
 using x3d::core::SFTime;
 using x3d::core::X3DVersion;
 
@@ -48,6 +50,10 @@ public:
 
   static SFBool getDefaultDepthMap() { return false; }
 
+  static MFInt32 getDefaultDimensions() {
+    return std::vector<int>{128, 128, 4};
+  }
+
   static SFBool getDefaultEnabled() { return true; }
 
   static SFInt32 getDefaultHeight() { return 128; }
@@ -57,6 +63,8 @@ public:
   static SFBool getDefaultReplaceImage() { return true; }
 
   static SFBool getDefaultSingleFrame() { return true; }
+
+  static SFString getDefaultUpdate() { return "NONE"; }
 
   static SFTime getDefaultUpdateInterval() { return 0.1; }
 
@@ -126,6 +134,22 @@ public:
    * image, instead of a color buffer.
    */
   void setDepthMap(const SFBool &value) { _depthMap = value; }
+
+  /**
+   * MFInt32; access: inputOutput. Borrows the stored value.
+   * @details The dimensions field sets values for width, height, and number of
+   * color components.
+   */
+  const MFInt32 &getDimensions() const { return _dimensions; }
+
+  /**
+   * Access: inputOutput.
+   * @details The dimensions field sets values for width, height, and number of
+   * color components.
+   */
+  void setDimensions(const MFInt32 &value) { _dimensions = value; }
+
+  void setDimensions(MFInt32 &&value) { _dimensions = std::move(value); }
 
   /**
    * SFBool; access: inputOutput. Borrows the stored value.
@@ -207,6 +231,24 @@ public:
   void setSingleFrame(const SFBool &value) { _singleFrame = value; }
 
   /**
+   * SFString; access: inputOutput. Borrows the stored value.
+   * @details The update field controls regeneration of the texture, where NONE
+   * means no updates after initialization, NEXT_FRAME_ONLY means a single
+   * update, and ALWAYS means continuous updates.
+   */
+  const SFString &getUpdate() const { return _update; }
+
+  /**
+   * Access: inputOutput.
+   * @details The update field controls regeneration of the texture, where NONE
+   * means no updates after initialization, NEXT_FRAME_ONLY means a single
+   * update, and ALWAYS means continuous updates.
+   */
+  void setUpdate(const SFString &value) { _update = value; }
+
+  void setUpdate(SFString &&value) { _update = std::move(value); }
+
+  /**
    * SFTime; access: inputOutput. Borrows the stored value.
    * @details indicates time intervals between render captures when the update
    * field is "ALWAYS".
@@ -260,6 +302,8 @@ private:
 
   SFBool _depthMap{false};
 
+  MFInt32 _dimensions{std::vector<int>{128, 128, 4}};
+
   SFBool _enabled{true};
 
   SFInt32 _height{128};
@@ -271,6 +315,8 @@ private:
   SFBool _replaceImage{true};
 
   SFBool _singleFrame{true};
+
+  SFString _update{"NONE"};
 
   SFTime _updateInterval{0.1};
 

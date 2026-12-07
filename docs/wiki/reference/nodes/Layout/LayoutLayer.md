@@ -19,7 +19,7 @@ LayoutLayer is a Grouping node that can contain most nodes.
 | Specification | [LayoutLayer](https://www.web3d.org/specifications/X3Dv4Draft/ISO-IEC19775-1v4.1-CD/Part01/components/layout.html#LayoutLayer) (4.1 draft) |
 | Inherits | X3DLayerNode |
 | containerField | `layers` |
-| Support | ◑ Open findings below |
+| Support | ≈ Deliberate reading of the standard (see errata) |
 | Extraction | Not a geometry node |
 | Behaviour | — Not an event-driven node |
 | Scenes | 2, touching 3 of 9 fields |

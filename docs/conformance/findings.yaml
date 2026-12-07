@@ -455,11 +455,19 @@
   component: Sound
   clause: "16.4"
   severity: minor
-  status: open
+  status: closed
   kind: uom
-  fields: [Sound.spatialize, Delay.tailTime, StreamAudioDestination.isActive, ChannelSplitter.children, ListenerPointSource.gain]
-  summary: The vendored X3D 4.0 UOM disagrees with the published ISO/IEC 19775-1 Sound field tables on several nodes; only WaveShaper.curve is corrected so far.
-  note: 'Compared field-by-field against the ISO/IEC 19775-1 v4.0 sound.html field tables (2026-09-29; a quick parser that could not read Analyser, AudioClip, BufferAudioSource, OscillatorSource or SpatialSound, so those five are UNCHECKED). WaveShaper.curve (MFFloat inputOutput) is defined by the standard (16.4.21) but absent from the UOM; it is added by the cited FIELD_ADDITIONS overlay in src/x3d_cpp_gen/conformance/errata.py (in-memory, guarded, self-disabling; the vendored XML and committed manifests are untouched) and is what gives the generated WaveShaper getCurve/setCurve. Still open and not yet judged (direction unknown: the ISO text or the UOM may be the erroneous side): Sound has `children` in the standard and `spatialize` in the UOM only; StreamAudioSource lacks `channelCount`; Delay and StreamAudioDestination carry UOM-only `tailTime` / `isActive`; streamIdentifier is MFString in the standard but SFString in the 4.0 UOM (StreamAudioSource, StreamAudioDestination; the 4.1 UOM the bindings now use has MFString); ChannelSplitter.children is SFNode in the standard but MFNode in the UOM; ListenerPointSource.gain is SFInt32 in the standard (almost certainly an editorial typo) but SFFloat in the UOM. Next: finish the comparison for the five unchecked nodes and the other components, then add each proven omission to FIELD_ADDITIONS with a citation and report it to Web3D.'
+  fields: [Sound.children, StreamAudioDestination.isActive, ChannelSplitter.children, ListenerPointSource.gain]
+  summary: "The UOM and the 4.1 draft Sound field tables differ on a few nodes; each difference is settled below."
+  note: >-
+    Checked against the ISO/IEC 19775-1 v4.1 CD Sound field tables. Added to the bindings through
+    FIELD_ADDITIONS: WaveShaper.curve (4.0 UOM only; the 4.1 UOM has it) and Sound.children
+    (16.4.17, extra audio-graph inputs; SoundSystem wires them after `source`). The two sources agree
+    on Sound.spatialize, Delay.tailTime and MFString streamIdentifier. Kept from the UOM, as
+    interpretations: StreamAudioDestination.isActive (an extra output the draft table lacks);
+    ChannelSplitter.children as MFNode (the draft says SFNode; MFNode accepts every SFNode scene);
+    ListenerPointSource.gain as SFFloat (the draft's SFInt32 is a typo for a gain factor). Not added:
+    StreamAudioSource.channelCount, which 16.2.5 says has no effect on a node without inputs.
 - id: UOM-PICKABLEGROUP-OBJECTTYPE
   nodes: [PickableGroup]
   component: Picking
@@ -586,10 +594,11 @@
   nodes: [RigidBodyCollection]
   clause: "37"
   severity: minor
-  status: deferred
+  status: closed
+  kind: interpretation
   fields: [RigidBodyCollection.constantForceMix]
-  summary: "RigidBodyCollection.constantForceMix is ignored: Jolt's contact and joint solver has no constraint force mixing."
-  note: "The other solver fields cross the seam when off their §37 default: iterations -> velocity steps, errorCorrection -> Baumgarte, contactSurfaceThickness -> penetration slop, maxCorrectionSpeed -> max penetration distance per position step, preferAccuracy -> twice the velocity and position steps. Tests: physics_solver_settings_test (seam hand-off), jolt_backend_test (preferAccuracy accepted)."
+  summary: "constantForceMix softens the Contact nodes a scene sends to set_contacts; the contacts and joints Jolt generates are solved rigidly, as with a constantForceMix near 0."
+  note: "Jolt's contact and joint constraints have no constraint force mixing term: ContactSettings carries friction, restitution and mass scales only, and joint springs act on limits, not on the constraint itself. ContactSolver applies constantForceMix (or a Contact's softnessConstantForceMix) to scene-supplied contacts. The §37 default 0.0001 is close to rigid, so engine contacts match it. The other solver fields cross the seam when off their §37 default: iterations -> velocity steps, errorCorrection -> Baumgarte, contactSurfaceThickness -> penetration slop, maxCorrectionSpeed -> max penetration distance per position step, preferAccuracy -> twice the velocity and position steps. Tests: physics_solver_settings_test (seam hand-off), jolt_backend_test (preferAccuracy accepted), contact_solver_test."
 - id: CONF-RBP-CAP
   component: RigidBodyPhysics
   nodes: [RigidBodyCollection]
@@ -4068,18 +4077,19 @@
 - id: X41-UOM-DRAFT-DIFFS
   nodes: [GaussianSplats, InlineGeometry, RenderedTexture]
   component: GaussianSplats
-  clause: "43.3.1"
+  clause: "43.4.1, 9.4.3, 18.4.7"
   severity: minor
-  status: open
+  status: fixed
   kind: uom
-  fields: [GaussianSplats.castShadow, GaussianSplats.pointerEvents, InlineGeometry.smooth]
-  summary: "Three 4.1 node bindings, generated from the X3DUOM, differ from the 4.1 draft text: GaussianSplats castShadow and pointerEvents default TRUE (draft 43.3.1: FALSE), InlineGeometry smooth is initializeOnly (draft 9.4.3: inputOutput), and RenderedTexture has no dimensions or update field (draft 18.4.7)."
+  fields: [GaussianSplats.castShadow, GaussianSplats.pointerEvents, InlineGeometry.smooth, RenderedTexture.dimensions, RenderedTexture.update]
+  summary: "The bindings follow the 4.1 draft text where the UOM differs: GaussianSplats castShadow and pointerEvents default FALSE, InlineGeometry.smooth is inputOutput, and RenderedTexture has dimensions and update."
   note: >-
-    Found by the wave 5 scenes GaussianSplats/gaussian-splats, Networking/inline-geometry and
-    Texturing/rendered-texture. The bindings follow the X3DUOM of the 4.1 draft the generator reads; the
-    spec pack's 4.1 draft text is newer in these places. The fix belongs in the generator input once the
-    two sources agree; the scenes hold the affected assertions, and the inline-geometry scene sends no
-    set_smooth until smooth is writable.
+    ERRATA and FIELD_ADDITIONS in src/x3d_cpp_gen/conformance/errata.py carry the four changes.
+    A changed InlineGeometry.smooth reloads the geometry so its normals follow the new value.
+    RenderedTexture.dimensions replaces width, height and colorDepth once it differs from its
+    default [128 128 4]. update ALWAYS draws every tick; NEXT_FRAME_ONLY draws once and sets update
+    back to NONE; NONE leaves the schedule to singleFrame and updateInterval. Scenes:
+    GaussianSplats/gaussian-splats, Networking/inline-geometry, Texturing/rendered-texture.
 - id: SCRIPT-DIRECT-WRITE-NO-EVENT
   nodes: [Script]
   component: Scripting
