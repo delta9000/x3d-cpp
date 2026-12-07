@@ -304,6 +304,7 @@ TEST_CASE("BufferAudioSource reports length and loads its url") {
     ctx.process();
     CHECK(src->getLength() == 4);
     CHECK(src->getBufferlength() == 4);
+    CHECK(src->getBufferLength() == 4);
   }
   SUBCASE("url asset") {
     auto src = std::make_shared<BufferAudioSource>();
@@ -343,6 +344,7 @@ TEST_CASE("BufferAudioSource reports length and loads its url") {
     CHECK(fetches == 2);
     CHECK(src->getSampleRate() == 1000.0f);
     CHECK(src->getLength() == 500);
+    CHECK(src->getBufferLength() == 500);
     ctx.tick(1.1);
     sound.update(1.1, ctx);
     CHECK(src->getIsActive());

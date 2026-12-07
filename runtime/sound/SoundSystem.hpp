@@ -1314,7 +1314,7 @@ private:
     if (frames < static_cast<double>(mono.size())) mono.resize(static_cast<std::size_t>(frames));
   }
 
-  // The Buffer node for a BufferAudioSource; posts length and bufferlength
+  // The Buffer node for a BufferAudioSource; posts length, bufferlength and bufferLength
   // (both in sample-frames) when they change.
   NodeHandle createBuffer(x3d::nodes::BufferAudioSource *bas, std::vector<float> samples, float rate) {
     NodeParams bp;
@@ -1330,6 +1330,9 @@ private:
       if (bas->getLength() != frames) ctx_->postOutputEvent(bas, "length", std::any(SFInt32{frames}));
       if (bas->getBufferlength() != frames)
         ctx_->postOutputEvent(bas, "bufferlength", std::any(SFInt32{frames}));
+      // §16.4.5 spells it bufferLength; the UOM's bufferlength is kept for old scenes.
+      if (bas->getBufferLength() != frames)
+        ctx_->postOutputEvent(bas, "bufferLength", std::any(SFInt32{frames}));
     }
     return handle;
   }

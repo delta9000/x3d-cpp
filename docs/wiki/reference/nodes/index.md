@@ -52,7 +52,7 @@ Each component page lists its nodes; each node page gives the field table the bi
 | [Scripting](Scripting/index.md) | 1 | 1 | 1✓ | 1 | 1/10 | — | 1✓ | — | Imm, Full |
 | [Shaders](Shaders/index.md) | 1 | 8 | 8✓ | 8 | 29/51 | — | — | — | Full |
 | [Shape](Shape/index.md) | 1,2,3,4,5 | 10 | 10✓ | 10 | 46/104 | — | — | — | Inter, Iact, Imm, Full |
-| [Sound](Sound/index.md) | 1,2 | 21 | 21✓ | 21 | 96/323 | — | 13✓ | — | Imm, Full |
+| [Sound](Sound/index.md) | 1,2 | 21 | 21✓ | 21 | 96/324 | — | 13✓ | — | Imm, Full |
 | [Text](Text/index.md) | 1,2 | 3 | 3✓ | 3 | 20/25 | 1/1 | — | — | Imm, Full |
 | [TextureProjection](TextureProjection/index.md) | 2 | 2 | 2✓ | 2 | 19/34 | — | — | — | Full |
 | [Texturing](Texturing/index.md) | 1,2,3,4 | 11 | 11✓ | 11 | 51/100 | — | 1✓ | — | Inter, Iact, Imm, Full |
