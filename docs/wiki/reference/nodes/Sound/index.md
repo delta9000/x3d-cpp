@@ -20,17 +20,17 @@ Levels 1, 2 · profiles: Immersive, Full. Status columns are explained in the [n
 | [BufferAudioSource](BufferAudioSource.md) | 2 | ✓ | — | ✓ | 1 | 4/29 | — |
 | [ChannelMerger](ChannelMerger.md) | 2 | ◑ | — | — | 1 | 4/8 | SND-ENABLED-IGNORED |
 | [ChannelSelector](ChannelSelector.md) | 2 | ◑ | — | — | 1 | 4/9 | SND-ENABLED-IGNORED |
-| [ChannelSplitter](ChannelSplitter.md) | 2 | ◑ | — | — | 1 | 4/9 | SND-ENABLED-IGNORED, UOM-SND-1 |
+| [ChannelSplitter](ChannelSplitter.md) | 2 | ◑ | — | — | 1 | 4/9 | SND-ENABLED-IGNORED |
 | [Convolver](Convolver.md) | 2 | ✓ | — | ✓ | 1 | 5/18 | — |
-| [Delay](Delay.md) | 2 | ◑ | — | ◑ | 1 | 4/18 | UOM-SND-1 |
+| [Delay](Delay.md) | 2 | ✓ | — | ✓ | 1 | 4/18 | — |
 | [DynamicsCompressor](DynamicsCompressor.md) | 2 | ✓ | — | ✓ | 1 | 5/22 | — |
 | [Gain](Gain.md) | 2 | ✓ | — | ✓ | 3 | 5/16 | — |
-| [ListenerPointSource](ListenerPointSource.md) | 2 | ◑ | — | ? | 1 | 4/16 | SND-LISTENER-REGISTER, UOM-SND-1 |
+| [ListenerPointSource](ListenerPointSource.md) | 2 | ◑ | — | ? | 1 | 4/16 | SND-LISTENER-REGISTER |
 | [MicrophoneSource](MicrophoneSource.md) | 2 | ✓ | — | ✓ | 1 | 4/12 | — |
 | [OscillatorSource](OscillatorSource.md) | 2 | ✓ | — | ✓ | 5 | 10/14 | — |
 | [PeriodicWave](PeriodicWave.md) | 2 | ◑ | — | — | 1 | 4/6 | SND-ENABLED-IGNORED |
-| [Sound](Sound.md) | 1 | ◑ | — | — | 1 | 5/13 | SND-ENABLED-IGNORED, UOM-SND-1 |
+| [Sound](Sound.md) | 1 | ◑ | — | — | 1 | 5/14 | SND-ENABLED-IGNORED |
 | [SpatialSound](SpatialSound.md) | 2 | ◑ | — | — | 1 | 4/19 | SND-ENABLED-IGNORED |
-| [StreamAudioDestination](StreamAudioDestination.md) | 2 | ◑ | — | — | 1 | 4/11 | UOM-SND-1 |
-| [StreamAudioSource](StreamAudioSource.md) | 2 | ◑ | — | ◑ | 1 | 4/14 | UOM-SND-1 |
-| [WaveShaper](WaveShaper.md) | 2 | ◑ | — | ◑ | 1 | 4/18 | UOM-SND-1 |
+| [StreamAudioDestination](StreamAudioDestination.md) | 2 | ✓ | — | — | 1 | 4/11 | — |
+| [StreamAudioSource](StreamAudioSource.md) | 2 | ✓ | — | ✓ | 1 | 4/14 | — |
+| [WaveShaper](WaveShaper.md) | 2 | ✓ | — | ✓ | 1 | 4/18 | — |

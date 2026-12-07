@@ -23,7 +23,6 @@ expect:
     at: 0
     equals: "128 128 4"
     why: "ISO/IEC 19775-1 4.1 draft §18.4.7 declares dimensions default [128,128,4]."
-    finding: X41-UOM-DRAFT-DIFFS
   - field: Capture.colorDepth
     at: 0
     equals: 4
@@ -36,7 +35,6 @@ expect:
     at: 0
     equals: NONE
     why: "ISO/IEC 19775-1 4.1 draft §18.4.7 declares update default NONE."
-    finding: X41-UOM-DRAFT-DIFFS
   - field: Capture.enabled
     at: 0
     equals: true

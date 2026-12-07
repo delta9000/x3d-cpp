@@ -19,7 +19,7 @@ LayerSet defines a list of layers and a rendering order.
 | Specification | [LayerSet](https://www.web3d.org/specifications/X3Dv4Draft/ISO-IEC19775-1v4.1-CD/Part01/components/layering.html#LayerSet) (4.1 draft) |
 | Inherits | X3DNode |
 | containerField | `children` |
-| Support | ◑ Open findings below |
+| Support | ≈ Deliberate reading of the standard (see errata) |
 | Extraction | Not a geometry node |
 | Behaviour | — Not an event-driven node |
 | Scenes | 2, touching 2 of 4 fields |

@@ -8,6 +8,15 @@ versioning is [SemVer](https://semver.org) with the 0.x caveats in
 
 ### Added
 
+- **4.1 draft fields the UOM lacks or declares differently.** `Sound.children`
+  adds audio-graph inputs after `source`; RenderedTexture gains `dimensions`
+  (width, height, components) and `update` (NONE, NEXT_FRAME_ONLY, ALWAYS);
+  `InlineGeometry.smooth` is inputOutput and a change reloads the geometry;
+  GaussianSplats `castShadow` and `pointerEvents` default FALSE. Node pages
+  show ≈ for a node whose only open findings are deliberate deviations or
+  interpretations, and `RigidBodyCollection.constantForceMix` is recorded as
+  an interpretation: it softens scene-supplied contacts, and Jolt solves its
+  own contacts and joints rigidly.
 - **Scene-supplied physics contacts.** Contact nodes sent to
   `RigidBodyCollection.set_contacts` act on the next tick's steps as impulses
   (`runtime/physics/ContactSolver.hpp`): bounce, friction, user friction

@@ -19,10 +19,10 @@ RenderedTexture is a texture node that renders the view from a local viewpoint o
 | Specification | [RenderedTexture](https://www.web3d.org/specifications/X3Dv4Draft/ISO-IEC19775-1v4.1-CD/Part01/components/texturing.html#RenderedTexture) (4.1 draft) |
 | Inherits | X3DTexture2DNode, X3DUrlOutputObject |
 | containerField | `texture` |
-| Support | ◑ Open findings below |
+| Support | ✓ No open finding |
 | Extraction | Not a geometry node |
 | Behaviour | — Not an event-driven node |
-| Scenes | 1, touching 9 of 17 fields |
+| Scenes | 1, touching 11 of 19 fields |
 
 ## Fields
 
@@ -34,6 +34,7 @@ In scenes counts the scenes that read or send the field. Notes name the errata a
 | `colorDepth` | SFInt32 | inputOutput | `4` |  | 4.1 | 1 |  |
 | `depthMap` | SFBool | inputOutput | `false` |  | 4.1 | 1 |  |
 | `description` | SFString | inputOutput |  |  | 4.1 | — |  |
+| `dimensions` | MFInt32 | inputOutput | `128 128 4` |  | 4.1 | 1 | Not in the UOM; added from the standard ([errata](../../errata.md#fields-the-uom-omits)); X41-UOM-DRAFT-DIFFS (fixed, uom) |
 | `enabled` | SFBool | inputOutput | `true` |  | 4.1 | 1 | Not in the UOM; added from the standard ([errata](../../errata.md#fields-the-uom-omits)) |
 | `height` | SFInt32 | initializeOnly | `128` |  | 4.1 | 1 |  |
 | `isActive` | SFBool | outputOnly |  |  | 4.1 | — | Not in the UOM; added from the standard ([errata](../../errata.md#fields-the-uom-omits)) |
@@ -44,16 +45,16 @@ In scenes counts the scenes that read or send the field. Notes name the errata a
 | `replaceImage` | SFBool | inputOutput | `true` |  | 4.1 | — |  |
 | `singleFrame` | SFBool | inputOutput | `true` |  | 4.1 | 1 |  |
 | `textureProperties` | SFNode | initializeOnly | `NULL` |  | 4.1 | — |  |
+| `update` | SFString | inputOutput | `NONE` |  | 4.1 | 1 | Not in the UOM; added from the standard ([errata](../../errata.md#fields-the-uom-omits)); X41-UOM-DRAFT-DIFFS (fixed, uom) |
 | `updateInterval` | SFTime | inputOutput | `0.1` |  | 4.1 | 1 |  |
 | `url` | MFString | inputOutput |  |  | 4.1 | 1 |  |
 | `width` | SFInt32 | inputOutput | `128` |  | 4.1 | 1 |  |
 
 ## Findings
 
-- **X41-UOM-DRAFT-DIFFS** [minor/open · uom] (43.3.1): Three 4.1 node bindings, generated from the X3DUOM, differ from the 4.1 draft text: GaussianSplats castShadow and pointerEvents default TRUE (draft 43.3.1: FALSE), InlineGeometry smooth is initializeOnly (draft 9.4.3: inputOutput), and RenderedTexture has no dimensions or update field (draft 18.4.7).
-    - Found by the wave 5 scenes GaussianSplats/gaussian-splats, Networking/inline-geometry and Texturing/rendered-texture. The bindings follow the X3DUOM of the 4.1 draft the generator reads; the spec pack's 4.1 draft text is newer in these places. The fix belongs in the generator input once the two sources agree; the scenes hold the affected assertions, and the inline-geometry scene sends no set\_smooth until smooth is writable.
+No open or deferred findings.
 
-??? note "Fixed and closed findings (6)"
+??? note "Fixed and closed findings (7)"
 
     - **PROTO-EMPTY-OVERRIDE-WRITE** [major/fixed] (ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10): JSON and Classic writers retain explicit NULL and empty MFNode prototype overrides.
     - **PROTO-INSTANCE-IS-WRITE** [major/fixed] (ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8): All four writers retain IS mappings on nested prototype instances.
@@ -61,6 +62,7 @@ In scenes counts the scenes that read or send the field. Notes name the errata a
     - **V41-BINDINGS** [major/fixed] (ISO/IEC 19775-1 v4.1): The bindings were generated from the X3D 4.0 UOM, so 4.1 nodes and fields had no type: XML kept them opaque, ClassicVRML and JSON dropped them, and a 4.0 file using them passed silently.
     - **V41-RENDERED-TEXTURE** [major/fixed] (ISO/IEC 19775-1 v4.1 Texturing component): RenderedTexture parsed and round-tripped but the render feed had no render-to-texture descriptor for it, and its children were walked as part of the Shape that used it.
     - **META-EXTENDED-ATTRIBUTES-WRITE** [minor/fixed] (ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2): JSON writer retains dir, lang, scheme, and http-equiv metadata attributes.
+    - **X41-UOM-DRAFT-DIFFS** [minor/fixed · uom] (43.4.1, 9.4.3, 18.4.7): The bindings follow the 4.1 draft text where the UOM differs: GaussianSplats castShadow and pointerEvents default FALSE, InlineGeometry.smooth is inputOutput, and RenderedTexture has dimensions and update.
 
 ## Scenes
 

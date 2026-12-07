@@ -34,7 +34,7 @@ In scenes counts the scenes that read or send the field. Notes name the errata a
 | `dopplerEnabled` | SFBool | inputOutput | `false` |  | 4.0 | 1 |  |
 | `elapsedTime` | SFTime | outputOnly |  | [0, ∞) | 4.0 | — |  |
 | `enabled` | SFBool | inputOutput | `true` |  | 4.0 | — |  |
-| `gain` | SFFloat | inputOutput | `1` |  | 4.0 | — | **Uom:** UOM-SND-1 (open) |
+| `gain` | SFFloat | inputOutput | `1` |  | 4.0 | — | UOM-SND-1 (closed, uom) |
 | `interauralDistance` | SFFloat | inputOutput | `0` | [0, ∞) | 4.0 | 1 |  |
 | `isActive` | SFBool | outputOnly |  |  | 4.0 | — |  |
 | `isPaused` | SFBool | outputOnly |  |  | 4.0 | — |  |
@@ -51,10 +51,8 @@ In scenes counts the scenes that read or send the field. Notes name the errata a
 
 - **SND-LISTENER-REGISTER** [minor/open] (16.4): A ListenerPointSource in the scene has no effect until the host passes it to SoundSystem::setListener; SoundSystem does not find it in the scene, so SpatialSound follows the view instead.
     - No runtime, session or C ABI code calls setListener; only the sound tests do.
-- **UOM-SND-1** [minor/open · uom] (16.4): The vendored X3D 4.0 UOM disagrees with the published ISO/IEC 19775-1 Sound field tables on several nodes; only WaveShaper.curve is corrected so far.
-    - Compared field-by-field against the ISO/IEC 19775-1 v4.0 sound.html field tables (2026-09-29; a quick parser that could not read Analyser, AudioClip, BufferAudioSource, OscillatorSource or SpatialSound, so those five are UNCHECKED). WaveShaper.curve (MFFloat inputOutput) is defined by the standard (16.4.21) but absent from the UOM; it is added by the cited FIELD\_ADDITIONS overlay in src/x3d\_cpp\_gen/conformance/errata.py (in-memory, guarded, self-disabling; the vendored XML and committed manifests are untouched) and is what gives the generated WaveShaper getCurve/setCurve. Still open and not yet judged (direction unknown: the ISO text or the UOM may be the erroneous side): Sound has `children` in the standard and `spatialize` in the UOM only; StreamAudioSource lacks `channelCount`; Delay and StreamAudioDestination carry UOM-only `tailTime` / `isActive`; streamIdentifier is MFString in the standard but SFString in the 4.0 UOM (StreamAudioSource, StreamAudioDestination; the 4.1 UOM the bindings now use has MFString); ChannelSplitter.children is SFNode in the standard but MFNode in the UOM; ListenerPointSource.gain is SFInt32 in the standard (almost certainly an editorial typo) but SFFloat in the UOM. Next: finish the comparison for the five unchecked nodes and the other components, then add each proven omission to FIELD\_ADDITIONS with a citation and report it to Web3D.
 
-??? note "Fixed and closed findings (7)"
+??? note "Fixed and closed findings (8)"
 
     - **PROTO-EMPTY-OVERRIDE-WRITE** [major/fixed] (ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10): JSON and Classic writers retain explicit NULL and empty MFNode prototype overrides.
     - **PROTO-INSTANCE-IS-WRITE** [major/fixed] (ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8): All four writers retain IS mappings on nested prototype instances.
@@ -62,6 +60,7 @@ In scenes counts the scenes that read or send the field. Notes name the errata a
     - **ROUTE-LOST-ON-REMOVAL** [major/fixed] (4.4.3, 4.4.8.2): A node removed from the scene graph lost its ROUTEs, so reinserting it later did not reconnect them.
     - **SND-3** [major/fixed] (16.4 (SpatialSound, ListenerPointSource)): SpatialSound.enableHRTF renders binaurally through a spherical-head structural HRTF (ADR-0105).
     - **META-EXTENDED-ATTRIBUTES-WRITE** [minor/fixed] (ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2): JSON writer retains dir, lang, scheme, and http-equiv metadata attributes.
+    - **UOM-SND-1** [minor/closed · uom] (16.4): The UOM and the 4.1 draft Sound field tables differ on a few nodes; each difference is settled below.
     - **SND-GAIN-TYPE** [low/closed · uom] (16.4.13): gain typed SFInt32 in ISO prose vs SFFloat in X3DUOM; engine correct-by-UOM.
 
 ## Scenes

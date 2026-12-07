@@ -47,16 +47,18 @@ public:
   static int componentLevel() { return 4; }
 
   /**
-   * SFBool; access: initializeOnly. Borrows the stored value.
+   * SFBool; access: inputOutput. Borrows the stored value.
    * @details The smooth field provides a hint to the browser whether smooth
    * rendering is preferred for a retrieved polygonal mesh.
    */
   const SFBool &getSmooth() const { return _smooth; }
+
   /**
-   * initializeOnly fields can be written at parse time, but not by runtime
-   * events.
+   * Access: inputOutput.
+   * @details The smooth field provides a hint to the browser whether smooth
+   * rendering is preferred for a retrieved polygonal mesh.
    */
-  void setSmoothUnchecked(const SFBool &value) { _smooth = value; }
+  void setSmooth(const SFBool &value) { _smooth = value; }
 
   /**
    * SFBool; access: inputOutput. Borrows the stored value.

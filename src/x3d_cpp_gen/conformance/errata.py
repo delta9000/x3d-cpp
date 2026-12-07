@@ -107,6 +107,68 @@ ERRATA: List[Dict[str, Any]] = [
             "other X3DBoundedObject signature declares FALSE."
         ),
     },
+    {
+        "version": "4.1",
+        "nodes": ["GaussianSplats"],
+        "field": "castShadow",
+        "attr": "default",
+        "from": "true",
+        "to": "false",
+        "type": "SFBool",
+        "reason": (
+            "X3D 4.1 UOM deviation: GaussianSplats.castShadow takes the TRUE default "
+            "that Shape uses, but the GaussianSplats signature in the draft standard "
+            "declares `SFBool [in,out] castShadow FALSE`. The runtime follows the "
+            "published GaussianSplats signature."
+        ),
+        "corrected_in": "unresolved (UOM 2026-11-08)",
+        "evidence": (
+            "X3dUnifiedObjectModel-4.1.xml (2026-11-08) GaussianSplats castShadow "
+            "default=true vs ISO/IEC 19775-1 v4.1 CD §43.4.1 GaussianSplats field table "
+            "`SFBool [in,out] castShadow FALSE`."
+        ),
+    },
+    {
+        "version": "4.1",
+        "nodes": ["GaussianSplats"],
+        "field": "pointerEvents",
+        "attr": "default",
+        "from": "true",
+        "to": "false",
+        "type": "SFBool",
+        "reason": (
+            "X3D 4.1 UOM deviation: GaussianSplats.pointerEvents takes the TRUE default "
+            "that Shape uses, but the GaussianSplats signature in the draft standard "
+            "declares `SFBool [in,out] pointerEvents FALSE`. The runtime follows the "
+            "published GaussianSplats signature."
+        ),
+        "corrected_in": "unresolved (UOM 2026-11-08)",
+        "evidence": (
+            "X3dUnifiedObjectModel-4.1.xml (2026-11-08) GaussianSplats pointerEvents "
+            "default=true vs ISO/IEC 19775-1 v4.1 CD §43.4.1 GaussianSplats field table "
+            "`SFBool [in,out] pointerEvents FALSE`."
+        ),
+    },
+    {
+        "version": "4.1",
+        "nodes": ["InlineGeometry"],
+        "field": "smooth",
+        "attr": "accessType",
+        "from": "initializeOnly",
+        "to": "inputOutput",
+        "type": "SFBool",
+        "reason": (
+            "X3D 4.1 UOM deviation: InlineGeometry.smooth is declared initializeOnly, "
+            "but the draft standard declares `SFBool [in,out] smooth TRUE`, so a "
+            "scene can route set_smooth to it."
+        ),
+        "corrected_in": "unresolved (UOM 2026-11-08)",
+        "evidence": (
+            "X3dUnifiedObjectModel-4.1.xml (2026-11-08) InlineGeometry smooth "
+            "accessType=initializeOnly vs ISO/IEC 19775-1 v4.1 CD §9.4.3 InlineGeometry "
+            "field table `SFBool [in,out] smooth TRUE`."
+        ),
+    },
 ]
 
 
@@ -371,6 +433,84 @@ FIELD_ADDITIONS: List[Dict[str, Any]] = [
             "X3dUnifiedObjectModel-4.1.xml (2026-11-08) ConcreteNode PickableGroup field "
             "objectType inheritedFrom=\"X3DPickableObject\"; AbstractObjectType "
             "X3DPickableObject declares only pickable."
+        ),
+        "corrected_in": "unresolved (UOM 2026-11-08)",
+    },
+    {
+        "version": "4.1",
+        "nodes": ["Sound"],
+        "field": "children",
+        "type": "MFNode",
+        "accessType": "inputOutput",
+        "default": None,
+        "acceptableNodeTypes": ["X3DSoundChannelNode", "X3DSoundProcessingNode", "X3DSoundSourceNode"],
+        "description": (
+            "The children field specifies additional audio-graph sound sources for this node."
+        ),
+        "source": (
+            "ISO/IEC 19775-1 (X3D v4.1 CD) §16.4.17 Sound: "
+            "`MFNode [in,out] children NULL [X3DSoundChannelNode, X3DSoundProcessingNode, X3DSoundSourceNode]`"
+        ),
+        "source_url": "https://www.web3d.org/specifications/X3Dv4Draft/ISO-IEC19775-1v4.1-CD/Part01/components/sound.html",
+        "reason": (
+            "X3D 4.1 UOM omission: SpatialSound declares children but Sound does not, so a "
+            "Sound could take its audio only through `source`."
+        ),
+        "evidence": (
+            "X3dUnifiedObjectModel-4.1.xml (2026-11-08) ConcreteNode Sound has no `children` "
+            "field; the 4.1 CD field table for the node lists it."
+        ),
+        "corrected_in": "unresolved (UOM 2026-11-08)",
+    },
+    {
+        "version": "4.1",
+        "nodes": ["RenderedTexture"],
+        "field": "dimensions",
+        "type": "MFInt32",
+        "accessType": "inputOutput",
+        "default": "128 128 4",
+        "description": (
+            "The dimensions field sets values for width, height, and number of color components."
+        ),
+        "source": (
+            "ISO/IEC 19775-1 (X3D v4.1 CD) §18.4.7 RenderedTexture: "
+            "`MFInt32 [in,out] dimensions [128,128,4] [0,infinity)`"
+        ),
+        "source_url": "https://www.web3d.org/specifications/X3Dv4Draft/ISO-IEC19775-1v4.1-CD/Part01/components/texturing.html",
+        "reason": (
+            "X3D 4.1 UOM omission: the UOM's RenderedTexture sizes the texture with width, "
+            "height and colorDepth, while the draft standard's signature uses dimensions."
+        ),
+        "evidence": (
+            "X3dUnifiedObjectModel-4.1.xml (2026-11-08) ConcreteNode RenderedTexture has no "
+            "`dimensions` field; the 4.1 CD field table for the node lists it."
+        ),
+        "corrected_in": "unresolved (UOM 2026-11-08)",
+    },
+    {
+        "version": "4.1",
+        "nodes": ["RenderedTexture"],
+        "field": "update",
+        "type": "SFString",
+        "accessType": "inputOutput",
+        "default": "NONE",
+        "description": (
+            "The update field controls regeneration of the texture, where NONE means no "
+            "updates after initialization, NEXT_FRAME_ONLY means a single update, and ALWAYS "
+            "means continuous updates."
+        ),
+        "source": (
+            "ISO/IEC 19775-1 (X3D v4.1 CD) §18.4.7 RenderedTexture: "
+            "`SFString [in,out] update \"NONE\" [\"NONE\"|\"NEXT_FRAME_ONLY\"|\"ALWAYS\"]`"
+        ),
+        "source_url": "https://www.web3d.org/specifications/X3Dv4Draft/ISO-IEC19775-1v4.1-CD/Part01/components/texturing.html",
+        "reason": (
+            "X3D 4.1 UOM omission: the UOM's RenderedTexture schedules capture with "
+            "singleFrame and updateInterval, while the draft standard's signature uses update."
+        ),
+        "evidence": (
+            "X3dUnifiedObjectModel-4.1.xml (2026-11-08) ConcreteNode RenderedTexture has no "
+            "`update` field; the 4.1 CD field table for the node lists it."
         ),
         "corrected_in": "unresolved (UOM 2026-11-08)",
     },

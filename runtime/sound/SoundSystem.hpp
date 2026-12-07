@@ -590,7 +590,10 @@ private:
   static Routing routingOf(X3DNode *node) {
     Routing r;
     if (auto *snd = dynamic_cast<x3d::nodes::Sound *>(node)) {
+      // §16.4.17: `source` plus the additional audio-graph inputs in `children`.
       if (auto src = snd->getSource()) r.inputs.push_back(src.get());
+      for (const auto &child : snd->getChildren())
+        if (child) r.inputs.push_back(child.get());
       return r;
     }
     for (const auto &child : childrenOf(node)) r.inputs.push_back(child.get());

@@ -16,6 +16,7 @@
 
 namespace x3d::nodes {
 using x3d::core::FieldTable;
+using x3d::core::MFNode;
 using x3d::core::NodeVisitor;
 using x3d::core::RangeDiagnostic;
 using x3d::core::SFBool;
@@ -64,6 +65,32 @@ public:
   static std::string componentName() { return "Sound"; }
 
   static int componentLevel() { return 1; }
+
+  /**
+   * MFNode; access: inputOutput. Borrows the stored value.
+   * @details The children field specifies additional audio-graph sound sources
+   * for this node.
+   */
+  const MFNode &getChildren() const { return _children; }
+
+  /**
+   * @details Permitted X3D node types: X3DSoundChannelNode,
+   * X3DSoundProcessingNode, X3DSoundSourceNode
+   */
+  static const std::vector<std::string> &acceptableChildrenNodeTypes() {
+    static const std::vector<std::string> types = {
+        "X3DSoundChannelNode", "X3DSoundProcessingNode", "X3DSoundSourceNode"};
+    return types;
+  }
+
+  /**
+   * Access: inputOutput.
+   * @details The children field specifies additional audio-graph sound sources
+   * for this node.
+   */
+  void setChildren(const MFNode &value) { _children = value; }
+
+  void setChildren(MFNode &&value) { _children = std::move(value); }
 
   /**
    * SFVec3f; access: inputOutput. Borrows the stored value.
@@ -384,6 +411,8 @@ private:
     if (value > 1.0f)
       throw std::out_of_range("priority above maximum of 1");
   }
+
+  MFNode _children{};
 
   SFVec3f _direction{SFVec3f{0, 0, 1}};
 
