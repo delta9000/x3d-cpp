@@ -19,7 +19,7 @@ ChannelSelector selects a single channel output from all input channels.
 | Specification | [ChannelSelector](https://www.web3d.org/specifications/X3Dv4Draft/ISO-IEC19775-1v4.1-CD/Part01/components/sound.html#ChannelSelector) (4.1 draft) |
 | Inherits | X3DSoundChannelNode |
 | containerField | `children` |
-| Support | ✓ No open finding |
+| Support | ◑ Open findings below |
 | Extraction | Not a geometry node |
 | Behaviour | — Not an event-driven node |
 | Scenes | 1, touching 4 of 9 fields |
@@ -36,13 +36,14 @@ In scenes counts the scenes that read or send the field. Notes name the errata a
 | `channelSelection` | SFInt32 | inputOutput | `0` | [0, ∞) | 4.0 | 1 |  |
 | `children` | MFNode | inputOutput |  |  | 4.0 | — |  |
 | `description` | SFString | inputOutput |  |  | 4.0 | — |  |
-| `enabled` | SFBool | inputOutput | `true` |  | 4.0 | — |  |
+| `enabled` | SFBool | inputOutput | `true` |  | 4.0 | — | **Gap:** SND-ENABLED-IGNORED (open) |
 | `gain` | SFFloat | inputOutput | `1` |  | 4.0 | 1 |  |
 | `metadata` | SFNode | inputOutput | `NULL` |  | 4.0 | — |  |
 
 ## Findings
 
-No open or deferred findings.
+- **SND-ENABLED-IGNORED** [minor/open] (16.4): enabled is not read on Sound, SpatialSound, the three channel nodes or PeriodicWave: setting it FALSE does not silence or bypass the node.
+    - SoundSystem passes enabled to the backend for sources, processors and AudioDestination/StreamAudioDestination only; channelParams carries gain and the channel modes but not enabled, and the Sound and SpatialSound panners have no enabled parameter.
 
 ??? note "Fixed and closed findings (6)"
 

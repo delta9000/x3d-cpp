@@ -51,12 +51,12 @@ In scenes counts the scenes that read or send the field. Notes name the errata a
 | `motor3Angle` | SFFloat | outputOnly |  |  | 3.2 | — |  |
 | `motor3AngleRate` | SFFloat | outputOnly |  |  | 3.2 | — |  |
 | `motor3Axis` | SFVec3f | inputOutput | `0 0 1` |  | 3.2 | — |  |
-| `stop1Bounce` | SFFloat | inputOutput | `0` |  | 3.2 | — |  |
-| `stop1ErrorCorrection` | SFFloat | inputOutput | `0.8` |  | 3.2 | — |  |
-| `stop2Bounce` | SFFloat | inputOutput | `0` |  | 3.2 | — |  |
-| `stop2ErrorCorrection` | SFFloat | inputOutput | `0.8` |  | 3.2 | — |  |
-| `stop3Bounce` | SFFloat | inputOutput | `0` |  | 3.2 | — |  |
-| `stop3ErrorCorrection` | SFFloat | inputOutput | `0.8` |  | 3.2 | — |  |
+| `stop1Bounce` | SFFloat | inputOutput | `0` |  | 3.2 | — | CONF-RBP-JOINTS (fixed, interpretation) |
+| `stop1ErrorCorrection` | SFFloat | inputOutput | `0.8` |  | 3.2 | — | CONF-RBP-JOINTS (fixed, interpretation) |
+| `stop2Bounce` | SFFloat | inputOutput | `0` |  | 3.2 | — | CONF-RBP-JOINTS (fixed, interpretation) |
+| `stop2ErrorCorrection` | SFFloat | inputOutput | `0.8` |  | 3.2 | — | CONF-RBP-JOINTS (fixed, interpretation) |
+| `stop3Bounce` | SFFloat | inputOutput | `0` |  | 3.2 | — | CONF-RBP-JOINTS (fixed, interpretation) |
+| `stop3ErrorCorrection` | SFFloat | inputOutput | `0.8` |  | 3.2 | — | CONF-RBP-JOINTS (fixed, interpretation) |
 
 ## Findings
 
@@ -64,7 +64,7 @@ No open or deferred findings.
 
 ??? note "Fixed and closed findings (6)"
 
-    - **CONF-RBP-JOINTS** [major/fixed] (37): Compound joints are unsupported (only BallJoint/SingleAxisHingeJoint/SliderJoint map to constraints); DoubleAxisHingeJoint/MotorJoint/UniversalJoint are skipped with a note.
+    - **CONF-RBP-JOINTS** [major/fixed · interpretation] (37): Compound joints are unsupported (only BallJoint/SingleAxisHingeJoint/SliderJoint map to constraints); DoubleAxisHingeJoint/MotorJoint/UniversalJoint are skipped with a note.
     - **PROTO-EMPTY-OVERRIDE-WRITE** [major/fixed] (ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10): JSON and Classic writers retain explicit NULL and empty MFNode prototype overrides.
     - **PROTO-INSTANCE-IS-WRITE** [major/fixed] (ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8): All four writers retain IS mappings on nested prototype instances.
     - **ROUTE-IO-ALIAS** [major/fixed] (4.4.2.2, 4.4.8.2): Document ROUTEs using set\_zzz / zzz\_changed aliases of an inputOutput field were rejected.

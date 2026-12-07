@@ -34,14 +34,14 @@ In scenes counts the scenes that read or send the field. Notes name the errata a
 | `bboxCenter` | SFVec3f | initializeOnly | `0 0 0` |  | 3.0 | — |  |
 | `bboxDisplay` | SFBool | inputOutput | `false` |  | 4.0 | — | **Gap:** FEED-RENDER-HINTS (open) |
 | `bboxSize` | SFVec3f | initializeOnly | `-1 -1 -1` |  | 3.0 | — |  |
-| `centerOfMass` | SFVec3f | inputOutput | `0 0 0` |  | 3.0 | 1 |  |
+| `centerOfMass` | SFVec3f | inputOutput | `0 0 0` |  | 3.0 | 1 | **Gap:** HANIM-SEGMENT-MASS (open) |
 | `children` | MFNode | inputOutput |  |  | 3.0 | — |  |
 | `coord` | SFNode | inputOutput | `NULL` |  | 3.0 | 1 |  |
 | `description` | SFString | inputOutput |  |  | 4.0 | 1 |  |
 | `displacers` | MFNode | inputOutput |  |  | 3.0 | — |  |
-| `mass` | SFFloat | inputOutput | `0` | [0, ∞) | 3.0 | 1 |  |
+| `mass` | SFFloat | inputOutput | `0` | [0, ∞) | 3.0 | 1 | **Gap:** HANIM-SEGMENT-MASS (open) |
 | `metadata` | SFNode | inputOutput | `NULL` |  | 3.0 | — |  |
-| `momentsOfInertia` | MFFloat | inputOutput | `0 0 0 0 0 0 0 0 0` | [0, ∞) | 3.0 | 1 |  |
+| `momentsOfInertia` | MFFloat | inputOutput | `0 0 0 0 0 0 0 0 0` | [0, ∞) | 3.0 | 1 | **Gap:** HANIM-SEGMENT-MASS (open) |
 | `name` | SFString | inputOutput |  |  | 3.0 | — |  |
 | `removeChildren` | MFNode | inputOnly |  |  | 3.0 | — |  |
 | `visible` | SFBool | inputOutput | `true` |  | 4.0 | 1 |  |
@@ -50,6 +50,7 @@ In scenes counts the scenes that read or send the field. Notes name the errata a
 
 - **FEED-RENDER-HINTS** [low/open] (10.3.1, 18.4.9): bboxDisplay and the TextureProperties hints borderWidth, texturePriority and textureCompression are not carried in the render feed; a host must read them from the node.
     - Render items carry no bounding-box display flag, and SamplerParams carries boundary modes, filters, anisotropy and border colour but not these three hints. Inline copies its bboxDisplay to the synthetic Group it expands into, which is not in the feed either.
+- **HANIM-SEGMENT-MASS** [low/open] (26.3): HAnimSegment mass, centerOfMass and momentsOfInertia are stored for serialization and have no effect; humanoids have no dynamics for them to drive.
 
 ??? note "Fixed and closed findings (9)"
 

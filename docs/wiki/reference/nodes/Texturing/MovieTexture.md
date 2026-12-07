@@ -19,9 +19,9 @@ MovieTexture applies a 2D movie image to surface geometry, or provides audio for
 | Specification | [MovieTexture](https://www.web3d.org/specifications/X3Dv4Draft/ISO-IEC19775-1v4.1-CD/Part01/components/texturing.html#MovieTexture) (4.1 draft) |
 | Inherits | X3DSoundSourceNode, X3DTexture2DNode, X3DUrlObject |
 | containerField | `texture` |
-| Support | ✓ No open finding |
+| Support | ◑ Open findings below |
 | Extraction | Not a geometry node |
-| Behaviour | ✓ Wired, covered by scenes, no open finding |
+| Behaviour | ◑ Wired, with open findings |
 | Scenes | 1, touching 6 of 26 fields |
 
 ## Fields
@@ -37,7 +37,7 @@ In scenes counts the scenes that read or send the field. Notes name the errata a
 | `duration_changed` | SFTime | outputOnly |  | [-1, ∞) | 3.0 | — |  |
 | `elapsedTime` | SFTime | outputOnly |  | [0, ∞) | 3.0 | — |  |
 | `enabled` | SFBool | inputOutput | `true` |  | 4.0 | — |  |
-| `gain` | SFFloat | inputOutput | `1` |  | 4.0 | — |  |
+| `gain` | SFFloat | inputOutput | `1` |  | 4.0 | — | **Gap:** MOVIE-AUDIO-GAIN-PITCH (open) |
 | `hasSound` | SFBool | outputOnly |  |  | 4.1 | — | UOM erratum: type `SFInt32` → `SFBool` ([errata](../../errata.md#uom-corrections)) |
 | `height` | SFInt32 | outputOnly |  |  | 4.1 | — |  |
 | `isActive` | SFBool | outputOnly |  |  | 3.0 | — |  |
@@ -46,7 +46,7 @@ In scenes counts the scenes that read or send the field. Notes name the errata a
 | `loop` | SFBool | inputOutput | `false` |  | 3.0 | 1 |  |
 | `metadata` | SFNode | inputOutput | `NULL` |  | 3.0 | — |  |
 | `pauseTime` | SFTime | inputOutput | `0` |  | 3.0 | — |  |
-| `pitch` | SFFloat | inputOutput | `1.0` | (0, ∞) | 3.0 | 1 |  |
+| `pitch` | SFFloat | inputOutput | `1.0` | (0, ∞) | 3.0 | 1 | **Gap:** MOVIE-AUDIO-GAIN-PITCH (open) |
 | `repeatS` | SFBool | initializeOnly | `true` |  | 3.0 | 1 |  |
 | `repeatT` | SFBool | initializeOnly | `true` |  | 3.0 | 1 |  |
 | `resumeTime` | SFTime | inputOutput | `0` |  | 3.0 | — |  |
@@ -59,7 +59,8 @@ In scenes counts the scenes that read or send the field. Notes name the errata a
 
 ## Findings
 
-No open or deferred findings.
+- **MOVIE-AUDIO-GAIN-PITCH** [minor/open] (16.4, 18.4.2): MovieTexture gain and pitch are not read: a movie's sound track plays at unit gain and at the video's speed.
+    - SoundSystem applies AudioClip.gain and AudioClip.pitch to clip playback; for MovieTexture it sets the playback rate from speed and sets no gain.
 
 ??? note "Fixed and closed findings (16)"
 

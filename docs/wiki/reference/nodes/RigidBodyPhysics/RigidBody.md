@@ -42,7 +42,7 @@ In scenes counts the scenes that read or send the field. Notes name the errata a
 | `disableLinearSpeed` | SFFloat | inputOutput | `0` |  | 3.2 | — |  |
 | `disableTime` | SFTime | inputOutput | `0` | [0, ∞) | 3.2 | — |  |
 | `enabled` | SFBool | inputOutput | `true` |  | 3.2 | — |  |
-| `finiteRotationAxis` | SFVec3f | inputOutput | `0 1 0` |  | 3.2 | — |  |
+| `finiteRotationAxis` | SFVec3f | inputOutput | `0 1 0` |  | 3.2 | — | CONF-RBP-INERTIA (fixed, interpretation) |
 | `fixed` | SFBool | inputOutput | `false` |  | 3.2 | — |  |
 | `forces` | MFVec3f | inputOutput |  |  | 3.2 | 1 |  |
 | `geometry` | MFNode | inputOutput |  |  | 3.2 | — |  |
@@ -55,7 +55,7 @@ In scenes counts the scenes that read or send the field. Notes name the errata a
 | `orientation` | SFRotation | inputOutput | `0 0 1 0` |  | 3.2 | 1 |  |
 | `position` | SFVec3f | inputOutput | `0 0 0` |  | 3.2 | 8 |  |
 | `torques` | MFVec3f | inputOutput |  |  | 3.2 | — |  |
-| `useFiniteRotation` | SFBool | inputOutput | `false` |  | 3.2 | — |  |
+| `useFiniteRotation` | SFBool | inputOutput | `false` |  | 3.2 | — | CONF-RBP-INERTIA (fixed, interpretation) |
 | `useGlobalGravity` | SFBool | inputOutput | `true` |  | 3.2 | 1 |  |
 | `visible` | SFBool | inputOutput | `true` |  | 4.0 | — |  |
 
@@ -74,7 +74,7 @@ No open or deferred findings.
     - **RBP-STEP-ORDER-AND-WRITES** [major/fixed] (37.2.2.1, 37.4.10, 37.3.3): The physics step ran before the timestamp's ROUTEs, author writes to a body's pose and velocities were overwritten, velocities were never reported, Jolt's default damping slowed every body, and joint anchor outputs were world points.
     - **ROUTE-IO-ALIAS** [major/fixed] (4.4.2.2, 4.4.8.2): Document ROUTEs using set\_zzz / zzz\_changed aliases of an inputOutput field were rejected.
     - **ROUTE-LOST-ON-REMOVAL** [major/fixed] (4.4.3, 4.4.8.2): A node removed from the scene graph lost its ROUTEs, so reinserting it later did not reconnect them.
-    - **CONF-RBP-INERTIA** [minor/fixed] (37): massDensityModel, finiteRotationAxis and useFiniteRotation are ignored.
+    - **CONF-RBP-INERTIA** [minor/fixed · interpretation] (37): massDensityModel, finiteRotationAxis and useFiniteRotation are ignored.
     - **META-EXTENDED-ATTRIBUTES-WRITE** [minor/fixed] (ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2): JSON writer retains dir, lang, scheme, and http-equiv metadata attributes.
     - **CONF-RBP-DAMP** [low/fixed] (37): Sleeping follows Jolt's world-wide thresholds: disableAngularSpeed and the per-body RigidBody.disableTime/disableLinearSpeed/disableAngularSpeed are ignored.
 

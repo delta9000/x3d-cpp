@@ -39,6 +39,11 @@ claim boundaries are in the [requirements audit](../reference/x3d4-requirements-
      [errata page](../reference/errata.md).
    - A field the runtime stores but never reads is a gap: record it with
      `fields:` so its row on the node page says so.
+   - Check the read for that node type, not for the field name. A field read
+     on one node can be ignored on another node that has the same field: Text
+     returns its glyph mesh before `solid` applies, and MovieTexture audio uses
+     `speed` where AudioClip uses `pitch` and `gain`. Follow the code path that
+     handles the node itself.
 2. Regenerate the view and check it:
 
     ```sh

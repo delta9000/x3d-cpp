@@ -30,8 +30,8 @@ In scenes counts the scenes that read or send the field. Notes name the errata a
 
 | Field | Type | Access | Default | Range | Since | In scenes | Notes |
 |---|---|---|---|---|---|---|---|
-| `autoRefresh` | SFTime | inputOutput | `0` | [0, ∞) | 4.0 | — |  |
-| `autoRefreshTimeLimit` | SFTime | inputOutput | `3600` | [0, ∞) | 4.0 | — |  |
+| `autoRefresh` | SFTime | inputOutput | `0` | [0, ∞) | 4.0 | — | URL-AUTOREFRESH-LINKS (closed, interpretation) |
+| `autoRefreshTimeLimit` | SFTime | inputOutput | `3600` | [0, ∞) | 4.0 | — | URL-AUTOREFRESH-LINKS (closed, interpretation) |
 | `category` | SFInt32 | initializeOnly | `0` | [0, 255] | 3.2 | 1 |  |
 | `country` | SFInt32 | initializeOnly | `0` | [0, 65535] | 3.2 | 1 |  |
 | `description` | SFString | inputOutput |  |  | 4.0 | 1 |  |
@@ -48,7 +48,7 @@ In scenes counts the scenes that read or send the field. Notes name the errata a
 
 No open or deferred findings.
 
-??? note "Fixed and closed findings (7)"
+??? note "Fixed and closed findings (8)"
 
     - **NSN-10** [major/fixed · interpretation] (28.2.3, 28.3): DIS nodes read and write PDUs through a dis::Network seam per networkMode, dead-reckon remote entities, and DISEntityManager adds and removes entities by type mapping.
     - **PROTO-EMPTY-OVERRIDE-WRITE** [major/fixed] (ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10): JSON and Classic writers retain explicit NULL and empty MFNode prototype overrides.
@@ -57,6 +57,7 @@ No open or deferred findings.
     - **ROUTE-IO-ALIAS** [major/fixed] (4.4.2.2, 4.4.8.2): Document ROUTEs using set\_zzz / zzz\_changed aliases of an inputOutput field were rejected.
     - **ROUTE-LOST-ON-REMOVAL** [major/fixed] (4.4.3, 4.4.8.2): A node removed from the scene graph lost its ROUTEs, so reinserting it later did not reconnect them.
     - **META-EXTENDED-ATTRIBUTES-WRITE** [minor/fixed] (ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2): JSON writer retains dir, lang, scheme, and http-equiv metadata attributes.
+    - **URL-AUTOREFRESH-LINKS** [low/closed · interpretation] (9.3.2): autoRefresh and autoRefreshTimeLimit are not read on Anchor, DISEntityTypeMapping and GeoMetadata: their url names a link or a reference document that the runtime does not load, so there is nothing to reload.
 
 ## Scenes
 
