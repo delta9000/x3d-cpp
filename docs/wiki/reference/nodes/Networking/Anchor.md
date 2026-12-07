@@ -31,8 +31,8 @@ In scenes counts the scenes that read or send the field. Notes name the errata a
 | Field | Type | Access | Default | Range | Since | In scenes | Notes |
 |---|---|---|---|---|---|---|---|
 | `addChildren` | MFNode | inputOnly |  |  | 3.0 | — |  |
-| `autoRefresh` | SFTime | inputOutput | `0` | [0, ∞) | 4.0 | — |  |
-| `autoRefreshTimeLimit` | SFTime | inputOutput | `3600` | [0, ∞) | 4.0 | — |  |
+| `autoRefresh` | SFTime | inputOutput | `0` | [0, ∞) | 4.0 | — | URL-AUTOREFRESH-LINKS (closed, interpretation) |
+| `autoRefreshTimeLimit` | SFTime | inputOutput | `3600` | [0, ∞) | 4.0 | — | URL-AUTOREFRESH-LINKS (closed, interpretation) |
 | `bboxCenter` | SFVec3f | initializeOnly | `0 0 0` |  | 3.0 | — |  |
 | `bboxDisplay` | SFBool | inputOutput | `false` |  | 4.0 | — | FEED-RENDER-HINTS (fixed) |
 | `bboxSize` | SFVec3f | initializeOnly | `-1 -1 -1` |  | 3.0 | — |  |
@@ -49,7 +49,7 @@ In scenes counts the scenes that read or send the field. Notes name the errata a
 
 No open or deferred findings.
 
-??? note "Fixed and closed findings (11)"
+??? note "Fixed and closed findings (12)"
 
     - **GRP-ADDCHILDREN** [major/fixed] (10.2.1): addChildren / removeChildren events were accepted but never changed children.
     - **PROTO-EMPTY-OVERRIDE-WRITE** [major/fixed] (ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10): JSON and Classic writers retain explicit NULL and empty MFNode prototype overrides.
@@ -62,6 +62,7 @@ No open or deferred findings.
     - **META-EXTENDED-ATTRIBUTES-WRITE** [minor/fixed] (ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2): JSON writer retains dir, lang, scheme, and http-equiv metadata attributes.
     - **NSN-11** [minor/closed] (9.4.3, 9.4.1): Spec-literal Anchor children cases (b) replacement-world / (c) separate-window are not the SDK default; the headless default policy treats "#Name" as loaded iff a Viewpoint DEF exists and other Anchor urls as resolver load-request-acknowledged.
     - **FEED-RENDER-HINTS** [low/fixed] (10.3.1, 18.4.9): bboxDisplay and the TextureProperties hints borderWidth, texturePriority and textureCompression are not carried in the render feed; a host must read them from the node.
+    - **URL-AUTOREFRESH-LINKS** [low/closed · interpretation] (9.3.2): autoRefresh and autoRefreshTimeLimit are not read on Anchor, DISEntityTypeMapping and GeoMetadata: their url names a link or a reference document that the runtime does not load, so there is nothing to reload.
 
 ## Scenes
 

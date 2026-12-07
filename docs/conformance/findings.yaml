@@ -428,12 +428,14 @@
   summary: AudioDestination and StreamAudioDestination apply gain and enabled, and report isActive while rendered.
   note: The host chooses the render width; the built-in graph ignores maxChannelCount. AudioDestination exposes mediaDeviceID through SoundSystem::mediaDeviceID. StreamAudioDestination graphs render through SoundSystem::renderStreams to a host AudioOutputSink with their streamIdentifier and mediaDeviceID. Covered by sound_streams_test.
 - id: SND-8
-  nodes: [Gain, BiquadFilter]
+  nodes: [Gain, BiquadFilter, Analyser]
   interfaces: [X3DSoundProcessingNode]
   component: Sound
   clause: "16.3"
   severity: minor
   status: fixed
+  kind: interpretation
+  fields: [Gain.tailTime, Analyser.tailTime]
   summary: A stopped processor rings out for its tailTime with silent input (ADR-0105).
   note: >-
     Delay, BiquadFilter, DynamicsCompressor, WaveShaper and Convolver keep
@@ -532,6 +534,8 @@
   clause: "37"
   severity: major
   status: fixed
+  kind: interpretation
+  fields: [UniversalJoint.stop1Bounce, UniversalJoint.stop1ErrorCorrection, UniversalJoint.stop2Bounce, UniversalJoint.stop2ErrorCorrection, MotorJoint.stop1Bounce, MotorJoint.stop1ErrorCorrection, MotorJoint.stop2Bounce, MotorJoint.stop2ErrorCorrection, MotorJoint.stop3Bounce, MotorJoint.stop3ErrorCorrection]
   summary: "Compound joints are unsupported (only BallJoint/SingleAxisHingeJoint/SliderJoint map to constraints); DoubleAxisHingeJoint/MotorJoint/UniversalJoint are skipped with a note."
   note: "JointDriver maps UniversalJoint and DoubleAxisHingeJoint (axis1 limits, desiredAngularVelocity/maxTorque motors, suspension spring) to six-DOF Jolt constraints and applies MotorJoint torques and SliderJoint.sliderForce itself; run-time field changes update or rebuild the constraint (joint_driver_test, joint_engine_test). UniversalJoint and MotorJoint have no limit fields, so their stop*Bounce/stop*ErrorCorrection have nothing to act on. DoubleAxisHingeJoint stop1 fields: CONF-RBP-DAH-STOP."
 - id: CONF-RBP-JOINT-OUT
@@ -573,6 +577,8 @@
   clause: "37"
   severity: minor
   status: fixed
+  kind: interpretation
+  fields: [RigidBody.finiteRotationAxis, RigidBody.useFiniteRotation]
   summary: "massDensityModel, finiteRotationAxis and useFiniteRotation are ignored."
   note: "Without an authored inertia, a Box, Sphere or Cylinder massDensityModel gives the inertia of the body's mass spread through that solid (BodyShape.cpp massDensityInertia). Jolt integrates every rotation exactly (Body::AddRotationStep builds the rotation from axis and angle), which is what useFiniteRotation and finiteRotationAxis request. Tests: physics_session_test (massDensityModel inertia under torque); suite scene mass-density-model."
 - id: CONF-RBP-SOLVER
@@ -4351,6 +4357,94 @@
     The continuous path wraps the fraction once a later cycle has begun; completion still ends the run
     at the boundary with fraction 1. Tests: timesensor_test.cpp "loop false in a later cycle keeps the
     cycle fraction", tests/scenes/Time/cancel-cycle-end-stop.
+
+# ── Fields read for some nodes but not others (node-aware audit) ─────────────
+# Found by tracing every generated getter call with the node's dynamic type and
+# its caller over the scene suite, the repository's sample worlds and the sound
+# and DIS tests, then checking each field no trace or typed call reached.
+
+- id: SND-ENABLED-IGNORED
+  nodes: [Sound, SpatialSound, ChannelMerger, ChannelSelector, ChannelSplitter, PeriodicWave]
+  component: Sound
+  clause: "16.4"
+  severity: minor
+  status: open
+  fields: [Sound.enabled, SpatialSound.enabled, ChannelMerger.enabled, ChannelSelector.enabled, ChannelSplitter.enabled, PeriodicWave.enabled]
+  summary: "enabled is not read on Sound, SpatialSound, the three channel nodes or PeriodicWave: setting it FALSE does not silence or bypass the node."
+  note: "SoundSystem passes enabled to the backend for sources, processors and AudioDestination/StreamAudioDestination only; channelParams carries gain and the channel modes but not enabled, and the Sound and SpatialSound panners have no enabled parameter."
+
+- id: SND-SOURCE-CHANNEL-MODE
+  nodes: [BufferAudioSource, StreamAudioSource]
+  component: Sound
+  clause: "16.4"
+  severity: low
+  status: closed
+  kind: interpretation
+  fields: [BufferAudioSource.channelCountMode, BufferAudioSource.channelInterpretation, StreamAudioSource.channelCountMode, StreamAudioSource.channelInterpretation]
+  summary: "channelCountMode and channelInterpretation are not read on BufferAudioSource and StreamAudioSource: they govern how a node mixes its inputs, and a source has none."
+
+- id: MOVIE-AUDIO-GAIN-PITCH
+  nodes: [MovieTexture]
+  clause: "16.4, 18.4.2"
+  severity: minor
+  status: open
+  fields: [MovieTexture.gain, MovieTexture.pitch]
+  summary: "MovieTexture gain and pitch are not read: a movie's sound track plays at unit gain and at the video's speed."
+  note: "SoundSystem applies AudioClip.gain and AudioClip.pitch to clip playback; for MovieTexture it sets the playback rate from speed and sets no gain."
+
+- id: TEXT-SOLID
+  nodes: [Text]
+  clause: "15.4.2"
+  severity: low
+  status: open
+  fields: [Text.solid]
+  summary: "Text.solid is not read: the glyph mesh is always two-sided, so solid TRUE does not cull back faces."
+  note: "buildLocalMesh reads solid for every geometry, but Text returns the mesh from buildTextMesh, which sets solid FALSE."
+
+- id: GEOPROX-CENTER
+  nodes: [GeoProximitySensor]
+  clause: "25.4"
+  severity: low
+  status: open
+  fields: [GeoProximitySensor.center]
+  summary: "GeoProximitySensor.center is not read: the sensor box is centred on geoCenter in its tangent frame with no offset."
+  note: "ViewDependentSystem reads center for ProximitySensor and uses (0, 0, 0) for GeoProximitySensor."
+
+- id: DIS-PDU-GEOCOORDS
+  nodes: [ReceiverPdu, SignalPdu, TransmitterPdu]
+  component: DIS
+  clause: "28.4.4, 28.4.5, 28.4.6"
+  severity: low
+  status: open
+  fields: [ReceiverPdu.geoCoords, ReceiverPdu.geoSystem, SignalPdu.geoCoords, SignalPdu.geoSystem, TransmitterPdu.geoCoords, TransmitterPdu.geoSystem]
+  summary: "geoCoords and geoSystem are not read on the three radio PDU nodes; only EspduTransform places itself on the globe."
+
+- id: HANIM-SEGMENT-MASS
+  nodes: [HAnimSegment]
+  clause: "26.3"
+  severity: low
+  status: open
+  fields: [HAnimSegment.mass, HAnimSegment.centerOfMass, HAnimSegment.momentsOfInertia]
+  summary: "HAnimSegment mass, centerOfMass and momentsOfInertia are stored for serialization and have no effect; humanoids have no dynamics for them to drive."
+
+- id: LOD-FORCE-TRANSITIONS
+  nodes: [LOD]
+  clause: "23.4.3"
+  severity: low
+  status: closed
+  kind: interpretation
+  fields: [LOD.forceTransitions]
+  summary: "LOD.forceTransitions is not read: ViewDependentSystem selects the level from the distance on every tick and never skips a transition, which is the behaviour forceTransitions TRUE asks for."
+
+- id: URL-AUTOREFRESH-LINKS
+  nodes: [Anchor, DISEntityTypeMapping, GeoMetadata]
+  clause: "9.3.2"
+  severity: low
+  status: closed
+  kind: interpretation
+  fields: [Anchor.autoRefresh, Anchor.autoRefreshTimeLimit, DISEntityTypeMapping.autoRefresh, DISEntityTypeMapping.autoRefreshTimeLimit, GeoMetadata.autoRefresh, GeoMetadata.autoRefreshTimeLimit]
+  summary: "autoRefresh and autoRefreshTimeLimit are not read on Anchor, DISEntityTypeMapping and GeoMetadata: their url names a link or a reference document that the runtime does not load, so there is nothing to reload."
+  note: "UrlRefreshSystem::refreshable leaves these three out."
 
 # ── Fields the runtime does not read (node reference audit) ──────────────────
 

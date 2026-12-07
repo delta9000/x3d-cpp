@@ -948,11 +948,13 @@
       "findings": [
         "DIS-ARTICULATION-OUTPUTS",
         "DIS-ARTICULATION-VALUE",
+        "DIS-PDU-GEOCOORDS",
         "DIS-RECEIVE-TIMESTAMP",
         "DIS-WHICHGEOMETRY",
         "NSN-10",
         "PROTO-EMPTY-OVERRIDE-WRITE",
-        "PROTO-INSTANCE-IS-WRITE"
+        "PROTO-INSTANCE-IS-WRITE",
+        "URL-AUTOREFRESH-LINKS"
       ],
       "levels": [
         1,
@@ -1007,7 +1009,7 @@
         {
           "behaves": "n/a",
           "behavioral": false,
-          "clause": "28.2.3, 28.3; 4.4.2.2, 4.4.8.2; B.6 Table B.4; F.6 Table F.4; 9.2.1; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8; ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10; 4.4.3, 4.4.8.2",
+          "clause": "28.2.3, 28.3; 4.4.2.2, 4.4.8.2; B.6 Table B.4; F.6 Table F.4; 9.2.1; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8; ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10; 4.4.3, 4.4.8.2; 9.3.2",
           "exists": true,
           "extracts": "n/a",
           "field_count": 13,
@@ -1047,7 +1049,8 @@
             "PROTO-INSTANCE-IS-WRITE",
             "REQ-FTP",
             "ROUTE-IO-ALIAS",
-            "ROUTE-LOST-ON-REMOVAL"
+            "ROUTE-LOST-ON-REMOVAL",
+            "URL-AUTOREFRESH-LINKS"
           ],
           "geometry": false,
           "interfaces": [
@@ -1168,7 +1171,7 @@
           "support": "no-known-gaps"
         },
         {
-          "behaves": "yes",
+          "behaves": "partial",
           "behavioral": true,
           "clause": "28.2.3, 28.3; 28.2.3; 4.4.2.2, 4.4.8.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8; ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10; 4.4.3, 4.4.8.2; 28.4.4, 28.4.5, 28.4.6",
           "exists": true,
@@ -1201,6 +1204,7 @@
             ]
           },
           "findings": [
+            "DIS-PDU-GEOCOORDS",
             "DIS-RECEIVE-TIMESTAMP",
             "DIS-WHICHGEOMETRY",
             "META-EXTENDED-ATTRIBUTES-WRITE",
@@ -1227,10 +1231,10 @@
             "DIS/receiver-pdu",
             "DIS/unsigned-identifier-endpoints"
           ],
-          "support": "no-known-gaps"
+          "support": "gaps"
         },
         {
-          "behaves": "yes",
+          "behaves": "partial",
           "behavioral": true,
           "clause": "28.2.3, 28.3; 28.2.3; 4.4.2.2, 4.4.8.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8; ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10; 4.4.3, 4.4.8.2; 28.4.4, 28.4.5, 28.4.6",
           "exists": true,
@@ -1254,6 +1258,7 @@
             ]
           },
           "findings": [
+            "DIS-PDU-GEOCOORDS",
             "DIS-RECEIVE-TIMESTAMP",
             "DIS-WHICHGEOMETRY",
             "META-EXTENDED-ATTRIBUTES-WRITE",
@@ -1279,10 +1284,10 @@
           "scenes": [
             "DIS/signal-pdu"
           ],
-          "support": "no-known-gaps"
+          "support": "gaps"
         },
         {
-          "behaves": "yes",
+          "behaves": "partial",
           "behavioral": true,
           "clause": "28.2.3, 28.3; 28.2.3; 4.4.2.2, 4.4.8.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8; ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10; 4.4.3, 4.4.8.2; 28.4.4, 28.4.5, 28.4.6",
           "exists": true,
@@ -1306,6 +1311,7 @@
             ]
           },
           "findings": [
+            "DIS-PDU-GEOCOORDS",
             "DIS-RECEIVE-TIMESTAMP",
             "DIS-WHICHGEOMETRY",
             "META-EXTENDED-ATTRIBUTES-WRITE",
@@ -1331,7 +1337,7 @@
           "scenes": [
             "DIS/transmitter-pdu"
           ],
-          "support": "no-known-gaps"
+          "support": "gaps"
         }
       ],
       "profiles": [
@@ -3866,6 +3872,7 @@
         "GEO-AUDIT-6",
         "GEO-GEOID-DEFAULT",
         "GEOLOD-1",
+        "GEOPROX-CENTER",
         "GEOSYSTEM",
         "GLTF-GEOVIEWPOINT",
         "INTERP-02",
@@ -3876,7 +3883,8 @@
         "PROTO-EMPTY-OVERRIDE-WRITE",
         "PROTO-INSTANCE-IS-WRITE",
         "TSN-1",
-        "TSN-2"
+        "TSN-2",
+        "URL-AUTOREFRESH-LINKS"
       ],
       "levels": [
         1,
@@ -4073,7 +4081,7 @@
         {
           "behaves": "n/a",
           "behavioral": false,
-          "clause": "25.3.5; 4.4.2.2, 4.4.8.2; B.6 Table B.4; F.6 Table F.4; 9.2.1; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8; ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10; 4.4.3, 4.4.8.2",
+          "clause": "25.3.5; 4.4.2.2, 4.4.8.2; B.6 Table B.4; F.6 Table F.4; 9.2.1; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8; ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10; 4.4.3, 4.4.8.2; 9.3.2",
           "exists": true,
           "extracts": "n/a",
           "field_count": 8,
@@ -4104,7 +4112,8 @@
             "PROTO-INSTANCE-IS-WRITE",
             "REQ-FTP",
             "ROUTE-IO-ALIAS",
-            "ROUTE-LOST-ON-REMOVAL"
+            "ROUTE-LOST-ON-REMOVAL",
+            "URL-AUTOREFRESH-LINKS"
           ],
           "geometry": false,
           "interfaces": [
@@ -4235,9 +4244,9 @@
           "support": "no-known-gaps"
         },
         {
-          "behaves": "yes",
+          "behaves": "partial",
           "behavioral": true,
-          "clause": "25.3.8; 22.4.1; 25; 25.2.3; 25.2.3, 25.2.4; 22.4.1, 25.3.8; 4.4.2.2, 4.4.8.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8; ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10; 4.4.3, 4.4.8.2",
+          "clause": "25.3.8; 22.4.1; 25; 25.2.3; 25.2.3, 25.2.4; 22.4.1, 25.3.8; 4.4.2.2, 4.4.8.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8; ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10; 4.4.3, 4.4.8.2; 25.4",
           "exists": true,
           "extracts": "n/a",
           "field_count": 15,
@@ -4272,6 +4281,7 @@
             "GEO-AUDIT-5",
             "GEO-AUDIT-6",
             "GEO-GEOID-DEFAULT",
+            "GEOPROX-CENTER",
             "GEOSYSTEM",
             "META-EXTENDED-ATTRIBUTES-WRITE",
             "PROTO-EMPTY-OVERRIDE-WRITE",
@@ -4294,7 +4304,7 @@
           "scenes": [
             "Geospatial/geo-proximity-sensor"
           ],
-          "support": "no-known-gaps"
+          "support": "gaps"
         },
         {
           "behaves": "yes",
@@ -4832,6 +4842,7 @@
         "HANIM-JOINT-STIFFNESS",
         "HANIM-LIMITS",
         "HANIM-NAMES",
+        "HANIM-SEGMENT-MASS",
         "NATIVE-CALLBACK-RETIREMENT",
         "PROTO-EMPTY-OVERRIDE-WRITE",
         "PROTO-INSTANCE-IS-WRITE",
@@ -5137,7 +5148,7 @@
         {
           "behaves": "n/a",
           "behavioral": false,
-          "clause": "26.3.2\u201326.3.6; ISO/IEC 19774-1:2019 Architecture hierarchy and feature points; 26.3.1, 26.3.5; ISO/IEC 19774-1 6.6; 26.3.1, 26.3.5; 10.2.1; 4.4.2.2, 4.4.8.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8; ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10; 4.4.3, 4.4.8.2; 10.3.1, 18.4.9",
+          "clause": "26.3.2\u201326.3.6; ISO/IEC 19774-1:2019 Architecture hierarchy and feature points; 26.3.1, 26.3.5; ISO/IEC 19774-1 6.6; 26.3.1, 26.3.5; 10.2.1; 4.4.2.2, 4.4.8.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8; ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10; 4.4.3, 4.4.8.2; 26.3; 10.3.1, 18.4.9",
           "exists": true,
           "extracts": "n/a",
           "field_count": 15,
@@ -5167,6 +5178,7 @@
             "HAN-AUDIT-2",
             "HANIM-DISP",
             "HANIM-NAMES",
+            "HANIM-SEGMENT-MASS",
             "META-EXTENDED-ATTRIBUTES-WRITE",
             "PROTO-EMPTY-OVERRIDE-WRITE",
             "PROTO-INSTANCE-IS-WRITE",
@@ -5190,7 +5202,7 @@
             "HAnim/hanim-segment",
             "HAnim/shared-coordinate-edits-reshape-the-segment"
           ],
-          "support": "no-known-gaps"
+          "support": "gaps"
         },
         {
           "behaves": "n/a",
@@ -7396,6 +7408,7 @@
         "LOD-1",
         "LOD-DELTA-1",
         "LOD-DISTANCE-RANGE",
+        "LOD-FORCE-TRANSITIONS",
         "NAV-FLY-ROLL",
         "NAV-LOOKAT-SCALE",
         "NAV-SMALL-ROTATION",
@@ -7518,6 +7531,7 @@
             "LOD-1",
             "LOD-DELTA-1",
             "LOD-DISTANCE-RANGE",
+            "LOD-FORCE-TRANSITIONS",
             "META-EXTENDED-ATTRIBUTES-WRITE",
             "NESTED-SENSOR-LOD-WORLD",
             "PROTO-EMPTY-OVERRIDE-WRITE",
@@ -7849,6 +7863,7 @@
         "PROTO-INSTANCE-IS-WRITE",
         "REQ-FTP",
         "URL-AUTOREFRESH",
+        "URL-AUTOREFRESH-LINKS",
         "V41-INLINE-GEOMETRY",
         "VRML-IMPORT-EXPORT-WRITE"
       ],
@@ -7862,7 +7877,7 @@
         {
           "behaves": "n/a",
           "behavioral": false,
-          "clause": "9.4.3, 9.4.1; 10.2.1; 4.4.2.2, 4.4.8.2; 9.4.3; B.6 Table B.4; F.6 Table F.4; 9.2.1; 9.4.1; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8; ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10; 4.4.3, 4.4.8.2; 10.3.1, 18.4.9",
+          "clause": "9.4.3, 9.4.1; 10.2.1; 4.4.2.2, 4.4.8.2; 9.4.3; B.6 Table B.4; F.6 Table F.4; 9.2.1; 9.4.1; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8; ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10; 4.4.3, 4.4.8.2; 9.3.2; 10.3.1, 18.4.9",
           "exists": true,
           "extracts": "n/a",
           "field_count": 14,
@@ -7886,7 +7901,8 @@
             "PROTO-INSTANCE-IS-WRITE",
             "REQ-FTP",
             "ROUTE-IO-ALIAS",
-            "ROUTE-LOST-ON-REMOVAL"
+            "ROUTE-LOST-ON-REMOVAL",
+            "URL-AUTOREFRESH-LINKS"
           ],
           "geometry": false,
           "interfaces": [
@@ -11833,7 +11849,9 @@
         "SND-7",
         "SND-8",
         "SND-9",
+        "SND-ENABLED-IGNORED",
         "SND-GAIN-TYPE",
+        "SND-SOURCE-CHANNEL-MODE",
         "SND-UNUSED-FIELDS",
         "TDN-5",
         "UOM-SND-1",
@@ -11848,7 +11866,7 @@
         {
           "behaves": "yes",
           "behavioral": true,
-          "clause": "16.3, 16.4; 4.4.2.2, 4.4.8.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8; ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10; 4.4.3, 4.4.8.2",
+          "clause": "16.3, 16.4; 16.3; 4.4.2.2, 4.4.8.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8; ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10; 4.4.3, 4.4.8.2",
           "exists": true,
           "extracts": "n/a",
           "field_count": 21,
@@ -11878,7 +11896,8 @@
             "PROTO-INSTANCE-IS-WRITE",
             "ROUTE-IO-ALIAS",
             "ROUTE-LOST-ON-REMOVAL",
-            "SND-5"
+            "SND-5",
+            "SND-8"
           ],
           "geometry": false,
           "interfaces": [
@@ -12051,7 +12070,7 @@
         {
           "behaves": "yes",
           "behavioral": true,
-          "clause": "16.4.5, 16.4.20, 16.4.14; 4.4.2.2, 4.4.8.2; B.6 Table B.4; F.6 Table F.4; 9.2.1; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8; ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10; 4.4.3, 4.4.8.2; 9.3.2",
+          "clause": "16.4.5, 16.4.20, 16.4.14; 4.4.2.2, 4.4.8.2; B.6 Table B.4; F.6 Table F.4; 9.2.1; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8; ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10; 4.4.3, 4.4.8.2; 16.4; 9.3.2",
           "exists": true,
           "extracts": "n/a",
           "field_count": 29,
@@ -12077,6 +12096,7 @@
             "ROUTE-IO-ALIAS",
             "ROUTE-LOST-ON-REMOVAL",
             "SND-4",
+            "SND-SOURCE-CHANNEL-MODE",
             "URL-AUTOREFRESH"
           ],
           "geometry": false,
@@ -12101,7 +12121,7 @@
         {
           "behaves": "n/a",
           "behavioral": false,
-          "clause": "16.3, 16.4; 4.4.2.2, 4.4.8.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8; ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10; 4.4.3, 4.4.8.2",
+          "clause": "16.3, 16.4; 4.4.2.2, 4.4.8.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8; ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10; 4.4.3, 4.4.8.2; 16.4",
           "exists": true,
           "extracts": "n/a",
           "field_count": 8,
@@ -12125,7 +12145,8 @@
             "PROTO-INSTANCE-IS-WRITE",
             "ROUTE-IO-ALIAS",
             "ROUTE-LOST-ON-REMOVAL",
-            "SND-6"
+            "SND-6",
+            "SND-ENABLED-IGNORED"
           ],
           "geometry": false,
           "interfaces": [
@@ -12142,12 +12163,12 @@
           "scenes": [
             "Sound/channel-merger"
           ],
-          "support": "no-known-gaps"
+          "support": "gaps"
         },
         {
           "behaves": "n/a",
           "behavioral": false,
-          "clause": "16.3, 16.4; 4.4.2.2, 4.4.8.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8; ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10; 4.4.3, 4.4.8.2",
+          "clause": "16.3, 16.4; 4.4.2.2, 4.4.8.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8; ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10; 4.4.3, 4.4.8.2; 16.4",
           "exists": true,
           "extracts": "n/a",
           "field_count": 9,
@@ -12171,7 +12192,8 @@
             "PROTO-INSTANCE-IS-WRITE",
             "ROUTE-IO-ALIAS",
             "ROUTE-LOST-ON-REMOVAL",
-            "SND-6"
+            "SND-6",
+            "SND-ENABLED-IGNORED"
           ],
           "geometry": false,
           "interfaces": [
@@ -12188,7 +12210,7 @@
           "scenes": [
             "Sound/channel-selector"
           ],
-          "support": "no-known-gaps"
+          "support": "gaps"
         },
         {
           "behaves": "n/a",
@@ -12218,6 +12240,7 @@
             "ROUTE-IO-ALIAS",
             "ROUTE-LOST-ON-REMOVAL",
             "SND-6",
+            "SND-ENABLED-IGNORED",
             "UOM-SND-1"
           ],
           "geometry": false,
@@ -12614,7 +12637,7 @@
         {
           "behaves": "n/a",
           "behavioral": false,
-          "clause": "16.4.15, 16.4.18; 4.4.2.2, 4.4.8.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8; ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10; 4.4.3, 4.4.8.2",
+          "clause": "16.4.15, 16.4.18; 4.4.2.2, 4.4.8.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8; ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10; 4.4.3, 4.4.8.2; 16.4",
           "exists": true,
           "extracts": "n/a",
           "field_count": 6,
@@ -12638,7 +12661,8 @@
             "PROTO-INSTANCE-IS-WRITE",
             "ROUTE-IO-ALIAS",
             "ROUTE-LOST-ON-REMOVAL",
-            "SND-9"
+            "SND-9",
+            "SND-ENABLED-IGNORED"
           ],
           "geometry": false,
           "interfaces": [
@@ -12654,7 +12678,7 @@
           "scenes": [
             "Sound/periodic-wave"
           ],
-          "support": "no-known-gaps"
+          "support": "gaps"
         },
         {
           "behaves": "n/a",
@@ -12687,6 +12711,7 @@
             "PROTO-INSTANCE-IS-WRITE",
             "ROUTE-IO-ALIAS",
             "ROUTE-LOST-ON-REMOVAL",
+            "SND-ENABLED-IGNORED",
             "SND-UNUSED-FIELDS",
             "UOM-SND-1"
           ],
@@ -12710,7 +12735,7 @@
         {
           "behaves": "n/a",
           "behavioral": false,
-          "clause": "16.4 (SpatialSound, ListenerPointSource); 4.4.2.2, 4.4.8.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8; ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10; 4.4.3, 4.4.8.2; 16.4.12, 16.4.13, 16.4.1, 12.4.2",
+          "clause": "16.4 (SpatialSound, ListenerPointSource); 4.4.2.2, 4.4.8.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8; ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10; 4.4.3, 4.4.8.2; 16.4; 16.4.12, 16.4.13, 16.4.1, 12.4.2",
           "exists": true,
           "extracts": "n/a",
           "field_count": 19,
@@ -12735,6 +12760,7 @@
             "ROUTE-IO-ALIAS",
             "ROUTE-LOST-ON-REMOVAL",
             "SND-3",
+            "SND-ENABLED-IGNORED",
             "SND-UNUSED-FIELDS"
           ],
           "geometry": false,
@@ -12828,6 +12854,7 @@
             "ROUTE-IO-ALIAS",
             "ROUTE-LOST-ON-REMOVAL",
             "SND-4",
+            "SND-SOURCE-CHANNEL-MODE",
             "UOM-SND-1"
           ],
           "geometry": false,
@@ -12912,6 +12939,7 @@
         "SEAM-TEXT-METRICS",
         "TEXT-BOUNDS-EVENTS",
         "TEXT-FONT-LANGUAGE",
+        "TEXT-SOLID",
         "TXT-1",
         "TXT-2",
         "TXT-4",
@@ -13088,6 +13116,7 @@
             "ROUTE-IO-ALIAS",
             "SEAM-TEXT-METRICS",
             "TEXT-BOUNDS-EVENTS",
+            "TEXT-SOLID",
             "TXT-1",
             "TXT-2",
             "TXT-4",
@@ -13112,7 +13141,7 @@
             "Text/text",
             "Text/vertical-direction-anchors"
           ],
-          "support": "no-known-gaps"
+          "support": "gaps"
         }
       ],
       "profiles": [
@@ -13298,6 +13327,7 @@
         "DELTA-PENDING-RESOURCES",
         "ENC-VRML-SFIMAGE",
         "FEED-RENDER-HINTS",
+        "MOVIE-AUDIO-GAIN-PITCH",
         "MULTI-INHERIT",
         "PROTO-EMPTY-OVERRIDE-WRITE",
         "PROTO-INSTANCE-IS-WRITE",
@@ -13386,9 +13416,9 @@
           "support": "no-known-gaps"
         },
         {
-          "behaves": "yes",
+          "behaves": "partial",
           "behavioral": true,
-          "clause": "8.2.4.1, 16.4.2, 18.4.2; 16.4.2, 18.4.2; 4.4.2.2, 4.4.8.2; 23.4.1; 8.2.4.3; 9.3.2, 18.4.1; 18.4.2; 16.4.17; B.6 Table B.4; F.6 Table F.4; 9.2.1; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8; ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10; ISO/IEC 19775-1 v4.1 18.4.1 ImageTexture, 18.4.2 MovieTexture, 33.4.2 ImageTexture3D; 4.4.3, 4.4.8.2; 9.3.2",
+          "clause": "8.2.4.1, 16.4.2, 18.4.2; 16.4.2, 18.4.2; 4.4.2.2, 4.4.8.2; 23.4.1; 8.2.4.3; 9.3.2, 18.4.1; 18.4.2; 16.4.17; B.6 Table B.4; F.6 Table F.4; 9.2.1; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8; ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10; ISO/IEC 19775-1 v4.1 18.4.1 ImageTexture, 18.4.2 MovieTexture, 33.4.2 ImageTexture3D; 4.4.3, 4.4.8.2; 16.4, 18.4.2; 9.3.2",
           "exists": true,
           "extracts": "n/a",
           "field_count": 26,
@@ -13419,6 +13449,7 @@
             "AUD-TEX-1",
             "AUD-TIME-3",
             "META-EXTENDED-ATTRIBUTES-WRITE",
+            "MOVIE-AUDIO-GAIN-PITCH",
             "MULTI-INHERIT",
             "PROTO-EMPTY-OVERRIDE-WRITE",
             "PROTO-INSTANCE-IS-WRITE",
@@ -13452,7 +13483,7 @@
           "scenes": [
             "Texturing/movie-texture"
           ],
-          "support": "no-known-gaps"
+          "support": "gaps"
         },
         {
           "behaves": "n/a",
@@ -15698,13 +15729,19 @@
     {
       "clause": "16.3",
       "component": "Sound",
+      "fields": [
+        "Gain.tailTime",
+        "Analyser.tailTime"
+      ],
       "id": "SND-8",
       "interfaces": [
         "X3DSoundProcessingNode"
       ],
+      "kind": "interpretation",
       "nodes": [
         "Gain",
-        "BiquadFilter"
+        "BiquadFilter",
+        "Analyser"
       ],
       "note": "Delay, BiquadFilter, DynamicsCompressor, WaveShaper and Convolver keep rendering for tailTime seconds after the stop edge, then fall silent; Gain and Analyser have a zero tail (\u00a716.4.12, \u00a716.4.1). A Convolver keeps its history through the tail. Covered by x3d_sound_breadth.",
       "severity": "minor",
@@ -15847,7 +15884,20 @@
     {
       "clause": "37",
       "component": "RigidBodyPhysics",
+      "fields": [
+        "UniversalJoint.stop1Bounce",
+        "UniversalJoint.stop1ErrorCorrection",
+        "UniversalJoint.stop2Bounce",
+        "UniversalJoint.stop2ErrorCorrection",
+        "MotorJoint.stop1Bounce",
+        "MotorJoint.stop1ErrorCorrection",
+        "MotorJoint.stop2Bounce",
+        "MotorJoint.stop2ErrorCorrection",
+        "MotorJoint.stop3Bounce",
+        "MotorJoint.stop3ErrorCorrection"
+      ],
       "id": "CONF-RBP-JOINTS",
+      "kind": "interpretation",
       "nodes": [
         "DoubleAxisHingeJoint",
         "MotorJoint",
@@ -15912,7 +15962,12 @@
     {
       "clause": "37",
       "component": "RigidBodyPhysics",
+      "fields": [
+        "RigidBody.finiteRotationAxis",
+        "RigidBody.useFiniteRotation"
+      ],
       "id": "CONF-RBP-INERTIA",
+      "kind": "interpretation",
       "nodes": [
         "RigidBody"
       ],
@@ -20868,6 +20923,165 @@
       "summary": "A TimeSensor that received set_loop FALSE in its second or later cycle reported fraction_changed 1 for the rest of that cycle instead of the cycle fraction."
     },
     {
+      "clause": "16.4",
+      "component": "Sound",
+      "fields": [
+        "Sound.enabled",
+        "SpatialSound.enabled",
+        "ChannelMerger.enabled",
+        "ChannelSelector.enabled",
+        "ChannelSplitter.enabled",
+        "PeriodicWave.enabled"
+      ],
+      "id": "SND-ENABLED-IGNORED",
+      "nodes": [
+        "Sound",
+        "SpatialSound",
+        "ChannelMerger",
+        "ChannelSelector",
+        "ChannelSplitter",
+        "PeriodicWave"
+      ],
+      "note": "SoundSystem passes enabled to the backend for sources, processors and AudioDestination/StreamAudioDestination only; channelParams carries gain and the channel modes but not enabled, and the Sound and SpatialSound panners have no enabled parameter.",
+      "severity": "minor",
+      "status": "open",
+      "summary": "enabled is not read on Sound, SpatialSound, the three channel nodes or PeriodicWave: setting it FALSE does not silence or bypass the node."
+    },
+    {
+      "clause": "16.4",
+      "component": "Sound",
+      "fields": [
+        "BufferAudioSource.channelCountMode",
+        "BufferAudioSource.channelInterpretation",
+        "StreamAudioSource.channelCountMode",
+        "StreamAudioSource.channelInterpretation"
+      ],
+      "id": "SND-SOURCE-CHANNEL-MODE",
+      "kind": "interpretation",
+      "nodes": [
+        "BufferAudioSource",
+        "StreamAudioSource"
+      ],
+      "severity": "low",
+      "status": "closed",
+      "summary": "channelCountMode and channelInterpretation are not read on BufferAudioSource and StreamAudioSource: they govern how a node mixes its inputs, and a source has none."
+    },
+    {
+      "clause": "16.4, 18.4.2",
+      "fields": [
+        "MovieTexture.gain",
+        "MovieTexture.pitch"
+      ],
+      "id": "MOVIE-AUDIO-GAIN-PITCH",
+      "nodes": [
+        "MovieTexture"
+      ],
+      "note": "SoundSystem applies AudioClip.gain and AudioClip.pitch to clip playback; for MovieTexture it sets the playback rate from speed and sets no gain.",
+      "severity": "minor",
+      "status": "open",
+      "summary": "MovieTexture gain and pitch are not read: a movie's sound track plays at unit gain and at the video's speed."
+    },
+    {
+      "clause": "15.4.2",
+      "fields": [
+        "Text.solid"
+      ],
+      "id": "TEXT-SOLID",
+      "nodes": [
+        "Text"
+      ],
+      "note": "buildLocalMesh reads solid for every geometry, but Text returns the mesh from buildTextMesh, which sets solid FALSE.",
+      "severity": "low",
+      "status": "open",
+      "summary": "Text.solid is not read: the glyph mesh is always two-sided, so solid TRUE does not cull back faces."
+    },
+    {
+      "clause": "25.4",
+      "fields": [
+        "GeoProximitySensor.center"
+      ],
+      "id": "GEOPROX-CENTER",
+      "nodes": [
+        "GeoProximitySensor"
+      ],
+      "note": "ViewDependentSystem reads center for ProximitySensor and uses (0, 0, 0) for GeoProximitySensor.",
+      "severity": "low",
+      "status": "open",
+      "summary": "GeoProximitySensor.center is not read: the sensor box is centred on geoCenter in its tangent frame with no offset."
+    },
+    {
+      "clause": "28.4.4, 28.4.5, 28.4.6",
+      "component": "DIS",
+      "fields": [
+        "ReceiverPdu.geoCoords",
+        "ReceiverPdu.geoSystem",
+        "SignalPdu.geoCoords",
+        "SignalPdu.geoSystem",
+        "TransmitterPdu.geoCoords",
+        "TransmitterPdu.geoSystem"
+      ],
+      "id": "DIS-PDU-GEOCOORDS",
+      "nodes": [
+        "ReceiverPdu",
+        "SignalPdu",
+        "TransmitterPdu"
+      ],
+      "severity": "low",
+      "status": "open",
+      "summary": "geoCoords and geoSystem are not read on the three radio PDU nodes; only EspduTransform places itself on the globe."
+    },
+    {
+      "clause": "26.3",
+      "fields": [
+        "HAnimSegment.mass",
+        "HAnimSegment.centerOfMass",
+        "HAnimSegment.momentsOfInertia"
+      ],
+      "id": "HANIM-SEGMENT-MASS",
+      "nodes": [
+        "HAnimSegment"
+      ],
+      "severity": "low",
+      "status": "open",
+      "summary": "HAnimSegment mass, centerOfMass and momentsOfInertia are stored for serialization and have no effect; humanoids have no dynamics for them to drive."
+    },
+    {
+      "clause": "23.4.3",
+      "fields": [
+        "LOD.forceTransitions"
+      ],
+      "id": "LOD-FORCE-TRANSITIONS",
+      "kind": "interpretation",
+      "nodes": [
+        "LOD"
+      ],
+      "severity": "low",
+      "status": "closed",
+      "summary": "LOD.forceTransitions is not read: ViewDependentSystem selects the level from the distance on every tick and never skips a transition, which is the behaviour forceTransitions TRUE asks for."
+    },
+    {
+      "clause": "9.3.2",
+      "fields": [
+        "Anchor.autoRefresh",
+        "Anchor.autoRefreshTimeLimit",
+        "DISEntityTypeMapping.autoRefresh",
+        "DISEntityTypeMapping.autoRefreshTimeLimit",
+        "GeoMetadata.autoRefresh",
+        "GeoMetadata.autoRefreshTimeLimit"
+      ],
+      "id": "URL-AUTOREFRESH-LINKS",
+      "kind": "interpretation",
+      "nodes": [
+        "Anchor",
+        "DISEntityTypeMapping",
+        "GeoMetadata"
+      ],
+      "note": "UrlRefreshSystem::refreshable leaves these three out.",
+      "severity": "low",
+      "status": "closed",
+      "summary": "autoRefresh and autoRefreshTimeLimit are not read on Anchor, DISEntityTypeMapping and GeoMetadata: their url names a link or a reference document that the runtime does not load, so there is nothing to reload."
+    },
+    {
       "clause": "12.4.7",
       "fields": [
         "TwoSidedMaterial.separateBackColor",
@@ -21399,14 +21613,15 @@
     ]
   },
   "summary": {
-    "closed_count": 442,
+    "closed_count": 445,
     "component_count": 37,
     "deferred_count": 2,
-    "finding_count": 452,
+    "finding_count": 461,
     "inert_behavioral_nodes": [],
     "open_by_severity": {
+      "low": 4,
       "major": 2,
-      "minor": 8
+      "minor": 10
     }
   },
   "unresolved_findings": []

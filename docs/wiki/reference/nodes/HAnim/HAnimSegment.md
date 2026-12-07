@@ -19,7 +19,7 @@ HAnimSegment node contains Shape geometry for each body segment, providing a vis
 | Specification | [HAnimSegment](https://www.web3d.org/specifications/X3Dv4Draft/ISO-IEC19775-1v4.1-CD/Part01/components/hanim.html#HAnimSegment) (4.1 draft) |
 | Inherits | X3DGroupingNode |
 | containerField | `children` |
-| Support | ✓ No open finding |
+| Support | ◑ Open findings below |
 | Extraction | Not a geometry node |
 | Behaviour | — Not an event-driven node |
 | Scenes | 3, touching 6 of 15 fields |
@@ -34,21 +34,21 @@ In scenes counts the scenes that read or send the field. Notes name the errata a
 | `bboxCenter` | SFVec3f | initializeOnly | `0 0 0` |  | 3.0 | — |  |
 | `bboxDisplay` | SFBool | inputOutput | `false` |  | 4.0 | — | FEED-RENDER-HINTS (fixed) |
 | `bboxSize` | SFVec3f | initializeOnly | `-1 -1 -1` |  | 3.0 | — |  |
-| `centerOfMass` | SFVec3f | inputOutput | `0 0 0` |  | 3.0 | 1 |  |
+| `centerOfMass` | SFVec3f | inputOutput | `0 0 0` |  | 3.0 | 1 | **Gap:** HANIM-SEGMENT-MASS (open) |
 | `children` | MFNode | inputOutput |  |  | 3.0 | — |  |
 | `coord` | SFNode | inputOutput | `NULL` |  | 3.0 | 1 |  |
 | `description` | SFString | inputOutput |  |  | 4.0 | 1 |  |
 | `displacers` | MFNode | inputOutput |  |  | 3.0 | — |  |
-| `mass` | SFFloat | inputOutput | `0` | [0, ∞) | 3.0 | 1 |  |
+| `mass` | SFFloat | inputOutput | `0` | [0, ∞) | 3.0 | 1 | **Gap:** HANIM-SEGMENT-MASS (open) |
 | `metadata` | SFNode | inputOutput | `NULL` |  | 3.0 | — |  |
-| `momentsOfInertia` | MFFloat | inputOutput | `0 0 0 0 0 0 0 0 0` | [0, ∞) | 3.0 | 1 |  |
+| `momentsOfInertia` | MFFloat | inputOutput | `0 0 0 0 0 0 0 0 0` | [0, ∞) | 3.0 | 1 | **Gap:** HANIM-SEGMENT-MASS (open) |
 | `name` | SFString | inputOutput |  |  | 3.0 | — |  |
 | `removeChildren` | MFNode | inputOnly |  |  | 3.0 | — |  |
 | `visible` | SFBool | inputOutput | `true` |  | 4.0 | 1 |  |
 
 ## Findings
 
-No open or deferred findings.
+- **HANIM-SEGMENT-MASS** [low/open] (26.3): HAnimSegment mass, centerOfMass and momentsOfInertia are stored for serialization and have no effect; humanoids have no dynamics for them to drive.
 
 ??? note "Fixed and closed findings (10)"
 

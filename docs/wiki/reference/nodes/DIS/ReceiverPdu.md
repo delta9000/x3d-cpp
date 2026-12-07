@@ -19,9 +19,9 @@ ReceiverPdu is a networked Protocol Data Unit (PDU) information node that transm
 | Specification | [ReceiverPdu](https://www.web3d.org/specifications/X3Dv4Draft/ISO-IEC19775-1v4.1-CD/Part01/components/dis.html#ReceiverPdu) (4.1 draft) |
 | Inherits | X3DNetworkSensorNode, X3DBoundedObject |
 | containerField | `children` |
-| Support | ✓ No open finding |
+| Support | ◑ Open findings below |
 | Extraction | Not a geometry node |
-| Behaviour | ✓ Wired, covered by scenes, no open finding |
+| Behaviour | ◑ Wired, with open findings |
 | Scenes | 2, touching 8 of 34 fields |
 
 ## Fields
@@ -38,8 +38,8 @@ In scenes counts the scenes that read or send the field. Notes name the errata a
 | `description` | SFString | inputOutput |  |  | 4.0 | — |  |
 | `enabled` | SFBool | inputOutput | `true` |  | 3.0 | — |  |
 | `entityID` | SFInt32 | inputOutput | `0` |  | 3.0 | 1 |  |
-| `geoCoords` | SFVec3d | inputOutput | `0 0 0` |  | 3.0 | — |  |
-| `geoSystem` | MFString | initializeOnly | `"GD" "WE"` |  | 3.0 | — |  |
+| `geoCoords` | SFVec3d | inputOutput | `0 0 0` |  | 3.0 | — | **Gap:** DIS-PDU-GEOCOORDS (open) |
+| `geoSystem` | MFString | initializeOnly | `"GD" "WE"` |  | 3.0 | — | **Gap:** DIS-PDU-GEOCOORDS (open) |
 | `isActive` | SFBool | outputOnly |  |  | 3.0 | — |  |
 | `isNetworkReader` | SFBool | outputOnly |  |  | 3.0 | 1 |  |
 | `isNetworkWriter` | SFBool | outputOnly |  |  | 3.0 | 1 |  |
@@ -67,7 +67,7 @@ In scenes counts the scenes that read or send the field. Notes name the errata a
 
 ## Findings
 
-No open or deferred findings.
+- **DIS-PDU-GEOCOORDS** [low/open] (28.4.4, 28.4.5, 28.4.6): geoCoords and geoSystem are not read on the three radio PDU nodes; only EspduTransform places itself on the globe.
 
 ??? note "Fixed and closed findings (8)"
 
