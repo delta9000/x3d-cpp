@@ -24,6 +24,7 @@
 
 namespace x3d::runtime {
 class Scene;
+class X3DDocument;
 }
 
 namespace x3d::x3drc {
@@ -38,6 +39,10 @@ struct ScriptHostOptions {
   /// The scene that DEF names in nested `sai.*` addresses resolve in. Without
   /// one only "$self" and node handles resolve.
   const runtime::Scene *scene = nullptr;
+  /// The document the scene came from: version, profile, components and
+  /// <meta> statements for the Java X3DExecutionContext and X3DScene. Without
+  /// one those read as empty. X3DScene.addMetaData edits its <meta> list.
+  runtime::X3DDocument *document = nullptr;
   /// Fetches the class files a Script's program needs beyond the one its url
   /// named (`sai.loadClass`). Use the ScriptSystem's resolver, so script code
   /// reaches the host only through the runtime's asset policy.
@@ -60,6 +65,8 @@ struct ScriptHostOptions {
   /// Engine calls nested inside each other (a nested write that changes a
   /// Script's url, which loads it) before the next one is refused.
   std::size_t maxCallDepth = 16;
+  /// Fields of other nodes one Script may listen to at once (sai.watch).
+  std::size_t maxWatchesPerScript = 1024;
   /// Record the wall time of every call in stats(); off by default.
   bool recordTimings = false;
   /// Diagnostics: this gets the engine's own lines (script errors, timeouts,

@@ -9,7 +9,13 @@
 #include "NodePath.hpp"
 #include "SaiContext.hpp"
 #include "X3DExecutionContext.hpp"
+#include "BrowserServices.hpp"
+#include "X3DDocument.hpp"
 #include "X3DScene.hpp"
+#include "InlineExpand.hpp"
+#include "Layering.hpp"
+#include "X3DProto.hpp"
+#include "ProfileFit.hpp"
 
 #include "x3d/nodes/Script.hpp"
 
@@ -200,7 +206,28 @@ struct ProxyScriptEngine::Impl {
     static std::uint64_t issueKey(runtime::NodeId id) {
       return (std::uint64_t(id.slot) << 32) | id.generation;
     }
+    /// Fields of other nodes the program listens to: watch id -> listener.
+    std::map<std::uint64_t, runtime::X3DExecutionContext::ListenerId> watches;
   };
+  std::uint64_t nextWatch = 1;
+  /// Expires with the engine, so a context listener that outlives it does nothing.
+  std::shared_ptr<int> alive = std::make_shared<int>(0);
+
+  /// Stop every listener of the Script, as its program instance goes away.
+  void dropWatches(Slot &slot) {
+    for (const auto &[watch, listener] : slot.watches) slot.sai->context().removeListener(listener);
+    slot.watches.clear();
+  }
+
+  /// A watched field was delivered to: tell the program (script.notify), whose
+  /// writes join the cascade at that timestamp like those of any other call.
+  void notifyWatch(ScriptHandle h, std::uint64_t watch, double time) {
+    auto it = scripts.find(h);
+    if (it == scripts.end() || !running() || busy) return;
+    Reply r = call(h, "script.notify", Obj().num("watch", static_cast<double>(watch)).num("time", time),
+                   engine.callBudget());
+    applyOutputs(h, r);
+  }
   std::map<ScriptHandle, Slot> scripts;
   ScriptHandle nextHandle = 1;
 
@@ -372,10 +399,14 @@ struct ProxyScriptEngine::Impl {
     note("script host restarted; reloading " + std::to_string(scripts.size()) + " scripts (their state is lost)");
     restarting = true;
     std::vector<ScriptHandle> handles;
-    for (auto &entry : scripts) handles.push_back(entry.first);
+    for (auto &entry : scripts) {
+      dropWatches(entry.second); // the new process has no listeners
+      handles.push_back(entry.first);
+    }
     for (ScriptHandle h : handles) {
       if (!running()) break;
       if (!sendLoad(h)) {
+        dropWatches(scripts.at(h));
         scripts.erase(h);
         continue;
       }
@@ -829,6 +860,36 @@ struct ProxyScriptEngine::Impl {
       return "{}";
     }
     if (method == "sai.loadClass") return loadClass(*caller, params, err);
+    if (method == "sai.browser") return browserCall(*caller, params, err);
+    if (method == "sai.watch") {
+      nodes::X3DNode *node = resolve(*caller, params->member("at"), err);
+      const std::string *field = node ? str(params, "field", err) : nullptr;
+      if (!field) return {};
+      if (caller->watches.size() >= options.maxWatchesPerScript) {
+        err = {-32022, "resource_limit", "maxWatchesPerScript"};
+        return {};
+      }
+      ScriptHandle h = kInvalidScriptHandle;
+      for (const auto &[handle, slot] : scripts)
+        if (&slot == caller) h = handle;
+      const std::uint64_t watch = nextWatch++;
+      caller->watches[watch] = sai.context().observe(
+          node, *field, [this, h, watch, token = std::weak_ptr<int>(alive)](const auto &ev) {
+            if (!token.expired()) notifyWatch(h, watch, ev.time);
+          });
+      return Obj().num("watch", static_cast<double>(watch)).done();
+    }
+    if (method == "sai.unwatch") {
+      const JsonValue *w = params->member("watch");
+      auto it = w && w->isNumber() ? caller->watches.find(static_cast<std::uint64_t>(w->number)) : caller->watches.end();
+      if (it == caller->watches.end()) {
+        err = {-32013, "not_found", "no such watch"};
+        return {};
+      }
+      sai.context().removeListener(it->second);
+      caller->watches.erase(it);
+      return "{}";
+    }
     if (method == "sai.addRoute" || method == "sai.deleteRoute") {
       const JsonValue *from = params->member("from");
       const JsonValue *to = params->member("to");
@@ -849,11 +910,20 @@ struct ProxyScriptEngine::Impl {
     nodes::X3DNode *node = resolve(*caller, params->member("at"), err);
     if (!node) return {};
     if (method == "sai.getNode") {
-      runtime::NodeId nid = sai.context().idOf(node);
-      if (!nid && options.scene) {
-        // A DEF'd node outside the cascade's node set: issue from its owner.
+      // A DEF'd node is issued from its owner, so the handle can also be
+      // passed back as a node value (decodeNode needs the owning pointer).
+      runtime::NodeId nid{};
+      if (options.scene)
         for (const auto &[name, ptr] : options.scene->defs)
           if (ptr.get() == node) nid = sai.context().idOf(ptr);
+      if (!nid) nid = sai.context().idOf(node);
+      if (!nid) {
+        // A node the Script created and has not inserted: the handle it came by.
+        const JsonValue *at = params->member("at");
+        std::string why;
+        auto addr = parseAddress(at->str, why);
+        if (addr && !addr->handle.empty())
+          if (auto h = nodeIdOf(addr->handle); h && caller->wasIssued(*h)) nid = *h;
       }
       if (!nid) {
         err = {-32013, "not_found", "node has no identity"};
@@ -899,6 +969,334 @@ struct ProxyScriptEngine::Impl {
       return {};
     }
     return Obj().str("type", wireTypeName(info->type)).raw("value", *v).done();
+  }
+
+  /// The running scene, as ScriptSystem gives it to the Script.
+  runtime::Scene *sceneOf(SaiContext &sai, RpcError &err) {
+    runtime::Scene *scene = sai.browserHooks().scene ? sai.browserHooks().scene() : nullptr;
+    if (!scene) err = {-32013, "not_found", "this host provides no scene"};
+    return scene;
+  }
+
+  /// Edits of the DEF table and the document head change the scene, as
+  /// addRootNode does, so they take the same directOutput grant.
+  static bool mayChangeScene(SaiContext &sai, const std::string &op, RpcError &err) {
+    if (sai.script().getDirectOutput()) return true;
+    err = {-32012, "denied", op + ": Script directOutput=FALSE forbids changing the scene"};
+    return false;
+  }
+
+  std::string nodeValue(const Slot &slot, const NodePtr &n) {
+    return Obj().raw("value", encodeNode(slot, n)).done();
+  }
+
+  static std::string componentList(const std::vector<runtime::Component> &components) {
+    Arr a;
+    for (const auto &c : components) a.raw(Obj().str("name", c.name).num("level", c.level).done());
+    return a.done();
+  }
+
+  /// `sai.browser`: the Browser and execution-context services. `op` names
+  /// a runtime::browser service (the table the ECMAScript Browser uses, args
+  /// in its field types) or one of the host services below.
+  std::string browserCall(Slot &caller, const JsonValue *params, RpcError &err) {
+    const std::string *op = str(params, "op", err);
+    if (!op) return {};
+    SaiContext &sai = *caller.sai;
+    std::vector<const JsonValue *> in;
+    if (const JsonValue *args = params->member("args"); args && args->isArray())
+      for (const auto &e : args->array) in.push_back(e.get());
+    const auto text = [&](std::size_t i) -> const std::string * {
+      if (i < in.size() && in[i]->isString()) return &in[i]->str;
+      err = {-32602, "", "args[" + std::to_string(i) + "] must be a string"};
+      return nullptr;
+    };
+    if (const auto *service = runtime::browser::findOp(*op)) {
+      if (in.size() != service->args.size()) {
+        err = {-32602, "", *op + " takes " + std::to_string(service->args.size()) + " arguments"};
+        return {};
+      }
+      std::vector<std::any> args;
+      for (std::size_t i = 0; i < in.size(); ++i) {
+        auto v = decodeAny(caller, service->args[i], *in[i], err);
+        if (!v) return {};
+        args.push_back(std::move(*v));
+      }
+      std::any result = service->call(sai, args);
+      if (!service->result) return Obj().raw("value", "null").done();
+      auto v = encodeAny(caller, *service->result, result);
+      if (!v) {
+        err = {-32603, "", "unencodable result"};
+        return {};
+      }
+      return Obj().raw("value", *v).done();
+    }
+    if (*op == "currentFrameRate")
+      return Obj().num("value", sai.currentFrameRate()).done();
+    if (*op == "createX3DFromString") {
+      const std::string *t = text(0);
+      if (!t) return {};
+      auto v = encodeAny(caller, core::X3DFieldType::MFNode, std::any(sai.createX3DFromString(*t)));
+      return Obj().raw("value", *v).done();
+    }
+    if (*op == "routes") {
+      Arr a;
+      sai.context().graph().forEachRoute([&](const runtime::FieldAddress &from,
+                                             const runtime::FieldAddress &to) {
+        const auto end = [&](const runtime::FieldAddress &e) {
+          const runtime::NodeId nid = sai.context().idOf(e.node);
+          if (nid) caller.issue(nid);
+          return Obj().str("node", nid ? nodeHandle(nid) : std::string()).str("field", e.field).done();
+        };
+        if (sai.context().idOf(from.node) && sai.context().idOf(to.node))
+          a.raw(Obj().raw("from", end(from)).raw("to", end(to)).done());
+      });
+      return Obj().raw("value", a.done()).done();
+    }
+    if (*op == "fieldDefinitions") {
+      // [address]: "$self" or a node handle, as sai.getField takes.
+      nodes::X3DNode *node = resolve(caller, in.empty() ? nullptr : in[0], err);
+      if (!node) return {};
+      Arr a;
+      const auto add = [&](const core::FieldInfo &f) {
+        a.raw(Obj().str("name", f.x3dName).str("type", wireTypeName(f.type)).str("access", accessName(f.access)).done());
+      };
+      for (const auto &f : node->fields()) add(f);
+      for (const auto &f : sai.context().authorFields().authorFields(*node)) add(f);
+      return Obj().raw("value", a.done()).done();
+    }
+    if (*op == "namedNodes" || *op == "exportedNodes") {
+      runtime::Scene *scene = sceneOf(sai, err);
+      if (!scene) return {};
+      std::vector<std::string> names;
+      if (*op == "namedNodes") {
+        for (const auto &[name, node] : scene->defs)
+          if (node) names.push_back(name);
+      } else {
+        for (const auto &e : scene->exports) names.push_back(e.as.empty() ? e.localDEF : e.as);
+      }
+      std::sort(names.begin(), names.end());
+      Arr a;
+      for (const auto &n : names) a.str(n);
+      return Obj().raw("value", a.done()).done();
+    }
+    if (*op == "exportedNode" || *op == "importedNode") {
+      const std::string *name = text(0);
+      runtime::Scene *scene = name ? sceneOf(sai, err) : nullptr;
+      if (!scene) return {};
+      std::string def;
+      if (*op == "exportedNode") {
+        for (const auto &e : scene->exports)
+          if ((e.as.empty() ? e.localDEF : e.as) == *name) def = e.localDEF;
+      } else {
+        // wireInlineImports puts each imported node in defs under its alias.
+        for (const auto &i : scene->imports)
+          if ((i.as.empty() ? i.importedDEF : i.as) == *name) def = *name;
+      }
+      const auto it = def.empty() ? scene->defs.end() : scene->defs.find(def);
+      if (it == scene->defs.end() || !it->second) {
+        err = {-32013, "not_found", "no " + std::string(*op == "exportedNode" ? "exported" : "imported") +
+                                        " node " + *name};
+        return {};
+      }
+      return nodeValue(caller, it->second);
+    }
+    if (*op == "updateNamedNode" || *op == "removeNamedNode") {
+      const std::string *name = text(0);
+      runtime::Scene *scene = name && mayChangeScene(sai, *op, err) ? sceneOf(sai, err) : nullptr;
+      if (!scene) return {};
+      if (*op == "removeNamedNode") {
+        if (!scene->defs.erase(*name)) {
+          err = {-32013, "not_found", "no node named " + *name};
+          return {};
+        }
+        return Obj().raw("value", "null").done();
+      }
+      auto node = in.size() > 1 ? decodeNode(caller, *in[1], err) : std::nullopt;
+      if (!node || !*node) {
+        if (!err.code) err = {-32602, "", "updateNamedNode takes a name and a node"};
+        return {};
+      }
+      scene->defs[*name] = *node;
+      return Obj().raw("value", "null").done();
+    }
+    if (*op == "document") {
+      Obj o;
+      const runtime::X3DDocument *doc = options.document;
+      o.str("version", doc ? doc->version : std::string());
+      o.str("profile", doc ? doc->profileName() : std::string());
+      o.raw("components", componentList(doc ? doc->head.components : std::vector<runtime::Component>{}));
+      Arr meta;
+      if (doc)
+        for (const auto &m : doc->head.meta) meta.raw(Arr().str(m.name).str(m.content).done());
+      o.raw("meta", meta.done());
+      return Obj().raw("value", o.done()).done();
+    }
+    if (*op == "addMetaData" || *op == "removeMetaData") {
+      const std::string *name = text(0);
+      const std::string *content = name && *op == "addMetaData" ? text(1) : nullptr;
+      if (!name || (*op == "addMetaData" && !content) || !mayChangeScene(sai, *op, err)) return {};
+      if (!options.document) {
+        err = {-32013, "not_found", "this host provides no document"};
+        return {};
+      }
+      auto &meta = options.document->head.meta;
+      std::erase_if(meta, [&](const runtime::Meta &m) { return m.name == *name; });
+      if (content) {
+        runtime::Meta m;
+        m.name = *name;
+        m.content = *content;
+        meta.push_back(std::move(m));
+      }
+      return Obj().raw("value", "null").done();
+    }
+    if (*op == "profiles") {
+      Arr a;
+      for (auto p : {runtime::Profile::Core, runtime::Profile::Interchange, runtime::Profile::CADInterchange,
+                     runtime::Profile::Interactive, runtime::Profile::Immersive,
+                     runtime::Profile::MedicalInterchange, runtime::Profile::Full})
+        a.raw(Obj().str("name", runtime::toString(p)).raw("components", componentList(runtime::profileComponents(p))).done());
+      return Obj().raw("value", a.done()).done();
+    }
+    if (*op == "viewpoint") {
+      // [layer, which]: layer -1 is the navigation layer; which is first,
+      // last, next or previous among the viewpoints a user may select.
+      const std::string *which = in.size() > 1 ? text(1) : nullptr;
+      if (!which || !in[0]->isNumber()) {
+        if (!err.code) err = {-32602, "", "viewpoint takes a layer and first|last|next|previous"};
+        return {};
+      }
+      auto &ctx = sai.context();
+      const int ordinal = static_cast<int>(in[0]->number);
+      const nodes::X3DNode *layer =
+          ordinal < 0 ? ctx.activeLayer() : runtime::layering::layerAt(ctx.layerIndex().layerSet(), ordinal);
+      std::vector<runtime::ViewpointDesc> usable;
+      std::ptrdiff_t bound = -1;
+      for (auto &vp : ctx.viewpoints(layer)) {
+        if (!vp.usable) continue;
+        if (vp.bound) bound = static_cast<std::ptrdiff_t>(usable.size());
+        usable.push_back(std::move(vp));
+      }
+      if (usable.empty()) return Obj().raw("value", "null").done();
+      const auto n = static_cast<std::ptrdiff_t>(usable.size());
+      std::ptrdiff_t target;
+      if (*which == "first") target = 0;
+      else if (*which == "last") target = n - 1;
+      else if (*which == "next") target = bound < 0 ? 0 : (bound + 1) % n;
+      else if (*which == "previous") target = bound < 0 ? n - 1 : (bound + n - 1) % n;
+      else {
+        err = {-32602, "", "viewpoint: unknown step " + *which};
+        return {};
+      }
+      if (nodes::X3DNode *vp = ctx.nodeById(usable[static_cast<std::size_t>(target)].id))
+        (void)ctx.postEvent(vp, "set_bind", std::any(core::SFBool{true}));
+      return Obj().raw("value", "null").done();
+    }
+    if (*op == "protoDeclarations") {
+      // Read-only: PROTOs expand when the scene loads.
+      runtime::Scene *scene = sceneOf(sai, err);
+      if (!scene) return {};
+      const auto fieldsOf = [](const std::vector<runtime::ProtoField> &fields) {
+        Arr a;
+        for (const auto &f : fields)
+          a.raw(Obj().str("name", f.name).str("type", wireTypeName(f.type)).str("access", accessName(f.access)).done());
+        return a.done();
+      };
+      Arr a;
+      for (const auto &d : scene->protoDeclarations)
+        if (d) a.raw(Obj().str("name", d->name).raw("fields", fieldsOf(d->interface)).done());
+      for (const auto &d : scene->externProtoDeclarations) {
+        if (!d) continue;
+        Arr urls;
+        bool pending = false;
+        for (const auto &u : d->url) {
+          urls.str(u);
+          pending = pending || std::find(scene->pendingExternProtos.begin(), scene->pendingExternProtos.end(), u) !=
+                                   scene->pendingExternProtos.end();
+        }
+        // Fetched when first instanced: "used" once an instance names it.
+        const bool used = std::any_of(scene->protoInstances.begin(), scene->protoInstances.end(),
+                                      [&](const runtime::ProtoInstance &i) { return i.name == d->name; });
+        bool failed = false;
+        if (options.document)
+          for (const auto &w : options.document->protoWarnings)
+            failed = failed || (w.kind == runtime::ProtoWarning::Kind::UnresolvedExtern && w.instanceName == d->name);
+        a.raw(Obj()
+                  .str("name", d->name)
+                  .raw("fields", fieldsOf(d->interface))
+                  .raw("urls", urls.done())
+                  .str("state", failed ? "failed" : pending ? "loading" : used ? "loaded" : "unused")
+                  .done());
+      }
+      return Obj().raw("value", a.done()).done();
+    }
+    if (*op == "updateExportedNode" || *op == "removeExportedNode") {
+      const std::string *name = text(0);
+      const std::string *as = name && *op == "updateExportedNode" ? text(1) : nullptr;
+      if (!name || (*op == "updateExportedNode" && !as) || !mayChangeScene(sai, *op, err)) return {};
+      runtime::Scene *scene = sceneOf(sai, err);
+      if (!scene) return {};
+      const std::string exported = as ? *as : *name;
+      const auto erased = std::erase_if(scene->exports, [&](const runtime::Export &e) {
+        return (e.as.empty() ? e.localDEF : e.as) == exported;
+      });
+      if (!as) {
+        if (!erased) err = {-32013, "not_found", "no exported node " + *name};
+        return err.code ? std::string() : Obj().raw("value", "null").done();
+      }
+      if (!scene->defs.contains(*name)) {
+        err = {-32013, "not_found", "no node named " + *name};
+        return {};
+      }
+      scene->exports.push_back({*name, *as == *name ? std::string() : *as});
+      return Obj().raw("value", "null").done();
+    }
+    if (*op == "updateImportedNode" || *op == "removeImportedNode") {
+      // update: [exportedName, importedName, inline]; remove: [importedName].
+      const bool update = *op == "updateImportedNode";
+      const std::string *first = text(0);
+      const std::string *alias = first && update ? text(1) : first;
+      if (!alias || !mayChangeScene(sai, *op, err)) return {};
+      runtime::Scene *scene = sceneOf(sai, err);
+      if (!scene) return {};
+      const auto aliasOf = [](const runtime::Import &i) { return i.as.empty() ? i.importedDEF : i.as; };
+      if (!update) {
+        if (!std::erase_if(scene->imports, [&](const runtime::Import &i) { return aliasOf(i) == *alias; })) {
+          err = {-32013, "not_found", "no imported node " + *alias};
+          return {};
+        }
+        scene->defs.erase(*alias);
+        return Obj().raw("value", "null").done();
+      }
+      auto inl = in.size() > 2 ? decodeNode(caller, *in[2], err) : std::nullopt;
+      if (!inl || !*inl) {
+        if (!err.code) err = {-32602, "", "updateImportedNode takes an exported name, a local name and an Inline"};
+        return {};
+      }
+      std::string inlineDEF;
+      for (const auto &[def, node] : scene->defs)
+        if (node == *inl && scene->expandedInlineScenes.contains(node.get())) inlineDEF = def;
+      const runtime::Scene *child = nullptr;
+      if (auto it = scene->expandedInlineScenes.find(inl->get()); it != scene->expandedInlineScenes.end())
+        child = it->second.get();
+      if (!child || inlineDEF.empty()) {
+        err = {-32013, "not_found", "the node is not a loaded Inline with a DEF name"};
+        return {};
+      }
+      const bool exported = std::any_of(child->exports.begin(), child->exports.end(), [&](const runtime::Export &e) {
+        return (e.as.empty() ? e.localDEF : e.as) == *first;
+      });
+      if (!exported) {
+        err = {-32013, "not_found", "the Inline exports no node " + *first};
+        return {};
+      }
+      std::erase_if(scene->imports, [&](const runtime::Import &i) { return aliasOf(i) == *alias; });
+      scene->imports.push_back({inlineDEF, *first, *alias == *first ? std::string() : *alias});
+      runtime::wireInlineImports(*scene);
+      return Obj().raw("value", "null").done();
+    }
+    err = {-32601, "", "unknown Browser service " + *op};
+    return {};
   }
 
   /// A class file next to the Script's own, fetched through the runtime's
@@ -1044,7 +1442,10 @@ struct ProxyScriptEngine::Impl {
       Reply r = call(h, "script.shutdown", std::move(params), engine.callBudget(), false);
       if (outputs) applyOutputs(h, r);
     }
-    scripts.erase(h);
+    if (auto again = scripts.find(h); again != scripts.end()) {
+      dropWatches(again->second);
+      scripts.erase(again);
+    }
   }
 };
 
@@ -1090,6 +1491,7 @@ ScriptHandle ProxyScriptEngine::loadFromUrl(nodes::X3DNode &scriptNode, const st
   slot.urlEntry = urlEntry;
   impl_->scripts[h] = std::move(slot);
   if (!impl_->sendLoad(h)) {
+    if (auto it = impl_->scripts.find(h); it != impl_->scripts.end()) impl_->dropWatches(it->second);
     impl_->scripts.erase(h);
     return kInvalidScriptHandle;
   }

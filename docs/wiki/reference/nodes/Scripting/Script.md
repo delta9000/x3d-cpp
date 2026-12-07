@@ -19,9 +19,9 @@ Script contains author-programmed event behaviors for a scene.
 | Specification | [Script](https://www.web3d.org/specifications/X3Dv4Draft/ISO-IEC19775-1v4.1-CD/Part01/components/scripting.html#Script) (4.1 draft) |
 | Inherits | X3DScriptNode |
 | containerField | `children` |
-| Support | ◑ Open findings below |
+| Support | ✓ No open finding |
 | Extraction | Not a geometry node |
-| Behaviour | ◑ Wired, with open findings |
+| Behaviour | ✓ Wired, covered by scenes, no open finding |
 | Scenes | 12, touching 1 of 10 fields |
 
 ## Fields
@@ -43,10 +43,9 @@ In scenes counts the scenes that read or send the field. Notes name the errata a
 
 ## Findings
 
-- **REQ-JAVA** [major/deferred] (F.5 Table F.3 (Script); 29.2.8; 29.4.1): The published Full profile requires Java scripting in addition to ECMAScript; Java Scripts run out of process against a subset of the ISO/IEC 19777-2 org.web3d.x3d.sai binding.
-    - ProxyScriptEngine (adapters/x3drc) runs .class and java: url entries in a JVM over the X3DRC wire, and ScriptSystem picks the engine per url entry with ordered fallback (ADR-0097); x3d sim and x3drc-serve enable it with --java. Tests: x3drc\_script\_host\_test and x3drc\_java\_hosts (label java). Missing from the binding: listeners on other nodes' fields, SFImage/MFImage, matrix and quaternion fields, abstract node interfaces, scene creation, loadURL, replaceWorld, root nodes, PROTOs and createNode; getCurrentSpeed and getCurrentFrameRate return 0 (docs/wiki/explanation/external-script-hosts.md). Acceptance: a declared Full host runs Java Script fixtures with the applicable SAI binding and ordered URL fallback; this does not require adding a JVM dependency to the default SDK.
+No open or deferred findings.
 
-??? note "Fixed and closed findings (45)"
+??? note "Fixed and closed findings (47)"
 
     - **NATIVE-AUTHOR-FIELD-OWNERSHIP** [critical/fixed] (4.4.4; 9.2; 29.2 (native ownership and host integration)): Scene and declaration owners replace process-global author-field storage and clone factory configuration.
     - **CANONICAL-MISSING-MF-TYPES** [major/fixed] (ISO/IEC 19775-1, 5.3.7, 5.3.9-5.3.12): Canonical XML retains MFImage and all four MFMatrix value types.
@@ -62,6 +61,7 @@ In scenes counts the scenes that read or send the field. Notes name the errata a
     - **PROTO-EMPTY-OVERRIDE-WRITE** [major/fixed] (ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10): JSON and Classic writers retain explicit NULL and empty MFNode prototype overrides.
     - **PROTO-INSTANCE-IS-WRITE** [major/fixed] (ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8): All four writers retain IS mappings on nested prototype instances.
     - **REQ-FTP** [major/fixed] (B.6 Table B.4; F.6 Table F.4; 9.2.1): The optional curl backend supplies separate HTTP/HTTPS and FTP adapters; the CPU reference host routes these alongside confined local files.
+    - **REQ-JAVA** [major/closed] (F.5 Table F.3 (Script); 29.2.8; 29.4.1): The published Full profile requires Java scripting in addition to ECMAScript; Java Scripts run out of process against the ISO/IEC 19777-2 org.web3d.x3d.sai binding.
     - **ROUTE-IO-ALIAS** [major/fixed] (4.4.2.2, 4.4.8.2): Document ROUTEs using set\_zzz / zzz\_changed aliases of an inputOutput field were rejected.
     - **ROUTE-LOST-ON-REMOVAL** [major/fixed] (4.4.3, 4.4.8.2): A node removed from the scene graph lost its ROUTEs, so reinserting it later did not reconnect them.
     - **SCR-001** [major/fixed] (29.2.5): prepareEvents() called exactly once per timestamp before ROUTE processing.
@@ -84,6 +84,7 @@ In scenes counts the scenes that read or send the field. Notes name the errata a
     - **SCRIPT-UNBOUNDED-MEMORY** [major/fixed] (29.2.4 (ECMAScript binding 19777-1)): A Script could allocate without bound and get the host process killed; neither engine capped script memory.
     - **SCRIPT-URL-EVENT-RELOAD** [major/fixed] (29.2.2): A url event on a Script changed the field but kept running the old program; 29.2.2 shuts it down and initializes the new one.
     - **ENC-CDATA-SCRIPT** [minor/fixed `1e3c51d`] (ISO 19776-1 (CDATA); 19775-1 29): Script source containing the literal `]]&gt;` is silently truncated (`if (a]]&gt;b)` -&gt; `if (ab)`) — the XML writer wraps source in one CDATA block without splitting.
+    - **JAVA-SAI-INTERPRETATIONS** [minor/closed · interpretation] (ISO/IEC 19777-2; 29.2.8): The Java binding does not block on fetches, instance PROTOs at run time or give node type constants: synchronous createX3DFromURL, createProto, createInstance, PROTO declaration edits, getNodeType and getImplementationTypes throw NotSupportedException.
     - **META-EXTENDED-ATTRIBUTES-WRITE** [minor/fixed] (ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2): JSON writer retains dir, lang, scheme, and http-equiv metadata attributes.
     - **REQ-SHADER-3** [minor/fixed] (31.2.2; 31.2.4; Annex I): Geometry and tessellation stages link in the GL host, cube and 3D textures reach samplerCube and sampler3D uniforms, SFImage fields reach int arrays, and node-valued author fields round-trip in every encoding.
     - **SCR-005** [minor/closed] (29.3.1): autoRefresh/autoRefreshTimeLimit URL reload + re-initialize() absent.

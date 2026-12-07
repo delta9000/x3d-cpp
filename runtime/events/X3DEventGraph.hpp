@@ -108,6 +108,12 @@ public:
     return it == routes_.end() ? empty : it->second;
   }
 
+  /// Call `f(from, to)` for every ROUTE, in no particular order.
+  template <class F> void forEachRoute(F &&f) const {
+    for (const auto &[from, sinks] : routes_)
+      for (const auto &to : sinks) f(from, to);
+  }
+
   std::size_t routeCount() const {
     std::size_t n = 0;
     for (const auto &kv : routes_) {
