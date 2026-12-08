@@ -193,6 +193,7 @@ def test_a_solo_model_runs_each_case_in_its_own_scene(monkeypatch, tmp_path) -> 
     clock, models = fw.build_cases(Alone, 5, 3)
     cases = [(f"N{i}", m, m.sends) for i, m in enumerate(models)]
     assert len(fw.run_scenes("bin", clock, cases, Alone, tmp_path, "Alone-5")) == 3
+    runs.sort()     # solo cases run side by side, in any order
     assert [stem for stem, _, _ in runs] == ["Alone-5-0", "Alone-5-1", "Alone-5-2"]
     for i, (_, scene, scenario) in enumerate(runs):
         assert scene.count('DEF="') == 1 and f'DEF="N{i}"' in scene
