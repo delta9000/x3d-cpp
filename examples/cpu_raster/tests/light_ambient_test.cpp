@@ -9,6 +9,9 @@
 //       the ambient term (ambientIntensity_i · materialAmbientIntensity ·
 //       diffuseColor), so a light with ambientIntensity 0 contributes none.
 //
+//   (c) §17.2.2.5 specular term as written: no N·L factor, and shininess 0 is
+//       the power 0.
+//
 #include "RenderItem.hpp"
 #include "cpuraster/MaterialShader.hpp"
 #include "cpuraster/SceneRender.hpp"
@@ -159,6 +162,28 @@ int main() {
     g::vec4 o;
     makePbrShader(m, {}, false)(frontFrag(), o);
     CHECK(near(o.x, 0.7354f));
+  }
+
+  {
+    // §17.2.2.5 specular_i = intensity x specularParameter x (N . H)^(shininess x 128)
+    // has no N . L factor. A light behind the surface, L = (0, 0.8, -0.6), with
+    // the viewer along the normal gives H = (0, 0.8, 0.4) / |.|, N . H = 0.4472.
+    EyeLight low;
+    low.dirEye = {0, -0.8f, 0.6f};
+    FragmentInput onAxis = frontFrag();
+    onAxis.posEye = {0, 0, -5};
+    ex::MaterialDesc m;
+    m.model = ex::MaterialModel::Phong;
+    m.phong.diffuse = {0.0f, 0.0f, 0.0f};
+    m.phong.specular = {1.0f, 1.0f, 1.0f};
+    m.phong.shininess = 1.0f / 128.0f; // the power 1
+    g::vec4 o;
+    makePhongShader(m, {low}, false)(onAxis, o);
+    CHECK(near(o.x, 0.4472f) && near(o.y, 0.4472f) && near(o.z, 0.4472f));
+    // shininess 0 is the power 0: the whole specular colour wherever N . H > 0.
+    m.phong.shininess = 0.0f;
+    makePhongShader(m, {low}, false)(onAxis, o);
+    CHECK(near(o.x, 1.0f) && near(o.y, 1.0f) && near(o.z, 1.0f));
   }
 
   if (failures) {

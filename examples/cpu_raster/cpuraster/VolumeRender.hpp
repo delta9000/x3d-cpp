@@ -9,6 +9,7 @@
 
 #include "Framebuffer.hpp"
 #include "RenderItem.hpp"
+#include "SceneExtractor.hpp"
 #include "VolumeTrace.hpp"
 #include "glsl.hpp"
 
@@ -19,13 +20,14 @@
 
 namespace x3d::cpuraster {
 
-// Draw into `region` of `fb`. `lights` are the pass's world lights; with
+// Draw into `region` of `fb`. `lights` are the pass's world lights, of which
+// each volume takes those in scope (§17.2.1.2, ex::lightApplies); with
 // `headlight` the viewer's headlight (§23.4.4) joins them.
-template <typename Item>
-void drawVolumes(Framebuffer &fb, const std::vector<const Item *> &items,
-                 const std::vector<runtime::extract::LightDesc> &lights, bool headlight,
-                 const runtime::Mat4 &view, const runtime::Mat4 &proj,
-                 const runtime::extract::ViewportRegion &region) {
+inline void drawVolumes(Framebuffer &fb,
+                        const std::vector<const runtime::extract::RenderItem *> &items,
+                        const std::vector<runtime::extract::LightDesc> &lights, bool headlight,
+                        const runtime::Mat4 &view, const runtime::Mat4 &proj,
+                        const runtime::extract::ViewportRegion &region) {
   namespace ex = runtime::extract;
   using x3d::core::SFColorRGBA;
   using x3d::core::SFVec3f;
@@ -34,12 +36,8 @@ void drawVolumes(Framebuffer &fb, const std::vector<const Item *> &items,
   const auto invVP = viewProj.tryInverse();
   if (!invVP) return;
   const runtime::Mat4 invView = view.inverse();
-  std::vector<ex::LightDesc> all = lights;
-  if (headlight) {
-    ex::LightDesc h;
-    h.worldDirection = invView.transformDirection({0, 0, -1});
-    all.push_back(h);
-  }
+  ex::LightDesc viewerLight;
+  viewerLight.worldDirection = invView.transformDirection({0, 0, -1});
   // Clip-space point back to world (perspective divide).
   auto unproject = [&](float x, float y, float z) {
     const auto &m = invVP->m;
@@ -48,8 +46,8 @@ void drawVolumes(Framebuffer &fb, const std::vector<const Item *> &items,
     return w != 0 ? SFVec3f{p.x / w, p.y / w, p.z / w} : p;
   };
   // Back to front by eye depth of the placement origin.
-  std::vector<std::pair<float, const Item *>> order;
-  for (const Item *it : items) {
+  std::vector<std::pair<float, const ex::RenderItem *>> order;
+  for (const ex::RenderItem *it : items) {
     const SFVec3f e = view.transformPoint(it->worldTransform.transformPoint({0, 0, 0}));
     order.emplace_back(e.z, it);
   }
@@ -66,7 +64,9 @@ void drawVolumes(Framebuffer &fb, const std::vector<const Item *> &items,
     if (!invWorld) continue;
     ex::VolumeTraceOptions opt;
     opt.world = it->worldTransform;
-    opt.lights = all;
+    for (const ex::LightDesc &L : lights)
+      if (ex::lightApplies(L, *it)) opt.lights.push_back(L);
+    if (headlight) opt.lights.push_back(viewerLight);
     // Screen rectangle of the box (the whole region when a corner is behind
     // the eye).
     int x0 = left, x1 = right, y0 = bottom, y1 = top;

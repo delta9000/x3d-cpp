@@ -377,3 +377,46 @@ def test_hsv_round_trip_and_slerp_endpoints() -> None:
     a, b = xm.quat((0.0, 0.0, 1.0, 0.3)), xm.quat((1.0, 0.0, 0.0, 1.1))
     assert xm.quat_slerp(a, b, 0.0) == pytest.approx(a)
     assert xm.quat_slerp(a, b, 1.0) == pytest.approx(b)
+
+
+# ------------------------------------------------- a runner without a backend
+
+
+def oracle_args(**given):
+    import argparse
+    values = dict(cmd="run", runner="runner", renderer=None, models=None, requires=None,
+                  seeds=2, first=0, batch=3, report=None, repro=None)
+    return argparse.Namespace(**{**values, **given})
+
+
+def test_a_model_the_runner_cannot_run_is_skipped_and_said_so(monkeypatch, capsys) -> None:
+    from scripts import spec_oracle as oracle
+
+    def no_backend(*_args, **_kwargs):
+        raise fw.Skipped("the runner has no physics backend")
+
+    monkeypatch.setattr(fw, "run_seed", no_backend)
+    monkeypatch.setattr(fw, "selfcheck_seed", no_backend)
+    models = {"IntegerTrigger": MODELS["IntegerTrigger"]}
+    report: dict[str, dict] = {}
+    assert oracle.run_behaviour(oracle_args(), models, report, None) == 0
+    out = capsys.readouterr().out
+    assert "skip IntegerTrigger: the runner has no physics backend" in out
+    assert "0 models, 0 cases" in out and "(1 models skipped)" in out
+    assert report["IntegerTrigger"]["skipped"] == "the runner has no physics backend"
+    # Asked for by --requires, a model that cannot run fails the run.
+    assert oracle.run_behaviour(oracle_args(requires="physics"), models, {}, None) == 1
+    assert "FAIL IntegerTrigger: the runner has no physics backend" in capsys.readouterr().out
+
+
+def test_requires_selects_the_models_that_need_a_backend(monkeypatch) -> None:
+    from scripts import spec_oracle as oracle
+
+    assert MODELS["TimeSensor"].requires == ()
+    with pytest.raises(SystemExit, match="no selected model requires physics"):
+        oracle.families(oracle_args(requires="physics"))
+    monkeypatch.setattr(MODELS["TimeSensor"], "requires", ("physics",))
+    behaviour, pixel = oracle.families(oracle_args(requires="physics"))
+    assert list(behaviour) == ["TimeSensor"] and pixel == {}
+    behaviour, _ = oracle.families(oracle_args())
+    assert len(behaviour) == len(MODELS), "without --requires every model is selected"

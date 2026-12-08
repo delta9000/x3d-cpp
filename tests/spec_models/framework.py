@@ -212,6 +212,7 @@ class Model:
     stored: dict[str, str] = {}     # stored field -> type, compared when predicted
     rules: dict[str, Rule] = {}
     covers: tuple[str, ...] = ()    # fields whose behaviour the model decides
+    requires: tuple[str, ...] = ()  # runner backends the model needs: "physics", "scriptEngine"
 
     def __init__(self, rng: random.Random, clock: Clock):
         self.clock = clock
@@ -234,6 +235,10 @@ class Model:
 
 class RunnerError(Exception):
     pass
+
+
+class Skipped(Exception):
+    """The runner lacks a backend the model needs (Model.requires)."""
 
 
 def scene_text(cases: list[tuple[str, Model]]) -> str:
