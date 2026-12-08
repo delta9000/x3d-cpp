@@ -837,6 +837,16 @@ versioning is [SemVer](https://semver.org) with the 0.x caveats in
 
 ### Changed
 
+- **Generated conformance view is no longer committed.** `model.json`, the
+  node reference under `docs/wiki/reference/nodes/` and
+  `docs/wiki/reference/errata.md` are git-ignored; an mkdocs hook
+  (`scripts/mkdocs_hooks.py`) renders them before every wiki build, and
+  `conformance_view.py check` now validates findings and renders in memory
+  instead of diffing a committed copy. `scene_suite.py` reads node names from
+  the generated headers. `tests/spec_models/__init__.py` finds model modules by itself, and
+  `CHANGELOG.md` uses git's union merge driver, so parallel branches stop
+  conflicting on these files.
+
 - **Spec models check the optional events a node sends.** A prediction of
   presence `may` (an event or none) was left open even when the event came,
   and an event with another value was reported only as an event with no

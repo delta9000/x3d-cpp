@@ -2,4 +2,4 @@ blank_issues_enabled: true
 contact_links:
   - name: Conformance gap (behavioral)
     url: https://github.com/delta9000/x3d-cpp/blob/main/docs/conformance/findings.yaml
-    about: Behavioral / spec-conformance gaps live in findings.yaml (the gated source of truth), not as issues. Edit there, then `mise run conformance`.
+    about: Behavioral / spec-conformance gaps live in findings.yaml (the gated source of truth), not as issues. Edit there, then `mise run conformance-gate`.

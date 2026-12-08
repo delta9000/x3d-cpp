@@ -2,7 +2,7 @@
 title: Verify a change
 summary: Run the gates that match what you changed before you open a pull request.
 tags: [how-to, contributing, gates]
-updated: 2026-12-02
+updated: 2026-12-08
 related:
   - ../reference/gates.md
   - ../reference/build-and-tasks.md
@@ -46,8 +46,7 @@ that cites them. Then update:
 
 - the matching page under `reference/subsystems/` (a new subsystem needs a new
   page and a `mkdocs.yml` nav entry)
-- `docs/conformance/findings.yaml`, then `mise run conformance`; never edit
-  the generated view by hand
+- `docs/conformance/findings.yaml`, then `mise run conformance-gate`
 - [SDK capabilities](../reference/capabilities.md)
 - the root `NOTICE`, if you added a third-party dependency or backend
 
