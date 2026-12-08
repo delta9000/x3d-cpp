@@ -1,0 +1,16 @@
+{
+  "routes": {"bound": 0, "rejected": 0},
+  "ticks": [
+    {"t": 0.1, "changes": [["Rotor.orientation", "0 -1 0 2.56637"], ["Bullet.position", "100.000015 5 0"]], "delta": [0, 0, 0, 0, 0, 0]},
+    {"t": 0.2, "changes": [["Rotor.orientation", "-0 1 -0 1.1504455"], ["Bullet.position", "200.00005 5 0"]], "delta": [0, 0, 0, 0, 0, 0]},
+    {"t": 0.3, "changes": [["Rotor.orientation", "-0 -1 -0 1.4159243"], ["Bullet.position", "300.00003 5 0"]], "delta": [0, 0, 0, 0, 0, 0]},
+    {"t": 0.4, "changes": [["Rotor.orientation", "0 1 0 2.300891"], ["Bullet.position", "399.99997 5 0"]], "delta": [0, 0, 0, 0, 0, 0]},
+    {"t": 0.5, "changes": [["Rotor.orientation", "0 -1 0 0.2654786"], ["Bullet.position", "499.9999 5 0"]], "delta": [0, 0, 0, 0, 0, 0]},
+    {"t": 0.6, "changes": [["Rotor.orientation", "0 -1 0 2.8318486"], ["Bullet.position", "600 5 0"]], "delta": [0, 0, 0, 0, 0, 0]},
+    {"t": 0.7, "changes": [["Rotor.orientation", "-0 1 -0 0.8849666"], ["Bullet.position", "700.0001 5 0"]], "delta": [0, 0, 0, 0, 0, 0]},
+    {"t": 0.8, "changes": [["Rotor.orientation", "-0 -1 -0 1.681403"], ["Bullet.position", "800.00024 5 0"]], "delta": [0, 0, 0, 0, 0, 0]},
+    {"t": 0.9, "changes": [["Rotor.orientation", "0 1 0 2.0354123"], ["Bullet.position", "900.00037 5 0"]], "delta": [0, 0, 0, 0, 0, 0]},
+    {"t": 1.0, "changes": [["Rotor.orientation", "0 -1 0 0.53095746"], ["Bullet.position", "1000.0005 5 0"]], "delta": [0, 0, 0, 0, 0, 0]}
+  ],
+  "feeds": []
+}

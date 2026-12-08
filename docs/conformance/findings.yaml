@@ -694,6 +694,68 @@
     response are sent again when they change. Shapes take each top-level collidable's authored
     offset. Tests: jolt_backend_test, physics_solver_settings_test; suite scenes
     body-fields-change-at-run-time, gravity-opt-out-is-per-body.
+- id: CONF-RBP-FIXED-VELOCITY
+  component: RigidBodyPhysics
+  nodes: [RigidBody]
+  clause: "37.4.10"
+  severity: minor
+  status: fixed
+  fields: [RigidBody.fixed, RigidBody.linearVelocity, RigidBody.angularVelocity]
+  summary: "A fixed body moved after a pose write once it was given a linearVelocity or angularVelocity: the velocity reached the engine's kinematic body."
+  note: >-
+    PhysicsSystem no longer sends a velocity write on a fixed body to the backend; the next step
+    reports the body at rest. Tests: physics_session_test (authored fixed, made fixed, made fixed
+    while disabled); suite scene fixed-body-ignores-velocity-writes; spec model RigidBodyMotion.
+- id: CONF-RBP-SPEED-CAP
+  component: RigidBodyPhysics
+  nodes: [RigidBody]
+  clause: "37.4.10"
+  severity: minor
+  status: fixed
+  fields: [RigidBody.linearVelocity, RigidBody.angularVelocity]
+  summary: "Jolt's default speed limits held a body to 500 m/s and 47 rad/s (a quarter turn per 60 Hz step); the clause sets no limit."
+  note: >-
+    JoltBackend raises each body's limits to 1e5 m/s and 1e4 rad/s, which only keep a hostile
+    scene's speeds finite. Tests: physics_session_test (a fast spin keeps its speed); suite scene
+    fast-spin-keeps-its-speed; spec model RigidBodyMotion.
+- id: CONF-RBP-IDENTITY-INERTIA
+  component: RigidBodyPhysics
+  nodes: [RigidBody]
+  clause: "37.4.10"
+  severity: low
+  status: closed
+  kind: interpretation
+  fields: [RigidBody.inertia, RigidBody.massDensityModel]
+  summary: "An inertia left at its default, the identity matrix, is not taken as given: the body turns with the inertia of its shape (its massDensityModel, else its collidables)."
+  note: >-
+    37.4.10 gives both inertia and massDensityModel and does not say which wins. The identity
+    default is read as "not authored", as X_ITE and Bullet-based browsers do; an authored inertia
+    other than the identity is used as given (CONF-RBP-INERTIA). The RigidBodyMotion spec model
+    checks this as a stated reading.
+- id: CONF-RBP-STEP-CLOCK
+  component: RigidBodyPhysics
+  nodes: [RigidBodyCollection]
+  clause: "37.2.2.1"
+  severity: low
+  status: closed
+  kind: interpretation
+  summary: "The bodies are integrated in fixed steps (PhysicsOptions::fixedStep, 1/60 s by default) with the leftover time carried to the next frame, not once per frame with the frame's time."
+  note: >-
+    37.2.2.1 evaluates the bodies once per frame and leaves the integration to the
+    implementation. A fixed step keeps the simulation independent of the host's frame rate. The
+    physics spec models accept either clock.
+- id: CONF-RBP-JOINT-ON-CHANGE
+  component: RigidBodyPhysics
+  nodes: [BallJoint, SingleAxisHingeJoint, SliderJoint, DoubleAxisHingeJoint, UniversalJoint, MotorJoint]
+  clause: "37.3.3"
+  severity: low
+  status: closed
+  kind: interpretation
+  summary: "A joint sends a forceOutput-selected output after each step that changes it, and does not send an unchanged value again."
+  note: >-
+    37.3.3 has a selected output sent after each evaluation and does not say whether an unchanged
+    value is sent again. The joint spec models require each change and allow, but do not require,
+    a repeat.
 - id: CONF-RBP-COLLIDER-ENABLED
   component: RigidBodyPhysics
   nodes: [CollisionCollection, CollisionSpace, CollidableShape, CollidableOffset]

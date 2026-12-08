@@ -18,6 +18,7 @@ from . import (
     lighting,
     navigation,
     nurbs,
+    physics,
     pointing,
     rendering,
     scripting,
@@ -28,7 +29,7 @@ from .geometry import MeshModel
 from .pixels import PixelModel
 
 MODULES = [interpolation, event_utilities, time, pointing, nurbs, keys, envsensors, binding, cascade,
-           scripting, navigation, core, geospatial, grouping]
+           scripting, navigation, core, geospatial, grouping, physics]
 PIXEL_MODULES = [lighting]
 GEOMETRY_MODULES = [rendering]
 

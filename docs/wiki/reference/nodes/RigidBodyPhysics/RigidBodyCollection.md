@@ -56,7 +56,7 @@ In scenes counts the scenes that read or send the field. Notes name the errata a
 
 No open or deferred findings.
 
-??? note "Fixed and closed findings (14)"
+??? note "Fixed and closed findings (15)"
 
     - **CONF-RBP-ENABLED-FRAME** [major/fixed] (37.4.11): RigidBodyCollection.enabled was read once at load: setting it FALSE did not stop the model, and a collection authored disabled never ran when enabled.
     - **CONF-RBP-RUNTIME-FIELDS** [major/fixed] (37.4.10, 37.4.11): These inputOutput fields were read once when the collection was built: a body made fixed kept falling, a disabled body kept moving, a mass, inertia or geometry change was ignored, and a new gravity, solver setting or contact response never reached the engine. A body authored with enabled FALSE was left out, so a joint on it pinned its other body to the world. A shape rebuilt after the body moved took the collidables' written-back world placement as their offset.
@@ -72,6 +72,7 @@ No open or deferred findings.
     - **CONF-RBP-CAP** [low/fixed] (37): Jolt worlds were capped at 1024 bodies with a fixed 10 MB temp allocator, a body over the cap was refused with only a stderr line, and the 1/60 s step could not be shortened against tunnelling.
     - **CONF-RBP-DAMP** [low/fixed] (37): Sleeping follows Jolt's world-wide thresholds: disableAngularSpeed and the per-body RigidBody.disableTime/disableLinearSpeed/disableAngularSpeed are ignored.
     - **CONF-RBP-DETERMINISM** [low/fixed] (37): Determinism is now host-INDEPENDENT — JoltBackend defaults to a single-threaded deterministic job system (identical results regardless of CPU core count).
+    - **CONF-RBP-STEP-CLOCK** [low/closed · interpretation] (37.2.2.1): The bodies are integrated in fixed steps (PhysicsOptions::fixedStep, 1/60 s by default) with the leftover time carried to the next frame, not once per frame with the frame's time.
 
 ## Scenes
 
