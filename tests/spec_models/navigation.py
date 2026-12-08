@@ -17,7 +17,7 @@ import math
 import random
 
 from . import x3dmath as xm
-from .framework import ANY, MAY, NEVER, OPEN, Model, Prediction, Rule, act, encode, exact
+from .framework import ANY, MAY, NEVER, OPEN, Model, Prediction, Rule, Send, act, encode, exact
 
 
 class LodLevels(Model):
@@ -489,6 +489,183 @@ class CollisionEvents(Model):
         return p
 
 
+TRANSITIONS = ("TELEPORT", "LINEAR", "ANIMATE")
+
+
+def transition_of(types: list[str]) -> str:
+    """The first transition type the clause names, else LINEAR (23.4.4)."""
+    return next((t for t in types if t in TRANSITIONS), "LINEAR")
+
+
+class ViewpointTransition(Model):
+    """The viewer's path when a second Viewpoint is bound, under transitionType."""
+
+    node = "Viewpoint"
+    root = "Group"
+    parts = {"N": "NavigationInfo", "A": "Viewpoint", "T": "Transform", "B": "Viewpoint",
+             "P": "ProximitySensor", "Q": "ProximitySensor"}
+    outputs = {"P.position_changed": "SFVec3f", "P.orientation_changed": "SFRotation",
+               "N.transitionComplete": "SFBool", "Q.isActive": "SFBool", "Q.enterTime": "SFTime"}
+    covers = ("B.jump", "N.transitionType", "N.transitionTime")
+    rules = {
+        "teleport": Rule("23.4.4", "Under TELEPORT the view moves to the new viewpoint at "
+                         "once, with no position in between."),
+        "linear": Rule("23.4.4", "Under LINEAR the position moves along the straight line to "
+                       "the new viewpoint, in proportion to the time since the bind over "
+                       "transitionTime."),
+        "linear-turn": Rule("23.4.4", "Under LINEAR the orientation turns along the shortest "
+                            "arc, in proportion to the time.", "reading"),
+        "linear-zero": Rule("23.4.4", "A LINEAR transition of zero seconds is a teleport.",
+                            "reading"),
+        "first-type": Rule("23.4.4", "transitionType is an ordered list: the first type "
+                           "recognized applies, and LINEAR when none is."),
+        "complete": Rule("23.4.4", "transitionComplete is sent when the transition ends, at "
+                         "the bind under TELEPORT, not before."),
+        "complete-true": Rule("23.4.4", "transitionComplete carries TRUE.", "reading"),
+        "sampled": Rule("23.4.4", "A LINEAR transition ends at the first tick at or after "
+                        "transitionTime from the bind, with the view at the new viewpoint.",
+                        "reading"),
+        "jump-enter": Rule("23.3.1", "A jump into a ProximitySensor sends enterTime with the "
+                           "bind's timestamp."),
+        "no-jump": Rule("23.3.1", "With jump FALSE the view stays where it was."),
+        "animate": Rule("23.4.4", "ANIMATE is a browser-specific effect.", "open"),
+        "entry": Rule("22.4.1", "A sensor whose region holds the viewer at load reports the "
+                      "viewer's pose in the first tick.", "reading"),
+        "quiet": Rule("22.4.1", "A viewer that does not move sends no position_changed, and "
+                      "one that does not turn no orientation_changed."),
+        "load": Rule("23.4.4", "Whether binding the first viewpoint at load is a transition "
+                     "that completes is not stated.", "open"),
+        "path": Rule("22.4.1", "When a sensor's region is entered between samples of a "
+                     "transition is not stated.", "open"),
+    }
+    solo = True         # one viewer per scene
+    ticks = 24
+    clocks = [(8, 0.0), (16, 0.0)]
+
+    def configure(self, rng: random.Random) -> None:
+        self.types = rng.choice([["TELEPORT"], ["LINEAR"], ["LINEAR"], ["ANIMATE"], [],
+                                 ["SLIDE_x"], ["SLIDE_x", "TELEPORT"], ["LINEAR", "TELEPORT"],
+                                 ["teleport", "LINEAR"]])
+        self.duration = rng.choice([0.0, 0.25, 0.5, 1.0, 1.0])
+        self.jump = rng.random() < 0.8
+        self.a_pos = tuple(float(rng.randint(-8, 8)) / 2 for _ in range(3))
+        self.a_yaw = rng.choice([0.0, 0.5, -1.0])
+        self.t_pos = tuple(float(rng.randint(-8, 8)) / 2 for _ in range(3))
+        self.t_yaw = rng.choice([0.0, 0.0, 0.75, -2.0])
+        self.b_pos = tuple(float(rng.randint(-8, 8)) / 2 for _ in range(3))
+        if rng.random() < 0.5:
+            self.b_yaw = self.a_yaw - self.t_yaw         # the same world orientation
+        else:
+            self.b_yaw = rng.choice([0.0, 1.0, -0.5, 2.5])
+        if xm.norm(xm.sub(self.b_world(), self.a_pos)) < 3.0:
+            self.b_pos = xm.add(self.b_pos, (0.0, 0.0, 8.0))
+        self.bind = rng.randint(2, 6)
+        self.sends.append(Send(self.bind, "B.set_bind", "SFBool", "true"))
+
+    def b_world(self) -> tuple:
+        return xm.add(self.t_pos, xm.rotate(xm.quat((0.0, 1.0, 0.0, self.t_yaw)), self.b_pos))
+
+    def xml(self, name: str) -> str:
+        types = " ".join(f'"{t}"' for t in self.types)
+        jump = "true" if self.jump else "false"
+        return (f'<Group DEF="{name}"><NavigationInfo DEF="{name}_N" type=\'"EXAMINE" "ANY"\' '
+                f'transitionType=\'{types}\' transitionTime="{xm.fmt32(self.duration)}"/>'
+                f'<Viewpoint DEF="{name}_A" position="{encode("SFVec3f", self.a_pos)}" '
+                f'orientation="0 1 0 {xm.fmt32(self.a_yaw)}"/>'
+                f'<Transform DEF="{name}_T" translation="{encode("SFVec3f", self.t_pos)}" '
+                f'rotation="0 1 0 {xm.fmt32(self.t_yaw)}">'
+                f'<Viewpoint DEF="{name}_B" jump="{jump}" '
+                f'position="{encode("SFVec3f", self.b_pos)}" '
+                f'orientation="0 1 0 {xm.fmt32(self.b_yaw)}"/></Transform>'
+                f'<ProximitySensor DEF="{name}_P" size="100000 100000 100000"/>'
+                f'<ProximitySensor DEF="{name}_Q" center="{encode("SFVec3f", self.b_world())}" '
+                f'size="2 2 2"/></Group>')
+
+    def predict(self, sends) -> Prediction:
+        p = Prediction()
+        a_q = xm.quat((0.0, 1.0, 0.0, self.a_yaw))
+        b_q = xm.quat_mul(xm.quat((0.0, 1.0, 0.0, self.t_yaw)), xm.quat((0.0, 1.0, 0.0, self.b_yaw)))
+        a, b = self.a_pos, self.b_world()
+        turns = abs(abs(sum(x * y for x, y in zip(a_q, b_q))) - 1.0) > 1e-9
+        scale = 16.0
+        mode = transition_of(self.types)
+        if mode == "LINEAR" and self.duration == 0.0:
+            mode = "TELEPORT0"
+        bind = next((s.tick for s in sends if s.field == "B.set_bind"), self.clock.ticks)
+        tb = self.clock.time(bind)
+        end = bind + round(self.duration * self.clock.fps)
+        p.emit(0, "P.position_changed", exact(a, scale=scale), "entry")
+        p.emit(0, "P.orientation_changed", exact(rotation_of(a_q)), "entry")
+        p.emit(0, "N.transitionComplete", ANY, "load", OPEN)
+        for k in range(1, self.clock.ticks):
+            if k < bind:
+                for f in ("P.position_changed", "P.orientation_changed", "N.transitionComplete"):
+                    p.emit(k, f, ANY, "quiet" if f.startswith("P") else "complete", NEVER)
+                continue
+            if not self.jump:
+                p.emit(k, "P.position_changed", ANY, "no-jump", NEVER)
+                p.emit(k, "P.orientation_changed", ANY, "no-jump", NEVER)
+                p.emit(k, "Q.isActive", ANY, "no-jump", NEVER)
+                p.emit(k, "N.transitionComplete", ANY, "load", OPEN)
+                continue
+            if mode == "ANIMATE":
+                for f in self.outputs:
+                    p.emit(k, f, ANY, "animate", OPEN)
+                continue
+            if mode in ("TELEPORT", "TELEPORT0"):
+                rule = "teleport" if mode == "TELEPORT" else "linear-zero"
+                if k == bind:
+                    if self.types and self.types[0] != "TELEPORT" and mode == "TELEPORT":
+                        p.note("first-type")
+                    p.emit(k, "P.position_changed", exact(b, scale=scale), rule)
+                    if turns:
+                        p.emit(k, "P.orientation_changed", exact(rotation_of(b_q)), rule)
+                    else:
+                        p.emit(k, "P.orientation_changed", ANY, "quiet", NEVER)
+                    p.note("complete-true")
+                    p.emit(k, "N.transitionComplete", exact(True), "complete")
+                    p.emit(k, "Q.isActive", exact(True), "jump-enter")
+                    p.emit(k, "Q.enterTime", exact(tb), "jump-enter")
+                else:
+                    for f in ("P.position_changed", "P.orientation_changed",
+                              "N.transitionComplete"):
+                        p.emit(k, f, ANY, "quiet" if f.startswith("P") else "complete", NEVER)
+                continue
+            # LINEAR over the duration.
+            first = not self.types or self.types[0] != "LINEAR"
+            for f in ("Q.isActive", "Q.enterTime"):
+                p.emit(k, f, ANY, "path", OPEN)
+            if k > end:
+                for f in ("P.position_changed", "P.orientation_changed",
+                          "N.transitionComplete"):
+                    p.emit(k, f, ANY, "quiet" if f.startswith("P") else "complete", NEVER)
+                continue
+            s = (self.clock.time(k) - tb) / self.duration
+            pos = xm.lerp(a, b, s)
+            q = xm.quat_slerp(a_q, b_q, s)
+            if k == bind:
+                p.emit(k, "P.position_changed", exact(a, scale=scale), "linear", MAY)
+                p.emit(k, "P.orientation_changed", exact(rotation_of(a_q)), "linear-turn", MAY)
+                p.emit(k, "N.transitionComplete", ANY, "complete", NEVER)
+                continue
+            if first:
+                p.note("first-type")
+            if k == end:
+                p.note("sampled")
+            p.emit(k, "P.position_changed", exact(pos, scale=scale), "linear")
+            if turns:
+                p.emit(k, "P.orientation_changed", exact(rotation_of(q)), "linear-turn")
+            else:
+                p.emit(k, "P.orientation_changed", ANY, "quiet", NEVER)
+            if k == end:
+                p.note("sampled")
+                p.note("complete-true")
+                p.emit(k, "N.transitionComplete", exact(True), "complete")
+            else:
+                p.emit(k, "N.transitionComplete", ANY, "complete", NEVER)
+        return p
+
+
 def rotation_of(q) -> tuple:
     """An SFRotation for a unit quaternion (w, x, y, z)."""
     w, x, y, z = q
@@ -499,4 +676,4 @@ def rotation_of(q) -> tuple:
     return (x / s, y / s, z / s, 2 * math.acos(w))
 
 
-MODELS = [LodLevels, FlyNavigation, CollisionEvents]
+MODELS = [LodLevels, FlyNavigation, CollisionEvents, ViewpointTransition]

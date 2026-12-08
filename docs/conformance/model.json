@@ -7642,6 +7642,7 @@
         "PROTO-EMPTY-OVERRIDE-WRITE",
         "PROTO-INSTANCE-IS-WRITE",
         "SENSOR-SWITCH",
+        "VIEWPOINT-BIND-TICK-LATE",
         "VPGROUP-FIELDS"
       ],
       "levels": [
@@ -7841,7 +7842,8 @@
             "PROTO-EMPTY-OVERRIDE-WRITE",
             "PROTO-INSTANCE-IS-WRITE",
             "ROUTE-IO-ALIAS",
-            "ROUTE-LOST-ON-REMOVAL"
+            "ROUTE-LOST-ON-REMOVAL",
+            "VIEWPOINT-BIND-TICK-LATE"
           ],
           "geometry": false,
           "interfaces": [
@@ -8016,7 +8018,8 @@
             "PROTO-INSTANCE-IS-WRITE",
             "REQ-UNIT",
             "ROUTE-IO-ALIAS",
-            "ROUTE-LOST-ON-REMOVAL"
+            "ROUTE-LOST-ON-REMOVAL",
+            "VIEWPOINT-BIND-TICK-LATE"
           ],
           "geometry": false,
           "interfaces": [
@@ -22977,6 +22980,19 @@
       "severity": "major",
       "status": "fixed",
       "summary": "Collision was found only along a navigation move, so an avatar already within avatarSize[0] of a Collision's geometry when the scene was read sent no isActive or collideTime (23.4.2 requires a collideTime then), and neither did geometry moved into a still avatar."
+    },
+    {
+      "clause": "23.3.1",
+      "component": "Navigation",
+      "id": "VIEWPOINT-BIND-TICK-LATE",
+      "nodes": [
+        "Viewpoint",
+        "NavigationInfo"
+      ],
+      "note": "ViewpointBindStage runs ViewpointBindSystem ahead of the viewer readers in every systems pass; the post-cascade hook stays for binds made after the cascade. Found by the ViewpointTransition spec model. Test: viewpoint_transition_session_test.cpp.",
+      "severity": "major",
+      "status": "fixed",
+      "summary": "The bind rules ran only after the cascade, after LOD, Billboard and the environmental sensors had read the viewer. In the bind tick they saw the new viewpoint's authored pose: a jump FALSE bind flashed there for one tick (ProximitySensor position, enter and exit events), and a LINEAR transition started one tick late, after that flash."
     }
   ],
   "meta": {
@@ -23234,10 +23250,10 @@
     ]
   },
   "summary": {
-    "closed_count": 521,
+    "closed_count": 522,
     "component_count": 37,
     "deferred_count": 0,
-    "finding_count": 523,
+    "finding_count": 524,
     "inert_behavioral_nodes": [],
     "open_by_severity": {
       "major": 1,

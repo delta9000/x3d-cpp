@@ -98,8 +98,9 @@ def test_model_names_real_fields_and_clauses(name: str, node_fields) -> None:
 def test_every_model_is_registered_once() -> None:
     listed = [cls.__name__ for module in spec_models.MODULES for cls in module.MODELS]
     assert len(listed) == len(set(listed)) == len(MODELS)
-    # A navigation model tests the viewer, so it may share its node with another model.
-    nodes = [cls.node for cls in MODELS.values() if not cls.navigation]
+    # A solo model drives the one viewer or pointer of its scene and tests how its
+    # parts behave together, so it may share its node with another model.
+    nodes = [cls.node for cls in MODELS.values() if not cls.solo]
     assert len(nodes) == len(set(nodes)), "two models for one node"
 
 
@@ -956,3 +957,20 @@ def test_switch_traverses_only_its_choice_10_4_3() -> None:
     assert over == {(2, "T1.isOver"): (True,), (3, "T1.isOver"): (False,)}
     assert [o.want.values for o in p.events[3] if o.field == "S.whichChoice"] == [(3,)]
     assert [o.want.values for o in p.events[5] if o.field == "B.toggle"] == [(True,)]
+
+
+def test_linear_transition_from_the_bind_23_4_4() -> None:
+    assert navigation.transition_of(["SLIDE_x", "teleport", "TELEPORT"]) == "TELEPORT"
+    assert navigation.transition_of([]) == "LINEAR"
+    m = instance(navigation.ViewpointTransition)
+    m.types, m.duration, m.jump = ["LINEAR"], 0.25, True
+    m.a_pos, m.a_yaw, m.t_pos, m.t_yaw = (0.0, 0.0, 10.0), 0.0, (0.0, 0.0, 0.0), 0.0
+    m.b_pos, m.b_yaw = (8.0, 0.0, 10.0), 0.0
+    p = m.predict([fw.Send(2, "B.set_bind", "SFBool", "true")])
+    moves = {k: o.want.values[0] for k, outs in p.events.items() for o in outs
+             if k and o.field == "P.position_changed" and o.presence == fw.MUST}
+    # A quarter second at 16 fps is four ticks: 2 m a tick from the bind at tick 2.
+    assert moves == {k: pytest.approx((2.0 * (k - 2), 0.0, 10.0)) for k in (3, 4, 5, 6)}
+    done = [k for k, outs in p.events.items() for o in outs
+            if o.field == "N.transitionComplete" and o.presence == fw.MUST]
+    assert done == [6]

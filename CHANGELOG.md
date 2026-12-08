@@ -57,6 +57,10 @@ versioning is [SemVer](https://semver.org) with the 0.x caveats in
   (§23.4.4). The CollisionEvents model flies the avatar into a box and checks
   Collision `isActive` and `collideTime`, with nested, disabled and proxy
   Collision nodes and a plain box in the way (§23.4.2).
+- **Viewpoint transition spec model.** ViewpointTransition binds a second
+  Viewpoint under each `transitionType` and `transitionTime`, with `jump` TRUE
+  and FALSE, and checks the path a ProximitySensor sees, `transitionComplete`
+  and the enter time of a jump into a sensor (§23.3.1, §23.4.4).
 - **Switch spec model.** `tests/spec_models/grouping.py` checks which child a
   Switch traverses through a TouchSensor on each child's box, for every
   `whichChoice` from -1 to past the last child, and that events still flow
@@ -994,6 +998,11 @@ versioning is [SemVer](https://semver.org) with the 0.x caveats in
   `avatarSize[0]` of a Collision's geometry at load, or geometry moved into a
   still avatar, sent no `collideTime`. FLY and WALK now probe around the eye
   on the first tick and whenever placements or the scene structure change.
+- **Viewer-dependent nodes see a viewpoint bind in its own tick (§23.3.1,
+  §23.4.4).** The bind rules ran after LOD, Billboard and the environmental
+  sensors, so in the bind tick they saw the new viewpoint's authored pose: a
+  `jump` FALSE bind flashed there for one tick, and a LINEAR transition started
+  a tick late. The rules now also run ahead of those nodes.
 - **Events initialize() sends come before the first tick (§29.2.3).** They
   were delivered in the first tick's cascade, so an event of that tick to a
   field `initialize()` had also written was dropped as a second event in one

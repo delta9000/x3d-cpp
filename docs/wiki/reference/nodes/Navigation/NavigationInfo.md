@@ -47,7 +47,7 @@ In scenes counts the scenes that read or send the field. Notes name the errata a
 
 No open or deferred findings.
 
-??? note "Fixed and closed findings (20)"
+??? note "Fixed and closed findings (21)"
 
     - **AUD-NAV-1** [major/closed] (23.3.1): A Viewpoint's dedicated NavigationInfo is not unbound when the Viewpoint is unbound.
     - **AUD-NAV-3** [major/closed] (23.4.4): EXPLORE navigation was unrecognized and fell back to EXAMINE: no Ctrl-drag zoom, Alt-drag pan or Shift-click point of rotation, and Shift did not override pointing-device sensors.
@@ -61,6 +61,7 @@ No open or deferred findings.
     - **PROTO-INSTANCE-IS-WRITE** [major/fixed] (ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8): All four writers retain IS mappings on nested prototype instances.
     - **ROUTE-IO-ALIAS** [major/fixed] (4.4.2.2, 4.4.8.2): Document ROUTEs using set\_zzz / zzz\_changed aliases of an inputOutput field were rejected.
     - **ROUTE-LOST-ON-REMOVAL** [major/fixed] (4.4.3, 4.4.8.2): A node removed from the scene graph lost its ROUTEs, so reinserting it later did not reconnect them.
+    - **VIEWPOINT-BIND-TICK-LATE** [major/fixed] (23.3.1): The bind rules ran only after the cascade, after LOD, Billboard and the environmental sensors had read the viewer. In the bind tick they saw the new viewpoint's authored pose: a jump FALSE bind flashed there for one tick (ProximitySensor position, enter and exit events), and a LINEAR transition started one tick late, after that flash.
     - **AUD-ENV-5** [minor/closed] (22.4.1): centerOfRotation\_changed fires without LOOKAT in the bound NavigationInfo.
     - **AUD-NAV-2** [minor/closed] (23.4.4): TELEPORT (and zero-duration) transitions never emit transitionComplete.
     - **BIND-NAVINFO-EVERY-TRANSITION** [minor/fixed] (23.3.1; 4.4.8.3): A viewpoint's navigationInfo got set\_bind only when the bound viewpoint of the navigation layer differed after a cascade, so a viewpoint bound and unbound within one timestamp passed neither event, and viewpoints of other layers passed none.

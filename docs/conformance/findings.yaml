@@ -5468,3 +5468,14 @@
     FLY and WALK on the first tick and whenever the transform or scene-topology revision changes;
     geometry moved by an event is sampled in the next tick, once its placement is propagated.
     Found by the CollisionEvents spec model. Test: collision_test.cpp an avatar colliding at load.
+- id: VIEWPOINT-BIND-TICK-LATE
+  nodes: [Viewpoint, NavigationInfo]
+  component: Navigation
+  clause: "23.3.1"
+  severity: major
+  status: fixed
+  summary: "The bind rules ran only after the cascade, after LOD, Billboard and the environmental sensors had read the viewer. In the bind tick they saw the new viewpoint's authored pose: a jump FALSE bind flashed there for one tick (ProximitySensor position, enter and exit events), and a LINEAR transition started one tick late, after that flash."
+  note: >-
+    ViewpointBindStage runs ViewpointBindSystem ahead of the viewer readers in every systems pass;
+    the post-cascade hook stays for binds made after the cascade. Found by the ViewpointTransition
+    spec model. Test: viewpoint_transition_session_test.cpp.

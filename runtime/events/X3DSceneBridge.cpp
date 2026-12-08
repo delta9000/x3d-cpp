@@ -446,6 +446,8 @@ void attachStandardRuntime(Scene &scene, X3DExecutionContext &ctx,
   attachInterpolators(scene, ctx);    // §19 keyframe animation
   attachFollowers(scene, ctx);        // §39 damper/chaser smoothing
   attachEventUtilities(scene, ctx);   // §30 trigger/sequencer/filter logic
+  // §23.3.1 viewpoint bind rules, ahead of the viewer readers and post-cascade.
+  ctx.addSystem(attachViewpointBind(ctx));
   attachViewDependent(scene, ctx);    // §22/§23 LOD/Billboard/Proximity/Visibility
   attachKeyDeviceSensors(scene, ctx); // §21 KeySensor/StringSensor
   auto picks = std::make_shared<PickSensorSystem>(); // §38 pick sensors
@@ -468,7 +470,6 @@ void attachStandardRuntime(Scene &scene, X3DExecutionContext &ctx,
       inlines->attach(original.get(), ctx);
     ctx.addSystem(inlines);
   }
-  attachViewpointBind(ctx);           // §23.3.1 post-cascade viewpoint bind hook
 }
 
 std::shared_ptr<NavigationSystem>
