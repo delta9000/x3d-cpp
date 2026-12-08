@@ -13,7 +13,9 @@ related:
 
 ## Status
 
-Accepted
+Accepted; amended 2026-12-08: a UniversalJoint or DoubleAxisHingeJoint with both
+axes adds a second constraint, `HookeConstraint`, for its rotation (see the
+Joints row).
 
 ## Context
 
@@ -34,7 +36,7 @@ take springs only on their limits.
 | Contacts | `runtime/physics/jolt/jolt-soft-contacts.patch` gives `ContactSettings` a normal spring and a cap on the penetration it acts on. A contact with a spring solves its non-penetration row as Jolt's soft constraint, and the position solver leaves it alone. The build applies the patch to the fetched source, like `tinyusdz.patch` |
 | Contact softness | `PhysicsBackend::setContactSoftness` carries CFM, ERP and maxCorrectionSpeed per world; the contact listener sets the spring on each contact |
 | Stiff contacts | A contact spring stiffer than m / h² (m the pair's reduced mass) stays rigid |
-| Joints | Every joint is one six-DOF constraint. A locked translation is a spring limit and a locked rotation a position motor, both with the ODE spring |
+| Joints | Every joint is one six-DOF constraint. A locked translation is a spring limit and a locked rotation a position motor, both with the ODE spring. A UniversalJoint or DoubleAxisHingeJoint with both axes leaves its rotation to `HookeConstraint`, one angular row that keeps axis1 perpendicular to axis2, hard or with the same spring, because a six-DOF twist lock or position motor lets the axes drift once both turn |
 | Stops | SingleAxisHinge, Slider and DoubleAxisHinge stops are ODE limit rows: an impulse before each step, solved with the joint's locked axes, softened by the stop's CFM |
 | Changes | A run-time change to CFM or ERP updates the spring in place from the next step |
 

@@ -257,8 +257,10 @@ public:
         anchors();
         const V axis1Now = rotate(b1.q, rec.axisL1);
         const V axis2Now = rotate(b2.q, rec.axis2L2);
-        emitVec(ctx, rec, "body1Axis", axis1Now);
-        emitVec(ctx, rec, "body2Axis", axis2Now);
+        // §37.2.5.1: like the anchors, each axis as it lies now in its body's
+        // frame of reference, which the body's initial pose defines.
+        emitVec(ctx, rec, "body1Axis", rotate(conj(rec.pose1.q), axis1Now));
+        emitVec(ctx, rec, "body2Axis", rotate(conj(rec.pose2.q), axis2Now));
         if (rec.kind == "DoubleAxisHingeJoint") {
           // Twist about axis2 (carried by body2), then about axis1 in what is left.
           const double a2 = twistAngle(d, rec.axis2L2);
@@ -347,6 +349,7 @@ private:
     ConstraintDesc d;
     d.bodyA = rec.swapped ? rec.h2 : rec.h1;
     d.bodyB = rec.swapped ? kInvalidBodyHandle : rec.h2;
+    d.reversed = rec.swapped;
     float vel1 = 0, vel2 = 0;
     if (auto *bj = dynamic_cast<xn::BallJoint *>(rec.node)) {
       d.kind = ConstraintDesc::Kind::Ball;

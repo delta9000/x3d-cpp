@@ -1,0 +1,44 @@
+title: UniversalJoint and DoubleAxisHingeJoint keep axis2 perpendicular to axis1 and report body axes in each body's frame
+component: RigidBodyPhysics
+spec:
+- §37.2.5.1 Initial coordinate system
+- §37.4.8 DoubleAxisHingeJoint
+- §37.4.14 UniversalJoint
+covers:
+- UniversalJoint
+- DoubleAxisHingeJoint
+run:
+  fps: 30
+  duration: 2
+requires:
+- physics
+expect:
+- field: Universal.body1Axis
+  during:
+  - 0.1
+  - 2
+  equals: 1 0 0
+  tol: 0.0001
+  why: '§37.2.5.1, §37.4.14: body axis outputs are relative to the corresponding body in its initial
+    frame; axis1 0 1 0 on body1, which starts a quarter turn about z and is fixed, is 1 0 0 there.'
+- field: Universal.body2Axis
+  during:
+  - 0.1
+  - 2
+  min: -1 -0.01 -1
+  max: 1 0.01 1
+  why: '§37.4.14: the UniversalJoint keeps axis2 perpendicular to axis1 (world y on the fixed body1)
+    while body2 turns about both axes; body2 starts unrotated, so its frame is the world''s.'
+- field: Hinge.body2Axis
+  during:
+  - 0.1
+  - 2
+  min: -1 -0.01 -1
+  max: 1 0.01 1
+  why: '§37.4.8: body2 turns only about axis1, carried by body1, and axis2, carried by body2, so axis2
+    keeps the right angle it starts at to axis1 (world y on the fixed body1).'
+- field: Cross.angularVelocity
+  at: 0.1
+  min: -10 0.5 -10
+  max: 10 10 10
+  why: '§37.4.14: the joint leaves body2 free to turn about axis1 at the rate it was given.'

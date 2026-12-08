@@ -734,6 +734,12 @@ versioning is [SemVer](https://semver.org) with the 0.x caveats in
 
 ### Changed
 
+- **Spec models check the optional events a node sends.** A prediction of
+  presence `may` (an event or none) was left open even when the event came,
+  and an event with another value was reported only as an event with no
+  cause. A sent event is now checked under its rule, a wrong value differs
+  as "expected X or no event", the self-check falsifies `may` values, and a
+  rule that only allows events no case sent is reported as unable to fail.
 - **Rotated drag sensors report in their own frame, and a disk drag starts at
   the press point (§20.4.1, §20.4.2).** A PlaneSensor or CylinderSensor with
   an `axisRotation` now sends `trackPoint_changed`, `translation_changed`,
@@ -915,6 +921,13 @@ versioning is [SemVer](https://semver.org) with the 0.x caveats in
 
 ### Fixed
 
+- **UniversalJoint and DoubleAxisHingeJoint keep their axes perpendicular
+  (§37.4.8, §37.4.14).** On Jolt, axis1 and axis2 drifted apart once the
+  bodies turned about both (a UniversalJoint always, a DoubleAxisHingeJoint
+  under the default constantForceMix or with body1 the world), and the
+  DoubleAxisHinge motor1 lost its grip as body2 spun. body1Axis and body2Axis
+  are now given in each body's frame when the joint was built (§37.2.5.1), as
+  the anchor points are.
 - **Run-time RigidBody, collection and collider field changes reach the
   engine (§37.4.10, §37.4.11).** These fields were read once when the
   collection was built: a body made fixed kept falling, a disabled body kept

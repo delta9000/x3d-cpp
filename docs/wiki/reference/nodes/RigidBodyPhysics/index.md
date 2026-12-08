@@ -20,10 +20,10 @@ Levels 1, 2 · profiles: Full. Status columns are explained in the [node referen
 | [CollisionSensor](CollisionSensor.md) | 1 | ✓ | — | ✓ | 1 | 5/7 | — |
 | [CollisionSpace](CollisionSpace.md) | 1 | ✓ | — | — | 2 | 4/8 | — |
 | [Contact](Contact.md) | 2 | ✓ | — | — | 1 | 8/17 | — |
-| [DoubleAxisHingeJoint](DoubleAxisHingeJoint.md) | 2 | ✓ | — | — | 2 | 7/26 | — |
+| [DoubleAxisHingeJoint](DoubleAxisHingeJoint.md) | 2 | ✓ | — | — | 3 | 8/26 | — |
 | [MotorJoint](MotorJoint.md) | 2 | ✓ | — | — | 1 | 7/27 | — |
 | [RigidBody](RigidBody.md) | 2 | ✓ | — | — | 9 | 12/28 | — |
 | [RigidBodyCollection](RigidBodyCollection.md) | 2 | ✓ | — | — | 5 | 7/21 | — |
 | [SingleAxisHingeJoint](SingleAxisHingeJoint.md) | 2 | ✓ | — | — | 1 | 6/14 | — |
 | [SliderJoint](SliderJoint.md) | 2 | ✓ | — | — | 1 | 7/12 | — |
-| [UniversalJoint](UniversalJoint.md) | 2 | ✓ | — | — | 1 | 7/15 | — |
+| [UniversalJoint](UniversalJoint.md) | 2 | ✓ | — | — | 2 | 7/15 | — |

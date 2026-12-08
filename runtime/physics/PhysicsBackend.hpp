@@ -168,6 +168,11 @@ struct ConstraintDesc {
   /** @brief §37 RigidBodyCollection.errorCorrection: the fraction of a soft
    *         joint's error corrected per step (ODE's ERP), in [0,1]. */
   float errorCorrection = 0.8f;
+  /** @brief bodyA is the joint's body2 and bodyB, the world, its body1: what
+   *         the joint's body1 carries (Universal and DoubleAxisHinge axis)
+   *         rides bodyB. Limits and motor velocities are given for bodyA as
+   *         always. */
+  bool reversed = false;
 
   bool operator==(const ConstraintDesc &) const = default;
 };

@@ -356,6 +356,22 @@ TEST_CASE("joint outputs follow forceOutput and the body poses") {
     CHECK(near(uni->getBody1Axis(), {0, 1, 0}));
     CHECK(near(uni->getBody2Axis(), {0, -1, 0}));
   }
+  SUBCASE("UniversalJoint axes are given in each body's initial frame") {
+    r.b1->setOrientation({0, 0, 1, 1.5707963f}); // body1 starts a quarter turn about z
+    auto uni = std::make_shared<UniversalJoint>();
+    uni->setBody1(r.b1);
+    uni->setBody2(r.b2);
+    uni->setAxis1({0, 1, 0});
+    uni->setAxis2({0, 0, 1});
+    uni->setForceOutput(MFString{"body1Axis", "body2Axis"});
+    r.attach(MFNode{uni});
+    r.step();
+    CHECK(near(uni->getBody1Axis(), {1, 0, 0})); // world y in body1's frame
+    CHECK(near(uni->getBody2Axis(), {0, 0, 1}));
+    r.s1().ori = {0, 0, 1, 3.1415927f}; // a further quarter turn
+    r.step();
+    CHECK(near(uni->getBody1Axis(), {0, 1, 0}));
+  }
   SUBCASE("MotorJoint angles: computed with autoCalc, else the supplied ones") {
     auto motor = std::make_shared<MotorJoint>();
     motor->setBody1(r.b1);

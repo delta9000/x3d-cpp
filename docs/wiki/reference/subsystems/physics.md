@@ -31,6 +31,7 @@ The implementation is split at the engine boundary.
 | `runtime/physics/ContactReporter.hpp` | CollisionSensor output from resolved contacts |
 | `runtime/physics/ContactSolver.cpp` | `set_contacts` Contacts applied as impulses (§37.4.11) |
 | `runtime/physics/jolt/JoltBackend.cpp` | Jolt implementation |
+| `runtime/physics/jolt/HookeConstraint.cpp` | Universal and DoubleAxisHinge axis row and motors (Jolt constraint) |
 | `runtime/physics/jolt/jolt-soft-contacts.patch` | Soft contacts for the fetched Jolt source |
 | `include/x3d/physics.hpp` | Facade for `x3d_cpp::physics_jolt`: `JoltBackend`, `JoltOptions`, `makeJoltBackend` |
 | `cmake/x3d/backends.cmake` | Optional backend build and install |
@@ -276,8 +277,9 @@ Each axis rides a body after creation. anchorPoint and axis/axis1 ride body1
 for body1's outputs and body2 for body2's. axis2 and motor3Axis ride body2;
 motor1Axis and motor2Axis ride body1. Angles are measured from the bodies'
 poses when the joint was built. body1AnchorPoint and body2AnchorPoint are
-the anchor as it rides each body, expressed in that body's frame when the
-joint was built.
+the anchor as it rides each body, and body1Axis and body2Axis are axis1 as
+body1 carries it and axis2 as body2 carries it, each expressed in that body's
+frame when the joint was built (§37.2.5.1).
 
 `forceOutput` selects the outputs: `ALL` anywhere in the list posts all;
 otherwise `NONE` (the default) or an empty list posts none, ignoring any other
@@ -294,6 +296,19 @@ On Jolt every joint is a six-DOF constraint that fixes the axes the joint
 locks and frees the rest. With the collection's `constantForceMix` above 0, a
 locked translation is a spring limit and a locked rotation a position motor,
 both with the spring of [Constraint force mixing](#constraint-force-mixing).
+
+A UniversalJoint or DoubleAxisHingeJoint with both axes non-zero is a Hooke's
+joint: its six-DOF constraint locks only translations (and holds the
+DoubleAxisHinge stop), and a second constraint, `HookeConstraint`, keeps
+axis1, carried by body1, perpendicular to axis2, carried by body2, with one
+angular row about their cross product. That row is hard, or soft with the
+same spring. Six-DOF rotation locks cannot express this: Jolt splits the
+relative rotation into a swing and a twist, and a locked twist about axis1 x
+axis2, or a position motor on it, lets the axes drift apart once both turn.
+The DoubleAxisHinge motors are rows of `HookeConstraint` too, each about its
+axis as its body carries it now, so motor1 steers about axis1 while body2
+spins about axis2. A zero axis keeps the six-DOF lock about it. When body1 is
+the world (only body2 resolves), axis1 rides the world.
 
 The SingleAxisHinge, Slider and DoubleAxisHinge axis1 stops are ODE's
 joint-limit rows. The backend applies each as an impulse before every step,
