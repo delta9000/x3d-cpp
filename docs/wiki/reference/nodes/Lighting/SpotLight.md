@@ -19,7 +19,7 @@ Linear attenuation may occur at level 2, full support at level 3.
 | Specification | [SpotLight](https://www.web3d.org/specifications/X3Dv4Draft/ISO-IEC19775-1v4.1-CD/Part01/components/lighting.html#SpotLight) (4.1 draft) |
 | Inherits | X3DLightNode |
 | containerField | `children` |
-| Support | ◑ Open findings below |
+| Support | ✓ No open finding |
 | Extraction | Not a geometry node |
 | Behaviour | — Not an event-driven node |
 | Scenes | 3, touching 11 of 14 fields |
@@ -30,14 +30,14 @@ In scenes counts the scenes that read or send the field. Notes name the errata a
 
 | Field | Type | Access | Default | Range | Since | In scenes | Notes |
 |---|---|---|---|---|---|---|---|
-| `ambientIntensity` | SFFloat | inputOutput | `0` | [0, 1] | 3.0 | — |  |
+| `ambientIntensity` | SFFloat | inputOutput | `0` | [0, 1] | 3.0 | — | POC-AMBIENT-INTENSITY (fixed) |
 | `attenuation` | SFVec3f | inputOutput | `1 0 0` | [0, ∞) | 3.0 | 1 | LIGHT-ATTENUATION-FRAME (fixed); LIGHT-SCALE-LARGEST-AXIS (closed, interpretation) |
 | `beamWidth` | SFFloat | inputOutput | `0.589049` | (0, 1.570796] | 3.0 | 1 |  |
 | `color` | SFColor | inputOutput | `1 1 1` | [0, 1] | 3.0 | — |  |
 | `cutOffAngle` | SFFloat | inputOutput | `1.570796` | (0, 1.570796] | 3.0 | 1 |  |
 | `direction` | SFVec3f | inputOutput | `0 0 -1` |  | 3.0 | 1 |  |
-| `global` | SFBool | inputOutput | `true` |  | 3.1 | 1 | LIGHT-SCOPE-RASTER (fixed); LIGHT-SCOPE-ROOT (closed, interpretation); **Gap:** POC-LIGHT-SCOPE (open) |
-| `intensity` | SFFloat | inputOutput | `1` | [0, ∞) | 3.0 | 2 |  |
+| `global` | SFBool | inputOutput | `true` |  | 3.1 | 1 | LIGHT-SCOPE-RASTER (fixed); LIGHT-SCOPE-ROOT (closed, interpretation); POC-LIGHT-SCOPE (fixed) |
+| `intensity` | SFFloat | inputOutput | `1` | [0, ∞) | 3.0 | 2 | POC-AMBIENT-INTENSITY (fixed) |
 | `location` | SFVec3f | inputOutput | `0 0 0` |  | 3.0 | 1 |  |
 | `metadata` | SFNode | inputOutput | `NULL` |  | 3.0 | — |  |
 | `on` | SFBool | inputOutput | `true` |  | 3.0 | 1 |  |
@@ -47,10 +47,9 @@ In scenes counts the scenes that read or send the field. Notes name the errata a
 
 ## Findings
 
-- **POC-LIGHT-SCOPE** [minor/open] (17.2.1.2, 17.2.2.5): The GL example renderer lights every draw with every light, gates the specular term by N.L and floors its exponent at 1.
-    - examples/poc\_renderer uploads one light list per frame and does not apply lightsOf or lightApplies per draw, so a light with global FALSE lights shapes outside its parent group. Its Phong shader keeps the gated specular term the CPU rasterizer had before LIGHT-SPECULAR-AS-WRITTEN. The SDK feed and the CPU rasterizer are correct. Closing it needs a per-draw light mask, the specular term as written, and a run of the pixel models against the GL renderer.
+No open or deferred findings.
 
-??? note "Fixed and closed findings (18)"
+??? note "Fixed and closed findings (20)"
 
     - **AUD-LGT-1** [major/closed] (17.4.2, 17.4.3): Light radius ignores ancestor scale.
     - **AUD-LGT-2** [major/closed] (10.4.3): Lights in an unchosen Switch branch (or inactive LOD level) still illuminate.
@@ -67,6 +66,8 @@ In scenes counts the scenes that read or send the field. Notes name the errata a
     - **DELTA-LIGHT-CACHE** [minor/fixed] (ISO/IEC 19775-1 17.3.1): Light-change deltas refresh cached descriptors and per-placement scope indices.
     - **LGT-1** [minor/fixed] (17.3.1): shadows / shadowIntensity now extracted onto LightDesc.
     - **META-EXTENDED-ATTRIBUTES-WRITE** [minor/fixed] (ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2): JSON writer retains dir, lang, scheme, and http-equiv metadata attributes.
+    - **POC-AMBIENT-INTENSITY** [minor/fixed] (17.2.2.5): The GL example renderer multiplied a light's ambient term by its intensity.
+    - **POC-LIGHT-SCOPE** [minor/fixed] (17.2.1.2, 17.2.2.5): The GL example renderer lit every draw with every light, gated the specular term by N.L and floored its exponent at 1.
     - **LIGHT-SCALE-LARGEST-AXIS** [low/closed · interpretation] (17.2.2.3, 17.4.2): Under a non-uniform ancestor scale, radius and attenuation use the largest axis scale.
     - **LIGHT-SCOPE-ROOT** [low/closed · interpretation] (17.2.1.2): A light with global FALSE that is a child of the scene, with no parent group, lights every shape.
     - **LIGHT-SPECULAR-AS-WRITTEN** [low/closed · interpretation] (17.2.2.5): The Phong specular term is evaluated as written: no N.L factor, and shininess 0 is the power 0.

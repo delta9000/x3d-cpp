@@ -89,8 +89,8 @@ uniform float uAlphaCutoff;  // Mask threshold.
 // Lights
 uniform int  uNumLights;
 uniform vec3 uLightDirEye[kMaxLights]; // direction of TRAVEL, eye space.
-uniform vec3 uLightColor[kMaxLights];  // rgb * intensity, premultiplied.
-uniform float uLightAmbient[kMaxLights]; // §17.2.2.4 per-light ambientIntensity.
+uniform vec3 uLightColor[kMaxLights];   // rgb * intensity: the diffuse and specular terms.
+uniform vec3 uLightAmbient[kMaxLights]; // rgb * ambientIntensity: the ambient term (§17.2.2.5).
 uniform int uLightType[kMaxLights]; // 0 directional, 1 point, 2 spot.
 uniform vec3 uLightPosEye[kMaxLights];
 uniform vec3 uLightAttenuation[kMaxLights];
@@ -226,30 +226,34 @@ void main() {
     if (uHasSpecularTex != 0 || uSlotCube[3] > 0)
         specCol *= slotTexel(3, texture(uSpecularTex, mapUv(3, vPosEye, vNormalEye)), vPosEye, vNormalEye).rgb;
 
-    // Lighting accumulation (Blinn-Phong)
+    // Lighting accumulation: the §17.2.2.5 Phong equations as written.
     vec3 V       = normalize(-vPosEye);
-    float expo   = max(uShininess * 128.0, 1.0);
+    float expo   = uShininess * 128.0;
     vec3 lit     = emissive;
 
     for (int i = 0; i < uNumLights && i < kMaxLights; ++i) {
-        // §17 ambient: light.ambientIntensity × ambientParameter, with
-        // ambientParameter = material ambientIntensity × diffuseParameter (the
-        // textured/vertex-coloured base) — linear in diffuse (ADR-0027).
-        // Normal-independent, applied before ndl.
+        // §17.2.1.2: a light out of this shape's scope adds nothing.
+        if ((uLightMask & (1 << i)) == 0) continue;
         vec3 L;
         float atten;
         vec3 projected;
         if (!resolveLight(i, vPosEye, L, atten) || !projectorColor(i, vPosEye, projected))
             continue;
+        // ambient_i = light.ambientIntensity × ambientParameter, with
+        // ambientParameter = material ambientIntensity × diffuseParameter (the
+        // textured/vertex-coloured base). It takes the light's colour and
+        // not its intensity.
+        lit += (uAmbientColor * base) * uLightAmbient[i] * atten * projected;
         vec3 lightColor = uLightColor[i] * atten * projected;
-        lit += (uAmbientColor * base) * lightColor * uLightAmbient[i];
         float ndl = max(dot(N, L), 0.0);
         lit      += base * lightColor * ndl;
-        if (ndl > 0.0) {
-            vec3  H    = normalize(L + V);
-            float ndh  = max(dot(N, H), 0.0);
-            lit       += specCol * lightColor * pow(ndh, expo);
-        }
+        // specular_i = intensity × specularParameter × (N·H)^(shininess × 128):
+        // the equation has no N·L factor. GLSL leaves pow(0, 0) undefined; the
+        // power 0 is 1, as in the CPU rasterizer.
+        vec3  H    = L + V;
+        float hLen = length(H);
+        float ndh  = hLen > 1e-6 ? max(dot(N, H) / hLen, 0.0) : 0.0;
+        lit       += specCol * lightColor * (expo > 0.0 ? pow(ndh, expo) : 1.0);
     }
 
     // X3D 4.1 EnvironmentLight: ambient as the other lights; diffuse from the

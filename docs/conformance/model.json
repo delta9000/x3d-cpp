@@ -3839,7 +3839,7 @@
         {
           "behaves": "n/a",
           "behavioral": false,
-          "clause": "18.4.8; ISO/IEC 14772-1 \u00a76 and Annex A; 4.4.2.2, 4.4.8.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8; ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10; ISO/IEC 19775-1 v4.1 11.4.13 Tangent; 4.4.2.2, 13.3.4, 13.3.5, 13.3.6",
+          "clause": "18.4.8; ISO/IEC 14772-1 \u00a76 and Annex A; 4.4.2.2, 4.4.8.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8; ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10; ISO/IEC 19775-1 v4.1 11.4.13 Tangent; 4.4.2.2, 13.3.4, 13.3.5, 13.3.6; 11.2.3, 12.2.3",
           "exists": true,
           "extracts": "yes",
           "field_count": 22,
@@ -3858,6 +3858,7 @@
             "ENC-VRML97-WRITE",
             "EVT-GEOMETRY-SET-INPUTS",
             "META-EXTENDED-ATTRIBUTES-WRITE",
+            "POC-FACE-SIDES",
             "PROTO-EMPTY-OVERRIDE-WRITE",
             "PROTO-INSTANCE-IS-WRITE",
             "ROUTE-IO-ALIAS",
@@ -6689,6 +6690,7 @@
         "LIGHT-SCOPE-RASTER",
         "LIGHT-SCOPE-ROOT",
         "LIGHT-SPECULAR-AS-WRITTEN",
+        "POC-AMBIENT-INTENSITY",
         "POC-LIGHT-SCOPE",
         "PROTO-EMPTY-OVERRIDE-WRITE",
         "PROTO-INSTANCE-IS-WRITE",
@@ -6749,6 +6751,7 @@
             "LIGHT-SCOPE-ROOT",
             "LIGHT-SPECULAR-AS-WRITTEN",
             "META-EXTENDED-ATTRIBUTES-WRITE",
+            "POC-AMBIENT-INTENSITY",
             "POC-LIGHT-SCOPE",
             "PROTO-EMPTY-OVERRIDE-WRITE",
             "PROTO-INSTANCE-IS-WRITE",
@@ -6778,7 +6781,7 @@
             "Lighting/lights-scoped-to-their-parent-group",
             "Lighting/reparenting-moves-scoped-influence"
           ],
-          "support": "gaps"
+          "support": "no-known-gaps"
         },
         {
           "behaves": "n/a",
@@ -6897,6 +6900,7 @@
             "LIGHT-SCOPE-ROOT",
             "LIGHT-SPECULAR-AS-WRITTEN",
             "META-EXTENDED-ATTRIBUTES-WRITE",
+            "POC-AMBIENT-INTENSITY",
             "POC-LIGHT-SCOPE",
             "PROTO-EMPTY-OVERRIDE-WRITE",
             "PROTO-INSTANCE-IS-WRITE",
@@ -6926,7 +6930,7 @@
             "Lighting/scaled-volume-follows-parent",
             "Lighting/two-lights-on-one-shape"
           ],
-          "support": "gaps"
+          "support": "no-known-gaps"
         },
         {
           "behaves": "n/a",
@@ -6985,6 +6989,7 @@
             "LIGHT-SCOPE-ROOT",
             "LIGHT-SPECULAR-AS-WRITTEN",
             "META-EXTENDED-ATTRIBUTES-WRITE",
+            "POC-AMBIENT-INTENSITY",
             "POC-LIGHT-SCOPE",
             "PROTO-EMPTY-OVERRIDE-WRITE",
             "PROTO-INSTANCE-IS-WRITE",
@@ -7010,7 +7015,7 @@
             "Lighting/spot-light",
             "Lighting/unlit-model-survives-light-boundaries"
           ],
-          "support": "gaps"
+          "support": "no-known-gaps"
         }
       ],
       "profiles": [
@@ -9478,6 +9483,7 @@
         "DELTA-SWEPT-TRAJECTORY",
         "EVT-GEOMETRY-SET-INPUTS",
         "EXT-002",
+        "POC-FACE-SIDES",
         "PROTO-EMPTY-OVERRIDE-WRITE",
         "PROTO-INSTANCE-IS-WRITE",
         "REQ-CLIP",
@@ -11878,7 +11884,7 @@
             "Shape/material-type-decides-whether-a-light-reaches-the-shape",
             "Shape/material"
           ],
-          "support": "gaps"
+          "support": "no-known-gaps"
         },
         {
           "behaves": "n/a",
@@ -12102,7 +12108,7 @@
         {
           "behaves": "n/a",
           "behavioral": false,
-          "clause": "12.3.4; 12.4.5, 17.2.3; 12.4.2; 12.4.10; 4.4.2.2, 4.4.8.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8; ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10",
+          "clause": "12.3.4; 12.4.5, 17.2.3; 12.4.2; 12.4.10; 4.4.2.2, 4.4.8.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8; ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10; 11.2.3, 12.2.3",
           "exists": true,
           "extracts": "n/a",
           "field_count": 8,
@@ -12125,6 +12131,7 @@
             "MAT-007",
             "MAT-009",
             "META-EXTENDED-ATTRIBUTES-WRITE",
+            "POC-FACE-SIDES",
             "PROTO-EMPTY-OVERRIDE-WRITE",
             "PROTO-INSTANCE-IS-WRITE",
             "ROUTE-IO-ALIAS",
@@ -21753,10 +21760,49 @@
         "SpotLight",
         "Material"
       ],
-      "note": "examples/poc_renderer uploads one light list per frame and does not apply lightsOf or lightApplies per draw, so a light with global FALSE lights shapes outside its parent group. Its Phong shader keeps the gated specular term the CPU rasterizer had before LIGHT-SPECULAR-AS-WRITTEN. The SDK feed and the CPU rasterizer are correct. Closing it needs a per-draw light mask, the specular term as written, and a run of the pixel models against the GL renderer.",
+      "note": "examples/poc_renderer uploaded one light list per layer and did not ask which lights reach a draw, so a light with global FALSE lit shapes outside its parent group. Each draw now masks the uploaded lights with lightApplies (uniform uLightMask in lit.frag and pbr.frag), and volumes and author shaders receive the lights in scope. lit.frag evaluates the specular term as written (LIGHT-SPECULAR-AS-WRITTEN). Test: x3d_poc_spec_pixels_gl, the pixel models under software GL (40 of 100 cases differed before the GL fixes, none of 500 after).",
       "severity": "minor",
-      "status": "open",
-      "summary": "The GL example renderer lights every draw with every light, gates the specular term by N.L and floors its exponent at 1."
+      "status": "fixed",
+      "summary": "The GL example renderer lit every draw with every light, gated the specular term by N.L and floored its exponent at 1."
+    },
+    {
+      "clause": "17.2.2.5",
+      "component": "Lighting",
+      "fields": [
+        "DirectionalLight.ambientIntensity",
+        "PointLight.ambientIntensity",
+        "SpotLight.ambientIntensity",
+        "DirectionalLight.intensity",
+        "PointLight.intensity",
+        "SpotLight.intensity"
+      ],
+      "id": "POC-AMBIENT-INTENSITY",
+      "nodes": [
+        "DirectionalLight",
+        "PointLight",
+        "SpotLight"
+      ],
+      "note": "17.2.2.5 scales the ambient term by the light's ambientIntensity and colour, and the diffuse and specular terms by its intensity. lit.frag and pbr.frag took the colour premultiplied by intensity for all three, so a light of intensity 0.5 gave half its ambient light and one of intensity 0 none. uLightAmbient is now colour x ambientIntensity. The CPU rasterizer was correct. Test: x3d_poc_spec_pixels_gl, rule ambient.",
+      "severity": "minor",
+      "status": "fixed",
+      "summary": "The GL example renderer multiplied a light's ambient term by its intensity."
+    },
+    {
+      "clause": "11.2.3, 12.2.3",
+      "component": "Rendering",
+      "fields": [
+        "IndexedFaceSet.solid",
+        "IndexedFaceSet.ccw"
+      ],
+      "id": "POC-FACE-SIDES",
+      "nodes": [
+        "IndexedFaceSet",
+        "UnlitMaterial"
+      ],
+      "note": "The unlit path disabled culling for every mesh, so a face with solid TRUE and no Material or an UnlitMaterial was drawn from behind. The front-face winding was set only for culled draws, so with solid FALSE the shaders' test for a back face used the winding of the previous draw and a ccw FALSE face was lit with its normal the wrong way round. The winding is now set for every draw and unlit triangles are culled by solid. Test: x3d_poc_spec_pixels_gl, rules cull, ccw and two-sided.",
+      "severity": "minor",
+      "status": "fixed",
+      "summary": "The GL example renderer drew the back of an unlit solid face, and lit a face with solid FALSE and ccw FALSE from the wrong side."
     },
     {
       "clause": "16.4",
@@ -22696,14 +22742,14 @@
     ]
   },
   "summary": {
-    "closed_count": 499,
+    "closed_count": 502,
     "component_count": 37,
     "deferred_count": 0,
-    "finding_count": 502,
+    "finding_count": 504,
     "inert_behavioral_nodes": [],
     "open_by_severity": {
       "major": 1,
-      "minor": 2
+      "minor": 1
     }
   },
   "unresolved_findings": []
