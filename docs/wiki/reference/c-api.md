@@ -226,7 +226,7 @@ Use the live IDs from the snapshot and deltas for item lookup.
 | `positions`, `normals` | 3 floats per vertex. `normals` is NULL when the geometry has none. |
 | `indices`, `topology`, `ccw`, `solid` | Triangle, line or point indices and the face rules. |
 | `texcoords`, `texcoord_set_count` | Set 0, 2 floats per vertex, or NULL. A texture's `texcoord_set` names the set it samples: below `texcoord_set_count`, with a MultiTexture stage past the last set using the last one, or 0 when the mesh has none. |
-| `colors` | RGBA per vertex, or NULL. Per-vertex colour replaces the material's diffuse or base colour. |
+| `colors`, `color_alpha` | RGBA per vertex, or NULL. Per-vertex colour replaces the material's diffuse or base colour. Its alpha replaces `1 - transparency` only when `color_alpha` is 1 (a ColorRGBA node, particles, splats); a Color node's fourth float is a filler 1. |
 | `tangents` | X3D 4.1 `Tangent`: xyz and the bitangent sign per vertex, or NULL. |
 | `glyph_mesh` | 1 for Text glyph quads. With a `glyph_handler` (see [Text glyphs](#text-glyphs)) their texture coordinates locate glyphs in the host atlas `x3d_mesh_glyph_atlas` names; without one they follow the SDK's monospace metrics (0.6 em advance) and carry zero texture coordinates. |
 | `vertex_attribute_count` | §31.4.2 FloatVertexAttribute, Matrix3VertexAttribute and Matrix4VertexAttribute streams. `x3d_mesh_vertex_attribute` gives each one's `name`, `components` (1–4, 9 or 16) and vertex-major `values`. |
@@ -254,7 +254,10 @@ parameters and the TextureTransform to apply after generation, the 3D
 texture transform, and `refresh_generation`, the source node's
 [autoRefresh](subsystems/system-asset-io.md#autorefresh) count. `x3d_material_data` carries LineProperties,
 PointProperties and FillProperties, and `back_material_constraint_met` (the
-back material has the front's model and texture slots, §12.2.3);
+back material has the front's model and texture slots, §12.2.3).
+`alpha_mode` is `X3D_ALPHA_OPAQUE`, `X3D_ALPHA_MASK`, `X3D_ALPHA_BLEND` or
+`X3D_ALPHA_AUTO`, the X3D default, under which the host chooses: blend when
+`transparency` is above 0 and draw opaque otherwise is the X3D 3 behaviour;
 `x3d_material_acoustic` returns the AcousticProperties coefficients, or
 `X3D_ERR_NOT_FOUND` without one.
 
@@ -457,6 +460,7 @@ Major 2 added fields to `x3d_texture_data`,
 Major 3 appended `refresh_generation`, `border_width`, `texture_priority`,
 `texture_compression` and the MultiTexture `multi_source`, `multi_function`,
 `multi_color` and `multi_alpha` to `x3d_texture_data`,
-`vertex_attribute_count` and `fog_depths` to `x3d_mesh_data`,
-`back_material_constraint_met` to `x3d_material_data`, and the shader calls. See the [C ABI decision](../explanation/decisions/0089-c-api-abi.md)
+`vertex_attribute_count`, `fog_depths` and `color_alpha` to `x3d_mesh_data`,
+`back_material_constraint_met` to `x3d_material_data`, `X3D_ALPHA_AUTO` to
+`x3d_alpha_mode` (it was reported as OPAQUE), and the shader calls. See the [C ABI decision](../explanation/decisions/0089-c-api-abi.md)
 and [C embedding guide](../how-to/use-x3d-cpp-from-c.md).

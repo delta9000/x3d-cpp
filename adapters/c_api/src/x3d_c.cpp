@@ -1865,6 +1865,7 @@ x3d_status x3d_mesh_view(const x3d_mesh *pointer, x3d_mesh_data *out) {
     result.colors = mesh.colors.empty() ? nullptr : mesh.colors.data();
     result.tangents = mesh.tangents.empty() ? nullptr : mesh.tangents.data();
     result.glyph_mesh = source.isGlyphMesh;
+    result.color_alpha = !mesh.colors.empty() && source.colorsHaveAlpha;
     result.vertex_attribute_count = mesh.attributes.size();
     result.fog_depths = source.fogDepths.size() == source.positions.size() && !source.fogDepths.empty()
                             ? source.fogDepths.data() : nullptr;
@@ -1949,7 +1950,8 @@ x3d_status x3d_material_view(const x3d_material *pointer, x3d_material_data *out
     result.normal_scale = d.normalScale;
     result.transparency = d.transparency;
     result.alpha_mode = d.alphaMode == Alpha::Mask ? X3D_ALPHA_MASK
-                      : d.alphaMode == Alpha::Blend ? X3D_ALPHA_BLEND : X3D_ALPHA_OPAQUE;
+                      : d.alphaMode == Alpha::Blend ? X3D_ALPHA_BLEND
+                      : d.alphaMode == Alpha::Opaque ? X3D_ALPHA_OPAQUE : X3D_ALPHA_AUTO;
     result.alpha_cutoff = d.alphaCutoff;
     result.double_sided = d.doubleSided;
     result.has_back_material = material.back != nullptr;

@@ -179,8 +179,7 @@ int main(int argc, char **argv) {
         case ex::MaterialModel::Physical: ++physical; break;
         case ex::MaterialModel::Unlit: ++unlit; break;
       }
-      if (it.material.alphaMode == ex::AlphaMode::Blend ||
-          it.material.transparency > 0.0f)
+      if (it.material.blended())
         ++transparent;
       if (!it.material.textures.empty()) ++textured;
     }

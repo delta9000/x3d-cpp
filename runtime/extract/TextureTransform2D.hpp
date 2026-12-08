@@ -1,15 +1,17 @@
 // TextureTransform2D.hpp — pure (s,t) TextureTransform math, §18.4.10.
 //
 // Normative reference: ISO/IEC 19775-1:2023 §18.4.10 TextureTransform
-//   Tc' = C × S × R × C⁻¹ × T × Tc
-// (C = translate-to-center, C⁻¹ its inverse.) Applied right-to-left, the scalar
-// order is the spec's "(in order)" list — translation, rotation, scaling — with
-// R and S both about the pivot:
+//   Tc' = −C × S × R × C × T × Tc
+// (C = translate by center, −C by its negative.) Applied right-to-left, the
+// scalar order is the spec's "(in order)" list — translation, rotation,
+// scaling:
 //   1. translate  (apply translation field)
-//   2. pivot to center            (C⁻¹, −center)
+//   2. add center                         (C)
 //   3. rotate CCW by rotation (radians)   (R)
 //   4. scale (non-uniform)                (S)
-//   5. pivot back from center      (C, +center)
+//   5. subtract center                    (−C)
+// so the point −center is the one rotation and scale leave in place, as in
+// TextureTransform3D (§33.4.7, texture3DMatrixOf).
 //
 #ifndef X3D_RUNTIME_EXTRACT_TEXTURETRANSFORM2D_HPP
 #define X3D_RUNTIME_EXTRACT_TEXTURETRANSFORM2D_HPP
@@ -41,19 +43,19 @@ struct TextureTransform2DParams {
 
 // applyTextureTransform — apply one X3D TextureTransform to a single (s,t) pair.
 //
-// Implements §18.4.10's normative matrix  Tc' = C · S · R · C⁻¹ · T · Tc, whose
-// right-to-left application order is exactly the spec's "(in order)" list —
-// translation, then rotation, then scaling — with rotation and scaling both
-// about `center` (C = translate-to-center, C⁻¹ = translate-from-center):
+// Implements §18.4.10's matrix  Tc' = −C · S · R · C · T · Tc as written, whose
+// right-to-left application order is the spec's "(in order)" list —
+// translation, then rotation, then scaling:
 //   Step 1: apply translation                      (T)
-//   Step 2: translate the pivot to the origin      (C⁻¹, −center)
-//   Step 3: 2D rotation CCW about the pivot        (R)
-//   Step 4: non-uniform scale about the pivot      (S)
-//   Step 5: translate the pivot back               (C, +center)
+//   Step 2: add center                             (C)
+//   Step 3: 2D rotation CCW about the origin       (R)
+//   Step 4: non-uniform scale about the origin     (S)
+//   Step 5: subtract center                        (−C)
 //
-// §18.4.10's prose "rotation ... after the scaling operation has been applied"
-// contradicts this order; the numbered list + the normative matrix (rotate
-// before scale) are followed here.
+// §18.4.10's prose differs from the matrix twice: it says "about the centre
+// point" (the matrix leaves −center in place), and "rotation ... after the
+// scale has been applied" (the matrix and the numbered list rotate first).
+// The matrix is followed.
 //
 // Returns: transformed (s', t') as std::array<float,2>.
 //
@@ -73,23 +75,23 @@ inline std::array<float, 2> applyTextureTransform(
     float s1 = s + p.translationS;
     float t1 = t + p.translationT;
 
-    // Step 2: translate the pivot to the origin (subtract center).
-    float ds = s1 - p.centerS;
-    float dt = t1 - p.centerT;
+    // Step 2: add center.
+    float ds = s1 + p.centerS;
+    float dt = t1 + p.centerT;
 
-    // Step 3: 2D rotation CCW about the pivot (positive rotation → CCW in UV
+    // Step 3: 2D rotation CCW about the origin (positive rotation → CCW in UV
     // space → texture appears to rotate CW on the geometry surface).
     const float cs = std::cos(p.rotation);
     const float ss = std::sin(p.rotation);
     const float ds2 = ds * cs - dt * ss;
     const float dt2 = ds * ss + dt * cs;
 
-    // Step 4: non-uniform scale about the pivot.
+    // Step 4: non-uniform scale about the origin.
     const float ds3 = ds2 * p.scaleS;
     const float dt3 = dt2 * p.scaleT;
 
-    // Step 5: translate the pivot back (add center).
-    return {ds3 + p.centerS, dt3 + p.centerT};
+    // Step 5: subtract center.
+    return {ds3 - p.centerS, dt3 - p.centerT};
 }
 
 // applyTextureTransformIdentity — returns true iff p is the identity transform
@@ -115,15 +117,15 @@ inline bool isIdentityTextureTransform(
 // where the 3×3 entries are stored row-major in the returned array:
 //   out[0..2] = row 0,  out[3..5] = row 1,  out[6..8] = row 2.
 //
-// Derivation: Tc' = C · S · R · C⁻¹ · T · Tc
-//   where C = translate(center), C⁻¹ = translate(-center),
+// Derivation: Tc' = −C · S · R · C · T · Tc
+//   where C = translate(center), −C = translate(-center),
 //   T = translate(translation), R = rotate(rotation), S = scale(scale).
-//   Applied right-to-left the order is T, C⁻¹, R, S, C (translate, pivot to the
-//   origin, rotate, scale, un-pivot) — §18.4.10's "(in order)" list.
+//   Applied right-to-left the order is T, C, R, S, −C — §18.4.10's
+//   "(in order)" list.
 //
 // With M = S · R the combined column-vector form is:
-//   [sx*cs    -sx*ss    M·(c-t) + c ]
-//   [sy*ss     sy*cs    M·(c-t) + c ]
+//   [sx*cs    -sx*ss    M·(t+c) - c ]
+//   [sy*ss     sy*cs    M·(t+c) - c ]
 //   [0         0        1           ]
 //
 // (cx,cy) = center, (tx,ty) = translation, (sx,sy) = scale, angle = rotation.
@@ -141,11 +143,11 @@ inline std::array<float, 9> makeTextureTransform3x3(
     float m10 = p.scaleT * ss;
     float m11 = p.scaleT * cs;
 
-    // Offset = M * (translation - center) + center.
-    float shifted_s = p.translationS - p.centerS;
-    float shifted_t = p.translationT - p.centerT;
-    float tx = (m00 * shifted_s + m01 * shifted_t) + p.centerS;
-    float ty = (m10 * shifted_s + m11 * shifted_t) + p.centerT;
+    // Offset = M * (translation + center) - center.
+    float shifted_s = p.translationS + p.centerS;
+    float shifted_t = p.translationT + p.centerT;
+    float tx = (m00 * shifted_s + m01 * shifted_t) - p.centerS;
+    float ty = (m10 * shifted_s + m11 * shifted_t) - p.centerT;
 
     // Row-major 3×3:
     return {

@@ -511,9 +511,7 @@ inline void renderView(Framebuffer &fb, rt::extract::SceneExtractor &extractor,
       continue;
     }
     const ex::MaterialDesc &mat = it.material;
-    const bool isBlended =
-        (mat.alphaMode == ex::AlphaMode::Blend) || (mat.transparency > 0.0f);
-    if (!isBlended) {
+    if (!mat.blended()) { // §12.4.2: OPAQUE and MASK are never mixed
       opaque.push_back(id);
     } else {
       const SFVec3f local = it.particles ? SFVec3f{0, 0, 0} : centroid(*it.mesh).toSF();
@@ -596,8 +594,12 @@ inline void renderView(Framebuffer &fb, rt::extract::SceneExtractor &extractor,
                        : ex::MeshData{};
     const ex::MeshData &mesh = it.skin || it.particles ? deformed : *it.mesh;
     if (mesh.positions.empty() || mesh.indices.empty()) return;
-    const std::vector<Vertex> verts =
+    std::vector<Vertex> verts =
         toVertices(mesh, ex::texture3DBoxDefault(it.material.textures));
+    // §17.2.2.3: a Color node keeps the material's alpha. The surface shaders
+    // take it from the material; lines, points and author shaders read it here.
+    if (mesh.hasColors && !mesh.colorsHaveAlpha)
+      for (Vertex &vertex : verts) vertex.color.w = 1.0f - it.material.transparency;
     raster.setTexcoords3Authored(!mesh.texcoords3.empty() &&
                                  mesh.texcoords3.size() == mesh.positions.size());
     const glsl::mat4 modelG(it.worldTransform);
@@ -640,7 +642,7 @@ inline void renderView(Framebuffer &fb, rt::extract::SceneExtractor &extractor,
     const glsl::vec4 linePointColor =
         glsl::vec4(it.material.unlitGeometryRGBA());
     const FragmentShader linePointShader = mesh.hasNormals
-        ? makeMaterialShader(it.material, itemLights, mesh.hasColors, false, fog)
+        ? makeMaterialShader(it.material, itemLights, VertexColors::of(mesh), false, fog)
         : FragmentShader{};
     raster.setPrimitiveBlend(blend);
     if (mesh.topology == ex::Topology::Lines) {
@@ -668,7 +670,7 @@ inline void renderView(Framebuffer &fb, rt::extract::SceneExtractor &extractor,
     FragmentShader fs;
     if (opt.authorShaderFor) fs = opt.authorShaderFor(it, scopedLights, mesh.hasColors);
     if (!fs)
-      fs = makeMaterialShader(it.material, itemLights, mesh.hasColors, forceUnlit,
+      fs = makeMaterialShader(it.material, itemLights, VertexColors::of(mesh), forceUnlit,
                               fog);
     raster.drawTriangles(verts, mesh.indices, modelG, viewG, projG, normalMat,
                          mesh.ccw, mesh.solid, blend,

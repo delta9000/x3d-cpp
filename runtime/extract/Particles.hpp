@@ -151,12 +151,14 @@ inline MeshData particleMesh(const ParticleFrame &f, const ParticleView &view = 
       for (std::uint32_t index : geometry->indices) m.indices.push_back(base + index);
     }
     m.hasColors = geometry->hasColors || colored;
+    m.colorsHaveAlpha = geometry->hasColors ? geometry->colorsHaveAlpha : colored;
     m.hasNormals = geometry->hasNormals;
     if (m.normals.size() != m.positions.size()) m.normals.clear();
     if (m.texcoords.size() != m.positions.size()) m.texcoords.clear();
     return m;
   }
   m.hasColors = colored && !m.positions.empty();
+  m.colorsHaveAlpha = m.hasColors; // the ramp's own alpha
   m.hasNormals = true;
   return m;
 }

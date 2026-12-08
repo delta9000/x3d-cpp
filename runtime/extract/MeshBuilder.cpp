@@ -1875,6 +1875,7 @@ void buildGaussianSplats(const x3d::nodes::GaussianSplats &g, MeshData &mesh) {
                            std::clamp(dc.z * kY00 + 0.5f, 0.0f, 1.0f), s.opacities.back()});
   }
   mesh.hasColors = true;
+  mesh.colorsHaveAlpha = true; // each splat's opacity
   mesh.splats = std::move(s);
 }
 } // namespace
@@ -1945,8 +1946,12 @@ MeshData buildLocalMesh(const X3DNode *geom, const geo::GeoProjection &projectio
     dropped.droppedForSize = true;
     return dropped;
   }
-  if (geom)
+  if (geom) {
     applyFogCoordinate(*geom, mesh);
+    if (mesh.hasColors && !mesh.splats)
+      if (auto color = geombounds::getNode(*geom, "color"))
+        mesh.colorsHaveAlpha = color->nodeTypeName() == "ColorRGBA";
+  }
   return mesh;
 }
 

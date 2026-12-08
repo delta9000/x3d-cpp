@@ -146,8 +146,10 @@ registrations; it does not prove that an optional target is configured locally.
   is more than 1.02 8-bit steps from the colour the clause equations give; the
   second fails on a rule no pixel can fail. `tests/test_spec_pixel_models.py`
   checks the pixel models and their comparison without a build.
-- `scripts/validate-examples.sh` also runs the same pixel models against the GL
-  renderer under software GL, as CTest `x3d_poc_spec_pixels_gl`.
+- `scripts/validate-examples.sh` also runs the pixel models against the GL
+  renderer under software GL: the lighting model as CTest
+  `x3d_poc_spec_pixels_gl` at 1.02 steps and the texturing model as
+  `x3d_poc_spec_texture_pixels_gl` at 1.52 steps.
 
 ## Consumer and authoring checks
 

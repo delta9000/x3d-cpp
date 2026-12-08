@@ -162,6 +162,75 @@ int main() {
     CHECK(o.x < 0.02f); // AO=0 -> ambient term vanishes.
   }
 
+  // Unlit MASK (12.4.2): a fragment below alphaCutoff is discarded, one at or
+  // above it is kept.
+  {
+    ex::MaterialDesc m;
+    m.model = ex::MaterialModel::Unlit;
+    m.emissive = {1, 1, 1};
+    m.alphaMode = ex::AlphaMode::Mask;
+    m.alphaCutoff = 0.5f;
+    m.transparency = 0.9f;
+    g::vec4 o;
+    CHECK(!makeUnlitShader(m, false)(f, o));
+    m.transparency = 0.25f;
+    CHECK(makeUnlitShader(m, false)(f, o));
+  }
+
+  // Per-vertex colour alpha (17.2.2.3): a Color node keeps the material's
+  // 1 - transparency, a ColorRGBA node replaces it, for every material model.
+  {
+    ex::MaterialDesc m;
+    m.transparency = 0.75f;
+    m.phong.diffuse = {1, 1, 1};
+    m.physical.baseColor = {1, 1, 1};
+    FragmentInput fc = frontFrag();
+    fc.color = {1.0f, 0.0f, 0.0f, 0.5f};
+    for (ex::MaterialModel model : {ex::MaterialModel::Phong, ex::MaterialModel::Physical,
+                                    ex::MaterialModel::Unlit}) {
+      m.model = model;
+      g::vec4 o;
+      makeModelShader(m, lights, VertexColors(true, false), false)(fc, o);
+      CHECK(o.w > 0.249f && o.w < 0.251f); // Color: the material's alpha.
+      makeModelShader(m, lights, VertexColors(true, true), false)(fc, o);
+      CHECK(o.w > 0.499f && o.w < 0.501f); // ColorRGBA: its own.
+      makeModelShader(m, lights, VertexColors(), false)(fc, o);
+      CHECK(o.w > 0.249f && o.w < 0.251f); // no colours.
+    }
+  }
+
+  // Phong occlusion (17.2.2.3): occlusionTexture scales the summed light
+  // contributions towards its red channel by occlusionStrength, and leaves
+  // the emissive term alone.
+  {
+    ex::MaterialDesc m;
+    m.model = ex::MaterialModel::Phong;
+    m.phong.diffuse = {1, 1, 1};
+    m.phong.specular = {0, 0, 0};
+    m.phong.ambientIntensity = 0.0f;
+    m.emissive = {0.25f, 0.0f, 0.0f};
+    g::vec4 plain;
+    makePhongShader(m, lights, false)(f, plain);
+    CHECK(plain.y > 0.99f); // head-on white light on white diffuse.
+
+    m.textures.push_back(inlineRef(ex::TextureRef::Slot::Occlusion, 0));
+    m.phong.occlusionStrength = 1.0f;
+    g::vec4 full;
+    makePhongShader(m, lights, false)(f, full);
+    CHECK(full.y < 0.01f);                     // light removed...
+    CHECK(full.x > 0.249f && full.x < 0.251f); // ...emissive kept.
+
+    m.phong.occlusionStrength = 0.5f;
+    g::vec4 half;
+    makePhongShader(m, lights, false)(f, half);
+    CHECK(half.y > 0.49f && half.y < 0.51f);
+
+    m.phong.occlusionStrength = 0.0f;
+    g::vec4 none;
+    makePhongShader(m, lights, false)(f, none);
+    CHECK(none.y > 0.99f);
+  }
+
   if (failures) { std::fprintf(stderr, "material_shader_test: %d failure(s)\n", failures); return 1; }
   std::printf("material_shader_test: OK\n");
   return 0;

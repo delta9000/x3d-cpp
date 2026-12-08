@@ -226,8 +226,14 @@ add_test(NAME x3d_poc_author_shader_gl
     COMMAND python3 "${CMAKE_CURRENT_SOURCE_DIR}/tests/author_shader_gl_test.py"
             $<TARGET_FILE:x3d_poc_renderer>)
 
-# Pixel models (tests/spec_models/, ADR-0027): the colours the lighting clause
-# gives, per pixel, as for the reference renderer (x3d_cpuraster_spec_pixels).
+# Pixel models (tests/spec_models/, ADR-0027): the colours the lighting and
+# texturing clauses give, per pixel, as for the reference renderer
+# (x3d_cpuraster_spec_pixels). The texturing model runs at 1.52 8-bit steps:
+# software GL filters 8-bit textures and blends in fixed point, half a step
+# more rounding than the 1.02 a floating-point renderer holds.
 add_test(NAME x3d_poc_spec_pixels_gl
     COMMAND python3 "${CMAKE_CURRENT_SOURCE_DIR}/tests/spec_pixels_gl_test.py"
-            $<TARGET_FILE:x3d_poc_renderer>)
+            $<TARGET_FILE:x3d_poc_renderer> --models LitFace)
+add_test(NAME x3d_poc_spec_texture_pixels_gl
+    COMMAND python3 "${CMAKE_CURRENT_SOURCE_DIR}/tests/spec_pixels_gl_test.py"
+            $<TARGET_FILE:x3d_poc_renderer> --models TexturedFace --tolerance 1.52)

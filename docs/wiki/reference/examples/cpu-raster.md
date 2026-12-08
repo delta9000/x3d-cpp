@@ -37,9 +37,10 @@ where ISO/IEC 19775-1 gives an equation for a pixel, it evaluates that
 equation as written. The [pixel models](../spec-models.md#pixel-models) check
 it per pixel as CTest `x3d_cpuraster_spec_pixels`.
 
-| Checked per pixel (§17.2.2.3 to §17.2.2.5, §17.4, §23.4.4, §24.4.2) | Not checked against an equation |
+| Checked per pixel | Not checked against an equation |
 |---|---|
-| Phong and unlit colour of a flat face: emissive, ambient, diffuse and specular terms; light colour, attenuation, radius and spot factor under ancestor transforms; light scope and defaults; the headlight; LINEAR and EXPONENTIAL fog; `solid`, `ccw` and two-sided lighting; Viewpoint projection; sky colour | Textures, PhysicalMaterial, transparency, shadows, curved surfaces and interpolated normals, EnvironmentLight, texture projectors, volumes, splats, particles, text, layers |
+| Phong and unlit colour of a flat face: emissive, ambient, diffuse and specular terms; light colour, attenuation, radius and spot factor under ancestor transforms; light scope and defaults; the headlight; LINEAR and EXPONENTIAL fog; `solid`, `ccw` and two-sided lighting; Viewpoint projection; sky colour (§17.2.2.3 to §17.2.2.5, §17.4, §23.4.4, §24.4.2) | PhysicalMaterial, shadows, curved surfaces and interpolated normals, EnvironmentLight, texture projectors, volumes, splats, particles, text, layers |
+| A textured face: PixelTexture images, boundary modes, NEAREST_PIXEL and AVG_PIXEL, texture coordinates and TextureTransform, `Appearance.texture` against the material's textures, a Material's emissive, specular, ambient, shininess and occlusion textures, Color and ColorRGBA, transparency and `alphaMode` (§5.3.6, §12.2.5, §12.4.2, §13.3.6, §17.2.2, §18.2.3, §18.4.9, §18.4.10) | ImageTexture decoding, mipmap filters, anisotropy, MultiTexture, texture mappings, coordinate generators, normal textures, 3D and cube map textures |
 
 Conventions the standard leaves to the renderer, fixed by ADR-0027: Material
 and UnlitMaterial colours are written without a transfer function, a component

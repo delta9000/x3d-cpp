@@ -44,7 +44,9 @@ output does not depend on the process's `LC_NUMERIC` locale.
 | `PhysicalMaterial` | `pbrMetallicRoughness` directly |
 | `Material` | Approximation: diffuse → base colour, metallic 0, roughness `(2 / (128·shininess + 2))^¼`. Specular colour and ambient intensity are lost |
 | `UnlitMaterial`, no material, lines/points without normals | `KHR_materials_unlit` with the emissive colour |
-| `transparency` | base colour alpha with `alphaMode` BLEND; `AlphaMode::Mask` → MASK with its cutoff |
+| `transparency` | base colour alpha |
+| `Appearance.alphaMode` | `Mask` → MASK with its cutoff; `Blend` → BLEND; `Opaque` → glTF's default OPAQUE; `Auto` → BLEND when the base colour alpha or a ColorRGBA alpha is below 1, or `transparency` is animated |
+| ColorRGBA | `COLOR_0` with its alpha, and base colour alpha 1 (the node replaces the material's alpha, §17.2.2.3); a Color node keeps the material's alpha |
 | `solid=FALSE` or a two-sided material | `doubleSided` |
 | Textures in the base colour/diffuse, normal, emissive, occlusion and metallic-roughness slots | The matching glTF texture property. On an unlit surface (an `Appearance` with a texture and no `Material`, or `UnlitMaterial.emissiveTexture`) the emissive texture is the `baseColorTexture`, since `KHR_materials_unlit` shows the base colour. Sampler wrap from the boundary modes (§18.4.9): `REPEAT` and `MIRRORED_REPEAT` keep their glTF values, the clamp modes become `CLAMP_TO_EDGE` |
 | Texture images | The writer embeds the first PNG or JPEG that the host image reader can open in URL order. The CLI resolves files relative to the source document, confined to the input file's directory ([CLI](cli-suite.md)). PixelTexture and host-decoded 2D images can be embedded as PNG. When the resolver has selected pixels from a fallback list, those pixels take precedence. With no usable bytes, the first PNG or JPEG URL becomes an external image URI. Identical embedded images share one buffer view |
@@ -186,7 +188,7 @@ Animated properties (`KHR_animation_pointer`):
 | X3D field | glTF property |
 |---|---|
 | `Material.diffuseColor`, `PhysicalMaterial.baseColor`, the `emissiveColor` of an unlit surface | `baseColorFactor` RGB |
-| `transparency` (any material) | `baseColorFactor` alpha (1 − transparency); the material is written with `alphaMode` BLEND. Colour and transparency in one animation share one VEC4 channel |
+| `transparency` (any material) | `baseColorFactor` alpha (1 − transparency); the material is written with `alphaMode` BLEND unless the Appearance says OPAQUE or MASK. Colour and transparency in one animation share one VEC4 channel |
 | `emissiveColor` of a lit material | `emissiveFactor` (written even when black) |
 | `PhysicalMaterial.metallic` / `roughness` | `metallicFactor` / `roughnessFactor` |
 | `Material.shininess` | `roughnessFactor` through the static mapping, sampled 8 steps per interval |

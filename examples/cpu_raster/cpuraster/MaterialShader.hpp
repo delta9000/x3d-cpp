@@ -620,22 +620,40 @@ inline glsl::vec3 F_Schlick(float VdotH, glsl::vec3 F0) {
 
 } // namespace detail
 
+// Per-vertex colours of the mesh being shaded (§17.2.2.3 applyColorPerVertex):
+// a Color node replaces the material's colour and keeps its alpha, a ColorRGBA
+// node replaces both. A plain bool means colours with their own alpha.
+struct VertexColors {
+  bool present = false;
+  bool alpha = false;
+  VertexColors() = default;
+  VertexColors(bool rgba) : present(rgba), alpha(rgba) {}
+  VertexColors(bool present_, bool alpha_) : present(present_), alpha(present_ && alpha_) {}
+  static VertexColors of(const ex::MeshData &mesh) {
+    return {mesh.hasColors, mesh.colorsHaveAlpha};
+  }
+};
+
 // UNLIT (unlit.frag): per-vertex Color or material baseColor; no lighting.
 // alpha = 1 - transparency carried on baseColor.a. Used for UnlitMaterial AND
 // the lines/points/normal-less paths (caller forces it).
-inline FragmentShader makeUnlitShader(const ex::MaterialDesc &m, bool hasColors,
+inline FragmentShader makeUnlitShader(const ex::MaterialDesc &m, VertexColors colors,
                                       const FogParams &fog = {}) {
   const glsl::vec4 baseColor = glsl::vec4(m.toRGBA());
+  const bool maskMode = (m.alphaMode == ex::AlphaMode::Mask);
+  const float alphaCutoff = m.alphaCutoff;
   const MaterialTextures tx = buildTextures(m, /*linearWorkflow=*/false);
   return [=](const FragmentInput &f, glsl::vec4 &out) -> bool {
-    glsl::vec3 rgb = hasColors ? f.color.xyz() : baseColor.xyz();
-    float a = hasColors ? f.color.w : baseColor.w;
+    glsl::vec3 rgb = colors.present ? f.color.xyz() : baseColor.xyz();
+    float a = colors.alpha ? f.color.w : baseColor.w;
     if (!tx.baseStages.empty()) { // §18.4.3 MultiTexture.
       glsl::vec4 c = detail::combineBaseStages(tx, glsl::vec4(rgb, a), f, rgb,
                                                glsl::vec3(1.0f));
       rgb = c.xyz();
       a = c.w;
     }
+    if (maskMode && a < alphaCutoff)
+      return false; // §12.4.2 MASK discard.
     // §17: fog is the final step, applied to unlit output too.
     rgb = detail::applyFog(rgb, f, fog);
     out = glsl::vec4(rgb, a);
@@ -647,7 +665,7 @@ inline FragmentShader makeUnlitShader(const ex::MaterialDesc &m, bool hasColors,
 // space: no sRGB decode or encode, so it matches UnlitMaterial (ADR-0027).
 inline FragmentShader makePhongShader(const ex::MaterialDesc &m,
                                       std::vector<EyeLight> lights,
-                                      bool hasColors,
+                                      VertexColors colors,
                                       const FogParams &fog = {}) {
   const glsl::vec4 uDiffuse = glsl::vec4(m.toRGBA());
   const glsl::vec3 uEmissive = glsl::vec3(m.emissive);
@@ -657,15 +675,16 @@ inline FragmentShader makePhongShader(const ex::MaterialDesc &m,
   const bool maskMode = (m.alphaMode == ex::AlphaMode::Mask);
   const float alphaCutoff = m.alphaCutoff;
   const float normalScale = m.normalScale;
+  const float occlusionStrength = m.phong.occlusionStrength;
   const MaterialTextures tx = buildTextures(m, /*linearWorkflow=*/false);
 
   return [=](const FragmentInput &f, glsl::vec4 &out) -> bool {
-    glsl::vec3 base = hasColors ? f.color.xyz() : uDiffuse.xyz();
-    float alpha = uDiffuse.w;
+    glsl::vec3 base = colors.present ? f.color.xyz() : uDiffuse.xyz();
+    float alpha = colors.alpha ? f.color.w : uDiffuse.w;
     if (!tx.baseStages.empty()) { // §18.4.3 MultiTexture (one stage == old path).
       glsl::vec4 c = detail::combineBaseStages(
           tx, glsl::vec4(base, alpha), f,
-          hasColors ? f.color.xyz() : uDiffuse.xyz(), uSpecular);
+          colors.present ? f.color.xyz() : uDiffuse.xyz(), uSpecular);
       base = c.xyz();
       alpha = c.w;
     }
@@ -708,7 +727,7 @@ inline FragmentShader makePhongShader(const ex::MaterialDesc &m,
             : glsl::vec3(1);
     // §17.2.2.5 shininessParameter, as written: shininess 0 is the power 0.
     const float expo = uShininess * textureShininess * 128.0f;
-    glsl::vec3 lit = emissive;
+    glsl::vec3 lit(0.0f);
     for (const EyeLight &Lt : lights) {
       if (Lt.environment) { // X3D 4.1 EnvironmentLight, in display space.
         const EnvironmentEyeLight &E = *Lt.environment;
@@ -741,6 +760,15 @@ inline FragmentShader makePhongShader(const ex::MaterialDesc &m,
                             ? glsl::maxf(glsl::dot(N, halfway) / halfLength, 0.0f) : 0.0f;
       lit = lit + specCol * lc * (Lt.intensity * std::pow(ndh, expo) * atten);
     }
+    // §17.2.2.3 occlusion(): the summed light contributions, not the emissive
+    // term, are scaled towards the occlusionTexture's red by occlusionStrength.
+    if (tx.occlusion.bound())
+      lit = lit * glsl::mixf(1.0f,
+                             detail::sampleTexture(tx.occlusion, tx,
+                                                   ex::TextureRef::Slot::Occlusion, f)
+                                 .x,
+                             occlusionStrength);
+    lit = emissive + lit;
     // §17: fog is the final step, in the shader's output (display) space.
     lit = detail::applyFog(lit, f, fog);
     out = glsl::vec4(lit, alpha); // display space: no encode (ADR-0027).
@@ -752,7 +780,7 @@ inline FragmentShader makePhongShader(const ex::MaterialDesc &m,
 // positional (point/spot) lights, plus EnvironmentLight image-based light, as
 // the PoC. Two-sided, normal map, sRGB output.
 inline FragmentShader makePbrShader(const ex::MaterialDesc &m,
-                                    std::vector<EyeLight> lights, bool hasColors,
+                                    std::vector<EyeLight> lights, VertexColors colors,
                                     const FogParams &fog = {}) {
   const glsl::vec4 uBaseColor =
       glsl::vec4(m.physical.baseColor.r, m.physical.baseColor.g,
@@ -769,11 +797,13 @@ inline FragmentShader makePbrShader(const ex::MaterialDesc &m,
   return [=](const FragmentInput &f, glsl::vec4 &out) -> bool {
     // Each texture slot selects its mapped/authored/generated coordinates.
     glsl::vec4 baseCol = uBaseColor;
-    if (hasColors) {
+    if (colors.present) {
       baseCol.x = f.color.x;
       baseCol.y = f.color.y;
       baseCol.z = f.color.z;
     }
+    if (colors.alpha)
+      baseCol.w = f.color.w;
     if (!tx.baseStages.empty()) // §18.4.3 MultiTexture (one stage == old path).
       baseCol = detail::combineBaseStages(tx, baseCol, f, baseCol.xyz(),
                                           glsl::vec3(1.0f));
@@ -882,13 +912,13 @@ inline FragmentShader makePbrShader(const ex::MaterialDesc &m,
 // One material model -> its fragment shader (no two-sided wrapping).
 inline FragmentShader makeModelShader(const ex::MaterialDesc &m,
                                       const std::vector<EyeLight> &lights,
-                                      bool hasColors, bool forceUnlit,
+                                      VertexColors colors, bool forceUnlit,
                                       const FogParams &fog = {}) {
   if (forceUnlit || m.model == ex::MaterialModel::Unlit)
-    return makeUnlitShader(m, hasColors, fog);
+    return makeUnlitShader(m, colors, fog);
   if (m.model == ex::MaterialModel::Physical)
-    return makePbrShader(m, lights, hasColors, fog);
-  return makePhongShader(m, lights, hasColors, fog);
+    return makePbrShader(m, lights, colors, fog);
+  return makePhongShader(m, lights, colors, fog);
 }
 
 // Lines, points, and meshes without normals use Unlit regardless of material.
@@ -900,12 +930,12 @@ inline FragmentShader makeModelShader(const ex::MaterialDesc &m,
 // correctly.
 inline FragmentShader makeMaterialShader(const ex::MaterialDesc &m,
                                          const std::vector<EyeLight> &lights,
-                                         bool hasColors, bool forceUnlit,
+                                         VertexColors colors, bool forceUnlit,
                                          const FogParams &fog = {}) {
-  FragmentShader front = makeModelShader(m, lights, hasColors, forceUnlit, fog);
+  FragmentShader front = makeModelShader(m, lights, colors, forceUnlit, fog);
   if (m.backMaterial && m.backMaterialConstraintMet) {
     FragmentShader back =
-        makeModelShader(*m.backMaterial, lights, hasColors, forceUnlit, fog);
+        makeModelShader(*m.backMaterial, lights, colors, forceUnlit, fog);
     return [front, back](const FragmentInput &f, glsl::vec4 &out) -> bool {
       return f.frontFacing ? front(f, out) : back(f, out);
     };

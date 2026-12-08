@@ -6,9 +6,10 @@
 // deterministic Perlin noise and the generated-coordinate TextureTransform.
 //
 // Every texture the programs sample has its own mapping:
-// mapping k < 5 is the material slot on texture unit k (base colour, normal,
-// emissive, specular or metallic-roughness, occlusion); mapping 5 + i is
-// MultiTexture stage i. A mapping samples UV set uMapInfo.x (clamped to the
+// mapping k < kSlotMappings is a material slot (0 base colour, 1 normal,
+// 2 emissive, 3 specular or metallic-roughness, 4 occlusion, 5 Material
+// ambient, 6 Material shininess); mapping kSlotMappings + i is MultiTexture
+// stage i. A mapping samples UV set uMapInfo.x (clamped to the
 // last set, as cpu_raster does; the host repeats the last authored set into
 // the unused attributes) unless it has a generator. Generator modes are
 // TexCoordGenMode + 1 (0 = none):
@@ -24,7 +25,8 @@
 #define POC_MAX_STAGES 8
 #endif
 const int kMaxUvSets = 8;
-const int kMaxMappings = 5 + POC_MAX_STAGES;
+const int kSlotMappings = 7;
+const int kMaxMappings = kSlotMappings + POC_MAX_STAGES;
 
 in vec4 vUvPairs[kMaxUvSets / 2]; // UV sets 0..7, two per vector (transforms baked).
 
@@ -32,6 +34,7 @@ uniform ivec3 uMapInfo[kMaxMappings];  // (UV set, generator mode, parameter cou
 uniform vec3  uMapParamA[kMaxMappings]; // generator parameter[0..2].
 uniform vec3  uMapParamB[kMaxMappings]; // generator parameter[3..5].
 uniform mat3  uMapTransform[kMaxMappings]; // generated-coordinate TextureTransform.
+uniform ivec2 uMapClamp[kMaxMappings];  // 1: boundary mode CLAMP holds s or t in [0, 1].
 
 vec2 uvSet(int c) {
     c = clamp(c, 0, kMaxUvSets - 1);
@@ -148,7 +151,16 @@ vec3 envDirection(int k, vec3 posEye, vec3 normalEye) {
 // The coordinates mapping k samples.
 vec2 mapUv(int k, vec3 posEye, vec3 normalEye) {
     int mode = uMapInfo[k].y;
-    if (mode <= 0) return uvSet(uMapInfo[k].x);
-    vec3 t = uMapTransform[k] * vec3(generatedVec(k, mode, posEye, normalEye).xy, 1.0);
-    return t.xy / (t.z != 0.0 ? t.z : 1.0);
+    vec2 uv;
+    if (mode <= 0) {
+        uv = uvSet(uMapInfo[k].x);
+    } else {
+        vec3 t = uMapTransform[k] * vec3(generatedVec(k, mode, posEye, normalEye).xy, 1.0);
+        uv = t.xy / (t.z != 0.0 ? t.z : 1.0);
+    }
+    // Table 18.7 CLAMP: the texture wraps CLAMP_TO_BORDER, so an average at
+    // the held coordinate reaches half a texel into the border colour.
+    if (uMapClamp[k].x != 0) uv.x = clamp(uv.x, 0.0, 1.0);
+    if (uMapClamp[k].y != 0) uv.y = clamp(uv.y, 0.0, 1.0);
+    return uv;
 }

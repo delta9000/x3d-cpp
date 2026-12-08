@@ -267,7 +267,8 @@ def run_pixels(args, models: dict[str, type[px.PixelModel]], report: dict[str, d
             status = "ok  " if not differing else "FAIL"
             print(f"{status} {name}: {hits[px.PIXELS]} pixels checked ({hits[px.READING]} under "
                   f"a stated reading), {hits[px.OPEN]} left open by the clause, "
-                  f"{len(differing)} of {cases} cases differ")
+                  f"{len(differing)} of {cases} cases differ"
+                  + (f" beyond {px.TOLERANCE:g} steps" if px.TOLERANCE != px.EXACT else ""))
             if explains:
                 order = {rid: i for i, rid in enumerate(cls.rules)}
                 ranked = sorted(explains.items(), key=lambda kv: (-kv[1], order[kv[0]]))
@@ -505,6 +506,7 @@ def main() -> int:
     run.add_argument("--jobs", type=int, default=min(8, os.cpu_count() or 1))
     run.add_argument("--report")
     run.add_argument("--repro")
+    run.add_argument("--tolerance", type=float)
     run.set_defaults(fn=cmd_run)
     self_check = sub.add_parser("selfcheck")
     self_check.add_argument("--runner")
@@ -514,11 +516,17 @@ def main() -> int:
     self_check.add_argument("--seeds", type=int, default=20)
     self_check.add_argument("--first", type=int, default=0)
     self_check.add_argument("--batch", type=int, default=25)
+    self_check.add_argument("--tolerance", type=float)
     self_check.set_defaults(fn=cmd_selfcheck)
     rules = sub.add_parser("rules")
     rules.add_argument("--models")
     rules.set_defaults(fn=cmd_rules)
     args = ap.parse_args()
+    if getattr(args, "tolerance", None) is not None:
+        try:
+            px.set_tolerance(args.tolerance)
+        except ValueError as e:
+            ap.error(str(e))
     return args.fn(args)
 
 
