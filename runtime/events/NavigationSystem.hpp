@@ -582,7 +582,9 @@ private:
     if ((f != 0.0f || r != 0.0f || u != 0.0f) && speed > 0.0f) {
       SFVec3f fwd = vec3::normalize(rotateByQuat(q, SFVec3f{0,0,-1}));
       SFVec3f right = vec3::normalize(rotateByQuat(q, SFVec3f{1,0,0}));
-      const SFVec3f upDir = vec3::normalize(rotateByQuat(q, SFVec3f{0,1,0}));
+      // §23.3.1: up is +Y of the viewpoint's coordinate system; the view's
+      // pitch does not tilt it.
+      const SFVec3f upDir = up;
       if (walk) { // stay on the ground plane: drop the local-up component
         fwd = vec3::normalize(SFVec3f{fwd.x, 0.0f, fwd.z});
         right = vec3::normalize(SFVec3f{right.x, 0.0f, right.z});

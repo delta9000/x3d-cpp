@@ -46,11 +46,12 @@ In scenes counts the scenes that read or send the field. Notes name the errata a
 
 No open or deferred findings.
 
-??? note "Fixed and closed findings (19)"
+??? note "Fixed and closed findings (20)"
 
     - **AUD-ENV-3** [major/closed] (22.4.1, 22.4.3): DEF/USE sensor instances are evaluated through one transform path, not the union of all instances.
     - **ENV-06** [major/closed] (22.4.1, 22.4.3): Dynamic removal of an active sensor doesn't fire isActive FALSE/exitTime (no detach).
     - **ENV-07** [major/closed] (22.4.1): enabled FALSE→TRUE with the viewer already inside doesn't re-fire isActive/enterTime.
+    - **NAV-VIEW-READERS-LATE** [major/fixed] (22.4.1; 23.4.3): The view-dependent systems ran before SDK navigation in each tick, so a ProximitySensor saw a navigation move a tick late, and a move in the tick after another was lost: the first move's position\_changed was re-sent in the same timestamp with the second's value and the sensor's stored pose moved on.
     - **PROTO-EMPTY-OVERRIDE-WRITE** [major/fixed] (ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10): JSON and Classic writers retain explicit NULL and empty MFNode prototype overrides.
     - **PROTO-INSTANCE-IS-WRITE** [major/fixed] (ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8): All four writers retain IS mappings on nested prototype instances.
     - **ROUTE-IO-ALIAS** [major/fixed] (4.4.2.2, 4.4.8.2): Document ROUTEs using set\_zzz / zzz\_changed aliases of an inputOutput field were rejected.

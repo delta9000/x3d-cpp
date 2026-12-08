@@ -481,12 +481,27 @@ attachInteraction(Scene &scene, X3DExecutionContext &ctx, InteractionOptions opt
   };
   auto *nav = ctx.findSystem<NavigationSystem>();
   auto *anchors = ctx.findSystem<AnchorSystem>();
+  // With navigation, interaction runs ahead of the systems that read the
+  // viewer (LOD, Billboard and the environmental sensors), so a navigation
+  // move is seen in the timestamp it happens (§22.4.1, §23.4.3), not a tick
+  // late. Without it, pointing stays after them and picks this tick's LOD
+  // level. An interaction system an earlier call placed after them keeps
+  // navigation behind it, so the pointer is still offered to sensors first.
+  const System *viewReaders = nullptr;
+  if (options.navigation && !nav) {
+    auto *vds = ctx.findSystem<ViewDependentSystem>();
+    const auto *pointing = ctx.findSystem<PointingSensorSystem>();
+    const auto after = [&](const System *s) { return s && positionOf(s) > positionOf(vds); };
+    if (vds && !after(pointing) && !after(anchors)) viewReaders = vds;
+  }
 
   if (options.pointingSensors && !ctx.findSystem<PointingSensorSystem>()) {
     auto sensors = std::make_shared<PointingSensorSystem>();
     // Inventory once so scenes with no sensors skip the per-tick pick.
     detail::forEachNode(scene, [&](X3DNode *n) { sensors->attach(n, ctx); });
-    const System *next = anchors ? static_cast<System *>(anchors) : nav;
+    const System *next = anchors ? static_cast<System *>(anchors)
+                         : nav   ? static_cast<System *>(nav)
+                                 : viewReaders;
     systems.insert(positionOf(next), std::move(sensors));
   }
   if (options.anchors && !anchors) {
@@ -501,13 +516,13 @@ attachInteraction(Scene &scene, X3DExecutionContext &ctx, InteractionOptions opt
           return baseUrl;
         });
     detail::forEachNode(scene, [&](X3DNode *n) { system->attach(n, ctx); });
-    systems.insert(positionOf(nav), std::move(system));
+    systems.insert(positionOf(nav ? static_cast<System *>(nav) : viewReaders), std::move(system));
   }
   if (!options.navigation) return {};
   if (nav) return std::static_pointer_cast<NavigationSystem>(*positionOf(nav));
 
   auto system = std::make_shared<NavigationSystem>();
-  ctx.addSystem(system);
+  systems.insert(positionOf(viewReaders), system);
   return system;
 }
 

@@ -19,6 +19,7 @@ from tests.spec_models import (
     geospatial,
     interpolation,
     keys,
+    navigation,
     nurbs,
     pointing,
 )
@@ -96,7 +97,8 @@ def test_model_names_real_fields_and_clauses(name: str, node_fields) -> None:
 def test_every_model_is_registered_once() -> None:
     listed = [cls.__name__ for module in spec_models.MODULES for cls in module.MODELS]
     assert len(listed) == len(set(listed)) == len(MODELS)
-    nodes = [cls.node for cls in MODELS.values()]
+    # A navigation model tests the viewer, so it may share its node with another model.
+    nodes = [cls.node for cls in MODELS.values() if not cls.navigation]
     assert len(nodes) == len(set(nodes)), "two models for one node"
 
 
@@ -897,3 +899,25 @@ def test_geo_value_is_local_to_the_geo_origin_25_2_5() -> None:
     assert local.want.values == (tuple(xm.f32(g - o) for g, o in zip(gc, origin)),)
     assert local.want.accepts("SFVec3f", tuple(c + 1e-4 for c in local.want.values[0]))
     assert not local.want.accepts("SFVec3f", tuple(c + 0.5 for c in local.want.values[0]))
+
+
+def test_a_navigation_model_installs_navigation() -> None:
+    clock = fw.Clock(8, 0.0, 4)
+    m = instance(navigation.FlyNavigation)
+    assert "navigation" in fw.scenario_text(clock, [("N", m, m.sends)]).splitlines()
+    plain = instance(navigation.LodLevels)
+    assert "navigation" not in fw.scenario_text(clock, [("N", plain, plain.sends)]).splitlines()
+
+
+def test_fly_travel_and_type_list_23_4_4() -> None:
+    assert navigation.first_type(["fly", "HOVER_x", "NONE", "FLY"]) == "NONE"
+    assert navigation.first_type(["any"]) == "ANY"
+    m = instance(navigation.FlyNavigation)
+    m.types, m.speed, m.scale = ["FLY"], 2.0, 2.0
+    m.translation, m.rotation = (0.0, 0.0, 0.0), (0.0, 1.0, 0.0, 0.0)
+    m.position, m.orientation = (0.0, 0.0, 5.0), (0.0, 0.0, 1.0, 0.0)
+    p = m.predict([fw.act(2, "nav-move 1 0 0"), fw.act(4, "nav-move 0 0 0")])
+    moves = {k: o.want.values[0] for k, outs in p.events.items() for o in outs
+             if k and o.field == "P.position_changed" and o.presence == fw.MUST}
+    # 2 m/s, scaled by 2, for 1/16 s a tick: a quarter metre at ticks 2 and 3.
+    assert moves == {2: pytest.approx((0.0, 0.0, 9.75)), 3: pytest.approx((0.0, 0.0, 9.5))}

@@ -47,7 +47,7 @@ In scenes counts the scenes that read or send the field. Notes name the errata a
 
 No open or deferred findings.
 
-??? note "Fixed and closed findings (18)"
+??? note "Fixed and closed findings (20)"
 
     - **AUD-NAV-1** [major/closed] (23.3.1): A Viewpoint's dedicated NavigationInfo is not unbound when the Viewpoint is unbound.
     - **AUD-NAV-3** [major/closed] (23.4.4): EXPLORE navigation was unrecognized and fell back to EXAMINE: no Ctrl-drag zoom, Alt-drag pan or Shift-click point of rotation, and Shift did not override pointing-device sensors.
@@ -56,6 +56,7 @@ No open or deferred findings.
     - **BIND-NAVINFO-AT-READ** [major/fixed] (23.3.1; 7.2.2): The first viewpoint's navigationInfo was bound in the first tick's post-cascade hook, after that tick's events, not during the read: a set\_bind to another NavigationInfo in the first timestamp was undone, and the first tick sent isBound events no input caused.
     - **ENC-VRML97-WRITE** [major/fixed] (ISO/IEC 14772-1 §6 and Annex A): VRML97 export preserves representable scene data and reports omissions.
     - **JSON-EMPTY-NUMERIC-MF** [major/fixed] (ISO/IEC 19775-1, 5.1; ISO/IEC 19776-1, 5.1.2): JSON writer retains empty numeric multi-fields that differ from their node defaults.
+    - **NAV-VIEW-READERS-LATE** [major/fixed] (22.4.1; 23.4.3): The view-dependent systems ran before SDK navigation in each tick, so a ProximitySensor saw a navigation move a tick late, and a move in the tick after another was lost: the first move's position\_changed was re-sent in the same timestamp with the second's value and the sensor's stored pose moved on.
     - **PROTO-EMPTY-OVERRIDE-WRITE** [major/fixed] (ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10): JSON and Classic writers retain explicit NULL and empty MFNode prototype overrides.
     - **PROTO-INSTANCE-IS-WRITE** [major/fixed] (ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8): All four writers retain IS mappings on nested prototype instances.
     - **ROUTE-IO-ALIAS** [major/fixed] (4.4.2.2, 4.4.8.2): Document ROUTEs using set\_zzz / zzz\_changed aliases of an inputOutput field were rejected.
@@ -65,6 +66,7 @@ No open or deferred findings.
     - **BIND-NAVINFO-EVERY-TRANSITION** [minor/fixed] (23.3.1; 4.4.8.3): A viewpoint's navigationInfo got set\_bind only when the bound viewpoint of the navigation layer differed after a cascade, so a viewpoint bound and unbound within one timestamp passed neither event, and viewpoints of other layers passed none.
     - **EXTRACT-VISIBILITY-HINT-DELTA** [minor/fixed]: Optional RenderItem origin-distance visibility hints stayed stale after view, limit and placement changes.
     - **META-EXTENDED-ATTRIBUTES-WRITE** [minor/fixed] (ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2): JSON writer retains dir, lang, scheme, and http-equiv metadata attributes.
+    - **NAV-FLY-UP-VIEW-PITCH** [minor/fixed] (23.3.1): FLY up travel (setMove's third axis) went along the view's up vector, so a pitched view rose at a slant; 23.3.1 makes the up vector +Y of the viewpoint's coordinate system, untouched by its orientation.
     - **BIND-NAVINFO-PUSHED-DOWN** [low/closed · interpretation] (23.3.1): A viewpoint pushed down from the top by another viewpoint is unbound, so its navigationInfo receives set\_bind FALSE.
     - **BIND-TIME-EVERY-TRANSITION** [low/closed · interpretation] (23.3.1; 7.2.2): Every bindable node sends bindTime with each isBound event, including when it is pushed down from the top, and sends none when it leaves the stack from below the top.
 

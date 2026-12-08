@@ -89,8 +89,11 @@ and the totals count it. With `--requires` such a model fails the run.
   bodies and joints of a RigidBodyCollection. Case `i` of seed `s` is drawn from `Random("<Model>:<s>:<i>")`, so
   a seed names the same case on every machine.
 - Inputs are events sent to the node's fields, or runner actions (pointer,
-  button, key and viewer lines of `tools/scene_run.cpp`) made with
+  button, key, viewer and navigation lines of `tools/scene_run.cpp`) made with
   `act(tick, text)`. `{name}` in an action stands for the instance's DEF name.
+  A model with `navigation = True` has the runner install SDK navigation, so
+  that `nav-move F R U` and `nav-key N down|up` travel under the bound
+  NavigationInfo.
 - A model with `solo = True` acts on the whole scene, so each of its cases runs
   in a scene of its own, named `<Model>-<seed>-<i>`. Up to eight of those
   runner processes run at once.
@@ -262,7 +265,7 @@ Transform of their own.
 | `binding.py` | Viewpoint, OrthoViewpoint, GeoViewpoint and a viewpoint's `navigationInfo`; NavigationInfo; Background and TextureBackground; Fog: `set_bind`, `isBound`, `bindTime`. LayerBinding: two Layers of a LayerSet, each with two viewpoints and a Fog | §7.2.2, §23.3.1, §24.2.1, §35.2.3 |
 | `cascade.py` | EventCascade: random ROUTE networks, loops and repeated routes among BooleanFilter, BooleanToggle, BooleanTrigger, IntegerTrigger and TimeTrigger nodes; every order a cascade allows | §4.4.8.2 to §4.4.8.5 |
 | `scripting.py` | ScriptEvents: an ECMAScript Script's initialize(), prepareEvents(), input functions, eventsProcessed() and directOutput set and read on an IntegerTrigger | §29.2.3 to §29.2.6, §29.2.9 |
-| `navigation.py` | LodLevels: LOD `level_changed` for viewer poses in a moved, turned and scaled Transform, with fewer or more levels than ranges | §23.4.3 |
+| `navigation.py` | LodLevels: LOD `level_changed` for viewer poses in a moved, turned and scaled Transform, with fewer or more levels than ranges. FlyNavigation: travel by `nav-move` and `nav-key` under a NavigationInfo's type list and speed, from a Viewpoint in a moved, turned and scaled Transform, read from a ProximitySensor around the world | §22.4.1, §23.3.1, §23.4.3, §23.4.4 |
 | `core.py` | MetadataBoolean, MetadataDouble, MetadataFloat, MetadataInteger: `value` in a MetadataSet on a WorldInfo, set directly and by a ROUTE | §4.4.2.2, §7.2.4.3 |
 | `geospatial.py` | GeoPositionInterpolator in GD (either axis order, longitudes in -180..180 or 0..360), UTM (either order, both hemispheres), GC and WM frames, on all 23 ellipsoids, with and without a GeoOrigin in another frame: `geovalue_changed` and `value_changed` | §19.2.2, §19.3.1, §25.2.2 to §25.2.5, §25.3.6, §25.3.7 |
 
@@ -319,6 +322,9 @@ Transform of their own.
 | ScriptEvents | `prepare` | prepareEvents() runs once in every timestamp, from the first frame on |
 | LodLevels | `first`, `steady` | The level first shown is sent in the first frame; no `level_changed` while the level stays |
 | LodLevels | `too-few` | With fewer levels than ranges plus one, the last level is shown for the lower levels and `level_changed` gives its index |
+| FlyNavigation | `fly-axes` | Forward travel is along the view direction, right along the view's +X, up along the viewpoint coordinate system's +Y; keys 1 to 4 travel forward, back, left and right |
+| FlyNavigation | `held` | Every tick at which a move is held travels one tick's worth; the tick that releases it does not |
+| FlyNavigation | `entry` | The ProximitySensor around the world reports the viewer's pose in the first tick |
 | GeoPositionInterpolator | `initial` | Read before any input, `geovalue_changed` is `keyValue[0]` and `value_changed` its local coordinate |
 | GeoPositionInterpolator | `local-wm` | Web Mercator is the spherical pseudo-Mercator of EPSG:3857 on the WGS84 semi-major axis |
 | GeoPositionInterpolator | `ellipsoid` | A coordinate on another ellipsoid converts to geocentric with that ellipsoid's shape, with no datum shift |
@@ -353,6 +359,7 @@ Transform of their own.
 | EventCascade | The value of an event whose orders differ (open, `order`); whether an input that comes after its node's outputs have sent their events changes the node's state (open, `drop-state`: the runtime's BooleanToggle flips and shows the new value, its ROUTEs keep the first); type-mismatched routes; routes added or deleted at run time; PROTO interface fields |
 | ScriptEvents | `mustEvaluate` FALSE; Script outputs routed back into the script; shutdown(); `url` changes; Java scripts; two inputs whose orders give different values (open) |
 | LodLevels | An empty `range`; `forceTransitions` FALSE; distances within 10% of a range; nested LODs; viewer poses from a Viewpoint other than one at the origin |
+| FlyNavigation | What a move does under EXAMINE, LOOKAT, EXPLORE, WALK or ANY (open); two axes at once; drags (yaw and pitch); Collision and terrain following; transitions between viewpoints |
 | Metadata | MetadataString and MetadataSet values; `name` and `reference` |
 | GeoPositionInterpolator | `value_changed` under `rotateYUp` (open: the heading about +Y is not given); elevations above the WGS84 geoid; key values across the antimeridian or a UTM zone edge; points more than 2.5 degrees from the zone's central meridian; a UNIT statement for angles; `geoSystem` strings the clause does not list |
 

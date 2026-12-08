@@ -54,7 +54,9 @@ tracking; drag deltas depend on the current and previous screen positions.
 Set `SessionOptions::interaction.navigation` to install SDK navigation and get
 its handle from `session->navigation()`. Low-level hosts can select navigation
 through `attachInteraction`. With that wiring, navigation reads the pointer
-after pointing sensors and Anchors have had their chance to claim it. Hosts
+after pointing sensors and Anchors have had their chance to claim it, and the
+three run ahead of the view-dependent systems (LOD, Billboard, the
+environmental sensors), so a move is seen in the tick it happens. Hosts
 that own navigation can omit this system and still select either pointer
 system. See [SessionOptions](../runtime-session.md#behavior-and-input).
 
@@ -166,6 +168,8 @@ EXPLORE orbits like EXAMINE, with the modifiers selecting the other gestures:
   direction → yaw/pitch).
 - Held forward/back keys translate along the effective view direction,
   left/right keys strafe, all scaled by `NavigationInfo.speed * dt` (§23.4.4).
+  `setMove` up travel is along +Y of the viewpoint's coordinate system, which
+  the view's pitch does not tilt (§23.3.1).
   `setMove` adds to the keys; each axis is clamped to [-1, 1]. Zoom and pan
   add a one-off impulse of travel.
 - Speed of zero locks position.
