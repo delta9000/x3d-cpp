@@ -937,6 +937,14 @@ versioning is [SemVer](https://semver.org) with the 0.x caveats in
   `position_changed` was measured from `center`; it is now in the sensor's
   coordinate system, as ProximitySensor's is. The exit now sends the pose
   outputs that changed, and every entry sends both.
+- **Run-time RigidBody, collection and collider field changes reach the
+  engine (§37.4.10, §37.4.11).** These fields were read once when the
+  collection was built: a body made fixed kept falling, a disabled body kept
+  moving, mass, inertia, centre of mass, massDensityModel and geometry changes
+  were ignored, and a new gravity, solver setting or contact response never
+  reached Jolt. Each now applies from the next step. A body authored disabled
+  waits outside the simulation instead of being left out, so a joint on it no
+  longer pins its other body to the world.
 - **A disabled pointing sensor sends nothing (§20.4.4).** A sensor disabled
   while the pointer was over it sent `isOver` FALSE at the next pointer move
   or button change, while disabled. It now sends `isOver` FALSE in the tick

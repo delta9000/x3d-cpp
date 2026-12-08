@@ -173,7 +173,7 @@ Removing a RigidBody from a collection that stays removes it from the engine
 Joints are described under [Joints](#joints).
 
 Solver fields cross the seam only when different from their X3D defaults,
-leaving backend defaults intact otherwise.
+leaving backend defaults intact otherwise, and again whenever one changes.
 
 | RigidBodyCollection field | Jolt setting |
 |---|---|
@@ -183,6 +183,28 @@ leaving backend defaults intact otherwise.
 | `maxCorrectionSpeed` | Maximum penetration distance corrected per position step; on a soft contact, the most speed its spring separates bodies at |
 | `preferAccuracy` | Twice the velocity- and position-solver steps |
 | `constantForceMix` | See [Constraint force mixing](#constraint-force-mixing) |
+
+## Run-time field changes
+
+Before each step the system compares every body's and collection's fields with
+what the engine was built from, and sends what changed (§37.4.10, §37.4.11). A
+change made in a tick that takes no step applies at the next step.
+
+| Field changed | Engine call | Effect |
+|---|---|---|
+| RigidBody `useGlobalGravity` | `setGravityFactor` | Gravity factor 1 or 0 |
+| RigidBody `fixed`, `mass`, `inertia`, `centerOfMass`, `massDensityModel`, `geometry` | `rebuildBody` | Shape, mass properties and motion type replaced in place; handle, pose and joints stay; the body's origin stays put when its centre of mass moves. A body made fixed stops; a body made free starts from its velocity fields |
+| RigidBody `enabled` | `setBodyEnabled` | FALSE: the body leaves the simulation, holds its pose, posts nothing, and every joint on it holds nothing. TRUE: it returns at its position, orientation and velocity fields |
+| RigidBodyCollection `gravity` | `setGravity` | The world's gravity |
+| RigidBodyCollection `iterations`, `errorCorrection`, `contactSurfaceThickness`, `maxCorrectionSpeed`, `preferAccuracy` | `setSolverSettings` | The whole solver setting again; a field back at its default restores the engine's value |
+| CollisionCollection `appliedParameters`, `bounce`, `frictionCoefficients` | `setContactResponse` | The world's contact friction and restitution |
+
+A body authored with `enabled FALSE` is added to the engine and taken out of
+the simulation at once, so a joint on it holds nothing until it is enabled.
+`bodyCount()` counts the bodies in the simulation now, and `bodyState()` is
+empty for a disabled body. A rebuilt shape places each of the body's
+collidables at its authored offset, not at the world placement the step writes
+back to it (§37.3.1).
 
 ## Constraint force mixing
 
