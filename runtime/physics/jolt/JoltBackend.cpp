@@ -1143,9 +1143,10 @@ bool JoltBackend::rebuildBody(WorldHandle world, BodyHandle body, const ShapeDes
               EActivation::DontActivate);
   {
     BodyLockWrite lock(w.physics->GetBodyLockInterface(), id);
+    // Unchecked: a static body keeps the motion properties it was given.
     if (lock.Succeeded())
-      lock.GetBody().GetMotionProperties()->SetMassProperties(EAllowedDOFs::All,
-                                                              settings.GetMassProperties());
+      lock.GetBody().GetMotionPropertiesUnchecked()->SetMassProperties(
+          EAllowedDOFs::All, settings.GetMassProperties());
   }
   bi.SetObjectLayer(id, settings.mObjectLayer);
   if (!fixed && bi.IsAdded(id)) bi.ActivateBody(id);
