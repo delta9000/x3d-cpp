@@ -1,0 +1,30 @@
+title: A cycle that ends before stopTime gives the cycle end as the final time
+component: Time
+spec:
+  - "§8.4.1 TimeSensor"
+covers: [TimeSensor]
+run: {fps: 1, duration: 2}
+expect:
+  - field: Timer.isActive
+    at: 0
+    equals: true
+    why: "§8.2.4.3: now = 0 reaches startTime 0, so the sensor becomes active"
+  - field: Timer.time
+    at: 1
+    equals: 0.625
+    why: "§8.4.1: 'the final time event will be generated with a value of (startTime + N x cycleInterval) or stopTime (if stopTime > startTime), whichever value is less'. The cycle ends at 0.625 and stopTime is 0.75, both before the tick at 1"
+  - field: Timer.fraction_changed
+    at: 1
+    equals: 1
+    why: "§8.4.1: at startTime + N x cycleInterval, the end of a cycle, the value of fraction_changed is 1"
+  - field: Timer.elapsedTime
+    at: 1
+    equals: 0.625
+    why: "§8.2.4.2: elapsedTime is the time since the sensor was activated, and it ran from 0 to the end of its cycle at 0.625"
+  - field: Timer.isActive
+    at: 1
+    equals: false
+    why: "§8.2.4.3: with loop FALSE the sensor becomes inactive at the end of the cycle"
+  - event: Timer.isActive
+    count: 2
+    why: "§8.2.4.3: isActive is sent when the node becomes active and when it becomes inactive, and at no other time"

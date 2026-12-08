@@ -2,7 +2,7 @@
 title: Interpolators
 summary: Linear and spline interpolator systems for animating field values driven by TimeSensor fractions.
 tags: [subsystem, interpolators, animation, spline, linear]
-updated: 2026-12-03
+updated: 2026-12-08
 related:
   - ../../explanation/architecture.md
   - system-time.md
@@ -131,7 +131,7 @@ float easeInEaseOut(const MFFloat &key, const std::vector<SFVec2f> &eieo,
 
 - NURBS interpolators (§27.4.6, §27.4.8, §27.4.10): `NurbsInterpolatorSystem.hpp` reads their coordinate-node control points and reuses the evaluator in `runtime/extract/NurbsEval.hpp`. A curve fraction is the knot parameter itself (§27.4.7: the knot vector plays the role of `key`), clamped to the valid domain `[knot[order-1], knot[n]]`; with knots `-2 0 2 4 6`, fraction 1 is halfway along the first span and 3 is valid. Surface `SFVec2f` fractions are the u and v parameters, clamped the same way. Invalid or degenerate definitions emit no output. Orientation maps local +Z to the increasing-parameter curve tangent.
 
-- EaseInEaseOut (§19.4.4): the ten-step algorithm; the eased local fraction is remapped to the global key domain so the output is directly usable as a downstream interpolator's `set_fraction`.
+- EaseInEaseOut (§19.4.4): the ten-step algorithm; the eased local fraction is remapped to the global key domain so the output is directly usable as a downstream interpolator's `set_fraction` (finding `INTERP-EASE-DOMAIN`).
 
 ## Related
 

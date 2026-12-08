@@ -64,6 +64,7 @@ Work on x3d-cpp:
 - [Verify a change](how-to/verify-a-change.md)
 - [Regenerate the golden bindings](how-to/regenerate-goldens.md)
 - [Add a scene to the suite](how-to/add-a-scene-to-the-suite.md)
+- [Add a spec model](how-to/add-a-spec-model.md)
 - [Add a CLI command](how-to/add-a-cli-command.md)
 - [Audit a requirement](how-to/audit-a-requirement.md)
 - [Report a bug with a scene](how-to/report-a-bug.md)
@@ -99,6 +100,7 @@ Working on x3d-cpp:
 | [Build and mise tasks](reference/build-and-tasks.md) | Presets, targets, options and tooling |
 | [Gate system](reference/gates.md) | What each verification gate checks |
 | [Scene suite](reference/scene-suite.md) | End-to-end behaviour scenes, their assertion format and checks |
+| [Spec models](reference/spec-models.md) | Executable clause readings checked against the runtime over generated inputs |
 | [Source map](reference/source-map.md) | Where to look for an answer, and each subsystem's code |
 | [X3D 4.0 requirements audit](reference/x3d4-requirements-audit.md) | Normative obligations and host acceptance scope |
 | [Documentation conventions](reference/doc-conventions.md) | Where pages go and how they are written |

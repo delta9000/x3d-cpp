@@ -2,9 +2,10 @@
 title: Scene suite
 summary: The end-to-end behaviour scenes under tests/scenes, their expectation format, the runner output, and the checks that gate them.
 tags: [reference, testing, conformance, scene-suite]
-updated: 2026-12-03
+updated: 2026-12-08
 related:
   - gates.md
+  - spec-models.md
   - subsystems/event-cascade.md
   - subsystems/extract.md
   - ../how-to/add-a-scene-to-the-suite.md

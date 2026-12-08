@@ -2,9 +2,10 @@
 title: Gate system
 summary: What the verification gates check and where their definitions live.
 tags: [reference, gates]
-updated: 2026-12-06
+updated: 2026-12-08
 related:
   - scene-suite.md
+  - spec-models.md
 ---
 
 # Gate system
@@ -117,6 +118,23 @@ registrations; it does not prove that an optional target is configured locally.
 - `tests/test_scene_suite.py` lints every expectation file without a build.
 - The suite covers the nodes its scenes name; `scene_suite.py coverage` lists
   the rest. See [Scene suite](scene-suite.md).
+
+## Spec models
+
+- `mise run models` builds `x3d_scene_run` and runs `scripts/spec_oracle.py`
+  `run` and `selfcheck` over the models in `tests/spec_models/`. CTest
+  registers them as `x3d_spec_models` and `x3d_spec_models_selfcheck` under the
+  `behavior` label.
+- `run` fails when the runtime differs from a prediction on any generated
+  case: a wrong value, a missing event, or an event the model gives no cause
+  for.
+- `selfcheck` fails on a rule whose falsified predictions still pass, and on a
+  rule no generated case reaches.
+- `tests/test_spec_models.py` checks, without a build, that each model names
+  real fields and clauses, generates the same cases for a seed, and reproduces
+  values worked out by hand from the clause formulas.
+- The models cover the nodes listed in [Spec models](spec-models.md), driven by
+  direct input events. Outcomes a clause leaves undefined are not compared.
 
 ## Consumer and authoring checks
 

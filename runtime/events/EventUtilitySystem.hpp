@@ -163,19 +163,15 @@ private:
   std::unordered_set<const X3DNode *> scheduled_, listened_;
 };
 
-/// §30.2.4 stepwise selection index: largest i with key[i] <= t (boundary-clamped),
-/// then walk back over equal keys so the lowest index of a duplicated key wins
-/// ("first definition wins"). not interpolated.
+/// §30.2.4 stepwise selection index: largest i with key[i] <= t (boundary-clamped).
+/// A fraction exactly on a repeated key takes the lowest index of that key
+/// ("first definition wins"). Not interpolated.
 inline std::size_t sequencerStepIndex(const MFFloat &key, float t) {
   const std::size_t n = key.size();
   if (n == 0) return 0;
   if (t <= key.front()) return 0;
-  if (t >= key.back()) {
-    // §30.2.4: the first value at a repeated final key wins.
-    std::size_t i = n - 1;
-    while (i > 0 && key[i - 1] == key[i]) --i;
-    return i;
-  }
+  // §30.2.4: v[n-1] for a fraction past the last key, repeated or not.
+  if (t > key.back()) return n - 1;
   std::size_t i = 0;
   for (std::size_t k = 0; k < n; ++k)
     if (key[k] <= t) i = k;

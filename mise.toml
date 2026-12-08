@@ -305,6 +305,15 @@ uv run python scripts/scene_suite.py check --runner build/x3d_scene_run "$@"
 uv run python scripts/scene_suite.py mutate --runner build/x3d_scene_run
 """
 
+[tasks.models]
+description = "Spec models: build x3d_scene_run, check generated cases against the executable clause readings under tests/spec_models, then falsify each rule. Pass run options after `--`, for example --seeds 500 or --models TimeSensor."
+run = """
+cmake --preset dev
+cmake --build --preset dev --target x3d_scene_run
+uv run python scripts/spec_oracle.py run --runner build/x3d_scene_run "$@"
+uv run python scripts/spec_oracle.py selfcheck --runner build/x3d_scene_run
+"""
+
 [tasks.corpus]
 description = "Sweep a corpus directory through parse, extract, and tick. Defaults to .x3d-corpus; override with X3D_CORPUS_DIR or a path argument."
 run = """

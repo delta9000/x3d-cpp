@@ -1963,6 +1963,7 @@
         "SEQ-5",
         "SEQ-7",
         "SEQ-8",
+        "SEQ-PAST-REPEATED-LAST-KEY",
         "TRIG-1",
         "TRIG-2",
         "TRIG-3",
@@ -2073,7 +2074,8 @@
             "SEQ-4",
             "SEQ-5",
             "SEQ-7",
-            "SEQ-8"
+            "SEQ-8",
+            "SEQ-PAST-REPEATED-LAST-KEY"
           ],
           "geometry": false,
           "interfaces": [
@@ -2218,12 +2220,14 @@
             "set_fraction": [
               "EventUtilities/events-under-inactive-switch",
               "EventUtilities/fraction-outside-keys-and-duplicate-keys",
+              "EventUtilities/fraction-past-repeated-last-key",
               "EventUtilities/integer-sequencer",
               "EventUtilities/one-event-per-key-interval"
             ],
             "value_changed": [
               "EventUtilities/events-under-inactive-switch",
               "EventUtilities/fraction-outside-keys-and-duplicate-keys",
+              "EventUtilities/fraction-past-repeated-last-key",
               "EventUtilities/integer-sequencer",
               "EventUtilities/one-event-per-key-interval",
               "EventUtilities/single-entry-wrap-emits-again"
@@ -2244,7 +2248,8 @@
             "SEQ-4",
             "SEQ-5",
             "SEQ-7",
-            "SEQ-8"
+            "SEQ-8",
+            "SEQ-PAST-REPEATED-LAST-KEY"
           ],
           "geometry": false,
           "interfaces": [
@@ -2263,6 +2268,7 @@
           "scenes": [
             "EventUtilities/events-under-inactive-switch",
             "EventUtilities/fraction-outside-keys-and-duplicate-keys",
+            "EventUtilities/fraction-past-repeated-last-key",
             "EventUtilities/integer-sequencer",
             "EventUtilities/one-event-per-key-interval",
             "EventUtilities/single-entry-wrap-emits-again"
@@ -5363,6 +5369,7 @@
         "INTERP-01",
         "INTERP-02",
         "INTERP-03",
+        "INTERP-EASE-DOMAIN",
         "JSON-STATEMENT-PLACEMENT",
         "LIFE-STRUCTURAL-DETACH",
         "PIV-1",
@@ -5513,7 +5520,7 @@
         {
           "behaves": "yes",
           "behavioral": true,
-          "clause": "19.2.4, 19.4.10-13; 4.4.2.2, 4.4.8.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8; ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10; 4.4.3, 4.4.8.2",
+          "clause": "19.2.4, 19.4.10-13; 4.4.2.2, 4.4.8.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8; ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10; 4.4.3, 4.4.8.2; 19.4.4",
           "exists": true,
           "extracts": "n/a",
           "field_count": 5,
@@ -5534,6 +5541,7 @@
           },
           "findings": [
             "INTERP-01",
+            "INTERP-EASE-DOMAIN",
             "META-EXTENDED-ATTRIBUTES-WRITE",
             "PROTO-EMPTY-OVERRIDE-WRITE",
             "PROTO-INSTANCE-IS-WRITE",
@@ -5773,7 +5781,8 @@
               "Interpolation/discontinuity-sided-limits",
               "Interpolation/empty-keys-rearm",
               "Interpolation/hidden-fraction-cascade",
-              "Interpolation/scalar-interpolator"
+              "Interpolation/scalar-interpolator",
+              "Time/run-over-before-read-sends-nothing"
             ]
           },
           "findings": [
@@ -12207,6 +12216,7 @@
             "ROUTE-LOST-ON-REMOVAL",
             "SND-CLIP-LOAD",
             "TDN-5",
+            "TIME-RUN-OVER-AT-READ",
             "URL-AUTOREFRESH"
           ],
           "geometry": false,
@@ -12328,7 +12338,7 @@
         {
           "behaves": "yes",
           "behavioral": true,
-          "clause": "16.4.5, 16.4.20, 16.4.14; 4.4.2.2, 4.4.8.2; B.6 Table B.4; F.6 Table F.4; 9.2.1; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8; ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10; 4.4.3, 4.4.8.2; 16.4; 9.3.2",
+          "clause": "16.4.5, 16.4.20, 16.4.14; 4.4.2.2, 4.4.8.2; B.6 Table B.4; F.6 Table F.4; 9.2.1; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8; ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10; 4.4.3, 4.4.8.2; 8.2.4.3; 16.4; 9.3.2",
           "exists": true,
           "extracts": "n/a",
           "field_count": 30,
@@ -12355,6 +12365,7 @@
             "ROUTE-LOST-ON-REMOVAL",
             "SND-4",
             "SND-SOURCE-CHANNEL-MODE",
+            "TIME-RUN-OVER-AT-READ",
             "URL-AUTOREFRESH"
           ],
           "geometry": false,
@@ -13733,6 +13744,7 @@
             "ROUTE-IO-ALIAS",
             "ROUTE-LOST-ON-REMOVAL",
             "TDN-5",
+            "TIME-RUN-OVER-AT-READ",
             "URL-AUTOREFRESH",
             "V41-TEXTURE-OUTPUTS",
             "VIS-MOVIE-DECODE"
@@ -14641,9 +14653,14 @@
         "TDN-6",
         "TDN-7",
         "TDN-8",
+        "TIME-CYCLE-END-BEFORE-STOP",
+        "TIME-ELAPSED-ORIGIN",
+        "TIME-ENABLE-DECIDES-AFRESH",
+        "TIME-FINAL-FRACTION-LATER-CYCLE",
         "TIME-NONLOOP-FRACTION",
         "TIME-ORIGIN-1",
         "TIME-OUTPUT-ONCE",
+        "TIME-RUN-OVER-AT-READ",
         "TIMESENSOR-CYCLE-INDEX-OVERFLOW",
         "V41-TIMESENSOR-CYCLE-OUTPUTS"
       ],
@@ -14655,7 +14672,7 @@
         {
           "behaves": "yes",
           "behavioral": true,
-          "clause": "ISO/IEC 19775-1 \u00a74.4.3, \u00a710.2.1; 8.2.4.4; 8.2.4.3; 8.2.4.3, 8.4.1; 8.4.1; 8.4.1, 8.2.4.4; 8.2.1; ISO/IEC 19776-1 5.5, 5.6, 5.8; ISO/IEC 19776-2 5.5, 5.6, 5.8, A.4; 4.4.2.2, 4.4.8.2; 8.2.2, 8.2.4.4; ISO/IEC 19776-5 Annex A; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8; ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10; ISO/IEC 19775-1 4.4.8.2; ISO/IEC 19775-1 v4.1 CD 8.4.1 TimeSensor (Mantis 1551); 4.4.3, 4.4.8.2; 4.4.8.3; 8.4.1; 8.2.4.3; 8.4.1",
+          "clause": "ISO/IEC 19775-1 \u00a74.4.3, \u00a710.2.1; 8.2.4.4; 8.2.4.3; 8.2.4.3, 8.4.1; 8.4.1; 8.4.1, 8.2.4.4; 8.2.1; ISO/IEC 19776-1 5.5, 5.6, 5.8; ISO/IEC 19776-2 5.5, 5.6, 5.8, A.4; 4.4.2.2, 4.4.8.2; 8.2.2, 8.2.4.4; ISO/IEC 19776-5 Annex A; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8; ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10; ISO/IEC 19775-1 4.4.8.2; ISO/IEC 19775-1 v4.1 CD 8.4.1 TimeSensor (Mantis 1551); 4.4.3, 4.4.8.2; 4.4.8.3; 8.4.1; 8.2.4.3; 8.4.1; 8.4.1; 8.2.4.3; 8.2.4.2",
           "exists": true,
           "extracts": "n/a",
           "field_count": 18,
@@ -14667,10 +14684,12 @@
               "Navigation/inactive-detail-still-routes-events",
               "Time/cancel-cycle-end-stop",
               "Time/routed-cycle-restarts",
+              "Time/run-over-before-read-sends-nothing",
               "Time/timesensor-loop",
               "Time/timesensor-single-cycle"
             ],
             "elapsedTime": [
+              "Time/cycle-end-before-stop-time-in-one-tick",
               "Time/routed-cycle-restarts",
               "Time/stop-before-same-timestamp-restart",
               "Time/timesensor-pause-resume",
@@ -14678,14 +14697,18 @@
             ],
             "enabled": [
               "Navigation/inactive-detail-still-routes-events",
-              "Time/disable-final-output-order"
+              "Time/disable-final-output-order",
+              "Time/disable-in-a-later-cycle-keeps-the-fraction"
             ],
             "fraction_changed": [
               "Time/between-tick-termination-keeps-exact-end-time",
+              "Time/cycle-end-before-stop-time-in-one-tick",
               "Time/disable-final-output-order",
+              "Time/disable-in-a-later-cycle-keeps-the-fraction",
               "Time/equal-pause-and-resume-times-do-not-transition",
               "Time/ignored-edits-and-past-stop",
               "Time/negative-epoch-clocks-share-phase",
+              "Time/run-over-before-read-sends-nothing",
               "Time/timesensor-loop",
               "Time/timesensor-pause-resume",
               "Time/timesensor-single-cycle"
@@ -14693,9 +14716,12 @@
             "isActive": [
               "Time/between-tick-termination-keeps-exact-end-time",
               "Time/cancel-cycle-end-stop",
+              "Time/cycle-end-before-stop-time-in-one-tick",
               "Time/disable-final-output-order",
+              "Time/disable-in-a-later-cycle-keeps-the-fraction",
               "Time/ignored-edits-and-past-stop",
               "Time/negative-epoch-clocks-share-phase",
+              "Time/run-over-before-read-sends-nothing",
               "Time/stop-before-same-timestamp-restart",
               "Time/timesensor-loop",
               "Time/timesensor-pause-resume",
@@ -14706,7 +14732,8 @@
               "Time/timesensor-pause-resume"
             ],
             "loop": [
-              "Time/cancel-cycle-end-stop"
+              "Time/cancel-cycle-end-stop",
+              "Time/disable-in-a-later-cycle-keeps-the-fraction"
             ],
             "pauseTime": [
               "Time/equal-pause-and-resume-times-do-not-transition"
@@ -14730,9 +14757,12 @@
             ],
             "time": [
               "Time/between-tick-termination-keeps-exact-end-time",
+              "Time/cycle-end-before-stop-time-in-one-tick",
               "Time/disable-final-output-order",
+              "Time/disable-in-a-later-cycle-keeps-the-fraction",
               "Time/ignored-edits-and-past-stop",
               "Time/negative-epoch-clocks-share-phase",
+              "Time/run-over-before-read-sends-nothing",
               "Time/timesensor-pause-resume",
               "Time/timesensor-single-cycle"
             ]
@@ -14760,9 +14790,14 @@
             "TDN-6",
             "TDN-7",
             "TDN-8",
+            "TIME-CYCLE-END-BEFORE-STOP",
+            "TIME-ELAPSED-ORIGIN",
+            "TIME-ENABLE-DECIDES-AFRESH",
+            "TIME-FINAL-FRACTION-LATER-CYCLE",
             "TIME-NONLOOP-FRACTION",
             "TIME-ORIGIN-1",
             "TIME-OUTPUT-ONCE",
+            "TIME-RUN-OVER-AT-READ",
             "TIMESENSOR-CYCLE-INDEX-OVERFLOW",
             "V41-TIMESENSOR-CYCLE-OUTPUTS",
             "VALIDATE-ROUTES"
@@ -14786,11 +14821,14 @@
           "scenes": [
             "Time/between-tick-termination-keeps-exact-end-time",
             "Time/cancel-cycle-end-stop",
+            "Time/cycle-end-before-stop-time-in-one-tick",
             "Time/disable-final-output-order",
+            "Time/disable-in-a-later-cycle-keeps-the-fraction",
             "Time/equal-pause-and-resume-times-do-not-transition",
             "Time/ignored-edits-and-past-stop",
             "Time/negative-epoch-clocks-share-phase",
             "Time/routed-cycle-restarts",
+            "Time/run-over-before-read-sends-nothing",
             "Time/stop-before-same-timestamp-restart",
             "Time/timesensor-loop",
             "Time/timesensor-pause-resume",
@@ -19060,7 +19098,7 @@
         "IntegerSequencer",
         "BooleanSequencer"
       ],
-      "note": "The final-key clamp walks backward over equal final keys, including for fractions beyond the key range. Regression: integer_sequencer_duplicate_last_key_uses_first_value.",
+      "note": "A fraction equal to a repeated last key takes the first value given for it. Fractions past that key: SEQ-PAST-REPEATED-LAST-KEY. Regression: event_utility_test.cpp duplicate last key.",
       "severity": "minor",
       "status": "closed",
       "summary": "With a duplicated final key, the sequencer returns the last keyValue instead of the first."
@@ -21367,6 +21405,119 @@
       "summary": "A TimeSensor that received set_loop FALSE in its second or later cycle reported fraction_changed 1 for the rest of that cycle instead of the cycle fraction."
     },
     {
+      "clause": "8.2.4.3",
+      "component": "Time",
+      "id": "TIME-RUN-OVER-AT-READ",
+      "interfaces": [
+        "X3DTimeDependentNode"
+      ],
+      "nodes": [
+        "TimeSensor",
+        "AudioClip",
+        "MovieTexture",
+        "BufferAudioSource"
+      ],
+      "note": "X3DTimeDependentSystem marks a node it has not yet evaluated while enabled. Such a node whose one cycle is already over sends no events and counts as completed for that startTime; the same holds for a node added later and for one enabled at run time. A media node is covered when its duration is known at that evaluation; with an unknown duration it starts and ends once the duration arrives. Scenes at time 0 never showed it, because startTime 0 is then not in the past. Found by the TimeSensor spec model at start times of 86400 s and above. Tests: tests/scenes/Time/run-over-before-read-sends-nothing, spec model rule dead-at-load.",
+      "severity": "major",
+      "status": "fixed",
+      "summary": "A non-looping node whose cycle had ended before the scene was read still ran at load: isActive TRUE and FALSE, cycleTime, time and fraction_changed 1 in the first tick, so with a wall-clock time base every default TimeSensor fired and snapped its routed animation to the end."
+    },
+    {
+      "clause": "8.4.1",
+      "component": "Time",
+      "id": "TIME-FINAL-FRACTION-LATER-CYCLE",
+      "interfaces": [
+        "X3DTimeDependentNode"
+      ],
+      "nodes": [
+        "TimeSensor"
+      ],
+      "note": "TIME-NONLOOP-FRACTION fixed the continuous path; the final outputs of a stop or disable now wrap the fraction the same way once a later cycle has begun. Tests: tests/scenes/Time/disable-in-a-later-cycle-keeps-the-fraction, spec model rules disable and stop.",
+      "severity": "minor",
+      "status": "fixed",
+      "summary": "A TimeSensor disabled or stopped in its second or later cycle after set_loop FALSE sent a final fraction_changed of 1 instead of the cycle fraction."
+    },
+    {
+      "clause": "8.4.1",
+      "component": "Time",
+      "id": "TIME-CYCLE-END-BEFORE-STOP",
+      "interfaces": [
+        "X3DTimeDependentNode"
+      ],
+      "nodes": [
+        "TimeSensor"
+      ],
+      "note": "8.4.1 gives the final time as the end of the cycle or stopTime, whichever is less. A node whose cycle ends before the stopTime reached in the same tick now completes at the cycle end. Tests: tests/scenes/Time/cycle-end-before-stop-time-in-one-tick, spec model rule cycle-end.",
+      "severity": "minor",
+      "status": "fixed",
+      "summary": "When a non-looping cycle end and a later stopTime both fell between two ticks, the final time and elapsedTime were those of stopTime, not of the cycle end."
+    },
+    {
+      "clause": "8.4.1; 8.2.4.3",
+      "component": "Time",
+      "fields": [
+        "TimeSensor.enabled"
+      ],
+      "id": "TIME-ENABLE-DECIDES-AFRESH",
+      "interfaces": [
+        "X3DTimeDependentNode"
+      ],
+      "kind": "interpretation",
+      "nodes": [
+        "TimeSensor"
+      ],
+      "note": "8.4.1 says a disabled TimeSensor still stores input events and that enabling starts it when the conditions hold; it does not say whether a run that completed before the node was disabled still counts. The runtime forgets the completed run on enabling: a node whose loop was set TRUE or whose stopTime was cleared while disabled becomes active, and one whose single cycle is over sends nothing (TIME-RUN-OVER-AT-READ). Spec model rule enable.",
+      "severity": "low",
+      "status": "closed",
+      "summary": "Enabling a time-dependent node decides whether it is active from its fields as they are then, as reading it from a file does."
+    },
+    {
+      "clause": "8.2.4.2",
+      "component": "Time",
+      "id": "TIME-ELAPSED-ORIGIN",
+      "interfaces": [
+        "X3DTimeDependentNode"
+      ],
+      "kind": "interpretation",
+      "nodes": [
+        "TimeSensor"
+      ],
+      "note": "8.2.4.2 defines elapsedTime as the time since the node \"was activated and running\" and does not say whether activation is startTime or the tick that first evaluated the node. The runtime uses startTime less paused time, the origin fraction_changed and cycleTime use, so a looping sensor with startTime 0 read at time T reports T. The spec model accepts either origin (rule elapsed).",
+      "severity": "low",
+      "status": "closed",
+      "summary": "elapsedTime counts from startTime, also for a node that is already running when it is read."
+    },
+    {
+      "clause": "30.2.4",
+      "component": "EventUtilities",
+      "id": "SEQ-PAST-REPEATED-LAST-KEY",
+      "kind": "interpretation",
+      "nodes": [
+        "IntegerSequencer",
+        "BooleanSequencer"
+      ],
+      "note": "30.2.4 defines f(t) = v(n-1) for t >= t(n-1) and also notes that only the first value given for a repeated key is used. AUD-SEQ-1 applied the note to every fraction at or past a repeated last key, which left an interior repeated key and a final one behaving differently: past an interior repeated key the runtime already selected the last value given for it. The runtime now reads the note as covering a fraction equal to the key, at any position, and follows the formula past the last key. Tests: tests/scenes/EventUtilities/fraction-past-repeated-last-key, event_utility_test.cpp duplicate last key, spec model rule past-last-repeated.",
+      "severity": "low",
+      "status": "closed",
+      "summary": "A fraction past a repeated last key selects the last key value; a fraction equal to a repeated key selects the first value given for it."
+    },
+    {
+      "clause": "19.4.4",
+      "component": "Interpolation",
+      "fields": [
+        "EaseInEaseOut.modifiedFraction_changed"
+      ],
+      "id": "INTERP-EASE-DOMAIN",
+      "kind": "interpretation",
+      "nodes": [
+        "EaseInEaseOut"
+      ],
+      "note": "The ten steps of 19.4.4 compute the eased value of u, the proportion of the way from key[i] to key[i+1], and set modifiedFraction_changed to it. Read literally the output runs from 0 to 1 within every key interval and jumps back at each interior key. The runtime sends key[i] + eased * (key[i+1] - key[i]), which equals the literal value for keys 0 and 1 and is continuous across interior keys, so it can drive an interpolator with the same keys. Spec model rule domain.",
+      "severity": "low",
+      "status": "closed",
+      "summary": "modifiedFraction_changed is the eased fraction mapped back onto its key interval, not the eased local fraction."
+    },
+    {
       "clause": "16.4",
       "component": "Sound",
       "fields": [
@@ -22223,10 +22374,10 @@
     ]
   },
   "summary": {
-    "closed_count": 479,
+    "closed_count": 486,
     "component_count": 37,
     "deferred_count": 0,
-    "finding_count": 481,
+    "finding_count": 488,
     "inert_behavioral_nodes": [],
     "open_by_severity": {
       "major": 1,

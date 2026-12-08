@@ -1,0 +1,14 @@
+{
+  "routes": {"bound": 0, "rejected": 0},
+  "ticks": [
+    {"t": 0.0, "changes": [["Timer.isActive", "true"]], "delta": [0, 0, 0, 0, 0, 0]},
+    {"t": 0.5, "changes": [["Timer.elapsedTime", "0.5"], ["Timer.fraction_changed", "0.25"], ["Timer.time", "0.5"]], "delta": [0, 0, 0, 0, 0, 0]},
+    {"t": 1.0, "changes": [["Timer.elapsedTime", "1"], ["Timer.fraction_changed", "0.5"], ["Timer.time", "1"]], "delta": [0, 0, 0, 0, 0, 0]},
+    {"t": 1.5, "changes": [["Timer.elapsedTime", "1.5"], ["Timer.fraction_changed", "0.75"], ["Timer.time", "1.5"]], "delta": [0, 0, 0, 0, 0, 0]},
+    {"t": 2.0, "changes": [["Timer.cycleComplete", "true"], ["Timer.cycleCompleteTime", "2"], ["Timer.cycleCount", "1"], ["Timer.cycleTime", "2"], ["Timer.elapsedTime", "2"], ["Timer.fraction_changed", "1"], ["Timer.time", "2"]], "delta": [0, 0, 0, 0, 0, 0]},
+    {"t": 2.5, "changes": [["Timer.elapsedTime", "2.5"], ["Timer.fraction_changed", "0.25"], ["Timer.loop", "false"], ["Timer.time", "2.5"]], "delta": [0, 0, 0, 0, 0, 0]},
+    {"t": 3.0, "changes": [["Timer.elapsedTime", "3"], ["Timer.fraction_changed", "0.5"], ["Timer.time", "3"]], "delta": [0, 0, 0, 0, 0, 0]},
+    {"t": 3.5, "changes": [["Timer.elapsedTime", "3.5"], ["Timer.enabled", "false"], ["Timer.fraction_changed", "0.75"], ["Timer.isActive", "false"], ["Timer.time", "3.5"]], "delta": [0, 0, 0, 0, 0, 0]}
+  ],
+  "feeds": []
+}

@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE X3D PUBLIC "ISO//Web3D//DTD X3D 4.0//EN" "https://www.web3d.org/specifications/x3d-4.0.dtd">
+<X3D profile="Immersive" version="4.0">
+  <head>
+    <meta name="description" content="TimeSensors whose run ended before the scene was read, beside one that is still looping."/>
+  </head>
+  <Scene>
+    <TimeSensor DEF="Finished" startTime="5" cycleInterval="2"/>
+    <TimeSensor DEF="Stopped" startTime="5" stopTime="9" cycleInterval="2" loop="true"/>
+    <TimeSensor DEF="Looping" startTime="5" cycleInterval="2" loop="true"/>
+    <ScalarInterpolator DEF="Ramp" key="0 1" keyValue="0 10"/>
+    <ROUTE fromNode="Finished" fromField="fraction_changed" toNode="Ramp" toField="set_fraction"/>
+  </Scene>
+</X3D>

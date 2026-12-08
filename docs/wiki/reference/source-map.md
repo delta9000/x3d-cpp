@@ -80,6 +80,7 @@ The old dated specs and plans are at
 | [x3drc-server](subsystems/x3drc-server.md) | `adapters/x3drc/`, `cmake/x3d/x3drc.cmake` |
 | [conformance-infra](subsystems/conformance-infra.md) | `scripts/conformance_view.py`, `src/x3d_cpp_gen/conformance/`, `docs/conformance/`, `tools/corpus_sweep.cpp` |
 | [Scene suite](scene-suite.md) | `tests/scenes/`, `tools/scene_run.cpp`, `scripts/scene_suite.py` |
+| [Spec models](spec-models.md) | `tests/spec_models/`, `scripts/spec_oracle.py` |
 | [physics](subsystems/physics.md) | `runtime/physics/` |
 | [sound](subsystems/sound.md) | `runtime/sound/` |
 | [materials](subsystems/materials.md) | `runtime/extract/MaterialSystem.hpp`, `runtime/extract/RenderItem.hpp` |

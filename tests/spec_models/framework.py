@@ -1,0 +1,586 @@
+"""Spec models: an executable reading of a node's clause, and the harness that
+checks the runtime against it over generated inputs.
+
+A model owns one node. It draws a random configuration and a random input
+script, and predicts every event the node sends and every value it stores,
+tick by tick, from the clause text alone. The harness puts many instances in
+one scene, runs it in x3d_scene_run, and compares. A prediction names the rule
+that decided it, so a run reports how many observations each rule settled.
+
+Format and rules: docs/wiki/reference/spec-models.md.
+"""
+
+from __future__ import annotations
+
+import collections
+import json
+import math
+import random
+import subprocess
+import tempfile
+from dataclasses import dataclass, field
+from pathlib import Path
+
+from . import x3dmath as xm
+
+# ------------------------------------------------------------- field values
+
+SF_WIDTH = {
+    "SFBool": 1, "SFInt32": 1, "SFFloat": 1, "SFDouble": 1, "SFTime": 1,
+    "SFVec2f": 2, "SFVec3f": 3, "SFColor": 3, "SFRotation": 4, "SFVec4f": 4,
+    "SFColorRGBA": 4,
+}
+DOUBLES = {"SFTime", "SFDouble"}
+
+
+def sf_of(ftype: str) -> str:
+    return "S" + ftype[1:] if ftype.startswith("MF") else ftype
+
+
+def encode(ftype: str, value) -> str:
+    """A value in XML attribute syntax."""
+    if ftype.startswith("MF"):
+        return " ".join(encode(sf_of(ftype), v) for v in value)
+    if ftype == "SFBool":
+        return "true" if value else "false"
+    if ftype == "SFInt32":
+        return str(int(value))
+    if ftype in DOUBLES:
+        return xm.fmt64(value)
+    if SF_WIDTH[ftype] == 1:
+        return xm.fmt32(value)
+    return " ".join(xm.fmt32(c) for c in value)
+
+
+def decode(ftype: str, text: str):
+    """Read the runner's text for a field back into a value."""
+    sf = sf_of(ftype)
+    tokens = text.replace(",", " ").split()
+    if sf == "SFBool":
+        items = [t.lower() == "true" for t in tokens]
+    elif sf == "SFInt32":
+        items = [int(t) for t in tokens]
+    else:
+        numbers = [float(t) for t in tokens]
+        width = SF_WIDTH[sf]
+        if width == 1:
+            items = numbers
+        else:
+            if len(numbers) % width:
+                raise ValueError(f"{ftype} value has {len(numbers)} numbers: {text!r}")
+            items = [tuple(numbers[i:i + width]) for i in range(0, len(numbers), width)]
+    if ftype.startswith("MF"):
+        return items
+    if len(items) != 1:
+        raise ValueError(f"{ftype} value has {len(items)} items: {text!r}")
+    return items[0]
+
+
+def _close(a: float, b: float, tol: float, scale: float) -> bool:
+    if math.isnan(a) or math.isnan(b):
+        return False
+    return abs(a - b) <= tol * max(scale, abs(a), abs(b), 1e-30) + 1e-30
+
+
+def same(ftype: str, actual, expected, tol: float, scale: float) -> bool:
+    """Whether two values of a type agree within the tolerance."""
+    if ftype.startswith("MF"):
+        return len(actual) == len(expected) and all(
+            same(sf_of(ftype), a, e, tol, scale) for a, e in zip(actual, expected))
+    if ftype in ("SFBool", "SFInt32"):
+        return actual == expected
+    if ftype in DOUBLES:
+        # Times are exact in both; allow rounding in one arithmetic step.
+        return abs(actual - expected) <= 8 * math.ulp(max(abs(actual), abs(expected), 1.0))
+    if ftype == "SFRotation":
+        # Axis-angle is not unique; compare the rotations themselves.
+        ma, me = xm.rotation_matrix(actual), xm.rotation_matrix(expected)
+        return all(abs(x - y) <= max(tol * 20, 2e-4) for x, y in zip(ma, me))
+    if SF_WIDTH[ftype] == 1:
+        return _close(actual, expected, tol, scale)
+    return all(_close(a, e, tol, scale) for a, e in zip(actual, expected))
+
+
+# ----------------------------------------------------------------- matching
+
+
+@dataclass(frozen=True)
+class Want:
+    """The values a rule allows. No values means the clause leaves it open."""
+
+    values: tuple = ()
+    tol: float = 2e-5
+    scale: float = 1.0
+
+    def accepts(self, ftype: str, actual) -> bool:
+        if not self.values:
+            return True
+        return any(same(ftype, actual, v, self.tol, self.scale) for v in self.values)
+
+    def show(self, ftype: str) -> str:
+        if not self.values:
+            return "any value"
+        return " or ".join(encode(ftype, v) for v in self.values)
+
+
+ANY = Want()
+
+
+def exact(value, *, scale: float = 1.0, tol: float = 2e-5) -> Want:
+    return Want((value,), tol, scale)
+
+
+def one_of(*values, scale: float = 1.0, tol: float = 2e-5) -> Want:
+    return Want(tuple(values), tol, scale)
+
+
+MUST, MAY, NEVER, OPEN = "must", "may", "never", "open"
+
+
+@dataclass(frozen=True)
+class Out:
+    """One predicted event on an output field within a tick.
+
+    presence: must = exactly this event; may = the clause allows it or its
+    absence; never = the rule says no event; open = the clause leaves the
+    field's events in this tick undefined, so nothing is compared.
+    """
+
+    field: str
+    want: Want
+    rule: str
+    presence: str = MUST
+    also: tuple[str, ...] = ()      # other rules the value depends on
+
+
+@dataclass
+class Prediction:
+    initial: dict[str, tuple[Want, str]] = field(default_factory=dict)
+    events: dict[int, list[Out]] = field(default_factory=dict)
+    stored: dict[int, dict[str, tuple[Want, str]]] = field(default_factory=dict)
+    pending: list[str] = field(default_factory=list)
+
+    def note(self, rule: str) -> None:
+        """Credit a rule that shaped the next emitted value besides the one it names."""
+        self.pending.append(rule)
+
+    def emit(self, tick: int, name: str, want: Want, rule: str, presence: str = MUST):
+        self.events.setdefault(tick, []).append(
+            Out(name, want, rule, presence, tuple(self.pending)))
+        self.pending.clear()
+
+    def store(self, tick: int, name: str, want: Want, rule: str):
+        self.stored.setdefault(tick, {})[name] = (want, rule)
+
+
+@dataclass(frozen=True)
+class Send:
+    tick: int
+    field: str
+    type: str
+    value: object
+
+
+@dataclass(frozen=True)
+class Rule:
+    clause: str
+    text: str
+    # determined: the clause text decides the outcome.
+    # reading: the text is ambiguous or incomplete and the model follows the
+    # stated reading; a mismatch is a difference of interpretation.
+    # open: the clause leaves the outcome undefined, so nothing is compared.
+    kind: str = "determined"
+
+
+@dataclass(frozen=True)
+class Clock:
+    """The runner's clock: tick k runs at t0 + k * (1 / fps)."""
+
+    fps: int
+    t0: float
+    ticks: int
+
+    def time(self, k: int) -> float:
+        return self.t0 + float(k) * (1.0 / self.fps)
+
+
+class Model:
+    """Base of every spec model. A subclass fills these in."""
+
+    node = ""                       # node type
+    outputs: dict[str, str] = {}    # event field -> type, compared every tick
+    stored: dict[str, str] = {}     # stored field -> type, compared when predicted
+    rules: dict[str, Rule] = {}
+    covers: tuple[str, ...] = ()    # fields whose behaviour the model decides
+
+    def __init__(self, rng: random.Random, clock: Clock):
+        self.clock = clock
+        self.sends: list[Send] = []
+        self.configure(rng)
+        self.sends.sort(key=lambda s: s.tick)
+
+    def configure(self, rng: random.Random) -> None:
+        raise NotImplementedError
+
+    def xml(self, name: str) -> str:
+        raise NotImplementedError
+
+    def predict(self, sends: list[Send]) -> Prediction:
+        raise NotImplementedError
+
+
+# ----------------------------------------------------------------- running
+
+
+class RunnerError(Exception):
+    pass
+
+
+def scene_text(cases: list[tuple[str, Model]]) -> str:
+    body = "\n".join("    " + model.xml(name) for name, model in cases)
+    return ('<?xml version="1.0" encoding="UTF-8"?>\n'
+            '<X3D profile="Full" version="4.0">\n  <Scene>\n'
+            f"{body}\n  </Scene>\n</X3D>\n")
+
+
+def scenario_text(clock: Clock, cases: list[tuple[str, Model, list[Send]]]) -> str:
+    lines = [f"fps {clock.fps}", f"ticks {clock.ticks}", f"t0 {xm.fmt64(clock.t0)}"]
+    for name, model, _ in cases:
+        for fname in sorted(set(model.outputs) | set(model.stored)):
+            lines.append(f"watch {name}.{fname}")
+    actions = []
+    for name, _, sends in cases:
+        for order, s in enumerate(sends):
+            actions.append((s.tick, order, f"at {xm.fmt64(s.tick / clock.fps)} send "
+                            f"{name}.{s.field} {encode(s.type, s.value)}"))
+    lines += [text for _, _, text in sorted(actions, key=lambda a: (a[0], a[1]))]
+    return "\n".join(lines) + "\n"
+
+
+def run_runner(runner: str, scene: str, scenario: str, workdir: Path, stem: str) -> dict:
+    scene_path, scenario_path = workdir / f"{stem}.x3d", workdir / f"{stem}.scenario"
+    scene_path.write_text(scene)
+    scenario_path.write_text(scenario)
+    try:
+        proc = subprocess.run([runner, str(scene_path), str(scenario_path)],
+                              capture_output=True, text=True, timeout=120)
+    except subprocess.TimeoutExpired as e:
+        raise RunnerError("the runner did not finish within 120 s") from e
+    if proc.returncode != 0:
+        raise RunnerError(f"the runner exited {proc.returncode}: {proc.stderr.strip()[:400]}")
+    return json.loads(proc.stdout)
+
+
+@dataclass
+class Observed:
+    initial: dict[str, str]
+    events: dict[int, dict[str, list[str]]]
+    stored: dict[int, dict[str, str]]     # the value each watched field holds after a tick
+
+
+def observe(result: dict, name: str, watched: set[str]) -> Observed:
+    prefix = name + "."
+    initial = {k[len(prefix):]: v for k, v in result["initial"].items() if k.startswith(prefix)}
+    events: dict[int, dict[str, list[str]]] = {}
+    stored: dict[int, dict[str, str]] = {}
+    current = dict(initial)
+    for tick in result["ticks"]:
+        k = tick["tick"]
+        for key, value in tick["events"]:
+            if key.startswith(prefix):
+                events.setdefault(k, {}).setdefault(key[len(prefix):], []).append(value)
+        for key, value in tick["changes"]:
+            if key.startswith(prefix):
+                current[key[len(prefix):]] = value
+        stored[k] = {f: current[f] for f in watched if f in current}
+    return Observed(initial, events, stored)
+
+
+# --------------------------------------------------------------- comparing
+
+
+@dataclass
+class Mismatch:
+    rule: str
+    tick: int | None
+    field: str
+    expected: str
+    actual: str
+    what: str      # event | stored | initial
+
+    def line(self) -> str:
+        when = "before tick 0" if self.tick is None else f"tick {self.tick}"
+        return (f"{self.field} {self.what} at {when}: expected {self.expected}, "
+                f"got {self.actual}  [{self.rule}]")
+
+
+SILENT = "silent"
+SILENT_RULE = Rule("4.4.8.3", "A node sends an output event only when its clause gives a cause.")
+
+
+def _decoded(ftype: str, text: str):
+    try:
+        return decode(ftype, text)
+    except ValueError:
+        return None
+
+
+READING = "#reading"
+
+
+def compare(model: Model, prediction: Prediction, seen: Observed, ticks: int
+            ) -> tuple[list[Mismatch], collections.Counter]:
+    """Mismatches, and the number of observations each rule settled.
+
+    Counter keys: a rule id counts the observations that rule decided;
+    "also:<rule>" those it shaped beside the deciding rule; "open:<rule>" those
+    the clause leaves open; READING those that rest on a rule of kind reading.
+    """
+    out: list[Mismatch] = []
+    hits: collections.Counter = collections.Counter()
+
+    def settled(rule: str, also: tuple[str, ...] = ()) -> None:
+        hits[rule] += 1
+        for extra in also:
+            hits["also:" + extra] += 1
+        if any(r in model.rules and model.rules[r].kind == "reading" for r in (rule, *also)):
+            hits[READING] += 1
+
+    for name, (want, rule) in prediction.initial.items():
+        settled(rule)
+        text = seen.initial.get(name)
+        value = None if text is None else _decoded(model.stored.get(name) or model.outputs[name], text)
+        ftype = model.stored.get(name) or model.outputs[name]
+        if value is None or not want.accepts(ftype, value):
+            out.append(Mismatch(rule, None, name, want.show(ftype), repr(text), "initial"))
+
+    for k in range(ticks):
+        expected = prediction.events.get(k, [])
+        actual = seen.events.get(k, {})
+        for name, ftype in model.outputs.items():
+            outs = [o for o in expected if o.field == name]
+            got = list(actual.get(name, []))
+            if any(o.presence == OPEN for o in outs):
+                for o in outs:
+                    hits["open:" + o.rule] += 1
+                continue
+            pos = 0
+            never_rule = None
+            for o in outs:
+                if o.presence == NEVER:
+                    never_rule = o.rule
+                    settled(o.rule)
+                    continue
+                value = _decoded(ftype, got[pos]) if pos < len(got) else None
+                ok = value is not None and o.want.accepts(ftype, value)
+                if o.presence == MAY:
+                    hits["open:" + o.rule] += 1
+                    pos += ok
+                    continue
+                settled(o.rule, o.also)
+                if ok:
+                    pos += 1
+                else:
+                    shown = got[pos] if pos < len(got) else "no event"
+                    out.append(Mismatch(o.rule, k, name, o.want.show(ftype), shown, "event"))
+                    pos += pos < len(got)
+            if pos < len(got):
+                rule = never_rule or SILENT
+                out.append(Mismatch(rule, k, name, "no event" if not outs else "no further event",
+                                    " | ".join(got[pos:]), "event"))
+            elif not outs:
+                hits[SILENT] += 1
+        for name, (want, rule) in prediction.stored.get(k, {}).items():
+            ftype = model.stored[name]
+            settled(rule)
+            text = seen.stored.get(k, {}).get(name)
+            value = None if text is None else _decoded(ftype, text)
+            if value is None or not want.accepts(ftype, value):
+                out.append(Mismatch(rule, k, name, want.show(ftype), repr(text), "stored"))
+    return out, hits
+
+
+# ------------------------------------------------------------ self-check
+# A rule the harness cannot fail checks nothing. break_rule() falsifies every
+# prediction a rule decides; the run must then report that rule.
+
+
+def _zero(sf: str):
+    if sf == "SFBool":
+        return False
+    if sf == "SFInt32":
+        return 0
+    width = SF_WIDTH[sf]
+    return 0.0 if width == 1 else tuple(0.0 for _ in range(width))
+
+
+def _perturbed(ftype: str, value, want: Want):
+    """A value of the same type that the rule's tolerance must reject."""
+    if ftype.startswith("MF"):
+        sf = sf_of(ftype)
+        if not value:
+            return [_zero(sf)]
+        return [_perturbed(sf, value[0], want), *value[1:]]
+    if ftype == "SFBool":
+        return not value
+    if ftype == "SFInt32":
+        return value + 1
+    if ftype in DOUBLES:
+        return value + 1e-3
+    if ftype == "SFRotation":
+        return (*value[:3], value[3] + 0.02) if any(value[:3]) else (0.0, 0.0, 1.0, 0.02)
+    if SF_WIDTH[ftype] == 1:
+        return value + 20 * want.tol * max(want.scale, abs(value)) + 1e-6
+    first = value[0] + 20 * want.tol * max(want.scale, abs(value[0])) + 1e-6
+    return (first, *value[1:])
+
+
+def _broken(ftype: str, want: Want) -> Want:
+    values = tuple(_perturbed(ftype, v, want) for v in want.values)
+    # A perturbed alternative must not land on another allowed value.
+    values = tuple(v for v in values
+                   if not any(same(ftype, v, w, want.tol, want.scale) for w in want.values))
+    return Want(values, want.tol, want.scale)
+
+
+def break_rule(model: Model, p: Prediction, rule: str) -> int:
+    """Falsify what `rule` predicts, in place. Returns how many predictions changed."""
+    changed = 0
+    for name, (want, r) in list(p.initial.items()):
+        if r == rule and want.values:
+            broken = _broken(model.stored.get(name) or model.outputs[name], want)
+            if broken.values:
+                p.initial[name] = (broken, r)
+                changed += 1
+    for outs in p.events.values():
+        if any(o.presence == OPEN for o in outs):
+            continue
+        for i, o in enumerate(outs):
+            if o.rule != rule and rule not in o.also:
+                continue
+            if o.presence == NEVER and o.rule == rule:
+                # Demand an event the rule forbids.
+                outs[i] = Out(o.field, ANY, o.rule, MUST, o.also)
+                changed += 1
+            elif o.presence == MUST and o.want.values:
+                broken = _broken(model.outputs[o.field], o.want)
+                if broken.values:
+                    outs[i] = Out(o.field, broken, o.rule, MUST, o.also)
+                    changed += 1
+    for fields in p.stored.values():
+        for name, (want, r) in list(fields.items()):
+            if r == rule and want.values:
+                broken = _broken(model.stored[name], want)
+                if broken.values:
+                    fields[name] = (broken, r)
+                    changed += 1
+    return changed
+
+
+def selfcheck_seed(runner: str, model_cls: type[Model], seed: int, batch: int, workdir: Path
+                   ) -> tuple[set[str], set[str]]:
+    """Rules whose falsified predictions the run reported, and those it did not."""
+    clock, models = build_cases(model_cls, seed, batch)
+    cases = [(f"N{i}", m, m.sends) for i, m in enumerate(models)]
+    scene = scene_text([(n, m) for n, m, _ in cases])
+    result = run_runner(runner, scene, scenario_text(clock, cases), workdir,
+                        f"{model_cls.__name__}-self-{seed}")
+    caught: set[str] = set()
+    tried: set[str] = set()
+    for rule in model_cls.rules:
+        for name, model, sends in cases:
+            prediction = model.predict(sends)
+            if not break_rule(model, prediction, rule):
+                continue
+            tried.add(rule)
+            seen = observe(result, name, set(model.outputs) | set(model.stored))
+            mismatches, _ = compare(model, prediction, seen, clock.ticks)
+            if any(m.rule == rule or rule in _also_of(prediction, m) for m in mismatches):
+                caught.add(rule)
+                break
+    return caught, tried - caught
+
+
+def _also_of(p: Prediction, m: Mismatch) -> tuple[str, ...]:
+    if m.tick is None:
+        return ()
+    return tuple(r for o in p.events.get(m.tick, []) if o.field == m.field for r in o.also)
+
+
+# ------------------------------------------------------------------ driving
+
+CLOCKS = [(8, 0.0), (16, 0.0), (32, 0.0), (64, 0.0), (16, 3.0), (32, 1024.0),
+          (8, 86400.0), (64, 1.0e9), (16, 1.5e9)]
+
+
+def pick_clock(rng: random.Random, ticks: int = 40) -> Clock:
+    fps, t0 = rng.choice(CLOCKS)
+    return Clock(fps, t0, ticks)
+
+
+@dataclass
+class CaseResult:
+    model: str
+    seed: int
+    index: int
+    mismatches: list[Mismatch]
+    scene: str = ""
+    scenario: str = ""
+
+
+def build_cases(model_cls: type[Model], seed: int, batch: int) -> tuple[Clock, list[Model]]:
+    clock = pick_clock(random.Random(f"{model_cls.__name__}:{seed}:clock"))
+    return clock, [model_cls(random.Random(f"{model_cls.__name__}:{seed}:{i}"), clock)
+                   for i in range(batch)]
+
+
+def check_one(runner: str, model: Model, sends: list[Send], workdir: Path, stem: str
+              ) -> tuple[list[Mismatch], collections.Counter, str, str]:
+    """Run one instance alone on a send list."""
+    scene = scene_text([("N", model)])
+    scenario = scenario_text(model.clock, [("N", model, sends)])
+    result = run_runner(runner, scene, scenario, workdir, stem)
+    seen = observe(result, "N", set(model.outputs) | set(model.stored))
+    mismatches, hits = compare(model, model.predict(sends), seen, model.clock.ticks)
+    return mismatches, hits, scene, scenario
+
+
+def shrink(runner: str, model: Model, rule: str, workdir: Path) -> tuple[list[Send], list[Mismatch], str, str]:
+    """The fewest sends that still break `rule` for this instance, alone."""
+    sends = list(model.sends)
+    mismatches, _, scene, scenario = check_one(runner, model, sends, workdir, "shrink")
+    if not any(m.rule == rule for m in mismatches):
+        return sends, mismatches, scene, scenario   # only fails beside its neighbours
+    i = len(sends) - 1
+    while i >= 0:
+        trial = sends[:i] + sends[i + 1:]
+        try:
+            found, _, s, sc = check_one(runner, model, trial, workdir, "shrink")
+        except RunnerError:
+            found = []
+        if any(m.rule == rule for m in found):
+            sends, mismatches, scene, scenario = trial, found, s, sc
+        i -= 1
+    return sends, mismatches, scene, scenario
+
+
+def run_seed(runner: str, model_cls: type[Model], seed: int, batch: int, workdir: Path
+             ) -> tuple[list[CaseResult], collections.Counter]:
+    clock, models = build_cases(model_cls, seed, batch)
+    cases = [(f"N{i}", m, m.sends) for i, m in enumerate(models)]
+    scene = scene_text([(n, m) for n, m, _ in cases])
+    scenario = scenario_text(clock, cases)
+    result = run_runner(runner, scene, scenario, workdir, f"{model_cls.__name__}-{seed}")
+    results: list[CaseResult] = []
+    hits: collections.Counter = collections.Counter()
+    for i, (name, model, sends) in enumerate(cases):
+        seen = observe(result, name, set(model.outputs) | set(model.stored))
+        mismatches, case_hits = compare(model, model.predict(sends), seen, clock.ticks)
+        hits.update(case_hits)
+        if mismatches:
+            results.append(CaseResult(model_cls.__name__, seed, i, mismatches))
+    return results, hits
+
+
+def scratch() -> tempfile.TemporaryDirectory:
+    return tempfile.TemporaryDirectory(prefix="spec-models-")

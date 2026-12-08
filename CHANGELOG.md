@@ -8,6 +8,17 @@ versioning is [SemVer](https://semver.org) with the 0.x caveats in
 
 ### Added
 
+- **Spec models.** `tests/spec_models/` states the behaviour of 20 nodes
+  (the linear and spline interpolators, EaseInEaseOut, the event utilities
+  and TimeSensor) as executable readings of their clauses.
+  `scripts/spec_oracle.py` generates random configurations and input scripts,
+  runs them in `x3d_scene_run` and compares every event and stored value with
+  the model's prediction; each prediction names a clause rule, and a run
+  reports how many were checked, how many rest on a stated reading and how
+  many the clause leaves open. A difference is shrunk to the fewest inputs,
+  and a self-check falsifies every rule to show the comparison can fail
+  (`mise run models`, CTest `x3d_spec_models` and
+  `x3d_spec_models_selfcheck`, ADR-0110).
 - **C shader programs and the remaining material and mesh data.**
   `x3d_session_item_shader` copies a placement's §31 program: stages with
   their resolved sources, author fields as GLSL uniform values (SFImage as
@@ -855,6 +866,24 @@ versioning is [SemVer](https://semver.org) with the 0.x caveats in
   installed imported-target set.
 
 ### Fixed
+
+- **A time-dependent node whose run ended before the scene was read sends no
+  events (§8.2.4.3).** A non-looping TimeSensor whose one cycle was already
+  over at the first tick still sent `isActive` TRUE and FALSE, `cycleTime`,
+  `time` and `fraction_changed` 1, so under a wall-clock time base every
+  default TimeSensor fired at load and snapped its routed animation to the
+  end. Such a node now stays silent, as does one added later or enabled at
+  run time. AudioClip, MovieTexture and BufferAudioSource follow the same rule
+  when their duration is known by then. Enabling a node decides its activity
+  from the fields as they are then.
+- **TimeSensor final values (§8.4.1).** A sensor disabled or stopped in a
+  later cycle after `set_loop` FALSE sends the cycle fraction, not 1. When a
+  non-looping cycle end and a later `stopTime` both pass between two ticks,
+  the final `time` and `elapsedTime` are those of the cycle end.
+- **Sequencer fraction past a repeated last key (§30.2.4).** BooleanSequencer
+  and IntegerSequencer select the last key value for a fraction past the last
+  key, repeated or not; a fraction equal to a repeated key still selects the
+  first value given for it.
 
 - **constantForceMix softens Jolt's contacts and joints (§37.4.11, §37.4.4).**
   `RigidBodyCollection.constantForceMix` and `errorCorrection` act as ODE's
