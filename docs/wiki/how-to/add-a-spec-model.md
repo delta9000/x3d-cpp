@@ -24,8 +24,8 @@ reference or `CHANGELOG.md`. A model written with the runtime's answer in view
 repeats it.
 
 1. Add a class deriving from `Model` to the module of its component under
-   `tests/spec_models/`, and list it in that module's `MODELS`. A new module
-   also goes in `MODULES` in `tests/spec_models/__init__.py`.
+   `tests/spec_models/`, and list it in that module's `MODELS`.
+   `tests/spec_models/__init__.py` finds a new module by itself.
 2. Declare `node`, `outputs` (event fields and their types), `stored` (fields
    whose value the model predicts) and `covers` (the fields whose behaviour
    the model decides). A model that needs other nodes around the one it tests
@@ -70,8 +70,8 @@ A model of a geometry node predicts a mesh, not events
 ([Geometry models](../reference/spec-models.md#geometry-models)).
 
 1. Derive from `MeshModel` in `tests/spec_models/geometry.py`, in the module of
-   the node's component. List it in that module's `MODELS`; a new module goes
-   in `GEOMETRY_MODULES` in `tests/spec_models/__init__.py`.
+   the node's component, and list it in that module's `MODELS`. A module
+   lists one kind of model only.
 2. Declare `node`, `covers` and `rules`. Write `configure(rng)` and
    `geometry_xml()`, the geometry element alone: the Shape and its Appearance
    are written for it.
@@ -114,18 +114,16 @@ uv run python scripts/spec_oracle.py selfcheck --runner build/x3d_scene_run --mo
 2. Add the node to the Models, Readings and Not modelled tables of
    [Spec models](../reference/spec-models.md).
 3. Run `mise run models`.
-4. Run `mise run conformance`. The [node reference](../reference/nodes/index.md)
-   names the model beside every field in its `covers`, and its gate fails
-   until the pages are regenerated.
+4. Run `mise run docs` to see the model named beside every field in its
+   `covers` in the [node reference](../reference/nodes/index.md).
 
 ## A pixel model
 
 A pixel model states what a renderer draws for a scene. Write it from the
 clause in the same way, without reading a renderer's shading code.
 
-1. Add a class deriving from `PixelModel` to a module listed in
-   `PIXEL_MODULES` in `tests/spec_models/__init__.py`, and list it in the
-   module's `MODELS`. Declare `covers` (node to fields) and `rules`.
+1. Add a class deriving from `PixelModel` to a module of pixel models under
+   `tests/spec_models/`, and list it in the module's `MODELS`. Declare `covers` (node to fields) and `rules`.
 2. Write `configure(rng)` and `scene()`. Use geometry whose visible point on a
    pixel's ray has a closed form, such as one planar face.
 3. Write `pixels()`, the sampled pixels, and `colour(x, y, broken=None)`: the
@@ -139,7 +137,7 @@ clause in the same way, without reading a renderer's shading code.
    shrinking tries in turn.
 6. Add colours worked out by hand from the equations to
    `tests/test_spec_pixel_models.py`.
-7. Run `mise run conformance`, as for a behaviour model.
+7. Check the node reference with `mise run docs`, as for a behaviour model.
 
 ```sh
 mise run cpuraster

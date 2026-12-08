@@ -8,8 +8,8 @@
 # (`componentLevel()`, with the COMPONENT_LEVELS overlay of
 # src/x3d_cpp_gen/conformance/errata.py), or when node_inclusions lists it for P.
 #
-# Correct a row here, then run `mise run gen` (runtime/validate/profile_defs.gen.inc)
-# and `mise run conformance` (node pages).
+# Correct a row here, then run `mise run gen` (runtime/validate/profile_defs.gen.inc).
+# The wiki build renders the node pages from it.
 
 profiles:
   Core:

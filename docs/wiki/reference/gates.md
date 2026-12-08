@@ -61,9 +61,11 @@ can skip the golden test in that case. See
 ## Conformance records
 
 - `docs/conformance/findings.yaml` owns conformance judgments.
-- `scripts/conformance_view.py check` validates records and compares a
-  temporary regeneration with the committed view.
-- It rejects unknown node/interface references and generated-file drift.
+- `scripts/conformance_view.py check` validates records and renders every
+  generated file in memory.
+- It rejects schema errors and unknown node/interface references.
+- The generated view (`model.json`, the node reference, the errata page) is not
+  committed; the wiki build renders it (`scripts/mkdocs_hooks.py`).
 - It does not execute normative behavior.
 - See [Conformance audits](../how-to/audit-a-requirement.md) for the evidence
   workflow and [Conformance infrastructure](subsystems/conformance-infra.md)

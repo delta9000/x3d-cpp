@@ -2,7 +2,7 @@
 title: Audit a requirement
 summary: Record normative requirements, code evidence, and unresolved behavior.
 tags: [how-to, conformance]
-updated: 2026-12-06
+updated: 2026-12-08
 related: []
 ---
 
@@ -44,16 +44,16 @@ claim boundaries are in the [requirements audit](../reference/x3d4-requirements-
      returns its glyph mesh before `solid` applies, and MovieTexture audio uses
      `speed` where AudioClip uses `pitch` and `gain`. Follow the code path that
      handles the node itself.
-2. Regenerate the view and check it:
+2. Check the register and render the view:
 
     ```sh
-    mise run conformance
     mise run conformance-gate
+    mise run docs
     ```
 
-3. Review the register and the regenerated [node pages](../reference/nodes/index.md)
-   together. Never edit `model.json`, `docs/wiki/reference/nodes/` or
-   `docs/wiki/reference/errata.md` by hand.
+3. Review the register and the rendered [node pages](../reference/nodes/index.md)
+   together. The pages, `errata.md` and `model.json` are build outputs and
+   are not committed.
 
 ## Close or defer a finding
 

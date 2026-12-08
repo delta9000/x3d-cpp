@@ -2,7 +2,7 @@
 title: Add a scene to the suite
 summary: Write a behaviour scene and its assertions from the specification, then run and settle it.
 tags: [how-to, testing, conformance, scene-suite]
-updated: 2026-12-06
+updated: 2026-12-08
 related:
   - ../reference/scene-suite.md
   - ../reference/gates.md
@@ -50,7 +50,7 @@ wrong.
 | Verdict | Action |
 |---|---|
 | The assertion misread the clause | Correct it and quote the deciding sentence in `why` |
-| The runtime differs from the clause | Add a finding to `docs/conformance/findings.yaml`, run `mise run conformance`, and add `finding: ID` to the assertion |
+| The runtime differs from the clause | Add a finding to `docs/conformance/findings.yaml`, run `mise run conformance-gate`, and add `finding: ID` to the assertion |
 | The clause does not determine the value | Remove the assertion |
 
 Never change an expected value only to match the output.
@@ -69,9 +69,9 @@ uv run python scripts/scene_suite.py mutate --runner build/x3d_scene_run tests/s
 inputs dropped and its clock frozen. Add an assertion that depends on the
 behaviour.
 
-Run `mise run conformance` so the [node reference](../reference/nodes/index.md)
-counts the new scene and the fields it asserts. Commit the `.x3d`, `.yaml`,
-`.recorded.json` and the regenerated pages together.
+Commit the `.x3d`, `.yaml` and `.recorded.json` together. The wiki build
+renders the [node reference](../reference/nodes/index.md) with the new scene
+and the fields it asserts counted.
 
 ## After an intentional behaviour change
 
