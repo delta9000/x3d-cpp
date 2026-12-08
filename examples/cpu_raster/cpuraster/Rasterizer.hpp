@@ -80,7 +80,12 @@ public:
   explicit Rasterizer(Framebuffer &fb)
       : Rasterizer(fb, {0, 0, fb.width(), fb.height()}) {}
   Rasterizer(Framebuffer &fb, runtime::extract::ViewportRegion region)
-      : fb_(fb), region_(region) {}
+      : fb_(fb), region_(region), scissor_(region) {}
+  // Draws only inside `scissor` as well as the viewport region (§36.4.3 layout
+  // clipping); the projection still maps onto the region.
+  Rasterizer(Framebuffer &fb, runtime::extract::ViewportRegion region,
+             runtime::extract::ViewportRegion scissor)
+      : fb_(fb), region_(region), scissor_(runtime::extract::intersect(region, scissor)) {}
 
   // Whether the next draws' Vertex::texcoord3 are authored TextureCoordinate3D
   // or TextureCoordinate4D coordinates (FragmentInput::texcoord3Authored).
@@ -225,8 +230,8 @@ public:
 
 private:
   bool inViewport(int x, int y) const {
-    return x >= region_.x && x < region_.x + region_.width &&
-           y >= region_.y && y < region_.y + region_.height;
+    return x >= scissor_.x && x < scissor_.x + scissor_.width &&
+           y >= scissor_.y && y < scissor_.y + scissor_.height;
   }
 
   void stamp(int x, int y, float size, float depth, const glsl::vec4 &color) {
@@ -235,10 +240,10 @@ private:
     const double limit = 2.0 * std::max(region_.width, region_.height) + 1;
     const auto side = std::llround(std::min(limit, std::max(1.0, static_cast<double>(size))));
     const auto left = x - side / 2, bottom = y - side / 2;
-    const int x0 = std::max<long long>(left, region_.x);
-    const int x1 = std::min<long long>(left + side, region_.x + region_.width);
-    const int y0 = std::max<long long>(bottom, region_.y);
-    const int y1 = std::min<long long>(bottom + side, region_.y + region_.height);
+    const int x0 = std::max<long long>(left, scissor_.x);
+    const int x1 = std::min<long long>(left + side, scissor_.x + scissor_.width);
+    const int y0 = std::max<long long>(bottom, scissor_.y);
+    const int y1 = std::min<long long>(bottom + side, scissor_.y + scissor_.height);
     for (int py = y0; py < y1; ++py)
       for (int px = x0; px < x1; ++px)
         if (depth < fb_.depth(px, py)) {
@@ -340,10 +345,10 @@ private:
 
     // Bounding box clamped to the viewport, snapped to even coords so 2x2 quads
     // align (helper invocations cover the same quad grid a GPU would use).
-    const int right = region_.x + region_.width - 1, top = region_.y + region_.height - 1;
-    const double leftX = std::max<double>(region_.x, std::floor(std::min({x[0], x[1], x[2]})));
+    const int right = scissor_.x + scissor_.width - 1, top = scissor_.y + scissor_.height - 1;
+    const double leftX = std::max<double>(scissor_.x, std::floor(std::min({x[0], x[1], x[2]})));
     const double rightX = std::min<double>(right, std::ceil(std::max({x[0], x[1], x[2]})));
-    const double bottomY = std::max<double>(region_.y, std::floor(std::min({y[0], y[1], y[2]})));
+    const double bottomY = std::max<double>(scissor_.y, std::floor(std::min({y[0], y[1], y[2]})));
     const double topY = std::min<double>(top, std::ceil(std::max({y[0], y[1], y[2]})));
     if (!(leftX <= rightX && bottomY <= topY)) return;
     int minX = static_cast<int>(leftX), minY = static_cast<int>(bottomY);
@@ -511,6 +516,7 @@ private:
 
   Framebuffer &fb_;
   runtime::extract::ViewportRegion region_;
+  runtime::extract::ViewportRegion scissor_; // region_ narrowed by any clip
   glsl::mat3 eyeToWorld_ = glsl::mat3::identity(); // of the current drawTriangles.
   bool texcoords3Authored_ = false;
 };

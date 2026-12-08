@@ -952,6 +952,41 @@ inline ViewportRegion viewportRegion(const ViewportFractions &f, int surfaceWidt
   return r;
 }
 
+// Map clip fractions (RenderItem::clip) onto a surfaceWidth x surfaceHeight
+// pixel surface: each edge rounds to the nearest pixel boundary, so a pixel is
+// inside when its centre is (lower-left origin, like viewportRegion()).
+inline ViewportRegion clipRegion(const ViewportFractions &f, int surfaceWidth,
+                                 int surfaceHeight) {
+  ViewportRegion r;
+  if (surfaceWidth <= 0 || surfaceHeight <= 0 || f.empty()) return r;
+  const auto edge = [](float fraction, int size) {
+    return static_cast<int>(
+        std::lround(std::clamp(static_cast<double>(fraction), 0.0, 1.0) * size));
+  };
+  const int l = edge(f.left, surfaceWidth), rt = edge(f.right, surfaceWidth);
+  const int b = edge(f.bottom, surfaceHeight), t = edge(f.top, surfaceHeight);
+  r.x = l;
+  r.y = b;
+  r.width = rt > l ? rt - l : 0;
+  r.height = t > b ? t - b : 0;
+  r.aspect = r.height > 0 ? static_cast<float>(r.width) / static_cast<float>(r.height) : 1.0f;
+  return r;
+}
+
+// The pixels both regions cover; empty when they do not overlap.
+inline ViewportRegion intersect(const ViewportRegion &a, const ViewportRegion &b) {
+  ViewportRegion r;
+  const int l = std::max(a.x, b.x), rt = std::min(a.x + a.width, b.x + b.width);
+  const int bt = std::max(a.y, b.y), t = std::min(a.y + a.height, b.y + b.height);
+  if (rt <= l || t <= bt) return r;
+  r.x = l;
+  r.y = bt;
+  r.width = rt - l;
+  r.height = t - bt;
+  r.aspect = static_cast<float>(r.width) / static_cast<float>(r.height);
+  return r;
+}
+
 // CameraDesc — the bound viewpoint resolved for the frame.
 //
 //   * fieldOfView is X3D's MIN-dimension FOV (default 0.7854). A consumer maps

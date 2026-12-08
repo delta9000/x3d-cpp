@@ -6,6 +6,7 @@
 
 #include <fstream>
 #include <iterator>
+#include <utility>
 
 namespace cr = x3d::cpuraster;
 namespace rt = x3d::runtime;
@@ -387,4 +388,23 @@ TEST_CASE("nested empty viewports stay empty and full extents fit an int") {
   const auto full = viewportRegion({}, limit, limit);
   CHECK(full.width == limit);
   CHECK(full.height == limit);
+}
+
+TEST_CASE("a LayoutLayer's content is drawn only inside its rectangle (36.4.3)") {
+  // A Rectangle2D twice the size of the layer's centred half-size rectangle.
+  const auto frame = render(
+      "<X3D profile='Full' version='4.0'><Scene><LayerSet order='1'><LayoutLayer>"
+      "<Layout containerField='layout' size='0.5' sizeUnits='\"FRACTION\"' "
+      "scaleMode='\"FRACTION\"'/>"
+      "<Shape><Appearance><Material diffuseColor='0 0 0' emissiveColor='1 0 0'/></Appearance>"
+      "<Rectangle2D size='2 2'/></Shape></LayoutLayer></LayerSet></Scene></X3D>");
+  // The rectangle spans x 16..47 and y 12..35 of the 64 x 48 frame.
+  checkPixel(frame, 16, 12, {1, 0, 0});
+  checkPixel(frame, 47, 35, {1, 0, 0});
+  for (const auto [x, y] : {std::pair{15, 24}, std::pair{48, 24}, std::pair{32, 11},
+                            std::pair{32, 36}, std::pair{2, 2}}) {
+    CAPTURE(x);
+    CAPTURE(y);
+    CHECK(frame.colorAt(x, y).x < 0.5f);
+  }
 }

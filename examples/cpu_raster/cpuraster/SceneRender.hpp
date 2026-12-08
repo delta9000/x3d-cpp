@@ -559,7 +559,11 @@ inline void renderView(Framebuffer &fb, rt::extract::SceneExtractor &extractor,
     const ex::RenderItem &it = *source;
     const auto itemRegion = exclude || fixedRegion ? region : ex::viewportRegion(it.viewport, fb.width(), fb.height());
     if (itemRegion.empty()) return;
-    Rasterizer raster(fb, itemRegion);
+    // §36.4.3: a LayoutLayer's content is drawn only inside its rectangle.
+    const auto scissor = exclude || fixedRegion
+                             ? itemRegion
+                             : ex::clipRegion(it.clip, fb.width(), fb.height());
+    Rasterizer raster(fb, itemRegion, scissor);
     const glsl::mat4 projG(rt::extract::projection(camera, itemRegion.aspect));
     // §17.2.1.2: the lights in scope at this placement, then the headlight
     // (the entry buildEyeLights appends after the scene's lights).

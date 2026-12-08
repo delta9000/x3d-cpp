@@ -16,6 +16,7 @@ from . import (
     grouping,
     interpolation,
     keys,
+    layout,
     lighting,
     navigation,
     networking,
@@ -33,7 +34,7 @@ from .pixels import PixelModel
 MODULES = [interpolation, event_utilities, time, pointing, nurbs, keys, envsensors, binding, cascade,
            scripting, navigation, core, geospatial, grouping, physics,
            networking]
-PIXEL_MODULES = [lighting]
+PIXEL_MODULES = [lighting, layout]
 GEOMETRY_MODULES = [rendering, geometry3d]
 
 

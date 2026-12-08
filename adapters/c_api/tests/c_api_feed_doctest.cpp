@@ -136,6 +136,36 @@ TEST_CASE("C feed: layers, viewports, LocalFog, clip planes and castShadow") {
   x3d_environment_free(env);
 }
 
+TEST_CASE("C feed: a LayoutLayer's rectangle clips its items (36.4.3)") {
+  Session s(R"(<X3D profile='Full' version='4.0'><Scene>
+    <LayerSet order='0 1'>
+      <LayoutLayer>
+        <Layout containerField='layout' size='0.5 0.25' sizeUnits='"FRACTION"'
+                align='"LEFT" "TOP"'/>
+        <Shape><Rectangle2D/></Shape>
+      </LayoutLayer>
+    </LayerSet>
+    <Shape><Box/></Shape>
+  </Scene></X3D>)");
+  REQUIRE(s.items.size() == 2);
+  for (uint32_t id : s.items) {
+    float clip[4] = {};
+    REQUIRE(x3d_session_item_clip(s.session, id, clip) == X3D_OK);
+    if (s.info(id).layer == 1) {
+      CHECK(clip[0] == doctest::Approx(0));
+      CHECK(clip[1] == doctest::Approx(0.5));
+      CHECK(clip[2] == doctest::Approx(0.75));
+      CHECK(clip[3] == doctest::Approx(1));
+    } else {
+      CHECK(clip[0] == 0);
+      CHECK(clip[1] == 1);
+      CHECK(clip[2] == 0);
+      CHECK(clip[3] == 1);
+    }
+  }
+  CHECK(x3d_session_item_clip(s.session, s.items[0], nullptr) == X3D_ERR_ARGUMENT);
+}
+
 TEST_CASE("C feed: scoped texture projectors and EnvironmentLights") {
   std::string coefficients;
   for (int i = 0; i < 27; ++i) coefficients += std::to_string(i) + " ";
