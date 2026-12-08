@@ -369,7 +369,7 @@ static void clearWorld(JoltWorld &world) {
   BodyInterface &bi = world.physics->GetBodyInterface();
   for (BodyID id : world.bodies) {
     if (!id.IsInvalid()) {
-      bi.RemoveBody(id);
+      if (bi.IsAdded(id)) bi.RemoveBody(id);
       bi.DestroyBody(id);
     }
   }
@@ -439,7 +439,7 @@ void JoltBackend::removeBody(WorldHandle world, BodyHandle body) {
     }
   }
   BodyInterface &bi = w.physics->GetBodyInterface();
-  bi.RemoveBody(w.bodies[i]);
+  if (bi.IsAdded(w.bodies[i])) bi.RemoveBody(w.bodies[i]);
   bi.DestroyBody(w.bodies[i]);
   // Handles are indices: the slot stays, invalid, so later handles keep their meaning.
   w.bodies[i] = BodyID();
@@ -543,19 +543,13 @@ ShapeRefC buildShape(const ShapeDesc &shape, bool fixed, std::uint32_t part) {
   return out;
 }
 
-} // namespace
-
-BodyHandle JoltBackend::addBody(WorldHandle world, const ShapeDesc &shape,
-                                const MassProperties &mass, bool fixed,
-                                const SFVec3f &pos, const SFRotation &ori,
-                                const SFVec3f &linVel, const SFVec3f &angVel) {
-  auto it = impl_->worlds.find(world);
-  if (it == impl_->worlds.end()) return kInvalidBodyHandle;
-  JoltWorld &w = it->second;
-  BodyInterface &bi = w.physics->GetBodyInterface();
-
+// The settings a body is created from: its shape with the §37 centerOfMass
+// offset, motion type, object layer and mass properties. addBody creates the
+// body from them; rebuildBody gives an existing body their shape and mass.
+bool bodySettings(const ShapeDesc &shape, const MassProperties &mass, bool fixed,
+                  BodyCreationSettings &settings) {
   ShapeRefC shapeRef = buildShape(shape, fixed, 0);
-  if (shapeRef == nullptr) return kInvalidBodyHandle;
+  if (shapeRef == nullptr) return false;
 
   // §37 centerOfMass: a non-zero value places the centre of mass at that
   // body-local point; zero keeps the shape's own centroid (the origin for a
@@ -567,29 +561,15 @@ BodyHandle JoltBackend::addBody(WorldHandle world, const ShapeDesc &shape,
     OffsetCenterOfMassShapeSettings comSettings(offset, shapeRef);
     comSettings.SetEmbedded();
     ShapeSettings::ShapeResult comRes = comSettings.Create();
-    if (comRes.HasError()) return kInvalidBodyHandle;
+    if (comRes.HasError()) return false;
     shapeRef = comRes.Get();
   }
-
-  EMotionType motion = fixed ? EMotionType::Static : EMotionType::Dynamic;
-  ObjectLayer layer = fixed ? Layers::NON_MOVING : Layers::MOVING;
-  if (!shape.collides) layer = Layers::GHOST;
-
-  BodyCreationSettings settings(shapeRef, RVec3(pos.x, pos.y, pos.z),
-                                toQuat(ori), motion, layer);
-  // §37.4.10: damping is only the autoDamp force PhysicsSystem applies;
-  // Jolt's own default per-body damping would slow every free body.
-  settings.mLinearDamping = 0.0f;
-  settings.mAngularDamping = 0.0f;
-  // §37 auto-disable is PhysicsSystem's (setBodyActive): Jolt never puts a
-  // body to sleep by itself.
-  settings.mAllowSleeping = false;
-  // Jolt merges coplanar contacts across sub-shapes; keep a compound's apart
-  // so each contact names the part it touched.
-  if (shape.kind == ShapeDesc::Kind::Compound) settings.mUseManifoldReduction = false;
+  settings.SetShape(shapeRef);
+  settings.mMotionType = fixed ? EMotionType::Static : EMotionType::Dynamic;
+  settings.mObjectLayer = !shape.collides ? Layers::GHOST
+                          : fixed         ? Layers::NON_MOVING
+                                          : Layers::MOVING;
   if (!fixed) {
-    settings.mLinearVelocity = Vec3(linVel.x, linVel.y, linVel.z);
-    settings.mAngularVelocity = Vec3(angVel.x, angVel.y, angVel.z);
     if (mass.mass > 0.0f) {
       settings.mMassPropertiesOverride.mMass = mass.mass;
       if (mass.overrideInertia) {
@@ -610,21 +590,61 @@ BodyHandle JoltBackend::addBody(WorldHandle world, const ShapeDesc &shape,
             EOverrideMassProperties::CalculateInertia;
       }
     }
-  }
-
-  // Create the Body explicitly (returns Body*, which constraints need) and add
-  // it. CreateAndAddBody returns only a BodyID; constraints' Create() wants the
-  // Body&, so we retain the pointer per handle for addConstraint.
-  // A fixed body may later be driven kinematically (setKinematicTarget).
-  if (fixed) {
+  } else {
+    // A fixed body may later be driven kinematically (setKinematicTarget) or
+    // made free (rebuildBody), so it keeps motion properties. A triangle mesh
+    // has no volume to derive mass from; a fixed body only needs one to become
+    // kinematic, where it never moves by force.
     settings.mAllowDynamicOrKinematic = true;
-    // A triangle mesh has no volume to derive mass from; a fixed body only
-    // needs one to become kinematic, where it never moves by force.
     settings.mOverrideMassProperties = EOverrideMassProperties::MassAndInertiaProvided;
     settings.mMassPropertiesOverride.SetMassAndInertiaOfSolidBox(
         Vec3::sReplicate(2.0f) * shapeRef->GetLocalBounds().GetExtent() + Vec3::sReplicate(1e-3f),
         1000.0f);
   }
+  return true;
+}
+
+// Whether both bodies of a constraint are in the simulation (setBodyEnabled).
+bool bothAdded(const BodyInterface &bi, const TwoBodyConstraint &c) {
+  auto in = [&](const Body *b) {
+    return b == nullptr || b == &Body::sFixedToWorld || bi.IsAdded(b->GetID());
+  };
+  return in(c.GetBody1()) && in(c.GetBody2());
+}
+
+} // namespace
+
+BodyHandle JoltBackend::addBody(WorldHandle world, const ShapeDesc &shape,
+                                const MassProperties &mass, bool fixed,
+                                const SFVec3f &pos, const SFRotation &ori,
+                                const SFVec3f &linVel, const SFVec3f &angVel) {
+  auto it = impl_->worlds.find(world);
+  if (it == impl_->worlds.end()) return kInvalidBodyHandle;
+  JoltWorld &w = it->second;
+  BodyInterface &bi = w.physics->GetBodyInterface();
+
+  BodyCreationSettings settings;
+  if (!bodySettings(shape, mass, fixed, settings)) return kInvalidBodyHandle;
+  settings.mPosition = RVec3(pos.x, pos.y, pos.z);
+  settings.mRotation = toQuat(ori);
+  // §37.4.10: damping is only the autoDamp force PhysicsSystem applies;
+  // Jolt's own default per-body damping would slow every free body.
+  settings.mLinearDamping = 0.0f;
+  settings.mAngularDamping = 0.0f;
+  // §37 auto-disable is PhysicsSystem's (setBodyActive): Jolt never puts a
+  // body to sleep by itself.
+  settings.mAllowSleeping = false;
+  // Jolt merges coplanar contacts across sub-shapes; keep a compound's apart
+  // so each contact names the part it touched.
+  if (shape.kind == ShapeDesc::Kind::Compound) settings.mUseManifoldReduction = false;
+  if (!fixed) {
+    settings.mLinearVelocity = Vec3(linVel.x, linVel.y, linVel.z);
+    settings.mAngularVelocity = Vec3(angVel.x, angVel.y, angVel.z);
+  }
+
+  // Create the Body explicitly (returns Body*, which constraints need) and add
+  // it. CreateAndAddBody returns only a BodyID; constraints' Create() wants the
+  // Body&, so we retain the pointer per handle for addConstraint.
   Body *body = bi.CreateBody(settings);
   // Out of body capacity: the caller counts the dropped body.
   if (body == nullptr) return kInvalidBodyHandle;
@@ -1009,6 +1029,7 @@ ConstraintHandle JoltBackend::addConstraint(WorldHandle world,
   Ref<Constraint> c =
       createConstraint(*bodyA, bodyB ? *bodyB : Body::sFixedToWorld, desc, w.springStep);
   if (c == nullptr) return kInvalidConstraintHandle;
+  c->SetEnabled(bothAdded(w.physics->GetBodyInterface(), static_cast<TwoBodyConstraint &>(*c)));
   w.physics->AddConstraint(c.GetPtr());
   w.constraints.push_back(c);  // keep the Ref alive for the world's lifetime
   w.constraintDescs.push_back(desc);
@@ -1040,7 +1061,8 @@ bool JoltBackend::updateConstraint(WorldHandle world, ConstraintHandle handle,
   // Wake the bodies so a changed motor, stop or softness acts on a resting joint.
   BodyInterface &bi = w.physics->GetBodyInterface();
   for (Body *b : {sd.GetBody1(), sd.GetBody2()})
-    if (b != nullptr && !b->IsStatic() && b != &Body::sFixedToWorld) bi.ActivateBody(b->GetID());
+    if (b != nullptr && !b->IsStatic() && b != &Body::sFixedToWorld && bi.IsAdded(b->GetID()))
+      bi.ActivateBody(b->GetID());
   w.constraintDescs[i] = desc;
   w.stops[i] = jointStop(desc);
   return true;
@@ -1060,13 +1082,15 @@ bool JoltBackend::replaceConstraint(WorldHandle world, ConstraintHandle handle,
   if (c == nullptr) return false;
   const std::size_t i = static_cast<std::size_t>(handle) - 1;
   if (w.constraints[i] != nullptr) w.physics->RemoveConstraint(w.constraints[i].GetPtr());
+  BodyInterface &bi = w.physics->GetBodyInterface();
+  c->SetEnabled(bothAdded(bi, static_cast<TwoBodyConstraint &>(*c)));
   w.physics->AddConstraint(c.GetPtr());
   w.constraints[i] = c;
   w.constraintDescs[i] = desc;
   w.stops[i] = jointStop(desc);
-  BodyInterface &bi = w.physics->GetBodyInterface();
-  if (!bodyA->IsStatic()) bi.ActivateBody(bodyA->GetID());
-  if (bodyB != nullptr && !bodyB->IsStatic()) bi.ActivateBody(bodyB->GetID());
+  if (!bodyA->IsStatic() && bi.IsAdded(bodyA->GetID())) bi.ActivateBody(bodyA->GetID());
+  if (bodyB != nullptr && !bodyB->IsStatic() && bi.IsAdded(bodyB->GetID()))
+    bi.ActivateBody(bodyB->GetID());
   return true;
 }
 
@@ -1085,8 +1109,67 @@ void JoltBackend::applyForce(WorldHandle world, BodyHandle body,
   // AddForce/AddTorque accumulate for the next Update and Jolt clears them after;
   // the PhysicsSystem re-applies every step for §37's continuous-force semantics.
   BodyInterface &bi = w.physics->GetBodyInterface();
+  if (!bi.IsAdded(id)) return; // out of the simulation (setBodyEnabled)
   bi.AddForceAndTorque(id, Vec3(force.x, force.y, force.z),
                        Vec3(torque.x, torque.y, torque.z), EActivation::Activate);
+}
+
+void JoltBackend::setGravity(WorldHandle world, const SFVec3f &gravity) {
+  auto it = impl_->worlds.find(world);
+  if (it == impl_->worlds.end() || !it->second.physics) return;
+  it->second.physics->SetGravity(Vec3(gravity.x, gravity.y, gravity.z));
+}
+
+bool JoltBackend::rebuildBody(WorldHandle world, BodyHandle body, const ShapeDesc &shape,
+                              const MassProperties &mass, bool fixed) {
+  auto it = impl_->worlds.find(world);
+  if (it == impl_->worlds.end()) return false;
+  JoltWorld &w = it->second;
+  Body *b = bodyPtrForHandle(w, body);
+  if (b == nullptr) return false;
+  BodyCreationSettings settings;
+  if (!bodySettings(shape, mass, fixed, settings)) return false;
+  // Every body has motion properties: a dynamic one by nature, a fixed one
+  // because bodySettings allows it to become dynamic or kinematic.
+  if (b->GetMotionPropertiesUnchecked() == nullptr) return false;
+  BodyInterface &bi = w.physics->GetBodyInterface();
+  const BodyID id = b->GetID();
+  // Making the body static deactivates it and zeroes its velocities; making
+  // it dynamic leaves it at rest until it is activated below.
+  bi.SetMotionType(id, settings.mMotionType, EActivation::DontActivate);
+  if (fixed) bi.SetLinearAndAngularVelocity(id, Vec3::sZero(), Vec3::sZero());
+  // SetShape keeps the body's origin where it is when the centre of mass moves.
+  bi.SetShape(id, settings.GetShape(), /*inUpdateMassProperties=*/false,
+              EActivation::DontActivate);
+  {
+    BodyLockWrite lock(w.physics->GetBodyLockInterface(), id);
+    if (lock.Succeeded())
+      lock.GetBody().GetMotionProperties()->SetMassProperties(EAllowedDOFs::All,
+                                                              settings.GetMassProperties());
+  }
+  bi.SetObjectLayer(id, settings.mObjectLayer);
+  if (!fixed && bi.IsAdded(id)) bi.ActivateBody(id);
+  return true;
+}
+
+void JoltBackend::setBodyEnabled(WorldHandle world, BodyHandle body, bool enabled) {
+  auto it = impl_->worlds.find(world);
+  if (it == impl_->worlds.end()) return;
+  JoltWorld &w = it->second;
+  Body *b = bodyPtrForHandle(w, body);
+  if (b == nullptr) return;
+  BodyInterface &bi = w.physics->GetBodyInterface();
+  const BodyID id = b->GetID();
+  if (bi.IsAdded(id) == enabled) return;
+  if (enabled) {
+    bi.AddBody(id, b->IsStatic() ? EActivation::DontActivate : EActivation::Activate);
+  } else {
+    // RemoveBody deactivates the body, which zeroes its velocities.
+    bi.RemoveBody(id);
+  }
+  // A constraint holds only while both its bodies are in the simulation.
+  for (Ref<Constraint> &c : w.constraints)
+    if (c != nullptr) c->SetEnabled(bothAdded(bi, static_cast<TwoBodyConstraint &>(*c)));
 }
 
 void JoltBackend::setGravityFactor(WorldHandle world, BodyHandle body,
@@ -1107,6 +1190,7 @@ void JoltBackend::setBodyActive(WorldHandle world, BodyHandle body, bool active)
   Body *b = bodyPtrForHandle(w, body);
   if (b == nullptr || !b->IsDynamic()) return;
   BodyInterface &bi = w.physics->GetBodyInterface();
+  if (!bi.IsAdded(b->GetID())) return; // out of the simulation (setBodyEnabled)
   if (active) bi.ActivateBody(b->GetID());
   else bi.DeactivateBody(b->GetID());
 }
@@ -1145,30 +1229,26 @@ void JoltBackend::setSolverSettings(WorldHandle world,
   if (it == impl_->worlds.end() || !it->second.physics) return;
   PhysicsSystem *ps = it->second.physics.get();
 
-  // Read the current settings, change only the fields the runtime supplied
-  // (each sentinel means "leave Jolt's default"), then write them back —
-  // GetPhysicsSettings() -> SetPhysicsSettings() copies the whole struct, so an
-  // omitted field keeps its prior (default) value.
-  PhysicsSettings js = ps->GetPhysicsSettings();
-  bool changed = false;
+  // Start from Jolt's defaults and change only the fields the runtime
+  // supplied (each sentinel means "leave Jolt's default"), so each call
+  // replaces the last: a run-time change back to a §37 default restores
+  // Jolt's value, and preferAccuracy doubles the default steps only once.
+  PhysicsSettings js;
   if (settings.velocityIterations > 0) {
     // §37 iterations -> Jolt's velocity-solver iteration count. Jolt's default
     // (10) equals the §37 default, so the spec default is a no-op.
     js.mNumVelocitySteps = static_cast<uint>(settings.velocityIterations);
-    changed = true;
   }
   if (settings.errorCorrection >= 0.0f) {
     // §37 errorCorrection [0,1] -> Jolt's Baumgarte stabilization factor, the
     // fraction of the position error corrected per update (same [0,1] meaning).
     js.mBaumgarte = std::clamp(settings.errorCorrection, 0.0f, 1.0f);
-    changed = true;
   }
   if (settings.contactSurfaceThickness >= 0.0f) {
     // §37 contactSurfaceThickness (allowed interpenetration, m) -> Jolt's
     // penetration slop (how far bodies may sink into each other, m). The
     // closest equivalent: both are the post-contact allowed overlap.
     js.mPenetrationSlop = settings.contactSurfaceThickness;
-    changed = true;
   }
   if (settings.maxCorrectionSpeed >= 0.0f) {
     // §37 maxCorrectionSpeed (>=0) -> Jolt's max penetration distance corrected
@@ -1176,15 +1256,13 @@ void JoltBackend::setSolverSettings(WorldHandle world,
     // position error is resolved). Jolt's value is a per-iteration
     // distance (m); §37's is a speed (m/s) — Jolt has no speed-based cap.
     js.mMaxPenetrationDistance = settings.maxCorrectionSpeed;
-    changed = true;
   }
   if (settings.preferAccuracy) {
     // §37 preferAccuracy: twice the solver iterations, velocity and position.
     js.mNumVelocitySteps *= 2;
     js.mNumPositionSteps *= 2;
-    changed = true;
   }
-  if (changed) ps->SetPhysicsSettings(js);
+  ps->SetPhysicsSettings(js);
 }
 
 void JoltBackend::setBodyTransform(WorldHandle world, BodyHandle body,
@@ -1195,8 +1273,9 @@ void JoltBackend::setBodyTransform(WorldHandle world, BodyHandle body,
   if (body == kInvalidBodyHandle || body > w.bodies.size()) return;
   BodyID id = w.bodies[static_cast<std::size_t>(body) - 1];
   if (id.IsInvalid()) return;
-  w.physics->GetBodyInterface().SetPositionAndRotation(
-      id, RVec3(pos.x, pos.y, pos.z), toQuat(ori), EActivation::Activate);
+  BodyInterface &bi = w.physics->GetBodyInterface();
+  if (!bi.IsAdded(id)) return; // out of the simulation (setBodyEnabled)
+  bi.SetPositionAndRotation(id, RVec3(pos.x, pos.y, pos.z), toQuat(ori), EActivation::Activate);
 }
 
 void JoltBackend::setKinematicTarget(WorldHandle world, BodyHandle body,
@@ -1209,6 +1288,7 @@ void JoltBackend::setKinematicTarget(WorldHandle world, BodyHandle body,
   BodyID id = w.bodies[static_cast<std::size_t>(body) - 1];
   if (id.IsInvalid()) return;
   BodyInterface &bi = w.physics->GetBodyInterface();
+  if (!bi.IsAdded(id)) return; // out of the simulation (setBodyEnabled)
   if (bi.GetMotionType(id) == EMotionType::Dynamic) return; // only fixed bodies
   if (bi.GetMotionType(id) == EMotionType::Static) {
     bi.SetMotionType(id, EMotionType::Kinematic, EActivation::Activate);
@@ -1230,6 +1310,7 @@ void JoltBackend::setBodyVelocity(WorldHandle world, BodyHandle body,
   BodyID id = w.bodies[static_cast<std::size_t>(body) - 1];
   if (id.IsInvalid()) return;
   BodyInterface &bi = w.physics->GetBodyInterface();
+  if (!bi.IsAdded(id)) return; // out of the simulation (setBodyEnabled)
   if (bi.GetMotionType(id) == EMotionType::Static) return; // dynamic or kinematic
   bi.SetLinearAndAngularVelocity(id, Vec3(lin.x, lin.y, lin.z), Vec3(ang.x, ang.y, ang.z));
 }
@@ -1287,6 +1368,7 @@ void JoltBackend::applyImpulse(WorldHandle world, BodyHandle body, const SFVec3f
   Body *b = bodyPtrForHandle(w, body);
   if (b == nullptr || !b->IsDynamic()) return;
   BodyInterface &bi = w.physics->GetBodyInterface();
+  if (!bi.IsAdded(b->GetID())) return; // out of the simulation (setBodyEnabled)
   // AddImpulse / AddAngularImpulse wake the body.
   bi.AddImpulse(b->GetID(), Vec3(linear.x, linear.y, linear.z));
   bi.AddAngularImpulse(b->GetID(), Vec3(angular.x, angular.y, angular.z));
@@ -1311,7 +1393,8 @@ bool JoltBackend::setBodyShape(WorldHandle world, BodyHandle body, const ShapeDe
     next = res.Get();
   }
   BodyInterface &bi = w.physics->GetBodyInterface();
-  bi.SetShape(b->GetID(), next, /*inUpdateMassProperties=*/false, EActivation::Activate);
+  bi.SetShape(b->GetID(), next, /*inUpdateMassProperties=*/false,
+              bi.IsAdded(b->GetID()) ? EActivation::Activate : EActivation::DontActivate);
   // A shape that no longer collides makes the body a ghost, and back.
   bi.SetObjectLayer(b->GetID(), !shape.collides ? Layers::GHOST
                                 : b->IsDynamic() ? Layers::MOVING
@@ -1341,7 +1424,7 @@ void JoltBackend::step(WorldHandle world, double dt) {
   }
   BodyInterface &bi = w.physics->GetBodyInterface();
   for (std::size_t i = 0; i < w.constraints.size(); ++i)
-    if (w.constraints[i] != nullptr)
+    if (w.constraints[i] != nullptr && w.constraints[i]->GetEnabled())
       applyStop(bi, static_cast<SixDOFConstraint &>(*w.constraints[i]), w.constraintDescs[i],
                 w.stops[i], h);
   w.physics->Update(static_cast<float>(dt), 1, &impl_->tempAllocator,

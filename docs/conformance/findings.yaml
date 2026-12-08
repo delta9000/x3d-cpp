@@ -644,7 +644,7 @@
   severity: major
   status: fixed
   summary: "RigidBody.enabled was ignored — a body with enabled=FALSE was still simulated. Now excluded from the calculations per §37."
-  note: Fixed under TDD in x3d_physics_system (disabled body not enrolled, does not fall).
+  note: "Fixed under TDD in x3d_physics_system (a disabled body stays out of the simulation and does not fall). Run-time changes: CONF-RBP-RUNTIME-FIELDS."
 - id: CONF-RBP-ENABLED-FRAME
   component: RigidBodyPhysics
   nodes: [RigidBodyCollection]
@@ -658,6 +658,25 @@
     frame's step: FALSE destroys the world (bodies hold their pose and report nothing), TRUE
     builds it again from the bodies' current fields and steps from that frame. Tests:
     physics_session_test; suite scene collection-enabled-each-frame.
+- id: CONF-RBP-RUNTIME-FIELDS
+  component: RigidBodyPhysics
+  nodes: [RigidBody, RigidBodyCollection, CollisionCollection]
+  clause: "37.4.10, 37.4.11"
+  severity: major
+  status: fixed
+  fields: [RigidBody.enabled, RigidBody.fixed, RigidBody.mass, RigidBody.inertia, RigidBody.centerOfMass, RigidBody.massDensityModel, RigidBody.geometry, RigidBody.useGlobalGravity, RigidBodyCollection.gravity, RigidBodyCollection.iterations, RigidBodyCollection.errorCorrection, RigidBodyCollection.contactSurfaceThickness, RigidBodyCollection.maxCorrectionSpeed, RigidBodyCollection.preferAccuracy, CollisionCollection.bounce, CollisionCollection.frictionCoefficients, CollisionCollection.appliedParameters]
+  summary: "These inputOutput fields were read once when the collection was built: a body made fixed kept falling, a disabled body kept moving, a mass, inertia or geometry change was ignored, and a new gravity, solver setting or contact response never reached the engine. A body authored with enabled FALSE was left out, so a joint on it pinned its other body to the world. A shape rebuilt after the body moved took the collidables' written-back world placement as their offset."
+  note: >-
+    Before each step PhysicsSystem compares each body's and collection's fields with what the
+    engine was built from. useGlobalGravity goes to setGravityFactor; fixed, mass, inertia,
+    centerOfMass, massDensityModel and geometry rebuild the body in place
+    (PhysicsBackend::rebuildBody, keeping its handle, pose and joints); enabled takes the body
+    out of the simulation and back (setBodyEnabled: it holds its pose, reports nothing, and its
+    joints hold nothing). A body enabled again, or made free, starts from its position,
+    orientation and velocity fields. Collection gravity, solver fields and the collider's
+    response are sent again when they change. Shapes take each top-level collidable's authored
+    offset. Tests: jolt_backend_test, physics_solver_settings_test; suite scenes
+    body-fields-change-at-run-time, gravity-opt-out-is-per-body.
 - id: CONF-RBP-COLLIDER-ENABLED
   component: RigidBodyPhysics
   nodes: [CollisionCollection, CollisionSpace, CollidableShape, CollidableOffset]

@@ -1,0 +1,68 @@
+title: Body and collection fields changed at run time take effect
+component: RigidBodyPhysics
+spec: ["§37.4.10 RigidBody", "§37.4.11 RigidBodyCollection", "§37.2.2.1 Body evaluation"]
+covers: [RigidBody, RigidBodyCollection]
+requires: [physics]
+run: {fps: 10, duration: 2}
+inputs:
+  - {at: 0.5, send: Stopper.fixed, value: "true"}
+  - {at: 0.5, send: Released.fixed, value: "false"}
+  - {at: 0.5, send: Paused.enabled, value: "false"}
+  - {at: 1, send: Paused.enabled, value: "true"}
+  - {at: 0.5, send: Heavy.mass, value: "4"}
+  - {at: 0.5, send: Weightless.useGlobalGravity, value: "false"}
+  - {at: 0.5, send: Moon.gravity, value: "0 0 0"}
+expect:
+  - field: Stopper.position
+    at: 0.4
+    max: [-6, -0.01, 0]
+    why: "§37.4.11: a free body accelerates under the collection's gravity."
+  - field: Stopper.position
+    during: [0.5, 2]
+    changes: 0
+    why: "§37.4.10: a fixed body does not move; the field is an inputOutput, so setting it TRUE stops the body from that frame's evaluation on (§37.2.2.1)."
+  - field: Released.position
+    during: [0, 0.4]
+    changes: 0
+    why: "§37.4.10: a fixed body does not move."
+  - field: Released.position
+    at: 1
+    max: [-3, -0.3, 0]
+    why: "§37.4.10 and §37.4.11: once fixed is FALSE the body is free and falls under the collection's gravity."
+  - field: Paused.position
+    during: [0.5, 0.9]
+    changes: 0
+    why: "§37.4.10: a body with enabled FALSE is not part of the calculations, so its fields keep their values."
+  - field: Paused.linearVelocity
+    during: [0.5, 0.9]
+    changes: 0
+    why: "§37.4.10: a body with enabled FALSE is not part of the calculations."
+  - field: Paused.position
+    at: 1.5
+    max: [0, -1, 0]
+    why: "§37.4.10 and §37.4.11: enabled again, the body takes part in the calculations and falls from where it stopped, with the velocity it kept."
+  - field: Heavy.linearVelocity
+    at: 1.5
+    min: [1.3, -0.001, -0.001]
+    max: [1.7, 0.001, 0.001]
+    why: "§37.4.10: the force of 2 accelerates the body of mass 1 by 2 for half a second, then the mass of 4 by 0.5 for one second: about 1 + 0.5. Unchanged mass would give 3."
+  - field: Weightless.linearVelocity
+    during: [0.5, 2]
+    changes: 0
+    why: "§37.4.10: with useGlobalGravity FALSE the collection's gravity no longer acts on the body, and no other force does."
+  - field: Weightless.linearVelocity
+    at: 0.4
+    max: [0, -0.5, 0]
+    why: "§37.4.10 and §37.4.11: while useGlobalGravity is TRUE the body accelerates under the collection's gravity."
+  - field: Lander.linearVelocity
+    during: [0.5, 2]
+    changes: 0
+    why: "§37.4.11: the collection's gravity is an inputOutput; with gravity 0 0 0 and no force the body keeps its velocity."
+  - field: Lander.linearVelocity
+    at: 0.4
+    max: [0, -0.5, 0]
+    why: "§37.4.11: before the change the collection's gravity accelerates the body."
+  - field: Moon.gravity
+    at: 0.5
+    equals: 0 0 0
+    why: "§37.4.11: gravity is an inputOutput field and takes the value sent to it."

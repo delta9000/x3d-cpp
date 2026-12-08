@@ -10133,6 +10133,7 @@
         "CONF-RBP-INERTIA",
         "CONF-RBP-JOINT-OUT",
         "CONF-RBP-JOINTS",
+        "CONF-RBP-RUNTIME-FIELDS",
         "CONF-RBP-SOLVER",
         "PROTO-EMPTY-OVERRIDE-WRITE",
         "PROTO-INSTANCE-IS-WRITE",
@@ -10300,7 +10301,7 @@
         {
           "behaves": "n/a",
           "behavioral": false,
-          "clause": "37; 37.3.1, 37.3.2, 37.4.4; 4.4.2.2, 4.4.8.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8; ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10; ISO/IEC 19775-1 v4.1 18.4.8 TextureCoordinateGenerator, 37.4.2 CollisionCollection; 37.4.3, 37.4.4, 37.4.5, 37.4.11; 4.4.3, 4.4.8.2",
+          "clause": "37; 37.4.10, 37.4.11; 37.3.1, 37.3.2, 37.4.4; 4.4.2.2, 4.4.8.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8; ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10; ISO/IEC 19775-1 v4.1 18.4.8 TextureCoordinateGenerator, 37.4.2 CollisionCollection; 37.4.3, 37.4.4, 37.4.5, 37.4.11; 4.4.3, 4.4.8.2",
           "exists": true,
           "extracts": "n/a",
           "field_count": 16,
@@ -10331,6 +10332,7 @@
             "CONF-RBP",
             "CONF-RBP-COLLIDER-ENABLED",
             "CONF-RBP-FRICTION-BOUNCE",
+            "CONF-RBP-RUNTIME-FIELDS",
             "CONF-RBP-SOLVER",
             "META-EXTENDED-ATTRIBUTES-WRITE",
             "PROTO-EMPTY-OVERRIDE-WRITE",
@@ -10625,7 +10627,7 @@
         {
           "behaves": "n/a",
           "behavioral": false,
-          "clause": "37; 4.4.2.2, 4.4.8.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8; ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10; 37.3.1, 37.4.2, 37.4.3, 37.4.11; 4.4.3, 4.4.8.2; 37.2.2.1, 37.4.10, 37.3.3; 37.4.10",
+          "clause": "37; 37.4.10, 37.4.11; 4.4.2.2, 4.4.8.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8; ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10; 37.3.1, 37.4.2, 37.4.3, 37.4.11; 4.4.3, 4.4.8.2; 37.2.2.1, 37.4.10, 37.3.3; 37.4.10",
           "exists": true,
           "extracts": "n/a",
           "field_count": 28,
@@ -10641,6 +10643,12 @@
             "autoDamp": [
               "RigidBodyPhysics/rigid-body"
             ],
+            "enabled": [
+              "RigidBodyPhysics/body-fields-change-at-run-time"
+            ],
+            "fixed": [
+              "RigidBodyPhysics/body-fields-change-at-run-time"
+            ],
             "forces": [
               "RigidBodyPhysics/rigid-body"
             ],
@@ -10648,10 +10656,12 @@
               "RigidBodyPhysics/damping-endpoints-ignored-when-off"
             ],
             "linearVelocity": [
+              "RigidBodyPhysics/body-fields-change-at-run-time",
               "RigidBodyPhysics/damping-endpoints-ignored-when-off",
               "RigidBodyPhysics/gravity-opt-out-is-per-body"
             ],
             "mass": [
+              "RigidBodyPhysics/body-fields-change-at-run-time",
               "RigidBodyPhysics/rigid-body"
             ],
             "orientation": [
@@ -10659,6 +10669,7 @@
             ],
             "position": [
               "RigidBodyPhysics/auto-disable",
+              "RigidBodyPhysics/body-fields-change-at-run-time",
               "RigidBodyPhysics/collection-enabled-each-frame",
               "RigidBodyPhysics/compound-collidables",
               "RigidBodyPhysics/constant-force-mix",
@@ -10671,6 +10682,7 @@
               "RigidBodyPhysics/routed-pose-precedes-physics-rendering"
             ],
             "useGlobalGravity": [
+              "RigidBodyPhysics/body-fields-change-at-run-time",
               "RigidBodyPhysics/rigid-body"
             ]
           },
@@ -10679,6 +10691,7 @@
             "CONF-RBP-ENABLED",
             "CONF-RBP-FORCES",
             "CONF-RBP-INERTIA",
+            "CONF-RBP-RUNTIME-FIELDS",
             "META-EXTENDED-ATTRIBUTES-WRITE",
             "PROTO-EMPTY-OVERRIDE-WRITE",
             "PROTO-INSTANCE-IS-WRITE",
@@ -10701,6 +10714,7 @@
           ],
           "scenes": [
             "RigidBodyPhysics/auto-disable",
+            "RigidBodyPhysics/body-fields-change-at-run-time",
             "RigidBodyPhysics/compound-collidables",
             "RigidBodyPhysics/damping-endpoints-ignored-when-off",
             "RigidBodyPhysics/gravity-opt-out-is-per-body",
@@ -10714,7 +10728,7 @@
         {
           "behaves": "n/a",
           "behavioral": false,
-          "clause": "37; 37.4.11; 4.4.2.2, 4.4.8.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8; ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10; 37.3.1, 37.4.2, 37.4.3, 37.4.11; 4.4.3, 4.4.8.2; 37.2.2.1, 37.4.10, 37.3.3; 37.4.11, 37.4.6",
+          "clause": "37; 37.4.11; 37.4.10, 37.4.11; 4.4.2.2, 4.4.8.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8; ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10; 37.3.1, 37.4.2, 37.4.3, 37.4.11; 4.4.3, 4.4.8.2; 37.2.2.1, 37.4.10, 37.3.3; 37.4.11, 37.4.6",
           "exists": true,
           "extracts": "n/a",
           "field_count": 21,
@@ -10732,6 +10746,7 @@
               "RigidBodyPhysics/collection-enabled-each-frame"
             ],
             "gravity": [
+              "RigidBodyPhysics/body-fields-change-at-run-time",
               "RigidBodyPhysics/gravity-opt-out-is-per-body",
               "RigidBodyPhysics/rigid-body-collection"
             ],
@@ -10747,6 +10762,7 @@
             "CONF-RBP-DAMP",
             "CONF-RBP-DETERMINISM",
             "CONF-RBP-ENABLED-FRAME",
+            "CONF-RBP-RUNTIME-FIELDS",
             "CONF-RBP-SOLVER",
             "META-EXTENDED-ATTRIBUTES-WRITE",
             "PROTO-EMPTY-OVERRIDE-WRITE",
@@ -10769,6 +10785,7 @@
             "Full"
           ],
           "scenes": [
+            "RigidBodyPhysics/body-fields-change-at-run-time",
             "RigidBodyPhysics/collection-enabled-each-frame",
             "RigidBodyPhysics/constant-force-mix",
             "RigidBodyPhysics/gravity-opt-out-is-per-body",
@@ -16428,7 +16445,7 @@
       "nodes": [
         "RigidBody"
       ],
-      "note": "Fixed under TDD in x3d_physics_system (disabled body not enrolled, does not fall).",
+      "note": "Fixed under TDD in x3d_physics_system (a disabled body stays out of the simulation and does not fall). Run-time changes: CONF-RBP-RUNTIME-FIELDS.",
       "severity": "major",
       "status": "fixed",
       "summary": "RigidBody.enabled was ignored \u2014 a body with enabled=FALSE was still simulated. Now excluded from the calculations per \u00a737."
@@ -16447,6 +16464,39 @@
       "severity": "major",
       "status": "fixed",
       "summary": "RigidBodyCollection.enabled was read once at load: setting it FALSE did not stop the model, and a collection authored disabled never ran when enabled."
+    },
+    {
+      "clause": "37.4.10, 37.4.11",
+      "component": "RigidBodyPhysics",
+      "fields": [
+        "RigidBody.enabled",
+        "RigidBody.fixed",
+        "RigidBody.mass",
+        "RigidBody.inertia",
+        "RigidBody.centerOfMass",
+        "RigidBody.massDensityModel",
+        "RigidBody.geometry",
+        "RigidBody.useGlobalGravity",
+        "RigidBodyCollection.gravity",
+        "RigidBodyCollection.iterations",
+        "RigidBodyCollection.errorCorrection",
+        "RigidBodyCollection.contactSurfaceThickness",
+        "RigidBodyCollection.maxCorrectionSpeed",
+        "RigidBodyCollection.preferAccuracy",
+        "CollisionCollection.bounce",
+        "CollisionCollection.frictionCoefficients",
+        "CollisionCollection.appliedParameters"
+      ],
+      "id": "CONF-RBP-RUNTIME-FIELDS",
+      "nodes": [
+        "RigidBody",
+        "RigidBodyCollection",
+        "CollisionCollection"
+      ],
+      "note": "Before each step PhysicsSystem compares each body's and collection's fields with what the engine was built from. useGlobalGravity goes to setGravityFactor; fixed, mass, inertia, centerOfMass, massDensityModel and geometry rebuild the body in place (PhysicsBackend::rebuildBody, keeping its handle, pose and joints); enabled takes the body out of the simulation and back (setBodyEnabled: it holds its pose, reports nothing, and its joints hold nothing). A body enabled again, or made free, starts from its position, orientation and velocity fields. Collection gravity, solver fields and the collider's response are sent again when they change. Shapes take each top-level collidable's authored offset. Tests: jolt_backend_test, physics_solver_settings_test; suite scenes body-fields-change-at-run-time, gravity-opt-out-is-per-body.",
+      "severity": "major",
+      "status": "fixed",
+      "summary": "These inputOutput fields were read once when the collection was built: a body made fixed kept falling, a disabled body kept moving, a mass, inertia or geometry change was ignored, and a new gravity, solver setting or contact response never reached the engine. A body authored with enabled FALSE was left out, so a joint on it pinned its other body to the world. A shape rebuilt after the body moved took the collidables' written-back world placement as their offset."
     },
     {
       "clause": "37.3.1, 37.3.2, 37.4.4",
@@ -22374,10 +22424,10 @@
     ]
   },
   "summary": {
-    "closed_count": 486,
+    "closed_count": 487,
     "component_count": 37,
     "deferred_count": 0,
-    "finding_count": 488,
+    "finding_count": 489,
     "inert_behavioral_nodes": [],
     "open_by_severity": {
       "major": 1,

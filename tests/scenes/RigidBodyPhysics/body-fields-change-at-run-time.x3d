@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<X3D profile="Immersive" version="4.0">
+  <head><component name="RigidBodyPhysics" level="2"/></head>
+  <Scene>
+    <RigidBodyCollection DEF="World" gravity="0 -4 0">
+      <RigidBody DEF="Stopper" containerField="bodies" position="-6 0 0"/>
+      <RigidBody DEF="Released" containerField="bodies" position="-3 0 0" fixed="true"/>
+      <RigidBody DEF="Paused" containerField="bodies" position="0 0 0"/>
+      <RigidBody DEF="Heavy" containerField="bodies" position="3 0 0" useGlobalGravity="false" forces="2 0 0"/>
+      <RigidBody DEF="Weightless" containerField="bodies" position="6 0 0"/>
+    </RigidBodyCollection>
+    <RigidBodyCollection DEF="Moon" gravity="0 -4 0">
+      <RigidBody DEF="Lander" containerField="bodies" position="0 10 0"/>
+    </RigidBodyCollection>
+  </Scene>
+</X3D>
