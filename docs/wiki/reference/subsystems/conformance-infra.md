@@ -34,8 +34,9 @@ The conformance infrastructure joins structural checks, generated-source checks,
   behavioral gaps referenced to ISO 19775-1 clause numbers.
 - A view generator (`scripts/conformance_view.py`) auto-derives code FACTS
   (node exists, extracts, has a System wired) from the generated bindings and
-  runtime registry, field data from the 4.1 UOM with the errata overlays, and
-  scene coverage from `tests/scenes/`. It joins them with the YAML JUDGMENTS
+  runtime registry, field data from the 4.1 UOM with the errata overlays,
+  scene coverage from `tests/scenes/` and the fields each
+  [spec model](../spec-models.md) decides from `tests/spec_models/`. It joins them with the YAML JUDGMENTS
   and emits `docs/conformance/model.json`, the
   [node reference](../nodes/index.md) (one page per component and per node) and
   the [errata page](../errata.md).
@@ -220,7 +221,7 @@ Check families: `bounds-finite`, `bounds-nonempty`, `transform-finite`, `tick-de
 
 ### Behavioral conformance view seam
 
-The view generator reads `docs/conformance/findings.yaml` for JUDGMENTS and queries the generated bindings, `X3DInterfaceRegistry`, and `runtime/` System registration for FACTS. Field tables come from `parse_x3d_model` with `apply_field_additions_model` and `apply_errata_model` applied, as in `x3d-cpp-gen`, and the `since` column from `VersionFloors`. Scene coverage comes from each `tests/scenes/*.yaml` `covers` list and the `DEF.field` references in its `expect` and `inputs`, resolved through the scene's DEFs. Callers of the view:
+The view generator reads `docs/conformance/findings.yaml` for JUDGMENTS and queries the generated bindings, `X3DInterfaceRegistry`, and `runtime/` System registration for FACTS. Field tables come from `parse_x3d_model` with `apply_field_additions_model` and `apply_errata_model` applied, as in `x3d-cpp-gen`, and the `since` column from `VersionFloors`. Scene coverage comes from each `tests/scenes/*.yaml` `covers` list and the `DEF.field` references in its `expect` and `inputs`, resolved through the scene's DEFs. Spec model coverage comes from each model's `covers` declaration (`tests.spec_models.field_coverage()`), with event names mapped to their fields. Callers of the view:
 
 - `mise run conformance` — `conformance_view.py generate` — writes `model.json`, the node reference and the errata page.
 - `mise run conformance-gate` — `conformance_view.py check` — validates the schema, renders every generated file in memory and diffs it against the committed copy (CI gate, wired into `mise run ci`).

@@ -143,11 +143,14 @@ earClipPolygon(const std::vector<SFVec3f> &poly) {
 
 void creaseSmoothNormals(MeshData &m,
                          const std::vector<std::uint32_t> &sourceId,
-                         float creaseAngle) {
+                         float creaseAngle,
+                         const std::vector<std::uint32_t> *triangleFace) {
   const std::size_t n = m.normals.size();
   if (n == 0 || sourceId.size() != n || n % 3 != 0)
     return;
   const std::size_t triCount = n / 3;
+  if (triangleFace && triangleFace->size() != triCount)
+    triangleFace = nullptr;
 
   // Per-triangle flat face normal == the (shared) normal of its first corner.
   // Capture before we mutate, so accumulation reads the pristine flat normals.
@@ -174,13 +177,25 @@ void creaseSmoothNormals(MeshData &m,
   const float cosTheta = std::cos(ca);
 
   std::vector<SFVec3f> out(n);
+  std::vector<std::uint32_t> counted; // polygons already summed at this corner
   for (std::size_t c = 0; c < n; ++c) {
     const std::size_t tri = c / 3;
     const SFVec3f &fn = faceN[tri];
     SFVec3f acc{0.0f, 0.0f, 0.0f};
     const auto &tris = incident[sourceId[c]];
+    counted.clear();
     for (std::uint32_t ot : tris) {
       const SFVec3f &on = faceN[ot];
+      if (triangleFace) {
+        // A polygon's triangles share its normal; sum it once. A sliver's
+        // zero normal stands for nothing, so it does not claim the polygon.
+        if (on.x == 0.0f && on.y == 0.0f && on.z == 0.0f)
+          continue;
+        const std::uint32_t f = (*triangleFace)[ot];
+        if (std::find(counted.begin(), counted.end(), f) != counted.end())
+          continue;
+        counted.push_back(f);
+      }
       // Dihedral test against this corner's face. A >= cosTheta dot means the
       // angle between the two face normals is <= creaseAngle. ot == tri always
       // passes (dot 1 >= cosTheta for any clamped angle) so the corner's own
@@ -2207,6 +2222,7 @@ static MeshData buildLocalMeshUnfogged(const X3DNode *geom,
   // IndexedFaceSet carries creaseAngle among composed sets; the funnel always
   // captures this (cheap) and the post-pass runs solely for IFS.
   std::vector<std::uint32_t> sourceId;
+  std::vector<std::uint32_t> triangleFace; // face ordinal per emitted triangle
   bool tangentGap = false; // a corner's tangent did not resolve.
 
   // Single triangle funnel. Each Corner carries its coord index, its positional
@@ -2228,6 +2244,7 @@ static MeshData buildLocalMeshUnfogged(const X3DNode *geom,
     sourceId.push_back(static_cast<std::uint32_t>(ca.coord));
     sourceId.push_back(static_cast<std::uint32_t>(cb.coord));
     sourceId.push_back(static_cast<std::uint32_t>(cc.coord));
+    triangleFace.push_back(static_cast<std::uint32_t>(ca.face));
     mesh.sourceCoordIndex.insert(mesh.sourceCoordIndex.end(),
                                  {static_cast<std::uint32_t>(ca.coord),
                                   static_cast<std::uint32_t>(cb.coord),
@@ -2393,15 +2410,16 @@ static MeshData buildLocalMeshUnfogged(const X3DNode *geom,
     if (face.size() >= 3)
       flush();
     // creaseAngle smoothing — IFS is the only composed set with
-    // creaseAngle. Runs only when no Normal node is authored (attrs.hasNormal
-    // false) and creaseAngle>0; keyed on the coord source id so
-    // coincident-distinct verts stay distinct. creaseAngle==0 => byte-identical
-    // flat output (non-regressive).
-    if (!attrs.hasNormal) {
+    // creaseAngle. Runs only when no Normal node is authored, normalPerVertex
+    // is TRUE (FALSE applies one normal to each face, §11.3.2) and
+    // creaseAngle>0; keyed on the coord source id so coincident-distinct verts
+    // stay distinct, and on the face so a polygon counts once at a vertex
+    // however it was triangulated.
+    if (!attrs.hasNormal && attrs.normalPerVertex) {
       const float crease =
           geombounds::getField<float>(*geom, "creaseAngle", 0.0f);
       if (crease > 0.0f)
-        creaseSmoothNormals(mesh, sourceId, crease);
+        creaseSmoothNormals(mesh, sourceId, crease, &triangleFace);
     }
   } else if (t == "IndexedTriangleSet") {
     const auto idx = geombounds::getField<std::vector<int>>(*geom, "index", {});

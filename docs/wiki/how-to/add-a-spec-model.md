@@ -114,6 +114,9 @@ uv run python scripts/spec_oracle.py selfcheck --runner build/x3d_scene_run --mo
 2. Add the node to the Models, Readings and Not modelled tables of
    [Spec models](../reference/spec-models.md).
 3. Run `mise run models`.
+4. Run `mise run conformance`. The [node reference](../reference/nodes/index.md)
+   names the model beside every field in its `covers`, and its gate fails
+   until the pages are regenerated.
 
 ## A pixel model
 
@@ -136,6 +139,7 @@ clause in the same way, without reading a renderer's shading code.
    shrinking tries in turn.
 6. Add colours worked out by hand from the equations to
    `tests/test_spec_pixel_models.py`.
+7. Run `mise run conformance`, as for a behaviour model.
 
 ```sh
 mise run cpuraster

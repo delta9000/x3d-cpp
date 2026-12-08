@@ -112,6 +112,12 @@ versioning is [SemVer](https://semver.org) with the 0.x caveats in
   CTest `x3d_poc_spec_pixels_gl` runs the 500 lighting cases against it under
   software GL. `spec_oracle.py run --renderer BIN --jobs J` renders `J` seeds
   at a time.
+- **The node reference lists the spec models that check each field.**
+  `scripts/conformance_view.py` reads every model's `covers`
+  (`tests.spec_models.field_coverage()`): a node page names the models beside
+  each field, and the index counts the fields a model decides, the fields a
+  scene reads or sends, and the fields with neither. The conformance gate
+  fails until the pages are regenerated after a model changes.
 - **`ex::lightApplies`.** `SceneExtractor.hpp` exposes the light scope test
   (`global`, parent group, layer, RenderedTexture scene) for one light and one
   render item, for a host that keeps its own light list.
@@ -123,8 +129,10 @@ versioning is [SemVer](https://semver.org) with the 0.x caveats in
   each item's streams and texture descriptors, and geometry models compare
   them with a reading of the node's clause: triangles by position and
   facing, then the normal, colour and texture coordinate at each corner.
-  `tests/spec_models/rendering.py` models the six triangle set nodes of
-  clause 11.
+  `tests/spec_models/rendering.py` models the triangle, line and point set
+  nodes of clause 11, and `tests/spec_models/geometry3d.py` models
+  IndexedFaceSet, whose polygons are checked as tiled by triangles on their
+  own corners, and ElevationGrid.
 - **C shader programs and the remaining material and mesh data.**
   `x3d_session_item_shader` copies a placement's §31 program: stages with
   their resolved sources, author fields as GLSL uniform values (SFImage as
@@ -1102,6 +1110,13 @@ versioning is [SemVer](https://semver.org) with the 0.x caveats in
   §32.4.5, §32.4.6).** With `colorPerVertex` FALSE they coloured per triangle,
   fan, strip or quad. Each vertex now takes its own colour, as the node
   clauses say.
+- **IndexedFaceSet counts each face once when it smooths normals (§11.2.3).**
+  A smoothed normal summed one face normal per triangle at the vertex, so a
+  polygon fanned from its first corner weighed n-2 times there. Each face now
+  counts once, and a cube at creaseAngle π gets its diagonals.
+- **IndexedFaceSet and the elevation grids keep one generated normal per face
+  when normalPerVertex is FALSE (§11.3.2, §13.3.4).** `creaseAngle` smoothed
+  them anyway.
 - **TriangleFanSet and TriangleStripSet smooth their generated normals
   (§11.4.13, §11.4.15).** With `normalPerVertex` TRUE and no Normal node they
   sent flat normals. Each vertex now takes the average of the triangles in its
