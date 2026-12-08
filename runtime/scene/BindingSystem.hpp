@@ -102,6 +102,34 @@ public:
         stacks_[key].pushDefault(kv.second.front(), emit);
       }
     }
+    // §23.3.1: a viewpoint's navigationInfo receives set_bind TRUE when the
+    // viewpoint is bound. The read binds each layer's first viewpoint, so its
+    // NavigationInfo is bound by the read as well, after the layer's first
+    // NavigationInfo, before any event of the first timestamp.
+    std::vector<X3DNode *> dedicated;
+    for (const auto &[key, stack] : stacks_)
+      if (key.second == "Viewpoint")
+        if (X3DNode *nav = navigationInfoOf(stack.top())) dedicated.push_back(nav);
+    for (X3DNode *nav : dedicated)
+      stacks_[Key{layerOf(nav), "NavigationInfo"}].bind(nav, emit);
+  }
+
+  // §23.3.1: a viewpoint's navigationInfo receives set_bind TRUE when the
+  // viewpoint is bound and set_bind FALSE when it is unbound, in the same
+  // timestamp. Every transition counts, so a viewpoint bound and unbound
+  // within one timestamp passes both events on.
+  void followNavigationInfo(X3DNode *vp, bool bound) {
+    if (X3DNode *nav = navigationInfoOf(vp)) poster_(nav, "set_bind", std::any(SFBool(bound)));
+  }
+
+  // The NavigationInfo a viewpoint names in its navigationInfo field, if any.
+  static X3DNode *navigationInfoOf(const X3DNode *vp) {
+    if (!vp) return nullptr;
+    const auto *f = findField(*vp, "navigationInfo");
+    if (!f) return nullptr;
+    const FieldRef<std::shared_ptr<X3DNode>> node(*vp, *f);
+    X3DNode *nav = node ? node->get() : nullptr;
+    return nav && category(nav) == "NavigationInfo" ? nav : nullptr;
   }
 
   // The bound node of `category` in the navigation (active) layer.
@@ -137,6 +165,7 @@ public:
         poster_(t, "isBound", std::any(SFBool(bound)));
         poster_(t, "bindTime", std::any(SFTime(clock_())));
       }
+      followNavigationInfo(t, bound);
     };
     for (auto &[key, stack] : stacks_) {
       if (key.second != cat) continue;
@@ -179,6 +208,7 @@ private:
         // §23.3.1: bindTime fires on every isBound transition (bind and unbind).
         poster_(t, "isBound", std::any(SFBool(bound)));
         poster_(t, "bindTime", std::any(SFTime(clock_())));
+        followNavigationInfo(t, bound);
       };
       // §35.2.3: a bindable binds within its own layer's stack. The layer is
       // resolved now, so a node moved between layers binds where it lives.

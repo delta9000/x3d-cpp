@@ -1,0 +1,26 @@
+title: The read binds the first viewpoint's NavigationInfo before the first timestamp
+component: Navigation
+spec: ["§23.3.1 X3DViewpointNode", "§7.2.2 Bindable children nodes"]
+covers: [Viewpoint, NavigationInfo]
+run: {fps: 10, duration: 0.5}
+inputs:
+  - {at: 0, send: First.set_bind, value: true}
+expect:
+  - event: First.isBound
+    at: 0
+    count: 1
+    equals: true
+    why: "§23.3.1 and §7.2.2: the read binds Home, so Own receives set_bind TRUE then and First is pushed down; set_bind TRUE at the first timestamp moves First back to the top"
+  - event: Own.isBound
+    at: 0
+    count: 1
+    equals: false
+    why: "§7.2.2: the node First replaces on the top sends isBound FALSE"
+  - field: First.isBound
+    during: [0, 0.5]
+    equals: true
+    why: "§7.2.2: nothing unbinds First after it is moved to the top"
+  - field: Home.isBound
+    during: [0, 0.5]
+    equals: true
+    why: "§7.2.2: the read binds Home, the first viewpoint, and nothing unbinds it"
