@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import itertools
 import random
+from dataclasses import replace
 
 from .framework import (
     ACT,
@@ -327,7 +328,7 @@ class BindingStack(Model):
                     for r in notes + why:
                         p.note(r)
                     p.emit(k, f"{sub}.isBound", exact(bound), rule)
-                    if time_rule == "bind-time" and self.stack_of(sub) != "viewpoint":
+                    if time_rule == "bind-time" and STACK[self.bindables[sub]] != "viewpoint":
                         time_rule = "bind-time-other"
                     for r in notes + why:
                         p.note(r)
@@ -394,4 +395,55 @@ class NavigationInfoBinding(BindingStack):
                  "B3": "NavigationInfo", "X0": "Viewpoint"}
 
 
-MODELS = [ViewpointBinding, BackgroundBinding, FogBinding, NavigationInfoBinding]
+class LayerBinding(BindingStack):
+    """Two Layers of a LayerSet, each with two viewpoints and a Fog. 35.2.3 gives
+    each layer binding stacks of its own."""
+
+    node = "LayerSet"
+    root = "LayerSet"
+    bindables = {"A0": "Viewpoint", "A1": "OrthoViewpoint", "AF": "Fog",
+                 "B0": "Viewpoint", "B1": "Viewpoint", "BF": "Fog"}
+    rules = {
+        **BIND_RULES,
+        "layer-stacks": Rule("35.2.3", "Each layer has binding stacks of its own, so a set_bind "
+                             "in one layer changes no stack of another."),
+    }
+
+    def configure(self, rng: random.Random) -> None:
+        super().configure(rng)
+        self.active = rng.choice([1, 2])
+        self.render = rng.choice(["0 1 2", "1 2", "2 1"])
+
+    @staticmethod
+    def layer_of(sub: str) -> str:
+        return sub[0]
+
+    def stack_of(self, sub: str) -> str:
+        return f"{self.layer_of(sub)}:{STACK[self.bindables[sub]]}"
+
+    def xml(self, name: str) -> str:
+        inner = super().xml(name)
+        holders = inner[inner.index(">") + 1:inner.rindex("</Group>")]
+        layers = {"A": [], "B": []}
+        for sub, chunk in zip(self.order, holders.split(f'<Group DEF="{name}_H')[1:]):
+            layers[self.layer_of(sub)].append(f'<Group DEF="{name}_H{chunk}')
+        return (f'<LayerSet DEF="{name}" activeLayer="{self.active}" order="{self.render}">'
+                f'<Layer DEF="{name}_LA">{"".join(layers["A"])}</Layer>'
+                f'<Layer DEF="{name}_LB">{"".join(layers["B"])}</Layer></LayerSet>')
+
+    def predict(self, sends: list[Send]) -> Prediction:
+        p = super().predict(sends)
+        reached: dict[int, set[str]] = {}
+        for s in sends:
+            reached.setdefault(s.tick, set()).add(self.layer_of(self.target(s)[0]))
+        for k, outs in p.events.items():
+            here = reached.get(k, set())
+            p.events[k] = [replace(o, rule="layer-stacks")
+                           if o.rule == "separate" and self.layer_of(o.field) not in here else o
+                           for o in outs]
+        return p
+
+
+LayerBinding.parts = {**LayerBinding.parts, "LA": "Layer", "LB": "Layer"}
+
+MODELS = [ViewpointBinding, BackgroundBinding, FogBinding, NavigationInfoBinding, LayerBinding]
