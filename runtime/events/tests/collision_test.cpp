@@ -15,6 +15,9 @@
 //   (4) `WALK`: gravity brings the eye down to avatarSize[1] above the ground; a
 //       step lower than avatarSize[2] is climbed; a taller obstacle blocks.
 //   (5) Line geometry is not collidable (§23.4.2).
+//   (6) An avatar already within avatarSize[0] of a Collision's geometry when
+//       the scene is read collides in the first tick, and geometry moved into a
+//       still avatar collides in the tick after the move (§23.4.2).
 
 #include "NavigationSystem.hpp"
 #include "X3DDocument.hpp"
@@ -184,4 +187,29 @@ TEST_CASE("collision: line geometry does not collide") {
   w->ctx.setKey(NavigationSystem::kKeyForward, true);
   run(w->ctx, 0.0, 1.0);
   CHECK_MESSAGE((cam(w->ctx).z < -4.0f), ("lines: an IndexedLineSet is not collidable"));
+}
+
+TEST_CASE("collision: an avatar colliding at load, and geometry moved into a still avatar") {
+  auto group = createX3DNode("Collision");
+  addChild(group, boxAt({2, 2, 2}, {0, 0, 0})); // front face at z = 1
+  auto w = makeWorld("FLY", {0, 0, 1.125f}, {group}); // 0.125 from it, radius 0.25
+  w->ctx.tick(0.0);
+  CHECK_MESSAGE((activeOf(group)), ("load: isActive TRUE in the first tick"));
+  CHECK_MESSAGE((collideTimeOf(group) == 0.0), ("load: collideTime is the first tick's"));
+  run(w->ctx, 0.05, 0.3);
+  CHECK_MESSAGE((activeOf(group)), ("load: a still avatar stays in collision"));
+
+  auto moved = createX3DNode("Collision");
+  auto box = boxAt({2, 2, 2}, {0, 0, -10});
+  addChild(moved, box);
+  auto v = makeWorld("FLY", {0, 0, 1.125f}, {moved});
+  run(v->ctx, 0.0, 0.2);
+  CHECK_MESSAGE((!activeOf(moved)), ("moved: nothing near the avatar yet"));
+  v->ctx.postEvent(box.get(), "translation", std::any(SFVec3f{0, 0, 0}));
+  // World placements are propagated after the tick's systems run, so the
+  // collision is sampled in the next tick.
+  v->ctx.tick(0.25);
+  v->ctx.tick(0.3);
+  CHECK_MESSAGE((activeOf(moved)), ("moved: geometry arriving within avatarSize[0] collides"));
+  CHECK_MESSAGE((collideTimeOf(moved) == 0.3), ("moved: collideTime is the tick that samples it"));
 }

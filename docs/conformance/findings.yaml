@@ -5496,3 +5496,48 @@
     reached, once every Script has initialized, so those events land before the first tick.
     Found by the ScriptEvents spec model. Tests: browser_services_test.cpp initialize() events
     come before the first tick's; scene Scripting/initialize-events-precede-first-tick.
+- id: NAV-VIEW-READERS-LATE
+  nodes: [ProximitySensor, NavigationInfo]
+  component: Navigation
+  clause: "22.4.1; 23.4.3"
+  severity: major
+  status: fixed
+  summary: "The view-dependent systems ran before SDK navigation in each tick, so a ProximitySensor saw a navigation move a tick late, and a move in the tick after another was lost: the first move's position_changed was re-sent in the same timestamp with the second's value and the sensor's stored pose moved on."
+  note: >-
+    attachInteraction places pointing sensors, Anchors and navigation ahead of ViewDependentSystem
+    when it installs navigation, so LOD, Billboard and the environmental sensors read the moved
+    viewer in the same tick. Found by the FlyNavigation spec model. Test:
+    navigation_session_test.cpp a ProximitySensor reports each move in the tick it happens.
+- id: NAV-FLY-UP-VIEW-PITCH
+  nodes: [NavigationInfo]
+  component: Navigation
+  clause: "23.3.1"
+  severity: minor
+  status: fixed
+  summary: "FLY up travel (setMove's third axis) went along the view's up vector, so a pitched view rose at a slant; 23.3.1 makes the up vector +Y of the viewpoint's coordinate system, untouched by its orientation."
+  note: >-
+    NavigationSystem::flyUpdate travels up along the viewpoint-local +Y. Found by the
+    FlyNavigation spec model. Test: navigation_session_test.cpp FLY rises along the viewpoint's +Y.
+- id: COLLISION-AT-LOAD
+  nodes: [Collision]
+  component: Navigation
+  clause: "23.4.2"
+  severity: major
+  status: fixed
+  summary: "Collision was found only along a navigation move, so an avatar already within avatarSize[0] of a Collision's geometry when the scene was read sent no isActive or collideTime (23.4.2 requires a collideTime then), and neither did geometry moved into a still avatar."
+  note: >-
+    NavigationSystem::probeContact casts avatarSize[0] around the eye along the viewpoint's axes in
+    FLY and WALK on the first tick and whenever the transform or scene-topology revision changes;
+    geometry moved by an event is sampled in the next tick, once its placement is propagated.
+    Found by the CollisionEvents spec model. Test: collision_test.cpp an avatar colliding at load.
+- id: VIEWPOINT-BIND-TICK-LATE
+  nodes: [Viewpoint, NavigationInfo]
+  component: Navigation
+  clause: "23.3.1"
+  severity: major
+  status: fixed
+  summary: "The bind rules ran only after the cascade, after LOD, Billboard and the environmental sensors had read the viewer. In the bind tick they saw the new viewpoint's authored pose: a jump FALSE bind flashed there for one tick (ProximitySensor position, enter and exit events), and a LINEAR transition started one tick late, after that flash."
+  note: >-
+    ViewpointBindStage runs ViewpointBindSystem ahead of the viewer readers in every systems pass;
+    the post-cascade hook stays for binds made after the cascade. Found by the ViewpointTransition
+    spec model. Test: viewpoint_transition_session_test.cpp.

@@ -56,6 +56,24 @@ versioning is [SemVer](https://semver.org) with the 0.x caveats in
   all 23 ellipsoids, with and without a GeoOrigin (§25.2, §25.3.7). The
   harness reads SFVec3d values, and `Want.atol` also takes one bound per
   component of a vector.
+- **Navigation in the spec models and the scene runner.** `x3d_scene_run`
+  takes a `navigation` scenario line, which installs SDK navigation, and
+  `nav-move F R U` and `nav-key N down|up` actions. The FlyNavigation model
+  checks travel under a NavigationInfo's type list and speed, scaled by the
+  viewpoint's transformation, as a ProximitySensor around the world sees it
+  (§23.4.4). The CollisionEvents model flies the avatar into a box and checks
+  Collision `isActive` and `collideTime`, with nested, disabled and proxy
+  Collision nodes and a plain box in the way (§23.4.2).
+- **Viewpoint transition spec model.** ViewpointTransition binds a second
+  Viewpoint under each `transitionType` and `transitionTime`, with `jump` TRUE
+  and FALSE, and checks the path a ProximitySensor sees, `transitionComplete`
+  and the enter time of a jump into a sensor (§23.3.1, §23.4.4).
+- **Switch and Billboard spec models.** `tests/spec_models/grouping.py`
+  checks which child a Switch traverses through a TouchSensor on each child's
+  box, for every `whichChoice` from -1 to past the last child, and that events
+  still flow under a child that is not chosen (§10.4.3); and where a Billboard
+  turns a box beside its origin for each kind of `axisOfRotation`, before and
+  after the viewer moves (§23.4.1).
 - **Spec models for the NURBS interpolators.** `tests/spec_models/nurbs.py`
   models NurbsPositionInterpolator, NurbsOrientationInterpolator and
   NurbsSurfaceInterpolator from §27.2.3, §27.4.5, §27.4.7 and §27.4.9:
@@ -986,6 +1004,22 @@ versioning is [SemVer](https://semver.org) with the 0.x caveats in
   DoubleAxisHinge motor1 lost its grip as body2 spun. body1Axis and body2Axis
   are now given in each body's frame when the joint was built (§37.2.5.1), as
   the anchor points are.
+- **Viewer-dependent nodes see a navigation move in its own tick (§22.4.1,
+  §23.4.3).** SDK navigation ran after LOD, Billboard and the environmental
+  sensors, so a ProximitySensor reported a move a tick late, and lost a move
+  that followed another. Navigation now runs ahead of them.
+- **FLY rises along the viewpoint's +Y (§23.3.1).** Up travel followed the
+  view's up vector, so a pitched view rose at a slant.
+- **A Collision reports an avatar already colliding when the scene is read
+  (§23.4.2).** Collision was only found along a move, so an avatar within
+  `avatarSize[0]` of a Collision's geometry at load, or geometry moved into a
+  still avatar, sent no `collideTime`. FLY and WALK now probe around the eye
+  on the first tick and whenever placements or the scene structure change.
+- **Viewer-dependent nodes see a viewpoint bind in its own tick (§23.3.1,
+  §23.4.4).** The bind rules ran after LOD, Billboard and the environmental
+  sensors, so in the bind tick they saw the new viewpoint's authored pose: a
+  `jump` FALSE bind flashed there for one tick, and a LINEAR transition started
+  a tick late. The rules now also run ahead of those nodes.
 - **Events initialize() sends come before the first tick (§29.2.3).** They
   were delivered in the first tick's cascade, so an event of that tick to a
   field `initialize()` had also written was dropped as a second event in one

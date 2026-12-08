@@ -123,6 +123,9 @@ inline RuntimeWiring attachFullRuntime(x3d::runtime::Scene &scene,
   attachInterpolators(scene, ctx);
   attachFollowers(scene, ctx);
   attachEventUtilities(scene, ctx);
+  // §23.3.1: viewpoint jumps and bind transitions, ahead of the viewer readers
+  // and after the cascade.
+  ctx.addSystem(attachViewpointBind(ctx));
   attachViewDependent(scene, ctx);
   attachKeyDeviceSensors(scene, ctx);
 
@@ -138,9 +141,6 @@ inline RuntimeWiring attachFullRuntime(x3d::runtime::Scene &scene,
   // §18.4.7: RenderedTexture capture schedule and isActive.
   attachRenderedTextures(scene, ctx);
   attachTextureProjectors(scene, ctx);
-
-  // §23.3.1: apply viewpoint jumps and bind transitions after the cascade.
-  attachViewpointBind(ctx);
 
   attachPhysics(scene, ctx);
 

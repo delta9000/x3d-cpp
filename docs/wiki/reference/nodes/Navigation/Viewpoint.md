@@ -50,7 +50,7 @@ In scenes counts the scenes that read or send the field. Notes name the errata a
 
 No open or deferred findings.
 
-??? note "Fixed and closed findings (29)"
+??? note "Fixed and closed findings (30)"
 
     - **BIND-01** [critical/closed] (23.2.3): Navigation writes back into authored position/orientation — corrupts authored values, breaks retainUserOffsets and ROUTE/Script readers (CAVE-critical).
     - **BIND-02** [critical/closed] (23.3.1): Viewpoint.navigationInfo field ignored — bound viewpoint never dispatches set\_bind to its NavigationInfo.
@@ -68,6 +68,7 @@ No open or deferred findings.
     - **REQ-UNIT** [major/fixed] (4.3.6; 7.2.5.5): Runtime applies UNIT factors to explicitly authored known dimensional values at initialization; components beyond Interactive and conversion-aware writing remain incomplete.
     - **ROUTE-IO-ALIAS** [major/fixed] (4.4.2.2, 4.4.8.2): Document ROUTEs using set\_zzz / zzz\_changed aliases of an inputOutput field were rejected.
     - **ROUTE-LOST-ON-REMOVAL** [major/fixed] (4.4.3, 4.4.8.2): A node removed from the scene graph lost its ROUTEs, so reinserting it later did not reconnect them.
+    - **VIEWPOINT-BIND-TICK-LATE** [major/fixed] (23.3.1): The bind rules ran only after the cascade, after LOD, Billboard and the environmental sensors had read the viewer. In the bind tick they saw the new viewpoint's authored pose: a jump FALSE bind flashed there for one tick (ProximitySensor position, enter and exit events), and a LINEAR transition started one tick late, after that flash.
     - **AUD-NAV-2** [minor/closed] (23.4.4): TELEPORT (and zero-duration) transitions never emit transitionComplete.
     - **AUD-NET-3** [minor/closed] (9.4.3): LoadSensor counts an Anchor's target Viewpoint as loaded before it is bound.
     - **BIND-09** [minor/closed] (23.3.1): Pop (unbind/delete) does not apply the §23.3.1 r6.3 un-jump (next viewpoint keeps its stored relative transform); ViewpointBindSystem treats a pop like a fresh jump bind.

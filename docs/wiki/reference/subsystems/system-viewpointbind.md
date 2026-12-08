@@ -44,10 +44,18 @@ The subsystem realises this protocol and enforces three additional invariants re
   `TELEPORT` as its first recognised `transitionType` token (unknown tokens
   are skipped) or `transitionTime = 0`, the effective camera
   animates from the old position/orientation to the new one over `transitionTime`
-  seconds. Animated and instantaneous transitions both post `transitionComplete`
-  to the NavigationInfo. A
-  rotation-only bind (same eye position, different orientation) also triggers the
-  animation.
+  seconds, starting from the bind's timestamp: the camera has moved
+  (t - bindTime) / transitionTime of the way at each tick, and reaches the new
+  pose, with `transitionComplete`, at the first tick at or after the end.
+  Animated and instantaneous transitions both post `transitionComplete` to the
+  NavigationInfo. A rotation-only bind (same eye position, different
+  orientation) also triggers the animation.
+
+- Timing: the bind rules run as a system ahead of the viewer readers (LOD,
+  Billboard, the environmental sensors) in every systems pass of a tick, and
+  again after the cascade. So a ProximitySensor sees a jump, a `jump=false`
+  bind (no move at all) and each transition step in the timestamp they happen
+  (§23.3.1 gives a jump's `enterTime` and `exitTime` the bind's timestamp).
 
 A viewpoint's dedicated `navigationInfo` follows every bind transition of
 the viewpoint, in any layer, in the same timestamp: `set_bind TRUE` when the
@@ -62,7 +70,8 @@ any event of the first timestamp.
 The subsystem is split into three orthogonal layers, each independently testable:
 `BindingStack` (pure LIFO stack logic), `BindingSystem` (scene enrolment,
 default-bind, and `set_bind` handler wiring), and `ViewpointBindSystem`
-(post-cascade hook that applies the offset rules and drives transitions).
+(applies the offset rules and drives transitions, from a system placed ahead of
+the viewer readers and from a post-cascade hook).
 
 ## Key files
 
@@ -70,7 +79,7 @@ default-bind, and `set_bind` handler wiring), and `ViewpointBindSystem`
 |---|---|
 | `runtime/scene/BindingStack.hpp` | `BindingStack` — one bindable category's LIFO stack; top = bound node; emits `(node, bool)` events through a caller-supplied `Emit` callback on every transition |
 | `runtime/scene/BindingSystem.hpp` | `BindingSystem` — owns one `BindingStack` per category; walks the scene on `enrollScene`, wires each bindable node's `set_bind` handler, default-binds the first of each category and the first viewpoint's dedicated NavigationInfo on `bindDefaults()`, and passes each viewpoint transition to its dedicated NavigationInfo |
-| `runtime/events/ViewpointBindSystem.hpp` | `ViewpointBindSystem` + free function `attachViewpointBind` — post-cascade hook; applies jump/retainUserOffsets offset rules, starts/advances animated transitions |
+| `runtime/events/ViewpointBindSystem.hpp` | `ViewpointBindSystem` + free function `attachViewpointBind` — installs the post-cascade hook and returns a `ViewpointBindStage` system that the caller adds ahead of the viewer readers (`attachStandardRuntime` does); applies jump/retainUserOffsets offset rules, starts/advances animated transitions |
 | `runtime/events/ViewpointOffset.hpp` | `ViewpointOffset` — a single `Mat4 local` field: the per-viewpoint relative viewing transformation (§23.3.1); process-local, not part of the scene graph |
 | `runtime/events/X3DExecutionContext.hpp` | Owns `BindingSystem bindings_`, `HeadPose head_`, and `std::unordered_map<X3DNode*, ViewpointOffset> offsets_`; exposes the full view-matrix seam and the binding query API consumed by renderers and navigation |
 

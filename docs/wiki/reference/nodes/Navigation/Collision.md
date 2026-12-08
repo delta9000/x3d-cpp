@@ -48,11 +48,12 @@ In scenes counts the scenes that read or send the field. Notes name the errata a
 
 No open or deferred findings.
 
-??? note "Fixed and closed findings (12)"
+??? note "Fixed and closed findings (13)"
 
     - **COL-1** [critical/closed] (23.4.2): Collision isActive/collideTime never fire — no avatar-volume collision detection.
     - **COL-2** [major/closed] (23.4.2): Collision.proxy geometry must NOT be emitted as a visible render item (collision-only geometry).
     - **COL-3** [major/closed] (23.4.2): Collision.enabled=FALSE must propagate through the descendant subtree to gate collision (overriding nested enabled=TRUE).
+    - **COLLISION-AT-LOAD** [major/fixed] (23.4.2): Collision was found only along a navigation move, so an avatar already within avatarSize[0] of a Collision's geometry when the scene was read sent no isActive or collideTime (23.4.2 requires a collideTime then), and neither did geometry moved into a still avatar.
     - **CONF-NAV-COLLISION** [major/closed] (23.2.4, 23.3.2): WALK mode + Collision/CollisionSensor (avatar-volume collision) not implemented.
     - **ENC-VRML97-WRITE** [major/fixed] (ISO/IEC 14772-1 §6 and Annex A): VRML97 export preserves representable scene data and reports omissions.
     - **GRP-ADDCHILDREN** [major/fixed] (10.2.1): addChildren / removeChildren events were accepted but never changed children.
