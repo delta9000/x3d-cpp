@@ -24,6 +24,7 @@ from tests.spec_models import (
     navigation,
     nurbs,
     pointing,
+    timepause,
 )
 from tests.spec_models import framework as fw
 from tests.spec_models import time as time_models
@@ -846,6 +847,22 @@ def test_a_chaser_adds_overlapping_transitions_39_3_1() -> None:
     # duration after the last event the output is the destination.
     assert outs_at(p, 13, "value_changed") == [((3.0,), "end", fw.MUST)]
     assert outs_at(p, 13, "isActive") == [((False,), "end", fw.MUST)]
+
+
+def test_a_paused_time_sensor_freezes_its_clock_8_2_4_4() -> None:
+    model = instance(timepause.TimeSensorPause)
+    model.interval, model.loop, model.start = 1.0, True, CLOCK.time(0)
+    dt = 1.0 / CLOCK.fps
+    p = model.predict([fw.Send(4, "set_pauseTime", "SFTime", CLOCK.time(8)),
+                       fw.Send(10, "set_resumeTime", "SFTime", CLOCK.time(12))])
+    assert outs_at(p, 8, "isPaused") == [((True,), "pause", fw.MUST)]
+    assert p.stored[8]["pauseTime"][0].values == (CLOCK.time(8),)
+    assert outs_at(p, 10, "fraction_changed") == []          # paused: silent
+    assert outs_at(p, 12, "isPaused") == [((False,), "resume", fw.MUST)]
+    # The clock stood at 8 ticks for the 4 ticks paused.
+    assert outs_at(p, 12, "fraction_changed") == [((8 * dt,), "resume-continue", fw.MUST)]
+    assert outs_at(p, 13, "fraction_changed") == [((9 * dt,), "run", fw.MUST)]
+    assert outs_at(p, 13, "time") == [((CLOCK.time(13),), "run", fw.MUST)]
 
 
 def test_binding_stack_7_2_2() -> None:

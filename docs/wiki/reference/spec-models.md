@@ -255,6 +255,7 @@ Transform of their own.
 | `interpolation.py` | EaseInEaseOut | §19.4.4 |
 | `event_utilities.py` | BooleanFilter, BooleanToggle, BooleanTrigger, IntegerTrigger, TimeTrigger, BooleanSequencer, IntegerSequencer | §30.2.4, §30.3.1, §30.4 |
 | `time.py` | TimeSensor | §8.2.4, §8.4.1 |
+| `timepause.py` | TimeSensorPause: a TimeSensor, looping or not, paused and resumed by `set_pauseTime` and `set_resumeTime` to times now, ahead or past | §8.2.4.2, §8.2.4.4, §8.4.1 |
 | `pointing.py` | TouchSensor, beside a Box in nested Transforms, with an unsensed Box that can block the bearing | §20.2, §20.4.4, §13.3.1 |
 | `pointing.py` | PlaneSensor, CylinderSensor, SphereSensor, in the same scenes | §20.2.2, §20.4.1, §20.4.2, §20.4.3 |
 | `keys.py` | KeySensor, StringSensor, each beside a disabled sensor of each type, so enabling hands the keyboard over | §21.2, §21.4.1, §21.4.2 |
@@ -349,6 +350,10 @@ Transform of their own.
 | Chasers | `step` | Each event keeps the time of the timestamp it was received in: no time slots, so `D` is `duration` (finding `FOL-CHASER-AFTER-INPUTS`) |
 | Chasers | `start-value` | The tick of an event that starts a transition may send the unchanged output |
 | Chasers | `set-value-restart` | As for dampers |
+| TimeSensorPause | `pause-tick` | The tick that pauses may send the outputs for its own time, the values the clock freezes at |
+| TimeSensorPause | `resume` | Resuming sends `isPaused` FALSE; a paused sensor stays paused until the resume condition holds, even when the pause condition no longer does |
+| TimeSensorPause | `end` | A non-looping sensor ends when its clock, without paused spans, reaches the end of the cycle; the final `time` is the wall time of that moment |
+| TimeSensorPause | `elapsed` | As for TimeSensor, less the time spent paused |
 | RigidBody | `derived-inertia` | An inertia left at the identity default turns the body as its massDensityModel would (finding `CONF-RBP-IDENTITY-INERTIA`) |
 | RigidBody | `velocity` | A `linearVelocity` given with no forces is where the motion starts; gravity still changes it |
 | RigidBody | `damp` | With `autoDamp` TRUE a force of -linearDampingFactor v and a torque of -angularDampingFactor w act on the body |
@@ -367,7 +372,7 @@ Transform of their own.
 | NormalInterpolator | Key normals more than about 143 degrees apart |
 | EaseInEaseOut | Fractions outside the key range; fewer than two keys |
 | Sequencers | The first fraction in the first interval; a fraction after `next` or `previous` that selects the same value |
-| TimeSensor | `pauseTime` and `resumeTime`; `cycleInterval` changed while active; a `startTime` whose run is over when it is set; two inputs in one tick; the X3D 4.1 cycle outputs |
+| TimeSensor | `pauseTime` and `resumeTime` (in TimeSensorPause); `cycleInterval` changed while active; a `startTime` whose run is over when it is set; two inputs in one tick; the X3D 4.1 cycle outputs |
 | Pointing sensors | Whether disabling a sensor under the pointer sends `isOver` FALSE; the over state of a sensor enabled under a still pointer until it moves; an event to the sensor in the tick of a pointer change; rays within 0.2% of a box edge; two presses or releases in one tick; geometry other than Box; DEF/USE and tied sensors (in the scene suite) |
 | TouchSensor | What disabling an active TouchSensor sends |
 | Drag sensors | `trackPoint_changed` and the value at the press; a bearing that leaves the virtual geometry, grazes a sphere or cylinder within 5% of its radius, or lies within about 11 degrees of the tracking plane; whether `set_enabled` FALSE applies `autoOffset` |
@@ -396,6 +401,7 @@ Transform of their own.
 | GeoPositionInterpolator | `value_changed` under `rotateYUp` (open: the heading about +Y is not given); elevations above the WGS84 geoid; key values across the antimeridian or a UTM zone edge; points more than 2.5 degrees from the zone's central meridian; a UNIT statement for angles; `geoSystem` strings the clause does not list |
 | Dampers | `tolerance` -1 (the browser chooses the end) and 0; a difference within 0.01% of the tolerance; `set_value` with `order` or `tau` 0; `set_destination` to the value already reached; `isActive` at a frame that ends one transition and starts another; whether the first frame of an initial transition sends `initialValue`; OrientationDamper, CoordinateDamper, TexCoordDamper2D |
 | Chasers | A destination equal to the one set (open: whether a zero transition starts or prolongs one); `duration` 0; OrientationChaser, CoordinateChaser, TexCoordChaser2D; more than 1024 overlapping events |
+| TimeSensorPause | Activation while the pause condition holds; a pause and a resume, an end of cycle and a pause, or a report and an input to the same field in one tick; `cycleTime` after a pause; `stopTime`, `enabled` and `cycleInterval` inputs |
 | SwitchChoice | A choice changed while the pointer rests on a box (whether isOver follows before the pointer moves is not stated); nested Switch nodes; a child USEd twice; `addChildren` and `removeChildren` |
 | BillboardFacing | An axis that is not perpendicular to local Z; a viewer within 6 of the axis; rays passing within 1 of the box where a miss is predicted (left open); nested Billboards; the turn seen through LOD or ProximitySensor |
 

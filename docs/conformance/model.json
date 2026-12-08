@@ -14934,6 +14934,7 @@
         "TIME-NONLOOP-FRACTION",
         "TIME-ORIGIN-1",
         "TIME-OUTPUT-ONCE",
+        "TIME-PAUSED-AT-START-FRACTION",
         "TIME-RUN-OVER-AT-READ",
         "TIMESENSOR-CYCLE-INDEX-OVERFLOW",
         "V41-TIMESENSOR-CYCLE-OUTPUTS"
@@ -14946,7 +14947,7 @@
         {
           "behaves": "yes",
           "behavioral": true,
-          "clause": "ISO/IEC 19775-1 \u00a74.4.3, \u00a710.2.1; 8.2.4.4; 8.2.4.3; 8.2.4.3, 8.4.1; 8.4.1; 8.4.1, 8.2.4.4; 8.2.1; ISO/IEC 19776-1 5.5, 5.6, 5.8; ISO/IEC 19776-2 5.5, 5.6, 5.8, A.4; 4.4.2.2, 4.4.8.2; 8.2.2, 8.2.4.4; ISO/IEC 19776-5 Annex A; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8; ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10; ISO/IEC 19775-1 4.4.8.2; ISO/IEC 19775-1 v4.1 CD 8.4.1 TimeSensor (Mantis 1551); 4.4.3, 4.4.8.2; 4.4.8.3; 8.4.1; 8.2.4.3; 8.4.1; 8.4.1; 8.2.4.3; 8.2.4.2",
+          "clause": "ISO/IEC 19775-1 \u00a74.4.3, \u00a710.2.1; 8.2.4.4; 8.2.4.3; 8.2.4.3, 8.4.1; 8.4.1; 8.4.1, 8.2.4.4; 8.2.1; ISO/IEC 19776-1 5.5, 5.6, 5.8; ISO/IEC 19776-2 5.5, 5.6, 5.8, A.4; 4.4.2.2, 4.4.8.2; 8.2.2, 8.2.4.4; ISO/IEC 19776-5 Annex A; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8; ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10; ISO/IEC 19775-1 4.4.8.2; ISO/IEC 19775-1 v4.1 CD 8.4.1 TimeSensor (Mantis 1551); 8.2.4.4, 8.4.1; 4.4.3, 4.4.8.2; 4.4.8.3; 8.4.1; 8.2.4.3; 8.4.1; 8.4.1; 8.2.4.3; 8.2.4.2",
           "exists": true,
           "extracts": "n/a",
           "field_count": 18,
@@ -14964,6 +14965,7 @@
             ],
             "elapsedTime": [
               "Time/cycle-end-before-stop-time-in-one-tick",
+              "Time/paused-at-start-resumes-at-fraction-zero",
               "Time/routed-cycle-restarts",
               "Time/stop-before-same-timestamp-restart",
               "Time/timesensor-pause-resume",
@@ -14982,6 +14984,7 @@
               "Time/equal-pause-and-resume-times-do-not-transition",
               "Time/ignored-edits-and-past-stop",
               "Time/negative-epoch-clocks-share-phase",
+              "Time/paused-at-start-resumes-at-fraction-zero",
               "Time/run-over-before-read-sends-nothing",
               "Time/timesensor-loop",
               "Time/timesensor-pause-resume",
@@ -15003,6 +15006,7 @@
             ],
             "isPaused": [
               "Time/equal-pause-and-resume-times-do-not-transition",
+              "Time/paused-at-start-resumes-at-fraction-zero",
               "Time/timesensor-pause-resume"
             ],
             "loop": [
@@ -15010,10 +15014,12 @@
               "Time/disable-in-a-later-cycle-keeps-the-fraction"
             ],
             "pauseTime": [
-              "Time/equal-pause-and-resume-times-do-not-transition"
+              "Time/equal-pause-and-resume-times-do-not-transition",
+              "Time/paused-at-start-resumes-at-fraction-zero"
             ],
             "resumeTime": [
               "Time/equal-pause-and-resume-times-do-not-transition",
+              "Time/paused-at-start-resumes-at-fraction-zero",
               "Time/timesensor-pause-resume"
             ],
             "startTime": [
@@ -15071,6 +15077,7 @@
             "TIME-NONLOOP-FRACTION",
             "TIME-ORIGIN-1",
             "TIME-OUTPUT-ONCE",
+            "TIME-PAUSED-AT-START-FRACTION",
             "TIME-RUN-OVER-AT-READ",
             "TIMESENSOR-CYCLE-INDEX-OVERFLOW",
             "V41-TIMESENSOR-CYCLE-OUTPUTS",
@@ -15101,6 +15108,7 @@
             "Time/equal-pause-and-resume-times-do-not-transition",
             "Time/ignored-edits-and-past-stop",
             "Time/negative-epoch-clocks-share-phase",
+            "Time/paused-at-start-resumes-at-fraction-zero",
             "Time/routed-cycle-restarts",
             "Time/run-over-before-read-sends-nothing",
             "Time/stop-before-same-timestamp-restart",
@@ -21423,6 +21431,21 @@
       "summary": "A Chaser computed its output in the first system pass of a tick, before inputs that came by a ROUTE or Script, so an input in the frame a transition finished saw it already ended, and a set_value there left ROUTEs with the destination."
     },
     {
+      "clause": "8.2.4.4, 8.4.1",
+      "component": "Time",
+      "id": "TIME-PAUSED-AT-START-FRACTION",
+      "interfaces": [
+        "X3DTimeDependentNode"
+      ],
+      "nodes": [
+        "TimeSensor"
+      ],
+      "note": "The end-of-cycle rule (a zero fractional part reads 1 once now > startTime) compared wall time, so a clock frozen at startTime by a pause read as a completed cycle on resume. It now compares the sensor's own time since startTime, without paused spans. Found by the TimeSensorPause spec model (tests/spec_models/timepause.py). Scene: Time/paused-at-start-resumes-at-fraction-zero.",
+      "severity": "minor",
+      "status": "fixed",
+      "summary": "A TimeSensor paused in the tick it activated sent fraction_changed 1 on resume instead of 0."
+    },
+    {
       "clause": "29.2.4; ISO/IEC 19777-1 4.3.5.3",
       "id": "SCRIPT-OUTPUTONLY-FLOAT-REEMIT",
       "interfaces": [
@@ -23428,10 +23451,10 @@
     ]
   },
   "summary": {
-    "closed_count": 529,
+    "closed_count": 530,
     "component_count": 37,
     "deferred_count": 0,
-    "finding_count": 531,
+    "finding_count": 532,
     "inert_behavioral_nodes": [],
     "open_by_severity": {
       "major": 1,

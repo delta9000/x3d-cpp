@@ -4237,6 +4237,20 @@
     set_value is the timestamp's output. Found by the ScalarChaser/PositionChaser/PositionChaser2D/
     ColorChaser spec models (tests/spec_models/followers.py). Scene: Followers/chaser-set-value-at-its-end.
 
+- id: TIME-PAUSED-AT-START-FRACTION
+  nodes: [TimeSensor]
+  interfaces: [X3DTimeDependentNode]
+  component: Time
+  clause: "8.2.4.4, 8.4.1"
+  severity: minor
+  status: fixed
+  summary: "A TimeSensor paused in the tick it activated sent fraction_changed 1 on resume instead of 0."
+  note: >-
+    The end-of-cycle rule (a zero fractional part reads 1 once now > startTime) compared wall time, so a
+    clock frozen at startTime by a pause read as a completed cycle on resume. It now compares the sensor's
+    own time since startTime, without paused spans. Found by the TimeSensorPause spec model
+    (tests/spec_models/timepause.py). Scene: Time/paused-at-start-resumes-at-fraction-zero.
+
 - id: SCRIPT-OUTPUTONLY-FLOAT-REEMIT
   nodes: [Script]
   interfaces: [X3DScriptNode]

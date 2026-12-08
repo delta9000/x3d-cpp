@@ -295,7 +295,7 @@ private:
           // A node that looped before set_loop FALSE is in a later cycle, so
           // its fraction wraps as on the continuous path below.
           const double frac =
-              fractionWithBoundary(finalNow - st.cycleBase, gCycle, startTime, finalNow,
+              fractionWithBoundary(finalNow - st.cycleBase, gCycle,
                                    readLoop(node) || st.lastCycleAnnounced > 0);
           emit<SFTime>(ctx, node, "elapsedTime",
                        static_cast<SFTime>(elapsed));
@@ -385,7 +385,7 @@ private:
     // that had set_loop FALSE while looping finishes a later cycle, so it
     // wraps like a looping one (completion above ends the run at the boundary).
     const double frac =
-        fractionWithBoundary(cycleSinceStart, gCycle, startTime, now,
+        fractionWithBoundary(cycleSinceStart, gCycle,
                              readLoop(node) || st.lastCycleAnnounced > 0);
     const double elapsed = now - st.timeBase;
     emit<SFTime>(ctx, node, "elapsedTime", static_cast<SFTime>(elapsed));
@@ -496,14 +496,15 @@ private:
 
   // Spec 8.4.1 fraction_changed: f = fractionalPart((now-startTime)/cycle);
   //   if (f == 0.0 && now > startTime) fraction_changed = 1.0 else f.
+  // `sinceStart` is the sensor's own time since startTime, without paused
+  // spans (§8.2.4.4), so a clock frozen at startTime still reads 0.
   // `gCycle` must already be the divide-by-zero-guarded cycle. This applies the
   // boundary rule on the looping continuous path too: a tick that lands
   // exactly on a cycle boundary (sinceStart a positive multiple of the cycle)
   // emits 1.0 rather than the wrapped 0.0.
-  static double fractionWithBoundary(double sinceStart, double gCycle,
-                                     double startTime, double now, bool loop) {
+  static double fractionWithBoundary(double sinceStart, double gCycle, bool loop) {
     const double f = fractionAt(sinceStart, gCycle, loop);
-    if (f == 0.0 && now > startTime) {
+    if (f == 0.0 && sinceStart > 0.0) {
       return 1.0;
     }
     return f;

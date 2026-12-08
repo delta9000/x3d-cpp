@@ -63,6 +63,10 @@ versioning is [SemVer](https://semver.org) with the 0.x caveats in
   after a transition, and `tau` and `tolerance` changed at run time. The
   ScalarChaser, PositionChaser, PositionChaser2D and ColorChaser models sum
   the overlapping transitions of Equation (1) (§39.3.1).
+- **TimeSensor pause spec model.** `tests/spec_models/timepause.py` pauses
+  and resumes a TimeSensor through `pauseTime` and `resumeTime` and checks
+  `isPaused`, the frozen clock, `fraction_changed` and `elapsedTime` on
+  resume, and the reported pause and resume times (§8.2.4.4).
 - **Navigation in the spec models and the scene runner.** `x3d_scene_run`
   takes a `navigation` scenario line, which installs SDK navigation, and
   `nav-move F R U` and `nav-key N down|up` actions. The FlyNavigation model
@@ -994,6 +998,8 @@ versioning is [SemVer](https://semver.org) with the 0.x caveats in
   An event's time was the previous frame's when it came in the host's batch.
   Chasers now compute their output once per timestamp in `System::endTick`,
   and every event of a timestamp takes its time.
+- **TimeSensor paused at its start (§8.2.4.4).** A sensor paused in the tick
+  it activated sent `fraction_changed` 1 on resume; it now sends 0.
 - **A fixed RigidBody ignores velocity writes (§37.4.10).** After a pose
   write, a `linearVelocity` or `angularVelocity` sent to a fixed body moved
   it. The write no longer reaches the engine; the next step reports the body
