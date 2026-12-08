@@ -224,7 +224,8 @@ class ChaserSystem : public System {
     std::vector<Tap> taps;
     bool active = false;
     bool restart = false; // set_value stopped a transition; the next one starts on a later tick
-    double lastTick = -1.0;
+    double lastTick = -1.0; // the current timestamp once the tick began
+    double settled = -1.0;  // timestamp whose output a set_value already sent
   };
   std::vector<std::unique_ptr<Entry>> entries_;
   static constexpr double kUnstarted = -1.0; // tap queued before the first tick
@@ -299,6 +300,7 @@ public:
     c->setOnSet_valueHandler(ctx.guardCallback(*this, [ep, c, &ctx](const ValueT &v) {
       ep->baseline = v;
       ep->taps.clear();
+      ep->settled = ep->lastTick; // the value is this timestamp's output
       c->emitValue_changed(v);
       ctx.postEvent(c, "value_changed", std::any(v));
       const bool wasActive = ep->active;
@@ -330,17 +332,30 @@ public:
         [n](const auto &e) { return e->node == n; }), entries_.end());
   }
 
-  void update(double now, X3DExecutionContext &ctx) override {
+  // Events received in a timestamp, by the host's batch, a ROUTE or a Script,
+  // all take the timestamp's time (Equation 1's T_n).
+  void beginTick(double now, X3DExecutionContext &) override {
+    for (auto &e : entries_) {
+      e->lastTick = now;
+      // Taps queued before the first tick start now, whatever the clock origin.
+      for (auto &tap : e->taps)
+        if (tap.startTime == kUnstarted) tap.startTime = now;
+    }
+  }
+
+  // The output once the timestamp's inputs are known: one value_changed per
+  // timestamp, and a set_value in it is that value.
+  void endTick(double now, X3DExecutionContext &ctx) override {
     for (auto &e : entries_) {
       NodeT *c = e->node;
-      if (e->restart && now > e->lastTick) {
+      if (e->settled == now) continue;
+      if (e->restart) {
         e->restart = false;
         e->active = true;
         c->emitIsActive(SFBool{true});
         ctx.postEvent(c, "isActive", std::any(SFBool{true}));
       }
       e->lastTick = now;
-      // Taps queued before the first tick start now, whatever the clock origin.
       for (auto &tap : e->taps)
         if (tap.startTime == kUnstarted) tap.startTime = now;
       double D = c->getDuration();

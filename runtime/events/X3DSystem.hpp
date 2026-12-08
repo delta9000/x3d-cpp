@@ -100,8 +100,8 @@ public:
    * @brief Act once on everything this timestamp delivered.
    * @details Called once per tick, after this tick's input events and `update`
    *          passes settle. Events posted here join this tick's cascade, and
-   *          `update` runs again until it settles. §39 dampers take their step
-   *          here, so every input of the timestamp is known first and the step's
+   *          `update` runs again until it settles. §39 followers compute their
+   *          output here, so every input of the timestamp is known first and the step's
    *          output is the field's one event. Default no-op.
    */
   virtual void endTick(double now, X3DExecutionContext &ctx) {

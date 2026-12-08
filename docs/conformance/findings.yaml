@@ -4219,6 +4219,24 @@
     by the ScalarDamper/PositionDamper/PositionDamper2D/ColorDamper spec models (tests/spec_models/
     followers.py). Scenes: Followers/end-test-runs-once-per-frame, Followers/set-value-reaches-routes.
 
+- id: FOL-CHASER-AFTER-INPUTS
+  nodes: [ScalarChaser, PositionChaser, PositionChaser2D, ColorChaser, OrientationChaser, CoordinateChaser, TexCoordChaser2D]
+  interfaces: [X3DChaserNode]
+  component: Followers
+  clause: "39.3.1, 39.3.3; 4.4.8.3"
+  severity: major
+  status: fixed
+  summary: "A Chaser computed its output in the first system pass of a tick, before inputs that came by a ROUTE or Script, so an input in the frame a transition finished saw it already ended, and a set_value there left ROUTEs with the destination."
+  note: >-
+    In the frame where the last transition completed, the first pass ended it (value_changed the
+    destination, isActive FALSE); a set_destination arriving later in the timestamp then sent isActive
+    TRUE again, and a set_value sent its value as a second value_changed, which ROUTEs did not receive.
+    An event's time T_n was the previous tick's when it came in the host's batch and the current one
+    when it came by a ROUTE. ChaserSystem now gives every event of a timestamp that timestamp's time
+    (beginTick) and computes the output once in System::endTick, after the timestamp's inputs; a
+    set_value is the timestamp's output. Found by the ScalarChaser/PositionChaser/PositionChaser2D/
+    ColorChaser spec models (tests/spec_models/followers.py). Scene: Followers/chaser-set-value-at-its-end.
+
 - id: SCRIPT-OUTPUTONLY-FLOAT-REEMIT
   nodes: [Script]
   interfaces: [X3DScriptNode]

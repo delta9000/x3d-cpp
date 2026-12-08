@@ -1,5 +1,11 @@
 """Followers (ISO/IEC 19775-1 clause 39), read from the clause.
 
+Chasers: each set_destination at time T_n adds the transition
+A_n(t) = (d_n - d_(n-1)) R((t - T_n)/D), R(x) = (1 - cos(pi x))/2 on [0, 1]
+(Equation 1 of 39.3.1); the output is the destination before the stored
+events plus every transition. Not modelled: a destination equal to the one
+set, and duration 0.
+
 Dampers: each internal filter i takes the output of filter i-1 (the first
 takes the destination) and, at each tick, moves its own output by Equation
 (5) of 39.3.2: o = in + (o_prev - in) * exp(-dT / tau). Before each step the
@@ -19,7 +25,7 @@ import math
 import random
 
 from . import x3dmath as xm
-from .framework import ANY, MAY, OPEN, Model, Prediction, Rule, Send, encode, exact
+from .framework import ANY, MAY, MUST, OPEN, Model, Prediction, Rule, Send, encode, exact
 
 
 def distances(a, b):
@@ -342,4 +348,228 @@ class ColorDamper(DamperModel):
         return tuple(xm.f32(rng.uniform(0, 1)) for _ in range(3))
 
 
-MODELS = [ScalarDamper, PositionDamper, PositionDamper2D, ColorDamper]
+def add(a, b):
+    if not isinstance(a, tuple):
+        return a + b
+    return tuple(x + y for x, y in zip(a, b))
+
+
+def sub(a, b):
+    if not isinstance(a, tuple):
+        return a - b
+    return tuple(x - y for x, y in zip(a, b))
+
+
+def scale(a, f):
+    if not isinstance(a, tuple):
+        return a * f
+    return tuple(x * f for x in a)
+
+
+def chaser_r(x: float) -> float:
+    """The core function R(x) of 39.3.1: a half cosine from 0 to 1."""
+    if x <= 0.0:
+        return 0.0
+    if x >= 1.0:
+        return 1.0
+    return (1.0 - math.cos(math.pi * x)) / 2.0
+
+
+class ChaserModel(Model):
+    """The shared X3DChaserNode reading; subclasses name the node and its type.
+
+    Each set_destination at time T_n adds A_n(t) = (d_n - d_(n-1)) R((t - T_n)/D)
+    (Equation 1); the output is d_(k-1) plus every transition (Equation 3).
+    """
+
+    ftype = "SFFloat"
+    ticks = 80
+    rules = {
+        "init-same": Rule(
+            "39.3.3", "With initialValue equal to initialDestination the node sends that value "
+            "once on initialization."),
+        "init-start": Rule(
+            "39.3.3", "With different initial values the node starts a transition from "
+            "initialValue to initialDestination and sends isActive TRUE."),
+        "init-first": Rule(
+            "39.3.3", "Whether the first tick of an initial transition sends initialValue is "
+            "not stated.", "open"),
+        "start": Rule("39.3.3", "A destination that starts a transition sends isActive TRUE."),
+        "step": Rule(
+            "39.3.1", "Each tick of a transition sends the last destination before the stored "
+            "events plus the transition of every event received in the last duration seconds, "
+            "each the change of destination times R((t - T)/duration). Events keep the time "
+            "they were received: no time slots.", "reading"),
+        "start-value": Rule(
+            "39.3.1", "The tick of an event that starts a transition may send the unchanged "
+            "output.", "reading"),
+        "end": Rule(
+            "39.3.1", "duration seconds after the last event every transition is complete: the "
+            "output is the destination, and isActive goes FALSE."),
+        "set-value": Rule(
+            "39.3.3", "set_value stops any transition, sends the value, and a transition from it "
+            "to the destination that is set starts at once."),
+        "set-value-stop": Rule(
+            "39.3.3", "A set_value received during a transition sends isActive FALSE after the "
+            "received value."),
+        "set-value-restart": Rule(
+            "39.3.3", "A set_value away from the destination starts a transition back to it, "
+            "which sends isActive TRUE: at once when the node was idle, at the next tick when "
+            "the set_value stopped a transition (one event per field per timestamp).",
+            "reading"),
+        "set-value-active": Rule(
+            "39.3.3", "isActive at the tick after a stopping set_value is not compared when an "
+            "input arrives there.", "open"),
+        "same-destination": Rule(
+            "39.3.1", "A destination equal to the one set adds a transition of zero size; "
+            "whether it starts or prolongs a transition is not stated.", "open"),
+    }
+    covers = ("set_destination", "set_value", "duration", "initialValue", "initialDestination",
+              "isActive", "value_changed")
+
+    def draw_value(self, rng):
+        raise NotImplementedError
+
+    def configure(self, rng: random.Random) -> None:
+        self.duration = rng.choice([0.25, 0.5, 0.75, 1.0])
+        self.initial_value = self.draw_value(rng)
+        self.initial_destination = (self.initial_value if rng.random() < 0.6
+                                    else self.draw_value(rng))
+        for k in range(1, self.clock.ticks):
+            pick = rng.random()
+            if pick < 0.07:
+                self.sends.append(Send(k, "set_destination", self.ftype, self.draw_value(rng)))
+            elif pick < 0.09:
+                self.sends.append(Send(k, "set_value", self.ftype, self.draw_value(rng)))
+
+    def xml(self, name: str) -> str:
+        return (f'<{self.node} DEF="{name}" duration="{xm.fmt64(self.duration)}" '
+                f'initialValue="{encode(self.ftype, self.initial_value)}" '
+                f'initialDestination="{encode(self.ftype, self.initial_destination)}"/>')
+
+    def predict(self, sends: list[Send]) -> Prediction:
+        p = Prediction()
+        clock, dur = self.clock, self.duration
+        by_tick = {s.tick: s for s in sends}
+        d = self.initial_destination
+        base = self.initial_value       # d_(k-1)
+        taps: list[tuple[float, object]] = []
+        active = False
+        lost = None
+        restart_at = -1
+
+        def output(t):
+            o = base
+            for start, delta in taps:
+                o = add(o, scale(delta, chaser_r((t - start) / dur)))
+            return o
+
+        for k in range(clock.ticks):
+            t = clock.time(k)
+            s = by_tick.get(k)
+            if lost:
+                for name in self.outputs:
+                    p.emit(k, name, ANY, lost, OPEN)
+                continue
+            if k == 0:
+                if self.initial_value == d:
+                    p.emit(0, "value_changed", exact(d), "init-same")
+                else:
+                    p.emit(0, "isActive", exact(True), "init-start")
+                    p.emit(0, "value_changed", exact(self.initial_value), "init-first", MAY)
+                    taps = [(t, sub(d, self.initial_value))]
+                    active = True
+                continue
+            restart_now = restart_at == k
+            quiet = restart_now and s is not None
+            if quiet:
+                p.emit(k, "isActive", ANY, "set-value-active", OPEN)
+            if s is not None and s.field == "set_value":
+                v = s.value
+                p.emit(k, "value_changed", exact(v), "set-value")
+                moves = v != d
+                if not quiet:
+                    if active:
+                        p.emit(k, "isActive", exact(False), "set-value-stop")
+                        if moves:
+                            restart_at = k + 1
+                    elif moves:
+                        p.emit(k, "isActive", exact(True), "set-value-restart")
+                base = v
+                taps = [(t, sub(d, v))] if moves else []
+                active = moves
+                continue
+            if s is not None:   # set_destination
+                if s.value == d:
+                    lost = "same-destination"
+                    for name in self.outputs:
+                        p.emit(k, name, ANY, lost, OPEN)
+                    continue
+                # Fold transitions that are complete into the base.
+                done = [(st, dl) for st, dl in taps if t - st >= dur]
+                for _, dl in done:
+                    base = add(base, dl)
+                taps = [(st, dl) for st, dl in taps if t - st < dur]
+                taps.append((t, sub(s.value, d)))
+                d = s.value
+                if not active:
+                    if not quiet:
+                        p.emit(k, "isActive", exact(True), "start")
+                    p.emit(k, "value_changed", exact(output(t)), "start-value", MAY)
+                    active = True
+                    continue
+            if not active:
+                continue
+            if all(t - st >= dur for st, _ in taps):
+                base, taps = d, []
+                p.emit(k, "value_changed", exact(d), "end")
+                if not quiet:
+                    p.emit(k, "isActive", ANY if restart_now else exact(False),
+                           "set-value-active" if restart_now else "end",
+                           OPEN if restart_now else MUST)
+                active = False
+                continue
+            p.emit(k, "value_changed", exact(output(t)), "step")
+            if restart_now and not quiet:
+                p.emit(k, "isActive", exact(True), "set-value-restart")
+        return p
+
+
+class ScalarChaser(ChaserModel):
+    node = "ScalarChaser"
+    ftype = "SFFloat"
+    outputs = {"isActive": "SFBool", "value_changed": "SFFloat"}
+
+    def draw_value(self, rng):
+        return xm.f32(rng.uniform(-5, 5))
+
+
+class PositionChaser(ChaserModel):
+    node = "PositionChaser"
+    ftype = "SFVec3f"
+    outputs = {"isActive": "SFBool", "value_changed": "SFVec3f"}
+
+    def draw_value(self, rng):
+        return tuple(xm.f32(rng.uniform(-3, 3)) for _ in range(3))
+
+
+class PositionChaser2D(ChaserModel):
+    node = "PositionChaser2D"
+    ftype = "SFVec2f"
+    outputs = {"isActive": "SFBool", "value_changed": "SFVec2f"}
+
+    def draw_value(self, rng):
+        return tuple(xm.f32(rng.uniform(-3, 3)) for _ in range(2))
+
+
+class ColorChaser(ChaserModel):
+    node = "ColorChaser"
+    ftype = "SFColor"
+    outputs = {"isActive": "SFBool", "value_changed": "SFColor"}
+
+    def draw_value(self, rng):
+        return tuple(xm.f32(rng.uniform(0, 1)) for _ in range(3))
+
+
+MODELS = [ScalarDamper, PositionDamper, PositionDamper2D, ColorDamper,
+          ScalarChaser, PositionChaser, PositionChaser2D, ColorChaser]

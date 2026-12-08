@@ -832,6 +832,22 @@ def test_a_damper_follows_the_destination_received_earlier_39_2() -> None:
         pytest.approx(3 - 4 * a)
 
 
+def test_a_chaser_adds_overlapping_transitions_39_3_1() -> None:
+    model = instance(followers.ScalarChaser)
+    model.duration, model.initial_value, model.initial_destination = 0.5, 0.0, 0.0
+    dt = 1.0 / CLOCK.fps
+    p = model.predict([fw.Send(1, "set_destination", "SFFloat", 1.0),
+                       fw.Send(5, "set_destination", "SFFloat", 3.0)])
+    r = followers.chaser_r
+    assert outs_at(p, 1, "isActive") == [((True,), "start", fw.MUST)]
+    # Tick 6: one transition of 1 is 5/8 through, the second of 2 is 1/8 through.
+    assert value(next(o.want for o in p.events[6] if o.field == "value_changed")) == \
+        pytest.approx(r(5 * dt / 0.5) + 2 * r(dt / 0.5))
+    # duration after the last event the output is the destination.
+    assert outs_at(p, 13, "value_changed") == [((3.0,), "end", fw.MUST)]
+    assert outs_at(p, 13, "isActive") == [((False,), "end", fw.MUST)]
+
+
 def test_binding_stack_7_2_2() -> None:
     bind = binding.apply_bind
     start = (("viewpoint", ("A", "B")),)              # B on top

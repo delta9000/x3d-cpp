@@ -270,6 +270,7 @@ Transform of their own.
 | `core.py` | MetadataBoolean, MetadataDouble, MetadataFloat, MetadataInteger: `value` in a MetadataSet on a WorldInfo, set directly and by a ROUTE | §4.4.2.2, §7.2.4.3 |
 | `geospatial.py` | GeoPositionInterpolator in GD (either axis order, longitudes in -180..180 or 0..360), UTM (either order, both hemispheres), GC and WM frames, on all 23 ellipsoids, with and without a GeoOrigin in another frame: `geovalue_changed` and `value_changed` | §19.2.2, §19.3.1, §25.2.2 to §25.2.5, §25.3.6, §25.3.7 |
 | `followers.py` | ScalarDamper, PositionDamper, PositionDamper2D, ColorDamper with `order` 0 to 5, inputs to `set_destination`, `set_value`, `tau` and `tolerance` | §39.2, §39.3.2, §39.3.3 |
+| `followers.py` | ScalarChaser, PositionChaser, PositionChaser2D, ColorChaser with `duration` 0.25 to 1, overlapping `set_destination` events and `set_value` | §39.3.1, §39.3.3 |
 | `grouping.py` | SwitchChoice: which of three children a Switch traverses, seen through a TouchSensor on each child's box as the pointer visits one box at a time, as `whichChoice` changes between choices, -1 and values past the last child; a BooleanToggle under one child shows events still flow. BillboardFacing: where a Billboard about the Y axis, the X axis, a tilted axis or 0 0 0 turns a box beside its origin, found by pointing from the viewer at it and at its unturned place, before and after binding a second viewpoint elsewhere | §4.4.2.2, §10.4.3, §20.4.4, §23.4.1 |
 | `physics.py` | RigidBody (one body in its own collection: gravity, forces, torques, damping, fixed and enabled at run time, velocity and pose writes) | §37.2.2.1, §37.4.10, §37.4.11 |
 | `physics.py` | BallJoint, SingleAxisHingeJoint, SliderJoint, DoubleAxisHingeJoint, UniversalJoint, MotorJoint, between a fixed body 1 and a free body 2 with no gravity; hinge and slider stops, motors, `forceOutput` | §37.2.4, §37.2.5.1, §37.3.3, §37.4.1, §37.4.6 to §37.4.9, §37.4.12 to §37.4.14 |
@@ -345,6 +346,9 @@ Transform of their own.
 | Dampers | `end-vector` | A vector or colour filter's difference is the length of the difference vector |
 | Dampers | `init-within` | Initial values already within tolerance send the destination at the first frame, after the `isActive` TRUE of initialization |
 | Dampers | `set-value-restart` | A `set_value` away from the destination starts a transition back to it: `isActive` TRUE at once when idle, at the next frame when it stopped a transition (finding `FOL-10`) |
+| Chasers | `step` | Each event keeps the time of the timestamp it was received in: no time slots, so `D` is `duration` (finding `FOL-CHASER-AFTER-INPUTS`) |
+| Chasers | `start-value` | The tick of an event that starts a transition may send the unchanged output |
+| Chasers | `set-value-restart` | As for dampers |
 | RigidBody | `derived-inertia` | An inertia left at the identity default turns the body as its massDensityModel would (finding `CONF-RBP-IDENTITY-INERTIA`) |
 | RigidBody | `velocity` | A `linearVelocity` given with no forces is where the motion starts; gravity still changes it |
 | RigidBody | `damp` | With `autoDamp` TRUE a force of -linearDampingFactor v and a torque of -angularDampingFactor w act on the body |
@@ -390,7 +394,8 @@ Transform of their own.
 | ViewpointTransition | ANIMATE (open: browser-specific); `transitionComplete` at load (open); when a small sensor is entered during a LINEAR transition (open); unbinding back (the un-jump); `retainUserOffsets`; transitions in a scaled frame; a bind during a transition |
 | Metadata | MetadataString and MetadataSet values; `name` and `reference` |
 | GeoPositionInterpolator | `value_changed` under `rotateYUp` (open: the heading about +Y is not given); elevations above the WGS84 geoid; key values across the antimeridian or a UTM zone edge; points more than 2.5 degrees from the zone's central meridian; a UNIT statement for angles; `geoSystem` strings the clause does not list |
-| Dampers | `tolerance` -1 (the browser chooses the end) and 0; a difference within 0.01% of the tolerance; `set_value` with `order` or `tau` 0; `set_destination` to the value already reached; `isActive` at a frame that ends one transition and starts another; whether the first frame of an initial transition sends `initialValue`; OrientationDamper, CoordinateDamper, TexCoordDamper2D; Chasers |
+| Dampers | `tolerance` -1 (the browser chooses the end) and 0; a difference within 0.01% of the tolerance; `set_value` with `order` or `tau` 0; `set_destination` to the value already reached; `isActive` at a frame that ends one transition and starts another; whether the first frame of an initial transition sends `initialValue`; OrientationDamper, CoordinateDamper, TexCoordDamper2D |
+| Chasers | A destination equal to the one set (open: whether a zero transition starts or prolongs one); `duration` 0; OrientationChaser, CoordinateChaser, TexCoordChaser2D; more than 1024 overlapping events |
 | SwitchChoice | A choice changed while the pointer rests on a box (whether isOver follows before the pointer moves is not stated); nested Switch nodes; a child USEd twice; `addChildren` and `removeChildren` |
 | BillboardFacing | An axis that is not perpendicular to local Z; a viewer within 6 of the axis; rays passing within 1 of the box where a miss is predicted (left open); nested Billboards; the turn seen through LOD or ProximitySensor |
 
