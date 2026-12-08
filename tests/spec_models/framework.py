@@ -217,13 +217,24 @@ class Clock:
 
 
 class Model:
-    """Base of every spec model. A subclass fills these in."""
+    """Base of every spec model. A subclass fills these in.
 
-    node = ""                       # node type
+    xml(name) returns one element, of type `root`, with DEF="name". A field
+    name in `outputs`, `stored` or a Send is a field of that element; a name
+    "Sub.field" is a field of a node inside it DEF'd "<name>_Sub", whose type
+    `parts` gives. So a model can drive and watch the nodes around the one it
+    tests.
+    """
+
+    node = ""                       # the node type the model tests
+    root = ""                       # type of the element xml() returns; "" = node
+    parts: dict[str, str] = {}      # Sub -> node type, for "Sub.field" names
     outputs: dict[str, str] = {}    # event field -> type, compared every tick
     stored: dict[str, str] = {}     # stored field -> type, compared when predicted
     rules: dict[str, Rule] = {}
     covers: tuple[str, ...] = ()    # fields whose behaviour the model decides
+    ticks = 40                      # ticks per run
+    clocks: list[tuple[int, float]] | None = None   # (fps, t0) pairs; None = CLOCKS
     # True when the inputs act on the whole scene (pointer, viewer, keys), so
     # that each case runs in a scene of its own.
     solo = False
@@ -251,6 +262,12 @@ class RunnerError(Exception):
     pass
 
 
+def address(name: str, fname: str) -> str:
+    """The runner's Node.field for a model field: "Sub.field" is node <name>_Sub."""
+    node, _, field_name = fname.rpartition(".")
+    return f"{name}_{node}.{field_name}" if node else f"{name}.{fname}"
+
+
 def scene_text(cases: list[tuple[str, Model]]) -> str:
     body = "\n".join("    " + model.xml(name) for name, model in cases)
     return ('<?xml version="1.0" encoding="UTF-8"?>\n'
@@ -262,14 +279,14 @@ def scenario_text(clock: Clock, cases: list[tuple[str, Model, list[Send]]]) -> s
     lines = [f"fps {clock.fps}", f"ticks {clock.ticks}", f"t0 {xm.fmt64(clock.t0)}"]
     for name, model, _ in cases:
         for fname in sorted(set(model.outputs) | set(model.stored)):
-            lines.append(f"watch {name}.{fname}")
+            lines.append(f"watch {address(name, fname)}")
     actions = []
     for name, _, sends in cases:
         for order, s in enumerate(sends):
             if s.type == ACT:
                 what = str(s.value).replace("{name}", name)
             else:
-                what = f"send {name}.{s.field} {encode(s.type, s.value)}"
+                what = f"send {address(name, s.field)} {encode(s.type, s.value)}"
             actions.append((s.tick, order, f"at {xm.fmt64(s.tick / clock.fps)} {what}"))
     lines += [text for _, _, text in sorted(actions, key=lambda a: (a[0], a[1]))]
     return "\n".join(lines) + "\n"
@@ -296,20 +313,28 @@ class Observed:
     stored: dict[int, dict[str, str]]     # the value each watched field holds after a tick
 
 
+def _own(name: str, key: str) -> str | None:
+    """The model field a runner Node.field names, if it belongs to instance `name`."""
+    if key.startswith(name + "."):
+        return key[len(name) + 1:]
+    if key.startswith(name + "_"):
+        return key[len(name) + 1:]      # "<name>_Sub.field" -> "Sub.field"
+    return None
+
+
 def observe(result: dict, name: str, watched: set[str]) -> Observed:
-    prefix = name + "."
-    initial = {k[len(prefix):]: v for k, v in result["initial"].items() if k.startswith(prefix)}
+    initial = {f: v for k, v in result["initial"].items() if (f := _own(name, k)) is not None}
     events: dict[int, dict[str, list[str]]] = {}
     stored: dict[int, dict[str, str]] = {}
     current = dict(initial)
     for tick in result["ticks"]:
         k = tick["tick"]
         for key, value in tick["events"]:
-            if key.startswith(prefix):
-                events.setdefault(k, {}).setdefault(key[len(prefix):], []).append(value)
+            if (f := _own(name, key)) is not None:
+                events.setdefault(k, {}).setdefault(f, []).append(value)
         for key, value in tick["changes"]:
-            if key.startswith(prefix):
-                current[key[len(prefix):]] = value
+            if (f := _own(name, key)) is not None:
+                current[f] = value
         stored[k] = {f: current[f] for f in watched if f in current}
     return Observed(initial, events, stored)
 
@@ -529,8 +554,9 @@ CLOCKS = [(8, 0.0), (16, 0.0), (32, 0.0), (64, 0.0), (16, 3.0), (32, 1024.0),
           (8, 86400.0), (64, 1.0e9), (16, 1.5e9)]
 
 
-def pick_clock(rng: random.Random, ticks: int = 40) -> Clock:
-    fps, t0 = rng.choice(CLOCKS)
+def pick_clock(rng: random.Random, ticks: int = 40,
+               clocks: list[tuple[int, float]] | None = None) -> Clock:
+    fps, t0 = rng.choice(clocks or CLOCKS)
     return Clock(fps, t0, ticks)
 
 
@@ -545,7 +571,8 @@ class CaseResult:
 
 
 def build_cases(model_cls: type[Model], seed: int, batch: int) -> tuple[Clock, list[Model]]:
-    clock = pick_clock(random.Random(f"{model_cls.__name__}:{seed}:clock"))
+    clock = pick_clock(random.Random(f"{model_cls.__name__}:{seed}:clock"),
+                       model_cls.ticks, model_cls.clocks)
     return clock, [model_cls(random.Random(f"{model_cls.__name__}:{seed}:{i}"), clock)
                    for i in range(batch)]
 
