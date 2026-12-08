@@ -15,8 +15,8 @@ Each component page lists its nodes; each node page gives the field table the bi
 |---|---|
 | Nodes | 267 in 37 components |
 | Nodes with a scene | 267 |
-| Open or deferred findings | 1 major, 2 minor (0 deferred) |
-| Fixed or closed findings | 516 |
+| Open or deferred findings | 1 major, 1 minor (0 deferred) |
+| Fixed or closed findings | 520 |
 
 ## Components
 
@@ -40,7 +40,7 @@ Each component page lists its nodes; each node page gives the field table the bi
 | [KeyDeviceSensor](KeyDeviceSensor/index.md) | 1,2 | 2 | 2✓ | 2 | 15/18 | — | 2✓ | — | Iact, Imm, Full |
 | [Layering](Layering/index.md) | 1 | 3 | 1✓ 2≈ | 3 | 13/21 | — | — | 1 maj | Full |
 | [Layout](Layout/index.md) | 1,2 | 5 | 4✓ 1≈ | 5 | 25/43 | — | — | — | Full |
-| [Lighting](Lighting/index.md) | 1,2,3 | 4 | 1✓ 3◑ | 4 | 36/47 | — | — | 1 min | Inter, CAD, Iact, Imm, Med, Full |
+| [Lighting](Lighting/index.md) | 1,2,3 | 4 | 4✓ | 4 | 36/47 | — | — | — | Inter, CAD, Iact, Imm, Med, Full |
 | [NURBS](NURBS/index.md) | 1,2,3,4 | 13 | 13✓ | 13 | 15/107 | 5/5 | — | — | Full |
 | [Navigation](Navigation/index.md) | 1,2,3 | 7 | 7✓ | 7 | 20/83 | — | 4✓ | — | Inter, CAD, Iact, Imm, Med, Full |
 | [Networking](Networking/index.md) | 2,3,4 | 4 | 4✓ | 4 | 20/42 | 0/1 | 1✓ | — | CAD, Iact, Imm, Med, Full |
@@ -51,7 +51,7 @@ Each component page lists its nodes; each node page gives the field table the bi
 | [RigidBodyPhysics](RigidBodyPhysics/index.md) | 1,2 | 14 | 14✓ | 14 | 90/216 | — | 1✓ | — | Full |
 | [Scripting](Scripting/index.md) | 1 | 1 | 1◑ | 1 | 1/10 | — | 1◑ | 1 min | Imm, Full |
 | [Shaders](Shaders/index.md) | 1 | 8 | 8✓ | 8 | 29/51 | — | — | — | CAD, Full |
-| [Shape](Shape/index.md) | 1,2,3,4 | 10 | 9✓ 1◑ | 10 | 46/104 | — | — | — | Inter, CAD, Iact, Imm, Med, Full |
+| [Shape](Shape/index.md) | 1,2,3,4 | 10 | 10✓ | 10 | 46/104 | — | — | — | Inter, CAD, Iact, Imm, Med, Full |
 | [Sound](Sound/index.md) | 1,2 | 21 | 21✓ | 21 | 96/324 | — | 13✓ | — | Imm, Full |
 | [Text](Text/index.md) | 1,2 | 3 | 3✓ | 3 | 20/25 | 1/1 | — | — | Imm, Med, Full |
 | [TextureProjection](TextureProjection/index.md) | 1,2 | 2 | 2✓ | 2 | 19/34 | — | — | — | Full |

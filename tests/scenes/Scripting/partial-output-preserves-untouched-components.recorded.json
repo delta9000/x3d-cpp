@@ -1,7 +1,6 @@
 {
   "routes": {"bound": 1, "rejected": 0},
   "ticks": [
-    {"t": 0.0, "changes": [["Destination.translation", "2 3 4"]], "delta": [0, 0, 0, 0, 0, 0]},
     {"t": 0.1, "changes": [["Edit.vector", "7 3 -7"], ["Destination.translation", "7 3 -7"]], "delta": [0, 0, 0, 0, 0, 0]},
     {"t": 0.3, "changes": [["Edit.vector", "-5 3 5"], ["Destination.translation", "-5 3 5"]], "delta": [0, 0, 0, 0, 0, 0]}
   ],

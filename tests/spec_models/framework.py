@@ -30,9 +30,10 @@ from . import x3dmath as xm
 SF_WIDTH = {
     "SFBool": 1, "SFInt32": 1, "SFFloat": 1, "SFDouble": 1, "SFTime": 1,
     "SFVec2f": 2, "SFVec3f": 3, "SFColor": 3, "SFRotation": 4, "SFVec4f": 4,
-    "SFColorRGBA": 4,
+    "SFColorRGBA": 4, "SFVec3d": 3,
 }
 DOUBLES = {"SFTime", "SFDouble"}
+DOUBLE_VECTORS = {"SFVec3d"}
 
 
 def sf_of(ftype: str) -> str:
@@ -53,6 +54,8 @@ def encode(ftype: str, value) -> str:
         return xm.fmt64(value)
     if SF_WIDTH[ftype] == 1:
         return xm.fmt32(value)
+    if ftype in DOUBLE_VECTORS:
+        return " ".join(xm.fmt64(c) for c in value)
     return " ".join(xm.fmt32(c) for c in value)
 
 
@@ -88,12 +91,17 @@ def _close(a: float, b: float, tol: float, scale: float) -> bool:
     return abs(a - b) <= tol * max(scale, abs(a), abs(b), 1e-30) + 1e-30
 
 
+def _bounds(atol, n: int) -> tuple:
+    return tuple(atol) if isinstance(atol, tuple) else (atol,) * n
+
+
 def same(ftype: str, actual, expected, tol: float, scale: float,
-         atol: float | None = None) -> bool:
+         atol: float | tuple | None = None) -> bool:
     """Whether two values of a type agree within the tolerance.
 
-    `atol`, when given, is a per-component absolute bound that replaces
-    tol and scale (for times: 8 ulp or atol, whichever is larger)."""
+    `atol`, when given, is an absolute bound that replaces tol and scale: one
+    number for every component, or one per component of a vector (for times:
+    8 ulp or atol, whichever is larger)."""
     if ftype.startswith("MF"):
         return len(actual) == len(expected) and all(
             same(sf_of(ftype), a, e, tol, scale, atol) for a, e in zip(actual, expected))
@@ -103,16 +111,18 @@ def same(ftype: str, actual, expected, tol: float, scale: float,
         # Times are exact in both; allow rounding in one arithmetic step, or the
         # absolute tolerance of a time derived from single-precision values.
         return abs(actual - expected) <= max(
-            8 * math.ulp(max(abs(actual), abs(expected), 1.0)), atol or 0.0)
+            8 * math.ulp(max(abs(actual), abs(expected), 1.0)),
+            0.0 if atol is None else _bounds(atol, 1)[0])
     if ftype == "SFRotation":
         # Axis-angle is not unique; compare the rotations themselves.
         ma, me = xm.rotation_matrix(actual), xm.rotation_matrix(expected)
-        bound = max(tol * 20, 2e-4) if atol is None else atol
+        bound = max(tol * 20, 2e-4) if atol is None else max(_bounds(atol, 1))
         return all(abs(x - y) <= bound for x, y in zip(ma, me))
     if SF_WIDTH[ftype] == 1:
         actual, expected = (actual,), (expected,)
     if atol is not None:
-        return all(abs(a - e) <= atol for a, e in zip(actual, expected))
+        return len(actual) == len(expected) and all(
+            abs(a - e) <= b for a, e, b in zip(actual, expected, _bounds(atol, len(expected))))
     return all(_close(a, e, tol, scale) for a, e in zip(actual, expected))
 
 
@@ -126,7 +136,11 @@ class Want:
     values: tuple = ()
     tol: float = 2e-5
     scale: float = 1.0
-    atol: float | None = None       # per-component absolute bound; None = the type's default
+    # An absolute bound that replaces tol and scale: one number for every
+    # component, or one per component of a vector, for a value whose error
+    # differs between components. A time matches within the larger of the
+    # bound and 8 ulp.
+    atol: float | tuple | None = None
 
     def accepts(self, ftype: str, actual) -> bool:
         if not self.values:
@@ -143,12 +157,13 @@ class Want:
 ANY = Want()
 
 
-def exact(value, *, scale: float = 1.0, tol: float = 2e-5, atol: float | None = None) -> Want:
+def exact(value, *, scale: float = 1.0, tol: float = 2e-5,
+          atol: float | tuple | None = None) -> Want:
     return Want((value,), tol, scale, atol)
 
 
 def one_of(*values, scale: float = 1.0, tol: float = 2e-5,
-           atol: float | None = None) -> Want:
+           atol: float | tuple | None = None) -> Want:
     return Want(tuple(values), tol, scale, atol)
 
 
@@ -507,6 +522,12 @@ def _perturbed(ftype: str, value, want: Want):
         return value + "?"
     if ftype == "SFInt32":
         return value + 1
+    if want.atol is not None and ftype != "SFRotation":
+        # Each component moves by at least 20 times its bound.
+        bounds = _bounds(want.atol, SF_WIDTH[ftype])
+        if SF_WIDTH[ftype] == 1:
+            return value + max(1e-3 if ftype in DOUBLES else 1e-6, 20 * bounds[0])
+        return tuple(c + 20 * b + 1e-6 for c, b in zip(value, bounds))
     if ftype in DOUBLES:
         return value + max(1e-3, 20 * (want.atol or 0.0))
     if ftype == "SFRotation":

@@ -3,13 +3,19 @@ import os
 import subprocess
 
 
-def render(renderer, scene, output, *options):
+def software_gl(command, **options):
+    """Run a command, and the renderers it starts, on one software GL display."""
     launcher = [] if os.environ.get('X3D_POC_OSMESA') == '1' else ['xvfb-run', '-a']
-    result = subprocess.run([
-        *launcher, str(renderer), *options, '--screenshot', str(output), str(scene),
-    ], env={**os.environ, 'LIBGL_ALWAYS_SOFTWARE': '1', 'GALLIUM_DRIVER': 'llvmpipe',
-            '__GLX_VENDOR_LIBRARY_NAME': 'mesa'},
-       timeout=120, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+    return subprocess.run([*launcher, *command],
+                          env={**os.environ, 'LIBGL_ALWAYS_SOFTWARE': '1',
+                               'GALLIUM_DRIVER': 'llvmpipe',
+                               '__GLX_VENDOR_LIBRARY_NAME': 'mesa'}, **options)
+
+
+def render(renderer, scene, output, *options):
+    result = software_gl([str(renderer), *options, '--screenshot', str(output), str(scene)],
+                         timeout=120, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                         text=True)
     # Some xvfb-run builds redirect the command's stderr to stdout, so read both.
     if result.returncode:
         raise RuntimeError(result.stdout)

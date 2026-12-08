@@ -19,7 +19,7 @@ Material specifies surface rendering properties for associated geometry.
 | Specification | [Material](https://www.web3d.org/specifications/X3Dv4Draft/ISO-IEC19775-1v4.1-CD/Part01/components/shape.html#Material) (4.1 draft) |
 | Inherits | X3DOneSidedMaterialNode |
 | containerField | `material` |
-| Support | ◑ Open findings below |
+| Support | ✓ No open finding |
 | Extraction | Not a geometry node |
 | Behaviour | — Not an event-driven node |
 | Scenes | 4, touching 7 of 23 fields |
@@ -46,7 +46,7 @@ In scenes counts the scenes that read or send the field. Notes name the errata a
 | `occlusionStrength` | SFFloat | inputOutput | `1` | [0, 1] | 4.0 | — |  |
 | `occlusionTexture` | SFNode | inputOutput | `NULL` |  | 4.0 | — |  |
 | `occlusionTextureMapping` | SFString | inputOutput |  |  | 4.0 | — |  |
-| `shininess` | SFFloat | inputOutput | `0.2` | [0, 1] | 3.0 | 2 | LIGHT-SPECULAR-AS-WRITTEN (closed, interpretation); **Gap:** POC-LIGHT-SCOPE (open) |
+| `shininess` | SFFloat | inputOutput | `0.2` | [0, 1] | 3.0 | 2 | LIGHT-SPECULAR-AS-WRITTEN (closed, interpretation); POC-LIGHT-SCOPE (fixed) |
 | `shininessTexture` | SFNode | inputOutput | `NULL` |  | 4.0 | — |  |
 | `shininessTextureMapping` | SFString | inputOutput |  |  | 4.0 | — |  |
 | `specularColor` | SFColor | inputOutput | `0 0 0` | [0, 1] | 3.0 | 1 | LIGHT-SPECULAR-AS-WRITTEN (closed, interpretation) |
@@ -56,10 +56,9 @@ In scenes counts the scenes that read or send the field. Notes name the errata a
 
 ## Findings
 
-- **POC-LIGHT-SCOPE** [minor/open] (17.2.1.2, 17.2.2.5): The GL example renderer lights every draw with every light, gates the specular term by N.L and floors its exponent at 1.
-    - examples/poc\_renderer uploads one light list per frame and does not apply lightsOf or lightApplies per draw, so a light with global FALSE lights shapes outside its parent group. Its Phong shader keeps the gated specular term the CPU rasterizer had before LIGHT-SPECULAR-AS-WRITTEN. The SDK feed and the CPU rasterizer are correct. Closing it needs a per-draw light mask, the specular term as written, and a run of the pixel models against the GL renderer.
+No open or deferred findings.
 
-??? note "Fixed and closed findings (15)"
+??? note "Fixed and closed findings (16)"
 
     - **DELTA-HOST-WRITES** [major/fixed] (ISO/IEC 19775-1 §4.4.8.3): Field writes from the native host between ticks reach the render feed.
     - **MAT-002** [major/closed] (12.4.5, 17.2.2.5): Material.shininessTexture (alpha) has no descriptor slot — consumers can't modulate per-pixel shininess.
@@ -74,6 +73,7 @@ In scenes counts the scenes that read or send the field. Notes name the errata a
     - **MAT-007** [minor/closed] (12.4.5, 17.2.3): xxxTextureMapping fields (X3D v4 per-texture UV-set selection) not surfaced — multi-UV authoring dropped.
     - **MAT-010** [minor/closed] (12.2.3, 12.4.2): Appearance.backMaterial constraint checks material-model type only — texture-set match between front and back materials is not validated.
     - **META-EXTENDED-ATTRIBUTES-WRITE** [minor/fixed] (ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2): JSON writer retains dir, lang, scheme, and http-equiv metadata attributes.
+    - **POC-LIGHT-SCOPE** [minor/fixed] (17.2.1.2, 17.2.2.5): The GL example renderer lit every draw with every light, gated the specular term by N.L and floored its exponent at 1.
     - **LIGHT-SPECULAR-AS-WRITTEN** [low/closed · interpretation] (17.2.2.5): The Phong specular term is evaluated as written: no N.L factor, and shininess 0 is the power 0.
     - **MAT-009** [low/closed] (12.4.2): Gamma/sRGB output encoding stance not documented or enforced — PoC consumer rendered in linear space.
 

@@ -93,8 +93,8 @@ uniform sampler2D uOcclusionTex;    // unit 4: separate occlusion (R channel).
 // Lights
 uniform int  uNumLights;
 uniform vec3 uLightDirEye[kMaxLights]; // direction of TRAVEL, eye space.
-uniform vec3 uLightColor[kMaxLights];  // rgb * intensity.
-uniform float uLightAmbient[kMaxLights]; // §17.2.2.4 per-light ambientIntensity.
+uniform vec3 uLightColor[kMaxLights];   // rgb * intensity.
+uniform vec3 uLightAmbient[kMaxLights]; // rgb * ambientIntensity: the ambient term.
 uniform int uLightType[kMaxLights]; // 0 directional, 1 point, 2 spot.
 uniform vec3 uLightPosEye[kMaxLights];
 uniform vec3 uLightAttenuation[kMaxLights];
@@ -271,16 +271,18 @@ void main() {
     vec3 color = emissive;
 
     for (int i = 0; i < uNumLights && i < kMaxLights; ++i) {
-        // §17.2.2.4 per-light ambient (normal-independent, so applied before the
-        // NdL gate below). PhysicalMaterial has no ambientIntensity field, so the
-        // ambient surface is diffColor.
+        // §17.2.1.2: a light out of this shape's scope adds nothing.
+        if ((uLightMask & (1 << i)) == 0) continue;
         vec3 L;
         float atten;
         vec3 projected;
         if (!resolveLight(i, vPosEye, L, atten) || !projectorColor(i, vPosEye, projected))
             continue;
+        // Per-light ambient (normal-independent, so applied before the NdL
+        // gate below). PhysicalMaterial has no ambientIntensity field, so the
+        // ambient surface is diffColor.
+        color += diffColor * uLightAmbient[i] * atten * projected;
         vec3 lightColor = uLightColor[i] * atten * projected;
-        color += diffColor * lightColor * uLightAmbient[i];
         float NdL = max(dot(N, L), 0.0);
         if (NdL <= 0.0) continue;
 

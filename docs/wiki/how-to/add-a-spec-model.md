@@ -31,7 +31,9 @@ repeats it.
    the model decides). A model that needs other nodes around the one it tests
    names its outer element's type in `root` and each inner node's type in
    `parts`; a field `Sub.field` is then the field of the node DEF'd
-   `<name>_Sub`, in `outputs`, `stored`, `covers` and sends alike. `ticks` and
+   `<name>_Sub`, in `outputs`, `stored`, `covers` and sends alike. A Script
+   part's author fields go in `script_fields` (`{Sub: {field: (type, access)}}`).
+   A model of the event model itself sets `node = "ROUTE"`. `ticks` and
    `clocks` replace the default run length and clocks.
 3. Write one `Rule` for each statement of the clause the model uses: its
    clause number, one sentence, and its kind. A statement the clause leaves

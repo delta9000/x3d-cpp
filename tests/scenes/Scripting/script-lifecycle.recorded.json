@@ -1,7 +1,7 @@
 {
   "routes": {"bound": 1, "rejected": 0},
   "ticks": [
-    {"t": 0.0, "changes": [["Life.prepared", "1"], ["Mover.translation", "1 2 3"]], "delta": [1, 0, 0, 0, 0, 0]},
+    {"t": 0.0, "changes": [["Life.prepared", "1"]], "delta": [1, 0, 0, 0, 0, 0]},
     {"t": 0.1, "changes": [["Life.prepared", "2"]], "delta": [0, 0, 0, 0, 0, 0]},
     {"t": 0.2, "changes": [["Life.prepared", "3"], ["Life.processed", "1"]], "delta": [0, 0, 0, 0, 0, 0]},
     {"t": 0.3, "changes": [["Life.prepared", "4"]], "delta": [0, 0, 0, 0, 0, 0]},

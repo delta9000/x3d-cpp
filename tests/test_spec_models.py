@@ -13,8 +13,10 @@ from scripts import scene_suite as suite
 from tests import spec_models
 from tests.spec_models import (
     binding,
+    cascade,
     envsensors,
     event_utilities,
+    geospatial,
     interpolation,
     keys,
     nurbs,
@@ -61,14 +63,20 @@ def model_field(cls: type[fw.Model], node_fields, fname: str) -> tuple[str, str]
     """A model's field name, "field" on its root element or "Sub.field" on a part."""
     sub, _, bare = fname.rpartition(".")
     node = cls.parts[sub] if sub else (cls.root or cls.node)
-    return field_of(node_fields[node], bare)
+    declared = getattr(cls, "script_fields", {}).get(sub, {})   # a Script's author fields
+    return field_of({**node_fields[node], **declared}, bare)
+
+
+# A model of the event model itself tests a statement, not a node.
+STATEMENTS = {"ROUTE"}
 
 
 @pytest.mark.parametrize("name", sorted(MODELS))
 def test_model_names_real_fields_and_clauses(name: str, node_fields) -> None:
     cls = MODELS[name]
-    for node in {cls.node, cls.root or cls.node, *cls.parts.values()}:
+    for node in {cls.node, cls.root or cls.node, *cls.parts.values()} - STATEMENTS:
         assert node in node_fields, f"{name}: no node {node}"
+    assert cls.root or cls.node not in STATEMENTS, f"{name}: a statement model needs a root node"
     for fname, ftype in {**cls.outputs, **cls.stored}.items():
         found = model_field(cls, node_fields, fname)
         assert found, f"{name}: no field {fname}"
@@ -212,7 +220,7 @@ def test_a_solo_model_runs_each_case_in_its_own_scene(monkeypatch, tmp_path) -> 
         ("SFBool", True), ("SFInt32", -7), ("SFFloat", xm.f32(0.1)), ("SFTime", 1.5e9 + 1 / 64),
         ("SFVec3f", (1.0, -2.5, xm.f32(1 / 3))), ("SFRotation", (0.0, 1.0, 0.0, xm.f32(1.2))),
         ("MFFloat", [0.0, 0.25, 1.0]), ("MFVec2f", [(0.0, 1.0), (2.0, 3.0)]), ("MFBool", [True, False]),
-        ("MFInt32", []), ("MFVec3f", []),
+        ("MFInt32", []), ("MFVec3f", []), ("SFVec3d", (6378137.125, -1e-9, 1 / 3)),
     ],
 )
 def test_values_survive_the_text_round_trip(ftype: str, value) -> None:
@@ -220,9 +228,25 @@ def test_values_survive_the_text_round_trip(ftype: str, value) -> None:
         """The value as the runtime holds it: single precision except times."""
         if isinstance(v, (list, tuple)):
             return type(v)(single(x) for x in v)
-        return xm.f32(v) if isinstance(v, float) and ftype not in fw.DOUBLES else v
+        wide = ftype in fw.DOUBLES or fw.sf_of(ftype) in fw.DOUBLE_VECTORS
+        return xm.f32(v) if isinstance(v, float) and not wide else v
 
     assert single(fw.decode(ftype, fw.encode(ftype, value))) == value
+
+
+def test_an_absolute_bound_replaces_the_relative_tolerance() -> None:
+    per_component = fw.Want(((4.0e6, 37.5, 120.0),), atol=(1e-2, 1e-8, 1e-3))
+    assert per_component.accepts("SFVec3d", (4.0e6 + 9e-3, 37.5 - 9e-9, 120.0 + 9e-4))
+    assert not per_component.accepts("SFVec3d", (4.0e6, 37.5 + 2e-8, 120.0))
+    one = fw.Want((2.5,), atol=0.1)
+    assert one.accepts("SFFloat", 2.59) and not one.accepts("SFFloat", 2.61)
+    # A time matches within the bound, and never within less than 8 ulp.
+    assert fw.Want((1e9,), atol=0.0).accepts("SFTime", 1e9 + 4 * math.ulp(1e9))
+    assert fw.Want((1e9,), atol=0.5).accepts("SFTime", 1e9 + 0.4)
+    assert not fw.Want((1e9,), atol=0.5).accepts("SFTime", 1e9 + 0.6)
+    # Falsifying moves every component past 20 times its bound.
+    broken = fw._broken("SFVec3d", per_component)
+    assert not per_component.accepts("SFVec3d", broken.values[0])
 
 
 def test_times_keep_every_bit() -> None:
@@ -582,7 +606,7 @@ def test_rays_pick_the_nearest_box_20_2_3() -> None:
 def oracle_args(**given):
     import argparse
     values = dict(cmd="run", runner="runner", renderer=None, models=None, requires=None,
-                  seeds=2, first=0, batch=3, report=None, repro=None)
+                  seeds=2, first=0, batch=3, jobs=1, report=None, repro=None)
     return argparse.Namespace(**{**values, **given})
 
 
@@ -798,3 +822,78 @@ def test_viewpoint_navigation_info_follows_its_viewpoint_23_3_1() -> None:
     assert got[(5, "N0.isBound")] == ((True,), "pop")
     assert got[(8, "N0.isBound")] == ((False,), "unbind")
     assert (8, "N1.isBound") not in got
+
+
+def _cascade(routes: list[tuple[str, str, str, str]]) -> cascade.EventCascade:
+    m = instance(cascade.EventCascade)
+    m.init = {"T0": False, "T1": False, "I0": 3, "I1": 0}
+    m.routes = [cascade.Route(s, o, d, i, o, i) for s, o, d, i in routes]
+    m.leaving = m._from()
+    return m
+
+
+def _outs(p: fw.Prediction, tick: int) -> dict[str, list[tuple]]:
+    got: dict[str, list[tuple]] = {}
+    for o in p.events.get(tick, []):
+        got.setdefault(o.field, []).append((o.presence, o.want.values, o.rule))
+    return got
+
+
+def test_cascade_loop_sends_each_event_once_4_4_8_4() -> None:
+    m = _cascade([("F0", "inputNegate", "F1", "set_boolean"),
+                  ("F1", "inputNegate", "F0", "set_boolean")])
+    got = _outs(m.predict([fw.Send(1, "F0.set_boolean", "SFBool", True)]), 1)
+    assert got["F0.inputTrue"] == [(fw.MUST, (True,), "filter"), (fw.NEVER, (), "loop")]
+    assert got["F0.inputNegate"] == [(fw.MUST, (False,), "filter"), (fw.NEVER, (), "loop")]
+    assert got["F1.inputFalse"] == [(fw.MUST, (False,), "route")]
+    assert got["F1.inputNegate"] == [(fw.MUST, (True,), "route")]
+    assert got["F1.inputTrue"] == [(fw.NEVER, (), "filter")]
+
+
+def test_cascade_fan_in_processes_both_events_4_4_8_5() -> None:
+    m = _cascade([("F0", "inputTrue", "F1", "set_boolean"),
+                  ("F0", "inputNegate", "F1", "set_boolean")])
+    p = m.predict([fw.Send(2, "F0.set_boolean", "SFBool", True)])
+    got = _outs(p, 2)
+    assert got["F1.inputTrue"][0][:2] == (fw.MUST, (True,))
+    assert got["F1.inputFalse"][0][:2] == (fw.MUST, (False,))
+    # One inputNegate, with the value of whichever event came first or last.
+    assert got["F1.inputNegate"] == [(fw.MUST, (False, True), "once"), (fw.NEVER, (), "once")]
+    assert any("fan-in" in o.also for o in p.events[2] if o.field == "F1.inputFalse")
+
+
+def test_cascade_redundant_route_is_ignored_4_4_8_2() -> None:
+    m = _cascade([("F0", "inputTrue", "T0", "set_boolean"),
+                  ("F0", "inputTrue", "T0", "set_boolean")])
+    p = m.predict([fw.Send(0, "F0.set_boolean", "SFBool", True)])
+    assert _outs(p, 0)["T0.toggle"] == [(fw.MUST, (True,), "route")]
+    assert p.stored[0]["T0.toggle"] == (fw.exact(True), "redundant")
+
+
+def test_geodetic_conversions_25_2_4() -> None:
+    a, inv_f = geospatial.ELLIPSOIDS["WE"]
+    assert geospatial.gd_to_gc(0.0, 0.0, 0.0) == pytest.approx((a, 0.0, 0.0))
+    assert geospatial.gd_to_gc(90.0, 0.0, 10.0) == pytest.approx(
+        (0.0, 0.0, a * (1 - 1 / inv_f) + 10.0), abs=1e-6)
+    # On the central meridian at the equator a UTM coordinate is the false easting.
+    assert geospatial.gd_to_utm(0.0, 3.0, 31, False) == pytest.approx((0.0, 500000.0), abs=1e-6)
+    for lat, lon, zone in [(37.5, -122.2, 10), (-33.9, 151.2, 56), (64.1, -21.9, 27)]:
+        north, east = geospatial.gd_to_utm(lat, lon, zone, lat < 0)
+        assert geospatial.utm_to_gd(north, east, zone, lat < 0) == pytest.approx((lat, lon), abs=1e-8)
+        assert geospatial.wm_to_gd(*geospatial.gd_to_wm(lat, lon)) == pytest.approx((lat, lon))
+
+
+def test_geo_value_is_local_to_the_geo_origin_25_2_5() -> None:
+    m = instance(geospatial.GeoPositionInterpolator)
+    m.system = geospatial.GeoSystem("GD", ("GD", "longitude_first"), longitude_first=True)
+    origin = geospatial.gd_to_gc(45.0, 7.0, 0.0)
+    m.origin, m.rotate_y_up = (geospatial.GeoSystem("GC", ("GC",)), origin), False
+    m.key, m.key_value = [0.0, 1.0], [(7.0, 45.0, 0.0), (7.2, 45.2, 100.0)]
+    p = m.predict([fw.Send(0, "set_fraction", "SFFloat", 0.5)])
+    geo, local = (o for o in p.events[0])
+    assert (geo.rule, local.rule) == ("between", "local-gd")
+    assert geo.want.values == ((7.1, 45.1, 50.0),)
+    gc = geospatial.gd_to_gc(45.1, 7.1, 50.0)
+    assert local.want.values == (tuple(xm.f32(g - o) for g, o in zip(gc, origin)),)
+    assert local.want.accepts("SFVec3f", tuple(c + 1e-4 for c in local.want.values[0]))
+    assert not local.want.accepts("SFVec3f", tuple(c + 0.5 for c in local.want.values[0]))

@@ -10,6 +10,7 @@
 #endif
 
 #include "x3d/nodes/Group.hpp"
+#include "x3d/nodes/IntegerTrigger.hpp"
 #include "x3d/nodes/Script.hpp"
 #include "x3d/nodes/Transform.hpp"
 #include "x3d/nodes/Viewpoint.hpp"
@@ -492,9 +493,11 @@ TEST_CASE("browser services: a program that sets its own url as it starts reload
         " Browser.print(&apos;i&apos;); }\"'/>");
     session->tick(0);
     session->tick(0.1);
+    // The first load, then at most 8 reloads in each of three timestamps: the
+    // one initialize()'s url event has, and the two ticks.
     const std::string log = scriptLog(*session);
     CHECK(log.size() >= 2);
-    CHECK(log.size() <= 3 * 8);
+    CHECK(log.size() <= 1 + 3 * 8);
   }
 }
 
@@ -558,6 +561,28 @@ TEST_CASE("browser services: a Script an initialize() adds at session start runs
         " }&quot;'/>\"); Browser.currentScene.addRootNode(made.rootNodes[0]); }]]></Script>");
     session->tick(0);
     CHECK(translation(*session) == core::SFVec3f{3, 4, 5});
+  }
+}
+
+TEST_CASE("browser services: initialize() events come before the first tick's") {
+  // §29.2.3: what initialize() sends has a timestamp less than any other
+  // event, so a set_integerKey in the first tick is a second key, not a
+  // second event in one timestamp: both keys send triggerValue.
+  for (const auto &engine : engines()) {
+    CAPTURE(engine.name);
+    auto session = start(engine,
+        "<IntegerTrigger DEF='K' integerKey='-7'/><Script DEF='S' directOutput='true'>"
+        "<field name='target' type='SFNode' accessType='initializeOnly'>"
+        "<IntegerTrigger USE='K'/></field><![CDATA[ecmascript:"
+        " function initialize() { target.set_integerKey = 4; }]]></Script>");
+    auto key = std::dynamic_pointer_cast<nodes::IntegerTrigger>(session->scene().resolve("K"));
+    REQUIRE(key);
+    CHECK(key->getIntegerKey() == 4);
+    CHECK(key->getTriggerValue() == 4);
+    session->context().postEvent(key.get(), "set_integerKey", std::any(core::SFInt32{3}));
+    session->tick(0);
+    CHECK(key->getIntegerKey() == 3);
+    CHECK(key->getTriggerValue() == 3);
   }
 }
 

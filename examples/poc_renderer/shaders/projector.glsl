@@ -7,6 +7,7 @@
 const int kMaxProjectors = 3;
 uniform int uLightProjector[kMaxLights];            // slot + 1; 0 = ordinary light.
 uniform int uProjectorMask;                         // bit per slot that lights this item.
+uniform int uLightMask;                             // bit per light that lights this item (§17.2.1.2 scope).
 uniform mat4 uProjectorMatrix[kMaxProjectors];      // eye -> projector eye.
 uniform mat4 uProjectorProjection[kMaxProjectors];
 uniform vec2 uProjectorRange[kMaxProjectors];       // near, far; <= 0 means none.

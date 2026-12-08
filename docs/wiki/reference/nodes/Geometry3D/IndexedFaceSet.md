@@ -31,7 +31,7 @@ In scenes counts the scenes that read or send the field. Notes name the errata a
 | Field | Type | Access | Default | Range | Since | In scenes | Notes |
 |---|---|---|---|---|---|---|---|
 | `attrib` | MFNode | inputOutput |  |  | 3.1 | — |  |
-| `ccw` | SFBool | initializeOnly | `true` |  | 3.0 | — |  |
+| `ccw` | SFBool | initializeOnly | `true` |  | 3.0 | — | POC-FACE-SIDES (fixed) |
 | `color` | SFNode | inputOutput | `NULL` |  | 3.0 | — |  |
 | `colorIndex` | MFInt32 | initializeOnly |  | [-1, ∞) | 3.0 | — |  |
 | `colorPerVertex` | SFBool | initializeOnly | `true` |  | 3.0 | — |  |
@@ -48,7 +48,7 @@ In scenes counts the scenes that read or send the field. Notes name the errata a
 | `set_coordIndex` | MFInt32 | inputOnly |  | [-1, ∞) | 3.0 | 1 |  |
 | `set_normalIndex` | MFInt32 | inputOnly |  | [-1, ∞) | 3.0 | — |  |
 | `set_texCoordIndex` | MFInt32 | inputOnly |  | [-1, ∞) | 3.0 | — |  |
-| `solid` | SFBool | initializeOnly | `true` |  | 3.0 | — |  |
+| `solid` | SFBool | initializeOnly | `true` |  | 3.0 | — | POC-FACE-SIDES (fixed) |
 | `tangent` | SFNode | inputOutput | `NULL` |  | 4.1 | — |  |
 | `texCoord` | SFNode | inputOutput | `NULL` |  | 3.0 | 1 |  |
 | `texCoordIndex` | MFInt32 | initializeOnly |  | [-1, ∞) | 3.0 | — |  |
@@ -57,7 +57,7 @@ In scenes counts the scenes that read or send the field. Notes name the errata a
 
 No open or deferred findings.
 
-??? note "Fixed and closed findings (10)"
+??? note "Fixed and closed findings (11)"
 
     - **ENC-VRML97-WRITE** [major/fixed] (ISO/IEC 14772-1 §6 and Annex A): VRML97 export preserves representable scene data and reports omissions.
     - **EVT-GEOMETRY-SET-INPUTS** [major/fixed] (4.4.2.2, 13.3.4, 13.3.5, 13.3.6): An event to an inputOnly set\_xxx field that stands beside an initializeOnly xxx field (Extrusion set\_spine, ElevationGrid set\_height, IndexedFaceSet set\_coordIndex and 15 more) changed nothing.
@@ -68,6 +68,7 @@ No open or deferred findings.
     - **GENERATED-NORMALS-PER-FACE** [minor/fixed] (11.3.2): With normalPerVertex FALSE and no normal node, IndexedFaceSet and the elevation grids still smoothed their generated normals by creaseAngle.
     - **IFS-CREASE-POLYGON-ONCE** [minor/fixed] (11.2.3): A generated smooth normal summed one normal per triangle a polygon was cut into at the vertex, so a face fanned from its first corner weighed n-2 times there and its smoothed normals depended on the triangulation.
     - **META-EXTENDED-ATTRIBUTES-WRITE** [minor/fixed] (ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2): JSON writer retains dir, lang, scheme, and http-equiv metadata attributes.
+    - **POC-FACE-SIDES** [minor/fixed] (11.2.3, 12.2.3): The GL example renderer drew the back of an unlit solid face, and lit a face with solid FALSE and ccw FALSE from the wrong side.
     - **V41-TANGENT** [minor/fixed] (ISO/IEC 19775-1 v4.1 11.4.13 Tangent): Authored Tangent vectors parsed and round-tripped but were not carried into extracted meshes or glTF TANGENT attributes.
 
 ## Scenes

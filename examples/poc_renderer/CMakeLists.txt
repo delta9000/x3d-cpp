@@ -225,3 +225,9 @@ add_test(NAME x3d_poc_multitexture_gl
 add_test(NAME x3d_poc_author_shader_gl
     COMMAND python3 "${CMAKE_CURRENT_SOURCE_DIR}/tests/author_shader_gl_test.py"
             $<TARGET_FILE:x3d_poc_renderer>)
+
+# Pixel models (tests/spec_models/, ADR-0027): the colours the lighting clause
+# gives, per pixel, as for the reference renderer (x3d_cpuraster_spec_pixels).
+add_test(NAME x3d_poc_spec_pixels_gl
+    COMMAND python3 "${CMAKE_CURRENT_SOURCE_DIR}/tests/spec_pixels_gl_test.py"
+            $<TARGET_FILE:x3d_poc_renderer>)

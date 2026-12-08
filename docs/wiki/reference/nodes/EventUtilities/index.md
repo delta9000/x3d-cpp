@@ -18,5 +18,5 @@ Levels 1 · profiles: Interactive, Immersive, MedicalInterchange, Full. Status c
 | [BooleanToggle](BooleanToggle.md) | 1 | ✓ | — | ✓ | 3 | 2/3 | — |
 | [BooleanTrigger](BooleanTrigger.md) | 1 | ✓ | — | ✓ | 3 | 2/4 | — |
 | [IntegerSequencer](IntegerSequencer.md) | 1 | ✓ | — | ✓ | 6 | 6/7 | — |
-| [IntegerTrigger](IntegerTrigger.md) | 1 | ✓ | — | ✓ | 2 | 3/4 | — |
+| [IntegerTrigger](IntegerTrigger.md) | 1 | ✓ | — | ✓ | 3 | 3/4 | — |
 | [TimeTrigger](TimeTrigger.md) | 1 | ✓ | — | ✓ | 3 | 2/3 | — |
