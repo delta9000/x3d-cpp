@@ -974,3 +974,15 @@ def test_linear_transition_from_the_bind_23_4_4() -> None:
     done = [k for k, outs in p.events.items() for o in outs
             if o.field == "N.transitionComplete" and o.presence == fw.MUST]
     assert done == [6]
+
+
+def test_billboard_turns_local_x_with_its_z_23_4_1() -> None:
+    # About +Y, a viewer on +X turns local Z to +X, so local X goes to -Z.
+    assert grouping.billboard_x((0.0, 1.0, 0.0), (5.0, 2.0, 0.0), (0.0, 1.0, 0.0)) == \
+        pytest.approx((0.0, 0.0, -1.0))
+    # About +X, local X stays put whatever the viewer.
+    assert grouping.billboard_x((1.0, 0.0, 0.0), (1.0, 5.0, 0.0), (0.0, 1.0, 0.0)) == \
+        pytest.approx((1.0, 0.0, 0.0))
+    # 0 0 0: Z at the viewer, Y the viewer's up; a viewer on +X gives X = -Z.
+    assert grouping.billboard_x((0.0, 0.0, 0.0), (5.0, 0.0, 0.0), (0.0, 1.0, 0.0)) == \
+        pytest.approx((0.0, 0.0, -1.0))
