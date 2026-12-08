@@ -42,7 +42,7 @@ In scenes counts the scenes that read or send the field. Notes name the errata a
 
 No open or deferred findings.
 
-??? note "Fixed and closed findings (7)"
+??? note "Fixed and closed findings (9)"
 
     - **NRB-2** [major/closed] (27.4.5): NURBS interpolator set\_fraction handlers are dead — value\_changed never emitted.
     - **NURBS-INTERP-KNOT-PARAMETER** [major/fixed] (27.4.7): NURBS interpolators treated set\_fraction as a fraction of the knot domain; 27.4.7 uses it as the curve parameter, so knots in [0,2] and fraction 1 give half the curve.
@@ -51,6 +51,8 @@ No open or deferred findings.
     - **ROUTE-IO-ALIAS** [major/fixed] (4.4.2.2, 4.4.8.2): Document ROUTEs using set\_zzz / zzz\_changed aliases of an inputOutput field were rejected.
     - **ROUTE-LOST-ON-REMOVAL** [major/fixed] (4.4.3, 4.4.8.2): A node removed from the scene graph lost its ROUTEs, so reinserting it later did not reconnect them.
     - **META-EXTENDED-ATTRIBUTES-WRITE** [minor/fixed] (ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2): JSON writer retains dir, lang, scheme, and http-equiv metadata attributes.
+    - **NURBS-DEFAULT-KNOTS** [low/closed · interpretation] (27.2.3): A missing or wrong-length knot vector becomes the clamped uniform vector on [0,1].
+    - **NURBS-FRACTION-OUTSIDE-DOMAIN** [low/closed · interpretation] (27.4.7, 27.4.9): A fraction outside the knot domain [knot[order-1], knot[n]] evaluates at the nearer end of the domain.
 
 ## Scenes
 

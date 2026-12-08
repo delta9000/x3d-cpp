@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<X3D profile="Immersive" version="4.0">
+  <head><component name="NURBS" level="4"/></head>
+  <Scene>
+    <NurbsSurfaceInterpolator DEF="Tip" uDimension="2" vDimension="2" uOrder="2" vOrder="2"
+        uKnot="0 0 1 1" vKnot="0 0 1 1">
+      <Coordinate point="0 0 0 1 0 0 0 1 0 0 1 0" containerField="controlPoint"/>
+    </NurbsSurfaceInterpolator>
+  </Scene>
+</X3D>

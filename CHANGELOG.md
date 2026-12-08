@@ -23,6 +23,11 @@ versioning is [SemVer](https://semver.org) with the 0.x caveats in
   model checks hover, activation, touchTime and hit point, normal and Box
   texture coordinate for rays through nested Transforms and past a blocking
   Box.
+- **Spec models for the NURBS interpolators.** `tests/spec_models/nurbs.py`
+  models NurbsPositionInterpolator, NurbsOrientationInterpolator and
+  NurbsSurfaceInterpolator from §27.2.3, §27.4.5, §27.4.7 and §27.4.9:
+  clamped, unclamped and defaulted knot vectors, interior knot repeats,
+  rational weights and fractions past the knot domain.
 - **C shader programs and the remaining material and mesh data.**
   `x3d_session_item_shader` copies a placement's §31 program: stages with
   their resolved sources, author fields as GLSL uniform values (SFImage as
@@ -876,6 +881,15 @@ versioning is [SemVer](https://semver.org) with the 0.x caveats in
   or button change, while disabled. It now sends `isOver` FALSE in the tick
   it is disabled, as an active one already did, and then nothing until it is
   enabled.
+- **NurbsOrientationInterpolator sends the curve's own tangent (§27.4.5).**
+  The tangent was a difference quotient over 1/1000 of the knot domain, one
+  sided at the domain's ends, and was off by up to 1.5 degrees at the ends
+  and at knots where the curvature jumps. It is now the analytic derivative of
+  the rational curve.
+- **NurbsSurfaceInterpolator sends the point where the normal is undefined
+  (§27.4.9).** Where a row or column of the control net collapses to one
+  point, dS/du x dS/dv vanishes and neither output was sent. `position_changed`
+  is now sent and only `normal_changed` is withheld.
 - **A time-dependent node whose run ended before the scene was read sends no
   events (§8.2.4.3).** A non-looping TimeSensor whose one cycle was already
   over at the first tick still sent `isActive` TRUE and FALSE, `cycleTime`,

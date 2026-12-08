@@ -22,7 +22,7 @@ NurbsSurfaceInterpolator describes a 3D NURBS curve and outputs interpolated pos
 | Support | ✓ No open finding |
 | Extraction | Not a geometry node |
 | Behaviour | — Not an event-driven node |
-| Scenes | 1, touching 3 of 12 fields |
+| Scenes | 2, touching 3 of 12 fields |
 
 ## Fields
 
@@ -32,9 +32,9 @@ In scenes counts the scenes that read or send the field. Notes name the errata a
 |---|---|---|---|---|---|---|---|
 | `controlPoint` | SFNode | inputOutput | `NULL` |  | 3.0 | — |  |
 | `metadata` | SFNode | inputOutput | `NULL` |  | 3.0 | — |  |
-| `normal_changed` | SFVec3f | outputOnly |  |  | 3.0 | 1 |  |
-| `position_changed` | SFVec3f | outputOnly |  |  | 3.0 | 1 |  |
-| `set_fraction` | SFVec2f | inputOnly |  |  | 3.0 | 1 |  |
+| `normal_changed` | SFVec3f | outputOnly |  |  | 3.0 | 2 | NURBS-SURFACE-POINT-WITHOUT-NORMAL (fixed) |
+| `position_changed` | SFVec3f | outputOnly |  |  | 3.0 | 2 | NURBS-SURFACE-POINT-WITHOUT-NORMAL (fixed) |
+| `set_fraction` | SFVec2f | inputOnly |  |  | 3.0 | 2 |  |
 | `uDimension` | SFInt32 | initializeOnly | `0` | [0, ∞) | 3.0 | — |  |
 | `uKnot` | MFDouble | initializeOnly |  |  | 3.0 | — |  |
 | `uOrder` | SFInt32 | initializeOnly | `3` | [2, ∞) | 3.0 | — |  |
@@ -47,7 +47,7 @@ In scenes counts the scenes that read or send the field. Notes name the errata a
 
 No open or deferred findings.
 
-??? note "Fixed and closed findings (7)"
+??? note "Fixed and closed findings (10)"
 
     - **NRB-2** [major/closed] (27.4.5): NURBS interpolator set\_fraction handlers are dead — value\_changed never emitted.
     - **NURBS-INTERP-KNOT-PARAMETER** [major/fixed] (27.4.7): NURBS interpolators treated set\_fraction as a fraction of the knot domain; 27.4.7 uses it as the curve parameter, so knots in [0,2] and fraction 1 give half the curve.
@@ -56,7 +56,11 @@ No open or deferred findings.
     - **ROUTE-IO-ALIAS** [major/fixed] (4.4.2.2, 4.4.8.2): Document ROUTEs using set\_zzz / zzz\_changed aliases of an inputOutput field were rejected.
     - **ROUTE-LOST-ON-REMOVAL** [major/fixed] (4.4.3, 4.4.8.2): A node removed from the scene graph lost its ROUTEs, so reinserting it later did not reconnect them.
     - **META-EXTENDED-ATTRIBUTES-WRITE** [minor/fixed] (ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2): JSON writer retains dir, lang, scheme, and http-equiv metadata attributes.
+    - **NURBS-SURFACE-POINT-WITHOUT-NORMAL** [minor/fixed] (27.4.9): NurbsSurfaceInterpolator sent neither output where dS/du x dS/dv vanishes, though the point is defined there.
+    - **NURBS-DEFAULT-KNOTS** [low/closed · interpretation] (27.2.3): A missing or wrong-length knot vector becomes the clamped uniform vector on [0,1].
+    - **NURBS-FRACTION-OUTSIDE-DOMAIN** [low/closed · interpretation] (27.4.7, 27.4.9): A fraction outside the knot domain [knot[order-1], knot[n]] evaluates at the nearer end of the domain.
 
 ## Scenes
 
+- [`NURBS/collapsed-edge-still-sends-the-point`](https://github.com/delta9000/x3d-cpp/blob/main/tests/scenes/NURBS/collapsed-edge-still-sends-the-point.yaml)
 - [`NURBS/nurbs-surface-interpolator`](https://github.com/delta9000/x3d-cpp/blob/main/tests/scenes/NURBS/nurbs-surface-interpolator.yaml)

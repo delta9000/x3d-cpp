@@ -22,7 +22,7 @@ NurbsOrientationInterpolator describes a 3D NURBS curve and outputs interpolated
 | Support | ✓ No open finding |
 | Extraction | Not a geometry node |
 | Behaviour | — Not an event-driven node |
-| Scenes | 1, touching 2 of 7 fields |
+| Scenes | 2, touching 2 of 7 fields |
 
 ## Fields
 
@@ -34,15 +34,15 @@ In scenes counts the scenes that read or send the field. Notes name the errata a
 | `knot` | MFDouble | inputOutput |  |  | 3.0 | — |  |
 | `metadata` | SFNode | inputOutput | `NULL` |  | 3.0 | — |  |
 | `order` | SFInt32 | inputOutput | `3` | [2, ∞) | 3.0 | — |  |
-| `set_fraction` | SFFloat | inputOnly |  |  | 3.0 | 1 |  |
-| `value_changed` | SFRotation | outputOnly |  |  | 3.0 | 1 |  |
+| `set_fraction` | SFFloat | inputOnly |  |  | 3.0 | 2 |  |
+| `value_changed` | SFRotation | outputOnly |  |  | 3.0 | 2 | NURBS-ORIENT-AXIS (closed, interpretation); NURBS-ORIENT-TANGENT-EXACT (fixed) |
 | `weight` | MFDouble | inputOutput |  |  | 3.0 | — |  |
 
 ## Findings
 
 No open or deferred findings.
 
-??? note "Fixed and closed findings (7)"
+??? note "Fixed and closed findings (11)"
 
     - **NRB-2** [major/closed] (27.4.5): NURBS interpolator set\_fraction handlers are dead — value\_changed never emitted.
     - **NURBS-INTERP-KNOT-PARAMETER** [major/fixed] (27.4.7): NURBS interpolators treated set\_fraction as a fraction of the knot domain; 27.4.7 uses it as the curve parameter, so knots in [0,2] and fraction 1 give half the curve.
@@ -51,7 +51,12 @@ No open or deferred findings.
     - **ROUTE-IO-ALIAS** [major/fixed] (4.4.2.2, 4.4.8.2): Document ROUTEs using set\_zzz / zzz\_changed aliases of an inputOutput field were rejected.
     - **ROUTE-LOST-ON-REMOVAL** [major/fixed] (4.4.3, 4.4.8.2): A node removed from the scene graph lost its ROUTEs, so reinserting it later did not reconnect them.
     - **META-EXTENDED-ATTRIBUTES-WRITE** [minor/fixed] (ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2): JSON writer retains dir, lang, scheme, and http-equiv metadata attributes.
+    - **NURBS-ORIENT-TANGENT-EXACT** [minor/fixed] (27.4.5): NurbsOrientationInterpolator took the tangent as a difference quotient over 1/1000 of the knot domain, off by up to 1.5 degrees at the domain ends and at knots.
+    - **NURBS-DEFAULT-KNOTS** [low/closed · interpretation] (27.2.3): A missing or wrong-length knot vector becomes the clamped uniform vector on [0,1].
+    - **NURBS-FRACTION-OUTSIDE-DOMAIN** [low/closed · interpretation] (27.4.7, 27.4.9): A fraction outside the knot domain [knot[order-1], knot[n]] evaluates at the nearer end of the domain.
+    - **NURBS-ORIENT-AXIS** [low/closed · interpretation] (27.4.5): value\_changed is the shortest rotation that turns +Z onto the curve tangent; 27.4.5 names neither the reference axis nor the roll about the tangent.
 
 ## Scenes
 
 - [`NURBS/nurbs-orientation-interpolator`](https://github.com/delta9000/x3d-cpp/blob/main/tests/scenes/NURBS/nurbs-orientation-interpolator.yaml)
+- [`NURBS/tangent-is-exact-at-knots-and-domain-ends`](https://github.com/delta9000/x3d-cpp/blob/main/tests/scenes/NURBS/tangent-is-exact-at-knots-and-domain-ends.yaml)

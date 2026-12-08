@@ -28,23 +28,10 @@ inline std::vector<x3d::core::SFVec3f> nurbsPoints(const x3d::core::SFNode& node
   return {};
 }
 
-// §27.4.7: set_fraction is a knot parameter, not a fraction of the domain.
+// §27.4.5: the unit tangent at knot parameter u (§27.4.7), clamped to the
+// domain. Kept as the name GltfWriter samples the orientation track with.
 inline bool nurbsTangent(const nurbs::CurveDef& curve, double u, x3d::core::SFVec3f& tangent) {
-  x3d::core::SFVec3f a, b;
-  double start = 0, end = 0;
-  if (!std::isfinite(u) || !nurbs::curveDomain(curve, start, end)) return false;
-  // Central difference in the parameter. The curve points are rounded to
-  // float, so keep the step well clear of float spacing at large coordinates;
-  // the O(delta^2) truncation error is negligible.
-  const double delta = 1e-3 * (end - start);
-  u = std::clamp(u, start, end);
-  double lo = std::max(start, u-delta), hi = std::min(end, u+delta);
-  if (!(hi > lo) || !nurbs::evalCurveAt(curve, lo, a) || !nurbs::evalCurveAt(curve, hi, b)) return false;
-  tangent = {b.x-a.x,b.y-a.y,b.z-a.z};
-  double len = std::sqrt((double)tangent.x*tangent.x+(double)tangent.y*tangent.y+(double)tangent.z*tangent.z);
-  if (!(len > 1e-12) || !std::isfinite(len)) return false;
-  tangent = {(float)(tangent.x/len),(float)(tangent.y/len),(float)(tangent.z/len)};
-  return true;
+  return nurbs::evalCurveTangentAt(curve, u, tangent);
 }
 
 inline x3d::core::SFRotation rotationFromPositiveZ(x3d::core::SFVec3f d) {
@@ -109,9 +96,12 @@ public:
       const auto sample = nurbs::detail::sampleSurface(prepared,
           along(prepared.uKnot, prepared.uDim, prepared.uOrder, uv.x),
           along(prepared.vKnot, prepared.vDim, prepared.vOrder, uv.y));
-      if (!std::isfinite(sample.p.x)||!std::isfinite(sample.p.y)||!std::isfinite(sample.p.z)||!std::isfinite(sample.n.x)||!std::isfinite(sample.n.y)||!std::isfinite(sample.n.z)) return;
-      if (sample.n.x*sample.n.x+sample.n.y*sample.n.y+sample.n.z*sample.n.z < 1e-12f) return;
+      if (!std::isfinite(sample.p.x)||!std::isfinite(sample.p.y)||!std::isfinite(sample.p.z)) return;
       ctx.postOutputEvent(interp,"position_changed",std::any(sample.p));
+      // Where dS/du x dS/dv vanishes (a collapsed row or column of the net)
+      // the point is still defined but the normal is not: send the point only.
+      if (!std::isfinite(sample.n.x)||!std::isfinite(sample.n.y)||!std::isfinite(sample.n.z)) return;
+      if (sample.n.x*sample.n.x+sample.n.y*sample.n.y+sample.n.z*sample.n.z < 1e-12f) return;
       ctx.postOutputEvent(interp,"normal_changed",std::any(sample.n));
     }));
   }

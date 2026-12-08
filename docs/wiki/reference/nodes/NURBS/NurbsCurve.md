@@ -42,7 +42,7 @@ In scenes counts the scenes that read or send the field. Notes name the errata a
 
 No open or deferred findings.
 
-??? note "Fixed and closed findings (8)"
+??? note "Fixed and closed findings (9)"
 
     - **DELTA-SWEPT-TRAJECTORY** [major/fixed] (ISO/IEC 19775-1 27.4): Swept-surface deltas include the trajectory control-point dependency.
     - **NRB-1** [major/fixed `5ddbe5d`] (27.4): NurbsCurve extracts as line segments and NurbsPatchSurface as triangles.
@@ -52,6 +52,7 @@ No open or deferred findings.
     - **CONTAINERFIELD-FALSEPOS** [minor/closed] (ISO 19776-1 (containerField)): CONTAINERFIELD\_MISMATCH warns whenever containerField != the child's own default, false-positiving on legal non-default overrides (e.g. &lt;NurbsCurve&gt;&lt;Coordinate containerField='controlPoint'/&gt;&lt;/NurbsCurve&gt;).
     - **META-EXTENDED-ATTRIBUTES-WRITE** [minor/fixed] (ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2): JSON writer retains dir, lang, scheme, and http-equiv metadata attributes.
     - **NRB-4** [minor/fixed · interpretation] (27.3): NURBS controlPoint weight convention now defaults to premultiplied (matching the whole shipping ecosystem), with an opt-in Euclidean/textbook mode.
+    - **NURBS-DEFAULT-KNOTS** [low/closed · interpretation] (27.2.3): A missing or wrong-length knot vector becomes the clamped uniform vector on [0,1].
 
 ## Scenes
 
