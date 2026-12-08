@@ -42,7 +42,9 @@ per-corner values a host receives for one geometry node.
 | `tests/spec_models/nurbs.py` | Clause 27 interpolator models, with the knot and basis arithmetic they share |
 | `tests/spec_models/geometry.py` | Mesh predictions, the mesh comparison and its self-check |
 | `tests/spec_models/rendering.py` | Clause 11 triangle, line and point set models |
-| `tests/spec_models/geometry3d.py` | The clause 13 IndexedFaceSet model, with the solids its faces come from |
+| `tests/spec_models/geometry3d.py` | The clause 13 models (IndexedFaceSet, ElevationGrid, Extrusion, Box, Cone, Cylinder, Sphere), with the solids, spines and SCP arithmetic they use |
+| `tests/spec_models/geometry2d.py` | The clause 14 models |
+| `tests/spec_models/cad.py` | The clause 32 quad set models |
 | `tests/spec_models/keys.py` | Clause 21 models |
 | `tests/spec_models/envsensors.py` | Clause 22 models |
 | `tests/spec_models/binding.py` | Binding stack models, §7.2.2 |
@@ -188,6 +190,9 @@ one tick with `at 0 mesh`, and the runner dumps every item's streams
 | Triangles | Matched by their sorted corner positions and their facing: the parity of the corner order, flipped when the mesh reports `ccw` FALSE. Triangle order and vertex sharing are the host interface's choice, so neither is compared |
 | A missing or extra triangle | A difference under the node's `triangles` rule. A triangle with coincident or collinear corners is a `may`: it can be dropped |
 | Polygons | The observed triangles whose corners are all corners of one predicted polygon must face its front, and their directed edges, after interior edges cancel in pairs, must be the polygon's boundary once each: then every point of the polygon is covered once, whatever triangulation the runtime chose. A sliver on collinear corners covers nothing and its values are not compared |
+| Computed positions | A model whose vertices the runtime computes (Extrusion) sets `position_tol`: an observed position within it of a predicted one is taken as that one. Predicted vertices closer than 0.01 apart leave the case open |
+| Surfaces | For Cone, Cylinder, Sphere, Disk2D and ArcClose2D, whose tessellation the clause leaves to the browser, the model names the parts of the surface instead of triangles. Every observed triangle must have its corners on one part and face its outside; each part's triangles must cover it once, so their edges pair up in opposite directions except along the part's rim; a part that exists must be drawn. Each corner's values are predicted from its position |
+| Curves | For Arc2D, Circle2D and a Disk2D drawn as a circle, the model names the curve instead of segments. Every observed segment must join two points of it, none twice; ordered by their place along the curve, the vertices must be joined each to the next (and round, for a closed curve), and an open curve's vertices must include both ends |
 | Per-corner values | Normal, colour and texture coordinate at each corner of a matched triangle, under the rule that decided each |
 | Mesh values | `solid`, and the absence of a colour stream when the node has no color node |
 
@@ -341,6 +346,12 @@ the default coordinates, a TextureTransform, Color and ColorRGBA nodes,
 | `grouping.py` | SwitchChoice: which of three children a Switch traverses, seen through a TouchSensor on each child's box as the pointer visits one box at a time, as `whichChoice` changes between choices, -1 and values past the last child; a BooleanToggle under one child shows events still flow. BillboardFacing: where a Billboard about the Y axis, the X axis, a tilted axis or 0 0 0 turns a box beside its origin, found by pointing from the viewer at it and at its unturned place, before and after binding a second viewpoint elsewhere | §4.4.2.2, §10.4.3, §20.4.4, §23.4.1 |
 | `physics.py` | RigidBody (one body in its own collection: gravity, forces, torques, damping, fixed and enabled at run time, velocity and pose writes) | §37.2.2.1, §37.4.10, §37.4.11 |
 | `physics.py` | BallJoint, SingleAxisHingeJoint, SliderJoint, DoubleAxisHingeJoint, UniversalJoint, MotorJoint, between a fixed body 1 and a free body 2 with no gravity; hinge and slider stops, motors, `forceOutput` | §37.2.4, §37.2.5.1, §37.3.3, §37.4.1, §37.4.6 to §37.4.9, §37.4.12 to §37.4.14 |
+| `geometry3d.py` | Box, of random size | §13.3.1 |
+| `geometry3d.py` | Cone, Cylinder and Sphere, of random sizes, with each part on or off | §13.3.2, §13.3.3, §13.3.7 |
+| `geometry3d.py` | Extrusion: open, closed and concave crossSections in both directions; straight, bent, closed and doubled spines; one, per-point or surplus scale and orientation values; caps, ccw, convex, creaseAngle | §11.2.3, §13.3.5 |
+| `geometry2d.py` | Arc2D, Circle2D, Disk2D, ArcClose2D (PIE and CHORD), on radii from 0.5 to 3 and angles on a pi/8 grid in [-2pi, 2pi], equal or 2pi or more apart included | §14.2.1, §14.3.1 to §14.3.4 |
+| `geometry2d.py` | Polyline2D, Polypoint2D, Rectangle2D, TriangleSet2D, with clockwise and degenerate triangles and surplus vertices | §14.2.1, §14.3.5 to §14.3.8 |
+| `cad.py` | QuadSet, IndexedQuadSet, on boxes, prism bands, folded strips and concave darts turned by axis permutations, with quads drawn twice or collapsed and short remainders | §11.2.3, §32.4.5, §32.4.6 |
 | `networking.py` | InlineLoad: an Inline loading one of two files beside the scene, each exporting an IntegerTrigger that the main scene imports from inside a Group and routes through; `load` and `url` changes (the same url again included) and an integerKey set on the imported node show which file is loaded and whether a reload read it afresh. LoadSensorWatch: two Inlines, one LoadSensor on each and one on both, under `load` changes and `url` changes to files that exist and one that does not | §4.4.2.2, §9.2.5, §9.2.6, §9.4.2, §9.4.3, §30.4.6 |
 
 ### Readings
@@ -384,7 +395,7 @@ the default coordinates, a TextureTransform, Color and ColorRGBA nodes,
 | NURBS interpolators | `default-knots` | A missing or wrong-length knot vector is the clamped uniform vector on [0,1] or the unclamped one i/(n+order-1) (finding `NURBS-DEFAULT-KNOTS`) |
 | NURBS interpolators | `clamp` | A fraction outside the knot domain evaluates at the nearer end (finding `NURBS-FRACTION-OUTSIDE-DOMAIN`) |
 | NurbsOrientationInterpolator | `tangent` | The rotation turns +Z onto the unit tangent; the roll about it is not compared (finding `NURBS-ORIENT-AXIS`) |
-| Triangle sets | `smooth-normal` | "The average of the normals" of the triangles sharing a vertex is the normalized mean of their unit normals, or the area- or angle-weighted mean |
+| Triangle sets | `smooth-normal` | The average of the normals of the triangles sharing a vertex is the normalized mean of their unit normals, or the area- or angle-weighted mean |
 | Triangle sets | `default-texcoord` | Texture coordinates default as §13.3.6 gives for IndexedFaceSet, over the bounding box of the coordinates the triangles use or of all of them |
 | Line and point sets | `normal-node` | A Normal node's vectors are chosen as the coordinates are: by coordIndex for IndexedLineSet, in order for LineSet and PointSet |
 | IndexedFaceSet | `face-normal` | With `normalPerVertex` FALSE and no normal node, each face keeps its own normal: §11.3.2's per-face rule holds for generated normals and `creaseAngle` smooths per-vertex normals only (finding `GENERATED-NORMALS-PER-FACE`) |
@@ -447,6 +458,17 @@ the default coordinates, a TextureTransform, Color and ColorRGBA nodes,
 | Joints | `local` | Body anchor points and axes are given in each body's frame, now or at the start (§37.2.5.1) |
 | Hinge joints | `sign` | Angles count from the initial pose; either turning sense is accepted for an angle and its rate together |
 | SliderJoint | `separation` | `separation` counts from the initial pose, positive apart |
+| Cone, Cylinder, Sphere | `side-normal`, `sphere-normal` | A generated normal is the surface's exact normal at the vertex: the node stands for an exact surface, drawn smooth |
+| Cone, Cylinder, Sphere | `side-texcoord`, `sphere-texcoord` | T runs from 0 at the bottom to 1 at the top in proportion to height (for the sphere, or to latitude angle) |
+| Extrusion | `side-texcoord` | u and v run in proportion to length along the crossSection and the spine, or to the point's index; where corners of a face coincide, the vertex may carry either corner's value |
+| Extrusion | `cap-texcoord` | The cap texture, scaled and moved onto the crossSection, puts its minimum X and Z at 0 |
+| Extrusion | `crease-normal` | Side faces sharing a vertex position are adjacent, the seam of a closed crossSection or spine included; a cap within `creaseAngle` may join the average or not |
+| Extrusion | `sides-nonplanar` | A non-planar side quad, which §13.2.2 leaves undefined, is two triangles on its corners split along either diagonal; its normals are open |
+| Geometry2D faces | `front-normal` | A face's normal is +Z, its front side (14.2.1 says which side is the front, not what the normal is) |
+| Geometry2D faces | `face-texcoord` | An image upright seen from +Z fills the shape: Rectangle2D's rectangle; Disk2D's square round its outer circle; ArcClose2D's square round the whole circle or its bounding box; TriangleSet2D's vertices' bounding box, stretched or scaled by its longer side (finding `G2D-ARC-TEXTURE-BOX`) |
+| Arc2D | `arc-full` | Angles 2pi or more apart give the whole circle, as 14.3.2 says for ArcClose2D (finding `G2D-ARC-FULL-TURN`) |
+| QuadSet, IndexedQuadSet | `default-texcoord` | Without texCoord, texture coordinates are generated as 13.3.6 does for IndexedFaceSet, over the box of the coordinates the quads use or of all of them |
+| IndexedQuadSet | `smooth-normal` | The average over the quads sharing a vertex counts each quad once and is the mean of unit normals, or the area- or angle-weighted mean (finding `CAD-QUAD-NORMALS`) |
 
 ### Not modelled
 
@@ -475,6 +497,10 @@ the default coordinates, a TextureTransform, Color and ColorRGBA nodes,
 | NurbsSurfaceInterpolator | `normal_changed` on a C0 knot line or where dS/du x dS/dv vanishes; `uDimension` x `vDimension` other than the number of control points |
 | IndexedFaceSet | Faces with fewer than three distinct vertices, indices out of range, concave faces under `convex` TRUE, faces sharing three vertices; index lists without the -1 markers of `coordIndex` and short attribute lists; authored normals facing against the face; a vertex whose faces `creaseAngle` does not split into groups within it of each other and beyond it of the rest, or where two faces meet within 0.001 rad of it; non-planar and self-intersecting faces (never generated); `set_*Index` events |
 | ElevationGrid | Fewer heights than the grid needs, short colour, normal or texture coordinate lists, authored normals facing against ccw, vertices where `creaseAngle` does not split the faces cleanly in both readings; spacings of zero or less; `set_height`; GeoElevationGrid |
+| Box, Cone, Cylinder, Sphere | Sizes of zero or less; how finely curved parts are tessellated; normals and S at a cone's apex and a sphere's poles |
+| Extrusion | Between one and n scale or orientation values; spines whose SCP the clause leaves unsettled (a spine doubling back, a Z axis perpendicular to the previous one, a closed spine whose ends disagree or whose closing point is collinear); self-intersecting, concave under `convex` TRUE, or overlapping faces; normals of non-planar quads and of vertices on a straight edge of a face; `set_*` events |
+| Geometry2D | Radii and sizes of zero or less, innerRadius above outerRadius; how finely arcs and discs are tessellated; LineProperties, FillProperties and point size; set_ events on `point` and `vertices` |
+| QuadSet, IndexedQuadSet | Non-planar and self-intersecting quads; indices out of range; short colour, normal or texture coordinate lists; Normal nodes with normalPerVertex FALSE; attributes of a quad drawn twice or with a collapsed corner, and of a quad holding a collapsed quad's corners; `set_index`; attrib and fogCoord |
 | Line and point sets | Indices out of range, counts below two or past the coordinates, a polyline of one vertex where colours go per polyline, index lists without the -1 markers, short colour or normal lists; zero-length segments and the values of a segment drawn twice; texture coordinates, which these nodes have no field for; LineProperties and point size |
 | RigidBody | Time: each frame's interval or whole fixed steps that trail it (finding `CONF-RBP-STEP-CLOCK`); the velocity a fixed body reports; collisions, collidables and more than one body |
 | Joints | Outputs in the first frame and in the frames around a stop's impact; which outputs come when `forceOutput` changes; how a body leaves a stop under `constantForceMix` above 0 (40% of cases set it to 0); motor outputs of a joint at rest; gravity, contacts, joint `stop*Bounce` |

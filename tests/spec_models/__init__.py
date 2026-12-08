@@ -7,11 +7,13 @@ from __future__ import annotations
 
 from . import (
     binding,
+    cad,
     cascade,
     core,
     envsensors,
     event_utilities,
     followers,
+    geometry2d,
     geometry3d,
     geospatial,
     grouping,
@@ -38,7 +40,7 @@ MODULES = [interpolation, event_utilities, time, pointing, nurbs, keys, envsenso
            scripting, navigation, core, geospatial, grouping, physics, followers,
            timepause, picking, networking]
 PIXEL_MODULES = [lighting, texturing]
-GEOMETRY_MODULES = [rendering, geometry3d]
+GEOMETRY_MODULES = [rendering, geometry3d, geometry2d, cad]
 
 
 def all_models() -> dict[str, type[Model]]:

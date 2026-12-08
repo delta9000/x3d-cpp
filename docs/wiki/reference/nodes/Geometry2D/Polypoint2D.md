@@ -23,7 +23,7 @@ Polypoint2D is a geometry node that defines a set of 2D points in X-Y plane.
 | Extraction | Extracted as geometry |
 | Behaviour | — Not an event-driven node |
 | Scenes | 3, touching 1 of 2 fields |
-| [Spec models](../../spec-models.md) | None |
+| [Spec models](../../spec-models.md) | Polypoint2D, deciding 1 of 2 fields |
 
 ## Fields
 
@@ -32,7 +32,7 @@ In scenes counts the scenes that read or send the field. Spec models names the m
 | Field | Type | Access | Default | Range | Since | In scenes | Spec models | Notes |
 |---|---|---|---|---|---|---|---|---|
 | `metadata` | SFNode | inputOutput | `NULL` |  | 3.0 | — | — |  |
-| `point` | MFVec2f | inputOutput |  |  | 3.0 | 3 | — |  |
+| `point` | MFVec2f | inputOutput |  |  | 3.0 | 3 | Polypoint2D |  |
 
 ## Findings
 

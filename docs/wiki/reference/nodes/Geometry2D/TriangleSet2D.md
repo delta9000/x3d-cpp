@@ -23,7 +23,7 @@ TriangleSet2D is a geometry node that defines a set of filled 2D triangles in X-
 | Extraction | Extracted as geometry |
 | Behaviour | — Not an event-driven node |
 | Scenes | 2, touching 1 of 3 fields |
-| [Spec models](../../spec-models.md) | None |
+| [Spec models](../../spec-models.md) | TriangleSet2D, deciding 2 of 3 fields |
 
 ## Fields
 
@@ -32,20 +32,21 @@ In scenes counts the scenes that read or send the field. Spec models names the m
 | Field | Type | Access | Default | Range | Since | In scenes | Spec models | Notes |
 |---|---|---|---|---|---|---|---|---|
 | `metadata` | SFNode | inputOutput | `NULL` |  | 3.0 | — | — |  |
-| `solid` | SFBool | initializeOnly | `false` |  | 3.0 | — | — |  |
-| `vertices` | MFVec2f | inputOutput |  |  | 3.0 | 2 | — |  |
+| `solid` | SFBool | initializeOnly | `false` |  | 3.0 | — | TriangleSet2D |  |
+| `vertices` | MFVec2f | inputOutput |  |  | 3.0 | 2 | TriangleSet2D | G2D-TRIANGLE-FRONT-Z (fixed) |
 
 ## Findings
 
 No open or deferred findings.
 
-??? note "Fixed and closed findings (6)"
+??? note "Fixed and closed findings (7)"
 
     - **G2D-1** [major/closed] (14.3): All 8 Geometry2D nodes absent from recognizedGeometryType() — extract silently drops them.
     - **PROTO-EMPTY-OVERRIDE-WRITE** [major/fixed] (ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10): JSON and Classic writers retain explicit NULL and empty MFNode prototype overrides.
     - **PROTO-INSTANCE-IS-WRITE** [major/fixed] (ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8): All four writers retain IS mappings on nested prototype instances.
     - **ROUTE-IO-ALIAS** [major/fixed] (4.4.2.2, 4.4.8.2): Document ROUTEs using set\_zzz / zzz\_changed aliases of an inputOutput field were rejected.
     - **G2D-2** [minor/closed] (14.3): Geometry2D nodes absent from localGeometryBounds() — bboxes always empty.
+    - **G2D-TRIANGLE-FRONT-Z** [minor/fixed] (14.2.1): A TriangleSet2D triangle listed clockwise kept its order, so it faced -Z while its normal said +Z, and solid TRUE culled it seen from +Z.
     - **META-EXTENDED-ATTRIBUTES-WRITE** [minor/fixed] (ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2): JSON writer retains dir, lang, scheme, and http-equiv metadata attributes.
 
 ## Scenes

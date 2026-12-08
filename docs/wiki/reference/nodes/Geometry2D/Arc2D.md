@@ -23,7 +23,7 @@ Arc2D is a line-based geometry node that defines a linear circular arc with cent
 | Extraction | Extracted as geometry |
 | Behaviour | — Not an event-driven node |
 | Scenes | 1, touching 3 of 4 fields |
-| [Spec models](../../spec-models.md) | None |
+| [Spec models](../../spec-models.md) | Arc2D, deciding 3 of 4 fields |
 
 ## Fields
 
@@ -31,16 +31,16 @@ In scenes counts the scenes that read or send the field. Spec models names the m
 
 | Field | Type | Access | Default | Range | Since | In scenes | Spec models | Notes |
 |---|---|---|---|---|---|---|---|---|
-| `endAngle` | SFFloat | initializeOnly | `1.570796` | (-6.2832, 6.2832) | 3.0 | 1 | — |  |
+| `endAngle` | SFFloat | initializeOnly | `1.570796` | (-6.2832, 6.2832) | 3.0 | 1 | Arc2D | G2D-ARC-FULL-TURN (fixed) |
 | `metadata` | SFNode | inputOutput | `NULL` |  | 3.0 | — | — |  |
-| `radius` | SFFloat | initializeOnly | `1` | (0, ∞) | 3.0 | 1 | — |  |
-| `startAngle` | SFFloat | initializeOnly | `0` | (-6.2832, 6.2832) | 3.0 | 1 | — |  |
+| `radius` | SFFloat | initializeOnly | `1` | (0, ∞) | 3.0 | 1 | Arc2D |  |
+| `startAngle` | SFFloat | initializeOnly | `0` | (-6.2832, 6.2832) | 3.0 | 1 | Arc2D | G2D-ARC-FULL-TURN (fixed) |
 
 ## Findings
 
 No open or deferred findings.
 
-??? note "Fixed and closed findings (8)"
+??? note "Fixed and closed findings (9)"
 
     - **G2D-1** [major/closed] (14.3): All 8 Geometry2D nodes absent from recognizedGeometryType() — extract silently drops them.
     - **PROTO-EMPTY-OVERRIDE-WRITE** [major/fixed] (ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10): JSON and Classic writers retain explicit NULL and empty MFNode prototype overrides.
@@ -49,6 +49,7 @@ No open or deferred findings.
     - **SEAM-2D-NURBS** [major/closed] (14 (Geometry2D)): The entire 2D-geometry component is unrecognized by the mesh builder and renders nothing — indistinguishable from a parser failure.
     - **G2D-2** [minor/closed] (14.3): Geometry2D nodes absent from localGeometryBounds() — bboxes always empty.
     - **G2D-ARC-FULL-CIRCLE** [minor/fixed] (14.3.1, 14.3.2): Arc2D and ArcClose2D with startAngle equal to endAngle built an empty arc; the clauses specify a circle.
+    - **G2D-ARC-FULL-TURN** [minor/fixed] (14.3.1, 14.3.2): ArcClose2D angles 2pi or more apart drew a wedge (a difference below -2pi was reduced modulo 2pi, and float angles authored exactly 2pi apart gave a sliver) instead of the whole disc.
     - **META-EXTENDED-ATTRIBUTES-WRITE** [minor/fixed] (ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2): JSON writer retains dir, lang, scheme, and http-equiv metadata attributes.
 
 ## Scenes

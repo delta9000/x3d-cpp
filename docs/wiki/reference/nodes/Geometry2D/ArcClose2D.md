@@ -23,7 +23,7 @@ ArcClose2D is a polygonal geometry node that defines a linear circular arc, clos
 | Extraction | Extracted as geometry |
 | Behaviour | — Not an event-driven node |
 | Scenes | 1, touching 3 of 6 fields |
-| [Spec models](../../spec-models.md) | None |
+| [Spec models](../../spec-models.md) | ArcClose2D, deciding 5 of 6 fields |
 
 ## Fields
 
@@ -31,18 +31,18 @@ In scenes counts the scenes that read or send the field. Spec models names the m
 
 | Field | Type | Access | Default | Range | Since | In scenes | Spec models | Notes |
 |---|---|---|---|---|---|---|---|---|
-| `closureType` | SFString | initializeOnly | `PIE` |  | 3.0 | 1 | — |  |
-| `endAngle` | SFFloat | initializeOnly | `1.570796` | (-6.2832, 6.2832) | 3.0 | — | — |  |
+| `closureType` | SFString | initializeOnly | `PIE` |  | 3.0 | 1 | ArcClose2D | G2D-ARC-TEXTURE-BOX (fixed, interpretation) |
+| `endAngle` | SFFloat | initializeOnly | `1.570796` | (-6.2832, 6.2832) | 3.0 | — | ArcClose2D | G2D-ARC-FULL-TURN (fixed) |
 | `metadata` | SFNode | inputOutput | `NULL` |  | 3.0 | — | — |  |
-| `radius` | SFFloat | initializeOnly | `1` | (0, ∞) | 3.0 | 1 | — |  |
-| `solid` | SFBool | initializeOnly | `false` |  | 3.0 | 1 | — |  |
-| `startAngle` | SFFloat | initializeOnly | `0` | (-6.2832, 6.2832) | 3.0 | — | — |  |
+| `radius` | SFFloat | initializeOnly | `1` | (0, ∞) | 3.0 | 1 | ArcClose2D |  |
+| `solid` | SFBool | initializeOnly | `false` |  | 3.0 | 1 | ArcClose2D |  |
+| `startAngle` | SFFloat | initializeOnly | `0` | (-6.2832, 6.2832) | 3.0 | — | ArcClose2D | G2D-ARC-FULL-TURN (fixed) |
 
 ## Findings
 
 No open or deferred findings.
 
-??? note "Fixed and closed findings (7)"
+??? note "Fixed and closed findings (9)"
 
     - **G2D-1** [major/closed] (14.3): All 8 Geometry2D nodes absent from recognizedGeometryType() — extract silently drops them.
     - **PROTO-EMPTY-OVERRIDE-WRITE** [major/fixed] (ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10): JSON and Classic writers retain explicit NULL and empty MFNode prototype overrides.
@@ -50,6 +50,8 @@ No open or deferred findings.
     - **ROUTE-IO-ALIAS** [major/fixed] (4.4.2.2, 4.4.8.2): Document ROUTEs using set\_zzz / zzz\_changed aliases of an inputOutput field were rejected.
     - **G2D-2** [minor/closed] (14.3): Geometry2D nodes absent from localGeometryBounds() — bboxes always empty.
     - **G2D-ARC-FULL-CIRCLE** [minor/fixed] (14.3.1, 14.3.2): Arc2D and ArcClose2D with startAngle equal to endAngle built an empty arc; the clauses specify a circle.
+    - **G2D-ARC-FULL-TURN** [minor/fixed] (14.3.1, 14.3.2): ArcClose2D angles 2pi or more apart drew a wedge (a difference below -2pi was reduced modulo 2pi, and float angles authored exactly 2pi apart gave a sliver) instead of the whole disc.
+    - **G2D-ARC-TEXTURE-BOX** [minor/fixed · interpretation] (14.3.2): ArcClose2D texture coordinates spanned the chords' bounding box, so they moved with the chord count; a sweep a whole number of steps long could take one chord too many in float and miss a cardinal angle.
     - **META-EXTENDED-ATTRIBUTES-WRITE** [minor/fixed] (ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2): JSON writer retains dir, lang, scheme, and http-equiv metadata attributes.
 
 ## Scenes

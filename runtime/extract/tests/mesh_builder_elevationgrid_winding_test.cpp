@@ -49,3 +49,16 @@ TEST_CASE("mesh builder: a default ccw ElevationGrid faces up") {
   for (const SFVec3f &n : m.normals)
     CHECK((n.y > 0.5f));
 }
+
+TEST_CASE("mesh builder: an ElevationGrid one row deep has no quadrilaterals") {
+  // §13.3.4: quadrilaterals join neighbouring rows, so zDimension 1 draws
+  // nothing even when height holds values for more rows. Only a dimension left
+  // at its default 0 is inferred from the height count.
+  auto g = createX3DNode("ElevationGrid");
+  setWindF(g, "xDimension", std::any(2));
+  setWindF(g, "zDimension", std::any(1));
+  setWindF(g, "height", std::any(std::vector<float>{0, 0, 0, 0}));
+  CHECK(buildLocalMesh(g.get(), geo::builtinProjection()).positions.empty());
+  setWindF(g, "zDimension", std::any(0));
+  CHECK_FALSE(buildLocalMesh(g.get(), geo::builtinProjection()).positions.empty());
+}

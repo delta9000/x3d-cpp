@@ -13,10 +13,10 @@ Levels 1, 2, 3, 4 · profiles: Interchange, Interactive, Immersive, MedicalInter
 
 | Node | Level | Support | Extract | Behaves | Scenes | Fields in scenes | Fields under a model | Open findings |
 |---|---|---|---|---|---|---|---|---|
-| [Box](Box.md) | 1 | ✓ | ✓ | — | 2 | 0/3 | — | — |
-| [Cone](Cone.md) | 1 | ✓ | ✓ | — | 1 | 2/6 | — | — |
-| [Cylinder](Cylinder.md) | 1 | ✓ | ✓ | — | 1 | 3/7 | — | — |
+| [Box](Box.md) | 1 | ✓ | ✓ | — | 2 | 0/3 | 2 | — |
+| [Cone](Cone.md) | 1 | ✓ | ✓ | — | 1 | 2/6 | 5 | — |
+| [Cylinder](Cylinder.md) | 1 | ✓ | ✓ | — | 1 | 3/7 | 6 | — |
 | [ElevationGrid](ElevationGrid.md) | 3 | ✓ | ✓ | — | 1 | 1/17 | 13 | — |
-| [Extrusion](Extrusion.md) | 4 | ✓ | ✓ | — | 2 | 3/15 | — | — |
+| [Extrusion](Extrusion.md) | 4 | ✓ | ✓ | — | 2 | 3/15 | 10 | — |
 | [IndexedFaceSet](IndexedFaceSet.md) | 2 | ✓ | ✓ | — | 3 | 3/22 | 14 | — |
-| [Sphere](Sphere.md) | 1 | ✓ | ✓ | — | 2 | 0/3 | — | — |
+| [Sphere](Sphere.md) | 1 | ✓ | ✓ | — | 2 | 0/3 | 2 | — |
