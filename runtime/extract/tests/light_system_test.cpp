@@ -168,6 +168,41 @@ TEST_CASE("spot_light_radius_scales_with_parent_transform") {
   CHECK(lights[0].radius == doctest::Approx(6.0f));
 }
 
+// ISO/IEC 19775-1 §17.2.2.3: lightDistance is measured in the light's
+// coordinate system. Under a parent scale 2 a world distance d is d / 2 there,
+// so the coefficients for world distances are c1, c2 / 2 and c3 / 4, and the
+// factor at a world point equals the authored factor at the local distance.
+TEST_CASE("positional_light_attenuation_is_in_the_lights_coordinate_system") {
+  for (const char *type : {"PointLight", "SpotLight"}) {
+    auto light = createX3DNode(type);
+    setF(light, "location", std::any(SFVec3f{0, 0, 1}));
+    setF(light, "attenuation", std::any(SFVec3f{0.25f, 1.0f, 0.5f}));
+    auto transform = createX3DNode("Transform");
+    setF(transform, "scale", std::any(SFVec3f{2, 2, 2}));
+    addChild(transform, light);
+    auto plain = createX3DNode(type);
+    setF(plain, "attenuation", std::any(SFVec3f{0.25f, 1.0f, 0.5f}));
+    Scene scene;
+    scene.addRootNode(transform);
+    scene.addRootNode(plain);
+    extract::LightSystem system;
+    const auto lights = system.collect(scene, geo::builtinProjection());
+    REQUIRE(lights.size() == 2);
+    CAPTURE(type);
+    CHECK(lights[0].attenuation.x == doctest::Approx(0.25f));
+    CHECK(lights[0].attenuation.y == doctest::Approx(0.5f));
+    CHECK(lights[0].attenuation.z == doctest::Approx(0.125f));
+    CHECK(lights[1].attenuation.y == doctest::Approx(1.0f));
+    CHECK(lights[1].attenuation.z == doctest::Approx(0.5f));
+    // The light is at world (0, 0, 2). A point 6 world units below it is 3
+    // units away in the light's system: 1 / (0.25 + 3 + 4.5).
+    CHECK(lights[0].worldLocation.z == doctest::Approx(2.0f));
+    CHECK(extract::lightFalloff(lights[0], {0, 0, -4}) == doctest::Approx(1.0f / 7.75f));
+    // The same world distance from the unscaled light is 6 units: 1 / (0.25 + 6 + 18).
+    CHECK(extract::lightFalloff(lights[1], {0, 0, -6}) == doctest::Approx(1.0f / 24.25f));
+  }
+}
+
 TEST_CASE("light_under_inactive_switch_does_not_illuminate") {
   auto light = createX3DNode("PointLight");
   auto sw = createX3DNode("Switch"); // whichChoice defaults to -1

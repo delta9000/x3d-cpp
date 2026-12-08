@@ -39,7 +39,7 @@ In scenes counts the scenes that read or send the field. Notes name the errata a
 | `metadata` | SFNode | inputOutput | `NULL` |  | 3.0 | — |  |
 | `removeChildren` | MFNode | inputOnly |  |  | 3.0 | 1 |  |
 | `rotation` | SFRotation | inputOutput | `0 0 1 0` |  | 3.0 | 8 |  |
-| `scale` | SFVec3f | inputOutput | `1 1 1` |  | 3.0 | 4 |  |
+| `scale` | SFVec3f | inputOutput | `1 1 1` |  | 3.0 | 5 |  |
 | `scaleOrientation` | SFRotation | inputOutput | `0 0 1 0` |  | 3.0 | 1 |  |
 | `translation` | SFVec3f | inputOutput | `0 0 0` |  | 3.0 | 33 |  |
 | `visible` | SFBool | inputOutput | `true` |  | 4.0 | — |  |

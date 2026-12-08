@@ -561,9 +561,17 @@ inline void renderView(Framebuffer &fb, rt::extract::SceneExtractor &extractor,
     if (itemRegion.empty()) return;
     Rasterizer raster(fb, itemRegion);
     const glsl::mat4 projG(rt::extract::projection(camera, itemRegion.aspect));
+    // §17.2.1.2: the lights in scope at this placement, then the headlight
+    // (the entry buildEyeLights appends after the scene's lights).
+    std::vector<EyeLight> scopedLights;
+    for (std::size_t i = 0; i < lights.size(); ++i)
+      if (ex::lightApplies(lights[i], it)) scopedLights.push_back(eyeLights[i]);
+    scopedLights.insert(scopedLights.end(),
+                        eyeLights.begin() + static_cast<std::ptrdiff_t>(lights.size()),
+                        eyeLights.end());
     // §42: the texture projectors in scope join the built-in shaders' lights
-    // (author shaders see only eyeLights).
-    std::vector<EyeLight> itemLights = eyeLights;
+    // (author shaders see only scopedLights).
+    std::vector<EyeLight> itemLights = scopedLights;
     for (std::size_t p = 0; p < projectors.size(); ++p)
       if (ex::projectorApplies(projectors[p], it)) itemLights.push_back(projectorLights[p]);
     // X3D 4.1 EnvironmentLights in scope.
@@ -658,7 +666,7 @@ inline void renderView(Framebuffer &fb, rt::extract::SceneExtractor &extractor,
 
     const bool forceUnlit = !mesh.hasNormals;
     FragmentShader fs;
-    if (opt.authorShaderFor) fs = opt.authorShaderFor(it, eyeLights, mesh.hasColors);
+    if (opt.authorShaderFor) fs = opt.authorShaderFor(it, scopedLights, mesh.hasColors);
     if (!fs)
       fs = makeMaterialShader(it.material, itemLights, mesh.hasColors, forceUnlit,
                               fog);

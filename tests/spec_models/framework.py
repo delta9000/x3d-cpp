@@ -233,6 +233,7 @@ class Model:
     stored: dict[str, str] = {}     # stored field -> type, compared when predicted
     rules: dict[str, Rule] = {}
     covers: tuple[str, ...] = ()    # fields whose behaviour the model decides
+    requires: tuple[str, ...] = ()  # runner backends the model needs: "physics", "scriptEngine"
     ticks = 40                      # ticks per run
     clocks: list[tuple[int, float]] | None = None   # (fps, t0) pairs; None = CLOCKS
     # True when the inputs act on the whole scene (pointer, viewer, keys), so
@@ -260,6 +261,10 @@ class Model:
 
 class RunnerError(Exception):
     pass
+
+
+class Skipped(Exception):
+    """The runner lacks a backend the model needs (Model.requires)."""
 
 
 def address(name: str, fname: str) -> str:
