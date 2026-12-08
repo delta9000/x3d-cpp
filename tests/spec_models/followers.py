@@ -29,7 +29,12 @@ from .framework import ANY, MAY, MUST, OPEN, Model, Prediction, Rule, Send, enco
 
 
 def distances(a, b):
-    """Largest component and Euclidean distance between two values."""
+    """Largest component and Euclidean distance between two values (or element max over lists)."""
+    if isinstance(a, list):
+        if not a:
+            return 0.0, 0.0
+        pairs = [distances(u, v) for u, v in zip(a, b)]
+        return max(m for m, _ in pairs), max(e for _, e in pairs)
     if not isinstance(a, tuple):
         d = abs(a - b)
         return d, d
@@ -38,9 +43,22 @@ def distances(a, b):
 
 
 def toward(target, current, alpha):
+    if isinstance(target, list):
+        return [toward(t, c, alpha) for t, c in zip(target, current)]
     if not isinstance(target, tuple):
         return target + (current - target) * alpha
     return tuple(t + (c - t) * alpha for t, c in zip(target, current))
+
+
+def quat_to_rot(q):
+    """Unit quaternion (w, x, y, z) to canonical SFRotation (ax, ay, az, angle)."""
+    w, x, y, z = xm.normalize(q)
+    if w < 0.0:
+        w, x, y, z = -w, -x, -y, -z
+    s = math.sqrt(x * x + y * y + z * z)
+    if s < 1e-12:
+        return (0.0, 1.0, 0.0, 0.0)
+    return (x / s, y / s, z / s, 2.0 * math.atan2(s, w))
 
 
 class DamperModel(Model):
@@ -119,9 +137,38 @@ class DamperModel(Model):
     def draw_value(self, rng):
         raise NotImplementedError
 
+    def same_val(self, a, b) -> bool:
+        return a == b
+
+    def init_base(self, v):
+        return v
+
+    def make_tap(self, prev_d, new_d):
+        return sub(new_d, prev_d)
+
+    def fold_tap(self, base, delta):
+        return add(base, delta)
+
+    def eval_taps(self, base, taps, t, dur):
+        o = base
+        for start, delta in taps:
+            o = add(o, scale(delta, chaser_r((t - start) / dur)))
+        return o
+
+    def step_toward(self, target, current, alpha):
+        return toward(target, current, alpha)
+
+    def dist(self, a, b):
+        return distances(a, b)
+
+    def same_val(self, a, b) -> bool:
+        return a == b
+
     def nudged(self, value, size, rng):
         """A value at most `size` away from `value` in every component."""
         lo01 = self.ftype == "SFColor"
+        if isinstance(value, list):
+            return [self.nudged(v, size, rng) for v in value]
         if not isinstance(value, tuple):
             return xm.f32(value + rng.uniform(-size, size))
         return tuple(xm.f32(min(1.0, max(0.0, x + rng.uniform(-size, size)))) if lo01 else
@@ -185,7 +232,7 @@ class DamperModel(Model):
                     p.store(k, s.field[4:], exact(s.value), "store")
                 continue
             if k == 0:
-                if self.initial_value == d:
+                if self.same_val(self.initial_value, d):
                     p.emit(0, "value_changed", exact(d), "init-same")
                 elif order == 0 or tau == 0.0:
                     p.emit(0, "value_changed", ANY, "forward", OPEN)
@@ -196,7 +243,7 @@ class DamperModel(Model):
                     p.emit(0, "value_changed", ANY, "browser-tolerance", OPEN)
                     lost = "browser-tolerance"
                 else:
-                    first = distances(d, self.initial_value)
+                    first = self.dist(d, self.initial_value)
                     if abs(first[1] - tol) <= 1e-4 * tol + 1e-7:
                         lose(0, "tolerance-edge")
                     elif first[1] <= tol:
@@ -230,7 +277,7 @@ class DamperModel(Model):
                         continue
                     o = [s.value] * max(order, 1)
                     p.emit(k, "value_changed", exact(s.value), "set-value")
-                    moves = s.value != d
+                    moves = not self.same_val(s.value, d)
                     if not quiet:
                         if active:
                             p.emit(k, "isActive", exact(False), "set-value-stop")
@@ -247,7 +294,7 @@ class DamperModel(Model):
                         p.emit(k, "value_changed", exact(d), "forward")
                         p.emit(k, "isActive", ANY, "forward", OPEN)
                         continue
-                    if s.value == o[-1] and all(x == s.value for x in o):
+                    if self.same_val(s.value, o[-1]) and all(self.same_val(x, s.value) for x in o):
                         lose(k, "tolerance-edge")
                         continue
                     if not active:
@@ -268,13 +315,13 @@ class DamperModel(Model):
                 continue
             # 39.3.2: test for the end before calculating the new output.
             ins = [d] + o[:-1]
-            pairs = [distances(a, b) for a, b in zip(ins, o)]
+            pairs = [self.dist(a, b) for a, b in zip(ins, o)]
             if any(abs(e - tol) <= 1e-4 * tol + 1e-7 for _, e in pairs):
                 lose(k, "tolerance-edge")
                 continue
             if all(e <= tol for _, e in pairs):
                 o = [d] * len(o)
-                end = "end-vector" if isinstance(d, tuple) else "end"
+                end = "end-vector" if isinstance(d, (tuple, list)) else "end"
                 p.emit(k, "value_changed", exact(d), end)
                 if pending is not None:
                     # Ends and restarts in one timestamp.
@@ -292,7 +339,7 @@ class DamperModel(Model):
             new = []
             for i, prev in enumerate(o):
                 target = d if i == 0 else new[i - 1]
-                new.append(toward(target, prev, alpha))
+                new.append(self.step_toward(target, prev, alpha))
             o = new
             if pending is not None:
                 d = pending
@@ -304,7 +351,7 @@ class DamperModel(Model):
 
     def load_tick(self, k, sends) -> bool:
         """The first step of the initial transition, before any input."""
-        return k == 1 and self.initial_value != self.initial_destination and \
+        return k == 1 and not self.same_val(self.initial_value, self.initial_destination) and \
             not any(s.tick == 1 for s in sends)
 
 
@@ -348,19 +395,79 @@ class ColorDamper(DamperModel):
         return tuple(xm.f32(rng.uniform(0, 1)) for _ in range(3))
 
 
+class OrientationDamper(DamperModel):
+    node = "OrientationDamper"
+    ftype = "SFRotation"
+    outputs = {"isActive": "SFBool", "value_changed": "SFRotation"}
+    rules = {k: v for k, v in DamperModel.rules.items() if k != "end"}
+
+    def draw_value(self, rng):
+        axis = xm.normalize(tuple(rng.uniform(-1, 1) for _ in range(3)))
+        return (*axis, xm.f32(rng.uniform(-math.pi + 0.1, math.pi - 0.1)))
+
+    def step_toward(self, target, current, alpha):
+        return quat_to_rot(xm.quat_slerp(xm.quat(target), xm.quat(current), alpha))
+
+    def dist(self, a, b):
+        d = xm.rotation_between(xm.quat(a), xm.quat(b))
+        return d, d
+
+    def same_val(self, a, b) -> bool:
+        return xm.rotation_between(xm.quat(a), xm.quat(b)) < 1e-6
+
+    def nudged(self, value, size, rng):
+        axis = xm.normalize(tuple(rng.uniform(-1, 1) for _ in range(3)))
+        delta = xm.quat((*axis, rng.uniform(1e-3, size)))
+        return quat_to_rot(xm.quat_mul(xm.quat(value), delta))
+
+
+class CoordinateDamper(DamperModel):
+    node = "CoordinateDamper"
+    ftype = "MFVec3f"
+    outputs = {"isActive": "SFBool", "value_changed": "MFVec3f"}
+    rules = {k: v for k, v in DamperModel.rules.items() if k != "end"}
+
+    def configure(self, rng: random.Random) -> None:
+        self.length = rng.randint(1, 4)
+        super().configure(rng)
+
+    def draw_value(self, rng):
+        return [tuple(xm.f32(rng.uniform(-3, 3)) for _ in range(3)) for _ in range(self.length)]
+
+
+class TexCoordDamper2D(DamperModel):
+    node = "TexCoordDamper2D"
+    ftype = "MFVec2f"
+    outputs = {"isActive": "SFBool", "value_changed": "MFVec2f"}
+    rules = {k: v for k, v in DamperModel.rules.items() if k != "end"}
+
+    def configure(self, rng: random.Random) -> None:
+        self.length = rng.randint(1, 4)
+        super().configure(rng)
+
+    def draw_value(self, rng):
+        return [tuple(xm.f32(rng.uniform(-2, 2)) for _ in range(2)) for _ in range(self.length)]
+
+
 def add(a, b):
+    if isinstance(a, list):
+        return [add(u, v) for u, v in zip(a, b)]
     if not isinstance(a, tuple):
         return a + b
     return tuple(x + y for x, y in zip(a, b))
 
 
 def sub(a, b):
+    if isinstance(a, list):
+        return [sub(u, v) for u, v in zip(a, b)]
     if not isinstance(a, tuple):
         return a - b
     return tuple(x - y for x, y in zip(a, b))
 
 
 def scale(a, f):
+    if isinstance(a, list):
+        return [scale(u, f) for u in a]
     if not isinstance(a, tuple):
         return a * f
     return tuple(x * f for x in a)
@@ -430,6 +537,24 @@ class ChaserModel(Model):
     def draw_value(self, rng):
         raise NotImplementedError
 
+    def same_val(self, a, b) -> bool:
+        return a == b
+
+    def init_base(self, v):
+        return v
+
+    def make_tap(self, prev_d, new_d):
+        return sub(new_d, prev_d)
+
+    def fold_tap(self, base, delta):
+        return add(base, delta)
+
+    def eval_taps(self, base, taps, t, dur):
+        o = base
+        for start, delta in taps:
+            o = add(o, scale(delta, chaser_r((t - start) / dur)))
+        return o
+
     def configure(self, rng: random.Random) -> None:
         self.duration = rng.choice([0.25, 0.5, 0.75, 1.0])
         self.initial_value = self.draw_value(rng)
@@ -452,17 +577,14 @@ class ChaserModel(Model):
         clock, dur = self.clock, self.duration
         by_tick = {s.tick: s for s in sends}
         d = self.initial_destination
-        base = self.initial_value       # d_(k-1)
+        base = self.init_base(self.initial_value)
         taps: list[tuple[float, object]] = []
         active = False
         lost = None
         restart_at = -1
 
         def output(t):
-            o = base
-            for start, delta in taps:
-                o = add(o, scale(delta, chaser_r((t - start) / dur)))
-            return o
+            return self.eval_taps(base, taps, t, dur)
 
         for k in range(clock.ticks):
             t = clock.time(k)
@@ -472,12 +594,12 @@ class ChaserModel(Model):
                     p.emit(k, name, ANY, lost, OPEN)
                 continue
             if k == 0:
-                if self.initial_value == d:
+                if self.same_val(self.initial_value, d):
                     p.emit(0, "value_changed", exact(d), "init-same")
                 else:
                     p.emit(0, "isActive", exact(True), "init-start")
                     p.emit(0, "value_changed", exact(self.initial_value), "init-first", MAY)
-                    taps = [(t, sub(d, self.initial_value))]
+                    taps = [(t, self.make_tap(self.initial_value, d))]
                     active = True
                 continue
             restart_now = restart_at == k
@@ -487,7 +609,7 @@ class ChaserModel(Model):
             if s is not None and s.field == "set_value":
                 v = s.value
                 p.emit(k, "value_changed", exact(v), "set-value")
-                moves = v != d
+                moves = not self.same_val(v, d)
                 if not quiet:
                     if active:
                         p.emit(k, "isActive", exact(False), "set-value-stop")
@@ -495,12 +617,12 @@ class ChaserModel(Model):
                             restart_at = k + 1
                     elif moves:
                         p.emit(k, "isActive", exact(True), "set-value-restart")
-                base = v
-                taps = [(t, sub(d, v))] if moves else []
+                base = self.init_base(v)
+                taps = [(t, self.make_tap(v, d))] if moves else []
                 active = moves
                 continue
             if s is not None:   # set_destination
-                if s.value == d:
+                if self.same_val(s.value, d):
                     lost = "same-destination"
                     for name in self.outputs:
                         p.emit(k, name, ANY, lost, OPEN)
@@ -508,9 +630,9 @@ class ChaserModel(Model):
                 # Fold transitions that are complete into the base.
                 done = [(st, dl) for st, dl in taps if t - st >= dur]
                 for _, dl in done:
-                    base = add(base, dl)
+                    base = self.fold_tap(base, dl)
                 taps = [(st, dl) for st, dl in taps if t - st < dur]
-                taps.append((t, sub(s.value, d)))
+                taps.append((t, self.make_tap(d, s.value)))
                 d = s.value
                 if not active:
                     if not quiet:
@@ -521,7 +643,7 @@ class ChaserModel(Model):
             if not active:
                 continue
             if all(t - st >= dur for st, _ in taps):
-                base, taps = d, []
+                base, taps = self.init_base(d), []
                 p.emit(k, "value_changed", exact(d), "end")
                 if not quiet:
                     p.emit(k, "isActive", ANY if restart_now else exact(False),
@@ -571,5 +693,61 @@ class ColorChaser(ChaserModel):
         return tuple(xm.f32(rng.uniform(0, 1)) for _ in range(3))
 
 
+class OrientationChaser(ChaserModel):
+    node = "OrientationChaser"
+    ftype = "SFRotation"
+    outputs = {"isActive": "SFBool", "value_changed": "SFRotation"}
+
+    def draw_value(self, rng):
+        axis = xm.normalize(tuple(rng.uniform(-1, 1) for _ in range(3)))
+        return (*axis, xm.f32(rng.uniform(-math.pi + 0.1, math.pi - 0.1)))
+
+    def same_val(self, a, b) -> bool:
+        return xm.rotation_between(xm.quat(a), xm.quat(b)) < 1e-6
+
+    def init_base(self, v):
+        return xm.quat(v)
+
+    def make_tap(self, prev_d, new_d):
+        return xm.quat_mul(xm.quat_conj(xm.quat(prev_d)), xm.quat(new_d))
+
+    def fold_tap(self, base, delta):
+        return xm.quat_mul(base, delta)
+
+    def eval_taps(self, base, taps, t, dur):
+        res = base
+        for start, delta_q in taps:
+            res = xm.quat_slerp(res, xm.quat_mul(res, delta_q), chaser_r((t - start) / dur))
+        return quat_to_rot(res)
+
+
+class CoordinateChaser(ChaserModel):
+    node = "CoordinateChaser"
+    ftype = "MFVec3f"
+    outputs = {"isActive": "SFBool", "value_changed": "MFVec3f"}
+
+    def configure(self, rng: random.Random) -> None:
+        self.length = rng.randint(1, 4)
+        super().configure(rng)
+
+    def draw_value(self, rng):
+        return [tuple(xm.f32(rng.uniform(-3, 3)) for _ in range(3)) for _ in range(self.length)]
+
+
+class TexCoordChaser2D(ChaserModel):
+    node = "TexCoordChaser2D"
+    ftype = "MFVec2f"
+    outputs = {"isActive": "SFBool", "value_changed": "MFVec2f"}
+
+    def configure(self, rng: random.Random) -> None:
+        self.length = rng.randint(1, 4)
+        super().configure(rng)
+
+    def draw_value(self, rng):
+        return [tuple(xm.f32(rng.uniform(-2, 2)) for _ in range(2)) for _ in range(self.length)]
+
+
 MODELS = [ScalarDamper, PositionDamper, PositionDamper2D, ColorDamper,
-          ScalarChaser, PositionChaser, PositionChaser2D, ColorChaser]
+          OrientationDamper, CoordinateDamper, TexCoordDamper2D,
+          ScalarChaser, PositionChaser, PositionChaser2D, ColorChaser,
+          OrientationChaser, CoordinateChaser, TexCoordChaser2D]

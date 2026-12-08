@@ -8,6 +8,14 @@ versioning is [SemVer](https://semver.org) with the 0.x caveats in
 
 ### Added
 
+- **Follower spec models (`Orientation*`, `Coordinate*`, `TexCoord*2D`) and `FOL-ORIENTATION-DIST-ZERO`.**
+  `tests/spec_models/followers.py` now covers all 14 Clause 39 follower nodes,
+  adding `OrientationDamper`, `CoordinateDamper`, `TexCoordDamper2D`,
+  `OrientationChaser`, `CoordinateChaser`, and `TexCoordChaser2D`. Fixed
+  `FOL-ORIENTATION-DIST-ZERO` in `FollowerArith<SFRotation>::dist` where
+  `2 * acos(|dot|)` returned a nonzero angle for equal rotations (`1 - eps`),
+  causing `OrientationDamper` and `OrientationChaser` to activate on equal
+  initial values and `OrientationDamper` to fail to deactivate on convergence.
 - **Requirements register.** `docs/conformance/requirements.json` counts the
   700 sentences of ISO/IEC 19775-1:2023 that say "shall", per clause, by hash
   and without the text. `scripts/requirements_register.py report` shows the

@@ -9,6 +9,7 @@
 #include "x3d/nodes/CoordinateChaser.hpp"
 #include "x3d/nodes/PositionChaser.hpp"
 #include "x3d/nodes/OrientationChaser.hpp"
+#include "x3d/nodes/OrientationDamper.hpp"
 #include "x3d/nodes/PositionDamper.hpp"
 #include "x3d/nodes/ScalarChaser.hpp"
 #include "x3d/nodes/ScalarDamper.hpp"
@@ -485,4 +486,49 @@ TEST_CASE("CoordinateChaser ends older transitions early once they hold too many
   step(system, 0.2, ctx);
   REQUIRE(node.getValue_changed().size() == n);
   CHECK(node.getValue_changed().front().x == doctest::Approx(1.0).epsilon(0.01));
+}
+
+TEST_CASE("Orientation followers treat equal non-axis-aligned rotations as zero distance") {
+  const SFRotation rA{0.00769033423f, 0.184794217f, -0.982747138f, 2.8791945f};
+  const SFRotation rB{-0.0639033169f, -0.371704817f, 0.926148951f, -2.1199441f};
+  const SFRotation rAFlip{-rA.x, -rA.y, -rA.z, -rA.angle};
+
+  CHECK(FollowerArith<SFRotation>::dist(rA, rA) == 0.0f);
+  CHECK(FollowerArith<SFRotation>::dist(rB, rB) == 0.0f);
+  CHECK(FollowerArith<SFRotation>::dist(rA, rAFlip) == doctest::Approx(0.0f).epsilon(1e-6f));
+
+  SUBCASE("OrientationDamper stays inactive on equal init and settles on converge") {
+    OrientationDamper node;
+    node.setOrderUnchecked(1);
+    node.setTauUnchecked(0.125);
+    node.setTolerance(0.02f);
+    node.setInitialValueUnchecked(rA);
+    node.setInitialDestinationUnchecked(rA);
+    DamperSystem<OrientationDamper, SFRotation> system;
+    X3DExecutionContext ctx;
+    system.attach(&node, ctx);
+    CHECK_FALSE(node.getIsActive());
+    step(system, 0.0, ctx);
+    CHECK_FALSE(node.getIsActive());
+
+    node.onSet_destination(rB);
+    CHECK(node.getIsActive());
+    step(system, 0.0, ctx);
+    for (int i = 1; i <= 40; ++i)
+      step(system, i * 0.03125, ctx);
+    CHECK_FALSE(node.getIsActive());
+  }
+
+  SUBCASE("OrientationChaser stays inactive on equal init") {
+    OrientationChaser node;
+    node.setDurationUnchecked(0.5);
+    node.setInitialValueUnchecked(rB);
+    node.setInitialDestinationUnchecked(rB);
+    ChaserSystem<OrientationChaser, SFRotation> system;
+    X3DExecutionContext ctx;
+    system.attach(&node, ctx);
+    CHECK_FALSE(node.getIsActive());
+    step(system, 0.0, ctx);
+    CHECK_FALSE(node.getIsActive());
+  }
 }

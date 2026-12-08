@@ -1,0 +1,37 @@
+title: OrientationDamper and OrientationChaser stay inactive on equal non-identity initial values and settle cleanly
+component: Followers
+spec:
+  - "§39.3.1 X3DChaserNode"
+  - "§39.3.2 X3DDamperNode"
+  - "§39.3.3 X3DFollowerNode"
+covers: [OrientationDamper, OrientationChaser]
+run: {fps: 32, duration: 2}
+inputs:
+  - {at: 0.25, send: Damper.set_destination, value: "-0.0639033169 -0.371704817 0.926148951 -2.1199441"}
+  - {at: 0.25, send: Chaser.set_destination, value: "0.00769033423 0.184794217 -0.982747138 2.8791945"}
+expect:
+  - field: Damper.isActive
+    at: 0
+    equals: false
+    why: "§39.3.3: equal initialValue and initialDestination do not start a transition"
+  - field: Chaser.isActive
+    at: 0
+    equals: false
+    why: "§39.3.3: equal initialValue and initialDestination do not start a transition"
+  - field: Damper.value_changed
+    at: 0
+    equals: "0.00769033423 0.184794217 -0.982747138 2.8791945"
+    as: rotation
+    why: "§39.3.3: equal initial values send initialValue once on value_changed"
+  - field: Damper.isActive
+    at: 0.25
+    equals: true
+    why: "§39.3.3: set_destination away from the current value activates the damper"
+  - field: Damper.isActive
+    during: [1.5, 2.0]
+    equals: false
+    why: "§39.3.2: once within tolerance of the destination, the damper snaps and sends isActive FALSE"
+  - field: Chaser.isActive
+    during: [1.0, 2.0]
+    equals: false
+    why: "§39.3.1: once duration has elapsed, the chaser sends isActive FALSE"
