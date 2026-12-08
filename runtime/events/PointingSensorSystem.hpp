@@ -269,6 +269,7 @@ private:
   struct ActiveSensor {
     X3DNode *node;
     Mat4 dragFrame = Mat4::identity();
+    SFRotation dragAxis{0, 0, 1, 0};
     SFVec3f dragP0Local{0, 0, 0};
     SFVec3f dragBearingDirLocal{0, 0, -1};
     SFVec3f lastTranslation{0, 0, 0};
@@ -371,24 +372,23 @@ private:
   // pure drag math (drag/*.hpp) each grabbed motion; emitDragDeactivate applies
   // autoOffset. The actual geometry lives in the drag headers.
 
-  // Build the sensor frame M_sensor and freeze the activation hit (sensor-local)
-  // + the activation bearing direction (sensor-local, for CylinderSensor's
-  // once-only disk/cylinder mode decision). M_sensor = worldOf(sensor) ·
-  // R(axisRotation); the sensor's own world matrix is its parent group's world
-  // matrix (a pointing sensor carries no transform of its own).
+  // Freeze the activation state: the sensor's own frame (its parent group's
+  // world matrix; a pointing sensor carries no transform of its own), the
+  // activation hit and bearing direction in that frame, and the axisRotation
+  // of a PlaneSensor or CylinderSensor. The drag math turns into the tracking
+  // frame itself and answers in the sensor's own frame.
   void beginDrag(X3DExecutionContext &ctx, ActiveSensor &a, const PickResult &pick,
                  const Ray &activationRay) {
     X3DNode *s = a.node;
     const Mat4 M_world = ctx.worldOf(s, pick.path);
-    Mat4 M_sensor = M_world;
     if (auto *p = dynamic_cast<x3d::nodes::PlaneSensor *>(s))
-      M_sensor = M_world * Mat4::rotation(p->getAxisRotation());
+      a.dragAxis = p->getAxisRotation();
     else if (auto *c = dynamic_cast<x3d::nodes::CylinderSensor *>(s))
-      M_sensor = M_world * Mat4::rotation(c->getAxisRotation());
-    // SphereSensor has no axisRotation: frame is the parent world matrix.
+      a.dragAxis = c->getAxisRotation();
+    // SphereSensor has no axisRotation.
 
-    const Mat4 inv = M_sensor.inverse();
-    a.dragFrame = M_sensor;
+    const Mat4 inv = M_world.inverse();
+    a.dragFrame = M_world;
     a.dragP0Local = inv.transformPoint(pick.point);
     a.dragBearingDirLocal = inv.transformDirection(activationRay.direction);
     // Initialize the held last-value to the sensor's current offset so that a
@@ -412,7 +412,7 @@ private:
     X3DNode *s = a.node;
     if (auto *p = dynamic_cast<x3d::nodes::PlaneSensor *>(s)) {
       PlaneDragResult res =
-          planeDrag(a.dragFrame, a.dragP0Local, ray, p->getOffset(),
+          planeDrag(a.dragFrame, a.dragAxis, a.dragP0Local, ray, p->getOffset(),
                     p->getMinPosition(), p->getMaxPosition());
       if (!res.valid) return;
       ctx.postEvent(s, "trackPoint_changed", std::any(SFVec3f{res.trackPoint}));
@@ -428,7 +428,7 @@ private:
       a.lastRotation = res.rotation;
     } else if (auto *c = dynamic_cast<x3d::nodes::CylinderSensor *>(s)) {
       CylinderDragResult res =
-          cylinderDrag(a.dragFrame, a.dragP0Local, a.dragBearingDirLocal, ray,
+          cylinderDrag(a.dragFrame, a.dragAxis, a.dragP0Local, a.dragBearingDirLocal, ray,
                        c->getDiskAngle(), c->getOffset(), c->getMinAngle(),
                        c->getMaxAngle());
       if (!res.valid) return;

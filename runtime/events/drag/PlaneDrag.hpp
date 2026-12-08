@@ -1,24 +1,20 @@
 // PlaneDrag.hpp — pure PlaneSensor drag math (ISO/IEC 19775-1:2023 §20.4.2 +
 // drag-sensor common §20.2.2). No node/System coupling: a single free function
 // over plain SF* values, unit-testable in isolation.
-// Model (all math in the sensor-local frame):
-//   M_sensor = M_world_of_parent * R(axisRotation)   (built by the caller and
-//              passed in as `sensorFrame`; the activation hit `p0Local` is
-//              already in this local frame).
-//   Tracking plane: z = p0Local.z, parallel to the Z=0 plane of the sensor
-//   frame and coincident with the initial hit. Frozen at activation.
-//   Per motion (world ray in `ray`):
-//     O_s = inv(M_sensor) * ray.origin
-//     D_s = inv(M_sensor).upper3x3 * ray.direction
-//     t   = (p0Local.z - O_s.z) / D_s.z   (|D_s.z|~0 -> hold last: caller's job;
-//           here we still compute, producing a far point — see note)
-//     Q_s = O_s + t * D_s                 (trackPoint_changed, unclamped)
-//     raw = (Q_s.x - p0Local.x, Q_s.y - p0Local.y, 0)
-//     unclamped = raw + offset            (offset.z passes straight through)
-//     translation = (clampDim(unclamped.x, min.x, max.x),
-//                    clampDim(unclamped.y, min.y, max.y),
-//                    unclamped.z)
+// Frames: the sensor's own frame is its parent group's (`localFrame`, built by
+// the caller); the tracking frame is that frame turned by axisRotation (A).
+// Inputs and outputs are in the sensor's own frame; the plane and the clamp
+// work in the tracking frame:
+//   s0 = A^-1 * p0                  (p0 = activation hit, frozen at activation)
+//   Tracking plane: z = s0.z of the tracking frame, through the press point.
+//   Per motion: intersect the world ray, carried into the tracking frame,
+//     with that plane at Q_s.
+//     trackPoint_changed = A * Q_s   (unclamped)
+//     u = (Q_s - s0) + A^-1 * offset (offset's tracking z passes through)
+//     u.x, u.y clamped by clampDim; translation_changed = A * u
 //   clampDim: min>max -> unclamped; min==max -> locked to min; else std::clamp.
+// So a rotated sensor's outputs and its offset share the frame of a Transform
+// beside it; with no axisRotation the frames agree.
 #ifndef X3D_RUNTIME_DRAG_PLANE_DRAG_HPP
 #define X3D_RUNTIME_DRAG_PLANE_DRAG_HPP
 
@@ -31,8 +27,8 @@
 namespace x3d::runtime {
 
 struct PlaneDragResult {
-  SFVec3f trackPoint{0, 0, 0};  // unclamped plane intersection, sensor-local
-  SFVec3f translation{0, 0, 0}; // clamped translation_changed, sensor-local
+  SFVec3f trackPoint{0, 0, 0};  // unclamped plane intersection, sensor's own frame
+  SFVec3f translation{0, 0, 0}; // clamped translation_changed, sensor's own frame
   bool valid = true;            // false if the bearing misses the plane
 };
 
@@ -44,58 +40,61 @@ inline float planeClampDim(float v, float mn, float mx) {
 }
 
 // planeDrag — one pointer-motion evaluation.
-//   sensorFrame: M_sensor (world matrix of parent * R(axisRotation)).
-//   p0Local: activation hit in sensor-local coords (defines plane z).
+//   localFrame: world matrix of the sensor's parent group.
+//   axisRotation: the sensor's axisRotation (frozen at activation by the caller).
+//   p0: activation hit in the sensor's own frame (defines the plane).
 //   worldRay: current bearing in world space.
-//   offset: SFVec3f accumulator (added; offset.z passes through).
-//   minPosition/maxPosition: per-component (X,Y) clamp bounds.
-inline PlaneDragResult planeDrag(const Mat4 &sensorFrame, const SFVec3f &p0Local,
-                                 const Ray &worldRay, const SFVec3f &offset,
+//   offset: SFVec3f accumulator in the sensor's own frame.
+//   minPosition/maxPosition: per-component (X,Y) clamp bounds, tracking frame.
+inline PlaneDragResult planeDrag(const Mat4 &localFrame,
+                                 const SFRotation &axisRotation,
+                                 const SFVec3f &p0, const Ray &worldRay,
+                                 const SFVec3f &offset,
                                  const SFVec2f &minPosition,
                                  const SFVec2f &maxPosition) {
   PlaneDragResult out;
   // A singular sensor frame (zero scale) has no tracking plane to drag on.
-  const auto invOpt = sensorFrame.tryInverse();
+  const auto invOpt = localFrame.tryInverse();
   if (!invOpt) {
     out.valid = false;
-    out.trackPoint = p0Local;
+    out.trackPoint = p0;
     out.translation = offset;
     return out;
   }
   const Mat4 &inv = *invOpt;
+  const Mat4 A = Mat4::rotation(axisRotation);
+  const Mat4 Ainv = A.inverse(); // a rotation: always invertible
 
-  const SFVec3f Os = inv.transformPoint(worldRay.origin);
-  const SFVec3f Ds = inv.transformDirection(worldRay.direction);
+  const SFVec3f Os = Ainv.transformDirection(inv.transformPoint(worldRay.origin));
+  const SFVec3f Ds = Ainv.transformDirection(inv.transformDirection(worldRay.direction));
+  const SFVec3f s0 = Ainv.transformDirection(p0);
 
-  const float planeZ = p0Local.z;
   if (std::fabs(Ds.z) < 1e-9f) {
     // Ray (near-)parallel to the tracking plane: no finite intersection.
     // Spec allows implementation-defined handling; we flag invalid so the
     // caller (System) can hold the last valid value.
     out.valid = false;
-    out.trackPoint = p0Local;
-    out.translation = SFVec3f{offset.x, offset.y, offset.z};
+    out.trackPoint = p0;
+    out.translation = offset;
     return out;
   }
 
-  const float t = (planeZ - Os.z) / Ds.z;
+  const float t = (s0.z - Os.z) / Ds.z;
   if (!(t >= 0.0f)) {
     // The plane lies behind the pointer: the bearing does not reach it.
     out.valid = false;
-    out.trackPoint = p0Local;
+    out.trackPoint = p0;
     out.translation = offset;
     return out;
   }
   const SFVec3f Qs{Os.x + t * Ds.x, Os.y + t * Ds.y, Os.z + t * Ds.z};
-  out.trackPoint = Qs; // unclamped
+  out.trackPoint = A.transformDirection(Qs); // unclamped
 
-  const float dx = Qs.x - p0Local.x;
-  const float dy = Qs.y - p0Local.y;
-  const SFVec3f unclamped{dx + offset.x, dy + offset.y, offset.z};
-
-  out.translation = SFVec3f{
-      planeClampDim(unclamped.x, minPosition.x, maxPosition.x),
-      planeClampDim(unclamped.y, minPosition.y, maxPosition.y), unclamped.z};
+  const SFVec3f offS = Ainv.transformDirection(offset);
+  const SFVec3f u{planeClampDim(Qs.x - s0.x + offS.x, minPosition.x, maxPosition.x),
+                  planeClampDim(Qs.y - s0.y + offS.y, minPosition.y, maxPosition.y),
+                  offS.z};
+  out.translation = A.transformDirection(u);
   return out;
 }
 
