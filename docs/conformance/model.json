@@ -1718,7 +1718,7 @@
         {
           "behaves": "yes",
           "behavioral": true,
-          "clause": "22.4.1; 22.4.1, 22.4.3; 22.4, 22.4.3; 4.4.2.2, 4.4.8.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8; ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10; 22.4.1, 22.4.2, 22.4.3; 4.4.3, 4.4.8.2",
+          "clause": "22.4.1; 22.4.1, 22.4.3; 22.4, 22.4.3; 4.4.2.2, 4.4.8.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8; ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10; 22.4.1, 22.4.2, 22.4.3; 4.4.3, 4.4.8.2; 22.4.1; 23.4.3",
           "exists": true,
           "extracts": "n/a",
           "field_count": 11,
@@ -1791,6 +1791,7 @@
             "ENV-07",
             "ENV-08",
             "META-EXTENDED-ATTRIBUTES-WRITE",
+            "NAV-VIEW-READERS-LATE",
             "PROTO-EMPTY-OVERRIDE-WRITE",
             "PROTO-INSTANCE-IS-WRITE",
             "PROX-ENTRY-POSE",
@@ -7620,6 +7621,7 @@
         "COL-1",
         "COL-2",
         "COL-3",
+        "COLLISION-AT-LOAD",
         "CONF-NAV-COLLISION",
         "ENC-VRML97-WRITE",
         "EXTRACT-VISIBILITY-HINT-DELTA",
@@ -7631,13 +7633,16 @@
         "LOD-DISTANCE-RANGE",
         "LOD-FORCE-TRANSITIONS",
         "NAV-FLY-ROLL",
+        "NAV-FLY-UP-VIEW-PITCH",
         "NAV-LOOKAT-SCALE",
         "NAV-SMALL-ROTATION",
+        "NAV-VIEW-READERS-LATE",
         "NAV-VIEWPOINT-CLIP-DISTANCES",
         "NESTED-SENSOR-LOD-WORLD",
         "PROTO-EMPTY-OVERRIDE-WRITE",
         "PROTO-INSTANCE-IS-WRITE",
         "SENSOR-SWITCH",
+        "VIEWPOINT-BIND-TICK-LATE",
         "VPGROUP-FIELDS"
       ],
       "levels": [
@@ -7706,6 +7711,7 @@
             "COL-1",
             "COL-2",
             "COL-3",
+            "COLLISION-AT-LOAD",
             "CONF-NAV-COLLISION",
             "ENC-VRML97-WRITE",
             "FEED-RENDER-HINTS",
@@ -7789,7 +7795,7 @@
         {
           "behaves": "yes",
           "behavioral": true,
-          "clause": "23.4.4; 7.2.2; ISO/IEC 14772-1 \u00a76 and Annex A; 4.4.2.2, 4.4.8.2; 22.4.1; 23.3.1; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8; ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10; ISO/IEC 19775-1, 5.1; ISO/IEC 19776-1, 5.1.2; 4.4.3, 4.4.8.2; 23.3.1; 7.2.2; 23.3.1; 4.4.8.3",
+          "clause": "23.4.4; 7.2.2; ISO/IEC 14772-1 \u00a76 and Annex A; 4.4.2.2, 4.4.8.2; 22.4.1; 23.3.1; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8; ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10; ISO/IEC 19775-1, 5.1; ISO/IEC 19776-1, 5.1.2; 4.4.3, 4.4.8.2; 23.3.1; 7.2.2; 23.3.1; 4.4.8.3; 22.4.1; 23.4.3",
           "exists": true,
           "extracts": "n/a",
           "field_count": 12,
@@ -7831,10 +7837,13 @@
             "EXTRACT-VISIBILITY-HINT-DELTA",
             "JSON-EMPTY-NUMERIC-MF",
             "META-EXTENDED-ATTRIBUTES-WRITE",
+            "NAV-FLY-UP-VIEW-PITCH",
+            "NAV-VIEW-READERS-LATE",
             "PROTO-EMPTY-OVERRIDE-WRITE",
             "PROTO-INSTANCE-IS-WRITE",
             "ROUTE-IO-ALIAS",
-            "ROUTE-LOST-ON-REMOVAL"
+            "ROUTE-LOST-ON-REMOVAL",
+            "VIEWPOINT-BIND-TICK-LATE"
           ],
           "geometry": false,
           "interfaces": [
@@ -8009,7 +8018,8 @@
             "PROTO-INSTANCE-IS-WRITE",
             "REQ-UNIT",
             "ROUTE-IO-ALIAS",
-            "ROUTE-LOST-ON-REMOVAL"
+            "ROUTE-LOST-ON-REMOVAL",
+            "VIEWPOINT-BIND-TICK-LATE"
           ],
           "geometry": false,
           "interfaces": [
@@ -22933,6 +22943,56 @@
       "severity": "major",
       "status": "fixed",
       "summary": "Events initialize() sent were delivered in the first tick's cascade, sharing its timestamp: a first-tick event to a field initialize() had also written was dropped as a second event in one timestamp (an IntegerTrigger kept the triggerValue of initialize()'s key while its integerKey took the first tick's)."
+    },
+    {
+      "clause": "22.4.1; 23.4.3",
+      "component": "Navigation",
+      "id": "NAV-VIEW-READERS-LATE",
+      "nodes": [
+        "ProximitySensor",
+        "NavigationInfo"
+      ],
+      "note": "attachInteraction places pointing sensors, Anchors and navigation ahead of ViewDependentSystem when it installs navigation, so LOD, Billboard and the environmental sensors read the moved viewer in the same tick. Found by the FlyNavigation spec model. Test: navigation_session_test.cpp a ProximitySensor reports each move in the tick it happens.",
+      "severity": "major",
+      "status": "fixed",
+      "summary": "The view-dependent systems ran before SDK navigation in each tick, so a ProximitySensor saw a navigation move a tick late, and a move in the tick after another was lost: the first move's position_changed was re-sent in the same timestamp with the second's value and the sensor's stored pose moved on."
+    },
+    {
+      "clause": "23.3.1",
+      "component": "Navigation",
+      "id": "NAV-FLY-UP-VIEW-PITCH",
+      "nodes": [
+        "NavigationInfo"
+      ],
+      "note": "NavigationSystem::flyUpdate travels up along the viewpoint-local +Y. Found by the FlyNavigation spec model. Test: navigation_session_test.cpp FLY rises along the viewpoint's +Y.",
+      "severity": "minor",
+      "status": "fixed",
+      "summary": "FLY up travel (setMove's third axis) went along the view's up vector, so a pitched view rose at a slant; 23.3.1 makes the up vector +Y of the viewpoint's coordinate system, untouched by its orientation."
+    },
+    {
+      "clause": "23.4.2",
+      "component": "Navigation",
+      "id": "COLLISION-AT-LOAD",
+      "nodes": [
+        "Collision"
+      ],
+      "note": "NavigationSystem::probeContact casts avatarSize[0] around the eye along the viewpoint's axes in FLY and WALK on the first tick and whenever the transform or scene-topology revision changes; geometry moved by an event is sampled in the next tick, once its placement is propagated. Found by the CollisionEvents spec model. Test: collision_test.cpp an avatar colliding at load.",
+      "severity": "major",
+      "status": "fixed",
+      "summary": "Collision was found only along a navigation move, so an avatar already within avatarSize[0] of a Collision's geometry when the scene was read sent no isActive or collideTime (23.4.2 requires a collideTime then), and neither did geometry moved into a still avatar."
+    },
+    {
+      "clause": "23.3.1",
+      "component": "Navigation",
+      "id": "VIEWPOINT-BIND-TICK-LATE",
+      "nodes": [
+        "Viewpoint",
+        "NavigationInfo"
+      ],
+      "note": "ViewpointBindStage runs ViewpointBindSystem ahead of the viewer readers in every systems pass; the post-cascade hook stays for binds made after the cascade. Found by the ViewpointTransition spec model. Test: viewpoint_transition_session_test.cpp.",
+      "severity": "major",
+      "status": "fixed",
+      "summary": "The bind rules ran only after the cascade, after LOD, Billboard and the environmental sensors had read the viewer. In the bind tick they saw the new viewpoint's authored pose: a jump FALSE bind flashed there for one tick (ProximitySensor position, enter and exit events), and a LINEAR transition started one tick late, after that flash."
     }
   ],
   "meta": {
@@ -23190,10 +23250,10 @@
     ]
   },
   "summary": {
-    "closed_count": 518,
+    "closed_count": 522,
     "component_count": 37,
     "deferred_count": 0,
-    "finding_count": 520,
+    "finding_count": 524,
     "inert_behavioral_nodes": [],
     "open_by_severity": {
       "major": 1,
