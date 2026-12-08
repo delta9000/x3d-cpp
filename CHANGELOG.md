@@ -732,6 +732,12 @@ versioning is [SemVer](https://semver.org) with the 0.x caveats in
 
 ### Changed
 
+- **Spec models check the optional events a node sends.** A prediction of
+  presence `may` (an event or none) was left open even when the event came,
+  and an event with another value was reported only as an event with no
+  cause. A sent event is now checked under its rule, a wrong value differs
+  as "expected X or no event", the self-check falsifies `may` values, and a
+  rule that only allows events no case sent is reported as unable to fail.
 - **Rotated drag sensors report in their own frame, and a disk drag starts at
   the press point (§20.4.1, §20.4.2).** A PlaneSensor or CylinderSensor with
   an `axisRotation` now sends `trackPoint_changed`, `translation_changed`,
