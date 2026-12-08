@@ -200,6 +200,39 @@ TEST_CASE("glb: material models map to PBR, unlit and alpha") {
   CHECK(has(g.json, "\"extensionsUsed\":[\"KHR_materials_unlit\"]"));
 }
 
+TEST_CASE("glb: alphaMode follows the Appearance, and AUTO blends what carries alpha") {
+  const char *tri = "<IndexedFaceSet coordIndex='0 1 2 -1'>"
+                    "<Coordinate point='0 0 0 1 0 0 0 1 0'/></IndexedFaceSet>";
+  auto shape = [&](const char *appearance, const char *geometry) {
+    return exportScene((std::string("<Shape><Appearance ") + appearance +
+                        "><Material transparency='0.5'/></Appearance>" + geometry + "</Shape>")
+                           .c_str());
+  };
+  // 12.4.2: OPAQUE ignores the alpha it still writes; MASK cuts out at alphaCutoff.
+  const Glb opaque = shape("alphaMode='OPAQUE'", tri);
+  CHECK(has(opaque.json, "0.5],\"metallicFactor\":0"));
+  CHECK(!has(opaque.json, "\"alphaMode\""));
+  const Glb mask = shape("alphaMode='MASK' alphaCutoff='0.25'", tri);
+  CHECK(has(mask.json, "\"alphaMode\":\"MASK\",\"alphaCutoff\":0.25"));
+  const Glb blend = shape("alphaMode='BLEND'", tri);
+  CHECK(has(blend.json, "\"alphaMode\":\"BLEND\""));
+  const Glb automatic = shape("", tri);
+  CHECK(has(automatic.json, "\"alphaMode\":\"BLEND\""));
+
+  // 17.2.2.3: a ColorRGBA node replaces the alpha (COLOR_0 multiplies the
+  // factor, so the factor's alpha goes to 1); a Color node keeps the material's.
+  const Glb rgba = shape("", "<IndexedFaceSet coordIndex='0 1 2 -1'>"
+                             "<Coordinate point='0 0 0 1 0 0 0 1 0'/>"
+                             "<ColorRGBA color='1 0 0 0.25 0 1 0 0.25 0 0 1 0.25'/></IndexedFaceSet>");
+  CHECK(has(rgba.json, "\"baseColorFactor\":[1,1,1,1]"));
+  CHECK(has(rgba.json, "\"alphaMode\":\"BLEND\""));
+  const Glb rgb = shape("", "<IndexedFaceSet coordIndex='0 1 2 -1'>"
+                            "<Coordinate point='0 0 0 1 0 0 0 1 0'/>"
+                            "<Color color='1 0 0 0 1 0 0 0 1'/></IndexedFaceSet>");
+  CHECK(has(rgb.json, "\"baseColorFactor\":[1,1,1,0.5]"));
+  CHECK(has(rgb.json, "\"alphaMode\":\"BLEND\""));
+}
+
 TEST_CASE("glb: clockwise faces are turned round and solid=FALSE is two-sided") {
   const std::string tri = [](const char *ccw) {
     return std::string("<Shape><IndexedFaceSet solid='false' ccw='") + ccw +

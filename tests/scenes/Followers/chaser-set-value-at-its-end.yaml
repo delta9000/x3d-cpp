@@ -1,0 +1,32 @@
+title: A set_value in the frame a Chaser would finish stops the transition and reaches ROUTEs
+component: Followers
+spec: ["§39.3.1 X3DChaserNode", "§39.3.3 X3DFollowerNode", "§4.4.8.3 Execution model", "§39.4.11 ScalarChaser"]
+covers: [ScalarChaser]
+run: {fps: 10, duration: 0.8}
+inputs:
+  - {at: 0.1, send: Chaser.set_destination, value: 1}
+  - {at: 0.5, send: Chaser.set_value, value: 0.25}
+expect:
+  - field: Chaser.value_changed
+    at: 0.4
+    equals: 0.853553
+    tol: 0.0001
+    why: "§39.3.1: 0.3 s into a 0.4 s transition from 0 to 1 the output is (1-cos(0.75 pi))/2"
+  - field: Look.transparency
+    at: 0.5
+    equals: 0.25
+    why: "§39.3.3 and §4.4.8.3: the received value is the timestamp's one value_changed, so the ROUTE delivers it and not the destination"
+  - field: Chaser.isActive
+    at: 0.5
+    equals: false
+    why: "§39.3.3: the set_value arrives while the transition runs, so isActive sends FALSE after the received value"
+  - event: Chaser.isActive
+    at: 0.6
+    count: 1
+    equals: true
+    why: "§39.3.3: a transition from 0.25 back to the destination 1 starts, and its TRUE follows on the next frame"
+  - field: Look.transparency
+    at: 0.7
+    equals: 0.625
+    tol: 0.0001
+    why: "§39.3.1: halfway through the new 0.4 s transition from 0.25 to 1 the output is 0.25 + 0.75/2"

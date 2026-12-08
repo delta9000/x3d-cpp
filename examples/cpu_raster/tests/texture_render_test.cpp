@@ -174,6 +174,22 @@ int main() {
     CHECK(bd.sample({-0.25f, 0.5f}).x < 0.1f + 1e-4f); // also out on the left.
     CHECK(bd.sample({0.5f, 0.5f}).x > 0.1f);           // in range -> sampled, not border.
 
+    // CLAMP holds the coordinate in [0, 1] (Table 18.7). s = 1 is the image's
+    // last pixel (18.2.3), so a nearest sample at or past 1 reads that pixel,
+    // while an average there reaches half a pixel into the border colour.
+    s.wrapS = ex::BoundaryMode::Clamp;
+    s.borderColor = {0.0f, 0.0f, 0.0f, 0.0f};
+    s.nearestMagnification = true;
+    cr::Texture nearestClamp = cr::Texture::fromRGBA8(px, 4, 1, s, false);
+    CHECK(nearestClamp.sample({1.0f, 0.5f}).x > 0.99f);
+    CHECK(nearestClamp.sample({1.75f, 0.5f}).x > 0.99f);
+    CHECK(nearestClamp.sample({-0.75f, 0.5f}).x < 0.01f);
+    CHECK(nearestClamp.sample({-0.75f, 0.5f}).w > 0.99f); // texel 0, not the border.
+    s.nearestMagnification = false;
+    cr::Texture averageClamp = cr::Texture::fromRGBA8(px, 4, 1, s, false);
+    CHECK(std::fabs(averageClamp.sample({1.75f, 0.5f}).x - 0.5f) < 1e-4f);
+    CHECK(std::fabs(averageClamp.sample({1.75f, 0.5f}).w - 0.5f) < 1e-4f);
+
     // Magnification NEAREST_PIXEL fetches one texel; the default stays bilinear.
     s.wrapS = ex::BoundaryMode::Repeat;
     s.nearestMagnification = true;

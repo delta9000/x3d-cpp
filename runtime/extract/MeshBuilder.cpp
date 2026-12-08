@@ -12,8 +12,10 @@
 #include "x3d/nodes/X3DVolumeDataNode.hpp"
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <limits>
+#include <map>
 #include <numeric>
 #include <optional>
 #include <unordered_map>
@@ -70,24 +72,34 @@ earClipPolygon(const std::vector<SFVec3f> &poly) {
   SFVec3f v{nrm.y * u.z - nrm.z * u.y, nrm.z * u.x - nrm.x * u.z,
             nrm.x * u.y - nrm.y * u.x};
 
+  // Project in double: a vertex on an ear's edge must not drift outside it.
   struct P2 {
-    float x, y;
+    double x, y;
   };
   std::vector<P2> pp(n);
-  for (int i = 0; i < n; ++i)
-    pp[i] = P2{poly[i].x * u.x + poly[i].y * u.y + poly[i].z * u.z,
-               poly[i].x * v.x + poly[i].y * v.y + poly[i].z * v.z};
+  double minX = 0, maxX = 0, minY = 0, maxY = 0;
+  for (int i = 0; i < n; ++i) {
+    const SFVec3f &q = poly[i];
+    pp[i] = P2{double(q.x) * u.x + double(q.y) * u.y + double(q.z) * u.z,
+               double(q.x) * v.x + double(q.y) * v.y + double(q.z) * v.z};
+    minX = i ? std::min(minX, pp[i].x) : pp[i].x;
+    maxX = i ? std::max(maxX, pp[i].x) : pp[i].x;
+    minY = i ? std::min(minY, pp[i].y) : pp[i].y;
+    maxY = i ? std::max(maxY, pp[i].y) : pp[i].y;
+  }
+  // Containment tolerance, as a distance from an ear's edge: float input puts
+  // a vertex that lies on the edge a few ulps to either side of it.
+  const double tol = 1e-6 * std::max(maxX - minX, maxY - minY);
 
   auto crossZ = [](const P2 &a, const P2 &b, const P2 &c) {
     return (b.x - a.x) * (c.y - a.y) - (b.y - a.y) * (c.x - a.x);
   };
-  // Point-in-triangle (inclusive) via consistent signs.
+  // Point in or on the CCW triangle abc, within tol of its edges.
+  auto onLeft = [&](const P2 &a, const P2 &b, const P2 &p) {
+    return crossZ(a, b, p) >= -tol * std::hypot(b.x - a.x, b.y - a.y);
+  };
   auto inTri = [&](const P2 &p, const P2 &a, const P2 &b, const P2 &c) {
-    const float d1 = crossZ(a, b, p), d2 = crossZ(b, c, p),
-                d3 = crossZ(c, a, p);
-    const bool neg = (d1 < 0) || (d2 < 0) || (d3 < 0);
-    const bool pos = (d1 > 0) || (d2 > 0) || (d3 > 0);
-    return !(neg && pos);
+    return onLeft(a, b, p) && onLeft(b, c, p) && onLeft(c, a, p);
   };
 
   std::vector<int> rem(n);
@@ -113,7 +125,7 @@ earClipPolygon(const std::vector<SFVec3f> &poly) {
       const int ia = rem[(i + m - 1) % m], ib = rem[i], ic = rem[(i + 1) % m];
       const P2 &a = pp[ia], &b = pp[ib], &c = pp[ic];
       // Convex corner w.r.t. CCW orientation (cross >= 0). Skip reflex.
-      if (crossZ(a, b, c) <= 0.0f)
+      if (crossZ(a, b, c) <= 0.0)
         continue;
       // No other remaining vertex may lie inside the candidate ear.
       bool ear = true;
@@ -599,8 +611,8 @@ void tessellateCone(MeshData &m, float bottomRadius, float height, int slices,
   // at the back (-Z, §13.3.2) via seamShiftedS + per-slice wrap fix; t = 0 at
   // the base rim .. 1 at the apex. Bottom cap: a circle inscribed in [0,1]^2
   // centred at (0.5,0.5); the cap is right side up when the cone's top is
-  // rotated toward -Z, so the -Z rim maps to t=1 and the +Z rim to t=0 (capUv
-  // y-scale = -0.5).
+  // rotated toward -Z: seen from +Z the base then faces the viewer with its +Z
+  // rim at the top, so the +Z rim maps to t=1 (capUv y-scale = +0.5).
   const auto capUv = [&](int j, float y) {
     const float a =
         2.0f * pi * static_cast<float>(j) / static_cast<float>(slices);
@@ -628,8 +640,8 @@ void tessellateCone(MeshData &m, float bottomRadius, float height, int slices,
     for (int j = 0; j < slices; ++j) {
       const SFVec3f b0 = ring(j), b1 = ring(j + 1);
       // Seen from below (outside), CCW order is center, b1, b0.
-      emitTri(m, cen, b1, b0, dn, dn, dn, cuv, capUv(j + 1, -0.5f),
-              capUv(j, -0.5f));
+      emitTri(m, cen, b1, b0, dn, dn, dn, cuv, capUv(j + 1, 0.5f),
+              capUv(j, 0.5f));
     }
   }
 }
@@ -651,10 +663,10 @@ void tessellateCylinder(MeshData &m, float radius, float height, int slices,
   // Default texcoords. Side: s wraps CCW-from-above with the seam
   // at the back (-Z, §13.3.3) via seamShiftedS + per-slice wrap fix; t = 0 at
   // the bottom rim .. 1 at the top rim. Caps: a circle inscribed in [0,1]^2
-  // centred at (0.5,0.5). The top is right side up when the cylinder top tilts
-  // toward +Z
-  // (+Z rim -> t=1, capUv y-scale = +0.5); the bottom is right side up when it
-  // tilts toward -Z (-Z rim -> t=1, capUv y-scale = -0.5).
+  // centred at (0.5,0.5). Seen from +Z, tilting the top toward +Z swings the
+  // top cap's +Z rim down, so the top is upright with its -Z rim at t=1 (capUv
+  // y-scale = -0.5); tilting it toward -Z shows the bottom with its +Z rim up
+  // (+Z rim -> t=1, capUv y-scale = +0.5).
   const auto capUv = [&](int j, float yScale) {
     const float a =
         2.0f * pi * static_cast<float>(j) / static_cast<float>(slices);
@@ -680,8 +692,8 @@ void tessellateCylinder(MeshData &m, float radius, float height, int slices,
     for (int j = 0; j < slices; ++j) {
       const SFVec3f a = at(dir(j), ty), b = at(dir(j + 1), ty);
       // Seen from above (outside), CCW order is center, a, b.
-      emitTri(m, cen, a, b, up, up, up, cuv, capUv(j, 0.5f),
-              capUv(j + 1, 0.5f));
+      emitTri(m, cen, a, b, up, up, up, cuv, capUv(j, -0.5f),
+              capUv(j + 1, -0.5f));
     }
   }
   if (bottom) {
@@ -691,8 +703,8 @@ void tessellateCylinder(MeshData &m, float radius, float height, int slices,
     for (int j = 0; j < slices; ++j) {
       const SFVec3f a = at(dir(j), by), b = at(dir(j + 1), by);
       // Seen from below (outside), CCW order is center, b, a.
-      emitTri(m, cen, b, a, dn, dn, dn, cuv, capUv(j + 1, -0.5f),
-              capUv(j, -0.5f));
+      emitTri(m, cen, b, a, dn, dn, dn, cuv, capUv(j + 1, 0.5f),
+              capUv(j, 0.5f));
     }
   }
 }
@@ -725,13 +737,11 @@ void tessellateExtrusion(MeshData &m, const std::vector<SFVec2f> &crossSection,
   if (ns < 2 || nc < 2)
     return;
 
-  // Closed-spine detection (first point coincides with last) and closed
-  // cross-section (first vertex coincides with last) per the spec.
+  // Closed cross-section (first vertex coincides with last) per the spec.
   const float eps = 1e-7f;
   const auto coincident3 = [&](const SFVec3f &a, const SFVec3f &b) {
     return vec3::length(vec3::sub(a, b)) < eps;
   };
-  const bool spineClosed = coincident3(spine[0], spine[ns - 1]);
   const bool csClosed =
       std::fabs(crossSection[0].x - crossSection[nc - 1].x) < eps &&
       std::fabs(crossSection[0].y - crossSection[nc - 1].y) < eps;
@@ -761,123 +771,131 @@ void tessellateExtrusion(MeshData &m, const std::vector<SFVec2f> &crossSection,
                            : static_cast<int>(orientation.size()) - 1];
   };
 
-  // Build the per-section SCP frame (Y tangent, Z plane-normal, X = YxZ).
-  // --
-  std::vector<SFVec3f> axX(ns), axY(ns), axZ(ns);
+  // Build the per-section SCP frame (Y tangent, Z plane-normal, X = YxZ) over
+  // the spine with coincident consecutive points merged (§13.3.5.4.4: each of
+  // them gets the one SCP of the merged point).
+  std::vector<int> owner(ns);
+  std::vector<SFVec3f> uniq;
+  uniq.reserve(ns);
+  for (int i = 0; i < ns; ++i) {
+    if (uniq.empty() || !coincident3(spine[i], uniq.back()))
+      uniq.push_back(spine[i]);
+    owner[i] = static_cast<int>(uniq.size()) - 1;
+  }
+  const int nu = static_cast<int>(uniq.size());
+  const bool uniqClosed = nu >= 3 && coincident3(uniq[0], uniq[nu - 1]);
+  std::vector<SFVec3f> fX(nu), fY(nu), fZ(nu);
   SFVec3f prevY{0, 1, 0}, prevZ{0, 0, 1};
   bool haveY = false, haveZ = false;
 
-  // Tangent (Y) at section i.
+  // Tangent (Y) at merged point i.
   const auto tangentAt = [&](int i) -> SFVec3f {
-    SFVec3f t{0, 0, 0};
-    if (i == 0) {
-      if (spineClosed) // wrap: avg(last-edge, first-edge)
-        t = vec3::sub(spine[1], spine[ns - 2]);
-      else
-        t = vec3::sub(spine[1], spine[0]);
-    } else if (i == ns - 1) {
-      if (spineClosed)
-        t = vec3::sub(spine[1], spine[ns - 2]);
-      else
-        t = vec3::sub(spine[ns - 1], spine[ns - 2]);
-    } else {
-      t = vec3::sub(spine[i + 1], spine[i - 1]); // avg of in/out edges
+    if (i == 0 || i == nu - 1) {
+      if (uniqClosed)
+        return vec3::sub(uniq[1], uniq[nu - 2]);
+      return i == 0 ? vec3::sub(uniq[1], uniq[0])
+                    : vec3::sub(uniq[nu - 1], uniq[nu - 2]);
     }
-    return t;
+    return vec3::sub(uniq[i + 1], uniq[i - 1]);
   };
 
   // First pass: tangents (Y). Degenerate => inherit previous.
-  for (int i = 0; i < ns; ++i) {
+  for (int i = 0; i < nu; ++i) {
     SFVec3f t = tangentAt(i);
     if (vec3::length(t) < eps) {
-      axY[i] = haveY ? prevY : SFVec3f{0, 1, 0};
+      fY[i] = haveY ? prevY : SFVec3f{0, 1, 0};
     } else {
       const float l = vec3::length(t);
-      axY[i] = SFVec3f{t.x / l, t.y / l, t.z / l};
-      prevY = axY[i];
+      fY[i] = SFVec3f{t.x / l, t.y / l, t.z / l};
+      prevY = fY[i];
       haveY = true;
     }
   }
-  // If no tangent was ever valid, all Y default to +Y (already set).
   // Second pass: plane-normal Z. For an interior point the normal of the plane
-  // through (prev,this,next); endpoints inherit the adjacent interior Z; a
-  // collinear/degenerate plane inherits the previous Z. A sign flip relative to
-  // the previous Z is corrected (consistent frame).
-  for (int i = 0; i < ns; ++i) {
+  // through (prev,this,next); the ends of an open spine take the adjacent
+  // interior Z; a collinear plane inherits the previous Z (the first defined
+  // one before it). A Z opposing the previous one is flipped (§13.3.5.3 step 7).
+  for (int i = 0; i < nu; ++i) {
     SFVec3f z{0, 0, 0};
-    if (i > 0 && i < ns - 1) {
-      z = vec3::cross(vec3::sub(spine[i + 1], spine[i]), vec3::sub(spine[i - 1], spine[i]));
-    } else if (spineClosed) {
-      // endpoints of a closed spine: use the wrap neighbours.
-      const int ip = (i == 0) ? ns - 2 : i - 1;
-      const int in = (i == ns - 1) ? 1 : i + 1;
-      z = vec3::cross(vec3::sub(spine[in], spine[i]), vec3::sub(spine[ip], spine[i]));
+    if (i > 0 && i < nu - 1) {
+      z = vec3::cross(vec3::sub(uniq[i + 1], uniq[i]),
+                      vec3::sub(uniq[i - 1], uniq[i]));
+    } else if (uniqClosed) {
+      z = vec3::cross(vec3::sub(uniq[1], uniq[0]),
+                      vec3::sub(uniq[nu - 2], uniq[0]));
     }
     if (vec3::length(z) < eps) {
-      axZ[i] = haveZ ? prevZ : SFVec3f{0, 0, 0}; // resolve below if never seen.
+      fZ[i] = haveZ ? prevZ : SFVec3f{0, 0, 0}; // resolve below if never seen.
     } else {
       const float l = vec3::length(z);
       SFVec3f zn{z.x / l, z.y / l, z.z / l};
       if (haveZ && vec3::dot(zn, prevZ) < 0.0f)
         zn = SFVec3f{-zn.x, -zn.y, -zn.z}; // keep frame from inverting.
-      axZ[i] = zn;
+      fZ[i] = zn;
       prevZ = zn;
       haveZ = true;
     }
   }
-  // If no plane normal was ever valid (straight / 2-point spine): the spine
-  // tangent fixes the SCP plane normal but leaves the in-plane X/Z free. Per
-  // ADR-0031, align them to the local model axes: Y = unit tangent,
-  // Z = normalize(modelZ - (modelZ·Y)Y) (fall back to modelX when Y ∥ modelZ),
-  // X = normalize(Y × Z), re-derive Z = X × Y. No arbitrary ref × Y sign flip.
   if (!haveZ) {
-    const SFVec3f y = axY[0]; // unit spine tangent.
-    const auto projPerp = [&](const SFVec3f &v) {
-      const float d = vec3::dot(v, y);
-      return SFVec3f{v.x - d * y.x, v.y - d * y.y, v.z - d * y.z};
-    };
-    SFVec3f z = projPerp(SFVec3f{0, 0, 1});
-    if (vec3::length(z) < eps) // Y ∥ modelZ -> project modelX instead.
-      z = projPerp(SFVec3f{1, 0, 0});
-    const float l = vec3::length(z);
-    z = (l > eps) ? SFVec3f{z.x / l, z.y / l, z.z / l} : SFVec3f{0, 0, 1};
-    for (int i = 0; i < ns; ++i)
-      axZ[i] = z;
+    // §13.3.5.4.3: a wholly collinear spine uses, at every point, the rotation
+    // taking +Y to the first segment (180 degrees about Z when that points
+    // along -Y).
+    const SFVec3f d = vec3::normalizeOrZero(vec3::sub(uniq[1], uniq[0]));
+    SFVec3f x{1, 0, 0}, z{0, 0, 1};
+    const SFVec3f axis = vec3::cross(SFVec3f{0, 1, 0}, d);
+    if (vec3::length(axis) < eps) {
+      if (d.y < 0.0f)
+        x = SFVec3f{-1, 0, 0};
+    } else {
+      const float angle = std::acos(std::clamp(d.y, -1.0f, 1.0f));
+      x = rotateAxisAngle(x, axis, angle);
+      z = rotateAxisAngle(z, axis, angle);
+    }
+    for (int i = 0; i < nu; ++i) {
+      fX[i] = x;
+      fY[i] = d;
+      fZ[i] = z;
+    }
   } else {
-    // Backfill any sections that inherited a still-empty Z (leading
-    // degenerate).
-    SFVec3f fill{0, 0, 0};
-    for (int i = 0; i < ns; ++i)
-      if (vec3::length(axZ[i]) >= eps) {
-        fill = axZ[i];
+    // Backfill the leading collinear points with the first defined Z.
+    SFVec3f fill{0, 0, 1};
+    for (int i = 0; i < nu; ++i)
+      if (vec3::length(fZ[i]) >= eps) {
+        fill = fZ[i];
         break;
       }
-    if (vec3::length(fill) < eps)
-      fill = SFVec3f{0, 0, 1};
-    for (int i = 0; i < ns; ++i)
-      if (vec3::length(axZ[i]) < eps)
-        axZ[i] = fill;
-  }
-
-  // X = Y x Z (re-orthogonalize so the frame stays right-handed even when the
-  // raw spine-plane Z is not exactly perpendicular to the averaged tangent Y).
-  for (int i = 0; i < ns; ++i) {
-    SFVec3f x = vec3::cross(axY[i], axZ[i]);
-    float l = vec3::length(x);
-    if (l < eps) { // Y and Z parallel — rebuild an arbitrary perpendicular.
-      const SFVec3f &y = axY[i];
-      SFVec3f ref =
-          (std::fabs(y.y) < 0.9f) ? SFVec3f{0, 1, 0} : SFVec3f{1, 0, 0};
-      x = vec3::cross(y, ref);
-      l = vec3::length(x);
+    for (int i = 0; i < nu; ++i)
+      if (vec3::length(fZ[i]) < eps)
+        fZ[i] = fill;
+    if (uniqClosed) { // the first and last points share one SCP.
+      fY[nu - 1] = fY[0];
+      fZ[nu - 1] = fZ[0];
     }
-    axX[i] = (l > eps) ? SFVec3f{x.x / l, x.y / l, x.z / l} : SFVec3f{1, 0, 0};
-    // Re-derive Z = X x Y to guarantee orthonormality.
-    SFVec3f z = vec3::cross(axX[i], axY[i]);
-    float lz = vec3::length(z);
-    axZ[i] = (lz > eps) ? SFVec3f{z.x / lz, z.y / lz, z.z / lz} : axZ[i];
+    // X = Y x Z (re-orthogonalize so the frame stays right-handed even when
+    // the raw spine-plane Z is not exactly perpendicular to the tangent Y).
+    for (int i = 0; i < nu; ++i) {
+      SFVec3f x = vec3::cross(fY[i], fZ[i]);
+      float l = vec3::length(x);
+      if (l < eps) { // Y and Z parallel — rebuild an arbitrary perpendicular.
+        const SFVec3f &y = fY[i];
+        SFVec3f ref =
+            (std::fabs(y.y) < 0.9f) ? SFVec3f{0, 1, 0} : SFVec3f{1, 0, 0};
+        x = vec3::cross(y, ref);
+        l = vec3::length(x);
+      }
+      fX[i] = (l > eps) ? SFVec3f{x.x / l, x.y / l, x.z / l} : SFVec3f{1, 0, 0};
+      // Re-derive Z = X x Y to guarantee orthonormality.
+      SFVec3f z = vec3::cross(fX[i], fY[i]);
+      float lz = vec3::length(z);
+      fZ[i] = (lz > eps) ? SFVec3f{z.x / lz, z.y / lz, z.z / lz} : fZ[i];
+    }
   }
-
+  std::vector<SFVec3f> axX(ns), axY(ns), axZ(ns);
+  for (int i = 0; i < ns; ++i) {
+    axX[i] = fX[owner[i]];
+    axY[i] = fY[owner[i]];
+    axZ[i] = fZ[owner[i]];
+  }
   // Place every (section, crossSection vertex) into world-local space.
   // vertex[i*nc + k] = the position of cross-section vertex k at spine point i.
   std::vector<SFVec3f> verts(static_cast<std::size_t>(ns) * nc);
@@ -887,15 +905,14 @@ void tessellateExtrusion(MeshData &m, const std::vector<SFVec2f> &crossSection,
     const SFVec3f rax{rot.x, rot.y, rot.z};
     for (int k = 0; k < nc; ++k) {
       const SFVec2f &cv = crossSection[k];
-      // Scale in cross-section space (x,y) then map into the SCP plane:
-      // cross-section X -> SCPxAxis, cross-section Y -> SCPzAxis.
-      const float sx = cv.x * sc.x;
-      const float sy = cv.y * sc.y;
-      SFVec3f local{axX[i].x * sx + axZ[i].x * sy,
-                    axX[i].y * sx + axZ[i].y * sy,
-                    axX[i].z * sx + axZ[i].z * sy};
-      // Per-section orientation about its axis/angle, then translate to spine.
-      local = rotateAxisAngle(local, rax, rot.angle);
+      // Scale in the Y=0 plane, rotate by the orientation relative to the SCP
+      // (§13.3.5.3: a (0 1 0) rotation twists about the spine), then map into
+      // the SCP: X -> SCPxAxis, Y -> SCPyAxis, Z -> SCPzAxis.
+      const SFVec3f r =
+          rotateAxisAngle(SFVec3f{cv.x * sc.x, 0.0f, cv.y * sc.y}, rax, rot.angle);
+      const SFVec3f local{axX[i].x * r.x + axY[i].x * r.y + axZ[i].x * r.z,
+                          axX[i].y * r.x + axY[i].y * r.y + axZ[i].y * r.z,
+                          axX[i].z * r.x + axY[i].z * r.y + axZ[i].z * r.z};
       verts[static_cast<std::size_t>(i) * nc + k] = SFVec3f{
           local.x + spine[i].x, local.y + spine[i].y, local.z + spine[i].z};
     }
@@ -991,6 +1008,14 @@ void tessellateExtrusion(MeshData &m, const std::vector<SFVec2f> &crossSection,
     m.latticeIndex.push_back(lb);
     m.latticeIndex.push_back(lc);
     SFVec3f n = faceNormal(a, b, c);
+    // A triangle on (nearly) collinear corners covers nothing; float rounding
+    // must not give it a direction that crease smoothing would then average.
+    const auto area = triangleAreaVector(a, b, c);
+    const double edge = std::max({double(vec3::length(vec3::sub(b, a))),
+                                  double(vec3::length(vec3::sub(c, b))),
+                                  double(vec3::length(vec3::sub(a, c)))});
+    if (std::hypot(area.x, area.y, area.z) <= 1e-6 * edge * edge)
+      n = SFVec3f{0.0f, 0.0f, 0.0f};
     if (!ccw)
       n = SFVec3f{-n.x, -n.y, -n.z};
     m.normals.push_back(n);
@@ -1003,16 +1028,39 @@ void tessellateExtrusion(MeshData &m, const std::vector<SFVec2f> &crossSection,
     }
   };
 
+  const std::size_t firstCorner = m.normals.size();
   // Side walls: quad band between section i and i+1, vertex k and k+1.
   // CCW-as-authored quad (k,i)-(k+1,i)-(k+1,i+1)-(k,i+1) split into two
   // tris. Each corner's UV is the side parameterization at its (section,
   // csVertex).
+  // A concave quad (a twist between coincident spine points makes one) is
+  // split along its other diagonal, the one inside it: of the two splits the
+  // one whose worse triangle faces the quad's normal more is taken.
+  const auto along = [](const SFVec3d &t, const SFVec3d &n) {
+    return t.x * n.x + t.y * n.y + t.z * n.z;
+  };
   for (int i = 0; i + 1 < ns; ++i)
     for (int k = 0; k + 1 < nc; ++k) {
-      emit(i, k, i, k + 1, i + 1, k + 1, sideUv(i, k), sideUv(i, k + 1),
-           sideUv(i + 1, k + 1));
-      emit(i, k, i + 1, k + 1, i + 1, k, sideUv(i, k), sideUv(i + 1, k + 1),
-           sideUv(i + 1, k));
+      const SFVec3f a = verts[lid(i, k)], b = verts[lid(i, k + 1)],
+                    c = verts[lid(i + 1, k + 1)], d = verts[lid(i + 1, k)];
+      const SFVec3d abc = triangleAreaVector(a, b, c),
+                    acd = triangleAreaVector(a, c, d),
+                    abd = triangleAreaVector(a, b, d),
+                    bcd = triangleAreaVector(b, c, d);
+      const SFVec3d quad{abc.x + acd.x, abc.y + acd.y, abc.z + acd.z};
+      const double first = std::min(along(abc, quad), along(acd, quad));
+      const double second = std::min(along(abd, quad), along(bcd, quad));
+      if (first >= second) {
+        emit(i, k, i, k + 1, i + 1, k + 1, sideUv(i, k), sideUv(i, k + 1),
+             sideUv(i + 1, k + 1));
+        emit(i, k, i + 1, k + 1, i + 1, k, sideUv(i, k), sideUv(i + 1, k + 1),
+             sideUv(i + 1, k));
+      } else {
+        emit(i, k, i, k + 1, i + 1, k, sideUv(i, k), sideUv(i, k + 1),
+             sideUv(i + 1, k));
+        emit(i, k + 1, i + 1, k + 1, i + 1, k, sideUv(i, k + 1),
+             sideUv(i + 1, k + 1), sideUv(i + 1, k));
+      }
     }
 
   // Caps: fan over the closed cross-section at the first/last spine point.
@@ -1039,6 +1087,7 @@ void tessellateExtrusion(MeshData &m, const std::vector<SFVec2f> &crossSection,
       emit(0, tri[0], 0, tri[2], 0, tri[1], capUv(tri[0]), capUv(tri[2]),
            capUv(tri[1]));
   }
+  const std::size_t endCapStart = m.normals.size();
   if (endCap && capCount >= 3) {
     const int last = ns - 1;
     for (const auto &tri : capTriangles)
@@ -1046,10 +1095,54 @@ void tessellateExtrusion(MeshData &m, const std::vector<SFVec2f> &crossSection,
            capUv(tri[1]), capUv(tri[2]));
   }
 
-  // creaseAngle smoothing keyed on the source lattice id (section*nc +
-  // crossSectionVertex), not the expanded run. creaseAngle==0 => flat output.
-  if (creaseAngle > 0.0f)
-    creaseSmoothNormals(m, m.latticeIndex, creaseAngle);
+  // creaseAngle smoothing over the sides (§11.2.3): faces sharing a vertex
+  // position are adjacent, so the seam of a closed crossSection or spine is
+  // smoothed like any other edge. A planar quadrilateral counts once. Cap
+  // corners keep their cap's normal, along the SCP's Y axis (§13.3.5.6).
+  // creaseAngle==0 => flat output.
+  if (creaseAngle > 0.0f) {
+    const std::size_t n = m.normals.size();
+    const std::size_t sideCorners =
+        static_cast<std::size_t>(ns - 1) * static_cast<std::size_t>(nc - 1) * 6;
+    std::vector<std::uint32_t> key(n), face(n / 3);
+    std::map<std::array<float, 3>, std::uint32_t> byPosition;
+    auto next = static_cast<std::uint32_t>(0);
+    for (std::size_t c = 0; c < n; ++c) {
+      const bool side = c >= firstCorner && c < firstCorner + sideCorners;
+      if (!side) {
+        key[c] = next++;
+        continue;
+      }
+      // The last vertex of a closed crossSection is its first.
+      const std::uint32_t la = m.latticeIndex[c];
+      std::uint32_t k = la % static_cast<std::uint32_t>(nc);
+      if (csClosed && k == static_cast<std::uint32_t>(nc - 1))
+        k = 0;
+      const SFVec3f &p = verts[la - la % static_cast<std::uint32_t>(nc) + k];
+      const auto [it, added] = byPosition.try_emplace({p.x, p.y, p.z}, next);
+      if (added)
+        ++next;
+      key[c] = it->second;
+    }
+    for (std::size_t t = 0; t < n / 3; ++t) {
+      const std::size_t c = t * 3;
+      if (c >= firstCorner && c < firstCorner + sideCorners) {
+        // The quad's two triangles are one face when they are coplanar.
+        const std::size_t q = (c - firstCorner) / 6;
+        const bool second = (c - firstCorner) % 6 == 3;
+        const bool planar =
+            vec3::dot(m.normals[firstCorner + q * 6], m.normals[firstCorner + q * 6 + 3]) >
+            1.0f - 1e-6f;
+        face[t] = static_cast<std::uint32_t>(2 * q + (second && !planar ? 1 : 0));
+      } else {
+        // Every triangle of one cap is one face.
+        const std::size_t base = static_cast<std::size_t>(2 * (ns - 1) * (nc - 1));
+        face[t] = static_cast<std::uint32_t>(
+            c < firstCorner ? base + t : base + n / 3 + (c < endCapStart ? 0 : 1));
+      }
+    }
+    creaseSmoothNormals(m, key, creaseAngle, &face);
+  }
   m.hasNormals = !m.normals.empty();
 }
 
@@ -1077,7 +1170,9 @@ constexpr float kGeometry2DTwoPi = 6.28318530717958647692f;
 int sweepChordCount(float sweep) {
   if (!(sweep > 0.0f))
     return 0;
-  const int n = static_cast<int>(std::ceil(sweep / kGeometry2DAngleStep));
+  // A sweep a whole number of steps long, give or take float noise, takes
+  // exactly that many chords, so its vertices land on the cardinal angles.
+  const int n = static_cast<int>(std::ceil(sweep / kGeometry2DAngleStep - 1e-3f));
   return std::max(1, n);
 }
 
@@ -1123,6 +1218,15 @@ void push2DTriangle(MeshData &m, const SFVec3f &a, const SFVec3f &b,
 }
 
 // Map the mesh's XY bounding box to [0,1]^2 (the §14 2D texture convention).
+void map2DBoxToUnitSquare(MeshData &m, const SFVec3f &lo, const SFVec3f &hi) {
+  const float invX = (hi.x - lo.x > 0.0f) ? 1.0f / (hi.x - lo.x) : 0.0f;
+  const float invY = (hi.y - lo.y > 0.0f) ? 1.0f / (hi.y - lo.y) : 0.0f;
+  m.texcoords.clear();
+  m.texcoords.reserve(m.positions.size());
+  for (const SFVec3f &p : m.positions)
+    m.texcoords.push_back(SFVec2f{(p.x - lo.x) * invX, (p.y - lo.y) * invY});
+}
+
 void map2DBoundsToUnitSquare(MeshData &m) {
   if (m.positions.empty())
     return;
@@ -1133,12 +1237,7 @@ void map2DBoundsToUnitSquare(MeshData &m) {
     lo.y = std::min(lo.y, p.y);
     hi.y = std::max(hi.y, p.y);
   }
-  const float invX = (hi.x - lo.x > 0.0f) ? 1.0f / (hi.x - lo.x) : 0.0f;
-  const float invY = (hi.y - lo.y > 0.0f) ? 1.0f / (hi.y - lo.y) : 0.0f;
-  m.texcoords.clear();
-  m.texcoords.reserve(m.positions.size());
-  for (const SFVec3f &p : m.positions)
-    m.texcoords.push_back(SFVec2f{(p.x - lo.x) * invX, (p.y - lo.y) * invY});
+  map2DBoxToUnitSquare(m, lo, hi);
 }
 
 // Tessellate one Geometry2D node into `m`. Returns true iff `t` is a
@@ -1191,10 +1290,20 @@ bool buildGeometry2D(MeshData &m, const X3DNode &geom, const std::string &t) {
   }
   if (t == "TriangleSet2D") {
     const auto v = getField<std::vector<SFVec2f>>(geom, "vertices", {});
-    for (std::size_t i = 0; i + 2 < v.size(); i += 3)
-      push2DTriangle(m, SFVec3f{v[i].x, v[i].y, 0.0f},
-                     SFVec3f{v[i + 1].x, v[i + 1].y, 0.0f},
-                     SFVec3f{v[i + 2].x, v[i + 2].y, 0.0f});
+    // §14.2.1: every 2D face's front is its +Z side, so a triangle listed
+    // clockwise is wound counter-clockwise to face +Z like its normal.
+    std::vector<bool> flipped;
+    for (std::size_t i = 0; i + 2 < v.size(); i += 3) {
+      const SFVec2f &a = v[i];
+      SFVec2f b = v[i + 1], c = v[i + 2];
+      flipped.push_back((double(b.x) - a.x) * (double(c.y) - a.y) -
+                            (double(b.y) - a.y) * (double(c.x) - a.x) <
+                        0.0);
+      if (flipped.back())
+        std::swap(b, c);
+      push2DTriangle(m, SFVec3f{a.x, a.y, 0.0f}, SFVec3f{b.x, b.y, 0.0f},
+                     SFVec3f{c.x, c.y, 0.0f});
+    }
     // Authored texCoord wins; else the §14 bounding-box default. (The 4.0
     // binding carries no texCoord field for TriangleSet2D, so in practice the
     // default path runs; the authored branch covers a future
@@ -1206,9 +1315,10 @@ bool buildGeometry2D(MeshData &m, const X3DNode &geom, const std::string &t) {
     }();
     if (uvs.size() >= v.size())
       for (std::size_t i = 0; i + 2 < v.size(); i += 3) {
+        const bool f = flipped[i / 3];
         m.texcoords.push_back(uvs[i]);
-        m.texcoords.push_back(uvs[i + 1]);
-        m.texcoords.push_back(uvs[i + 2]);
+        m.texcoords.push_back(uvs[f ? i + 2 : i + 1]);
+        m.texcoords.push_back(uvs[f ? i + 1 : i + 2]);
       }
     else
       map2DBoundsToUnitSquare(m);
@@ -1276,7 +1386,12 @@ bool buildGeometry2D(MeshData &m, const X3DNode &geom, const std::string &t) {
       for (int k = 1; k < segs; ++k)
         push2DTriangle(m, p[0], p[k], p[k + 1]);
     }
-    map2DBoundsToUnitSquare(m);
+    // Texture over the exact shape's box, so the chord count cannot move it.
+    Aabb box;
+    geom2DExpandArc(box, r, a0, sweep);
+    if (pie)
+      box.expand({0, 0, 0});
+    map2DBoxToUnitSquare(m, box.min, box.max);
     return true;
   }
   return false;
@@ -1760,6 +1875,7 @@ void buildGaussianSplats(const x3d::nodes::GaussianSplats &g, MeshData &mesh) {
                            std::clamp(dc.z * kY00 + 0.5f, 0.0f, 1.0f), s.opacities.back()});
   }
   mesh.hasColors = true;
+  mesh.colorsHaveAlpha = true; // each splat's opacity
   mesh.splats = std::move(s);
 }
 } // namespace
@@ -1830,8 +1946,12 @@ MeshData buildLocalMesh(const X3DNode *geom, const geo::GeoProjection &projectio
     dropped.droppedForSize = true;
     return dropped;
   }
-  if (geom)
+  if (geom) {
     applyFogCoordinate(*geom, mesh);
+    if (mesh.hasColors && !mesh.splats)
+      if (auto color = geombounds::getNode(*geom, "color"))
+        mesh.colorsHaveAlpha = color->nodeTypeName() == "ColorRGBA";
+  }
   return mesh;
 }
 
@@ -1977,11 +2097,12 @@ static MeshData buildLocalMeshUnfogged(const X3DNode *geom,
     // author only one dimension and leave the other at its 0 default, relying
     // on the renderer to infer it from height.size(). Both are required per
     // spec, but the NIST reference renders expect the inference, so derive the
-    // missing dimension from the height array when it divides evenly.
+    // missing dimension from the height array when it divides evenly. An
+    // authored dimension of 1 is a grid with no quadrilaterals and stays so.
     const std::size_t hn = h.size();
-    if (zd < 2 && xd >= 2 && hn > 0 && hn % static_cast<std::size_t>(xd) == 0)
+    if (zd == 0 && xd >= 2 && hn > 0 && hn % static_cast<std::size_t>(xd) == 0)
       zd = static_cast<int>(hn / static_cast<std::size_t>(xd));
-    else if (xd < 2 && zd >= 2 && hn > 0 &&
+    else if (xd == 0 && zd >= 2 && hn > 0 &&
              hn % static_cast<std::size_t>(zd) == 0)
       xd = static_cast<int>(hn / static_cast<std::size_t>(zd));
     if (xd >= 2 && zd >= 2 &&
@@ -2362,6 +2483,28 @@ static MeshData buildLocalMeshUnfogged(const X3DNode *geom,
       }
     }
   };
+  // §32.4.5, §32.4.6: a planar quadrilateral, concave or not, drawn as two
+  // triangles split along the diagonal that lies inside it.
+  const auto addQuad = [&](const Corner &ca, const Corner &cb, const Corner &cc,
+                           const Corner &cd) {
+    const SFVec3f &pa = pts[ca.coord], &pb = pts[cb.coord], &pc = pts[cc.coord],
+                  &pd = pts[cd.coord];
+    const auto abc = triangleAreaVector(pa, pb, pc);
+    const auto acd = triangleAreaVector(pa, pc, pd);
+    const auto bcd = triangleAreaVector(pb, pc, pd);
+    const auto bda = triangleAreaVector(pb, pd, pa);
+    const SFVec3d n{abc.x + acd.x, abc.y + acd.y, abc.z + acd.z};
+    const auto along = [&](const SFVec3d &v) {
+      return v.x * n.x + v.y * n.y + v.z * n.z;
+    };
+    if (std::min(along(abc), along(acd)) >= std::min(along(bcd), along(bda))) {
+      addTriangle(ca, cb, cc);
+      addTriangle(ca, cc, cd);
+    } else {
+      addTriangle(cb, cc, cd);
+      addTriangle(cb, cd, ca);
+    }
+  };
 
   if (t == "IndexedFaceSet") {
     const auto idx =
@@ -2488,6 +2631,10 @@ static MeshData buildLocalMeshUnfogged(const X3DNode *geom,
       Corner b{idx[i + 1], static_cast<int>(i + 1), faceNo};
       Corner c{idx[i + 2], static_cast<int>(i + 2), faceNo};
       Corner d{idx[i + 3], static_cast<int>(i + 3), faceNo};
+      if (ok(a.coord) && ok(b.coord) && ok(c.coord) && ok(d.coord)) {
+        addQuad(a, b, c, d);
+        continue;
+      }
       if (ok(a.coord) && ok(b.coord) && ok(c.coord))
         addTriangle(a, b, c);
       if (ok(a.coord) && ok(c.coord) && ok(d.coord))
@@ -2520,10 +2667,8 @@ static MeshData buildLocalMeshUnfogged(const X3DNode *geom,
     for (std::size_t i = 0; i + 3 < pts.size(); i += 4, ++faceNo) {
       int a = static_cast<int>(i), b = static_cast<int>(i + 1);
       int c = static_cast<int>(i + 2), d = static_cast<int>(i + 3);
-      addTriangle(Corner{a, a, faceNo}, Corner{b, b, faceNo},
-                  Corner{c, c, faceNo});
-      addTriangle(Corner{a, a, faceNo}, Corner{c, c, faceNo},
-                  Corner{d, d, faceNo});
+      addQuad(Corner{a, a, faceNo}, Corner{b, b, faceNo}, Corner{c, c, faceNo},
+              Corner{d, d, faceNo});
     }
   } else if (t == "IndexedLineSet" || t == "LineSet" || t == "PointSet") {
     // line/point topology. Authored normals enable lighting (§11.2.2.5).
@@ -2615,19 +2760,23 @@ static MeshData buildLocalMeshUnfogged(const X3DNode *geom,
   // averaging (the summed normals keep their reversed orientation). A
   // TriangleFanSet or TriangleStripSet uses each coordinate in one fan or strip
   // only, so keying on the coordinate averages within that fan or strip
-  // (§11.4.13, §11.4.15).
+  // (§11.4.13, §11.4.15). QuadSet's generated normals stay per face for
+  // either normalPerVertex (§32.4.6).
   {
-    static const std::array<const char *, 8> averagedSets = {
+    static const std::array<const char *, 7> averagedSets = {
         "IndexedTriangleSet",    "TriangleSet",    "IndexedTriangleStripSet",
         "IndexedTriangleFanSet", "TriangleFanSet", "TriangleStripSet",
-        "QuadSet",               "IndexedQuadSet"};
+        "IndexedQuadSet"};
     const bool isAveragedSet =
         std::find_if(averagedSets.begin(), averagedSets.end(),
                      [&](const char *s) { return t == s; }) !=
         averagedSets.end();
     if (isAveragedSet && !attrs.hasNormal && attrs.normalPerVertex &&
         !mesh.normals.empty())
-      creaseSmoothNormals(mesh, sourceId, 3.14159265358979323846f);
+      // An IndexedQuadSet quad weighs once at each corner, not once per
+      // triangle it was split into (§32.4.5).
+      creaseSmoothNormals(mesh, sourceId, 3.14159265358979323846f,
+                          t == "IndexedQuadSet" ? &triangleFace : nullptr);
   }
 
   // default (implicit) texcoords. When the geometry authored no

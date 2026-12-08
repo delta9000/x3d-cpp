@@ -28,6 +28,8 @@ def build_docs(tmp_path, pages):
         "docs_dir": str(docs),
         "site_dir": str(tmp_path / "site"),
         "nav": [{"Home": "index.md"}],
+        # The production hook renders the node reference into the real docs tree.
+        "hooks": [],
     }), encoding="utf-8")
     return subprocess.run(
         [sys.executable, "-m", "mkdocs", "build", "--strict", "-f", str(config)],

@@ -6,7 +6,7 @@
 //   * PhysicalMaterial baseColor / metallic / roughness.
 //   * null material under a present Appearance => Phong 0.8 grey.
 //   * null Appearance entirely => Unlit white.
-// Plus texturesOf material-slot precedence over legacy Appearance.texture (D6),
+// Plus texturesOf: Appearance.texture against the material's own slots (12.2.5),
 // PixelTexture->Inline, MultiTexture channel expansion.
 #include "MaterialSystem.hpp"
 
@@ -234,6 +234,60 @@ TEST_CASE("material system: texturesOf: legacy Appearance.texture used when no m
   CHECK((texs[0].url.size() == 1 && texs[0].url[0] == "legacy.png"));
 }
 
+TEST_CASE("material system: texturesOf: Appearance.texture stands in for a NULL mixed texture") {
+  // 12.2.5: Appearance.texture is used whenever the texture the lighting
+  // equations mix into the colour is NULL: Material.diffuseTexture,
+  // PhysicalMaterial.baseTexture, UnlitMaterial.emissiveTexture. Other slots
+  // of the material do not displace it.
+  struct Case {
+    const char *material;
+    const char *otherField;
+    TextureRef::Slot otherSlot;
+    const char *mixedField;
+    TextureRef::Slot mixedSlot;
+  };
+  const Case cases[] = {
+      {"Material", "emissiveTexture", TextureRef::Slot::Emissive, "diffuseTexture",
+       TextureRef::Slot::Diffuse},
+      {"PhysicalMaterial", "emissiveTexture", TextureRef::Slot::Emissive, "baseTexture",
+       TextureRef::Slot::BaseColor},
+      {"UnlitMaterial", "normalTexture", TextureRef::Slot::Normal, "emissiveTexture",
+       TextureRef::Slot::Emissive},
+  };
+  for (const Case &c : cases) {
+    CAPTURE(c.material);
+    auto other = createX3DNode("ImageTexture");
+    setF(other, "url", std::any(MFString{"other.png"}));
+    auto shared = createX3DNode("ImageTexture");
+    setF(shared, "url", std::any(MFString{"shared.png"}));
+    auto mat = createX3DNode(c.material);
+    setF(mat, c.otherField, std::any(std::shared_ptr<X3DNode>(other)));
+    auto app = createX3DNode("Appearance");
+    setF(app, "material", std::any(std::shared_ptr<X3DNode>(mat)));
+    setF(app, "texture", std::any(std::shared_ptr<X3DNode>(shared)));
+
+    auto texs = texturesOf(app.get());
+    REQUIRE(texs.size() == 2);
+    CHECK((texs[0].slot == c.otherSlot));
+    CHECK((texs[0].url[0] == "other.png"));
+    CHECK((texs[1].slot == TextureRef::Slot::BaseColor));
+    CHECK((texs[1].url[0] == "shared.png"));
+
+    // The material's own mixed texture displaces it.
+    auto own = createX3DNode("ImageTexture");
+    setF(own, "url", std::any(MFString{"own.png"}));
+    setF(mat, c.mixedField, std::any(std::shared_ptr<X3DNode>(own)));
+    texs = texturesOf(app.get());
+    REQUIRE(texs.size() == 2);
+    for (const TextureRef &r : texs)
+      CHECK((r.url[0] != "shared.png"));
+    bool hasMixed = false;
+    for (const TextureRef &r : texs)
+      hasMixed = hasMixed || (r.slot == c.mixedSlot && r.url[0] == "own.png");
+    CHECK(hasMixed);
+  }
+}
+
 TEST_CASE("material system: texturesOf: PixelTexture -> Inline (pixels verbatim)") {
   auto px = createX3DNode("PixelTexture");
   setF(px, "image",
@@ -307,6 +361,58 @@ TEST_CASE("material system: alphaMode / alphaCutoff read off the Appearance") {
   MaterialDesc m = materialOf(app.get());
   CHECK((m.alphaMode == AlphaMode::Blend));
   CHECK((feq(m.alphaCutoff, 0.3f)));
+}
+
+TEST_CASE("material system: alphaMode tokens, and which modes blend") {
+  // 12.4.2: OPAQUE ignores alpha, MASK cuts out, BLEND mixes; AUTO (the
+  // default) leaves the choice to the host, which blends a surface that
+  // carries transparency.
+  auto mat = createX3DNode("Material");
+  setF(mat, "transparency", std::any(0.4f));
+  auto app = createX3DNode("Appearance");
+  setF(app, "material", std::any(std::shared_ptr<X3DNode>(mat)));
+  auto mode = [&](const char *token) {
+    if (token)
+      for (auto &f : app->fields())
+        if (f.x3dName == "alphaMode" && f.setEnumString)
+          f.setEnumString(*app, token);
+    return materialOf(app.get());
+  };
+  MaterialDesc unset = mode(nullptr);
+  CHECK((unset.alphaMode == AlphaMode::Auto));
+  CHECK(unset.blended());
+  MaterialDesc automatic = mode("AUTO");
+  CHECK((automatic.alphaMode == AlphaMode::Auto));
+  CHECK(automatic.blended());
+  MaterialDesc opaque = mode("OPAQUE");
+  CHECK((opaque.alphaMode == AlphaMode::Opaque));
+  CHECK(!opaque.blended());
+  MaterialDesc mask = mode("MASK");
+  CHECK((mask.alphaMode == AlphaMode::Mask));
+  CHECK(!mask.blended());
+  MaterialDesc blend = mode("BLEND");
+  CHECK((blend.alphaMode == AlphaMode::Blend));
+  CHECK(blend.blended());
+
+  // BLEND blends an opaque material too (its textures may carry alpha); AUTO
+  // without transparency does not.
+  setF(mat, "transparency", std::any(0.0f));
+  CHECK(mode("BLEND").blended());
+  CHECK(!mode("AUTO").blended());
+}
+
+TEST_CASE("material system: a backMaterial shares the Appearance's alpha fields") {
+  auto app = createX3DNode("Appearance");
+  setF(app, "material", std::any(std::shared_ptr<X3DNode>(createX3DNode("Material"))));
+  setF(app, "backMaterial", std::any(std::shared_ptr<X3DNode>(createX3DNode("Material"))));
+  setF(app, "alphaCutoff", std::any(0.3f));
+  for (auto &f : app->fields())
+    if (f.x3dName == "alphaMode" && f.setEnumString)
+      f.setEnumString(*app, "MASK");
+  MaterialDesc m = materialOf(app.get());
+  REQUIRE(m.backMaterial != nullptr);
+  CHECK((m.backMaterial->alphaMode == AlphaMode::Mask));
+  CHECK((feq(m.backMaterial->alphaCutoff, 0.3f)));
 }
 
 TEST_CASE("material system: discriminated-union invariant: Phong model ignores physical block") {

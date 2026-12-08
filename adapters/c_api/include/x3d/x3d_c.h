@@ -306,7 +306,8 @@ typedef struct x3d_mesh_data {
   const float *texcoords;
   size_t texcoord_set_count;
   /* 4 floats (RGBA) per vertex, or NULL. Per-vertex colour replaces the
-   * material's diffuse or base colour. */
+   * material's diffuse or base colour; its alpha replaces 1 - transparency
+   * only where color_alpha is 1. */
   const float *colors;
   /* 4 floats per vertex (xyz, bitangent sign in w), or NULL. */
   const float *tangents;
@@ -314,6 +315,9 @@ typedef struct x3d_mesh_data {
    * the host atlas x3d_mesh_glyph_atlas names; without one the quads follow
    * the SDK's monospace metrics and their texcoords are zero. */
   uint8_t glyph_mesh;
+  /* 1 when `colors` carries alpha of its own (a ColorRGBA node, particles);
+   * 0 for a Color node, whose fourth float is a filler 1. */
+  uint8_t color_alpha;
   /* §31.4.2 vertex attribute streams: read with x3d_mesh_vertex_attribute. */
   size_t vertex_attribute_count;
   /* §24.4.3 FogCoordinate: 1 float per vertex in [0, 1] (0 unfogged, 1 the
@@ -370,7 +374,11 @@ typedef uint32_t x3d_material_model;
 enum { X3D_MATERIAL_PHONG = 1, X3D_MATERIAL_PHYSICAL = 2, X3D_MATERIAL_UNLIT = 3 };
 
 typedef uint32_t x3d_alpha_mode;
-enum { X3D_ALPHA_OPAQUE = 1, X3D_ALPHA_MASK = 2, X3D_ALPHA_BLEND = 3 };
+/* Appearance.alphaMode. With AUTO, the X3D default, the host picks: X3D 3
+ * rendering blends when transparency is above 0 and draws opaque otherwise.
+ * OPAQUE ignores alpha and MASK discards below alpha_cutoff, whatever the
+ * transparency. */
+enum { X3D_ALPHA_OPAQUE = 1, X3D_ALPHA_MASK = 2, X3D_ALPHA_BLEND = 3, X3D_ALPHA_AUTO = 4 };
 
 /* Fields outside the selected model keep their X3D defaults. */
 typedef struct x3d_material_data {

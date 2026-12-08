@@ -177,12 +177,12 @@ TEST_CASE("texture extract: apply transform to mesh") {
 }
 
 // 2b. §18.4.10 application order on a non-trivial transform
-// The normative matrix Tc' = C⁻¹ · S · R · C · T · Tc applies, right-to-left,
-// translate → pivot → rotate → scale → un-pivot (rotation before scaling). A
-// rotation about a non-zero center plus a non-uniform scale makes the two orders
-// (rotate-then-scale vs scale-then-rotate) disagree. The
-// expected values below are the hand-expanded matrix result and differ from the
-// scale-then-rotate order's (-0.1, 0.2), so this test pins the order.
+// The matrix Tc' = −C · S · R · C · T · Tc applies, right to left: translate,
+// add center, rotate, scale, subtract center. A rotation with a non-zero center
+// plus a non-uniform scale makes rotate-then-scale and scale-then-rotate
+// disagree: the expected values are the hand-expanded matrix result,
+// (0.25, 0.5) → T (0.35, 0.7) → C (0.85, 1.2) → R (−1.2, 0.85) → S (−2.4, 2.55)
+// → −C (−2.9, 2.05); scale-then-rotate gives (−4.1, 1.2).
 TEST_CASE("texture extract: texture transform order") {
   TextureTransform2DParams p;
   p.centerS = 0.5f;
@@ -194,20 +194,26 @@ TEST_CASE("texture extract: texture transform order") {
   p.translationT = 0.2f;
 
   const std::array<float, 2> r = applyTextureTransform(0.25f, 0.5f, p);
-  CHECK((feq(r[0], 0.1f)));
-  CHECK((feq(r[1], 0.05f)));
+  CHECK((feq(r[0], -2.9f)));
+  CHECK((feq(r[1], 2.05f)));
 
-  // A rotation-only transform about a non-zero center must move a point
-  // off-center along the rotated pivot arm (this is the geometry the pivot
-  // convention must preserve): (1.0,0.5) is +0.5 along S from center (0.5,0.5),
-  // so a +90° CCW rotation lands it at (0.5,1.0).
+  // The matrix leaves the point −center in place, and turns every other point
+  // about it: with center (0.5, 0.5) a quarter turn keeps (−0.5, −0.5) and
+  // takes (1.0, 0.5), which is (1.5, 1.0) from that point, to (−1.5, 1.0).
   {
     TextureTransform2DParams rp;
     rp.centerS = 0.5f;
     rp.centerT = 0.5f;
     rp.rotation = 3.14159265358979323846f * 0.5f;
+    rp.scaleS = 4.0f;
+    rp.scaleT = 0.25f;
+    const std::array<float, 2> fixed = applyTextureTransform(-0.5f, -0.5f, rp);
+    CHECK((feq(fixed[0], -0.5f)));
+    CHECK((feq(fixed[1], -0.5f)));
+    rp.scaleS = 1.0f;
+    rp.scaleT = 1.0f;
     const std::array<float, 2> q = applyTextureTransform(1.0f, 0.5f, rp);
-    CHECK((feq(q[0], 0.5f)));
+    CHECK((feq(q[0], -1.5f)));
     CHECK((feq(q[1], 1.0f)));
   }
 

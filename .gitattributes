@@ -13,3 +13,7 @@ tests/fixtures/**         linguist-generated
 
 # Rendered gallery images (build output, not source)
 docs/images/**            linguist-generated
+
+# Every branch adds its entry at the top of [Unreleased]; keep both sides on a local merge.
+# (GitHub's merge button ignores merge drivers; `git merge main` honours this one.)
+CHANGELOG.md              merge=union

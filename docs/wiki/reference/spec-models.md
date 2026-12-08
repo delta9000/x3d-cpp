@@ -42,7 +42,9 @@ per-corner values a host receives for one geometry node.
 | `tests/spec_models/nurbs.py` | Clause 27 interpolator models, with the knot and basis arithmetic they share |
 | `tests/spec_models/geometry.py` | Mesh predictions, the mesh comparison and its self-check |
 | `tests/spec_models/rendering.py` | Clause 11 triangle, line and point set models |
-| `tests/spec_models/geometry3d.py` | The clause 13 IndexedFaceSet model, with the solids its faces come from |
+| `tests/spec_models/geometry3d.py` | The clause 13 models (IndexedFaceSet, ElevationGrid, Extrusion, Box, Cone, Cylinder, Sphere), with the solids, spines and SCP arithmetic they use |
+| `tests/spec_models/geometry2d.py` | The clause 14 models |
+| `tests/spec_models/cad.py` | The clause 32 quad set models |
 | `tests/spec_models/keys.py` | Clause 21 models |
 | `tests/spec_models/envsensors.py` | Clause 22 models |
 | `tests/spec_models/binding.py` | Binding stack models, §7.2.2 |
@@ -65,6 +67,7 @@ per-corner values a host receives for one geometry node.
 | `spec_oracle.py run ... --models A,B --seeds N --first S --batch K` | The chosen models, `N` seeds from seed `S`, `K` cases per seed | Yes |
 | `spec_oracle.py run ... --requires physics` | Only the models that need that runner backend; fails if the runner lacks it | Yes |
 | `spec_oracle.py run --renderer BIN --jobs J` | Renders `J` seeds of pixel cases at a time (default: the processor count, at most 8); the result does not depend on `J` | Yes |
+| `spec_oracle.py run --renderer BIN --tolerance STEPS` | Compares pixels at `STEPS` 8-bit steps in place of 1.02, for a renderer with fixed-point stages (see [Pixel models](#pixel-models)); also on `selfcheck` | Yes |
 | `spec_oracle.py run ... --report FILE` | Also writes the per-rule counts as JSON | Yes |
 | `spec_oracle.py run ... --repro DIR` | Also writes the shrunk scene (and scenario) of each difference | Yes |
 | `spec_oracle.py selfcheck --runner BIN` / `--renderer BIN` | Falsifies each rule's predictions and fails if the comparison still passes | Yes |
@@ -78,7 +81,7 @@ them as `x3d_spec_models` and `x3d_spec_models_selfcheck`. `mise run cpuraster`
 builds the CPU rasterizer and runs the pixel models as
 `x3d_cpuraster_spec_pixels` and `x3d_cpuraster_spec_pixels_selfcheck`.
 `scripts/validate-examples.sh` runs both, and the pixel models against the GL
-renderer as `x3d_poc_spec_pixels_gl`.
+renderer as `x3d_poc_spec_pixels_gl` and `x3d_poc_spec_texture_pixels_gl`.
 
 A model whose `requires` names a backend the runner was built without
 (`physics`, `scriptEngine`) is skipped: the run prints `skip <Model>: <reason>`
@@ -187,6 +190,9 @@ one tick with `at 0 mesh`, and the runner dumps every item's streams
 | Triangles | Matched by their sorted corner positions and their facing: the parity of the corner order, flipped when the mesh reports `ccw` FALSE. Triangle order and vertex sharing are the host interface's choice, so neither is compared |
 | A missing or extra triangle | A difference under the node's `triangles` rule. A triangle with coincident or collinear corners is a `may`: it can be dropped |
 | Polygons | The observed triangles whose corners are all corners of one predicted polygon must face its front, and their directed edges, after interior edges cancel in pairs, must be the polygon's boundary once each: then every point of the polygon is covered once, whatever triangulation the runtime chose. A sliver on collinear corners covers nothing and its values are not compared |
+| Computed positions | A model whose vertices the runtime computes (Extrusion) sets `position_tol`: an observed position within it of a predicted one is taken as that one. Predicted vertices closer than 0.01 apart leave the case open |
+| Surfaces | For Cone, Cylinder, Sphere, Disk2D and ArcClose2D, whose tessellation the clause leaves to the browser, the model names the parts of the surface instead of triangles. Every observed triangle must have its corners on one part and face its outside; each part's triangles must cover it once, so their edges pair up in opposite directions except along the part's rim; a part that exists must be drawn. Each corner's values are predicted from its position |
+| Curves | For Arc2D, Circle2D and a Disk2D drawn as a circle, the model names the curve instead of segments. Every observed segment must join two points of it, none twice; ordered by their place along the curve, the vertices must be joined each to the next (and round, for a closed curve), and an open curve's vertices must include both ends |
 | Per-corner values | Normal, colour and texture coordinate at each corner of a matched triangle, under the rule that decided each |
 | Mesh values | `solid`, and the absence of a colour stream when the node has no color node |
 
@@ -203,10 +209,20 @@ any program that takes `scene.x3d -o out.ppm -w 64 -H 64` and writes a binary
 PPM. The [CPU rasterizer](examples/cpu-raster.md) is the reference renderer
 ([ADR-0027](../explanation/decisions/0027-reference-lighting-evaluator.md)) and
 the gate runs against it. The [GL renderer](examples/poc-renderer.md) is
-checked with the same cases under software GL and gives the same counts.
+checked with the same cases under software GL and gives the same counts:
+LitFace at the same tolerance, TexturedFace with `--tolerance 1.52`.
+
+A pixel differs when it is more than 1.02 8-bit steps from the predicted
+colour: the rounding to 8 bits plus single-precision arithmetic. `--tolerance
+STEPS` widens that for a renderer with a fixed-point stage, such as a GL
+driver that filters 8-bit textures or blends in an 8-bit framebuffer, which
+rounds once more; it accepts 1.02 up to, not including, the 2.5 steps a
+falsified rule must move a pixel to be credited. A run at another tolerance
+says so in its summary line.
 
 ```text
 ok   LitFace: 11250 pixels checked (1369 under a stated reading), 707 left open by the clause, 0 of 500 cases differ
+ok   TexturedFace: 9041 pixels checked (1986 under a stated reading), 4920 left open by the clause, 0 of 500 cases differ
 ```
 
 | Step | Rule |
@@ -257,6 +273,46 @@ Transform of their own.
 | No predicted colour | A pixel within a pixel and a half of the face's edge; a fragment at a light's radius, at `cutOffAngle` or at the fog range; the sky and a culled face while fog is on (§24.2.2.2 fogs objects); a specular term of 0 to the power 0 |
 | Not generated | Textures, PhysicalMaterial, transparency, shadows, curved or many-faced geometry, colours and normals that vary across a face, non-uniform scale, OrthoViewpoint and non-square views, LocalFog, FogCoordinate, TextureProjector, EnvironmentLight |
 
+### TexturedFace
+
+One textured rectangle in a Transform, lit by at most one DirectionalLight.
+The image is a PixelTexture of one to four components, up to 8 pixels a side,
+in `Appearance.texture`, in `Material.diffuseTexture` or
+`UnlitMaterial.emissiveTexture`, or in both. A Material may also carry
+emissive, specular, ambient, shininess and occlusion textures. The scene
+varies TextureProperties (boundary modes, filters, border colour), `repeatS`
+and `repeatT`, a TextureCoordinate node with and without `texCoordIndex` or
+the default coordinates, a TextureTransform, Color and ColorRGBA nodes,
+`transparency`, `alphaMode` and `alphaCutoff`.
+
+| Rules | Clauses | Decide |
+|---|---|---|
+| `image-rows`, `image-bytes`, `image-intensity`, `opaque-without-alpha` | §5.3.6, §17.2.2.2 | How an SFImage's numbers become colours and alpha |
+| `texel-grid`, `nearest`, `filter-regime` | §18.2.3, §18.4.9 | Which texture pixel a coordinate reads, and which filter applies |
+| `repeat`, `clamp`, `mirror`, `properties-override`, `defaults` | §18.2.3, §18.4.6, §18.4.9 | Coordinates outside 0 to 1 |
+| `texcoord`, `texcoord-index`, `perspective`, `default-longest`, `default-ratio`, `default-tie` | §13.3.6, §18.2.3, §18.4.7 | The coordinate at a point of the face |
+| `transform`, `transform-order`, `transform-sense`, `transform-all` | §12.2.4.2, §18.4.10 | TextureTransform |
+| `modulate`, `texture-alpha`, `vertex-colour`, `vertex-alpha`, `transparency` | §17.2.2.3, §17.2.2.5 | The colour and alpha the texture multiplies |
+| `appearance-texture`, `material-texture`, `material-texture-first` | §12.2.5, §17.2.2.5 | Which texture is mixed into the colour |
+| `emissive-texture`, `specular-texture`, `ambient-texture`, `shininess-texture`, `occlusion` | §17.2.2.3, §17.2.2.5 | The other textures of a Material |
+| `opaque`, `mask`, `mask-cutoff`, `blend` | §12.4.2 | What `alphaMode` does with the alpha |
+
+| Reading | Taken |
+|---|---|
+| `transform-centre` | The matrix `Tc' = −C × S × R × C × T × Tc` is taken as written, so `−center` is the point rotation and scale leave in place; the prose says "about the centre point" (finding `TEX-TRANSFORM-CENTRE`) |
+| `transform-scale-last` | The matrix and the numbered list scale after rotating; one sentence of the prose rotates after the scale |
+| `ambient-textured` | The ambient parameter uses the diffuse parameter, which carries the diffuse texture; §12.4.5 words it with `diffuseColor` |
+| `average-bilinear` | AVG_PIXEL weights the four closest texture pixels bilinearly; the table says only a weighted average |
+| `clamp-edge` | With `repeatS` or `repeatT` FALSE and no TextureProperties, an average past the edge shows the edge pixel |
+| `clamp-border` | Under CLAMP an average reaches half a pixel past the edge and reads `borderColor` there; only CLAMP_TO_EDGE is said never to sample a border texel |
+| `boundary` | CLAMP_TO_BOUNDARY reads `borderColor` beyond the image |
+| `auto-blend` | `alphaMode` AUTO with `transparency` above 0 and no alpha from a texture or a ColorRGBA node is BLEND, the X3D 3 rendering the clause names |
+
+| Left open or not modelled | |
+|---|---|
+| No predicted colour | A filter the scene does not name, or DEFAULT, FASTEST or NICEST, unless the nearest pixel and the average of its neighbours agree and the texture is clearly enlarged; a texture neither clearly enlarged nor clearly reduced under two different filters; a nearest sample within 0.05 screen pixels of a texture pixel's edge; `alphaMode` AUTO with alpha from a texture, a border colour or a ColorRGBA node; a MASK alpha at the cutoff; a blended colour above 1; a pixel near the face's edge |
+| Not generated | ImageTexture and MovieTexture, mipmap filters and `generateMipMaps`, anisotropy, `borderWidth`, MultiTexture and MultiTextureCoordinate, `xxxTextureMapping` names, TextureCoordinateGenerator, normal textures, PhysicalMaterial, texture colour spaces, 3D and cube map textures, more than one face |
+
 ## Models
 
 | Module | Nodes | Clauses |
@@ -266,6 +322,8 @@ Transform of their own.
 | `interpolation.py` | EaseInEaseOut | §19.4.4 |
 | `event_utilities.py` | BooleanFilter, BooleanToggle, BooleanTrigger, IntegerTrigger, TimeTrigger, BooleanSequencer, IntegerSequencer | §30.2.4, §30.3.1, §30.4 |
 | `time.py` | TimeSensor | §8.2.4, §8.4.1 |
+| `timepause.py` | TimeSensorPause: a TimeSensor, looping or not, paused and resumed by `set_pauseTime` and `set_resumeTime` to times now, ahead or past | §8.2.4.2, §8.2.4.4, §8.4.1 |
+| `picking.py` | LinePickSensor (GEOMETRY): one segment in a moved, turned and scaled Transform, three Box targets, sortOrder CLOSEST, ALL and ALL_SORTED, targets and segment moved at run time | §38.2.2, §38.2.3, §38.3.2, §38.4.1 |
 | `pointing.py` | TouchSensor, beside a Box in nested Transforms, with an unsensed Box that can block the bearing | §20.2, §20.4.4, §13.3.1 |
 | `pointing.py` | PlaneSensor, CylinderSensor, SphereSensor, in the same scenes | §20.2.2, §20.4.1, §20.4.2, §20.4.3 |
 | `keys.py` | KeySensor, StringSensor, each beside a disabled sensor of each type, so enabling hands the keyboard over | §21.2, §21.4.1, §21.4.2 |
@@ -283,9 +341,17 @@ Transform of their own.
 | `navigation.py` | LodLevels: LOD `level_changed` for viewer poses in a moved, turned and scaled Transform, with fewer or more levels than ranges. FlyNavigation: travel by `nav-move` and `nav-key` under a NavigationInfo's type list and speed, from a Viewpoint in a moved, turned and scaled Transform, read from a ProximitySensor around the world. CollisionEvents: Collision `isActive` and `collideTime` as FLY carries the avatar into a box ahead, with the avatar colliding at load, nested, disabled and proxy Collision nodes, a box outside any Collision in the way, and a box it passes beside. ViewpointTransition: the path a ProximitySensor sees when a second Viewpoint is bound, under each `transitionType` (with unknown and empty lists) and `transitionTime`, `jump` TRUE and FALSE, `transitionComplete`, and the `enterTime` of a jump into a small sensor | §22.4.1, §23.3.1, §23.4.2, §23.4.3, §23.4.4 |
 | `core.py` | MetadataBoolean, MetadataDouble, MetadataFloat, MetadataInteger: `value` in a MetadataSet on a WorldInfo, set directly and by a ROUTE | §4.4.2.2, §7.2.4.3 |
 | `geospatial.py` | GeoPositionInterpolator in GD (either axis order, longitudes in -180..180 or 0..360), UTM (either order, both hemispheres), GC and WM frames, on all 23 ellipsoids, with and without a GeoOrigin in another frame: `geovalue_changed` and `value_changed` | §19.2.2, §19.3.1, §25.2.2 to §25.2.5, §25.3.6, §25.3.7 |
+| `followers.py` | ScalarDamper, PositionDamper, PositionDamper2D, ColorDamper with `order` 0 to 5, inputs to `set_destination`, `set_value`, `tau` and `tolerance` | §39.2, §39.3.2, §39.3.3 |
+| `followers.py` | ScalarChaser, PositionChaser, PositionChaser2D, ColorChaser with `duration` 0.25 to 1, overlapping `set_destination` events and `set_value` | §39.3.1, §39.3.3 |
 | `grouping.py` | SwitchChoice: which of three children a Switch traverses, seen through a TouchSensor on each child's box as the pointer visits one box at a time, as `whichChoice` changes between choices, -1 and values past the last child; a BooleanToggle under one child shows events still flow. BillboardFacing: where a Billboard about the Y axis, the X axis, a tilted axis or 0 0 0 turns a box beside its origin, found by pointing from the viewer at it and at its unturned place, before and after binding a second viewpoint elsewhere | §4.4.2.2, §10.4.3, §20.4.4, §23.4.1 |
 | `physics.py` | RigidBody (one body in its own collection: gravity, forces, torques, damping, fixed and enabled at run time, velocity and pose writes) | §37.2.2.1, §37.4.10, §37.4.11 |
 | `physics.py` | BallJoint, SingleAxisHingeJoint, SliderJoint, DoubleAxisHingeJoint, UniversalJoint, MotorJoint, between a fixed body 1 and a free body 2 with no gravity; hinge and slider stops, motors, `forceOutput` | §37.2.4, §37.2.5.1, §37.3.3, §37.4.1, §37.4.6 to §37.4.9, §37.4.12 to §37.4.14 |
+| `geometry3d.py` | Box, of random size | §13.3.1 |
+| `geometry3d.py` | Cone, Cylinder and Sphere, of random sizes, with each part on or off | §13.3.2, §13.3.3, §13.3.7 |
+| `geometry3d.py` | Extrusion: open, closed and concave crossSections in both directions; straight, bent, closed and doubled spines; one, per-point or surplus scale and orientation values; caps, ccw, convex, creaseAngle | §11.2.3, §13.3.5 |
+| `geometry2d.py` | Arc2D, Circle2D, Disk2D, ArcClose2D (PIE and CHORD), on radii from 0.5 to 3 and angles on a pi/8 grid in [-2pi, 2pi], equal or 2pi or more apart included | §14.2.1, §14.3.1 to §14.3.4 |
+| `geometry2d.py` | Polyline2D, Polypoint2D, Rectangle2D, TriangleSet2D, with clockwise and degenerate triangles and surplus vertices | §14.2.1, §14.3.5 to §14.3.8 |
+| `cad.py` | QuadSet, IndexedQuadSet, on boxes, prism bands, folded strips and concave darts turned by axis permutations, with quads drawn twice or collapsed and short remainders | §11.2.3, §32.4.5, §32.4.6 |
 | `networking.py` | InlineLoad: an Inline loading one of two files beside the scene, each exporting an IntegerTrigger that the main scene imports from inside a Group and routes through; `load` and `url` changes (the same url again included) and an integerKey set on the imported node show which file is loaded and whether a reload read it afresh. LoadSensorWatch: two Inlines, one LoadSensor on each and one on both, under `load` changes and `url` changes to files that exist and one that does not | §4.4.2.2, §9.2.5, §9.2.6, §9.4.2, §9.4.3, §30.4.6 |
 
 ### Readings
@@ -329,7 +395,7 @@ Transform of their own.
 | NURBS interpolators | `default-knots` | A missing or wrong-length knot vector is the clamped uniform vector on [0,1] or the unclamped one i/(n+order-1) (finding `NURBS-DEFAULT-KNOTS`) |
 | NURBS interpolators | `clamp` | A fraction outside the knot domain evaluates at the nearer end (finding `NURBS-FRACTION-OUTSIDE-DOMAIN`) |
 | NurbsOrientationInterpolator | `tangent` | The rotation turns +Z onto the unit tangent; the roll about it is not compared (finding `NURBS-ORIENT-AXIS`) |
-| Triangle sets | `smooth-normal` | "The average of the normals" of the triangles sharing a vertex is the normalized mean of their unit normals, or the area- or angle-weighted mean |
+| Triangle sets | `smooth-normal` | The average of the normals of the triangles sharing a vertex is the normalized mean of their unit normals, or the area- or angle-weighted mean |
 | Triangle sets | `default-texcoord` | Texture coordinates default as §13.3.6 gives for IndexedFaceSet, over the bounding box of the coordinates the triangles use or of all of them |
 | Line and point sets | `normal-node` | A Normal node's vectors are chosen as the coordinates are: by coordIndex for IndexedLineSet, in order for LineSet and PointSet |
 | IndexedFaceSet | `face-normal` | With `normalPerVertex` FALSE and no normal node, each face keeps its own normal: §11.3.2's per-face rule holds for generated normals and `creaseAngle` smooths per-vertex normals only (finding `GENERATED-NORMALS-PER-FACE`) |
@@ -367,6 +433,24 @@ Transform of their own.
 | GeoPositionInterpolator | `initial` | Read before any input, `geovalue_changed` is `keyValue[0]` and `value_changed` its local coordinate |
 | GeoPositionInterpolator | `local-wm` | Web Mercator is the spherical pseudo-Mercator of EPSG:3857 on the WGS84 semi-major axis |
 | GeoPositionInterpolator | `ellipsoid` | A coordinate on another ellipsoid converts to geocentric with that ellipsoid's shape, with no datum shift |
+| Dampers | `step` | A destination received in a timestamp applies from the next step (§39.2: the output follows events received at earlier times); `tau` and `tolerance` received in it apply to its own step (finding `FOL-DAMPER-ONE-STEP`) |
+| Dampers | `load-step` | The initial transition takes its first step one frame after initialization |
+| Dampers | `end-vector` | A vector or colour filter's difference is the length of the difference vector |
+| Dampers | `init-within` | Initial values already within tolerance send the destination at the first frame, after the `isActive` TRUE of initialization |
+| Dampers | `set-value-restart` | A `set_value` away from the destination starts a transition back to it: `isActive` TRUE at once when idle, at the next frame when it stopped a transition (finding `FOL-10`) |
+| Chasers | `step` | Each event keeps the time of the timestamp it was received in: no time slots, so `D` is `duration` (finding `FOL-CHASER-AFTER-INPUTS`) |
+| Chasers | `start-value` | The tick of an event that starts a transition may send the unchanged output |
+| Chasers | `set-value-restart` | As for dampers |
+| TimeSensorPause | `pause-tick` | The tick that pauses may send the outputs for its own time, the values the clock freezes at |
+| TimeSensorPause | `resume` | Resuming sends `isPaused` FALSE; a paused sensor stays paused until the resume condition holds, even when the pause condition no longer does |
+| TimeSensorPause | `end` | A non-looping sensor ends when its clock, without paused spans, reaches the end of the cycle; the final `time` is the wall time of that moment |
+| TimeSensorPause | `elapsed` | As for TimeSensor, less the time spent paused |
+| LinePickSensor | `next-frame` | The tick after the scene changes reports it; the scene as read is reported at the first tick |
+| LinePickSensor | `point` | Every face crossing of a picked box is a picked point, so a box the segment passes through gives two |
+| LinePickSensor | `normal` | Each crossing's normal is the outward normal of its face |
+| LinePickSensor | `closest` | CLOSEST is the box whose first crossing is nearest the segment's first vertex, with all its crossings |
+| LinePickSensor | `all`, `sorted` | Each box's crossings are listed together, nearest first, so `pickedPoint` follows `pickedGeometry`; ALL_SORTED orders the boxes by their first crossing, so the points of overlapping boxes are not in one distance order |
+| LinePickSensor | `clear` | With nothing picked, `pickedPoint` and `pickedNormal` are sent empty |
 | RigidBody | `derived-inertia` | An inertia left at the identity default turns the body as its massDensityModel would (finding `CONF-RBP-IDENTITY-INERTIA`) |
 | RigidBody | `velocity` | A `linearVelocity` given with no forces is where the motion starts; gravity still changes it |
 | RigidBody | `damp` | With `autoDamp` TRUE a force of -linearDampingFactor v and a torque of -angularDampingFactor w act on the body |
@@ -374,6 +458,17 @@ Transform of their own.
 | Joints | `local` | Body anchor points and axes are given in each body's frame, now or at the start (§37.2.5.1) |
 | Hinge joints | `sign` | Angles count from the initial pose; either turning sense is accepted for an angle and its rate together |
 | SliderJoint | `separation` | `separation` counts from the initial pose, positive apart |
+| Cone, Cylinder, Sphere | `side-normal`, `sphere-normal` | A generated normal is the surface's exact normal at the vertex: the node stands for an exact surface, drawn smooth |
+| Cone, Cylinder, Sphere | `side-texcoord`, `sphere-texcoord` | T runs from 0 at the bottom to 1 at the top in proportion to height (for the sphere, or to latitude angle) |
+| Extrusion | `side-texcoord` | u and v run in proportion to length along the crossSection and the spine, or to the point's index; where corners of a face coincide, the vertex may carry either corner's value |
+| Extrusion | `cap-texcoord` | The cap texture, scaled and moved onto the crossSection, puts its minimum X and Z at 0 |
+| Extrusion | `crease-normal` | Side faces sharing a vertex position are adjacent, the seam of a closed crossSection or spine included; a cap within `creaseAngle` may join the average or not |
+| Extrusion | `sides-nonplanar` | A non-planar side quad, which §13.2.2 leaves undefined, is two triangles on its corners split along either diagonal; its normals are open |
+| Geometry2D faces | `front-normal` | A face's normal is +Z, its front side (14.2.1 says which side is the front, not what the normal is) |
+| Geometry2D faces | `face-texcoord` | An image upright seen from +Z fills the shape: Rectangle2D's rectangle; Disk2D's square round its outer circle; ArcClose2D's square round the whole circle or its bounding box; TriangleSet2D's vertices' bounding box, stretched or scaled by its longer side (finding `G2D-ARC-TEXTURE-BOX`) |
+| Arc2D | `arc-full` | Angles 2pi or more apart give the whole circle, as 14.3.2 says for ArcClose2D (finding `G2D-ARC-FULL-TURN`) |
+| QuadSet, IndexedQuadSet | `default-texcoord` | Without texCoord, texture coordinates are generated as 13.3.6 does for IndexedFaceSet, over the box of the coordinates the quads use or of all of them |
+| IndexedQuadSet | `smooth-normal` | The average over the quads sharing a vertex counts each quad once and is the mean of unit normals, or the area- or angle-weighted mean (finding `CAD-QUAD-NORMALS`) |
 
 ### Not modelled
 
@@ -385,7 +480,7 @@ Transform of their own.
 | NormalInterpolator | Key normals more than about 143 degrees apart |
 | EaseInEaseOut | Fractions outside the key range; fewer than two keys |
 | Sequencers | The first fraction in the first interval; a fraction after `next` or `previous` that selects the same value |
-| TimeSensor | `pauseTime` and `resumeTime`; `cycleInterval` changed while active; a `startTime` whose run is over when it is set; two inputs in one tick; the X3D 4.1 cycle outputs |
+| TimeSensor | `pauseTime` and `resumeTime` (in TimeSensorPause); `cycleInterval` changed while active; a `startTime` whose run is over when it is set; two inputs in one tick; the X3D 4.1 cycle outputs |
 | Pointing sensors | Whether disabling a sensor under the pointer sends `isOver` FALSE; the over state of a sensor enabled under a still pointer until it moves; an event to the sensor in the tick of a pointer change; rays within 0.2% of a box edge; two presses or releases in one tick; geometry other than Box; DEF/USE and tied sensors (in the scene suite) |
 | TouchSensor | What disabling an active TouchSensor sends |
 | Drag sensors | `trackPoint_changed` and the value at the press; a bearing that leaves the virtual geometry, grazes a sphere or cylinder within 5% of its radius, or lies within about 11 degrees of the tracking plane; whether `set_enabled` FALSE applies `autoOffset` |
@@ -402,6 +497,10 @@ Transform of their own.
 | NurbsSurfaceInterpolator | `normal_changed` on a C0 knot line or where dS/du x dS/dv vanishes; `uDimension` x `vDimension` other than the number of control points |
 | IndexedFaceSet | Faces with fewer than three distinct vertices, indices out of range, concave faces under `convex` TRUE, faces sharing three vertices; index lists without the -1 markers of `coordIndex` and short attribute lists; authored normals facing against the face; a vertex whose faces `creaseAngle` does not split into groups within it of each other and beyond it of the rest, or where two faces meet within 0.001 rad of it; non-planar and self-intersecting faces (never generated); `set_*Index` events |
 | ElevationGrid | Fewer heights than the grid needs, short colour, normal or texture coordinate lists, authored normals facing against ccw, vertices where `creaseAngle` does not split the faces cleanly in both readings; spacings of zero or less; `set_height`; GeoElevationGrid |
+| Box, Cone, Cylinder, Sphere | Sizes of zero or less; how finely curved parts are tessellated; normals and S at a cone's apex and a sphere's poles |
+| Extrusion | Between one and n scale or orientation values; spines whose SCP the clause leaves unsettled (a spine doubling back, a Z axis perpendicular to the previous one, a closed spine whose ends disagree or whose closing point is collinear); self-intersecting, concave under `convex` TRUE, or overlapping faces; normals of non-planar quads and of vertices on a straight edge of a face; `set_*` events |
+| Geometry2D | Radii and sizes of zero or less, innerRadius above outerRadius; how finely arcs and discs are tessellated; LineProperties, FillProperties and point size; set_ events on `point` and `vertices` |
+| QuadSet, IndexedQuadSet | Non-planar and self-intersecting quads; indices out of range; short colour, normal or texture coordinate lists; Normal nodes with normalPerVertex FALSE; attributes of a quad drawn twice or with a collapsed corner, and of a quad holding a collapsed quad's corners; `set_index`; attrib and fogCoord |
 | Line and point sets | Indices out of range, counts below two or past the coordinates, a polyline of one vertex where colours go per polyline, index lists without the -1 markers, short colour or normal lists; zero-length segments and the values of a segment drawn twice; texture coordinates, which these nodes have no field for; LineProperties and point size |
 | RigidBody | Time: each frame's interval or whole fixed steps that trail it (finding `CONF-RBP-STEP-CLOCK`); the velocity a fixed body reports; collisions, collidables and more than one body |
 | Joints | Outputs in the first frame and in the frames around a stop's impact; which outputs come when `forceOutput` changes; how a body leaves a stop under `constantForceMix` above 0 (40% of cases set it to 0); motor outputs of a joint at rest; gravity, contacts, joint `stop*Bounce` |
@@ -415,6 +514,10 @@ Transform of their own.
 | ViewpointTransition | ANIMATE (open: browser-specific); `transitionComplete` at load (open); when a small sensor is entered during a LINEAR transition (open); unbinding back (the un-jump); `retainUserOffsets`; transitions in a scaled frame; a bind during a transition |
 | Metadata | MetadataString and MetadataSet values; `name` and `reference` |
 | GeoPositionInterpolator | `value_changed` under `rotateYUp` (open: the heading about +Y is not given); elevations above the WGS84 geoid; key values across the antimeridian or a UTM zone edge; points more than 2.5 degrees from the zone's central meridian; a UNIT statement for angles; `geoSystem` strings the clause does not list |
+| Dampers | `tolerance` -1 (the browser chooses the end) and 0; a difference within 0.01% of the tolerance; `set_value` with `order` or `tau` 0; `set_destination` to the value already reached; `isActive` at a frame that ends one transition and starts another; whether the first frame of an initial transition sends `initialValue`; OrientationDamper, CoordinateDamper, TexCoordDamper2D |
+| Chasers | A destination equal to the one set (open: whether a zero transition starts or prolongs one); `duration` 0; OrientationChaser, CoordinateChaser, TexCoordChaser2D; more than 1024 overlapping events |
+| TimeSensorPause | Activation while the pause condition holds; a pause and a resume, an end of cycle and a pause, or a report and an input to the same field in one tick; `cycleTime` after a pause; `stopTime`, `enabled` and `cycleInterval` inputs |
+| LinePickSensor | Whether an unchanged result is sent again (open); a segment end inside a box or within 0.1% of a face, a crossing within 0.1% of an edge; coplanar segments (in the scene suite); `pickedGeometry` and `pickedTextureCoordinate`; sortOrder ANY; BOUNDS; `objectType`, `matchCriterion`, `enabled`; several segments; other targets and other pick sensors |
 | SwitchChoice | A choice changed while the pointer rests on a box (whether isOver follows before the pointer moves is not stated); nested Switch nodes; a child USEd twice; `addChildren` and `removeChildren` |
 | InlineLoad | An event in the tick of a `load` or `url` change (open, `change-tick`); urls with several entries; nested Inlines; `autoRefresh`; IMPORT of a node the file does not EXPORT (unit tests) |
 | LoadSensorWatch | When each event of a load comes within four ticks of its request (open, `in-flight`); whether a child that failed in an earlier load still counts as failed when another child loads (open, `stale-failure`); `timeOut`; `enabled`; children other than Inline; network loads that take time |

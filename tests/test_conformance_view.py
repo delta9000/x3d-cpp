@@ -334,17 +334,17 @@ def test_spec_model_coverage_maps_event_names_to_fields(tmp_path):
 def test_real_repo_lists_the_fields_under_a_spec_model():
     model = cv.build_model(REPO)
     nodes = {n["name"]: n for c in model["components"] for n in c["nodes"]}
-    assert nodes["TimeSensor"]["field_models"]["fraction_changed"] == ["TimeSensor"]
+    assert "TimeSensor" in nodes["TimeSensor"]["field_models"]["fraction_changed"]
     assert nodes["PointLight"]["field_models"]["attenuation"] == ["LitFace"]
     assert nodes["WorldInfo"]["field_models"] == {}
     for n in nodes.values():
         assert len(n["field_models"]) <= n["field_count"], n["name"]
     files = cv.render_outputs(REPO, model)
     sensor = files[cv.NODES_DIR / "Time" / "TimeSensor.md"]
-    assert "| [Spec models](../../spec-models.md) | TimeSensor, deciding " in sensor
+    assert "| [Spec models](../../spec-models.md) | TimeSensor, TimeSensorPause, deciding " in sensor
     assert "| `fraction_changed` | SFFloat | outputOnly |  |  | 3.0 |" in sensor
     row = next(line for line in sensor.splitlines() if line.startswith("| `fraction_changed`"))
-    assert row.split("|")[8].strip() == "TimeSensor"
+    assert row.split("|")[8].strip() == "TimeSensor, TimeSensorPause"
     assert "| [Spec models](../../spec-models.md) | None |" in files[cv.NODES_DIR / "Core" / "WorldInfo.md"]
     index = files[cv.NODES_DIR / "index.md"]
     modelled = sum(len(n["field_models"]) for n in nodes.values())
@@ -378,3 +378,10 @@ def test_support_covers_every_node():
     assert cv.classify_behaves(True, True, [{"status": "open", "kind": "deviation"}],
                                scenes=1) == "yes"
     assert cv.validate_finding(_finding(kind="interpretation")) == []
+
+
+def test_node_components_matches_the_model():
+    # scene_suite (run by CTest without x3d_cpp_gen) uses the light lookup.
+    model = cv.build_model(REPO)
+    assert cv.node_components(REPO) == {n["name"]: c["name"]
+                                        for c in model["components"] for n in c["nodes"]}

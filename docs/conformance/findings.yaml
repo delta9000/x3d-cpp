@@ -3,7 +3,7 @@
 # Edit ONLY this file to raise, update, or close a behavioral gap. The code FACTS
 # (exists / extracts / wired / component / profile) are auto-derived by
 # scripts/conformance_view.py; the JUDGMENTS (does it behave per ISO prose?
-# severity? status?) live here. After editing, run `mise run conformance`.
+# severity? status?) live here. After editing, run `mise run conformance-gate`.
 #
 # schema (per finding):
 #   id:         stable id (e.g. TDN-3, INTERP-01, CONF-SOUND)
@@ -1418,7 +1418,7 @@
   severity: minor
   status: closed
   summary: TextureTransform matrix application order divergence (translate/center/rotate/scale/−center) — UVs transformed incorrectly for non-trivial transforms.
-  note: "texture_extract_test.cpp: Texture transforms use the matrix order C·S·R·C⁻¹·T."
+  note: "texture_extract_test.cpp: Texture transforms translate, then rotate, then scale. TEX-TRANSFORM-CENTRE later replaced the centre this fix pivoted about."
 
 - id: TXF-2
   nodes: [TextureCoordinateGenerator, IndexedFaceSet, ElevationGrid]
@@ -1993,8 +1993,12 @@
   severity: minor
   status: closed
   kind: interpretation
-  summary: "2-distinct-point Extrusion spine fixes the SCP plane normal but leaves in-plane X/Z free; single distinct point has no SCP. Browsers diverge (X3DOM Harrier wings reversed)."
-  note: "mesh_builder_extrusion_scp_test.cpp: Degenerate spine frames use projected model axes and coincident-only spines emit no surface."
+  summary: "A wholly collinear Extrusion spine (every 2-point spine) has no Z axis from the general SCP rule; a single distinct point has no SCP. Browsers diverge (X3DOM Harrier wings reversed)."
+  note: >-
+    Revised 2026-12-08 (ADR-0031): §13.3.5.4.3 settles the in-plane axes as the rotation taking +Y to
+    the first segment, which the runtime now uses in place of projected model axes (they differ for
+    spines leaving the XY plane; finding EXT-COLLINEAR-SPINE-ROTATION). Coincident-only spines emit no
+    surface. Test: mesh_builder_extrusion_scp_test.cpp.
 
 - id: HANIM-DISP
   nodes: [HAnimDisplacer, HAnimSegment]
@@ -4199,6 +4203,58 @@
     equal to the destination starts nothing. Tests: follower_conformance_test.cpp set_value cases and the
     14 scenes under tests/scenes/Followers.
 
+- id: FOL-DAMPER-ONE-STEP
+  nodes: [ScalarDamper, PositionDamper, PositionDamper2D, ColorDamper, OrientationDamper, CoordinateDamper, TexCoordDamper2D]
+  interfaces: [X3DDamperNode]
+  component: Followers
+  clause: "39.2, 39.3.2, 39.3.3; 4.4.8.3"
+  severity: major
+  status: fixed
+  summary: "Dampers ran again in every extra pass of a tick, so the end test also ran on the output just stepped: transitions ended one frame early, and the step of a timestamp depended on whether an input came before or after the first pass."
+  note: >-
+    The tick re-runs System::update until the cascade settles. A damper that stepped in the first pass
+    ran again with dt 0, tested the end on its new output and snapped to the destination a frame early;
+    a set_value or set_destination that arrived after the first pass (any ROUTE or Script) saw a
+    different state than one in the host's batch; and a set_value that arrived after the step sent a
+    second value_changed in the timestamp, so ROUTEs received the step and not the value. DamperSystem
+    now steps once per timestamp in the new System::endTick, after the timestamp's inputs. The step
+    chases the destination held since the previous timestamp (39.2); tau and tolerance received in the
+    timestamp apply to it; set_value replaces the step; order 0 or tau 0 forwards in the handler. Found
+    by the ScalarDamper/PositionDamper/PositionDamper2D/ColorDamper spec models (tests/spec_models/
+    followers.py). Scenes: Followers/end-test-runs-once-per-frame, Followers/set-value-reaches-routes.
+
+- id: FOL-CHASER-AFTER-INPUTS
+  nodes: [ScalarChaser, PositionChaser, PositionChaser2D, ColorChaser, OrientationChaser, CoordinateChaser, TexCoordChaser2D]
+  interfaces: [X3DChaserNode]
+  component: Followers
+  clause: "39.3.1, 39.3.3; 4.4.8.3"
+  severity: major
+  status: fixed
+  summary: "A Chaser computed its output in the first system pass of a tick, before inputs that came by a ROUTE or Script, so an input in the frame a transition finished saw it already ended, and a set_value there left ROUTEs with the destination."
+  note: >-
+    In the frame where the last transition completed, the first pass ended it (value_changed the
+    destination, isActive FALSE); a set_destination arriving later in the timestamp then sent isActive
+    TRUE again, and a set_value sent its value as a second value_changed, which ROUTEs did not receive.
+    An event's time T_n was the previous tick's when it came in the host's batch and the current one
+    when it came by a ROUTE. ChaserSystem now gives every event of a timestamp that timestamp's time
+    (beginTick) and computes the output once in System::endTick, after the timestamp's inputs; a
+    set_value is the timestamp's output. Found by the ScalarChaser/PositionChaser/PositionChaser2D/
+    ColorChaser spec models (tests/spec_models/followers.py). Scene: Followers/chaser-set-value-at-its-end.
+
+- id: TIME-PAUSED-AT-START-FRACTION
+  nodes: [TimeSensor]
+  interfaces: [X3DTimeDependentNode]
+  component: Time
+  clause: "8.2.4.4, 8.4.1"
+  severity: minor
+  status: fixed
+  summary: "A TimeSensor paused in the tick it activated sent fraction_changed 1 on resume instead of 0."
+  note: >-
+    The end-of-cycle rule (a zero fractional part reads 1 once now > startTime) compared wall time, so a
+    clock frozen at startTime by a pause read as a completed cycle on resume. It now compares the sensor's
+    own time since startTime, without paused spans. Found by the TimeSensorPause spec model
+    (tests/spec_models/timepause.py). Scene: Time/paused-at-start-resumes-at-fraction-zero.
+
 - id: SCRIPT-OUTPUTONLY-FLOAT-REEMIT
   nodes: [Script]
   interfaces: [X3DScriptNode]
@@ -5120,6 +5176,156 @@
     uses a coordinate in one fan or strip only, so the average stays within it. Test:
     mesh_builder_triangle_sets_test.cpp.
 
+- id: PRIM-CAP-TEXTURE-UPRIGHT
+  nodes: [Cylinder, Cone]
+  component: Geometry3D
+  clause: "13.3.3"
+  severity: minor
+  status: fixed
+  kind: interpretation
+  fields: [Cylinder.top, Cylinder.bottom, Cone.bottom]
+  summary: "Cylinder and Cone cap textures were upside down: the top cap put t=1 at its +Z rim, the bottoms at their -Z rim."
+  note: >-
+    Found by the Cylinder and Cone spec models (tests/spec_models/geometry3d.py, rule cap-texcoord).
+    Seen from +Z with +Y up, tilting the cylinder's top toward +Z swings the top cap's +Z rim down,
+    so the cap reads upright with its -Z rim at t=1; tilting the top toward -Z shows the bottom (and
+    a cone's base) with its +Z rim up, so +Z is t=1 there. mesh_builder_texture_seams_test.cpp had
+    encoded the reverse and now checks this reading.
+- id: EXT-COLLINEAR-SPINE-ROTATION
+  nodes: [Extrusion]
+  component: Geometry3D
+  clause: "13.3.5.4.3"
+  severity: minor
+  status: fixed
+  fields: [Extrusion.spine]
+  summary: "A wholly collinear spine projected the model Z axis onto its SCPs; §13.3.5.4.3 gives every SCP as the rotation taking +Y to the first segment, so a spine along Z turned the cross-section 90 degrees."
+  note: >-
+    Found by the Extrusion spec model (tests/spec_models/geometry3d.py, rule spine-collinear). Test: mesh_builder_extrusion_scp_test.cpp.
+- id: EXT-ORIENTATION-IN-SCP
+  nodes: [Extrusion]
+  component: Geometry3D
+  clause: "13.3.5.3"
+  severity: minor
+  status: fixed
+  fields: [Extrusion.orientation]
+  summary: "An orientation value rotated the placed cross-section about the axis in the Extrusion's coordinate system; the clause rotates it relative to its SCP, so (0 1 0) twists about the spine at every point of a bent spine."
+  note: >-
+    Found by the Extrusion spec model (rule sides). The cross-section point is now scaled, rotated, then mapped through the SCP. Test: mesh_builder_extrusion_scp_test.cpp.
+- id: EXT-COINCIDENT-SPINE-SCP
+  nodes: [Extrusion]
+  component: Geometry3D
+  clause: "13.3.5.4.4"
+  severity: minor
+  status: fixed
+  fields: [Extrusion.spine]
+  summary: "Coincident consecutive spine points were not merged before the SCPs were computed, so their neighbours' Y and Z axes came from a zero-length segment; each coincident point now has the one SCP of the merged point."
+  note: >-
+    Found by the Extrusion spec model (rule spine-coincident). Test: mesh_builder_extrusion_scp_test.cpp.
+- id: EXT-CREASE-CAPS-AND-SEAMS
+  nodes: [Extrusion]
+  component: Geometry3D
+  clause: "13.3.5.6"
+  severity: minor
+  status: fixed
+  fields: [Extrusion.creaseAngle, Extrusion.crossSection]
+  summary: "creaseAngle smoothing averaged cap normals with the sides (caps share lattice vertices), left the seam of a closed crossSection faceted, counted a quad once per triangle at a corner, and averaged in the float-rounding normals of collinear slivers."
+  note: >-
+    Found by the Extrusion spec model (rules cap-normal, crease-normal). Caps keep their SCP-Y normal; side corners are keyed by position with a closed crossSection's last vertex as its first; a planar quad is one face; a triangle on (nearly) collinear corners gets a zero normal. Test: mesh_builder_extrusion_scp_test.cpp.
+- id: EXT-CONCAVE-QUAD-SPLIT
+  nodes: [Extrusion]
+  component: Geometry3D
+  clause: "11.2.3"
+  severity: minor
+  status: fixed
+  fields: [Extrusion.convex]
+  summary: "A side quad was always split along the same diagonal, so a concave quad (a twist between coincident spine points makes one) drew a triangle outside it facing the other way."
+  note: >-
+    Found by the Extrusion spec model (rule sides). The split whose worse triangle faces the quad's normal more is taken. Test: mesh_builder_extrusion_scp_test.cpp.
+- id: CAD-QUAD-CONCAVE-SPLIT
+  nodes: [QuadSet, IndexedQuadSet]
+  component: CADGeometry
+  clause: "32.4.5, 32.4.6"
+  severity: minor
+  status: fixed
+  fields: [QuadSet.coord, IndexedQuadSet.index]
+  summary: "A concave quadrilateral was always split from its first corner, so with the reflex corner second or fourth one triangle lay outside it, facing away."
+  note: >-
+    Found by the QuadSet and IndexedQuadSet spec models (rule quads). A quad is now split along the
+    diagonal whose worse triangle faces the quad's normal more, as Extrusion side quads are. Test:
+    mesh_builder_triangle_sets_test.cpp.
+- id: CAD-QUAD-NORMALS
+  nodes: [QuadSet, IndexedQuadSet]
+  component: CADGeometry
+  clause: "32.4.5, 32.4.6"
+  severity: minor
+  status: fixed
+  fields: [QuadSet.normalPerVertex, IndexedQuadSet.normalPerVertex]
+  summary: "An IndexedQuadSet averaged one normal per triangle a quad was split into, so a quad weighed twice at two of its corners; QuadSet averaged its generated normals although 32.4.6 keeps them per face."
+  note: >-
+    Found by the IndexedQuadSet spec model (rule smooth-normal) in 189 of 500 cases. Each quad now
+    counts once at a vertex, and QuadSet's generated normals stay per face for either normalPerVertex.
+    Test: mesh_builder_triangle_sets_test.cpp.
+- id: G2D-TRIANGLE-FRONT-Z
+  nodes: [TriangleSet2D]
+  component: Geometry2D
+  clause: "14.2.1"
+  severity: minor
+  status: fixed
+  fields: [TriangleSet2D.vertices]
+  summary: "A TriangleSet2D triangle listed clockwise kept its order, so it faced -Z while its normal said +Z, and solid TRUE culled it seen from +Z."
+  note: >-
+    Found by the TriangleSet2D spec model (rule front-z) in 391 of 500 cases. 14.2.1 puts every 2D
+    face's front on the +Z side; such triangles are now wound counter-clockwise. Test:
+    mesh_builder_geom2d_test.cpp.
+- id: G2D-ARC-FULL-TURN
+  nodes: [Arc2D, ArcClose2D]
+  component: Geometry2D
+  clause: "14.3.1, 14.3.2"
+  severity: minor
+  status: fixed
+  fields: [ArcClose2D.startAngle, ArcClose2D.endAngle, Arc2D.startAngle, Arc2D.endAngle]
+  summary: "ArcClose2D angles 2pi or more apart drew a wedge (a difference below -2pi was reduced modulo 2pi, and float angles authored exactly 2pi apart gave a sliver) instead of the whole disc."
+  note: >-
+    Found by the ArcClose2D and Arc2D spec models (rules full, arc-full). 14.3.2 gives the whole
+    circle for an absolute difference of 2pi or more; Arc2D, whose clause is silent, is read the
+    same way. The test allows 1e-5 rad of float noise. Test: mesh_builder_geom2d_test.cpp.
+- id: G2D-ARC-TEXTURE-BOX
+  nodes: [ArcClose2D]
+  component: Geometry2D
+  clause: "14.3.2"
+  severity: minor
+  status: fixed
+  kind: interpretation
+  fields: [ArcClose2D.closureType]
+  summary: "ArcClose2D texture coordinates spanned the chords' bounding box, so they moved with the chord count; a sweep a whole number of steps long could take one chord too many in float and miss a cardinal angle."
+  note: >-
+    Found by the ArcClose2D spec model (rule face-texcoord). 14.3.2 says only that the image is upright
+    seen from +Z; the model accepts the square round the whole circle or the shape's bounding box. The
+    runtime now spans the exact shape's box, as the bounds pass computes it.
+- id: IFS-EAR-CLIP-VERTEX-ON-DIAGONAL
+  nodes: [IndexedFaceSet, Extrusion]
+  component: Geometry3D
+  clause: "13.3.6"
+  severity: minor
+  status: fixed
+  summary: "A concave polygon whose reflex corner lay on a diagonal could be cut into an ear that covered that corner, leaving a last triangle facing away."
+  note: >-
+    Found by the IndexedFaceSet spec model (rule faces) in 1 of 7,500 cases. Projected in float, the
+    corner fell a few ulps outside the ear, which the containment test then accepted. Ear clipping now
+    projects in double and counts a vertex within 1e-6 of the polygon's extent from an ear's edge as
+    inside it. Test: extract_untrusted_input_test.cpp.
+- id: ELEV-DIMENSION-ONE
+  nodes: [ElevationGrid]
+  component: Geometry3D
+  clause: "13.3.4"
+  severity: minor
+  status: fixed
+  fields: [ElevationGrid.xDimension, ElevationGrid.zDimension]
+  summary: "An ElevationGrid one vertex deep drew quadrilaterals from surplus heights: a dimension of 1 was replaced by height count / other dimension."
+  note: >-
+    Found by the ElevationGrid spec model (rule triangles). The count is inferred only for a dimension
+    left at its default 0, which some conformance scenes rely on; 1 is a grid with no quadrilaterals.
+    Test: mesh_builder_elevationgrid_winding_test.cpp.
 - id: IFS-CREASE-POLYGON-ONCE
   nodes: [IndexedFaceSet]
   component: Geometry3D
@@ -5619,3 +5825,155 @@
     LoadSensorSystem restarts a child for a url change only while load is TRUE and reopens the sensor
     only when load goes TRUE; the Inline an unload puts back in the watch set waits as not started.
     Found by the LoadSensorWatch spec model. Test: inline_sharing_test.cpp.
+
+- id: TEX-APPEARANCE-TEXTURE-FALLBACK
+  nodes: [Appearance, Material, PhysicalMaterial, UnlitMaterial]
+  component: Shape
+  clause: "12.2.5"
+  severity: major
+  status: fixed
+  fields: [Appearance.texture, Material.diffuseTexture, PhysicalMaterial.baseTexture, UnlitMaterial.emissiveTexture]
+  summary: "Appearance.texture was dropped whenever the material carried any texture; it now stands in for a NULL diffuseTexture, baseTexture or emissiveTexture."
+  note: >-
+    12.2.5 uses Appearance.texture whenever Material.diffuseTexture, PhysicalMaterial.baseTexture or
+    UnlitMaterial.emissiveTexture is NULL. texturesOf surfaced it only when the material had no
+    texture at all, so a Material with an emissiveTexture, specularTexture, normalTexture or any
+    other slot lost the shape's texture. It now tests the one field the clause names and leaves the
+    other slots out of the decision. Tests: material_system_test.cpp texturesOf Appearance.texture
+    stands in for a NULL mixed texture; pixel model rules appearance-texture and
+    material-texture-first.
+
+- id: ALPHA-MODE-AUTO
+  nodes: [Appearance]
+  component: Shape
+  clause: "12.4.2"
+  severity: major
+  status: fixed
+  fields: [Appearance.alphaMode, Appearance.alphaCutoff]
+  summary: "alphaMode AUTO was reported as OPAQUE and hosts blended on transparency alone, so OPAQUE and MASK surfaces with transparency were blended; AUTO is now its own value."
+  note: >-
+    12.4.2: OPAQUE ignores alpha, MASK discards below alphaCutoff and draws the rest opaque, BLEND
+    mixes, and AUTO leaves the choice to the browser. MaterialDesc.alphaMode folded AUTO into
+    Opaque, and both example renderers and the glTF writer blended whenever transparency was above
+    0, whatever the mode said. AlphaMode::Auto is now the default value, MaterialDesc::blended()
+    gives the choice the three consumers share (BLEND, or AUTO with transparency above 0), a
+    backMaterial carries the Appearance's alphaMode and alphaCutoff, the C ABI reports
+    X3D_ALPHA_AUTO, and both renderers' unlit shaders apply the MASK discard their lit shaders had.
+    Tests: material_system_test.cpp alphaMode tokens and backMaterial alpha fields;
+    gltf_writer_test.cpp alphaMode follows the Appearance; c_api_feed_doctest.cpp alpha mode;
+    examples/cpu_raster/tests/material_shader_test.cpp unlit MASK; pixel model rules opaque, mask,
+    mask-cutoff and blend.
+
+- id: COLOR-RGBA-ALPHA
+  nodes: [Color, ColorRGBA, Material]
+  component: Rendering
+  clause: "17.2.2.3"
+  severity: major
+  status: fixed
+  fields: [ColorRGBA.color, Color.color, Material.transparency]
+  summary: "A consumer could not tell a ColorRGBA node's alpha from the filler 1 of a Color node, so one renderer path dropped ColorRGBA alpha and another dropped transparency under a Color node."
+  note: >-
+    17.2.2.3 applyColorPerVertex: a Color node replaces the colour and keeps the material's alpha,
+    a ColorRGBA node replaces both. MeshData.colors is RGBA for both, with alpha 1 for a Color
+    node. The CPU rasterizer's Phong shader kept the material alpha under a ColorRGBA node, its
+    unlit shader and the GL renderer's took alpha 1 from a Color node and lost transparency, and
+    the glTF writer multiplied a ColorRGBA alpha by 1 - transparency. MeshData::colorsHaveAlpha
+    (C ABI x3d_mesh_data.color_alpha) now says which node the colours came from; particle and splat
+    colours set it. Both renderers and the glTF writer follow it. Tests:
+    mesh_builder_attributes_test.cpp ColorRGBA carried vs Color promoted;
+    examples/cpu_raster/tests/material_shader_test.cpp per-vertex colour alpha;
+    gltf_writer_test.cpp; c_api_feed_doctest.cpp; pixel model rules vertex-colour and vertex-alpha.
+
+- id: RASTER-PHONG-OCCLUSION
+  nodes: [Material]
+  component: Shape
+  clause: "17.2.2.3, 17.2.2.5"
+  severity: minor
+  status: fixed
+  fields: [Material.occlusionTexture, Material.occlusionStrength]
+  summary: "The CPU rasterizer ignored Material.occlusionTexture; it now scales the summed light contributions by it."
+  note: >-
+    17.2.2.5 wraps the sum over the lights in occlusion(), which 17.2.2.3 defines as a mix between
+    the colour and the colour times the occlusionTexture's red, by occlusionStrength; the emissive
+    term stays outside it. The extractor surfaced the texture and the strength and the Phong shader
+    of the reference renderer read neither. Tests:
+    examples/cpu_raster/tests/material_shader_test.cpp Phong occlusion; pixel model rule occlusion.
+
+- id: RASTER-CLAMP-NEAREST-EDGE
+  nodes: [TextureProperties, PixelTexture, ImageTexture]
+  component: Texturing
+  clause: "18.2.3, 18.4.9"
+  severity: minor
+  status: fixed
+  fields: [TextureProperties.boundaryModeS, TextureProperties.boundaryModeT]
+  summary: "Under CLAMP with NEAREST_PIXEL the CPU rasterizer showed the border colour at coordinates of 1 and above; it now shows the last pixel."
+  note: >-
+    CLAMP holds a coordinate in 0..1 (Table 18.7) and 18.2.3 puts the image's last pixel at 1, so a
+    nearest sample at or past 1 reads that pixel. The sampler rounded the clamped location up to
+    the index one past the image and returned borderColor there, at both the magnification and the
+    minification filter. Tests: examples/cpu_raster/tests/texture_render_test.cpp CLAMP section;
+    pixel model rules clamp and nearest.
+
+- id: TEX-TRANSFORM-CENTRE
+  nodes: [TextureTransform]
+  component: Texturing
+  clause: "18.4.10"
+  severity: minor
+  status: closed
+  kind: interpretation
+  fields: [TextureTransform.center]
+  summary: "TextureTransform follows the clause's matrix as written, which leaves the point -center in place; the SDK had pivoted about +center."
+  note: >-
+    18.4.10 gives Tc' = -C x S x R x C x T x Tc: after the translation the coordinates move by
+    +center, rotate and scale about the origin, and move back by -center, so -center is the point
+    rotation and scale leave in place. The prose calls center the point "about which the rotation
+    and scale fields are applied", and one sentence rotates after the scale; the matrix and the
+    numbered list agree with each other against both sentences. TXF-1 had read the matrix with the
+    two centre translations exchanged. applyTextureTransform and makeTextureTransform3x3 now follow
+    the matrix, as texture3DMatrixOf already did for TextureTransform3D (33.4.7), so the 2D and 3D
+    nodes agree. Content that sets center to rotate a texture about that point of the image moves:
+    under the matrix it must give the negated point. Tests: texture_extract_test.cpp texture
+    transform order; pixel model rules transform-order, transform-sense and readings
+    transform-centre and transform-scale-last.
+
+- id: TEX-SAMPLING-READINGS
+  nodes: [TextureProperties, PixelTexture, ImageTexture, Appearance, Material]
+  component: Texturing
+  clause: "12.4.2, 17.2.2.5, 18.2.3, 18.4.9"
+  severity: low
+  status: closed
+  kind: interpretation
+  fields: [TextureProperties.minificationFilter, TextureProperties.magnificationFilter, TextureProperties.boundaryModeS, TextureProperties.borderColor, Appearance.alphaMode]
+  summary: "Readings the texture pixel model states where clause 18 and 12.4.2 do not give one colour."
+  note: >-
+    AVG_PIXEL is a bilinear average of the four closest texture pixels (the table says a weighted
+    average). With repeatS or repeatT FALSE and no TextureProperties node an average past the edge
+    shows the edge pixel. Under CLAMP an average reaches half a pixel past the edge and reads
+    borderColor there, and CLAMP_TO_BOUNDARY reads borderColor everywhere beyond the image; only
+    CLAMP_TO_EDGE is said never to sample a border texel. The ambient parameter of 17.2.2.5 uses
+    the diffuse parameter and so the diffuse texture, where 12.4.5 words it with diffuseColor.
+    alphaMode AUTO with transparency above 0 and no other source of alpha blends. The model leaves
+    a pixel unpredicted where the scene names no filter and the nearest pixel and the average
+    differ, and where AUTO meets alpha from a texture or a ColorRGBA node. Pixel model readings
+    average-bilinear, clamp-edge, clamp-border, boundary, ambient-textured and auto-blend
+    (tests/spec_models/texturing.py).
+
+- id: POC-TEXTURE-PIXELS
+  nodes: [TextureProperties, PixelTexture, Material]
+  component: Texturing
+  clause: "17.2.2.5, 18.2.3, 18.4.9"
+  severity: minor
+  status: fixed
+  fields: [TextureProperties.magnificationFilter, TextureProperties.minificationFilter, TextureProperties.boundaryModeS, TextureProperties.boundaryModeT, TextureProperties.borderColor, Material.shininessTexture, Material.ambientTexture, Material.occlusionTexture]
+  summary: "The GL example renderer filtered and wrapped every 2D texture one way and ignored a Material's ambient, shininess and occlusion textures."
+  note: >-
+    examples/poc_renderer uploaded 2D textures with linear filtering and REPEAT or clamp-to-edge
+    wrapping whatever the TextureProperties said, and lit.frag sampled no ambient, shininess or
+    occlusion texture; 32 of the texturing pixel model's first 100 scenes differed. Each 2D texture
+    now takes its boundary modes, border colour and filters from the extracted sampler (CLAMP
+    under an averaging filter holds the coordinate in [0, 1], uMapClamp in texgen.glsl), and
+    lit.frag applies the three textures as §17.2.2.3 gives them, each through its own mapping.
+    The renderer also honours AlphaMode::Auto through MaterialDesc::blended(), the MASK discard
+    in its unlit shader and MeshData::colorsHaveAlpha. Test: x3d_poc_spec_texture_pixels_gl, the
+    texturing model under software GL at 1.52 8-bit steps (the driver filters 8-bit textures and
+    blends in fixed point; the largest difference in 9,041 pixels is 1.25 steps).

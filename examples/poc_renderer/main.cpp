@@ -151,12 +151,20 @@ std::vector<Mat4> shadowLayers(const ex::LightDesc &L, const SFVec3f &center,
 // when the context has fewer than 23 fragment texture image units. Set once
 // the context exists.
 int gMaxStages = 8;
+// The material slots' texture mappings; stage i is mapping kSlotMappings + i
+// (texgen.glsl).
+constexpr int kSlotMappings = 7;
 constexpr int kVolumeUnit = 20;      // multitexture.glsl uStageVolume.
 constexpr int kEnvSpecularUnit = 21; // env.glsl uEnvSpecular0 (and 1 on 22).
 constexpr int kMaxEnvLights = 2;     // env.glsl
 // §34 cube maps of one draw (multitexture.glsl uCube0-3): four units, or only
 // the first when the context has fewer than 26 fragment texture image units.
 constexpr int kCubeUnits[4] = {12, 23, 24, 25};
+// lit.frag uAmbientTex and uShininessTex (§17.2.2.3). A context with fewer
+// than 28 fragment texture image units draws a Material without them.
+constexpr int kAmbientUnit = 26;
+constexpr int kShininessUnit = 27;
+bool gAmbientShininessUnits = true;
 int gMaxCubes = 4;
 
 // Texture unit of MultiTexture stage i (units 12-15 hold the cube and the
@@ -363,6 +371,7 @@ struct GpuMesh {
   bool solid = true;     // solid => back-face cullable; false => double-sided.
   bool hasNormals = false; // false => route to the unlit program.
   bool hasColors = false; // per-vertex Color present => overrides Material diffuse.
+  bool colorsHaveAlpha = false; // ColorRGBA: the colours' alpha replaces the material's.
   bool hasTexcoords = false; // Authored TextureCoordinate present => sampleable.
   bool hasTexcoords3 = false; // Authored TextureCoordinate3D/4D (aVolumeCoord).
   bool isGlyphMesh = false;  // Texcoords index the font atlas, not a material slot.
@@ -371,6 +380,13 @@ struct GpuMesh {
   // back-to-front transparency pass. Cheap to keep here (computed once on upload).
   SFVec3f localCentroid{0.0f, 0.0f, 0.0f};
 };
+
+// The shaders' uHasColors (§17.2.2.3): 0 no per-vertex colour, 1 a Color node
+// (replaces the material's colour, keeps its alpha), 2 a ColorRGBA node
+// (replaces the alpha too).
+static int vertexColorMode(const GpuMesh &g) {
+  return g.hasColors ? (g.colorsHaveAlpha ? 2 : 1) : 0;
+}
 
 GpuMesh uploadMesh(const ex::MeshData &m);
 
@@ -464,6 +480,7 @@ GpuMesh uploadMesh(const ex::MeshData &m) {
   g.solid = m.solid;
   g.hasNormals = m.hasNormals;
   g.hasColors = m.hasColors;
+  g.colorsHaveAlpha = m.hasColors && m.colorsHaveAlpha;
   g.hasTexcoords = !m.texcoords.empty();
   g.hasTexcoords3 = !m.texcoords3.empty();
   g.isGlyphMesh = m.isGlyphMesh;
@@ -763,25 +780,83 @@ std::map<std::string, std::string> resolveFontFaces() {
 // linearises the texels on sample (correct for BaseColor/Diffuse/Emissive).
 // srgb=false → GL_RGBA (data textures: Normal, MetallicRoughness, Occlusion,
 // Specular — stored in linear space already; must not be decoded again).
-GLuint uploadGlTexture(const unsigned char *rgba, int w, int h, bool repeatS,
-                       bool repeatT, bool mipmap, bool srgb = false) {
+// §18.4.9 magnificationFilter NEAREST_PIXEL (and FASTEST) reads one texel.
+bool nearestMagnification(const ex::ExtendedSamplerParams &s) {
+  return s.magnificationFilter == ex::MagFilter::NearestPixel ||
+         s.magnificationFilter == ex::MagFilter::Fastest;
+}
+
+// CLAMP holds the coordinate in [0, 1] (Table 18.7), and an average there
+// reaches half a texel into the border colour. Core GL has no such mode, so
+// the shader clamps the coordinate (texgen.glsl uMapClamp) and the texture
+// wraps CLAMP_TO_BORDER. A nearest sample never reaches the border: s = 1 is
+// the last texel (§18.2.3), which CLAMP_TO_EDGE gives without the clamp.
+bool clampsCoordinate(const ex::ExtendedSamplerParams &s, ex::BoundaryMode mode) {
+  return mode == ex::BoundaryMode::Clamp && !nearestMagnification(s);
+}
+
+GLint glWrap(const ex::ExtendedSamplerParams &s, ex::BoundaryMode mode) {
+  switch (mode) {
+    case ex::BoundaryMode::Repeat: return GL_REPEAT;
+    case ex::BoundaryMode::MirroredRepeat: return GL_MIRRORED_REPEAT;
+    case ex::BoundaryMode::ClampToEdge: return GL_CLAMP_TO_EDGE;
+    case ex::BoundaryMode::ClampToBoundary: return GL_CLAMP_TO_BORDER;
+    case ex::BoundaryMode::Clamp:
+      return clampsCoordinate(s, mode) ? GL_CLAMP_TO_BORDER : GL_CLAMP_TO_EDGE;
+  }
+  return GL_REPEAT;
+}
+
+// The sampler state of a 2D texture from its TextureProperties (§18.4.9), or
+// from repeatS/repeatT, which the extractor folds into the boundary modes.
+// `mipmap` is the image's own generateMipMaps; a mipmap minification filter
+// builds the chain too.
+void applySampler2D(const ex::ExtendedSamplerParams &s, bool mipmap) {
+  using Min = ex::MinFilter;
+  glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, glWrap(s, s.boundaryModeS));
+  glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, glWrap(s, s.boundaryModeT));
+  const float border[4] = {s.borderColor.r, s.borderColor.g, s.borderColor.b, s.borderColor.a};
+  glTexParameterfv(GL_TEXTURE_2D, GL_TEXTURE_BORDER_COLOR, border);
+  GLint min = GL_LINEAR;
+  switch (s.minificationFilter) {
+    case Min::NearestPixel:
+    case Min::Fastest: min = GL_NEAREST; break;
+    case Min::AvgPixel: min = GL_LINEAR; break;
+    case Min::AvgPixelAvgMipmap: min = GL_LINEAR_MIPMAP_LINEAR; break;
+    case Min::AvgPixelNearestMipmap: min = GL_LINEAR_MIPMAP_NEAREST; break;
+    case Min::NearestPixelAvgMipmap: min = GL_NEAREST_MIPMAP_LINEAR; break;
+    case Min::NearestPixelNearestMipmap: min = GL_NEAREST_MIPMAP_NEAREST; break;
+    case Min::Default:
+    case Min::Nicest: min = mipmap ? GL_LINEAR_MIPMAP_LINEAR : GL_LINEAR; break;
+  }
+  if (min != GL_NEAREST && min != GL_LINEAR) glGenerateMipmap(GL_TEXTURE_2D);
+  glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, min);
+  glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER,
+                  nearestMagnification(s) ? GL_NEAREST : GL_LINEAR);
+}
+
+// Sampler state is part of the GL texture object, so the same image under
+// two TextureProperties is two textures: the caches key on this too.
+std::string samplerKey(const ex::ExtendedSamplerParams &s, bool mipmap) {
+  char text[160];
+  std::snprintf(text, sizeof text, "|%d,%d,%d,%d,%d,%a,%a,%a,%a",
+                static_cast<int>(s.boundaryModeS), static_cast<int>(s.boundaryModeT),
+                static_cast<int>(s.magnificationFilter), static_cast<int>(s.minificationFilter),
+                mipmap ? 1 : 0, s.borderColor.r, s.borderColor.g, s.borderColor.b,
+                s.borderColor.a);
+  return text;
+}
+
+GLuint uploadGlTexture(const unsigned char *rgba, int w, int h,
+                       const ex::ExtendedSamplerParams &sampler, bool mipmap,
+                       bool srgb = false) {
   GLuint tex = 0;
   glGenTextures(1, &tex);
   glBindTexture(GL_TEXTURE_2D, tex);
   glPixelStorei(GL_UNPACK_ALIGNMENT, 1);
   GLint internalFmt = srgb ? GL_SRGB8_ALPHA8 : GL_RGBA;
   glTexImage2D(GL_TEXTURE_2D, 0, internalFmt, w, h, 0, GL_RGBA, GL_UNSIGNED_BYTE, rgba);
-  glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S,
-                  repeatS ? GL_REPEAT : GL_CLAMP_TO_EDGE);
-  glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T,
-                  repeatT ? GL_REPEAT : GL_CLAMP_TO_EDGE);
-  if (mipmap) {
-    glGenerateMipmap(GL_TEXTURE_2D);
-    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR_MIPMAP_LINEAR);
-  } else {
-    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
-  }
-  glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+  applySampler2D(sampler, mipmap);
   glBindTexture(GL_TEXTURE_2D, 0);
   return tex;
 }
@@ -827,11 +902,11 @@ std::vector<unsigned char> sfImageRGBA(const SFImage &img) {
   return rgba;
 }
 
-GLuint uploadInlineSFImage(const SFImage &img, bool repeatS, bool repeatT,
-                           bool mipmap) {
+GLuint uploadInlineSFImage(const SFImage &img, const ex::ExtendedSamplerParams &sampler,
+                           bool mipmap, bool srgb) {
   const std::vector<unsigned char> rgba = sfImageRGBA(img);
   if (rgba.empty()) return 0;
-  return uploadGlTexture(rgba.data(), img.width, img.height, repeatS, repeatT, mipmap);
+  return uploadGlTexture(rgba.data(), img.width, img.height, sampler, mipmap, srgb);
 }
 
 // A GL texture cache. Source::Url entries key on the URL string (upload-once
@@ -1022,28 +1097,29 @@ GLuint resolveTexRef(const ex::TextureRef *pick, TextureCache &caches,
   }
 
   if (pick->source == ex::TextureRef::Source::Inline) {
-    const std::string key = contentKey(pick->inlinePixels);
+    const std::string key = contentKey(pick->inlinePixels) +
+                            samplerKey(pick->extSampler, pick->sampler.generateMipmaps);
     auto it = cache.byInlineNode.find(key);
     if (it != cache.byInlineNode.end()) return it->second;
-    GLuint tex = uploadInlineSFImage(pick->inlinePixels, pick->sampler.repeatS,
-                                     pick->sampler.repeatT,
-                                     pick->sampler.generateMipmaps);
+    GLuint tex = uploadInlineSFImage(pick->inlinePixels, pick->extSampler,
+                                     pick->sampler.generateMipmaps, srgb);
     cache.byInlineNode[key] = tex; // cache even 0 (a bad inline image won't fix).
     return tex;
   }
 
   if (pick->source != ex::TextureRef::Source::Url || pick->url.empty()) return 0;
+  const std::string sampling = samplerKey(pick->extSampler, pick->sampler.generateMipmaps);
 
   // Use resolved pixels first, sharing the upload by URL. Pending URLs retry
   // next frame; unresolved pixels fall through to the encoded-byte path.
   if (pick->resolvedPixels.ready() && !pick->resolvedPixels.pixels->rgba.empty()) {
-    const std::string &key = pick->url.front();
+    const std::string key = pick->url.front() + sampling;
     auto it = cache.byUrl.find(key);
     if (it != cache.byUrl.end()) return it->second;
     const ex::TexturePixels &p = *pick->resolvedPixels.pixels;
     GLuint tex = uploadGlTexture(p.rgba.data(), static_cast<int>(p.width),
-                                 static_cast<int>(p.height), pick->repeatS,
-                                 pick->repeatT, pick->sampler.generateMipmaps, srgb);
+                                 static_cast<int>(p.height), pick->extSampler,
+                                 pick->sampler.generateMipmaps, srgb);
     cache.byUrl[key] = tex;
     return tex;
   }
@@ -1053,13 +1129,14 @@ GLuint resolveTexRef(const ex::TextureRef *pick, TextureCache &caches,
   // Source::Url: try each url in the list as an ordered fallback.
   for (const std::string &url : pick->url) {
     if (url.empty()) continue;
-    auto it = cache.byUrl.find(url);
+    const std::string key = url + sampling;
+    auto it = cache.byUrl.find(key);
     if (it != cache.byUrl.end()) return it->second; // hit (incl. cached-failed 0).
 
-    if (!resolver) { cache.byUrl[url] = 0; continue; }
+    if (!resolver) { cache.byUrl[key] = 0; continue; }
     ex::AssetResult res = resolver(url, ex::AssetKind::Texture);
     if (res.pending()) return 0; // contract A: leave UNCACHED -> retry next frame.
-    if (res.failed() || res.bytes.empty()) { cache.byUrl[url] = 0; continue; }
+    if (res.failed() || res.bytes.empty()) { cache.byUrl[key] = 0; continue; }
 
     int w = 0, h = 0, comp = 0;
     // No vertical flip: X3D texcoords are bottom-left = GL; a reflexive flip
@@ -1068,11 +1145,11 @@ GLuint resolveTexRef(const ex::TextureRef *pick, TextureCache &caches,
     unsigned char *px = stbi_load_from_memory(res.bytes.data(),
                                               static_cast<int>(res.bytes.size()),
                                               &w, &h, &comp, 4);
-    if (!px) { cache.byUrl[url] = 0; continue; }
-    GLuint tex = uploadGlTexture(px, w, h, pick->repeatS, pick->repeatT,
+    if (!px) { cache.byUrl[key] = 0; continue; }
+    GLuint tex = uploadGlTexture(px, w, h, pick->extSampler,
                                  pick->sampler.generateMipmaps, srgb);
     stbi_image_free(px);
-    cache.byUrl[url] = tex;
+    cache.byUrl[key] = tex;
     return tex;
   }
   return 0;
@@ -1698,7 +1775,7 @@ int main(int argc, char **argv) {
     std::size_t transparentItems = 0;
     for (ex::RenderItemId id = 0; id < items; ++id) {
       const ex::MaterialDesc &mat = extractor.item(id).material;
-      if (mat.alphaMode == ex::AlphaMode::Blend || mat.transparency > 0.0f)
+      if (mat.blended())
         ++transparentItems;
     }
     std::fprintf(stderr,
@@ -1766,6 +1843,7 @@ int main(int argc, char **argv) {
     GLint units = 0;
     glGetIntegerv(GL_MAX_TEXTURE_IMAGE_UNITS, &units);
     if (units <= kEnvSpecularUnit + kMaxEnvLights - 1) gMaxStages = 4;
+    gAmbientShininessUnits = units > kShininessUnit;
     if (units <= kCubeUnits[3]) gMaxCubes = 1; // The cube bank keeps unit 12 only.
   }
   // aFogDepth's value wherever the attribute array is off: no authored depth.
@@ -1882,6 +1960,14 @@ int main(int argc, char **argv) {
   const GLint uEmissiveTex    = phongProg ? glGetUniformLocation(phongProg, "uEmissiveTex") : -1;
   const GLint uHasSpecularTex = phongProg ? glGetUniformLocation(phongProg, "uHasSpecularTex") : -1;
   const GLint uSpecularTex    = phongProg ? glGetUniformLocation(phongProg, "uSpecularTex") : -1;
+  // §17.2.2.3 Material occlusion (unit 4), ambient and shininess (kAmbientUnit, kShininessUnit) textures.
+  const GLint uHasOcclusionTex = phongProg ? glGetUniformLocation(phongProg, "uHasOcclusionTex") : -1;
+  const GLint uOcclusionTex    = phongProg ? glGetUniformLocation(phongProg, "uOcclusionTex") : -1;
+  const GLint uOcclusionStrength = phongProg ? glGetUniformLocation(phongProg, "uOcclusionStrength") : -1;
+  const GLint uHasAmbientTex   = phongProg ? glGetUniformLocation(phongProg, "uHasAmbientTex") : -1;
+  const GLint uAmbientTex      = phongProg ? glGetUniformLocation(phongProg, "uAmbientTex") : -1;
+  const GLint uHasShininessTex = phongProg ? glGetUniformLocation(phongProg, "uHasShininessTex") : -1;
+  const GLint uShininessTex    = phongProg ? glGetUniformLocation(phongProg, "uShininessTex") : -1;
   // gamma toggle for Phong.
   const GLint uGammaOutput    = phongProg ? glGetUniformLocation(phongProg, "uGammaOutput") : -1;
   // Fog (§24.4.2): the bound Fog's colour/type/world-scaled visibilityRange.
@@ -2008,6 +2094,8 @@ int main(int argc, char **argv) {
   const GLint uUnlitProj = unlitProg ? glGetUniformLocation(unlitProg, "uProjection") : -1;
   const GLint uUnlitBaseColor = unlitProg ? glGetUniformLocation(unlitProg, "uBaseColor") : -1;
   const GLint uUnlitHasColors = unlitProg ? glGetUniformLocation(unlitProg, "uHasColors") : -1;
+  const GLint uUnlitAlphaMode = unlitProg ? glGetUniformLocation(unlitProg, "uAlphaMode") : -1;
+  const GLint uUnlitAlphaCutoff = unlitProg ? glGetUniformLocation(unlitProg, "uAlphaCutoff") : -1;
   const GLint uUnlitTexture = unlitProg ? glGetUniformLocation(unlitProg, "uTexture") : -1;
   const GLint uUnlitHasTexture = unlitProg ? glGetUniformLocation(unlitProg, "uHasTexture") : -1;
   // Fog (§24.4.2) for the unlit path.
@@ -2913,6 +3001,18 @@ int main(int argc, char **argv) {
           if (hasLoc >= 0) glUniform1i(hasLoc, tex ? 1 : 0);
         };
 
+        // lit.frag's ambient and shininess textures, where the context has
+        // the units for them.
+        auto bindAmbientShininess = [&](GLuint ambient, GLuint shininess) {
+          if (!gAmbientShininessUnits) {
+            glUniform1i(uHasAmbientTex, 0);
+            glUniform1i(uHasShininessTex, 0);
+            return;
+          }
+          bindTex(kAmbientUnit, uAmbientTex, uHasAmbientTex, ambient);
+          bindTex(kShininessUnit, uShininessTex, uHasShininessTex, shininess);
+        };
+
         // §18.4.3/§18.4.8 (texgen.glsl): mapping k samples texture t's UV set
         // (its channel) or, when t carries a TextureCoordinateGenerator, the
         // generated coordinates with their TextureTransform. Null t is UV set 0.
@@ -2929,6 +3029,10 @@ int main(int argc, char **argv) {
             for (int r = 0; r < 4; ++r)
               for (int c = 0; c < 4; ++c) cubeMatrix[c * 4 + r] = t->texture3DMatrix.matrix[r][c];
           glUniformMatrix4fv(loc("uMapCubeMatrix"), 1, GL_FALSE, cubeMatrix);
+          // CLAMP under an averaging filter: hold the coordinate in [0, 1].
+          glUniform2i(loc("uMapClamp"),
+                      t && clampsCoordinate(t->extSampler, t->extSampler.boundaryModeS) ? 1 : 0,
+                      t && clampsCoordinate(t->extSampler, t->extSampler.boundaryModeT) ? 1 : 0);
           const bool generated = t && t->hasTexCoordGen;
           const auto *param = generated ? &t->texCoordGen.parameter : nullptr;
           const int count =
@@ -3016,18 +3120,19 @@ int main(int argc, char **argv) {
                                                                                       : 0);
             glUniform4f(loc("uStageFactor"), t.multiColor.r, t.multiColor.g,
                         t.multiColor.b, t.multiAlpha);
-            uploadMapping(program, 5 + i, &t);
+            uploadMapping(program, kSlotMappings + i, &t);
           }
           glActiveTexture(GL_TEXTURE0);
         };
 
         // (texgen.glsl): the vertex shaders' first-generator fallback,
         // the eye-to-world rotation cube lookups use, whether the mesh has
-        // authored 3D coordinates, the mappings of the material slots on units
-        // 0-4 (`slots`, null where nothing is bound) and the cube maps of slots
-        // 1-4 (the base colour slot's cube is a stage, uploadStages).
+        // authored 3D coordinates, the mappings of the material slots (`slots`,
+        // null where nothing is bound; texgen.glsl lists them) and the cube
+        // maps of slots 1-4 (the base colour slot's cube is a stage,
+        // uploadStages).
         auto uploadTexGen = [&](GLuint program, const ex::RenderItem &item,
-                                const std::array<const ex::TextureRef *, 5> &slots) {
+                                const std::array<const ex::TextureRef *, kSlotMappings> &slots) {
           const ex::MaterialDesc &m = item.material;
           const GLint locMode = glGetUniformLocation(program, "uTexCoordGenMode");
           if (locMode >= 0) glUniform1i(locMode, texCoordGenModeUniform(m));
@@ -3041,9 +3146,9 @@ int main(int argc, char **argv) {
           // then uploadStages (multitexture.glsl uSlotCube, uStageIsCube).
           drawCubes.clear();
           int slotCube[5] = {0};
-          for (int k = 0; k < 5; ++k) {
+          for (int k = 0; k < kSlotMappings; ++k) {
             uploadMapping(program, k, slots[k]);
-            if (k > 0 && slots[k] && slots[k]->source == ex::TextureRef::Source::Cube)
+            if (k > 0 && k < 5 && slots[k] && slots[k]->source == ex::TextureRef::Source::Cube)
               slotCube[k] = cubeIndex(*slots[k], program == pbrProg && k == 2) + 1;
           }
           glUniform1iv(glGetUniformLocation(program, "uSlotCube"), 5, slotCube);
@@ -3304,7 +3409,9 @@ int main(int argc, char **argv) {
             glUniformMatrix4fv(uUnlitModel, 1, GL_FALSE, it.worldTransform.m.data());
             uploadFog(it, uUnlitFogColor, uUnlitFogType, uUnlitFogRange);
             glUniform4f(uUnlitBaseColor, c.r, c.g, c.b, c.a);
-            glUniform1i(uUnlitHasColors, g.hasColors ? 1 : 0);
+            glUniform1i(uUnlitHasColors, vertexColorMode(g));
+            if (uUnlitAlphaMode >= 0) glUniform1i(uUnlitAlphaMode, static_cast<int>(mat.alphaMode));
+            if (uUnlitAlphaCutoff >= 0) glUniform1f(uUnlitAlphaCutoff, mat.alphaCutoff);
             // §12.4.8 PointProperties → gl_PointSize (unlit.vert).
             if (uUnlitPointScale >= 0) glUniform1f(uUnlitPointScale, mat.point.pointSizeScaleFactor);
             if (uUnlitPointAtten >= 0)
@@ -3365,7 +3472,7 @@ int main(int argc, char **argv) {
             // §17: ambientParameter = ambientIntensity × diffuseParameter; the
             // shader multiplies by the textured/vertex-coloured base itself.
             glUniform3f(uAmbientColor, ai, ai, ai);
-            glUniform1i(uHasColors, g.hasColors ? 1 : 0);
+            glUniform1i(uHasColors, vertexColorMode(g));
             // §18.4.8 TextureCoordinateGenerator (texgen.glsl).
             if (g.isGlyphMesh)
               uploadTexGen(phongProg, it, {});
@@ -3375,7 +3482,11 @@ int main(int argc, char **argv) {
                                               ex::TextureRef::Slot::BaseColor}),
                             findTexSlot(mat, {ex::TextureRef::Slot::Normal}),
                             findTexSlot(mat, {ex::TextureRef::Slot::Emissive}),
-                            findTexSlot(mat, {ex::TextureRef::Slot::Specular}), nullptr});
+                            findTexSlot(mat, {ex::TextureRef::Slot::Specular}),
+                            findTexSlot(mat, {ex::TextureRef::Slot::Occlusion}),
+                            findTexSlot(mat, {ex::TextureRef::Slot::Ambient}),
+                            findTexSlot(mat, {ex::TextureRef::Slot::Shininess})});
+            glUniform1f(uOcclusionStrength, mat.phong.occlusionStrength);
 
             // Blinn-Phong specular + alpha-mask.
             glUniform3f(uSpecular, mat.phong.specular.r, mat.phong.specular.g,
@@ -3397,6 +3508,8 @@ int main(int argc, char **argv) {
               bindTex(1, uNormalTex,   uHasNormalTex,   0);
               bindTex(2, uEmissiveTex, uHasEmissiveTex, 0);
               bindTex(3, uSpecularTex, uHasSpecularTex, 0);
+              bindTex(4, uOcclusionTex, uHasOcclusionTex, 0);
+              bindAmbientShininess(0, 0);
             } else if (g.hasTexcoords) {
               if (uGlyphAtlas >= 0) glUniform1i(uGlyphAtlas, 0);
               // Unit 0: diffuse/base color — display space for Phong (ADR-0027):
@@ -3417,12 +3530,23 @@ int main(int argc, char **argv) {
               GLuint t3 = resolveTexRef(findTexSlot(mat, {ex::TextureRef::Slot::Specular}),
                                         texCache, assetResolver, /*srgb=*/false);
               bindTex(3, uSpecularTex, uHasSpecularTex, t3);
+              // Occlusion, ambient and shininess: data, as authored.
+              bindTex(4, uOcclusionTex, uHasOcclusionTex,
+                      resolveTexRef(findTexSlot(mat, {ex::TextureRef::Slot::Occlusion}), texCache,
+                                    assetResolver, /*srgb=*/false));
+              bindAmbientShininess(
+                  resolveTexRef(findTexSlot(mat, {ex::TextureRef::Slot::Ambient}), texCache,
+                                assetResolver, /*srgb=*/false),
+                  resolveTexRef(findTexSlot(mat, {ex::TextureRef::Slot::Shininess}), texCache,
+                                assetResolver, /*srgb=*/false));
             } else {
               if (uGlyphAtlas >= 0) glUniform1i(uGlyphAtlas, 0);
               bindTex(0, uTexture,     uHasTexture,     0);
               bindTex(1, uNormalTex,   uHasNormalTex,   0);
               bindTex(2, uEmissiveTex, uHasEmissiveTex, 0);
               bindTex(3, uSpecularTex, uHasSpecularTex, 0);
+              bindTex(4, uOcclusionTex, uHasOcclusionTex, 0);
+              bindAmbientShininess(0, 0);
             }
             uploadStages(phongProg, it, g, /*srgb=*/false);
             applyCull(g, it.worldTransform);
@@ -3457,7 +3581,7 @@ int main(int argc, char **argv) {
                           mat.emissive.r, mat.emissive.g, mat.emissive.b);
             if (uPbrAlphaMode   >= 0) glUniform1i(uPbrAlphaMode, static_cast<int>(mat.alphaMode));
             if (uPbrAlphaCutoff >= 0) glUniform1f(uPbrAlphaCutoff, mat.alphaCutoff);
-            if (uPbrHasColors   >= 0) glUniform1i(uPbrHasColors, g.hasColors ? 1 : 0);
+            if (uPbrHasColors   >= 0) glUniform1i(uPbrHasColors, vertexColorMode(g));
             uploadTexGen(pbrProg, it,
                          {findTexSlot(mat, {ex::TextureRef::Slot::BaseColor}),
                           findTexSlot(mat, {ex::TextureRef::Slot::Normal}),
@@ -3816,8 +3940,7 @@ int main(int argc, char **argv) {
           auto mit = gpuMeshes.find(it.geometry);
           if (mit == gpuMeshes.end()) continue;
           const ex::MaterialDesc &mat = it.material;
-          const bool blended = (mat.alphaMode == ex::AlphaMode::Blend) ||
-                               (mat.transparency > 0.0f);
+          const bool blended = mat.blended();
           if (!blended) {
             opaqueItems.push_back(id);
           } else {

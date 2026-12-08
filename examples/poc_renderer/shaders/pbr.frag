@@ -49,7 +49,7 @@ uniform float uNormalScale;  // normal map strength.
 uniform float uOcclusionStrength; // AO strength.
 
 // Alpha
-uniform int   uAlphaMode;    // 0=Opaque, 1=Mask, 2=Blend (matches ex::AlphaMode).
+uniform int   uAlphaMode;    // 0=Opaque, 1=Mask, 2=Blend, 3=Auto (matches ex::AlphaMode).
 uniform float uAlphaCutoff;
 
 // Vertex color override
@@ -189,7 +189,8 @@ void main() {
     if ((uFillMode & 1) == 0 && !hatch) discard;
     // Base color
     vec4 baseCol = uBaseColor;
-    if (uHasColors != 0) baseCol.rgb = vColor.rgb;
+    if (uHasColors != 0) baseCol.rgb = vColor.rgb; // Color and ColorRGBA
+    if (uHasColors == 2) baseCol.a = vColor.a;     // ColorRGBA only (§17.2.2.3)
     if (uNumStages > 0) {
         // §18.4.3 MultiTexture over the base colour (stages uploaded sRGB).
         baseCol = applyMultiTexture(baseCol, baseCol.rgb, vec3(1.0), vPosEye,

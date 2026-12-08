@@ -29,7 +29,6 @@ import yaml
 
 REPO = Path(__file__).resolve().parent.parent
 SCENES = REPO / "tests" / "scenes"
-MODEL = REPO / "docs" / "conformance" / "model.json"
 FINDINGS = REPO / "docs" / "conformance" / "findings.yaml"
 
 TOP_KEYS = {"title", "component", "spec", "covers", "run", "inputs", "expect", "requires"}
@@ -127,9 +126,15 @@ def node_of(case: Case, ref: str, what: str) -> None:
         raise SceneError(f"{what}: '{node}' is not a DEF in the scene")
 
 
+@functools.cache
 def known_nodes() -> dict[str, str]:
-    model = json.loads(MODEL.read_text())
-    return {n["name"]: c["name"] for c in model["components"] for n in c["nodes"]}
+    """Node name -> component, from the generated bindings."""
+    sys.path.insert(0, str(REPO / "scripts"))
+    try:
+        import conformance_view
+    finally:
+        sys.path.pop(0)
+    return conformance_view.node_components(REPO)
 
 
 def open_findings() -> set[str]:

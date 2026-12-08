@@ -1,75 +1,45 @@
 ---
-title: "ADR-0031: Deterministic SCP Frames for Degenerate Extrusion Spines"
-summary: "For a 2-distinct-point (or otherwise underdetermined) Extrusion spine, the in-plane SCP axes are aligned to the local coordinate system; spines with fewer than 2 distinct points render nothing."
+title: "ADR-0031: SCP Frames for Collinear and Coincident Extrusion Spines"
+summary: "A wholly collinear Extrusion spine takes, at every point, the rotation of +Y onto its first segment (§13.3.5.4.3); spines with fewer than 2 distinct points render nothing."
 tags: [adr, geometry, extrusion, scp, determinism, conformance]
-updated: 2026-12-02
+updated: 2026-12-08
 related:
   - ../architecture.md
   - ../../reference/subsystems/extract.md
   - ../../../conformance/findings.yaml
 ---
 
-# ADR-0031: Deterministic SCP Frames for Degenerate Extrusion Spines
+# ADR-0031: SCP Frames for Collinear and Coincident Extrusion Spines
 
 ## Status
 
-Accepted — proposed 2026-06-25; implemented, and the conformance finding `EXTRUSION-SCP` is closed.
+Accepted 2026-06-25. Revised 2026-12-08: the in-plane rule for collinear spines is the one
+§13.3.5.4.3 states, replacing the projected-model-axes rule first adopted here.
 
 ## Context
 
-Extrusion builds a Spine-aligned Cross-section Plane (SCP) per spine point. §13.3.5.4.5
-(`geometry3D.md:435`) says that for a 2-distinct-point spine the SCP planes are "perpendicular to the
-vector defined by these two points" — this fixes the plane **normal** but leaves the in-plane X/Z
-orientation completely free (a full `[0,2π)` of rotation). Browsers therefore pick different in-plane
-frames and the same model renders differently (the canonical symptom: X3DOM renders the Harrier wings
-backwards). A single distinct spine point has no defined SCP at all, yet §13.3.5.4.5 also requires
-that "fewer than 2 non-coincident spine points … no results are rendered."
+Extrusion builds a spine-aligned cross-section plane (SCP) per spine point from its neighbours
+(§13.3.5.3). The general rule leaves no Z axis where every three consecutive points are collinear,
+which includes every 2-point spine. §13.3.5.4.5 says only that the SCPs of a 2-distinct-point spine
+are perpendicular to the spine, and that fewer than 2 distinct points render nothing.
 
-x3d-cpp today (`runtime/extract/MeshBuilder.hpp` `tessellateExtrusion()`): the count guard `:951`
-`if (ns < 2 || nc < 2) return;` counts spine *elements*, not *distinct* points, so a
-one-distinct-point spine renders a degenerate mesh. For the 2-point case `haveZ` stays false and
-control falls into an arbitrary `ref × Y` branch (`:1043-1049`) — deterministic but not model-frame
-aligned, producing the sign flip ("wings backwards").
+The first version of this ADR read §13.3.5.4.5 alone, took the in-plane axes to be free, and
+pinned them by projecting the model Z axis onto the SCP. §13.3.5.4.3 of 4.0 already settles them:
+for a wholly collinear spine every SCP is the rotation taking +Y to the first segment
+`spine[k] - spine[0]` (`k` the first point not coincident with `spine[0]`), or 180 degrees about Z
+when that segment points along -Y. The two rules agree when the spine lies in the XY plane and
+differ otherwise; the Extrusion spec model (`tests/spec_models/geometry3d.py`, rule
+`spine-collinear`) found the difference on spines along Z.
 
 ## Decision
 
-Adopt a deterministic in-plane rule (Plesch's local-coordinate alignment) plus a distinct-point cull:
-
-1. **Cull** when fewer than 2 *distinct* (coincident-collapsed using the existing `eps`) spine points
-   — `return` an empty mesh, implementing §13.3.5.4.5 sentence 2.
-2. **Local-axis-aligned in-plane fallback** for the 2-point / undefined-Z case. With `Y` = unit spine
-   tangent: `Z = normalize(modelZ − (modelZ·Y)·Y)` (fall back to `modelX` when `Y ∥ modelZ`),
-   `X = normalize(Y × Z)`, re-orthonormalize `Z = X × Y`. The SCP X/Z become the model X/Z (or the
-   nearest in-plane approximation), with no `ref × Y` sign flip.
-
-Only underdetermined sections change; spines with ≥3 non-collinear distinct points are untouched.
+1. **Cull** when fewer than 2 distinct (coincident-collapsed) spine points remain: the mesh is empty.
+2. **Collinear spines** use the §13.3.5.4.3 rotation of +Y onto the first segment at every point.
+3. **Coincident consecutive points** are merged before the SCPs are computed, so each copy gets the
+   SCP of the merged point (§13.3.5.4.4).
 
 ## Consequences
 
-**Positive:**
-
-- Deterministic, reproducible SCP for degenerate spines; agrees with conforming browsers (Harrier
-  wings render correctly).
-- A cross-implementation edge-case comparison for this exact 2-point/undefined-orientation scenario
-  shows two independent conforming implementations (Castle Game Engine/view3dscene and X_ITE)
-  already agreeing with each other on the rendered result, while X3DOM (noted above) renders it
-  differently — corroborating that local-coordinate alignment matches where implementations have
-  already converged.
-- Implements the §13.3.5.4.5 "render nothing" rule for single-distinct-point spines.
-- Non-regressive on well-defined spines (B3/B6/TC3 acceptance unaffected).
-
-**Trade-offs:**
-
-- A choice the spec leaves open is now fixed in the engine; if 4.1 later mandates a different in-plane
-  convention this ADR is superseded.
-
-## X3D 4.1 alignment
-
-Partial. 4.1-CD added the coincident/distinct-spine-point sections (§13.3.5.4.3/.4.4) but the 2-point
-**in-plane** axes remain unpinned (a "Frenet frame" idea was floated, not adopted). The engine rule is
-a candidate ahead of the spec; an upstream erratum proposing the local-coordinate-projection rule is owed.
-
-## Related
-
-- [Architecture](../architecture.md)
-- [Extraction Pipeline](../../reference/subsystems/extract.md)
+- Every spine has one SCP per point fixed by the clause text, with no engine convention left.
+- Content authored against the projected-axes rule with a collinear spine that leaves the XY plane
+  turns its cross-section about the spine (by up to 90 degrees for a spine along Z).

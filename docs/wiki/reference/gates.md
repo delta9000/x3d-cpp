@@ -61,9 +61,11 @@ can skip the golden test in that case. See
 ## Conformance records
 
 - `docs/conformance/findings.yaml` owns conformance judgments.
-- `scripts/conformance_view.py check` validates records and compares a
-  temporary regeneration with the committed view.
-- It rejects unknown node/interface references and generated-file drift.
+- `scripts/conformance_view.py check` validates records and renders every
+  generated file in memory.
+- It rejects schema errors and unknown node/interface references.
+- The generated view (`model.json`, the node reference, the errata page) is not
+  committed; the wiki build renders it (`scripts/mkdocs_hooks.py`).
 - It does not execute normative behavior.
 - See [Conformance audits](../how-to/audit-a-requirement.md) for the evidence
   workflow and [Conformance infrastructure](subsystems/conformance-infra.md)
@@ -144,8 +146,10 @@ registrations; it does not prove that an optional target is configured locally.
   is more than 1.02 8-bit steps from the colour the clause equations give; the
   second fails on a rule no pixel can fail. `tests/test_spec_pixel_models.py`
   checks the pixel models and their comparison without a build.
-- `scripts/validate-examples.sh` also runs the same pixel models against the GL
-  renderer under software GL, as CTest `x3d_poc_spec_pixels_gl`.
+- `scripts/validate-examples.sh` also runs the pixel models against the GL
+  renderer under software GL: the lighting model as CTest
+  `x3d_poc_spec_pixels_gl` at 1.02 steps and the texturing model as
+  `x3d_poc_spec_texture_pixels_gl` at 1.52 steps.
 
 ## Consumer and authoring checks
 

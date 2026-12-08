@@ -18,6 +18,7 @@ import collections
 import random
 from dataclasses import dataclass, field
 from pathlib import Path
+from typing import Callable
 
 from . import framework as fw
 from . import x3dmath as xm
@@ -46,6 +47,8 @@ class Primitive:
     corners: list[Corner]
     rule: str
     presence: str = fw.MUST
+    # Further rules the primitive's corner positions depend on.
+    also: tuple[str, ...] = ()
 
 
 @dataclass
@@ -67,6 +70,49 @@ class MeshPrediction:
     extra_rule: str = ""
     # The whole mesh is undefined: nothing is compared.
     open_rule: str = ""
+    # For a node whose tessellation the clause leaves to the browser: the parts
+    # of its surface. Triangles are then checked against the parts, not matched.
+    surface: list[SurfacePart] = field(default_factory=list)
+    # For a curve drawn as line segments whose vertices the clause leaves to the
+    # browser (an arc, a circle): segments are checked against the curve.
+    curve: CurvePart | None = None
+
+
+@dataclass
+class SurfacePart:
+    """A smooth part of a primitive's surface (a cylinder's side, a cap).
+
+    Each observed triangle must have every corner on one part and face that
+    part's outside; a part's triangles must cover it once, so their edges pair
+    up except along the part's rim; each corner's values are predicted from
+    its position. An edge along the rim joins two rim points with no part of
+    the surface between them."""
+
+    name: str
+    rule: str
+    on: Callable[[tuple], bool]
+    rim: Callable[[tuple, tuple], bool]     # is the edge a-b along the part's rim?
+    outward: Callable[[tuple], tuple]
+    values: Callable[[tuple], dict]
+    value_rules: tuple[str, ...] = ()
+
+
+@dataclass
+class CurvePart:
+    """A curve drawn as line segments.
+
+    `param` gives a point's place along the curve, from 0 at its start to 1 at
+    its end (in [0, 1) round a closed curve), or None off it. The segments must
+    join the observed vertices in order of place, each neighbour to the next,
+    with nothing skipped or doubled; an open curve's vertices must include both
+    ends."""
+
+    name: str
+    rule: str
+    param: Callable[[tuple], float | None]
+    closed: bool
+    values: Callable[[tuple], dict] = lambda q: {}
+    value_rules: tuple[str, ...] = ()
 
 
 class MeshModel:
@@ -75,6 +121,10 @@ class MeshModel:
     node = ""
     rules: dict[str, Rule] = {}
     covers: tuple[str, ...] = ()
+    # Observed positions within this distance of a predicted one are taken as
+    # it: for nodes whose vertices the runtime computes (in float32) rather
+    # than copies. 0 compares positions exactly.
+    position_tol = 0.0
     texture = True      # put an ImageTexture in the Appearance, so texture coordinates matter
 
     def __init__(self, rng: random.Random):
@@ -195,6 +245,8 @@ def compare_mesh(model: MeshModel, p: MeshPrediction, item: dict | None
             settled(p.extra_rule)
         return out, hits
     seen = observe_mesh(item)
+    if model.position_tol:
+        snap_positions(seen, p, model.position_tol)
     for c in p.checks:
         settled(c.rule)
         actual = seen.raw.get(c.name)
@@ -203,6 +255,12 @@ def compare_mesh(model: MeshModel, p: MeshPrediction, item: dict | None
                 out.append(GeoMismatch(c.rule, c.name, "absent", "present"))
         elif actual is None or not c.want.accepts(c.ftype, actual):
             out.append(GeoMismatch(c.rule, c.name, c.want.show(c.ftype), repr(actual)))
+    if p.surface:
+        compare_surface(model, p, seen, out, hits, settled)
+        return out, hits
+    if p.curve is not None:
+        compare_curve(model, p, seen, out, hits, settled)
+        return out, hits
     if seen.topology != p.topology and (p.primitives or seen.primitives):
         rule = p.primitives[0].rule if p.primitives else p.extra_rule
         settled(rule)
@@ -220,10 +278,12 @@ def compare_mesh(model: MeshModel, p: MeshPrediction, item: dict | None
         corners = [seen.corners[i] for i in prim_idx]
         key = orientation_key([c["position"] for c in corners], flip)
         if not pending.get(key):
-            home = next((poly for poly in polygons
-                         if {c["position"] for c in corners} <= poly[1]), None)
+            home = polygon_home(polygons, [c["position"] for c in corners], flip)
             if home is not None:
                 home[2].append(corners)
+                continue
+            if len({c["position"] for c in corners}) < 3 and p.topology == "TRIANGLES":
+                hits["open:collapsed"] += 1        # covers nothing: drawn or not
                 continue
             rule = p.extra_rule or (p.primitives[0].rule if p.primitives else "")
             settled(rule)
@@ -232,7 +292,7 @@ def compare_mesh(model: MeshModel, p: MeshPrediction, item: dict | None
             continue
         prim = pending[key].pop(0)
         if prim.presence == fw.MUST:
-            settled(prim.rule)
+            settled(prim.rule, prim.also)
         else:
             hits["open:" + prim.rule] += 1
         by_position = {c["position"]: c for c in corners}
@@ -256,13 +316,211 @@ def compare_mesh(model: MeshModel, p: MeshPrediction, item: dict | None
             if prim.presence != fw.MUST:
                 hits["open:" + prim.rule] += 1
                 continue
-            settled(prim.rule)
+            settled(prim.rule, prim.also)
             out.append(GeoMismatch(prim.rule, "primitive",
                                    " | ".join(_show("SFVec3f", c.position) for c in prim.corners),
                                    "missing (or facing the other way)"))
     if p.extra_rule and not out:
         settled(p.extra_rule)
     return out, hits
+
+
+def merge_close(seen: ObservedMesh, tol: float) -> None:
+    """Give observed positions within tol of each other one value (a seam's two
+    copies of a vertex can differ in the last bits)."""
+    cell = 4.0 * tol
+    grid_: dict[tuple, list[tuple]] = collections.defaultdict(list)
+    for corner in seen.corners:
+        q = corner["position"]
+        home = tuple(int(x // cell) for x in q)
+        found = None
+        for dx in (-1, 0, 1):
+            for dy in (-1, 0, 1):
+                for dz in (-1, 0, 1):
+                    for cand in grid_.get((home[0] + dx, home[1] + dy, home[2] + dz), ()):
+                        if found is None and xm.norm(xm.sub(cand, q)) <= tol:
+                            found = cand
+        if found is None:
+            grid_[home].append(q)
+        else:
+            corner["position"] = found
+
+
+def compare_surface(model: MeshModel, p: MeshPrediction, seen: ObservedMesh,
+                    out: list[GeoMismatch], hits: collections.Counter, settled) -> None:
+    merge_close(seen, model.position_tol)
+    if seen.topology != "TRIANGLES":
+        settled(p.extra_rule)
+        out.append(GeoMismatch(p.extra_rule, "topology", "TRIANGLES", seen.topology))
+        return
+    flip = not seen.ccw
+    edges = {part.name: collections.Counter() for part in p.surface}
+    used = {part.name: 0 for part in p.surface}
+    counted: set = set()
+    for prim_idx in seen.primitives:
+        corners = [seen.corners[i] for i in prim_idx]
+        tri = [c["position"] for c in corners]
+        if flip:
+            tri = [tri[0], tri[2], tri[1]]
+        rh = face_normal(*tri)
+        span = max(xm.norm(xm.sub(a, b)) for a, b in zip(tri, tri[1:] + tri[:1])) ** 2
+        if len(set(tri)) < 3 or xm.norm(rh) <= 1e-6 * span:
+            hits["open:collapsed"] += 1                 # covers nothing
+            continue
+        holders = [part for part in p.surface if all(part.on(q) for q in tri)]
+        if not holders:
+            settled(p.extra_rule)
+            out.append(GeoMismatch(p.extra_rule, "triangle", "on the surface",
+                                   " | ".join(_show("SFVec3f", q) for q in tri)))
+            continue
+        centre = tuple(sum(q[k] for q in tri) / 3 for k in range(3))
+        facing = [part for part in holders if xm.dot(rh, part.outward(centre)) > 0]
+        part = (facing or holders)[0]
+        settled(part.rule)
+        used[part.name] += 1
+        if not facing:
+            out.append(GeoMismatch(part.rule, f"{part.name} triangle",
+                                   "facing outward", "facing inward"))
+        for a, b in zip(tri, tri[1:] + tri[:1]):
+            edges[part.name][(a, b)] += 1
+        for got in corners:
+            q = got["position"]
+            for attr, spec in part.values(q).items():
+                first = (part.name, q, attr) not in counted
+                counted.add((part.name, q, attr))
+                if spec is None:
+                    if first:
+                        hits["open:" + attr] += 1
+                    continue
+                want, rule, also = spec
+                if first:
+                    settled(rule, also)
+                value = got[attr]
+                if value is None or not want.accepts(ATTRIBUTES[attr], value):
+                    out.append(GeoMismatch(rule, f"{attr} at {_show('SFVec3f', q)} ({part.name})",
+                                           want.show(ATTRIBUTES[attr]),
+                                           _show(ATTRIBUTES[attr], value)))
+    if not any(m.rule == p.extra_rule for m in out):
+        settled(p.extra_rule)
+    for part in p.surface:
+        if not used[part.name]:
+            settled(part.rule)
+            out.append(GeoMismatch(part.rule, part.name, "drawn", "missing"))
+            continue
+        e = edges[part.name]
+        loose = []
+        for (a, b), n in e.items():
+            back = e.get((b, a), 0)
+            if n > 1 or (n > back and not part.rim(a, b)):
+                loose.append((a, b))
+        if loose:
+            a, b = loose[0]
+            out.append(GeoMismatch(part.rule, f"{part.name} coverage",
+                                   "covered once, edges paired except on the rim",
+                                   f"{len(loose)} loose edges, e.g. {_show('SFVec3f', a)} -> "
+                                   f"{_show('SFVec3f', b)}"))
+
+
+def compare_curve(model: MeshModel, p: MeshPrediction, seen: ObservedMesh,
+                  out: list[GeoMismatch], hits: collections.Counter, settled) -> None:
+    curve = p.curve
+    merge_close(seen, model.position_tol)
+    settled(curve.rule)
+    if seen.topology != "LINES":
+        out.append(GeoMismatch(curve.rule, "topology", "LINES", seen.topology))
+        return
+    place: dict[tuple, float] = {}
+    segments: set = set()
+    counted: set = set()
+    for prim_idx in seen.primitives:
+        corners = [seen.corners[i] for i in prim_idx]
+        a, b = (c["position"] for c in corners)
+        if a == b:
+            hits["open:collapsed"] += 1
+            continue
+        off = [q for q in (a, b) if curve.param(q) is None]
+        if off:
+            out.append(GeoMismatch(curve.rule, "segment", f"on the {curve.name}",
+                                   f"{_show('SFVec3f', a)} -> {_show('SFVec3f', b)}"))
+            continue
+        key = tuple(sorted((a, b)))
+        if key in segments:
+            out.append(GeoMismatch(curve.rule, "segment", "drawn once",
+                                   f"{_show('SFVec3f', a)} -> {_show('SFVec3f', b)} twice"))
+        segments.add(key)
+        for got in corners:
+            q = got["position"]
+            place[q] = curve.param(q)
+            for attr, spec in curve.values(q).items():
+                first = (q, attr) not in counted
+                counted.add((q, attr))
+                if spec is None:
+                    if first:
+                        hits["open:" + attr] += 1
+                    continue
+                want, rule, also = spec
+                if first:
+                    settled(rule, also)
+                value = got[attr]
+                if value is None or not want.accepts(ATTRIBUTES[attr], value):
+                    out.append(GeoMismatch(rule, f"{attr} at {_show('SFVec3f', q)}",
+                                           want.show(ATTRIBUTES[attr]),
+                                           _show(ATTRIBUTES[attr], value)))
+    if not place:
+        out.append(GeoMismatch(curve.rule, curve.name, "drawn", "missing"))
+        return
+    order = sorted(place, key=lambda q: place[q])
+    want = {tuple(sorted(pair)) for pair in zip(order, order[1:])}
+    if curve.closed and len(order) > 2:
+        want.add(tuple(sorted((order[-1], order[0]))))
+    if not curve.closed:
+        ends = (place[order[0]], place[order[-1]])
+        if ends[0] > 1e-4 or ends[1] < 1 - 1e-4:
+            out.append(GeoMismatch(curve.rule, f"{curve.name} ends", "from 0 to 1 along it",
+                                   f"from {ends[0]:.6g} to {ends[1]:.6g}"))
+    if want != segments:
+        extra = sorted(segments - want)
+        gap = sorted(want - segments)
+        shown = extra[0] if extra else gap[0]
+        out.append(GeoMismatch(curve.rule, f"{curve.name} coverage",
+                               "segments joining neighbours along it",
+                               f"{len(extra)} out of order, {len(gap)} gaps, e.g. "
+                               f"{_show('SFVec3f', shown[0])} -> {_show('SFVec3f', shown[1])}"))
+
+
+def snap_positions(seen: ObservedMesh, p: MeshPrediction, tol: float) -> None:
+    """Replace each observed position by the predicted position within tol of it."""
+    cell = 4.0 * tol
+    grid_: dict[tuple, list[tuple]] = collections.defaultdict(list)
+    for prim in p.primitives:
+        for c in prim.corners:
+            grid_[tuple(int(x // cell) for x in c.position)].append(c.position)
+    for corner in seen.corners:
+        q = corner["position"]
+        home = tuple(int(x // cell) for x in q)
+        best, best_d = None, tol
+        for dx in (-1, 0, 1):
+            for dy in (-1, 0, 1):
+                for dz in (-1, 0, 1):
+                    for cand in grid_.get((home[0] + dx, home[1] + dy, home[2] + dz), ()):
+                        d = xm.norm(xm.sub(cand, q))
+                        if d <= best_d:
+                            best, best_d = cand, d
+        if best is not None:
+            corner["position"] = best
+
+
+def polygon_home(polygons: list[tuple], tri: list[tuple], flip: bool):
+    """The predicted polygon an observed triangle belongs to: one holding all its
+    corners, preferring one it faces the same way as (two caps can share corners)."""
+    holders = [poly for poly in polygons if set(tri) <= poly[1]]
+    if len(holders) > 1:
+        oriented = [tri[0], tri[2], tri[1]] if flip else tri
+        rh = face_normal(*oriented)
+        facing = [poly for poly in holders
+                  if xm.dot(rh, newell_normal([c.position for c in poly[0].corners])) > 0]
+        holders = facing or holders
+    return holders[0] if holders else None
 
 
 def newell_normal(points: list[tuple]) -> tuple:
@@ -286,7 +544,7 @@ def compare_polygon(prim: Primitive, parts: list[list[dict]], flip: bool,
     name = " | ".join(_show("SFVec3f", q) for q in front)
     if not parts:
         if prim.presence == fw.MUST:
-            settled(prim.rule)
+            settled(prim.rule, prim.also)
             out.append(GeoMismatch(prim.rule, "polygon", name, "missing"))
         else:
             hits["open:" + prim.rule] += 1
@@ -300,7 +558,8 @@ def compare_polygon(prim: Primitive, parts: list[list[dict]], flip: bool,
         if flip:
             tri = [tri[0], tri[2], tri[1]]
         rh = face_normal(*tri)
-        if xm.norm(rh) > 1e-9 * max(1.0, xm.norm(normal)):
+        span = max(xm.norm(xm.sub(a, b)) for a, b in zip(tri, tri[1:] + tri[:1])) ** 2
+        if xm.norm(rh) > 1e-6 * span:
             drawn.append(corners)
             if xm.dot(rh, normal) <= 0:
                 facing_ok = False
@@ -312,9 +571,10 @@ def compare_polygon(prim: Primitive, parts: list[list[dict]], flip: bool,
         if both:
             edges[(a, b)] -= both
             edges[(b, a)] -= both
-    boundary = collections.Counter(zip(front, front[1:] + front[:1]))
+    boundary = collections.Counter((a, b) for a, b in zip(front, front[1:] + front[:1])
+                                   if a != b)
     if prim.presence == fw.MUST:
-        settled(prim.rule)
+        settled(prim.rule, prim.also)
         if not facing_ok or +edges != boundary:
             what = "a triangle faces away" if not facing_ok else "triangles do not tile it"
             out.append(GeoMismatch(prim.rule, "polygon", f"{name} triangulated on its corners",
@@ -359,7 +619,7 @@ def break_mesh_rule(model: MeshModel, p: MeshPrediction, rule: str) -> int:
                 c.want = broken
                 changed += 1
     for prim in p.primitives:
-        if prim.rule == rule and prim.presence == fw.MUST:
+        if (prim.rule == rule or rule in prim.also) and prim.presence == fw.MUST:
             # Move one corner: the observed primitive no longer matches.
             first = prim.corners[0]
             prim.corners[0] = Corner(tuple(x + 0.5 for x in first.position), first.values)
@@ -374,6 +634,40 @@ def break_mesh_rule(model: MeshModel, p: MeshPrediction, rule: str) -> int:
                     if broken.values:
                         corner.values[attr] = (broken, r, also)
                         changed += 1
+    for part in p.surface:
+        if part.rule == rule:
+            part.on = lambda q: False             # every triangle leaves the surface
+            changed += 1
+        if rule in part.value_rules:
+            def broken(q, values=part.values):
+                got = values(q)
+                for attr, spec in got.items():
+                    if spec is not None and (spec[1] == rule or rule in spec[2]) and \
+                            spec[0].values:
+                        got[attr] = (fw._broken(ATTRIBUTES[attr], spec[0]), spec[1], spec[2])
+                return got
+            part.values = broken
+            changed += 1
+    if p.curve is not None and rule in (p.curve.rule, p.extra_rule):
+        p.curve.param = lambda q: None           # every segment leaves the curve
+        changed += 1
+    if p.curve is not None and rule in p.curve.value_rules:
+        def broken_curve(q, values=p.curve.values):
+            got = values(q)
+            for attr, spec in got.items():
+                if spec is not None and (spec[1] == rule or rule in spec[2]) and spec[0].values:
+                    got[attr] = (fw._broken(ATTRIBUTES[attr], spec[0]), spec[1], spec[2])
+            return got
+        p.curve.values = broken_curve
+        changed += 1
+    if p.curve is not None:
+        return changed
+    if p.surface and p.extra_rule == rule:
+        p.surface = p.surface[:-1] if len(p.surface) > 1 else p.surface
+        if len(p.surface) == 1:
+            p.surface[0].on = lambda q: False
+        changed += 1
+        return changed
     if p.extra_rule == rule:
         # Demand one primitive nobody draws.
         p.primitives.append(Primitive([Corner((1e6, 0.0, 0.0)), Corner((1e6, 1.0, 0.0)),

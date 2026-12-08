@@ -49,8 +49,8 @@ When changing `runtime/`, `tools/`, `adapters/`, or `include/x3d/`:
    subsystem has none.
 2. Update every affected reference in the same diff:
    - `docs/wiki/reference/subsystems/<name>.md` (new page → add to `mkdocs.yml` nav)
-   - `docs/conformance/findings.yaml`, then run `mise run conformance` (never hand-edit generated
-     conformance `.md` files)
+   - `docs/conformance/findings.yaml`, then run `mise run conformance-gate` (the node reference,
+     errata page and `model.json` are rendered by the wiki build and not committed)
    - `docs/wiki/reference/capabilities.md`
    - root `NOTICE` when adding a third-party dependency or backend
 

@@ -17,7 +17,9 @@
 //     "The bottom cap texture appears right side up when the top of the cone is
 //     rotated towards the -Z-axis."
 //     => Side seam at -Z (X=0, Z<0); S=0 there, increasing CCW; T=0 at base,
-//        T=1 at apex. Bottom cap: -Z rim → T=1, +Z rim → T=0.
+//        T=1 at apex. Bottom cap: seen from +Z with the top rotated toward -Z,
+//        the base faces the viewer with its +Z rim at the top: +Z rim → T=1,
+//        -Z rim → T=0.
 //
 //   §13.3.3 Cylinder: "On the sides, the texture wraps counterclockwise (from
 //     above) starting at the back of the cylinder. The texture has a vertical
@@ -25,8 +27,10 @@
 //     "The top texture appears right side up when the top of the cylinder is
 //     tilted toward the +Z-axis, and the bottom texture appears right side up
 //     when the top of the cylinder is tilted toward the -Z-axis."
-//     => Side seam at -Z; S=0 there, increasing CCW. Top cap: +Z rim → T=1,
-//        -Z rim → T=0. Bottom cap: -Z rim → T=1, +Z rim → T=0.
+//     => Side seam at -Z; S=0 there, increasing CCW. Seen from +Z, tilting
+//        the top toward +Z swings the top cap's +Z rim down: top cap -Z rim →
+//        T=1, +Z rim → T=0. Tilting it toward -Z shows the bottom with its +Z
+//        rim up: bottom cap +Z rim → T=1, -Z rim → T=0.
 //
 //   §13.3.1 Box: (not in scope for seam — verified separately in  and is
 //     already spec-exact; no change needed).
@@ -139,7 +143,7 @@ TEST_CASE("mesh builder texture seams: sphere seam") {
   CHECK((sawCCW));
 }
 
-// 2. Cone: seam at -Z; bottom cap -Z → T=1, +Z → T=0
+// 2. Cone: seam at -Z; bottom cap +Z → T=1, -Z → T=0
 TEST_CASE("mesh builder texture seams: cone seam") {
   auto g = createX3DNode("Cone");
   setF(g, "bottomRadius", std::any(SFFloat(1.0f)));
@@ -164,8 +168,8 @@ TEST_CASE("mesh builder texture seams: cone seam") {
   CHECK((sawApex));
 
   // Bottom cap: cap centre → (0.5, 0.5).
-  // At -Z rim of the cap: z ~ -1, x ~ 0, y = -1 → T should be ~1.0.
-  // At +Z rim of the cap: z ~ +1, x ~ 0, y = -1 → T should be ~0.0.
+  // At -Z rim of the cap: z ~ -1, x ~ 0, y = -1 → T should be ~0.0.
+  // At +Z rim of the cap: z ~ +1, x ~ 0, y = -1 → T should be ~1.0.
   bool sawCapNegZRim = false, sawCapPosZRim = false;
   for (std::size_t i = 0; i < m.positions.size(); ++i) {
     const SFVec3f &p = m.positions[i];
@@ -176,14 +180,14 @@ TEST_CASE("mesh builder texture seams: cone seam") {
     if (r < 0.05f) continue; // skip center
     // -Z rim point on cap: x~0, z~-1.
     if (std::fabs(p.x) < 0.1f && p.z < -0.8f) {
-      // spec: right-side-up when top rotated toward -Z => -Z rim → T=1.
-      CHECK((m.texcoords[i].y > 0.8f));
+      // spec: right-side-up when top rotated toward -Z => -Z rim → T=0.
+      CHECK((m.texcoords[i].y < 0.2f));
       sawCapNegZRim = true;
     }
     // +Z rim point on cap: x~0, z~+1.
     if (std::fabs(p.x) < 0.1f && p.z > 0.8f) {
-      // +Z rim → T=0.
-      CHECK((m.texcoords[i].y < 0.2f));
+      // +Z rim → T=1.
+      CHECK((m.texcoords[i].y > 0.8f));
       sawCapPosZRim = true;
     }
   }
@@ -191,7 +195,7 @@ TEST_CASE("mesh builder texture seams: cone seam") {
   CHECK((sawCapPosZRim));
 }
 
-// 3. Cylinder: side seam at -Z; top +Z→T=1; bottom -Z→T=1
+// 3. Cylinder: side seam at -Z; top -Z→T=1; bottom +Z→T=1
 TEST_CASE("mesh builder texture seams: cylinder seam") {
   auto g = createX3DNode("Cylinder");
   setF(g, "radius", std::any(SFFloat(1.0f)));
@@ -204,8 +208,8 @@ TEST_CASE("mesh builder texture seams: cylinder seam") {
   CHECK((seamAtNegZ(m, 0.1f)));
   CHECK((!seamAtPosZ(m, 0.1f)));
 
-  // Top cap (+Y face): +Z rim → T=1, -Z rim → T=0.
-  // Bottom cap (-Y face): -Z rim → T=1, +Z rim → T=0.
+  // Top cap (+Y face): -Z rim → T=1, +Z rim → T=0.
+  // Bottom cap (-Y face): +Z rim → T=1, -Z rim → T=0.
   bool sawTopPosZ  = false, sawTopNegZ  = false;
   bool sawBotNegZ  = false, sawBotPosZ  = false;
   for (std::size_t i = 0; i < m.positions.size(); ++i) {
@@ -220,23 +224,23 @@ TEST_CASE("mesh builder texture seams: cylinder seam") {
 
     // -Z rim: x~0, z~-1.
     if (std::fabs(p.x) < 0.1f && p.z < -0.8f) {
-      if (isTop) { // top cap, -Z rim → T=0.
-        CHECK((m.texcoords[i].y < 0.2f));
+      if (isTop) { // top cap, -Z rim → T=1.
+        CHECK((m.texcoords[i].y > 0.8f));
         sawTopNegZ = true;
       }
-      if (isBot) { // bottom cap, -Z rim → T=1.
-        CHECK((m.texcoords[i].y > 0.8f));
+      if (isBot) { // bottom cap, -Z rim → T=0.
+        CHECK((m.texcoords[i].y < 0.2f));
         sawBotNegZ = true;
       }
     }
     // +Z rim: x~0, z~+1.
     if (std::fabs(p.x) < 0.1f && p.z > 0.8f) {
-      if (isTop) { // top cap, +Z rim → T=1.
-        CHECK((m.texcoords[i].y > 0.8f));
+      if (isTop) { // top cap, +Z rim → T=0.
+        CHECK((m.texcoords[i].y < 0.2f));
         sawTopPosZ = true;
       }
-      if (isBot) { // bottom cap, +Z rim → T=0.
-        CHECK((m.texcoords[i].y < 0.2f));
+      if (isBot) { // bottom cap, +Z rim → T=1.
+        CHECK((m.texcoords[i].y > 0.8f));
         sawBotPosZ = true;
       }
     }

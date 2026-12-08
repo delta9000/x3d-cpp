@@ -59,3 +59,9 @@ mise.local.toml
 
 # Default output of examples/cpu_raster when run from the repo root.
 /cpu_raster.png
+
+# Conformance view outputs, rendered by every wiki build (scripts/mkdocs_hooks.py)
+# and by `mise run conformance`. Not committed, so parallel branches never conflict.
+docs/conformance/model.json
+docs/wiki/reference/nodes/
+docs/wiki/reference/errata.md

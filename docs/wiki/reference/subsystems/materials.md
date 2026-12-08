@@ -32,7 +32,7 @@ MaterialDesc {
   SFColor       emissive;
   float         normalScale;
   float         transparency;
-  AlphaMode     alphaMode;      // Opaque | Mask | Blend
+  AlphaMode     alphaMode;      // Opaque | Mask | Blend | Auto
   float         alphaCutoff;
   bool          doubleSided;    // true with a backMaterial or a TwoSidedMaterial
   PhongParams   phong;          // valid when model == Phong
@@ -44,6 +44,7 @@ MaterialDesc {
   PointPropertiesDesc point;    // §12.4.8 SEAM-LINEPOINT (scale/attenuation/min/max)
   FillPropertiesDesc fill;      // §12.4.3 (filled/hatched/hatchColor/hatchStyle)
   SFColorRGBA toRGBA() const;   // composes RGB + alpha = 1 - transparency
+  bool blended() const;         // Blend, or Auto with transparency above 0
 }
 ```
 
@@ -69,7 +70,16 @@ Physical (PhysicalMaterial): `baseColor`, `metallic`, `roughness`, `occlusionStr
 
 Unlit (UnlitMaterial): `emissiveColor`, `transparency`, `normalScale`.
 
-`alphaMode` and `alphaCutoff` are always read from `Appearance` regardless of material type.
+`alphaMode` and `alphaCutoff` are always read from `Appearance` regardless of material type, and a back material carries the same two values.
+
+| `AlphaMode` (§12.4.2) | What a consumer does with the fragment's alpha |
+|---|---|
+| `Opaque` | Ignores it: the surface is drawn opaque whatever `transparency` and the textures say. |
+| `Mask` | Discards the fragment below `alphaCutoff` and draws the rest opaque. |
+| `Blend` | Blends the fragment over what is behind it in proportion to alpha. |
+| `Auto` (the X3D default) | Chooses. `MaterialDesc::blended()` gives the choice both example renderers and the glTF writer make: blend when `transparency` is above 0, opaque otherwise. |
+
+The alpha is `1 - transparency` times the alpha of the mixed texture. Per-vertex colours replace it only when `MeshData::colorsHaveAlpha` is set: a ColorRGBA node (and particle and splat colours) carries its own alpha, while a Color node replaces the colour and keeps the material's alpha (§17.2.2.3); the fourth component of `MeshData::colors` is then a filler 1.
 
 ## Polygon fill and hatching
 
@@ -113,17 +123,19 @@ to both faces in either consumer.
 
 ## Texture extraction and multi-UV
 
-`texturesOf(appearance)` collects `TextureRef` entries with material-slot precedence over the legacy `Appearance.texture` (design §D6):
+`texturesOf(appearance)` collects `TextureRef` entries from the material's texture fields and `Appearance.texture` (§12.2.5):
 
-- A material-borne texture slot (`Material.diffuseTexture`, `PhysicalMaterial.baseTexture`, etc.) wins.
-- only when no material slot is populated is `Appearance.texture` surfaced as `Slot::BaseColor`.
+- Every populated material texture field becomes a ref in its slot.
+- `Appearance.texture` is surfaced as `Slot::BaseColor` whenever the texture the lighting equations mix into the colour is NULL: `Material.diffuseTexture`, `PhysicalMaterial.baseTexture` or `UnlitMaterial.emissiveTexture`. The material's other textures (emissive, specular, normal, occlusion and so on) do not displace it.
 - `MultiTexture` in any slot expands to one `TextureRef` per channel, each initially carrying its stage index in `channel`, `multiStage` set, and the stage's `multiMode`, `multiSource`, `multiFunction`, `multiColor` and `multiAlpha` (other refs keep their defaults with `multiStage` false). Enrichment resolves named mapping labels to geometry UV channels while retaining authored stage order.
 
 Each `TextureRef` carries `texCoordMapping` (the X3D v4 `xxxTextureMapping` field value, empty = UV set 0).  `mappingOf(materialNode, textureFieldName)` reads the mapping by constructing `fieldName + "Mapping"` and using the reflection layer — no generated-node dependency.
 
 The CPU consumes these mappings for every material slot, including ambient and
 shininess textures. Ambient texture RGB modulates ambient colour; shininess texture
-alpha modulates the specular exponent. Material-free Appearance textures render
+alpha modulates the specular exponent; `Material.occlusionTexture` red scales the
+summed light contributions, not the emissive term, by `occlusionStrength`
+(§17.2.2.3). Material-free Appearance textures render
 through the unlit Emissive slot. See [Texture extraction](extract-textures.md)
 for coordinate generators and MultiTexture operators.
 

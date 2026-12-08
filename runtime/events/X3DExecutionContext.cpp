@@ -495,14 +495,21 @@ void X3DExecutionContext::tick(double now, TickTimings *timings,
     flushDetachedNodes();
   }
   // §4.4.8.3 re-evaluate systems + drain until quiescence.
-  std::size_t productions;
-  do {
-    for (const auto &s : systems_) {
-      s->update(now, *this);
-    }
-    productions = cascade_.process(/*freshTimestamp=*/false);
-    flushDetachedNodes();
-  } while (productions != 0);
+  const auto settle = [&] {
+    std::size_t productions;
+    do {
+      for (const auto &s : systems_) {
+        s->update(now, *this);
+      }
+      productions = cascade_.process(/*freshTimestamp=*/false);
+      flushDetachedNodes();
+    } while (productions != 0);
+  };
+  settle();
+  for (const auto &s : systems_) s->endTick(now, *this);
+  const std::size_t late = cascade_.process(/*freshTimestamp=*/false);
+  flushDetachedNodes();
+  if (late != 0) settle();
   finishPhase(&TickTimings::systemsAndCascadeMs);
   // §29.2.4: Script eventsProcessed() runs after the batch drains. Each hook
   // may post + drain further events (it calls process() internally).

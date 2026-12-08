@@ -20,9 +20,11 @@ in vec3 vPosEye;
 in vec3 vNormalEye;
 
 uniform vec4 uBaseColor; // rgb = unlit surface color, a = 1 - transparency.
-uniform int  uHasColors; // 1 => per-vertex vColor overrides uBaseColor.rgb.
+uniform int  uHasColors; // 1: vColor.rgb replaces uBaseColor.rgb (Color); 2: vColor.a replaces the alpha too (ColorRGBA).
 uniform sampler2D uTexture;
 uniform int  uHasTexture; // 1 => modulate the surface color by the texture.
+uniform int   uAlphaMode;   // 0=Opaque, 1=Mask, 2=Blend, 3=Auto (matches ex::AlphaMode).
+uniform float uAlphaCutoff; // MASK discards a fragment whose alpha is below it.
 
 // FillProperties applies to polygons only; the draw path sends mode 1 for
 // lines, points, and appearances without FillProperties. Bit 1 fills, bit 2
@@ -74,7 +76,7 @@ void main() {
     bool hatch = (uFillMode & 2) != 0 && hatchPixel();
     if ((uFillMode & 1) == 0 && !hatch) discard;
     vec3 rgb = (uHasColors != 0) ? vColor.rgb : uBaseColor.rgb;
-    float a  = (uHasColors != 0) ? vColor.a   : uBaseColor.a;
+    float a  = (uHasColors == 2) ? vColor.a   : uBaseColor.a;
     if (uNumStages > 0) {
         // §18.4.3 MultiTexture over the unlit surface colour.
         vec4 c = applyMultiTexture(vec4(rgb, a), rgb, vec3(1.0), vPosEye, vNormalEye);
@@ -85,6 +87,7 @@ void main() {
         rgb *= tx.rgb;
         a   *= tx.a;
     }
+    if (uAlphaMode == 1 && a < uAlphaCutoff) discard; // MASK (§12.4.2).
     // §17: fog applies to the unlit equation too, as the final step.
     rgb = applyFog(hatch ? uHatchColor : rgb, length(vPosEye));
     FragColor = vec4(rgb, a);

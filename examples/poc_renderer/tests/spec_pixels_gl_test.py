@@ -1,6 +1,6 @@
 """Check the GL renderer against the pixel models (tests/spec_models).
 
-The models predict the colour of sampled pixels from the lighting clause; the
+The models predict the colour of sampled pixels from the clause equations; the
 CPU rasterizer is the reference renderer they are proven on. Extra arguments
 go to `spec_oracle.py run`.
 """

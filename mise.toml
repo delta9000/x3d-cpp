@@ -269,11 +269,11 @@ description = "Doc ctest-command gate: every `ctest -R x3d_*` in docs/wiki must 
 run = "uv run python scripts/doc_ctest_gate.py"
 
 [tasks.conformance]
-description = "Regenerate the conformance view (docs/conformance/model.json, the node reference docs/wiki/reference/nodes/ and docs/wiki/reference/errata.md). Edit judgments in docs/conformance/findings.yaml first."
+description = "Write the conformance view (docs/conformance/model.json, the node reference docs/wiki/reference/nodes/ and docs/wiki/reference/errata.md; all git-ignored, and every wiki build renders them)."
 run = "uv run python scripts/conformance_view.py generate"
 
 [tasks.conformance-gate]
-description = "Conformance gate: validate findings.yaml schema + fail on drift of the generated view (mirrors golden)."
+description = "Conformance gate: validate the findings.yaml schema and node references, and render every generated file in memory."
 run = "uv run python scripts/conformance_view.py check"
 
 [tasks.sai-services]

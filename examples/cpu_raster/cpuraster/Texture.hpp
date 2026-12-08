@@ -288,8 +288,7 @@ public:
     float fx = wrapf(uv.x, sampler_.wrapS, w_) * w_ - 0.5f;
     float fy = wrapf(uv.y, sampler_.wrapT, h_) * h_ - 0.5f;
     if (sampler_.nearestMagnification) // GL_NEAREST: texel whose center is nearest.
-      return texel(static_cast<int>(std::floor(fx + 0.5f)),
-                   static_cast<int>(std::floor(fy + 0.5f)));
+      return nearestTexel(fx, fy);
     int x0 = static_cast<int>(std::floor(fx));
     int y0 = static_cast<int>(std::floor(fy));
     float tx = fx - x0, ty = fy - y0;
@@ -334,6 +333,17 @@ public:
   }
 
 private:
+  // The texel nearest a location given in texel-centre units (-0.5 at s = 0).
+  // §18.2.3: s = 1 is the image's last pixel, so a coordinate CLAMP holds at 1
+  // reads that pixel, not the border beyond it.
+  glsl::vec4 nearestTexel(float fx, float fy) const {
+    const auto index = [](float location, int n, ex::BoundaryMode mode) {
+      const int i = static_cast<int>(std::floor(location + 0.5f));
+      return mode == ex::BoundaryMode::Clamp && i >= n ? n - 1 : i;
+    };
+    return texel(index(fx, w_, sampler_.wrapS), index(fy, h_, sampler_.wrapT));
+  }
+
   glsl::vec4 sampleMinified(glsl::vec2 uv, float lod) const {
     using F = ex::MinFilter;
     F f = sampler_.minification;
@@ -349,8 +359,7 @@ private:
       float x = wrapf(uv.x, level.sampler_.wrapS, level.w_) * level.w_ - 0.5f;
       float y = wrapf(uv.y, level.sampler_.wrapT, level.h_) * level.h_ - 0.5f;
       if (nearest)
-        return level.texel(static_cast<int>(std::floor(x + 0.5f)),
-                           static_cast<int>(std::floor(y + 0.5f)));
+        return level.nearestTexel(x, y);
       int ix = static_cast<int>(std::floor(x)),
           iy = static_cast<int>(std::floor(y));
       return lerp(

@@ -73,7 +73,7 @@ jobs:
         run: uv sync
       - name: Run pytest (including golden tree)
         run: uv run --group docs pytest
-      - name: Check conformance view (schema + drift)
+      - name: Check conformance view (findings schema + render)
         run: uv run python scripts/conformance_view.py check
       - name: Build wiki (strict)
         run: uv run --group docs mkdocs build --strict

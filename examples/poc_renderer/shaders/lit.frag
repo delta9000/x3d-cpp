@@ -13,6 +13,9 @@
 //   Unit 1 — normal map (uNormalTex / uHasNormalTex)      — tangent-space RGB
 //   Unit 2 — emissive texture (uEmissiveTex / uHasEmissiveTex)
 //   Unit 3 — specular texture (uSpecularTex / uHasSpecularTex)
+//   Unit 4 — occlusion texture (uOcclusionTex / uHasOcclusionTex) — R scales the light sum
+//   Unit 26 — ambient texture (uAmbientTex / uHasAmbientTex)      — RGB scales the ambient term
+//   Unit 27 — shininess texture (uShininessTex / uHasShininessTex) — A scales shininess
 // A §34 cube map in slot k is sampled from the draw's cube bank instead
 // (multitexture.glsl uSlotCube, slotTexel).
 //
@@ -44,7 +47,7 @@ in vec2 vTexCoord;
 uniform vec4 uDiffuse;       // rgb = diffuse/base, a = 1 - transparency.
 uniform vec3 uEmissive;      // added unlit (augmented by emissive texture).
 uniform vec3 uAmbientColor;  // material ambientIntensity (broadcast); §17 multiplies it by base.
-uniform int  uHasColors;     // 1 => per-vertex vColor overrides uDiffuse.rgb.
+uniform int  uHasColors;     // 1: vColor.rgb replaces uDiffuse.rgb (Color); 2: vColor.a replaces the alpha too (ColorRGBA).
 
 uniform int uFillMode;       // bit 1: fill; bit 2: hatch (polygons only).
 uniform int uHatchStyle;
@@ -80,10 +83,18 @@ uniform sampler2D uEmissiveTex;    // unit 2: emissive texture.
 uniform int       uHasSpecularTex; // 0: no specular texture.
 uniform sampler2D uSpecularTex;    // unit 3: specular texture.
 
+uniform int       uHasOcclusionTex;  // 0: no occlusion texture.
+uniform sampler2D uOcclusionTex;     // unit 4: occlusion texture (R).
+uniform float     uOcclusionStrength;
+uniform int       uHasAmbientTex;    // 0: no ambient texture.
+uniform sampler2D uAmbientTex;       // unit 26: ambient texture (RGB), mapping 5.
+uniform int       uHasShininessTex;  // 0: no shininess texture.
+uniform sampler2D uShininessTex;     // unit 27: shininess texture (A), mapping 6.
+
 // Material params
 uniform vec3  uSpecular;     // X3D specularColor (Blinn-Phong tint).
 uniform float uShininess;    // X3D shininess [0,1] — exponent = *128.
-uniform int   uAlphaMode;    // 0=Opaque, 1=Mask, 2=Blend (matches ex::AlphaMode).
+uniform int   uAlphaMode;    // 0=Opaque, 1=Mask, 2=Blend, 3=Auto (matches ex::AlphaMode).
 uniform float uAlphaCutoff;  // Mask threshold.
 
 // Lights
@@ -166,7 +177,7 @@ void main() {
     if ((uFillMode & 1) == 0 && !hatch) discard;
     // Base color from diffuse slot ± per-vertex Color
     vec3 base  = (uHasColors != 0) ? vColor.rgb : uDiffuse.rgb;
-    float alpha = uDiffuse.a;
+    float alpha = (uHasColors == 2) ? vColor.a : uDiffuse.a;
     if (uGlyphAtlas != 0) {
         // Font atlas: single-channel coverage in .r. Keep the material color and
         // alpha-test on coverage (no blending in the PoC's opaque depth pass).
@@ -228,8 +239,16 @@ void main() {
 
     // Lighting accumulation: the §17.2.2.5 Phong equations as written.
     vec3 V       = normalize(-vPosEye);
-    float expo   = uShininess * 128.0;
-    vec3 lit     = emissive;
+    // §17.2.2.3: the shininess texture's alpha scales shininess, the ambient
+    // texture's colour scales the ambient parameter.
+    float shininess = uShininess;
+    if (uHasShininessTex != 0)
+        shininess *= texture(uShininessTex, mapUv(6, vPosEye, vNormalEye)).a;
+    vec3 ambient = uAmbientColor * base;
+    if (uHasAmbientTex != 0)
+        ambient *= texture(uAmbientTex, mapUv(5, vPosEye, vNormalEye)).rgb;
+    float expo   = shininess * 128.0;
+    vec3 lit     = vec3(0.0);
 
     for (int i = 0; i < uNumLights && i < kMaxLights; ++i) {
         // §17.2.1.2: a light out of this shape's scope adds nothing.
@@ -243,7 +262,7 @@ void main() {
         // ambientParameter = material ambientIntensity × diffuseParameter (the
         // textured/vertex-coloured base). It takes the light's colour and
         // not its intensity.
-        lit += (uAmbientColor * base) * uLightAmbient[i] * atten * projected;
+        lit += ambient * uLightAmbient[i] * atten * projected;
         vec3 lightColor = uLightColor[i] * atten * projected;
         float ndl = max(dot(N, L), 0.0);
         lit      += base * lightColor * ndl;
@@ -263,12 +282,21 @@ void main() {
     bool linearShading = uGammaOutput != 0;
     vec3 R = reflect(-V, N);
     for (int e = 0; e < uNumEnv && e < kMaxEnvLights; ++e) {
-        lit += (uAmbientColor * base) * uEnvAmbient[e];
+        lit += ambient * uEnvAmbient[e];
         vec3 E = envIrradiance(e, N);
         lit += base * (linearShading ? E : linearToSRGB(E)) * uEnvColor[e];
         if (envHasSpecular(e))
             lit += specCol * envSpecular(e, R, linearShading) * uEnvColor[e];
     }
+
+    // §17.2.2.3 occlusion(): the occlusion texture's red scales the summed light
+    // contributions by occlusionStrength; the emissive term is not occluded.
+    if (uHasOcclusionTex != 0 || uSlotCube[4] > 0) {
+        float occlusion = slotTexel(4, texture(uOcclusionTex, mapUv(4, vPosEye, vNormalEye)),
+                                    vPosEye, vNormalEye).r;
+        lit *= mix(1.0, occlusion, uOcclusionStrength);
+    }
+    lit += emissive;
 
     // sRGB output encoding
     if (uGammaOutput != 0)

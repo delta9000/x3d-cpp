@@ -143,10 +143,13 @@ void enrichTextureRefs(std::vector<TextureRef> &refs,
   index.
 - Empty lists leave the mesh unchanged.
 - Identity transforms preserve UV values.
-- The application order follows the normative matrix `Tc' = C·S·R·C⁻¹·T·Tc`:
-  translate, pivot to the center, rotate, scale, then un-pivot.
-- Rotation precedes scaling, following §18.4.10's application list; the
-  contradicting prose sentence is treated as editorial.
+- The application order follows §18.4.10's matrix `Tc' = −C·S·R·C·T·Tc` as
+  written: translate, add `center`, rotate, scale, subtract `center`. The point
+  rotation and scale leave in place is therefore `−center`, as in
+  TextureTransform3D (§33.4.7).
+- The clause's prose differs from its matrix in two places: it speaks of
+  rotation and scale "about the centre point", and one sentence rotates after
+  the scale. The matrix and the numbered list are followed.
 - `makeTextureTransform3x3()` produces the equivalent 3×3 matrix for shader
   upload.
 
