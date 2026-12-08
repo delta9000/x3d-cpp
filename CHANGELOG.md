@@ -943,6 +943,13 @@ versioning is [SemVer](https://semver.org) with the 0.x caveats in
   `position_changed` was measured from `center`; it is now in the sensor's
   coordinate system, as ProximitySensor's is. The exit now sends the pose
   outputs that changed, and every entry sends both.
+- **UniversalJoint and DoubleAxisHingeJoint keep their axes perpendicular
+  (§37.4.8, §37.4.14).** On Jolt, axis1 and axis2 drifted apart once the
+  bodies turned about both (a UniversalJoint always, a DoubleAxisHingeJoint
+  under the default constantForceMix or with body1 the world), and the
+  DoubleAxisHinge motor1 lost its grip as body2 spun. body1Axis and body2Axis
+  are now given in each body's frame when the joint was built (§37.2.5.1), as
+  the anchor points are.
 - **Run-time RigidBody, collection and collider field changes reach the
   engine (§37.4.10, §37.4.11).** These fields were read once when the
   collection was built: a body made fixed kept falling, a disabled body kept

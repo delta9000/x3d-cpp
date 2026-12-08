@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE X3D PUBLIC "ISO//Web3D//DTD X3D 4.0//EN" "https://www.web3d.org/specifications/x3d-4.0.dtd">
+<X3D profile="Immersive" version="4.0">
+  <head><component name="RigidBodyPhysics" level="2"/></head>
+  <Scene>
+    <RigidBodyCollection gravity="0 0 0">
+      <RigidBody DEF="Frame" containerField="bodies" fixed="true" orientation="0 0 1 1.5707964"/>
+      <RigidBody DEF="Cross" containerField="bodies" angularVelocity="2.5 1.5 0" inertia="0.1 0 0 0 0.3 0 0 0 0.5"/>
+      <UniversalJoint DEF="Universal" containerField="joints" axis1="0 1 0" axis2="1 0 0" forceOutput='"body1Axis" "body2Axis"'>
+        <RigidBody USE="Frame" containerField="body1"/>
+        <RigidBody USE="Cross" containerField="body2"/>
+      </UniversalJoint>
+      <RigidBody DEF="Chassis" containerField="bodies" fixed="true" position="3 0 0"/>
+      <RigidBody DEF="Wheel" containerField="bodies" position="3 0 0" angularVelocity="2.5 1.5 0" inertia="0.1 0 0 0 0.3 0 0 0 0.5"/>
+      <DoubleAxisHingeJoint DEF="Hinge" containerField="joints" anchorPoint="3 0 0" axis1="0 1 0" axis2="1 0 0" forceOutput="body2Axis">
+        <RigidBody USE="Chassis" containerField="body1"/>
+        <RigidBody USE="Wheel" containerField="body2"/>
+      </DoubleAxisHingeJoint>
+    </RigidBodyCollection>
+  </Scene>
+</X3D>

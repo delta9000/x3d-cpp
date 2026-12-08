@@ -95,7 +95,12 @@ if(X3D_CPP_BUILD_PHYSICS)
     x3d_dependency_scope_end()
 
     add_library(x3d_physics_jolt STATIC
-        "${CMAKE_CURRENT_SOURCE_DIR}/runtime/physics/jolt/JoltBackend.cpp")
+        "${CMAKE_CURRENT_SOURCE_DIR}/runtime/physics/jolt/JoltBackend.cpp"
+        "${CMAKE_CURRENT_SOURCE_DIR}/runtime/physics/jolt/HookeConstraint.cpp")
+    # HookeConstraint derives from Jolt classes, and Jolt builds without RTTI:
+    # with it, the derived class would need base typeinfo Jolt never emits.
+    set_source_files_properties("${CMAKE_CURRENT_SOURCE_DIR}/runtime/physics/jolt/HookeConstraint.cpp"
+        PROPERTIES COMPILE_OPTIONS "$<IF:$<CXX_COMPILER_ID:MSVC>,/GR-,-fno-rtti>")
     # Keep Jolt architecture flags private: leaking -mfma changes rounding in
     # unrelated code. The static archive still links transitively.
     add_library(x3d_cpp::physics_jolt ALIAS x3d_physics_jolt)

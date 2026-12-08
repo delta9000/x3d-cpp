@@ -22,7 +22,7 @@ UniversalJoint is like a BallJoint that constrains an extra degree of rotational
 | Support | ✓ No open finding |
 | Extraction | Not a geometry node |
 | Behaviour | — Not an event-driven node |
-| Scenes | 1, touching 7 of 15 fields |
+| Scenes | 2, touching 7 of 15 fields |
 
 ## Fields
 
@@ -31,14 +31,14 @@ In scenes counts the scenes that read or send the field. Notes name the errata a
 | Field | Type | Access | Default | Range | Since | In scenes | Notes |
 |---|---|---|---|---|---|---|---|
 | `anchorPoint` | SFVec3f | inputOutput | `0 0 0` |  | 3.2 | — |  |
-| `axis1` | SFVec3f | inputOutput | `1 0 0` |  | 3.2 | 1 |  |
-| `axis2` | SFVec3f | inputOutput | `0 1 0` |  | 3.2 | 1 |  |
+| `axis1` | SFVec3f | inputOutput | `1 0 0` |  | 3.2 | 1 | CONF-RBP-TWO-AXIS-JOINTS (fixed) |
+| `axis2` | SFVec3f | inputOutput | `0 1 0` |  | 3.2 | 1 | CONF-RBP-TWO-AXIS-JOINTS (fixed) |
 | `body1` | SFNode | inputOutput | `NULL` |  | 3.2 | — |  |
 | `body1AnchorPoint` | SFVec3f | outputOnly |  |  | 3.2 | — |  |
-| `body1Axis` | SFVec3f | outputOnly |  |  | 3.2 | 1 |  |
+| `body1Axis` | SFVec3f | outputOnly |  |  | 3.2 | 2 | CONF-RBP-TWO-AXIS-JOINTS (fixed) |
 | `body2` | SFNode | inputOutput | `NULL` |  | 3.2 | — |  |
 | `body2AnchorPoint` | SFVec3f | outputOnly |  |  | 3.2 | — |  |
-| `body2Axis` | SFVec3f | outputOnly |  |  | 3.2 | 1 |  |
+| `body2Axis` | SFVec3f | outputOnly |  |  | 3.2 | 2 | CONF-RBP-TWO-AXIS-JOINTS (fixed) |
 | `forceOutput` | MFString | inputOutput | `"NONE"` |  | 3.2 | 1 |  |
 | `metadata` | SFNode | inputOutput | `NULL` |  | 3.2 | — |  |
 | `stop1Bounce` | SFFloat | inputOutput | `0` | [0, 1] | 3.2 | 1 | CONF-RBP-JOINTS (fixed, interpretation) |
@@ -50,9 +50,10 @@ In scenes counts the scenes that read or send the field. Notes name the errata a
 
 No open or deferred findings.
 
-??? note "Fixed and closed findings (7)"
+??? note "Fixed and closed findings (8)"
 
     - **CONF-RBP-JOINTS** [major/fixed · interpretation] (37): Compound joints are unsupported (only BallJoint/SingleAxisHingeJoint/SliderJoint map to constraints); DoubleAxisHingeJoint/MotorJoint/UniversalJoint are skipped with a note.
+    - **CONF-RBP-TWO-AXIS-JOINTS** [major/fixed] (37.2.5.1, 37.4.8, 37.4.14): A UniversalJoint let axis1 and axis2 drift off perpendicular once the bodies turned about both (\|axis1 . axis2\| up to 0.88), as did a DoubleAxisHingeJoint under the default constantForceMix or with body1 the world; the DoubleAxisHinge motor1 drove about axis1 as body2 carried it, so it lost its grip as body2 spun; and body1Axis and body2Axis were reported in world coordinates, not in each body's initial frame.
     - **PROTO-EMPTY-OVERRIDE-WRITE** [major/fixed] (ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10): JSON and Classic writers retain explicit NULL and empty MFNode prototype overrides.
     - **PROTO-INSTANCE-IS-WRITE** [major/fixed] (ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8): All four writers retain IS mappings on nested prototype instances.
     - **RBP-STEP-ORDER-AND-WRITES** [major/fixed] (37.2.2.1, 37.4.10, 37.3.3): The physics step ran before the timestamp's ROUTEs, author writes to a body's pose and velocities were overwritten, velocities were never reported, Jolt's default damping slowed every body, and joint anchor outputs were world points.
@@ -62,4 +63,5 @@ No open or deferred findings.
 
 ## Scenes
 
+- [`RigidBodyPhysics/two-axis-joints-keep-their-axes-perpendicular`](https://github.com/delta9000/x3d-cpp/blob/main/tests/scenes/RigidBodyPhysics/two-axis-joints-keep-their-axes-perpendicular.yaml)
 - [`RigidBodyPhysics/universal-joint`](https://github.com/delta9000/x3d-cpp/blob/main/tests/scenes/RigidBodyPhysics/universal-joint.yaml)
