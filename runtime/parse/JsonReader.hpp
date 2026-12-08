@@ -13,7 +13,7 @@
 #include "CoreTypes.hpp"
 
 namespace x3d::json {
-struct Value;
+class Value;
 }
 
 namespace x3d::codec {
