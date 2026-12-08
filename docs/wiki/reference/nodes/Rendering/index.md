@@ -15,7 +15,7 @@ Levels 1, 2, 3, 5 · profiles: Interchange, CADInterchange, Interactive, Immersi
 |---|---|---|---|---|---|---|---|---|
 | [ClipPlane](ClipPlane.md) | 5 | ✓ | — | — | 1 | 2/3 | — | — |
 | [Color](Color.md) | 1 | ✓ | — | — | 1 | 1/2 | 1 | — |
-| [ColorRGBA](ColorRGBA.md) | 1 | ✓ | — | — | 1 | 1/2 | — | — |
+| [ColorRGBA](ColorRGBA.md) | 1 | ✓ | — | — | 1 | 1/2 | 1 | — |
 | [Coordinate](Coordinate.md) | 1 | ✓ | — | — | 4 | 1/2 | — | — |
 | [CoordinateDouble](CoordinateDouble.md) | 1 | ✓ | — | — | 1 | 1/2 | — | — |
 | [IndexedLineSet](IndexedLineSet.md) | 1 | ✓ | ✓ | — | 1 | 1/11 | 6 | — |

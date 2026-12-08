@@ -23,7 +23,7 @@ UnlitMaterial specifies surface rendering properties for associated geometry tha
 | Extraction | Not a geometry node |
 | Behaviour | — Not an event-driven node |
 | Scenes | 4, touching 3 of 8 fields |
-| [Spec models](../../spec-models.md) | LitFace, deciding 1 of 8 fields |
+| [Spec models](../../spec-models.md) | LitFace, TexturedFace, deciding 3 of 8 fields |
 
 ## Fields
 
@@ -32,23 +32,24 @@ In scenes counts the scenes that read or send the field. Spec models names the m
 | Field | Type | Access | Default | Range | Since | In scenes | Spec models | Notes |
 |---|---|---|---|---|---|---|---|---|
 | `emissiveColor` | SFColor | inputOutput | `1 1 1` | [0, 1] | 4.0 | 3 | LitFace |  |
-| `emissiveTexture` | SFNode | inputOutput | `NULL` |  | 4.0 | — | — |  |
+| `emissiveTexture` | SFNode | inputOutput | `NULL` |  | 4.0 | — | TexturedFace | TEX-APPEARANCE-TEXTURE-FALLBACK (fixed) |
 | `emissiveTextureMapping` | SFString | inputOutput |  |  | 4.0 | — | — |  |
 | `metadata` | SFNode | inputOutput | `NULL` |  | 4.0 | — | — |  |
 | `normalScale` | SFFloat | inputOutput | `1` | [0, ∞) | 4.0 | 1 | — |  |
 | `normalTexture` | SFNode | inputOutput | `NULL` |  | 4.0 | — | — |  |
 | `normalTextureMapping` | SFString | inputOutput |  |  | 4.0 | — | — |  |
-| `transparency` | SFFloat | inputOutput | `0` | [0, 1] | 4.0 | 2 | — |  |
+| `transparency` | SFFloat | inputOutput | `0` | [0, 1] | 4.0 | 2 | TexturedFace |  |
 
 ## Findings
 
 No open or deferred findings.
 
-??? note "Fixed and closed findings (9)"
+??? note "Fixed and closed findings (10)"
 
     - **PROTO-EMPTY-OVERRIDE-WRITE** [major/fixed] (ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10): JSON and Classic writers retain explicit NULL and empty MFNode prototype overrides.
     - **PROTO-INSTANCE-IS-WRITE** [major/fixed] (ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8): All four writers retain IS mappings on nested prototype instances.
     - **ROUTE-IO-ALIAS** [major/fixed] (4.4.2.2, 4.4.8.2): Document ROUTEs using set\_zzz / zzz\_changed aliases of an inputOutput field were rejected.
+    - **TEX-APPEARANCE-TEXTURE-FALLBACK** [major/fixed] (12.2.5): Appearance.texture was dropped whenever the material carried any texture; it now stands in for a NULL diffuseTexture, baseTexture or emissiveTexture.
     - **MAT-005** [minor/closed] (12.3.4): normalScale (X3DOneSidedMaterialNode) not surfaced — normal-map intensity ignored.
     - **MAT-007** [minor/closed] (12.4.5, 17.2.3): xxxTextureMapping fields (X3D v4 per-texture UV-set selection) not surfaced — multi-UV authoring dropped.
     - **META-EXTENDED-ATTRIBUTES-WRITE** [minor/fixed] (ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2): JSON writer retains dir, lang, scheme, and http-equiv metadata attributes.

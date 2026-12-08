@@ -184,6 +184,7 @@ TEST_CASE("mesh builder attributes: normals, colors and texcoords") {
                         SFColorRGBA{0, 0, 1, 0.75f}});
     MeshData m = buildLocalMesh(g.get(), geo::builtinProjection());
     CHECK((m.hasColors));
+    CHECK(m.colorsHaveAlpha); // 17.2.2.3: a ColorRGBA replaces the alpha too.
     CHECK((rgbaEq(m.colors[0], 1, 0, 0, 0.25f))); // authored alpha PRESERVED.
     CHECK((rgbaEq(m.colors[1], 0, 1, 0, 0.5f)));
     CHECK((rgbaEq(m.colors[2], 0, 0, 1, 0.75f)));
@@ -194,6 +195,10 @@ TEST_CASE("mesh builder attributes: normals, colors and texcoords") {
     attachCoord(g, {P0, P1, P2});
     attachColor(g, {SFColor{1, 0, 0}, SFColor{0, 1, 0}, SFColor{0, 0, 1}});
     MeshData m = buildLocalMesh(g.get(), geo::builtinProjection());
+    // 17.2.2.3: a Color replaces the colour and keeps the material's alpha; the
+    // 1 in `colors` is a filler the consumer must not read as opacity.
+    CHECK(m.hasColors);
+    CHECK(!m.colorsHaveAlpha);
     CHECK((rgbaEq(m.colors[0], 1, 0, 0, 1)));
     CHECK((rgbaEq(m.colors[1], 0, 1, 0, 1)));
     CHECK((rgbaEq(m.colors[2], 0, 0, 1, 1)));

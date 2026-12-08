@@ -4,7 +4,7 @@
 // The host sets uNumStages > 0 only when the base-colour slot holds a
 // MultiTexture (or a stage with non-default controls); otherwise the shader's
 // single-texture multiply applies unchanged. Stage i samples unit 8+i (16+i-4
-// from the fifth stage) through mapping 5+i of texgen.glsl: its own UV set or
+// from the fifth stage) through mapping kSlotMappings+i of texgen.glsl: its own UV set or
 // generator. texgen.glsl must be included first. The mode names are the OpenGL / D3D
 // fixed-function texture-environment operators: arg1 = the stage texture,
 // arg2 = the previous result (seeded with the surface colour) or the colour the
@@ -127,8 +127,8 @@ vec4 mtCombine(int mode, int func, vec4 a1, vec4 a2, float diffuseAlpha,
 vec4 mtStage(int i, vec4 texel, vec4 acc, vec3 diffuse, vec3 specular,
              float alpha0, vec3 posEye, vec3 normalEye) {
     if (uStageIsCube[i] > 0)
-        texel = sampleCubeFaces(envDirection(5 + i, posEye, normalEye), uStageIsCube[i] - 1);
-    else if (uStageIsVolume[i] != 0) texel = sampleVolumeStage(mapUv(5 + i, posEye, normalEye));
+        texel = sampleCubeFaces(envDirection(kSlotMappings + i, posEye, normalEye), uStageIsCube[i] - 1);
+    else if (uStageIsVolume[i] != 0) texel = sampleVolumeStage(mapUv(kSlotMappings + i, posEye, normalEye));
     else if (uStageHasTex[i] == 0) texel = vec4(1.0);
     int s = uStageSource[i];
     vec4 arg2 = s == 3 ? uStageFactor[i]
@@ -144,7 +144,7 @@ vec4 mtStage(int i, vec4 texel, vec4 acc, vec3 diffuse, vec3 specular,
 // with constants only, as GLSL 3.30 requires.
 #define MT_STAGE(i) \
     if (uNumStages > i) \
-        acc = mtStage(i, texture(uStageTex[i], mapUv(5 + i, posEye, normalEye)), acc, \
+        acc = mtStage(i, texture(uStageTex[i], mapUv(kSlotMappings + i, posEye, normalEye)), acc, \
                       diffuse, specular, a0, posEye, normalEye);
 vec4 applyMultiTexture(vec4 initial, vec3 diffuse, vec3 specular, vec3 posEye,
                        vec3 normalEye) {

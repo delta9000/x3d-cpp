@@ -23,12 +23,13 @@ namespace x3d::runtime::extract {
 
 namespace matsys {
 
-// Map an X3D alphaMode token to the descriptor AlphaMode. AUTO => Opaque (the
-// renderer infers from transparency); unknown tokens fall through to Opaque.
+// Map an X3D alphaMode token to the descriptor AlphaMode (§12.4.2). AUTO and
+// unknown tokens stay Auto: the host picks the treatment.
 inline AlphaMode alphaModeFromToken(const std::string &t) {
+  if (t == "OPAQUE") return AlphaMode::Opaque;
   if (t == "MASK") return AlphaMode::Mask;
   if (t == "BLEND") return AlphaMode::Blend;
-  return AlphaMode::Opaque; // AUTO / OPAQUE / unknown.
+  return AlphaMode::Auto;
 }
 
 // Sampler parameters off an optional TextureProperties node. Defaults match the
@@ -417,6 +418,8 @@ inline MaterialDesc materialOf(const X3DNode *appearance) {
   if (auto backNode = geombounds::getNode(*appearance, "backMaterial")) {
     MaterialDesc bm;
     decodeMaterial(*backNode, bm);
+    bm.alphaMode = m.alphaMode; // Appearance fields: both sides share them
+    bm.alphaCutoff = m.alphaCutoff;
     // §12.2.3: the back MaterialDesc carries ITS own texture set (from the back
     // material node's slots), so the constraint can compare both the model type
     // and the texture set against the front.
@@ -459,28 +462,35 @@ inline MaterialDesc materialOf(const X3DNode *appearance) {
   return m;
 }
 
-// texturesOf — collect the Appearance's textures with material-slot precedence
-// over the legacy Appearance.texture.
+// texturesOf — collect the Appearance's textures (§12.2.5).
 //
-//   * A material-borne texture slot wins: Material exposes diffuse/emissive/
-//     normal/occlusion/specular textures; PhysicalMaterial exposes base/
-//     metallicRoughness/normal/emissive/occlusion; UnlitMaterial exposes
+//   * The material's own slots: Material exposes diffuse/emissive/normal/
+//     occlusion/specular/shininess/ambient textures; PhysicalMaterial exposes
+//     base/metallicRoughness/normal/emissive/occlusion; UnlitMaterial exposes
 //     emissive/normal. MultiTexture in any slot expands to one TextureRef per
 //     channel.
-//   * only if no material slot is populated is the legacy Appearance.texture
-//     surfaced (as a BaseColor slot).
+//   * Appearance.texture (as a BaseColor slot) stands in for the one texture
+//     the lighting equations mix into the colour: Material.diffuseTexture,
+//     PhysicalMaterial.baseTexture or UnlitMaterial.emissiveTexture. It is
+//     surfaced whenever that field is NULL, whatever the other slots hold.
 inline std::vector<TextureRef> texturesOf(const X3DNode *appearance) {
   using matsys::appendSlot;
   using matsys::materialSlotTextures;
   std::vector<TextureRef> out;
   if (!appearance) return out;
 
-  bool anyMaterialSlot = false;
-  if (auto material = geombounds::getNode(*appearance, "material"))
-    anyMaterialSlot = materialSlotTextures(*material, out);
+  bool mixedSlot = false;
+  if (auto material = geombounds::getNode(*appearance, "material")) {
+    materialSlotTextures(*material, out);
+    const std::string t = material->nodeTypeName();
+    const TextureRef::Slot mixed = t == "PhysicalMaterial" ? TextureRef::Slot::BaseColor
+                                   : t == "UnlitMaterial"  ? TextureRef::Slot::Emissive
+                                                           : TextureRef::Slot::Diffuse;
+    for (const TextureRef &r : out)
+      mixedSlot = mixedSlot || r.slot == mixed;
+  }
 
-  // Legacy Appearance.texture only when no material slot was populated.
-  if (!anyMaterialSlot)
+  if (!mixedSlot)
     appendSlot(*appearance, "texture", TextureRef::Slot::BaseColor, out);
 
   return out;

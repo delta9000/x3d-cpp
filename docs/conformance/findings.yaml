@@ -1418,7 +1418,7 @@
   severity: minor
   status: closed
   summary: TextureTransform matrix application order divergence (translate/center/rotate/scale/−center) — UVs transformed incorrectly for non-trivial transforms.
-  note: "texture_extract_test.cpp: Texture transforms use the matrix order C·S·R·C⁻¹·T."
+  note: "texture_extract_test.cpp: Texture transforms translate, then rotate, then scale. TEX-TRANSFORM-CENTRE later replaced the centre this fix pivoted about."
 
 - id: TXF-2
   nodes: [TextureCoordinateGenerator, IndexedFaceSet, ElevationGrid]
@@ -5569,3 +5569,155 @@
     ViewpointBindStage runs ViewpointBindSystem ahead of the viewer readers in every systems pass;
     the post-cascade hook stays for binds made after the cascade. Found by the ViewpointTransition
     spec model. Test: viewpoint_transition_session_test.cpp.
+
+- id: TEX-APPEARANCE-TEXTURE-FALLBACK
+  nodes: [Appearance, Material, PhysicalMaterial, UnlitMaterial]
+  component: Shape
+  clause: "12.2.5"
+  severity: major
+  status: fixed
+  fields: [Appearance.texture, Material.diffuseTexture, PhysicalMaterial.baseTexture, UnlitMaterial.emissiveTexture]
+  summary: "Appearance.texture was dropped whenever the material carried any texture; it now stands in for a NULL diffuseTexture, baseTexture or emissiveTexture."
+  note: >-
+    12.2.5 uses Appearance.texture whenever Material.diffuseTexture, PhysicalMaterial.baseTexture or
+    UnlitMaterial.emissiveTexture is NULL. texturesOf surfaced it only when the material had no
+    texture at all, so a Material with an emissiveTexture, specularTexture, normalTexture or any
+    other slot lost the shape's texture. It now tests the one field the clause names and leaves the
+    other slots out of the decision. Tests: material_system_test.cpp texturesOf Appearance.texture
+    stands in for a NULL mixed texture; pixel model rules appearance-texture and
+    material-texture-first.
+
+- id: ALPHA-MODE-AUTO
+  nodes: [Appearance]
+  component: Shape
+  clause: "12.4.2"
+  severity: major
+  status: fixed
+  fields: [Appearance.alphaMode, Appearance.alphaCutoff]
+  summary: "alphaMode AUTO was reported as OPAQUE and hosts blended on transparency alone, so OPAQUE and MASK surfaces with transparency were blended; AUTO is now its own value."
+  note: >-
+    12.4.2: OPAQUE ignores alpha, MASK discards below alphaCutoff and draws the rest opaque, BLEND
+    mixes, and AUTO leaves the choice to the browser. MaterialDesc.alphaMode folded AUTO into
+    Opaque, and both example renderers and the glTF writer blended whenever transparency was above
+    0, whatever the mode said. AlphaMode::Auto is now the default value, MaterialDesc::blended()
+    gives the choice the three consumers share (BLEND, or AUTO with transparency above 0), a
+    backMaterial carries the Appearance's alphaMode and alphaCutoff, the C ABI reports
+    X3D_ALPHA_AUTO, and both renderers' unlit shaders apply the MASK discard their lit shaders had.
+    Tests: material_system_test.cpp alphaMode tokens and backMaterial alpha fields;
+    gltf_writer_test.cpp alphaMode follows the Appearance; c_api_feed_doctest.cpp alpha mode;
+    examples/cpu_raster/tests/material_shader_test.cpp unlit MASK; pixel model rules opaque, mask,
+    mask-cutoff and blend.
+
+- id: COLOR-RGBA-ALPHA
+  nodes: [Color, ColorRGBA, Material]
+  component: Rendering
+  clause: "17.2.2.3"
+  severity: major
+  status: fixed
+  fields: [ColorRGBA.color, Color.color, Material.transparency]
+  summary: "A consumer could not tell a ColorRGBA node's alpha from the filler 1 of a Color node, so one renderer path dropped ColorRGBA alpha and another dropped transparency under a Color node."
+  note: >-
+    17.2.2.3 applyColorPerVertex: a Color node replaces the colour and keeps the material's alpha,
+    a ColorRGBA node replaces both. MeshData.colors is RGBA for both, with alpha 1 for a Color
+    node. The CPU rasterizer's Phong shader kept the material alpha under a ColorRGBA node, its
+    unlit shader and the GL renderer's took alpha 1 from a Color node and lost transparency, and
+    the glTF writer multiplied a ColorRGBA alpha by 1 - transparency. MeshData::colorsHaveAlpha
+    (C ABI x3d_mesh_data.color_alpha) now says which node the colours came from; particle and splat
+    colours set it. Both renderers and the glTF writer follow it. Tests:
+    mesh_builder_attributes_test.cpp ColorRGBA carried vs Color promoted;
+    examples/cpu_raster/tests/material_shader_test.cpp per-vertex colour alpha;
+    gltf_writer_test.cpp; c_api_feed_doctest.cpp; pixel model rules vertex-colour and vertex-alpha.
+
+- id: RASTER-PHONG-OCCLUSION
+  nodes: [Material]
+  component: Shape
+  clause: "17.2.2.3, 17.2.2.5"
+  severity: minor
+  status: fixed
+  fields: [Material.occlusionTexture, Material.occlusionStrength]
+  summary: "The CPU rasterizer ignored Material.occlusionTexture; it now scales the summed light contributions by it."
+  note: >-
+    17.2.2.5 wraps the sum over the lights in occlusion(), which 17.2.2.3 defines as a mix between
+    the colour and the colour times the occlusionTexture's red, by occlusionStrength; the emissive
+    term stays outside it. The extractor surfaced the texture and the strength and the Phong shader
+    of the reference renderer read neither. Tests:
+    examples/cpu_raster/tests/material_shader_test.cpp Phong occlusion; pixel model rule occlusion.
+
+- id: RASTER-CLAMP-NEAREST-EDGE
+  nodes: [TextureProperties, PixelTexture, ImageTexture]
+  component: Texturing
+  clause: "18.2.3, 18.4.9"
+  severity: minor
+  status: fixed
+  fields: [TextureProperties.boundaryModeS, TextureProperties.boundaryModeT]
+  summary: "Under CLAMP with NEAREST_PIXEL the CPU rasterizer showed the border colour at coordinates of 1 and above; it now shows the last pixel."
+  note: >-
+    CLAMP holds a coordinate in 0..1 (Table 18.7) and 18.2.3 puts the image's last pixel at 1, so a
+    nearest sample at or past 1 reads that pixel. The sampler rounded the clamped location up to
+    the index one past the image and returned borderColor there, at both the magnification and the
+    minification filter. Tests: examples/cpu_raster/tests/texture_render_test.cpp CLAMP section;
+    pixel model rules clamp and nearest.
+
+- id: TEX-TRANSFORM-CENTRE
+  nodes: [TextureTransform]
+  component: Texturing
+  clause: "18.4.10"
+  severity: minor
+  status: closed
+  kind: interpretation
+  fields: [TextureTransform.center]
+  summary: "TextureTransform follows the clause's matrix as written, which leaves the point -center in place; the SDK had pivoted about +center."
+  note: >-
+    18.4.10 gives Tc' = -C x S x R x C x T x Tc: after the translation the coordinates move by
+    +center, rotate and scale about the origin, and move back by -center, so -center is the point
+    rotation and scale leave in place. The prose calls center the point "about which the rotation
+    and scale fields are applied", and one sentence rotates after the scale; the matrix and the
+    numbered list agree with each other against both sentences. TXF-1 had read the matrix with the
+    two centre translations exchanged. applyTextureTransform and makeTextureTransform3x3 now follow
+    the matrix, as texture3DMatrixOf already did for TextureTransform3D (33.4.7), so the 2D and 3D
+    nodes agree. Content that sets center to rotate a texture about that point of the image moves:
+    under the matrix it must give the negated point. Tests: texture_extract_test.cpp texture
+    transform order; pixel model rules transform-order, transform-sense and readings
+    transform-centre and transform-scale-last.
+
+- id: TEX-SAMPLING-READINGS
+  nodes: [TextureProperties, PixelTexture, ImageTexture, Appearance, Material]
+  component: Texturing
+  clause: "12.4.2, 17.2.2.5, 18.2.3, 18.4.9"
+  severity: low
+  status: closed
+  kind: interpretation
+  fields: [TextureProperties.minificationFilter, TextureProperties.magnificationFilter, TextureProperties.boundaryModeS, TextureProperties.borderColor, Appearance.alphaMode]
+  summary: "Readings the texture pixel model states where clause 18 and 12.4.2 do not give one colour."
+  note: >-
+    AVG_PIXEL is a bilinear average of the four closest texture pixels (the table says a weighted
+    average). With repeatS or repeatT FALSE and no TextureProperties node an average past the edge
+    shows the edge pixel. Under CLAMP an average reaches half a pixel past the edge and reads
+    borderColor there, and CLAMP_TO_BOUNDARY reads borderColor everywhere beyond the image; only
+    CLAMP_TO_EDGE is said never to sample a border texel. The ambient parameter of 17.2.2.5 uses
+    the diffuse parameter and so the diffuse texture, where 12.4.5 words it with diffuseColor.
+    alphaMode AUTO with transparency above 0 and no other source of alpha blends. The model leaves
+    a pixel unpredicted where the scene names no filter and the nearest pixel and the average
+    differ, and where AUTO meets alpha from a texture or a ColorRGBA node. Pixel model readings
+    average-bilinear, clamp-edge, clamp-border, boundary, ambient-textured and auto-blend
+    (tests/spec_models/texturing.py).
+
+- id: POC-TEXTURE-PIXELS
+  nodes: [TextureProperties, PixelTexture, Material]
+  component: Texturing
+  clause: "17.2.2.5, 18.2.3, 18.4.9"
+  severity: minor
+  status: fixed
+  fields: [TextureProperties.magnificationFilter, TextureProperties.minificationFilter, TextureProperties.boundaryModeS, TextureProperties.boundaryModeT, TextureProperties.borderColor, Material.shininessTexture, Material.ambientTexture, Material.occlusionTexture]
+  summary: "The GL example renderer filtered and wrapped every 2D texture one way and ignored a Material's ambient, shininess and occlusion textures."
+  note: >-
+    examples/poc_renderer uploaded 2D textures with linear filtering and REPEAT or clamp-to-edge
+    wrapping whatever the TextureProperties said, and lit.frag sampled no ambient, shininess or
+    occlusion texture; 32 of the texturing pixel model's first 100 scenes differed. Each 2D texture
+    now takes its boundary modes, border colour and filters from the extracted sampler (CLAMP
+    under an averaging filter holds the coordinate in [0, 1], uMapClamp in texgen.glsl), and
+    lit.frag applies the three textures as §17.2.2.3 gives them, each through its own mapping.
+    The renderer also honours AlphaMode::Auto through MaterialDesc::blended(), the MASK discard
+    in its unlit shader and MeshData::colorsHaveAlpha. Test: x3d_poc_spec_texture_pixels_gl, the
+    texturing model under software GL at 1.52 8-bit steps (the driver filters 8-bit textures and
+    blends in fixed point; the largest difference in 9,041 pixels is 1.25 steps).

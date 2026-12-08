@@ -23,6 +23,20 @@ from .framework import Rule, RunnerError
 SIZE = 64               # images are SIZE x SIZE pixels
 TOLERANCE = 1.02        # in 8-bit steps: quantisation plus single-precision rounding
 SENSITIVE = 2.5         # a falsified rule must move a pixel this far to count
+EXACT = TOLERANCE       # the tolerance of a renderer that computes in floating point
+
+
+def set_tolerance(steps: float) -> None:
+    """Compare at `steps` 8-bit steps: for a renderer with fixed-point stages.
+
+    A renderer that filters 8-bit textures or blends in an 8-bit framebuffer
+    rounds once more before the output; it cannot hold EXACT. The tolerance
+    stays below SENSITIVE, so every rule that is credited is still decided.
+    """
+    global TOLERANCE
+    if not EXACT <= steps < SENSITIVE:
+        raise ValueError(f"tolerance must be at least {EXACT} and below {SENSITIVE} steps")
+    TOLERANCE = steps
 
 
 @dataclass(frozen=True)

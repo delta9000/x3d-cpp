@@ -48,7 +48,7 @@ In scenes counts the scenes that read or send the field. Spec models names the m
 
 No open or deferred findings.
 
-??? note "Fixed and closed findings (10)"
+??? note "Fixed and closed findings (12)"
 
     - **DELTA-PENDING-RESOURCES** [major/fixed] (ISO/IEC 19775-1 15.4.2, 18.4.6): Pending textures and glyphs retry on later ticks and publish incremental completion.
     - **PROTO-EMPTY-OVERRIDE-WRITE** [major/fixed] (ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10): JSON and Classic writers retain explicit NULL and empty MFNode prototype overrides.
@@ -57,9 +57,11 @@ No open or deferred findings.
     - **ROUTE-IO-ALIAS** [major/fixed] (4.4.2.2, 4.4.8.2): Document ROUTEs using set\_zzz / zzz\_changed aliases of an inputOutput field were rejected.
     - **AUD-TEX-1** [minor/closed] (9.3.2, 18.4.1): load FALSE on a texture still fetches its url.
     - **META-EXTENDED-ATTRIBUTES-WRITE** [minor/fixed] (ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2): JSON writer retains dir, lang, scheme, and http-equiv metadata attributes.
+    - **RASTER-CLAMP-NEAREST-EDGE** [minor/fixed] (18.2.3, 18.4.9): Under CLAMP with NEAREST\_PIXEL the CPU rasterizer showed the border colour at coordinates of 1 and above; it now shows the last pixel.
     - **TXF-4** [minor/fixed] (18.4.9): CPU reference sampler honored only repeat/clamp — MIRRORED\_REPEAT and CLAMP\_TO\_BOUNDARY were ignored and the magnification filter was not applied.
     - **URL-AUTOREFRESH** [minor/fixed] (9.3.2): autoRefresh and autoRefreshTimeLimit reload every url node's content through its resolver; before, only Script refreshed.
     - **V41-TEXTURE-OUTPUTS** [minor/fixed] (ISO/IEC 19775-1 v4.1 18.4.1 ImageTexture, 18.4.2 MovieTexture, 33.4.2 ImageTexture3D): The 4.1 outputOnly fields width, height, colorDepth (and depth on ImageTexture3D, hasSound on MovieTexture) were typed but never emitted after a texture loads.
+    - **TEX-SAMPLING-READINGS** [low/closed · interpretation] (12.4.2, 17.2.2.5, 18.2.3, 18.4.9): Readings the texture pixel model states where clause 18 and 12.4.2 do not give one colour.
 
 ## Scenes
 

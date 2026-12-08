@@ -28,6 +28,7 @@ stb_image.
 | Lights | Evaluates directional, point, and spot lights per fragment, including radius, attenuation, and spot-cone falloff, plus the layer's `NavigationInfo` headlight (§23.4.4) whenever it is on. The first seven authored lights of a layer are uploaded once; each draw masks the ones out of its scope (§17.2.1.2, `lightApplies`, uniform `uLightMask`), volumes and author shaders receive only the lights in scope. A fragment source chosen with `--pbr-shader` that does not read `uLightMask` is lit by every uploaded light. |
 | `FillProperties` | Supports independent fill and hatch, hatch color, and styles 1–6. Other styles select style 1. Polygon holes discard depth and color. Hatching uses an eight-pixel grid with material alpha and fog. Lines and points keep their own styles. |
 | EnvironmentLight (X3D 4.1) | Up to two EnvironmentLights per draw (`shaders/env.glsl`): nine irradiance coefficients each, and a specular cube on units 21-22 in contexts with at least 23 texture units. A generated cube is drawn from the light's origin; a generated diffuse cube is read back and projected. Formulas in [Shaders](../subsystems/shaders.md#ibl-environmentlight). |
+| 2D textures | Each texture takes its boundary modes, border colour and filters from the extracted sampler (`TextureRef.extSampler`, §18.4.9); CLAMP under an averaging filter holds the coordinate in [0, 1] in the shader (`uMapClamp`, `shaders/texgen.glsl`). A Material's occlusion texture is on unit 4, its ambient and shininess textures on units 26-27 in contexts with at least 28 texture units (else they are not applied); every material texture samples its own mapping. |
 | 3D textures (§33) | A `GL_TEXTURE_3D` on unit 20, sampled through the MultiTexture stage combiner (`shaders/multitexture.glsl`) at the `aVolumeCoord` attribute (`texCoords3Of`) after the TextureTransform3D matrix; one per material, in contexts with at least 23 texture units (else four stages and no 3D texture). The local texture resolver decodes DDS, NRRD, DICOM and .vol volumes. |
 | GaussianSplats | Draws X3D 4.1 splats after the transparent pass in each layer's viewport: the SDK's sorted screen-space splats (`projectSplats`) as instanced quads (`shaders/splat.vert`, `splat.frag`) with the ellipse kernel, depth-tested without depth writes. See [Gaussian splats](../subsystems/extract-splats.md). |
 | Particle systems (§40) | Each ParticleSystem's `particleMesh` re-uploaded every frame for the main view's camera and drawn through the ordinary mesh path (see [Particle systems](../subsystems/particles.md)) |
@@ -39,11 +40,18 @@ stb_image.
 
 The [pixel models](../spec-models.md#pixel-models) that the
 [CPU rasterizer](cpu-raster.md) passes as the reference renderer run against
-this renderer too, under software GL, as CTest `x3d_poc_spec_pixels_gl`: the
-same 500 scenes and 11,250 sampled pixels, each within 1.02 8-bit steps of
-the colour the lighting clause gives. What the models do not generate
-(textures, PhysicalMaterial, transparency, shadows, curved surfaces) is not
-checked against an equation here either.
+this renderer too, under software GL:
+
+| CTest | Model | Scenes | Pixels checked | Within |
+| --- | --- | --- | --- | --- |
+| `x3d_poc_spec_pixels_gl` | LitFace (lighting) | 500 | 11,250 | 1.02 8-bit steps |
+| `x3d_poc_spec_texture_pixels_gl` | TexturedFace (texturing) | 500 | 9,041 | 1.52 8-bit steps |
+
+The texturing gate allows half a step more than the reference renderer holds:
+software GL filters 8-bit textures and blends in fixed point. The largest
+difference in its 9,041 pixels is 1.25 steps, and three pixels exceed 1.02.
+What the models do not generate (PhysicalMaterial, shadows, curved surfaces)
+is not checked against an equation.
 
 ## Build
 

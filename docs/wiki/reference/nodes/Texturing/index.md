@@ -18,9 +18,9 @@ Levels 1, 2, 3, 4 · profiles: Interchange, CADInterchange, Interactive, Immersi
 | [MultiTexture](MultiTexture.md) | 3 | ✓ | — | — | 2 | 6/8 | — | — |
 | [MultiTextureCoordinate](MultiTextureCoordinate.md) | 2 | ✓ | — | — | 2 | 1/2 | — | — |
 | [MultiTextureTransform](MultiTextureTransform.md) | 2 | ✓ | — | — | 1 | 1/2 | — | — |
-| [PixelTexture](PixelTexture.md) | 1 | ✓ | — | — | 3 | 3/6 | — | — |
+| [PixelTexture](PixelTexture.md) | 1 | ✓ | — | — | 3 | 3/6 | 4 | — |
 | [RenderedTexture](RenderedTexture.md) | 4 | ✓ | — | — | 1 | 11/19 | — | — |
-| [TextureCoordinate](TextureCoordinate.md) | 1 | ✓ | — | — | 3 | 2/3 | — | — |
+| [TextureCoordinate](TextureCoordinate.md) | 1 | ✓ | — | — | 3 | 2/3 | 1 | — |
 | [TextureCoordinateGenerator](TextureCoordinateGenerator.md) | 2 | ✓ | — | — | 1 | 3/4 | — | — |
-| [TextureProperties](TextureProperties.md) | 2 | ✓ | — | — | 1 | 8/12 | — | — |
-| [TextureTransform](TextureTransform.md) | 1 | ✓ | — | — | 2 | 4/6 | — | — |
+| [TextureProperties](TextureProperties.md) | 2 | ✓ | — | — | 1 | 8/12 | 5 | — |
+| [TextureTransform](TextureTransform.md) | 1 | ✓ | — | — | 2 | 4/6 | 4 | — |

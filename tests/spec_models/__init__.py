@@ -23,6 +23,7 @@ from . import (
     pointing,
     rendering,
     scripting,
+    texturing,
     time,
 )
 from .framework import Model
@@ -31,7 +32,7 @@ from .pixels import PixelModel
 
 MODULES = [interpolation, event_utilities, time, pointing, nurbs, keys, envsensors, binding, cascade,
            scripting, navigation, core, geospatial, grouping, physics]
-PIXEL_MODULES = [lighting]
+PIXEL_MODULES = [lighting, texturing]
 GEOMETRY_MODULES = [rendering, geometry3d]
 
 

@@ -23,7 +23,7 @@ Color node defines a set of RGB color values that apply either to a sibling Coor
 | Extraction | Not a geometry node |
 | Behaviour | — Not an event-driven node |
 | Scenes | 1, touching 1 of 2 fields |
-| [Spec models](../../spec-models.md) | LitFace, deciding 1 of 2 fields |
+| [Spec models](../../spec-models.md) | LitFace, TexturedFace, deciding 1 of 2 fields |
 
 ## Fields
 
@@ -31,15 +31,16 @@ In scenes counts the scenes that read or send the field. Spec models names the m
 
 | Field | Type | Access | Default | Range | Since | In scenes | Spec models | Notes |
 |---|---|---|---|---|---|---|---|---|
-| `color` | MFColor | inputOutput |  | [0, 1] | 3.0 | 1 | LitFace |  |
+| `color` | MFColor | inputOutput |  | [0, 1] | 3.0 | 1 | LitFace, TexturedFace | COLOR-RGBA-ALPHA (fixed) |
 | `metadata` | SFNode | inputOutput | `NULL` |  | 3.0 | — | — |  |
 
 ## Findings
 
 No open or deferred findings.
 
-??? note "Fixed and closed findings (4)"
+??? note "Fixed and closed findings (5)"
 
+    - **COLOR-RGBA-ALPHA** [major/fixed] (17.2.2.3): A consumer could not tell a ColorRGBA node's alpha from the filler 1 of a Color node, so one renderer path dropped ColorRGBA alpha and another dropped transparency under a Color node.
     - **PROTO-EMPTY-OVERRIDE-WRITE** [major/fixed] (ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10): JSON and Classic writers retain explicit NULL and empty MFNode prototype overrides.
     - **PROTO-INSTANCE-IS-WRITE** [major/fixed] (ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8): All four writers retain IS mappings on nested prototype instances.
     - **ROUTE-IO-ALIAS** [major/fixed] (4.4.2.2, 4.4.8.2): Document ROUTEs using set\_zzz / zzz\_changed aliases of an inputOutput field were rejected.

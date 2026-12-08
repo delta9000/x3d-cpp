@@ -32,7 +32,7 @@ In scenes counts the scenes that read or send the field. Spec models names the m
 | Field | Type | Access | Default | Range | Since | In scenes | Spec models | Notes |
 |---|---|---|---|---|---|---|---|---|
 | `baseColor` | SFColor | inputOutput | `1 1 1` | [0, 1] | 4.0 | 1 | — |  |
-| `baseTexture` | SFNode | inputOutput | `NULL` |  | 4.0 | — | — |  |
+| `baseTexture` | SFNode | inputOutput | `NULL` |  | 4.0 | — | — | TEX-APPEARANCE-TEXTURE-FALLBACK (fixed) |
 | `baseTextureMapping` | SFString | inputOutput |  |  | 4.0 | — | — |  |
 | `emissiveColor` | SFColor | inputOutput | `0 0 0` | [0, 1] | 4.0 | 1 | — |  |
 | `emissiveTexture` | SFNode | inputOutput | `NULL` |  | 4.0 | — | — |  |
@@ -54,12 +54,13 @@ In scenes counts the scenes that read or send the field. Spec models names the m
 
 No open or deferred findings.
 
-??? note "Fixed and closed findings (11)"
+??? note "Fixed and closed findings (12)"
 
     - **MAT-011** [major/fixed] (12.4.6): Ambient occlusion derived from the metallic-roughness texture's R channel even when a separate occlusionTexture was bound (and applied even when none was).
     - **PROTO-EMPTY-OVERRIDE-WRITE** [major/fixed] (ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10): JSON and Classic writers retain explicit NULL and empty MFNode prototype overrides.
     - **PROTO-INSTANCE-IS-WRITE** [major/fixed] (ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8): All four writers retain IS mappings on nested prototype instances.
     - **ROUTE-IO-ALIAS** [major/fixed] (4.4.2.2, 4.4.8.2): Document ROUTEs using set\_zzz / zzz\_changed aliases of an inputOutput field were rejected.
+    - **TEX-APPEARANCE-TEXTURE-FALLBACK** [major/fixed] (12.2.5): Appearance.texture was dropped whenever the material carried any texture; it now stands in for a NULL diffuseTexture, baseTexture or emissiveTexture.
     - **MAT-005** [minor/closed] (12.3.4): normalScale (X3DOneSidedMaterialNode) not surfaced — normal-map intensity ignored.
     - **MAT-006** [minor/closed] (12.2.3, 12.4.2): Appearance.backMaterial (two-sided, solid=FALSE) not extracted — no separate back-face MaterialDesc.
     - **MAT-007** [minor/closed] (12.4.5, 17.2.3): xxxTextureMapping fields (X3D v4 per-texture UV-set selection) not surfaced — multi-UV authoring dropped.

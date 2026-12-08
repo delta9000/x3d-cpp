@@ -23,7 +23,7 @@ TextureCoordinate specifies 2D (s,t) texture-coordinate points, used by vertex-b
 | Extraction | Not a geometry node |
 | Behaviour | — Not an event-driven node |
 | Scenes | 3, touching 2 of 3 fields |
-| [Spec models](../../spec-models.md) | None |
+| [Spec models](../../spec-models.md) | TexturedFace, deciding 1 of 3 fields |
 
 ## Fields
 
@@ -33,7 +33,7 @@ In scenes counts the scenes that read or send the field. Spec models names the m
 |---|---|---|---|---|---|---|---|---|
 | `mapping` | SFString | inputOutput |  |  | 4.0 | 2 | — |  |
 | `metadata` | SFNode | inputOutput | `NULL` |  | 3.0 | — | — |  |
-| `point` | MFVec2f | inputOutput |  |  | 3.0 | 4 | — |  |
+| `point` | MFVec2f | inputOutput |  |  | 3.0 | 4 | TexturedFace |  |
 
 ## Findings
 

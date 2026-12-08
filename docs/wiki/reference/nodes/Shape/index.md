@@ -14,12 +14,12 @@ Levels 1, 2, 3, 4 · profiles: Interchange, CADInterchange, Interactive, Immersi
 | Node | Level | Support | Extract | Behaves | Scenes | Fields in scenes | Fields under a model | Open findings |
 |---|---|---|---|---|---|---|---|---|
 | [AcousticProperties](AcousticProperties.md) | 4 | ✓ | — | — | 1 | 5/7 | — | — |
-| [Appearance](Appearance.md) | 1 | ✓ | — | — | 4 | 4/12 | — | — |
+| [Appearance](Appearance.md) | 1 | ✓ | — | — | 4 | 4/12 | 5 | — |
 | [FillProperties](FillProperties.md) | 3 | ✓ | — | — | 1 | 4/5 | — | — |
 | [LineProperties](LineProperties.md) | 2 | ✓ | — | — | 1 | 3/4 | — | — |
-| [Material](Material.md) | 1 | ✓ | — | — | 4 | 7/23 | 5 | — |
+| [Material](Material.md) | 1 | ✓ | — | — | 4 | 7/23 | 13 | — |
 | [PhysicalMaterial](PhysicalMaterial.md) | 2 | ✓ | — | — | 2 | 5/18 | — | — |
 | [PointProperties](PointProperties.md) | 3 | ✓ | — | — | 1 | 4/5 | — | — |
 | [Shape](Shape.md) | 1 | ✓ | — | — | 6 | 7/8 | — | — |
 | [TwoSidedMaterial](TwoSidedMaterial.md) | 3 | ✓ | — | — | 1 | 4/14 | — | — |
-| [UnlitMaterial](UnlitMaterial.md) | 1 | ✓ | — | — | 4 | 3/8 | 1 | — |
+| [UnlitMaterial](UnlitMaterial.md) | 1 | ✓ | — | — | 4 | 3/8 | 3 | — |

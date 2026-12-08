@@ -150,6 +150,11 @@ struct MeshData {
   bool hasNormals = false;
   bool hasTangents = false; // `tangents` is parallel to `positions`.
   bool hasColors = false; // per-vertex Color present => OVERRIDES Material diffuse.
+  // The colours come from a ColorRGBA node (or carry their own opacity, as
+  // splats and particles do): their alpha replaces the material's
+  // 1 - transparency. A Color node replaces only the colour and the alpha in
+  // `colors` is a filler 1 (§17.2.2.3 applyColorPerVertex).
+  bool colorsHaveAlpha = false;
 
   // set to true for meshes produced by the Text extraction
   // path (TextExtract.hpp). Each glyph is a quad: 4 positions in the XY plane
@@ -446,10 +451,14 @@ enum class MaterialModel : uint8_t { Phong, Physical, Unlit };
 // `uAlphaMode` shader uniform and gate the MASK cutout discard on `== 1`
 // (examples/poc_renderer/shaders/{lit,pbr}.frag). Do not reorder without updating
 // every shader that reads uAlphaMode; the static_asserts below pin the mapping.
-enum class AlphaMode { Opaque, Mask, Blend };
+//
+// Auto is the X3D default (§12.4.2): the host picks one of the other three.
+// MaterialDesc::blended() gives the X3D 3 choice the clause names.
+enum class AlphaMode { Opaque, Mask, Blend, Auto };
 static_assert(static_cast<int>(AlphaMode::Opaque) == 0, "uAlphaMode wire contract");
 static_assert(static_cast<int>(AlphaMode::Mask)   == 1, "uAlphaMode wire contract: shaders discard on == 1");
 static_assert(static_cast<int>(AlphaMode::Blend)  == 2, "uAlphaMode wire contract");
+static_assert(static_cast<int>(AlphaMode::Auto)   == 3, "uAlphaMode wire contract");
 
 struct PhongParams {
   SFColor  diffuse           {0.8f, 0.8f, 0.8f};
@@ -518,9 +527,17 @@ struct MaterialDesc {
   float    transparency  = 0.0f;
 
   // X3DMaterialNode + Appearance (shared):
-  AlphaMode alphaMode   = AlphaMode::Opaque;
+  AlphaMode alphaMode   = AlphaMode::Auto;
   float     alphaCutoff = 0.5f;
   bool      doubleSided = false;
+
+  // §12.4.2: whether the shape is mixed over what lies behind it. BLEND always
+  // is; OPAQUE and MASK never are, whatever the transparency; AUTO is when the
+  // material's transparency is above 0, the X3D 3 rendering.
+  bool blended() const {
+    return alphaMode == AlphaMode::Blend ||
+           (alphaMode == AlphaMode::Auto && transparency > 0.0f);
+  }
 
   // per-variant (only the block for `model` is valid):
   PhongParams     phong;

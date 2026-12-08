@@ -102,6 +102,25 @@ versioning is [SemVer](https://semver.org) with the 0.x caveats in
   each field, and the index counts the fields a model decides, the fields a
   scene reads or sends, and the fields with neither. The conformance gate
   fails until the pages are regenerated after a model changes.
+- **A pixel model for texturing.** `tests/spec_models/texturing.py` models one
+  textured face with 47 rules: PixelTexture images of one to four components,
+  boundary modes and filters, `repeatS` and `repeatT`, TextureCoordinate and
+  default coordinates, TextureTransform, the texture `Appearance.texture` and
+  the material fields supply, the emissive, specular, ambient, shininess and
+  occlusion textures of a Material, Color and ColorRGBA nodes, transparency,
+  and `alphaMode` with `alphaCutoff` (§5.3.6, §12.2.5, §12.4.2, §13.3.6,
+  §17.2.2, §18.2.3, §18.4.9, §18.4.10). The CPU rasterizer passes it in
+  `x3d_cpuraster_spec_pixels` and the GL renderer in
+  `x3d_poc_spec_texture_pixels_gl`. `spec_oracle.py --tolerance STEPS` sets
+  the pixel tolerance for a renderer with fixed-point stages; the GL texturing
+  gate runs at 1.52 8-bit steps.
+- **`AlphaMode::Auto`, `MaterialDesc::blended()` and
+  `MeshData::colorsHaveAlpha`.** `Appearance.alphaMode` AUTO reaches hosts as
+  its own value (`X3D_ALPHA_AUTO` in the C ABI) and `blended()` gives the
+  choice the example renderers and the glTF writer make for it.
+  `colorsHaveAlpha` (`x3d_mesh_data.color_alpha`) says whether per-vertex
+  colours came from a ColorRGBA node and so replace the material's alpha.
+  Both within C ABI major 3.
 - **`ex::lightApplies`.** `SceneExtractor.hpp` exposes the light scope test
   (`global`, parent group, layer, RenderedTexture scene) for one light and one
   render item, for a host that keeps its own light list.
@@ -810,6 +829,12 @@ versioning is [SemVer](https://semver.org) with the 0.x caveats in
   plane, where a small move near a knob's centre could turn it by tens of
   degrees (CS-DISK-PLANE, reversing DS-1). `planeDrag` and `cylinderDrag`
   take the parent frame and the `axisRotation` separately.
+- **TextureTransform follows the matrix of §18.4.10 as written.**
+  `Tc' = −C × S × R × C × T × Tc` leaves the point `−center` in place under
+  rotation and scale; the SDK had pivoted about `+center`. TextureTransform3D
+  already followed its matrix, so the two nodes now agree. A scene that sets
+  `center` to turn a texture about that point of the image needs the negated
+  point (finding `TEX-TRANSFORM-CENTRE`).
 - **Disabling an active environmental sensor sends exitTime.** A
   ProximitySensor, VisibilitySensor or TransformSensor that receives
   `enabled` FALSE while active now sends `exitTime` with its `isActive` FALSE,
@@ -1098,6 +1123,29 @@ versioning is [SemVer](https://semver.org) with the 0.x caveats in
   none. The read now binds the first viewpoint's NavigationInfo, and every
   viewpoint transition, in any layer, sends `set_bind` to it in the same
   timestamp.
+- **Appearance.texture is used whenever the material's mixed texture is NULL
+  (§12.2.5).** A Material with an emissive, specular, normal or other texture
+  but no `diffuseTexture` lost the shape's `Appearance.texture`; the same held
+  for `PhysicalMaterial.baseTexture` and `UnlitMaterial.emissiveTexture`.
+- **alphaMode OPAQUE and MASK are honoured with transparency (§12.4.2).** AUTO
+  was reported as OPAQUE and the example renderers and the glTF writer blended
+  whenever `transparency` was above 0, so an OPAQUE or MASK surface with
+  transparency was blended. A back material now carries the Appearance's
+  `alphaMode` and `alphaCutoff`, and both renderers' unlit shaders apply the
+  MASK discard.
+- **A Color node keeps the material's alpha and a ColorRGBA node replaces it
+  (§17.2.2.3).** The CPU rasterizer's Phong shader ignored ColorRGBA alpha,
+  its unlit shader and the GL renderer lost `transparency` under a Color node,
+  and the glTF writer multiplied a ColorRGBA alpha by `1 - transparency`.
+- **The CPU rasterizer applies Material.occlusionTexture (§17.2.2.3).** The
+  summed light contributions are scaled towards the texture's red by
+  `occlusionStrength`; the emissive term is not.
+- **CLAMP with NEAREST_PIXEL shows the last pixel at coordinates of 1 and
+  above (§18.2.3, §18.4.9).** The CPU rasterizer showed the border colour.
+- **The GL example renderer applies TextureProperties to 2D textures and a
+  Material's ambient, shininess and occlusion textures (§17.2.2.3, §18.4.9).**
+  Every 2D texture was filtered linearly and wrapped by REPEAT or its edge
+  pixel, and the three Material textures were not sampled.
 - **A time-dependent node whose run ended before the scene was read sends no
   events (§8.2.4.3).** A non-looping TimeSensor whose one cycle was already
   over at the first tick still sent `isActive` TRUE and FALSE, `cycleTime`,

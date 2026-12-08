@@ -389,6 +389,52 @@ TEST_CASE("C feed: Gaussian splat attributes") {
   x3d_mesh_free(mesh);
 }
 
+TEST_CASE("C feed: alpha mode and the alpha of per-vertex colours") {
+  // One triangle per x position, so each item is told apart by its transform.
+  auto shape = [](int x, const char *appearance, const char *color) {
+    return "<Transform translation='" + std::to_string(x) + " 0 0'><Shape><Appearance " +
+           appearance + "><Material transparency='0.5'/></Appearance>"
+           "<IndexedFaceSet coordIndex='0 1 2 -1'><Coordinate point='0 0 0 1 0 0 0 1 0'/>" +
+           color + "</IndexedFaceSet></Shape></Transform>";
+  };
+  Session s("<X3D profile='Full' version='4.0'><Scene>" + shape(0, "", "") +
+            shape(10, "alphaMode='AUTO'", "<Color color='1 0 0 0 1 0 0 0 1'/>") +
+            shape(20, "alphaMode='OPAQUE'",
+                  "<ColorRGBA color='1 0 0 0.25 0 1 0 0.25 0 0 1 0.25'/>") +
+            shape(30, "alphaMode='MASK' alphaCutoff='0.25'", "") +
+            shape(40, "alphaMode='BLEND'", "") + "</Scene></X3D>");
+  const x3d_alpha_mode modes[] = {X3D_ALPHA_AUTO, X3D_ALPHA_AUTO, X3D_ALPHA_OPAQUE,
+                                  X3D_ALPHA_MASK, X3D_ALPHA_BLEND};
+  int seen = 0;
+  for (uint32_t id : s.items) {
+    float world[16];
+    REQUIRE(x3d_session_item_transform(s.session, id, world) == X3D_OK);
+    const int which = static_cast<int>(world[12] / 10.0f + 0.5f);
+    REQUIRE(which < 5);
+    x3d_material *material = nullptr;
+    REQUIRE(x3d_session_item_material(s.session, id, &material) == X3D_OK);
+    x3d_material_data d{};
+    REQUIRE(x3d_material_view(material, &d) == X3D_OK);
+    CHECK(d.alpha_mode == modes[which]);
+    CHECK(d.transparency == doctest::Approx(0.5));
+    if (which == 3) CHECK(d.alpha_cutoff == doctest::Approx(0.25));
+    x3d_material_free(material);
+
+    x3d_mesh *mesh = nullptr;
+    REQUIRE(x3d_session_item_mesh(s.session, id, &mesh) == X3D_OK);
+    x3d_mesh_data m{};
+    REQUIRE(x3d_mesh_view(mesh, &m) == X3D_OK);
+    // A Color node's fourth float is a filler; a ColorRGBA node's is the alpha.
+    CHECK((m.colors != nullptr) == (which == 1 || which == 2));
+    CHECK(m.color_alpha == (which == 2 ? 1 : 0));
+    if (which == 1) CHECK(m.colors[3] == 1);
+    if (which == 2) CHECK(m.colors[3] == doctest::Approx(0.25));
+    x3d_mesh_free(mesh);
+    ++seen;
+  }
+  CHECK(seen == 5);
+}
+
 TEST_CASE("C feed: collision proxies are opt-in") {
   const char *xml = R"(<X3D profile='Full' version='4.0'><Scene>
     <RigidBodyCollection>

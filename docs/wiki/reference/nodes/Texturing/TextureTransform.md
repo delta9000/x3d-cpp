@@ -23,7 +23,7 @@ TextureTransform shifts 2D texture coordinates for positioning, orienting and sc
 | Extraction | Not a geometry node |
 | Behaviour | — Not an event-driven node |
 | Scenes | 2, touching 4 of 6 fields |
-| [Spec models](../../spec-models.md) | None |
+| [Spec models](../../spec-models.md) | TexturedFace, deciding 4 of 6 fields |
 
 ## Fields
 
@@ -31,23 +31,24 @@ In scenes counts the scenes that read or send the field. Spec models names the m
 
 | Field | Type | Access | Default | Range | Since | In scenes | Spec models | Notes |
 |---|---|---|---|---|---|---|---|---|
-| `center` | SFVec2f | inputOutput | `0 0` |  | 3.0 | 1 | — |  |
+| `center` | SFVec2f | inputOutput | `0 0` |  | 3.0 | 1 | TexturedFace | TEX-TRANSFORM-CENTRE (closed, interpretation) |
 | `mapping` | SFString | inputOutput |  |  | 4.0 | — | — |  |
 | `metadata` | SFNode | inputOutput | `NULL` |  | 3.0 | — | — |  |
-| `rotation` | SFFloat | inputOutput | `0` |  | 3.0 | 1 | — |  |
-| `scale` | SFVec2f | inputOutput | `1 1` |  | 3.0 | 3 | — |  |
-| `translation` | SFVec2f | inputOutput | `0 0` |  | 3.0 | 2 | — |  |
+| `rotation` | SFFloat | inputOutput | `0` |  | 3.0 | 1 | TexturedFace |  |
+| `scale` | SFVec2f | inputOutput | `1 1` |  | 3.0 | 3 | TexturedFace |  |
+| `translation` | SFVec2f | inputOutput | `0 0` |  | 3.0 | 2 | TexturedFace |  |
 
 ## Findings
 
 No open or deferred findings.
 
-??? note "Fixed and closed findings (6)"
+??? note "Fixed and closed findings (7)"
 
     - **PROTO-EMPTY-OVERRIDE-WRITE** [major/fixed] (ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10): JSON and Classic writers retain explicit NULL and empty MFNode prototype overrides.
     - **PROTO-INSTANCE-IS-WRITE** [major/fixed] (ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8): All four writers retain IS mappings on nested prototype instances.
     - **ROUTE-IO-ALIAS** [major/fixed] (4.4.2.2, 4.4.8.2): Document ROUTEs using set\_zzz / zzz\_changed aliases of an inputOutput field were rejected.
     - **META-EXTENDED-ATTRIBUTES-WRITE** [minor/fixed] (ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2): JSON writer retains dir, lang, scheme, and http-equiv metadata attributes.
+    - **TEX-TRANSFORM-CENTRE** [minor/closed · interpretation] (18.4.10): TextureTransform follows the clause's matrix as written, which leaves the point -center in place; the SDK had pivoted about +center.
     - **TXF-1** [minor/closed] (18.4.10): TextureTransform matrix application order divergence (translate/center/rotate/scale/−center) — UVs transformed incorrectly for non-trivial transforms.
     - **TXF-3** [minor/fixed] (18.4.10): MatrixTextureTransform + MultiTextureTransform not handled (only the single TextureTransform).
 

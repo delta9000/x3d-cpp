@@ -16,11 +16,11 @@ Each component page lists its nodes; each node page gives the field table the bi
 | Nodes | 267 in 37 components |
 | Nodes with a scene | 267 |
 | Fields | 2,753 |
-| Fields a spec model decides | 437 in 74 nodes |
+| Fields a spec model decides | 467 in 80 nodes |
 | Fields a scene reads or sends | 1,103 |
-| Fields with neither | 1,462 |
+| Fields with neither | 1,450 |
 | Open or deferred findings | 1 major, 1 minor (0 deferred) |
-| Fixed or closed findings | 529 |
+| Fixed or closed findings | 537 |
 
 ## Components
 
@@ -51,15 +51,15 @@ Each component page lists its nodes; each node page gives the field table the bi
 | [ParticleSystems](ParticleSystems/index.md) | 1,2 | 10 | 10✓ | 10 | 56/86 | — | — | — | — | Full |
 | [Picking](Picking/index.md) | 1,2,3 | 5 | 5✓ | 5 | 15/59 | — | — | 4✓ | — | Full |
 | [PointingDeviceSensor](PointingDeviceSensor/index.md) | 1 | 4 | 4✓ | 4 | 25/43 | 35 | — | 4✓ | — | Iact, Imm, Full |
-| [Rendering](Rendering/index.md) | 1,2,3,5 | 16 | 16✓ | 16 | 20/119 | 67 | 9/9 | — | — | Inter, CAD, Iact, Imm, Med, Full |
+| [Rendering](Rendering/index.md) | 1,2,3,5 | 16 | 16✓ | 16 | 20/119 | 68 | 9/9 | — | — | Inter, CAD, Iact, Imm, Med, Full |
 | [RigidBodyPhysics](RigidBodyPhysics/index.md) | 1,2 | 14 | 14✓ | 14 | 90/216 | 64 | — | 1✓ | — | Full |
 | [Scripting](Scripting/index.md) | 1 | 1 | 1◑ | 1 | 1/10 | 2 | — | 1◑ | 1 min | Imm, Full |
 | [Shaders](Shaders/index.md) | 1 | 8 | 8✓ | 8 | 29/51 | — | — | — | — | CAD, Full |
-| [Shape](Shape/index.md) | 1,2,3,4 | 10 | 10✓ | 10 | 46/104 | 6 | — | — | — | Inter, CAD, Iact, Imm, Med, Full |
+| [Shape](Shape/index.md) | 1,2,3,4 | 10 | 10✓ | 10 | 46/104 | 21 | — | — | — | Inter, CAD, Iact, Imm, Med, Full |
 | [Sound](Sound/index.md) | 1,2 | 21 | 21✓ | 21 | 96/324 | — | — | 13✓ | — | Imm, Full |
 | [Text](Text/index.md) | 1,2 | 3 | 3✓ | 3 | 20/25 | — | 1/1 | — | — | Imm, Med, Full |
 | [TextureProjection](TextureProjection/index.md) | 1,2 | 2 | 2✓ | 2 | 19/34 | — | — | — | — | Full |
-| [Texturing](Texturing/index.md) | 1,2,3,4 | 11 | 11✓ | 11 | 51/100 | — | — | 1✓ | — | Inter, CAD, Iact, Imm, Med, Full |
+| [Texturing](Texturing/index.md) | 1,2,3,4 | 11 | 11✓ | 11 | 51/100 | 14 | — | 1✓ | — | Inter, CAD, Iact, Imm, Med, Full |
 | [Texturing3D](Texturing3D/index.md) | 1,2 | 7 | 7✓ | 7 | 27/43 | — | — | — | — | Med, Full |
 | [Time](Time/index.md) | 1 | 1 | 1✓ | 1 | 13/18 | 10 | — | 1✓ | — | Inter, Iact, Imm, Med, Full |
 | [VolumeRendering](VolumeRendering/index.md) | 1,2,3 | 13 | 13✓ | 13 | 52/84 | — | — | — | — | Med, Full |

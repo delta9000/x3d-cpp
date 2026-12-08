@@ -2590,6 +2590,12 @@ private:
     // A per-vertex Color replaces the material colour (COLOR_0 multiplies
     // baseColorFactor, so the factor's RGB goes to white).
     if (acc.color >= 0) base.r = base.g = base.b = 1.0f;
+    // A ColorRGBA node replaces the alpha too (§17.2.2.3).
+    bool vertexAlpha = false; // COLOR_0 carries an alpha below 1
+    if (acc.color >= 0 && mesh.colorsHaveAlpha) {
+      base.a = 1.0f;
+      for (const SFColorRGBA &c : mesh.colors) vertexAlpha = vertexAlpha || c.a < 1.0f;
+    }
     // glTF factors must lie in [0,1]; the lenient readers keep out-of-range
     // authored colours (validateRanges reports them).
     auto unit = [](float v) { return std::clamp(v, 0.0f, 1.0f); };
@@ -2671,8 +2677,9 @@ private:
     if (m.alphaMode == AlphaMode::Mask) {
       fields.push_back("\"alphaMode\":\"MASK\"");
       fields.push_back("\"alphaCutoff\":" + num(std::max(0.0f, m.alphaCutoff)));
-    } else if (m.alphaMode == AlphaMode::Blend || base.a < 1.0f ||
-               fieldAnimated(source, "transparency")) {
+    } else if (m.alphaMode == AlphaMode::Blend ||
+               (m.alphaMode == AlphaMode::Auto &&
+                (base.a < 1.0f || vertexAlpha || fieldAnimated(source, "transparency")))) {
       fields.push_back("\"alphaMode\":\"BLEND\"");
     }
     if (m.doubleSided || !mesh.solid)

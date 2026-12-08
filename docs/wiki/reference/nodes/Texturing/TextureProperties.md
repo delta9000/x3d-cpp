@@ -23,7 +23,7 @@ TextureProperties allows precise fine-grained control over application of image 
 | Extraction | Not a geometry node |
 | Behaviour | — Not an event-driven node |
 | Scenes | 1, touching 8 of 12 fields |
-| [Spec models](../../spec-models.md) | None |
+| [Spec models](../../spec-models.md) | TexturedFace, deciding 5 of 12 fields |
 
 ## Fields
 
@@ -32,15 +32,15 @@ In scenes counts the scenes that read or send the field. Spec models names the m
 | Field | Type | Access | Default | Range | Since | In scenes | Spec models | Notes |
 |---|---|---|---|---|---|---|---|---|
 | `anisotropicDegree` | SFFloat | inputOutput | `1` | [1, ∞) | 3.2 | 1 | — |  |
-| `borderColor` | SFColorRGBA | inputOutput | `0 0 0 0` | [0, 1] | 3.2 | — | — |  |
+| `borderColor` | SFColorRGBA | inputOutput | `0 0 0 0` | [0, 1] | 3.2 | — | TexturedFace | POC-TEXTURE-PIXELS (fixed); TEX-SAMPLING-READINGS (closed, interpretation) |
 | `borderWidth` | SFInt32 | inputOutput | `0` | [0, ∞) | 3.2 | — | — | FEED-RENDER-HINTS (fixed) |
 | `boundaryModeR` | SFString | inputOutput | `REPEAT` |  | 3.2 | 1 | — |  |
-| `boundaryModeS` | SFString | inputOutput | `REPEAT` |  | 3.2 | 1 | — |  |
-| `boundaryModeT` | SFString | inputOutput | `REPEAT` |  | 3.2 | 1 | — |  |
+| `boundaryModeS` | SFString | inputOutput | `REPEAT` |  | 3.2 | 1 | TexturedFace | POC-TEXTURE-PIXELS (fixed); RASTER-CLAMP-NEAREST-EDGE (fixed); TEX-SAMPLING-READINGS (closed, interpretation) |
+| `boundaryModeT` | SFString | inputOutput | `REPEAT` |  | 3.2 | 1 | TexturedFace | POC-TEXTURE-PIXELS (fixed); RASTER-CLAMP-NEAREST-EDGE (fixed) |
 | `generateMipMaps` | SFBool | initializeOnly | `false` |  | 3.2 | 1 | — |  |
-| `magnificationFilter` | SFString | inputOutput | `FASTEST` |  | 3.2 | 1 | — |  |
+| `magnificationFilter` | SFString | inputOutput | `FASTEST` |  | 3.2 | 1 | TexturedFace | POC-TEXTURE-PIXELS (fixed); TEX-SAMPLING-READINGS (closed, interpretation) |
 | `metadata` | SFNode | inputOutput | `NULL` |  | 3.2 | — | — |  |
-| `minificationFilter` | SFString | inputOutput | `FASTEST` |  | 3.2 | 1 | — |  |
+| `minificationFilter` | SFString | inputOutput | `FASTEST` |  | 3.2 | 1 | TexturedFace | POC-TEXTURE-PIXELS (fixed); TEX-SAMPLING-READINGS (closed, interpretation) |
 | `textureCompression` | SFString | inputOutput | `FASTEST` |  | 3.2 | — | — | FEED-RENDER-HINTS (fixed) |
 | `texturePriority` | SFFloat | inputOutput | `0` | [0, 1] | 3.2 | 1 | — | FEED-RENDER-HINTS (fixed) |
 
@@ -48,15 +48,18 @@ In scenes counts the scenes that read or send the field. Spec models names the m
 
 No open or deferred findings.
 
-??? note "Fixed and closed findings (7)"
+??? note "Fixed and closed findings (10)"
 
     - **PROTO-EMPTY-OVERRIDE-WRITE** [major/fixed] (ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10): JSON and Classic writers retain explicit NULL and empty MFNode prototype overrides.
     - **PROTO-INSTANCE-IS-WRITE** [major/fixed] (ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8): All four writers retain IS mappings on nested prototype instances.
     - **ROUTE-IO-ALIAS** [major/fixed] (4.4.2.2, 4.4.8.2): Document ROUTEs using set\_zzz / zzz\_changed aliases of an inputOutput field were rejected.
     - **META-EXTENDED-ATTRIBUTES-WRITE** [minor/fixed] (ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2): JSON writer retains dir, lang, scheme, and http-equiv metadata attributes.
+    - **POC-TEXTURE-PIXELS** [minor/fixed] (17.2.2.5, 18.2.3, 18.4.9): The GL example renderer filtered and wrapped every 2D texture one way and ignored a Material's ambient, shininess and occlusion textures.
+    - **RASTER-CLAMP-NEAREST-EDGE** [minor/fixed] (18.2.3, 18.4.9): Under CLAMP with NEAREST\_PIXEL the CPU rasterizer showed the border colour at coordinates of 1 and above; it now shows the last pixel.
     - **TXF-4** [minor/fixed] (18.4.9): CPU reference sampler honored only repeat/clamp — MIRRORED\_REPEAT and CLAMP\_TO\_BOUNDARY were ignored and the magnification filter was not applied.
     - **AUD-TEX-3** [low/closed] (18.4.9): borderColor (deprecated in v4.0) is not extracted.
     - **FEED-RENDER-HINTS** [low/fixed] (10.3.1, 18.4.9): bboxDisplay and the TextureProperties hints borderWidth, texturePriority and textureCompression are not carried in the render feed; a host must read them from the node.
+    - **TEX-SAMPLING-READINGS** [low/closed · interpretation] (12.4.2, 17.2.2.5, 18.2.3, 18.4.9): Readings the texture pixel model states where clause 18 and 12.4.2 do not give one colour.
 
 ## Scenes
 

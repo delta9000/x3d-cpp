@@ -23,7 +23,7 @@ IndexedFaceSet defines polygons using index lists corresponding to vertex coordi
 | Extraction | Extracted as geometry |
 | Behaviour | — Not an event-driven node |
 | Scenes | 3, touching 3 of 22 fields |
-| [Spec models](../../spec-models.md) | IndexedFaceSet, LitFace, deciding 14 of 22 fields |
+| [Spec models](../../spec-models.md) | IndexedFaceSet, LitFace, TexturedFace, deciding 14 of 22 fields |
 
 ## Fields
 
@@ -33,7 +33,7 @@ In scenes counts the scenes that read or send the field. Spec models names the m
 |---|---|---|---|---|---|---|---|---|
 | `attrib` | MFNode | inputOutput |  |  | 3.1 | — | — |  |
 | `ccw` | SFBool | initializeOnly | `true` |  | 3.0 | — | IndexedFaceSet, LitFace | POC-FACE-SIDES (fixed) |
-| `color` | SFNode | inputOutput | `NULL` |  | 3.0 | — | IndexedFaceSet |  |
+| `color` | SFNode | inputOutput | `NULL` |  | 3.0 | — | IndexedFaceSet, TexturedFace |  |
 | `colorIndex` | MFInt32 | initializeOnly |  | [-1, ∞) | 3.0 | — | IndexedFaceSet |  |
 | `colorPerVertex` | SFBool | initializeOnly | `true` |  | 3.0 | — | IndexedFaceSet |  |
 | `convex` | SFBool | initializeOnly | `true` |  | 3.0 | — | IndexedFaceSet |  |
@@ -51,8 +51,8 @@ In scenes counts the scenes that read or send the field. Spec models names the m
 | `set_texCoordIndex` | MFInt32 | inputOnly |  | [-1, ∞) | 3.0 | — | — |  |
 | `solid` | SFBool | initializeOnly | `true` |  | 3.0 | — | IndexedFaceSet, LitFace | POC-FACE-SIDES (fixed) |
 | `tangent` | SFNode | inputOutput | `NULL` |  | 4.1 | — | — |  |
-| `texCoord` | SFNode | inputOutput | `NULL` |  | 3.0 | 1 | IndexedFaceSet |  |
-| `texCoordIndex` | MFInt32 | initializeOnly |  | [-1, ∞) | 3.0 | — | IndexedFaceSet |  |
+| `texCoord` | SFNode | inputOutput | `NULL` |  | 3.0 | 1 | IndexedFaceSet, TexturedFace |  |
+| `texCoordIndex` | MFInt32 | initializeOnly |  | [-1, ∞) | 3.0 | — | IndexedFaceSet, TexturedFace |  |
 
 ## Findings
 

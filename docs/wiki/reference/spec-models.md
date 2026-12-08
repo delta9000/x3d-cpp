@@ -65,6 +65,7 @@ per-corner values a host receives for one geometry node.
 | `spec_oracle.py run ... --models A,B --seeds N --first S --batch K` | The chosen models, `N` seeds from seed `S`, `K` cases per seed | Yes |
 | `spec_oracle.py run ... --requires physics` | Only the models that need that runner backend; fails if the runner lacks it | Yes |
 | `spec_oracle.py run --renderer BIN --jobs J` | Renders `J` seeds of pixel cases at a time (default: the processor count, at most 8); the result does not depend on `J` | Yes |
+| `spec_oracle.py run --renderer BIN --tolerance STEPS` | Compares pixels at `STEPS` 8-bit steps in place of 1.02, for a renderer with fixed-point stages (see [Pixel models](#pixel-models)); also on `selfcheck` | Yes |
 | `spec_oracle.py run ... --report FILE` | Also writes the per-rule counts as JSON | Yes |
 | `spec_oracle.py run ... --repro DIR` | Also writes the shrunk scene (and scenario) of each difference | Yes |
 | `spec_oracle.py selfcheck --runner BIN` / `--renderer BIN` | Falsifies each rule's predictions and fails if the comparison still passes | Yes |
@@ -78,7 +79,7 @@ them as `x3d_spec_models` and `x3d_spec_models_selfcheck`. `mise run cpuraster`
 builds the CPU rasterizer and runs the pixel models as
 `x3d_cpuraster_spec_pixels` and `x3d_cpuraster_spec_pixels_selfcheck`.
 `scripts/validate-examples.sh` runs both, and the pixel models against the GL
-renderer as `x3d_poc_spec_pixels_gl`.
+renderer as `x3d_poc_spec_pixels_gl` and `x3d_poc_spec_texture_pixels_gl`.
 
 A model whose `requires` names a backend the runner was built without
 (`physics`, `scriptEngine`) is skipped: the run prints `skip <Model>: <reason>`
@@ -199,10 +200,20 @@ any program that takes `scene.x3d -o out.ppm -w 64 -H 64` and writes a binary
 PPM. The [CPU rasterizer](examples/cpu-raster.md) is the reference renderer
 ([ADR-0027](../explanation/decisions/0027-reference-lighting-evaluator.md)) and
 the gate runs against it. The [GL renderer](examples/poc-renderer.md) is
-checked with the same cases under software GL and gives the same counts.
+checked with the same cases under software GL and gives the same counts:
+LitFace at the same tolerance, TexturedFace with `--tolerance 1.52`.
+
+A pixel differs when it is more than 1.02 8-bit steps from the predicted
+colour: the rounding to 8 bits plus single-precision arithmetic. `--tolerance
+STEPS` widens that for a renderer with a fixed-point stage, such as a GL
+driver that filters 8-bit textures or blends in an 8-bit framebuffer, which
+rounds once more; it accepts 1.02 up to, not including, the 2.5 steps a
+falsified rule must move a pixel to be credited. A run at another tolerance
+says so in its summary line.
 
 ```text
 ok   LitFace: 11250 pixels checked (1369 under a stated reading), 707 left open by the clause, 0 of 500 cases differ
+ok   TexturedFace: 9041 pixels checked (1986 under a stated reading), 4920 left open by the clause, 0 of 500 cases differ
 ```
 
 | Step | Rule |
@@ -252,6 +263,46 @@ Transform of their own.
 |---|---|
 | No predicted colour | A pixel within a pixel and a half of the face's edge; a fragment at a light's radius, at `cutOffAngle` or at the fog range; the sky and a culled face while fog is on (§24.2.2.2 fogs objects); a specular term of 0 to the power 0 |
 | Not generated | Textures, PhysicalMaterial, transparency, shadows, curved or many-faced geometry, colours and normals that vary across a face, non-uniform scale, OrthoViewpoint and non-square views, LocalFog, FogCoordinate, TextureProjector, EnvironmentLight |
+
+### TexturedFace
+
+One textured rectangle in a Transform, lit by at most one DirectionalLight.
+The image is a PixelTexture of one to four components, up to 8 pixels a side,
+in `Appearance.texture`, in `Material.diffuseTexture` or
+`UnlitMaterial.emissiveTexture`, or in both. A Material may also carry
+emissive, specular, ambient, shininess and occlusion textures. The scene
+varies TextureProperties (boundary modes, filters, border colour), `repeatS`
+and `repeatT`, a TextureCoordinate node with and without `texCoordIndex` or
+the default coordinates, a TextureTransform, Color and ColorRGBA nodes,
+`transparency`, `alphaMode` and `alphaCutoff`.
+
+| Rules | Clauses | Decide |
+|---|---|---|
+| `image-rows`, `image-bytes`, `image-intensity`, `opaque-without-alpha` | §5.3.6, §17.2.2.2 | How an SFImage's numbers become colours and alpha |
+| `texel-grid`, `nearest`, `filter-regime` | §18.2.3, §18.4.9 | Which texture pixel a coordinate reads, and which filter applies |
+| `repeat`, `clamp`, `mirror`, `properties-override`, `defaults` | §18.2.3, §18.4.6, §18.4.9 | Coordinates outside 0 to 1 |
+| `texcoord`, `texcoord-index`, `perspective`, `default-longest`, `default-ratio`, `default-tie` | §13.3.6, §18.2.3, §18.4.7 | The coordinate at a point of the face |
+| `transform`, `transform-order`, `transform-sense`, `transform-all` | §12.2.4.2, §18.4.10 | TextureTransform |
+| `modulate`, `texture-alpha`, `vertex-colour`, `vertex-alpha`, `transparency` | §17.2.2.3, §17.2.2.5 | The colour and alpha the texture multiplies |
+| `appearance-texture`, `material-texture`, `material-texture-first` | §12.2.5, §17.2.2.5 | Which texture is mixed into the colour |
+| `emissive-texture`, `specular-texture`, `ambient-texture`, `shininess-texture`, `occlusion` | §17.2.2.3, §17.2.2.5 | The other textures of a Material |
+| `opaque`, `mask`, `mask-cutoff`, `blend` | §12.4.2 | What `alphaMode` does with the alpha |
+
+| Reading | Taken |
+|---|---|
+| `transform-centre` | The matrix `Tc' = −C × S × R × C × T × Tc` is taken as written, so `−center` is the point rotation and scale leave in place; the prose says "about the centre point" (finding `TEX-TRANSFORM-CENTRE`) |
+| `transform-scale-last` | The matrix and the numbered list scale after rotating; one sentence of the prose rotates after the scale |
+| `ambient-textured` | The ambient parameter uses the diffuse parameter, which carries the diffuse texture; §12.4.5 words it with `diffuseColor` |
+| `average-bilinear` | AVG_PIXEL weights the four closest texture pixels bilinearly; the table says only a weighted average |
+| `clamp-edge` | With `repeatS` or `repeatT` FALSE and no TextureProperties, an average past the edge shows the edge pixel |
+| `clamp-border` | Under CLAMP an average reaches half a pixel past the edge and reads `borderColor` there; only CLAMP_TO_EDGE is said never to sample a border texel |
+| `boundary` | CLAMP_TO_BOUNDARY reads `borderColor` beyond the image |
+| `auto-blend` | `alphaMode` AUTO with `transparency` above 0 and no alpha from a texture or a ColorRGBA node is BLEND, the X3D 3 rendering the clause names |
+
+| Left open or not modelled | |
+|---|---|
+| No predicted colour | A filter the scene does not name, or DEFAULT, FASTEST or NICEST, unless the nearest pixel and the average of its neighbours agree and the texture is clearly enlarged; a texture neither clearly enlarged nor clearly reduced under two different filters; a nearest sample within 0.05 screen pixels of a texture pixel's edge; `alphaMode` AUTO with alpha from a texture, a border colour or a ColorRGBA node; a MASK alpha at the cutoff; a blended colour above 1; a pixel near the face's edge |
+| Not generated | ImageTexture and MovieTexture, mipmap filters and `generateMipMaps`, anisotropy, `borderWidth`, MultiTexture and MultiTextureCoordinate, `xxxTextureMapping` names, TextureCoordinateGenerator, normal textures, PhysicalMaterial, texture colour spaces, 3D and cube map textures, more than one face |
 
 ## Models
 

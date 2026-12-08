@@ -23,7 +23,7 @@ Appearance specifies the visual properties of geometry by containing the Materia
 | Extraction | Not a geometry node |
 | Behaviour | — Not an event-driven node |
 | Scenes | 4, touching 4 of 12 fields |
-| [Spec models](../../spec-models.md) | None |
+| [Spec models](../../spec-models.md) | TexturedFace, deciding 5 of 12 fields |
 
 ## Fields
 
@@ -32,34 +32,37 @@ In scenes counts the scenes that read or send the field. Spec models names the m
 | Field | Type | Access | Default | Range | Since | In scenes | Spec models | Notes |
 |---|---|---|---|---|---|---|---|---|
 | `acousticProperties` | SFNode | inputOutput | `NULL` |  | 4.0 | — | — | SND-UNUSED-FIELDS (fixed) |
-| `alphaCutoff` | SFFloat | inputOutput | `0.5` | [0, 1] | 4.0 | 1 | — |  |
-| `alphaMode` | SFString | inputOutput | `AUTO` |  | 4.0 | 1 | — |  |
+| `alphaCutoff` | SFFloat | inputOutput | `0.5` | [0, 1] | 4.0 | 1 | TexturedFace | ALPHA-MODE-AUTO (fixed) |
+| `alphaMode` | SFString | inputOutput | `AUTO` |  | 4.0 | 1 | TexturedFace | ALPHA-MODE-AUTO (fixed); TEX-SAMPLING-READINGS (closed, interpretation) |
 | `backMaterial` | SFNode | inputOutput | `NULL` |  | 4.0 | 1 | — |  |
 | `fillProperties` | SFNode | inputOutput | `NULL` |  | 3.0 | — | — |  |
 | `lineProperties` | SFNode | inputOutput | `NULL` |  | 3.0 | — | — |  |
-| `material` | SFNode | inputOutput | `NULL` |  | 3.0 | 1 | — |  |
+| `material` | SFNode | inputOutput | `NULL` |  | 3.0 | 1 | TexturedFace |  |
 | `metadata` | SFNode | inputOutput | `NULL` |  | 3.0 | — | — |  |
 | `pointProperties` | SFNode | inputOutput | `NULL` |  | 4.0 | — | — |  |
 | `shaders` | MFNode | inputOutput |  |  | 3.1 | — | — |  |
-| `texture` | SFNode | inputOutput | `NULL` |  | 3.0 | — | — |  |
-| `textureTransform` | SFNode | inputOutput | `NULL` |  | 3.0 | — | — |  |
+| `texture` | SFNode | inputOutput | `NULL` |  | 3.0 | — | TexturedFace | TEX-APPEARANCE-TEXTURE-FALLBACK (fixed) |
+| `textureTransform` | SFNode | inputOutput | `NULL` |  | 3.0 | — | TexturedFace |  |
 
 ## Findings
 
 No open or deferred findings.
 
-??? note "Fixed and closed findings (10)"
+??? note "Fixed and closed findings (13)"
 
     - **MAT-001** [critical/closed] (12.4.2, 17.2.2.4): Appearance with material=NULL extracts a grey Phong material; spec mandates an UnlitMaterial white(1,1,1), lighting off, and the texture as emissive — a visibly wrong lit-grey surface.
+    - **ALPHA-MODE-AUTO** [major/fixed] (12.4.2): alphaMode AUTO was reported as OPAQUE and hosts blended on transparency alone, so OPAQUE and MASK surfaces with transparency were blended; AUTO is now its own value.
     - **DELTA-HOST-WRITES** [major/fixed] (ISO/IEC 19775-1 §4.4.8.3): Field writes from the native host between ticks reach the render feed.
     - **PROTO-EMPTY-OVERRIDE-WRITE** [major/fixed] (ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10): JSON and Classic writers retain explicit NULL and empty MFNode prototype overrides.
     - **PROTO-INSTANCE-IS-WRITE** [major/fixed] (ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8): All four writers retain IS mappings on nested prototype instances.
     - **ROUTE-IO-ALIAS** [major/fixed] (4.4.2.2, 4.4.8.2): Document ROUTEs using set\_zzz / zzz\_changed aliases of an inputOutput field were rejected.
+    - **TEX-APPEARANCE-TEXTURE-FALLBACK** [major/fixed] (12.2.5): Appearance.texture was dropped whenever the material carried any texture; it now stands in for a NULL diffuseTexture, baseTexture or emissiveTexture.
     - **MAT-006** [minor/closed] (12.2.3, 12.4.2): Appearance.backMaterial (two-sided, solid=FALSE) not extracted — no separate back-face MaterialDesc.
     - **MAT-010** [minor/closed] (12.2.3, 12.4.2): Appearance.backMaterial constraint checks material-model type only — texture-set match between front and back materials is not validated.
     - **META-EXTENDED-ATTRIBUTES-WRITE** [minor/fixed] (ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2): JSON writer retains dir, lang, scheme, and http-equiv metadata attributes.
     - **SND-UNUSED-FIELDS** [minor/fixed] (16.2.2, 16.4.12, 16.4.13, 12.4.1, 12.4.2): Sound and SpatialSound priority rank voices for SoundSystem::setMaxVoices, and AcousticProperties reach the host on every render material.
     - **MAT-009** [low/closed] (12.4.2): Gamma/sRGB output encoding stance not documented or enforced — PoC consumer rendered in linear space.
+    - **TEX-SAMPLING-READINGS** [low/closed · interpretation] (12.4.2, 17.2.2.5, 18.2.3, 18.4.9): Readings the texture pixel model states where clause 18 and 12.4.2 do not give one colour.
 
 ## Scenes
 

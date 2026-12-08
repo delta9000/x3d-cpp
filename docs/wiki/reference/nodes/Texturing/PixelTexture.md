@@ -23,7 +23,7 @@ PixelTexture creates a 2D-image texture map using a numeric array of pixel value
 | Extraction | Not a geometry node |
 | Behaviour | — Not an event-driven node |
 | Scenes | 3, touching 3 of 6 fields |
-| [Spec models](../../spec-models.md) | None |
+| [Spec models](../../spec-models.md) | TexturedFace, deciding 4 of 6 fields |
 
 ## Fields
 
@@ -32,17 +32,17 @@ In scenes counts the scenes that read or send the field. Spec models names the m
 | Field | Type | Access | Default | Range | Since | In scenes | Spec models | Notes |
 |---|---|---|---|---|---|---|---|---|
 | `description` | SFString | inputOutput |  |  | 4.0 | — | — |  |
-| `image` | SFImage | inputOutput | `0 0 0` |  | 3.0 | 5 | — |  |
+| `image` | SFImage | inputOutput | `0 0 0` |  | 3.0 | 5 | TexturedFace |  |
 | `metadata` | SFNode | inputOutput | `NULL` |  | 3.0 | — | — |  |
-| `repeatS` | SFBool | initializeOnly | `true` |  | 3.0 | 2 | — |  |
-| `repeatT` | SFBool | initializeOnly | `true` |  | 3.0 | 2 | — |  |
-| `textureProperties` | SFNode | initializeOnly | `NULL` |  | 3.2 | — | — |  |
+| `repeatS` | SFBool | initializeOnly | `true` |  | 3.0 | 2 | TexturedFace |  |
+| `repeatT` | SFBool | initializeOnly | `true` |  | 3.0 | 2 | TexturedFace |  |
+| `textureProperties` | SFNode | initializeOnly | `NULL` |  | 3.2 | — | TexturedFace |  |
 
 ## Findings
 
 No open or deferred findings.
 
-??? note "Fixed and closed findings (7)"
+??? note "Fixed and closed findings (10)"
 
     - **CLASSIC-SFIMAGE-LEADING-ZERO** [major/fixed] (ISO/IEC 19776-2 5.7, A.4): Classic image collection decodes dimensions with the shared SFInt32 parser so leading zeros remain decimal.
     - **ENC-VRML-SFIMAGE** [major/fixed `1e3c51d`] (ISO 19776-2 5.3 (sfimageValue)): ClassicVRML SFImage READER consumes only width and discards height/components/all pixel words — a 2x2 texture parses back as `2 0 0` (empty).
@@ -50,7 +50,10 @@ No open or deferred findings.
     - **PROTO-INSTANCE-IS-WRITE** [major/fixed] (ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8): All four writers retain IS mappings on nested prototype instances.
     - **ROUTE-IO-ALIAS** [major/fixed] (4.4.2.2, 4.4.8.2): Document ROUTEs using set\_zzz / zzz\_changed aliases of an inputOutput field were rejected.
     - **META-EXTENDED-ATTRIBUTES-WRITE** [minor/fixed] (ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2): JSON writer retains dir, lang, scheme, and http-equiv metadata attributes.
+    - **POC-TEXTURE-PIXELS** [minor/fixed] (17.2.2.5, 18.2.3, 18.4.9): The GL example renderer filtered and wrapped every 2D texture one way and ignored a Material's ambient, shininess and occlusion textures.
+    - **RASTER-CLAMP-NEAREST-EDGE** [minor/fixed] (18.2.3, 18.4.9): Under CLAMP with NEAREST\_PIXEL the CPU rasterizer showed the border colour at coordinates of 1 and above; it now shows the last pixel.
     - **TXF-4** [minor/fixed] (18.4.9): CPU reference sampler honored only repeat/clamp — MIRRORED\_REPEAT and CLAMP\_TO\_BOUNDARY were ignored and the magnification filter was not applied.
+    - **TEX-SAMPLING-READINGS** [low/closed · interpretation] (12.4.2, 17.2.2.5, 18.2.3, 18.4.9): Readings the texture pixel model states where clause 18 and 12.4.2 do not give one colour.
 
 ## Scenes
 
