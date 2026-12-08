@@ -75,13 +75,38 @@ class Relation:
 
 def time_fields() -> dict[str, dict[str, str]]:
     """Node type -> its SFTime and MFTime fields, as the bindings have them."""
-    from scripts import conformance_view
-    nodes, _, _ = conformance_view.load_uom_model(suite.REPO)
+    src_dir = str(suite.REPO / "src")
+    if src_dir not in sys.path:
+        sys.path.insert(0, src_dir)
+    from x3d_cpp_gen.conformance.errata import ERRATA, FIELD_ADDITIONS
+
+    uom = suite.REPO / "src" / "x3d_cpp_gen" / "data" / "X3dUnifiedObjectModel-4.1.xml"
+    root = ET.parse(uom).getroot()
     out: dict[str, dict[str, str]] = {}
-    for name, node in nodes.items():
-        fields = {f.x3d_name: f.type for f in node.fields if f.type in ("SFTime", "MFTime")}
-        if fields:
-            out[name] = fields
+    for tag in ("ConcreteNode", "AbstractNodeType", "AbstractObjectType"):
+        for node_el in root.iter(tag):
+            name = node_el.attrib.get("name", "")
+            fields = {
+                f.attrib["name"]: f.attrib["type"]
+                for f in node_el.findall("./InterfaceDefinition/field")
+                if f.attrib.get("type") in ("SFTime", "MFTime")
+            }
+            if fields:
+                out[name] = fields
+    for item in FIELD_ADDITIONS:
+        if item.get("version") == "4.1" and item.get("type") in ("SFTime", "MFTime"):
+            for n in item["nodes"]:
+                out.setdefault(n, {})[item["field"]] = item["type"]
+    for item in ERRATA:
+        if item.get("version") == "4.1" and item.get("attr") == "type":
+            for n in item["nodes"]:
+                if n in out and out[n].get(item["field"]) == item["from"]:
+                    if item["to"] in ("SFTime", "MFTime"):
+                        out[n][item["field"]] = item["to"]
+                    else:
+                        out[n].pop(item["field"], None)
+                        if not out[n]:
+                            del out[n]
     return out
 
 
