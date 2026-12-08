@@ -246,6 +246,23 @@ def test_cli_reports_a_renderer_that_differs_and_writes_a_repro(tmp_path: Path) 
     assert broken.returncode == 1 and "FAIL LitFace seed 0: the renderer exited 3" in broken.stdout
 
 
+def test_cli_gives_the_same_report_whatever_number_of_seeds_render_at_once(tmp_path: Path) -> None:
+    renderer = fake_renderer(tmp_path, BLACK)
+    reports = []
+    for jobs in ("1", "3"):
+        report = tmp_path / f"report-{jobs}.json"
+        out = oracle("run", "--renderer", renderer, "--seeds", "3", "--batch", "2",
+                     "--jobs", jobs, "--report", str(report))
+        assert out.returncode == 1 and "of 6 cases differ" in out.stdout
+        reports.append((out.stdout, report.read_text()))
+    assert reports[0] == reports[1]
+    # A seed whose renderer fails is named, in seed order, with the others still counted.
+    flaky = fake_renderer(tmp_path, "if '-1-' in sys.argv[1]: sys.exit(3)\n" + BLACK)
+    out = oracle("run", "--renderer", flaky, "--seeds", "3", "--batch", "2", "--jobs", "3")
+    assert "FAIL LitFace seed 1: the renderer exited 3" in out.stdout
+    assert "FAIL LitFace seed 0" not in out.stdout and "FAIL LitFace seed 2" not in out.stdout
+
+
 # ------------------------------------------------- values worked out by hand
 # Each expectation below is computed from the clause's equation, not from a run.
 

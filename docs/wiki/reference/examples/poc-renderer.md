@@ -2,9 +2,11 @@
 title: PoC OpenGL renderer
 summary: What x3d_poc_renderer does, how to build it, and its headless probes.
 tags: [reference, examples, rendering]
-updated: 2026-12-02
+updated: 2026-12-08
 related:
   - index.md
+  - cpu-raster.md
+  - ../spec-models.md
   - ../subsystems/layering.md
 ---
 
@@ -22,8 +24,8 @@ stb_image.
 | Graphics context | Uses OpenGL 3.3 core with 24-bit depth and installs a `GL_KHR_debug` callback when available. |
 | Layers | Composites and picks at the framebuffer size. See the [renderer contract](../subsystems/layering.md#renderer-contract). |
 | Background | Draws sky and ground gradients at the authored opacity. Panorama faces are unsupported. |
-| Materials | Selects Phong, Physical, or Unlit from `MaterialDesc`. Back-face culling follows `MeshData.ccw` and `MeshData.solid`. |
-| Lights | Evaluates directional, point, and spot lights per fragment, including radius, attenuation, and spot-cone falloff, plus the layer's `NavigationInfo` headlight (§23.4.4) whenever it is on. Every light of a layer lights every draw: light scope (`global` FALSE) is not applied, and the specular term is dropped where N·L is 0 and uses a power of at least 1 (finding `POC-LIGHT-SCOPE`). |
+| Materials | Selects Phong, Physical, or Unlit from `MaterialDesc`. Back-face culling follows `MeshData.ccw` and `MeshData.solid` for lit and unlit faces; with `solid` FALSE a back face is lit with its normal inverted (§12.2.3). Phong follows the §17.2.2.5 equations as written. |
+| Lights | Evaluates directional, point, and spot lights per fragment, including radius, attenuation, and spot-cone falloff, plus the layer's `NavigationInfo` headlight (§23.4.4) whenever it is on. The first seven authored lights of a layer are uploaded once; each draw masks the ones out of its scope (§17.2.1.2, `lightApplies`, uniform `uLightMask`), volumes and author shaders receive only the lights in scope. A fragment source chosen with `--pbr-shader` that does not read `uLightMask` is lit by every uploaded light. |
 | `FillProperties` | Supports independent fill and hatch, hatch color, and styles 1–6. Other styles select style 1. Polygon holes discard depth and color. Hatching uses an eight-pixel grid with material alpha and fog. Lines and points keep their own styles. |
 | EnvironmentLight (X3D 4.1) | Up to two EnvironmentLights per draw (`shaders/env.glsl`): nine irradiance coefficients each, and a specular cube on units 21-22 in contexts with at least 23 texture units. A generated cube is drawn from the light's origin; a generated diffuse cube is read back and projected. Formulas in [Shaders](../subsystems/shaders.md#ibl-environmentlight). |
 | 3D textures (§33) | A `GL_TEXTURE_3D` on unit 20, sampled through the MultiTexture stage combiner (`shaders/multitexture.glsl`) at the `aVolumeCoord` attribute (`texCoords3Of`) after the TextureTransform3D matrix; one per material, in contexts with at least 23 texture units (else four stages and no 3D texture). The local texture resolver decodes DDS, NRRD, DICOM and .vol volumes. |
@@ -32,6 +34,16 @@ stb_image.
 | Volume rendering (§41) | Ray-marches each volume per pixel over a full-viewport triangle (`shaders/volume.frag`), following the SDK's reference evaluator, with rays stopped at the scene depth; volume textures are 3D textures, the style tree is flattened by `volume_gl.hpp`. Limits are listed in [Volume rendering](../subsystems/extract-volume.md#example-renderers). |
 | `RenderedTexture` | Draws each texture due this frame into its own colour and depth target from `renderedTexturePass` (`examples/LayerRender.hpp`), before cube maps and the frame. A scene without a Background clears to transparent black. |
 | Diagnostics | F1 toggles the interactive ImGui panel with frame timing, item and texture counts, simulation time, wireframe mode, and the demo window. Capture and headless modes omit the panel. |
+
+## Checked against the reference renderer
+
+The [pixel models](../spec-models.md#pixel-models) that the
+[CPU rasterizer](cpu-raster.md) passes as the reference renderer run against
+this renderer too, under software GL, as CTest `x3d_poc_spec_pixels_gl`: the
+same 500 scenes and 11,250 sampled pixels, each within 1.02 8-bit steps of
+the colour the lighting clause gives. What the models do not generate
+(textures, PhysicalMaterial, transparency, shadows, curved surfaces) is not
+checked against an equation here either.
 
 ## Build
 
@@ -63,7 +75,8 @@ cmake --build build-poc --target x3d_poc_renderer
 | `[scene.x3d]` | Input scene (default `assets/multishape.x3d`) |
 | `--headless` | Extract and print counts without opening a window. Exit 1 if no render items are extracted |
 | `--front` | Fit a straight-on camera looking down −Z for scenes without a `LayerSet` |
-| `--screenshot <file.ppm>` | Write a P6 PPM after three frames and exit |
+| `--screenshot <file.ppm>`, `-o <file.ppm>` | Write a P6 PPM after three frames and exit |
+| `-w <pixels>`, `-H <pixels>` | Window and screenshot size (default 1280 x 720) |
 | `--animate <dir>` | Capture P6 PPMs in an existing directory, starting at `frame_0001.ppm`, then exit |
 | `--fps <n>` | Frames per second for `--animate` (default 30) |
 | `--duration <s>` | Duration in seconds for `--animate` (default 4.0) |

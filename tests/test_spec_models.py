@@ -606,7 +606,7 @@ def test_rays_pick_the_nearest_box_20_2_3() -> None:
 def oracle_args(**given):
     import argparse
     values = dict(cmd="run", runner="runner", renderer=None, models=None, requires=None,
-                  seeds=2, first=0, batch=3, report=None, repro=None)
+                  seeds=2, first=0, batch=3, jobs=1, report=None, repro=None)
     return argparse.Namespace(**{**values, **given})
 
 

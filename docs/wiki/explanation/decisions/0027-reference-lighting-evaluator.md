@@ -62,7 +62,8 @@ lighting equation is evaluated in a single place — conceptually
 descriptors, not a renderer; the evaluator is `examples/cpu_raster`'s
 `MaterialShader`, and `x3d_cpu_raster` is the reference renderer: where the
 standard gives an equation for a pixel, it evaluates that equation as written.
-Any other renderer, the GL PoC first, is judged by the same per-pixel checks.
+Any other renderer is judged by the same per-pixel checks; the GL PoC passes
+them as CTest `x3d_poc_spec_pixels_gl`.
 
 **2. The evaluator owns the unpinned conventions.** The following are decisions of
 this evaluator, pinned once, not per-consumer:

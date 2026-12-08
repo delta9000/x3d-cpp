@@ -43,7 +43,7 @@ In scenes counts the scenes that read or send the field. Notes name the errata a
 
 No open or deferred findings.
 
-??? note "Fixed and closed findings (8)"
+??? note "Fixed and closed findings (9)"
 
     - **PROTO-EMPTY-OVERRIDE-WRITE** [major/fixed] (ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10): JSON and Classic writers retain explicit NULL and empty MFNode prototype overrides.
     - **PROTO-INSTANCE-IS-WRITE** [major/fixed] (ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8): All four writers retain IS mappings on nested prototype instances.
@@ -51,6 +51,7 @@ No open or deferred findings.
     - **MAT-005** [minor/closed] (12.3.4): normalScale (X3DOneSidedMaterialNode) not surfaced — normal-map intensity ignored.
     - **MAT-007** [minor/closed] (12.4.5, 17.2.3): xxxTextureMapping fields (X3D v4 per-texture UV-set selection) not surfaced — multi-UV authoring dropped.
     - **META-EXTENDED-ATTRIBUTES-WRITE** [minor/fixed] (ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2): JSON writer retains dir, lang, scheme, and http-equiv metadata attributes.
+    - **POC-FACE-SIDES** [minor/fixed] (11.2.3, 12.2.3): The GL example renderer drew the back of an unlit solid face, and lit a face with solid FALSE and ccw FALSE from the wrong side.
     - **MAT-009** [low/closed] (12.4.2): Gamma/sRGB output encoding stance not documented or enforced — PoC consumer rendered in linear space.
     - **UNLIT-EMISSIVE** [low/closed · uom] (12.4.10): ISO prose falsely calls emissiveColor inherited (base default 0 0 0); the base has no such field. UOM/engine correct - direct field, default 1 1 1.
 

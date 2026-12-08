@@ -62,6 +62,7 @@ per-corner values a host receives for one geometry node.
 | `spec_oracle.py run --renderer BIN` | Checks 20 seeds of 25 cases for every pixel model against a renderer | Yes |
 | `spec_oracle.py run ... --models A,B --seeds N --first S --batch K` | The chosen models, `N` seeds from seed `S`, `K` cases per seed | Yes |
 | `spec_oracle.py run ... --requires physics` | Only the models that need that runner backend; fails if the runner lacks it | Yes |
+| `spec_oracle.py run --renderer BIN --jobs J` | Renders `J` seeds of pixel cases at a time (default: the processor count, at most 8); the result does not depend on `J` | Yes |
 | `spec_oracle.py run ... --report FILE` | Also writes the per-rule counts as JSON | Yes |
 | `spec_oracle.py run ... --repro DIR` | Also writes the shrunk scene (and scenario) of each difference | Yes |
 | `spec_oracle.py selfcheck --runner BIN` / `--renderer BIN` | Falsifies each rule's predictions and fails if the comparison still passes | Yes |
@@ -74,6 +75,8 @@ when its program is given. `run` exits 1 when any case differs.
 them as `x3d_spec_models` and `x3d_spec_models_selfcheck`. `mise run cpuraster`
 builds the CPU rasterizer and runs the pixel models as
 `x3d_cpuraster_spec_pixels` and `x3d_cpuraster_spec_pixels_selfcheck`.
+`scripts/validate-examples.sh` runs both, and the pixel models against the GL
+renderer as `x3d_poc_spec_pixels_gl`.
 
 A model whose `requires` names a backend the runner was built without
 (`physics`, `scriptEngine`) is skipped: the run prints `skip <Model>: <reason>`
@@ -184,7 +187,8 @@ on the ray through a pixel's centre has one colour by §17.2.2. The renderer is
 any program that takes `scene.x3d -o out.ppm -w 64 -H 64` and writes a binary
 PPM. The [CPU rasterizer](examples/cpu-raster.md) is the reference renderer
 ([ADR-0027](../explanation/decisions/0027-reference-lighting-evaluator.md)) and
-the gate runs against it.
+the gate runs against it. The [GL renderer](examples/poc-renderer.md) is
+checked with the same cases under software GL and gives the same counts.
 
 ```text
 ok   LitFace: 11250 pixels checked (1369 under a stated reading), 707 left open by the clause, 0 of 500 cases differ
