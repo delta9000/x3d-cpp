@@ -130,6 +130,7 @@ and the self-check reports it.
 | `time.py` | TimeSensor | §8.2.4, §8.4.1 |
 | `pointing.py` | TouchSensor, beside a Box in nested Transforms, with an unsensed Box that can block the bearing | §20.2, §20.4.4, §13.3.1 |
 | `pointing.py` | PlaneSensor, CylinderSensor, SphereSensor, in the same scenes | §20.2.2, §20.4.1, §20.4.2, §20.4.3 |
+| `nurbs.py` | NurbsPositionInterpolator, NurbsOrientationInterpolator, NurbsSurfaceInterpolator | §27.2.3, §27.3.2, §27.4.5, §27.4.7, §27.4.9 |
 
 ### Readings
 
@@ -150,6 +151,10 @@ and the self-check reports it.
 | CylinderSensor | `disk-plane` | The disk lies through the press point (finding `CS-DISK-PLANE`) |
 | CylinderSensor | `cylinder-axis` | The cylinder's axis is the local sensor Y axis, not the parent's |
 | CylinderSensor | `offset-angle` | `offset` holds the last angle, or the same angle a full turn away when it is past a half turn |
+| NURBS interpolators | `weights` | `controlPoint` holds homogeneous coordinates, the weight times the point (finding `NRB-4`) |
+| NURBS interpolators | `default-knots` | A missing or wrong-length knot vector is the clamped uniform vector on [0,1] or the unclamped one i/(n+order-1) (finding `NURBS-DEFAULT-KNOTS`) |
+| NURBS interpolators | `clamp` | A fraction outside the knot domain evaluates at the nearer end (finding `NURBS-FRACTION-OUTSIDE-DOMAIN`) |
+| NurbsOrientationInterpolator | `tangent` | The rotation turns +Z onto the unit tangent; the roll about it is not compared (finding `NURBS-ORIENT-AXIS`) |
 
 ### Not modelled
 
@@ -167,6 +172,9 @@ and the self-check reports it.
 | Drag sensors | `trackPoint_changed` and the value at the press; a bearing that leaves the virtual geometry, grazes a sphere or cylinder within 5% of its radius, or lies within about 11 degrees of the tracking plane; whether `set_enabled` FALSE applies `autoOffset` |
 | CylinderSensor | A press bearing within 0.02 rad of `diskAngle`; a press point or disk intersection within 0.05 of the axis; a press on the far side of its cylinder; a drag carried within 0.3 rad of a half turn |
 | SphereSensor | A press point within 0.05 of the centre or on the far side of its sphere; a turn of more than about 162 degrees from the press point |
+| NURBS interpolators | Whether an order above 4 is refused; an order below 2, fewer control points than the order, a full-length knot vector that decreases or repeats a knot too often, more weights than control points; a `controlPoint` change at run time; a fraction in the same tick as a field change |
+| NurbsOrientationInterpolator | A fraction on a knot where the curve is only C0, or where the derivative vanishes; the roll about the tangent |
+| NurbsSurfaceInterpolator | `normal_changed` on a C0 knot line or where dS/du x dS/dv vanishes; `uDimension` x `vDimension` other than the number of control points |
 
 ## Limits
 

@@ -7007,9 +7007,14 @@
         "NRB-2",
         "NRB-3",
         "NRB-4",
+        "NURBS-DEFAULT-KNOTS",
+        "NURBS-FRACTION-OUTSIDE-DOMAIN",
         "NURBS-INTERP-KNOT-PARAMETER",
+        "NURBS-ORIENT-AXIS",
+        "NURBS-ORIENT-TANGENT-EXACT",
         "NURBS-SET-BBOXDISPLAY",
         "NURBS-SET-TESSELLATION",
+        "NURBS-SURFACE-POINT-WITHOUT-NORMAL",
         "PROTO-EMPTY-OVERRIDE-WRITE",
         "PROTO-INSTANCE-IS-WRITE"
       ],
@@ -7081,7 +7086,7 @@
         {
           "behaves": "n/a",
           "behavioral": false,
-          "clause": "27.4; 27.3; 4.4.2.2, 4.4.8.2; ISO 19776-1 (containerField); ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8; ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10; ISO/IEC 19775-1 27.4",
+          "clause": "27.4; 27.3; 4.4.2.2, 4.4.8.2; ISO 19776-1 (containerField); ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8; ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10; ISO/IEC 19775-1 27.4; 27.2.3",
           "exists": true,
           "extracts": "yes",
           "field_count": 7,
@@ -7096,6 +7101,7 @@
             "META-EXTENDED-ATTRIBUTES-WRITE",
             "NRB-1",
             "NRB-4",
+            "NURBS-DEFAULT-KNOTS",
             "PROTO-EMPTY-OVERRIDE-WRITE",
             "PROTO-INSTANCE-IS-WRITE",
             "ROUTE-IO-ALIAS"
@@ -7148,22 +7154,28 @@
         {
           "behaves": "n/a",
           "behavioral": false,
-          "clause": "27.4.5; 4.4.2.2, 4.4.8.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8; ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10; 4.4.3, 4.4.8.2; 27.4.7",
+          "clause": "27.4.5; 4.4.2.2, 4.4.8.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8; ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10; 4.4.3, 4.4.8.2; 27.4.7; 27.2.3; 27.4.7, 27.4.9",
           "exists": true,
           "extracts": "n/a",
           "field_count": 7,
           "field_scenes": {
             "set_fraction": [
-              "NURBS/nurbs-orientation-interpolator"
+              "NURBS/nurbs-orientation-interpolator",
+              "NURBS/tangent-is-exact-at-knots-and-domain-ends"
             ],
             "value_changed": [
-              "NURBS/nurbs-orientation-interpolator"
+              "NURBS/nurbs-orientation-interpolator",
+              "NURBS/tangent-is-exact-at-knots-and-domain-ends"
             ]
           },
           "findings": [
             "META-EXTENDED-ATTRIBUTES-WRITE",
             "NRB-2",
+            "NURBS-DEFAULT-KNOTS",
+            "NURBS-FRACTION-OUTSIDE-DOMAIN",
             "NURBS-INTERP-KNOT-PARAMETER",
+            "NURBS-ORIENT-AXIS",
+            "NURBS-ORIENT-TANGENT-EXACT",
             "PROTO-EMPTY-OVERRIDE-WRITE",
             "PROTO-INSTANCE-IS-WRITE",
             "ROUTE-IO-ALIAS",
@@ -7180,7 +7192,8 @@
             "Full"
           ],
           "scenes": [
-            "NURBS/nurbs-orientation-interpolator"
+            "NURBS/nurbs-orientation-interpolator",
+            "NURBS/tangent-is-exact-at-knots-and-domain-ends"
           ],
           "support": "no-known-gaps"
         },
@@ -7224,7 +7237,7 @@
         {
           "behaves": "n/a",
           "behavioral": false,
-          "clause": "27.4.5; 4.4.2.2, 4.4.8.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8; ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10; 4.4.3, 4.4.8.2; 27.4.7",
+          "clause": "27.4.5; 4.4.2.2, 4.4.8.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8; ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10; 4.4.3, 4.4.8.2; 27.4.7; 27.2.3; 27.4.7, 27.4.9",
           "exists": true,
           "extracts": "n/a",
           "field_count": 7,
@@ -7253,6 +7266,8 @@
           "findings": [
             "META-EXTENDED-ATTRIBUTES-WRITE",
             "NRB-2",
+            "NURBS-DEFAULT-KNOTS",
+            "NURBS-FRACTION-OUTSIDE-DOMAIN",
             "NURBS-INTERP-KNOT-PARAMETER",
             "PROTO-EMPTY-OVERRIDE-WRITE",
             "PROTO-INSTANCE-IS-WRITE",
@@ -7324,25 +7339,31 @@
         {
           "behaves": "n/a",
           "behavioral": false,
-          "clause": "27.4.5; 4.4.2.2, 4.4.8.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8; ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10; 4.4.3, 4.4.8.2; 27.4.7",
+          "clause": "27.4.5; 4.4.2.2, 4.4.8.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8; ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10; 4.4.3, 4.4.8.2; 27.4.7; 27.4.9; 27.2.3; 27.4.7, 27.4.9",
           "exists": true,
           "extracts": "n/a",
           "field_count": 12,
           "field_scenes": {
             "normal_changed": [
+              "NURBS/collapsed-edge-still-sends-the-point",
               "NURBS/nurbs-surface-interpolator"
             ],
             "position_changed": [
+              "NURBS/collapsed-edge-still-sends-the-point",
               "NURBS/nurbs-surface-interpolator"
             ],
             "set_fraction": [
+              "NURBS/collapsed-edge-still-sends-the-point",
               "NURBS/nurbs-surface-interpolator"
             ]
           },
           "findings": [
             "META-EXTENDED-ATTRIBUTES-WRITE",
             "NRB-2",
+            "NURBS-DEFAULT-KNOTS",
+            "NURBS-FRACTION-OUTSIDE-DOMAIN",
             "NURBS-INTERP-KNOT-PARAMETER",
+            "NURBS-SURFACE-POINT-WITHOUT-NORMAL",
             "PROTO-EMPTY-OVERRIDE-WRITE",
             "PROTO-INSTANCE-IS-WRITE",
             "ROUTE-IO-ALIAS",
@@ -7359,6 +7380,7 @@
             "Full"
           ],
           "scenes": [
+            "NURBS/collapsed-edge-still-sends-the-point",
             "NURBS/nurbs-surface-interpolator"
           ],
           "support": "no-known-gaps"
@@ -21874,6 +21896,87 @@
       "summary": "NurbsSet is not read: tessellationScale does not scale the tessellation of its surfaces and the set does not join their borders."
     },
     {
+      "clause": "27.4.5",
+      "component": "NURBS",
+      "fields": [
+        "NurbsOrientationInterpolator.value_changed"
+      ],
+      "id": "NURBS-ORIENT-TANGENT-EXACT",
+      "nodes": [
+        "NurbsOrientationInterpolator"
+      ],
+      "note": "Found by the spec model of the node (tests/spec_models/nurbs.py, rule tangent). The quotient was one sided at the domain ends and straddled knots where the second derivative jumps. nurbs::evalCurveTangentAt now takes the analytic derivative of the rational curve (homogeneous quotient rule), from above at an interior knot and from below at the end. glTF export samples the same function. Tests: interpolator_conformance_test.cpp, tests/scenes/NURBS/tangent-is-exact-at-knots-and-domain-ends.",
+      "severity": "minor",
+      "status": "fixed",
+      "summary": "NurbsOrientationInterpolator took the tangent as a difference quotient over 1/1000 of the knot domain, off by up to 1.5 degrees at the domain ends and at knots."
+    },
+    {
+      "clause": "27.4.9",
+      "component": "NURBS",
+      "fields": [
+        "NurbsSurfaceInterpolator.position_changed",
+        "NurbsSurfaceInterpolator.normal_changed"
+      ],
+      "id": "NURBS-SURFACE-POINT-WITHOUT-NORMAL",
+      "nodes": [
+        "NurbsSurfaceInterpolator"
+      ],
+      "note": "Found by the spec model (rule surface). A row or column of the net collapsed to one point gave no position_changed. The point is now sent and only normal_changed is withheld. Tests: interpolator_conformance_test.cpp, tests/scenes/NURBS/collapsed-edge-still-sends-the-point.",
+      "severity": "minor",
+      "status": "fixed",
+      "summary": "NurbsSurfaceInterpolator sent neither output where dS/du x dS/dv vanishes, though the point is defined there."
+    },
+    {
+      "clause": "27.4.5",
+      "component": "NURBS",
+      "fields": [
+        "NurbsOrientationInterpolator.value_changed"
+      ],
+      "id": "NURBS-ORIENT-AXIS",
+      "kind": "interpretation",
+      "nodes": [
+        "NurbsOrientationInterpolator"
+      ],
+      "note": "The clause sends \"the orientation of the tangent\". The spec model checks only that the rotation turns +Z onto the unit tangent (rule tangent, a reading) and does not compare the roll.",
+      "severity": "low",
+      "status": "closed",
+      "summary": "value_changed is the shortest rotation that turns +Z onto the curve tangent; 27.4.5 names neither the reference axis nor the roll about the tangent."
+    },
+    {
+      "clause": "27.2.3",
+      "component": "NURBS",
+      "id": "NURBS-DEFAULT-KNOTS",
+      "interfaces": [
+        "X3DNurbsSurfaceGeometryNode"
+      ],
+      "kind": "interpretation",
+      "nodes": [
+        "NurbsCurve",
+        "NurbsPositionInterpolator",
+        "NurbsOrientationInterpolator",
+        "NurbsSurfaceInterpolator"
+      ],
+      "note": "27.2.3 asks for \"a default uniform knot vector\" and also allows no run of more than order-1 equal knots, which a clamped vector has at both ends. The spec models accept the clamped vector on [0,1] or the unclamped vector i/(n+order-1) (rule default-knots); the runtime takes the clamped one (ADR-0040).",
+      "severity": "low",
+      "status": "closed",
+      "summary": "A missing or wrong-length knot vector becomes the clamped uniform vector on [0,1]."
+    },
+    {
+      "clause": "27.4.7, 27.4.9",
+      "component": "NURBS",
+      "id": "NURBS-FRACTION-OUTSIDE-DOMAIN",
+      "kind": "interpretation",
+      "nodes": [
+        "NurbsPositionInterpolator",
+        "NurbsOrientationInterpolator",
+        "NurbsSurfaceInterpolator"
+      ],
+      "note": "27.4.7 gives set_fraction the meaning it has for PositionInterpolator, whose 19.2.2 function holds the end key value outside the keys; the knot vector takes the place of key. Spec model rule clamp.",
+      "severity": "low",
+      "status": "closed",
+      "summary": "A fraction outside the knot domain [knot[order-1], knot[n]] evaluates at the nearer end of the domain."
+    },
+    {
       "clause": "37.4.11, 37.4.6",
       "fields": [
         "RigidBodyCollection.set_contacts",
@@ -22507,10 +22610,10 @@
     ]
   },
   "summary": {
-    "closed_count": 491,
+    "closed_count": 496,
     "component_count": 37,
     "deferred_count": 0,
-    "finding_count": 493,
+    "finding_count": 498,
     "inert_behavioral_nodes": [],
     "open_by_severity": {
       "major": 1,

@@ -5,10 +5,10 @@ scripts/spec_oracle.py runs them. Reference: docs/wiki/reference/spec-models.md.
 
 from __future__ import annotations
 
-from . import event_utilities, interpolation, pointing, time
+from . import event_utilities, interpolation, nurbs, pointing, time
 from .framework import Model
 
-MODULES = [interpolation, event_utilities, time, pointing]
+MODULES = [interpolation, event_utilities, time, pointing, nurbs]
 
 
 def all_models() -> dict[str, type[Model]]:

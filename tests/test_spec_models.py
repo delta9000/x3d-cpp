@@ -11,7 +11,7 @@ import pytest
 
 from scripts import scene_suite as suite
 from tests import spec_models
-from tests.spec_models import event_utilities, interpolation, pointing
+from tests.spec_models import event_utilities, interpolation, nurbs, pointing
 from tests.spec_models import framework as fw
 from tests.spec_models import time as time_models
 from tests.spec_models import x3dmath as xm
@@ -445,6 +445,51 @@ def test_time_sensor_fraction_8_4_1() -> None:
     assert f(12.0, 10.0, 2.0) == 1.0          # a cycle's end is 1, not 0
     assert f(13.0, 10.0, 2.0) == 0.5
     assert f(14.0, 10.0, 2.0) == 1.0
+
+
+def test_nurbs_curve_point_and_tangent_27_2_3() -> None:
+    # A quadratic with clamped knots is the Bezier arc (1-t)^2 P0 + 2t(1-t) P1 + t^2 P2.
+    pts, ones = [(0.0, 0.0, 0.0), (1.0, 0.0, 0.0), (1.0, 1.0, 0.0)], [1.0, 1.0, 1.0]
+    U = [0.0, 0.0, 0.0, 1.0, 1.0, 1.0]
+    C, dC = nurbs.curve_at(pts, ones, U, 3, 0.5)
+    assert C == pytest.approx((0.75, 0.25, 0.0))
+    assert xm.normalize(dC) == pytest.approx(xm.normalize((1.0, 1.0, 0.0)))   # (P1-P0) + (P2-P1)
+    assert xm.normalize(nurbs.curve_at(pts, ones, U, 3, 0.0)[1]) == pytest.approx((1.0, 0.0, 0.0))
+    # Homogeneous control points (finding NRB-4): the middle point is w (1, 1),
+    # and the curve is the unit quarter circle.
+    w = math.sqrt(0.5)
+    arc = [(1.0, 0.0, 0.0), (w, w, 0.0), (0.0, 1.0, 0.0)]
+    assert nurbs.curve_at(arc, [1.0, w, 1.0], U, 3, 0.5)[0] == pytest.approx((w, w, 0.0))
+    # 27.4.7: the fraction is the knot parameter, so knots on [0, 2] and a
+    # fraction of 1 give half of a straight segment.
+    line = [(0.0, 0.0, 0.0), (4.0, 0.0, 0.0)]
+    assert nurbs.curve_at(line, [1.0, 1.0], [0.0, 0.0, 2.0, 2.0], 2, 1.0)[0] == pytest.approx(
+        (2.0, 0.0, 0.0))
+    assert nurbs.clamp_to_domain([0.0, 0.0, 2.0, 2.0], 2, 1, 3.0) == (2.0, True)
+
+
+def test_nurbs_knot_vectors_27_2_3() -> None:
+    assert nurbs.knot_candidates([], 3, 3) == (
+        [[0.0, 0.0, 0.0, 1.0, 1.0, 1.0], [0.0, 0.2, 0.4, 0.6, 0.8, 1.0]], True)
+    assert nurbs.knot_candidates([0.0, 0.0, 1.0, 1.0], 2, 2) == ([[0.0, 0.0, 1.0, 1.0]], False)
+    assert nurbs.knot_candidates([1.0, 0.0, 1.0, 1.0], 2, 2) is None            # decreasing
+    assert nurbs.knot_candidates([0.0, 1.0, 1.0, 1.0, 2.0, 3.0], 3, 3) is None   # interior run of 3
+    assert nurbs.snap_to_knot([0.0, 0.0, 0.8, 1.0, 1.0], 1, 3, xm.f32(0.8)) == 0.8
+
+
+def test_nurbs_surface_point_and_ccw_normal_27_4_9() -> None:
+    quad = [(0.0, 0.0, 0.0), (1.0, 0.0, 0.0), (0.0, 1.0, 0.0), (1.0, 1.0, 0.0)]
+    U = [0.0, 0.0, 1.0, 1.0]
+    S, Su, Sv = nurbs.surface_at(quad, [1.0] * 4, U, U, 2, 2, 2, 2, 0.25, 0.75)
+    assert S == pytest.approx((0.25, 0.75, 0.0))
+    # The quad (u,v), (u-1,v), (u-1,v-1), (u,v-1) runs counter-clockwise seen
+    # from +Z, so that is the normal's side.
+    assert xm.normalize(nurbs.cross(Su, Sv)) == pytest.approx((0.0, 0.0, 1.0))
+    w = math.sqrt(0.5)
+    turns = nurbs.Turns((nurbs.rotation_onto((0.0, 0.0, 1.0), (1.0, 0.0, 0.0)),))
+    assert turns.accepts("SFRotation", (0.0, 1.0, 0.0, math.pi / 2))
+    assert turns.accepts("SFRotation", (w, 0.0, w, math.pi))     # another roll, same tangent
+    assert not turns.accepts("SFRotation", (1.0, 0.0, 0.0, math.pi / 2))
 
 
 def test_hsv_round_trip_and_slerp_endpoints() -> None:
