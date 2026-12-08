@@ -132,7 +132,16 @@ software_gl python3 scripts/check_poc_fill_properties.py "$POC"
 echo "== registered PoC regressions (including software GL) =="
 # Serial: each GL test starts its own `xvfb-run -a`, and concurrent instances
 # race for the same display number.
-ctest --test-dir build-poc -R '^x3d_poc_' --output-on-failure --no-tests=error -j1
+if [[ ${X3D_POC_FULL_PIXELS:-} == 1 ]]; then
+  ctest --test-dir build-poc -R '^x3d_poc_' --output-on-failure --no-tests=error -j1
+else
+  ctest --test-dir build-poc -R '^x3d_poc_' -LE gl_pixel_models --output-on-failure --no-tests=error -j1
+  echo "== poc GL pixel smoke (20 cases per model; full 500-case sweep runs on main/nightly) =="
+  software_gl python3 examples/poc_renderer/tests/spec_pixels_gl_test.py \
+    "$POC" --models LitFace,LayoutRectangles --seeds 4 --batch 5
+  software_gl python3 examples/poc_renderer/tests/spec_pixels_gl_test.py \
+    "$POC" --models TexturedFace --tolerance 1.52 --seeds 4 --batch 5
+fi
 
 echo "== x3d import -> cpu_raster render (SDK importer feeding a renderer) =="
 # The importer's own tests (x3d_import, the `import` CI job) cover the
