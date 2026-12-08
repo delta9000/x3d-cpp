@@ -867,20 +867,25 @@ public:
   /// is viewMatrix(). Any other layer views from its own bound Viewpoint and that
   /// viewpoint's stored offset; host head tracking and the absolute viewer pose
   /// steer only the navigation layer, so a HUD layer stays fixed on screen.
-  Mat4 viewMatrix(const X3DNode *layer) const;
+  Mat4 viewMatrix(const X3DNode *layer) const { return cameraPose(layer).inverse(); }
+  /// Camera->world matrix of `layer`: the inverse of viewMatrix(layer), built
+  /// directly so the viewer's position and axes carry no inversion rounding.
+  Mat4 cameraPose(const X3DNode *layer) const;
   /// Viewer position / up of `layer`, as cameraWorldPosition() / cameraWorldUp().
   SFVec3f cameraWorldPosition(const X3DNode *layer) const {
-    return viewMatrix(layer).inverse().transformPoint(SFVec3f{0, 0, 0});
+    return cameraPose(layer).transformPoint(SFVec3f{0, 0, 0});
   }
   SFVec3f cameraWorldUp(const X3DNode *layer) const {
-    return viewMatrix(layer).inverse().transformDirection(SFVec3f{0, 1, 0});
+    return cameraPose(layer).transformDirection(SFVec3f{0, 1, 0});
   }
 
   /// World->camera (view) matrix of the navigation layer. An absolute host pose
   /// takes precedence; otherwise view = worldOf · authoredPose · navOffset ·
   /// headPose. Authored position/orientation stay pristine (§23.2.3). With no
   /// bound Viewpoint, head tracking composes after defaultViewerPose().
-  Mat4 viewMatrix() const;
+  Mat4 viewMatrix() const { return cameraPose().inverse(); }
+  /// Camera->world matrix of the navigation layer (the inverse of viewMatrix()).
+  Mat4 cameraPose() const;
 
   /// The viewer of a layer with no bound Viewpoint: at the Viewpoint default
   /// position (0 0 10) with the default orientation (§23.4.7), looking down -Z.
@@ -927,11 +932,11 @@ public:
 
   /// Viewer world-space position = camera-to-world translation.
   SFVec3f cameraWorldPosition() const {
-    return viewMatrix().inverse().transformPoint(SFVec3f{0, 0, 0});
+    return cameraPose().transformPoint(SFVec3f{0, 0, 0});
   }
   /// Viewer world-space up vector (+Y of the camera frame).
   SFVec3f cameraWorldUp() const {
-    return viewMatrix().inverse().transformDirection(SFVec3f{0, 1, 0});
+    return cameraPose().transformDirection(SFVec3f{0, 1, 0});
   }
 
   /// The rigid pose setViewerWorldPose would store for `pose`, or nullopt when

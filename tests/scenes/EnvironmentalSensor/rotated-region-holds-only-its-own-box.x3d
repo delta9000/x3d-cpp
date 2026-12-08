@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<X3D profile="Immersive" version="4.0">
+  <head>
+    <component name="EnvironmentalSensor" level="3"/>
+    <meta name="description" content="A TransformSensor under a rotated Transform senses its own box, not the box's world-aligned bounds, and reports the target's position in its own coordinate system, at the exit too."/>
+  </head>
+  <Scene>
+    <Transform DEF="Target" translation="1.9 -0.5 0"/>
+    <Transform rotation="0 0 1 0.785398163">
+      <TransformSensor DEF="Sensor" center="1 0 0" size="2 2 2">
+        <Transform USE="Target" containerField="targetObject"/>
+      </TransformSensor>
+    </Transform>
+  </Scene>
+</X3D>

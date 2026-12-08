@@ -22,7 +22,7 @@ ProximitySensor generates events when the viewer enters, exits and moves within 
 | Support | ✓ No open finding |
 | Extraction | Not a geometry node |
 | Behaviour | ✓ Wired, covered by scenes, no open finding |
-| Scenes | 8, touching 7 of 11 fields |
+| Scenes | 10, touching 8 of 11 fields |
 
 ## Fields
 
@@ -30,23 +30,23 @@ In scenes counts the scenes that read or send the field. Notes name the errata a
 
 | Field | Type | Access | Default | Range | Since | In scenes | Notes |
 |---|---|---|---|---|---|---|---|
-| `center` | SFVec3f | inputOutput | `0 0 0` |  | 3.0 | — |  |
+| `center` | SFVec3f | inputOutput | `0 0 0` |  | 3.0 | 1 |  |
 | `centerOfRotation_changed` | SFVec3f | outputOnly |  |  | 3.0 | 1 |  |
 | `description` | SFString | inputOutput |  |  | 4.0 | — |  |
-| `enabled` | SFBool | inputOutput | `true` |  | 3.0 | 4 |  |
-| `enterTime` | SFTime | outputOnly |  |  | 3.0 | 6 |  |
-| `exitTime` | SFTime | outputOnly |  |  | 3.0 | 5 |  |
-| `isActive` | SFBool | outputOnly |  |  | 3.0 | 7 |  |
+| `enabled` | SFBool | inputOutput | `true` |  | 3.0 | 5 |  |
+| `enterTime` | SFTime | outputOnly |  |  | 3.0 | 7 | PROX-ENTRY-WITHOUT-MOTION (fixed) |
+| `exitTime` | SFTime | outputOnly |  |  | 3.0 | 6 | PROX-ENTRY-WITHOUT-MOTION (fixed) |
+| `isActive` | SFBool | outputOnly |  |  | 3.0 | 8 |  |
 | `metadata` | SFNode | inputOutput | `NULL` |  | 3.0 | — |  |
-| `orientation_changed` | SFRotation | outputOnly |  |  | 3.0 | 1 |  |
-| `position_changed` | SFVec3f | outputOnly |  |  | 3.0 | 7 |  |
+| `orientation_changed` | SFRotation | outputOnly |  |  | 3.0 | 3 | PROX-ENTRY-POSE (fixed) |
+| `position_changed` | SFVec3f | outputOnly |  |  | 3.0 | 9 | PROX-ENTRY-POSE (fixed); PROX-HEAD-TURN-POSITION (fixed) |
 | `size` | SFVec3f | inputOutput | `0 0 0` | [0, ∞) | 3.0 | — |  |
 
 ## Findings
 
 No open or deferred findings.
 
-??? note "Fixed and closed findings (16)"
+??? note "Fixed and closed findings (19)"
 
     - **AUD-ENV-3** [major/closed] (22.4.1, 22.4.3): DEF/USE sensor instances are evaluated through one transform path, not the union of all instances.
     - **ENV-06** [major/closed] (22.4.1, 22.4.3): Dynamic removal of an active sensor doesn't fire isActive FALSE/exitTime (no detach).
@@ -63,15 +63,20 @@ No open or deferred findings.
     - **ENV-04** [minor/closed] (22.4.1): position/orientation\_changed fire every tick even when the viewer is still (no change-gate).
     - **ENV-08** [minor/closed] (22.4.1): enter/exitTime use tick now, not the interpolated boundary-crossing time.
     - **META-EXTENDED-ATTRIBUTES-WRITE** [minor/fixed] (ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2): JSON writer retains dir, lang, scheme, and http-equiv metadata attributes.
+    - **PROX-ENTRY-POSE** [minor/fixed] (22.4.1): A ProximitySensor entered again sent only the pose outputs that differed from the values sent before the viewer left.
+    - **PROX-ENTRY-WITHOUT-MOTION** [minor/fixed] (22.4.1): Enabling a ProximitySensor after the viewer walked into its box while it was disabled sent an enterTime from before the enable.
+    - **PROX-HEAD-TURN-POSITION** [minor/fixed] (22.4.1): Turning the head inside a ProximitySensor box sent position\_changed with a position that differed only by rounding.
     - **SENSOR-REMOVAL-DEACTIVATES** [minor/fixed] (22.4.1, 22.4.2, 22.4.3): Removing an active environmental sensor with removeChildren reported no isActive FALSE or exitTime; the node detached first.
 
 ## Scenes
 
 - [`EnvironmentalSensor/activation-reports-current-pose`](https://github.com/delta9000/x3d-cpp/blob/main/tests/scenes/EnvironmentalSensor/activation-reports-current-pose.yaml)
 - [`EnvironmentalSensor/disabling-inside-reports-the-exit`](https://github.com/delta9000/x3d-cpp/blob/main/tests/scenes/EnvironmentalSensor/disabling-inside-reports-the-exit.yaml)
+- [`EnvironmentalSensor/entering-without-motion-is-timed-now`](https://github.com/delta9000/x3d-cpp/blob/main/tests/scenes/EnvironmentalSensor/entering-without-motion-is-timed-now.yaml)
 - [`EnvironmentalSensor/instanced-regions-form-a-union`](https://github.com/delta9000/x3d-cpp/blob/main/tests/scenes/EnvironmentalSensor/instanced-regions-form-a-union.yaml)
 - [`EnvironmentalSensor/lookat-gates-rotation-center`](https://github.com/delta9000/x3d-cpp/blob/main/tests/scenes/EnvironmentalSensor/lookat-gates-rotation-center.yaml)
 - [`EnvironmentalSensor/overlapping-regions-remain-independent`](https://github.com/delta9000/x3d-cpp/blob/main/tests/scenes/EnvironmentalSensor/overlapping-regions-remain-independent.yaml)
 - [`EnvironmentalSensor/proximity-sensor`](https://github.com/delta9000/x3d-cpp/blob/main/tests/scenes/EnvironmentalSensor/proximity-sensor.yaml)
+- [`EnvironmentalSensor/turning-in-place-sends-no-position`](https://github.com/delta9000/x3d-cpp/blob/main/tests/scenes/EnvironmentalSensor/turning-in-place-sends-no-position.yaml)
 - [`EnvironmentalSensor/viewer-motion-drives-monitored-target`](https://github.com/delta9000/x3d-cpp/blob/main/tests/scenes/EnvironmentalSensor/viewer-motion-drives-monitored-target.yaml)
 - [`EnvironmentalSensor/zero-volume-suppresses-sensing`](https://github.com/delta9000/x3d-cpp/blob/main/tests/scenes/EnvironmentalSensor/zero-volume-suppresses-sensing.yaml)

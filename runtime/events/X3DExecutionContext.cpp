@@ -904,20 +904,19 @@ void X3DExecutionContext::applyViewpointProjection(extract::CameraDesc &cam, con
   }
 }
 
-Mat4 X3DExecutionContext::viewMatrix(const X3DNode *layer) const {
-  if (isUnboundLayoutLayer(layer)) return layoutLayerView();
-  if (layer == activeLayer()) return viewMatrix();
+Mat4 X3DExecutionContext::cameraPose(const X3DNode *layer) const {
+  if (isUnboundLayoutLayer(layer)) return layoutLayerView().inverse();
+  if (layer == activeLayer()) return cameraPose();
   X3DNode *vp = boundViewpoint(layer);
-  if (!vp) return defaultViewerPose().inverse();
-  return (pick_.worldOf(vp) * viewpointLocalPose(*vp) * viewpointOffset(vp).local).inverse();
+  if (!vp) return defaultViewerPose();
+  return pick_.worldOf(vp) * viewpointLocalPose(*vp) * viewpointOffset(vp).local;
 }
 
-Mat4 X3DExecutionContext::viewMatrix() const {
-  if (isUnboundLayoutLayer(activeLayer())) return layoutLayerView();
-  if (viewerWorldPose_) return viewerWorldPose_->inverse();
-  const Mat4 cam = viewerBasePose() *
-                   (Mat4::translation(head_.position) * Mat4::rotation(head_.orientation));
-  return cam.inverse();
+Mat4 X3DExecutionContext::cameraPose() const {
+  if (isUnboundLayoutLayer(activeLayer())) return layoutLayerView().inverse();
+  if (viewerWorldPose_) return *viewerWorldPose_;
+  return viewerBasePose() *
+         (Mat4::translation(head_.position) * Mat4::rotation(head_.orientation));
 }
 
 Mat4 X3DExecutionContext::viewerBasePose() const {

@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<X3D profile="Immersive" version="4.0">
+  <head>
+    <meta name="description" content="A viewer who only turns the head inside a ProximitySensor box gets orientation_changed and no position_changed."/>
+  </head>
+  <Scene>
+    <Viewpoint position="0 0 0"/>
+    <NavigationInfo type='"NONE"'/>
+    <Transform translation="-4.1 -2.4 -3">
+      <ProximitySensor DEF="Zone" size="4 4 4"/>
+    </Transform>
+  </Scene>
+</X3D>
