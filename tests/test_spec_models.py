@@ -1171,7 +1171,6 @@ def test_loadsensor_reports_all_loaded_or_one_failed_9_4_3() -> None:
     assert late["S0.isLoaded"][0].values == (True,)
 
 
-<<<<<<< HEAD
 def test_orientation_coordinate_and_texcoord_followers_39() -> None:
     from tests.spec_models import followers
 
@@ -1260,4 +1259,3 @@ def test_pick_object_type_and_geometry_38() -> None:
     vol.sensor_obj, vol.pg_obj, vol.criterion = ("ALL",), ("ALL",), "MATCH_ANY"
     assert vol.hits([(0.0, 0.0, 0.0), (10.0, 0.0, 0.0)], True) is True
     assert vol.hits([(3.0, 0.0, 0.0), (10.0, 0.0, 0.0)], True) is False
->>>>>>> origin/main
