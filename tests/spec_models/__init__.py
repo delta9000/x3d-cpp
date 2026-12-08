@@ -5,11 +5,11 @@ scripts/spec_oracle.py runs them. Reference: docs/wiki/reference/spec-models.md.
 
 from __future__ import annotations
 
-from . import event_utilities, interpolation, lighting, pointing, time
+from . import event_utilities, interpolation, lighting, nurbs, pointing, time
 from .framework import Model
 from .pixels import PixelModel
 
-MODULES = [interpolation, event_utilities, time, pointing]
+MODULES = [interpolation, event_utilities, time, pointing, nurbs]
 PIXEL_MODULES = [lighting]
 
 
