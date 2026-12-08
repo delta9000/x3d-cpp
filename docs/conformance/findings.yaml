@@ -1993,8 +1993,12 @@
   severity: minor
   status: closed
   kind: interpretation
-  summary: "2-distinct-point Extrusion spine fixes the SCP plane normal but leaves in-plane X/Z free; single distinct point has no SCP. Browsers diverge (X3DOM Harrier wings reversed)."
-  note: "mesh_builder_extrusion_scp_test.cpp: Degenerate spine frames use projected model axes and coincident-only spines emit no surface."
+  summary: "A wholly collinear Extrusion spine (every 2-point spine) has no Z axis from the general SCP rule; a single distinct point has no SCP. Browsers diverge (X3DOM Harrier wings reversed)."
+  note: >-
+    Revised 2026-12-08 (ADR-0031): §13.3.5.4.3 settles the in-plane axes as the rotation taking +Y to
+    the first segment, which the runtime now uses in place of projected model axes (they differ for
+    spines leaving the XY plane; finding EXT-COLLINEAR-SPINE-ROTATION). Coincident-only spines emit no
+    surface. Test: mesh_builder_extrusion_scp_test.cpp.
 
 - id: HANIM-DISP
   nodes: [HAnimDisplacer, HAnimSegment]
@@ -5120,6 +5124,95 @@
     uses a coordinate in one fan or strip only, so the average stays within it. Test:
     mesh_builder_triangle_sets_test.cpp.
 
+- id: PRIM-CAP-TEXTURE-UPRIGHT
+  nodes: [Cylinder, Cone]
+  component: Geometry3D
+  clause: "13.3.3"
+  severity: minor
+  status: fixed
+  kind: interpretation
+  fields: [Cylinder.top, Cylinder.bottom, Cone.bottom]
+  summary: "Cylinder and Cone cap textures were upside down: the top cap put t=1 at its +Z rim, the bottoms at their -Z rim."
+  note: >-
+    Found by the Cylinder and Cone spec models (tests/spec_models/geometry3d.py, rule cap-texcoord).
+    Seen from +Z with +Y up, tilting the cylinder's top toward +Z swings the top cap's +Z rim down,
+    so the cap reads upright with its -Z rim at t=1; tilting the top toward -Z shows the bottom (and
+    a cone's base) with its +Z rim up, so +Z is t=1 there. mesh_builder_texture_seams_test.cpp had
+    encoded the reverse and now checks this reading.
+- id: EXT-COLLINEAR-SPINE-ROTATION
+  nodes: [Extrusion]
+  component: Geometry3D
+  clause: "13.3.5.4.3"
+  severity: minor
+  status: fixed
+  fields: [Extrusion.spine]
+  summary: "A wholly collinear spine projected the model Z axis onto its SCPs; §13.3.5.4.3 gives every SCP as the rotation taking +Y to the first segment, so a spine along Z turned the cross-section 90 degrees."
+  note: >-
+    Found by the Extrusion spec model (tests/spec_models/geometry3d.py, rule spine-collinear). Test: mesh_builder_extrusion_scp_test.cpp.
+- id: EXT-ORIENTATION-IN-SCP
+  nodes: [Extrusion]
+  component: Geometry3D
+  clause: "13.3.5.3"
+  severity: minor
+  status: fixed
+  fields: [Extrusion.orientation]
+  summary: "An orientation value rotated the placed cross-section about the axis in the Extrusion's coordinate system; the clause rotates it relative to its SCP, so (0 1 0) twists about the spine at every point of a bent spine."
+  note: >-
+    Found by the Extrusion spec model (rule sides). The cross-section point is now scaled, rotated, then mapped through the SCP. Test: mesh_builder_extrusion_scp_test.cpp.
+- id: EXT-COINCIDENT-SPINE-SCP
+  nodes: [Extrusion]
+  component: Geometry3D
+  clause: "13.3.5.4.4"
+  severity: minor
+  status: fixed
+  fields: [Extrusion.spine]
+  summary: "Coincident consecutive spine points were not merged before the SCPs were computed, so their neighbours' Y and Z axes came from a zero-length segment; each coincident point now has the one SCP of the merged point."
+  note: >-
+    Found by the Extrusion spec model (rule spine-coincident). Test: mesh_builder_extrusion_scp_test.cpp.
+- id: EXT-CREASE-CAPS-AND-SEAMS
+  nodes: [Extrusion]
+  component: Geometry3D
+  clause: "13.3.5.6"
+  severity: minor
+  status: fixed
+  fields: [Extrusion.creaseAngle, Extrusion.crossSection]
+  summary: "creaseAngle smoothing averaged cap normals with the sides (caps share lattice vertices), left the seam of a closed crossSection faceted, counted a quad once per triangle at a corner, and averaged in the float-rounding normals of collinear slivers."
+  note: >-
+    Found by the Extrusion spec model (rules cap-normal, crease-normal). Caps keep their SCP-Y normal; side corners are keyed by position with a closed crossSection's last vertex as its first; a planar quad is one face; a triangle on (nearly) collinear corners gets a zero normal. Test: mesh_builder_extrusion_scp_test.cpp.
+- id: EXT-CONCAVE-QUAD-SPLIT
+  nodes: [Extrusion]
+  component: Geometry3D
+  clause: "11.2.3"
+  severity: minor
+  status: fixed
+  fields: [Extrusion.convex]
+  summary: "A side quad was always split along the same diagonal, so a concave quad (a twist between coincident spine points makes one) drew a triangle outside it facing the other way."
+  note: >-
+    Found by the Extrusion spec model (rule sides). The split whose worse triangle faces the quad's normal more is taken. Test: mesh_builder_extrusion_scp_test.cpp.
+- id: IFS-EAR-CLIP-VERTEX-ON-DIAGONAL
+  nodes: [IndexedFaceSet, Extrusion]
+  component: Geometry3D
+  clause: "13.3.6"
+  severity: minor
+  status: fixed
+  summary: "A concave polygon whose reflex corner lay on a diagonal could be cut into an ear that covered that corner, leaving a last triangle facing away."
+  note: >-
+    Found by the IndexedFaceSet spec model (rule faces) in 1 of 7,500 cases. Projected in float, the
+    corner fell a few ulps outside the ear, which the containment test then accepted. Ear clipping now
+    projects in double and counts a vertex within 1e-6 of the polygon's extent from an ear's edge as
+    inside it. Test: extract_untrusted_input_test.cpp.
+- id: ELEV-DIMENSION-ONE
+  nodes: [ElevationGrid]
+  component: Geometry3D
+  clause: "13.3.4"
+  severity: minor
+  status: fixed
+  fields: [ElevationGrid.xDimension, ElevationGrid.zDimension]
+  summary: "An ElevationGrid one vertex deep drew quadrilaterals from surplus heights: a dimension of 1 was replaced by height count / other dimension."
+  note: >-
+    Found by the ElevationGrid spec model (rule triangles). The count is inferred only for a dimension
+    left at its default 0, which some conformance scenes rely on; 1 is a grid with no quadrilaterals.
+    Test: mesh_builder_elevationgrid_winding_test.cpp.
 - id: IFS-CREASE-POLYGON-ONCE
   nodes: [IndexedFaceSet]
   component: Geometry3D

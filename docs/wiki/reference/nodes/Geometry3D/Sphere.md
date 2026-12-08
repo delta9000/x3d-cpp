@@ -23,7 +23,7 @@ Sphere is a geometry node, representing a perfectly round geometrical object tha
 | Extraction | Extracted as geometry |
 | Behaviour | — Not an event-driven node |
 | Scenes | 2, touching 0 of 3 fields |
-| [Spec models](../../spec-models.md) | None |
+| [Spec models](../../spec-models.md) | Sphere, deciding 2 of 3 fields |
 
 ## Fields
 
@@ -32,8 +32,8 @@ In scenes counts the scenes that read or send the field. Spec models names the m
 | Field | Type | Access | Default | Range | Since | In scenes | Spec models | Notes |
 |---|---|---|---|---|---|---|---|---|
 | `metadata` | SFNode | inputOutput | `NULL` |  | 3.0 | — | — |  |
-| `radius` | SFFloat | initializeOnly | `1` | (0, ∞) | 3.0 | — | — |  |
-| `solid` | SFBool | initializeOnly | `true` |  | 3.0 | — | — |  |
+| `radius` | SFFloat | initializeOnly | `1` | (0, ∞) | 3.0 | — | Sphere |  |
+| `solid` | SFBool | initializeOnly | `true` |  | 3.0 | — | Sphere |  |
 
 ## Findings
 

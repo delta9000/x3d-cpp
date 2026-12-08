@@ -23,7 +23,7 @@ Extrusion is a geometry node that sequentially stretches a 2D cross section alon
 | Extraction | Extracted as geometry |
 | Behaviour | — Not an event-driven node |
 | Scenes | 2, touching 3 of 15 fields |
-| [Spec models](../../spec-models.md) | None |
+| [Spec models](../../spec-models.md) | Extrusion, deciding 10 of 15 fields |
 
 ## Fields
 
@@ -31,27 +31,27 @@ In scenes counts the scenes that read or send the field. Spec models names the m
 
 | Field | Type | Access | Default | Range | Since | In scenes | Spec models | Notes |
 |---|---|---|---|---|---|---|---|---|
-| `beginCap` | SFBool | initializeOnly | `true` |  | 3.0 | — | — |  |
-| `ccw` | SFBool | initializeOnly | `true` |  | 3.0 | — | — |  |
-| `convex` | SFBool | initializeOnly | `true` |  | 3.0 | — | — |  |
-| `creaseAngle` | SFFloat | initializeOnly | `0` | [0, ∞) | 3.0 | — | — |  |
-| `crossSection` | MFVec2f | initializeOnly | `1 1 1 -1 -1 -1 -1 1 1 1` |  | 3.0 | — | — |  |
-| `endCap` | SFBool | initializeOnly | `true` |  | 3.0 | — | — |  |
+| `beginCap` | SFBool | initializeOnly | `true` |  | 3.0 | — | Extrusion |  |
+| `ccw` | SFBool | initializeOnly | `true` |  | 3.0 | — | Extrusion |  |
+| `convex` | SFBool | initializeOnly | `true` |  | 3.0 | — | Extrusion | EXT-CONCAVE-QUAD-SPLIT (fixed) |
+| `creaseAngle` | SFFloat | initializeOnly | `0` | [0, ∞) | 3.0 | — | Extrusion | EXT-CREASE-CAPS-AND-SEAMS (fixed) |
+| `crossSection` | MFVec2f | initializeOnly | `1 1 1 -1 -1 -1 -1 1 1 1` |  | 3.0 | — | Extrusion | EXT-CREASE-CAPS-AND-SEAMS (fixed) |
+| `endCap` | SFBool | initializeOnly | `true` |  | 3.0 | — | Extrusion |  |
 | `metadata` | SFNode | inputOutput | `NULL` |  | 3.0 | — | — |  |
-| `orientation` | MFRotation | initializeOnly | `0 0 1 0` |  | 3.0 | — | — |  |
-| `scale` | MFVec2f | initializeOnly | `1 1` |  | 3.0 | — | — |  |
+| `orientation` | MFRotation | initializeOnly | `0 0 1 0` |  | 3.0 | — | Extrusion | EXT-ORIENTATION-IN-SCP (fixed) |
+| `scale` | MFVec2f | initializeOnly | `1 1` |  | 3.0 | — | Extrusion |  |
 | `set_crossSection` | MFVec2f | inputOnly |  |  | 3.0 | — | — |  |
 | `set_orientation` | MFRotation | inputOnly |  |  | 3.0 | 1 | — |  |
 | `set_scale` | MFVec2f | inputOnly |  |  | 3.0 | 1 | — |  |
 | `set_spine` | MFVec3f | inputOnly |  |  | 3.0 | 1 | — |  |
-| `solid` | SFBool | initializeOnly | `true` |  | 3.0 | — | — |  |
-| `spine` | MFVec3f | initializeOnly | `0 0 0 0 1 0` |  | 3.0 | — | — |  |
+| `solid` | SFBool | initializeOnly | `true` |  | 3.0 | — | Extrusion |  |
+| `spine` | MFVec3f | initializeOnly | `0 0 0 0 1 0` |  | 3.0 | — | Extrusion | EXT-COINCIDENT-SPINE-SCP (fixed); EXT-COLLINEAR-SPINE-ROTATION (fixed) |
 
 ## Findings
 
 No open or deferred findings.
 
-??? note "Fixed and closed findings (8)"
+??? note "Fixed and closed findings (14)"
 
     - **AUD-EXT-1** [major/closed] (13.3.5.6, 11.2.3): Caps are fanned from vertex 0 even with convex FALSE, so a concave cap covers its notch.
     - **EVT-GEOMETRY-SET-INPUTS** [major/fixed] (4.4.2.2, 13.3.4, 13.3.5, 13.3.6): An event to an inputOnly set\_xxx field that stands beside an initializeOnly xxx field (Extrusion set\_spine, ElevationGrid set\_height, IndexedFaceSet set\_coordIndex and 15 more) changed nothing.
@@ -59,7 +59,13 @@ No open or deferred findings.
     - **PROTO-INSTANCE-IS-WRITE** [major/fixed] (ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8): All four writers retain IS mappings on nested prototype instances.
     - **ROUTE-IO-ALIAS** [major/fixed] (4.4.2.2, 4.4.8.2): Document ROUTEs using set\_zzz / zzz\_changed aliases of an inputOutput field were rejected.
     - **VIS-EXTRUSION-EMPTY** [major/fixed] (13.3.5): Extrusion with default/simple fields extracts NO geometry (render\_items=0) — default\_extrusion.x3d and test\_simpleorient.x3d render blank. FIXED: now render (default\_extrusion = unit box, test\_simpleorient = oriented square swept along the spine).
-    - **EXTRUSION-SCP** [minor/closed · interpretation] (13.3.5.4.5): 2-distinct-point Extrusion spine fixes the SCP plane normal but leaves in-plane X/Z free; single distinct point has no SCP. Browsers diverge (X3DOM Harrier wings reversed).
+    - **EXT-COINCIDENT-SPINE-SCP** [minor/fixed] (13.3.5.4.4): Coincident consecutive spine points were not merged before the SCPs were computed, so their neighbours' Y and Z axes came from a zero-length segment; each coincident point now has the one SCP of the merged point.
+    - **EXT-COLLINEAR-SPINE-ROTATION** [minor/fixed] (13.3.5.4.3): A wholly collinear spine projected the model Z axis onto its SCPs; §13.3.5.4.3 gives every SCP as the rotation taking +Y to the first segment, so a spine along Z turned the cross-section 90 degrees.
+    - **EXT-CONCAVE-QUAD-SPLIT** [minor/fixed] (11.2.3): A side quad was always split along the same diagonal, so a concave quad (a twist between coincident spine points makes one) drew a triangle outside it facing the other way.
+    - **EXT-CREASE-CAPS-AND-SEAMS** [minor/fixed] (13.3.5.6): creaseAngle smoothing averaged cap normals with the sides (caps share lattice vertices), left the seam of a closed crossSection faceted, counted a quad once per triangle at a corner, and averaged in the float-rounding normals of collinear slivers.
+    - **EXT-ORIENTATION-IN-SCP** [minor/fixed] (13.3.5.3): An orientation value rotated the placed cross-section about the axis in the Extrusion's coordinate system; the clause rotates it relative to its SCP, so (0 1 0) twists about the spine at every point of a bent spine.
+    - **EXTRUSION-SCP** [minor/closed · interpretation] (13.3.5.4.5): A wholly collinear Extrusion spine (every 2-point spine) has no Z axis from the general SCP rule; a single distinct point has no SCP. Browsers diverge (X3DOM Harrier wings reversed).
+    - **IFS-EAR-CLIP-VERTEX-ON-DIAGONAL** [minor/fixed] (13.3.6): A concave polygon whose reflex corner lay on a diagonal could be cut into an ear that covered that corner, leaving a last triangle facing away.
     - **META-EXTENDED-ATTRIBUTES-WRITE** [minor/fixed] (ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2): JSON writer retains dir, lang, scheme, and http-equiv metadata attributes.
 
 ## Scenes

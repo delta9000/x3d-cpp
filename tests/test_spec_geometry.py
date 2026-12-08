@@ -67,8 +67,16 @@ def test_predictions_use_declared_rules(name: str) -> None:
     for seed in range(4):
         for model in geo.build_cases(cls, seed, 10):
             p = model.predict()
-            assert repr(p) == repr(model.predict()), "predict() must not change the model"
-            for rule in [c.rule for c in p.checks] + [x.rule for x in p.primitives]:
+            again = model.predict()
+            assert (repr(p.primitives), repr(p.checks), p.open_rule, p.extra_rule) == (
+                repr(again.primitives), repr(again.checks), again.open_rule,
+                again.extra_rule), "predict() must not change the model"
+            assert [(s.name, s.rule, s.value_rules) for s in p.surface] == [
+                (s.name, s.rule, s.value_rules) for s in again.surface]
+            surface_rules = [x.rule for x in p.surface] + [r for x in p.surface
+                                                           for r in x.value_rules]
+            for rule in [c.rule for c in p.checks] + [x.rule for x in p.primitives] + \
+                    surface_rules:
                 assert rule in cls.rules, rule
             for prim in p.primitives:
                 if cls.rules[prim.rule].kind == "open":
@@ -287,3 +295,107 @@ def test_a_line_set_takes_its_counts_from_consecutive_coordinates() -> None:
     assert model.segments()[0] == [(0, 1), (1, 2), (3, 4)]
     model.counts = [3, 1]
     assert model.segments()[3] is False          # 11.4.10: a count below two is an error
+
+
+# ---------------------------------------------------------------- Extrusion
+
+
+def test_a_collinear_spine_rotates_plus_y_onto_its_first_segment() -> None:
+    # 13.3.5.4.3: +Y to +Z is 90 degrees about +X, so Z goes to -Y.
+    frames, _ = geometry3d.scp_frames([(0.0, 0.0, 0.0), (0.0, 0.0, 4.0)])
+    (x, y, z), rules = frames[0]
+    assert rules == {"spine-collinear"}
+    for got, want in ((x, (1, 0, 0)), (y, (0, 0, 1)), (z, (0, -1, 0))):
+        assert all(abs(a - b) < 1e-12 for a, b in zip(got, want))
+    # Along -Y: 180 degrees about Z.
+    (x, y, z), _ = geometry3d.scp_frames([(0.0, 0.0, 0.0), (0.0, -2.0, 0.0)])[0][0]
+    assert x == (-1.0, 0.0, 0.0) and z == (0.0, 0.0, 1.0)
+    # One distinct point: nothing is drawn.
+    assert geometry3d.scp_frames([(1.0, 1.0, 1.0)] * 3) == ("none", None)
+
+
+def test_a_bent_spine_flips_z_to_follow_the_previous_point() -> None:
+    spine = [(0.0, 0.0, 0.0), (0.0, 2.0, 0.0), (2.0, 2.0, 0.0), (2.0, 4.0, 0.0)]
+    frames, _ = geometry3d.scp_frames(spine)
+    zs = [f[0][2] for f in frames]
+    # The raw cross products at the two bends point opposite ways; step 7 flips the second.
+    assert zs[1] == zs[2] == (0.0, 0.0, -1.0)
+    assert zs[0] == zs[1] and zs[3] == zs[2]        # open ends copy their neighbour
+
+
+def test_the_default_extrusion_is_a_box_with_outward_faces() -> None:
+    model = geometry3d.Extrusion(random.Random("ext"))
+    model.cross = [(1.0, 1.0), (1.0, -1.0), (-1.0, -1.0), (-1.0, 1.0), (1.0, 1.0)]
+    model.spine = [(0.0, 0.0, 0.0), (0.0, 1.0, 0.0)]
+    model.scales = model.orientations = None
+    model.begin_cap = model.end_cap = model.ccw = model.convex = True
+    model.crease = 0.0
+    p = model.predict()
+    assert [prim.rule for prim in p.primitives] == ["sides"] * 4 + ["begin-cap", "end-cap"]
+    for prim in p.primitives:
+        centre = [sum(c.position[k] for c in prim.corners) / len(prim.corners) for k in range(3)]
+        out = geo.newell_normal([c.position for c in prim.corners])
+        assert xm.dot(out, (centre[0], centre[1] - 0.5, centre[2])) > 0     # faces outward
+    # 13.3.5.6: the begin cap's normal is -Y and its texture S, T follow X, Z.
+    cap = p.primitives[4]
+    corner = next(c for c in cap.corners if c.position == (1.0, 0.0, 1.0))
+    assert corner.values["normal"][0].accepts("SFVec3f", (0.0, -1.0, 0.0))
+    assert corner.values["texcoord"][0].accepts("SFVec2f", (1.0, 1.0))
+
+
+# ------------------------------------------------- tessellated primitives
+
+
+def _cylinder_item(slices=8, drop=None, double=None, flip=None) -> dict:
+    """A side-only unit cylinder mesh as the runner would dump it."""
+    pos, idx = [], []
+
+    def at(j, y):
+        a = 2 * math.pi * j / slices
+        return [round(math.sin(a), 7) + 0.0, y, round(math.cos(a), 7) + 0.0]
+    tris = []
+    for j in range(slices):
+        b0, b1, t0, t1 = at(j, -1.0), at(j + 1, -1.0), at(j, 1.0), at(j + 1, 1.0)
+        tris += [(b0, b1, t1), (b0, t1, t0)]
+    if drop is not None:
+        tris.pop(drop)
+    if double is not None:
+        tris.append(tris[double])
+    if flip is not None:
+        a, b, c = tris[flip]
+        tris[flip] = (a, c, b)
+    for tri in tris:
+        for q in tri:
+            idx.append(len(pos) // 3)
+            pos += q
+    return {"topology": "TRIANGLES", "ccw": True, "solid": True, "positions": pos,
+            "indices": idx, "normals": None, "texcoordSets": []}
+
+
+def _side_only_cylinder() -> geometry3d.Cylinder:
+    model = geometry3d.Cylinder(random.Random("cyl"))
+    model.radius, model.height = 1.0, 2.0
+    model.side, model.top, model.bottom = True, False, False
+    model.position_tol = model.tol()
+    return model
+
+
+def test_a_tessellated_surface_must_cover_its_part_once_facing_out() -> None:
+    model = _side_only_cylinder()
+
+    def coverage(**kw):
+        out, _ = geo.compare_mesh(model, model.predict(), _cylinder_item(**kw))
+        return {m.what for m in out if m.rule == "side"}
+    assert coverage() == set()
+    assert coverage(drop=3) == {"side coverage"}                  # a hole
+    assert coverage(double=3) == {"side coverage"}                # drawn twice
+    assert "side triangle" in coverage(flip=3)                    # facing inward
+
+
+def test_wrap_s_starts_at_the_back_and_turns_counter_clockwise_from_above() -> None:
+    s = lambda x, z: geometry3d.wrap_s(x, z, 1e-6)
+    assert s(0.0, -1.0) == (0.0, 1.0)                             # the seam
+    assert s(-1.0, 0.0) == pytest.approx((0.25,))                 # then -X
+    assert s(0.0, 1.0) == pytest.approx((0.5,))
+    assert s(1.0, 0.0) == pytest.approx((0.75,))
+    assert s(0.0, 0.0) is None                                    # on the axis

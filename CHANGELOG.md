@@ -116,7 +116,7 @@ versioning is [SemVer](https://semver.org) with the 0.x caveats in
   `tests/spec_models/rendering.py` models the triangle, line and point set
   nodes of clause 11, and `tests/spec_models/geometry3d.py` models
   IndexedFaceSet, whose polygons are checked as tiled by triangles on their
-  own corners, and ElevationGrid.
+  own corners, ElevationGrid, Extrusion, Box, Cone, Cylinder and Sphere.
 - **C shader programs and the remaining material and mesh data.**
   `x3d_session_item_shader` copies a placement's §31 program: stages with
   their resolved sources, author fields as GLSL uniform values (SFImage as
@@ -1085,6 +1085,24 @@ versioning is [SemVer](https://semver.org) with the 0.x caveats in
 - **IndexedFaceSet and the elevation grids keep one generated normal per face
   when normalPerVertex is FALSE (§11.3.2, §13.3.4).** `creaseAngle` smoothed
   them anyway.
+- **Extrusion places and shades its cross-sections as §13.3.5 says.** An
+  orientation value rotates the cross-section within its SCP, so (0 1 0)
+  twists about a bent spine; a wholly collinear spine takes the rotation of +Y
+  onto its first segment (ADR-0031 revised: a spine along Z had its
+  cross-section turned 90 degrees); coincident spine points share one SCP; a
+  concave side quad is split inside itself. With `creaseAngle`, caps keep
+  their own normal, a closed crossSection's seam is smooth, each quad counts
+  once and collinear slivers add nothing.
+- **Cylinder and Cone cap textures are upright (§13.3.2, §13.3.3).** The top
+  cap put the top of the image at its +Z rim and the bottoms at their -Z rim;
+  each is now upright when the cylinder is tilted as the clauses describe.
+- **Concave polygons with a corner on a diagonal triangulate inside (§13.3.6).**
+  Ear clipping could take an ear that covered a reflex corner lying on its
+  edge, leaving a triangle facing away; containment is now tested in double
+  with a small tolerance.
+- **An ElevationGrid one vertex deep draws nothing (§13.3.4).** A dimension of
+  1 was replaced by one inferred from the height count; only a dimension left
+  at 0 is inferred now.
 - **TriangleFanSet and TriangleStripSet smooth their generated normals
   (§11.4.13, §11.4.15).** With `normalPerVertex` TRUE and no Normal node they
   sent flat normals. Each vertex now takes the average of the triangles in its

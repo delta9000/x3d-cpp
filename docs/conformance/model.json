@@ -3930,14 +3930,22 @@
     {
       "findings": [
         "AUD-EXT-1",
+        "ELEV-DIMENSION-ONE",
         "ENC-VRML97-WRITE",
         "EVT-GEOMETRY-SET-INPUTS",
         "EXT-001",
         "EXT-003",
+        "EXT-COINCIDENT-SPINE-SCP",
+        "EXT-COLLINEAR-SPINE-ROTATION",
+        "EXT-CONCAVE-QUAD-SPLIT",
+        "EXT-CREASE-CAPS-AND-SEAMS",
+        "EXT-ORIENTATION-IN-SCP",
         "EXTRUSION-SCP",
         "GENERATED-NORMALS-PER-FACE",
         "IFS-CREASE-POLYGON-ONCE",
+        "IFS-EAR-CLIP-VERTEX-ON-DIAGONAL",
         "JSON-TYPED-FIELD-VALUES",
+        "PRIM-CAP-TEXTURE-UPRIGHT",
         "PROTO-EMPTY-OVERRIDE-WRITE",
         "PROTO-INSTANCE-IS-WRITE",
         "VIS-ELEV-SPACING-EMPTY",
@@ -3958,7 +3966,14 @@
           "exists": true,
           "extracts": "yes",
           "field_count": 3,
-          "field_models": {},
+          "field_models": {
+            "size": [
+              "Box"
+            ],
+            "solid": [
+              "Box"
+            ]
+          },
           "field_scenes": {},
           "findings": [
             "JSON-TYPED-FIELD-VALUES",
@@ -3992,11 +4007,27 @@
         {
           "behaves": "n/a",
           "behavioral": false,
-          "clause": "18.4.10; 4.4.2.2, 4.4.8.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8; ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10",
+          "clause": "18.4.10; 4.4.2.2, 4.4.8.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8; ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10; 13.3.3",
           "exists": true,
           "extracts": "yes",
           "field_count": 6,
-          "field_models": {},
+          "field_models": {
+            "bottom": [
+              "Cone"
+            ],
+            "bottomRadius": [
+              "Cone"
+            ],
+            "height": [
+              "Cone"
+            ],
+            "side": [
+              "Cone"
+            ],
+            "solid": [
+              "Cone"
+            ]
+          },
           "field_scenes": {
             "bottom": [
               "Geometry3D/cone"
@@ -4007,6 +4038,7 @@
           },
           "findings": [
             "META-EXTENDED-ATTRIBUTES-WRITE",
+            "PRIM-CAP-TEXTURE-UPRIGHT",
             "PROTO-EMPTY-OVERRIDE-WRITE",
             "PROTO-INSTANCE-IS-WRITE",
             "ROUTE-IO-ALIAS",
@@ -4034,11 +4066,30 @@
         {
           "behaves": "n/a",
           "behavioral": false,
-          "clause": "18.4.10; 4.4.2.2, 4.4.8.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8; ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10",
+          "clause": "18.4.10; 4.4.2.2, 4.4.8.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8; ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10; 13.3.3",
           "exists": true,
           "extracts": "yes",
           "field_count": 7,
-          "field_models": {},
+          "field_models": {
+            "bottom": [
+              "Cylinder"
+            ],
+            "height": [
+              "Cylinder"
+            ],
+            "radius": [
+              "Cylinder"
+            ],
+            "side": [
+              "Cylinder"
+            ],
+            "solid": [
+              "Cylinder"
+            ],
+            "top": [
+              "Cylinder"
+            ]
+          },
           "field_scenes": {
             "bottom": [
               "Geometry3D/cylinder"
@@ -4052,6 +4103,7 @@
           },
           "findings": [
             "META-EXTENDED-ATTRIBUTES-WRITE",
+            "PRIM-CAP-TEXTURE-UPRIGHT",
             "PROTO-EMPTY-OVERRIDE-WRITE",
             "PROTO-INSTANCE-IS-WRITE",
             "ROUTE-IO-ALIAS",
@@ -4130,6 +4182,7 @@
             ]
           },
           "findings": [
+            "ELEV-DIMENSION-ONE",
             "EVT-GEOMETRY-SET-INPUTS",
             "EXT-001",
             "EXT-003",
@@ -4161,11 +4214,42 @@
         {
           "behaves": "n/a",
           "behavioral": false,
-          "clause": "13.3.5.4.5; 4.4.2.2, 4.4.8.2; 13.3.5; 13.3.5.6, 11.2.3; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8; ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10; 4.4.2.2, 13.3.4, 13.3.5, 13.3.6",
+          "clause": "13.3.5.4.5; 4.4.2.2, 4.4.8.2; 13.3.5; 13.3.5.6, 11.2.3; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8; ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10; 4.4.2.2, 13.3.4, 13.3.5, 13.3.6; 13.3.5.4.3; 13.3.5.3; 13.3.5.4.4; 13.3.5.6; 11.2.3; 13.3.6",
           "exists": true,
           "extracts": "yes",
           "field_count": 15,
-          "field_models": {},
+          "field_models": {
+            "beginCap": [
+              "Extrusion"
+            ],
+            "ccw": [
+              "Extrusion"
+            ],
+            "convex": [
+              "Extrusion"
+            ],
+            "creaseAngle": [
+              "Extrusion"
+            ],
+            "crossSection": [
+              "Extrusion"
+            ],
+            "endCap": [
+              "Extrusion"
+            ],
+            "orientation": [
+              "Extrusion"
+            ],
+            "scale": [
+              "Extrusion"
+            ],
+            "solid": [
+              "Extrusion"
+            ],
+            "spine": [
+              "Extrusion"
+            ]
+          },
           "field_scenes": {
             "set_orientation": [
               "Geometry3D/excess-orientations-do-not-twist-the-sweep"
@@ -4180,7 +4264,13 @@
           "findings": [
             "AUD-EXT-1",
             "EVT-GEOMETRY-SET-INPUTS",
+            "EXT-COINCIDENT-SPINE-SCP",
+            "EXT-COLLINEAR-SPINE-ROTATION",
+            "EXT-CONCAVE-QUAD-SPLIT",
+            "EXT-CREASE-CAPS-AND-SEAMS",
+            "EXT-ORIENTATION-IN-SCP",
             "EXTRUSION-SCP",
+            "IFS-EAR-CLIP-VERTEX-ON-DIAGONAL",
             "META-EXTENDED-ATTRIBUTES-WRITE",
             "PROTO-EMPTY-OVERRIDE-WRITE",
             "PROTO-INSTANCE-IS-WRITE",
@@ -4207,7 +4297,7 @@
         {
           "behaves": "n/a",
           "behavioral": false,
-          "clause": "18.4.8; ISO/IEC 14772-1 \u00a76 and Annex A; 4.4.2.2, 4.4.8.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8; ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10; ISO/IEC 19775-1 v4.1 11.4.13 Tangent; 4.4.2.2, 13.3.4, 13.3.5, 13.3.6; 11.2.3, 12.2.3; 11.2.3; 11.3.2",
+          "clause": "18.4.8; ISO/IEC 14772-1 \u00a76 and Annex A; 4.4.2.2, 4.4.8.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8; ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10; ISO/IEC 19775-1 v4.1 11.4.13 Tangent; 4.4.2.2, 13.3.4, 13.3.5, 13.3.6; 11.2.3, 12.2.3; 13.3.6; 11.2.3; 11.3.2",
           "exists": true,
           "extracts": "yes",
           "field_count": 22,
@@ -4273,6 +4363,7 @@
             "EVT-GEOMETRY-SET-INPUTS",
             "GENERATED-NORMALS-PER-FACE",
             "IFS-CREASE-POLYGON-ONCE",
+            "IFS-EAR-CLIP-VERTEX-ON-DIAGONAL",
             "META-EXTENDED-ATTRIBUTES-WRITE",
             "POC-FACE-SIDES",
             "PROTO-EMPTY-OVERRIDE-WRITE",
@@ -4310,7 +4401,14 @@
           "exists": true,
           "extracts": "yes",
           "field_count": 3,
-          "field_models": {},
+          "field_models": {
+            "radius": [
+              "Sphere"
+            ],
+            "solid": [
+              "Sphere"
+            ]
+          },
           "field_scenes": {},
           "findings": [
             "META-EXTENDED-ATTRIBUTES-WRITE",
@@ -20272,10 +20370,10 @@
       "nodes": [
         "Extrusion"
       ],
-      "note": "mesh_builder_extrusion_scp_test.cpp: Degenerate spine frames use projected model axes and coincident-only spines emit no surface.",
+      "note": "Revised 2026-12-08 (ADR-0031): \u00a713.3.5.4.3 settles the in-plane axes as the rotation taking +Y to the first segment, which the runtime now uses in place of projected model axes (they differ for spines leaving the XY plane; finding EXT-COLLINEAR-SPINE-ROTATION). Coincident-only spines emit no surface. Test: mesh_builder_extrusion_scp_test.cpp.",
       "severity": "minor",
       "status": "closed",
-      "summary": "2-distinct-point Extrusion spine fixes the SCP plane normal but leaves in-plane X/Z free; single distinct point has no SCP. Browsers diverge (X3DOM Harrier wings reversed)."
+      "summary": "A wholly collinear Extrusion spine (every 2-point spine) has no Z axis from the general SCP rule; a single distinct point has no SCP. Browsers diverge (X3DOM Harrier wings reversed)."
     },
     {
       "clause": "26.3.1, 26.3.5",
@@ -24167,6 +24265,130 @@
       "summary": "TriangleFanSet and TriangleStripSet generated flat normals with normalPerVertex TRUE, where \u00a711.4.13 and \u00a711.4.15 average the normals of the triangles within the fan or strip that share the vertex."
     },
     {
+      "clause": "13.3.3",
+      "component": "Geometry3D",
+      "fields": [
+        "Cylinder.top",
+        "Cylinder.bottom",
+        "Cone.bottom"
+      ],
+      "id": "PRIM-CAP-TEXTURE-UPRIGHT",
+      "kind": "interpretation",
+      "nodes": [
+        "Cylinder",
+        "Cone"
+      ],
+      "note": "Found by the Cylinder and Cone spec models (tests/spec_models/geometry3d.py, rule cap-texcoord). Seen from +Z with +Y up, tilting the cylinder's top toward +Z swings the top cap's +Z rim down, so the cap reads upright with its -Z rim at t=1; tilting the top toward -Z shows the bottom (and a cone's base) with its +Z rim up, so +Z is t=1 there. mesh_builder_texture_seams_test.cpp had encoded the reverse and now checks this reading.",
+      "severity": "minor",
+      "status": "fixed",
+      "summary": "Cylinder and Cone cap textures were upside down: the top cap put t=1 at its +Z rim, the bottoms at their -Z rim."
+    },
+    {
+      "clause": "13.3.5.4.3",
+      "component": "Geometry3D",
+      "fields": [
+        "Extrusion.spine"
+      ],
+      "id": "EXT-COLLINEAR-SPINE-ROTATION",
+      "nodes": [
+        "Extrusion"
+      ],
+      "note": "Found by the Extrusion spec model (tests/spec_models/geometry3d.py, rule spine-collinear). Test: mesh_builder_extrusion_scp_test.cpp.",
+      "severity": "minor",
+      "status": "fixed",
+      "summary": "A wholly collinear spine projected the model Z axis onto its SCPs; \u00a713.3.5.4.3 gives every SCP as the rotation taking +Y to the first segment, so a spine along Z turned the cross-section 90 degrees."
+    },
+    {
+      "clause": "13.3.5.3",
+      "component": "Geometry3D",
+      "fields": [
+        "Extrusion.orientation"
+      ],
+      "id": "EXT-ORIENTATION-IN-SCP",
+      "nodes": [
+        "Extrusion"
+      ],
+      "note": "Found by the Extrusion spec model (rule sides). The cross-section point is now scaled, rotated, then mapped through the SCP. Test: mesh_builder_extrusion_scp_test.cpp.",
+      "severity": "minor",
+      "status": "fixed",
+      "summary": "An orientation value rotated the placed cross-section about the axis in the Extrusion's coordinate system; the clause rotates it relative to its SCP, so (0 1 0) twists about the spine at every point of a bent spine."
+    },
+    {
+      "clause": "13.3.5.4.4",
+      "component": "Geometry3D",
+      "fields": [
+        "Extrusion.spine"
+      ],
+      "id": "EXT-COINCIDENT-SPINE-SCP",
+      "nodes": [
+        "Extrusion"
+      ],
+      "note": "Found by the Extrusion spec model (rule spine-coincident). Test: mesh_builder_extrusion_scp_test.cpp.",
+      "severity": "minor",
+      "status": "fixed",
+      "summary": "Coincident consecutive spine points were not merged before the SCPs were computed, so their neighbours' Y and Z axes came from a zero-length segment; each coincident point now has the one SCP of the merged point."
+    },
+    {
+      "clause": "13.3.5.6",
+      "component": "Geometry3D",
+      "fields": [
+        "Extrusion.creaseAngle",
+        "Extrusion.crossSection"
+      ],
+      "id": "EXT-CREASE-CAPS-AND-SEAMS",
+      "nodes": [
+        "Extrusion"
+      ],
+      "note": "Found by the Extrusion spec model (rules cap-normal, crease-normal). Caps keep their SCP-Y normal; side corners are keyed by position with a closed crossSection's last vertex as its first; a planar quad is one face; a triangle on (nearly) collinear corners gets a zero normal. Test: mesh_builder_extrusion_scp_test.cpp.",
+      "severity": "minor",
+      "status": "fixed",
+      "summary": "creaseAngle smoothing averaged cap normals with the sides (caps share lattice vertices), left the seam of a closed crossSection faceted, counted a quad once per triangle at a corner, and averaged in the float-rounding normals of collinear slivers."
+    },
+    {
+      "clause": "11.2.3",
+      "component": "Geometry3D",
+      "fields": [
+        "Extrusion.convex"
+      ],
+      "id": "EXT-CONCAVE-QUAD-SPLIT",
+      "nodes": [
+        "Extrusion"
+      ],
+      "note": "Found by the Extrusion spec model (rule sides). The split whose worse triangle faces the quad's normal more is taken. Test: mesh_builder_extrusion_scp_test.cpp.",
+      "severity": "minor",
+      "status": "fixed",
+      "summary": "A side quad was always split along the same diagonal, so a concave quad (a twist between coincident spine points makes one) drew a triangle outside it facing the other way."
+    },
+    {
+      "clause": "13.3.6",
+      "component": "Geometry3D",
+      "id": "IFS-EAR-CLIP-VERTEX-ON-DIAGONAL",
+      "nodes": [
+        "IndexedFaceSet",
+        "Extrusion"
+      ],
+      "note": "Found by the IndexedFaceSet spec model (rule faces) in 1 of 7,500 cases. Projected in float, the corner fell a few ulps outside the ear, which the containment test then accepted. Ear clipping now projects in double and counts a vertex within 1e-6 of the polygon's extent from an ear's edge as inside it. Test: extract_untrusted_input_test.cpp.",
+      "severity": "minor",
+      "status": "fixed",
+      "summary": "A concave polygon whose reflex corner lay on a diagonal could be cut into an ear that covered that corner, leaving a last triangle facing away."
+    },
+    {
+      "clause": "13.3.4",
+      "component": "Geometry3D",
+      "fields": [
+        "ElevationGrid.xDimension",
+        "ElevationGrid.zDimension"
+      ],
+      "id": "ELEV-DIMENSION-ONE",
+      "nodes": [
+        "ElevationGrid"
+      ],
+      "note": "Found by the ElevationGrid spec model (rule triangles). The count is inferred only for a dimension left at its default 0, which some conformance scenes rely on; 1 is a grid with no quadrilaterals. Test: mesh_builder_elevationgrid_winding_test.cpp.",
+      "severity": "minor",
+      "status": "fixed",
+      "summary": "An ElevationGrid one vertex deep drew quadrilaterals from surplus heights: a dimension of 1 was replaced by height count / other dimension."
+    },
+    {
       "clause": "11.2.3",
       "component": "Geometry3D",
       "fields": [
@@ -25072,10 +25294,10 @@
     ]
   },
   "summary": {
-    "closed_count": 529,
+    "closed_count": 537,
     "component_count": 37,
     "deferred_count": 0,
-    "finding_count": 531,
+    "finding_count": 539,
     "inert_behavioral_nodes": [],
     "open_by_severity": {
       "major": 1,

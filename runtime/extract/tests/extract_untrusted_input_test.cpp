@@ -250,3 +250,23 @@ TEST_CASE("untrusted input: a volume far longer than its step is marched in boun
   const SFColorRGBA c = traceVolume(prep, {0, 0, 5}, {0, 0, -1});
   CHECK(std::isfinite(c.a));
 }
+
+TEST_CASE("untrusted input: ear clipping keeps a vertex lying on a diagonal out of the ear") {
+  // A planar zigzag hexagon whose reflex corner 3 lies on the diagonal 1-5: in
+  // float the corner rounds a few ulps outside ear 5-0-1, which then covered
+  // the corner and left a last triangle 2-3-5 facing away.
+  const std::vector<SFVec3f> ring{{0.25f, -0.5f, -0.5f}, {2.25f, 2.5f, 0.5f},
+                                  {1.25f, 3, 1},        {0.25f, 1.5f, 0.5f},
+                                  {-0.75f, 2, 1},       {-1.75f, 0.5f, 0.5f}};
+  const auto tris = mesh_detail::earClipPolygon(ring);
+  REQUIRE(tris.size() == 4u);
+  const SFVec3f n{0.2182179f, -0.4364358f, 0.8728716f}; // the ring's normal
+  for (const auto &t : tris) {
+    const SFVec3f &a = ring[t[0]], &b = ring[t[1]], &c = ring[t[2]];
+    const SFVec3f u{b.x - a.x, b.y - a.y, b.z - a.z};
+    const SFVec3f v{c.x - a.x, c.y - a.y, c.z - a.z};
+    const float d = (u.y * v.z - u.z * v.y) * n.x + (u.z * v.x - u.x * v.z) * n.y +
+                    (u.x * v.y - u.y * v.x) * n.z;
+    CHECK(d >= -1e-5f);
+  }
+}
