@@ -44,7 +44,7 @@ In scenes counts the scenes that read or send the field. Notes name the errata a
 
 No open or deferred findings.
 
-??? note "Fixed and closed findings (10)"
+??? note "Fixed and closed findings (13)"
 
     - **AUD-PDS-1** [major/closed] (20.2.1): Pointing sensors tied for lowest do not activate together; only the first sibling sensor gets the event.
     - **AUD-PDS-2** [major/closed] (20.4.2): Disabling an active sensor deactivates it only on the next pointer update.
@@ -56,6 +56,9 @@ No open or deferred findings.
     - **ROUTE-LOST-ON-REMOVAL** [major/fixed] (4.4.3, 4.4.8.2): A node removed from the scene graph lost its ROUTEs, so reinserting it later did not reconnect them.
     - **DS-2** [minor/fixed] (20.4.x): A grabbed drag sensor disabled mid-drag stops tracking on the next evaluation.
     - **META-EXTENDED-ATTRIBUTES-WRITE** [minor/fixed] (ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2): JSON writer retains dir, lang, scheme, and http-equiv metadata attributes.
+    - **PDS-DISABLED-LATE-ISOVER** [minor/fixed] (20.4.4; 20.2.1): A sensor disabled while the pointer was over it, and not active, sent isOver FALSE at the next pointer move or button change, while disabled.
+    - **PDS-HOVER-WHILE-HELD** [low/closed · interpretation] (20.2.1; 20.4.4): While the button is held after a press that activated no sensor, an enabled sensor still sends isOver and hit events; only its activation waits for a fresh press.
+    - **PDS-MOVE-BEFORE-BUTTON** [low/closed · interpretation] (20.2.3; 4.4.8.3): A pointer move and a button change that reach the same tick act in that order: the press or release happens at the new position.
 
 ## Scenes
 

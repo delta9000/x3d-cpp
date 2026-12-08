@@ -11,7 +11,7 @@ import pytest
 
 from scripts import scene_suite as suite
 from tests import spec_models
-from tests.spec_models import event_utilities, interpolation
+from tests.spec_models import event_utilities, interpolation, pointing
 from tests.spec_models import framework as fw
 from tests.spec_models import time as time_models
 from tests.spec_models import x3dmath as xm
@@ -49,19 +49,26 @@ def instance(cls: type[fw.Model], seed: int = 0) -> fw.Model:
 # ------------------------------------------------------------ declarations
 
 
+def model_field(cls: type[fw.Model], node_fields, fname: str) -> tuple[str, str] | None:
+    """A model's field name, "field" on its root element or "Sub.field" on a part."""
+    sub, _, bare = fname.rpartition(".")
+    node = cls.parts[sub] if sub else (cls.root or cls.node)
+    return field_of(node_fields[node], bare)
+
+
 @pytest.mark.parametrize("name", sorted(MODELS))
 def test_model_names_real_fields_and_clauses(name: str, node_fields) -> None:
     cls = MODELS[name]
-    assert cls.node in node_fields, f"{name}: no node {cls.node}"
-    fields = node_fields[cls.node]
+    for node in {cls.node, cls.root or cls.node, *cls.parts.values()}:
+        assert node in node_fields, f"{name}: no node {node}"
     for fname, ftype in {**cls.outputs, **cls.stored}.items():
-        found = field_of(fields, fname)
-        assert found, f"{name}: {cls.node} has no field {fname}"
+        found = model_field(cls, node_fields, fname)
+        assert found, f"{name}: no field {fname}"
         assert found[0] == ftype, f"{name}: {fname} is {found[0]}, the model says {ftype}"
     for fname in cls.outputs:
-        assert field_of(fields, fname)[1] in ("outputOnly", "inputOutput"), fname
+        assert model_field(cls, node_fields, fname)[1] in ("outputOnly", "inputOutput"), fname
     for fname in cls.covers:
-        assert field_of(fields, fname), f"{name}: covers unknown field {fname}"
+        assert model_field(cls, node_fields, fname), f"{name}: covers unknown field {fname}"
     assert cls.rules, name
     for rid, rule in cls.rules.items():
         assert rule.clause in suite.known_clauses(), f"{name}.{rid}: no clause {rule.clause}"
@@ -128,10 +135,30 @@ def test_generated_scene_is_well_formed_xml() -> None:
         root = ET.fromstring(fw.scene_text([(f"N{i}", m) for i, m in enumerate(models)]))
         named = {n.get("DEF"): n.tag for n in root.iter() if n.get("DEF")}
         for i in range(4):
-            assert named.get(f"N{i}") == cls.node, name
+            assert named.get(f"N{i}") == (cls.root or cls.node), name
+            for sub, tag in cls.parts.items():
+                assert named.get(f"N{i}_{sub}") == tag, f"{name}: no {tag} N{i}_{sub}"
         others = set(named) - {f"N{i}" for i in range(4)}
         assert all(d.split("_")[0] in {f"N{i}" for i in range(4)} for d in others), \
             f"{name}: a helper node's DEF must start with its instance's name: {others}"
+
+
+def test_a_part_field_is_addressed_on_its_own_node() -> None:
+    assert fw.address("N3", "fraction_changed") == "N3.fraction_changed"
+    assert fw.address("N3", "Body.position") == "N3_Body.position"
+    result = {
+        "initial": {"N1.enabled": "true", "N1_Body.position": "0 0 0", "N10_Body.position": "9 9 9"},
+        "ticks": [{"tick": 0, "events": [["N1_Body.position", "0 1 0"], ["N10.enabled", "false"]],
+                   "changes": [["N1_Body.position", "0 1 0"]]}],
+    }
+    seen = fw.observe(result, "N1", {"enabled", "Body.position"})
+    assert seen.initial == {"enabled": "true", "Body.position": "0 0 0"}
+    assert seen.events == {0: {"Body.position": ["0 1 0"]}}
+    assert seen.stored[0] == {"enabled": "true", "Body.position": "0 1 0"}
+    model = instance(interpolation.ScalarInterpolator)
+    lines = fw.scenario_text(CLOCK, [("N2", model, [fw.Send(1, "Body.set_position", "SFVec3f",
+                                                            (1.0, 2.0, 3.0))])]).splitlines()
+    assert lines[-1] == "at 0.0625 send N2_Body.set_position 1 2 3"
 
 
 def test_actions_are_written_as_runner_lines() -> None:
@@ -413,6 +440,39 @@ def test_hsv_round_trip_and_slerp_endpoints() -> None:
     a, b = xm.quat((0.0, 0.0, 1.0, 0.3)), xm.quat((1.0, 0.0, 0.0, 1.1))
     assert xm.quat_slerp(a, b, 0.0) == pytest.approx(a)
     assert xm.quat_slerp(a, b, 1.0) == pytest.approx(b)
+
+
+def test_box_texture_coordinates_13_3_1() -> None:
+    tc = pointing.box_texcoord
+    half = (1.0, 2.0, 0.5)
+    # Front (+Z), seen from +Z with +Y up: s follows +X, t follows +Y.
+    assert tc((0.5, -1.0, 0.5), half, (2, 1)) == pytest.approx((0.75, 0.25))
+    # Back (-Z), seen from -Z: s follows -X.
+    assert tc((0.5, -1.0, -0.5), half, (2, -1)) == pytest.approx((0.25, 0.25))
+    # Right (+X), seen from +X: s follows -Z.
+    assert tc((1.0, 0.0, 0.25), half, (0, 1)) == pytest.approx((0.25, 0.5))
+    # Left (-X), seen from -X: s follows +Z.
+    assert tc((-1.0, 0.0, 0.25), half, (0, -1)) == pytest.approx((0.75, 0.5))
+    # Top (+Y), seen from above with -Z up: s follows +X, t follows -Z.
+    assert tc((-0.5, 2.0, -0.25), half, (1, 1)) == pytest.approx((0.25, 0.75))
+    # Bottom (-Y), seen from below with +Z up: t follows +Z.
+    assert tc((-0.5, -2.0, -0.25), half, (1, -1)) == pytest.approx((0.25, 0.25))
+
+
+def test_rays_pick_the_nearest_box_20_2_3() -> None:
+    sensed = pointing.Box((2.0, 2.0, 2.0), pointing.transform((0, 0, 0), (0, 1, 0, math.pi / 2),
+                                                                (1.0, 1.0, 2.0)))
+    # Rotated a quarter turn about Y and stretched along local Z, the box spans x in [-2, 2].
+    hit = pointing.pick(sensed, [], (5.0, 0.5, 0.0), (-1.0, 0.0, 0.0))
+    assert hit.over and hit.t == pytest.approx(3.0)
+    assert hit.face == (2, 1) and hit.local == pytest.approx((0.0, 0.5, 1.0))
+    blocker = pointing.Box((1.0, 1.0, 1.0), pointing.transform((3.0, 0.5, 0.0), (0, 0, 1, 0),
+                                                                 (1.0, 1.0, 1.0)))
+    blocked = pointing.pick(sensed, [blocker], (5.0, 0.5, 0.0), (-1.0, 0.0, 0.0))
+    assert not blocked.over and blocked.robust
+    assert not pointing.pick(sensed, [], (5.0, 3.0, 0.0), (-1.0, 0.0, 0.0)).over
+    # A bearing along an edge of the box is not robust, so the generator draws another.
+    assert not pointing.pick(sensed, [], (5.0, 1.0, 0.0), (-1.0, 0.0, 0.0)).robust
 
 
 # ------------------------------------------------- a runner without a backend

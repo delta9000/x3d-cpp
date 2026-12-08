@@ -19,7 +19,10 @@ versioning is [SemVer](https://semver.org) with the 0.x caveats in
   and a self-check falsifies every rule to show the comparison can fail
   (`mise run models`, CTest `x3d_spec_models` and
   `x3d_spec_models_selfcheck`, ADR-0110). Models also drive pointer, button,
-  key and viewer input, each such case in a scene of its own.
+  key and viewer input, each such case in a scene of its own. The TouchSensor
+  model checks hover, activation, touchTime and hit point, normal and Box
+  texture coordinate for rays through nested Transforms and past a blocking
+  Box.
 - **Pixel models and the reference renderer gate.** `tests/spec_models/pixels.py`
   checks a renderer against clause equations pixel by pixel: a model draws a
   random scene whose geometry is known in closed form and predicts the colour
@@ -887,6 +890,11 @@ versioning is [SemVer](https://semver.org) with the 0.x caveats in
 
 ### Fixed
 
+- **A disabled pointing sensor sends nothing (§20.4.4).** A sensor disabled
+  while the pointer was over it sent `isOver` FALSE at the next pointer move
+  or button change, while disabled. It now sends `isOver` FALSE in the tick
+  it is disabled, as an active one already did, and then nothing until it is
+  enabled.
 - **Light attenuation distance is measured in the light's coordinate system
   (§17.2.2.3).** `LightDesc.attenuation` held the authored coefficients beside
   a world-space radius, so a PointLight or SpotLight under a scaled Transform
