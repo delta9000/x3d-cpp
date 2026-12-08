@@ -23,7 +23,7 @@ static x3d_status load_xml(const char *scene, x3d_doc **doc)
 int x3d_c_test_document(void)
 {
     static const char source[] =
-        "<X3D profile='Immersive' version='3.3'><Scene>"
+        "<X3D profile='Full' version='3.3'><Scene>"
         "<EnvironmentLight/><Mystery/>"
         "<Material DEF='Mat' transparency='2'/>"
         "<Inline url='&quot;missing-c-api-scene.x3d&quot;'/>"
