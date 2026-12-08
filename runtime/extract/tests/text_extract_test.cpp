@@ -74,6 +74,30 @@ TEST_CASE("text extract: single line quads") {
   CHECK_MESSAGE((feq(layout.lineBounds[0].width, 1.8f)), "single: lineBounds width");
 }
 
+// TextSystem sends the outputs of several Text nodes in the order of the nodes
+// in the scene, wherever the nodes happen to be in memory.
+TEST_CASE("text extract: TextSystem sends outputs in scene order") {
+  Scene scene;
+  std::vector<std::shared_ptr<X3DNode>> texts;
+  for (int i = 0; i < 32; ++i) {
+    texts.push_back(makeText({"abc"}, createX3DNode("FontStyle")));
+    auto shape = createX3DNode("Shape");
+    setF(shape, "geometry", std::any(std::shared_ptr<X3DNode>(texts.back())));
+    scene.addRootNode(shape);
+  }
+  X3DExecutionContext ctx;
+  ctx.buildSceneGraph(scene);
+  attachText(scene, ctx);
+  std::vector<const X3DNode *> order;
+  for (const auto &text : texts)
+    ctx.addFieldWriteListener(text.get(), [&order, node = text.get()](const FieldAddress &a) {
+      if (a.node == node && a.field == "origin") order.push_back(node);
+    });
+  ctx.tick(0.0);
+  REQUIRE(order.size() == texts.size());
+  for (std::size_t i = 0; i < texts.size(); ++i) CHECK(order[i] == texts[i].get());
+}
+
 // Test 2: TextSystem sends origin, lineBounds and textBounds (§15.4.2) as
 // events at the timestamp of each redraw, so a listener (a ROUTE) sees them in
 // the same tick; a FontStyle edit is a redraw too.

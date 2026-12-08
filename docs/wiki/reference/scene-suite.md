@@ -1,6 +1,6 @@
 ---
 title: Scene suite
-summary: The end-to-end behaviour scenes under tests/scenes, their expectation format, the runner output, and the checks that gate them.
+summary: The end-to-end behaviour scenes under tests/scenes, their expectation format, the runner output, the relations every scene must keep, and the checks that gate them.
 tags: [reference, testing, conformance, scene-suite]
 updated: 2026-12-08
 related:
@@ -46,6 +46,18 @@ claim of correctness.
 
 `mise run scenes` builds the runner and runs `check`. CTest runs the same check
 as `x3d_scene_suite`.
+
+`scripts/scene_relations.py` rewrites each scene and compares the two runs
+([Relations](#relations)).
+
+| Command | Does | Needs a build |
+|---|---|---|
+| `scene_relations.py list` | Prints each relation with the clause it follows from | No |
+| `scene_relations.py check --runner BIN --x3d BIN [paths]` | Runs every scene and each of its rewrites; `--x3d` is the `x3d` command line tool, which writes the encodings | Yes |
+| `scene_relations.py check ... --relations a,b --jobs N -v` | Only those relations; `N` scenes at a time; `-v` also prints why a relation does not apply to a scene | Yes |
+
+`mise run scenes` runs it after `check`, and CTest runs it as
+`x3d_scene_relations`.
 
 ## Expectation file
 
@@ -190,11 +202,52 @@ Each `meshes[].items` entry carries `world`, `topology`, `solid`, `ccw`,
 | Assertions | The runtime's behaviour differs from the value derived from the specification |
 | Recorded baseline | Any traced field, render delta or feed value moved since the file was recorded, beyond 1e-4 |
 | Mutation | Every assertion of a scene still holds with its ROUTEs removed, its inputs dropped and its clock frozen. A scene with no ROUTE and no input is also run with every authored field value removed |
+| Relations | A rewrite that cannot change a scene's behaviour changes a delivered event, a field change, a render delta or a feed value |
 
 A failed assertion has two possible causes: the assertion misreads the
 specification, or the runtime does. Settle it against the clause text. Correct
 the assertion, or record a finding in `docs/conformance/findings.yaml` and mark
 the assertion with `finding: ID`.
+
+## Relations
+
+A relation rewrites a scene in a way the standard says cannot change its
+behaviour. `scene_relations.py check` runs the scene and the rewrite under the
+same inputs with every field traced, and compares all of `ticks[].events`,
+`ticks[].changes`, `ticks[].delta` and `feeds`, numbers within 1e-4. It needs
+no expected values, so it reaches behaviour no assertion states.
+
+| Relation | Rewrite | Follows from | Does not apply to |
+|---|---|---|---|
+| `xml` | The scene as the XML writer writes it | ISO/IEC 19776-1 | |
+| `classic` | The scene in the ClassicVRML encoding | ISO/IEC 19776-2 | |
+| `json` | The scene in the JSON encoding | ISO/IEC 19776-5 | |
+| `rename` | Every DEF name replaced, the new names sorting in the reverse order | §4.4.3 | A name the scene also spells in a string, a url or a script keeps its spelling |
+| `wrap` | Each run of root nodes moved under a Transform, or a Group, with default fields | §10.4.1, §10.4.4 | A scene with no root node to move, or with unnamed nodes of both types (their trace names would move) |
+| `attributes` | Every element's attributes in the reverse order | XML 1.0, 3.1 | |
+| `routes` | The ROUTE statements of each scope in the reverse order | §4.4.8.2 | A scene with no two ROUTEs in one scope |
+| `metadata` | A MetadataString added as the first child of every node without metadata | §7.2.4 | A scene with an unnamed MetadataString |
+| `shift` | The clock and every authored time of day 4096 s later; the times of day in the trace are moved back before comparing | §8.2.2 | A scene with a Script, with a declared SFTime field, or with a ROUTE from a time of day into a length of time |
+
+The `shift` relation moves `startTime`, `stopTime`, `pauseTime` and
+`resumeTime` of every time-dependent node (0 where unwritten), `run.t0`, and
+the values sent to those fields. In the trace it treats `bindTime`,
+`collideTime`, `cycleCompleteTime`, `cycleTime`, `detonateTime`, `enterTime`,
+`exitTime`, `firedTime`, `loadTime`, `time`, `timestamp`, `touchTime`,
+`triggerTime` and the four schedule fields as times of day; every other SFTime
+field is a length of time and must not move. `tests/test_scene_relations.py`
+fails when the object model gains an SFTime field that is in neither list.
+
+The rewritten scene is written beside the original as
+`.<name>.<relation>.x3d` (`.x3dv`, `.json`), so relative urls resolve, and
+removed after the run. A scene whose `requires` names a backend the runner
+lacks is skipped.
+
+A difference has three possible causes: the runtime's behaviour depends on
+something the standard gives no meaning to, a writer or reader loses part of
+the scene, or the relation does not hold for that scene. Fix the first two.
+For the third, state the rule in the relation's `make` function
+(`NotApplicable`), not as a list of scene names.
 
 ## Limits
 

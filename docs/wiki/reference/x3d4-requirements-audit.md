@@ -17,6 +17,8 @@ or a certification of the SDK or a complete browser.
   field entries, including inherited entries repeated on concrete nodes. The
   [node reference](nodes/index.md) is the live per-node and per-field view.
 - A node without a finding still needs semantic evidence.
+- The [requirements register](requirements-register.md) counts the normative
+  sentences per clause and the tests and findings that cite each clause.
 - The [source manifest](x3d4-requirements-sources.json) retains official URLs,
   retrieval dates, and hashes.
 - Source HTML is not vendored.

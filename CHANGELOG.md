@@ -8,6 +8,17 @@ versioning is [SemVer](https://semver.org) with the 0.x caveats in
 
 ### Added
 
+- **Requirements register.** `docs/conformance/requirements.json` counts the
+  700 sentences of ISO/IEC 19775-1:2023 that say "shall", per clause, by hash
+  and without the text. `scripts/requirements_register.py report` shows the
+  share whose clause a spec model, a scene or only a finding cites, and lists
+  the clauses nothing tests.
+- **Scene relations.** `scripts/scene_relations.py check` runs every suite
+  scene beside nine rewrites that cannot change its behaviour (the XML,
+  ClassicVRML and JSON writers' output, other DEF names, a wrapping group,
+  reversed attribute and ROUTE order, added metadata, the clock 4096 s later)
+  and compares every delivered event, field change, render delta and feed
+  value. CTest `x3d_scene_relations`; `mise run scenes` runs it too.
 - **Layout pixel model and `LayoutLayer` clipping.** `tests/spec_models/layout.py`
   (`LayoutRectangles`, 21 rules) checks §36.4.1–§36.4.5 layout rectangles,
   alignment, offsets, `scaleMode`, `ScreenGroup`, `LayoutLayer` clipping and
@@ -1065,6 +1076,14 @@ versioning is [SemVer](https://semver.org) with the 0.x caveats in
   and every event of a timestamp takes its time.
 - **TimeSensor paused at its start (§8.2.4.4).** A sensor paused in the tick
   it activated sent `fraction_changed` 1 on resume; it now sends 0.
+- **Physics takes the same number of steps per tick whatever the clock's
+  origin.** The carried time was compared with `fixedStep` exactly, so a tick
+  a whole number of steps long could measure a few units in the last place
+  short: near t = 4096 a 0.1 s tick took 5 steps and then 7. A step is now
+  due within the rounding of the clock.
+- **Several Text nodes send `origin`, `lineBounds` and `textBounds` in scene
+  order.** The order followed the nodes' addresses, so it changed with DEF
+  names, attribute order and encoding.
 - **A fixed RigidBody ignores velocity writes (§37.4.10).** After a pose
   write, a `linearVelocity` or `angularVelocity` sent to a fixed body moved
   it. The write no longer reaches the engine; the next step reports the body

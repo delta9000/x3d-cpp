@@ -85,6 +85,13 @@ if(X3D_CPP_BUILD_TESTS)
         COMMAND ${_x3d_scene_python}
                 "${CMAKE_CURRENT_SOURCE_DIR}/scripts/scene_suite.py" mutate
                 --runner "$<TARGET_FILE:x3d_scene_run>")
+    # Every scene rewritten in ways that cannot change its behaviour (other
+    # encodings, other DEF names, a wrapping group, a later clock) and compared
+    # with the original run, event by event.
+    add_test(NAME x3d_scene_relations
+        COMMAND ${_x3d_scene_python}
+                "${CMAKE_CURRENT_SOURCE_DIR}/scripts/scene_relations.py" check
+                --runner "$<TARGET_FILE:x3d_scene_run>" --x3d "$<TARGET_FILE:x3d_cli>")
     # Spec models (tests/spec_models/): generated cases checked against
     # executable readings of the clauses, then each rule falsified to show the
     # comparison can fail.

@@ -6009,3 +6009,34 @@
     field, falling back to FRACTION when every enclosing Layout says WORLD (ADR-0081). A
     LayoutGroup's content is not clipped to its layout rectangle, only by its viewport. Pixel model
     readings world-nested and group-unclipped (tests/spec_models/layout.py).
+
+- id: PHYSICS-STEPS-CLOCK-ORIGIN
+  nodes: [RigidBodyCollection, RigidBody]
+  component: RigidBodyPhysics
+  clause: "8.2.2"
+  severity: minor
+  status: fixed
+  summary: "The number of physics steps in a tick depended on the rounding of the clock: a 0.1 s tick took 5 steps and then 7 near t = 4096 where it takes 6 and 6 near 0."
+  note: >-
+    PhysicsSystem::update compared the carried time with fixedStep exactly. The tick length is the
+    difference of two rounded clock values, so a tick a whole number of steps long can measure a
+    few units in the last place short: with a clock origin other than 0 (an epoch clock at 30 or
+    60 frames a second), and for some ticks at origin 0 too, the bodies advanced unevenly. A step
+    is now due within four units in the last place of the tick time. Found by the `shift` scene
+    relation (scripts/scene_relations.py), which 14 RigidBodyPhysics scenes failed. Test:
+    physics_session_test.cpp the steps per tick do not depend on the clock's origin.
+
+- id: TEXT-OUTPUT-ORDER
+  nodes: [Text]
+  component: Text
+  clause: "15.4.2, 4.4.8.3"
+  severity: minor
+  status: fixed
+  fields: [Text.origin, Text.lineBounds, Text.textBounds]
+  summary: "The order in which several Text nodes sent origin, lineBounds and textBounds depended on where the nodes were in memory."
+  note: >-
+    TextSystem walked an unordered map keyed by node address, so renaming a DEF, reordering
+    attributes or reading the scene from another encoding changed the order of the events within
+    the tick. It now sends in attach order, which is scene order. Found by the scene relations
+    (scripts/scene_relations.py), once they compared event deliveries. Test: text_extract_test.cpp
+    TextSystem sends outputs in scene order.

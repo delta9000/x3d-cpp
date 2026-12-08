@@ -259,9 +259,10 @@ depends = ["ci", "build-san", "build-import", "build-physics", "validate-example
 description = "Fetch Jolt, build the physics backend, run its tests, the installed x3d_cpp::physics_jolt consumer and the scene suite with physics."
 run = """
 cmake -S . -B build-phys -G Ninja -DX3D_CPP_BUILD_PHYSICS=ON
-cmake --build build-phys --target x3d_physics_jolt_test x3d_physics_system_test x3d_physics_joint_engine_test x3d_physics_session_test x3d_scene_run x3d_cpp_runtime x3d_cpp_import x3d_ecmascript_backend
+cmake --build build-phys --target x3d_physics_jolt_test x3d_physics_system_test x3d_physics_joint_engine_test x3d_physics_session_test x3d_scene_run x3d_cli x3d_cpp_runtime x3d_cpp_import x3d_ecmascript_backend
 ctest --test-dir build-phys --output-on-failure -R 'x3d_physics_(jolt|system|joint_engine|session)$|x3d_install_embed_smoke'
 uv run python scripts/scene_suite.py check --runner build-phys/x3d_scene_run
+uv run python scripts/scene_relations.py check --runner build-phys/x3d_scene_run --x3d build-phys/x3d
 """
 
 [tasks.doc-ctest-gate]
@@ -297,12 +298,13 @@ python3 scripts/poc_conformance_sweep.py {{arg(name='args', default='', var=true
 """
 
 [tasks.scenes]
-description = "Scene suite: build x3d_scene_run, then check every scene under tests/scenes (spec assertions, recorded baselines, mutation). Pass --record after `--` to rewrite the recorded baselines."
+description = "Scene suite: build x3d_scene_run and x3d, then check every scene under tests/scenes (spec assertions, recorded baselines, mutation, relations). Pass --record after `--` to rewrite the recorded baselines."
 run = """
 cmake --preset dev
-cmake --build --preset dev --target x3d_scene_run
+cmake --build --preset dev --target x3d_scene_run x3d_cli
 uv run python scripts/scene_suite.py check --runner build/x3d_scene_run "$@"
 uv run python scripts/scene_suite.py mutate --runner build/x3d_scene_run
+uv run python scripts/scene_relations.py check --runner build/x3d_scene_run --x3d build/x3d
 """
 
 [tasks.models]

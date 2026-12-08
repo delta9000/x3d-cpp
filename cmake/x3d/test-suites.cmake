@@ -156,6 +156,7 @@ if(X3D_CPP_BUILD_TESTS)
         x3d_sim_behavior_test
         x3d_scene_suite
         x3d_scene_suite_mutation
+        x3d_scene_relations
         x3d_spec_models
         x3d_spec_models_selfcheck
         x3d_scene_equiv_test

@@ -79,7 +79,9 @@ def discover(paths: list[str]) -> list[Path]:
     scenes: list[Path] = []
     for root in roots:
         if root.is_dir():
-            scenes += sorted(root.rglob("*.x3d"))
+            # A dot file is the scratch copy of a scene that `mutate` or
+            # scene_relations.py is running beside the original.
+            scenes += sorted(p for p in root.rglob("*.x3d") if not p.name.startswith("."))
         elif root.suffix == ".x3d":
             scenes.append(root)
         else:

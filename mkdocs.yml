@@ -185,6 +185,7 @@ nav:
           - Gate system: reference/gates.md
           - Scene suite: reference/scene-suite.md
           - Spec models: reference/spec-models.md
+          - Requirements register: reference/requirements-register.md
           - Source map: reference/source-map.md
           - X3D 4.0 requirements audit: reference/x3d4-requirements-audit.md
           - Documentation conventions: reference/doc-conventions.md
