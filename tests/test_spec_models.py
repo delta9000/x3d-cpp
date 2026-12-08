@@ -11,7 +11,7 @@ import pytest
 
 from scripts import scene_suite as suite
 from tests import spec_models
-from tests.spec_models import event_utilities, interpolation, nurbs, pointing
+from tests.spec_models import envsensors, event_utilities, interpolation, keys, nurbs, pointing
 from tests.spec_models import framework as fw
 from tests.spec_models import time as time_models
 from tests.spec_models import x3dmath as xm
@@ -611,6 +611,146 @@ def test_requires_selects_the_models_that_need_a_backend(monkeypatch) -> None:
     behaviour, _, geometry = oracle.families(oracle_args())
     assert geometry, "without --requires the geometry models run with the runner"
     assert len(behaviour) == len(MODELS), "without --requires every model is selected"
+# ------------------------------------------------------------ key devices
+
+
+def outs_at(p: fw.Prediction, tick: int, field: str) -> list[tuple]:
+    return [(o.want.values, o.rule, o.presence) for o in p.events.get(tick, []) if o.field == field]
+
+
+def test_an_absolute_tolerance_replaces_the_relative_one() -> None:
+    near = fw.exact((1.0, 2.0, 3.0), atol=1e-3)
+    assert near.accepts("SFVec3f", (1.0009, 2.0, 3.0))
+    assert not near.accepts("SFVec3f", (1.0011, 2.0, 3.0))
+    late = fw.exact(1000.0, atol=1e-4)
+    assert late.accepts("SFTime", 1000.00009)
+    assert not late.accepts("SFTime", 1000.00011)
+    # Without atol a time compares within 8 ulp.
+    assert not fw.exact(1000.0).accepts("SFTime", 1000.00009)
+    # Falsification moves a value past the bound.
+    assert not near.accepts("SFVec3f", fw._perturbed("SFVec3f", (1.0, 2.0, 3.0), near))
+    assert not late.accepts("SFTime", fw._perturbed("SFTime", 1000.0, late))
+
+
+def test_a_string_is_the_runner_s_text() -> None:
+    assert fw.decode("SFString", "a界") == "a界"
+    assert fw.decode("SFString", "") == ""
+    assert fw.encode("SFString", "x y") == "x y"
+    assert fw.same("SFString", "ab", "ab", 2e-5, 1.0)
+    assert not fw.same("SFString", "ab", "a", 2e-5, 1.0)
+
+
+def test_a_string_sensor_builds_deletes_and_terminates_21_4_2() -> None:
+    model = instance(keys.StringSensor)
+    model.enabled0 = {"": True, "Peer": False, "Keys": False}
+    model.deletion0 = {"": True, "Peer": True}
+    sends = [fw.act(1, "key-char a down"), fw.act(2, "key-char a up"),
+             fw.act(3, "key-char \u754c down"), fw.act(4, "key-delete"), fw.act(5, "key-enter")]
+    p = model.predict(sends)
+    assert outs_at(p, 1, "enteredText") == [(("a",), "entered", fw.MUST)]
+    assert outs_at(p, 1, "isActive") == [((True,), "begin", fw.MUST)]
+    assert outs_at(p, 2, "enteredText") == [((), "release-silent", fw.NEVER)]
+    assert outs_at(p, 3, "enteredText") == [(("a\u754c",), "entered", fw.MUST)]
+    assert outs_at(p, 3, "isActive") == [((), "mid-string", fw.NEVER)]
+    # Deletion takes the whole UTF-8 character.
+    assert outs_at(p, 4, "enteredText") == [(("a",), "delete", fw.MUST)]
+    assert outs_at(p, 5, "finalText") == [(("a",), "final", fw.MUST)]
+    assert outs_at(p, 5, "enteredText") == [((), "final-reset", fw.NEVER)]
+    assert outs_at(p, 5, "isActive") == [((False,), "terminate", fw.MUST)]
+    # The disabled Peer hears none of it.
+    assert outs_at(p, 1, "Peer.enteredText") == [((), "disabled", fw.NEVER)]
+
+
+def test_enabling_a_key_sensor_hands_the_keyboard_over_21_2() -> None:
+    model = instance(keys.KeySensor)
+    model.enabled0 = {"": True, "Peer": False, "Text": False}
+    model.deletion0 = {"Text": True}
+    p = model.predict([fw.Send(1, "Peer.set_enabled", "SFBool", True),
+                       fw.act(2, "key-action 13 down"), fw.act(3, "key-action 13 up")])
+    assert outs_at(p, 1, "enabled") == [((False,), "exclusive", fw.MUST)]
+    assert outs_at(p, 1, "Peer.enabled") == [((True,), "echo", fw.MUST)]
+    assert outs_at(p, 1, "Peer.isActive") == [((True,), "enable-active", fw.MUST)]
+    assert outs_at(p, 2, "actionKeyPress") == [((), "disabled", fw.NEVER)]
+    assert outs_at(p, 2, "Peer.actionKeyPress") == [((13,), "action-press", fw.MUST)]
+    assert outs_at(p, 3, "Peer.actionKeyRelease") == [((13,), "action-release", fw.MUST)]
+    assert outs_at(p, 3, "Peer.isActive") == [((False,), "release-inactive", fw.MUST)]
+
+
+def test_a_proximity_sensor_times_its_edges_along_the_motion_22_4_1() -> None:
+    model = instance(envsensors.ProximitySensor)
+    model.frame_t, model.frame_r, model.frame_s = (0.0, 0.0, 0.0), (0.0, 0.0, 1.0, 0.0), (1, 1, 1)
+    model.frame = pointing.transform(model.frame_t, model.frame_r, model.frame_s)
+    model.to_sensor = pointing.invert(model.frame)
+    model.center, model.size, model.enabled = (0.0, 0.0, 0.0), (2.0, 2.0, 2.0), True
+    still, turned = (0.0, 0.0, 1.0, 0.0), (0.0, 1.0, 0.0, 0.5)
+    p = model.predict([
+        fw.act(0, envsensors.pose_text((0.0, 0.0, 5.0), still)),
+        fw.act(1, envsensors.pose_text((0.0, 0.0, 0.0), still)),
+        fw.act(2, envsensors.pose_text((0.0, 0.0, 0.0), turned)),
+        fw.act(3, envsensors.pose_text((0.0, 0.0, -5.0), turned)),
+        fw.Send(4, "set_center", "SFVec3f", (0.0, 0.0, -5.0)),
+    ])
+    dt = 1.0 / CLOCK.fps
+    assert outs_at(p, 0, "isActive") == []
+    # From z = 5 to z = 0 the line meets the face z = 1 at 4/5 of the way.
+    assert outs_at(p, 1, "isActive") == [((True,), "enter", fw.MUST)]
+    assert value(next(o.want for o in p.events[1] if o.field == "enterTime")) == \
+        pytest.approx(CLOCK.time(0) + 0.8 * dt)
+    assert outs_at(p, 1, "position_changed") == [(((0.0, 0.0, 0.0),), "enter-pose", fw.MUST)]
+    # A head turn changes the orientation only.
+    assert outs_at(p, 2, "position_changed") == [((), "per-field", fw.NEVER)]
+    assert outs_at(p, 2, "orientation_changed")[0][1:] == ("pose", fw.MUST)
+    # From z = 0 to z = -5 the line leaves through z = -1 at 1/5 of the way.
+    assert value(next(o.want for o in p.events[3] if o.field == "exitTime")) == \
+        pytest.approx(CLOCK.time(2) + 0.2 * dt)
+    assert outs_at(p, 3, "orientation_changed")[0][1:] == ("exit-pose", fw.MAY)
+    # The box moved onto the still viewer: entered now, with the whole pose.
+    assert outs_at(p, 4, "isActive") == [((True,), "region", fw.MUST)]
+    assert value(next(o.want for o in p.events[4] if o.field == "enterTime")) == CLOCK.time(4)
+    assert outs_at(p, 4, "orientation_changed")[0][1:] == ("region", fw.MUST)
+
+
+def test_a_transform_sensor_reports_its_target_in_its_own_frame_22_4_2() -> None:
+    model = instance(envsensors.TransformSensor)
+    still = (0.0, 0.0, 1.0, 0.0)
+    model.frame_t, model.frame_r, model.frame_s = (0.0, 0.0, 0.0), still, 1.0
+    model.holder_t, model.holder_r, model.half = (0.0, 0.0, 0.0), still, 0.0
+    model.center, model.size, model.enabled = (1.0, 0.0, 0.0), (2.0, 2.0, 2.0), True
+    model.target_t, model.target_r = (5.0, 0.0, 0.0), still
+    turned = (0.0, 1.0, 0.0, 0.5)
+    p = model.predict([
+        fw.Send(1, "Target.set_translation", "SFVec3f", (1.0, 0.5, 0.0)),
+        fw.Send(2, "Target.set_rotation", "SFRotation", turned),
+        fw.Send(3, "set_center", "SFVec3f", (1.0, 0.0, 5.0)),
+    ])
+    assert outs_at(p, 0, "isActive") == []
+    # An empty Transform is the point at its origin.
+    assert outs_at(p, 1, "isActive") == [((True,), "point-target", fw.MUST)]
+    assert outs_at(p, 1, "enterTime") == [((CLOCK.time(1),), "event-time", fw.MUST)]
+    # Not measured from center.
+    assert outs_at(p, 1, "position_changed") == [(((1.0, 0.5, 0.0),), "enter-pose", fw.MUST)]
+    assert outs_at(p, 2, "position_changed") == [((), "per-field", fw.NEVER)]
+    assert outs_at(p, 2, "orientation_changed")[0][1:] == ("pose", fw.MUST)
+    # The box moved off the target: nothing about the pose changed.
+    assert outs_at(p, 3, "isActive") == [((False,), "region", fw.MUST)]
+    assert outs_at(p, 3, "exitTime") == [((CLOCK.time(3),), "event-time", fw.MUST)]
+    assert outs_at(p, 3, "position_changed")[0][1:] == ("exit-pose", fw.MAY)
+
+
+def test_a_visibility_sensor_sees_ahead_and_not_behind_22_4_3() -> None:
+    model = instance(envsensors.VisibilitySensor)
+    for d in ((0.0, 0.0, -1.0), (1.0, 0.0, 0.0), (0.0, 0.6, 0.8), (0.0, 0.0, 1.0)):
+        r = envsensors.looking_along(d, 0.3)
+        assert xm.rotate(xm.quat(r), (0.0, 0.0, -1.0)) == pytest.approx(d, abs=1e-6)
+    model.frame_t, model.frame_r, model.frame_s = (0.0, 0.0, 0.0), (0.0, 0.0, 1.0, 0.0), 1.0
+    box = ((0.0, 0.0, -5.0), (1.0, 1.0, 1.0))
+    ahead, behind = (0.0, 0.0, 1.0, 0.0), (0.0, 1.0, 0.0, math.pi)
+    assert model.seen((0.0, 0.0, 0.0), ahead, *box) is True
+    assert model.seen((0.0, 0.0, 0.0), behind, *box) is False
+    # Turned 30 degrees, beyond 80% of half the 45 degree field of view: undecided.
+    assert model.seen((0.0, 0.0, 0.0), (0.0, 1.0, 0.0, math.pi / 6), *box) is None
+    # A box with no volume has no effect on the view.
+    assert model.seen((0.0, 0.0, 0.0), ahead, (0.0, 0.0, -5.0), (1.0, 0.0, 1.0)) is False
 
 
 def test_a_model_skips_a_runner_built_without_its_backend() -> None:

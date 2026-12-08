@@ -321,7 +321,8 @@ X3DNode *boundBindable(const std::string &category) const;
 void removeBoundNode(X3DNode *node);
 Mat4 boundViewpointWorldPose() const;      // authored world pose; identity if none bound
 Mat4 viewMatrix() const;                   // effective world-to-camera; origin base if unbound
-SFVec3f cameraWorldPosition() const;
+Mat4 cameraPose() const;                   // camera-to-world, built directly (viewMatrix() = cameraPose()⁻¹)
+SFVec3f cameraWorldPosition() const;       // cameraPose() origin: a head turn leaves it bit-identical
 SFVec3f cameraWorldUp() const;
 PickResult pick(const Ray &worldRay) const;  // index-backed (see below)
 Mat4 worldOf(const X3DNode *node) const;   // parent-group frame of a sensor node

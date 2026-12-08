@@ -50,7 +50,7 @@ In scenes counts the scenes that read or send the field. Notes name the errata a
 
 No open or deferred findings.
 
-??? note "Fixed and closed findings (14)"
+??? note "Fixed and closed findings (16)"
 
     - **GEO-AUDIT-5** [critical/closed] (22.4.1, 25.3.8): GeoProximitySensor read GeoViewpoint.centerOfRotation as SFVec3f and crashed in debug.
     - **ENV-02** [major/closed] (25.3.8): GeoProximitySensor has no System and no geoCoord\_changed.
@@ -65,6 +65,8 @@ No open or deferred findings.
     - **GEO-GEOID-DEFAULT** [minor/closed] (25.2.3): Default backend has no geoid model, so WGS84 heights are converted as ellipsoidal.
     - **GEOSYSTEM** [minor/closed] (25.2.3): geoSystem stored unchecked; non-conforming token N (83 Squaw\*.x3d) kept silently with no conformance warning.
     - **META-EXTENDED-ATTRIBUTES-WRITE** [minor/fixed] (ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2): JSON writer retains dir, lang, scheme, and http-equiv metadata attributes.
+    - **PROX-ENTRY-POSE** [minor/fixed] (22.4.1): A ProximitySensor entered again sent only the pose outputs that differed from the values sent before the viewer left.
+    - **PROX-HEAD-TURN-POSITION** [minor/fixed] (22.4.1): Turning the head inside a ProximitySensor box sent position\_changed with a position that differed only by rounding.
     - **GEOPROX-CENTER** [low/fixed] (25.4): GeoProximitySensor.center is not read: the sensor box is centred on geoCenter in its tangent frame with no offset.
 
 ## Scenes

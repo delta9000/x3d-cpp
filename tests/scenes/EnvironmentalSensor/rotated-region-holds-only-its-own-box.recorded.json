@@ -1,0 +1,8 @@
+{
+  "routes": {"bound": 0, "rejected": 0},
+  "ticks": [
+    {"t": 0.5, "changes": [["Target.translation", "0.70710677 0.70710677 0"], ["Sensor.enterTime", "0.5"], ["Sensor.isActive", "true"], ["Sensor.orientation_changed", "0 -0 -1 0.78539824"], ["Sensor.position_changed", "0.99999994 -5.9604645e-08 0"]], "delta": [0, 0, 0, 0, 0, 0]},
+    {"t": 1.0, "changes": [["Target.translation", "5 0 0"], ["Sensor.exitTime", "1"], ["Sensor.isActive", "false"], ["Sensor.position_changed", "3.5355334 -3.5355341 0"]], "delta": [0, 0, 0, 0, 0, 0]}
+  ],
+  "feeds": []
+}

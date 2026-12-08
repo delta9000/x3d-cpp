@@ -1,0 +1,39 @@
+title: A rotated TransformSensor senses its own box and reports in its own coordinates
+component: EnvironmentalSensor
+spec: ["§22.4.2 TransformSensor"]
+covers: [TransformSensor]
+run: {fps: 10, duration: 1.4}
+inputs:
+  - {at: 0.5, send: Target.set_translation, value: "0.707106781 0.707106781 0"}
+  - {at: 1.0, send: Target.set_translation, value: "5 0 0"}
+expect:
+  - field: Sensor.isActive
+    during: [0, 0.4]
+    equals: false
+    why: "§22.4.2: the box spans x 0 to 2 and y -1 to 1 in the sensor's coordinate system, turned 45 degrees about Z; the target at 1.9 -0.5 0 is at about 0.99 -1.70 0 there, outside the box, though inside the box's world-aligned bounds"
+  - event: Sensor.isActive
+    at: 0.5
+    count: 1
+    equals: true
+    why: "§22.4.2: the target moved to the box centre enters the box"
+  - event: Sensor.position_changed
+    at: 0.5
+    count: 1
+    equals: "1 0 0"
+    why: "§22.4.2: position_changed is the target's position with respect to the sensor's coordinate system, where the box centre is 1 0 0; it is not measured from center"
+  - event: Sensor.orientation_changed
+    at: 0.5
+    count: 1
+    equals: "0 0 1 -0.785398163"
+    as: rotation
+    why: "§22.4.2: the unrotated target, seen from the sensor's coordinate system turned 45 degrees about Z, is turned -45 degrees"
+  - event: Sensor.isActive
+    at: 1.0
+    count: 1
+    equals: false
+    why: "§22.4.2: the target at 5 0 0 is outside the box"
+  - event: Sensor.position_changed
+    at: 1.0
+    count: 1
+    equals: "3.535533906 -3.535533906 0"
+    why: "§22.4.2: position_changed is sent at exit times too: the target at 5 0 0 is at 3.54 -3.54 0 in the sensor's coordinate system"

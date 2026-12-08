@@ -16,7 +16,7 @@ Each component page lists its nodes; each node page gives the field table the bi
 | Nodes | 267 in 37 components |
 | Nodes with a scene | 267 |
 | Open or deferred findings | 1 major, 2 minor (0 deferred) |
-| Fixed or closed findings | 510 |
+| Fixed or closed findings | 514 |
 
 ## Components
 
@@ -27,7 +27,7 @@ Each component page lists its nodes; each node page gives the field table the bi
 | [CubeMapTexturing](CubeMapTexturing/index.md) | 1,2,3 | 3 | 3✓ | 3 | 17/21 | — | — | — | Full |
 | [DIS](DIS/index.md) | 1,2 | 6 | 6✓ | 6 | 49/233 | — | 5✓ | — | Full |
 | [EnvironmentalEffects](EnvironmentalEffects/index.md) | 1,2,3,4 | 5 | 5✓ | 5 | 20/44 | — | 3✓ | — | Inter, Iact, Imm, Med, Full |
-| [EnvironmentalSensor](EnvironmentalSensor/index.md) | 1,2,3 | 3 | 3✓ | 3 | 17/30 | — | 3✓ | — | Iact, Imm, Full |
+| [EnvironmentalSensor](EnvironmentalSensor/index.md) | 1,2,3 | 3 | 3✓ | 3 | 18/30 | — | 3✓ | — | Iact, Imm, Full |
 | [EventUtilities](EventUtilities/index.md) | 1 | 7 | 7✓ | 7 | 23/33 | — | 7✓ | — | Iact, Imm, Med, Full |
 | [Followers](Followers/index.md) | 1 | 14 | 14✓ | 14 | 57/126 | — | 14✓ | — | Full |
 | [GaussianSplats](GaussianSplats/index.md) | 1 | 1 | 1✓ | 1 | 10/28 | — | — | — | Full |

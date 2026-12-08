@@ -1,0 +1,67 @@
+title: Entering a proximity region without crossing a face is timed now and reports the pose
+component: EnvironmentalSensor
+spec: ["§22.4.1 ProximitySensor"]
+covers: [ProximitySensor]
+run: {fps: 10, duration: 1.6}
+inputs:
+  - {at: 0.2, send: Room.set_enabled, value: false}
+  - {at: 0.4, viewer: {position: [0, 0, -5], orientation: [0, 1, 0, 0.5]}}
+  - {at: 0.6, send: Room.set_enabled, value: true}
+  - {at: 0.8, send: Zone.set_center, value: "20 0 0"}
+  - {at: 1.2, send: Zone.set_center, value: "-1 0 -5"}
+expect:
+  - event: Room.isActive
+    at: 0.4
+    count: 0
+    why: "§22.4.1: a disabled sensor does not send events, so walking into the box sends nothing"
+  - event: Room.isActive
+    at: 0.6
+    count: 1
+    equals: true
+    why: "§22.4.1: enabling the sensor with the viewer inside generates isActive TRUE"
+  - event: Room.enterTime
+    at: 0.6
+    count: 1
+    equals: 0.6
+    why: "§22.4.1: a sensor whose box holds the viewer has an enterTime equal to the time it is enabled; the walk in happened while it sent no events"
+  - event: Room.position_changed
+    at: 0.6
+    count: 1
+    equals: "0 0 -5"
+    why: "§22.4.1: the sensor generates position_changed as soon as it is enabled with the viewer inside, in its own coordinate system"
+  - event: Zone.isActive
+    at: 0.4
+    count: 1
+    equals: true
+    why: "§22.4.1: the walk from the origin to 0 0 -5 enters Zone's box, centred on 0 0 -5 in world space"
+  - event: Zone.isActive
+    at: 0.8
+    count: 1
+    equals: false
+    why: "§22.4.1: moving the box 20 m away leaves the still viewer outside it"
+  - event: Zone.exitTime
+    at: 0.8
+    count: 1
+    equals: 0.8
+    why: "§22.4.1: exitTime comes with isActive FALSE; the viewer did not move, so the region was left when the box moved"
+  - event: Zone.isActive
+    at: 1.2
+    count: 1
+    equals: true
+    why: "§22.4.1: moving the box back around the viewer generates isActive TRUE"
+  - event: Zone.enterTime
+    at: 1.2
+    count: 1
+    equals: 1.2
+    why: "§22.4.1: enterTime is the time the viewer first intersected the region, which is the time the box moved onto it, not an earlier tick"
+  - event: Zone.position_changed
+    at: 1.2
+    count: 1
+    equals: "-1 0 -5"
+    why: "§22.4.1: position_changed is sent at the enter time, in the sensor's coordinate system (the viewer at 0 0 -5 under a 1 0 0 translation)"
+  - event: Zone.orientation_changed
+    at: 1.2
+    count: 1
+    equals: "0 1 0 0.5"
+    as: rotation
+    why: "§22.4.1: orientation_changed is sent at the enter time, although it equals the value sent before the viewer left"

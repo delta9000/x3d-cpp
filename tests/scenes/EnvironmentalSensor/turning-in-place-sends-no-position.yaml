@@ -1,0 +1,27 @@
+title: Turning in place inside a proximity region sends orientation only
+component: EnvironmentalSensor
+spec: ["§22.4.1 ProximitySensor"]
+covers: [ProximitySensor]
+run: {fps: 10, duration: 0.8}
+inputs:
+  - {at: 0.1, viewer: {position: [-3.8, -2.2, -3.4], orientation: [0, 0, 1, 0]}}
+  - {at: 0.3, viewer: {position: [-3.8, -2.2, -3.4], orientation: [0.3, -0.1, 1, -3]}}
+  - {at: 0.5, viewer: {position: [-3.8, -2.2, -3.4], orientation: [0.1, 1, 0, -0.9]}}
+expect:
+  - event: Zone.position_changed
+    at: 0.1
+    count: 1
+    equals: "0.3 0.2 -0.4"
+    why: "§22.4.1: entering the box sends the viewer's position in the sensor's coordinate system"
+  - event: Zone.orientation_changed
+    at: 0.3
+    count: 1
+    why: "§22.4.1: orientation_changed is sent when the viewer's orientation changes inside the box"
+  - event: Zone.orientation_changed
+    at: 0.5
+    count: 1
+    why: "§22.4.1: a second turn sends orientation_changed again"
+  - event: Zone.position_changed
+    during: [0.2, 0.8]
+    count: 0
+    why: "§22.4.1: position_changed is sent when the viewer's position changes; turning the head does not move the viewer"
