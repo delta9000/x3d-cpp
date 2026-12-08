@@ -70,6 +70,10 @@ public:
                   const SFVec3f &torque) override;
   void setGravityFactor(WorldHandle world, BodyHandle body,
                         float factor) override;
+  void setGravity(WorldHandle world, const SFVec3f &gravity) override;
+  bool rebuildBody(WorldHandle world, BodyHandle body, const ShapeDesc &shape,
+                   const MassProperties &mass, bool fixed) override;
+  void setBodyEnabled(WorldHandle world, BodyHandle body, bool enabled) override;
   void setBodyActive(WorldHandle world, BodyHandle body, bool active) override;
   bool isBodyActive(WorldHandle world, BodyHandle body) const override;
   void setContactResponse(WorldHandle world, float friction,

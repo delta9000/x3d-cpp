@@ -152,46 +152,22 @@ private:
       auto *body = dynamic_cast<xn::RigidBody *>(bodyNode.get());
       if (!body) continue;
 
-      // §37: a RigidBody with enabled=FALSE "is not part of the calculations."
-      // Exclude it from the simulation entirely (it keeps its authored pose).
-      if (!body->getEnabled()) continue;
-
+      std::vector<PlacedCollidable> placed = placedCollidables(*body, {});
       BodyShape bodyShape;
-      extract::MeshBuildOptions meshOptions;
-      meshOptions.nurbsWeightMode = ctx.nurbsWeightMode();
-      if (!buildBodyShape(*body, ctx.geoProjection(), meshOptions, bodyShape, &filter)) {
-        if (bodyShape.enabledCollidables > 0) {
-          // Every enabled collidable has geometry with no surface (lines,
-          // points, empty) or past the triangle budget.
-          ++droppedBodies_;
-          std::cerr << "[PhysicsSystem] RigidBody collidables have no surface to "
-                       "collide with; excluding body from simulation "
-                       "(droppedBodyCount="
-                    << droppedBodies_ << ")\n";
-          continue;
-        }
-        // §37.4.10: geometry only says how the body collides; without an
-        // enabled collidable the body still moves under the collection's
-        // forces. Its mass shape is the massDensityModel primitive, or a unit
-        // sphere.
-        bodyShape.shape = massShape(*body);
-        bodyShape.shape.collides = false;
+      if (!shapeOf(*body, ctx, filter, placed, bodyShape)) {
+        // Every enabled collidable has geometry with no surface (lines,
+        // points, empty) or past the triangle budget.
+        ++droppedBodies_;
+        std::cerr << "[PhysicsSystem] RigidBody collidables have no surface to "
+                     "collide with; excluding body from simulation "
+                     "(droppedBodyCount="
+                  << droppedBodies_ << ")\n";
+        continue;
       }
       skippedParts_ += bodyShape.skippedParts;
 
-      MassProperties mp;
-      mp.mass = body->getMass();
-      const SFMatrix3f inertia = body->getInertia();
-      if (!isIdentity3x3(inertia)) {
-        mp.overrideInertia = true;
-        mp.inertia = inertia;
-      } else if (massDensityInertia(*body, mp.mass, mp.inertia)) {
-        // §37.4.10 massDensityModel: the mass is spread through that solid.
-        mp.overrideInertia = true;
-      }
-      mp.centerOfMass = body->getCenterOfMass();
       BodyHandle handle = backend_->addBody(
-          world, bodyShape.shape, mp, body->getFixed(), body->getPosition(),
+          world, bodyShape.shape, massOf(*body), body->getFixed(), body->getPosition(),
           body->getOrientation(), body->getLinearVelocity(),
           body->getAngularVelocity());
       if (handle == kInvalidBodyHandle) {
@@ -206,13 +182,15 @@ private:
       // §37 useGlobalGravity: FALSE -> the body ignores the collection's gravity.
       backend_->setGravityFactor(world, handle,
                                  body->getUseGlobalGravity() ? 1.0f : 0.0f);
+      // §37: a RigidBody with enabled=FALSE "is not part of the calculations".
+      // It stays in the world, out of the simulation, until it is enabled, and
+      // before the joints are built so that a joint on it holds nothing.
+      if (!body->getEnabled()) backend_->setBodyEnabled(world, handle, false);
       Mapped mapped{body, world, handle, body->getPosition(), body->getOrientation(),
-                    body->getLinearVelocity(), body->getAngularVelocity(), {},
+                    body->getLinearVelocity(), body->getAngularVelocity(), std::move(placed),
                     body->getFixed(), std::nullopt, false};
       mapped.collection = collection;
-      for (const auto &g : body->getGeometry())
-        if (auto *c = dynamic_cast<xn::X3DNBodyCollidableNode *>(g.get()))
-          mapped.collidables.push_back(Placed{c, c->getTranslation(), c->getRotation()});
+      mapped.config = configOf(*body);
       bodies_.push_back(std::move(mapped));
       handleFor.emplace(body, handle);
       // Record the resolution so drained contacts (world,handle) map back to the
@@ -224,48 +202,8 @@ private:
     // Joints require every body in the collection to exist.
     joints_->attach(*collection, world, handleFor);
 
-    // §37 contact-response params: appliedParameters selects which response
-    // params the solver applies — FRICTION_COEFFICIENT-2 gates
-    // frictionCoefficients, BOUNCE gates bounce (default ["BOUNCE"]).
-    // A selected param overrides the engine default even when its value is 0
-    // (an explicit author choice); an unselected param stays -1 (engine default
-    // left untouched). Scalar friction uses .x; anisotropic .y is unsupported.
-    // Unsupported response parameters retain backend defaults.
-    float contactFriction = -1.0f, contactRestitution = -1.0f;
-    if (auto *cc =
-            dynamic_cast<xn::CollisionCollection *>(collection->getCollider().get())) {
-      const auto ap = cc->getAppliedParameters();
-      const bool useFriction =
-          std::find(ap.begin(), ap.end(),
-                    AppliedParametersChoices::FRICTION_COEFFICIENT_2) != ap.end();
-      const bool useBounce = std::find(ap.begin(), ap.end(),
-                                       AppliedParametersChoices::BOUNCE) != ap.end();
-      if (useFriction) contactFriction = cc->getFrictionCoefficients().x;
-      if (useBounce) contactRestitution = cc->getBounce();
-    }
-    backend_->setContactResponse(world, contactFriction, contactRestitution);
-
-    // §37 solver tuning: map the collection's solver fields onto the backend.
-    // Each field is sent only when it differs from the §37 default — at the spec
-    // defaults every field stays at its sentinel and the backend's own solver
-    // settings are left untouched (spec-default behavior is preserved).
-    // constantForceMix reaches the joints through their ConstraintDesc and
-    // the contacts through syncContactSoftness.
-    SolverSettings solver;
-    if (collection->getIterations() !=
-        xn::RigidBodyCollection::getDefaultIterations())
-      solver.velocityIterations = collection->getIterations();
-    if (collection->getErrorCorrection() !=
-        xn::RigidBodyCollection::getDefaultErrorCorrection())
-      solver.errorCorrection = collection->getErrorCorrection();
-    if (collection->getContactSurfaceThickness() !=
-        xn::RigidBodyCollection::getDefaultContactSurfaceThickness())
-      solver.contactSurfaceThickness = collection->getContactSurfaceThickness();
-    if (collection->getMaxCorrectionSpeed() !=
-        xn::RigidBodyCollection::getDefaultMaxCorrectionSpeed())
-      solver.maxCorrectionSpeed = collection->getMaxCorrectionSpeed();
-    solver.preferAccuracy = collection->getPreferAccuracy();
-    backend_->setSolverSettings(world, solver);
+    state.gravity = collection->getGravity();
+    syncCollectionSettings();
     syncContactSoftness();
   }
 
@@ -355,12 +293,14 @@ public:
       ++planned;
     if (planned > 0) {
       rebuildShapes(ctx);
+      syncBodies(ctx);
+      syncCollectionSettings();
       syncContactSoftness();
     }
     // A host-moved fixed body reaches its new pose over this tick's steps.
     if (planned > 0)
       for (auto &m : bodies_)
-        if (m.target) {
+        if (m.target && m.config.enabled) {
           backend_->setKinematicTarget(m.world, m.handle, m.target->first, m.target->second,
                                        planned * fixedStep_);
           m.target.reset();
@@ -401,6 +341,7 @@ public:
     // the Transforms. An author write already reached the backend through
     // onBodyWrite, so the integrated pose starts from it.
     for (auto &m : bodies_) {
+      if (!m.config.enabled) continue; // out of the calculations: nothing to report
       SFVec3f pos{0, 0, 0}, lin{0, 0, 0}, ang{0, 0, 0};
       SFRotation ori{0, 0, 1, 0};
       backend_->getBodyTransform(m.world, m.handle, pos, ori);
@@ -488,7 +429,11 @@ public:
     reporter_.report(resolved, ctx);
   }
 
-  std::size_t bodyCount() const { return bodies_.size(); }
+  /** Count the bodies in the simulation: enrolled and enabled. */
+  std::size_t bodyCount() const {
+    return static_cast<std::size_t>(std::count_if(
+        bodies_.begin(), bodies_.end(), [](const Mapped &m) { return m.config.enabled; }));
+  }
 
   /** Count the joints driven (each supported joint with a resolvable body). */
   std::size_t jointCount() const { return joints_ ? joints_->jointCount() : 0; }
@@ -503,6 +448,7 @@ public:
     if (!backend_) return std::nullopt;
     for (const Mapped &m : bodies_) {
       if (m.body != &body) continue;
+      if (!m.config.enabled) return std::nullopt;
       BodyState state;
       backend_->getBodyTransform(m.world, m.handle, state.position, state.orientation);
       backend_->getBodyVelocity(m.world, m.handle, state.linearVelocity, state.angularVelocity);
@@ -540,11 +486,18 @@ public:
   std::size_t ignoredContactCount() const { return ignoredContacts_; }
 
 private:
-  /// A body's collidable and its authored offset from the body's centre.
-  struct Placed {
-    xn::X3DNBodyCollidableNode *node;
-    SFVec3f translation;
-    SFRotation rotation;
+  /// A body's fields that describe it to the engine beyond its pose and
+  /// velocities; the step reads forces, damping and autoDisable as it goes.
+  struct BodyConfig {
+    bool enabled = true;
+    bool fixed = false;
+    bool useGlobalGravity = true;
+    float mass = 1.0f;
+    SFMatrix3f inertia{};
+    SFVec3f centerOfMass{0, 0, 0};
+    const X3DNode *massDensityModel = nullptr;
+    std::vector<const X3DNode *> geometry;
+    bool operator==(const BodyConfig &) const = default;
   };
   /// Per-enrolled-body mapping: the RigidBody node and its backend handles.
   struct Mapped {
@@ -557,7 +510,7 @@ private:
     SFRotation ori{0, 0, 1, 0};
     SFVec3f lin{0, 0, 0};
     SFVec3f ang{0, 0, 0};
-    std::vector<Placed> collidables; // the body's geometry and authored offsets
+    std::vector<PlacedCollidable> collidables; // the body's geometry and authored offsets
     bool fixed = false;
     // A host pose write on a fixed body, applied kinematically on the next step.
     std::optional<std::pair<SFVec3f, SFRotation>> target;
@@ -565,6 +518,7 @@ private:
     const xn::RigidBodyCollection *collection = nullptr;
     double still = 0.0;  // seconds spent below the auto-disable speeds
     bool asleep = false; // put to sleep by auto-disable
+    BodyConfig config{}; // the fields the engine's body was last built from
   };
 
   /// Per-RigidBodyCollection state beyond its world.
@@ -577,6 +531,11 @@ private:
     MFNode contacts;
     /// The contact softness last sent to the backend; empty until the first send.
     std::optional<ContactSoftness> contactSoftness;
+    /// The gravity, contact response (friction, restitution) and solver
+    /// settings last sent to the backend.
+    SFVec3f gravity{0, 0, 0};
+    std::optional<std::pair<float, float>> response;
+    std::optional<SolverSettings> solver;
   };
 
   // §37.4.4, §37.4.11: the engine's contacts are softened by the collider's
@@ -607,6 +566,173 @@ private:
     }
   }
 
+  // §37.4.11: gravity, the solver fields and the collider's contact response
+  // are sent when they change, so run-time writes take effect on the next
+  // step. Each solver field is sent only when it differs from its §37
+  // default, so at the defaults the backend keeps its own settings.
+  void syncCollectionSettings() {
+    for (auto &[collection, state] : collections_) {
+      if (!same(collection->getGravity(), state.gravity)) {
+        state.gravity = collection->getGravity();
+        backend_->setGravity(state.world, state.gravity);
+      }
+      // appliedParameters selects which response params the solver applies:
+      // FRICTION_COEFFICIENT-2 gates frictionCoefficients, BOUNCE gates bounce
+      // (default ["BOUNCE"]). A selected param overrides the engine default
+      // even when its value is 0 (an explicit author choice); an unselected
+      // param stays -1 (engine default left untouched). Scalar friction uses
+      // .x; anisotropic .y is unsupported.
+      float friction = -1.0f, restitution = -1.0f;
+      if (auto *cc =
+              dynamic_cast<xn::CollisionCollection *>(collection->getCollider().get())) {
+        const auto ap = cc->getAppliedParameters();
+        auto selected = [&](AppliedParametersChoices c) {
+          return std::find(ap.begin(), ap.end(), c) != ap.end();
+        };
+        if (selected(AppliedParametersChoices::FRICTION_COEFFICIENT_2))
+          friction = cc->getFrictionCoefficients().x;
+        if (selected(AppliedParametersChoices::BOUNCE)) restitution = cc->getBounce();
+      }
+      if (state.response != std::pair{friction, restitution}) {
+        state.response = std::pair{friction, restitution};
+        backend_->setContactResponse(state.world, friction, restitution);
+      }
+      // constantForceMix reaches the joints through their ConstraintDesc and
+      // the contacts through syncContactSoftness.
+      SolverSettings solver;
+      if (collection->getIterations() != xn::RigidBodyCollection::getDefaultIterations())
+        solver.velocityIterations = collection->getIterations();
+      if (collection->getErrorCorrection() !=
+          xn::RigidBodyCollection::getDefaultErrorCorrection())
+        solver.errorCorrection = collection->getErrorCorrection();
+      if (collection->getContactSurfaceThickness() !=
+          xn::RigidBodyCollection::getDefaultContactSurfaceThickness())
+        solver.contactSurfaceThickness = collection->getContactSurfaceThickness();
+      if (collection->getMaxCorrectionSpeed() !=
+          xn::RigidBodyCollection::getDefaultMaxCorrectionSpeed())
+        solver.maxCorrectionSpeed = collection->getMaxCorrectionSpeed();
+      solver.preferAccuracy = collection->getPreferAccuracy();
+      if (state.solver != solver) {
+        state.solver = solver;
+        backend_->setSolverSettings(state.world, solver);
+      }
+    }
+  }
+
+  // §37.4.10: a change to a body's enabled, fixed, mass, inertia,
+  // centerOfMass, massDensityModel, geometry or useGlobalGravity takes effect
+  // from the next step. A body enabled again, or made free, starts from its
+  // position, orientation and velocity fields.
+  void syncBodies(X3DExecutionContext &ctx) {
+    for (Mapped &m : bodies_) {
+      BodyConfig now = configOf(*m.body);
+      if (now == m.config) continue;
+      const BodyConfig was = std::exchange(m.config, std::move(now));
+      const BodyConfig &is = m.config;
+      if (is.useGlobalGravity != was.useGlobalGravity)
+        backend_->setGravityFactor(m.world, m.handle, is.useGlobalGravity ? 1.0f : 0.0f);
+      bool fromFields = false;
+      if (is.fixed != was.fixed || is.mass != was.mass || !(is.inertia == was.inertia) ||
+          !same(is.centerOfMass, was.centerOfMass) ||
+          is.massDensityModel != was.massDensityModel || is.geometry != was.geometry) {
+        std::vector<PlacedCollidable> placed = placedCollidables(*m.body, m.collidables);
+        BodyShape shape;
+        if (shapeOf(*m.body, ctx, colliderFilter(*m.collection), placed, shape) &&
+            backend_->rebuildBody(m.world, m.handle, shape.shape, massOf(*m.body), is.fixed)) {
+          fromFields = m.fixed && !is.fixed;
+          m.fixed = is.fixed;
+          m.collidables = std::move(placed);
+          if (auto ref = bodyRef_.find({m.world, m.handle}); ref != bodyRef_.end())
+            ref->second.partNodes = std::move(shape.partNodes);
+          m.target.reset();
+          m.kinematicMoving = false;
+        }
+      }
+      if (is.enabled != was.enabled) {
+        backend_->setBodyEnabled(m.world, m.handle, is.enabled);
+        fromFields = is.enabled;
+        m.target.reset();
+        m.kinematicMoving = false;
+      }
+      m.asleep = false;
+      m.still = 0.0;
+      if (fromFields && is.enabled) {
+        m.pos = m.body->getPosition();
+        m.ori = m.body->getOrientation();
+        m.lin = m.body->getLinearVelocity();
+        m.ang = m.body->getAngularVelocity();
+        backend_->setBodyTransform(m.world, m.handle, m.pos, m.ori);
+        backend_->setBodyVelocity(m.world, m.handle, m.lin, m.ang);
+      }
+    }
+  }
+
+  static BodyConfig configOf(const xn::RigidBody &b) {
+    BodyConfig c;
+    c.enabled = b.getEnabled();
+    c.fixed = b.getFixed();
+    c.useGlobalGravity = b.getUseGlobalGravity();
+    c.mass = b.getMass();
+    c.inertia = b.getInertia();
+    c.centerOfMass = b.getCenterOfMass();
+    c.massDensityModel = b.getMassDensityModel().get();
+    for (const auto &g : b.getGeometry()) c.geometry.push_back(g.get());
+    return c;
+  }
+
+  // §37.4.10: the mass properties a body's fields give it. Without an
+  // authored inertia, a massDensityModel primitive spreads the mass through
+  // that solid; otherwise the engine derives the inertia from the shape.
+  static MassProperties massOf(const xn::RigidBody &body) {
+    MassProperties mp;
+    mp.mass = body.getMass();
+    const SFMatrix3f inertia = body.getInertia();
+    if (!isIdentity3x3(inertia)) {
+      mp.overrideInertia = true;
+      mp.inertia = inertia;
+    } else if (massDensityInertia(body, mp.mass, mp.inertia)) {
+      mp.overrideInertia = true;
+    }
+    mp.centerOfMass = body.getCenterOfMass();
+    return mp;
+  }
+
+  // The shape `body` collides and weighs with: its enabled collidables, each
+  // at its authored offset. §37.4.10: geometry only says how the body
+  // collides, so without an enabled collidable it still moves under the
+  // collection's forces, weighing as its massDensityModel primitive or a unit
+  // sphere and colliding with nothing. False when every enabled collidable
+  // has no surface.
+  static bool shapeOf(const xn::RigidBody &body, X3DExecutionContext &ctx,
+                      const ColliderFilter &filter, const std::vector<PlacedCollidable> &placed,
+                      BodyShape &out) {
+    extract::MeshBuildOptions meshOptions;
+    meshOptions.nurbsWeightMode = ctx.nurbsWeightMode();
+    if (buildBodyShape(body, ctx.geoProjection(), meshOptions, out, &filter, &placed))
+      return true;
+    if (out.enabledCollidables > 0) return false;
+    out.shape = massShape(body);
+    out.shape.collides = false;
+    return true;
+  }
+
+  // The body's top-level collidables at their authored offsets: one in
+  // `known` keeps the offset recorded there; a new one takes its own
+  // translation and rotation now.
+  static std::vector<PlacedCollidable> placedCollidables(
+      const xn::RigidBody &body, const std::vector<PlacedCollidable> &known) {
+    std::vector<PlacedCollidable> out;
+    for (const auto &g : body.getGeometry()) {
+      auto *c = dynamic_cast<xn::X3DNBodyCollidableNode *>(g.get());
+      if (c == nullptr) continue;
+      auto it = std::find_if(known.begin(), known.end(),
+                             [&](const PlacedCollidable &p) { return p.node == c; });
+      out.push_back(it != known.end() ? *it
+                                      : PlacedCollidable{c, c->getTranslation(), c->getRotation()});
+    }
+    return out;
+  }
+
   static bool same(const SFVec3f &a, const SFVec3f &b) {
     return a.x == b.x && a.y == b.y && a.z == b.z;
   }
@@ -620,7 +746,8 @@ private:
     const CollectionState &state = it->second;
     auto handleOf = [&](const SFNode &node) {
       for (const Mapped &m : bodies_)
-        if (m.world == state.world && static_cast<const X3DNode *>(m.body) == node.get())
+        if (m.world == state.world && m.config.enabled &&
+            static_cast<const X3DNode *>(m.body) == node.get())
           return m.handle;
       return kInvalidBodyHandle;
     };
@@ -655,16 +782,11 @@ private:
       state.shapesDirty = false;
       state.spaces.clear();
       const ColliderFilter filter = colliderFilter(*collection, &state.spaces);
-      extract::MeshBuildOptions meshOptions;
-      meshOptions.nurbsWeightMode = ctx.nurbsWeightMode();
       for (const Mapped &m : bodies_) {
         if (m.collection != collection) continue;
         BodyShape shape;
-        if (!buildBodyShape(*m.body, ctx.geoProjection(), meshOptions, shape, &filter)) {
-          if (shape.enabledCollidables > 0) continue; // no surface: keep the old shape
-          shape.shape = massShape(*m.body);
-          shape.shape.collides = false;
-        }
+        if (!shapeOf(*m.body, ctx, filter, m.collidables, shape))
+          continue; // no surface: keep the old shape
         if (!backend_->setBodyShape(m.world, m.handle, shape.shape)) continue;
         if (auto ref = bodyRef_.find({m.world, m.handle}); ref != bodyRef_.end())
           ref->second.partNodes = std::move(shape.partNodes);

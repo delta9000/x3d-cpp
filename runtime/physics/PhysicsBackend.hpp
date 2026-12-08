@@ -256,6 +256,7 @@ struct SolverSettings {
   float maxCorrectionSpeed = -1.0f;
   /** @brief §37 preferAccuracy: spend more solver iterations per step. */
   bool preferAccuracy = false;
+  bool operator==(const SolverSettings &) const = default;
 };
 
 /**
@@ -337,10 +338,57 @@ public:
   /**
    * @brief Set a body's gravity factor (1 = full world gravity, 0 = none).
    * @details Maps §37 RigidBody.useGlobalGravity: FALSE → 0 (the body ignores the
-   *          collection's gravity), TRUE → 1. Set once at enrol time.
+   *          collection's gravity), TRUE → 1. Set at enrol time and whenever
+   *          useGlobalGravity changes.
    */
   virtual void setGravityFactor(WorldHandle world, BodyHandle body,
                                 float factor) = 0;
+
+  /**
+   * @brief Change a world's gravity vector (m/s^2) from the next step
+   *        (§37.4.11 RigidBodyCollection.gravity changed at run time).
+   *        Default: ignored.
+   */
+  virtual void setGravity(WorldHandle world, const SFVec3f &gravity) {
+    (void)world;
+    (void)gravity;
+  }
+
+  /**
+   * @brief Give a body a new shape, mass properties and fixed flag in place
+   *        (§37.4.10: fixed, mass, inertia, centerOfMass, massDensityModel or
+   *        geometry changed at run time).
+   * @details `shape`, `mass` and `fixed` mean what they mean to addBody. The
+   *          handle, pose and constraints stay, and the body's origin stays
+   *          put when its centre of mass moves. A body made fixed stops; a body
+   *          made free starts at rest, for the caller to set its velocity.
+   * @return false when the backend cannot rebuild it (the body stays as it
+   *         was). Default: false.
+   */
+  virtual bool rebuildBody(WorldHandle world, BodyHandle body, const ShapeDesc &shape,
+                           const MassProperties &mass, bool fixed) {
+    (void)world;
+    (void)body;
+    (void)shape;
+    (void)mass;
+    (void)fixed;
+    return false;
+  }
+
+  /**
+   * @brief Take a body out of the simulation, or put it back (§37.4.10
+   *        RigidBody.enabled).
+   * @details While out, the body keeps its pose, neither moves nor collides,
+   *          and the constraints on it hold nothing; pose, velocity, force and
+   *          impulse calls on it are ignored. A body put back starts at rest
+   *          where it was, for the caller to set its pose and velocity.
+   *          Default: ignored.
+   */
+  virtual void setBodyEnabled(WorldHandle world, BodyHandle body, bool enabled) {
+    (void)world;
+    (void)body;
+    (void)enabled;
+  }
 
   /**
    * @brief Put a body to sleep (stop integrating it until a contact, joint
@@ -503,6 +551,8 @@ public:
    *          backend's own solver. Each field is optional (its sentinel value
    *          means "leave the backend default"), so a world created at the §37
    *          defaults is byte-for-byte the backend's default configuration.
+   *          Called again when a field changes at run time: each call replaces
+   *          the last, so a field back at its sentinel returns to the default.
    *          Default: no-op (a backend without a tunable solver ignores it).
    */
   virtual void setSolverSettings(WorldHandle world,
