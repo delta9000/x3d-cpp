@@ -50,7 +50,7 @@ In scenes counts the scenes that read or send the field. Notes name the errata a
 
 No open or deferred findings.
 
-??? note "Fixed and closed findings (8)"
+??? note "Fixed and closed findings (9)"
 
     - **CONF-RBP-JOINTS** [major/fixed · interpretation] (37): Compound joints are unsupported (only BallJoint/SingleAxisHingeJoint/SliderJoint map to constraints); DoubleAxisHingeJoint/MotorJoint/UniversalJoint are skipped with a note.
     - **CONF-RBP-TWO-AXIS-JOINTS** [major/fixed] (37.2.5.1, 37.4.8, 37.4.14): A UniversalJoint let axis1 and axis2 drift off perpendicular once the bodies turned about both (\|axis1 . axis2\| up to 0.88), as did a DoubleAxisHingeJoint under the default constantForceMix or with body1 the world; the DoubleAxisHinge motor1 drove about axis1 as body2 carried it, so it lost its grip as body2 spun; and body1Axis and body2Axis were reported in world coordinates, not in each body's initial frame.
@@ -60,6 +60,7 @@ No open or deferred findings.
     - **ROUTE-IO-ALIAS** [major/fixed] (4.4.2.2, 4.4.8.2): Document ROUTEs using set\_zzz / zzz\_changed aliases of an inputOutput field were rejected.
     - **META-EXTENDED-ATTRIBUTES-WRITE** [minor/fixed] (ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2): JSON writer retains dir, lang, scheme, and http-equiv metadata attributes.
     - **RBP-FORCEOUTPUT-NONE** [minor/fixed] (37.3.3): A forceOutput list holding NONE with other field names still updated the named outputs; 37.3.3 ignores the other values when NONE is given.
+    - **CONF-RBP-JOINT-ON-CHANGE** [low/closed · interpretation] (37.3.3): A joint sends a forceOutput-selected output after each step that changes it, and does not send an unchanged value again.
 
 ## Scenes
 

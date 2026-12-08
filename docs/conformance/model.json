@@ -1718,7 +1718,7 @@
         {
           "behaves": "yes",
           "behavioral": true,
-          "clause": "22.4.1; 22.4.1, 22.4.3; 22.4, 22.4.3; 4.4.2.2, 4.4.8.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8; ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10; 22.4.1, 22.4.2, 22.4.3; 4.4.3, 4.4.8.2",
+          "clause": "22.4.1; 22.4.1, 22.4.3; 22.4, 22.4.3; 4.4.2.2, 4.4.8.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8; ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10; 22.4.1, 22.4.2, 22.4.3; 4.4.3, 4.4.8.2; 22.4.1; 23.4.3",
           "exists": true,
           "extracts": "n/a",
           "field_count": 11,
@@ -1791,6 +1791,7 @@
             "ENV-07",
             "ENV-08",
             "META-EXTENDED-ATTRIBUTES-WRITE",
+            "NAV-VIEW-READERS-LATE",
             "PROTO-EMPTY-OVERRIDE-WRITE",
             "PROTO-INSTANCE-IS-WRITE",
             "PROX-ENTRY-POSE",
@@ -7637,6 +7638,7 @@
         "COL-1",
         "COL-2",
         "COL-3",
+        "COLLISION-AT-LOAD",
         "CONF-NAV-COLLISION",
         "ENC-VRML97-WRITE",
         "EXTRACT-VISIBILITY-HINT-DELTA",
@@ -7648,13 +7650,16 @@
         "LOD-DISTANCE-RANGE",
         "LOD-FORCE-TRANSITIONS",
         "NAV-FLY-ROLL",
+        "NAV-FLY-UP-VIEW-PITCH",
         "NAV-LOOKAT-SCALE",
         "NAV-SMALL-ROTATION",
+        "NAV-VIEW-READERS-LATE",
         "NAV-VIEWPOINT-CLIP-DISTANCES",
         "NESTED-SENSOR-LOD-WORLD",
         "PROTO-EMPTY-OVERRIDE-WRITE",
         "PROTO-INSTANCE-IS-WRITE",
         "SENSOR-SWITCH",
+        "VIEWPOINT-BIND-TICK-LATE",
         "VPGROUP-FIELDS"
       ],
       "levels": [
@@ -7723,6 +7728,7 @@
             "COL-1",
             "COL-2",
             "COL-3",
+            "COLLISION-AT-LOAD",
             "CONF-NAV-COLLISION",
             "ENC-VRML97-WRITE",
             "FEED-RENDER-HINTS",
@@ -7806,7 +7812,7 @@
         {
           "behaves": "yes",
           "behavioral": true,
-          "clause": "23.4.4; 7.2.2; ISO/IEC 14772-1 \u00a76 and Annex A; 4.4.2.2, 4.4.8.2; 22.4.1; 23.3.1; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8; ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10; ISO/IEC 19775-1, 5.1; ISO/IEC 19776-1, 5.1.2; 4.4.3, 4.4.8.2; 23.3.1; 7.2.2; 23.3.1; 4.4.8.3",
+          "clause": "23.4.4; 7.2.2; ISO/IEC 14772-1 \u00a76 and Annex A; 4.4.2.2, 4.4.8.2; 22.4.1; 23.3.1; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8; ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10; ISO/IEC 19775-1, 5.1; ISO/IEC 19776-1, 5.1.2; 4.4.3, 4.4.8.2; 23.3.1; 7.2.2; 23.3.1; 4.4.8.3; 22.4.1; 23.4.3",
           "exists": true,
           "extracts": "n/a",
           "field_count": 12,
@@ -7848,10 +7854,13 @@
             "EXTRACT-VISIBILITY-HINT-DELTA",
             "JSON-EMPTY-NUMERIC-MF",
             "META-EXTENDED-ATTRIBUTES-WRITE",
+            "NAV-FLY-UP-VIEW-PITCH",
+            "NAV-VIEW-READERS-LATE",
             "PROTO-EMPTY-OVERRIDE-WRITE",
             "PROTO-INSTANCE-IS-WRITE",
             "ROUTE-IO-ALIAS",
-            "ROUTE-LOST-ON-REMOVAL"
+            "ROUTE-LOST-ON-REMOVAL",
+            "VIEWPOINT-BIND-TICK-LATE"
           ],
           "geometry": false,
           "interfaces": [
@@ -8026,7 +8035,8 @@
             "PROTO-INSTANCE-IS-WRITE",
             "REQ-UNIT",
             "ROUTE-IO-ALIAS",
-            "ROUTE-LOST-ON-REMOVAL"
+            "ROUTE-LOST-ON-REMOVAL",
+            "VIEWPOINT-BIND-TICK-LATE"
           ],
           "geometry": false,
           "interfaces": [
@@ -10318,15 +10328,20 @@
         "CONF-RBP-DETERMINISM",
         "CONF-RBP-ENABLED",
         "CONF-RBP-ENABLED-FRAME",
+        "CONF-RBP-FIXED-VELOCITY",
         "CONF-RBP-FORCES",
         "CONF-RBP-FRICTION-BOUNCE",
         "CONF-RBP-GEOM",
         "CONF-RBP-HINGE-LIMITS",
+        "CONF-RBP-IDENTITY-INERTIA",
         "CONF-RBP-INERTIA",
+        "CONF-RBP-JOINT-ON-CHANGE",
         "CONF-RBP-JOINT-OUT",
         "CONF-RBP-JOINTS",
         "CONF-RBP-RUNTIME-FIELDS",
         "CONF-RBP-SOLVER",
+        "CONF-RBP-SPEED-CAP",
+        "CONF-RBP-STEP-CLOCK",
         "CONF-RBP-TWO-AXIS-JOINTS",
         "PROTO-EMPTY-OVERRIDE-WRITE",
         "PROTO-INSTANCE-IS-WRITE",
@@ -10346,7 +10361,7 @@
         {
           "behaves": "n/a",
           "behavioral": false,
-          "clause": "37; 4.4.2.2, 4.4.8.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8; ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10; 37.2.2.1, 37.4.10, 37.3.3; 37.3.3",
+          "clause": "37; 37.3.3; 4.4.2.2, 4.4.8.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8; ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10; 37.2.2.1, 37.4.10, 37.3.3",
           "exists": true,
           "extracts": "n/a",
           "field_count": 7,
@@ -10374,6 +10389,7 @@
             ]
           },
           "findings": [
+            "CONF-RBP-JOINT-ON-CHANGE",
             "CONF-RBP-JOINT-OUT",
             "META-EXTENDED-ATTRIBUTES-WRITE",
             "PROTO-EMPTY-OVERRIDE-WRITE",
@@ -10710,7 +10726,7 @@
         {
           "behaves": "n/a",
           "behavioral": false,
-          "clause": "37; 37.2.5.1, 37.4.8, 37.4.14; 4.4.2.2, 4.4.8.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8; ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10; 37.2.2.1, 37.4.10, 37.3.3; 37.3.3",
+          "clause": "37; 37.2.5.1, 37.4.8, 37.4.14; 37.3.3; 4.4.2.2, 4.4.8.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8; ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10; 37.2.2.1, 37.4.10, 37.3.3",
           "exists": true,
           "extracts": "n/a",
           "field_count": 26,
@@ -10743,6 +10759,7 @@
           },
           "findings": [
             "CONF-RBP-DAH-STOP",
+            "CONF-RBP-JOINT-ON-CHANGE",
             "CONF-RBP-JOINTS",
             "CONF-RBP-TWO-AXIS-JOINTS",
             "META-EXTENDED-ATTRIBUTES-WRITE",
@@ -10772,7 +10789,7 @@
         {
           "behaves": "n/a",
           "behavioral": false,
-          "clause": "37; 4.4.2.2, 4.4.8.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8; ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10; 37.3.3",
+          "clause": "37; 37.3.3; 4.4.2.2, 4.4.8.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8; ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10",
           "exists": true,
           "extracts": "n/a",
           "field_count": 27,
@@ -10800,6 +10817,7 @@
             ]
           },
           "findings": [
+            "CONF-RBP-JOINT-ON-CHANGE",
             "CONF-RBP-JOINTS",
             "META-EXTENDED-ATTRIBUTES-WRITE",
             "PROTO-EMPTY-OVERRIDE-WRITE",
@@ -10825,7 +10843,7 @@
         {
           "behaves": "n/a",
           "behavioral": false,
-          "clause": "37; 37.4.10, 37.4.11; 4.4.2.2, 4.4.8.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8; ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10; 37.3.1, 37.4.2, 37.4.3, 37.4.11; 4.4.3, 4.4.8.2; 37.2.2.1, 37.4.10, 37.3.3; 37.4.10",
+          "clause": "37; 37.4.10, 37.4.11; 37.4.10; 4.4.2.2, 4.4.8.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8; ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10; 37.3.1, 37.4.2, 37.4.3, 37.4.11; 4.4.3, 4.4.8.2; 37.2.2.1, 37.4.10, 37.3.3",
           "exists": true,
           "extracts": "n/a",
           "field_count": 28,
@@ -10836,6 +10854,8 @@
             "angularVelocity": [
               "RigidBodyPhysics/damping-endpoints-ignored-when-off",
               "RigidBodyPhysics/double-axis-hinge-stop",
+              "RigidBodyPhysics/fast-spin-keeps-its-speed",
+              "RigidBodyPhysics/fixed-body-ignores-velocity-writes",
               "RigidBodyPhysics/mass-density-model",
               "RigidBodyPhysics/two-axis-joints-keep-their-axes-perpendicular"
             ],
@@ -10857,6 +10877,8 @@
             "linearVelocity": [
               "RigidBodyPhysics/body-fields-change-at-run-time",
               "RigidBodyPhysics/damping-endpoints-ignored-when-off",
+              "RigidBodyPhysics/fast-spin-keeps-its-speed",
+              "RigidBodyPhysics/fixed-body-ignores-velocity-writes",
               "RigidBodyPhysics/gravity-opt-out-is-per-body"
             ],
             "mass": [
@@ -10864,6 +10886,7 @@
               "RigidBodyPhysics/rigid-body"
             ],
             "orientation": [
+              "RigidBodyPhysics/fixed-body-ignores-velocity-writes",
               "RigidBodyPhysics/rigid-body"
             ],
             "position": [
@@ -10874,6 +10897,7 @@
               "RigidBodyPhysics/constant-force-mix",
               "RigidBodyPhysics/damping-endpoints-ignored-when-off",
               "RigidBodyPhysics/disabled-collision-detection",
+              "RigidBodyPhysics/fixed-body-ignores-velocity-writes",
               "RigidBodyPhysics/gravity-opt-out-is-per-body",
               "RigidBodyPhysics/mesh-collidables",
               "RigidBodyPhysics/rigid-body",
@@ -10888,9 +10912,12 @@
           "findings": [
             "CONF-RBP-DAMP",
             "CONF-RBP-ENABLED",
+            "CONF-RBP-FIXED-VELOCITY",
             "CONF-RBP-FORCES",
+            "CONF-RBP-IDENTITY-INERTIA",
             "CONF-RBP-INERTIA",
             "CONF-RBP-RUNTIME-FIELDS",
+            "CONF-RBP-SPEED-CAP",
             "META-EXTENDED-ATTRIBUTES-WRITE",
             "PROTO-EMPTY-OVERRIDE-WRITE",
             "PROTO-INSTANCE-IS-WRITE",
@@ -10916,6 +10943,8 @@
             "RigidBodyPhysics/body-fields-change-at-run-time",
             "RigidBodyPhysics/compound-collidables",
             "RigidBodyPhysics/damping-endpoints-ignored-when-off",
+            "RigidBodyPhysics/fast-spin-keeps-its-speed",
+            "RigidBodyPhysics/fixed-body-ignores-velocity-writes",
             "RigidBodyPhysics/gravity-opt-out-is-per-body",
             "RigidBodyPhysics/mass-density-model",
             "RigidBodyPhysics/mesh-collidables",
@@ -10927,7 +10956,7 @@
         {
           "behaves": "n/a",
           "behavioral": false,
-          "clause": "37; 37.4.11; 37.4.10, 37.4.11; 4.4.2.2, 4.4.8.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8; ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10; 37.3.1, 37.4.2, 37.4.3, 37.4.11; 4.4.3, 4.4.8.2; 37.2.2.1, 37.4.10, 37.3.3; 37.4.11, 37.4.6",
+          "clause": "37; 37.4.11; 37.4.10, 37.4.11; 37.2.2.1; 4.4.2.2, 4.4.8.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8; ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10; 37.3.1, 37.4.2, 37.4.3, 37.4.11; 4.4.3, 4.4.8.2; 37.2.2.1, 37.4.10, 37.3.3; 37.4.11, 37.4.6",
           "exists": true,
           "extracts": "n/a",
           "field_count": 21,
@@ -10963,6 +10992,7 @@
             "CONF-RBP-ENABLED-FRAME",
             "CONF-RBP-RUNTIME-FIELDS",
             "CONF-RBP-SOLVER",
+            "CONF-RBP-STEP-CLOCK",
             "META-EXTENDED-ATTRIBUTES-WRITE",
             "PROTO-EMPTY-OVERRIDE-WRITE",
             "PROTO-INSTANCE-IS-WRITE",
@@ -10995,7 +11025,7 @@
         {
           "behaves": "n/a",
           "behavioral": false,
-          "clause": "37; 4.4.2.2, 4.4.8.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8; ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10; 37.2.2.1, 37.4.10, 37.3.3; 37.3.3",
+          "clause": "37; 37.3.3; 4.4.2.2, 4.4.8.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8; ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10; 37.2.2.1, 37.4.10, 37.3.3",
           "exists": true,
           "extracts": "n/a",
           "field_count": 14,
@@ -11021,6 +11051,7 @@
           },
           "findings": [
             "CONF-RBP-HINGE-LIMITS",
+            "CONF-RBP-JOINT-ON-CHANGE",
             "CONF-RBP-JOINT-OUT",
             "META-EXTENDED-ATTRIBUTES-WRITE",
             "PROTO-EMPTY-OVERRIDE-WRITE",
@@ -11047,7 +11078,7 @@
         {
           "behaves": "n/a",
           "behavioral": false,
-          "clause": "37; 4.4.2.2, 4.4.8.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8; ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10; 37.3.3",
+          "clause": "37; 37.3.3; 4.4.2.2, 4.4.8.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8; ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10",
           "exists": true,
           "extracts": "n/a",
           "field_count": 12,
@@ -11075,6 +11106,7 @@
             ]
           },
           "findings": [
+            "CONF-RBP-JOINT-ON-CHANGE",
             "CONF-RBP-JOINT-OUT",
             "META-EXTENDED-ATTRIBUTES-WRITE",
             "PROTO-EMPTY-OVERRIDE-WRITE",
@@ -11100,7 +11132,7 @@
         {
           "behaves": "n/a",
           "behavioral": false,
-          "clause": "37; 37.2.5.1, 37.4.8, 37.4.14; 4.4.2.2, 4.4.8.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8; ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10; 37.2.2.1, 37.4.10, 37.3.3; 37.3.3",
+          "clause": "37; 37.2.5.1, 37.4.8, 37.4.14; 37.3.3; 4.4.2.2, 4.4.8.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8; ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10; 37.2.2.1, 37.4.10, 37.3.3",
           "exists": true,
           "extracts": "n/a",
           "field_count": 15,
@@ -11130,6 +11162,7 @@
             ]
           },
           "findings": [
+            "CONF-RBP-JOINT-ON-CHANGE",
             "CONF-RBP-JOINTS",
             "CONF-RBP-TWO-AXIS-JOINTS",
             "META-EXTENDED-ATTRIBUTES-WRITE",
@@ -16732,6 +16765,87 @@
       "severity": "major",
       "status": "fixed",
       "summary": "These inputOutput fields were read once when the collection was built: a body made fixed kept falling, a disabled body kept moving, a mass, inertia or geometry change was ignored, and a new gravity, solver setting or contact response never reached the engine. A body authored with enabled FALSE was left out, so a joint on it pinned its other body to the world. A shape rebuilt after the body moved took the collidables' written-back world placement as their offset."
+    },
+    {
+      "clause": "37.4.10",
+      "component": "RigidBodyPhysics",
+      "fields": [
+        "RigidBody.fixed",
+        "RigidBody.linearVelocity",
+        "RigidBody.angularVelocity"
+      ],
+      "id": "CONF-RBP-FIXED-VELOCITY",
+      "nodes": [
+        "RigidBody"
+      ],
+      "note": "PhysicsSystem no longer sends a velocity write on a fixed body to the backend; the next step reports the body at rest. Tests: physics_session_test (authored fixed, made fixed, made fixed while disabled); suite scene fixed-body-ignores-velocity-writes; spec model RigidBodyMotion.",
+      "severity": "minor",
+      "status": "fixed",
+      "summary": "A fixed body moved after a pose write once it was given a linearVelocity or angularVelocity: the velocity reached the engine's kinematic body."
+    },
+    {
+      "clause": "37.4.10",
+      "component": "RigidBodyPhysics",
+      "fields": [
+        "RigidBody.linearVelocity",
+        "RigidBody.angularVelocity"
+      ],
+      "id": "CONF-RBP-SPEED-CAP",
+      "nodes": [
+        "RigidBody"
+      ],
+      "note": "JoltBackend raises each body's limits to 1e5 m/s and 1e4 rad/s, which only keep a hostile scene's speeds finite. Tests: physics_session_test (a fast spin keeps its speed); suite scene fast-spin-keeps-its-speed; spec model RigidBodyMotion.",
+      "severity": "minor",
+      "status": "fixed",
+      "summary": "Jolt's default speed limits held a body to 500 m/s and 47 rad/s (a quarter turn per 60 Hz step); the clause sets no limit."
+    },
+    {
+      "clause": "37.4.10",
+      "component": "RigidBodyPhysics",
+      "fields": [
+        "RigidBody.inertia",
+        "RigidBody.massDensityModel"
+      ],
+      "id": "CONF-RBP-IDENTITY-INERTIA",
+      "kind": "interpretation",
+      "nodes": [
+        "RigidBody"
+      ],
+      "note": "37.4.10 gives both inertia and massDensityModel and does not say which wins. The identity default is read as \"not authored\", as X_ITE and Bullet-based browsers do; an authored inertia other than the identity is used as given (CONF-RBP-INERTIA). The RigidBodyMotion spec model checks this as a stated reading.",
+      "severity": "low",
+      "status": "closed",
+      "summary": "An inertia left at its default, the identity matrix, is not taken as given: the body turns with the inertia of its shape (its massDensityModel, else its collidables)."
+    },
+    {
+      "clause": "37.2.2.1",
+      "component": "RigidBodyPhysics",
+      "id": "CONF-RBP-STEP-CLOCK",
+      "kind": "interpretation",
+      "nodes": [
+        "RigidBodyCollection"
+      ],
+      "note": "37.2.2.1 evaluates the bodies once per frame and leaves the integration to the implementation. A fixed step keeps the simulation independent of the host's frame rate. The physics spec models accept either clock.",
+      "severity": "low",
+      "status": "closed",
+      "summary": "The bodies are integrated in fixed steps (PhysicsOptions::fixedStep, 1/60 s by default) with the leftover time carried to the next frame, not once per frame with the frame's time."
+    },
+    {
+      "clause": "37.3.3",
+      "component": "RigidBodyPhysics",
+      "id": "CONF-RBP-JOINT-ON-CHANGE",
+      "kind": "interpretation",
+      "nodes": [
+        "BallJoint",
+        "SingleAxisHingeJoint",
+        "SliderJoint",
+        "DoubleAxisHingeJoint",
+        "UniversalJoint",
+        "MotorJoint"
+      ],
+      "note": "37.3.3 has a selected output sent after each evaluation and does not say whether an unchanged value is sent again. The joint spec models require each change and allow, but do not require, a repeat.",
+      "severity": "low",
+      "status": "closed",
+      "summary": "A joint sends a forceOutput-selected output after each step that changes it, and does not send an unchanged value again."
     },
     {
       "clause": "37.3.1, 37.3.2, 37.4.4",
@@ -22972,6 +23086,56 @@
       "severity": "major",
       "status": "fixed",
       "summary": "Events initialize() sent were delivered in the first tick's cascade, sharing its timestamp: a first-tick event to a field initialize() had also written was dropped as a second event in one timestamp (an IntegerTrigger kept the triggerValue of initialize()'s key while its integerKey took the first tick's)."
+    },
+    {
+      "clause": "22.4.1; 23.4.3",
+      "component": "Navigation",
+      "id": "NAV-VIEW-READERS-LATE",
+      "nodes": [
+        "ProximitySensor",
+        "NavigationInfo"
+      ],
+      "note": "attachInteraction places pointing sensors, Anchors and navigation ahead of ViewDependentSystem when it installs navigation, so LOD, Billboard and the environmental sensors read the moved viewer in the same tick. Found by the FlyNavigation spec model. Test: navigation_session_test.cpp a ProximitySensor reports each move in the tick it happens.",
+      "severity": "major",
+      "status": "fixed",
+      "summary": "The view-dependent systems ran before SDK navigation in each tick, so a ProximitySensor saw a navigation move a tick late, and a move in the tick after another was lost: the first move's position_changed was re-sent in the same timestamp with the second's value and the sensor's stored pose moved on."
+    },
+    {
+      "clause": "23.3.1",
+      "component": "Navigation",
+      "id": "NAV-FLY-UP-VIEW-PITCH",
+      "nodes": [
+        "NavigationInfo"
+      ],
+      "note": "NavigationSystem::flyUpdate travels up along the viewpoint-local +Y. Found by the FlyNavigation spec model. Test: navigation_session_test.cpp FLY rises along the viewpoint's +Y.",
+      "severity": "minor",
+      "status": "fixed",
+      "summary": "FLY up travel (setMove's third axis) went along the view's up vector, so a pitched view rose at a slant; 23.3.1 makes the up vector +Y of the viewpoint's coordinate system, untouched by its orientation."
+    },
+    {
+      "clause": "23.4.2",
+      "component": "Navigation",
+      "id": "COLLISION-AT-LOAD",
+      "nodes": [
+        "Collision"
+      ],
+      "note": "NavigationSystem::probeContact casts avatarSize[0] around the eye along the viewpoint's axes in FLY and WALK on the first tick and whenever the transform or scene-topology revision changes; geometry moved by an event is sampled in the next tick, once its placement is propagated. Found by the CollisionEvents spec model. Test: collision_test.cpp an avatar colliding at load.",
+      "severity": "major",
+      "status": "fixed",
+      "summary": "Collision was found only along a navigation move, so an avatar already within avatarSize[0] of a Collision's geometry when the scene was read sent no isActive or collideTime (23.4.2 requires a collideTime then), and neither did geometry moved into a still avatar."
+    },
+    {
+      "clause": "23.3.1",
+      "component": "Navigation",
+      "id": "VIEWPOINT-BIND-TICK-LATE",
+      "nodes": [
+        "Viewpoint",
+        "NavigationInfo"
+      ],
+      "note": "ViewpointBindStage runs ViewpointBindSystem ahead of the viewer readers in every systems pass; the post-cascade hook stays for binds made after the cascade. Found by the ViewpointTransition spec model. Test: viewpoint_transition_session_test.cpp.",
+      "severity": "major",
+      "status": "fixed",
+      "summary": "The bind rules ran only after the cascade, after LOD, Billboard and the environmental sensors had read the viewer. In the bind tick they saw the new viewpoint's authored pose: a jump FALSE bind flashed there for one tick (ProximitySensor position, enter and exit events), and a LINEAR transition started one tick late, after that flash."
     }
   ],
   "meta": {
@@ -23229,10 +23393,10 @@
     ]
   },
   "summary": {
-    "closed_count": 519,
+    "closed_count": 528,
     "component_count": 37,
     "deferred_count": 0,
-    "finding_count": 521,
+    "finding_count": 530,
     "inert_behavioral_nodes": [],
     "open_by_severity": {
       "major": 1,

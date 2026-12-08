@@ -1,10 +1,14 @@
-"""Navigation component nodes that respond to the viewer (ISO/IEC 19775-1
-clause 23), read from the clause.
+"""Navigation component (ISO/IEC 19775-1 clause 23), read from the clause.
 
 23.4.3 gives the LOD step function over the distance from the viewer, in the
 LOD's own coordinate system, to its centre. A case is a Viewpoint at the
 origin, so that the runner's viewer pose is the viewer's place in the world,
 and an LOD inside a Transform that moves, turns and scales it.
+
+23.4.4 gives the NavigationInfo type list, speed and its scaling by the bound
+viewpoint's transformation. FlyNavigation drives the runner's SDK navigation
+and reads the viewer's position from a ProximitySensor that encloses the
+world (22.4.1).
 """
 
 from __future__ import annotations
@@ -13,7 +17,7 @@ import math
 import random
 
 from . import x3dmath as xm
-from .framework import ANY, NEVER, Model, Prediction, Rule, act, encode, exact
+from .framework import ANY, MAY, NEVER, OPEN, Model, Prediction, Rule, Send, act, encode, exact
 
 
 class LodLevels(Model):
@@ -115,4 +119,561 @@ class LodLevels(Model):
         return p
 
 
-MODELS = [LodLevels]
+NAV_TYPES = ["ANY", "WALK", "EXAMINE", "FLY", "LOOKAT", "NONE", "EXPLORE"]
+
+
+def first_type(types: list[str]) -> str:
+    """23.4.4: the first recognized type is the initial one; none recognized is ANY."""
+    for name in types:
+        if name in NAV_TYPES:
+            return name
+    return "ANY"
+
+
+class FlyNavigation(Model):
+    """Travel under the bound NavigationInfo, seen through a ProximitySensor."""
+
+    node = "NavigationInfo"
+    root = "Group"
+    parts = {"N": "NavigationInfo", "T": "Transform", "V": "Viewpoint", "P": "ProximitySensor"}
+    outputs = {"P.position_changed": "SFVec3f", "P.orientation_changed": "SFRotation"}
+    covers = ("N.type", "N.speed")
+    rules = {
+        "speed": Rule("23.4.4", "Travel is at speed base units per second, scaled by the bound "
+                      "viewpoint's transformation hierarchy."),
+        "still": Rule("23.4.4", "With speed zero the avatar's position is stationary."),
+        "none": Rule("23.4.4", "NONE as the first supported type disables browser navigation."),
+        "type-open": Rule("23.4.4", "What a move does under EXAMINE, LOOKAT, EXPLORE, WALK or "
+                          "ANY is the browser's user interface.", "open"),
+        "fly-axes": Rule("23.4.4", "Under FLY, forward travel is along the view direction, "
+                         "right along the view's +X and up along the viewpoint coordinate "
+                         "system's +Y (23.3.1); keys 1 to 4 travel forward, back, left and "
+                         "right.", "reading"),
+        "held": Rule("23.4.4", "Every tick at which a move is held travels one tick's worth; "
+                     "the tick that releases it does not.", "reading"),
+        "turn": Rule("22.4.1", "Travel that does not turn the view sends no "
+                     "orientation_changed."),
+        "entry": Rule("22.4.1", "A sensor whose region holds the viewer at load reports the "
+                      "viewer's pose in the first tick.", "reading"),
+        "quiet": Rule("22.4.1", "A viewer that does not move sends no position_changed."),
+    }
+    solo = True
+    navigation = True
+    ticks = 24
+    clocks = [(8, 0.0), (16, 0.0)]
+
+    def configure(self, rng: random.Random) -> None:
+        pick = rng.random()
+        if pick < 0.6:
+            types = ["FLY", "ANY"] if rng.random() < 0.5 else ["FLY"]
+        elif pick < 0.7:
+            types = ["fly", "FLY"]                         # case sensitive: "fly" is unknown
+        elif pick < 0.82:
+            types = ["NONE", rng.choice(["FLY", "EXAMINE", "ANY"])]
+        else:
+            types = [rng.choice(["EXAMINE", "WALK", "LOOKAT", "ANY", "EXPLORE", "HOVER_x"]),
+                     "FLY"]
+        self.types = types
+        self.speed = rng.choice([0.0, 0.5, 1.0, 1.0, 2.0, 4.0])
+        self.scale = rng.choice([1.0, 1.0, 0.5, 2.0])
+        self.translation = tuple(float(rng.randint(-8, 8)) / 2 for _ in range(3))
+        self.rotation = rng.choice([(0.0, 1.0, 0.0, 0.0), (0.0, 1.0, 0.0, 0.75),
+                                    (0.0, 1.0, 0.0, -2.0), (1.0, 0.0, 0.0, 0.5),
+                                    (0.6, 0.0, 0.8, 1.0)])
+        self.position = tuple(float(rng.randint(-8, 8)) / 2 for _ in range(3))
+        yaw = rng.choice([0.0, 0.5, -1.5, 3.0])
+        pitch = rng.choice([0.0, 0.0, 0.3, -0.4])
+        self.orientation = rotation_of(xm.quat_mul(xm.quat((0.0, 1.0, 0.0, yaw)),
+                                                   xm.quat((1.0, 0.0, 0.0, pitch))))
+        # Hold one axis at a time, from tick 2 on, never two moves at once.
+        k = 2
+        self.holds = []
+        while k < self.clock.ticks - 2:
+            k += rng.randint(0, 3)
+            length = rng.randint(1, 5)
+            end = min(k + length, self.clock.ticks - 1)
+            if end <= k:
+                break
+            if rng.random() < 0.6:
+                axis = rng.randrange(3)
+                sign = rng.choice([1.0, -1.0])
+                move = [0.0, 0.0, 0.0]
+                move[axis] = sign
+                self.sends.append(act(k, "nav-move " + " ".join(xm.fmt32(c) for c in move)))
+                self.sends.append(act(end, "nav-move 0 0 0"))
+            else:
+                key = rng.randint(1, 4)
+                self.sends.append(act(k, f"nav-key {key} down"))
+                self.sends.append(act(end, f"nav-key {key} up"))
+            k = end + 1
+
+    def xml(self, name: str) -> str:
+        types = " ".join(f'"{s}"' for s in self.types)
+        return (f'<Group DEF="{name}"><NavigationInfo DEF="{name}_N" type=\'{types}\' '
+                f'speed="{xm.fmt32(self.speed)}" transitionType=\'"TELEPORT"\'/>'
+                f'<Transform DEF="{name}_T" translation="{encode("SFVec3f", self.translation)}" '
+                f'rotation="{encode("SFRotation", self.rotation)}" '
+                f'scale="{encode("SFVec3f", (self.scale,) * 3)}">'
+                f'<Viewpoint DEF="{name}_V" position="{encode("SFVec3f", self.position)}" '
+                f'orientation="{encode("SFRotation", self.orientation)}"/></Transform>'
+                f'<ProximitySensor DEF="{name}_P" size="100000 100000 100000"/></Group>')
+
+    # ---- the viewer in the world
+
+    def world_orientation(self):
+        return xm.quat_mul(xm.quat(self.rotation), xm.quat(self.orientation))
+
+    def world_position(self):
+        return xm.add(self.translation,
+                      xm.rotate(xm.quat(self.rotation), xm.scale(self.position, self.scale)))
+
+    def direction(self, move: tuple) -> tuple:
+        """The world direction of a held move (forward, right, up)."""
+        view = self.world_orientation()
+        forward = xm.rotate(view, (0.0, 0.0, -1.0))
+        right = xm.rotate(view, (1.0, 0.0, 0.0))
+        up = xm.rotate(xm.quat(self.rotation), (0.0, 1.0, 0.0))
+        f, r, u = move
+        return tuple(f * a + r * b + u * c for a, b, c in zip(forward, right, up))
+
+    def held_moves(self, sends) -> dict[int, tuple]:
+        """The move held at each tick, from the actions."""
+        keys = {1: (1.0, 0.0, 0.0), 2: (-1.0, 0.0, 0.0), 3: (0.0, -1.0, 0.0), 4: (0.0, 1.0, 0.0)}
+        move, down = (0.0, 0.0, 0.0), {}
+        by_tick: dict[int, list] = {}
+        for s in sends:
+            by_tick.setdefault(s.tick, []).append(s.value.split())
+        held = {}
+        for k in range(self.clock.ticks):
+            for words in by_tick.get(k, []):
+                if words[0] == "nav-move":
+                    move = tuple(float(w) for w in words[1:4])
+                else:
+                    if words[2] == "down":
+                        down[int(words[1])] = True
+                    else:
+                        down.pop(int(words[1]), None)
+            total = list(move)
+            for key in down:
+                total = [a + b for a, b in zip(total, keys[key])]
+            held[k] = tuple(total)
+        return held
+
+    def predict(self, sends) -> Prediction:
+        p = Prediction()
+        mode = first_type(self.types)
+        pos = self.world_position()
+        view = self.world_orientation()
+        dt = 1.0 / self.clock.fps
+        scale = max(16.0, max(abs(c) for c in pos) + 8.0)
+        p.emit(0, "P.position_changed", exact(pos, scale=scale), "entry")
+        p.emit(0, "P.orientation_changed", exact(rotation_of(view)), "entry")
+        lost = False
+        for k, move in self.held_moves(sends).items():
+            if k == 0:
+                continue
+            if lost:
+                p.emit(k, "P.position_changed", ANY, "type-open", OPEN)
+                p.emit(k, "P.orientation_changed", ANY, "type-open", OPEN)
+                continue
+            if not any(move):
+                p.emit(k, "P.position_changed", ANY, "quiet", NEVER)
+                continue
+            if mode == "NONE":
+                p.emit(k, "P.position_changed", ANY, "none", NEVER)
+                continue
+            if mode != "FLY":
+                lost = True                     # the view is no longer known
+            if lost:
+                p.emit(k, "P.position_changed", ANY, "type-open", OPEN)
+                p.emit(k, "P.orientation_changed", ANY, "type-open", OPEN)
+                continue
+            if self.speed == 0.0:
+                p.emit(k, "P.position_changed", ANY, "still", NEVER)
+                continue
+            step = xm.scale(self.direction(move), self.speed * self.scale * dt)
+            pos = xm.add(pos, step)
+            p.note("fly-axes")
+            p.note("held")
+            # 22.4.1: the sensor sends the new position in the timestamp it changes.
+            p.emit(k, "P.position_changed", exact(pos, scale=scale), "speed")
+            p.emit(k, "P.orientation_changed", ANY, "turn", NEVER)
+        return p
+
+
+class CollisionEvents(Model):
+    """Collision isActive and collideTime as FLY carries the avatar into a box."""
+
+    node = "Collision"
+    root = "Group"
+    parts = {"N": "NavigationInfo", "T": "Transform", "V": "Viewpoint", "C": "Collision",
+             "D": "Collision"}
+    outputs = {"C.isActive": "SFBool", "C.collideTime": "SFTime",
+               "D.isActive": "SFBool", "D.collideTime": "SFTime"}
+    covers = ("C.enabled", "C.proxy", "N.avatarSize")
+    rules = {
+        "contact": Rule("23.4.2", "When the avatar comes within avatarSize[0] of an enabled "
+                        "Collision's geometry, the Collision sends isActive TRUE and "
+                        "collideTime."),
+        "sampled": Rule("23.4.2", "collideTime is the timestamp of the tick whose move makes "
+                        "contact.", "reading"),
+        "radius": Rule("23.4.4", "avatarSize[0] and speed are scaled by the bound viewpoint's "
+                       "transformation hierarchy; translation and rotation leave them alone."),
+        "nested": Rule("23.4.2", "A Collision inside a Collision that both detect the "
+                       "collision both send collideTime at the same time."),
+        "load": Rule("23.4.2", "A collideTime is sent if the avatar is colliding with the "
+                     "Collision's geometry when the Collision is read."),
+        "load-active": Rule("23.4.2", "A Collision colliding when read also sends isActive "
+                            "TRUE in that timestamp.", "reading"),
+        "disabled": Rule("23.4.2", "enabled FALSE turns collision off for the Collision's "
+                         "subtree, enabled Collision nodes inside it included."),
+        "proxy": Rule("23.4.2", "With a proxy, only the proxy collides, not the children."),
+        "blocked": Rule("23.4.2", "The avatar does not enter geometry, so a Collision behind "
+                        "a box outside any Collision is never reached."),
+        "miss": Rule("23.4.2", "Geometry the avatar never comes within avatarSize[0] of sends "
+                     "nothing."),
+        "pressing": Rule("23.4.2", "While the avatar keeps moving into the geometry it "
+                         "touches, no second isActive TRUE is sent.", "reading"),
+        "resting": Rule("23.4.2", "Whether an avatar resting against geometry still collides "
+                        "is not stated.", "open"),
+    }
+    solo = True
+    navigation = True
+    ticks = 24
+    clocks = [(8, 0.0), (16, 0.0)]
+    HOLD_FROM = 2
+
+    def configure(self, rng: random.Random) -> None:
+        self.variant = rng.choice(["hit", "hit", "nested", "load", "disabled", "nested-off",
+                                   "proxy-hit", "proxy-miss", "blocked", "miss"])
+        self.speed = rng.choice([1.0, 2.0, 4.0])
+        self.radius = rng.choice([0.25, 0.5, 1.0])
+        self.scale = rng.choice([1.0, 1.0, 0.5, 2.0])
+        self.box_scale = rng.choice([1.0, 0.5, 2.0])
+        self.translation = tuple(float(rng.randint(-8, 8)) / 2 for _ in range(3))
+        self.yaw = rng.choice([0.0, 0.75, -2.0, 3.0])
+        self.position = tuple(float(rng.randint(-8, 8)) / 2 for _ in range(3))
+        step = self.speed * self.scale / self.clock.fps
+        r = self.radius * self.scale
+        # The box's half sizes, in world units: tall and wide enough that any
+        # avatar shape meets its front face first.
+        self.half = (rng.choice([2.0, 3.0]) * r + 0.5 * self.scale,
+                     4.0 * self.scale, rng.choice([0.25, 1.0]) * self.scale)
+        # The near face's distance ahead: inside the radius at load, or so the
+        # m-th held step makes contact, at least 0.15 of a step from the edge.
+        if self.variant == "load":
+            self.face = r * rng.uniform(0.2, 0.8)
+        else:
+            m = rng.randint(1, 8)
+            self.face = r + (m - 1 + rng.uniform(0.15, 0.85)) * step
+        self.lateral = 0.0
+        if self.variant == "miss":
+            self.lateral = rng.choice([1.0, -1.0]) * (self.half[0] + r + 0.5 * self.scale
+                                                      + rng.uniform(0.0, 1.0))
+        far = 20.0 * (self.half[0] + r + self.scale)
+        self.far = far
+        if self.variant == "blocked":
+            # A plain box closer than C's, contact one to three steps earlier.
+            self.plain_face = self.face - rng.randint(1, 3) * step
+            if self.plain_face <= r:
+                self.plain_face = self.face - step
+            self.plain_face = max(self.plain_face, r + 0.15 * step)
+        self.release = self.HOLD_FROM + 8 + rng.randint(0, 6)
+        self.sends.append(act(self.HOLD_FROM, "nav-move 1 0 0"))
+        self.sends.append(act(self.release, "nav-move 0 0 0"))
+
+    # ---- the scene, laid out in the path frame: the eye, forward, right, up
+
+    def eye(self):
+        q = xm.quat((0.0, 1.0, 0.0, self.yaw))
+        return xm.add(self.translation, xm.rotate(q, xm.scale(self.position, self.scale)))
+
+    def place(self, forward: float, right: float) -> tuple:
+        """The world point `forward` ahead and `right` to the right of the eye."""
+        q = xm.quat((0.0, 1.0, 0.0, self.yaw))
+        return xm.add(self.eye(), xm.rotate(q, (right, 0.0, -forward)))
+
+    def box(self, face: float, right: float, depth: float | None = None) -> str:
+        """A Transform holding a box whose near face is `face` ahead of the eye."""
+        hx, hy, hz = self.half
+        if depth is not None:
+            hz = depth
+        b = self.box_scale
+        centre = self.place(face + hz, right)
+        size = encode("SFVec3f", (2 * hx / b, 2 * hy / b, 2 * hz / b))
+        return (f'<Transform translation="{encode("SFVec3f", centre)}" '
+                f'rotation="{encode("SFRotation", (0.0, 1.0, 0.0, self.yaw))}" '
+                f'scale="{encode("SFVec3f", (b,) * 3)}"><Shape><Box size="{size}"/></Shape>'
+                f'</Transform>')
+
+    def xml(self, name: str) -> str:
+        v = self.variant
+        aside = self.box(1.0, self.far)
+        on_path = self.box(self.face, self.lateral)
+        c_enabled = "false" if v in ("disabled", "nested-off") else "true"
+        if v in ("nested", "nested-off"):
+            inner = f'<Collision DEF="{name}_D">{on_path}</Collision>'
+            c = f'<Collision DEF="{name}_C" enabled="{c_enabled}">{inner}</Collision>'
+            d = ""
+        elif v == "proxy-hit":
+            c = (f'<Collision DEF="{name}_C">{aside}'
+                 f'<Group containerField="proxy">{on_path}</Group></Collision>')
+            d = f'<Collision DEF="{name}_D">{self.box(1.0, -self.far)}</Collision>'
+        elif v == "proxy-miss":
+            c = (f'<Collision DEF="{name}_C">{on_path}'
+                 f'<Group containerField="proxy">{aside}</Group></Collision>')
+            d = f'<Collision DEF="{name}_D">{self.box(1.0, -self.far)}</Collision>'
+        else:
+            c = f'<Collision DEF="{name}_C" enabled="{c_enabled}">{on_path}</Collision>'
+            d = f'<Collision DEF="{name}_D">{aside}</Collision>'
+        plain = ""
+        if v == "blocked":
+            gap = self.face - self.plain_face
+            plain = self.box(self.plain_face, 0.0, depth=max(gap * 0.4, 1e-3))
+        size = (f'{xm.fmt32(self.radius)} 1.6 0.75')
+        return (f'<Group DEF="{name}"><NavigationInfo DEF="{name}_N" type=\'"FLY"\' '
+                f'speed="{xm.fmt32(self.speed)}" avatarSize="{size}" '
+                f'transitionType=\'"TELEPORT"\'/>'
+                f'<Transform DEF="{name}_T" translation="{encode("SFVec3f", self.translation)}" '
+                f'rotation="{encode("SFRotation", (0.0, 1.0, 0.0, self.yaw))}" '
+                f'scale="{encode("SFVec3f", (self.scale,) * 3)}">'
+                f'<Viewpoint DEF="{name}_V" position="{encode("SFVec3f", self.position)}"/>'
+                f'</Transform>{c}{d}{plain}</Group>')
+
+    def contact_tick(self) -> int:
+        """The tick whose move first brings the avatar within its radius of the
+        box ahead (0 when it starts there): travel and radius both scale with
+        the viewpoint's hierarchy (23.4.4)."""
+        step = self.speed * self.scale / self.clock.fps
+        r = self.radius * self.scale
+        k, gap = 0, self.face
+        while gap >= r:
+            k = self.HOLD_FROM if k == 0 else k + 1
+            gap -= step
+        return k
+
+    def predict(self, sends) -> Prediction:
+        p = Prediction()
+        v = self.variant
+        hits = {"hit": ("C",), "nested": ("C", "D"), "load": ("C",),
+                "proxy-hit": ("C",)}.get(v, ())
+        quiet = {"disabled": "disabled", "nested-off": "disabled", "proxy-miss": "proxy",
+                 "blocked": "blocked", "miss": "miss"}.get(v, "miss")
+        contact = self.contact_tick()
+        for k in range(self.clock.ticks):
+            for part in ("C", "D"):
+                if part not in hits:
+                    p.emit(k, f"{part}.isActive", ANY, quiet if part == "C" else "miss", NEVER)
+                    p.emit(k, f"{part}.collideTime", ANY, quiet if part == "C" else "miss",
+                           NEVER)
+                    continue
+                if k < contact:
+                    p.emit(k, f"{part}.isActive", ANY, "miss", NEVER)
+                    p.emit(k, f"{part}.collideTime", ANY, "miss", NEVER)
+                elif k == contact:
+                    why = "load" if v == "load" else ("nested" if v == "nested" else "contact")
+                    if v != "load":
+                        p.note("radius")
+                    p.emit(k, f"{part}.isActive", exact(True),
+                           "load-active" if v == "load" else "contact")
+                    if v != "load":
+                        p.note("sampled")
+                        p.note("radius")
+                    p.emit(k, f"{part}.collideTime", exact(self.clock.time(k)), why)
+                elif k < self.release:
+                    p.emit(k, f"{part}.isActive", ANY, "pressing", NEVER)
+                    p.emit(k, f"{part}.collideTime", ANY, "resting", OPEN)
+                else:
+                    p.emit(k, f"{part}.isActive", ANY, "resting", OPEN)
+                    p.emit(k, f"{part}.collideTime", ANY, "resting", OPEN)
+        return p
+
+
+TRANSITIONS = ("TELEPORT", "LINEAR", "ANIMATE")
+
+
+def transition_of(types: list[str]) -> str:
+    """The first transition type the clause names, else LINEAR (23.4.4)."""
+    return next((t for t in types if t in TRANSITIONS), "LINEAR")
+
+
+class ViewpointTransition(Model):
+    """The viewer's path when a second Viewpoint is bound, under transitionType."""
+
+    node = "Viewpoint"
+    root = "Group"
+    parts = {"N": "NavigationInfo", "A": "Viewpoint", "T": "Transform", "B": "Viewpoint",
+             "P": "ProximitySensor", "Q": "ProximitySensor"}
+    outputs = {"P.position_changed": "SFVec3f", "P.orientation_changed": "SFRotation",
+               "N.transitionComplete": "SFBool", "Q.isActive": "SFBool", "Q.enterTime": "SFTime"}
+    covers = ("B.jump", "N.transitionType", "N.transitionTime")
+    rules = {
+        "teleport": Rule("23.4.4", "Under TELEPORT the view moves to the new viewpoint at "
+                         "once, with no position in between."),
+        "linear": Rule("23.4.4", "Under LINEAR the position moves along the straight line to "
+                       "the new viewpoint, in proportion to the time since the bind over "
+                       "transitionTime."),
+        "linear-turn": Rule("23.4.4", "Under LINEAR the orientation turns along the shortest "
+                            "arc, in proportion to the time.", "reading"),
+        "linear-zero": Rule("23.4.4", "A LINEAR transition of zero seconds is a teleport.",
+                            "reading"),
+        "first-type": Rule("23.4.4", "transitionType is an ordered list: the first type "
+                           "recognized applies, and LINEAR when none is."),
+        "complete": Rule("23.4.4", "transitionComplete is sent when the transition ends, at "
+                         "the bind under TELEPORT, not before."),
+        "complete-true": Rule("23.4.4", "transitionComplete carries TRUE.", "reading"),
+        "sampled": Rule("23.4.4", "A LINEAR transition ends at the first tick at or after "
+                        "transitionTime from the bind, with the view at the new viewpoint.",
+                        "reading"),
+        "jump-enter": Rule("23.3.1", "A jump into a ProximitySensor sends enterTime with the "
+                           "bind's timestamp."),
+        "no-jump": Rule("23.3.1", "With jump FALSE the view stays where it was."),
+        "animate": Rule("23.4.4", "ANIMATE is a browser-specific effect.", "open"),
+        "entry": Rule("22.4.1", "A sensor whose region holds the viewer at load reports the "
+                      "viewer's pose in the first tick.", "reading"),
+        "quiet": Rule("22.4.1", "A viewer that does not move sends no position_changed, and "
+                      "one that does not turn no orientation_changed."),
+        "load": Rule("23.4.4", "Whether binding the first viewpoint at load is a transition "
+                     "that completes is not stated.", "open"),
+        "path": Rule("22.4.1", "When a sensor's region is entered between samples of a "
+                     "transition is not stated.", "open"),
+    }
+    solo = True         # one viewer per scene
+    ticks = 24
+    clocks = [(8, 0.0), (16, 0.0)]
+
+    def configure(self, rng: random.Random) -> None:
+        self.types = rng.choice([["TELEPORT"], ["LINEAR"], ["LINEAR"], ["ANIMATE"], [],
+                                 ["SLIDE_x"], ["SLIDE_x", "TELEPORT"], ["LINEAR", "TELEPORT"],
+                                 ["teleport", "LINEAR"]])
+        self.duration = rng.choice([0.0, 0.25, 0.5, 1.0, 1.0])
+        self.jump = rng.random() < 0.8
+        self.a_pos = tuple(float(rng.randint(-8, 8)) / 2 for _ in range(3))
+        self.a_yaw = rng.choice([0.0, 0.5, -1.0])
+        self.t_pos = tuple(float(rng.randint(-8, 8)) / 2 for _ in range(3))
+        self.t_yaw = rng.choice([0.0, 0.0, 0.75, -2.0])
+        self.b_pos = tuple(float(rng.randint(-8, 8)) / 2 for _ in range(3))
+        if rng.random() < 0.5:
+            self.b_yaw = self.a_yaw - self.t_yaw         # the same world orientation
+        else:
+            self.b_yaw = rng.choice([0.0, 1.0, -0.5, 2.5])
+        if xm.norm(xm.sub(self.b_world(), self.a_pos)) < 3.0:
+            self.b_pos = xm.add(self.b_pos, (0.0, 0.0, 8.0))
+        self.bind = rng.randint(2, 6)
+        self.sends.append(Send(self.bind, "B.set_bind", "SFBool", "true"))
+
+    def b_world(self) -> tuple:
+        return xm.add(self.t_pos, xm.rotate(xm.quat((0.0, 1.0, 0.0, self.t_yaw)), self.b_pos))
+
+    def xml(self, name: str) -> str:
+        types = " ".join(f'"{t}"' for t in self.types)
+        jump = "true" if self.jump else "false"
+        return (f'<Group DEF="{name}"><NavigationInfo DEF="{name}_N" type=\'"EXAMINE" "ANY"\' '
+                f'transitionType=\'{types}\' transitionTime="{xm.fmt32(self.duration)}"/>'
+                f'<Viewpoint DEF="{name}_A" position="{encode("SFVec3f", self.a_pos)}" '
+                f'orientation="0 1 0 {xm.fmt32(self.a_yaw)}"/>'
+                f'<Transform DEF="{name}_T" translation="{encode("SFVec3f", self.t_pos)}" '
+                f'rotation="0 1 0 {xm.fmt32(self.t_yaw)}">'
+                f'<Viewpoint DEF="{name}_B" jump="{jump}" '
+                f'position="{encode("SFVec3f", self.b_pos)}" '
+                f'orientation="0 1 0 {xm.fmt32(self.b_yaw)}"/></Transform>'
+                f'<ProximitySensor DEF="{name}_P" size="100000 100000 100000"/>'
+                f'<ProximitySensor DEF="{name}_Q" center="{encode("SFVec3f", self.b_world())}" '
+                f'size="2 2 2"/></Group>')
+
+    def predict(self, sends) -> Prediction:
+        p = Prediction()
+        a_q = xm.quat((0.0, 1.0, 0.0, self.a_yaw))
+        b_q = xm.quat_mul(xm.quat((0.0, 1.0, 0.0, self.t_yaw)), xm.quat((0.0, 1.0, 0.0, self.b_yaw)))
+        a, b = self.a_pos, self.b_world()
+        turns = abs(abs(sum(x * y for x, y in zip(a_q, b_q))) - 1.0) > 1e-9
+        scale = 16.0
+        mode = transition_of(self.types)
+        if mode == "LINEAR" and self.duration == 0.0:
+            mode = "TELEPORT0"
+        bind = next((s.tick for s in sends if s.field == "B.set_bind"), self.clock.ticks)
+        tb = self.clock.time(bind)
+        end = bind + round(self.duration * self.clock.fps)
+        p.emit(0, "P.position_changed", exact(a, scale=scale), "entry")
+        p.emit(0, "P.orientation_changed", exact(rotation_of(a_q)), "entry")
+        p.emit(0, "N.transitionComplete", ANY, "load", OPEN)
+        for k in range(1, self.clock.ticks):
+            if k < bind:
+                for f in ("P.position_changed", "P.orientation_changed", "N.transitionComplete"):
+                    p.emit(k, f, ANY, "quiet" if f.startswith("P") else "complete", NEVER)
+                continue
+            if not self.jump:
+                p.emit(k, "P.position_changed", ANY, "no-jump", NEVER)
+                p.emit(k, "P.orientation_changed", ANY, "no-jump", NEVER)
+                p.emit(k, "Q.isActive", ANY, "no-jump", NEVER)
+                p.emit(k, "N.transitionComplete", ANY, "load", OPEN)
+                continue
+            if mode == "ANIMATE":
+                for f in self.outputs:
+                    p.emit(k, f, ANY, "animate", OPEN)
+                continue
+            if mode in ("TELEPORT", "TELEPORT0"):
+                rule = "teleport" if mode == "TELEPORT" else "linear-zero"
+                if k == bind:
+                    if self.types and self.types[0] != "TELEPORT" and mode == "TELEPORT":
+                        p.note("first-type")
+                    p.emit(k, "P.position_changed", exact(b, scale=scale), rule)
+                    if turns:
+                        p.emit(k, "P.orientation_changed", exact(rotation_of(b_q)), rule)
+                    else:
+                        p.emit(k, "P.orientation_changed", ANY, "quiet", NEVER)
+                    p.note("complete-true")
+                    p.emit(k, "N.transitionComplete", exact(True), "complete")
+                    p.emit(k, "Q.isActive", exact(True), "jump-enter")
+                    p.emit(k, "Q.enterTime", exact(tb), "jump-enter")
+                else:
+                    for f in ("P.position_changed", "P.orientation_changed",
+                              "N.transitionComplete"):
+                        p.emit(k, f, ANY, "quiet" if f.startswith("P") else "complete", NEVER)
+                continue
+            # LINEAR over the duration.
+            first = not self.types or self.types[0] != "LINEAR"
+            for f in ("Q.isActive", "Q.enterTime"):
+                p.emit(k, f, ANY, "path", OPEN)
+            if k > end:
+                for f in ("P.position_changed", "P.orientation_changed",
+                          "N.transitionComplete"):
+                    p.emit(k, f, ANY, "quiet" if f.startswith("P") else "complete", NEVER)
+                continue
+            s = (self.clock.time(k) - tb) / self.duration
+            pos = xm.lerp(a, b, s)
+            q = xm.quat_slerp(a_q, b_q, s)
+            if k == bind:
+                p.emit(k, "P.position_changed", exact(a, scale=scale), "linear", MAY)
+                p.emit(k, "P.orientation_changed", exact(rotation_of(a_q)), "linear-turn", MAY)
+                p.emit(k, "N.transitionComplete", ANY, "complete", NEVER)
+                continue
+            if first:
+                p.note("first-type")
+            if k == end:
+                p.note("sampled")
+            p.emit(k, "P.position_changed", exact(pos, scale=scale), "linear")
+            if turns:
+                p.emit(k, "P.orientation_changed", exact(rotation_of(q)), "linear-turn")
+            else:
+                p.emit(k, "P.orientation_changed", ANY, "quiet", NEVER)
+            if k == end:
+                p.note("sampled")
+                p.note("complete-true")
+                p.emit(k, "N.transitionComplete", exact(True), "complete")
+            else:
+                p.emit(k, "N.transitionComplete", ANY, "complete", NEVER)
+        return p
+
+
+def rotation_of(q) -> tuple:
+    """An SFRotation for a unit quaternion (w, x, y, z)."""
+    w, x, y, z = q
+    w = max(-1.0, min(1.0, w))
+    s = math.sqrt(max(0.0, 1.0 - w * w))
+    if s < 1e-9:
+        return (0.0, 0.0, 1.0, 0.0)
+    return (x / s, y / s, z / s, 2 * math.acos(w))
+
+
+MODELS = [LodLevels, FlyNavigation, CollisionEvents, ViewpointTransition]

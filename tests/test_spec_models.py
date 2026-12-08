@@ -18,8 +18,10 @@ from tests.spec_models import (
     event_utilities,
     followers,
     geospatial,
+    grouping,
     interpolation,
     keys,
+    navigation,
     nurbs,
     pointing,
 )
@@ -97,7 +99,9 @@ def test_model_names_real_fields_and_clauses(name: str, node_fields) -> None:
 def test_every_model_is_registered_once() -> None:
     listed = [cls.__name__ for module in spec_models.MODULES for cls in module.MODELS]
     assert len(listed) == len(set(listed)) == len(MODELS)
-    nodes = [cls.node for cls in MODELS.values()]
+    # A solo model drives the one viewer or pointer of its scene and tests how its
+    # parts behave together, so it may share its node with another model.
+    nodes = [cls.node for cls in MODELS.values() if not cls.solo]
     assert len(nodes) == len(set(nodes)), "two models for one node"
 
 
@@ -635,11 +639,13 @@ def test_requires_selects_the_models_that_need_a_backend(monkeypatch) -> None:
     from scripts import spec_oracle as oracle
 
     assert MODELS["TimeSensor"].requires == ()
-    with pytest.raises(SystemExit, match="no selected model requires physics"):
-        oracle.families(oracle_args(requires="physics"))
-    monkeypatch.setattr(MODELS["TimeSensor"], "requires", ("physics",))
-    behaviour, pixel, geometry = oracle.families(oracle_args(requires="physics"))
+    with pytest.raises(SystemExit, match="no selected model requires scriptEngine"):
+        oracle.families(oracle_args(requires="scriptEngine"))
+    monkeypatch.setattr(MODELS["TimeSensor"], "requires", ("scriptEngine",))
+    behaviour, pixel, geometry = oracle.families(oracle_args(requires="scriptEngine"))
     assert list(behaviour) == ["TimeSensor"] and pixel == {} and geometry == {}
+    behaviour, _, _ = oracle.families(oracle_args(requires="physics"))
+    assert behaviour and all("physics" in cls.requires for cls in behaviour.values())
     behaviour, _, geometry = oracle.families(oracle_args())
     assert geometry, "without --requires the geometry models run with the runner"
     assert len(behaviour) == len(MODELS), "without --requires every model is selected"
@@ -939,3 +945,100 @@ def test_geo_value_is_local_to_the_geo_origin_25_2_5() -> None:
     assert local.want.values == (tuple(xm.f32(g - o) for g, o in zip(gc, origin)),)
     assert local.want.accepts("SFVec3f", tuple(c + 1e-4 for c in local.want.values[0]))
     assert not local.want.accepts("SFVec3f", tuple(c + 0.5 for c in local.want.values[0]))
+
+
+def test_a_navigation_model_installs_navigation() -> None:
+    clock = fw.Clock(8, 0.0, 4)
+    m = instance(navigation.FlyNavigation)
+    assert "navigation" in fw.scenario_text(clock, [("N", m, m.sends)]).splitlines()
+    plain = instance(navigation.LodLevels)
+    assert "navigation" not in fw.scenario_text(clock, [("N", plain, plain.sends)]).splitlines()
+
+
+def test_fly_travel_and_type_list_23_4_4() -> None:
+    assert navigation.first_type(["fly", "HOVER_x", "NONE", "FLY"]) == "NONE"
+    assert navigation.first_type(["any"]) == "ANY"
+    m = instance(navigation.FlyNavigation)
+    m.types, m.speed, m.scale = ["FLY"], 2.0, 2.0
+    m.translation, m.rotation = (0.0, 0.0, 0.0), (0.0, 1.0, 0.0, 0.0)
+    m.position, m.orientation = (0.0, 0.0, 5.0), (0.0, 0.0, 1.0, 0.0)
+    p = m.predict([fw.act(2, "nav-move 1 0 0"), fw.act(4, "nav-move 0 0 0")])
+    moves = {k: o.want.values[0] for k, outs in p.events.items() for o in outs
+             if k and o.field == "P.position_changed" and o.presence == fw.MUST}
+    # 2 m/s, scaled by 2, for 1/16 s a tick: a quarter metre at ticks 2 and 3.
+    assert moves == {2: pytest.approx((0.0, 0.0, 9.75)), 3: pytest.approx((0.0, 0.0, 9.5))}
+
+
+def test_collision_contact_tick_and_scaled_radius_23_4_2() -> None:
+    m = instance(navigation.CollisionEvents)
+    m.variant, m.speed, m.radius, m.scale = "hit", 2.0, 0.5, 2.0
+    m.release = 12
+    # 2 m/s scaled by 2 is a quarter metre a tick at 16 fps; the radius is 1 m.
+    m.face = 1.0 + 2.5 * 0.25
+    p = m.predict(m.sends)
+    times = {k: o.want.values[0] for k, outs in p.events.items() for o in outs
+             if o.field == "C.collideTime" and o.presence == fw.MUST}
+    # Held from tick 2, the face is 1.625 ahead: 1.375 after one step, 1.125
+    # after two, 0.875 after three, so the third step (tick 4) comes within 1.
+    assert times == {4: CLOCK.time(4)}
+    m.variant, m.face = "load", 0.5      # inside the 1 m radius at load
+    p = m.predict(m.sends)
+    assert [k for k, outs in p.events.items() for o in outs
+            if o.field == "C.collideTime" and o.presence == fw.MUST] == [0]
+
+
+def test_switch_traverses_only_its_choice_10_4_3() -> None:
+    m = instance(grouping.SwitchChoice)
+    m.choice, m.offset = 1, (0.0, 0.0, 0.0)
+    at = {j: m.ray((grouping.SPACING * j, 0.0, 10.0)) for j in range(3)}
+    empty = m.ray(grouping.EMPTY)
+    sends = [fw.act(2, at[1]), fw.act(3, empty), fw.Send(3, "S.whichChoice", "SFInt32", "3"),
+             fw.act(4, at[1]), fw.act(5, empty), fw.Send(5, "B.set_boolean", "SFBool", "true")]
+    p = m.predict(sends)
+    over = {(k, o.field): o.want.values for k, outs in p.events.items() for o in outs
+            if o.field.endswith("isOver") and o.presence == fw.MUST}
+    # Over the chosen box, then off it; whichChoice 3 is past the last child.
+    assert over == {(2, "T1.isOver"): (True,), (3, "T1.isOver"): (False,)}
+    assert [o.want.values for o in p.events[3] if o.field == "S.whichChoice"] == [(3,)]
+    assert [o.want.values for o in p.events[5] if o.field == "B.toggle"] == [(True,)]
+
+
+def test_linear_transition_from_the_bind_23_4_4() -> None:
+    assert navigation.transition_of(["SLIDE_x", "teleport", "TELEPORT"]) == "TELEPORT"
+    assert navigation.transition_of([]) == "LINEAR"
+    m = instance(navigation.ViewpointTransition)
+    m.types, m.duration, m.jump = ["LINEAR"], 0.25, True
+    m.a_pos, m.a_yaw, m.t_pos, m.t_yaw = (0.0, 0.0, 10.0), 0.0, (0.0, 0.0, 0.0), 0.0
+    m.b_pos, m.b_yaw = (8.0, 0.0, 10.0), 0.0
+    p = m.predict([fw.Send(2, "B.set_bind", "SFBool", "true")])
+    moves = {k: o.want.values[0] for k, outs in p.events.items() for o in outs
+             if k and o.field == "P.position_changed" and o.presence == fw.MUST}
+    # A quarter second at 16 fps is four ticks: 2 m a tick from the bind at tick 2.
+    assert moves == {k: pytest.approx((2.0 * (k - 2), 0.0, 10.0)) for k in (3, 4, 5, 6)}
+    done = [k for k, outs in p.events.items() for o in outs
+            if o.field == "N.transitionComplete" and o.presence == fw.MUST]
+    assert done == [6]
+
+
+def test_billboard_turns_local_x_with_its_z_23_4_1() -> None:
+    # About +Y, a viewer on +X turns local Z to +X, so local X goes to -Z.
+    assert grouping.billboard_x((0.0, 1.0, 0.0), (5.0, 2.0, 0.0), (0.0, 1.0, 0.0)) == \
+        pytest.approx((0.0, 0.0, -1.0))
+    # About +X, local X stays put whatever the viewer.
+    assert grouping.billboard_x((1.0, 0.0, 0.0), (1.0, 5.0, 0.0), (0.0, 1.0, 0.0)) == \
+        pytest.approx((1.0, 0.0, 0.0))
+    # 0 0 0: Z at the viewer, Y the viewer's up; a viewer on +X gives X = -Z.
+    assert grouping.billboard_x((0.0, 0.0, 0.0), (5.0, 0.0, 0.0), (0.0, 1.0, 0.0)) == \
+        pytest.approx((0.0, 0.0, -1.0))
+
+
+def test_a_model_skips_a_runner_built_without_its_backend() -> None:
+    class NeedsPhysics(Probe):
+        requires = ("physics",)
+
+    fw.check_backends(NeedsPhysics, {"physics": True})
+    fw.check_backends(Probe, {})
+    with pytest.raises(fw.Skipped, match="without physics"):
+        fw.check_backends(NeedsPhysics, {"physics": False})
+    with pytest.raises(fw.Skipped, match="without physics"):
+        fw.check_backends(NeedsPhysics, {})

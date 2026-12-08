@@ -553,3 +553,48 @@ TEST_CASE("Physics session: RigidBodyCollection.enabled pauses and resumes the m
   ticks(*late, 31, 120);
   CHECK(body(*late, "Ball").getPosition().y == doctest::Approx(0.6).epsilon(0.03));
 }
+
+TEST_CASE("Physics session: a fixed body ignores a velocity write") {
+  for (const int path : {0, 1, 2}) {
+    CAPTURE(path); // authored fixed; made fixed; made fixed while disabled, then enabled
+    auto s = session("<RigidBodyCollection gravity='0 0 0'>" +
+                         box("B", "0 0 0", path == 0 ? "fixed='true'" : path == 2 ? "enabled='false'" : "") +
+                         "</RigidBodyCollection>",
+                     {sdk::makeJoltBackend()});
+    auto *b = s->scene().resolve("B").get();
+    double t = 0;
+    s->tick(t);
+    if (path > 0) {
+      REQUIRE(s->context().writeField(b, "fixed", true) == FieldWriteResult::Ok);
+      s->tick(t += 1.0 / 60);
+    }
+    if (path == 2) {
+      REQUIRE(s->context().writeField(b, "enabled", true) == FieldWriteResult::Ok);
+      s->tick(t += 1.0 / 60);
+    }
+    // A pose write moves it there kinematically; the velocity write after it moves nothing.
+    REQUIRE(s->context().writeField(b, "position", SFVec3f{0, 1, 0}) == FieldWriteResult::Ok);
+    s->tick(t += 1.0 / 60);
+    REQUIRE(s->context().writeField(b, "linearVelocity", SFVec3f{1, 0, 0}) == FieldWriteResult::Ok);
+    REQUIRE(s->context().writeField(b, "angularVelocity", SFVec3f{0, 1, 0}) == FieldWriteResult::Ok);
+    for (int i = 0; i < 30; ++i) s->tick(t += 1.0 / 60);
+    const auto state = s->physics()->bodyState(body(*s, "B"));
+    CHECK(state->position.x == doctest::Approx(0.0));
+    CHECK(state->position.y == doctest::Approx(1.0));
+    CHECK(state->orientation.angle == doctest::Approx(0.0));
+    // The step reports the velocity the body has.
+    CHECK(body(*s, "B").getLinearVelocity().x == doctest::Approx(0.0));
+  }
+}
+
+TEST_CASE("Physics session: a fast spin keeps its speed") {
+  // Jolt's default cap is a quarter turn per 60 Hz step (about 47 rad/s).
+  auto s = session("<RigidBodyCollection gravity='0 0 0'>" +
+                       box("B", "0 0 0", "angularVelocity='0 100 0'") + "</RigidBodyCollection>",
+                   {sdk::makeJoltBackend()});
+  double t = 0;
+  s->tick(t);
+  for (int i = 0; i < 10; ++i) s->tick(t += 1.0 / 60);
+  CHECK(s->physics()->bodyState(body(*s, "B"))->angularVelocity.y ==
+        doctest::Approx(100.0).epsilon(0.01));
+}

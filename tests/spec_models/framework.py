@@ -42,6 +42,8 @@ def sf_of(ftype: str) -> str:
 
 def encode(ftype: str, value) -> str:
     """A value in XML attribute syntax."""
+    if ftype == "MFString":
+        return " ".join('"' + v.replace("\\", "\\\\").replace('"', '\\"') + '"' for v in value)
     if ftype == "SFString":
         return str(value)
     if ftype.startswith("MF"):
@@ -273,6 +275,9 @@ class Model:
     # True when the inputs act on the whole scene (pointer, viewer, keys), so
     # that each case runs in a scene of its own.
     solo = False
+    # True to install the runner's SDK navigation (scenario line "navigation");
+    # such a model is solo, since navigation moves the one viewer.
+    navigation = False
 
     def __init__(self, rng: random.Random, clock: Clock):
         self.clock = clock
@@ -316,6 +321,8 @@ def scene_text(cases: list[tuple[str, Model]]) -> str:
 
 def scenario_text(clock: Clock, cases: list[tuple[str, Model, list[Send]]]) -> str:
     lines = [f"fps {clock.fps}", f"ticks {clock.ticks}", f"t0 {xm.fmt64(clock.t0)}"]
+    if any(model.navigation for _, model, _ in cases):
+        lines.append("navigation")
     for name, model, _ in cases:
         for fname in sorted(set(model.outputs) | set(model.stored)):
             lines.append(f"watch {address(name, fname)}")
@@ -703,13 +710,25 @@ def run_scenes(runner: str, clock: Clock, cases: list[tuple[str, Model, list[Sen
     if not model_cls.solo:
         scene = scene_text([(n, m) for n, m, _ in cases])
         result = run_runner(runner, scene, scenario_text(clock, cases), workdir, stem)
+        check_backends(model_cls, result)
         return [result] * len(cases)
     # One runner process per case; they are independent, so run them side by side.
     with ThreadPoolExecutor(max_workers=min(8, os.cpu_count() or 1)) as pool:
-        return list(pool.map(
+        results = list(pool.map(
             lambda job: run_runner(runner, scene_text([(job[1][0], job[1][1])]),
                                    scenario_text(clock, [job[1]]), workdir, f"{stem}-{job[0]}"),
             enumerate(cases)))
+    for result in results:
+        check_backends(model_cls, result)
+    return results
+
+
+def check_backends(model_cls: type[Model], result: dict) -> None:
+    """Raise Skipped when the runner reports it was built without a backend
+    the model requires (its result names each: "physics", "scriptEngine")."""
+    missing = [b for b in model_cls.requires if not result.get(b, False)]
+    if missing:
+        raise Skipped(f"the runner was built without {' or '.join(missing)}")
 
 
 def run_seed(runner: str, model_cls: type[Model], seed: int, batch: int, workdir: Path
