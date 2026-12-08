@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<X3D profile="Immersive" version="4.0">
+  <head>
+    <meta name="description" content="A ProximitySensor that the viewer enters without crossing a face (enabled after the viewer walked in, or its box moved onto a still viewer) reports the current time as enterTime and both pose outputs."/>
+  </head>
+  <Scene>
+    <Viewpoint position="0 0 0"/>
+    <NavigationInfo type='"NONE"'/>
+    <ProximitySensor DEF="Room" center="0 0 -5" size="2 2 2"/>
+    <Transform translation="1 0 0">
+      <ProximitySensor DEF="Zone" center="-1 0 -5" size="4 4 4"/>
+    </Transform>
+  </Scene>
+</X3D>

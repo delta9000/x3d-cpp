@@ -94,9 +94,10 @@ View-matrix and camera-space API (called by extract, navigation, picking):
 
 ```cpp
 Mat4    viewMatrix()              const; // world->camera; effective = worldOf·pose·offset·head
-SFVec3f cameraWorldPosition()    const; // camera-to-world origin
+Mat4    cameraPose()              const; // camera->world, built directly; viewMatrix() is its inverse
+SFVec3f cameraWorldPosition()    const; // cameraPose() origin
 SFVec3f cameraWorldUp()          const; // +Y of the camera frame in world space
-Mat4    viewMatrix(const X3DNode *layer) const; // that layer's camera; also cameraWorldPosition/Up(layer)
+Mat4    viewMatrix(const X3DNode *layer) const; // that layer's camera; also cameraPose/cameraWorldPosition/Up(layer)
 CameraDesc cameraOf(const X3DNode *layer) const; // view matrix, fieldOfView or ortho extents, and clip
                                                  // planes: nearDistance/farDistance (§23.3.1), else the
                                                  // NavigationInfo avatarSize[0]/2 and visibilityLimit (§23.4.4)
@@ -111,6 +112,7 @@ The `viewMatrix()` formula is:
 
 ```
 cam = worldOf(vp) · T(position) · R(orientation) · offset.local · T(head.position) · R(head.orientation)
+cameraPose = cam
 viewMatrix = cam⁻¹
 ```
 
