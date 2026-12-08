@@ -13,4 +13,4 @@ Levels 1 · profiles: Immersive, Full. Status columns are explained in the [node
 
 | Node | Level | Support | Extract | Behaves | Scenes | Fields in scenes | Open findings |
 |---|---|---|---|---|---|---|---|
-| [Script](Script.md) | 1 | ◑ | — | ◑ | 12 | 1/10 | SCRIPT-NODE-FIELD-ELEMENT-WRITE |
+| [Script](Script.md) | 1 | ◑ | — | ◑ | 13 | 1/10 | SCRIPT-NODE-FIELD-ELEMENT-WRITE |

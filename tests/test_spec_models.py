@@ -13,6 +13,7 @@ from scripts import scene_suite as suite
 from tests import spec_models
 from tests.spec_models import (
     binding,
+    cascade,
     envsensors,
     event_utilities,
     interpolation,
@@ -61,14 +62,20 @@ def model_field(cls: type[fw.Model], node_fields, fname: str) -> tuple[str, str]
     """A model's field name, "field" on its root element or "Sub.field" on a part."""
     sub, _, bare = fname.rpartition(".")
     node = cls.parts[sub] if sub else (cls.root or cls.node)
-    return field_of(node_fields[node], bare)
+    declared = getattr(cls, "script_fields", {}).get(sub, {})   # a Script's author fields
+    return field_of({**node_fields[node], **declared}, bare)
+
+
+# A model of the event model itself tests a statement, not a node.
+STATEMENTS = {"ROUTE"}
 
 
 @pytest.mark.parametrize("name", sorted(MODELS))
 def test_model_names_real_fields_and_clauses(name: str, node_fields) -> None:
     cls = MODELS[name]
-    for node in {cls.node, cls.root or cls.node, *cls.parts.values()}:
+    for node in {cls.node, cls.root or cls.node, *cls.parts.values()} - STATEMENTS:
         assert node in node_fields, f"{name}: no node {node}"
+    assert cls.root or cls.node not in STATEMENTS, f"{name}: a statement model needs a root node"
     for fname, ftype in {**cls.outputs, **cls.stored}.items():
         found = model_field(cls, node_fields, fname)
         assert found, f"{name}: no field {fname}"
@@ -798,3 +805,49 @@ def test_viewpoint_navigation_info_follows_its_viewpoint_23_3_1() -> None:
     assert got[(5, "N0.isBound")] == ((True,), "pop")
     assert got[(8, "N0.isBound")] == ((False,), "unbind")
     assert (8, "N1.isBound") not in got
+
+
+def _cascade(routes: list[tuple[str, str, str, str]]) -> cascade.EventCascade:
+    m = instance(cascade.EventCascade)
+    m.init = {"T0": False, "T1": False, "I0": 3, "I1": 0}
+    m.routes = [cascade.Route(s, o, d, i, o, i) for s, o, d, i in routes]
+    m.leaving = m._from()
+    return m
+
+
+def _outs(p: fw.Prediction, tick: int) -> dict[str, list[tuple]]:
+    got: dict[str, list[tuple]] = {}
+    for o in p.events.get(tick, []):
+        got.setdefault(o.field, []).append((o.presence, o.want.values, o.rule))
+    return got
+
+
+def test_cascade_loop_sends_each_event_once_4_4_8_4() -> None:
+    m = _cascade([("F0", "inputNegate", "F1", "set_boolean"),
+                  ("F1", "inputNegate", "F0", "set_boolean")])
+    got = _outs(m.predict([fw.Send(1, "F0.set_boolean", "SFBool", True)]), 1)
+    assert got["F0.inputTrue"] == [(fw.MUST, (True,), "filter"), (fw.NEVER, (), "loop")]
+    assert got["F0.inputNegate"] == [(fw.MUST, (False,), "filter"), (fw.NEVER, (), "loop")]
+    assert got["F1.inputFalse"] == [(fw.MUST, (False,), "route")]
+    assert got["F1.inputNegate"] == [(fw.MUST, (True,), "route")]
+    assert got["F1.inputTrue"] == [(fw.NEVER, (), "filter")]
+
+
+def test_cascade_fan_in_processes_both_events_4_4_8_5() -> None:
+    m = _cascade([("F0", "inputTrue", "F1", "set_boolean"),
+                  ("F0", "inputNegate", "F1", "set_boolean")])
+    p = m.predict([fw.Send(2, "F0.set_boolean", "SFBool", True)])
+    got = _outs(p, 2)
+    assert got["F1.inputTrue"][0][:2] == (fw.MUST, (True,))
+    assert got["F1.inputFalse"][0][:2] == (fw.MUST, (False,))
+    # One inputNegate, with the value of whichever event came first or last.
+    assert got["F1.inputNegate"] == [(fw.MUST, (False, True), "once"), (fw.NEVER, (), "once")]
+    assert any("fan-in" in o.also for o in p.events[2] if o.field == "F1.inputFalse")
+
+
+def test_cascade_redundant_route_is_ignored_4_4_8_2() -> None:
+    m = _cascade([("F0", "inputTrue", "T0", "set_boolean"),
+                  ("F0", "inputTrue", "T0", "set_boolean")])
+    p = m.predict([fw.Send(0, "F0.set_boolean", "SFBool", True)])
+    assert _outs(p, 0)["T0.toggle"] == [(fw.MUST, (True,), "route")]
+    assert p.stored[0]["T0.toggle"] == (fw.exact(True), "redundant")

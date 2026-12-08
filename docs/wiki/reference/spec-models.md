@@ -45,6 +45,8 @@ per-corner values a host receives for one geometry node.
 | `tests/spec_models/keys.py` | Clause 21 models |
 | `tests/spec_models/envsensors.py` | Clause 22 models |
 | `tests/spec_models/binding.py` | Binding stack models, §7.2.2 |
+| `tests/spec_models/cascade.py` | The event model, §4.4.8: routes, fan-in, fan-out, loops |
+| `tests/spec_models/scripting.py` | The Script model, clause 29 |
 | `scripts/spec_oracle.py` | The commands below |
 | `tests/test_spec_models.py`, `tests/test_spec_geometry.py` | Checks of the models and the comparison that need no build |
 | `tests/test_spec_pixel_models.py` | The same for pixel models, with clause values worked out by hand |
@@ -249,6 +251,8 @@ Transform of their own.
 | `nurbs.py` | NurbsPositionInterpolator, NurbsOrientationInterpolator, NurbsSurfaceInterpolator | §27.2.3, §27.3.2, §27.4.5, §27.4.7, §27.4.9 |
 | `rendering.py` | TriangleSet, IndexedTriangleSet, TriangleFanSet, TriangleStripSet, IndexedTriangleFanSet, IndexedTriangleStripSet | §11.2.3, §11.3.2, §11.4.7 to §11.4.9, §11.4.13 to §11.4.15, §13.3.6 |
 | `binding.py` | Viewpoint, OrthoViewpoint, GeoViewpoint and a viewpoint's `navigationInfo`; NavigationInfo; Background and TextureBackground; Fog: `set_bind`, `isBound`, `bindTime` | §7.2.2, §23.3.1, §24.2.1 |
+| `cascade.py` | EventCascade: random ROUTE networks, loops and repeated routes among BooleanFilter, BooleanToggle, BooleanTrigger, IntegerTrigger and TimeTrigger nodes; every order a cascade allows | §4.4.8.2 to §4.4.8.5 |
+| `scripting.py` | ScriptEvents: an ECMAScript Script's initialize(), prepareEvents(), input functions, eventsProcessed() and directOutput set and read on an IntegerTrigger | §29.2.3 to §29.2.6, §29.2.9 |
 
 ### Readings
 
@@ -296,6 +300,11 @@ Transform of their own.
 | Binding stacks | `bind-time-pushed`, `no-bind-time`, `bind-time-other` | A node pushed down from the top is unbound and sends `bindTime`; one removed from below the top sends none; Background, Fog and NavigationInfo send `bindTime` as viewpoints do (finding `BIND-TIME-EVERY-TRANSITION`) |
 | BackgroundBinding | `shared-stack` | Background and TextureBackground share one stack (finding `BIND-BACKGROUND-SHARED-STACK`) |
 | ViewpointBinding | `vp-nav-pushed` | A viewpoint pushed down passes `set_bind` FALSE to its `navigationInfo` (finding `BIND-NAVINFO-PUSHED-DOWN`) |
+| EventCascade | `fan-in` | Every event that reaches an input field in a timestamp is processed, a later one as well as the first |
+| EventCascade | `redundant-alias` | Routes naming an inputOutput field once by its plain name and once by its `set_` or `_changed` name repeat one path |
+| ScriptEvents | `init-direct` | What initialize() sends to another node is processed before the first frame |
+| ScriptEvents | `ep-each` | eventsProcessed() runs once after the events each cascade brings the script, and not otherwise |
+| ScriptEvents | `prepare` | prepareEvents() runs once in every timestamp, from the first frame on |
 
 ### Not modelled
 
@@ -324,6 +333,8 @@ Transform of their own.
 | NurbsSurfaceInterpolator | `normal_changed` on a C0 knot line or where dS/du x dS/dv vanishes; `uDimension` x `vDimension` other than the number of control points |
 | Triangle sets | Counts below 3, more vertices than the coordinates hold, indices out of range; fewer colours, normals or texture coordinates than coordinates; an authored normal facing against the triangle's front side; normals from a Normal node with `normalPerVertex` FALSE; attributes of a degenerate triangle and generated normals at a vertex one shares; which of two triangles with the same corners carries which attributes |
 | Binding stacks | Two inputs in one tick whose orders give different events; whether a node removed from the scene graph, which the host still references, stays in its stack; `bindTime` at load; layers, Inline and PROTO candidates for the first bind |
+| EventCascade | The value of an event whose orders differ (open, `order`); whether an input that comes after its node's outputs have sent their events changes the node's state (open, `drop-state`: the runtime's BooleanToggle flips and shows the new value, its ROUTEs keep the first); type-mismatched routes; routes added or deleted at run time; PROTO interface fields |
+| ScriptEvents | `mustEvaluate` FALSE; Script outputs routed back into the script; shutdown(); `url` changes; Java scripts; two inputs whose orders give different values (open) |
 
 ## Limits
 

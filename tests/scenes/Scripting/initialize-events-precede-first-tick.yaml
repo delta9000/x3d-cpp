@@ -1,0 +1,25 @@
+title: Events initialize() sends come before the first tick's events
+component: Scripting
+spec: ["§29.2.3 initialize() and shutdown()", "§29.2.6 Scripts with direct outputs", "§4.4.8.3 Execution model"]
+covers: [Script, IntegerTrigger]
+requires: [script]
+run: {fps: 10, duration: 0.3}
+inputs:
+  - {at: 0, send: Key.set_integerKey, value: 3}
+expect:
+  - event: Key.triggerValue
+    at: 0
+    equals: 3
+    why: "§29.2.3: initialize()'s set_integerKey 4 has a timestamp less than any other event, so the key sent at the first tick is the only cause of triggerValue in that timestamp; §30.4.6: setting integerKey sends triggerValue with that value"
+  - field: Key.triggerValue
+    during: [0, 0.3]
+    equals: 3
+    why: "§30.4.6: triggerValue follows the last key set; nothing sets one after the first tick"
+  - field: Key.integerKey
+    during: [0, 0.3]
+    equals: 3
+    why: "§30.4.6: the key sent at the first tick replaces the 4 initialize() set"
+  - field: Boot.started
+    during: [0, 0.3]
+    equals: true
+    why: "§29.2.3: initialize() runs before any event is processed and before the world is presented"

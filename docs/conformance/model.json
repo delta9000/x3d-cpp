@@ -2318,7 +2318,8 @@
           "field_count": 4,
           "field_scenes": {
             "integerKey": [
-              "EventUtilities/trigger-selects-which-child"
+              "EventUtilities/trigger-selects-which-child",
+              "Scripting/initialize-events-precede-first-tick"
             ],
             "set_boolean": [
               "EventUtilities/integer-sequencer",
@@ -2326,7 +2327,8 @@
             ],
             "triggerValue": [
               "EventUtilities/integer-sequencer",
-              "EventUtilities/trigger-selects-which-child"
+              "EventUtilities/trigger-selects-which-child",
+              "Scripting/initialize-events-precede-first-tick"
             ]
           },
           "findings": [
@@ -2358,7 +2360,8 @@
           ],
           "scenes": [
             "EventUtilities/integer-sequencer",
-            "EventUtilities/trigger-selects-which-child"
+            "EventUtilities/trigger-selects-which-child",
+            "Scripting/initialize-events-precede-first-tick"
           ],
           "support": "no-known-gaps"
         },
@@ -11169,6 +11172,7 @@
         "SCRIPT-EVENTSPROCESSED-CHAIN",
         "SCRIPT-FIELD-TYPE-OBJECTS",
         "SCRIPT-HOSTILE-VALUE-ABORT",
+        "SCRIPT-INIT-OWN-CASCADE",
         "SCRIPT-INPUTOUTPUT-HANDLER",
         "SCRIPT-NODE-DEFAULT-CODECS",
         "SCRIPT-NODE-DEFAULT-CODECS-READ",
@@ -11194,7 +11198,7 @@
         {
           "behaves": "partial",
           "behavioral": true,
-          "clause": "ISO/IEC 19775-1 \u00a74.4.3, \u00a710.2.1; ISO/IEC 19775-1 \u00a729.2.3; ISO/IEC 19775-1 \u00a729.2.6, \u00a731.2.4; 29.2.5; 29.2.3; 29.2.4; 29.3.1; 29.2.2, 19777-1; 29.2.6, 4.4.8.3; ISO/IEC 14772-1 \u00a76 and Annex A; ISO 19776-1 (CDATA); 19775-1 29; 29.2.8; 9.2.1; 29.2; 4.4.8.3; 29.2.4 (ECMAScript binding 19777-1); 4.4.2.2, 4.4.8.2; ISO/IEC 19775-2 (SAI addRoute: INVALID_NODE / INVALID_FIELD); 19775-1 4.4.2.2, 4.3.7; 29.2.4 (ECMAScript binding 19777-1: SFNode is a node reference); 31.2.2; 31.2.4; Annex I; F.5 Table F.3 (Script); 29.2.8; 29.4.1; ISO/IEC 19777-2; 29.2.8; B.6 Table B.4; F.6 Table F.4; 9.2.1; 4.4.4; 9.2; 29.2 (native ownership and host integration); ISO/IEC 19776-5 5.1.3, 5.2, 5.6, 5.15, Annex A; ISO/IEC 19776-2 A.3; ISO/IEC 19776-2 5.1.2, 5.7; ISO/IEC 19776-2 5.13, A.3; ISO/IEC 19776-5 5.13, Annex A; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8; ISO/IEC 19775-1, 29.4.1; ISO/IEC 19776-1, 4.3.7; ISO/IEC 19776-2, A.3; ISO/IEC 19775-1, 5.3.7, 5.3.9-5.3.12; ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10; 29.2.4; ISO/IEC 19777-1 clause 7 (field objects); 29.2.4; ISO/IEC 19777-1 clause 6 (Browser object); ISO/IEC 19775-2 6.3; 29.2.6, 29.4.1; ISO/IEC 19777-1 clause 7 (SFNode object); 29.2.4; ISO/IEC 19777-1 4.3.5.3; 29.2.2; ISO/IEC 19777-1 4.3.5.2.1, 4.3.5.4; 4.4.3, 4.4.8.2; 29.2.6; 29.2.2; 29.2.2; 29.2.3; 29.2.6; 4.4.3; 4.4.2.2; 29.2.6; 19777-1 4.3.5; 29.2.6; 29.2.2; 29.2.3; 29.2.6; 19777-1 7.3.4; 19777-1 7.4.4; 29.2.6; 19777-1 7.2.4; 19777-1 7.3.3; 19777-1 7.4.4",
+          "clause": "ISO/IEC 19775-1 \u00a74.4.3, \u00a710.2.1; ISO/IEC 19775-1 \u00a729.2.3; ISO/IEC 19775-1 \u00a729.2.6, \u00a731.2.4; 29.2.5; 29.2.3; 29.2.4; 29.3.1; 29.2.2, 19777-1; 29.2.6, 4.4.8.3; ISO/IEC 14772-1 \u00a76 and Annex A; ISO 19776-1 (CDATA); 19775-1 29; 29.2.8; 9.2.1; 29.2; 4.4.8.3; 29.2.4 (ECMAScript binding 19777-1); 4.4.2.2, 4.4.8.2; ISO/IEC 19775-2 (SAI addRoute: INVALID_NODE / INVALID_FIELD); 19775-1 4.4.2.2, 4.3.7; 29.2.4 (ECMAScript binding 19777-1: SFNode is a node reference); 31.2.2; 31.2.4; Annex I; F.5 Table F.3 (Script); 29.2.8; 29.4.1; ISO/IEC 19777-2; 29.2.8; B.6 Table B.4; F.6 Table F.4; 9.2.1; 4.4.4; 9.2; 29.2 (native ownership and host integration); ISO/IEC 19776-5 5.1.3, 5.2, 5.6, 5.15, Annex A; ISO/IEC 19776-2 A.3; ISO/IEC 19776-2 5.1.2, 5.7; ISO/IEC 19776-2 5.13, A.3; ISO/IEC 19776-5 5.13, Annex A; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8; ISO/IEC 19775-1, 29.4.1; ISO/IEC 19776-1, 4.3.7; ISO/IEC 19776-2, A.3; ISO/IEC 19775-1, 5.3.7, 5.3.9-5.3.12; ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10; 29.2.4; ISO/IEC 19777-1 clause 7 (field objects); 29.2.4; ISO/IEC 19777-1 clause 6 (Browser object); ISO/IEC 19775-2 6.3; 29.2.6, 29.4.1; ISO/IEC 19777-1 clause 7 (SFNode object); 29.2.4; ISO/IEC 19777-1 4.3.5.3; 29.2.2; ISO/IEC 19777-1 4.3.5.2.1, 4.3.5.4; 4.4.3, 4.4.8.2; 29.2.6; 29.2.2; 29.2.2; 29.2.3; 29.2.6; 4.4.3; 4.4.2.2; 29.2.6; 19777-1 4.3.5; 29.2.6; 29.2.2; 29.2.3; 29.2.6; 19777-1 7.3.4; 19777-1 7.4.4; 29.2.6; 19777-1 7.2.4; 19777-1 7.3.3; 19777-1 7.4.4; 29.2.3; 4.4.8.3",
           "exists": true,
           "extracts": "n/a",
           "field_count": 10,
@@ -11242,6 +11246,7 @@
             "SCRIPT-EVENTSPROCESSED-CHAIN",
             "SCRIPT-FIELD-TYPE-OBJECTS",
             "SCRIPT-HOSTILE-VALUE-ABORT",
+            "SCRIPT-INIT-OWN-CASCADE",
             "SCRIPT-INPUTOUTPUT-HANDLER",
             "SCRIPT-NODE-DEFAULT-CODECS",
             "SCRIPT-NODE-DEFAULT-CODECS-READ",
@@ -11275,6 +11280,7 @@
           "scenes": [
             "Scripting/direct-writes-commit-after-handler",
             "Scripting/first-url-wins",
+            "Scripting/initialize-events-precede-first-tick",
             "Scripting/inline-replacement-retires-old-program",
             "Scripting/missing-handlers-ignore-empty-and-false",
             "Scripting/partial-output-preserves-untouched-components",
@@ -22869,6 +22875,18 @@
       "severity": "low",
       "status": "closed",
       "summary": "A viewpoint pushed down from the top by another viewpoint is unbound, so its navigationInfo receives set_bind FALSE."
+    },
+    {
+      "clause": "29.2.3; 4.4.8.3",
+      "component": "Scripting",
+      "id": "SCRIPT-INIT-OWN-CASCADE",
+      "nodes": [
+        "Script"
+      ],
+      "note": "ScriptSystem::attachTo drains the cascade, and runs eventsProcessed for the Scripts it reached, once every Script has initialized, so those events land before the first tick. Found by the ScriptEvents spec model. Tests: browser_services_test.cpp initialize() events come before the first tick's; scene Scripting/initialize-events-precede-first-tick.",
+      "severity": "major",
+      "status": "fixed",
+      "summary": "Events initialize() sent were delivered in the first tick's cascade, sharing its timestamp: a first-tick event to a field initialize() had also written was dropped as a second event in one timestamp (an IntegerTrigger kept the triggerValue of initialize()'s key while its integerKey took the first tick's)."
     }
   ],
   "meta": {
@@ -23126,10 +23144,10 @@
     ]
   },
   "summary": {
-    "closed_count": 514,
+    "closed_count": 515,
     "component_count": 37,
     "deferred_count": 0,
-    "finding_count": 517,
+    "finding_count": 518,
     "inert_behavioral_nodes": [],
     "open_by_severity": {
       "major": 1,
