@@ -21,6 +21,7 @@
           "exists": true,
           "extracts": "n/a",
           "field_count": 9,
+          "field_models": {},
           "field_scenes": {
             "bboxSize": [
               "CADGeometry/cad-assembly"
@@ -69,6 +70,7 @@
           "exists": true,
           "extracts": "n/a",
           "field_count": 7,
+          "field_models": {},
           "field_scenes": {
             "bboxSize": [
               "CADGeometry/cad-face"
@@ -121,6 +123,7 @@
           "exists": true,
           "extracts": "n/a",
           "field_count": 9,
+          "field_models": {},
           "field_scenes": {
             "bboxCenter": [
               "CADGeometry/cad-layer"
@@ -170,6 +173,7 @@
           "exists": true,
           "extracts": "n/a",
           "field_count": 14,
+          "field_models": {},
           "field_scenes": {
             "center": [
               "CADGeometry/cad-part"
@@ -228,6 +232,7 @@
           "exists": true,
           "extracts": "yes",
           "field_count": 14,
+          "field_models": {},
           "field_scenes": {
             "coord": [
               "CADGeometry/shared-coordinates-update-both-representations"
@@ -273,6 +278,7 @@
           "exists": true,
           "extracts": "yes",
           "field_count": 12,
+          "field_models": {},
           "field_scenes": {
             "coord": [
               "CADGeometry/shared-coordinates-update-both-representations"
@@ -373,6 +379,11 @@
           "exists": true,
           "extracts": "n/a",
           "field_count": 4,
+          "field_models": {
+            "value": [
+              "MetadataBooleanValue"
+            ]
+          },
           "field_scenes": {
             "name": [
               "Core/metadata-boolean"
@@ -421,6 +432,11 @@
           "exists": true,
           "extracts": "n/a",
           "field_count": 4,
+          "field_models": {
+            "value": [
+              "MetadataDoubleValue"
+            ]
+          },
           "field_scenes": {
             "reference": [
               "Core/metadata-double"
@@ -466,6 +482,11 @@
           "exists": true,
           "extracts": "n/a",
           "field_count": 4,
+          "field_models": {
+            "value": [
+              "MetadataFloatValue"
+            ]
+          },
           "field_scenes": {
             "name": [
               "Core/metadata-float"
@@ -514,6 +535,11 @@
           "exists": true,
           "extracts": "n/a",
           "field_count": 4,
+          "field_models": {
+            "value": [
+              "MetadataIntegerValue"
+            ]
+          },
           "field_scenes": {
             "reference": [
               "Core/metadata-integer"
@@ -563,6 +589,7 @@
           "exists": true,
           "extracts": "n/a",
           "field_count": 4,
+          "field_models": {},
           "field_scenes": {
             "metadata": [
               "Core/world-metadata-routing"
@@ -616,6 +643,7 @@
           "exists": true,
           "extracts": "n/a",
           "field_count": 4,
+          "field_models": {},
           "field_scenes": {
             "name": [
               "Core/metadata-string"
@@ -668,6 +696,7 @@
           "exists": true,
           "extracts": "n/a",
           "field_count": 3,
+          "field_models": {},
           "field_scenes": {},
           "findings": [
             "AUD-PROTO-1",
@@ -718,6 +747,7 @@
           "exists": true,
           "extracts": "n/a",
           "field_count": 3,
+          "field_models": {},
           "field_scenes": {
             "info": [
               "Core/world-info",
@@ -805,6 +835,7 @@
           "exists": true,
           "extracts": "n/a",
           "field_count": 9,
+          "field_models": {},
           "field_scenes": {
             "backTexture": [
               "CubeMapTexturing/composed-cube-map-texture",
@@ -878,6 +909,7 @@
           "exists": true,
           "extracts": "n/a",
           "field_count": 5,
+          "field_models": {},
           "field_scenes": {
             "description": [
               "CubeMapTexturing/generated-cube-map-texture"
@@ -924,6 +956,7 @@
           "exists": true,
           "extracts": "n/a",
           "field_count": 7,
+          "field_models": {},
           "field_scenes": {
             "autoRefresh": [
               "CubeMapTexturing/image-cube-map-texture"
@@ -1002,6 +1035,7 @@
           "exists": true,
           "extracts": "n/a",
           "field_count": 8,
+          "field_models": {},
           "field_scenes": {
             "address": [
               "DIS/dis-entity-manager"
@@ -1046,6 +1080,7 @@
           "exists": true,
           "extracts": "n/a",
           "field_count": 13,
+          "field_models": {},
           "field_scenes": {
             "category": [
               "DIS/dis-entity-type-mapping"
@@ -1109,6 +1144,7 @@
           "exists": true,
           "extracts": "n/a",
           "field_count": 94,
+          "field_models": {},
           "field_scenes": {
             "addChildren": [
               "DIS/removing-absent-children"
@@ -1210,6 +1246,7 @@
           "exists": true,
           "extracts": "n/a",
           "field_count": 34,
+          "field_models": {},
           "field_scenes": {
             "applicationID": [
               "DIS/unsigned-identifier-endpoints"
@@ -1273,6 +1310,7 @@
           "exists": true,
           "extracts": "n/a",
           "field_count": 34,
+          "field_models": {},
           "field_scenes": {
             "isNetworkReader": [
               "DIS/signal-pdu"
@@ -1326,6 +1364,7 @@
           "exists": true,
           "extracts": "n/a",
           "field_count": 50,
+          "field_models": {},
           "field_scenes": {
             "isNetworkReader": [
               "DIS/transmitter-pdu"
@@ -1409,6 +1448,20 @@
           "exists": true,
           "extracts": "n/a",
           "field_count": 15,
+          "field_models": {
+            "bindTime": [
+              "BackgroundBinding"
+            ],
+            "isBound": [
+              "BackgroundBinding"
+            ],
+            "set_bind": [
+              "BackgroundBinding"
+            ],
+            "skyColor": [
+              "LitFace"
+            ]
+          },
           "field_scenes": {
             "groundColor": [
               "EnvironmentalEffects/background"
@@ -1476,6 +1529,32 @@
           "exists": true,
           "extracts": "n/a",
           "field_count": 7,
+          "field_models": {
+            "bindTime": [
+              "FogBinding",
+              "LayerBinding",
+              "ViewpointBinding"
+            ],
+            "color": [
+              "LitFace"
+            ],
+            "fogType": [
+              "LitFace"
+            ],
+            "isBound": [
+              "FogBinding",
+              "LayerBinding",
+              "ViewpointBinding"
+            ],
+            "set_bind": [
+              "FogBinding",
+              "LayerBinding",
+              "ViewpointBinding"
+            ],
+            "visibilityRange": [
+              "LitFace"
+            ]
+          },
           "field_scenes": {
             "color": [
               "EnvironmentalEffects/fog"
@@ -1536,6 +1615,7 @@
           "exists": true,
           "extracts": "n/a",
           "field_count": 2,
+          "field_models": {},
           "field_scenes": {
             "depth": [
               "EnvironmentalEffects/fog-coordinate"
@@ -1570,6 +1650,7 @@
           "exists": true,
           "extracts": "n/a",
           "field_count": 5,
+          "field_models": {},
           "field_scenes": {
             "color": [
               "EnvironmentalEffects/local-fog"
@@ -1616,6 +1697,17 @@
           "exists": true,
           "extracts": "n/a",
           "field_count": 15,
+          "field_models": {
+            "bindTime": [
+              "BackgroundBinding"
+            ],
+            "isBound": [
+              "BackgroundBinding"
+            ],
+            "set_bind": [
+              "BackgroundBinding"
+            ]
+          },
           "field_scenes": {
             "groundColor": [
               "EnvironmentalEffects/texture-background"
@@ -1722,6 +1814,35 @@
           "exists": true,
           "extracts": "n/a",
           "field_count": 11,
+          "field_models": {
+            "center": [
+              "ProximitySensor"
+            ],
+            "centerOfRotation_changed": [
+              "ProximitySensor"
+            ],
+            "enabled": [
+              "ProximitySensor"
+            ],
+            "enterTime": [
+              "ProximitySensor"
+            ],
+            "exitTime": [
+              "ProximitySensor"
+            ],
+            "isActive": [
+              "ProximitySensor"
+            ],
+            "orientation_changed": [
+              "ProximitySensor"
+            ],
+            "position_changed": [
+              "ProximitySensor"
+            ],
+            "size": [
+              "ProximitySensor"
+            ]
+          },
           "field_scenes": {
             "center": [
               "EnvironmentalSensor/entering-without-motion-is-timed-now"
@@ -1837,6 +1958,35 @@
           "exists": true,
           "extracts": "n/a",
           "field_count": 11,
+          "field_models": {
+            "center": [
+              "TransformSensor"
+            ],
+            "enabled": [
+              "TransformSensor"
+            ],
+            "enterTime": [
+              "TransformSensor"
+            ],
+            "exitTime": [
+              "TransformSensor"
+            ],
+            "isActive": [
+              "TransformSensor"
+            ],
+            "orientation_changed": [
+              "TransformSensor"
+            ],
+            "position_changed": [
+              "TransformSensor"
+            ],
+            "size": [
+              "TransformSensor"
+            ],
+            "targetObject": [
+              "TransformSensor"
+            ]
+          },
           "field_scenes": {
             "enabled": [
               "EnvironmentalSensor/disabling-inside-reports-the-exit",
@@ -1914,6 +2064,26 @@
           "exists": true,
           "extracts": "n/a",
           "field_count": 8,
+          "field_models": {
+            "center": [
+              "VisibilitySensor"
+            ],
+            "enabled": [
+              "VisibilitySensor"
+            ],
+            "enterTime": [
+              "VisibilitySensor"
+            ],
+            "exitTime": [
+              "VisibilitySensor"
+            ],
+            "isActive": [
+              "VisibilitySensor"
+            ],
+            "size": [
+              "VisibilitySensor"
+            ]
+          },
           "field_scenes": {
             "enabled": [
               "EnvironmentalSensor/disabling-inside-reports-the-exit"
@@ -2019,6 +2189,20 @@
           "exists": true,
           "extracts": "n/a",
           "field_count": 5,
+          "field_models": {
+            "inputFalse": [
+              "BooleanFilter"
+            ],
+            "inputNegate": [
+              "BooleanFilter"
+            ],
+            "inputTrue": [
+              "BooleanFilter"
+            ],
+            "set_boolean": [
+              "BooleanFilter"
+            ]
+          },
           "field_scenes": {
             "inputFalse": [
               "EventUtilities/boolean-logic",
@@ -2078,6 +2262,26 @@
           "exists": true,
           "extracts": "n/a",
           "field_count": 7,
+          "field_models": {
+            "key": [
+              "BooleanSequencer"
+            ],
+            "keyValue": [
+              "BooleanSequencer"
+            ],
+            "next": [
+              "BooleanSequencer"
+            ],
+            "previous": [
+              "BooleanSequencer"
+            ],
+            "set_fraction": [
+              "BooleanSequencer"
+            ],
+            "value_changed": [
+              "BooleanSequencer"
+            ]
+          },
           "field_scenes": {
             "next": [
               "EventUtilities/boolean-sequencer"
@@ -2139,6 +2343,14 @@
           "exists": true,
           "extracts": "n/a",
           "field_count": 3,
+          "field_models": {
+            "set_boolean": [
+              "BooleanToggle"
+            ],
+            "toggle": [
+              "BooleanToggle"
+            ]
+          },
           "field_scenes": {
             "set_boolean": [
               "EventUtilities/boolean-logic",
@@ -2188,6 +2400,14 @@
           "exists": true,
           "extracts": "n/a",
           "field_count": 4,
+          "field_models": {
+            "set_triggerTime": [
+              "BooleanTrigger"
+            ],
+            "triggerTrue": [
+              "BooleanTrigger"
+            ]
+          },
           "field_scenes": {
             "set_triggerTime": [
               "EventUtilities/time-payload-does-not-schedule"
@@ -2237,6 +2457,26 @@
           "exists": true,
           "extracts": "n/a",
           "field_count": 7,
+          "field_models": {
+            "key": [
+              "IntegerSequencer"
+            ],
+            "keyValue": [
+              "IntegerSequencer"
+            ],
+            "next": [
+              "IntegerSequencer"
+            ],
+            "previous": [
+              "IntegerSequencer"
+            ],
+            "set_fraction": [
+              "IntegerSequencer"
+            ],
+            "value_changed": [
+              "IntegerSequencer"
+            ]
+          },
           "field_scenes": {
             "key": [
               "EventUtilities/single-entry-wrap-emits-again"
@@ -2317,6 +2557,17 @@
           "exists": true,
           "extracts": "n/a",
           "field_count": 4,
+          "field_models": {
+            "integerKey": [
+              "IntegerTrigger"
+            ],
+            "set_boolean": [
+              "IntegerTrigger"
+            ],
+            "triggerValue": [
+              "IntegerTrigger"
+            ]
+          },
           "field_scenes": {
             "integerKey": [
               "EventUtilities/trigger-selects-which-child",
@@ -2373,6 +2624,14 @@
           "exists": true,
           "extracts": "n/a",
           "field_count": 3,
+          "field_models": {
+            "set_boolean": [
+              "TimeTrigger"
+            ],
+            "triggerTime": [
+              "TimeTrigger"
+            ]
+          },
           "field_scenes": {
             "set_boolean": [
               "EnvironmentalSensor/visible-removal-and-reinsertion-timestamps",
@@ -2454,6 +2713,7 @@
           "exists": true,
           "extracts": "n/a",
           "field_count": 8,
+          "field_models": {},
           "field_scenes": {
             "isActive": [
               "Followers/color-chaser"
@@ -2505,6 +2765,7 @@
           "exists": true,
           "extracts": "n/a",
           "field_count": 10,
+          "field_models": {},
           "field_scenes": {
             "isActive": [
               "Followers/color-damper"
@@ -2557,6 +2818,7 @@
           "exists": true,
           "extracts": "n/a",
           "field_count": 8,
+          "field_models": {},
           "field_scenes": {
             "isActive": [
               "Followers/coordinate-chaser"
@@ -2610,6 +2872,7 @@
           "exists": true,
           "extracts": "n/a",
           "field_count": 10,
+          "field_models": {},
           "field_scenes": {
             "isActive": [
               "Followers/coordinate-damper"
@@ -2663,6 +2926,7 @@
           "exists": true,
           "extracts": "n/a",
           "field_count": 8,
+          "field_models": {},
           "field_scenes": {
             "isActive": [
               "Followers/orientation-chaser"
@@ -2714,6 +2978,7 @@
           "exists": true,
           "extracts": "n/a",
           "field_count": 10,
+          "field_models": {},
           "field_scenes": {
             "isActive": [
               "Followers/orientation-damper"
@@ -2766,6 +3031,7 @@
           "exists": true,
           "extracts": "n/a",
           "field_count": 8,
+          "field_models": {},
           "field_scenes": {
             "isActive": [
               "Followers/position-chaser"
@@ -2814,6 +3080,7 @@
           "exists": true,
           "extracts": "n/a",
           "field_count": 8,
+          "field_models": {},
           "field_scenes": {
             "isActive": [
               "Followers/position-chaser-2d"
@@ -2865,6 +3132,7 @@
           "exists": true,
           "extracts": "n/a",
           "field_count": 10,
+          "field_models": {},
           "field_scenes": {
             "isActive": [
               "Followers/hidden-autonomous-animation",
@@ -2920,6 +3188,7 @@
           "exists": true,
           "extracts": "n/a",
           "field_count": 10,
+          "field_models": {},
           "field_scenes": {
             "isActive": [
               "Followers/position-damper-2d"
@@ -2972,6 +3241,7 @@
           "exists": true,
           "extracts": "n/a",
           "field_count": 8,
+          "field_models": {},
           "field_scenes": {
             "isActive": [
               "Followers/scalar-chaser",
@@ -3027,6 +3297,7 @@
           "exists": true,
           "extracts": "n/a",
           "field_count": 10,
+          "field_models": {},
           "field_scenes": {
             "isActive": [
               "Followers/every-filter-must-meet-tolerance",
@@ -3105,6 +3376,7 @@
           "exists": true,
           "extracts": "n/a",
           "field_count": 8,
+          "field_models": {},
           "field_scenes": {
             "isActive": [
               "Followers/tex-coord-chaser-2d"
@@ -3158,6 +3430,7 @@
           "exists": true,
           "extracts": "n/a",
           "field_count": 10,
+          "field_models": {},
           "field_scenes": {
             "isActive": [
               "Followers/tex-coord-damper-2d"
@@ -3229,6 +3502,7 @@
           "exists": true,
           "extracts": "n/a",
           "field_count": 28,
+          "field_models": {},
           "field_scenes": {
             "castShadow": [
               "GaussianSplats/gaussian-splats"
@@ -3324,6 +3598,7 @@
           "exists": true,
           "extracts": "yes",
           "field_count": 4,
+          "field_models": {},
           "field_scenes": {
             "endAngle": [
               "Geometry2D/arc-2d"
@@ -3368,6 +3643,7 @@
           "exists": true,
           "extracts": "yes",
           "field_count": 6,
+          "field_models": {},
           "field_scenes": {
             "closureType": [
               "Geometry2D/arc-close-2d"
@@ -3411,6 +3687,7 @@
           "exists": true,
           "extracts": "yes",
           "field_count": 2,
+          "field_models": {},
           "field_scenes": {
             "radius": [
               "Geometry2D/circle-2d"
@@ -3448,6 +3725,7 @@
           "exists": true,
           "extracts": "yes",
           "field_count": 4,
+          "field_models": {},
           "field_scenes": {
             "innerRadius": [
               "Geometry2D/disk-2d"
@@ -3489,6 +3767,7 @@
           "exists": true,
           "extracts": "yes",
           "field_count": 2,
+          "field_models": {},
           "field_scenes": {
             "lineSegments": [
               "Geometry2D/polyline-2d"
@@ -3526,6 +3805,7 @@
           "exists": true,
           "extracts": "yes",
           "field_count": 2,
+          "field_models": {},
           "field_scenes": {
             "point": [
               "Geometry2D/polypoint-2d",
@@ -3567,6 +3847,7 @@
           "exists": true,
           "extracts": "yes",
           "field_count": 3,
+          "field_models": {},
           "field_scenes": {
             "size": [
               "Geometry2D/rectangle-2d"
@@ -3606,6 +3887,7 @@
           "exists": true,
           "extracts": "yes",
           "field_count": 3,
+          "field_models": {},
           "field_scenes": {
             "vertices": [
               "Geometry2D/routed-points-form-triangles",
@@ -3676,6 +3958,7 @@
           "exists": true,
           "extracts": "yes",
           "field_count": 3,
+          "field_models": {},
           "field_scenes": {},
           "findings": [
             "JSON-TYPED-FIELD-VALUES",
@@ -3713,6 +3996,7 @@
           "exists": true,
           "extracts": "yes",
           "field_count": 6,
+          "field_models": {},
           "field_scenes": {
             "bottom": [
               "Geometry3D/cone"
@@ -3754,6 +4038,7 @@
           "exists": true,
           "extracts": "yes",
           "field_count": 7,
+          "field_models": {},
           "field_scenes": {
             "bottom": [
               "Geometry3D/cylinder"
@@ -3798,6 +4083,47 @@
           "exists": true,
           "extracts": "yes",
           "field_count": 17,
+          "field_models": {
+            "ccw": [
+              "ElevationGrid"
+            ],
+            "color": [
+              "ElevationGrid"
+            ],
+            "colorPerVertex": [
+              "ElevationGrid"
+            ],
+            "creaseAngle": [
+              "ElevationGrid"
+            ],
+            "height": [
+              "ElevationGrid"
+            ],
+            "normal": [
+              "ElevationGrid"
+            ],
+            "normalPerVertex": [
+              "ElevationGrid"
+            ],
+            "solid": [
+              "ElevationGrid"
+            ],
+            "texCoord": [
+              "ElevationGrid"
+            ],
+            "xDimension": [
+              "ElevationGrid"
+            ],
+            "xSpacing": [
+              "ElevationGrid"
+            ],
+            "zDimension": [
+              "ElevationGrid"
+            ],
+            "zSpacing": [
+              "ElevationGrid"
+            ]
+          },
           "field_scenes": {
             "set_height": [
               "Geometry3D/elevation-grid"
@@ -3839,6 +4165,7 @@
           "exists": true,
           "extracts": "yes",
           "field_count": 15,
+          "field_models": {},
           "field_scenes": {
             "set_orientation": [
               "Geometry3D/excess-orientations-do-not-twist-the-sweep"
@@ -3884,6 +4211,52 @@
           "exists": true,
           "extracts": "yes",
           "field_count": 22,
+          "field_models": {
+            "ccw": [
+              "IndexedFaceSet",
+              "LitFace"
+            ],
+            "color": [
+              "IndexedFaceSet"
+            ],
+            "colorIndex": [
+              "IndexedFaceSet"
+            ],
+            "colorPerVertex": [
+              "IndexedFaceSet"
+            ],
+            "convex": [
+              "IndexedFaceSet"
+            ],
+            "coord": [
+              "IndexedFaceSet"
+            ],
+            "coordIndex": [
+              "IndexedFaceSet"
+            ],
+            "creaseAngle": [
+              "IndexedFaceSet"
+            ],
+            "normal": [
+              "IndexedFaceSet"
+            ],
+            "normalIndex": [
+              "IndexedFaceSet"
+            ],
+            "normalPerVertex": [
+              "IndexedFaceSet"
+            ],
+            "solid": [
+              "IndexedFaceSet",
+              "LitFace"
+            ],
+            "texCoord": [
+              "IndexedFaceSet"
+            ],
+            "texCoordIndex": [
+              "IndexedFaceSet"
+            ]
+          },
           "field_scenes": {
             "coord": [
               "Geometry3D/shared-coordinates-update-both-meshes"
@@ -3937,6 +4310,7 @@
           "exists": true,
           "extracts": "yes",
           "field_count": 3,
+          "field_models": {},
           "field_scenes": {},
           "findings": [
             "META-EXTENDED-ATTRIBUTES-WRITE",
@@ -4031,6 +4405,7 @@
           "exists": true,
           "extracts": "n/a",
           "field_count": 4,
+          "field_models": {},
           "field_scenes": {
             "point": [
               "Geospatial/geo-coordinate",
@@ -4074,6 +4449,7 @@
           "exists": true,
           "extracts": "yes",
           "field_count": 19,
+          "field_models": {},
           "field_scenes": {
             "set_height": [
               "Geospatial/geo-elevation-grid"
@@ -4119,6 +4495,7 @@
           "exists": true,
           "extracts": "n/a",
           "field_count": 17,
+          "field_models": {},
           "field_scenes": {
             "center": [
               "Geospatial/geo-lod"
@@ -4168,6 +4545,7 @@
           "exists": true,
           "extracts": "n/a",
           "field_count": 11,
+          "field_models": {},
           "field_scenes": {
             "geoCoords": [
               "Geospatial/geo-location",
@@ -4218,6 +4596,7 @@
           "exists": true,
           "extracts": "n/a",
           "field_count": 8,
+          "field_models": {},
           "field_scenes": {
             "autoRefresh": [
               "Geospatial/geo-metadata"
@@ -4272,6 +4651,7 @@
           "exists": true,
           "extracts": "n/a",
           "field_count": 4,
+          "field_models": {},
           "field_scenes": {
             "geoCoords": [
               "Geospatial/geo-coordinate",
@@ -4328,6 +4708,29 @@
           "exists": true,
           "extracts": "n/a",
           "field_count": 8,
+          "field_models": {
+            "geoOrigin": [
+              "GeoPositionInterpolator"
+            ],
+            "geoSystem": [
+              "GeoPositionInterpolator"
+            ],
+            "geovalue_changed": [
+              "GeoPositionInterpolator"
+            ],
+            "key": [
+              "GeoPositionInterpolator"
+            ],
+            "keyValue": [
+              "GeoPositionInterpolator"
+            ],
+            "set_fraction": [
+              "GeoPositionInterpolator"
+            ],
+            "value_changed": [
+              "GeoPositionInterpolator"
+            ]
+          },
           "field_scenes": {
             "geovalue_changed": [
               "Geospatial/geo-position-interpolator",
@@ -4383,6 +4786,7 @@
           "exists": true,
           "extracts": "n/a",
           "field_count": 15,
+          "field_models": {},
           "field_scenes": {
             "enabled": [
               "Geospatial/geo-proximity-sensor"
@@ -4448,6 +4852,7 @@
           "exists": true,
           "extracts": "n/a",
           "field_count": 12,
+          "field_models": {},
           "field_scenes": {
             "enabled": [
               "Geospatial/geo-touch-sensor"
@@ -4507,6 +4912,7 @@
           "exists": true,
           "extracts": "n/a",
           "field_count": 15,
+          "field_models": {},
           "field_scenes": {
             "geoCenter": [
               "Geospatial/geo-transform"
@@ -4554,6 +4960,20 @@
           "exists": true,
           "extracts": "n/a",
           "field_count": 18,
+          "field_models": {
+            "bindTime": [
+              "ViewpointBinding"
+            ],
+            "isBound": [
+              "ViewpointBinding"
+            ],
+            "navigationInfo": [
+              "ViewpointBinding"
+            ],
+            "set_bind": [
+              "ViewpointBinding"
+            ]
+          },
           "field_scenes": {
             "fieldOfView": [
               "Geospatial/geo-viewpoint"
@@ -4668,6 +5088,7 @@
           "exists": true,
           "extracts": "n/a",
           "field_count": 8,
+          "field_models": {},
           "field_scenes": {
             "addChildren": [
               "EnvironmentalSensor/visible-removal-and-reinsertion-timestamps",
@@ -4739,6 +5160,7 @@
           "exists": true,
           "extracts": "n/a",
           "field_count": 6,
+          "field_models": {},
           "field_scenes": {
             "bboxCenter": [
               "Grouping/static-group"
@@ -4782,6 +5204,14 @@
           "exists": true,
           "extracts": "n/a",
           "field_count": 9,
+          "field_models": {
+            "children": [
+              "SwitchChoice"
+            ],
+            "whichChoice": [
+              "SwitchChoice"
+            ]
+          },
           "field_scenes": {
             "addChildren": [
               "Grouping/selection-follows-index-after-list-edits"
@@ -4845,6 +5275,7 @@
           "exists": true,
           "extracts": "n/a",
           "field_count": 13,
+          "field_models": {},
           "field_scenes": {
             "addChildren": [
               "Grouping/shared-child-membership-is-parent-local"
@@ -5019,6 +5450,7 @@
           "exists": true,
           "extracts": "n/a",
           "field_count": 6,
+          "field_models": {},
           "field_scenes": {
             "coordIndex": [
               "HAnim/hanim-displacer"
@@ -5067,6 +5499,7 @@
           "exists": true,
           "extracts": "n/a",
           "field_count": 33,
+          "field_models": {},
           "field_scenes": {
             "description": [
               "HAnim/description-cascade-completes-in-one-timestamp"
@@ -5125,6 +5558,7 @@
           "exists": true,
           "extracts": "n/a",
           "field_count": 22,
+          "field_models": {},
           "field_scenes": {
             "addChildren": [
               "HAnim/duplicate-additions-and-absent-removals-are-ignored"
@@ -5197,6 +5631,7 @@
           "exists": true,
           "extracts": "n/a",
           "field_count": 20,
+          "field_models": {},
           "field_scenes": {
             "enabled": [
               "HAnim/hanim-motion"
@@ -5255,6 +5690,7 @@
           "exists": true,
           "extracts": "n/a",
           "field_count": 12,
+          "field_models": {},
           "field_scenes": {
             "description": [
               "HAnim/hanim-pose"
@@ -5309,6 +5745,7 @@
           "exists": true,
           "extracts": "n/a",
           "field_count": 15,
+          "field_models": {},
           "field_scenes": {
             "centerOfMass": [
               "HAnim/hanim-segment"
@@ -5368,6 +5805,7 @@
           "exists": true,
           "extracts": "n/a",
           "field_count": 17,
+          "field_models": {},
           "field_scenes": {
             "center": [
               "HAnim/hanim-site"
@@ -5448,6 +5886,20 @@
           "exists": true,
           "extracts": "n/a",
           "field_count": 5,
+          "field_models": {
+            "key": [
+              "ColorInterpolator"
+            ],
+            "keyValue": [
+              "ColorInterpolator"
+            ],
+            "set_fraction": [
+              "ColorInterpolator"
+            ],
+            "value_changed": [
+              "ColorInterpolator"
+            ]
+          },
           "field_scenes": {
             "set_fraction": [
               "Interpolation/color-interpolator"
@@ -5493,6 +5945,20 @@
           "exists": true,
           "extracts": "n/a",
           "field_count": 5,
+          "field_models": {
+            "key": [
+              "CoordinateInterpolator"
+            ],
+            "keyValue": [
+              "CoordinateInterpolator"
+            ],
+            "set_fraction": [
+              "CoordinateInterpolator"
+            ],
+            "value_changed": [
+              "CoordinateInterpolator"
+            ]
+          },
           "field_scenes": {
             "set_fraction": [
               "Interpolation/coordinate-interpolator",
@@ -5540,6 +6006,20 @@
           "exists": true,
           "extracts": "n/a",
           "field_count": 5,
+          "field_models": {
+            "key": [
+              "CoordinateInterpolator2D"
+            ],
+            "keyValue": [
+              "CoordinateInterpolator2D"
+            ],
+            "set_fraction": [
+              "CoordinateInterpolator2D"
+            ],
+            "value_changed": [
+              "CoordinateInterpolator2D"
+            ]
+          },
           "field_scenes": {
             "set_fraction": [
               "Interpolation/coordinate-interpolator-2d"
@@ -5580,6 +6060,20 @@
           "exists": true,
           "extracts": "n/a",
           "field_count": 5,
+          "field_models": {
+            "easeInEaseOut": [
+              "EaseInEaseOut"
+            ],
+            "key": [
+              "EaseInEaseOut"
+            ],
+            "modifiedFraction_changed": [
+              "EaseInEaseOut"
+            ],
+            "set_fraction": [
+              "EaseInEaseOut"
+            ]
+          },
           "field_scenes": {
             "easeInEaseOut": [
               "Interpolation/unused-endpoint-easing-is-ignored"
@@ -5628,6 +6122,20 @@
           "exists": true,
           "extracts": "n/a",
           "field_count": 5,
+          "field_models": {
+            "key": [
+              "NormalInterpolator"
+            ],
+            "keyValue": [
+              "NormalInterpolator"
+            ],
+            "set_fraction": [
+              "NormalInterpolator"
+            ],
+            "value_changed": [
+              "NormalInterpolator"
+            ]
+          },
           "field_scenes": {
             "set_fraction": [
               "Interpolation/normal-interpolator"
@@ -5673,6 +6181,20 @@
           "exists": true,
           "extracts": "n/a",
           "field_count": 5,
+          "field_models": {
+            "key": [
+              "OrientationInterpolator"
+            ],
+            "keyValue": [
+              "OrientationInterpolator"
+            ],
+            "set_fraction": [
+              "OrientationInterpolator"
+            ],
+            "value_changed": [
+              "OrientationInterpolator"
+            ]
+          },
           "field_scenes": {
             "set_fraction": [
               "Interpolation/orientation-interpolator",
@@ -5721,6 +6243,20 @@
           "exists": true,
           "extracts": "n/a",
           "field_count": 5,
+          "field_models": {
+            "key": [
+              "PositionInterpolator"
+            ],
+            "keyValue": [
+              "PositionInterpolator"
+            ],
+            "set_fraction": [
+              "PositionInterpolator"
+            ],
+            "value_changed": [
+              "PositionInterpolator"
+            ]
+          },
           "field_scenes": {
             "set_fraction": [
               "Core/proto-instance",
@@ -5780,6 +6316,20 @@
           "exists": true,
           "extracts": "n/a",
           "field_count": 5,
+          "field_models": {
+            "key": [
+              "PositionInterpolator2D"
+            ],
+            "keyValue": [
+              "PositionInterpolator2D"
+            ],
+            "set_fraction": [
+              "PositionInterpolator2D"
+            ],
+            "value_changed": [
+              "PositionInterpolator2D"
+            ]
+          },
           "field_scenes": {
             "set_fraction": [
               "Interpolation/position-interpolator-2d"
@@ -5820,6 +6370,20 @@
           "exists": true,
           "extracts": "n/a",
           "field_count": 5,
+          "field_models": {
+            "key": [
+              "ScalarInterpolator"
+            ],
+            "keyValue": [
+              "ScalarInterpolator"
+            ],
+            "set_fraction": [
+              "ScalarInterpolator"
+            ],
+            "value_changed": [
+              "ScalarInterpolator"
+            ]
+          },
           "field_scenes": {
             "key": [
               "Interpolation/empty-keys-rearm"
@@ -5883,6 +6447,29 @@
           "exists": true,
           "extracts": "n/a",
           "field_count": 8,
+          "field_models": {
+            "closed": [
+              "SplinePositionInterpolator"
+            ],
+            "key": [
+              "SplinePositionInterpolator"
+            ],
+            "keyValue": [
+              "SplinePositionInterpolator"
+            ],
+            "keyVelocity": [
+              "SplinePositionInterpolator"
+            ],
+            "normalizeVelocity": [
+              "SplinePositionInterpolator"
+            ],
+            "set_fraction": [
+              "SplinePositionInterpolator"
+            ],
+            "value_changed": [
+              "SplinePositionInterpolator"
+            ]
+          },
           "field_scenes": {
             "set_fraction": [
               "Interpolation/spline-position-interpolator"
@@ -5925,6 +6512,29 @@
           "exists": true,
           "extracts": "n/a",
           "field_count": 8,
+          "field_models": {
+            "closed": [
+              "SplinePositionInterpolator2D"
+            ],
+            "key": [
+              "SplinePositionInterpolator2D"
+            ],
+            "keyValue": [
+              "SplinePositionInterpolator2D"
+            ],
+            "keyVelocity": [
+              "SplinePositionInterpolator2D"
+            ],
+            "normalizeVelocity": [
+              "SplinePositionInterpolator2D"
+            ],
+            "set_fraction": [
+              "SplinePositionInterpolator2D"
+            ],
+            "value_changed": [
+              "SplinePositionInterpolator2D"
+            ]
+          },
           "field_scenes": {
             "set_fraction": [
               "Interpolation/spline-position-interpolator-2d"
@@ -5967,6 +6577,29 @@
           "exists": true,
           "extracts": "n/a",
           "field_count": 8,
+          "field_models": {
+            "closed": [
+              "SplineScalarInterpolator"
+            ],
+            "key": [
+              "SplineScalarInterpolator"
+            ],
+            "keyValue": [
+              "SplineScalarInterpolator"
+            ],
+            "keyVelocity": [
+              "SplineScalarInterpolator"
+            ],
+            "normalizeVelocity": [
+              "SplineScalarInterpolator"
+            ],
+            "set_fraction": [
+              "SplineScalarInterpolator"
+            ],
+            "value_changed": [
+              "SplineScalarInterpolator"
+            ]
+          },
           "field_scenes": {
             "closed": [
               "Interpolation/ignored-closure-and-speed-magnitude"
@@ -6024,6 +6657,7 @@
           "exists": true,
           "extracts": "n/a",
           "field_count": 6,
+          "field_models": {},
           "field_scenes": {
             "set_fraction": [
               "Interpolation/squad-orientation-interpolator"
@@ -6100,6 +6734,35 @@
           "exists": true,
           "extracts": "n/a",
           "field_count": 11,
+          "field_models": {
+            "actionKeyPress": [
+              "KeySensor"
+            ],
+            "actionKeyRelease": [
+              "KeySensor"
+            ],
+            "altKey": [
+              "KeySensor"
+            ],
+            "controlKey": [
+              "KeySensor"
+            ],
+            "enabled": [
+              "KeySensor"
+            ],
+            "isActive": [
+              "KeySensor"
+            ],
+            "keyPress": [
+              "KeySensor"
+            ],
+            "keyRelease": [
+              "KeySensor"
+            ],
+            "shiftKey": [
+              "KeySensor"
+            ]
+          },
           "field_scenes": {
             "actionKeyPress": [
               "KeyDeviceSensor/action-boundaries-and-disabled-input",
@@ -6180,6 +6843,23 @@
           "exists": true,
           "extracts": "n/a",
           "field_count": 7,
+          "field_models": {
+            "deletionAllowed": [
+              "StringSensor"
+            ],
+            "enabled": [
+              "StringSensor"
+            ],
+            "enteredText": [
+              "StringSensor"
+            ],
+            "finalText": [
+              "StringSensor"
+            ],
+            "isActive": [
+              "StringSensor"
+            ]
+          },
           "field_scenes": {
             "deletionAllowed": [
               "KeyDeviceSensor/string-sensor"
@@ -6291,6 +6971,7 @@
           "exists": true,
           "extracts": "n/a",
           "field_count": 8,
+          "field_models": {},
           "field_scenes": {
             "addChildren": [
               "Layering/shared-children-have-independent-membership"
@@ -6348,6 +7029,7 @@
           "exists": true,
           "extracts": "n/a",
           "field_count": 4,
+          "field_models": {},
           "field_scenes": {
             "activeLayer": [
               "Layering/layer-set"
@@ -6391,6 +7073,7 @@
           "exists": true,
           "extracts": "n/a",
           "field_count": 9,
+          "field_models": {},
           "field_scenes": {
             "bboxSize": [
               "Layering/viewport"
@@ -6468,6 +7151,7 @@
           "exists": true,
           "extracts": "n/a",
           "field_count": 7,
+          "field_models": {},
           "field_scenes": {
             "align": [
               "Layout/layout"
@@ -6525,6 +7209,7 @@
           "exists": true,
           "extracts": "n/a",
           "field_count": 10,
+          "field_models": {},
           "field_scenes": {
             "addChildren": [
               "Layout/duplicate-additions-and-absent-removals",
@@ -6582,6 +7267,7 @@
           "exists": true,
           "extracts": "n/a",
           "field_count": 9,
+          "field_models": {},
           "field_scenes": {
             "objectType": [
               "Layout/layout-layer"
@@ -6628,6 +7314,7 @@
           "exists": true,
           "extracts": "n/a",
           "field_count": 9,
+          "field_models": {},
           "field_scenes": {
             "family": [
               "Layout/screen-font-style"
@@ -6685,6 +7372,7 @@
           "exists": true,
           "extracts": "n/a",
           "field_count": 8,
+          "field_models": {},
           "field_scenes": {
             "bboxCenter": [
               "Layout/screen-group"
@@ -6765,6 +7453,26 @@
           "exists": true,
           "extracts": "n/a",
           "field_count": 9,
+          "field_models": {
+            "ambientIntensity": [
+              "LitFace"
+            ],
+            "color": [
+              "LitFace"
+            ],
+            "direction": [
+              "LitFace"
+            ],
+            "global": [
+              "LitFace"
+            ],
+            "intensity": [
+              "LitFace"
+            ],
+            "on": [
+              "LitFace"
+            ]
+          },
           "field_scenes": {
             "ambientIntensity": [
               "Lighting/directional-light"
@@ -6844,6 +7552,7 @@
           "exists": true,
           "extracts": "n/a",
           "field_count": 13,
+          "field_models": {},
           "field_scenes": {
             "diffuseCoefficients": [
               "Lighting/environment-light"
@@ -6907,6 +7616,32 @@
           "exists": true,
           "extracts": "n/a",
           "field_count": 11,
+          "field_models": {
+            "ambientIntensity": [
+              "LitFace"
+            ],
+            "attenuation": [
+              "LitFace"
+            ],
+            "color": [
+              "LitFace"
+            ],
+            "global": [
+              "LitFace"
+            ],
+            "intensity": [
+              "LitFace"
+            ],
+            "location": [
+              "LitFace"
+            ],
+            "on": [
+              "LitFace"
+            ],
+            "radius": [
+              "LitFace"
+            ]
+          },
           "field_scenes": {
             "ambientIntensity": [
               "Lighting/point-light"
@@ -6993,6 +7728,41 @@
           "exists": true,
           "extracts": "n/a",
           "field_count": 14,
+          "field_models": {
+            "ambientIntensity": [
+              "LitFace"
+            ],
+            "attenuation": [
+              "LitFace"
+            ],
+            "beamWidth": [
+              "LitFace"
+            ],
+            "color": [
+              "LitFace"
+            ],
+            "cutOffAngle": [
+              "LitFace"
+            ],
+            "direction": [
+              "LitFace"
+            ],
+            "global": [
+              "LitFace"
+            ],
+            "intensity": [
+              "LitFace"
+            ],
+            "location": [
+              "LitFace"
+            ],
+            "on": [
+              "LitFace"
+            ],
+            "radius": [
+              "LitFace"
+            ]
+          },
           "field_scenes": {
             "attenuation": [
               "Lighting/spot-light"
@@ -7115,6 +7885,7 @@
           "exists": true,
           "extracts": "n/a",
           "field_count": 4,
+          "field_models": {},
           "field_scenes": {},
           "findings": [
             "META-EXTENDED-ATTRIBUTES-WRITE",
@@ -7143,6 +7914,7 @@
           "exists": true,
           "extracts": "n/a",
           "field_count": 2,
+          "field_models": {},
           "field_scenes": {},
           "findings": [
             "META-EXTENDED-ATTRIBUTES-WRITE",
@@ -7172,6 +7944,7 @@
           "exists": true,
           "extracts": "yes",
           "field_count": 7,
+          "field_models": {},
           "field_scenes": {
             "weight": [
               "NURBS/nurbs-curve"
@@ -7211,6 +7984,7 @@
           "exists": true,
           "extracts": "n/a",
           "field_count": 7,
+          "field_models": {},
           "field_scenes": {},
           "findings": [
             "META-EXTENDED-ATTRIBUTES-WRITE",
@@ -7240,6 +8014,26 @@
           "exists": true,
           "extracts": "n/a",
           "field_count": 7,
+          "field_models": {
+            "controlPoint": [
+              "NurbsOrientationInterpolator"
+            ],
+            "knot": [
+              "NurbsOrientationInterpolator"
+            ],
+            "order": [
+              "NurbsOrientationInterpolator"
+            ],
+            "set_fraction": [
+              "NurbsOrientationInterpolator"
+            ],
+            "value_changed": [
+              "NurbsOrientationInterpolator"
+            ],
+            "weight": [
+              "NurbsOrientationInterpolator"
+            ]
+          },
           "field_scenes": {
             "set_fraction": [
               "NURBS/nurbs-orientation-interpolator",
@@ -7286,6 +8080,7 @@
           "exists": true,
           "extracts": "yes",
           "field_count": 15,
+          "field_models": {},
           "field_scenes": {
             "weight": [
               "NURBS/nurbs-patch-surface"
@@ -7323,6 +8118,26 @@
           "exists": true,
           "extracts": "n/a",
           "field_count": 7,
+          "field_models": {
+            "controlPoint": [
+              "NurbsPositionInterpolator"
+            ],
+            "knot": [
+              "NurbsPositionInterpolator"
+            ],
+            "order": [
+              "NurbsPositionInterpolator"
+            ],
+            "set_fraction": [
+              "NurbsPositionInterpolator"
+            ],
+            "value_changed": [
+              "NurbsPositionInterpolator"
+            ],
+            "weight": [
+              "NurbsPositionInterpolator"
+            ]
+          },
           "field_scenes": {
             "set_fraction": [
               "NURBS/fractions-use-the-knot-domain-without-normalizing",
@@ -7382,6 +8197,7 @@
           "exists": true,
           "extracts": "n/a",
           "field_count": 9,
+          "field_models": {},
           "field_scenes": {
             "bboxDisplay": [
               "NURBS/nurbs-set"
@@ -7425,6 +8241,41 @@
           "exists": true,
           "extracts": "n/a",
           "field_count": 12,
+          "field_models": {
+            "controlPoint": [
+              "NurbsSurfaceInterpolator"
+            ],
+            "normal_changed": [
+              "NurbsSurfaceInterpolator"
+            ],
+            "position_changed": [
+              "NurbsSurfaceInterpolator"
+            ],
+            "set_fraction": [
+              "NurbsSurfaceInterpolator"
+            ],
+            "uDimension": [
+              "NurbsSurfaceInterpolator"
+            ],
+            "uKnot": [
+              "NurbsSurfaceInterpolator"
+            ],
+            "uOrder": [
+              "NurbsSurfaceInterpolator"
+            ],
+            "vDimension": [
+              "NurbsSurfaceInterpolator"
+            ],
+            "vKnot": [
+              "NurbsSurfaceInterpolator"
+            ],
+            "vOrder": [
+              "NurbsSurfaceInterpolator"
+            ],
+            "weight": [
+              "NurbsSurfaceInterpolator"
+            ]
+          },
           "field_scenes": {
             "normal_changed": [
               "NURBS/collapsed-edge-still-sends-the-point",
@@ -7474,6 +8325,7 @@
           "exists": true,
           "extracts": "yes",
           "field_count": 5,
+          "field_models": {},
           "field_scenes": {},
           "findings": [
             "DELTA-SWEPT-TRAJECTORY",
@@ -7506,6 +8358,7 @@
           "exists": true,
           "extracts": "yes",
           "field_count": 5,
+          "field_models": {},
           "field_scenes": {},
           "findings": [
             "META-EXTENDED-ATTRIBUTES-WRITE",
@@ -7537,6 +8390,7 @@
           "exists": true,
           "extracts": "n/a",
           "field_count": 9,
+          "field_models": {},
           "field_scenes": {
             "controlPoint": [
               "NURBS/nurbs-texture-coordinate"
@@ -7569,6 +8423,7 @@
           "exists": true,
           "extracts": "yes",
           "field_count": 18,
+          "field_models": {},
           "field_scenes": {
             "uTessellation": [
               "NURBS/contour-2d",
@@ -7665,6 +8520,11 @@
           "exists": true,
           "extracts": "n/a",
           "field_count": 9,
+          "field_models": {
+            "axisOfRotation": [
+              "BillboardFacing"
+            ]
+          },
           "field_scenes": {
             "axisOfRotation": [
               "Navigation/viewer-alignment-follows-roll"
@@ -7708,6 +8568,14 @@
           "exists": true,
           "extracts": "n/a",
           "field_count": 13,
+          "field_models": {
+            "enabled": [
+              "CollisionEvents"
+            ],
+            "proxy": [
+              "CollisionEvents"
+            ]
+          },
           "field_scenes": {
             "enabled": [
               "Navigation/collision"
@@ -7756,6 +8624,20 @@
           "exists": true,
           "extracts": "n/a",
           "field_count": 12,
+          "field_models": {
+            "center": [
+              "LodLevels"
+            ],
+            "forceTransitions": [
+              "LodLevels"
+            ],
+            "level_changed": [
+              "LodLevels"
+            ],
+            "range": [
+              "LodLevels"
+            ]
+          },
           "field_scenes": {
             "level_changed": [
               "Navigation/lod"
@@ -7805,6 +8687,38 @@
           "exists": true,
           "extracts": "n/a",
           "field_count": 12,
+          "field_models": {
+            "avatarSize": [
+              "CollisionEvents"
+            ],
+            "bindTime": [
+              "NavigationInfoBinding",
+              "ViewpointBinding"
+            ],
+            "headlight": [
+              "LitFace"
+            ],
+            "isBound": [
+              "NavigationInfoBinding",
+              "ViewpointBinding"
+            ],
+            "set_bind": [
+              "NavigationInfoBinding",
+              "ViewpointBinding"
+            ],
+            "speed": [
+              "FlyNavigation"
+            ],
+            "transitionTime": [
+              "ViewpointTransition"
+            ],
+            "transitionType": [
+              "ViewpointTransition"
+            ],
+            "type": [
+              "FlyNavigation"
+            ]
+          },
           "field_scenes": {
             "isBound": [
               "Navigation/dedicated-navigation-binding",
@@ -7884,6 +8798,23 @@
           "exists": true,
           "extracts": "n/a",
           "field_count": 15,
+          "field_models": {
+            "bindTime": [
+              "LayerBinding",
+              "ViewpointBinding"
+            ],
+            "isBound": [
+              "LayerBinding",
+              "ViewpointBinding"
+            ],
+            "navigationInfo": [
+              "ViewpointBinding"
+            ],
+            "set_bind": [
+              "LayerBinding",
+              "ViewpointBinding"
+            ]
+          },
           "field_scenes": {
             "isBound": [
               "Navigation/ortho-viewpoint"
@@ -7943,6 +8874,44 @@
           "exists": true,
           "extracts": "n/a",
           "field_count": 15,
+          "field_models": {
+            "bindTime": [
+              "BackgroundBinding",
+              "FogBinding",
+              "LayerBinding",
+              "NavigationInfoBinding",
+              "ViewpointBinding"
+            ],
+            "fieldOfView": [
+              "LitFace"
+            ],
+            "isBound": [
+              "BackgroundBinding",
+              "FogBinding",
+              "LayerBinding",
+              "NavigationInfoBinding",
+              "ViewpointBinding"
+            ],
+            "jump": [
+              "ViewpointTransition"
+            ],
+            "navigationInfo": [
+              "ViewpointBinding"
+            ],
+            "orientation": [
+              "LitFace"
+            ],
+            "position": [
+              "LitFace"
+            ],
+            "set_bind": [
+              "BackgroundBinding",
+              "FogBinding",
+              "LayerBinding",
+              "NavigationInfoBinding",
+              "ViewpointBinding"
+            ]
+          },
           "field_scenes": {
             "bindTime": [
               "Navigation/active-rebind-preserves-offset",
@@ -8066,6 +9035,7 @@
           "exists": true,
           "extracts": "n/a",
           "field_count": 7,
+          "field_models": {},
           "field_scenes": {
             "displayed": [
               "Navigation/viewpoint-group"
@@ -8158,6 +9128,7 @@
           "exists": true,
           "extracts": "n/a",
           "field_count": 14,
+          "field_models": {},
           "field_scenes": {
             "load": [
               "Networking/anchor"
@@ -8212,6 +9183,7 @@
           "exists": true,
           "extracts": "n/a",
           "field_count": 11,
+          "field_models": {},
           "field_scenes": {
             "autoRefresh": [
               "Networking/deferred-refresh-ignores-elapsed-intervals"
@@ -8297,6 +9269,7 @@
           "exists": true,
           "extracts": "no",
           "field_count": 8,
+          "field_models": {},
           "field_scenes": {
             "autoRefresh": [
               "Networking/inline-geometry"
@@ -8353,6 +9326,7 @@
           "exists": true,
           "extracts": "n/a",
           "field_count": 9,
+          "field_models": {},
           "field_scenes": {
             "enabled": [
               "Networking/load-sensor"
@@ -8459,6 +9433,7 @@
           "exists": true,
           "extracts": "n/a",
           "field_count": 3,
+          "field_models": {},
           "field_scenes": {
             "enabled": [
               "ParticleSystems/bounded-physics-model"
@@ -8493,6 +9468,7 @@
           "exists": true,
           "extracts": "n/a",
           "field_count": 9,
+          "field_models": {},
           "field_scenes": {
             "angle": [
               "ParticleSystems/cone-emitter"
@@ -8548,6 +9524,7 @@
           "exists": true,
           "extracts": "n/a",
           "field_count": 7,
+          "field_models": {},
           "field_scenes": {
             "mass": [
               "ParticleSystems/explosion-emitter",
@@ -8604,6 +9581,7 @@
           "exists": true,
           "extracts": "n/a",
           "field_count": 3,
+          "field_models": {},
           "field_scenes": {
             "enabled": [
               "ParticleSystems/force-physics-model"
@@ -8643,6 +9621,7 @@
           "exists": true,
           "extracts": "n/a",
           "field_count": 22,
+          "field_models": {},
           "field_scenes": {
             "createParticles": [
               "ParticleSystems/particle-system"
@@ -8719,6 +9698,7 @@
           "exists": true,
           "extracts": "n/a",
           "field_count": 8,
+          "field_models": {},
           "field_scenes": {
             "direction": [
               "ParticleSystems/point-emitter"
@@ -8771,6 +9751,7 @@
           "exists": true,
           "extracts": "n/a",
           "field_count": 10,
+          "field_models": {},
           "field_scenes": {
             "coordIndex": [
               "ParticleSystems/polyline-emitter"
@@ -8824,6 +9805,7 @@
           "exists": true,
           "extracts": "n/a",
           "field_count": 7,
+          "field_models": {},
           "field_scenes": {
             "mass": [
               "ParticleSystems/surface-emitter"
@@ -8870,6 +9852,7 @@
           "exists": true,
           "extracts": "n/a",
           "field_count": 11,
+          "field_models": {},
           "field_scenes": {
             "direction": [
               "ParticleSystems/volume-emitter"
@@ -8923,6 +9906,7 @@
           "exists": true,
           "extracts": "n/a",
           "field_count": 6,
+          "field_models": {},
           "field_scenes": {
             "direction": [
               "ParticleSystems/wind-physics-model"
@@ -8991,6 +9975,7 @@
           "exists": true,
           "extracts": "n/a",
           "field_count": 14,
+          "field_models": {},
           "field_scenes": {
             "enabled": [
               "Picking/line-pick-sensor"
@@ -9046,6 +10031,7 @@
           "exists": true,
           "extracts": "n/a",
           "field_count": 11,
+          "field_models": {},
           "field_scenes": {
             "objectType": [
               "Picking/match-cardinality-and-none-override"
@@ -9095,6 +10081,7 @@
           "exists": true,
           "extracts": "n/a",
           "field_count": 12,
+          "field_models": {},
           "field_scenes": {
             "enabled": [
               "Picking/next-frame-notification-enables-peer"
@@ -9153,6 +10140,7 @@
           "exists": true,
           "extracts": "n/a",
           "field_count": 11,
+          "field_models": {},
           "field_scenes": {
             "isActive": [
               "Picking/primitive-pick-sensor"
@@ -9191,6 +10179,7 @@
           "exists": true,
           "extracts": "n/a",
           "field_count": 11,
+          "field_models": {},
           "field_scenes": {
             "isActive": [
               "Picking/volume-pick-sensor"
@@ -9258,6 +10247,41 @@
           "exists": true,
           "extracts": "n/a",
           "field_count": 13,
+          "field_models": {
+            "autoOffset": [
+              "CylinderSensor"
+            ],
+            "axisRotation": [
+              "CylinderSensor"
+            ],
+            "diskAngle": [
+              "CylinderSensor"
+            ],
+            "enabled": [
+              "CylinderSensor"
+            ],
+            "isActive": [
+              "CylinderSensor"
+            ],
+            "isOver": [
+              "CylinderSensor"
+            ],
+            "maxAngle": [
+              "CylinderSensor"
+            ],
+            "minAngle": [
+              "CylinderSensor"
+            ],
+            "offset": [
+              "CylinderSensor"
+            ],
+            "rotation_changed": [
+              "CylinderSensor"
+            ],
+            "trackPoint_changed": [
+              "CylinderSensor"
+            ]
+          },
           "field_scenes": {
             "isActive": [
               "PointingDeviceSensor/cylinder-sensor",
@@ -9340,6 +10364,38 @@
           "exists": true,
           "extracts": "n/a",
           "field_count": 12,
+          "field_models": {
+            "autoOffset": [
+              "PlaneSensor"
+            ],
+            "axisRotation": [
+              "PlaneSensor"
+            ],
+            "enabled": [
+              "PlaneSensor"
+            ],
+            "isActive": [
+              "PlaneSensor"
+            ],
+            "isOver": [
+              "PlaneSensor"
+            ],
+            "maxPosition": [
+              "PlaneSensor"
+            ],
+            "minPosition": [
+              "PlaneSensor"
+            ],
+            "offset": [
+              "PlaneSensor"
+            ],
+            "trackPoint_changed": [
+              "PlaneSensor"
+            ],
+            "translation_changed": [
+              "PlaneSensor"
+            ]
+          },
           "field_scenes": {
             "enabled": [
               "PointingDeviceSensor/enable-during-held-press"
@@ -9421,6 +10477,29 @@
           "exists": true,
           "extracts": "n/a",
           "field_count": 9,
+          "field_models": {
+            "autoOffset": [
+              "SphereSensor"
+            ],
+            "enabled": [
+              "SphereSensor"
+            ],
+            "isActive": [
+              "SphereSensor"
+            ],
+            "isOver": [
+              "SphereSensor"
+            ],
+            "offset": [
+              "SphereSensor"
+            ],
+            "rotation_changed": [
+              "SphereSensor"
+            ],
+            "trackPoint_changed": [
+              "SphereSensor"
+            ]
+          },
           "field_scenes": {
             "isActive": [
               "PointingDeviceSensor/sphere-sensor"
@@ -9483,6 +10562,29 @@
           "exists": true,
           "extracts": "n/a",
           "field_count": 9,
+          "field_models": {
+            "enabled": [
+              "TouchSensor"
+            ],
+            "hitNormal_changed": [
+              "TouchSensor"
+            ],
+            "hitPoint_changed": [
+              "TouchSensor"
+            ],
+            "hitTexCoord_changed": [
+              "TouchSensor"
+            ],
+            "isActive": [
+              "TouchSensor"
+            ],
+            "isOver": [
+              "TouchSensor"
+            ],
+            "touchTime": [
+              "TouchSensor"
+            ]
+          },
           "field_scenes": {
             "enabled": [
               "PointingDeviceSensor/disabled-sensor-stays-silent",
@@ -9614,6 +10716,7 @@
           "exists": true,
           "extracts": "n/a",
           "field_count": 3,
+          "field_models": {},
           "field_scenes": {
             "enabled": [
               "Rendering/clip-plane"
@@ -9653,6 +10756,11 @@
           "exists": true,
           "extracts": "n/a",
           "field_count": 2,
+          "field_models": {
+            "color": [
+              "LitFace"
+            ]
+          },
           "field_scenes": {
             "color": [
               "Rendering/color"
@@ -9692,6 +10800,7 @@
           "exists": true,
           "extracts": "n/a",
           "field_count": 2,
+          "field_models": {},
           "field_scenes": {
             "color": [
               "Rendering/color-rgba"
@@ -9731,6 +10840,7 @@
           "exists": true,
           "extracts": "n/a",
           "field_count": 2,
+          "field_models": {},
           "field_scenes": {
             "point": [
               "CADGeometry/shared-coordinates-update-both-representations",
@@ -9797,6 +10907,7 @@
           "exists": true,
           "extracts": "n/a",
           "field_count": 2,
+          "field_models": {},
           "field_scenes": {
             "point": [
               "Rendering/coordinate-double"
@@ -9837,6 +10948,26 @@
           "exists": true,
           "extracts": "yes",
           "field_count": 11,
+          "field_models": {
+            "color": [
+              "IndexedLineSet"
+            ],
+            "colorIndex": [
+              "IndexedLineSet"
+            ],
+            "colorPerVertex": [
+              "IndexedLineSet"
+            ],
+            "coord": [
+              "IndexedLineSet"
+            ],
+            "coordIndex": [
+              "IndexedLineSet"
+            ],
+            "normal": [
+              "IndexedLineSet"
+            ]
+          },
           "field_scenes": {
             "set_coordIndex": [
               "Rendering/indexed-line-set"
@@ -9879,6 +11010,35 @@
           "exists": true,
           "extracts": "yes",
           "field_count": 14,
+          "field_models": {
+            "ccw": [
+              "IndexedTriangleFanSet"
+            ],
+            "color": [
+              "IndexedTriangleFanSet"
+            ],
+            "colorPerVertex": [
+              "IndexedTriangleFanSet"
+            ],
+            "coord": [
+              "IndexedTriangleFanSet"
+            ],
+            "index": [
+              "IndexedTriangleFanSet"
+            ],
+            "normal": [
+              "IndexedTriangleFanSet"
+            ],
+            "normalPerVertex": [
+              "IndexedTriangleFanSet"
+            ],
+            "solid": [
+              "IndexedTriangleFanSet"
+            ],
+            "texCoord": [
+              "IndexedTriangleFanSet"
+            ]
+          },
           "field_scenes": {
             "set_index": [
               "Rendering/indexed-triangle-fan-set"
@@ -9922,6 +11082,35 @@
           "exists": true,
           "extracts": "yes",
           "field_count": 14,
+          "field_models": {
+            "ccw": [
+              "IndexedTriangleSet"
+            ],
+            "color": [
+              "IndexedTriangleSet"
+            ],
+            "colorPerVertex": [
+              "IndexedTriangleSet"
+            ],
+            "coord": [
+              "IndexedTriangleSet"
+            ],
+            "index": [
+              "IndexedTriangleSet"
+            ],
+            "normal": [
+              "IndexedTriangleSet"
+            ],
+            "normalPerVertex": [
+              "IndexedTriangleSet"
+            ],
+            "solid": [
+              "IndexedTriangleSet"
+            ],
+            "texCoord": [
+              "IndexedTriangleSet"
+            ]
+          },
           "field_scenes": {
             "set_index": [
               "Rendering/indexed-triangle-set"
@@ -9967,6 +11156,35 @@
           "exists": true,
           "extracts": "yes",
           "field_count": 14,
+          "field_models": {
+            "ccw": [
+              "IndexedTriangleStripSet"
+            ],
+            "color": [
+              "IndexedTriangleStripSet"
+            ],
+            "colorPerVertex": [
+              "IndexedTriangleStripSet"
+            ],
+            "coord": [
+              "IndexedTriangleStripSet"
+            ],
+            "index": [
+              "IndexedTriangleStripSet"
+            ],
+            "normal": [
+              "IndexedTriangleStripSet"
+            ],
+            "normalPerVertex": [
+              "IndexedTriangleStripSet"
+            ],
+            "solid": [
+              "IndexedTriangleStripSet"
+            ],
+            "texCoord": [
+              "IndexedTriangleStripSet"
+            ]
+          },
           "field_scenes": {
             "set_index": [
               "Rendering/indexed-triangle-strip-set"
@@ -10010,6 +11228,20 @@
           "exists": true,
           "extracts": "yes",
           "field_count": 7,
+          "field_models": {
+            "color": [
+              "LineSet"
+            ],
+            "coord": [
+              "LineSet"
+            ],
+            "normal": [
+              "LineSet"
+            ],
+            "vertexCount": [
+              "LineSet"
+            ]
+          },
           "field_scenes": {
             "normal": [
               "Rendering/normal-presence-selects-line-lighting"
@@ -10054,6 +11286,7 @@
           "exists": true,
           "extracts": "n/a",
           "field_count": 2,
+          "field_models": {},
           "field_scenes": {
             "vector": [
               "Rendering/normal"
@@ -10094,6 +11327,17 @@
           "exists": true,
           "extracts": "yes",
           "field_count": 6,
+          "field_models": {
+            "color": [
+              "PointSet"
+            ],
+            "coord": [
+              "PointSet"
+            ],
+            "normal": [
+              "PointSet"
+            ]
+          },
           "field_scenes": {
             "coord": [
               "Rendering/shared-coordinates-detach-independently"
@@ -10136,6 +11380,7 @@
           "exists": true,
           "extracts": "n/a",
           "field_count": 2,
+          "field_models": {},
           "field_scenes": {
             "metadata": [
               "Rendering/tangent"
@@ -10176,6 +11421,35 @@
           "exists": true,
           "extracts": "yes",
           "field_count": 13,
+          "field_models": {
+            "ccw": [
+              "TriangleFanSet"
+            ],
+            "color": [
+              "TriangleFanSet"
+            ],
+            "colorPerVertex": [
+              "TriangleFanSet"
+            ],
+            "coord": [
+              "TriangleFanSet"
+            ],
+            "fanCount": [
+              "TriangleFanSet"
+            ],
+            "normal": [
+              "TriangleFanSet"
+            ],
+            "normalPerVertex": [
+              "TriangleFanSet"
+            ],
+            "solid": [
+              "TriangleFanSet"
+            ],
+            "texCoord": [
+              "TriangleFanSet"
+            ]
+          },
           "field_scenes": {
             "fanCount": [
               "Rendering/triangle-fan-set"
@@ -10219,6 +11493,32 @@
           "exists": true,
           "extracts": "yes",
           "field_count": 12,
+          "field_models": {
+            "ccw": [
+              "TriangleSet"
+            ],
+            "color": [
+              "TriangleSet"
+            ],
+            "colorPerVertex": [
+              "TriangleSet"
+            ],
+            "coord": [
+              "TriangleSet"
+            ],
+            "normal": [
+              "TriangleSet"
+            ],
+            "normalPerVertex": [
+              "TriangleSet"
+            ],
+            "solid": [
+              "TriangleSet"
+            ],
+            "texCoord": [
+              "TriangleSet"
+            ]
+          },
           "field_scenes": {
             "texCoord": [
               "Texturing/coordinates-reapplied-after-mesh-growth"
@@ -10261,6 +11561,35 @@
           "exists": true,
           "extracts": "yes",
           "field_count": 13,
+          "field_models": {
+            "ccw": [
+              "TriangleStripSet"
+            ],
+            "color": [
+              "TriangleStripSet"
+            ],
+            "colorPerVertex": [
+              "TriangleStripSet"
+            ],
+            "coord": [
+              "TriangleStripSet"
+            ],
+            "normal": [
+              "TriangleStripSet"
+            ],
+            "normalPerVertex": [
+              "TriangleStripSet"
+            ],
+            "solid": [
+              "TriangleStripSet"
+            ],
+            "stripCount": [
+              "TriangleStripSet"
+            ],
+            "texCoord": [
+              "TriangleStripSet"
+            ]
+          },
           "field_scenes": {
             "stripCount": [
               "Rendering/triangle-strip-set"
@@ -10354,6 +11683,26 @@
           "exists": true,
           "extracts": "n/a",
           "field_count": 7,
+          "field_models": {
+            "anchorPoint": [
+              "BallJoint"
+            ],
+            "body1": [
+              "BallJoint"
+            ],
+            "body1AnchorPoint": [
+              "BallJoint"
+            ],
+            "body2": [
+              "BallJoint"
+            ],
+            "body2AnchorPoint": [
+              "BallJoint"
+            ],
+            "forceOutput": [
+              "BallJoint"
+            ]
+          },
           "field_scenes": {
             "anchorPoint": [
               "RigidBodyPhysics/ball-joint",
@@ -10410,6 +11759,7 @@
           "exists": true,
           "extracts": "n/a",
           "field_count": 9,
+          "field_models": {},
           "field_scenes": {
             "enabled": [
               "RigidBodyPhysics/collidable-offset"
@@ -10455,6 +11805,7 @@
           "exists": true,
           "extracts": "n/a",
           "field_count": 9,
+          "field_models": {},
           "field_scenes": {
             "enabled": [
               "RigidBodyPhysics/collidable-shape"
@@ -10503,6 +11854,7 @@
           "exists": true,
           "extracts": "n/a",
           "field_count": 16,
+          "field_models": {},
           "field_scenes": {
             "bounce": [
               "RigidBodyPhysics/collision-collection"
@@ -10564,6 +11916,7 @@
           "exists": true,
           "extracts": "n/a",
           "field_count": 7,
+          "field_models": {},
           "field_scenes": {
             "contacts": [
               "RigidBodyPhysics/collision-collection",
@@ -10616,6 +11969,7 @@
           "exists": true,
           "extracts": "n/a",
           "field_count": 8,
+          "field_models": {},
           "field_scenes": {
             "bboxCenter": [
               "RigidBodyPhysics/collision-space"
@@ -10664,6 +12018,7 @@
           "exists": true,
           "extracts": "n/a",
           "field_count": 17,
+          "field_models": {},
           "field_scenes": {
             "bounce": [
               "RigidBodyPhysics/contact"
@@ -10719,6 +12074,44 @@
           "exists": true,
           "extracts": "n/a",
           "field_count": 26,
+          "field_models": {
+            "anchorPoint": [
+              "DoubleAxisHingeJoint"
+            ],
+            "axis1": [
+              "DoubleAxisHingeJoint"
+            ],
+            "axis2": [
+              "DoubleAxisHingeJoint"
+            ],
+            "body1AnchorPoint": [
+              "DoubleAxisHingeJoint"
+            ],
+            "body1Axis": [
+              "DoubleAxisHingeJoint"
+            ],
+            "body2AnchorPoint": [
+              "DoubleAxisHingeJoint"
+            ],
+            "body2Axis": [
+              "DoubleAxisHingeJoint"
+            ],
+            "forceOutput": [
+              "DoubleAxisHingeJoint"
+            ],
+            "hinge1Angle": [
+              "DoubleAxisHingeJoint"
+            ],
+            "hinge1AngleRate": [
+              "DoubleAxisHingeJoint"
+            ],
+            "hinge2Angle": [
+              "DoubleAxisHingeJoint"
+            ],
+            "hinge2AngleRate": [
+              "DoubleAxisHingeJoint"
+            ]
+          },
           "field_scenes": {
             "axis1": [
               "RigidBodyPhysics/double-axis-hinge-joint"
@@ -10782,6 +12175,29 @@
           "exists": true,
           "extracts": "n/a",
           "field_count": 27,
+          "field_models": {
+            "forceOutput": [
+              "MotorJoint"
+            ],
+            "motor1Angle": [
+              "MotorJoint"
+            ],
+            "motor1AngleRate": [
+              "MotorJoint"
+            ],
+            "motor2Angle": [
+              "MotorJoint"
+            ],
+            "motor2AngleRate": [
+              "MotorJoint"
+            ],
+            "motor3Angle": [
+              "MotorJoint"
+            ],
+            "motor3AngleRate": [
+              "MotorJoint"
+            ]
+          },
           "field_scenes": {
             "autoCalc": [
               "RigidBodyPhysics/motor-joint"
@@ -10836,6 +12252,53 @@
           "exists": true,
           "extracts": "n/a",
           "field_count": 28,
+          "field_models": {
+            "angularDampingFactor": [
+              "RigidBodyMotion"
+            ],
+            "angularVelocity": [
+              "RigidBodyMotion"
+            ],
+            "autoDamp": [
+              "RigidBodyMotion"
+            ],
+            "enabled": [
+              "RigidBodyMotion"
+            ],
+            "fixed": [
+              "RigidBodyMotion"
+            ],
+            "forces": [
+              "RigidBodyMotion"
+            ],
+            "inertia": [
+              "RigidBodyMotion"
+            ],
+            "linearDampingFactor": [
+              "RigidBodyMotion"
+            ],
+            "linearVelocity": [
+              "RigidBodyMotion"
+            ],
+            "mass": [
+              "RigidBodyMotion"
+            ],
+            "massDensityModel": [
+              "RigidBodyMotion"
+            ],
+            "orientation": [
+              "RigidBodyMotion"
+            ],
+            "position": [
+              "RigidBodyMotion"
+            ],
+            "torques": [
+              "RigidBodyMotion"
+            ],
+            "useGlobalGravity": [
+              "RigidBodyMotion"
+            ]
+          },
           "field_scenes": {
             "angularDampingFactor": [
               "RigidBodyPhysics/damping-endpoints-ignored-when-off"
@@ -10949,6 +12412,14 @@
           "exists": true,
           "extracts": "n/a",
           "field_count": 21,
+          "field_models": {
+            "enabled": [
+              "RigidBodyMotion"
+            ],
+            "gravity": [
+              "RigidBodyMotion"
+            ]
+          },
           "field_scenes": {
             "bodies": [
               "RigidBodyPhysics/gravity-opt-out-is-per-body"
@@ -11018,6 +12489,29 @@
           "exists": true,
           "extracts": "n/a",
           "field_count": 14,
+          "field_models": {
+            "anchorPoint": [
+              "SingleAxisHingeJoint"
+            ],
+            "angle": [
+              "SingleAxisHingeJoint"
+            ],
+            "angleRate": [
+              "SingleAxisHingeJoint"
+            ],
+            "axis": [
+              "SingleAxisHingeJoint"
+            ],
+            "body1AnchorPoint": [
+              "SingleAxisHingeJoint"
+            ],
+            "body2AnchorPoint": [
+              "SingleAxisHingeJoint"
+            ],
+            "forceOutput": [
+              "SingleAxisHingeJoint"
+            ]
+          },
           "field_scenes": {
             "angle": [
               "RigidBodyPhysics/single-axis-hinge-joint"
@@ -11071,6 +12565,29 @@
           "exists": true,
           "extracts": "n/a",
           "field_count": 12,
+          "field_models": {
+            "axis": [
+              "SliderJoint"
+            ],
+            "forceOutput": [
+              "SliderJoint"
+            ],
+            "maxSeparation": [
+              "SliderJoint"
+            ],
+            "minSeparation": [
+              "SliderJoint"
+            ],
+            "separation": [
+              "SliderJoint"
+            ],
+            "separationRate": [
+              "SliderJoint"
+            ],
+            "sliderForce": [
+              "SliderJoint"
+            ]
+          },
           "field_scenes": {
             "axis": [
               "RigidBodyPhysics/slider-joint"
@@ -11125,6 +12642,32 @@
           "exists": true,
           "extracts": "n/a",
           "field_count": 15,
+          "field_models": {
+            "anchorPoint": [
+              "UniversalJoint"
+            ],
+            "axis1": [
+              "UniversalJoint"
+            ],
+            "axis2": [
+              "UniversalJoint"
+            ],
+            "body1AnchorPoint": [
+              "UniversalJoint"
+            ],
+            "body1Axis": [
+              "UniversalJoint"
+            ],
+            "body2AnchorPoint": [
+              "UniversalJoint"
+            ],
+            "body2Axis": [
+              "UniversalJoint"
+            ],
+            "forceOutput": [
+              "UniversalJoint"
+            ]
+          },
           "field_scenes": {
             "axis1": [
               "RigidBodyPhysics/universal-joint"
@@ -11247,6 +12790,14 @@
           "exists": true,
           "extracts": "n/a",
           "field_count": 10,
+          "field_models": {
+            "directOutput": [
+              "ScriptEvents"
+            ],
+            "url": [
+              "ScriptEvents"
+            ]
+          },
           "field_scenes": {
             "url": [
               "Scripting/inline-replacement-retires-old-program"
@@ -11371,6 +12922,7 @@
           "exists": true,
           "extracts": "n/a",
           "field_count": 7,
+          "field_models": {},
           "field_scenes": {
             "language": [
               "Shaders/composed-shader"
@@ -11421,6 +12973,7 @@
           "exists": true,
           "extracts": "n/a",
           "field_count": 4,
+          "field_models": {},
           "field_scenes": {
             "name": [
               "Shaders/float-vertex-attribute"
@@ -11466,6 +13019,7 @@
           "exists": true,
           "extracts": "n/a",
           "field_count": 3,
+          "field_models": {},
           "field_scenes": {
             "name": [
               "Shaders/matrix3-vertex-attribute"
@@ -11505,6 +13059,7 @@
           "exists": true,
           "extracts": "n/a",
           "field_count": 3,
+          "field_models": {},
           "field_scenes": {
             "name": [
               "Shaders/matrix4-vertex-attribute"
@@ -11544,6 +13099,7 @@
           "exists": true,
           "extracts": "n/a",
           "field_count": 11,
+          "field_models": {},
           "field_scenes": {
             "autoRefresh": [
               "Shaders/packaged-shader"
@@ -11603,6 +13159,7 @@
           "exists": true,
           "extracts": "n/a",
           "field_count": 6,
+          "field_models": {},
           "field_scenes": {
             "language": [
               "Shaders/program-shader"
@@ -11646,6 +13203,7 @@
           "exists": true,
           "extracts": "n/a",
           "field_count": 8,
+          "field_models": {},
           "field_scenes": {
             "autoRefresh": [
               "Shaders/composed-shader"
@@ -11698,6 +13256,7 @@
           "exists": true,
           "extracts": "n/a",
           "field_count": 9,
+          "field_models": {},
           "field_scenes": {
             "autoRefresh": [
               "Shaders/program-shader"
@@ -11796,6 +13355,7 @@
           "exists": true,
           "extracts": "n/a",
           "field_count": 7,
+          "field_models": {},
           "field_scenes": {
             "absorption": [
               "Shape/acoustic-properties"
@@ -11843,6 +13403,7 @@
           "exists": true,
           "extracts": "n/a",
           "field_count": 12,
+          "field_models": {},
           "field_scenes": {
             "alphaCutoff": [
               "Shape/appearance"
@@ -11899,6 +13460,7 @@
           "exists": true,
           "extracts": "n/a",
           "field_count": 5,
+          "field_models": {},
           "field_scenes": {
             "filled": [
               "Shape/fill-properties"
@@ -11944,6 +13506,7 @@
           "exists": true,
           "extracts": "n/a",
           "field_count": 4,
+          "field_models": {},
           "field_scenes": {
             "applied": [
               "Shape/line-properties"
@@ -11987,6 +13550,23 @@
           "exists": true,
           "extracts": "n/a",
           "field_count": 23,
+          "field_models": {
+            "ambientIntensity": [
+              "LitFace"
+            ],
+            "diffuseColor": [
+              "LitFace"
+            ],
+            "emissiveColor": [
+              "LitFace"
+            ],
+            "shininess": [
+              "LitFace"
+            ],
+            "specularColor": [
+              "LitFace"
+            ]
+          },
           "field_scenes": {
             "ambientIntensity": [
               "Shape/material"
@@ -12065,6 +13645,7 @@
           "exists": true,
           "extracts": "n/a",
           "field_count": 18,
+          "field_models": {},
           "field_scenes": {
             "baseColor": [
               "Shape/physical-material"
@@ -12123,6 +13704,7 @@
           "exists": true,
           "extracts": "n/a",
           "field_count": 5,
+          "field_models": {},
           "field_scenes": {
             "attenuation": [
               "Shape/point-properties"
@@ -12169,6 +13751,7 @@
           "exists": true,
           "extracts": "n/a",
           "field_count": 8,
+          "field_models": {},
           "field_scenes": {
             "appearance": [
               "Shape/shared-appearance-detachment"
@@ -12238,6 +13821,7 @@
           "exists": true,
           "extracts": "n/a",
           "field_count": 14,
+          "field_models": {},
           "field_scenes": {
             "backAmbientIntensity": [
               "Shape/two-sided-material"
@@ -12284,6 +13868,11 @@
           "exists": true,
           "extracts": "n/a",
           "field_count": 8,
+          "field_models": {
+            "emissiveColor": [
+              "LitFace"
+            ]
+          },
           "field_scenes": {
             "emissiveColor": [
               "Shape/shared-appearance-detachment",
@@ -12384,6 +13973,7 @@
           "exists": true,
           "extracts": "n/a",
           "field_count": 21,
+          "field_models": {},
           "field_scenes": {
             "fftSize": [
               "Sound/analyser"
@@ -12438,6 +14028,7 @@
           "exists": true,
           "extracts": "n/a",
           "field_count": 18,
+          "field_models": {},
           "field_scenes": {
             "gain": [
               "Sound/audio-clip"
@@ -12494,6 +14085,7 @@
           "exists": true,
           "extracts": "n/a",
           "field_count": 11,
+          "field_models": {},
           "field_scenes": {
             "channelCountMode": [
               "Sound/audio-destination"
@@ -12540,6 +14132,7 @@
           "exists": true,
           "extracts": "n/a",
           "field_count": 20,
+          "field_models": {},
           "field_scenes": {
             "detune": [
               "Sound/biquad-filter"
@@ -12590,6 +14183,7 @@
           "exists": true,
           "extracts": "n/a",
           "field_count": 30,
+          "field_models": {},
           "field_scenes": {
             "detune": [
               "Sound/buffer-audio-source"
@@ -12642,6 +14236,7 @@
           "exists": true,
           "extracts": "n/a",
           "field_count": 8,
+          "field_models": {},
           "field_scenes": {
             "channelCountMode": [
               "Sound/channel-merger"
@@ -12689,6 +14284,7 @@
           "exists": true,
           "extracts": "n/a",
           "field_count": 9,
+          "field_models": {},
           "field_scenes": {
             "channelCountMode": [
               "Sound/channel-selector"
@@ -12736,6 +14332,7 @@
           "exists": true,
           "extracts": "n/a",
           "field_count": 9,
+          "field_models": {},
           "field_scenes": {
             "channelCountMode": [
               "Sound/channel-splitter"
@@ -12784,6 +14381,7 @@
           "exists": true,
           "extracts": "n/a",
           "field_count": 18,
+          "field_models": {},
           "field_scenes": {
             "buffer": [
               "Sound/convolver"
@@ -12834,6 +14432,7 @@
           "exists": true,
           "extracts": "n/a",
           "field_count": 18,
+          "field_models": {},
           "field_scenes": {
             "channelCountMode": [
               "Sound/delay"
@@ -12881,6 +14480,7 @@
           "exists": true,
           "extracts": "n/a",
           "field_count": 22,
+          "field_models": {},
           "field_scenes": {
             "attack": [
               "Sound/dynamics-compressor"
@@ -12931,6 +14531,7 @@
           "exists": true,
           "extracts": "n/a",
           "field_count": 16,
+          "field_models": {},
           "field_scenes": {
             "channelCountMode": [
               "Sound/gain"
@@ -12987,6 +14588,7 @@
           "exists": true,
           "extracts": "n/a",
           "field_count": 16,
+          "field_models": {},
           "field_scenes": {
             "dopplerEnabled": [
               "Sound/listener-point-source"
@@ -13038,6 +14640,7 @@
           "exists": true,
           "extracts": "n/a",
           "field_count": 12,
+          "field_models": {},
           "field_scenes": {
             "gain": [
               "Sound/microphone-source"
@@ -13085,6 +14688,7 @@
           "exists": true,
           "extracts": "n/a",
           "field_count": 14,
+          "field_models": {},
           "field_scenes": {
             "detune": [
               "Sound/oscillator-source"
@@ -13160,6 +14764,7 @@
           "exists": true,
           "extracts": "n/a",
           "field_count": 6,
+          "field_models": {},
           "field_scenes": {
             "enabled": [
               "Sound/periodic-wave"
@@ -13206,6 +14811,7 @@
           "exists": true,
           "extracts": "n/a",
           "field_count": 14,
+          "field_models": {},
           "field_scenes": {
             "direction": [
               "Sound/sound"
@@ -13258,6 +14864,7 @@
           "exists": true,
           "extracts": "n/a",
           "field_count": 19,
+          "field_models": {},
           "field_scenes": {
             "distanceModel": [
               "Sound/spatial-sound"
@@ -13305,6 +14912,7 @@
           "exists": true,
           "extracts": "n/a",
           "field_count": 11,
+          "field_models": {},
           "field_scenes": {
             "channelCountMode": [
               "Sound/stream-audio-destination"
@@ -13352,6 +14960,7 @@
           "exists": true,
           "extracts": "n/a",
           "field_count": 14,
+          "field_models": {},
           "field_scenes": {
             "channelCountMode": [
               "Sound/stream-audio-source"
@@ -13401,6 +15010,7 @@
           "exists": true,
           "extracts": "n/a",
           "field_count": 18,
+          "field_models": {},
           "field_scenes": {
             "channelCountMode": [
               "Sound/wave-shaper"
@@ -13481,6 +15091,7 @@
           "exists": true,
           "extracts": "n/a",
           "field_count": 7,
+          "field_models": {},
           "field_scenes": {
             "autoRefresh": [
               "Text/font-library"
@@ -13538,6 +15149,7 @@
           "exists": true,
           "extracts": "n/a",
           "field_count": 9,
+          "field_models": {},
           "field_scenes": {
             "family": [
               "Text/font-style"
@@ -13601,6 +15213,7 @@
           "exists": true,
           "extracts": "yes",
           "field_count": 9,
+          "field_models": {},
           "field_scenes": {
             "fontStyle": [
               "Text/font-replacement-redraw"
@@ -13699,6 +15312,7 @@
           "exists": true,
           "extracts": "n/a",
           "field_count": 17,
+          "field_models": {},
           "field_scenes": {
             "ambientIntensity": [
               "TextureProjection/distance-sentinels-and-lighting-endpoints"
@@ -13775,6 +15389,7 @@
           "exists": true,
           "extracts": "n/a",
           "field_count": 17,
+          "field_models": {},
           "field_scenes": {
             "aspectRatio": [
               "TextureProjection/image-channel-count-does-not-change-aspect",
@@ -13893,6 +15508,7 @@
           "exists": true,
           "extracts": "n/a",
           "field_count": 12,
+          "field_models": {},
           "field_scenes": {
             "autoRefresh": [
               "Texturing/image-texture"
@@ -13956,6 +15572,7 @@
           "exists": true,
           "extracts": "n/a",
           "field_count": 26,
+          "field_models": {},
           "field_scenes": {
             "loop": [
               "Texturing/movie-texture"
@@ -14028,6 +15645,7 @@
           "exists": true,
           "extracts": "n/a",
           "field_count": 8,
+          "field_models": {},
           "field_scenes": {
             "alpha": [
               "Texturing/multi-texture"
@@ -14089,6 +15707,7 @@
           "exists": true,
           "extracts": "n/a",
           "field_count": 2,
+          "field_models": {},
           "field_scenes": {
             "texCoord": [
               "Shape/texture-coordinate-list-of-each-geometry-is-counted",
@@ -14133,6 +15752,7 @@
           "exists": true,
           "extracts": "n/a",
           "field_count": 2,
+          "field_models": {},
           "field_scenes": {
             "textureTransform": [
               "Texturing/multi-texture-transform"
@@ -14173,6 +15793,7 @@
           "exists": true,
           "extracts": "n/a",
           "field_count": 6,
+          "field_models": {},
           "field_scenes": {
             "image": [
               "CubeMapTexturing/shared-pixels-with-ignored-repeat-flags",
@@ -14231,6 +15852,7 @@
           "exists": true,
           "extracts": "n/a",
           "field_count": 19,
+          "field_models": {},
           "field_scenes": {
             "colorDepth": [
               "Texturing/rendered-texture"
@@ -14301,6 +15923,7 @@
           "exists": true,
           "extracts": "n/a",
           "field_count": 3,
+          "field_models": {},
           "field_scenes": {
             "mapping": [
               "Texturing/multi-texture-coordinate",
@@ -14350,6 +15973,7 @@
           "exists": true,
           "extracts": "n/a",
           "field_count": 4,
+          "field_models": {},
           "field_scenes": {
             "mapping": [
               "Texturing/texture-coordinate-generator"
@@ -14399,6 +16023,7 @@
           "exists": true,
           "extracts": "n/a",
           "field_count": 12,
+          "field_models": {},
           "field_scenes": {
             "anisotropicDegree": [
               "Texturing/texture-properties"
@@ -14460,6 +16085,7 @@
           "exists": true,
           "extracts": "n/a",
           "field_count": 6,
+          "field_models": {},
           "field_scenes": {
             "center": [
               "Texturing/texture-transform"
@@ -14542,6 +16168,7 @@
           "exists": true,
           "extracts": "n/a",
           "field_count": 7,
+          "field_models": {},
           "field_scenes": {
             "description": [
               "Texturing3D/composed-texture-3d"
@@ -14593,6 +16220,7 @@
           "exists": true,
           "extracts": "n/a",
           "field_count": 14,
+          "field_models": {},
           "field_scenes": {
             "autoRefresh": [
               "Texturing3D/image-texture-3d"
@@ -14654,6 +16282,7 @@
           "exists": true,
           "extracts": "n/a",
           "field_count": 7,
+          "field_models": {},
           "field_scenes": {
             "image": [
               "Texturing3D/channel-boundaries-remain-volumetric",
@@ -14704,6 +16333,7 @@
           "exists": true,
           "extracts": "n/a",
           "field_count": 3,
+          "field_models": {},
           "field_scenes": {
             "mapping": [
               "Texturing3D/texture-coordinate-3d"
@@ -14748,6 +16378,7 @@
           "exists": true,
           "extracts": "n/a",
           "field_count": 3,
+          "field_models": {},
           "field_scenes": {
             "mapping": [
               "Texturing3D/texture-coordinate-4d"
@@ -14788,6 +16419,7 @@
           "exists": true,
           "extracts": "n/a",
           "field_count": 6,
+          "field_models": {},
           "field_scenes": {
             "center": [
               "Texturing3D/cascade-keeps-timestamp-and-ignores-duplicate-route",
@@ -14842,6 +16474,7 @@
           "exists": true,
           "extracts": "n/a",
           "field_count": 3,
+          "field_models": {},
           "field_scenes": {
             "mapping": [
               "Texturing3D/texture-transform-matrix-3d"
@@ -14924,6 +16557,38 @@
           "exists": true,
           "extracts": "n/a",
           "field_count": 18,
+          "field_models": {
+            "cycleInterval": [
+              "TimeSensor"
+            ],
+            "cycleTime": [
+              "TimeSensor"
+            ],
+            "elapsedTime": [
+              "TimeSensor"
+            ],
+            "enabled": [
+              "TimeSensor"
+            ],
+            "fraction_changed": [
+              "TimeSensor"
+            ],
+            "isActive": [
+              "TimeSensor"
+            ],
+            "loop": [
+              "TimeSensor"
+            ],
+            "startTime": [
+              "TimeSensor"
+            ],
+            "stopTime": [
+              "TimeSensor"
+            ],
+            "time": [
+              "TimeSensor"
+            ]
+          },
           "field_scenes": {
             "cycleInterval": [
               "Time/disable-final-output-order"
@@ -15115,6 +16780,7 @@
           "exists": true,
           "extracts": "n/a",
           "field_count": 10,
+          "field_models": {},
           "field_scenes": {
             "enabled": [
               "VolumeRendering/blended-volume-style"
@@ -15163,6 +16829,7 @@
           "exists": true,
           "extracts": "n/a",
           "field_count": 5,
+          "field_models": {},
           "field_scenes": {
             "boundaryOpacity": [
               "VolumeRendering/boundary-enhancement-volume-style"
@@ -15208,6 +16875,7 @@
           "exists": true,
           "extracts": "n/a",
           "field_count": 6,
+          "field_models": {},
           "field_scenes": {
             "colorSteps": [
               "VolumeRendering/cartoon-volume-style"
@@ -15253,6 +16921,7 @@
           "exists": true,
           "extracts": "n/a",
           "field_count": 3,
+          "field_models": {},
           "field_scenes": {
             "enabled": [
               "VolumeRendering/composed-volume-style"
@@ -15294,6 +16963,7 @@
           "exists": true,
           "extracts": "n/a",
           "field_count": 5,
+          "field_models": {},
           "field_scenes": {
             "edgeColor": [
               "VolumeRendering/edge-enhancement-volume-style"
@@ -15336,6 +17006,7 @@
           "exists": true,
           "extracts": "n/a",
           "field_count": 12,
+          "field_models": {},
           "field_scenes": {
             "bboxCenter": [
               "VolumeRendering/iso-surface-volume-data"
@@ -15396,6 +17067,7 @@
           "exists": true,
           "extracts": "n/a",
           "field_count": 3,
+          "field_models": {},
           "field_scenes": {
             "enabled": [
               "VolumeRendering/opacity-map-volume-style"
@@ -15432,6 +17104,7 @@
           "exists": true,
           "extracts": "n/a",
           "field_count": 4,
+          "field_models": {},
           "field_scenes": {
             "enabled": [
               "VolumeRendering/projection-volume-style"
@@ -15476,6 +17149,7 @@
           "exists": true,
           "extracts": "n/a",
           "field_count": 10,
+          "field_models": {},
           "field_scenes": {
             "bboxCenter": [
               "VolumeRendering/segmented-volume-data"
@@ -15530,6 +17204,7 @@
           "exists": true,
           "extracts": "n/a",
           "field_count": 7,
+          "field_models": {},
           "field_scenes": {
             "enabled": [
               "VolumeRendering/shaded-volume-style"
@@ -15575,6 +17250,7 @@
           "exists": true,
           "extracts": "n/a",
           "field_count": 6,
+          "field_models": {},
           "field_scenes": {
             "enabled": [
               "VolumeRendering/silhouette-enhancement-volume-style"
@@ -15620,6 +17296,7 @@
           "exists": true,
           "extracts": "n/a",
           "field_count": 5,
+          "field_models": {},
           "field_scenes": {
             "coolColor": [
               "VolumeRendering/tone-mapped-volume-style"
@@ -15662,6 +17339,7 @@
           "exists": true,
           "extracts": "n/a",
           "field_count": 8,
+          "field_models": {},
           "field_scenes": {
             "bboxCenter": [
               "VolumeRendering/volume-data"

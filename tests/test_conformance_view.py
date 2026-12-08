@@ -319,6 +319,40 @@ def test_scenes_make_a_wired_node_verified():
     assert cv.classify_behaves(True, True, [{"status": "open"}], scenes=3) == "partial"
 
 
+def test_spec_model_coverage_maps_event_names_to_fields(tmp_path):
+    fields = {"ScalarInterpolator": {"set_fraction", "key", "keyValue", "value_changed"},
+              "TimeSensor": {"startTime", "isActive", "enabled"}}
+    covered = cv.spec_model_coverage(REPO, fields)
+    assert covered["ScalarInterpolator"]["set_fraction"] == ["ScalarInterpolator"]
+    assert covered["ScalarInterpolator"]["value_changed"] == ["ScalarInterpolator"]
+    assert covered["TimeSensor"]["startTime"] == ["TimeSensor"]
+    # A node the field table does not know is left out; a repo without models has none.
+    assert "PointLight" not in covered
+    assert cv.spec_model_coverage(tmp_path, fields) == {}
+
+
+def test_real_repo_lists_the_fields_under_a_spec_model():
+    model = cv.build_model(REPO)
+    nodes = {n["name"]: n for c in model["components"] for n in c["nodes"]}
+    assert nodes["TimeSensor"]["field_models"]["fraction_changed"] == ["TimeSensor"]
+    assert nodes["PointLight"]["field_models"]["attenuation"] == ["LitFace"]
+    assert nodes["WorldInfo"]["field_models"] == {}
+    for n in nodes.values():
+        assert len(n["field_models"]) <= n["field_count"], n["name"]
+    files = cv.render_outputs(REPO, model)
+    sensor = files[cv.NODES_DIR / "Time" / "TimeSensor.md"]
+    assert "| [Spec models](../../spec-models.md) | TimeSensor, deciding " in sensor
+    assert "| `fraction_changed` | SFFloat | outputOnly |  |  | 3.0 |" in sensor
+    row = next(line for line in sensor.splitlines() if line.startswith("| `fraction_changed`"))
+    assert row.split("|")[8].strip() == "TimeSensor"
+    assert "| [Spec models](../../spec-models.md) | None |" in files[cv.NODES_DIR / "Core" / "WorldInfo.md"]
+    index = files[cv.NODES_DIR / "index.md"]
+    modelled = sum(len(n["field_models"]) for n in nodes.values())
+    with_model = sum(1 for n in nodes.values() if n["field_models"])
+    assert f"| Fields a spec model decides | {modelled:,} in {with_model} nodes |" in index
+    assert "| Fields with neither | " in index
+
+
 def test_real_repo_node_reference():
     model = cv.build_model(REPO)
     files = cv.render_outputs(REPO, model)

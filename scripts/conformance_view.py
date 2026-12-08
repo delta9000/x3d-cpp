@@ -378,6 +378,29 @@ def scene_coverage(repo: pathlib.Path, node_fields: dict[str, set[str]]) -> dict
     return out
 
 
+def spec_model_coverage(repo: pathlib.Path, node_fields: dict[str, set[str]]) -> dict[str, dict[str, list[str]]]:
+    """Per node: the fields a spec model decides, each with the models' names.
+
+    Read from the `covers` declarations under tests/spec_models/: a field is
+    listed when a model predicts its events or its effect from the clause and
+    the prediction is compared on every run of scripts/spec_oracle.py."""
+    if not (repo / "tests" / "spec_models" / "__init__.py").exists():
+        return {}
+    if str(repo) not in sys.path:
+        sys.path.insert(0, str(repo))
+    from tests import spec_models
+    out: dict[str, dict[str, list[str]]] = {}
+    for node, names in spec_models.field_coverage().items():
+        for fname, models in names.items():
+            field = field_of(fname, node_fields.get(node, set()))
+            if field is None:
+                continue  # tests/test_spec_models.py rejects a name no node has
+            known = out.setdefault(node, {}).setdefault(field, [])
+            known.extend(m for m in models if m not in known)
+    return {node: {f: sorted(models) for f, models in sorted(fields.items())}
+            for node, fields in sorted(out.items())}
+
+
 # Field data (the 4.1 UOM with the errata.py overlays, as the bindings see it)
 UOM_VERSION = "4.1"
 
@@ -469,6 +492,7 @@ def build_model(repo: pathlib.Path) -> dict:
     for fid, errs in field_reference_errors(findings, node_fields).items():
         finding_errors.setdefault(fid, []).extend(errs)
     coverage = scene_coverage(repo, node_fields)
+    modelled = spec_model_coverage(repo, node_fields)
     profiles_doc = yaml.safe_load(_read(conf_dir / "profiles.yaml")) if (conf_dir / "profiles.yaml").exists() else {}
     profiles = profiles_doc.get("profiles", {}) if isinstance(profiles_doc, dict) else {}
 
@@ -503,6 +527,7 @@ def build_model(repo: pathlib.Path) -> dict:
             "field_count": len(node_fields.get(name, ())),
             "scenes": [sc["name"] for sc in cov["scenes"]],
             "field_scenes": {k: sorted(v) for k, v in sorted(cov["fields"].items())},
+            "field_models": modelled.get(name, {}),
         })
 
     # 8. attribute findings to components + finalize
@@ -650,14 +675,20 @@ def render_index(model: dict) -> str:
     s = model["summary"]
     nodes = [n for c in model["components"] for n in c["nodes"]]
     covered = sum(1 for n in nodes if n["scenes"])
+    fields = sum(n["field_count"] for n in nodes)
+    modelled = sum(len(n["field_models"]) for n in nodes)
+    in_scenes = sum(len(n["field_scenes"]) for n in nodes)
+    either = sum(len(set(n["field_models"]) | set(n["field_scenes"])) for n in nodes)
     L = _frontmatter("Node reference",
-                     "Every X3D node: fields, defaults, conformance status, findings and scene coverage.",
+                     "Every X3D node: fields, defaults, conformance status, findings, scene and spec model coverage.",
                      ["reference", "conformance", "nodes"])
     L += ["# Node reference", "",
           _generated_note("the X3D 4.1 UOM, `src/x3d_cpp_gen/conformance/errata.py`, "
-                          "`docs/conformance/findings.yaml` and `tests/scenes/`"), "",
+                          "`docs/conformance/findings.yaml`, `tests/scenes/` and "
+                          "`tests/spec_models/`"), "",
           "Each component page lists its nodes; each node page gives the field table "
-          "the bindings use, the node's findings and the scenes that test it. "
+          "the bindings use, the node's findings, the scenes that test it and the "
+          "[spec models](../spec-models.md) that check it. "
           "Corrections to the UOM and deliberate departures from the standard are "
           "collected on the [errata](../errata.md) page.", ""]
     sev = s["open_by_severity"]
@@ -665,13 +696,17 @@ def render_index(model: dict) -> str:
     L += ["| Measure | Value |", "|---|---|",
           f"| Nodes | {len(nodes)} in {s['component_count']} components |",
           f"| Nodes with a scene | {covered} |",
+          f"| Fields | {fields:,} |",
+          f"| Fields a spec model decides | {modelled:,} in {sum(1 for n in nodes if n['field_models'])} nodes |",
+          f"| Fields a scene reads or sends | {in_scenes:,} |",
+          f"| Fields with neither | {fields - either:,} |",
           f"| Open or deferred findings | {', '.join(parts) or 'none'} ({s['deferred_count']} deferred) |",
           f"| Fixed or closed findings | {s['closed_count']} |"]
     if s["inert_behavioral_nodes"]:
         L.append(f"| Inert event-driven nodes | {', '.join(s['inert_behavioral_nodes'])} |")
     L += ["", "## Components", "",
-          "| Component | Levels | Nodes | Support | With a scene | Fields in scenes | Extract | Behaves | Open findings | Profiles |",
-          "|---|---|---|---|---|---|---|---|---|---|"]
+          "| Component | Levels | Nodes | Support | With a scene | Fields in scenes | Fields under a model | Extract | Behaves | Open findings | Profiles |",
+          "|---|---|---|---|---|---|---|---|---|---|---|"]
     for c in model["components"]:
         geom = [n for n in c["nodes"] if n["geometry"]]
         beh = [n for n in c["nodes"] if n["behavioral"]]
@@ -687,15 +722,19 @@ def render_index(model: dict) -> str:
                            if any(n["support"] == k for n in c["nodes"]))
         asserted = (f"{sum(len(n['field_scenes']) for n in c['nodes'])}"
                     f"/{sum(n['field_count'] for n in c['nodes'])}")
+        under_model = sum(len(n["field_models"]) for n in c["nodes"]) or "—"
         L.append(f"| [{c['name']}]({c['name']}/index.md) | {','.join(map(str, c['levels']))} "
-                 f"| {len(c['nodes'])} | {support} | {with_scene} | {asserted} | {extract} | {behaves} "
-                 f"| {gaps} | {profs} |")
+                 f"| {len(c['nodes'])} | {support} | {with_scene} | {asserted} | {under_model} | {extract} "
+                 f"| {behaves} | {gaps} | {profs} |")
     L += ["", "## Legend", "", "| Column | Meaning |", "|---|---|",
           "| Support | Every node: ✓ no open finding · ≈ only a deliberate deviation or interpretation is open "
           "· ◑ open or deferred gap findings · ✗ inert. "
           "✓ means no gap is recorded; it does not prove that every field is honoured |",
           "| Fields in scenes | Fields that at least one scene in `tests/scenes/` reads or sends, of all fields. "
           "A default or stored-value check counts, so this shows where scenes look, not that the runtime uses the value |",
+          "| Fields under a model | Fields whose events or effect a [spec model](../spec-models.md) predicts from the clause; "
+          "the prediction is compared in generated cases on every run of the models, each under a named rule. "
+          "What a model leaves open is listed with the model |",
           "| Extract | Geometry nodes the extractor turns into meshes, of all geometry nodes |",
           "| Behaves | Event-driven nodes: ✓ wired, covered by scenes and no open finding · "
           "◑ wired with open findings · ? no scene evidence yet · ✗ inert (explicit finding) |",
@@ -708,12 +747,13 @@ def render_component(model: dict, comp: dict) -> str:
     L = _frontmatter(f"{comp['name']} component",
                      f"Nodes of the X3D {comp['name']} component and their conformance status.",
                      ["reference", "conformance", "nodes"])
-    L += [f"# {comp['name']} component", "", _generated_note("the bindings, findings and scenes"), "",
+    L += [f"# {comp['name']} component", "",
+          _generated_note("the bindings, findings, scenes and spec models"), "",
           f"Levels {', '.join(map(str, comp['levels']))} · profiles: "
           f"{', '.join(comp['profiles']) or 'none'}. Status columns are explained in the "
           "[node reference](../index.md#legend).", "",
-          "| Node | Level | Support | Extract | Behaves | Scenes | Fields in scenes | Open findings |",
-          "|---|---|---|---|---|---|---|---|"]
+          "| Node | Level | Support | Extract | Behaves | Scenes | Fields in scenes | Fields under a model | Open findings |",
+          "|---|---|---|---|---|---|---|---|---|"]
     by_id = {f.get("id"): f for f in model["findings"]}
     for n in comp["nodes"]:
         opens = [i for i in n["findings"] if by_id.get(i, {}).get("status") in OPEN_STATUSES]
@@ -721,6 +761,7 @@ def render_component(model: dict, comp: dict) -> str:
                  f"| {SUPPORT_GLYPH[n['support']]} "
                  f"| {GLYPH[n['extracts']]} | {GLYPH[n['behaves']]} | {len(n['scenes']) or '—'} "
                  f"| {len(n['field_scenes'])}/{n['field_count']} "
+                 f"| {len(n['field_models']) or '—'} "
                  f"| {', '.join(opens) or '—'} |")
     L.append("")
     return "\n".join(L)
@@ -732,7 +773,8 @@ def render_node(model: dict, comp: dict, n: dict, uom, floors, additions, errata
     node_findings = [by_id[i] for i in n["findings"] if i in by_id]
     L = _frontmatter(name, f"Fields, status, findings and scene coverage of the X3D {name} node.",
                      ["reference", "nodes", comp["name"].lower()])
-    L += [f"# {name}", "", _generated_note("the UOM, errata, findings and scenes"), ""]
+    L += [f"# {name}", "", _generated_note("the UOM, errata, findings, scenes and spec models"), ""]
+    models = sorted({m for names in n["field_models"].values() for m in names})
     if uom.class_description:
         L += [_md(uom.class_description), ""]
     bases = [b for b in [uom.base_type, *uom.additional_base_types] if b]
@@ -752,7 +794,10 @@ def render_node(model: dict, comp: dict, n: dict, uom, floors, additions, errata
           f"| Support | {SUPPORT_GLYPH[n['support']]} {SUPPORT_TEXT[n['support']]} |",
           f"| Extraction | {EXTRACTS_TEXT[n['extracts']]} |",
           f"| Behaviour | {GLYPH[n['behaves']]} {BEHAVES_TEXT[n['behaves']]} |",
-          f"| Scenes | {len(n['scenes'])}, touching {len(n['field_scenes'])} of {n['field_count']} fields |", ""]
+          f"| Scenes | {len(n['scenes'])}, touching {len(n['field_scenes'])} of {n['field_count']} fields |",
+          (f"| [Spec models](../../spec-models.md) | {', '.join(models)}, deciding "
+           f"{len(n['field_models'])} of {n['field_count']} fields |" if models else
+           "| [Spec models](../../spec-models.md) | None |"), ""]
 
     # field notes: overlays and findings that name the field
     notes: dict[str, list[str]] = {}
@@ -775,10 +820,11 @@ def render_node(model: dict, comp: dict, n: dict, uom, floors, additions, errata
                     kind = f", {f['kind']}" if f.get("kind") else ""
                     notes.setdefault(field, []).append(f"{f['id']} ({f.get('status')}{kind})")
     L += ["## Fields", "",
-          "In scenes counts the scenes that read or send the field. Notes name the "
-          "errata and findings about it.", "",
-          "| Field | Type | Access | Default | Range | Since | In scenes | Notes |",
-          "|---|---|---|---|---|---|---|---|"]
+          "In scenes counts the scenes that read or send the field. Spec models names "
+          "the models that predict the field's events or effect from the clause. Notes "
+          "name the errata and findings about it.", "",
+          "| Field | Type | Access | Default | Range | Since | In scenes | Spec models | Notes |",
+          "|---|---|---|---|---|---|---|---|---|"]
     for fld in sorted(uom.fields, key=lambda f: (f.x3d_name or f.name).lower()):
         fname = fld.x3d_name or fld.name
         if fname in NON_FIELDS:
@@ -786,6 +832,7 @@ def render_node(model: dict, comp: dict, n: dict, uom, floors, additions, errata
         scenes = len(n["field_scenes"].get(fname, []))
         L.append(f"| `{fname}` | {fld.type} | {fld.accessType} | {_default(fld)} | {_md(_range(fld))} "
                  f"| {_version(floors.field(name, fname))} | {scenes or '—'} "
+                 f"| {', '.join(n['field_models'].get(fname, [])) or '—'} "
                  f"| {'; '.join(notes.get(fname, [])) } |")
     L.append("")
 
