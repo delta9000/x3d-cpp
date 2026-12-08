@@ -16,6 +16,7 @@ from tests.spec_models import (
     cascade,
     envsensors,
     event_utilities,
+    followers,
     geospatial,
     interpolation,
     keys,
@@ -782,6 +783,47 @@ def test_a_visibility_sensor_sees_ahead_and_not_behind_22_4_3() -> None:
     assert model.seen((0.0, 0.0, 0.0), (0.0, 1.0, 0.0, math.pi / 6), *box) is None
     # A box with no volume has no effect on the view.
     assert model.seen((0.0, 0.0, 0.0), ahead, (0.0, 0.0, -5.0), (1.0, 0.0, 1.0)) is False
+
+
+def damper(order: int, tau: float, tol: float) -> fw.Model:
+    model = instance(followers.ScalarDamper)
+    model.order, model.tau, model.tolerance = order, tau, tol
+    model.initial_value = model.initial_destination = 0.0
+    return model
+
+
+def test_a_damper_tests_the_end_before_each_step_39_3_2() -> None:
+    a = math.exp(-1.0)   # tau is one frame
+    p = damper(1, 1.0 / CLOCK.fps, 0.1).predict([fw.Send(1, "set_destination", "SFFloat", 1.0)])
+    assert outs_at(p, 0, "value_changed") == [((0.0,), "init-same", fw.MUST)]
+    assert outs_at(p, 1, "isActive") == [((True,), "start", fw.MUST)]
+    assert outs_at(p, 1, "value_changed") == []   # nothing to send: silent
+    for k, want in ((2, 1 - a), (3, 1 - a * a), (4, 1 - a ** 3)):
+        assert value(next(o.want for o in p.events[k] if o.field == "value_changed")) == \
+            pytest.approx(want)
+    # Before the fourth step the difference a^3 = 0.0498 is within 0.1.
+    assert outs_at(p, 5, "value_changed") == [((1.0,), "end", fw.MUST)]
+    assert outs_at(p, 5, "isActive") == [((False,), "end", fw.MUST)]
+
+
+def test_a_damper_follows_the_destination_received_earlier_39_2() -> None:
+    a = math.exp(-1.0)
+    p = damper(1, 1.0 / CLOCK.fps, 0.001).predict([
+        fw.Send(1, "set_destination", "SFFloat", 1.0),
+        fw.Send(3, "set_destination", "SFFloat", 3.0),
+        fw.Send(5, "set_value", "SFFloat", -1.0),
+    ])
+    # The step into tick 3 still chases 1; the one into tick 4 chases 3.
+    at3 = value(next(o.want for o in p.events[3] if o.field == "value_changed"))
+    assert at3 == pytest.approx(1 - a * a)
+    assert value(next(o.want for o in p.events[4] if o.field == "value_changed")) == \
+        pytest.approx(3 + (at3 - 3) * a)
+    # set_value stops the transition; the next tick restarts it from -1.
+    assert outs_at(p, 5, "value_changed") == [((-1.0,), "set-value", fw.MUST)]
+    assert outs_at(p, 5, "isActive") == [((False,), "set-value-stop", fw.MUST)]
+    assert outs_at(p, 6, "isActive") == [((True,), "set-value-restart", fw.MUST)]
+    assert value(next(o.want for o in p.events[6] if o.field == "value_changed")) == \
+        pytest.approx(3 - 4 * a)
 
 
 def test_binding_stack_7_2_2() -> None:

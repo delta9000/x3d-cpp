@@ -49,6 +49,11 @@ versioning is [SemVer](https://semver.org) with the 0.x caveats in
   all 23 ellipsoids, with and without a GeoOrigin (§25.2, §25.3.7). The
   harness reads SFVec3d values, and `Want.atol` also takes one bound per
   component of a vector.
+- **Spec models for the dampers.** `tests/spec_models/followers.py` models
+  ScalarDamper, PositionDamper, PositionDamper2D and ColorDamper from §39.2,
+  §39.3.2 and §39.3.3: the filter cascade of Equation (5) for every `order`,
+  the end test before each step, `set_destination` and `set_value` during and
+  after a transition, and `tau` and `tolerance` changed at run time.
 - **Spec models for the NURBS interpolators.** `tests/spec_models/nurbs.py`
   models NurbsPositionInterpolator, NurbsOrientationInterpolator and
   NurbsSurfaceInterpolator from §27.2.3, §27.4.5, §27.4.7 and §27.4.9:
@@ -948,6 +953,13 @@ versioning is [SemVer](https://semver.org) with the 0.x caveats in
 
 ### Fixed
 
+- **Damper steps and end test (§39.3.2).** A damper stepped in the first
+  system pass of a tick and ran again in every later pass, testing the end on
+  the output it had just stepped, so a transition ended a frame early; a
+  `set_value` that came by a ROUTE after the step left ROUTEs with the step
+  instead of the value; and the step depended on whether an input came in the
+  host's batch or by a ROUTE. Dampers now step once per timestamp in the new
+  `System::endTick`, after the timestamp's inputs.
 - **ProximitySensor entry and pose (§22.4.1).** Enabling a sensor after the
   viewer walked into its box while it was disabled sent an `enterTime` from
   before the enable; it is now the enable time. Entering again sent only the

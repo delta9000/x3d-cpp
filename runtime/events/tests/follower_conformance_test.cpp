@@ -24,6 +24,14 @@ using namespace x3d::core;
 using namespace x3d::nodes;
 using x3d::test::feq;
 
+// One tick of a follower system driven directly, in the context's order:
+// dampers hold the destination in beginTick and step in endTick.
+template <typename S> void step(S &system, double now, X3DExecutionContext &ctx) {
+  system.beginTick(now, ctx);
+  system.update(now, ctx);
+  system.endTick(now, ctx);
+}
+
 TEST_CASE("Followers publish one value on equal-value initialization") {
   auto verify = [](auto &node, auto &system) {
     X3DExecutionContext ctx;
@@ -42,7 +50,7 @@ TEST_CASE("Followers publish one value on equal-value initialization") {
     ctx.tick(0.0);
     CHECK(events == std::vector<std::string>{"value_changed"});
     CHECK(values == std::vector<float>{7.f});
-    system.update(1.0, ctx);
+    step(system, 1.0, ctx);
     ctx.tick(1.0);
     CHECK(events == std::vector<std::string>{"value_changed"});
   };
@@ -71,8 +79,8 @@ TEST_CASE("Followers activate before animating unequal initial values") {
     CHECK(node.getIsActive());
     ctx.tick(0.0);
     REQUIRE(events == std::vector<std::string>{"isActive"});
-    system.update(0.0, ctx); // the transition starts at the first update
-    system.update(0.1, ctx);
+    step(system, 0.0, ctx); // the transition starts at the first update
+    step(system, 0.1, ctx);
     ctx.tick(0.1);
     REQUIRE(events.size() >= 2);
     CHECK(events.front() == "isActive");
@@ -135,13 +143,13 @@ TEST_CASE("follower conformance: damper") {
   DamperSystem<ScalarDamper, float> dsys;
   dsys.attach(sd.get(), ctx);
   sd->onSet_destination(1.0f);            // begin transition to 1
-  dsys.update(0.0, ctx);                  // the transition starts here
+  step(dsys, 0.0, ctx);                  // the transition starts here
   // tick at dt=0.3 once: out ~ 0.6321
-  dsys.update(0.3, ctx);
+  step(dsys, 0.3, ctx);
   CHECK_MESSAGE((feq(sd->getValue_changed(), 0.6321f, 5e-3f)), ("damper order1 reaches ~63.2% at t=tau"));
   CHECK_MESSAGE((sd->getIsActive()==true), ("damper active during transition"));
   // continue: asymptotes upward toward 1
-  for(double t=0.6;t<=3.0;t+=0.3) dsys.update(t, ctx);
+  for(double t=0.6;t<=3.0;t+=0.3) step(dsys, t, ctx);
   CHECK_MESSAGE((sd->getValue_changed() > 0.95f), ("damper asymptotes toward destination"));
 
   // order=0 OR tau=0 => passthrough (immediate).
@@ -149,33 +157,33 @@ TEST_CASE("follower conformance: damper") {
   sp->setOrderUnchecked(0); sp->setTauUnchecked(0.3);
   sp->setInitialValueUnchecked(0.0f); sp->setInitialDestinationUnchecked(0.0f);
   DamperSystem<ScalarDamper, float> psys; psys.attach(sp.get(), ctx);
-  sp->onSet_destination(5.0f); psys.update(0.016, ctx);
+  sp->onSet_destination(5.0f); step(psys, 0.016, ctx);
   CHECK_MESSAGE((feq(sp->getValue_changed(), 5.0f)), ("damper order0 forwards destination immediately"));
 
   // set_value jumps + stops.
   auto sv = std::make_shared<ScalarDamper>();
   sv->setOrderUnchecked(3); sv->setTauUnchecked(0.3);
   DamperSystem<ScalarDamper, float> vsys; vsys.attach(sv.get(), ctx);
-  sv->onSet_destination(1.0f); vsys.update(0.1, ctx);
+  sv->onSet_destination(1.0f); step(vsys, 0.1, ctx);
   sv->onSet_value(9.0f);
   CHECK_MESSAGE((feq(sv->getValue_changed(), 9.0f)), ("damper set_value jumps to value"));
   CHECK_MESSAGE((sv->getIsActive()==false), ("damper set_value stops transition"));
   // 39.3.3: the output then moves towards the destination that is still set.
-  vsys.update(0.2, ctx);
+  step(vsys, 0.2, ctx);
   CHECK_MESSAGE((sv->getIsActive()==true), ("damper restarts towards the destination on the next tick"));
   CHECK_MESSAGE((sv->getValue_changed() < 9.0f && sv->getValue_changed() > 1.0f), ("damper moves from the set value towards the destination"));
-  for (double t = 0.3; t <= 8.0; t += 0.1) vsys.update(t, ctx);
+  for (double t = 0.3; t <= 8.0; t += 0.1) step(vsys, t, ctx);
   CHECK_MESSAGE((feq(sv->getValue_changed(), 1.0f)), ("damper reaches the destination after set_value"));
   CHECK_MESSAGE((sv->getIsActive()==false), ("damper ends the restarted transition"));
   // set_value equal to the destination leaves nothing to animate.
-  sv->onSet_destination(4.0f); vsys.update(8.1, ctx);
-  sv->onSet_value(4.0f); vsys.update(8.2, ctx);
+  sv->onSet_destination(4.0f); step(vsys, 8.1, ctx);
+  sv->onSet_value(4.0f); step(vsys, 8.2, ctx);
   CHECK_MESSAGE((feq(sv->getValue_changed(), 4.0f) && sv->getIsActive()==false), ("damper set_value at the destination stops"));
 
   // determinism: two identical runs match.
   auto run=[&](){ auto n=std::make_shared<ScalarDamper>(); n->setOrderUnchecked(3); n->setTauUnchecked(0.3);
     DamperSystem<ScalarDamper,float> s; s.attach(n.get(),ctx); n->onSet_destination(1.0f);
-    for(double t=0.1;t<=2.0;t+=0.1) { s.update(t,ctx); } return n->getValue_changed(); };
+    for(double t=0.1;t<=2.0;t+=0.1) { step(s, t,ctx); } return n->getValue_changed(); };
   CHECK_MESSAGE((feq(run(), run(), 1e-6f)), ("damper deterministic"));
 
   // initial-transition path: initialValue != initialDestination => isActive `TRUE` on attach.
@@ -193,7 +201,7 @@ TEST_CASE("follower conformance: damper") {
   pd->setOrderUnchecked(2); pd->setTauUnchecked(0.2);
   DamperSystem<PositionDamper, SFVec3f> p3; p3.attach(pd.get(), ctx);
   pd->onSet_destination(SFVec3f{10,0,0});
-  for(double t=0.1;t<=3.0;t+=0.1) p3.update(t, ctx);
+  for(double t=0.1;t<=3.0;t+=0.1) step(p3, t, ctx);
   CHECK_MESSAGE((pd->getValue_changed().x > 9.5f), ("PositionDamper converges in x"));
 }
 
@@ -315,7 +323,7 @@ TEST_CASE("follower conformance: mf followers") {
     // Destination is length 2 — exercises the reshape path.
     cd->onSet_destination(MFVec3f{{10,0,0},{0,10,0}});
     // Run ~3 s (well beyond 5τ=1s) — must converge.
-    for (double t = 0.05; t <= 3.0; t += 0.05) dsys.update(t, ctx);
+    for (double t = 0.05; t <= 3.0; t += 0.05) step(dsys, t, ctx);
     auto val = cd->getValue_changed();
     CHECK_MESSAGE((val.size() == 2), ("CoordinateDamper MF output size == 2 after reshape"));
     CHECK_MESSAGE((val.size() >= 1 && val[0].x > 9.5f), ("CoordinateDamper MF element [0].x converges"));
@@ -333,7 +341,7 @@ TEST_CASE("follower conformance: mf followers") {
     DamperSystem<CoordinateDamper, MFVec3f> dsys;
     dsys.attach(cd.get(), ctx);
     cd->onSet_destination(MFVec3f{{5,0,0},{0,5,0}});
-    for (double t = 0.05; t <= 3.0; t += 0.05) dsys.update(t, ctx);
+    for (double t = 0.05; t <= 3.0; t += 0.05) step(dsys, t, ctx);
     auto val = cd->getValue_changed();
     CHECK_MESSAGE((val.size() == 2), ("CoordinateDamper matching-length output size == 2"));
     CHECK_MESSAGE((val.size() >= 1 && val[0].x > 4.8f), ("CoordinateDamper matching-length [0].x converges"));
@@ -405,7 +413,7 @@ TEST_CASE("follower conformance: wiring") {
   bool lit = false;
   for (auto &s : systems) s->attach(pd.get(), ctx);   // exactly one system claims it
   pd->onSet_destination(SFVec3f{5,0,0});
-  for (auto &s : systems) for (double t=0.1;t<=3.0;t+=0.1) s->update(t, ctx);
+  for (auto &s : systems) for (double t=0.1;t<=3.0;t+=0.1) step(*s, t, ctx);
   lit = pd->getValue_changed().x > 4.5f;
   CHECK_MESSAGE((lit), ("a PositionDamper attached via makeFollowerSystems behaves (was inert)"));
 }
@@ -422,7 +430,7 @@ TEST_CASE("Followers start at the first tick whatever the clock origin") {
     node.setInitialDestinationUnchecked(1.f);
     DamperSystem<ScalarDamper, float> system;
     system.attach(&node, ctx);
-    system.update(t0, ctx);
+    step(system, t0, ctx);
     CHECK(node.getValue_changed() < 0.01f);
     CHECK(node.getIsActive());
   }

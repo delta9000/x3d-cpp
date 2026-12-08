@@ -150,7 +150,7 @@ and the process-wide diagnostics are in
 | `runtime/events/X3DExecutionContext.hpp` | Primary type: owns route graph, cascade, System list, post-cascade hooks, and all scene-level subsystem instances; exposes `tick()`, `buildSceneGraph`, `buildFrom`, `postEvent`, `writeField`, and pull surfaces |
 | `runtime/events/X3DSceneBridge.hpp` | Free functions that bridge a parsed `Scene`'s DEF-named ROUTEs onto a context (`buildRoutes`), and convenience attach helpers for view-dependent, interpolator, event-utility, and key-device Systems. Declarations only: the definitions are compiled once in `X3DSceneBridge.cpp` (part of `x3d_cpp_runtime`), so including the bridge no longer pulls in every system header. Include a system's own header to use the object an `attach*` helper returns. |
 | `runtime/events/CallbackLifetime.hpp` | Weak serial callback leases, terminal revocation and in-flight teardown checks |
-| `runtime/events/X3DSystem.hpp` | `System` — the current behavior-family abstraction; `attach(node, ctx)`, `update(now, ctx)` and `beginTick(now, ctx)` |
+| `runtime/events/X3DSystem.hpp` | `System` — the current behavior-family abstraction; `attach(node, ctx)`, `update(now, ctx)`, `beginTick(now, ctx)` and `endTick(now, ctx)` |
 
 ## Interfaces and seams
 
@@ -176,6 +176,7 @@ Per-frame driver:
 // Advance to time `now` (seconds). Calls every System::beginTick (before any
 // retained ingress), then every System::update, drains the
 // cascade to quiescence (ISO 19775-1 §4.4.8.3 step 4 repeated-pass loop),
+// calls every System::endTick once and drains again until quiet,
 // fires post-cascade hooks, then propagates dirty transforms (local TRS changes
 // AND DirtyChildren structural re-index) and bounds.
 void tick(double now);
@@ -349,7 +350,7 @@ The bound viewpoint's ancestor frame (the first-path `worldOf` walk inside `boun
 
 ### Seam points
 
-- `System` abstraction — behavior families implement `System::attach(X3DNode*, X3DExecutionContext&)` and `System::update(double, X3DExecutionContext&)`, then register via `addSystem`. The context calls every System's `update` each tick before draining the cascade. `System::beginTick(double, X3DExecutionContext&)` runs once per tick before retained ingress and `update`, reading the scene as the previous frame left it; its events join the tick's cascade. PickSensorSystem uses it (§38.2.2). `System::beforeDetach(X3DNode*, X3DExecutionContext&)` reports state that a node's removal ends, before the node is marked removed. Event-driven systems (interpolators, event utilities) do all work in `attach`-wired inputOnly handlers and leave `update` a no-op.
+- `System` abstraction — behavior families implement `System::attach(X3DNode*, X3DExecutionContext&)` and `System::update(double, X3DExecutionContext&)`, then register via `addSystem`. The context calls every System's `update` each tick before draining the cascade. `System::beginTick(double, X3DExecutionContext&)` runs once per tick before retained ingress and `update`, reading the scene as the previous frame left it; its events join the tick's cascade. PickSensorSystem uses it (§38.2.2). `System::endTick(double, X3DExecutionContext&)` runs once per tick after the `update` passes and the cascade settle, so every input of the timestamp is known; its events join the tick's cascade and the `update` loop runs again until quiet. DamperSystem takes its step there (§39.3.2). `System::beforeDetach(X3DNode*, X3DExecutionContext&)` reports state that a node's removal ends, before the node is marked removed. Event-driven systems (interpolators, event utilities) do all work in `attach`-wired inputOnly handlers and leave `update` a no-op.
 
 - Event queue — `postEvent` queues input or legacy events. `postOutputEvent` queues generated outputOnly values. The cascade delivers them to registered ROUTEs and wired inputOnly handlers. See [Event Cascade](event-cascade.md).
 

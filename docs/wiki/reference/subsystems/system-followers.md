@@ -2,7 +2,7 @@
 title: Followers
 summary: §39 Followers component runtime — Damper (IIR cascade) and Chaser (FIR tap sum) smoothing of field values, all 14 node types.
 tags: [subsystem, followers, damper, chaser, animation]
-updated: 2026-06-21
+updated: 2026-12-08
 related:
   - ../../explanation/architecture.md
   - system-interpolators.md
@@ -28,7 +28,7 @@ This subsystem mirrors the shape of the Interpolator System: a small arithmetic 
 | File | Role |
 |---|---|
 | `runtime/events/FollowerArith.hpp` | Per-type arithmetic the two systems are generic over: `FollowerArith<T>::lerp` / `dist` / `reshapeLike` for `float`, `SFVec2f`, `SFVec3f`, `SFColor`, and `SFRotation` (rotation `lerp` is `slerpRotation`; `dist` is the geodesic angle). `MFFollowerArith<Elem>` provides element-wise `lerp`/`dist` and the length-reconciling `reshapeLike` for the `MFVec3f`/`MFVec2f` (Coordinate/TexCoord) types. |
-| `runtime/events/FollowerSystem.hpp` | Two generic `System` templates: `DamperSystem<NodeT,ValueT>` (§39.3.2 IIR damper cascade) and `ChaserSystem<NodeT,ValueT>` (§39.3.1 FIR tap sum). Each installs `set_destination` / `set_value` handlers on attach and drives outputs in `update(now, ctx)`. |
+| `runtime/events/FollowerSystem.hpp` | Two generic `System` templates: `DamperSystem<NodeT,ValueT>` (§39.3.2 IIR damper cascade) and `ChaserSystem<NodeT,ValueT>` (§39.3.1 FIR tap sum). Each installs `set_destination` / `set_value` handlers on attach. `DamperSystem` takes its step in `endTick(now, ctx)`, once per timestamp after the timestamp's inputs; `ChaserSystem` drives outputs in `update(now, ctx)`. |
 | `runtime/events/FollowerRegistration.hpp` | `makeFollowerSystems()` — the single source of truth for the 14-system list (7 types × Damper + Chaser). `attachFollowers(scene, ctx)` (declared in `runtime/events/X3DSceneBridge.hpp`, defined in `X3DSceneBridge.cpp`) is the production caller that walks the scene and offers every node to each system's `attach`. |
 
 ## Interfaces and seams
@@ -63,7 +63,8 @@ DamperSystem<TexCoordDamper2D, MFVec2f>    ChaserSystem<TexCoordChaser2D, MFVec2
 
 ### Spec-conformance annotations
 
-- Damper (§39.3.2) — `DamperSystem` models a cascade of `order` (clamped to the field range [0,5]) first-order IIR lerp-filters, each driven with `α = exp(-dt/τ)`. `order==0` or `τ<=0` is a passthrough (immediate snap to destination, then `isActive=false`). Convergence is tested before the update pass (the end-of-transition snap fires before the next filter step) using `FollowerArith<ValueT>::dist` against the per-filter `tolerance` (a negative `tolerance` uses the `0.001` default per the spec). `set_value` resets all filter states to the received value.
+- Damper (§39.3.2) — `DamperSystem` models a cascade of `order` (clamped to the field range [0,5]) first-order IIR lerp-filters, each driven with `α = exp(-dt/τ)`. `order==0` or `τ<=0` forwards a received destination to `value_changed` in the handler, in the same timestamp; a transition that was running ends with `isActive=false`. Convergence is tested before the step (the end-of-transition snap replaces the next filter step) using `FollowerArith<ValueT>::dist` against the per-filter `tolerance`, inclusive (a negative `tolerance` uses the `0.001` default per the spec).
+- Damper timing — one step per timestamp, in `System::endTick`, after the timestamp's inputs, so the step does not depend on whether an input came in the host's batch, a ROUTE or a Script. The step chases the destination held at the end of the previous timestamp (`beginTick` latches it; §39.2: the output follows events received at earlier times); a destination received in the timestamp applies from the next step, and an end test that passes in that timestamp snaps to the old destination and keeps going. `tau` and `tolerance` received in the timestamp apply to its step. A destination that starts a transition sends only `isActive=TRUE`: the filters rest at the old destination and the first step is the next tick. `set_value` resets all filter states to the received value and replaces the step of its timestamp, so its value is the one `value_changed` event ROUTEs receive.
 - Chaser (§39.3.1) — each `set_destination` adds a timestamped delta tap from the previously received destination to the new destination. Tap progress uses `R(x) = (1 − cos(πx))/2`. During the duration window, weighted taps are summed onto the latest settled baseline; expired taps advance that baseline. `SFRotation` taps compose quaternion deltas using SLERP. `set_value` clears all taps and adds one from the received value to the destination. At most 1024 taps overlap, and the taps together hold at most 2^22 value elements (an MF tap counts its length); past either cap the oldest tap completes early, so a long `duration` under a fast destination stream costs bounded work and memory per tick.
 - Initial transition — if `initialValue ≠ initialDestination` at attach time, the follower starts active and emits `isActive=TRUE` immediately (§39 requires `isActive` TRUE when a transition begins). A transition queued before the first `update` starts at that update's time, whatever the host's clock origin.
 - MF length reconciliation (FOL overlap fix) — for the `MFVec3f`/`MFVec2f` (Coordinate/TexCoord) followers, `reshapeLike` broadcasts a length-1 seed up to the destination's length so the damper cascade / chaser FIR taps can converge element-wise rather than stalling on a length mismatch.

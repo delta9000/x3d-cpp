@@ -45,7 +45,7 @@ In scenes counts the scenes that read or send the field. Notes name the errata a
 
 No open or deferred findings.
 
-??? note "Fixed and closed findings (13)"
+??? note "Fixed and closed findings (14)"
 
     - **FOL-1** [critical/fixed] (39.3.1, 39.3.2, 39.3.3): No follower System — chasers (FIR) / dampers (IIR) never advance value\_changed per tick. Whole family inert.
     - **FOL-2** [critical/fixed] (39.3.3): set\_destination must drive isActive TRUE + begin per-tick value\_changed emission toward the destination — unimplemented.
@@ -55,6 +55,7 @@ No open or deferred findings.
     - **FOL-7** [critical/fixed] (39.3.2): Damper tolerance-based settle (isActive→FALSE when output within tolerance of destination) unimplemented.
     - **FOL-10** [major/fixed] (39.3.3): set\_value moved the destination to the received value, so a follower stayed at that value and never returned to the destination that was set.
     - **FOL-9** [major/fixed] (39.4.3, 39.4.4): MF (array) followers must transition element-wise and converge per-element — unimplemented.
+    - **FOL-DAMPER-ONE-STEP** [major/fixed] (39.2, 39.3.2, 39.3.3; 4.4.8.3): Dampers ran again in every extra pass of a tick, so the end test also ran on the output just stepped: transitions ended one frame early, and the step of a timestamp depended on whether an input came before or after the first pass.
     - **PROTO-EMPTY-OVERRIDE-WRITE** [major/fixed] (ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10): JSON and Classic writers retain explicit NULL and empty MFNode prototype overrides.
     - **PROTO-INSTANCE-IS-WRITE** [major/fixed] (ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8): All four writers retain IS mappings on nested prototype instances.
     - **ROUTE-IO-ALIAS** [major/fixed] (4.4.2.2, 4.4.8.2): Document ROUTEs using set\_zzz / zzz\_changed aliases of an inputOutput field were rejected.

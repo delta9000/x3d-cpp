@@ -4137,6 +4137,26 @@
     equal to the destination starts nothing. Tests: follower_conformance_test.cpp set_value cases and the
     14 scenes under tests/scenes/Followers.
 
+- id: FOL-DAMPER-ONE-STEP
+  nodes: [ScalarDamper, PositionDamper, PositionDamper2D, ColorDamper, OrientationDamper, CoordinateDamper, TexCoordDamper2D]
+  interfaces: [X3DDamperNode]
+  component: Followers
+  clause: "39.2, 39.3.2, 39.3.3; 4.4.8.3"
+  severity: major
+  status: fixed
+  summary: "Dampers ran again in every extra pass of a tick, so the end test also ran on the output just stepped: transitions ended one frame early, and the step of a timestamp depended on whether an input came before or after the first pass."
+  note: >-
+    The tick re-runs System::update until the cascade settles. A damper that stepped in the first pass
+    ran again with dt 0, tested the end on its new output and snapped to the destination a frame early;
+    a set_value or set_destination that arrived after the first pass (any ROUTE or Script) saw a
+    different state than one in the host's batch; and a set_value that arrived after the step sent a
+    second value_changed in the timestamp, so ROUTEs received the step and not the value. DamperSystem
+    now steps once per timestamp in the new System::endTick, after the timestamp's inputs. The step
+    chases the destination held since the previous timestamp (39.2); tau and tolerance received in the
+    timestamp apply to it; set_value replaces the step; order 0 or tau 0 forwards in the handler. Found
+    by the ScalarDamper/PositionDamper/PositionDamper2D/ColorDamper spec models (tests/spec_models/
+    followers.py). Scenes: Followers/end-test-runs-once-per-frame, Followers/set-value-reaches-routes.
+
 - id: SCRIPT-OUTPUTONLY-FLOAT-REEMIT
   nodes: [Script]
   interfaces: [X3DScriptNode]

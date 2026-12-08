@@ -24,6 +24,6 @@ Levels 1 · profiles: Full. Status columns are explained in the [node reference]
 | [PositionDamper](PositionDamper.md) | 1 | ✓ | — | ✓ | 2 | 4/10 | — |
 | [PositionDamper2D](PositionDamper2D.md) | 1 | ✓ | — | ✓ | 1 | 4/10 | — |
 | [ScalarChaser](ScalarChaser.md) | 1 | ✓ | — | ✓ | 2 | 4/8 | — |
-| [ScalarDamper](ScalarDamper.md) | 1 | ✓ | — | ✓ | 7 | 6/10 | — |
+| [ScalarDamper](ScalarDamper.md) | 1 | ✓ | — | ✓ | 9 | 6/10 | — |
 | [TexCoordChaser2D](TexCoordChaser2D.md) | 1 | ✓ | — | ✓ | 1 | 4/8 | — |
 | [TexCoordDamper2D](TexCoordDamper2D.md) | 1 | ✓ | — | ✓ | 1 | 4/10 | — |

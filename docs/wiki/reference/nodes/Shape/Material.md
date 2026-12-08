@@ -52,7 +52,7 @@ In scenes counts the scenes that read or send the field. Notes name the errata a
 | `specularColor` | SFColor | inputOutput | `0 0 0` | [0, 1] | 3.0 | 1 | LIGHT-SPECULAR-AS-WRITTEN (closed, interpretation) |
 | `specularTexture` | SFNode | inputOutput | `NULL` |  | 4.0 | — |  |
 | `specularTextureMapping` | SFString | inputOutput |  |  | 4.0 | — |  |
-| `transparency` | SFFloat | inputOutput | `0` | [0, 1] | 3.0 | 4 |  |
+| `transparency` | SFFloat | inputOutput | `0` | [0, 1] | 3.0 | 5 |  |
 
 ## Findings
 

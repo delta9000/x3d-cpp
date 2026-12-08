@@ -265,6 +265,7 @@ Transform of their own.
 | `navigation.py` | LodLevels: LOD `level_changed` for viewer poses in a moved, turned and scaled Transform, with fewer or more levels than ranges | §23.4.3 |
 | `core.py` | MetadataBoolean, MetadataDouble, MetadataFloat, MetadataInteger: `value` in a MetadataSet on a WorldInfo, set directly and by a ROUTE | §4.4.2.2, §7.2.4.3 |
 | `geospatial.py` | GeoPositionInterpolator in GD (either axis order, longitudes in -180..180 or 0..360), UTM (either order, both hemispheres), GC and WM frames, on all 23 ellipsoids, with and without a GeoOrigin in another frame: `geovalue_changed` and `value_changed` | §19.2.2, §19.3.1, §25.2.2 to §25.2.5, §25.3.6, §25.3.7 |
+| `followers.py` | ScalarDamper, PositionDamper, PositionDamper2D, ColorDamper with `order` 0 to 5, inputs to `set_destination`, `set_value`, `tau` and `tolerance` | §39.2, §39.3.2, §39.3.3 |
 
 ### Readings
 
@@ -322,6 +323,11 @@ Transform of their own.
 | GeoPositionInterpolator | `initial` | Read before any input, `geovalue_changed` is `keyValue[0]` and `value_changed` its local coordinate |
 | GeoPositionInterpolator | `local-wm` | Web Mercator is the spherical pseudo-Mercator of EPSG:3857 on the WGS84 semi-major axis |
 | GeoPositionInterpolator | `ellipsoid` | A coordinate on another ellipsoid converts to geocentric with that ellipsoid's shape, with no datum shift |
+| Dampers | `step` | A destination received in a timestamp applies from the next step (§39.2: the output follows events received at earlier times); `tau` and `tolerance` received in it apply to its own step (finding `FOL-DAMPER-ONE-STEP`) |
+| Dampers | `load-step` | The initial transition takes its first step one frame after initialization |
+| Dampers | `end-vector` | A vector or colour filter's difference is the length of the difference vector |
+| Dampers | `init-within` | Initial values already within tolerance send the destination at the first frame, after the `isActive` TRUE of initialization |
+| Dampers | `set-value-restart` | A `set_value` away from the destination starts a transition back to it: `isActive` TRUE at once when idle, at the next frame when it stopped a transition (finding `FOL-10`) |
 
 ### Not modelled
 
@@ -355,6 +361,7 @@ Transform of their own.
 | LodLevels | An empty `range`; `forceTransitions` FALSE; distances within 10% of a range; nested LODs; viewer poses from a Viewpoint other than one at the origin |
 | Metadata | MetadataString and MetadataSet values; `name` and `reference` |
 | GeoPositionInterpolator | `value_changed` under `rotateYUp` (open: the heading about +Y is not given); elevations above the WGS84 geoid; key values across the antimeridian or a UTM zone edge; points more than 2.5 degrees from the zone's central meridian; a UNIT statement for angles; `geoSystem` strings the clause does not list |
+| Dampers | `tolerance` -1 (the browser chooses the end) and 0; a difference within 0.01% of the tolerance; `set_value` with `order` or `tau` 0; `set_destination` to the value already reached; `isActive` at a frame that ends one transition and starts another; whether the first frame of an initial transition sends `initialValue`; OrientationDamper, CoordinateDamper, TexCoordDamper2D; Chasers |
 
 ## Limits
 

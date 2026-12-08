@@ -29,6 +29,8 @@ class DamperSystem : public System {
     bool active = false;
     bool restart = false; // set_value stopped a transition; the next one starts on a later tick
     double lastTick = -1.0;
+    double settled = -1.0; // timestamp whose output is final: no further step in it
+    ValueT held;           // the destination at the end of the previous timestamp
   };
   std::vector<std::unique_ptr<Entry>> entries_;
 
@@ -43,6 +45,7 @@ public:
     int order = std::clamp(d->getOrder(), 0, 5); // the field range is [0,5]
     e->filters.assign(order + 1, d->getInitialValue());
     e->destination = d->getInitialDestination();
+    e->held = e->destination;
     bool initiallyActive = FollowerArith<ValueT>::dist(d->getInitialValue(), d->getInitialDestination()) > 0.0f;
     e->active = initiallyActive;
     Entry *ep = e.get();
@@ -60,7 +63,24 @@ public:
     // set_destination: update target, activate if not already active.
     d->setOnSet_destinationHandler(ctx.guardCallback(*this, [ep, d, &ctx](const ValueT &v) {
       ep->destination = v;
+      if (std::clamp(d->getOrder(), 0, 5) == 0 || d->getTau() <= 0.0) {
+        // §39.3.2: order 0 or tau 0 forwards the destination directly.
+        for (auto &f : ep->filters) f = v;
+        ep->held = v;
+        ep->restart = false;
+        d->emitValue_changed(v);
+        ctx.postEvent(d, "value_changed", std::any(v));
+        if (ep->active) {
+          ep->active = false;
+          d->emitIsActive(false);
+          ctx.postEvent(d, "isActive", std::any(SFBool{false}));
+        }
+        return;
+      }
       if (!ep->active && !ep->restart) {
+        // The filters rest at the old destination: the first step is the next tick.
+        ep->held = v;
+        ep->lastTick = ep->settled = ctx.now();
         ep->active = true;
         d->emitIsActive(SFBool{true});
         ctx.postEvent(d, "isActive", std::any(SFBool{true}));
@@ -72,6 +92,7 @@ public:
     // per timestamp, so the new transition's TRUE follows on the next tick.
     d->setOnSet_valueHandler(ctx.guardCallback(*this, [ep, d, &ctx](const ValueT &v) {
       for (auto &f : ep->filters) f = v;
+      ep->lastTick = ep->settled = ctx.now(); // the next tick moves from v
       d->emitValue_changed(v);
       ctx.postEvent(d, "value_changed", std::any(v));
       const bool wasActive = ep->active;
@@ -100,7 +121,15 @@ public:
         [n](const auto &e) { return e->node == n; }), entries_.end());
   }
 
-  void update(double now, X3DExecutionContext &ctx) override {
+  // §39.2: the output follows the events received at earlier times, so the
+  // step into a timestamp chases the destination held since the previous one.
+  void beginTick(double, X3DExecutionContext &) override {
+    for (auto &e : entries_) e->held = e->destination;
+  }
+
+  // §39.3.2: one step per timestamp, after its inputs: a set_value in it
+  // replaces the step, and the step is the output's one event.
+  void endTick(double now, X3DExecutionContext &ctx) override {
     for (auto &e : entries_) {
       if (e->restart && now > e->lastTick) {
         e->restart = false;
@@ -112,6 +141,8 @@ public:
         e->lastTick = now;
         continue;
       }
+      if (e->settled == now) continue; // set_value or a start in this timestamp
+      e->settled = now;
       // The transition starts at the first tick that sees it, whatever the
       // host's clock origin (an epoch-based clock would otherwise snap it).
       double dt = (e->lastTick < 0) ? 0.0 : (now - e->lastTick);
@@ -136,8 +167,8 @@ public:
       if ((int)e->filters.size() != order + 1)
         e->filters.assign(order + 1, e->destination);
 
-      // Drive filter[0] with current destination.
-      e->filters[0] = e->destination;
+      // Drive filter[0] with the destination held since the previous tick.
+      e->filters[0] = e->held;
 
       // Reconcile inner filter shapes to the destination's length (MF broadcast fix).
       // For SF/scalar types reshapeLike is a no-op; for MF it broadcasts a length-1
@@ -152,10 +183,12 @@ public:
           done = false;
 
       if (done) {
-        // Snap all filters to destination and stop.
-        for (int i = 1; i <= order; ++i) e->filters[i] = e->destination;
-        d->emitValue_changed(e->destination);
-        ctx.postEvent(d, "value_changed", std::any(e->destination));
+        // Snap all filters to the destination reached. A destination that
+        // arrived in this timestamp starts the next transition from there.
+        for (int i = 1; i <= order; ++i) e->filters[i] = e->held;
+        d->emitValue_changed(e->held);
+        ctx.postEvent(d, "value_changed", std::any(e->held));
+        if (FollowerArith<ValueT>::dist(e->held, e->destination) > 0.0f) continue;
         e->active = false;
         d->emitIsActive(false);
         ctx.postEvent(d, "isActive", std::any(SFBool{false}));
