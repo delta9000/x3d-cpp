@@ -1,6 +1,6 @@
 ---
 title: Spec models
-summary: Executable readings of node clauses under tests/spec_models, the generated cases they check the runtime against, and what a run does and does not establish.
+summary: Executable readings of node and rendering clauses under tests/spec_models, the generated cases they check the runtime and a renderer against, and what a run does and does not establish.
 tags: [reference, testing, conformance, spec-models]
 updated: 2026-12-08
 related:
@@ -8,6 +8,8 @@ related:
   - gates.md
   - ../how-to/add-a-spec-model.md
   - ../explanation/decisions/0110-spec-models.md
+  - ../explanation/decisions/0027-reference-lighting-evaluator.md
+  - examples/cpu-raster.md
 ---
 
 # Spec models
@@ -22,6 +24,10 @@ A [suite scene](scene-suite.md) checks the inputs its author chose. A model
 checks every input its generator can draw, so it reaches combinations nobody
 wrote down.
 
+A [pixel model](#pixel-models) does the same for rendering: it predicts pixel
+colours from a clause's equations and compares them with the image a renderer
+writes.
+
 | File | Holds |
 |---|---|
 | `tests/spec_models/framework.py` | Field values, predictions, the comparison, shrinking, the self-check |
@@ -29,23 +35,36 @@ wrote down.
 | `tests/spec_models/interpolation.py` | Clause 19 models |
 | `tests/spec_models/event_utilities.py` | Clause 30 models |
 | `tests/spec_models/time.py` | The TimeSensor model, clause 8 |
+| `tests/spec_models/pixels.py` | Pixel models: images, the pixel comparison, shrinking |
+| `tests/spec_models/lighting.py` | The LitFace pixel model, clause 17 |
 | `scripts/spec_oracle.py` | The commands below |
 | `tests/test_spec_models.py` | Checks of the models and the comparison that need no build |
+| `tests/test_spec_pixel_models.py` | The same for pixel models, with clause values worked out by hand |
 
 ## Commands
 
 | Command | Does | Needs a build |
 |---|---|---|
-| `spec_oracle.py run --runner BIN` | Checks 20 seeds of 25 cases for every model | Yes |
-| `spec_oracle.py run --runner BIN --models A,B --seeds N --first S --batch K` | The chosen models, `N` seeds from seed `S`, `K` cases per seed | Yes |
+| `spec_oracle.py run --runner BIN` | Checks 20 seeds of 25 cases for every behaviour model in `x3d_scene_run` | Yes |
+| `spec_oracle.py run --renderer BIN` | Checks 20 seeds of 25 cases for every pixel model against a renderer | Yes |
+| `spec_oracle.py run ... --models A,B --seeds N --first S --batch K` | The chosen models, `N` seeds from seed `S`, `K` cases per seed | Yes |
+| `spec_oracle.py run ... --requires physics` | Only the models that need that runner backend; fails if the runner lacks it | Yes |
 | `spec_oracle.py run ... --report FILE` | Also writes the per-rule counts as JSON | Yes |
-| `spec_oracle.py run ... --repro DIR` | Also writes the shrunk scene and scenario of each differing rule | Yes |
-| `spec_oracle.py selfcheck --runner BIN` | Falsifies each rule's predictions and fails if the comparison still passes | Yes |
+| `spec_oracle.py run ... --repro DIR` | Also writes the shrunk scene (and scenario) of each difference | Yes |
+| `spec_oracle.py selfcheck --runner BIN` / `--renderer BIN` | Falsifies each rule's predictions and fails if the comparison still passes | Yes |
 | `spec_oracle.py rules` | Lists every model's rules with their clauses | No |
 
-`mise run models` builds the runner and runs `run` and `selfcheck`. CTest runs
-them as `x3d_spec_models` and `x3d_spec_models_selfcheck`. `run` exits 1 when
-any case differs.
+`--runner` and `--renderer` can be given together; each family of models runs
+when its program is given. `run` exits 1 when any case differs.
+
+`mise run models` builds the runner and runs `run` and `selfcheck`; CTest runs
+them as `x3d_spec_models` and `x3d_spec_models_selfcheck`. `mise run cpuraster`
+builds the CPU rasterizer and runs the pixel models as
+`x3d_cpuraster_spec_pixels` and `x3d_cpuraster_spec_pixels_selfcheck`.
+
+A model whose `requires` names a backend the runner was built without
+(`physics`, `scriptEngine`) is skipped: the run prints `skip <Model>: <reason>`
+and the totals count it. With `--requires` such a model fails the run.
 
 ## Cases
 
@@ -116,6 +135,68 @@ The self-check changes each rule's predicted values, and demands an event where
 a rule forbids one. A rule whose falsified predictions still pass cannot fail,
 and the self-check reports it.
 
+## Pixel models
+
+A pixel model draws a random scene whose geometry is known in closed form, and
+predicts the colour of sampled pixels from the clause's equations: the fragment
+on the ray through a pixel's centre has one colour by §17.2.2. The renderer is
+any program that takes `scene.x3d -o out.ppm -w 64 -H 64` and writes a binary
+PPM. The [CPU rasterizer](examples/cpu-raster.md) is the reference renderer
+([ADR-0027](../explanation/decisions/0027-reference-lighting-evaluator.md)) and
+the gate runs against it.
+
+```text
+ok   LitFace: 11250 pixels checked (1369 under a stated reading), 707 left open by the clause, 0 of 500 cases differ
+```
+
+| Step | Rule |
+|---|---|
+| Case | One scene per case, drawn from `Random("<Model>:<seed>:<i>")`; up to 24 sampled pixels of a 64 x 64 image |
+| Prediction | A colour per sampled pixel, or none where the clause gives no single colour |
+| Comparison | In 8-bit steps per channel after saturating at 1. A pixel differs when a channel is more than 1.02 steps from the prediction (quantisation and single-precision rounding) |
+| Rule credit | A pixel checks a rule when the model with that rule falsified predicts a colour more than 2.5 steps away |
+| Pixels checked | Predicted pixels, each counted once whatever number of rules it checks |
+| Under a stated reading | Pixels that check at least one `reading` rule |
+| Left open | Sampled pixels with no prediction |
+| Difference | The case is shrunk by dropping lights, fog, colours, transforms and samples while a pixel still differs. The run prints the pixels, the rules they check, and any rule whose falsified colour the image shows |
+| Self-check | Every rule must be checked by a pixel at which the image rejects the falsified colour |
+
+Pixel rules are `determined` or `reading`. Where a clause leaves a colour
+open the model predicts none.
+
+### LitFace
+
+One flat IndexedFaceSet face under up to three lights, seen through a
+Viewpoint, with a Background sky colour, an optional Fog and the
+NavigationInfo headlight. Lights sit at the scene root, in a group of their
+own, in a group that holds the shape's Transform, beside the Shape, or in a
+group inside the shape's Transform, with and without a scaled, rotated
+Transform of their own.
+
+| Rules | Clauses | Decide |
+|---|---|---|
+| `projection`, `background` | §23.4.6, §24.2.1 | Which fragment a pixel shows; the sky colour elsewhere |
+| `cull`, `two-sided`, `ccw` | §11.2.3, §12.2.3 | `solid`, `ccw`, vertex order and the inverted normal of a back face |
+| `unlit`, `vertex-colour` | §17.2.2.4, §17.2.2.3 | No material, UnlitMaterial, and a Color node replacing the diffuse or emissive colour |
+| `emissive`, `diffuse`, `specular`, `shininess-zero`, `ambient`, `light-colour` | §17.2.2.5 | The Phong terms of each light |
+| `attenuation`, `attenuation-floor`, `radius`, `radius-scale`, `distance-scale`, `light-transform` | §17.2.2.3, §17.4.2 | Distance attenuation and radius in the light's coordinate system, under its ancestors' transforms |
+| `spot-cone`, `spot-falloff`, `spot-wide-beam` | §17.4.3 | The spot factor of Table 17.4 |
+| `off`, `scope`, `scope-descendants`, `global`, `light-defaults` | §17.2.1, §17.4 | Which lights reach the shape, and the defaults of fields the scene leaves out |
+| `headlight` | §23.4.4 | The headlight as a white directional light along the view |
+| `fog-linear`, `fog-exponential`, `fog-off`, `fog-scale` | §17.2.2.3, §24.4.2 | The fog interpolant of Table 17.5 in the Fog node's coordinate space |
+
+| Reading | Taken |
+|---|---|
+| `scope-root` | A light with `global` FALSE that is a child of the scene has no parent group and lights every shape |
+| `saturate` | A colour component above 1 is displayed as 1; the equations state no clamp |
+| `spot-ambient` | The spot factor multiplies the ambient term too, as the light contribution equation states; §17.4.3 words it as scaling intensity |
+| `specular-ungated` | The specular term has no N·L factor, so a light behind the surface still adds it where N·H is above 0 (finding `LIGHT-SPECULAR-AS-WRITTEN`) |
+
+| Left open or not modelled | |
+|---|---|
+| No predicted colour | A pixel within a pixel and a half of the face's edge; a fragment at a light's radius, at `cutOffAngle` or at the fog range; the sky and a culled face while fog is on (§24.2.2.2 fogs objects); a specular term of 0 to the power 0 |
+| Not generated | Textures, PhysicalMaterial, transparency, shadows, curved or many-faced geometry, colours and normals that vary across a face, non-uniform scale, OrthoViewpoint and non-square views, LocalFog, FogCoordinate, TextureProjector, EnvironmentLight |
+
 ## Models
 
 | Module | Nodes | Clauses |
@@ -159,5 +240,9 @@ and the self-check reports it.
   paths, which the scene suite covers.
 - Agreement shows the runtime matches the model on the generated cases. A
   model that misreads its clause in the same way as the runtime agrees with
-  it; the hand-computed values in `tests/test_spec_models.py` and the scene
-  suite's assertions are independent of both.
+  it; the hand-computed values in `tests/test_spec_models.py` and
+  `tests/test_spec_pixel_models.py` and the scene suite's assertions are
+  independent of both.
+- A pixel model checks the renderer it is given, together with the extraction
+  that renderer draws from. Agreement of the CPU rasterizer says nothing about
+  another renderer until the pixel models run against it.

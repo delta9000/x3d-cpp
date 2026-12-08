@@ -20,6 +20,25 @@ versioning is [SemVer](https://semver.org) with the 0.x caveats in
   (`mise run models`, CTest `x3d_spec_models` and
   `x3d_spec_models_selfcheck`, ADR-0110). Models also drive pointer, button,
   key and viewer input, each such case in a scene of its own.
+- **Pixel models and the reference renderer gate.** `tests/spec_models/pixels.py`
+  checks a renderer against clause equations pixel by pixel: a model draws a
+  random scene whose geometry is known in closed form and predicts the colour
+  of sampled pixels. `lighting.py` models one lit face under the §17.2.2 unlit
+  and Phong equations with 36 rules: light scope and `global`, attenuation and
+  radius in the light's coordinate system, the spot factor, the headlight,
+  fog, culling and vertex colours. `spec_oracle.py run --renderer BIN` reports
+  pixels checked, pixels under a stated reading and pixels the clause leaves
+  open, shrinks a differing scene and names the rule whose falsified colour
+  the image shows. The CPU rasterizer is the reference renderer and passes
+  them (CTest `x3d_cpuraster_spec_pixels` and
+  `x3d_cpuraster_spec_pixels_selfcheck`, ADR-0027).
+- **`ex::lightApplies`.** `SceneExtractor.hpp` exposes the light scope test
+  (`global`, parent group, layer, RenderedTexture scene) for one light and one
+  render item, for a host that keeps its own light list.
+- **Spec model backends.** A model names the backends it needs in `requires`;
+  a runner without one raises `Skipped` and the run says which models were
+  skipped. `spec_oracle.py --requires BACKEND` selects the models that need a
+  backend and fails if they are skipped.
 - **C shader programs and the remaining material and mesh data.**
   `x3d_session_item_shader` copies a placement's §31 program: stages with
   their resolved sources, author fields as GLSL uniform values (SFImage as
@@ -868,6 +887,18 @@ versioning is [SemVer](https://semver.org) with the 0.x caveats in
 
 ### Fixed
 
+- **Light attenuation distance is measured in the light's coordinate system
+  (§17.2.2.3).** `LightDesc.attenuation` held the authored coefficients beside
+  a world-space radius, so a PointLight or SpotLight under a scaled Transform
+  was attenuated by the world distance. The coefficients are now resolved to
+  world units, (c1, c2 / s, c3 / s²) for an ancestor scale s, in the C++ feed
+  and the C ABI (`x3d_light_data.attenuation`); a host keeps evaluating them on
+  world distances.
+- **The CPU rasterizer applies light scope (§17.2.1.2).** It shaded every item
+  with every light; a light with `global` FALSE now lights only the
+  descendants of its parent group, in surface and volume rendering.
+- **The CPU rasterizer's specular term follows §17.2.2.5.** The term is no
+  longer multiplied by a step on N·L, and `shininess` 0 is the power 0.
 - **A time-dependent node whose run ended before the scene was read sends no
   events (§8.2.4.3).** A non-looping TimeSensor whose one cycle was already
   over at the first tick still sent `isActive` TRUE and FALSE, `cycleTime`,

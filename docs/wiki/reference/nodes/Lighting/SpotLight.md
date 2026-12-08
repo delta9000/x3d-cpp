@@ -19,7 +19,7 @@ Linear attenuation may occur at level 2, full support at level 3.
 | Specification | [SpotLight](https://www.web3d.org/specifications/X3Dv4Draft/ISO-IEC19775-1v4.1-CD/Part01/components/lighting.html#SpotLight) (4.1 draft) |
 | Inherits | X3DLightNode |
 | containerField | `children` |
-| Support | ✓ No open finding |
+| Support | ◑ Open findings below |
 | Extraction | Not a geometry node |
 | Behaviour | — Not an event-driven node |
 | Scenes | 3, touching 11 of 14 fields |
@@ -31,31 +31,34 @@ In scenes counts the scenes that read or send the field. Notes name the errata a
 | Field | Type | Access | Default | Range | Since | In scenes | Notes |
 |---|---|---|---|---|---|---|---|
 | `ambientIntensity` | SFFloat | inputOutput | `0` | [0, 1] | 3.0 | — |  |
-| `attenuation` | SFVec3f | inputOutput | `1 0 0` | [0, ∞) | 3.0 | 1 |  |
+| `attenuation` | SFVec3f | inputOutput | `1 0 0` | [0, ∞) | 3.0 | 1 | LIGHT-ATTENUATION-FRAME (fixed); LIGHT-SCALE-LARGEST-AXIS (closed, interpretation) |
 | `beamWidth` | SFFloat | inputOutput | `0.589049` | (0, 1.570796] | 3.0 | 1 |  |
 | `color` | SFColor | inputOutput | `1 1 1` | [0, 1] | 3.0 | — |  |
 | `cutOffAngle` | SFFloat | inputOutput | `1.570796` | (0, 1.570796] | 3.0 | 1 |  |
 | `direction` | SFVec3f | inputOutput | `0 0 -1` |  | 3.0 | 1 |  |
-| `global` | SFBool | inputOutput | `true` |  | 3.1 | 1 |  |
+| `global` | SFBool | inputOutput | `true` |  | 3.1 | 1 | LIGHT-SCOPE-RASTER (fixed); LIGHT-SCOPE-ROOT (closed, interpretation); **Gap:** POC-LIGHT-SCOPE (open) |
 | `intensity` | SFFloat | inputOutput | `1` | [0, ∞) | 3.0 | 2 |  |
 | `location` | SFVec3f | inputOutput | `0 0 0` |  | 3.0 | 1 |  |
 | `metadata` | SFNode | inputOutput | `NULL` |  | 3.0 | — |  |
 | `on` | SFBool | inputOutput | `true` |  | 3.0 | 1 |  |
-| `radius` | SFFloat | inputOutput | `100` | [0, ∞) | 3.0 | 1 |  |
+| `radius` | SFFloat | inputOutput | `100` | [0, ∞) | 3.0 | 1 | LIGHT-SCALE-LARGEST-AXIS (closed, interpretation) |
 | `shadowIntensity` | SFFloat | inputOutput | `1` | [0, 1] | 4.0 | 1 |  |
 | `shadows` | SFBool | inputOutput | `false` |  | 4.0 | 1 |  |
 
 ## Findings
 
-No open or deferred findings.
+- **POC-LIGHT-SCOPE** [minor/open] (17.2.1.2, 17.2.2.5): The GL example renderer lights every draw with every light, gates the specular term by N.L and floors its exponent at 1.
+    - examples/poc\_renderer uploads one light list per frame and does not apply lightsOf or lightApplies per draw, so a light with global FALSE lights shapes outside its parent group. Its Phong shader keeps the gated specular term the CPU rasterizer had before LIGHT-SPECULAR-AS-WRITTEN. The SDK feed and the CPU rasterizer are correct. Closing it needs a per-draw light mask, the specular term as written, and a run of the pixel models against the GL renderer.
 
-??? note "Fixed and closed findings (13)"
+??? note "Fixed and closed findings (18)"
 
     - **AUD-LGT-1** [major/closed] (17.4.2, 17.4.3): Light radius ignores ancestor scale.
     - **AUD-LGT-2** [major/closed] (10.4.3): Lights in an unchosen Switch branch (or inactive LOD level) still illuminate.
     - **ENC-VRML97-WRITE** [major/fixed] (ISO/IEC 14772-1 §6 and Annex A): VRML97 export preserves representable scene data and reports omissions.
     - **LGT-2** [major/fixed] (17.2.2.4): Per-light ambientIntensity (LightSystem.hpp extracts it) was read by NO consumer.
     - **LGT-3** [major/fixed] (23.4.4): NavigationInfo.headlight TRUE (default) must turn on a headlight regardless of scene lights; both consumers only added it when the scene had no lights.
+    - **LIGHT-ATTENUATION-FRAME** [major/fixed] (17.2.2.3): Attenuation used the world distance to the light; the distance is now measured in the light's coordinate system.
+    - **LIGHT-SCOPE-RASTER** [major/fixed] (17.2.1.2): The CPU rasterizer lit every shape with every light; a light with global FALSE now lights only the descendants of its parent group.
     - **PROTO-EMPTY-OVERRIDE-WRITE** [major/fixed] (ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10): JSON and Classic writers retain explicit NULL and empty MFNode prototype overrides.
     - **PROTO-INSTANCE-IS-WRITE** [major/fixed] (ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8): All four writers retain IS mappings on nested prototype instances.
     - **REQ-SHADOW** [major/fixed] (17.2.2.8; 17.3.1): Both reference hosts apply per-light occlusion by castShadow shapes and shadowIntensity.
@@ -64,6 +67,9 @@ No open or deferred findings.
     - **DELTA-LIGHT-CACHE** [minor/fixed] (ISO/IEC 19775-1 17.3.1): Light-change deltas refresh cached descriptors and per-placement scope indices.
     - **LGT-1** [minor/fixed] (17.3.1): shadows / shadowIntensity now extracted onto LightDesc.
     - **META-EXTENDED-ATTRIBUTES-WRITE** [minor/fixed] (ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2): JSON writer retains dir, lang, scheme, and http-equiv metadata attributes.
+    - **LIGHT-SCALE-LARGEST-AXIS** [low/closed · interpretation] (17.2.2.3, 17.4.2): Under a non-uniform ancestor scale, radius and attenuation use the largest axis scale.
+    - **LIGHT-SCOPE-ROOT** [low/closed · interpretation] (17.2.1.2): A light with global FALSE that is a child of the scene, with no parent group, lights every shape.
+    - **LIGHT-SPECULAR-AS-WRITTEN** [low/closed · interpretation] (17.2.2.5): The Phong specular term is evaluated as written: no N.L factor, and shininess 0 is the power 0.
 
 ## Scenes
 

@@ -13,7 +13,7 @@ Levels 1, 2, 3 · profiles: Interchange, CADInterchange, Interactive, Immersive,
 
 | Node | Level | Support | Extract | Behaves | Scenes | Fields in scenes | Open findings |
 |---|---|---|---|---|---|---|---|
-| [DirectionalLight](DirectionalLight.md) | 1 | ✓ | — | — | 4 | 8/9 | — |
+| [DirectionalLight](DirectionalLight.md) | 1 | ◑ | — | — | 4 | 8/9 | POC-LIGHT-SCOPE |
 | [EnvironmentLight](EnvironmentLight.md) | 3 | ✓ | — | — | 1 | 9/13 | — |
-| [PointLight](PointLight.md) | 2 | ✓ | — | — | 6 | 8/11 | — |
-| [SpotLight](SpotLight.md) | 2 | ✓ | — | — | 3 | 11/14 | — |
+| [PointLight](PointLight.md) | 2 | ◑ | — | — | 7 | 8/11 | POC-LIGHT-SCOPE |
+| [SpotLight](SpotLight.md) | 2 | ◑ | — | — | 3 | 11/14 | POC-LIGHT-SCOPE |

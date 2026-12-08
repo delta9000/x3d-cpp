@@ -273,10 +273,17 @@ to worker threads without reconciling `snapshotLights()` against `lightsOf()`.
   scoped light is scene-wide). Selection changes retag inside the same frame.
 - A published frame never changes. Keep it as long as a worker reads it; read
   a new one after a `delta()` or `fullSnapshot()` when the revision moved.
-- `lightFalloff(light, pointWorld)` is the §17.2.2.4 factor
+- `lightApplies(light, item)` is the same membership rule for one light and
+  one placement, for a host that holds `LightDesc`s without their snapshot
+  indices (the example renderers' per-layer light lists).
+- `lightFalloff(light, pointWorld)` is the §17.2.2.3 factor
   `on × attenuation × spot` on the CPU, for checking shader implementations.
-  `radius` is already in world units (ancestor scale applied); attenuation
-  uses world distance; the factor multiplies ambient, diffuse and specular.
+  §17.2.2.3 measures the attenuation distance in the light's coordinate
+  system, so `radius` and `attenuation` arrive resolved to world units: under
+  an ancestor scale `s` the radius is `s × radius` and the coefficients are
+  `c1`, `c2 / s` and `c3 / s²`, and a consumer uses world distances with
+  both. A non-uniform scale uses its largest axis for `s`. The factor
+  multiplies ambient, diffuse and specular.
 
 ### Bound background value
 

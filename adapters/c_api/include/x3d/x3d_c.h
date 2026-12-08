@@ -574,6 +574,10 @@ typedef struct x3d_light_data {
   float intensity, ambient_intensity;
   float direction[3];         /* World, normalized (directional and spot). */
   float location[3];          /* World (point and spot). */
+  /* For world distance d: 1 / max(a[0] + a[1] d + a[2] d^2, 1). The
+     coefficients and radius are resolved to world units by the light's
+     ancestor scale (ISO/IEC 19775-1 17.2.2.3 measures d in the light's
+     coordinate system). */
   float attenuation[3];
   float radius, beam_width, cut_off_angle;
   uint8_t global;             /* 0: lights only placements inside its group. */
