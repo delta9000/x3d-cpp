@@ -5189,6 +5189,43 @@
   summary: "A side quad was always split along the same diagonal, so a concave quad (a twist between coincident spine points makes one) drew a triangle outside it facing the other way."
   note: >-
     Found by the Extrusion spec model (rule sides). The split whose worse triangle faces the quad's normal more is taken. Test: mesh_builder_extrusion_scp_test.cpp.
+- id: G2D-TRIANGLE-FRONT-Z
+  nodes: [TriangleSet2D]
+  component: Geometry2D
+  clause: "14.2.1"
+  severity: minor
+  status: fixed
+  fields: [TriangleSet2D.vertices]
+  summary: "A TriangleSet2D triangle listed clockwise kept its order, so it faced -Z while its normal said +Z, and solid TRUE culled it seen from +Z."
+  note: >-
+    Found by the TriangleSet2D spec model (rule front-z) in 391 of 500 cases. 14.2.1 puts every 2D
+    face's front on the +Z side; such triangles are now wound counter-clockwise. Test:
+    mesh_builder_geom2d_test.cpp.
+- id: G2D-ARC-FULL-TURN
+  nodes: [Arc2D, ArcClose2D]
+  component: Geometry2D
+  clause: "14.3.1, 14.3.2"
+  severity: minor
+  status: fixed
+  fields: [ArcClose2D.startAngle, ArcClose2D.endAngle, Arc2D.startAngle, Arc2D.endAngle]
+  summary: "ArcClose2D angles 2pi or more apart drew a wedge (a difference below -2pi was reduced modulo 2pi, and float angles authored exactly 2pi apart gave a sliver) instead of the whole disc."
+  note: >-
+    Found by the ArcClose2D and Arc2D spec models (rules full, arc-full). 14.3.2 gives the whole
+    circle for an absolute difference of 2pi or more; Arc2D, whose clause is silent, is read the
+    same way. The test allows 1e-5 rad of float noise. Test: mesh_builder_geom2d_test.cpp.
+- id: G2D-ARC-TEXTURE-BOX
+  nodes: [ArcClose2D]
+  component: Geometry2D
+  clause: "14.3.2"
+  severity: minor
+  status: fixed
+  kind: interpretation
+  fields: [ArcClose2D.closureType]
+  summary: "ArcClose2D texture coordinates spanned the chords' bounding box, so they moved with the chord count; a sweep a whole number of steps long could take one chord too many in float and miss a cardinal angle."
+  note: >-
+    Found by the ArcClose2D spec model (rule face-texcoord). 14.3.2 says only that the image is upright
+    seen from +Z; the model accepts the square round the whole circle or the shape's bounding box. The
+    runtime now spans the exact shape's box, as the bounds pass computes it.
 - id: IFS-EAR-CLIP-VERTEX-ON-DIAGONAL
   nodes: [IndexedFaceSet, Extrusion]
   component: Geometry3D

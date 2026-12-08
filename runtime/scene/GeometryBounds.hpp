@@ -166,23 +166,18 @@ inline std::vector<SFVec2f> getControlCurvePoints(const std::shared_ptr<X3DNode>
 constexpr float kGeom2DPi = 3.14159265358979323846f;
 
 // §14.3.2/§14.3.3: the arc runs CCW from startAngle to endAngle; if endAngle
-// is less than startAngle it is increased by 2π. Equal angles specify a full
-// circle (§14.3.1, §14.3.2). Returns the CCW sweep in (0, 2π]. MeshBuilder
+// is less than startAngle it is increased by 2π. Equal angles, or angles 2π
+// or more apart, specify a full circle (§14.3.1, §14.3.2). Returns the CCW sweep in (0, 2π]. MeshBuilder
 // uses the same function, so a mesh and its bounds always cover the same arc.
 inline float geom2DArcSweep(float startAngle, float endAngle) {
   const float twoPi = 2.0f * kGeom2DPi;
   if (startAngle == endAngle) return twoPi;
   float sweep = endAngle - startAngle;
-  // The angles are untrusted SFFloats: a nonfinite difference draws the full
-  // circle, and one beyond -2π is reduced first, since adding 2π to a float
-  // whose ULP exceeds 2π never makes progress.
-  if (!std::isfinite(sweep)) return twoPi;
-  if (sweep < -twoPi) sweep = std::fmod(sweep, twoPi);
-  if (sweep < 0.0f) {
-    sweep += twoPi;
-    while (sweep < 0.0f) sweep += twoPi;
-  }
-  if (sweep > twoPi) sweep = twoPi;
+  // Angles 2π or more apart give the whole circle (§14.3.2; Arc2D read the
+  // same way), as does a nonfinite difference of untrusted SFFloats.
+  // Float angles authored 2π apart can land a few ulps short of it.
+  if (!std::isfinite(sweep) || std::fabs(sweep) >= twoPi - 1e-5f) return twoPi;
+  if (sweep < 0.0f) sweep += twoPi;
   return sweep;
 }
 

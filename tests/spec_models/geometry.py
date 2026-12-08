@@ -73,6 +73,9 @@ class MeshPrediction:
     # For a node whose tessellation the clause leaves to the browser: the parts
     # of its surface. Triangles are then checked against the parts, not matched.
     surface: list[SurfacePart] = field(default_factory=list)
+    # For a curve drawn as line segments whose vertices the clause leaves to the
+    # browser (an arc, a circle): segments are checked against the curve.
+    curve: CurvePart | None = None
 
 
 @dataclass
@@ -91,6 +94,24 @@ class SurfacePart:
     rim: Callable[[tuple, tuple], bool]     # is the edge a-b along the part's rim?
     outward: Callable[[tuple], tuple]
     values: Callable[[tuple], dict]
+    value_rules: tuple[str, ...] = ()
+
+
+@dataclass
+class CurvePart:
+    """A curve drawn as line segments.
+
+    `param` gives a point's place along the curve, from 0 at its start to 1 at
+    its end (in [0, 1) round a closed curve), or None off it. The segments must
+    join the observed vertices in order of place, each neighbour to the next,
+    with nothing skipped or doubled; an open curve's vertices must include both
+    ends."""
+
+    name: str
+    rule: str
+    param: Callable[[tuple], float | None]
+    closed: bool
+    values: Callable[[tuple], dict] = lambda q: {}
     value_rules: tuple[str, ...] = ()
 
 
@@ -236,6 +257,9 @@ def compare_mesh(model: MeshModel, p: MeshPrediction, item: dict | None
             out.append(GeoMismatch(c.rule, c.name, c.want.show(c.ftype), repr(actual)))
     if p.surface:
         compare_surface(model, p, seen, out, hits, settled)
+        return out, hits
+    if p.curve is not None:
+        compare_curve(model, p, seen, out, hits, settled)
         return out, hits
     if seen.topology != p.topology and (p.primitives or seen.primitives):
         rule = p.primitives[0].rule if p.primitives else p.extra_rule
@@ -395,6 +419,73 @@ def compare_surface(model: MeshModel, p: MeshPrediction, seen: ObservedMesh,
                                    "covered once, edges paired except on the rim",
                                    f"{len(loose)} loose edges, e.g. {_show('SFVec3f', a)} -> "
                                    f"{_show('SFVec3f', b)}"))
+
+
+def compare_curve(model: MeshModel, p: MeshPrediction, seen: ObservedMesh,
+                  out: list[GeoMismatch], hits: collections.Counter, settled) -> None:
+    curve = p.curve
+    merge_close(seen, model.position_tol)
+    settled(curve.rule)
+    if seen.topology != "LINES":
+        out.append(GeoMismatch(curve.rule, "topology", "LINES", seen.topology))
+        return
+    place: dict[tuple, float] = {}
+    segments: set = set()
+    counted: set = set()
+    for prim_idx in seen.primitives:
+        corners = [seen.corners[i] for i in prim_idx]
+        a, b = (c["position"] for c in corners)
+        if a == b:
+            hits["open:collapsed"] += 1
+            continue
+        off = [q for q in (a, b) if curve.param(q) is None]
+        if off:
+            out.append(GeoMismatch(curve.rule, "segment", f"on the {curve.name}",
+                                   f"{_show('SFVec3f', a)} -> {_show('SFVec3f', b)}"))
+            continue
+        key = tuple(sorted((a, b)))
+        if key in segments:
+            out.append(GeoMismatch(curve.rule, "segment", "drawn once",
+                                   f"{_show('SFVec3f', a)} -> {_show('SFVec3f', b)} twice"))
+        segments.add(key)
+        for got in corners:
+            q = got["position"]
+            place[q] = curve.param(q)
+            for attr, spec in curve.values(q).items():
+                first = (q, attr) not in counted
+                counted.add((q, attr))
+                if spec is None:
+                    if first:
+                        hits["open:" + attr] += 1
+                    continue
+                want, rule, also = spec
+                if first:
+                    settled(rule, also)
+                value = got[attr]
+                if value is None or not want.accepts(ATTRIBUTES[attr], value):
+                    out.append(GeoMismatch(rule, f"{attr} at {_show('SFVec3f', q)}",
+                                           want.show(ATTRIBUTES[attr]),
+                                           _show(ATTRIBUTES[attr], value)))
+    if not place:
+        out.append(GeoMismatch(curve.rule, curve.name, "drawn", "missing"))
+        return
+    order = sorted(place, key=lambda q: place[q])
+    want = {tuple(sorted(pair)) for pair in zip(order, order[1:])}
+    if curve.closed and len(order) > 2:
+        want.add(tuple(sorted((order[-1], order[0]))))
+    if not curve.closed:
+        ends = (place[order[0]], place[order[-1]])
+        if ends[0] > 1e-4 or ends[1] < 1 - 1e-4:
+            out.append(GeoMismatch(curve.rule, f"{curve.name} ends", "from 0 to 1 along it",
+                                   f"from {ends[0]:.6g} to {ends[1]:.6g}"))
+    if want != segments:
+        extra = sorted(segments - want)
+        gap = sorted(want - segments)
+        shown = extra[0] if extra else gap[0]
+        out.append(GeoMismatch(curve.rule, f"{curve.name} coverage",
+                               "segments joining neighbours along it",
+                               f"{len(extra)} out of order, {len(gap)} gaps, e.g. "
+                               f"{_show('SFVec3f', shown[0])} -> {_show('SFVec3f', shown[1])}"))
 
 
 def snap_positions(seen: ObservedMesh, p: MeshPrediction, tol: float) -> None:
@@ -557,6 +648,20 @@ def break_mesh_rule(model: MeshModel, p: MeshPrediction, rule: str) -> int:
                 return got
             part.values = broken
             changed += 1
+    if p.curve is not None and rule in (p.curve.rule, p.extra_rule):
+        p.curve.param = lambda q: None           # every segment leaves the curve
+        changed += 1
+    if p.curve is not None and rule in p.curve.value_rules:
+        def broken_curve(q, values=p.curve.values):
+            got = values(q)
+            for attr, spec in got.items():
+                if spec is not None and (spec[1] == rule or rule in spec[2]) and spec[0].values:
+                    got[attr] = (fw._broken(ATTRIBUTES[attr], spec[0]), spec[1], spec[2])
+            return got
+        p.curve.values = broken_curve
+        changed += 1
+    if p.curve is not None:
+        return changed
     if p.surface and p.extra_rule == rule:
         p.surface = p.surface[:-1] if len(p.surface) > 1 else p.surface
         if len(p.surface) == 1:

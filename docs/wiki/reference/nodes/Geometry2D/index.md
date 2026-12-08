@@ -13,11 +13,11 @@ Levels 1, 2 · profiles: Immersive, MedicalInterchange, Full. Status columns are
 
 | Node | Level | Support | Extract | Behaves | Scenes | Fields in scenes | Fields under a model | Open findings |
 |---|---|---|---|---|---|---|---|---|
-| [Arc2D](Arc2D.md) | 2 | ✓ | ✓ | — | 1 | 3/4 | — | — |
-| [ArcClose2D](ArcClose2D.md) | 2 | ✓ | ✓ | — | 1 | 3/6 | — | — |
-| [Circle2D](Circle2D.md) | 2 | ✓ | ✓ | — | 1 | 1/2 | — | — |
-| [Disk2D](Disk2D.md) | 2 | ✓ | ✓ | — | 2 | 2/4 | — | — |
-| [Polyline2D](Polyline2D.md) | 1 | ✓ | ✓ | — | 1 | 1/2 | — | — |
-| [Polypoint2D](Polypoint2D.md) | 1 | ✓ | ✓ | — | 3 | 1/2 | — | — |
-| [Rectangle2D](Rectangle2D.md) | 1 | ✓ | ✓ | — | 2 | 1/3 | — | — |
-| [TriangleSet2D](TriangleSet2D.md) | 1 | ✓ | ✓ | — | 2 | 1/3 | — | — |
+| [Arc2D](Arc2D.md) | 2 | ✓ | ✓ | — | 1 | 3/4 | 3 | — |
+| [ArcClose2D](ArcClose2D.md) | 2 | ✓ | ✓ | — | 1 | 3/6 | 5 | — |
+| [Circle2D](Circle2D.md) | 2 | ✓ | ✓ | — | 1 | 1/2 | 1 | — |
+| [Disk2D](Disk2D.md) | 2 | ✓ | ✓ | — | 2 | 2/4 | 3 | — |
+| [Polyline2D](Polyline2D.md) | 1 | ✓ | ✓ | — | 1 | 1/2 | 1 | — |
+| [Polypoint2D](Polypoint2D.md) | 1 | ✓ | ✓ | — | 3 | 1/2 | 1 | — |
+| [Rectangle2D](Rectangle2D.md) | 1 | ✓ | ✓ | — | 2 | 1/3 | 2 | — |
+| [TriangleSet2D](TriangleSet2D.md) | 1 | ✓ | ✓ | — | 2 | 1/3 | 2 | — |

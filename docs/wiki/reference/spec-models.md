@@ -43,6 +43,7 @@ per-corner values a host receives for one geometry node.
 | `tests/spec_models/geometry.py` | Mesh predictions, the mesh comparison and its self-check |
 | `tests/spec_models/rendering.py` | Clause 11 triangle, line and point set models |
 | `tests/spec_models/geometry3d.py` | The clause 13 models (IndexedFaceSet, ElevationGrid, Extrusion, Box, Cone, Cylinder, Sphere), with the solids, spines and SCP arithmetic they use |
+| `tests/spec_models/geometry2d.py` | The clause 14 models |
 | `tests/spec_models/keys.py` | Clause 21 models |
 | `tests/spec_models/envsensors.py` | Clause 22 models |
 | `tests/spec_models/binding.py` | Binding stack models, §7.2.2 |
@@ -184,7 +185,8 @@ one tick with `at 0 mesh`, and the runner dumps every item's streams
 | A missing or extra triangle | A difference under the node's `triangles` rule. A triangle with coincident or collinear corners is a `may`: it can be dropped |
 | Polygons | The observed triangles whose corners are all corners of one predicted polygon must face its front, and their directed edges, after interior edges cancel in pairs, must be the polygon's boundary once each: then every point of the polygon is covered once, whatever triangulation the runtime chose. A sliver on collinear corners covers nothing and its values are not compared |
 | Computed positions | A model whose vertices the runtime computes (Extrusion) sets `position_tol`: an observed position within it of a predicted one is taken as that one. Predicted vertices closer than 0.01 apart leave the case open |
-| Surfaces | For Cone, Cylinder and Sphere, whose tessellation the clause leaves to the browser, the model names the parts of the surface instead of triangles. Every observed triangle must have its corners on one part and face its outside; each part's triangles must cover it once, so their edges pair up in opposite directions except along the part's rim; a part that exists must be drawn. Each corner's values are predicted from its position |
+| Surfaces | For Cone, Cylinder, Sphere, Disk2D and ArcClose2D, whose tessellation the clause leaves to the browser, the model names the parts of the surface instead of triangles. Every observed triangle must have its corners on one part and face its outside; each part's triangles must cover it once, so their edges pair up in opposite directions except along the part's rim; a part that exists must be drawn. Each corner's values are predicted from its position |
+| Curves | For Arc2D, Circle2D and a Disk2D drawn as a circle, the model names the curve instead of segments. Every observed segment must join two points of it, none twice; ordered by their place along the curve, the vertices must be joined each to the next (and round, for a closed curve), and an open curve's vertices must include both ends |
 | Per-corner values | Normal, colour and texture coordinate at each corner of a matched triangle, under the rule that decided each |
 | Mesh values | `solid`, and the absence of a colour stream when the node has no color node |
 
@@ -287,6 +289,8 @@ Transform of their own.
 | `geometry3d.py` | Box, of random size | §13.3.1 |
 | `geometry3d.py` | Cone, Cylinder and Sphere, of random sizes, with each part on or off | §13.3.2, §13.3.3, §13.3.7 |
 | `geometry3d.py` | Extrusion: open, closed and concave crossSections in both directions; straight, bent, closed and doubled spines; one, per-point or surplus scale and orientation values; caps, ccw, convex, creaseAngle | §11.2.3, §13.3.5 |
+| `geometry2d.py` | Arc2D, Circle2D, Disk2D, ArcClose2D (PIE and CHORD), on radii from 0.5 to 3 and angles on a pi/8 grid in [-2pi, 2pi], equal or 2pi or more apart included | §14.2.1, §14.3.1 to §14.3.4 |
+| `geometry2d.py` | Polyline2D, Polypoint2D, Rectangle2D, TriangleSet2D, with clockwise and degenerate triangles and surplus vertices | §14.2.1, §14.3.5 to §14.3.8 |
 
 ### Readings
 
@@ -373,6 +377,9 @@ Transform of their own.
 | Extrusion | `cap-texcoord` | "Scaled and translated" puts the crossSection's minimum X and Z at 0 |
 | Extrusion | `crease-normal` | Side faces sharing a vertex position are adjacent, the seam of a closed crossSection or spine included; a cap within `creaseAngle` may join the average or not |
 | Extrusion | `sides-nonplanar` | A non-planar side quad, which §13.2.2 leaves undefined, is two triangles on its corners split along either diagonal; its normals are open |
+| Geometry2D faces | `front-normal` | A face's normal is +Z, its front side (14.2.1 says which side is the front, not what the normal is) |
+| Geometry2D faces | `face-texcoord` | An image upright seen from +Z fills the shape: Rectangle2D's rectangle; Disk2D's square round its outer circle; ArcClose2D's square round the whole circle or its bounding box; TriangleSet2D's vertices' bounding box, stretched or scaled by its longer side (finding `G2D-ARC-TEXTURE-BOX`) |
+| Arc2D | `arc-full` | Angles 2pi or more apart give the whole circle, as 14.3.2 says for ArcClose2D (finding `G2D-ARC-FULL-TURN`) |
 
 ### Not modelled
 
@@ -403,6 +410,7 @@ Transform of their own.
 | ElevationGrid | Fewer heights than the grid needs, short colour, normal or texture coordinate lists, authored normals facing against ccw, vertices where `creaseAngle` does not split the faces cleanly in both readings; spacings of zero or less; `set_height`; GeoElevationGrid |
 | Box, Cone, Cylinder, Sphere | Sizes of zero or less; how finely curved parts are tessellated; normals and S at a cone's apex and a sphere's poles |
 | Extrusion | Between one and n scale or orientation values; spines whose SCP the clause leaves unsettled (a spine doubling back, a Z axis perpendicular to the previous one, a closed spine whose ends disagree or whose closing point is collinear); self-intersecting, concave under `convex` TRUE, or overlapping faces; normals of non-planar quads and of vertices on a straight edge of a face; `set_*` events |
+| Geometry2D | Radii and sizes of zero or less, innerRadius above outerRadius; how finely arcs and discs are tessellated; LineProperties, FillProperties and point size; set_ events on `point` and `vertices` |
 | Line and point sets | Indices out of range, counts below two or past the coordinates, a polyline of one vertex where colours go per polyline, index lists without the -1 markers, short colour or normal lists; zero-length segments and the values of a segment drawn twice; texture coordinates, which these nodes have no field for; LineProperties and point size |
 | RigidBody | Time: each frame's interval or whole fixed steps that trail it (finding `CONF-RBP-STEP-CLOCK`); the velocity a fixed body reports; collisions, collidables and more than one body |
 | Joints | Outputs in the first frame and in the frames around a stop's impact; which outputs come when `forceOutput` changes; how a body leaves a stop under `constantForceMix` above 0 (40% of cases set it to 0); motor outputs of a joint at rest; gravity, contacts, joint `stop*Bounce` |

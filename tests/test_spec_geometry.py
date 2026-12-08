@@ -13,6 +13,7 @@ from scripts import scene_suite as suite
 from tests import spec_models
 from tests.spec_models import framework as fw
 from tests.spec_models import geometry as geo
+from tests.spec_models import geometry2d
 from tests.spec_models import rendering
 from tests.spec_models import x3dmath as xm
 
@@ -399,3 +400,62 @@ def test_wrap_s_starts_at_the_back_and_turns_counter_clockwise_from_above() -> N
     assert s(0.0, 1.0) == pytest.approx((0.5,))
     assert s(1.0, 0.0) == pytest.approx((0.75,))
     assert s(0.0, 0.0) is None                                    # on the axis
+
+
+# ------------------------------------------------------------- Geometry2D
+
+
+def _arc_item(angles, pairs=None) -> dict:
+    """Line segments joining points of the radius-2 circle at the given angles."""
+    pts = [[2 * math.cos(a), 2 * math.sin(a), 0.0] for a in angles]
+    pairs = pairs if pairs is not None else [(k, k + 1) for k in range(len(pts) - 1)]
+    pos, idx = [], []
+    for a, b in pairs:
+        for q in (pts[a], pts[b]):
+            idx.append(len(pos) // 3)
+            pos += q
+    return {"topology": "LINES", "ccw": True, "solid": False, "positions": pos,
+            "indices": idx, "normals": None, "texcoordSets": []}
+
+
+def _quarter_arc() -> geometry2d.Arc2D:
+    model = geometry2d.Arc2D(random.Random("arc"))
+    model.radius, model.start, model.end, model.defaults = 2.0, 0.0, math.pi / 2, False
+    model.position_tol = 1e-4 * model.radius
+    return model
+
+
+def test_an_arc_must_join_its_points_in_order_from_end_to_end() -> None:
+    model = _quarter_arc()
+    steps = [k * math.pi / 8 for k in range(5)]
+
+    def found(item):
+        out, _ = geo.compare_mesh(model, model.predict(), item)
+        return {m.what for m in out if m.rule == "arc"}
+    assert found(_arc_item(steps)) == set()
+    assert found(_arc_item(steps[:-1])) == {"arc ends"}                     # stops short
+    assert found(_arc_item(steps, [(0, 1), (2, 3), (3, 4)])) == {"arc coverage"}   # a gap
+    assert found(_arc_item(steps, [(0, 2), (1, 2), (2, 3), (3, 4)])) == {"arc coverage"}
+    assert "segment" in found(_arc_item([-k * math.pi / 8 for k in range(1, 5)]))   # clockwise
+
+
+def test_arcclose2d_reads_angles_counter_clockwise_and_full_turns_as_a_disc() -> None:
+    model = geometry2d.ArcClose2D(random.Random("pie"))
+    model.radius, model.closure, model.default_closure = 1.0, "CHORD", False
+    model.start, model.end = 3 * math.pi / 2, -3 * math.pi / 8
+    p = model.predict()
+    assert p.extra_rule == "chord"
+    part = p.surface[0]
+    on = lambda a: part.on((math.cos(a), math.sin(a), 0.0))
+    assert on(3 * math.pi / 2 + 0.1) and not on(3 * math.pi / 2 - 0.1)   # pi/8 counter-clockwise
+    model.start, model.end = 15 * math.pi / 8, -2 * math.pi
+    assert model.predict().extra_rule == "full"
+
+
+def test_a_clockwise_triangleset2d_triangle_is_predicted_facing_plus_z() -> None:
+    model = geometry2d.TriangleSet2D(random.Random("tri"))
+    model.vertices, model.solid = [(0.0, 0.0), (0.0, 1.0), (1.0, 0.0)], True
+    (prim,) = model.predict().primitives
+    a, b, c = (corner.position for corner in prim.corners)
+    assert geo.face_normal(a, b, c)[2] > 0
+    assert prim.also == ("front-z",)

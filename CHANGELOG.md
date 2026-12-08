@@ -117,6 +117,8 @@ versioning is [SemVer](https://semver.org) with the 0.x caveats in
   nodes of clause 11, and `tests/spec_models/geometry3d.py` models
   IndexedFaceSet, whose polygons are checked as tiled by triangles on their
   own corners, ElevationGrid, Extrusion, Box, Cone, Cylinder and Sphere.
+  `tests/spec_models/geometry2d.py` models the eight Geometry2D nodes; arcs
+  and circles are checked as segments joining points of the curve in order.
 - **C shader programs and the remaining material and mesh data.**
   `x3d_session_item_shader` copies a placement's §31 program: stages with
   their resolved sources, author fields as GLSL uniform values (SFImage as
@@ -1096,6 +1098,11 @@ versioning is [SemVer](https://semver.org) with the 0.x caveats in
 - **Cylinder and Cone cap textures are upright (§13.3.2, §13.3.3).** The top
   cap put the top of the image at its +Z rim and the bottoms at their -Z rim;
   each is now upright when the cylinder is tilted as the clauses describe.
+- **Geometry2D faces and full turns (§14.2.1, §14.3.2).** A TriangleSet2D
+  triangle listed clockwise faced -Z while its normal said +Z; it is now
+  wound to face +Z. ArcClose2D and Arc2D angles 2π or more apart drew a
+  wedge or a sliver instead of the whole circle. ArcClose2D texture
+  coordinates span the exact shape's box instead of the chords'.
 - **Concave polygons with a corner on a diagonal triangulate inside (§13.3.6).**
   Ear clipping could take an ear that covered a reflex corner lying on its
   edge, leaving a triangle facing away; containment is now tested in double

@@ -23,7 +23,7 @@ Rectangle2D is a geometry node that defines a 2D rectangle in X-Y plane.
 | Extraction | Extracted as geometry |
 | Behaviour | — Not an event-driven node |
 | Scenes | 2, touching 1 of 3 fields |
-| [Spec models](../../spec-models.md) | None |
+| [Spec models](../../spec-models.md) | Rectangle2D, deciding 2 of 3 fields |
 
 ## Fields
 
@@ -32,8 +32,8 @@ In scenes counts the scenes that read or send the field. Spec models names the m
 | Field | Type | Access | Default | Range | Since | In scenes | Spec models | Notes |
 |---|---|---|---|---|---|---|---|---|
 | `metadata` | SFNode | inputOutput | `NULL` |  | 3.0 | — | — |  |
-| `size` | SFVec2f | initializeOnly | `2 2` |  | 3.0 | 1 | — |  |
-| `solid` | SFBool | initializeOnly | `false` |  | 3.0 | — | — |  |
+| `size` | SFVec2f | initializeOnly | `2 2` |  | 3.0 | 1 | Rectangle2D |  |
+| `solid` | SFBool | initializeOnly | `false` |  | 3.0 | — | Rectangle2D |  |
 
 ## Findings
 

@@ -3581,6 +3581,9 @@
         "G2D-1",
         "G2D-2",
         "G2D-ARC-FULL-CIRCLE",
+        "G2D-ARC-FULL-TURN",
+        "G2D-ARC-TEXTURE-BOX",
+        "G2D-TRIANGLE-FRONT-Z",
         "PROTO-EMPTY-OVERRIDE-WRITE",
         "PROTO-INSTANCE-IS-WRITE",
         "SEAM-2D-NURBS"
@@ -3598,7 +3601,17 @@
           "exists": true,
           "extracts": "yes",
           "field_count": 4,
-          "field_models": {},
+          "field_models": {
+            "endAngle": [
+              "Arc2D"
+            ],
+            "radius": [
+              "Arc2D"
+            ],
+            "startAngle": [
+              "Arc2D"
+            ]
+          },
           "field_scenes": {
             "endAngle": [
               "Geometry2D/arc-2d"
@@ -3614,6 +3627,7 @@
             "G2D-1",
             "G2D-2",
             "G2D-ARC-FULL-CIRCLE",
+            "G2D-ARC-FULL-TURN",
             "META-EXTENDED-ATTRIBUTES-WRITE",
             "PROTO-EMPTY-OVERRIDE-WRITE",
             "PROTO-INSTANCE-IS-WRITE",
@@ -3639,11 +3653,27 @@
         {
           "behaves": "n/a",
           "behavioral": false,
-          "clause": "14.3; 4.4.2.2, 4.4.8.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8; ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10; 14.3.1, 14.3.2",
+          "clause": "14.3; 4.4.2.2, 4.4.8.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8; ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10; 14.3.1, 14.3.2; 14.3.2",
           "exists": true,
           "extracts": "yes",
           "field_count": 6,
-          "field_models": {},
+          "field_models": {
+            "closureType": [
+              "ArcClose2D"
+            ],
+            "endAngle": [
+              "ArcClose2D"
+            ],
+            "radius": [
+              "ArcClose2D"
+            ],
+            "solid": [
+              "ArcClose2D"
+            ],
+            "startAngle": [
+              "ArcClose2D"
+            ]
+          },
           "field_scenes": {
             "closureType": [
               "Geometry2D/arc-close-2d"
@@ -3659,6 +3689,8 @@
             "G2D-1",
             "G2D-2",
             "G2D-ARC-FULL-CIRCLE",
+            "G2D-ARC-FULL-TURN",
+            "G2D-ARC-TEXTURE-BOX",
             "META-EXTENDED-ATTRIBUTES-WRITE",
             "PROTO-EMPTY-OVERRIDE-WRITE",
             "PROTO-INSTANCE-IS-WRITE",
@@ -3687,7 +3719,11 @@
           "exists": true,
           "extracts": "yes",
           "field_count": 2,
-          "field_models": {},
+          "field_models": {
+            "radius": [
+              "Circle2D"
+            ]
+          },
           "field_scenes": {
             "radius": [
               "Geometry2D/circle-2d"
@@ -3725,7 +3761,17 @@
           "exists": true,
           "extracts": "yes",
           "field_count": 4,
-          "field_models": {},
+          "field_models": {
+            "innerRadius": [
+              "Disk2D"
+            ],
+            "outerRadius": [
+              "Disk2D"
+            ],
+            "solid": [
+              "Disk2D"
+            ]
+          },
           "field_scenes": {
             "innerRadius": [
               "Geometry2D/disk-2d"
@@ -3767,7 +3813,11 @@
           "exists": true,
           "extracts": "yes",
           "field_count": 2,
-          "field_models": {},
+          "field_models": {
+            "lineSegments": [
+              "Polyline2D"
+            ]
+          },
           "field_scenes": {
             "lineSegments": [
               "Geometry2D/polyline-2d"
@@ -3805,7 +3855,11 @@
           "exists": true,
           "extracts": "yes",
           "field_count": 2,
-          "field_models": {},
+          "field_models": {
+            "point": [
+              "Polypoint2D"
+            ]
+          },
           "field_scenes": {
             "point": [
               "Geometry2D/polypoint-2d",
@@ -3847,7 +3901,14 @@
           "exists": true,
           "extracts": "yes",
           "field_count": 3,
-          "field_models": {},
+          "field_models": {
+            "size": [
+              "Rectangle2D"
+            ],
+            "solid": [
+              "Rectangle2D"
+            ]
+          },
           "field_scenes": {
             "size": [
               "Geometry2D/rectangle-2d"
@@ -3883,11 +3944,18 @@
         {
           "behaves": "n/a",
           "behavioral": false,
-          "clause": "14.3; 4.4.2.2, 4.4.8.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8; ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10",
+          "clause": "14.3; 4.4.2.2, 4.4.8.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8; ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10; 14.2.1",
           "exists": true,
           "extracts": "yes",
           "field_count": 3,
-          "field_models": {},
+          "field_models": {
+            "solid": [
+              "TriangleSet2D"
+            ],
+            "vertices": [
+              "TriangleSet2D"
+            ]
+          },
           "field_scenes": {
             "vertices": [
               "Geometry2D/routed-points-form-triangles",
@@ -3897,6 +3965,7 @@
           "findings": [
             "G2D-1",
             "G2D-2",
+            "G2D-TRIANGLE-FRONT-Z",
             "META-EXTENDED-ATTRIBUTES-WRITE",
             "PROTO-EMPTY-OVERRIDE-WRITE",
             "PROTO-INSTANCE-IS-WRITE",
@@ -24360,6 +24429,56 @@
       "summary": "A side quad was always split along the same diagonal, so a concave quad (a twist between coincident spine points makes one) drew a triangle outside it facing the other way."
     },
     {
+      "clause": "14.2.1",
+      "component": "Geometry2D",
+      "fields": [
+        "TriangleSet2D.vertices"
+      ],
+      "id": "G2D-TRIANGLE-FRONT-Z",
+      "nodes": [
+        "TriangleSet2D"
+      ],
+      "note": "Found by the TriangleSet2D spec model (rule front-z) in 391 of 500 cases. 14.2.1 puts every 2D face's front on the +Z side; such triangles are now wound counter-clockwise. Test: mesh_builder_geom2d_test.cpp.",
+      "severity": "minor",
+      "status": "fixed",
+      "summary": "A TriangleSet2D triangle listed clockwise kept its order, so it faced -Z while its normal said +Z, and solid TRUE culled it seen from +Z."
+    },
+    {
+      "clause": "14.3.1, 14.3.2",
+      "component": "Geometry2D",
+      "fields": [
+        "ArcClose2D.startAngle",
+        "ArcClose2D.endAngle",
+        "Arc2D.startAngle",
+        "Arc2D.endAngle"
+      ],
+      "id": "G2D-ARC-FULL-TURN",
+      "nodes": [
+        "Arc2D",
+        "ArcClose2D"
+      ],
+      "note": "Found by the ArcClose2D and Arc2D spec models (rules full, arc-full). 14.3.2 gives the whole circle for an absolute difference of 2pi or more; Arc2D, whose clause is silent, is read the same way. The test allows 1e-5 rad of float noise. Test: mesh_builder_geom2d_test.cpp.",
+      "severity": "minor",
+      "status": "fixed",
+      "summary": "ArcClose2D angles 2pi or more apart drew a wedge (a difference below -2pi was reduced modulo 2pi, and float angles authored exactly 2pi apart gave a sliver) instead of the whole disc."
+    },
+    {
+      "clause": "14.3.2",
+      "component": "Geometry2D",
+      "fields": [
+        "ArcClose2D.closureType"
+      ],
+      "id": "G2D-ARC-TEXTURE-BOX",
+      "kind": "interpretation",
+      "nodes": [
+        "ArcClose2D"
+      ],
+      "note": "Found by the ArcClose2D spec model (rule face-texcoord). 14.3.2 says only that the image is upright seen from +Z; the model accepts the square round the whole circle or the shape's bounding box. The runtime now spans the exact shape's box, as the bounds pass computes it.",
+      "severity": "minor",
+      "status": "fixed",
+      "summary": "ArcClose2D texture coordinates spanned the chords' bounding box, so they moved with the chord count; a sweep a whole number of steps long could take one chord too many in float and miss a cardinal angle."
+    },
+    {
       "clause": "13.3.6",
       "component": "Geometry3D",
       "id": "IFS-EAR-CLIP-VERTEX-ON-DIAGONAL",
@@ -25294,10 +25413,10 @@
     ]
   },
   "summary": {
-    "closed_count": 537,
+    "closed_count": 540,
     "component_count": 37,
     "deferred_count": 0,
-    "finding_count": 539,
+    "finding_count": 542,
     "inert_behavioral_nodes": [],
     "open_by_severity": {
       "major": 1,

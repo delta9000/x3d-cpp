@@ -1170,7 +1170,9 @@ constexpr float kGeometry2DTwoPi = 6.28318530717958647692f;
 int sweepChordCount(float sweep) {
   if (!(sweep > 0.0f))
     return 0;
-  const int n = static_cast<int>(std::ceil(sweep / kGeometry2DAngleStep));
+  // A sweep a whole number of steps long, give or take float noise, takes
+  // exactly that many chords, so its vertices land on the cardinal angles.
+  const int n = static_cast<int>(std::ceil(sweep / kGeometry2DAngleStep - 1e-3f));
   return std::max(1, n);
 }
 
@@ -1216,6 +1218,15 @@ void push2DTriangle(MeshData &m, const SFVec3f &a, const SFVec3f &b,
 }
 
 // Map the mesh's XY bounding box to [0,1]^2 (the §14 2D texture convention).
+void map2DBoxToUnitSquare(MeshData &m, const SFVec3f &lo, const SFVec3f &hi) {
+  const float invX = (hi.x - lo.x > 0.0f) ? 1.0f / (hi.x - lo.x) : 0.0f;
+  const float invY = (hi.y - lo.y > 0.0f) ? 1.0f / (hi.y - lo.y) : 0.0f;
+  m.texcoords.clear();
+  m.texcoords.reserve(m.positions.size());
+  for (const SFVec3f &p : m.positions)
+    m.texcoords.push_back(SFVec2f{(p.x - lo.x) * invX, (p.y - lo.y) * invY});
+}
+
 void map2DBoundsToUnitSquare(MeshData &m) {
   if (m.positions.empty())
     return;
@@ -1226,12 +1237,7 @@ void map2DBoundsToUnitSquare(MeshData &m) {
     lo.y = std::min(lo.y, p.y);
     hi.y = std::max(hi.y, p.y);
   }
-  const float invX = (hi.x - lo.x > 0.0f) ? 1.0f / (hi.x - lo.x) : 0.0f;
-  const float invY = (hi.y - lo.y > 0.0f) ? 1.0f / (hi.y - lo.y) : 0.0f;
-  m.texcoords.clear();
-  m.texcoords.reserve(m.positions.size());
-  for (const SFVec3f &p : m.positions)
-    m.texcoords.push_back(SFVec2f{(p.x - lo.x) * invX, (p.y - lo.y) * invY});
+  map2DBoxToUnitSquare(m, lo, hi);
 }
 
 // Tessellate one Geometry2D node into `m`. Returns true iff `t` is a
@@ -1284,10 +1290,20 @@ bool buildGeometry2D(MeshData &m, const X3DNode &geom, const std::string &t) {
   }
   if (t == "TriangleSet2D") {
     const auto v = getField<std::vector<SFVec2f>>(geom, "vertices", {});
-    for (std::size_t i = 0; i + 2 < v.size(); i += 3)
-      push2DTriangle(m, SFVec3f{v[i].x, v[i].y, 0.0f},
-                     SFVec3f{v[i + 1].x, v[i + 1].y, 0.0f},
-                     SFVec3f{v[i + 2].x, v[i + 2].y, 0.0f});
+    // §14.2.1: every 2D face's front is its +Z side, so a triangle listed
+    // clockwise is wound counter-clockwise to face +Z like its normal.
+    std::vector<bool> flipped;
+    for (std::size_t i = 0; i + 2 < v.size(); i += 3) {
+      const SFVec2f &a = v[i];
+      SFVec2f b = v[i + 1], c = v[i + 2];
+      flipped.push_back((double(b.x) - a.x) * (double(c.y) - a.y) -
+                            (double(b.y) - a.y) * (double(c.x) - a.x) <
+                        0.0);
+      if (flipped.back())
+        std::swap(b, c);
+      push2DTriangle(m, SFVec3f{a.x, a.y, 0.0f}, SFVec3f{b.x, b.y, 0.0f},
+                     SFVec3f{c.x, c.y, 0.0f});
+    }
     // Authored texCoord wins; else the §14 bounding-box default. (The 4.0
     // binding carries no texCoord field for TriangleSet2D, so in practice the
     // default path runs; the authored branch covers a future
@@ -1299,9 +1315,10 @@ bool buildGeometry2D(MeshData &m, const X3DNode &geom, const std::string &t) {
     }();
     if (uvs.size() >= v.size())
       for (std::size_t i = 0; i + 2 < v.size(); i += 3) {
+        const bool f = flipped[i / 3];
         m.texcoords.push_back(uvs[i]);
-        m.texcoords.push_back(uvs[i + 1]);
-        m.texcoords.push_back(uvs[i + 2]);
+        m.texcoords.push_back(uvs[f ? i + 2 : i + 1]);
+        m.texcoords.push_back(uvs[f ? i + 1 : i + 2]);
       }
     else
       map2DBoundsToUnitSquare(m);
@@ -1369,7 +1386,12 @@ bool buildGeometry2D(MeshData &m, const X3DNode &geom, const std::string &t) {
       for (int k = 1; k < segs; ++k)
         push2DTriangle(m, p[0], p[k], p[k + 1]);
     }
-    map2DBoundsToUnitSquare(m);
+    // Texture over the exact shape's box, so the chord count cannot move it.
+    Aabb box;
+    geom2DExpandArc(box, r, a0, sweep);
+    if (pie)
+      box.expand({0, 0, 0});
+    map2DBoxToUnitSquare(m, box.min, box.max);
     return true;
   }
   return false;

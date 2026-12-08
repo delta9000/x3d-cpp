@@ -16,11 +16,11 @@ Each component page lists its nodes; each node page gives the field table the bi
 | Nodes | 267 in 37 components |
 | Nodes with a scene | 267 |
 | Fields | 2,753 |
-| Fields a spec model decides | 462 in 79 nodes |
+| Fields a spec model decides | 480 in 87 nodes |
 | Fields a scene reads or sends | 1,103 |
-| Fields with neither | 1,442 |
+| Fields with neither | 1,437 |
 | Open or deferred findings | 1 major, 1 minor (0 deferred) |
-| Fixed or closed findings | 537 |
+| Fixed or closed findings | 540 |
 
 ## Components
 
@@ -35,7 +35,7 @@ Each component page lists its nodes; each node page gives the field table the bi
 | [EventUtilities](EventUtilities/index.md) | 1 | 7 | 7✓ | 7 | 23/33 | 25 | — | 7✓ | — | Iact, Imm, Med, Full |
 | [Followers](Followers/index.md) | 1 | 14 | 14✓ | 14 | 57/126 | — | — | 14✓ | — | Full |
 | [GaussianSplats](GaussianSplats/index.md) | 1 | 1 | 1✓ | 1 | 10/28 | — | — | — | — | Full |
-| [Geometry2D](Geometry2D/index.md) | 1,2 | 8 | 8✓ | 8 | 13/26 | — | 8/8 | — | — | Imm, Med, Full |
+| [Geometry2D](Geometry2D/index.md) | 1,2 | 8 | 8✓ | 8 | 13/26 | 18 | 8/8 | — | — | Imm, Med, Full |
 | [Geometry3D](Geometry3D/index.md) | 1,2,3,4 | 7 | 7✓ | 7 | 12/73 | 52 | 7/7 | — | — | Inter, Iact, Imm, Med, Full |
 | [Geospatial](Geospatial/index.md) | 1,2 | 11 | 11✓ | 11 | 47/131 | 11 | 1/1 | 4✓ | — | Full |
 | [Grouping](Grouping/index.md) | 1,2,3 | 4 | 4✓ | 4 | 22/36 | 2 | — | — | — | Inter, CAD, Iact, Imm, Med, Full |

@@ -23,7 +23,7 @@ Circle2D is a geometry node that defines a linear X-Y circle with center (0,0) i
 | Extraction | Extracted as geometry |
 | Behaviour | — Not an event-driven node |
 | Scenes | 1, touching 1 of 2 fields |
-| [Spec models](../../spec-models.md) | None |
+| [Spec models](../../spec-models.md) | Circle2D, deciding 1 of 2 fields |
 
 ## Fields
 
@@ -32,7 +32,7 @@ In scenes counts the scenes that read or send the field. Spec models names the m
 | Field | Type | Access | Default | Range | Since | In scenes | Spec models | Notes |
 |---|---|---|---|---|---|---|---|---|
 | `metadata` | SFNode | inputOutput | `NULL` |  | 3.0 | — | — |  |
-| `radius` | SFFloat | initializeOnly | `1` | (0, ∞) | 3.0 | 1 | — |  |
+| `radius` | SFFloat | initializeOnly | `1` | (0, ∞) | 3.0 | 1 | Circle2D |  |
 
 ## Findings
 
