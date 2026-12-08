@@ -233,6 +233,15 @@ TEST_CASE("mesh builder crease normals: creaseAngle smooths shared corners") {
     CHECK((centreSmoothed));
     // Same vertex/triangle count as the flat grid (expand layout preserved).
     CHECK((b.positions.size() == a.positions.size()));
+
+    // normalPerVertex FALSE applies one normal to each face: no smoothing.
+    setF(smooth, "normalPerVertex", std::any(SFBool{false}));
+    MeshData c = buildLocalMesh(smooth.get(), geo::builtinProjection());
+    for (std::size_t t = 0; t + 2 < c.indices.size(); t += 3) {
+      const SFVec3f fn = triGeoNormal(c, t);
+      for (std::size_t k = 0; k < 3; ++k)
+        CHECK((vecEq(c.normals[c.indices[t + k]], fn)));
+    }
   }
 
   // 5. Authored Normal wins over creaseAngle

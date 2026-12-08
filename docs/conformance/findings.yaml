@@ -4904,19 +4904,19 @@
     a sliver triangle on collinear corners does not stand for its polygon. A cube at creaseAngle pi
     now has its diagonals as corner normals. Test: mesh_builder_crease_normals_test.cpp.
 
-- id: IFS-GENERATED-NORMALS-PER-FACE
-  nodes: [IndexedFaceSet]
+- id: GENERATED-NORMALS-PER-FACE
+  nodes: [IndexedFaceSet, ElevationGrid, GeoElevationGrid]
   component: Geometry3D
   clause: "11.3.2"
   severity: minor
   status: fixed
-  fields: [IndexedFaceSet.normalPerVertex]
-  summary: "With normalPerVertex FALSE and no normal node, IndexedFaceSet still smoothed its generated normals by creaseAngle."
+  fields: [IndexedFaceSet.normalPerVertex, ElevationGrid.normalPerVertex, GeoElevationGrid.normalPerVertex]
+  summary: "With normalPerVertex FALSE and no normal node, IndexedFaceSet and the elevation grids still smoothed their generated normals by creaseAngle."
   note: >-
-    Found by the IndexedFaceSet spec model (rule face-normal). §11.3.2 applies normals to each face
-    when normalPerVertex is FALSE; §13.3.6's creaseAngle smoothing across shared vertices is read as
-    applying to per-vertex normals. Each face now keeps its own normal. Test:
-    mesh_builder_crease_normals_test.cpp.
+    Found by the IndexedFaceSet and ElevationGrid spec models (rule face-normal). §11.3.2 and §13.3.4
+    apply normals to each face or quadrilateral when normalPerVertex is FALSE; creaseAngle smoothing
+    across shared vertices is read as applying to per-vertex normals. Each face now keeps its own
+    normal. Test: mesh_builder_crease_normals_test.cpp.
 
 - id: NURBS-ORIENT-TANGENT-EXACT
   nodes: [NurbsOrientationInterpolator]

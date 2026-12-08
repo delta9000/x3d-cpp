@@ -241,6 +241,7 @@ Transform of their own.
 | `rendering.py` | TriangleSet, IndexedTriangleSet, TriangleFanSet, TriangleStripSet, IndexedTriangleFanSet, IndexedTriangleStripSet | §11.2.3, §11.3.2, §11.4.7 to §11.4.9, §11.4.13 to §11.4.15, §13.3.6 |
 | `rendering.py` | IndexedLineSet, LineSet, PointSet | §11.2.2.5, §11.4.6, §11.4.10, §11.4.12 |
 | `geometry3d.py` | IndexedFaceSet, on prisms, pyramids, folded strips and height grids under random affine maps, with convex and concave faces | §11.2.3, §11.3.2, §13.3.6 |
+| `geometry3d.py` | ElevationGrid, flat and uneven, from 0 to 5 vertices a side | §11.2.3, §13.3.4 |
 
 ### Readings
 
@@ -262,8 +263,10 @@ Transform of their own.
 | Triangle sets | `smooth-normal` | "The average of the normals" of the triangles sharing a vertex is the normalized mean of their unit normals, or the area- or angle-weighted mean |
 | Triangle sets | `default-texcoord` | Texture coordinates default as §13.3.6 gives for IndexedFaceSet, over the bounding box of the coordinates the triangles use or of all of them |
 | Line and point sets | `normal-node` | A Normal node's vectors are chosen as the coordinates are: by coordIndex for IndexedLineSet, in order for LineSet and PointSet |
-| IndexedFaceSet | `face-normal` | With `normalPerVertex` FALSE and no normal node, each face keeps its own normal: §11.3.2's per-face rule holds for generated normals and `creaseAngle` smooths per-vertex normals only (finding `IFS-GENERATED-NORMALS-PER-FACE`) |
+| IndexedFaceSet | `face-normal` | With `normalPerVertex` FALSE and no normal node, each face keeps its own normal: §11.3.2's per-face rule holds for generated normals and `creaseAngle` smooths per-vertex normals only (finding `GENERATED-NORMALS-PER-FACE`) |
 | IndexedFaceSet | `crease-normal` | A smoothed normal averages the faces sharing the coordinate whose normals lie within `creaseAngle` of the corner's face, each face once: the mean of unit normals, or the area- or angle-weighted mean |
+| ElevationGrid | `flat-normal`, `face-normal` | A generated normal without smoothing, or with `normalPerVertex` FALSE, is its triangle's or its quadrilateral's: they differ where the quadrilateral is not planar (finding `GENERATED-NORMALS-PER-FACE`) |
+| ElevationGrid | `crease-normal` | The faces averaged at a vertex are its triangles or its quadrilaterals, by unit, area or angle weight |
 | IndexedFaceSet | `default-texcoord` | "The bounding box of the shape" is that of the coordinates the faces use or of all of them |
 
 ### Not modelled
@@ -283,6 +286,7 @@ Transform of their own.
 | NurbsOrientationInterpolator | A fraction on a knot where the curve is only C0, or where the derivative vanishes; the roll about the tangent |
 | NurbsSurfaceInterpolator | `normal_changed` on a C0 knot line or where dS/du x dS/dv vanishes; `uDimension` x `vDimension` other than the number of control points |
 | IndexedFaceSet | Faces with fewer than three distinct vertices, indices out of range, concave faces under `convex` TRUE, faces sharing three vertices; index lists without the -1 markers of `coordIndex` and short attribute lists; authored normals facing against the face; a vertex whose faces `creaseAngle` does not split into groups within it of each other and beyond it of the rest, or where two faces meet within 0.001 rad of it; non-planar and self-intersecting faces (never generated); `set_*Index` events |
+| ElevationGrid | Fewer heights than the grid needs, short colour, normal or texture coordinate lists, authored normals facing against ccw, vertices where `creaseAngle` does not split the faces cleanly in both readings; spacings of zero or less; `set_height`; GeoElevationGrid |
 | Line and point sets | Indices out of range, counts below two or past the coordinates, a polyline of one vertex where colours go per polyline, index lists without the -1 markers, short colour or normal lists; zero-length segments and the values of a segment drawn twice; texture coordinates, which these nodes have no field for; LineProperties and point size |
 | Triangle sets | Counts below 3, more vertices than the coordinates hold, indices out of range; fewer colours, normals or texture coordinates than coordinates; an authored normal facing against the triangle's front side; normals from a Normal node with `normalPerVertex` FALSE; attributes of a degenerate triangle and generated normals at a vertex one shares; which of two triangles with the same corners carries which attributes |
 

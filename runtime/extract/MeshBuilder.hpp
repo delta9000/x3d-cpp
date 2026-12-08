@@ -404,8 +404,11 @@ inline void emitHeightGrid(MeshData &m, int xDim, int zDim, PosFn pos,
     }
   // creaseAngle smoothing keyed on the source lattice id (row*xDim+col),
   // not the expanded 0..N-1 run. creaseAngle==0 => byte-identical flat output.
-  // Runs only when no Normal node is authored (authored normals must survive).
-  if (!authoredNormal && creaseAngle > 0.0f)
+  // Runs only when no Normal node is authored (authored normals must survive)
+  // and normalPerVertex is TRUE: FALSE applies one normal to each face
+  // (§13.3.4, §11.3.2).
+  const bool perVertexNormals = !attrs || attrs->normalPerVertex;
+  if (!authoredNormal && perVertexNormals && creaseAngle > 0.0f)
     creaseSmoothNormals(m, m.latticeIndex, creaseAngle);
   m.hasNormals = !m.normals.empty();
   m.hasColors = !m.colors.empty();

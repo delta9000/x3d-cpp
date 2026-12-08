@@ -3617,8 +3617,8 @@
         "EXT-001",
         "EXT-003",
         "EXTRUSION-SCP",
+        "GENERATED-NORMALS-PER-FACE",
         "IFS-CREASE-POLYGON-ONCE",
-        "IFS-GENERATED-NORMALS-PER-FACE",
         "JSON-TYPED-FIELD-VALUES",
         "PROTO-EMPTY-OVERRIDE-WRITE",
         "PROTO-INSTANCE-IS-WRITE",
@@ -3758,7 +3758,7 @@
         {
           "behaves": "n/a",
           "behavioral": false,
-          "clause": "13.3.4, 25.3.2; 13.3.4; 18.4.8; 4.4.2.2, 4.4.8.2; ISO/IEC 19775-1 13.3.4; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8; ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10; 4.4.2.2, 13.3.4, 13.3.5, 13.3.6",
+          "clause": "13.3.4, 25.3.2; 13.3.4; 18.4.8; 4.4.2.2, 4.4.8.2; ISO/IEC 19775-1 13.3.4; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8; ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10; 4.4.2.2, 13.3.4, 13.3.5, 13.3.6; 11.3.2",
           "exists": true,
           "extracts": "yes",
           "field_count": 17,
@@ -3771,6 +3771,7 @@
             "EVT-GEOMETRY-SET-INPUTS",
             "EXT-001",
             "EXT-003",
+            "GENERATED-NORMALS-PER-FACE",
             "META-EXTENDED-ATTRIBUTES-WRITE",
             "PROTO-EMPTY-OVERRIDE-WRITE",
             "PROTO-INSTANCE-IS-WRITE",
@@ -3861,8 +3862,8 @@
           "findings": [
             "ENC-VRML97-WRITE",
             "EVT-GEOMETRY-SET-INPUTS",
+            "GENERATED-NORMALS-PER-FACE",
             "IFS-CREASE-POLYGON-ONCE",
-            "IFS-GENERATED-NORMALS-PER-FACE",
             "META-EXTENDED-ATTRIBUTES-WRITE",
             "PROTO-EMPTY-OVERRIDE-WRITE",
             "PROTO-INSTANCE-IS-WRITE",
@@ -4031,7 +4032,7 @@
         {
           "behaves": "n/a",
           "behavioral": false,
-          "clause": "13.3.4, 25.3.2; 13.3.4; 25.3.1; 25.3.2; 25.2.3, 25.2.4; 25.2.3; 4.4.2.2, 4.4.8.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8; ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10; ISO/IEC 19775-1 25.2.3, 25.3.1, 25.3.2, 25.3.3, 25.3.10; 4.4.2.2, 13.3.4, 13.3.5, 13.3.6",
+          "clause": "13.3.4, 25.3.2; 13.3.4; 25.3.1; 25.3.2; 25.2.3, 25.2.4; 25.2.3; 4.4.2.2, 4.4.8.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8; ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10; ISO/IEC 19775-1 25.2.3, 25.3.1, 25.3.2, 25.3.3, 25.3.10; 4.4.2.2, 13.3.4, 13.3.5, 13.3.6; 11.3.2",
           "exists": true,
           "extracts": "yes",
           "field_count": 19,
@@ -4048,6 +4049,7 @@
             "EVT-GEOMETRY-SET-INPUTS",
             "EXT-001",
             "EXT-003",
+            "GENERATED-NORMALS-PER-FACE",
             "GEO-2",
             "GEO-AUDIT-1",
             "GEO-AUDIT-3",
@@ -22062,16 +22064,20 @@
       "clause": "11.3.2",
       "component": "Geometry3D",
       "fields": [
-        "IndexedFaceSet.normalPerVertex"
+        "IndexedFaceSet.normalPerVertex",
+        "ElevationGrid.normalPerVertex",
+        "GeoElevationGrid.normalPerVertex"
       ],
-      "id": "IFS-GENERATED-NORMALS-PER-FACE",
+      "id": "GENERATED-NORMALS-PER-FACE",
       "nodes": [
-        "IndexedFaceSet"
+        "IndexedFaceSet",
+        "ElevationGrid",
+        "GeoElevationGrid"
       ],
-      "note": "Found by the IndexedFaceSet spec model (rule face-normal). \u00a711.3.2 applies normals to each face when normalPerVertex is FALSE; \u00a713.3.6's creaseAngle smoothing across shared vertices is read as applying to per-vertex normals. Each face now keeps its own normal. Test: mesh_builder_crease_normals_test.cpp.",
+      "note": "Found by the IndexedFaceSet and ElevationGrid spec models (rule face-normal). \u00a711.3.2 and \u00a713.3.4 apply normals to each face or quadrilateral when normalPerVertex is FALSE; creaseAngle smoothing across shared vertices is read as applying to per-vertex normals. Each face now keeps its own normal. Test: mesh_builder_crease_normals_test.cpp.",
       "severity": "minor",
       "status": "fixed",
-      "summary": "With normalPerVertex FALSE and no normal node, IndexedFaceSet still smoothed its generated normals by creaseAngle."
+      "summary": "With normalPerVertex FALSE and no normal node, IndexedFaceSet and the elevation grids still smoothed their generated normals by creaseAngle."
     },
     {
       "clause": "27.4.5",

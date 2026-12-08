@@ -43,7 +43,7 @@ In scenes counts the scenes that read or send the field. Notes name the errata a
 | `metadata` | SFNode | inputOutput | `NULL` |  | 3.0 | — |  |
 | `normal` | SFNode | inputOutput | `NULL` |  | 3.0 | — |  |
 | `normalIndex` | MFInt32 | initializeOnly |  | [-1, ∞) | 3.0 | — |  |
-| `normalPerVertex` | SFBool | initializeOnly | `true` |  | 3.0 | — | IFS-GENERATED-NORMALS-PER-FACE (fixed) |
+| `normalPerVertex` | SFBool | initializeOnly | `true` |  | 3.0 | — | GENERATED-NORMALS-PER-FACE (fixed) |
 | `set_colorIndex` | MFInt32 | inputOnly |  | [-1, ∞) | 3.0 | — |  |
 | `set_coordIndex` | MFInt32 | inputOnly |  | [-1, ∞) | 3.0 | 1 |  |
 | `set_normalIndex` | MFInt32 | inputOnly |  | [-1, ∞) | 3.0 | — |  |
@@ -65,8 +65,8 @@ No open or deferred findings.
     - **PROTO-INSTANCE-IS-WRITE** [major/fixed] (ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8): All four writers retain IS mappings on nested prototype instances.
     - **ROUTE-IO-ALIAS** [major/fixed] (4.4.2.2, 4.4.8.2): Document ROUTEs using set\_zzz / zzz\_changed aliases of an inputOutput field were rejected.
     - **TXF-2** [major/fixed] (18.4.8): Both reference hosts implement all eleven TextureCoordinateGenerator modes and transform the generated coordinates.
+    - **GENERATED-NORMALS-PER-FACE** [minor/fixed] (11.3.2): With normalPerVertex FALSE and no normal node, IndexedFaceSet and the elevation grids still smoothed their generated normals by creaseAngle.
     - **IFS-CREASE-POLYGON-ONCE** [minor/fixed] (11.2.3): A generated smooth normal summed one normal per triangle a polygon was cut into at the vertex, so a face fanned from its first corner weighed n-2 times there and its smoothed normals depended on the triangulation.
-    - **IFS-GENERATED-NORMALS-PER-FACE** [minor/fixed] (11.3.2): With normalPerVertex FALSE and no normal node, IndexedFaceSet still smoothed its generated normals by creaseAngle.
     - **META-EXTENDED-ATTRIBUTES-WRITE** [minor/fixed] (ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2): JSON writer retains dir, lang, scheme, and http-equiv metadata attributes.
     - **V41-TANGENT** [minor/fixed] (ISO/IEC 19775-1 v4.1 11.4.13 Tangent): Authored Tangent vectors parsed and round-tripped but were not carried into extracted meshes or glTF TANGENT attributes.
 

@@ -39,7 +39,7 @@ In scenes counts the scenes that read or send the field. Notes name the errata a
 | `height` | MFFloat | initializeOnly |  |  | 3.0 | — |  |
 | `metadata` | SFNode | inputOutput | `NULL` |  | 3.0 | — |  |
 | `normal` | SFNode | inputOutput | `NULL` |  | 3.0 | — |  |
-| `normalPerVertex` | SFBool | initializeOnly | `true` |  | 3.0 | — |  |
+| `normalPerVertex` | SFBool | initializeOnly | `true` |  | 3.0 | — | GENERATED-NORMALS-PER-FACE (fixed) |
 | `set_height` | MFFloat | inputOnly |  |  | 3.0 | 1 |  |
 | `solid` | SFBool | initializeOnly | `true` |  | 3.0 | — |  |
 | `texCoord` | SFNode | inputOutput | `NULL` |  | 3.0 | — |  |
@@ -52,7 +52,7 @@ In scenes counts the scenes that read or send the field. Notes name the errata a
 
 No open or deferred findings.
 
-??? note "Fixed and closed findings (9)"
+??? note "Fixed and closed findings (10)"
 
     - **EVT-GEOMETRY-SET-INPUTS** [major/fixed] (4.4.2.2, 13.3.4, 13.3.5, 13.3.6): An event to an inputOnly set\_xxx field that stands beside an initializeOnly xxx field (Extrusion set\_spine, ElevationGrid set\_height, IndexedFaceSet set\_coordIndex and 15 more) changed nothing.
     - **EXT-001** [major/closed] (13.3.4, 25.3.2): ElevationGrid/GeoElevationGrid drop authored color + normal nodes (colorPerVertex/normalPerVertex ignored) — only auto flat normals, no vertex colors.
@@ -62,6 +62,7 @@ No open or deferred findings.
     - **ROUTE-IO-ALIAS** [major/fixed] (4.4.2.2, 4.4.8.2): Document ROUTEs using set\_zzz / zzz\_changed aliases of an inputOutput field were rejected.
     - **TXF-2** [major/fixed] (18.4.8): Both reference hosts implement all eleven TextureCoordinateGenerator modes and transform the generated coordinates.
     - **VIS-ELEV-SPACING-EMPTY** [major/fixed] (ISO/IEC 19775-1 13.3.4): ElevationGrid infers one omitted dimension from a divisible height count.
+    - **GENERATED-NORMALS-PER-FACE** [minor/fixed] (11.3.2): With normalPerVertex FALSE and no normal node, IndexedFaceSet and the elevation grids still smoothed their generated normals by creaseAngle.
     - **META-EXTENDED-ATTRIBUTES-WRITE** [minor/fixed] (ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2): JSON writer retains dir, lang, scheme, and http-equiv metadata attributes.
 
 ## Scenes

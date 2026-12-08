@@ -54,7 +54,7 @@ versioning is [SemVer](https://semver.org) with the 0.x caveats in
   `tests/spec_models/rendering.py` models the triangle, line and point set
   nodes of clause 11, and `tests/spec_models/geometry3d.py` models
   IndexedFaceSet, whose polygons are checked as tiled by triangles on their
-  own corners.
+  own corners, and ElevationGrid.
 - **C shader programs and the remaining material and mesh data.**
   `x3d_session_item_shader` copies a placement's §31 program: stages with
   their resolved sources, author fields as GLSL uniform values (SFImage as
@@ -937,8 +937,9 @@ versioning is [SemVer](https://semver.org) with the 0.x caveats in
   A smoothed normal summed one face normal per triangle at the vertex, so a
   polygon fanned from its first corner weighed n-2 times there. Each face now
   counts once, and a cube at creaseAngle π gets its diagonals.
-- **IndexedFaceSet keeps one generated normal per face when normalPerVertex is
-  FALSE (§11.3.2).** `creaseAngle` smoothed them anyway.
+- **IndexedFaceSet and the elevation grids keep one generated normal per face
+  when normalPerVertex is FALSE (§11.3.2, §13.3.4).** `creaseAngle` smoothed
+  them anyway.
 - **TriangleFanSet and TriangleStripSet smooth their generated normals
   (§11.4.13, §11.4.15).** With `normalPerVertex` TRUE and no Normal node they
   sent flat normals. Each vertex now takes the average of the triangles in its
