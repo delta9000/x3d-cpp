@@ -1,0 +1,8 @@
+{
+  "routes": {"bound": 0, "rejected": 0},
+  "ticks": [
+    {"t": 0.5, "changes": [["Post.linearVelocity", "0 10 0"], ["Post.position", "0 1 0"]], "delta": [0, 0, 0, 0, 0, 0]},
+    {"t": 0.6, "changes": [["Post.linearVelocity", "0 0 0"]], "delta": [0, 0, 0, 0, 0, 0]}
+  ],
+  "feeds": []
+}

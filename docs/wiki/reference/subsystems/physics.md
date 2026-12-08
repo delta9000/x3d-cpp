@@ -91,6 +91,11 @@ touches get a contact response (a raised platform lifts what rests on it). It
 stops at that pose until the next write. `PhysicsBackend::setKinematicTarget`
 is the seam call; a backend without kinematic bodies places the body there. A
 write to a dynamic body's pose still places it for the next step (§37.4.10).
+A write to a fixed body's `linearVelocity` or `angularVelocity` moves nothing,
+and the next step reports its velocities as zero.
+
+Jolt bounds body speeds at 1e5 m/s and 1e4 rad/s, far above its own defaults
+(500 m/s and 47 rad/s), only to keep a hostile scene's motion finite.
 
 ## Jolt backend
 

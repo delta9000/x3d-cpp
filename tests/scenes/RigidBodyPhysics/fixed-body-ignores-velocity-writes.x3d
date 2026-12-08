@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<X3D profile="Immersive" version="4.0">
+  <head><component name="RigidBodyPhysics" level="2"/></head>
+  <Scene>
+    <RigidBodyCollection DEF="World" gravity="0 0 0">
+      <RigidBody DEF="Post" containerField="bodies" fixed="true"/>
+    </RigidBodyCollection>
+  </Scene>
+</X3D>

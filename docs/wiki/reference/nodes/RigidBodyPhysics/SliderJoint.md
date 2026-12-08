@@ -47,7 +47,7 @@ In scenes counts the scenes that read or send the field. Notes name the errata a
 
 No open or deferred findings.
 
-??? note "Fixed and closed findings (6)"
+??? note "Fixed and closed findings (7)"
 
     - **PROTO-EMPTY-OVERRIDE-WRITE** [major/fixed] (ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10): JSON and Classic writers retain explicit NULL and empty MFNode prototype overrides.
     - **PROTO-INSTANCE-IS-WRITE** [major/fixed] (ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8): All four writers retain IS mappings on nested prototype instances.
@@ -55,6 +55,7 @@ No open or deferred findings.
     - **CONF-RBP-JOINT-OUT** [minor/fixed] (37): Joint output events are never produced (angle/separation/\*Rate/body\*AnchorPoint \*\_changed), and joint sub-fields stopBounce/stopErrorCorrection are ignored.
     - **META-EXTENDED-ATTRIBUTES-WRITE** [minor/fixed] (ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2): JSON writer retains dir, lang, scheme, and http-equiv metadata attributes.
     - **RBP-FORCEOUTPUT-NONE** [minor/fixed] (37.3.3): A forceOutput list holding NONE with other field names still updated the named outputs; 37.3.3 ignores the other values when NONE is given.
+    - **CONF-RBP-JOINT-ON-CHANGE** [low/closed · interpretation] (37.3.3): A joint sends a forceOutput-selected output after each step that changes it, and does not send an unchanged value again.
 
 ## Scenes
 

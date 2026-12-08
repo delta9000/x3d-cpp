@@ -10,6 +10,7 @@
 //   ticks N                    number of ticks (default 61)
 //   t0 T                       time of tick 0 in seconds (default 0)
 //   frozen                     every tick runs at t0 (the clock never advances)
+//   navigation                 install SDK navigation (NavigationInfo.type drives it)
 //   watch Node.field           trace only these fields (default: every field)
 //   at T viewer x y z ax ay az angle
 //   at T pointer ox oy oz dx dy dz      pointer present on this world ray
@@ -21,6 +22,8 @@
 //   at T key-enter
 //   at T key-delete
 //   at T send Node.field VALUE          post an event (XML attribute syntax)
+//   at T nav-key N down|up              navigation key: 1 forward, 2 back, 3 left, 4 right
+//   at T nav-move F R U                 held travel in three axes, each in [-1, 1]
 //   at T feed                           snapshot the render feed after the tick
 //   at T mesh                           dump every item's full mesh streams and
 //                                       texture descriptors after the tick
@@ -65,6 +68,7 @@ struct Scenario {
   long ticks = 61;
   double t0 = 0;
   bool frozen = false;
+  bool navigation = false;
   std::vector<std::string> watch;
   std::vector<Action> actions;
 };
@@ -100,6 +104,8 @@ Scenario readScenario(const std::string &path) {
         if (!ls || !std::isfinite(sc.t0)) scenarioError(line, "t0 must be a finite number");
       } else if (verb == "frozen") {
         sc.frozen = true;
+      } else if (verb == "navigation") {
+        sc.navigation = true;
       } else if (verb == "watch") {
         std::string spec;
         ls >> spec;
@@ -646,6 +652,7 @@ int main(int argc, char **argv) {
     sdk::SessionOptions options;
     options.interaction.pointingSensors = true;
     options.interaction.anchors = true;
+    options.interaction.navigation = sc.navigation;
     // Deferred Inline loads and LoadSensor read local files beside the scene.
     {
       const std::string scenePath = argv[1];
@@ -766,6 +773,16 @@ int main(int argc, char **argv) {
       ctx.pushStringTerminator();
     } else if (verb == "key-delete") {
       ctx.pushStringDeletion();
+    } else if (verb == "nav-key" || verb == "nav-move") {
+      if (!session->navigation()) scenarioError(a.line, verb + " needs the navigation directive");
+      if (verb == "nav-key") {
+        if (a.words.size() != 3) scenarioError(a.line, "nav-key needs N down|up");
+        ctx.setKey(std::stoi(a.words[1]), onOff(a, 2));
+      } else {
+        const auto v = numbers(a, 3);
+        session->navigation()->setMove(static_cast<float>(v[0]), static_cast<float>(v[1]),
+                                       static_cast<float>(v[2]));
+      }
     } else if (verb == "send") {
       const std::string &spec = a.words.size() > 1 ? a.words[1] : std::string();
       const auto dot = spec.find('.');

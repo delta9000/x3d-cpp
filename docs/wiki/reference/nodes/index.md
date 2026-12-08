@@ -16,7 +16,7 @@ Each component page lists its nodes; each node page gives the field table the bi
 | Nodes | 267 in 37 components |
 | Nodes with a scene | 267 |
 | Open or deferred findings | 1 major, 1 minor (0 deferred) |
-| Fixed or closed findings | 520 |
+| Fixed or closed findings | 529 |
 
 ## Components
 

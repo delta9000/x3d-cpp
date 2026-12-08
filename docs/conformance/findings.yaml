@@ -694,6 +694,68 @@
     response are sent again when they change. Shapes take each top-level collidable's authored
     offset. Tests: jolt_backend_test, physics_solver_settings_test; suite scenes
     body-fields-change-at-run-time, gravity-opt-out-is-per-body.
+- id: CONF-RBP-FIXED-VELOCITY
+  component: RigidBodyPhysics
+  nodes: [RigidBody]
+  clause: "37.4.10"
+  severity: minor
+  status: fixed
+  fields: [RigidBody.fixed, RigidBody.linearVelocity, RigidBody.angularVelocity]
+  summary: "A fixed body moved after a pose write once it was given a linearVelocity or angularVelocity: the velocity reached the engine's kinematic body."
+  note: >-
+    PhysicsSystem no longer sends a velocity write on a fixed body to the backend; the next step
+    reports the body at rest. Tests: physics_session_test (authored fixed, made fixed, made fixed
+    while disabled); suite scene fixed-body-ignores-velocity-writes; spec model RigidBodyMotion.
+- id: CONF-RBP-SPEED-CAP
+  component: RigidBodyPhysics
+  nodes: [RigidBody]
+  clause: "37.4.10"
+  severity: minor
+  status: fixed
+  fields: [RigidBody.linearVelocity, RigidBody.angularVelocity]
+  summary: "Jolt's default speed limits held a body to 500 m/s and 47 rad/s (a quarter turn per 60 Hz step); the clause sets no limit."
+  note: >-
+    JoltBackend raises each body's limits to 1e5 m/s and 1e4 rad/s, which only keep a hostile
+    scene's speeds finite. Tests: physics_session_test (a fast spin keeps its speed); suite scene
+    fast-spin-keeps-its-speed; spec model RigidBodyMotion.
+- id: CONF-RBP-IDENTITY-INERTIA
+  component: RigidBodyPhysics
+  nodes: [RigidBody]
+  clause: "37.4.10"
+  severity: low
+  status: closed
+  kind: interpretation
+  fields: [RigidBody.inertia, RigidBody.massDensityModel]
+  summary: "An inertia left at its default, the identity matrix, is not taken as given: the body turns with the inertia of its shape (its massDensityModel, else its collidables)."
+  note: >-
+    37.4.10 gives both inertia and massDensityModel and does not say which wins. The identity
+    default is read as "not authored", as X_ITE and Bullet-based browsers do; an authored inertia
+    other than the identity is used as given (CONF-RBP-INERTIA). The RigidBodyMotion spec model
+    checks this as a stated reading.
+- id: CONF-RBP-STEP-CLOCK
+  component: RigidBodyPhysics
+  nodes: [RigidBodyCollection]
+  clause: "37.2.2.1"
+  severity: low
+  status: closed
+  kind: interpretation
+  summary: "The bodies are integrated in fixed steps (PhysicsOptions::fixedStep, 1/60 s by default) with the leftover time carried to the next frame, not once per frame with the frame's time."
+  note: >-
+    37.2.2.1 evaluates the bodies once per frame and leaves the integration to the
+    implementation. A fixed step keeps the simulation independent of the host's frame rate. The
+    physics spec models accept either clock.
+- id: CONF-RBP-JOINT-ON-CHANGE
+  component: RigidBodyPhysics
+  nodes: [BallJoint, SingleAxisHingeJoint, SliderJoint, DoubleAxisHingeJoint, UniversalJoint, MotorJoint]
+  clause: "37.3.3"
+  severity: low
+  status: closed
+  kind: interpretation
+  summary: "A joint sends a forceOutput-selected output after each step that changes it, and does not send an unchanged value again."
+  note: >-
+    37.3.3 has a selected output sent after each evaluation and does not say whether an unchanged
+    value is sent again. The joint spec models require each change and allow, but do not require,
+    a repeat.
 - id: CONF-RBP-COLLIDER-ENABLED
   component: RigidBodyPhysics
   nodes: [CollisionCollection, CollisionSpace, CollidableShape, CollidableOffset]
@@ -5462,3 +5524,48 @@
     reached, once every Script has initialized, so those events land before the first tick.
     Found by the ScriptEvents spec model. Tests: browser_services_test.cpp initialize() events
     come before the first tick's; scene Scripting/initialize-events-precede-first-tick.
+- id: NAV-VIEW-READERS-LATE
+  nodes: [ProximitySensor, NavigationInfo]
+  component: Navigation
+  clause: "22.4.1; 23.4.3"
+  severity: major
+  status: fixed
+  summary: "The view-dependent systems ran before SDK navigation in each tick, so a ProximitySensor saw a navigation move a tick late, and a move in the tick after another was lost: the first move's position_changed was re-sent in the same timestamp with the second's value and the sensor's stored pose moved on."
+  note: >-
+    attachInteraction places pointing sensors, Anchors and navigation ahead of ViewDependentSystem
+    when it installs navigation, so LOD, Billboard and the environmental sensors read the moved
+    viewer in the same tick. Found by the FlyNavigation spec model. Test:
+    navigation_session_test.cpp a ProximitySensor reports each move in the tick it happens.
+- id: NAV-FLY-UP-VIEW-PITCH
+  nodes: [NavigationInfo]
+  component: Navigation
+  clause: "23.3.1"
+  severity: minor
+  status: fixed
+  summary: "FLY up travel (setMove's third axis) went along the view's up vector, so a pitched view rose at a slant; 23.3.1 makes the up vector +Y of the viewpoint's coordinate system, untouched by its orientation."
+  note: >-
+    NavigationSystem::flyUpdate travels up along the viewpoint-local +Y. Found by the
+    FlyNavigation spec model. Test: navigation_session_test.cpp FLY rises along the viewpoint's +Y.
+- id: COLLISION-AT-LOAD
+  nodes: [Collision]
+  component: Navigation
+  clause: "23.4.2"
+  severity: major
+  status: fixed
+  summary: "Collision was found only along a navigation move, so an avatar already within avatarSize[0] of a Collision's geometry when the scene was read sent no isActive or collideTime (23.4.2 requires a collideTime then), and neither did geometry moved into a still avatar."
+  note: >-
+    NavigationSystem::probeContact casts avatarSize[0] around the eye along the viewpoint's axes in
+    FLY and WALK on the first tick and whenever the transform or scene-topology revision changes;
+    geometry moved by an event is sampled in the next tick, once its placement is propagated.
+    Found by the CollisionEvents spec model. Test: collision_test.cpp an avatar colliding at load.
+- id: VIEWPOINT-BIND-TICK-LATE
+  nodes: [Viewpoint, NavigationInfo]
+  component: Navigation
+  clause: "23.3.1"
+  severity: major
+  status: fixed
+  summary: "The bind rules ran only after the cascade, after LOD, Billboard and the environmental sensors had read the viewer. In the bind tick they saw the new viewpoint's authored pose: a jump FALSE bind flashed there for one tick (ProximitySensor position, enter and exit events), and a LINEAR transition started one tick late, after that flash."
+  note: >-
+    ViewpointBindStage runs ViewpointBindSystem ahead of the viewer readers in every systems pass;
+    the post-cascade hook stays for binds made after the cascade. Found by the ViewpointTransition
+    spec model. Test: viewpoint_transition_session_test.cpp.

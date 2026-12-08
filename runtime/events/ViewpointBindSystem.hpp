@@ -166,11 +166,29 @@ private:
   bool haveCam_ = false;
 };
 
-/// Production wiring: drive a ViewpointBindSystem from the per-tick post-cascade hook.
-inline void attachViewpointBind(X3DExecutionContext &ctx) {
+/// Runs the bind rules ahead of the systems that read the viewer, so a bind,
+/// and each step of a transition, reaches LOD, Billboard and the environmental
+/// sensors in its own timestamp (§23.3.1: a jump's enterTime and exitTime carry
+/// the bind's timestamp; §23.4.4: the transition starts at the bind).
+class ViewpointBindStage final : public System {
+public:
+  explicit ViewpointBindStage(std::shared_ptr<ViewpointBindSystem> sys) : sys_(std::move(sys)) {}
+  ~ViewpointBindStage() override { retireCallbacksBeforeDestruction(); }
+  void attach(X3DNode *, X3DExecutionContext &) override {}
+  void update(double, X3DExecutionContext &ctx) override { sys_->onPostCascade(ctx); }
+
+private:
+  std::shared_ptr<ViewpointBindSystem> sys_;
+};
+
+/// Production wiring: drive a ViewpointBindSystem from the per-tick post-cascade
+/// hook, which settles binds that post-cascade work (Script eventsProcessed)
+/// makes. Returns the stage system a caller places ahead of the viewer readers.
+inline std::shared_ptr<ViewpointBindStage> attachViewpointBind(X3DExecutionContext &ctx) {
   auto sys = std::make_shared<ViewpointBindSystem>();
   sys->start(ctx);
   ctx.addPostCascadeHook([sys](X3DExecutionContext &c) { sys->onPostCascade(c); });
+  return std::make_shared<ViewpointBindStage>(sys);
 }
 
 } // namespace x3d::runtime

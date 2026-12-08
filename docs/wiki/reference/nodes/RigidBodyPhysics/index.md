@@ -22,7 +22,7 @@ Levels 1, 2 · profiles: Full. Status columns are explained in the [node referen
 | [Contact](Contact.md) | 2 | ✓ | — | — | 1 | 8/17 | — |
 | [DoubleAxisHingeJoint](DoubleAxisHingeJoint.md) | 2 | ✓ | — | — | 3 | 8/26 | — |
 | [MotorJoint](MotorJoint.md) | 2 | ✓ | — | — | 1 | 7/27 | — |
-| [RigidBody](RigidBody.md) | 2 | ✓ | — | — | 9 | 12/28 | — |
+| [RigidBody](RigidBody.md) | 2 | ✓ | — | — | 11 | 12/28 | — |
 | [RigidBodyCollection](RigidBodyCollection.md) | 2 | ✓ | — | — | 5 | 7/21 | — |
 | [SingleAxisHingeJoint](SingleAxisHingeJoint.md) | 2 | ✓ | — | — | 1 | 6/14 | — |
 | [SliderJoint](SliderJoint.md) | 2 | ✓ | — | — | 1 | 7/12 | — |

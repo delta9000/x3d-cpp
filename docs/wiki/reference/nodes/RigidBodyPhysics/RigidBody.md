@@ -22,7 +22,7 @@ RigidBody describes a collection of shapes with a mass distribution that is affe
 | Support | ✓ No open finding |
 | Extraction | Not a geometry node |
 | Behaviour | — Not an event-driven node |
-| Scenes | 9, touching 12 of 28 fields |
+| Scenes | 11, touching 12 of 28 fields |
 
 ## Fields
 
@@ -31,7 +31,7 @@ In scenes counts the scenes that read or send the field. Notes name the errata a
 | Field | Type | Access | Default | Range | Since | In scenes | Notes |
 |---|---|---|---|---|---|---|---|
 | `angularDampingFactor` | SFFloat | inputOutput | `0.001` |  | 3.2 | 1 |  |
-| `angularVelocity` | SFVec3f | inputOutput | `0 0 0` |  | 3.2 | 4 |  |
+| `angularVelocity` | SFVec3f | inputOutput | `0 0 0` |  | 3.2 | 6 | CONF-RBP-FIXED-VELOCITY (fixed); CONF-RBP-SPEED-CAP (fixed) |
 | `autoDamp` | SFBool | inputOutput | `false` |  | 3.2 | 1 |  |
 | `autoDisable` | SFBool | inputOutput | `false` |  | 3.2 | — |  |
 | `bboxCenter` | SFVec3f | initializeOnly | `0 0 0` |  | 4.0 | — |  |
@@ -43,17 +43,17 @@ In scenes counts the scenes that read or send the field. Notes name the errata a
 | `disableTime` | SFTime | inputOutput | `0` | [0, ∞) | 3.2 | — |  |
 | `enabled` | SFBool | inputOutput | `true` |  | 3.2 | 1 | CONF-RBP-RUNTIME-FIELDS (fixed) |
 | `finiteRotationAxis` | SFVec3f | inputOutput | `0 1 0` |  | 3.2 | — | CONF-RBP-INERTIA (fixed, interpretation) |
-| `fixed` | SFBool | inputOutput | `false` |  | 3.2 | 1 | CONF-RBP-RUNTIME-FIELDS (fixed) |
+| `fixed` | SFBool | inputOutput | `false` |  | 3.2 | 1 | CONF-RBP-FIXED-VELOCITY (fixed); CONF-RBP-RUNTIME-FIELDS (fixed) |
 | `forces` | MFVec3f | inputOutput |  |  | 3.2 | 1 |  |
 | `geometry` | MFNode | inputOutput |  |  | 3.2 | — | CONF-RBP-RUNTIME-FIELDS (fixed) |
-| `inertia` | SFMatrix3f | inputOutput | `1 0 0 0 1 0 0 0 1` |  | 3.2 | — | CONF-RBP-RUNTIME-FIELDS (fixed) |
+| `inertia` | SFMatrix3f | inputOutput | `1 0 0 0 1 0 0 0 1` |  | 3.2 | — | CONF-RBP-IDENTITY-INERTIA (closed, interpretation); CONF-RBP-RUNTIME-FIELDS (fixed) |
 | `linearDampingFactor` | SFFloat | inputOutput | `0.001` |  | 3.2 | 1 |  |
-| `linearVelocity` | SFVec3f | inputOutput | `0 0 0` |  | 3.2 | 3 |  |
+| `linearVelocity` | SFVec3f | inputOutput | `0 0 0` |  | 3.2 | 5 | CONF-RBP-FIXED-VELOCITY (fixed); CONF-RBP-SPEED-CAP (fixed) |
 | `mass` | SFFloat | inputOutput | `1` |  | 3.2 | 2 | CONF-RBP-RUNTIME-FIELDS (fixed) |
-| `massDensityModel` | SFNode | inputOutput | `NULL` |  | 3.2 | — | CONF-RBP-RUNTIME-FIELDS (fixed) |
+| `massDensityModel` | SFNode | inputOutput | `NULL` |  | 3.2 | — | CONF-RBP-IDENTITY-INERTIA (closed, interpretation); CONF-RBP-RUNTIME-FIELDS (fixed) |
 | `metadata` | SFNode | inputOutput | `NULL` |  | 3.2 | — |  |
-| `orientation` | SFRotation | inputOutput | `0 0 1 0` |  | 3.2 | 1 |  |
-| `position` | SFVec3f | inputOutput | `0 0 0` |  | 3.2 | 12 |  |
+| `orientation` | SFRotation | inputOutput | `0 0 1 0` |  | 3.2 | 2 |  |
+| `position` | SFVec3f | inputOutput | `0 0 0` |  | 3.2 | 13 |  |
 | `torques` | MFVec3f | inputOutput |  |  | 3.2 | — |  |
 | `useFiniteRotation` | SFBool | inputOutput | `false` |  | 3.2 | — | CONF-RBP-INERTIA (fixed, interpretation) |
 | `useGlobalGravity` | SFBool | inputOutput | `true` |  | 3.2 | 2 | CONF-RBP-RUNTIME-FIELDS (fixed) |
@@ -63,7 +63,7 @@ In scenes counts the scenes that read or send the field. Notes name the errata a
 
 No open or deferred findings.
 
-??? note "Fixed and closed findings (13)"
+??? note "Fixed and closed findings (16)"
 
     - **CONF-RBP-ENABLED** [major/fixed] (37): RigidBody.enabled was ignored — a body with enabled=FALSE was still simulated. Now excluded from the calculations per §37.
     - **CONF-RBP-FORCES** [major/fixed] (37): RigidBody.forces/.torques are applied every frame (§37.4.10 continuous-force model) via the new seam method applyForce.
@@ -75,9 +75,12 @@ No open or deferred findings.
     - **RBP-STEP-ORDER-AND-WRITES** [major/fixed] (37.2.2.1, 37.4.10, 37.3.3): The physics step ran before the timestamp's ROUTEs, author writes to a body's pose and velocities were overwritten, velocities were never reported, Jolt's default damping slowed every body, and joint anchor outputs were world points.
     - **ROUTE-IO-ALIAS** [major/fixed] (4.4.2.2, 4.4.8.2): Document ROUTEs using set\_zzz / zzz\_changed aliases of an inputOutput field were rejected.
     - **ROUTE-LOST-ON-REMOVAL** [major/fixed] (4.4.3, 4.4.8.2): A node removed from the scene graph lost its ROUTEs, so reinserting it later did not reconnect them.
+    - **CONF-RBP-FIXED-VELOCITY** [minor/fixed] (37.4.10): A fixed body moved after a pose write once it was given a linearVelocity or angularVelocity: the velocity reached the engine's kinematic body.
     - **CONF-RBP-INERTIA** [minor/fixed · interpretation] (37): massDensityModel, finiteRotationAxis and useFiniteRotation are ignored.
+    - **CONF-RBP-SPEED-CAP** [minor/fixed] (37.4.10): Jolt's default speed limits held a body to 500 m/s and 47 rad/s (a quarter turn per 60 Hz step); the clause sets no limit.
     - **META-EXTENDED-ATTRIBUTES-WRITE** [minor/fixed] (ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2): JSON writer retains dir, lang, scheme, and http-equiv metadata attributes.
     - **CONF-RBP-DAMP** [low/fixed] (37): Sleeping follows Jolt's world-wide thresholds: disableAngularSpeed and the per-body RigidBody.disableTime/disableLinearSpeed/disableAngularSpeed are ignored.
+    - **CONF-RBP-IDENTITY-INERTIA** [low/closed · interpretation] (37.4.10): An inertia left at its default, the identity matrix, is not taken as given: the body turns with the inertia of its shape (its massDensityModel, else its collidables).
 
 ## Scenes
 
@@ -85,6 +88,8 @@ No open or deferred findings.
 - [`RigidBodyPhysics/body-fields-change-at-run-time`](https://github.com/delta9000/x3d-cpp/blob/main/tests/scenes/RigidBodyPhysics/body-fields-change-at-run-time.yaml)
 - [`RigidBodyPhysics/compound-collidables`](https://github.com/delta9000/x3d-cpp/blob/main/tests/scenes/RigidBodyPhysics/compound-collidables.yaml)
 - [`RigidBodyPhysics/damping-endpoints-ignored-when-off`](https://github.com/delta9000/x3d-cpp/blob/main/tests/scenes/RigidBodyPhysics/damping-endpoints-ignored-when-off.yaml)
+- [`RigidBodyPhysics/fast-spin-keeps-its-speed`](https://github.com/delta9000/x3d-cpp/blob/main/tests/scenes/RigidBodyPhysics/fast-spin-keeps-its-speed.yaml)
+- [`RigidBodyPhysics/fixed-body-ignores-velocity-writes`](https://github.com/delta9000/x3d-cpp/blob/main/tests/scenes/RigidBodyPhysics/fixed-body-ignores-velocity-writes.yaml)
 - [`RigidBodyPhysics/gravity-opt-out-is-per-body`](https://github.com/delta9000/x3d-cpp/blob/main/tests/scenes/RigidBodyPhysics/gravity-opt-out-is-per-body.yaml)
 - [`RigidBodyPhysics/mass-density-model`](https://github.com/delta9000/x3d-cpp/blob/main/tests/scenes/RigidBodyPhysics/mass-density-model.yaml)
 - [`RigidBodyPhysics/mesh-collidables`](https://github.com/delta9000/x3d-cpp/blob/main/tests/scenes/RigidBodyPhysics/mesh-collidables.yaml)
