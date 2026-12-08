@@ -22,7 +22,7 @@ Script contains author-programmed event behaviors for a scene.
 | Support | ◑ Open findings below |
 | Extraction | Not a geometry node |
 | Behaviour | ◑ Wired, with open findings |
-| Scenes | 12, touching 1 of 10 fields |
+| Scenes | 13, touching 1 of 10 fields |
 
 ## Fields
 
@@ -46,7 +46,7 @@ In scenes counts the scenes that read or send the field. Notes name the errata a
 - **SCRIPT-NODE-FIELD-ELEMENT-WRITE** [minor/open] (19777-1 4.3.5; 29.2.6): A Script that writes one element or component of another node's field (node.children[i] = n, node.translation.x = 5) changes a copy; only whole-field assignment (node.translation = v) reaches the node.
     - ISO/IEC 19777-1 says a writable field of a passed node appears on the left of an assignment and each [[put]] sends an event, without saying whether element writes through a read value reach the node. X\_ITE treats field values read from a node as live. Script-owned fields already write back element changes after each handler.
 
-??? note "Fixed and closed findings (53)"
+??? note "Fixed and closed findings (54)"
 
     - **NATIVE-AUTHOR-FIELD-OWNERSHIP** [critical/fixed] (4.4.4; 9.2; 29.2 (native ownership and host integration)): Scene and declaration owners replace process-global author-field storage and clone factory configuration.
     - **SCRIPT-REENTRY-LIFETIME** [critical/fixed] (29.2.2; 29.2.3; 29.2.6; 4.4.3): A Script scene edit that drained the cascade mid-function could run another of the Script's functions inside it, destroy its own engine heap (a url change) or reset its call deadline, and directOutput writes, ROUTEs to created nodes and removed roots were held by raw pointer after their node was destroyed (use-after-free under ASan).
@@ -80,6 +80,7 @@ In scenes counts the scenes that read or send the field. Notes name the errata a
     - **SCRIPT-EVENTSPROCESSED-CHAIN** [major/fixed] (29.2.4): An event a Script's eventsProcessed() sent to another Script with mustEvaluate FALSE waited until the next tick, so that Script's outputs left a tick late.
     - **SCRIPT-FIELD-TYPE-OBJECTS** [major/fixed] (29.2.4; ISO/IEC 19777-1 clause 7 (field objects)): The ECMAScript binding had no field-type objects: `new SFVec3f(1, 2, 3)` raised a ReferenceError, and a received vector had no methods or index access, so typical authored scripts failed at their first line.
     - **SCRIPT-HOSTILE-VALUE-ABORT** [major/fixed] (29.2.4 (ECMAScript binding 19777-1)): A Script whose author-field value threw while being read back crashed the host process under Duktape, and QuickJS emitted a half-read value.
+    - **SCRIPT-INIT-OWN-CASCADE** [major/fixed] (29.2.3; 4.4.8.3): Events initialize() sent were delivered in the first tick's cascade, sharing its timestamp: a first-tick event to a field initialize() had also written was dropped as a second event in one timestamp (an IntegerTrigger kept the triggerValue of initialize()'s key while its integerKey took the first tick's).
     - **SCRIPT-INPUTOUTPUT-HANDLER** [major/fixed] (29.2.2; ISO/IEC 19777-1 4.3.5.2.1, 4.3.5.4): An event to a Script inputOutput field updated the script's variable and called no function. It now calls set\_&lt;field&gt;, the name ISO/IEC 19777-1 4.3.5.2.1 gives.
     - **SCRIPT-NODE-DEFAULT-CODECS** [major/fixed] (ISO/IEC 19775-1, 29.4.1; ISO/IEC 19776-1, 4.3.7; ISO/IEC 19776-2, A.3): Canonical XML, JSON, and Classic writers emit structural Script node defaults.
     - **SCRIPT-NODE-DEFAULT-CODECS-READ** [major/fixed] (ISO/IEC 19776-2 5.13, A.3; ISO/IEC 19776-5 5.13, Annex A): Classic and JSON readers retain author SFNode and MFNode defaults with DEF/USE identity.
@@ -106,6 +107,7 @@ In scenes counts the scenes that read or send the field. Notes name the errata a
 
 - [`Scripting/direct-writes-commit-after-handler`](https://github.com/delta9000/x3d-cpp/blob/main/tests/scenes/Scripting/direct-writes-commit-after-handler.yaml)
 - [`Scripting/first-url-wins`](https://github.com/delta9000/x3d-cpp/blob/main/tests/scenes/Scripting/first-url-wins.yaml)
+- [`Scripting/initialize-events-precede-first-tick`](https://github.com/delta9000/x3d-cpp/blob/main/tests/scenes/Scripting/initialize-events-precede-first-tick.yaml)
 - [`Scripting/inline-replacement-retires-old-program`](https://github.com/delta9000/x3d-cpp/blob/main/tests/scenes/Scripting/inline-replacement-retires-old-program.yaml)
 - [`Scripting/missing-handlers-ignore-empty-and-false`](https://github.com/delta9000/x3d-cpp/blob/main/tests/scenes/Scripting/missing-handlers-ignore-empty-and-false.yaml)
 - [`Scripting/partial-output-preserves-untouched-components`](https://github.com/delta9000/x3d-cpp/blob/main/tests/scenes/Scripting/partial-output-preserves-untouched-components.yaml)
