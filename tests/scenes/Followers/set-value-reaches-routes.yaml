@@ -1,0 +1,26 @@
+title: A set_value during a transition is the value ROUTEs receive in its timestamp
+component: Followers
+spec: ["§39.3.3 X3DFollowerNode", "§4.4.8.3 Execution model", "§39.4.12 ScalarDamper"]
+covers: [ScalarDamper]
+run: {fps: 10, duration: 0.8}
+inputs:
+  - {at: 0.1, send: Damper.set_destination, value: 1}
+  - {at: 0.5, send: Damper.set_value, value: 0.25}
+expect:
+  - field: Damper.value_changed
+    at: 0.5
+    equals: 0.25
+    why: "§39.3.3: set_value stops the transition and the output takes the received value"
+  - field: Look.transparency
+    at: 0.5
+    equals: 0.25
+    why: "§4.4.8.3: value_changed sends one event in the timestamp, the received value, so the ROUTE delivers it rather than a filter step"
+  - field: Damper.isActive
+    at: 0.5
+    equals: false
+    why: "§39.3.3: a set_value while isActive is TRUE sends FALSE after the received value"
+  - field: Look.transparency
+    at: 0.6
+    min: 0.25
+    max: 0.6
+    why: "§39.3.3: the next tick moves from 0.25 towards the destination 1 that is still set"

@@ -23,7 +23,7 @@ LinePickSensor uses one or more pickingGeometry line segments to compute interse
 | Extraction | Not a geometry node |
 | Behaviour | ✓ Wired, covered by scenes, no open finding |
 | Scenes | 2, touching 5 of 14 fields |
-| [Spec models](../../spec-models.md) | None |
+| [Spec models](../../spec-models.md) | LinePickSensor, deciding 7 of 14 fields |
 
 ## Fields
 
@@ -33,18 +33,18 @@ In scenes counts the scenes that read or send the field. Spec models names the m
 |---|---|---|---|---|---|---|---|---|
 | `description` | SFString | inputOutput |  |  | 4.0 | — | — |  |
 | `enabled` | SFBool | inputOutput | `true` |  | 3.2 | 1 | — |  |
-| `intersectionType` | SFString | initializeOnly | `BOUNDS` |  | 3.2 | — | — |  |
-| `isActive` | SFBool | outputOnly |  |  | 3.2 | 2 | — |  |
+| `intersectionType` | SFString | initializeOnly | `BOUNDS` |  | 3.2 | — | LinePickSensor |  |
+| `isActive` | SFBool | outputOnly |  |  | 3.2 | 2 | LinePickSensor |  |
 | `matchCriterion` | SFString | inputOutput | `MATCH_ANY` |  | 3.2 | — | — |  |
 | `metadata` | SFNode | inputOutput | `NULL` |  | 3.2 | — | — |  |
 | `objectType` | MFString | inputOutput | `"ALL"` |  | 3.2 | — | — |  |
 | `pickedGeometry` | MFNode | outputOnly |  |  | 3.2 | — | — |  |
-| `pickedNormal` | MFVec3f | outputOnly |  |  | 3.2 | 1 | — |  |
-| `pickedPoint` | MFVec3f | outputOnly |  |  | 3.2 | 3 | — |  |
+| `pickedNormal` | MFVec3f | outputOnly |  |  | 3.2 | 1 | LinePickSensor |  |
+| `pickedPoint` | MFVec3f | outputOnly |  |  | 3.2 | 3 | LinePickSensor |  |
 | `pickedTextureCoordinate` | MFVec3f | outputOnly |  |  | 3.2 | 1 | — |  |
-| `pickingGeometry` | SFNode | inputOutput | `NULL` |  | 3.2 | — | — |  |
-| `pickTarget` | MFNode | inputOutput |  |  | 3.2 | — | — |  |
-| `sortOrder` | SFString | initializeOnly | `CLOSEST` |  | 3.2 | — | — |  |
+| `pickingGeometry` | SFNode | inputOutput | `NULL` |  | 3.2 | — | LinePickSensor |  |
+| `pickTarget` | MFNode | inputOutput |  |  | 3.2 | — | LinePickSensor |  |
+| `sortOrder` | SFString | initializeOnly | `CLOSEST` |  | 3.2 | — | LinePickSensor |  |
 
 ## Findings
 

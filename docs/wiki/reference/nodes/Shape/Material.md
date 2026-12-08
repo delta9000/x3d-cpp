@@ -53,7 +53,7 @@ In scenes counts the scenes that read or send the field. Spec models names the m
 | `specularColor` | SFColor | inputOutput | `0 0 0` | [0, 1] | 3.0 | 1 | LitFace | LIGHT-SPECULAR-AS-WRITTEN (closed, interpretation) |
 | `specularTexture` | SFNode | inputOutput | `NULL` |  | 4.0 | — | TexturedFace |  |
 | `specularTextureMapping` | SFString | inputOutput |  |  | 4.0 | — | — |  |
-| `transparency` | SFFloat | inputOutput | `0` | [0, 1] | 3.0 | 4 | TexturedFace | COLOR-RGBA-ALPHA (fixed) |
+| `transparency` | SFFloat | inputOutput | `0` | [0, 1] | 3.0 | 6 | TexturedFace | COLOR-RGBA-ALPHA (fixed) |
 
 ## Findings
 

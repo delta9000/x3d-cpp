@@ -68,7 +68,8 @@
     {"t": 6.5, "changes": [["Damper.value_changed", "9.997361"]], "delta": [0, 0, 0, 0, 0, 0]},
     {"t": 6.6, "changes": [["Damper.value_changed", "9.998012"]], "delta": [0, 0, 0, 0, 0, 0]},
     {"t": 6.7, "changes": [["Damper.value_changed", "9.998504"]], "delta": [0, 0, 0, 0, 0, 0]},
-    {"t": 6.8, "changes": [["Damper.isActive", "false"], ["Damper.value_changed", "10"]], "delta": [0, 0, 0, 0, 0, 0]}
+    {"t": 6.8, "changes": [["Damper.value_changed", "9.998876"]], "delta": [0, 0, 0, 0, 0, 0]},
+    {"t": 6.9, "changes": [["Damper.isActive", "false"], ["Damper.value_changed", "10"]], "delta": [0, 0, 0, 0, 0, 0]}
   ],
   "feeds": []
 }

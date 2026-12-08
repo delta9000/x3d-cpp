@@ -22,8 +22,8 @@ TimeSensor continuously generates events as time passes.
 | Support | ✓ No open finding |
 | Extraction | Not a geometry node |
 | Behaviour | ✓ Wired, covered by scenes, no open finding |
-| Scenes | 14, touching 13 of 18 fields |
-| [Spec models](../../spec-models.md) | TimeSensor, deciding 10 of 18 fields |
+| Scenes | 15, touching 13 of 18 fields |
+| [Spec models](../../spec-models.md) | TimeSensor, TimeSensorPause, deciding 13 of 18 fields |
 
 ## Fields
 
@@ -37,24 +37,24 @@ In scenes counts the scenes that read or send the field. Spec models names the m
 | `cycleInterval` | SFTime | inputOutput | `1.0` | [0, ∞) | 3.0 | 1 | TimeSensor |  |
 | `cycleTime` | SFTime | outputOnly |  | [0, ∞) | 3.0 | 6 | TimeSensor |  |
 | `description` | SFString | inputOutput |  |  | 4.0 | — | — |  |
-| `elapsedTime` | SFTime | outputOnly |  | [0, ∞) | 3.0 | 5 | TimeSensor |  |
+| `elapsedTime` | SFTime | outputOnly |  | [0, ∞) | 3.0 | 6 | TimeSensor, TimeSensorPause |  |
 | `enabled` | SFBool | inputOutput | `true` |  | 3.0 | 3 | TimeSensor | TIME-ENABLE-DECIDES-AFRESH (closed, interpretation) |
-| `fraction_changed` | SFFloat | outputOnly |  |  | 3.0 | 11 | TimeSensor |  |
+| `fraction_changed` | SFFloat | outputOnly |  |  | 3.0 | 12 | TimeSensor, TimeSensorPause |  |
 | `isActive` | SFBool | outputOnly |  |  | 3.0 | 12 | TimeSensor |  |
-| `isPaused` | SFBool | outputOnly |  |  | 3.0 | 2 | — |  |
+| `isPaused` | SFBool | outputOnly |  |  | 3.0 | 3 | TimeSensorPause |  |
 | `loop` | SFBool | inputOutput | `false` |  | 3.0 | 2 | TimeSensor |  |
 | `metadata` | SFNode | inputOutput | `NULL` |  | 3.0 | — | — |  |
-| `pauseTime` | SFTime | inputOutput | `0` |  | 3.0 | 1 | — |  |
-| `resumeTime` | SFTime | inputOutput | `0` |  | 3.0 | 2 | — |  |
+| `pauseTime` | SFTime | inputOutput | `0` |  | 3.0 | 2 | TimeSensorPause |  |
+| `resumeTime` | SFTime | inputOutput | `0` |  | 3.0 | 3 | TimeSensorPause |  |
 | `startTime` | SFTime | inputOutput | `0` |  | 3.0 | 6 | TimeSensor |  |
 | `stopTime` | SFTime | inputOutput | `0` |  | 3.0 | 3 | TimeSensor |  |
-| `time` | SFTime | outputOnly |  | [0, ∞) | 3.0 | 9 | TimeSensor |  |
+| `time` | SFTime | outputOnly |  | [0, ∞) | 3.0 | 9 | TimeSensor, TimeSensorPause |  |
 
 ## Findings
 
 No open or deferred findings.
 
-??? note "Fixed and closed findings (33)"
+??? note "Fixed and closed findings (34)"
 
     - **AUD-TIME-1** [major/closed] (8.2.4.4): A late resume shifts the clock by resumeTime-pauseTime instead of the actual paused span, so fraction\_changed jumps on resume.
     - **AUD-TIME-3** [major/closed] (8.2.4.3): set\_startTime (and set\_stopTime &lt;= startTime) to an active node still overwrite the field and emit \*\_changed.
@@ -82,6 +82,7 @@ No open or deferred findings.
     - **TIME-NONLOOP-FRACTION** [minor/fixed] (8.2.4.3; 8.4.1): A TimeSensor that received set\_loop FALSE in its second or later cycle reported fraction\_changed 1 for the rest of that cycle instead of the cycle fraction.
     - **TIME-ORIGIN-1** [minor/closed · interpretation] (8.2.1): By design: the time origin is the consumer's choice (the `now` fed to tick()), not baked into the SDK. App-relative feeding yields Castle's timeOriginAtLoad behaviour; strict epoch feeding yields literal SFTime semantics.
     - **TIME-OUTPUT-ONCE** [minor/fixed] (4.4.8.3; 8.4.1): TimeSensor time, fraction\_changed and elapsedTime reached observers twice per tick because the settle loop re-ran the time system.
+    - **TIME-PAUSED-AT-START-FRACTION** [minor/fixed] (8.2.4.4, 8.4.1): A TimeSensor paused in the tick it activated sent fraction\_changed 1 on resume instead of 0.
     - **TIMESENSOR-CYCLE-INDEX-OVERFLOW** [minor/fixed] (8.4.1): A tiny cycleInterval (1e-300) overflowed the int cycle counter, so cycleTime went negative and garbage.
     - **V41-TIMESENSOR-CYCLE-OUTPUTS** [minor/fixed] (ISO/IEC 19775-1 v4.1 CD 8.4.1 TimeSensor (Mantis 1551)): The 4.1 draft adds TimeSensor cycleComplete, cycleCompleteTime and cycleCount outputs, which the 2026-11-08 UOM does not declare yet.
     - **AUD-TIME-4** [low/closed] (8.2.2, 8.2.4.4): A negative absolute pauseTime never pauses (the code also requires pauseTime &gt; 0).
@@ -100,6 +101,7 @@ No open or deferred findings.
 - [`Time/equal-pause-and-resume-times-do-not-transition`](https://github.com/delta9000/x3d-cpp/blob/main/tests/scenes/Time/equal-pause-and-resume-times-do-not-transition.yaml)
 - [`Time/ignored-edits-and-past-stop`](https://github.com/delta9000/x3d-cpp/blob/main/tests/scenes/Time/ignored-edits-and-past-stop.yaml)
 - [`Time/negative-epoch-clocks-share-phase`](https://github.com/delta9000/x3d-cpp/blob/main/tests/scenes/Time/negative-epoch-clocks-share-phase.yaml)
+- [`Time/paused-at-start-resumes-at-fraction-zero`](https://github.com/delta9000/x3d-cpp/blob/main/tests/scenes/Time/paused-at-start-resumes-at-fraction-zero.yaml)
 - [`Time/routed-cycle-restarts`](https://github.com/delta9000/x3d-cpp/blob/main/tests/scenes/Time/routed-cycle-restarts.yaml)
 - [`Time/run-over-before-read-sends-nothing`](https://github.com/delta9000/x3d-cpp/blob/main/tests/scenes/Time/run-over-before-read-sends-nothing.yaml)
 - [`Time/stop-before-same-timestamp-restart`](https://github.com/delta9000/x3d-cpp/blob/main/tests/scenes/Time/stop-before-same-timestamp-restart.yaml)
