@@ -15,7 +15,7 @@ ColorInterpolator generates a range of color values.
 |---|---|
 | Component | [Interpolation](index.md), level 2 |
 | Since | X3D 3.0 |
-| Profiles | Interchange, Interactive, Immersive, Full |
+| Profiles | Interchange, Interactive, Immersive, MedicalInterchange, Full |
 | Specification | [ColorInterpolator](https://www.web3d.org/specifications/X3Dv4Draft/ISO-IEC19775-1v4.1-CD/Part01/components/interpolators.html#ColorInterpolator) (4.1 draft) |
 | Inherits | X3DInterpolatorNode |
 | containerField | `children` |

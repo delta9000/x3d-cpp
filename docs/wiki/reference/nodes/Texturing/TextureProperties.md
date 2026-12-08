@@ -15,7 +15,7 @@ TextureProperties allows precise fine-grained control over application of image 
 |---|---|
 | Component | [Texturing](index.md), level 2 |
 | Since | X3D 3.2 |
-| Profiles | Interchange, Interactive, Immersive, Full |
+| Profiles | Interchange, CADInterchange, Interactive, Immersive, MedicalInterchange, Full |
 | Specification | [TextureProperties](https://www.web3d.org/specifications/X3Dv4Draft/ISO-IEC19775-1v4.1-CD/Part01/components/texturing.html#TextureProperties) (4.1 draft) |
 | Inherits | X3DNode |
 | containerField | `textureProperties` |

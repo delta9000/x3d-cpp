@@ -858,6 +858,22 @@ versioning is [SemVer](https://semver.org) with the 0.x caveats in
 
 ### Fixed
 
+- **Profile and component levels follow the standard's tables.** Every profile
+  table (`x3d validate`, `Browser.getProfile`, `supportedComponents`, the X3DRC
+  `profiles` reply) is now the annex table of ISO/IEC 19775-1: Full was the
+  highest UOM node level per component (Shape 5; HAnim, Lighting,
+  ParticleSystems, Sound, Time and VolumeRendering one level low), and Core,
+  CADInterchange and MedicalInterchange were inferred from UOM prose
+  (CADInterchange Rendering 4 and Navigation 3, MedicalInterchange
+  VolumeRendering 4 were missed). `Browser.getComponent('Sound', 3)` no longer
+  throws. Nodes an annex node table requires above its profile's component
+  level (MultiTexture, FillProperties, PointProperties, StringSensor,
+  VisibilitySensor, MovieTexture) fit that profile. Eleven node levels the UOM
+  states differently from the support-level tables (AcousticProperties,
+  PointProperties, TwoSidedMaterial, EnvironmentLight, MultiTexture,
+  MovieTexture, HAnimMotion, HAnimPose, ParticleSystem, ComposedVolumeStyle,
+  TextureProjector) are corrected by the `COMPONENT_LEVELS` overlay, so
+  `componentLevel()` changes for those nodes.
 - **Rigid-body `enabled` fields take effect.** A RigidBodyCollection's
   `enabled` was read once at load, so setting it FALSE did not stop the model
   and a collection authored disabled never ran; it now decides each frame

@@ -15,7 +15,7 @@ MultiTextureTransform contains multiple TextureTransform nodes, each provided fo
 |---|---|
 | Component | [Texturing](index.md), level 2 |
 | Since | X3D 3.0 |
-| Profiles | Interchange, Interactive, Immersive, Full |
+| Profiles | Interchange, CADInterchange, Interactive, Immersive, MedicalInterchange, Full |
 | Specification | [MultiTextureTransform](https://www.web3d.org/specifications/X3Dv4Draft/ISO-IEC19775-1v4.1-CD/Part01/components/texturing.html#MultiTextureTransform) (4.1 draft) |
 | Inherits | X3DTextureTransformNode |
 | containerField | `textureTransform` |

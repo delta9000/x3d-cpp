@@ -13,7 +13,7 @@ AcousticProperties specifies the interaction of sound waves with characteristics
 
 | Property | Value |
 |---|---|
-| Component | [Shape](index.md), level 5 |
+| Component | [Shape](index.md), level 4 (the UOM says 5, see [errata](../../errata.md#component-levels)) |
 | Since | X3D 4.0 |
 | Profiles | Full |
 | Specification | [AcousticProperties](https://www.web3d.org/specifications/X3Dv4Draft/ISO-IEC19775-1v4.1-CD/Part01/components/shape.html#AcousticProperties) (4.1 draft) |
@@ -42,11 +42,12 @@ In scenes counts the scenes that read or send the field. Notes name the errata a
 
 No open or deferred findings.
 
-??? note "Fixed and closed findings (5)"
+??? note "Fixed and closed findings (6)"
 
     - **PROTO-EMPTY-OVERRIDE-WRITE** [major/fixed] (ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10): JSON and Classic writers retain explicit NULL and empty MFNode prototype overrides.
     - **PROTO-INSTANCE-IS-WRITE** [major/fixed] (ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8): All four writers retain IS mappings on nested prototype instances.
     - **ROUTE-IO-ALIAS** [major/fixed] (4.4.2.2, 4.4.8.2): Document ROUTEs using set\_zzz / zzz\_changed aliases of an inputOutput field were rejected.
+    - **CONF-PROFILE-TABLES** [minor/fixed · uom] (Annexes A, B, C, E, F, H, M; Tables 12.4, 17.6, 18.11, 26.2, 40.2, 41.7, 42.2): Profile tables and node levels came from the UOM: Full was the highest node level per component (Shape 5; HAnim, Lighting, ParticleSystems, Sound, Time, VolumeRendering one low), Core, CADInterchange and MedicalInterchange were inferred from UOM prose, and 11 UOM node levels differ from the support-level tables. The bindings now follow the standard's tables.
     - **META-EXTENDED-ATTRIBUTES-WRITE** [minor/fixed] (ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2): JSON writer retains dir, lang, scheme, and http-equiv metadata attributes.
     - **SND-UNUSED-FIELDS** [minor/fixed] (16.2.2, 16.4.12, 16.4.13, 12.4.1, 12.4.2): Sound and SpatialSound priority rank voices for SoundSystem::setMaxVoices, and AcousticProperties reach the host on every render material.
 

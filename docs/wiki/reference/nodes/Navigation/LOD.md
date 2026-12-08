@@ -15,7 +15,7 @@ LOD (Level Of Detail) uses camera-to-object distance to switch among contained c
 |---|---|
 | Component | [Navigation](index.md), level 2 |
 | Since | X3D 3.0 |
-| Profiles | Immersive, Full |
+| Profiles | CADInterchange, Immersive, MedicalInterchange, Full |
 | Specification | [LOD](https://www.web3d.org/specifications/X3Dv4Draft/ISO-IEC19775-1v4.1-CD/Part01/components/navigation.html#LOD) (4.1 draft) |
 | Inherits | X3DGroupingNode |
 | containerField | `children` |

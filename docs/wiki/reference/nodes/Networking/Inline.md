@@ -15,7 +15,7 @@ Inline can load another X3D or VRML model into the current scene via url.
 |---|---|
 | Component | [Networking](index.md), level 2 |
 | Since | X3D 3.0 |
-| Profiles | Interactive, Immersive, Full |
+| Profiles | CADInterchange, Interactive, Immersive, MedicalInterchange, Full |
 | Specification | [Inline](https://www.web3d.org/specifications/X3Dv4Draft/ISO-IEC19775-1v4.1-CD/Part01/components/networking.html#Inline) (4.1 draft) |
 | Inherits | X3DChildNode, X3DBoundedObject, X3DUrlObject |
 | containerField | `children` |

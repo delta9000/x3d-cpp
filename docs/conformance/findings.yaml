@@ -384,6 +384,14 @@
   status: fixed
   summary: "Every audio source is built: OscillatorSource, AudioClip, BufferAudioSource, StreamAudioSource and MicrophoneSource."
   note: "AudioClip (ADR-0050): url fetched through the AssetResolver oracle (AssetKind::Audio, Pending retried), decoded by an injected AudioDecoder, played as a Buffer node of mono PCM; duration_changed posted. BufferAudioSource (§16.4.5): the buffer MFFloat is interleaved PCM averaged to mono; an empty buffer loads url through the same resolver and decoder, honouring load as AudioClip does, and posts the decoded rate as sampleRate when none is authored; bufferDuration limits the frames used; length, bufferlength (the UOM's name) and bufferLength (16.4.5's, added by FIELD_ADDITIONS) report those frames; gain scales output; playbackRate x detune is captured at activation and a negative rate plays in reverse; with loop, playback wraps from loopEnd to loopStart (loopEnd 0 = the end, an empty region loops the whole buffer); the lifecycle duration counts frames, not interleaved samples. StreamAudioSource and MicrophoneSource (§16.4.20, §16.4.14) pull PCM from a host AudioInputOpener (runtime/sound/AudioStreams.hpp) keyed by streamIdentifier or mediaDeviceID, reopened when either changes, mono or stereo, scaled by gain, gated by enabled and the SoundTimeSystem lifecycle. Not read: AudioClip.description, BufferAudioSource description, StreamAudioSource channelCountMode/channelInterpretation (they govern input mixing, and a source has no inputs). Covered by sound_immersive_test and sound_streams_test."
+- id: CONF-PROFILE-TABLES
+  kind: uom
+  nodes: [AcousticProperties, PointProperties, TwoSidedMaterial, EnvironmentLight, MultiTexture, MovieTexture, HAnimMotion, HAnimPose, ParticleSystem, ComposedVolumeStyle, TextureProjector]
+  clause: "Annexes A, B, C, E, F, H, M; Tables 12.4, 17.6, 18.11, 26.2, 40.2, 41.7, 42.2"
+  severity: minor
+  status: fixed
+  summary: "Profile tables and node levels came from the UOM: Full was the highest node level per component (Shape 5; HAnim, Lighting, ParticleSystems, Sound, Time, VolumeRendering one low), Core, CADInterchange and MedicalInterchange were inferred from UOM prose, and 11 UOM node levels differ from the support-level tables. The bindings now follow the standard's tables."
+  note: Every profile is the annex table in docs/conformance/profiles.yaml (Full adds the 4.1 Text 2 and GaussianSplats 1); node levels use the COMPONENT_LEVELS overlay in errata.py. Tests test_profile_tables_generated.py, test_errata.py, validate_test, browser_services_test.
 - id: SND-CLIP-LOAD
   nodes: [AudioClip]
   component: Sound

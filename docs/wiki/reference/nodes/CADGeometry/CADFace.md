@@ -15,7 +15,7 @@ CADFace holds geometry representing one face in a Computer-Aided Design (CAD) CA
 |---|---|
 | Component | [CADGeometry](index.md), level 2 |
 | Since | X3D 3.1 |
-| Profiles | Full |
+| Profiles | CADInterchange, Full |
 | Specification | [CADFace](https://www.web3d.org/specifications/X3Dv4Draft/ISO-IEC19775-1v4.1-CD/Part01/components/CADGeometry.html#CADFace) (4.1 draft) |
 | Inherits | X3DProductStructureChildNode, X3DBoundedObject |
 | containerField | `children` |

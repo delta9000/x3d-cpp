@@ -15,7 +15,7 @@ Sphere is a geometry node, representing a perfectly round geometrical object tha
 |---|---|
 | Component | [Geometry3D](index.md), level 1 |
 | Since | X3D 3.0 |
-| Profiles | Interchange, Interactive, Immersive, Full |
+| Profiles | Interchange, Interactive, Immersive, MedicalInterchange, Full |
 | Specification | [Sphere](https://www.web3d.org/specifications/X3Dv4Draft/ISO-IEC19775-1v4.1-CD/Part01/components/geometry3D.html#Sphere) (4.1 draft) |
 | Inherits | X3DGeometryNode |
 | containerField | `geometry` |

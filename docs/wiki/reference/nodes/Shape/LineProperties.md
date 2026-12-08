@@ -15,7 +15,7 @@ LineProperties allows precise fine-grained control over the rendering style of l
 |---|---|
 | Component | [Shape](index.md), level 2 |
 | Since | X3D 3.0 |
-| Profiles | Immersive, Full |
+| Profiles | CADInterchange, Immersive, MedicalInterchange, Full |
 | Specification | [LineProperties](https://www.web3d.org/specifications/X3Dv4Draft/ISO-IEC19775-1v4.1-CD/Part01/components/shape.html#LineProperties) (4.1 draft) |
 | Inherits | X3DAppearanceChildNode |
 | containerField | `lineProperties` |

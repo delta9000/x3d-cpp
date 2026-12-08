@@ -15,7 +15,7 @@ OrthoViewpoint provides an orthographic perspective-free view of a scene from a 
 |---|---|
 | Component | [Navigation](index.md), level 3 |
 | Since | X3D 3.2 |
-| Profiles | Full |
+| Profiles | CADInterchange, MedicalInterchange, Full |
 | Specification | [OrthoViewpoint](https://www.web3d.org/specifications/X3Dv4Draft/ISO-IEC19775-1v4.1-CD/Part01/components/navigation.html#OrthoViewpoint) (4.1 draft) |
 | Inherits | X3DViewpointNode |
 | containerField | `children` |

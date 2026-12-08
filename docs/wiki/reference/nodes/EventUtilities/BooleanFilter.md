@@ -15,7 +15,7 @@ BooleanFilter selectively passes true, false or negated events.
 |---|---|
 | Component | [EventUtilities](index.md), level 1 |
 | Since | X3D 3.0 |
-| Profiles | Interactive, Immersive, Full |
+| Profiles | Interactive, Immersive, MedicalInterchange, Full |
 | Specification | [BooleanFilter](https://www.web3d.org/specifications/X3Dv4Draft/ISO-IEC19775-1v4.1-CD/Part01/components/eventUtilities.html#BooleanFilter) (4.1 draft) |
 | Inherits | X3DChildNode |
 | containerField | `children` |

@@ -15,7 +15,7 @@ Viewpoint provides a specific location and direction where the user may view the
 |---|---|
 | Component | [Navigation](index.md), level 1 |
 | Since | X3D 3.0 |
-| Profiles | Interchange, Interactive, Immersive, Full |
+| Profiles | Interchange, CADInterchange, Interactive, Immersive, MedicalInterchange, Full |
 | Specification | [Viewpoint](https://www.web3d.org/specifications/X3Dv4Draft/ISO-IEC19775-1v4.1-CD/Part01/components/navigation.html#Viewpoint) (4.1 draft) |
 | Inherits | X3DViewpointNode |
 | containerField | `children` |

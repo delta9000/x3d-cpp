@@ -15,7 +15,7 @@ IntegerSequencer generates periodic discrete integer values.
 |---|---|
 | Component | [EventUtilities](index.md), level 1 |
 | Since | X3D 3.0 |
-| Profiles | Interactive, Immersive, Full |
+| Profiles | Interactive, Immersive, MedicalInterchange, Full |
 | Specification | [IntegerSequencer](https://www.web3d.org/specifications/X3Dv4Draft/ISO-IEC19775-1v4.1-CD/Part01/components/eventUtilities.html#IntegerSequencer) (4.1 draft) |
 | Inherits | X3DSequencerNode |
 | containerField | `children` |

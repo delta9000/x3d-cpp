@@ -15,7 +15,7 @@ Appearance specifies the visual properties of geometry by containing the Materia
 |---|---|
 | Component | [Shape](index.md), level 1 |
 | Since | X3D 3.0 |
-| Profiles | Interchange, Interactive, Immersive, Full |
+| Profiles | Interchange, CADInterchange, Interactive, Immersive, MedicalInterchange, Full |
 | Specification | [Appearance](https://www.web3d.org/specifications/X3Dv4Draft/ISO-IEC19775-1v4.1-CD/Part01/components/shape.html#Appearance) (4.1 draft) |
 | Inherits | X3DAppearanceNode |
 | containerField | `appearance` |

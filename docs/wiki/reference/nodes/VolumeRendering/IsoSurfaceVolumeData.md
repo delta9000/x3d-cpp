@@ -15,7 +15,7 @@ IsoSurfaceVolumeData displays one or more surfaces extracted from a voxel datase
 |---|---|
 | Component | [VolumeRendering](index.md), level 2 |
 | Since | X3D 3.3 |
-| Profiles | Full |
+| Profiles | MedicalInterchange, Full |
 | Specification | [IsoSurfaceVolumeData](https://www.web3d.org/specifications/X3Dv4Draft/ISO-IEC19775-1v4.1-CD/Part01/components/volume.html#IsoSurfaceVolumeData) (4.1 draft) |
 | Inherits | X3DVolumeDataNode |
 | containerField | `children` |

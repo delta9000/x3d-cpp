@@ -70,7 +70,7 @@ public:
 
   static std::string componentName() { return "Texturing"; }
 
-  static int componentLevel() { return 3; }
+  static int componentLevel() { return 4; }
 
   /**
    * SFInt32; access: outputOnly. Borrows the stored value.

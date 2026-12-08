@@ -15,7 +15,7 @@ Matrix3VertexAttribute defines a set of per-vertex 3x3 matrix attributes.
 |---|---|
 | Component | [Shaders](index.md), level 1 |
 | Since | X3D 3.1 |
-| Profiles | Full |
+| Profiles | CADInterchange, Full |
 | Specification | [Matrix3VertexAttribute](https://www.web3d.org/specifications/X3Dv4Draft/ISO-IEC19775-1v4.1-CD/Part01/components/shaders.html#Matrix3VertexAttribute) (4.1 draft) |
 | Inherits | X3DVertexAttributeNode |
 | containerField | `attrib` |

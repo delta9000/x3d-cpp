@@ -1051,8 +1051,9 @@ check "discarded PROTO instance permits explicit lossy opt-in" "$ec" "0"
 
 # X3D 4.1 nodes are typed (ADR-0077): every encoding keeps them, and a 4.0
 # label on 4.1 content is a validate error that names the needed version.
+# (Full: EnvironmentLight is Lighting 3, above the default Interchange.)
 cat > "$TD/v41.x3d" <<'XML'
-<X3D version="4.1"><Scene><EnvironmentLight intensity="0.5"/></Scene></X3D>
+<X3D profile="Full" version="4.1"><Scene><EnvironmentLight intensity="0.5"/></Scene></X3D>
 XML
 ec=$("$CLI" convert "$TD/v41.x3d" -o "$TD/v41.json" >/dev/null 2>&1; echo $?)
 check "4.1 node converts to JSON" "$ec" "0"

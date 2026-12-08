@@ -15,7 +15,7 @@ TriangleSet2D is a geometry node that defines a set of filled 2D triangles in X-
 |---|---|
 | Component | [Geometry2D](index.md), level 1 |
 | Since | X3D 3.0 |
-| Profiles | Immersive, Full |
+| Profiles | Immersive, MedicalInterchange, Full |
 | Specification | [TriangleSet2D](https://www.web3d.org/specifications/X3Dv4Draft/ISO-IEC19775-1v4.1-CD/Part01/components/geometry2D.html#TriangleSet2D) (4.1 draft) |
 | Inherits | X3DGeometryNode |
 | containerField | `geometry` |

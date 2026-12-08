@@ -15,7 +15,7 @@ IndexedFaceSet defines polygons using index lists corresponding to vertex coordi
 |---|---|
 | Component | [Geometry3D](index.md), level 2 |
 | Since | X3D 3.0 |
-| Profiles | Interchange, Interactive, Immersive, Full |
+| Profiles | Interchange, Interactive, Immersive, MedicalInterchange, Full |
 | Specification | [IndexedFaceSet](https://www.web3d.org/specifications/X3Dv4Draft/ISO-IEC19775-1v4.1-CD/Part01/components/geometry3D.html#IndexedFaceSet) (4.1 draft) |
 | Inherits | X3DComposedGeometryNode |
 | containerField | `geometry` |

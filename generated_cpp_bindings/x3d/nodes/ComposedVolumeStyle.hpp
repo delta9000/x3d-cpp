@@ -39,7 +39,7 @@ public:
 
   static std::string componentName() { return "VolumeRendering"; }
 
-  static int componentLevel() { return 3; }
+  static int componentLevel() { return 2; }
 
   /**
    * MFNode; access: inputOutput. Borrows the stored value.

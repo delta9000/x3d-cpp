@@ -1,9 +1,9 @@
 """Drift guard for the generated profile-fit tables.
 
-`x3d validate`'s profile tables (runtime/validate/*.gen.inc) combine UOM node metadata
-with normative profile levels in docs/conformance/profiles.yaml. This test
-regenerates them to a temp dir and asserts the committed copies match, while pinning
-key profile facts from the published tables.
+`x3d validate`'s profile tables (runtime/validate/*.gen.inc) combine UOM node levels
+(with the COMPONENT_LEVELS overlay) and the annex profile tables in
+docs/conformance/profiles.yaml. This test regenerates them to a temp dir and asserts
+the committed copies match, while pinning key facts from the published tables.
 """
 
 import subprocess
@@ -64,3 +64,39 @@ def test_primary_profile_tables_use_published_component_levels(tmp_path):
     assert '"Lighting", 2' in rows["Immersive"]
     assert '"EnvironmentalEffects", 2' in rows["Immersive"]
     assert '"CubeMapTexturing"' not in rows["Immersive"]
+
+
+def _rows(tmp_path):
+    _regenerate(tmp_path)
+    defs = (tmp_path / "profile_defs.gen.inc").read_text()
+    return {line.split(",")[0][len("{Profile::"):]: line
+            for line in defs.splitlines() if line.startswith("{Profile::")}
+
+
+def test_full_profile_is_annex_f_table_2(tmp_path):
+    full = _rows(tmp_path)["Full"]
+    # Table F.2 rows the UOM maximum got wrong, and the 4.1 additions.
+    for pair in ('"Shape", 4', '"HAnim", 3', '"Lighting", 3', '"ParticleSystems", 3',
+                 '"Sound", 3', '"Time", 2', '"VolumeRendering", 4', '"Text", 2',
+                 '"GaussianSplats", 1'):
+        assert pair in full, pair
+
+
+def test_secondary_profiles_use_annex_tables(tmp_path):
+    rows = _rows(tmp_path)
+    assert '{{"Core", 1}}' in rows["Core"]
+    assert '"Rendering", 4' in rows["CADInterchange"]
+    assert '"Navigation", 3' in rows["CADInterchange"]
+    assert '"PointProperties"' in rows["CADInterchange"]
+    assert '"VolumeRendering", 4' in rows["MedicalInterchange"]
+    assert '"StringSensor"' in rows["Interactive"]
+    assert '"MovieTexture"' in rows["Immersive"]
+
+
+def test_node_levels_follow_the_support_tables(tmp_path):
+    _regenerate(tmp_path)
+    table = (tmp_path / "node_component_table.gen.inc").read_text()
+    for row in ('{"AcousticProperties", {"Shape", 4}}', '{"EnvironmentLight", {"Lighting", 3}}',
+                '{"MovieTexture", {"Texturing", 4}}', '{"ParticleSystem", {"ParticleSystems", 1}}',
+                '{"TwoSidedMaterial", {"Shape", 3}}'):
+        assert row in table, row

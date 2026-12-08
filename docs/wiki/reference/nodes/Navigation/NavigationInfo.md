@@ -15,7 +15,7 @@ NavigationInfo describes the user's viewing model, user navigation-interaction m
 |---|---|
 | Component | [Navigation](index.md), level 1 |
 | Since | X3D 3.0 |
-| Profiles | Interchange, Interactive, Immersive, Full |
+| Profiles | Interchange, CADInterchange, Interactive, Immersive, MedicalInterchange, Full |
 | Specification | [NavigationInfo](https://www.web3d.org/specifications/X3Dv4Draft/ISO-IEC19775-1v4.1-CD/Part01/components/navigation.html#NavigationInfo) (4.1 draft) |
 | Inherits | X3DBindableNode |
 | containerField | `children` |

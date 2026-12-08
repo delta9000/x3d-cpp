@@ -54,16 +54,18 @@ wiring do not establish conformance. The current classifier leaves behavior
 unverified until a wired node has a passing scene in `tests/scenes/` and no
 open finding.
 
-Use the published profile tables when reviewing component levels:
+Use the published profile tables when reviewing component levels; all seven are
+recorded in `docs/conformance/profiles.yaml`
+([profile tables](subsystems/validation.md#profile-tables)):
 
 | Profile | Reference-data interpretation |
 |---|---|
 | [Interchange](https://www.web3d.org/specifications/X3Dv4/ISO-IEC19775-1v4-IS/Part01/interchange.html) | Networking 1; explicitly included MultiTexture needs separate treatment from the Texturing level. FTP is required by B.6. |
 | [Interactive](https://www.web3d.org/specifications/X3Dv4/ISO-IEC19775-1v4-IS/Part01/interactive.html) | EnvironmentalSensor 1, Navigation 1, and EnvironmentalEffects 1. |
-| [Immersive](https://www.web3d.org/specifications/X3Dv4/ISO-IEC19775-1v4-IS/Part01/immersive.html) | Lighting 2 and EnvironmentalEffects 2; CubeMapTexturing is not listed in D.2. |
+| [Immersive](https://www.web3d.org/specifications/X3Dv4/ISO-IEC19775-1v4-IS/Part01/immersive.html) | Lighting 2 and EnvironmentalEffects 2; CubeMapTexturing is not listed in E.2. |
 
-- The Full appendix and component chapters need reconciliation where level or
-  node lists disagree.
+- Where the UOM's node level differs from a component's support-level table, the
+  table wins ([errata](errata.md#component-levels)).
 - UOM membership is not a replacement for normative prose.
 - The published TextureProjection chapter uses
   [textureProjection.html](https://www.web3d.org/specifications/X3Dv4/ISO-IEC19775-1v4-IS/Part01/components/textureProjection.html).

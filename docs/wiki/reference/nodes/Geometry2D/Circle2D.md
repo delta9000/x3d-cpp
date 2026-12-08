@@ -15,7 +15,7 @@ Circle2D is a geometry node that defines a linear X-Y circle with center (0,0) i
 |---|---|
 | Component | [Geometry2D](index.md), level 2 |
 | Since | X3D 3.0 |
-| Profiles | Full |
+| Profiles | MedicalInterchange, Full |
 | Specification | [Circle2D](https://www.web3d.org/specifications/X3Dv4Draft/ISO-IEC19775-1v4.1-CD/Part01/components/geometry2D.html#Circle2D) (4.1 draft) |
 | Inherits | X3DGeometryNode |
 | containerField | `geometry` |

@@ -15,7 +15,7 @@ IndexedLineSet defines polyline segments using index lists corresponding to vert
 |---|---|
 | Component | [Rendering](index.md), level 1 |
 | Since | X3D 3.0 |
-| Profiles | Interchange, Interactive, Immersive, Full |
+| Profiles | Interchange, CADInterchange, Interactive, Immersive, MedicalInterchange, Full |
 | Specification | [IndexedLineSet](https://www.web3d.org/specifications/X3Dv4Draft/ISO-IEC19775-1v4.1-CD/Part01/components/rendering.html#IndexedLineSet) (4.1 draft) |
 | Inherits | X3DGeometryNode |
 | containerField | `geometry` |

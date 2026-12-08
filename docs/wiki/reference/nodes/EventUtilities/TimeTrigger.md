@@ -15,7 +15,7 @@ TimeTrigger converts boolean true events to time events.
 |---|---|
 | Component | [EventUtilities](index.md), level 1 |
 | Since | X3D 3.0 |
-| Profiles | Interactive, Immersive, Full |
+| Profiles | Interactive, Immersive, MedicalInterchange, Full |
 | Specification | [TimeTrigger](https://www.web3d.org/specifications/X3Dv4Draft/ISO-IEC19775-1v4.1-CD/Part01/components/eventUtilities.html#TimeTrigger) (4.1 draft) |
 | Inherits | X3DTriggerNode |
 | containerField | `children` |

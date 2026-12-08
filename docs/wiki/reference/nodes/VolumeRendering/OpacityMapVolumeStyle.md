@@ -15,7 +15,7 @@ OpacityMapVolumeStyle specifies that volumetric data is rendered using opacity m
 |---|---|
 | Component | [VolumeRendering](index.md), level 1 |
 | Since | X3D 3.3 |
-| Profiles | Full |
+| Profiles | MedicalInterchange, Full |
 | Specification | [OpacityMapVolumeStyle](https://www.web3d.org/specifications/X3Dv4Draft/ISO-IEC19775-1v4.1-CD/Part01/components/volume.html#OpacityMapVolumeStyle) (4.1 draft) |
 | Inherits | X3DComposableVolumeRenderStyleNode |
 | containerField | `renderStyle` |

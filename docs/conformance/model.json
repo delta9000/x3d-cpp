@@ -53,6 +53,7 @@
           "level": 2,
           "name": "CADAssembly",
           "profiles": [
+            "CADInterchange",
             "Full"
           ],
           "scenes": [
@@ -103,6 +104,7 @@
           "level": 2,
           "name": "CADFace",
           "profiles": [
+            "CADInterchange",
             "Full"
           ],
           "scenes": [
@@ -152,6 +154,7 @@
           "level": 2,
           "name": "CADLayer",
           "profiles": [
+            "CADInterchange",
             "Full"
           ],
           "scenes": [
@@ -208,6 +211,7 @@
           "level": 2,
           "name": "CADPart",
           "profiles": [
+            "CADInterchange",
             "Full"
           ],
           "scenes": [
@@ -252,6 +256,7 @@
           "level": 1,
           "name": "IndexedQuadSet",
           "profiles": [
+            "CADInterchange",
             "Full"
           ],
           "scenes": [
@@ -288,6 +293,7 @@
           "level": 1,
           "name": "QuadSet",
           "profiles": [
+            "CADInterchange",
             "Full"
           ],
           "scenes": [
@@ -298,6 +304,7 @@
         }
       ],
       "profiles": [
+        "CADInterchange",
         "Full"
       ]
     },
@@ -391,9 +398,12 @@
           "level": 1,
           "name": "MetadataBoolean",
           "profiles": [
+            "Core",
             "Interchange",
+            "CADInterchange",
             "Interactive",
             "Immersive",
+            "MedicalInterchange",
             "Full"
           ],
           "scenes": [
@@ -433,9 +443,12 @@
           "level": 1,
           "name": "MetadataDouble",
           "profiles": [
+            "Core",
             "Interchange",
+            "CADInterchange",
             "Interactive",
             "Immersive",
+            "MedicalInterchange",
             "Full"
           ],
           "scenes": [
@@ -478,9 +491,12 @@
           "level": 1,
           "name": "MetadataFloat",
           "profiles": [
+            "Core",
             "Interchange",
+            "CADInterchange",
             "Interactive",
             "Immersive",
+            "MedicalInterchange",
             "Full"
           ],
           "scenes": [
@@ -523,9 +539,12 @@
           "level": 1,
           "name": "MetadataInteger",
           "profiles": [
+            "Core",
             "Interchange",
+            "CADInterchange",
             "Interactive",
             "Immersive",
+            "MedicalInterchange",
             "Full"
           ],
           "scenes": [
@@ -573,9 +592,12 @@
           "level": 1,
           "name": "MetadataSet",
           "profiles": [
+            "Core",
             "Interchange",
+            "CADInterchange",
             "Interactive",
             "Immersive",
+            "MedicalInterchange",
             "Full"
           ],
           "scenes": [
@@ -622,9 +644,12 @@
           "level": 1,
           "name": "MetadataString",
           "profiles": [
+            "Core",
             "Interchange",
+            "CADInterchange",
             "Interactive",
             "Immersive",
+            "MedicalInterchange",
             "Full"
           ],
           "scenes": [
@@ -728,9 +753,12 @@
           "level": 1,
           "name": "WorldInfo",
           "profiles": [
+            "Core",
             "Interchange",
+            "CADInterchange",
             "Interactive",
             "Immersive",
+            "MedicalInterchange",
             "Full"
           ],
           "scenes": [
@@ -742,9 +770,12 @@
         }
       ],
       "profiles": [
+        "Core",
         "Interchange",
+        "CADInterchange",
         "Interactive",
         "Immersive",
+        "MedicalInterchange",
         "Full"
       ]
     },
@@ -1420,6 +1451,7 @@
             "Interchange",
             "Interactive",
             "Immersive",
+            "MedicalInterchange",
             "Full"
           ],
           "scenes": [
@@ -1636,6 +1668,7 @@
         "Interchange",
         "Interactive",
         "Immersive",
+        "MedicalInterchange",
         "Full"
       ]
     },
@@ -1891,6 +1924,7 @@
           "level": 2,
           "name": "VisibilitySensor",
           "profiles": [
+            "Interactive",
             "Immersive",
             "Full"
           ],
@@ -1990,6 +2024,7 @@
           "profiles": [
             "Interactive",
             "Immersive",
+            "MedicalInterchange",
             "Full"
           ],
           "scenes": [
@@ -2051,6 +2086,7 @@
           "profiles": [
             "Interactive",
             "Immersive",
+            "MedicalInterchange",
             "Full"
           ],
           "scenes": [
@@ -2098,6 +2134,7 @@
           "profiles": [
             "Interactive",
             "Immersive",
+            "MedicalInterchange",
             "Full"
           ],
           "scenes": [
@@ -2146,6 +2183,7 @@
           "profiles": [
             "Interactive",
             "Immersive",
+            "MedicalInterchange",
             "Full"
           ],
           "scenes": [
@@ -2219,6 +2257,7 @@
           "profiles": [
             "Interactive",
             "Immersive",
+            "MedicalInterchange",
             "Full"
           ],
           "scenes": [
@@ -2274,6 +2313,7 @@
           "profiles": [
             "Interactive",
             "Immersive",
+            "MedicalInterchange",
             "Full"
           ],
           "scenes": [
@@ -2325,6 +2365,7 @@
           "profiles": [
             "Interactive",
             "Immersive",
+            "MedicalInterchange",
             "Full"
           ],
           "scenes": [
@@ -2338,6 +2379,7 @@
       "profiles": [
         "Interactive",
         "Immersive",
+        "MedicalInterchange",
         "Full"
       ]
     },
@@ -3267,6 +3309,7 @@
           "level": 2,
           "name": "Arc2D",
           "profiles": [
+            "MedicalInterchange",
             "Full"
           ],
           "scenes": [
@@ -3309,6 +3352,7 @@
           "level": 2,
           "name": "ArcClose2D",
           "profiles": [
+            "MedicalInterchange",
             "Full"
           ],
           "scenes": [
@@ -3345,6 +3389,7 @@
           "level": 2,
           "name": "Circle2D",
           "profiles": [
+            "MedicalInterchange",
             "Full"
           ],
           "scenes": [
@@ -3384,6 +3429,7 @@
           "level": 2,
           "name": "Disk2D",
           "profiles": [
+            "MedicalInterchange",
             "Full"
           ],
           "scenes": [
@@ -3421,6 +3467,7 @@
           "name": "Polyline2D",
           "profiles": [
             "Immersive",
+            "MedicalInterchange",
             "Full"
           ],
           "scenes": [
@@ -3459,6 +3506,7 @@
           "name": "Polypoint2D",
           "profiles": [
             "Immersive",
+            "MedicalInterchange",
             "Full"
           ],
           "scenes": [
@@ -3498,6 +3546,7 @@
           "name": "Rectangle2D",
           "profiles": [
             "Immersive",
+            "MedicalInterchange",
             "Full"
           ],
           "scenes": [
@@ -3536,6 +3585,7 @@
           "name": "TriangleSet2D",
           "profiles": [
             "Immersive",
+            "MedicalInterchange",
             "Full"
           ],
           "scenes": [
@@ -3547,6 +3597,7 @@
       ],
       "profiles": [
         "Immersive",
+        "MedicalInterchange",
         "Full"
       ]
     },
@@ -3600,6 +3651,7 @@
             "Interchange",
             "Interactive",
             "Immersive",
+            "MedicalInterchange",
             "Full"
           ],
           "scenes": [
@@ -3641,6 +3693,7 @@
             "Interchange",
             "Interactive",
             "Immersive",
+            "MedicalInterchange",
             "Full"
           ],
           "scenes": [
@@ -3684,6 +3737,7 @@
             "Interchange",
             "Interactive",
             "Immersive",
+            "MedicalInterchange",
             "Full"
           ],
           "scenes": [
@@ -3816,6 +3870,7 @@
             "Interchange",
             "Interactive",
             "Immersive",
+            "MedicalInterchange",
             "Full"
           ],
           "scenes": [
@@ -3852,6 +3907,7 @@
             "Interchange",
             "Interactive",
             "Immersive",
+            "MedicalInterchange",
             "Full"
           ],
           "scenes": [
@@ -3865,6 +3921,7 @@
         "Interchange",
         "Interactive",
         "Immersive",
+        "MedicalInterchange",
         "Full"
       ]
     },
@@ -4603,8 +4660,10 @@
           "name": "Group",
           "profiles": [
             "Interchange",
+            "CADInterchange",
             "Interactive",
             "Immersive",
+            "MedicalInterchange",
             "Full"
           ],
           "scenes": [
@@ -4650,6 +4709,7 @@
           "level": 3,
           "name": "StaticGroup",
           "profiles": [
+            "MedicalInterchange",
             "Full"
           ],
           "scenes": [
@@ -4709,6 +4769,7 @@
           "profiles": [
             "Interactive",
             "Immersive",
+            "MedicalInterchange",
             "Full"
           ],
           "scenes": [
@@ -4826,8 +4887,10 @@
           "name": "Transform",
           "profiles": [
             "Interchange",
+            "CADInterchange",
             "Interactive",
             "Immersive",
+            "MedicalInterchange",
             "Full"
           ],
           "scenes": [
@@ -4843,13 +4906,16 @@
       ],
       "profiles": [
         "Interchange",
+        "CADInterchange",
         "Interactive",
         "Immersive",
+        "MedicalInterchange",
         "Full"
       ]
     },
     {
       "findings": [
+        "CONF-PROFILE-TABLES",
         "DELTA-HOST-WRITES",
         "DELTA-SHARED-HUMANOID",
         "DELTA-SITE-POSE",
@@ -4880,7 +4946,7 @@
       ],
       "levels": [
         1,
-        2
+        3
       ],
       "name": "HAnim",
       "nodes": [
@@ -5065,7 +5131,7 @@
         {
           "behaves": "n/a",
           "behavioral": false,
-          "clause": "26.3.4; 26.3.2, 26.3.3, 26.3.4, 26.3.6; 26.3.2\u201326.3.6; ISO/IEC 19774-1:2019 Architecture hierarchy and feature points; 26.3.2; ISO/IEC 19774-2 6.4; 4.4.2.2, 4.4.8.2; 4.4.3 (execution-context integration lifetime); ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8; ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10; 4.4.3, 4.4.8.2",
+          "clause": "Annexes A, B, C, E, F, H, M; Tables 12.4, 17.6, 18.11, 26.2, 40.2, 41.7, 42.2; 26.3.4; 26.3.2, 26.3.3, 26.3.4, 26.3.6; 26.3.2\u201326.3.6; ISO/IEC 19774-1:2019 Architecture hierarchy and feature points; 26.3.2; ISO/IEC 19774-2 6.4; 4.4.2.2, 4.4.8.2; 4.4.3 (execution-context integration lifetime); ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8; ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10; 4.4.3, 4.4.8.2",
           "exists": true,
           "extracts": "n/a",
           "field_count": 20,
@@ -5093,6 +5159,7 @@
             ]
           },
           "findings": [
+            "CONF-PROFILE-TABLES",
             "HAN-3",
             "HAN-AUDIT-4",
             "HANIM-BVH",
@@ -5109,7 +5176,7 @@
             "X3DChildNode",
             "X3DNode"
           ],
-          "level": 2,
+          "level": 3,
           "name": "HAnimMotion",
           "profiles": [
             "Full"
@@ -5122,7 +5189,7 @@
         {
           "behaves": "n/a",
           "behavioral": false,
-          "clause": "4.4.2.2, 4.4.8.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8; ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10; ISO/IEC 19775-1 v4.1; ISO/IEC 19775-1 v4.1 HAnim component; 4.4.3, 4.4.8.2",
+          "clause": "Annexes A, B, C, E, F, H, M; Tables 12.4, 17.6, 18.11, 26.2, 40.2, 41.7, 42.2; 4.4.2.2, 4.4.8.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8; ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10; ISO/IEC 19775-1 v4.1; ISO/IEC 19775-1 v4.1 HAnim component; 4.4.3, 4.4.8.2",
           "exists": true,
           "extracts": "n/a",
           "field_count": 12,
@@ -5148,6 +5215,7 @@
             ]
           },
           "findings": [
+            "CONF-PROFILE-TABLES",
             "META-EXTENDED-ATTRIBUTES-WRITE",
             "PROTO-EMPTY-OVERRIDE-WRITE",
             "PROTO-INSTANCE-IS-WRITE",
@@ -5161,7 +5229,7 @@
             "X3DChildNode",
             "X3DNode"
           ],
-          "level": 2,
+          "level": 3,
           "name": "HAnimPose",
           "profiles": [
             "Full"
@@ -5347,6 +5415,7 @@
             "Interchange",
             "Interactive",
             "Immersive",
+            "MedicalInterchange",
             "Full"
           ],
           "scenes": [
@@ -5393,6 +5462,7 @@
             "Interchange",
             "Interactive",
             "Immersive",
+            "MedicalInterchange",
             "Full"
           ],
           "scenes": [
@@ -5524,6 +5594,7 @@
             "Interchange",
             "Interactive",
             "Immersive",
+            "MedicalInterchange",
             "Full"
           ],
           "scenes": [
@@ -5570,6 +5641,7 @@
             "Interchange",
             "Interactive",
             "Immersive",
+            "MedicalInterchange",
             "Full"
           ],
           "scenes": [
@@ -5628,6 +5700,7 @@
             "Interchange",
             "Interactive",
             "Immersive",
+            "MedicalInterchange",
             "Full"
           ],
           "scenes": [
@@ -5727,6 +5800,7 @@
             "Interchange",
             "Interactive",
             "Immersive",
+            "MedicalInterchange",
             "Full"
           ],
           "scenes": [
@@ -5925,6 +5999,7 @@
         "Interchange",
         "Interactive",
         "Immersive",
+        "MedicalInterchange",
         "Full"
       ]
     },
@@ -6100,6 +6175,7 @@
           "level": 2,
           "name": "StringSensor",
           "profiles": [
+            "Interactive",
             "Immersive",
             "Full"
           ],
@@ -6591,6 +6667,7 @@
       "findings": [
         "AUD-LGT-1",
         "AUD-LGT-2",
+        "CONF-PROFILE-TABLES",
         "DELTA-LIGHT-CACHE",
         "ENC-VRML97-WRITE",
         "ENVLIGHT-ORPHAN",
@@ -6604,7 +6681,8 @@
       ],
       "levels": [
         1,
-        2
+        2,
+        3
       ],
       "name": "Lighting",
       "nodes": [
@@ -6668,8 +6746,10 @@
           "name": "DirectionalLight",
           "profiles": [
             "Interchange",
+            "CADInterchange",
             "Interactive",
             "Immersive",
+            "MedicalInterchange",
             "Full"
           ],
           "scenes": [
@@ -6683,7 +6763,7 @@
         {
           "behaves": "n/a",
           "behavioral": false,
-          "clause": "4.4.2.2, 4.4.8.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8; ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10; ISO/IEC 19775-1 17.3.1; ISO/IEC 19775-1 v4.1; ISO/IEC 19775-1 v4.1 Lighting component; 4.4.3, 4.4.8.2",
+          "clause": "Annexes A, B, C, E, F, H, M; Tables 12.4, 17.6, 18.11, 26.2, 40.2, 41.7, 42.2; 4.4.2.2, 4.4.8.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8; ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10; ISO/IEC 19775-1 17.3.1; ISO/IEC 19775-1 v4.1; ISO/IEC 19775-1 v4.1 Lighting component; 4.4.3, 4.4.8.2",
           "exists": true,
           "extracts": "n/a",
           "field_count": 13,
@@ -6717,6 +6797,7 @@
             ]
           },
           "findings": [
+            "CONF-PROFILE-TABLES",
             "DELTA-LIGHT-CACHE",
             "META-EXTENDED-ATTRIBUTES-WRITE",
             "PROTO-EMPTY-OVERRIDE-WRITE",
@@ -6732,12 +6813,9 @@
             "X3DLightNode",
             "X3DNode"
           ],
-          "level": 1,
+          "level": 3,
           "name": "EnvironmentLight",
           "profiles": [
-            "Interchange",
-            "Interactive",
-            "Immersive",
             "Full"
           ],
           "scenes": [
@@ -6903,8 +6981,10 @@
       ],
       "profiles": [
         "Interchange",
+        "CADInterchange",
         "Interactive",
         "Immersive",
+        "MedicalInterchange",
         "Full"
       ]
     },
@@ -7487,7 +7567,9 @@
           "level": 2,
           "name": "Billboard",
           "profiles": [
+            "CADInterchange",
             "Immersive",
+            "MedicalInterchange",
             "Full"
           ],
           "scenes": [
@@ -7533,7 +7615,9 @@
           "level": 2,
           "name": "Collision",
           "profiles": [
+            "CADInterchange",
             "Immersive",
+            "MedicalInterchange",
             "Full"
           ],
           "scenes": [
@@ -7579,7 +7663,9 @@
           "level": 2,
           "name": "LOD",
           "profiles": [
+            "CADInterchange",
             "Immersive",
+            "MedicalInterchange",
             "Full"
           ],
           "scenes": [
@@ -7640,8 +7726,10 @@
           "name": "NavigationInfo",
           "profiles": [
             "Interchange",
+            "CADInterchange",
             "Interactive",
             "Immersive",
+            "MedicalInterchange",
             "Full"
           ],
           "scenes": [
@@ -7698,6 +7786,8 @@
           "level": 3,
           "name": "OrthoViewpoint",
           "profiles": [
+            "CADInterchange",
+            "MedicalInterchange",
             "Full"
           ],
           "scenes": [
@@ -7799,8 +7889,10 @@
           "name": "Viewpoint",
           "profiles": [
             "Interchange",
+            "CADInterchange",
             "Interactive",
             "Immersive",
+            "MedicalInterchange",
             "Full"
           ],
           "scenes": [
@@ -7844,6 +7936,8 @@
           "level": 3,
           "name": "ViewpointGroup",
           "profiles": [
+            "CADInterchange",
+            "MedicalInterchange",
             "Full"
           ],
           "scenes": [
@@ -7854,8 +7948,10 @@
       ],
       "profiles": [
         "Interchange",
+        "CADInterchange",
         "Interactive",
         "Immersive",
+        "MedicalInterchange",
         "Full"
       ]
     },
@@ -7945,8 +8041,10 @@
           "level": 2,
           "name": "Anchor",
           "profiles": [
+            "CADInterchange",
             "Interactive",
             "Immersive",
+            "MedicalInterchange",
             "Full"
           ],
           "scenes": [
@@ -8022,8 +8120,10 @@
           "level": 2,
           "name": "Inline",
           "profiles": [
+            "CADInterchange",
             "Interactive",
             "Immersive",
+            "MedicalInterchange",
             "Full"
           ],
           "scenes": [
@@ -8178,13 +8278,16 @@
         }
       ],
       "profiles": [
+        "CADInterchange",
         "Interactive",
         "Immersive",
+        "MedicalInterchange",
         "Full"
       ]
     },
     {
       "findings": [
+        "CONF-PROFILE-TABLES",
         "EVT-GEOMETRY-SET-INPUTS",
         "FEED-RENDER-HINTS",
         "PROTO-EMPTY-OVERRIDE-WRITE",
@@ -8385,7 +8488,7 @@
         {
           "behaves": "n/a",
           "behavioral": false,
-          "clause": "40.4; 4.4.2.2, 4.4.8.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8; ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10; 4.4.3, 4.4.8.2; 40.4.5; 10.3.1, 18.4.9",
+          "clause": "Annexes A, B, C, E, F, H, M; Tables 12.4, 17.6, 18.11, 26.2, 40.2, 41.7, 42.2; 40.4; 4.4.2.2, 4.4.8.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8; ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10; 4.4.3, 4.4.8.2; 40.4.5; 10.3.1, 18.4.9",
           "exists": true,
           "extracts": "n/a",
           "field_count": 22,
@@ -8427,6 +8530,7 @@
             ]
           },
           "findings": [
+            "CONF-PROFILE-TABLES",
             "FEED-RENDER-HINTS",
             "META-EXTENDED-ATTRIBUTES-WRITE",
             "PROTO-EMPTY-OVERRIDE-WRITE",
@@ -8443,7 +8547,7 @@
             "X3DNode",
             "X3DShapeNode"
           ],
-          "level": 2,
+          "level": 1,
           "name": "ParticleSystem",
           "profiles": [
             "Full"
@@ -9342,6 +9446,7 @@
           "level": 5,
           "name": "ClipPlane",
           "profiles": [
+            "MedicalInterchange",
             "Full"
           ],
           "scenes": [
@@ -9377,8 +9482,10 @@
           "name": "Color",
           "profiles": [
             "Interchange",
+            "CADInterchange",
             "Interactive",
             "Immersive",
+            "MedicalInterchange",
             "Full"
           ],
           "scenes": [
@@ -9414,8 +9521,10 @@
           "name": "ColorRGBA",
           "profiles": [
             "Interchange",
+            "CADInterchange",
             "Interactive",
             "Immersive",
+            "MedicalInterchange",
             "Full"
           ],
           "scenes": [
@@ -9475,8 +9584,10 @@
           "name": "Coordinate",
           "profiles": [
             "Interchange",
+            "CADInterchange",
             "Interactive",
             "Immersive",
+            "MedicalInterchange",
             "Full"
           ],
           "scenes": [
@@ -9516,8 +9627,10 @@
           "name": "CoordinateDouble",
           "profiles": [
             "Interchange",
+            "CADInterchange",
             "Interactive",
             "Immersive",
+            "MedicalInterchange",
             "Full"
           ],
           "scenes": [
@@ -9556,8 +9669,10 @@
           "name": "IndexedLineSet",
           "profiles": [
             "Interchange",
+            "CADInterchange",
             "Interactive",
             "Immersive",
+            "MedicalInterchange",
             "Full"
           ],
           "scenes": [
@@ -9596,8 +9711,10 @@
           "name": "IndexedTriangleFanSet",
           "profiles": [
             "Interchange",
+            "CADInterchange",
             "Interactive",
             "Immersive",
+            "MedicalInterchange",
             "Full"
           ],
           "scenes": [
@@ -9638,8 +9755,10 @@
           "name": "IndexedTriangleSet",
           "profiles": [
             "Interchange",
+            "CADInterchange",
             "Interactive",
             "Immersive",
+            "MedicalInterchange",
             "Full"
           ],
           "scenes": [
@@ -9678,8 +9797,10 @@
           "name": "IndexedTriangleStripSet",
           "profiles": [
             "Interchange",
+            "CADInterchange",
             "Interactive",
             "Immersive",
+            "MedicalInterchange",
             "Full"
           ],
           "scenes": [
@@ -9719,8 +9840,10 @@
           "name": "LineSet",
           "profiles": [
             "Interchange",
+            "CADInterchange",
             "Interactive",
             "Immersive",
+            "MedicalInterchange",
             "Full"
           ],
           "scenes": [
@@ -9757,8 +9880,10 @@
           "name": "Normal",
           "profiles": [
             "Interchange",
+            "CADInterchange",
             "Interactive",
             "Immersive",
+            "MedicalInterchange",
             "Full"
           ],
           "scenes": [
@@ -9797,8 +9922,10 @@
           "name": "PointSet",
           "profiles": [
             "Interchange",
+            "CADInterchange",
             "Interactive",
             "Immersive",
+            "MedicalInterchange",
             "Full"
           ],
           "scenes": [
@@ -9839,6 +9966,7 @@
           "level": 5,
           "name": "Tangent",
           "profiles": [
+            "MedicalInterchange",
             "Full"
           ],
           "scenes": [
@@ -9876,8 +10004,10 @@
           "name": "TriangleFanSet",
           "profiles": [
             "Interchange",
+            "CADInterchange",
             "Interactive",
             "Immersive",
+            "MedicalInterchange",
             "Full"
           ],
           "scenes": [
@@ -9914,8 +10044,10 @@
           "name": "TriangleSet",
           "profiles": [
             "Interchange",
+            "CADInterchange",
             "Interactive",
             "Immersive",
+            "MedicalInterchange",
             "Full"
           ],
           "scenes": [
@@ -9954,8 +10086,10 @@
           "name": "TriangleStripSet",
           "profiles": [
             "Interchange",
+            "CADInterchange",
             "Interactive",
             "Immersive",
+            "MedicalInterchange",
             "Full"
           ],
           "scenes": [
@@ -9966,8 +10100,10 @@
       ],
       "profiles": [
         "Interchange",
+        "CADInterchange",
         "Interactive",
         "Immersive",
+        "MedicalInterchange",
         "Full"
       ]
     },
@@ -11007,6 +11143,7 @@
           "level": 1,
           "name": "ComposedShader",
           "profiles": [
+            "CADInterchange",
             "Full"
           ],
           "scenes": [
@@ -11053,6 +11190,7 @@
           "level": 1,
           "name": "FloatVertexAttribute",
           "profiles": [
+            "CADInterchange",
             "Full"
           ],
           "scenes": [
@@ -11092,6 +11230,7 @@
           "level": 1,
           "name": "Matrix3VertexAttribute",
           "profiles": [
+            "CADInterchange",
             "Full"
           ],
           "scenes": [
@@ -11130,6 +11269,7 @@
           "level": 1,
           "name": "Matrix4VertexAttribute",
           "profiles": [
+            "CADInterchange",
             "Full"
           ],
           "scenes": [
@@ -11186,6 +11326,7 @@
           "level": 1,
           "name": "PackagedShader",
           "profiles": [
+            "CADInterchange",
             "Full"
           ],
           "scenes": [
@@ -11230,6 +11371,7 @@
           "level": 1,
           "name": "ProgramShader",
           "profiles": [
+            "CADInterchange",
             "Full"
           ],
           "scenes": [
@@ -11281,6 +11423,7 @@
           "level": 1,
           "name": "ShaderPart",
           "profiles": [
+            "CADInterchange",
             "Full"
           ],
           "scenes": [
@@ -11339,6 +11482,7 @@
           "level": 1,
           "name": "ShaderProgram",
           "profiles": [
+            "CADInterchange",
             "Full"
           ],
           "scenes": [
@@ -11348,11 +11492,13 @@
         }
       ],
       "profiles": [
+        "CADInterchange",
         "Full"
       ]
     },
     {
       "findings": [
+        "CONF-PROFILE-TABLES",
         "DELTA-HOST-WRITES",
         "EXTRACT-VISIBILITY-HINT-DELTA",
         "FEED-RENDER-HINTS",
@@ -11379,15 +11525,14 @@
         1,
         2,
         3,
-        4,
-        5
+        4
       ],
       "name": "Shape",
       "nodes": [
         {
           "behaves": "n/a",
           "behavioral": false,
-          "clause": "4.4.2.2, 4.4.8.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8; ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10; 16.2.2, 16.4.12, 16.4.13, 12.4.1, 12.4.2",
+          "clause": "Annexes A, B, C, E, F, H, M; Tables 12.4, 17.6, 18.11, 26.2, 40.2, 41.7, 42.2; 4.4.2.2, 4.4.8.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8; ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10; 16.2.2, 16.4.12, 16.4.13, 12.4.1, 12.4.2",
           "exists": true,
           "extracts": "n/a",
           "field_count": 7,
@@ -11409,6 +11554,7 @@
             ]
           },
           "findings": [
+            "CONF-PROFILE-TABLES",
             "META-EXTENDED-ATTRIBUTES-WRITE",
             "PROTO-EMPTY-OVERRIDE-WRITE",
             "PROTO-INSTANCE-IS-WRITE",
@@ -11420,7 +11566,7 @@
             "X3DAppearanceChildNode",
             "X3DNode"
           ],
-          "level": 5,
+          "level": 4,
           "name": "AcousticProperties",
           "profiles": [
             "Full"
@@ -11472,8 +11618,10 @@
           "name": "Appearance",
           "profiles": [
             "Interchange",
+            "CADInterchange",
             "Interactive",
             "Immersive",
+            "MedicalInterchange",
             "Full"
           ],
           "scenes": [
@@ -11520,6 +11668,8 @@
           "level": 3,
           "name": "FillProperties",
           "profiles": [
+            "CADInterchange",
+            "MedicalInterchange",
             "Full"
           ],
           "scenes": [
@@ -11560,7 +11710,9 @@
           "level": 2,
           "name": "LineProperties",
           "profiles": [
+            "CADInterchange",
             "Immersive",
+            "MedicalInterchange",
             "Full"
           ],
           "scenes": [
@@ -11630,8 +11782,10 @@
           "name": "Material",
           "profiles": [
             "Interchange",
+            "CADInterchange",
             "Interactive",
             "Immersive",
+            "MedicalInterchange",
             "Full"
           ],
           "scenes": [
@@ -11689,7 +11843,9 @@
           "level": 2,
           "name": "PhysicalMaterial",
           "profiles": [
+            "CADInterchange",
             "Immersive",
+            "MedicalInterchange",
             "Full"
           ],
           "scenes": [
@@ -11701,7 +11857,7 @@
         {
           "behaves": "n/a",
           "behavioral": false,
-          "clause": "4.4.2.2, 4.4.8.2; 12.4.6 (LineProperties), 12.4.8 (PointProperties); ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8; ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10",
+          "clause": "Annexes A, B, C, E, F, H, M; Tables 12.4, 17.6, 18.11, 26.2, 40.2, 41.7, 42.2; 4.4.2.2, 4.4.8.2; 12.4.6 (LineProperties), 12.4.8 (PointProperties); ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8; ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10",
           "exists": true,
           "extracts": "n/a",
           "field_count": 5,
@@ -11720,6 +11876,7 @@
             ]
           },
           "findings": [
+            "CONF-PROFILE-TABLES",
             "META-EXTENDED-ATTRIBUTES-WRITE",
             "PROTO-EMPTY-OVERRIDE-WRITE",
             "PROTO-INSTANCE-IS-WRITE",
@@ -11731,9 +11888,11 @@
             "X3DAppearanceChildNode",
             "X3DNode"
           ],
-          "level": 5,
+          "level": 3,
           "name": "PointProperties",
           "profiles": [
+            "CADInterchange",
+            "MedicalInterchange",
             "Full"
           ],
           "scenes": [
@@ -11794,8 +11953,10 @@
           "name": "Shape",
           "profiles": [
             "Interchange",
+            "CADInterchange",
             "Interactive",
             "Immersive",
+            "MedicalInterchange",
             "Full"
           ],
           "scenes": [
@@ -11811,7 +11972,7 @@
         {
           "behaves": "n/a",
           "behavioral": false,
-          "clause": "4.4.2.2, 4.4.8.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8; ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10; 12.4.7",
+          "clause": "Annexes A, B, C, E, F, H, M; Tables 12.4, 17.6, 18.11, 26.2, 40.2, 41.7, 42.2; 4.4.2.2, 4.4.8.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8; ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10; 12.4.7",
           "exists": true,
           "extracts": "n/a",
           "field_count": 14,
@@ -11830,6 +11991,7 @@
             ]
           },
           "findings": [
+            "CONF-PROFILE-TABLES",
             "MAT-TWOSIDED-BACK",
             "META-EXTENDED-ATTRIBUTES-WRITE",
             "PROTO-EMPTY-OVERRIDE-WRITE",
@@ -11842,9 +12004,10 @@
             "X3DMaterialNode",
             "X3DNode"
           ],
-          "level": 4,
+          "level": 3,
           "name": "TwoSidedMaterial",
           "profiles": [
+            "MedicalInterchange",
             "Full"
           ],
           "scenes": [
@@ -11894,8 +12057,10 @@
           "name": "UnlitMaterial",
           "profiles": [
             "Interchange",
+            "CADInterchange",
             "Interactive",
             "Immersive",
+            "MedicalInterchange",
             "Full"
           ],
           "scenes": [
@@ -11909,8 +12074,10 @@
       ],
       "profiles": [
         "Interchange",
+        "CADInterchange",
         "Interactive",
         "Immersive",
+        "MedicalInterchange",
         "Full"
       ]
     },
@@ -13153,6 +13320,7 @@
           "name": "FontStyle",
           "profiles": [
             "Immersive",
+            "MedicalInterchange",
             "Full"
           ],
           "scenes": [
@@ -13222,6 +13390,7 @@
           "name": "Text",
           "profiles": [
             "Immersive",
+            "MedicalInterchange",
             "Full"
           ],
           "scenes": [
@@ -13236,11 +13405,13 @@
       ],
       "profiles": [
         "Immersive",
+        "MedicalInterchange",
         "Full"
       ]
     },
     {
       "findings": [
+        "CONF-PROFILE-TABLES",
         "DELTA-LIGHT-CACHE",
         "FOV-TYPE",
         "PROTO-EMPTY-OVERRIDE-WRITE",
@@ -13251,6 +13422,7 @@
         "UOM-PROJECTOR-TEXTURE"
       ],
       "levels": [
+        1,
         2
       ],
       "name": "TextureProjection",
@@ -13258,7 +13430,7 @@
         {
           "behaves": "n/a",
           "behavioral": false,
-          "clause": "42.4.2; 4.4.2.2, 4.4.8.2; 42.2; 42.3.1; 42.4.1; 42.4.2; 42.3.1; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8; ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10; ISO/IEC 19775-1 17.3.1; 4.4.3, 4.4.8.2",
+          "clause": "Annexes A, B, C, E, F, H, M; Tables 12.4, 17.6, 18.11, 26.2, 40.2, 41.7, 42.2; 42.4.2; 4.4.2.2, 4.4.8.2; 42.2; 42.3.1; 42.4.1; 42.4.2; 42.3.1; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8; ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10; ISO/IEC 19775-1 17.3.1; 4.4.3, 4.4.8.2",
           "exists": true,
           "extracts": "n/a",
           "field_count": 17,
@@ -13299,6 +13471,7 @@
             ]
           },
           "findings": [
+            "CONF-PROFILE-TABLES",
             "DELTA-LIGHT-CACHE",
             "META-EXTENDED-ATTRIBUTES-WRITE",
             "PROTO-EMPTY-OVERRIDE-WRITE",
@@ -13316,7 +13489,7 @@
             "X3DNode",
             "X3DTextureProjectorNode"
           ],
-          "level": 2,
+          "level": 1,
           "name": "TextureProjector",
           "profiles": [
             "Full"
@@ -13417,6 +13590,7 @@
         "AUD-TEX-2",
         "AUD-TEX-3",
         "CLASSIC-SFIMAGE-LEADING-ZERO",
+        "CONF-PROFILE-TABLES",
         "DELTA-PENDING-RESOURCES",
         "ENC-VRML-SFIMAGE",
         "FEED-RENDER-HINTS",
@@ -13499,8 +13673,10 @@
           "name": "ImageTexture",
           "profiles": [
             "Interchange",
+            "CADInterchange",
             "Interactive",
             "Immersive",
+            "MedicalInterchange",
             "Full"
           ],
           "scenes": [
@@ -13511,7 +13687,7 @@
         {
           "behaves": "yes",
           "behavioral": true,
-          "clause": "8.2.4.1, 16.4.2, 18.4.2; 16.4.2, 18.4.2; 4.4.2.2, 4.4.8.2; 23.4.1; 8.2.4.3; 9.3.2, 18.4.1; 18.4.2; 16.4.17; B.6 Table B.4; F.6 Table F.4; 9.2.1; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8; ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10; ISO/IEC 19775-1 v4.1 18.4.1 ImageTexture, 18.4.2 MovieTexture, 33.4.2 ImageTexture3D; 4.4.3, 4.4.8.2; 16.4, 18.4.2; 9.3.2",
+          "clause": "8.2.4.1, 16.4.2, 18.4.2; Annexes A, B, C, E, F, H, M; Tables 12.4, 17.6, 18.11, 26.2, 40.2, 41.7, 42.2; 16.4.2, 18.4.2; 4.4.2.2, 4.4.8.2; 23.4.1; 8.2.4.3; 9.3.2, 18.4.1; 18.4.2; 16.4.17; B.6 Table B.4; F.6 Table F.4; 9.2.1; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8; ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10; ISO/IEC 19775-1 v4.1 18.4.1 ImageTexture, 18.4.2 MovieTexture, 33.4.2 ImageTexture3D; 4.4.3, 4.4.8.2; 16.4, 18.4.2; 9.3.2",
           "exists": true,
           "extracts": "n/a",
           "field_count": 26,
@@ -13541,6 +13717,7 @@
             "AUD-MEDIA-4",
             "AUD-TEX-1",
             "AUD-TIME-3",
+            "CONF-PROFILE-TABLES",
             "META-EXTENDED-ATTRIBUTES-WRITE",
             "MOVIE-AUDIO-GAIN-PITCH",
             "MULTI-INHERIT",
@@ -13567,7 +13744,7 @@
             "X3DTimeDependentNode",
             "X3DUrlObject"
           ],
-          "level": 3,
+          "level": 4,
           "name": "MovieTexture",
           "profiles": [
             "Immersive",
@@ -13581,7 +13758,7 @@
         {
           "behaves": "n/a",
           "behavioral": false,
-          "clause": "4.4.2.2, 4.4.8.2; 24.4.5; 18.4.3; 18.2.4; 18.4.3-18.4.5; 18.4.3; 18.4.4; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8; ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10; ISO/IEC 19775-1 15.4.2, 18.4.6",
+          "clause": "Annexes A, B, C, E, F, H, M; Tables 12.4, 17.6, 18.11, 26.2, 40.2, 41.7, 42.2; 4.4.2.2, 4.4.8.2; 24.4.5; 18.4.3; 18.2.4; 18.4.3-18.4.5; 18.4.3; 18.4.4; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8; ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10; ISO/IEC 19775-1 15.4.2, 18.4.6",
           "exists": true,
           "extracts": "n/a",
           "field_count": 8,
@@ -13608,6 +13785,7 @@
           "findings": [
             "AUD-BG-2",
             "AUD-TEX-2",
+            "CONF-PROFILE-TABLES",
             "DELTA-PENDING-RESOURCES",
             "META-EXTENDED-ATTRIBUTES-WRITE",
             "PROTO-EMPTY-OVERRIDE-WRITE",
@@ -13622,12 +13800,14 @@
             "X3DNode",
             "X3DTextureNode"
           ],
-          "level": 2,
+          "level": 3,
           "name": "MultiTexture",
           "profiles": [
             "Interchange",
+            "CADInterchange",
             "Interactive",
             "Immersive",
+            "MedicalInterchange",
             "Full"
           ],
           "scenes": [
@@ -13668,8 +13848,10 @@
           "name": "MultiTextureCoordinate",
           "profiles": [
             "Interchange",
+            "CADInterchange",
             "Interactive",
             "Immersive",
+            "MedicalInterchange",
             "Full"
           ],
           "scenes": [
@@ -13707,8 +13889,10 @@
           "name": "MultiTextureTransform",
           "profiles": [
             "Interchange",
+            "CADInterchange",
             "Interactive",
             "Immersive",
+            "MedicalInterchange",
             "Full"
           ],
           "scenes": [
@@ -13761,8 +13945,10 @@
           "name": "PixelTexture",
           "profiles": [
             "Interchange",
+            "CADInterchange",
             "Interactive",
             "Immersive",
+            "MedicalInterchange",
             "Full"
           ],
           "scenes": [
@@ -13878,8 +14064,10 @@
           "name": "TextureCoordinate",
           "profiles": [
             "Interchange",
+            "CADInterchange",
             "Interactive",
             "Immersive",
+            "MedicalInterchange",
             "Full"
           ],
           "scenes": [
@@ -13927,8 +14115,10 @@
           "name": "TextureCoordinateGenerator",
           "profiles": [
             "Interchange",
+            "CADInterchange",
             "Interactive",
             "Immersive",
+            "MedicalInterchange",
             "Full"
           ],
           "scenes": [
@@ -13986,8 +14176,10 @@
           "name": "TextureProperties",
           "profiles": [
             "Interchange",
+            "CADInterchange",
             "Interactive",
             "Immersive",
+            "MedicalInterchange",
             "Full"
           ],
           "scenes": [
@@ -14038,8 +14230,10 @@
           "name": "TextureTransform",
           "profiles": [
             "Interchange",
+            "CADInterchange",
             "Interactive",
             "Immersive",
+            "MedicalInterchange",
             "Full"
           ],
           "scenes": [
@@ -14051,8 +14245,10 @@
       ],
       "profiles": [
         "Interchange",
+        "CADInterchange",
         "Interactive",
         "Immersive",
+        "MedicalInterchange",
         "Full"
       ]
     },
@@ -14115,6 +14311,7 @@
           "level": 1,
           "name": "ComposedTexture3D",
           "profiles": [
+            "MedicalInterchange",
             "Full"
           ],
           "scenes": [
@@ -14176,6 +14373,7 @@
           "level": 2,
           "name": "ImageTexture3D",
           "profiles": [
+            "MedicalInterchange",
             "Full"
           ],
           "scenes": [
@@ -14224,6 +14422,7 @@
           "level": 1,
           "name": "PixelTexture3D",
           "profiles": [
+            "MedicalInterchange",
             "Full"
           ],
           "scenes": [
@@ -14266,6 +14465,7 @@
           "level": 1,
           "name": "TextureCoordinate3D",
           "profiles": [
+            "MedicalInterchange",
             "Full"
           ],
           "scenes": [
@@ -14307,6 +14507,7 @@
           "level": 1,
           "name": "TextureCoordinate4D",
           "profiles": [
+            "MedicalInterchange",
             "Full"
           ],
           "scenes": [
@@ -14358,6 +14559,7 @@
           "level": 1,
           "name": "TextureTransform3D",
           "profiles": [
+            "MedicalInterchange",
             "Full"
           ],
           "scenes": [
@@ -14398,6 +14600,7 @@
           "level": 1,
           "name": "TextureTransformMatrix3D",
           "profiles": [
+            "MedicalInterchange",
             "Full"
           ],
           "scenes": [
@@ -14407,6 +14610,7 @@
         }
       ],
       "profiles": [
+        "MedicalInterchange",
         "Full"
       ]
     },
@@ -14570,6 +14774,7 @@
             "Interchange",
             "Interactive",
             "Immersive",
+            "MedicalInterchange",
             "Full"
           ],
           "scenes": [
@@ -14592,11 +14797,13 @@
         "Interchange",
         "Interactive",
         "Immersive",
+        "MedicalInterchange",
         "Full"
       ]
     },
     {
       "findings": [
+        "CONF-PROFILE-TABLES",
         "FEED-RENDER-HINTS",
         "PROTO-EMPTY-OVERRIDE-WRITE",
         "PROTO-INSTANCE-IS-WRITE",
@@ -14649,6 +14856,7 @@
           "level": 3,
           "name": "BlendedVolumeStyle",
           "profiles": [
+            "MedicalInterchange",
             "Full"
           ],
           "scenes": [
@@ -14693,6 +14901,7 @@
           "level": 2,
           "name": "BoundaryEnhancementVolumeStyle",
           "profiles": [
+            "MedicalInterchange",
             "Full"
           ],
           "scenes": [
@@ -14737,6 +14946,7 @@
           "level": 3,
           "name": "CartoonVolumeStyle",
           "profiles": [
+            "MedicalInterchange",
             "Full"
           ],
           "scenes": [
@@ -14747,7 +14957,7 @@
         {
           "behaves": "n/a",
           "behavioral": false,
-          "clause": "41.4.1-41.4.13; 4.4.2.2, 4.4.8.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8; ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10",
+          "clause": "Annexes A, B, C, E, F, H, M; Tables 12.4, 17.6, 18.11, 26.2, 40.2, 41.7, 42.2; 41.4.1-41.4.13; 4.4.2.2, 4.4.8.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8; ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10",
           "exists": true,
           "extracts": "n/a",
           "field_count": 3,
@@ -14760,6 +14970,7 @@
             ]
           },
           "findings": [
+            "CONF-PROFILE-TABLES",
             "META-EXTENDED-ATTRIBUTES-WRITE",
             "PROTO-EMPTY-OVERRIDE-WRITE",
             "PROTO-INSTANCE-IS-WRITE",
@@ -14772,9 +14983,10 @@
             "X3DNode",
             "X3DVolumeRenderStyleNode"
           ],
-          "level": 3,
+          "level": 2,
           "name": "ComposedVolumeStyle",
           "profiles": [
+            "MedicalInterchange",
             "Full"
           ],
           "scenes": [
@@ -14817,6 +15029,7 @@
           "level": 2,
           "name": "EdgeEnhancementVolumeStyle",
           "profiles": [
+            "MedicalInterchange",
             "Full"
           ],
           "scenes": [
@@ -14876,6 +15089,7 @@
           "level": 2,
           "name": "IsoSurfaceVolumeData",
           "profiles": [
+            "MedicalInterchange",
             "Full"
           ],
           "scenes": [
@@ -14911,6 +15125,7 @@
           "level": 1,
           "name": "OpacityMapVolumeStyle",
           "profiles": [
+            "MedicalInterchange",
             "Full"
           ],
           "scenes": [
@@ -14953,6 +15168,7 @@
           "level": 2,
           "name": "ProjectionVolumeStyle",
           "profiles": [
+            "MedicalInterchange",
             "Full"
           ],
           "scenes": [
@@ -15007,6 +15223,7 @@
           "level": 2,
           "name": "SegmentedVolumeData",
           "profiles": [
+            "MedicalInterchange",
             "Full"
           ],
           "scenes": [
@@ -15051,6 +15268,7 @@
           "level": 3,
           "name": "ShadedVolumeStyle",
           "profiles": [
+            "MedicalInterchange",
             "Full"
           ],
           "scenes": [
@@ -15095,6 +15313,7 @@
           "level": 2,
           "name": "SilhouetteEnhancementVolumeStyle",
           "profiles": [
+            "MedicalInterchange",
             "Full"
           ],
           "scenes": [
@@ -15136,6 +15355,7 @@
           "level": 2,
           "name": "ToneMappedVolumeStyle",
           "profiles": [
+            "MedicalInterchange",
             "Full"
           ],
           "scenes": [
@@ -15188,6 +15408,7 @@
           "level": 1,
           "name": "VolumeData",
           "profiles": [
+            "MedicalInterchange",
             "Full"
           ],
           "scenes": [
@@ -15199,6 +15420,7 @@
         }
       ],
       "profiles": [
+        "MedicalInterchange",
         "Full"
       ]
     }
@@ -15778,6 +16000,28 @@
       "severity": "major",
       "status": "fixed",
       "summary": "Every audio source is built: OscillatorSource, AudioClip, BufferAudioSource, StreamAudioSource and MicrophoneSource."
+    },
+    {
+      "clause": "Annexes A, B, C, E, F, H, M; Tables 12.4, 17.6, 18.11, 26.2, 40.2, 41.7, 42.2",
+      "id": "CONF-PROFILE-TABLES",
+      "kind": "uom",
+      "nodes": [
+        "AcousticProperties",
+        "PointProperties",
+        "TwoSidedMaterial",
+        "EnvironmentLight",
+        "MultiTexture",
+        "MovieTexture",
+        "HAnimMotion",
+        "HAnimPose",
+        "ParticleSystem",
+        "ComposedVolumeStyle",
+        "TextureProjector"
+      ],
+      "note": "Every profile is the annex table in docs/conformance/profiles.yaml (Full adds the 4.1 Text 2 and GaussianSplats 1); node levels use the COMPONENT_LEVELS overlay in errata.py. Tests test_profile_tables_generated.py, test_errata.py, validate_test, browser_services_test.",
+      "severity": "minor",
+      "status": "fixed",
+      "summary": "Profile tables and node levels came from the UOM: Full was the highest node level per component (Shape 5; HAnim, Lighting, ParticleSystems, Sound, Time, VolumeRendering one low), Core, CADInterchange and MedicalInterchange were inferred from UOM prose, and 11 UOM node levels differ from the support-level tables. The bindings now follow the standard's tables."
     },
     {
       "clause": "9.3.2, 16.4.2",
@@ -21971,10 +22215,10 @@
     ]
   },
   "summary": {
-    "closed_count": 478,
+    "closed_count": 479,
     "component_count": 37,
     "deferred_count": 0,
-    "finding_count": 480,
+    "finding_count": 481,
     "inert_behavioral_nodes": [],
     "open_by_severity": {
       "major": 1,

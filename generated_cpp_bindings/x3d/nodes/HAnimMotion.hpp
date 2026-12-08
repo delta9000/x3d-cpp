@@ -61,7 +61,7 @@ public:
 
   static std::string componentName() { return "HAnim"; }
 
-  static int componentLevel() { return 2; }
+  static int componentLevel() { return 3; }
 
   /**
    * SFString; access: inputOutput. Borrows the stored value.

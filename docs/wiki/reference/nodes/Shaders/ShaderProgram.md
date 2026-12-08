@@ -15,7 +15,7 @@ ShaderProgram can contain field declarations and a CDATA section of plain-text s
 |---|---|
 | Component | [Shaders](index.md), level 1 |
 | Since | X3D 3.1 |
-| Profiles | Full |
+| Profiles | CADInterchange, Full |
 | Specification | [ShaderProgram](https://www.web3d.org/specifications/X3Dv4Draft/ISO-IEC19775-1v4.1-CD/Part01/components/shaders.html#ShaderProgram) (4.1 draft) |
 | Inherits | X3DNode, X3DUrlObject, X3DProgrammableShaderObject |
 | containerField | `programs` |

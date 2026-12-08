@@ -45,7 +45,7 @@ public:
 
   static std::string componentName() { return "TextureProjection"; }
 
-  static int componentLevel() { return 2; }
+  static int componentLevel() { return 1; }
 
   /**
    * SFFloat; access: inputOutput. Borrows the stored value.

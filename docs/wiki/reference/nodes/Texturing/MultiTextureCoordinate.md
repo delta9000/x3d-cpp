@@ -15,7 +15,7 @@ MultiTextureCoordinate contains multiple TextureCoordinate or TextureCoordinateG
 |---|---|
 | Component | [Texturing](index.md), level 2 |
 | Since | X3D 3.0 |
-| Profiles | Interchange, Interactive, Immersive, Full |
+| Profiles | Interchange, CADInterchange, Interactive, Immersive, MedicalInterchange, Full |
 | Specification | [MultiTextureCoordinate](https://www.web3d.org/specifications/X3Dv4Draft/ISO-IEC19775-1v4.1-CD/Part01/components/texturing.html#MultiTextureCoordinate) (4.1 draft) |
 | Inherits | X3DTextureCoordinateNode |
 | containerField | `texCoord` |

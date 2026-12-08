@@ -13,7 +13,7 @@ An HAnimMotion node supports discrete frame-by-frame playback for HAnim motion d
 
 | Property | Value |
 |---|---|
-| Component | [HAnim](index.md), level 2 |
+| Component | [HAnim](index.md), level 3 (the UOM says 2, see [errata](../../errata.md#component-levels)) |
 | Since | X3D 4.0 |
 | Profiles | Full |
 | Specification | [HAnimMotion](https://www.web3d.org/specifications/X3Dv4Draft/ISO-IEC19775-1v4.1-CD/Part01/components/hanim.html#HAnimMotion) (4.1 draft) |
@@ -55,7 +55,7 @@ In scenes counts the scenes that read or send the field. Notes name the errata a
 
 No open or deferred findings.
 
-??? note "Fixed and closed findings (10)"
+??? note "Fixed and closed findings (11)"
 
     - **NATIVE-CALLBACK-RETIREMENT** [critical/fixed] (4.4.3 (execution-context integration lifetime)): Native runtime callbacks retained by nodes are revoked before their activation or behavior state is destroyed.
     - **HAN-3** [major/fixed] (26.3.4): HAnimMotion plays frame-major channels through the event context.
@@ -65,6 +65,7 @@ No open or deferred findings.
     - **PROTO-INSTANCE-IS-WRITE** [major/fixed] (ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8): All four writers retain IS mappings on nested prototype instances.
     - **ROUTE-IO-ALIAS** [major/fixed] (4.4.2.2, 4.4.8.2): Document ROUTEs using set\_zzz / zzz\_changed aliases of an inputOutput field were rejected.
     - **ROUTE-LOST-ON-REMOVAL** [major/fixed] (4.4.3, 4.4.8.2): A node removed from the scene graph lost its ROUTEs, so reinserting it later did not reconnect them.
+    - **CONF-PROFILE-TABLES** [minor/fixed · uom] (Annexes A, B, C, E, F, H, M; Tables 12.4, 17.6, 18.11, 26.2, 40.2, 41.7, 42.2): Profile tables and node levels came from the UOM: Full was the highest node level per component (Shape 5; HAnim, Lighting, ParticleSystems, Sound, Time, VolumeRendering one low), Core, CADInterchange and MedicalInterchange were inferred from UOM prose, and 11 UOM node levels differ from the support-level tables. The bindings now follow the standard's tables.
     - **HAN-AUDIT-4** [minor/fixed] (26.3.2; ISO/IEC 19774-2 6.4): A Motion assigned to HAnimHumanoid.motions after load never played.
     - **META-EXTENDED-ATTRIBUTES-WRITE** [minor/fixed] (ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2): JSON writer retains dir, lang, scheme, and http-equiv metadata attributes.
 

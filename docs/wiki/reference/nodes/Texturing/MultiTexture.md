@@ -13,9 +13,9 @@ MultiTexture applies several individual textures to a single geometry node, enab
 
 | Property | Value |
 |---|---|
-| Component | [Texturing](index.md), level 2 |
+| Component | [Texturing](index.md), level 3 (the UOM says 2, see [errata](../../errata.md#component-levels)) |
 | Since | X3D 3.0 |
-| Profiles | Interchange, Interactive, Immersive, Full |
+| Profiles | Interchange, CADInterchange, Interactive, Immersive, MedicalInterchange, Full |
 | Specification | [MultiTexture](https://www.web3d.org/specifications/X3Dv4Draft/ISO-IEC19775-1v4.1-CD/Part01/components/texturing.html#MultiTexture) (4.1 draft) |
 | Inherits | X3DTextureNode |
 | containerField | `texture` |
@@ -43,7 +43,7 @@ In scenes counts the scenes that read or send the field. Notes name the errata a
 
 No open or deferred findings.
 
-??? note "Fixed and closed findings (9)"
+??? note "Fixed and closed findings (10)"
 
     - **AUD-TEX-2** [major/closed] (18.4.3): MultiTexture mode/source/function/color/alpha never reach the descriptor, so stages cannot be blended as authored.
     - **DELTA-PENDING-RESOURCES** [major/fixed] (ISO/IEC 19775-1 15.4.2, 18.4.6): Pending textures and glyphs retry on later ticks and publish incremental completion.
@@ -52,6 +52,7 @@ No open or deferred findings.
     - **REQ-MULTITEXTURE** [major/fixed] (18.2.4; 18.4.3-18.4.5): Both reference hosts combine MultiTexture stages with their modes, source/function controls and independent stage coordinates.
     - **ROUTE-IO-ALIAS** [major/fixed] (4.4.2.2, 4.4.8.2): Document ROUTEs using set\_zzz / zzz\_changed aliases of an inputOutput field were rejected.
     - **AUD-BG-2** [minor/closed] (24.4.5): A MultiTexture panorama face is dropped from BackgroundDesc.
+    - **CONF-PROFILE-TABLES** [minor/fixed · uom] (Annexes A, B, C, E, F, H, M; Tables 12.4, 17.6, 18.11, 26.2, 40.2, 41.7, 42.2): Profile tables and node levels came from the UOM: Full was the highest node level per component (Shape 5; HAnim, Lighting, ParticleSystems, Sound, Time, VolumeRendering one low), Core, CADInterchange and MedicalInterchange were inferred from UOM prose, and 11 UOM node levels differ from the support-level tables. The bindings now follow the standard's tables.
     - **META-EXTENDED-ATTRIBUTES-WRITE** [minor/fixed] (ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2): JSON writer retains dir, lang, scheme, and http-equiv metadata attributes.
     - **REQ-MULTITEXTURE-2** [minor/fixed] (18.4.3; 18.4.4): The OpenGL PoC now combines eight MultiTexture stages over eight UV sets, and every stage and material texture slot samples its own UV set or coordinate generator, as cpu\_raster does.
 

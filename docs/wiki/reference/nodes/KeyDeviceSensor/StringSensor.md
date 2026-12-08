@@ -15,7 +15,7 @@ StringSensor generates events as the user enters strings on the keyboard.
 |---|---|
 | Component | [KeyDeviceSensor](index.md), level 2 |
 | Since | X3D 3.0 |
-| Profiles | Immersive, Full |
+| Profiles | Interactive, Immersive, Full |
 | Specification | [StringSensor](https://www.web3d.org/specifications/X3Dv4Draft/ISO-IEC19775-1v4.1-CD/Part01/components/keyDeviceSensor.html#StringSensor) (4.1 draft) |
 | Inherits | X3DKeyDeviceSensorNode |
 | containerField | `children` |

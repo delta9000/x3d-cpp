@@ -32,7 +32,7 @@ side of these calls, and their limits, are in
 | `loadURL(url, parameter)`, `replaceWorld(nodes)` | See [World requests](#world-requests) |
 | `currentScene` | See [currentScene](#currentscene) |
 | `supportedProfiles`, `getSupportedProfiles()`, `getProfile(name)` | Profile objects (`name`, `components`; `title` and `providerURL` empty) for the seven X3D profiles; `getProfile` throws for another name |
-| `supportedComponents`, `getSupportedComponents()`, `getComponent(name[, level])` | Component objects (`name`, `level`; `title` and `providerURL` empty) at the highest level the Full profile includes; `getComponent` throws for an unknown name or a higher level |
+| `supportedComponents`, `getSupportedComponents()`, `getComponent(name[, level])` | Component objects (`name`, `level`; `title` and `providerURL` empty) at the level the Full profile includes ([profile tables](subsystems/validation.md#profile-tables)); `getComponent` throws for an unknown name or a higher level |
 
 `url` and `parameter` take an MFString or a single string. Not provided:
 `importDocument`, which takes a W3C DOM `Document` this runtime has no binding

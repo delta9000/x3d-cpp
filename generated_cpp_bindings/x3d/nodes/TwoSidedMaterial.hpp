@@ -70,7 +70,7 @@ public:
 
   static std::string componentName() { return "Shape"; }
 
-  static int componentLevel() { return 4; }
+  static int componentLevel() { return 3; }
 
   /**
    * SFFloat; access: inputOutput. Borrows the stored value.

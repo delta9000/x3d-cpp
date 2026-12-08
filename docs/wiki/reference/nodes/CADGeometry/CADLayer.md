@@ -15,7 +15,7 @@ CADLayer nodes define a hierarchy that shows layer structure for a Computer-Aide
 |---|---|
 | Component | [CADGeometry](index.md), level 2 |
 | Since | X3D 3.1 |
-| Profiles | Full |
+| Profiles | CADInterchange, Full |
 | Specification | [CADLayer](https://www.web3d.org/specifications/X3Dv4Draft/ISO-IEC19775-1v4.1-CD/Part01/components/CADGeometry.html#CADLayer) (4.1 draft) |
 | Inherits | X3DGroupingNode |
 | containerField | `children` |

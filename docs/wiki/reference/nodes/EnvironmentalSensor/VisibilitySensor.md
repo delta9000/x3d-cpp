@@ -15,7 +15,7 @@ VisibilitySensor detects when user can see a specific object or region as they n
 |---|---|
 | Component | [EnvironmentalSensor](index.md), level 2 |
 | Since | X3D 3.0 |
-| Profiles | Immersive, Full |
+| Profiles | Interactive, Immersive, Full |
 | Specification | [VisibilitySensor](https://www.web3d.org/specifications/X3Dv4Draft/ISO-IEC19775-1v4.1-CD/Part01/components/environmentalSensor.html#VisibilitySensor) (4.1 draft) |
 | Inherits | X3DEnvironmentalSensorNode |
 | containerField | `children` |

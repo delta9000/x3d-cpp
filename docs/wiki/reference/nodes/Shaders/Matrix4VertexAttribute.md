@@ -15,7 +15,7 @@ Matrix4VertexAttribute defines a set of per-vertex 4x4 matrix attributes.
 |---|---|
 | Component | [Shaders](index.md), level 1 |
 | Since | X3D 3.1 |
-| Profiles | Full |
+| Profiles | CADInterchange, Full |
 | Specification | [Matrix4VertexAttribute](https://www.web3d.org/specifications/X3Dv4Draft/ISO-IEC19775-1v4.1-CD/Part01/components/shaders.html#Matrix4VertexAttribute) (4.1 draft) |
 | Inherits | X3DVertexAttributeNode |
 | containerField | `attrib` |

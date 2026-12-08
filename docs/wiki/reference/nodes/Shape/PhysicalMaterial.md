@@ -15,7 +15,7 @@ PhysicalMaterial specifies Physically Based Rendering (PBR) properties for assoc
 |---|---|
 | Component | [Shape](index.md), level 2 |
 | Since | X3D 4.0 |
-| Profiles | Immersive, Full |
+| Profiles | CADInterchange, Immersive, MedicalInterchange, Full |
 | Specification | [PhysicalMaterial](https://www.web3d.org/specifications/X3Dv4Draft/ISO-IEC19775-1v4.1-CD/Part01/components/shape.html#PhysicalMaterial) (4.1 draft) |
 | Inherits | X3DOneSidedMaterialNode |
 | containerField | `material` |

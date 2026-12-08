@@ -15,7 +15,7 @@ EdgeEnhancementVolumeStyle specifies edge enhancement for the volume rendering s
 |---|---|
 | Component | [VolumeRendering](index.md), level 2 |
 | Since | X3D 3.3 |
-| Profiles | Full |
+| Profiles | MedicalInterchange, Full |
 | Specification | [EdgeEnhancementVolumeStyle](https://www.web3d.org/specifications/X3Dv4Draft/ISO-IEC19775-1v4.1-CD/Part01/components/volume.html#EdgeEnhancementVolumeStyle) (4.1 draft) |
 | Inherits | X3DComposableVolumeRenderStyleNode |
 | containerField | `renderStyle` |
