@@ -268,6 +268,7 @@ Transform of their own.
 | `navigation.py` | LodLevels: LOD `level_changed` for viewer poses in a moved, turned and scaled Transform, with fewer or more levels than ranges. FlyNavigation: travel by `nav-move` and `nav-key` under a NavigationInfo's type list and speed, from a Viewpoint in a moved, turned and scaled Transform, read from a ProximitySensor around the world. CollisionEvents: Collision `isActive` and `collideTime` as FLY carries the avatar into a box ahead, with the avatar colliding at load, nested, disabled and proxy Collision nodes, a box outside any Collision in the way, and a box it passes beside | §22.4.1, §23.3.1, §23.4.2, §23.4.3, §23.4.4 |
 | `core.py` | MetadataBoolean, MetadataDouble, MetadataFloat, MetadataInteger: `value` in a MetadataSet on a WorldInfo, set directly and by a ROUTE | §4.4.2.2, §7.2.4.3 |
 | `geospatial.py` | GeoPositionInterpolator in GD (either axis order, longitudes in -180..180 or 0..360), UTM (either order, both hemispheres), GC and WM frames, on all 23 ellipsoids, with and without a GeoOrigin in another frame: `geovalue_changed` and `value_changed` | §19.2.2, §19.3.1, §25.2.2 to §25.2.5, §25.3.6, §25.3.7 |
+| `grouping.py` | SwitchChoice: which of three children a Switch traverses, seen through a TouchSensor on each child's box as the pointer visits one box at a time, as `whichChoice` changes between choices, -1 and values past the last child; a BooleanToggle under one child shows events still flow | §4.4.2.2, §10.4.3, §20.4.4 |
 
 ### Readings
 
@@ -366,6 +367,7 @@ Transform of their own.
 | CollisionEvents | Whether an avatar resting against geometry still collides, and so when `isActive` FALSE comes (open); where the blocked avatar stops; contact within 0.15 of a step of the threshold; glancing contact at a box's edge; WALK; line and point geometry |
 | Metadata | MetadataString and MetadataSet values; `name` and `reference` |
 | GeoPositionInterpolator | `value_changed` under `rotateYUp` (open: the heading about +Y is not given); elevations above the WGS84 geoid; key values across the antimeridian or a UTM zone edge; points more than 2.5 degrees from the zone's central meridian; a UNIT statement for angles; `geoSystem` strings the clause does not list |
+| SwitchChoice | A choice changed while the pointer rests on a box (whether isOver follows before the pointer moves is not stated); nested Switch nodes; a child USEd twice; `addChildren` and `removeChildren` |
 
 ## Limits
 

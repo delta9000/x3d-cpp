@@ -57,6 +57,10 @@ versioning is [SemVer](https://semver.org) with the 0.x caveats in
   (§23.4.4). The CollisionEvents model flies the avatar into a box and checks
   Collision `isActive` and `collideTime`, with nested, disabled and proxy
   Collision nodes and a plain box in the way (§23.4.2).
+- **Switch spec model.** `tests/spec_models/grouping.py` checks which child a
+  Switch traverses through a TouchSensor on each child's box, for every
+  `whichChoice` from -1 to past the last child, and that events still flow
+  under a child that is not chosen (§10.4.3).
 - **Spec models for the NURBS interpolators.** `tests/spec_models/nurbs.py`
   models NurbsPositionInterpolator, NurbsOrientationInterpolator and
   NurbsSurfaceInterpolator from §27.2.3, §27.4.5, §27.4.7 and §27.4.9:

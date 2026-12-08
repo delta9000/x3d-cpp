@@ -17,6 +17,7 @@ from tests.spec_models import (
     envsensors,
     event_utilities,
     geospatial,
+    grouping,
     interpolation,
     keys,
     navigation,
@@ -939,3 +940,19 @@ def test_collision_contact_tick_and_scaled_radius_23_4_2() -> None:
     p = m.predict(m.sends)
     assert [k for k, outs in p.events.items() for o in outs
             if o.field == "C.collideTime" and o.presence == fw.MUST] == [0]
+
+
+def test_switch_traverses_only_its_choice_10_4_3() -> None:
+    m = instance(grouping.SwitchChoice)
+    m.choice, m.offset = 1, (0.0, 0.0, 0.0)
+    at = {j: m.ray((grouping.SPACING * j, 0.0, 10.0)) for j in range(3)}
+    empty = m.ray(grouping.EMPTY)
+    sends = [fw.act(2, at[1]), fw.act(3, empty), fw.Send(3, "S.whichChoice", "SFInt32", "3"),
+             fw.act(4, at[1]), fw.act(5, empty), fw.Send(5, "B.set_boolean", "SFBool", "true")]
+    p = m.predict(sends)
+    over = {(k, o.field): o.want.values for k, outs in p.events.items() for o in outs
+            if o.field.endswith("isOver") and o.presence == fw.MUST}
+    # Over the chosen box, then off it; whichChoice 3 is past the last child.
+    assert over == {(2, "T1.isOver"): (True,), (3, "T1.isOver"): (False,)}
+    assert [o.want.values for o in p.events[3] if o.field == "S.whichChoice"] == [(3,)]
+    assert [o.want.values for o in p.events[5] if o.field == "B.toggle"] == [(True,)]
