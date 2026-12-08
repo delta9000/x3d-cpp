@@ -17,6 +17,7 @@ objectType, matchCriterion and enabled; other picking geometry and sensors.
 from __future__ import annotations
 
 import itertools
+import math
 import random
 
 from . import x3dmath as xm
@@ -24,6 +25,7 @@ from .framework import ANY, MAY, OPEN, Model, Prediction, Rule, Send, encode, ex
 from .pointing import compose, direction, invert, point, transform, transform_attrs
 
 MARGIN = 1e-3
+OBJECT_LABELS = ("TERRAIN", "WATER", "WALL")
 
 
 def segment_box(p0, p1, center, half):
@@ -272,4 +274,652 @@ def same_values(a, b, unordered: bool) -> bool:
     return all(max(abs(x - y) for x, y in zip(u, v)) < 1e-6 for u, v in zip(a, b))
 
 
-MODELS = [LinePickSensor]
+def match_object_type(sensor_types: tuple[str, ...], target_types: tuple[str, ...],
+                      criterion: str) -> bool:
+    """Whether a pick sensor's objectType/matchCriterion matches a target's objectType (38.3.1, 38.3.2)."""
+    s_set, t_set = set(sensor_types), set(target_types)
+    if "NONE" in s_set or "NONE" in t_set:
+        return False
+    if "ALL" in s_set or "ALL" in t_set:
+        return True
+    if criterion == "MATCH_EVERY":
+        return bool(s_set) and s_set <= t_set
+    if criterion == "MATCH_ONLY_ONE":
+        return len(s_set & t_set) == 1
+    return bool(s_set & t_set)
+
+
+def draw_object_filter(rng: random.Random) -> tuple[tuple[str, ...], tuple[str, ...], str]:
+    """Random (sensor_objectType, target_objectType, matchCriterion)."""
+    criterion = rng.choice(["MATCH_ANY", "MATCH_EVERY", "MATCH_ONLY_ONE"])
+    choices = [
+        ("ALL",),
+        ("NONE",),
+        ("ALL", "NONE"),
+        ("TERRAIN",),
+        ("WATER",),
+        ("TERRAIN", "WATER"),
+        ("WALL",),
+    ]
+    return rng.choice(choices), rng.choice(choices), criterion
+
+
+def box_sdf(p, half) -> float:
+    """Exact signed distance from point p to axis-aligned box [-h, h] at origin."""
+    qx = abs(p[0]) - half[0]
+    qy = abs(p[1]) - half[1]
+    qz = abs(p[2]) - half[2]
+    outside = math.sqrt(max(qx, 0.0) ** 2 + max(qy, 0.0) ** 2 + max(qz, 0.0) ** 2)
+    inside = min(max(qx, qy, qz), 0.0)
+    return outside + inside
+
+
+def cylinder_sdf(p, radius: float, height: float) -> float:
+    """Exact signed distance from point p to Y-aligned solid cylinder at origin."""
+    dx = math.hypot(p[0], p[2]) - radius
+    dy = abs(p[1]) - height * 0.5
+    return math.hypot(max(dx, 0.0), max(dy, 0.0)) + min(max(dx, dy), 0.0)
+
+
+def cone_sdf(p, radius: float, height: float) -> float:
+    """Exact signed distance from point p to Y-aligned solid cone at origin."""
+    rho = math.hypot(p[0], p[2])
+    y = p[1] + height * 0.5
+    # Slant edge from apex (0, height) to rim (radius, 0).
+    ex, ey = radius, -height
+    vx, vy = rho, y - height
+    t = min(1.0, max(0.0, (vx * ex + vy * ey) / (ex * ex + ey * ey)))
+    d_slant = math.hypot(vx - t * ex, vy - t * ey)
+    d_base = math.hypot(max(rho - radius, 0.0), y)
+    dist = min(d_slant, d_base)
+    inside = 0.0 <= y <= height and rho <= radius * (1.0 - y / height)
+    return -dist if inside else dist
+
+
+class PointPickSensor(Model):
+    node = "PointPickSensor"
+    root = "Group"
+    parts = {"S": "PointPickSensor", "T1": "Transform", "T2": "Transform", "T3": "Transform",
+             "PG": "PickableGroup", "Pts": "Coordinate"}
+    outputs = {"S.isActive": "SFBool", "S.pickedPoint": "MFVec3f"}
+    covers = ("S.pickingGeometry", "S.pickTarget", "S.sortOrder", "S.intersectionType",
+              "S.enabled", "S.objectType", "S.matchCriterion", "S.isActive", "S.pickedPoint",
+              "PG.pickable", "PG.objectType")
+    rules = {
+        "next-frame": Rule(
+            "38.2.2", "What a frame sets up is reported at the start of the next frame; the scene "
+            "as read is reported at the first frame.", "reading"),
+        "active": Rule(
+            "38.3.2", "isActive is TRUE while at least one point lies inside a matching target, "
+            "and FALSE otherwise."),
+        "disabled": Rule(
+            "38.2.2", "When enabled is FALSE the sensor is not evaluated and reports inactive."),
+        "point": Rule(
+            "38.4.3", "Each point inside a matching target is returned in pickedPoint in the "
+            "sensor's coordinate system (38.2.3); a point inside multiple targets is reported once.",
+            "reading"),
+        "any-closest": Rule(
+            "38.4.3", "CLOSEST means ANY for PointPickSensor and reports all picked points of "
+            "any one matching target."),
+        "all-sorted": Rule(
+            "38.4.3", "ALL_SORTED means ALL for PointPickSensor and reports all picked points."),
+        "pickable-group": Rule(
+            "38.4.2", "PickableGroup.pickable FALSE prevents its children from being picked."),
+        "object-type": Rule(
+            "38.3.1", "objectType and matchCriterion filter PickableGroup targets; ALL matches "
+            "any non-NONE objectType regardless of matchCriterion.", "reading"),
+        "clear": Rule(
+            "38.4.3", "When nothing is picked pickedPoint holds no values.", "reading"),
+        "send-change": Rule(
+            "38.4.3", "The clause does not say when pickedPoint is sent; a changed result is "
+            "sent, and repeating an unchanged one is not compared.", "open"),
+        "undecided": Rule(
+            "38.4.3", "A point within 0.1% of a target box face is not compared.", "open"),
+    }
+
+    def configure(self, rng: random.Random) -> None:
+        self.n = 3
+        self.half = [tuple(xm.f32(rng.uniform(0.5, 1.5)) for _ in range(3)) for _ in range(self.n)]
+        self.pos = [tuple(xm.f32(rng.uniform(-2.5, 2.5)) for _ in range(3)) for _ in range(self.n)]
+        self.frame_t = tuple(xm.f32(rng.uniform(-1.5, 1.5)) for _ in range(3))
+        axis = xm.normalize(tuple(rng.uniform(-1, 1) for _ in range(3)))
+        self.frame_r = (*axis, xm.f32(rng.uniform(-3, 3)))
+        s = rng.choice([1.0, 0.5, 2.0])
+        self.frame_s = (s, s, s)
+        self.sort = rng.choice(["ANY", "CLOSEST", "ALL", "ALL_SORTED"])
+        self.itype = rng.choice(["GEOMETRY", "BOUNDS"])
+        self.enabled = rng.random() < 0.85
+        self.sensor_obj, self.pg_obj, self.criterion = draw_object_filter(rng)
+        self.pg_pickable = rng.random() < 0.75
+        self.points = self.draw_points(rng)
+        for k in range(1, self.clock.ticks):
+            pick = rng.random()
+            if pick < 0.08:
+                i = rng.randrange(self.n)
+                self.sends.append(Send(k, f"T{i + 1}.set_translation", "SFVec3f",
+                                       tuple(xm.f32(rng.uniform(-2.5, 2.5)) for _ in range(3))))
+            elif pick < 0.14:
+                self.sends.append(Send(k, "Pts.set_point", "MFVec3f", self.draw_points(rng)))
+            elif pick < 0.18:
+                self.sends.append(Send(k, "S.set_enabled", "SFBool", rng.random() < 0.7))
+            elif pick < 0.22:
+                self.sends.append(Send(k, "PG.set_pickable", "SFBool", rng.random() < 0.7))
+
+    def frame(self):
+        return transform(self.frame_t, self.frame_r, self.frame_s)
+
+    def draw_points(self, rng: random.Random):
+        to_local = invert(self.frame())
+        out = []
+        for _ in range(rng.randint(1, 3)):
+            if rng.random() < 0.7:
+                c = self.pos[rng.randrange(self.n)]
+                w = tuple(c[i] + rng.uniform(-1.2, 1.2) for i in range(3))
+            else:
+                w = tuple(rng.uniform(-3.0, 3.0) for _ in range(3))
+            out.append(tuple(xm.f32(x) for x in point(to_local, w)))
+        return out
+
+    def xml(self, name: str) -> str:
+        t12 = "".join(
+            f'<Transform DEF="{name}_T{i + 1}" translation="{encode("SFVec3f", self.pos[i])}">'
+            f'<Shape><Box size="{encode("SFVec3f", tuple(2 * h for h in self.half[i]))}"/>'
+            f'</Shape></Transform>' for i in range(2))
+        pg = (f'<PickableGroup DEF="{name}_PG" pickable="{encode("SFBool", self.pg_pickable)}" '
+              f'objectType=\'{encode("MFString", self.pg_obj)}\'>'
+              f'<Transform DEF="{name}_T3" translation="{encode("SFVec3f", self.pos[2])}">'
+              f'<Shape><Box size="{encode("SFVec3f", tuple(2 * h for h in self.half[2]))}"/>'
+              f'</Shape></Transform></PickableGroup>')
+        uses = (f'<Transform USE="{name}_T1" containerField="pickTarget"/> '
+                f'<Transform USE="{name}_T2" containerField="pickTarget"/> '
+                f'<PickableGroup USE="{name}_PG" containerField="pickTarget"/>')
+        frame = transform_attrs(self.frame_t, self.frame_r, self.frame_s)
+        return (f'<Group DEF="{name}">{t12}{pg}<Transform {frame}>'
+                f'<PointPickSensor DEF="{name}_S" enabled="{encode("SFBool", self.enabled)}" '
+                f'intersectionType="{self.itype}" sortOrder="{self.sort}" '
+                f'matchCriterion="{self.criterion}" '
+                f'objectType=\'{encode("MFString", self.sensor_obj)}\'>'
+                f'<PointSet containerField="pickingGeometry">'
+                f'<Coordinate DEF="{name}_Pts" point="{encode("MFVec3f", self.points)}"/>'
+                f'</PointSet>{uses}</PointPickSensor></Transform></Group>')
+
+    def hits(self, points, pos, pg_pickable):
+        """Per matching target, its list of hitting local points, or None if undecided."""
+        frame = self.frame()
+        t12_match = match_object_type(self.sensor_obj, ("ALL",), self.criterion)
+        t3_match = pg_pickable and match_object_type(self.sensor_obj, self.pg_obj, self.criterion)
+        targets = []
+        if t12_match:
+            targets.append((pos[0], self.half[0]))
+            targets.append((pos[1], self.half[1]))
+        if t3_match:
+            targets.append((pos[2], self.half[2]))
+        out = []
+        for c, h in targets:
+            box_hits = []
+            for p_local in points:
+                pw = point(frame, p_local)
+                if all(abs(pw[i] - c[i]) < h[i] * (1.0 - MARGIN) for i in range(3)):
+                    box_hits.append(p_local)
+                elif all(abs(pw[i] - c[i]) <= h[i] * (1.0 + MARGIN) for i in range(3)):
+                    return None
+            if box_hits:
+                out.append(box_hits)
+        return out
+
+    @staticmethod
+    def apply(s, points, pos, enabled, pg_pickable):
+        if s is None:
+            return points, pos, enabled, pg_pickable
+        if s.field == "Pts.set_point":
+            return list(s.value), pos, enabled, pg_pickable
+        if s.field == "S.set_enabled":
+            return points, pos, bool(s.value), pg_pickable
+        if s.field == "PG.set_pickable":
+            return points, pos, enabled, bool(s.value)
+        pos = list(pos)
+        pos[int(s.field[1]) - 1] = s.value
+        return points, pos, enabled, pg_pickable
+
+    def predict(self, sends: list[Send]) -> Prediction:
+        p = Prediction()
+        points, pos, enabled, pg_pick = list(self.points), list(self.pos), self.enabled, self.pg_pickable
+        by_tick = {s.tick: s for s in sends}
+        p.initial["S.isActive"] = (exact(False), "active")
+        active = False
+        last: tuple = ()
+        unknown = False
+        for k in range(self.clock.ticks):
+            if not enabled:
+                if unknown or active:
+                    p.emit(k, "S.isActive", exact(False), "disabled", MAY if unknown else "must")
+                active = False
+                points, pos, enabled, pg_pick = self.apply(by_tick.get(k), points, pos, enabled, pg_pick)
+                continue
+            found = self.hits(points, pos, pg_pick)
+            if found is None:
+                unknown = True
+                for name in self.outputs:
+                    p.emit(k, name, ANY, "undecided", OPEN)
+                points, pos, enabled, pg_pick = self.apply(by_tick.get(k), points, pos, enabled, pg_pick)
+                continue
+            now_active = bool(found)
+            if unknown:
+                p.emit(k, "S.isActive", exact(now_active), "active", MAY)
+            elif now_active != active:
+                p.note("next-frame")
+                p.emit(k, "S.isActive", exact(now_active), "active")
+            active = now_active
+            if found:
+                if not pg_pick or not match_object_type(self.sensor_obj, self.pg_obj, self.criterion):
+                    p.note("pickable-group" if not pg_pick else "object-type")
+                if self.sort in ("ANY", "CLOSEST"):
+                    p.note("any-closest")
+                    options = []
+                    for box_pts in found:
+                        for perm in itertools.permutations(box_pts):
+                            options.append(list(perm))
+                    want = one_of(*options, atol=2e-4)
+                    pts_tuple = tuple(found[0]) if len(found) == 1 else ()
+                    changed = len(found) == 1 and not same_values(pts_tuple, last, True)
+                    presence = "must" if (changed and not unknown) else MAY
+                    p.emit(k, "S.pickedPoint", want, "point", presence)
+                    last = pts_tuple if len(found) == 1 else ()
+                    unknown = len(found) > 1
+                else:
+                    p.note("all-sorted")
+                    # Deduplicate points inside multiple overlapping targets while preserving order.
+                    dedup = []
+                    for box_pts in found:
+                        for pt in box_pts:
+                            if pt not in dedup:
+                                dedup.append(pt)
+                    if len(dedup) > 1 and len(dedup) <= 4:
+                        perms = list(itertools.permutations(dedup))
+                        want = one_of(*[list(perm) for perm in perms], atol=2e-4)
+                    else:
+                        want = exact(dedup, atol=2e-4)
+                    pts_tuple = tuple(dedup)
+                    changed = not same_values(pts_tuple, last, True)
+                    p.emit(k, "S.pickedPoint", want, "point", "must" if changed and not unknown else MAY)
+                    last = pts_tuple
+                    unknown = False
+            else:
+                changed = bool(last)
+                if unknown:
+                    p.emit(k, "S.pickedPoint", exact([]), "clear", MAY)
+                elif changed:
+                    p.emit(k, "S.pickedPoint", exact([]), "clear")
+                else:
+                    p.emit(k, "S.pickedPoint", exact([]), "send-change", MAY)
+                last = ()
+                unknown = False
+            points, pos, enabled, pg_pick = self.apply(by_tick.get(k), points, pos, enabled, pg_pick)
+        return p
+
+
+class PrimitivePickSensor(Model):
+    node = "PrimitivePickSensor"
+    root = "Group"
+    parts = {"S": "PrimitivePickSensor", "T1": "Transform", "T2": "Transform", "PG": "PickableGroup"}
+    outputs = {"S.isActive": "SFBool"}
+    covers = ("S.pickingGeometry", "S.pickTarget", "S.intersectionType", "S.enabled",
+              "S.objectType", "S.matchCriterion", "S.isActive", "PG.pickable", "PG.objectType")
+    rules = {
+        "next-frame": Rule(
+            "38.2.2", "What a frame sets up is reported at the start of the next frame; the scene "
+            "as read is reported at the first frame.", "reading"),
+        "active": Rule(
+            "38.3.2", "isActive is TRUE while the primitive intersects a matching target sphere, "
+            "and FALSE otherwise."),
+        "disabled": Rule(
+            "38.2.2", "When enabled is FALSE the sensor is not evaluated and reports inactive."),
+        "box": Rule("38.4.4", "A Box pickingGeometry picks targets intersecting its box volume."),
+        "sphere": Rule("38.4.4", "A Sphere pickingGeometry picks targets intersecting its sphere."),
+        "cylinder": Rule("38.4.4", "A Cylinder pickingGeometry picks targets intersecting its cylinder."),
+        "cone": Rule("38.4.4", "A Cone pickingGeometry picks targets intersecting its cone."),
+        "caps-ignored": Rule(
+            "38.4.4", "Boolean visibility fields (top, bottom, side) on a Cylinder or Cone are "
+            "ignored when picking."),
+        "pickable-group": Rule(
+            "38.4.2", "PickableGroup.pickable FALSE prevents its children from being picked."),
+        "object-type": Rule(
+            "38.3.1", "objectType and matchCriterion filter PickableGroup targets; ALL matches "
+            "any non-NONE objectType regardless of matchCriterion.", "reading"),
+        "undecided": Rule(
+            "38.4.4", "A target sphere within 8% of its radius of touching the primitive is not "
+            "compared.", "open"),
+    }
+
+    def configure(self, rng: random.Random) -> None:
+        self.prim = rng.choice(["Box", "Sphere", "Cylinder", "Cone"])
+        self.prim_size = tuple(xm.f32(rng.uniform(0.8, 2.0)) for _ in range(3))
+        self.prim_r = xm.f32(rng.uniform(0.5, 1.3))
+        self.prim_h = xm.f32(rng.uniform(1.0, 2.5))
+        self.hide_parts = rng.random() < 0.6
+        self.target_r = [xm.f32(rng.uniform(0.4, 0.9)) for _ in range(2)]
+        self.pos = [tuple(xm.f32(rng.uniform(-2.5, 2.5)) for _ in range(3)) for _ in range(2)]
+        self.frame_t = tuple(xm.f32(rng.uniform(-1.0, 1.0)) for _ in range(3))
+        axis = xm.normalize(tuple(rng.uniform(-1, 1) for _ in range(3)))
+        self.frame_r = (*axis, xm.f32(rng.uniform(-3, 3)))
+        s = rng.choice([1.0, 0.5, 2.0])
+        self.frame_s = (s, s, s)
+        self.enabled = rng.random() < 0.85
+        self.sensor_obj, self.pg_obj, self.criterion = draw_object_filter(rng)
+        self.pg_pickable = rng.random() < 0.75
+        for k in range(1, self.clock.ticks):
+            pick = rng.random()
+            if pick < 0.10:
+                i = rng.randrange(2)
+                self.sends.append(Send(k, f"T{i + 1}.set_translation", "SFVec3f",
+                                       tuple(xm.f32(rng.uniform(-2.5, 2.5)) for _ in range(3))))
+            elif pick < 0.15:
+                self.sends.append(Send(k, "S.set_enabled", "SFBool", rng.random() < 0.7))
+            elif pick < 0.20:
+                self.sends.append(Send(k, "PG.set_pickable", "SFBool", rng.random() < 0.7))
+
+    def frame(self):
+        return transform(self.frame_t, self.frame_r, self.frame_s)
+
+    def prim_xml(self) -> str:
+        if self.prim == "Box":
+            return f'<Box containerField="pickingGeometry" size="{encode("SFVec3f", self.prim_size)}"/>'
+        if self.prim == "Sphere":
+            return f'<Sphere containerField="pickingGeometry" radius="{encode("SFFloat", self.prim_r)}"/>'
+        if self.prim == "Cylinder":
+            caps = ' top="false" bottom="false" side="false"' if self.hide_parts else ""
+            return (f'<Cylinder containerField="pickingGeometry" '
+                    f'radius="{encode("SFFloat", self.prim_r)}" '
+                    f'height="{encode("SFFloat", self.prim_h)}"{caps}/>')
+        caps = ' bottom="false" side="false"' if self.hide_parts else ""
+        return (f'<Cone containerField="pickingGeometry" '
+                f'bottomRadius="{encode("SFFloat", self.prim_r)}" '
+                f'height="{encode("SFFloat", self.prim_h)}"{caps}/>')
+
+    def xml(self, name: str) -> str:
+        t1 = (f'<Transform DEF="{name}_T1" translation="{encode("SFVec3f", self.pos[0])}">'
+              f'<Shape><Sphere radius="{encode("SFFloat", self.target_r[0])}"/></Shape></Transform>')
+        pg = (f'<PickableGroup DEF="{name}_PG" pickable="{encode("SFBool", self.pg_pickable)}" '
+              f'objectType=\'{encode("MFString", self.pg_obj)}\'>'
+              f'<Transform DEF="{name}_T2" translation="{encode("SFVec3f", self.pos[1])}">'
+              f'<Shape><Sphere radius="{encode("SFFloat", self.target_r[1])}"/></Shape></Transform>'
+              f'</PickableGroup>')
+        uses = (f'<Transform USE="{name}_T1" containerField="pickTarget"/> '
+                f'<PickableGroup USE="{name}_PG" containerField="pickTarget"/>')
+        frame = transform_attrs(self.frame_t, self.frame_r, self.frame_s)
+        return (f'<Group DEF="{name}">{t1}{pg}<Transform {frame}>'
+                f'<PrimitivePickSensor DEF="{name}_S" enabled="{encode("SFBool", self.enabled)}" '
+                f'intersectionType="GEOMETRY" matchCriterion="{self.criterion}" '
+                f'objectType=\'{encode("MFString", self.sensor_obj)}\'>'
+                f'{self.prim_xml()}{uses}</PrimitivePickSensor></Transform></Group>')
+
+    def sdf(self, p_local) -> float:
+        if self.prim == "Box":
+            return box_sdf(p_local, tuple(s * 0.5 for s in self.prim_size))
+        if self.prim == "Sphere":
+            return math.sqrt(sum(c * c for c in p_local)) - self.prim_r
+        if self.prim == "Cylinder":
+            return cylinder_sdf(p_local, self.prim_r, self.prim_h)
+        return cone_sdf(p_local, self.prim_r, self.prim_h)
+
+    def hits(self, pos, pg_pickable):
+        """True/False, or None if a target sphere is too close to the primitive boundary."""
+        to_local = invert(self.frame())
+        scale = self.frame_s[0]
+        checks = []
+        if match_object_type(self.sensor_obj, ("ALL",), self.criterion):
+            checks.append((pos[0], self.target_r[0]))
+        if pg_pickable and match_object_type(self.sensor_obj, self.pg_obj, self.criterion):
+            checks.append((pos[1], self.target_r[1]))
+        any_hit = False
+        for c_world, r_world in checks:
+            cl = point(to_local, c_world)
+            rl = r_world / scale
+            d = self.sdf(cl)
+            tol = 0.08 * rl
+            if d < rl - tol:
+                any_hit = True
+            elif d <= rl + tol:
+                return None
+        return any_hit
+
+    @staticmethod
+    def apply(s, pos, enabled, pg_pickable):
+        if s is None:
+            return pos, enabled, pg_pickable
+        if s.field == "S.set_enabled":
+            return pos, bool(s.value), pg_pickable
+        if s.field == "PG.set_pickable":
+            return pos, enabled, bool(s.value)
+        pos = list(pos)
+        pos[int(s.field[1]) - 1] = s.value
+        return pos, enabled, pg_pickable
+
+    def predict(self, sends: list[Send]) -> Prediction:
+        p = Prediction()
+        pos, enabled, pg_pick = list(self.pos), self.enabled, self.pg_pickable
+        by_tick = {s.tick: s for s in sends}
+        p.initial["S.isActive"] = (exact(False), "active")
+        active = False
+        unknown = False
+        prim_rule = self.prim.lower()
+        for k in range(self.clock.ticks):
+            if not enabled:
+                if unknown or active:
+                    p.emit(k, "S.isActive", exact(False), "disabled", MAY if unknown else "must")
+                active = False
+                unknown = False
+                pos, enabled, pg_pick = self.apply(by_tick.get(k), pos, enabled, pg_pick)
+                continue
+            found = self.hits(pos, pg_pick)
+            if found is None:
+                unknown = True
+                p.emit(k, "S.isActive", ANY, "undecided", OPEN)
+                pos, enabled, pg_pick = self.apply(by_tick.get(k), pos, enabled, pg_pick)
+                continue
+            if unknown or found != active:
+                if not unknown:
+                    p.note("next-frame")
+                p.note(prim_rule)
+                if self.prim in ("Cylinder", "Cone") and self.hide_parts:
+                    p.note("caps-ignored")
+                if not pg_pick:
+                    p.note("pickable-group")
+                if self.sensor_obj != ("ALL",) or self.pg_obj != ("ALL",):
+                    p.note("object-type")
+                p.emit(k, "S.isActive", exact(found), "active", MAY if unknown else "must")
+            active = found
+            unknown = False
+            pos, enabled, pg_pick = self.apply(by_tick.get(k), pos, enabled, pg_pick)
+        return p
+
+
+class VolumePickSensor(Model):
+    node = "VolumePickSensor"
+    root = "Group"
+    parts = {"S": "VolumePickSensor", "T1": "Transform", "T2": "Transform", "PG": "PickableGroup"}
+    outputs = {"S.isActive": "SFBool"}
+    covers = ("S.pickingGeometry", "S.pickTarget", "S.intersectionType", "S.enabled",
+              "S.objectType", "S.matchCriterion", "S.isActive", "PG.pickable", "PG.objectType")
+    rules = {
+        "next-frame": Rule(
+            "38.2.2", "What a frame sets up is reported at the start of the next frame; the scene "
+            "as read is reported at the first frame.", "reading"),
+        "active": Rule(
+            "38.3.2", "isActive is TRUE while any vertex of a matching target lies inside the "
+            "convex hull volume, and FALSE otherwise."),
+        "disabled": Rule(
+            "38.2.2", "When enabled is FALSE the sensor is not evaluated and reports inactive."),
+        "volume": Rule(
+            "38.4.5", "A VolumePickSensor picks if any vertex of the target geometry intersects "
+            "the convex hull of the pickingGeometry's enclosing planes."),
+        "pickable-group": Rule(
+            "38.4.2", "PickableGroup.pickable FALSE prevents its children from being picked."),
+        "object-type": Rule(
+            "38.3.1", "objectType and matchCriterion filter PickableGroup targets; ALL matches "
+            "any non-NONE objectType regardless of matchCriterion.", "reading"),
+        "undecided": Rule(
+            "38.4.5", "A target vertex near a hull plane or a bounding overlap without a vertex "
+            "inside is not compared.", "open"),
+    }
+
+    def configure(self, rng: random.Random) -> None:
+        self.shape = rng.choice(["box", "octahedron"])
+        self.vol_half = tuple(xm.f32(rng.uniform(0.8, 1.6)) for _ in range(3))
+        self.target_half = [tuple(xm.f32(rng.uniform(0.3, 0.7)) for _ in range(3)) for _ in range(2)]
+        self.pos = [tuple(xm.f32(rng.uniform(-2.5, 2.5)) for _ in range(3)) for _ in range(2)]
+        self.frame_t = tuple(xm.f32(rng.uniform(-1.0, 1.0)) for _ in range(3))
+        axis = xm.normalize(tuple(rng.uniform(-1, 1) for _ in range(3)))
+        self.frame_r = (*axis, xm.f32(rng.uniform(-3, 3)))
+        s = rng.choice([1.0, 0.5, 2.0])
+        self.frame_s = (s, s, s)
+        self.enabled = rng.random() < 0.85
+        self.sensor_obj, self.pg_obj, self.criterion = draw_object_filter(rng)
+        self.pg_pickable = rng.random() < 0.75
+        for k in range(1, self.clock.ticks):
+            pick = rng.random()
+            if pick < 0.10:
+                i = rng.randrange(2)
+                self.sends.append(Send(k, f"T{i + 1}.set_translation", "SFVec3f",
+                                       tuple(xm.f32(rng.uniform(-2.5, 2.5)) for _ in range(3))))
+            elif pick < 0.15:
+                self.sends.append(Send(k, "S.set_enabled", "SFBool", rng.random() < 0.7))
+            elif pick < 0.20:
+                self.sends.append(Send(k, "PG.set_pickable", "SFBool", rng.random() < 0.7))
+
+    def frame(self):
+        return transform(self.frame_t, self.frame_r, self.frame_s)
+
+    def hull_xml(self) -> str:
+        hx, hy, hz = self.vol_half
+        if self.shape == "box":
+            pts = [(-hx, -hy, -hz), (hx, -hy, -hz), (hx, hy, -hz), (-hx, hy, -hz),
+                   (-hx, -hy, hz), (hx, -hy, hz), (hx, hy, hz), (-hx, hy, hz)]
+            idx = "0 3 2 1 -1 4 5 6 7 -1 0 1 5 4 -1 2 3 7 6 -1 0 4 7 3 -1 1 2 6 5"
+        else:
+            pts = [(hx, 0, 0), (-hx, 0, 0), (0, hy, 0), (0, -hy, 0), (0, 0, hz), (0, 0, -hz)]
+            idx = "0 2 4 -1 2 1 4 -1 1 3 4 -1 3 0 4 -1 2 0 5 -1 1 2 5 -1 3 1 5 -1 0 3 5"
+        return (f'<IndexedFaceSet containerField="pickingGeometry" coordIndex="{idx}">'
+                f'<Coordinate point="{encode("MFVec3f", pts)}"/></IndexedFaceSet>')
+
+    def xml(self, name: str) -> str:
+        t1 = (f'<Transform DEF="{name}_T1" translation="{encode("SFVec3f", self.pos[0])}">'
+              f'<Shape><Box size="{encode("SFVec3f", tuple(2 * h for h in self.target_half[0]))}"/>'
+              f'</Shape></Transform>')
+        pg = (f'<PickableGroup DEF="{name}_PG" pickable="{encode("SFBool", self.pg_pickable)}" '
+              f'objectType=\'{encode("MFString", self.pg_obj)}\'>'
+              f'<Transform DEF="{name}_T2" translation="{encode("SFVec3f", self.pos[1])}">'
+              f'<Shape><Box size="{encode("SFVec3f", tuple(2 * h for h in self.target_half[1]))}"/>'
+              f'</Shape></Transform></PickableGroup>')
+        uses = (f'<Transform USE="{name}_T1" containerField="pickTarget"/> '
+                f'<PickableGroup USE="{name}_PG" containerField="pickTarget"/>')
+        frame = transform_attrs(self.frame_t, self.frame_r, self.frame_s)
+        return (f'<Group DEF="{name}">{t1}{pg}<Transform {frame}>'
+                f'<VolumePickSensor DEF="{name}_S" enabled="{encode("SFBool", self.enabled)}" '
+                f'intersectionType="GEOMETRY" matchCriterion="{self.criterion}" '
+                f'objectType=\'{encode("MFString", self.sensor_obj)}\'>'
+                f'{self.hull_xml()}{uses}</VolumePickSensor></Transform></Group>')
+
+    def planes(self):
+        hx, hy, hz = self.vol_half
+        if self.shape == "box":
+            return [((1, 0, 0), hx), ((-1, 0, 0), hx), ((0, 1, 0), hy),
+                    ((0, -1, 0), hy), ((0, 0, 1), hz), ((0, 0, -1), hz)]
+        out = []
+        for sx in (-1.0, 1.0):
+            for sy in (-1.0, 1.0):
+                for sz in (-1.0, 1.0):
+                    n = xm.normalize((sx / hx, sy / hy, sz / hz))
+                    d = n[0] * sx * hx
+                    out.append((n, d))
+        return out
+
+    def hits(self, pos, pg_pickable):
+        to_local = invert(self.frame())
+        planes = self.planes()
+        checks = []
+        if match_object_type(self.sensor_obj, ("ALL",), self.criterion):
+            checks.append((pos[0], self.target_half[0]))
+        if pg_pickable and match_object_type(self.sensor_obj, self.pg_obj, self.criterion):
+            checks.append((pos[1], self.target_half[1]))
+        any_hit = False
+        for c_world, half in checks:
+            hx, hy, hz = half
+            verts = [
+                point(to_local, (c_world[0] + sx * hx, c_world[1] + sy * hy, c_world[2] + sz * hz))
+                for sx in (-1.0, 1.0) for sy in (-1.0, 1.0) for sz in (-1.0, 1.0)
+            ]
+            # Check each vertex against all hull planes.
+            verts_ambiguous = False
+            box_hit = False
+            for v in verts:
+                dists = [xm.dot(n, v) - d for n, d in planes]
+                if all(dist < -MARGIN for dist in dists):
+                    box_hit = True
+                    break
+                if all(dist <= MARGIN for dist in dists):
+                    verts_ambiguous = True
+            if box_hit:
+                any_hit = True
+                continue
+            if verts_ambiguous:
+                return None
+            # All 8 vertices are strictly outside; ensure AABB separation so no edge pokes through.
+            separated = any(
+                max(v[i] for v in verts) < -self.vol_half[i] - MARGIN
+                or min(v[i] for v in verts) > self.vol_half[i] + MARGIN
+                for i in range(3)
+            )
+            if not separated:
+                return None
+        return any_hit
+
+    @staticmethod
+    def apply(s, pos, enabled, pg_pickable):
+        if s is None:
+            return pos, enabled, pg_pickable
+        if s.field == "S.set_enabled":
+            return pos, bool(s.value), pg_pickable
+        if s.field == "PG.set_pickable":
+            return pos, enabled, bool(s.value)
+        pos = list(pos)
+        pos[int(s.field[1]) - 1] = s.value
+        return pos, enabled, pg_pickable
+
+    def predict(self, sends: list[Send]) -> Prediction:
+        p = Prediction()
+        pos, enabled, pg_pick = list(self.pos), self.enabled, self.pg_pickable
+        by_tick = {s.tick: s for s in sends}
+        p.initial["S.isActive"] = (exact(False), "active")
+        active = False
+        unknown = False
+        for k in range(self.clock.ticks):
+            if not enabled:
+                if unknown or active:
+                    p.emit(k, "S.isActive", exact(False), "disabled", MAY if unknown else "must")
+                active = False
+                unknown = False
+                pos, enabled, pg_pick = self.apply(by_tick.get(k), pos, enabled, pg_pick)
+                continue
+            found = self.hits(pos, pg_pick)
+            if found is None:
+                unknown = True
+                p.emit(k, "S.isActive", ANY, "undecided", OPEN)
+                pos, enabled, pg_pick = self.apply(by_tick.get(k), pos, enabled, pg_pick)
+                continue
+            if unknown or found != active:
+                if not unknown:
+                    p.note("next-frame")
+                p.note("volume")
+                if not pg_pick:
+                    p.note("pickable-group")
+                if self.sensor_obj != ("ALL",) or self.pg_obj != ("ALL",):
+                    p.note("object-type")
+                p.emit(k, "S.isActive", exact(found), "active", MAY if unknown else "must")
+            active = found
+            unknown = False
+            pos, enabled, pg_pick = self.apply(by_tick.get(k), pos, enabled, pg_pick)
+        return p
+
+
+MODELS = [LinePickSensor, PointPickSensor, PrimitivePickSensor, VolumePickSensor]

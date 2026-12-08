@@ -1171,6 +1171,7 @@ def test_loadsensor_reports_all_loaded_or_one_failed_9_4_3() -> None:
     assert late["S0.isLoaded"][0].values == (True,)
 
 
+<<<<<<< HEAD
 def test_orientation_coordinate_and_texcoord_followers_39() -> None:
     from tests.spec_models import followers
 
@@ -1209,3 +1210,54 @@ def test_orientation_coordinate_and_texcoord_followers_39() -> None:
     got_td = [o.want.values[0] for o in p_td.events[t_mid] if o.field == "value_changed"][0]
     for g, e in zip(got_td, [(1.0, 0.0), (1.0, 2.0)]):
         assert g == pytest.approx(e, abs=1e-6)
+
+
+def test_pick_object_type_and_geometry_38() -> None:
+    from tests.spec_models import picking
+
+    assert not picking.match_object_type(("ALL", "NONE"), ("TERRAIN",), "MATCH_ANY")
+    assert picking.match_object_type(("TERRAIN", "WATER"), ("ALL",), "MATCH_ONLY_ONE")
+    assert picking.match_object_type(("TERRAIN", "WATER"), ("TERRAIN",), "MATCH_ANY")
+    assert not picking.match_object_type(("TERRAIN", "WATER"), ("TERRAIN",), "MATCH_EVERY")
+    assert picking.match_object_type(("TERRAIN", "WATER"), ("TERRAIN", "WATER", "WALL"), "MATCH_EVERY")
+    assert not picking.match_object_type(("TERRAIN", "WATER"), ("TERRAIN", "WATER"), "MATCH_ONLY_ONE")
+    assert picking.match_object_type(("TERRAIN", "WATER"), ("WATER",), "MATCH_ONLY_ONE")
+
+    assert picking.box_sdf((0.0, 0.0, 0.0), (1.0, 2.0, 3.0)) == pytest.approx(-1.0)
+    assert picking.box_sdf((4.0, 0.0, 0.0), (1.0, 2.0, 3.0)) == pytest.approx(3.0)
+    assert picking.cylinder_sdf((0.0, 0.0, 0.0), 2.0, 2.0) == pytest.approx(-1.0)
+    assert picking.cone_sdf((0.0, 0.0, 0.0), 3.0, 4.0) < 0.0
+    assert picking.cone_sdf((0.0, 3.0, 0.0), 3.0, 4.0) == pytest.approx(1.0)
+
+    # PointPickSensor: point at (0, 0, 0) in sensor at (1, 0, 0) hits Box at (1, 0, 0),
+    # and reports (0, 0, 0) in sensor-local space.
+    pt = instance(picking.PointPickSensor)
+    pt.frame_t, pt.frame_r, pt.frame_s = (1.0, 0.0, 0.0), (0.0, 0.0, 1.0, 0.0), (1.0, 1.0, 1.0)
+    pt.pos = [(1.0, 0.0, 0.0), (10.0, 0.0, 0.0), (20.0, 0.0, 0.0)]
+    pt.half = [(1.0, 1.0, 1.0)] * 3
+    pt.points = [(0.0, 0.0, 0.0)]
+    pt.enabled, pt.pg_pickable = True, True
+    pt.sensor_obj, pt.pg_obj, pt.criterion = ("ALL",), ("ALL",), "MATCH_ANY"
+    assert pt.hits(pt.points, pt.pos, True) == [[(0.0, 0.0, 0.0)]]
+    # PickableGroup.pickable FALSE blocks T3.
+    pt.pos = [(10.0, 0.0, 0.0), (10.0, 0.0, 0.0), (1.0, 0.0, 0.0)]
+    assert pt.hits(pt.points, pt.pos, False) == []
+
+    # PrimitivePickSensor: Cone with apex at (0, 1, 0) and base at (0, -1, 0), r=1.
+    prim = instance(picking.PrimitivePickSensor)
+    prim.prim, prim.prim_r, prim.prim_h = "Cone", 1.0, 2.0
+    prim.frame_t, prim.frame_r, prim.frame_s = (0.0, 0.0, 0.0), (0.0, 0.0, 1.0, 0.0), (1.0, 1.0, 1.0)
+    prim.target_r = [0.5, 0.5]
+    prim.sensor_obj, prim.pg_obj, prim.criterion = ("ALL",), ("ALL",), "MATCH_ANY"
+    assert prim.hits([(0.0, 1.2, 0.0), (10.0, 0.0, 0.0)], True) is True
+    assert prim.hits([(0.0, 2.0, 0.0), (10.0, 0.0, 0.0)], True) is False
+
+    # VolumePickSensor: octahedron |x|+|y|+|z| <= 1, target box half=0.25.
+    vol = instance(picking.VolumePickSensor)
+    vol.shape, vol.vol_half = "octahedron", (1.0, 1.0, 1.0)
+    vol.frame_t, vol.frame_r, vol.frame_s = (0.0, 0.0, 0.0), (0.0, 0.0, 1.0, 0.0), (1.0, 1.0, 1.0)
+    vol.target_half = [(0.25, 0.25, 0.25), (0.25, 0.25, 0.25)]
+    vol.sensor_obj, vol.pg_obj, vol.criterion = ("ALL",), ("ALL",), "MATCH_ANY"
+    assert vol.hits([(0.0, 0.0, 0.0), (10.0, 0.0, 0.0)], True) is True
+    assert vol.hits([(3.0, 0.0, 0.0), (10.0, 0.0, 0.0)], True) is False
+>>>>>>> origin/main

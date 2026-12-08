@@ -16,6 +16,11 @@ versioning is [SemVer](https://semver.org) with the 0.x caveats in
   `2 * acos(|dot|)` returned a nonzero angle for equal rotations (`1 - eps`),
   causing `OrientationDamper` and `OrientationChaser` to activate on equal
   initial values and `OrientationDamper` to fail to deactivate on convergence.
+- **Pick sensor spec models.** `tests/spec_models/picking.py` adds
+  `PointPickSensor`, `PrimitivePickSensor` (`Box`, `Sphere`, `Cylinder` and
+  `Cone`, including ignored cap/side flags), and `VolumePickSensor` (convex
+  box and octahedron hulls) with `PickableGroup.pickable`, `objectType`,
+  `matchCriterion`, `enabled`, and `sortOrder`. Recorded `PICK-MODEL-READINGS`.
 - **Requirements register.** `docs/conformance/requirements.json` counts the
   700 sentences of ISO/IEC 19775-1:2023 that say "shall", per clause, by hash
   and without the text. `scripts/requirements_register.py report` shows the

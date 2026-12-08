@@ -6041,6 +6041,22 @@
     (scripts/scene_relations.py), once they compared event deliveries. Test: text_extract_test.cpp
     TextSystem sends outputs in scene order.
 
+- id: PICK-MODEL-READINGS
+  nodes: [PointPickSensor, PrimitivePickSensor, VolumePickSensor, PickableGroup]
+  component: Picking
+  clause: "38.3.2, 38.4.3"
+  severity: low
+  status: closed
+  kind: interpretation
+  fields: [PickableGroup.objectType, PointPickSensor.objectType, PointPickSensor.matchCriterion, PointPickSensor.pickedPoint]
+  summary: "Readings the PointPickSensor, PrimitivePickSensor and VolumePickSensor models state where clause 38 leaves objectType ALL or overlapping PointPickSensor targets open."
+  note: >-
+    When either the pick sensor or a PickableGroup has "ALL" in objectType (and neither has
+    "NONE"), the sensor matches that target regardless of matchCriterion (including
+    MATCH_ONLY_ONE). On PointPickSensor under sortOrder ALL or ALL_SORTED, a picking point inside
+    multiple overlapping targets is reported once in pickedPoint. Pixel/behaviour readings
+    object-type and point (tests/spec_models/picking.py).
+
 - id: FOL-ORIENTATION-DIST-ZERO
   nodes: [OrientationDamper, OrientationChaser]
   interfaces: [X3DDamperNode, X3DChaserNode]
