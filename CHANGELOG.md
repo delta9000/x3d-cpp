@@ -19,7 +19,42 @@ versioning is [SemVer](https://semver.org) with the 0.x caveats in
   and a self-check falsifies every rule to show the comparison can fail
   (`mise run models`, CTest `x3d_spec_models` and
   `x3d_spec_models_selfcheck`, ADR-0110). Models also drive pointer, button,
-  key and viewer input, each such case in a scene of its own.
+  key and viewer input, each such case in a scene of its own. The TouchSensor
+  model checks hover, activation, touchTime and hit point, normal and Box
+  texture coordinate for rays through nested Transforms and past a blocking
+  Box. The PlaneSensor, CylinderSensor and SphereSensor models check the
+  tracking surfaces, clamps, `axisRotation`, disk and cylinder modes and
+  `autoOffset` over random drags.
+- **Spec models for the NURBS interpolators.** `tests/spec_models/nurbs.py`
+  models NurbsPositionInterpolator, NurbsOrientationInterpolator and
+  NurbsSurfaceInterpolator from §27.2.3, §27.4.5, §27.4.7 and §27.4.9:
+  clamped, unclamped and defaulted knot vectors, interior knot repeats,
+  rational weights and fractions past the knot domain.
+- **Pixel models and the reference renderer gate.** `tests/spec_models/pixels.py`
+  checks a renderer against clause equations pixel by pixel: a model draws a
+  random scene whose geometry is known in closed form and predicts the colour
+  of sampled pixels. `lighting.py` models one lit face under the §17.2.2 unlit
+  and Phong equations with 36 rules: light scope and `global`, attenuation and
+  radius in the light's coordinate system, the spot factor, the headlight,
+  fog, culling and vertex colours. `spec_oracle.py run --renderer BIN` reports
+  pixels checked, pixels under a stated reading and pixels the clause leaves
+  open, shrinks a differing scene and names the rule whose falsified colour
+  the image shows. The CPU rasterizer is the reference renderer and passes
+  them (CTest `x3d_cpuraster_spec_pixels` and
+  `x3d_cpuraster_spec_pixels_selfcheck`, ADR-0027).
+- **`ex::lightApplies`.** `SceneExtractor.hpp` exposes the light scope test
+  (`global`, parent group, layer, RenderedTexture scene) for one light and one
+  render item, for a host that keeps its own light list.
+- **Spec model backends.** A model names the backends it needs in `requires`;
+  a runner without one raises `Skipped` and the run says which models were
+  skipped. `spec_oracle.py --requires BACKEND` selects the models that need a
+  backend and fails if they are skipped.
+- **Spec models of extracted meshes.** `at T mesh` in `x3d_scene_run` dumps
+  each item's streams and texture descriptors, and geometry models compare
+  them with a reading of the node's clause: triangles by position and
+  facing, then the normal, colour and texture coordinate at each corner.
+  `tests/spec_models/rendering.py` models the six triangle set nodes of
+  clause 11.
 - **C shader programs and the remaining material and mesh data.**
   `x3d_session_item_shader` copies a placement's §31 program: stages with
   their resolved sources, author fields as GLSL uniform values (SFImage as
@@ -697,6 +732,16 @@ versioning is [SemVer](https://semver.org) with the 0.x caveats in
 
 ### Changed
 
+- **Rotated drag sensors report in their own frame, and a disk drag starts at
+  the press point (§20.4.1, §20.4.2).** A PlaneSensor or CylinderSensor with
+  an `axisRotation` now sends `trackPoint_changed`, `translation_changed`,
+  `rotation_changed` and `offset` in the sensor's own coordinate system, so
+  they route straight into a Transform beside it; `axisRotation` turns only
+  the tracking surface and the clamp (finding CS-AXIS-FRAME). CylinderSensor
+  disk mode tracks the plane through the press point instead of the Y=0
+  plane, where a small move near a knob's centre could turn it by tens of
+  degrees (CS-DISK-PLANE, reversing DS-1). `planeDrag` and `cylinderDrag`
+  take the parent frame and the `axisRotation` separately.
 - **Disabling an active environmental sensor sends exitTime.** A
   ProximitySensor, VisibilitySensor or TransformSensor that receives
   `enabled` FALSE while active now sends `exitTime` with its `isActive` FALSE,
@@ -876,6 +921,40 @@ versioning is [SemVer](https://semver.org) with the 0.x caveats in
   reached Jolt. Each now applies from the next step. A body authored disabled
   waits outside the simulation instead of being left out, so a joint on it no
   longer pins its other body to the world.
+- **A disabled pointing sensor sends nothing (§20.4.4).** A sensor disabled
+  while the pointer was over it sent `isOver` FALSE at the next pointer move
+  or button change, while disabled. It now sends `isOver` FALSE in the tick
+  it is disabled, as an active one already did, and then nothing until it is
+  enabled.
+- **NurbsOrientationInterpolator sends the curve's own tangent (§27.4.5).**
+  The tangent was a difference quotient over 1/1000 of the knot domain, one
+  sided at the domain's ends, and was off by up to 1.5 degrees at the ends
+  and at knots where the curvature jumps. It is now the analytic derivative of
+  the rational curve.
+- **NurbsSurfaceInterpolator sends the point where the normal is undefined
+  (§27.4.9).** Where a row or column of the control net collapses to one
+  point, dS/du x dS/dv vanishes and neither output was sent. `position_changed`
+  is now sent and only `normal_changed` is withheld.
+- **Light attenuation distance is measured in the light's coordinate system
+  (§17.2.2.3).** `LightDesc.attenuation` held the authored coefficients beside
+  a world-space radius, so a PointLight or SpotLight under a scaled Transform
+  was attenuated by the world distance. The coefficients are now resolved to
+  world units, (c1, c2 / s, c3 / s²) for an ancestor scale s, in the C++ feed
+  and the C ABI (`x3d_light_data.attenuation`); a host keeps evaluating them on
+  world distances.
+- **The CPU rasterizer applies light scope (§17.2.1.2).** It shaded every item
+  with every light; a light with `global` FALSE now lights only the
+  descendants of its parent group, in surface and volume rendering.
+- **The CPU rasterizer's specular term follows §17.2.2.5.** The term is no
+  longer multiplied by a step on N·L, and `shininess` 0 is the power 0.
+- **Triangle and quad sets ignore colorPerVertex (§11.4.7 to §11.4.15,
+  §32.4.5, §32.4.6).** With `colorPerVertex` FALSE they coloured per triangle,
+  fan, strip or quad. Each vertex now takes its own colour, as the node
+  clauses say.
+- **TriangleFanSet and TriangleStripSet smooth their generated normals
+  (§11.4.13, §11.4.15).** With `normalPerVertex` TRUE and no Normal node they
+  sent flat normals. Each vertex now takes the average of the triangles in its
+  fan or strip that share it.
 - **A time-dependent node whose run ended before the scene was read sends no
   events (§8.2.4.3).** A non-looping TimeSensor whose one cycle was already
   over at the first tick still sent `isActive` TRUE and FALSE, `cycleTime`,

@@ -31,6 +31,7 @@ bool feq(float a, float b) { return std::fabs(a - b) < kEps; }
 bool veq(const SFVec3f &a, const SFVec3f &b) {
   return feq(a.x, b.x) && feq(a.y, b.y) && feq(a.z, b.z);
 }
+const SFRotation kNoAxis{0, 0, 1, 0}; // axisRotation default
 // PlaneSensor
 TEST_CASE("drag math: plane") {
   // Identity sensor frame (no axisRotation, parent = world identity).
@@ -46,7 +47,7 @@ TEST_CASE("drag math: plane") {
     ray.direction = SFVec3f{0.0f, 0.0f, -1.0f};
     // default unclamped: min=(0,0) max=(-1,-1) -> min>max on both axes
     PlaneDragResult r =
-        planeDrag(frame, p0, ray, SFVec3f{0, 0, 0}, SFVec2f{0, 0},
+        planeDrag(frame, kNoAxis, p0, ray, SFVec3f{0, 0, 0}, SFVec2f{0, 0},
                   SFVec2f{-1, -1});
     CHECK_MESSAGE((veq(r.trackPoint, SFVec3f{4, 5, 0})), ("plane trackPoint unclamped"));
     // delta = (4-1, 5-2, 0) = (3,3,0); offset 0 -> translation (3,3,0)
@@ -59,7 +60,7 @@ TEST_CASE("drag math: plane") {
     ray.origin = SFVec3f{4.0f, 5.0f, 10.0f};
     ray.direction = SFVec3f{0.0f, 0.0f, -1.0f};
     PlaneDragResult r =
-        planeDrag(frame, p0, ray, SFVec3f{10, 20, 7}, SFVec2f{0, 0},
+        planeDrag(frame, kNoAxis, p0, ray, SFVec3f{10, 20, 7}, SFVec2f{0, 0},
                   SFVec2f{-1, -1});
     // (3+10, 3+20, offset.z=7)
     CHECK_MESSAGE((veq(r.translation, SFVec3f{13, 23, 7})), ("plane offset incl z pass-through"));
@@ -72,7 +73,7 @@ TEST_CASE("drag math: plane") {
     ray.origin = SFVec3f{4.0f, 5.0f, 10.0f};
     ray.direction = SFVec3f{0.0f, 0.0f, -1.0f};
     PlaneDragResult r =
-        planeDrag(frame, p0, ray, SFVec3f{0, 0, 0}, SFVec2f{0, 0},
+        planeDrag(frame, kNoAxis, p0, ray, SFVec3f{0, 0, 0}, SFVec2f{0, 0},
                   SFVec2f{2, 2});
     CHECK_MESSAGE((veq(r.translation, SFVec3f{2, 2, 0})), ("plane both-axes clamped to max"));
     CHECK_MESSAGE((veq(r.trackPoint, SFVec3f{4, 5, 0})), ("plane trackPoint still unclamped under clamp"));
@@ -85,26 +86,32 @@ TEST_CASE("drag math: plane") {
     ray.direction = SFVec3f{0.0f, 0.0f, -1.0f};
     // X: min0<max10 -> clamp delta.x=3 stays 3; Y: min==max==0 -> locked 0
     PlaneDragResult r =
-        planeDrag(frame, p0, ray, SFVec3f{0, 0, 0}, SFVec2f{0, 0},
+        planeDrag(frame, kNoAxis, p0, ray, SFVec3f{0, 0, 0}, SFVec2f{0, 0},
                   SFVec2f{10, 0});
     CHECK_MESSAGE((veq(r.translation, SFVec3f{3, 0, 0})), ("plane line-sensor locks Y"));
   }
 
-  // axisRotation: rotate sensor frame 90deg about Z so world +X maps to
-  //     sensor +Y. A world-space hit displaced +X should appear as +Y delta.
+  // axisRotation 90deg about Z: the tracking frame's +X is the sensor's +Y.
+  //     A line sensor along tracking X (Y locked) follows a +Y pointer move,
+  //     and the outputs come back in the sensor's own frame.
   {
     SFRotation axis{0, 0, 1, static_cast<float>(std::numbers::pi) / 2.0f};
-    Mat4 rframe = Mat4::rotation(axis); // M_sensor = world(I) * R(axisRotation)
-    // initial hit at world origin -> sensor-local also origin (on z=0)
-    SFVec3f p0r{0, 0, 0};
+    SFVec3f p0r{0, 0, 0}; // press at the origin, on the plane z=0
     Ray ray;
-    ray.origin = SFVec3f{1.0f, 0.0f, 10.0f}; // world +X
+    ray.origin = SFVec3f{0.0f, 1.0f, 10.0f}; // sensor +Y = tracking +X
     ray.direction = SFVec3f{0.0f, 0.0f, -1.0f};
     PlaneDragResult r =
-        planeDrag(rframe, p0r, ray, SFVec3f{0, 0, 0}, SFVec2f{0, 0},
-                  SFVec2f{-1, -1});
-    // world (1,0,0) in sensor-local (inverse 90deg about Z) -> (0,-1,0)
-    CHECK_MESSAGE((veq(r.translation, SFVec3f{0, -1, 0})), ("plane axisRotation reorients delta"));
+        planeDrag(frame, axis, p0r, ray, SFVec3f{0, 0, 0}, SFVec2f{0, 0},
+                  SFVec2f{10, 0});
+    CHECK_MESSAGE((veq(r.trackPoint, SFVec3f{0, 1, 0})), ("plane axisRotation trackPoint in the sensor's frame"));
+    CHECK_MESSAGE((veq(r.translation, SFVec3f{0, 1, 0})), ("plane axisRotation line sensor follows its axis"));
+
+    // The same pointer move across the line (sensor +X = tracking -Y) is locked
+    // out, and an offset in the sensor's frame is carried through the turn.
+    ray.origin = SFVec3f{1.0f, 0.0f, 10.0f};
+    r = planeDrag(frame, axis, p0r, ray, SFVec3f{0, 0.5f, 0.25f}, SFVec2f{0, 0},
+                  SFVec2f{10, 0});
+    CHECK_MESSAGE((veq(r.translation, SFVec3f{0, 0.5f, 0.25f})), ("plane axisRotation clamps in the tracking frame"));
   }
 }
 // SphereSensor
@@ -171,7 +178,7 @@ TEST_CASE("drag math: cylinder") {
     ray.direction = bearingDir;
     // unclamped default min0 max-1
     CylinderDragResult r =
-        cylinderDrag(frame, p0, bearingDir, ray, diskAngle, 0.0f, 0.0f, -1.0f);
+        cylinderDrag(frame, kNoAxis, p0, bearingDir, ray, diskAngle, 0.0f, 0.0f, -1.0f);
     CHECK_MESSAGE((r.mode == CylinderMode::Cylinder), ("cylinder mode selected (perp bearing)"));
     // zero_vec +X, curr_vec at (0,0,2)->+Z. A right-handed rotation about +Y
     // carries +X to -Z, so +X to +Z is -pi/2 (cross(+X,+Z).y = -1).
@@ -189,25 +196,43 @@ TEST_CASE("drag math: cylinder") {
     ray.origin = SFVec3f{0.0f, 5.0f, 1.0f};
     ray.direction = SFVec3f{0.0f, -1.0f, 0.0f};
     CylinderDragResult r =
-        cylinderDrag(frame, p0, bearingDir, ray, diskAngle, 0.0f, 0.0f, -1.0f);
+        cylinderDrag(frame, kNoAxis, p0, bearingDir, ray, diskAngle, 0.0f, 0.0f, -1.0f);
     CHECK_MESSAGE((r.mode == CylinderMode::Disk), ("disk mode selected (parallel bearing)"));
     // ref=+X(1,0,0), cur at (0,0,1)->+Z. angle -pi/2 about Y (same as above)
     CHECK_MESSAGE((feq(r.rotation.angle, -static_cast<float>(std::numbers::pi) / 2.0f)), ("disk rotation -90deg about Y (right-handed)"));
   }
 
-  // the disk lies in the Y=0 plane of the local sensor frame, not a
-  //     plane through the activation hit's Y. Activation hit has local Y=3; the
-  //     tracked intersection must still land on Y=0.
+  // The disk lies through the press point: a press at local Y=3 tracks on
+  //     y=3, so the first nudge turns the knob by the nudge, not a jump.
   {
     SFVec3f p0{1.0f, 3.0f, 0.0f};          // activation hit with non-zero local Y
     SFVec3f bearingDir{0.0f, -1.0f, 0.0f}; // parallel to Y -> DISK
     Ray ray;
-    ray.origin = SFVec3f{4.0f, 5.0f, 2.0f};
+    ray.origin = SFVec3f{1.0f, 5.0f, -0.001f};
     ray.direction = SFVec3f{0.0f, -1.0f, 0.0f};
     CylinderDragResult r =
-        cylinderDrag(frame, p0, bearingDir, ray, diskAngle, 0.0f, 0.0f, -1.0f);
-    CHECK_MESSAGE((r.mode == CylinderMode::Disk), ("ds1: disk mode selected"));
-    CHECK_MESSAGE((feq(r.trackPoint.y, 0.0f)), ("ds1: disk trackPoint on the Y=0 plane, not the activation-hit Y"));
+        cylinderDrag(frame, kNoAxis, p0, bearingDir, ray, diskAngle, 0.0f, 0.0f, -1.0f);
+    CHECK_MESSAGE((r.mode == CylinderMode::Disk), ("disk mode selected"));
+    CHECK_MESSAGE((veq(r.trackPoint, SFVec3f{1.0f, 3.0f, -0.001f})), ("disk trackPoint on the plane through the press point"));
+    CHECK_MESSAGE((std::fabs(r.rotation.angle) < 0.01f), ("a nudge turns the disk a little"));
+  }
+
+  // axisRotation 90deg about Z: the axis is the sensor's -X, and trackPoint
+  //     and rotation_changed come back in the sensor's own frame.
+  {
+    const SFRotation axis{0, 0, 1, static_cast<float>(std::numbers::pi) / 2.0f};
+    SFVec3f p0{0.0f, 0.0f, 2.0f};          // tracking (0,0,2): radius 2
+    SFVec3f bearingDir{0.0f, -1.0f, 0.0f}; // across the axis -> CYLINDER
+    Ray ray;
+    ray.origin = SFVec3f{0.0f, 5.0f, 0.0f};
+    ray.direction = SFVec3f{0.0f, -1.0f, 0.0f}; // meets the cylinder at (0,2,0)
+    CylinderDragResult r =
+        cylinderDrag(frame, axis, p0, bearingDir, ray, diskAngle, 0.0f, 0.0f, -1.0f);
+    CHECK_MESSAGE((r.mode == CylinderMode::Cylinder), ("rotated: cylinder mode"));
+    CHECK_MESSAGE((veq(r.trackPoint, SFVec3f{0.0f, 2.0f, 0.0f})), ("rotated: trackPoint in the sensor's frame"));
+    CHECK_MESSAGE((veq(SFVec3f{r.rotation.x, r.rotation.y, r.rotation.z}, SFVec3f{-1, 0, 0})), ("rotated: axis is A*Y"));
+    // +Z to +Y about -X is a right-handed quarter turn.
+    CHECK_MESSAGE((feq(r.rotation.angle, static_cast<float>(std::numbers::pi) / 2.0f)), ("rotated: quarter turn"));
   }
 
   // Boundary: theta0 exactly == diskAngle -> CYLINDER (>= rule).
@@ -220,7 +245,7 @@ TEST_CASE("drag math: cylinder") {
     ray.origin = SFVec3f{0.0f, 0.0f, 10.0f};
     ray.direction = SFVec3f{0.0f, 0.0f, -1.0f};
     CylinderDragResult r =
-        cylinderDrag(frame, p0, bearingDir, ray, diskAngle, 0.0f, 0.0f, -1.0f);
+        cylinderDrag(frame, kNoAxis, p0, bearingDir, ray, diskAngle, 0.0f, 0.0f, -1.0f);
     CHECK_MESSAGE((r.mode == CylinderMode::Cylinder), ("boundary theta0==diskAngle -> cylinder"));
   }
 
@@ -233,7 +258,7 @@ TEST_CASE("drag math: cylinder") {
     ray.direction = SFVec3f{0.0f, 0.0f, -1.0f};
     // minAngle=-0.5, maxAngle=0.5 (min<max -> clamp). raw -pi/2 -> clamp to -0.5
     CylinderDragResult r =
-        cylinderDrag(frame, p0, bearingDir, ray, diskAngle, 0.0f, -0.5f, 0.5f);
+        cylinderDrag(frame, kNoAxis, p0, bearingDir, ray, diskAngle, 0.0f, -0.5f, 0.5f);
     CHECK_MESSAGE((feq(r.rotation.angle, -0.5f)), ("cylinder rotation clamped to minAngle"));
   }
 
@@ -245,7 +270,7 @@ TEST_CASE("drag math: cylinder") {
     ray.origin = SFVec3f{0.0f, 0.0f, 10.0f};
     ray.direction = SFVec3f{0.0f, 0.0f, -1.0f};
     CylinderDragResult r =
-        cylinderDrag(frame, p0, bearingDir, ray, diskAngle, 0.1f, 0.0f, -1.0f);
+        cylinderDrag(frame, kNoAxis, p0, bearingDir, ray, diskAngle, 0.1f, 0.0f, -1.0f);
     CHECK_MESSAGE((feq(r.rotation.angle, -static_cast<float>(std::numbers::pi) / 2.0f + 0.1f)), ("cylinder offset added to angle"));
   }
 }
@@ -258,12 +283,12 @@ TEST_CASE("drag math: a singular frame or a plane behind the pointer is a miss")
   Ray down;
   down.origin = SFVec3f{4, 5, 10};
   down.direction = SFVec3f{0, 0, -1};
-  const PlaneDragResult p = planeDrag(flat, SFVec3f{1, 2, 0}, down, SFVec3f{7, 8, 9},
+  const PlaneDragResult p = planeDrag(flat, kNoAxis, SFVec3f{1, 2, 0}, down, SFVec3f{7, 8, 9},
                                       SFVec2f{0, 0}, SFVec2f{-1, -1});
   CHECK_FALSE(p.valid);
   CHECK(veq(p.translation, SFVec3f{7, 8, 9}));
   CHECK_FALSE(sphereDrag(flat, SFVec3f{0, 0, 1}, down, SFRotation{0, 0, 1, 0.5f}).valid);
-  const CylinderDragResult c = cylinderDrag(flat, SFVec3f{1, 0, 0}, SFVec3f{0, 0, -1}, down,
+  const CylinderDragResult c = cylinderDrag(flat, kNoAxis, SFVec3f{1, 0, 0}, SFVec3f{0, 0, -1}, down,
                                             0.26f, 0.5f, 0, -1);
   CHECK_FALSE(c.valid);
   CHECK(feq(c.rotation.angle, 0.5f));
@@ -271,7 +296,7 @@ TEST_CASE("drag math: a singular frame or a plane behind the pointer is a miss")
   Ray up;
   up.origin = SFVec3f{4, 5, 10};
   up.direction = SFVec3f{0, 0, 1}; // the z=0 plane is behind the origin
-  const PlaneDragResult behind = planeDrag(Mat4::identity(), SFVec3f{1, 2, 0}, up,
+  const PlaneDragResult behind = planeDrag(Mat4::identity(), kNoAxis, SFVec3f{1, 2, 0}, up,
                                            SFVec3f{0, 0, 0}, SFVec2f{0, 0}, SFVec2f{-1, -1});
   CHECK_FALSE(behind.valid);
 }

@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<X3D profile="Immersive" version="4.0">
+  <head>
+    <meta name="description" content="A PlaneSensor turned by axisRotation into a vertical slider: its outputs and offset are in the sensor's own frame, so a Transform beside it moves along the slider."/>
+  </head>
+  <Scene>
+    <Viewpoint position="0 0 10"/>
+    <Group>
+      <PlaneSensor DEF="Slider" axisRotation="0 0 1 1.5707963" minPosition="0 0" maxPosition="2 0"/>
+      <Shape><Box size="1 1 1"/></Shape>
+    </Group>
+    <Transform DEF="Thumb"/>
+    <ROUTE fromNode="Slider" fromField="translation_changed" toNode="Thumb" toField="set_translation"/>
+  </Scene>
+</X3D>

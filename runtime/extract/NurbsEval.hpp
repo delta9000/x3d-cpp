@@ -381,6 +381,55 @@ inline bool evalCurveAt(const CurveDef& in, double u, SFVec3f& point) {
   });
 }
 
+// The unit tangent dC/du at knot parameter `u`, clamped to the valid domain,
+// pointing towards the last knot (§27.4.5). Analytic: the homogeneous quotient
+// rule, as evalSurface takes the surface tangents. At an interior knot the
+// derivative is taken from above, at the domain's end from below. False for
+// an unusable definition or a vanishing derivative.
+inline bool evalCurveTangentAt(const CurveDef &in, double u, SFVec3f &tangent) {
+  if (in.order < 2 || in.cp.size() < std::size_t(in.order) || !std::isfinite(u))
+    return false;
+  const auto c = detail::prepareCurve(in);
+  const int n = static_cast<int>(c.cp.size());
+  if (!detail::validKnotDomain(c.knot, n, c.order) ||
+      !detail::validControls(c.cp, c.w, c.weightMode))
+    return false;
+  u = std::clamp(u, c.knot[c.order - 1], c.knot[n]);
+  const int span = detail::findSpan(n, c.order, u, c.knot);
+  std::vector<double> basis(c.order), derivatives(c.order);
+  detail::basisFuns(span, u, c.order, c.knot, basis.data(), derivatives.data());
+  long double h[4] = {}, d[4] = {};
+  for (int a = 0; a < c.order; ++a) {
+    const int idx = span - c.order + 1 + a;
+    const long double w = c.w[idx];
+    const long double scale = c.weightMode == NurbsWeightMode::Euclidean ? w : 1.0L;
+    const long double p[4] = {scale * c.cp[idx].x, scale * c.cp[idx].y,
+                              scale * c.cp[idx].z, w};
+    for (int k = 0; k < 4; ++k) {
+      h[k] += basis[a] * p[k];
+      d[k] += derivatives[a] * p[k];
+    }
+  }
+  if (!(h[3] > 0))
+    return false;
+  // d(H.xyz / H.w) = (dH.xyz - dH.w * C) / H.w; the positive H.w drops out
+  // of the direction.
+  long double t[3], terms = 0;
+  for (int k = 0; k < 3; ++k) {
+    t[k] = d[k] - d[3] * (h[k] / h[3]);
+    terms = std::max(terms, std::abs(d[k]) + std::abs(d[3] * (h[k] / h[3])));
+  }
+  const long double largest = std::max({std::abs(t[0]), std::abs(t[1]), std::abs(t[2])});
+  // A derivative that cancels to rounding noise is a cusp, not a tangent.
+  if (!(largest > 1e-12L * terms) || !std::isfinite(double(largest)))
+    return false;
+  for (auto &value : t)
+    value /= largest;
+  const long double length = std::sqrt(t[0] * t[0] + t[1] * t[1] + t[2] * t[2]);
+  tangent = {float(t[0] / length), float(t[1] / length), float(t[2] / length)};
+  return true;
+}
+
 // The valid parameter domain [knot[order-1], knot[n]] after knot defaulting,
 // or false when the curve cannot be evaluated.
 inline bool curveDomain(const CurveDef& in, double& lo, double& hi) {

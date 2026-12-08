@@ -224,7 +224,7 @@
         {
           "behaves": "n/a",
           "behavioral": false,
-          "clause": "4.4.2.2, 4.4.8.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8; ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10; ISO/IEC 19775-1 v4.1 11.4.13 Tangent; 4.4.2.2, 13.3.4, 13.3.5, 13.3.6",
+          "clause": "4.4.2.2, 4.4.8.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8; ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10; ISO/IEC 19775-1 v4.1 11.4.13 Tangent; 4.4.2.2, 13.3.4, 13.3.5, 13.3.6; 11.4.13",
           "exists": true,
           "extracts": "yes",
           "field_count": 14,
@@ -244,6 +244,7 @@
             "META-EXTENDED-ATTRIBUTES-WRITE",
             "PROTO-EMPTY-OVERRIDE-WRITE",
             "PROTO-INSTANCE-IS-WRITE",
+            "REN-TRIANGLE-SET-COLOR-PER-VERTEX",
             "ROUTE-IO-ALIAS",
             "V41-TANGENT"
           ],
@@ -268,7 +269,7 @@
         {
           "behaves": "n/a",
           "behavioral": false,
-          "clause": "4.4.2.2, 4.4.8.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8; ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10; ISO/IEC 19775-1 v4.1 11.4.13 Tangent",
+          "clause": "4.4.2.2, 4.4.8.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8; ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10; ISO/IEC 19775-1 v4.1 11.4.13 Tangent; 11.4.13",
           "exists": true,
           "extracts": "yes",
           "field_count": 12,
@@ -281,6 +282,7 @@
             "META-EXTENDED-ATTRIBUTES-WRITE",
             "PROTO-EMPTY-OVERRIDE-WRITE",
             "PROTO-INSTANCE-IS-WRITE",
+            "REN-TRIANGLE-SET-COLOR-PER-VERTEX",
             "ROUTE-IO-ALIAS",
             "V41-TANGENT"
           ],
@@ -4816,12 +4818,14 @@
               "EnvironmentalSensor/zero-volume-suppresses-sensing",
               "Grouping/oriented-scale-about-pivot",
               "NURBS/nurbs-orientation-interpolator",
+              "PointingDeviceSensor/rotated-cylinder-sensor-turns-about-its-axis",
               "PointingDeviceSensor/trackball-inside-the-transform-it-rotates"
             ],
             "scale": [
               "Followers/hidden-autonomous-animation",
               "Grouping/oriented-scale-about-pivot",
               "Grouping/zero-scale-recovery",
+              "Lighting/attenuation-distance-in-the-lights-frame",
               "Lighting/scaled-volume-follows-parent"
             ],
             "scaleOrientation": [
@@ -4854,6 +4858,7 @@
               "Networking/hidden-import-event-routing",
               "Networking/import-aliases-isolate-file-instances",
               "PointingDeviceSensor/drag-within-one-frame",
+              "PointingDeviceSensor/rotated-plane-sensor-follows-its-axis",
               "PointingDeviceSensor/sensor-inside-the-transform-it-moves",
               "Scripting/direct-writes-commit-after-handler",
               "Scripting/partial-output-preserves-untouched-components",
@@ -6683,6 +6688,12 @@
         "LGT-1",
         "LGT-2",
         "LGT-3",
+        "LIGHT-ATTENUATION-FRAME",
+        "LIGHT-SCALE-LARGEST-AXIS",
+        "LIGHT-SCOPE-RASTER",
+        "LIGHT-SCOPE-ROOT",
+        "LIGHT-SPECULAR-AS-WRITTEN",
+        "POC-LIGHT-SCOPE",
         "PROTO-EMPTY-OVERRIDE-WRITE",
         "PROTO-INSTANCE-IS-WRITE",
         "REQ-SHADOW",
@@ -6698,7 +6709,7 @@
         {
           "behaves": "n/a",
           "behavioral": false,
-          "clause": "17.3.1; 17.2.2.4; 23.4.4; 4.4.2.2, 4.4.8.2; 10.4.3; 17.2.2.8; 17.3.1; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8; ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10; ISO/IEC 19775-1 17.3.1; 4.4.3, 4.4.8.2",
+          "clause": "17.3.1; 17.2.2.4; 23.4.4; 4.4.2.2, 4.4.8.2; 10.4.3; 17.2.2.8; 17.3.1; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8; ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10; ISO/IEC 19775-1 17.3.1; 4.4.3, 4.4.8.2; 17.2.1.2; 17.2.2.5; 17.2.1.2, 17.2.2.5",
           "exists": true,
           "extracts": "n/a",
           "field_count": 9,
@@ -6738,7 +6749,11 @@
             "LGT-1",
             "LGT-2",
             "LGT-3",
+            "LIGHT-SCOPE-RASTER",
+            "LIGHT-SCOPE-ROOT",
+            "LIGHT-SPECULAR-AS-WRITTEN",
             "META-EXTENDED-ATTRIBUTES-WRITE",
+            "POC-LIGHT-SCOPE",
             "PROTO-EMPTY-OVERRIDE-WRITE",
             "PROTO-INSTANCE-IS-WRITE",
             "REQ-SHADOW",
@@ -6767,7 +6782,7 @@
             "Lighting/lights-scoped-to-their-parent-group",
             "Lighting/reparenting-moves-scoped-influence"
           ],
-          "support": "no-known-gaps"
+          "support": "gaps"
         },
         {
           "behaves": "n/a",
@@ -6835,7 +6850,7 @@
         {
           "behaves": "n/a",
           "behavioral": false,
-          "clause": "17.3.1; 17.2.2.4; 23.4.4; 4.4.2.2, 4.4.8.2; 17.4.2, 17.4.3; 10.4.3; 17.2.2.8; 17.3.1; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8; ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10; ISO/IEC 19775-1 17.3.1; 4.4.3, 4.4.8.2",
+          "clause": "17.3.1; 17.2.2.4; 23.4.4; 4.4.2.2, 4.4.8.2; 17.4.2, 17.4.3; 10.4.3; 17.2.2.8; 17.3.1; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8; ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10; ISO/IEC 19775-1 17.3.1; 4.4.3, 4.4.8.2; 17.2.1.2; 17.2.2.3; 17.2.2.3, 17.4.2; 17.2.2.5; 17.2.1.2, 17.2.2.5",
           "exists": true,
           "extracts": "n/a",
           "field_count": 11,
@@ -6844,6 +6859,7 @@
               "Lighting/point-light"
             ],
             "attenuation": [
+              "Lighting/attenuation-distance-in-the-lights-frame",
               "Lighting/point-light"
             ],
             "color": [
@@ -6879,7 +6895,13 @@
             "LGT-1",
             "LGT-2",
             "LGT-3",
+            "LIGHT-ATTENUATION-FRAME",
+            "LIGHT-SCALE-LARGEST-AXIS",
+            "LIGHT-SCOPE-RASTER",
+            "LIGHT-SCOPE-ROOT",
+            "LIGHT-SPECULAR-AS-WRITTEN",
             "META-EXTENDED-ATTRIBUTES-WRITE",
+            "POC-LIGHT-SCOPE",
             "PROTO-EMPTY-OVERRIDE-WRITE",
             "PROTO-INSTANCE-IS-WRITE",
             "REQ-SHADOW",
@@ -6900,6 +6922,7 @@
             "Full"
           ],
           "scenes": [
+            "Lighting/attenuation-distance-in-the-lights-frame",
             "Lighting/lights-scoped-to-their-parent-group",
             "Lighting/point-light-radius-boundary",
             "Lighting/point-light",
@@ -6907,12 +6930,12 @@
             "Lighting/scaled-volume-follows-parent",
             "Lighting/two-lights-on-one-shape"
           ],
-          "support": "no-known-gaps"
+          "support": "gaps"
         },
         {
           "behaves": "n/a",
           "behavioral": false,
-          "clause": "17.3.1; 17.2.2.4; 23.4.4; ISO/IEC 14772-1 \u00a76 and Annex A; 4.4.2.2, 4.4.8.2; 17.4.2, 17.4.3; 10.4.3; 17.2.2.8; 17.3.1; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8; ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10; ISO/IEC 19775-1 17.3.1; 4.4.3, 4.4.8.2",
+          "clause": "17.3.1; 17.2.2.4; 23.4.4; ISO/IEC 14772-1 \u00a76 and Annex A; 4.4.2.2, 4.4.8.2; 17.4.2, 17.4.3; 10.4.3; 17.2.2.8; 17.3.1; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8; ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10; ISO/IEC 19775-1 17.3.1; 4.4.3, 4.4.8.2; 17.2.1.2; 17.2.2.3; 17.2.2.3, 17.4.2; 17.2.2.5; 17.2.1.2, 17.2.2.5",
           "exists": true,
           "extracts": "n/a",
           "field_count": 14,
@@ -6960,7 +6983,13 @@
             "LGT-1",
             "LGT-2",
             "LGT-3",
+            "LIGHT-ATTENUATION-FRAME",
+            "LIGHT-SCALE-LARGEST-AXIS",
+            "LIGHT-SCOPE-RASTER",
+            "LIGHT-SCOPE-ROOT",
+            "LIGHT-SPECULAR-AS-WRITTEN",
             "META-EXTENDED-ATTRIBUTES-WRITE",
+            "POC-LIGHT-SCOPE",
             "PROTO-EMPTY-OVERRIDE-WRITE",
             "PROTO-INSTANCE-IS-WRITE",
             "REQ-SHADOW",
@@ -6985,7 +7014,7 @@
             "Lighting/spot-light",
             "Lighting/unlit-model-survives-light-boundaries"
           ],
-          "support": "no-known-gaps"
+          "support": "gaps"
         }
       ],
       "profiles": [
@@ -7005,9 +7034,14 @@
         "NRB-2",
         "NRB-3",
         "NRB-4",
+        "NURBS-DEFAULT-KNOTS",
+        "NURBS-FRACTION-OUTSIDE-DOMAIN",
         "NURBS-INTERP-KNOT-PARAMETER",
+        "NURBS-ORIENT-AXIS",
+        "NURBS-ORIENT-TANGENT-EXACT",
         "NURBS-SET-BBOXDISPLAY",
         "NURBS-SET-TESSELLATION",
+        "NURBS-SURFACE-POINT-WITHOUT-NORMAL",
         "PROTO-EMPTY-OVERRIDE-WRITE",
         "PROTO-INSTANCE-IS-WRITE"
       ],
@@ -7079,7 +7113,7 @@
         {
           "behaves": "n/a",
           "behavioral": false,
-          "clause": "27.4; 27.3; 4.4.2.2, 4.4.8.2; ISO 19776-1 (containerField); ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8; ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10; ISO/IEC 19775-1 27.4",
+          "clause": "27.4; 27.3; 4.4.2.2, 4.4.8.2; ISO 19776-1 (containerField); ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8; ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10; ISO/IEC 19775-1 27.4; 27.2.3",
           "exists": true,
           "extracts": "yes",
           "field_count": 7,
@@ -7094,6 +7128,7 @@
             "META-EXTENDED-ATTRIBUTES-WRITE",
             "NRB-1",
             "NRB-4",
+            "NURBS-DEFAULT-KNOTS",
             "PROTO-EMPTY-OVERRIDE-WRITE",
             "PROTO-INSTANCE-IS-WRITE",
             "ROUTE-IO-ALIAS"
@@ -7146,22 +7181,28 @@
         {
           "behaves": "n/a",
           "behavioral": false,
-          "clause": "27.4.5; 4.4.2.2, 4.4.8.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8; ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10; 4.4.3, 4.4.8.2; 27.4.7",
+          "clause": "27.4.5; 4.4.2.2, 4.4.8.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8; ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10; 4.4.3, 4.4.8.2; 27.4.7; 27.2.3; 27.4.7, 27.4.9",
           "exists": true,
           "extracts": "n/a",
           "field_count": 7,
           "field_scenes": {
             "set_fraction": [
-              "NURBS/nurbs-orientation-interpolator"
+              "NURBS/nurbs-orientation-interpolator",
+              "NURBS/tangent-is-exact-at-knots-and-domain-ends"
             ],
             "value_changed": [
-              "NURBS/nurbs-orientation-interpolator"
+              "NURBS/nurbs-orientation-interpolator",
+              "NURBS/tangent-is-exact-at-knots-and-domain-ends"
             ]
           },
           "findings": [
             "META-EXTENDED-ATTRIBUTES-WRITE",
             "NRB-2",
+            "NURBS-DEFAULT-KNOTS",
+            "NURBS-FRACTION-OUTSIDE-DOMAIN",
             "NURBS-INTERP-KNOT-PARAMETER",
+            "NURBS-ORIENT-AXIS",
+            "NURBS-ORIENT-TANGENT-EXACT",
             "PROTO-EMPTY-OVERRIDE-WRITE",
             "PROTO-INSTANCE-IS-WRITE",
             "ROUTE-IO-ALIAS",
@@ -7178,7 +7219,8 @@
             "Full"
           ],
           "scenes": [
-            "NURBS/nurbs-orientation-interpolator"
+            "NURBS/nurbs-orientation-interpolator",
+            "NURBS/tangent-is-exact-at-knots-and-domain-ends"
           ],
           "support": "no-known-gaps"
         },
@@ -7222,7 +7264,7 @@
         {
           "behaves": "n/a",
           "behavioral": false,
-          "clause": "27.4.5; 4.4.2.2, 4.4.8.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8; ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10; 4.4.3, 4.4.8.2; 27.4.7",
+          "clause": "27.4.5; 4.4.2.2, 4.4.8.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8; ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10; 4.4.3, 4.4.8.2; 27.4.7; 27.2.3; 27.4.7, 27.4.9",
           "exists": true,
           "extracts": "n/a",
           "field_count": 7,
@@ -7251,6 +7293,8 @@
           "findings": [
             "META-EXTENDED-ATTRIBUTES-WRITE",
             "NRB-2",
+            "NURBS-DEFAULT-KNOTS",
+            "NURBS-FRACTION-OUTSIDE-DOMAIN",
             "NURBS-INTERP-KNOT-PARAMETER",
             "PROTO-EMPTY-OVERRIDE-WRITE",
             "PROTO-INSTANCE-IS-WRITE",
@@ -7322,25 +7366,31 @@
         {
           "behaves": "n/a",
           "behavioral": false,
-          "clause": "27.4.5; 4.4.2.2, 4.4.8.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8; ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10; 4.4.3, 4.4.8.2; 27.4.7",
+          "clause": "27.4.5; 4.4.2.2, 4.4.8.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8; ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10; 4.4.3, 4.4.8.2; 27.4.7; 27.4.9; 27.2.3; 27.4.7, 27.4.9",
           "exists": true,
           "extracts": "n/a",
           "field_count": 12,
           "field_scenes": {
             "normal_changed": [
+              "NURBS/collapsed-edge-still-sends-the-point",
               "NURBS/nurbs-surface-interpolator"
             ],
             "position_changed": [
+              "NURBS/collapsed-edge-still-sends-the-point",
               "NURBS/nurbs-surface-interpolator"
             ],
             "set_fraction": [
+              "NURBS/collapsed-edge-still-sends-the-point",
               "NURBS/nurbs-surface-interpolator"
             ]
           },
           "findings": [
             "META-EXTENDED-ATTRIBUTES-WRITE",
             "NRB-2",
+            "NURBS-DEFAULT-KNOTS",
+            "NURBS-FRACTION-OUTSIDE-DOMAIN",
             "NURBS-INTERP-KNOT-PARAMETER",
+            "NURBS-SURFACE-POINT-WITHOUT-NORMAL",
             "PROTO-EMPTY-OVERRIDE-WRITE",
             "PROTO-INSTANCE-IS-WRITE",
             "ROUTE-IO-ALIAS",
@@ -7357,6 +7407,7 @@
             "Full"
           ],
           "scenes": [
+            "NURBS/collapsed-edge-still-sends-the-point",
             "NURBS/nurbs-surface-interpolator"
           ],
           "support": "no-known-gaps"
@@ -9091,10 +9142,15 @@
         "AUD-PDS-2",
         "AUD-PDS-3",
         "CONF-CRITIC-3",
+        "CS-AXIS-FRAME",
+        "CS-DISK-PLANE",
         "DS-1",
         "DS-2",
         "ENC-VRML97-WRITE",
         "IACC-1",
+        "PDS-DISABLED-LATE-ISOVER",
+        "PDS-HOVER-WHILE-HELD",
+        "PDS-MOVE-BEFORE-BUTTON",
         "POINTING-USE-OCCURRENCE-FRAME",
         "PROTO-EMPTY-OVERRIDE-WRITE",
         "PROTO-INSTANCE-IS-WRITE"
@@ -9107,13 +9163,14 @@
         {
           "behaves": "yes",
           "behavioral": true,
-          "clause": "20.4.1; 20.4.x; ISO/IEC 14772-1 \u00a76 and Annex A; 4.4.2.2, 4.4.8.2; 20.2.1; 20.4.2; 10.4.3, 20.2.3; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8; ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10; 4.4.3, 4.4.8.2",
+          "clause": "20.4.1; 20.4.x; ISO/IEC 14772-1 \u00a76 and Annex A; 4.4.2.2, 4.4.8.2; 20.2.1; 20.4.2; 10.4.3, 20.2.3; 20.4.4; 20.2.1; 20.2.1; 20.4.4; 20.2.3; 4.4.8.3; 20.4.1; 20.4.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8; ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10; 4.4.3, 4.4.8.2",
           "exists": true,
           "extracts": "n/a",
           "field_count": 13,
           "field_scenes": {
             "isActive": [
-              "PointingDeviceSensor/cylinder-sensor"
+              "PointingDeviceSensor/cylinder-sensor",
+              "PointingDeviceSensor/disk-drag-starts-at-the-press-point"
             ],
             "isOver": [
               "PointingDeviceSensor/cylinder-sensor"
@@ -9126,25 +9183,36 @@
             ],
             "offset": [
               "PointingDeviceSensor/angular-lock-and-ignored-limits",
-              "PointingDeviceSensor/cylinder-sensor"
+              "PointingDeviceSensor/cylinder-sensor",
+              "PointingDeviceSensor/disk-drag-starts-at-the-press-point",
+              "PointingDeviceSensor/rotated-cylinder-sensor-turns-about-its-axis"
             ],
             "rotation_changed": [
               "PointingDeviceSensor/angular-lock-and-ignored-limits",
-              "PointingDeviceSensor/cylinder-sensor"
+              "PointingDeviceSensor/cylinder-sensor",
+              "PointingDeviceSensor/disk-drag-starts-at-the-press-point",
+              "PointingDeviceSensor/rotated-cylinder-sensor-turns-about-its-axis"
             ],
             "trackPoint_changed": [
-              "PointingDeviceSensor/cylinder-sensor"
+              "PointingDeviceSensor/cylinder-sensor",
+              "PointingDeviceSensor/disk-drag-starts-at-the-press-point",
+              "PointingDeviceSensor/rotated-cylinder-sensor-turns-about-its-axis"
             ]
           },
           "findings": [
             "AUD-PDS-1",
             "AUD-PDS-2",
             "AUD-PDS-3",
+            "CS-AXIS-FRAME",
+            "CS-DISK-PLANE",
             "DS-1",
             "DS-2",
             "ENC-VRML97-WRITE",
             "IACC-1",
             "META-EXTENDED-ATTRIBUTES-WRITE",
+            "PDS-DISABLED-LATE-ISOVER",
+            "PDS-HOVER-WHILE-HELD",
+            "PDS-MOVE-BEFORE-BUTTON",
             "POINTING-USE-OCCURRENCE-FRAME",
             "PROTO-EMPTY-OVERRIDE-WRITE",
             "PROTO-INSTANCE-IS-WRITE",
@@ -9168,14 +9236,16 @@
           ],
           "scenes": [
             "PointingDeviceSensor/angular-lock-and-ignored-limits",
-            "PointingDeviceSensor/cylinder-sensor"
+            "PointingDeviceSensor/cylinder-sensor",
+            "PointingDeviceSensor/disk-drag-starts-at-the-press-point",
+            "PointingDeviceSensor/rotated-cylinder-sensor-turns-about-its-axis"
           ],
           "support": "no-known-gaps"
         },
         {
           "behaves": "yes",
           "behavioral": true,
-          "clause": "20.4.x; 4.4.2.2, 4.4.8.2; 20.2.1; 20.4.2; 10.4.3, 20.2.3; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8; ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10; 4.4.3, 4.4.8.2",
+          "clause": "20.4.x; 4.4.2.2, 4.4.8.2; 20.2.1; 20.4.2; 10.4.3, 20.2.3; 20.4.4; 20.2.1; 20.2.1; 20.4.4; 20.2.3; 4.4.8.3; 20.4.1; 20.4.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8; ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10; 4.4.3, 4.4.8.2",
           "exists": true,
           "extracts": "n/a",
           "field_count": 12,
@@ -9195,17 +9265,20 @@
               "PointingDeviceSensor/drag-within-one-frame",
               "PointingDeviceSensor/equal-and-reversed-bounds",
               "PointingDeviceSensor/plane-sensor",
+              "PointingDeviceSensor/rotated-plane-sensor-follows-its-axis",
               "PointingDeviceSensor/sensor-inside-the-transform-it-moves"
             ],
             "trackPoint_changed": [
               "PointingDeviceSensor/equal-and-reversed-bounds",
-              "PointingDeviceSensor/plane-sensor"
+              "PointingDeviceSensor/plane-sensor",
+              "PointingDeviceSensor/rotated-plane-sensor-follows-its-axis"
             ],
             "translation_changed": [
               "PointingDeviceSensor/drag-within-one-frame",
               "PointingDeviceSensor/enable-during-held-press",
               "PointingDeviceSensor/equal-and-reversed-bounds",
               "PointingDeviceSensor/plane-sensor",
+              "PointingDeviceSensor/rotated-plane-sensor-follows-its-axis",
               "PointingDeviceSensor/sensor-inside-the-transform-it-moves"
             ]
           },
@@ -9213,8 +9286,12 @@
             "AUD-PDS-1",
             "AUD-PDS-2",
             "AUD-PDS-3",
+            "CS-AXIS-FRAME",
             "DS-2",
             "META-EXTENDED-ATTRIBUTES-WRITE",
+            "PDS-DISABLED-LATE-ISOVER",
+            "PDS-HOVER-WHILE-HELD",
+            "PDS-MOVE-BEFORE-BUTTON",
             "POINTING-USE-OCCURRENCE-FRAME",
             "PROTO-EMPTY-OVERRIDE-WRITE",
             "PROTO-INSTANCE-IS-WRITE",
@@ -9241,6 +9318,7 @@
             "PointingDeviceSensor/enable-during-held-press",
             "PointingDeviceSensor/equal-and-reversed-bounds",
             "PointingDeviceSensor/plane-sensor",
+            "PointingDeviceSensor/rotated-plane-sensor-follows-its-axis",
             "PointingDeviceSensor/sensor-inside-the-transform-it-moves"
           ],
           "support": "no-known-gaps"
@@ -9248,7 +9326,7 @@
         {
           "behaves": "yes",
           "behavioral": true,
-          "clause": "20.4.x; 4.4.2.2, 4.4.8.2; 20.2.1; 20.4.2; 10.4.3, 20.2.3; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8; ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10; 4.4.3, 4.4.8.2",
+          "clause": "20.4.x; 4.4.2.2, 4.4.8.2; 20.2.1; 20.4.2; 10.4.3, 20.2.3; 20.4.4; 20.2.1; 20.2.1; 20.4.4; 20.2.3; 4.4.8.3; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8; ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10; 4.4.3, 4.4.8.2",
           "exists": true,
           "extracts": "n/a",
           "field_count": 9,
@@ -9277,6 +9355,9 @@
             "AUD-PDS-3",
             "DS-2",
             "META-EXTENDED-ATTRIBUTES-WRITE",
+            "PDS-DISABLED-LATE-ISOVER",
+            "PDS-HOVER-WHILE-HELD",
+            "PDS-MOVE-BEFORE-BUTTON",
             "POINTING-USE-OCCURRENCE-FRAME",
             "PROTO-EMPTY-OVERRIDE-WRITE",
             "PROTO-INSTANCE-IS-WRITE",
@@ -9307,12 +9388,13 @@
         {
           "behaves": "yes",
           "behavioral": true,
-          "clause": "20.4.4; 4.4.2.2, 4.4.8.2; 20.2.1; 20.4.2; 10.4.3, 20.2.3; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8; ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10; ISO/IEC 19775-1 \u00a77 (COMPONENT statement); 4.4.3, 4.4.8.2",
+          "clause": "20.4.4; 4.4.2.2, 4.4.8.2; 20.2.1; 20.4.2; 10.4.3, 20.2.3; 20.4.4; 20.2.1; 20.2.1; 20.4.4; 20.2.3; 4.4.8.3; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8; ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10; ISO/IEC 19775-1 \u00a77 (COMPONENT statement); 4.4.3, 4.4.8.2",
           "exists": true,
           "extracts": "n/a",
           "field_count": 9,
           "field_scenes": {
             "enabled": [
+              "PointingDeviceSensor/disabled-sensor-stays-silent",
               "PointingDeviceSensor/lowest-enabled-ancestor",
               "PointingDeviceSensor/tied-siblings-act-independently"
             ],
@@ -9320,6 +9402,7 @@
               "PointingDeviceSensor/touch-sensor"
             ],
             "hitPoint_changed": [
+              "PointingDeviceSensor/disabled-sensor-stays-silent",
               "PointingDeviceSensor/shared-sensor-local-hit-frames",
               "PointingDeviceSensor/tap-between-frames-clicks",
               "PointingDeviceSensor/touch-sensor"
@@ -9330,6 +9413,7 @@
             "isActive": [
               "GaussianSplats/pointer-exclusion-leaves-surface-pickable",
               "Layering/layer",
+              "PointingDeviceSensor/disabled-sensor-stays-silent",
               "PointingDeviceSensor/lowest-enabled-ancestor",
               "PointingDeviceSensor/reentry-release-cascade",
               "PointingDeviceSensor/shared-sensor-local-hit-frames",
@@ -9341,6 +9425,7 @@
             "isOver": [
               "GaussianSplats/pointer-exclusion-leaves-surface-pickable",
               "Layering/layer",
+              "PointingDeviceSensor/disabled-sensor-stays-silent",
               "PointingDeviceSensor/touch-sensor",
               "PointingDeviceSensor/transparent-nearest-pick"
             ],
@@ -9362,6 +9447,9 @@
             "AUD-PDS-3",
             "CONF-CRITIC-3",
             "META-EXTENDED-ATTRIBUTES-WRITE",
+            "PDS-DISABLED-LATE-ISOVER",
+            "PDS-HOVER-WHILE-HELD",
+            "PDS-MOVE-BEFORE-BUTTON",
             "POINTING-USE-OCCURRENCE-FRAME",
             "PROTO-EMPTY-OVERRIDE-WRITE",
             "PROTO-INSTANCE-IS-WRITE",
@@ -9385,6 +9473,7 @@
             "Full"
           ],
           "scenes": [
+            "PointingDeviceSensor/disabled-sensor-stays-silent",
             "PointingDeviceSensor/lowest-enabled-ancestor",
             "PointingDeviceSensor/reentry-release-cascade",
             "PointingDeviceSensor/shared-sensor-local-hit-frames",
@@ -9413,6 +9502,8 @@
         "EXT-002",
         "PROTO-EMPTY-OVERRIDE-WRITE",
         "PROTO-INSTANCE-IS-WRITE",
+        "REN-FAN-STRIP-SMOOTH-NORMALS",
+        "REN-TRIANGLE-SET-COLOR-PER-VERTEX",
         "REQ-CLIP",
         "V41-TANGENT"
       ],
@@ -9692,7 +9783,7 @@
         {
           "behaves": "n/a",
           "behavioral": false,
-          "clause": "11.3.2, 11.4.13, 11.4.15; 4.4.2.2, 4.4.8.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8; ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10; ISO/IEC 19775-1 v4.1 11.4.13 Tangent; 4.4.2.2, 13.3.4, 13.3.5, 13.3.6",
+          "clause": "11.3.2, 11.4.13, 11.4.15; 4.4.2.2, 4.4.8.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8; ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10; ISO/IEC 19775-1 v4.1 11.4.13 Tangent; 4.4.2.2, 13.3.4, 13.3.5, 13.3.6; 11.4.13",
           "exists": true,
           "extracts": "yes",
           "field_count": 14,
@@ -9707,6 +9798,7 @@
             "META-EXTENDED-ATTRIBUTES-WRITE",
             "PROTO-EMPTY-OVERRIDE-WRITE",
             "PROTO-INSTANCE-IS-WRITE",
+            "REN-TRIANGLE-SET-COLOR-PER-VERTEX",
             "ROUTE-IO-ALIAS",
             "V41-TANGENT"
           ],
@@ -9734,7 +9826,7 @@
         {
           "behaves": "n/a",
           "behavioral": false,
-          "clause": "4.4.2.2, 4.4.8.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8; ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10; ISO/IEC 19775-1 v4.1 11.4.13 Tangent; 4.4.2.2, 13.3.4, 13.3.5, 13.3.6",
+          "clause": "4.4.2.2, 4.4.8.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8; ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10; ISO/IEC 19775-1 v4.1 11.4.13 Tangent; 4.4.2.2, 13.3.4, 13.3.5, 13.3.6; 11.4.13",
           "exists": true,
           "extracts": "yes",
           "field_count": 14,
@@ -9751,6 +9843,7 @@
             "META-EXTENDED-ATTRIBUTES-WRITE",
             "PROTO-EMPTY-OVERRIDE-WRITE",
             "PROTO-INSTANCE-IS-WRITE",
+            "REN-TRIANGLE-SET-COLOR-PER-VERTEX",
             "ROUTE-IO-ALIAS",
             "V41-TANGENT"
           ],
@@ -9778,7 +9871,7 @@
         {
           "behaves": "n/a",
           "behavioral": false,
-          "clause": "11.3.2, 11.4.13, 11.4.15; 4.4.2.2, 4.4.8.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8; ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10; ISO/IEC 19775-1 v4.1 11.4.13 Tangent; 4.4.2.2, 13.3.4, 13.3.5, 13.3.6",
+          "clause": "11.3.2, 11.4.13, 11.4.15; 4.4.2.2, 4.4.8.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8; ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10; ISO/IEC 19775-1 v4.1 11.4.13 Tangent; 4.4.2.2, 13.3.4, 13.3.5, 13.3.6; 11.4.13",
           "exists": true,
           "extracts": "yes",
           "field_count": 14,
@@ -9793,6 +9886,7 @@
             "META-EXTENDED-ATTRIBUTES-WRITE",
             "PROTO-EMPTY-OVERRIDE-WRITE",
             "PROTO-INSTANCE-IS-WRITE",
+            "REN-TRIANGLE-SET-COLOR-PER-VERTEX",
             "ROUTE-IO-ALIAS",
             "V41-TANGENT"
           ],
@@ -9986,7 +10080,7 @@
         {
           "behaves": "n/a",
           "behavioral": false,
-          "clause": "11.3.2, 11.4.13, 11.4.15; 4.4.2.2, 4.4.8.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8; ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10; ISO/IEC 19775-1 v4.1 11.4.13 Tangent",
+          "clause": "11.3.2, 11.4.13, 11.4.15; 4.4.2.2, 4.4.8.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8; ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10; ISO/IEC 19775-1 v4.1 11.4.13 Tangent; 11.4.13",
           "exists": true,
           "extracts": "yes",
           "field_count": 13,
@@ -10000,6 +10094,8 @@
             "META-EXTENDED-ATTRIBUTES-WRITE",
             "PROTO-EMPTY-OVERRIDE-WRITE",
             "PROTO-INSTANCE-IS-WRITE",
+            "REN-FAN-STRIP-SMOOTH-NORMALS",
+            "REN-TRIANGLE-SET-COLOR-PER-VERTEX",
             "ROUTE-IO-ALIAS",
             "V41-TANGENT"
           ],
@@ -10027,7 +10123,7 @@
         {
           "behaves": "n/a",
           "behavioral": false,
-          "clause": "4.4.2.2, 4.4.8.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8; ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10; ISO/IEC 19775-1 v4.1 11.4.13 Tangent",
+          "clause": "4.4.2.2, 4.4.8.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8; ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10; ISO/IEC 19775-1 v4.1 11.4.13 Tangent; 11.4.13",
           "exists": true,
           "extracts": "yes",
           "field_count": 12,
@@ -10040,6 +10136,7 @@
             "META-EXTENDED-ATTRIBUTES-WRITE",
             "PROTO-EMPTY-OVERRIDE-WRITE",
             "PROTO-INSTANCE-IS-WRITE",
+            "REN-TRIANGLE-SET-COLOR-PER-VERTEX",
             "ROUTE-IO-ALIAS",
             "V41-TANGENT"
           ],
@@ -10068,7 +10165,7 @@
         {
           "behaves": "n/a",
           "behavioral": false,
-          "clause": "11.3.2, 11.4.13, 11.4.15; 4.4.2.2, 4.4.8.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8; ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10; ISO/IEC 19775-1 v4.1 11.4.13 Tangent",
+          "clause": "11.3.2, 11.4.13, 11.4.15; 4.4.2.2, 4.4.8.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8; ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10; ISO/IEC 19775-1 v4.1 11.4.13 Tangent; 11.4.13",
           "exists": true,
           "extracts": "yes",
           "field_count": 13,
@@ -10082,6 +10179,8 @@
             "META-EXTENDED-ATTRIBUTES-WRITE",
             "PROTO-EMPTY-OVERRIDE-WRITE",
             "PROTO-INSTANCE-IS-WRITE",
+            "REN-FAN-STRIP-SMOOTH-NORMALS",
+            "REN-TRIANGLE-SET-COLOR-PER-VERTEX",
             "ROUTE-IO-ALIAS",
             "V41-TANGENT"
           ],
@@ -11755,7 +11854,7 @@
         {
           "behaves": "n/a",
           "behavioral": false,
-          "clause": "ISO/IEC 19775-1 \u00a74.4.8.3; 12.4.5, 17.2.2.5; 12.4.5; 12.3.4; 12.2.3, 12.4.2; 12.4.5, 17.2.3; 12.4.2; 4.4.2.2, 4.4.8.2; 11.2.2.5; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8; ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10",
+          "clause": "ISO/IEC 19775-1 \u00a74.4.8.3; 12.4.5, 17.2.2.5; 12.4.5; 12.3.4; 12.2.3, 12.4.2; 12.4.5, 17.2.3; 12.4.2; 4.4.2.2, 4.4.8.2; 11.2.2.5; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8; ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10; 17.2.2.5; 17.2.1.2, 17.2.2.5",
           "exists": true,
           "extracts": "n/a",
           "field_count": 23,
@@ -11790,6 +11889,7 @@
           "findings": [
             "AUD-RND-2",
             "DELTA-HOST-WRITES",
+            "LIGHT-SPECULAR-AS-WRITTEN",
             "MAT-002",
             "MAT-003",
             "MAT-004",
@@ -11799,6 +11899,7 @@
             "MAT-009",
             "MAT-010",
             "META-EXTENDED-ATTRIBUTES-WRITE",
+            "POC-LIGHT-SCOPE",
             "PROTO-EMPTY-OVERRIDE-WRITE",
             "PROTO-INSTANCE-IS-WRITE",
             "ROUTE-IO-ALIAS"
@@ -11826,7 +11927,7 @@
             "Shape/material-type-decides-whether-a-light-reaches-the-shape",
             "Shape/material"
           ],
-          "support": "no-known-gaps"
+          "support": "gaps"
         },
         {
           "behaves": "n/a",
@@ -15666,8 +15767,8 @@
         "CylinderSensor"
       ],
       "severity": "major",
-      "status": "fixed",
-      "summary": "CylinderSensor disk mode tracks the Y=0 plane, not the activation-hit Y."
+      "status": "closed",
+      "summary": "CylinderSensor disk mode tracked the Y=0 plane, not the activation-hit Y; reversed by CS-DISK-PLANE."
     },
     {
       "clause": "20.4.x",
@@ -17401,7 +17502,7 @@
         "IndexedTriangleFanSet",
         "IndexedTriangleStripSet"
       ],
-      "note": "Increment faceNo per fan/strip primitive (per fanCount/stripCount entry, per -1 run for indexed), not per emitted triangle.",
+      "note": "Increment faceNo per fan/strip primitive (per fanCount/stripCount entry, per -1 run for indexed), not per emitted triangle. The colour half was reversed by REN-TRIANGLE-SET-COLOR-PER-VERTEX (these nodes ignore colorPerVertex); authored normals with normalPerVertex FALSE still follow this.",
       "severity": "major",
       "status": "closed",
       "summary": "With colorPerVertex/normalPerVertex=FALSE, fan/strip sets index color/normal per TRIANGLE (faceNo++ per triangle) instead of per fan/strip \u2014 wrong colors/normals when a fan/strip has >1 triangle."
@@ -19215,6 +19316,99 @@
       "severity": "major",
       "status": "closed",
       "summary": "Geometry in an unchosen Switch branch is still pickable and can occlude visible geometry."
+    },
+    {
+      "clause": "20.4.4; 20.2.1",
+      "component": "PointingDeviceSensor",
+      "fields": [
+        "TouchSensor.enabled",
+        "TouchSensor.isOver"
+      ],
+      "id": "PDS-DISABLED-LATE-ISOVER",
+      "nodes": [
+        "TouchSensor",
+        "PlaneSensor",
+        "CylinderSensor",
+        "SphereSensor"
+      ],
+      "note": "PointingSensorSystem now drops a disabled sensor from its over set in the tick it is disabled and sends isOver FALSE then, as it already did for an active sensor; afterwards it sends nothing until enabled. Found by the TouchSensor spec model (rule disabled). Scene: PointingDeviceSensor/disabled-sensor-stays-silent.",
+      "severity": "minor",
+      "status": "fixed",
+      "summary": "A sensor disabled while the pointer was over it, and not active, sent isOver FALSE at the next pointer move or button change, while disabled."
+    },
+    {
+      "clause": "20.2.1; 20.4.4",
+      "component": "PointingDeviceSensor",
+      "fields": [
+        "TouchSensor.isOver",
+        "TouchSensor.hitPoint_changed"
+      ],
+      "id": "PDS-HOVER-WHILE-HELD",
+      "kind": "interpretation",
+      "nodes": [
+        "TouchSensor",
+        "PlaneSensor",
+        "CylinderSensor",
+        "SphereSensor"
+      ],
+      "note": "20.2.1 says a sensor not enabled at the press \"will not generate events related to the pointing device until after the pointing device is deactivated\", then glosses it as \"enabling a sensor in the middle of dragging does not result in the sensor activating immediately\". The runtime follows the gloss, and treats a press made off the geometry the same way: no sensor holds the grab, so hover tracking goes on. Spec model rule hover-held.",
+      "severity": "low",
+      "status": "closed",
+      "summary": "While the button is held after a press that activated no sensor, an enabled sensor still sends isOver and hit events; only its activation waits for a fresh press."
+    },
+    {
+      "clause": "20.2.3; 4.4.8.3",
+      "component": "PointingDeviceSensor",
+      "id": "PDS-MOVE-BEFORE-BUTTON",
+      "kind": "interpretation",
+      "nodes": [
+        "TouchSensor",
+        "PlaneSensor",
+        "CylinderSensor",
+        "SphereSensor"
+      ],
+      "note": "A host calls setPointer before setPointerButton for one position (system-pointing.md), and the queued button change carries that ray. Spec model rule pointer-first.",
+      "severity": "low",
+      "status": "closed",
+      "summary": "A pointer move and a button change that reach the same tick act in that order: the press or release happens at the new position."
+    },
+    {
+      "clause": "20.4.1; 20.4.2",
+      "component": "PointingDeviceSensor",
+      "fields": [
+        "PlaneSensor.trackPoint_changed",
+        "PlaneSensor.translation_changed",
+        "PlaneSensor.offset",
+        "CylinderSensor.trackPoint_changed",
+        "CylinderSensor.rotation_changed"
+      ],
+      "id": "CS-AXIS-FRAME",
+      "kind": "interpretation",
+      "nodes": [
+        "PlaneSensor",
+        "CylinderSensor"
+      ],
+      "note": "The clauses define the tracking plane or cylinder, the sign and the minPosition/maxPosition clamp in the local sensor coordinate system (the local system turned by axisRotation) and do not name the system the outputs are in. In the sensor's own system they route straight into a Transform beside the sensor, a slider or wheel on any axis; in the turned system the ROUTE moved the Transform along the wrong axis. offset shares the system of the value it stores. Previously the runtime sent turned-system values. Spec model rule axis-frame; scenes PointingDeviceSensor/rotated-plane-sensor-follows-its-axis and rotated-cylinder-sensor-turns-about-its-axis.",
+      "severity": "major",
+      "status": "fixed",
+      "summary": "A PlaneSensor or CylinderSensor with an axisRotation sends trackPoint_changed, translation_changed, rotation_changed and offset in the sensor node's own coordinate system; axisRotation turns only the tracking surface and the clamp."
+    },
+    {
+      "clause": "20.4.1",
+      "component": "PointingDeviceSensor",
+      "fields": [
+        "CylinderSensor.trackPoint_changed",
+        "CylinderSensor.rotation_changed"
+      ],
+      "id": "CS-DISK-PLANE",
+      "kind": "interpretation",
+      "nodes": [
+        "CylinderSensor"
+      ],
+      "note": "20.4.1 puts the disk both in the Y=0 plane of the local sensor coordinate system and through the initial intersection point, which agree only for a press at Y=0. On the Y=0 plane a press on a knob's top with a slanted bearing met the plane near the axis, so a 0.001 move turned the knob 72 degrees. The plane through the press point starts the drag where the pointer is, as the PlaneSensor tracking plane does. Reverses DS-1. Spec model rule disk-plane; scene PointingDeviceSensor/disk-drag-starts-at-the-press-point.",
+      "severity": "major",
+      "status": "fixed",
+      "summary": "CylinderSensor disk mode tracks the plane normal to the sensor axis through the press point, not the Y=0 plane."
     },
     {
       "clause": "21.4.2",
@@ -21568,6 +21762,123 @@
       "summary": "modifiedFraction_changed is the eased fraction mapped back onto its key interval, not the eased local fraction."
     },
     {
+      "clause": "17.2.1.2",
+      "component": "Lighting",
+      "fields": [
+        "DirectionalLight.global",
+        "PointLight.global",
+        "SpotLight.global"
+      ],
+      "id": "LIGHT-SCOPE-RASTER",
+      "nodes": [
+        "DirectionalLight",
+        "PointLight",
+        "SpotLight"
+      ],
+      "note": "SceneExtractor::lightsOf already gave the lights in scope of a placement, and the rasterizer did not ask: it shaded each item with the whole light list, so a scoped light in one group lit shapes in every other group. SceneExtractor.hpp now has lightApplies(light, item), the scope test lightsOf uses, and the rasterizer and its volume renderer filter each item's lights with it; the headlight is not scoped. The GL example renderer is POC-LIGHT-SCOPE. Tests: scene_extractor_light_scope_test.cpp lightApplies cases, pixel model rules scope, scope-descendants and global (46 of 500 default cases differed before the change).",
+      "severity": "major",
+      "status": "fixed",
+      "summary": "The CPU rasterizer lit every shape with every light; a light with global FALSE now lights only the descendants of its parent group."
+    },
+    {
+      "clause": "17.2.2.3",
+      "component": "Lighting",
+      "fields": [
+        "PointLight.attenuation",
+        "SpotLight.attenuation"
+      ],
+      "id": "LIGHT-ATTENUATION-FRAME",
+      "nodes": [
+        "PointLight",
+        "SpotLight"
+      ],
+      "note": "17.2.2.3 takes the distance from light to surface in the light's coordinate system, so a light under a scale of 2 is half as far from a surface as the world distance says. LightDesc.radius was already resolved to world units and attenuation was not, so every host that evaluated 1 / max(c1 + c2 d + c3 d^2, 1) on world positions attenuated a scaled light with the wrong distance. makeLight now resolves the coefficients to world units, (c1, c2 / s, c3 / s^2), the form the C ABI carries too, and lightFalloff and both example renderers use them unchanged. Tests: light_system_test.cpp positional_light_attenuation_is_in_the_lights_coordinate_system, tests/scenes/Lighting/attenuation-distance-in-the-lights-frame, pixel model rule distance-scale.",
+      "severity": "major",
+      "status": "fixed",
+      "summary": "Attenuation used the world distance to the light; the distance is now measured in the light's coordinate system."
+    },
+    {
+      "clause": "17.2.2.3, 17.4.2",
+      "component": "Lighting",
+      "fields": [
+        "PointLight.radius",
+        "SpotLight.radius",
+        "PointLight.attenuation",
+        "SpotLight.attenuation"
+      ],
+      "id": "LIGHT-SCALE-LARGEST-AXIS",
+      "kind": "interpretation",
+      "nodes": [
+        "PointLight",
+        "SpotLight"
+      ],
+      "note": "Read literally, a non-uniform scale turns the sphere of radius into an ellipsoid and makes the attenuation distance depend on direction. LightDesc carries one world radius and one set of world coefficients, resolved with the largest of the three axis scales, so the lit volume is the sphere that contains the ellipsoid. Under a uniform scale the result is exact. The pixel models generate uniform scales only.",
+      "severity": "low",
+      "status": "closed",
+      "summary": "Under a non-uniform ancestor scale, radius and attenuation use the largest axis scale."
+    },
+    {
+      "clause": "17.2.1.2",
+      "component": "Lighting",
+      "fields": [
+        "DirectionalLight.global",
+        "PointLight.global",
+        "SpotLight.global"
+      ],
+      "id": "LIGHT-SCOPE-ROOT",
+      "kind": "interpretation",
+      "nodes": [
+        "DirectionalLight",
+        "PointLight",
+        "SpotLight"
+      ],
+      "note": "The clause scopes such a light to its parent group and the scene root is not a grouping node. The runtime treats the scene as the scope: LightDesc.scopeRoot is null and lightApplies returns true for every placement in the light's layer. Pixel model rule scope-root.",
+      "severity": "low",
+      "status": "closed",
+      "summary": "A light with global FALSE that is a child of the scene, with no parent group, lights every shape."
+    },
+    {
+      "clause": "17.2.2.5",
+      "component": "Lighting",
+      "fields": [
+        "Material.shininess",
+        "Material.specularColor"
+      ],
+      "id": "LIGHT-SPECULAR-AS-WRITTEN",
+      "kind": "interpretation",
+      "nodes": [
+        "Material",
+        "DirectionalLight",
+        "PointLight",
+        "SpotLight"
+      ],
+      "note": "17.2.2.5 gives specular_i = intensity x specularParameter x (N . H)^(shininess x 128) with no N . L factor, so a light just behind the surface still adds a highlight where N . H is above 0, and shininess 0 gives the whole specular colour. The CPU rasterizer multiplied the term by a step on N . L and floored the exponent at 1, the usual fixed-function practice; as the reference renderer it now follows the equation. The spot factor multiplies the ambient term as well, as the light contribution equation states, and a colour component above 1 is displayed as 1. Tests: examples/cpu_raster/tests/light_ambient_test.cpp section (c), pixel model rules specular-ungated, shininess-zero, spot-ambient and saturate.",
+      "severity": "low",
+      "status": "closed",
+      "summary": "The Phong specular term is evaluated as written: no N.L factor, and shininess 0 is the power 0."
+    },
+    {
+      "clause": "17.2.1.2, 17.2.2.5",
+      "component": "Lighting",
+      "fields": [
+        "DirectionalLight.global",
+        "PointLight.global",
+        "SpotLight.global",
+        "Material.shininess"
+      ],
+      "id": "POC-LIGHT-SCOPE",
+      "nodes": [
+        "DirectionalLight",
+        "PointLight",
+        "SpotLight",
+        "Material"
+      ],
+      "note": "examples/poc_renderer uploads one light list per frame and does not apply lightsOf or lightApplies per draw, so a light with global FALSE lights shapes outside its parent group. Its Phong shader keeps the gated specular term the CPU rasterizer had before LIGHT-SPECULAR-AS-WRITTEN. The SDK feed and the CPU rasterizer are correct. Closing it needs a per-draw light mask, the specular term as written, and a run of the pixel models against the GL renderer.",
+      "severity": "minor",
+      "status": "open",
+      "summary": "The GL example renderer lights every draw with every light, gates the specular term by N.L and floors its exponent at 1."
+    },
+    {
       "clause": "16.4",
       "component": "Sound",
       "fields": [
@@ -21789,6 +22100,133 @@
       "severity": "minor",
       "status": "fixed",
       "summary": "NurbsSet is not read: tessellationScale does not scale the tessellation of its surfaces and the set does not join their borders."
+    },
+    {
+      "clause": "11.4.13",
+      "component": "Rendering",
+      "fields": [
+        "TriangleSet.colorPerVertex",
+        "IndexedTriangleSet.colorPerVertex",
+        "TriangleFanSet.colorPerVertex",
+        "IndexedTriangleFanSet.colorPerVertex",
+        "TriangleStripSet.colorPerVertex",
+        "IndexedTriangleStripSet.colorPerVertex",
+        "QuadSet.colorPerVertex",
+        "IndexedQuadSet.colorPerVertex"
+      ],
+      "id": "REN-TRIANGLE-SET-COLOR-PER-VERTEX",
+      "nodes": [
+        "TriangleSet",
+        "IndexedTriangleSet",
+        "TriangleFanSet",
+        "IndexedTriangleFanSet",
+        "TriangleStripSet",
+        "IndexedTriangleStripSet",
+        "QuadSet",
+        "IndexedQuadSet"
+      ],
+      "note": "Found by the triangle set spec models (tests/spec_models/rendering.py, rule color-node). Each node clause (\u00a711.4.7 to \u00a711.4.15, \u00a732.4.5, \u00a732.4.6, in 4.0 and the 4.1 draft) states that the value of colorPerVertex is ignored; EXT-002 had read the generic per-face rule of \u00a711.3.2 for them. The mesh builder now treats colorPerVertex as TRUE for these eight nodes. Test: mesh_builder_triangle_sets_test.cpp.",
+      "severity": "major",
+      "status": "fixed",
+      "summary": "With colorPerVertex FALSE, the triangle and quad sets coloured per face (per triangle, fan, strip or quad), where their clauses say colorPerVertex is ignored and always treated as TRUE."
+    },
+    {
+      "clause": "11.4.13",
+      "component": "Rendering",
+      "fields": [
+        "TriangleFanSet.normalPerVertex",
+        "TriangleStripSet.normalPerVertex"
+      ],
+      "id": "REN-FAN-STRIP-SMOOTH-NORMALS",
+      "nodes": [
+        "TriangleFanSet",
+        "TriangleStripSet"
+      ],
+      "note": "Found by the triangle set spec models (rule smooth-normal). The per-vertex averaging pass ran for the indexed sets, TriangleSet and the quad sets but not these two. It now runs for them too; each uses a coordinate in one fan or strip only, so the average stays within it. Test: mesh_builder_triangle_sets_test.cpp.",
+      "severity": "major",
+      "status": "fixed",
+      "summary": "TriangleFanSet and TriangleStripSet generated flat normals with normalPerVertex TRUE, where \u00a711.4.13 and \u00a711.4.15 average the normals of the triangles within the fan or strip that share the vertex."
+    },
+    {
+      "clause": "27.4.5",
+      "component": "NURBS",
+      "fields": [
+        "NurbsOrientationInterpolator.value_changed"
+      ],
+      "id": "NURBS-ORIENT-TANGENT-EXACT",
+      "nodes": [
+        "NurbsOrientationInterpolator"
+      ],
+      "note": "Found by the spec model of the node (tests/spec_models/nurbs.py, rule tangent). The quotient was one sided at the domain ends and straddled knots where the second derivative jumps. nurbs::evalCurveTangentAt now takes the analytic derivative of the rational curve (homogeneous quotient rule), from above at an interior knot and from below at the end. glTF export samples the same function. Tests: interpolator_conformance_test.cpp, tests/scenes/NURBS/tangent-is-exact-at-knots-and-domain-ends.",
+      "severity": "minor",
+      "status": "fixed",
+      "summary": "NurbsOrientationInterpolator took the tangent as a difference quotient over 1/1000 of the knot domain, off by up to 1.5 degrees at the domain ends and at knots."
+    },
+    {
+      "clause": "27.4.9",
+      "component": "NURBS",
+      "fields": [
+        "NurbsSurfaceInterpolator.position_changed",
+        "NurbsSurfaceInterpolator.normal_changed"
+      ],
+      "id": "NURBS-SURFACE-POINT-WITHOUT-NORMAL",
+      "nodes": [
+        "NurbsSurfaceInterpolator"
+      ],
+      "note": "Found by the spec model (rule surface). A row or column of the net collapsed to one point gave no position_changed. The point is now sent and only normal_changed is withheld. Tests: interpolator_conformance_test.cpp, tests/scenes/NURBS/collapsed-edge-still-sends-the-point.",
+      "severity": "minor",
+      "status": "fixed",
+      "summary": "NurbsSurfaceInterpolator sent neither output where dS/du x dS/dv vanishes, though the point is defined there."
+    },
+    {
+      "clause": "27.4.5",
+      "component": "NURBS",
+      "fields": [
+        "NurbsOrientationInterpolator.value_changed"
+      ],
+      "id": "NURBS-ORIENT-AXIS",
+      "kind": "interpretation",
+      "nodes": [
+        "NurbsOrientationInterpolator"
+      ],
+      "note": "The clause sends \"the orientation of the tangent\". The spec model checks only that the rotation turns +Z onto the unit tangent (rule tangent, a reading) and does not compare the roll.",
+      "severity": "low",
+      "status": "closed",
+      "summary": "value_changed is the shortest rotation that turns +Z onto the curve tangent; 27.4.5 names neither the reference axis nor the roll about the tangent."
+    },
+    {
+      "clause": "27.2.3",
+      "component": "NURBS",
+      "id": "NURBS-DEFAULT-KNOTS",
+      "interfaces": [
+        "X3DNurbsSurfaceGeometryNode"
+      ],
+      "kind": "interpretation",
+      "nodes": [
+        "NurbsCurve",
+        "NurbsPositionInterpolator",
+        "NurbsOrientationInterpolator",
+        "NurbsSurfaceInterpolator"
+      ],
+      "note": "27.2.3 asks for \"a default uniform knot vector\" and also allows no run of more than order-1 equal knots, which a clamped vector has at both ends. The spec models accept the clamped vector on [0,1] or the unclamped vector i/(n+order-1) (rule default-knots); the runtime takes the clamped one (ADR-0040).",
+      "severity": "low",
+      "status": "closed",
+      "summary": "A missing or wrong-length knot vector becomes the clamped uniform vector on [0,1]."
+    },
+    {
+      "clause": "27.4.7, 27.4.9",
+      "component": "NURBS",
+      "id": "NURBS-FRACTION-OUTSIDE-DOMAIN",
+      "kind": "interpretation",
+      "nodes": [
+        "NurbsPositionInterpolator",
+        "NurbsOrientationInterpolator",
+        "NurbsSurfaceInterpolator"
+      ],
+      "note": "27.4.7 gives set_fraction the meaning it has for PositionInterpolator, whose 19.2.2 function holds the end key value outside the keys; the knot vector takes the place of key. Spec model rule clamp.",
+      "severity": "low",
+      "status": "closed",
+      "summary": "A fraction outside the knot domain [knot[order-1], knot[n]] evaluates at the nearer end of the domain."
     },
     {
       "clause": "37.4.11, 37.4.6",
@@ -22424,14 +22862,14 @@
     ]
   },
   "summary": {
-    "closed_count": 487,
+    "closed_count": 504,
     "component_count": 37,
     "deferred_count": 0,
-    "finding_count": 489,
+    "finding_count": 507,
     "inert_behavioral_nodes": [],
     "open_by_severity": {
       "major": 1,
-      "minor": 1
+      "minor": 2
     }
   },
   "unresolved_findings": []

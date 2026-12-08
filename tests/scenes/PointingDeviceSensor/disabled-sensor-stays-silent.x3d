@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<X3D profile="Immersive" version="4.0">
+  <Scene>
+    <Viewpoint position="0 0 10"/>
+    <Group>
+      <TouchSensor DEF="Hover"/>
+      <Shape DEF="HoverTarget"><Box size="4 4 2"/></Shape>
+    </Group>
+  </Scene>
+</X3D>

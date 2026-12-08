@@ -2,10 +2,12 @@
 title: Headless CPU rasterizer
 summary: What x3d_cpu_raster covers, how to build and run it, its options and author-shader conventions.
 tags: [reference, examples, rendering]
-updated: 2026-12-02
+updated: 2026-12-08
 related:
   - index.md
   - ../subsystems/layering.md
+  - ../spec-models.md
+  - ../../explanation/decisions/0027-reference-lighting-evaluator.md
 ---
 
 # Headless CPU rasterizer
@@ -27,11 +29,27 @@ seam rather than vendoring its own decoder. `proc:` textures stay built-in.
 Set `X3D_CPP_BUILD_CPURASTER=ON` and `X3D_CPP_BUILD_STB=ON` to build the
 example. Both options default to OFF.
 
+## Reference renderer
+
+`x3d_cpu_raster` is the reference renderer
+([ADR-0027](../../explanation/decisions/0027-reference-lighting-evaluator.md)):
+where ISO/IEC 19775-1 gives an equation for a pixel, it evaluates that
+equation as written. The [pixel models](../spec-models.md#pixel-models) check
+it per pixel as CTest `x3d_cpuraster_spec_pixels`.
+
+| Checked per pixel (§17.2.2.3 to §17.2.2.5, §17.4, §23.4.4, §24.4.2) | Not checked against an equation |
+|---|---|
+| Phong and unlit colour of a flat face: emissive, ambient, diffuse and specular terms; light colour, attenuation, radius and spot factor under ancestor transforms; light scope and defaults; the headlight; LINEAR and EXPONENTIAL fog; `solid`, `ccw` and two-sided lighting; Viewpoint projection; sky colour | Textures, PhysicalMaterial, transparency, shadows, curved surfaces and interpolated normals, EnvironmentLight, texture projectors, volumes, splats, particles, text, layers |
+
+Conventions the standard leaves to the renderer, fixed by ADR-0027: Material
+and UnlitMaterial colours are written without a transfer function, a component
+above 1 is written as 1, and 0 to the power 0 in the specular term is 1.
+
 ## What it covers
 
 | Area | Behavior |
 |---|---|
-| Material models | CPU ports of the PoC GLSL shaders for Phong (`Material`, Blinn-Phong with screen-space-derivative normal mapping), Physical (`PhysicalMaterial`, metallic-roughness GGX with directional, point, and spot lights), and Unlit (`UnlitMaterial`) |
+| Material models | Phong (`Material`: the §17.2.2.5 equations, with screen-space-derivative normal mapping), Physical (`PhysicalMaterial`, metallic-roughness GGX with directional, point, and spot lights), and Unlit (`UnlitMaterial`) |
 | EnvironmentLight (X3D 4.1) | Every EnvironmentLight that applies to a draw (`EnvironmentEyeLight`): diffuse from the irradiance coefficients, specular from the specular cube along the reflection vector, generated cubes drawn from the light's origin. Formulas in [Shaders](../subsystems/shaders.md#ibl-environmentlight) |
 | `FillProperties` | Independent filling and hatching, hatch color, required styles 1 to 6 and fallback to style 1. Polygon holes leave depth untouched; lines and points are unaffected. Hatches use an eight-pixel window-space grid, preserve material alpha and coverage, and receive fog |
 | GLSL math layer | `glsl::` vec, mat, builtins and samplers (2D, cube, 3D), so the fixed-function shaders read as near-verbatim ports of the GL GLSL: same lighting math, sRGB encode and texture-slot semantics, with `dFdx`/`dFdy` from a 2×2-quad rasterizer with helper invocations |
@@ -48,7 +66,7 @@ example. Both options default to OFF.
 | Particle systems (§40) | Each ParticleSystem expanded every frame by `SceneExtractor::particleMesh` with the camera's right and up axes (SPRITE faces the viewer); blended particle systems sort by their local origin (see [Particle systems](../subsystems/particles.md)) |
 | Volume rendering (§41) | VolumeData, IsoSurfaceVolumeData and SegmentedVolumeData drawn after transparent items by casting one ray per pixel through the SDK's reference evaluator (`traceVolume`), each ray ending at the depth already drawn; back to front, without depth writes (`VolumeRender.hpp`; see [Volume rendering](../subsystems/extract-volume.md)) |
 | `RenderedTexture` | Each texture due this frame draws its scene (`renderedTexturePass` in `examples/LayerRender.hpp`: its items, lights, Background, Fog and headlight) into a `width` × `height` image before any pass samples it. A scene without a Background clears to transparent black. |
-| Lights | Eye-space directional and positional (point, spot) lights with distance attenuation and spot-cone falloff, plus the `NavigationInfo` headlight (§23.4.4: on whenever `headlight` is TRUE, independent of scene lights) |
+| Lights | Eye-space directional and positional (point, spot) lights with distance attenuation and spot-cone falloff, each applied only to the placements in its scope (§17.2.1.2, `lightApplies`), plus the `NavigationInfo` headlight (§23.4.4: on whenever `headlight` is TRUE, independent of scene lights) |
 
 ## Build & run
 

@@ -33,13 +33,13 @@ In scenes counts the scenes that read or send the field. Notes name the errata a
 | `attrib` | MFNode | inputOutput |  |  | 3.1 | — |  |
 | `ccw` | SFBool | initializeOnly | `true` |  | 3.0 | — |  |
 | `color` | SFNode | inputOutput | `NULL` |  | 3.0 | — |  |
-| `colorPerVertex` | SFBool | initializeOnly | `true` |  | 3.0 | — |  |
+| `colorPerVertex` | SFBool | initializeOnly | `true` |  | 3.0 | — | REN-TRIANGLE-SET-COLOR-PER-VERTEX (fixed) |
 | `coord` | SFNode | inputOutput | `NULL` |  | 3.0 | — |  |
 | `fanCount` | MFInt32 | inputOutput |  | [3, ∞) | 3.0 | 1 |  |
 | `fogCoord` | SFNode | inputOutput | `NULL` |  | 3.1 | — |  |
 | `metadata` | SFNode | inputOutput | `NULL` |  | 3.0 | — |  |
 | `normal` | SFNode | inputOutput | `NULL` |  | 3.0 | — |  |
-| `normalPerVertex` | SFBool | initializeOnly | `true` |  | 3.0 | — |  |
+| `normalPerVertex` | SFBool | initializeOnly | `true` |  | 3.0 | — | REN-FAN-STRIP-SMOOTH-NORMALS (fixed) |
 | `solid` | SFBool | initializeOnly | `true` |  | 3.0 | — |  |
 | `tangent` | SFNode | inputOutput | `NULL` |  | 4.1 | — |  |
 | `texCoord` | SFNode | inputOutput | `NULL` |  | 3.0 | — |  |
@@ -48,11 +48,13 @@ In scenes counts the scenes that read or send the field. Notes name the errata a
 
 No open or deferred findings.
 
-??? note "Fixed and closed findings (6)"
+??? note "Fixed and closed findings (8)"
 
     - **EXT-002** [major/closed] (11.3.2, 11.4.13, 11.4.15): With colorPerVertex/normalPerVertex=FALSE, fan/strip sets index color/normal per TRIANGLE (faceNo++ per triangle) instead of per fan/strip — wrong colors/normals when a fan/strip has &gt;1 triangle.
     - **PROTO-EMPTY-OVERRIDE-WRITE** [major/fixed] (ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10): JSON and Classic writers retain explicit NULL and empty MFNode prototype overrides.
     - **PROTO-INSTANCE-IS-WRITE** [major/fixed] (ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8): All four writers retain IS mappings on nested prototype instances.
+    - **REN-FAN-STRIP-SMOOTH-NORMALS** [major/fixed] (11.4.13): TriangleFanSet and TriangleStripSet generated flat normals with normalPerVertex TRUE, where §11.4.13 and §11.4.15 average the normals of the triangles within the fan or strip that share the vertex.
+    - **REN-TRIANGLE-SET-COLOR-PER-VERTEX** [major/fixed] (11.4.13): With colorPerVertex FALSE, the triangle and quad sets coloured per face (per triangle, fan, strip or quad), where their clauses say colorPerVertex is ignored and always treated as TRUE.
     - **ROUTE-IO-ALIAS** [major/fixed] (4.4.2.2, 4.4.8.2): Document ROUTEs using set\_zzz / zzz\_changed aliases of an inputOutput field were rejected.
     - **META-EXTENDED-ATTRIBUTES-WRITE** [minor/fixed] (ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2): JSON writer retains dir, lang, scheme, and http-equiv metadata attributes.
     - **V41-TANGENT** [minor/fixed] (ISO/IEC 19775-1 v4.1 11.4.13 Tangent): Authored Tangent vectors parsed and round-tripped but were not carried into extracted meshes or glTF TANGENT attributes.

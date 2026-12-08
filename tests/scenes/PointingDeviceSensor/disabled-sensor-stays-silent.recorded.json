@@ -1,0 +1,11 @@
+{
+  "routes": {"bound": 0, "rejected": 0},
+  "ticks": [
+    {"t": 0.0, "changes": [], "delta": [1, 0, 0, 0, 0, 0]},
+    {"t": 0.1, "changes": [["Hover.hitNormal_changed", "0 0 1"], ["Hover.hitPoint_changed", "0 0 1"], ["Hover.hitTexCoord_changed", "0.5 0.5"], ["Hover.isOver", "true"]], "delta": [0, 0, 0, 0, 0, 0]},
+    {"t": 0.3, "changes": [["Hover.enabled", "false"], ["Hover.isOver", "false"]], "delta": [0, 0, 0, 0, 0, 0]},
+    {"t": 0.9, "changes": [["Hover.enabled", "true"]], "delta": [0, 0, 0, 0, 0, 0]},
+    {"t": 1.0, "changes": [["Hover.hitPoint_changed", "0 0.5 1"], ["Hover.hitTexCoord_changed", "0.5 0.625"], ["Hover.isOver", "true"]], "delta": [0, 0, 0, 0, 0, 0]}
+  ],
+  "feeds": []
+}

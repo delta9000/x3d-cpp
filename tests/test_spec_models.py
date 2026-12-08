@@ -11,7 +11,7 @@ import pytest
 
 from scripts import scene_suite as suite
 from tests import spec_models
-from tests.spec_models import event_utilities, interpolation
+from tests.spec_models import event_utilities, interpolation, nurbs, pointing
 from tests.spec_models import framework as fw
 from tests.spec_models import time as time_models
 from tests.spec_models import x3dmath as xm
@@ -321,6 +321,19 @@ def test_falsifying_a_rule_makes_an_agreeing_run_differ() -> None:
     assert fw.break_rule(model, p, "either") == 0, "an open rule decides nothing to falsify"
 
 
+def test_an_open_field_leaves_its_tick_s_other_fields_falsifiable() -> None:
+    class Pair(Probe):
+        outputs = {"out": "SFFloat", "other": "SFFloat"}
+
+    model = Pair(random.Random(0), CLOCK)
+    p = fw.Prediction()
+    p.emit(0, "out", fw.exact(1.5), "echo")
+    p.emit(0, "other", fw.ANY, "either", fw.OPEN)
+    assert fw.break_rule(model, p, "echo") == 1
+    mismatches, _ = fw.compare(model, p, seen({0: ["1.5"]}), 5)
+    assert [m.rule for m in mismatches] == ["echo"]
+
+
 @pytest.mark.parametrize("name", sorted(MODELS))
 def test_every_checked_rule_can_be_falsified_somewhere(name: str) -> None:
     """Each non-open rule decides at least one prediction over a few seeds."""
@@ -434,9 +447,131 @@ def test_time_sensor_fraction_8_4_1() -> None:
     assert f(14.0, 10.0, 2.0) == 1.0
 
 
+def test_nurbs_curve_point_and_tangent_27_2_3() -> None:
+    # A quadratic with clamped knots is the Bezier arc (1-t)^2 P0 + 2t(1-t) P1 + t^2 P2.
+    pts, ones = [(0.0, 0.0, 0.0), (1.0, 0.0, 0.0), (1.0, 1.0, 0.0)], [1.0, 1.0, 1.0]
+    U = [0.0, 0.0, 0.0, 1.0, 1.0, 1.0]
+    C, dC = nurbs.curve_at(pts, ones, U, 3, 0.5)
+    assert C == pytest.approx((0.75, 0.25, 0.0))
+    assert xm.normalize(dC) == pytest.approx(xm.normalize((1.0, 1.0, 0.0)))   # (P1-P0) + (P2-P1)
+    assert xm.normalize(nurbs.curve_at(pts, ones, U, 3, 0.0)[1]) == pytest.approx((1.0, 0.0, 0.0))
+    # Homogeneous control points (finding NRB-4): the middle point is w (1, 1),
+    # and the curve is the unit quarter circle.
+    w = math.sqrt(0.5)
+    arc = [(1.0, 0.0, 0.0), (w, w, 0.0), (0.0, 1.0, 0.0)]
+    assert nurbs.curve_at(arc, [1.0, w, 1.0], U, 3, 0.5)[0] == pytest.approx((w, w, 0.0))
+    # 27.4.7: the fraction is the knot parameter, so knots on [0, 2] and a
+    # fraction of 1 give half of a straight segment.
+    line = [(0.0, 0.0, 0.0), (4.0, 0.0, 0.0)]
+    assert nurbs.curve_at(line, [1.0, 1.0], [0.0, 0.0, 2.0, 2.0], 2, 1.0)[0] == pytest.approx(
+        (2.0, 0.0, 0.0))
+    assert nurbs.clamp_to_domain([0.0, 0.0, 2.0, 2.0], 2, 1, 3.0) == (2.0, True)
+
+
+def test_nurbs_knot_vectors_27_2_3() -> None:
+    assert nurbs.knot_candidates([], 3, 3) == (
+        [[0.0, 0.0, 0.0, 1.0, 1.0, 1.0], [0.0, 0.2, 0.4, 0.6, 0.8, 1.0]], True)
+    assert nurbs.knot_candidates([0.0, 0.0, 1.0, 1.0], 2, 2) == ([[0.0, 0.0, 1.0, 1.0]], False)
+    assert nurbs.knot_candidates([1.0, 0.0, 1.0, 1.0], 2, 2) is None            # decreasing
+    assert nurbs.knot_candidates([0.0, 1.0, 1.0, 1.0, 2.0, 3.0], 3, 3) is None   # interior run of 3
+    assert nurbs.snap_to_knot([0.0, 0.0, 0.8, 1.0, 1.0], 1, 3, xm.f32(0.8)) == 0.8
+
+
+def test_nurbs_surface_point_and_ccw_normal_27_4_9() -> None:
+    quad = [(0.0, 0.0, 0.0), (1.0, 0.0, 0.0), (0.0, 1.0, 0.0), (1.0, 1.0, 0.0)]
+    U = [0.0, 0.0, 1.0, 1.0]
+    S, Su, Sv = nurbs.surface_at(quad, [1.0] * 4, U, U, 2, 2, 2, 2, 0.25, 0.75)
+    assert S == pytest.approx((0.25, 0.75, 0.0))
+    # The quad (u,v), (u-1,v), (u-1,v-1), (u,v-1) runs counter-clockwise seen
+    # from +Z, so that is the normal's side.
+    assert xm.normalize(nurbs.cross(Su, Sv)) == pytest.approx((0.0, 0.0, 1.0))
+    w = math.sqrt(0.5)
+    turns = nurbs.Turns((nurbs.rotation_onto((0.0, 0.0, 1.0), (1.0, 0.0, 0.0)),))
+    assert turns.accepts("SFRotation", (0.0, 1.0, 0.0, math.pi / 2))
+    assert turns.accepts("SFRotation", (w, 0.0, w, math.pi))     # another roll, same tangent
+    assert not turns.accepts("SFRotation", (1.0, 0.0, 0.0, math.pi / 2))
+
+
 def test_hsv_round_trip_and_slerp_endpoints() -> None:
     for rgb in ((1.0, 0.0, 0.0), (0.25, 0.5, 0.75), (0.2, 0.2, 0.2), (0.0, 0.0, 0.0)):
         assert xm.hsv_to_rgb(xm.rgb_to_hsv(rgb)) == pytest.approx(rgb)
     a, b = xm.quat((0.0, 0.0, 1.0, 0.3)), xm.quat((1.0, 0.0, 0.0, 1.1))
     assert xm.quat_slerp(a, b, 0.0) == pytest.approx(a)
     assert xm.quat_slerp(a, b, 1.0) == pytest.approx(b)
+
+
+def test_box_texture_coordinates_13_3_1() -> None:
+    tc = pointing.box_texcoord
+    half = (1.0, 2.0, 0.5)
+    # Front (+Z), seen from +Z with +Y up: s follows +X, t follows +Y.
+    assert tc((0.5, -1.0, 0.5), half, (2, 1)) == pytest.approx((0.75, 0.25))
+    # Back (-Z), seen from -Z: s follows -X.
+    assert tc((0.5, -1.0, -0.5), half, (2, -1)) == pytest.approx((0.25, 0.25))
+    # Right (+X), seen from +X: s follows -Z.
+    assert tc((1.0, 0.0, 0.25), half, (0, 1)) == pytest.approx((0.25, 0.5))
+    # Left (-X), seen from -X: s follows +Z.
+    assert tc((-1.0, 0.0, 0.25), half, (0, -1)) == pytest.approx((0.75, 0.5))
+    # Top (+Y), seen from above with -Z up: s follows +X, t follows -Z.
+    assert tc((-0.5, 2.0, -0.25), half, (1, 1)) == pytest.approx((0.25, 0.75))
+    # Bottom (-Y), seen from below with +Z up: t follows +Z.
+    assert tc((-0.5, -2.0, -0.25), half, (1, -1)) == pytest.approx((0.25, 0.25))
+
+
+def test_rays_pick_the_nearest_box_20_2_3() -> None:
+    sensed = pointing.Box((2.0, 2.0, 2.0), pointing.transform((0, 0, 0), (0, 1, 0, math.pi / 2),
+                                                                (1.0, 1.0, 2.0)))
+    # Rotated a quarter turn about Y and stretched along local Z, the box spans x in [-2, 2].
+    hit = pointing.pick(sensed, [], (5.0, 0.5, 0.0), (-1.0, 0.0, 0.0))
+    assert hit.over and hit.t == pytest.approx(3.0)
+    assert hit.face == (2, 1) and hit.local == pytest.approx((0.0, 0.5, 1.0))
+    blocker = pointing.Box((1.0, 1.0, 1.0), pointing.transform((3.0, 0.5, 0.0), (0, 0, 1, 0),
+                                                                 (1.0, 1.0, 1.0)))
+    blocked = pointing.pick(sensed, [blocker], (5.0, 0.5, 0.0), (-1.0, 0.0, 0.0))
+    assert not blocked.over and blocked.robust
+    assert not pointing.pick(sensed, [], (5.0, 3.0, 0.0), (-1.0, 0.0, 0.0)).over
+    # A bearing along an edge of the box is not robust, so the generator draws another.
+    assert not pointing.pick(sensed, [], (5.0, 1.0, 0.0), (-1.0, 0.0, 0.0)).robust
+
+
+# ------------------------------------------------- a runner without a backend
+
+
+def oracle_args(**given):
+    import argparse
+    values = dict(cmd="run", runner="runner", renderer=None, models=None, requires=None,
+                  seeds=2, first=0, batch=3, report=None, repro=None)
+    return argparse.Namespace(**{**values, **given})
+
+
+def test_a_model_the_runner_cannot_run_is_skipped_and_said_so(monkeypatch, capsys) -> None:
+    from scripts import spec_oracle as oracle
+
+    def no_backend(*_args, **_kwargs):
+        raise fw.Skipped("the runner has no physics backend")
+
+    monkeypatch.setattr(fw, "run_seed", no_backend)
+    monkeypatch.setattr(fw, "selfcheck_seed", no_backend)
+    models = {"IntegerTrigger": MODELS["IntegerTrigger"]}
+    report: dict[str, dict] = {}
+    assert oracle.run_behaviour(oracle_args(), models, report, None) == 0
+    out = capsys.readouterr().out
+    assert "skip IntegerTrigger: the runner has no physics backend" in out
+    assert "0 models, 0 cases" in out and "(1 models skipped)" in out
+    assert report["IntegerTrigger"]["skipped"] == "the runner has no physics backend"
+    # Asked for by --requires, a model that cannot run fails the run.
+    assert oracle.run_behaviour(oracle_args(requires="physics"), models, {}, None) == 1
+    assert "FAIL IntegerTrigger: the runner has no physics backend" in capsys.readouterr().out
+
+
+def test_requires_selects_the_models_that_need_a_backend(monkeypatch) -> None:
+    from scripts import spec_oracle as oracle
+
+    assert MODELS["TimeSensor"].requires == ()
+    with pytest.raises(SystemExit, match="no selected model requires physics"):
+        oracle.families(oracle_args(requires="physics"))
+    monkeypatch.setattr(MODELS["TimeSensor"], "requires", ("physics",))
+    behaviour, pixel, geometry = oracle.families(oracle_args(requires="physics"))
+    assert list(behaviour) == ["TimeSensor"] and pixel == {} and geometry == {}
+    behaviour, _, geometry = oracle.families(oracle_args())
+    assert geometry, "without --requires the geometry models run with the runner"
+    assert len(behaviour) == len(MODELS), "without --requires every model is selected"

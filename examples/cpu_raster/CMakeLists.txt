@@ -78,3 +78,21 @@ foreach(t IN LISTS CPURASTER_TESTS)
     add_dependencies(x3d_cpuraster_tests x3d_cpuraster_${t})
     add_test(NAME x3d_cpuraster_${t} COMMAND x3d_cpuraster_${t})
 endforeach()
+
+# Pixel models (tests/spec_models/, ADR-0027): the lighting clause's equations
+# as predicted pixels, compared with the image this renderer writes, then each
+# rule falsified to show the comparison can fail.
+find_program(X3D_UV_EXECUTABLE uv)
+if(X3D_UV_EXECUTABLE)
+    set(_x3d_pixel_python "${X3D_UV_EXECUTABLE}" run --project "${CMAKE_CURRENT_SOURCE_DIR}/../.." python)
+else()
+    set(_x3d_pixel_python python3)
+endif()
+add_test(NAME x3d_cpuraster_spec_pixels
+    COMMAND ${_x3d_pixel_python}
+            "${CMAKE_CURRENT_SOURCE_DIR}/../../scripts/spec_oracle.py" run
+            --renderer "$<TARGET_FILE:x3d_cpu_raster>")
+add_test(NAME x3d_cpuraster_spec_pixels_selfcheck
+    COMMAND ${_x3d_pixel_python}
+            "${CMAKE_CURRENT_SOURCE_DIR}/../../scripts/spec_oracle.py" selfcheck
+            --renderer "$<TARGET_FILE:x3d_cpu_raster>")

@@ -702,9 +702,12 @@ struct LightDesc {
 
   SFVec3f worldDirection{0.0f, 0.0f, -1.0f}; // normalized, world frame.
   SFVec3f worldLocation{0.0f, 0.0f, 0.0f};   // world frame (Point/Spot).
+  // Point/Spot, for world distance d: 1 / max(c1 + c2 d + c3 d^2, 1). §17.2.2.3
+  // measures the distance in the light's coordinate system, so under an
+  // ancestor scale s the authored c2 and c3 arrive as c2 / s and c3 / s^2.
   SFVec3f attenuation{1.0f, 0.0f, 0.0f};
 
-  float radius = 100.0f;     // Point/Spot.
+  float radius = 100.0f;     // Point/Spot, world units (authored radius x s).
   float beamWidth = 1.5708f; // Spot.
   float cutOffAngle = 0.7854f; // Spot.
 
@@ -724,15 +727,17 @@ struct LightDesc {
   bool operator==(const LightDesc &) const = default;
 };
 
-// lightFalloff — the ISO/IEC 19775-1 §17.2.2.4 per-light factor
+// lightFalloff — the ISO/IEC 19775-1 §17.2.2.3 per-light factor
 // on_i x attenuation_i x spot_i at a world point, for checking a shader
 // against the CPU. It multiplies the light's ambient, diffuse and specular
 // terms alike. Directional lights return 1. Point and spot lights return 0
-// beyond `radius` (world units, already scaled by the light's ancestors) and
-// otherwise 1 / max(a0 + a1 d + a2 d^2, 1) for world distance d; spot lights
-// then multiply 0 at or beyond cutOffAngle, 1 within beamWidth, and
+// beyond `radius` and otherwise 1 / max(a0 + a1 d + a2 d^2, 1) for world
+// distance d (radius and coefficients are already resolved to world units
+// by the light's ancestor scale, so this equals the clause's distance in the
+// light's coordinate system); spot lights then multiply 0 at or beyond
+// cutOffAngle, 1 within beamWidth, and
 // (angle - cutOffAngle) / (beamWidth - cutOffAngle) between them. Scope is
-// not checked here: that is LightFrame's set membership.
+// not checked here: that is LightFrame's set membership (lightApplies).
 inline float lightFalloff(const LightDesc &L, const SFVec3f &pointWorld) {
   if (L.type == LightDesc::Type::Directional) return 1.0f;
   const float dx = pointWorld.x - L.worldLocation.x;

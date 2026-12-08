@@ -1,0 +1,183 @@
+"""The geometry spec models' rules, generators and mesh comparison (no C++ build needed)."""
+
+from __future__ import annotations
+
+import math
+import random
+import xml.etree.ElementTree as ET
+from pathlib import Path
+
+import pytest
+
+from scripts import scene_suite as suite
+from tests import spec_models
+from tests.spec_models import framework as fw
+from tests.spec_models import geometry as geo
+from tests.spec_models import rendering
+from tests.spec_models import x3dmath as xm
+
+REPO = Path(__file__).resolve().parent.parent
+UOM = REPO / "src" / "x3d_cpp_gen" / "data" / "X3dUnifiedObjectModel-4.1.xml"
+MODELS = spec_models.all_geometry_models()
+
+
+@pytest.fixture(scope="module")
+def node_fields() -> dict[str, set[str]]:
+    return {
+        node.get("name"): {f.get("name") for f in node.findall("InterfaceDefinition/field")}
+        for node in ET.parse(UOM).findall(".//ConcreteNodes/ConcreteNode")
+    }
+
+
+@pytest.mark.parametrize("name", sorted(MODELS))
+def test_model_names_real_fields_and_clauses(name: str, node_fields) -> None:
+    cls = MODELS[name]
+    assert cls.node in node_fields, name
+    for fname in cls.covers:
+        assert fname in node_fields[cls.node], f"{name}: covers unknown field {fname}"
+    assert cls.rules, name
+    for rid, rule in cls.rules.items():
+        assert rule.clause in suite.known_clauses(), f"{name}.{rid}: no clause {rule.clause}"
+        assert rule.kind in ("determined", "reading", "open"), f"{name}.{rid}"
+        assert rule.text.endswith("."), f"{name}.{rid}: state the rule as a sentence"
+
+
+def test_every_geometry_model_is_registered_once() -> None:
+    listed = [cls.__name__ for module in spec_models.GEOMETRY_MODULES for cls in module.MODELS]
+    assert len(listed) == len(set(listed)) == len(MODELS)
+    assert not set(MODELS) & set(spec_models.all_models())
+    nodes = [cls.node for cls in MODELS.values()]
+    assert len(nodes) == len(set(nodes)), "two models for one node"
+
+
+@pytest.mark.parametrize("name", sorted(MODELS))
+def test_generation_is_deterministic(name: str) -> None:
+    def text(seed: int) -> str:
+        models = geo.build_cases(MODELS[name], seed, 6)
+        return geo.scene_text([(f"N{i}", m) for i, m in enumerate(models)])
+
+    assert text(3) == text(3)
+    assert text(3) != text(4)
+    ET.fromstring(text(3))
+
+
+@pytest.mark.parametrize("name", sorted(MODELS))
+def test_predictions_use_declared_rules(name: str) -> None:
+    cls = MODELS[name]
+    for seed in range(4):
+        for model in geo.build_cases(cls, seed, 10):
+            p = model.predict()
+            assert repr(p) == repr(model.predict()), "predict() must not change the model"
+            for rule in [c.rule for c in p.checks] + [x.rule for x in p.primitives]:
+                assert rule in cls.rules, rule
+            for prim in p.primitives:
+                if cls.rules[prim.rule].kind == "open":
+                    assert prim.presence == fw.MAY, f"{name}: open rule {prim.rule} decides"
+                for corner in prim.corners:
+                    for attr, spec in corner.values.items():
+                        assert attr in geo.ATTRIBUTES
+                        if spec is not None:
+                            assert spec[1] in cls.rules and cls.rules[spec[1]].kind != "open"
+
+
+# ------------------------------------------------------------ hand values
+
+
+def test_fans_and_strips_form_the_figure_triangles() -> None:
+    # 11.4.13 Figure 11.4: a fan turns around its first vertex.
+    assert rendering.fan([4, 5, 6, 7], 0) == [((4, 5, 6), 0), ((4, 6, 7), 0)]
+    # 11.4.15: a strip alternates its order so every triangle faces one way.
+    assert rendering.strip([0, 1, 2, 3, 4], 1) == [((0, 1, 2), 1), ((2, 1, 3), 1), ((2, 3, 4), 1)]
+
+
+def test_default_texture_coordinates_follow_the_bounding_box() -> None:
+    # 13.3.6: X is the longest side (4), Z the next (2); T uses the same scale.
+    box = rendering.default_texcoords([(0.0, 0.0, 0.0), (4.0, 1.0, 2.0), (2.0, 0.5, 1.0)])
+    assert box[(4.0, 1.0, 2.0)] == (1.0, 0.5)
+    assert box[(2.0, 0.5, 1.0)] == (0.5, 0.25)
+    # Ties go X, then Y, then Z.
+    tie = rendering.default_texcoords([(0.0, 0.0, 0.0), (2.0, 2.0, 2.0)])
+    assert tie[(2.0, 2.0, 2.0)] == (1.0, 1.0)
+    assert rendering.default_texcoords([(1.0, 1.0, 1.0)]) is None
+
+
+def test_orientation_key_tells_facing_apart() -> None:
+    a, b, c = (0.0, 0.0, 0.0), (1.0, 0.0, 0.0), (0.0, 1.0, 0.0)
+    assert geo.orientation_key([a, b, c], False) == geo.orientation_key([b, c, a], False)
+    assert geo.orientation_key([a, b, c], False) != geo.orientation_key([a, c, b], False)
+    assert geo.orientation_key([a, b, c], False) == geo.orientation_key([a, c, b], True)
+    # A collapsed triangle has no facing.
+    assert geo.orientation_key([a, a, b], False) == geo.orientation_key([a, b, a], True)
+
+
+def fold_fan() -> rendering.TriangleFanSet:
+    """A fan of two triangles folded along the X axis: (v0,v1,v2) faces -Y and
+    (v0,v2,v3) faces +Z."""
+    model = rendering.TriangleFanSet(random.Random("fold"))
+    model.points = [(0.0, 0.0, 0.0), (0.0, 0.0, -1.0), (1.0, 0.0, 0.0), (0.0, 1.0, 0.0)]
+    model.counts = [4]
+    model.ccw, model.solid, model.npv, model.cpv = True, True, True, False
+    model.color_kind, model.colors = "Color", [(0.0, 0.0, 0.0), (0.25, 0.0, 0.0),
+                                               (0.5, 0.0, 0.0), (0.75, 0.0, 0.0)]
+    model.normals = model.texcoords = None
+    return model
+
+
+def mesh_item(corners: list[tuple], normals: list[tuple], colors: list[tuple], ccw=True) -> dict:
+    # 13.3.6 on the fold's unit box: S is X and T is Y (ties go X, Y, Z).
+    return {"topology": "TRIANGLES", "ccw": ccw, "solid": True,
+            "positions": [x for p in corners for x in p],
+            "indices": list(range(len(corners))),
+            "normals": [x for n in normals for x in n],
+            "colors": [x for c in colors for x in c],
+            "texcoordSets": [[x for p in corners for x in p[:2]]]}
+
+
+def test_fan_prediction_averages_on_the_fold_and_colours_each_vertex() -> None:
+    model = fold_fan()
+    p = model.predict()
+    assert [x.rule for x in p.primitives] == ["triangles", "triangles"]
+    h = math.sqrt(0.5)
+    by_position = {c.position: c for x in p.primitives for c in x.corners}
+    want, rule, _ = by_position[(0.0, 0.0, 0.0)].values["normal"]
+    assert rule == "smooth-normal"
+    assert want.accepts("SFVec3f", (0.0, -h, h))          # unit and area means agree here
+    want, rule, _ = by_position[(0.0, 0.0, -1.0)].values["normal"]
+    assert rule == "flat-normal" and want.accepts("SFVec3f", (0.0, -1.0, 0.0))
+    # colorPerVertex FALSE is ignored: each vertex keeps its own colour.
+    want, rule, _ = by_position[(1.0, 0.0, 0.0)].values["color"]
+    assert rule == "color-node" and want.accepts("SFColorRGBA", (0.5, 0.0, 0.0, 1.0))
+
+
+def test_mesh_comparison_reports_wrong_colours_and_flipped_triangles() -> None:
+    model = fold_fan()
+    p = model.predict()
+    h = math.sqrt(0.5)
+    v0, v1, v2, v3 = model.points
+    right = mesh_item([v0, v1, v2, v0, v2, v3],
+                      [(0, -h, h), (0, -1, 0), (0, -h, h), (0, -h, h), (0, -h, h), (0, 0, 1)],
+                      [(0, 0, 0, 1), (0.25, 0, 0, 1), (0.5, 0, 0, 1)] +
+                      [(0, 0, 0, 1), (0.5, 0, 0, 1), (0.75, 0, 0, 1)])
+    out, hits = geo.compare_mesh(model, p, right)
+    assert out == [] and hits["color-node"] == 6 and hits["smooth-normal"] == 4
+    assert hits["default-texcoord"] == 6
+    per_fan = dict(right, colors=[0, 0, 0, 1] * 6)            # one colour for the whole fan
+    out, _ = geo.compare_mesh(model, model.predict(), per_fan)
+    assert {m.rule for m in out} == {"color-node"}
+    flipped = dict(right, ccw=False)                          # every triangle faces away
+    out, _ = geo.compare_mesh(model, model.predict(), flipped)
+    assert {m.rule for m in out} == {"triangles"}
+
+
+def test_breaking_a_rule_moves_its_predictions() -> None:
+    model = fold_fan()
+    for rule in ("triangles", "color-node", "smooth-normal", "flat-normal", "solid"):
+        p = model.predict()
+        assert geo.break_mesh_rule(model, p, rule) > 0, rule
+        assert repr(p) != repr(model.predict()), rule
+
+
+def test_a_unit_normal_is_unit() -> None:
+    rng = random.Random(1)
+    for _ in range(20):
+        assert abs(xm.norm(geo.random_unit(rng)) - 1.0) < 1e-12

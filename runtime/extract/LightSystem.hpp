@@ -386,7 +386,16 @@ private:
       const SFVec3f sx = worldM.transformDirection({1, 0, 0});
       const SFVec3f sy = worldM.transformDirection({0, 1, 0});
       const SFVec3f sz = worldM.transformDirection({0, 0, 1});
-      L.radius = radius * std::max({vec3::length(sx), vec3::length(sy), vec3::length(sz)});
+      const float scale = std::max({vec3::length(sx), vec3::length(sy), vec3::length(sz)});
+      L.radius = radius * scale;
+      // §17.2.2.3: the attenuation distance is measured in the light's
+      // coordinate system. A world distance d is d / scale there, so the
+      // coefficients are resolved to world units like the radius:
+      // c1 + c2 (d / scale) + c3 (d / scale)^2.
+      if (scale > 0.0f && std::isfinite(scale)) {
+        L.attenuation.y /= scale;
+        L.attenuation.z /= scale * scale;
+      }
     }
     // Spot-only beam parameters.
     if (type == LightDesc::Type::Spot) {

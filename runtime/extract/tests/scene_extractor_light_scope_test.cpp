@@ -120,6 +120,74 @@ TEST_CASE("scene extractor light scope: a scoped light tags shapes inside its gr
     if (allLights[li].type == extract::LightDesc::Type::Point) hasPoint = true;
   }
   CHECK((hasDir && hasPoint));
+
+  // lightApplies is the same rule for a host that holds LightDescs without
+  // their snapshot indices: it agrees with lightsOf for every pair.
+  for (extract::RenderItemId id : {idInside, idOutside}) {
+    const auto &tagged = ex.lightsOf(id);
+    for (std::size_t li = 0; li < allLights.size(); ++li) {
+      const bool listed = std::find(tagged.begin(), tagged.end(), li) != tagged.end();
+      CHECK(extract::lightApplies(allLights[li], ex.item(id)) == listed);
+      CHECK(extract::lightApplies(allLights[li], ex.item(id).path) == listed);
+    }
+  }
+  // A light a host adds itself (a headlight) has no node and reaches everything.
+  CHECK(extract::lightApplies(extract::LightDesc{}, ex.item(idOutside)));
+}
+
+// §17.2.1.2: a light with global FALSE in a group of its own lights nothing
+// outside that group; one at the scene root has no parent group and is
+// scene-wide; the scope reaches descendants at any depth.
+TEST_CASE("lightApplies: scope follows the light's parent group") {
+  auto scoped = [] {
+    auto light = createX3DNode("SpotLight");
+    setF(light, "global", std::any(false));
+    return light;
+  };
+  auto alone = createX3DNode("Group"); // holds only its light
+  auto aloneLight = scoped();
+  addChild(alone, aloneLight);
+  auto deep = createX3DNode("Transform");
+  auto deepShape = makeTriShape();
+  addChild(deep, deepShape);
+  auto holder = createX3DNode("Group"); // light beside a Transform holding a shape
+  auto holderLight = scoped();
+  addChild(holder, holderLight);
+  addChild(holder, deep);
+  auto rootLight = scoped();
+  auto rootShape = makeTriShape();
+
+  Scene scene;
+  scene.addRootNode(alone);
+  scene.addRootNode(holder);
+  scene.addRootNode(rootLight);
+  scene.addRootNode(rootShape);
+  X3DExecutionContext ctx;
+  ctx.buildSceneGraph(scene);
+  extract::SceneExtractor ex(ctx, scene);
+  const auto snap = ex.fullSnapshot();
+  REQUIRE(snap.added.size() == 2);
+
+  auto itemOf = [&](const X3DNode *shape) -> const extract::RenderItem & {
+    for (extract::RenderItemId id : snap.added)
+      if (ex.item(id).path.back() == shape) return ex.item(id);
+    FAIL("no item for the shape");
+    return ex.item(snap.added.front());
+  };
+  auto lightOf = [&](const X3DNode *node) -> const extract::LightDesc & {
+    for (const auto &L : ex.snapshotLights())
+      if (L.node == node) return L;
+    FAIL("no light for the node");
+    return ex.snapshotLights().front();
+  };
+  const auto &inDeep = itemOf(deepShape.get());
+  const auto &atRoot = itemOf(rootShape.get());
+  CHECK_FALSE(extract::lightApplies(lightOf(aloneLight.get()), inDeep));
+  CHECK_FALSE(extract::lightApplies(lightOf(aloneLight.get()), atRoot));
+  CHECK(extract::lightApplies(lightOf(holderLight.get()), inDeep));
+  CHECK_FALSE(extract::lightApplies(lightOf(holderLight.get()), atRoot));
+  CHECK(extract::lightApplies(lightOf(rootLight.get()), inDeep));
+  CHECK(extract::lightApplies(lightOf(rootLight.get()), atRoot));
 }
 
 TEST_CASE("scene extractor light scope: a global PointLight tags every item") {

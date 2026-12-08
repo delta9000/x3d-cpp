@@ -204,6 +204,16 @@ struct DisPduVisualDesc {
 /// only placements whose path passes through its enclosing grouping placement.
 bool environmentLightApplies(const EnvironmentLightDesc &L, const RenderItem &item);
 
+/// ISO/IEC 19775-1 §17.2.1.2 light scope, the rule behind
+/// SceneExtractor::lightsOf(): whether light `L` reaches the placement. A
+/// global light lights every placement of its layer and scene (main or one
+/// RenderedTexture's); a light with global FALSE only placements whose path
+/// passes through its enclosing grouping placement; one at the scene root is
+/// scene-wide. For a host that holds LightDescs without their snapshot
+/// indices.
+bool lightApplies(const LightDesc &L, const RenderItem &item);
+bool lightApplies(const LightDesc &L, const PathKey &path);
+
 class SceneExtractor {
 public:
   // Holds the ctx (camera/dirty pull surface) and the scene (root traversal).

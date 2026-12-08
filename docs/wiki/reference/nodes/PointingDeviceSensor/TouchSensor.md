@@ -22,7 +22,7 @@ TouchSensor tracks location and state of the pointing device, detecting when a u
 | Support | ✓ No open finding |
 | Extraction | Not a geometry node |
 | Behaviour | ✓ Wired, covered by scenes, no open finding |
-| Scenes | 7, touching 7 of 9 fields |
+| Scenes | 8, touching 7 of 9 fields |
 
 ## Fields
 
@@ -31,12 +31,12 @@ In scenes counts the scenes that read or send the field. Notes name the errata a
 | Field | Type | Access | Default | Range | Since | In scenes | Notes |
 |---|---|---|---|---|---|---|---|
 | `description` | SFString | inputOutput |  |  | 3.0 | — |  |
-| `enabled` | SFBool | inputOutput | `true` |  | 3.0 | 2 |  |
+| `enabled` | SFBool | inputOutput | `true` |  | 3.0 | 3 | PDS-DISABLED-LATE-ISOVER (fixed) |
 | `hitNormal_changed` | SFVec3f | outputOnly |  |  | 3.0 | 1 |  |
-| `hitPoint_changed` | SFVec3f | outputOnly |  |  | 3.0 | 3 |  |
+| `hitPoint_changed` | SFVec3f | outputOnly |  |  | 3.0 | 4 | PDS-HOVER-WHILE-HELD (closed, interpretation) |
 | `hitTexCoord_changed` | SFVec2f | outputOnly |  |  | 3.0 | 1 |  |
-| `isActive` | SFBool | outputOnly |  |  | 3.0 | 9 |  |
-| `isOver` | SFBool | outputOnly |  |  | 3.0 | 4 |  |
+| `isActive` | SFBool | outputOnly |  |  | 3.0 | 10 |  |
+| `isOver` | SFBool | outputOnly |  |  | 3.0 | 5 | PDS-DISABLED-LATE-ISOVER (fixed); PDS-HOVER-WHILE-HELD (closed, interpretation) |
 | `metadata` | SFNode | inputOutput | `NULL` |  | 3.0 | — |  |
 | `touchTime` | SFTime | outputOnly |  |  | 3.0 | 9 |  |
 
@@ -44,7 +44,7 @@ In scenes counts the scenes that read or send the field. Notes name the errata a
 
 No open or deferred findings.
 
-??? note "Fixed and closed findings (11)"
+??? note "Fixed and closed findings (14)"
 
     - **AUD-PDS-1** [major/closed] (20.2.1): Pointing sensors tied for lowest do not activate together; only the first sibling sensor gets the event.
     - **AUD-PDS-2** [major/closed] (20.4.2): Disabling an active sensor deactivates it only on the next pointer update.
@@ -55,11 +55,15 @@ No open or deferred findings.
     - **ROUTE-IO-ALIAS** [major/fixed] (4.4.2.2, 4.4.8.2): Document ROUTEs using set\_zzz / zzz\_changed aliases of an inputOutput field were rejected.
     - **ROUTE-LOST-ON-REMOVAL** [major/fixed] (4.4.3, 4.4.8.2): A node removed from the scene graph lost its ROUTEs, so reinserting it later did not reconnect them.
     - **META-EXTENDED-ATTRIBUTES-WRITE** [minor/fixed] (ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2): JSON writer retains dir, lang, scheme, and http-equiv metadata attributes.
+    - **PDS-DISABLED-LATE-ISOVER** [minor/fixed] (20.4.4; 20.2.1): A sensor disabled while the pointer was over it, and not active, sent isOver FALSE at the next pointer move or button change, while disabled.
     - **VALIDATE-PROFILE-COMPONENTS** [minor/fixed] (ISO/IEC 19775-1 §7 (COMPONENT statement)): `x3d validate` ignored `&lt;component&gt;` statements: a node above the declared profile was an error even when the head requested its component at that level.
     - **CONF-CRITIC-3** [low/closed] (20.4.4): touchTime condition-3 (still-over-at-release pick re-resolution) verified — implemented and tested.
+    - **PDS-HOVER-WHILE-HELD** [low/closed · interpretation] (20.2.1; 20.4.4): While the button is held after a press that activated no sensor, an enabled sensor still sends isOver and hit events; only its activation waits for a fresh press.
+    - **PDS-MOVE-BEFORE-BUTTON** [low/closed · interpretation] (20.2.3; 4.4.8.3): A pointer move and a button change that reach the same tick act in that order: the press or release happens at the new position.
 
 ## Scenes
 
+- [`PointingDeviceSensor/disabled-sensor-stays-silent`](https://github.com/delta9000/x3d-cpp/blob/main/tests/scenes/PointingDeviceSensor/disabled-sensor-stays-silent.yaml)
 - [`PointingDeviceSensor/lowest-enabled-ancestor`](https://github.com/delta9000/x3d-cpp/blob/main/tests/scenes/PointingDeviceSensor/lowest-enabled-ancestor.yaml)
 - [`PointingDeviceSensor/reentry-release-cascade`](https://github.com/delta9000/x3d-cpp/blob/main/tests/scenes/PointingDeviceSensor/reentry-release-cascade.yaml)
 - [`PointingDeviceSensor/shared-sensor-local-hit-frames`](https://github.com/delta9000/x3d-cpp/blob/main/tests/scenes/PointingDeviceSensor/shared-sensor-local-hit-frames.yaml)

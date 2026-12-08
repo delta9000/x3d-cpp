@@ -1,25 +1,27 @@
 ---
 title: "ADR-0027: Reference Lighting Evaluator"
-summary: "X3D §17 pins a normative lighting equation (per-light contribution, ambient/diffuse/specular terms, the shadowTest modulation), so unlike shadow *generation* (ADR-0028) the shading math HAS a reference result. This ADR names that result the responsibility of one reference lighting evaluator — the function the PoC/cpu_raster MaterialShader already approximates — and makes the open color-space, ambient, and shadow-modulation conventions decisions of that evaluator rather than per-consumer accidents. Accepted: PhysicalMaterial shades in linear space, Material and UnlitMaterial in display space."
+summary: "X3D §17 pins a normative lighting equation (per-light contribution, ambient/diffuse/specular terms, attenuation, spot factor, scope, the shadowTest modulation, fog), so the shading math has a reference result. The CPU rasterizer is the reference renderer: it evaluates those equations as written, owns the conventions the clause leaves open (colour space, saturation), and is checked per pixel by the pixel models. PhysicalMaterial shades in linear space, Material and UnlitMaterial in display space."
 tags: [adr, lighting, materials, rendering, conformance, thesis, accepted]
-updated: 2026-09-26
+updated: 2026-12-08
 related:
   - ../architecture.md
   - 0021-material-shader-design.md
   - 0028-shadow-visibility-seam.md
   - ../../reference/subsystems/materials.md
+  - ../../reference/spec-models.md
+  - ../../reference/examples/cpu-raster.md
 ---
 
 # ADR-0027: Reference Lighting Evaluator
 
 ## Status
 
-**Accepted** (2026-09-26; proposed 2026-06-26). The evaluator exists only as
-the reference consumers' `MaterialShader` (PoC + cpu_raster); this ADR names it,
-fixes the conventions it must pin, and is the decision ADR-0028 already cites as
-the home of the spec-normative shadow modulation. No SDK API ships with this ADR.
-On acceptance the colour-space convention was refined from "linear everywhere"
-to the rule below.
+**Accepted** (2026-09-26; proposed 2026-06-26). On acceptance the colour-space
+convention was refined from "linear everywhere" to the rule below. Amended
+2026-12-08: the CPU rasterizer is the reference renderer, the specular term,
+light scope and attenuation distance follow the clause as written, and the
+pixel models are the proof by value that decision 3 calls for. No SDK render
+API ships with this ADR.
 
 ## Context
 
@@ -53,12 +55,14 @@ pixel color — to the consumer. Two facts make that boundary need its own decis
 
 ## Decision
 
-**1. There is one reference lighting evaluator.** The §17 lighting equation is
-evaluated in a single place — conceptually `shade*(MaterialDesc, surface, lights,
-…) -> color` — and that place is the *reference result* for the spec-normative
-shading path. The SDK still ships descriptors, not a renderer; the evaluator is
-the reference consumers' shared shading core (PoC + cpu_raster `MaterialShader`),
-elevated from "incidental code" to "the thing conformance is measured against."
+**1. There is one reference lighting evaluator, in the CPU rasterizer.** The §17
+lighting equation is evaluated in a single place — conceptually
+`shade*(MaterialDesc, surface, lights, …) -> color` — and that place is the
+*reference result* for the spec-normative shading path. The SDK still ships
+descriptors, not a renderer; the evaluator is `examples/cpu_raster`'s
+`MaterialShader`, and `x3d_cpu_raster` is the reference renderer: where the
+standard gives an equation for a pixel, it evaluates that equation as written.
+Any other renderer, the GL PoC first, is judged by the same per-pixel checks.
 
 **2. The evaluator owns the unpinned conventions.** The following are decisions of
 this evaluator, pinned once, not per-consumer:
@@ -79,12 +83,32 @@ this evaluator, pinned once, not per-consumer:
   (and `shadowIntensity`) and applies `shadowTestᵢ` exactly per §17. This is
   the API surface ADR-0028's `ShadowQuery` seam feeds; the current hardcoded
   `1` becomes the documented "no shadow backend wired" default.
+- **Specular term.** As §17.2.2.5 writes it:
+  `specular_i = intensity × specularParameter × (N·H)^(shininess × 128)`, with
+  no N·L factor and no floor on the power. The OpenGL equations the clause
+  cites drop the term where N·L is 0; the clause's own equation does not.
+  Shininess 0 is the power 0. Where the base is also 0 the equation has no
+  value, and the evaluator uses 1.
+- **Light scope.** `on_i` includes §17.2.1.2 scope: the evaluator lights a
+  placement only with the lights that reach it
+  (`SceneExtractor::lightsOf`, `lightApplies`).
+- **Attenuation distance.** §17.2.2.3 measures it in the light's coordinate
+  system. The extraction resolves `LightDesc.attenuation` and `radius` to world
+  units by the light's ancestor scale, so the evaluator uses world distances
+  with both.
+- **Range.** A colour component above 1 is written as 1; the equations state no
+  clamp.
 
 **3. Conformance is proven by value where the spec pins a value.** Unlike the
 shadow-*visibility* seam (ADR-0028, proven on structural invariants because the
-spec gives no normative result), the lighting equation is checked against expected
-colors for a fixture set — the evaluator is a reference precisely because §17
-admits one.
+spec gives no normative result), the lighting equation is checked against
+expected colours: the [pixel models](../../reference/spec-models.md#pixel-models)
+predict the colour of sampled pixels of generated scenes from the clause
+equations, written without reading the evaluator, and compare them with the
+image the renderer writes. Each prediction names its clause rule; a choice the
+clause leaves to a reading is a rule of kind `reading`, and a pixel the clause
+gives no single colour is not compared. The gate is CTest
+`x3d_cpuraster_spec_pixels`.
 
 ## Scope / non-goals
 
@@ -106,7 +130,12 @@ admits one.
 - **+** Restores a contiguous ADR sequence (0026 → 0027 → 0028) for the coverage
   manifest.
 - **−** Promotes reference-consumer code to a conformance surface, so changing the
-  shading math now requires updating fixtures and this ADR.
+  shading math now requires updating the pixel models and this ADR.
+- **−** The reference renderer departs from fixed-function OpenGL where the
+  clause does: a specular highlight can appear from a light just behind a
+  surface, and a `shininess` of 0 gives the full specular colour.
+- **−** What the pixel models do not generate (textures, PhysicalMaterial,
+  transparency, shadows, curved surfaces) is still unproven by value.
 - **−** Pinning sRGB/linear and the ambient term will shift reference-render golden
   values when implemented (a deliberate, gated change, not free).
 

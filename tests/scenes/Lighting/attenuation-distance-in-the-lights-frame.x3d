@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<X3D profile="Immersive" version="4.0"><Scene>
+  <Transform DEF="Rig" scale="2 2 2">
+    <PointLight DEF="Scaled" location="0 0 1" attenuation="0 1 0.5"/>
+  </Transform>
+  <PointLight DEF="Plain" location="0 0 2" attenuation="0 1 0.5"/>
+  <Shape DEF="Probe"><Appearance><Material/></Appearance><Box size="0.2 0.2 0.2"/></Shape>
+</Scene></X3D>

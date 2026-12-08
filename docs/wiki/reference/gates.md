@@ -135,13 +135,21 @@ registrations; it does not prove that an optional target is configured locally.
   values worked out by hand from the clause formulas.
 - The models cover the nodes listed in [Spec models](spec-models.md), driven by
   direct input events. Outcomes a clause leaves undefined are not compared.
+- `mise run cpuraster` and `scripts/validate-examples.sh` run the pixel models
+  against `x3d_cpu_raster` as CTest `x3d_cpuraster_spec_pixels` and
+  `x3d_cpuraster_spec_pixels_selfcheck`. The first fails when a sampled pixel
+  is more than 1.02 8-bit steps from the colour the clause equations give; the
+  second fails on a rule no pixel can fail. `tests/test_spec_pixel_models.py`
+  checks the pixel models and their comparison without a build.
 
 ## Consumer and authoring checks
 
 `tools/tests/x3d_cli_test.sh` validates the gallery scenes and checks that
 extraction produces triangles. `scripts/validate-examples.sh` builds example
 consumers and checks selected renders for non-background pixels, alongside
-their behavior tests. These checks do not establish full renderer conformance.
+their behavior tests. Renderer conformance is established only for what the
+pixel models cover ([Spec models](spec-models.md#pixel-models)), and only for
+the CPU rasterizer.
 
 `scripts/authoring-footprint.sh` rejects excluded subsystem symbols in the
 slim authoring consumer. It has no absolute executable-size threshold.

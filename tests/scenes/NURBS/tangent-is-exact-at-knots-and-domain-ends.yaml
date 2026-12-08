@@ -1,0 +1,34 @@
+title: NurbsOrientationInterpolator sends the curve's own tangent at the domain ends and at knots
+component: NURBS
+spec:
+  - "§27.4.5 NurbsOrientationInterpolator"
+  - "§27.4.7 NurbsPositionInterpolator"
+  - "§27.2.3 Common geometry fields and correctness"
+covers: [NurbsOrientationInterpolator]
+run: {fps: 10, duration: 0.4}
+inputs:
+  - {at: 0.1, send: Arc.set_fraction, value: -0.5}
+  - {at: 0.1, send: Open.set_fraction, value: 4}
+  - {at: 0.2, send: Open.set_fraction, value: 2}
+  - {at: 0.3, send: Open.set_fraction, value: 3}
+expect:
+  - field: Arc.value_changed
+    at: 0.1
+    equals: "0 1 0 1.5707963"
+    as: rotation
+    why: "§27.4.7: a fraction below the knot domain [0,1] evaluates at its start; §27.2.3 makes the clamped quadratic the Bezier arc, whose tangent there is P1 - P0 = +X; §27.4.5 sends that tangent's orientation, read as the rotation taking +Z onto it (finding NURBS-ORIENT-AXIS)"
+  - field: Open.value_changed
+    at: 0.1
+    equals: "0 -1 0 1.5707963"
+    as: rotation
+    why: "§27.2.3: knots 0..6 give order 3 the domain [2,4]; on its last span the uniform quadratic's derivative at the end is P3 - P2 = -X, the tangent §27.4.5 orients (finding NURBS-ORIENT-AXIS)"
+  - field: Open.value_changed
+    at: 0.2
+    equals: "0 1 0 1.5707963"
+    as: rotation
+    why: "§27.2.3: at the domain start 2 the derivative of the first span is P1 - P0 = +X (§27.4.5, finding NURBS-ORIENT-AXIS)"
+  - field: Open.value_changed
+    at: 0.3
+    equals: "-1 0 0 1.5707963"
+    as: rotation
+    why: "§27.2.3: a simple knot of a quadratic is a C1 joint; at knot 3 the derivative is P2 - P1 = +Y, so §27.4.5 turns +Z onto +Y (finding NURBS-ORIENT-AXIS)"
