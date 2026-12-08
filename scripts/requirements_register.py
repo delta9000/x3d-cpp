@@ -1,0 +1,211 @@
+#!/usr/bin/env python3
+"""Requirements register: the normative sentences of ISO/IEC 19775-1 version 4.0,
+counted per clause, and the evidence the repository holds for each clause.
+
+  requirements_register.py count --spec DIR   recount from a local copy of the
+                                              standard (Part01 *.md); rewrites
+                                              docs/conformance/requirements.json
+  requirements_register.py report [-v]        clauses with normative sentences,
+                                              and which spec models, scenes and
+                                              findings cite them
+
+The register holds clause numbers, counts and sentence hashes, never the text.
+Format and method: docs/wiki/reference/requirements-register.md.
+"""
+
+from __future__ import annotations
+
+import argparse
+import collections
+import hashlib
+import json
+import re
+import sys
+from pathlib import Path
+
+import yaml
+
+REPO = Path(__file__).resolve().parent.parent
+REGISTER = REPO / "docs" / "conformance" / "requirements.json"
+CLAUSES = REPO / "tests" / "scenes" / "spec-clauses.json"
+SCENES = REPO / "tests" / "scenes"
+FINDINGS = REPO / "docs" / "conformance" / "findings.yaml"
+
+STANDARD = "ISO/IEC 19775-1:2023 (X3D 4.0)"
+# The chapters of Part 1 that hold numbered clauses with normative text.
+SOURCES = ("concepts.md", "conformance.md", "fieldTypes.md", "components/*.md")
+
+HEADING = re.compile(r"^#{1,6}\s+(\d+(?:\.\d+)+)\s+\S")
+NUMBER = re.compile(r"\d+(?:\.\d+)+")
+SHALL = re.compile(r"\bshall\b", re.IGNORECASE)
+
+
+# ---------------------------------------------------------------- counting
+
+
+def sentences(text: str) -> list[str]:
+    """The sentences of a clause body: code blocks and NOTE paragraphs dropped
+    (they are informative), whitespace folded."""
+    text = re.sub(r"```.*?```", " ", text, flags=re.DOTALL)
+    paragraphs = [p for p in re.split(r"\n\s*\n", text) if not p.lstrip().startswith("NOTE")]
+    flat = " ".join(" ".join(p.split()) for p in paragraphs)
+    return [s for s in re.split(r"(?<=[.;])\s+(?=[A-Z(\"'*_])", flat) if s]
+
+
+def count(spec: Path) -> dict[str, list[str]]:
+    """Clause -> the hashes of its sentences that say "shall", in order."""
+    files = []
+    for pattern in SOURCES:
+        files += sorted(spec.glob(pattern))
+    if not files:
+        raise SystemExit(f"{spec}: none of {', '.join(SOURCES)}")
+    known = json.loads(CLAUSES.read_text())
+    out: dict[str, list[str]] = {}
+
+    def add(clause: str | None, body: list[str]) -> None:
+        if clause is None:
+            return
+        found = [s for s in sentences("\n".join(body)) if SHALL.search(s)]
+        if found:
+            out.setdefault(clause, []).extend(
+                hashlib.sha256(s.encode()).hexdigest()[:12] for s in found)
+
+    for path in files:
+        clause, body = None, []
+        for line in path.read_text(errors="ignore").splitlines():
+            m = HEADING.match(line)
+            if m:
+                add(clause, body)
+                clause, body = m.group(1), []
+                if clause not in known:
+                    raise SystemExit(f"{path.name}: clause {clause} is not in {CLAUSES.name}")
+            else:
+                body.append(line)
+        add(clause, body)
+    return out
+
+
+def key(clause: str) -> list[int]:
+    return [int(part) for part in clause.split(".")]
+
+
+def cmd_count(args) -> int:
+    found = count(Path(args.spec))
+    data = {
+        "standard": STANDARD,
+        "method": "sentences containing the word shall, per numbered clause of Part 1 "
+                  "(clauses 4 to 6 and the component clauses); NOTE paragraphs and code "
+                  "blocks excluded. Each entry is the first 12 hex digits of the sentence's "
+                  "SHA-256, so a recount shows which sentences changed without the text.",
+        "sentences": sum(len(v) for v in found.values()),
+        "clauses": {c: found[c] for c in sorted(found, key=key)},
+    }
+    REGISTER.write_text(json.dumps(data, indent=1) + "\n")
+    print(f"{data['sentences']} sentences in {len(found)} clauses -> "
+          f"{REGISTER.relative_to(REPO)}")
+    return 0
+
+
+# ---------------------------------------------------------------- evidence
+
+
+def model_citations() -> dict[str, set[str]]:
+    """Clause -> the spec models with a rule citing it."""
+    sys.path.insert(0, str(REPO))
+    from tests import spec_models as sm
+    out: dict[str, set[str]] = collections.defaultdict(set)
+    for group in (sm.all_models(), sm.all_pixel_models(), sm.all_geometry_models()):
+        for name, cls in group.items():
+            for rule in cls.rules.values():
+                for clause in NUMBER.findall(rule.clause):
+                    out[clause].add(name)
+    return out
+
+
+def scene_citations() -> dict[str, set[str]]:
+    """Clause -> the scenes whose expectation file cites it (`spec` or a `why`)."""
+    out: dict[str, set[str]] = collections.defaultdict(set)
+    for path in sorted(SCENES.glob("*/*.yaml")):
+        name = str(path.relative_to(SCENES).with_suffix(""))
+        for clause in re.findall(r"§\s*(\d+(?:\.\d+)+)", path.read_text()):
+            out[clause].add(name)
+    return out
+
+
+def finding_citations() -> dict[str, set[str]]:
+    out: dict[str, set[str]] = collections.defaultdict(set)
+    for finding in yaml.safe_load(FINDINGS.read_text()):
+        for clause in NUMBER.findall(str(finding.get("clause", ""))):
+            out[clause].add(finding["id"])
+    return out
+
+
+def within(clause: str, table: dict[str, set[str]]) -> set[str]:
+    """What cites the clause or one of its subclauses."""
+    out: set[str] = set()
+    for cited, names in table.items():
+        if cited == clause or cited.startswith(clause + "."):
+            out |= names
+    return out
+
+
+def evidence() -> list[dict]:
+    register = json.loads(REGISTER.read_text())
+    titles = json.loads(CLAUSES.read_text())
+    models, scenes, findings = model_citations(), scene_citations(), finding_citations()
+    rows = []
+    for clause, hashes in register["clauses"].items():
+        rows.append({
+            "clause": clause,
+            "title": titles.get(clause, ""),
+            "sentences": len(hashes),
+            "models": sorted(within(clause, models)),
+            "scenes": sorted(within(clause, scenes)),
+            "findings": sorted(within(clause, findings)),
+        })
+    return rows
+
+
+def cmd_report(args) -> int:
+    rows = evidence()
+    total = sum(r["sentences"] for r in rows)
+
+    def share(pred) -> str:
+        picked = [r for r in rows if pred(r)]
+        n = sum(r["sentences"] for r in picked)
+        return f"{n:4d} sentences in {len(picked):3d} clauses ({100 * n / total:.0f}%)"
+
+    print(f"{STANDARD}: {total} normative sentences in {len(rows)} clauses")
+    print(f"  a spec model rule cites the clause : {share(lambda r: r['models'])}")
+    print(f"  a scene cites the clause           : {share(lambda r: r['scenes'])}")
+    print(f"  a model or a scene                 : {share(lambda r: r['models'] or r['scenes'])}")
+    print(f"  neither, but a finding             : "
+          f"{share(lambda r: not r['models'] and not r['scenes'] and r['findings'])}")
+    print(f"  nothing cites the clause           : "
+          f"{share(lambda r: not (r['models'] or r['scenes'] or r['findings']))}")
+    bare = sorted((r for r in rows if not (r["models"] or r["scenes"])),
+                  key=lambda r: (-r["sentences"], key(r["clause"])))
+    print("\nClauses with normative sentences that no model or scene cites:")
+    for r in bare if args.verbose else bare[:20]:
+        extra = f"  findings: {', '.join(r['findings'])}" if r["findings"] else ""
+        print(f"  §{r['clause']:10} {r['sentences']:2d}  {r['title']}{extra}")
+    if not args.verbose and len(bare) > 20:
+        print(f"  ... and {len(bare) - 20} more (-v lists them all)")
+    return 0
+
+
+def main() -> int:
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawTextHelpFormatter)
+    sub = ap.add_subparsers(dest="cmd", required=True)
+    c = sub.add_parser("count")
+    c.add_argument("--spec", required=True, help="the standard's Part01 folder (Markdown)")
+    c.set_defaults(fn=cmd_count)
+    r = sub.add_parser("report")
+    r.add_argument("-v", "--verbose", action="store_true")
+    r.set_defaults(fn=cmd_report)
+    args = ap.parse_args()
+    return args.fn(args)
+
+
+if __name__ == "__main__":
+    sys.exit(main())

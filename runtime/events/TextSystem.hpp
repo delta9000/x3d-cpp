@@ -19,10 +19,12 @@
 #include "X3DSystem.hpp"
 #include "x3d/nodes/Text.hpp"
 
+#include <algorithm>
 #include <any>
 #include <string>
 #include <unordered_map>
 #include <utility>
+#include <vector>
 
 namespace x3d::runtime {
 
@@ -46,6 +48,7 @@ public:
 
   void attach(X3DNode *node, X3DExecutionContext &ctx) override {
     if (!dynamic_cast<x3d::nodes::Text *>(node)) return;
+    if (texts_.try_emplace(node).second) order_.push_back(node);
     texts_[node].redraw = true;
     ctx.addFieldWriteListener(
         node, ctx.guardCallback(*this, [this, node](const FieldAddress &a) {
@@ -62,14 +65,19 @@ public:
   }
 
   void detach(X3DNode *node, X3DExecutionContext &ctx) override {
-    if (texts_.erase(node)) ctx.removeFieldWriteListeners(node);
+    if (!texts_.erase(node)) return;
+    order_.erase(std::remove(order_.begin(), order_.end(), node), order_.end());
+    ctx.removeFieldWriteListeners(node);
   }
 
   void update(double now, X3DExecutionContext &ctx) override {
     const bool newTick = !ticked_ || now != lastTick_;
     ticked_ = true;
     lastTick_ = now;
-    for (auto &[node, state] : texts_) {
+    // In the order the nodes were attached, so the order of the events does
+    // not depend on where the nodes are in memory.
+    for (X3DNode *node : order_) {
+      State &state = texts_.at(node);
       // A Text whose glyphs were loading is laid out again once per tick.
       if (!state.redraw && !state.recheck && !(state.pending && newTick)) continue;
       const bool redraw = state.redraw;
@@ -113,6 +121,7 @@ private:
 
   extract::FontMetrics metrics_;
   std::unordered_map<X3DNode *, State> texts_;
+  std::vector<X3DNode *> order_; // texts_' keys, in attach order
   double lastTick_ = 0;
   bool ticked_ = false;
 };

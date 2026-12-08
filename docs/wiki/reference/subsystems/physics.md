@@ -65,7 +65,10 @@ physics and interaction.
 ## Stepping and time
 
 Each tick integrates the time since the previous tick in steps of exactly
-`fixedStep`; the remainder carries to the next tick. The first tick only
+`fixedStep`; the remainder carries to the next tick. A step is due once the
+carried time is within the clock's rounding of `fixedStep` (four units in the
+last place of the tick time), so a tick a whole number of steps long takes
+that many steps whatever the clock's origin. The first tick only
 records the time. A tick whose time does not reach a full step takes none and
 posts nothing. Elapsed time above `maxFrame` is clamped, so a paused host does
 not queue a burst, and steps past `maxSubsteps` are dropped.

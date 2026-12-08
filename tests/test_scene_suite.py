@@ -23,6 +23,12 @@ def test_every_committed_scene_lints(registers) -> None:
         assert scene.with_suffix(".recorded.json").exists(), scene
 
 
+def test_scratch_copies_beside_a_scene_are_not_scenes(tmp_path) -> None:
+    (tmp_path / "a.x3d").write_text("<X3D/>")
+    (tmp_path / ".a.noroutes.x3d").write_text("<X3D/>")
+    assert [p.name for p in suite.discover([str(tmp_path)])] == ["a.x3d"]
+
+
 def broken(mutate):
     case = suite.load(suite.SCENES / "Interpolation" / "position-interpolator.x3d")
     case.doc = copy.deepcopy(case.doc)

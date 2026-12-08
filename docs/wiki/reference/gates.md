@@ -111,15 +111,30 @@ registrations; it does not prove that an optional target is configured locally.
 
 ## Scene suite
 
-- `mise run scenes` builds `x3d_scene_run` and runs `scripts/scene_suite.py`
-  `check` and `mutate` over `tests/scenes/`. CTest registers them as
-  `x3d_scene_suite` and `x3d_scene_suite_mutation` under the `behavior` label.
+- `mise run scenes` builds `x3d_scene_run` and the `x3d` tool and runs
+  `scripts/scene_suite.py` `check` and `mutate` and `scripts/scene_relations.py`
+  `check` over `tests/scenes/`. CTest registers them as `x3d_scene_suite`,
+  `x3d_scene_suite_mutation` and `x3d_scene_relations` under the `behavior`
+  label.
 - `check` fails on an assertion that does not hold, a rejected ROUTE, a
   recorded baseline that moved, and a `finding`-marked assertion that holds.
 - `mutate` fails on a scene whose assertions all hold when the scene is broken.
+- `scripts/scene_relations.py check`, CTest `x3d_scene_relations`, runs each
+  scene beside nine rewrites that cannot change its behaviour (three
+  encodings, other DEF names, a wrapping group, reversed attributes and
+  ROUTEs, added metadata, a later clock) and fails when a delivered event, a
+  field change, a render delta or a feed value differs.
+  `tests/test_scene_relations.py` checks the rewrites without a build.
 - `tests/test_scene_suite.py` lints every expectation file without a build.
 - The suite covers the nodes its scenes name; `scene_suite.py coverage` lists
   the rest. See [Scene suite](scene-suite.md).
+
+## Requirements register
+
+- `scripts/requirements_register.py report` prints how many of the standard's
+  normative sentences lie in clauses a spec model or a scene cites. It is a
+  measure, not a gate; `tests/test_requirements_register.py` checks the
+  register's format. See [Requirements register](requirements-register.md).
 
 ## Spec models
 

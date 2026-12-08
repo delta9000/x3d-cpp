@@ -26,6 +26,7 @@
 #include <cmath>
 #include <cstdint>
 #include <iostream>
+#include <limits>
 #include <map>
 #include <memory>
 #include <optional>
@@ -288,8 +289,15 @@ public:
     // the same fixed dt regardless of frame cadence. Each distinct world is
     // stepped the same number of substeps.
     accumulator_ += dt;
+    // `now` and the previous tick time are each rounded to the clock's
+    // precision, so a tick a whole number of steps long can measure a few ulps
+    // short of them. A step is due within that rounding: the number of steps a
+    // tick takes then does not depend on the clock's origin.
+    const double magnitude = std::abs(now);
+    const double ulp = std::nextafter(magnitude, std::numeric_limits<double>::infinity()) - magnitude;
+    const double due = fixedStep_ - std::min(4.0 * ulp, fixedStep_ * 1e-3);
     int planned = 0;
-    for (double left = accumulator_; left >= fixedStep_ && planned < maxSubsteps_; left -= fixedStep_)
+    for (double left = accumulator_; left >= due && planned < maxSubsteps_; left -= fixedStep_)
       ++planned;
     if (planned > 0) {
       rebuildShapes(ctx);
@@ -307,7 +315,7 @@ public:
           m.kinematicMoving = true;
         }
     int substeps = 0;
-    while (accumulator_ >= fixedStep_ && substeps < maxSubsteps_) {
+    while (accumulator_ >= due && substeps < maxSubsteps_) {
       // §37: forces/torques are applied every frame (continuously, until the
       // author resets them). Re-apply before each substep — engines clear
       // accumulated forces after each integration.
@@ -327,7 +335,7 @@ public:
       ++substeps;
     }
     // Steps past maxSubsteps are dropped, not queued for the next tick.
-    if (substeps == maxSubsteps_ && accumulator_ >= fixedStep_)
+    if (substeps == maxSubsteps_ && accumulator_ >= due)
       accumulator_ = std::fmod(accumulator_, fixedStep_);
     lastSubsteps_ = substeps;
     if (substeps == 0) return;  // not enough time accumulated to take a step yet

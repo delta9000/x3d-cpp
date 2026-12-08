@@ -146,6 +146,22 @@ TEST_CASE("Physics session: fixedStep 1/240 takes four steps per 1/60 tick") {
   CHECK(s->physics()->lastSubstepCount() == 4);
 }
 
+TEST_CASE("Physics session: the steps per tick do not depend on the clock's origin") {
+  // A 0.1 s tick is six 1/60 s steps. Measured between two clock values near
+  // 4096 or near an epoch time it falls a few ulps short of them or past them.
+  for (const double origin : {0.0, 4096.0, 1.7e9}) {
+    CAPTURE(origin);
+    auto s = session("<RigidBodyCollection>" + box("B", "0 5 0") + "</RigidBodyCollection>",
+                     PhysicsOptions{sdk::makeJoltBackend()});
+    s->tick(origin);
+    for (int i = 1; i <= 20; ++i) {
+      CAPTURE(i);
+      s->tick(origin + i / 10.0);
+      CHECK(s->physics()->lastSubstepCount() == 6);
+    }
+  }
+}
+
 namespace {
 
 std::string shape(const char *def, const char *geometry, const char *attrs = "") {

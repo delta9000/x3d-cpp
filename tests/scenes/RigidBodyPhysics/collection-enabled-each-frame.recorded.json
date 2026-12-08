@@ -4,7 +4,7 @@
     {"t": 0.1, "changes": [["Ball.linearVelocity", "0 -0.9800001 0"], ["Ball.position", "0 0.9428333 0"]], "delta": [0, 0, 0, 0, 0, 0]},
     {"t": 0.2, "changes": [["Ball.linearVelocity", "0 -1.9599999 0"], ["Ball.position", "0 0.7876666 0"]], "delta": [0, 0, 0, 0, 0, 0]},
     {"t": 0.3, "changes": [["Run.enabled", "false"]], "delta": [0, 0, 0, 0, 0, 0]},
-    {"t": 0.5, "changes": [["Late.enabled", "true"], ["LateBall.linearVelocity", "0 -0.8166667 0"], ["LateBall.position", "0 0.95916665 0"]], "delta": [0, 0, 0, 0, 0, 0]},
+    {"t": 0.5, "changes": [["Late.enabled", "true"], ["LateBall.linearVelocity", "0 -0.9800001 0"], ["LateBall.position", "0 0.9428333 0"]], "delta": [0, 0, 0, 0, 0, 0]},
     {"t": 0.6, "changes": [["LateBall.linearVelocity", "0 -1.9599999 0"], ["LateBall.position", "0 0.7876666 0"]], "delta": [0, 0, 0, 0, 0, 0]},
     {"t": 0.7, "changes": [["LateBall.linearVelocity", "0 -2.9400003 0"], ["LateBall.position", "0 0.53449994 0"]], "delta": [0, 0, 0, 0, 0, 0]},
     {"t": 0.8, "changes": [["Run.enabled", "true"], ["Ball.linearVelocity", "0 -2.9400003 0"], ["Ball.position", "0 0.53449994 0"], ["LateBall.linearVelocity", "0 -3.9200008 0"], ["LateBall.position", "0 0.1833332 0"]], "delta": [0, 0, 0, 0, 0, 0]},
