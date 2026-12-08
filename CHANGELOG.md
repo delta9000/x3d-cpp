@@ -32,7 +32,9 @@ versioning is [SemVer](https://semver.org) with the 0.x caveats in
   enabling, disabling and boxes moved onto or off the viewer. The
   TransformSensor model moves a target and the sensor's frame and checks the
   same outputs for the target. The VisibilitySensor model turns the viewer
-  towards and away from a box.
+  towards and away from a box. Binding-stack models cover Viewpoint,
+  OrthoViewpoint, GeoViewpoint, NavigationInfo, Background, TextureBackground
+  and Fog, and a viewpoint's `navigationInfo`.
 - **Spec models for the NURBS interpolators.** `tests/spec_models/nurbs.py`
   models NurbsPositionInterpolator, NurbsOrientationInterpolator and
   NurbsSurfaceInterpolator from §27.2.3, §27.4.5, §27.4.7 and §27.4.9:
@@ -992,6 +994,15 @@ versioning is [SemVer](https://semver.org) with the 0.x caveats in
   (§11.4.13, §11.4.15).** With `normalPerVertex` TRUE and no Normal node they
   sent flat normals. Each vertex now takes the average of the triangles in its
   fan or strip that share it.
+- **A viewpoint's NavigationInfo follows every bind of the viewpoint
+  (§23.3.1).** The read bound the first viewpoint but left its
+  `navigationInfo` to the first tick, after that tick's events, so a
+  `set_bind` to another NavigationInfo in the first timestamp was undone. A
+  viewpoint bound and unbound within one timestamp passed neither event to
+  its NavigationInfo, and viewpoints outside the navigation layer passed
+  none. The read now binds the first viewpoint's NavigationInfo, and every
+  viewpoint transition, in any layer, sends `set_bind` to it in the same
+  timestamp.
 - **A time-dependent node whose run ended before the scene was read sends no
   events (§8.2.4.3).** A non-looping TimeSensor whose one cycle was already
   over at the first tick still sent `isActive` TRUE and FALSE, `cycleTime`,

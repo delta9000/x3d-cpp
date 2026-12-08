@@ -1,0 +1,7 @@
+{
+  "routes": {"bound": 0, "rejected": 0},
+  "ticks": [
+    {"t": 0.2, "changes": [["Own.bindTime", "0.2"], ["Own.isBound", "false"], ["Home.bindTime", "0.2"], ["Brief.bindTime", "0.2"]], "delta": [0, 0, 0, 0, 0, 0]}
+  ],
+  "feeds": []
+}

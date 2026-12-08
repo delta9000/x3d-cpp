@@ -1382,6 +1382,8 @@
         "AUD-BG-1",
         "AUD-BG-2",
         "BIND-06",
+        "BIND-BACKGROUND-SHARED-STACK",
+        "BIND-TIME-EVERY-TRANSITION",
         "ENC-VRML97-WRITE",
         "ENV-10",
         "ENV-11",
@@ -1403,7 +1405,7 @@
         {
           "behaves": "yes",
           "behavioral": true,
-          "clause": "7.2.2; 4.4.2.2, 4.4.8.2; 24.4.2, 24.4.4; 24.2.1; 24.2.1; 24.4.1; 24.4.5; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8; ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10; 4.4.3, 4.4.8.2",
+          "clause": "7.2.2; 4.4.2.2, 4.4.8.2; 24.4.2, 24.4.4; 24.2.1; 24.2.1; 24.4.1; 24.4.5; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8; ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10; 4.4.3, 4.4.8.2; 23.3.1; 7.2.2; 24.2.1; 7.2.2",
           "exists": true,
           "extracts": "n/a",
           "field_count": 15,
@@ -1432,6 +1434,8 @@
           "findings": [
             "AUD-BG-1",
             "BIND-06",
+            "BIND-BACKGROUND-SHARED-STACK",
+            "BIND-TIME-EVERY-TRANSITION",
             "GLTF-BACKGROUND",
             "META-EXTENDED-ATTRIBUTES-WRITE",
             "PROTO-EMPTY-OVERRIDE-WRITE",
@@ -1468,7 +1472,7 @@
         {
           "behaves": "yes",
           "behavioral": true,
-          "clause": "7.2.2; 24.4.2; ISO/IEC 14772-1 \u00a76 and Annex A; 4.4.2.2, 4.4.8.2; 24.2.2; 24.4.2; 24.4.4; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8; ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10; 4.4.3, 4.4.8.2",
+          "clause": "7.2.2; 24.4.2; ISO/IEC 14772-1 \u00a76 and Annex A; 4.4.2.2, 4.4.8.2; 24.2.2; 24.4.2; 24.4.4; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8; ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10; 4.4.3, 4.4.8.2; 23.3.1; 7.2.2",
           "exists": true,
           "extracts": "n/a",
           "field_count": 7,
@@ -1495,6 +1499,7 @@
           },
           "findings": [
             "BIND-06",
+            "BIND-TIME-EVERY-TRANSITION",
             "ENC-VRML97-WRITE",
             "ENV-10",
             "GLTF-FOG",
@@ -1607,7 +1612,7 @@
         {
           "behaves": "yes",
           "behavioral": true,
-          "clause": "7.2.2; 24.4.5; 4.4.2.2, 4.4.8.2; 24.4.2, 24.4.4; 24.2.1; 24.2.1; 24.4.1; 24.4.5; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8; ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10; 4.4.3, 4.4.8.2",
+          "clause": "7.2.2; 24.4.5; 4.4.2.2, 4.4.8.2; 24.4.2, 24.4.4; 24.2.1; 24.2.1; 24.4.1; 24.4.5; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8; ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10; 4.4.3, 4.4.8.2; 23.3.1; 7.2.2; 24.2.1; 7.2.2",
           "exists": true,
           "extracts": "n/a",
           "field_count": 15,
@@ -1637,6 +1642,8 @@
             "AUD-BG-1",
             "AUD-BG-2",
             "BIND-06",
+            "BIND-BACKGROUND-SHARED-STACK",
+            "BIND-TIME-EVERY-TRANSITION",
             "ENV-11",
             "GLTF-BACKGROUND",
             "META-EXTENDED-ATTRIBUTES-WRITE",
@@ -3969,6 +3976,7 @@
         "BIND-07",
         "BIND-08",
         "BIND-09",
+        "BIND-TIME-EVERY-TRANSITION",
         "CONF-GEO",
         "DELTA-GEOORIGIN",
         "ENV-02",
@@ -4531,7 +4539,7 @@
         {
           "behaves": "yes",
           "behavioral": true,
-          "clause": "23.2.3; 23.3.1; 23.4.4; 7.2.2; ISO/IEC 19775-1 \u00a723.2.3; 25.3.11; 25.2.3; 25.2.3, 25.2.4; 23.4.4, 25.3.11; 22.4.1, 25.3.8; 4.4.2.2, 4.4.8.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8; ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10; 4.4.3, 4.4.8.2",
+          "clause": "23.2.3; 23.3.1; 23.4.4; 7.2.2; ISO/IEC 19775-1 \u00a723.2.3; 25.3.11; 25.2.3; 25.2.3, 25.2.4; 23.4.4, 25.3.11; 22.4.1, 25.3.8; 4.4.2.2, 4.4.8.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8; ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10; 4.4.3, 4.4.8.2; 23.3.1; 7.2.2; 23.3.1; 4.4.8.3",
           "exists": true,
           "extracts": "n/a",
           "field_count": 18,
@@ -4575,6 +4583,10 @@
             "BIND-07",
             "BIND-08",
             "BIND-09",
+            "BIND-NAVINFO-AT-READ",
+            "BIND-NAVINFO-EVERY-TRANSITION",
+            "BIND-NAVINFO-PUSHED-DOWN",
+            "BIND-TIME-EVERY-TRANSITION",
             "GEO-1",
             "GEO-3",
             "GEO-AUDIT-3",
@@ -7592,6 +7604,10 @@
         "BIND-07",
         "BIND-08",
         "BIND-09",
+        "BIND-NAVINFO-AT-READ",
+        "BIND-NAVINFO-EVERY-TRANSITION",
+        "BIND-NAVINFO-PUSHED-DOWN",
+        "BIND-TIME-EVERY-TRANSITION",
         "BIND-UNBOUND-ORIGIN",
         "COL-1",
         "COL-2",
@@ -7765,18 +7781,22 @@
         {
           "behaves": "yes",
           "behavioral": true,
-          "clause": "23.4.4; 7.2.2; ISO/IEC 14772-1 \u00a76 and Annex A; 4.4.2.2, 4.4.8.2; 22.4.1; 23.3.1; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8; ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10; ISO/IEC 19775-1, 5.1; ISO/IEC 19776-1, 5.1.2; 4.4.3, 4.4.8.2",
+          "clause": "23.4.4; 7.2.2; ISO/IEC 14772-1 \u00a76 and Annex A; 4.4.2.2, 4.4.8.2; 22.4.1; 23.3.1; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8; ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10; ISO/IEC 19775-1, 5.1; ISO/IEC 19776-1, 5.1.2; 4.4.3, 4.4.8.2; 23.3.1; 7.2.2; 23.3.1; 4.4.8.3",
           "exists": true,
           "extracts": "n/a",
           "field_count": 12,
           "field_scenes": {
             "isBound": [
               "Navigation/dedicated-navigation-binding",
-              "Navigation/navigation-info"
+              "Navigation/navigation-info",
+              "Navigation/viewpoint-bound-and-unbound-in-one-timestamp",
+              "Navigation/viewpoint-navigation-binds-at-read"
             ],
             "set_bind": [
               "Navigation/dedicated-navigation-binding",
-              "Navigation/navigation-info"
+              "Navigation/navigation-info",
+              "Navigation/viewpoint-bound-and-unbound-in-one-timestamp",
+              "Navigation/viewpoint-navigation-binds-at-read"
             ],
             "transitionComplete": [
               "Navigation/empty-transition-list-uses-linear-duration"
@@ -7795,6 +7815,10 @@
             "AUD-NAV-3",
             "BIND-05",
             "BIND-06",
+            "BIND-NAVINFO-AT-READ",
+            "BIND-NAVINFO-EVERY-TRANSITION",
+            "BIND-NAVINFO-PUSHED-DOWN",
+            "BIND-TIME-EVERY-TRANSITION",
             "ENC-VRML97-WRITE",
             "EXTRACT-VISIBILITY-HINT-DELTA",
             "JSON-EMPTY-NUMERIC-MF",
@@ -7824,14 +7848,16 @@
             "Navigation/dedicated-navigation-binding",
             "Navigation/empty-transition-list-uses-linear-duration",
             "Navigation/inactive-detail-still-routes-events",
-            "Navigation/navigation-info"
+            "Navigation/navigation-info",
+            "Navigation/viewpoint-bound-and-unbound-in-one-timestamp",
+            "Navigation/viewpoint-navigation-binds-at-read"
           ],
           "support": "no-known-gaps"
         },
         {
           "behaves": "yes",
           "behavioral": true,
-          "clause": "23.2.3; 23.3.1; 23.4.4; 7.2.2; ISO/IEC 19775-1 \u00a723.2.3; 23.4.5, 42.4.2; 4.4.2.2, 4.4.8.2; 23.4.6; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8; ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10; 4.4.3, 4.4.8.2",
+          "clause": "23.2.3; 23.3.1; 23.4.4; 7.2.2; ISO/IEC 19775-1 \u00a723.2.3; 23.4.5, 42.4.2; 4.4.2.2, 4.4.8.2; 23.4.6; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8; ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10; 4.4.3, 4.4.8.2; 23.3.1; 7.2.2; 23.3.1; 4.4.8.3",
           "exists": true,
           "extracts": "n/a",
           "field_count": 15,
@@ -7854,6 +7880,10 @@
             "BIND-07",
             "BIND-08",
             "BIND-09",
+            "BIND-NAVINFO-AT-READ",
+            "BIND-NAVINFO-EVERY-TRANSITION",
+            "BIND-NAVINFO-PUSHED-DOWN",
+            "BIND-TIME-EVERY-TRANSITION",
             "FOV-TYPE",
             "META-EXTENDED-ATTRIBUTES-WRITE",
             "NAV-FLY-ROLL",
@@ -7886,7 +7916,7 @@
         {
           "behaves": "yes",
           "behavioral": true,
-          "clause": "23.2.3; 23.3.1; 23.4.4; 7.2.2; 23.3.1, 23.4.7; ISO/IEC 19775-1 \u00a723.2.3; ISO/IEC 14772-1 \u00a76 and Annex A; 4.4.2.2, 4.4.8.2; 23.4.6; 9.4.3; 4.3.6; 7.2.5.5; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8; ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10; 4.4.3, 4.4.8.2",
+          "clause": "23.2.3; 23.3.1; 23.4.4; 7.2.2; 23.3.1, 23.4.7; ISO/IEC 19775-1 \u00a723.2.3; ISO/IEC 14772-1 \u00a76 and Annex A; 4.4.2.2, 4.4.8.2; 23.4.6; 9.4.3; 4.3.6; 7.2.5.5; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8; ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10; 4.4.3, 4.4.8.2; 23.3.1; 7.2.2; 23.3.1; 4.4.8.3",
           "exists": true,
           "extracts": "n/a",
           "field_count": 15,
@@ -7908,7 +7938,9 @@
               "Navigation/active-rebind-preserves-offset",
               "Navigation/empty-transition-list-uses-linear-duration",
               "Navigation/viewpoint",
+              "Navigation/viewpoint-bound-and-unbound-in-one-timestamp",
               "Navigation/viewpoint-group",
+              "Navigation/viewpoint-navigation-binds-at-read",
               "Networking/anchor",
               "Networking/missing-viewpoint-ignores-activation"
             ],
@@ -7935,6 +7967,7 @@
               "Navigation/jump-edit-controls-return",
               "Navigation/jump-skips-intermediate-regions",
               "Navigation/viewpoint",
+              "Navigation/viewpoint-bound-and-unbound-in-one-timestamp",
               "Navigation/viewpoint-group",
               "Networking/missing-viewpoint-ignores-activation"
             ]
@@ -7952,6 +7985,10 @@
             "BIND-07",
             "BIND-08",
             "BIND-09",
+            "BIND-NAVINFO-AT-READ",
+            "BIND-NAVINFO-EVERY-TRANSITION",
+            "BIND-NAVINFO-PUSHED-DOWN",
+            "BIND-TIME-EVERY-TRANSITION",
             "BIND-UNBOUND-ORIGIN",
             "ENC-VRML97-WRITE",
             "EXTRACT-VISIBILITY-HINT-DELTA",
@@ -7991,7 +8028,9 @@
             "Navigation/jump-skips-intermediate-regions",
             "Navigation/navigation-follows-parent-frame",
             "Navigation/viewer-alignment-follows-roll",
+            "Navigation/viewpoint-bound-and-unbound-in-one-timestamp",
             "Navigation/viewpoint-group",
+            "Navigation/viewpoint-navigation-binds-at-read",
             "Navigation/viewpoint"
           ],
           "support": "no-known-gaps"
@@ -22735,6 +22774,101 @@
       "severity": "minor",
       "status": "fixed",
       "summary": "ECMAScript Scripts could not read the scene's ROUTEs, specification version, encoding, profile or components, the browser's supported profiles and components, or the document metadata, which the Java Script host offered."
+    },
+    {
+      "clause": "23.3.1; 7.2.2",
+      "component": "Navigation",
+      "fields": [
+        "Viewpoint.navigationInfo"
+      ],
+      "id": "BIND-NAVINFO-AT-READ",
+      "nodes": [
+        "Viewpoint",
+        "OrthoViewpoint",
+        "GeoViewpoint",
+        "NavigationInfo"
+      ],
+      "note": "BindingSystem::bindDefaults binds each layer's first viewpoint and then its dedicated NavigationInfo, after the layer's first NavigationInfo. Found by the ViewpointBinding spec model. Tests: viewpoint_navigation_info_binds_during_read; scene Navigation/viewpoint-navigation-binds-at-read.",
+      "severity": "major",
+      "status": "fixed",
+      "summary": "The first viewpoint's navigationInfo was bound in the first tick's post-cascade hook, after that tick's events, not during the read: a set_bind to another NavigationInfo in the first timestamp was undone, and the first tick sent isBound events no input caused."
+    },
+    {
+      "clause": "23.3.1; 4.4.8.3",
+      "component": "Navigation",
+      "fields": [
+        "Viewpoint.navigationInfo"
+      ],
+      "id": "BIND-NAVINFO-EVERY-TRANSITION",
+      "nodes": [
+        "Viewpoint",
+        "OrthoViewpoint",
+        "GeoViewpoint",
+        "NavigationInfo"
+      ],
+      "note": "BindingSystem posts set_bind to the dedicated NavigationInfo from each viewpoint stack transition (bind, pop, unbind, push-down, deletion), in the same timestamp. Found by the ViewpointBinding spec model. Tests: viewpoint_bound_and_unbound_in_one_timestamp_unbinds_its_navigation_info; scene Navigation/viewpoint-bound-and-unbound-in-one-timestamp.",
+      "severity": "minor",
+      "status": "fixed",
+      "summary": "A viewpoint's navigationInfo got set_bind only when the bound viewpoint of the navigation layer differed after a cascade, so a viewpoint bound and unbound within one timestamp passed neither event, and viewpoints of other layers passed none."
+    },
+    {
+      "clause": "23.3.1; 7.2.2",
+      "fields": [
+        "Viewpoint.bindTime"
+      ],
+      "id": "BIND-TIME-EVERY-TRANSITION",
+      "interfaces": [
+        "X3DBindableNode"
+      ],
+      "kind": "interpretation",
+      "nodes": [
+        "Viewpoint",
+        "OrthoViewpoint",
+        "GeoViewpoint",
+        "NavigationInfo",
+        "Background",
+        "TextureBackground",
+        "Fog"
+      ],
+      "note": "23.3.1 says an X3DViewpointNode sends bindTime when it is bound or unbound; the clauses of Background, Fog and NavigationInfo do not describe the field. The runtime reads bound as the top of the stack (7.2.2: isBound events mark becoming or ceasing to be the active node), so a pushed-down node is unbound and one removed from below the top was not bound, and applies the same rule to every bindable node. The binding spec models state these as readings.",
+      "severity": "low",
+      "status": "closed",
+      "summary": "Every bindable node sends bindTime with each isBound event, including when it is pushed down from the top, and sends none when it leaves the stack from below the top."
+    },
+    {
+      "clause": "24.2.1; 7.2.2",
+      "id": "BIND-BACKGROUND-SHARED-STACK",
+      "interfaces": [
+        "X3DBackgroundNode"
+      ],
+      "kind": "interpretation",
+      "nodes": [
+        "Background",
+        "TextureBackground"
+      ],
+      "note": "24.2.1 describes one Background stack whose top X3DBackgroundNode is active; 7.2.2 lists Background and TextureBackground among the types that each have a stack. The runtime follows 24.2.1, as 23.3.1 does for the X3DViewpointNode types. The BackgroundBinding spec model states this as a reading.",
+      "severity": "low",
+      "status": "closed",
+      "summary": "Background and TextureBackground bind on one Background stack."
+    },
+    {
+      "clause": "23.3.1",
+      "component": "Navigation",
+      "fields": [
+        "Viewpoint.navigationInfo"
+      ],
+      "id": "BIND-NAVINFO-PUSHED-DOWN",
+      "kind": "interpretation",
+      "nodes": [
+        "Viewpoint",
+        "OrthoViewpoint",
+        "GeoViewpoint",
+        "NavigationInfo"
+      ],
+      "note": "23.3.1 sends set_bind FALSE to the navigationInfo when its viewpoint is unbound, and does not say whether a viewpoint pushed down the stack counts. The runtime counts it, as bindTime and isBound do. The ViewpointBinding spec model states this as a reading.",
+      "severity": "low",
+      "status": "closed",
+      "summary": "A viewpoint pushed down from the top by another viewpoint is unbound, so its navigationInfo receives set_bind FALSE."
     }
   ],
   "meta": {
