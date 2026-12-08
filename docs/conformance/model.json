@@ -1692,6 +1692,9 @@
         "NESTED-SENSOR-LOD-WORLD",
         "PROTO-EMPTY-OVERRIDE-WRITE",
         "PROTO-INSTANCE-IS-WRITE",
+        "PROX-ENTRY-POSE",
+        "PROX-ENTRY-WITHOUT-MOTION",
+        "PROX-HEAD-TURN-POSITION",
         "SENSOR-REMOVAL-DEACTIVATES",
         "SENSOR-SWITCH",
         "TRANSFORMSENSOR-EMPTY-TARGET",
@@ -1712,18 +1715,23 @@
           "extracts": "n/a",
           "field_count": 11,
           "field_scenes": {
+            "center": [
+              "EnvironmentalSensor/entering-without-motion-is-timed-now"
+            ],
             "centerOfRotation_changed": [
               "EnvironmentalSensor/lookat-gates-rotation-center"
             ],
             "enabled": [
               "EnvironmentalSensor/activation-reports-current-pose",
               "EnvironmentalSensor/disabling-inside-reports-the-exit",
+              "EnvironmentalSensor/entering-without-motion-is-timed-now",
               "EnvironmentalSensor/overlapping-regions-remain-independent",
               "EnvironmentalSensor/zero-volume-suppresses-sensing"
             ],
             "enterTime": [
               "EnvironmentalSensor/activation-reports-current-pose",
               "EnvironmentalSensor/disabling-inside-reports-the-exit",
+              "EnvironmentalSensor/entering-without-motion-is-timed-now",
               "EnvironmentalSensor/instanced-regions-form-a-union",
               "EnvironmentalSensor/proximity-sensor",
               "EnvironmentalSensor/zero-volume-suppresses-sensing",
@@ -1731,6 +1739,7 @@
             ],
             "exitTime": [
               "EnvironmentalSensor/disabling-inside-reports-the-exit",
+              "EnvironmentalSensor/entering-without-motion-is-timed-now",
               "EnvironmentalSensor/instanced-regions-form-a-union",
               "EnvironmentalSensor/overlapping-regions-remain-independent",
               "EnvironmentalSensor/proximity-sensor",
@@ -1739,6 +1748,7 @@
             "isActive": [
               "EnvironmentalSensor/activation-reports-current-pose",
               "EnvironmentalSensor/disabling-inside-reports-the-exit",
+              "EnvironmentalSensor/entering-without-motion-is-timed-now",
               "EnvironmentalSensor/instanced-regions-form-a-union",
               "EnvironmentalSensor/overlapping-regions-remain-independent",
               "EnvironmentalSensor/proximity-sensor",
@@ -1746,14 +1756,18 @@
               "Navigation/jump-skips-intermediate-regions"
             ],
             "orientation_changed": [
-              "EnvironmentalSensor/activation-reports-current-pose"
+              "EnvironmentalSensor/activation-reports-current-pose",
+              "EnvironmentalSensor/entering-without-motion-is-timed-now",
+              "EnvironmentalSensor/turning-in-place-sends-no-position"
             ],
             "position_changed": [
               "EnvironmentalSensor/activation-reports-current-pose",
               "EnvironmentalSensor/disabling-inside-reports-the-exit",
+              "EnvironmentalSensor/entering-without-motion-is-timed-now",
               "EnvironmentalSensor/instanced-regions-form-a-union",
               "EnvironmentalSensor/overlapping-regions-remain-independent",
               "EnvironmentalSensor/proximity-sensor",
+              "EnvironmentalSensor/turning-in-place-sends-no-position",
               "EnvironmentalSensor/viewer-motion-drives-monitored-target",
               "EnvironmentalSensor/zero-volume-suppresses-sensing"
             ]
@@ -1771,6 +1785,9 @@
             "META-EXTENDED-ATTRIBUTES-WRITE",
             "PROTO-EMPTY-OVERRIDE-WRITE",
             "PROTO-INSTANCE-IS-WRITE",
+            "PROX-ENTRY-POSE",
+            "PROX-ENTRY-WITHOUT-MOTION",
+            "PROX-HEAD-TURN-POSITION",
             "ROUTE-IO-ALIAS",
             "ROUTE-LOST-ON-REMOVAL",
             "SENSOR-REMOVAL-DEACTIVATES",
@@ -1793,10 +1810,12 @@
           "scenes": [
             "EnvironmentalSensor/activation-reports-current-pose",
             "EnvironmentalSensor/disabling-inside-reports-the-exit",
+            "EnvironmentalSensor/entering-without-motion-is-timed-now",
             "EnvironmentalSensor/instanced-regions-form-a-union",
             "EnvironmentalSensor/lookat-gates-rotation-center",
             "EnvironmentalSensor/overlapping-regions-remain-independent",
             "EnvironmentalSensor/proximity-sensor",
+            "EnvironmentalSensor/turning-in-place-sends-no-position",
             "EnvironmentalSensor/viewer-motion-drives-monitored-target",
             "EnvironmentalSensor/zero-volume-suppresses-sensing"
           ],
@@ -4375,6 +4394,8 @@
             "META-EXTENDED-ATTRIBUTES-WRITE",
             "PROTO-EMPTY-OVERRIDE-WRITE",
             "PROTO-INSTANCE-IS-WRITE",
+            "PROX-ENTRY-POSE",
+            "PROX-HEAD-TURN-POSITION",
             "ROUTE-IO-ALIAS",
             "ROUTE-LOST-ON-REMOVAL"
           ],
@@ -19361,6 +19382,55 @@
       "summary": "CylinderSensor disk mode tracks the plane normal to the sensor axis through the press point, not the Y=0 plane."
     },
     {
+      "clause": "22.4.1",
+      "component": "EnvironmentalSensor",
+      "fields": [
+        "ProximitySensor.enterTime",
+        "ProximitySensor.exitTime"
+      ],
+      "id": "PROX-ENTRY-WITHOUT-MOTION",
+      "nodes": [
+        "ProximitySensor"
+      ],
+      "note": "The interpolation segment kept the viewer position of the last tick before the disable when the sensor was disabled while inactive, so enabling later with the viewer inside timed the entry along motion made while the sensor sent no events, before the enable itself. 22.4.1 gives a sensor enabled around the viewer an enterTime equal to the time it is enabled. ViewDependentSystem now drops the segment while the sensor is disabled. A segment with no motion, or one that misses the box because the box or its frame changed, now times the edge at the current tick, as its comment said, instead of the previous tick. Found by the ProximitySensor spec model (rule enable-enter, 746 of 5,000 cases). Scene: EnvironmentalSensor/entering-without-motion-is-timed-now.",
+      "severity": "minor",
+      "status": "fixed",
+      "summary": "Enabling a ProximitySensor after the viewer walked into its box while it was disabled sent an enterTime from before the enable."
+    },
+    {
+      "clause": "22.4.1",
+      "component": "EnvironmentalSensor",
+      "fields": [
+        "ProximitySensor.position_changed",
+        "ProximitySensor.orientation_changed"
+      ],
+      "id": "PROX-ENTRY-POSE",
+      "nodes": [
+        "ProximitySensor",
+        "GeoProximitySensor"
+      ],
+      "note": "The change gate of ENV-04 compared against the last values sent, across an exit, so re-entering with the orientation unchanged sent no orientation_changed, and enabling or moving the box back around a still viewer sent no pose at all. 22.4.1 sends position_changed and orientation_changed at enter times, and lists both for a sensor read from a file, enabled or inserted with the viewer inside. Every entry now sends both; between entry and exit the gate still applies, and the exit sends the outputs that changed (AUD-ENV-4). Found by the ProximitySensor spec model (rules enter-pose, 3,002 of 5,000 cases, and region). Scene: EnvironmentalSensor/entering-without-motion-is-timed-now.",
+      "severity": "minor",
+      "status": "fixed",
+      "summary": "A ProximitySensor entered again sent only the pose outputs that differed from the values sent before the viewer left."
+    },
+    {
+      "clause": "22.4.1",
+      "component": "EnvironmentalSensor",
+      "fields": [
+        "ProximitySensor.position_changed"
+      ],
+      "id": "PROX-HEAD-TURN-POSITION",
+      "nodes": [
+        "ProximitySensor",
+        "GeoProximitySensor"
+      ],
+      "note": "The viewer position was the origin of the inverted view matrix, itself the inverse of the camera pose, so a new orientation moved it by up to a few ulp, past the 1e-6 change gate; in a large world the error grows with the coordinates. The execution context now builds the camera pose (cameraPose) directly and takes the viewer position, forward and up from it, so a head turn leaves the position bit-identical. Found by the ProximitySensor spec model (rule per-field, 217 of 5,000 cases). Scene: EnvironmentalSensor/turning-in-place-sends-no-position.",
+      "severity": "minor",
+      "status": "fixed",
+      "summary": "Turning the head inside a ProximitySensor box sent position_changed with a position that differed only by rounding."
+    },
+    {
       "clause": "21.4.2",
       "component": "KeyDeviceSensor",
       "id": "AUD-KDS-1",
@@ -22812,10 +22882,10 @@
     ]
   },
   "summary": {
-    "closed_count": 501,
+    "closed_count": 506,
     "component_count": 37,
     "deferred_count": 0,
-    "finding_count": 504,
+    "finding_count": 509,
     "inert_behavioral_nodes": [],
     "open_by_severity": {
       "major": 1,

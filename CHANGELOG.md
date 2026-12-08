@@ -26,7 +26,10 @@ versioning is [SemVer](https://semver.org) with the 0.x caveats in
   tracking surfaces, clamps, `axisRotation`, disk and cylinder modes and
   `autoOffset` over random drags. The KeySensor and StringSensor models
   check keys, modifiers, strings, deletion, termination and the keyboard
-  hand-off between three key device sensors.
+  hand-off between three key device sensors. The ProximitySensor model moves
+  the viewer in and out of a box in a translated, rotated and scaled frame and
+  checks entry, exit, the interpolated enter and exit times, the pose outputs,
+  enabling, disabling and boxes moved onto or off the viewer.
 - **Spec models for the NURBS interpolators.** `tests/spec_models/nurbs.py`
   models NurbsPositionInterpolator, NurbsOrientationInterpolator and
   NurbsSurfaceInterpolator from §27.2.3, §27.4.5, §27.4.7 and §27.4.9:
@@ -915,6 +918,15 @@ versioning is [SemVer](https://semver.org) with the 0.x caveats in
 
 ### Fixed
 
+- **ProximitySensor entry and pose (§22.4.1).** Enabling a sensor after the
+  viewer walked into its box while it was disabled sent an `enterTime` from
+  before the enable; it is now the enable time. Entering again sent only the
+  pose outputs that differed from those sent before the viewer left, and
+  enabling or moving the box back around a still viewer sent no pose; every
+  entry now sends `position_changed` and `orientation_changed`. A head turn
+  sent a `position_changed` that differed only by rounding: the viewer
+  position now comes from the camera pose (`cameraPose`) instead of the
+  inverse of the view matrix.
 - **A disabled pointing sensor sends nothing (§20.4.4).** A sensor disabled
   while the pointer was over it sent `isOver` FALSE at the next pointer move
   or button change, while disabled. It now sends `isOver` FALSE in the tick

@@ -43,6 +43,7 @@ per-corner values a host receives for one geometry node.
 | `tests/spec_models/geometry.py` | Mesh predictions, the mesh comparison and its self-check |
 | `tests/spec_models/rendering.py` | Clause 11 triangle set models |
 | `tests/spec_models/keys.py` | Clause 21 models |
+| `tests/spec_models/envsensors.py` | Clause 22 models |
 | `scripts/spec_oracle.py` | The commands below |
 | `tests/test_spec_models.py`, `tests/test_spec_geometry.py` | Checks of the models and the comparison that need no build |
 | `tests/test_spec_pixel_models.py` | The same for pixel models, with clause values worked out by hand |
@@ -117,7 +118,8 @@ harness's own `silent` rule). Stored and initial values are compared when the
 model predicts them.
 
 Values compare within a relative tolerance of 2e-5 unless the model states
-another. Times compare within 8 ulp. Strings compare exactly. Rotations compare as rotation matrices,
+another. Times compare within 8 ulp, or an absolute tolerance the model
+states (ProximitySensor's interpolated enter and exit times). Strings compare exactly. Rotations compare as rotation matrices,
 since axis-angle is not unique.
 
 ## What a run reports
@@ -238,6 +240,7 @@ Transform of their own.
 | `pointing.py` | TouchSensor, beside a Box in nested Transforms, with an unsensed Box that can block the bearing | §20.2, §20.4.4, §13.3.1 |
 | `pointing.py` | PlaneSensor, CylinderSensor, SphereSensor, in the same scenes | §20.2.2, §20.4.1, §20.4.2, §20.4.3 |
 | `keys.py` | KeySensor, StringSensor, each beside a disabled sensor of each type, so enabling hands the keyboard over | §21.2, §21.4.1, §21.4.2 |
+| `envsensors.py` | ProximitySensor in a translated, rotated and scaled Transform, beside a Viewpoint at the origin, so the runner's viewer pose is the viewer's world pose | §22.4.1 |
 | `nurbs.py` | NurbsPositionInterpolator, NurbsOrientationInterpolator, NurbsSurfaceInterpolator | §27.2.3, §27.3.2, §27.4.5, §27.4.7, §27.4.9 |
 | `rendering.py` | TriangleSet, IndexedTriangleSet, TriangleFanSet, TriangleStripSet, IndexedTriangleFanSet, IndexedTriangleStripSet | §11.2.3, §11.3.2, §11.4.7 to §11.4.9, §11.4.13 to §11.4.15, §13.3.6 |
 
@@ -265,6 +268,11 @@ Transform of their own.
 | Key device sensors | `load-inactive` | A sensor enabled in the file starts inactive and silent |
 | KeySensor | `each-key` | With another key held, each press still sends `isActive` TRUE and each release FALSE |
 | KeySensor | `modifier-active` | Shift, control and alt count as keys for `isActive` |
+| ProximitySensor | `per-field` | Between entry and exit each pose output is sent only when its own value changes; a head turn alone sends no `position_changed` (finding `ENV-04`) |
+| ProximitySensor | `exit-pose` | Leaving sends the pose outputs that changed, the position being the current one or the point where the line left the box (finding `AUD-ENV-4`) |
+| ProximitySensor | `disable-exit` | Disabling an active sensor sends `isActive` FALSE and `exitTime` at the current time (finding `AUD-ENV-2`) |
+| ProximitySensor | `region` | A change of `center` or `size` that puts the viewer inside or outside the box sends `isActive` and, on entry, the pose |
+| ProximitySensor | `region-time` | That change enters or leaves at the time of the change, with no motion to interpolate (finding `PROX-ENTRY-WITHOUT-MOTION`) |
 | NURBS interpolators | `weights` | `controlPoint` holds homogeneous coordinates, the weight times the point (finding `NRB-4`) |
 | NURBS interpolators | `default-knots` | A missing or wrong-length knot vector is the clamped uniform vector on [0,1] or the unclamped one i/(n+order-1) (finding `NURBS-DEFAULT-KNOTS`) |
 | NURBS interpolators | `clamp` | A fraction outside the knot domain evaluates at the nearer end (finding `NURBS-FRACTION-OUTSIDE-DOMAIN`) |
@@ -290,6 +298,7 @@ Transform of their own.
 | SphereSensor | A press point within 0.05 of the centre or on the far side of its sphere; a turn of more than about 162 degrees from the press point |
 | Key device sensors | Enabling an enabled sensor; two inputs in one tick; several sensors enabled in the file; key auto-repeat |
 | KeySensor | The release of a key pressed while the sensor was disabled; what the string terminator and deletion keys send |
+| ProximitySensor | Whether disabling sends the pose; a line between two outside positions that crosses the box (it would enter and leave in one timestamp); a viewer within 0.02 of a face; viewer motion and an event to the sensor in one tick; DEF/USE instances, insertion and removal, LOOKAT and Viewpoint binds (in the scene suite) |
 | StringSensor | `isActive` for a terminator with no string begun, or for a character while `isActive` is already TRUE or after deletion emptied the string; deleting from an empty string; a string after its sensor was disabled, until a terminator |
 | NURBS interpolators | Whether an order above 4 is refused; an order below 2, fewer control points than the order, a full-length knot vector that decreases or repeats a knot too often, more weights than control points; a `controlPoint` change at run time; a fraction in the same tick as a field change |
 | NurbsOrientationInterpolator | A fraction on a knot where the curve is only C0, or where the derivative vanishes; the roll about the tangent |

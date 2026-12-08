@@ -13,6 +13,6 @@ Levels 1, 2, 3 · profiles: Interactive, Immersive, Full. Status columns are exp
 
 | Node | Level | Support | Extract | Behaves | Scenes | Fields in scenes | Open findings |
 |---|---|---|---|---|---|---|---|
-| [ProximitySensor](ProximitySensor.md) | 1 | ✓ | — | ✓ | 8 | 7/11 | — |
+| [ProximitySensor](ProximitySensor.md) | 1 | ✓ | — | ✓ | 10 | 8/11 | — |
 | [TransformSensor](TransformSensor.md) | 3 | ✓ | — | ✓ | 5 | 6/11 | — |
 | [VisibilitySensor](VisibilitySensor.md) | 2 | ✓ | — | ✓ | 3 | 4/8 | — |

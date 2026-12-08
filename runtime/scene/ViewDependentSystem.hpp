@@ -290,8 +290,9 @@ private:
 
   // Fraction (0..1) along the straight world-space segment p0->p1 at
   // which the viewer crosses into (entering) or out of (exiting) the sensor box
-  // [center ± size/2] in the sensor's local frame. Falls back to 0 (=> edge at
-  // `now`) when the segment misses the box (teleport) or is degenerate.
+  // [center ± size/2] in the sensor's local frame. Falls back to 1 (=> edge at
+  // `now`) when the viewer did not move (the box moved onto or off it this
+  // tick) or the segment misses the box (the box or its frame changed).
   static float segmentBoxFraction(const SFVec3f &p0w, const SFVec3f &p1w,
                                   const Mat4 &inv, const SFVec3f &center,
                                   const SFVec3f &size, bool entering) {
@@ -305,10 +306,12 @@ private:
     const float e[3] = {p1.x - p0.x, p1.y - p0.y, p1.z - p0.z};
     const float mn[3] = {lo.x, lo.y, lo.z};
     const float mx[3] = {hi.x, hi.y, hi.z};
+    if (std::fabs(e[0]) < 1e-9f && std::fabs(e[1]) < 1e-9f && std::fabs(e[2]) < 1e-9f)
+      return 1.0f;
     float tmin = 0.0f, tmax = 1.0f;
     for (int a = 0; a < 3; ++a) {
       if (std::fabs(e[a]) < 1e-9f) {
-        if (o[a] < mn[a] || o[a] > mx[a]) return 0.0f; // parallel & outside slab
+        if (o[a] < mn[a] || o[a] > mx[a]) return 1.0f; // parallel & outside slab
         continue;
       }
       float ta = (mn[a] - o[a]) / e[a];
@@ -316,7 +319,7 @@ private:
       if (ta > tb) std::swap(ta, tb);
       tmin = std::max(tmin, ta);
       tmax = std::min(tmax, tb);
-      if (tmin > tmax) return 0.0f;
+      if (tmin > tmax) return 1.0f;
     }
     const float t = entering ? tmin : tmax;
     return (t < 0.0f) ? 0.0f : (t > 1.0f ? 1.0f : t);
@@ -331,7 +334,7 @@ private:
                     X3DExecutionContext &ctx, const X3DNode *layer) const {
     // §35: the frustum of the sensor's own layer.
     const SFVec3f eye = ctx.cameraWorldPosition(layer);
-    const Mat4 cam = ctx.viewMatrix(layer).inverse();
+    const Mat4 cam = ctx.cameraPose(layer);
     const SFVec3f f = vec3::normalizeOrZero(cam.transformDirection(SFVec3f{0, 0, -1}), 1e-9f);
     const SFVec3f u = vec3::normalizeOrZero(ctx.cameraWorldUp(layer), 1e-9f);
     SFVec3f r = vec3::normalizeOrZero(vec3::cross(f, u), 1e-9f);
@@ -404,6 +407,9 @@ private:
   void updateProximity(X3DNode *node, bool &last, double now, X3DExecutionContext &ctx) {
     if (!geombounds::getField<bool>(*node, "enabled", true)) {
       deactivateIfActive(node, last, now, ctx);
+      // §22.4.1: enabling with the viewer inside enters "as soon as the
+      // ProximitySensor is enabled", not along motion made while disabled.
+      motion_.erase(node);
       return;
     }
     // §35: a ProximitySensor tracks the viewer of its own layer.
@@ -447,8 +453,11 @@ private:
     const Mat4 inv = w.inverse();
     const SFVec3f eyeLocal = inv.transformPoint(eyeWorld);
     if (inside || last) {
-      // §22.4.1: pose outputs include the exit instant.
-      const SFVec3f fwdWorld = ctx.viewMatrix(layer).inverse().transformDirection(SFVec3f{0, 0, -1});
+      // §22.4.1: pose outputs include the exit instant. Every entry (load,
+      // enable, insertion, motion, a moved box) sends both, whatever was last
+      // sent; between entry and exit each is sent when it changes (ENV-04).
+      if (inside && !last) pst.has = false;
+      const SFVec3f fwdWorld = ctx.cameraPose(layer).transformDirection(SFVec3f{0, 0, -1});
       const SFVec3f fwdLocal = vec3::normalizeOrZero(inv.transformDirection(fwdWorld), 1e-9f);
       const SFVec3f upLocal = vec3::normalizeOrZero(inv.transformDirection(ctx.cameraWorldUp(layer)), 1e-9f);
       const SFRotation ori = lookAtRotation(fwdLocal, upLocal);

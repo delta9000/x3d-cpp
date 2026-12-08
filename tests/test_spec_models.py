@@ -11,7 +11,7 @@ import pytest
 
 from scripts import scene_suite as suite
 from tests import spec_models
-from tests.spec_models import event_utilities, interpolation, keys, nurbs, pointing
+from tests.spec_models import envsensors, event_utilities, interpolation, keys, nurbs, pointing
 from tests.spec_models import framework as fw
 from tests.spec_models import time as time_models
 from tests.spec_models import x3dmath as xm
@@ -624,3 +624,37 @@ def test_enabling_a_key_sensor_hands_the_keyboard_over_21_2() -> None:
     assert outs_at(p, 2, "Peer.actionKeyPress") == [((13,), "action-press", fw.MUST)]
     assert outs_at(p, 3, "Peer.actionKeyRelease") == [((13,), "action-release", fw.MUST)]
     assert outs_at(p, 3, "Peer.isActive") == [((False,), "release-inactive", fw.MUST)]
+
+
+def test_a_proximity_sensor_times_its_edges_along_the_motion_22_4_1() -> None:
+    model = instance(envsensors.ProximitySensor)
+    model.frame_t, model.frame_r, model.frame_s = (0.0, 0.0, 0.0), (0.0, 0.0, 1.0, 0.0), (1, 1, 1)
+    model.frame = pointing.transform(model.frame_t, model.frame_r, model.frame_s)
+    model.to_sensor = pointing.invert(model.frame)
+    model.center, model.size, model.enabled = (0.0, 0.0, 0.0), (2.0, 2.0, 2.0), True
+    still, turned = (0.0, 0.0, 1.0, 0.0), (0.0, 1.0, 0.0, 0.5)
+    p = model.predict([
+        fw.act(0, envsensors.pose_text((0.0, 0.0, 5.0), still)),
+        fw.act(1, envsensors.pose_text((0.0, 0.0, 0.0), still)),
+        fw.act(2, envsensors.pose_text((0.0, 0.0, 0.0), turned)),
+        fw.act(3, envsensors.pose_text((0.0, 0.0, -5.0), turned)),
+        fw.Send(4, "set_center", "SFVec3f", (0.0, 0.0, -5.0)),
+    ])
+    dt = 1.0 / CLOCK.fps
+    assert outs_at(p, 0, "isActive") == []
+    # From z = 5 to z = 0 the line meets the face z = 1 at 4/5 of the way.
+    assert outs_at(p, 1, "isActive") == [((True,), "enter", fw.MUST)]
+    assert value(next(o.want for o in p.events[1] if o.field == "enterTime")) == \
+        pytest.approx(CLOCK.time(0) + 0.8 * dt)
+    assert outs_at(p, 1, "position_changed") == [(((0.0, 0.0, 0.0),), "enter-pose", fw.MUST)]
+    # A head turn changes the orientation only.
+    assert outs_at(p, 2, "position_changed") == [((), "per-field", fw.NEVER)]
+    assert outs_at(p, 2, "orientation_changed")[0][1:] == ("pose", fw.MUST)
+    # From z = 0 to z = -5 the line leaves through z = -1 at 1/5 of the way.
+    assert value(next(o.want for o in p.events[3] if o.field == "exitTime")) == \
+        pytest.approx(CLOCK.time(2) + 0.2 * dt)
+    assert outs_at(p, 3, "orientation_changed")[0][1:] == ("exit-pose", fw.MAY)
+    # The box moved onto the still viewer: entered now, with the whole pose.
+    assert outs_at(p, 4, "isActive") == [((True,), "region", fw.MUST)]
+    assert value(next(o.want for o in p.events[4] if o.field == "enterTime")) == CLOCK.time(4)
+    assert outs_at(p, 4, "orientation_changed")[0][1:] == ("region", fw.MUST)

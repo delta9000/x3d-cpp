@@ -86,16 +86,18 @@ def _close(a: float, b: float, tol: float, scale: float) -> bool:
     return abs(a - b) <= tol * max(scale, abs(a), abs(b), 1e-30) + 1e-30
 
 
-def same(ftype: str, actual, expected, tol: float, scale: float) -> bool:
+def same(ftype: str, actual, expected, tol: float, scale: float, atol: float = 0.0) -> bool:
     """Whether two values of a type agree within the tolerance."""
     if ftype.startswith("MF"):
         return len(actual) == len(expected) and all(
-            same(sf_of(ftype), a, e, tol, scale) for a, e in zip(actual, expected))
+            same(sf_of(ftype), a, e, tol, scale, atol) for a, e in zip(actual, expected))
     if ftype in ("SFBool", "SFInt32", "SFString"):
         return actual == expected
     if ftype in DOUBLES:
-        # Times are exact in both; allow rounding in one arithmetic step.
-        return abs(actual - expected) <= 8 * math.ulp(max(abs(actual), abs(expected), 1.0))
+        # Times are exact in both; allow rounding in one arithmetic step, or the
+        # absolute tolerance of a time derived from single-precision values.
+        return abs(actual - expected) <= max(
+            8 * math.ulp(max(abs(actual), abs(expected), 1.0)), atol)
     if ftype == "SFRotation":
         # Axis-angle is not unique; compare the rotations themselves.
         ma, me = xm.rotation_matrix(actual), xm.rotation_matrix(expected)
@@ -115,11 +117,13 @@ class Want:
     values: tuple = ()
     tol: float = 2e-5
     scale: float = 1.0
+    atol: float = 0.0               # seconds, for SFTime and SFDouble values
 
     def accepts(self, ftype: str, actual) -> bool:
         if not self.values:
             return True
-        return any(same(ftype, actual, v, self.tol, self.scale) for v in self.values)
+        return any(same(ftype, actual, v, self.tol, self.scale, self.atol)
+                   for v in self.values)
 
     def show(self, ftype: str) -> str:
         if not self.values:
@@ -130,12 +134,12 @@ class Want:
 ANY = Want()
 
 
-def exact(value, *, scale: float = 1.0, tol: float = 2e-5) -> Want:
-    return Want((value,), tol, scale)
+def exact(value, *, scale: float = 1.0, tol: float = 2e-5, atol: float = 0.0) -> Want:
+    return Want((value,), tol, scale, atol)
 
 
-def one_of(*values, scale: float = 1.0, tol: float = 2e-5) -> Want:
-    return Want(tuple(values), tol, scale)
+def one_of(*values, scale: float = 1.0, tol: float = 2e-5, atol: float = 0.0) -> Want:
+    return Want(tuple(values), tol, scale, atol)
 
 
 MUST, MAY, NEVER, OPEN = "must", "may", "never", "open"
@@ -482,7 +486,7 @@ def _perturbed(ftype: str, value, want: Want):
     if ftype == "SFInt32":
         return value + 1
     if ftype in DOUBLES:
-        return value + 1e-3
+        return value + max(1e-3, 20 * want.atol)
     if ftype == "SFRotation":
         return (*value[:3], value[3] + 0.02) if any(value[:3]) else (0.0, 0.0, 1.0, 0.02)
     if SF_WIDTH[ftype] == 1:
@@ -495,8 +499,9 @@ def _broken(ftype: str, want: Want) -> Want:
     values = tuple(_perturbed(ftype, v, want) for v in want.values)
     # A perturbed alternative must not land on another allowed value.
     values = tuple(v for v in values
-                   if not any(same(ftype, v, w, want.tol, want.scale) for w in want.values))
-    return Want(values, want.tol, want.scale)
+                   if not any(same(ftype, v, w, want.tol, want.scale, want.atol)
+                              for w in want.values))
+    return Want(values, want.tol, want.scale, want.atol)
 
 
 def break_rule(model: Model, p: Prediction, rule: str) -> int:
