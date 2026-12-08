@@ -23,7 +23,7 @@ Inline can load another X3D or VRML model into the current scene via url.
 | Extraction | Not a geometry node |
 | Behaviour | — Not an event-driven node |
 | Scenes | 9, touching 6 of 11 fields |
-| [Spec models](../../spec-models.md) | None |
+| [Spec models](../../spec-models.md) | InlineLoad, deciding 2 of 11 fields |
 
 ## Fields
 
@@ -38,9 +38,9 @@ In scenes counts the scenes that read or send the field. Spec models names the m
 | `bboxSize` | SFVec3f | initializeOnly | `-1 -1 -1` |  | 3.0 | — | — |  |
 | `description` | SFString | inputOutput |  |  | 4.0 | 1 | — |  |
 | `global` | SFBool | inputOutput | `false` |  | 4.0 | 1 | — |  |
-| `load` | SFBool | inputOutput | `true` |  | 3.0 | 5 | — |  |
+| `load` | SFBool | inputOutput | `true` |  | 3.0 | 5 | InlineLoad |  |
 | `metadata` | SFNode | inputOutput | `NULL` |  | 3.0 | — | — |  |
-| `url` | MFString | inputOutput |  |  | 3.0 | 2 | — |  |
+| `url` | MFString | inputOutput |  |  | 3.0 | 2 | InlineLoad |  |
 | `visible` | SFBool | inputOutput | `true` |  | 4.0 | 2 | — |  |
 
 ## Findings

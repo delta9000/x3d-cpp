@@ -9187,7 +9187,14 @@
           "exists": true,
           "extracts": "n/a",
           "field_count": 11,
-          "field_models": {},
+          "field_models": {
+            "load": [
+              "InlineLoad"
+            ],
+            "url": [
+              "InlineLoad"
+            ]
+          },
           "field_scenes": {
             "autoRefresh": [
               "Networking/deferred-refresh-ignores-elapsed-intervals"
@@ -9335,7 +9342,23 @@
           "exists": true,
           "extracts": "n/a",
           "field_count": 9,
-          "field_models": {},
+          "field_models": {
+            "children": [
+              "LoadSensorWatch"
+            ],
+            "isActive": [
+              "LoadSensorWatch"
+            ],
+            "isLoaded": [
+              "LoadSensorWatch"
+            ],
+            "loadTime": [
+              "LoadSensorWatch"
+            ],
+            "progress": [
+              "LoadSensorWatch"
+            ]
+          },
           "field_scenes": {
             "enabled": [
               "Networking/load-sensor"

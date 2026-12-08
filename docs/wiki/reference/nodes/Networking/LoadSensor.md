@@ -23,7 +23,7 @@ LoadSensor generates events as children (watchList in X3Dv3) child nodes are eit
 | Extraction | Not a geometry node |
 | Behaviour | ✓ Wired, covered by scenes, no open finding |
 | Scenes | 5, touching 6 of 9 fields |
-| [Spec models](../../spec-models.md) | None |
+| [Spec models](../../spec-models.md) | LoadSensorWatch, deciding 5 of 9 fields |
 
 ## Fields
 
@@ -31,14 +31,14 @@ In scenes counts the scenes that read or send the field. Spec models names the m
 
 | Field | Type | Access | Default | Range | Since | In scenes | Spec models | Notes |
 |---|---|---|---|---|---|---|---|---|
-| `children` | MFNode | inputOutput |  |  | 4.0 | — | — |  |
+| `children` | MFNode | inputOutput |  |  | 4.0 | — | LoadSensorWatch |  |
 | `description` | SFString | inputOutput |  |  | 4.0 | — | — |  |
 | `enabled` | SFBool | inputOutput | `true` |  | 3.0 | 1 | — |  |
-| `isActive` | SFBool | outputOnly |  |  | 3.0 | 3 | — |  |
-| `isLoaded` | SFBool | outputOnly |  |  | 3.0 | 5 | — |  |
-| `loadTime` | SFTime | outputOnly |  |  | 3.0 | 5 | — |  |
+| `isActive` | SFBool | outputOnly |  |  | 3.0 | 3 | LoadSensorWatch |  |
+| `isLoaded` | SFBool | outputOnly |  |  | 3.0 | 5 | LoadSensorWatch |  |
+| `loadTime` | SFTime | outputOnly |  |  | 3.0 | 5 | LoadSensorWatch |  |
 | `metadata` | SFNode | inputOutput | `NULL` |  | 3.0 | — | — |  |
-| `progress` | SFFloat | outputOnly |  |  | 3.0 | 1 | — |  |
+| `progress` | SFFloat | outputOnly |  |  | 3.0 | 1 | LoadSensorWatch |  |
 | `timeOut` | SFTime | inputOutput | `0` | [0, ∞) | 3.0 | 1 | — |  |
 
 ## Findings
