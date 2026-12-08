@@ -47,6 +47,12 @@ versioning is [SemVer](https://semver.org) with the 0.x caveats in
   a runner without one raises `Skipped` and the run says which models were
   skipped. `spec_oracle.py --requires BACKEND` selects the models that need a
   backend and fails if they are skipped.
+- **Spec models of extracted meshes.** `at T mesh` in `x3d_scene_run` dumps
+  each item's streams and texture descriptors, and geometry models compare
+  them with a reading of the node's clause: triangles by position and
+  facing, then the normal, colour and texture coordinate at each corner.
+  `tests/spec_models/rendering.py` models the six triangle set nodes of
+  clause 11.
 - **C shader programs and the remaining material and mesh data.**
   `x3d_session_item_shader` copies a placement's §31 program: stages with
   their resolved sources, author fields as GLSL uniform values (SFImage as
@@ -921,6 +927,14 @@ versioning is [SemVer](https://semver.org) with the 0.x caveats in
   descendants of its parent group, in surface and volume rendering.
 - **The CPU rasterizer's specular term follows §17.2.2.5.** The term is no
   longer multiplied by a step on N·L, and `shininess` 0 is the power 0.
+- **Triangle and quad sets ignore colorPerVertex (§11.4.7 to §11.4.15,
+  §32.4.5, §32.4.6).** With `colorPerVertex` FALSE they coloured per triangle,
+  fan, strip or quad. Each vertex now takes its own colour, as the node
+  clauses say.
+- **TriangleFanSet and TriangleStripSet smooth their generated normals
+  (§11.4.13, §11.4.15).** With `normalPerVertex` TRUE and no Normal node they
+  sent flat normals. Each vertex now takes the average of the triangles in its
+  fan or strip that share it.
 - **A time-dependent node whose run ended before the scene was read sends no
   events (§8.2.4.3).** A non-looping TimeSensor whose one cycle was already
   over at the first tick still sent `isActive` TRUE and FALSE, `cycleTime`,

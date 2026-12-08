@@ -557,7 +557,8 @@ def test_requires_selects_the_models_that_need_a_backend(monkeypatch) -> None:
     with pytest.raises(SystemExit, match="no selected model requires physics"):
         oracle.families(oracle_args(requires="physics"))
     monkeypatch.setattr(MODELS["TimeSensor"], "requires", ("physics",))
-    behaviour, pixel = oracle.families(oracle_args(requires="physics"))
-    assert list(behaviour) == ["TimeSensor"] and pixel == {}
-    behaviour, _ = oracle.families(oracle_args())
+    behaviour, pixel, geometry = oracle.families(oracle_args(requires="physics"))
+    assert list(behaviour) == ["TimeSensor"] and pixel == {} and geometry == {}
+    behaviour, _, geometry = oracle.families(oracle_args())
+    assert geometry, "without --requires the geometry models run with the runner"
     assert len(behaviour) == len(MODELS), "without --requires every model is selected"

@@ -2167,7 +2167,20 @@ static MeshData buildLocalMeshUnfogged(const X3DNode *geom,
   if (pts.empty())
     return mesh;
 
-  const AttrResolvers attrs = buildAttrs(*geom);
+  AttrResolvers attrs = buildAttrs(*geom);
+  // §11.4.7-§11.4.15, §32.4.5 and §32.4.6: the triangle and quad sets ignore
+  // colorPerVertex and always apply colours per vertex.
+  {
+    static const std::array<const char *, 8> perVertexColorSets = {
+        "TriangleSet",          "IndexedTriangleSet",
+        "TriangleFanSet",       "IndexedTriangleFanSet",
+        "TriangleStripSet",     "IndexedTriangleStripSet",
+        "QuadSet",              "IndexedQuadSet"};
+    if (std::find_if(perVertexColorSets.begin(), perVertexColorSets.end(),
+                     [&](const char *s) { return t == s; }) !=
+        perVertexColorSets.end())
+      attrs.colorPerVertex = true;
+  }
 
   const auto ok = [&](int i) {
     return i >= 0 && i < static_cast<int>(pts.size());
@@ -2581,11 +2594,15 @@ static MeshData buildLocalMeshUnfogged(const X3DNode *geom,
   // only when no Normal node is authored and normalPerVertex is TRUE; an
   // authored Normal or normalPerVertex=FALSE (faceted) leaves the flat per-face
   // fill untouched. The ccw negation already baked into addTriangle survives
-  // averaging (the summed normals keep their reversed orientation).
+  // averaging (the summed normals keep their reversed orientation). A
+  // TriangleFanSet or TriangleStripSet uses each coordinate in one fan or strip
+  // only, so keying on the coordinate averages within that fan or strip
+  // (§11.4.13, §11.4.15).
   {
-    static const std::array<const char *, 6> averagedSets = {
-        "IndexedTriangleSet",    "TriangleSet", "IndexedTriangleStripSet",
-        "IndexedTriangleFanSet", "QuadSet",     "IndexedQuadSet"};
+    static const std::array<const char *, 8> averagedSets = {
+        "IndexedTriangleSet",    "TriangleSet",    "IndexedTriangleStripSet",
+        "IndexedTriangleFanSet", "TriangleFanSet", "TriangleStripSet",
+        "QuadSet",               "IndexedQuadSet"};
     const bool isAveragedSet =
         std::find_if(averagedSets.begin(), averagedSets.end(),
                      [&](const char *s) { return t == s; }) !=
