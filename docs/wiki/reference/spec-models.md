@@ -54,6 +54,7 @@ per-corner values a host receives for one geometry node.
 | `tests/spec_models/core.py` | Core metadata nodes, clause 7 |
 | `tests/spec_models/geospatial.py` | The GeoPositionInterpolator model and the coordinate conversions of clause 25 |
 | `tests/spec_models/physics.py` | Clause 37 models: RigidBody motion and the six joints, with the clock plans they share |
+| `tests/spec_models/layout.py` | The LayoutRectangles pixel model, clause 36 |
 | `scripts/spec_oracle.py` | The commands below |
 | `tests/test_spec_models.py`, `tests/test_spec_geometry.py` | Checks of the models and the comparison that need no build |
 | `tests/test_spec_pixel_models.py` | The same for pixel models, with clause values worked out by hand |
@@ -210,7 +211,7 @@ PPM. The [CPU rasterizer](examples/cpu-raster.md) is the reference renderer
 ([ADR-0027](../explanation/decisions/0027-reference-lighting-evaluator.md)) and
 the gate runs against it. The [GL renderer](examples/poc-renderer.md) is
 checked with the same cases under software GL and gives the same counts:
-LitFace at the same tolerance, TexturedFace with `--tolerance 1.52`.
+LitFace and LayoutRectangles at the same tolerance, TexturedFace with `--tolerance 1.52`.
 
 A pixel differs when it is more than 1.02 8-bit steps from the predicted
 colour: the rounding to 8 bits plus single-precision arithmetic. `--tolerance
@@ -223,6 +224,7 @@ says so in its summary line.
 ```text
 ok   LitFace: 11250 pixels checked (1369 under a stated reading), 707 left open by the clause, 0 of 500 cases differ
 ok   TexturedFace: 9041 pixels checked (1986 under a stated reading), 4920 left open by the clause, 0 of 500 cases differ
+ok   LayoutRectangles: 39684 pixels checked (2104 under a stated reading), 791 left open by the clause, 0 of 500 cases differ
 ```
 
 | Step | Rule |
@@ -312,6 +314,31 @@ the default coordinates, a TextureTransform, Color and ColorRGBA nodes,
 |---|---|
 | No predicted colour | A filter the scene does not name, or DEFAULT, FASTEST or NICEST, unless the nearest pixel and the average of its neighbours agree and the texture is clearly enlarged; a texture neither clearly enlarged nor clearly reduced under two different filters; a nearest sample within 0.05 screen pixels of a texture pixel's edge; `alphaMode` AUTO with alpha from a texture, a border colour or a ColorRGBA node; a MASK alpha at the cutoff; a blended colour above 1; a pixel near the face's edge |
 | Not generated | ImageTexture and MovieTexture, mipmap filters and `generateMipMaps`, anisotropy, `borderWidth`, MultiTexture and MultiTextureCoordinate, `xxxTextureMapping` names, TextureCoordinateGenerator, normal textures, PhysicalMaterial, texture colour spaces, 3D and cube map textures, more than one face |
+
+### LayoutRectangles
+
+One to three `LayoutLayer` nodes in a `LayerSet`, each with up to two nested
+`LayoutGroup` nodes and an emissive `Rectangle2D`, optionally inside a
+`Transform` or `ScreenGroup`. The first layer is a grey backdrop covering the
+image so every pixel has a predicted colour.
+
+| Rules | Clauses | Decide |
+|---|---|---|
+| `size-fraction`, `size-pixel`, `world-outermost` | §36.4.1 | `FRACTION`, `PIXEL` and outermost `WORLD` units |
+| `align-edges`, `align-centre`, `offset`, `offset-units` | §36.4.1 | Alignment and offset within the parent rectangle |
+| `scale-fraction`, `scale-pixel`, `scale-none-outermost`, `scale-none-inherit`, `stretch-one`, `stretch-both` | §36.4.1 | `scaleMode` content units (`NONE`, `FRACTION`, `PIXEL`, `STRETCH`) |
+| `one-value`, `defaults` | §36.4.1 | Single-value fields and missing field defaults |
+| `origin-centre`, `layer-clip`, `screen-group`, `layer-order` | §35.4.2, §36.4.2, §36.4.3, §36.4.5 | Content origin, `LayoutLayer` clipping, `ScreenGroup` pixel scale, and `LayerSet.order` |
+
+| Reading | Taken |
+|---|---|
+| `world-nested` | `WORLD` units on a `LayoutGroup`'s `Layout` take the units the nearest enclosing `Layout` gives that field, `FRACTION` when every one says `WORLD` |
+| `group-unclipped` | A `LayoutGroup`'s content is not clipped to its rectangle: the clause clips it by its viewport only |
+
+| Left open or not modelled | |
+|---|---|
+| No predicted colour | A pixel centre within 0.3 pixels of a rectangle's edge |
+| Not generated | `ScreenFontStyle`, `LayoutGroup.viewport` and `LayoutLayer.viewport`, `ORTHO` viewports other than the default `OrthoViewpoint`, `ImageTexture`, `Text`, rotated `Transform`s |
 
 ## Models
 

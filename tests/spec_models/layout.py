@@ -303,8 +303,9 @@ class LayoutRectangles(PixelModel):
             "36.4.1", "WORLD units on a LayoutLayer's Layout are FRACTION, since a LayoutLayer "
             "has no parent."),
         "world-nested": Rule(
-            "36.4.1", "WORLD units on a LayoutGroup's Layout are the content units of the "
-            "layout node above it, as its scaleMode sets them.", "reading"),
+            "36.4.1", "WORLD units on a LayoutGroup's Layout take the units the nearest "
+            "enclosing Layout gives that field, FRACTION when every one says WORLD.",
+            "reading"),
         "align-edges": Rule(
             "36.4.1", "LEFT, RIGHT, BOTTOM and TOP put that side of the rectangle on the same "
             "side of the parent rectangle."),

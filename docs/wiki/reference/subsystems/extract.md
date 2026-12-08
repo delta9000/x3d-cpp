@@ -54,7 +54,7 @@ The pipeline answers one question per frame: "given the current scene graph stat
 | `runtime/extract/GltfWriter.hpp`, `.cpp` | `writeGlb`: render items → binary glTF 2.0 (see [glTF export](gltf-export.md)) |
 | `runtime/extract/PackedMesh.hpp` | Binary slab descriptor for embedder-supplied geometry (glTF-accessor-compatible layout) |
 | `runtime/extract/PackedMeshView.hpp` | Validation and read-only CPU access for packed geometry |
-| `runtime/extract/RenderItem.hpp` | Pure-POD descriptor layer: `PathKey`, `RenderItemId`, `GeomId`, `MeshData`, `MaterialDesc`, `LightDesc`, `CameraDesc`, `BackgroundDesc`, `FogDesc`, `LocalFogDesc`, `LayerDesc`, `ViewportFractions`, `ViewportRegion`, `RenderDelta` (layers and regions: see [Layering](layering.md)) |
+| `runtime/extract/RenderItem.hpp` | Pure-POD descriptor layer: `PathKey`, `RenderItemId`, `GeomId`, `MeshData`, `MaterialDesc`, `LightDesc`, `CameraDesc`, `BackgroundDesc`, `FogDesc`, `LocalFogDesc`, `LayerDesc`, `ViewportFractions`, `ViewportRegion`, `clipRegion()`, `intersect()`, `RenderDelta` (layers and regions: see [Layering](layering.md)) |
 | `runtime/extract/CameraFit.hpp` | Projection and framing over `CameraDesc`: `verticalFov`, `perspective`, `projection`, `lookAt`, `fitClipPlanes`, `fitCamera` (see [Camera data](#camera-data)) |
 | `runtime/extract/TextureExtract.hpp` | Texture/material extraction + resolver threading (see [Texture extraction](extract-textures.md)) |
 | `runtime/extract/MaterialSystem.hpp` | Appearance → `MaterialDesc` mapping (see [Texture extraction](extract-textures.md)) |

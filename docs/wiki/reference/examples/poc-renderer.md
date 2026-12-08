@@ -22,7 +22,7 @@ stb_image.
 |---|---|
 | Scene | Parses the document, builds the runtime scene and its ROUTEs, and reports rejected ROUTEs. |
 | Graphics context | Uses OpenGL 3.3 core with 24-bit depth and installs a `GL_KHR_debug` callback when available. |
-| Layers | Composites and picks at the framebuffer size. See the [renderer contract](../subsystems/layering.md#renderer-contract). |
+| Layers | Composites and picks at the framebuffer size, intersecting each item's viewport scissor with `clipRegion(item.clip, W, H)` (§36.4.3). See the [renderer contract](../subsystems/layering.md#renderer-contract). |
 | Background | Draws sky and ground gradients at the authored opacity. Panorama faces are unsupported. |
 | Materials | Selects Phong, Physical, or Unlit from `MaterialDesc`. Back-face culling follows `MeshData.ccw` and `MeshData.solid` for lit and unlit faces; with `solid` FALSE a back face is lit with its normal inverted (§12.2.3). Phong follows the §17.2.2.5 equations as written. |
 | Lights | Evaluates directional, point, and spot lights per fragment, including radius, attenuation, and spot-cone falloff, plus the layer's `NavigationInfo` headlight (§23.4.4) whenever it is on. The first seven authored lights of a layer are uploaded once; each draw masks the ones out of its scope (§17.2.1.2, `lightApplies`, uniform `uLightMask`), volumes and author shaders receive only the lights in scope. A fragment source chosen with `--pbr-shader` that does not read `uLightMask` is lit by every uploaded light. |
@@ -46,6 +46,7 @@ this renderer too, under software GL:
 | --- | --- | --- | --- | --- |
 | `x3d_poc_spec_pixels_gl` | LitFace (lighting) | 500 | 11,250 | 1.02 8-bit steps |
 | `x3d_poc_spec_texture_pixels_gl` | TexturedFace (texturing) | 500 | 9,041 | 1.52 8-bit steps |
+| `x3d_poc_spec_layout_pixels_gl` | LayoutRectangles (layout) | 500 | 40,147 | 1.02 8-bit steps |
 
 The texturing gate allows half a step more than the reference renderer holds:
 software GL filters 8-bit textures and blends in fixed point. The largest

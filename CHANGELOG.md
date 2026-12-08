@@ -8,6 +8,15 @@ versioning is [SemVer](https://semver.org) with the 0.x caveats in
 
 ### Added
 
+- **Layout pixel model and `LayoutLayer` clipping.** `tests/spec_models/layout.py`
+  (`LayoutRectangles`, 21 rules) checks §36.4.1–§36.4.5 layout rectangles,
+  alignment, offsets, `scaleMode`, `ScreenGroup`, `LayoutLayer` clipping and
+  §35.4.2 `LayerSet.order` per pixel. Fixed `LAYOUT-LAYER-CLIP` (§36.4.3):
+  `RenderItem.clip` carries each `LayoutLayer`'s clip rectangle in surface
+  fractions (`clipRegion()` / `intersect()` in `RenderItem.hpp`), `cpu_raster`
+  and `poc_renderer` scissor to it, and the C ABI exposes
+  `x3d_session_item_clip`.
+
 - **Physics spec models.** `tests/spec_models/physics.py` models RigidBody
   motion and the six joints from clause 37: gravity, forces, torques,
   damping, run-time `fixed` and `enabled`, velocity and pose writes, hinge

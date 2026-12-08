@@ -237,3 +237,6 @@ add_test(NAME x3d_poc_spec_pixels_gl
 add_test(NAME x3d_poc_spec_texture_pixels_gl
     COMMAND python3 "${CMAKE_CURRENT_SOURCE_DIR}/tests/spec_pixels_gl_test.py"
             $<TARGET_FILE:x3d_poc_renderer> --models TexturedFace --tolerance 1.52)
+add_test(NAME x3d_poc_spec_layout_pixels_gl
+    COMMAND python3 "${CMAKE_CURRENT_SOURCE_DIR}/tests/spec_pixels_gl_test.py"
+            $<TARGET_FILE:x3d_poc_renderer> --models LayoutRectangles)

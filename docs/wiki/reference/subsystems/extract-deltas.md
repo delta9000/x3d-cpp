@@ -143,9 +143,7 @@ keep deltas incremental.
 
 ## Scoped render-state replacement contract
 
-`Shape.castShadow`, `ClipPlane` fields and `LocalFog` fields do not have a dedicated
-per-item update bucket in `RenderDelta`. Changes to their cached dependencies take
-the same remove-all-before-add-all replacement path. `visible` is active
+`Shape.castShadow`, `RenderItem.clip` (a `LayoutLayer`'s rectangle), `ClipPlane` fields and `LocalFog` fields do not have a dedicated per-item update bucket in `RenderDelta`. Changes to their cached dependencies (including `Layout` field edits or surface resizes that move a `LayoutLayer`'s `PIXEL` rectangle) take the same remove-all-before-add-all replacement path. `visible` is active
 traversal state and is classified as `DirtyChildren`, including an initially hidden
 branch that has no emitted item or reverse item dependency yet.
 
