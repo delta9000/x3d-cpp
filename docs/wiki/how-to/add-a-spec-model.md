@@ -33,7 +33,9 @@ repeats it.
    undefined is a rule of kind `open`. An ambiguous statement is a rule of
    kind `reading` whose sentence says which reading the model takes.
 4. Write `configure(rng)`. Draw the field values and append the input events
-   to `self.sends`. Reach the edges on purpose: empty lists, repeated keys,
+   to `self.sends`: a `Send` to a field, or `act(tick, text)` for a pointer,
+   button, key or viewer action. A model with actions sets `solo = True`,
+   since they act on every node in the scene. Reach the edges on purpose: empty lists, repeated keys,
    values exactly on a boundary, an input the clause says is ignored, a start
    time before the clock's `t0`. Keep times on the 1/64 s grid and single
    values exactly representable.

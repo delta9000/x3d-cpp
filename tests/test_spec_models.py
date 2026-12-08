@@ -126,9 +126,45 @@ def test_generated_scene_is_well_formed_xml() -> None:
     for name, cls in MODELS.items():
         _, models = fw.build_cases(cls, 0, 4)
         root = ET.fromstring(fw.scene_text([(f"N{i}", m) for i, m in enumerate(models)]))
-        nodes = list(root.find("Scene"))
-        assert [n.tag for n in nodes] == [cls.node] * 4, name
-        assert [n.get("DEF") for n in nodes] == ["N0", "N1", "N2", "N3"]
+        named = {n.get("DEF"): n.tag for n in root.iter() if n.get("DEF")}
+        for i in range(4):
+            assert named.get(f"N{i}") == cls.node, name
+        others = set(named) - {f"N{i}" for i in range(4)}
+        assert all(d.split("_")[0] in {f"N{i}" for i in range(4)} for d in others), \
+            f"{name}: a helper node's DEF must start with its instance's name: {others}"
+
+
+def test_actions_are_written_as_runner_lines() -> None:
+    model = instance(interpolation.ScalarInterpolator)
+    sends = [fw.Send(2, "set_fraction", "SFFloat", 0.5), fw.act(2, "pointer 0 0 10 0 0 -1"),
+             fw.act(3, "send {name}.set_fraction 0.25"), fw.act(4, "button 1")]
+    lines = fw.scenario_text(CLOCK, [("N7", model, sends)]).splitlines()
+    assert lines[-4:] == ["at 0.125 send N7.set_fraction 0.5", "at 0.125 pointer 0 0 10 0 0 -1",
+                          "at 0.1875 send N7.set_fraction 0.25", "at 0.25 button 1"]
+    assert fw.act(1, "key-char a down").field == "key-char"
+
+
+def test_a_solo_model_runs_each_case_in_its_own_scene(monkeypatch, tmp_path) -> None:
+    class Alone(interpolation.ScalarInterpolator):
+        solo = True
+
+    runs: list[tuple[str, str, str]] = []
+
+    def fake(runner, scene, scenario, workdir, stem):
+        runs.append((stem, scene, scenario))
+        return {"initial": {}, "ticks": []}
+
+    monkeypatch.setattr(fw, "run_runner", fake)
+    clock, models = fw.build_cases(Alone, 5, 3)
+    cases = [(f"N{i}", m, m.sends) for i, m in enumerate(models)]
+    assert len(fw.run_scenes("bin", clock, cases, Alone, tmp_path, "Alone-5")) == 3
+    assert [stem for stem, _, _ in runs] == ["Alone-5-0", "Alone-5-1", "Alone-5-2"]
+    for i, (_, scene, scenario) in enumerate(runs):
+        assert scene.count('DEF="') == 1 and f'DEF="N{i}"' in scene
+        assert all(f"N{i}." in line for line in scenario.splitlines() if "N" in line)
+    runs.clear()
+    fw.run_scenes("bin", clock, cases, interpolation.ScalarInterpolator, tmp_path, "S-5")
+    assert [stem for stem, _, _ in runs] == ["S-5"]
 
 
 # ---------------------------------------------------------- values and codec
