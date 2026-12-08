@@ -258,3 +258,32 @@ def test_a_polygon_must_be_tiled_by_its_own_corners() -> None:
     assert rules([[a, b, c], [a, b, d]]) == {"faces"}            # overlap and gap, same area
     assert rules([[a, b, c], [a, d, c]]) == {"faces"}            # one faces away
     assert rules([[a, b, c]]) == {"faces"}                       # half the square
+
+
+# ------------------------------------------------------- lines and points
+
+
+def test_polylines_join_consecutive_vertices_and_colour_per_line() -> None:
+    model = rendering.IndexedLineSet(random.Random("ils"))
+    model.points = [(0.0, 0.0, 0.0), (1.0, 0.0, 0.0), (1.0, 1.0, 0.0), (0.0, 1.0, 0.0)]
+    model.coord_index = [0, 1, 2, -1, 3, 0]
+    model.cpv, model.color_index, model.normals = False, [], None
+    model.color_kind, model.colors = "Color", [(1.0, 0.0, 0.0), (0.0, 0.0, 1.0)]
+    p = model.predict()
+    segments = [tuple(c.position for c in prim.corners) for prim in p.primitives]
+    assert segments == [((0.0, 0.0, 0.0), (1.0, 0.0, 0.0)), ((1.0, 0.0, 0.0), (1.0, 1.0, 0.0)),
+                        ((0.0, 1.0, 0.0), (0.0, 0.0, 0.0))]
+    # 11.4.6: colorPerVertex FALSE gives the second polyline the second colour.
+    want, rule, _ = p.primitives[2].corners[0].values["color"]
+    assert rule == "color-line" and want.accepts("SFColorRGBA", (0.0, 0.0, 1.0, 1.0))
+    # 11.2.2.5: without a Normal node the lines are unlit, so the mesh has no normals.
+    assert [c.rule for c in p.checks if c.name == "normals"] == ["unlit"]
+
+
+def test_a_line_set_takes_its_counts_from_consecutive_coordinates() -> None:
+    model = rendering.LineSet(random.Random("ls"))
+    model.points = [(float(i), 0.0, 0.0) for i in range(5)]
+    model.counts = [3, 2]
+    assert model.segments()[0] == [(0, 1), (1, 2), (3, 4)]
+    model.counts = [3, 1]
+    assert model.segments()[3] is False          # 11.4.10: a count below two is an error

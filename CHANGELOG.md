@@ -51,9 +51,10 @@ versioning is [SemVer](https://semver.org) with the 0.x caveats in
   each item's streams and texture descriptors, and geometry models compare
   them with a reading of the node's clause: triangles by position and
   facing, then the normal, colour and texture coordinate at each corner.
-  `tests/spec_models/rendering.py` models the six triangle set nodes of
-  clause 11, and `tests/spec_models/geometry3d.py` models IndexedFaceSet,
-  whose polygons are checked as tiled by triangles on their own corners.
+  `tests/spec_models/rendering.py` models the triangle, line and point set
+  nodes of clause 11, and `tests/spec_models/geometry3d.py` models
+  IndexedFaceSet, whose polygons are checked as tiled by triangles on their
+  own corners.
 - **C shader programs and the remaining material and mesh data.**
   `x3d_session_item_shader` copies a placement's §31 program: stages with
   their resolved sources, author fields as GLSL uniform values (SFImage as
