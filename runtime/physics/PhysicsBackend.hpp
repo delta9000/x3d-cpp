@@ -146,8 +146,9 @@ struct ConstraintDesc {
   float stopBounce = 0.0f;
   /** @brief §37 stopErrorCorrection at the limits, in [0,1]. */
   float stopErrorCorrection = 0.8f;
-  /** @brief DoubleAxisHinge stop1ConstantForceMix: the stop's softness, as
-   *         ODE's constraint force mixing (0 = rigid). */
+  /** @brief The stops' softness, as ODE's constraint force mixing (0 =
+   *         rigid): DoubleAxisHinge stop1ConstantForceMix; the collection's
+   *         constantForceMix for the Hinge and Slider stops. */
   float stopConstantForceMix = 0.0f;
   /** @brief Motor target angular velocity about axis / axis2 (rad/s): the
    *         rate of bodyA relative to bodyB. Limits are measured the same way. */
@@ -160,6 +161,13 @@ struct ConstraintDesc {
   float suspensionForce = 0.0f;
   /** @brief DoubleAxisHinge suspensionErrorCorrection, in [0,1]. */
   float suspensionErrorCorrection = 0.8f;
+  /** @brief §37 RigidBodyCollection.constantForceMix: the softness of the
+   *         degrees of freedom the joint locks, as ODE's constraint force
+   *         mixing (0 = rigid). */
+  float constantForceMix = 0.0f;
+  /** @brief §37 RigidBodyCollection.errorCorrection: the fraction of a soft
+   *         joint's error corrected per step (ODE's ERP), in [0,1]. */
+  float errorCorrection = 0.8f;
 
   bool operator==(const ConstraintDesc &) const = default;
 };
@@ -211,6 +219,24 @@ struct BodyDynamics {
    *         inertia. The solver predicts the step's velocities from them. */
   SFVec3f linearAcceleration{0, 0, 0};
   SFVec3f angularAcceleration{0, 0, 0};
+};
+
+/**
+ * @brief The softness of a world's engine-generated contacts, as ODE's
+ *        constraint force mixing and error reduction.
+ * @details §37 CollisionCollection.softnessConstantForceMix / softnessErrorCorrection
+ *          when appliedParameters selects CONSTANT_FORCE / ERROR_REDUCTION,
+ *          otherwise RigidBodyCollection.constantForceMix / errorCorrection;
+ *          maxCorrectionSpeed is the RigidBodyCollection's.
+ */
+struct ContactSoftness {
+  /** @brief Constraint force mixing; 0 = rigid. */
+  float constantForceMix = 0.0f;
+  /** @brief Fraction of the penetration corrected per step, in [0,1]. */
+  float errorCorrection = 0.8f;
+  /** @brief Most speed (m/s) at which the correction separates bodies; < 0 = no limit. */
+  float maxCorrectionSpeed = -1.0f;
+  bool operator==(const ContactSoftness &) const = default;
 };
 
 /**
@@ -353,6 +379,15 @@ public:
     (void)world;
     (void)friction;
     (void)restitution;
+  }
+
+  /**
+   * @brief Set the softness of a world's engine-generated contacts.
+   * @details Default: no-op (backends without contacts ignore it).
+   */
+  virtual void setContactSoftness(WorldHandle world, const ContactSoftness &softness) {
+    (void)world;
+    (void)softness;
   }
 
   /**

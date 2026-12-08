@@ -1,0 +1,90 @@
+title: constantForceMix softens contacts and joints, and the collider can select its own contact softness
+component: RigidBodyPhysics
+spec:
+- §37.4.11 RigidBodyCollection
+- §37.4.4 CollisionCollection
+covers:
+- RigidBodyCollection
+run:
+  fps: 10
+  duration: 3
+requires:
+- physics
+inputs:
+- at: 2
+  send: SoftC.constantForceMix
+  value: 0
+expect:
+- field: SoftC.constantForceMix
+  at: 0
+  equals: 0.5
+  why: '§37.4.11: constantForceMix is inputOutput and holds the authored value.'
+- field: SoftC.constantForceMix
+  at: 2
+  equals: 0
+  why: '§37.4.11: constantForceMix is inputOutput and accepts the supplied value.'
+- field: RigidBall.position
+  during:
+  - 0
+  - 3
+  min: -0.01 0.57 -0.01
+  max: 0.01 0.61 0.01
+  why: '§37.4.11: a constantForceMix of zero makes the constraints hard, so the ball rests on the
+    floor without sinking into it.'
+- field: SoftBall.position
+  during:
+  - 0.2
+  - 1.9
+  min: 4.99 0.35 -0.01
+  max: 5.01 0.55 0.01
+  why: '§37.4.11: the larger constantForceMix, the softer each constraint, so the contact gives under
+    the ball''s weight and the ball sinks into the floor while still being held.'
+- field: RigidBob.position
+  during:
+  - 0
+  - 3
+  min: -0.01 3.99 -0.01
+  max: 0.01 4.01 0.01
+  why: '§37.4.11: with hard constraints the BallJoint holds the bob exactly at its authored distance
+    below the anchor.'
+- field: SoftBob.position
+  during:
+  - 0.2
+  - 1.9
+  min: 4.99 3.7 -0.01
+  max: 5.01 3.96 0.01
+  why: '§37.4.11: constantForceMix lets joints be a fraction springy, so the BallJoint stretches under
+    the bob''s weight.'
+- field: SoftBall.position
+  during:
+  - 2.5
+  - 3
+  min: 4.99 0.57 -0.01
+  max: 5.01 0.61 0.01
+  why: '§37.4.11: once constantForceMix is zero the contact is hard again and the ball returns to the
+    floor surface.'
+- field: SoftBob.position
+  during:
+  - 2.2
+  - 3
+  min: 4.99 3.99 -0.01
+  max: 5.01 4.01 0.01
+  why: '§37.4.11: once constantForceMix is zero the joint is hard again and the bob returns below the
+    anchor.'
+- field: IgnoredBall.position
+  during:
+  - 0
+  - 3
+  min: 9.99 0.57 -0.01
+  max: 10.01 0.61 0.01
+  why: '§37.4.4 Table 37.2: without CONSTANT_FORCE in appliedParameters the collider''s
+    softnessConstantForceMix is not used, so the collection''s zero constantForceMix keeps the contact
+    hard.'
+- field: SelectedBall.position
+  during:
+  - 0.2
+  - 3
+  min: 14.99 0.35 -0.01
+  max: 15.01 0.55 0.01
+  why: '§37.4.4 Table 37.2: CONSTANT_FORCE applies the collider''s softnessConstantForceMix to the
+    contacts, so the ball sinks although the collection''s constantForceMix is zero.'

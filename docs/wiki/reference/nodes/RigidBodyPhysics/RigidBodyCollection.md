@@ -22,7 +22,7 @@ RigidBodyCollection represents a system of bodies that interact within a single 
 | Support | ✓ No open finding |
 | Extraction | Not a geometry node |
 | Behaviour | — Not an event-driven node |
-| Scenes | 3, touching 6 of 21 fields |
+| Scenes | 4, touching 7 of 21 fields |
 
 ## Fields
 
@@ -36,7 +36,7 @@ In scenes counts the scenes that read or send the field. Notes name the errata a
 | `bboxSize` | SFVec3f | initializeOnly | `-1 -1 -1` |  | 4.0 | — |  |
 | `bodies` | MFNode | inputOutput |  |  | 3.2 | 1 |  |
 | `collider` | SFNode | initializeOnly | `NULL` |  | 3.2 | — |  |
-| `constantForceMix` | SFFloat | inputOutput | `0.0001` |  | 3.2 | — | CONF-RBP-SOLVER (closed, interpretation) |
+| `constantForceMix` | SFFloat | inputOutput | `0.0001` |  | 3.2 | 1 | CONF-RBP-SOLVER (fixed) |
 | `contactSurfaceThickness` | SFFloat | inputOutput | `0` |  | 3.2 | 1 |  |
 | `disableAngularSpeed` | SFFloat | inputOutput | `0` |  | 3.2 | — |  |
 | `disableLinearSpeed` | SFFloat | inputOutput | `0` |  | 3.2 | — |  |
@@ -65,7 +65,7 @@ No open or deferred findings.
     - **RBP-STEP-ORDER-AND-WRITES** [major/fixed] (37.2.2.1, 37.4.10, 37.3.3): The physics step ran before the timestamp's ROUTEs, author writes to a body's pose and velocities were overwritten, velocities were never reported, Jolt's default damping slowed every body, and joint anchor outputs were world points.
     - **ROUTE-IO-ALIAS** [major/fixed] (4.4.2.2, 4.4.8.2): Document ROUTEs using set\_zzz / zzz\_changed aliases of an inputOutput field were rejected.
     - **ROUTE-LOST-ON-REMOVAL** [major/fixed] (4.4.3, 4.4.8.2): A node removed from the scene graph lost its ROUTEs, so reinserting it later did not reconnect them.
-    - **CONF-RBP-SOLVER** [minor/closed · interpretation] (37): constantForceMix softens the Contact nodes a scene sends to set\_contacts; the contacts and joints Jolt generates are solved rigidly, as with a constantForceMix near 0.
+    - **CONF-RBP-SOLVER** [minor/fixed] (37): constantForceMix softened only the Contact nodes a scene sends to set\_contacts; Jolt solved its own contacts and joints rigidly, and CollisionCollection softnessConstantForceMix/softnessErrorCorrection were ignored.
     - **META-EXTENDED-ATTRIBUTES-WRITE** [minor/fixed] (ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2): JSON writer retains dir, lang, scheme, and http-equiv metadata attributes.
     - **RBP-SET-CONTACTS** [minor/fixed] (37.4.11, 37.4.6): Contact nodes sent to RigidBodyCollection.set\_contacts act on the bodies for the next frame, and a CollisionSpace with useGeometry FALSE collides its collidables by their bounds.
     - **CONF-RBP-CAP** [low/fixed] (37): Jolt worlds were capped at 1024 bodies with a fixed 10 MB temp allocator, a body over the cap was refused with only a stderr line, and the 1/60 s step could not be shortened against tunnelling.
@@ -75,5 +75,6 @@ No open or deferred findings.
 ## Scenes
 
 - [`RigidBodyPhysics/collection-enabled-each-frame`](https://github.com/delta9000/x3d-cpp/blob/main/tests/scenes/RigidBodyPhysics/collection-enabled-each-frame.yaml)
+- [`RigidBodyPhysics/constant-force-mix`](https://github.com/delta9000/x3d-cpp/blob/main/tests/scenes/RigidBodyPhysics/constant-force-mix.yaml)
 - [`RigidBodyPhysics/gravity-opt-out-is-per-body`](https://github.com/delta9000/x3d-cpp/blob/main/tests/scenes/RigidBodyPhysics/gravity-opt-out-is-per-body.yaml)
 - [`RigidBodyPhysics/rigid-body-collection`](https://github.com/delta9000/x3d-cpp/blob/main/tests/scenes/RigidBodyPhysics/rigid-body-collection.yaml)

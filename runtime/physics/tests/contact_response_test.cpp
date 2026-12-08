@@ -1,9 +1,12 @@
 // contact_response_test.cpp — ungated test that PhysicsSystem honours
 // CollisionCollection.appliedParameters when forwarding friction/bounce to
-// setContactResponse. §37: FRICTION_COEFFICIENT-2 gates frictionCoefficients;
-// BOUNCE gates bounce (default ["BOUNCE"]). The selector gates, not the value
-// (an explicit selection with value 0 still overrides; no selection leaves the
-// engine default untouched). No engine.
+// setContactResponse and the contact softness to setContactSoftness. §37:
+// FRICTION_COEFFICIENT-2 gates frictionCoefficients; BOUNCE gates bounce
+// (default ["BOUNCE"]); CONSTANT_FORCE / ERROR_REDUCTION select the
+// collider's softness over the collection's constantForceMix / errorCorrection,
+// capped by the collection's maxCorrectionSpeed.
+// The selector gates, not the value (an explicit selection with value 0 still
+// overrides; no selection leaves the engine default untouched). No engine.
 #include "doctest/doctest.h"
 #include "PhysicsSystem.hpp"
 
@@ -25,11 +28,13 @@ using namespace x3d::core;
 using namespace x3d::nodes;
 using namespace x3d::runtime;
 
-// Records the last setContactResponse args.
+// Records the last setContactResponse and setContactSoftness args.
 class RecordingBackend : public PhysicsBackend {
 public:
   bool called = false;
   float friction = -99.0f, restitution = -99.0f;
+  int softnessCalls = 0;
+  ContactSoftness softness{-99.0f, -99.0f, -99.0f};
   WorldHandle createWorld(const SFVec3f &) override { return 1; }
   BodyHandle addBody(WorldHandle, const ShapeDesc &, const MassProperties &, bool,
                      const SFVec3f &, const SFRotation &, const SFVec3f &,
@@ -42,6 +47,9 @@ public:
   void getBodyTransform(WorldHandle, BodyHandle, SFVec3f &p, SFRotation &o) const override { p = {0,0,0}; o = {0,0,1,0}; }
   void setContactResponse(WorldHandle, float f, float r) override {
     called = true; friction = f; restitution = r;
+  }
+  void setContactSoftness(WorldHandle, const ContactSoftness &s) override {
+    ++softnessCalls; softness = s;
   }
 private:
   BodyHandle h_ = 0;
@@ -142,4 +150,49 @@ TEST_CASE("the selector gates, not the value") {
   sys.attach(rbc.get(), ctx);
   CHECK_MESSAGE((backend->friction < 0.0f),
                 "SELECTOR gates (not value): no FRICTION_COEFFICIENT-2 -> friction unset even when coefficients non-zero");
+}
+
+TEST_CASE("contact softness: the collection's unless the collider selects its own") {
+  auto backend = std::make_shared<RecordingBackend>();
+  auto sys = std::make_shared<PhysicsSystem>(backend);
+  X3DExecutionContext ctx;
+  auto rbc = makeColl(std::vector<AppliedParametersChoices>{AppliedParametersChoices::BOUNCE},
+                      SFVec2f{0.0f, 0.0f}, 0.0f);
+  rbc->setConstantForceMix(0.02f);
+  rbc->setErrorCorrection(0.6f);
+  auto *cc = dynamic_cast<CollisionCollection *>(rbc->getCollider().get());
+  REQUIRE(cc != nullptr);
+  cc->setSoftnessConstantForceMix(0.5f);
+  cc->setSoftnessErrorCorrection(0.3f);
+  sys->attach(rbc.get(), ctx);
+  ctx.addSystem(sys);
+  CHECK(backend->softnessCalls == 1);
+  CHECK(backend->softness.constantForceMix == 0.02f);
+  CHECK(backend->softness.errorCorrection == 0.6f);
+  CHECK(backend->softness.maxCorrectionSpeed == -1.0f);
+
+  // A run-time selection reaches the engine before the next step.
+  cc->setAppliedParameters(std::vector<AppliedParametersChoices>{
+      AppliedParametersChoices::CONSTANT_FORCE, AppliedParametersChoices::ERROR_REDUCTION});
+  ctx.tick(0.0);
+  ctx.tick(1.0 / 60.0 + 1e-9);
+  CHECK(backend->softnessCalls == 2);
+  CHECK(backend->softness.constantForceMix == 0.5f);
+  CHECK(backend->softness.errorCorrection == 0.3f);
+
+  // Unchanged values are not sent again; a collection write is.
+  ctx.tick(2.0 / 60.0 + 1e-9);
+  CHECK(backend->softnessCalls == 2);
+  cc->setAppliedParameters(std::vector<AppliedParametersChoices>{});
+  rbc->setConstantForceMix(0.0f);
+  ctx.tick(3.0 / 60.0 + 1e-9);
+  CHECK(backend->softnessCalls == 3);
+  CHECK(backend->softness.constantForceMix == 0.0f);
+  CHECK(backend->softness.errorCorrection == 0.6f);
+
+  // The collection's maxCorrectionSpeed caps the correction.
+  rbc->setMaxCorrectionSpeed(2.0f);
+  ctx.tick(4.0 / 60.0 + 1e-9);
+  CHECK(backend->softnessCalls == 4);
+  CHECK(backend->softness.maxCorrectionSpeed == 2.0f);
 }

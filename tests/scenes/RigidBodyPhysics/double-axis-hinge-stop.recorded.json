@@ -2,15 +2,15 @@
   "routes": {"bound": 0, "rejected": 0},
   "ticks": [
     {"t": 0.1, "changes": [["Hard.orientation", "0 1 0 0.19999981"], ["Bouncy.orientation", "0 1 0 0.19999981"], ["HardStop.hinge1Angle", "0.19999981"]], "delta": [0, 0, 0, 0, 0, 0]},
-    {"t": 0.2, "changes": [["Hard.angularVelocity", "0 -0.015489891 0"], ["Hard.orientation", "0 1 0 0.29981327"], ["Bouncy.angularVelocity", "0 -1.960396 0"], ["Bouncy.orientation", "0 1 0 0.20198059"], ["HardStop.hinge1Angle", "0.29981327"]], "delta": [0, 0, 0, 0, 0, 0]},
-    {"t": 0.3, "changes": [["Hard.orientation", "0 1 0 0.29826403"], ["Bouncy.orientation", "0 1 0 0.005940199"], ["HardStop.hinge1Angle", "0.29826403"]], "delta": [0, 0, 0, 0, 0, 0]},
-    {"t": 0.4, "changes": [["Hard.orientation", "0 1 0 0.29671454"], ["Bouncy.orientation", "0 -1 0 0.190099"], ["HardStop.hinge1Angle", "0.29671454"]], "delta": [0, 0, 0, 0, 0, 0]},
-    {"t": 0.5, "changes": [["Hard.orientation", "0 1 0 0.2951646"], ["Bouncy.angularVelocity", "0 1.9215765 0"], ["Bouncy.orientation", "0 -1 0 0.19203973"], ["HardStop.hinge1Angle", "0.2951646"]], "delta": [0, 0, 0, 0, 0, 0]},
-    {"t": 0.6, "changes": [["Hard.orientation", "0 1 0 0.29361534"], ["Bouncy.orientation", "0 0 1 0"], ["HardStop.hinge1Angle", "0.29361534"]], "delta": [0, 0, 0, 0, 0, 0]},
-    {"t": 0.7, "changes": [["Hard.orientation", "0 1 0 0.29206538"], ["Bouncy.orientation", "0 1 0 0.19215655"], ["HardStop.hinge1Angle", "0.29206538"]], "delta": [0, 0, 0, 0, 0, 0]},
-    {"t": 0.8, "changes": [["Hard.orientation", "0 1 0 0.29051542"], ["Bouncy.angularVelocity", "0 -1.8835254 0"], ["Bouncy.orientation", "0 1 0 0.19405842"], ["HardStop.hinge1Angle", "0.29051542"]], "delta": [0, 0, 0, 0, 0, 0]},
-    {"t": 0.9, "changes": [["Hard.orientation", "0 1 0 0.28896546"], ["Bouncy.orientation", "0 1 0 0.0056943893"], ["HardStop.hinge1Angle", "0.28896546"]], "delta": [0, 0, 0, 0, 0, 0]},
-    {"t": 1.0, "changes": [["Hard.orientation", "0 1 0 0.2874155"], ["Bouncy.orientation", "0 -1 0 0.18265724"], ["HardStop.hinge1Angle", "0.2874155"]], "delta": [0, 0, 0, 0, 0, 0]}
+    {"t": 0.2, "changes": [["Hard.angularVelocity", "0 -0.0154899955 0"], ["Hard.orientation", "0 1 0 0.29981327"], ["Bouncy.angularVelocity", "0 -1.960396 0"], ["Bouncy.orientation", "0 1 0 0.13597369"], ["HardStop.hinge1Angle", "0.29981327"]], "delta": [0, 0, 0, 0, 0, 0]},
+    {"t": 0.3, "changes": [["Hard.orientation", "0 1 0 0.29826403"], ["Bouncy.orientation", "0 -1 0 0.060062885"], ["HardStop.hinge1Angle", "0.29826403"]], "delta": [0, 0, 0, 0, 0, 0]},
+    {"t": 0.4, "changes": [["Hard.orientation", "0 1 0 0.2967155"], ["Bouncy.orientation", "0 -1 0 0.25610518"], ["HardStop.hinge1Angle", "0.2967155"]], "delta": [0, 0, 0, 0, 0, 0]},
+    {"t": 0.5, "changes": [["Hard.orientation", "0 1 0 0.29516697"], ["Bouncy.angularVelocity", "0 1.9215765 0"], ["Bouncy.orientation", "0 -1 0 0.12864518"], ["HardStop.hinge1Angle", "0.29516697"]], "delta": [0, 0, 0, 0, 0, 0]},
+    {"t": 0.6, "changes": [["Hard.orientation", "0 1 0 0.293617"], ["Bouncy.orientation", "0 1 0 0.063509226"], ["HardStop.hinge1Angle", "0.293617"]], "delta": [0, 0, 0, 0, 0, 0]},
+    {"t": 0.7, "changes": [["Hard.orientation", "0 1 0 0.29206872"], ["Bouncy.orientation", "0 1 0 0.25566697"], ["HardStop.hinge1Angle", "0.29206872"]], "delta": [0, 0, 0, 0, 0, 0]},
+    {"t": 0.8, "changes": [["Hard.orientation", "0 1 0 0.29051876"], ["Bouncy.angularVelocity", "0 -1.8835254 0"], ["Bouncy.orientation", "0 1 0 0.13073325"], ["HardStop.hinge1Angle", "0.29051876"]], "delta": [0, 0, 0, 0, 0, 0]},
+    {"t": 0.9, "changes": [["Hard.orientation", "0 1 0 0.28897047"], ["Bouncy.orientation", "0 -1 0 0.057619095"], ["HardStop.hinge1Angle", "0.28897047"]], "delta": [0, 0, 0, 0, 0, 0]},
+    {"t": 1.0, "changes": [["Hard.orientation", "0 1 0 0.28742146"], ["Bouncy.orientation", "0 -1 0 0.24597144"], ["HardStop.hinge1Angle", "0.28742146"]], "delta": [0, 0, 0, 0, 0, 0]}
   ],
   "feeds": []
 }

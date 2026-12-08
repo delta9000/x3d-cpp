@@ -75,8 +75,8 @@ TEST_CASE("two identical free-fall runs are bit-identical") {
                 "two identical sims are bit-identical");
 }
 
-TEST_CASE("a PointConstraint pendulum holds its length and swings") {
-  // (4) PointConstraint pendulum: a dynamic ball pinned to a world anchor at the
+TEST_CASE("a ball-joint pendulum holds its length and swings") {
+  // (4) Ball-joint pendulum: a dynamic ball pinned to a world anchor at the
   //     origin, started 1 unit to the side, swings under gravity. The constraint
   //     must hold the bob ~1 unit from the anchor throughout (it does not fall
   //     freely, does not fly off) and the bob must actually swing (y drops, x
@@ -114,7 +114,7 @@ TEST_CASE("a PointConstraint pendulum holds its length and swings") {
 }
 
 TEST_CASE("a locked hinge holds while a free hinge swings") {
-  // (5) HingeConstraint, free vs limited: two bobs hinged at the origin about z,
+  // (5) Hinge, free vs limited: two bobs hinged at the origin about z,
   //     each started horizontally at +x. A free hinge (limits ±pi) swings down to
   //     the bottom (y -> ~-1). A locked hinge (minLimit == maxLimit == 0 — the
   //     start angle) is held at the stop and cannot swing (y stays ~0). The
@@ -200,7 +200,7 @@ TEST_CASE("asymmetric hinge limits keep the §37 sign") {
                finalAngle, minAngle);
   CHECK_MESSAGE((finalAngle > -0.45f && finalAngle < -0.15f),
                 "asymmetric hinge rests at the -0.3 lower stop (correct sign)");
-  // The soft limit permits a small transient overshoot as the bob swings into
+  // The stop permits a small transient overshoot as the bob swings into
   // it; a sign bug would instead let it swing all the way to ~-1.0..-1.35.
   CHECK_MESSAGE((minAngle > -0.7f),
                 "asymmetric hinge does not swing far past the -0.3 stop (no sign flip)");
@@ -449,4 +449,194 @@ TEST_CASE("preferAccuracy and authored solver settings are accepted") {
                                     SFVec3f{0, 10, 0}, kNoRot, kZero, kZero);
   for (int i = 0; i < 60; ++i) backend.step(world, 1.0 / 60.0);
   CHECK(bodyPos(backend, world, ball).y == doctest::Approx(5.1f).epsilon(0.02));
+}
+
+// §37.4.11 constantForceMix is ODE's constraint force mixing: with error
+// correction ERP over a step h, a constraint holding a load F gives by
+// h * CFM * F / ERP (the spring of stiffness ERP / (h CFM)).
+namespace {
+
+constexpr double kStep = 1.0 / 60.0;
+constexpr float kG = 9.8f;
+
+float odeSag(float cfm, float erp, float force) {
+  return static_cast<float>(kStep) * cfm * force / erp;
+}
+
+// A sphere (radius 0.5, 1 kg unless given) settled on a fixed box whose top
+// is y = 0.1.
+float restingSphereY(float cfm, float erp, float maxCorrectionSpeed = -1.0f, float mass = 1.0f) {
+  JoltBackend backend;
+  WorldHandle world = backend.createWorld(SFVec3f{0, -kG, 0});
+  backend.setContactSoftness(world, ContactSoftness{cfm, erp, maxCorrectionSpeed});
+  backend.addBody(world, ShapeDesc::box(SFVec3f{10, 0.1f, 10}), MassProperties{0.0f}, true,
+                  kZero, kNoRot, kZero, kZero);
+  BodyHandle ball = backend.addBody(world, ShapeDesc::sphere(0.5f), MassProperties{mass}, false,
+                                    SFVec3f{0, 0.6f, 0}, kNoRot, kZero, kZero);
+  for (int i = 0; i < 300; ++i) backend.step(world, kStep);
+  return bodyPos(backend, world, ball).y;
+}
+
+} // namespace
+
+TEST_CASE("contact constantForceMix sinks a resting body by ODE's spring") {
+  // Jolt allows a 0.02 m penetration slop; a soft contact's spring holds the
+  // weight past it.
+  const float hard = restingSphereY(0.0f, 0.8f);
+  const float soft = restingSphereY(0.1f, 0.8f);
+  const float softer = restingSphereY(0.5f, 0.8f);
+  const float slowFix = restingSphereY(0.1f, 0.4f);
+  std::fprintf(stderr, "soft contact rest y: hard %.4f cfm0.1 %.4f cfm0.5 %.4f erp0.4 %.4f\n",
+               hard, soft, softer, slowFix);
+  CHECK(hard > 0.575f);
+  CHECK(hard < 0.605f);
+  CHECK(soft == doctest::Approx(0.58f - odeSag(0.1f, 0.8f, kG)).epsilon(0.005));
+  CHECK(softer == doctest::Approx(0.58f - odeSag(0.5f, 0.8f, kG)).epsilon(0.005));
+  CHECK(slowFix == doctest::Approx(0.58f - odeSag(0.1f, 0.4f, kG)).epsilon(0.005));
+}
+
+TEST_CASE("a contact spring stiffer than the step resolves stays rigid") {
+  // The default constantForceMix 0.0001 gives a 1 kg body a spring of period
+  // under one step, so the contact is rigid: a dropped ball lands without
+  // rebounding. A 1000 kg body resolves the same spring and sinks by it.
+  JoltBackend backend;
+  WorldHandle world = backend.createWorld(SFVec3f{0, -kG, 0});
+  backend.setContactSoftness(world, ContactSoftness{0.0001f, 0.8f, -1.0f});
+  backend.addBody(world, ShapeDesc::box(SFVec3f{10, 0.1f, 10}), MassProperties{0.0f}, true,
+                  kZero, kNoRot, kZero, kZero);
+  BodyHandle ball = backend.addBody(world, ShapeDesc::sphere(0.5f), MassProperties{1.0f}, false,
+                                    SFVec3f{0, 3.0f, 0}, kNoRot, kZero, kZero);
+  float rebound = 0.0f;
+  for (int i = 0; i < 120; ++i) {
+    backend.step(world, kStep);
+    SFVec3f lin, ang;
+    backend.getBodyVelocity(world, ball, lin, ang);
+    rebound = std::max(rebound, lin.y);
+  }
+  CHECK(rebound < 0.05f);
+  const float rest = bodyPos(backend, world, ball).y;
+  CHECK(rest > 0.575f);
+  CHECK(rest < 0.605f);
+  CHECK(restingSphereY(0.0001f, 0.8f, -1.0f, 1000.0f) ==
+        doctest::Approx(0.58f - odeSag(0.0001f, 0.8f, 1000.0f * kG)).epsilon(0.005));
+}
+
+TEST_CASE("maxCorrectionSpeed caps the load a soft contact holds") {
+  // At equilibrium the spring's correction speed ERP * C / h balances
+  // CFM * F, so a cap v holds at most F = v / CFM. With no cap (-1) the
+  // contact holds the weight however far the spring has to give.
+  const float uncapped = restingSphereY(0.5f, 0.4f);
+  const float roomy = restingSphereY(0.5f, 0.4f, 100.0f);  // holds 200 N
+  const float tight = restingSphereY(0.5f, 0.4f, 1.0f);    // holds 2 N of 9.8
+  CHECK(uncapped == doctest::Approx(0.58f - odeSag(0.5f, 0.4f, kG)).epsilon(0.005));
+  CHECK(roomy == doctest::Approx(uncapped).epsilon(0.001));
+  CHECK(tight < 0.0f);
+}
+
+namespace {
+
+// A 1 kg bob hanging 1 m below a world anchor at the origin on a BallJoint.
+struct Hanging {
+  JoltBackend backend;
+  WorldHandle world = backend.createWorld(SFVec3f{0, -kG, 0});
+  BodyHandle bob = backend.addBody(world, ShapeDesc::sphere(0.1f), MassProperties{1.0f}, false,
+                                   SFVec3f{0, -1, 0}, kNoRot, kZero, kZero);
+  ConstraintDesc desc;
+  ConstraintHandle joint = kInvalidConstraintHandle;
+  explicit Hanging(float cfm) {
+    desc.kind = ConstraintDesc::Kind::Ball;
+    desc.bodyA = bob;
+    desc.constantForceMix = cfm;
+    joint = backend.addConstraint(world, desc);
+  }
+  float settle(int steps = 300) {
+    for (int i = 0; i < steps; ++i) backend.step(world, kStep);
+    return bodyPos(backend, world, bob).y;
+  }
+};
+
+// The rotation about x of a free 1 kg unit box on a hinge about z through its
+// centre, after a steady 1 N m torque about x (a locked axis).
+float twistedHingeAngle(float cfm) {
+  JoltBackend backend;
+  WorldHandle world = backend.createWorld(SFVec3f{0, 0, 0});
+  BodyHandle box = backend.addBody(world, ShapeDesc::box(SFVec3f{0.5f, 0.5f, 0.5f}),
+                                   MassProperties{1.0f}, false, kZero, kNoRot, kZero, kZero);
+  ConstraintDesc d;
+  d.kind = ConstraintDesc::Kind::Hinge;
+  d.bodyA = box;
+  d.axis = SFVec3f{0, 0, 1};
+  d.minLimit = -3.14159265f;
+  d.maxLimit = 3.14159265f;
+  d.constantForceMix = cfm;
+  REQUIRE(backend.addConstraint(world, d) != kInvalidConstraintHandle);
+  for (int i = 0; i < 600; ++i) {
+    backend.applyForce(world, box, kZero, SFVec3f{1, 0, 0});
+    backend.step(world, kStep);
+  }
+  SFVec3f p;
+  SFRotation o;
+  backend.getBodyTransform(world, box, p, o);
+  return o.angle * o.x;
+}
+
+} // namespace
+
+TEST_CASE("joint constantForceMix lets a locked translation give by ODE's spring") {
+  Hanging hard(0.0f), soft(0.1f);
+  const float hardY = hard.settle(), softY = soft.settle();
+  std::fprintf(stderr, "soft ball joint: hard y %.4f soft y %.4f\n", hardY, softY);
+  CHECK(hardY == doctest::Approx(-1.0f).epsilon(0.001));
+  CHECK(softY == doctest::Approx(-1.0f - odeSag(0.1f, 0.8f, kG)).epsilon(0.002));
+}
+
+TEST_CASE("joint constantForceMix lets a locked rotation give by ODE's spring") {
+  const float hard = twistedHingeAngle(0.0f), soft = twistedHingeAngle(1.0f);
+  std::fprintf(stderr, "soft hinge lock: hard %.5f soft %.5f rad\n", hard, soft);
+  CHECK(std::fabs(hard) < 1e-3f);
+  CHECK(soft == doctest::Approx(odeSag(1.0f, 0.8f, 1.0f)).epsilon(0.1));
+}
+
+TEST_CASE("a constantForceMix change updates the joint in place") {
+  Hanging h(0.1f);
+  const float soft = h.settle();
+  h.desc.constantForceMix = 0.0f;
+  REQUIRE(h.backend.updateConstraint(h.world, h.joint, h.desc));
+  const float rigid = h.settle();
+  h.desc.constantForceMix = 0.5f;
+  h.desc.errorCorrection = 0.4f;
+  REQUIRE(h.backend.updateConstraint(h.world, h.joint, h.desc));
+  const float softer = h.settle(600);
+  std::fprintf(stderr, "in-place cfm: soft %.4f rigid %.4f softer %.4f\n", soft, rigid, softer);
+  CHECK(soft < -1.015f);
+  CHECK(rigid == doctest::Approx(-1.0f).epsilon(0.001));
+  CHECK(softer == doctest::Approx(-1.0f - odeSag(0.5f, 0.4f, kG)).epsilon(0.01));
+}
+
+TEST_CASE("a slider stop softened by constantForceMix gives under load") {
+  // A 1 kg body on a vertical slider to the world, held at its start by a
+  // stop; stop error correction 0.8. The stop row is ODE's: its constraint
+  // force mixing adds h * CFM * m * g / ERP to the sag past the stop.
+  auto restPast = [](float cfm) {
+    JoltBackend backend;
+    WorldHandle world = backend.createWorld(SFVec3f{0, -kG, 0});
+    BodyHandle body = backend.addBody(world, ShapeDesc::sphere(0.1f), MassProperties{1.0f}, false,
+                                      kZero, kNoRot, kZero, kZero);
+    ConstraintDesc d;
+    d.kind = ConstraintDesc::Kind::Slider;
+    d.bodyA = body;
+    d.axis = SFVec3f{0, 1, 0};
+    // The world is body B: separation is the world's displacement from the
+    // body, so the body sinking is a growing separation, stopped at 0.
+    d.minLimit = -1.0f;
+    d.maxLimit = 0.0f;
+    d.stopConstantForceMix = cfm;
+    REQUIRE(backend.addConstraint(world, d) != kInvalidConstraintHandle);
+    for (int i = 0; i < 300; ++i) backend.step(world, kStep);
+    return -bodyPos(backend, world, body).y;
+  };
+  const float hard = restPast(0.0f), soft = restPast(0.1f);
+  std::fprintf(stderr, "slider stop sag: hard %.4f soft %.4f\n", hard, soft);
+  CHECK(hard < 0.01f);
+  CHECK(soft - hard == doctest::Approx(odeSag(0.1f, 0.8f, kG)).epsilon(0.1));
 }

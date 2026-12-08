@@ -1,0 +1,59 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE X3D PUBLIC "ISO//Web3D//DTD X3D 4.0//EN" "https://www.web3d.org/specifications/x3d-4.0.dtd">
+<X3D profile="Immersive" version="4.0">
+  <head><component name="RigidBodyPhysics" level="2"/></head>
+  <Scene>
+    <RigidBodyCollection DEF="RigidC" constantForceMix="0">
+      <RigidBody DEF="RigidFloor" containerField="bodies" fixed="true" position="0 0 0">
+        <CollidableShape DEF="RigidFloorShape" containerField="geometry"><Shape containerField="shape"><Box size="4 0.2 4"/></Shape></CollidableShape>
+      </RigidBody>
+      <RigidBody DEF="RigidBall" containerField="bodies" position="0 0.6 0">
+        <CollidableShape DEF="RigidBallShape" containerField="geometry"><Shape containerField="shape"><Sphere radius="0.5"/></Shape></CollidableShape>
+      </RigidBody>
+      <RigidBody DEF="RigidBob" containerField="bodies" position="0 4 0"/>
+      <BallJoint containerField="joints" anchorPoint="0 5 0">
+        <RigidBody USE="RigidBob" containerField="body1"/>
+      </BallJoint>
+      <CollisionCollection containerField="collider">
+        <CollisionSpace useGeometry="true"><CollidableShape USE="RigidFloorShape"/><CollidableShape USE="RigidBallShape"/></CollisionSpace>
+      </CollisionCollection>
+    </RigidBodyCollection>
+    <RigidBodyCollection DEF="SoftC" constantForceMix="0.5">
+      <RigidBody DEF="SoftFloor" containerField="bodies" fixed="true" position="5 0 0">
+        <CollidableShape DEF="SoftFloorShape" containerField="geometry"><Shape containerField="shape"><Box size="4 0.2 4"/></Shape></CollidableShape>
+      </RigidBody>
+      <RigidBody DEF="SoftBall" containerField="bodies" position="5 0.6 0">
+        <CollidableShape DEF="SoftBallShape" containerField="geometry"><Shape containerField="shape"><Sphere radius="0.5"/></Shape></CollidableShape>
+      </RigidBody>
+      <RigidBody DEF="SoftBob" containerField="bodies" position="5 4 0"/>
+      <BallJoint containerField="joints" anchorPoint="5 5 0">
+        <RigidBody USE="SoftBob" containerField="body1"/>
+      </BallJoint>
+      <CollisionCollection containerField="collider">
+        <CollisionSpace useGeometry="true"><CollidableShape USE="SoftFloorShape"/><CollidableShape USE="SoftBallShape"/></CollisionSpace>
+      </CollisionCollection>
+    </RigidBodyCollection>
+    <RigidBodyCollection DEF="IgnoredC" constantForceMix="0">
+      <RigidBody DEF="IgnoredFloor" containerField="bodies" fixed="true" position="10 0 0">
+        <CollidableShape DEF="IgnoredFloorShape" containerField="geometry"><Shape containerField="shape"><Box size="4 0.2 4"/></Shape></CollidableShape>
+      </RigidBody>
+      <RigidBody DEF="IgnoredBall" containerField="bodies" position="10 0.6 0">
+        <CollidableShape DEF="IgnoredBallShape" containerField="geometry"><Shape containerField="shape"><Sphere radius="0.5"/></Shape></CollidableShape>
+      </RigidBody>
+      <CollisionCollection containerField="collider" softnessConstantForceMix="0.5">
+        <CollisionSpace useGeometry="true"><CollidableShape USE="IgnoredFloorShape"/><CollidableShape USE="IgnoredBallShape"/></CollisionSpace>
+      </CollisionCollection>
+    </RigidBodyCollection>
+    <RigidBodyCollection DEF="SelectedC" constantForceMix="0">
+      <RigidBody DEF="SelectedFloor" containerField="bodies" fixed="true" position="15 0 0">
+        <CollidableShape DEF="SelectedFloorShape" containerField="geometry"><Shape containerField="shape"><Box size="4 0.2 4"/></Shape></CollidableShape>
+      </RigidBody>
+      <RigidBody DEF="SelectedBall" containerField="bodies" position="15 0.6 0">
+        <CollidableShape DEF="SelectedBallShape" containerField="geometry"><Shape containerField="shape"><Sphere radius="0.5"/></Shape></CollidableShape>
+      </RigidBody>
+      <CollisionCollection containerField="collider" appliedParameters='"CONSTANT_FORCE"' softnessConstantForceMix="0.5">
+        <CollisionSpace useGeometry="true"><CollidableShape USE="SelectedFloorShape"/><CollidableShape USE="SelectedBallShape"/></CollisionSpace>
+      </CollisionCollection>
+    </RigidBodyCollection>
+  </Scene>
+</X3D>

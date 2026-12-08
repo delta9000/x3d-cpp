@@ -2,11 +2,12 @@
 title: Rigid-body physics
 summary: "X3D §37 rigid-body dynamics via a engine-agnostic seam + a flag-gated Jolt example backend; sim traces it."
 tags: [subsystem, physics, seam, jolt]
-updated: 2026-12-07
+updated: 2026-12-08
 related:
   - ../../explanation/architecture.md
   - ../../explanation/decisions/0019-physics-seam.md
   - ../../explanation/decisions/0100-physics-in-the-session.md
+  - ../../explanation/decisions/0109-constraint-force-mixing-on-jolt.md
   - ../../explanation/decisions/0001-ext-firewall.md
   - cli-suite.md
 ---
@@ -30,6 +31,7 @@ The implementation is split at the engine boundary.
 | `runtime/physics/ContactReporter.hpp` | CollisionSensor output from resolved contacts |
 | `runtime/physics/ContactSolver.cpp` | `set_contacts` Contacts applied as impulses (§37.4.11) |
 | `runtime/physics/jolt/JoltBackend.cpp` | Jolt implementation |
+| `runtime/physics/jolt/jolt-soft-contacts.patch` | Soft contacts for the fetched Jolt source |
 | `include/x3d/physics.hpp` | Facade for `x3d_cpp::physics_jolt`: `JoltBackend`, `JoltOptions`, `makeJoltBackend` |
 | `cmake/x3d/backends.cmake` | Optional backend build and install |
 
@@ -176,11 +178,49 @@ leaving backend defaults intact otherwise.
 | RigidBodyCollection field | Jolt setting |
 |---|---|
 | `iterations` | Velocity-solver steps |
-| `errorCorrection` | Baumgarte factor |
+| `errorCorrection` | Baumgarte factor; with `constantForceMix`, see [Constraint force mixing](#constraint-force-mixing) |
 | `contactSurfaceThickness` | Penetration slop |
-| `maxCorrectionSpeed` | Maximum penetration distance corrected per position step |
+| `maxCorrectionSpeed` | Maximum penetration distance corrected per position step; on a soft contact, the most speed its spring separates bodies at |
 | `preferAccuracy` | Twice the velocity- and position-solver steps |
-| `constantForceMix` | None: Jolt contacts have no constraint force mixing |
+| `constantForceMix` | See [Constraint force mixing](#constraint-force-mixing) |
+
+## Constraint force mixing
+
+`constantForceMix` (CFM) and `errorCorrection` (ERP) soften constraints as
+ODE's do (§37.4.11). Over a step h a constraint is a spring of stiffness
+ERP / (h CFM) and damping (1 - ERP) / CFM, so a load F makes it give by
+h CFM F / ERP. A CFM of 0 is rigid. Every change applies from the next step,
+without rebuilding a constraint.
+
+| Constraint | CFM and ERP |
+|---|---|
+| Engine contact | The collection's, or the collider's `softnessConstantForceMix` / `softnessErrorCorrection` when its `appliedParameters` selects `CONSTANT_FORCE` / `ERROR_REDUCTION` (§37.4.4) |
+| Contact sent to `set_contacts` | See [Contacts from the scene](#contacts-from-the-scene) |
+| Axis a joint locks | The collection's |
+| SingleAxisHingeJoint and SliderJoint stop | The collection's CFM; `stopErrorCorrection` |
+| DoubleAxisHingeJoint axis1 stop | `stop1ConstantForceMix` and `stop1ErrorCorrection` |
+
+Each contact point is its own constraint, so a body resting on n points gives
+1/n as far as on one.
+
+A contact whose spring is stiffer than m / h², m the reduced mass of its two
+bodies, is solved rigid. The step cannot follow so fast a spring: in one step
+it would turn the penetration found on impact into a rebound. Such a spring
+would sink the bodies under their own weight by less than g h² (2.7 mm at
+60 Hz). With the defaults (constantForceMix 0.0001, errorCorrection 0.8, 60 Hz
+steps) contacts are rigid for a reduced mass below 133 kg.
+
+A soft contact's spring acts on the penetration beyond the slop
+(`contactSurfaceThickness`, or Jolt's 0.02 m while that is 0). Within the slop
+a loaded point sinks at CFM F metres per second until the penetration reaches
+it. When `maxCorrectionSpeed` is not -1, the spring separates bodies at most
+that fast, so one point holds at most `maxCorrectionSpeed` / CFM newtons.
+
+Jolt v5.5.0 has no soft contacts. `runtime/physics/jolt/jolt-soft-contacts.patch`
+adds `ContactSettings::mNormalSpringSettings` and `mNormalSpringMaxPenetration`,
+which the non-penetration constraint uses in the velocity solver, and leaves a
+soft contact out of the position solver; the build applies the patch to the
+fetched source ([ADR-0109](../../explanation/decisions/0109-constraint-force-mixing-on-jolt.md)).
 
 ## Sleeping
 
@@ -223,24 +263,24 @@ names; otherwise the named fields are posted. An output is posted after a step
 in which its value changed.
 
 Before each frame's first substep the driver compares every joint's fields
-with its constraint. Limit, stop, motor and suspension changes go to
+with its constraint. Limit, stop, motor, suspension and softness changes go to
 `PhysicsBackend::updateConstraint`. Anchor, axis and body changes rebuild the
 constraint through `replaceConstraint`, and angles are then measured from the
 bodies' current pose.
 
-On Jolt, a nonzero stopBounce turns a hinge or slider stop into a soft limit
-(damping 1 - stopBounce, frequency 30 Hz x stopErrorCorrection); a zero
-stopBounce keeps a hard stop. Universal and DoubleAxisHinge use a six-DOF
-constraint with pyramid swing limits. Hinge limits reverse sign to match
-Jolt's angle convention.
+On Jolt every joint is a six-DOF constraint that fixes the axes the joint
+locks and frees the rest. With the collection's `constantForceMix` above 0, a
+locked translation is a spring limit and a locked rotation a position motor,
+both with the spring of [Constraint force mixing](#constraint-force-mixing).
 
-The DoubleAxisHinge axis1 stop is an angular impulse the backend applies before
-each step, as ODE's joint-limit row made speculative: the relative rate about
-axis1 may close at most the gap to min/maxAngle1 in one step, so the body stops
-at the limit; past it, stop1ErrorCorrection pulls the overshoot back per
-second; stop1Bounce reverses that fraction of the incoming rate; and
-stop1ConstantForceMix softens the stop. The impulse only ever pushes back
-inside the range.
+The SingleAxisHinge, Slider and DoubleAxisHinge axis1 stops are ODE's
+joint-limit rows. The backend applies each as an impulse before every step,
+solved together with the joint's locked axes and made speculative: the rate
+along the free axis may close at most the gap to a limit in one step, so the
+body stops at it; past a limit the stop error correction pulls the overshoot
+back per second; the stop bounce reverses that fraction of the incoming rate;
+and the stop's constraint force mixing softens it. The impulse only ever
+pushes back inside the range.
 
 ## Events and contacts
 

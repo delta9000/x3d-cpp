@@ -13,6 +13,7 @@
 #include "x3d/nodes/DoubleAxisHingeJoint.hpp"
 #include "x3d/nodes/MotorJoint.hpp"
 #include "x3d/nodes/RigidBody.hpp"
+#include "x3d/nodes/RigidBodyCollection.hpp"
 #include "x3d/nodes/SingleAxisHingeJoint.hpp"
 #include "x3d/nodes/SliderJoint.hpp"
 #include "x3d/nodes/UniversalJoint.hpp"
@@ -103,10 +104,11 @@ public:
 
   explicit JointDriver(PhysicsBackend &backend) : backend_(backend) {}
 
-  /** Build a record (and its backend constraint) for each joint in `joints`. */
-  void attach(const x3d::core::MFNode &joints, WorldHandle world, const HandleMap &handles) {
+  /** Build a record (and its backend constraint) for each joint of `collection`. */
+  void attach(const x3d::nodes::RigidBodyCollection &collection, WorldHandle world,
+              const HandleMap &handles) {
     handles_[world] = handles;
-    for (const auto &jointNode : joints) {
+    for (const auto &jointNode : collection.getJoints()) {
       auto *joint = dynamic_cast<x3d::nodes::X3DRigidJointNode *>(jointNode.get());
       if (!joint) continue;
       const std::string &kind = joint->nodeTypeName();
@@ -119,6 +121,7 @@ public:
       rec.node = joint;
       rec.kind = kind;
       rec.world = world;
+      rec.collection = &collection;
       if (!resolve(rec)) {
         std::cerr << "[PhysicsSystem] joint has no resolvable body; skipping\n";
         continue;
@@ -308,6 +311,7 @@ private:
     x3d::nodes::X3DRigidJointNode *node = nullptr;
     std::string kind;
     WorldHandle world = kInvalidWorldHandle;
+    const x3d::nodes::RigidBodyCollection *collection = nullptr; // solver fields
     BodyHandle h1 = kInvalidBodyHandle, h2 = kInvalidBodyHandle; // node order
     bool swapped = false; // desc.bodyA is body2 (body1 unset)
     ConstraintHandle constraint = kInvalidConstraintHandle;
@@ -355,6 +359,7 @@ private:
       d.maxLimit = hj->getMaxAngle();
       d.stopBounce = hj->getStopBounce();
       d.stopErrorCorrection = hj->getStopErrorCorrection();
+      d.stopConstantForceMix = rec.collection->getConstantForceMix();
     } else if (auto *sj = dynamic_cast<xn::SliderJoint *>(rec.node)) {
       d.kind = ConstraintDesc::Kind::Slider;
       d.anchor = joint_math::sf(rec.pose1.p);
@@ -363,6 +368,7 @@ private:
       d.maxLimit = sj->getMaxSeparation();
       d.stopBounce = sj->getStopBounce();
       d.stopErrorCorrection = sj->getStopErrorCorrection();
+      d.stopConstantForceMix = rec.collection->getConstantForceMix();
     } else if (auto *uj = dynamic_cast<xn::UniversalJoint *>(rec.node)) {
       d.kind = ConstraintDesc::Kind::Universal;
       d.anchor = uj->getAnchorPoint();
@@ -387,6 +393,10 @@ private:
     }
     d.motor1Velocity = vel1;
     d.motor2Velocity = vel2;
+    // §37.4.11: constantForceMix softens every constraint, joints included;
+    // errorCorrection is the rate a soft joint closes its error at.
+    d.constantForceMix = rec.collection->getConstantForceMix();
+    d.errorCorrection = rec.collection->getErrorCorrection();
     if (rec.swapped) {
       // bodyA is body2: angles, separations and rates flip sign.
       const float lo = d.minLimit, hi = d.maxLimit;

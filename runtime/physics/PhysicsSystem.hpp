@@ -222,7 +222,7 @@ private:
     }
 
     // Joints require every body in the collection to exist.
-    joints_->attach(collection->getJoints(), world, handleFor);
+    joints_->attach(*collection, world, handleFor);
 
     // §37 contact-response params: appliedParameters selects which response
     // params the solver applies — FRICTION_COEFFICIENT-2 gates
@@ -249,7 +249,8 @@ private:
     // Each field is sent only when it differs from the §37 default — at the spec
     // defaults every field stays at its sentinel and the backend's own solver
     // settings are left untouched (spec-default behavior is preserved).
-    // constantForceMix has no backend equivalent (CONF-RBP-SOLVER).
+    // constantForceMix reaches the joints through their ConstraintDesc and
+    // the contacts through syncContactSoftness.
     SolverSettings solver;
     if (collection->getIterations() !=
         xn::RigidBodyCollection::getDefaultIterations())
@@ -265,6 +266,7 @@ private:
       solver.maxCorrectionSpeed = collection->getMaxCorrectionSpeed();
     solver.preferAccuracy = collection->getPreferAccuracy();
     backend_->setSolverSettings(world, solver);
+    syncContactSoftness();
   }
 
   // Take `node` out of the engine: a collection's world, or one body.
@@ -351,7 +353,10 @@ public:
     int planned = 0;
     for (double left = accumulator_; left >= fixedStep_ && planned < maxSubsteps_; left -= fixedStep_)
       ++planned;
-    if (planned > 0) rebuildShapes(ctx);
+    if (planned > 0) {
+      rebuildShapes(ctx);
+      syncContactSoftness();
+    }
     // A host-moved fixed body reaches its new pose over this tick's steps.
     if (planned > 0)
       for (auto &m : bodies_)
@@ -570,7 +575,37 @@ private:
     bool shapesDirty = false;
     /// The latest set_contacts value, applied on each step of the next tick.
     MFNode contacts;
+    /// The contact softness last sent to the backend; empty until the first send.
+    std::optional<ContactSoftness> contactSoftness;
   };
+
+  // §37.4.4, §37.4.11: the engine's contacts are softened by the collider's
+  // softnessConstantForceMix / softnessErrorCorrection when its
+  // appliedParameters selects CONSTANT_FORCE / ERROR_REDUCTION, and by the
+  // collection's constantForceMix / errorCorrection otherwise; the
+  // collection's maxCorrectionSpeed caps the correction. Sent when they
+  // change, so run-time writes take effect on the next step.
+  void syncContactSoftness() {
+    for (auto &[collection, state] : collections_) {
+      float cfm = collection->getConstantForceMix();
+      float erp = collection->getErrorCorrection();
+      if (auto *cc =
+              dynamic_cast<const xn::CollisionCollection *>(collection->getCollider().get())) {
+        const auto ap = cc->getAppliedParameters();
+        auto selected = [&](AppliedParametersChoices c) {
+          return std::find(ap.begin(), ap.end(), c) != ap.end();
+        };
+        if (selected(AppliedParametersChoices::CONSTANT_FORCE))
+          cfm = cc->getSoftnessConstantForceMix();
+        if (selected(AppliedParametersChoices::ERROR_REDUCTION))
+          erp = cc->getSoftnessErrorCorrection();
+      }
+      const ContactSoftness softness{cfm, erp, collection->getMaxCorrectionSpeed()};
+      if (state.contactSoftness && *state.contactSoftness == softness) continue;
+      state.contactSoftness = softness;
+      backend_->setContactSoftness(state.world, softness);
+    }
+  }
 
   static bool same(const SFVec3f &a, const SFVec3f &b) {
     return a.x == b.x && a.y == b.y && a.z == b.z;
@@ -674,22 +709,34 @@ private:
     const bool pose = field == "position" || field == "orientation";
     const bool velocity = field == "linearVelocity" || field == "angularVelocity";
     if (!pose && !velocity) return;
+    // Only the written field is compared: the step posts position before
+    // orientation (and linearVelocity before angularVelocity), so while the
+    // first is delivered the other still holds the previous step's value.
     for (auto &m : bodies_) {
       if (m.body != a.node) continue;
-      if (pose && (!same(m.body->getPosition(), m.pos) || !same(m.body->getOrientation(), m.ori))) {
+      bool moved = false;
+      if (field == "position" && !same(m.body->getPosition(), m.pos)) {
         m.pos = m.body->getPosition();
+        moved = true;
+      } else if (field == "orientation" && !same(m.body->getOrientation(), m.ori)) {
         m.ori = m.body->getOrientation();
+        moved = true;
+      }
+      if (moved) {
         // A fixed body moves kinematically, so what it touches responds; a
         // dynamic body is placed there for the next step.
         if (m.fixed) m.target.emplace(m.pos, m.ori);
         else backend_->setBodyTransform(m.world, m.handle, m.pos, m.ori);
       }
-      if (velocity && (!same(m.body->getLinearVelocity(), m.lin) ||
-                       !same(m.body->getAngularVelocity(), m.ang))) {
+      bool pushed = false;
+      if (field == "linearVelocity" && !same(m.body->getLinearVelocity(), m.lin)) {
         m.lin = m.body->getLinearVelocity();
+        pushed = true;
+      } else if (field == "angularVelocity" && !same(m.body->getAngularVelocity(), m.ang)) {
         m.ang = m.body->getAngularVelocity();
-        backend_->setBodyVelocity(m.world, m.handle, m.lin, m.ang);
+        pushed = true;
       }
+      if (pushed) backend_->setBodyVelocity(m.world, m.handle, m.lin, m.ang);
       return;
     }
   }

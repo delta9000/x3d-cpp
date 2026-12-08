@@ -44,7 +44,7 @@ if(X3D_CPP_BUILD_PROJ)
 endif()
 
 # Optional Jolt implementation of PhysicsBackend.
-option(X3D_CPP_BUILD_PHYSICS "Build Jolt Physics backend (OFF default; fetches Jolt v5.5.0)" OFF)
+option(X3D_CPP_BUILD_PHYSICS "Build Jolt Physics backend (OFF default; fetches Jolt v5.5.0 and applies runtime/physics/jolt/jolt-soft-contacts.patch)" OFF)
 
 if(X3D_CPP_BUILD_PHYSICS)
     include(FetchContent)
@@ -65,13 +65,33 @@ if(X3D_CPP_BUILD_PHYSICS)
     # The same scene and ticks give the same bodies on every compiler and
     # host: no fused multiply-add, no float contraction in Jolt.
     set(CROSS_PLATFORM_DETERMINISTIC ON)
-    # Jolt's CMakeLists lives in Build/ (SOURCE_SUBDIR), and its target is "Jolt".
+    # Jolt's CMakeLists lives in Build/, and its target is "Jolt". There is no
+    # CMakeLists.txt in SOURCE_SUBDIR, so MakeAvailable only populates and the
+    # patch below applies before Jolt is added.
     FetchContent_Declare(JoltPhysics
         GIT_REPOSITORY https://github.com/jrouwe/JoltPhysics.git
         GIT_TAG v5.5.0
         GIT_SHALLOW TRUE
-        SOURCE_SUBDIR Build)
+        SOURCE_SUBDIR x3d-populate-only)
     FetchContent_MakeAvailable(JoltPhysics)
+    # The vendored patch gives Jolt's ContactSettings a normal spring, so a
+    # contact can be soft (§37 constantForceMix; see the physics subsystem page).
+    set(_x3d_jolt_patch "${CMAKE_CURRENT_SOURCE_DIR}/runtime/physics/jolt/jolt-soft-contacts.patch")
+    execute_process(
+        COMMAND git apply --reverse --check "${_x3d_jolt_patch}"
+        WORKING_DIRECTORY "${joltphysics_SOURCE_DIR}"
+        RESULT_VARIABLE _x3d_jolt_patched
+        OUTPUT_QUIET ERROR_QUIET)
+    if(NOT _x3d_jolt_patched EQUAL 0)
+        execute_process(
+            COMMAND git apply "${_x3d_jolt_patch}"
+            WORKING_DIRECTORY "${joltphysics_SOURCE_DIR}"
+            RESULT_VARIABLE _x3d_jolt_apply)
+        if(NOT _x3d_jolt_apply EQUAL 0)
+            message(FATAL_ERROR "could not apply ${_x3d_jolt_patch} to ${joltphysics_SOURCE_DIR}")
+        endif()
+    endif()
+    add_subdirectory("${joltphysics_SOURCE_DIR}/Build" "${joltphysics_BINARY_DIR}")
     x3d_dependency_scope_end()
 
     add_library(x3d_physics_jolt STATIC

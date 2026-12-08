@@ -74,6 +74,7 @@ public:
   bool isBodyActive(WorldHandle world, BodyHandle body) const override;
   void setContactResponse(WorldHandle world, float friction,
                           float restitution) override;
+  void setContactSoftness(WorldHandle world, const ContactSoftness &softness) override;
   void setSolverSettings(WorldHandle world,
                          const SolverSettings &settings) override;
   void setBodyTransform(WorldHandle world, BodyHandle body, const SFVec3f &pos,

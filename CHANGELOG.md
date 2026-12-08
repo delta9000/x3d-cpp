@@ -34,9 +34,7 @@ versioning is [SemVer](https://semver.org) with the 0.x caveats in
   `InlineGeometry.smooth` is inputOutput and a change reloads the geometry;
   GaussianSplats `castShadow` and `pointerEvents` default FALSE. Node pages
   show ≈ for a node whose only open findings are deliberate deviations or
-  interpretations, and `RigidBodyCollection.constantForceMix` is recorded as
-  an interpretation: it softens scene-supplied contacts, and Jolt solves its
-  own contacts and joints rigidly.
+  interpretations.
 - **Scene-supplied physics contacts.** Contact nodes sent to
   `RigidBodyCollection.set_contacts` act on the next tick's steps as impulses
   (`runtime/physics/ContactSolver.hpp`): bounce, friction, user friction
@@ -858,6 +856,22 @@ versioning is [SemVer](https://semver.org) with the 0.x caveats in
 
 ### Fixed
 
+- **constantForceMix softens Jolt's contacts and joints (§37.4.11, §37.4.4).**
+  `RigidBodyCollection.constantForceMix` and `errorCorrection` act as ODE's
+  constraint force mixing and error reduction on engine contacts and on every
+  joint, so a load makes them give by h CFM F / ERP; the collider's
+  `softnessConstantForceMix` / `softnessErrorCorrection` replace them for
+  contacts when `appliedParameters` selects `CONSTANT_FORCE` /
+  `ERROR_REDUCTION`, and `maxCorrectionSpeed` caps a soft contact's correction
+  speed. Hinge and slider stops are ODE's limit rows softened by the
+  collection's constantForceMix. Jolt gains a normal spring on contacts
+  (`runtime/physics/jolt/jolt-soft-contacts.patch`, applied to the fetched
+  v5.5.0 source), and every joint is a six-DOF constraint. A run-time write
+  applies from the next step. `PhysicsBackend` gains `setContactSoftness` and
+  `ConstraintDesc` carries `constantForceMix` and `errorCorrection`.
+- **A sleeping RigidBody stays asleep (§37.4.10).** The step's own position,
+  orientation and velocity reports no longer count as author writes while the
+  other half of the pair is still in flight, so they no longer wake the body.
 - **Profile and component levels follow the standard's tables.** Every profile
   table (`x3d validate`, `Browser.getProfile`, `supportedComponents`, the X3DRC
   `profiles` reply) is now the annex table of ISO/IEC 19775-1: Full was the

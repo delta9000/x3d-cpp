@@ -10322,6 +10322,7 @@
             "CONF-RBP",
             "CONF-RBP-COLLIDER-ENABLED",
             "CONF-RBP-FRICTION-BOUNCE",
+            "CONF-RBP-SOLVER",
             "META-EXTENDED-ATTRIBUTES-WRITE",
             "PROTO-EMPTY-OVERRIDE-WRITE",
             "PROTO-INSTANCE-IS-WRITE",
@@ -10651,6 +10652,7 @@
               "RigidBodyPhysics/auto-disable",
               "RigidBodyPhysics/collection-enabled-each-frame",
               "RigidBodyPhysics/compound-collidables",
+              "RigidBodyPhysics/constant-force-mix",
               "RigidBodyPhysics/damping-endpoints-ignored-when-off",
               "RigidBodyPhysics/disabled-collision-detection",
               "RigidBodyPhysics/gravity-opt-out-is-per-body",
@@ -10711,6 +10713,9 @@
             "bodies": [
               "RigidBodyPhysics/gravity-opt-out-is-per-body"
             ],
+            "constantForceMix": [
+              "RigidBodyPhysics/constant-force-mix"
+            ],
             "contactSurfaceThickness": [
               "RigidBodyPhysics/rigid-body-collection"
             ],
@@ -10756,6 +10761,7 @@
           ],
           "scenes": [
             "RigidBodyPhysics/collection-enabled-each-frame",
+            "RigidBodyPhysics/constant-force-mix",
             "RigidBodyPhysics/gravity-opt-out-is-per-body",
             "RigidBodyPhysics/rigid-body-collection"
           ],
@@ -16276,7 +16282,7 @@
         "SingleAxisHingeJoint",
         "SliderJoint"
       ],
-      "note": "JointDriver posts the forceOutput-selected outputs of all six joints from the body poses after each step (angle/hinge/motor angles and rates, separation, body anchor points and axes). Hinge and slider stopBounce/stopErrorCorrection become a Jolt soft limit when stopBounce > 0.",
+      "note": "JointDriver posts the forceOutput-selected outputs of all six joints from the body poses after each step (angle/hinge/motor angles and rates, separation, body anchor points and axes). Hinge and slider stopBounce/stopErrorCorrection act on their stops (see CONF-RBP-DAH-STOP for how JoltBackend applies a stop).",
       "severity": "minor",
       "status": "fixed",
       "summary": "Joint output events are never produced (angle/separation/*Rate/body*AnchorPoint *_changed), and joint sub-fields stopBounce/stopErrorCorrection are ignored."
@@ -16288,7 +16294,7 @@
       "nodes": [
         "DoubleAxisHingeJoint"
       ],
-      "note": "JoltBackend applies the axis1 stop as a speculative angular impulse before each step (ODE's joint-limit row): the rate may close at most the gap to the limit, error correction pulls an overshoot back, bounce reverses the incoming rate, and the constraint force mixing softens it; the impulse pushes only inward. Tests: jolt_backend_test (hard, bouncy and soft stops); suite scene double-axis-hinge-stop.",
+      "note": "JoltBackend applies the axis1 stop, like the SingleAxisHingeJoint and SliderJoint stops, as ODE's joint-limit row: an impulse before each step, solved together with the joint's locked axes and made speculative. The rate may close at most the gap to the limit, error correction pulls an overshoot back, bounce reverses the incoming rate, and the constraint force mixing softens it; the impulse pushes only inward. Tests: jolt_backend_test (hard, bouncy and soft stops, a slider stop softened by constantForceMix); suite scene double-axis-hinge-stop.",
       "severity": "minor",
       "status": "fixed",
       "summary": "DoubleAxisHingeJoint stop1Bounce, stop1ErrorCorrection and stop1ConstantForceMix are not applied: the minAngle1/maxAngle1 stop is always hard."
@@ -16313,7 +16319,7 @@
       "nodes": [
         "SingleAxisHingeJoint"
       ],
-      "note": "jolt_backend_test.cpp: Authored hinge limits are negated for Jolt's angle convention and locked ranges receive a small nonzero width.",
+      "note": "JoltBackend applies the limits as the hinge's stop (CONF-RBP-DAH-STOP), negated for Jolt's angle convention; equal limits lock the hinge. Tests: jolt_backend_test (locked and asymmetric hinges).",
       "severity": "minor",
       "status": "fixed",
       "summary": "SingleAxisHingeJoint minAngle/maxAngle are honored with the correct sign. \u00a737 limits are measured from the initial pose (valid range minAngle<=0<=maxAngle, <=pi each way) \u2014 exactly Jolt's hinge convention. Spec-valid ranges, including asymmetric ones, are honored; out-of-domain/malformed limits are clamped to the valid domain + warned."
@@ -16339,17 +16345,19 @@
       "clause": "37",
       "component": "RigidBodyPhysics",
       "fields": [
-        "RigidBodyCollection.constantForceMix"
+        "RigidBodyCollection.constantForceMix",
+        "CollisionCollection.softnessConstantForceMix",
+        "CollisionCollection.softnessErrorCorrection"
       ],
       "id": "CONF-RBP-SOLVER",
-      "kind": "interpretation",
       "nodes": [
-        "RigidBodyCollection"
+        "RigidBodyCollection",
+        "CollisionCollection"
       ],
-      "note": "Jolt's contact and joint constraints have no constraint force mixing term: ContactSettings carries friction, restitution and mass scales only, and joint springs act on limits, not on the constraint itself. ContactSolver applies constantForceMix (or a Contact's softnessConstantForceMix) to scene-supplied contacts. The \u00a737 default 0.0001 is close to rigid, so engine contacts match it. The other solver fields cross the seam when off their \u00a737 default: iterations -> velocity steps, errorCorrection -> Baumgarte, contactSurfaceThickness -> penetration slop, maxCorrectionSpeed -> max penetration distance per position step, preferAccuracy -> twice the velocity and position steps. Tests: physics_solver_settings_test (seam hand-off), jolt_backend_test (preferAccuracy accepted), contact_solver_test.",
+      "note": "constantForceMix and errorCorrection soften constraints as ODE's do: over a step h a constraint is a spring of stiffness ERP/(h CFM) and damping (1-ERP)/CFM. Engine contacts take the collection's values, or the collider's softness when appliedParameters selects CONSTANT_FORCE/ERROR_REDUCTION, through a Jolt patch (runtime/physics/jolt/jolt-soft-contacts.patch) that gives ContactSettings a normal spring; maxCorrectionSpeed caps the spring's correction speed. A contact spring stiffer than m/h^2 (m the pair's reduced mass) stays rigid, as the step cannot follow it. Every joint is a Jolt six-DOF constraint whose locked axes take the spring (translation spring limits, rotation position motors); hinge and slider stops take the collection's constantForceMix. Run-time changes apply from the next step. The other solver fields cross the seam when off their \u00a737 default: iterations -> velocity steps, errorCorrection -> Baumgarte, contactSurfaceThickness -> penetration slop, maxCorrectionSpeed -> max penetration distance per position step, preferAccuracy -> twice the velocity and position steps. Tests: jolt_backend_test (contact, joint and stop sag against ODE's h CFM F / ERP, stiff contacts, maxCorrectionSpeed cap, in-place updates), joint_driver_test, contact_response_test, physics_solver_settings_test; suite scene constant-force-mix.",
       "severity": "minor",
-      "status": "closed",
-      "summary": "constantForceMix softens the Contact nodes a scene sends to set_contacts; the contacts and joints Jolt generates are solved rigidly, as with a constantForceMix near 0."
+      "status": "fixed",
+      "summary": "constantForceMix softened only the Contact nodes a scene sends to set_contacts; Jolt solved its own contacts and joints rigidly, and CollisionCollection softnessConstantForceMix/softnessErrorCorrection were ignored."
     },
     {
       "clause": "37",

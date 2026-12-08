@@ -97,6 +97,9 @@ binaries you distribute that link it.
   Jolt Physics      github.com/jrouwe/JoltPhysics           MIT          (-DX3D_CPP_BUILD_PHYSICS=ON;
                                                                          installs libJolt.a with
                                                                          x3d_cpp::physics_jolt)
+                    (fetched v5.5.0 and patched at configure time with
+                     runtime/physics/jolt/jolt-soft-contacts.patch, which adds
+                     soft contacts.)
   GLFW              github.com/glfw/glfw                     zlib         (-DX3D_CPP_BUILD_POC=ON)
   quickjs-ng        github.com/quickjs-ng/quickjs           MIT          (-DX3D_CPP_BUILD_QUICKJS=ON)
   open-dis-cpp      github.com/open-dis/open-dis-cpp        BSD-2-Clause (-DX3D_CPP_BUILD_DIS=ON)

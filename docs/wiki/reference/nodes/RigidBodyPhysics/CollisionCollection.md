@@ -42,8 +42,8 @@ In scenes counts the scenes that read or send the field. Notes name the errata a
 | `metadata` | SFNode | inputOutput | `NULL` |  | 3.2 | — |  |
 | `minBounceSpeed` | SFFloat | inputOutput | `0.1` | [0, ∞) | 3.2 | 1 |  |
 | `slipFactors` | SFVec2f | inputOutput | `0 0` |  | 3.2 | — |  |
-| `softnessConstantForceMix` | SFFloat | inputOutput | `0.0001` | [0, 1] | 3.2 | 1 |  |
-| `softnessErrorCorrection` | SFFloat | inputOutput | `0.8` | [0, 1] | 3.2 | 1 |  |
+| `softnessConstantForceMix` | SFFloat | inputOutput | `0.0001` | [0, 1] | 3.2 | 1 | CONF-RBP-SOLVER (fixed) |
+| `softnessErrorCorrection` | SFFloat | inputOutput | `0.8` | [0, 1] | 3.2 | 1 | CONF-RBP-SOLVER (fixed) |
 | `surfaceSpeed` | SFVec2f | inputOutput | `0 0` |  | 3.2 | 1 |  |
 | `visible` | SFBool | inputOutput | `true` |  | 4.0 | — |  |
 
@@ -51,7 +51,7 @@ In scenes counts the scenes that read or send the field. Notes name the errata a
 
 No open or deferred findings.
 
-??? note "Fixed and closed findings (10)"
+??? note "Fixed and closed findings (11)"
 
     - **CONF-RBP** [major/fixed] (37): CollisionSensor reports collisions: contacts (Contact nodes), intersections, and isActive are emitted from the watched CollisionCollection's collidables (§37.4.4-.4.7).
     - **CONF-RBP-COLLIDER-ENABLED** [major/fixed] (37.3.1, 37.3.2, 37.4.4): CollisionCollection.enabled and CollisionSpace.enabled only silenced CollisionSensors: bodies kept colliding. A run-time change to a collidable's enabled was ignored.
@@ -62,6 +62,7 @@ No open or deferred findings.
     - **ROUTE-LOST-ON-REMOVAL** [major/fixed] (4.4.3, 4.4.8.2): A node removed from the scene graph lost its ROUTEs, so reinserting it later did not reconnect them.
     - **V41-ENUM-RESPELLING** [major/fixed] (ISO/IEC 19775-1 v4.1 18.4.8 TextureCoordinateGenerator, 37.4.2 CollisionCollection): X3D 4.1 respells enum tokens (SPHERE-LOCAL -&gt; SPHERE\_LOCAL, CAMERASPACENORMAL -&gt; CAMERA\_SPACE\_NORMAL, SPEED-1 -&gt; SPEED\_1, ...); bindings from the 4.1 UOM alone would reject every 4.0 file that uses them.
     - **CONF-RBP-FRICTION-BOUNCE** [minor/closed] (37): CollisionCollection.frictionCoefficients (scalar, .x) and bounce are applied as per-contact combined friction/restitution via the Jolt ContactListener, now HONORING appliedParameters: FRICTION\_COEFFICIENT-2 gates frictionCoefficients, BOUNCE gates bounce (default ["BOUNCE"]). Demonstrated by a rear-wheel-drive vehicle that drives under tyre friction + a rebounding ball.
+    - **CONF-RBP-SOLVER** [minor/fixed] (37): constantForceMix softened only the Contact nodes a scene sends to set\_contacts; Jolt solved its own contacts and joints rigidly, and CollisionCollection softnessConstantForceMix/softnessErrorCorrection were ignored.
     - **META-EXTENDED-ATTRIBUTES-WRITE** [minor/fixed] (ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2): JSON writer retains dir, lang, scheme, and http-equiv metadata attributes.
 
 ## Scenes
