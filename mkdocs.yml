@@ -26,6 +26,10 @@ theme:
 plugins:
   - search
 
+# Renders the generated node reference and errata page before each build.
+hooks:
+  - scripts/mkdocs_hooks.py
+
 # Per-component and per-node pages are reached from the node reference index.
 not_in_nav: |
   /reference/nodes/*/

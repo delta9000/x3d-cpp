@@ -3,7 +3,7 @@
 # Edit ONLY this file to raise, update, or close a behavioral gap. The code FACTS
 # (exists / extracts / wired / component / profile) are auto-derived by
 # scripts/conformance_view.py; the JUDGMENTS (does it behave per ISO prose?
-# severity? status?) live here. After editing, run `mise run conformance`.
+# severity? status?) live here. After editing, run `mise run conformance-gate`.
 #
 # schema (per finding):
 #   id:         stable id (e.g. TDN-3, INTERP-01, CONF-SOUND)

@@ -5,42 +5,30 @@ scripts/spec_oracle.py runs them. Reference: docs/wiki/reference/spec-models.md.
 
 from __future__ import annotations
 
-from . import (
-    binding,
-    cad,
-    cascade,
-    core,
-    envsensors,
-    event_utilities,
-    followers,
-    geometry2d,
-    geometry3d,
-    geospatial,
-    grouping,
-    interpolation,
-    keys,
-    lighting,
-    navigation,
-    networking,
-    nurbs,
-    physics,
-    picking,
-    pointing,
-    rendering,
-    scripting,
-    time,
-    timepause,
-)
+import importlib
+import pkgutil
+
 from .framework import Model
 from .geometry import MeshModel
 from .pixels import PixelModel
 
-MODULES = [interpolation, event_utilities, time, pointing, nurbs, keys, envsensors, binding, cascade,
-           scripting, navigation, core, geospatial, grouping, physics, followers,
-           timepause, picking, networking]
-PIXEL_MODULES = [lighting]
-GEOMETRY_MODULES = [rendering, geometry3d, geometry2d, cad]
+# Every module that defines MODELS, found by name so a new module needs no edit here.
+_LOADED = [importlib.import_module(f"{__name__}.{info.name}")
+           for info in sorted(pkgutil.iter_modules(__path__), key=lambda i: i.name)]
+_WITH_MODELS = [m for m in _LOADED if getattr(m, "MODELS", None)]
 
+
+def _modules_of(base: type) -> list:
+    return [m for m in _WITH_MODELS if all(issubclass(cls, base) for cls in m.MODELS)]
+
+
+PIXEL_MODULES = _modules_of(PixelModel)
+GEOMETRY_MODULES = _modules_of(MeshModel)
+MODULES = _modules_of(Model)
+_MIXED = [m.__name__ for m in _WITH_MODELS
+          if m not in PIXEL_MODULES + GEOMETRY_MODULES + MODULES]
+if _MIXED:
+    raise TypeError(f"a spec model module mixes model kinds or lists a non-model: {_MIXED}")
 
 def all_models() -> dict[str, type[Model]]:
     """Behaviour models: checked against the events and values a runner reports."""
