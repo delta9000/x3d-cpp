@@ -264,8 +264,9 @@ Each drag header exposes one free function and a result struct; no node or syste
 
 ```cpp
 // PlaneDrag.hpp
-PlaneDragResult planeDrag(const Mat4 &sensorFrame, const SFVec3f &p0Local,
-                          const Ray &worldRay, const SFVec3f &offset,
+PlaneDragResult planeDrag(const Mat4 &localFrame, const SFRotation &axisRotation,
+                          const SFVec3f &p0, const Ray &worldRay,
+                          const SFVec3f &offset,
                           const SFVec2f &minPosition, const SFVec2f &maxPosition);
 
 // SphereDrag.hpp
@@ -273,20 +274,20 @@ SphereDragResult sphereDrag(const Mat4 &sensorFrame, const SFVec3f &p0Local,
                             const Ray &worldRay, const SFRotation &offset);
 
 // CylinderDrag.hpp
-CylinderDragResult cylinderDrag(const Mat4 &sensorFrame, const SFVec3f &p0Local,
-                                const SFVec3f &bearingDirLocal, const Ray &worldRay,
-                                float diskAngle, float offset,
+CylinderDragResult cylinderDrag(const Mat4 &localFrame, const SFRotation &axisRotation,
+                                const SFVec3f &p0, const SFVec3f &bearingDir,
+                                const Ray &worldRay, float diskAngle, float offset,
                                 float minAngle, float maxAngle);
 ```
 
-All math runs in the sensor-local frame. The `sensorFrame` matrix is `worldOf(sensor) * Mat4::rotation(axisRotation)` for Plane and Cylinder sensors; for Sphere it is just `worldOf(sensor)` (SphereSensor has no `axisRotation`). The frame is frozen at activation and reused for the whole drag (§20.2.2).
+Inputs and outputs are in the sensor's own frame, `worldOf(sensor)` (its parent group's world matrix), passed as `localFrame` or `sensorFrame`. Plane and Cylinder sensors also take their `axisRotation` A: the tracking surface, the clamp and the angle work in the local sensor coordinate system (the own frame turned by A), and the results are turned back by A, so `trackPoint_changed`, `translation_changed`, `rotation_changed` and `offset` share the frame of a Transform beside the sensor (CS-AXIS-FRAME). The frame and A are frozen at activation and reused for the whole drag (§20.2.2).
 
 Key implementation details:
 
-- PlaneSensor: tracking plane is `z = p0Local.z` in the sensor frame; delta relative to the activation hit is clamped per-component (`min > max` → unclamped; `min == max` → line sensor locked to that value). `translation_changed` and `trackPoint_changed` are expressed in the local sensor coordinate system that `axisRotation` creates (§20.4.2), so with a 90° `axisRotation` about Z a vertical drag reports translation along sensor X. That is our reading of the published text, which never names the output frame explicitly.
+- PlaneSensor: tracking plane is `z = s0.z` in the local sensor coordinate system, where `s0 = A⁻¹·p0`; the delta from the activation hit plus `A⁻¹·offset` is clamped per-component (`min > max` → unclamped; `min == max` → line sensor locked to that value) and turned back by A. With a 90° `axisRotation` about Z, `minPosition 0 0 maxPosition 2 0` is a vertical slider: a vertical drag reports translation along Y, ready to route into a Transform. §20.4.2 never names the output frame; this is the reading CS-AXIS-FRAME records.
 - SphereSensor: virtual sphere of radius `|p0Local|`; relative rotation from `p0_hat` to `p_hat` composed as `q_rel * q_offset` (offset is the base, drag on top).
 - A bearing that misses the virtual geometry (parallel to the plane, a plane behind the pointer, off the sphere, outside the cylinder, or a singular sensor frame such as a zero scale) emits nothing: `trackPoint_changed` and the value output keep their last valid values, and autoOffset stores that value on release. §20.4 leaves the miss to the browser.
-- CylinderSensor: mode (disk vs cylinder) decided once at activation from the acute angle between the activation bearing direction and the sensor +Y axis versus `diskAngle`; disk mode uses the `y = 0` plane of the sensor frame (not the activation hit's Y); cylinder mode uses the infinite cylinder `x² + z² = r²`; the angle is the right-handed rotation about +Y from the activation point to the current one (a drag from +Z toward +X is positive); angle clamped between `minAngle` and `maxAngle` when `minAngle <= maxAngle`.
+- CylinderSensor: mode (disk vs cylinder) decided once at activation from the acute angle between the activation bearing direction and the sensor axis (A·Y) versus `diskAngle`; disk mode uses the plane normal to the axis through the activation hit (CS-DISK-PLANE), so the first movement turns the disk by the movement, wherever the press is; cylinder mode uses the infinite cylinder `x² + z² = r²` about the axis; the angle is the right-handed rotation about the axis from the activation point to the current one (a drag from +Z toward +X is positive about +Y); angle clamped between `minAngle` and `maxAngle` when `minAngle <= maxAngle`. `rotation_changed` turns about A·Y.
 
 On a degenerate intersection (bearing parallel to plane, plane behind the pointer, missed sphere/cylinder, singular sensor frame) each function returns a `valid=false` result holding the last valid value, so the system can emit a continuous output stream (spec-allowed behavior).
 

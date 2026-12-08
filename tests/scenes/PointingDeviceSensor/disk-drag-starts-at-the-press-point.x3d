@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<X3D profile="Immersive" version="4.0">
+  <head>
+    <meta name="description" content="CylinderSensor in disk mode tracks the plane normal to its axis through the press point, so a small move near the centre of a knob's top turns it a little."/>
+  </head>
+  <Scene>
+    <Viewpoint position="0 10 0" orientation="1 0 0 -1.5707963"/>
+    <Group>
+      <CylinderSensor DEF="Knob"/>
+      <Shape><Cylinder radius="2" height="2"/></Shape>
+    </Group>
+  </Scene>
+</X3D>

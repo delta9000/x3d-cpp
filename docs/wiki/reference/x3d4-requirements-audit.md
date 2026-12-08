@@ -261,8 +261,9 @@ The host receives non-fragment Anchor handoffs through the session's
 [Anchor callbacks](runtime-session.md#anchor-activation) and owns replacement
 world loading. Inline loading is outside this acceptance.
 
-PlaneSensor translation and track-point outputs use the sensor frame created
-by `axisRotation`. §20.4.2 defines the plane and sign without explicitly naming
+PlaneSensor and CylinderSensor outputs are in the sensor's own coordinate
+system; `axisRotation` turns only the tracking surface and the clamp
+(CS-AXIS-FRAME). §20.4.2 defines the plane and sign without explicitly naming
 the output frame. Light attenuation coefficients convert by inverse length
 and inverse length squared, preserving falloff at the same physical distance;
 §4.3.6 does not list per-field dimensions.

@@ -224,7 +224,7 @@
         {
           "behaves": "n/a",
           "behavioral": false,
-          "clause": "4.4.2.2, 4.4.8.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8; ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10; ISO/IEC 19775-1 v4.1 11.4.13 Tangent; 4.4.2.2, 13.3.4, 13.3.5, 13.3.6",
+          "clause": "4.4.2.2, 4.4.8.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8; ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10; ISO/IEC 19775-1 v4.1 11.4.13 Tangent; 4.4.2.2, 13.3.4, 13.3.5, 13.3.6; 11.4.13",
           "exists": true,
           "extracts": "yes",
           "field_count": 14,
@@ -244,6 +244,7 @@
             "META-EXTENDED-ATTRIBUTES-WRITE",
             "PROTO-EMPTY-OVERRIDE-WRITE",
             "PROTO-INSTANCE-IS-WRITE",
+            "REN-TRIANGLE-SET-COLOR-PER-VERTEX",
             "ROUTE-IO-ALIAS",
             "V41-TANGENT"
           ],
@@ -268,7 +269,7 @@
         {
           "behaves": "n/a",
           "behavioral": false,
-          "clause": "4.4.2.2, 4.4.8.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8; ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10; ISO/IEC 19775-1 v4.1 11.4.13 Tangent",
+          "clause": "4.4.2.2, 4.4.8.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8; ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10; ISO/IEC 19775-1 v4.1 11.4.13 Tangent; 11.4.13",
           "exists": true,
           "extracts": "yes",
           "field_count": 12,
@@ -281,6 +282,7 @@
             "META-EXTENDED-ATTRIBUTES-WRITE",
             "PROTO-EMPTY-OVERRIDE-WRITE",
             "PROTO-INSTANCE-IS-WRITE",
+            "REN-TRIANGLE-SET-COLOR-PER-VERTEX",
             "ROUTE-IO-ALIAS",
             "V41-TANGENT"
           ],
@@ -4816,6 +4818,7 @@
               "EnvironmentalSensor/zero-volume-suppresses-sensing",
               "Grouping/oriented-scale-about-pivot",
               "NURBS/nurbs-orientation-interpolator",
+              "PointingDeviceSensor/rotated-cylinder-sensor-turns-about-its-axis",
               "PointingDeviceSensor/trackball-inside-the-transform-it-rotates"
             ],
             "scale": [
@@ -4855,6 +4858,7 @@
               "Networking/hidden-import-event-routing",
               "Networking/import-aliases-isolate-file-instances",
               "PointingDeviceSensor/drag-within-one-frame",
+              "PointingDeviceSensor/rotated-plane-sensor-follows-its-axis",
               "PointingDeviceSensor/sensor-inside-the-transform-it-moves",
               "Scripting/direct-writes-commit-after-handler",
               "Scripting/partial-output-preserves-untouched-components",
@@ -9138,6 +9142,8 @@
         "AUD-PDS-2",
         "AUD-PDS-3",
         "CONF-CRITIC-3",
+        "CS-AXIS-FRAME",
+        "CS-DISK-PLANE",
         "DS-1",
         "DS-2",
         "ENC-VRML97-WRITE",
@@ -9157,13 +9163,14 @@
         {
           "behaves": "yes",
           "behavioral": true,
-          "clause": "20.4.1; 20.4.x; ISO/IEC 14772-1 \u00a76 and Annex A; 4.4.2.2, 4.4.8.2; 20.2.1; 20.4.2; 10.4.3, 20.2.3; 20.4.4; 20.2.1; 20.2.1; 20.4.4; 20.2.3; 4.4.8.3; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8; ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10; 4.4.3, 4.4.8.2",
+          "clause": "20.4.1; 20.4.x; ISO/IEC 14772-1 \u00a76 and Annex A; 4.4.2.2, 4.4.8.2; 20.2.1; 20.4.2; 10.4.3, 20.2.3; 20.4.4; 20.2.1; 20.2.1; 20.4.4; 20.2.3; 4.4.8.3; 20.4.1; 20.4.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8; ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10; 4.4.3, 4.4.8.2",
           "exists": true,
           "extracts": "n/a",
           "field_count": 13,
           "field_scenes": {
             "isActive": [
-              "PointingDeviceSensor/cylinder-sensor"
+              "PointingDeviceSensor/cylinder-sensor",
+              "PointingDeviceSensor/disk-drag-starts-at-the-press-point"
             ],
             "isOver": [
               "PointingDeviceSensor/cylinder-sensor"
@@ -9176,20 +9183,28 @@
             ],
             "offset": [
               "PointingDeviceSensor/angular-lock-and-ignored-limits",
-              "PointingDeviceSensor/cylinder-sensor"
+              "PointingDeviceSensor/cylinder-sensor",
+              "PointingDeviceSensor/disk-drag-starts-at-the-press-point",
+              "PointingDeviceSensor/rotated-cylinder-sensor-turns-about-its-axis"
             ],
             "rotation_changed": [
               "PointingDeviceSensor/angular-lock-and-ignored-limits",
-              "PointingDeviceSensor/cylinder-sensor"
+              "PointingDeviceSensor/cylinder-sensor",
+              "PointingDeviceSensor/disk-drag-starts-at-the-press-point",
+              "PointingDeviceSensor/rotated-cylinder-sensor-turns-about-its-axis"
             ],
             "trackPoint_changed": [
-              "PointingDeviceSensor/cylinder-sensor"
+              "PointingDeviceSensor/cylinder-sensor",
+              "PointingDeviceSensor/disk-drag-starts-at-the-press-point",
+              "PointingDeviceSensor/rotated-cylinder-sensor-turns-about-its-axis"
             ]
           },
           "findings": [
             "AUD-PDS-1",
             "AUD-PDS-2",
             "AUD-PDS-3",
+            "CS-AXIS-FRAME",
+            "CS-DISK-PLANE",
             "DS-1",
             "DS-2",
             "ENC-VRML97-WRITE",
@@ -9221,14 +9236,16 @@
           ],
           "scenes": [
             "PointingDeviceSensor/angular-lock-and-ignored-limits",
-            "PointingDeviceSensor/cylinder-sensor"
+            "PointingDeviceSensor/cylinder-sensor",
+            "PointingDeviceSensor/disk-drag-starts-at-the-press-point",
+            "PointingDeviceSensor/rotated-cylinder-sensor-turns-about-its-axis"
           ],
           "support": "no-known-gaps"
         },
         {
           "behaves": "yes",
           "behavioral": true,
-          "clause": "20.4.x; 4.4.2.2, 4.4.8.2; 20.2.1; 20.4.2; 10.4.3, 20.2.3; 20.4.4; 20.2.1; 20.2.1; 20.4.4; 20.2.3; 4.4.8.3; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8; ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10; 4.4.3, 4.4.8.2",
+          "clause": "20.4.x; 4.4.2.2, 4.4.8.2; 20.2.1; 20.4.2; 10.4.3, 20.2.3; 20.4.4; 20.2.1; 20.2.1; 20.4.4; 20.2.3; 4.4.8.3; 20.4.1; 20.4.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8; ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10; 4.4.3, 4.4.8.2",
           "exists": true,
           "extracts": "n/a",
           "field_count": 12,
@@ -9248,17 +9265,20 @@
               "PointingDeviceSensor/drag-within-one-frame",
               "PointingDeviceSensor/equal-and-reversed-bounds",
               "PointingDeviceSensor/plane-sensor",
+              "PointingDeviceSensor/rotated-plane-sensor-follows-its-axis",
               "PointingDeviceSensor/sensor-inside-the-transform-it-moves"
             ],
             "trackPoint_changed": [
               "PointingDeviceSensor/equal-and-reversed-bounds",
-              "PointingDeviceSensor/plane-sensor"
+              "PointingDeviceSensor/plane-sensor",
+              "PointingDeviceSensor/rotated-plane-sensor-follows-its-axis"
             ],
             "translation_changed": [
               "PointingDeviceSensor/drag-within-one-frame",
               "PointingDeviceSensor/enable-during-held-press",
               "PointingDeviceSensor/equal-and-reversed-bounds",
               "PointingDeviceSensor/plane-sensor",
+              "PointingDeviceSensor/rotated-plane-sensor-follows-its-axis",
               "PointingDeviceSensor/sensor-inside-the-transform-it-moves"
             ]
           },
@@ -9266,6 +9286,7 @@
             "AUD-PDS-1",
             "AUD-PDS-2",
             "AUD-PDS-3",
+            "CS-AXIS-FRAME",
             "DS-2",
             "META-EXTENDED-ATTRIBUTES-WRITE",
             "PDS-DISABLED-LATE-ISOVER",
@@ -9297,6 +9318,7 @@
             "PointingDeviceSensor/enable-during-held-press",
             "PointingDeviceSensor/equal-and-reversed-bounds",
             "PointingDeviceSensor/plane-sensor",
+            "PointingDeviceSensor/rotated-plane-sensor-follows-its-axis",
             "PointingDeviceSensor/sensor-inside-the-transform-it-moves"
           ],
           "support": "no-known-gaps"
@@ -9480,6 +9502,8 @@
         "EXT-002",
         "PROTO-EMPTY-OVERRIDE-WRITE",
         "PROTO-INSTANCE-IS-WRITE",
+        "REN-FAN-STRIP-SMOOTH-NORMALS",
+        "REN-TRIANGLE-SET-COLOR-PER-VERTEX",
         "REQ-CLIP",
         "V41-TANGENT"
       ],
@@ -9759,7 +9783,7 @@
         {
           "behaves": "n/a",
           "behavioral": false,
-          "clause": "11.3.2, 11.4.13, 11.4.15; 4.4.2.2, 4.4.8.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8; ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10; ISO/IEC 19775-1 v4.1 11.4.13 Tangent; 4.4.2.2, 13.3.4, 13.3.5, 13.3.6",
+          "clause": "11.3.2, 11.4.13, 11.4.15; 4.4.2.2, 4.4.8.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8; ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10; ISO/IEC 19775-1 v4.1 11.4.13 Tangent; 4.4.2.2, 13.3.4, 13.3.5, 13.3.6; 11.4.13",
           "exists": true,
           "extracts": "yes",
           "field_count": 14,
@@ -9774,6 +9798,7 @@
             "META-EXTENDED-ATTRIBUTES-WRITE",
             "PROTO-EMPTY-OVERRIDE-WRITE",
             "PROTO-INSTANCE-IS-WRITE",
+            "REN-TRIANGLE-SET-COLOR-PER-VERTEX",
             "ROUTE-IO-ALIAS",
             "V41-TANGENT"
           ],
@@ -9801,7 +9826,7 @@
         {
           "behaves": "n/a",
           "behavioral": false,
-          "clause": "4.4.2.2, 4.4.8.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8; ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10; ISO/IEC 19775-1 v4.1 11.4.13 Tangent; 4.4.2.2, 13.3.4, 13.3.5, 13.3.6",
+          "clause": "4.4.2.2, 4.4.8.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8; ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10; ISO/IEC 19775-1 v4.1 11.4.13 Tangent; 4.4.2.2, 13.3.4, 13.3.5, 13.3.6; 11.4.13",
           "exists": true,
           "extracts": "yes",
           "field_count": 14,
@@ -9818,6 +9843,7 @@
             "META-EXTENDED-ATTRIBUTES-WRITE",
             "PROTO-EMPTY-OVERRIDE-WRITE",
             "PROTO-INSTANCE-IS-WRITE",
+            "REN-TRIANGLE-SET-COLOR-PER-VERTEX",
             "ROUTE-IO-ALIAS",
             "V41-TANGENT"
           ],
@@ -9845,7 +9871,7 @@
         {
           "behaves": "n/a",
           "behavioral": false,
-          "clause": "11.3.2, 11.4.13, 11.4.15; 4.4.2.2, 4.4.8.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8; ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10; ISO/IEC 19775-1 v4.1 11.4.13 Tangent; 4.4.2.2, 13.3.4, 13.3.5, 13.3.6",
+          "clause": "11.3.2, 11.4.13, 11.4.15; 4.4.2.2, 4.4.8.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8; ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10; ISO/IEC 19775-1 v4.1 11.4.13 Tangent; 4.4.2.2, 13.3.4, 13.3.5, 13.3.6; 11.4.13",
           "exists": true,
           "extracts": "yes",
           "field_count": 14,
@@ -9860,6 +9886,7 @@
             "META-EXTENDED-ATTRIBUTES-WRITE",
             "PROTO-EMPTY-OVERRIDE-WRITE",
             "PROTO-INSTANCE-IS-WRITE",
+            "REN-TRIANGLE-SET-COLOR-PER-VERTEX",
             "ROUTE-IO-ALIAS",
             "V41-TANGENT"
           ],
@@ -10053,7 +10080,7 @@
         {
           "behaves": "n/a",
           "behavioral": false,
-          "clause": "11.3.2, 11.4.13, 11.4.15; 4.4.2.2, 4.4.8.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8; ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10; ISO/IEC 19775-1 v4.1 11.4.13 Tangent",
+          "clause": "11.3.2, 11.4.13, 11.4.15; 4.4.2.2, 4.4.8.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8; ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10; ISO/IEC 19775-1 v4.1 11.4.13 Tangent; 11.4.13",
           "exists": true,
           "extracts": "yes",
           "field_count": 13,
@@ -10067,6 +10094,8 @@
             "META-EXTENDED-ATTRIBUTES-WRITE",
             "PROTO-EMPTY-OVERRIDE-WRITE",
             "PROTO-INSTANCE-IS-WRITE",
+            "REN-FAN-STRIP-SMOOTH-NORMALS",
+            "REN-TRIANGLE-SET-COLOR-PER-VERTEX",
             "ROUTE-IO-ALIAS",
             "V41-TANGENT"
           ],
@@ -10094,7 +10123,7 @@
         {
           "behaves": "n/a",
           "behavioral": false,
-          "clause": "4.4.2.2, 4.4.8.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8; ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10; ISO/IEC 19775-1 v4.1 11.4.13 Tangent",
+          "clause": "4.4.2.2, 4.4.8.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8; ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10; ISO/IEC 19775-1 v4.1 11.4.13 Tangent; 11.4.13",
           "exists": true,
           "extracts": "yes",
           "field_count": 12,
@@ -10107,6 +10136,7 @@
             "META-EXTENDED-ATTRIBUTES-WRITE",
             "PROTO-EMPTY-OVERRIDE-WRITE",
             "PROTO-INSTANCE-IS-WRITE",
+            "REN-TRIANGLE-SET-COLOR-PER-VERTEX",
             "ROUTE-IO-ALIAS",
             "V41-TANGENT"
           ],
@@ -10135,7 +10165,7 @@
         {
           "behaves": "n/a",
           "behavioral": false,
-          "clause": "11.3.2, 11.4.13, 11.4.15; 4.4.2.2, 4.4.8.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8; ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10; ISO/IEC 19775-1 v4.1 11.4.13 Tangent",
+          "clause": "11.3.2, 11.4.13, 11.4.15; 4.4.2.2, 4.4.8.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8; ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10; ISO/IEC 19775-1 v4.1 11.4.13 Tangent; 11.4.13",
           "exists": true,
           "extracts": "yes",
           "field_count": 13,
@@ -10149,6 +10179,8 @@
             "META-EXTENDED-ATTRIBUTES-WRITE",
             "PROTO-EMPTY-OVERRIDE-WRITE",
             "PROTO-INSTANCE-IS-WRITE",
+            "REN-FAN-STRIP-SMOOTH-NORMALS",
+            "REN-TRIANGLE-SET-COLOR-PER-VERTEX",
             "ROUTE-IO-ALIAS",
             "V41-TANGENT"
           ],
@@ -15718,8 +15750,8 @@
         "CylinderSensor"
       ],
       "severity": "major",
-      "status": "fixed",
-      "summary": "CylinderSensor disk mode tracks the Y=0 plane, not the activation-hit Y."
+      "status": "closed",
+      "summary": "CylinderSensor disk mode tracked the Y=0 plane, not the activation-hit Y; reversed by CS-DISK-PLANE."
     },
     {
       "clause": "20.4.x",
@@ -17420,7 +17452,7 @@
         "IndexedTriangleFanSet",
         "IndexedTriangleStripSet"
       ],
-      "note": "Increment faceNo per fan/strip primitive (per fanCount/stripCount entry, per -1 run for indexed), not per emitted triangle.",
+      "note": "Increment faceNo per fan/strip primitive (per fanCount/stripCount entry, per -1 run for indexed), not per emitted triangle. The colour half was reversed by REN-TRIANGLE-SET-COLOR-PER-VERTEX (these nodes ignore colorPerVertex); authored normals with normalPerVertex FALSE still follow this.",
       "severity": "major",
       "status": "closed",
       "summary": "With colorPerVertex/normalPerVertex=FALSE, fan/strip sets index color/normal per TRIANGLE (faceNo++ per triangle) instead of per fan/strip \u2014 wrong colors/normals when a fan/strip has >1 triangle."
@@ -19289,6 +19321,44 @@
       "severity": "low",
       "status": "closed",
       "summary": "A pointer move and a button change that reach the same tick act in that order: the press or release happens at the new position."
+    },
+    {
+      "clause": "20.4.1; 20.4.2",
+      "component": "PointingDeviceSensor",
+      "fields": [
+        "PlaneSensor.trackPoint_changed",
+        "PlaneSensor.translation_changed",
+        "PlaneSensor.offset",
+        "CylinderSensor.trackPoint_changed",
+        "CylinderSensor.rotation_changed"
+      ],
+      "id": "CS-AXIS-FRAME",
+      "kind": "interpretation",
+      "nodes": [
+        "PlaneSensor",
+        "CylinderSensor"
+      ],
+      "note": "The clauses define the tracking plane or cylinder, the sign and the minPosition/maxPosition clamp in the local sensor coordinate system (the local system turned by axisRotation) and do not name the system the outputs are in. In the sensor's own system they route straight into a Transform beside the sensor, a slider or wheel on any axis; in the turned system the ROUTE moved the Transform along the wrong axis. offset shares the system of the value it stores. Previously the runtime sent turned-system values. Spec model rule axis-frame; scenes PointingDeviceSensor/rotated-plane-sensor-follows-its-axis and rotated-cylinder-sensor-turns-about-its-axis.",
+      "severity": "major",
+      "status": "fixed",
+      "summary": "A PlaneSensor or CylinderSensor with an axisRotation sends trackPoint_changed, translation_changed, rotation_changed and offset in the sensor node's own coordinate system; axisRotation turns only the tracking surface and the clamp."
+    },
+    {
+      "clause": "20.4.1",
+      "component": "PointingDeviceSensor",
+      "fields": [
+        "CylinderSensor.trackPoint_changed",
+        "CylinderSensor.rotation_changed"
+      ],
+      "id": "CS-DISK-PLANE",
+      "kind": "interpretation",
+      "nodes": [
+        "CylinderSensor"
+      ],
+      "note": "20.4.1 puts the disk both in the Y=0 plane of the local sensor coordinate system and through the initial intersection point, which agree only for a press at Y=0. On the Y=0 plane a press on a knob's top with a slanted bearing met the plane near the axis, so a 0.001 move turned the knob 72 degrees. The plane through the press point starts the drag where the pointer is, as the PlaneSensor tracking plane does. Reverses DS-1. Spec model rule disk-plane; scene PointingDeviceSensor/disk-drag-starts-at-the-press-point.",
+      "severity": "major",
+      "status": "fixed",
+      "summary": "CylinderSensor disk mode tracks the plane normal to the sensor axis through the press point, not the Y=0 plane."
     },
     {
       "clause": "21.4.2",
@@ -21982,6 +22052,52 @@
       "summary": "NurbsSet is not read: tessellationScale does not scale the tessellation of its surfaces and the set does not join their borders."
     },
     {
+      "clause": "11.4.13",
+      "component": "Rendering",
+      "fields": [
+        "TriangleSet.colorPerVertex",
+        "IndexedTriangleSet.colorPerVertex",
+        "TriangleFanSet.colorPerVertex",
+        "IndexedTriangleFanSet.colorPerVertex",
+        "TriangleStripSet.colorPerVertex",
+        "IndexedTriangleStripSet.colorPerVertex",
+        "QuadSet.colorPerVertex",
+        "IndexedQuadSet.colorPerVertex"
+      ],
+      "id": "REN-TRIANGLE-SET-COLOR-PER-VERTEX",
+      "nodes": [
+        "TriangleSet",
+        "IndexedTriangleSet",
+        "TriangleFanSet",
+        "IndexedTriangleFanSet",
+        "TriangleStripSet",
+        "IndexedTriangleStripSet",
+        "QuadSet",
+        "IndexedQuadSet"
+      ],
+      "note": "Found by the triangle set spec models (tests/spec_models/rendering.py, rule color-node). Each node clause (\u00a711.4.7 to \u00a711.4.15, \u00a732.4.5, \u00a732.4.6, in 4.0 and the 4.1 draft) states that the value of colorPerVertex is ignored; EXT-002 had read the generic per-face rule of \u00a711.3.2 for them. The mesh builder now treats colorPerVertex as TRUE for these eight nodes. Test: mesh_builder_triangle_sets_test.cpp.",
+      "severity": "major",
+      "status": "fixed",
+      "summary": "With colorPerVertex FALSE, the triangle and quad sets coloured per face (per triangle, fan, strip or quad), where their clauses say colorPerVertex is ignored and always treated as TRUE."
+    },
+    {
+      "clause": "11.4.13",
+      "component": "Rendering",
+      "fields": [
+        "TriangleFanSet.normalPerVertex",
+        "TriangleStripSet.normalPerVertex"
+      ],
+      "id": "REN-FAN-STRIP-SMOOTH-NORMALS",
+      "nodes": [
+        "TriangleFanSet",
+        "TriangleStripSet"
+      ],
+      "note": "Found by the triangle set spec models (rule smooth-normal). The per-vertex averaging pass ran for the indexed sets, TriangleSet and the quad sets but not these two. It now runs for them too; each uses a coordinate in one fan or strip only, so the average stays within it. Test: mesh_builder_triangle_sets_test.cpp.",
+      "severity": "major",
+      "status": "fixed",
+      "summary": "TriangleFanSet and TriangleStripSet generated flat normals with normalPerVertex TRUE, where \u00a711.4.13 and \u00a711.4.15 average the normals of the triangles within the fan or strip that share the vertex."
+    },
+    {
       "clause": "27.4.5",
       "component": "NURBS",
       "fields": [
@@ -22696,10 +22812,10 @@
     ]
   },
   "summary": {
-    "closed_count": 499,
+    "closed_count": 501,
     "component_count": 37,
     "deferred_count": 0,
-    "finding_count": 502,
+    "finding_count": 504,
     "inert_behavioral_nodes": [],
     "open_by_severity": {
       "major": 1,

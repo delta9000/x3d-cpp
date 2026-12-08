@@ -1,0 +1,34 @@
+title: A CylinderSensor disk drag tracks the plane through the press point
+component: PointingDeviceSensor
+spec: ["§20.4.1 CylinderSensor", "§20.2.2 Drag sensors"]
+covers: [CylinderSensor]
+run: {fps: 10, duration: 0.7}
+inputs:
+  - {at: 0.1, pointer: {origin: [0, 10, 2.05], direction: [0, -1, -0.2]}}
+  - {at: 0.2, button: down}
+  - {at: 0.3, pointer: {origin: [0.025, 10, 2.05], direction: [0, -1, -0.2]}}
+  - {at: 0.4, pointer: {origin: [0.25, 10, 2.05], direction: [0, -1, -0.2]}}
+  - {at: 0.5, button: up}
+expect:
+  - field: Knob.isActive
+    at: 0.2
+    equals: true
+    why: "§20.4.1: the press bearing meets the cap (y = 1) at (0, 1, 0.25); it is atan(0.2) = 0.197 rad from the Y axis, within the default diskAngle 0.262, so the sensor drags as a disk"
+  - field: Knob.trackPoint_changed
+    at: 0.3
+    equals: "0.025 1 0.25"
+    why: "§20.4.1: the disk lies normal to the axis through the press point (CS-DISK-PLANE), so the moved bearing meets it at y = 1"
+  - field: Knob.rotation_changed
+    at: 0.3
+    equals: "0 1 0 0.0996687"
+    as: rotation
+    why: "§20.4.1: a 0.025 move at radius 0.25 turns the disk atan2(0.025, 0.25) = 0.0997 rad about +Y. On the y = 0 plane the same bearing passes 0.05 from the axis and the move would turn it 0.46 rad (CS-DISK-PLANE)"
+  - field: Knob.rotation_changed
+    at: 0.4
+    equals: "0 1 0 0.7853982"
+    as: rotation
+    why: "§20.4.1: the bearing meets the disk at (0.25, 1, 0.25), a quarter of a half turn from the press point's +Z direction"
+  - field: Knob.offset
+    at: 0.5
+    equals: 0.7853982
+    why: "§20.2.2: autoOffset TRUE stores the last angle as offset on release"

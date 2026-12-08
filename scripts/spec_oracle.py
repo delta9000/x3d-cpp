@@ -7,8 +7,9 @@
                                            falsify each rule; the run must report it
   spec_oracle.py rules                     the rules of every model; needs no build
 
-Behaviour models need --runner (x3d_scene_run); pixel models need --renderer
-(x3d_cpu_raster, or any program taking `scene.x3d -o out.ppm -w W -H H`).
+Behaviour and geometry models need --runner (x3d_scene_run); pixel models
+need --renderer (x3d_cpu_raster, or any program taking
+`scene.x3d -o out.ppm -w W -H H`).
 Each family runs when its program is given. A model that needs a backend the
 runner lacks (physics, scriptEngine) is skipped and reported; --requires
 selects the models needing a backend and fails instead of skipping.
@@ -29,37 +30,44 @@ sys.path.insert(0, str(REPO))
 
 from tests import spec_models
 from tests.spec_models import framework as fw
+from tests.spec_models import geometry as geo
 from tests.spec_models import pixels as px
 
 
-def families(args) -> tuple[dict[str, type[fw.Model]], dict[str, type[px.PixelModel]]]:
-    """The behaviour and pixel models this invocation runs."""
+def families(args) -> tuple[dict[str, type[fw.Model]], dict[str, type[px.PixelModel]],
+                            dict[str, type[geo.MeshModel]]]:
+    """The behaviour, pixel and geometry models this invocation runs."""
     behaviour, pixel = spec_models.all_models(), spec_models.all_pixel_models()
+    geometry = spec_models.all_geometry_models()
     runner, renderer = getattr(args, "runner", None), getattr(args, "renderer", None)
     if args.cmd != "rules" and not runner and not renderer:
         raise SystemExit("error: give --runner, --renderer or both")
     if args.models:
         wanted = [n.strip() for n in args.models.split(",") if n.strip()]
-        unknown = [n for n in wanted if n not in behaviour and n not in pixel]
+        unknown = [n for n in wanted if n not in behaviour and n not in pixel
+                   and n not in geometry]
         if unknown:
             raise SystemExit(f"error: no such model: {', '.join(unknown)}")
         behaviour = {n: behaviour[n] for n in wanted if n in behaviour}
         pixel = {n: pixel[n] for n in wanted if n in pixel}
+        geometry = {n: geometry[n] for n in wanted if n in geometry}
         if args.cmd != "rules":
-            if behaviour and not runner:
-                raise SystemExit(f"error: {', '.join(behaviour)} needs --runner")
+            if (behaviour or geometry) and not runner:
+                raise SystemExit(f"error: {', '.join([*behaviour, *geometry])} needs --runner")
             if pixel and not renderer:
                 raise SystemExit(f"error: {', '.join(pixel)} needs --renderer")
     elif args.cmd != "rules":
         behaviour = behaviour if runner else {}
         pixel = pixel if renderer else {}
+        geometry = geometry if runner else {}
     needed = required(args)
     if needed:
         behaviour = {n: c for n, c in behaviour.items() if needed <= set(c.requires)}
         pixel = {n: c for n, c in pixel.items() if needed <= set(c.requires)}
+        geometry = {}                                  # geometry models need no backend
         if not behaviour and not pixel:
             raise SystemExit(f"error: no selected model requires {', '.join(sorted(needed))}")
-    return behaviour, pixel
+    return behaviour, pixel, geometry
 
 
 def required(args) -> set[str]:
@@ -81,7 +89,7 @@ def rule_of(cls: type[fw.Model], rule: str) -> fw.Rule:
 
 
 def cmd_rules(args) -> int:
-    behaviour, pixel = families(args)
+    behaviour, pixel, geometry = families(args)
     for name, cls in behaviour.items():
         print(f"{name}  ({cls.node})")
         for rid, rule in {**cls.rules, fw.SILENT: fw.SILENT_RULE}.items():
@@ -89,6 +97,11 @@ def cmd_rules(args) -> int:
             print(f"  {rid:18s} §{rule.clause:9s} {rule.text}{mark}")
     for name, cls in pixel.items():
         print(f"{name}  (pixels: {', '.join(cls.covers)})")
+        for rid, rule in cls.rules.items():
+            mark = "" if rule.kind == "determined" else f"  ({rule.kind})"
+            print(f"  {rid:18s} §{rule.clause:9s} {rule.text}{mark}")
+    for name, cls in geometry.items():
+        print(f"{name}  (mesh of {cls.node})")
         for rid, rule in cls.rules.items():
             mark = "" if rule.kind == "determined" else f"  ({rule.kind})"
             print(f"  {rid:18s} §{rule.clause:9s} {rule.text}{mark}")
@@ -280,8 +293,91 @@ def run_pixels(args, models: dict[str, type[px.PixelModel]], report: dict[str, d
     return failed
 
 
+def run_geometry(args, models: dict[str, type[geo.MeshModel]], report: dict[str, dict],
+                 repro_dir: Path | None) -> int:
+    """Run the geometry models against the runner's mesh dump; the number of failures."""
+    failed = 0
+    cases = args.seeds * args.batch
+    totals: collections.Counter = collections.Counter()
+    with fw.scratch() as tmp:
+        work = Path(tmp)
+        for name, cls in models.items():
+            hits: collections.Counter = collections.Counter()
+            misses: collections.Counter = collections.Counter()
+            differing: list[geo.GeoCase] = []
+            for seed in range(args.first, args.first + args.seeds):
+                try:
+                    found, seed_hits = geo.run_seed(args.runner, cls, seed, args.batch, work)
+                except fw.RunnerError as e:
+                    print(f"FAIL {name} seed {seed}: {e}")
+                    failed += 1
+                    continue
+                hits.update(seed_hits)
+                differing.extend(found)
+                for case in found:
+                    for rule in {m.rule for m in case.mismatches}:
+                        misses[rule] += 1
+            checked = sum(v for k, v in hits.items() if ":" not in k and k != fw.READING)
+            reading = hits[fw.READING]
+            opened = sum(v for k, v in hits.items() if k.startswith("open:"))
+            totals.update(checked=checked, reading=reading, open=opened, cases=cases,
+                          differing=len(differing))
+            status = "ok  " if not differing else "FAIL"
+            print(f"{status} {name}: {checked} mesh values checked ({reading} under a stated "
+                  f"reading), {opened} left open by the clause, {len(differing)} of {cases} "
+                  "cases differ")
+            report_geometry(args, name, cls, differing, misses, repro_dir)
+            failed += len(differing)
+            report[name] = {
+                "kind": "geometry",
+                "node": cls.node,
+                "covers": list(cls.covers),
+                "cases": cases,
+                "checked": checked,
+                "checked_under_a_reading": reading,
+                "open": opened,
+                "differing_cases": len(differing),
+                "rules": {
+                    rid: {"clause": rule.clause, "kind": rule.kind, "text": rule.text,
+                          "checked": hits.get(rid, 0) + hits.get("also:" + rid, 0),
+                          "open": hits.get("open:" + rid, 0),
+                          "differing_cases": misses.get(rid, 0)}
+                    for rid, rule in cls.rules.items()},
+            }
+            unused = [rid for rid, rule in cls.rules.items()
+                      if rule.kind != "open" and not hits.get(rid) and not hits.get("also:" + rid)]
+            if unused:
+                print(f"     never reached: {', '.join(unused)}")
+    print(f"{len(models)} geometry models, {totals['cases']} cases: {totals['checked']} mesh "
+          f"values checked ({totals['reading']} under a stated reading), {totals['open']} left "
+          f"open, {totals['differing']} cases differ")
+    return failed
+
+
+def report_geometry(args, name: str, cls: type[geo.MeshModel], differing: list[geo.GeoCase],
+                    misses: collections.Counter, repro_dir: Path | None) -> None:
+    """Each differing rule of a geometry model once, with a one-Shape repro scene."""
+    first: dict[str, geo.GeoCase] = {}
+    for case in differing:
+        for rule in sorted({m.rule for m in case.mismatches}):
+            first.setdefault(rule, case)
+    for rule, case in first.items():
+        spec = cls.rules[rule]
+        kind = "" if spec.kind == "determined" else f" ({spec.kind})"
+        print(f"     [{rule}] §{spec.clause}{kind}: {spec.text}")
+        print(f"       first at seed {case.seed} case {case.index}; {misses[rule]} cases")
+        for m in [m for m in case.mismatches if m.rule == rule][:3]:
+            print(f"       {m.line()}")
+        if repro_dir:
+            stem = f"{name}-{rule}-{case.seed}-{case.index}"
+            (repro_dir / f"{stem}.x3d").write_text(geo.repro(cls, case.seed, args.batch,
+                                                             case.index))
+            (repro_dir / f"{stem}.scenario").write_text(geo.SCENARIO)
+            print(f"       repro: {repro_dir / stem}.x3d")
+
+
 def cmd_run(args) -> int:
-    behaviour, pixel = families(args)
+    behaviour, pixel, geometry = families(args)
     report: dict[str, dict] = {}
     repro_dir = Path(args.repro) if args.repro else None
     if repro_dir:
@@ -291,6 +387,8 @@ def cmd_run(args) -> int:
         failed += run_behaviour(args, behaviour, report, repro_dir)
     if pixel:
         failed += run_pixels(args, pixel, report, repro_dir)
+    if geometry:
+        failed += run_geometry(args, geometry, report, repro_dir)
     if args.report:
         Path(args.report).write_text(json.dumps(report, indent=1) + "\n")
     return 1 if failed else 0
@@ -298,7 +396,7 @@ def cmd_run(args) -> int:
 
 def cmd_selfcheck(args) -> int:
     """Falsify each rule's predictions; the comparison must report every one."""
-    behaviour, pixel = families(args)
+    behaviour, pixel, geometry = families(args)
     failed = 0
     with fw.scratch() as tmp:
         work = Path(tmp)
@@ -334,6 +432,16 @@ def cmd_selfcheck(args) -> int:
                 _, total = px.run_seed(args.renderer, cls, seed, args.batch, work)
                 caught |= total.caught
                 missed |= total.missed
+            failed += report_selfcheck(name, checkable, caught, missed)
+        for name, cls in geometry.items():
+            checkable = [rid for rid, rule in cls.rules.items() if rule.kind != "open"]
+            caught, missed = set(), set()
+            for seed in range(args.first, args.first + args.seeds):
+                if caught >= set(checkable):
+                    break
+                got, lost = geo.selfcheck_seed(args.runner, cls, seed, args.batch, work)
+                caught |= got
+                missed |= lost
             failed += report_selfcheck(name, checkable, caught, missed)
     return 1 if failed else 0
 

@@ -1,0 +1,29 @@
+title: A rotated CylinderSensor turns about its axis in its own frame, so a Transform beside it spins with the wheel
+component: PointingDeviceSensor
+spec: ["§20.4.1 CylinderSensor", "§20.2.2 Drag sensors"]
+covers: [CylinderSensor]
+run: {fps: 10, duration: 0.6}
+inputs:
+  - {at: 0.1, pointer: {origin: [0, 0, 10], direction: [0, 0, -1]}}
+  - {at: 0.2, button: down}
+  - {at: 0.3, pointer: {origin: [0, 0.6, 10], direction: [0, 0, -1]}}
+  - {at: 0.4, button: up}
+expect:
+  - field: Wheel.trackPoint_changed
+    at: 0.3
+    equals: "0 0.6 0.8"
+    why: "§20.4.1: the press at (0, 0, 1) lies 1 from the sensor axis (axisRotation turns Y onto -X), and the bearing is across the axis, so the drag uses the cylinder of radius 1 about X; the moved bearing meets it at (0, 0.6, 0.8), reported in the sensor's own frame (CS-AXIS-FRAME)"
+  - field: Wheel.rotation_changed
+    at: 0.3
+    equals: "-1 0 0 0.6435011"
+    as: rotation
+    why: "§20.4.1: the turn from the press point to the track point is atan2(0.6, 0.8) = 0.6435 rad about the sensor axis, which in the sensor's own frame is -X; it carries (0, 0, 1) to (0, 0.6, 0.8) (CS-AXIS-FRAME)"
+  - field: Spinner.rotation
+    at: 0.3
+    equals: "-1 0 0 0.6435011"
+    as: rotation
+    why: "§20.4.1: routed into a Transform beside the sensor, the rotation spins it about the wheel's axis"
+  - field: Wheel.offset
+    at: 0.4
+    equals: 0.6435011
+    why: "§20.2.2: autoOffset TRUE stores the last angle as offset on release"
