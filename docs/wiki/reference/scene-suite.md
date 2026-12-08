@@ -154,6 +154,7 @@ relative to the scene's directory.
 | `ticks[].changes` | `[Node.field, value]` for each traced field whose stored value differs from the previous tick |
 | `ticks[].delta` | Counts from `RenderDelta`: added, removed, updatedTransform, updatedGeometry, updatedMaterial, updatedSkinPose |
 | `feeds[].feed` | A feed snapshot: `items`, `lights`, `camera`, `background`, `fog`, `layers` |
+| `meshes[].items` | Only when the scenario has `at T mesh`: each item's streams after that tick, keyed like feed items |
 
 A node is named by its DEF, else `<Type>#<index>` in document order. A feed
 item is named by the DEF nearest the leaf of its path. An unnamed Shape takes
@@ -169,6 +170,17 @@ Each `items` entry carries `origin`, `world` (column-major), `layer`,
 `textures`), `lights`, `castShadow`, `shader`, `volume` and, for a
 ParticleSystem, `particles` (`type`, `count`, `maxAge`, `maxSpeed`,
 `boundsMin`, `boundsMax`).
+
+Each `meshes[].items` entry carries `world`, `topology`, `solid`, `ccw`,
+`glyph`, `dropped`, and the expanded streams: `positions`, `indices`,
+`normals`, `colors` and `tangents` (null when absent), `texcoords`,
+`texcoordSets`, `texcoords3`, `fogDepths` and `attributes` (`name`,
+`components`, `values`). `textures` lists each texture descriptor: `slot`,
+`source`, `channel`, `mapping`, `repeatS`, `repeatT`, `repeatR`, `multi`
+(MultiTexture `mode`, `source`, `function`, `color`, `alpha`), `generator`
+(TextureCoordinateGenerator `mode`, `parameter`), `generatedTransform`,
+`matrix3d` and `stages`. An item a host draws from packed buffers has
+`packed: true` and no streams. Numbers have nine significant digits.
 
 ## What the checks catch
 
@@ -196,5 +208,7 @@ the assertion with `finding: ID`.
 - A ProtoInstance is expanded at load and its DEF names the first body node.
   Its interface fields are not addressable by `send` or `field`. Drive one
   through a ROUTE and read the body node or the feed.
-- The feed snapshot summarises a mesh by counts and bounds. It does not hold
-  vertex data, texture pixels, volume data or shader source.
+- The feed snapshot summarises a mesh by counts and bounds. `at T mesh` dumps
+  the streams, which [spec models](spec-models.md#geometry-models) read; scene
+  assertions cannot address them. Neither holds texture pixels, volume data or
+  shader source.

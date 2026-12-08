@@ -22,7 +22,7 @@ RigidBody describes a collection of shapes with a mass distribution that is affe
 | Support | ✓ No open finding |
 | Extraction | Not a geometry node |
 | Behaviour | — Not an event-driven node |
-| Scenes | 8, touching 10 of 28 fields |
+| Scenes | 9, touching 12 of 28 fields |
 
 ## Fields
 
@@ -37,36 +37,37 @@ In scenes counts the scenes that read or send the field. Notes name the errata a
 | `bboxCenter` | SFVec3f | initializeOnly | `0 0 0` |  | 4.0 | — |  |
 | `bboxDisplay` | SFBool | inputOutput | `false` |  | 4.0 | — |  |
 | `bboxSize` | SFVec3f | initializeOnly | `-1 -1 -1` |  | 4.0 | — |  |
-| `centerOfMass` | SFVec3f | inputOutput | `0 0 0` |  | 3.2 | — |  |
+| `centerOfMass` | SFVec3f | inputOutput | `0 0 0` |  | 3.2 | — | CONF-RBP-RUNTIME-FIELDS (fixed) |
 | `disableAngularSpeed` | SFFloat | inputOutput | `0` |  | 3.2 | — |  |
 | `disableLinearSpeed` | SFFloat | inputOutput | `0` |  | 3.2 | — |  |
 | `disableTime` | SFTime | inputOutput | `0` | [0, ∞) | 3.2 | — |  |
-| `enabled` | SFBool | inputOutput | `true` |  | 3.2 | — |  |
+| `enabled` | SFBool | inputOutput | `true` |  | 3.2 | 1 | CONF-RBP-RUNTIME-FIELDS (fixed) |
 | `finiteRotationAxis` | SFVec3f | inputOutput | `0 1 0` |  | 3.2 | — | CONF-RBP-INERTIA (fixed, interpretation) |
-| `fixed` | SFBool | inputOutput | `false` |  | 3.2 | — |  |
+| `fixed` | SFBool | inputOutput | `false` |  | 3.2 | 1 | CONF-RBP-RUNTIME-FIELDS (fixed) |
 | `forces` | MFVec3f | inputOutput |  |  | 3.2 | 1 |  |
-| `geometry` | MFNode | inputOutput |  |  | 3.2 | — |  |
-| `inertia` | SFMatrix3f | inputOutput | `1 0 0 0 1 0 0 0 1` |  | 3.2 | — |  |
+| `geometry` | MFNode | inputOutput |  |  | 3.2 | — | CONF-RBP-RUNTIME-FIELDS (fixed) |
+| `inertia` | SFMatrix3f | inputOutput | `1 0 0 0 1 0 0 0 1` |  | 3.2 | — | CONF-RBP-RUNTIME-FIELDS (fixed) |
 | `linearDampingFactor` | SFFloat | inputOutput | `0.001` |  | 3.2 | 1 |  |
-| `linearVelocity` | SFVec3f | inputOutput | `0 0 0` |  | 3.2 | 2 |  |
-| `mass` | SFFloat | inputOutput | `1` |  | 3.2 | 1 |  |
-| `massDensityModel` | SFNode | inputOutput | `NULL` |  | 3.2 | — |  |
+| `linearVelocity` | SFVec3f | inputOutput | `0 0 0` |  | 3.2 | 3 |  |
+| `mass` | SFFloat | inputOutput | `1` |  | 3.2 | 2 | CONF-RBP-RUNTIME-FIELDS (fixed) |
+| `massDensityModel` | SFNode | inputOutput | `NULL` |  | 3.2 | — | CONF-RBP-RUNTIME-FIELDS (fixed) |
 | `metadata` | SFNode | inputOutput | `NULL` |  | 3.2 | — |  |
 | `orientation` | SFRotation | inputOutput | `0 0 1 0` |  | 3.2 | 1 |  |
-| `position` | SFVec3f | inputOutput | `0 0 0` |  | 3.2 | 11 |  |
+| `position` | SFVec3f | inputOutput | `0 0 0` |  | 3.2 | 12 |  |
 | `torques` | MFVec3f | inputOutput |  |  | 3.2 | — |  |
 | `useFiniteRotation` | SFBool | inputOutput | `false` |  | 3.2 | — | CONF-RBP-INERTIA (fixed, interpretation) |
-| `useGlobalGravity` | SFBool | inputOutput | `true` |  | 3.2 | 1 |  |
+| `useGlobalGravity` | SFBool | inputOutput | `true` |  | 3.2 | 2 | CONF-RBP-RUNTIME-FIELDS (fixed) |
 | `visible` | SFBool | inputOutput | `true` |  | 4.0 | — |  |
 
 ## Findings
 
 No open or deferred findings.
 
-??? note "Fixed and closed findings (12)"
+??? note "Fixed and closed findings (13)"
 
     - **CONF-RBP-ENABLED** [major/fixed] (37): RigidBody.enabled was ignored — a body with enabled=FALSE was still simulated. Now excluded from the calculations per §37.
     - **CONF-RBP-FORCES** [major/fixed] (37): RigidBody.forces/.torques are applied every frame (§37.4.10 continuous-force model) via the new seam method applyForce.
+    - **CONF-RBP-RUNTIME-FIELDS** [major/fixed] (37.4.10, 37.4.11): These inputOutput fields were read once when the collection was built: a body made fixed kept falling, a disabled body kept moving, a mass, inertia or geometry change was ignored, and a new gravity, solver setting or contact response never reached the engine. A body authored with enabled FALSE was left out, so a joint on it pinned its other body to the world. A shape rebuilt after the body moved took the collidables' written-back world placement as their offset.
     - **PROTO-EMPTY-OVERRIDE-WRITE** [major/fixed] (ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10): JSON and Classic writers retain explicit NULL and empty MFNode prototype overrides.
     - **PROTO-INSTANCE-IS-WRITE** [major/fixed] (ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8): All four writers retain IS mappings on nested prototype instances.
     - **RBP-BODY-WITHOUT-GEOMETRY** [major/fixed] (37.4.10): A RigidBody with an empty geometry field was dropped from the simulation, so it never moved under gravity or forces and joints to it did nothing.
@@ -81,6 +82,7 @@ No open or deferred findings.
 ## Scenes
 
 - [`RigidBodyPhysics/auto-disable`](https://github.com/delta9000/x3d-cpp/blob/main/tests/scenes/RigidBodyPhysics/auto-disable.yaml)
+- [`RigidBodyPhysics/body-fields-change-at-run-time`](https://github.com/delta9000/x3d-cpp/blob/main/tests/scenes/RigidBodyPhysics/body-fields-change-at-run-time.yaml)
 - [`RigidBodyPhysics/compound-collidables`](https://github.com/delta9000/x3d-cpp/blob/main/tests/scenes/RigidBodyPhysics/compound-collidables.yaml)
 - [`RigidBodyPhysics/damping-endpoints-ignored-when-off`](https://github.com/delta9000/x3d-cpp/blob/main/tests/scenes/RigidBodyPhysics/damping-endpoints-ignored-when-off.yaml)
 - [`RigidBodyPhysics/gravity-opt-out-is-per-body`](https://github.com/delta9000/x3d-cpp/blob/main/tests/scenes/RigidBodyPhysics/gravity-opt-out-is-per-body.yaml)

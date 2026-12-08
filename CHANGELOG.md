@@ -22,7 +22,9 @@ versioning is [SemVer](https://semver.org) with the 0.x caveats in
   key and viewer input, each such case in a scene of its own. The TouchSensor
   model checks hover, activation, touchTime and hit point, normal and Box
   texture coordinate for rays through nested Transforms and past a blocking
-  Box.
+  Box. The PlaneSensor, CylinderSensor and SphereSensor models check the
+  tracking surfaces, clamps, `axisRotation`, disk and cylinder modes and
+  `autoOffset` over random drags.
 - **Spec models for the NURBS interpolators.** `tests/spec_models/nurbs.py`
   models NurbsPositionInterpolator, NurbsOrientationInterpolator and
   NurbsSurfaceInterpolator from §27.2.3, §27.4.5, §27.4.7 and §27.4.9:
@@ -52,6 +54,12 @@ versioning is [SemVer](https://semver.org) with the 0.x caveats in
   a runner without one raises `Skipped` and the run says which models were
   skipped. `spec_oracle.py --requires BACKEND` selects the models that need a
   backend and fails if they are skipped.
+- **Spec models of extracted meshes.** `at T mesh` in `x3d_scene_run` dumps
+  each item's streams and texture descriptors, and geometry models compare
+  them with a reading of the node's clause: triangles by position and
+  facing, then the normal, colour and texture coordinate at each corner.
+  `tests/spec_models/rendering.py` models the six triangle set nodes of
+  clause 11.
 - **C shader programs and the remaining material and mesh data.**
   `x3d_session_item_shader` copies a placement's §31 program: stages with
   their resolved sources, author fields as GLSL uniform values (SFImage as
@@ -729,6 +737,16 @@ versioning is [SemVer](https://semver.org) with the 0.x caveats in
 
 ### Changed
 
+- **Rotated drag sensors report in their own frame, and a disk drag starts at
+  the press point (§20.4.1, §20.4.2).** A PlaneSensor or CylinderSensor with
+  an `axisRotation` now sends `trackPoint_changed`, `translation_changed`,
+  `rotation_changed` and `offset` in the sensor's own coordinate system, so
+  they route straight into a Transform beside it; `axisRotation` turns only
+  the tracking surface and the clamp (finding CS-AXIS-FRAME). CylinderSensor
+  disk mode tracks the plane through the press point instead of the Y=0
+  plane, where a small move near a knob's centre could turn it by tens of
+  degrees (CS-DISK-PLANE, reversing DS-1). `planeDrag` and `cylinderDrag`
+  take the parent frame and the `axisRotation` separately.
 - **Disabling an active environmental sensor sends exitTime.** A
   ProximitySensor, VisibilitySensor or TransformSensor that receives
   `enabled` FALSE while active now sends `exitTime` with its `isActive` FALSE,
@@ -900,6 +918,14 @@ versioning is [SemVer](https://semver.org) with the 0.x caveats in
 
 ### Fixed
 
+- **Run-time RigidBody, collection and collider field changes reach the
+  engine (§37.4.10, §37.4.11).** These fields were read once when the
+  collection was built: a body made fixed kept falling, a disabled body kept
+  moving, mass, inertia, centre of mass, massDensityModel and geometry changes
+  were ignored, and a new gravity, solver setting or contact response never
+  reached Jolt. Each now applies from the next step. A body authored disabled
+  waits outside the simulation instead of being left out, so a joint on it no
+  longer pins its other body to the world.
 - **A disabled pointing sensor sends nothing (§20.4.4).** A sensor disabled
   while the pointer was over it sent `isOver` FALSE at the next pointer move
   or button change, while disabled. It now sends `isOver` FALSE in the tick
@@ -933,6 +959,14 @@ versioning is [SemVer](https://semver.org) with the 0.x caveats in
   (§17.2.2.5). With `solid` FALSE and `ccw` FALSE a face was lit from the
   wrong side, and an unlit face with `solid` TRUE was drawn from behind
   (§11.2.3, §12.2.3). The Phong specular term is evaluated as written.
+- **Triangle and quad sets ignore colorPerVertex (§11.4.7 to §11.4.15,
+  §32.4.5, §32.4.6).** With `colorPerVertex` FALSE they coloured per triangle,
+  fan, strip or quad. Each vertex now takes its own colour, as the node
+  clauses say.
+- **TriangleFanSet and TriangleStripSet smooth their generated normals
+  (§11.4.13, §11.4.15).** With `normalPerVertex` TRUE and no Normal node they
+  sent flat normals. Each vertex now takes the average of the triangles in its
+  fan or strip that share it.
 - **A time-dependent node whose run ended before the scene was read sends no
   events (§8.2.4.3).** A non-looping TimeSensor whose one cycle was already
   over at the first tick still sent `isActive` TRUE and FALSE, `cycleTime`,

@@ -1,0 +1,11 @@
+{
+  "routes": {"bound": 1, "rejected": 0},
+  "ticks": [
+    {"t": 0.0, "changes": [], "delta": [1, 0, 0, 0, 0, 0]},
+    {"t": 0.1, "changes": [["Wheel.isOver", "true"]], "delta": [0, 0, 0, 0, 0, 0]},
+    {"t": 0.2, "changes": [["Wheel.isActive", "true"]], "delta": [0, 0, 0, 0, 0, 0]},
+    {"t": 0.3, "changes": [["Wheel.rotation_changed", "-1 5.9604645e-08 0 0.6435016"], ["Wheel.trackPoint_changed", "0 0.6 0.79999924"], ["Spinner.rotation", "-1 5.9604645e-08 0 0.6435016"]], "delta": [0, 0, 0, 0, 0, 0]},
+    {"t": 0.4, "changes": [["Wheel.isActive", "false"], ["Wheel.offset", "0.6435016"]], "delta": [0, 0, 0, 0, 0, 0]}
+  ],
+  "feeds": []
+}

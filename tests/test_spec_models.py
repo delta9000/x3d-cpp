@@ -321,6 +321,19 @@ def test_falsifying_a_rule_makes_an_agreeing_run_differ() -> None:
     assert fw.break_rule(model, p, "either") == 0, "an open rule decides nothing to falsify"
 
 
+def test_an_open_field_leaves_its_tick_s_other_fields_falsifiable() -> None:
+    class Pair(Probe):
+        outputs = {"out": "SFFloat", "other": "SFFloat"}
+
+    model = Pair(random.Random(0), CLOCK)
+    p = fw.Prediction()
+    p.emit(0, "out", fw.exact(1.5), "echo")
+    p.emit(0, "other", fw.ANY, "either", fw.OPEN)
+    assert fw.break_rule(model, p, "echo") == 1
+    mismatches, _ = fw.compare(model, p, seen({0: ["1.5"]}), 5)
+    assert [m.rule for m in mismatches] == ["echo"]
+
+
 @pytest.mark.parametrize("name", sorted(MODELS))
 def test_every_checked_rule_can_be_falsified_somewhere(name: str) -> None:
     """Each non-open rule decides at least one prediction over a few seeds."""
@@ -557,7 +570,8 @@ def test_requires_selects_the_models_that_need_a_backend(monkeypatch) -> None:
     with pytest.raises(SystemExit, match="no selected model requires physics"):
         oracle.families(oracle_args(requires="physics"))
     monkeypatch.setattr(MODELS["TimeSensor"], "requires", ("physics",))
-    behaviour, pixel = oracle.families(oracle_args(requires="physics"))
-    assert list(behaviour) == ["TimeSensor"] and pixel == {}
-    behaviour, _ = oracle.families(oracle_args())
+    behaviour, pixel, geometry = oracle.families(oracle_args(requires="physics"))
+    assert list(behaviour) == ["TimeSensor"] and pixel == {} and geometry == {}
+    behaviour, _, geometry = oracle.families(oracle_args())
+    assert geometry, "without --requires the geometry models run with the runner"
     assert len(behaviour) == len(MODELS), "without --requires every model is selected"

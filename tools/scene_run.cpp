@@ -22,6 +22,8 @@
 //   at T key-delete
 //   at T send Node.field VALUE          post an event (XML attribute syntax)
 //   at T feed                           snapshot the render feed after the tick
+//   at T mesh                           dump every item's full mesh streams and
+//                                       texture descriptors after the tick
 // T counts from tick 0. An action runs before the first tick at or after T.
 //
 // Exit codes: 0 ok, 1 usage or scenario error, 2 parse or runtime failure.
@@ -36,7 +38,9 @@
 #include <cmath>
 #include <cstdio>
 #include <fstream>
+#include <initializer_list>
 #include <iostream>
+#include <iterator>
 #include <set>
 #include <sstream>
 #include <string>
@@ -231,6 +235,117 @@ const char *particleTypeName(extract::ParticleGeometry t) {
   return "";
 }
 
+// Nine significant digits read back as the same float, for mesh streams.
+std::string full(double v) {
+  if (!std::isfinite(v)) return "null";
+  char buf[40];
+  std::snprintf(buf, sizeof buf, "%.9g", v);
+  return std::string(buf) == "-0" ? "0" : buf;
+}
+
+std::string nums(std::initializer_list<double> xs) {
+  std::string out = "[";
+  for (double x : xs) out += (out.size() > 1 ? ", " : "") + full(x);
+  return out + "]";
+}
+
+template <class Seq, class Fn> std::string flat(const Seq &seq, Fn each) {
+  std::string out = "[";
+  bool first = true;
+  for (const auto &v : seq)
+    for (double x : each(v)) {
+      out += (first ? "" : ", ") + full(x);
+      first = false;
+    }
+  return out + "]";
+}
+
+const char *slotName(extract::TextureRef::Slot s) {
+  using S = extract::TextureRef::Slot;
+  switch (s) {
+  case S::BaseColor: return "BASECOLOR";
+  case S::Normal: return "NORMAL";
+  case S::Emissive: return "EMISSIVE";
+  case S::Occlusion: return "OCCLUSION";
+  case S::MetallicRoughness: return "METALLICROUGHNESS";
+  case S::Specular: return "SPECULAR";
+  case S::Diffuse: return "DIFFUSE";
+  case S::Shininess: return "SHININESS";
+  case S::Ambient: return "AMBIENT";
+  }
+  return "";
+}
+
+const char *sourceName(extract::TextureRef::Source s) {
+  using S = extract::TextureRef::Source;
+  switch (s) {
+  case S::Url: return "URL";
+  case S::Inline: return "INLINE";
+  case S::Movie: return "MOVIE";
+  case S::Multi: return "MULTI";
+  case S::Cube: return "CUBE";
+  case S::Buffer: return "BUFFER";
+  case S::Tex3D: return "TEX3D";
+  case S::Rendered: return "RENDERED";
+  }
+  return "";
+}
+
+// §18.4.8 Table 18.6 mode names.
+const char *genModeName(extract::TexCoordGenMode m) {
+  using M = extract::TexCoordGenMode;
+  switch (m) {
+  case M::Sphere: return "SPHERE";
+  case M::CameraSpaceNormal: return "CAMERASPACENORMAL";
+  case M::CameraSpacePosition: return "CAMERASPACEPOSITION";
+  case M::CameraSpaceReflectionVector: return "CAMERASPACEREFLECTIONVECTOR";
+  case M::SphereLocal: return "SPHERE-LOCAL";
+  case M::Coord: return "COORD";
+  case M::CoordEye: return "COORD-EYE";
+  case M::Noise: return "NOISE";
+  case M::NoiseEye: return "NOISE-EYE";
+  case M::SphereReflect: return "SPHERE-REFLECT";
+  case M::SphereReflectLocal: return "SPHERE-REFLECT-LOCAL";
+  }
+  return "";
+}
+
+std::string textureJson(const extract::TextureRef &t) {
+  std::string out = "{\"slot\": " + jstr(slotName(t.slot));
+  out += ", \"source\": " + jstr(sourceName(t.source));
+  out += ", \"channel\": " + std::to_string(t.channel);
+  out += ", \"mapping\": " + jstr(t.texCoordMapping);
+  out += std::string(", \"repeatS\": ") + (t.repeatS ? "true" : "false");
+  out += std::string(", \"repeatT\": ") + (t.repeatT ? "true" : "false");
+  out += std::string(", \"repeatR\": ") + (t.repeatR ? "true" : "false");
+  if (t.multiStage)
+    out += ", \"multi\": {\"mode\": " + jstr(t.multiMode) + ", \"source\": " +
+           jstr(t.multiSource) + ", \"function\": " + jstr(t.multiFunction) +
+           ", \"color\": " + nums({t.multiColor.r, t.multiColor.g, t.multiColor.b}) +
+           ", \"alpha\": " + full(t.multiAlpha) + "}";
+  if (t.hasTexCoordGen)
+    out += ", \"generator\": {\"mode\": " + jstr(genModeName(t.texCoordGen.mode)) +
+           ", \"parameter\": " +
+           flat(t.texCoordGen.parameter, [](float f) { return std::vector<double>{f}; }) + "}";
+  const auto &g = t.generatedTransform;
+  out += ", \"generatedTransform\": {\"center\": " + nums({g.centerS, g.centerT}) +
+         ", \"rotation\": " + full(g.rotation) + ", \"scale\": " +
+         nums({g.scaleS, g.scaleT}) + ", \"translation\": " +
+         nums({g.translationS, g.translationT});
+  if (g.hasMatrix)
+    out += ", \"matrix\": " + flat(g.matrix, [](float f) { return std::vector<double>{f}; });
+  out += "}, \"matrix3d\": " + flat(t.texture3DMatrix.matrix, [](const auto &row) {
+           return std::vector<double>(std::begin(row), std::end(row));
+         });
+  if (!t.multiStages.empty()) {
+    out += ", \"stages\": [";
+    for (std::size_t i = 0; i < t.multiStages.size(); ++i)
+      out += (i ? ", " : "") + textureJson(t.multiStages[i]);
+    out += "]";
+  }
+  return out + "}";
+}
+
 // The name a scene author gives a placement: the DEF nearest the leaf of its
 // path, where an unnamed Shape counts its geometry's DEF. A repeat (a USE'd subtree) gets "@2", "@3", ... in item order.
 using InlineDefs = std::map<const x3d::nodes::X3DNode *, std::string>;
@@ -268,6 +383,65 @@ std::string placementName(const extract::PathKey &path,
   if (path.empty()) return "?";
   const std::string name = tracer.nameOf(path.back());
   return name.empty() ? path.back()->nodeTypeName() : name;
+}
+
+// Every live item's full streams, for spec models of extracted geometry.
+std::string meshJson(sdk::RuntimeSession &session,
+                     const std::set<extract::RenderItemId> &live,
+                     const x3d::sim::FieldTracer &tracer,
+                     const std::set<std::string> &defs) {
+  const auto &ex = session.extractor();
+  const InlineDefs inlineDefs = inlineDefNames(session.document().scene);
+  std::string out = "{";
+  std::map<std::string, int> used;
+  bool first = true;
+  const auto v2 = [](const SFVec2f &v) { return std::vector<double>{v.x, v.y}; };
+  const auto v3 = [](const SFVec3f &v) { return std::vector<double>{v.x, v.y, v.z}; };
+  const auto v4 = [](const SFVec4f &v) { return std::vector<double>{v.x, v.y, v.z, v.w}; };
+  const auto rgba = [](const SFColorRGBA &c) { return std::vector<double>{c.r, c.g, c.b, c.a}; };
+  const auto one = [](float f) { return std::vector<double>{f}; };
+  const auto index = [](std::uint32_t i) { return std::vector<double>{double(i)}; };
+  for (extract::RenderItemId id : live) {
+    const auto &item = ex.item(id);
+    std::string name = placementName(item.path, tracer, defs, inlineDefs);
+    if (const int n = ++used[name]; n > 1) name += "@" + std::to_string(n);
+    out += (first ? "" : ", ") + jstr(name) + ": {";
+    first = false;
+    out += "\"world\": " + flat(item.worldTransform.m, one);
+    if (item.geometry_ext.is_packed()) {
+      out += ", \"packed\": true}";
+      continue;
+    }
+    const auto &mesh = *item.mesh;
+    out += ", \"topology\": " + jstr(topologyName(mesh.topology));
+    out += std::string(", \"solid\": ") + (mesh.solid ? "true" : "false");
+    out += std::string(", \"ccw\": ") + (mesh.ccw ? "true" : "false");
+    out += std::string(", \"glyph\": ") + (mesh.isGlyphMesh ? "true" : "false");
+    out += std::string(", \"dropped\": ") + (mesh.droppedForSize ? "true" : "false");
+    out += ", \"positions\": " + flat(mesh.positions, v3);
+    out += ", \"indices\": " + flat(mesh.indices, index);
+    out += ", \"normals\": " + (mesh.hasNormals ? flat(mesh.normals, v3) : std::string("null"));
+    out += ", \"colors\": " + (mesh.hasColors ? flat(mesh.colors, rgba) : std::string("null"));
+    out += ", \"tangents\": " + (mesh.hasTangents ? flat(mesh.tangents, v4) : std::string("null"));
+    out += ", \"texcoords\": " + flat(mesh.texcoords, v2);
+    out += ", \"texcoordSets\": [";
+    for (std::size_t i = 0; i < mesh.texcoordSets.size(); ++i)
+      out += (i ? ", " : "") + flat(mesh.texcoordSets[i], v2);
+    out += "], \"texcoords3\": " + flat(mesh.texcoords3, v3);
+    out += ", \"fogDepths\": " + flat(mesh.fogDepths, one);
+    out += ", \"attributes\": [";
+    for (std::size_t i = 0; i < mesh.vertexAttributes.size(); ++i) {
+      const auto &a = mesh.vertexAttributes[i];
+      out += std::string(i ? ", " : "") + "{\"name\": " + jstr(a.name) +
+             ", \"components\": " + std::to_string(a.components) +
+             ", \"values\": " + flat(a.values, one) + "}";
+    }
+    out += "], \"textures\": [";
+    for (std::size_t i = 0; i < item.material.textures.size(); ++i)
+      out += (i ? ", " : "") + textureJson(item.material.textures[i]);
+    out += "]}";
+  }
+  return out + "}";
 }
 
 std::string feedJson(sdk::RuntimeSession &session,
@@ -638,7 +812,7 @@ int main(int argc, char **argv) {
       }
       if (ctx.postEvent(node, field, std::move(value)) != sdk::FieldWriteResult::Ok)
         scenarioError(a.line, "send was refused: " + spec);
-    } else if (verb != "feed") {
+    } else if (verb != "feed" && verb != "mesh") {
       scenarioError(a.line, "unknown action '" + verb + "'");
     }
   };
@@ -650,7 +824,7 @@ int main(int argc, char **argv) {
   out += "  \"routes\": {\"bound\": " + std::to_string(session->routes().routesAdded);
   out += ", \"rejected\": " + std::to_string(session->routes().rejected.size()) + "},\n";
 
-  std::string feeds;
+  std::string feeds, meshes;
   std::set<extract::RenderItemId> live;
   try {
     tracer.baseline();
@@ -670,10 +844,11 @@ int main(int argc, char **argv) {
     const double dt = 1.0 / sc.fps;
     for (long k = 0; k < sc.ticks; ++k) {
       const double rel = static_cast<double>(k) * dt;
-      bool wantFeed = false;
+      bool wantFeed = false, wantMesh = false;
       for (; next < sc.actions.size() && sc.actions[next].t <= rel + 1e-9; ++next) {
         apply(sc.actions[next]);
         wantFeed = wantFeed || sc.actions[next].words[0] == "feed";
+        wantMesh = wantMesh || sc.actions[next].words[0] == "mesh";
       }
       events.clear();
       unformatted.clear();
@@ -713,6 +888,11 @@ int main(int argc, char **argv) {
                  std::to_string(k) + ", \"t\": " + tbuf + ", \"feed\": " +
                  feedJson(*session, live, tracer, defs) + "}";
       }
+      if (wantMesh) {
+        meshes += std::string(meshes.empty() ? "" : ",\n") + "    {\"tick\": " +
+                  std::to_string(k) + ", \"t\": " + tbuf + ", \"items\": " +
+                  meshJson(*session, live, tracer, defs) + "}";
+      }
     }
     if (next < sc.actions.size())
       scenarioError(sc.actions[next].line, "action is after the last tick");
@@ -720,7 +900,10 @@ int main(int argc, char **argv) {
     std::cerr << "error: run failed: " << e.what() << "\n";
     return 2;
   }
-  out += "  ],\n  \"feeds\": [\n" + feeds + (feeds.empty() ? "" : "\n") + "  ]\n}\n";
+  out += "  ],\n  \"feeds\": [\n" + feeds + (feeds.empty() ? "" : "\n") + "  ]";
+  // Only a scenario that asks for meshes gets the key.
+  if (!meshes.empty()) out += ",\n  \"meshes\": [\n" + meshes + "\n  ]";
+  out += "\n}\n";
   std::cout << out;
   return 0;
 }

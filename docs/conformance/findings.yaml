@@ -134,8 +134,8 @@
   nodes: [CylinderSensor]
   clause: "20.4.1"
   severity: major
-  status: fixed
-  summary: CylinderSensor disk mode tracks the Y=0 plane, not the activation-hit Y.
+  status: closed
+  summary: CylinderSensor disk mode tracked the Y=0 plane, not the activation-hit Y; reversed by CS-DISK-PLANE.
 - id: DS-2
   nodes: [PlaneSensor, CylinderSensor, SphereSensor]
   clause: "20.4.x"
@@ -644,7 +644,7 @@
   severity: major
   status: fixed
   summary: "RigidBody.enabled was ignored — a body with enabled=FALSE was still simulated. Now excluded from the calculations per §37."
-  note: Fixed under TDD in x3d_physics_system (disabled body not enrolled, does not fall).
+  note: "Fixed under TDD in x3d_physics_system (a disabled body stays out of the simulation and does not fall). Run-time changes: CONF-RBP-RUNTIME-FIELDS."
 - id: CONF-RBP-ENABLED-FRAME
   component: RigidBodyPhysics
   nodes: [RigidBodyCollection]
@@ -658,6 +658,25 @@
     frame's step: FALSE destroys the world (bodies hold their pose and report nothing), TRUE
     builds it again from the bodies' current fields and steps from that frame. Tests:
     physics_session_test; suite scene collection-enabled-each-frame.
+- id: CONF-RBP-RUNTIME-FIELDS
+  component: RigidBodyPhysics
+  nodes: [RigidBody, RigidBodyCollection, CollisionCollection]
+  clause: "37.4.10, 37.4.11"
+  severity: major
+  status: fixed
+  fields: [RigidBody.enabled, RigidBody.fixed, RigidBody.mass, RigidBody.inertia, RigidBody.centerOfMass, RigidBody.massDensityModel, RigidBody.geometry, RigidBody.useGlobalGravity, RigidBodyCollection.gravity, RigidBodyCollection.iterations, RigidBodyCollection.errorCorrection, RigidBodyCollection.contactSurfaceThickness, RigidBodyCollection.maxCorrectionSpeed, RigidBodyCollection.preferAccuracy, CollisionCollection.bounce, CollisionCollection.frictionCoefficients, CollisionCollection.appliedParameters]
+  summary: "These inputOutput fields were read once when the collection was built: a body made fixed kept falling, a disabled body kept moving, a mass, inertia or geometry change was ignored, and a new gravity, solver setting or contact response never reached the engine. A body authored with enabled FALSE was left out, so a joint on it pinned its other body to the world. A shape rebuilt after the body moved took the collidables' written-back world placement as their offset."
+  note: >-
+    Before each step PhysicsSystem compares each body's and collection's fields with what the
+    engine was built from. useGlobalGravity goes to setGravityFactor; fixed, mass, inertia,
+    centerOfMass, massDensityModel and geometry rebuild the body in place
+    (PhysicsBackend::rebuildBody, keeping its handle, pose and joints); enabled takes the body
+    out of the simulation and back (setBodyEnabled: it holds its pose, reports nothing, and its
+    joints hold nothing). A body enabled again, or made free, starts from its position,
+    orientation and velocity fields. Collection gravity, solver fields and the collider's
+    response are sent again when they change. Shapes take each top-level collidable's authored
+    offset. Tests: jolt_backend_test, physics_solver_settings_test; suite scenes
+    body-fields-change-at-run-time, gravity-opt-out-is-per-body.
 - id: CONF-RBP-COLLIDER-ENABLED
   component: RigidBodyPhysics
   nodes: [CollisionCollection, CollisionSpace, CollidableShape, CollidableOffset]
@@ -1293,7 +1312,7 @@
   severity: major
   status: closed
   summary: With colorPerVertex/normalPerVertex=FALSE, fan/strip sets index color/normal per TRIANGLE (faceNo++ per triangle) instead of per fan/strip — wrong colors/normals when a fan/strip has >1 triangle.
-  note: Increment faceNo per fan/strip primitive (per fanCount/stripCount entry, per -1 run for indexed), not per emitted triangle.
+  note: Increment faceNo per fan/strip primitive (per fanCount/stripCount entry, per -1 run for indexed), not per emitted triangle. The colour half was reversed by REN-TRIANGLE-SET-COLOR-PER-VERTEX (these nodes ignore colorPerVertex); authored normals with normalPerVertex FALSE still follow this.
 - id: EXT-003
   nodes: [ElevationGrid, GeoElevationGrid]
   component: Geometry3D
@@ -2670,6 +2689,40 @@
   note: >-
     A host calls setPointer before setPointerButton for one position (system-pointing.md), and the
     queued button change carries that ray. Spec model rule pointer-first.
+- id: CS-AXIS-FRAME
+  nodes: [PlaneSensor, CylinderSensor]
+  component: PointingDeviceSensor
+  clause: "20.4.1; 20.4.2"
+  severity: major
+  status: fixed
+  kind: interpretation
+  fields: [PlaneSensor.trackPoint_changed, PlaneSensor.translation_changed, PlaneSensor.offset, CylinderSensor.trackPoint_changed, CylinderSensor.rotation_changed]
+  summary: "A PlaneSensor or CylinderSensor with an axisRotation sends trackPoint_changed, translation_changed, rotation_changed and offset in the sensor node's own coordinate system; axisRotation turns only the tracking surface and the clamp."
+  note: >-
+    The clauses define the tracking plane or cylinder, the sign and the minPosition/maxPosition
+    clamp in the local sensor coordinate system (the local system turned by axisRotation) and do not
+    name the system the outputs are in. In the sensor's own system they route straight into a
+    Transform beside the sensor, a slider or wheel on any axis; in the turned system the ROUTE moved
+    the Transform along the wrong axis. offset shares the system of the value it stores. Previously
+    the runtime sent turned-system values. Spec model rule axis-frame; scenes
+    PointingDeviceSensor/rotated-plane-sensor-follows-its-axis and
+    rotated-cylinder-sensor-turns-about-its-axis.
+- id: CS-DISK-PLANE
+  nodes: [CylinderSensor]
+  component: PointingDeviceSensor
+  clause: "20.4.1"
+  severity: major
+  status: fixed
+  kind: interpretation
+  fields: [CylinderSensor.trackPoint_changed, CylinderSensor.rotation_changed]
+  summary: "CylinderSensor disk mode tracks the plane normal to the sensor axis through the press point, not the Y=0 plane."
+  note: >-
+    20.4.1 puts the disk both in the Y=0 plane of the local sensor coordinate system and through the
+    initial intersection point, which agree only for a press at Y=0. On the Y=0 plane a press on a
+    knob's top with a slanted bearing met the plane near the axis, so a 0.001 move turned the knob
+    72 degrees. The plane through the press point starts the drag where the pointer is, as the
+    PlaneSensor tracking plane does. Reverses DS-1. Spec model rule disk-plane; scene
+    PointingDeviceSensor/disk-drag-starts-at-the-press-point.
 - id: AUD-KDS-1
   nodes: [StringSensor]
   component: KeyDeviceSensor
@@ -4891,6 +4944,35 @@
   fields: [NurbsSet.tessellationScale, NurbsSet.geometry, NurbsSet.addGeometry, NurbsSet.removeGeometry]
   summary: "NurbsSet is not read: tessellationScale does not scale the tessellation of its surfaces and the set does not join their borders."
   note: "Fixed: SceneExtractor maps each NurbsPatchSurface and NurbsTrimmedSurface in a NurbsSet's geometry to the set, and MeshBuildOptions::nurbsSet tessellates every member with one count in both directions (nurbsSetSegments: the widest member count times tessellationScale, capped at 1024), so shared border edges get the same samples. A set field change rebuilds the snapshot. Test: mesh_builder_nurbs_test.cpp nurbs_set_tessellation_scale_and_shared_count."
+
+- id: REN-TRIANGLE-SET-COLOR-PER-VERTEX
+  nodes: [TriangleSet, IndexedTriangleSet, TriangleFanSet, IndexedTriangleFanSet, TriangleStripSet, IndexedTriangleStripSet, QuadSet, IndexedQuadSet]
+  component: Rendering
+  clause: "11.4.13"
+  severity: major
+  status: fixed
+  fields: [TriangleSet.colorPerVertex, IndexedTriangleSet.colorPerVertex, TriangleFanSet.colorPerVertex, IndexedTriangleFanSet.colorPerVertex, TriangleStripSet.colorPerVertex, IndexedTriangleStripSet.colorPerVertex, QuadSet.colorPerVertex, IndexedQuadSet.colorPerVertex]
+  summary: "With colorPerVertex FALSE, the triangle and quad sets coloured per face (per triangle, fan, strip or quad), where their clauses say colorPerVertex is ignored and always treated as TRUE."
+  note: >-
+    Found by the triangle set spec models (tests/spec_models/rendering.py, rule color-node). Each node
+    clause (§11.4.7 to §11.4.15, §32.4.5, §32.4.6, in 4.0 and the 4.1 draft) states that the value of
+    colorPerVertex is ignored; EXT-002 had read the generic per-face rule of §11.3.2 for them. The mesh
+    builder now treats colorPerVertex as TRUE for these eight nodes. Test:
+    mesh_builder_triangle_sets_test.cpp.
+
+- id: REN-FAN-STRIP-SMOOTH-NORMALS
+  nodes: [TriangleFanSet, TriangleStripSet]
+  component: Rendering
+  clause: "11.4.13"
+  severity: major
+  status: fixed
+  fields: [TriangleFanSet.normalPerVertex, TriangleStripSet.normalPerVertex]
+  summary: "TriangleFanSet and TriangleStripSet generated flat normals with normalPerVertex TRUE, where §11.4.13 and §11.4.15 average the normals of the triangles within the fan or strip that share the vertex."
+  note: >-
+    Found by the triangle set spec models (rule smooth-normal). The per-vertex averaging pass ran for
+    the indexed sets, TriangleSet and the quad sets but not these two. It now runs for them too; each
+    uses a coordinate in one fan or strip only, so the average stays within it. Test:
+    mesh_builder_triangle_sets_test.cpp.
 
 - id: NURBS-ORIENT-TANGENT-EXACT
   nodes: [NurbsOrientationInterpolator]

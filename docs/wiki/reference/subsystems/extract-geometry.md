@@ -2,7 +2,7 @@
 title: Geometry extraction
 summary: Look up built-in mesh extraction, the host external geometry resolver, and checked reads of packed mesh slabs.
 tags: [subsystem, extract, mesh-builder, nurbs]
-updated: 2026-12-02
+updated: 2026-12-08
 related:
   - extract.md
   - extract-topology.md
@@ -36,6 +36,7 @@ Geometry types handled:
 - Composed/indexed sets (T1/T2): `IndexedFaceSet`, `IndexedTriangleSet`, `TriangleSet`, `IndexedTriangleFanSet`, `IndexedTriangleStripSet`, `IndexedQuadSet`, `TriangleFanSet`, `TriangleStripSet`, `QuadSet`
 - Height-grid lattice (T2/B5): `ElevationGrid`, `GeoElevationGrid` (geo-projection embedder seam). The shared `emitHeightGrid` honours authored `Color`/`Normal` and `colorPerVertex`/`normalPerVertex` per §13.3.4 (per-vertex → lattice vertex `row*xDim+col`, per-quad → cell `row*(xDim-1)+col`); EXT-001
 - Attribute resolution (T3): authored `Normal`/`Color`/`ColorRGBA`/`TextureCoordinate` resolved per corner; flat normals generated when no `Normal` is authored; `creaseAngle` smooth-normal post-pass
+- Triangle and quad sets: colours always apply per vertex, whatever `colorPerVertex` says (§11.4.7 to §11.4.15, §32.4.5, §32.4.6). Without a `Normal` and with `normalPerVertex` TRUE, each corner's generated normal is the normalized sum of the unit face normals of the triangles that use its coordinate: within one fan or strip for TriangleFanSet and TriangleStripSet, across the whole node for the indexed sets. TriangleSet and QuadSet use each coordinate once, so their normals stay flat. With an authored `Normal` and `normalPerVertex` FALSE, a fan or strip takes one normal (EXT-002)
 - X3D 4.1 `Tangent` on composed geometry: `MeshData::tangents` (xyz plus the bitangent sign in `w`, parallel to `positions`, `hasTangents`). Tangent values take the order and count of `Normal` values (§11.4.13), so they are picked with `normalIndex` and `normalPerVertex`. If any corner has no tangent, the stream is dropped. Tangents are never generated, and they are not changed by `ccw` or `creaseAngle`
 - Analytic primitives (T4): `Box`, `Sphere`, `Cone`, `Cylinder` — parametric tessellation driven by `MeshBuildOptions` density knobs
 - Extrusion: SCP-frame sweep with `beginCap`/`endCap`, implicit TC3 texcoords. Caps use the IndexedFaceSet ear clipper when `convex=FALSE`. `ccw=FALSE` keeps the vertex order and reverses the generated normals, as for the other generated geometry (`MeshData::ccw` says which winding is front). Underdetermined (2-distinct-point / straight) spines use the ADR-0031 local-axis rule (Z = normalize(modelZ − (modelZ·Y)Y), fallback modelX; X = Y×Z) and <2 distinct spine points render nothing (§13.3.5.4.5); EXTRUSION-SCP
