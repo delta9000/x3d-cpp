@@ -53,6 +53,11 @@ any case differs.
   scenario. An instance can hold other nodes the model watches, such as the
   bodies and joints of a RigidBodyCollection. Case `i` of seed `s` is drawn from `Random("<Model>:<s>:<i>")`, so
   a seed names the same case on every machine.
+- Inputs are events sent to the node's fields, or runner actions (pointer,
+  button, key and viewer lines of `tools/scene_run.cpp`) made with
+  `act(tick, text)`. `{name}` in an action stands for the instance's DEF name.
+- A model with `solo = True` acts on the whole scene, so each of its cases runs
+  in a scene of its own, named `<Model>-<seed>-<i>`.
 - The clock is one of nine pairs of frame rate and start time. Start times
   include 0, 86400, 1e9 and 1.5e9, so a model sees both a scene-relative and a
   wall-clock time base. A run has 40 ticks. A model can set its own clocks
@@ -151,9 +156,9 @@ and the self-check reports it.
 
 - A model shares the runner with the scene suite, so the
   [runner's limits](scene-suite.md#limits) apply.
-- A model drives its node with `send` inputs. ROUTE fan-in, PROTO interfaces
-  and Script writes reach the node through other paths, which the scene suite
-  covers.
+- A model drives its node with input events and runner actions. ROUTE
+  fan-in, PROTO interfaces and Script writes reach the node through other
+  paths, which the scene suite covers.
 - Agreement shows the runtime matches the model on the generated cases. A
   model that misreads its clause in the same way as the runtime agrees with
   it; the hand-computed values in `tests/test_spec_models.py` and the scene

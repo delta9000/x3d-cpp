@@ -175,10 +175,22 @@ class Prediction:
 
 @dataclass(frozen=True)
 class Send:
+    """An input before a tick: an event posted to a field, or, with type ACT, a
+    raw runner action such as "pointer 0 0 10 0 0 -1" or "key-char a down"
+    (tools/scene_run.cpp). An action's text may name the instance as {name}."""
+
     tick: int
     field: str
     type: str
     value: object
+
+
+ACT = "act"
+
+
+def act(tick: int, text: str) -> Send:
+    """A runner action before `tick`; its field is the action's verb."""
+    return Send(tick, text.split()[0], ACT, text)
 
 
 @dataclass(frozen=True)
@@ -223,6 +235,9 @@ class Model:
     covers: tuple[str, ...] = ()    # fields whose behaviour the model decides
     ticks = 40                      # ticks per run
     clocks: list[tuple[int, float]] | None = None   # (fps, t0) pairs; None = CLOCKS
+    # True when the inputs act on the whole scene (pointer, viewer, keys), so
+    # that each case runs in a scene of its own.
+    solo = False
 
     def __init__(self, rng: random.Random, clock: Clock):
         self.clock = clock
@@ -268,8 +283,11 @@ def scenario_text(clock: Clock, cases: list[tuple[str, Model, list[Send]]]) -> s
     actions = []
     for name, _, sends in cases:
         for order, s in enumerate(sends):
-            actions.append((s.tick, order, f"at {xm.fmt64(s.tick / clock.fps)} send "
-                            f"{address(name, s.field)} {encode(s.type, s.value)}"))
+            if s.type == ACT:
+                what = str(s.value).replace("{name}", name)
+            else:
+                what = f"send {address(name, s.field)} {encode(s.type, s.value)}"
+            actions.append((s.tick, order, f"at {xm.fmt64(s.tick / clock.fps)} {what}"))
     lines += [text for _, _, text in sorted(actions, key=lambda a: (a[0], a[1]))]
     return "\n".join(lines) + "\n"
 
@@ -507,13 +525,11 @@ def selfcheck_seed(runner: str, model_cls: type[Model], seed: int, batch: int, w
     """Rules whose falsified predictions the run reported, and those it did not."""
     clock, models = build_cases(model_cls, seed, batch)
     cases = [(f"N{i}", m, m.sends) for i, m in enumerate(models)]
-    scene = scene_text([(n, m) for n, m, _ in cases])
-    result = run_runner(runner, scene, scenario_text(clock, cases), workdir,
-                        f"{model_cls.__name__}-self-{seed}")
+    results = run_scenes(runner, clock, cases, model_cls, workdir, f"{model_cls.__name__}-self-{seed}")
     caught: set[str] = set()
     tried: set[str] = set()
     for rule in model_cls.rules:
-        for name, model, sends in cases:
+        for (name, model, sends), result in zip(cases, results):
             prediction = model.predict(sends)
             if not break_rule(model, prediction, rule):
                 continue
@@ -591,16 +607,27 @@ def shrink(runner: str, model: Model, rule: str, workdir: Path) -> tuple[list[Se
     return sends, mismatches, scene, scenario
 
 
+def run_scenes(runner: str, clock: Clock, cases: list[tuple[str, Model, list[Send]]],
+               model_cls: type[Model], workdir: Path, stem: str) -> list[dict]:
+    """The runner's result for each case: one scene for the seed, or, for a solo
+    model, one scene per case named <stem>-<index>."""
+    if not model_cls.solo:
+        scene = scene_text([(n, m) for n, m, _ in cases])
+        result = run_runner(runner, scene, scenario_text(clock, cases), workdir, stem)
+        return [result] * len(cases)
+    return [run_runner(runner, scene_text([(n, m)]), scenario_text(clock, [(n, m, s)]),
+                       workdir, f"{stem}-{i}")
+            for i, (n, m, s) in enumerate(cases)]
+
+
 def run_seed(runner: str, model_cls: type[Model], seed: int, batch: int, workdir: Path
              ) -> tuple[list[CaseResult], collections.Counter]:
     clock, models = build_cases(model_cls, seed, batch)
     cases = [(f"N{i}", m, m.sends) for i, m in enumerate(models)]
-    scene = scene_text([(n, m) for n, m, _ in cases])
-    scenario = scenario_text(clock, cases)
-    result = run_runner(runner, scene, scenario, workdir, f"{model_cls.__name__}-{seed}")
+    scenes = run_scenes(runner, clock, cases, model_cls, workdir, f"{model_cls.__name__}-{seed}")
     results: list[CaseResult] = []
     hits: collections.Counter = collections.Counter()
-    for i, (name, model, sends) in enumerate(cases):
+    for i, ((name, model, sends), result) in enumerate(zip(cases, scenes)):
         seen = observe(result, name, set(model.outputs) | set(model.stored))
         mismatches, case_hits = compare(model, model.predict(sends), seen, clock.ticks)
         hits.update(case_hits)
