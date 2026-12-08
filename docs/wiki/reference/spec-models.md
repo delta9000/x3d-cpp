@@ -104,7 +104,7 @@ A prediction for an output field in a tick takes one of four forms.
 |---|---|
 | `must` | An event with one of the allowed values |
 | `never` | No event |
-| `may` | An event with an allowed value, or none |
+| `may` | An event with an allowed value, or none. A sent event is checked under the rule; one with another value differs as "expected X or no event" |
 | `open` | Not compared |
 
 An output field with no prediction in a tick must stay silent (§4.4.8.3, the
@@ -123,10 +123,10 @@ ok   TimeSensor: 31961 predictions checked (5232 under a stated reading), 45994 
 
 | Count | Is |
 |---|---|
-| Predictions checked | Events and values a `determined` or `reading` rule decided, each counted once |
+| Predictions checked | Events and values a `determined` or `reading` rule decided, each counted once, including `may` events that were sent |
 | Under a stated reading | Those that depend on a `reading` rule |
 | Silent ticks confirmed | Output fields that had to stay silent for a tick and did |
-| Left open | Predictions of presence `may` or `open` |
+| Left open | Predictions of presence `open`, and `may` events that were not sent |
 | Cases differ | Instances with at least one difference |
 
 For each differing rule the run isolates the first failing instance, deletes
@@ -134,9 +134,10 @@ input events while the same rule still differs, and prints what remains. A rule
 of kind `determined` or `reading` that no generated case reached is listed as
 `never reached`.
 
-The self-check changes each rule's predicted values, and demands an event where
-a rule forbids one. A rule whose falsified predictions still pass cannot fail,
-and the self-check reports it.
+The self-check changes each rule's predicted values, `may` events included, and
+demands an event where a rule forbids one. A rule whose falsified predictions
+still pass cannot fail, and the self-check reports it. A rule that only allows
+events (`may`) is reported as unable to fail when no generated case sent one.
 
 ## Pixel models
 

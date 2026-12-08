@@ -249,10 +249,15 @@ class Probe(fw.Model):
     rules = {"echo": fw.Rule("4.4.8.3", "The value sent is the value received."),
              "quiet": fw.Rule("4.4.8.3", "FALSE sends nothing."),
              "keep": fw.Rule("4.4.2.2", "The field keeps its value."),
-             "either": fw.Rule("4.4.8.3", "The clause allows an event or none.", "open")}
+             "maybe": fw.Rule("4.4.8.3", "The clause allows an event or none; one sent "
+                              "carries the value."),
+             "either": fw.Rule("4.4.8.3", "The clause leaves the events open.", "open")}
 
     def configure(self, rng) -> None:
         pass
+
+    def predict(self, sends) -> fw.Prediction:
+        return probe_prediction()
 
 
 def probe_prediction() -> fw.Prediction:
@@ -260,7 +265,7 @@ def probe_prediction() -> fw.Prediction:
     p.initial["kept"] = (fw.exact(3), "keep")
     p.emit(0, "out", fw.exact(1.5), "echo")
     p.emit(1, "out", fw.ANY, "quiet", fw.NEVER)
-    p.emit(2, "out", fw.exact(2.0), "either", fw.MAY)
+    p.emit(2, "out", fw.exact(2.0), "maybe", fw.MAY)
     p.emit(3, "out", fw.ANY, "either", fw.OPEN)
     p.store(1, "kept", fw.exact(4), "keep")
     return p
@@ -278,8 +283,16 @@ def check(observed: fw.Observed):
 def test_agreement_counts_one_observation_per_rule_decision() -> None:
     mismatches, hits = check(seen({0: ["1.5"]}))
     assert mismatches == []
-    # echo once; quiet once; keep twice (initial + stored); the open rule twice; tick 4 silent.
-    assert dict(hits) == {"echo": 1, "quiet": 1, "keep": 2, "open:either": 2, fw.SILENT: 1}
+    # echo once; quiet once; keep twice (initial + stored); the absent optional event and the
+    # open tick once each; tick 4 silent.
+    assert dict(hits) == {"echo": 1, "quiet": 1, "keep": 2, "open:maybe": 1, "open:either": 1,
+                          fw.SILENT: 1}
+
+
+def test_an_optional_event_that_is_sent_is_checked_under_its_rule() -> None:
+    mismatches, hits = check(seen({0: ["1.5"], 2: ["2"]}))
+    assert mismatches == []
+    assert hits["maybe"] == 1 and "open:maybe" not in hits
 
 
 @pytest.mark.parametrize(
@@ -304,21 +317,42 @@ def test_open_and_optional_outcomes_are_never_differences() -> None:
     for events in ({0: ["1.5"], 2: ["2"]}, {0: ["1.5"], 3: ["7", "8", "9"]}):
         mismatches, _ = check(seen(events))
         assert mismatches == []
-    # An optional event still has to carry the allowed value when it is sent.
-    mismatches, _ = check(seen({0: ["1.5"], 2: ["2.5"]}))
-    assert [m.rule for m in mismatches] == [fw.SILENT]
+
+
+
+def test_an_optional_event_sent_with_another_value_differs_under_its_rule() -> None:
+    mismatches, hits = check(seen({0: ["1.5"], 2: ["2.5"]}))
+    assert [(m.rule, m.tick, m.expected, m.actual) for m in mismatches] == [
+        ("maybe", 2, "2 or no event", "2.5")]
+    assert hits["maybe"] == 1
 
 
 def test_falsifying_a_rule_makes_an_agreeing_run_differ() -> None:
     model = Probe(random.Random(0), CLOCK)
-    agreeing = seen({0: ["1.5"]})
-    for rule in ("echo", "quiet", "keep"):
+    agreeing = seen({0: ["1.5"], 2: ["2"]})
+    for rule in ("echo", "quiet", "keep", "maybe"):
         p = probe_prediction()
         assert fw.break_rule(model, p, rule) > 0
         mismatches, _ = fw.compare(model, p, agreeing, 5)
         assert mismatches and all(m.rule == rule for m in mismatches), rule
     p = probe_prediction()
     assert fw.break_rule(model, p, "either") == 0, "an open rule decides nothing to falsify"
+
+
+def test_an_optional_event_no_case_sends_cannot_fail(monkeypatch) -> None:
+    """Falsifying a rule that only allows events changes nothing when none is sent."""
+    def run(_runner, _clock, cases, *_args):
+        events = {0: ["1.5"]}
+        return [{"initial": {f"{name}.kept": "3"},
+                 "ticks": [{"tick": k, "events": [(f"{name}.out", v) for v in events.get(k, [])],
+                            "changes": [(f"{name}.kept", "4")] if k == 1 else []}
+                           for k in range(CLOCK.ticks)]}
+                for name, _, _ in cases]
+
+    monkeypatch.setattr(fw, "run_scenes", run)
+    caught, missed, unsent = fw.selfcheck_seed("bin", Probe, 0, 2, Path("."))
+    assert {"echo", "quiet", "keep"} <= caught
+    assert "maybe" in missed and unsent == {"maybe"}
 
 
 @pytest.mark.parametrize("name", sorted(MODELS))

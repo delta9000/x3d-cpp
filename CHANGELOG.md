@@ -724,6 +724,12 @@ versioning is [SemVer](https://semver.org) with the 0.x caveats in
 
 ### Changed
 
+- **Spec models check the optional events a node sends.** A prediction of
+  presence `may` (an event or none) was left open even when the event came,
+  and an event with another value was reported only as an event with no
+  cause. A sent event is now checked under its rule, a wrong value differs
+  as "expected X or no event", the self-check falsifies `may` values, and a
+  rule that only allows events no case sent is reported as unable to fail.
 - **Disabling an active environmental sensor sends exitTime.** A
   ProximitySensor, VisibilitySensor or TransformSensor that receives
   `enabled` FALSE while active now sends `exitTime` with its `isActive` FALSE,
