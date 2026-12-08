@@ -53,7 +53,7 @@ In scenes counts the scenes that read or send the field. Notes name the errata a
 | `massDensityModel` | SFNode | inputOutput | `NULL` |  | 3.2 | — |  |
 | `metadata` | SFNode | inputOutput | `NULL` |  | 3.2 | — |  |
 | `orientation` | SFRotation | inputOutput | `0 0 1 0` |  | 3.2 | 1 |  |
-| `position` | SFVec3f | inputOutput | `0 0 0` |  | 3.2 | 10 |  |
+| `position` | SFVec3f | inputOutput | `0 0 0` |  | 3.2 | 11 |  |
 | `torques` | MFVec3f | inputOutput |  |  | 3.2 | — |  |
 | `useFiniteRotation` | SFBool | inputOutput | `false` |  | 3.2 | — | CONF-RBP-INERTIA (fixed, interpretation) |
 | `useGlobalGravity` | SFBool | inputOutput | `true` |  | 3.2 | 1 |  |

@@ -299,3 +299,4 @@ nav:
           - "ADR-0106: The unbound viewer stands at the Viewpoint default pose": explanation/decisions/0106-unbound-viewer-default-pose.md
           - "ADR-0107: directOutput writes are input events": explanation/decisions/0107-directoutput-writes-are-input-events.md
           - "ADR-0108: Cube maps are fixed to the world axes": explanation/decisions/0108-world-fixed-cube-maps.md
+          - "ADR-0109: Constraint force mixing on Jolt through a contact-spring patch and six-DOF joints": explanation/decisions/0109-constraint-force-mixing-on-jolt.md

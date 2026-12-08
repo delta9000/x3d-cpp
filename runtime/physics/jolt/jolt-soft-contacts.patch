@@ -1,0 +1,162 @@
+diff --git a/Jolt/Physics/Collision/ContactListener.h b/Jolt/Physics/Collision/ContactListener.h
+index 07dacf3..5197458 100644
+--- a/Jolt/Physics/Collision/ContactListener.h
++++ b/Jolt/Physics/Collision/ContactListener.h
+@@ -6,6 +6,7 @@
+ 
+ #include <Jolt/Physics/Collision/Shape/SubShapeIDPair.h>
+ #include <Jolt/Core/StaticArray.h>
++#include <Jolt/Physics/Constraints/SpringSettings.h>
+ 
+ JPH_NAMESPACE_BEGIN
+ 
+@@ -49,6 +50,8 @@ public:
+ 	bool					mIsSensor;							///< If the contact should be treated as a sensor vs body contact (no collision response)
+ 	Vec3					mRelativeLinearSurfaceVelocity = Vec3::sZero(); ///< Relative linear surface velocity between the bodies (world space surface velocity of body 2 - world space surface velocity of body 1), can be used to create a conveyor belt effect
+ 	Vec3					mRelativeAngularSurfaceVelocity = Vec3::sZero(); ///< Relative angular surface velocity between the bodies (world space angular surface velocity of body 2 - world space angular surface velocity of body 1). Note that this angular velocity is relative to the center of mass of body 1, so if you want it relative to body 2's center of mass you need to add body 2 angular velocity x (body 1 world space center of mass - body 2 world space center of mass) to mRelativeLinearSurfaceVelocity.
++	SpringSettings			mNormalSpringSettings;				///< When this spring has stiffness (SpringSettings::HasStiffness) the contact is soft: the non-penetration constraint resolves penetration beyond PhysicsSettings::mPenetrationSlop with this spring in the velocity solver, and the position solver leaves it alone. The default is a hard contact.
++	float					mNormalSpringMaxPenetration = FLT_MAX;	///< Most penetration beyond the slop that the soft contact's spring acts on (m). This caps the speed at which the spring separates the bodies, and with it the load the contact can hold.
+ };
+ 
+ /// Return value for the OnContactValidate callback. Determines if the contact is being processed or not.
+diff --git a/Jolt/Physics/Constraints/ConstraintPart/AxisConstraintPart.h b/Jolt/Physics/Constraints/ConstraintPart/AxisConstraintPart.h
+index a41ee3a..e4e9627 100644
+--- a/Jolt/Physics/Constraints/ConstraintPart/AxisConstraintPart.h
++++ b/Jolt/Physics/Constraints/ConstraintPart/AxisConstraintPart.h
+@@ -239,6 +239,20 @@ public:
+ 		JPH_DET_LOG("TemplatedCalculateConstraintProperties: invM1: " << inInvMass1 << " invI1: " << inInvI1 << " r1PlusU: " << inR1PlusU << " invM2: " << inInvMass2 << " invI2: " << inInvI2 << " r2: " << inR2 << " bias: " << inBias << " r1PlusUxAxis: " << mR1PlusUxAxis << " r2xAxis: " << mR2xAxis << " invI1_R1PlusUxAxis: " << mInvI1_R1PlusUxAxis << " invI2_R2xAxis: " << mInvI2_R2xAxis << " effectiveMass: " << mEffectiveMass << " totalLambda: " << mTotalLambda);
+ 	}
+ 
++	/// Templated form of CalculateConstraintPropertiesWithSettings with the motion types baked in
++	template <EMotionType Type1, EMotionType Type2>
++	JPH_INLINE void				TemplatedCalculateConstraintPropertiesWithSettings(float inDeltaTime, float inInvMass1, Mat44Arg inInvI1, Vec3Arg inR1PlusU, float inInvMass2, Mat44Arg inInvI2, Vec3Arg inR2, Vec3Arg inWorldSpaceAxis, float inBias, float inC, const SpringSettings &inSpringSettings)
++	{
++		float inv_effective_mass = TemplatedCalculateInverseEffectiveMass<Type1, Type2>(inInvMass1, inInvI1, inR1PlusU, inInvMass2, inInvI2, inR2, inWorldSpaceAxis);
++
++		if (inv_effective_mass == 0.0f)
++			Deactivate();
++		else if (inSpringSettings.mMode == ESpringMode::FrequencyAndDamping)
++			mSpringPart.CalculateSpringPropertiesWithFrequencyAndDamping(inDeltaTime, inv_effective_mass, inBias, inC, inSpringSettings.mFrequency, inSpringSettings.mDamping, mEffectiveMass);
++		else
++			mSpringPart.CalculateSpringPropertiesWithStiffnessAndDamping(inDeltaTime, inv_effective_mass, inBias, inC, inSpringSettings.mStiffness, inSpringSettings.mDamping, mEffectiveMass);
++	}
++
+ 	/// Calculate properties used during the functions below
+ 	/// @param inBody1 The first body that this constraint is attached to
+ 	/// @param inBody2 The second body that this constraint is attached to
+diff --git a/Jolt/Physics/Constraints/ContactConstraintManager.cpp b/Jolt/Physics/Constraints/ContactConstraintManager.cpp
+index 7de3a44..d30081d 100644
+--- a/Jolt/Physics/Constraints/ContactConstraintManager.cpp
++++ b/Jolt/Physics/Constraints/ContactConstraintManager.cpp
+@@ -46,11 +46,13 @@ void ContactConstraintManager::WorldContactPoint::CalculateNonPenetrationConstra
+ }
+ 
+ template <EMotionType Type1, EMotionType Type2>
+-JPH_INLINE void ContactConstraintManager::WorldContactPoint::TemplatedCalculateFrictionAndNonPenetrationConstraintProperties(float inDeltaTime, float inGravityDeltaTimeDotNormal, const Body &inBody1, const Body &inBody2, float inInvM1, float inInvM2, Mat44Arg inInvI1, Mat44Arg inInvI2, RVec3Arg inWorldSpacePosition1, RVec3Arg inWorldSpacePosition2, Vec3Arg inWorldSpaceNormal, Vec3Arg inWorldSpaceTangent1, Vec3Arg inWorldSpaceTangent2, const ContactSettings &inSettings, float inMinVelocityForRestitution)
++JPH_INLINE void ContactConstraintManager::WorldContactPoint::TemplatedCalculateFrictionAndNonPenetrationConstraintProperties(float inDeltaTime, float inGravityDeltaTimeDotNormal, const Body &inBody1, const Body &inBody2, float inInvM1, float inInvM2, Mat44Arg inInvI1, Mat44Arg inInvI2, RVec3Arg inWorldSpacePosition1, RVec3Arg inWorldSpacePosition2, Vec3Arg inWorldSpaceNormal, Vec3Arg inWorldSpaceTangent1, Vec3Arg inWorldSpaceTangent2, const ContactSettings &inSettings, const PhysicsSettings &inPhysicsSettings)
+ {
++	float min_velocity_for_restitution = inPhysicsSettings.mMinVelocityForRestitution;
++
+ 	JPH_DET_LOG("TemplatedCalculateFrictionAndNonPenetrationConstraintProperties: p1: " << inWorldSpacePosition1 << " p2: " << inWorldSpacePosition2
+ 		<< " normal: " << inWorldSpaceNormal << " tangent1: " << inWorldSpaceTangent1 << " tangent2: " << inWorldSpaceTangent2
+-		<< " restitution: " << inSettings.mCombinedRestitution << " friction: " << inSettings.mCombinedFriction << " minv: " << inMinVelocityForRestitution
++		<< " restitution: " << inSettings.mCombinedRestitution << " friction: " << inSettings.mCombinedFriction << " minv: " << min_velocity_for_restitution
+ 		<< " surface_vel: " << inSettings.mRelativeLinearSurfaceVelocity << " surface_ang: " << inSettings.mRelativeAngularSurfaceVelocity);
+ 
+ 	// Calculate collision points relative to body
+@@ -104,7 +106,7 @@ JPH_INLINE void ContactConstraintManager::WorldContactPoint::TemplatedCalculateF
+ 
+ 	// Determine if the velocity is big enough for restitution
+ 	float normal_velocity_bias;
+-	if (inSettings.mCombinedRestitution > 0.0f && normal_velocity < -inMinVelocityForRestitution)
++	if (inSettings.mCombinedRestitution > 0.0f && normal_velocity < -min_velocity_for_restitution)
+ 	{
+ 		// We have a velocity that is big enough for restitution. This is where speculative contacts don't work
+ 		// great as we have to decide now if we're going to apply the restitution or not. If the relative
+@@ -126,7 +128,14 @@ JPH_INLINE void ContactConstraintManager::WorldContactPoint::TemplatedCalculateF
+ 		normal_velocity_bias = speculative_contact_velocity_bias;
+ 	}
+ 
+-	mNonPenetrationConstraint.TemplatedCalculateConstraintProperties<Type1, Type2>(inInvM1, inInvI1, r1, inInvM2, inInvI2, r2, inWorldSpaceNormal, normal_velocity_bias);
++	if (inSettings.mNormalSpringSettings.HasStiffness())
++	{
++		// Soft contact: the spring resolves the penetration beyond the slop in the velocity solver
++		float spring_c = min(0.0f, max(inPhysicsSettings.mPenetrationSlop - penetration, -inSettings.mNormalSpringMaxPenetration));
++		mNonPenetrationConstraint.TemplatedCalculateConstraintPropertiesWithSettings<Type1, Type2>(inDeltaTime, inInvM1, inInvI1, r1, inInvM2, inInvI2, r2, inWorldSpaceNormal, normal_velocity_bias, spring_c, inSettings.mNormalSpringSettings);
++	}
++	else
++		mNonPenetrationConstraint.TemplatedCalculateConstraintProperties<Type1, Type2>(inInvM1, inInvI1, r1, inInvM2, inInvI2, r2, inWorldSpaceNormal, normal_velocity_bias);
+ 
+ 	// Calculate friction part
+ 	if (inSettings.mCombinedFriction > 0.0f)
+@@ -741,12 +750,11 @@ JPH_INLINE void ContactConstraintManager::TemplatedCalculateFrictionAndNonPenetr
+ 	float gravity_dt_dot_normal = inGravityDeltaTime.Dot(ws_normal);
+ 
+ 	// Setup velocity constraint properties
+-	float min_velocity_for_restitution = mPhysicsSettings.mMinVelocityForRestitution;
+ 	for (WorldContactPoint &wcp : ioConstraint.mContactPoints)
+ 	{
+ 		RVec3 p1 = inTransformBody1 * Vec3::sLoadFloat3Unsafe(wcp.mContactPoint->mPosition1);
+ 		RVec3 p2 = inTransformBody2 * Vec3::sLoadFloat3Unsafe(wcp.mContactPoint->mPosition2);
+-		wcp.TemplatedCalculateFrictionAndNonPenetrationConstraintProperties<Type1, Type2>(inDeltaTime, gravity_dt_dot_normal, inBody1, inBody2, ioConstraint.mInvMass1, ioConstraint.mInvMass2, inv_i1, inv_i2, p1, p2, ws_normal, t1, t2, inSettings, min_velocity_for_restitution);
++		wcp.TemplatedCalculateFrictionAndNonPenetrationConstraintProperties<Type1, Type2>(inDeltaTime, gravity_dt_dot_normal, inBody1, inBody2, ioConstraint.mInvMass1, ioConstraint.mInvMass2, inv_i1, inv_i2, p1, p2, ws_normal, t1, t2, inSettings, mPhysicsSettings);
+ 	}
+ }
+ 
+@@ -956,6 +964,7 @@ void ContactConstraintManager::GetContactsFromCache(ContactAllocator &ioContactA
+ 			constraint.mInvInertiaScale1 = settings.mInvInertiaScale1;
+ 			constraint.mInvMass2 = body2->GetMotionPropertiesUnchecked() != nullptr? settings.mInvMassScale2 * body2->GetMotionPropertiesUnchecked()->GetInverseMassUnchecked() : 0.0f;
+ 			constraint.mInvInertiaScale2 = settings.mInvInertiaScale2;
++			constraint.mIsSoft = settings.mNormalSpringSettings.HasStiffness();
+ 			constraint.mContactPoints.resize(output_cm->mNumContactPoints);
+ 			for (uint32 i = 0; i < output_cm->mNumContactPoints; ++i)
+ 			{
+@@ -1138,6 +1147,7 @@ bool ContactConstraintManager::TemplatedAddContactConstraint(ContactAllocator &i
+ 		constraint.mInvInertiaScale1 = settings.mInvInertiaScale1;
+ 		constraint.mInvMass2 = inBody2.GetMotionPropertiesUnchecked() != nullptr? settings.mInvMassScale2 * inBody2.GetMotionPropertiesUnchecked()->GetInverseMassUnchecked() : 0.0f;
+ 		constraint.mInvInertiaScale2 = settings.mInvInertiaScale2;
++		constraint.mIsSoft = settings.mNormalSpringSettings.HasStiffness();
+ 
+ 		JPH_DET_LOG("TemplatedAddContactConstraint: id1: " << constraint.mBody1->GetID() << " id2: " << constraint.mBody2->GetID() << " key: " << constraint.mSortKey);
+ 
+@@ -1222,7 +1232,7 @@ bool ContactConstraintManager::TemplatedAddContactConstraint(ContactAllocator &i
+ 			wcp.mContactPoint = &cp;
+ 
+ 			// Setup velocity constraint
+-			wcp.TemplatedCalculateFrictionAndNonPenetrationConstraintProperties<Type1, Type2>(delta_time, gravity_dt_dot_normal, inBody1, inBody2, inv_m1, inv_m2, inv_i1, inv_i2, p1_ws, p2_ws, inManifold.mWorldSpaceNormal, t1, t2, settings, mPhysicsSettings.mMinVelocityForRestitution);
++			wcp.TemplatedCalculateFrictionAndNonPenetrationConstraintProperties<Type1, Type2>(delta_time, gravity_dt_dot_normal, inBody1, inBody2, inv_m1, inv_m2, inv_i1, inv_i2, p1_ws, p2_ws, inManifold.mWorldSpaceNormal, t1, t2, settings, mPhysicsSettings);
+ 		}
+ 
+ 	#ifdef JPH_DEBUG_RENDERER
+@@ -1728,6 +1738,10 @@ bool ContactConstraintManager::SolvePositionConstraints(const uint32 *inConstrai
+ 	{
+ 		ContactConstraint &constraint = mConstraints[*constraint_idx];
+ 
++		// A soft contact resolves its penetration with its spring in the velocity solver
++		if (constraint.mIsSoft)
++			continue;
++
+ 		// Fetch bodies
+ 		Body &body1 = *constraint.mBody1;
+ 		Body &body2 = *constraint.mBody2;
+diff --git a/Jolt/Physics/Constraints/ContactConstraintManager.h b/Jolt/Physics/Constraints/ContactConstraintManager.h
+index 0b5938b..fc65c57 100644
+--- a/Jolt/Physics/Constraints/ContactConstraintManager.h
++++ b/Jolt/Physics/Constraints/ContactConstraintManager.h
+@@ -427,7 +427,7 @@ private:
+ 		void					CalculateNonPenetrationConstraintProperties(const Body &inBody1, float inInvMass1, float inInvInertiaScale1, const Body &inBody2, float inInvMass2, float inInvInertiaScale2, RVec3Arg inWorldSpacePosition1, RVec3Arg inWorldSpacePosition2, Vec3Arg inWorldSpaceNormal);
+ 
+ 		template <EMotionType Type1, EMotionType Type2>
+-		JPH_INLINE void			TemplatedCalculateFrictionAndNonPenetrationConstraintProperties(float inDeltaTime, float inGravityDeltaTimeDotNormal, const Body &inBody1, const Body &inBody2, float inInvM1, float inInvM2, Mat44Arg inInvI1, Mat44Arg inInvI2, RVec3Arg inWorldSpacePosition1, RVec3Arg inWorldSpacePosition2, Vec3Arg inWorldSpaceNormal, Vec3Arg inWorldSpaceTangent1, Vec3Arg inWorldSpaceTangent2, const ContactSettings &inSettings, float inMinVelocityForRestitution);
++		JPH_INLINE void			TemplatedCalculateFrictionAndNonPenetrationConstraintProperties(float inDeltaTime, float inGravityDeltaTimeDotNormal, const Body &inBody1, const Body &inBody2, float inInvM1, float inInvM2, Mat44Arg inInvI1, Mat44Arg inInvI2, RVec3Arg inWorldSpacePosition1, RVec3Arg inWorldSpacePosition2, Vec3Arg inWorldSpaceNormal, Vec3Arg inWorldSpaceTangent1, Vec3Arg inWorldSpaceTangent2, const ContactSettings &inSettings, const PhysicsSettings &inPhysicsSettings);
+ 
+ 		/// The constraint parts
+ 		AxisConstraintPart		mNonPenetrationConstraint;
+@@ -472,6 +472,7 @@ private:
+ 		float					mInvInertiaScale1;
+ 		float					mInvMass2;
+ 		float					mInvInertiaScale2;
++		bool					mIsSoft;							///< ContactSettings::mNormalSpringSettings has stiffness: the position solver skips this constraint
+ 		WorldContactPoints		mContactPoints;
+ 	};
+ 

@@ -378,3 +378,37 @@ TEST_CASE("joint outputs follow forceOutput and the body poses") {
     CHECK(motor->getMotor3Angle() == 0.0f); // axis 3 not enabled
   }
 }
+
+TEST_CASE("the collection's constantForceMix and errorCorrection reach every joint") {
+  // §37.4.11: constantForceMix softens every constraint, joints and their
+  // stops included; DoubleAxisHingeJoint keeps its own stop1ConstantForceMix.
+  Rig r;
+  r.collection->setConstantForceMix(0.25f);
+  r.collection->setErrorCorrection(0.5f);
+  auto hinge = std::make_shared<SingleAxisHingeJoint>();
+  auto slider = std::make_shared<SliderJoint>();
+  auto dah = std::make_shared<DoubleAxisHingeJoint>();
+  dah->setStop1ConstantForceMix(0.003f);
+  for (auto j : std::vector<std::shared_ptr<X3DRigidJointNode>>{hinge, slider, dah}) {
+    j->setBody1(r.b1);
+    j->setBody2(r.b2);
+  }
+  r.attach(MFNode{hinge, slider, dah});
+  REQUIRE(r.backend->added.size() == 3);
+  for (const ConstraintDesc &d : r.backend->added) {
+    CHECK(d.constantForceMix == 0.25f);
+    CHECK(d.errorCorrection == 0.5f);
+  }
+  CHECK(r.backend->added[0].stopConstantForceMix == 0.25f);
+  CHECK(r.backend->added[1].stopConstantForceMix == 0.25f);
+  CHECK(r.backend->added[2].stopConstantForceMix == 0.003f);
+
+  // A run-time write updates the constraints in place, before the next step.
+  r.collection->setConstantForceMix(0.0f);
+  r.step();
+  REQUIRE(r.backend->updated.size() == 3);
+  CHECK(r.backend->replaced.empty());
+  CHECK(r.backend->updated[0].second.constantForceMix == 0.0f);
+  CHECK(r.backend->updated[0].second.stopConstantForceMix == 0.0f);
+  CHECK(r.backend->updated[2].second.stopConstantForceMix == 0.003f);
+}
