@@ -45,3 +45,25 @@ def all_pixel_models() -> dict[str, type[PixelModel]]:
 def all_geometry_models() -> dict[str, type[MeshModel]]:
     """Geometry models: checked against the meshes a runner dumps."""
     return {cls.__name__: cls for module in GEOMETRY_MODULES for cls in module.MODELS}
+
+
+def field_coverage() -> dict[str, dict[str, list[str]]]:
+    """Node type -> field or event name -> the models whose `covers` names it.
+
+    A name is spelled as the model spells it (set_fraction, value_changed); a
+    behaviour model's "Sub.field" belongs to the node type its `parts` gives.
+    """
+    out: dict[str, dict[str, list[str]]] = {}
+    for name, cls in all_models().items():
+        for fname in cls.covers:
+            sub, _, bare = fname.rpartition(".")
+            node = cls.parts[sub] if sub else (cls.root or cls.node)
+            out.setdefault(node, {}).setdefault(bare, []).append(name)
+    for name, cls in all_pixel_models().items():
+        for node, fields in cls.covers.items():
+            for fname in fields:
+                out.setdefault(node, {}).setdefault(fname, []).append(name)
+    for name, cls in all_geometry_models().items():
+        for fname in cls.covers:
+            out.setdefault(cls.node, {}).setdefault(fname, []).append(name)
+    return out

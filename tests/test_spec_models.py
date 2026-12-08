@@ -600,6 +600,18 @@ def test_rays_pick_the_nearest_box_20_2_3() -> None:
     assert not pointing.pick(sensed, [], (5.0, 1.0, 0.0), (-1.0, 0.0, 0.0)).robust
 
 
+def test_field_coverage_names_each_models_node_and_fields() -> None:
+    from tests import spec_models
+    covered = spec_models.field_coverage()
+    assert covered["IntegerTrigger"]["set_boolean"] == ["IntegerTrigger"]
+    assert covered["PointLight"]["attenuation"] == ["LitFace"]
+    for name, cls in MODELS.items():
+        for fname in cls.covers:
+            sub, _, bare = fname.rpartition(".")
+            node = cls.parts[sub] if sub else (cls.root or cls.node)
+            assert name in covered[node][bare], (name, fname)
+
+
 # ------------------------------------------------- a runner without a backend
 
 
