@@ -212,10 +212,10 @@ TEST_CASE("Interactive: PlaneSensor drags, clamps per axis and keeps its offset"
 }
 
 TEST_CASE("Interactive: PlaneSensor axisRotation rotates the drag plane") {
-  // A 90 degree turn about Z maps the sensor's X axis to world Y, so the
-  // [0, 1] x clamp limits vertical motion. Outputs are in the local sensor
-  // coordinate system that axisRotation creates (§20.4.2), so the clamped
-  // vertical drag is translation x and the leftward drag is -y.
+  // A 90 degree turn about Z maps the tracking X axis to world Y, so the
+  // [0, 1] x clamp limits vertical motion. Outputs come back in the sensor's
+  // own coordinate system (§20.4.2), so the clamped vertical drag is
+  // translation y and the free horizontal drag is x.
   Host host(R"(<Viewpoint position='0 0 20'/>
 <Group><PlaneSensor DEF='P' axisRotation='0 0 1 1.5707963' minPosition='0 0'
   maxPosition='1 -1'/><Shape><Box/></Shape></Group>)");
@@ -223,7 +223,8 @@ TEST_CASE("Interactive: PlaneSensor axisRotation rotates the drag plane") {
   host.button(true);
   host.aim({0.5f, 3, 10});
   const auto t = host.get<SFVec3f>("P", "translation_changed");
-  CHECK(near(t, {1, -0.5f, 0}));
+  CHECK(near(t, {0.5f, 1, 0}));
+  CHECK(near(host.get<SFVec3f>("P", "trackPoint_changed"), {0.5f, 3, 1}));
   host.button(false);
 }
 
@@ -252,7 +253,8 @@ TEST_CASE("Interactive: CylinderSensor rotates about Y and clamps its angle") {
 
 TEST_CASE("Interactive: CylinderSensor uses the disk for bearings near its axis") {
   // Looking down the Y axis: the activation bearing is within diskAngle, so the
-  // drag rotates on the Y=0 disk. Moving from +Z toward +X is positive about +Y.
+  // drag rotates on the disk through the press point (the cap at y=1). Moving
+  // from +Z toward +X is positive about +Y.
   Host host(R"(<Viewpoint position='0 20 0' orientation='1 0 0 -1.5707963'/>
 <Group><CylinderSensor DEF='C'/><Shape><Cylinder radius='2' height='2'/></Shape></Group>)");
   host.aim({0, 10, 1}, {0, -1, 0});
@@ -261,6 +263,7 @@ TEST_CASE("Interactive: CylinderSensor uses the disk for bearings near its axis"
   host.aim({1, 10, 0}, {0, -1, 0});
   const auto r = host.get<SFRotation>("C", "rotation_changed");
   CHECK(near(rotate(r, {0, 0, 1}), {1, 0, 0}, 0.01f));
+  CHECK(near(host.get<SFVec3f>("C", "trackPoint_changed"), {1, 1, 0}));
   host.button(false);
 }
 

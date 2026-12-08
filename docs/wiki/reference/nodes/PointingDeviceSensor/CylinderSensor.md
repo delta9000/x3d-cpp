@@ -22,7 +22,7 @@ CylinderSensor converts pointer motion (for example, a mouse or wand) into rotat
 | Support | ✓ No open finding |
 | Extraction | Not a geometry node |
 | Behaviour | ✓ Wired, covered by scenes, no open finding |
-| Scenes | 2, touching 7 of 13 fields |
+| Scenes | 4, touching 7 of 13 fields |
 
 ## Fields
 
@@ -35,25 +35,27 @@ In scenes counts the scenes that read or send the field. Notes name the errata a
 | `description` | SFString | inputOutput |  |  | 3.0 | — |  |
 | `diskAngle` | SFFloat | inputOutput | `0.26179167` | [0, 1.5708] | 3.0 | — |  |
 | `enabled` | SFBool | inputOutput | `true` |  | 3.0 | — |  |
-| `isActive` | SFBool | outputOnly |  |  | 3.0 | 1 |  |
+| `isActive` | SFBool | outputOnly |  |  | 3.0 | 2 |  |
 | `isOver` | SFBool | outputOnly |  |  | 3.0 | 1 |  |
 | `maxAngle` | SFFloat | inputOutput | `-1` | (-6.2832, 6.2832) | 3.0 | 1 |  |
 | `metadata` | SFNode | inputOutput | `NULL` |  | 3.0 | — |  |
 | `minAngle` | SFFloat | inputOutput | `0` | (-6.2832, 6.2832) | 3.0 | 1 |  |
-| `offset` | SFFloat | inputOutput | `0` |  | 3.0 | 2 |  |
-| `rotation_changed` | SFRotation | outputOnly |  |  | 3.0 | 2 |  |
-| `trackPoint_changed` | SFVec3f | outputOnly |  |  | 3.0 | 1 |  |
+| `offset` | SFFloat | inputOutput | `0` |  | 3.0 | 4 |  |
+| `rotation_changed` | SFRotation | outputOnly |  |  | 3.0 | 4 | CS-AXIS-FRAME (fixed, interpretation); CS-DISK-PLANE (fixed, interpretation) |
+| `trackPoint_changed` | SFVec3f | outputOnly |  |  | 3.0 | 3 | CS-AXIS-FRAME (fixed, interpretation); CS-DISK-PLANE (fixed, interpretation) |
 
 ## Findings
 
 No open or deferred findings.
 
-??? note "Fixed and closed findings (16)"
+??? note "Fixed and closed findings (18)"
 
     - **AUD-PDS-1** [major/closed] (20.2.1): Pointing sensors tied for lowest do not activate together; only the first sibling sensor gets the event.
     - **AUD-PDS-2** [major/closed] (20.4.2): Disabling an active sensor deactivates it only on the next pointer update.
     - **AUD-PDS-3** [major/closed] (10.4.3, 20.2.3): Geometry in an unchosen Switch branch is still pickable and can occlude visible geometry.
-    - **DS-1** [major/fixed] (20.4.1): CylinderSensor disk mode tracks the Y=0 plane, not the activation-hit Y.
+    - **CS-AXIS-FRAME** [major/fixed · interpretation] (20.4.1; 20.4.2): A PlaneSensor or CylinderSensor with an axisRotation sends trackPoint\_changed, translation\_changed, rotation\_changed and offset in the sensor node's own coordinate system; axisRotation turns only the tracking surface and the clamp.
+    - **CS-DISK-PLANE** [major/fixed · interpretation] (20.4.1): CylinderSensor disk mode tracks the plane normal to the sensor axis through the press point, not the Y=0 plane.
+    - **DS-1** [major/closed] (20.4.1): CylinderSensor disk mode tracked the Y=0 plane, not the activation-hit Y; reversed by CS-DISK-PLANE.
     - **ENC-VRML97-WRITE** [major/fixed] (ISO/IEC 14772-1 §6 and Annex A): VRML97 export preserves representable scene data and reports omissions.
     - **IACC-1** [major/fixed] (20.4.1): CylinderSensor rotation\_changed turned the opposite way to the drag.
     - **POINTING-USE-OCCURRENCE-FRAME** [major/fixed] (20.2.1): A DEF/USE'd pointing sensor reported hitPoint\_changed and drag outputs in its first occurrence's frame when activated through another occurrence.
@@ -71,3 +73,5 @@ No open or deferred findings.
 
 - [`PointingDeviceSensor/angular-lock-and-ignored-limits`](https://github.com/delta9000/x3d-cpp/blob/main/tests/scenes/PointingDeviceSensor/angular-lock-and-ignored-limits.yaml)
 - [`PointingDeviceSensor/cylinder-sensor`](https://github.com/delta9000/x3d-cpp/blob/main/tests/scenes/PointingDeviceSensor/cylinder-sensor.yaml)
+- [`PointingDeviceSensor/disk-drag-starts-at-the-press-point`](https://github.com/delta9000/x3d-cpp/blob/main/tests/scenes/PointingDeviceSensor/disk-drag-starts-at-the-press-point.yaml)
+- [`PointingDeviceSensor/rotated-cylinder-sensor-turns-about-its-axis`](https://github.com/delta9000/x3d-cpp/blob/main/tests/scenes/PointingDeviceSensor/rotated-cylinder-sensor-turns-about-its-axis.yaml)

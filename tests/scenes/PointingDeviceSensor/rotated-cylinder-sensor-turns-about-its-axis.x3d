@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<X3D profile="Immersive" version="4.0">
+  <head>
+    <meta name="description" content="A CylinderSensor turned by axisRotation onto the X axis: rotation_changed turns about that axis in the sensor's own frame, so a Transform beside it spins with the wheel."/>
+  </head>
+  <Scene>
+    <Viewpoint position="0 0 10"/>
+    <Group>
+      <CylinderSensor DEF="Wheel" axisRotation="0 0 1 1.5707963"/>
+      <Transform rotation="0 0 1 1.5707963"><Shape><Cylinder radius="1" height="2"/></Shape></Transform>
+    </Group>
+    <Transform DEF="Spinner"/>
+    <ROUTE fromNode="Wheel" fromField="rotation_changed" toNode="Spinner" toField="set_rotation"/>
+  </Scene>
+</X3D>

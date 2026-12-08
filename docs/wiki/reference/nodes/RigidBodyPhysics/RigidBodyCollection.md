@@ -22,7 +22,7 @@ RigidBodyCollection represents a system of bodies that interact within a single 
 | Support | ✓ No open finding |
 | Extraction | Not a geometry node |
 | Behaviour | — Not an event-driven node |
-| Scenes | 4, touching 7 of 21 fields |
+| Scenes | 5, touching 7 of 21 fields |
 
 ## Fields
 
@@ -37,18 +37,18 @@ In scenes counts the scenes that read or send the field. Notes name the errata a
 | `bodies` | MFNode | inputOutput |  |  | 3.2 | 1 |  |
 | `collider` | SFNode | initializeOnly | `NULL` |  | 3.2 | — |  |
 | `constantForceMix` | SFFloat | inputOutput | `0.0001` |  | 3.2 | 1 | CONF-RBP-SOLVER (fixed) |
-| `contactSurfaceThickness` | SFFloat | inputOutput | `0` |  | 3.2 | 1 |  |
+| `contactSurfaceThickness` | SFFloat | inputOutput | `0` |  | 3.2 | 1 | CONF-RBP-RUNTIME-FIELDS (fixed) |
 | `disableAngularSpeed` | SFFloat | inputOutput | `0` |  | 3.2 | — |  |
 | `disableLinearSpeed` | SFFloat | inputOutput | `0` |  | 3.2 | — |  |
 | `disableTime` | SFTime | inputOutput | `0` | [0, ∞) | 3.2 | — |  |
 | `enabled` | SFBool | inputOutput | `true` |  | 3.2 | 1 | CONF-RBP-ENABLED-FRAME (fixed) |
-| `errorCorrection` | SFFloat | inputOutput | `0.8` |  | 3.2 | — |  |
-| `gravity` | SFVec3f | inputOutput | `0 -9.8 0` |  | 3.2 | 2 |  |
-| `iterations` | SFInt32 | inputOutput | `10` |  | 3.2 | 1 |  |
+| `errorCorrection` | SFFloat | inputOutput | `0.8` |  | 3.2 | — | CONF-RBP-RUNTIME-FIELDS (fixed) |
+| `gravity` | SFVec3f | inputOutput | `0 -9.8 0` |  | 3.2 | 3 | CONF-RBP-RUNTIME-FIELDS (fixed) |
+| `iterations` | SFInt32 | inputOutput | `10` |  | 3.2 | 1 | CONF-RBP-RUNTIME-FIELDS (fixed) |
 | `joints` | MFNode | inputOutput |  |  | 3.2 | — |  |
-| `maxCorrectionSpeed` | SFFloat | inputOutput | `-1` |  | 3.2 | — |  |
+| `maxCorrectionSpeed` | SFFloat | inputOutput | `-1` |  | 3.2 | — | CONF-RBP-RUNTIME-FIELDS (fixed) |
 | `metadata` | SFNode | inputOutput | `NULL` |  | 3.2 | — |  |
-| `preferAccuracy` | SFBool | inputOutput | `false` |  | 3.2 | 1 |  |
+| `preferAccuracy` | SFBool | inputOutput | `false` |  | 3.2 | 1 | CONF-RBP-RUNTIME-FIELDS (fixed) |
 | `set_contacts` | MFNode | inputOnly |  |  | 3.2 | — | RBP-SET-CONTACTS (fixed) |
 | `visible` | SFBool | inputOutput | `true` |  | 4.0 | — |  |
 
@@ -56,9 +56,10 @@ In scenes counts the scenes that read or send the field. Notes name the errata a
 
 No open or deferred findings.
 
-??? note "Fixed and closed findings (13)"
+??? note "Fixed and closed findings (14)"
 
     - **CONF-RBP-ENABLED-FRAME** [major/fixed] (37.4.11): RigidBodyCollection.enabled was read once at load: setting it FALSE did not stop the model, and a collection authored disabled never ran when enabled.
+    - **CONF-RBP-RUNTIME-FIELDS** [major/fixed] (37.4.10, 37.4.11): These inputOutput fields were read once when the collection was built: a body made fixed kept falling, a disabled body kept moving, a mass, inertia or geometry change was ignored, and a new gravity, solver setting or contact response never reached the engine. A body authored with enabled FALSE was left out, so a joint on it pinned its other body to the world. A shape rebuilt after the body moved took the collidables' written-back world placement as their offset.
     - **PROTO-EMPTY-OVERRIDE-WRITE** [major/fixed] (ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10): JSON and Classic writers retain explicit NULL and empty MFNode prototype overrides.
     - **PROTO-INSTANCE-IS-WRITE** [major/fixed] (ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8): All four writers retain IS mappings on nested prototype instances.
     - **RBP-COLLIDABLE-RENDER** [major/fixed] (37.3.1, 37.4.2, 37.4.3, 37.4.11): A collidable in the transformation hierarchy was drawn without its translation and rotation and did not follow its body; shapes under a RigidBodyCollection were drawn.
@@ -74,6 +75,7 @@ No open or deferred findings.
 
 ## Scenes
 
+- [`RigidBodyPhysics/body-fields-change-at-run-time`](https://github.com/delta9000/x3d-cpp/blob/main/tests/scenes/RigidBodyPhysics/body-fields-change-at-run-time.yaml)
 - [`RigidBodyPhysics/collection-enabled-each-frame`](https://github.com/delta9000/x3d-cpp/blob/main/tests/scenes/RigidBodyPhysics/collection-enabled-each-frame.yaml)
 - [`RigidBodyPhysics/constant-force-mix`](https://github.com/delta9000/x3d-cpp/blob/main/tests/scenes/RigidBodyPhysics/constant-force-mix.yaml)
 - [`RigidBodyPhysics/gravity-opt-out-is-per-body`](https://github.com/delta9000/x3d-cpp/blob/main/tests/scenes/RigidBodyPhysics/gravity-opt-out-is-per-body.yaml)

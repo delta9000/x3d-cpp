@@ -1,0 +1,16 @@
+{
+  "routes": {"bound": 1, "rejected": 0},
+  "ticks": [
+    {"t": 0.0, "changes": [], "delta": [1, 0, 0, 0, 0, 0]},
+    {"t": 0.1, "changes": [["Slider.isOver", "true"]], "delta": [0, 0, 0, 0, 0, 0]},
+    {"t": 0.2, "changes": [["Slider.isActive", "true"]], "delta": [0, 0, 0, 0, 0, 0]},
+    {"t": 0.3, "changes": [["Slider.isOver", "false"], ["Slider.trackPoint_changed", "0.3 1.2 0.5"], ["Slider.translation_changed", "7.152558e-08 1.2 0"], ["Thumb.translation", "7.152558e-08 1.2 0"]], "delta": [0, 0, 0, 0, 0, 0]},
+    {"t": 0.4, "changes": [["Slider.trackPoint_changed", "0 3 0.5"], ["Slider.translation_changed", "1.1920929e-07 2 0"], ["Thumb.translation", "1.1920929e-07 2 0"]], "delta": [0, 0, 0, 0, 0, 0]},
+    {"t": 0.5, "changes": [["Slider.isActive", "false"], ["Slider.offset", "1.1920929e-07 2 0"]], "delta": [0, 0, 0, 0, 0, 0]},
+    {"t": 0.6, "changes": [["Slider.isOver", "true"]], "delta": [0, 0, 0, 0, 0, 0]},
+    {"t": 0.7, "changes": [["Slider.isActive", "true"]], "delta": [0, 0, 0, 0, 0, 0]},
+    {"t": 0.8, "changes": [["Slider.trackPoint_changed", "0 -0.5 0.5"], ["Slider.translation_changed", "8.940697e-08 1.5 0"], ["Thumb.translation", "8.940697e-08 1.5 0"]], "delta": [0, 0, 0, 0, 0, 0]},
+    {"t": 0.9, "changes": [["Slider.isActive", "false"], ["Slider.offset", "8.940697e-08 1.5 0"]], "delta": [0, 0, 0, 0, 0, 0]}
+  ],
+  "feeds": []
+}

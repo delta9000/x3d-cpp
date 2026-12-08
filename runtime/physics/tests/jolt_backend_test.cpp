@@ -640,3 +640,95 @@ TEST_CASE("a slider stop softened by constantForceMix gives under load") {
   CHECK(hard < 0.01f);
   CHECK(soft - hard == doctest::Approx(odeSag(0.1f, 0.8f, kG)).epsilon(0.1));
 }
+
+TEST_CASE("setGravity changes a world's gravity from the next step") {
+  JoltBackend backend;
+  WorldHandle world = backend.createWorld(SFVec3f{0, -9.8f, 0});
+  BodyHandle ball = backend.addBody(world, ShapeDesc::sphere(0.5f), MassProperties{1.0f}, false,
+                                    SFVec3f{0, 10, 0}, kNoRot, kZero, kZero);
+  backend.setGravity(world, SFVec3f{2, 0, 0});
+  for (int i = 0; i < 60; ++i) backend.step(world, 1.0 / 60.0);
+  SFVec3f lin{0, 0, 0}, ang{0, 0, 0};
+  backend.getBodyVelocity(world, ball, lin, ang);
+  CHECK(lin.x == doctest::Approx(2.0f).epsilon(0.01));
+  CHECK(lin.y == doctest::Approx(0.0f));
+}
+
+TEST_CASE("rebuildBody makes a body fixed or free and changes its mass in place") {
+  JoltBackend backend;
+  WorldHandle world = backend.createWorld(SFVec3f{0, -9.8f, 0});
+  BodyHandle box = backend.addBody(world, ShapeDesc::box(SFVec3f{0.5f, 0.5f, 0.5f}),
+                                   MassProperties{1.0f}, false, SFVec3f{0, 10, 0}, kNoRot,
+                                   kZero, kZero);
+  for (int i = 0; i < 30; ++i) backend.step(world, 1.0 / 60.0);
+
+  // Made fixed: it stops where it is.
+  REQUIRE(backend.rebuildBody(world, box, ShapeDesc::box(SFVec3f{0.5f, 0.5f, 0.5f}),
+                              MassProperties{1.0f}, true));
+  const SFVec3f held = bodyPos(backend, world, box);
+  for (int i = 0; i < 30; ++i) backend.step(world, 1.0 / 60.0);
+  CHECK(bodyPos(backend, world, box).y == held.y);
+  SFVec3f lin{1, 1, 1}, ang{1, 1, 1};
+  backend.getBodyVelocity(world, box, lin, ang);
+  CHECK(lin.y == 0.0f);
+
+  // Made free with mass 4: it falls from rest and weighs 4.
+  MassProperties heavy{4.0f};
+  REQUIRE(backend.rebuildBody(world, box, ShapeDesc::box(SFVec3f{0.5f, 0.5f, 0.5f}), heavy,
+                              false));
+  BodyDynamics dyn;
+  REQUIRE(backend.getBodyDynamics(world, box, dyn));
+  CHECK(dyn.inverseMass == doctest::Approx(0.25f));
+  for (int i = 0; i < 60; ++i) backend.step(world, 1.0 / 60.0);
+  backend.getBodyVelocity(world, box, lin, ang);
+  CHECK(lin.y == doctest::Approx(-9.8f).epsilon(0.02));
+
+  // A centre-of-mass change keeps the body's origin where it is.
+  const SFVec3f before = bodyPos(backend, world, box);
+  MassProperties offset{4.0f};
+  offset.centerOfMass = SFVec3f{0.25f, 0, 0};
+  REQUIRE(backend.rebuildBody(world, box, ShapeDesc::box(SFVec3f{0.5f, 0.5f, 0.5f}), offset,
+                              false));
+  const SFVec3f after = bodyPos(backend, world, box);
+  CHECK(after.x == doctest::Approx(before.x));
+  CHECK(after.y == doctest::Approx(before.y));
+  REQUIRE(backend.getBodyDynamics(world, box, dyn));
+  CHECK(dyn.centerOfMass.x == doctest::Approx(before.x + 0.25f));
+}
+
+TEST_CASE("a body taken out of the simulation holds still and lets its joints go") {
+  JoltBackend backend;
+  WorldHandle world = backend.createWorld(SFVec3f{0, -9.8f, 0});
+  BodyHandle pivot = backend.addBody(world, ShapeDesc::sphere(0.1f), MassProperties{1.0f}, true,
+                                     kZero, kNoRot, kZero, kZero);
+  BodyHandle bob = backend.addBody(world, ShapeDesc::sphere(0.1f), MassProperties{1.0f}, false,
+                                   SFVec3f{1, 0, 0}, kNoRot, kZero, kZero);
+  BodyHandle loose = backend.addBody(world, ShapeDesc::sphere(0.1f), MassProperties{1.0f}, false,
+                                     SFVec3f{5, 0, 0}, kNoRot, kZero, kZero);
+  ConstraintDesc d;
+  d.kind = ConstraintDesc::Kind::Ball;
+  d.bodyA = pivot;
+  d.bodyB = bob;
+  d.anchor = kZero;
+  REQUIRE(backend.addConstraint(world, d) != kInvalidConstraintHandle);
+
+  // Out of the simulation: no gravity, force, velocity or pose change moves it.
+  backend.setBodyEnabled(world, loose, false);
+  backend.applyForce(world, loose, SFVec3f{0, 100, 0}, kZero);
+  backend.setBodyVelocity(world, loose, SFVec3f{0, 5, 0}, kZero);
+  backend.setBodyTransform(world, loose, SFVec3f{9, 9, 9}, kNoRot);
+  // The pivot out too: the joint holds nothing and the bob falls freely.
+  backend.setBodyEnabled(world, pivot, false);
+  for (int i = 0; i < 60; ++i) backend.step(world, 1.0 / 60.0);
+  CHECK(bodyPos(backend, world, loose).x == 5.0f);
+  CHECK(bodyPos(backend, world, loose).y == 0.0f);
+  const SFVec3f fell = bodyPos(backend, world, bob);
+  CHECK(fell.x == doctest::Approx(1.0f));
+  CHECK(fell.y == doctest::Approx(-4.9f).epsilon(0.05));
+
+  // Back in: the loose body falls from rest where it was.
+  backend.setBodyEnabled(world, loose, true);
+  for (int i = 0; i < 30; ++i) backend.step(world, 1.0 / 60.0);
+  CHECK(bodyPos(backend, world, loose).y < -0.5f);
+  CHECK(bodyPos(backend, world, loose).x == doctest::Approx(5.0f));
+}

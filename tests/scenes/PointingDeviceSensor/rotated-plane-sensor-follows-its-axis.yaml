@@ -1,0 +1,40 @@
+title: A rotated PlaneSensor reports in its own frame, so a Transform beside it follows the slider axis
+component: PointingDeviceSensor
+spec: ["§20.4.2 PlaneSensor", "§20.2.2 Drag sensors"]
+covers: [PlaneSensor]
+run: {fps: 10, duration: 1.1}
+inputs:
+  - {at: 0.1, pointer: {origin: [0, 0, 10], direction: [0, 0, -1]}}
+  - {at: 0.2, button: down}
+  - {at: 0.3, pointer: {origin: [0.3, 1.2, 10], direction: [0, 0, -1]}}
+  - {at: 0.4, pointer: {origin: [0, 3, 10], direction: [0, 0, -1]}}
+  - {at: 0.5, button: up}
+  - {at: 0.6, pointer: {origin: [0, 0, 10], direction: [0, 0, -1]}}
+  - {at: 0.7, button: down}
+  - {at: 0.8, pointer: {origin: [0, -0.5, 10], direction: [0, 0, -1]}}
+  - {at: 0.9, button: up}
+expect:
+  - field: Slider.trackPoint_changed
+    at: 0.3
+    equals: "0.3 1.2 0.5"
+    why: "§20.4.2: the bearing meets the tracking plane through the press point (the Box face, z = 0.5) at x = 0.3, y = 1.2; trackPoint_changed is that point in the sensor's own coordinate system (CS-AXIS-FRAME)"
+  - field: Slider.translation_changed
+    at: 0.3
+    equals: "0 1.2 0"
+    why: "§20.4.2: axisRotation turns the tracking X axis onto the sensor's Y. The move (0.3, 1.2) is 1.2 along tracking X (within [0, 2]) and -0.3 along tracking Y, which minPosition.y = maxPosition.y = 0 locks; turned back, the translation is 1.2 along Y (CS-AXIS-FRAME)"
+  - field: Thumb.translation
+    at: 0.3
+    equals: "0 1.2 0"
+    why: "§20.4.2: routed into a Transform beside the sensor, the translation moves it along the slider axis, world Y"
+  - field: Slider.translation_changed
+    at: 0.4
+    equals: "0 2 0"
+    why: "§20.4.2: a 3 unit move along the slider axis is clamped to maxPosition.x = 2 in the tracking frame, (0, 2, 0) in the sensor's frame"
+  - field: Slider.offset
+    at: 0.5
+    equals: "0 2 0"
+    why: "§20.2.2: autoOffset TRUE stores the last translation, in the frame translation_changed uses, as offset on release"
+  - field: Slider.translation_changed
+    at: 0.8
+    equals: "0 1.5 0"
+    why: "§20.4.2: the second drag adds offset (0, 2, 0), 2 along tracking X, to the move of -0.5 along it: 1.5, inside [0, 2], so (0, 1.5, 0)"

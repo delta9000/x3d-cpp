@@ -22,7 +22,7 @@ PlaneSensor converts pointing device motion into 2D translation parallel to the 
 | Support | ✓ No open finding |
 | Extraction | Not a geometry node |
 | Behaviour | ✓ Wired, covered by scenes, no open finding |
-| Scenes | 5, touching 6 of 12 fields |
+| Scenes | 6, touching 6 of 12 fields |
 
 ## Fields
 
@@ -39,19 +39,20 @@ In scenes counts the scenes that read or send the field. Notes name the errata a
 | `maxPosition` | SFVec2f | inputOutput | `-1 -1` |  | 3.0 | — |  |
 | `metadata` | SFNode | inputOutput | `NULL` |  | 3.0 | — |  |
 | `minPosition` | SFVec2f | inputOutput | `0 0` |  | 3.0 | — |  |
-| `offset` | SFVec3f | inputOutput | `0 0 0` |  | 3.0 | 4 |  |
-| `trackPoint_changed` | SFVec3f | outputOnly |  |  | 3.0 | 2 |  |
-| `translation_changed` | SFVec3f | outputOnly |  |  | 3.0 | 5 |  |
+| `offset` | SFVec3f | inputOutput | `0 0 0` |  | 3.0 | 5 | CS-AXIS-FRAME (fixed, interpretation) |
+| `trackPoint_changed` | SFVec3f | outputOnly |  |  | 3.0 | 3 | CS-AXIS-FRAME (fixed, interpretation) |
+| `translation_changed` | SFVec3f | outputOnly |  |  | 3.0 | 6 | CS-AXIS-FRAME (fixed, interpretation) |
 
 ## Findings
 
 No open or deferred findings.
 
-??? note "Fixed and closed findings (13)"
+??? note "Fixed and closed findings (14)"
 
     - **AUD-PDS-1** [major/closed] (20.2.1): Pointing sensors tied for lowest do not activate together; only the first sibling sensor gets the event.
     - **AUD-PDS-2** [major/closed] (20.4.2): Disabling an active sensor deactivates it only on the next pointer update.
     - **AUD-PDS-3** [major/closed] (10.4.3, 20.2.3): Geometry in an unchosen Switch branch is still pickable and can occlude visible geometry.
+    - **CS-AXIS-FRAME** [major/fixed · interpretation] (20.4.1; 20.4.2): A PlaneSensor or CylinderSensor with an axisRotation sends trackPoint\_changed, translation\_changed, rotation\_changed and offset in the sensor node's own coordinate system; axisRotation turns only the tracking surface and the clamp.
     - **POINTING-USE-OCCURRENCE-FRAME** [major/fixed] (20.2.1): A DEF/USE'd pointing sensor reported hitPoint\_changed and drag outputs in its first occurrence's frame when activated through another occurrence.
     - **PROTO-EMPTY-OVERRIDE-WRITE** [major/fixed] (ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10): JSON and Classic writers retain explicit NULL and empty MFNode prototype overrides.
     - **PROTO-INSTANCE-IS-WRITE** [major/fixed] (ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8): All four writers retain IS mappings on nested prototype instances.
@@ -69,4 +70,5 @@ No open or deferred findings.
 - [`PointingDeviceSensor/enable-during-held-press`](https://github.com/delta9000/x3d-cpp/blob/main/tests/scenes/PointingDeviceSensor/enable-during-held-press.yaml)
 - [`PointingDeviceSensor/equal-and-reversed-bounds`](https://github.com/delta9000/x3d-cpp/blob/main/tests/scenes/PointingDeviceSensor/equal-and-reversed-bounds.yaml)
 - [`PointingDeviceSensor/plane-sensor`](https://github.com/delta9000/x3d-cpp/blob/main/tests/scenes/PointingDeviceSensor/plane-sensor.yaml)
+- [`PointingDeviceSensor/rotated-plane-sensor-follows-its-axis`](https://github.com/delta9000/x3d-cpp/blob/main/tests/scenes/PointingDeviceSensor/rotated-plane-sensor-follows-its-axis.yaml)
 - [`PointingDeviceSensor/sensor-inside-the-transform-it-moves`](https://github.com/delta9000/x3d-cpp/blob/main/tests/scenes/PointingDeviceSensor/sensor-inside-the-transform-it-moves.yaml)

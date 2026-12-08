@@ -1,20 +1,24 @@
 // CylinderDrag.hpp — pure CylinderSensor drag math (ISO/IEC 19775-1:2023
 // §20.4.1 + drag-sensor common §20.2.2). No node/System coupling.
-// Model (all math in the sensor-local frame; M_sensor = M_local * R(axisRotation),
-// built by the caller and passed as `sensorFrame`; p0Local already in that frame):
+// Frames: the sensor's own frame is its parent group's (`localFrame`, built by
+// the caller); the tracking frame is that frame turned by axisRotation (A), so
+// its +Y is the sensor's axis. Inputs and outputs are in the sensor's own
+// frame; the surfaces and angles are measured in the tracking frame
+// (p_s = A^-1 * p):
 //   Mode (frozen at activation):
-//     theta0 = acos(|dot(normalize(bearingDirLocal), +Y)|)   (acute, [0,pi/2])
+//     theta0 = acute angle between the activation bearing and the axis
 //     theta0 <  diskAngle -> DISK; theta0 >= diskAngle -> CYLINDER.
-//   DISK: virtual surface = plane y = p0Local.y; intersect ray; angle about +Y
-//     from ref=normalize(p0Local.xz) to cur=normalize(Q.xz).
-//   CYLINDER: radius r = sqrt(p0Local.x^2 + p0Local.z^2); intersect the infinite
-//     cylinder x^2+z^2=r^2; same XZ angle measure.
+//   DISK: virtual surface = the plane normal to the axis through the press
+//     point (y = p0_s.y); angle about +Y from p0_s.xz to Q_s.xz.
+//   CYLINDER: radius r = |p0_s.xz|; intersect the infinite cylinder
+//     x^2+z^2=r^2; same XZ angle measure.
 //   raw = dAngle + offset; clamp: minAngle<=maxAngle -> clamp; else unclamped.
-//   rotation_changed = SFRotation((0,1,0), clamped); trackPoint = Q (unclamped).
-// Caller passes the activation bearing direction in sensor-local space
-// (`bearingDirLocal`) for the once-only mode decision, and the current world
-// `ray` for the per-motion intersection. The function transforms the world ray
-// into the local frame via `sensorFrame`.
+//   rotation_changed = SFRotation(A*(0,1,0), clamped); trackPoint = A * Q_s.
+// So a rotated sensor's rotation turns about its axis as a Transform beside
+// it sees it, and a drag starts from the press point, whatever its height.
+// Caller passes the activation bearing direction (`bearingDir`, sensor's own
+// frame) for the once-only mode decision, and the current world `ray` for the
+// per-motion intersection.
 #ifndef X3D_RUNTIME_DRAG_CYLINDER_DRAG_HPP
 #define X3D_RUNTIME_DRAG_CYLINDER_DRAG_HPP
 
@@ -29,13 +33,13 @@ namespace x3d::runtime {
 enum class CylinderMode { Disk, Cylinder };
 
 struct CylinderDragResult {
-  SFVec3f trackPoint{0, 0, 0};     // unclamped surface intersection, sensor-local
-  SFRotation rotation{0, 1, 0, 0}; // rotation_changed: axis +Y, clamped angle
+  SFVec3f trackPoint{0, 0, 0};     // unclamped surface intersection, sensor's own frame
+  SFRotation rotation{0, 1, 0, 0}; // rotation_changed: the sensor axis, clamped angle
   CylinderMode mode = CylinderMode::Cylinder;
   bool valid = true;               // false if the bearing missed the surface
 };
 
-// Decide disk vs cylinder from the activation bearing direction (sensor-local).
+// Decide disk vs cylinder from the activation bearing direction (tracking frame).
 inline CylinderMode cylinderModeFor(const SFVec3f &bearingDirLocal,
                                     float diskAngle) {
   float len = std::sqrt(bearingDirLocal.x * bearingDirLocal.x +
@@ -53,30 +57,35 @@ inline CylinderMode cylinderModeFor(const SFVec3f &bearingDirLocal,
 }
 
 // cylinderDrag — one pointer-motion evaluation.
-//   sensorFrame: M_sensor (M_local * R(axisRotation)).
-//   p0Local: activation hit in sensor-local coords.
-//   bearingDirLocal: activation bearing direction (sensor-local) — mode decision.
+//   localFrame: world matrix of the sensor's parent group.
+//   axisRotation: the sensor's axisRotation (frozen at activation by the caller).
+//   p0: activation hit in the sensor's own frame.
+//   bearingDir: activation bearing direction (sensor's own frame) — mode decision.
 //   worldRay: current bearing in world space.
 //   diskAngle: disk/cylinder threshold (rad).
 //   offset: SFFloat angle accumulator (added to the relative angle).
 //   minAngle/maxAngle: clamp bounds (minAngle>maxAngle => unclamped).
 inline CylinderDragResult
-cylinderDrag(const Mat4 &sensorFrame, const SFVec3f &p0Local,
-             const SFVec3f &bearingDirLocal, const Ray &worldRay,
+cylinderDrag(const Mat4 &localFrame, const SFRotation &axisRotation,
+             const SFVec3f &p0, const SFVec3f &bearingDir, const Ray &worldRay,
              float diskAngle, float offset, float minAngle, float maxAngle) {
   CylinderDragResult out;
-  out.mode = cylinderModeFor(bearingDirLocal, diskAngle);
+  const Mat4 A = Mat4::rotation(axisRotation);
+  const Mat4 Ainv = A.inverse(); // a rotation: always invertible
+  const SFVec3f axis = A.transformDirection(SFVec3f{0.0f, 1.0f, 0.0f});
+  out.mode = cylinderModeFor(Ainv.transformDirection(bearingDir), diskAngle);
 
   // A singular sensor frame (zero scale) has no virtual cylinder to drag on.
-  const auto inv = sensorFrame.tryInverse();
+  const auto inv = localFrame.tryInverse();
   if (!inv) {
     out.valid = false;
-    out.trackPoint = p0Local;
-    out.rotation = SFRotation{0, 1, 0, offset};
+    out.trackPoint = p0;
+    out.rotation = SFRotation{axis.x, axis.y, axis.z, offset};
     return out;
   }
-  const SFVec3f O = inv->transformPoint(worldRay.origin);
-  const SFVec3f D = inv->transformDirection(worldRay.direction);
+  const SFVec3f O = Ainv.transformDirection(inv->transformPoint(worldRay.origin));
+  const SFVec3f D = Ainv.transformDirection(inv->transformDirection(worldRay.direction));
+  const SFVec3f p0Local = Ainv.transformDirection(p0); // tracking frame
 
   // zero/reference vector: p0 projected onto XZ. Guard r=0 degenerate.
   const float refLen = std::sqrt(p0Local.x * p0Local.x + p0Local.z * p0Local.z);
@@ -88,11 +97,11 @@ cylinderDrag(const Mat4 &sensorFrame, const SFVec3f &p0Local,
   bool hit = false;
 
   if (out.mode == CylinderMode::Disk) {
-    // §20.4.1: in disk mode the geometry is treated as an infinitely large disk
-    // lying in the Y=0 plane of the local sensor coordinate system — not a plane
-    // through the activation hit's Y.
+    // §20.4.1: in disk mode the geometry is an infinitely large disk normal
+    // to the axis. It lies through the press point, so the drag starts where
+    // the pointer is: on the Y=0 plane a press above it would jump.
     if (std::fabs(D.y) > 1e-9f) {
-      float t = (0.0f - O.y) / D.y;
+      float t = (p0Local.y - O.y) / D.y;
       if (t >= 0.0f) {
         Q = SFVec3f{O.x + t * D.x, O.y + t * D.y, O.z + t * D.z};
         hit = true;
@@ -126,12 +135,12 @@ cylinderDrag(const Mat4 &sensorFrame, const SFVec3f &p0Local,
     // Bearing missed the virtual surface: spec permits implementation-defined
     // handling; flag invalid + hold offset so the System can decide.
     out.valid = false;
-    out.trackPoint = p0Local;
-    out.rotation = SFRotation{0, 1, 0, offset};
+    out.trackPoint = p0;
+    out.rotation = SFRotation{axis.x, axis.y, axis.z, offset};
     return out;
   }
 
-  out.trackPoint = Q; // unclamped
+  out.trackPoint = A.transformDirection(Q); // unclamped
 
   // Current vector projected onto XZ.
   const float curLen = std::sqrt(Q.x * Q.x + Q.z * Q.z);
@@ -148,7 +157,7 @@ cylinderDrag(const Mat4 &sensorFrame, const SFVec3f &p0Local,
   float raw = dAngle + offset;
   float clamped = (minAngle <= maxAngle) ? std::clamp(raw, minAngle, maxAngle)
                                          : raw;
-  out.rotation = SFRotation{0.0f, 1.0f, 0.0f, clamped};
+  out.rotation = SFRotation{axis.x, axis.y, axis.z, clamped};
   return out;
 }
 
