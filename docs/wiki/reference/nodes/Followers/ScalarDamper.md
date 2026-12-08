@@ -22,8 +22,8 @@ ScalarDamper generates a series of floating-point values that progressively chan
 | Support | ✓ No open finding |
 | Extraction | Not a geometry node |
 | Behaviour | ✓ Wired, covered by scenes, no open finding |
-| Scenes | 7, touching 6 of 10 fields |
-| [Spec models](../../spec-models.md) | None |
+| Scenes | 9, touching 6 of 10 fields |
+| [Spec models](../../spec-models.md) | ScalarDamper, deciding 9 of 10 fields |
 
 ## Fields
 
@@ -31,22 +31,22 @@ In scenes counts the scenes that read or send the field. Spec models names the m
 
 | Field | Type | Access | Default | Range | Since | In scenes | Spec models | Notes |
 |---|---|---|---|---|---|---|---|---|
-| `initialDestination` | SFFloat | initializeOnly | `0` |  | 3.3 | — | — |  |
-| `initialValue` | SFFloat | initializeOnly | `0` |  | 3.3 | — | — |  |
-| `isActive` | SFBool | outputOnly |  |  | 3.3 | 4 | — |  |
+| `initialDestination` | SFFloat | initializeOnly | `0` |  | 3.3 | — | ScalarDamper |  |
+| `initialValue` | SFFloat | initializeOnly | `0` |  | 3.3 | — | ScalarDamper |  |
+| `isActive` | SFBool | outputOnly |  |  | 3.3 | 6 | ScalarDamper |  |
 | `metadata` | SFNode | inputOutput | `NULL` |  | 3.3 | — | — |  |
-| `order` | SFInt32 | initializeOnly | `3` | [0, 5] | 3.3 | — | — |  |
-| `set_destination` | SFFloat | inputOnly |  |  | 3.3 | 4 | — |  |
-| `set_value` | SFFloat | inputOnly |  |  | 3.3 | 2 | — |  |
-| `tau` | SFTime | inputOutput | `0.3` | [0, ∞) | 3.3 | 1 | — |  |
-| `tolerance` | SFFloat | inputOutput | `-1` |  | 3.3 | 2 | — |  |
-| `value_changed` | SFFloat | outputOnly |  |  | 3.3 | 7 | — |  |
+| `order` | SFInt32 | initializeOnly | `3` | [0, 5] | 3.3 | — | ScalarDamper |  |
+| `set_destination` | SFFloat | inputOnly |  |  | 3.3 | 6 | ScalarDamper |  |
+| `set_value` | SFFloat | inputOnly |  |  | 3.3 | 3 | ScalarDamper |  |
+| `tau` | SFTime | inputOutput | `0.3` | [0, ∞) | 3.3 | 1 | ScalarDamper |  |
+| `tolerance` | SFFloat | inputOutput | `-1` |  | 3.3 | 2 | ScalarDamper |  |
+| `value_changed` | SFFloat | outputOnly |  |  | 3.3 | 9 | ScalarDamper |  |
 
 ## Findings
 
 No open or deferred findings.
 
-??? note "Fixed and closed findings (12)"
+??? note "Fixed and closed findings (13)"
 
     - **FOL-1** [critical/fixed] (39.3.1, 39.3.2, 39.3.3): No follower System — chasers (FIR) / dampers (IIR) never advance value\_changed per tick. Whole family inert.
     - **FOL-2** [critical/fixed] (39.3.3): set\_destination must drive isActive TRUE + begin per-tick value\_changed emission toward the destination — unimplemented.
@@ -55,6 +55,7 @@ No open or deferred findings.
     - **FOL-6** [critical/fixed] (39.3.2): Damper IIR cascade (order chained filters, o\_n = d\_n + (o\_{n-1}-d\_n)·e^(-ΔT/τ)) unimplemented.
     - **FOL-7** [critical/fixed] (39.3.2): Damper tolerance-based settle (isActive→FALSE when output within tolerance of destination) unimplemented.
     - **FOL-10** [major/fixed] (39.3.3): set\_value moved the destination to the received value, so a follower stayed at that value and never returned to the destination that was set.
+    - **FOL-DAMPER-ONE-STEP** [major/fixed] (39.2, 39.3.2, 39.3.3; 4.4.8.3): Dampers ran again in every extra pass of a tick, so the end test also ran on the output just stepped: transitions ended one frame early, and the step of a timestamp depended on whether an input came before or after the first pass.
     - **PROTO-EMPTY-OVERRIDE-WRITE** [major/fixed] (ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10): JSON and Classic writers retain explicit NULL and empty MFNode prototype overrides.
     - **PROTO-INSTANCE-IS-WRITE** [major/fixed] (ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8): All four writers retain IS mappings on nested prototype instances.
     - **ROUTE-IO-ALIAS** [major/fixed] (4.4.2.2, 4.4.8.2): Document ROUTEs using set\_zzz / zzz\_changed aliases of an inputOutput field were rejected.
@@ -65,8 +66,10 @@ No open or deferred findings.
 
 - [`Followers/autonomous-output-drives-transparency`](https://github.com/delta9000/x3d-cpp/blob/main/tests/scenes/Followers/autonomous-output-drives-transparency.yaml)
 - [`Followers/bypass-filter-chain`](https://github.com/delta9000/x3d-cpp/blob/main/tests/scenes/Followers/bypass-filter-chain.yaml)
+- [`Followers/end-test-runs-once-per-frame`](https://github.com/delta9000/x3d-cpp/blob/main/tests/scenes/Followers/end-test-runs-once-per-frame.yaml)
 - [`Followers/every-filter-must-meet-tolerance`](https://github.com/delta9000/x3d-cpp/blob/main/tests/scenes/Followers/every-filter-must-meet-tolerance.yaml)
 - [`Followers/retargeting-preserves-filter-memory`](https://github.com/delta9000/x3d-cpp/blob/main/tests/scenes/Followers/retargeting-preserves-filter-memory.yaml)
 - [`Followers/scalar-damper`](https://github.com/delta9000/x3d-cpp/blob/main/tests/scenes/Followers/scalar-damper.yaml)
+- [`Followers/set-value-reaches-routes`](https://github.com/delta9000/x3d-cpp/blob/main/tests/scenes/Followers/set-value-reaches-routes.yaml)
 - [`Followers/simultaneous-inputs-discard-history`](https://github.com/delta9000/x3d-cpp/blob/main/tests/scenes/Followers/simultaneous-inputs-discard-history.yaml)
 - [`Followers/tolerance-inclusive-cutoff`](https://github.com/delta9000/x3d-cpp/blob/main/tests/scenes/Followers/tolerance-inclusive-cutoff.yaml)

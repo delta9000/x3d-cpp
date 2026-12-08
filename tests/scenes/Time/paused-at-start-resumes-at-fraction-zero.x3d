@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<X3D profile="Interchange" version="4.0">
+  <Scene>
+    <TimeSensor DEF="Clock" cycleInterval="2" loop="true" startTime="0.5"/>
+  </Scene>
+</X3D>

@@ -56,6 +56,22 @@ versioning is [SemVer](https://semver.org) with the 0.x caveats in
   all 23 ellipsoids, with and without a GeoOrigin (§25.2, §25.3.7). The
   harness reads SFVec3d values, and `Want.atol` also takes one bound per
   component of a vector.
+- **Spec models for the followers.** `tests/spec_models/followers.py` models
+  ScalarDamper, PositionDamper, PositionDamper2D and ColorDamper from §39.2,
+  §39.3.2 and §39.3.3: the filter cascade of Equation (5) for every `order`,
+  the end test before each step, `set_destination` and `set_value` during and
+  after a transition, and `tau` and `tolerance` changed at run time. The
+  ScalarChaser, PositionChaser, PositionChaser2D and ColorChaser models sum
+  the overlapping transitions of Equation (1) (§39.3.1).
+- **LinePickSensor spec model.** `tests/spec_models/picking.py` picks Box
+  targets with a segment in a moved, turned and scaled frame and checks
+  `isActive`, `pickedPoint` and `pickedNormal` in the sensor's coordinates
+  under CLOSEST, ALL and ALL_SORTED as targets and segment move (§38.2.2,
+  §38.4.1).
+- **TimeSensor pause spec model.** `tests/spec_models/timepause.py` pauses
+  and resumes a TimeSensor through `pauseTime` and `resumeTime` and checks
+  `isPaused`, the frozen clock, `fraction_changed` and `elapsedTime` on
+  resume, and the reported pause and resume times (§8.2.4.4).
 - **Navigation in the spec models and the scene runner.** `x3d_scene_run`
   takes a `navigation` scenario line, which installs SDK navigation, and
   `nav-move F R U` and `nav-key N down|up` actions. The FlyNavigation model
@@ -986,6 +1002,22 @@ versioning is [SemVer](https://semver.org) with the 0.x caveats in
 
 ### Fixed
 
+- **Damper steps and end test (§39.3.2).** A damper stepped in the first
+  system pass of a tick and ran again in every later pass, testing the end on
+  the output it had just stepped, so a transition ended a frame early; a
+  `set_value` that came by a ROUTE after the step left ROUTEs with the step
+  instead of the value; and the step depended on whether an input came in the
+  host's batch or by a ROUTE. Dampers now step once per timestamp in the new
+  `System::endTick`, after the timestamp's inputs.
+- **Chaser inputs in the frame a transition ends (§39.3.1).** A Chaser
+  computed its output before inputs that came by a ROUTE, so a
+  `set_destination` in the frame its transition finished sent `isActive`
+  FALSE and TRUE, and a `set_value` there left ROUTEs with the destination.
+  An event's time was the previous frame's when it came in the host's batch.
+  Chasers now compute their output once per timestamp in `System::endTick`,
+  and every event of a timestamp takes its time.
+- **TimeSensor paused at its start (§8.2.4.4).** A sensor paused in the tick
+  it activated sent `fraction_changed` 1 on resume; it now sends 0.
 - **A fixed RigidBody ignores velocity writes (§37.4.10).** After a pose
   write, a `linearVelocity` or `angularVelocity` sent to a fixed body moved
   it. The write no longer reaches the engine; the next step reports the body

@@ -1,0 +1,11 @@
+{
+  "routes": {"bound": 0, "rejected": 0},
+  "ticks": [
+    {"t": 0.1, "changes": [["Damper.isActive", "true"]], "delta": [0, 0, 0, 0, 0, 0]},
+    {"t": 0.2, "changes": [["Damper.value_changed", "0.63212055"]], "delta": [0, 0, 0, 0, 0, 0]},
+    {"t": 0.3, "changes": [["Damper.value_changed", "0.8646647"]], "delta": [0, 0, 0, 0, 0, 0]},
+    {"t": 0.4, "changes": [["Damper.value_changed", "0.9502129"]], "delta": [0, 0, 0, 0, 0, 0]},
+    {"t": 0.5, "changes": [["Damper.isActive", "false"], ["Damper.value_changed", "1"]], "delta": [0, 0, 0, 0, 0, 0]}
+  ],
+  "feeds": []
+}

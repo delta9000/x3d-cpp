@@ -13,4 +13,4 @@ Levels 1 · profiles: Interchange, Interactive, Immersive, MedicalInterchange, F
 
 | Node | Level | Support | Extract | Behaves | Scenes | Fields in scenes | Fields under a model | Open findings |
 |---|---|---|---|---|---|---|---|---|
-| [TimeSensor](TimeSensor.md) | 1 | ✓ | — | ✓ | 14 | 13/18 | 10 | — |
+| [TimeSensor](TimeSensor.md) | 1 | ✓ | — | ✓ | 15 | 13/18 | 13 | — |

@@ -13,17 +13,17 @@ Levels 1 · profiles: Full. Status columns are explained in the [node reference]
 
 | Node | Level | Support | Extract | Behaves | Scenes | Fields in scenes | Fields under a model | Open findings |
 |---|---|---|---|---|---|---|---|---|
-| [ColorChaser](ColorChaser.md) | 1 | ✓ | — | ✓ | 1 | 4/8 | — | — |
-| [ColorDamper](ColorDamper.md) | 1 | ✓ | — | ✓ | 1 | 4/10 | — | — |
+| [ColorChaser](ColorChaser.md) | 1 | ✓ | — | ✓ | 1 | 4/8 | 7 | — |
+| [ColorDamper](ColorDamper.md) | 1 | ✓ | — | ✓ | 1 | 4/10 | 9 | — |
 | [CoordinateChaser](CoordinateChaser.md) | 1 | ✓ | — | ✓ | 1 | 4/8 | — | — |
 | [CoordinateDamper](CoordinateDamper.md) | 1 | ✓ | — | ✓ | 1 | 4/10 | — | — |
 | [OrientationChaser](OrientationChaser.md) | 1 | ✓ | — | ✓ | 1 | 4/8 | — | — |
 | [OrientationDamper](OrientationDamper.md) | 1 | ✓ | — | ✓ | 1 | 4/10 | — | — |
-| [PositionChaser](PositionChaser.md) | 1 | ✓ | — | ✓ | 1 | 3/8 | — | — |
-| [PositionChaser2D](PositionChaser2D.md) | 1 | ✓ | — | ✓ | 1 | 4/8 | — | — |
-| [PositionDamper](PositionDamper.md) | 1 | ✓ | — | ✓ | 2 | 4/10 | — | — |
-| [PositionDamper2D](PositionDamper2D.md) | 1 | ✓ | — | ✓ | 1 | 4/10 | — | — |
-| [ScalarChaser](ScalarChaser.md) | 1 | ✓ | — | ✓ | 2 | 4/8 | — | — |
-| [ScalarDamper](ScalarDamper.md) | 1 | ✓ | — | ✓ | 7 | 6/10 | — | — |
+| [PositionChaser](PositionChaser.md) | 1 | ✓ | — | ✓ | 1 | 3/8 | 7 | — |
+| [PositionChaser2D](PositionChaser2D.md) | 1 | ✓ | — | ✓ | 1 | 4/8 | 7 | — |
+| [PositionDamper](PositionDamper.md) | 1 | ✓ | — | ✓ | 2 | 4/10 | 9 | — |
+| [PositionDamper2D](PositionDamper2D.md) | 1 | ✓ | — | ✓ | 1 | 4/10 | 9 | — |
+| [ScalarChaser](ScalarChaser.md) | 1 | ✓ | — | ✓ | 3 | 4/8 | 7 | — |
+| [ScalarDamper](ScalarDamper.md) | 1 | ✓ | — | ✓ | 9 | 6/10 | 9 | — |
 | [TexCoordChaser2D](TexCoordChaser2D.md) | 1 | ✓ | — | ✓ | 1 | 4/8 | — | — |
 | [TexCoordDamper2D](TexCoordDamper2D.md) | 1 | ✓ | — | ✓ | 1 | 4/10 | — | — |

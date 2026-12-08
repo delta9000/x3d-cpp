@@ -16,6 +16,7 @@ from tests.spec_models import (
     cascade,
     envsensors,
     event_utilities,
+    followers,
     geospatial,
     grouping,
     interpolation,
@@ -23,7 +24,9 @@ from tests.spec_models import (
     navigation,
     networking,
     nurbs,
+    picking,
     pointing,
+    timepause,
 )
 from tests.spec_models import framework as fw
 from tests.spec_models import time as time_models
@@ -801,6 +804,94 @@ def test_a_visibility_sensor_sees_ahead_and_not_behind_22_4_3() -> None:
     assert model.seen((0.0, 0.0, 0.0), (0.0, 1.0, 0.0, math.pi / 6), *box) is None
     # A box with no volume has no effect on the view.
     assert model.seen((0.0, 0.0, 0.0), ahead, (0.0, 0.0, -5.0), (1.0, 0.0, 1.0)) is False
+
+
+def damper(order: int, tau: float, tol: float) -> fw.Model:
+    model = instance(followers.ScalarDamper)
+    model.order, model.tau, model.tolerance = order, tau, tol
+    model.initial_value = model.initial_destination = 0.0
+    return model
+
+
+def test_a_damper_tests_the_end_before_each_step_39_3_2() -> None:
+    a = math.exp(-1.0)   # tau is one frame
+    p = damper(1, 1.0 / CLOCK.fps, 0.1).predict([fw.Send(1, "set_destination", "SFFloat", 1.0)])
+    assert outs_at(p, 0, "value_changed") == [((0.0,), "init-same", fw.MUST)]
+    assert outs_at(p, 1, "isActive") == [((True,), "start", fw.MUST)]
+    assert outs_at(p, 1, "value_changed") == []   # nothing to send: silent
+    for k, want in ((2, 1 - a), (3, 1 - a * a), (4, 1 - a ** 3)):
+        assert value(next(o.want for o in p.events[k] if o.field == "value_changed")) == \
+            pytest.approx(want)
+    # Before the fourth step the difference a^3 = 0.0498 is within 0.1.
+    assert outs_at(p, 5, "value_changed") == [((1.0,), "end", fw.MUST)]
+    assert outs_at(p, 5, "isActive") == [((False,), "end", fw.MUST)]
+
+
+def test_a_damper_follows_the_destination_received_earlier_39_2() -> None:
+    a = math.exp(-1.0)
+    p = damper(1, 1.0 / CLOCK.fps, 0.001).predict([
+        fw.Send(1, "set_destination", "SFFloat", 1.0),
+        fw.Send(3, "set_destination", "SFFloat", 3.0),
+        fw.Send(5, "set_value", "SFFloat", -1.0),
+    ])
+    # The step into tick 3 still chases 1; the one into tick 4 chases 3.
+    at3 = value(next(o.want for o in p.events[3] if o.field == "value_changed"))
+    assert at3 == pytest.approx(1 - a * a)
+    assert value(next(o.want for o in p.events[4] if o.field == "value_changed")) == \
+        pytest.approx(3 + (at3 - 3) * a)
+    # set_value stops the transition; the next tick restarts it from -1.
+    assert outs_at(p, 5, "value_changed") == [((-1.0,), "set-value", fw.MUST)]
+    assert outs_at(p, 5, "isActive") == [((False,), "set-value-stop", fw.MUST)]
+    assert outs_at(p, 6, "isActive") == [((True,), "set-value-restart", fw.MUST)]
+    assert value(next(o.want for o in p.events[6] if o.field == "value_changed")) == \
+        pytest.approx(3 - 4 * a)
+
+
+def test_a_chaser_adds_overlapping_transitions_39_3_1() -> None:
+    model = instance(followers.ScalarChaser)
+    model.duration, model.initial_value, model.initial_destination = 0.5, 0.0, 0.0
+    dt = 1.0 / CLOCK.fps
+    p = model.predict([fw.Send(1, "set_destination", "SFFloat", 1.0),
+                       fw.Send(5, "set_destination", "SFFloat", 3.0)])
+    r = followers.chaser_r
+    assert outs_at(p, 1, "isActive") == [((True,), "start", fw.MUST)]
+    # Tick 6: one transition of 1 is 5/8 through, the second of 2 is 1/8 through.
+    assert value(next(o.want for o in p.events[6] if o.field == "value_changed")) == \
+        pytest.approx(r(5 * dt / 0.5) + 2 * r(dt / 0.5))
+    # duration after the last event the output is the destination.
+    assert outs_at(p, 13, "value_changed") == [((3.0,), "end", fw.MUST)]
+    assert outs_at(p, 13, "isActive") == [((False,), "end", fw.MUST)]
+
+
+def test_a_paused_time_sensor_freezes_its_clock_8_2_4_4() -> None:
+    model = instance(timepause.TimeSensorPause)
+    model.interval, model.loop, model.start = 1.0, True, CLOCK.time(0)
+    dt = 1.0 / CLOCK.fps
+    p = model.predict([fw.Send(4, "set_pauseTime", "SFTime", CLOCK.time(8)),
+                       fw.Send(10, "set_resumeTime", "SFTime", CLOCK.time(12))])
+    assert outs_at(p, 8, "isPaused") == [((True,), "pause", fw.MUST)]
+    assert p.stored[8]["pauseTime"][0].values == (CLOCK.time(8),)
+    assert outs_at(p, 10, "fraction_changed") == []          # paused: silent
+    assert outs_at(p, 12, "isPaused") == [((False,), "resume", fw.MUST)]
+    # The clock stood at 8 ticks for the 4 ticks paused.
+    assert outs_at(p, 12, "fraction_changed") == [((8 * dt,), "resume-continue", fw.MUST)]
+    assert outs_at(p, 13, "fraction_changed") == [((9 * dt,), "run", fw.MUST)]
+    assert outs_at(p, 13, "time") == [((CLOCK.time(13),), "run", fw.MUST)]
+
+
+def test_a_line_pick_reports_each_crossing_in_sensor_coordinates_38_4_1() -> None:
+    model = instance(picking.LinePickSensor)
+    model.n, model.half, model.pos = 2, [(0.5, 0.5, 0.5)] * 2, [(0.0, 0.0, 0.0), (3.0, 0.0, 0.0)]
+    model.frame_t, model.frame_r, model.frame_s = (0.0, 0.0, 0.0), (0.0, 0.0, 1.0, 0.0), (2.0,) * 3
+    model.sort, model.line = "ALL_SORTED", [(-1.0, 0.0, 0.0), (1.0, 0.0, 0.0)]   # x -2..2 in world
+    p = model.predict([fw.Send(2, "T1.set_translation", "SFVec3f", (0.0, 5.0, 0.0))])
+    assert outs_at(p, 0, "S.isActive") == [((True,), "active", fw.MUST)]
+    # The box at the origin, entered and left; points and normals in the sensor's (halved) frame.
+    assert outs_at(p, 0, "S.pickedPoint") == [(([(-0.25, 0.0, 0.0), (0.25, 0.0, 0.0)],), "point", fw.MUST)]
+    assert outs_at(p, 0, "S.pickedNormal") == [(([(-1.0, 0.0, 0.0), (1.0, 0.0, 0.0)],), "normal", fw.MUST)]
+    # The box moved off the segment at tick 2 is reported at tick 3: nothing picked.
+    assert outs_at(p, 3, "S.isActive") == [((False,), "active", fw.MUST)]
+    assert outs_at(p, 3, "S.pickedPoint") == [(([],), "clear", fw.MUST)]
 
 
 def test_binding_stack_7_2_2() -> None:

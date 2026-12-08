@@ -24,6 +24,14 @@ using namespace x3d::core;
 using namespace x3d::nodes;
 using x3d::test::feq;
 
+// One tick of a follower system driven directly, in the context's order:
+// dampers hold the destination in beginTick and step in endTick.
+template <typename S> void step(S &system, double now, X3DExecutionContext &ctx) {
+  system.beginTick(now, ctx);
+  system.update(now, ctx);
+  system.endTick(now, ctx);
+}
+
 TEST_CASE("Followers publish one value on equal-value initialization") {
   auto verify = [](auto &node, auto &system) {
     X3DExecutionContext ctx;
@@ -42,7 +50,7 @@ TEST_CASE("Followers publish one value on equal-value initialization") {
     ctx.tick(0.0);
     CHECK(events == std::vector<std::string>{"value_changed"});
     CHECK(values == std::vector<float>{7.f});
-    system.update(1.0, ctx);
+    step(system, 1.0, ctx);
     ctx.tick(1.0);
     CHECK(events == std::vector<std::string>{"value_changed"});
   };
@@ -71,8 +79,8 @@ TEST_CASE("Followers activate before animating unequal initial values") {
     CHECK(node.getIsActive());
     ctx.tick(0.0);
     REQUIRE(events == std::vector<std::string>{"isActive"});
-    system.update(0.0, ctx); // the transition starts at the first update
-    system.update(0.1, ctx);
+    step(system, 0.0, ctx); // the transition starts at the first update
+    step(system, 0.1, ctx);
     ctx.tick(0.1);
     REQUIRE(events.size() >= 2);
     CHECK(events.front() == "isActive");
@@ -135,13 +143,13 @@ TEST_CASE("follower conformance: damper") {
   DamperSystem<ScalarDamper, float> dsys;
   dsys.attach(sd.get(), ctx);
   sd->onSet_destination(1.0f);            // begin transition to 1
-  dsys.update(0.0, ctx);                  // the transition starts here
+  step(dsys, 0.0, ctx);                  // the transition starts here
   // tick at dt=0.3 once: out ~ 0.6321
-  dsys.update(0.3, ctx);
+  step(dsys, 0.3, ctx);
   CHECK_MESSAGE((feq(sd->getValue_changed(), 0.6321f, 5e-3f)), ("damper order1 reaches ~63.2% at t=tau"));
   CHECK_MESSAGE((sd->getIsActive()==true), ("damper active during transition"));
   // continue: asymptotes upward toward 1
-  for(double t=0.6;t<=3.0;t+=0.3) dsys.update(t, ctx);
+  for(double t=0.6;t<=3.0;t+=0.3) step(dsys, t, ctx);
   CHECK_MESSAGE((sd->getValue_changed() > 0.95f), ("damper asymptotes toward destination"));
 
   // order=0 OR tau=0 => passthrough (immediate).
@@ -149,33 +157,33 @@ TEST_CASE("follower conformance: damper") {
   sp->setOrderUnchecked(0); sp->setTauUnchecked(0.3);
   sp->setInitialValueUnchecked(0.0f); sp->setInitialDestinationUnchecked(0.0f);
   DamperSystem<ScalarDamper, float> psys; psys.attach(sp.get(), ctx);
-  sp->onSet_destination(5.0f); psys.update(0.016, ctx);
+  sp->onSet_destination(5.0f); step(psys, 0.016, ctx);
   CHECK_MESSAGE((feq(sp->getValue_changed(), 5.0f)), ("damper order0 forwards destination immediately"));
 
   // set_value jumps + stops.
   auto sv = std::make_shared<ScalarDamper>();
   sv->setOrderUnchecked(3); sv->setTauUnchecked(0.3);
   DamperSystem<ScalarDamper, float> vsys; vsys.attach(sv.get(), ctx);
-  sv->onSet_destination(1.0f); vsys.update(0.1, ctx);
+  sv->onSet_destination(1.0f); step(vsys, 0.1, ctx);
   sv->onSet_value(9.0f);
   CHECK_MESSAGE((feq(sv->getValue_changed(), 9.0f)), ("damper set_value jumps to value"));
   CHECK_MESSAGE((sv->getIsActive()==false), ("damper set_value stops transition"));
   // 39.3.3: the output then moves towards the destination that is still set.
-  vsys.update(0.2, ctx);
+  step(vsys, 0.2, ctx);
   CHECK_MESSAGE((sv->getIsActive()==true), ("damper restarts towards the destination on the next tick"));
   CHECK_MESSAGE((sv->getValue_changed() < 9.0f && sv->getValue_changed() > 1.0f), ("damper moves from the set value towards the destination"));
-  for (double t = 0.3; t <= 8.0; t += 0.1) vsys.update(t, ctx);
+  for (double t = 0.3; t <= 8.0; t += 0.1) step(vsys, t, ctx);
   CHECK_MESSAGE((feq(sv->getValue_changed(), 1.0f)), ("damper reaches the destination after set_value"));
   CHECK_MESSAGE((sv->getIsActive()==false), ("damper ends the restarted transition"));
   // set_value equal to the destination leaves nothing to animate.
-  sv->onSet_destination(4.0f); vsys.update(8.1, ctx);
-  sv->onSet_value(4.0f); vsys.update(8.2, ctx);
+  sv->onSet_destination(4.0f); step(vsys, 8.1, ctx);
+  sv->onSet_value(4.0f); step(vsys, 8.2, ctx);
   CHECK_MESSAGE((feq(sv->getValue_changed(), 4.0f) && sv->getIsActive()==false), ("damper set_value at the destination stops"));
 
   // determinism: two identical runs match.
   auto run=[&](){ auto n=std::make_shared<ScalarDamper>(); n->setOrderUnchecked(3); n->setTauUnchecked(0.3);
     DamperSystem<ScalarDamper,float> s; s.attach(n.get(),ctx); n->onSet_destination(1.0f);
-    for(double t=0.1;t<=2.0;t+=0.1) { s.update(t,ctx); } return n->getValue_changed(); };
+    for(double t=0.1;t<=2.0;t+=0.1) { step(s, t,ctx); } return n->getValue_changed(); };
   CHECK_MESSAGE((feq(run(), run(), 1e-6f)), ("damper deterministic"));
 
   // initial-transition path: initialValue != initialDestination => isActive `TRUE` on attach.
@@ -193,7 +201,7 @@ TEST_CASE("follower conformance: damper") {
   pd->setOrderUnchecked(2); pd->setTauUnchecked(0.2);
   DamperSystem<PositionDamper, SFVec3f> p3; p3.attach(pd.get(), ctx);
   pd->onSet_destination(SFVec3f{10,0,0});
-  for(double t=0.1;t<=3.0;t+=0.1) p3.update(t, ctx);
+  for(double t=0.1;t<=3.0;t+=0.1) step(p3, t, ctx);
   CHECK_MESSAGE((pd->getValue_changed().x > 9.5f), ("PositionDamper converges in x"));
 }
 
@@ -205,34 +213,34 @@ TEST_CASE("follower conformance: chaser") {
   sc->setInitialValueUnchecked(0.0f); sc->setInitialDestinationUnchecked(0.0f);
   ChaserSystem<ScalarChaser, float> cs; cs.attach(sc.get(), ctx);
   sc->onSet_destination(1.0f);            // event at t=0 (first update establishes start time)
-  cs.update(0.0, ctx);
-  cs.update(0.5, ctx);
+  step(cs, 0.0, ctx);
+  step(cs, 0.5, ctx);
   CHECK_MESSAGE((feq(sc->getValue_changed(), 0.5f, 1e-2f)), ("chaser ~0.5 mid-transition"));
-  cs.update(0.25, ctx);
+  step(cs, 0.25, ctx);
   const float quarter = (1.0f - std::cos(std::numbers::pi_v<float> * 0.25f)) * 0.5f;
   CHECK_MESSAGE((feq(sc->getValue_changed(), quarter)), ("chaser cosine response at 25 percent"));
-  cs.update(0.5, ctx);
-  cs.update(1.0, ctx);
+  step(cs, 0.5, ctx);
+  step(cs, 1.0, ctx);
   CHECK_MESSAGE((feq(sc->getValue_changed(), 1.0f, 1e-3f)), ("chaser reaches destination exactly at duration"));
   CHECK_MESSAGE((sc->getIsActive()==false), ("chaser inactive after duration"));
 
   // A second event adds its own cosine-shaped transition while the first settles.
   auto rc = std::make_shared<ScalarChaser>(); rc->setDurationUnchecked(1.0);
   ChaserSystem<ScalarChaser, float> rs; rs.attach(rc.get(), ctx);
-  rc->onSet_destination(1.0f); rs.update(0.0, ctx); rs.update(0.5, ctx); // output ~0.5
+  rc->onSet_destination(1.0f); step(rs, 0.0, ctx); step(rs, 0.5, ctx); // output ~0.5
   rc->onSet_destination(2.0f);
-  rs.update(1.0, ctx);
+  step(rs, 1.0, ctx);
   CHECK_MESSAGE((feq(rc->getValue_changed(), 1.5f, 1e-2f)), ("chaser superposes completed first tap and active second tap"));
-  rs.update(1.5, ctx);
+  step(rs, 1.5, ctx);
   CHECK_MESSAGE((feq(rc->getValue_changed(), 2.0f, 1e-2f)), ("chaser reaches new dest duration after last event"));
 
   // Two destination changes within D add independent R-weighted FIR taps.
   {
     auto overlap = std::make_shared<ScalarChaser>(); overlap->setDurationUnchecked(1.0);
     ChaserSystem<ScalarChaser,float> os; os.attach(overlap.get(), ctx);
-    overlap->onSet_destination(1.0f); os.update(0.0, ctx);
-    os.update(0.25, ctx); overlap->onSet_destination(2.0f);
-    os.update(0.5, ctx);
+    overlap->onSet_destination(1.0f); step(os, 0.0, ctx);
+    step(os, 0.25, ctx); overlap->onSet_destination(2.0f);
+    step(os, 0.5, ctx);
     const float secondTap = (1.0f - std::cos(std::numbers::pi_v<float> * 0.25f)) * 0.5f;
     CHECK_MESSAGE((feq(overlap->getValue_changed(), 0.5f + secondTap)), ("chaser overlapping taps use the spec response"));
   }
@@ -246,13 +254,13 @@ TEST_CASE("follower conformance: chaser") {
     os.attach(orientation.get(), octx);
     const SFRotation start{0,0,1,0.0f}, destination{0,0,1,1.5707963f};
     orientation->onSet_destination(destination);
-    os.update(0.0, octx); os.update(0.5, octx);
+    step(os, 0.0, octx); step(os, 0.5, octx);
     auto middle = orientation->getValue_changed();
     auto expected = FollowerArith<SFRotation>::lerp(start, destination, 0.5f);
     CHECK_MESSAGE((feq(middle.angle, expected.angle, 1e-3f) && feq(std::fabs(middle.z), 1.0f)), ("OrientationChaser midpoint uses cosine-weighted slerp and unit axis"));
 
     orientation->onSet_destination(SFRotation{0,0,1,3.1415926f});
-    os.update(0.75, octx);
+    step(os, 0.75, octx);
     auto overlapped = orientation->getValue_changed();
     float axisLength = std::sqrt(overlapped.x*overlapped.x + overlapped.y*overlapped.y + overlapped.z*overlapped.z);
     CHECK_MESSAGE((std::isfinite(overlapped.angle) && feq(axisLength, 1.0f, 1e-3f)), ("OrientationChaser overlapping quaternion taps keep a valid unit axis"));
@@ -261,33 +269,33 @@ TEST_CASE("follower conformance: chaser") {
   // set_value jumps.
   auto vc = std::make_shared<ScalarChaser>(); vc->setDurationUnchecked(1.0);
   ChaserSystem<ScalarChaser, float> vs; vs.attach(vc.get(), ctx);
-  vc->onSet_destination(1.0f); vs.update(0.0, ctx); vs.update(0.3, ctx);
+  vc->onSet_destination(1.0f); step(vs, 0.0, ctx); step(vs, 0.3, ctx);
   vc->onSet_value(7.0f);
   CHECK_MESSAGE((feq(vc->getValue_changed(), 7.0f)), ("chaser set_value jumps"));
   CHECK_MESSAGE((vc->getIsActive()==false), ("chaser set_value stops the transition"));
   // 39.3.3: the output then moves towards the destination that is still set,
   // over one duration measured from set_value.
-  vs.update(0.8, ctx);
+  step(vs, 0.8, ctx);
   CHECK_MESSAGE((vc->getIsActive()==true), ("chaser restarts towards the destination on the next tick"));
   CHECK_MESSAGE((feq(vc->getValue_changed(), 4.0f, 1e-3f)), ("chaser is halfway from the set value half a duration later"));
-  vs.update(1.3, ctx);
+  step(vs, 1.3, ctx);
   CHECK_MESSAGE((feq(vc->getValue_changed(), 1.0f) && vc->getIsActive()==false), ("chaser reaches the destination one duration after set_value"));
   // An idle chaser given a value away from its destination starts at once.
   vc->onSet_value(3.0f);
   CHECK_MESSAGE((vc->getIsActive()==true), ("idle chaser set_value starts a transition"));
-  vs.update(2.3, ctx);
+  step(vs, 2.3, ctx);
   CHECK_MESSAGE((feq(vc->getValue_changed(), 1.0f) && vc->getIsActive()==false), ("idle chaser returns to the destination"));
 
   // Vec3 reaches.
   auto pc = std::make_shared<PositionChaser>(); pc->setDurationUnchecked(1.0);
   ChaserSystem<PositionChaser, SFVec3f> ps; ps.attach(pc.get(), ctx);
-  pc->onSet_destination(SFVec3f{4,0,0}); ps.update(0.0, ctx); ps.update(1.0, ctx);
+  pc->onSet_destination(SFVec3f{4,0,0}); step(ps, 0.0, ctx); step(ps, 1.0, ctx);
   CHECK_MESSAGE((feq(pc->getValue_changed().x, 4.0f, 1e-2f)), ("PositionChaser reaches dest at duration"));
 
   // determinism.
   auto run=[&](){ auto n=std::make_shared<ScalarChaser>(); n->setDurationUnchecked(1.0);
     ChaserSystem<ScalarChaser,float> s; s.attach(n.get(),ctx); n->onSet_destination(1.0f);
-    for(double t=0.0;t<=1.0;t+=0.1) { s.update(t,ctx); } return n->getValue_changed(); };
+    for(double t=0.0;t<=1.0;t+=0.1) { step(s, t,ctx); } return n->getValue_changed(); };
   CHECK_MESSAGE((feq(run(), run(), 1e-6f)), ("chaser deterministic"));
 
   // initial-transition path: initialValue != initialDestination => isActive `TRUE` on attach.
@@ -315,7 +323,7 @@ TEST_CASE("follower conformance: mf followers") {
     // Destination is length 2 — exercises the reshape path.
     cd->onSet_destination(MFVec3f{{10,0,0},{0,10,0}});
     // Run ~3 s (well beyond 5τ=1s) — must converge.
-    for (double t = 0.05; t <= 3.0; t += 0.05) dsys.update(t, ctx);
+    for (double t = 0.05; t <= 3.0; t += 0.05) step(dsys, t, ctx);
     auto val = cd->getValue_changed();
     CHECK_MESSAGE((val.size() == 2), ("CoordinateDamper MF output size == 2 after reshape"));
     CHECK_MESSAGE((val.size() >= 1 && val[0].x > 9.5f), ("CoordinateDamper MF element [0].x converges"));
@@ -333,7 +341,7 @@ TEST_CASE("follower conformance: mf followers") {
     DamperSystem<CoordinateDamper, MFVec3f> dsys;
     dsys.attach(cd.get(), ctx);
     cd->onSet_destination(MFVec3f{{5,0,0},{0,5,0}});
-    for (double t = 0.05; t <= 3.0; t += 0.05) dsys.update(t, ctx);
+    for (double t = 0.05; t <= 3.0; t += 0.05) step(dsys, t, ctx);
     auto val = cd->getValue_changed();
     CHECK_MESSAGE((val.size() == 2), ("CoordinateDamper matching-length output size == 2"));
     CHECK_MESSAGE((val.size() >= 1 && val[0].x > 4.8f), ("CoordinateDamper matching-length [0].x converges"));
@@ -349,8 +357,8 @@ TEST_CASE("follower conformance: mf followers") {
     ChaserSystem<CoordinateChaser, MFVec3f> csys;
     csys.attach(cc.get(), ctx);
     cc->onSet_destination(MFVec3f{{4,0,0},{0,4,0}});
-    csys.update(0.0, ctx);
-    csys.update(1.0, ctx);
+    step(csys, 0.0, ctx);
+    step(csys, 1.0, ctx);
     auto val = cc->getValue_changed();
     CHECK_MESSAGE((val.size() == 2), ("CoordinateChaser MF output size == 2"));
     CHECK_MESSAGE((val.size() >= 1 && feq(val[0].x, 4.0f, 1e-2f)), ("CoordinateChaser MF element [0].x reaches dest"));
@@ -366,7 +374,7 @@ TEST_CASE("follower conformance: mf followers") {
     ChaserSystem<ScalarChaser, float> csys;
     csys.attach(sc.get(), ctx);
     sc->onSet_destination(7.0f);
-    csys.update(0.0, ctx);
+    step(csys, 0.0, ctx);
     CHECK_MESSAGE((feq(sc->getValue_changed(), 7.0f)), ("chaser duration=0 snaps immediately"));
     CHECK_MESSAGE((sc->getIsActive() == false), ("chaser duration=0 isActive false after snap"));
   }
@@ -381,16 +389,16 @@ TEST_CASE("follower conformance: mf followers") {
     ChaserSystem<ScalarChaser, float> csys;
     csys.attach(sc.get(), ctx); // initiallyActive=true, started=true
     // Advance partway through the initial transition (~50% at t=0.5)
-    csys.update(0.0, ctx);
-    csys.update(0.5, ctx);
+    step(csys, 0.0, ctx);
+    step(csys, 0.5, ctx);
     float midVal = sc->getValue_changed(); // ~5.0
     // Now fire a new destination — should re-base from midVal, not from initialValue (0)
     sc->onSet_destination(20.0f);
-    csys.update(0.5, ctx); // immediately after re-base: f~0, output ~midVal
+    step(csys, 0.5, ctx); // immediately after re-base: f~0, output ~midVal
     float afterRebase = sc->getValue_changed();
     // Must not jump backward to near 0; should be close to midVal
     CHECK_MESSAGE((afterRebase >= midVal - 1.0f), ("chaser initial re-base does not backward-jump"));
-    csys.update(1.5, ctx); // 1s after re-base event at t=0.5 → reaches 20
+    step(csys, 1.5, ctx); // 1s after re-base event at t=0.5 → reaches 20
     CHECK_MESSAGE((feq(sc->getValue_changed(), 20.0f, 1e-2f)), ("chaser initial re-base reaches new dest"));
   }
 }
@@ -405,7 +413,7 @@ TEST_CASE("follower conformance: wiring") {
   bool lit = false;
   for (auto &s : systems) s->attach(pd.get(), ctx);   // exactly one system claims it
   pd->onSet_destination(SFVec3f{5,0,0});
-  for (auto &s : systems) for (double t=0.1;t<=3.0;t+=0.1) s->update(t, ctx);
+  for (auto &s : systems) for (double t=0.1;t<=3.0;t+=0.1) step(*s, t, ctx);
   lit = pd->getValue_changed().x > 4.5f;
   CHECK_MESSAGE((lit), ("a PositionDamper attached via makeFollowerSystems behaves (was inert)"));
 }
@@ -422,7 +430,7 @@ TEST_CASE("Followers start at the first tick whatever the clock origin") {
     node.setInitialDestinationUnchecked(1.f);
     DamperSystem<ScalarDamper, float> system;
     system.attach(&node, ctx);
-    system.update(t0, ctx);
+    step(system, t0, ctx);
     CHECK(node.getValue_changed() < 0.01f);
     CHECK(node.getIsActive());
   }
@@ -434,9 +442,9 @@ TEST_CASE("Followers start at the first tick whatever the clock origin") {
     node.setInitialDestinationUnchecked(1.f);
     ChaserSystem<ScalarChaser, float> system;
     system.attach(&node, ctx);
-    system.update(t0, ctx);
+    step(system, t0, ctx);
     CHECK(node.getValue_changed() < 0.01f);
-    system.update(t0 + 0.5, ctx);
+    step(system, t0 + 0.5, ctx);
     CHECK(feq(node.getValue_changed(), 0.5f, 1e-3f));
   }
 }
@@ -447,10 +455,10 @@ TEST_CASE("Chaser bounds its overlapping transitions") {
   node.setDurationUnchecked(1.0e6);
   ChaserSystem<ScalarChaser, float> system;
   system.attach(&node, ctx);
-  system.update(0.0, ctx);
+  step(system, 0.0, ctx);
   for (int i = 1; i <= 5000; ++i) {
     node.onSet_destination(static_cast<float>(i));
-    system.update(i * 0.001, ctx);
+    step(system, i * 0.001, ctx);
   }
   // The oldest transitions completed early; the output stays finite and in range.
   CHECK(std::isfinite(node.getValue_changed()));
@@ -470,11 +478,11 @@ TEST_CASE("CoordinateChaser ends older transitions early once they hold too many
   ChaserSystem<CoordinateChaser, MFVec3f> system;
   X3DExecutionContext ctx;
   system.attach(&node, ctx);
-  system.update(0.0, ctx);
+  step(system, 0.0, ctx);
   node.onSet_destination(MFVec3f(n, SFVec3f{1, 1, 1}));
-  system.update(0.1, ctx);
+  step(system, 0.1, ctx);
   node.onSet_destination(MFVec3f(n, SFVec3f{2, 2, 2}));
-  system.update(0.2, ctx);
+  step(system, 0.2, ctx);
   REQUIRE(node.getValue_changed().size() == n);
   CHECK(node.getValue_changed().front().x == doctest::Approx(1.0).epsilon(0.01));
 }

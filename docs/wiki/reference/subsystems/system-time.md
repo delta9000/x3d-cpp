@@ -75,6 +75,7 @@ sys->attach(timeSensorNode, ctx);
 | Enabling a node | Activity is decided from the fields as they are then; an earlier completed run does not block it | §8.4.1 |
 | A non-looping cycle end and a `stopTime` both passed since the last tick | The node ends at the earlier of the two, with the final `time` and `elapsedTime` of that instant | §8.4.1 |
 | A stop or disable once a later cycle has begun | The final `fraction_changed` is the cycle fraction, whatever `loop` is then | §8.4.1 |
+| A node paused with its clock at `startTime` | On resume `fraction_changed` is 0: the end-of-cycle 1 applies only once the node's own time, without paused spans, has passed `startTime` | §8.2.4.4, §8.4.1 |
 
 State lives in the system, never on the node — the node and its reflection `FieldTable` remain the source of truth; outputs flow back onto the node's `outputOnly` fields through the cascade.
 
