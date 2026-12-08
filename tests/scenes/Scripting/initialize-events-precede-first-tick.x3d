@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE X3D PUBLIC "ISO//Web3D//DTD X3D 4.0//EN" "https://www.web3d.org/specifications/x3d-4.0.dtd">
+<X3D profile="Immersive" version="4.0">
+  <head>
+    <meta name="description" content="Script: the key initialize() sets directly and a key sent in the first tick are two timestamps, so each sends triggerValue."/>
+  </head>
+  <Scene>
+    <IntegerTrigger DEF="Key" integerKey="-7"/>
+    <Script DEF="Boot" directOutput="true">
+      <field name="target" type="SFNode" accessType="initializeOnly"><IntegerTrigger USE="Key"/></field>
+      <field name="started" type="SFBool" accessType="outputOnly"/>
+      <![CDATA[ecmascript:
+function initialize() {
+  target.set_integerKey = 4;
+  started = true;
+}
+]]>
+    </Script>
+  </Scene>
+</X3D>

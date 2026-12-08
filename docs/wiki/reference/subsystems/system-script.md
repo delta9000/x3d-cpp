@@ -2,7 +2,7 @@
 title: Script execution
 summary: Script node runtime contract — ScriptSystem lifecycle, the SaiContext surface, the ScriptEngine seam, its Duktape and QuickJS backends, and their limits.
 tags: [subsystem, script, ecmascript, duktape, quickjs, dynamic-fields]
-updated: 2026-12-07
+updated: 2026-12-08
 related:
   - ../../explanation/architecture.md
   - ../script-api.md
@@ -121,8 +121,10 @@ urlEntry)`, which defaults to `load`.
 
 `ScriptSystem::attachTo(sys, scene, ctx)` registers the system and then enrolls the
 scene's Scripts in scene order, so the nodes an `initialize()` adds are enrolled too and a
-Script an earlier `initialize()` removed never starts. `RuntimeSession`, `x3d sim` and
-`x3drc-serve` use it. `X3DExecutionContext::addScriptSystem(sys)`, which it calls, registers
+Script an earlier `initialize()` removed never starts. It then drains the events the
+`initialize()` calls sent, and runs eventsProcessed for any Script they reached, in a cascade
+of their own before the first tick (§29.2.3: they have timestamps less than any other event of
+the Script). `RuntimeSession`, `x3d sim` and `x3drc-serve` use it. `X3DExecutionContext::addScriptSystem(sys)`, which it calls, registers
 the system and wires three hooks:
 
 | Hook | Runs | Does |

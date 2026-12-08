@@ -5422,3 +5422,15 @@
     23.3.1 sends set_bind FALSE to the navigationInfo when its viewpoint is unbound, and does not
     say whether a viewpoint pushed down the stack counts. The runtime counts it, as bindTime and
     isBound do. The ViewpointBinding spec model states this as a reading.
+- id: SCRIPT-INIT-OWN-CASCADE
+  nodes: [Script]
+  component: Scripting
+  clause: "29.2.3; 4.4.8.3"
+  severity: major
+  status: fixed
+  summary: "Events initialize() sent were delivered in the first tick's cascade, sharing its timestamp: a first-tick event to a field initialize() had also written was dropped as a second event in one timestamp (an IntegerTrigger kept the triggerValue of initialize()'s key while its integerKey took the first tick's)."
+  note: >-
+    ScriptSystem::attachTo drains the cascade, and runs eventsProcessed for the Scripts it
+    reached, once every Script has initialized, so those events land before the first tick.
+    Found by the ScriptEvents spec model. Tests: browser_services_test.cpp initialize() events
+    come before the first tick's; scene Scripting/initialize-events-precede-first-tick.

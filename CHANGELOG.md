@@ -35,6 +35,20 @@ versioning is [SemVer](https://semver.org) with the 0.x caveats in
   towards and away from a box. Binding-stack models cover Viewpoint,
   OrthoViewpoint, GeoViewpoint, NavigationInfo, Background, TextureBackground
   and Fog, and a viewpoint's `navigationInfo`.
+- **Spec models of the event cascade and of Script.** `cascade.py` builds
+  random ROUTE networks among event utilities, with fan-in, fan-out, loops
+  and repeated routes, and predicts every order a cascade allows (§4.4.8).
+  `scripting.py` drives an ECMAScript Script through `initialize()`,
+  `prepareEvents()`, input functions, `eventsProcessed()` and `directOutput`
+  writes and reads (§29.2).
+- **Spec models of LOD, metadata, layered binding and GeoPositionInterpolator.**
+  `navigation.py` checks LOD `level_changed` for viewer poses in a moved,
+  turned and scaled Transform (§23.4.3); `core.py` the four numeric metadata
+  nodes (§7.2.4); `LayerBinding` one binding stack per layer (§35.2.3); and
+  `geospatial.py` GeoPositionInterpolator in the GD, UTM, GC and WM frames on
+  all 23 ellipsoids, with and without a GeoOrigin (§25.2, §25.3.7). The
+  harness reads SFVec3d values, and `Want.atol` also takes one bound per
+  component of a vector.
 - **Spec models for the NURBS interpolators.** `tests/spec_models/nurbs.py`
   models NurbsPositionInterpolator, NurbsOrientationInterpolator and
   NurbsSurfaceInterpolator from §27.2.3, §27.4.5, §27.4.7 and §27.4.9:
@@ -957,6 +971,11 @@ versioning is [SemVer](https://semver.org) with the 0.x caveats in
   DoubleAxisHinge motor1 lost its grip as body2 spun. body1Axis and body2Axis
   are now given in each body's frame when the joint was built (§37.2.5.1), as
   the anchor points are.
+- **Events initialize() sends come before the first tick (§29.2.3).** They
+  were delivered in the first tick's cascade, so an event of that tick to a
+  field `initialize()` had also written was dropped as a second event in one
+  timestamp. They are now delivered as the session starts, in a cascade of
+  their own.
 - **Run-time RigidBody, collection and collider field changes reach the
   engine (§37.4.10, §37.4.11).** These fields were read once when the
   collection was built: a body made fixed kept falling, a disabled body kept
