@@ -323,6 +323,10 @@ jobs:
         run: ctest --test-dir build-phys --output-on-failure -R 'x3d_physics_(jolt|system|joint_engine|session)$|x3d_install_embed_smoke|x3d_cli_test$'
       - name: Scene suite with physics
         run: uv run python scripts/scene_suite.py check --runner build-phys/x3d_scene_run
+      - name: Physics spec models
+        run: |
+          uv run python scripts/spec_oracle.py run --runner build-phys/x3d_scene_run --requires physics
+          uv run python scripts/spec_oracle.py selfcheck --runner build-phys/x3d_scene_run --requires physics --seeds 4
 
   # Build the example consumers and exercise real GL under software rendering.
   # See scripts/validate-examples.sh.

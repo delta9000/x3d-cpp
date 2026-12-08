@@ -62,7 +62,7 @@ In scenes counts the scenes that read or send the field. Notes name the errata a
 
 No open or deferred findings.
 
-??? note "Fixed and closed findings (6)"
+??? note "Fixed and closed findings (7)"
 
     - **CONF-RBP-JOINTS** [major/fixed · interpretation] (37): Compound joints are unsupported (only BallJoint/SingleAxisHingeJoint/SliderJoint map to constraints); DoubleAxisHingeJoint/MotorJoint/UniversalJoint are skipped with a note.
     - **PROTO-EMPTY-OVERRIDE-WRITE** [major/fixed] (ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10): JSON and Classic writers retain explicit NULL and empty MFNode prototype overrides.
@@ -70,6 +70,7 @@ No open or deferred findings.
     - **ROUTE-IO-ALIAS** [major/fixed] (4.4.2.2, 4.4.8.2): Document ROUTEs using set\_zzz / zzz\_changed aliases of an inputOutput field were rejected.
     - **META-EXTENDED-ATTRIBUTES-WRITE** [minor/fixed] (ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2): JSON writer retains dir, lang, scheme, and http-equiv metadata attributes.
     - **RBP-FORCEOUTPUT-NONE** [minor/fixed] (37.3.3): A forceOutput list holding NONE with other field names still updated the named outputs; 37.3.3 ignores the other values when NONE is given.
+    - **CONF-RBP-JOINT-ON-CHANGE** [low/closed · interpretation] (37.3.3): A joint sends a forceOutput-selected output after each step that changes it, and does not send an unchanged value again.
 
 ## Scenes
 

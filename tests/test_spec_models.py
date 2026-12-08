@@ -601,11 +601,25 @@ def test_requires_selects_the_models_that_need_a_backend(monkeypatch) -> None:
     from scripts import spec_oracle as oracle
 
     assert MODELS["TimeSensor"].requires == ()
-    with pytest.raises(SystemExit, match="no selected model requires physics"):
-        oracle.families(oracle_args(requires="physics"))
-    monkeypatch.setattr(MODELS["TimeSensor"], "requires", ("physics",))
-    behaviour, pixel, geometry = oracle.families(oracle_args(requires="physics"))
+    with pytest.raises(SystemExit, match="no selected model requires scriptEngine"):
+        oracle.families(oracle_args(requires="scriptEngine"))
+    monkeypatch.setattr(MODELS["TimeSensor"], "requires", ("scriptEngine",))
+    behaviour, pixel, geometry = oracle.families(oracle_args(requires="scriptEngine"))
     assert list(behaviour) == ["TimeSensor"] and pixel == {} and geometry == {}
+    behaviour, _, _ = oracle.families(oracle_args(requires="physics"))
+    assert behaviour and all("physics" in cls.requires for cls in behaviour.values())
     behaviour, _, geometry = oracle.families(oracle_args())
     assert geometry, "without --requires the geometry models run with the runner"
     assert len(behaviour) == len(MODELS), "without --requires every model is selected"
+
+
+def test_a_model_skips_a_runner_built_without_its_backend() -> None:
+    class NeedsPhysics(Probe):
+        requires = ("physics",)
+
+    fw.check_backends(NeedsPhysics, {"physics": True})
+    fw.check_backends(Probe, {})
+    with pytest.raises(fw.Skipped, match="without physics"):
+        fw.check_backends(NeedsPhysics, {"physics": False})
+    with pytest.raises(fw.Skipped, match="without physics"):
+        fw.check_backends(NeedsPhysics, {})

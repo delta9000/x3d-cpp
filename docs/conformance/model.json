@@ -10225,15 +10225,20 @@
         "CONF-RBP-DETERMINISM",
         "CONF-RBP-ENABLED",
         "CONF-RBP-ENABLED-FRAME",
+        "CONF-RBP-FIXED-VELOCITY",
         "CONF-RBP-FORCES",
         "CONF-RBP-FRICTION-BOUNCE",
         "CONF-RBP-GEOM",
         "CONF-RBP-HINGE-LIMITS",
+        "CONF-RBP-IDENTITY-INERTIA",
         "CONF-RBP-INERTIA",
+        "CONF-RBP-JOINT-ON-CHANGE",
         "CONF-RBP-JOINT-OUT",
         "CONF-RBP-JOINTS",
         "CONF-RBP-RUNTIME-FIELDS",
         "CONF-RBP-SOLVER",
+        "CONF-RBP-SPEED-CAP",
+        "CONF-RBP-STEP-CLOCK",
         "CONF-RBP-TWO-AXIS-JOINTS",
         "PROTO-EMPTY-OVERRIDE-WRITE",
         "PROTO-INSTANCE-IS-WRITE",
@@ -10253,7 +10258,7 @@
         {
           "behaves": "n/a",
           "behavioral": false,
-          "clause": "37; 4.4.2.2, 4.4.8.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8; ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10; 37.2.2.1, 37.4.10, 37.3.3; 37.3.3",
+          "clause": "37; 37.3.3; 4.4.2.2, 4.4.8.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8; ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10; 37.2.2.1, 37.4.10, 37.3.3",
           "exists": true,
           "extracts": "n/a",
           "field_count": 7,
@@ -10281,6 +10286,7 @@
             ]
           },
           "findings": [
+            "CONF-RBP-JOINT-ON-CHANGE",
             "CONF-RBP-JOINT-OUT",
             "META-EXTENDED-ATTRIBUTES-WRITE",
             "PROTO-EMPTY-OVERRIDE-WRITE",
@@ -10617,7 +10623,7 @@
         {
           "behaves": "n/a",
           "behavioral": false,
-          "clause": "37; 37.2.5.1, 37.4.8, 37.4.14; 4.4.2.2, 4.4.8.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8; ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10; 37.2.2.1, 37.4.10, 37.3.3; 37.3.3",
+          "clause": "37; 37.2.5.1, 37.4.8, 37.4.14; 37.3.3; 4.4.2.2, 4.4.8.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8; ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10; 37.2.2.1, 37.4.10, 37.3.3",
           "exists": true,
           "extracts": "n/a",
           "field_count": 26,
@@ -10650,6 +10656,7 @@
           },
           "findings": [
             "CONF-RBP-DAH-STOP",
+            "CONF-RBP-JOINT-ON-CHANGE",
             "CONF-RBP-JOINTS",
             "CONF-RBP-TWO-AXIS-JOINTS",
             "META-EXTENDED-ATTRIBUTES-WRITE",
@@ -10679,7 +10686,7 @@
         {
           "behaves": "n/a",
           "behavioral": false,
-          "clause": "37; 4.4.2.2, 4.4.8.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8; ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10; 37.3.3",
+          "clause": "37; 37.3.3; 4.4.2.2, 4.4.8.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8; ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10",
           "exists": true,
           "extracts": "n/a",
           "field_count": 27,
@@ -10707,6 +10714,7 @@
             ]
           },
           "findings": [
+            "CONF-RBP-JOINT-ON-CHANGE",
             "CONF-RBP-JOINTS",
             "META-EXTENDED-ATTRIBUTES-WRITE",
             "PROTO-EMPTY-OVERRIDE-WRITE",
@@ -10732,7 +10740,7 @@
         {
           "behaves": "n/a",
           "behavioral": false,
-          "clause": "37; 37.4.10, 37.4.11; 4.4.2.2, 4.4.8.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8; ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10; 37.3.1, 37.4.2, 37.4.3, 37.4.11; 4.4.3, 4.4.8.2; 37.2.2.1, 37.4.10, 37.3.3; 37.4.10",
+          "clause": "37; 37.4.10, 37.4.11; 37.4.10; 4.4.2.2, 4.4.8.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8; ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10; 37.3.1, 37.4.2, 37.4.3, 37.4.11; 4.4.3, 4.4.8.2; 37.2.2.1, 37.4.10, 37.3.3",
           "exists": true,
           "extracts": "n/a",
           "field_count": 28,
@@ -10743,6 +10751,8 @@
             "angularVelocity": [
               "RigidBodyPhysics/damping-endpoints-ignored-when-off",
               "RigidBodyPhysics/double-axis-hinge-stop",
+              "RigidBodyPhysics/fast-spin-keeps-its-speed",
+              "RigidBodyPhysics/fixed-body-ignores-velocity-writes",
               "RigidBodyPhysics/mass-density-model",
               "RigidBodyPhysics/two-axis-joints-keep-their-axes-perpendicular"
             ],
@@ -10764,6 +10774,8 @@
             "linearVelocity": [
               "RigidBodyPhysics/body-fields-change-at-run-time",
               "RigidBodyPhysics/damping-endpoints-ignored-when-off",
+              "RigidBodyPhysics/fast-spin-keeps-its-speed",
+              "RigidBodyPhysics/fixed-body-ignores-velocity-writes",
               "RigidBodyPhysics/gravity-opt-out-is-per-body"
             ],
             "mass": [
@@ -10771,6 +10783,7 @@
               "RigidBodyPhysics/rigid-body"
             ],
             "orientation": [
+              "RigidBodyPhysics/fixed-body-ignores-velocity-writes",
               "RigidBodyPhysics/rigid-body"
             ],
             "position": [
@@ -10781,6 +10794,7 @@
               "RigidBodyPhysics/constant-force-mix",
               "RigidBodyPhysics/damping-endpoints-ignored-when-off",
               "RigidBodyPhysics/disabled-collision-detection",
+              "RigidBodyPhysics/fixed-body-ignores-velocity-writes",
               "RigidBodyPhysics/gravity-opt-out-is-per-body",
               "RigidBodyPhysics/mesh-collidables",
               "RigidBodyPhysics/rigid-body",
@@ -10795,9 +10809,12 @@
           "findings": [
             "CONF-RBP-DAMP",
             "CONF-RBP-ENABLED",
+            "CONF-RBP-FIXED-VELOCITY",
             "CONF-RBP-FORCES",
+            "CONF-RBP-IDENTITY-INERTIA",
             "CONF-RBP-INERTIA",
             "CONF-RBP-RUNTIME-FIELDS",
+            "CONF-RBP-SPEED-CAP",
             "META-EXTENDED-ATTRIBUTES-WRITE",
             "PROTO-EMPTY-OVERRIDE-WRITE",
             "PROTO-INSTANCE-IS-WRITE",
@@ -10823,6 +10840,8 @@
             "RigidBodyPhysics/body-fields-change-at-run-time",
             "RigidBodyPhysics/compound-collidables",
             "RigidBodyPhysics/damping-endpoints-ignored-when-off",
+            "RigidBodyPhysics/fast-spin-keeps-its-speed",
+            "RigidBodyPhysics/fixed-body-ignores-velocity-writes",
             "RigidBodyPhysics/gravity-opt-out-is-per-body",
             "RigidBodyPhysics/mass-density-model",
             "RigidBodyPhysics/mesh-collidables",
@@ -10834,7 +10853,7 @@
         {
           "behaves": "n/a",
           "behavioral": false,
-          "clause": "37; 37.4.11; 37.4.10, 37.4.11; 4.4.2.2, 4.4.8.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8; ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10; 37.3.1, 37.4.2, 37.4.3, 37.4.11; 4.4.3, 4.4.8.2; 37.2.2.1, 37.4.10, 37.3.3; 37.4.11, 37.4.6",
+          "clause": "37; 37.4.11; 37.4.10, 37.4.11; 37.2.2.1; 4.4.2.2, 4.4.8.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8; ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10; 37.3.1, 37.4.2, 37.4.3, 37.4.11; 4.4.3, 4.4.8.2; 37.2.2.1, 37.4.10, 37.3.3; 37.4.11, 37.4.6",
           "exists": true,
           "extracts": "n/a",
           "field_count": 21,
@@ -10870,6 +10889,7 @@
             "CONF-RBP-ENABLED-FRAME",
             "CONF-RBP-RUNTIME-FIELDS",
             "CONF-RBP-SOLVER",
+            "CONF-RBP-STEP-CLOCK",
             "META-EXTENDED-ATTRIBUTES-WRITE",
             "PROTO-EMPTY-OVERRIDE-WRITE",
             "PROTO-INSTANCE-IS-WRITE",
@@ -10902,7 +10922,7 @@
         {
           "behaves": "n/a",
           "behavioral": false,
-          "clause": "37; 4.4.2.2, 4.4.8.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8; ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10; 37.2.2.1, 37.4.10, 37.3.3; 37.3.3",
+          "clause": "37; 37.3.3; 4.4.2.2, 4.4.8.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8; ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10; 37.2.2.1, 37.4.10, 37.3.3",
           "exists": true,
           "extracts": "n/a",
           "field_count": 14,
@@ -10928,6 +10948,7 @@
           },
           "findings": [
             "CONF-RBP-HINGE-LIMITS",
+            "CONF-RBP-JOINT-ON-CHANGE",
             "CONF-RBP-JOINT-OUT",
             "META-EXTENDED-ATTRIBUTES-WRITE",
             "PROTO-EMPTY-OVERRIDE-WRITE",
@@ -10954,7 +10975,7 @@
         {
           "behaves": "n/a",
           "behavioral": false,
-          "clause": "37; 4.4.2.2, 4.4.8.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8; ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10; 37.3.3",
+          "clause": "37; 37.3.3; 4.4.2.2, 4.4.8.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8; ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10",
           "exists": true,
           "extracts": "n/a",
           "field_count": 12,
@@ -10982,6 +11003,7 @@
             ]
           },
           "findings": [
+            "CONF-RBP-JOINT-ON-CHANGE",
             "CONF-RBP-JOINT-OUT",
             "META-EXTENDED-ATTRIBUTES-WRITE",
             "PROTO-EMPTY-OVERRIDE-WRITE",
@@ -11007,7 +11029,7 @@
         {
           "behaves": "n/a",
           "behavioral": false,
-          "clause": "37; 37.2.5.1, 37.4.8, 37.4.14; 4.4.2.2, 4.4.8.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8; ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10; 37.2.2.1, 37.4.10, 37.3.3; 37.3.3",
+          "clause": "37; 37.2.5.1, 37.4.8, 37.4.14; 37.3.3; 4.4.2.2, 4.4.8.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8; ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10; 37.2.2.1, 37.4.10, 37.3.3",
           "exists": true,
           "extracts": "n/a",
           "field_count": 15,
@@ -11037,6 +11059,7 @@
             ]
           },
           "findings": [
+            "CONF-RBP-JOINT-ON-CHANGE",
             "CONF-RBP-JOINTS",
             "CONF-RBP-TWO-AXIS-JOINTS",
             "META-EXTENDED-ATTRIBUTES-WRITE",
@@ -16634,6 +16657,87 @@
       "severity": "major",
       "status": "fixed",
       "summary": "These inputOutput fields were read once when the collection was built: a body made fixed kept falling, a disabled body kept moving, a mass, inertia or geometry change was ignored, and a new gravity, solver setting or contact response never reached the engine. A body authored with enabled FALSE was left out, so a joint on it pinned its other body to the world. A shape rebuilt after the body moved took the collidables' written-back world placement as their offset."
+    },
+    {
+      "clause": "37.4.10",
+      "component": "RigidBodyPhysics",
+      "fields": [
+        "RigidBody.fixed",
+        "RigidBody.linearVelocity",
+        "RigidBody.angularVelocity"
+      ],
+      "id": "CONF-RBP-FIXED-VELOCITY",
+      "nodes": [
+        "RigidBody"
+      ],
+      "note": "PhysicsSystem no longer sends a velocity write on a fixed body to the backend; the next step reports the body at rest. Tests: physics_session_test (authored fixed, made fixed, made fixed while disabled); suite scene fixed-body-ignores-velocity-writes; spec model RigidBodyMotion.",
+      "severity": "minor",
+      "status": "fixed",
+      "summary": "A fixed body moved after a pose write once it was given a linearVelocity or angularVelocity: the velocity reached the engine's kinematic body."
+    },
+    {
+      "clause": "37.4.10",
+      "component": "RigidBodyPhysics",
+      "fields": [
+        "RigidBody.linearVelocity",
+        "RigidBody.angularVelocity"
+      ],
+      "id": "CONF-RBP-SPEED-CAP",
+      "nodes": [
+        "RigidBody"
+      ],
+      "note": "JoltBackend raises each body's limits to 1e5 m/s and 1e4 rad/s, which only keep a hostile scene's speeds finite. Tests: physics_session_test (a fast spin keeps its speed); suite scene fast-spin-keeps-its-speed; spec model RigidBodyMotion.",
+      "severity": "minor",
+      "status": "fixed",
+      "summary": "Jolt's default speed limits held a body to 500 m/s and 47 rad/s (a quarter turn per 60 Hz step); the clause sets no limit."
+    },
+    {
+      "clause": "37.4.10",
+      "component": "RigidBodyPhysics",
+      "fields": [
+        "RigidBody.inertia",
+        "RigidBody.massDensityModel"
+      ],
+      "id": "CONF-RBP-IDENTITY-INERTIA",
+      "kind": "interpretation",
+      "nodes": [
+        "RigidBody"
+      ],
+      "note": "37.4.10 gives both inertia and massDensityModel and does not say which wins. The identity default is read as \"not authored\", as X_ITE and Bullet-based browsers do; an authored inertia other than the identity is used as given (CONF-RBP-INERTIA). The RigidBodyMotion spec model checks this as a stated reading.",
+      "severity": "low",
+      "status": "closed",
+      "summary": "An inertia left at its default, the identity matrix, is not taken as given: the body turns with the inertia of its shape (its massDensityModel, else its collidables)."
+    },
+    {
+      "clause": "37.2.2.1",
+      "component": "RigidBodyPhysics",
+      "id": "CONF-RBP-STEP-CLOCK",
+      "kind": "interpretation",
+      "nodes": [
+        "RigidBodyCollection"
+      ],
+      "note": "37.2.2.1 evaluates the bodies once per frame and leaves the integration to the implementation. A fixed step keeps the simulation independent of the host's frame rate. The physics spec models accept either clock.",
+      "severity": "low",
+      "status": "closed",
+      "summary": "The bodies are integrated in fixed steps (PhysicsOptions::fixedStep, 1/60 s by default) with the leftover time carried to the next frame, not once per frame with the frame's time."
+    },
+    {
+      "clause": "37.3.3",
+      "component": "RigidBodyPhysics",
+      "id": "CONF-RBP-JOINT-ON-CHANGE",
+      "kind": "interpretation",
+      "nodes": [
+        "BallJoint",
+        "SingleAxisHingeJoint",
+        "SliderJoint",
+        "DoubleAxisHingeJoint",
+        "UniversalJoint",
+        "MotorJoint"
+      ],
+      "note": "37.3.3 has a selected output sent after each evaluation and does not say whether an unchanged value is sent again. The joint spec models require each change and allow, but do not require, a repeat.",
+      "severity": "low",
+      "status": "closed",
+      "summary": "A joint sends a forceOutput-selected output after each step that changes it, and does not send an unchanged value again."
     },
     {
       "clause": "37.3.1, 37.3.2, 37.4.4",
@@ -22898,10 +23002,10 @@
     ]
   },
   "summary": {
-    "closed_count": 505,
+    "closed_count": 510,
     "component_count": 37,
     "deferred_count": 0,
-    "finding_count": 508,
+    "finding_count": 513,
     "inert_behavioral_nodes": [],
     "open_by_severity": {
       "major": 1,

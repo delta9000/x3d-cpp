@@ -8,6 +8,13 @@ versioning is [SemVer](https://semver.org) with the 0.x caveats in
 
 ### Added
 
+- **Physics spec models.** `tests/spec_models/physics.py` models RigidBody
+  motion and the six joints from clause 37: gravity, forces, torques,
+  damping, run-time `fixed` and `enabled`, velocity and pose writes, hinge
+  and slider stops, motors and `forceOutput`. The models need a runner
+  built with physics; the Jolt CI job runs them with `--requires physics`.
+  `framework.check_backends` skips a model whose backend the runner lacks.
+
 - **Spec models.** `tests/spec_models/` states the behaviour of 20 nodes
   (the linear and spline interpolators, EaseInEaseOut, the event utilities
   and TimeSensor) as executable readings of their clauses.
@@ -918,6 +925,14 @@ versioning is [SemVer](https://semver.org) with the 0.x caveats in
   installed imported-target set.
 
 ### Fixed
+
+- **A fixed RigidBody ignores velocity writes (§37.4.10).** After a pose
+  write, a `linearVelocity` or `angularVelocity` sent to a fixed body moved
+  it. The write no longer reaches the engine; the next step reports the body
+  at rest.
+- **Fast bodies keep their speed (§37.4.10).** Jolt's default limits held a
+  body to 500 m/s and 47 rad/s. The limits are now 1e5 m/s and 1e4 rad/s,
+  only to keep a hostile scene's speeds finite.
 
 - **UniversalJoint and DoubleAxisHingeJoint keep their axes perpendicular
   (§37.4.8, §37.4.14).** On Jolt, axis1 and axis2 drifted apart once the

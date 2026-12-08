@@ -39,6 +39,10 @@ def sf_of(ftype: str) -> str:
 
 def encode(ftype: str, value) -> str:
     """A value in XML attribute syntax."""
+    if ftype == "MFString":
+        return " ".join('"' + v.replace("\\", "\\\\").replace('"', '\\"') + '"' for v in value)
+    if ftype == "SFString":
+        return str(value)
     if ftype.startswith("MF"):
         return " ".join(encode(sf_of(ftype), v) for v in value)
     if ftype == "SFBool":
@@ -653,10 +657,22 @@ def run_scenes(runner: str, clock: Clock, cases: list[tuple[str, Model, list[Sen
     if not model_cls.solo:
         scene = scene_text([(n, m) for n, m, _ in cases])
         result = run_runner(runner, scene, scenario_text(clock, cases), workdir, stem)
+        check_backends(model_cls, result)
         return [result] * len(cases)
-    return [run_runner(runner, scene_text([(n, m)]), scenario_text(clock, [(n, m, s)]),
-                       workdir, f"{stem}-{i}")
-            for i, (n, m, s) in enumerate(cases)]
+    results = []
+    for i, (n, m, s) in enumerate(cases):
+        results.append(run_runner(runner, scene_text([(n, m)]), scenario_text(clock, [(n, m, s)]),
+                                  workdir, f"{stem}-{i}"))
+        check_backends(model_cls, results[-1])
+    return results
+
+
+def check_backends(model_cls: type[Model], result: dict) -> None:
+    """Raise Skipped when the runner reports it was built without a backend
+    the model requires (its result names each: "physics", "scriptEngine")."""
+    missing = [b for b in model_cls.requires if not result.get(b, False)]
+    if missing:
+        raise Skipped(f"the runner was built without {' or '.join(missing)}")
 
 
 def run_seed(runner: str, model_cls: type[Model], seed: int, batch: int, workdir: Path

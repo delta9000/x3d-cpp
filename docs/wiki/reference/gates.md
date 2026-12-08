@@ -125,6 +125,9 @@ registrations; it does not prove that an optional target is configured locally.
   `run` and `selfcheck` over the models in `tests/spec_models/`. CTest
   registers them as `x3d_spec_models` and `x3d_spec_models_selfcheck` under the
   `behavior` label.
+- The `ci` preset runner has no physics, so those runs skip the physics
+  models. The Jolt CI job runs them with `--requires physics`, which fails if
+  the runner lacks the backend.
 - `run` fails when the runtime differs from a prediction on any generated
   case: a wrong value, a missing event, or an event the model gives no cause
   for.

@@ -1,0 +1,24 @@
+title: A fixed body ignores velocity writes
+component: RigidBodyPhysics
+spec: ["§37.4.10 RigidBody"]
+covers: [RigidBody]
+requires: [physics]
+run: {fps: 10, duration: 2}
+inputs:
+  - {at: 0.5, send: Post.position, value: "0 1 0"}
+  - {at: 1, send: Post.linearVelocity, value: "1 0 0"}
+  - {at: 1, send: Post.angularVelocity, value: "0 1 0"}
+expect:
+  - field: Post.position
+    at: 0.8
+    min: [-0.001, 0.999, -0.001]
+    max: [0.001, 1.001, 0.001]
+    why: "§37.4.10: position is an inputOutput; a body placed by a write is there for the next evaluation."
+  - field: Post.position
+    during: [1, 2]
+    changes: 0
+    why: "§37.4.10: a fixed body does not move, whatever velocity it is given."
+  - field: Post.orientation
+    during: [1, 2]
+    changes: 0
+    why: "§37.4.10: a fixed body does not turn, whatever angular velocity it is given."

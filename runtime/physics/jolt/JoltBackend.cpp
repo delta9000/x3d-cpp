@@ -578,6 +578,11 @@ bool bodySettings(const ShapeDesc &shape, const MassProperties &mass, bool fixed
   settings.mObjectLayer = !shape.collides ? Layers::GHOST
                           : fixed         ? Layers::NON_MOVING
                                           : Layers::MOVING;
+  // §37 sets no speed limit; Jolt's defaults (500 m/s, and a quarter turn per
+  // 60 Hz step, 47 rad/s) held back a fast spin. These bounds only keep a
+  // hostile scene's speeds finite.
+  settings.mMaxLinearVelocity = 1.0e5f;
+  settings.mMaxAngularVelocity = 1.0e4f;
   if (!fixed) {
     if (mass.mass > 0.0f) {
       settings.mMassPropertiesOverride.mMass = mass.mass;
