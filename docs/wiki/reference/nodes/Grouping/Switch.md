@@ -23,7 +23,7 @@ Switch is a Grouping node that only renders one (or zero) child at a time.
 | Extraction | Not a geometry node |
 | Behaviour | — Not an event-driven node |
 | Scenes | 4, touching 4 of 9 fields |
-| [Spec models](../../spec-models.md) | None |
+| [Spec models](../../spec-models.md) | SwitchChoice, deciding 2 of 9 fields |
 
 ## Fields
 
@@ -35,11 +35,11 @@ In scenes counts the scenes that read or send the field. Spec models names the m
 | `bboxCenter` | SFVec3f | initializeOnly | `0 0 0` |  | 3.0 | — | — |  |
 | `bboxDisplay` | SFBool | inputOutput | `false` |  | 4.0 | — | — | FEED-RENDER-HINTS (fixed) |
 | `bboxSize` | SFVec3f | initializeOnly | `-1 -1 -1` |  | 3.0 | — | — |  |
-| `children` | MFNode | inputOutput |  |  | 3.0 | 1 | — |  |
+| `children` | MFNode | inputOutput |  |  | 3.0 | 1 | SwitchChoice |  |
 | `metadata` | SFNode | inputOutput | `NULL` |  | 3.0 | — | — |  |
 | `removeChildren` | MFNode | inputOnly |  |  | 3.0 | 1 | — |  |
 | `visible` | SFBool | inputOutput | `true` |  | 4.0 | — | — |  |
-| `whichChoice` | SFInt32 | inputOutput | `-1` | [-1, ∞) | 3.0 | 5 | — |  |
+| `whichChoice` | SFInt32 | inputOutput | `-1` | [-1, ∞) | 3.0 | 5 | SwitchChoice |  |
 
 ## Findings
 

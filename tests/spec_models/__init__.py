@@ -11,12 +11,15 @@ from . import (
     core,
     envsensors,
     event_utilities,
+    geometry3d,
     geospatial,
+    grouping,
     interpolation,
     keys,
     lighting,
     navigation,
     nurbs,
+    physics,
     pointing,
     rendering,
     scripting,
@@ -27,9 +30,9 @@ from .geometry import MeshModel
 from .pixels import PixelModel
 
 MODULES = [interpolation, event_utilities, time, pointing, nurbs, keys, envsensors, binding, cascade,
-           scripting, navigation, core, geospatial]
+           scripting, navigation, core, geospatial, grouping, physics]
 PIXEL_MODULES = [lighting]
-GEOMETRY_MODULES = [rendering]
+GEOMETRY_MODULES = [rendering, geometry3d]
 
 
 def all_models() -> dict[str, type[Model]]:

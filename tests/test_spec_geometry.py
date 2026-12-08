@@ -181,3 +181,109 @@ def test_a_unit_normal_is_unit() -> None:
     rng = random.Random(1)
     for _ in range(20):
         assert abs(xm.norm(geo.random_unit(rng)) - 1.0) < 1e-12
+
+
+# ------------------------------------------------------------ IndexedFaceSet
+
+from tests.spec_models import geometry3d  # noqa: E402
+
+CUBE = [(-1.0, -1.0, -1.0), (1.0, -1.0, -1.0), (1.0, 1.0, -1.0), (-1.0, 1.0, -1.0),
+        (-1.0, -1.0, 1.0), (1.0, -1.0, 1.0), (1.0, 1.0, 1.0), (-1.0, 1.0, 1.0)]
+CUBE_INDEX = [4, 5, 6, 7, -1, 1, 0, 3, 2, -1, 0, 4, 7, 3, -1,
+              5, 1, 2, 6, -1, 3, 7, 6, 2, -1, 0, 1, 5, 4, -1]
+
+
+def face_set(points, coord_index, crease=0.0, npv=True) -> geometry3d.IndexedFaceSet:
+    model = geometry3d.IndexedFaceSet(random.Random("ifs"))
+    model.points, model.coord_index = points, coord_index
+    model.faces = geometry3d.faces_of(coord_index)
+    model.ccw, model.solid, model.convex, model.crease = True, True, True, crease
+    model.cpv, model.npv = True, npv
+    model.color_kind, model.colors, model.color_index = "none", [], []
+    model.normals, model.normal_index = None, []
+    model.texcoords, model.tex_index = None, []
+    return model
+
+
+def normal_at(p: geo.MeshPrediction, position: tuple):
+    for prim in p.primitives:
+        for corner in prim.corners:
+            if corner.position == position:
+                return corner.values["normal"]
+    raise KeyError(position)
+
+
+def test_index_lists_split_into_faces() -> None:
+    assert geometry3d.faces_of([0, 1, 2, -1, 2, 3, 0]) == [[0, 1, 2], [2, 3, 0]]
+    assert geometry3d.faces_of([0, 1, 2, -1]) == [[0, 1, 2]]
+    assert geometry3d.matches_markers([5, 5, 5, -1, 1, 1, 1], [0, 1, 2, -1, 2, 3, 0])
+    assert not geometry3d.matches_markers([5, 5, -1, 5, 1, 1, 1], [0, 1, 2, -1, 2, 3, 0])
+    assert not geometry3d.matches_markers([5, 5, 5, -1], [0, 1, 2, -1, 2, 3, 0])
+
+
+def test_crease_angle_splits_a_cube_corner() -> None:
+    corner = (1.0, 1.0, 1.0)
+    d = 1 / math.sqrt(3)
+    # 11.2.3: faces at 90 degrees are smooth when the crease angle exceeds it ...
+    want, rule, _ = normal_at(face_set(CUBE, CUBE_INDEX, crease=2.0).predict(), corner)
+    assert rule == "crease-normal" and want.accepts("SFVec3f", (d, d, d))
+    # ... faceted below it, and undecided within a whisker of it.
+    assert normal_at(face_set(CUBE, CUBE_INDEX, crease=1.0).predict(), corner)[1] == "flat-normal"
+    assert normal_at(face_set(CUBE, CUBE_INDEX, crease=math.pi / 2).predict(), corner) is None
+    # 11.3.2: with normalPerVertex FALSE each face keeps its own normal.
+    want, rule, _ = normal_at(face_set(CUBE, CUBE_INDEX, crease=2.0, npv=False).predict(), corner)
+    assert rule == "face-normal"
+
+
+def square_item(triangles: list[list[tuple]]) -> dict:
+    corners = [q for t in triangles for q in t]
+    return {"topology": "TRIANGLES", "ccw": True, "solid": True,
+            "positions": [x for q in corners for x in q], "indices": list(range(len(corners))),
+            "normals": [0.0, 0.0, 1.0] * len(corners), "colors": None,
+            "texcoordSets": [[x for q in corners for x in q[:2]]]}
+
+
+def test_a_polygon_must_be_tiled_by_its_own_corners() -> None:
+    # A unit square in the XY plane facing +Z; default texture coordinates are X, Y.
+    a, b, c, d = (0.0, 0.0, 0.0), (1.0, 0.0, 0.0), (1.0, 1.0, 0.0), (0.0, 1.0, 0.0)
+    model = face_set([a, b, c, d], [0, 1, 2, 3, -1])
+
+    def rules(triangles):
+        out, _ = geo.compare_mesh(model, model.predict(), square_item(triangles))
+        return {m.rule for m in out}
+
+    assert rules([[a, b, c], [a, c, d]]) == set()
+    assert rules([[b, c, d], [b, d, a]]) == set()
+    assert rules([[a, b, c], [a, c, d], [a, c, c]]) == set()     # a sliver covers nothing
+    assert rules([[a, b, c], [a, b, d]]) == {"faces"}            # overlap and gap, same area
+    assert rules([[a, b, c], [a, d, c]]) == {"faces"}            # one faces away
+    assert rules([[a, b, c]]) == {"faces"}                       # half the square
+
+
+# ------------------------------------------------------- lines and points
+
+
+def test_polylines_join_consecutive_vertices_and_colour_per_line() -> None:
+    model = rendering.IndexedLineSet(random.Random("ils"))
+    model.points = [(0.0, 0.0, 0.0), (1.0, 0.0, 0.0), (1.0, 1.0, 0.0), (0.0, 1.0, 0.0)]
+    model.coord_index = [0, 1, 2, -1, 3, 0]
+    model.cpv, model.color_index, model.normals = False, [], None
+    model.color_kind, model.colors = "Color", [(1.0, 0.0, 0.0), (0.0, 0.0, 1.0)]
+    p = model.predict()
+    segments = [tuple(c.position for c in prim.corners) for prim in p.primitives]
+    assert segments == [((0.0, 0.0, 0.0), (1.0, 0.0, 0.0)), ((1.0, 0.0, 0.0), (1.0, 1.0, 0.0)),
+                        ((0.0, 1.0, 0.0), (0.0, 0.0, 0.0))]
+    # 11.4.6: colorPerVertex FALSE gives the second polyline the second colour.
+    want, rule, _ = p.primitives[2].corners[0].values["color"]
+    assert rule == "color-line" and want.accepts("SFColorRGBA", (0.0, 0.0, 1.0, 1.0))
+    # 11.2.2.5: without a Normal node the lines are unlit, so the mesh has no normals.
+    assert [c.rule for c in p.checks if c.name == "normals"] == ["unlit"]
+
+
+def test_a_line_set_takes_its_counts_from_consecutive_coordinates() -> None:
+    model = rendering.LineSet(random.Random("ls"))
+    model.points = [(float(i), 0.0, 0.0) for i in range(5)]
+    model.counts = [3, 2]
+    assert model.segments()[0] == [(0, 1), (1, 2), (3, 4)]
+    model.counts = [3, 1]
+    assert model.segments()[3] is False          # 11.4.10: a count below two is an error

@@ -23,7 +23,7 @@ UniversalJoint is like a BallJoint that constrains an extra degree of rotational
 | Extraction | Not a geometry node |
 | Behaviour | — Not an event-driven node |
 | Scenes | 2, touching 7 of 15 fields |
-| [Spec models](../../spec-models.md) | None |
+| [Spec models](../../spec-models.md) | UniversalJoint, deciding 8 of 15 fields |
 
 ## Fields
 
@@ -31,16 +31,16 @@ In scenes counts the scenes that read or send the field. Spec models names the m
 
 | Field | Type | Access | Default | Range | Since | In scenes | Spec models | Notes |
 |---|---|---|---|---|---|---|---|---|
-| `anchorPoint` | SFVec3f | inputOutput | `0 0 0` |  | 3.2 | — | — |  |
-| `axis1` | SFVec3f | inputOutput | `1 0 0` |  | 3.2 | 1 | — | CONF-RBP-TWO-AXIS-JOINTS (fixed) |
-| `axis2` | SFVec3f | inputOutput | `0 1 0` |  | 3.2 | 1 | — | CONF-RBP-TWO-AXIS-JOINTS (fixed) |
+| `anchorPoint` | SFVec3f | inputOutput | `0 0 0` |  | 3.2 | — | UniversalJoint |  |
+| `axis1` | SFVec3f | inputOutput | `1 0 0` |  | 3.2 | 1 | UniversalJoint | CONF-RBP-TWO-AXIS-JOINTS (fixed) |
+| `axis2` | SFVec3f | inputOutput | `0 1 0` |  | 3.2 | 1 | UniversalJoint | CONF-RBP-TWO-AXIS-JOINTS (fixed) |
 | `body1` | SFNode | inputOutput | `NULL` |  | 3.2 | — | — |  |
-| `body1AnchorPoint` | SFVec3f | outputOnly |  |  | 3.2 | — | — |  |
-| `body1Axis` | SFVec3f | outputOnly |  |  | 3.2 | 2 | — | CONF-RBP-TWO-AXIS-JOINTS (fixed) |
+| `body1AnchorPoint` | SFVec3f | outputOnly |  |  | 3.2 | — | UniversalJoint |  |
+| `body1Axis` | SFVec3f | outputOnly |  |  | 3.2 | 2 | UniversalJoint | CONF-RBP-TWO-AXIS-JOINTS (fixed) |
 | `body2` | SFNode | inputOutput | `NULL` |  | 3.2 | — | — |  |
-| `body2AnchorPoint` | SFVec3f | outputOnly |  |  | 3.2 | — | — |  |
-| `body2Axis` | SFVec3f | outputOnly |  |  | 3.2 | 2 | — | CONF-RBP-TWO-AXIS-JOINTS (fixed) |
-| `forceOutput` | MFString | inputOutput | `"NONE"` |  | 3.2 | 1 | — |  |
+| `body2AnchorPoint` | SFVec3f | outputOnly |  |  | 3.2 | — | UniversalJoint |  |
+| `body2Axis` | SFVec3f | outputOnly |  |  | 3.2 | 2 | UniversalJoint | CONF-RBP-TWO-AXIS-JOINTS (fixed) |
+| `forceOutput` | MFString | inputOutput | `"NONE"` |  | 3.2 | 1 | UniversalJoint |  |
 | `metadata` | SFNode | inputOutput | `NULL` |  | 3.2 | — | — |  |
 | `stop1Bounce` | SFFloat | inputOutput | `0` | [0, 1] | 3.2 | 1 | — | CONF-RBP-JOINTS (fixed, interpretation) |
 | `stop1ErrorCorrection` | SFFloat | inputOutput | `0.8` | [0, 1] | 3.2 | — | — | CONF-RBP-JOINTS (fixed, interpretation) |
@@ -51,7 +51,7 @@ In scenes counts the scenes that read or send the field. Spec models names the m
 
 No open or deferred findings.
 
-??? note "Fixed and closed findings (8)"
+??? note "Fixed and closed findings (9)"
 
     - **CONF-RBP-JOINTS** [major/fixed · interpretation] (37): Compound joints are unsupported (only BallJoint/SingleAxisHingeJoint/SliderJoint map to constraints); DoubleAxisHingeJoint/MotorJoint/UniversalJoint are skipped with a note.
     - **CONF-RBP-TWO-AXIS-JOINTS** [major/fixed] (37.2.5.1, 37.4.8, 37.4.14): A UniversalJoint let axis1 and axis2 drift off perpendicular once the bodies turned about both (\|axis1 . axis2\| up to 0.88), as did a DoubleAxisHingeJoint under the default constantForceMix or with body1 the world; the DoubleAxisHinge motor1 drove about axis1 as body2 carried it, so it lost its grip as body2 spun; and body1Axis and body2Axis were reported in world coordinates, not in each body's initial frame.
@@ -61,6 +61,7 @@ No open or deferred findings.
     - **ROUTE-IO-ALIAS** [major/fixed] (4.4.2.2, 4.4.8.2): Document ROUTEs using set\_zzz / zzz\_changed aliases of an inputOutput field were rejected.
     - **META-EXTENDED-ATTRIBUTES-WRITE** [minor/fixed] (ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2): JSON writer retains dir, lang, scheme, and http-equiv metadata attributes.
     - **RBP-FORCEOUTPUT-NONE** [minor/fixed] (37.3.3): A forceOutput list holding NONE with other field names still updated the named outputs; 37.3.3 ignores the other values when NONE is given.
+    - **CONF-RBP-JOINT-ON-CHANGE** [low/closed · interpretation] (37.3.3): A joint sends a forceOutput-selected output after each step that changes it, and does not send an unchanged value again.
 
 ## Scenes
 

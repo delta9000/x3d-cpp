@@ -23,7 +23,7 @@ SliderJoint constrains all movement between body1 and body2 along a single axis.
 | Extraction | Not a geometry node |
 | Behaviour | — Not an event-driven node |
 | Scenes | 1, touching 7 of 12 fields |
-| [Spec models](../../spec-models.md) | None |
+| [Spec models](../../spec-models.md) | SliderJoint, deciding 7 of 12 fields |
 
 ## Fields
 
@@ -31,16 +31,16 @@ In scenes counts the scenes that read or send the field. Spec models names the m
 
 | Field | Type | Access | Default | Range | Since | In scenes | Spec models | Notes |
 |---|---|---|---|---|---|---|---|---|
-| `axis` | SFVec3f | inputOutput | `0 1 0` |  | 3.2 | 1 | — |  |
+| `axis` | SFVec3f | inputOutput | `0 1 0` |  | 3.2 | 1 | SliderJoint |  |
 | `body1` | SFNode | inputOutput | `NULL` |  | 3.2 | — | — |  |
 | `body2` | SFNode | inputOutput | `NULL` |  | 3.2 | — | — |  |
-| `forceOutput` | MFString | inputOutput | `"NONE"` |  | 3.2 | 1 | — |  |
-| `maxSeparation` | SFFloat | inputOutput | `1` |  | 3.2 | 1 | — |  |
+| `forceOutput` | MFString | inputOutput | `"NONE"` |  | 3.2 | 1 | SliderJoint |  |
+| `maxSeparation` | SFFloat | inputOutput | `1` |  | 3.2 | 1 | SliderJoint |  |
 | `metadata` | SFNode | inputOutput | `NULL` |  | 3.2 | — | — |  |
-| `minSeparation` | SFFloat | inputOutput | `0` |  | 3.2 | 1 | — |  |
-| `separation` | SFFloat | outputOnly |  |  | 3.2 | 1 | — |  |
-| `separationRate` | SFFloat | outputOnly |  |  | 3.2 | 1 | — |  |
-| `sliderForce` | SFFloat | inputOutput | `0` |  | 3.2 | 1 | — |  |
+| `minSeparation` | SFFloat | inputOutput | `0` |  | 3.2 | 1 | SliderJoint |  |
+| `separation` | SFFloat | outputOnly |  |  | 3.2 | 1 | SliderJoint |  |
+| `separationRate` | SFFloat | outputOnly |  |  | 3.2 | 1 | SliderJoint |  |
+| `sliderForce` | SFFloat | inputOutput | `0` |  | 3.2 | 1 | SliderJoint |  |
 | `stopBounce` | SFFloat | inputOutput | `0` |  | 3.2 | — | — |  |
 | `stopErrorCorrection` | SFFloat | inputOutput | `1` |  | 3.2 | — | — |  |
 
@@ -48,7 +48,7 @@ In scenes counts the scenes that read or send the field. Spec models names the m
 
 No open or deferred findings.
 
-??? note "Fixed and closed findings (6)"
+??? note "Fixed and closed findings (7)"
 
     - **PROTO-EMPTY-OVERRIDE-WRITE** [major/fixed] (ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10): JSON and Classic writers retain explicit NULL and empty MFNode prototype overrides.
     - **PROTO-INSTANCE-IS-WRITE** [major/fixed] (ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8): All four writers retain IS mappings on nested prototype instances.
@@ -56,6 +56,7 @@ No open or deferred findings.
     - **CONF-RBP-JOINT-OUT** [minor/fixed] (37): Joint output events are never produced (angle/separation/\*Rate/body\*AnchorPoint \*\_changed), and joint sub-fields stopBounce/stopErrorCorrection are ignored.
     - **META-EXTENDED-ATTRIBUTES-WRITE** [minor/fixed] (ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2): JSON writer retains dir, lang, scheme, and http-equiv metadata attributes.
     - **RBP-FORCEOUTPUT-NONE** [minor/fixed] (37.3.3): A forceOutput list holding NONE with other field names still updated the named outputs; 37.3.3 ignores the other values when NONE is given.
+    - **CONF-RBP-JOINT-ON-CHANGE** [low/closed · interpretation] (37.3.3): A joint sends a forceOutput-selected output after each step that changes it, and does not send an unchanged value again.
 
 ## Scenes
 

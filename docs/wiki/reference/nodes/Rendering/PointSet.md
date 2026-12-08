@@ -23,7 +23,7 @@ PointSet is a node that contains a set of colored 3D points, represented by cont
 | Extraction | Extracted as geometry |
 | Behaviour | — Not an event-driven node |
 | Scenes | 2, touching 1 of 6 fields |
-| [Spec models](../../spec-models.md) | None |
+| [Spec models](../../spec-models.md) | PointSet, deciding 3 of 6 fields |
 
 ## Fields
 
@@ -32,11 +32,11 @@ In scenes counts the scenes that read or send the field. Spec models names the m
 | Field | Type | Access | Default | Range | Since | In scenes | Spec models | Notes |
 |---|---|---|---|---|---|---|---|---|
 | `attrib` | MFNode | inputOutput |  |  | 3.1 | — | — |  |
-| `color` | SFNode | inputOutput | `NULL` |  | 3.0 | — | — |  |
-| `coord` | SFNode | inputOutput | `NULL` |  | 3.0 | 1 | — |  |
+| `color` | SFNode | inputOutput | `NULL` |  | 3.0 | — | PointSet |  |
+| `coord` | SFNode | inputOutput | `NULL` |  | 3.0 | 1 | PointSet |  |
 | `fogCoord` | SFNode | inputOutput | `NULL` |  | 3.1 | — | — |  |
 | `metadata` | SFNode | inputOutput | `NULL` |  | 3.0 | — | — |  |
-| `normal` | SFNode | inputOutput | `NULL` |  | 4.0 | — | — |  |
+| `normal` | SFNode | inputOutput | `NULL` |  | 4.0 | — | PointSet |  |
 
 ## Findings
 

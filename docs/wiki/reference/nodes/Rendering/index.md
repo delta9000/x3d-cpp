@@ -18,13 +18,13 @@ Levels 1, 2, 3, 5 · profiles: Interchange, CADInterchange, Interactive, Immersi
 | [ColorRGBA](ColorRGBA.md) | 1 | ✓ | — | — | 1 | 1/2 | — | — |
 | [Coordinate](Coordinate.md) | 1 | ✓ | — | — | 4 | 1/2 | — | — |
 | [CoordinateDouble](CoordinateDouble.md) | 1 | ✓ | — | — | 1 | 1/2 | — | — |
-| [IndexedLineSet](IndexedLineSet.md) | 1 | ✓ | ✓ | — | 1 | 1/11 | — | — |
+| [IndexedLineSet](IndexedLineSet.md) | 1 | ✓ | ✓ | — | 1 | 1/11 | 6 | — |
 | [IndexedTriangleFanSet](IndexedTriangleFanSet.md) | 3 | ✓ | ✓ | — | 1 | 1/14 | 9 | — |
 | [IndexedTriangleSet](IndexedTriangleSet.md) | 3 | ✓ | ✓ | — | 1 | 2/14 | 9 | — |
 | [IndexedTriangleStripSet](IndexedTriangleStripSet.md) | 3 | ✓ | ✓ | — | 1 | 1/14 | 9 | — |
-| [LineSet](LineSet.md) | 1 | ✓ | ✓ | — | 2 | 2/7 | — | — |
+| [LineSet](LineSet.md) | 1 | ✓ | ✓ | — | 2 | 2/7 | 4 | — |
 | [Normal](Normal.md) | 2 | ✓ | — | — | 2 | 1/2 | — | — |
-| [PointSet](PointSet.md) | 1 | ✓ | ✓ | — | 2 | 1/6 | — | — |
+| [PointSet](PointSet.md) | 1 | ✓ | ✓ | — | 2 | 1/6 | 3 | — |
 | [Tangent](Tangent.md) | 5 | ✓ | — | — | 1 | 2/2 | — | — |
 | [TriangleFanSet](TriangleFanSet.md) | 3 | ✓ | ✓ | — | 1 | 1/13 | 9 | — |
 | [TriangleSet](TriangleSet.md) | 3 | ✓ | ✓ | — | 2 | 1/12 | 8 | — |

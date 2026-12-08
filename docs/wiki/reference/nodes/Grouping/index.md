@@ -15,5 +15,5 @@ Levels 1, 2, 3 · profiles: Interchange, CADInterchange, Interactive, Immersive,
 |---|---|---|---|---|---|---|---|---|
 | [Group](Group.md) | 1 | ✓ | — | — | 4 | 6/8 | — | — |
 | [StaticGroup](StaticGroup.md) | 3 | ✓ | — | — | 1 | 3/6 | — | — |
-| [Switch](Switch.md) | 2 | ✓ | — | — | 4 | 4/9 | — | — |
+| [Switch](Switch.md) | 2 | ✓ | — | — | 4 | 4/9 | 2 | — |
 | [Transform](Transform.md) | 1 | ✓ | — | — | 6 | 9/13 | — | — |

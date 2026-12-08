@@ -23,7 +23,7 @@ MotorJoint drives relative angular velocities between body1 and body2 within a c
 | Extraction | Not a geometry node |
 | Behaviour | — Not an event-driven node |
 | Scenes | 1, touching 7 of 27 fields |
-| [Spec models](../../spec-models.md) | None |
+| [Spec models](../../spec-models.md) | MotorJoint, deciding 7 of 27 fields |
 
 ## Fields
 
@@ -41,16 +41,16 @@ In scenes counts the scenes that read or send the field. Spec models names the m
 | `body1` | SFNode | inputOutput | `NULL` |  | 3.2 | — | — |  |
 | `body2` | SFNode | inputOutput | `NULL` |  | 3.2 | — | — |  |
 | `enabledAxes` | SFInt32 | inputOutput | `1` | [0, 3] | 3.2 | 1 | — |  |
-| `forceOutput` | MFString | inputOutput | `"NONE"` |  | 3.2 | 1 | — |  |
+| `forceOutput` | MFString | inputOutput | `"NONE"` |  | 3.2 | 1 | MotorJoint |  |
 | `metadata` | SFNode | inputOutput | `NULL` |  | 3.2 | — | — |  |
-| `motor1Angle` | SFFloat | outputOnly |  |  | 3.2 | 1 | — |  |
-| `motor1AngleRate` | SFFloat | outputOnly |  |  | 3.2 | 1 | — |  |
+| `motor1Angle` | SFFloat | outputOnly |  |  | 3.2 | 1 | MotorJoint |  |
+| `motor1AngleRate` | SFFloat | outputOnly |  |  | 3.2 | 1 | MotorJoint |  |
 | `motor1Axis` | SFVec3f | inputOutput | `1 0 0` |  | 3.2 | 1 | — |  |
-| `motor2Angle` | SFFloat | outputOnly |  |  | 3.2 | — | — |  |
-| `motor2AngleRate` | SFFloat | outputOnly |  |  | 3.2 | — | — |  |
+| `motor2Angle` | SFFloat | outputOnly |  |  | 3.2 | — | MotorJoint |  |
+| `motor2AngleRate` | SFFloat | outputOnly |  |  | 3.2 | — | MotorJoint |  |
 | `motor2Axis` | SFVec3f | inputOutput | `0 1 0` |  | 3.2 | — | — |  |
-| `motor3Angle` | SFFloat | outputOnly |  |  | 3.2 | — | — |  |
-| `motor3AngleRate` | SFFloat | outputOnly |  |  | 3.2 | — | — |  |
+| `motor3Angle` | SFFloat | outputOnly |  |  | 3.2 | — | MotorJoint |  |
+| `motor3AngleRate` | SFFloat | outputOnly |  |  | 3.2 | — | MotorJoint |  |
 | `motor3Axis` | SFVec3f | inputOutput | `0 0 1` |  | 3.2 | — | — |  |
 | `stop1Bounce` | SFFloat | inputOutput | `0` |  | 3.2 | — | — | CONF-RBP-JOINTS (fixed, interpretation) |
 | `stop1ErrorCorrection` | SFFloat | inputOutput | `0.8` |  | 3.2 | — | — | CONF-RBP-JOINTS (fixed, interpretation) |
@@ -63,7 +63,7 @@ In scenes counts the scenes that read or send the field. Spec models names the m
 
 No open or deferred findings.
 
-??? note "Fixed and closed findings (6)"
+??? note "Fixed and closed findings (7)"
 
     - **CONF-RBP-JOINTS** [major/fixed · interpretation] (37): Compound joints are unsupported (only BallJoint/SingleAxisHingeJoint/SliderJoint map to constraints); DoubleAxisHingeJoint/MotorJoint/UniversalJoint are skipped with a note.
     - **PROTO-EMPTY-OVERRIDE-WRITE** [major/fixed] (ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10): JSON and Classic writers retain explicit NULL and empty MFNode prototype overrides.
@@ -71,6 +71,7 @@ No open or deferred findings.
     - **ROUTE-IO-ALIAS** [major/fixed] (4.4.2.2, 4.4.8.2): Document ROUTEs using set\_zzz / zzz\_changed aliases of an inputOutput field were rejected.
     - **META-EXTENDED-ATTRIBUTES-WRITE** [minor/fixed] (ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2): JSON writer retains dir, lang, scheme, and http-equiv metadata attributes.
     - **RBP-FORCEOUTPUT-NONE** [minor/fixed] (37.3.3): A forceOutput list holding NONE with other field names still updated the named outputs; 37.3.3 ignores the other values when NONE is given.
+    - **CONF-RBP-JOINT-ON-CHANGE** [low/closed · interpretation] (37.3.3): A joint sends a forceOutput-selected output after each step that changes it, and does not send an unchanged value again.
 
 ## Scenes
 

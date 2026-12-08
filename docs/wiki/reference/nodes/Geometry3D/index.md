@@ -16,7 +16,7 @@ Levels 1, 2, 3, 4 · profiles: Interchange, Interactive, Immersive, MedicalInter
 | [Box](Box.md) | 1 | ✓ | ✓ | — | 2 | 0/3 | — | — |
 | [Cone](Cone.md) | 1 | ✓ | ✓ | — | 1 | 2/6 | — | — |
 | [Cylinder](Cylinder.md) | 1 | ✓ | ✓ | — | 1 | 3/7 | — | — |
-| [ElevationGrid](ElevationGrid.md) | 3 | ✓ | ✓ | — | 1 | 1/17 | — | — |
+| [ElevationGrid](ElevationGrid.md) | 3 | ✓ | ✓ | — | 1 | 1/17 | 13 | — |
 | [Extrusion](Extrusion.md) | 4 | ✓ | ✓ | — | 2 | 3/15 | — | — |
-| [IndexedFaceSet](IndexedFaceSet.md) | 2 | ✓ | ✓ | — | 3 | 3/22 | 2 | — |
+| [IndexedFaceSet](IndexedFaceSet.md) | 2 | ✓ | ✓ | — | 3 | 3/22 | 14 | — |
 | [Sphere](Sphere.md) | 1 | ✓ | ✓ | — | 2 | 0/3 | — | — |

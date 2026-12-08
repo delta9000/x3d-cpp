@@ -16,11 +16,11 @@ Each component page lists its nodes; each node page gives the field table the bi
 | Nodes | 267 in 37 components |
 | Nodes with a scene | 267 |
 | Fields | 2,753 |
-| Fields a spec model decides | 324 in 59 nodes |
+| Fields a spec model decides | 437 in 74 nodes |
 | Fields a scene reads or sends | 1,103 |
-| Fields with neither | 1,518 |
+| Fields with neither | 1,462 |
 | Open or deferred findings | 1 major, 1 minor (0 deferred) |
-| Fixed or closed findings | 518 |
+| Fixed or closed findings | 529 |
 
 ## Components
 
@@ -36,9 +36,9 @@ Each component page lists its nodes; each node page gives the field table the bi
 | [Followers](Followers/index.md) | 1 | 14 | 14✓ | 14 | 57/126 | — | — | 14✓ | — | Full |
 | [GaussianSplats](GaussianSplats/index.md) | 1 | 1 | 1✓ | 1 | 10/28 | — | — | — | — | Full |
 | [Geometry2D](Geometry2D/index.md) | 1,2 | 8 | 8✓ | 8 | 13/26 | — | 8/8 | — | — | Imm, Med, Full |
-| [Geometry3D](Geometry3D/index.md) | 1,2,3,4 | 7 | 7✓ | 7 | 12/73 | 2 | 7/7 | — | — | Inter, Iact, Imm, Med, Full |
+| [Geometry3D](Geometry3D/index.md) | 1,2,3,4 | 7 | 7✓ | 7 | 12/73 | 27 | 7/7 | — | — | Inter, Iact, Imm, Med, Full |
 | [Geospatial](Geospatial/index.md) | 1,2 | 11 | 11✓ | 11 | 47/131 | 11 | 1/1 | 4✓ | — | Full |
-| [Grouping](Grouping/index.md) | 1,2,3 | 4 | 4✓ | 4 | 22/36 | — | — | — | — | Inter, CAD, Iact, Imm, Med, Full |
+| [Grouping](Grouping/index.md) | 1,2,3 | 4 | 4✓ | 4 | 22/36 | 2 | — | — | — | Inter, CAD, Iact, Imm, Med, Full |
 | [HAnim](HAnim/index.md) | 1,3 | 7 | 7✓ | 7 | 39/125 | — | — | — | — | Full |
 | [Interpolation](Interpolation/index.md) | 1,2,3,4,5 | 13 | 13✓ | 13 | 32/75 | 57 | — | 13✓ | — | Inter, Iact, Imm, Med, Full |
 | [KeyDeviceSensor](KeyDeviceSensor/index.md) | 1,2 | 2 | 2✓ | 2 | 15/18 | 14 | — | 2✓ | — | Iact, Imm, Full |
@@ -46,13 +46,13 @@ Each component page lists its nodes; each node page gives the field table the bi
 | [Layout](Layout/index.md) | 1,2 | 5 | 4✓ 1≈ | 5 | 25/43 | — | — | — | — | Full |
 | [Lighting](Lighting/index.md) | 1,2,3 | 4 | 4✓ | 4 | 36/47 | 25 | — | — | — | Inter, CAD, Iact, Imm, Med, Full |
 | [NURBS](NURBS/index.md) | 1,2,3,4 | 13 | 13✓ | 13 | 15/107 | 23 | 5/5 | — | — | Full |
-| [Navigation](Navigation/index.md) | 1,2,3 | 7 | 7✓ | 7 | 20/83 | 19 | — | 4✓ | — | Inter, CAD, Iact, Imm, Med, Full |
+| [Navigation](Navigation/index.md) | 1,2,3 | 7 | 7✓ | 7 | 20/83 | 28 | — | 4✓ | — | Inter, CAD, Iact, Imm, Med, Full |
 | [Networking](Networking/index.md) | 2,3,4 | 4 | 4✓ | 4 | 20/42 | — | 0/1 | 1✓ | — | CAD, Iact, Imm, Med, Full |
 | [ParticleSystems](ParticleSystems/index.md) | 1,2 | 10 | 10✓ | 10 | 56/86 | — | — | — | — | Full |
 | [Picking](Picking/index.md) | 1,2,3 | 5 | 5✓ | 5 | 15/59 | — | — | 4✓ | — | Full |
 | [PointingDeviceSensor](PointingDeviceSensor/index.md) | 1 | 4 | 4✓ | 4 | 25/43 | 35 | — | 4✓ | — | Iact, Imm, Full |
-| [Rendering](Rendering/index.md) | 1,2,3,5 | 16 | 16✓ | 16 | 20/119 | 54 | 9/9 | — | — | Inter, CAD, Iact, Imm, Med, Full |
-| [RigidBodyPhysics](RigidBodyPhysics/index.md) | 1,2 | 14 | 14✓ | 14 | 90/216 | — | — | 1✓ | — | Full |
+| [Rendering](Rendering/index.md) | 1,2,3,5 | 16 | 16✓ | 16 | 20/119 | 67 | 9/9 | — | — | Inter, CAD, Iact, Imm, Med, Full |
+| [RigidBodyPhysics](RigidBodyPhysics/index.md) | 1,2 | 14 | 14✓ | 14 | 90/216 | 64 | — | 1✓ | — | Full |
 | [Scripting](Scripting/index.md) | 1 | 1 | 1◑ | 1 | 1/10 | 2 | — | 1◑ | 1 min | Imm, Full |
 | [Shaders](Shaders/index.md) | 1 | 8 | 8✓ | 8 | 29/51 | — | — | — | — | CAD, Full |
 | [Shape](Shape/index.md) | 1,2,3,4 | 10 | 10✓ | 10 | 46/104 | 6 | — | — | — | Inter, CAD, Iact, Imm, Med, Full |

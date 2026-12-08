@@ -54,7 +54,9 @@ tracking; drag deltas depend on the current and previous screen positions.
 Set `SessionOptions::interaction.navigation` to install SDK navigation and get
 its handle from `session->navigation()`. Low-level hosts can select navigation
 through `attachInteraction`. With that wiring, navigation reads the pointer
-after pointing sensors and Anchors have had their chance to claim it. Hosts
+after pointing sensors and Anchors have had their chance to claim it, and the
+three run ahead of the view-dependent systems (LOD, Billboard, the
+environmental sensors), so a move is seen in the tick it happens. Hosts
 that own navigation can omit this system and still select either pointer
 system. See [SessionOptions](../runtime-session.md#behavior-and-input).
 
@@ -166,6 +168,8 @@ EXPLORE orbits like EXAMINE, with the modifiers selecting the other gestures:
   direction → yaw/pitch).
 - Held forward/back keys translate along the effective view direction,
   left/right keys strafe, all scaled by `NavigationInfo.speed * dt` (§23.4.4).
+  `setMove` up travel is along +Y of the viewpoint's coordinate system, which
+  the view's pitch does not tilt (§23.3.1).
   `setMove` adds to the keys; each axis is clamped to [-1, 1]. Zoom and pan
   add a one-off impulse of travel.
 - Speed of zero locks position.
@@ -176,7 +180,7 @@ FLY and WALK moves are collision-checked; EXAMINE orbits and LOOKAT transitions 
 
 - Blocking. `resolveMove` casts the move from the eye (and, in WALK, from step height — the body below the eye) with `X3DExecutionContext::collide`, and stops the avatar `radius` short of the first hit. Only the motion direction is probed: a wall parallel to the motion does not push the avatar away.
 - What collides. `PickSystem::castCollidable` walks the scene with the Collision rules: all geometry collides except line and point geometry; a Collision with `enabled` FALSE removes its whole subtree, nested Collision nodes included; a Collision with a `proxy` collides only through the proxy; a Switch contributes its chosen child and an LOD its first level. Billboards collide unrotated. A ParticleSystem collides by its live QUAD, TRIANGLE or GEOMETRY particles ([Particle systems](particles.md)). A pick sensor's `pickTarget` and `pickedGeometry` are not placements.
-- Events. When contact with geometry inside enabled Collision nodes begins, each enclosing group gets `isActive` TRUE and `collideTime`; a stationary avatar resting against the geometry stays in contact; `isActive` FALSE follows when the collision no longer occurs. Geometry outside any Collision node blocks but fires nothing.
+- Events. When contact with geometry inside enabled Collision nodes begins, each enclosing group gets `isActive` TRUE and `collideTime`; an avatar already within `avatarSize[0]` of the geometry collides too: FLY and WALK probe that distance around the eye along the viewpoint's axes (WALK leaves out up and down) on the first tick and again whenever world placements or the scene structure change, so geometry moved into a still avatar collides in the next tick, once its placement is propagated; a stationary avatar resting against the geometry stays in contact; `isActive` FALSE follows when the collision no longer occurs. Geometry outside any Collision node blocks but fires nothing.
 - WALK. Motion stays in the viewpoint-local horizontal plane. Each tick a downward ray keeps the eye `avatarSize[1]` above the ground: rising ground (a step no taller than `avatarSize[2]`; taller ones were blocked) lifts the eye at once, and falling integrates gravity (9.81, scaled into the viewpoint frame) until the eye is back at height. With no ground below, the avatar hovers.
 
 ### LOOKAT transition

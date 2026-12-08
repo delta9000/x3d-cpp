@@ -23,7 +23,7 @@ BallJoint represents an unconstrained joint between two bodies that pivot about 
 | Extraction | Not a geometry node |
 | Behaviour | — Not an event-driven node |
 | Scenes | 2, touching 6 of 7 fields |
-| [Spec models](../../spec-models.md) | None |
+| [Spec models](../../spec-models.md) | BallJoint, deciding 6 of 7 fields |
 
 ## Fields
 
@@ -31,19 +31,19 @@ In scenes counts the scenes that read or send the field. Spec models names the m
 
 | Field | Type | Access | Default | Range | Since | In scenes | Spec models | Notes |
 |---|---|---|---|---|---|---|---|---|
-| `anchorPoint` | SFVec3f | inputOutput | `0 0 0` |  | 3.2 | 2 | — |  |
-| `body1` | SFNode | inputOutput | `NULL` |  | 3.2 | 1 | — |  |
-| `body1AnchorPoint` | SFVec3f | outputOnly |  |  | 3.2 | 2 | — |  |
-| `body2` | SFNode | inputOutput | `NULL` |  | 3.2 | 1 | — |  |
-| `body2AnchorPoint` | SFVec3f | outputOnly |  |  | 3.2 | 2 | — |  |
-| `forceOutput` | MFString | inputOutput | `"NONE"` |  | 3.2 | 1 | — |  |
+| `anchorPoint` | SFVec3f | inputOutput | `0 0 0` |  | 3.2 | 2 | BallJoint |  |
+| `body1` | SFNode | inputOutput | `NULL` |  | 3.2 | 1 | BallJoint |  |
+| `body1AnchorPoint` | SFVec3f | outputOnly |  |  | 3.2 | 2 | BallJoint |  |
+| `body2` | SFNode | inputOutput | `NULL` |  | 3.2 | 1 | BallJoint |  |
+| `body2AnchorPoint` | SFVec3f | outputOnly |  |  | 3.2 | 2 | BallJoint |  |
+| `forceOutput` | MFString | inputOutput | `"NONE"` |  | 3.2 | 1 | BallJoint |  |
 | `metadata` | SFNode | inputOutput | `NULL` |  | 3.2 | — | — |  |
 
 ## Findings
 
 No open or deferred findings.
 
-??? note "Fixed and closed findings (7)"
+??? note "Fixed and closed findings (8)"
 
     - **PROTO-EMPTY-OVERRIDE-WRITE** [major/fixed] (ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10): JSON and Classic writers retain explicit NULL and empty MFNode prototype overrides.
     - **PROTO-INSTANCE-IS-WRITE** [major/fixed] (ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8): All four writers retain IS mappings on nested prototype instances.
@@ -52,6 +52,7 @@ No open or deferred findings.
     - **CONF-RBP-JOINT-OUT** [minor/fixed] (37): Joint output events are never produced (angle/separation/\*Rate/body\*AnchorPoint \*\_changed), and joint sub-fields stopBounce/stopErrorCorrection are ignored.
     - **META-EXTENDED-ATTRIBUTES-WRITE** [minor/fixed] (ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2): JSON writer retains dir, lang, scheme, and http-equiv metadata attributes.
     - **RBP-FORCEOUTPUT-NONE** [minor/fixed] (37.3.3): A forceOutput list holding NONE with other field names still updated the named outputs; 37.3.3 ignores the other values when NONE is given.
+    - **CONF-RBP-JOINT-ON-CHANGE** [low/closed · interpretation] (37.3.3): A joint sends a forceOutput-selected output after each step that changes it, and does not send an unchanged value again.
 
 ## Scenes
 

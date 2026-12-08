@@ -23,7 +23,7 @@ Billboard is a Grouping node that can contain most nodes.
 | Extraction | Not a geometry node |
 | Behaviour | — Not an event-driven node |
 | Scenes | 2, touching 1 of 9 fields |
-| [Spec models](../../spec-models.md) | None |
+| [Spec models](../../spec-models.md) | BillboardFacing, deciding 1 of 9 fields |
 
 ## Fields
 
@@ -32,7 +32,7 @@ In scenes counts the scenes that read or send the field. Spec models names the m
 | Field | Type | Access | Default | Range | Since | In scenes | Spec models | Notes |
 |---|---|---|---|---|---|---|---|---|
 | `addChildren` | MFNode | inputOnly |  |  | 3.0 | — | — |  |
-| `axisOfRotation` | SFVec3f | inputOutput | `0 1 0` |  | 3.0 | 1 | — |  |
+| `axisOfRotation` | SFVec3f | inputOutput | `0 1 0` |  | 3.0 | 1 | BillboardFacing |  |
 | `bboxCenter` | SFVec3f | initializeOnly | `0 0 0` |  | 3.0 | — | — |  |
 | `bboxDisplay` | SFBool | inputOutput | `false` |  | 4.0 | — | — | FEED-RENDER-HINTS (fixed) |
 | `bboxSize` | SFVec3f | initializeOnly | `-1 -1 -1` |  | 3.0 | — | — |  |

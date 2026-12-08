@@ -23,7 +23,7 @@ IndexedFaceSet defines polygons using index lists corresponding to vertex coordi
 | Extraction | Extracted as geometry |
 | Behaviour | — Not an event-driven node |
 | Scenes | 3, touching 3 of 22 fields |
-| [Spec models](../../spec-models.md) | LitFace, deciding 2 of 22 fields |
+| [Spec models](../../spec-models.md) | IndexedFaceSet, LitFace, deciding 14 of 22 fields |
 
 ## Fields
 
@@ -32,33 +32,33 @@ In scenes counts the scenes that read or send the field. Spec models names the m
 | Field | Type | Access | Default | Range | Since | In scenes | Spec models | Notes |
 |---|---|---|---|---|---|---|---|---|
 | `attrib` | MFNode | inputOutput |  |  | 3.1 | — | — |  |
-| `ccw` | SFBool | initializeOnly | `true` |  | 3.0 | — | LitFace | POC-FACE-SIDES (fixed) |
-| `color` | SFNode | inputOutput | `NULL` |  | 3.0 | — | — |  |
-| `colorIndex` | MFInt32 | initializeOnly |  | [-1, ∞) | 3.0 | — | — |  |
-| `colorPerVertex` | SFBool | initializeOnly | `true` |  | 3.0 | — | — |  |
-| `convex` | SFBool | initializeOnly | `true` |  | 3.0 | — | — |  |
-| `coord` | SFNode | inputOutput | `NULL` |  | 3.0 | 1 | — |  |
-| `coordIndex` | MFInt32 | initializeOnly |  | [-1, ∞) | 3.0 | — | — |  |
-| `creaseAngle` | SFFloat | initializeOnly | `0` | [0, ∞) | 3.0 | — | — |  |
+| `ccw` | SFBool | initializeOnly | `true` |  | 3.0 | — | IndexedFaceSet, LitFace | POC-FACE-SIDES (fixed) |
+| `color` | SFNode | inputOutput | `NULL` |  | 3.0 | — | IndexedFaceSet |  |
+| `colorIndex` | MFInt32 | initializeOnly |  | [-1, ∞) | 3.0 | — | IndexedFaceSet |  |
+| `colorPerVertex` | SFBool | initializeOnly | `true` |  | 3.0 | — | IndexedFaceSet |  |
+| `convex` | SFBool | initializeOnly | `true` |  | 3.0 | — | IndexedFaceSet |  |
+| `coord` | SFNode | inputOutput | `NULL` |  | 3.0 | 1 | IndexedFaceSet |  |
+| `coordIndex` | MFInt32 | initializeOnly |  | [-1, ∞) | 3.0 | — | IndexedFaceSet |  |
+| `creaseAngle` | SFFloat | initializeOnly | `0` | [0, ∞) | 3.0 | — | IndexedFaceSet | IFS-CREASE-POLYGON-ONCE (fixed) |
 | `fogCoord` | SFNode | inputOutput | `NULL` |  | 3.1 | — | — |  |
 | `metadata` | SFNode | inputOutput | `NULL` |  | 3.0 | — | — |  |
-| `normal` | SFNode | inputOutput | `NULL` |  | 3.0 | — | — |  |
-| `normalIndex` | MFInt32 | initializeOnly |  | [-1, ∞) | 3.0 | — | — |  |
-| `normalPerVertex` | SFBool | initializeOnly | `true` |  | 3.0 | — | — |  |
+| `normal` | SFNode | inputOutput | `NULL` |  | 3.0 | — | IndexedFaceSet |  |
+| `normalIndex` | MFInt32 | initializeOnly |  | [-1, ∞) | 3.0 | — | IndexedFaceSet |  |
+| `normalPerVertex` | SFBool | initializeOnly | `true` |  | 3.0 | — | IndexedFaceSet | GENERATED-NORMALS-PER-FACE (fixed) |
 | `set_colorIndex` | MFInt32 | inputOnly |  | [-1, ∞) | 3.0 | — | — |  |
 | `set_coordIndex` | MFInt32 | inputOnly |  | [-1, ∞) | 3.0 | 1 | — |  |
 | `set_normalIndex` | MFInt32 | inputOnly |  | [-1, ∞) | 3.0 | — | — |  |
 | `set_texCoordIndex` | MFInt32 | inputOnly |  | [-1, ∞) | 3.0 | — | — |  |
-| `solid` | SFBool | initializeOnly | `true` |  | 3.0 | — | LitFace | POC-FACE-SIDES (fixed) |
+| `solid` | SFBool | initializeOnly | `true` |  | 3.0 | — | IndexedFaceSet, LitFace | POC-FACE-SIDES (fixed) |
 | `tangent` | SFNode | inputOutput | `NULL` |  | 4.1 | — | — |  |
-| `texCoord` | SFNode | inputOutput | `NULL` |  | 3.0 | 1 | — |  |
-| `texCoordIndex` | MFInt32 | initializeOnly |  | [-1, ∞) | 3.0 | — | — |  |
+| `texCoord` | SFNode | inputOutput | `NULL` |  | 3.0 | 1 | IndexedFaceSet |  |
+| `texCoordIndex` | MFInt32 | initializeOnly |  | [-1, ∞) | 3.0 | — | IndexedFaceSet |  |
 
 ## Findings
 
 No open or deferred findings.
 
-??? note "Fixed and closed findings (9)"
+??? note "Fixed and closed findings (11)"
 
     - **ENC-VRML97-WRITE** [major/fixed] (ISO/IEC 14772-1 §6 and Annex A): VRML97 export preserves representable scene data and reports omissions.
     - **EVT-GEOMETRY-SET-INPUTS** [major/fixed] (4.4.2.2, 13.3.4, 13.3.5, 13.3.6): An event to an inputOnly set\_xxx field that stands beside an initializeOnly xxx field (Extrusion set\_spine, ElevationGrid set\_height, IndexedFaceSet set\_coordIndex and 15 more) changed nothing.
@@ -66,6 +66,8 @@ No open or deferred findings.
     - **PROTO-INSTANCE-IS-WRITE** [major/fixed] (ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8): All four writers retain IS mappings on nested prototype instances.
     - **ROUTE-IO-ALIAS** [major/fixed] (4.4.2.2, 4.4.8.2): Document ROUTEs using set\_zzz / zzz\_changed aliases of an inputOutput field were rejected.
     - **TXF-2** [major/fixed] (18.4.8): Both reference hosts implement all eleven TextureCoordinateGenerator modes and transform the generated coordinates.
+    - **GENERATED-NORMALS-PER-FACE** [minor/fixed] (11.3.2): With normalPerVertex FALSE and no normal node, IndexedFaceSet and the elevation grids still smoothed their generated normals by creaseAngle.
+    - **IFS-CREASE-POLYGON-ONCE** [minor/fixed] (11.2.3): A generated smooth normal summed one normal per triangle a polygon was cut into at the vertex, so a face fanned from its first corner weighed n-2 times there and its smoothed normals depended on the triangulation.
     - **META-EXTENDED-ATTRIBUTES-WRITE** [minor/fixed] (ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2): JSON writer retains dir, lang, scheme, and http-equiv metadata attributes.
     - **POC-FACE-SIDES** [minor/fixed] (11.2.3, 12.2.3): The GL example renderer drew the back of an unlit solid face, and lit a face with solid FALSE and ccw FALSE from the wrong side.
     - **V41-TANGENT** [minor/fixed] (ISO/IEC 19775-1 v4.1 11.4.13 Tangent): Authored Tangent vectors parsed and round-tripped but were not carried into extracted meshes or glTF TANGENT attributes.

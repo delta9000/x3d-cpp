@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<X3D profile="Immersive" version="4.0">
+  <head><component name="RigidBodyPhysics" level="2"/></head>
+  <Scene>
+    <RigidBodyCollection DEF="World" gravity="0 0 0">
+      <RigidBody DEF="Rotor" containerField="bodies" angularVelocity="0 100 0"/>
+      <RigidBody DEF="Bullet" containerField="bodies" position="0 5 0" linearVelocity="1000 0 0"/>
+    </RigidBodyCollection>
+  </Scene>
+</X3D>

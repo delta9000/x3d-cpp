@@ -23,7 +23,7 @@ IndexedLineSet defines polyline segments using index lists corresponding to vert
 | Extraction | Extracted as geometry |
 | Behaviour | — Not an event-driven node |
 | Scenes | 1, touching 1 of 11 fields |
-| [Spec models](../../spec-models.md) | None |
+| [Spec models](../../spec-models.md) | IndexedLineSet, deciding 6 of 11 fields |
 
 ## Fields
 
@@ -32,14 +32,14 @@ In scenes counts the scenes that read or send the field. Spec models names the m
 | Field | Type | Access | Default | Range | Since | In scenes | Spec models | Notes |
 |---|---|---|---|---|---|---|---|---|
 | `attrib` | MFNode | inputOutput |  |  | 3.1 | — | — |  |
-| `color` | SFNode | inputOutput | `NULL` |  | 3.0 | — | — |  |
-| `colorIndex` | MFInt32 | initializeOnly |  | [-1, ∞) | 3.0 | — | — |  |
-| `colorPerVertex` | SFBool | initializeOnly | `true` |  | 3.0 | — | — |  |
-| `coord` | SFNode | inputOutput | `NULL` |  | 3.0 | — | — |  |
-| `coordIndex` | MFInt32 | initializeOnly |  | [-1, ∞) | 3.0 | — | — |  |
+| `color` | SFNode | inputOutput | `NULL` |  | 3.0 | — | IndexedLineSet |  |
+| `colorIndex` | MFInt32 | initializeOnly |  | [-1, ∞) | 3.0 | — | IndexedLineSet |  |
+| `colorPerVertex` | SFBool | initializeOnly | `true` |  | 3.0 | — | IndexedLineSet |  |
+| `coord` | SFNode | inputOutput | `NULL` |  | 3.0 | — | IndexedLineSet |  |
+| `coordIndex` | MFInt32 | initializeOnly |  | [-1, ∞) | 3.0 | — | IndexedLineSet |  |
 | `fogCoord` | SFNode | inputOutput | `NULL` |  | 3.1 | — | — |  |
 | `metadata` | SFNode | inputOutput | `NULL` |  | 3.0 | — | — |  |
-| `normal` | SFNode | inputOutput | `NULL` |  | 4.0 | — | — |  |
+| `normal` | SFNode | inputOutput | `NULL` |  | 4.0 | — | IndexedLineSet |  |
 | `set_colorIndex` | MFInt32 | inputOnly |  | [-1, ∞) | 3.0 | — | — |  |
 | `set_coordIndex` | MFInt32 | inputOnly |  | [-1, ∞) | 3.0 | 1 | — |  |
 

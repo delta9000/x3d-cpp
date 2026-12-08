@@ -13,10 +13,10 @@ Levels 1, 2, 3 · profiles: Interchange, CADInterchange, Interactive, Immersive,
 
 | Node | Level | Support | Extract | Behaves | Scenes | Fields in scenes | Fields under a model | Open findings |
 |---|---|---|---|---|---|---|---|---|
-| [Billboard](Billboard.md) | 2 | ✓ | — | — | 2 | 1/9 | — | — |
-| [Collision](Collision.md) | 2 | ✓ | — | ✓ | 1 | 1/13 | — | — |
+| [Billboard](Billboard.md) | 2 | ✓ | — | — | 2 | 1/9 | 1 | — |
+| [Collision](Collision.md) | 2 | ✓ | — | ✓ | 1 | 1/13 | 2 | — |
 | [LOD](LOD.md) | 2 | ✓ | — | — | 2 | 1/12 | 4 | — |
-| [NavigationInfo](NavigationInfo.md) | 1 | ✓ | — | ✓ | 6 | 5/12 | 4 | — |
+| [NavigationInfo](NavigationInfo.md) | 1 | ✓ | — | ✓ | 6 | 5/12 | 9 | — |
 | [OrthoViewpoint](OrthoViewpoint.md) | 3 | ✓ | — | ✓ | 1 | 2/15 | 4 | — |
-| [Viewpoint](Viewpoint.md) | 1 | ✓ | — | ✓ | 11 | 9/15 | 7 | — |
+| [Viewpoint](Viewpoint.md) | 1 | ✓ | — | ✓ | 11 | 9/15 | 8 | — |
 | [ViewpointGroup](ViewpointGroup.md) | 3 | ✓ | — | — | 1 | 1/7 | — | — |

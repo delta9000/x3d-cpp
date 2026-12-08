@@ -858,7 +858,8 @@ private:
         m.ang = m.body->getAngularVelocity();
         pushed = true;
       }
-      if (pushed) backend_->setBodyVelocity(m.world, m.handle, m.lin, m.ang);
+      // A fixed body does not move (§37.4.10); the step reports it at rest.
+      if (pushed && !m.fixed) backend_->setBodyVelocity(m.world, m.handle, m.lin, m.ang);
       return;
     }
   }

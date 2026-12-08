@@ -23,7 +23,7 @@ LineSet is a geometry node that can contain a Coordinate\|CoordinateDouble node 
 | Extraction | Extracted as geometry |
 | Behaviour | — Not an event-driven node |
 | Scenes | 2, touching 2 of 7 fields |
-| [Spec models](../../spec-models.md) | None |
+| [Spec models](../../spec-models.md) | LineSet, deciding 4 of 7 fields |
 
 ## Fields
 
@@ -32,12 +32,12 @@ In scenes counts the scenes that read or send the field. Spec models names the m
 | Field | Type | Access | Default | Range | Since | In scenes | Spec models | Notes |
 |---|---|---|---|---|---|---|---|---|
 | `attrib` | MFNode | inputOutput |  |  | 3.1 | — | — |  |
-| `color` | SFNode | inputOutput | `NULL` |  | 3.0 | — | — |  |
-| `coord` | SFNode | inputOutput | `NULL` |  | 3.0 | — | — |  |
+| `color` | SFNode | inputOutput | `NULL` |  | 3.0 | — | LineSet |  |
+| `coord` | SFNode | inputOutput | `NULL` |  | 3.0 | — | LineSet |  |
 | `fogCoord` | SFNode | inputOutput | `NULL` |  | 3.1 | — | — |  |
 | `metadata` | SFNode | inputOutput | `NULL` |  | 3.0 | — | — |  |
-| `normal` | SFNode | inputOutput | `NULL` |  | 4.0 | 1 | — |  |
-| `vertexCount` | MFInt32 | inputOutput |  | [2, ∞) | 3.0 | 1 | — |  |
+| `normal` | SFNode | inputOutput | `NULL` |  | 4.0 | 1 | LineSet |  |
+| `vertexCount` | MFInt32 | inputOutput |  | [2, ∞) | 3.0 | 1 | LineSet |  |
 
 ## Findings
 

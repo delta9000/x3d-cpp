@@ -23,7 +23,7 @@ Collision detects camera-to-object contact using current view and NavigationInfo
 | Extraction | Not a geometry node |
 | Behaviour | ✓ Wired, covered by scenes, no open finding |
 | Scenes | 1, touching 1 of 13 fields |
-| [Spec models](../../spec-models.md) | None |
+| [Spec models](../../spec-models.md) | CollisionEvents, deciding 2 of 13 fields |
 
 ## Fields
 
@@ -38,10 +38,10 @@ In scenes counts the scenes that read or send the field. Spec models names the m
 | `children` | MFNode | inputOutput |  |  | 3.0 | — | — |  |
 | `collideTime` | SFTime | outputOnly |  |  | 3.0 | — | — |  |
 | `description` | SFString | inputOutput |  |  | 4.0 | — | — |  |
-| `enabled` | SFBool | inputOutput | `true` |  | 3.0 | 1 | — |  |
+| `enabled` | SFBool | inputOutput | `true` |  | 3.0 | 1 | CollisionEvents |  |
 | `isActive` | SFBool | outputOnly |  |  | 3.0 | — | — |  |
 | `metadata` | SFNode | inputOutput | `NULL` |  | 3.0 | — | — |  |
-| `proxy` | SFNode | initializeOnly | `NULL` |  | 3.0 | — | — |  |
+| `proxy` | SFNode | initializeOnly | `NULL` |  | 3.0 | — | CollisionEvents |  |
 | `removeChildren` | MFNode | inputOnly |  |  | 3.0 | — | — |  |
 | `visible` | SFBool | inputOutput | `true` |  | 4.0 | — | — |  |
 
@@ -49,11 +49,12 @@ In scenes counts the scenes that read or send the field. Spec models names the m
 
 No open or deferred findings.
 
-??? note "Fixed and closed findings (12)"
+??? note "Fixed and closed findings (13)"
 
     - **COL-1** [critical/closed] (23.4.2): Collision isActive/collideTime never fire — no avatar-volume collision detection.
     - **COL-2** [major/closed] (23.4.2): Collision.proxy geometry must NOT be emitted as a visible render item (collision-only geometry).
     - **COL-3** [major/closed] (23.4.2): Collision.enabled=FALSE must propagate through the descendant subtree to gate collision (overriding nested enabled=TRUE).
+    - **COLLISION-AT-LOAD** [major/fixed] (23.4.2): Collision was found only along a navigation move, so an avatar already within avatarSize[0] of a Collision's geometry when the scene was read sent no isActive or collideTime (23.4.2 requires a collideTime then), and neither did geometry moved into a still avatar.
     - **CONF-NAV-COLLISION** [major/closed] (23.2.4, 23.3.2): WALK mode + Collision/CollisionSensor (avatar-volume collision) not implemented.
     - **ENC-VRML97-WRITE** [major/fixed] (ISO/IEC 14772-1 §6 and Annex A): VRML97 export preserves representable scene data and reports omissions.
     - **GRP-ADDCHILDREN** [major/fixed] (10.2.1): addChildren / removeChildren events were accepted but never changed children.
