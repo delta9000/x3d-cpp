@@ -290,8 +290,9 @@ private:
 
   // Fraction (0..1) along the straight world-space segment p0->p1 at
   // which the viewer crosses into (entering) or out of (exiting) the sensor box
-  // [center ± size/2] in the sensor's local frame. Falls back to 0 (=> edge at
-  // `now`) when the segment misses the box (teleport) or is degenerate.
+  // [center ± size/2] in the sensor's local frame. Falls back to 1 (=> edge at
+  // `now`) when the viewer did not move (the box moved onto or off it this
+  // tick) or the segment misses the box (the box or its frame changed).
   static float segmentBoxFraction(const SFVec3f &p0w, const SFVec3f &p1w,
                                   const Mat4 &inv, const SFVec3f &center,
                                   const SFVec3f &size, bool entering) {
@@ -305,10 +306,12 @@ private:
     const float e[3] = {p1.x - p0.x, p1.y - p0.y, p1.z - p0.z};
     const float mn[3] = {lo.x, lo.y, lo.z};
     const float mx[3] = {hi.x, hi.y, hi.z};
+    if (std::fabs(e[0]) < 1e-9f && std::fabs(e[1]) < 1e-9f && std::fabs(e[2]) < 1e-9f)
+      return 1.0f;
     float tmin = 0.0f, tmax = 1.0f;
     for (int a = 0; a < 3; ++a) {
       if (std::fabs(e[a]) < 1e-9f) {
-        if (o[a] < mn[a] || o[a] > mx[a]) return 0.0f; // parallel & outside slab
+        if (o[a] < mn[a] || o[a] > mx[a]) return 1.0f; // parallel & outside slab
         continue;
       }
       float ta = (mn[a] - o[a]) / e[a];
@@ -316,7 +319,7 @@ private:
       if (ta > tb) std::swap(ta, tb);
       tmin = std::max(tmin, ta);
       tmax = std::min(tmax, tb);
-      if (tmin > tmax) return 0.0f;
+      if (tmin > tmax) return 1.0f;
     }
     const float t = entering ? tmin : tmax;
     return (t < 0.0f) ? 0.0f : (t > 1.0f ? 1.0f : t);
@@ -331,7 +334,7 @@ private:
                     X3DExecutionContext &ctx, const X3DNode *layer) const {
     // §35: the frustum of the sensor's own layer.
     const SFVec3f eye = ctx.cameraWorldPosition(layer);
-    const Mat4 cam = ctx.viewMatrix(layer).inverse();
+    const Mat4 cam = ctx.cameraPose(layer);
     const SFVec3f f = vec3::normalizeOrZero(cam.transformDirection(SFVec3f{0, 0, -1}), 1e-9f);
     const SFVec3f u = vec3::normalizeOrZero(ctx.cameraWorldUp(layer), 1e-9f);
     SFVec3f r = vec3::normalizeOrZero(vec3::cross(f, u), 1e-9f);
@@ -404,6 +407,9 @@ private:
   void updateProximity(X3DNode *node, bool &last, double now, X3DExecutionContext &ctx) {
     if (!geombounds::getField<bool>(*node, "enabled", true)) {
       deactivateIfActive(node, last, now, ctx);
+      // §22.4.1: enabling with the viewer inside enters "as soon as the
+      // ProximitySensor is enabled", not along motion made while disabled.
+      motion_.erase(node);
       return;
     }
     // §35: a ProximitySensor tracks the viewer of its own layer.
@@ -447,8 +453,11 @@ private:
     const Mat4 inv = w.inverse();
     const SFVec3f eyeLocal = inv.transformPoint(eyeWorld);
     if (inside || last) {
-      // §22.4.1: pose outputs include the exit instant.
-      const SFVec3f fwdWorld = ctx.viewMatrix(layer).inverse().transformDirection(SFVec3f{0, 0, -1});
+      // §22.4.1: pose outputs include the exit instant. Every entry (load,
+      // enable, insertion, motion, a moved box) sends both, whatever was last
+      // sent; between entry and exit each is sent when it changes (ENV-04).
+      if (inside && !last) pst.has = false;
+      const SFVec3f fwdWorld = ctx.cameraPose(layer).transformDirection(SFVec3f{0, 0, -1});
       const SFVec3f fwdLocal = vec3::normalizeOrZero(inv.transformDirection(fwdWorld), 1e-9f);
       const SFVec3f upLocal = vec3::normalizeOrZero(inv.transformDirection(ctx.cameraWorldUp(layer)), 1e-9f);
       const SFRotation ori = lookAtRotation(fwdLocal, upLocal);
@@ -558,50 +567,37 @@ private:
     // Both frames are read live, so a transform written earlier in this
     // timestamp moves the sensor or the target in this tick's report.
     const Mat4 sw = ctx.worldTransformAny(node);
-    const Mat4 swInv = sw.inverse();
     // worldTransformAny walks up via TransformSystem's parent index, so a target
     // shared between targetObject (non-Transform path) and a Transform ancestor
     // (Transform-children path) still resolves through the Transform ancestor.
     const Mat4 tw = ctx.worldTransformAny(target.get());
-    // A target with no geometry yet (an empty Transform) is the point at its
-    // own origin: it still has a position in the sensor's frame.
-    Aabb tb = ctx.localBounds(target.get()).transformed(tw);
-    if (tb.empty) tb.expand(tw.transformPoint({0, 0, 0}));
-    const SFVec3f tc{(tb.min.x + tb.max.x) * 0.5f,
-                     (tb.min.y + tb.max.y) * 0.5f,
-                     (tb.min.z + tb.max.z) * 0.5f};
-    const SFVec3f th{(tb.max.x - tb.min.x) * 0.5f,
-                     (tb.max.y - tb.min.y) * 0.5f,
-                     (tb.max.z - tb.min.z) * 0.5f};
-    // The sensor box is in the sensor's local frame; take its world AABB the
-    // same way as the target's, so a scaled or rotated parent moves its bounds.
-    Aabb sl;
-    sl.expand({center.x - size.x * 0.5f, center.y - size.y * 0.5f, center.z - size.z * 0.5f});
-    sl.expand({center.x + size.x * 0.5f, center.y + size.y * 0.5f, center.z + size.z * 0.5f});
-    const Aabb sb = sl.transformed(sw);
-    const SFVec3f sc{(sb.min.x + sb.max.x) * 0.5f, (sb.min.y + sb.max.y) * 0.5f,
-                     (sb.min.z + sb.max.z) * 0.5f};
-    const SFVec3f sh{(sb.max.x - sb.min.x) * 0.5f, (sb.max.y - sb.min.y) * 0.5f,
-                     (sb.max.z - sb.min.z) * 0.5f};
-    // Overlap test (AABB-vs-AABB in world): active iff the target's box
-    // intersects the sensor's box (§22.4.2 "enters ... a region in space").
+    // The target in the sensor's coordinate system, where the region is an
+    // axis-aligned box: its bounds there, or the point at its own origin when
+    // it has no geometry yet (an empty Transform).
+    const Mat4 rel = sw.inverse() * tw;
+    Aabb tb = ctx.localBounds(target.get()).transformed(rel);
+    if (tb.empty) tb.expand(rel.transformPoint({0, 0, 0}));
+    // Active iff the target's bounds meet the region (§22.4.2 "enters ... a
+    // region in space").
     const bool inside =
-        std::fabs(tc.x - sc.x) <= sh.x + th.x &&
-        std::fabs(tc.y - sc.y) <= sh.y + th.y &&
-        std::fabs(tc.z - sc.z) <= sh.z + th.z;
-    if (inside) {
-      // Position: target's AABB center, in sensor's local frame, relative to center.
-      const SFVec3f tcl = swInv.transformPoint(tc);
-      const SFVec3f posLocal{tcl.x - center.x, tcl.y - center.y, tcl.z - center.z};
-      // Orientation: target world transform expressed in sensor's local frame.
-      Mat4 rel = swInv * tw;
-      // Change-gate: emit only when pose actually changes.
-      auto &st = trSensorState_[node];
+        tb.min.x <= center.x + size.x * 0.5f && tb.max.x >= center.x - size.x * 0.5f &&
+        tb.min.y <= center.y + size.y * 0.5f && tb.max.y >= center.y - size.y * 0.5f &&
+        tb.min.z <= center.z + size.z * 0.5f && tb.max.z >= center.z - size.z * 0.5f;
+    auto &st = trSensorState_[node];
+    if (inside || last) {
+      // §22.4.2: pose outputs are in the sensor's coordinate system, at enter
+      // and exit times too. Every entry sends both; between entry and exit
+      // each is sent when it changes (ENV-04); the exit sends the ones that
+      // changed.
+      if (inside && !last) st.has = false;
+      // Position: the centre of the target's bounds.
+      const SFVec3f posLocal = tb.center();
       // The relative basis can contain scale and shear from either hierarchy.
       // A degenerate basis has no defined orientation, so preserve the last
       // valid value (identity before the first valid sample).
-      const SFRotation oriLocal = orthonormalizeRotation(rel)
-          ? rotationFromMatrix(rel) : (st.has ? st.ori : SFRotation{});
+      Mat4 basis = rel;
+      const SFRotation oriLocal = orthonormalizeRotation(basis)
+          ? rotationFromMatrix(basis) : (st.has ? st.ori : SFRotation{});
       if (!st.has || !vecEq(posLocal, st.pos))
         ctx.postEvent(node, "position_changed", std::any(posLocal));
       if (!st.has || !rotEq(oriLocal, st.ori))

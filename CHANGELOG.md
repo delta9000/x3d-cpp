@@ -24,7 +24,15 @@ versioning is [SemVer](https://semver.org) with the 0.x caveats in
   texture coordinate for rays through nested Transforms and past a blocking
   Box. The PlaneSensor, CylinderSensor and SphereSensor models check the
   tracking surfaces, clamps, `axisRotation`, disk and cylinder modes and
-  `autoOffset` over random drags.
+  `autoOffset` over random drags. The KeySensor and StringSensor models
+  check keys, modifiers, strings, deletion, termination and the keyboard
+  hand-off between three key device sensors. The ProximitySensor model moves
+  the viewer in and out of a box in a translated, rotated and scaled frame and
+  checks entry, exit, the interpolated enter and exit times, the pose outputs,
+  enabling, disabling and boxes moved onto or off the viewer. The
+  TransformSensor model moves a target and the sensor's frame and checks the
+  same outputs for the target. The VisibilitySensor model turns the viewer
+  towards and away from a box.
 - **Spec models for the NURBS interpolators.** `tests/spec_models/nurbs.py`
   models NurbsPositionInterpolator, NurbsOrientationInterpolator and
   NurbsSurfaceInterpolator from §27.2.3, §27.4.5, §27.4.7 and §27.4.9:
@@ -919,6 +927,22 @@ versioning is [SemVer](https://semver.org) with the 0.x caveats in
 
 ### Fixed
 
+- **ProximitySensor entry and pose (§22.4.1).** Enabling a sensor after the
+  viewer walked into its box while it was disabled sent an `enterTime` from
+  before the enable; it is now the enable time. Entering again sent only the
+  pose outputs that differed from those sent before the viewer left, and
+  enabling or moving the box back around a still viewer sent no pose; every
+  entry now sends `position_changed` and `orientation_changed`. A head turn
+  sent a `position_changed` that differed only by rounding: the viewer
+  position now comes from the camera pose (`cameraPose`) instead of the
+  inverse of the view matrix.
+- **TransformSensor region and pose (§22.4.2).** A sensor under a rotated
+  Transform tested its target against the world-aligned bounds of its box, so
+  a target outside the box near a corner was active; the target's bounds are
+  now tested against the box in the sensor's coordinate system.
+  `position_changed` was measured from `center`; it is now in the sensor's
+  coordinate system, as ProximitySensor's is. The exit now sends the pose
+  outputs that changed, and every entry sends both.
 - **UniversalJoint and DoubleAxisHingeJoint keep their axes perpendicular
   (§37.4.8, §37.4.14).** On Jolt, axis1 and axis2 drifted apart once the
   bodies turned about both (a UniversalJoint always, a DoubleAxisHingeJoint
