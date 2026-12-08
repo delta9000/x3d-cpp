@@ -21,6 +21,7 @@ from tests.spec_models import (
     interpolation,
     keys,
     navigation,
+    networking,
     nurbs,
     pointing,
 )
@@ -197,7 +198,7 @@ def test_a_solo_model_runs_each_case_in_its_own_scene(monkeypatch, tmp_path) -> 
 
     runs: list[tuple[str, str, str]] = []
 
-    def fake(runner, scene, scenario, workdir, stem):
+    def fake(runner, scene, scenario, workdir, stem, files=None):
         runs.append((stem, scene, scenario))
         return {"initial": {}, "ticks": []}
 
@@ -1000,3 +1001,68 @@ def test_a_model_skips_a_runner_built_without_its_backend() -> None:
         fw.check_backends(NeedsPhysics, {"physics": False})
     with pytest.raises(fw.Skipped, match="without physics"):
         fw.check_backends(NeedsPhysics, {})
+
+
+def test_a_model_s_files_are_written_beside_its_scene(tmp_path) -> None:
+    runner = tmp_path / "runner.sh"
+    # A runner that reports the files it finds beside the scene as its initial values.
+    runner.write_text('#!/bin/sh\nd=$(dirname "$1")\nprintf \'{"initial": {"files": "%s"}, '
+                      '"ticks": []}\' "$(cd "$d" && ls | tr \'\\n\' \' \')"\n')
+    runner.chmod(0o755)
+    out = fw.run_runner(str(runner), "<X3D/>", "", tmp_path, "S-1", {"N0-child.x3d": "<X3D/>"})
+    assert out["initial"]["files"].split() == ["N0-child.x3d", "S-1.scenario", "S-1.x3d"]
+    assert (tmp_path / "S-1" / "N0-child.x3d").read_text() == "<X3D/>"
+
+
+def test_files_must_be_plain_names_of_their_instance() -> None:
+    class Leaky(fw.Model):
+        def files(self, name):
+            return {f"../{name}-x.x3d": ""}
+
+    class Clashing(fw.Model):
+        def files(self, name):
+            return {"shared.x3d": ""}
+
+    for cls in (Leaky, Clashing):
+        with pytest.raises(ValueError):
+            fw.case_files("N3", object.__new__(cls))
+    m = instance(networking.InlineLoad)
+    assert sorted(fw.case_files("N3", m)) == ["N3-a.x3d", "N3-b.x3d"]
+
+
+def test_inline_routes_through_its_import_until_unloaded_9_4_2() -> None:
+    m = instance(networking.InlineLoad)
+    m.keys, m.alias, m.load, m.url = {"a": 3, "b": 5}, False, True, "a"
+    sends = [fw.Send(1, "F.set_boolean", "SFBool", True),
+             fw.Send(2, "K.set_integerKey", "SFInt32", 60),
+             fw.Send(3, "F.set_boolean", "SFBool", True),
+             fw.act(4, 'send {name}_I.url "{name}-b.x3d"'),
+             fw.Send(5, "F.set_boolean", "SFBool", True),
+             fw.Send(6, "I.load", "SFBool", False),
+             fw.Send(7, "F.set_boolean", "SFBool", True)]
+    p = m.predict(sends)
+    got = {k: (o.want.values[0], o.rule, o.presence) for k, outs in p.events.items()
+           for o in outs if o.field == "R.integerKey"}
+    # The file's key, the key set on the imported node (30.4.6 sends it), the
+    # kept key, the new file's key after the url change, then nothing.
+    assert got == {1: (3, "pass", fw.MUST), 2: (60, "pass", fw.MUST), 3: (60, "keep", fw.MUST),
+                   5: (5, "pass", fw.MUST), 7: (0, "unloaded", fw.NEVER)}
+    assert "fresh" in [o for o in p.events[5] if o.field == "R.integerKey"][0].also
+
+
+def test_loadsensor_reports_all_loaded_or_one_failed_9_4_3() -> None:
+    assert networking.LoadSensorWatch.outcome(["ok", "ok"]) == "ok"
+    assert networking.LoadSensorWatch.outcome(["ok", "fail"]) == "fail"
+    assert networking.LoadSensorWatch.outcome(["idle", "fail"]) == "fail"
+    assert networking.LoadSensorWatch.outcome(["ok", "idle"]) is None
+    m = instance(networking.LoadSensorWatch)
+    m.url, m.load = ["ok0", "none"], [True, False]
+    p = m.predict([fw.Send(6, "I1.load", "SFBool", True)])
+    first = {o.field: o.want.values[0] for o in p.events[0] if o.presence == fw.MUST}
+    # Only the sensor on the loaded Inline has its outcome at the first tick.
+    assert first == {"S0.isLoaded": True, "S0.progress": 1.0, "S0.loadTime": CLOCK.time(0)}
+    # I1 fails: its sensor and the sensor on both report the failure.
+    late = p.stored[6 + networking.WINDOW]
+    assert late["S1.isLoaded"][0].values == (False,)
+    assert late["S2.isLoaded"][0].values == (False,)
+    assert late["S0.isLoaded"][0].values == (True,)

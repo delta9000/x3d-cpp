@@ -43,7 +43,7 @@ In scenes counts the scenes that read or send the field. Notes name the errata a
 
 No open or deferred findings.
 
-??? note "Fixed and closed findings (11)"
+??? note "Fixed and closed findings (12)"
 
     - **DELTA-PACKED-PAYLOAD** [major/fixed] (ISO/IEC 19775-1 4.4.8): Packed geometry deltas refresh resolver payloads and retry Pending placements.
     - **INLINE-RUNTIME-LIMIT-THROWS** [major/fixed] (9.4.2): An Inline loaded after the session started whose content exceeded a parse limit (an Inline fan-out over maxInlineLoads) threw ParseResourceLimitError out of tick(), leaving the tick half run.
@@ -53,6 +53,7 @@ No open or deferred findings.
     - **ROUTE-IO-ALIAS** [major/fixed] (4.4.2.2, 4.4.8.2): Document ROUTEs using set\_zzz / zzz\_changed aliases of an inputOutput field were rejected.
     - **V41-BINDINGS** [major/fixed] (ISO/IEC 19775-1 v4.1): The bindings were generated from the X3D 4.0 UOM, so 4.1 nodes and fields had no type: XML kept them opaque, ClassicVRML and JSON dropped them, and a 4.0 file using them passed silently.
     - **V41-INLINE-GEOMETRY** [major/fixed] (ISO/IEC 19775-1 v4.1 Networking component): InlineGeometry parsed and round-tripped but its url was not loaded into geometry.
+    - **INLINE-SAME-URL-RELOAD** [minor/fixed] (9.4.2): A url event carrying the value already loaded did nothing. The clause says a url set after the Inline is loaded unloads its contents and loads the scene the url names, so the content is read again and its state starts afresh.
     - **META-EXTENDED-ATTRIBUTES-WRITE** [minor/fixed] (ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2): JSON writer retains dir, lang, scheme, and http-equiv metadata attributes.
     - **URL-AUTOREFRESH** [minor/fixed] (9.3.2): autoRefresh and autoRefreshTimeLimit reload every url node's content through its resolver; before, only Script refreshed.
     - **X41-UOM-DRAFT-DIFFS** [minor/fixed · uom] (43.4.1, 9.4.3, 18.4.7): The bindings follow the 4.1 draft text where the UOM differs: GaussianSplats castShadow and pointerEvents default FALSE, InlineGeometry.smooth is inputOutput, and RenderedTexture has dimensions and update.

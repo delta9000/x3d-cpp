@@ -103,22 +103,9 @@ private:
 
   void readScene(const xml::Element &scene, runtime::Scene &out) {
     for (const auto &c : scene.children) {
-      if (c->name == "ROUTE") {
-        out.routes.emplace_back(
-            c->attrOr("fromNode", ""), c->attrOr("fromField", ""),
-            c->attrOr("toNode", ""), c->attrOr("toField", ""));
-      } else if (c->name == "IMPORT") {
-        runtime::Import imp;
-        imp.inlineDEF = c->attrOr("inlineDEF", "");
-        imp.importedDEF = c->attrOr("importedDEF", "");
-        imp.as = c->attrOr("AS", "");
-        out.imports.push_back(std::move(imp));
-      } else if (c->name == "EXPORT") {
-        runtime::Export exp;
-        exp.localDEF = c->attrOr("localDEF", "");
-        exp.as = c->attrOr("AS", "");
-        out.exports.push_back(std::move(exp));
-      } else if (c->name == "ProtoDeclare") {
+      if (readNestedStatement(*c, out, nullptr))
+        continue;
+      if (c->name == "ProtoDeclare") {
         readProtoDeclare(*c, out);
       } else if (c->name == "ExternProtoDeclare") {
         readExternProtoDeclare(*c, out);
@@ -239,14 +226,8 @@ private:
       // <IS> is read by collectIsConnections above, not a child node.
       if (childEl->name == "IS")
         continue;
-      // A ROUTE may appear among a node's children (§4.4.8.2 / XML encoding):
-      // it belongs to the enclosing scene or PROTO body, not the node.
-      if (childEl->name == "ROUTE") {
-        auto &routes = currentProtoBody ? currentProtoBody->routes : scene.routes;
-        routes.emplace_back(childEl->attrOr("fromNode", ""), childEl->attrOr("fromField", ""),
-                            childEl->attrOr("toNode", ""), childEl->attrOr("toField", ""));
+      if (readNestedStatement(*childEl, scene, currentProtoBody))
         continue;
-      }
       // PROTO statements nested inside a node: capture into the scene data
       // model rather than the parent's node fields. A <ProtoInstance> records
       // its placement (this node + the slot it would occupy) so a later
@@ -323,6 +304,38 @@ private:
     return node;
   }
 
+  /// ROUTE, IMPORT and EXPORT may appear among a node's children wherever a
+  /// field may (§4.4.8.2, §9.2.5, §9.2.6). They belong to the enclosing scene
+  /// or PROTO body, not the node. EXPORT is not allowed in a PROTO body.
+  bool readNestedStatement(const xml::Element &el, runtime::Scene &scene,
+                           runtime::ProtoBody *body) {
+    if (el.name == "ROUTE") {
+      auto &routes = body ? body->routes : scene.routes;
+      routes.emplace_back(el.attrOr("fromNode", ""), el.attrOr("fromField", ""),
+                          el.attrOr("toNode", ""), el.attrOr("toField", ""));
+      return true;
+    }
+    if (el.name == "IMPORT") {
+      auto &imports = body ? body->imports : scene.imports;
+      imports.push_back({el.attrOr("inlineDEF", ""), el.attrOr("importedDEF", ""),
+                         el.attrOr("AS", "")});
+      return true;
+    }
+    if (el.name == "EXPORT") {
+      if (body) {
+        readerWarnings_.push_back({runtime::ReaderWarning::Kind::Syntax,
+                                   "EXPORT inside a PROTO body discarded (§9.2.6)"});
+        return true;
+      }
+      runtime::Export exp;
+      exp.localDEF = el.attrOr("localDEF", "");
+      exp.as = el.attrOr("AS", "");
+      scene.exports.push_back(std::move(exp));
+      return true;
+    }
+    return false;
+  }
+
   static bool hasNodeSlot(const FieldTable &table, const std::string &slot) {
     for (const FieldInfo &f : table)
       if (f.isNode() && f.isWritable() &&
@@ -361,12 +374,8 @@ private:
     captureAuthorFieldDecls(el, node, scene, currentProtoBody);
     OpenNodeScope open(node->getDEF().empty() ? nullptr : node.get());
     for (const auto &childEl : el.children) {
-      if (childEl->name == "ROUTE") {
-        auto &routes = currentProtoBody ? currentProtoBody->routes : scene.routes;
-        routes.emplace_back(childEl->attrOr("fromNode", ""), childEl->attrOr("fromField", ""),
-                            childEl->attrOr("toNode", ""), childEl->attrOr("toField", ""));
+      if (readNestedStatement(*childEl, scene, currentProtoBody))
         continue;
-      }
       // Statements that need a typed parent cannot hang off an opaque node.
       if ((childEl->name == "IS" && currentProtoBody) || childEl->name == "field")
         continue; // collected above
@@ -585,18 +594,8 @@ private:
   void readProtoBody(const xml::Element &el, runtime::Scene &local,
                      runtime::ProtoBody &out) {
     for (const auto &c : el.children) {
-      if (c->name == "IMPORT") {
-        out.imports.push_back({c->attrOr("inlineDEF", ""),
-                               c->attrOr("importedDEF", ""),
-                               c->attrOr("AS", "")});
+      if (readNestedStatement(*c, local, &out))
         continue;
-      }
-      if (c->name == "ROUTE") {
-        out.routes.emplace_back(
-            c->attrOr("fromNode", ""), c->attrOr("fromField", ""),
-            c->attrOr("toNode", ""), c->attrOr("toField", ""));
-        continue;
-      }
       if (c->name == "IS") {
         // A top-level <IS> in the body (no enclosing node) has nothing to bind
         // to; ignore leniently.

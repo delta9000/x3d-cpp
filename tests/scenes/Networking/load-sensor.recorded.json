@@ -1,8 +1,8 @@
 {
   "routes": {"bound": 0, "rejected": 0},
   "ticks": [
-    {"t": 0.0, "changes": [["DefaultWatch.isLoaded", "true"], ["DefaultWatch.progress", "1"]], "delta": [5, 0, 0, 0, 0, 0]},
-    {"t": 0.5, "changes": [["Deferred.load", "true"], ["Watch.enabled", "true"], ["DeferredWatch.children", "Group"]], "delta": [7, 5, 0, 0, 0, 0]},
+    {"t": 0.0, "changes": [["DefaultWatch.isLoaded", "true"], ["DefaultWatch.progress", "1"]], "delta": [2, 0, 0, 0, 0, 0]},
+    {"t": 0.5, "changes": [["Deferred.load", "true"], ["Watch.enabled", "true"], ["DeferredWatch.children", "Group"]], "delta": [3, 2, 0, 0, 0, 0]},
     {"t": 0.6, "changes": [["Watch.isLoaded", "true"], ["Watch.loadTime", "0.6000000000000001"], ["Watch.progress", "1"], ["DeferredWatch.isActive", "true"]], "delta": [0, 0, 0, 0, 0, 0]},
     {"t": 0.7, "changes": [["DeferredWatch.isActive", "false"], ["DeferredWatch.isLoaded", "true"], ["DeferredWatch.loadTime", "0.7000000000000001"], ["DeferredWatch.progress", "1"]], "delta": [0, 0, 0, 0, 0, 0]}
   ],

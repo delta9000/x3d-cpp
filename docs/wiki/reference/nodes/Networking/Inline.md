@@ -46,14 +46,16 @@ In scenes counts the scenes that read or send the field. Notes name the errata a
 
 No open or deferred findings.
 
-??? note "Fixed and closed findings (21)"
+??? note "Fixed and closed findings (25)"
 
     - **ASSET-LOADER-TRANSITIVE-POLICY** [critical/fixed] (4.4.4.2; 9.2 (host I/O policy and source-URL integration)): Nested Inline and EXTERNPROTO parsing preserves the supplied AssetResolver policy and declaration-source bases without local-file fallback.
     - **NATIVE-AUTHOR-FIELD-OWNERSHIP** [critical/fixed] (4.4.4; 9.2; 29.2 (native ownership and host integration)): Scene and declaration owners replace process-global author-field storage and clone factory configuration.
     - **AUD-NET-1** [major/closed] (9.2.5): IMPORT resolves an Inline DEF that the Inline never EXPORTed.
     - **AUD-NET-2** [major/closed] (9.4.2): Runtime load and url events unload or replace Inline content.
+    - **IMPORT-NESTED-DROPPED** [major/fixed] (9.2.5, 9.2.6, 4.4.8.2): An IMPORT or EXPORT among a node's children (XML) or in a node body (ClassicVRML) was not read as a statement: XML kept it as an opaque node and ClassicVRML dropped it, so ROUTEs through the imported name never connected. Both statements may stand wherever a ROUTE may.
     - **IMPORT-PROTO-ROUTE** [major/fixed] (4.4.4; 9.4.2): A ROUTE to an IMPORTed PROTO instance's interface field was rejected (Inline loaded while parsing) or silently dropped (Inline loaded at run time).
     - **INLINE-RUNTIME-LIMIT-THROWS** [major/fixed] (9.4.2): An Inline loaded after the session started whose content exceeded a parse limit (an Inline fan-out over maxInlineLoads) threw ParseResourceLimitError out of tick(), leaving the tick half run.
+    - **INLINE-USE-LOADED-PER-PLACE** [major/fixed] (9.4.2, 9.4.3, 4.4.3): An Inline USEd in several places (two Transforms, or the scene and a LoadSensor's children) was loaded once per place, each place getting its own copy of the content. On a reload only the last copy was replaced, so only one of the LoadSensors watching the Inline reported the new load, an unloaded Inline still counted as loaded for the others, and the extractor drew the copy under a LoadSensor, the old content after a reload.
     - **INLINE-VISIBLE** [major/fixed] (9.4.2, 10.3.1): Inline.visible and bboxDisplay were ignored, authored or sent: the loaded content was always drawn.
     - **JSON-STATEMENT-PLACEMENT** [major/fixed] (ISO/IEC 19776-5 Annex A): JSON statement wrappers in child arrays retain ROUTE, IMPORT, and EXPORT records.
     - **LOADSENSOR-INLINE-URL-RELOAD** [major/fixed] (9.4.3): Changing the url of a watched, loaded Inline did not reset the LoadSensor, so the new content's load was never reported.
@@ -64,7 +66,9 @@ No open or deferred findings.
     - **ROUTE-LOST-ON-REMOVAL** [major/fixed] (4.4.3, 4.4.8.2): A node removed from the scene graph lost its ROUTEs, so reinserting it later did not reconnect them.
     - **VRML-IMPORT-EXPORT-WRITE** [major/fixed] (ISO/IEC 19776-2, A.2): Classic writer emits IMPORT and EXPORT statements with their effective aliases.
     - **IMPORT-EXPORT-WIRE** [minor/closed] (9.4.2; 4.4.6): IMPORT/EXPORT statements parse and round-trip but are never wired to routing — a ROUTE to an imported name hits the unresolved-endpoint drop.
+    - **INLINE-SAME-URL-RELOAD** [minor/fixed] (9.4.2): A url event carrying the value already loaded did nothing. The clause says a url set after the Inline is loaded unloads its contents and loads the scene the url names, so the content is read again and its state starts afresh.
     - **LOADSENSOR-EMPTY-NESTED-INLINE** [minor/fixed] (9.4.3): A watched Inline whose content holds an Inline with an empty url counted as failed.
+    - **LOADSENSOR-REOPEN-WITHOUT-LOAD** [minor/fixed] (9.4.2, 9.4.3): A url set on an Inline whose load is FALSE, or the Inline unloading, reopened the LoadSensors watching it: with another child failed, they sent isActive TRUE and isLoaded FALSE again although nothing began to load.
     - **META-EXTENDED-ATTRIBUTES-WRITE** [minor/fixed] (ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2): JSON writer retains dir, lang, scheme, and http-equiv metadata attributes.
     - **NSN-12** [minor/closed] (9.4.3): LoadSensor's per-child readiness check does not recurse into a watched Inline's own nested sub-Inlines.
     - **PROTO-BODY-IMPORT-MODEL** [minor/fixed] (ISO/IEC 19775-1 9.2.5): Prototype-local IMPORT records round-trip and body ROUTEs bind within each instance's Inline scope.

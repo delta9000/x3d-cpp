@@ -44,7 +44,7 @@ In scenes counts the scenes that read or send the field. Notes name the errata a
 
 No open or deferred findings.
 
-??? note "Fixed and closed findings (20)"
+??? note "Fixed and closed findings (22)"
 
     - **NSN-2** [critical/closed `9bb71c2`] (9.4.3): isActive (TRUE on load start; FALSE on all-done/timeout) not emitted.
     - **NSN-3** [critical/closed `9bb71c2`] (9.4.3): isLoaded (TRUE when all children load; FALSE on any failure/timeout) not emitted.
@@ -52,6 +52,7 @@ No open or deferred findings.
     - **NSN-5** [critical/closed `9bb71c2`] (9.4.3): progress events (advancing to 1.0 on full load) not emitted.
     - **NSN-6** [critical/closed `597e5a0`] (9.4.3): timeOut deadline tracking (emit isLoaded=FALSE/isActive=FALSE on expiry) unimplemented.
     - **NSN-9** [critical/closed `9bb71c2`] (9.4.3): Already-resolved children at scene-build must emit the immediate isLoaded/loadTime/progress burst.
+    - **INLINE-USE-LOADED-PER-PLACE** [major/fixed] (9.4.2, 9.4.3, 4.4.3): An Inline USEd in several places (two Transforms, or the scene and a LoadSensor's children) was loaded once per place, each place getting its own copy of the content. On a reload only the last copy was replaced, so only one of the LoadSensors watching the Inline reported the new load, an unloaded Inline still counted as loaded for the others, and the extractor drew the copy under a LoadSensor, the old content after a reload.
     - **LOADSENSOR-INLINE-URL-RELOAD** [major/fixed] (9.4.3): Changing the url of a watched, loaded Inline did not reset the LoadSensor, so the new content's load was never reported.
     - **NSN-7** [major/closed `632d8a2`] (9.4.3): watched child url/load change must reset LoadSensor state and re-evaluate.
     - **PROTO-EMPTY-OVERRIDE-WRITE** [major/fixed] (ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10): JSON and Classic writers retain explicit NULL and empty MFNode prototype overrides.
@@ -61,6 +62,7 @@ No open or deferred findings.
     - **AUD-NET-3** [minor/closed] (9.4.3): LoadSensor counts an Anchor's target Viewpoint as loaded before it is bound.
     - **LOADSENSOR-EMPTY-NESTED-INLINE** [minor/fixed] (9.4.3): A watched Inline whose content holds an Inline with an empty url counted as failed.
     - **LOADSENSOR-FAILED-LOAD-ACTIVE** [minor/fixed] (9.4.3): A load that began and failed between two LoadSensor evaluations sent isLoaded FALSE with no isActive TRUE and FALSE pair.
+    - **LOADSENSOR-REOPEN-WITHOUT-LOAD** [minor/fixed] (9.4.2, 9.4.3): A url set on an Inline whose load is FALSE, or the Inline unloading, reopened the LoadSensors watching it: with another child failed, they sent isActive TRUE and isLoaded FALSE again although nothing began to load.
     - **LOADSENSOR-SAMETICK-ACTIVE** [minor/fixed] (9.4.3): A watched child that began and finished loading between two evaluations produced isLoaded and loadTime with no isActive TRUE and FALSE.
     - **META-EXTENDED-ATTRIBUTES-WRITE** [minor/fixed] (ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2): JSON writer retains dir, lang, scheme, and http-equiv metadata attributes.
     - **NSN-1** [minor/closed `9bb71c2`] (9.4.3): LoadSensor not wired as an active System observing child URL-object load state per tick.

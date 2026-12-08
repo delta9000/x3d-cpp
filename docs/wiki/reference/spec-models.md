@@ -96,6 +96,10 @@ and the totals count it. With `--requires` such a model fails the run.
   A model with `navigation = True` has the runner install SDK navigation, so
   that `nav-move F R U` and `nav-key N down|up` travel under the bound
   NavigationInfo.
+- A model whose scene loads other files (Inline, LoadSensor) returns them from
+  `files(name)`, each named after the instance (`<name>-...`). A scene with
+  such files runs in a folder of its own, and `--repro` writes a difference's
+  scene, scenario and files into `<Model>-<rule>-<seed>-<i>/`.
 - A model with `solo = True` acts on the whole scene, so each of its cases runs
   in a scene of its own, named `<Model>-<seed>-<i>`. Up to eight of those
   runner processes run at once.
@@ -277,6 +281,7 @@ Transform of their own.
 | `grouping.py` | SwitchChoice: which of three children a Switch traverses, seen through a TouchSensor on each child's box as the pointer visits one box at a time, as `whichChoice` changes between choices, -1 and values past the last child; a BooleanToggle under one child shows events still flow. BillboardFacing: where a Billboard about the Y axis, the X axis, a tilted axis or 0 0 0 turns a box beside its origin, found by pointing from the viewer at it and at its unturned place, before and after binding a second viewpoint elsewhere | §4.4.2.2, §10.4.3, §20.4.4, §23.4.1 |
 | `physics.py` | RigidBody (one body in its own collection: gravity, forces, torques, damping, fixed and enabled at run time, velocity and pose writes) | §37.2.2.1, §37.4.10, §37.4.11 |
 | `physics.py` | BallJoint, SingleAxisHingeJoint, SliderJoint, DoubleAxisHingeJoint, UniversalJoint, MotorJoint, between a fixed body 1 and a free body 2 with no gravity; hinge and slider stops, motors, `forceOutput` | §37.2.4, §37.2.5.1, §37.3.3, §37.4.1, §37.4.6 to §37.4.9, §37.4.12 to §37.4.14 |
+| `networking.py` | InlineLoad: an Inline loading one of two files beside the scene, each exporting an IntegerTrigger that the main scene imports from inside a Group and routes through; `load` and `url` changes (the same url again included) and an integerKey set on the imported node show which file is loaded and whether a reload read it afresh. LoadSensorWatch: two Inlines, one LoadSensor on each and one on both, under `load` changes and `url` changes to files that exist and one that does not | §4.4.2.2, §9.2.5, §9.2.6, §9.4.2, §9.4.3, §30.4.6 |
 
 ### Readings
 
@@ -347,6 +352,13 @@ Transform of their own.
 | CollisionEvents | `sampled` | `collideTime` is the timestamp of the tick whose move makes contact |
 | CollisionEvents | `load-active` | A Collision colliding when read also sends `isActive` TRUE in that timestamp |
 | CollisionEvents | `pressing` | While the avatar keeps moving into the geometry it touches, no second `isActive` TRUE is sent |
+| InlineLoad | `load-at-start`, `load-request`, `url-reload` | Content asked for (at load, by `load` TRUE or a new `url`) is in place from the next tick; the tick of the request is open |
+| InlineLoad | `url-stored` | A `url` set while nothing is loaded loads nothing; a later `load` TRUE loads the url set last |
+| InlineLoad | `load-again` | `load` TRUE sent to a loaded Inline keeps its content and that content's state |
+| LoadSensorWatch | `reopen` | A watched Inline that loads again (`load` TRUE, a new `url`) starts every LoadSensor watching it afresh, and each reports the new outcome |
+| LoadSensorWatch | `load-time` | `loadTime` is the time of the cascade that reports the load |
+| LoadSensorWatch | `start-failure` | A child that failed to load before the first tick is reported as a failure |
+| LoadSensorWatch | `unload-quiet` | Unloading (`load` FALSE) is not loading, so the sensors send nothing |
 | GeoPositionInterpolator | `initial` | Read before any input, `geovalue_changed` is `keyValue[0]` and `value_changed` its local coordinate |
 | GeoPositionInterpolator | `local-wm` | Web Mercator is the spherical pseudo-Mercator of EPSG:3857 on the WGS84 semi-major axis |
 | GeoPositionInterpolator | `ellipsoid` | A coordinate on another ellipsoid converts to geocentric with that ellipsoid's shape, with no datum shift |
@@ -399,6 +411,8 @@ Transform of their own.
 | Metadata | MetadataString and MetadataSet values; `name` and `reference` |
 | GeoPositionInterpolator | `value_changed` under `rotateYUp` (open: the heading about +Y is not given); elevations above the WGS84 geoid; key values across the antimeridian or a UTM zone edge; points more than 2.5 degrees from the zone's central meridian; a UNIT statement for angles; `geoSystem` strings the clause does not list |
 | SwitchChoice | A choice changed while the pointer rests on a box (whether isOver follows before the pointer moves is not stated); nested Switch nodes; a child USEd twice; `addChildren` and `removeChildren` |
+| InlineLoad | An event in the tick of a `load` or `url` change (open, `change-tick`); urls with several entries; nested Inlines; `autoRefresh`; IMPORT of a node the file does not EXPORT (unit tests) |
+| LoadSensorWatch | When each event of a load comes within four ticks of its request (open, `in-flight`); whether a child that failed in an earlier load still counts as failed when another child loads (open, `stale-failure`); `timeOut`; `enabled`; children other than Inline; network loads that take time |
 | BillboardFacing | An axis that is not perpendicular to local Z; a viewer within 6 of the axis; rays passing within 1 of the box where a miss is predicted (left open); nested Billboards; the turn seen through LOD or ProximitySensor |
 
 ## Limits
