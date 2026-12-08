@@ -116,9 +116,12 @@ earClipPolygon(const std::vector<SFVec3f> &poly);
 // Smooth generated normals using source-index adjacency, preserving distinct
 // coincident source vertices. Faces contribute when dot(n0,n1) >= cos(creaseAngle).
 // Degenerate faces contribute nothing; a zero sum retains the flat normal.
+// With triangleFace (one id per triangle), the triangles of one polygon count
+// once at a vertex, whatever its triangulation.
 void creaseSmoothNormals(MeshData &m,
                          const std::vector<std::uint32_t> &sourceId,
-                         float creaseAngle);
+                         float creaseAngle,
+                         const std::vector<std::uint32_t> *triangleFace = nullptr);
 
 // default (implicit) texture-coordinate generation.
 //
@@ -401,8 +404,11 @@ inline void emitHeightGrid(MeshData &m, int xDim, int zDim, PosFn pos,
     }
   // creaseAngle smoothing keyed on the source lattice id (row*xDim+col),
   // not the expanded 0..N-1 run. creaseAngle==0 => byte-identical flat output.
-  // Runs only when no Normal node is authored (authored normals must survive).
-  if (!authoredNormal && creaseAngle > 0.0f)
+  // Runs only when no Normal node is authored (authored normals must survive)
+  // and normalPerVertex is TRUE: FALSE applies one normal to each face
+  // (§13.3.4, §11.3.2).
+  const bool perVertexNormals = !attrs || attrs->normalPerVertex;
+  if (!authoredNormal && perVertexNormals && creaseAngle > 0.0f)
     creaseSmoothNormals(m, m.latticeIndex, creaseAngle);
   m.hasNormals = !m.normals.empty();
   m.hasColors = !m.colors.empty();

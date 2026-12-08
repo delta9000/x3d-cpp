@@ -3653,6 +3653,8 @@
         "EXT-001",
         "EXT-003",
         "EXTRUSION-SCP",
+        "GENERATED-NORMALS-PER-FACE",
+        "IFS-CREASE-POLYGON-ONCE",
         "JSON-TYPED-FIELD-VALUES",
         "PROTO-EMPTY-OVERRIDE-WRITE",
         "PROTO-INSTANCE-IS-WRITE",
@@ -3792,7 +3794,7 @@
         {
           "behaves": "n/a",
           "behavioral": false,
-          "clause": "13.3.4, 25.3.2; 13.3.4; 18.4.8; 4.4.2.2, 4.4.8.2; ISO/IEC 19775-1 13.3.4; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8; ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10; 4.4.2.2, 13.3.4, 13.3.5, 13.3.6",
+          "clause": "13.3.4, 25.3.2; 13.3.4; 18.4.8; 4.4.2.2, 4.4.8.2; ISO/IEC 19775-1 13.3.4; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8; ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10; 4.4.2.2, 13.3.4, 13.3.5, 13.3.6; 11.3.2",
           "exists": true,
           "extracts": "yes",
           "field_count": 17,
@@ -3805,6 +3807,7 @@
             "EVT-GEOMETRY-SET-INPUTS",
             "EXT-001",
             "EXT-003",
+            "GENERATED-NORMALS-PER-FACE",
             "META-EXTENDED-ATTRIBUTES-WRITE",
             "PROTO-EMPTY-OVERRIDE-WRITE",
             "PROTO-INSTANCE-IS-WRITE",
@@ -3877,7 +3880,7 @@
         {
           "behaves": "n/a",
           "behavioral": false,
-          "clause": "18.4.8; ISO/IEC 14772-1 \u00a76 and Annex A; 4.4.2.2, 4.4.8.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8; ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10; ISO/IEC 19775-1 v4.1 11.4.13 Tangent; 4.4.2.2, 13.3.4, 13.3.5, 13.3.6; 11.2.3, 12.2.3",
+          "clause": "18.4.8; ISO/IEC 14772-1 \u00a76 and Annex A; 4.4.2.2, 4.4.8.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8; ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10; ISO/IEC 19775-1 v4.1 11.4.13 Tangent; 4.4.2.2, 13.3.4, 13.3.5, 13.3.6; 11.2.3, 12.2.3; 11.2.3; 11.3.2",
           "exists": true,
           "extracts": "yes",
           "field_count": 22,
@@ -3895,6 +3898,8 @@
           "findings": [
             "ENC-VRML97-WRITE",
             "EVT-GEOMETRY-SET-INPUTS",
+            "GENERATED-NORMALS-PER-FACE",
+            "IFS-CREASE-POLYGON-ONCE",
             "META-EXTENDED-ATTRIBUTES-WRITE",
             "POC-FACE-SIDES",
             "PROTO-EMPTY-OVERRIDE-WRITE",
@@ -4065,7 +4070,7 @@
         {
           "behaves": "n/a",
           "behavioral": false,
-          "clause": "13.3.4, 25.3.2; 13.3.4; 25.3.1; 25.3.2; 25.2.3, 25.2.4; 25.2.3; 4.4.2.2, 4.4.8.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8; ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10; ISO/IEC 19775-1 25.2.3, 25.3.1, 25.3.2, 25.3.3, 25.3.10; 4.4.2.2, 13.3.4, 13.3.5, 13.3.6",
+          "clause": "13.3.4, 25.3.2; 13.3.4; 25.3.1; 25.3.2; 25.2.3, 25.2.4; 25.2.3; 4.4.2.2, 4.4.8.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8; ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10; ISO/IEC 19775-1 25.2.3, 25.3.1, 25.3.2, 25.3.3, 25.3.10; 4.4.2.2, 13.3.4, 13.3.5, 13.3.6; 11.3.2",
           "exists": true,
           "extracts": "yes",
           "field_count": 19,
@@ -4082,6 +4087,7 @@
             "EVT-GEOMETRY-SET-INPUTS",
             "EXT-001",
             "EXT-003",
+            "GENERATED-NORMALS-PER-FACE",
             "GEO-2",
             "GEO-AUDIT-1",
             "GEO-AUDIT-3",
@@ -22483,6 +22489,40 @@
       "summary": "TriangleFanSet and TriangleStripSet generated flat normals with normalPerVertex TRUE, where \u00a711.4.13 and \u00a711.4.15 average the normals of the triangles within the fan or strip that share the vertex."
     },
     {
+      "clause": "11.2.3",
+      "component": "Geometry3D",
+      "fields": [
+        "IndexedFaceSet.creaseAngle"
+      ],
+      "id": "IFS-CREASE-POLYGON-ONCE",
+      "nodes": [
+        "IndexedFaceSet"
+      ],
+      "note": "Found by the IndexedFaceSet spec model (tests/spec_models/geometry3d.py, rule crease-normal). The crease pass now takes a face id per triangle and sums each polygon's unit normal once at a vertex; a sliver triangle on collinear corners does not stand for its polygon. A cube at creaseAngle pi now has its diagonals as corner normals. Test: mesh_builder_crease_normals_test.cpp.",
+      "severity": "minor",
+      "status": "fixed",
+      "summary": "A generated smooth normal summed one normal per triangle a polygon was cut into at the vertex, so a face fanned from its first corner weighed n-2 times there and its smoothed normals depended on the triangulation."
+    },
+    {
+      "clause": "11.3.2",
+      "component": "Geometry3D",
+      "fields": [
+        "IndexedFaceSet.normalPerVertex",
+        "ElevationGrid.normalPerVertex",
+        "GeoElevationGrid.normalPerVertex"
+      ],
+      "id": "GENERATED-NORMALS-PER-FACE",
+      "nodes": [
+        "IndexedFaceSet",
+        "ElevationGrid",
+        "GeoElevationGrid"
+      ],
+      "note": "Found by the IndexedFaceSet and ElevationGrid spec models (rule face-normal). \u00a711.3.2 and \u00a713.3.4 apply normals to each face or quadrilateral when normalPerVertex is FALSE; creaseAngle smoothing across shared vertices is read as applying to per-vertex normals. Each face now keeps its own normal. Test: mesh_builder_crease_normals_test.cpp.",
+      "severity": "minor",
+      "status": "fixed",
+      "summary": "With normalPerVertex FALSE and no normal node, IndexedFaceSet and the elevation grids still smoothed their generated normals by creaseAngle."
+    },
+    {
       "clause": "27.4.5",
       "component": "NURBS",
       "fields": [
@@ -23354,10 +23394,10 @@
     ]
   },
   "summary": {
-    "closed_count": 527,
+    "closed_count": 529,
     "component_count": 37,
     "deferred_count": 0,
-    "finding_count": 529,
+    "finding_count": 531,
     "inert_behavioral_nodes": [],
     "open_by_severity": {
       "major": 1,

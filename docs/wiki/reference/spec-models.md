@@ -41,7 +41,8 @@ per-corner values a host receives for one geometry node.
 | `tests/spec_models/lighting.py` | The LitFace pixel model, clause 17 |
 | `tests/spec_models/nurbs.py` | Clause 27 interpolator models, with the knot and basis arithmetic they share |
 | `tests/spec_models/geometry.py` | Mesh predictions, the mesh comparison and its self-check |
-| `tests/spec_models/rendering.py` | Clause 11 triangle set models |
+| `tests/spec_models/rendering.py` | Clause 11 triangle, line and point set models |
+| `tests/spec_models/geometry3d.py` | The clause 13 IndexedFaceSet model, with the solids its faces come from |
 | `tests/spec_models/keys.py` | Clause 21 models |
 | `tests/spec_models/envsensors.py` | Clause 22 models |
 | `tests/spec_models/binding.py` | Binding stack models, §7.2.2 |
@@ -176,6 +177,7 @@ one tick with `at 0 mesh`, and the runner dumps every item's streams
 |---|---|
 | Triangles | Matched by their sorted corner positions and their facing: the parity of the corner order, flipped when the mesh reports `ccw` FALSE. Triangle order and vertex sharing are the host interface's choice, so neither is compared |
 | A missing or extra triangle | A difference under the node's `triangles` rule. A triangle with coincident or collinear corners is a `may`: it can be dropped |
+| Polygons | The observed triangles whose corners are all corners of one predicted polygon must face its front, and their directed edges, after interior edges cancel in pairs, must be the polygon's boundary once each: then every point of the polygon is covered once, whatever triangulation the runtime chose. A sliver on collinear corners covers nothing and its values are not compared |
 | Per-corner values | Normal, colour and texture coordinate at each corner of a matched triangle, under the rule that decided each |
 | Mesh values | `solid`, and the absence of a colour stream when the node has no color node |
 
@@ -263,6 +265,9 @@ Transform of their own.
 | `envsensors.py` | VisibilitySensor in a Transform of its own, seen from a few metres by a viewer looking at it or away | §22.4.3 |
 | `nurbs.py` | NurbsPositionInterpolator, NurbsOrientationInterpolator, NurbsSurfaceInterpolator | §27.2.3, §27.3.2, §27.4.5, §27.4.7, §27.4.9 |
 | `rendering.py` | TriangleSet, IndexedTriangleSet, TriangleFanSet, TriangleStripSet, IndexedTriangleFanSet, IndexedTriangleStripSet | §11.2.3, §11.3.2, §11.4.7 to §11.4.9, §11.4.13 to §11.4.15, §13.3.6 |
+| `rendering.py` | IndexedLineSet, LineSet, PointSet | §11.2.2.5, §11.4.6, §11.4.10, §11.4.12 |
+| `geometry3d.py` | IndexedFaceSet, on prisms, pyramids, folded strips and height grids under random affine maps, with convex and concave faces | §11.2.3, §11.3.2, §13.3.6 |
+| `geometry3d.py` | ElevationGrid, flat and uneven, from 0 to 5 vertices a side | §11.2.3, §13.3.4 |
 | `binding.py` | Viewpoint, OrthoViewpoint, GeoViewpoint and a viewpoint's `navigationInfo`; NavigationInfo; Background and TextureBackground; Fog: `set_bind`, `isBound`, `bindTime`. LayerBinding: two Layers of a LayerSet, each with two viewpoints and a Fog | §7.2.2, §23.3.1, §24.2.1, §35.2.3 |
 | `cascade.py` | EventCascade: random ROUTE networks, loops and repeated routes among BooleanFilter, BooleanToggle, BooleanTrigger, IntegerTrigger and TimeTrigger nodes; every order a cascade allows | §4.4.8.2 to §4.4.8.5 |
 | `scripting.py` | ScriptEvents: an ECMAScript Script's initialize(), prepareEvents(), input functions, eventsProcessed() and directOutput set and read on an IntegerTrigger | §29.2.3 to §29.2.6, §29.2.9 |
@@ -316,6 +321,12 @@ Transform of their own.
 | NurbsOrientationInterpolator | `tangent` | The rotation turns +Z onto the unit tangent; the roll about it is not compared (finding `NURBS-ORIENT-AXIS`) |
 | Triangle sets | `smooth-normal` | "The average of the normals" of the triangles sharing a vertex is the normalized mean of their unit normals, or the area- or angle-weighted mean |
 | Triangle sets | `default-texcoord` | Texture coordinates default as §13.3.6 gives for IndexedFaceSet, over the bounding box of the coordinates the triangles use or of all of them |
+| Line and point sets | `normal-node` | A Normal node's vectors are chosen as the coordinates are: by coordIndex for IndexedLineSet, in order for LineSet and PointSet |
+| IndexedFaceSet | `face-normal` | With `normalPerVertex` FALSE and no normal node, each face keeps its own normal: §11.3.2's per-face rule holds for generated normals and `creaseAngle` smooths per-vertex normals only (finding `GENERATED-NORMALS-PER-FACE`) |
+| IndexedFaceSet | `crease-normal` | A smoothed normal averages the faces sharing the coordinate whose normals lie within `creaseAngle` of the corner's face, each face once: the mean of unit normals, or the area- or angle-weighted mean |
+| ElevationGrid | `flat-normal`, `face-normal` | A generated normal without smoothing, or with `normalPerVertex` FALSE, is its triangle's or its quadrilateral's: they differ where the quadrilateral is not planar (finding `GENERATED-NORMALS-PER-FACE`) |
+| ElevationGrid | `crease-normal` | The faces averaged at a vertex are its triangles or its quadrilaterals, by unit, area or angle weight |
+| IndexedFaceSet | `default-texcoord` | "The bounding box of the shape" is that of the coordinates the faces use or of all of them |
 | Binding stacks | `bind-time-pushed`, `no-bind-time`, `bind-time-other` | A node pushed down from the top is unbound and sends `bindTime`; one removed from below the top sends none; Background, Fog and NavigationInfo send `bindTime` as viewpoints do (finding `BIND-TIME-EVERY-TRANSITION`) |
 | BackgroundBinding | `shared-stack` | Background and TextureBackground share one stack (finding `BIND-BACKGROUND-SHARED-STACK`) |
 | ViewpointBinding | `vp-nav-pushed` | A viewpoint pushed down passes `set_bind` FALSE to its `navigationInfo` (finding `BIND-NAVINFO-PUSHED-DOWN`) |
@@ -372,6 +383,9 @@ Transform of their own.
 | NURBS interpolators | Whether an order above 4 is refused; an order below 2, fewer control points than the order, a full-length knot vector that decreases or repeats a knot too often, more weights than control points; a `controlPoint` change at run time; a fraction in the same tick as a field change |
 | NurbsOrientationInterpolator | A fraction on a knot where the curve is only C0, or where the derivative vanishes; the roll about the tangent |
 | NurbsSurfaceInterpolator | `normal_changed` on a C0 knot line or where dS/du x dS/dv vanishes; `uDimension` x `vDimension` other than the number of control points |
+| IndexedFaceSet | Faces with fewer than three distinct vertices, indices out of range, concave faces under `convex` TRUE, faces sharing three vertices; index lists without the -1 markers of `coordIndex` and short attribute lists; authored normals facing against the face; a vertex whose faces `creaseAngle` does not split into groups within it of each other and beyond it of the rest, or where two faces meet within 0.001 rad of it; non-planar and self-intersecting faces (never generated); `set_*Index` events |
+| ElevationGrid | Fewer heights than the grid needs, short colour, normal or texture coordinate lists, authored normals facing against ccw, vertices where `creaseAngle` does not split the faces cleanly in both readings; spacings of zero or less; `set_height`; GeoElevationGrid |
+| Line and point sets | Indices out of range, counts below two or past the coordinates, a polyline of one vertex where colours go per polyline, index lists without the -1 markers, short colour or normal lists; zero-length segments and the values of a segment drawn twice; texture coordinates, which these nodes have no field for; LineProperties and point size |
 | RigidBody | Time: each frame's interval or whole fixed steps that trail it (finding `CONF-RBP-STEP-CLOCK`); the velocity a fixed body reports; collisions, collidables and more than one body |
 | Joints | Outputs in the first frame and in the frames around a stop's impact; which outputs come when `forceOutput` changes; how a body leaves a stop under `constantForceMix` above 0 (40% of cases set it to 0); motor outputs of a joint at rest; gravity, contacts, joint `stop*Bounce` |
 | Triangle sets | Counts below 3, more vertices than the coordinates hold, indices out of range; fewer colours, normals or texture coordinates than coordinates; an authored normal facing against the triangle's front side; normals from a Normal node with `normalPerVertex` FALSE; attributes of a degenerate triangle and generated normals at a vertex one shares; which of two triangles with the same corners carries which attributes |

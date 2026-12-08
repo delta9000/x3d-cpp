@@ -100,28 +100,37 @@ TEST_CASE("mesh builder crease normals: creaseAngle smooths shared corners") {
       CHECK((vecEq(a.normals[i], b.normals[i]))); // byte-identical flat fill.
   }
 
-  // creaseAngle=PI fuses each shared cube corner. The averaged direction is
-  // triangle-count-weighted across the
-  // three incident faces, so we assert only that the corner normal points
-  // outward into the +++ octant and is not any single axis (i.e. it is smoothed).
+  // creaseAngle=PI fuses each shared cube corner. Each quad counts once
+  // however it was split into triangles, so the corner normal is the mean of
+  // the three face normals: the cube's diagonal.
   SUBCASE("creaseAngle=PI fuses each shared cube corner") {
     auto g = createX3DNode("IndexedFaceSet");
     setF(g, "coord", std::any(std::static_pointer_cast<X3DNode>(makeCoord(cube))));
     setF(g, "coordIndex", std::any(cubeIdx));
     setF(g, "creaseAngle", std::any(PI));
     MeshData m = buildLocalMesh(g.get(), geo::builtinProjection());
-    bool sawCorner = false;
-    for (std::size_t i = 0; i < m.positions.size(); ++i)
-      if (vecEq(m.positions[i], SFVec3f{1, 1, 1})) {
-        sawCorner = true;
-        const SFVec3f &n = m.normals[i];
-        // All three components positive (outward into the +++ octant) and no
-        // single axis dominates to 1 — proof the three faces fused, not faceted.
-        CHECK((n.x > 0.1f && n.y > 0.1f && n.z > 0.1f));
-        CHECK((!vecEq(n, SFVec3f{1, 0, 0}) && !vecEq(n, SFVec3f{0, 1, 0}) &&
-               !vecEq(n, SFVec3f{0, 0, 1})));
-      }
-    CHECK((sawCorner));
+    const float d = 1.0f / std::sqrt(3.0f);
+    int corners = 0;
+    for (std::size_t i = 0; i < m.positions.size(); ++i) {
+      const SFVec3f &p = m.positions[i];
+      CHECK((vecEq(m.normals[i], SFVec3f{p.x * d, p.y * d, p.z * d})));
+      ++corners;
+    }
+    CHECK((corners == 36));
+  }
+
+  SUBCASE("normalPerVertex FALSE keeps generated normals flat") {
+    auto g = createX3DNode("IndexedFaceSet");
+    setF(g, "coord", std::any(std::static_pointer_cast<X3DNode>(makeCoord(cube))));
+    setF(g, "coordIndex", std::any(cubeIdx));
+    setF(g, "creaseAngle", std::any(PI));
+    setF(g, "normalPerVertex", std::any(SFBool{false}));
+    MeshData m = buildLocalMesh(g.get(), geo::builtinProjection());
+    for (std::size_t t = 0; t + 2 < m.indices.size(); t += 3) {
+      const SFVec3f fn = triGeoNormal(m, t);
+      for (std::size_t k = 0; k < 3; ++k)
+        CHECK((vecEq(m.normals[m.indices[t + k]], fn)));
+    }
   }
 
   // 2. creaseAngle=PI octahedron => per-vertex radial (sphere-of-quads)
@@ -224,6 +233,15 @@ TEST_CASE("mesh builder crease normals: creaseAngle smooths shared corners") {
     CHECK((centreSmoothed));
     // Same vertex/triangle count as the flat grid (expand layout preserved).
     CHECK((b.positions.size() == a.positions.size()));
+
+    // normalPerVertex FALSE applies one normal to each face: no smoothing.
+    setF(smooth, "normalPerVertex", std::any(SFBool{false}));
+    MeshData c = buildLocalMesh(smooth.get(), geo::builtinProjection());
+    for (std::size_t t = 0; t + 2 < c.indices.size(); t += 3) {
+      const SFVec3f fn = triGeoNormal(c, t);
+      for (std::size_t k = 0; k < 3; ++k)
+        CHECK((vecEq(c.normals[c.indices[t + k]], fn)));
+    }
   }
 
   // 5. Authored Normal wins over creaseAngle

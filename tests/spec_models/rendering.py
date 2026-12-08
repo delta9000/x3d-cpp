@@ -453,3 +453,301 @@ class IndexedTriangleStripSet(IndexedGroupModel):
 
 MODELS = [TriangleSet, IndexedTriangleSet, TriangleFanSet, TriangleStripSet,
           IndexedTriangleFanSet, IndexedTriangleStripSet]
+
+
+# ------------------------------------------------------- lines and points
+
+LINE_RULES = {
+    "segments": Rule(
+        "11.4.6", "The mesh holds exactly the polylines' segments, each joining consecutive "
+        "vertices of one polyline."),
+    "color-vertex": Rule(
+        "11.4.6", "With colorPerVertex TRUE colours are chosen per vertex by colorIndex, or by "
+        "coordIndex when colorIndex is empty; a Color colour is opaque."),
+    "color-line": Rule(
+        "11.4.6", "With colorPerVertex FALSE each polyline takes one colour, by colorIndex or in "
+        "polyline order; a Color colour is opaque."),
+    "no-color": Rule("11.4.6", "Without a color node the mesh carries no colours."),
+    "normal-node": Rule(
+        "11.2.2.5", "A Normal node's vectors light the vertices, chosen as the coordinates are.",
+        "reading"),
+    "unlit": Rule(
+        "11.2.2.5", "Without a Normal node no normals can be calculated: the mesh carries none "
+        "and is drawn unlit."),
+    "undefined": Rule(
+        "11.4.6", "Indices out of range, a polyline of fewer than two vertices where colours "
+        "go per polyline, index lists without the -1 markers of coordIndex, and too few "
+        "colours or normals leave the result undefined.", "open"),
+    "zero-length": Rule(
+        "11.4.6", "A segment between two uses of one coordinate may be drawn or dropped.",
+        "open"),
+}
+
+
+class PointsAndLines(MeshModel):
+    """IndexedLineSet, LineSet and PointSet: unlit unless a Normal node is given."""
+
+    texture = False
+    topology = "LINES"
+
+    def configure_attributes(self, rng: random.Random, n: int, per_line: int | None) -> None:
+        pick = rng.random()
+        self.color_kind = "none" if pick < 0.35 else ("Color" if pick < 0.7 else "ColorRGBA")
+        count = n if rng.random() < 0.94 else max(0, n - 1)
+        self.colors = [random_color(rng, self.color_kind == "ColorRGBA") for _ in range(count)]
+        self.normals = None
+        if rng.random() < 0.35:
+            count = n if rng.random() < 0.95 else max(0, n - 1)
+            self.normals = [random_unit(rng) for _ in range(count)]
+
+    def property_xml(self) -> str:
+        inner = f'<Coordinate point="{encode("MFVec3f", self.points)}"/>'
+        if self.color_kind == "Color":
+            inner += f'<Color color="{encode("MFColor", self.colors)}"/>'
+        elif self.color_kind == "ColorRGBA":
+            inner += f'<ColorRGBA color="{encode("MFColorRGBA", self.colors)}"/>'
+        if self.normals is not None:
+            inner += f'<Normal vector="{encode("MFVec3f", self.normals)}"/>'
+        return inner
+
+    def segments(self) -> tuple[list[tuple[int, ...]], list[int], list[int], bool]:
+        """(coordinate indices per primitive, their positions in the index list, their
+        polyline numbers) and whether the fields are usable."""
+        raise NotImplementedError
+
+    def color_slot(self, coord: int, position: int, line: int) -> int | None:
+        return coord
+
+    def predict(self) -> MeshPrediction:
+        p = MeshPrediction(topology=self.topology, extra_rule=self.rules_main)
+        prims, positions, lines, ok = self.segments()
+        n = len(self.points)
+        if not ok or any(i >= n or i < 0 for t in prims for i in t):
+            p.open_rule = "undefined"
+            return p
+        if self.color_kind == "none":
+            p.checks.append(Check("colors", "MFColorRGBA", None, "no-color"))
+        if self.normals is None:
+            p.checks.append(Check("normals", "MFVec3f", None, "unlit"))
+        seen: dict[tuple, Primitive] = {}
+        for idx, pos, line in zip(prims, positions, lines):
+            corners = []
+            for i, at in zip(idx, pos):
+                values = {}
+                if self.color_kind != "none":
+                    values["color"] = self.color_at(i, at, line)
+                if self.normals is not None:
+                    values["normal"] = (None if len(self.normals) < n
+                                        else (exact(self.normals[i], tol=1e-4), "normal-node", ()))
+                corners.append(Corner(self.points[i], values))
+            degenerate = len(set(idx)) < len(idx)
+            if degenerate:                          # two corners at one position: which
+                for c in corners:                   # carries which value is not decidable
+                    c.values = {k: None for k in c.values}
+            prim = Primitive(corners, "zero-length" if degenerate else self.rules_main,
+                             MAY if degenerate else MUST)
+            key = tuple(sorted(c.position for c in corners))
+            if key in seen:                         # one segment twice: values not decidable
+                for other in (prim, seen[key]):
+                    other.presence = MAY
+                    for c in other.corners:
+                        c.values = {k: None for k in c.values}
+            seen[key] = prim
+            p.primitives.append(prim)
+        return p
+
+    def color_at(self, i, at, line):
+        slot, rule = self.color_slot(i, at, line)
+        if slot is None or not (0 <= slot < len(self.colors)):
+            return None
+        c = self.colors[slot]
+        return exact((*c, 1.0) if self.color_kind == "Color" else c, tol=1e-5), rule, ()
+
+
+class IndexedLineSet(PointsAndLines):
+    node = "IndexedLineSet"
+    rules = LINE_RULES
+    rules_main = "segments"
+    covers = ("coord", "coordIndex", "color", "colorIndex", "colorPerVertex", "normal")
+
+    def configure(self, rng):
+        n = rng.randint(3, 10)
+        self.points = random_points(rng, n)
+        self.coord_index = []
+        lines = rng.randint(1, 4)
+        used: set[frozenset] = set()
+        repeat = rng.random() < 0.1                  # let one segment come twice
+        for g in range(lines):
+            size = rng.randint(2, 5) if rng.random() > 0.04 else 1
+            run = [rng.randrange(n)]
+            for _ in range(40):
+                if len(run) >= size:
+                    break
+                nxt = rng.randrange(n)
+                edge = frozenset((run[-1], nxt))
+                if nxt == run[-1] and rng.random() > 0.05:
+                    continue                        # a zero-length segment, now and then
+                if edge in used and not repeat:
+                    continue
+                if edge in used:
+                    repeat = False
+                used.add(edge)
+                run.append(nxt)
+            self.coord_index += run
+            if g < lines - 1 or rng.random() < 0.5:
+                self.coord_index.append(-1)
+        if rng.random() < 0.03:
+            self.coord_index[0] = n
+        self.cpv = rng.random() < 0.6
+        self.configure_attributes(rng, n, None)
+        self.color_index = []
+        polylines = len(self.polylines())
+        if rng.random() < 0.5:
+            k = rng.randint(2, 6)
+            self.colors = [random_color(rng, self.color_kind == "ColorRGBA") for _ in range(k)]
+            if self.cpv:
+                self.color_index = [-1 if c < 0 else rng.randrange(k) for c in self.coord_index]
+            else:
+                self.color_index = [rng.randrange(k) for _ in range(polylines)]
+        elif not self.cpv:
+            count = polylines if rng.random() < 0.94 else max(0, polylines - 1)
+            self.colors = [random_color(rng, self.color_kind == "ColorRGBA") for _ in range(count)]
+
+    def polylines(self) -> list[list[tuple[int, int]]]:
+        """Each polyline as (coordinate index, position in coordIndex) pairs."""
+        out, current = [], []
+        for at, i in enumerate(self.coord_index):
+            if i < 0:
+                out.append(current)
+                current = []
+            else:
+                current.append((i, at))
+        if current:
+            out.append(current)
+        return out
+
+    def geometry_xml(self):
+        attrs = (f' colorPerVertex="{str(self.cpv).lower()}"'
+                 f' coordIndex="{encode("MFInt32", self.coord_index)}"')
+        if self.color_index:
+            attrs += f' colorIndex="{encode("MFInt32", self.color_index)}"'
+        return f"<IndexedLineSet{attrs}>{self.property_xml()}</IndexedLineSet>"
+
+    def segments(self):
+        prims, positions, lines = [], [], []
+        polylines = self.polylines()
+        for line, run in enumerate(polylines):
+            for (a, pa), (b, pb) in zip(run, run[1:]):
+                prims.append((a, b))
+                positions.append((pa, pb))
+                lines.append(line)
+        return prims, positions, lines, True
+
+    def color_slot(self, coord, at, line):
+        if self.cpv:
+            if self.color_index:
+                if len(self.color_index) < len(self.coord_index) or any(
+                        (a < 0) != (b < 0) for a, b in zip(self.color_index, self.coord_index)):
+                    return None, ""
+                return self.color_index[at], "color-vertex"
+            return coord, "color-vertex"
+        polylines = self.polylines()
+        if any(len(run) < 2 for run in polylines):
+            return None, ""
+        if self.color_index:
+            if len(self.color_index) < len(polylines):
+                return None, ""
+            return self.color_index[line], "color-line"
+        return line, "color-line"
+
+
+LINESET_RULES = {
+    "segments": Rule(
+        "11.4.10", "The mesh holds exactly the polylines' segments: polyline n joins its "
+        "vertexCount[n] coordinates in order, taken after those of the polylines before it."),
+    "color-vertex": Rule(
+        "11.4.10", "Colours apply to the vertices in coordinate order; a Color colour is "
+        "opaque."),
+    "no-color": LINE_RULES["no-color"],
+    "normal-node": LINE_RULES["normal-node"],
+    "unlit": LINE_RULES["unlit"],
+    "undefined": Rule(
+        "11.4.10", "A vertexCount below two, counts asking for more coordinates than there are, "
+        "and too few colours or normals leave the result undefined.", "open"),
+}
+
+
+class LineSet(PointsAndLines):
+    node = "LineSet"
+    rules = LINESET_RULES
+    rules_main = "segments"
+    covers = ("coord", "vertexCount", "color", "normal")
+
+    def configure(self, rng):
+        self.counts = [rng.randint(2, 5) for _ in range(rng.randint(1, 4))]
+        if rng.random() < 0.04:
+            self.counts.append(rng.choice([0, 1]))
+        n = sum(self.counts) + (rng.randint(1, 2) if rng.random() < 0.2 else 0)
+        if rng.random() < 0.04:
+            n -= 1
+        self.points = random_points(rng, n)
+        self.configure_attributes(rng, n, None)
+
+    def geometry_xml(self):
+        return (f'<LineSet vertexCount="{encode("MFInt32", self.counts)}">'
+                f"{self.property_xml()}</LineSet>")
+
+    def segments(self):
+        if any(c < 2 for c in self.counts) or sum(self.counts) > len(self.points):
+            return [], [], [], False
+        prims, start = [], 0
+        for c in self.counts:
+            prims += [(start + k, start + k + 1) for k in range(c - 1)]
+            start += c
+        return prims, prims, [0] * len(prims), True
+
+    def color_slot(self, coord, at, line):
+        if len(self.colors) < len(self.points):
+            return None, ""
+        return coord, "color-vertex"
+
+
+POINT_RULES = {
+    "points": Rule("11.4.12", "The mesh holds one point at each coordinate, in order."),
+    "color-vertex": Rule(
+        "11.4.12", "Colours apply to the points in order; a Color colour is opaque."),
+    "no-color": Rule("11.4.12", "Without a color node the mesh carries no colours."),
+    "normal-node": LINE_RULES["normal-node"],
+    "unlit": LINE_RULES["unlit"],
+    "undefined": Rule(
+        "11.4.12", "Fewer colours or normals than points leave the result undefined.", "open"),
+    "zero-length": Rule("11.4.12", "Two points at one position cannot be told apart.", "open"),
+}
+
+
+class PointSet(PointsAndLines):
+    node = "PointSet"
+    rules = POINT_RULES
+    rules_main = "points"
+    topology = "POINTS"
+    covers = ("coord", "color", "normal")
+
+    def configure(self, rng):
+        n = rng.randint(1, 10)
+        self.points = random_points(rng, n)
+        self.configure_attributes(rng, n, None)
+
+    def geometry_xml(self):
+        return f"<PointSet>{self.property_xml()}</PointSet>"
+
+    def segments(self):
+        prims = [(i,) for i in range(len(self.points))]
+        return prims, prims, [0] * len(prims), True
+
+    def color_slot(self, coord, at, line):
+        if len(self.colors) < len(self.points):
+            return None, ""
+        return coord, "color-vertex"
+
+
+MODELS += [IndexedLineSet, LineSet, PointSet]

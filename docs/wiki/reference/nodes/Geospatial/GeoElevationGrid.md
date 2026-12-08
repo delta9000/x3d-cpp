@@ -40,7 +40,7 @@ In scenes counts the scenes that read or send the field. Notes name the errata a
 | `height` | MFDouble | initializeOnly | `0 0` |  | 3.0 | — |  |
 | `metadata` | SFNode | inputOutput | `NULL` |  | 3.0 | — |  |
 | `normal` | SFNode | inputOutput | `NULL` |  | 3.0 | — |  |
-| `normalPerVertex` | SFBool | initializeOnly | `true` |  | 3.0 | — |  |
+| `normalPerVertex` | SFBool | initializeOnly | `true` |  | 3.0 | — | GENERATED-NORMALS-PER-FACE (fixed) |
 | `set_height` | MFDouble | inputOnly |  |  | 3.0 | 1 |  |
 | `solid` | SFBool | initializeOnly | `true` |  | 3.0 | — |  |
 | `texCoord` | SFNode | inputOutput | `NULL` |  | 3.0 | — |  |
@@ -54,7 +54,7 @@ In scenes counts the scenes that read or send the field. Notes name the errata a
 
 No open or deferred findings.
 
-??? note "Fixed and closed findings (12)"
+??? note "Fixed and closed findings (13)"
 
     - **DELTA-GEOORIGIN** [major/fixed] (ISO/IEC 19775-1 25.2.3, 25.3.1, 25.3.2, 25.3.3, 25.3.10): GeoOrigin edits refresh dependent geographic placements and meshes.
     - **EVT-GEOMETRY-SET-INPUTS** [major/fixed] (4.4.2.2, 13.3.4, 13.3.5, 13.3.6): An event to an inputOnly set\_xxx field that stands beside an initializeOnly xxx field (Extrusion set\_spine, ElevationGrid set\_height, IndexedFaceSet set\_coordIndex and 15 more) changed nothing.
@@ -64,6 +64,7 @@ No open or deferred findings.
     - **PROTO-EMPTY-OVERRIDE-WRITE** [major/fixed] (ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10): JSON and Classic writers retain explicit NULL and empty MFNode prototype overrides.
     - **PROTO-INSTANCE-IS-WRITE** [major/fixed] (ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8): All four writers retain IS mappings on nested prototype instances.
     - **ROUTE-IO-ALIAS** [major/fixed] (4.4.2.2, 4.4.8.2): Document ROUTEs using set\_zzz / zzz\_changed aliases of an inputOutput field were rejected.
+    - **GENERATED-NORMALS-PER-FACE** [minor/fixed] (11.3.2): With normalPerVertex FALSE and no normal node, IndexedFaceSet and the elevation grids still smoothed their generated normals by creaseAngle.
     - **GEO-2** [minor/closed] (25.3.1): Geo double-precision geometry reads dropped silently (MFVec3d/SFDouble/MFDouble as float).
     - **GEO-AUDIT-3** [minor/closed] (25.2.3, 25.2.4): geoSystem validation rejected valid ellipsoid and ordering tokens and omitted nodes.
     - **GEO-GEOID-DEFAULT** [minor/closed] (25.2.3): Default backend has no geoid model, so WGS84 heights are converted as ellipsoidal.
