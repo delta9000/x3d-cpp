@@ -428,6 +428,20 @@ def _read(p: pathlib.Path) -> str:
     return p.read_text(errors="ignore")
 
 
+def node_components(repo: pathlib.Path) -> dict[str, str]:
+    """Concrete node -> component, from the generated headers and the UOM alone
+    (no x3d_cpp_gen import, so plain-python callers such as CTest can use it)."""
+    bindings = repo / "generated_cpp_bindings"
+    uom = repo / "src" / "x3d_cpp_gen" / "data" / f"X3dUnifiedObjectModel-{UOM_VERSION}.xml"
+    concrete = {e.attrib["name"] for e in ET.parse(uom).findall(".//ConcreteNodes/ConcreteNode")}
+    out = {}
+    for hpp in sorted([*(bindings / "x3d" / "nodes").glob("*.hpp"),
+                       *(bindings / "x3d" / "core").glob("*.hpp")]):
+        if hpp.stem in concrete:
+            out[hpp.stem] = parse_node_header(hpp.stem, _read(hpp)).component
+    return out
+
+
 def build_model(repo: pathlib.Path) -> dict:
     bindings = repo / "generated_cpp_bindings"
     conf_dir = repo / "docs" / "conformance"

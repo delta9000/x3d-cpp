@@ -378,3 +378,10 @@ def test_support_covers_every_node():
     assert cv.classify_behaves(True, True, [{"status": "open", "kind": "deviation"}],
                                scenes=1) == "yes"
     assert cv.validate_finding(_finding(kind="interpretation")) == []
+
+
+def test_node_components_matches_the_model():
+    # scene_suite (run by CTest without x3d_cpp_gen) uses the light lookup.
+    model = cv.build_model(REPO)
+    assert cv.node_components(REPO) == {n["name"]: c["name"]
+                                        for c in model["components"] for n in c["nodes"]}

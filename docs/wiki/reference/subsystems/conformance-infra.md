@@ -229,7 +229,7 @@ The view generator reads `docs/conformance/findings.yaml` for JUDGMENTS and quer
 - `mise run conformance` — `conformance_view.py generate` — writes `model.json`, the node reference and the errata page.
 - `mise run conformance-gate` — `conformance_view.py check` — validates the schema and node references and renders every generated file in memory (CI gate, wired into `mise run ci`).
 - `mise run docs` / `mise run docs-build` and CI's strict wiki build — the `scripts/mkdocs_hooks.py` hook runs `generate` before mkdocs collects pages.
-- `scripts/scene_suite.py` — builds the model in memory for its node-name lint.
+- `scripts/scene_suite.py` — `conformance_view.node_components()` (generated headers + UOM, no `x3d_cpp_gen` import) for its node-name lint.
 
 ### Seam points
 

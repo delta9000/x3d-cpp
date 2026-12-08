@@ -128,14 +128,13 @@ def node_of(case: Case, ref: str, what: str) -> None:
 
 @functools.cache
 def known_nodes() -> dict[str, str]:
-    """Node name -> component, from the conformance view's model of the bindings."""
+    """Node name -> component, from the generated bindings."""
     sys.path.insert(0, str(REPO / "scripts"))
     try:
         import conformance_view
     finally:
         sys.path.pop(0)
-    model = conformance_view.build_model(REPO)
-    return {n["name"]: c["name"] for c in model["components"] for n in c["nodes"]}
+    return conformance_view.node_components(REPO)
 
 
 def open_findings() -> set[str]:

@@ -823,8 +823,8 @@ versioning is [SemVer](https://semver.org) with the 0.x caveats in
   `docs/wiki/reference/errata.md` are git-ignored; an mkdocs hook
   (`scripts/mkdocs_hooks.py`) renders them before every wiki build, and
   `conformance_view.py check` now validates findings and renders in memory
-  instead of diffing a committed copy. `scene_suite.py` builds the model in
-  memory. `tests/spec_models/__init__.py` finds model modules by itself, and
+  instead of diffing a committed copy. `scene_suite.py` reads node names from
+  the generated headers. `tests/spec_models/__init__.py` finds model modules by itself, and
   `CHANGELOG.md` uses git's union merge driver, so parallel branches stop
   conflicting on these files.
 
