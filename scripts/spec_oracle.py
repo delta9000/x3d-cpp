@@ -180,9 +180,16 @@ def run_behaviour(args, models: dict[str, type[fw.Model]], report: dict[str, dic
                         print(f"       {m.line()}")
                     if repro_dir:
                         stem = f"{name}-{rule}-{r.seed}-{r.index}"
-                        (repro_dir / f"{stem}.x3d").write_text(scene)
-                        (repro_dir / f"{stem}.scenario").write_text(scenario)
-                        print(f"       repro: {repro_dir / stem}.x3d")
+                        where, files = repro_dir, fw.case_files("N", model)
+                        if files:
+                            # The scene loads these by name: a folder of its own.
+                            where = repro_dir / stem
+                            where.mkdir(exist_ok=True)
+                        (where / f"{stem}.x3d").write_text(scene)
+                        (where / f"{stem}.scenario").write_text(scenario)
+                        for fname, text in files.items():
+                            (where / fname).write_text(text)
+                        print(f"       repro: {where / stem}.x3d")
             failed += len(failures)
             report[name] = {
                 "node": cls.node,

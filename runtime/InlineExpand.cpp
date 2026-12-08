@@ -255,8 +255,10 @@ void expandInlines(Scene &scene, const InlineResolver &resolver,
       } else walk(r, 0);
     }
 
+  // Every place an Inline stands (its parents; null for a scene root). A USEd
+  // Inline is one node, so it loads once and each place gets that content.
   auto expandOne = [&](const std::shared_ptr<X3DNode> &inl,
-                       X3DNode *parent /* null => scene root */) {
+                       const std::vector<X3DNode *> &parents) {
     if (select && !select(inl.get())) return;
     if (!readLoad(*inl)) { // load=FALSE: leave node un-expanded (Tier 3)
       scene.pendingInlines.erase(inl.get());
@@ -343,14 +345,16 @@ void expandInlines(Scene &scene, const InlineResolver &resolver,
     // Retain the child scene so a parent <IMPORT...> can resolve an imported
     // DEF/EXPORT against it (§9.2). Keyed by the original Inline node.
     scene.expandedInlineScenes[inl.get()] = child;
-    if (parent) {
-      replaceInParent(*parent, inl.get(), group);
-    } else {
-      for (auto *roots : {&scene.rootNodes, &scene.protoPeerNodes})
-        for (auto &r : *roots)
-          if (r.get() == inl.get()) r = group;
+    for (X3DNode *parent : parents) {
+      if (parent) {
+        replaceInParent(*parent, inl.get(), group);
+      } else {
+        for (auto *roots : {&scene.rootNodes, &scene.protoPeerNodes})
+          for (auto &r : *roots)
+            if (r.get() == inl.get()) r = group;
+      }
+      if (onExpanded) onExpanded(parent, group);
     }
-    if (onExpanded) onExpanded(parent, group);
   };
 
   // X3D 4.1 InlineGeometry: the selected geometry node of the loaded scene
@@ -467,8 +471,16 @@ void expandInlines(Scene &scene, const InlineResolver &resolver,
     if (onExpanded) onExpanded(parent, geometry);
   };
 
-  for (auto &site : sites) expandOne(site.inl, site.parent);
-  for (auto &r : rootInlines) expandOne(r, nullptr);
+  std::vector<std::shared_ptr<X3DNode>> order;
+  std::unordered_map<const X3DNode *, std::vector<X3DNode *>> placesOf;
+  auto place = [&](const std::shared_ptr<X3DNode> &inl, X3DNode *parent) {
+    auto &places = placesOf[inl.get()];
+    if (places.empty()) order.push_back(inl);
+    places.push_back(parent);
+  };
+  for (auto &site : sites) place(site.inl, site.parent);
+  for (auto &r : rootInlines) place(r, nullptr);
+  for (auto &inl : order) expandOne(inl, placesOf[inl.get()]);
   for (auto &site : geometrySites) expandGeometry(site.inl, site.parent);
 }
 

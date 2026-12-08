@@ -100,9 +100,12 @@ Viewpoint is bound (§9.4.3). Anchor's `load` field has no effect (§9.4.1).
 
 - Watched-child changes are detected by poll-and-diff (the codebase idiom for
   `inputOutput` fields): a per-child `{url, load}` snapshot.
-- A `url` change resets the child to `Loading` and restarts the sensor's
-  timeout window (spec-explicit); a `load` toggle restarts the child;
-  membership growth reopens a terminal sensor.
+- A `url` change while `load` is TRUE resets the child to `Loading` and
+  restarts the sensor's timeout window (spec-explicit); `load` going TRUE
+  restarts the child; membership growth reopens a terminal sensor.
+- A `url` set while `load` is FALSE, `load` going FALSE, and the Inline that an
+  unload puts back in the watch set begin no load (§9.4.2), so they reopen
+  nothing: the child waits as not started.
 - `timeOut` is measured from activation, re-read live each tick, and `0` means
   monitor indefinitely.
 

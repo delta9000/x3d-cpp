@@ -182,7 +182,8 @@ std::size_t tooLarge = ex.droppedForSize();
 - The walk enters node fields that place content. It skips metadata,
   `Collision.proxy`, layer and LayoutGroup `viewport`s, a RenderedTexture's
   scene, outputOnly node fields (a pick sensor's `pickedGeometry`), a pick
-  sensor's `pickTarget` and a TransformSensor's `targetObject`; a ParticleSystem is one item and its emitter,
+  sensor's `pickTarget`, a TransformSensor's `targetObject` and a LoadSensor's
+  `children`; a ParticleSystem is one item and its emitter,
   physics and template are not walked.
 - §37 collision geometry under a RigidBodyCollection or a CollisionSensor's
   `collider` is not walked (§37.4.11). With

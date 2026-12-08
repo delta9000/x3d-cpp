@@ -24,6 +24,7 @@
 #include <memory>
 #include <stdexcept>
 #include <string>
+#include <unordered_map>
 #include <unordered_set>
 #include <vector>
 #include "CoreTypes.hpp"
@@ -98,7 +99,9 @@ void wireProtoImports(Scene &scene);
 } // namespace inline_detail
 
 /// Expand every load=TRUE Inline and X3D 4.1 InlineGeometry in `scene`, or
-/// only those `select` accepts when it is set.
+/// only those `select` accepts when it is set. An Inline that stands in several
+/// places (USE) loads once, and the same content Group replaces it in each;
+/// `onExpanded` is called once per place.
 /// Lenient: failures become warnings. A loader that throws InlinePendingError
 /// leaves its node unexpanded and listed in Scene::pendingInlines, with no
 /// warning; a later call loads it.
