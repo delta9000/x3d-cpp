@@ -210,12 +210,21 @@ def compare_mesh(model: MeshModel, p: MeshPrediction, item: dict | None
         return out, hits
     flip = not seen.ccw
     pending: dict[tuple, list[Primitive]] = collections.defaultdict(list)
+    polygons: list[tuple[Primitive, set, list]] = []
     for prim in p.primitives:
-        pending[orientation_key([c.position for c in prim.corners], False)].append(prim)
+        if p.topology == "TRIANGLES" and len(prim.corners) > 3:
+            polygons.append((prim, {c.position for c in prim.corners}, []))
+        else:
+            pending[orientation_key([c.position for c in prim.corners], False)].append(prim)
     for prim_idx in seen.primitives:
         corners = [seen.corners[i] for i in prim_idx]
         key = orientation_key([c["position"] for c in corners], flip)
         if not pending.get(key):
+            home = next((poly for poly in polygons
+                         if {c["position"] for c in corners} <= poly[1]), None)
+            if home is not None:
+                home[2].append(corners)
+                continue
             rule = p.extra_rule or (p.primitives[0].rule if p.primitives else "")
             settled(rule)
             out.append(GeoMismatch(rule, "primitive", "no such primitive",
@@ -240,6 +249,8 @@ def compare_mesh(model: MeshModel, p: MeshPrediction, item: dict | None
                     out.append(GeoMismatch(rule, f"{attr} at {_show('SFVec3f', corner.position)}",
                                            want.show(ATTRIBUTES[attr]),
                                            _show(ATTRIBUTES[attr], value)))
+    for prim, _, parts in polygons:
+        compare_polygon(prim, parts, flip, out, hits, settled)
     for left in pending.values():
         for prim in left:
             if prim.presence != fw.MUST:
@@ -252,6 +263,84 @@ def compare_mesh(model: MeshModel, p: MeshPrediction, item: dict | None
     if p.extra_rule and not out:
         settled(p.extra_rule)
     return out, hits
+
+
+def newell_normal(points: list[tuple]) -> tuple:
+    """The right-hand-rule normal of a planar polygon, unnormalized (twice the area)."""
+    n = [0.0, 0.0, 0.0]
+    for a, b in zip(points, points[1:] + points[:1]):
+        n[0] += (a[1] - b[1]) * (a[2] + b[2])
+        n[1] += (a[2] - b[2]) * (a[0] + b[0])
+        n[2] += (a[0] - b[0]) * (a[1] + b[1])
+    return tuple(n)
+
+
+def compare_polygon(prim: Primitive, parts: list[list[dict]], flip: bool,
+                    out: list[GeoMismatch], hits: collections.Counter, settled) -> None:
+    """A polygon is drawn as triangles on its own corners. They are a triangulation
+    when every one faces the polygon's front and their directed edges, after the
+    interior edges cancel in pairs, are the polygon's boundary once each: the
+    winding number is then 1 inside and 0 outside, and since every triangle
+    counts +1 where it lies, each point is covered once."""
+    front = [c.position for c in prim.corners]
+    name = " | ".join(_show("SFVec3f", q) for q in front)
+    if not parts:
+        if prim.presence == fw.MUST:
+            settled(prim.rule)
+            out.append(GeoMismatch(prim.rule, "polygon", name, "missing"))
+        else:
+            hits["open:" + prim.rule] += 1
+        return
+    normal = newell_normal(front)
+    edges: collections.Counter = collections.Counter()
+    facing_ok = True
+    drawn = []                       # triangles with area; a sliver on three collinear
+    for corners in parts:            # corners covers nothing, so its values are unseen
+        tri = [c["position"] for c in corners]
+        if flip:
+            tri = [tri[0], tri[2], tri[1]]
+        rh = face_normal(*tri)
+        if xm.norm(rh) > 1e-9 * max(1.0, xm.norm(normal)):
+            drawn.append(corners)
+            if xm.dot(rh, normal) <= 0:
+                facing_ok = False
+        for a, b in zip(tri, tri[1:] + tri[:1]):
+            if a != b:                       # a collapsed edge bounds nothing
+                edges[(a, b)] += 1
+    for (a, b) in list(edges):
+        both = min(edges[(a, b)], edges[(b, a)])
+        if both:
+            edges[(a, b)] -= both
+            edges[(b, a)] -= both
+    boundary = collections.Counter(zip(front, front[1:] + front[:1]))
+    if prim.presence == fw.MUST:
+        settled(prim.rule)
+        if not facing_ok or +edges != boundary:
+            what = "a triangle faces away" if not facing_ok else "triangles do not tile it"
+            out.append(GeoMismatch(prim.rule, "polygon", f"{name} triangulated on its corners",
+                                   what))
+    else:
+        hits["open:" + prim.rule] += 1
+    seen_corner: set[tuple] = set()
+    specs = {c.position: c for c in prim.corners}
+    for corners in drawn:
+        for got in corners:
+            corner = specs[got["position"]]
+            for attr, spec in corner.values.items():
+                first = (corner.position, attr) not in seen_corner
+                seen_corner.add((corner.position, attr))
+                if spec is None:
+                    if first:
+                        hits["open:" + attr] += 1
+                    continue
+                want, rule, also = spec
+                if first:
+                    settled(rule, also)
+                value = got[attr]
+                if value is None or not want.accepts(ATTRIBUTES[attr], value):
+                    out.append(GeoMismatch(rule, f"{attr} at {_show('SFVec3f', corner.position)}",
+                                           want.show(ATTRIBUTES[attr]),
+                                           _show(ATTRIBUTES[attr], value)))
 
 
 # --------------------------------------------------------------- self-check

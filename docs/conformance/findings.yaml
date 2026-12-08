@@ -4890,6 +4890,34 @@
     uses a coordinate in one fan or strip only, so the average stays within it. Test:
     mesh_builder_triangle_sets_test.cpp.
 
+- id: IFS-CREASE-POLYGON-ONCE
+  nodes: [IndexedFaceSet]
+  component: Geometry3D
+  clause: "11.2.3"
+  severity: minor
+  status: fixed
+  fields: [IndexedFaceSet.creaseAngle]
+  summary: "A generated smooth normal summed one normal per triangle a polygon was cut into at the vertex, so a face fanned from its first corner weighed n-2 times there and its smoothed normals depended on the triangulation."
+  note: >-
+    Found by the IndexedFaceSet spec model (tests/spec_models/geometry3d.py, rule crease-normal). The
+    crease pass now takes a face id per triangle and sums each polygon's unit normal once at a vertex;
+    a sliver triangle on collinear corners does not stand for its polygon. A cube at creaseAngle pi
+    now has its diagonals as corner normals. Test: mesh_builder_crease_normals_test.cpp.
+
+- id: IFS-GENERATED-NORMALS-PER-FACE
+  nodes: [IndexedFaceSet]
+  component: Geometry3D
+  clause: "11.3.2"
+  severity: minor
+  status: fixed
+  fields: [IndexedFaceSet.normalPerVertex]
+  summary: "With normalPerVertex FALSE and no normal node, IndexedFaceSet still smoothed its generated normals by creaseAngle."
+  note: >-
+    Found by the IndexedFaceSet spec model (rule face-normal). §11.3.2 applies normals to each face
+    when normalPerVertex is FALSE; §13.3.6's creaseAngle smoothing across shared vertices is read as
+    applying to per-vertex normals. Each face now keeps its own normal. Test:
+    mesh_builder_crease_normals_test.cpp.
+
 - id: NURBS-ORIENT-TANGENT-EXACT
   nodes: [NurbsOrientationInterpolator]
   component: NURBS

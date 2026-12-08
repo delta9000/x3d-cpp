@@ -52,7 +52,8 @@ versioning is [SemVer](https://semver.org) with the 0.x caveats in
   them with a reading of the node's clause: triangles by position and
   facing, then the normal, colour and texture coordinate at each corner.
   `tests/spec_models/rendering.py` models the six triangle set nodes of
-  clause 11.
+  clause 11, and `tests/spec_models/geometry3d.py` models IndexedFaceSet,
+  whose polygons are checked as tiled by triangles on their own corners.
 - **C shader programs and the remaining material and mesh data.**
   `x3d_session_item_shader` copies a placement's §31 program: stages with
   their resolved sources, author fields as GLSL uniform values (SFImage as
@@ -931,6 +932,12 @@ versioning is [SemVer](https://semver.org) with the 0.x caveats in
   §32.4.5, §32.4.6).** With `colorPerVertex` FALSE they coloured per triangle,
   fan, strip or quad. Each vertex now takes its own colour, as the node
   clauses say.
+- **IndexedFaceSet counts each face once when it smooths normals (§11.2.3).**
+  A smoothed normal summed one face normal per triangle at the vertex, so a
+  polygon fanned from its first corner weighed n-2 times there. Each face now
+  counts once, and a cube at creaseAngle π gets its diagonals.
+- **IndexedFaceSet keeps one generated normal per face when normalPerVertex is
+  FALSE (§11.3.2).** `creaseAngle` smoothed them anyway.
 - **TriangleFanSet and TriangleStripSet smooth their generated normals
   (§11.4.13, §11.4.15).** With `normalPerVertex` TRUE and no Normal node they
   sent flat normals. Each vertex now takes the average of the triangles in its
