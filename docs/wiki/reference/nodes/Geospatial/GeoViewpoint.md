@@ -53,7 +53,7 @@ In scenes counts the scenes that read or send the field. Notes name the errata a
 
 No open or deferred findings.
 
-??? note "Fixed and closed findings (25)"
+??? note "Fixed and closed findings (29)"
 
     - **BIND-01** [critical/closed] (23.2.3): Navigation writes back into authored position/orientation — corrupts authored values, breaks retainUserOffsets and ROUTE/Script readers (CAVE-critical).
     - **BIND-02** [critical/closed] (23.3.1): Viewpoint.navigationInfo field ignored — bound viewpoint never dispatches set\_bind to its NavigationInfo.
@@ -64,6 +64,7 @@ No open or deferred findings.
     - **BIND-06** [major/closed] (7.2.2): Deleted bound node doesn't behave as set\_bind FALSE (raw ptrs, no removeNode/detach).
     - **BIND-07** [major/closed] (23.3.1): jump=FALSE not honored on bind.
     - **BIND-08** [major/closed] (23.3.1): Per-viewpoint stored relative transform on push-down not captured/restored.
+    - **BIND-NAVINFO-AT-READ** [major/fixed] (23.3.1; 7.2.2): The first viewpoint's navigationInfo was bound in the first tick's post-cascade hook, after that tick's events, not during the read: a set\_bind to another NavigationInfo in the first timestamp was undone, and the first tick sent isBound events no input caused.
     - **GEO-1** [major/closed] (25.3.11): GeoViewpoint.position silently reads as zero (SFVec3d/SFVec3f type mismatch).
     - **GEO-AUDIT-4** [major/closed] (23.4.4, 25.3.11): LOOKAT wrote a Cartesian SFVec3f to GeoViewpoint.centerOfRotation.
     - **PROTO-EMPTY-OVERRIDE-WRITE** [major/fixed] (ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10): JSON and Classic writers retain explicit NULL and empty MFNode prototype overrides.
@@ -71,6 +72,7 @@ No open or deferred findings.
     - **ROUTE-IO-ALIAS** [major/fixed] (4.4.2.2, 4.4.8.2): Document ROUTEs using set\_zzz / zzz\_changed aliases of an inputOutput field were rejected.
     - **ROUTE-LOST-ON-REMOVAL** [major/fixed] (4.4.3, 4.4.8.2): A node removed from the scene graph lost its ROUTEs, so reinserting it later did not reconnect them.
     - **BIND-09** [minor/closed] (23.3.1): Pop (unbind/delete) does not apply the §23.3.1 r6.3 un-jump (next viewpoint keeps its stored relative transform); ViewpointBindSystem treats a pop like a fresh jump bind.
+    - **BIND-NAVINFO-EVERY-TRANSITION** [minor/fixed] (23.3.1; 4.4.8.3): A viewpoint's navigationInfo got set\_bind only when the bound viewpoint of the navigation layer differed after a cascade, so a viewpoint bound and unbound within one timestamp passed neither event, and viewpoints of other layers passed none.
     - **GEO-3** [minor/closed] (25.3.11): GeoViewpoint scales navigation avatarSize and visibilityLimit with elevation.
     - **GEO-AUDIT-3** [minor/closed] (25.2.3, 25.2.4): geoSystem validation rejected valid ellipsoid and ordering tokens and omitted nodes.
     - **GEO-GEOID-DEFAULT** [minor/closed] (25.2.3): Default backend has no geoid model, so WGS84 heights are converted as ellipsoidal.
@@ -79,6 +81,8 @@ No open or deferred findings.
     - **META-EXTENDED-ATTRIBUTES-WRITE** [minor/fixed] (ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2): JSON writer retains dir, lang, scheme, and http-equiv metadata attributes.
     - **NAV-SMALL-ROTATION** [minor/fixed] (ISO/IEC 19775-1 §23.2.3): Matrix-to-rotation conversion lost small camera rotations through an unnormalized quaternion.
     - **NAV-VIEWPOINT-CLIP-DISTANCES** [minor/fixed] (23.3.1): The camera feed ignored the bound viewpoint's nearDistance and farDistance; positive values set the clipping planes.
+    - **BIND-NAVINFO-PUSHED-DOWN** [low/closed · interpretation] (23.3.1): A viewpoint pushed down from the top by another viewpoint is unbound, so its navigationInfo receives set\_bind FALSE.
+    - **BIND-TIME-EVERY-TRANSITION** [low/closed · interpretation] (23.3.1; 7.2.2): Every bindable node sends bindTime with each isBound event, including when it is pushed down from the top, and sends none when it leaves the stack from below the top.
     - **NAV-FLY-ROLL** [low/closed] (23.4.4): FLY accumulates orientation incrementally (yaw-about-world-up + pitch-about-local-right), so a long mixed drag can introduce gradual horizon roll.
 
 ## Scenes

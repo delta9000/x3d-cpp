@@ -45,6 +45,7 @@ per-corner values a host receives for one geometry node.
 | `tests/spec_models/geometry3d.py` | The clause 13 IndexedFaceSet model, with the solids its faces come from |
 | `tests/spec_models/keys.py` | Clause 21 models |
 | `tests/spec_models/envsensors.py` | Clause 22 models |
+| `tests/spec_models/binding.py` | Binding stack models, §7.2.2 |
 | `scripts/spec_oracle.py` | The commands below |
 | `tests/test_spec_models.py`, `tests/test_spec_geometry.py` | Checks of the models and the comparison that need no build |
 | `tests/test_spec_pixel_models.py` | The same for pixel models, with clause values worked out by hand |
@@ -84,7 +85,8 @@ and the totals count it. With `--requires` such a model fails the run.
   button, key and viewer lines of `tools/scene_run.cpp`) made with
   `act(tick, text)`. `{name}` in an action stands for the instance's DEF name.
 - A model with `solo = True` acts on the whole scene, so each of its cases runs
-  in a scene of its own, named `<Model>-<seed>-<i>`.
+  in a scene of its own, named `<Model>-<seed>-<i>`. Up to eight of those
+  runner processes run at once.
 - The clock is one of nine pairs of frame rate and start time. Start times
   include 0, 86400, 1e9 and 1.5e9, so a model sees both a scene-relative and a
   wall-clock time base. A run has 40 ticks. A model can set its own clocks
@@ -251,6 +253,7 @@ Transform of their own.
 | `rendering.py` | IndexedLineSet, LineSet, PointSet | §11.2.2.5, §11.4.6, §11.4.10, §11.4.12 |
 | `geometry3d.py` | IndexedFaceSet, on prisms, pyramids, folded strips and height grids under random affine maps, with convex and concave faces | §11.2.3, §11.3.2, §13.3.6 |
 | `geometry3d.py` | ElevationGrid, flat and uneven, from 0 to 5 vertices a side | §11.2.3, §13.3.4 |
+| `binding.py` | Viewpoint, OrthoViewpoint, GeoViewpoint and a viewpoint's `navigationInfo`; NavigationInfo; Background and TextureBackground; Fog: `set_bind`, `isBound`, `bindTime` | §7.2.2, §23.3.1, §24.2.1 |
 
 ### Readings
 
@@ -301,6 +304,9 @@ Transform of their own.
 | ElevationGrid | `flat-normal`, `face-normal` | A generated normal without smoothing, or with `normalPerVertex` FALSE, is its triangle's or its quadrilateral's: they differ where the quadrilateral is not planar (finding `GENERATED-NORMALS-PER-FACE`) |
 | ElevationGrid | `crease-normal` | The faces averaged at a vertex are its triangles or its quadrilaterals, by unit, area or angle weight |
 | IndexedFaceSet | `default-texcoord` | "The bounding box of the shape" is that of the coordinates the faces use or of all of them |
+| Binding stacks | `bind-time-pushed`, `no-bind-time`, `bind-time-other` | A node pushed down from the top is unbound and sends `bindTime`; one removed from below the top sends none; Background, Fog and NavigationInfo send `bindTime` as viewpoints do (finding `BIND-TIME-EVERY-TRANSITION`) |
+| BackgroundBinding | `shared-stack` | Background and TextureBackground share one stack (finding `BIND-BACKGROUND-SHARED-STACK`) |
+| ViewpointBinding | `vp-nav-pushed` | A viewpoint pushed down passes `set_bind` FALSE to its `navigationInfo` (finding `BIND-NAVINFO-PUSHED-DOWN`) |
 
 ### Not modelled
 
@@ -331,6 +337,7 @@ Transform of their own.
 | ElevationGrid | Fewer heights than the grid needs, short colour, normal or texture coordinate lists, authored normals facing against ccw, vertices where `creaseAngle` does not split the faces cleanly in both readings; spacings of zero or less; `set_height`; GeoElevationGrid |
 | Line and point sets | Indices out of range, counts below two or past the coordinates, a polyline of one vertex where colours go per polyline, index lists without the -1 markers, short colour or normal lists; zero-length segments and the values of a segment drawn twice; texture coordinates, which these nodes have no field for; LineProperties and point size |
 | Triangle sets | Counts below 3, more vertices than the coordinates hold, indices out of range; fewer colours, normals or texture coordinates than coordinates; an authored normal facing against the triangle's front side; normals from a Normal node with `normalPerVertex` FALSE; attributes of a degenerate triangle and generated normals at a vertex one shares; which of two triangles with the same corners carries which attributes |
+| Binding stacks | Two inputs in one tick whose orders give different events; whether a node removed from the scene graph, which the host still references, stays in its stack; `bindTime` at load; layers, Inline and PROTO candidates for the first bind |
 
 ## Limits
 

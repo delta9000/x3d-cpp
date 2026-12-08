@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<X3D profile="Immersive" version="4.0">
+  <Scene>
+    <NavigationInfo DEF="First"/>
+    <NavigationInfo DEF="Own"/>
+    <Viewpoint DEF="Home">
+      <NavigationInfo USE="Own" containerField="navigationInfo"/>
+    </Viewpoint>
+  </Scene>
+</X3D>
