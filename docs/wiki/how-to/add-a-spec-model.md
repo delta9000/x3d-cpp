@@ -57,6 +57,24 @@ repeats it.
 uv run pytest tests/test_spec_models.py
 ```
 
+### A geometry model
+
+A model of a geometry node predicts a mesh, not events
+([Geometry models](../reference/spec-models.md#geometry-models)).
+
+1. Derive from `MeshModel` in `tests/spec_models/geometry.py`, in the module of
+   the node's component. List it in that module's `MODELS`; a new module goes
+   in `GEOMETRY_MODULES` in `tests/spec_models/__init__.py`.
+2. Declare `node`, `covers` and `rules`. Write `configure(rng)` and
+   `geometry_xml()`, the geometry element alone: the Shape and its Appearance
+   are written for it.
+3. Write `predict()` returning a `MeshPrediction`: a `Primitive` per triangle,
+   segment or point, with its corners in front-facing order, and per corner
+   the allowed normal, colour and texture coordinate with the rule deciding
+   each, or None where the clause leaves it open. Mesh-level values are
+   `Check`s; set `extra_rule` to the rule that forbids any other primitive.
+4. Add hand-computed values to `tests/test_spec_geometry.py`.
+
 ## Run and settle
 
 ```sh
@@ -71,7 +89,7 @@ side is wrong.
 | Verdict | Action |
 |---|---|
 | The model misread the clause | Correct the model |
-| The runtime differs from the clause | Fix the runtime, add a scene for the case to `tests/scenes/`, and record the finding in `docs/conformance/findings.yaml` |
+| The runtime differs from the clause | Fix the runtime, add a scene for the case to `tests/scenes/` (for mesh streams, which scenes cannot address, a unit test beside the mesh builder's), and record the finding in `docs/conformance/findings.yaml` |
 | The clause can be read both ways | Make the rule a `reading`, state the reading in its sentence, and record an `interpretation` finding |
 | The clause does not determine the outcome | Make the rule `open` |
 
