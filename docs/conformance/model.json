@@ -3,6 +3,8 @@
     {
       "findings": [
         "CAD-1",
+        "CAD-QUAD-CONCAVE-SPLIT",
+        "CAD-QUAD-NORMALS",
         "EVT-GEOMETRY-SET-INPUTS",
         "FEED-RENDER-HINTS",
         "PROTO-EMPTY-OVERRIDE-WRITE",
@@ -228,11 +230,39 @@
         {
           "behaves": "n/a",
           "behavioral": false,
-          "clause": "4.4.2.2, 4.4.8.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8; ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10; ISO/IEC 19775-1 v4.1 11.4.13 Tangent; 4.4.2.2, 13.3.4, 13.3.5, 13.3.6; 11.4.13",
+          "clause": "4.4.2.2, 4.4.8.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8; ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10; ISO/IEC 19775-1 v4.1 11.4.13 Tangent; 4.4.2.2, 13.3.4, 13.3.5, 13.3.6; 11.4.13; 32.4.5, 32.4.6",
           "exists": true,
           "extracts": "yes",
           "field_count": 14,
-          "field_models": {},
+          "field_models": {
+            "ccw": [
+              "IndexedQuadSet"
+            ],
+            "color": [
+              "IndexedQuadSet"
+            ],
+            "colorPerVertex": [
+              "IndexedQuadSet"
+            ],
+            "coord": [
+              "IndexedQuadSet"
+            ],
+            "index": [
+              "IndexedQuadSet"
+            ],
+            "normal": [
+              "IndexedQuadSet"
+            ],
+            "normalPerVertex": [
+              "IndexedQuadSet"
+            ],
+            "solid": [
+              "IndexedQuadSet"
+            ],
+            "texCoord": [
+              "IndexedQuadSet"
+            ]
+          },
           "field_scenes": {
             "coord": [
               "CADGeometry/shared-coordinates-update-both-representations"
@@ -245,6 +275,8 @@
             ]
           },
           "findings": [
+            "CAD-QUAD-CONCAVE-SPLIT",
+            "CAD-QUAD-NORMALS",
             "EVT-GEOMETRY-SET-INPUTS",
             "META-EXTENDED-ATTRIBUTES-WRITE",
             "PROTO-EMPTY-OVERRIDE-WRITE",
@@ -274,17 +306,44 @@
         {
           "behaves": "n/a",
           "behavioral": false,
-          "clause": "4.4.2.2, 4.4.8.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8; ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10; ISO/IEC 19775-1 v4.1 11.4.13 Tangent; 11.4.13",
+          "clause": "4.4.2.2, 4.4.8.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8; ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10; ISO/IEC 19775-1 v4.1 11.4.13 Tangent; 11.4.13; 32.4.5, 32.4.6",
           "exists": true,
           "extracts": "yes",
           "field_count": 12,
-          "field_models": {},
+          "field_models": {
+            "ccw": [
+              "QuadSet"
+            ],
+            "color": [
+              "QuadSet"
+            ],
+            "colorPerVertex": [
+              "QuadSet"
+            ],
+            "coord": [
+              "QuadSet"
+            ],
+            "normal": [
+              "QuadSet"
+            ],
+            "normalPerVertex": [
+              "QuadSet"
+            ],
+            "solid": [
+              "QuadSet"
+            ],
+            "texCoord": [
+              "QuadSet"
+            ]
+          },
           "field_scenes": {
             "coord": [
               "CADGeometry/shared-coordinates-update-both-representations"
             ]
           },
           "findings": [
+            "CAD-QUAD-CONCAVE-SPLIT",
+            "CAD-QUAD-NORMALS",
             "META-EXTENDED-ATTRIBUTES-WRITE",
             "PROTO-EMPTY-OVERRIDE-WRITE",
             "PROTO-INSTANCE-IS-WRITE",
@@ -24429,6 +24488,40 @@
       "summary": "A side quad was always split along the same diagonal, so a concave quad (a twist between coincident spine points makes one) drew a triangle outside it facing the other way."
     },
     {
+      "clause": "32.4.5, 32.4.6",
+      "component": "CADGeometry",
+      "fields": [
+        "QuadSet.coord",
+        "IndexedQuadSet.index"
+      ],
+      "id": "CAD-QUAD-CONCAVE-SPLIT",
+      "nodes": [
+        "QuadSet",
+        "IndexedQuadSet"
+      ],
+      "note": "Found by the QuadSet and IndexedQuadSet spec models (rule quads). A quad is now split along the diagonal whose worse triangle faces the quad's normal more, as Extrusion side quads are. Test: mesh_builder_triangle_sets_test.cpp.",
+      "severity": "minor",
+      "status": "fixed",
+      "summary": "A concave quadrilateral was always split from its first corner, so with the reflex corner second or fourth one triangle lay outside it, facing away."
+    },
+    {
+      "clause": "32.4.5, 32.4.6",
+      "component": "CADGeometry",
+      "fields": [
+        "QuadSet.normalPerVertex",
+        "IndexedQuadSet.normalPerVertex"
+      ],
+      "id": "CAD-QUAD-NORMALS",
+      "nodes": [
+        "QuadSet",
+        "IndexedQuadSet"
+      ],
+      "note": "Found by the IndexedQuadSet spec model (rule smooth-normal) in 189 of 500 cases. Each quad now counts once at a vertex, and QuadSet's generated normals stay per face for either normalPerVertex. Test: mesh_builder_triangle_sets_test.cpp.",
+      "severity": "minor",
+      "status": "fixed",
+      "summary": "An IndexedQuadSet averaged one normal per triangle a quad was split into, so a quad weighed twice at two of its corners; QuadSet averaged its generated normals although 32.4.6 keeps them per face."
+    },
+    {
       "clause": "14.2.1",
       "component": "Geometry2D",
       "fields": [
@@ -25413,10 +25506,10 @@
     ]
   },
   "summary": {
-    "closed_count": 540,
+    "closed_count": 542,
     "component_count": 37,
     "deferred_count": 0,
-    "finding_count": 542,
+    "finding_count": 544,
     "inert_behavioral_nodes": [],
     "open_by_severity": {
       "major": 1,

@@ -17,5 +17,5 @@ Levels 1, 2 · profiles: CADInterchange, Full. Status columns are explained in t
 | [CADFace](CADFace.md) | 2 | ✓ | — | — | 3 | 4/7 | — | — |
 | [CADLayer](CADLayer.md) | 2 | ✓ | — | — | 2 | 4/9 | — | — |
 | [CADPart](CADPart.md) | 2 | ✓ | — | — | 3 | 6/14 | — | — |
-| [IndexedQuadSet](IndexedQuadSet.md) | 1 | ✓ | ✓ | — | 2 | 3/14 | — | — |
-| [QuadSet](QuadSet.md) | 1 | ✓ | ✓ | — | 2 | 1/12 | — | — |
+| [IndexedQuadSet](IndexedQuadSet.md) | 1 | ✓ | ✓ | — | 2 | 3/14 | 9 | — |
+| [QuadSet](QuadSet.md) | 1 | ✓ | ✓ | — | 2 | 1/12 | 8 | — |

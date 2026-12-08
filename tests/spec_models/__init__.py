@@ -7,6 +7,7 @@ from __future__ import annotations
 
 from . import (
     binding,
+    cad,
     cascade,
     core,
     envsensors,
@@ -33,7 +34,7 @@ from .pixels import PixelModel
 MODULES = [interpolation, event_utilities, time, pointing, nurbs, keys, envsensors, binding, cascade,
            scripting, navigation, core, geospatial, grouping, physics]
 PIXEL_MODULES = [lighting]
-GEOMETRY_MODULES = [rendering, geometry3d, geometry2d]
+GEOMETRY_MODULES = [rendering, geometry3d, geometry2d, cad]
 
 
 def all_models() -> dict[str, type[Model]]:

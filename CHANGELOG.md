@@ -119,6 +119,7 @@ versioning is [SemVer](https://semver.org) with the 0.x caveats in
   own corners, ElevationGrid, Extrusion, Box, Cone, Cylinder and Sphere.
   `tests/spec_models/geometry2d.py` models the eight Geometry2D nodes; arcs
   and circles are checked as segments joining points of the curve in order.
+  `tests/spec_models/cad.py` models QuadSet and IndexedQuadSet.
 - **C shader programs and the remaining material and mesh data.**
   `x3d_session_item_shader` copies a placement's §31 program: stages with
   their resolved sources, author fields as GLSL uniform values (SFImage as
@@ -1098,6 +1099,10 @@ versioning is [SemVer](https://semver.org) with the 0.x caveats in
 - **Cylinder and Cone cap textures are upright (§13.3.2, §13.3.3).** The top
   cap put the top of the image at its +Z rim and the bottoms at their -Z rim;
   each is now upright when the cylinder is tilted as the clauses describe.
+- **QuadSet and IndexedQuadSet triangles and normals (§32.4.5, §32.4.6).** A
+  concave quad is split along the diagonal inside it. An IndexedQuadSet
+  quad weighs once in a vertex's averaged normal instead of once per
+  triangle, and QuadSet keeps its generated normals per face.
 - **Geometry2D faces and full turns (§14.2.1, §14.3.2).** A TriangleSet2D
   triangle listed clockwise faced -Z while its normal said +Z; it is now
   wound to face +Z. ArcClose2D and Arc2D angles 2π or more apart drew a

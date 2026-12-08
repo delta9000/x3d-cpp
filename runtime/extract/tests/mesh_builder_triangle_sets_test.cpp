@@ -138,3 +138,65 @@ TEST_CASE("triangle sets: a fan or strip averages generated normals within it") 
       CHECK((std::fabs(m.normals[c].z - 1.0f) < 1e-6f));
   }
 }
+
+namespace {
+
+SFVec3f triNormal(const MeshData &m, std::size_t t) {
+  const SFVec3f &a = m.positions[3 * t], &b = m.positions[3 * t + 1],
+                &c = m.positions[3 * t + 2];
+  const SFVec3f u{b.x - a.x, b.y - a.y, b.z - a.z}, v{c.x - a.x, c.y - a.y, c.z - a.z};
+  return {u.y * v.z - u.z * v.y, u.z * v.x - u.x * v.z, u.x * v.y - u.y * v.x};
+}
+
+} // namespace
+
+TEST_CASE("quad sets: a concave quad splits along the diagonal inside it") {
+  // §32.4.6: corners (0,0) (1,1) (0,3) (3,0) wind clockwise seen from +Z with a
+  // reflex corner at (1,1); splitting from the first corner put one triangle
+  // outside, facing away.
+  auto g = createX3DNode("QuadSet");
+  setF(g, "coord", std::any(coord({{0, 0, 0}, {1, 1, 0}, {0, 3, 0}, {3, 0, 0}})));
+  MeshData m = buildLocalMesh(g.get(), geo::builtinProjection());
+  REQUIRE((m.positions.size() == 6));
+  float area = 0;
+  for (std::size_t t = 0; t < 2; ++t) {
+    const SFVec3f n = triNormal(m, t);
+    CHECK((n.z < 0.0f));                      // both face the quad's front, -Z
+    area += -n.z / 2;
+  }
+  CHECK((std::fabs(area - 3.0f) < 1e-5f));    // and cover it once
+}
+
+TEST_CASE("quad sets: an IndexedQuadSet quad weighs once in a vertex's average") {
+  // §32.4.5: vertex 0 is the first corner of the +Z quad (in both its
+  // triangles) and the second corner of the -Y quad (in one of them).
+  auto g = createX3DNode("IndexedQuadSet");
+  setF(g, "coord", std::any(coord({{0, 0, 0}, {1, 0, 0}, {1, 1, 0}, {0, 1, 0},
+                                   {0, 0, 1}, {1, 0, 1}})));
+  setF(g, "index", std::any(std::vector<int>{0, 1, 2, 3, 4, 0, 1, 5}));
+  MeshData m = buildLocalMesh(g.get(), geo::builtinProjection());
+  REQUIRE((m.normals.size() == 12));
+  const float h = std::sqrt(0.5f);
+  for (std::size_t c = 0; c < m.normals.size(); ++c) {
+    if (m.sourceCoordIndex[c] != 0)
+      continue;
+    CHECK((std::fabs(m.normals[c].x) < 1e-5f));
+    CHECK((std::fabs(m.normals[c].y + h) < 1e-5f));
+    CHECK((std::fabs(m.normals[c].z - h) < 1e-5f));
+  }
+}
+
+TEST_CASE("quad sets: QuadSet normals stay per face with normalPerVertex TRUE") {
+  // §32.4.6: a non-planar QuadSet quad keeps one normal per triangle face.
+  auto g = createX3DNode("QuadSet");
+  setF(g, "coord", std::any(coord({{0, 0, 0}, {1, 0, 0}, {1, 1, 1}, {0, 1, 0}})));
+  MeshData m = buildLocalMesh(g.get(), geo::builtinProjection());
+  REQUIRE((m.normals.size() == 6));
+  for (std::size_t t = 0; t < 2; ++t) {
+    const SFVec3f n = triNormal(m, t);
+    const float len = std::sqrt(n.x * n.x + n.y * n.y + n.z * n.z);
+    for (std::size_t c = 3 * t; c < 3 * t + 3; ++c)
+      CHECK((std::fabs(m.normals[c].x - n.x / len) + std::fabs(m.normals[c].y - n.y / len) +
+                 std::fabs(m.normals[c].z - n.z / len) < 1e-5f));
+  }
+}

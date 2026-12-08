@@ -2478,6 +2478,28 @@ static MeshData buildLocalMeshUnfogged(const X3DNode *geom,
       }
     }
   };
+  // §32.4.5, §32.4.6: a planar quadrilateral, concave or not, drawn as two
+  // triangles split along the diagonal that lies inside it.
+  const auto addQuad = [&](const Corner &ca, const Corner &cb, const Corner &cc,
+                           const Corner &cd) {
+    const SFVec3f &pa = pts[ca.coord], &pb = pts[cb.coord], &pc = pts[cc.coord],
+                  &pd = pts[cd.coord];
+    const auto abc = triangleAreaVector(pa, pb, pc);
+    const auto acd = triangleAreaVector(pa, pc, pd);
+    const auto bcd = triangleAreaVector(pb, pc, pd);
+    const auto bda = triangleAreaVector(pb, pd, pa);
+    const SFVec3d n{abc.x + acd.x, abc.y + acd.y, abc.z + acd.z};
+    const auto along = [&](const SFVec3d &v) {
+      return v.x * n.x + v.y * n.y + v.z * n.z;
+    };
+    if (std::min(along(abc), along(acd)) >= std::min(along(bcd), along(bda))) {
+      addTriangle(ca, cb, cc);
+      addTriangle(ca, cc, cd);
+    } else {
+      addTriangle(cb, cc, cd);
+      addTriangle(cb, cd, ca);
+    }
+  };
 
   if (t == "IndexedFaceSet") {
     const auto idx =
@@ -2604,6 +2626,10 @@ static MeshData buildLocalMeshUnfogged(const X3DNode *geom,
       Corner b{idx[i + 1], static_cast<int>(i + 1), faceNo};
       Corner c{idx[i + 2], static_cast<int>(i + 2), faceNo};
       Corner d{idx[i + 3], static_cast<int>(i + 3), faceNo};
+      if (ok(a.coord) && ok(b.coord) && ok(c.coord) && ok(d.coord)) {
+        addQuad(a, b, c, d);
+        continue;
+      }
       if (ok(a.coord) && ok(b.coord) && ok(c.coord))
         addTriangle(a, b, c);
       if (ok(a.coord) && ok(c.coord) && ok(d.coord))
@@ -2636,10 +2662,8 @@ static MeshData buildLocalMeshUnfogged(const X3DNode *geom,
     for (std::size_t i = 0; i + 3 < pts.size(); i += 4, ++faceNo) {
       int a = static_cast<int>(i), b = static_cast<int>(i + 1);
       int c = static_cast<int>(i + 2), d = static_cast<int>(i + 3);
-      addTriangle(Corner{a, a, faceNo}, Corner{b, b, faceNo},
-                  Corner{c, c, faceNo});
-      addTriangle(Corner{a, a, faceNo}, Corner{c, c, faceNo},
-                  Corner{d, d, faceNo});
+      addQuad(Corner{a, a, faceNo}, Corner{b, b, faceNo}, Corner{c, c, faceNo},
+              Corner{d, d, faceNo});
     }
   } else if (t == "IndexedLineSet" || t == "LineSet" || t == "PointSet") {
     // line/point topology. Authored normals enable lighting (§11.2.2.5).
@@ -2731,19 +2755,23 @@ static MeshData buildLocalMeshUnfogged(const X3DNode *geom,
   // averaging (the summed normals keep their reversed orientation). A
   // TriangleFanSet or TriangleStripSet uses each coordinate in one fan or strip
   // only, so keying on the coordinate averages within that fan or strip
-  // (§11.4.13, §11.4.15).
+  // (§11.4.13, §11.4.15). QuadSet's generated normals stay per face for
+  // either normalPerVertex (§32.4.6).
   {
-    static const std::array<const char *, 8> averagedSets = {
+    static const std::array<const char *, 7> averagedSets = {
         "IndexedTriangleSet",    "TriangleSet",    "IndexedTriangleStripSet",
         "IndexedTriangleFanSet", "TriangleFanSet", "TriangleStripSet",
-        "QuadSet",               "IndexedQuadSet"};
+        "IndexedQuadSet"};
     const bool isAveragedSet =
         std::find_if(averagedSets.begin(), averagedSets.end(),
                      [&](const char *s) { return t == s; }) !=
         averagedSets.end();
     if (isAveragedSet && !attrs.hasNormal && attrs.normalPerVertex &&
         !mesh.normals.empty())
-      creaseSmoothNormals(mesh, sourceId, 3.14159265358979323846f);
+      // An IndexedQuadSet quad weighs once at each corner, not once per
+      // triangle it was split into (§32.4.5).
+      creaseSmoothNormals(mesh, sourceId, 3.14159265358979323846f,
+                          t == "IndexedQuadSet" ? &triangleFace : nullptr);
   }
 
   // default (implicit) texcoords. When the geometry authored no

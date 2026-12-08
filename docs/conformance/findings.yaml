@@ -5189,6 +5189,30 @@
   summary: "A side quad was always split along the same diagonal, so a concave quad (a twist between coincident spine points makes one) drew a triangle outside it facing the other way."
   note: >-
     Found by the Extrusion spec model (rule sides). The split whose worse triangle faces the quad's normal more is taken. Test: mesh_builder_extrusion_scp_test.cpp.
+- id: CAD-QUAD-CONCAVE-SPLIT
+  nodes: [QuadSet, IndexedQuadSet]
+  component: CADGeometry
+  clause: "32.4.5, 32.4.6"
+  severity: minor
+  status: fixed
+  fields: [QuadSet.coord, IndexedQuadSet.index]
+  summary: "A concave quadrilateral was always split from its first corner, so with the reflex corner second or fourth one triangle lay outside it, facing away."
+  note: >-
+    Found by the QuadSet and IndexedQuadSet spec models (rule quads). A quad is now split along the
+    diagonal whose worse triangle faces the quad's normal more, as Extrusion side quads are. Test:
+    mesh_builder_triangle_sets_test.cpp.
+- id: CAD-QUAD-NORMALS
+  nodes: [QuadSet, IndexedQuadSet]
+  component: CADGeometry
+  clause: "32.4.5, 32.4.6"
+  severity: minor
+  status: fixed
+  fields: [QuadSet.normalPerVertex, IndexedQuadSet.normalPerVertex]
+  summary: "An IndexedQuadSet averaged one normal per triangle a quad was split into, so a quad weighed twice at two of its corners; QuadSet averaged its generated normals although 32.4.6 keeps them per face."
+  note: >-
+    Found by the IndexedQuadSet spec model (rule smooth-normal) in 189 of 500 cases. Each quad now
+    counts once at a vertex, and QuadSet's generated normals stay per face for either normalPerVertex.
+    Test: mesh_builder_triangle_sets_test.cpp.
 - id: G2D-TRIANGLE-FRONT-Z
   nodes: [TriangleSet2D]
   component: Geometry2D

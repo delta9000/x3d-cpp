@@ -16,17 +16,17 @@ Each component page lists its nodes; each node page gives the field table the bi
 | Nodes | 267 in 37 components |
 | Nodes with a scene | 267 |
 | Fields | 2,753 |
-| Fields a spec model decides | 480 in 87 nodes |
+| Fields a spec model decides | 497 in 89 nodes |
 | Fields a scene reads or sends | 1,103 |
-| Fields with neither | 1,437 |
+| Fields with neither | 1,423 |
 | Open or deferred findings | 1 major, 1 minor (0 deferred) |
-| Fixed or closed findings | 540 |
+| Fixed or closed findings | 542 |
 
 ## Components
 
 | Component | Levels | Nodes | Support | With a scene | Fields in scenes | Fields under a model | Extract | Behaves | Open findings | Profiles |
 |---|---|---|---|---|---|---|---|---|---|---|
-| [CADGeometry](CADGeometry/index.md) | 1,2 | 6 | 6✓ | 6 | 21/65 | — | 2/2 | — | — | CAD, Full |
+| [CADGeometry](CADGeometry/index.md) | 1,2 | 6 | 6✓ | 6 | 21/65 | 17 | 2/2 | — | — | CAD, Full |
 | [Core](Core/index.md) | 1,2 | 8 | 8✓ | 8 | 19/30 | 4 | — | — | — | Core, Inter, CAD, Iact, Imm, Med, Full |
 | [CubeMapTexturing](CubeMapTexturing/index.md) | 1,2,3 | 3 | 3✓ | 3 | 17/21 | — | — | — | — | Full |
 | [DIS](DIS/index.md) | 1,2 | 6 | 6✓ | 6 | 49/233 | — | — | 5✓ | — | Full |

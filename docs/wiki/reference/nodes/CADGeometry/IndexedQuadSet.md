@@ -23,7 +23,7 @@ IndexedQuadSet is a geometry node that defines quadrilaterals.
 | Extraction | Extracted as geometry |
 | Behaviour | — Not an event-driven node |
 | Scenes | 2, touching 3 of 14 fields |
-| [Spec models](../../spec-models.md) | None |
+| [Spec models](../../spec-models.md) | IndexedQuadSet, deciding 9 of 14 fields |
 
 ## Fields
 
@@ -32,31 +32,33 @@ In scenes counts the scenes that read or send the field. Spec models names the m
 | Field | Type | Access | Default | Range | Since | In scenes | Spec models | Notes |
 |---|---|---|---|---|---|---|---|---|
 | `attrib` | MFNode | inputOutput |  |  | 3.1 | — | — |  |
-| `ccw` | SFBool | initializeOnly | `true` |  | 3.1 | — | — |  |
-| `color` | SFNode | inputOutput | `NULL` |  | 3.1 | — | — |  |
-| `colorPerVertex` | SFBool | initializeOnly | `true` |  | 3.1 | — | — | REN-TRIANGLE-SET-COLOR-PER-VERTEX (fixed) |
-| `coord` | SFNode | inputOutput | `NULL` |  | 3.1 | 1 | — |  |
+| `ccw` | SFBool | initializeOnly | `true` |  | 3.1 | — | IndexedQuadSet |  |
+| `color` | SFNode | inputOutput | `NULL` |  | 3.1 | — | IndexedQuadSet |  |
+| `colorPerVertex` | SFBool | initializeOnly | `true` |  | 3.1 | — | IndexedQuadSet | REN-TRIANGLE-SET-COLOR-PER-VERTEX (fixed) |
+| `coord` | SFNode | inputOutput | `NULL` |  | 3.1 | 1 | IndexedQuadSet |  |
 | `fogCoord` | SFNode | inputOutput | `NULL` |  | 3.1 | — | — |  |
-| `index` | MFInt32 | initializeOnly |  | [0, ∞) | 3.1 | 1 | — |  |
+| `index` | MFInt32 | initializeOnly |  | [0, ∞) | 3.1 | 1 | IndexedQuadSet | CAD-QUAD-CONCAVE-SPLIT (fixed) |
 | `metadata` | SFNode | inputOutput | `NULL` |  | 3.1 | — | — |  |
-| `normal` | SFNode | inputOutput | `NULL` |  | 3.1 | — | — |  |
-| `normalPerVertex` | SFBool | initializeOnly | `true` |  | 3.1 | — | — |  |
+| `normal` | SFNode | inputOutput | `NULL` |  | 3.1 | — | IndexedQuadSet |  |
+| `normalPerVertex` | SFBool | initializeOnly | `true` |  | 3.1 | — | IndexedQuadSet | CAD-QUAD-NORMALS (fixed) |
 | `set_index` | MFInt32 | inputOnly |  | [0, ∞) | 3.1 | 1 | — |  |
-| `solid` | SFBool | initializeOnly | `true` |  | 3.1 | — | — |  |
+| `solid` | SFBool | initializeOnly | `true` |  | 3.1 | — | IndexedQuadSet |  |
 | `tangent` | SFNode | inputOutput | `NULL` |  | 4.1 | — | — |  |
-| `texCoord` | SFNode | inputOutput | `NULL` |  | 3.1 | — | — |  |
+| `texCoord` | SFNode | inputOutput | `NULL` |  | 3.1 | — | IndexedQuadSet |  |
 
 ## Findings
 
 No open or deferred findings.
 
-??? note "Fixed and closed findings (7)"
+??? note "Fixed and closed findings (9)"
 
     - **EVT-GEOMETRY-SET-INPUTS** [major/fixed] (4.4.2.2, 13.3.4, 13.3.5, 13.3.6): An event to an inputOnly set\_xxx field that stands beside an initializeOnly xxx field (Extrusion set\_spine, ElevationGrid set\_height, IndexedFaceSet set\_coordIndex and 15 more) changed nothing.
     - **PROTO-EMPTY-OVERRIDE-WRITE** [major/fixed] (ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10): JSON and Classic writers retain explicit NULL and empty MFNode prototype overrides.
     - **PROTO-INSTANCE-IS-WRITE** [major/fixed] (ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8): All four writers retain IS mappings on nested prototype instances.
     - **REN-TRIANGLE-SET-COLOR-PER-VERTEX** [major/fixed] (11.4.13): With colorPerVertex FALSE, the triangle and quad sets coloured per face (per triangle, fan, strip or quad), where their clauses say colorPerVertex is ignored and always treated as TRUE.
     - **ROUTE-IO-ALIAS** [major/fixed] (4.4.2.2, 4.4.8.2): Document ROUTEs using set\_zzz / zzz\_changed aliases of an inputOutput field were rejected.
+    - **CAD-QUAD-CONCAVE-SPLIT** [minor/fixed] (32.4.5, 32.4.6): A concave quadrilateral was always split from its first corner, so with the reflex corner second or fourth one triangle lay outside it, facing away.
+    - **CAD-QUAD-NORMALS** [minor/fixed] (32.4.5, 32.4.6): An IndexedQuadSet averaged one normal per triangle a quad was split into, so a quad weighed twice at two of its corners; QuadSet averaged its generated normals although 32.4.6 keeps them per face.
     - **META-EXTENDED-ATTRIBUTES-WRITE** [minor/fixed] (ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2): JSON writer retains dir, lang, scheme, and http-equiv metadata attributes.
     - **V41-TANGENT** [minor/fixed] (ISO/IEC 19775-1 v4.1 11.4.13 Tangent): Authored Tangent vectors parsed and round-tripped but were not carried into extracted meshes or glTF TANGENT attributes.
 
