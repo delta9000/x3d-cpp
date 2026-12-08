@@ -33,14 +33,14 @@ In scenes counts the scenes that read or send the field. Notes name the errata a
 | `easeInEaseOut` | MFVec2f | inputOutput |  |  | 3.2 | 1 |  |
 | `key` | MFFloat | inputOutput |  |  | 3.2 | — |  |
 | `metadata` | SFNode | inputOutput | `NULL` |  | 3.2 | — |  |
-| `modifiedFraction_changed` | SFFloat | outputOnly |  |  | 3.2 | 3 |  |
+| `modifiedFraction_changed` | SFFloat | outputOnly |  |  | 3.2 | 3 | INTERP-EASE-DOMAIN (closed, interpretation) |
 | `set_fraction` | SFFloat | inputOnly |  |  | 3.2 | 3 |  |
 
 ## Findings
 
 No open or deferred findings.
 
-??? note "Fixed and closed findings (6)"
+??? note "Fixed and closed findings (7)"
 
     - **INTERP-01** [critical/closed] (19.2.4, 19.4.10-13): Spline/Squad/EaseInEaseOut interpolators had no System; set\_fraction was a no-op.
     - **PROTO-EMPTY-OVERRIDE-WRITE** [major/fixed] (ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10): JSON and Classic writers retain explicit NULL and empty MFNode prototype overrides.
@@ -48,6 +48,7 @@ No open or deferred findings.
     - **ROUTE-IO-ALIAS** [major/fixed] (4.4.2.2, 4.4.8.2): Document ROUTEs using set\_zzz / zzz\_changed aliases of an inputOutput field were rejected.
     - **ROUTE-LOST-ON-REMOVAL** [major/fixed] (4.4.3, 4.4.8.2): A node removed from the scene graph lost its ROUTEs, so reinserting it later did not reconnect them.
     - **META-EXTENDED-ATTRIBUTES-WRITE** [minor/fixed] (ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2): JSON writer retains dir, lang, scheme, and http-equiv metadata attributes.
+    - **INTERP-EASE-DOMAIN** [low/closed · interpretation] (19.4.4): modifiedFraction\_changed is the eased fraction mapped back onto its key interval, not the eased local fraction.
 
 ## Scenes
 

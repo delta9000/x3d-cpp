@@ -1,0 +1,84 @@
+---
+title: Add a spec model
+summary: Write an executable reading of a node's clause, run it against the runtime, and settle each difference.
+tags: [how-to, testing, conformance, spec-models]
+updated: 2026-12-08
+related:
+  - ../reference/spec-models.md
+  - add-a-scene-to-the-suite.md
+  - ../reference/gates.md
+  - ../explanation/decisions/0110-spec-models.md
+---
+
+# Add a spec model
+
+A model states what one node does for any input. Rule kinds, counts and
+commands: [Spec models](../reference/spec-models.md).
+
+## Write the model
+
+Have the clause text open. Write the model without reading what the runtime
+does: its source, the subsystem pages, the ADRs, `docs/conformance/`, the node
+reference or `CHANGELOG.md`. A model written with the runtime's answer in view
+repeats it.
+
+1. Add a class deriving from `Model` to the module of its component under
+   `tests/spec_models/`, and list it in that module's `MODELS`. A new module
+   also goes in `MODULES` in `tests/spec_models/__init__.py`.
+2. Declare `node`, `outputs` (event fields and their types), `stored` (fields
+   whose value the model predicts) and `covers` (the fields whose behaviour
+   the model decides).
+3. Write one `Rule` for each statement of the clause the model uses: its
+   clause number, one sentence, and its kind. A statement the clause leaves
+   undefined is a rule of kind `open`. An ambiguous statement is a rule of
+   kind `reading` whose sentence says which reading the model takes.
+4. Write `configure(rng)`. Draw the field values and append the input events
+   to `self.sends`. Reach the edges on purpose: empty lists, repeated keys,
+   values exactly on a boundary, an input the clause says is ignored, a start
+   time before the clock's `t0`. Keep times on the 1/64 s grid and single
+   values exactly representable.
+5. Write `xml(name)`, the node's element with `DEF="name"`.
+6. Write `predict(sends)`. Walk the ticks and call `emit` for each event and
+   `store` for each stored value, naming the rule that decides it. Emit with
+   presence `NEVER` where a rule says no event is sent, and `OPEN` where the
+   clause decides nothing. `predict` must not change the model, because
+   shrinking calls it again with fewer sends.
+7. Add values worked out by hand from the clause's formula to
+   `tests/test_spec_models.py`, and run it:
+
+```sh
+uv run pytest tests/test_spec_models.py
+```
+
+## Run and settle
+
+```sh
+cmake --preset dev && cmake --build --preset dev --target x3d_scene_run
+uv run python scripts/spec_oracle.py run --runner build/x3d_scene_run --models <Model> --seeds 200 --repro /tmp/repro
+```
+
+Each differing rule prints its shrunk case; `--repro` writes that case as a
+scene and scenario for `x3d_scene_run`. Read the clause again and decide which
+side is wrong.
+
+| Verdict | Action |
+|---|---|
+| The model misread the clause | Correct the model |
+| The runtime differs from the clause | Fix the runtime, add a scene for the case to `tests/scenes/`, and record the finding in `docs/conformance/findings.yaml` |
+| The clause can be read both ways | Make the rule a `reading`, state the reading in its sentence, and record an `interpretation` finding |
+| The clause does not determine the outcome | Make the rule `open` |
+
+Never change a prediction only to match the output.
+
+## Finish
+
+1. Run the self-check. Every rule that is not `open` must fail when falsified;
+   a rule reported as never reached needs a generator that reaches it.
+
+```sh
+uv run python scripts/spec_oracle.py selfcheck --runner build/x3d_scene_run --models <Model>
+```
+
+2. Add the node to the Models, Readings and Not modelled tables of
+   [Spec models](../reference/spec-models.md).
+3. Run `mise run models`.

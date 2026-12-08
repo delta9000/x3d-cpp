@@ -22,7 +22,7 @@ TimeSensor continuously generates events as time passes.
 | Support | ✓ No open finding |
 | Extraction | Not a geometry node |
 | Behaviour | ✓ Wired, covered by scenes, no open finding |
-| Scenes | 11, touching 13 of 18 fields |
+| Scenes | 14, touching 13 of 18 fields |
 
 ## Fields
 
@@ -34,26 +34,26 @@ In scenes counts the scenes that read or send the field. Notes name the errata a
 | `cycleCompleteTime` | SFTime | outputOnly |  |  | 4.1 | — | Not in the UOM; added from the standard ([errata](../../errata.md#fields-the-uom-omits)) |
 | `cycleCount` | SFInt32 | outputOnly |  |  | 4.1 | — | Not in the UOM; added from the standard ([errata](../../errata.md#fields-the-uom-omits)) |
 | `cycleInterval` | SFTime | inputOutput | `1.0` | [0, ∞) | 3.0 | 1 |  |
-| `cycleTime` | SFTime | outputOnly |  | [0, ∞) | 3.0 | 5 |  |
+| `cycleTime` | SFTime | outputOnly |  | [0, ∞) | 3.0 | 6 |  |
 | `description` | SFString | inputOutput |  |  | 4.0 | — |  |
-| `elapsedTime` | SFTime | outputOnly |  | [0, ∞) | 3.0 | 4 |  |
-| `enabled` | SFBool | inputOutput | `true` |  | 3.0 | 2 |  |
-| `fraction_changed` | SFFloat | outputOnly |  |  | 3.0 | 8 |  |
-| `isActive` | SFBool | outputOnly |  |  | 3.0 | 9 |  |
+| `elapsedTime` | SFTime | outputOnly |  | [0, ∞) | 3.0 | 5 |  |
+| `enabled` | SFBool | inputOutput | `true` |  | 3.0 | 3 | TIME-ENABLE-DECIDES-AFRESH (closed, interpretation) |
+| `fraction_changed` | SFFloat | outputOnly |  |  | 3.0 | 11 |  |
+| `isActive` | SFBool | outputOnly |  |  | 3.0 | 12 |  |
 | `isPaused` | SFBool | outputOnly |  |  | 3.0 | 2 |  |
-| `loop` | SFBool | inputOutput | `false` |  | 3.0 | 1 |  |
+| `loop` | SFBool | inputOutput | `false` |  | 3.0 | 2 |  |
 | `metadata` | SFNode | inputOutput | `NULL` |  | 3.0 | — |  |
 | `pauseTime` | SFTime | inputOutput | `0` |  | 3.0 | 1 |  |
 | `resumeTime` | SFTime | inputOutput | `0` |  | 3.0 | 2 |  |
 | `startTime` | SFTime | inputOutput | `0` |  | 3.0 | 6 |  |
 | `stopTime` | SFTime | inputOutput | `0` |  | 3.0 | 3 |  |
-| `time` | SFTime | outputOnly |  | [0, ∞) | 3.0 | 6 |  |
+| `time` | SFTime | outputOnly |  | [0, ∞) | 3.0 | 9 |  |
 
 ## Findings
 
 No open or deferred findings.
 
-??? note "Fixed and closed findings (28)"
+??? note "Fixed and closed findings (33)"
 
     - **AUD-TIME-1** [major/closed] (8.2.4.4): A late resume shifts the clock by resumeTime-pauseTime instead of the actual paused span, so fraction\_changed jumps on resume.
     - **AUD-TIME-3** [major/closed] (8.2.4.3): set\_startTime (and set\_stopTime &lt;= startTime) to an active node still overwrite the field and emit \*\_changed.
@@ -69,12 +69,15 @@ No open or deferred findings.
     - **TDN-2** [major/fixed] (8.2.4.4): resumeTime\_changed emitted at the resume edge.
     - **TDN-3** [major/fixed] (8.2.4.3): loop=FALSE finishes the current cycle instead of deactivating next tick.
     - **TDN-4** [major/fixed] (8.2.4.3, 8.4.1): set\_startTime ignored while active (activation snapshot).
+    - **TIME-RUN-OVER-AT-READ** [major/fixed] (8.2.4.3): A non-looping node whose cycle had ended before the scene was read still ran at load: isActive TRUE and FALSE, cycleTime, time and fraction\_changed 1 in the first tick, so with a wall-clock time base every default TimeSensor fired and snapped its routed animation to the end.
     - **VALIDATE-ROUTES** [major/fixed] (ISO/IEC 19775-1 4.4.8.2): `x3d validate` did not check ROUTEs. A ROUTE naming an undefined DEF, an unknown field, the wrong access type or a mismatched field type passed as valid, and the runtime dropped it silently.
     - **AUD-TIME-2** [minor/closed] (8.4.1): A stop detected after stopTime emits the final values evaluated at the tick instead of at stopTime.
     - **META-EXTENDED-ATTRIBUTES-WRITE** [minor/fixed] (ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2): JSON writer retains dir, lang, scheme, and http-equiv metadata attributes.
     - **TDN-6** [minor/fixed] (8.2.4.4): Resume guard uses strict resumeTime &gt; pauseTime.
     - **TDN-7** [minor/fixed] (8.4.1): Final time emitted at the exact cycle boundary; no auto-restart after completion.
     - **TDN-8** [minor/fixed] (8.4.1, 8.2.4.4): fraction\_changed continues from its paused value (paused-aware elapsed clock), not wall-clock now.
+    - **TIME-CYCLE-END-BEFORE-STOP** [minor/fixed] (8.4.1): When a non-looping cycle end and a later stopTime both fell between two ticks, the final time and elapsedTime were those of stopTime, not of the cycle end.
+    - **TIME-FINAL-FRACTION-LATER-CYCLE** [minor/fixed] (8.4.1): A TimeSensor disabled or stopped in its second or later cycle after set\_loop FALSE sent a final fraction\_changed of 1 instead of the cycle fraction.
     - **TIME-NONLOOP-FRACTION** [minor/fixed] (8.2.4.3; 8.4.1): A TimeSensor that received set\_loop FALSE in its second or later cycle reported fraction\_changed 1 for the rest of that cycle instead of the cycle fraction.
     - **TIME-ORIGIN-1** [minor/closed · interpretation] (8.2.1): By design: the time origin is the consumer's choice (the `now` fed to tick()), not baked into the SDK. App-relative feeding yields Castle's timeOriginAtLoad behaviour; strict epoch feeding yields literal SFTime semantics.
     - **TIME-OUTPUT-ONCE** [minor/fixed] (4.4.8.3; 8.4.1): TimeSensor time, fraction\_changed and elapsedTime reached observers twice per tick because the settle loop re-ran the time system.
@@ -83,16 +86,21 @@ No open or deferred findings.
     - **AUD-TIME-4** [low/closed] (8.2.2, 8.2.4.4): A negative absolute pauseTime never pauses (the code also requires pauseTime &gt; 0).
     - **CONF-CRITIC-1** [low/closed] (8.2.4.3): Same-tick stop-&gt;start restart of a TimeSensor is unverified (completed run does not auto-restart).
     - **CONF-TDN1V** [low/closed] (8.2.4.4): pauseTime\_changed/resumeTime\_changed emit the field-echo value, not strict simulation-now.
+    - **TIME-ELAPSED-ORIGIN** [low/closed · interpretation] (8.2.4.2): elapsedTime counts from startTime, also for a node that is already running when it is read.
+    - **TIME-ENABLE-DECIDES-AFRESH** [low/closed · interpretation] (8.4.1; 8.2.4.3): Enabling a time-dependent node decides whether it is active from its fields as they are then, as reading it from a file does.
 
 ## Scenes
 
 - [`Time/between-tick-termination-keeps-exact-end-time`](https://github.com/delta9000/x3d-cpp/blob/main/tests/scenes/Time/between-tick-termination-keeps-exact-end-time.yaml)
 - [`Time/cancel-cycle-end-stop`](https://github.com/delta9000/x3d-cpp/blob/main/tests/scenes/Time/cancel-cycle-end-stop.yaml)
+- [`Time/cycle-end-before-stop-time-in-one-tick`](https://github.com/delta9000/x3d-cpp/blob/main/tests/scenes/Time/cycle-end-before-stop-time-in-one-tick.yaml)
 - [`Time/disable-final-output-order`](https://github.com/delta9000/x3d-cpp/blob/main/tests/scenes/Time/disable-final-output-order.yaml)
+- [`Time/disable-in-a-later-cycle-keeps-the-fraction`](https://github.com/delta9000/x3d-cpp/blob/main/tests/scenes/Time/disable-in-a-later-cycle-keeps-the-fraction.yaml)
 - [`Time/equal-pause-and-resume-times-do-not-transition`](https://github.com/delta9000/x3d-cpp/blob/main/tests/scenes/Time/equal-pause-and-resume-times-do-not-transition.yaml)
 - [`Time/ignored-edits-and-past-stop`](https://github.com/delta9000/x3d-cpp/blob/main/tests/scenes/Time/ignored-edits-and-past-stop.yaml)
 - [`Time/negative-epoch-clocks-share-phase`](https://github.com/delta9000/x3d-cpp/blob/main/tests/scenes/Time/negative-epoch-clocks-share-phase.yaml)
 - [`Time/routed-cycle-restarts`](https://github.com/delta9000/x3d-cpp/blob/main/tests/scenes/Time/routed-cycle-restarts.yaml)
+- [`Time/run-over-before-read-sends-nothing`](https://github.com/delta9000/x3d-cpp/blob/main/tests/scenes/Time/run-over-before-read-sends-nothing.yaml)
 - [`Time/stop-before-same-timestamp-restart`](https://github.com/delta9000/x3d-cpp/blob/main/tests/scenes/Time/stop-before-same-timestamp-restart.yaml)
 - [`Time/timesensor-loop`](https://github.com/delta9000/x3d-cpp/blob/main/tests/scenes/Time/timesensor-loop.yaml)
 - [`Time/timesensor-pause-resume`](https://github.com/delta9000/x3d-cpp/blob/main/tests/scenes/Time/timesensor-pause-resume.yaml)

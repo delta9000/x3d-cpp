@@ -1,0 +1,44 @@
+title: A TimeSensor whose run ended before the scene was read sends nothing
+component: Time
+spec:
+  - "§8.2.4.3 Time activation"
+  - "§8.4.1 TimeSensor"
+covers: [TimeSensor]
+run: {fps: 4, duration: 1, t0: 100}
+expect:
+  - event: Finished.isActive
+    count: 0
+    why: "§8.2.4.3: 'if a node would have become inactive at any time before the reading of the X3D file, no events are generated upon the completion of the read'. Its one cycle ran from 5 to 7 and the scene is read at 100"
+  - event: Finished.fraction_changed
+    count: 0
+    why: "§8.2.4.3: no events are generated for a run that ended before the read, so no final fraction either"
+  - event: Finished.time
+    count: 0
+    why: "§8.2.4.3: no events are generated for a run that ended before the read"
+  - event: Finished.cycleTime
+    count: 0
+    why: "§8.2.4.3: no events are generated for a run that ended before the read"
+  - event: Ramp.value_changed
+    count: 0
+    why: "§8.2.4.3: with no fraction_changed from Finished the routed interpolator is never driven, so the animation does not jump to its end"
+  - field: Finished.isActive
+    at: 1
+    equals: false
+    why: "§8.2.4.3: the sensor is inactive; its cycle is over"
+  - event: Stopped.isActive
+    count: 0
+    why: "§8.2.4.3: stopTime 9 is after startTime 5 and before the read at 100, so this looping sensor became inactive before the read and sends nothing"
+  - event: Stopped.fraction_changed
+    count: 0
+    why: "§8.2.4.3: no events are generated for a run that ended before the read"
+  - field: Looping.isActive
+    at: 0
+    equals: true
+    why: "§8.2.4.3: loop TRUE with stopTime <= startTime cycles forever, so at the read the node 'should determine if it is active and, if so, generate an isActive TRUE event'"
+  - event: Looping.isActive
+    count: 1
+    why: "§8.2.4.3: isActive TRUE is sent once, when the node becomes active"
+  - field: Looping.fraction_changed
+    at: 0.25
+    equals: 0.625
+    why: "§8.4.1: temp = (now - startTime) / cycleInterval = (100.25 - 5) / 2 = 47.625, whose fractional part is 0.625"

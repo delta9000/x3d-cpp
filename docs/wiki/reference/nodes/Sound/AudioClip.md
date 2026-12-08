@@ -53,7 +53,7 @@ In scenes counts the scenes that read or send the field. Notes name the errata a
 
 No open or deferred findings.
 
-??? note "Fixed and closed findings (12)"
+??? note "Fixed and closed findings (13)"
 
     - **AUD-MEDIA-2** [major/closed] (16.4.2): set\_pitch changes an active clip's timing and playback rate; it must be ignored.
     - **AUD-TIME-3** [major/closed] (8.2.4.3): set\_startTime (and set\_stopTime &lt;= startTime) to an active node still overwrite the field and emit \*\_changed.
@@ -63,6 +63,7 @@ No open or deferred findings.
     - **ROUTE-IO-ALIAS** [major/fixed] (4.4.2.2, 4.4.8.2): Document ROUTEs using set\_zzz / zzz\_changed aliases of an inputOutput field were rejected.
     - **ROUTE-LOST-ON-REMOVAL** [major/fixed] (4.4.3, 4.4.8.2): A node removed from the scene graph lost its ROUTEs, so reinserting it later did not reconnect them.
     - **TDN-5** [major/closed] (8.2.4.1, 16.4.2, 18.4.2): AudioClip/MovieTexture have no time-lifecycle System — startTime/loop/isActive inert.
+    - **TIME-RUN-OVER-AT-READ** [major/fixed] (8.2.4.3): A non-looping node whose cycle had ended before the scene was read still ran at load: isActive TRUE and FALSE, cycleTime, time and fraction\_changed 1 in the first tick, so with a wall-clock time base every default TimeSensor fired and snapped its routed animation to the end.
     - **META-EXTENDED-ATTRIBUTES-WRITE** [minor/fixed] (ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2): JSON writer retains dir, lang, scheme, and http-equiv metadata attributes.
     - **MULTI-INHERIT** [minor/closed] (16.4.2, 18.4.2): MovieTexture declared under two abstract node types; engine handles it via ADR-0004 virtual mixins. AudioClip is the clean single-node pattern (named by association).
     - **SND-CLIP-LOAD** [minor/fixed] (9.3.2, 16.4.2): AudioClip read its url with load FALSE; BufferAudioSource and MovieTexture already deferred it.

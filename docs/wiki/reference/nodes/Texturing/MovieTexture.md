@@ -61,7 +61,7 @@ In scenes counts the scenes that read or send the field. Notes name the errata a
 
 No open or deferred findings.
 
-??? note "Fixed and closed findings (18)"
+??? note "Fixed and closed findings (19)"
 
     - **AUD-MEDIA-1** [major/closed] (18.4.2): set\_speed changes an active movie's cycle; it must be ignored while playing.
     - **AUD-MEDIA-4** [major/closed] (16.4.17): Sound.source may be a MovieTexture, but SoundSystem builds only AudioClip sources.
@@ -72,6 +72,7 @@ No open or deferred findings.
     - **ROUTE-IO-ALIAS** [major/fixed] (4.4.2.2, 4.4.8.2): Document ROUTEs using set\_zzz / zzz\_changed aliases of an inputOutput field were rejected.
     - **ROUTE-LOST-ON-REMOVAL** [major/fixed] (4.4.3, 4.4.8.2): A node removed from the scene graph lost its ROUTEs, so reinserting it later did not reconnect them.
     - **TDN-5** [major/closed] (8.2.4.1, 16.4.2, 18.4.2): AudioClip/MovieTexture have no time-lifecycle System — startTime/loop/isActive inert.
+    - **TIME-RUN-OVER-AT-READ** [major/fixed] (8.2.4.3): A non-looping node whose cycle had ended before the scene was read still ran at load: isActive TRUE and FALSE, cycleTime, time and fraction\_changed 1 in the first tick, so with a wall-clock time base every default TimeSensor fired and snapped its routed animation to the end.
     - **VIS-MOVIE-DECODE** [major/fixed] (23.4.1): MovieTexture frames were never decoded — TextureRef::Source::Movie was surfaced but no consumer decode path existed, so movie-textured scenes rendered the white/last fallback (blank). FIXED for MPEG-1: the MovieDecoder seam + pl\_mpeg Backend A play the video onto geometry (the whole NIST corpus is MPEG-1).
     - **AUD-MEDIA-3** [minor/closed] (18.4.2): MovieTexture never sends duration\_changed: the SDK opens no media (ADR-0041) and the MovieDecoder seam carries no duration.
     - **AUD-TEX-1** [minor/closed] (9.3.2, 18.4.1): load FALSE on a texture still fetches its url.

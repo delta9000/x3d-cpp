@@ -42,7 +42,7 @@ In scenes counts the scenes that read or send the field. Notes name the errata a
 
 No open or deferred findings.
 
-??? note "Fixed and closed findings (15)"
+??? note "Fixed and closed findings (16)"
 
     - **NATIVE-CALLBACK-RETIREMENT** [critical/fixed] (4.4.3 (execution-context integration lifetime)): Native runtime callbacks retained by nodes are revoked before their activation or behavior state is destroyed.
     - **SEQ-1** [critical/closed] (30.2.4, 30.3.1): set\_fraction never produces value\_changed — no SequencerSystem; handler slots unwired.
@@ -59,6 +59,7 @@ No open or deferred findings.
     - **AUD-SEQ-1** [minor/closed] (30.2.4): With a duplicated final key, the sequencer returns the last keyValue instead of the first.
     - **IACC-3** [minor/fixed] (30.2.4): Sequencers emitted value\_changed for every set\_fraction, not once per key interval.
     - **META-EXTENDED-ATTRIBUTES-WRITE** [minor/fixed] (ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2): JSON writer retains dir, lang, scheme, and http-equiv metadata attributes.
+    - **SEQ-PAST-REPEATED-LAST-KEY** [low/closed · interpretation] (30.2.4): A fraction past a repeated last key selects the last key value; a fraction equal to a repeated key selects the first value given for it.
 
 ## Scenes
 

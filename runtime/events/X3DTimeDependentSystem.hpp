@@ -108,6 +108,9 @@ protected:
     // Index of the cycle whose start was last announced via cycleTime, so each
     // cycle boundary emits exactly one cycleTime pulse.
     std::int64_t lastCycleAnnounced = -1;
+    // No enabled evaluation has seen this node yet: it was just read, or it is
+    // disabled. A run that ended before then generates no events (§8.2.4.3).
+    bool fresh = true;
     // The tick whose continuous outputs were last sent. A tick re-runs update()
     // until its cascade settles (§4.4.8.3); the outputs go out once per tick.
     std::uint64_t outputsTick = ~std::uint64_t{0};
@@ -215,6 +218,10 @@ private:
   void advance(x3d::nodes::X3DTimeDependentNode *node, State &st, double now,
                X3DExecutionContext &ctx) {
     const bool enabled = readEnabled(node);
+    const bool fresh = st.fresh;
+    st.fresh = !enabled;
+    // Enabling decides activity from the fields as they now are, as a read does.
+    if (fresh) st.completed = false;
     // 8.2.4.3: an active node ignores set_startTime — use the value snapshotted
     // at activation, not the live (possibly ROUTE-mutated) field, so a
     // set_startTime delivered mid-run cannot corrupt the deactivation guard.
@@ -251,7 +258,15 @@ private:
       // ROUTE during a cascade, after this System ran, so it is recognised on
       // the next tick by stopTime == startTime rather than by == now.
       const double liveStart = node->getStartTime();
-      if (!stoppedByDisable && stoppedByStopTime && liveStart == stopTime &&
+      // §8.4.1: the final time is the end of the cycle or stopTime, "whichever
+      // value is less". A non-looping cycle that ends before a stopTime reached
+      // in the same tick completes below, at the cycle end.
+      const bool cycleEndsFirst =
+          stoppedByStopTime && !st.stopInputInPast && !st.paused && !readLoop(node) &&
+          cycle > 0.0 && st.cycleBase + (st.lastCycleAnnounced + 1) * gCycle < stopTime;
+      if (!stoppedByDisable && cycleEndsFirst) {
+        // fall through to the non-looping completion
+      } else if (!stoppedByDisable && stoppedByStopTime && liveStart == stopTime &&
           liveStart > st.activeStartTime) {
         if (st.paused) {
           emit<SFBool>(ctx, node, "isPaused", false);
@@ -277,9 +292,11 @@ private:
           const double finalNow = stoppedByDisable ? now
               : st.stopInputInPast ? st.stopInputAt : stopTime;
           const double elapsed = finalNow - st.timeBase;
+          // A node that looped before set_loop FALSE is in a later cycle, so
+          // its fraction wraps as on the continuous path below.
           const double frac =
               fractionWithBoundary(finalNow - st.cycleBase, gCycle, startTime, finalNow,
-                                   readLoop(node));
+                                   readLoop(node) || st.lastCycleAnnounced > 0);
           emit<SFTime>(ctx, node, "elapsedTime",
                        static_cast<SFTime>(elapsed));
           emitCycleOutputs(node, frac, finalNow, elapsed, ctx);
@@ -299,6 +316,14 @@ private:
       const bool startReached = startTime <= now;
       const bool stopGate = stopTime <= startTime || now < stopTime;
       if (enabled && startReached && stopGate) {
+        // §8.2.4.3: "if a node would have become inactive at any time before
+        // the reading of the X3D file, no events are generated". A single
+        // cycle that ended before the node was read or enabled is such a run.
+        if (fresh && !readLoop(node) && cycle > 0.0 && now - startTime > gCycle) {
+          st.completed = true;
+          st.completedStartTime = startTime;
+          return;
+        }
         activate(node, st, startTime, now, ctx);
         // fall through to emit this tick's outputs
       } else {

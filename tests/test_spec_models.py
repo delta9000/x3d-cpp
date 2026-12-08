@@ -1,0 +1,379 @@
+"""The spec models' static rules, generators and comparison (no C++ build needed)."""
+
+from __future__ import annotations
+
+import math
+import random
+import xml.etree.ElementTree as ET
+from pathlib import Path
+
+import pytest
+
+from scripts import scene_suite as suite
+from tests import spec_models
+from tests.spec_models import event_utilities, interpolation
+from tests.spec_models import framework as fw
+from tests.spec_models import time as time_models
+from tests.spec_models import x3dmath as xm
+
+REPO = Path(__file__).resolve().parent.parent
+UOM = REPO / "src" / "x3d_cpp_gen" / "data" / "X3dUnifiedObjectModel-4.1.xml"
+MODELS = spec_models.all_models()
+CLOCK = fw.Clock(16, 0.0, 40)
+
+
+@pytest.fixture(scope="module")
+def node_fields() -> dict[str, dict[str, tuple[str, str]]]:
+    """node -> field -> (type, accessType), from the object model the bindings come from."""
+    return {
+        node.get("name"): {f.get("name"): (f.get("type"), f.get("accessType"))
+                           for f in node.findall("InterfaceDefinition/field")}
+        for node in ET.parse(UOM).findall(".//ConcreteNodes/ConcreteNode")
+    }
+
+
+def field_of(fields: dict[str, tuple[str, str]], name: str) -> tuple[str, str] | None:
+    """A field by its name, or by the set_ / _changed form of an inputOutput field."""
+    if name in fields:
+        return fields[name]
+    for stripped in (name.removeprefix("set_"), name.removesuffix("_changed")):
+        if stripped != name and fields.get(stripped, ("", ""))[1] == "inputOutput":
+            return fields[stripped]
+    return None
+
+
+def instance(cls: type[fw.Model], seed: int = 0) -> fw.Model:
+    return cls(random.Random(f"{cls.__name__}:{seed}"), CLOCK)
+
+
+# ------------------------------------------------------------ declarations
+
+
+@pytest.mark.parametrize("name", sorted(MODELS))
+def test_model_names_real_fields_and_clauses(name: str, node_fields) -> None:
+    cls = MODELS[name]
+    assert cls.node in node_fields, f"{name}: no node {cls.node}"
+    fields = node_fields[cls.node]
+    for fname, ftype in {**cls.outputs, **cls.stored}.items():
+        found = field_of(fields, fname)
+        assert found, f"{name}: {cls.node} has no field {fname}"
+        assert found[0] == ftype, f"{name}: {fname} is {found[0]}, the model says {ftype}"
+    for fname in cls.outputs:
+        assert field_of(fields, fname)[1] in ("outputOnly", "inputOutput"), fname
+    for fname in cls.covers:
+        assert field_of(fields, fname), f"{name}: covers unknown field {fname}"
+    assert cls.rules, name
+    for rid, rule in cls.rules.items():
+        assert rule.clause in suite.known_clauses(), f"{name}.{rid}: no clause {rule.clause}"
+        assert rule.kind in ("determined", "reading", "open"), f"{name}.{rid}"
+        assert rule.text.endswith("."), f"{name}.{rid}: state the rule as a sentence"
+        assert rid != fw.SILENT, f"{name}: '{fw.SILENT}' is the harness's own rule"
+
+
+def test_every_model_is_registered_once() -> None:
+    listed = [cls.__name__ for module in spec_models.MODULES for cls in module.MODELS]
+    assert len(listed) == len(set(listed)) == len(MODELS)
+    nodes = [cls.node for cls in MODELS.values()]
+    assert len(nodes) == len(set(nodes)), "two models for one node"
+
+
+# -------------------------------------------------------------- generation
+
+
+@pytest.mark.parametrize("name", sorted(MODELS))
+def test_generation_is_deterministic(name: str) -> None:
+    def text(seed: int) -> tuple[str, str]:
+        clock, models = fw.build_cases(MODELS[name], seed, 6)
+        cases = [(f"N{i}", m, m.sends) for i, m in enumerate(models)]
+        return fw.scene_text([(n, m) for n, m, _ in cases]), fw.scenario_text(clock, cases)
+
+    assert text(3) == text(3)
+    assert text(3) != text(4)
+
+
+@pytest.mark.parametrize("name", sorted(MODELS))
+def test_predictions_use_declared_rules_fields_and_ticks(name: str) -> None:
+    cls = MODELS[name]
+    for seed in range(3):
+        clock, models = fw.build_cases(cls, seed, 8)
+        for model in models:
+            assert all(0 <= s.tick < clock.ticks for s in model.sends)
+            assert model.sends == sorted(model.sends, key=lambda s: s.tick)
+            p = model.predict(model.sends)
+            again = model.predict(model.sends)
+            assert (p.initial, p.events, p.stored) == (again.initial, again.events, again.stored), \
+                "predict() must not change the model"
+            for fname, (_, rule) in p.initial.items():
+                assert fname in cls.stored or fname in cls.outputs
+                assert rule in cls.rules
+            for tick, outs in p.events.items():
+                assert 0 <= tick < clock.ticks
+                for o in outs:
+                    assert o.field in cls.outputs, o
+                    assert o.rule in cls.rules, o
+                    assert all(r in cls.rules for r in o.also), o
+                    assert o.presence in (fw.MUST, fw.MAY, fw.NEVER, fw.OPEN)
+                    if cls.rules[o.rule].kind == "open":
+                        assert o.presence in (fw.MAY, fw.OPEN), \
+                            f"{name}: open rule {o.rule} decides a value"
+            for tick, stored in p.stored.items():
+                assert 0 <= tick < clock.ticks
+                for fname, (_, rule) in stored.items():
+                    assert fname in cls.stored and rule in cls.rules
+
+
+def test_generated_scene_is_well_formed_xml() -> None:
+    for name, cls in MODELS.items():
+        _, models = fw.build_cases(cls, 0, 4)
+        root = ET.fromstring(fw.scene_text([(f"N{i}", m) for i, m in enumerate(models)]))
+        nodes = list(root.find("Scene"))
+        assert [n.tag for n in nodes] == [cls.node] * 4, name
+        assert [n.get("DEF") for n in nodes] == ["N0", "N1", "N2", "N3"]
+
+
+# ---------------------------------------------------------- values and codec
+
+
+@pytest.mark.parametrize(
+    ("ftype", "value"),
+    [
+        ("SFBool", True), ("SFInt32", -7), ("SFFloat", xm.f32(0.1)), ("SFTime", 1.5e9 + 1 / 64),
+        ("SFVec3f", (1.0, -2.5, xm.f32(1 / 3))), ("SFRotation", (0.0, 1.0, 0.0, xm.f32(1.2))),
+        ("MFFloat", [0.0, 0.25, 1.0]), ("MFVec2f", [(0.0, 1.0), (2.0, 3.0)]), ("MFBool", [True, False]),
+        ("MFInt32", []), ("MFVec3f", []),
+    ],
+)
+def test_values_survive_the_text_round_trip(ftype: str, value) -> None:
+    def single(v):
+        """The value as the runtime holds it: single precision except times."""
+        if isinstance(v, (list, tuple)):
+            return type(v)(single(x) for x in v)
+        return xm.f32(v) if isinstance(v, float) and ftype not in fw.DOUBLES else v
+
+    assert single(fw.decode(ftype, fw.encode(ftype, value))) == value
+
+
+def test_times_keep_every_bit() -> None:
+    t = 1.5e9 + 1 / 64
+    assert float(xm.fmt64(t)) == t
+    assert not fw.same("SFTime", t, t + 1e-3, 2e-5, 1.0)
+
+
+def test_rotations_compare_as_rotations() -> None:
+    quarter = (0.0, 1.0, 0.0, math.pi / 2)
+    assert fw.same("SFRotation", (0.0, -1.0, 0.0, -math.pi / 2), quarter, 2e-5, 1.0)
+    assert fw.same("SFRotation", (0.0, 1.0, 0.0, math.pi / 2 + 2 * math.pi), quarter, 2e-5, 1.0)
+    assert fw.same("SFRotation", (1.0, 0.0, 0.0, 0.0), (0.0, 0.0, 1.0, 0.0), 2e-5, 1.0)
+    assert not fw.same("SFRotation", (0.0, 1.0, 0.0, math.pi / 2 + 0.01), quarter, 2e-5, 1.0)
+
+
+def test_malformed_runner_text_is_a_mismatch_not_a_crash() -> None:
+    with pytest.raises(ValueError):
+        fw.decode("SFVec3f", "1 2")
+    with pytest.raises(ValueError):
+        fw.decode("SFFloat", "1 2")
+
+
+# ---------------------------------------------------------------- comparing
+
+
+class Probe(fw.Model):
+    """A stand-in node: echoes one float, stores one integer."""
+
+    node = "Probe"
+    outputs = {"out": "SFFloat"}
+    stored = {"kept": "SFInt32"}
+    rules = {"echo": fw.Rule("4.4.8.3", "The value sent is the value received."),
+             "quiet": fw.Rule("4.4.8.3", "FALSE sends nothing."),
+             "keep": fw.Rule("4.4.2.2", "The field keeps its value."),
+             "either": fw.Rule("4.4.8.3", "The clause allows an event or none.", "open")}
+
+    def configure(self, rng) -> None:
+        pass
+
+
+def probe_prediction() -> fw.Prediction:
+    p = fw.Prediction()
+    p.initial["kept"] = (fw.exact(3), "keep")
+    p.emit(0, "out", fw.exact(1.5), "echo")
+    p.emit(1, "out", fw.ANY, "quiet", fw.NEVER)
+    p.emit(2, "out", fw.exact(2.0), "either", fw.MAY)
+    p.emit(3, "out", fw.ANY, "either", fw.OPEN)
+    p.store(1, "kept", fw.exact(4), "keep")
+    return p
+
+
+def seen(events: dict, stored: dict | None = None, initial: str = "3") -> fw.Observed:
+    return fw.Observed({"kept": initial},
+                       {k: {"out": v} for k, v in events.items()}, stored or {1: {"kept": "4"}})
+
+
+def check(observed: fw.Observed):
+    return fw.compare(Probe(random.Random(0), CLOCK), probe_prediction(), observed, 5)
+
+
+def test_agreement_counts_one_observation_per_rule_decision() -> None:
+    mismatches, hits = check(seen({0: ["1.5"]}))
+    assert mismatches == []
+    # echo once; quiet once; keep twice (initial + stored); the open rule twice; tick 4 silent.
+    assert dict(hits) == {"echo": 1, "quiet": 1, "keep": 2, "open:either": 2, fw.SILENT: 1}
+
+
+@pytest.mark.parametrize(
+    ("events", "stored", "initial", "rule", "what"),
+    [
+        ({0: ["1.6"]}, None, "3", "echo", "event"),                 # wrong value
+        ({}, None, "3", "echo", "event"),                           # missing event
+        ({0: ["1.5", "1.5"]}, None, "3", fw.SILENT, "event"),       # one event too many
+        ({0: ["1.5"], 1: ["0"]}, None, "3", "quiet", "event"),      # forbidden event
+        ({0: ["1.5"], 4: ["9"]}, None, "3", fw.SILENT, "event"),    # event with no cause
+        ({0: ["1.5"]}, {1: {"kept": "5"}}, "3", "keep", "stored"),  # wrong stored value
+        ({0: ["1.5"]}, None, "2", "keep", "initial"),               # wrong initial value
+        ({0: ["nonsense"]}, None, "3", "echo", "event"),            # unreadable value
+    ],
+)
+def test_each_kind_of_difference_is_reported(events, stored, initial, rule, what) -> None:
+    mismatches, _ = check(seen(events, stored, initial))
+    assert [(m.rule, m.what) for m in mismatches] == [(rule, what)]
+
+
+def test_open_and_optional_outcomes_are_never_differences() -> None:
+    for events in ({0: ["1.5"], 2: ["2"]}, {0: ["1.5"], 3: ["7", "8", "9"]}):
+        mismatches, _ = check(seen(events))
+        assert mismatches == []
+    # An optional event still has to carry the allowed value when it is sent.
+    mismatches, _ = check(seen({0: ["1.5"], 2: ["2.5"]}))
+    assert [m.rule for m in mismatches] == [fw.SILENT]
+
+
+def test_falsifying_a_rule_makes_an_agreeing_run_differ() -> None:
+    model = Probe(random.Random(0), CLOCK)
+    agreeing = seen({0: ["1.5"]})
+    for rule in ("echo", "quiet", "keep"):
+        p = probe_prediction()
+        assert fw.break_rule(model, p, rule) > 0
+        mismatches, _ = fw.compare(model, p, agreeing, 5)
+        assert mismatches and all(m.rule == rule for m in mismatches), rule
+    p = probe_prediction()
+    assert fw.break_rule(model, p, "either") == 0, "an open rule decides nothing to falsify"
+
+
+@pytest.mark.parametrize("name", sorted(MODELS))
+def test_every_checked_rule_can_be_falsified_somewhere(name: str) -> None:
+    """Each non-open rule decides at least one prediction over a few seeds."""
+    cls = MODELS[name]
+    left = {rid for rid, rule in cls.rules.items() if rule.kind != "open"}
+    for seed in range(40):
+        if not left:
+            break
+        for model in fw.build_cases(cls, seed, 25)[1]:
+            for rid in list(left):
+                if fw.break_rule(model, model.predict(model.sends), rid):
+                    left.discard(rid)
+    assert not left, f"{name}: no generated case reaches {sorted(left)}"
+
+
+# ------------------------------------------------- values worked out by hand
+# Each expectation below is computed from the clause's formula, not from a run.
+
+
+def value(want: fw.Want):
+    assert len(want.values) == 1
+    return want.values[0]
+
+
+def test_linear_interpolation_19_2_2() -> None:
+    m = instance(interpolation.ScalarInterpolator)
+    key, kv = [0.0, 0.5, 1.0], [0.0, 10.0, 0.0]
+    assert m.evaluate(key, kv, 0.25) == (fw.exact(5.0, scale=64.0), "between")
+    assert m.evaluate(key, kv, 0.5) == (fw.exact(10.0, scale=64.0), "at-key")
+    assert m.evaluate(key, kv, -1.0)[1] == "clamp-low"
+    assert value(m.evaluate(key, kv, 7.0)[0]) == 0.0
+    # A key given twice is a step: either value is allowed exactly there, and
+    # each side of it interpolates towards its own value.
+    step, sv = [0.0, 0.5, 0.5, 1.0], [0.0, 1.0, 5.0, 6.0]
+    want, rule = m.evaluate(step, sv, 0.5)
+    assert (want.values, rule) == ((1.0, 5.0), "repeated-key")
+    assert value(m.evaluate(step, sv, 0.25)[0]) == 0.5
+    assert value(m.evaluate(step, sv, 0.75)[0]) == 5.5
+
+
+def test_color_interpolates_in_hsv_19_4_1() -> None:
+    m = instance(interpolation.ColorInterpolator)
+    # Red (hue 0) to blue (hue 240): the shorter way round passes magenta (300),
+    # not green (120), and an RGB blend would give (0.5, 0, 0.5).
+    want, rule = m.evaluate([0.0, 1.0], [(1.0, 0.0, 0.0), (0.0, 0.0, 1.0)], 0.5)
+    assert rule == "between"
+    assert value(want) == pytest.approx((1.0, 0.0, 1.0))
+
+
+def test_orientation_takes_the_shortest_path_19_4_6() -> None:
+    m = instance(interpolation.OrientationInterpolator)
+    y0, y90 = (0.0, 1.0, 0.0, 0.0), (0.0, 1.0, 0.0, math.pi / 2)
+    assert fw.same("SFRotation", value(m.evaluate([0.0, 1.0], [y0, y90], 0.5)[0]),
+                   (0.0, 1.0, 0.0, math.pi / 4), 2e-5, 1.0)
+    # 0 to 270 degrees is 90 degrees the other way: halfway is -45, not 135.
+    y270 = (0.0, 1.0, 0.0, 3 * math.pi / 2)
+    assert fw.same("SFRotation", value(m.evaluate([0.0, 1.0], [y0, y270], 0.5)[0]),
+                   (0.0, 1.0, 0.0, -math.pi / 4), 2e-5, 1.0)
+
+
+def test_normals_follow_the_arc_19_4_5() -> None:
+    m = instance(interpolation.NormalInterpolator)
+    want, _ = m.evaluate([0.0, 1.0], [(1.0, 0.0, 0.0), (0.0, 1.0, 0.0)], 0.5)
+    r = math.sqrt(0.5)
+    assert value(want)[0] == pytest.approx((r, r, 0.0))      # a chord midpoint has length 0.707
+
+
+def test_spline_with_given_velocities_is_the_hermite_cubic_19_2_4() -> None:
+    m = instance(interpolation.SplineScalarInterpolator)
+    st = {"key": [0.0, 1.0], "keyValue": [0.0, 1.0], "keyVelocity": [0.0, 0.0],
+          "closed": False, "normalizeVelocity": False}
+    for s in (0.25, 0.5, 0.75):
+        want, rules = m.evaluate(st, s)
+        assert value(want) == pytest.approx(3 * s * s - 2 * s ** 3)      # h01 with zero tangents
+        assert "given-velocity" in rules
+    # Unit end velocities over a unit interval reproduce the straight line.
+    st["keyVelocity"] = [1.0, 1.0]
+    assert value(m.evaluate(st, 0.3)[0]) == pytest.approx(0.3)
+
+
+def test_ease_in_ease_out_19_4_4() -> None:
+    eased = interpolation.EaseInEaseOut.eased
+    assert eased(0.5, 0.0, 0.0) == (0.5, ["constant"])                   # no easing: identity
+    # easeOut 0.5, easeIn 0.5: t = 1, parabola u^2 / 0.5 then its mirror.
+    assert eased(0.25, 0.5, 0.5)[0] == pytest.approx(0.125)
+    assert eased(0.75, 0.5, 0.5)[0] == pytest.approx(0.875)
+    assert eased(0.5, 0.5, 0.5)[0] == pytest.approx(0.5)
+    # A pair summing above 1 is scaled to sum to 1 first.
+    assert eased(0.25, 1.0, 1.0) == (pytest.approx(0.125), ["ease-out", "rescale"])
+
+
+def test_sequencer_selection_30_2_4() -> None:
+    select = event_utilities.SequencerModel.select
+    key = [0.0, 0.25, 0.25, 0.5, 1.0, 1.0]
+    assert select(key, -1.0) == ([0], "interval")
+    assert select(key, 0.1) == ([0], "interval")
+    assert select(key, 0.25) == ([1], "repeated-key")
+    assert select(key, 0.3) == ([2], "interval")
+    assert select(key, 0.5) == ([3], "interval")
+    assert select(key, 1.0) == ([4, 5], "last-repeated")
+    assert select(key, 2.0) == ([5], "past-last-repeated")
+    assert select(key[:5], 2.0) == ([4], "interval")
+
+
+def test_time_sensor_fraction_8_4_1() -> None:
+    f = time_models.fraction_at
+    assert f(10.0, 10.0, 2.0) == 0.0          # at startTime
+    assert f(10.5, 10.0, 2.0) == 0.25
+    assert f(12.0, 10.0, 2.0) == 1.0          # a cycle's end is 1, not 0
+    assert f(13.0, 10.0, 2.0) == 0.5
+    assert f(14.0, 10.0, 2.0) == 1.0
+
+
+def test_hsv_round_trip_and_slerp_endpoints() -> None:
+    for rgb in ((1.0, 0.0, 0.0), (0.25, 0.5, 0.75), (0.2, 0.2, 0.2), (0.0, 0.0, 0.0)):
+        assert xm.hsv_to_rgb(xm.rgb_to_hsv(rgb)) == pytest.approx(rgb)
+    a, b = xm.quat((0.0, 0.0, 1.0, 0.3)), xm.quat((1.0, 0.0, 0.0, 1.1))
+    assert xm.quat_slerp(a, b, 0.0) == pytest.approx(a)
+    assert xm.quat_slerp(a, b, 1.0) == pytest.approx(b)

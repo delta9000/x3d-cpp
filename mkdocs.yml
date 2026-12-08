@@ -82,6 +82,7 @@ nav:
           - Verify a change: how-to/verify-a-change.md
           - Regenerate the golden bindings: how-to/regenerate-goldens.md
           - Add a scene to the suite: how-to/add-a-scene-to-the-suite.md
+          - Add a spec model: how-to/add-a-spec-model.md
           - Add a CLI command: how-to/add-a-cli-command.md
           - Audit a requirement: how-to/audit-a-requirement.md
           - Report a bug with a scene: how-to/report-a-bug.md
@@ -179,6 +180,7 @@ nav:
           - Build and mise tasks: reference/build-and-tasks.md
           - Gate system: reference/gates.md
           - Scene suite: reference/scene-suite.md
+          - Spec models: reference/spec-models.md
           - Source map: reference/source-map.md
           - X3D 4.0 requirements audit: reference/x3d4-requirements-audit.md
           - Documentation conventions: reference/doc-conventions.md
@@ -300,3 +302,4 @@ nav:
           - "ADR-0107: directOutput writes are input events": explanation/decisions/0107-directoutput-writes-are-input-events.md
           - "ADR-0108: Cube maps are fixed to the world axes": explanation/decisions/0108-world-fixed-cube-maps.md
           - "ADR-0109: Constraint force mixing on Jolt through a contact-spring patch and six-DOF joints": explanation/decisions/0109-constraint-force-mixing-on-jolt.md
+          - "ADR-0110: Spec models check node behaviour over generated inputs": explanation/decisions/0110-spec-models.md

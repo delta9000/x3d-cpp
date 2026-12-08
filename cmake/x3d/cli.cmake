@@ -85,6 +85,17 @@ if(X3D_CPP_BUILD_TESTS)
         COMMAND ${_x3d_scene_python}
                 "${CMAKE_CURRENT_SOURCE_DIR}/scripts/scene_suite.py" mutate
                 --runner "$<TARGET_FILE:x3d_scene_run>")
+    # Spec models (tests/spec_models/): generated cases checked against
+    # executable readings of the clauses, then each rule falsified to show the
+    # comparison can fail.
+    add_test(NAME x3d_spec_models
+        COMMAND ${_x3d_scene_python}
+                "${CMAKE_CURRENT_SOURCE_DIR}/scripts/spec_oracle.py" run
+                --runner "$<TARGET_FILE:x3d_scene_run>")
+    add_test(NAME x3d_spec_models_selfcheck
+        COMMAND ${_x3d_scene_python}
+                "${CMAKE_CURRENT_SOURCE_DIR}/scripts/spec_oracle.py" selfcheck
+                --runner "$<TARGET_FILE:x3d_scene_run>")
 endif()
 
 # CLI test: arg parsing, convert round-trips, help, error paths, + `sim`

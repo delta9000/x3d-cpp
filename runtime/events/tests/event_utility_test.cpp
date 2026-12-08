@@ -229,7 +229,9 @@ TEST_CASE("event utility: attach event utilities") {
 } // namespace
 
 
-TEST_CASE("integer_sequencer_duplicate_last_key_uses_first_value") {
+// §30.2.4: a fraction equal to a repeated key selects the first value given for
+// it; a fraction past the last key selects v[n-1].
+TEST_CASE("integer_sequencer_duplicate_last_key_first_value_at_the_key_last_value_past_it") {
   auto n = std::make_shared<IntegerSequencer>();
   n->setKey(MFFloat{0.0f, 1.0f, 1.0f});
   n->setKeyValue(MFInt32{10, 20, 30});
@@ -242,5 +244,5 @@ TEST_CASE("integer_sequencer_duplicate_last_key_uses_first_value") {
   CHECK(n->getValue_changed() == 20);
   ctx.postEvent(n.get(), "set_fraction", std::any(SFFloat{2.0f}));
   ctx.process();
-  CHECK(n->getValue_changed() == 20);
+  CHECK(n->getValue_changed() == 30);
 }

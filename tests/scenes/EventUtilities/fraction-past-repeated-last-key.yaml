@@ -1,0 +1,31 @@
+title: A fraction past a repeated last key selects the last key value
+component: EventUtilities
+spec:
+  - "§30.2.4 Sequencing Single Field (SF) events"
+covers: [IntegerSequencer]
+run: {fps: 10, duration: 1}
+inputs:
+  - {at: 0.1, send: Seq.set_fraction, value: 0.5}
+  - {at: 0.2, send: Seq.set_fraction, value: 1.5}
+  - {at: 0.3, send: Seq.set_fraction, value: 0.25}
+  - {at: 0.4, send: Seq.set_fraction, value: 100}
+expect:
+  - field: Seq.value_changed
+    at: 0.1
+    equals: 1
+    why: "§30.2.4: 0.5 lies in [t0, t1) = [0, 1), whose value is v0 = 1"
+  - field: Seq.value_changed
+    at: 0.2
+    equals: 3
+    why: "§30.2.4: f(t) = v(n-1) if t >= t(n-1). 1.5 is past the last key, so the value is the last keyValue, 3; the first-value rule covers only t = t(i) = t(i+1)"
+  - field: Seq.value_changed
+    at: 0.3
+    equals: 1
+    why: "§30.2.4: 0.25 lies in [0, 1) again, v0 = 1"
+  - field: Seq.value_changed
+    at: 0.4
+    equals: 3
+    why: "§30.2.4: every fraction past the last key gives v(n-1) = 3"
+  - event: Seq.value_changed
+    count: 4
+    why: "§30.2.4: each fraction selects a value other than the one before it, and each new selection sends one event"

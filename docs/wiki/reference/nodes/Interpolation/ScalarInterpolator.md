@@ -34,7 +34,7 @@ In scenes counts the scenes that read or send the field. Notes name the errata a
 | `keyValue` | MFFloat | inputOutput |  |  | 3.0 | 1 |  |
 | `metadata` | SFNode | inputOutput | `NULL` |  | 3.0 | — |  |
 | `set_fraction` | SFFloat | inputOnly |  |  | 3.0 | 4 |  |
-| `value_changed` | SFFloat | outputOnly |  |  | 3.0 | 4 |  |
+| `value_changed` | SFFloat | outputOnly |  |  | 3.0 | 5 |  |
 
 ## Findings
 

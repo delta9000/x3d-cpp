@@ -1,0 +1,158 @@
+---
+title: Spec models
+summary: Executable readings of node clauses under tests/spec_models, the generated cases they check the runtime against, and what a run does and does not establish.
+tags: [reference, testing, conformance, spec-models]
+updated: 2026-12-08
+related:
+  - scene-suite.md
+  - gates.md
+  - ../how-to/add-a-spec-model.md
+  - ../explanation/decisions/0110-spec-models.md
+---
+
+# Spec models
+
+A spec model is a Python class that states what one node does, written from
+its clause of ISO/IEC 19775-1. It draws a random configuration and a random
+input script, and predicts every event the node sends and every value it
+stores, tick by tick. `scripts/spec_oracle.py` runs the generated scene in
+`x3d_scene_run` and compares the runtime with the prediction.
+
+A [suite scene](scene-suite.md) checks the inputs its author chose. A model
+checks every input its generator can draw, so it reaches combinations nobody
+wrote down.
+
+| File | Holds |
+|---|---|
+| `tests/spec_models/framework.py` | Field values, predictions, the comparison, shrinking, the self-check |
+| `tests/spec_models/x3dmath.py` | Vector, rotation and colour arithmetic the models share |
+| `tests/spec_models/interpolation.py` | Clause 19 models |
+| `tests/spec_models/event_utilities.py` | Clause 30 models |
+| `tests/spec_models/time.py` | The TimeSensor model, clause 8 |
+| `scripts/spec_oracle.py` | The commands below |
+| `tests/test_spec_models.py` | Checks of the models and the comparison that need no build |
+
+## Commands
+
+| Command | Does | Needs a build |
+|---|---|---|
+| `spec_oracle.py run --runner BIN` | Checks 20 seeds of 25 cases for every model | Yes |
+| `spec_oracle.py run --runner BIN --models A,B --seeds N --first S --batch K` | The chosen models, `N` seeds from seed `S`, `K` cases per seed | Yes |
+| `spec_oracle.py run ... --report FILE` | Also writes the per-rule counts as JSON | Yes |
+| `spec_oracle.py run ... --repro DIR` | Also writes the shrunk scene and scenario of each differing rule | Yes |
+| `spec_oracle.py selfcheck --runner BIN` | Falsifies each rule's predictions and fails if the comparison still passes | Yes |
+| `spec_oracle.py rules` | Lists every model's rules with their clauses | No |
+
+`mise run models` builds the runner and runs `run` and `selfcheck`. CTest runs
+them as `x3d_spec_models` and `x3d_spec_models_selfcheck`. `run` exits 1 when
+any case differs.
+
+## Cases
+
+- A seed gives one scene: `--batch` instances of the node, one clock, one
+  scenario. Case `i` of seed `s` is drawn from `Random("<Model>:<s>:<i>")`, so
+  a seed names the same case on every machine.
+- The clock is one of nine pairs of frame rate and start time. Start times
+  include 0, 86400, 1e9 and 1.5e9, so a model sees both a scene-relative and a
+  wall-clock time base. A run has 40 ticks.
+- Frame rates are powers of two and generated times lie on a 1/64 s grid, so
+  every boundary comparison is exact in double arithmetic.
+- Generated single-precision values are exactly representable, and are written
+  with nine significant digits.
+
+## Rules
+
+Every prediction names the rule that decided it. A rule cites its clause and
+has one of three kinds.
+
+| Kind | Meaning | A difference means |
+|---|---|---|
+| `determined` | The clause text decides the outcome | The runtime or the model misreads the clause |
+| `reading` | The text is ambiguous or incomplete and the rule states the reading taken | The runtime takes another reading |
+| `open` | The clause leaves the outcome undefined | Nothing: the outcome is not compared |
+
+A prediction for an output field in a tick takes one of four forms.
+
+| Presence | Compared as |
+|---|---|
+| `must` | An event with one of the allowed values |
+| `never` | No event |
+| `may` | An event with an allowed value, or none |
+| `open` | Not compared |
+
+An output field with no prediction in a tick must stay silent (§4.4.8.3, the
+harness's own `silent` rule). Stored and initial values are compared when the
+model predicts them.
+
+Values compare within a relative tolerance of 2e-5 unless the model states
+another. Times compare within 8 ulp. Rotations compare as rotation matrices,
+since axis-angle is not unique.
+
+## What a run reports
+
+```text
+ok   TimeSensor: 31961 predictions checked (5232 under a stated reading), 45994 silent ticks confirmed, 36649 left open by the clause, 0 of 500 cases differ
+```
+
+| Count | Is |
+|---|---|
+| Predictions checked | Events and values a `determined` or `reading` rule decided, each counted once |
+| Under a stated reading | Those that depend on a `reading` rule |
+| Silent ticks confirmed | Output fields that had to stay silent for a tick and did |
+| Left open | Predictions of presence `may` or `open` |
+| Cases differ | Instances with at least one difference |
+
+For each differing rule the run isolates the first failing instance, deletes
+input events while the same rule still differs, and prints what remains. A rule
+of kind `determined` or `reading` that no generated case reached is listed as
+`never reached`.
+
+The self-check changes each rule's predicted values, and demands an event where
+a rule forbids one. A rule whose falsified predictions still pass cannot fail,
+and the self-check reports it.
+
+## Models
+
+| Module | Nodes | Clauses |
+|---|---|---|
+| `interpolation.py` | ScalarInterpolator, PositionInterpolator, PositionInterpolator2D, CoordinateInterpolator, CoordinateInterpolator2D, NormalInterpolator, OrientationInterpolator, ColorInterpolator | §19.2.2, §19.3.1, §19.4 |
+| `interpolation.py` | SplineScalarInterpolator, SplinePositionInterpolator, SplinePositionInterpolator2D | §19.2.4 |
+| `interpolation.py` | EaseInEaseOut | §19.4.4 |
+| `event_utilities.py` | BooleanFilter, BooleanToggle, BooleanTrigger, IntegerTrigger, TimeTrigger, BooleanSequencer, IntegerSequencer | §30.2.4, §30.3.1, §30.4 |
+| `time.py` | TimeSensor | §8.2.4, §8.4.1 |
+
+### Readings
+
+| Model | Rule | Reading |
+|---|---|---|
+| Spline interpolators | `closed` | A closed spline wraps the lengths of the key intervals round its ends, not the key values |
+| Spline interpolators | `clamp-low`, `clamp-high` | A fraction outside the keys gives the nearest end value, as §19.2.2 states for linear interpolators |
+| EaseInEaseOut | `domain` | The eased fraction of a key interval is mapped back onto that interval (finding `INTERP-EASE-DOMAIN`) |
+| Sequencers | `past-last-repeated` | A fraction past a repeated last key selects the last key value (finding `SEQ-PAST-REPEATED-LAST-KEY`) |
+| Sequencers | `last-repeated` | A fraction equal to a repeated last key selects the first or the last value given for it |
+| TimeSensor | `enable` | Enabling at run time decides activity as a read from a file does |
+| TimeSensor | `elapsed` | `elapsedTime` counts from `startTime` or from the tick that first reached it |
+
+### Not modelled
+
+| Model | Left open |
+|---|---|
+| Linear and spline interpolators | Key and key value counts that do not correspond; a fraction in the same tick as a new key list |
+| OrientationInterpolator | Key orientations within 0.2 rad of a half turn apart, which have no shortest path |
+| ColorInterpolator | Key colours with hues more than 0.4 of the circle apart |
+| NormalInterpolator | Key normals more than about 143 degrees apart |
+| EaseInEaseOut | Fractions outside the key range; fewer than two keys |
+| Sequencers | The first fraction in the first interval; a fraction after `next` or `previous` that selects the same value |
+| TimeSensor | `pauseTime` and `resumeTime`; `cycleInterval` changed while active; a `startTime` whose run is over when it is set; two inputs in one tick; the X3D 4.1 cycle outputs |
+
+## Limits
+
+- A model shares the runner with the scene suite, so the
+  [runner's limits](scene-suite.md#limits) apply.
+- A model drives its node with `send` inputs. ROUTE fan-in, PROTO interfaces
+  and Script writes reach the node through other paths, which the scene suite
+  covers.
+- Agreement shows the runtime matches the model on the generated cases. A
+  model that misreads its clause in the same way as the runtime agrees with
+  it; the hand-computed values in `tests/test_spec_models.py` and the scene
+  suite's assertions are independent of both.

@@ -2,7 +2,7 @@
 title: Event utilities
 summary: EventUtility nodes — BooleanFilter/Sequencer/Toggle/Trigger and IntegerSequencer for wiring logic without scripting.
 tags: [subsystem, event-utility, boolean-filter, sequencer, toggle, trigger]
-updated: 2026-09-26
+updated: 2026-12-08
 related:
   - ../../explanation/architecture.md
   - event-cascade.md
@@ -62,8 +62,9 @@ The subsystem attaches handlers to these generated node types:
 - On duplicate key values, the lowest index wins (SEQ-7: "first definition
   wins") — implemented by walking back while `key[i] == t && key[i-1] ==
   key[i]`.
-- The final-key clamp also walks back over equal final keys for fractions at
-  or beyond that key.
+- A fraction past the last key selects the last value, `v[n-1]`, whether or
+  not the last key is repeated; only a fraction equal to a repeated key takes
+  that key's first value (finding `SEQ-PAST-REPEATED-LAST-KEY`).
 - Selection is stepwise.
 
 ## Key files

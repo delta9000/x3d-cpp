@@ -173,6 +173,8 @@ def test_compile_contract_aggregate_and_ctest_labels_are_complete(
             "x3d_cli_test",
             "x3d_scene_suite",
             "x3d_scene_suite_mutation",
+            "x3d_spec_models",
+            "x3d_spec_models_selfcheck",
             "x3d_corpus_tools_cli_test",
             "x3d_canon_gate_test",
         }:

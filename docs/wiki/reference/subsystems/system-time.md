@@ -2,7 +2,7 @@
 title: Time
 summary: TimeSensor system and the time-dependent node base that drives all time-indexed behaviors.
 tags: [subsystem, time, timesensor, time-dependent]
-updated: 2026-12-02
+updated: 2026-12-08
 related:
   - ../../explanation/architecture.md
   - execution-context.md
@@ -61,9 +61,20 @@ sys->attach(timeSensorNode, ctx);
 | `pausedAt` | Tick when pausing took effect; the resume shift excludes the entire observed paused span. |
 | `activeStartTime` | `startTime` snapshotted at activation; the lifecycle uses this frozen value while active (spec §8.2.4.3 requires `set_startTime` to be ignored mid-run). |
 | `completed` / `completedStartTime` | Re-activation guard: a finished single-shot must not auto-restart unless a new `startTime` is set. |
+| `fresh` | No enabled evaluation has seen the node yet: it was just read or added, or it is disabled. Decides the read rule below. |
 | `lastCycleAnnounced` | Index of the last cycle whose `cycleTime` pulse was emitted; ensures exactly one pulse per boundary. |
 | `lastCycleAnnounced` (fraction) | Once a later cycle has begun, a node that got `loop` FALSE wraps its fraction like a looping one until the cycle ends, so `fraction_changed` stays the cycle fraction (§8.4.1). |
 | `outputsTick` | `tickGeneration()` of the last continuous outputs (`elapsedTime` and `emitCycleOutputs`). A tick re-runs `update` until its cascade settles; the outputs go out once per tick, so observers and ROUTEs see one `fraction_changed` per tick. |
+
+### Reads, enables and ends
+
+| Case | Behaviour | Clause |
+|---|---|---|
+| A non-looping node whose one cycle ended before its first enabled evaluation | Sends no events and counts as completed for that `startTime`. Applies to a node read from a file, added later, or enabled at run time, and to a media node whose duration is known by then | §8.2.4.3 |
+| A `stopTime` after `startTime` that passed before the node was read | The node stays inactive and sends no events | §8.2.4.3 |
+| Enabling a node | Activity is decided from the fields as they are then; an earlier completed run does not block it | §8.4.1 |
+| A non-looping cycle end and a `stopTime` both passed since the last tick | The node ends at the earlier of the two, with the final `time` and `elapsedTime` of that instant | §8.4.1 |
+| A stop or disable once a later cycle has begun | The final `fraction_changed` is the cycle fraction, whatever `loop` is then | §8.4.1 |
 
 State lives in the system, never on the node — the node and its reflection `FieldTable` remain the source of truth; outputs flow back onto the node's `outputOnly` fields through the cascade.
 
