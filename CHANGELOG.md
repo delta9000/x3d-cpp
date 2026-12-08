@@ -19,7 +19,10 @@ versioning is [SemVer](https://semver.org) with the 0.x caveats in
   and a self-check falsifies every rule to show the comparison can fail
   (`mise run models`, CTest `x3d_spec_models` and
   `x3d_spec_models_selfcheck`, ADR-0110). Models also drive pointer, button,
-  key and viewer input, each such case in a scene of its own.
+  key and viewer input, each such case in a scene of its own. The TouchSensor
+  model checks hover, activation, touchTime and hit point, normal and Box
+  texture coordinate for rays through nested Transforms and past a blocking
+  Box.
 - **C shader programs and the remaining material and mesh data.**
   `x3d_session_item_shader` copies a placement's §31 program: stages with
   their resolved sources, author fields as GLSL uniform values (SFImage as
@@ -868,6 +871,11 @@ versioning is [SemVer](https://semver.org) with the 0.x caveats in
 
 ### Fixed
 
+- **A disabled pointing sensor sends nothing (§20.4.4).** A sensor disabled
+  while the pointer was over it sent `isOver` FALSE at the next pointer move
+  or button change, while disabled. It now sends `isOver` FALSE in the tick
+  it is disabled, as an active one already did, and then nothing until it is
+  enabled.
 - **A time-dependent node whose run ended before the scene was read sends no
   events (§8.2.4.3).** A non-looping TimeSensor whose one cycle was already
   over at the first tick still sent `isActive` TRUE and FALSE, `cycleTime`,

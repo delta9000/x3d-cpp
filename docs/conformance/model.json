@@ -9095,6 +9095,9 @@
         "DS-2",
         "ENC-VRML97-WRITE",
         "IACC-1",
+        "PDS-DISABLED-LATE-ISOVER",
+        "PDS-HOVER-WHILE-HELD",
+        "PDS-MOVE-BEFORE-BUTTON",
         "POINTING-USE-OCCURRENCE-FRAME",
         "PROTO-EMPTY-OVERRIDE-WRITE",
         "PROTO-INSTANCE-IS-WRITE"
@@ -9107,7 +9110,7 @@
         {
           "behaves": "yes",
           "behavioral": true,
-          "clause": "20.4.1; 20.4.x; ISO/IEC 14772-1 \u00a76 and Annex A; 4.4.2.2, 4.4.8.2; 20.2.1; 20.4.2; 10.4.3, 20.2.3; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8; ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10; 4.4.3, 4.4.8.2",
+          "clause": "20.4.1; 20.4.x; ISO/IEC 14772-1 \u00a76 and Annex A; 4.4.2.2, 4.4.8.2; 20.2.1; 20.4.2; 10.4.3, 20.2.3; 20.4.4; 20.2.1; 20.2.1; 20.4.4; 20.2.3; 4.4.8.3; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8; ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10; 4.4.3, 4.4.8.2",
           "exists": true,
           "extracts": "n/a",
           "field_count": 13,
@@ -9145,6 +9148,9 @@
             "ENC-VRML97-WRITE",
             "IACC-1",
             "META-EXTENDED-ATTRIBUTES-WRITE",
+            "PDS-DISABLED-LATE-ISOVER",
+            "PDS-HOVER-WHILE-HELD",
+            "PDS-MOVE-BEFORE-BUTTON",
             "POINTING-USE-OCCURRENCE-FRAME",
             "PROTO-EMPTY-OVERRIDE-WRITE",
             "PROTO-INSTANCE-IS-WRITE",
@@ -9175,7 +9181,7 @@
         {
           "behaves": "yes",
           "behavioral": true,
-          "clause": "20.4.x; 4.4.2.2, 4.4.8.2; 20.2.1; 20.4.2; 10.4.3, 20.2.3; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8; ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10; 4.4.3, 4.4.8.2",
+          "clause": "20.4.x; 4.4.2.2, 4.4.8.2; 20.2.1; 20.4.2; 10.4.3, 20.2.3; 20.4.4; 20.2.1; 20.2.1; 20.4.4; 20.2.3; 4.4.8.3; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8; ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10; 4.4.3, 4.4.8.2",
           "exists": true,
           "extracts": "n/a",
           "field_count": 12,
@@ -9215,6 +9221,9 @@
             "AUD-PDS-3",
             "DS-2",
             "META-EXTENDED-ATTRIBUTES-WRITE",
+            "PDS-DISABLED-LATE-ISOVER",
+            "PDS-HOVER-WHILE-HELD",
+            "PDS-MOVE-BEFORE-BUTTON",
             "POINTING-USE-OCCURRENCE-FRAME",
             "PROTO-EMPTY-OVERRIDE-WRITE",
             "PROTO-INSTANCE-IS-WRITE",
@@ -9248,7 +9257,7 @@
         {
           "behaves": "yes",
           "behavioral": true,
-          "clause": "20.4.x; 4.4.2.2, 4.4.8.2; 20.2.1; 20.4.2; 10.4.3, 20.2.3; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8; ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10; 4.4.3, 4.4.8.2",
+          "clause": "20.4.x; 4.4.2.2, 4.4.8.2; 20.2.1; 20.4.2; 10.4.3, 20.2.3; 20.4.4; 20.2.1; 20.2.1; 20.4.4; 20.2.3; 4.4.8.3; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8; ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10; 4.4.3, 4.4.8.2",
           "exists": true,
           "extracts": "n/a",
           "field_count": 9,
@@ -9277,6 +9286,9 @@
             "AUD-PDS-3",
             "DS-2",
             "META-EXTENDED-ATTRIBUTES-WRITE",
+            "PDS-DISABLED-LATE-ISOVER",
+            "PDS-HOVER-WHILE-HELD",
+            "PDS-MOVE-BEFORE-BUTTON",
             "POINTING-USE-OCCURRENCE-FRAME",
             "PROTO-EMPTY-OVERRIDE-WRITE",
             "PROTO-INSTANCE-IS-WRITE",
@@ -9307,12 +9319,13 @@
         {
           "behaves": "yes",
           "behavioral": true,
-          "clause": "20.4.4; 4.4.2.2, 4.4.8.2; 20.2.1; 20.4.2; 10.4.3, 20.2.3; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8; ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10; ISO/IEC 19775-1 \u00a77 (COMPONENT statement); 4.4.3, 4.4.8.2",
+          "clause": "20.4.4; 4.4.2.2, 4.4.8.2; 20.2.1; 20.4.2; 10.4.3, 20.2.3; 20.4.4; 20.2.1; 20.2.1; 20.4.4; 20.2.3; 4.4.8.3; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8; ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10; ISO/IEC 19775-1 \u00a77 (COMPONENT statement); 4.4.3, 4.4.8.2",
           "exists": true,
           "extracts": "n/a",
           "field_count": 9,
           "field_scenes": {
             "enabled": [
+              "PointingDeviceSensor/disabled-sensor-stays-silent",
               "PointingDeviceSensor/lowest-enabled-ancestor",
               "PointingDeviceSensor/tied-siblings-act-independently"
             ],
@@ -9320,6 +9333,7 @@
               "PointingDeviceSensor/touch-sensor"
             ],
             "hitPoint_changed": [
+              "PointingDeviceSensor/disabled-sensor-stays-silent",
               "PointingDeviceSensor/shared-sensor-local-hit-frames",
               "PointingDeviceSensor/tap-between-frames-clicks",
               "PointingDeviceSensor/touch-sensor"
@@ -9330,6 +9344,7 @@
             "isActive": [
               "GaussianSplats/pointer-exclusion-leaves-surface-pickable",
               "Layering/layer",
+              "PointingDeviceSensor/disabled-sensor-stays-silent",
               "PointingDeviceSensor/lowest-enabled-ancestor",
               "PointingDeviceSensor/reentry-release-cascade",
               "PointingDeviceSensor/shared-sensor-local-hit-frames",
@@ -9341,6 +9356,7 @@
             "isOver": [
               "GaussianSplats/pointer-exclusion-leaves-surface-pickable",
               "Layering/layer",
+              "PointingDeviceSensor/disabled-sensor-stays-silent",
               "PointingDeviceSensor/touch-sensor",
               "PointingDeviceSensor/transparent-nearest-pick"
             ],
@@ -9362,6 +9378,9 @@
             "AUD-PDS-3",
             "CONF-CRITIC-3",
             "META-EXTENDED-ATTRIBUTES-WRITE",
+            "PDS-DISABLED-LATE-ISOVER",
+            "PDS-HOVER-WHILE-HELD",
+            "PDS-MOVE-BEFORE-BUTTON",
             "POINTING-USE-OCCURRENCE-FRAME",
             "PROTO-EMPTY-OVERRIDE-WRITE",
             "PROTO-INSTANCE-IS-WRITE",
@@ -9385,6 +9404,7 @@
             "Full"
           ],
           "scenes": [
+            "PointingDeviceSensor/disabled-sensor-stays-silent",
             "PointingDeviceSensor/lowest-enabled-ancestor",
             "PointingDeviceSensor/reentry-release-cascade",
             "PointingDeviceSensor/shared-sensor-local-hit-frames",
@@ -19167,6 +19187,61 @@
       "summary": "Geometry in an unchosen Switch branch is still pickable and can occlude visible geometry."
     },
     {
+      "clause": "20.4.4; 20.2.1",
+      "component": "PointingDeviceSensor",
+      "fields": [
+        "TouchSensor.enabled",
+        "TouchSensor.isOver"
+      ],
+      "id": "PDS-DISABLED-LATE-ISOVER",
+      "nodes": [
+        "TouchSensor",
+        "PlaneSensor",
+        "CylinderSensor",
+        "SphereSensor"
+      ],
+      "note": "PointingSensorSystem now drops a disabled sensor from its over set in the tick it is disabled and sends isOver FALSE then, as it already did for an active sensor; afterwards it sends nothing until enabled. Found by the TouchSensor spec model (rule disabled). Scene: PointingDeviceSensor/disabled-sensor-stays-silent.",
+      "severity": "minor",
+      "status": "fixed",
+      "summary": "A sensor disabled while the pointer was over it, and not active, sent isOver FALSE at the next pointer move or button change, while disabled."
+    },
+    {
+      "clause": "20.2.1; 20.4.4",
+      "component": "PointingDeviceSensor",
+      "fields": [
+        "TouchSensor.isOver",
+        "TouchSensor.hitPoint_changed"
+      ],
+      "id": "PDS-HOVER-WHILE-HELD",
+      "kind": "interpretation",
+      "nodes": [
+        "TouchSensor",
+        "PlaneSensor",
+        "CylinderSensor",
+        "SphereSensor"
+      ],
+      "note": "20.2.1 says a sensor not enabled at the press \"will not generate events related to the pointing device until after the pointing device is deactivated\", then glosses it as \"enabling a sensor in the middle of dragging does not result in the sensor activating immediately\". The runtime follows the gloss, and treats a press made off the geometry the same way: no sensor holds the grab, so hover tracking goes on. Spec model rule hover-held.",
+      "severity": "low",
+      "status": "closed",
+      "summary": "While the button is held after a press that activated no sensor, an enabled sensor still sends isOver and hit events; only its activation waits for a fresh press."
+    },
+    {
+      "clause": "20.2.3; 4.4.8.3",
+      "component": "PointingDeviceSensor",
+      "id": "PDS-MOVE-BEFORE-BUTTON",
+      "kind": "interpretation",
+      "nodes": [
+        "TouchSensor",
+        "PlaneSensor",
+        "CylinderSensor",
+        "SphereSensor"
+      ],
+      "note": "A host calls setPointer before setPointerButton for one position (system-pointing.md), and the queued button change carries that ray. Spec model rule pointer-first.",
+      "severity": "low",
+      "status": "closed",
+      "summary": "A pointer move and a button change that reach the same tick act in that order: the press or release happens at the new position."
+    },
+    {
       "clause": "21.4.2",
       "component": "KeyDeviceSensor",
       "id": "AUD-KDS-1",
@@ -22374,10 +22449,10 @@
     ]
   },
   "summary": {
-    "closed_count": 486,
+    "closed_count": 489,
     "component_count": 37,
     "deferred_count": 0,
-    "finding_count": 488,
+    "finding_count": 491,
     "inert_behavioral_nodes": [],
     "open_by_severity": {
       "major": 1,

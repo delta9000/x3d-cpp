@@ -2,7 +2,7 @@
 title: Pointing-device sensors
 summary: TouchSensor and drag sensors (PlaneSensor, SphereSensor, CylinderSensor) — pointer hit-test, grab lifecycle, and drag math, wired through the pointer input seam.
 tags: [subsystem, pointing, touchsensor, drag, plane-sensor, sphere-sensor, cylinder-sensor, events]
-updated: 2026-12-07
+updated: 2026-12-08
 related:
   - ../../explanation/architecture.md
   - sensors.md
@@ -66,6 +66,8 @@ ctx.setPointerPresent(bool present);        // pointer in active region
 | Queue bound | At most `PointerState::kMaxEdges` (64) changes wait; past that the oldest press and release are dropped together. |
 | Outputs need movement | `hitPoint_changed`, `hitNormal_changed`, `hitTexCoord_changed`, `trackPoint_changed` and the drag value are sent when the ray changes (`PointerState::motion`), or when a TouchSensor newly comes under the pointer, not on a press or release that stands still (§20.4). |
 | Frame at activation | A drag sensor keeps the sensor frame and intersection point of its press, so a sensor inside the Transform it drives follows the pointer without feedback (§20.4.2, §20.4.3). |
+| Disabling | A sensor disabled while the pointer is over it sends `isOver` FALSE in that tick, an active one also `isActive` FALSE, and then nothing until it is enabled (§20.4.4). Enabled again under the pointer, it reports `isOver` at the next pointer change. |
+| Held button | While the button is held after a press that activated no sensor (made off its geometry, or while it was disabled), an enabled sensor still sends `isOver` and hit outputs; it activates only on a fresh press (§20.2.1, finding `PDS-HOVER-WHILE-HELD`). |
 | Between ticks | `ctx.pointerState()` is the latest state; during a tick it is the state that tick's systems see. |
 
 ### Layers
