@@ -256,6 +256,7 @@ Transform of their own.
 | `event_utilities.py` | BooleanFilter, BooleanToggle, BooleanTrigger, IntegerTrigger, TimeTrigger, BooleanSequencer, IntegerSequencer | §30.2.4, §30.3.1, §30.4 |
 | `time.py` | TimeSensor | §8.2.4, §8.4.1 |
 | `timepause.py` | TimeSensorPause: a TimeSensor, looping or not, paused and resumed by `set_pauseTime` and `set_resumeTime` to times now, ahead or past | §8.2.4.2, §8.2.4.4, §8.4.1 |
+| `picking.py` | LinePickSensor (GEOMETRY): one segment in a moved, turned and scaled Transform, three Box targets, sortOrder CLOSEST, ALL and ALL_SORTED, targets and segment moved at run time | §38.2.2, §38.2.3, §38.3.2, §38.4.1 |
 | `pointing.py` | TouchSensor, beside a Box in nested Transforms, with an unsensed Box that can block the bearing | §20.2, §20.4.4, §13.3.1 |
 | `pointing.py` | PlaneSensor, CylinderSensor, SphereSensor, in the same scenes | §20.2.2, §20.4.1, §20.4.2, §20.4.3 |
 | `keys.py` | KeySensor, StringSensor, each beside a disabled sensor of each type, so enabling hands the keyboard over | §21.2, §21.4.1, §21.4.2 |
@@ -354,6 +355,12 @@ Transform of their own.
 | TimeSensorPause | `resume` | Resuming sends `isPaused` FALSE; a paused sensor stays paused until the resume condition holds, even when the pause condition no longer does |
 | TimeSensorPause | `end` | A non-looping sensor ends when its clock, without paused spans, reaches the end of the cycle; the final `time` is the wall time of that moment |
 | TimeSensorPause | `elapsed` | As for TimeSensor, less the time spent paused |
+| LinePickSensor | `next-frame` | The tick after the scene changes reports it; the scene as read is reported at the first tick |
+| LinePickSensor | `point` | Every face crossing of a picked box is a picked point, so a box the segment passes through gives two |
+| LinePickSensor | `normal` | Each crossing's normal is the outward normal of its face |
+| LinePickSensor | `closest` | CLOSEST is the box whose first crossing is nearest the segment's first vertex, with all its crossings |
+| LinePickSensor | `all`, `sorted` | Each box's crossings are listed together, nearest first, so `pickedPoint` follows `pickedGeometry`; ALL_SORTED orders the boxes by their first crossing, so the points of overlapping boxes are not in one distance order |
+| LinePickSensor | `clear` | With nothing picked, `pickedPoint` and `pickedNormal` are sent empty |
 | RigidBody | `derived-inertia` | An inertia left at the identity default turns the body as its massDensityModel would (finding `CONF-RBP-IDENTITY-INERTIA`) |
 | RigidBody | `velocity` | A `linearVelocity` given with no forces is where the motion starts; gravity still changes it |
 | RigidBody | `damp` | With `autoDamp` TRUE a force of -linearDampingFactor v and a torque of -angularDampingFactor w act on the body |
@@ -402,6 +409,7 @@ Transform of their own.
 | Dampers | `tolerance` -1 (the browser chooses the end) and 0; a difference within 0.01% of the tolerance; `set_value` with `order` or `tau` 0; `set_destination` to the value already reached; `isActive` at a frame that ends one transition and starts another; whether the first frame of an initial transition sends `initialValue`; OrientationDamper, CoordinateDamper, TexCoordDamper2D |
 | Chasers | A destination equal to the one set (open: whether a zero transition starts or prolongs one); `duration` 0; OrientationChaser, CoordinateChaser, TexCoordChaser2D; more than 1024 overlapping events |
 | TimeSensorPause | Activation while the pause condition holds; a pause and a resume, an end of cycle and a pause, or a report and an input to the same field in one tick; `cycleTime` after a pause; `stopTime`, `enabled` and `cycleInterval` inputs |
+| LinePickSensor | Whether an unchanged result is sent again (open); a segment end inside a box or within 0.1% of a face, a crossing within 0.1% of an edge; coplanar segments (in the scene suite); `pickedGeometry` and `pickedTextureCoordinate`; sortOrder ANY; BOUNDS; `objectType`, `matchCriterion`, `enabled`; several segments; other targets and other pick sensors |
 | SwitchChoice | A choice changed while the pointer rests on a box (whether isOver follows before the pointer moves is not stated); nested Switch nodes; a child USEd twice; `addChildren` and `removeChildren` |
 | BillboardFacing | An axis that is not perpendicular to local Z; a viewer within 6 of the axis; rays passing within 1 of the box where a miss is predicted (left open); nested Billboards; the turn seen through LOD or ProximitySensor |
 

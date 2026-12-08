@@ -20,6 +20,7 @@ from . import (
     navigation,
     nurbs,
     physics,
+    picking,
     pointing,
     rendering,
     scripting,
@@ -32,7 +33,7 @@ from .pixels import PixelModel
 
 MODULES = [interpolation, event_utilities, time, pointing, nurbs, keys, envsensors, binding, cascade,
            scripting, navigation, core, geospatial, grouping, physics, followers,
-           timepause]
+           timepause, picking]
 PIXEL_MODULES = [lighting]
 GEOMETRY_MODULES = [rendering]
 

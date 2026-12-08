@@ -63,6 +63,11 @@ versioning is [SemVer](https://semver.org) with the 0.x caveats in
   after a transition, and `tau` and `tolerance` changed at run time. The
   ScalarChaser, PositionChaser, PositionChaser2D and ColorChaser models sum
   the overlapping transitions of Equation (1) (§39.3.1).
+- **LinePickSensor spec model.** `tests/spec_models/picking.py` picks Box
+  targets with a segment in a moved, turned and scaled frame and checks
+  `isActive`, `pickedPoint` and `pickedNormal` in the sensor's coordinates
+  under CLOSEST, ALL and ALL_SORTED as targets and segment move (§38.2.2,
+  §38.4.1).
 - **TimeSensor pause spec model.** `tests/spec_models/timepause.py` pauses
   and resumes a TimeSensor through `pauseTime` and `resumeTime` and checks
   `isPaused`, the frozen clock, `fraction_changed` and `elapsedTime` on

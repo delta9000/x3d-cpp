@@ -23,6 +23,7 @@ from tests.spec_models import (
     keys,
     navigation,
     nurbs,
+    picking,
     pointing,
     timepause,
 )
@@ -863,6 +864,21 @@ def test_a_paused_time_sensor_freezes_its_clock_8_2_4_4() -> None:
     assert outs_at(p, 12, "fraction_changed") == [((8 * dt,), "resume-continue", fw.MUST)]
     assert outs_at(p, 13, "fraction_changed") == [((9 * dt,), "run", fw.MUST)]
     assert outs_at(p, 13, "time") == [((CLOCK.time(13),), "run", fw.MUST)]
+
+
+def test_a_line_pick_reports_each_crossing_in_sensor_coordinates_38_4_1() -> None:
+    model = instance(picking.LinePickSensor)
+    model.n, model.half, model.pos = 2, [(0.5, 0.5, 0.5)] * 2, [(0.0, 0.0, 0.0), (3.0, 0.0, 0.0)]
+    model.frame_t, model.frame_r, model.frame_s = (0.0, 0.0, 0.0), (0.0, 0.0, 1.0, 0.0), (2.0,) * 3
+    model.sort, model.line = "ALL_SORTED", [(-1.0, 0.0, 0.0), (1.0, 0.0, 0.0)]   # x -2..2 in world
+    p = model.predict([fw.Send(2, "T1.set_translation", "SFVec3f", (0.0, 5.0, 0.0))])
+    assert outs_at(p, 0, "S.isActive") == [((True,), "active", fw.MUST)]
+    # The box at the origin, entered and left; points and normals in the sensor's (halved) frame.
+    assert outs_at(p, 0, "S.pickedPoint") == [(([(-0.25, 0.0, 0.0), (0.25, 0.0, 0.0)],), "point", fw.MUST)]
+    assert outs_at(p, 0, "S.pickedNormal") == [(([(-1.0, 0.0, 0.0), (1.0, 0.0, 0.0)],), "normal", fw.MUST)]
+    # The box moved off the segment at tick 2 is reported at tick 3: nothing picked.
+    assert outs_at(p, 3, "S.isActive") == [((False,), "active", fw.MUST)]
+    assert outs_at(p, 3, "S.pickedPoint") == [(([],), "clear", fw.MUST)]
 
 
 def test_binding_stack_7_2_2() -> None:
