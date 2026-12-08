@@ -13,7 +13,7 @@ Levels 1, 2, 3 · profiles: Full. Status columns are explained in the [node refe
 
 | Node | Level | Support | Extract | Behaves | Scenes | Fields in scenes | Fields under a model | Open findings |
 |---|---|---|---|---|---|---|---|---|
-| [LinePickSensor](LinePickSensor.md) | 1 | ✓ | — | ✓ | 2 | 5/14 | — | — |
+| [LinePickSensor](LinePickSensor.md) | 1 | ✓ | — | ✓ | 2 | 5/14 | 7 | — |
 | [PickableGroup](PickableGroup.md) | 1 | ✓ | — | — | 3 | 3/11 | — | — |
 | [PointPickSensor](PointPickSensor.md) | 1 | ✓ | — | ✓ | 4 | 5/12 | — | — |
 | [PrimitivePickSensor](PrimitivePickSensor.md) | 2 | ✓ | — | ✓ | 1 | 1/11 | — | — |

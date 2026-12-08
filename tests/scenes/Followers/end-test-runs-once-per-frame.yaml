@@ -1,0 +1,29 @@
+title: A damper tests for the end once per frame, before that frame's step
+component: Followers
+spec: ["§39.3.2 X3DDamperNode", "§39.4.12 ScalarDamper"]
+covers: [ScalarDamper]
+run: {fps: 10, duration: 0.7}
+inputs:
+  - {at: 0.1, send: Damper.set_destination, value: 1}
+expect:
+  - field: Damper.value_changed
+    at: 0.4
+    equals: 0.950213
+    tol: 0.00001
+    why: "§39.3.2: with a=exp(-0.1/0.1) the third step from 0 gives 1-a^3; before it the difference a^2 = 0.135 exceeds tolerance 0.1"
+  - field: Damper.isActive
+    during: [0.1, 0.4]
+    equals: true
+    why: "§39.3.2: the end test before each step through 0.4 finds a difference above tolerance 0.1"
+  - event: Damper.value_changed
+    at: 0.4
+    count: 1
+    why: "§4.4.8.3: the damper sends one value per frame: the step, not also the destination"
+  - field: Damper.value_changed
+    at: 0.5
+    equals: 1
+    why: "§39.3.2: before the fourth step the difference a^3 = 0.0498 is within tolerance, so the destination is assigned"
+  - field: Damper.isActive
+    at: 0.5
+    equals: false
+    why: "§39.3.2: the successful end test stops the transition"

@@ -16,11 +16,11 @@ Each component page lists its nodes; each node page gives the field table the bi
 | Nodes | 267 in 37 components |
 | Nodes with a scene | 267 |
 | Fields | 2,753 |
-| Fields a spec model decides | 504 in 91 nodes |
+| Fields a spec model decides | 578 in 100 nodes |
 | Fields a scene reads or sends | 1,103 |
-| Fields with neither | 1,422 |
+| Fields with neither | 1,387 |
 | Open or deferred findings | 1 major, 1 minor (0 deferred) |
-| Fixed or closed findings | 546 |
+| Fixed or closed findings | 549 |
 
 ## Components
 
@@ -33,7 +33,7 @@ Each component page lists its nodes; each node page gives the field table the bi
 | [EnvironmentalEffects](EnvironmentalEffects/index.md) | 1,2,3,4 | 5 | 5✓ | 5 | 20/44 | 13 | — | 3✓ | — | Inter, Iact, Imm, Med, Full |
 | [EnvironmentalSensor](EnvironmentalSensor/index.md) | 1,2,3 | 3 | 3✓ | 3 | 18/30 | 24 | — | 3✓ | — | Iact, Imm, Full |
 | [EventUtilities](EventUtilities/index.md) | 1 | 7 | 7✓ | 7 | 23/33 | 25 | — | 7✓ | — | Iact, Imm, Med, Full |
-| [Followers](Followers/index.md) | 1 | 14 | 14✓ | 14 | 57/126 | — | — | 14✓ | — | Full |
+| [Followers](Followers/index.md) | 1 | 14 | 14✓ | 14 | 57/126 | 64 | — | 14✓ | — | Full |
 | [GaussianSplats](GaussianSplats/index.md) | 1 | 1 | 1✓ | 1 | 10/28 | — | — | — | — | Full |
 | [Geometry2D](Geometry2D/index.md) | 1,2 | 8 | 8✓ | 8 | 13/26 | 18 | 8/8 | — | — | Imm, Med, Full |
 | [Geometry3D](Geometry3D/index.md) | 1,2,3,4 | 7 | 7✓ | 7 | 12/73 | 52 | 7/7 | — | — | Inter, Iact, Imm, Med, Full |
@@ -49,7 +49,7 @@ Each component page lists its nodes; each node page gives the field table the bi
 | [Navigation](Navigation/index.md) | 1,2,3 | 7 | 7✓ | 7 | 20/83 | 28 | — | 4✓ | — | Inter, CAD, Iact, Imm, Med, Full |
 | [Networking](Networking/index.md) | 2,3,4 | 4 | 4✓ | 4 | 20/42 | 7 | 0/1 | 1✓ | — | CAD, Iact, Imm, Med, Full |
 | [ParticleSystems](ParticleSystems/index.md) | 1,2 | 10 | 10✓ | 10 | 56/86 | — | — | — | — | Full |
-| [Picking](Picking/index.md) | 1,2,3 | 5 | 5✓ | 5 | 15/59 | — | — | 4✓ | — | Full |
+| [Picking](Picking/index.md) | 1,2,3 | 5 | 5✓ | 5 | 15/59 | 7 | — | 4✓ | — | Full |
 | [PointingDeviceSensor](PointingDeviceSensor/index.md) | 1 | 4 | 4✓ | 4 | 25/43 | 35 | — | 4✓ | — | Iact, Imm, Full |
 | [Rendering](Rendering/index.md) | 1,2,3,5 | 16 | 16✓ | 16 | 20/119 | 67 | 9/9 | — | — | Inter, CAD, Iact, Imm, Med, Full |
 | [RigidBodyPhysics](RigidBodyPhysics/index.md) | 1,2 | 14 | 14✓ | 14 | 90/216 | 64 | — | 1✓ | — | Full |
@@ -61,7 +61,7 @@ Each component page lists its nodes; each node page gives the field table the bi
 | [TextureProjection](TextureProjection/index.md) | 1,2 | 2 | 2✓ | 2 | 19/34 | — | — | — | — | Full |
 | [Texturing](Texturing/index.md) | 1,2,3,4 | 11 | 11✓ | 11 | 51/100 | — | — | 1✓ | — | Inter, CAD, Iact, Imm, Med, Full |
 | [Texturing3D](Texturing3D/index.md) | 1,2 | 7 | 7✓ | 7 | 27/43 | — | — | — | — | Med, Full |
-| [Time](Time/index.md) | 1 | 1 | 1✓ | 1 | 13/18 | 10 | — | 1✓ | — | Inter, Iact, Imm, Med, Full |
+| [Time](Time/index.md) | 1 | 1 | 1✓ | 1 | 13/18 | 13 | — | 1✓ | — | Inter, Iact, Imm, Med, Full |
 | [VolumeRendering](VolumeRendering/index.md) | 1,2,3 | 13 | 13✓ | 13 | 52/84 | — | — | — | — | Med, Full |
 
 ## Legend

@@ -12,6 +12,7 @@ from . import (
     core,
     envsensors,
     event_utilities,
+    followers,
     geometry2d,
     geometry3d,
     geospatial,
@@ -23,18 +24,20 @@ from . import (
     networking,
     nurbs,
     physics,
+    picking,
     pointing,
     rendering,
     scripting,
     time,
+    timepause,
 )
 from .framework import Model
 from .geometry import MeshModel
 from .pixels import PixelModel
 
 MODULES = [interpolation, event_utilities, time, pointing, nurbs, keys, envsensors, binding, cascade,
-           scripting, navigation, core, geospatial, grouping, physics,
-           networking]
+           scripting, navigation, core, geospatial, grouping, physics, followers,
+           timepause, picking, networking]
 PIXEL_MODULES = [lighting]
 GEOMETRY_MODULES = [rendering, geometry3d, geometry2d, cad]
 

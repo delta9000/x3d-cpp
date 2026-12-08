@@ -1,0 +1,28 @@
+title: A TimeSensor paused at its startTime resumes with fraction 0
+component: Time
+spec:
+  - "§8.2.4.4 Pausing and resuming time"
+  - "§8.4.1 TimeSensor"
+covers: [TimeSensor]
+run: {fps: 10, duration: 1.5}
+inputs:
+  - {at: 0.5, send: Clock.set_pauseTime, value: 0.5}
+  - {at: 1.0, send: Clock.set_resumeTime, value: 1.0}
+expect:
+  - field: Clock.isPaused
+    at: 0.5
+    equals: true
+    why: "§8.2.4.4: the sensor activates at 0.5 and now >= pauseTime 0.5 > resumeTime 0, so it pauses with its clock at startTime"
+  - field: Clock.fraction_changed
+    at: 1.0
+    equals: 0
+    why: "§8.2.4.4 and §8.4.1: on resume fraction_changed continues from the paused clock, which stands at startTime, where the fraction is 0 (1 only at startTime + N cycleInterval, N >= 1)"
+  - field: Clock.elapsedTime
+    at: 1.0
+    equals: 0
+    why: "§8.2.4.2: no time has run outside the pause since startTime"
+  - field: Clock.fraction_changed
+    at: 1.5
+    equals: 0.25
+    tol: 0.000001
+    why: "§8.4.1: 0.5 s of running after the resume is a quarter of the 2 s cycle"

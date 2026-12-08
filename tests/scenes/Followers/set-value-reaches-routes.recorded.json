@@ -1,0 +1,14 @@
+{
+  "routes": {"bound": 1, "rejected": 0},
+  "ticks": [
+    {"t": 0.1, "changes": [["Damper.isActive", "true"]], "delta": [0, 0, 0, 0, 0, 0]},
+    {"t": 0.2, "changes": [["Damper.value_changed", "0.28346866"], ["Look.transparency", "0.28346866"]], "delta": [0, 0, 0, 0, 0, 0]},
+    {"t": 0.3, "changes": [["Damper.value_changed", "0.48658282"], ["Look.transparency", "0.48658282"]], "delta": [0, 0, 0, 0, 0, 0]},
+    {"t": 0.4, "changes": [["Damper.value_changed", "0.6321205"], ["Look.transparency", "0.6321205"]], "delta": [0, 0, 0, 0, 0, 0]},
+    {"t": 0.5, "changes": [["Damper.isActive", "false"], ["Damper.value_changed", "0.25"], ["Look.transparency", "0.25"]], "delta": [0, 0, 0, 0, 0, 0]},
+    {"t": 0.6, "changes": [["Damper.isActive", "true"], ["Damper.value_changed", "0.46260148"], ["Look.transparency", "0.46260148"]], "delta": [0, 0, 0, 0, 0, 0]},
+    {"t": 0.7, "changes": [["Damper.value_changed", "0.6149371"], ["Look.transparency", "0.6149371"]], "delta": [0, 0, 0, 0, 0, 0]},
+    {"t": 0.8, "changes": [["Damper.value_changed", "0.7240904"], ["Look.transparency", "0.7240904"]], "delta": [0, 0, 0, 0, 0, 0]}
+  ],
+  "feeds": []
+}

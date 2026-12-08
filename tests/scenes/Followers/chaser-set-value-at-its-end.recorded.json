@@ -1,0 +1,14 @@
+{
+  "routes": {"bound": 1, "rejected": 0},
+  "ticks": [
+    {"t": 0.1, "changes": [["Chaser.isActive", "true"]], "delta": [0, 0, 0, 0, 0, 0]},
+    {"t": 0.2, "changes": [["Chaser.value_changed", "0.14644662"], ["Look.transparency", "0.14644662"]], "delta": [0, 0, 0, 0, 0, 0]},
+    {"t": 0.3, "changes": [["Chaser.value_changed", "0.5"], ["Look.transparency", "0.5"]], "delta": [0, 0, 0, 0, 0, 0]},
+    {"t": 0.4, "changes": [["Chaser.value_changed", "0.8535534"], ["Look.transparency", "0.8535534"]], "delta": [0, 0, 0, 0, 0, 0]},
+    {"t": 0.5, "changes": [["Chaser.isActive", "false"], ["Chaser.value_changed", "0.25"], ["Look.transparency", "0.25"]], "delta": [0, 0, 0, 0, 0, 0]},
+    {"t": 0.6, "changes": [["Chaser.isActive", "true"], ["Chaser.value_changed", "0.35983497"], ["Look.transparency", "0.35983497"]], "delta": [0, 0, 0, 0, 0, 0]},
+    {"t": 0.7, "changes": [["Chaser.value_changed", "0.625"], ["Look.transparency", "0.625"]], "delta": [0, 0, 0, 0, 0, 0]},
+    {"t": 0.8, "changes": [["Chaser.value_changed", "0.8901651"], ["Look.transparency", "0.8901651"]], "delta": [0, 0, 0, 0, 0, 0]}
+  ],
+  "feeds": []
+}

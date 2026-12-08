@@ -23,7 +23,7 @@ PositionDamper2D generates a series of 2D floating-point values that progressive
 | Extraction | Not a geometry node |
 | Behaviour | ✓ Wired, covered by scenes, no open finding |
 | Scenes | 1, touching 4 of 10 fields |
-| [Spec models](../../spec-models.md) | None |
+| [Spec models](../../spec-models.md) | PositionDamper2D, deciding 9 of 10 fields |
 
 ## Fields
 
@@ -31,22 +31,22 @@ In scenes counts the scenes that read or send the field. Spec models names the m
 
 | Field | Type | Access | Default | Range | Since | In scenes | Spec models | Notes |
 |---|---|---|---|---|---|---|---|---|
-| `initialDestination` | SFVec2f | initializeOnly | `0 0` |  | 3.2 | — | — |  |
-| `initialValue` | SFVec2f | initializeOnly | `0 0` |  | 3.2 | — | — |  |
-| `isActive` | SFBool | outputOnly |  |  | 3.2 | 1 | — |  |
+| `initialDestination` | SFVec2f | initializeOnly | `0 0` |  | 3.2 | — | PositionDamper2D |  |
+| `initialValue` | SFVec2f | initializeOnly | `0 0` |  | 3.2 | — | PositionDamper2D |  |
+| `isActive` | SFBool | outputOnly |  |  | 3.2 | 1 | PositionDamper2D |  |
 | `metadata` | SFNode | inputOutput | `NULL` |  | 3.2 | — | — |  |
-| `order` | SFInt32 | initializeOnly | `3` | [0, 5] | 3.2 | — | — |  |
-| `set_destination` | SFVec2f | inputOnly |  |  | 3.2 | 1 | — |  |
-| `set_value` | SFVec2f | inputOnly |  |  | 3.2 | 1 | — |  |
-| `tau` | SFTime | inputOutput | `0.3` | [0, ∞) | 3.2 | — | — |  |
-| `tolerance` | SFFloat | inputOutput | `-1` |  | 3.2 | — | — |  |
-| `value_changed` | SFVec2f | outputOnly |  |  | 3.2 | 1 | — |  |
+| `order` | SFInt32 | initializeOnly | `3` | [0, 5] | 3.2 | — | PositionDamper2D |  |
+| `set_destination` | SFVec2f | inputOnly |  |  | 3.2 | 1 | PositionDamper2D |  |
+| `set_value` | SFVec2f | inputOnly |  |  | 3.2 | 1 | PositionDamper2D |  |
+| `tau` | SFTime | inputOutput | `0.3` | [0, ∞) | 3.2 | — | PositionDamper2D |  |
+| `tolerance` | SFFloat | inputOutput | `-1` |  | 3.2 | — | PositionDamper2D |  |
+| `value_changed` | SFVec2f | outputOnly |  |  | 3.2 | 1 | PositionDamper2D |  |
 
 ## Findings
 
 No open or deferred findings.
 
-??? note "Fixed and closed findings (12)"
+??? note "Fixed and closed findings (13)"
 
     - **FOL-1** [critical/fixed] (39.3.1, 39.3.2, 39.3.3): No follower System — chasers (FIR) / dampers (IIR) never advance value\_changed per tick. Whole family inert.
     - **FOL-2** [critical/fixed] (39.3.3): set\_destination must drive isActive TRUE + begin per-tick value\_changed emission toward the destination — unimplemented.
@@ -55,6 +55,7 @@ No open or deferred findings.
     - **FOL-6** [critical/fixed] (39.3.2): Damper IIR cascade (order chained filters, o\_n = d\_n + (o\_{n-1}-d\_n)·e^(-ΔT/τ)) unimplemented.
     - **FOL-7** [critical/fixed] (39.3.2): Damper tolerance-based settle (isActive→FALSE when output within tolerance of destination) unimplemented.
     - **FOL-10** [major/fixed] (39.3.3): set\_value moved the destination to the received value, so a follower stayed at that value and never returned to the destination that was set.
+    - **FOL-DAMPER-ONE-STEP** [major/fixed] (39.2, 39.3.2, 39.3.3; 4.4.8.3): Dampers ran again in every extra pass of a tick, so the end test also ran on the output just stepped: transitions ended one frame early, and the step of a timestamp depended on whether an input came before or after the first pass.
     - **PROTO-EMPTY-OVERRIDE-WRITE** [major/fixed] (ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10): JSON and Classic writers retain explicit NULL and empty MFNode prototype overrides.
     - **PROTO-INSTANCE-IS-WRITE** [major/fixed] (ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8): All four writers retain IS mappings on nested prototype instances.
     - **ROUTE-IO-ALIAS** [major/fixed] (4.4.2.2, 4.4.8.2): Document ROUTEs using set\_zzz / zzz\_changed aliases of an inputOutput field were rejected.
