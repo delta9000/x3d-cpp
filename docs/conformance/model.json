@@ -23126,10 +23126,10 @@
     ]
   },
   "summary": {
-    "closed_count": 509,
+    "closed_count": 514,
     "component_count": 37,
     "deferred_count": 0,
-    "finding_count": 512,
+    "finding_count": 517,
     "inert_behavioral_nodes": [],
     "open_by_severity": {
       "major": 1,
