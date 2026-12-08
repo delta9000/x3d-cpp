@@ -2113,6 +2113,9 @@ void SceneExtractor::walk(const X3DNode *n, const Mat4 &worldM, PathKey &path,
     if (f.x3dName == "pickTarget" && t.ends_with("PickSensor")) return;
     // §22.4.2: a TransformSensor's targetObject is likewise tracked, not drawn.
     if (f.x3dName == "targetObject" && t == "TransformSensor") return;
+    // §9.4.3: a LoadSensor watches the url objects in its children; an Inline
+    // there is drawn where the scene places it.
+    if (f.x3dName == "children" && t == "LoadSensor") return;
     // §35.4.3/§36.4.2: an X3DLayerNode or LayoutGroup `viewport` is the region
     // its content is drawn into, not content. emit() reads it from the path.
     if (f.x3dName == "viewport" && f.type == X3DFieldType::SFNode) return;

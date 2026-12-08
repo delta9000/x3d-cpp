@@ -9312,13 +9312,17 @@
         "FEED-RENDER-HINTS",
         "IACC-4",
         "IMPORT-EXPORT-WIRE",
+        "IMPORT-NESTED-DROPPED",
         "IMPORT-PROTO-ROUTE",
         "INLINE-RUNTIME-LIMIT-THROWS",
+        "INLINE-SAME-URL-RELOAD",
+        "INLINE-USE-LOADED-PER-PLACE",
         "INLINE-VISIBLE",
         "JSON-STATEMENT-PLACEMENT",
         "LOADSENSOR-EMPTY-NESTED-INLINE",
         "LOADSENSOR-FAILED-LOAD-ACTIVE",
         "LOADSENSOR-INLINE-URL-RELOAD",
+        "LOADSENSOR-REOPEN-WITHOUT-LOAD",
         "LOADSENSOR-SAMETICK-ACTIVE",
         "NATIVE-AUTHOR-FIELD-OWNERSHIP",
         "NSN-1",
@@ -9405,11 +9409,18 @@
         {
           "behaves": "n/a",
           "behavioral": false,
-          "clause": "9.4.3; 9.4.2; 4.4.6; 4.4.2.2, 4.4.8.2; 9.2.5; 9.4.2; B.6 Table B.4; F.6 Table F.4; 9.2.1; 4.4.4.2; 9.2 (host I/O policy and source-URL integration); 4.4.4; 9.2; 29.2 (native ownership and host integration); ISO/IEC 19776-5 Annex A; ISO/IEC 19775-1 9.2.5; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8; ISO/IEC 19776-2, A.2; ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10; 4.4.3, 4.4.8.2; 9.4.2, 10.3.1; 4.4.4; 9.4.2; 9.3.2",
+          "clause": "9.4.3; 9.4.2; 4.4.6; 4.4.2.2, 4.4.8.2; 9.2.5; 9.4.2; B.6 Table B.4; F.6 Table F.4; 9.2.1; 4.4.4.2; 9.2 (host I/O policy and source-URL integration); 4.4.4; 9.2; 29.2 (native ownership and host integration); ISO/IEC 19776-5 Annex A; ISO/IEC 19775-1 9.2.5; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8; ISO/IEC 19776-2, A.2; ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10; 4.4.3, 4.4.8.2; 9.4.2, 10.3.1; 4.4.4; 9.4.2; 9.3.2; 9.2.5, 9.2.6, 4.4.8.2; 9.4.2, 9.4.3, 4.4.3; 9.4.2, 9.4.3",
           "exists": true,
           "extracts": "n/a",
           "field_count": 11,
-          "field_models": {},
+          "field_models": {
+            "load": [
+              "InlineLoad"
+            ],
+            "url": [
+              "InlineLoad"
+            ]
+          },
           "field_scenes": {
             "autoRefresh": [
               "Networking/deferred-refresh-ignores-elapsed-intervals"
@@ -9441,12 +9452,16 @@
             "AUD-NET-1",
             "AUD-NET-2",
             "IMPORT-EXPORT-WIRE",
+            "IMPORT-NESTED-DROPPED",
             "IMPORT-PROTO-ROUTE",
             "INLINE-RUNTIME-LIMIT-THROWS",
+            "INLINE-SAME-URL-RELOAD",
+            "INLINE-USE-LOADED-PER-PLACE",
             "INLINE-VISIBLE",
             "JSON-STATEMENT-PLACEMENT",
             "LOADSENSOR-EMPTY-NESTED-INLINE",
             "LOADSENSOR-INLINE-URL-RELOAD",
+            "LOADSENSOR-REOPEN-WITHOUT-LOAD",
             "META-EXTENDED-ATTRIBUTES-WRITE",
             "NATIVE-AUTHOR-FIELD-OWNERSHIP",
             "NSN-12",
@@ -9519,6 +9534,7 @@
           "findings": [
             "DELTA-PACKED-PAYLOAD",
             "INLINE-RUNTIME-LIMIT-THROWS",
+            "INLINE-SAME-URL-RELOAD",
             "META-EXTENDED-ATTRIBUTES-WRITE",
             "PROTO-EMPTY-OVERRIDE-WRITE",
             "PROTO-INSTANCE-IS-WRITE",
@@ -9548,11 +9564,27 @@
         {
           "behaves": "yes",
           "behavioral": true,
-          "clause": "9.4.3; 9.4.3, 9.4.1; 4.4.2.2, 4.4.8.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8; ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10; 4.4.3, 4.4.8.2",
+          "clause": "9.4.3; 9.4.3, 9.4.1; 4.4.2.2, 4.4.8.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8; ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10; 4.4.3, 4.4.8.2; 9.4.2, 9.4.3, 4.4.3; 9.4.2, 9.4.3",
           "exists": true,
           "extracts": "n/a",
           "field_count": 9,
-          "field_models": {},
+          "field_models": {
+            "children": [
+              "LoadSensorWatch"
+            ],
+            "isActive": [
+              "LoadSensorWatch"
+            ],
+            "isLoaded": [
+              "LoadSensorWatch"
+            ],
+            "loadTime": [
+              "LoadSensorWatch"
+            ],
+            "progress": [
+              "LoadSensorWatch"
+            ]
+          },
           "field_scenes": {
             "enabled": [
               "Networking/load-sensor"
@@ -9585,9 +9617,11 @@
           },
           "findings": [
             "AUD-NET-3",
+            "INLINE-USE-LOADED-PER-PLACE",
             "LOADSENSOR-EMPTY-NESTED-INLINE",
             "LOADSENSOR-FAILED-LOAD-ACTIVE",
             "LOADSENSOR-INLINE-URL-RELOAD",
+            "LOADSENSOR-REOPEN-WITHOUT-LOAD",
             "LOADSENSOR-SAMETICK-ACTIVE",
             "META-EXTENDED-ATTRIBUTES-WRITE",
             "NSN-1",
@@ -25249,6 +25283,59 @@
       "severity": "major",
       "status": "fixed",
       "summary": "The bind rules ran only after the cascade, after LOD, Billboard and the environmental sensors had read the viewer. In the bind tick they saw the new viewpoint's authored pose: a jump FALSE bind flashed there for one tick (ProximitySensor position, enter and exit events), and a LINEAR transition started one tick late, after that flash."
+    },
+    {
+      "clause": "9.2.5, 9.2.6, 4.4.8.2",
+      "component": "Networking",
+      "id": "IMPORT-NESTED-DROPPED",
+      "nodes": [
+        "IMPORT",
+        "EXPORT",
+        "Inline"
+      ],
+      "note": "XmlReader reads ROUTE, IMPORT and EXPORT through one statement reader at scene scope, in node children and in PROTO bodies (an EXPORT in a PROTO body is discarded with a warning); ClassicVrmlReader takes IMPORT and EXPORT in node bodies. Found by the InlineLoad spec model. Tests: core_diagnostics_test.cpp (import_export_nested_inside_nodes, import_export_nested_in_proto_body).",
+      "severity": "major",
+      "status": "fixed",
+      "summary": "An IMPORT or EXPORT among a node's children (XML) or in a node body (ClassicVRML) was not read as a statement: XML kept it as an opaque node and ClassicVRML dropped it, so ROUTEs through the imported name never connected. Both statements may stand wherever a ROUTE may."
+    },
+    {
+      "clause": "9.4.2",
+      "component": "Networking",
+      "id": "INLINE-SAME-URL-RELOAD",
+      "nodes": [
+        "Inline",
+        "InlineGeometry"
+      ],
+      "note": "InlineRuntimeSystem counts url writes per Inline (a node field-write listener) and reloads when the count moved since the load. Found by the InlineLoad spec model. Test: proto_import_runtime_test.cpp.",
+      "severity": "minor",
+      "status": "fixed",
+      "summary": "A url event carrying the value already loaded did nothing. The clause says a url set after the Inline is loaded unloads its contents and loads the scene the url names, so the content is read again and its state starts afresh."
+    },
+    {
+      "clause": "9.4.2, 9.4.3, 4.4.3",
+      "component": "Networking",
+      "id": "INLINE-USE-LOADED-PER-PLACE",
+      "nodes": [
+        "Inline",
+        "LoadSensor"
+      ],
+      "note": "expandInlines loads each Inline once and splices the same Group into every place it stands; InlineRuntimeSystem records every place and restores the Inline in each on unload. The extractor does not walk a LoadSensor's children (\u00a79.4.3: it watches them). Found by the LoadSensorWatch spec model. Tests: inline_sharing_test.cpp, tests/scenes/Networking/reload-restarts-monitoring.",
+      "severity": "major",
+      "status": "fixed",
+      "summary": "An Inline USEd in several places (two Transforms, or the scene and a LoadSensor's children) was loaded once per place, each place getting its own copy of the content. On a reload only the last copy was replaced, so only one of the LoadSensors watching the Inline reported the new load, an unloaded Inline still counted as loaded for the others, and the extractor drew the copy under a LoadSensor, the old content after a reload."
+    },
+    {
+      "clause": "9.4.2, 9.4.3",
+      "component": "Networking",
+      "id": "LOADSENSOR-REOPEN-WITHOUT-LOAD",
+      "nodes": [
+        "LoadSensor",
+        "Inline"
+      ],
+      "note": "LoadSensorSystem restarts a child for a url change only while load is TRUE and reopens the sensor only when load goes TRUE; the Inline an unload puts back in the watch set waits as not started. Found by the LoadSensorWatch spec model. Test: inline_sharing_test.cpp.",
+      "severity": "minor",
+      "status": "fixed",
+      "summary": "A url set on an Inline whose load is FALSE, or the Inline unloading, reopened the LoadSensors watching it: with another child failed, they sent isActive TRUE and isLoaded FALSE again although nothing began to load."
     }
   ],
   "meta": {
@@ -25506,10 +25593,10 @@
     ]
   },
   "summary": {
-    "closed_count": 542,
+    "closed_count": 546,
     "component_count": 37,
     "deferred_count": 0,
-    "finding_count": 544,
+    "finding_count": 548,
     "inert_behavioral_nodes": [],
     "open_by_severity": {
       "major": 1,

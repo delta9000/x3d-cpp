@@ -74,6 +74,11 @@ versioning is [SemVer](https://semver.org) with the 0.x caveats in
   still flow under a child that is not chosen (§10.4.3); and where a Billboard
   turns a box beside its origin for each kind of `axisOfRotation`, before and
   after the viewer moves (§23.4.1).
+- **Inline and LoadSensor spec models.** `tests/spec_models/networking.py`
+  routes through a node an Inline's file EXPORTs and the main scene IMPORTs,
+  under `load` and `url` changes, and checks what three LoadSensors on two
+  Inlines report as files load, fail, reload and unload (§9.2.5, §9.4.2,
+  §9.4.3). A model can now give files its scene loads from beside it.
 - **Spec models for the NURBS interpolators.** `tests/spec_models/nurbs.py`
   models NurbsPositionInterpolator, NurbsOrientationInterpolator and
   NurbsSurfaceInterpolator from §27.2.3, §27.4.5, §27.4.7 and §27.4.9:
@@ -1031,6 +1036,18 @@ versioning is [SemVer](https://semver.org) with the 0.x caveats in
   sensors, so in the bind tick they saw the new viewpoint's authored pose: a
   `jump` FALSE bind flashed there for one tick, and a LINEAR transition started
   a tick late. The rules now also run ahead of those nodes.
+- **IMPORT and EXPORT inside a node (§9.2.5, §9.2.6).** Both statements may
+  stand wherever a ROUTE may, but among a node's XML children or in a
+  ClassicVRML node body they were not read, so ROUTEs through the imported
+  name never connected.
+- **An Inline reloads for a url event with the loaded value (§9.4.2).** Such
+  an event did nothing; the content is now read again.
+- **A USEd Inline loads once (§9.4.2, §9.4.3).** An Inline in several places,
+  such as the scene and a LoadSensor's `children`, was loaded once per place.
+  A reload replaced only one copy, so only one LoadSensor watching it reported
+  the new load. Every place now holds the same content.
+- **LoadSensor reopens only for a load (§9.4.3).** A url set on an Inline whose
+  `load` is FALSE, or the Inline unloading, made its LoadSensors report again.
 - **Events initialize() sends come before the first tick (§29.2.3).** They
   were delivered in the first tick's cascade, so an event of that tick to a
   field `initialize()` had also written was dropped as a second event in one

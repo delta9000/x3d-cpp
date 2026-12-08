@@ -168,8 +168,8 @@ loader's Inline callback must handle its cycle exception themselves.
   ancestry take precedence over the fallback for those nodes; replacing the
   fallback does not replace retained callbacks. Nodes without retained state
   use the supplied fallback. `InlineRuntimeSystem` attempts a deferred URL
-  once per value; `load=FALSE` unloads an expanded subtree and a changed `url`
-  replaces it.
+  once per value; `load=FALSE` unloads an expanded subtree, and an event to
+  `url`, the value already loaded included, replaces it (§9.4.2).
 
 ### Pending content
 
@@ -217,7 +217,7 @@ request from them. See [session options](../runtime-session.md#sessionoptions).
     - Wrap the child's `rootNodes` in a synthetic `Group` via `X3DNodeFactory::create("Group")`.
     - Call `hoistChildRoutes`: resolve the child's `routes` against the child's own `defs`, append concrete endpoints to `scene.resolvedInlineRoutes`. Also hoist any already-resolved `resolvedProtoRoutes` and `resolvedInlineRoutes` from nested expansions.
     - Record `scene.expandedInlines[group.get()] = inl` for writer round-trip.
-    - Replace the Inline node in its parent slot (`replaceInParent`), or in `scene.rootNodes` for root-level Inlines.
+    - Replace the Inline node in every place it stands (`replaceInParent` per parent, `scene.rootNodes` for a root). An Inline USEd in several places (two Transforms, a LoadSensor's `children`) loads once, and each place holds the same Group; `InlineRuntimeSystem` records every place and puts the Inline back in each on unload.
 3. `load=FALSE` Inlines stay in place. With an injected resolver, `InlineRuntimeSystem` runs this same expansion pass after a later `load=TRUE` event, enrolls the new subtree with live systems, and connects child and IMPORT routes. On unload it removes routes, queued events, aliases and per-node system state, and drops the unloaded nodes from the scene's PROTO maps and weak-keyed per-node maps (`nodeBaseUrls`, `deferredInlineResolvers`, `unitFieldSources`), before restoring the original Inline; reload cycles do not grow them. The extractor diffs a fresh topology snapshot on load, unload and replacement, reporting removed and added RenderItems.
 4. Child DEFs are never merged into `scene.defs`, enforcing ISO §9.4.2 DEF isolation.
 

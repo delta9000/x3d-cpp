@@ -417,8 +417,18 @@ std::shared_ptr<X3DNode> ClassicVrmlReader::parseUnknownNode(
            true);
       break;
     }
+    // ROUTE, IMPORT and EXPORT may stand wherever a field may (§4.4.8.2,
+    // §9.2.5, §9.2.6); they belong to the enclosing scene or PROTO body.
     if (t.isWord("ROUTE")) {
       parseRoute(tok, scene);
+      continue;
+    }
+    if (t.isWord("IMPORT")) {
+      parseImport(tok, scene);
+      continue;
+    }
+    if (t.isWord("EXPORT")) {
+      parseExport(tok, scene);
       continue;
     }
     // Author field declarations live in the author-field store, as on Script.
@@ -570,9 +580,18 @@ void ClassicVrmlReader::parseNodeBody(
       return;
     }
 
-    // ROUTE / PROTO inside a node body (proto-local; tolerated anywhere).
+    // ROUTE, IMPORT, EXPORT and PROTO inside a node body (§4.4.8.2, §9.2.5,
+    // §9.2.6): they belong to the enclosing scene or PROTO body.
     if (t.isWord("ROUTE")) {
       parseRoute(tok, scene);
+      continue;
+    }
+    if (t.isWord("IMPORT")) {
+      parseImport(tok, scene);
+      continue;
+    }
+    if (t.isWord("EXPORT")) {
+      parseExport(tok, scene);
       continue;
     }
     if (t.isWord("PROTO")) {

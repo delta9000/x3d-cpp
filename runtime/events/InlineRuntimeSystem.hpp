@@ -36,14 +36,23 @@ public:
       X3DNode *parent = nullptr;
       auto owned = findGroup(group, parent);
       if (owned && original)
-        loaded_[original.get()] = {original, owned, parent, inline_detail::readUrl(*original), 0,
-                                   smoothOf(*original)};
+        loaded_[original.get()] = {original, owned, placesOf(group),
+                                   inline_detail::readUrl(*original), 0, smoothOf(*original), 0};
     }
   }
 
-  void attach(X3DNode *node, X3DExecutionContext &) override {
-    if (inline_detail::isInlineLike(node) && seen_.insert(node).second)
+  ~InlineRuntimeSystem() override { retireCallbacksBeforeDestruction(); }
+
+  void attach(X3DNode *node, X3DExecutionContext &ctx) override {
+    if (inline_detail::isInlineLike(node) && seen_.insert(node).second) {
       inlines_.push_back(node);
+      // §9.4.2: a url set while loaded replaces the content, even when the
+      // value is the one already loaded, so count every write.
+      ctx.addNodeFieldWriteListener(
+          node, ctx.guardCallback(*this, [this, node](const FieldAddress &a) {
+            if (a.field == "url") ++urlWrites_[node];
+          }));
+    }
     if (auto *lod = dynamic_cast<x3d::nodes::GeoLOD *>(node);
         lod && (!lod->getRootUrl().empty() || !lod->getChild1Url().empty() ||
                 !lod->getChild2Url().empty() || !lod->getChild3Url().empty() ||
@@ -56,6 +65,7 @@ public:
     if (!seen_.erase(node)) return;
     inlines_.erase(std::remove(inlines_.begin(), inlines_.end(), node), inlines_.end());
     attempted_.erase(node);
+    urlWrites_.erase(node);
     scene_.pendingInlines.erase(node);
   }
 
@@ -75,7 +85,8 @@ public:
       auto it = loaded_.find(n);
       if (it != loaded_.end() &&
           (!inline_detail::readLoad(*n) || it->second.url != inline_detail::readUrl(*n) ||
-           it->second.generation != generation(n) || it->second.smooth != smoothOf(*n)))
+           it->second.urlWrites != urlWrites(n) || it->second.generation != generation(n) ||
+           it->second.smooth != smoothOf(*n)))
         unload(n, ctx);
     }
 
@@ -132,17 +143,23 @@ public:
     ctx.refreshSceneTopology(scene_);
     ctx.markSceneTopologyChanged();
     for (const Splice &s : splices) {
+      // One Group per load, spliced into every place the Inline stands.
       auto original = scene_.expandedInlines.at(s.group.get());
-      loaded_[original.get()] = {original, s.group, s.parent, inline_detail::readUrl(*original),
-                                generation(original.get()), smoothOf(*original)};
-      ctx.attachNewSubtree(s.group.get());
+      Loaded &entry = loaded_[original.get()];
+      if (entry.group != s.group) {
+        entry = {original, s.group, {}, inline_detail::readUrl(*original),
+                 generation(original.get()), smoothOf(*original), urlWrites(original.get())};
+        ctx.attachNewSubtree(s.group.get());
+      }
+      entry.parents.push_back(s.parent);
     }
     for (const auto &[group, original] : scene_.expandedInlines) {
       if (!original || seen_.count(original.get())) continue;
       X3DNode *parent = nullptr;
       if (auto owned = findGroup(group, parent)) {
-        loaded_[original.get()] = {original, owned, parent, inline_detail::readUrl(*original),
-                                   generation(original.get()), smoothOf(*original)};
+        loaded_[original.get()] = {original, owned, placesOf(group),
+                                   inline_detail::readUrl(*original), generation(original.get()),
+                                   smoothOf(*original), urlWrites(original.get())};
         attach(original.get(), ctx);
       }
     }
@@ -204,7 +221,9 @@ private:
     for (const auto &peer : tile.scene->protoPeerNodes) collect(peer.get());
     std::vector<X3DNode *> nested;
     for (const auto &[n, entry] : loaded_)
-      if (entry.parent && nodes.count(entry.parent)) nested.push_back(n);
+      if (std::any_of(entry.parents.begin(), entry.parents.end(),
+                      [&](const X3DNode *p) { return p && nodes.count(p); }))
+        nested.push_back(n);
     for (auto *n : nested) unload(n, ctx);
     nodes.clear();
     collect(tile.group.get());
@@ -335,17 +354,44 @@ private:
 
   struct Loaded {
     std::shared_ptr<X3DNode> original, group;
-    X3DNode *parent;
+    std::vector<X3DNode *> parents; // each place the Group stands; null = scene root
     MFString url;
     std::uint64_t generation = 0; // UrlRefreshSystem::generation at load
     bool smooth = true;           // InlineGeometry.smooth at load (§9.4.3)
+    std::uint64_t urlWrites = 0;  // urlWrites() at load
   };
+
+  std::uint64_t urlWrites(const X3DNode *n) const {
+    auto it = urlWrites_.find(const_cast<X3DNode *>(n));
+    return it == urlWrites_.end() ? 0 : it->second;
+  }
 
   // InlineGeometry.smooth is inputOutput (§9.4.3): a changed value reloads the
   // geometry so applyInlineGeometryFields sets its normals again.
   static bool smoothOf(const X3DNode &n) {
     const auto *ig = dynamic_cast<const x3d::nodes::InlineGeometry *>(&n);
     return ig ? static_cast<bool>(ig->getSmooth()) : true;
+  }
+
+  // Every place `target` stands, once per occurrence: its parents, null for a
+  // scene root. A USEd Inline's Group stands in each place the Inline did.
+  std::vector<X3DNode *> placesOf(const X3DNode *target) const {
+    std::vector<X3DNode *> places;
+    std::unordered_set<const X3DNode *> seen;
+    std::function<void(const std::shared_ptr<X3DNode> &)> walk =
+        [&](const std::shared_ptr<X3DNode> &n) {
+          if (!n || n.get() == target || !seen.insert(n.get()).second) return;
+          forEachChildNode(*n, [&](const FieldInfo &, const std::shared_ptr<X3DNode> &c) {
+            if (c.get() == target) places.push_back(n.get());
+            else walk(c);
+          });
+        };
+    for (const auto *roots : {&scene_.rootNodes, &scene_.protoPeerNodes})
+      for (const auto &root : *roots) {
+        if (root.get() == target) places.push_back(nullptr);
+        else walk(root);
+      }
+    return places;
   }
 
   std::shared_ptr<X3DNode> findGroup(X3DNode *target, X3DNode *&parent) const {
@@ -440,10 +486,12 @@ private:
       if (nodes.count(p->first)) p = scene_.expandedSources.erase(p); else ++p;
     scene_.expandedInlineScenes.erase(inlineNode);
     scene_.expandedInlines.erase(old.group.get());
-    if (old.parent) inline_detail::replaceInParent(*old.parent, old.group.get(), old.original);
-    else for (auto *roots : {&scene_.rootNodes, &scene_.protoPeerNodes})
-      for (auto &root : *roots)
-        if (root.get() == old.group.get()) root = old.original;
+    for (X3DNode *parent : old.parents) {
+      if (parent) inline_detail::replaceInParent(*parent, old.group.get(), old.original);
+      else for (auto *roots : {&scene_.rootNodes, &scene_.protoPeerNodes})
+        for (auto &root : *roots)
+          if (root.get() == old.group.get()) root = old.original;
+    }
     loaded_.erase(it);
     attempted_.erase(inlineNode);
     scene_.resolveRoutes();
@@ -458,6 +506,7 @@ private:
   std::vector<X3DNode *> inlines_;
   std::unordered_set<X3DNode *> seen_;
   std::unordered_map<X3DNode *, MFString> attempted_;
+  std::unordered_map<X3DNode *, std::uint64_t> urlWrites_; // url events received
   std::uint64_t lastPoll_ = ~std::uint64_t{0}; // tick of the last pending poll
   std::unordered_map<X3DNode *, Loaded> loaded_;
   std::unordered_map<X3DNode *, GeoLodState> geoLods_;

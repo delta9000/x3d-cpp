@@ -263,7 +263,10 @@ inline void LoadSensorSystem::update(double now, X3DExecutionContext &ctx) {
         }
         // A newly watched child that still needs loading reopens a terminal
         // sensor (membership growth is a watched-child reset) and restarts the window.
-        if (cs.status != ChildStatus::Ready) {
+        // An Inline put back by an unload (load FALSE) loads nothing (§9.4.2), so
+        // it reopens nothing.
+        const bool idle = !pre && uo && !anchor && !uo->getLoad();
+        if (cs.status != ChildStatus::Ready && !idle) {
           st.terminal = false;
           restartTimeout = true;
         } else if (pre && st.everEvaluated) {
@@ -277,18 +280,24 @@ inline void LoadSensorSystem::update(double now, X3DExecutionContext &ctx) {
         // poll-and-diff on the inputOutput url/load fields.
         MFString curUrl = uo->getUrl();
         const bool curLoad = anchor ? true : uo->getLoad();
+        // §9.4.2: a url set while load is FALSE loads nothing, and load going
+        // FALSE unloads; neither begins a load, so neither reopens the sensor.
         if (curUrl != cs.lastUrl) {
-          setChildStatus(cs, c, ls, ChildStatus::Loading);
           cs.candidate = 0;
           cs.lastUrl = curUrl;
-          restartTimeout = true;
-          st.terminal = false;
+          if (curLoad) {
+            setChildStatus(cs, c, ls, ChildStatus::Loading);
+            restartTimeout = true;
+            st.terminal = false;
+          } else {
+            setChildStatus(cs, c, ls, ChildStatus::NotStarted);
+          }
         }
-        if (curLoad != cs.lastLoad) { // either direction restarts the child
+        if (curLoad != cs.lastLoad) {
           setChildStatus(cs, c, ls, ChildStatus::NotStarted);
           cs.candidate = 0;
           cs.lastLoad = curLoad;
-          st.terminal = false;
+          if (curLoad) st.terminal = false;
         }
         if (plan.vacuousReady)
           setChildStatus(cs, c, ls, ChildStatus::Ready);
