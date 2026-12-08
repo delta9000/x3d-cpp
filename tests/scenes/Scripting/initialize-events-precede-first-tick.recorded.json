@@ -1,0 +1,7 @@
+{
+  "routes": {"bound": 0, "rejected": 0},
+  "ticks": [
+    {"t": 0.0, "changes": [["Key.integerKey", "3"], ["Key.triggerValue", "3"]], "delta": [0, 0, 0, 0, 0, 0]}
+  ],
+  "feeds": []
+}

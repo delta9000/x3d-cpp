@@ -22,8 +22,8 @@ expect:
     equals: "7 0 0"
     why: "§29.4.1: the directOutput write in the go() handler sets translation to the value of the event in the same timestamp"
   - field: Mover.translation
-    changes: 2
-    why: "§29.2.3, §29.2.6; ISO/IEC 19777-1 §4.3.5.2.2: initialize()'s direct event is sent when it completes and is delivered in the first cascade, at time 0; the go() write at 0.3 is the only later change"
+    changes: 1
+    why: "§29.2.3, §29.2.6; ISO/IEC 19777-1 §4.3.5.2.2: initialize()'s direct event is sent when it completes, with a timestamp less than any other event of the Script, so it is delivered before the first tick; the go() write at 0.3 is the only change during the run"
   - event: Direct.go
     count: 1
     why: "§29.4.1: inputOnly field go receives exactly the one event sent"

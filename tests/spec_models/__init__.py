@@ -7,6 +7,7 @@ from __future__ import annotations
 
 from . import (
     binding,
+    cascade,
     envsensors,
     event_utilities,
     interpolation,
@@ -16,13 +17,15 @@ from . import (
     physics,
     pointing,
     rendering,
+    scripting,
     time,
 )
 from .framework import Model
 from .geometry import MeshModel
 from .pixels import PixelModel
 
-MODULES = [interpolation, event_utilities, time, pointing, nurbs, keys, envsensors, binding, physics]
+MODULES = [interpolation, event_utilities, time, pointing, nurbs, keys, envsensors, binding, cascade,
+           scripting, physics]
 PIXEL_MODULES = [lighting]
 GEOMETRY_MODULES = [rendering]
 

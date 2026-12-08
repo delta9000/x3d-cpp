@@ -22,7 +22,7 @@ IntegerTrigger converts set\_boolean true input events to an integer value (for 
 | Support | ✓ No open finding |
 | Extraction | Not a geometry node |
 | Behaviour | ✓ Wired, covered by scenes, no open finding |
-| Scenes | 2, touching 3 of 4 fields |
+| Scenes | 3, touching 3 of 4 fields |
 
 ## Fields
 
@@ -30,10 +30,10 @@ In scenes counts the scenes that read or send the field. Notes name the errata a
 
 | Field | Type | Access | Default | Range | Since | In scenes | Notes |
 |---|---|---|---|---|---|---|---|
-| `integerKey` | SFInt32 | inputOutput | `-1` |  | 3.0 | 1 |  |
+| `integerKey` | SFInt32 | inputOutput | `-1` |  | 3.0 | 2 |  |
 | `metadata` | SFNode | inputOutput | `NULL` |  | 3.0 | — |  |
 | `set_boolean` | SFBool | inputOnly |  |  | 3.0 | 2 |  |
-| `triggerValue` | SFInt32 | outputOnly |  |  | 3.0 | 2 |  |
+| `triggerValue` | SFInt32 | outputOnly |  |  | 3.0 | 3 |  |
 
 ## Findings
 
@@ -57,3 +57,4 @@ No open or deferred findings.
 
 - [`EventUtilities/integer-sequencer`](https://github.com/delta9000/x3d-cpp/blob/main/tests/scenes/EventUtilities/integer-sequencer.yaml)
 - [`EventUtilities/trigger-selects-which-child`](https://github.com/delta9000/x3d-cpp/blob/main/tests/scenes/EventUtilities/trigger-selects-which-child.yaml)
+- [`Scripting/initialize-events-precede-first-tick`](https://github.com/delta9000/x3d-cpp/blob/main/tests/scenes/Scripting/initialize-events-precede-first-tick.yaml)
