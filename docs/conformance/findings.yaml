@@ -5385,3 +5385,71 @@
     and getComponent. ScriptSystem::setDocument supplies the document. Both engines and the Java
     host share runtime/SceneInfo.hpp. Tests: browser_services_test.cpp routes, profile, components
     and metadata; x3drc_script_host_test.
+- id: BIND-NAVINFO-AT-READ
+  nodes: [Viewpoint, OrthoViewpoint, GeoViewpoint, NavigationInfo]
+  component: Navigation
+  clause: "23.3.1; 7.2.2"
+  severity: major
+  status: fixed
+  fields: [Viewpoint.navigationInfo]
+  summary: "The first viewpoint's navigationInfo was bound in the first tick's post-cascade hook, after that tick's events, not during the read: a set_bind to another NavigationInfo in the first timestamp was undone, and the first tick sent isBound events no input caused."
+  note: >-
+    BindingSystem::bindDefaults binds each layer's first viewpoint and then its dedicated
+    NavigationInfo, after the layer's first NavigationInfo. Found by the ViewpointBinding spec
+    model. Tests: viewpoint_navigation_info_binds_during_read; scene
+    Navigation/viewpoint-navigation-binds-at-read.
+- id: BIND-NAVINFO-EVERY-TRANSITION
+  nodes: [Viewpoint, OrthoViewpoint, GeoViewpoint, NavigationInfo]
+  component: Navigation
+  clause: "23.3.1; 4.4.8.3"
+  severity: minor
+  status: fixed
+  fields: [Viewpoint.navigationInfo]
+  summary: "A viewpoint's navigationInfo got set_bind only when the bound viewpoint of the navigation layer differed after a cascade, so a viewpoint bound and unbound within one timestamp passed neither event, and viewpoints of other layers passed none."
+  note: >-
+    BindingSystem posts set_bind to the dedicated NavigationInfo from each viewpoint stack
+    transition (bind, pop, unbind, push-down, deletion), in the same timestamp. Found by the
+    ViewpointBinding spec model. Tests:
+    viewpoint_bound_and_unbound_in_one_timestamp_unbinds_its_navigation_info; scene
+    Navigation/viewpoint-bound-and-unbound-in-one-timestamp.
+- id: BIND-TIME-EVERY-TRANSITION
+  interfaces: [X3DBindableNode]
+  nodes: [Viewpoint, OrthoViewpoint, GeoViewpoint, NavigationInfo, Background, TextureBackground, Fog]
+  clause: "23.3.1; 7.2.2"
+  severity: low
+  status: closed
+  kind: interpretation
+  fields: [Viewpoint.bindTime]
+  summary: "Every bindable node sends bindTime with each isBound event, including when it is pushed down from the top, and sends none when it leaves the stack from below the top."
+  note: >-
+    23.3.1 says an X3DViewpointNode sends bindTime when it is bound or unbound; the clauses of
+    Background, Fog and NavigationInfo do not describe the field. The runtime reads bound as the
+    top of the stack (7.2.2: isBound events mark becoming or ceasing to be the active node), so a
+    pushed-down node is unbound and one removed from below the top was not bound, and applies the
+    same rule to every bindable node. The binding spec models state these as readings.
+- id: BIND-BACKGROUND-SHARED-STACK
+  interfaces: [X3DBackgroundNode]
+  nodes: [Background, TextureBackground]
+  clause: "24.2.1; 7.2.2"
+  severity: low
+  status: closed
+  kind: interpretation
+  summary: "Background and TextureBackground bind on one Background stack."
+  note: >-
+    24.2.1 describes one Background stack whose top X3DBackgroundNode is active; 7.2.2 lists
+    Background and TextureBackground among the types that each have a stack. The runtime follows
+    24.2.1, as 23.3.1 does for the X3DViewpointNode types. The BackgroundBinding spec model states
+    this as a reading.
+- id: BIND-NAVINFO-PUSHED-DOWN
+  nodes: [Viewpoint, OrthoViewpoint, GeoViewpoint, NavigationInfo]
+  component: Navigation
+  clause: "23.3.1"
+  severity: low
+  status: closed
+  kind: interpretation
+  fields: [Viewpoint.navigationInfo]
+  summary: "A viewpoint pushed down from the top by another viewpoint is unbound, so its navigationInfo receives set_bind FALSE."
+  note: >-
+    23.3.1 sends set_bind FALSE to the navigationInfo when its viewpoint is unbound, and does not
+    say whether a viewpoint pushed down the stack counts. The runtime counts it, as bindTime and
+    isBound do. The ViewpointBinding spec model states this as a reading.

@@ -44,6 +44,7 @@ per-corner values a host receives for one geometry node.
 | `tests/spec_models/rendering.py` | Clause 11 triangle set models |
 | `tests/spec_models/keys.py` | Clause 21 models |
 | `tests/spec_models/envsensors.py` | Clause 22 models |
+| `tests/spec_models/binding.py` | Binding stack models, §7.2.2 |
 | `tests/spec_models/physics.py` | Clause 37 models: RigidBody motion and the six joints, with the clock plans they share |
 | `scripts/spec_oracle.py` | The commands below |
 | `tests/test_spec_models.py`, `tests/test_spec_geometry.py` | Checks of the models and the comparison that need no build |
@@ -84,7 +85,8 @@ and the totals count it. With `--requires` such a model fails the run.
   button, key and viewer lines of `tools/scene_run.cpp`) made with
   `act(tick, text)`. `{name}` in an action stands for the instance's DEF name.
 - A model with `solo = True` acts on the whole scene, so each of its cases runs
-  in a scene of its own, named `<Model>-<seed>-<i>`.
+  in a scene of its own, named `<Model>-<seed>-<i>`. Up to eight of those
+  runner processes run at once.
 - The clock is one of nine pairs of frame rate and start time. Start times
   include 0, 86400, 1e9 and 1.5e9, so a model sees both a scene-relative and a
   wall-clock time base. A run has 40 ticks. A model can set its own clocks
@@ -247,6 +249,7 @@ Transform of their own.
 | `envsensors.py` | VisibilitySensor in a Transform of its own, seen from a few metres by a viewer looking at it or away | §22.4.3 |
 | `nurbs.py` | NurbsPositionInterpolator, NurbsOrientationInterpolator, NurbsSurfaceInterpolator | §27.2.3, §27.3.2, §27.4.5, §27.4.7, §27.4.9 |
 | `rendering.py` | TriangleSet, IndexedTriangleSet, TriangleFanSet, TriangleStripSet, IndexedTriangleFanSet, IndexedTriangleStripSet | §11.2.3, §11.3.2, §11.4.7 to §11.4.9, §11.4.13 to §11.4.15, §13.3.6 |
+| `binding.py` | Viewpoint, OrthoViewpoint, GeoViewpoint and a viewpoint's `navigationInfo`; NavigationInfo; Background and TextureBackground; Fog: `set_bind`, `isBound`, `bindTime` | §7.2.2, §23.3.1, §24.2.1 |
 | `physics.py` | RigidBody (one body in its own collection: gravity, forces, torques, damping, fixed and enabled at run time, velocity and pose writes) | §37.2.2.1, §37.4.10, §37.4.11 |
 | `physics.py` | BallJoint, SingleAxisHingeJoint, SliderJoint, DoubleAxisHingeJoint, UniversalJoint, MotorJoint, between a fixed body 1 and a free body 2 with no gravity; hinge and slider stops, motors, `forceOutput` | §37.2.4, §37.2.5.1, §37.3.3, §37.4.1, §37.4.6 to §37.4.9, §37.4.12 to §37.4.14 |
 
@@ -293,6 +296,9 @@ Transform of their own.
 | NurbsOrientationInterpolator | `tangent` | The rotation turns +Z onto the unit tangent; the roll about it is not compared (finding `NURBS-ORIENT-AXIS`) |
 | Triangle sets | `smooth-normal` | "The average of the normals" of the triangles sharing a vertex is the normalized mean of their unit normals, or the area- or angle-weighted mean |
 | Triangle sets | `default-texcoord` | Texture coordinates default as §13.3.6 gives for IndexedFaceSet, over the bounding box of the coordinates the triangles use or of all of them |
+| Binding stacks | `bind-time-pushed`, `no-bind-time`, `bind-time-other` | A node pushed down from the top is unbound and sends `bindTime`; one removed from below the top sends none; Background, Fog and NavigationInfo send `bindTime` as viewpoints do (finding `BIND-TIME-EVERY-TRANSITION`) |
+| BackgroundBinding | `shared-stack` | Background and TextureBackground share one stack (finding `BIND-BACKGROUND-SHARED-STACK`) |
+| ViewpointBinding | `vp-nav-pushed` | A viewpoint pushed down passes `set_bind` FALSE to its `navigationInfo` (finding `BIND-NAVINFO-PUSHED-DOWN`) |
 | RigidBody | `derived-inertia` | An inertia left at the identity default turns the body as its massDensityModel would (finding `CONF-RBP-IDENTITY-INERTIA`) |
 | RigidBody | `velocity` | A `linearVelocity` given with no forces is where the motion starts; gravity still changes it |
 | RigidBody | `damp` | With `autoDamp` TRUE a force of -linearDampingFactor v and a torque of -angularDampingFactor w act on the body |
@@ -329,6 +335,7 @@ Transform of their own.
 | RigidBody | Time: each frame's interval or whole fixed steps that trail it (finding `CONF-RBP-STEP-CLOCK`); the velocity a fixed body reports; collisions, collidables and more than one body |
 | Joints | Outputs in the first frame and in the frames around a stop's impact; which outputs come when `forceOutput` changes; how a body leaves a stop under `constantForceMix` above 0 (40% of cases set it to 0); motor outputs of a joint at rest; gravity, contacts, joint `stop*Bounce` |
 | Triangle sets | Counts below 3, more vertices than the coordinates hold, indices out of range; fewer colours, normals or texture coordinates than coordinates; an authored normal facing against the triangle's front side; normals from a Normal node with `normalPerVertex` FALSE; attributes of a degenerate triangle and generated normals at a vertex one shares; which of two triangles with the same corners carries which attributes |
+| Binding stacks | Two inputs in one tick whose orders give different events; whether a node removed from the scene graph, which the host still references, stays in its stack; `bindTime` at load; layers, Inline and PROTO candidates for the first bind |
 
 ## Limits
 

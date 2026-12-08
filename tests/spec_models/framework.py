@@ -15,9 +15,11 @@ from __future__ import annotations
 import collections
 import json
 import math
+import os
 import random
 import subprocess
 import tempfile
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -684,11 +686,14 @@ def run_scenes(runner: str, clock: Clock, cases: list[tuple[str, Model, list[Sen
         result = run_runner(runner, scene, scenario_text(clock, cases), workdir, stem)
         check_backends(model_cls, result)
         return [result] * len(cases)
-    results = []
-    for i, (n, m, s) in enumerate(cases):
-        results.append(run_runner(runner, scene_text([(n, m)]), scenario_text(clock, [(n, m, s)]),
-                                  workdir, f"{stem}-{i}"))
-        check_backends(model_cls, results[-1])
+    # One runner process per case; they are independent, so run them side by side.
+    with ThreadPoolExecutor(max_workers=min(8, os.cpu_count() or 1)) as pool:
+        results = list(pool.map(
+            lambda job: run_runner(runner, scene_text([(job[1][0], job[1][1])]),
+                                   scenario_text(clock, [job[1]]), workdir, f"{stem}-{job[0]}"),
+            enumerate(cases)))
+    for result in results:
+        check_backends(model_cls, result)
     return results
 
 

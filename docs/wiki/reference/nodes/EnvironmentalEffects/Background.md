@@ -50,7 +50,7 @@ In scenes counts the scenes that read or send the field. Notes name the errata a
 
 No open or deferred findings.
 
-??? note "Fixed and closed findings (9)"
+??? note "Fixed and closed findings (11)"
 
     - **BIND-06** [major/closed] (7.2.2): Deleted bound node doesn't behave as set\_bind FALSE (raw ptrs, no removeNode/detach).
     - **PROTO-EMPTY-OVERRIDE-WRITE** [major/fixed] (ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10): JSON and Classic writers retain explicit NULL and empty MFNode prototype overrides.
@@ -61,6 +61,8 @@ No open or deferred findings.
     - **AUD-BG-1** [minor/closed] (24.2.1): Decreasing skyAngle/groundAngle values are accepted silently.
     - **GLTF-BACKGROUND** [minor/fixed] (24.2.1; 24.4.1; 24.4.5): GLB scene extras carry the bound background's orientation, gradients, transparency, clear colour and panorama images.
     - **META-EXTENDED-ATTRIBUTES-WRITE** [minor/fixed] (ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2): JSON writer retains dir, lang, scheme, and http-equiv metadata attributes.
+    - **BIND-BACKGROUND-SHARED-STACK** [low/closed · interpretation] (24.2.1; 7.2.2): Background and TextureBackground bind on one Background stack.
+    - **BIND-TIME-EVERY-TRANSITION** [low/closed · interpretation] (23.3.1; 7.2.2): Every bindable node sends bindTime with each isBound event, including when it is pushed down from the top, and sends none when it leaves the stack from below the top.
 
 ## Scenes
 

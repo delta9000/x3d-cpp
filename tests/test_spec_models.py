@@ -11,7 +11,15 @@ import pytest
 
 from scripts import scene_suite as suite
 from tests import spec_models
-from tests.spec_models import envsensors, event_utilities, interpolation, keys, nurbs, pointing
+from tests.spec_models import (
+    binding,
+    envsensors,
+    event_utilities,
+    interpolation,
+    keys,
+    nurbs,
+    pointing,
+)
 from tests.spec_models import framework as fw
 from tests.spec_models import time as time_models
 from tests.spec_models import x3dmath as xm
@@ -185,6 +193,7 @@ def test_a_solo_model_runs_each_case_in_its_own_scene(monkeypatch, tmp_path) -> 
     clock, models = fw.build_cases(Alone, 5, 3)
     cases = [(f"N{i}", m, m.sends) for i, m in enumerate(models)]
     assert len(fw.run_scenes("bin", clock, cases, Alone, tmp_path, "Alone-5")) == 3
+    runs.sort()     # solo cases run side by side, in any order
     assert [stem for stem, _, _ in runs] == ["Alone-5-0", "Alone-5-1", "Alone-5-2"]
     for i, (_, scene, scenario) in enumerate(runs):
         assert scene.count('DEF="') == 1 and f'DEF="N{i}"' in scene
@@ -751,6 +760,46 @@ def test_a_visibility_sensor_sees_ahead_and_not_behind_22_4_3() -> None:
     assert model.seen((0.0, 0.0, 0.0), (0.0, 1.0, 0.0, math.pi / 6), *box) is None
     # A box with no volume has no effect on the view.
     assert model.seen((0.0, 0.0, 0.0), ahead, (0.0, 0.0, -5.0), (1.0, 0.0, 1.0)) is False
+
+
+def test_binding_stack_7_2_2() -> None:
+    bind = binding.apply_bind
+    start = (("viewpoint", ("A", "B")),)              # B on top
+    # TRUE to a node below the top moves it up and pushes the top down.
+    state, changes, rule = bind(start, "A", "viewpoint", True)
+    assert (state, rule) == ((("viewpoint", ("B", "A")),), "bind")
+    assert [(n, b) for n, b, _, _ in changes] == [("B", False), ("A", True)]
+    assert bind(start, "B", "viewpoint", True)[1:] == ([], "bind-top")
+    # FALSE to the top pops it; the next node becomes bound.
+    state, changes, rule = bind(start, "B", "viewpoint", False)
+    assert (state, rule) == ((("viewpoint", ("A",)),), "unbind")
+    assert [(n, b) for n, b, _, _ in changes] == [("B", False), ("A", True)]
+    # FALSE below the top removes silently; FALSE to a node not in it is ignored.
+    assert bind(start, "A", "viewpoint", False) == ((("viewpoint", ("B",)),), [], "remove")
+    assert bind(start, "C", "viewpoint", False)[1:] == ([], "ignore")
+    # Popping the last node leaves the stack empty and binds nothing.
+    assert bind((("fog", ("F",)),), "F", "fog", False)[0] == (("fog", ()),)
+
+
+def test_viewpoint_navigation_info_follows_its_viewpoint_23_3_1() -> None:
+    m = instance(binding.ViewpointBinding)
+    m.order = ["N0", "N1", "B0", "B1", "B2", "B3", "X0"]
+    m.links = {"B1": "N1"}
+    # Read: B0 and N0 are first; B0 names no NavigationInfo.
+    sends = [fw.Send(2, "B1.set_bind", "SFBool", True),     # N1 follows B1 up
+             fw.Send(5, "B0.set_bind", "SFBool", True),     # B1 pushed down: N1 leaves
+             fw.Send(8, "N0.set_bind", "SFBool", False)]    # N0 popped: stack empty
+    p = m.predict(sends)
+    assert p.initial["B0.isBound"][0] == fw.exact(True)
+    assert p.initial["N0.isBound"][0] == fw.exact(True)
+    got = {(k, o.field): (o.want.values, o.rule) for k, outs in p.events.items() for o in outs
+           if o.presence == fw.MUST and o.field.endswith("isBound")}
+    assert got[(2, "N0.isBound")] == ((False,), "push-down")
+    assert got[(2, "N1.isBound")] == ((True,), "bind")
+    assert got[(5, "N1.isBound")] == ((False,), "unbind")
+    assert got[(5, "N0.isBound")] == ((True,), "pop")
+    assert got[(8, "N0.isBound")] == ((False,), "unbind")
+    assert (8, "N1.isBound") not in got
 
 
 def test_a_model_skips_a_runner_built_without_its_backend() -> None:

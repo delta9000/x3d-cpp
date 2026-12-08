@@ -16,7 +16,7 @@ Levels 1, 2, 3 · profiles: Interchange, CADInterchange, Interactive, Immersive,
 | [Billboard](Billboard.md) | 2 | ✓ | — | — | 2 | 1/9 | — |
 | [Collision](Collision.md) | 2 | ✓ | — | ✓ | 1 | 1/13 | — |
 | [LOD](LOD.md) | 2 | ✓ | — | — | 2 | 1/12 | — |
-| [NavigationInfo](NavigationInfo.md) | 1 | ✓ | — | ✓ | 4 | 5/12 | — |
+| [NavigationInfo](NavigationInfo.md) | 1 | ✓ | — | ✓ | 6 | 5/12 | — |
 | [OrthoViewpoint](OrthoViewpoint.md) | 3 | ✓ | — | ✓ | 1 | 2/15 | — |
-| [Viewpoint](Viewpoint.md) | 1 | ✓ | — | ✓ | 9 | 9/15 | — |
+| [Viewpoint](Viewpoint.md) | 1 | ✓ | — | ✓ | 11 | 9/15 | — |
 | [ViewpointGroup](ViewpointGroup.md) | 3 | ✓ | — | — | 1 | 1/7 | — |
