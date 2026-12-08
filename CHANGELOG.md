@@ -18,7 +18,8 @@ versioning is [SemVer](https://semver.org) with the 0.x caveats in
   many the clause leaves open. A difference is shrunk to the fewest inputs,
   and a self-check falsifies every rule to show the comparison can fail
   (`mise run models`, CTest `x3d_spec_models` and
-  `x3d_spec_models_selfcheck`, ADR-0110).
+  `x3d_spec_models_selfcheck`, ADR-0110). Models also drive pointer, button,
+  key and viewer input, each such case in a scene of its own.
 - **C shader programs and the remaining material and mesh data.**
   `x3d_session_item_shader` copies a placement's §31 program: stages with
   their resolved sources, author fields as GLSL uniform values (SFImage as
