@@ -11,7 +11,7 @@ import pytest
 
 from scripts import scene_suite as suite
 from tests import spec_models
-from tests.spec_models import event_utilities, interpolation, nurbs, pointing
+from tests.spec_models import event_utilities, interpolation, keys, nurbs, pointing
 from tests.spec_models import framework as fw
 from tests.spec_models import time as time_models
 from tests.spec_models import x3dmath as xm
@@ -575,3 +575,52 @@ def test_requires_selects_the_models_that_need_a_backend(monkeypatch) -> None:
     behaviour, _, geometry = oracle.families(oracle_args())
     assert geometry, "without --requires the geometry models run with the runner"
     assert len(behaviour) == len(MODELS), "without --requires every model is selected"
+# ------------------------------------------------------------ key devices
+
+
+def outs_at(p: fw.Prediction, tick: int, field: str) -> list[tuple]:
+    return [(o.want.values, o.rule, o.presence) for o in p.events.get(tick, []) if o.field == field]
+
+
+def test_a_string_is_the_runner_s_text() -> None:
+    assert fw.decode("SFString", "a界") == "a界"
+    assert fw.decode("SFString", "") == ""
+    assert fw.encode("SFString", "x y") == "x y"
+    assert fw.same("SFString", "ab", "ab", 2e-5, 1.0)
+    assert not fw.same("SFString", "ab", "a", 2e-5, 1.0)
+
+
+def test_a_string_sensor_builds_deletes_and_terminates_21_4_2() -> None:
+    model = instance(keys.StringSensor)
+    model.enabled0 = {"": True, "Peer": False, "Keys": False}
+    model.deletion0 = {"": True, "Peer": True}
+    sends = [fw.act(1, "key-char a down"), fw.act(2, "key-char a up"),
+             fw.act(3, "key-char \u754c down"), fw.act(4, "key-delete"), fw.act(5, "key-enter")]
+    p = model.predict(sends)
+    assert outs_at(p, 1, "enteredText") == [(("a",), "entered", fw.MUST)]
+    assert outs_at(p, 1, "isActive") == [((True,), "begin", fw.MUST)]
+    assert outs_at(p, 2, "enteredText") == [((), "release-silent", fw.NEVER)]
+    assert outs_at(p, 3, "enteredText") == [(("a\u754c",), "entered", fw.MUST)]
+    assert outs_at(p, 3, "isActive") == [((), "mid-string", fw.NEVER)]
+    # Deletion takes the whole UTF-8 character.
+    assert outs_at(p, 4, "enteredText") == [(("a",), "delete", fw.MUST)]
+    assert outs_at(p, 5, "finalText") == [(("a",), "final", fw.MUST)]
+    assert outs_at(p, 5, "enteredText") == [((), "final-reset", fw.NEVER)]
+    assert outs_at(p, 5, "isActive") == [((False,), "terminate", fw.MUST)]
+    # The disabled Peer hears none of it.
+    assert outs_at(p, 1, "Peer.enteredText") == [((), "disabled", fw.NEVER)]
+
+
+def test_enabling_a_key_sensor_hands_the_keyboard_over_21_2() -> None:
+    model = instance(keys.KeySensor)
+    model.enabled0 = {"": True, "Peer": False, "Text": False}
+    model.deletion0 = {"Text": True}
+    p = model.predict([fw.Send(1, "Peer.set_enabled", "SFBool", True),
+                       fw.act(2, "key-action 13 down"), fw.act(3, "key-action 13 up")])
+    assert outs_at(p, 1, "enabled") == [((False,), "exclusive", fw.MUST)]
+    assert outs_at(p, 1, "Peer.enabled") == [((True,), "echo", fw.MUST)]
+    assert outs_at(p, 1, "Peer.isActive") == [((True,), "enable-active", fw.MUST)]
+    assert outs_at(p, 2, "actionKeyPress") == [((), "disabled", fw.NEVER)]
+    assert outs_at(p, 2, "Peer.actionKeyPress") == [((13,), "action-press", fw.MUST)]
+    assert outs_at(p, 3, "Peer.actionKeyRelease") == [((13,), "action-release", fw.MUST)]
+    assert outs_at(p, 3, "Peer.isActive") == [((False,), "release-inactive", fw.MUST)]

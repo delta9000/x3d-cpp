@@ -42,6 +42,7 @@ per-corner values a host receives for one geometry node.
 | `tests/spec_models/nurbs.py` | Clause 27 interpolator models, with the knot and basis arithmetic they share |
 | `tests/spec_models/geometry.py` | Mesh predictions, the mesh comparison and its self-check |
 | `tests/spec_models/rendering.py` | Clause 11 triangle set models |
+| `tests/spec_models/keys.py` | Clause 21 models |
 | `scripts/spec_oracle.py` | The commands below |
 | `tests/test_spec_models.py`, `tests/test_spec_geometry.py` | Checks of the models and the comparison that need no build |
 | `tests/test_spec_pixel_models.py` | The same for pixel models, with clause values worked out by hand |
@@ -116,7 +117,7 @@ harness's own `silent` rule). Stored and initial values are compared when the
 model predicts them.
 
 Values compare within a relative tolerance of 2e-5 unless the model states
-another. Times compare within 8 ulp. Rotations compare as rotation matrices,
+another. Times compare within 8 ulp. Strings compare exactly. Rotations compare as rotation matrices,
 since axis-angle is not unique.
 
 ## What a run reports
@@ -236,6 +237,7 @@ Transform of their own.
 | `time.py` | TimeSensor | §8.2.4, §8.4.1 |
 | `pointing.py` | TouchSensor, beside a Box in nested Transforms, with an unsensed Box that can block the bearing | §20.2, §20.4.4, §13.3.1 |
 | `pointing.py` | PlaneSensor, CylinderSensor, SphereSensor, in the same scenes | §20.2.2, §20.4.1, §20.4.2, §20.4.3 |
+| `keys.py` | KeySensor, StringSensor, each beside a disabled sensor of each type, so enabling hands the keyboard over | §21.2, §21.4.1, §21.4.2 |
 | `nurbs.py` | NurbsPositionInterpolator, NurbsOrientationInterpolator, NurbsSurfaceInterpolator | §27.2.3, §27.3.2, §27.4.5, §27.4.7, §27.4.9 |
 | `rendering.py` | TriangleSet, IndexedTriangleSet, TriangleFanSet, TriangleStripSet, IndexedTriangleFanSet, IndexedTriangleStripSet | §11.2.3, §11.3.2, §11.4.7 to §11.4.9, §11.4.13 to §11.4.15, §13.3.6 |
 
@@ -258,6 +260,11 @@ Transform of their own.
 | CylinderSensor | `disk-plane` | The disk lies through the press point (finding `CS-DISK-PLANE`) |
 | CylinderSensor | `cylinder-axis` | The cylinder's axis is the local sensor Y axis, not the parent's |
 | CylinderSensor | `offset-angle` | `offset` holds the last angle, or the same angle a full turn away when it is past a half turn |
+| Key device sensors | `enable-active` | Enabling a disabled sensor sends `isActive` TRUE (finding `KEYSENSOR-ENABLE-ACTIVATES`) |
+| Key device sensors | `disable-active` | Disabling a sensor whose `isActive` is TRUE sends `isActive` FALSE |
+| Key device sensors | `load-inactive` | A sensor enabled in the file starts inactive and silent |
+| KeySensor | `each-key` | With another key held, each press still sends `isActive` TRUE and each release FALSE |
+| KeySensor | `modifier-active` | Shift, control and alt count as keys for `isActive` |
 | NURBS interpolators | `weights` | `controlPoint` holds homogeneous coordinates, the weight times the point (finding `NRB-4`) |
 | NURBS interpolators | `default-knots` | A missing or wrong-length knot vector is the clamped uniform vector on [0,1] or the unclamped one i/(n+order-1) (finding `NURBS-DEFAULT-KNOTS`) |
 | NURBS interpolators | `clamp` | A fraction outside the knot domain evaluates at the nearer end (finding `NURBS-FRACTION-OUTSIDE-DOMAIN`) |
@@ -281,6 +288,9 @@ Transform of their own.
 | Drag sensors | `trackPoint_changed` and the value at the press; a bearing that leaves the virtual geometry, grazes a sphere or cylinder within 5% of its radius, or lies within about 11 degrees of the tracking plane; whether `set_enabled` FALSE applies `autoOffset` |
 | CylinderSensor | A press bearing within 0.02 rad of `diskAngle`; a press point or disk intersection within 0.05 of the axis; a press on the far side of its cylinder; a drag carried within 0.3 rad of a half turn |
 | SphereSensor | A press point within 0.05 of the centre or on the far side of its sphere; a turn of more than about 162 degrees from the press point |
+| Key device sensors | Enabling an enabled sensor; two inputs in one tick; several sensors enabled in the file; key auto-repeat |
+| KeySensor | The release of a key pressed while the sensor was disabled; what the string terminator and deletion keys send |
+| StringSensor | `isActive` for a terminator with no string begun, or for a character while `isActive` is already TRUE or after deletion emptied the string; deleting from an empty string; a string after its sensor was disabled, until a terminator |
 | NURBS interpolators | Whether an order above 4 is refused; an order below 2, fewer control points than the order, a full-length knot vector that decreases or repeats a knot too often, more weights than control points; a `controlPoint` change at run time; a fraction in the same tick as a field change |
 | NurbsOrientationInterpolator | A fraction on a knot where the curve is only C0, or where the derivative vanishes; the roll about the tangent |
 | NurbsSurfaceInterpolator | `normal_changed` on a C0 knot line or where dS/du x dS/dv vanishes; `uDimension` x `vDimension` other than the number of control points |

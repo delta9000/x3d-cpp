@@ -39,6 +39,8 @@ def sf_of(ftype: str) -> str:
 
 def encode(ftype: str, value) -> str:
     """A value in XML attribute syntax."""
+    if ftype == "SFString":
+        return str(value)
     if ftype.startswith("MF"):
         return " ".join(encode(sf_of(ftype), v) for v in value)
     if ftype == "SFBool":
@@ -54,6 +56,8 @@ def encode(ftype: str, value) -> str:
 
 def decode(ftype: str, text: str):
     """Read the runner's text for a field back into a value."""
+    if ftype == "SFString":
+        return text                     # the runner writes a string as it is
     sf = sf_of(ftype)
     tokens = text.replace(",", " ").split()
     if sf == "SFBool":
@@ -87,7 +91,7 @@ def same(ftype: str, actual, expected, tol: float, scale: float) -> bool:
     if ftype.startswith("MF"):
         return len(actual) == len(expected) and all(
             same(sf_of(ftype), a, e, tol, scale) for a, e in zip(actual, expected))
-    if ftype in ("SFBool", "SFInt32"):
+    if ftype in ("SFBool", "SFInt32", "SFString"):
         return actual == expected
     if ftype in DOUBLES:
         # Times are exact in both; allow rounding in one arithmetic step.
@@ -454,6 +458,8 @@ def compare(model: Model, prediction: Prediction, seen: Observed, ticks: int
 
 
 def _zero(sf: str):
+    if sf == "SFString":
+        return ""
     if sf == "SFBool":
         return False
     if sf == "SFInt32":
@@ -471,6 +477,8 @@ def _perturbed(ftype: str, value, want: Want):
         return [_perturbed(sf, value[0], want), *value[1:]]
     if ftype == "SFBool":
         return not value
+    if ftype == "SFString":
+        return value + "?"
     if ftype == "SFInt32":
         return value + 1
     if ftype in DOUBLES:

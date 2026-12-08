@@ -24,7 +24,9 @@ versioning is [SemVer](https://semver.org) with the 0.x caveats in
   texture coordinate for rays through nested Transforms and past a blocking
   Box. The PlaneSensor, CylinderSensor and SphereSensor models check the
   tracking surfaces, clamps, `axisRotation`, disk and cylinder modes and
-  `autoOffset` over random drags.
+  `autoOffset` over random drags. The KeySensor and StringSensor models
+  check keys, modifiers, strings, deletion, termination and the keyboard
+  hand-off between three key device sensors.
 - **Spec models for the NURBS interpolators.** `tests/spec_models/nurbs.py`
   models NurbsPositionInterpolator, NurbsOrientationInterpolator and
   NurbsSurfaceInterpolator from §27.2.3, §27.4.5, §27.4.7 and §27.4.9:
