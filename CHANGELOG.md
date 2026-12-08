@@ -22,7 +22,9 @@ versioning is [SemVer](https://semver.org) with the 0.x caveats in
   key and viewer input, each such case in a scene of its own. The TouchSensor
   model checks hover, activation, touchTime and hit point, normal and Box
   texture coordinate for rays through nested Transforms and past a blocking
-  Box.
+  Box. The PlaneSensor, CylinderSensor and SphereSensor models check the
+  tracking surfaces, clamps, `axisRotation`, disk and cylinder modes and
+  `autoOffset` over random drags.
 - **C shader programs and the remaining material and mesh data.**
   `x3d_session_item_shader` copies a placement's §31 program: stages with
   their resolved sources, author fields as GLSL uniform values (SFImage as
@@ -700,6 +702,16 @@ versioning is [SemVer](https://semver.org) with the 0.x caveats in
 
 ### Changed
 
+- **Rotated drag sensors report in their own frame, and a disk drag starts at
+  the press point (§20.4.1, §20.4.2).** A PlaneSensor or CylinderSensor with
+  an `axisRotation` now sends `trackPoint_changed`, `translation_changed`,
+  `rotation_changed` and `offset` in the sensor's own coordinate system, so
+  they route straight into a Transform beside it; `axisRotation` turns only
+  the tracking surface and the clamp (finding CS-AXIS-FRAME). CylinderSensor
+  disk mode tracks the plane through the press point instead of the Y=0
+  plane, where a small move near a knob's centre could turn it by tens of
+  degrees (CS-DISK-PLANE, reversing DS-1). `planeDrag` and `cylinderDrag`
+  take the parent frame and the `axisRotation` separately.
 - **Disabling an active environmental sensor sends exitTime.** A
   ProximitySensor, VisibilitySensor or TransformSensor that receives
   `enabled` FALSE while active now sends `exitTime` with its `isActive` FALSE,

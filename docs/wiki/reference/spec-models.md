@@ -129,6 +129,7 @@ and the self-check reports it.
 | `event_utilities.py` | BooleanFilter, BooleanToggle, BooleanTrigger, IntegerTrigger, TimeTrigger, BooleanSequencer, IntegerSequencer | §30.2.4, §30.3.1, §30.4 |
 | `time.py` | TimeSensor | §8.2.4, §8.4.1 |
 | `pointing.py` | TouchSensor, beside a Box in nested Transforms, with an unsensed Box that can block the bearing | §20.2, §20.4.4, §13.3.1 |
+| `pointing.py` | PlaneSensor, CylinderSensor, SphereSensor, in the same scenes | §20.2.2, §20.4.1, §20.4.2, §20.4.3 |
 
 ### Readings
 
@@ -143,6 +144,12 @@ and the self-check reports it.
 | TimeSensor | `elapsed` | `elapsedTime` counts from `startTime` or from the tick that first reached it |
 | Pointing sensors | `hover-held` | While the button is held after a press that activated no sensor, an enabled sensor still sends `isOver` and hit events (finding `PDS-HOVER-WHILE-HELD`) |
 | Pointing sensors | `pointer-first` | A move and a button change in one tick act in that order (finding `PDS-MOVE-BEFORE-BUTTON`) |
+| Drag sensors | `over` | `isOver` follows the bearing as the TouchSensor clause defines it |
+| Drag sensors | `unmoved-release` | A release after no movement leaves `offset` as it was or sets it to the value a movement back to the press point would send |
+| PlaneSensor, CylinderSensor | `axis-frame` | With an `axisRotation`, the outputs and `offset` are in the sensor's own coordinate system (finding `CS-AXIS-FRAME`) |
+| CylinderSensor | `disk-plane` | The disk lies through the press point (finding `CS-DISK-PLANE`) |
+| CylinderSensor | `cylinder-axis` | The cylinder's axis is the local sensor Y axis, not the parent's |
+| CylinderSensor | `offset-angle` | `offset` holds the last angle, or the same angle a full turn away when it is past a half turn |
 
 ### Not modelled
 
@@ -157,6 +164,9 @@ and the self-check reports it.
 | TimeSensor | `pauseTime` and `resumeTime`; `cycleInterval` changed while active; a `startTime` whose run is over when it is set; two inputs in one tick; the X3D 4.1 cycle outputs |
 | Pointing sensors | Whether disabling a sensor under the pointer sends `isOver` FALSE; the over state of a sensor enabled under a still pointer until it moves; an event to the sensor in the tick of a pointer change; rays within 0.2% of a box edge; two presses or releases in one tick; geometry other than Box; DEF/USE and tied sensors (in the scene suite) |
 | TouchSensor | What disabling an active TouchSensor sends |
+| Drag sensors | `trackPoint_changed` and the value at the press; a bearing that leaves the virtual geometry, grazes a sphere or cylinder within 5% of its radius, or lies within about 11 degrees of the tracking plane; whether `set_enabled` FALSE applies `autoOffset` |
+| CylinderSensor | A press bearing within 0.02 rad of `diskAngle`; a press point or disk intersection within 0.05 of the axis; a press on the far side of its cylinder; a drag carried within 0.3 rad of a half turn |
+| SphereSensor | A press point within 0.05 of the centre or on the far side of its sphere; a turn of more than about 162 degrees from the press point |
 
 ## Limits
 

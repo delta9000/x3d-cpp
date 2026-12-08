@@ -134,8 +134,8 @@
   nodes: [CylinderSensor]
   clause: "20.4.1"
   severity: major
-  status: fixed
-  summary: CylinderSensor disk mode tracks the Y=0 plane, not the activation-hit Y.
+  status: closed
+  summary: CylinderSensor disk mode tracked the Y=0 plane, not the activation-hit Y; reversed by CS-DISK-PLANE.
 - id: DS-2
   nodes: [PlaneSensor, CylinderSensor, SphereSensor]
   clause: "20.4.x"
@@ -2670,6 +2670,40 @@
   note: >-
     A host calls setPointer before setPointerButton for one position (system-pointing.md), and the
     queued button change carries that ray. Spec model rule pointer-first.
+- id: CS-AXIS-FRAME
+  nodes: [PlaneSensor, CylinderSensor]
+  component: PointingDeviceSensor
+  clause: "20.4.1; 20.4.2"
+  severity: major
+  status: fixed
+  kind: interpretation
+  fields: [PlaneSensor.trackPoint_changed, PlaneSensor.translation_changed, PlaneSensor.offset, CylinderSensor.trackPoint_changed, CylinderSensor.rotation_changed]
+  summary: "A PlaneSensor or CylinderSensor with an axisRotation sends trackPoint_changed, translation_changed, rotation_changed and offset in the sensor node's own coordinate system; axisRotation turns only the tracking surface and the clamp."
+  note: >-
+    The clauses define the tracking plane or cylinder, the sign and the minPosition/maxPosition
+    clamp in the local sensor coordinate system (the local system turned by axisRotation) and do not
+    name the system the outputs are in. In the sensor's own system they route straight into a
+    Transform beside the sensor, a slider or wheel on any axis; in the turned system the ROUTE moved
+    the Transform along the wrong axis. offset shares the system of the value it stores. Previously
+    the runtime sent turned-system values. Spec model rule axis-frame; scenes
+    PointingDeviceSensor/rotated-plane-sensor-follows-its-axis and
+    rotated-cylinder-sensor-turns-about-its-axis.
+- id: CS-DISK-PLANE
+  nodes: [CylinderSensor]
+  component: PointingDeviceSensor
+  clause: "20.4.1"
+  severity: major
+  status: fixed
+  kind: interpretation
+  fields: [CylinderSensor.trackPoint_changed, CylinderSensor.rotation_changed]
+  summary: "CylinderSensor disk mode tracks the plane normal to the sensor axis through the press point, not the Y=0 plane."
+  note: >-
+    20.4.1 puts the disk both in the Y=0 plane of the local sensor coordinate system and through the
+    initial intersection point, which agree only for a press at Y=0. On the Y=0 plane a press on a
+    knob's top with a slanted bearing met the plane near the axis, so a 0.001 move turned the knob
+    72 degrees. The plane through the press point starts the drag where the pointer is, as the
+    PlaneSensor tracking plane does. Reverses DS-1. Spec model rule disk-plane; scene
+    PointingDeviceSensor/disk-drag-starts-at-the-press-point.
 - id: AUD-KDS-1
   nodes: [StringSensor]
   component: KeyDeviceSensor

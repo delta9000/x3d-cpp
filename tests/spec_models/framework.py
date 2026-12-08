@@ -496,10 +496,10 @@ def break_rule(model: Model, p: Prediction, rule: str) -> int:
                 p.initial[name] = (broken, r)
                 changed += 1
     for outs in p.events.values():
-        if any(o.presence == OPEN for o in outs):
-            continue
+        # An open field is not compared in its tick; the tick's other fields are.
+        opened = {o.field for o in outs if o.presence == OPEN}
         for i, o in enumerate(outs):
-            if o.rule != rule and rule not in o.also:
+            if o.field in opened or (o.rule != rule and rule not in o.also):
                 continue
             if o.presence == NEVER and o.rule == rule:
                 # Demand an event the rule forbids.
