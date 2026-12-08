@@ -669,6 +669,12 @@ typedef struct x3d_item_info {
 } x3d_item_info;
 X3D_C_API x3d_status x3d_session_item_info(const x3d_session *session, uint32_t id,
                                           x3d_item_info *out);
+/* The rectangle that clips the item's LayoutLayer content (§36.4.3) as left,
+ * right, bottom, top fractions of the surface; 0 1 0 1 outside a LayoutLayer
+ * with a Layout. A scissor only: project the item into x3d_item_info.viewport
+ * and draw where both overlap. A change arrives as a replaced baseline. */
+X3D_C_API x3d_status x3d_session_item_clip(const x3d_session *session, uint32_t id,
+                                          float out[4]);
 
 typedef struct x3d_local_fog_data {
   float color[3];

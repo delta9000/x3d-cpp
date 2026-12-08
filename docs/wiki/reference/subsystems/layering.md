@@ -53,7 +53,7 @@ The CPU rasterizer and OpenGL PoC consume the same layer descriptors.
 | Surface size | Both hosts call `setSurface` before extraction. Layout frames use the pixel dimensions of their composed viewport. The PoC updates the surface on resize and uses the window content scale for point units. |
 | `LayerDesc.viewport` | `viewportRegion(fractions, W, H)` floors the edges in framebuffer pixels. Empty regions produce no output. Each pass sets its viewport and scissor, then clears depth inside that rectangle. |
 | `LayerDesc.background` | A bound Background paints the viewport even in a geometry-free layer. An absent Background preserves the accumulated color. |
-| `RenderItem.layer`, `RenderItem.viewport` | Draw the live placements of the layer in that slot. Slots sharing a Layer through USE draw the same placements. Each item uses its composed region for clipping, remapping, and projection aspect. |
+| `RenderItem.layer`, `RenderItem.viewport`, `RenderItem.clip` | Draw the live placements of the layer in that slot. Slots sharing a Layer through USE draw the same placements. Each item uses its composed `viewport` region for remapping and projection aspect, and intersects it with `clipRegion(clip, W, H)` (`LayoutLayer` rectangle clipping, §36.4.3) for scissoring. |
 | `LayerDesc.camera` | Perspective uses the shorter viewport dimension for the authored field of view. Orthographic projection centers the authored rectangle and widens it to fit the viewport aspect. |
 | Clip planes with a `LayerSet` | Positive `nearDistance` and `farDistance` take precedence. A bound NavigationInfo supplies half the avatar radius and a positive `visibilityLimit` as fallbacks. An unspecified far limit accommodates the layer geometry. |
 | Lighting | The examples use the layer's lights, headlight, and fog. Authored lights illuminate the whole layer in these examples. |
@@ -64,7 +64,7 @@ The CPU rasterizer and OpenGL PoC consume the same layer descriptors.
 | File | Role |
 |---|---|
 | `runtime/scene/Layering.hpp` | `LayerIndex` (node to layer), `listed()`, `rendered()`, `pickable()`, `activeLayer()`, `layerOfPath()` |
-| `runtime/extract/RenderItem.hpp` | `ViewportFractions`, `ViewportRegion`, `viewportRegion()`, `LayerDesc`, `cameraRay()` |
+| `runtime/extract/RenderItem.hpp` | `ViewportFractions`, `ViewportRegion`, `viewportRegion()`, `clipRegion()`, `intersect()`, `LayerDesc`, `cameraRay()` |
 | `runtime/extract/SceneExtractor.hpp` | `layers()`, `camera(layer)`, `background(layer)`, `fog(layer)`, `RenderItem.layer` and `RenderItem.viewport`, per-layer lights and view-dependent selection |
 | `runtime/scene/BindingSystem.hpp` | Binding stacks keyed by (layer, category) |
 | `runtime/events/X3DExecutionContext.hpp` | `layerOf()`, `activeLayer()`, `bound*(layer)`, `viewMatrix(layer)`, `pick(ray, layer)`, `pickPointer()` |
@@ -77,6 +77,8 @@ The CPU rasterizer and OpenGL PoC consume the same layer descriptors.
 struct ViewportFractions { float left, right, bottom, top; /* full(), empty(), nested() */ };
 struct ViewportRegion { int x, y, width, height; float aspect; };
 ViewportRegion viewportRegion(const ViewportFractions &, int surfaceWidth, int surfaceHeight);
+ViewportRegion clipRegion(const ViewportFractions &, int surfaceWidth, int surfaceHeight);
+ViewportRegion intersect(const ViewportRegion &, const ViewportRegion &);
 struct LayerDesc { const X3DNode *node; int ordinal; ViewportFractions viewport;
                    bool pickable; bool active; CameraDesc camera;
                    BackgroundDesc background; FogDesc fog;

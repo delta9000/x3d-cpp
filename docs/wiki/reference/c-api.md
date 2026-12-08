@@ -204,6 +204,7 @@ host loads the url after the tick returns.
 | `x3d_session_item_lights` | Writes the indices of the lights that reach a placement into a caller buffer and reports the total. |
 | `x3d_session_environment`, `x3d_environment_view`, `x3d_environment_face`, `x3d_environment_free` | Copy the bound Background (colours, angles, transparency, orientation and panorama faces), Fog, and NavigationInfo headlight, or release the copy. |
 | `x3d_session_item_info` | A placement's kind (mesh, particles, volume, splats), role (visual or collision proxy), layer ordinal, viewport, `castShadow`, far-cull hint, LocalFog index, and up to six world clip planes. |
+| `x3d_session_item_clip` | A placement's LayoutLayer clip rectangle (§36.4.3) as left, right, bottom, top surface fractions (`0 1 0 1` outside a LayoutLayer with a Layout). |
 | `x3d_session_local_fog_count`, `x3d_session_local_fog` | The enabled LocalFogs that `x3d_item_info.local_fog` indexes: colour, type and world visibility range. |
 | `x3d_session_layer_count`, `x3d_session_layer`, `x3d_session_layer_environment` | The layers to draw in LayerSet order: ordinal, viewport, pickable, active, headlight and camera, and each layer's own Background, Fog and headlight. |
 | `x3d_session_projectors`, `x3d_projectors_count`, `x3d_projectors_get`, `x3d_projectors_texture`, `x3d_projectors_for_item`, `x3d_projectors_free` | TextureProjector and TextureProjectorParallel in world space with their view and projection matrices and texture, and the ones that reach a placement. |

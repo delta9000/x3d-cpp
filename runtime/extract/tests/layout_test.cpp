@@ -153,6 +153,75 @@ TEST_CASE("Layout: the surface size and LayoutGroup.viewport set the pixel scale
   CHECK(updated);
 }
 
+TEST_CASE("LayoutLayer: its rectangle clips its content, nested viewports included (36.4.3)") {
+  auto s = session(
+      "<LayerSet order='0 1'><LayoutLayer>"
+      "<Layout DEF='L' align='\"RIGHT\" \"BOTTOM\"' sizeUnits='\"PIXEL\"' size='200 150' "
+      "offsetUnits='\"FRACTION\"' offset='0 0.25'/>" +
+      box("Inside") +
+      "<LayoutGroup><Viewport containerField='viewport' clipBoundary='0 0.5 0 1'/>" +
+      box("Nested") + "</LayoutGroup></LayoutLayer></LayerSet>" + box("Outside"));
+  auto &ctx = s->context();
+  auto &ex = s->extractor();
+  ctx.setSurface({800, 600});
+  // 200 x 150 px against the right edge, lifted a quarter of the height.
+  const ViewportFractions rect{0.75f, 1.0f, 0.25f, 0.5f};
+  // itemOf() takes a fresh snapshot, so keep copies, not item pointers.
+  const RenderItem *found = itemOf(*s, "Inside");
+  REQUIRE(found);
+  const ViewportFractions inside = found->clip;
+  CHECK(found->viewport.full());
+  CHECK(inside.left == doctest::Approx(rect.left));
+  CHECK(inside.right == doctest::Approx(rect.right));
+  CHECK(inside.bottom == doctest::Approx(rect.bottom));
+  CHECK(inside.top == doctest::Approx(rect.top));
+  // A viewport inside the layer remaps the projection, but the layer still clips.
+  found = itemOf(*s, "Nested");
+  REQUIRE(found);
+  const ViewportFractions nestedViewport = found->viewport;
+  CHECK(nestedViewport == ViewportFractions{0, 0.5f, 0, 1});
+  CHECK(found->clip.left == doctest::Approx(rect.left));
+  found = itemOf(*s, "Outside");
+  REQUIRE(found);
+  CHECK(found->clip.full());
+
+  const auto px = clipRegion(inside, 800, 600);
+  CHECK(px == ViewportRegion{600, 150, 200, 150, 200.0f / 150.0f});
+  CHECK(intersect(px, viewportRegion(nestedViewport, 800, 600)).empty());
+
+  SUBCASE("a smaller surface moves a PIXEL rectangle and replaces the baseline") {
+    ctx.setSurface({400, 300});
+    ctx.tick(1);
+    const auto d = ex.delta();
+    CHECK(d.removed.size() == 3);
+    bool found = false;
+    for (RenderItemId id : d.added)
+      if (ex.item(id).path.back()->getDEF() == "Inside") {
+        found = true;
+        CHECK(ex.item(id).clip.left == doctest::Approx(0.5f));
+        CHECK(ex.item(id).clip.top == doctest::Approx(0.75f));
+      }
+    CHECK(found);
+  }
+  SUBCASE("a Layout edit replaces the baseline with the new rectangle") {
+    ctx.postEvent(s->scene().resolve("L").get(), "size", std::any(MFFloat{100, 150}));
+    ctx.tick(1);
+    const auto d = ex.delta();
+    CHECK(d.removed.size() == 3);
+    bool found = false;
+    for (RenderItemId id : d.added)
+      if (ex.item(id).path.back()->getDEF() == "Inside") {
+        found = true;
+        CHECK(ex.item(id).clip.left == doctest::Approx(0.875f));
+      }
+    CHECK(found);
+  }
+  SUBCASE("a delta with nothing changed keeps the baseline") {
+    ctx.tick(1);
+    CHECK(ex.delta().removed.empty());
+  }
+}
+
 TEST_CASE("ScreenGroup keeps one unit per pixel while the camera moves") {
   auto s = session(
       "<Viewpoint DEF='VP' position='0 0 10' fieldOfView='0.7854'/>"

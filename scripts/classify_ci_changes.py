@@ -8,7 +8,7 @@ import re
 import sys
 from collections.abc import Iterable
 
-CLASSES = ("audio", "quickjs", "assets", "fontmetrics", "cpp", "generator", "docs")
+CLASSES = ("audio", "quickjs", "assets", "fontmetrics", "examples", "physics", "cpp", "generator", "docs")
 
 BUILD_SENSITIVE_PATTERNS = (
     r"^CMakeLists\.txt$",
@@ -67,6 +67,23 @@ SEAM_PATTERNS = {
         r"^runtime/io/tests/(?:font_metrics|glyph_atlas)",
         r"^runtime/extract/FontMetrics\.(?:hpp|cpp)$",
         r"^runtime/extract/(?:TextLayout|TextExtract|MeshBuilder|RenderItem)\.(?:hpp|cpp)$",
+    ),
+    "examples": (
+        r"^examples/",
+        r"^runtime/(?:extract|scene|io)/",
+        r"^include/",
+        r"^generated_cpp_bindings/",
+        r"^tests/spec_models/(?:pixels|lighting|texturing|layout)\.py$",
+        r"^scripts/(?:spec_oracle|check_poc_fill_properties|check_screenshot_bg)\.py$",
+        r"^scripts/(?:validate-examples|authoring-footprint)\.sh$",
+        r"^tools/tests/check_scene_nonblank\.py$",
+    ),
+    "physics": (
+        r"^runtime/physics/",
+        r"^tests/scenes/RigidBodyPhysics/",
+        r"^tests/spec_models/physics\.py$",
+        r"^scripts/(?:spec_oracle|scene_suite|scene_relations)\.py$",
+        r"^tools/x3d-cli/(?:fixtures|goldens)/sim-(?:physics|joints|quadcopter|vehicle)",
     ),
 }
 

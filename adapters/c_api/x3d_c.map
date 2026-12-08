@@ -79,6 +79,7 @@ X3D_C_3 {
     x3d_session_generated_cube_maps;
     x3d_session_get_field;
     x3d_session_invalidate_glyphs;
+    x3d_session_item_clip;
     x3d_session_item_count;
     x3d_session_item_deformed_mesh;
     x3d_session_item_info;

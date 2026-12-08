@@ -2208,6 +2208,14 @@ void x3d_environment_free(x3d_environment *environment) { delete environment; }
 static_assert(X3D_MAX_CLIP_PLANES * 4 == sizeof(x3d_item_info::clip_planes) / sizeof(float));
 static_assert(X3D_MAX_CLIP_PLANES == runtime::extract::ClipPlaneList::kMaxClipPlanes);
 
+x3d_status x3d_session_item_clip(const x3d_session *pointer, uint32_t id, float out[4]) {
+  return boundary([&] {
+    require(out, X3D_ERR_ARGUMENT, "clip buffer is null");
+    const auto &item = checkedItem(checkedSession(pointer), id);
+    copyViewport(out, item.clip);
+  });
+}
+
 x3d_status x3d_session_item_info(const x3d_session *pointer, uint32_t id, x3d_item_info *out) {
   return boundary([&] {
     auto &result = output(out);

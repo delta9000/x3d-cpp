@@ -86,6 +86,7 @@ RenderDelta SceneExtractor::snapshot(bool retainPaths) {
   itemStateDeps_.clear();
   scopedStateDeps_.clear();
   viewScopedFrames_.clear();
+  layoutClips_.clear();
   geomOwners_.clear();
   disPduPaths_.clear();
   disPduPathSet_.clear();
@@ -320,6 +321,12 @@ RenderDelta SceneExtractor::deltaWalk() {
   // per-item transform updates cannot publish a changed world-plane equation.
   for (const auto &[path, previous] : viewScopedFrames_)
     if (worldAlongPath(path, localXf).m != previous.m)
+      return replacementSnapshot();
+
+  // A LayoutLayer's clip rectangle follows its Layout fields and, for PIXEL
+  // units, the surface size; RenderItem.clip has no narrow update channel.
+  for (const auto &[path, recorded] : layoutClips_)
+    if (!(layoutLayerClip(*path.back(), recorded.region) == recorded.clip))
       return replacementSnapshot();
 
   // RenderDelta has no per-item castShadow/clip/local-fog-index channel.
@@ -1149,13 +1156,31 @@ void SceneExtractor::assignLayerScope(RenderItem &rec, const PathKey &path) {
       rec.viewport = rec.viewport.nested(viewportFractionsOf(*n));
       itemStateDeps_.insert(n);
     }
-    if (auto vp = geombounds::getNode(*n, "viewport")) {
-      if (!x3d::nodes::X3DInterfaceRegistry::nodeImplements(vp.get(), x3d::nodes::InterfaceId::X3DViewportNode))
-        continue;
+    if (auto vp = geombounds::getNode(*n, "viewport");
+        vp && x3d::nodes::X3DInterfaceRegistry::nodeImplements(
+                  vp.get(), x3d::nodes::InterfaceId::X3DViewportNode)) {
       rec.viewport = rec.viewport.nested(viewportFractionsOf(*vp));
       itemStateDeps_.insert(vp.get());
     }
+    // §36.4.3: a LayoutLayer's content is clipped to its layout rectangle.
+    if (i + 1 < path.size() && n->nodeTypeName() == "LayoutLayer") {
+      rec.clip = layoutLayerClip(*n, rec.viewport);
+      layoutClips_[PathKey(path.begin(), path.begin() + static_cast<std::ptrdiff_t>(i) + 1)] =
+          {rec.viewport, rec.clip};
+    }
   }
+}
+
+ViewportFractions SceneExtractor::layoutLayerClip(const X3DNode &layer,
+                                                  const ViewportFractions &region) const {
+  const auto layout = layout::layoutOf(layer);
+  if (!layout) return {};
+  const auto px = viewportRegion(region, ctx_.surface().width, ctx_.surface().height);
+  const auto rect = layout::outermostRectangle(layout::LayoutParams::of(*layout),
+                                               static_cast<float>(px.width),
+                                               static_cast<float>(px.height));
+  const auto unit = [](float v) { return std::clamp(v, 0.0f, 1.0f); };
+  return region.nested({unit(rect.left), unit(rect.right), unit(rect.bottom), unit(rect.top)});
 }
 
 void SceneExtractor::refreshSelection(RenderDelta &delta) {

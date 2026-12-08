@@ -703,3 +703,53 @@ def test_a_filter_the_scene_does_not_name_is_open_unless_both_agree_18_4_9() -> 
     same = quad(pixels=(GREEN,) * 4, properties=None)
     assert textured(appearance_texture=same).colour(32, 32) == approx((0.0, 1.0, 0.0))
 
+
+def test_layout_units_and_placement_follow_clause_36() -> None:
+    from tests.spec_models import layout as lay
+
+    outer = lay.Layout({"sizeUnits": ("PIXEL", "FRACTION")})
+    inner = lay.Layout({"sizeUnits": ("WORLD",), "offsetUnits": ("WORLD",)})
+    assert lay.units(outer, "offsetUnits", 0, [], None) == "FRACTION", "outermost WORLD -> FRACTION"
+    assert lay.units(inner, "sizeUnits", 0, [outer], None) == "PIXEL", "nearest enclosing PIXEL"
+    assert lay.units(inner, "sizeUnits", 1, [outer], None) == "FRACTION", "nearest enclosing FRACTION"
+    assert lay.units(inner, "offsetUnits", 0, [outer], None) == "FRACTION", "all WORLD -> FRACTION"
+
+    # Outer LayoutLayer: 32 x 16 px aligned LEFT TOP, offset by (+8, -4) px, scaleMode PIXEL.
+    layer_layout = lay.Layout({
+        "size": (32.0, 16.0),
+        "sizeUnits": ("PIXEL",),
+        "align": ("LEFT", "TOP"),
+        "offset": (8.0, -4.0),
+        "offsetUnits": ("PIXEL",),
+        "scaleMode": ("PIXEL",),
+    })
+    f0 = lay.place(layer_layout, lay.IMAGE, [], None)
+    assert (f0.x0, f0.y0, f0.w, f0.h) == pytest.approx((8.0, 44.0, 32.0, 16.0))
+    assert (f0.sx, f0.sy) == pytest.approx((1.0, 1.0))
+
+    # Nested LayoutGroup: 0.5 x 0.25 FRACTION, scaleMode STRETCH on X and FRACTION on Y.
+    group_layout = lay.Layout({
+        "size": (0.5, 0.25),
+        "sizeUnits": ("FRACTION",),
+        "scaleMode": ("STRETCH", "FRACTION"),
+    })
+    f1 = lay.place(group_layout, f0, [layer_layout], None)
+    assert (f1.x0, f1.y0, f1.w, f1.h) == pytest.approx((16.0, 50.0, 16.0, 4.0))
+    assert (f1.sx, f1.sy) == pytest.approx((4.0, 4.0)), "STRETCH copies the other axis's scale"
+
+    # LayoutLayer clips to f0, while LayoutGroup does not clip to f1.
+    # Rectangle2D of size (6, 2) in content units (4 px/unit) spans 24 x 8 px centred on f1 (24, 52):
+    # [12, 36] x [48, 56], which exceeds f1 ([16, 32] x [50, 54]) but stays inside f0 ([8, 40] x [44, 60]).
+    stack = lay.Stack([layer_layout, group_layout], RED, size=(6.0, 2.0))
+    assert stack.covers(14.0, 52.0, None), "outside LayoutGroup rectangle, inside LayoutLayer"
+    assert not stack.covers(14.0, 52.0, "group-unclipped")
+    # If Rectangle2D is widened to (10, 2) -> [4, 44] x [48, 56], f0 clips x=6 while broken='layer-clip' draws it.
+    wide = lay.Stack([layer_layout, group_layout], RED, size=(10.0, 2.0))
+    assert not wide.covers(6.0, 52.0, None)
+    assert wide.covers(6.0, 52.0, "layer-clip")
+    # ScreenGroup overrides scale to 1 px/unit regardless of inner.sx/sy.
+    screen = lay.Stack([layer_layout, group_layout], RED, size=(6.0, 2.0), screen=True)
+    assert screen.covers(26.5, 52.5, None)
+    assert not screen.covers(28.0, 52.5, None)
+
+

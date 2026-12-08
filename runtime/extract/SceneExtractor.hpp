@@ -140,6 +140,12 @@ struct RenderItem {
   // Viewport grouping node or LayoutGroup.viewport on the path (ADR-0035).
   // Full surface when none applies; viewportRegion() maps it to pixels.
   ViewportFractions viewport;
+  // §36.4.3: the rectangle of the LayoutLayer the item belongs to, which clips
+  // the layer's content, in surface fractions. A scissor only: the item is still
+  // projected into `viewport` and drawn where both regions overlap
+  // (clipRegion() maps it to pixels). Full surface outside a LayoutLayer with a
+  // Layout. A change replaces the delta() baseline.
+  ViewportFractions clip;
 
   // X3DShapeNode.castShadow (X3D default TRUE): whether this shape occludes
   // light for shadow generation. The renderer's shadow-visibility query only
@@ -592,6 +598,9 @@ private:
 
   // A Viewport node's clipBoundary as fractions of its enclosing region.
   static ViewportFractions viewportFractionsOf(const X3DNode &viewport);
+  // The surface fractions a LayoutLayer's Layout clips its content to inside
+  // `region` (§36.4.3); the full surface when it has no Layout.
+  ViewportFractions layoutLayerClip(const X3DNode &layer, const ViewportFractions &region) const;
 
   // Layer ordinal and composed viewport of a placement, read from its path:
   // a LayerSet followed by one of its `layers` sets the ordinal; each `viewport`
@@ -1068,6 +1077,12 @@ private:
   // Per-path parent frames of ClipPlanes below Billboards, including disabled
   // planes and scopes without items. Only these paths need a tracked-view check.
   std::unordered_map<PathKey, Mat4, PathKeyHash, PathKeyEqual> viewScopedFrames_;
+  // Each LayoutLayer placement's region and the clip rectangle published for it
+  // (§36.4.3), compared on every delta().
+  struct LayoutClip {
+    ViewportFractions region, clip;
+  };
+  std::unordered_map<PathKey, LayoutClip, PathKeyHash, PathKeyEqual> layoutClips_;
   std::unordered_map<const X3DNode *, std::vector<const X3DNode *>> skinPoseDeps_;
   std::unordered_map<const X3DNode *, std::vector<const X3DNode *>> skinBindingDeps_;
   std::unordered_map<const X3DNode *, std::pair<SFVec3f, SFRotation>> skinBindFrames_;
