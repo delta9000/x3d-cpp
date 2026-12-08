@@ -45,6 +45,7 @@
 #include <cmath>
 #include <optional>
 #include <string>
+#include <tuple>
 #include <vector>
 #include "CoreTypes.hpp"
 
@@ -232,6 +233,7 @@ public:
       const float up = walk ? 0.0f : -panYIn * kPanTravel;
       flyUpdate(ctx, vp, nav, dx, dy, dragging, dt, walk, SFVec3f{right, up, fwd});
       keepContact(ctx, vp, nav);
+      probeContact(ctx, vp, nav, walk);
       finishContacts(now, ctx);
       buttonWasDown_ = ps.buttonDown;
       return;
@@ -762,6 +764,42 @@ private:
     if (h.hit) touch(groups);
   }
 
+  // §23.4.2: a collideTime is due when the avatar already collides as a
+  // Collision is read or inserted, not only when a move runs into geometry. So
+  // when no move touched anything, probe avatarSize[0] around the eye along the
+  // viewpoint frame's axes: on the first tick here, and again whenever the
+  // scene's placements or structure change (so geometry moved into a still
+  // avatar collides too). `WALK` leaves out up and down, which are terrain.
+  void probeContact(X3DExecutionContext &ctx, X3DNode *vp, NavigationInfo *nav, bool walk) {
+    const auto revision = std::make_tuple(vp, ctx.transformRevision(), ctx.sceneTopologyRevision());
+    if (havePlaceRevision_ && revision == placeRevision_) return;
+    placeRevision_ = revision;
+    havePlaceRevision_ = true;
+    if (!touched_.empty()) return;
+    const Frame f = frameOf(ctx, vp);
+    const Avatar a = avatarOf(nav, f.scale, geoAvatarFactor_);
+    if (a.radius <= 0.0f) return;
+    const SFVec3f eye = f.world.transformPoint(effPos(ctx, vp));
+    const Quat qv = quatFromRotation(effOri(ctx, vp));
+    const Mat4 &w = f.world;
+    float nearest = a.radius;
+    for (const SFVec3f &axis : {SFVec3f{1, 0, 0}, SFVec3f{0, 1, 0}, SFVec3f{0, 0, 1}}) {
+      const SFVec3f d = vec3::normalize(w.transformDirection(rotateByQuat(qv, axis)));
+      if (walk && std::fabs(vec3::dot(d, f.up)) > 0.5f) continue;
+      for (const SFVec3f &dir : {d, vec3::scale(d, -1.0f)}) {
+        std::vector<X3DNode *> groups;
+        PickResult h = ctx.collide(Ray{eye, dir}, a.radius, &groups);
+        if (!h.hit) continue;
+        touch(groups);
+        if (h.distance <= nearest) {
+          nearest = h.distance;
+          blockedDir_ = dir;
+          haveBlockedDir_ = true;
+        }
+      }
+    }
+  }
+
   // §23.4.2: isActive `TRUE` + collideTime when a Collision group's collision
   // starts, isActive `FALSE` when it no longer occurs.
   void finishContacts(double now, X3DExecutionContext &ctx) {
@@ -926,6 +964,9 @@ private:
   std::vector<X3DNode *> colliding_;
   SFVec3f blockedDir_{0, 0, -1};
   bool haveBlockedDir_ = false;
+  // The viewpoint and scene revisions probeContact last looked at.
+  std::tuple<X3DNode *, std::uint64_t, std::uint64_t> placeRevision_{};
+  bool havePlaceRevision_ = false;
   double fallSpeed_ = 0.0;
 
   struct LookatState {

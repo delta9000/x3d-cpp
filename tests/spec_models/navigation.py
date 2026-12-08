@@ -301,6 +301,194 @@ class FlyNavigation(Model):
         return p
 
 
+class CollisionEvents(Model):
+    """Collision isActive and collideTime as FLY carries the avatar into a box."""
+
+    node = "Collision"
+    root = "Group"
+    parts = {"N": "NavigationInfo", "T": "Transform", "V": "Viewpoint", "C": "Collision",
+             "D": "Collision"}
+    outputs = {"C.isActive": "SFBool", "C.collideTime": "SFTime",
+               "D.isActive": "SFBool", "D.collideTime": "SFTime"}
+    covers = ("C.enabled", "C.proxy", "N.avatarSize")
+    rules = {
+        "contact": Rule("23.4.2", "When the avatar comes within avatarSize[0] of an enabled "
+                        "Collision's geometry, the Collision sends isActive TRUE and "
+                        "collideTime."),
+        "sampled": Rule("23.4.2", "collideTime is the timestamp of the tick whose move makes "
+                        "contact.", "reading"),
+        "radius": Rule("23.4.4", "avatarSize[0] and speed are scaled by the bound viewpoint's "
+                       "transformation hierarchy; translation and rotation leave them alone."),
+        "nested": Rule("23.4.2", "A Collision inside a Collision that both detect the "
+                       "collision both send collideTime at the same time."),
+        "load": Rule("23.4.2", "A collideTime is sent if the avatar is colliding with the "
+                     "Collision's geometry when the Collision is read."),
+        "load-active": Rule("23.4.2", "A Collision colliding when read also sends isActive "
+                            "TRUE in that timestamp.", "reading"),
+        "disabled": Rule("23.4.2", "enabled FALSE turns collision off for the Collision's "
+                         "subtree, enabled Collision nodes inside it included."),
+        "proxy": Rule("23.4.2", "With a proxy, only the proxy collides, not the children."),
+        "blocked": Rule("23.4.2", "The avatar does not enter geometry, so a Collision behind "
+                        "a box outside any Collision is never reached."),
+        "miss": Rule("23.4.2", "Geometry the avatar never comes within avatarSize[0] of sends "
+                     "nothing."),
+        "pressing": Rule("23.4.2", "While the avatar keeps moving into the geometry it "
+                         "touches, no second isActive TRUE is sent.", "reading"),
+        "resting": Rule("23.4.2", "Whether an avatar resting against geometry still collides "
+                        "is not stated.", "open"),
+    }
+    solo = True
+    navigation = True
+    ticks = 24
+    clocks = [(8, 0.0), (16, 0.0)]
+    HOLD_FROM = 2
+
+    def configure(self, rng: random.Random) -> None:
+        self.variant = rng.choice(["hit", "hit", "nested", "load", "disabled", "nested-off",
+                                   "proxy-hit", "proxy-miss", "blocked", "miss"])
+        self.speed = rng.choice([1.0, 2.0, 4.0])
+        self.radius = rng.choice([0.25, 0.5, 1.0])
+        self.scale = rng.choice([1.0, 1.0, 0.5, 2.0])
+        self.box_scale = rng.choice([1.0, 0.5, 2.0])
+        self.translation = tuple(float(rng.randint(-8, 8)) / 2 for _ in range(3))
+        self.yaw = rng.choice([0.0, 0.75, -2.0, 3.0])
+        self.position = tuple(float(rng.randint(-8, 8)) / 2 for _ in range(3))
+        step = self.speed * self.scale / self.clock.fps
+        r = self.radius * self.scale
+        # The box's half sizes, in world units: tall and wide enough that any
+        # avatar shape meets its front face first.
+        self.half = (rng.choice([2.0, 3.0]) * r + 0.5 * self.scale,
+                     4.0 * self.scale, rng.choice([0.25, 1.0]) * self.scale)
+        # The near face's distance ahead: inside the radius at load, or so the
+        # m-th held step makes contact, at least 0.15 of a step from the edge.
+        if self.variant == "load":
+            self.face = r * rng.uniform(0.2, 0.8)
+        else:
+            m = rng.randint(1, 8)
+            self.face = r + (m - 1 + rng.uniform(0.15, 0.85)) * step
+        self.lateral = 0.0
+        if self.variant == "miss":
+            self.lateral = rng.choice([1.0, -1.0]) * (self.half[0] + r + 0.5 * self.scale
+                                                      + rng.uniform(0.0, 1.0))
+        far = 20.0 * (self.half[0] + r + self.scale)
+        self.far = far
+        if self.variant == "blocked":
+            # A plain box closer than C's, contact one to three steps earlier.
+            self.plain_face = self.face - rng.randint(1, 3) * step
+            if self.plain_face <= r:
+                self.plain_face = self.face - step
+            self.plain_face = max(self.plain_face, r + 0.15 * step)
+        self.release = self.HOLD_FROM + 8 + rng.randint(0, 6)
+        self.sends.append(act(self.HOLD_FROM, "nav-move 1 0 0"))
+        self.sends.append(act(self.release, "nav-move 0 0 0"))
+
+    # ---- the scene, laid out in the path frame: the eye, forward, right, up
+
+    def eye(self):
+        q = xm.quat((0.0, 1.0, 0.0, self.yaw))
+        return xm.add(self.translation, xm.rotate(q, xm.scale(self.position, self.scale)))
+
+    def place(self, forward: float, right: float) -> tuple:
+        """The world point `forward` ahead and `right` to the right of the eye."""
+        q = xm.quat((0.0, 1.0, 0.0, self.yaw))
+        return xm.add(self.eye(), xm.rotate(q, (right, 0.0, -forward)))
+
+    def box(self, face: float, right: float, depth: float | None = None) -> str:
+        """A Transform holding a box whose near face is `face` ahead of the eye."""
+        hx, hy, hz = self.half
+        if depth is not None:
+            hz = depth
+        b = self.box_scale
+        centre = self.place(face + hz, right)
+        size = encode("SFVec3f", (2 * hx / b, 2 * hy / b, 2 * hz / b))
+        return (f'<Transform translation="{encode("SFVec3f", centre)}" '
+                f'rotation="{encode("SFRotation", (0.0, 1.0, 0.0, self.yaw))}" '
+                f'scale="{encode("SFVec3f", (b,) * 3)}"><Shape><Box size="{size}"/></Shape>'
+                f'</Transform>')
+
+    def xml(self, name: str) -> str:
+        v = self.variant
+        aside = self.box(1.0, self.far)
+        on_path = self.box(self.face, self.lateral)
+        c_enabled = "false" if v in ("disabled", "nested-off") else "true"
+        if v in ("nested", "nested-off"):
+            inner = f'<Collision DEF="{name}_D">{on_path}</Collision>'
+            c = f'<Collision DEF="{name}_C" enabled="{c_enabled}">{inner}</Collision>'
+            d = ""
+        elif v == "proxy-hit":
+            c = (f'<Collision DEF="{name}_C">{aside}'
+                 f'<Group containerField="proxy">{on_path}</Group></Collision>')
+            d = f'<Collision DEF="{name}_D">{self.box(1.0, -self.far)}</Collision>'
+        elif v == "proxy-miss":
+            c = (f'<Collision DEF="{name}_C">{on_path}'
+                 f'<Group containerField="proxy">{aside}</Group></Collision>')
+            d = f'<Collision DEF="{name}_D">{self.box(1.0, -self.far)}</Collision>'
+        else:
+            c = f'<Collision DEF="{name}_C" enabled="{c_enabled}">{on_path}</Collision>'
+            d = f'<Collision DEF="{name}_D">{aside}</Collision>'
+        plain = ""
+        if v == "blocked":
+            gap = self.face - self.plain_face
+            plain = self.box(self.plain_face, 0.0, depth=max(gap * 0.4, 1e-3))
+        size = (f'{xm.fmt32(self.radius)} 1.6 0.75')
+        return (f'<Group DEF="{name}"><NavigationInfo DEF="{name}_N" type=\'"FLY"\' '
+                f'speed="{xm.fmt32(self.speed)}" avatarSize="{size}" '
+                f'transitionType=\'"TELEPORT"\'/>'
+                f'<Transform DEF="{name}_T" translation="{encode("SFVec3f", self.translation)}" '
+                f'rotation="{encode("SFRotation", (0.0, 1.0, 0.0, self.yaw))}" '
+                f'scale="{encode("SFVec3f", (self.scale,) * 3)}">'
+                f'<Viewpoint DEF="{name}_V" position="{encode("SFVec3f", self.position)}"/>'
+                f'</Transform>{c}{d}{plain}</Group>')
+
+    def contact_tick(self) -> int:
+        """The tick whose move first brings the avatar within its radius of the
+        box ahead (0 when it starts there): travel and radius both scale with
+        the viewpoint's hierarchy (23.4.4)."""
+        step = self.speed * self.scale / self.clock.fps
+        r = self.radius * self.scale
+        k, gap = 0, self.face
+        while gap >= r:
+            k = self.HOLD_FROM if k == 0 else k + 1
+            gap -= step
+        return k
+
+    def predict(self, sends) -> Prediction:
+        p = Prediction()
+        v = self.variant
+        hits = {"hit": ("C",), "nested": ("C", "D"), "load": ("C",),
+                "proxy-hit": ("C",)}.get(v, ())
+        quiet = {"disabled": "disabled", "nested-off": "disabled", "proxy-miss": "proxy",
+                 "blocked": "blocked", "miss": "miss"}.get(v, "miss")
+        contact = self.contact_tick()
+        for k in range(self.clock.ticks):
+            for part in ("C", "D"):
+                if part not in hits:
+                    p.emit(k, f"{part}.isActive", ANY, quiet if part == "C" else "miss", NEVER)
+                    p.emit(k, f"{part}.collideTime", ANY, quiet if part == "C" else "miss",
+                           NEVER)
+                    continue
+                if k < contact:
+                    p.emit(k, f"{part}.isActive", ANY, "miss", NEVER)
+                    p.emit(k, f"{part}.collideTime", ANY, "miss", NEVER)
+                elif k == contact:
+                    why = "load" if v == "load" else ("nested" if v == "nested" else "contact")
+                    if v != "load":
+                        p.note("radius")
+                    p.emit(k, f"{part}.isActive", exact(True),
+                           "load-active" if v == "load" else "contact")
+                    if v != "load":
+                        p.note("sampled")
+                        p.note("radius")
+                    p.emit(k, f"{part}.collideTime", exact(self.clock.time(k)), why)
+                elif k < self.release:
+                    p.emit(k, f"{part}.isActive", ANY, "pressing", NEVER)
+                    p.emit(k, f"{part}.collideTime", ANY, "resting", OPEN)
+                else:
+                    p.emit(k, f"{part}.isActive", ANY, "resting", OPEN)
+                    p.emit(k, f"{part}.collideTime", ANY, "resting", OPEN)
+        return p
+
+
 def rotation_of(q) -> tuple:
     """An SFRotation for a unit quaternion (w, x, y, z)."""
     w, x, y, z = q
@@ -311,4 +499,4 @@ def rotation_of(q) -> tuple:
     return (x / s, y / s, z / s, 2 * math.acos(w))
 
 
-MODELS = [LodLevels, FlyNavigation]
+MODELS = [LodLevels, FlyNavigation, CollisionEvents]

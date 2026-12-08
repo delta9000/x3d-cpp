@@ -54,7 +54,9 @@ versioning is [SemVer](https://semver.org) with the 0.x caveats in
   `nav-move F R U` and `nav-key N down|up` actions. The FlyNavigation model
   checks travel under a NavigationInfo's type list and speed, scaled by the
   viewpoint's transformation, as a ProximitySensor around the world sees it
-  (§23.4.4).
+  (§23.4.4). The CollisionEvents model flies the avatar into a box and checks
+  Collision `isActive` and `collideTime`, with nested, disabled and proxy
+  Collision nodes and a plain box in the way (§23.4.2).
 - **Spec models for the NURBS interpolators.** `tests/spec_models/nurbs.py`
   models NurbsPositionInterpolator, NurbsOrientationInterpolator and
   NurbsSurfaceInterpolator from §27.2.3, §27.4.5, §27.4.7 and §27.4.9:
@@ -983,6 +985,11 @@ versioning is [SemVer](https://semver.org) with the 0.x caveats in
   that followed another. Navigation now runs ahead of them.
 - **FLY rises along the viewpoint's +Y (§23.3.1).** Up travel followed the
   view's up vector, so a pitched view rose at a slant.
+- **A Collision reports an avatar already colliding when the scene is read
+  (§23.4.2).** Collision was only found along a move, so an avatar within
+  `avatarSize[0]` of a Collision's geometry at load, or geometry moved into a
+  still avatar, sent no `collideTime`. FLY and WALK now probe around the eye
+  on the first tick and whenever placements or the scene structure change.
 - **Events initialize() sends come before the first tick (§29.2.3).** They
   were delivered in the first tick's cascade, so an event of that tick to a
   field `initialize()` had also written was dropped as a second event in one

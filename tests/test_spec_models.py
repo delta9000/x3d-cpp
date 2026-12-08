@@ -921,3 +921,21 @@ def test_fly_travel_and_type_list_23_4_4() -> None:
              if k and o.field == "P.position_changed" and o.presence == fw.MUST}
     # 2 m/s, scaled by 2, for 1/16 s a tick: a quarter metre at ticks 2 and 3.
     assert moves == {2: pytest.approx((0.0, 0.0, 9.75)), 3: pytest.approx((0.0, 0.0, 9.5))}
+
+
+def test_collision_contact_tick_and_scaled_radius_23_4_2() -> None:
+    m = instance(navigation.CollisionEvents)
+    m.variant, m.speed, m.radius, m.scale = "hit", 2.0, 0.5, 2.0
+    m.release = 12
+    # 2 m/s scaled by 2 is a quarter metre a tick at 16 fps; the radius is 1 m.
+    m.face = 1.0 + 2.5 * 0.25
+    p = m.predict(m.sends)
+    times = {k: o.want.values[0] for k, outs in p.events.items() for o in outs
+             if o.field == "C.collideTime" and o.presence == fw.MUST}
+    # Held from tick 2, the face is 1.625 ahead: 1.375 after one step, 1.125
+    # after two, 0.875 after three, so the third step (tick 4) comes within 1.
+    assert times == {4: CLOCK.time(4)}
+    m.variant, m.face = "load", 0.5      # inside the 1 m radius at load
+    p = m.predict(m.sends)
+    assert [k for k, outs in p.events.items() for o in outs
+            if o.field == "C.collideTime" and o.presence == fw.MUST] == [0]

@@ -7621,6 +7621,7 @@
         "COL-1",
         "COL-2",
         "COL-3",
+        "COLLISION-AT-LOAD",
         "CONF-NAV-COLLISION",
         "ENC-VRML97-WRITE",
         "EXTRACT-VISIBILITY-HINT-DELTA",
@@ -7709,6 +7710,7 @@
             "COL-1",
             "COL-2",
             "COL-3",
+            "COLLISION-AT-LOAD",
             "CONF-NAV-COLLISION",
             "ENC-VRML97-WRITE",
             "FEED-RENDER-HINTS",
@@ -22963,6 +22965,18 @@
       "severity": "minor",
       "status": "fixed",
       "summary": "FLY up travel (setMove's third axis) went along the view's up vector, so a pitched view rose at a slant; 23.3.1 makes the up vector +Y of the viewpoint's coordinate system, untouched by its orientation."
+    },
+    {
+      "clause": "23.4.2",
+      "component": "Navigation",
+      "id": "COLLISION-AT-LOAD",
+      "nodes": [
+        "Collision"
+      ],
+      "note": "NavigationSystem::probeContact casts avatarSize[0] around the eye along the viewpoint's axes in FLY and WALK on the first tick and whenever the transform or scene-topology revision changes; geometry moved by an event is sampled in the next tick, once its placement is propagated. Found by the CollisionEvents spec model. Test: collision_test.cpp an avatar colliding at load.",
+      "severity": "major",
+      "status": "fixed",
+      "summary": "Collision was found only along a navigation move, so an avatar already within avatarSize[0] of a Collision's geometry when the scene was read sent no isActive or collideTime (23.4.2 requires a collideTime then), and neither did geometry moved into a still avatar."
     }
   ],
   "meta": {
@@ -23220,10 +23234,10 @@
     ]
   },
   "summary": {
-    "closed_count": 520,
+    "closed_count": 521,
     "component_count": 37,
     "deferred_count": 0,
-    "finding_count": 522,
+    "finding_count": 523,
     "inert_behavioral_nodes": [],
     "open_by_severity": {
       "major": 1,
