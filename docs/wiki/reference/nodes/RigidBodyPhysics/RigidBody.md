@@ -31,7 +31,7 @@ In scenes counts the scenes that read or send the field. Notes name the errata a
 | Field | Type | Access | Default | Range | Since | In scenes | Notes |
 |---|---|---|---|---|---|---|---|
 | `angularDampingFactor` | SFFloat | inputOutput | `0.001` |  | 3.2 | 1 |  |
-| `angularVelocity` | SFVec3f | inputOutput | `0 0 0` |  | 3.2 | 3 |  |
+| `angularVelocity` | SFVec3f | inputOutput | `0 0 0` |  | 3.2 | 4 |  |
 | `autoDamp` | SFBool | inputOutput | `false` |  | 3.2 | 1 |  |
 | `autoDisable` | SFBool | inputOutput | `false` |  | 3.2 | — |  |
 | `bboxCenter` | SFVec3f | initializeOnly | `0 0 0` |  | 4.0 | — |  |

@@ -10240,6 +10240,7 @@
         "CONF-RBP-JOINTS",
         "CONF-RBP-RUNTIME-FIELDS",
         "CONF-RBP-SOLVER",
+        "CONF-RBP-TWO-AXIS-JOINTS",
         "PROTO-EMPTY-OVERRIDE-WRITE",
         "PROTO-INSTANCE-IS-WRITE",
         "RBP-BODY-WITHOUT-GEOMETRY",
@@ -10622,7 +10623,7 @@
         {
           "behaves": "n/a",
           "behavioral": false,
-          "clause": "37; 4.4.2.2, 4.4.8.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8; ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10; 37.2.2.1, 37.4.10, 37.3.3; 37.3.3",
+          "clause": "37; 37.2.5.1, 37.4.8, 37.4.14; 4.4.2.2, 4.4.8.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8; ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10; 37.2.2.1, 37.4.10, 37.3.3; 37.3.3",
           "exists": true,
           "extracts": "n/a",
           "field_count": 26,
@@ -10632,6 +10633,9 @@
             ],
             "axis2": [
               "RigidBodyPhysics/double-axis-hinge-joint"
+            ],
+            "body2Axis": [
+              "RigidBodyPhysics/two-axis-joints-keep-their-axes-perpendicular"
             ],
             "forceOutput": [
               "RigidBodyPhysics/double-axis-hinge-joint"
@@ -10653,6 +10657,7 @@
           "findings": [
             "CONF-RBP-DAH-STOP",
             "CONF-RBP-JOINTS",
+            "CONF-RBP-TWO-AXIS-JOINTS",
             "META-EXTENDED-ATTRIBUTES-WRITE",
             "PROTO-EMPTY-OVERRIDE-WRITE",
             "PROTO-INSTANCE-IS-WRITE",
@@ -10672,7 +10677,8 @@
           ],
           "scenes": [
             "RigidBodyPhysics/double-axis-hinge-joint",
-            "RigidBodyPhysics/double-axis-hinge-stop"
+            "RigidBodyPhysics/double-axis-hinge-stop",
+            "RigidBodyPhysics/two-axis-joints-keep-their-axes-perpendicular"
           ],
           "support": "no-known-gaps"
         },
@@ -10743,7 +10749,8 @@
             "angularVelocity": [
               "RigidBodyPhysics/damping-endpoints-ignored-when-off",
               "RigidBodyPhysics/double-axis-hinge-stop",
-              "RigidBodyPhysics/mass-density-model"
+              "RigidBodyPhysics/mass-density-model",
+              "RigidBodyPhysics/two-axis-joints-keep-their-axes-perpendicular"
             ],
             "autoDamp": [
               "RigidBodyPhysics/rigid-body"
@@ -11006,7 +11013,7 @@
         {
           "behaves": "n/a",
           "behavioral": false,
-          "clause": "37; 4.4.2.2, 4.4.8.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8; ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10; 37.2.2.1, 37.4.10, 37.3.3; 37.3.3",
+          "clause": "37; 37.2.5.1, 37.4.8, 37.4.14; 4.4.2.2, 4.4.8.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8; ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10; 37.2.2.1, 37.4.10, 37.3.3; 37.3.3",
           "exists": true,
           "extracts": "n/a",
           "field_count": 15,
@@ -11018,9 +11025,11 @@
               "RigidBodyPhysics/universal-joint"
             ],
             "body1Axis": [
+              "RigidBodyPhysics/two-axis-joints-keep-their-axes-perpendicular",
               "RigidBodyPhysics/universal-joint"
             ],
             "body2Axis": [
+              "RigidBodyPhysics/two-axis-joints-keep-their-axes-perpendicular",
               "RigidBodyPhysics/universal-joint"
             ],
             "forceOutput": [
@@ -11035,6 +11044,7 @@
           },
           "findings": [
             "CONF-RBP-JOINTS",
+            "CONF-RBP-TWO-AXIS-JOINTS",
             "META-EXTENDED-ATTRIBUTES-WRITE",
             "PROTO-EMPTY-OVERRIDE-WRITE",
             "PROTO-INSTANCE-IS-WRITE",
@@ -11053,6 +11063,7 @@
             "Full"
           ],
           "scenes": [
+            "RigidBodyPhysics/two-axis-joints-keep-their-axes-perpendicular",
             "RigidBodyPhysics/universal-joint"
           ],
           "support": "no-known-gaps"
@@ -16431,10 +16442,35 @@
         "MotorJoint",
         "UniversalJoint"
       ],
-      "note": "JointDriver maps UniversalJoint and DoubleAxisHingeJoint (axis1 limits, desiredAngularVelocity/maxTorque motors, suspension spring) to six-DOF Jolt constraints and applies MotorJoint torques and SliderJoint.sliderForce itself; run-time field changes update or rebuild the constraint (joint_driver_test, joint_engine_test). UniversalJoint and MotorJoint have no limit fields, so their stop*Bounce/stop*ErrorCorrection have nothing to act on. DoubleAxisHingeJoint stop1 fields: CONF-RBP-DAH-STOP.",
+      "note": "JointDriver maps UniversalJoint and DoubleAxisHingeJoint (axis1 limits, desiredAngularVelocity/maxTorque motors, suspension spring) to six-DOF Jolt constraints, plus a row that keeps the two axes perpendicular (CONF-RBP-TWO-AXIS-JOINTS), and applies MotorJoint torques and SliderJoint.sliderForce itself; run-time field changes update or rebuild the constraint (joint_driver_test, joint_engine_test). UniversalJoint and MotorJoint have no limit fields, so their stop*Bounce/stop*ErrorCorrection have nothing to act on. DoubleAxisHingeJoint stop1 fields: CONF-RBP-DAH-STOP.",
       "severity": "major",
       "status": "fixed",
       "summary": "Compound joints are unsupported (only BallJoint/SingleAxisHingeJoint/SliderJoint map to constraints); DoubleAxisHingeJoint/MotorJoint/UniversalJoint are skipped with a note."
+    },
+    {
+      "clause": "37.2.5.1, 37.4.8, 37.4.14",
+      "component": "RigidBodyPhysics",
+      "fields": [
+        "UniversalJoint.axis1",
+        "UniversalJoint.axis2",
+        "UniversalJoint.body1Axis",
+        "UniversalJoint.body2Axis",
+        "DoubleAxisHingeJoint.axis1",
+        "DoubleAxisHingeJoint.axis2",
+        "DoubleAxisHingeJoint.body1Axis",
+        "DoubleAxisHingeJoint.body2Axis",
+        "DoubleAxisHingeJoint.desiredAngularVelocity1",
+        "DoubleAxisHingeJoint.maxTorque1"
+      ],
+      "id": "CONF-RBP-TWO-AXIS-JOINTS",
+      "nodes": [
+        "UniversalJoint",
+        "DoubleAxisHingeJoint"
+      ],
+      "note": "JoltBackend keeps both axes perpendicular with HookeConstraint, one angular row about their cross product (hard, or soft with the joint's spring), and leaves only the translations and the DoubleAxisHinge stop to the six-DOF constraint; the DoubleAxisHinge motors are rows about each axis as its own body carries it. ConstraintDesc::reversed puts axis1 on the world when body1 is unset. JointDriver reports body1Axis and body2Axis in each body's frame when the joint was built, as it does the anchor points. Tests: jolt_backend_test (axis drift, hard and soft, either body order; motor1 under spin), joint_driver_test; spec models UniversalJoint and DoubleAxisHingeJoint.",
+      "severity": "major",
+      "status": "fixed",
+      "summary": "A UniversalJoint let axis1 and axis2 drift off perpendicular once the bodies turned about both (|axis1 . axis2| up to 0.88), as did a DoubleAxisHingeJoint under the default constantForceMix or with body1 the world; the DoubleAxisHinge motor1 drove about axis1 as body2 carried it, so it lost its grip as body2 spun; and body1Axis and body2Axis were reported in world coordinates, not in each body's initial frame."
     },
     {
       "clause": "37",
@@ -22908,10 +22944,10 @@
     ]
   },
   "summary": {
-    "closed_count": 507,
+    "closed_count": 508,
     "component_count": 37,
     "deferred_count": 0,
-    "finding_count": 509,
+    "finding_count": 510,
     "inert_behavioral_nodes": [],
     "open_by_severity": {
       "major": 1,

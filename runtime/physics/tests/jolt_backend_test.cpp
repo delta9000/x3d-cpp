@@ -732,3 +732,95 @@ TEST_CASE("a body taken out of the simulation holds still and lets its joints go
   CHECK(bodyPos(backend, world, loose).y < -0.5f);
   CHECK(bodyPos(backend, world, loose).x == doctest::Approx(5.0f));
 }
+
+namespace {
+
+// v turned by an axis-angle rotation.
+SFVec3f turned(const SFRotation &r, const SFVec3f &v) {
+  const float n = std::sqrt(r.x * r.x + r.y * r.y + r.z * r.z);
+  if (n == 0.0f) return v;
+  const float kx = r.x / n, ky = r.y / n, kz = r.z / n;
+  const float c = std::cos(r.angle), s = std::sin(r.angle);
+  const float dot = kx * v.x + ky * v.y + kz * v.z;
+  return SFVec3f{v.x * c + (ky * v.z - kz * v.y) * s + kx * dot * (1 - c),
+                 v.y * c + (kz * v.x - kx * v.z) * s + ky * dot * (1 - c),
+                 v.z * c + (kx * v.y - ky * v.x) * s + kz * dot * (1 - c)};
+}
+
+// A lopsided box on a two-axis joint to the world (axis1 y, axis2 x), set
+// turning about both axes at once. Returns the largest |axis1 . axis2| over
+// two seconds: the joint must keep the axes perpendicular. Not reversed,
+// axis1 rides the box and axis2 the world; reversed, the other way round.
+float twoAxisDrift(ConstraintDesc::Kind kind, float cfm, bool reversed) {
+  JoltBackend backend;
+  WorldHandle world = backend.createWorld(kZero);
+  BodyHandle box = backend.addBody(world, ShapeDesc::box(SFVec3f{0.5f, 0.25f, 0.125f}),
+                                   MassProperties{1.0f}, false, kZero, kNoRot, kZero,
+                                   SFVec3f{2.5f, 1.5f, 0});
+  ConstraintDesc d;
+  d.kind = kind;
+  d.bodyA = box;
+  d.axis = SFVec3f{0, 1, 0};
+  d.axis2 = SFVec3f{1, 0, 0};
+  d.minLimit = -3.14159265f; // a DoubleAxisHinge stop left free
+  d.maxLimit = 3.14159265f;
+  d.constantForceMix = cfm;
+  d.reversed = reversed;
+  REQUIRE(backend.addConstraint(world, d) != kInvalidConstraintHandle);
+  float worst = 0.0f;
+  for (int i = 0; i < 120; ++i) {
+    backend.step(world, 1.0 / 60.0);
+    SFVec3f p;
+    SFRotation o;
+    backend.getBodyTransform(world, box, p, o);
+    const float dot = reversed ? turned(o, SFVec3f{1, 0, 0}).y : turned(o, SFVec3f{0, 1, 0}).x;
+    worst = std::max(worst, std::fabs(dot));
+  }
+  return worst;
+}
+
+} // namespace
+
+TEST_CASE("Universal and DoubleAxisHinge joints keep axis1 perpendicular to axis2") {
+  using K = ConstraintDesc::Kind;
+  for (const K kind : {K::Universal, K::DoubleAxisHinge}) {
+    for (const bool reversed : {false, true}) {
+      const float hard = twoAxisDrift(kind, 0.0f, reversed);
+      const float soft = twoAxisDrift(kind, 0.0001f, reversed); // the collection default
+      std::fprintf(stderr, "%s%s axis drift: hard %.5f soft %.5f\n",
+                   kind == K::Universal ? "Universal" : "DoubleAxisHinge",
+                   reversed ? " (reversed)" : "", hard, soft);
+      CHECK(hard < 2e-3f);
+      CHECK(soft < 2e-3f);
+    }
+  }
+}
+
+TEST_CASE("a DoubleAxisHinge motor1 turns about axis1 as its body carries it") {
+  // The box carries axis1 (steering, y) and spins about the world's axis2
+  // (x); motor1 turns it about its own y at 1 rad/s whatever the spin.
+  JoltBackend backend;
+  WorldHandle world = backend.createWorld(kZero);
+  BodyHandle box = backend.addBody(world, ShapeDesc::box(SFVec3f{0.5f, 0.5f, 0.5f}),
+                                   MassProperties{1.0f}, false, kZero, kNoRot, kZero,
+                                   SFVec3f{5, 0, 0});
+  ConstraintDesc d;
+  d.kind = ConstraintDesc::Kind::DoubleAxisHinge;
+  d.bodyA = box;
+  d.axis = SFVec3f{0, 1, 0};
+  d.axis2 = SFVec3f{1, 0, 0};
+  d.minLimit = -3.14159265f;
+  d.maxLimit = 3.14159265f;
+  d.motor1Velocity = 1.0f;
+  d.motor1MaxTorque = 100.0f;
+  REQUIRE(backend.addConstraint(world, d) != kInvalidConstraintHandle);
+  for (int i = 0; i < 60; ++i) backend.step(world, 1.0 / 60.0);
+  SFVec3f p;
+  SFRotation o;
+  backend.getBodyTransform(world, box, p, o);
+  // After the turn about its own y by phi1 and about the world x by phi2,
+  // the box's x axis has world x component cos(phi1).
+  const float phi1 = std::acos(std::clamp(turned(o, SFVec3f{1, 0, 0}).x, -1.0f, 1.0f));
+  std::fprintf(stderr, "DAH motor1 under spin: phi1 after 1 s = %.3f (expect 1)\n", phi1);
+  CHECK(phi1 == doctest::Approx(1.0f).epsilon(0.05));
+}

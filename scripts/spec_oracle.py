@@ -429,21 +429,25 @@ def cmd_selfcheck(args) -> int:
             checkable = [rid for rid, rule in cls.rules.items() if rule.kind != "open"]
             caught: set[str] = set()
             missed: set[str] = set()
+            quiet: set[str] = set()    # missed with no case sending the event
+            loud: set[str] = set()     # missed though a case sent it
             skip: fw.Skipped | None = None
             for seed in range(args.first, args.first + args.seeds):
                 if caught >= set(checkable):
                     break
                 try:
-                    got, lost = fw.selfcheck_seed(args.runner, cls, seed, args.batch, work)
+                    got, lost, unsent = fw.selfcheck_seed(args.runner, cls, seed, args.batch, work)
                 except fw.Skipped as e:
                     skip = e
                     break
                 caught |= got
                 missed |= lost
+                quiet |= unsent
+                loud |= lost - unsent
             if skip:
                 failed += skipped(args, name, skip)
                 continue
-            failed += report_selfcheck(name, checkable, caught, missed)
+            failed += report_selfcheck(name, checkable, caught, missed, quiet - loud)
         for name, cls in pixel.items():
             checkable = list(cls.rules)
             caught, missed = set(), set()
@@ -467,10 +471,12 @@ def cmd_selfcheck(args) -> int:
     return 1 if failed else 0
 
 
-def report_selfcheck(name: str, checkable: list[str], caught: set[str], missed: set[str]) -> int:
+def report_selfcheck(name: str, checkable: list[str], caught: set[str], missed: set[str],
+                     unsent: set[str] = frozenset()) -> int:
     blind = sorted(set(checkable) - caught)
     for rid in blind:
-        why = ("falsified, and the run still passed" if rid in missed
+        why = ("it only allows events (MAY) and no generated case sent one" if rid in unsent
+               else "falsified, and the run still passed" if rid in missed
                else "no generated case reached it")
         print(f"FAIL {name}: rule '{rid}' cannot fail: {why}")
     if not blind:
