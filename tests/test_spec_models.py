@@ -1171,6 +1171,46 @@ def test_loadsensor_reports_all_loaded_or_one_failed_9_4_3() -> None:
     assert late["S0.isLoaded"][0].values == (True,)
 
 
+def test_orientation_coordinate_and_texcoord_followers_39() -> None:
+    from tests.spec_models import followers
+
+    # OrientationDamper (§39.4.6): order=1 slerp from 0 to pi/2 about +Y, tau=0.25, dt=0.125.
+    od = instance(followers.OrientationDamper)
+    od.order, od.tau, od.tolerance = 1, 0.25, 0.01
+    od.initial_value = (0.0, 1.0, 0.0, 0.0)
+    od.initial_destination = (0.0, 1.0, 0.0, math.pi / 2)
+    p = od.predict([])
+    alpha = math.exp(-(1.0 / od.clock.fps) / od.tau)
+    got1 = [o.want.values[0] for o in p.events[1] if o.field == "value_changed"][0]
+    assert got1[3] == pytest.approx((math.pi / 2) * (1.0 - alpha), abs=1e-6)
+
+    # OrientationChaser (§39.4.5): two overlapping taps of +pi/2 about +Y at t=0 and t=0.5 with dur=1.
+    oc = instance(followers.OrientationChaser)
+    oc.duration = 1.0
+    oc.initial_value = (0.0, 1.0, 0.0, 0.0)
+    oc.initial_destination = (0.0, 1.0, 0.0, math.pi / 2)
+    t_mid = oc.clock.fps // 2
+    p_oc = oc.predict([fw.Send(t_mid, "set_destination", "SFRotation", (0.0, 1.0, 0.0, math.pi))])
+    got_oc = [o.want.values[0] for o in p_oc.events[t_mid] if o.field == "value_changed"][0]
+    assert got_oc[3] == pytest.approx(math.pi / 4, abs=1e-6)
+
+    # CoordinateDamper & TexCoordChaser2D: MFVec3f / MFVec2f end test uses max Euclidean over elements.
+    cd = instance(followers.CoordinateDamper)
+    cd.length, cd.order, cd.tau, cd.tolerance = 2, 1, 0.25, 0.5
+    cd.initial_value = [(0.0, 0.0, 0.0), (0.0, 0.0, 0.0)]
+    cd.initial_destination = [(0.1, 0.0, 0.0), (1.0, 0.0, 0.0)]
+    assert cd.dist(cd.initial_value, cd.initial_destination)[1] == pytest.approx(1.0)
+
+    td = instance(followers.TexCoordChaser2D)
+    td.length, td.duration = 2, 1.0
+    td.initial_value = [(0.0, 0.0), (1.0, 1.0)]
+    td.initial_destination = [(2.0, 0.0), (1.0, 3.0)]
+    p_td = td.predict([])
+    got_td = [o.want.values[0] for o in p_td.events[t_mid] if o.field == "value_changed"][0]
+    for g, e in zip(got_td, [(1.0, 0.0), (1.0, 2.0)]):
+        assert g == pytest.approx(e, abs=1e-6)
+
+
 def test_pick_object_type_and_geometry_38() -> None:
     from tests.spec_models import picking
 

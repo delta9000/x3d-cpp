@@ -49,11 +49,13 @@ template <> struct FollowerArith<SFColor> {
 template <> struct FollowerArith<SFRotation> {
   static SFRotation lerp(const SFRotation &a, const SFRotation &b, float t){ return slerpRotation(a, b, t); }
   static float dist(const SFRotation &a, const SFRotation &b){
-    // angle between orientations via quaternion dot.
+    if (a.x == b.x && a.y == b.y && a.z == b.z && a.angle == b.angle) return 0.0f;
     Quat qa = quatFromRotation(a), qb = quatFromRotation(b);
-    double d = std::fabs(qa.x*qb.x + qa.y*qb.y + qa.z*qb.z + qa.w*qb.w);
-    d = std::min(1.0, d);
-    return static_cast<float>(2.0 * std::acos(d));
+    if (qa.x == qb.x && qa.y == qb.y && qa.z == qb.z && qa.w == qb.w) return 0.0f;
+    // Geodesic angle via relative quaternion: avoids acos(1 - eps) precision loss near 0.
+    Quat rel = quatMul(Quat{-qa.x, -qa.y, -qa.z, qa.w}, qb);
+    double v = std::sqrt(rel.x*rel.x + rel.y*rel.y + rel.z*rel.z);
+    return static_cast<float>(2.0 * std::atan2(v, std::fabs(rel.w)));
   }
   static SFRotation reshapeLike(const SFRotation &v, const SFRotation &){ return v; }
   using Delta = Quat;

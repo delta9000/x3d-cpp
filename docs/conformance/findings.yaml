@@ -6056,3 +6056,22 @@
     MATCH_ONLY_ONE). On PointPickSensor under sortOrder ALL or ALL_SORTED, a picking point inside
     multiple overlapping targets is reported once in pickedPoint. Pixel/behaviour readings
     object-type and point (tests/spec_models/picking.py).
+
+- id: FOL-ORIENTATION-DIST-ZERO
+  nodes: [OrientationDamper, OrientationChaser]
+  interfaces: [X3DDamperNode, X3DChaserNode]
+  component: Followers
+  clause: "39.3.2, 39.3.3"
+  severity: major
+  status: fixed
+  summary: "OrientationDamper and OrientationChaser activated at load and never settled when equal non-axis-aligned rotations had a quaternion dot 1 ULP below 1, making 2*acos(dot) nonzero."
+  note: >-
+    FollowerArith<SFRotation>::dist computed 2.0 * acos(min(1.0, |dot(qa, qb)|)). For identical
+    non-axis-aligned rotations, floating-point rounding could leave |dot| at 1.0 - 2.22e-16, where
+    2*acos(d) evaluates to ~4.2e-8 > 0.0f. That caused DamperSystem and ChaserSystem to report
+    isActive TRUE at initialization even when initialValue == initialDestination, and kept
+    OrientationDamper active after converging to e->held == e->destination. FollowerArith<SFRotation>::dist
+    now short-circuits equal SFRotation/Quat values and uses 2.0 * atan2(v, |w|) on the relative
+    quaternion. Found by the OrientationDamper and OrientationChaser spec models
+    (tests/spec_models/followers.py). Tests: follower_conformance_test.cpp and scene
+    Followers/orientation-equal-init-and-settle.

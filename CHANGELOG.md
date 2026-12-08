@@ -8,6 +8,14 @@ versioning is [SemVer](https://semver.org) with the 0.x caveats in
 
 ### Added
 
+- **Follower spec models (`Orientation*`, `Coordinate*`, `TexCoord*2D`) and `FOL-ORIENTATION-DIST-ZERO`.**
+  `tests/spec_models/followers.py` now covers all 14 Clause 39 follower nodes,
+  adding `OrientationDamper`, `CoordinateDamper`, `TexCoordDamper2D`,
+  `OrientationChaser`, `CoordinateChaser`, and `TexCoordChaser2D`. Fixed
+  `FOL-ORIENTATION-DIST-ZERO` in `FollowerArith<SFRotation>::dist` where
+  `2 * acos(|dot|)` returned a nonzero angle for equal rotations (`1 - eps`),
+  causing `OrientationDamper` and `OrientationChaser` to activate on equal
+  initial values and `OrientationDamper` to fail to deactivate on convergence.
 - **Pick sensor spec models.** `tests/spec_models/picking.py` adds
   `PointPickSensor`, `PrimitivePickSensor` (`Box`, `Sphere`, `Cylinder` and
   `Cone`, including ignored cap/side flags), and `VolumePickSensor` (convex
