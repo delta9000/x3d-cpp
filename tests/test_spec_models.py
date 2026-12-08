@@ -49,19 +49,26 @@ def instance(cls: type[fw.Model], seed: int = 0) -> fw.Model:
 # ------------------------------------------------------------ declarations
 
 
+def model_field(cls: type[fw.Model], node_fields, fname: str) -> tuple[str, str] | None:
+    """A model's field name, "field" on its root element or "Sub.field" on a part."""
+    sub, _, bare = fname.rpartition(".")
+    node = cls.parts[sub] if sub else (cls.root or cls.node)
+    return field_of(node_fields[node], bare)
+
+
 @pytest.mark.parametrize("name", sorted(MODELS))
 def test_model_names_real_fields_and_clauses(name: str, node_fields) -> None:
     cls = MODELS[name]
-    assert cls.node in node_fields, f"{name}: no node {cls.node}"
-    fields = node_fields[cls.node]
+    for node in {cls.node, cls.root or cls.node, *cls.parts.values()}:
+        assert node in node_fields, f"{name}: no node {node}"
     for fname, ftype in {**cls.outputs, **cls.stored}.items():
-        found = field_of(fields, fname)
-        assert found, f"{name}: {cls.node} has no field {fname}"
+        found = model_field(cls, node_fields, fname)
+        assert found, f"{name}: no field {fname}"
         assert found[0] == ftype, f"{name}: {fname} is {found[0]}, the model says {ftype}"
     for fname in cls.outputs:
-        assert field_of(fields, fname)[1] in ("outputOnly", "inputOutput"), fname
+        assert model_field(cls, node_fields, fname)[1] in ("outputOnly", "inputOutput"), fname
     for fname in cls.covers:
-        assert field_of(fields, fname), f"{name}: covers unknown field {fname}"
+        assert model_field(cls, node_fields, fname), f"{name}: covers unknown field {fname}"
     assert cls.rules, name
     for rid, rule in cls.rules.items():
         assert rule.clause in suite.known_clauses(), f"{name}.{rid}: no clause {rule.clause}"
@@ -127,8 +134,25 @@ def test_generated_scene_is_well_formed_xml() -> None:
         _, models = fw.build_cases(cls, 0, 4)
         root = ET.fromstring(fw.scene_text([(f"N{i}", m) for i, m in enumerate(models)]))
         nodes = list(root.find("Scene"))
-        assert [n.tag for n in nodes] == [cls.node] * 4, name
+        assert [n.tag for n in nodes] == [cls.root or cls.node] * 4, name
         assert [n.get("DEF") for n in nodes] == ["N0", "N1", "N2", "N3"]
+        for i, node in enumerate(nodes):
+            parts = {e.get("DEF"): e.tag for e in node.iter() if e.get("DEF", "").startswith(f"N{i}_")}
+            assert parts == {f"N{i}_{sub}": tag for sub, tag in cls.parts.items()}, name
+
+
+def test_a_part_field_is_addressed_on_its_own_node() -> None:
+    assert fw.address("N3", "fraction_changed") == "N3.fraction_changed"
+    assert fw.address("N3", "Body.position") == "N3_Body.position"
+    result = {
+        "initial": {"N1.enabled": "true", "N1_Body.position": "0 0 0", "N10_Body.position": "9 9 9"},
+        "ticks": [{"tick": 0, "events": [["N1_Body.position", "0 1 0"], ["N10.enabled", "false"]],
+                   "changes": [["N1_Body.position", "0 1 0"]]}],
+    }
+    seen = fw.observe(result, "N1", {"enabled", "Body.position"})
+    assert seen.initial == {"enabled": "true", "Body.position": "0 0 0"}
+    assert seen.events == {0: {"Body.position": ["0 1 0"]}}
+    assert seen.stored[0] == {"enabled": "true", "Body.position": "0 1 0"}
 
 
 # ---------------------------------------------------------- values and codec

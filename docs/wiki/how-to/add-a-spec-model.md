@@ -27,7 +27,11 @@ repeats it.
    also goes in `MODULES` in `tests/spec_models/__init__.py`.
 2. Declare `node`, `outputs` (event fields and their types), `stored` (fields
    whose value the model predicts) and `covers` (the fields whose behaviour
-   the model decides).
+   the model decides). A model that needs other nodes around the one it tests
+   names its outer element's type in `root` and each inner node's type in
+   `parts`; a field `Sub.field` is then the field of the node DEF'd
+   `<name>_Sub`, in `outputs`, `stored`, `covers` and sends alike. `ticks` and
+   `clocks` replace the default run length and clocks.
 3. Write one `Rule` for each statement of the clause the model uses: its
    clause number, one sentence, and its kind. A statement the clause leaves
    undefined is a rule of kind `open`. An ambiguous statement is a rule of

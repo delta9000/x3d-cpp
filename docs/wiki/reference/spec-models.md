@@ -50,11 +50,13 @@ any case differs.
 ## Cases
 
 - A seed gives one scene: `--batch` instances of the node, one clock, one
-  scenario. Case `i` of seed `s` is drawn from `Random("<Model>:<s>:<i>")`, so
+  scenario. An instance can hold other nodes the model watches, such as the
+  bodies and joints of a RigidBodyCollection. Case `i` of seed `s` is drawn from `Random("<Model>:<s>:<i>")`, so
   a seed names the same case on every machine.
 - The clock is one of nine pairs of frame rate and start time. Start times
   include 0, 86400, 1e9 and 1.5e9, so a model sees both a scene-relative and a
-  wall-clock time base. A run has 40 ticks.
+  wall-clock time base. A run has 40 ticks. A model can set its own clocks
+  and run length.
 - Frame rates are powers of two and generated times lie on a 1/64 s grid, so
   every boundary comparison is exact in double arithmetic.
 - Generated single-precision values are exactly representable, and are written
