@@ -47,11 +47,13 @@ repeats it.
 5. Write `xml(name)`, the node's element with `DEF="name"`.
 6. Write `predict(sends)`. Walk the ticks and call `emit` for each event and
    `store` for each stored value, naming the rule that decides it. Emit with
-   presence `NEVER` where a rule says no event is sent, and `OPEN` where the
-   clause decides nothing. A time the runtime derives from single-precision
-   values, such as an interpolated crossing time, takes an absolute tolerance:
-   `exact(t, atol=...)`. `predict` must not change the model, because
-   shrinking calls it again with fewer sends.
+   presence `NEVER` where a rule says no event is sent, `MAY` where the clause
+   allows an event or none (a sent one must carry the value), and `OPEN` where
+   the clause decides nothing. Give a `MAY`-only rule cases where the event is
+   sent, or the self-check reports it cannot fail. A time the runtime derives
+   from single-precision values, such as an interpolated crossing time, takes
+   an absolute tolerance: `exact(t, atol=...)`. `predict` must not change the
+   model, because shrinking calls it again with fewer sends.
 7. Add values worked out by hand from the clause's formula to
    `tests/test_spec_models.py`, and run it:
 

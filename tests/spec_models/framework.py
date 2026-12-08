@@ -158,7 +158,8 @@ class Out:
     """One predicted event on an output field within a tick.
 
     presence: must = exactly this event; may = the clause allows it or its
-    absence; never = the rule says no event; open = the clause leaves the
+    absence (a present event must then have the value, and is checked under
+    the rule); never = the rule says no event; open = the clause leaves the
     field's events in this tick undefined, so nothing is compared.
     """
 
@@ -430,7 +431,7 @@ def compare(model: Model, prediction: Prediction, seen: Observed, ticks: int
                 continue
             pos = 0
             never_rule = None
-            for o in outs:
+            for j, o in enumerate(outs):
                 if o.presence == NEVER:
                     never_rule = o.rule
                     settled(o.rule)
@@ -438,8 +439,19 @@ def compare(model: Model, prediction: Prediction, seen: Observed, ticks: int
                 value = _decoded(ftype, got[pos]) if pos < len(got) else None
                 ok = value is not None and o.want.accepts(ftype, value)
                 if o.presence == MAY:
-                    hits["open:" + o.rule] += 1
-                    pos += ok
+                    # Absent, or the event a later prediction names: nothing
+                    # to check. Present: its value is checked under the rule.
+                    later = value is not None and any(
+                        n.presence in (MUST, MAY) and n.want.accepts(ftype, value)
+                        for n in outs[j + 1:])
+                    if pos >= len(got) or (not ok and later):
+                        hits["open:" + o.rule] += 1
+                        continue
+                    settled(o.rule, o.also)
+                    if not ok:
+                        out.append(Mismatch(o.rule, k, name, o.want.show(ftype) + " or no event",
+                                            got[pos], "event"))
+                    pos += 1
                     continue
                 settled(o.rule, o.also)
                 if ok:
@@ -537,10 +549,10 @@ def break_rule(model: Model, p: Prediction, rule: str) -> int:
                 # Demand an event the rule forbids.
                 outs[i] = Out(o.field, ANY, o.rule, MUST, o.also)
                 changed += 1
-            elif o.presence == MUST and o.want.values:
+            elif o.presence in (MUST, MAY) and o.want.values:
                 broken = _broken(model.outputs[o.field], o.want)
                 if broken.values:
-                    outs[i] = Out(o.field, broken, o.rule, MUST, o.also)
+                    outs[i] = Out(o.field, broken, o.rule, o.presence, o.also)
                     changed += 1
     for fields in p.stored.values():
         for name, (want, r) in list(fields.items()):
@@ -552,26 +564,48 @@ def break_rule(model: Model, p: Prediction, rule: str) -> int:
     return changed
 
 
+def _may_only(p: Prediction, rule: str) -> bool:
+    """Whether every prediction `rule` decides is an event the clause allows (MAY)."""
+    if any(r == rule for _, r in p.initial.values()):
+        return False
+    if any(r == rule for fields in p.stored.values() for _, r in fields.values()):
+        return False
+    return all(o.presence == MAY for outs in p.events.values() for o in outs
+               if o.rule == rule or rule in o.also)
+
+
 def selfcheck_seed(runner: str, model_cls: type[Model], seed: int, batch: int, workdir: Path
-                   ) -> tuple[set[str], set[str]]:
-    """Rules whose falsified predictions the run reported, and those it did not."""
+                   ) -> tuple[set[str], set[str], set[str]]:
+    """Rules whose falsified predictions the run reported; those it did not;
+    and, among those, rules that only allow events (MAY) no case sent, which
+    nothing can falsify."""
     clock, models = build_cases(model_cls, seed, batch)
     cases = [(f"N{i}", m, m.sends) for i, m in enumerate(models)]
     results = run_scenes(runner, clock, cases, model_cls, workdir, f"{model_cls.__name__}-self-{seed}")
+    observed, decided, plain = [], collections.Counter(), []
+    for (name, model, sends), result in zip(cases, results):
+        seen = observe(result, name, set(model.outputs) | set(model.stored))
+        prediction = model.predict(sends)
+        _, hits = compare(model, prediction, seen, clock.ticks)
+        decided.update(hits)
+        observed.append(seen)
+        plain.append(prediction)
     caught: set[str] = set()
     tried: set[str] = set()
     for rule in model_cls.rules:
-        for (name, model, sends), result in zip(cases, results):
+        for (name, model, sends), seen in zip(cases, observed):
             prediction = model.predict(sends)
             if not break_rule(model, prediction, rule):
                 continue
             tried.add(rule)
-            seen = observe(result, name, set(model.outputs) | set(model.stored))
             mismatches, _ = compare(model, prediction, seen, clock.ticks)
             if any(m.rule == rule or rule in _also_of(prediction, m) for m in mismatches):
                 caught.add(rule)
                 break
-    return caught, tried - caught
+    missed = tried - caught
+    unsent = {r for r in missed
+              if not (decided[r] or decided["also:" + r]) and all(_may_only(p, r) for p in plain)}
+    return caught, missed, unsent
 
 
 def _also_of(p: Prediction, m: Mismatch) -> tuple[str, ...]:
