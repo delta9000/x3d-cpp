@@ -1,0 +1,32 @@
+title: Attenuation distance is measured in the light's coordinate system
+component: Lighting
+spec: ["§17.2.2.3 Common definitions for all lighting models", "§17.4.2 PointLight", "§10.4.4 Transform"]
+covers: [PointLight]
+run: {fps: 10, duration: 0.2}
+inputs:
+  - {at: 0.1, send: Rig.scale, value: "1 1 1"}
+expect:
+  - feed: lights.0.location
+    at: 0
+    equals: [0, 0, 2]
+    why: "§17.4.2 and §10.4.4: the parent's scale 2 places the local location 0 0 1 two world units from the origin, where the unscaled light also is."
+  - feed: lights.0.attenuation
+    at: 0
+    equals: [0, 0.5, 0.125]
+    why: "§17.2.2.3: lightDistance is in the light's coordinate system, where a world distance d is d / 2. For world distances the divisor c1 + c2 (d / 2) + c3 (d / 2)^2 has coefficients 0, 1 / 2 and 0.5 / 4."
+  - feed: lights.1.attenuation
+    at: 0
+    equals: [0, 1, 0.5]
+    why: "§17.2.2.3: with no ancestor scale the light's coordinate system is the world's, so the coefficients are the authored ones."
+  - field: Scaled.attenuation
+    during: [0, 0.2]
+    equals: "0 1 0.5"
+    why: "§17.4.2: attenuation is a field in the light's own coordinate system; ancestor transforms do not edit it."
+  - feed: lights.0.attenuation
+    at: 0.1
+    equals: [0, 1, 0.5]
+    why: "§17.2.2.3 and §10.4.4: restoring scale 1 makes the light's coordinate system the world's again."
+  - feed: lights.0.location
+    at: 0.1
+    equals: [0, 0, 1]
+    why: "§10.4.4: at scale 1 the local location 0 0 1 is one world unit from the origin."

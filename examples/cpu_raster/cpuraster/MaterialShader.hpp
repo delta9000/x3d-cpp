@@ -706,7 +706,8 @@ inline FragmentShader makePhongShader(const ex::MaterialDesc &m,
                                     ex::TextureRef::Slot::Ambient, f)
                   .xyz()
             : glsl::vec3(1);
-    const float expo = glsl::maxf(uShininess * textureShininess * 128.0f, 1.0f);
+    // §17.2.2.5 shininessParameter, as written: shininess 0 is the power 0.
+    const float expo = uShininess * textureShininess * 128.0f;
     glsl::vec3 lit = emissive;
     for (const EyeLight &Lt : lights) {
       if (Lt.environment) { // X3D 4.1 EnvironmentLight, in display space.
@@ -732,12 +733,13 @@ inline FragmentShader makePhongShader(const ex::MaterialDesc &m,
                       (Lt.ambientIntensity * atten);
       float ndl = glsl::maxf(glsl::dot(N, L), 0.0f);
       lit = lit + base * lc * (Lt.intensity * ndl * atten);
-      if (ndl > 0.0f) {
-        glsl::vec3 H = glsl::normalize(L + V);
-        float ndh = glsl::maxf(glsl::dot(N, H), 0.0f);
-        lit = lit +
-              specCol * lc * (Lt.intensity * std::pow(ndh, expo) * atten);
-      }
+      // §17.2.2.5 specular_i = intensity x specularParameter x (N . H)^shininess:
+      // the equation has no N . L factor, so it is not gated by the diffuse term.
+      const glsl::vec3 halfway = L + V;
+      const float halfLength = glsl::length(halfway);
+      const float ndh = halfLength > 1e-12f
+                            ? glsl::maxf(glsl::dot(N, halfway) / halfLength, 0.0f) : 0.0f;
+      lit = lit + specCol * lc * (Lt.intensity * std::pow(ndh, expo) * atten);
     }
     // §17: fog is the final step, in the shader's output (display) space.
     lit = detail::applyFog(lit, f, fog);

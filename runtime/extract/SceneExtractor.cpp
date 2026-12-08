@@ -15,6 +15,25 @@ bool projectorApplies(const ProjectorDesc &p, const RenderItem &item) {
       std::equal(p.scopePath.begin(), p.scopePath.end(), item.path.begin());
 }
 
+bool lightApplies(const LightDesc &L, const PathKey &path) {
+  // §18.4.7: lights in a RenderedTexture's scene light only that scene.
+  if (rendered::sceneOfPath(L.path) != rendered::sceneOfPath(path)) return false;
+  // §35: a light illuminates only its own layer, global or not.
+  if (L.node && layering::layerOfPath(L.path.empty() ? PathKey{L.node} : L.path) !=
+                    layering::layerOfPath(path))
+    return false;
+  // §17.2.1.2: a root-level light has no enclosing group and is scene-wide.
+  if (L.global || !L.scopeRoot) return true;
+  // Match the complete enclosing placement, not only its node identity: USE
+  // instances of one group can have differently transformed lights.
+  return L.scopePath.size() <= path.size() &&
+         std::equal(L.scopePath.begin(), L.scopePath.end(), path.begin());
+}
+
+bool lightApplies(const LightDesc &L, const RenderItem &item) {
+  return lightApplies(L, item.path);
+}
+
 bool environmentLightApplies(const EnvironmentLightDesc &L, const RenderItem &item) {
   if (L.renderedScene != item.renderedTexture) return false;
   if (L.global || !L.scopeRoot) return true;
@@ -2253,34 +2272,8 @@ RenderItemId SceneExtractor::emitPacked(const X3DNode &shape, const PathKey &pat
 
 void SceneExtractor::tagLights(RenderItem &rec, const PathKey &path) {
   rec.lights.clear();
-  // §35: a light illuminates only its own layer, global or not.
-  const X3DNode *layer = layering::layerOfPath(path);
-  const X3DNode *renderScene = rendered::sceneOfPath(path);
-  for (std::size_t i = 0; i < lights_.size(); ++i) {
-    const LightDesc &L = lights_[i];
-    // §18.4.7: lights in a RenderedTexture's scene light only that scene.
-    if (rendered::sceneOfPath(L.path) != renderScene) continue;
-    if (L.node && layering::layerOfPath(L.path.empty() ? PathKey{L.node} : L.path) != layer)
-      continue;
-    if (L.global) {
-      // Global light: illuminates every placement.
-      rec.lights.push_back(i);
-    } else {
-      // Match the complete enclosing placement, not only its node identity:
-      // USE instances of one group can have differently transformed lights.
-      if (L.scopeRoot) {
-        if (L.scopePath.size() <= path.size() &&
-            std::equal(L.scopePath.begin(), L.scopePath.end(), path.begin()))
-          rec.lights.push_back(i);
-      }
-      // scopeRoot == nullptr means the light had no enclosing grouping node
-      // (it is a root-level node). By X3D spec a root-level non-global light
-      // illuminates the whole scene, so treat it as scene-wide.
-      else {
-        rec.lights.push_back(i);
-      }
-    }
-  }
+  for (std::size_t i = 0; i < lights_.size(); ++i)
+    if (lightApplies(lights_[i], path)) rec.lights.push_back(i);
 }
 
 void SceneExtractor::tagLocalFog(RenderItem &rec, const PathKey &path) {

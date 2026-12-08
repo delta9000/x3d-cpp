@@ -17,7 +17,7 @@ Levels 1, 2, 3, 4 · profiles: Interchange, CADInterchange, Interactive, Immersi
 | [Appearance](Appearance.md) | 1 | ✓ | — | — | 4 | 4/12 | — |
 | [FillProperties](FillProperties.md) | 3 | ✓ | — | — | 1 | 4/5 | — |
 | [LineProperties](LineProperties.md) | 2 | ✓ | — | — | 1 | 3/4 | — |
-| [Material](Material.md) | 1 | ✓ | — | — | 4 | 7/23 | — |
+| [Material](Material.md) | 1 | ◑ | — | — | 4 | 7/23 | POC-LIGHT-SCOPE |
 | [PhysicalMaterial](PhysicalMaterial.md) | 2 | ✓ | — | — | 2 | 5/18 | — |
 | [PointProperties](PointProperties.md) | 3 | ✓ | — | — | 1 | 4/5 | — |
 | [Shape](Shape.md) | 1 | ✓ | — | — | 6 | 7/8 | — |

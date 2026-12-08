@@ -4632,6 +4632,106 @@
     continuous across interior keys, so it can drive an interpolator with the same keys. Spec model
     rule domain.
 
+# ── Found by the pixel models (tests/spec_models/lighting.py) ────────────────
+- id: LIGHT-SCOPE-RASTER
+  nodes: [DirectionalLight, PointLight, SpotLight]
+  component: Lighting
+  clause: "17.2.1.2"
+  severity: major
+  status: fixed
+  fields: [DirectionalLight.global, PointLight.global, SpotLight.global]
+  summary: "The CPU rasterizer lit every shape with every light; a light with global FALSE now lights only the descendants of its parent group."
+  note: >-
+    SceneExtractor::lightsOf already gave the lights in scope of a placement, and the rasterizer
+    did not ask: it shaded each item with the whole light list, so a scoped light in one group lit
+    shapes in every other group. SceneExtractor.hpp now has lightApplies(light, item), the scope
+    test lightsOf uses, and the rasterizer and its volume renderer filter each item's lights with
+    it; the headlight is not scoped. The GL example renderer is POC-LIGHT-SCOPE. Tests:
+    scene_extractor_light_scope_test.cpp lightApplies cases, pixel model rules scope,
+    scope-descendants and global (46 of 500 default cases differed before the change).
+
+- id: LIGHT-ATTENUATION-FRAME
+  nodes: [PointLight, SpotLight]
+  component: Lighting
+  clause: "17.2.2.3"
+  severity: major
+  status: fixed
+  fields: [PointLight.attenuation, SpotLight.attenuation]
+  summary: "Attenuation used the world distance to the light; the distance is now measured in the light's coordinate system."
+  note: >-
+    17.2.2.3 takes the distance from light to surface in the light's coordinate system, so a light
+    under a scale of 2 is half as far from a surface as the world distance says. LightDesc.radius
+    was already resolved to world units and attenuation was not, so every host that evaluated
+    1 / max(c1 + c2 d + c3 d^2, 1) on world positions attenuated a scaled light with the wrong
+    distance. makeLight now resolves the coefficients to world units, (c1, c2 / s, c3 / s^2), the
+    form the C ABI carries too, and lightFalloff and both example renderers use them unchanged. Tests: light_system_test.cpp positional_light_attenuation_is_in_the_lights_coordinate_system,
+    tests/scenes/Lighting/attenuation-distance-in-the-lights-frame, pixel model rule distance-scale.
+
+- id: LIGHT-SCALE-LARGEST-AXIS
+  nodes: [PointLight, SpotLight]
+  component: Lighting
+  clause: "17.2.2.3, 17.4.2"
+  severity: low
+  status: closed
+  kind: interpretation
+  fields: [PointLight.radius, SpotLight.radius, PointLight.attenuation, SpotLight.attenuation]
+  summary: "Under a non-uniform ancestor scale, radius and attenuation use the largest axis scale."
+  note: >-
+    Read literally, a non-uniform scale turns the sphere of radius into an ellipsoid and makes the
+    attenuation distance depend on direction. LightDesc carries one world radius and one set of
+    world coefficients, resolved with the largest of the three axis scales, so the lit volume is
+    the sphere that contains the ellipsoid. Under a uniform scale the result is exact. The pixel
+    models generate uniform scales only.
+
+- id: LIGHT-SCOPE-ROOT
+  nodes: [DirectionalLight, PointLight, SpotLight]
+  component: Lighting
+  clause: "17.2.1.2"
+  severity: low
+  status: closed
+  kind: interpretation
+  fields: [DirectionalLight.global, PointLight.global, SpotLight.global]
+  summary: "A light with global FALSE that is a child of the scene, with no parent group, lights every shape."
+  note: >-
+    The clause scopes such a light to its parent group and the scene root is not a grouping node.
+    The runtime treats the scene as the scope: LightDesc.scopeRoot is null and lightApplies returns
+    true for every placement in the light's layer. Pixel model rule scope-root.
+
+- id: LIGHT-SPECULAR-AS-WRITTEN
+  nodes: [Material, DirectionalLight, PointLight, SpotLight]
+  component: Lighting
+  clause: "17.2.2.5"
+  severity: low
+  status: closed
+  kind: interpretation
+  fields: [Material.shininess, Material.specularColor]
+  summary: "The Phong specular term is evaluated as written: no N.L factor, and shininess 0 is the power 0."
+  note: >-
+    17.2.2.5 gives specular_i = intensity x specularParameter x (N . H)^(shininess x 128) with no
+    N . L factor, so a light just behind the surface still adds a highlight where N . H is above 0,
+    and shininess 0 gives the whole specular colour. The CPU rasterizer multiplied the term by a
+    step on N . L and floored the exponent at 1, the usual fixed-function practice; as the
+    reference renderer it now follows the equation. The spot factor multiplies the ambient term as
+    well, as the light contribution equation states, and a colour component above 1 is displayed
+    as 1. Tests: examples/cpu_raster/tests/light_ambient_test.cpp section (c), pixel model rules
+    specular-ungated, shininess-zero, spot-ambient and saturate.
+
+- id: POC-LIGHT-SCOPE
+  nodes: [DirectionalLight, PointLight, SpotLight, Material]
+  component: Lighting
+  clause: "17.2.1.2, 17.2.2.5"
+  severity: minor
+  status: open
+  fields: [DirectionalLight.global, PointLight.global, SpotLight.global, Material.shininess]
+  summary: "The GL example renderer lights every draw with every light, gates the specular term by N.L and floors its exponent at 1."
+  note: >-
+    examples/poc_renderer uploads one light list per frame and does not apply lightsOf or
+    lightApplies per draw, so a light with global FALSE lights shapes outside its parent group.
+    Its Phong shader keeps the gated specular term the CPU rasterizer had before
+    LIGHT-SPECULAR-AS-WRITTEN. The SDK feed and the CPU rasterizer are correct. Closing it needs a
+    per-draw light mask, the specular term as written, and a run of the pixel models against the
+    GL renderer.
+
 # ── Fields read for some nodes but not others (node-aware audit) ─────────────
 # Found by tracing every generated getter call with the node's dynamic type and
 # its caller over the scene suite, the repository's sample worlds and the sound
