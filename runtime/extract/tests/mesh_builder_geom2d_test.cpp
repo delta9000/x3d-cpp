@@ -242,3 +242,46 @@ TEST_CASE("geom2d_arcclose2d") {
   Aabb db = localGeometryBounds(d.get(), geo::builtinProjection());
   CHECK((feq(db.min.x, -1) && feq(db.min.y, -1) && feq(db.max.x, 1) && feq(db.max.y, 1)));
 }
+
+TEST_CASE("geom2d: a clockwise TriangleSet2D triangle faces +Z") {
+  // §14.2.1: a 2D face's front is its +Z side, whatever order its vertices take.
+  auto t = createX3DNode("TriangleSet2D");
+  setF(t, "vertices", std::any(v2({{0, 0}, {0, 1}, {1, 0}})));
+  MeshData m = buildLocalMesh(t.get(), geo::builtinProjection());
+  REQUIRE(m.positions.size() == 3);
+  const SFVec3f &a = m.positions[0], &b = m.positions[1], &c = m.positions[2];
+  CHECK((b.x - a.x) * (c.y - a.y) - (b.y - a.y) * (c.x - a.x) > 0.0f);
+  // The bounding-box texture coordinates follow the vertices they belong to.
+  for (std::size_t i = 0; i < 3; ++i)
+    CHECK((feq(m.texcoords[i].x, m.positions[i].x) && feq(m.texcoords[i].y, m.positions[i].y)));
+}
+
+TEST_CASE("geom2d: angles 2pi or more apart draw the whole circle") {
+  // §14.3.2. In float, 5pi/8 and -11pi/8 land a few ulps short of 2pi apart.
+  for (const auto &[a0, a1] : {std::pair{1.9634954f, -4.3196899f},
+                               std::pair{5.8904862f, -6.2831853f}}) {
+    auto pie = createX3DNode("ArcClose2D");
+    setF(pie, "startAngle", std::any(a0));
+    setF(pie, "endAngle", std::any(a1));
+    CHECK(buildLocalMesh(pie.get(), geo::builtinProjection()).positions.size() == 64 * 3);
+    auto arc = createX3DNode("Arc2D");
+    setF(arc, "startAngle", std::any(a0));
+    setF(arc, "endAngle", std::any(a1));
+    CHECK(buildLocalMesh(arc.get(), geo::builtinProjection()).positions.size() == 64 * 2);
+  }
+}
+
+TEST_CASE("geom2d: ArcClose2D textures span the exact shape's box") {
+  // A chord from -pi/4 round to 5pi/8 reaches x = radius at angle 0; the
+  // texture spans to there whether or not a chord vertex lands on it.
+  auto c = createX3DNode("ArcClose2D");
+  setF(c, "radius", std::any(2.0f));
+  setF(c, "startAngle", std::any(-0.78539816f));
+  setF(c, "endAngle", std::any(-4.3196899f));
+  setF(c, "closureType", std::any(ClosureTypeChoices::CHORD));
+  MeshData m = buildLocalMesh(c.get(), geo::builtinProjection());
+  REQUIRE(!m.positions.empty());
+  const float xmin = 2.0f * std::cos(5.0f * 3.14159265f / 8.0f);
+  for (std::size_t i = 0; i < m.positions.size(); ++i)
+    CHECK(std::fabs(m.texcoords[i].x - (m.positions[i].x - xmin) / (2.0f - xmin)) < 1e-5f);
+}

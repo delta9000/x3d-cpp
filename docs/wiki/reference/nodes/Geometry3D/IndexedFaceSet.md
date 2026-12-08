@@ -58,7 +58,7 @@ In scenes counts the scenes that read or send the field. Spec models names the m
 
 No open or deferred findings.
 
-??? note "Fixed and closed findings (11)"
+??? note "Fixed and closed findings (12)"
 
     - **ENC-VRML97-WRITE** [major/fixed] (ISO/IEC 14772-1 §6 and Annex A): VRML97 export preserves representable scene data and reports omissions.
     - **EVT-GEOMETRY-SET-INPUTS** [major/fixed] (4.4.2.2, 13.3.4, 13.3.5, 13.3.6): An event to an inputOnly set\_xxx field that stands beside an initializeOnly xxx field (Extrusion set\_spine, ElevationGrid set\_height, IndexedFaceSet set\_coordIndex and 15 more) changed nothing.
@@ -68,6 +68,7 @@ No open or deferred findings.
     - **TXF-2** [major/fixed] (18.4.8): Both reference hosts implement all eleven TextureCoordinateGenerator modes and transform the generated coordinates.
     - **GENERATED-NORMALS-PER-FACE** [minor/fixed] (11.3.2): With normalPerVertex FALSE and no normal node, IndexedFaceSet and the elevation grids still smoothed their generated normals by creaseAngle.
     - **IFS-CREASE-POLYGON-ONCE** [minor/fixed] (11.2.3): A generated smooth normal summed one normal per triangle a polygon was cut into at the vertex, so a face fanned from its first corner weighed n-2 times there and its smoothed normals depended on the triangulation.
+    - **IFS-EAR-CLIP-VERTEX-ON-DIAGONAL** [minor/fixed] (13.3.6): A concave polygon whose reflex corner lay on a diagonal could be cut into an ear that covered that corner, leaving a last triangle facing away.
     - **META-EXTENDED-ATTRIBUTES-WRITE** [minor/fixed] (ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2): JSON writer retains dir, lang, scheme, and http-equiv metadata attributes.
     - **POC-FACE-SIDES** [minor/fixed] (11.2.3, 12.2.3): The GL example renderer drew the back of an unlit solid face, and lit a face with solid FALSE and ccw FALSE from the wrong side.
     - **V41-TANGENT** [minor/fixed] (ISO/IEC 19775-1 v4.1 11.4.13 Tangent): Authored Tangent vectors parsed and round-tripped but were not carried into extracted meshes or glTF TANGENT attributes.

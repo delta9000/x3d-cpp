@@ -23,7 +23,7 @@ Disk2D is a geometry node that defines a filled (or partially filled) planar cir
 | Extraction | Extracted as geometry |
 | Behaviour | — Not an event-driven node |
 | Scenes | 2, touching 2 of 4 fields |
-| [Spec models](../../spec-models.md) | None |
+| [Spec models](../../spec-models.md) | Disk2D, deciding 3 of 4 fields |
 
 ## Fields
 
@@ -31,10 +31,10 @@ In scenes counts the scenes that read or send the field. Spec models names the m
 
 | Field | Type | Access | Default | Range | Since | In scenes | Spec models | Notes |
 |---|---|---|---|---|---|---|---|---|
-| `innerRadius` | SFFloat | initializeOnly | `0` | [0, ∞) | 3.0 | 1 | — |  |
+| `innerRadius` | SFFloat | initializeOnly | `0` | [0, ∞) | 3.0 | 1 | Disk2D |  |
 | `metadata` | SFNode | inputOutput | `NULL` |  | 3.0 | — | — |  |
-| `outerRadius` | SFFloat | initializeOnly | `1` | (0, ∞) | 3.0 | 1 | — |  |
-| `solid` | SFBool | initializeOnly | `false` |  | 3.0 | — | — |  |
+| `outerRadius` | SFFloat | initializeOnly | `1` | (0, ∞) | 3.0 | 1 | Disk2D |  |
+| `solid` | SFBool | initializeOnly | `false` |  | 3.0 | — | Disk2D |  |
 
 ## Findings
 

@@ -223,7 +223,7 @@ nav:
           - "ADR-0028: Shadow Visibility Seam (normative modulation + technique-defined visibility)": explanation/decisions/0028-shadow-visibility-seam.md
           - "ADR-0029: directOutput Writes Are Non-Routable (SAI 4.5.2 Governs)": explanation/decisions/0029-directoutput-non-routable.md
           - "ADR-0030: Validate fieldOfView as a Fixed 4-Tuple, Do Not Retype": explanation/decisions/0030-fieldofview-validate-not-retype.md
-          - "ADR-0031: Deterministic SCP Frames for Degenerate Extrusion Spines": explanation/decisions/0031-extrusion-degenerate-scp.md
+          - "ADR-0031: SCP Frames for Collinear and Coincident Extrusion Spines": explanation/decisions/0031-extrusion-degenerate-scp.md
           - "ADR-0032: HAnimDisplacer Produces a Routable Derived coord.point": explanation/decisions/0032-hanimdisplacer-routable-coordpoint.md
           - "ADR-0033: A PROTO May Not Shadow a Built-in Node Name (Security)": explanation/decisions/0033-proto-builtin-shadow-error.md
           - "ADR-0034: Environmental Sensor Activation Under Switch/LOD": explanation/decisions/0034-sensor-switch-lod-activation.md

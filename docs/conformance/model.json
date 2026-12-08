@@ -3,6 +3,8 @@
     {
       "findings": [
         "CAD-1",
+        "CAD-QUAD-CONCAVE-SPLIT",
+        "CAD-QUAD-NORMALS",
         "EVT-GEOMETRY-SET-INPUTS",
         "FEED-RENDER-HINTS",
         "PROTO-EMPTY-OVERRIDE-WRITE",
@@ -228,11 +230,39 @@
         {
           "behaves": "n/a",
           "behavioral": false,
-          "clause": "4.4.2.2, 4.4.8.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8; ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10; ISO/IEC 19775-1 v4.1 11.4.13 Tangent; 4.4.2.2, 13.3.4, 13.3.5, 13.3.6; 11.4.13",
+          "clause": "4.4.2.2, 4.4.8.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8; ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10; ISO/IEC 19775-1 v4.1 11.4.13 Tangent; 4.4.2.2, 13.3.4, 13.3.5, 13.3.6; 11.4.13; 32.4.5, 32.4.6",
           "exists": true,
           "extracts": "yes",
           "field_count": 14,
-          "field_models": {},
+          "field_models": {
+            "ccw": [
+              "IndexedQuadSet"
+            ],
+            "color": [
+              "IndexedQuadSet"
+            ],
+            "colorPerVertex": [
+              "IndexedQuadSet"
+            ],
+            "coord": [
+              "IndexedQuadSet"
+            ],
+            "index": [
+              "IndexedQuadSet"
+            ],
+            "normal": [
+              "IndexedQuadSet"
+            ],
+            "normalPerVertex": [
+              "IndexedQuadSet"
+            ],
+            "solid": [
+              "IndexedQuadSet"
+            ],
+            "texCoord": [
+              "IndexedQuadSet"
+            ]
+          },
           "field_scenes": {
             "coord": [
               "CADGeometry/shared-coordinates-update-both-representations"
@@ -245,6 +275,8 @@
             ]
           },
           "findings": [
+            "CAD-QUAD-CONCAVE-SPLIT",
+            "CAD-QUAD-NORMALS",
             "EVT-GEOMETRY-SET-INPUTS",
             "META-EXTENDED-ATTRIBUTES-WRITE",
             "PROTO-EMPTY-OVERRIDE-WRITE",
@@ -274,17 +306,44 @@
         {
           "behaves": "n/a",
           "behavioral": false,
-          "clause": "4.4.2.2, 4.4.8.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8; ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10; ISO/IEC 19775-1 v4.1 11.4.13 Tangent; 11.4.13",
+          "clause": "4.4.2.2, 4.4.8.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8; ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10; ISO/IEC 19775-1 v4.1 11.4.13 Tangent; 11.4.13; 32.4.5, 32.4.6",
           "exists": true,
           "extracts": "yes",
           "field_count": 12,
-          "field_models": {},
+          "field_models": {
+            "ccw": [
+              "QuadSet"
+            ],
+            "color": [
+              "QuadSet"
+            ],
+            "colorPerVertex": [
+              "QuadSet"
+            ],
+            "coord": [
+              "QuadSet"
+            ],
+            "normal": [
+              "QuadSet"
+            ],
+            "normalPerVertex": [
+              "QuadSet"
+            ],
+            "solid": [
+              "QuadSet"
+            ],
+            "texCoord": [
+              "QuadSet"
+            ]
+          },
           "field_scenes": {
             "coord": [
               "CADGeometry/shared-coordinates-update-both-representations"
             ]
           },
           "findings": [
+            "CAD-QUAD-CONCAVE-SPLIT",
+            "CAD-QUAD-NORMALS",
             "META-EXTENDED-ATTRIBUTES-WRITE",
             "PROTO-EMPTY-OVERRIDE-WRITE",
             "PROTO-INSTANCE-IS-WRITE",
@@ -3811,6 +3870,9 @@
         "G2D-1",
         "G2D-2",
         "G2D-ARC-FULL-CIRCLE",
+        "G2D-ARC-FULL-TURN",
+        "G2D-ARC-TEXTURE-BOX",
+        "G2D-TRIANGLE-FRONT-Z",
         "PROTO-EMPTY-OVERRIDE-WRITE",
         "PROTO-INSTANCE-IS-WRITE",
         "SEAM-2D-NURBS"
@@ -3828,7 +3890,17 @@
           "exists": true,
           "extracts": "yes",
           "field_count": 4,
-          "field_models": {},
+          "field_models": {
+            "endAngle": [
+              "Arc2D"
+            ],
+            "radius": [
+              "Arc2D"
+            ],
+            "startAngle": [
+              "Arc2D"
+            ]
+          },
           "field_scenes": {
             "endAngle": [
               "Geometry2D/arc-2d"
@@ -3844,6 +3916,7 @@
             "G2D-1",
             "G2D-2",
             "G2D-ARC-FULL-CIRCLE",
+            "G2D-ARC-FULL-TURN",
             "META-EXTENDED-ATTRIBUTES-WRITE",
             "PROTO-EMPTY-OVERRIDE-WRITE",
             "PROTO-INSTANCE-IS-WRITE",
@@ -3869,11 +3942,27 @@
         {
           "behaves": "n/a",
           "behavioral": false,
-          "clause": "14.3; 4.4.2.2, 4.4.8.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8; ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10; 14.3.1, 14.3.2",
+          "clause": "14.3; 4.4.2.2, 4.4.8.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8; ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10; 14.3.1, 14.3.2; 14.3.2",
           "exists": true,
           "extracts": "yes",
           "field_count": 6,
-          "field_models": {},
+          "field_models": {
+            "closureType": [
+              "ArcClose2D"
+            ],
+            "endAngle": [
+              "ArcClose2D"
+            ],
+            "radius": [
+              "ArcClose2D"
+            ],
+            "solid": [
+              "ArcClose2D"
+            ],
+            "startAngle": [
+              "ArcClose2D"
+            ]
+          },
           "field_scenes": {
             "closureType": [
               "Geometry2D/arc-close-2d"
@@ -3889,6 +3978,8 @@
             "G2D-1",
             "G2D-2",
             "G2D-ARC-FULL-CIRCLE",
+            "G2D-ARC-FULL-TURN",
+            "G2D-ARC-TEXTURE-BOX",
             "META-EXTENDED-ATTRIBUTES-WRITE",
             "PROTO-EMPTY-OVERRIDE-WRITE",
             "PROTO-INSTANCE-IS-WRITE",
@@ -3917,7 +4008,11 @@
           "exists": true,
           "extracts": "yes",
           "field_count": 2,
-          "field_models": {},
+          "field_models": {
+            "radius": [
+              "Circle2D"
+            ]
+          },
           "field_scenes": {
             "radius": [
               "Geometry2D/circle-2d"
@@ -3955,7 +4050,17 @@
           "exists": true,
           "extracts": "yes",
           "field_count": 4,
-          "field_models": {},
+          "field_models": {
+            "innerRadius": [
+              "Disk2D"
+            ],
+            "outerRadius": [
+              "Disk2D"
+            ],
+            "solid": [
+              "Disk2D"
+            ]
+          },
           "field_scenes": {
             "innerRadius": [
               "Geometry2D/disk-2d"
@@ -3997,7 +4102,11 @@
           "exists": true,
           "extracts": "yes",
           "field_count": 2,
-          "field_models": {},
+          "field_models": {
+            "lineSegments": [
+              "Polyline2D"
+            ]
+          },
           "field_scenes": {
             "lineSegments": [
               "Geometry2D/polyline-2d"
@@ -4035,7 +4144,11 @@
           "exists": true,
           "extracts": "yes",
           "field_count": 2,
-          "field_models": {},
+          "field_models": {
+            "point": [
+              "Polypoint2D"
+            ]
+          },
           "field_scenes": {
             "point": [
               "Geometry2D/polypoint-2d",
@@ -4077,7 +4190,14 @@
           "exists": true,
           "extracts": "yes",
           "field_count": 3,
-          "field_models": {},
+          "field_models": {
+            "size": [
+              "Rectangle2D"
+            ],
+            "solid": [
+              "Rectangle2D"
+            ]
+          },
           "field_scenes": {
             "size": [
               "Geometry2D/rectangle-2d"
@@ -4113,11 +4233,18 @@
         {
           "behaves": "n/a",
           "behavioral": false,
-          "clause": "14.3; 4.4.2.2, 4.4.8.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8; ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10",
+          "clause": "14.3; 4.4.2.2, 4.4.8.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8; ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10; 14.2.1",
           "exists": true,
           "extracts": "yes",
           "field_count": 3,
-          "field_models": {},
+          "field_models": {
+            "solid": [
+              "TriangleSet2D"
+            ],
+            "vertices": [
+              "TriangleSet2D"
+            ]
+          },
           "field_scenes": {
             "vertices": [
               "Geometry2D/routed-points-form-triangles",
@@ -4127,6 +4254,7 @@
           "findings": [
             "G2D-1",
             "G2D-2",
+            "G2D-TRIANGLE-FRONT-Z",
             "META-EXTENDED-ATTRIBUTES-WRITE",
             "PROTO-EMPTY-OVERRIDE-WRITE",
             "PROTO-INSTANCE-IS-WRITE",
@@ -4160,14 +4288,22 @@
     {
       "findings": [
         "AUD-EXT-1",
+        "ELEV-DIMENSION-ONE",
         "ENC-VRML97-WRITE",
         "EVT-GEOMETRY-SET-INPUTS",
         "EXT-001",
         "EXT-003",
+        "EXT-COINCIDENT-SPINE-SCP",
+        "EXT-COLLINEAR-SPINE-ROTATION",
+        "EXT-CONCAVE-QUAD-SPLIT",
+        "EXT-CREASE-CAPS-AND-SEAMS",
+        "EXT-ORIENTATION-IN-SCP",
         "EXTRUSION-SCP",
         "GENERATED-NORMALS-PER-FACE",
         "IFS-CREASE-POLYGON-ONCE",
+        "IFS-EAR-CLIP-VERTEX-ON-DIAGONAL",
         "JSON-TYPED-FIELD-VALUES",
+        "PRIM-CAP-TEXTURE-UPRIGHT",
         "PROTO-EMPTY-OVERRIDE-WRITE",
         "PROTO-INSTANCE-IS-WRITE",
         "VIS-ELEV-SPACING-EMPTY",
@@ -4188,7 +4324,14 @@
           "exists": true,
           "extracts": "yes",
           "field_count": 3,
-          "field_models": {},
+          "field_models": {
+            "size": [
+              "Box"
+            ],
+            "solid": [
+              "Box"
+            ]
+          },
           "field_scenes": {},
           "findings": [
             "JSON-TYPED-FIELD-VALUES",
@@ -4222,11 +4365,27 @@
         {
           "behaves": "n/a",
           "behavioral": false,
-          "clause": "18.4.10; 4.4.2.2, 4.4.8.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8; ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10",
+          "clause": "18.4.10; 4.4.2.2, 4.4.8.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8; ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10; 13.3.3",
           "exists": true,
           "extracts": "yes",
           "field_count": 6,
-          "field_models": {},
+          "field_models": {
+            "bottom": [
+              "Cone"
+            ],
+            "bottomRadius": [
+              "Cone"
+            ],
+            "height": [
+              "Cone"
+            ],
+            "side": [
+              "Cone"
+            ],
+            "solid": [
+              "Cone"
+            ]
+          },
           "field_scenes": {
             "bottom": [
               "Geometry3D/cone"
@@ -4237,6 +4396,7 @@
           },
           "findings": [
             "META-EXTENDED-ATTRIBUTES-WRITE",
+            "PRIM-CAP-TEXTURE-UPRIGHT",
             "PROTO-EMPTY-OVERRIDE-WRITE",
             "PROTO-INSTANCE-IS-WRITE",
             "ROUTE-IO-ALIAS",
@@ -4264,11 +4424,30 @@
         {
           "behaves": "n/a",
           "behavioral": false,
-          "clause": "18.4.10; 4.4.2.2, 4.4.8.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8; ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10",
+          "clause": "18.4.10; 4.4.2.2, 4.4.8.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8; ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10; 13.3.3",
           "exists": true,
           "extracts": "yes",
           "field_count": 7,
-          "field_models": {},
+          "field_models": {
+            "bottom": [
+              "Cylinder"
+            ],
+            "height": [
+              "Cylinder"
+            ],
+            "radius": [
+              "Cylinder"
+            ],
+            "side": [
+              "Cylinder"
+            ],
+            "solid": [
+              "Cylinder"
+            ],
+            "top": [
+              "Cylinder"
+            ]
+          },
           "field_scenes": {
             "bottom": [
               "Geometry3D/cylinder"
@@ -4282,6 +4461,7 @@
           },
           "findings": [
             "META-EXTENDED-ATTRIBUTES-WRITE",
+            "PRIM-CAP-TEXTURE-UPRIGHT",
             "PROTO-EMPTY-OVERRIDE-WRITE",
             "PROTO-INSTANCE-IS-WRITE",
             "ROUTE-IO-ALIAS",
@@ -4360,6 +4540,7 @@
             ]
           },
           "findings": [
+            "ELEV-DIMENSION-ONE",
             "EVT-GEOMETRY-SET-INPUTS",
             "EXT-001",
             "EXT-003",
@@ -4391,11 +4572,42 @@
         {
           "behaves": "n/a",
           "behavioral": false,
-          "clause": "13.3.5.4.5; 4.4.2.2, 4.4.8.2; 13.3.5; 13.3.5.6, 11.2.3; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8; ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10; 4.4.2.2, 13.3.4, 13.3.5, 13.3.6",
+          "clause": "13.3.5.4.5; 4.4.2.2, 4.4.8.2; 13.3.5; 13.3.5.6, 11.2.3; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8; ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10; 4.4.2.2, 13.3.4, 13.3.5, 13.3.6; 13.3.5.4.3; 13.3.5.3; 13.3.5.4.4; 13.3.5.6; 11.2.3; 13.3.6",
           "exists": true,
           "extracts": "yes",
           "field_count": 15,
-          "field_models": {},
+          "field_models": {
+            "beginCap": [
+              "Extrusion"
+            ],
+            "ccw": [
+              "Extrusion"
+            ],
+            "convex": [
+              "Extrusion"
+            ],
+            "creaseAngle": [
+              "Extrusion"
+            ],
+            "crossSection": [
+              "Extrusion"
+            ],
+            "endCap": [
+              "Extrusion"
+            ],
+            "orientation": [
+              "Extrusion"
+            ],
+            "scale": [
+              "Extrusion"
+            ],
+            "solid": [
+              "Extrusion"
+            ],
+            "spine": [
+              "Extrusion"
+            ]
+          },
           "field_scenes": {
             "set_orientation": [
               "Geometry3D/excess-orientations-do-not-twist-the-sweep"
@@ -4410,7 +4622,13 @@
           "findings": [
             "AUD-EXT-1",
             "EVT-GEOMETRY-SET-INPUTS",
+            "EXT-COINCIDENT-SPINE-SCP",
+            "EXT-COLLINEAR-SPINE-ROTATION",
+            "EXT-CONCAVE-QUAD-SPLIT",
+            "EXT-CREASE-CAPS-AND-SEAMS",
+            "EXT-ORIENTATION-IN-SCP",
             "EXTRUSION-SCP",
+            "IFS-EAR-CLIP-VERTEX-ON-DIAGONAL",
             "META-EXTENDED-ATTRIBUTES-WRITE",
             "PROTO-EMPTY-OVERRIDE-WRITE",
             "PROTO-INSTANCE-IS-WRITE",
@@ -4437,7 +4655,7 @@
         {
           "behaves": "n/a",
           "behavioral": false,
-          "clause": "18.4.8; ISO/IEC 14772-1 \u00a76 and Annex A; 4.4.2.2, 4.4.8.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8; ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10; ISO/IEC 19775-1 v4.1 11.4.13 Tangent; 4.4.2.2, 13.3.4, 13.3.5, 13.3.6; 11.2.3, 12.2.3; 11.2.3; 11.3.2",
+          "clause": "18.4.8; ISO/IEC 14772-1 \u00a76 and Annex A; 4.4.2.2, 4.4.8.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8; ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10; ISO/IEC 19775-1 v4.1 11.4.13 Tangent; 4.4.2.2, 13.3.4, 13.3.5, 13.3.6; 11.2.3, 12.2.3; 13.3.6; 11.2.3; 11.3.2",
           "exists": true,
           "extracts": "yes",
           "field_count": 22,
@@ -4503,6 +4721,7 @@
             "EVT-GEOMETRY-SET-INPUTS",
             "GENERATED-NORMALS-PER-FACE",
             "IFS-CREASE-POLYGON-ONCE",
+            "IFS-EAR-CLIP-VERTEX-ON-DIAGONAL",
             "META-EXTENDED-ATTRIBUTES-WRITE",
             "POC-FACE-SIDES",
             "PROTO-EMPTY-OVERRIDE-WRITE",
@@ -4540,7 +4759,14 @@
           "exists": true,
           "extracts": "yes",
           "field_count": 3,
-          "field_models": {},
+          "field_models": {
+            "radius": [
+              "Sphere"
+            ],
+            "solid": [
+              "Sphere"
+            ]
+          },
           "field_scenes": {},
           "findings": [
             "META-EXTENDED-ATTRIBUTES-WRITE",
@@ -20580,10 +20806,10 @@
       "nodes": [
         "Extrusion"
       ],
-      "note": "mesh_builder_extrusion_scp_test.cpp: Degenerate spine frames use projected model axes and coincident-only spines emit no surface.",
+      "note": "Revised 2026-12-08 (ADR-0031): \u00a713.3.5.4.3 settles the in-plane axes as the rotation taking +Y to the first segment, which the runtime now uses in place of projected model axes (they differ for spines leaving the XY plane; finding EXT-COLLINEAR-SPINE-ROTATION). Coincident-only spines emit no surface. Test: mesh_builder_extrusion_scp_test.cpp.",
       "severity": "minor",
       "status": "closed",
-      "summary": "2-distinct-point Extrusion spine fixes the SCP plane normal but leaves in-plane X/Z free; single distinct point has no SCP. Browsers diverge (X3DOM Harrier wings reversed)."
+      "summary": "A wholly collinear Extrusion spine (every 2-point spine) has no Z axis from the general SCP rule; a single distinct point has no SCP. Browsers diverge (X3DOM Harrier wings reversed)."
     },
     {
       "clause": "26.3.1, 26.3.5",
@@ -24532,6 +24758,214 @@
       "summary": "TriangleFanSet and TriangleStripSet generated flat normals with normalPerVertex TRUE, where \u00a711.4.13 and \u00a711.4.15 average the normals of the triangles within the fan or strip that share the vertex."
     },
     {
+      "clause": "13.3.3",
+      "component": "Geometry3D",
+      "fields": [
+        "Cylinder.top",
+        "Cylinder.bottom",
+        "Cone.bottom"
+      ],
+      "id": "PRIM-CAP-TEXTURE-UPRIGHT",
+      "kind": "interpretation",
+      "nodes": [
+        "Cylinder",
+        "Cone"
+      ],
+      "note": "Found by the Cylinder and Cone spec models (tests/spec_models/geometry3d.py, rule cap-texcoord). Seen from +Z with +Y up, tilting the cylinder's top toward +Z swings the top cap's +Z rim down, so the cap reads upright with its -Z rim at t=1; tilting the top toward -Z shows the bottom (and a cone's base) with its +Z rim up, so +Z is t=1 there. mesh_builder_texture_seams_test.cpp had encoded the reverse and now checks this reading.",
+      "severity": "minor",
+      "status": "fixed",
+      "summary": "Cylinder and Cone cap textures were upside down: the top cap put t=1 at its +Z rim, the bottoms at their -Z rim."
+    },
+    {
+      "clause": "13.3.5.4.3",
+      "component": "Geometry3D",
+      "fields": [
+        "Extrusion.spine"
+      ],
+      "id": "EXT-COLLINEAR-SPINE-ROTATION",
+      "nodes": [
+        "Extrusion"
+      ],
+      "note": "Found by the Extrusion spec model (tests/spec_models/geometry3d.py, rule spine-collinear). Test: mesh_builder_extrusion_scp_test.cpp.",
+      "severity": "minor",
+      "status": "fixed",
+      "summary": "A wholly collinear spine projected the model Z axis onto its SCPs; \u00a713.3.5.4.3 gives every SCP as the rotation taking +Y to the first segment, so a spine along Z turned the cross-section 90 degrees."
+    },
+    {
+      "clause": "13.3.5.3",
+      "component": "Geometry3D",
+      "fields": [
+        "Extrusion.orientation"
+      ],
+      "id": "EXT-ORIENTATION-IN-SCP",
+      "nodes": [
+        "Extrusion"
+      ],
+      "note": "Found by the Extrusion spec model (rule sides). The cross-section point is now scaled, rotated, then mapped through the SCP. Test: mesh_builder_extrusion_scp_test.cpp.",
+      "severity": "minor",
+      "status": "fixed",
+      "summary": "An orientation value rotated the placed cross-section about the axis in the Extrusion's coordinate system; the clause rotates it relative to its SCP, so (0 1 0) twists about the spine at every point of a bent spine."
+    },
+    {
+      "clause": "13.3.5.4.4",
+      "component": "Geometry3D",
+      "fields": [
+        "Extrusion.spine"
+      ],
+      "id": "EXT-COINCIDENT-SPINE-SCP",
+      "nodes": [
+        "Extrusion"
+      ],
+      "note": "Found by the Extrusion spec model (rule spine-coincident). Test: mesh_builder_extrusion_scp_test.cpp.",
+      "severity": "minor",
+      "status": "fixed",
+      "summary": "Coincident consecutive spine points were not merged before the SCPs were computed, so their neighbours' Y and Z axes came from a zero-length segment; each coincident point now has the one SCP of the merged point."
+    },
+    {
+      "clause": "13.3.5.6",
+      "component": "Geometry3D",
+      "fields": [
+        "Extrusion.creaseAngle",
+        "Extrusion.crossSection"
+      ],
+      "id": "EXT-CREASE-CAPS-AND-SEAMS",
+      "nodes": [
+        "Extrusion"
+      ],
+      "note": "Found by the Extrusion spec model (rules cap-normal, crease-normal). Caps keep their SCP-Y normal; side corners are keyed by position with a closed crossSection's last vertex as its first; a planar quad is one face; a triangle on (nearly) collinear corners gets a zero normal. Test: mesh_builder_extrusion_scp_test.cpp.",
+      "severity": "minor",
+      "status": "fixed",
+      "summary": "creaseAngle smoothing averaged cap normals with the sides (caps share lattice vertices), left the seam of a closed crossSection faceted, counted a quad once per triangle at a corner, and averaged in the float-rounding normals of collinear slivers."
+    },
+    {
+      "clause": "11.2.3",
+      "component": "Geometry3D",
+      "fields": [
+        "Extrusion.convex"
+      ],
+      "id": "EXT-CONCAVE-QUAD-SPLIT",
+      "nodes": [
+        "Extrusion"
+      ],
+      "note": "Found by the Extrusion spec model (rule sides). The split whose worse triangle faces the quad's normal more is taken. Test: mesh_builder_extrusion_scp_test.cpp.",
+      "severity": "minor",
+      "status": "fixed",
+      "summary": "A side quad was always split along the same diagonal, so a concave quad (a twist between coincident spine points makes one) drew a triangle outside it facing the other way."
+    },
+    {
+      "clause": "32.4.5, 32.4.6",
+      "component": "CADGeometry",
+      "fields": [
+        "QuadSet.coord",
+        "IndexedQuadSet.index"
+      ],
+      "id": "CAD-QUAD-CONCAVE-SPLIT",
+      "nodes": [
+        "QuadSet",
+        "IndexedQuadSet"
+      ],
+      "note": "Found by the QuadSet and IndexedQuadSet spec models (rule quads). A quad is now split along the diagonal whose worse triangle faces the quad's normal more, as Extrusion side quads are. Test: mesh_builder_triangle_sets_test.cpp.",
+      "severity": "minor",
+      "status": "fixed",
+      "summary": "A concave quadrilateral was always split from its first corner, so with the reflex corner second or fourth one triangle lay outside it, facing away."
+    },
+    {
+      "clause": "32.4.5, 32.4.6",
+      "component": "CADGeometry",
+      "fields": [
+        "QuadSet.normalPerVertex",
+        "IndexedQuadSet.normalPerVertex"
+      ],
+      "id": "CAD-QUAD-NORMALS",
+      "nodes": [
+        "QuadSet",
+        "IndexedQuadSet"
+      ],
+      "note": "Found by the IndexedQuadSet spec model (rule smooth-normal) in 189 of 500 cases. Each quad now counts once at a vertex, and QuadSet's generated normals stay per face for either normalPerVertex. Test: mesh_builder_triangle_sets_test.cpp.",
+      "severity": "minor",
+      "status": "fixed",
+      "summary": "An IndexedQuadSet averaged one normal per triangle a quad was split into, so a quad weighed twice at two of its corners; QuadSet averaged its generated normals although 32.4.6 keeps them per face."
+    },
+    {
+      "clause": "14.2.1",
+      "component": "Geometry2D",
+      "fields": [
+        "TriangleSet2D.vertices"
+      ],
+      "id": "G2D-TRIANGLE-FRONT-Z",
+      "nodes": [
+        "TriangleSet2D"
+      ],
+      "note": "Found by the TriangleSet2D spec model (rule front-z) in 391 of 500 cases. 14.2.1 puts every 2D face's front on the +Z side; such triangles are now wound counter-clockwise. Test: mesh_builder_geom2d_test.cpp.",
+      "severity": "minor",
+      "status": "fixed",
+      "summary": "A TriangleSet2D triangle listed clockwise kept its order, so it faced -Z while its normal said +Z, and solid TRUE culled it seen from +Z."
+    },
+    {
+      "clause": "14.3.1, 14.3.2",
+      "component": "Geometry2D",
+      "fields": [
+        "ArcClose2D.startAngle",
+        "ArcClose2D.endAngle",
+        "Arc2D.startAngle",
+        "Arc2D.endAngle"
+      ],
+      "id": "G2D-ARC-FULL-TURN",
+      "nodes": [
+        "Arc2D",
+        "ArcClose2D"
+      ],
+      "note": "Found by the ArcClose2D and Arc2D spec models (rules full, arc-full). 14.3.2 gives the whole circle for an absolute difference of 2pi or more; Arc2D, whose clause is silent, is read the same way. The test allows 1e-5 rad of float noise. Test: mesh_builder_geom2d_test.cpp.",
+      "severity": "minor",
+      "status": "fixed",
+      "summary": "ArcClose2D angles 2pi or more apart drew a wedge (a difference below -2pi was reduced modulo 2pi, and float angles authored exactly 2pi apart gave a sliver) instead of the whole disc."
+    },
+    {
+      "clause": "14.3.2",
+      "component": "Geometry2D",
+      "fields": [
+        "ArcClose2D.closureType"
+      ],
+      "id": "G2D-ARC-TEXTURE-BOX",
+      "kind": "interpretation",
+      "nodes": [
+        "ArcClose2D"
+      ],
+      "note": "Found by the ArcClose2D spec model (rule face-texcoord). 14.3.2 says only that the image is upright seen from +Z; the model accepts the square round the whole circle or the shape's bounding box. The runtime now spans the exact shape's box, as the bounds pass computes it.",
+      "severity": "minor",
+      "status": "fixed",
+      "summary": "ArcClose2D texture coordinates spanned the chords' bounding box, so they moved with the chord count; a sweep a whole number of steps long could take one chord too many in float and miss a cardinal angle."
+    },
+    {
+      "clause": "13.3.6",
+      "component": "Geometry3D",
+      "id": "IFS-EAR-CLIP-VERTEX-ON-DIAGONAL",
+      "nodes": [
+        "IndexedFaceSet",
+        "Extrusion"
+      ],
+      "note": "Found by the IndexedFaceSet spec model (rule faces) in 1 of 7,500 cases. Projected in float, the corner fell a few ulps outside the ear, which the containment test then accepted. Ear clipping now projects in double and counts a vertex within 1e-6 of the polygon's extent from an ear's edge as inside it. Test: extract_untrusted_input_test.cpp.",
+      "severity": "minor",
+      "status": "fixed",
+      "summary": "A concave polygon whose reflex corner lay on a diagonal could be cut into an ear that covered that corner, leaving a last triangle facing away."
+    },
+    {
+      "clause": "13.3.4",
+      "component": "Geometry3D",
+      "fields": [
+        "ElevationGrid.xDimension",
+        "ElevationGrid.zDimension"
+      ],
+      "id": "ELEV-DIMENSION-ONE",
+      "nodes": [
+        "ElevationGrid"
+      ],
+      "note": "Found by the ElevationGrid spec model (rule triangles). The count is inferred only for a dimension left at its default 0, which some conformance scenes rely on; 1 is a grid with no quadrilaterals. Test: mesh_builder_elevationgrid_winding_test.cpp.",
+      "severity": "minor",
+      "status": "fixed",
+      "summary": "An ElevationGrid one vertex deep drew quadrilaterals from surplus heights: a dimension of 1 was replaced by height count / other dimension."
+    },
+    {
       "clause": "11.2.3",
       "component": "Geometry3D",
       "fields": [
@@ -25490,10 +25924,10 @@
     ]
   },
   "summary": {
-    "closed_count": 536,
+    "closed_count": 549,
     "component_count": 37,
     "deferred_count": 0,
-    "finding_count": 538,
+    "finding_count": 551,
     "inert_behavioral_nodes": [],
     "open_by_severity": {
       "major": 1,

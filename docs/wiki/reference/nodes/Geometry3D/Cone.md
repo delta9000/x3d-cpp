@@ -23,7 +23,7 @@ Cone is a geometry node.
 | Extraction | Extracted as geometry |
 | Behaviour | — Not an event-driven node |
 | Scenes | 1, touching 2 of 6 fields |
-| [Spec models](../../spec-models.md) | None |
+| [Spec models](../../spec-models.md) | Cone, deciding 5 of 6 fields |
 
 ## Fields
 
@@ -31,23 +31,24 @@ In scenes counts the scenes that read or send the field. Spec models names the m
 
 | Field | Type | Access | Default | Range | Since | In scenes | Spec models | Notes |
 |---|---|---|---|---|---|---|---|---|
-| `bottom` | SFBool | inputOutput | `true` |  | 3.0 | 1 | — |  |
-| `bottomRadius` | SFFloat | initializeOnly | `1` | (0, ∞) | 3.0 | — | — |  |
-| `height` | SFFloat | initializeOnly | `2` | (0, ∞) | 3.0 | — | — |  |
+| `bottom` | SFBool | inputOutput | `true` |  | 3.0 | 1 | Cone | PRIM-CAP-TEXTURE-UPRIGHT (fixed, interpretation) |
+| `bottomRadius` | SFFloat | initializeOnly | `1` | (0, ∞) | 3.0 | — | Cone |  |
+| `height` | SFFloat | initializeOnly | `2` | (0, ∞) | 3.0 | — | Cone |  |
 | `metadata` | SFNode | inputOutput | `NULL` |  | 3.0 | — | — |  |
-| `side` | SFBool | inputOutput | `true` |  | 3.0 | 1 | — |  |
-| `solid` | SFBool | initializeOnly | `true` |  | 3.0 | — | — |  |
+| `side` | SFBool | inputOutput | `true` |  | 3.0 | 1 | Cone |  |
+| `solid` | SFBool | initializeOnly | `true` |  | 3.0 | — | Cone |  |
 
 ## Findings
 
 No open or deferred findings.
 
-??? note "Fixed and closed findings (5)"
+??? note "Fixed and closed findings (6)"
 
     - **PROTO-EMPTY-OVERRIDE-WRITE** [major/fixed] (ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10): JSON and Classic writers retain explicit NULL and empty MFNode prototype overrides.
     - **PROTO-INSTANCE-IS-WRITE** [major/fixed] (ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8): All four writers retain IS mappings on nested prototype instances.
     - **ROUTE-IO-ALIAS** [major/fixed] (4.4.2.2, 4.4.8.2): Document ROUTEs using set\_zzz / zzz\_changed aliases of an inputOutput field were rejected.
     - **META-EXTENDED-ATTRIBUTES-WRITE** [minor/fixed] (ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2): JSON writer retains dir, lang, scheme, and http-equiv metadata attributes.
+    - **PRIM-CAP-TEXTURE-UPRIGHT** [minor/fixed · interpretation] (13.3.3): Cylinder and Cone cap textures were upside down: the top cap put t=1 at its +Z rim, the bottoms at their -Z rim.
     - **TXF-1** [minor/closed] (18.4.10): TextureTransform matrix application order divergence (translate/center/rotate/scale/−center) — UVs transformed incorrectly for non-trivial transforms.
 
 ## Scenes
