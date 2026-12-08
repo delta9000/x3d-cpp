@@ -38,7 +38,7 @@ classifier (`scripts/classify_ci_changes.py`) reports C++ changes; pushes to
 |---|---|
 | `cpp` | Backend tests (texture decoders, QuickJS, libcurl, stbtt, DIS UDP, pl_mpeg `x3d_movie_tests`) and `x3d_c_api_exports` (the built `libx3d_c` exports exactly the header's functions) |
 | `install-static` | The installed-consumer smoke test against an all-static build (`X3D_CPP_SHARED_NODES=OFF`) |
-| `examples-gate` | Every `x3d_cpuraster_*` test, besides the renderer builds and GL smoke |
+| `examples-gate` | Every `x3d_cpuraster_*` and `x3d_poc_*` test (the pixel models against both renderers among them), besides the renderer builds and GL smoke |
 
 A new push to a pull request cancels that pull request's older run. Runs on
 `main`, nightly and dispatch runs are never cancelled, so every merge gets a
@@ -144,6 +144,8 @@ registrations; it does not prove that an optional target is configured locally.
   is more than 1.02 8-bit steps from the colour the clause equations give; the
   second fails on a rule no pixel can fail. `tests/test_spec_pixel_models.py`
   checks the pixel models and their comparison without a build.
+- `scripts/validate-examples.sh` also runs the same pixel models against the GL
+  renderer under software GL, as CTest `x3d_poc_spec_pixels_gl`.
 
 ## Consumer and authoring checks
 
@@ -151,8 +153,8 @@ registrations; it does not prove that an optional target is configured locally.
 extraction produces triangles. `scripts/validate-examples.sh` builds example
 consumers and checks selected renders for non-background pixels, alongside
 their behavior tests. Renderer conformance is established only for what the
-pixel models cover ([Spec models](spec-models.md#pixel-models)), and only for
-the CPU rasterizer.
+pixel models cover ([Spec models](spec-models.md#pixel-models)), for the CPU
+rasterizer and the GL renderer under software GL.
 
 `scripts/authoring-footprint.sh` rejects excluded subsystem symbols in the
 slim authoring consumer. It has no absolute executable-size threshold.

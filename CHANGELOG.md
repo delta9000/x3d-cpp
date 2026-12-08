@@ -48,6 +48,14 @@ versioning is [SemVer](https://semver.org) with the 0.x caveats in
   `scripting.py` drives an ECMAScript Script through `initialize()`,
   `prepareEvents()`, input functions, `eventsProcessed()` and `directOutput`
   writes and reads (§29.2).
+- **Spec models of LOD, metadata, layered binding and GeoPositionInterpolator.**
+  `navigation.py` checks LOD `level_changed` for viewer poses in a moved,
+  turned and scaled Transform (§23.4.3); `core.py` the four numeric metadata
+  nodes (§7.2.4); `LayerBinding` one binding stack per layer (§35.2.3); and
+  `geospatial.py` GeoPositionInterpolator in the GD, UTM, GC and WM frames on
+  all 23 ellipsoids, with and without a GeoOrigin (§25.2, §25.3.7). The
+  harness reads SFVec3d values, and `Want.atol` also takes one bound per
+  component of a vector.
 - **Spec models for the NURBS interpolators.** `tests/spec_models/nurbs.py`
   models NurbsPositionInterpolator, NurbsOrientationInterpolator and
   NurbsSurfaceInterpolator from §27.2.3, §27.4.5, §27.4.7 and §27.4.9:
@@ -65,6 +73,11 @@ versioning is [SemVer](https://semver.org) with the 0.x caveats in
   the image shows. The CPU rasterizer is the reference renderer and passes
   them (CTest `x3d_cpuraster_spec_pixels` and
   `x3d_cpuraster_spec_pixels_selfcheck`, ADR-0027).
+- **The GL example renderer is checked against the pixel models.**
+  `x3d_poc_renderer` takes `-o`, `-w` and `-H` as `x3d_cpu_raster` does, and
+  CTest `x3d_poc_spec_pixels_gl` runs the 500 lighting cases against it under
+  software GL. `spec_oracle.py run --renderer BIN --jobs J` renders `J` seeds
+  at a time.
 - **`ex::lightApplies`.** `SceneExtractor.hpp` exposes the light scope test
   (`global`, parent group, layer, RenderedTexture scene) for one light and one
   render item, for a host that keeps its own light list.
@@ -1012,6 +1025,13 @@ versioning is [SemVer](https://semver.org) with the 0.x caveats in
   descendants of its parent group, in surface and volume rendering.
 - **The CPU rasterizer's specular term follows §17.2.2.5.** The term is no
   longer multiplied by a step on N·L, and `shininess` 0 is the power 0.
+- **The GL example renderer follows the lighting clause where the pixel models
+  check it.** It lit every draw with every light; each draw now masks the
+  lights out of its scope (§17.2.1.2), in the surface, volume and author
+  shader paths. A light's ambient term was multiplied by its intensity
+  (§17.2.2.5). With `solid` FALSE and `ccw` FALSE a face was lit from the
+  wrong side, and an unlit face with `solid` TRUE was drawn from behind
+  (§11.2.3, §12.2.3). The Phong specular term is evaluated as written.
 - **Triangle and quad sets ignore colorPerVertex (§11.4.7 to §11.4.15,
   §32.4.5, §32.4.6).** With `colorPerVertex` FALSE they coloured per triangle,
   fan, strip or quad. Each vertex now takes its own colour, as the node

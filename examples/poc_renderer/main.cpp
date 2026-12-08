@@ -550,8 +550,9 @@ SFVec3f toEyeDir(const Mat4 &view, const SFVec3f &worldDir) {
 // An extracted light in eye space, with RGB color premultiplied by intensity.
 struct EyeLight {
   SFVec3f dirEye{0.0f, 0.0f, -1.0f};
-  SFColor color{1.0f, 1.0f, 1.0f}; // already * intensity.
-  float ambientIntensity = 0.0f;   // §17.2.2.4 per-light ambientIntensity.
+  SFColor color{1.0f, 1.0f, 1.0f};
+  float intensity = 1.0f;        // §17.2.2.5: scales the diffuse and specular terms.
+  float ambientIntensity = 0.0f; // §17.2.2.5: scales the ambient term alone.
   bool positional = false;
   SFVec3f posEye{0.0f, 0.0f, 0.0f};
   SFVec3f attenuation{1.0f, 0.0f, 0.0f};
@@ -600,7 +601,8 @@ inline constexpr int kMaxLights = 8;
 inline constexpr int kMaxBgBands = 8;
 
 // §23.4.4 adds the headlight independently of authored lights.
-// All authored lights are included here, without per-subtree scoping.
+// All authored lights of the layer are included, in order; each draw then
+// masks the ones out of its scope (§17.2.1.2, uLightMask).
 std::vector<EyeLight> buildEyeLights(const std::vector<ex::LightDesc> &lights,
                                      const Mat4 &view, bool headlightOn) {
   std::vector<EyeLight> out;
@@ -620,8 +622,8 @@ std::vector<EyeLight> buildEyeLights(const std::vector<ex::LightDesc> &lights,
       e.beamWidth = L.beamWidth;
       e.cutOffAngle = L.cutOffAngle;
     }
-    e.color = SFColor{L.color.r * L.intensity, L.color.g * L.intensity,
-                      L.color.b * L.intensity};
+    e.color = L.color;
+    e.intensity = L.intensity;
     e.ambientIntensity = L.ambientIntensity;
     out.push_back(e);
   }
@@ -1511,11 +1513,16 @@ int main(int argc, char **argv) {
   // runtime/import/shaders (usd_preview_surface.frag) or cpu_raster/shaders.
   std::string pbrShaderName;
   if (const char *e = std::getenv("X3D_POC_PBR_SHADER"); e && *e) pbrShaderName = e;
+  // -w / -H: window (and screenshot) size in pixels; -o is --screenshot. The
+  // same three flags as x3d_cpu_raster, so one command line drives either.
+  int windowWidth = 1280, windowHeight = 720;
   for (int i = 1; i < argc; ++i) {
     std::string a = argv[i];
     if (a == "--headless") headless = true;
     else if (a == "--front") frontView = true;
-    else if (a == "--screenshot" && i + 1 < argc) screenshotPath = argv[++i];
+    else if ((a == "--screenshot" || a == "-o") && i + 1 < argc) screenshotPath = argv[++i];
+    else if (a == "-w" && i + 1 < argc) windowWidth = std::atoi(argv[++i]);
+    else if (a == "-H" && i + 1 < argc) windowHeight = std::atoi(argv[++i]);
     else if (a == "--animate" && i + 1 < argc) { animate = true; framesDir = argv[++i]; }
     else if (a == "--fps" && i + 1 < argc) animFps = std::atoi(argv[++i]);
     else if (a == "--duration" && i + 1 < argc) animDuration = std::atof(argv[++i]);
@@ -1726,8 +1733,10 @@ int main(int argc, char **argv) {
   glfwWindowHint(GLFW_DEPTH_BITS, 24);
   glfwWindowHint(GLFW_OPENGL_DEBUG_CONTEXT, GLFW_TRUE);
 
+  windowWidth = std::clamp(windowWidth, 1, 8192);
+  windowHeight = std::clamp(windowHeight, 1, 8192);
   GLFWwindow *win =
-      glfwCreateWindow(1280, 720, "x3d-cpp PoC renderer", nullptr, nullptr);
+      glfwCreateWindow(windowWidth, windowHeight, "x3d-cpp PoC renderer", nullptr, nullptr);
   if (!win) {
     std::fprintf(stderr, "[poc] glfwCreateWindow failed\n");
     glfwTerminate();
@@ -2601,8 +2610,8 @@ int main(int argc, char **argv) {
             } else {
               e.dirEye = toEyeDir(view, P.worldDirection);
             }
-            e.color = SFColor{P.color.r * P.intensity, P.color.g * P.intensity,
-                              P.color.b * P.intensity};
+            e.color = P.color;
+            e.intensity = P.intensity;
             e.ambientIntensity = P.ambientIntensity;
             lightProjector[eyeLights.size()] = slot + 1;
             eyeLights.push_back(e);
@@ -2697,7 +2706,7 @@ int main(int argc, char **argv) {
         // Flatten into contiguous arrays for the uniform array upload.
         float lightDir[kMaxLights * 3] = {0};
         float lightCol[kMaxLights * 3] = {0};
-        float lightAmb[kMaxLights] = {0};
+        float lightAmb[kMaxLights * 3] = {0};
         int lightType[kMaxLights] = {0}; // 0 directional, 1 point, 2 spot.
         float lightPos[kMaxLights * 3] = {0};
         float lightAtt[kMaxLights * 3] = {0};
@@ -2707,10 +2716,13 @@ int main(int argc, char **argv) {
           lightDir[i * 3 + 0] = eyeLights[i].dirEye.x;
           lightDir[i * 3 + 1] = eyeLights[i].dirEye.y;
           lightDir[i * 3 + 2] = eyeLights[i].dirEye.z;
-          lightCol[i * 3 + 0] = eyeLights[i].color.r;
-          lightCol[i * 3 + 1] = eyeLights[i].color.g;
-          lightCol[i * 3 + 2] = eyeLights[i].color.b;
-          lightAmb[i] = eyeLights[i].ambientIntensity;
+          // §17.2.2.5: the diffuse and specular terms take colour x intensity,
+          // the ambient term colour x ambientIntensity.
+          const float rgb[3] = {eyeLights[i].color.r, eyeLights[i].color.g, eyeLights[i].color.b};
+          for (int c = 0; c < 3; ++c) {
+            lightCol[i * 3 + c] = rgb[c] * eyeLights[i].intensity;
+            lightAmb[i * 3 + c] = rgb[c] * eyeLights[i].ambientIntensity;
+          }
           lightType[i] = eyeLights[i].positional ? (eyeLights[i].spot ? 2 : 1) : 0;
           lightPos[i * 3 + 0] = eyeLights[i].posEye.x;
           lightPos[i * 3 + 1] = eyeLights[i].posEye.y;
@@ -3037,7 +3049,7 @@ int main(int argc, char **argv) {
           if (numLights > 0) {
             if (locDir >= 0) glUniform3fv(locDir, numLights, lightDir);
             if (locCol >= 0) glUniform3fv(locCol, numLights, lightCol);
-            if (locAmb >= 0) glUniform1fv(locAmb, numLights, lightAmb);
+            if (locAmb >= 0) glUniform3fv(locAmb, numLights, lightAmb);
             glUniform1iv(glGetUniformLocation(program, "uLightType"), numLights, lightType);
             glUniform3fv(glGetUniformLocation(program, "uLightPosEye"), numLights, lightPos);
             glUniform3fv(glGetUniformLocation(program, "uLightAttenuation"), numLights, lightAtt);
@@ -3076,8 +3088,27 @@ int main(int argc, char **argv) {
                                shadowMatrices.data());
         };
 
-        // §42 scope: the projectors that light this draw, as a slot bit mask.
-        auto uploadProjectorMask = [&](GLuint program, const ex::RenderItem &item) {
+        // §17.2.1.2 scope: authored lights fill the first light slots in
+        // pass.lights order, and a light with global FALSE lights only the
+        // descendants of its parent group (ex::lightApplies). The headlight and
+        // projector slots follow; the headlight is not scoped and a projector
+        // has its own mask.
+        const int authoredLightSlots = litLightCount - (headlightOn ? 1 : 0);
+        auto lightSlotInScope = [&](int slot, const ex::RenderItem &item) {
+          return slot >= authoredLightSlots ||
+                 ex::lightApplies(lights[static_cast<std::size_t>(slot)], item);
+        };
+
+        // The lights (§17.2.1.2) and projectors (§42) that light this draw, as
+        // slot bit masks.
+        auto uploadLightScope = [&](GLuint program, const ex::RenderItem &item) {
+          if (const GLint locLights = glGetUniformLocation(program, "uLightMask");
+              locLights >= 0) {
+            int lightMask = 0;
+            for (int i = 0; i < numLights && i < kMaxLights; ++i)
+              if (lightSlotInScope(i, item)) lightMask |= 1 << i;
+            glUniform1i(locLights, lightMask);
+          }
           const GLint loc = glGetUniformLocation(program, "uProjectorMask");
           if (loc < 0) return;
           int mask = 0;
@@ -3158,10 +3189,13 @@ int main(int argc, char **argv) {
 
         // Helper: per-draw culling from mesh winding/solidity.
         auto applyCull = [&](const GpuMesh &g, const x3d::runtime::Mat4 &model) {
+          // The front face is set for every draw: with solid FALSE the
+          // shaders light a back face with its normal inverted (§12.2.3,
+          // gl_FrontFacing), so the winding matters without culling too.
+          glFrontFace(poc::frontFaceCCW(g.ccw, model) ? GL_CCW : GL_CW);
           if (g.solid) {
             glEnable(GL_CULL_FACE);
             glCullFace(GL_BACK);
-            glFrontFace(poc::frontFaceCCW(g.ccw, model) ? GL_CCW : GL_CW);
           } else {
             glDisable(GL_CULL_FACE);
           }
@@ -3285,7 +3319,12 @@ int main(int argc, char **argv) {
                                                             ex::TextureRef::Slot::Diffuse}),
                           nullptr, nullptr, nullptr, nullptr});
             uploadStages(unlitProg, it, g, /*srgb=*/false);
-            glDisable(GL_CULL_FACE); // lines/points/normal-less always double-sided.
+            // §11.2.3: solid culls an unlit face as it does a lit one; lines and
+            // points have no back.
+            if (g.topology == ex::Topology::Triangles)
+              applyCull(g, it.worldTransform);
+            else
+              glDisable(GL_CULL_FACE);
 
           // Phong (Blinn-Phong + textures + normal-map).
           } else if (wantPhong) {
@@ -3299,7 +3338,7 @@ int main(int argc, char **argv) {
             // Per-path model + eye-space normal matrix.
             glUniformMatrix4fv(uModel, 1, GL_FALSE, it.worldTransform.m.data());
             uploadFog(it, uFogColor, uFogType, uFogRange);
-            uploadProjectorMask(phongProg, it);
+            uploadLightScope(phongProg, it);
             uploadEnvironment(phongProg, it);
             std::array<float, 9> nrm = poc::normalMatrix3(view, it.worldTransform);
             glUniformMatrix3fv(uNormalMat, 1, GL_FALSE, nrm.data());
@@ -3386,7 +3425,7 @@ int main(int argc, char **argv) {
             }
             glUniformMatrix4fv(uPbrModel, 1, GL_FALSE, it.worldTransform.m.data());
             uploadFog(it, uPbrFogColor, uPbrFogType, uPbrFogRange);
-            uploadProjectorMask(pbrProg, it);
+            uploadLightScope(pbrProg, it);
             uploadEnvironment(pbrProg, it);
             std::array<float, 9> nrm = poc::normalMatrix3(view, it.worldTransform);
             glUniformMatrix3fv(uPbrNormalMat, 1, GL_FALSE, nrm.data());
@@ -3529,6 +3568,16 @@ int main(int argc, char **argv) {
             int authorUnit = 0;
             Mat4 viewModel = view * it.worldTransform;
             std::array<float, 9> nrm = poc::normalMatrix3(view, it.worldTransform);
+            // §17.2.1.2: the light uniforms hold the lights in scope of this shape.
+            float scopedDir[kMaxLights * 3] = {0};
+            float scopedCol[kMaxLights * 3] = {0};
+            int scopedCount = 0;
+            for (int i = 0; i < numLights && i < kMaxLights; ++i) {
+              if (!lightSlotInScope(i, it)) continue;
+              std::copy(lightDir + i * 3, lightDir + i * 3 + 3, scopedDir + scopedCount * 3);
+              std::copy(lightCol + i * 3, lightCol + i * 3 + 3, scopedCol + scopedCount * 3);
+              ++scopedCount;
+            }
             for (const auto &e : plan.entries) {
               if (e.unrecognized) continue; // already diagnosed above
               const int loc = e.location;
@@ -3547,12 +3596,12 @@ int main(int argc, char **argv) {
                 case S::ViewMatrix:
                   glUniformMatrix4fv(loc, 1, GL_FALSE, view.m.data()); break;
                 case S::NumLights:
-                  glUniform1i(loc, numLights); break;
+                  glUniform1i(loc, scopedCount); break;
                 case S::LightDirection:
-                  if (numLights > 0) glUniform3fv(loc, numLights, lightDir);
+                  if (scopedCount > 0) glUniform3fv(loc, scopedCount, scopedDir);
                   break;
                 case S::LightColor:
-                  if (numLights > 0) glUniform3fv(loc, numLights, lightCol);
+                  if (scopedCount > 0) glUniform3fv(loc, scopedCount, scopedCol);
                   break;
                 case S::DiffuseColor:
                   glUniform3f(loc, mat.phong.diffuse.r, mat.phong.diffuse.g,
@@ -3798,13 +3847,6 @@ int main(int argc, char **argv) {
           glCopyTexImage2D(GL_TEXTURE_2D, 0, GL_DEPTH_COMPONENT24, 0, 0, w, h, 0);
           const Mat4 volumeProj = ex::projection(camera, region.aspect);
           const Mat4 invViewProj = (volumeProj * view).inverse();
-          std::vector<ex::LightDesc> lights = pass.lights;
-          if (pass.layer.headlight) {
-            ex::LightDesc head;
-            head.worldDirection = view.inverse().transformDirection({0, 0, -1});
-            lights.push_back(head);
-          }
-          if (lights.size() > 8) lights.resize(8);
           glPolygonMode(GL_FRONT_AND_BACK, GL_FILL);
           glDisable(GL_CULL_FACE);
           glDisable(GL_DEPTH_TEST);
@@ -3821,25 +3863,38 @@ int main(int argc, char **argv) {
                       static_cast<float>(region.width), static_cast<float>(region.height));
           glUniformMatrix4fv(loc("uInvViewProj"), 1, GL_FALSE, invViewProj.m.data());
           glUniform1f(loc("uStepScale"), 1.0f);
-          // Lights (world frame; the shader moves them into the volume's frame).
-          glUniform1i(loc("uNumLights"), static_cast<int>(lights.size()));
-          for (std::size_t i = 0; i < lights.size(); ++i) {
-            const ex::LightDesc &L = lights[i];
-            const std::string k = "[" + std::to_string(i) + "]";
-            glUniform1i(loc(("uLType" + k).c_str()),
-                        L.type == ex::LightDesc::Type::Directional ? 0
-                        : L.type == ex::LightDesc::Type::Point     ? 1
-                                                                   : 2);
-            glUniform3f(loc(("uLColor" + k).c_str()), L.color.r, L.color.g, L.color.b);
-            glUniform2f(loc(("uLIntensity" + k).c_str()), L.intensity, L.ambientIntensity);
-            glUniform3f(loc(("uLDir" + k).c_str()), L.worldDirection.x, L.worldDirection.y,
-                        L.worldDirection.z);
-            glUniform3f(loc(("uLPos" + k).c_str()), L.worldLocation.x, L.worldLocation.y,
-                        L.worldLocation.z);
-            glUniform3f(loc(("uLAtten" + k).c_str()), L.attenuation.x, L.attenuation.y,
-                        L.attenuation.z);
-            glUniform3f(loc(("uLCone" + k).c_str()), L.radius, L.beamWidth, L.cutOffAngle);
-          }
+          // Lights (world frame; the shader moves them into the volume's
+          // frame): for each volume, the lights in its scope (§17.2.1.2) and
+          // the headlight.
+          auto uploadVolumeLights = [&](const ex::RenderItem &item) {
+            std::vector<ex::LightDesc> lights;
+            for (const ex::LightDesc &L : pass.lights)
+              if (ex::lightApplies(L, item)) lights.push_back(L);
+            if (pass.layer.headlight) {
+              ex::LightDesc head;
+              head.worldDirection = view.inverse().transformDirection({0, 0, -1});
+              lights.push_back(head);
+            }
+            if (lights.size() > 8) lights.resize(8);
+            glUniform1i(loc("uNumLights"), static_cast<int>(lights.size()));
+            for (std::size_t i = 0; i < lights.size(); ++i) {
+              const ex::LightDesc &L = lights[i];
+              const std::string k = "[" + std::to_string(i) + "]";
+              glUniform1i(loc(("uLType" + k).c_str()),
+                          L.type == ex::LightDesc::Type::Directional ? 0
+                          : L.type == ex::LightDesc::Type::Point     ? 1
+                                                                     : 2);
+              glUniform3f(loc(("uLColor" + k).c_str()), L.color.r, L.color.g, L.color.b);
+              glUniform2f(loc(("uLIntensity" + k).c_str()), L.intensity, L.ambientIntensity);
+              glUniform3f(loc(("uLDir" + k).c_str()), L.worldDirection.x, L.worldDirection.y,
+                          L.worldDirection.z);
+              glUniform3f(loc(("uLPos" + k).c_str()), L.worldLocation.x, L.worldLocation.y,
+                          L.worldLocation.z);
+              glUniform3f(loc(("uLAtten" + k).c_str()), L.attenuation.x, L.attenuation.y,
+                          L.attenuation.z);
+              glUniform3f(loc(("uLCone" + k).c_str()), L.radius, L.beamWidth, L.cutOffAngle);
+            }
+          };
           for (int t = 0; t < x3d::poc::VolumeGl::kMaxTextures; ++t)
             glUniform1i(loc(("uTex" + std::to_string(t)).c_str()), t);
           glBindVertexArray(volumeVao);
@@ -3849,6 +3904,7 @@ int main(int argc, char **argv) {
             if (!g) continue;
             const auto invWorld = it->worldTransform.tryInverse();
             if (!invWorld) continue;
+            uploadVolumeLights(*it);
             const ex::VolumeDesc &d = *g->desc;
             const x3d::poc::VolumeGl &f = g->flat;
             for (int t = 0; t < x3d::poc::VolumeGl::kMaxTextures; ++t) {

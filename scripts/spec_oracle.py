@@ -2,7 +2,8 @@
 """Spec models: check the runtime against executable readings of the clauses.
 
   spec_oracle.py run [--runner BIN] [--renderer BIN] [--models A,B] [--requires BACKEND]
-                     [--seeds N] [--first S] [--batch K] [--report FILE] [--repro DIR]
+                     [--seeds N] [--first S] [--batch K] [--jobs J] [--report FILE]
+                     [--repro DIR]
   spec_oracle.py selfcheck [--runner BIN] [--renderer BIN] [--models A,B] [--requires BACKEND]
                                            falsify each rule; the run must report it
   spec_oracle.py rules                     the rules of every model; needs no build
@@ -10,9 +11,10 @@
 Behaviour and geometry models need --runner (x3d_scene_run); pixel models
 need --renderer (x3d_cpu_raster, or any program taking
 `scene.x3d -o out.ppm -w W -H H`).
-Each family runs when its program is given. A model that needs a backend the
-runner lacks (physics, scriptEngine) is skipped and reported; --requires
-selects the models needing a backend and fails instead of skipping.
+Each family runs when its program is given; pixel cases are rendered --jobs
+seeds at a time (default: the processor count, at most 8). A model that needs
+a backend the runner lacks (physics, scriptEngine) is skipped and reported;
+--requires selects the models needing a backend and fails instead of skipping.
 
 Format and rules: docs/wiki/reference/spec-models.md.
 """
@@ -21,7 +23,9 @@ from __future__ import annotations
 
 import argparse
 import collections
+import concurrent.futures
 import json
+import os
 import sys
 from pathlib import Path
 
@@ -208,6 +212,26 @@ def run_behaviour(args, models: dict[str, type[fw.Model]], report: dict[str, dic
     return failed
 
 
+def render_seeds(args, cls: type[px.PixelModel], work: Path):
+    """(seed, result of px.run_seed, RunnerError or None) per seed, in seed order.
+
+    The renderer is a process per case, so --jobs seeds are rendered at a time;
+    the cases and their comparison do not depend on the order they finish in.
+    """
+    def one(seed: int):
+        try:
+            return seed, px.run_seed(args.renderer, cls, seed, args.batch, work), None
+        except fw.RunnerError as e:
+            return seed, None, e
+
+    seeds = range(args.first, args.first + args.seeds)
+    if args.jobs <= 1:
+        yield from map(one, seeds)
+        return
+    with concurrent.futures.ThreadPoolExecutor(args.jobs) as pool:
+        yield from pool.map(one, seeds)
+
+
 def run_pixels(args, models: dict[str, type[px.PixelModel]], report: dict[str, dict],
                repro_dir: Path | None) -> int:
     """Run the pixel models against the renderer; the number of failures."""
@@ -220,13 +244,12 @@ def run_pixels(args, models: dict[str, type[px.PixelModel]], report: dict[str, d
             misses: collections.Counter = collections.Counter()
             explains: collections.Counter = collections.Counter()
             differing: list[px.PixelCase] = []
-            for seed in range(args.first, args.first + args.seeds):
-                try:
-                    found, total = px.run_seed(args.renderer, cls, seed, args.batch, work)
-                except fw.RunnerError as e:
-                    print(f"FAIL {name} seed {seed}: {e}")
+            for seed, result, error in render_seeds(args, cls, work):
+                if error:
+                    print(f"FAIL {name} seed {seed}: {error}")
                     failed += 1
                     continue
+                found, total = result
                 hits.update(total.hits)
                 differing.extend(found)
                 for case in found:
@@ -239,8 +262,10 @@ def run_pixels(args, models: dict[str, type[px.PixelModel]], report: dict[str, d
                   f"a stated reading), {hits[px.OPEN]} left open by the clause, "
                   f"{len(differing)} of {cases} cases differ")
             if explains:
+                order = {rid: i for i, rid in enumerate(cls.rules)}
+                ranked = sorted(explains.items(), key=lambda kv: (-kv[1], order[kv[0]]))
                 print("     differing images show the colour predicted with a rule broken: "
-                      + ", ".join(f"{rule} ({n} cases)" for rule, n in explains.most_common()))
+                      + ", ".join(f"{rule} ({n} cases)" for rule, n in ranked))
             shown: set[tuple[str, ...]] = set()
             for case in differing:
                 if len(shown) >= 5:
@@ -470,6 +495,7 @@ def main() -> int:
     run.add_argument("--seeds", type=int, default=20)
     run.add_argument("--first", type=int, default=0)
     run.add_argument("--batch", type=int, default=25)
+    run.add_argument("--jobs", type=int, default=min(8, os.cpu_count() or 1))
     run.add_argument("--report")
     run.add_argument("--repro")
     run.set_defaults(fn=cmd_run)
