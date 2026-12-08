@@ -129,6 +129,7 @@ and the self-check reports it.
 | `event_utilities.py` | BooleanFilter, BooleanToggle, BooleanTrigger, IntegerTrigger, TimeTrigger, BooleanSequencer, IntegerSequencer | §30.2.4, §30.3.1, §30.4 |
 | `time.py` | TimeSensor | §8.2.4, §8.4.1 |
 | `pointing.py` | TouchSensor, beside a Box in nested Transforms, with an unsensed Box that can block the bearing | §20.2, §20.4.4, §13.3.1 |
+| `nurbs.py` | NurbsPositionInterpolator, NurbsOrientationInterpolator, NurbsSurfaceInterpolator | §27.2.3, §27.3.2, §27.4.5, §27.4.7, §27.4.9 |
 
 ### Readings
 
@@ -143,6 +144,10 @@ and the self-check reports it.
 | TimeSensor | `elapsed` | `elapsedTime` counts from `startTime` or from the tick that first reached it |
 | Pointing sensors | `hover-held` | While the button is held after a press that activated no sensor, an enabled sensor still sends `isOver` and hit events (finding `PDS-HOVER-WHILE-HELD`) |
 | Pointing sensors | `pointer-first` | A move and a button change in one tick act in that order (finding `PDS-MOVE-BEFORE-BUTTON`) |
+| NURBS interpolators | `weights` | `controlPoint` holds homogeneous coordinates, the weight times the point (finding `NRB-4`) |
+| NURBS interpolators | `default-knots` | A missing or wrong-length knot vector is the clamped uniform vector on [0,1] or the unclamped one i/(n+order-1) (finding `NURBS-DEFAULT-KNOTS`) |
+| NURBS interpolators | `clamp` | A fraction outside the knot domain evaluates at the nearer end (finding `NURBS-FRACTION-OUTSIDE-DOMAIN`) |
+| NurbsOrientationInterpolator | `tangent` | The rotation turns +Z onto the unit tangent; the roll about it is not compared (finding `NURBS-ORIENT-AXIS`) |
 
 ### Not modelled
 
@@ -157,6 +162,9 @@ and the self-check reports it.
 | TimeSensor | `pauseTime` and `resumeTime`; `cycleInterval` changed while active; a `startTime` whose run is over when it is set; two inputs in one tick; the X3D 4.1 cycle outputs |
 | Pointing sensors | Whether disabling a sensor under the pointer sends `isOver` FALSE; the over state of a sensor enabled under a still pointer until it moves; an event to the sensor in the tick of a pointer change; rays within 0.2% of a box edge; two presses or releases in one tick; geometry other than Box; DEF/USE and tied sensors (in the scene suite) |
 | TouchSensor | What disabling an active TouchSensor sends |
+| NURBS interpolators | Whether an order above 4 is refused; an order below 2, fewer control points than the order, a full-length knot vector that decreases or repeats a knot too often, more weights than control points; a `controlPoint` change at run time; a fraction in the same tick as a field change |
+| NurbsOrientationInterpolator | A fraction on a knot where the curve is only C0, or where the derivative vanishes; the roll about the tangent |
+| NurbsSurfaceInterpolator | `normal_changed` on a C0 knot line or where dS/du x dS/dv vanishes; `uDimension` x `vDimension` other than the number of control points |
 
 ## Limits
 

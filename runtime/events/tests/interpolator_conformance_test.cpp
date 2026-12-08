@@ -295,6 +295,14 @@ TEST_CASE("interpolator conformance: nurbs interpolators") {
     auto rf=ofar->getValue_changed();
     CHECK_MESSAGE((std::fabs(rf.x+0.7071f)<1e-3f&&std::fabs(rf.y+0.7071f)<1e-3f&&std::fabs(rf.angle-1.5708f)<1e-3f), ("NURBS tangent stays accurate at large coordinates"));
   }
+  { // §27.4.5: the tangent itself, not a difference quotient. At the start of a
+    // quadratic Bezier arc it is exactly P1 - P0, +X: a quarter turn about +Y.
+    auto arc=std::make_shared<Coordinate>(); arc->setPoint({{0,0,0},{1,0,0},{1,1,0}});
+    auto oarc=std::make_shared<NurbsOrientationInterpolator>(); oarc->setControlPoint(arc); oarc->setOrder(3); oarc->setKnot({0,0,0,1,1,1});
+    X3DExecutionContext ac; NurbsOrientationInterpolatorSystem as; as.attach(oarc.get(),ac); post(ac,oarc.get(),-0.5f);
+    auto ra=oarc->getValue_changed();
+    CHECK_MESSAGE((std::fabs(ra.x)<1e-6f&&std::fabs(ra.y-1)<1e-6f&&std::fabs(ra.z)<1e-6f&&std::fabs(ra.angle-1.5707963f)<1e-6f), ("NURBS tangent at the domain start is exact"));
+  }
   auto line=std::make_shared<Coordinate>(); line->setPoint({{0,0,0},{2,4,6}});
   auto linear=std::make_shared<NurbsPositionInterpolator>(); linear->setControlPoint(line); linear->setOrder(2);
   X3DExecutionContext lc; ps.attach(linear.get(),lc); post(lc,linear.get(),0.25f);
@@ -312,6 +320,16 @@ TEST_CASE("interpolator conformance: nurbs interpolators") {
   X3DExecutionContext sc; NurbsSurfaceInterpolatorSystem ss; ss.attach(surface.get(),sc); sc.postEvent(surface.get(),"set_fraction",std::any(SFVec2f{.25f,.75f})); sc.process();
   auto sp=surface->getPosition_changed(); auto sn=surface->getNormal_changed();
   CHECK_MESSAGE((feq(sp.x,.25f)&&feq(sp.y,.75f)&&feq(sp.z,0)&&feq(sn.z,1)), ("bilinear NURBS surface point and normal"));
+  { // §27.4.9: where the v = 1 row collapses to one point the normal is
+    // undefined, but the point is not: position_changed is still sent.
+    auto apex=std::make_shared<Coordinate>(); apex->setPoint({{0,0,0},{1,0,0},{0,1,0},{0,1,0}});
+    auto tip=std::make_shared<NurbsSurfaceInterpolator>(); tip->setControlPoint(apex); tip->setUDimensionUnchecked(2); tip->setVDimensionUnchecked(2); tip->setUOrderUnchecked(2); tip->setVOrderUnchecked(2);
+    tip->emitNormal_changed({7,7,7});
+    X3DExecutionContext tc; NurbsSurfaceInterpolatorSystem ts; ts.attach(tip.get(),tc); tc.postEvent(tip.get(),"set_fraction",std::any(SFVec2f{.5f,1.f})); tc.process();
+    auto tp=tip->getPosition_changed();
+    CHECK_MESSAGE((feq(tp.x,0)&&feq(tp.y,1)&&feq(tp.z,0)), ("NURBS surface point at a collapsed edge is sent"));
+    CHECK_MESSAGE((feq(tip->getNormal_changed().x,7)), ("NURBS surface sends no normal where it is undefined"));
+  }
   auto bad=std::make_shared<NurbsPositionInterpolator>(); bad->setControlPoint(std::make_shared<Coordinate>()); bad->setOrder(3); bad->emitValue_changed({9,9,9});
   X3DExecutionContext bc; ps.attach(bad.get(),bc); post(bc,bad.get(),.5f);
   CHECK_MESSAGE((feq(bad->getValue_changed().x,9)), ("degenerate NURBS emits no NaN or value event"));

@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<X3D profile="Immersive" version="4.0">
+  <head><component name="NURBS" level="4"/></head>
+  <Scene>
+    <NurbsOrientationInterpolator DEF="Arc" order="3" knot="0 0 0 1 1 1">
+      <Coordinate point="0 0 0 1 0 0 1 1 0" containerField="controlPoint"/>
+    </NurbsOrientationInterpolator>
+    <NurbsOrientationInterpolator DEF="Open" order="3" knot="0 1 2 3 4 5 6">
+      <Coordinate point="0 0 0 2 0 0 2 2 0 0 2 0" containerField="controlPoint"/>
+    </NurbsOrientationInterpolator>
+  </Scene>
+</X3D>

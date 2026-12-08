@@ -17,11 +17,11 @@ Levels 1, 2, 3, 4 · profiles: Full. Status columns are explained in the [node r
 | [ContourPolyline2D](ContourPolyline2D.md) | 3 | ✓ | — | — | 1 | 0/2 | — |
 | [NurbsCurve](NurbsCurve.md) | 1 | ✓ | ✓ | — | 1 | 1/7 | — |
 | [NurbsCurve2D](NurbsCurve2D.md) | 3 | ✓ | — | — | 1 | 0/7 | — |
-| [NurbsOrientationInterpolator](NurbsOrientationInterpolator.md) | 1 | ✓ | — | — | 1 | 2/7 | — |
+| [NurbsOrientationInterpolator](NurbsOrientationInterpolator.md) | 1 | ✓ | — | — | 2 | 2/7 | — |
 | [NurbsPatchSurface](NurbsPatchSurface.md) | 1 | ✓ | ✓ | — | 1 | 1/15 | — |
 | [NurbsPositionInterpolator](NurbsPositionInterpolator.md) | 1 | ✓ | — | — | 5 | 3/7 | — |
 | [NurbsSet](NurbsSet.md) | 2 | ✓ | — | — | 1 | 3/9 | — |
-| [NurbsSurfaceInterpolator](NurbsSurfaceInterpolator.md) | 1 | ✓ | — | — | 1 | 3/12 | — |
+| [NurbsSurfaceInterpolator](NurbsSurfaceInterpolator.md) | 1 | ✓ | — | — | 2 | 3/12 | — |
 | [NurbsSweptSurface](NurbsSweptSurface.md) | 3 | ✓ | ✓ | — | 1 | 0/5 | — |
 | [NurbsSwungSurface](NurbsSwungSurface.md) | 3 | ✓ | ✓ | — | 1 | 0/5 | — |
 | [NurbsTextureCoordinate](NurbsTextureCoordinate.md) | 1 | ✓ | — | — | 1 | 1/9 | — |
