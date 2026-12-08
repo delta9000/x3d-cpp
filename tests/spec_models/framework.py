@@ -86,8 +86,12 @@ def _close(a: float, b: float, tol: float, scale: float) -> bool:
     return abs(a - b) <= tol * max(scale, abs(a), abs(b), 1e-30) + 1e-30
 
 
-def same(ftype: str, actual, expected, tol: float, scale: float, atol: float = 0.0) -> bool:
-    """Whether two values of a type agree within the tolerance."""
+def same(ftype: str, actual, expected, tol: float, scale: float,
+         atol: float | None = None) -> bool:
+    """Whether two values of a type agree within the tolerance.
+
+    `atol`, when given, is a per-component absolute bound that replaces
+    tol and scale (for times: 8 ulp or atol, whichever is larger)."""
     if ftype.startswith("MF"):
         return len(actual) == len(expected) and all(
             same(sf_of(ftype), a, e, tol, scale, atol) for a, e in zip(actual, expected))
@@ -97,13 +101,16 @@ def same(ftype: str, actual, expected, tol: float, scale: float, atol: float = 0
         # Times are exact in both; allow rounding in one arithmetic step, or the
         # absolute tolerance of a time derived from single-precision values.
         return abs(actual - expected) <= max(
-            8 * math.ulp(max(abs(actual), abs(expected), 1.0)), atol)
+            8 * math.ulp(max(abs(actual), abs(expected), 1.0)), atol or 0.0)
     if ftype == "SFRotation":
         # Axis-angle is not unique; compare the rotations themselves.
         ma, me = xm.rotation_matrix(actual), xm.rotation_matrix(expected)
-        return all(abs(x - y) <= max(tol * 20, 2e-4) for x, y in zip(ma, me))
+        bound = max(tol * 20, 2e-4) if atol is None else atol
+        return all(abs(x - y) <= bound for x, y in zip(ma, me))
     if SF_WIDTH[ftype] == 1:
-        return _close(actual, expected, tol, scale)
+        actual, expected = (actual,), (expected,)
+    if atol is not None:
+        return all(abs(a - e) <= atol for a, e in zip(actual, expected))
     return all(_close(a, e, tol, scale) for a, e in zip(actual, expected))
 
 
@@ -117,7 +124,7 @@ class Want:
     values: tuple = ()
     tol: float = 2e-5
     scale: float = 1.0
-    atol: float = 0.0               # seconds, for SFTime and SFDouble values
+    atol: float | None = None       # per-component absolute bound; None = the type's default
 
     def accepts(self, ftype: str, actual) -> bool:
         if not self.values:
@@ -134,11 +141,12 @@ class Want:
 ANY = Want()
 
 
-def exact(value, *, scale: float = 1.0, tol: float = 2e-5, atol: float = 0.0) -> Want:
+def exact(value, *, scale: float = 1.0, tol: float = 2e-5, atol: float | None = None) -> Want:
     return Want((value,), tol, scale, atol)
 
 
-def one_of(*values, scale: float = 1.0, tol: float = 2e-5, atol: float = 0.0) -> Want:
+def one_of(*values, scale: float = 1.0, tol: float = 2e-5,
+           atol: float | None = None) -> Want:
     return Want(tuple(values), tol, scale, atol)
 
 
@@ -486,13 +494,19 @@ def _perturbed(ftype: str, value, want: Want):
     if ftype == "SFInt32":
         return value + 1
     if ftype in DOUBLES:
-        return value + max(1e-3, 20 * want.atol)
+        return value + max(1e-3, 20 * (want.atol or 0.0))
     if ftype == "SFRotation":
         return (*value[:3], value[3] + 0.02) if any(value[:3]) else (0.0, 0.0, 1.0, 0.02)
     if SF_WIDTH[ftype] == 1:
-        return value + 20 * want.tol * max(want.scale, abs(value)) + 1e-6
-    first = value[0] + 20 * want.tol * max(want.scale, abs(value[0])) + 1e-6
-    return (first, *value[1:])
+        return value + _step(want, value)
+    return (value[0] + _step(want, value[0]), *value[1:])
+
+
+def _step(want: Want, x: float) -> float:
+    """How far to move one component so that the want's tolerance rejects it."""
+    if want.atol is not None:
+        return 20 * want.atol + 1e-6
+    return 20 * want.tol * max(want.scale, abs(x)) + 1e-6
 
 
 def _broken(ftype: str, want: Want) -> Want:

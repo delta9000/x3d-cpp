@@ -22,7 +22,7 @@ TransformSensor generates output events when its targetObject enters, exits, and
 | Support | ✓ No open finding |
 | Extraction | Not a geometry node |
 | Behaviour | ✓ Wired, covered by scenes, no open finding |
-| Scenes | 5, touching 6 of 11 fields |
+| Scenes | 6, touching 6 of 11 fields |
 
 ## Fields
 
@@ -35,10 +35,10 @@ In scenes counts the scenes that read or send the field. Notes name the errata a
 | `enabled` | SFBool | inputOutput | `true` |  | 3.2 | 2 |  |
 | `enterTime` | SFTime | outputOnly |  |  | 3.2 | 1 |  |
 | `exitTime` | SFTime | outputOnly |  |  | 3.2 | 2 |  |
-| `isActive` | SFBool | outputOnly |  |  | 3.2 | 3 |  |
+| `isActive` | SFBool | outputOnly |  |  | 3.2 | 4 | TS-REGION-FRAME (fixed) |
 | `metadata` | SFNode | inputOutput | `NULL` |  | 3.2 | — |  |
-| `orientation_changed` | SFRotation | outputOnly |  |  | 3.2 | 3 |  |
-| `position_changed` | SFVec3f | outputOnly |  |  | 3.2 | 4 |  |
+| `orientation_changed` | SFRotation | outputOnly |  |  | 3.2 | 4 | TS-REGION-FRAME (fixed) |
+| `position_changed` | SFVec3f | outputOnly |  |  | 3.2 | 5 | TS-REGION-FRAME (fixed) |
 | `size` | SFVec3f | inputOutput | `0 0 0` | [0, ∞) | 3.2 | — |  |
 | `targetObject` | SFNode | inputOutput | `NULL` |  | 3.2 | — |  |
 
@@ -46,7 +46,7 @@ In scenes counts the scenes that read or send the field. Notes name the errata a
 
 No open or deferred findings.
 
-??? note "Fixed and closed findings (13)"
+??? note "Fixed and closed findings (14)"
 
     - **ENV-01** [critical/closed] (22.4.2): TransformSensor has no System — node inert (no isActive/position/orientation\_changed).
     - **NESTED-SENSOR-LOD-WORLD** [major/fixed] (ISO/IEC 19775-1 22.4.5, 23.4.3): A TransformSensor or LOD under a Transform now uses that Transform's world matrix; before, the first-path world lookup returned identity for non-Transform nodes, so a nested sensor box and LOD distance ignored every ancestor transform, and the sensor box also ignored its own frame's scale.
@@ -61,11 +61,13 @@ No open or deferred findings.
     - **EXTRACT-TRANSFORMSENSOR-TARGET** [minor/fixed] (ISO/IEC 19775-1 §22.4.2): A TransformSensor's targetObject is tracked, not rendered a second time under the sensor.
     - **META-EXTENDED-ATTRIBUTES-WRITE** [minor/fixed] (ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2): JSON writer retains dir, lang, scheme, and http-equiv metadata attributes.
     - **SENSOR-REMOVAL-DEACTIVATES** [minor/fixed] (22.4.1, 22.4.2, 22.4.3): Removing an active environmental sensor with removeChildren reported no isActive FALSE or exitTime; the node detached first.
+    - **TS-REGION-FRAME** [minor/fixed] (22.4.2): TransformSensor tested its target against the world-aligned bounds of its box, measured position\_changed from center, and sent no pose at the exit.
 
 ## Scenes
 
 - [`EnvironmentalSensor/disabling-inside-reports-the-exit`](https://github.com/delta9000/x3d-cpp/blob/main/tests/scenes/EnvironmentalSensor/disabling-inside-reports-the-exit.yaml)
 - [`EnvironmentalSensor/moving-frame-reports-stationary-target`](https://github.com/delta9000/x3d-cpp/blob/main/tests/scenes/EnvironmentalSensor/moving-frame-reports-stationary-target.yaml)
+- [`EnvironmentalSensor/rotated-region-holds-only-its-own-box`](https://github.com/delta9000/x3d-cpp/blob/main/tests/scenes/EnvironmentalSensor/rotated-region-holds-only-its-own-box.yaml)
 - [`EnvironmentalSensor/transform-sensor`](https://github.com/delta9000/x3d-cpp/blob/main/tests/scenes/EnvironmentalSensor/transform-sensor.yaml)
 - [`EnvironmentalSensor/viewer-motion-drives-monitored-target`](https://github.com/delta9000/x3d-cpp/blob/main/tests/scenes/EnvironmentalSensor/viewer-motion-drives-monitored-target.yaml)
 - [`EnvironmentalSensor/zero-volume-suppresses-sensing`](https://github.com/delta9000/x3d-cpp/blob/main/tests/scenes/EnvironmentalSensor/zero-volume-suppresses-sensing.yaml)

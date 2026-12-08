@@ -582,6 +582,20 @@ def outs_at(p: fw.Prediction, tick: int, field: str) -> list[tuple]:
     return [(o.want.values, o.rule, o.presence) for o in p.events.get(tick, []) if o.field == field]
 
 
+def test_an_absolute_tolerance_replaces_the_relative_one() -> None:
+    near = fw.exact((1.0, 2.0, 3.0), atol=1e-3)
+    assert near.accepts("SFVec3f", (1.0009, 2.0, 3.0))
+    assert not near.accepts("SFVec3f", (1.0011, 2.0, 3.0))
+    late = fw.exact(1000.0, atol=1e-4)
+    assert late.accepts("SFTime", 1000.00009)
+    assert not late.accepts("SFTime", 1000.00011)
+    # Without atol a time compares within 8 ulp.
+    assert not fw.exact(1000.0).accepts("SFTime", 1000.00009)
+    # Falsification moves a value past the bound.
+    assert not near.accepts("SFVec3f", fw._perturbed("SFVec3f", (1.0, 2.0, 3.0), near))
+    assert not late.accepts("SFTime", fw._perturbed("SFTime", 1000.0, late))
+
+
 def test_a_string_is_the_runner_s_text() -> None:
     assert fw.decode("SFString", "a界") == "a界"
     assert fw.decode("SFString", "") == ""
@@ -658,3 +672,46 @@ def test_a_proximity_sensor_times_its_edges_along_the_motion_22_4_1() -> None:
     assert outs_at(p, 4, "isActive") == [((True,), "region", fw.MUST)]
     assert value(next(o.want for o in p.events[4] if o.field == "enterTime")) == CLOCK.time(4)
     assert outs_at(p, 4, "orientation_changed")[0][1:] == ("region", fw.MUST)
+
+
+def test_a_transform_sensor_reports_its_target_in_its_own_frame_22_4_2() -> None:
+    model = instance(envsensors.TransformSensor)
+    still = (0.0, 0.0, 1.0, 0.0)
+    model.frame_t, model.frame_r, model.frame_s = (0.0, 0.0, 0.0), still, 1.0
+    model.holder_t, model.holder_r, model.half = (0.0, 0.0, 0.0), still, 0.0
+    model.center, model.size, model.enabled = (1.0, 0.0, 0.0), (2.0, 2.0, 2.0), True
+    model.target_t, model.target_r = (5.0, 0.0, 0.0), still
+    turned = (0.0, 1.0, 0.0, 0.5)
+    p = model.predict([
+        fw.Send(1, "Target.set_translation", "SFVec3f", (1.0, 0.5, 0.0)),
+        fw.Send(2, "Target.set_rotation", "SFRotation", turned),
+        fw.Send(3, "set_center", "SFVec3f", (1.0, 0.0, 5.0)),
+    ])
+    assert outs_at(p, 0, "isActive") == []
+    # An empty Transform is the point at its origin.
+    assert outs_at(p, 1, "isActive") == [((True,), "point-target", fw.MUST)]
+    assert outs_at(p, 1, "enterTime") == [((CLOCK.time(1),), "event-time", fw.MUST)]
+    # Not measured from center.
+    assert outs_at(p, 1, "position_changed") == [(((1.0, 0.5, 0.0),), "enter-pose", fw.MUST)]
+    assert outs_at(p, 2, "position_changed") == [((), "per-field", fw.NEVER)]
+    assert outs_at(p, 2, "orientation_changed")[0][1:] == ("pose", fw.MUST)
+    # The box moved off the target: nothing about the pose changed.
+    assert outs_at(p, 3, "isActive") == [((False,), "region", fw.MUST)]
+    assert outs_at(p, 3, "exitTime") == [((CLOCK.time(3),), "event-time", fw.MUST)]
+    assert outs_at(p, 3, "position_changed")[0][1:] == ("exit-pose", fw.MAY)
+
+
+def test_a_visibility_sensor_sees_ahead_and_not_behind_22_4_3() -> None:
+    model = instance(envsensors.VisibilitySensor)
+    for d in ((0.0, 0.0, -1.0), (1.0, 0.0, 0.0), (0.0, 0.6, 0.8), (0.0, 0.0, 1.0)):
+        r = envsensors.looking_along(d, 0.3)
+        assert xm.rotate(xm.quat(r), (0.0, 0.0, -1.0)) == pytest.approx(d, abs=1e-6)
+    model.frame_t, model.frame_r, model.frame_s = (0.0, 0.0, 0.0), (0.0, 0.0, 1.0, 0.0), 1.0
+    box = ((0.0, 0.0, -5.0), (1.0, 1.0, 1.0))
+    ahead, behind = (0.0, 0.0, 1.0, 0.0), (0.0, 1.0, 0.0, math.pi)
+    assert model.seen((0.0, 0.0, 0.0), ahead, *box) is True
+    assert model.seen((0.0, 0.0, 0.0), behind, *box) is False
+    # Turned 30 degrees, beyond 80% of half the 45 degree field of view: undecided.
+    assert model.seen((0.0, 0.0, 0.0), (0.0, 1.0, 0.0, math.pi / 6), *box) is None
+    # A box with no volume has no effect on the view.
+    assert model.seen((0.0, 0.0, 0.0), ahead, (0.0, 0.0, -5.0), (1.0, 0.0, 1.0)) is False

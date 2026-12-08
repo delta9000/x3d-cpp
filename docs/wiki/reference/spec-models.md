@@ -241,6 +241,8 @@ Transform of their own.
 | `pointing.py` | PlaneSensor, CylinderSensor, SphereSensor, in the same scenes | §20.2.2, §20.4.1, §20.4.2, §20.4.3 |
 | `keys.py` | KeySensor, StringSensor, each beside a disabled sensor of each type, so enabling hands the keyboard over | §21.2, §21.4.1, §21.4.2 |
 | `envsensors.py` | ProximitySensor in a translated, rotated and scaled Transform, beside a Viewpoint at the origin, so the runner's viewer pose is the viewer's world pose | §22.4.1 |
+| `envsensors.py` | TransformSensor in a Transform of its own, watching a Transform that holds a small Box or nothing; inputs move the target and the sensor's frame | §22.4.2 |
+| `envsensors.py` | VisibilitySensor in a Transform of its own, seen from a few metres by a viewer looking at it or away | §22.4.3 |
 | `nurbs.py` | NurbsPositionInterpolator, NurbsOrientationInterpolator, NurbsSurfaceInterpolator | §27.2.3, §27.3.2, §27.4.5, §27.4.7, §27.4.9 |
 | `rendering.py` | TriangleSet, IndexedTriangleSet, TriangleFanSet, TriangleStripSet, IndexedTriangleFanSet, IndexedTriangleStripSet | §11.2.3, §11.3.2, §11.4.7 to §11.4.9, §11.4.13 to §11.4.15, §13.3.6 |
 
@@ -273,6 +275,14 @@ Transform of their own.
 | ProximitySensor | `disable-exit` | Disabling an active sensor sends `isActive` FALSE and `exitTime` at the current time (finding `AUD-ENV-2`) |
 | ProximitySensor | `region` | A change of `center` or `size` that puts the viewer inside or outside the box sends `isActive` and, on entry, the pose |
 | ProximitySensor | `region-time` | That change enters or leaves at the time of the change, with no motion to interpolate (finding `PROX-ENTRY-WITHOUT-MOTION`) |
+| TransformSensor | `target-pose` | The target's position and orientation are its origin and axes in the sensor's coordinate system, not measured from `center` (finding `TS-REGION-FRAME`) |
+| TransformSensor | `event-time` | The target moves by events, so `enterTime` and `exitTime` are the time of the tick that moved it in or out |
+| TransformSensor | `point-target` | A target with no geometry is the point at its origin |
+| TransformSensor | `per-field`, `exit-pose`, `region`, `disable-exit` | As for ProximitySensor |
+| TransformSensor | `enable-enter` | Enabling with the target inside enters at the current time with the pose, as a sensor read from the file does |
+| VisibilitySensor | `behind` | A box wholly behind the viewer is unseen (the clause lets a browser err towards TRUE) |
+| VisibilitySensor | `zero-volume` | A box with a zero size component has no effect on the view |
+| VisibilitySensor | `enable-enter`, `disable-exit` | As for ProximitySensor, without the pose |
 | NURBS interpolators | `weights` | `controlPoint` holds homogeneous coordinates, the weight times the point (finding `NRB-4`) |
 | NURBS interpolators | `default-knots` | A missing or wrong-length knot vector is the clamped uniform vector on [0,1] or the unclamped one i/(n+order-1) (finding `NURBS-DEFAULT-KNOTS`) |
 | NURBS interpolators | `clamp` | A fraction outside the knot domain evaluates at the nearer end (finding `NURBS-FRACTION-OUTSIDE-DOMAIN`) |
@@ -299,6 +309,8 @@ Transform of their own.
 | Key device sensors | Enabling an enabled sensor; two inputs in one tick; several sensors enabled in the file; key auto-repeat |
 | KeySensor | The release of a key pressed while the sensor was disabled; what the string terminator and deletion keys send |
 | ProximitySensor | Whether disabling sends the pose; a line between two outside positions that crosses the box (it would enter and leave in one timestamp); a viewer within 0.02 of a face; viewer motion and an event to the sensor in one tick; DEF/USE instances, insertion and removal, LOOKAT and Viewpoint binds (in the scene suite) |
+| TransformSensor | A Box target partly in the box, or nearer to it than its rotated bounds reach (which bounds count is not stated); whether disabling sends the pose; targets other than a Transform holding a Box; DEF/USE sensors, insertion and removal |
+| VisibilitySensor | A box neither well inside the view volume (its centre within 80% of half the field of view) nor wholly behind the viewer, since the view volume's width depends on the host's aspect ratio; near and far planes; DEF/USE sensors, insertion and removal |
 | StringSensor | `isActive` for a terminator with no string begun, or for a character while `isActive` is already TRUE or after deletion emptied the string; deleting from an empty string; a string after its sensor was disabled, until a terminator |
 | NURBS interpolators | Whether an order above 4 is refused; an order below 2, fewer control points than the order, a full-length knot vector that decreases or repeats a knot too often, more weights than control points; a `controlPoint` change at run time; a fraction in the same tick as a field change |
 | NurbsOrientationInterpolator | A fraction on a knot where the curve is only C0, or where the derivative vanishes; the roll about the tangent |

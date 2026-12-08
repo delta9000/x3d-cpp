@@ -1698,7 +1698,8 @@
         "SENSOR-REMOVAL-DEACTIVATES",
         "SENSOR-SWITCH",
         "TRANSFORMSENSOR-EMPTY-TARGET",
-        "TRANSFORMSENSOR-SCALE"
+        "TRANSFORMSENSOR-SCALE",
+        "TS-REGION-FRAME"
       ],
       "levels": [
         1,
@@ -1842,16 +1843,19 @@
             ],
             "isActive": [
               "EnvironmentalSensor/disabling-inside-reports-the-exit",
+              "EnvironmentalSensor/rotated-region-holds-only-its-own-box",
               "EnvironmentalSensor/transform-sensor",
               "EnvironmentalSensor/zero-volume-suppresses-sensing"
             ],
             "orientation_changed": [
               "EnvironmentalSensor/moving-frame-reports-stationary-target",
+              "EnvironmentalSensor/rotated-region-holds-only-its-own-box",
               "EnvironmentalSensor/transform-sensor",
               "EnvironmentalSensor/zero-volume-suppresses-sensing"
             ],
             "position_changed": [
               "EnvironmentalSensor/moving-frame-reports-stationary-target",
+              "EnvironmentalSensor/rotated-region-holds-only-its-own-box",
               "EnvironmentalSensor/transform-sensor",
               "EnvironmentalSensor/viewer-motion-drives-monitored-target",
               "EnvironmentalSensor/zero-volume-suppresses-sensing"
@@ -1870,7 +1874,8 @@
             "SENSOR-REMOVAL-DEACTIVATES",
             "SENSOR-SWITCH",
             "TRANSFORMSENSOR-EMPTY-TARGET",
-            "TRANSFORMSENSOR-SCALE"
+            "TRANSFORMSENSOR-SCALE",
+            "TS-REGION-FRAME"
           ],
           "geometry": false,
           "interfaces": [
@@ -1887,6 +1892,7 @@
           "scenes": [
             "EnvironmentalSensor/disabling-inside-reports-the-exit",
             "EnvironmentalSensor/moving-frame-reports-stationary-target",
+            "EnvironmentalSensor/rotated-region-holds-only-its-own-box",
             "EnvironmentalSensor/transform-sensor",
             "EnvironmentalSensor/viewer-motion-drives-monitored-target",
             "EnvironmentalSensor/zero-volume-suppresses-sensing"
@@ -4855,6 +4861,7 @@
             "translation": [
               "CADGeometry/quad-set",
               "EnvironmentalSensor/moving-frame-reports-stationary-target",
+              "EnvironmentalSensor/rotated-region-holds-only-its-own-box",
               "EnvironmentalSensor/transform-sensor",
               "EnvironmentalSensor/viewer-motion-drives-monitored-target",
               "EnvironmentalSensor/visibility-sensor",
@@ -15997,7 +16004,7 @@
       "nodes": [
         "TransformSensor"
       ],
-      "note": "Fixed \u2014 ViewDependentSystem now enrolls TransformSensor in attach() and dispatches an updateTransform() branch each tick. Tracks targetObject's world AABB against a sensor-local box (center + size), fires isActive/enterTime/exitTime on boundary transitions, and while inside emits position_changed / orientation_changed relative to center in the sensor's local frame. ENV-04 change-gating (emit only on actual change) + ENV-07 disable-deactivates mirror ProximitySensor. 6 new tests in view_dependent_test.cpp (Enter, Exit, PositionChanged, ChangeGate, DisableFiresExit, NullTarget). Also added TransformSystem::worldTransformAny(n) + X3DExecutionContext passthrough + worldBounds routed through it \u2014 required so targetObject reachable via both a non-Transform reference AND a Transform ancestor still resolves through the Transform ancestor (the scene-graph walk-from-roots picks the wrong path). worldTransformAny reads localMatrix() live each call (mid-tick setF on translation reflects immediately, unlike the cached worldTransform which only refreshes via propagate() at tick end).",
+      "note": "Fixed \u2014 ViewDependentSystem now enrolls TransformSensor in attach() and dispatches an updateTransform() branch each tick. Tracks targetObject's world AABB against a sensor-local box (center + size), fires isActive/enterTime/exitTime on boundary transitions, and while inside emits position_changed / orientation_changed in the sensor's local frame (region test and position frame revised by TS-REGION-FRAME). ENV-04 change-gating (emit only on actual change) + ENV-07 disable-deactivates mirror ProximitySensor. 6 new tests in view_dependent_test.cpp (Enter, Exit, PositionChanged, ChangeGate, DisableFiresExit, NullTarget). Also added TransformSystem::worldTransformAny(n) + X3DExecutionContext passthrough + worldBounds routed through it \u2014 required so targetObject reachable via both a non-Transform reference AND a Transform ancestor still resolves through the Transform ancestor (the scene-graph walk-from-roots picks the wrong path). worldTransformAny reads localMatrix() live each call (mid-tick setF on translation reflects immediately, unlike the cached worldTransform which only refreshes via propagate() at tick end).",
       "severity": "critical",
       "status": "closed",
       "summary": "TransformSensor has no System \u2014 node inert (no isActive/position/orientation_changed)."
@@ -19429,6 +19436,23 @@
       "severity": "minor",
       "status": "fixed",
       "summary": "Turning the head inside a ProximitySensor box sent position_changed with a position that differed only by rounding."
+    },
+    {
+      "clause": "22.4.2",
+      "component": "EnvironmentalSensor",
+      "fields": [
+        "TransformSensor.isActive",
+        "TransformSensor.position_changed",
+        "TransformSensor.orientation_changed"
+      ],
+      "id": "TS-REGION-FRAME",
+      "nodes": [
+        "TransformSensor"
+      ],
+      "note": "Under a rotated Transform the box's world-aligned bounds are larger than the box, so a target outside the box near its corners was active. The target's bounds are now taken into the sensor's coordinate system and tested against the box there. position_changed was the target position minus center; 22.4.2 reports it with respect to the sensor's coordinate system, as 22.4.1 does for ProximitySensor, so center is no longer subtracted. The pose outputs follow the ProximitySensor rules: both at every entry, each on change while inside, the changed ones at the exit (22.4.2: including enter and exit times). Found by the TransformSensor spec model (4,556 of 5,000 cases differed before the fix, none after). Scene: EnvironmentalSensor/rotated-region-holds-only-its-own-box.",
+      "severity": "minor",
+      "status": "fixed",
+      "summary": "TransformSensor tested its target against the world-aligned bounds of its box, measured position_changed from center, and sent no pose at the exit."
     },
     {
       "clause": "21.4.2",
@@ -22882,10 +22906,10 @@
     ]
   },
   "summary": {
-    "closed_count": 506,
+    "closed_count": 507,
     "component_count": 37,
     "deferred_count": 0,
-    "finding_count": 509,
+    "finding_count": 510,
     "inert_behavioral_nodes": [],
     "open_by_severity": {
       "major": 1,

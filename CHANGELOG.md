@@ -29,7 +29,10 @@ versioning is [SemVer](https://semver.org) with the 0.x caveats in
   hand-off between three key device sensors. The ProximitySensor model moves
   the viewer in and out of a box in a translated, rotated and scaled frame and
   checks entry, exit, the interpolated enter and exit times, the pose outputs,
-  enabling, disabling and boxes moved onto or off the viewer.
+  enabling, disabling and boxes moved onto or off the viewer. The
+  TransformSensor model moves a target and the sensor's frame and checks the
+  same outputs for the target. The VisibilitySensor model turns the viewer
+  towards and away from a box.
 - **Spec models for the NURBS interpolators.** `tests/spec_models/nurbs.py`
   models NurbsPositionInterpolator, NurbsOrientationInterpolator and
   NurbsSurfaceInterpolator from §27.2.3, §27.4.5, §27.4.7 and §27.4.9:
@@ -927,6 +930,13 @@ versioning is [SemVer](https://semver.org) with the 0.x caveats in
   sent a `position_changed` that differed only by rounding: the viewer
   position now comes from the camera pose (`cameraPose`) instead of the
   inverse of the view matrix.
+- **TransformSensor region and pose (§22.4.2).** A sensor under a rotated
+  Transform tested its target against the world-aligned bounds of its box, so
+  a target outside the box near a corner was active; the target's bounds are
+  now tested against the box in the sensor's coordinate system.
+  `position_changed` was measured from `center`; it is now in the sensor's
+  coordinate system, as ProximitySensor's is. The exit now sends the pose
+  outputs that changed, and every entry sends both.
 - **A disabled pointing sensor sends nothing (§20.4.4).** A sensor disabled
   while the pointer was over it sent `isOver` FALSE at the next pointer move
   or button change, while disabled. It now sends `isOver` FALSE in the tick

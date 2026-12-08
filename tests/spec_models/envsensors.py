@@ -1,5 +1,18 @@
 """Environmental sensors (ISO/IEC 19775-1 clause 22), read from the clause.
 
+VisibilitySensor: a box in a Transform of its own, seen by the viewer from
+near the origin. A box whose centre lies within a cone of 80% of half the
+field of view, beyond the near plane, is visible for any aspect ratio; a box
+wholly behind the viewer is not; anything between is left open, because the
+runner's aspect ratio is not part of the scene.
+
+TransformSensor: the target is a Transform, holding a small Box or nothing,
+under a fixed parent Transform; the sensor sits in a Transform of its own.
+Inputs move the target and the sensor's frame and change the sensor. Whether
+a Box target is in the region is decided only where every bounding convention
+agrees (the Box inside the region with room for its rotated bounds, or clear
+of it by as much); in between is left open.
+
 ProximitySensor: each case is a sensor in a Transform (translation, rotation,
 uniform scale) beside a bound Viewpoint at the origin, so the viewer's world
 pose is the runner's head pose (x3d_scene_run's "viewer" action). The model
@@ -21,7 +34,8 @@ import random
 
 from . import x3dmath as xm
 from .framework import ANY, MAY, NEVER, OPEN, Model, Prediction, Rule, Send, act, exact, one_of
-from .pointing import attr, draw_rotation, f32v, invert, point, transform, transform_attrs
+from .pointing import (attr, compose, draw_rotation, f32v, invert, point, transform,
+                       transform_attrs)
 
 FACE_MARGIN = 0.02      # in sensor coordinates; poses this near a face are drawn again
 
@@ -385,13 +399,541 @@ class ProximitySensor(Model):
 
     @staticmethod
     def exit_pose(p, k, sent, positions, rotations):
-        """Exit pose outputs: changed ones are due, an unchanged one may repeat."""
-        moved = sent[0] is None or positions[0] != sent[0]
-        turned = sent[1] is None or not same_rotation(rotations[0], sent[1])
+        """Exit pose outputs: changed ones are due, an unchanged one may repeat.
+
+        After a stretch left open the last value sent is unknown (None)."""
+        moved = sent[0] is not None and positions[0] != sent[0]
+        turned = sent[1] is not None and not same_rotation(rotations[0], sent[1])
         p.emit(k, "position_changed", one_of(*positions), "exit-pose", "must" if moved else MAY)
         p.emit(k, "orientation_changed", one_of(*rotations), "exit-pose",
                "must" if turned else MAY)
         sent[:] = [None, None]
 
 
-MODELS = [ProximitySensor]
+def corners(center, size):
+    return [tuple(center[i] + (size[i] / 2) * (1 if (n >> i) & 1 else -1) for i in range(3))
+            for n in range(8)]
+
+
+class TransformSensor(Model):
+    node = "TransformSensor"
+    solo = True
+    parts = {"Frame": "Transform", "Target": "Transform"}
+    outputs = {"isActive": "SFBool", "enterTime": "SFTime", "exitTime": "SFTime",
+               "position_changed": "SFVec3f", "orientation_changed": "SFRotation"}
+    stored = {"enabled": "SFBool", "center": "SFVec3f", "size": "SFVec3f"}
+    covers = ("enabled", "center", "size", "targetObject", "isActive", "enterTime", "exitTime",
+              "position_changed", "orientation_changed")
+    rules = {
+        "load": Rule(
+            "22.4.2", "A sensor read from the file with its target inside sends isActive TRUE, "
+            "enterTime, position_changed and orientation_changed."),
+        "enter": Rule(
+            "22.4.2", "When the target enters the box the sensor sends isActive TRUE and "
+            "enterTime."),
+        "exit": Rule(
+            "22.4.2", "When the target leaves the box the sensor sends isActive FALSE and "
+            "exitTime."),
+        "event-time": Rule(
+            "22.4.2", "The target and the sensor's frame move by events, so the target is first "
+            "in or out of the region at the timestamp of the event that moved it: enterTime and "
+            "exitTime are that tick's time.", "reading"),
+        "target-pose": Rule(
+            "22.4.2", "The target's position and orientation are those of its own coordinate "
+            "system (its origin and axes) in the sensor's coordinate system, not relative to "
+            "center.", "reading"),
+        "enter-pose": Rule(
+            "22.4.2", "Entering sends position_changed and orientation_changed."),
+        "pose": Rule(
+            "22.4.2", "While the target is inside, a change of its position or orientation in "
+            "the sensor's coordinate system, by its own motion or the sensor's frame, sends "
+            "position_changed or orientation_changed with the new value."),
+        "per-field": Rule(
+            "22.4.2", "Between entry and exit each pose output is sent only when its own value "
+            "changes; a turn of the target about its origin sends no position_changed, a change "
+            "of center or size neither.", "reading"),
+        "exit-pose": Rule(
+            "22.4.2", "Leaving sends the pose outputs whose value changed; an unchanged one may "
+            "be sent again.", "reading"),
+        "enable-enter": Rule(
+            "22.4.2", "Enabling the sensor with its target inside sends isActive TRUE, enterTime "
+            "(the current time) and the pose, as for a sensor read from the file.", "reading"),
+        "disable-exit": Rule(
+            "22.4.2", "Disabling an active sensor sends isActive FALSE and exitTime, the current "
+            "time (finding AUD-ENV-2).", "reading"),
+        "point-target": Rule(
+            "22.4.2", "A target with no geometry is the point at its origin: inside when the "
+            "origin is.", "reading"),
+        "region": Rule(
+            "22.4.2", "A change of center or size that puts the target inside or outside the box "
+            "sends isActive and, on entry, the pose.", "reading"),
+        "disabled": Rule("22.4.2", "A disabled sensor sends no events."),
+        "zero-volume": Rule(
+            "22.4.2", "A box with a zero size component cannot generate events."),
+        "store": Rule("22.3.1", "enabled, center and size hold the last value received."),
+        "disable-pose": Rule(
+            "22.4.2", "Whether disabling sends the pose is not stated.", "open"),
+        "bounds": Rule(
+            "22.4.2", "A Box target partly in the region, or nearer to it than its rotated "
+            "bounds, is not compared: the clause does not say which bounds enter.", "open"),
+    }
+
+    # ---- generation
+
+    def configure(self, rng: random.Random) -> None:
+        s = rng.choice([1.0, 1.0, 0.5, 2.0, xm.f32(rng.uniform(0.5, 2.0))])
+        self.frame_t = f32v([rng.uniform(-2, 2) for _ in range(3)])
+        self.frame_r = draw_rotation(rng, 0.4)
+        self.frame_s = s
+        self.holder_t = f32v([rng.uniform(-2, 2) for _ in range(3)])
+        self.holder_r = draw_rotation(rng, 0.4)
+        self.half = 0.0 if rng.random() < 0.2 else xm.f32(rng.uniform(0.04, 0.15))
+        self.center = f32v([rng.uniform(-1, 1) for _ in range(3)])
+        self.size = f32v([rng.uniform(1.0, 4.0) for _ in range(3)])
+        if rng.random() < 0.05:
+            sizes = list(self.size)
+            sizes[rng.randrange(3)] = 0.0
+            self.size = tuple(sizes)
+        self.enabled = rng.random() < 0.85
+        state = self.initial_state()
+        state["target_t"] = self.draw_target(rng, state, rng.random() < 0.5)
+        state["target_r"] = draw_rotation(rng, 0.3)
+        self.target_t, self.target_r = state["target_t"], state["target_r"]
+        for k in range(1, self.clock.ticks):
+            pick = rng.random()
+            if pick < 0.45:
+                t = self.draw_target(rng, state, rng.random() < 0.55)
+                state["target_t"] = t
+                self.sends.append(Send(k, "Target.set_translation", "SFVec3f", t))
+            elif pick < 0.57:
+                r = draw_rotation(rng, 0.15)
+                state["target_r"] = r
+                self.sends.append(Send(k, "Target.set_rotation", "SFRotation", r))
+            elif pick < 0.64:
+                t = f32v(xm.add(state["frame_t"], [rng.uniform(-1.5, 1.5) for _ in range(3)]))
+                state["frame_t"] = t
+                self.sends.append(Send(k, "Frame.set_translation", "SFVec3f", t))
+            elif pick < 0.70:
+                r = draw_rotation(rng, 0.15)
+                state["frame_r"] = r
+                self.sends.append(Send(k, "Frame.set_rotation", "SFRotation", r))
+            elif pick < 0.78:
+                self.sends.append(Send(k, "set_enabled", "SFBool", rng.random() < 0.6))
+            elif pick < 0.85:
+                if rng.random() < 0.5:
+                    c = f32v([rng.uniform(-1, 1) for _ in range(3)])
+                    state["center"] = c
+                    self.sends.append(Send(k, "set_center", "SFVec3f", c))
+                else:
+                    z = f32v([rng.uniform(1.0, 4.0) for _ in range(3)])
+                    state["size"] = z
+                    self.sends.append(Send(k, "set_size", "SFVec3f", z))
+
+    def initial_state(self) -> dict:
+        return {"frame_t": self.frame_t, "frame_r": self.frame_r, "center": self.center,
+                "size": self.size, "target_t": None, "target_r": None}
+
+    def draw_target(self, rng, state, inside: bool):
+        """A target translation, in its parent's frame, inside or outside the region."""
+        sensor = self.sensor_frame(state)
+        holder_inv = invert(transform(self.holder_t, self.holder_r, (1.0, 1.0, 1.0)))
+        center, size = state["center"], state["size"]
+        for _ in range(30):
+            if inside:
+                u = [rng.uniform(-0.8, 0.8) for _ in range(3)]
+            else:
+                u = [rng.uniform(-2.0, 2.0) for _ in range(3)]
+                if max(abs(x) for x in u) < 1.2:
+                    continue
+            local = tuple(center[i] + u[i] * size[i] / 2 for i in range(3))
+            t = f32v(point(holder_inv, point(sensor, local)))
+            if self.status(dict(state, target_t=t, target_r=(0.0, 0.0, 1.0, 0.0))) is not None:
+                return t
+        return t
+
+    def xml(self, name: str) -> str:
+        attrs = [f'DEF="{name}"']
+        if any(self.center):
+            attrs.append(attr("center", "SFVec3f", self.center))
+        attrs.append(attr("size", "SFVec3f", self.size))
+        if not self.enabled:
+            attrs.append('enabled="false"')
+        shape = (f'<Shape><Box size="{xm.fmt32(2 * self.half)} {xm.fmt32(2 * self.half)} '
+                 f'{xm.fmt32(2 * self.half)}"/></Shape>' if self.half else "")
+        holder = transform_attrs(self.holder_t, self.holder_r, (1.0, 1.0, 1.0))
+        target = transform_attrs(self.target_t, self.target_r, (1.0, 1.0, 1.0))
+        frame = transform_attrs(self.frame_t, self.frame_r, (self.frame_s,) * 3)
+        return (f'<Group><Transform {holder}><Transform DEF="{name}_Target" {target}>{shape}'
+                f'</Transform></Transform><Transform DEF="{name}_Frame" {frame}>'
+                f'<TransformSensor {" ".join(attrs)}><Transform USE="{name}_Target" '
+                f'containerField="targetObject"/></TransformSensor></Transform></Group>')
+
+    # ---- geometry
+
+    def sensor_frame(self, state):
+        return transform(state["frame_t"], state["frame_r"], (self.frame_s,) * 3)
+
+    def target_origin(self, state):
+        holder = transform(self.holder_t, self.holder_r, (1.0, 1.0, 1.0))
+        return point(holder, state["target_t"])
+
+    def pose(self, state):
+        """The target's origin and axes in the sensor's coordinate system."""
+        position = point(invert(self.sensor_frame(state)), self.target_origin(state))
+        q = xm.quat_mul(xm.quat_conj(xm.quat(state["frame_r"])),
+                        xm.quat_mul(xm.quat(self.holder_r), xm.quat(state["target_r"])))
+        return position, quat_rotation(q)
+
+    def status(self, state):
+        """True inside, False outside, None where bounding conventions could disagree."""
+        center, size = state["center"], state["size"]
+        here = point(invert(self.sensor_frame(state)), self.target_origin(state))
+        if not self.half:
+            return side(here, center, size)
+        # Every point of the Box lies within r of its centre; a world-aligned box
+        # round that sphere, seen in the rotated sensor frame, reaches r * sqrt(3).
+        r = self.half * math.sqrt(3)
+        reach = r * math.sqrt(3) / self.frame_s + FACE_MARGIN
+        gap = min(size[i] / 2 - abs(here[i] - center[i]) for i in range(3))
+        if gap > reach:
+            return True
+        if gap > -reach:
+            return None
+        # Also clear of the region's world-aligned bounds.
+        world = [point(self.sensor_frame(state), c) for c in corners(center, size)]
+        o = self.target_origin(state)
+        for i in range(3):
+            lo, hi = min(c[i] for c in world), max(c[i] for c in world)
+            if o[i] < lo - r - FACE_MARGIN or o[i] > hi + r + FACE_MARGIN:
+                return False
+        return None
+
+    # ---- prediction
+
+    def predict(self, sends: list[Send]) -> Prediction:
+        p = Prediction()
+        clock = self.clock
+        state = self.initial_state()
+        state["target_t"], state["target_r"] = self.target_t, self.target_r
+        enabled = self.enabled
+        p.initial["isActive"] = (exact(False), "load")
+        active: bool | None = False
+        sent = [None, None]
+        by_tick = {s.tick: s for s in sends}
+        inside_rule = "point-target" if not self.half else "enter"
+
+        def emit_pose(k, rule, position, rotation):
+            p.note("target-pose")
+            p.emit(k, "position_changed", exact(position), rule)
+            p.note("target-pose")
+            p.emit(k, "orientation_changed", exact(rotation), rule)
+            sent[:] = [position, rotation]
+
+        def edge(k, now_inside, rule):
+            if not self.half:
+                p.note("point-target")
+            p.emit(k, "isActive", exact(now_inside), rule)
+            p.emit(k, "enterTime" if now_inside else "exitTime", exact(clock.time(k)),
+                   "event-time")
+
+        for k in range(clock.ticks):
+            s = by_tick.get(k)
+            was_enabled = enabled
+            moved = region = False
+            old_pose = self.pose(state)
+            if s is not None:
+                sub, _, fname = s.field.rpartition(".")
+                if sub == "Target":
+                    state["target_t" if fname == "set_translation" else "target_r"] = s.value
+                    moved = True
+                elif sub == "Frame":
+                    state["frame_t" if fname == "set_translation" else "frame_r"] = s.value
+                    moved = True
+                else:
+                    fname = s.field[4:]
+                    p.store(k, fname, exact(s.value), "store")
+                    if fname == "enabled":
+                        enabled = s.value
+                    else:
+                        state[fname] = s.value
+                        region = True
+            here, rot = self.pose(state)
+            live = enabled and all(z > 0.0 for z in state["size"])
+            inside = self.status(state)
+
+            if not live:
+                if was_enabled and not enabled and active:
+                    p.emit(k, "isActive", exact(False), "disable-exit")
+                    p.emit(k, "exitTime", exact(clock.time(k)), "disable-exit")
+                    p.emit(k, "position_changed", exact(here), "disable-pose", MAY)
+                    p.emit(k, "orientation_changed", exact(rot), "disable-pose", MAY)
+                elif was_enabled and not enabled and active is None:
+                    for name in self.outputs:
+                        p.emit(k, name, ANY, "bounds", OPEN)
+                elif s is not None or k == 0:
+                    rule = "disabled" if not enabled else "zero-volume"
+                    p.emit(k, "isActive", ANY, rule, NEVER)
+                    p.emit(k, "position_changed", ANY, rule, NEVER)
+                active = False
+                sent[:] = [None, None]
+                continue
+
+            if inside is None:
+                for name in self.outputs:
+                    p.emit(k, name, ANY, "bounds", OPEN)
+                active = None
+                sent[:] = [None, None]
+                continue
+            if active is None:
+                p.emit(k, "isActive", exact(inside), "bounds", MAY)
+                for name in ("enterTime", "exitTime", "position_changed", "orientation_changed"):
+                    p.emit(k, name, ANY, "bounds", OPEN)
+                active = inside
+                continue
+
+            if k == 0:
+                if inside:
+                    edge(k, True, "load")
+                    emit_pose(k, "load", here, rot)
+                    active = True
+                continue
+            if not was_enabled and enabled:
+                if inside:
+                    edge(k, True, "enable-enter")
+                    emit_pose(k, "enable-enter", here, rot)
+                    active = True
+                continue
+
+            if inside and not active:
+                edge(k, True, "region" if region else inside_rule)
+                emit_pose(k, "region" if region else "enter-pose", here, rot)
+                active = True
+            elif active and not inside:
+                edge(k, False, "region" if region else "exit")
+                # After a stretch left open the last value sent is unknown (None).
+                changed_p = sent[0] is not None and here != sent[0]
+                changed_r = sent[1] is not None and not same_rotation(rot, sent[1])
+                p.note("target-pose")
+                p.emit(k, "position_changed", exact(here), "exit-pose",
+                       "must" if changed_p else MAY)
+                p.note("target-pose")
+                p.emit(k, "orientation_changed", exact(rot), "exit-pose",
+                       "must" if changed_r else MAY)
+                sent[:] = [None, None]
+                active = False
+            elif active and (moved or region):
+                if here != old_pose[0]:
+                    p.note("target-pose")
+                    p.emit(k, "position_changed", exact(here), "pose")
+                    sent[0] = here
+                else:
+                    p.emit(k, "position_changed", ANY, "per-field", NEVER)
+                if not same_rotation(rot, old_pose[1]):
+                    p.note("target-pose")
+                    p.emit(k, "orientation_changed", exact(rot), "pose")
+                    sent[1] = rot
+                else:
+                    p.emit(k, "orientation_changed", ANY, "per-field", NEVER)
+        return p
+
+
+def cross(a, b):
+    return (a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0])
+
+
+def looking_along(direction, roll: float):
+    """A rotation that turns the view direction -Z onto `direction`, then rolls about it."""
+    d = xm.normalize(direction)
+    axis = cross((0.0, 0.0, -1.0), d)
+    n = xm.norm(axis)
+    angle = math.acos(max(-1.0, min(1.0, -d[2])))
+    q = xm.quat((1.0, 0.0, 0.0, math.pi) if n < 1e-9 and d[2] > 0 else
+                ((0.0, 0.0, 1.0, 0.0) if n < 1e-9 else (*xm.scale(axis, 1 / n), angle)))
+    q = xm.quat_mul(q, xm.quat((0.0, 0.0, 1.0, roll)))
+    return f32v(quat_rotation(q))
+
+
+class VisibilitySensor(Model):
+    node = "VisibilitySensor"
+    solo = True
+    parts = {"VP": "Viewpoint", "Nav": "NavigationInfo"}
+    outputs = {"isActive": "SFBool", "enterTime": "SFTime", "exitTime": "SFTime"}
+    stored = {"enabled": "SFBool", "center": "SFVec3f", "size": "SFVec3f"}
+    covers = ("enabled", "center", "size", "isActive", "enterTime", "exitTime")
+    FOV = 0.785398           # Viewpoint fieldOfView default
+    NEAR = 0.125             # half the default avatarSize[0]
+    rules = {
+        "load": Rule(
+            "22.4.3", "A sensor read from the file whose box is visible sends isActive TRUE and "
+            "enterTime, the time of the first tick."),
+        "visible": Rule(
+            "22.4.3", "isActive becomes TRUE, with enterTime the current time, when part of the "
+            "box comes into the rendered view: here its centre is well inside the view "
+            "volume."),
+        "behind": Rule(
+            "22.4.3", "isActive becomes FALSE, with exitTime the current time, when the box "
+            "leaves the view: here it lies wholly behind the viewer. The clause lets a browser "
+            "err towards TRUE; this reading takes a box behind the viewer as unseen.",
+            "reading"),
+        "enable-enter": Rule(
+            "22.4.3", "Enabling the sensor with its box visible sends isActive TRUE and enterTime, "
+            "the current time.", "reading"),
+        "disable-exit": Rule(
+            "22.4.3", "Disabling an active sensor sends isActive FALSE and exitTime, the current "
+            "time (finding AUD-ENV-2).", "reading"),
+        "zero-volume": Rule(
+            "22.4.3", "A box with a zero size component has no effect on the view, so it is "
+            "never visible.", "reading"),
+        "disabled": Rule("22.4.3", "A disabled sensor sends no events."),
+        "store": Rule("22.3.1", "enabled, center and size hold the last value received."),
+        "frustum": Rule(
+            "22.4.3", "A box neither well inside the view volume nor wholly behind the viewer "
+            "is not compared: the view volume's width depends on the host's aspect ratio.",
+            "open"),
+    }
+
+    def configure(self, rng: random.Random) -> None:
+        s = rng.choice([1.0, 1.0, 0.5, 2.0])
+        self.frame_t = f32v([rng.uniform(-1, 1) for _ in range(3)])
+        self.frame_r = draw_rotation(rng, 0.4)
+        self.frame_s = s
+        self.center = f32v([rng.uniform(-0.5, 0.5) for _ in range(3)])
+        self.size = f32v([rng.uniform(0.2, 1.0) / s for _ in range(3)])
+        if rng.random() < 0.05:
+            sizes = list(self.size)
+            sizes[rng.randrange(3)] = 0.0
+            self.size = tuple(sizes)
+        self.enabled = rng.random() < 0.85
+        center = self.center
+        self.sends.append(act(0, self.draw_view(rng, center)))
+        for k in range(1, self.clock.ticks):
+            pick = rng.random()
+            if pick < 0.6:
+                self.sends.append(act(k, self.draw_view(rng, center)))
+            elif pick < 0.7:
+                self.sends.append(Send(k, "set_enabled", "SFBool", rng.random() < 0.6))
+            elif pick < 0.78:
+                if rng.random() < 0.5:
+                    center = f32v([rng.uniform(-0.5, 0.5) for _ in range(3)])
+                    self.sends.append(Send(k, "set_center", "SFVec3f", center))
+                else:
+                    self.sends.append(Send(k, "set_size", "SFVec3f",
+                                           f32v([rng.uniform(0.2, 1.0) / s for _ in range(3)])))
+
+    def draw_view(self, rng, center) -> str:
+        """A viewer pose a few metres from the box, looking at it or away from it."""
+        target = point(self.frame_matrix(), center)
+        for _ in range(20):
+            eye = xm.add(target, xm.scale(xm.normalize(
+                [rng.uniform(-1, 1) for _ in range(3)]), rng.uniform(3.0, 6.0)))
+            if xm.norm(eye) < 8:
+                break
+        eye = f32v(eye)
+        look = xm.sub(target, eye)
+        mode = rng.random()
+        if mode < 0.45:
+            spread = rng.uniform(0, 0.6 * self.FOV / 2)
+        elif mode < 0.85:
+            spread = math.pi - rng.uniform(0, 0.8)
+        else:
+            spread = rng.uniform(0, math.pi)
+        # Tip the direction to the box by `spread` about a random perpendicular.
+        perp = xm.normalize(cross(look, [rng.uniform(-1, 1) for _ in range(3)]))
+        q = xm.quat((*perp, spread))
+        direction = xm.rotate(q, look)
+        return pose_text(eye, looking_along(direction, rng.uniform(-math.pi, math.pi)))
+
+    def frame_matrix(self):
+        return transform(self.frame_t, self.frame_r, (self.frame_s,) * 3)
+
+    def xml(self, name: str) -> str:
+        attrs = [f'DEF="{name}"']
+        if any(self.center):
+            attrs.append(attr("center", "SFVec3f", self.center))
+        attrs.append(attr("size", "SFVec3f", self.size))
+        if not self.enabled:
+            attrs.append('enabled="false"')
+        frame = transform_attrs(self.frame_t, self.frame_r, (self.frame_s,) * 3)
+        return (f'<Group><Viewpoint DEF="{name}_VP" position="0 0 0"/>'
+                f'<NavigationInfo DEF="{name}_Nav" type=\'"NONE"\'/>'
+                f'<Transform {frame}><VisibilitySensor {" ".join(attrs)}/></Transform></Group>')
+
+    def seen(self, eye, rotation, center, size):
+        """True visible, False wholly behind the viewer, None undecided."""
+        if any(z == 0.0 for z in size):
+            return False
+        inv = xm.quat_conj(xm.quat(rotation))
+        frame = self.frame_matrix()
+        c = xm.rotate(inv, xm.sub(point(frame, center), eye))
+        radius = self.frame_s * xm.norm(size) / 2
+        if -c[2] > self.NEAR + radius + 0.05:
+            off = math.atan2(math.hypot(c[0], c[1]), -c[2])
+            if off < 0.8 * self.FOV / 2:
+                return True
+        zs = [xm.rotate(inv, xm.sub(point(frame, k), eye))[2] for k in corners(center, size)]
+        if min(zs) > 0.05:
+            return False
+        return None
+
+    def predict(self, sends: list[Send]) -> Prediction:
+        p = Prediction()
+        clock = self.clock
+        enabled, center, size = self.enabled, self.center, self.size
+        eye, rot = (0.0, 0.0, 0.0), (0.0, 0.0, 1.0, 0.0)
+        p.initial["isActive"] = (exact(False), "load")
+        active: bool | None = False
+        by_tick = {s.tick: s for s in sends}
+        for k in range(clock.ticks):
+            t = clock.time(k)
+            s = by_tick.get(k)
+            was_enabled = enabled
+            if s is not None and s.type == "act":
+                eye, rot = parse_pose(s.value)
+            elif s is not None:
+                fname = s.field[4:]
+                p.store(k, fname, exact(s.value), "store")
+                if fname == "enabled":
+                    enabled = s.value
+                elif fname == "center":
+                    center = s.value
+                else:
+                    size = s.value
+            if not enabled:
+                if was_enabled and active:
+                    p.emit(k, "isActive", exact(False), "disable-exit")
+                    p.emit(k, "exitTime", exact(t), "disable-exit")
+                elif was_enabled and active is None:
+                    for name in self.outputs:
+                        p.emit(k, name, ANY, "frustum", OPEN)
+                elif s is not None or k == 0:
+                    p.emit(k, "isActive", ANY, "disabled", NEVER)
+                active = False
+                continue
+            view = self.seen(eye, rot, center, size)
+            if view is None:
+                for name in self.outputs:
+                    p.emit(k, name, ANY, "frustum", OPEN)
+                active = None
+                continue
+            if active is None:
+                p.emit(k, "isActive", exact(view), "frustum", MAY)
+                p.emit(k, "enterTime" if view else "exitTime", ANY, "frustum", OPEN)
+                active = view
+                continue
+            zero = any(z == 0.0 for z in size)
+            if view != active:
+                if k == 0:
+                    rule = "load"
+                elif not was_enabled:
+                    rule = "enable-enter"
+                else:
+                    rule = "visible" if view else ("zero-volume" if zero else "behind")
+                p.emit(k, "isActive", exact(view), rule)
+                p.emit(k, "enterTime" if view else "exitTime", exact(t), rule)
+                active = view
+            elif zero and (s is not None or k == 0):
+                p.emit(k, "isActive", ANY, "zero-volume", NEVER)
+        return p
+
+
+MODELS = [ProximitySensor, TransformSensor, VisibilitySensor]
