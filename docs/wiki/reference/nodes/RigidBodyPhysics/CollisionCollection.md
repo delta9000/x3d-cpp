@@ -30,15 +30,15 @@ In scenes counts the scenes that read or send the field. Notes name the errata a
 
 | Field | Type | Access | Default | Range | Since | In scenes | Notes |
 |---|---|---|---|---|---|---|---|
-| `appliedParameters` | MFString | inputOutput | `"BOUNCE"` |  | 3.2 | — |  |
+| `appliedParameters` | MFString | inputOutput | `"BOUNCE"` |  | 3.2 | — | CONF-RBP-RUNTIME-FIELDS (fixed) |
 | `bboxCenter` | SFVec3f | initializeOnly | `0 0 0` |  | 3.2 | — |  |
 | `bboxDisplay` | SFBool | inputOutput | `false` |  | 4.0 | — |  |
 | `bboxSize` | SFVec3f | initializeOnly | `-1 -1 -1` |  | 3.2 | — |  |
-| `bounce` | SFFloat | inputOutput | `0` | [0, 1] | 3.2 | 1 |  |
+| `bounce` | SFFloat | inputOutput | `0` | [0, 1] | 3.2 | 1 | CONF-RBP-RUNTIME-FIELDS (fixed) |
 | `collidables` | MFNode | inputOutput |  |  | 3.2 | — |  |
 | `description` | SFString | inputOutput |  |  | 4.0 | — |  |
 | `enabled` | SFBool | inputOutput | `true` |  | 3.2 | 1 | CONF-RBP-COLLIDER-ENABLED (fixed) |
-| `frictionCoefficients` | SFVec2f | inputOutput | `0 0` | [0, ∞) | 3.2 | 1 |  |
+| `frictionCoefficients` | SFVec2f | inputOutput | `0 0` | [0, ∞) | 3.2 | 1 | CONF-RBP-RUNTIME-FIELDS (fixed) |
 | `metadata` | SFNode | inputOutput | `NULL` |  | 3.2 | — |  |
 | `minBounceSpeed` | SFFloat | inputOutput | `0.1` | [0, ∞) | 3.2 | 1 |  |
 | `slipFactors` | SFVec2f | inputOutput | `0 0` |  | 3.2 | — |  |
@@ -51,10 +51,11 @@ In scenes counts the scenes that read or send the field. Notes name the errata a
 
 No open or deferred findings.
 
-??? note "Fixed and closed findings (11)"
+??? note "Fixed and closed findings (12)"
 
     - **CONF-RBP** [major/fixed] (37): CollisionSensor reports collisions: contacts (Contact nodes), intersections, and isActive are emitted from the watched CollisionCollection's collidables (§37.4.4-.4.7).
     - **CONF-RBP-COLLIDER-ENABLED** [major/fixed] (37.3.1, 37.3.2, 37.4.4): CollisionCollection.enabled and CollisionSpace.enabled only silenced CollisionSensors: bodies kept colliding. A run-time change to a collidable's enabled was ignored.
+    - **CONF-RBP-RUNTIME-FIELDS** [major/fixed] (37.4.10, 37.4.11): These inputOutput fields were read once when the collection was built: a body made fixed kept falling, a disabled body kept moving, a mass, inertia or geometry change was ignored, and a new gravity, solver setting or contact response never reached the engine. A body authored with enabled FALSE was left out, so a joint on it pinned its other body to the world. A shape rebuilt after the body moved took the collidables' written-back world placement as their offset.
     - **PROTO-EMPTY-OVERRIDE-WRITE** [major/fixed] (ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10): JSON and Classic writers retain explicit NULL and empty MFNode prototype overrides.
     - **PROTO-INSTANCE-IS-WRITE** [major/fixed] (ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8): All four writers retain IS mappings on nested prototype instances.
     - **RBP-COLLISION-SPACE-RENDER** [major/fixed] (37.4.3, 37.4.4, 37.4.5, 37.4.11): The collidables listed in a CollisionSensor's CollisionCollection were rendered, so every collision mesh shared with a body drew a second time.

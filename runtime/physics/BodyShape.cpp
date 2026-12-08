@@ -41,12 +41,13 @@ SFVec3f rotate(const Quat &q, const SFVec3f &v) {
 }
 
 // parent ∘ (translation, rotation) of a collidable.
-Placement compose(const Placement &parent, const xn::X3DNBodyCollidableNode &c) {
+Placement compose(const Placement &parent, const SFVec3f &translation,
+                  const SFRotation &rotation) {
   Placement out;
-  const SFVec3f t = rotate(parent.rotation, c.getTranslation());
+  const SFVec3f t = rotate(parent.rotation, translation);
   out.translation = SFVec3f{parent.translation.x + t.x, parent.translation.y + t.y,
                             parent.translation.z + t.z};
-  out.rotation = quatMul(parent.rotation, quatFromRotation(c.getRotation()));
+  out.rotation = quatMul(parent.rotation, quatFromRotation(rotation));
   return out;
 }
 
@@ -145,13 +146,23 @@ struct Walker {
   const extract::MeshBuildOptions &options;
   BodyShape &out;
   const ColliderFilter *filter = nullptr;
+  const std::vector<PlacedCollidable> *placed = nullptr;
   std::size_t triangleBudget = kMaxCollisionTriangles;
 
   void walk(const SFNode &node, const Placement &parent, std::size_t depth) {
     auto *collidable = dynamic_cast<const xn::X3DNBodyCollidableNode *>(node.get());
     if (collidable == nullptr || !collidable->getEnabled()) return;
     if (depth > kMaxCollidableNesting) return;
-    Placement here = compose(parent, *collidable);
+    SFVec3f translation = collidable->getTranslation();
+    SFRotation rotation = collidable->getRotation();
+    if (depth == 0 && placed != nullptr)
+      for (const PlacedCollidable &p : *placed)
+        if (p.node == collidable) {
+          translation = p.translation;
+          rotation = p.rotation;
+          break;
+        }
+    Placement here = compose(parent, translation, rotation);
     if (auto *offset = dynamic_cast<const xn::CollidableOffset *>(node.get())) {
       walk(offset->getCollidable(), here, depth + 1);
       return;
@@ -193,9 +204,10 @@ struct Walker {
 
 bool buildBodyShape(const xn::RigidBody &body, const geo::GeoProjection &projection,
                     const extract::MeshBuildOptions &options, BodyShape &out,
-                    const ColliderFilter *filter) {
+                    const ColliderFilter *filter,
+                    const std::vector<PlacedCollidable> *placed) {
   out = BodyShape{};
-  Walker w{projection, options, out, filter, kMaxCollisionTriangles, {}, {}, {}};
+  Walker w{projection, options, out, filter, placed, kMaxCollisionTriangles, {}, {}, {}};
   for (const SFNode &g : body.getGeometry()) w.walk(g, Placement{}, 0);
   if (w.parts.empty()) return false;
   out.partNodes = std::move(w.nodes);

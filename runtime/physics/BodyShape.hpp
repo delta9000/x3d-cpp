@@ -13,6 +13,7 @@
 
 namespace x3d::nodes {
 class X3DNode;
+class X3DNBodyCollidableNode;
 class RigidBody;
 class RigidBodyCollection;
 }
@@ -49,6 +50,15 @@ struct BodyShape {
   std::size_t skippedParts = 0;
 };
 
+/// A body's top-level collidable and its authored offset from the body's
+/// centre. The step moves each such collidable to its world placement
+/// (§37.3.1), so a shape built later takes the offset from here.
+struct PlacedCollidable {
+  nodes::X3DNBodyCollidableNode *node = nullptr;
+  SFVec3f translation{0, 0, 0};
+  SFRotation rotation{0, 0, 1, 0};
+};
+
 /// How a RigidBodyCollection's collider CollisionCollection shapes the
 /// collision detection of its bodies' collidables.
 struct ColliderFilter {
@@ -72,12 +82,15 @@ struct ColliderFilter {
  *          renderer sees it (extract::buildLocalMesh) into a triangle mesh.
  *          With a `filter`, a CollidableShape in `boundsOnly` collides as the
  *          box bounding its geometry instead, and one in `off` (or every one,
- *          with `allOff`) counts as disabled.
+ *          with `allOff`) counts as disabled. A top-level collidable listed in
+ *          `placed` sits at the offset recorded there instead of its own
+ *          translation and rotation.
  * @return false when no part was built.
  */
 bool buildBodyShape(const nodes::RigidBody &body, const geo::GeoProjection &projection,
                     const extract::MeshBuildOptions &options, BodyShape &out,
-                    const ColliderFilter *filter = nullptr);
+                    const ColliderFilter *filter = nullptr,
+                    const std::vector<PlacedCollidable> *placed = nullptr);
 
 /**
  * @brief The ColliderFilter of a RigidBodyCollection's collider (§37.3.2,
