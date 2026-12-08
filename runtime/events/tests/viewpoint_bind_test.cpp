@@ -331,3 +331,40 @@ TEST_CASE("zero_duration_transition_signals_complete") {
   CHECK(nav->getTransitionComplete());
 }
 
+// §23.3.1: the read binds the first viewpoint, so it binds that viewpoint's
+// navigationInfo too, before any event of the first timestamp. An event in
+// the first timestamp then acts on that state.
+TEST_CASE("viewpoint_navigation_info_binds_during_read") {
+  auto first = std::make_shared<NavigationInfo>();
+  auto own = std::make_shared<NavigationInfo>();
+  auto vp = std::make_shared<Viewpoint>();
+  vp->setNavigationInfo(std::static_pointer_cast<X3DNode>(own));
+  Scene scene; scene.addRootNode(first); scene.addRootNode(own); scene.addRootNode(vp);
+  X3DExecutionContext ctx; ctx.buildSceneGraph(scene);
+  attachViewpointBind(ctx);
+  REQUIRE(ctx.boundNavigationInfo() == own.get());
+  CHECK(own->getIsBound());
+  CHECK_FALSE(first->getIsBound());
+  ctx.postEvent(first.get(), "set_bind", std::any(SFBool{true}));
+  ctx.tick(0.0);
+  CHECK(ctx.boundNavigationInfo() == first.get());
+}
+
+// §23.3.1 and §4.4.8.3: a viewpoint bound and unbound within one timestamp
+// passes set_bind TRUE and then FALSE to its navigationInfo, which leaves the
+// NavigationInfo stack.
+TEST_CASE("viewpoint_bound_and_unbound_in_one_timestamp_unbinds_its_navigation_info") {
+  auto own = std::make_shared<NavigationInfo>(); // first encountered, so bound
+  auto home = std::make_shared<Viewpoint>();
+  auto brief = std::make_shared<Viewpoint>();
+  brief->setNavigationInfo(std::static_pointer_cast<X3DNode>(own));
+  Scene scene; scene.addRootNode(own); scene.addRootNode(home); scene.addRootNode(brief);
+  X3DExecutionContext ctx; ctx.buildSceneGraph(scene);
+  attachViewpointBind(ctx);
+  REQUIRE(ctx.boundNavigationInfo() == own.get());
+  ctx.postEvent(brief.get(), "set_bind", std::any(SFBool{true}));
+  ctx.postEvent(brief.get(), "set_bind", std::any(SFBool{false}));
+  ctx.tick(0.0);
+  CHECK(ctx.boundViewpoint() == home.get());
+  CHECK(ctx.boundNavigationInfo() == nullptr);
+}

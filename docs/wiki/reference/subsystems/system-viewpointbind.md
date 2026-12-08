@@ -2,7 +2,7 @@
 title: Viewpoint binding
 summary: Binding stacks for Viewpoint, NavigationInfo, Background, and Fog — ISO 19775-1 §23 bind semantics, bind-time offset rules, and animated viewpoint transitions.
 tags: [subsystem, viewpoint, binding-stack, navigation-info, background, fog]
-updated: 2026-12-02
+updated: 2026-12-08
 related:
   - ../../explanation/architecture.md
   - system-navigation.md
@@ -49,9 +49,15 @@ The subsystem realises this protocol and enforces three additional invariants re
   rotation-only bind (same eye position, different orientation) also triggers the
   animation.
 
-When a Viewpoint is unbound, its dedicated `navigationInfo` receives
-`set_bind FALSE`; the newly bound Viewpoint's dedicated node receives
-`set_bind TRUE`.
+A viewpoint's dedicated `navigationInfo` follows every bind transition of
+the viewpoint, in any layer, in the same timestamp: `set_bind TRUE` when the
+viewpoint becomes the top of its stack (by `set_bind`, or by a pop), and
+`set_bind FALSE` when it leaves the top (unbound, or pushed down by another
+viewpoint). `BindingSystem` posts these from the stack transition itself, so a
+viewpoint bound and unbound within one timestamp passes both events on. At
+load, `bindDefaults()` binds each layer's first viewpoint and then its
+dedicated NavigationInfo, after that layer's first NavigationInfo and before
+any event of the first timestamp.
 
 The subsystem is split into three orthogonal layers, each independently testable:
 `BindingStack` (pure LIFO stack logic), `BindingSystem` (scene enrolment,
@@ -63,8 +69,8 @@ default-bind, and `set_bind` handler wiring), and `ViewpointBindSystem`
 | File | Role |
 |---|---|
 | `runtime/scene/BindingStack.hpp` | `BindingStack` — one bindable category's LIFO stack; top = bound node; emits `(node, bool)` events through a caller-supplied `Emit` callback on every transition |
-| `runtime/scene/BindingSystem.hpp` | `BindingSystem` — owns one `BindingStack` per category; walks the scene on `enrollScene`, wires each bindable node's `set_bind` handler, and default-binds the first of each category on `bindDefaults()` |
-| `runtime/events/ViewpointBindSystem.hpp` | `ViewpointBindSystem` + free function `attachViewpointBind` — post-cascade hook; applies jump/retainUserOffsets offset rules, starts/advances animated transitions, dispatches the NavigationInfo bind chain |
+| `runtime/scene/BindingSystem.hpp` | `BindingSystem` — owns one `BindingStack` per category; walks the scene on `enrollScene`, wires each bindable node's `set_bind` handler, default-binds the first of each category and the first viewpoint's dedicated NavigationInfo on `bindDefaults()`, and passes each viewpoint transition to its dedicated NavigationInfo |
+| `runtime/events/ViewpointBindSystem.hpp` | `ViewpointBindSystem` + free function `attachViewpointBind` — post-cascade hook; applies jump/retainUserOffsets offset rules, starts/advances animated transitions |
 | `runtime/events/ViewpointOffset.hpp` | `ViewpointOffset` — a single `Mat4 local` field: the per-viewpoint relative viewing transformation (§23.3.1); process-local, not part of the scene graph |
 | `runtime/events/X3DExecutionContext.hpp` | Owns `BindingSystem bindings_`, `HeadPose head_`, and `std::unordered_map<X3DNode*, ViewpointOffset> offsets_`; exposes the full view-matrix seam and the binding query API consumed by renderers and navigation |
 
@@ -193,10 +199,9 @@ void attachViewpointBind(X3DExecutionContext &ctx);
 
 - ViewpointBindSystem ↔ NavigationSystem — `ViewpointBindSystem` reads
   `NavigationInfo.transitionTime` and `transitionType` via
-  `geombounds::getField`; it also posts `set_bind TRUE` to the viewpoint's
-  associated `NavigationInfo` by calling `ctx.postEvent`. The
-  NavigationSystem consumes `boundNavigationInfo()` independently; the two
-  systems do not include each other.
+  `geombounds::getField`. The NavigationSystem consumes
+  `boundNavigationInfo()` independently; the two systems do not include each
+  other.
 
 - CAVE consumer head-pose — `ViewpointOffset` is explicitly documented as
   process-local (not serialized to the scene graph), so each CAVE wall process
@@ -212,7 +217,7 @@ the root `LayerSet`; every `LayerSet.layers` entry is a separate layer (see
 | Rule | What the SDK does |
 |---|---|
 | Stack key | `BindingSystem` keys stacks on (layer, category). The layer comes from `X3DExecutionContext::layerOf`, which is rebuilt after topology changes. |
-| Default bind | `bindDefaults()` binds the first node of each category in each layer. |
+| Default bind | `bindDefaults()` binds the first node of each category in each layer, then each layer's first viewpoint's dedicated NavigationInfo. |
 | `set_bind` | Pushes or pops the node in its own layer's stack only. |
 | Queries | `boundViewpoint()` and the other no-argument queries answer for `LayerSet.activeLayer`. The `(layer)` overloads answer for any layer. |
 | Navigation | `NavigationSystem` moves only the active layer's Viewpoint. |

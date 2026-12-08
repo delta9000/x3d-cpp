@@ -2,8 +2,7 @@
 // (ISO/IEC 19775-1 §23.3.1). A post-cascade hook that, when the bound viewpoint
 // changes, applies jump / retainUserOffsets (the viewpoint's or an enclosing
 // ViewpointGroup's, §23.4.7) to the per-viewpoint user offset —
-// never the authored fields, dispatches the viewpoint's
-// navigationInfo, and animates the effective camera between viewpoints
+// never the authored fields, and animates the effective camera between viewpoints
 // over the bound NavigationInfo's transitionTime, emitting transitionComplete.
 // The per-node offset store persists each viewpoint's "stored relative
 // transformation".
@@ -27,17 +26,21 @@ namespace x3d::runtime {
 
 class ViewpointBindSystem {
 public:
+  // The read already bound the first viewpoint (BindingSystem::bindDefaults),
+  // so start from that state rather than treating it as a bind in the first
+  // timestamp.
+  void start(X3DExecutionContext &ctx) {
+    lastVp_ = ctx.boundViewpoint();
+    ctx.setLastViewpointBindTransition(BindTransition::None);
+  }
+
   void onPostCascade(X3DExecutionContext &ctx) {
     X3DNode *cur = ctx.boundViewpoint();
     if (cur != lastVp_) {
       anim_.active = false; // a new bind supersedes any in-flight transition
-      // §23.3.1: a Viewpoint's NavigationInfo unbinds with its parent.
-      if (lastNavInfo_)
-        ctx.postEvent(lastNavInfo_.get(), "set_bind", std::any(SFBool{false}));
       const BindTransition kind = ctx.lastViewpointBindTransition();
       onBind(ctx, cur, kind);
       lastVp_ = cur;
-      lastNavInfo_ = cur ? geombounds::getField<SFNode>(*cur, "navigationInfo", nullptr) : nullptr;
       ctx.setLastViewpointBindTransition(BindTransition::None); // consume
     } else if (anim_.active && cur == anim_.vp) {
       advance(ctx);
@@ -134,9 +137,6 @@ private:
       // §23.4.4: instantaneous transitions also signal completion.
       ctx.postEvent(nav, "transitionComplete", std::any(SFBool{true}));
     }
-
-    // 3. bind this viewpoint's navigationInfo, if it names one.
-    if (niField) ctx.postEvent(niField.get(), "set_bind", std::any(SFBool{true}));
   }
 
   void advance(X3DExecutionContext &ctx) {
@@ -162,7 +162,6 @@ private:
   }
 
   X3DNode *lastVp_ = nullptr;
-  SFNode lastNavInfo_;
   Mat4 lastCam_ = Mat4::identity();
   bool haveCam_ = false;
 };
@@ -170,6 +169,7 @@ private:
 /// Production wiring: drive a ViewpointBindSystem from the per-tick post-cascade hook.
 inline void attachViewpointBind(X3DExecutionContext &ctx) {
   auto sys = std::make_shared<ViewpointBindSystem>();
+  sys->start(ctx);
   ctx.addPostCascadeHook([sys](X3DExecutionContext &c) { sys->onPostCascade(c); });
 }
 

@@ -42,7 +42,7 @@ In scenes counts the scenes that read or send the field. Notes name the errata a
 
 No open or deferred findings.
 
-??? note "Fixed and closed findings (9)"
+??? note "Fixed and closed findings (10)"
 
     - **BIND-06** [major/closed] (7.2.2): Deleted bound node doesn't behave as set\_bind FALSE (raw ptrs, no removeNode/detach).
     - **ENC-VRML97-WRITE** [major/fixed] (ISO/IEC 14772-1 §6 and Annex A): VRML97 export preserves representable scene data and reports omissions.
@@ -53,6 +53,7 @@ No open or deferred findings.
     - **ROUTE-LOST-ON-REMOVAL** [major/fixed] (4.4.3, 4.4.8.2): A node removed from the scene graph lost its ROUTEs, so reinserting it later did not reconnect them.
     - **GLTF-FOG** [minor/fixed] (24.2.2; 24.4.2; 24.4.4): GLB extras carry the bound Fog and each enabled LocalFog placement with colour, type and world-space range.
     - **META-EXTENDED-ATTRIBUTES-WRITE** [minor/fixed] (ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2): JSON writer retains dir, lang, scheme, and http-equiv metadata attributes.
+    - **BIND-TIME-EVERY-TRANSITION** [low/closed · interpretation] (23.3.1; 7.2.2): Every bindable node sends bindTime with each isBound event, including when it is pushed down from the top, and sends none when it leaves the stack from below the top.
 
 ## Scenes
 

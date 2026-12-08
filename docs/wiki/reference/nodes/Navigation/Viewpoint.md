@@ -22,7 +22,7 @@ Viewpoint provides a specific location and direction where the user may view the
 | Support | ✓ No open finding |
 | Extraction | Not a geometry node |
 | Behaviour | ✓ Wired, covered by scenes, no open finding |
-| Scenes | 9, touching 9 of 15 fields |
+| Scenes | 11, touching 9 of 15 fields |
 
 ## Fields
 
@@ -30,27 +30,27 @@ In scenes counts the scenes that read or send the field. Notes name the errata a
 
 | Field | Type | Access | Default | Range | Since | In scenes | Notes |
 |---|---|---|---|---|---|---|---|
-| `bindTime` | SFTime | outputOnly |  |  | 3.0 | 3 |  |
+| `bindTime` | SFTime | outputOnly |  |  | 3.0 | 3 | BIND-TIME-EVERY-TRANSITION (closed, interpretation) |
 | `centerOfRotation` | SFVec3f | inputOutput | `0 0 0` |  | 3.0 | 1 |  |
 | `description` | SFString | inputOutput |  |  | 3.0 | — |  |
 | `farDistance` | SFFloat | inputOutput | `-1` |  | 4.0 | 1 |  |
 | `fieldOfView` | SFFloat | inputOutput | `0.7854` | (0, 3.1416) | 3.0 | — |  |
-| `isBound` | SFBool | outputOnly |  |  | 3.0 | 8 |  |
+| `isBound` | SFBool | outputOnly |  |  | 3.0 | 10 |  |
 | `jump` | SFBool | inputOutput | `true` |  | 3.0 | 2 |  |
 | `metadata` | SFNode | inputOutput | `NULL` |  | 3.0 | — |  |
-| `navigationInfo` | SFNode | inputOutput | `NULL` |  | 4.0 | — |  |
+| `navigationInfo` | SFNode | inputOutput | `NULL` |  | 4.0 | — | BIND-NAVINFO-AT-READ (fixed); BIND-NAVINFO-EVERY-TRANSITION (fixed); BIND-NAVINFO-PUSHED-DOWN (closed, interpretation) |
 | `nearDistance` | SFFloat | inputOutput | `-1` |  | 4.0 | 1 |  |
 | `orientation` | SFRotation | inputOutput | `0 0 1 0` |  | 3.0 | 2 |  |
 | `position` | SFVec3f | inputOutput | `0 0 10` |  | 3.0 | 2 |  |
 | `retainUserOffsets` | SFBool | inputOutput | `false` |  | 3.2 | — |  |
-| `set_bind` | SFBool | inputOnly |  |  | 3.0 | 9 |  |
+| `set_bind` | SFBool | inputOnly |  |  | 3.0 | 10 |  |
 | `viewAll` | SFBool | inputOutput | `false` |  | 4.0 | — |  |
 
 ## Findings
 
 No open or deferred findings.
 
-??? note "Fixed and closed findings (25)"
+??? note "Fixed and closed findings (29)"
 
     - **BIND-01** [critical/closed] (23.2.3): Navigation writes back into authored position/orientation — corrupts authored values, breaks retainUserOffsets and ROUTE/Script readers (CAVE-critical).
     - **BIND-02** [critical/closed] (23.3.1): Viewpoint.navigationInfo field ignored — bound viewpoint never dispatches set\_bind to its NavigationInfo.
@@ -61,6 +61,7 @@ No open or deferred findings.
     - **BIND-06** [major/closed] (7.2.2): Deleted bound node doesn't behave as set\_bind FALSE (raw ptrs, no removeNode/detach).
     - **BIND-07** [major/closed] (23.3.1): jump=FALSE not honored on bind.
     - **BIND-08** [major/closed] (23.3.1): Per-viewpoint stored relative transform on push-down not captured/restored.
+    - **BIND-NAVINFO-AT-READ** [major/fixed] (23.3.1; 7.2.2): The first viewpoint's navigationInfo was bound in the first tick's post-cascade hook, after that tick's events, not during the read: a set\_bind to another NavigationInfo in the first timestamp was undone, and the first tick sent isBound events no input caused.
     - **ENC-VRML97-WRITE** [major/fixed] (ISO/IEC 14772-1 §6 and Annex A): VRML97 export preserves representable scene data and reports omissions.
     - **PROTO-EMPTY-OVERRIDE-WRITE** [major/fixed] (ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10): JSON and Classic writers retain explicit NULL and empty MFNode prototype overrides.
     - **PROTO-INSTANCE-IS-WRITE** [major/fixed] (ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8): All four writers retain IS mappings on nested prototype instances.
@@ -70,11 +71,14 @@ No open or deferred findings.
     - **AUD-NAV-2** [minor/closed] (23.4.4): TELEPORT (and zero-duration) transitions never emit transitionComplete.
     - **AUD-NET-3** [minor/closed] (9.4.3): LoadSensor counts an Anchor's target Viewpoint as loaded before it is bound.
     - **BIND-09** [minor/closed] (23.3.1): Pop (unbind/delete) does not apply the §23.3.1 r6.3 un-jump (next viewpoint keeps its stored relative transform); ViewpointBindSystem treats a pop like a fresh jump bind.
+    - **BIND-NAVINFO-EVERY-TRANSITION** [minor/fixed] (23.3.1; 4.4.8.3): A viewpoint's navigationInfo got set\_bind only when the bound viewpoint of the navigation layer differed after a cascade, so a viewpoint bound and unbound within one timestamp passed neither event, and viewpoints of other layers passed none.
     - **BIND-UNBOUND-ORIGIN** [minor/fixed] (23.3.1, 23.4.7): With no bound Viewpoint the runtime viewer (camera and listener) sits at the Viewpoint default position (0 0 10) looking down -Z.
     - **EXTRACT-VISIBILITY-HINT-DELTA** [minor/fixed]: Optional RenderItem origin-distance visibility hints stayed stale after view, limit and placement changes.
     - **META-EXTENDED-ATTRIBUTES-WRITE** [minor/fixed] (ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2): JSON writer retains dir, lang, scheme, and http-equiv metadata attributes.
     - **NAV-SMALL-ROTATION** [minor/fixed] (ISO/IEC 19775-1 §23.2.3): Matrix-to-rotation conversion lost small camera rotations through an unnormalized quaternion.
     - **NAV-VIEWPOINT-CLIP-DISTANCES** [minor/fixed] (23.3.1): The camera feed ignored the bound viewpoint's nearDistance and farDistance; positive values set the clipping planes.
+    - **BIND-NAVINFO-PUSHED-DOWN** [low/closed · interpretation] (23.3.1): A viewpoint pushed down from the top by another viewpoint is unbound, so its navigationInfo receives set\_bind FALSE.
+    - **BIND-TIME-EVERY-TRANSITION** [low/closed · interpretation] (23.3.1; 7.2.2): Every bindable node sends bindTime with each isBound event, including when it is pushed down from the top, and sends none when it leaves the stack from below the top.
     - **NAV-FLY-ROLL** [low/closed] (23.4.4): FLY accumulates orientation incrementally (yaw-about-world-up + pitch-about-local-right), so a long mixed drag can introduce gradual horizon roll.
     - **NAV-LOOKAT-SCALE** [low/closed] (23.4.4): LOOKAT framing distance mixes a world-space radius with a local-frame eye placement, so a non-uniformly-scaled ancestor Transform mis-sizes the framed object.
 
@@ -87,5 +91,7 @@ No open or deferred findings.
 - [`Navigation/jump-skips-intermediate-regions`](https://github.com/delta9000/x3d-cpp/blob/main/tests/scenes/Navigation/jump-skips-intermediate-regions.yaml)
 - [`Navigation/navigation-follows-parent-frame`](https://github.com/delta9000/x3d-cpp/blob/main/tests/scenes/Navigation/navigation-follows-parent-frame.yaml)
 - [`Navigation/viewer-alignment-follows-roll`](https://github.com/delta9000/x3d-cpp/blob/main/tests/scenes/Navigation/viewer-alignment-follows-roll.yaml)
+- [`Navigation/viewpoint-bound-and-unbound-in-one-timestamp`](https://github.com/delta9000/x3d-cpp/blob/main/tests/scenes/Navigation/viewpoint-bound-and-unbound-in-one-timestamp.yaml)
 - [`Navigation/viewpoint-group`](https://github.com/delta9000/x3d-cpp/blob/main/tests/scenes/Navigation/viewpoint-group.yaml)
+- [`Navigation/viewpoint-navigation-binds-at-read`](https://github.com/delta9000/x3d-cpp/blob/main/tests/scenes/Navigation/viewpoint-navigation-binds-at-read.yaml)
 - [`Navigation/viewpoint`](https://github.com/delta9000/x3d-cpp/blob/main/tests/scenes/Navigation/viewpoint.yaml)
