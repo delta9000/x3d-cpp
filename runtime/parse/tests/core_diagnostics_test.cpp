@@ -378,6 +378,68 @@ TEST_CASE("import_export_wire_route_to_imported_as_name") {
   CHECK(wired);
 }
 
+// §9.2.5, §9.2.6: IMPORT and EXPORT stand wherever a ROUTE may, which includes
+// a node's children (§4.4.8.2), in the XML and the ClassicVRML encodings.
+TEST_CASE("import_export_nested_inside_nodes") {
+  const char *xmlChild =
+      "<X3D version='4.0'><Scene><Group>"
+      "<Transform DEF='Mover'/><EXPORT localDEF='Mover' AS='MoverOut'/>"
+      "</Group></Scene></X3D>";
+  const char *vrmlChild =
+      "#X3D V4.0 utf8\nGroup { children [ DEF Mover Transform { } ]\n"
+      "  EXPORT Mover AS MoverOut }\n";
+  const char *xmlParent =
+      "<X3D version='4.0'><Scene><Group>"
+      "<Inline DEF='Inl' url='\"child\"'/>"
+      "<IMPORT inlineDEF='Inl' importedDEF='MoverOut' AS='M'/>"
+      "<TimeSensor DEF='T'/>"
+      "<ROUTE fromNode='T' fromField='fraction_changed' toNode='M' toField='set_translation'/>"
+      "</Group></Scene></X3D>";
+  const char *vrmlParent =
+      "#X3D V4.0 utf8\nGroup { children [ DEF Inl Inline { url \"child\" } DEF T TimeSensor { } ]\n"
+      "  IMPORT Inl.MoverOut AS M\n"
+      "  ROUTE T.fraction_changed TO M.set_translation }\n";
+  for (const char *child : {xmlChild, vrmlChild})
+    for (const char *parent : {xmlParent, vrmlParent}) {
+      CAPTURE(parent);
+      CAPTURE(child);
+      auto resolver = [&](const std::vector<std::string> &,
+                          const std::string &) -> std::shared_ptr<runtime::Scene> {
+        auto sub = codec::parseDocument(child);
+        return std::make_shared<runtime::Scene>(std::move(sub.scene));
+      };
+      auto doc = codec::parseDocument(parent, codec::Encoding::Unknown, "",
+                                      codec::localFileProtoResolver, resolver);
+      REQUIRE(doc.scene.imports.size() == 1);
+      auto alias = doc.scene.defs.find("M");
+      REQUIRE(alias != doc.scene.defs.end());
+      REQUIRE(alias->second != nullptr);
+      CHECK(alias->second->getDEF() == "Mover");
+      bool wired = false;
+      for (const auto &r : doc.scene.routes)
+        if (r.toNode == "M") wired = !r.to.expired();
+      CHECK(wired);
+    }
+}
+
+// A nested IMPORT in a PROTO body stays in the body; EXPORT is not allowed there
+// (§9.2.6) and is reported rather than kept.
+TEST_CASE("import_export_nested_in_proto_body") {
+  auto doc = codec::parseDocument(
+      "<X3D version='4.0'><Scene><ProtoDeclare name='P'><ProtoBody><Group>"
+      "<Inline DEF='I' url='\"child\"'/><IMPORT inlineDEF='I' importedDEF='E' AS='L'/>"
+      "<Transform DEF='X'/><EXPORT localDEF='X'/>"
+      "</Group></ProtoBody></ProtoDeclare></Scene></X3D>");
+  REQUIRE(doc.scene.protoDeclarations.size() == 1);
+  CHECK(doc.scene.protoDeclarations[0]->body.imports.size() == 1);
+  CHECK(doc.scene.imports.empty());
+  CHECK(doc.scene.exports.empty());
+  bool reported = false;
+  for (const auto &w : doc.readerWarnings)
+    reported = reported || w.detail.find("EXPORT inside a PROTO body") != std::string::npos;
+  CHECK(reported);
+}
+
 TEST_CASE("import_requires_explicit_export") {
   const char *parent =
       "<X3D version='4.0'><Scene>"

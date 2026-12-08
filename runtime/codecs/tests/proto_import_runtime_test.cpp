@@ -314,3 +314,36 @@ TEST_CASE("Inline reload cycles do not grow the scene's per-node maps") {
   CHECK(baseUrls > 0);
   CHECK(doc.scene.nodeBaseUrls.size() < baseUrls);
 }
+
+TEST_CASE("A url set to the value already loaded reloads the Inline (9.4.2)") {
+  int loads = 0;
+  InlineResolver counting = [&](const auto &urls, const auto &base) {
+    ++loads;
+    return loader()(urls, base);
+  };
+  auto doc = x3d::codec::parseDocument(
+      "<X3D><Scene><Inline DEF='I' url='\"child\"'/>"
+      "<IMPORT inlineDEF='I' importedDEF='Public' AS='Imported'/></Scene></X3D>",
+      x3d::codec::Encoding::Unknown, "", x3d::codec::localFileProtoResolver, counting);
+  REQUIRE(loads == 1);
+  auto inl = doc.scene.resolve("I");
+  const auto first = doc.scene.resolve("Imported");
+  REQUIRE(inl);
+  REQUIRE(first);
+  X3DExecutionContext ctx(doc.scene.authorFields);
+  ctx.buildSceneGraph(doc.scene);
+  ctx.buildFrom(doc.scene);
+  auto runtime = std::make_shared<InlineRuntimeSystem>(doc.scene, counting, "");
+  runtime->attach(inl.get(), ctx);
+  ctx.addSystem(runtime);
+  ctx.tick(0);
+  CHECK(loads == 1);
+  ctx.postEvent(inl.get(), "url", std::any(MFString{"child"}));
+  ctx.tick(1);
+  CHECK(loads == 2);
+  const auto second = doc.scene.resolve("Imported");
+  REQUIRE(second);
+  CHECK(second != first);
+  ctx.tick(2);
+  CHECK(loads == 2);
+}

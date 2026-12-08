@@ -291,6 +291,11 @@ class Model:
     def xml(self, name: str) -> str:
         raise NotImplementedError
 
+    def files(self, name: str) -> dict[str, str]:
+        """Files the scene loads from beside it (Inline, LoadSensor), by name.
+        Names start with the instance name so cases in one scene do not clash."""
+        return {}
+
     def predict(self, sends: list[Send]) -> Prediction:
         raise NotImplementedError
 
@@ -338,7 +343,35 @@ def scenario_text(clock: Clock, cases: list[tuple[str, Model, list[Send]]]) -> s
     return "\n".join(lines) + "\n"
 
 
-def run_runner(runner: str, scene: str, scenario: str, workdir: Path, stem: str) -> dict:
+def case_files(name: str, model: "Model") -> dict[str, str]:
+    """The files one instance loads from beside the scene, checked: a plain name
+    that starts with the instance name, so that cases sharing a scene folder never
+    write the same file and no name reaches outside the folder."""
+    files = model.files(name)
+    for fname in files:
+        if (not fname.startswith(f"{name}-") or "/" in fname or "\\" in fname
+                or ".." in fname or Path(fname).is_absolute()):
+            raise ValueError(f"{type(model).__name__}.files: {fname!r} is not a plain "
+                             f"file name starting with {name}-")
+    return files
+
+
+def scene_files(cases) -> dict[str, str]:
+    """The files beside the scene that the cases (name, model, ...) load."""
+    out: dict[str, str] = {}
+    for name, model, *_ in cases:
+        out.update(case_files(name, model))
+    return out
+
+
+def run_runner(runner: str, scene: str, scenario: str, workdir: Path, stem: str,
+               files: dict[str, str] | None = None) -> dict:
+    if files:
+        # A folder of its own, so the files of runs side by side do not clash.
+        workdir = workdir / stem
+        workdir.mkdir(exist_ok=True)
+        for fname, text in files.items():
+            (workdir / fname).write_text(text)
     scene_path, scenario_path = workdir / f"{stem}.x3d", workdir / f"{stem}.scenario"
     scene_path.write_text(scene)
     scenario_path.write_text(scenario)
@@ -678,7 +711,7 @@ def check_one(runner: str, model: Model, sends: list[Send], workdir: Path, stem:
     """Run one instance alone on a send list."""
     scene = scene_text([("N", model)])
     scenario = scenario_text(model.clock, [("N", model, sends)])
-    result = run_runner(runner, scene, scenario, workdir, stem)
+    result = run_runner(runner, scene, scenario, workdir, stem, case_files("N", model))
     seen = observe(result, "N", set(model.outputs) | set(model.stored))
     mismatches, hits = compare(model, model.predict(sends), seen, model.clock.ticks)
     return mismatches, hits, scene, scenario
@@ -709,14 +742,16 @@ def run_scenes(runner: str, clock: Clock, cases: list[tuple[str, Model, list[Sen
     model, one scene per case named <stem>-<index>."""
     if not model_cls.solo:
         scene = scene_text([(n, m) for n, m, _ in cases])
-        result = run_runner(runner, scene, scenario_text(clock, cases), workdir, stem)
+        result = run_runner(runner, scene, scenario_text(clock, cases), workdir, stem,
+                            scene_files(cases))
         check_backends(model_cls, result)
         return [result] * len(cases)
     # One runner process per case; they are independent, so run them side by side.
     with ThreadPoolExecutor(max_workers=min(8, os.cpu_count() or 1)) as pool:
         results = list(pool.map(
             lambda job: run_runner(runner, scene_text([(job[1][0], job[1][1])]),
-                                   scenario_text(clock, [job[1]]), workdir, f"{stem}-{job[0]}"),
+                                   scenario_text(clock, [job[1]]), workdir, f"{stem}-{job[0]}",
+                                   case_files(job[1][0], job[1][1])),
             enumerate(cases)))
     for result in results:
         check_backends(model_cls, result)
