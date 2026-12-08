@@ -1,0 +1,40 @@
+title: A disabled sensor sends nothing when the pointer moves or the button changes
+component: PointingDeviceSensor
+spec: ["§20.4.4 TouchSensor", "§20.2.1 Overview of pointing device sensors"]
+covers: [TouchSensor]
+run: {fps: 10, duration: 1.2}
+inputs:
+  - {at: 0.1, pointer: {origin: [0, 0, 10], direction: [0, 0, -1]}}
+  - {at: 0.3, send: Hover.set_enabled, value: false}
+  - {at: 0.5, pointer: {origin: [0.5, 0.5, 10], direction: [0, 0, -1]}}
+  - {at: 0.6, button: down}
+  - {at: 0.7, button: up}
+  - {at: 0.8, pointer: {origin: [5, 5, 10], direction: [0, 0, -1]}}
+  - {at: 0.9, send: Hover.set_enabled, value: true}
+  - {at: 1.0, pointer: {origin: [0, 0.5, 10], direction: [0, 0, -1]}}
+expect:
+  - event: Hover.isOver
+    at: 0.1
+    count: 1
+    equals: true
+    why: "§20.4.4: the bearing moves onto the sensor's geometry."
+  - event: Hover.isOver
+    during: [0.4, 0.9]
+    count: 0
+    why: "§20.4.4: a disabled TouchSensor does not track user input or send events, whether the pointer moves on or off the geometry or the button changes."
+  - event: Hover.hitPoint_changed
+    during: [0.4, 0.9]
+    count: 0
+    why: "§20.4.4: a disabled TouchSensor sends no hit events."
+  - event: Hover.isActive
+    count: 0
+    why: "§20.2.1: the press came while the sensor was disabled, so it never activates."
+  - event: Hover.isOver
+    at: 1.0
+    count: 1
+    equals: true
+    why: "§20.4.4: enabled again, the sensor reports the move from off its geometry onto it."
+  - event: Hover.hitPoint_changed
+    at: 1.0
+    equals: "0 0.5 1"
+    why: "§20.4.4: the hit point on the Box's front face, in the sensor's coordinate system."

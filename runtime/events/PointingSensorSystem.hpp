@@ -144,6 +144,17 @@ public:
         ++it;
       }
     }
+    // §20.4.4: a disabled sensor sends no events, so one the pointer is over
+    // reports isOver FALSE in the tick it is disabled, not at the next motion.
+    for (auto it = over_.begin(); it != over_.end();) {
+      auto *sensor = dynamic_cast<x3d::nodes::X3DSensorNode *>(*it);
+      if (sensor && !sensor->getEnabled()) {
+        setOver(ctx, *it, false);
+        it = over_.erase(it);
+      } else {
+        ++it;
+      }
+    }
     if (hadGrab && active_.empty() && ps.buttonDown) {
       lastRevision_ = ps.revision;
       lastMotion_ = ps.motion;

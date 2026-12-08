@@ -11,7 +11,7 @@ import pytest
 
 from scripts import scene_suite as suite
 from tests import spec_models
-from tests.spec_models import event_utilities, interpolation
+from tests.spec_models import event_utilities, interpolation, pointing
 from tests.spec_models import framework as fw
 from tests.spec_models import time as time_models
 from tests.spec_models import x3dmath as xm
@@ -413,3 +413,36 @@ def test_hsv_round_trip_and_slerp_endpoints() -> None:
     a, b = xm.quat((0.0, 0.0, 1.0, 0.3)), xm.quat((1.0, 0.0, 0.0, 1.1))
     assert xm.quat_slerp(a, b, 0.0) == pytest.approx(a)
     assert xm.quat_slerp(a, b, 1.0) == pytest.approx(b)
+
+
+def test_box_texture_coordinates_13_3_1() -> None:
+    tc = pointing.box_texcoord
+    half = (1.0, 2.0, 0.5)
+    # Front (+Z), seen from +Z with +Y up: s follows +X, t follows +Y.
+    assert tc((0.5, -1.0, 0.5), half, (2, 1)) == pytest.approx((0.75, 0.25))
+    # Back (-Z), seen from -Z: s follows -X.
+    assert tc((0.5, -1.0, -0.5), half, (2, -1)) == pytest.approx((0.25, 0.25))
+    # Right (+X), seen from +X: s follows -Z.
+    assert tc((1.0, 0.0, 0.25), half, (0, 1)) == pytest.approx((0.25, 0.5))
+    # Left (-X), seen from -X: s follows +Z.
+    assert tc((-1.0, 0.0, 0.25), half, (0, -1)) == pytest.approx((0.75, 0.5))
+    # Top (+Y), seen from above with -Z up: s follows +X, t follows -Z.
+    assert tc((-0.5, 2.0, -0.25), half, (1, 1)) == pytest.approx((0.25, 0.75))
+    # Bottom (-Y), seen from below with +Z up: t follows +Z.
+    assert tc((-0.5, -2.0, -0.25), half, (1, -1)) == pytest.approx((0.25, 0.25))
+
+
+def test_rays_pick_the_nearest_box_20_2_3() -> None:
+    sensed = pointing.Box((2.0, 2.0, 2.0), pointing.transform((0, 0, 0), (0, 1, 0, math.pi / 2),
+                                                                (1.0, 1.0, 2.0)))
+    # Rotated a quarter turn about Y and stretched along local Z, the box spans x in [-2, 2].
+    hit = pointing.pick(sensed, [], (5.0, 0.5, 0.0), (-1.0, 0.0, 0.0))
+    assert hit.over and hit.t == pytest.approx(3.0)
+    assert hit.face == (2, 1) and hit.local == pytest.approx((0.0, 0.5, 1.0))
+    blocker = pointing.Box((1.0, 1.0, 1.0), pointing.transform((3.0, 0.5, 0.0), (0, 0, 1, 0),
+                                                                 (1.0, 1.0, 1.0)))
+    blocked = pointing.pick(sensed, [blocker], (5.0, 0.5, 0.0), (-1.0, 0.0, 0.0))
+    assert not blocked.over and blocked.robust
+    assert not pointing.pick(sensed, [], (5.0, 3.0, 0.0), (-1.0, 0.0, 0.0)).over
+    # A bearing along an edge of the box is not robust, so the generator draws another.
+    assert not pointing.pick(sensed, [], (5.0, 1.0, 0.0), (-1.0, 0.0, 0.0)).robust

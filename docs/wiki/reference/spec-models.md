@@ -29,6 +29,7 @@ wrote down.
 | `tests/spec_models/interpolation.py` | Clause 19 models |
 | `tests/spec_models/event_utilities.py` | Clause 30 models |
 | `tests/spec_models/time.py` | The TimeSensor model, clause 8 |
+| `tests/spec_models/pointing.py` | Clause 20 models, with the ray and Box arithmetic they share |
 | `scripts/spec_oracle.py` | The commands below |
 | `tests/test_spec_models.py` | Checks of the models and the comparison that need no build |
 
@@ -125,6 +126,7 @@ and the self-check reports it.
 | `interpolation.py` | EaseInEaseOut | §19.4.4 |
 | `event_utilities.py` | BooleanFilter, BooleanToggle, BooleanTrigger, IntegerTrigger, TimeTrigger, BooleanSequencer, IntegerSequencer | §30.2.4, §30.3.1, §30.4 |
 | `time.py` | TimeSensor | §8.2.4, §8.4.1 |
+| `pointing.py` | TouchSensor, beside a Box in nested Transforms, with an unsensed Box that can block the bearing | §20.2, §20.4.4, §13.3.1 |
 
 ### Readings
 
@@ -137,6 +139,8 @@ and the self-check reports it.
 | Sequencers | `last-repeated` | A fraction equal to a repeated last key selects the first or the last value given for it |
 | TimeSensor | `enable` | Enabling at run time decides activity as a read from a file does |
 | TimeSensor | `elapsed` | `elapsedTime` counts from `startTime` or from the tick that first reached it |
+| Pointing sensors | `hover-held` | While the button is held after a press that activated no sensor, an enabled sensor still sends `isOver` and hit events (finding `PDS-HOVER-WHILE-HELD`) |
+| Pointing sensors | `pointer-first` | A move and a button change in one tick act in that order (finding `PDS-MOVE-BEFORE-BUTTON`) |
 
 ### Not modelled
 
@@ -149,6 +153,8 @@ and the self-check reports it.
 | EaseInEaseOut | Fractions outside the key range; fewer than two keys |
 | Sequencers | The first fraction in the first interval; a fraction after `next` or `previous` that selects the same value |
 | TimeSensor | `pauseTime` and `resumeTime`; `cycleInterval` changed while active; a `startTime` whose run is over when it is set; two inputs in one tick; the X3D 4.1 cycle outputs |
+| Pointing sensors | Whether disabling a sensor under the pointer sends `isOver` FALSE; the over state of a sensor enabled under a still pointer until it moves; an event to the sensor in the tick of a pointer change; rays within 0.2% of a box edge; two presses or releases in one tick; geometry other than Box; DEF/USE and tied sensors (in the scene suite) |
+| TouchSensor | What disabling an active TouchSensor sends |
 
 ## Limits
 
