@@ -868,6 +868,14 @@ versioning is [SemVer](https://semver.org) with the 0.x caveats in
 
 ### Fixed
 
+- **Run-time RigidBody, collection and collider field changes reach the
+  engine (§37.4.10, §37.4.11).** These fields were read once when the
+  collection was built: a body made fixed kept falling, a disabled body kept
+  moving, mass, inertia, centre of mass, massDensityModel and geometry changes
+  were ignored, and a new gravity, solver setting or contact response never
+  reached Jolt. Each now applies from the next step. A body authored disabled
+  waits outside the simulation instead of being left out, so a joint on it no
+  longer pins its other body to the world.
 - **A time-dependent node whose run ended before the scene was read sends no
   events (§8.2.4.3).** A non-looping TimeSensor whose one cycle was already
   over at the first tick still sent `isActive` TRUE and FALSE, `cycleTime`,
