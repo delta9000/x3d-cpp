@@ -16,11 +16,11 @@ Each component page lists its nodes; each node page gives the field table the bi
 | Nodes | 267 in 37 components |
 | Nodes with a scene | 267 |
 | Fields | 2,753 |
-| Fields a spec model decides | 467 in 80 nodes |
+| Fields a spec model decides | 474 in 82 nodes |
 | Fields a scene reads or sends | 1,103 |
-| Fields with neither | 1,450 |
+| Fields with neither | 1,449 |
 | Open or deferred findings | 1 major, 1 minor (0 deferred) |
-| Fixed or closed findings | 537 |
+| Fixed or closed findings | 541 |
 
 ## Components
 
@@ -47,7 +47,7 @@ Each component page lists its nodes; each node page gives the field table the bi
 | [Lighting](Lighting/index.md) | 1,2,3 | 4 | 4✓ | 4 | 36/47 | 25 | — | — | — | Inter, CAD, Iact, Imm, Med, Full |
 | [NURBS](NURBS/index.md) | 1,2,3,4 | 13 | 13✓ | 13 | 15/107 | 23 | 5/5 | — | — | Full |
 | [Navigation](Navigation/index.md) | 1,2,3 | 7 | 7✓ | 7 | 20/83 | 28 | — | 4✓ | — | Inter, CAD, Iact, Imm, Med, Full |
-| [Networking](Networking/index.md) | 2,3,4 | 4 | 4✓ | 4 | 20/42 | — | 0/1 | 1✓ | — | CAD, Iact, Imm, Med, Full |
+| [Networking](Networking/index.md) | 2,3,4 | 4 | 4✓ | 4 | 20/42 | 7 | 0/1 | 1✓ | — | CAD, Iact, Imm, Med, Full |
 | [ParticleSystems](ParticleSystems/index.md) | 1,2 | 10 | 10✓ | 10 | 56/86 | — | — | — | — | Full |
 | [Picking](Picking/index.md) | 1,2,3 | 5 | 5✓ | 5 | 15/59 | — | — | 4✓ | — | Full |
 | [PointingDeviceSensor](PointingDeviceSensor/index.md) | 1 | 4 | 4✓ | 4 | 25/43 | 35 | — | 4✓ | — | Iact, Imm, Full |

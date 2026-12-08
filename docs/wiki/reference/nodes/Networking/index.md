@@ -14,6 +14,6 @@ Levels 2, 3, 4 · profiles: CADInterchange, Interactive, Immersive, MedicalInter
 | Node | Level | Support | Extract | Behaves | Scenes | Fields in scenes | Fields under a model | Open findings |
 |---|---|---|---|---|---|---|---|---|
 | [Anchor](Anchor.md) | 2 | ✓ | — | — | 3 | 2/14 | — | — |
-| [Inline](Inline.md) | 2 | ✓ | — | — | 9 | 6/11 | — | — |
+| [Inline](Inline.md) | 2 | ✓ | — | — | 9 | 6/11 | 2 | — |
 | [InlineGeometry](InlineGeometry.md) | 4 | ✓ | ✗ | — | 1 | 6/8 | — | — |
-| [LoadSensor](LoadSensor.md) | 3 | ✓ | — | ✓ | 5 | 6/9 | — | — |
+| [LoadSensor](LoadSensor.md) | 3 | ✓ | — | ✓ | 5 | 6/9 | 5 | — |

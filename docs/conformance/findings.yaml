@@ -5570,6 +5570,56 @@
     the post-cascade hook stays for binds made after the cascade. Found by the ViewpointTransition
     spec model. Test: viewpoint_transition_session_test.cpp.
 
+- id: IMPORT-NESTED-DROPPED
+  nodes: [IMPORT, EXPORT, Inline]
+  component: Networking
+  clause: "9.2.5, 9.2.6, 4.4.8.2"
+  severity: major
+  status: fixed
+  summary: "An IMPORT or EXPORT among a node's children (XML) or in a node body (ClassicVRML) was not read as a statement: XML kept it as an opaque node and ClassicVRML dropped it, so ROUTEs through the imported name never connected. Both statements may stand wherever a ROUTE may."
+  note: >-
+    XmlReader reads ROUTE, IMPORT and EXPORT through one statement reader at scene scope, in node
+    children and in PROTO bodies (an EXPORT in a PROTO body is discarded with a warning);
+    ClassicVrmlReader takes IMPORT and EXPORT in node bodies. Found by the InlineLoad spec model.
+    Tests: core_diagnostics_test.cpp (import_export_nested_inside_nodes,
+    import_export_nested_in_proto_body).
+
+- id: INLINE-SAME-URL-RELOAD
+  nodes: [Inline, InlineGeometry]
+  component: Networking
+  clause: "9.4.2"
+  severity: minor
+  status: fixed
+  summary: "A url event carrying the value already loaded did nothing. The clause says a url set after the Inline is loaded unloads its contents and loads the scene the url names, so the content is read again and its state starts afresh."
+  note: >-
+    InlineRuntimeSystem counts url writes per Inline (a node field-write listener) and reloads when the
+    count moved since the load. Found by the InlineLoad spec model. Test: proto_import_runtime_test.cpp.
+
+- id: INLINE-USE-LOADED-PER-PLACE
+  nodes: [Inline, LoadSensor]
+  component: Networking
+  clause: "9.4.2, 9.4.3, 4.4.3"
+  severity: major
+  status: fixed
+  summary: "An Inline USEd in several places (two Transforms, or the scene and a LoadSensor's children) was loaded once per place, each place getting its own copy of the content. On a reload only the last copy was replaced, so only one of the LoadSensors watching the Inline reported the new load, an unloaded Inline still counted as loaded for the others, and the extractor drew the copy under a LoadSensor, the old content after a reload."
+  note: >-
+    expandInlines loads each Inline once and splices the same Group into every place it stands;
+    InlineRuntimeSystem records every place and restores the Inline in each on unload. The extractor
+    does not walk a LoadSensor's children (§9.4.3: it watches them). Found by the LoadSensorWatch
+    spec model. Tests: inline_sharing_test.cpp, tests/scenes/Networking/reload-restarts-monitoring.
+
+- id: LOADSENSOR-REOPEN-WITHOUT-LOAD
+  nodes: [LoadSensor, Inline]
+  component: Networking
+  clause: "9.4.2, 9.4.3"
+  severity: minor
+  status: fixed
+  summary: "A url set on an Inline whose load is FALSE, or the Inline unloading, reopened the LoadSensors watching it: with another child failed, they sent isActive TRUE and isLoaded FALSE again although nothing began to load."
+  note: >-
+    LoadSensorSystem restarts a child for a url change only while load is TRUE and reopens the sensor
+    only when load goes TRUE; the Inline an unload puts back in the watch set waits as not started.
+    Found by the LoadSensorWatch spec model. Test: inline_sharing_test.cpp.
+
 - id: TEX-APPEARANCE-TEXTURE-FALLBACK
   nodes: [Appearance, Material, PhysicalMaterial, UnlitMaterial]
   component: Shape
