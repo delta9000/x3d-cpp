@@ -8,11 +8,14 @@ from __future__ import annotations
 from . import (
     binding,
     cascade,
+    core,
     envsensors,
     event_utilities,
+    geospatial,
     interpolation,
     keys,
     lighting,
+    navigation,
     nurbs,
     pointing,
     rendering,
@@ -24,7 +27,7 @@ from .geometry import MeshModel
 from .pixels import PixelModel
 
 MODULES = [interpolation, event_utilities, time, pointing, nurbs, keys, envsensors, binding, cascade,
-           scripting]
+           scripting, navigation, core, geospatial]
 PIXEL_MODULES = [lighting]
 GEOMETRY_MODULES = [rendering]
 

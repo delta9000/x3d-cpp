@@ -41,6 +41,14 @@ versioning is [SemVer](https://semver.org) with the 0.x caveats in
   `scripting.py` drives an ECMAScript Script through `initialize()`,
   `prepareEvents()`, input functions, `eventsProcessed()` and `directOutput`
   writes and reads (§29.2).
+- **Spec models of LOD, metadata, layered binding and GeoPositionInterpolator.**
+  `navigation.py` checks LOD `level_changed` for viewer poses in a moved,
+  turned and scaled Transform (§23.4.3); `core.py` the four numeric metadata
+  nodes (§7.2.4); `LayerBinding` one binding stack per layer (§35.2.3); and
+  `geospatial.py` GeoPositionInterpolator in the GD, UTM, GC and WM frames on
+  all 23 ellipsoids, with and without a GeoOrigin (§25.2, §25.3.7). The
+  harness reads SFVec3d values, and `Want.atol` also takes one bound per
+  component of a vector.
 - **Spec models for the NURBS interpolators.** `tests/spec_models/nurbs.py`
   models NurbsPositionInterpolator, NurbsOrientationInterpolator and
   NurbsSurfaceInterpolator from §27.2.3, §27.4.5, §27.4.7 and §27.4.9:
