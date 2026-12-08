@@ -101,6 +101,12 @@ versioning is [SemVer](https://semver.org) with the 0.x caveats in
   CTest `x3d_poc_spec_pixels_gl` runs the 500 lighting cases against it under
   software GL. `spec_oracle.py run --renderer BIN --jobs J` renders `J` seeds
   at a time.
+- **The node reference lists the spec models that check each field.**
+  `scripts/conformance_view.py` reads every model's `covers`
+  (`tests.spec_models.field_coverage()`): a node page names the models beside
+  each field, and the index counts the fields a model decides, the fields a
+  scene reads or sends, and the fields with neither. The conformance gate
+  fails until the pages are regenerated after a model changes.
 - **`ex::lightApplies`.** `SceneExtractor.hpp` exposes the light scope test
   (`global`, parent group, layer, RenderedTexture scene) for one light and one
   render item, for a host that keeps its own light list.

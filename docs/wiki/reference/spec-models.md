@@ -159,6 +159,11 @@ ok   TimeSensor: 31961 predictions checked (5232 under a stated reading), 45994 
 
 A geometry model's line has no silent ticks.
 
+The fields a model decides (`covers`) are listed per node in the
+[node reference](nodes/index.md): each node page names the models beside the
+field, and the index counts the fields under a model, the fields a scene reads
+or sends, and the fields with neither.
+
 For each differing rule the run isolates the first failing instance, deletes
 input events while the same rule still differs, and prints what remains. A rule
 of kind `determined` or `reading` that no generated case reached is listed as
