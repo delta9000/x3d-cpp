@@ -8,6 +8,11 @@ versioning is [SemVer](https://semver.org) with the 0.x caveats in
 
 ### Added
 
+- **Pick sensor spec models.** `tests/spec_models/picking.py` adds
+  `PointPickSensor`, `PrimitivePickSensor` (`Box`, `Sphere`, `Cylinder` and
+  `Cone`, including ignored cap/side flags), and `VolumePickSensor` (convex
+  box and octahedron hulls) with `PickableGroup.pickable`, `objectType`,
+  `matchCriterion`, `enabled`, and `sortOrder`. Recorded `PICK-MODEL-READINGS`.
 - **Requirements register.** `docs/conformance/requirements.json` counts the
   700 sentences of ISO/IEC 19775-1:2023 that say "shall", per clause, by hash
   and without the text. `scripts/requirements_register.py report` shows the

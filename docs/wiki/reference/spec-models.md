@@ -351,6 +351,7 @@ image so every pixel has a predicted colour.
 | `time.py` | TimeSensor | §8.2.4, §8.4.1 |
 | `timepause.py` | TimeSensorPause: a TimeSensor, looping or not, paused and resumed by `set_pauseTime` and `set_resumeTime` to times now, ahead or past | §8.2.4.2, §8.2.4.4, §8.4.1 |
 | `picking.py` | LinePickSensor (GEOMETRY): one segment in a moved, turned and scaled Transform, three Box targets, sortOrder CLOSEST, ALL and ALL_SORTED, targets and segment moved at run time | §38.2.2, §38.2.3, §38.3.2, §38.4.1 |
+| `picking.py` | PointPickSensor, PrimitivePickSensor (Box, Sphere, Cylinder, Cone) and VolumePickSensor (convex Box or octahedron), in a moved, turned and scaled Transform, with PickableGroup (`pickable`, `objectType`, `matchCriterion`), `enabled` and moved targets | §38.2.2, §38.2.3, §38.3.1, §38.3.2, §38.4.2 to §38.4.5 |
 | `pointing.py` | TouchSensor, beside a Box in nested Transforms, with an unsensed Box that can block the bearing | §20.2, §20.4.4, §13.3.1 |
 | `pointing.py` | PlaneSensor, CylinderSensor, SphereSensor, in the same scenes | §20.2.2, §20.4.1, §20.4.2, §20.4.3 |
 | `keys.py` | KeySensor, StringSensor, each beside a disabled sensor of each type, so enabling hands the keyboard over | §21.2, §21.4.1, §21.4.2 |
@@ -478,6 +479,9 @@ image so every pixel has a predicted colour.
 | LinePickSensor | `closest` | CLOSEST is the box whose first crossing is nearest the segment's first vertex, with all its crossings |
 | LinePickSensor | `all`, `sorted` | Each box's crossings are listed together, nearest first, so `pickedPoint` follows `pickedGeometry`; ALL_SORTED orders the boxes by their first crossing, so the points of overlapping boxes are not in one distance order |
 | LinePickSensor | `clear` | With nothing picked, `pickedPoint` and `pickedNormal` are sent empty |
+| PointPickSensor, PrimitivePickSensor, VolumePickSensor | `next-frame` | As for LinePickSensor |
+| PointPickSensor, PrimitivePickSensor, VolumePickSensor | `object-type` | `ALL` in `objectType` (when neither side has `NONE`) matches regardless of `matchCriterion` (finding `PICK-MODEL-READINGS`) |
+| PointPickSensor | `point`, `clear` | A point inside multiple overlapping targets is reported once in `pickedPoint`; when nothing is picked, `pickedPoint` is sent empty |
 | RigidBody | `derived-inertia` | An inertia left at the identity default turns the body as its massDensityModel would (finding `CONF-RBP-IDENTITY-INERTIA`) |
 | RigidBody | `velocity` | A `linearVelocity` given with no forces is where the motion starts; gravity still changes it |
 | RigidBody | `damp` | With `autoDamp` TRUE a force of -linearDampingFactor v and a torque of -angularDampingFactor w act on the body |
@@ -545,6 +549,8 @@ image so every pixel has a predicted colour.
 | Chasers | A destination equal to the one set (open: whether a zero transition starts or prolongs one); `duration` 0; OrientationChaser, CoordinateChaser, TexCoordChaser2D; more than 1024 overlapping events |
 | TimeSensorPause | Activation while the pause condition holds; a pause and a resume, an end of cycle and a pause, or a report and an input to the same field in one tick; `cycleTime` after a pause; `stopTime`, `enabled` and `cycleInterval` inputs |
 | LinePickSensor | Whether an unchanged result is sent again (open); a segment end inside a box or within 0.1% of a face, a crossing within 0.1% of an edge; coplanar segments (in the scene suite); `pickedGeometry` and `pickedTextureCoordinate`; sortOrder ANY; BOUNDS; `objectType`, `matchCriterion`, `enabled`; several segments; other targets and other pick sensors |
+| PointPickSensor | Whether an unchanged result is sent again (open); a point within 0.1% of a target face; `pickedGeometry`; BOUNDS; non-Box targets; non-uniform scale |
+| PrimitivePickSensor, VolumePickSensor | A target sphere within 8% of its radius of touching a primitive, or a target vertex near a hull plane / edge overlap without a vertex inside (open); `pickedGeometry` and `sortOrder`; BOUNDS; non-uniform scale; non-convex or non-manifold VolumePickSensor geometry |
 | SwitchChoice | A choice changed while the pointer rests on a box (whether isOver follows before the pointer moves is not stated); nested Switch nodes; a child USEd twice; `addChildren` and `removeChildren` |
 | InlineLoad | An event in the tick of a `load` or `url` change (open, `change-tick`); urls with several entries; nested Inlines; `autoRefresh`; IMPORT of a node the file does not EXPORT (unit tests) |
 | LoadSensorWatch | When each event of a load comes within four ticks of its request (open, `in-flight`); whether a child that failed in an earlier load still counts as failed when another child loads (open, `stale-failure`); `timeOut`; `enabled`; children other than Inline; network loads that take time |
