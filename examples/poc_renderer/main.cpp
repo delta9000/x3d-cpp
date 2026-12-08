@@ -80,6 +80,13 @@ void setRegion(const ex::ViewportRegion &region) {
   glScissor(region.x, region.y, region.width, region.height);
 }
 
+// The viewport region, then a scissor narrowed to `clip` (§36.4.3).
+void setRegion(const ex::ViewportRegion &region, const ex::ViewportRegion &clip) {
+  glViewport(region.x, region.y, region.width, region.height);
+  const auto s = ex::intersect(region, clip);
+  glScissor(s.x, s.y, s.width, s.height);
+}
+
 // Minimal vec3 helpers + a right-handed, Y-up, column-major lookAt (GL convention,
 // camera looks down its -Z). Used to frame a scene that authors no Viewpoint —
 // X3DExecutionContext::viewMatrix() returns identity in that case (eye at origin),
@@ -3310,6 +3317,7 @@ int main(int argc, char **argv) {
         // view/proj uniforms (and re-glUseProgram) when the path actually changes.
         GLuint boundProg = 0;
         ex::ViewportRegion currentRegion = region;
+        ex::ViewportRegion currentClip = region;
         Mat4 proj = ex::projection(camera, region.aspect);
 
         // Per-program dispatch selector.
@@ -3328,11 +3336,17 @@ int main(int argc, char **argv) {
           const auto itemRegion = exclude || fixedRegion ? region
                                                          : ex::viewportRegion(it.viewport, w, h);
           if (itemRegion.empty()) return;
-          if (currentRegion != itemRegion) {
+          // §36.4.3: a LayoutLayer's content is drawn only inside its rectangle.
+          const auto itemClip = exclude || fixedRegion ? itemRegion
+                                                       : ex::clipRegion(it.clip, w, h);
+          if (currentRegion != itemRegion || currentClip != itemClip) {
+            if (currentRegion != itemRegion) {
+              proj = ex::projection(camera, itemRegion.aspect);
+              boundProg = 0; // re-upload the projection even when the shader stays the same.
+            }
             currentRegion = itemRegion;
-            setRegion(currentRegion);
-            proj = ex::projection(camera, currentRegion.aspect);
-            boundProg = 0; // re-upload the projection even when the shader stays the same.
+            currentClip = itemClip;
+            setRegion(currentRegion, currentClip);
           }
           auto mit = gpuMeshes.find(it.geometry);
           if (mit == gpuMeshes.end()) return;

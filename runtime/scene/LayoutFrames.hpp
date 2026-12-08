@@ -146,6 +146,29 @@ struct LayoutParams {
   }
 };
 
+// The rectangle of an outermost layout (a LayoutLayer's, or the first layout
+// inside a viewport region) as fractions of that region of
+// regionWidth x regionHeight pixels (§36.4.1): WORLD is FRACTION there, since
+// the layout has no parent. FrameWalker places the same rectangle in eye space.
+inline extract::ViewportFractions outermostRectangle(const LayoutParams &p, float regionWidth,
+                                                     float regionHeight) {
+  using Unit = LayoutParams::Unit;
+  const float pixels[2] = {regionWidth, regionHeight};
+  const int align[2] = {p.alignX, p.alignY};
+  float low[2], high[2];
+  for (int a = 0; a < 2; ++a) {
+    const auto fraction = [&](Unit u, float v) {
+      return u == Unit::Pixel ? (pixels[a] > 0 ? v / pixels[a] : 0.0f) : v;
+    };
+    const float size = fraction(p.sizeUnit[a], p.size[a]);
+    const float centre = 0.5f + static_cast<float>(align[a]) * (1.0f - size) * 0.5f +
+                         fraction(p.offsetUnit[a], p.offset[a]);
+    low[a] = centre - size * 0.5f;
+    high[a] = centre + size * 0.5f;
+  }
+  return {low[0], high[0], low[1], high[1]};
+}
+
 // Composes layout frames along one path. Construct it with the camera of the
 // path's layer and the surface, then call enter() for each node from the root.
 // Frames are formed in eye space: the node's eye-space origin and orientation

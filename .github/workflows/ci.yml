@@ -32,6 +32,8 @@ jobs:
     timeout-minutes: 5
     outputs:
       quickjs: ${{ steps.f.outputs.quickjs }}
+      examples: ${{ steps.f.outputs.examples }}
+      physics: ${{ steps.f.outputs.physics }}
       cpp: ${{ steps.f.outputs.cpp }}
       generator: ${{ steps.f.outputs.generator }}
       docs: ${{ steps.f.outputs.docs }}
@@ -293,7 +295,7 @@ jobs:
   physics:
     name: Jolt physics backend, installed consumer and physics scenes
     needs: changes
-    if: needs.changes.outputs.cpp == 'true'
+    if: needs.changes.outputs.physics == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
@@ -335,9 +337,9 @@ jobs:
   examples-gate:
     name: Example consumers (cpu_raster + poc, headless GL)
     needs: changes
-    if: needs.changes.outputs.cpp == 'true'
+    if: needs.changes.outputs.examples == 'true'
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
       - name: Install build tools + GLFW build deps + headless GL (Xvfb + mesa)
@@ -356,6 +358,37 @@ jobs:
           restore-keys: ccache-examples-
       - name: Build both examples + headless probes + Xvfb GL smoke
         run: scripts/validate-examples.sh
+
+  # Full 500-case GL pixel model sweeps on main, nightly, and dispatch.
+  # PRs run the 20-case GL smoke in examples-gate plus the 500-case CPU
+  # rasterizer reference sweep.
+  examples-gl-pixels:
+    name: GL pixel models (500 cases, main + nightly)
+    needs: changes
+    if: github.event_name != 'pull_request' && needs.changes.outputs.examples == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+      - name: Install build tools + GLFW build deps + headless GL (Xvfb + mesa)
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y \
+            cmake ninja-build ccache g++ mold \
+            libwayland-dev libxkbcommon-dev wayland-protocols extra-cmake-modules \
+            libx11-dev libxrandr-dev libxinerama-dev libxcursor-dev libxi-dev \
+            xvfb libgl1-mesa-dri mesa-utils libgl-dev
+      - name: ccache cache
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6.1.0
+        with:
+          path: ~/.cache/ccache
+          key: ccache-examples-${{ github.sha }}
+          restore-keys: ccache-examples-
+      - name: Build poc_renderer and run 500-case GL pixel models
+        run: |
+          cmake -S . -B build-poc -G Ninja -DX3D_CPP_BUILD_POC=ON
+          cmake --build build-poc --target x3d_poc_renderer
+          ctest --test-dir build-poc -L gl_pixel_models --output-on-failure --no-tests=error -j1
 
   # Exploratory macOS/MSVC smoke after each merge to main, nightly and on
   # dispatch; failures do not block merges.

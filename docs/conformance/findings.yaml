@@ -5978,6 +5978,38 @@
     texturing model under software GL at 1.52 8-bit steps (the driver filters 8-bit textures and
     blends in fixed point; the largest difference in 9,041 pixels is 1.25 steps).
 
+- id: LAYOUT-LAYER-CLIP
+  nodes: [LayoutLayer, Layout]
+  component: Layout
+  clause: "36.4.3"
+  severity: minor
+  status: fixed
+  fields: [LayoutLayer.layout, Layout.size, Layout.offset, Layout.align, Layout.sizeUnits, Layout.offsetUnits]
+  summary: "LayoutLayer content was not clipped to its layout rectangle; RenderItem.clip now carries that rectangle for renderers to scissor to."
+  note: >-
+    SceneExtractor now computes RenderItem.clip in surface fractions using
+    layout::outermostRectangle(), clamping to the enclosing region and replacing the delta()
+    baseline when the clip rectangle changes. The CPU rasterizer (Rasterizer scissor) and GL
+    example renderer (glScissor) intersect RenderItem.clip with the item's viewport region, and
+    the C ABI exposes x3d_session_item_clip. Found by the LayoutRectangles pixel model. Tests:
+    runtime/extract/tests/layout_test.cpp, examples/cpu_raster/tests/layer_compositing_test.cpp,
+    adapters/c_api/tests/c_api_feed_doctest.cpp, pixel model rule layer-clip.
+
+- id: LAYOUT-MODEL-READINGS
+  nodes: [Layout, LayoutGroup, LayoutLayer]
+  component: Layout
+  clause: "36.4.1, 36.4.2"
+  severity: low
+  status: closed
+  kind: interpretation
+  fields: [Layout.sizeUnits, Layout.offsetUnits]
+  summary: "Readings the LayoutRectangles pixel model states where clause 36 leaves nested WORLD units or LayoutGroup clipping open."
+  note: >-
+    WORLD units on a LayoutGroup's Layout take the units the nearest enclosing Layout gives that
+    field, falling back to FRACTION when every enclosing Layout says WORLD (ADR-0081). A
+    LayoutGroup's content is not clipped to its layout rectangle, only by its viewport. Pixel model
+    readings world-nested and group-unclipped (tests/spec_models/layout.py).
+
 - id: PHYSICS-STEPS-CLOCK-ORIGIN
   nodes: [RigidBodyCollection, RigidBody]
   component: RigidBodyPhysics
