@@ -1206,6 +1206,31 @@ TEST_CASE("validate checks background gradient cardinality") {
   CHECK(issues[1].message == "TextureBackground.groundColor requires one more value than groundAngle");
 }
 
+TEST_CASE("validate checks mapping names within each MultiTextureCoordinate") {
+  const auto doc = parse(R"(<X3D profile='Full' version='4.0'><Scene>
+    <Shape><IndexedFaceSet coordIndex='0 1 2 -1'>
+      <Coordinate point='0 0 0 1 0 0 0 1 0'/>
+      <MultiTextureCoordinate>
+        <TextureCoordinate mapping='detail' point='0 0 1 0 0 1'/>
+        <TextureCoordinate3D mapping='detail' point='0 0 0 1 0 0 0 1 0'/>
+        <TextureCoordinate point='0 0 1 0 0 1'/>
+        <TextureCoordinateGenerator/>
+      </MultiTextureCoordinate>
+    </IndexedFaceSet></Shape>
+    <Shape><IndexedFaceSet coordIndex='0 1 2 -1'>
+      <Coordinate point='0 0 0 1 0 0 0 1 0'/>
+      <MultiTextureCoordinate>
+        <TextureCoordinate mapping='detail' point='0 0 1 0 0 1'/>
+        <TextureCoordinateGenerator/>
+      </MultiTextureCoordinate>
+    </IndexedFaceSet></Shape>
+  </Scene></X3D>)");
+  const auto values = only(doc, Category::Value);
+  REQUIRE(values.size() == 1);
+  CHECK(values.front().severity == Severity::Error);
+  CHECK(values.front().message == "MultiTextureCoordinate.texCoord repeats mapping 'detail'");
+}
+
 TEST_CASE("validate checks authored 3D texture volumes") {
   const auto valid = parse(
       R"(<X3D version='4.0'><Scene><Shape><Appearance><PixelTexture3D/></Appearance></Shape>)"

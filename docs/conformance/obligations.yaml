@@ -15624,13 +15624,14 @@
 - id: shape-prose-texture-coordinate-selection
   source: 12.2.4.1/prose/9
   legacy: ["12.2.4.1@d292fcd0e8b8", "12.2.4.1@928cdfff030f", "12.2.4.1@847beba4aaa2"]
-  surface: host
-  status: partial
-  summary: "The UV list comes from an individual node or MultiTextureCoordinate. A nonempty material mapping selects the matching unique name. Duplicate empty names are allowed. Empty mappings use the first available coordinates; absent coordinates use geometry defaults."
-  evidence: ["native:texture mapping: PhysicalMaterial baseTextureMapping selects a named UV set", "native:texture mapping: empty texCoordMapping uses UV set 0"]
-  remaining: "Verify duplicate names, invalid references and the remaining 2D and 3D fallback paths."
-  sdk:
-    disposition: sdk
+  surface: runtime
+  status: verified
+  summary: "Material mappings select the first equal nonempty label. Empty and unmatched mappings use the first set. A single child is equivalent to a standalone node and an empty list uses geometry defaults. Authored lists may repeat empty labels."
+  evidence:
+    - "native:texture mapping: the SDK selects named, fallback and standalone UV sets"
+    - "native:validate checks mapping names within each MultiTextureCoordinate"
+    - "native:Volume materials select transforms independently from their coordinate channels"
+    - "native:texture extract: texture3DBoxDefault and the 2D fallback"
 
 - id: shape-prose-texture-coordinate-selection-3d
   source: 12.2.4.1/prose/9
