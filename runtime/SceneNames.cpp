@@ -7,8 +7,17 @@
 namespace x3d::runtime::scene_names {
 namespace {
 
-std::string exportName(const Export &e) { return e.as.empty() ? e.localDEF : e.as; }
-std::string importAlias(const Import &i) { return i.as.empty() ? i.importedDEF : i.as; }
+bool aliasesExport(const Scene &scene, std::string_view name) {
+  return std::ranges::any_of(scene.exports, [&](const Export &entry) {
+    return !entry.aliasConflict && !entry.as.empty() && entry.as != entry.localDEF && entry.as == name;
+  });
+}
+
+bool canExport(const Scene &scene, const Export &entry) {
+  return !entry.aliasConflict && !isImportAlias(scene, entry.localDEF) &&
+         !isImportAlias(scene, entry.alias()) &&
+         (entry.as.empty() || entry.as == entry.localDEF || !scene.defs.contains(entry.as));
+}
 
 } // namespace
 
@@ -23,21 +32,21 @@ std::vector<std::string> named(const Scene &scene) {
 std::vector<std::string> exported(const Scene &scene) {
   std::vector<std::string> names;
   for (const auto &e : scene.exports)
-    if (!isImportAlias(scene, e.localDEF)) names.push_back(exportName(e));
+    if (canExport(scene, e)) names.push_back(e.alias());
   std::sort(names.begin(), names.end());
   return names;
 }
 
 std::shared_ptr<x3d::nodes::X3DNode> exportedNode(const Scene &scene, const std::string &name) {
   for (const auto &e : scene.exports)
-    if (exportName(e) == name && !e.localDEF.empty() && !isImportAlias(scene, e.localDEF))
+    if (e.alias() == name && !e.localDEF.empty() && canExport(scene, e))
       if (const auto it = scene.defs.find(e.localDEF); it != scene.defs.end()) return it->second;
   return nullptr;
 }
 
 bool isImportAlias(const Scene &scene, std::string_view name) {
   return std::ranges::any_of(scene.imports, [&](const Import &i) {
-    return (i.as.empty() ? i.importedDEF : i.as) == name;
+    return !i.aliasConflict && i.alias() == name;
   });
 }
 
@@ -56,23 +65,29 @@ std::string defNameOf(const Scene &scene, const x3d::nodes::X3DNode *node) {
   return found;
 }
 
-void updateNamed(Scene &scene, const std::string &name, std::shared_ptr<x3d::nodes::X3DNode> node) {
+Status updateNamed(Scene &scene, const std::string &name, std::shared_ptr<x3d::nodes::X3DNode> node) {
+  if (isImportAlias(scene, name) || aliasesExport(scene, name)) return Status::NameConflict;
   scene.defs[name] = std::move(node);
+  return Status::Ok;
 }
 
 Status removeNamed(Scene &scene, const std::string &name) {
+  if (isImportAlias(scene, name)) return Status::NoSuchName;
   return scene.defs.erase(name) ? Status::Ok : Status::NoSuchName;
 }
 
 Status updateExported(Scene &scene, const std::string &localDEF, const std::string &as) {
   if (!scene.defs.contains(localDEF) || isImportAlias(scene, localDEF)) return Status::NoSuchName;
-  std::erase_if(scene.exports, [&](const Export &e) { return exportName(e) == as; });
-  scene.exports.push_back({localDEF, as == localDEF ? std::string() : as});
+  const auto &alias = as.empty() ? localDEF : as;
+  if (alias != localDEF && (scene.defs.contains(alias) || isImportAlias(scene, alias)))
+    return Status::NameConflict;
+  std::erase_if(scene.exports, [&](const Export &e) { return e.alias() == alias; });
+  scene.exports.push_back({localDEF, alias == localDEF ? std::string() : alias});
   return Status::Ok;
 }
 
 Status removeExported(Scene &scene, const std::string &name) {
-  return std::erase_if(scene.exports, [&](const Export &e) { return exportName(e) == name; })
+  return std::erase_if(scene.exports, [&](const Export &e) { return e.alias() == name; })
              ? Status::Ok
              : Status::NoSuchName;
 }
@@ -83,16 +98,20 @@ Status updateImported(Scene &scene, const x3d::nodes::X3DNode *inl,
   const std::string inlineDEF = defNameOf(scene, inl);
   if (child == scene.expandedInlineScenes.end() || !child->second || inlineDEF.empty())
     return Status::NotLoadedInline;
-  if (!exportedNode(*child->second, exportedName)) return Status::NotExported;
-  std::erase_if(scene.imports, [&](const Import &i) { return importAlias(i) == alias; });
+  auto target = exportedNode(*child->second, exportedName);
+  if (!target) return Status::NotExported;
+  if ((scene.defs.contains(alias) && !isImportAlias(scene, alias)) || aliasesExport(scene, alias))
+    return Status::NameConflict;
+  std::erase_if(scene.imports, [&](const Import &i) { return i.alias() == alias; });
   scene.imports.push_back({inlineDEF, exportedName, alias == exportedName ? std::string() : alias});
+  scene.defs.insert_or_assign(alias, std::move(target));
   wireInlineImports(scene);
   return Status::Ok;
 }
 
 Status removeImported(Scene &scene, const std::string &alias) {
-  if (!std::erase_if(scene.imports, [&](const Import &i) { return importAlias(i) == alias; }))
-    return Status::NoSuchName;
+  if (!isImportAlias(scene, alias)) return Status::NoSuchName;
+  std::erase_if(scene.imports, [&](const Import &i) { return i.alias() == alias; });
   scene.defs.erase(alias);
   return Status::Ok;
 }

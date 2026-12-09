@@ -1030,7 +1030,8 @@ static std::shared_ptr<X3DNode> expandInstanceWithPendingBody(
   };
   std::unordered_map<std::string, const Import *> bodyImports;
   for (const auto &imp : decl->body.imports)
-    bodyImports[imp.as.empty() ? imp.importedDEF : imp.as] = &imp;
+    if (!imp.aliasConflict && !localDefs.contains(imp.alias()))
+      bodyImports.try_emplace(imp.alias(), &imp);
   std::vector<DeferredProtoRoute> deferredRoutes;
   auto deferredEndpoint = [&](const std::string &name, const std::string &field,
                               bool source, const std::string &routeName) {

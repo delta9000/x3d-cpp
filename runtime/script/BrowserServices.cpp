@@ -81,7 +81,8 @@ std::any updateNamedNode(SaiContext &sai, std::vector<std::any> &args) {
   auto &scene = sceneOf(sai, "updateNamedNode");
   if (name.empty() || sai.context().isStaticDescendant(scene.resolve(name).get()))
     return invalidName("updateNamedNode", name);
-  scene_names::updateNamed(scene, name, node);
+  if (scene_names::updateNamed(scene, name, node) != scene_names::Status::Ok)
+    return invalidName("updateNamedNode", name);
   return {};
 }
 
@@ -118,6 +119,7 @@ std::any updateImportedNode(SaiContext &sai, std::vector<std::any> &args) {
   switch (scene_names::updateImported(scene, inl.get(), exported, alias)) {
   case scene_names::Status::Ok: return {};
   case scene_names::Status::NotExported: return invalidName("updateImportedNode", exported);
+  case scene_names::Status::NameConflict: return invalidName("updateImportedNode", alias);
   default:
     throw std::invalid_argument(
         "updateImportedNode: INVALID_NODE (not a loaded Inline with a DEF name)");
@@ -149,7 +151,9 @@ std::any updateExportedNode(SaiContext &sai, std::vector<std::any> &args) {
   if (def.empty() || sai.context().isStaticDescendant(node.get()))
     throw std::invalid_argument("updateExportedNode: INVALID_NODE");
   if (name.empty()) return invalidName("updateExportedNode", name);
-  if (scene_names::updateExported(scene, def, name) != scene_names::Status::Ok)
+  const auto status = scene_names::updateExported(scene, def, name);
+  if (status == scene_names::Status::NameConflict) return invalidName("updateExportedNode", name);
+  if (status != scene_names::Status::Ok)
     throw std::invalid_argument("updateExportedNode: INVALID_NODE (the node is imported)");
   return {};
 }

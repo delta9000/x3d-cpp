@@ -63,6 +63,7 @@ runtime::X3DDocument ClassicVrmlReader::readDocument(const std::string &text) {
   parseHeaderStatements(tok, doc);
   parseSceneBody(tok, doc.scene, /*inProto=*/false);
 
+  authoredNames_.checkAliases(doc.scene.imports, doc.scene.exports, readerWarnings_);
   mapRouteFields(doc.scene);
   doc.scene.resolveRoutes();
   doc.readerWarnings.insert(doc.readerWarnings.end(), readerWarnings_.begin(),
@@ -917,6 +918,7 @@ ClassicVrmlReader::parseProto(VrmlTokenizer &tok, runtime::Scene &scene) {
   mapRouteFields(local);
   decl->body.nodes = std::move(local.rootNodes);
   decl->body.routes = std::move(local.routes);
+  authoredNames_.checkAliases(local.imports, local.exports, readerWarnings_);
   decl->body.imports = std::move(local.imports);
   decl->authorFields = std::move(local.authorFields);
   decl->authoredScalarFields = std::move(local.authoredScalarFields);

@@ -52,6 +52,7 @@ runtime::X3DDocument JsonReader::readDocument(const std::string &text) {
   if (sceneObj && sceneObj->isObject())
     readScene(*sceneObj, doc.scene);
 
+  authoredNames_.checkAliases(doc.scene.imports, doc.scene.exports, readerWarnings_);
   doc.scene.resolveRoutes();
   doc.readerWarnings.insert(doc.readerWarnings.end(), readerWarnings_.begin(),
                             readerWarnings_.end());
@@ -513,6 +514,7 @@ JsonReader::readJsonProtoDeclare(const json::Value &obj,
   if (const json::Value *bodyObj = obj.member("ProtoBody");
       bodyObj && bodyObj->isObject())
     readJsonProtoBody(*bodyObj, local, decl->body);
+  authoredNames_.checkAliases(local.imports, local.exports, readerWarnings_);
   decl->body.imports = std::move(local.imports);
   decl->authorFields = std::move(local.authorFields);
   decl->authoredScalarFields = std::move(local.authoredScalarFields);

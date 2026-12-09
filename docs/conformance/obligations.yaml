@@ -6270,9 +6270,13 @@
 - id: networking-import-alias-unique
   source: 9.2.5@cf51ce1667a6
   surface: document
-  status: gap
+  status: verified
   summary: "Import aliases are unique in the containing DEF namespace."
-  remaining: "Reject collisions with local DEFs and other import aliases at load, update and reload."
+  evidence:
+    - "native:conflicting IMPORT and EXPORT aliases preserve the first legal binding"
+    - "native:an IMPORT alias remains reserved across Inline load and reload"
+    - "native:prototype IMPORT alias conflicts are local to their declaration"
+    - "native:browser services: currentScene reads and changes named, imported and exported "
 
 - id: networking-export-use
   source: 9.2.6/prose/9
@@ -6309,9 +6313,11 @@
 - id: networking-export-alias-unique
   source: 9.2.6@cf51ce1667a6
   surface: document
-  status: gap
+  status: verified
   summary: "Authored exported names satisfy the uniqueness rules of their namespace."
-  remaining: "Diagnose duplicate export aliases, including collisions involving DEF names."
+  evidence:
+    - "native:conflicting IMPORT and EXPORT aliases preserve the first legal binding"
+    - "native:browser services: currentScene reads and changes named, imported and exported "
 
 - id: networking-network-sensor-interface
   source: 9.3.1/grammar/1

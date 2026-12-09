@@ -567,15 +567,15 @@ localFileProtoResolver(const std::vector<std::string> &urls,
         found = sub.scene.protoDeclarations.front();
       if (found) {
         for (auto &warning : sub.readerWarnings) {
-          if (warning.kind != runtime::ReaderWarning::Kind::DuplicateDef) continue;
+          if (warning.kind != runtime::ReaderWarning::Kind::NameConflict) continue;
           found->sourceWarnings.push_back({runtime::ProtoWarning::Kind::SourceWarning,
               {}, path + ": " + warning.detail, std::move(warning.resource)});
         }
         for (auto &warning : sub.protoWarnings)
-          if (warning.resource.field == "DEF")
+          if (warning.resource.isAuthoredNameConflict())
             found->sourceWarnings.push_back(std::move(warning));
         for (auto &warning : sub.inlineWarnings)
-          if (warning.resource.field == "DEF")
+          if (warning.resource.isAuthoredNameConflict())
             found->sourceWarnings.push_back({runtime::ProtoWarning::Kind::SourceWarning,
                 {}, std::move(warning.detail), std::move(warning.resource)});
       }
@@ -618,18 +618,18 @@ loadLocalInline(const std::vector<std::string> &urls, const std::string &baseUrl
           parseFile(path, confineRoot); // recurses (expands sub-Inlines)
       using Reason = runtime::extract::ResourceDiagnostic::Reason;
       for (auto &warning : sub.readerWarnings)
-        if (warning.kind == runtime::ReaderWarning::Kind::DuplicateDef)
+        if (warning.kind == runtime::ReaderWarning::Kind::NameConflict)
           sub.scene.pendingInlineWarnings.push_back({runtime::InlineWarning::Kind::SourceWarning,
               {}, path + ": " + warning.detail, std::move(warning.resource)});
       for (auto &warning : sub.inlineWarnings)
         if (warning.resource.reason == Reason::CapabilityMismatch ||
             warning.resource.reason == Reason::InterfaceMismatch ||
-            warning.resource.field == "DEF")
+            warning.resource.isAuthoredNameConflict())
           sub.scene.pendingInlineWarnings.push_back(std::move(warning));
       for (auto &warning : sub.protoWarnings) {
         const auto reason = warning.resource.reason;
         if (reason != Reason::CapabilityMismatch && reason != Reason::InterfaceMismatch &&
-            warning.resource.field != "DEF") continue;
+            !warning.resource.isAuthoredNameConflict()) continue;
         const auto kind = reason == Reason::CapabilityMismatch
             ? runtime::InlineWarning::Kind::CapabilityMismatch : runtime::InlineWarning::Kind::SourceWarning;
         sub.scene.pendingInlineWarnings.push_back(

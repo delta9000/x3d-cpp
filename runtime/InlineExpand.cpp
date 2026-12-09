@@ -564,8 +564,10 @@ void expandInlines(Scene &scene, const InlineResolver &resolver,
 }
 
 void wireInlineImports(Scene &scene) {
+  std::unordered_set<std::string_view> aliases;
   for (const Import &imp : scene.imports) {
-    if (imp.inlineDEF.empty() || imp.importedDEF.empty())
+    if (imp.aliasConflict || imp.inlineDEF.empty() || imp.importedDEF.empty() ||
+        !aliases.insert(imp.alias()).second || scene.defs.contains(imp.alias()))
       continue;
     auto inlineIt = scene.defs.find(imp.inlineDEF);
     if (inlineIt == scene.defs.end() || !inlineIt->second)
@@ -577,8 +579,7 @@ void wireInlineImports(Scene &scene) {
     auto node = scene_names::exportedNode(child, imp.importedDEF);
     if (!node)
       continue;
-    const std::string alias = imp.as.empty() ? imp.importedDEF : imp.as;
-    scene.defs[alias] = node;
+    scene.defs.try_emplace(imp.alias(), std::move(node));
   }
   inline_detail::wireProtoImports(scene);
 }

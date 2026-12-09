@@ -64,6 +64,7 @@ public:
     } else if (x3d->name == "Scene") {
       readScene(*x3d, doc.scene);
     }
+    authoredNames_.checkAliases(doc.scene.imports, doc.scene.exports, readerWarnings_);
     doc.scene.resolveRoutes();
     doc.readerWarnings.insert(doc.readerWarnings.end(), readerWarnings_.begin(),
                               readerWarnings_.end());
@@ -531,6 +532,7 @@ private:
       else if (c->name == "ProtoBody")
         readProtoBody(*c, local, decl->body);
     }
+    authoredNames_.checkAliases(decl->body.imports, local.exports, readerWarnings_);
     decl->authorFields = std::move(local.authorFields);
     decl->authoredScalarFields = std::move(local.authoredScalarFields);
     decl->opaqueChildren = std::move(local.opaqueChildren);

@@ -481,7 +481,7 @@ int cmdValidate(const std::vector<std::string> &args) {
         "    hanim     an HAnimHumanoid with a nonstandard name (warning) or a\n"
         "              broken skeleton: duplicate joint, invalid LOA, missing\n"
         "              required joint, unexpected parent (error)\n"
-        "    def       an invalid XML Name or a duplicate DEF in the same scope\n"
+        "    def       an invalid DEF name or a collision among DEF and alias names\n"
         "\n"
         "  The report also gives the profile fit (the smallest profile that covers\n"
         "  the scene) and the version fit (the lowest X3D version that does).\n"

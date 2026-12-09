@@ -1116,7 +1116,11 @@ struct ProxyScriptEngine::Impl {
         if (!err.code) err = {-32602, "", "updateNamedNode takes a name and a node"};
         return {};
       }
-      runtime::scene_names::updateNamed(*scene, *name, *node);
+      if (runtime::scene_names::updateNamed(*scene, *name, *node) !=
+          runtime::scene_names::Status::Ok) {
+        err = {-32602, "invalid_name", "node name conflicts with an alias: " + *name};
+        return {};
+      }
       return Obj().raw("value", "null").done();
     }
     if (*op == "document") {
@@ -1234,7 +1238,12 @@ struct ProxyScriptEngine::Impl {
           err = {-32013, "not_found", "no exported node " + *name};
         return err.code ? std::string() : Obj().raw("value", "null").done();
       }
-      if (runtime::scene_names::updateExported(*scene, *name, *as) != Status::Ok) {
+      const auto status = runtime::scene_names::updateExported(*scene, *name, *as);
+      if (status == Status::NameConflict) {
+        err = {-32602, "invalid_name", "export alias is already in use: " + *as};
+        return {};
+      }
+      if (status != Status::Ok) {
         err = {-32013, "not_found", "no node named " + *name};
         return {};
       }
@@ -1264,6 +1273,7 @@ struct ProxyScriptEngine::Impl {
       switch (runtime::scene_names::updateImported(*scene, inl->get(), *first, *alias)) {
       case Status::Ok: return Obj().raw("value", "null").done();
       case Status::NotExported: err = {-32013, "not_found", "the Inline exports no node " + *first}; return {};
+      case Status::NameConflict: err = {-32602, "invalid_name", "import alias is already in use: " + *alias}; return {};
       default: err = {-32013, "not_found", "the node is not a loaded Inline with a DEF name"}; return {};
       }
     }

@@ -515,8 +515,8 @@ private:
     for (auto def = scene_.defs.begin(); def != scene_.defs.end();) {
       bool imported = false;
       for (const Import &imp : scene_.imports)
-        if (scene_.resolve(imp.inlineDEF).get() == inlineNode &&
-            def->first == (imp.as.empty() ? imp.importedDEF : imp.as)) imported = true;
+        if (!imp.aliasConflict && scene_.resolve(imp.inlineDEF).get() == inlineNode &&
+            def->first == imp.alias()) imported = true;
       if (imported && nodes.count(def->second.get())) def = scene_.defs.erase(def);
       else ++def;
     }

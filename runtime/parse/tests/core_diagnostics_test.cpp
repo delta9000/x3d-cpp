@@ -9,6 +9,8 @@
 #include "X3DExecutionContext.hpp"
 #include "X3DSceneBridge.hpp"
 #include "SceneExtractor.hpp"
+#include "SceneNames.hpp"
+#include "Validate.hpp"
 #include "x3d/nodes/Group.hpp"
 #include "x3d/nodes/Script.hpp"
 #include "x3d/nodes/TimeSensor.hpp"
@@ -28,6 +30,15 @@ using namespace x3d;
 using x3d::runtime::ReaderWarning;
 
 namespace {
+std::shared_ptr<runtime::Scene> aliasFixture(const std::vector<std::string> &urls,
+                                            const std::string &) {
+  const std::string &name = urls.front();
+  auto child = codec::parseDocument("<X3D profile='Immersive' version='4.0'><Scene>"
+      "<Transform DEF='" + name + "'/><EXPORT localDEF='" + name + "' AS='Remote'/>"
+      "</Scene></X3D>");
+  return std::make_shared<runtime::Scene>(std::move(child.scene));
+}
+
 // Depth-first walk over every SFNode/MFNode child of `n`, returning true if any
 // node's type name equals `typeName`.
 bool subtreeHasType(const std::shared_ptr<nodes::X3DNode> &n,
@@ -440,6 +451,150 @@ TEST_CASE("an exported and imported node can receive a ROUTE but cannot be insta
     context.tick(1.0);
     CHECK(imported->getTranslation() == translation);
   }
+}
+
+TEST_CASE("conflicting IMPORT and EXPORT aliases preserve the first legal binding") {
+  const char *xml = R"(<X3D profile="Immersive" version="4.0"><Scene>
+    <Inline DEF="First" url='"first"'/><Inline DEF="Second" url='"second"'/>
+    <IMPORT inlineDEF="First" importedDEF="Remote" AS="Local"/>
+    <IMPORT inlineDEF="First" importedDEF="Remote" AS="Alias"/>
+    <IMPORT inlineDEF="Second" importedDEF="Remote" AS="Alias"/>
+    <EXPORT localDEF="Another" AS="Local"/>
+    <EXPORT localDEF="Local" AS="Public"/>
+    <EXPORT localDEF="Another" AS="Public"/>
+    <Transform DEF="Local"/><Transform DEF="Another"/>
+  </Scene></X3D>)";
+  const char *classic = R"(#X3D V4.0 utf8
+    PROFILE Immersive
+    DEF First Inline {url ["first"]} DEF Second Inline {url ["second"]}
+    IMPORT First.Remote AS Local
+    IMPORT First.Remote AS Alias
+    IMPORT Second.Remote AS Alias
+    EXPORT Another AS Local
+    EXPORT Local AS Public
+    EXPORT Another AS Public
+    DEF Local Transform {} DEF Another Transform {}
+  )";
+  const char *json = R"({"X3D":{"@profile":"Immersive","@version":"4.0","Scene":{"-children":[
+    {"Inline":{"@DEF":"First","@url":["first"]}},{"Inline":{"@DEF":"Second","@url":["second"]}},
+    {"IMPORT":{"@inlineDEF":"First","@importedDEF":"Remote","@AS":"Local"}},
+    {"IMPORT":{"@inlineDEF":"First","@importedDEF":"Remote","@AS":"Alias"}},
+    {"IMPORT":{"@inlineDEF":"Second","@importedDEF":"Remote","@AS":"Alias"}},
+    {"EXPORT":{"@localDEF":"Another","@AS":"Local"}},
+    {"EXPORT":{"@localDEF":"Local","@AS":"Public"}},
+    {"EXPORT":{"@localDEF":"Another","@AS":"Public"}},
+    {"Transform":{"@DEF":"Local"}},{"Transform":{"@DEF":"Another"}}
+  ]}}})";
+  for (const char *source : {xml, classic, json}) {
+    CAPTURE(source[0]);
+    const auto doc = codec::parseDocument(source, codec::Encoding::Unknown, {}, {}, aliasFixture);
+    const auto local = doc.scene.resolve("Local");
+    REQUIRE(local);
+    CHECK(local->getDEF() == "Local");
+    CHECK_FALSE(runtime::scene_names::importedNode(doc.scene, "Local"));
+    const auto imported = runtime::scene_names::importedNode(doc.scene, "Alias");
+    REQUIRE(imported);
+    CHECK(imported->getDEF() == "first");
+    CHECK_FALSE(runtime::scene_names::exportedNode(doc.scene, "Local"));
+    CHECK(runtime::scene_names::exportedNode(doc.scene, "Public") == local);
+    const auto report = runtime::validate(doc);
+    CHECK(std::ranges::count_if(report.diagnostics, [](const auto &entry) {
+      return entry.severity == runtime::DiagnosticSeverity::Error &&
+             entry.message.find("alias '") != std::string::npos;
+    }) == 4);
+    codec::XmlWriter writer;
+    const auto copy = codec::parseDocument(writer.writeDocument(doc), codec::Encoding::XML,
+                                            {}, {}, aliasFixture);
+    CHECK(copy.scene.imports.size() == 3);
+    CHECK(copy.scene.exports.size() == 3);
+    CHECK(std::ranges::count_if(copy.scene.imports, &runtime::Import::aliasConflict) == 2);
+    CHECK(std::ranges::count_if(copy.scene.exports, &runtime::Export::aliasConflict) == 2);
+  }
+}
+
+TEST_CASE("an IMPORT alias remains reserved across Inline load and reload") {
+  using namespace runtime::scene_names;
+  auto doc = codec::parseDocument(R"(<X3D profile="Immersive" version="4.0"><Scene>
+    <Inline DEF="First" load="false" url='"first"'/>
+    <Inline DEF="Second" url='"second"'/>
+    <IMPORT inlineDEF="First" importedDEF="Remote" AS="Alias"/>
+    <IMPORT inlineDEF="Second" importedDEF="Remote" AS="Alias"/>
+    <IMPORT inlineDEF="First" importedDEF="Remote" AS="Local"/>
+    <Transform DEF="Local"/><Transform DEF="Another"/>
+    <EXPORT localDEF="Local" AS="Public"/>
+  </Scene></X3D>)", codec::Encoding::XML, {}, {}, aliasFixture);
+  auto &scene = doc.scene;
+  const auto first = scene.resolve("First");
+  const auto second = scene.resolve("Second");
+  const auto local = scene.resolve("Local");
+  const auto another = scene.resolve("Another");
+  REQUIRE(first);
+  REQUIRE(second);
+  REQUIRE(local);
+  REQUIRE(another);
+  CHECK_FALSE(importedNode(scene, "Alias"));
+  CHECK(updateNamed(scene, "Alias", local) == Status::NameConflict);
+  CHECK(updateNamed(scene, "Public", another) == Status::NameConflict);
+  CHECK(updateImported(scene, second.get(), "Remote", "Local") == Status::NameConflict);
+  CHECK(updateImported(scene, second.get(), "Remote", "Public") == Status::NameConflict);
+  CHECK(removeImported(scene, "Local") == Status::NoSuchName);
+  CHECK(scene.resolve("Local") == local);
+  CHECK(updateExported(scene, "Local", "Another") == Status::NameConflict);
+  CHECK(updateExported(scene, "Local", "Alias") == Status::NameConflict);
+  CHECK(updateExported(scene, "Another", "Public") == Status::Ok);
+  CHECK(exportedNode(scene, "Public") == another);
+
+  runtime::X3DExecutionContext context;
+  context.buildSceneGraph(scene);
+  context.buildFrom(scene);
+  runtime::attachStandardRuntime(scene, context, nullptr, aliasFixture);
+  const auto load = [&](bool enabled, double time) {
+    context.postEvent(first.get(), "load", std::any(enabled));
+    context.tick(time);
+    CHECK(scene.resolve("Local") == local);
+  };
+  load(true, 1.0);
+  const auto original = importedNode(scene, "Alias");
+  REQUIRE(original);
+  CHECK(original->getDEF() == "first");
+  load(false, 2.0);
+  CHECK_FALSE(importedNode(scene, "Alias"));
+  load(true, 3.0);
+  const auto reloaded = importedNode(scene, "Alias");
+  REQUIRE(reloaded);
+  CHECK(reloaded != original);
+  CHECK(reloaded->getDEF() == "first");
+  CHECK(updateImported(scene, second.get(), "Remote", "Alias") == Status::Ok);
+  const auto replacement = importedNode(scene, "Alias");
+  REQUIRE(replacement);
+  CHECK(replacement->getDEF() == "second");
+  load(false, 4.0);
+  CHECK(importedNode(scene, "Alias") == replacement);
+}
+
+TEST_CASE("prototype IMPORT alias conflicts are local to their declaration") {
+  const auto doc = codec::parseDocument(R"(<X3D profile="Immersive" version="4.0"><Scene>
+    <Transform DEF="Alias"/>
+    <ProtoDeclare name="Container"><ProtoBody><Group>
+      <Inline DEF="One" url='"one"'/><Inline DEF="Two" url='"two"'/>
+      <Transform DEF="Source"/><Transform DEF="Local"/>
+      <IMPORT inlineDEF="One" importedDEF="Remote" AS="Alias"/>
+      <IMPORT inlineDEF="Two" importedDEF="Remote" AS="Alias"/>
+      <IMPORT inlineDEF="Two" importedDEF="Remote" AS="Local"/>
+      <ROUTE fromNode="Source" fromField="translation_changed" toNode="Alias" toField="set_translation"/>
+      <ROUTE fromNode="Source" fromField="translation_changed" toNode="Local" toField="set_translation"/>
+    </Group></ProtoBody></ProtoDeclare>
+    <ProtoInstance name="Container"/>
+  </Scene></X3D>)", codec::Encoding::XML, {}, {}, aliasFixture);
+  const auto report = runtime::validate(doc);
+  CHECK(std::ranges::count_if(report.diagnostics, [](const auto &entry) {
+    return entry.severity == runtime::DiagnosticSeverity::Error &&
+           entry.message.find("IMPORT alias") != std::string::npos;
+  }) == 2);
+  REQUIRE(doc.scene.resolvedProtoRoutes.size() == 1);
+  CHECK(doc.scene.resolvedProtoRoutes.front().to->getDEF() == "Local");
+  REQUIRE(doc.scene.resolvedInlineRoutes.size() == 1);
+  CHECK(doc.scene.resolvedInlineRoutes.front().to->getDEF() == "one");
 }
 
 // §9.2.5, §9.2.6: IMPORT and EXPORT stand wherever a ROUTE may, which includes
