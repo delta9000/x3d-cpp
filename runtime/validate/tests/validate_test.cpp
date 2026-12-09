@@ -1336,6 +1336,98 @@ TEST_CASE("X3D 4.0 metadata file limits check counts and UTF-8 octets") {
   }
 }
 
+TEST_CASE("Full profile validates matrix and time array limits at authored fields") {
+  const struct {
+    const char *type;
+    const char *value;
+    int limit;
+  } cases[] = {
+      {"MFMatrix3d", "1 2 3 4 5 6 7 8 9 ", 256},
+      {"MFMatrix3f", "1 2 3 4 5 6 7 8 9 ", 256},
+      {"MFMatrix4d", "1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 ", 256},
+      {"MFMatrix4f", "1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 ", 256},
+      {"MFTime", "123.125 ", 1000},
+  };
+  for (const auto &example : cases) {
+    CAPTURE(std::string_view(example.type));
+    std::string values;
+    for (int i = 0; i < example.limit; ++i) values += example.value;
+    for (bool exceeding : {false, true}) {
+      CAPTURE(exceeding);
+      if (exceeding) values += example.value;
+      const auto xml = std::string("<X3D version='4.0' profile='Full'><Scene><Script>") +
+          "<field name='sample' accessType='initializeOnly' type='" + example.type +
+          "' value='" + values + "'/></Script></Scene></X3D>";
+      const auto doc = parse(xml.c_str());
+      const auto check = [&](const auto &encoded) {
+        const auto issues = only(encoded, Category::Range);
+        REQUIRE(issues.size() == (exceeding ? 1u : 0u));
+        if (exceeding) {
+          CHECK(issues.front().severity == Severity::Error);
+          CHECK(issues.front().message == std::string("Script.sample allows at most ") +
+                (example.limit == 256 ? "256" : "1,000") + " values in Full");
+        }
+        sdk::ValidateOptions options;
+        options.profile = false;
+        CHECK(sdk::validate(encoded, options).valid());
+      };
+      check(doc);
+      check(sdk::parseDocument(sdk::VrmlWriter().writeDocument(doc), sdk::Encoding::ClassicVRML));
+      check(sdk::parseDocument(sdk::JsonWriter().writeDocument(doc), sdk::Encoding::JSON));
+    }
+  }
+}
+
+TEST_CASE("Full profile validates vertex matrix arrays supplied directly and through IS") {
+  const auto mesh = [](const std::string &attribute) {
+    return "<Shape><TriangleSet>" + attribute + "</TriangleSet></Shape>";
+  };
+  const auto document = [](const std::string &content, std::string_view edition = "4.0") {
+    return parse(("<X3D version='" + std::string(edition) + "' profile='Full'><Scene>" +
+                  content + "</Scene></X3D>").c_str());
+  };
+  for (const std::string dimension : {"3", "4"}) {
+    CAPTURE(dimension);
+    const auto node = "Matrix" + dimension + "VertexAttribute";
+    const auto type = "MFMatrix" + dimension + "f";
+    const std::string_view value = dimension == "3"
+        ? "1 0 0 0 1 0 0 0 1 " : "1 0 0 0 0 1 0 0 0 0 1 0 0 0 0 1 ";
+    std::string values;
+    const auto authored = [&](std::string_view payload) {
+      return mesh("<" + node + " name='basis' value='" + std::string(payload) + "'/>");
+    };
+    for (int i = 0; i < 257; ++i) values += value;
+    CHECK(only(document(authored(std::string_view(values).substr(0, 256 * value.size()))),
+               Category::Range).empty());
+    const auto direct = authored(values);
+    const auto viaIs = "<ProtoDeclare name='Mesh'><ProtoInterface>"
+        "<field name='basis' accessType='initializeOnly' type='" + type + "'/>"
+        "</ProtoInterface><ProtoBody>" +
+        mesh("<" + node + " name='basis'><IS>"
+             "<connect nodeField='value' protoField='basis'/></IS></" + node + ">") +
+        "</ProtoBody></ProtoDeclare><ProtoInstance name='Mesh'>"
+        "<fieldValue name='basis' value='" + values + "'/></ProtoInstance>";
+    const auto message = node + ".value allows at most 256 values in Full";
+    for (const auto &content : {direct, viaIs}) {
+      const auto issues = only(document(content), Category::Range);
+      REQUIRE(issues.size() == 1);
+      CHECK(issues.front().message == message);
+    }
+    CHECK(only(document(direct, "3.3"), Category::Range).empty());
+
+    const auto inlineDoc = sdk::parseDocument(
+        R"(<X3D version='4.0' profile='Full'><Scene><Inline url='"matrices.x3d"'/></Scene></X3D>)",
+        sdk::Encoding::XML, "", {}, [&](const auto &, const auto &) {
+          auto child = document(direct);
+          return std::make_shared<sdk::Scene>(std::move(child.scene));
+        });
+    REQUIRE(inlineDoc.scene.expandedInlineScenes.size() == 1);
+    const auto issues = only(inlineDoc, Category::Range);
+    REQUIRE(issues.size() == 1);
+    CHECK(issues.front().message == message);
+  }
+}
+
 TEST_CASE("a lower component declaration preserves the profile's support level") {
   const auto doc = parse(
       R"(<X3D version="4.0" profile="Immersive"><head><component name="Lighting" level="1"/>)"

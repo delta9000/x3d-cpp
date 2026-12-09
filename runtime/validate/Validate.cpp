@@ -458,16 +458,21 @@ GeometryPropertyLimits geometryPropertyLimits(Profile profile) {
   return {};
 }
 
-void profileArrayLimit(const X3DNode &node, Profile profile, std::string_view field,
-                       std::uint64_t count, std::size_t limit, std::string_view item, Diagnostics &out) {
-  if (limit == 0 || count <= limit) return;
+std::string profileArrayLimitMessage(const X3DNode &node, Profile profile, std::string_view field,
+                                     std::size_t limit, std::string_view item) {
   auto displayedLimit = std::to_string(limit);
   for (std::size_t position = displayedLimit.size(); position > 3;) {
     position -= 3;
     displayedLimit.insert(position, 1, ',');
   }
-  add(out, Category::Range, Severity::Error, node.nodeTypeName() + "." + std::string(field) +
-      " allows at most " + displayedLimit + " " + std::string(item) + " in " + toString(profile));
+  return node.nodeTypeName() + "." + std::string(field) + " allows at most " + displayedLimit +
+      " " + std::string(item) + " in " + toString(profile);
+}
+
+void profileArrayLimit(const X3DNode &node, Profile profile, std::string_view field,
+                       std::uint64_t count, std::size_t limit, std::string_view item, Diagnostics &out) {
+  if (limit != 0 && count > limit)
+    add(out, Category::Range, Severity::Error, profileArrayLimitMessage(node, profile, field, limit, item));
 }
 
 std::size_t coordinatePointCount(const X3DNode *node) {
@@ -1052,6 +1057,40 @@ void visitProfileUrlLists(Profile profile, const X3DNode &node, Report &&report)
   }
 }
 
+template <class Report>
+void visitFullMatrixAndTimeLimits(Profile profile, const X3DNode &node,
+                                 const DynamicFieldStore &fields, Report &&report) {
+  if (profile != Profile::Full) return;
+  // Annex F.6 limits apply to the nodes listed by F.5. The built-in matrix
+  // arrays are vertex attributes, while Script and shader interfaces can
+  // declare arbitrary matrix and time arrays.
+  const auto type = node.nodeTypeName();
+  const auto check = [&](const core::FieldInfo &field) {
+    if (field.access != core::AccessType::InitializeOnly &&
+        field.access != core::AccessType::InputOutput)
+      return;
+    const auto reportCount = [&]<class Array>(std::size_t limit) {
+      const FieldRef<Array> array(node, field);
+      if (array && array->size() > limit)
+        report(profileArrayLimitMessage(node, profile, field.x3dName, limit, "values"));
+    };
+    switch (field.type) {
+    case core::X3DFieldType::MFMatrix3d: reportCount.template operator()<core::MFMatrix3d>(256); break;
+    case core::X3DFieldType::MFMatrix3f: reportCount.template operator()<core::MFMatrix3f>(256); break;
+    case core::X3DFieldType::MFMatrix4d: reportCount.template operator()<core::MFMatrix4d>(256); break;
+    case core::X3DFieldType::MFMatrix4f: reportCount.template operator()<core::MFMatrix4f>(256); break;
+    case core::X3DFieldType::MFTime: reportCount.template operator()<core::MFTime>(1000); break;
+    default: break;
+    }
+  };
+  if (type == "Matrix3VertexAttribute" || type == "Matrix4VertexAttribute") {
+    if (const auto *value = findField(node, "value")) check(*value);
+  } else if (type == "Script" || type == "ComposedShader" || type == "PackagedShader" ||
+             type == "ShaderProgram") {
+    for (const auto &field : fields.authorFields(node)) check(field);
+  }
+}
+
 void addProfileValueIssue(Diagnostics &out, std::string issue) {
   if (!issue.empty() && std::ranges::none_of(out, [&](const auto &diagnostic) {
         return diagnostic.category == Category::Range && diagnostic.message == issue;
@@ -1208,6 +1247,9 @@ void sceneStructure(const Scene &rootScene, bool checkProfile, Diagnostics &out)
         if (source != scene.protoInitialValueProfiles.end()) {
           addProfileValueIssue(out, textureImageProfileIssue(source->second, *node));
           visitProfileUrlLists(source->second, *node, [&](std::string issue) {
+            addProfileValueIssue(out, std::move(issue));
+          });
+          visitFullMatrixAndTimeLimits(source->second, *node, *scene.authorFields, [&](std::string issue) {
             addProfileValueIssue(out, std::move(issue));
           });
         }
@@ -2009,6 +2051,9 @@ void profileAuthoredLimits(const Scene &scene, Diagnostics &out) {
       if (auto issue = textureImageProfileIssue(profile, *node); !issue.empty())
         oversizedValues.insert(std::move(issue));
       visitProfileUrlLists(profile, *node, [&](std::string issue) {
+        oversizedValues.insert(std::move(issue));
+      });
+      visitFullMatrixAndTimeLimits(profile, *node, fields, [&](std::string issue) {
         oversizedValues.insert(std::move(issue));
       });
       forEachChild(*node, child);

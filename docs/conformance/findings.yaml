@@ -6875,6 +6875,19 @@
     are sent to the receiver. Java's stream service submits text through
     the same path.
 
+- id: PROFILE-FULL-MATRIX-TIME-FILE-LIMITS
+  nodes: [Script, Matrix3VertexAttribute, Matrix4VertexAttribute, ComposedShader, PackagedShader, ShaderProgram]
+  clause: "F.5 and F.6, Table F.4"
+  severity: minor
+  status: fixed
+  summary: Full-profile validation diagnoses authored matrix and time arrays beyond Annex F's file limits.
+  note: >-
+    Strict X3D 4.0 profile validation permits 256 matrices or 1,000 times in
+    the applicable built-in vertex attribute and declared Script or shader
+    fields. It uses the containing document or prototype definition's
+    profile. IS-initialized values are checked on the concrete body field.
+    Runtime event payloads remain governed by the field type.
+
 - id: PROFILE-FULL-SFDOUBLE-RANGE
   nodes: [Script]
   clause: "F.6, Table F.4; 5.3.4"

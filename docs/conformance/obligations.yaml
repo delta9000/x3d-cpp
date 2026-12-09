@@ -14954,44 +14954,50 @@
 - id: full-prose-mfmatrix3d
   source: F.6/table-F.4/39
   surface: host
-  status: partial
+  status: verified
   summary: "MFMatrix3d has the same file limit and browser capacity: 256 values."
   evidence:
     - "native:x3d_cpuraster_interchange_test"
-  remaining: Verify strict validation reports the first authored value above the general array limit and applies node-specific overrides.
+    - "native:Full profile validates matrix and time array limits at authored fields"
+  finding: PROFILE-FULL-MATRIX-TIME-FILE-LIMITS
   sdk:
     disposition: sdk
 
 - id: full-prose-mfmatrix3f
   source: F.6/table-F.4/40
   surface: host
-  status: partial
+  status: verified
   summary: "MFMatrix3f has the same file limit and browser capacity: 256 values."
   evidence:
     - "native:x3d_cpuraster_interchange_test"
-  remaining: Verify strict validation reports the first authored value above the general array limit and applies node-specific overrides.
+    - "native:Full profile validates matrix and time array limits at authored fields"
+    - "native:Full profile validates vertex matrix arrays supplied directly and through IS"
+  finding: PROFILE-FULL-MATRIX-TIME-FILE-LIMITS
   sdk:
     disposition: sdk
 
 - id: full-prose-mfmatrix4d
   source: F.6/table-F.4/41
   surface: host
-  status: partial
+  status: verified
   summary: "MFMatrix4d has the same file limit and browser capacity: 256 values."
   evidence:
     - "native:x3d_cpuraster_interchange_test"
-  remaining: Verify strict validation reports the first authored value above the general array limit and applies node-specific overrides.
+    - "native:Full profile validates matrix and time array limits at authored fields"
+  finding: PROFILE-FULL-MATRIX-TIME-FILE-LIMITS
   sdk:
     disposition: sdk
 
 - id: full-prose-mfmatrix4f
   source: F.6/table-F.4/42
   surface: host
-  status: partial
+  status: verified
   summary: "MFMatrix4f has the same file limit and browser capacity: 256 values."
   evidence:
     - "native:x3d_cpuraster_interchange_test"
-  remaining: Verify strict validation reports the first authored value above the general array limit and applies node-specific overrides.
+    - "native:Full profile validates matrix and time array limits at authored fields"
+    - "native:Full profile validates vertex matrix arrays supplied directly and through IS"
+  finding: PROFILE-FULL-MATRIX-TIME-FILE-LIMITS
   sdk:
     disposition: sdk
 
@@ -15032,11 +15038,12 @@
 - id: full-prose-mftime
   source: F.6/table-F.4/46
   surface: host
-  status: partial
+  status: verified
   summary: "MFTime has the same file limit and browser capacity: 1,000 values."
   evidence:
     - "native:x3d_cpuraster_interchange_test"
-  remaining: Verify strict validation reports the first authored value above the general array limit and applies node-specific overrides.
+    - "native:Full profile validates matrix and time array limits at authored fields"
+  finding: PROFILE-FULL-MATRIX-TIME-FILE-LIMITS
   sdk:
     disposition: sdk
 
