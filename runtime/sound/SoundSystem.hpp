@@ -954,6 +954,8 @@ private:
       backend_->setParam(handle, Param::PlaybackRate, audioClipRate(clip));
       backend_->setParam(handle, Param::Gain, clip->getGain());
       backend_->setParam(handle, Param::Loop, clip->getLoop() ? 1.0f : 0.0f);
+      if (active && ctx.findSystem<MediaTimeSystem>())
+        backend_->setBufferClock(handle, clip->getElapsedTime());
     } else if (auto *movie = dynamic_cast<x3d::nodes::MovieTexture *>(node)) {
       // §16.4.17 / §18.4.2: movie audio follows its active/paused state, and
       // plays at speed x pitch, both captured at activation, scaled by gain.

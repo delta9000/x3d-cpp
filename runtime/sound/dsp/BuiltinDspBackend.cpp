@@ -196,6 +196,8 @@ struct Voice {
   double phase = 0.0;
   OscillatorTable oscillatorTable;
   double cursor = std::numeric_limits<double>::quiet_NaN();
+  std::optional<double> observedBufferClock;
+  double renderedTo = 0.0; // clip timeline seconds at the end of the last pull
   std::vector<BiquadHistory> biquad; // one per channel
   SampleHistory history; // Delay
   ConvolverState convolver;
@@ -224,6 +226,7 @@ struct Node {
   std::size_t partition = 0; // convolution block size B
   std::vector<std::vector<std::complex<double>>> irSpectra; // tail partitions
   int playState = 0;
+  std::optional<double> bufferClock; // AudioClip elapsed time, when scene-driven
   int timeState = 1;
   double rate = 1.0;
   bool pulling = false;
@@ -1018,6 +1021,20 @@ struct BuiltinDspBackend::Impl {
         }
       }
       const bool oneShot = p.stopAtEnd && !p.loop;
+      if (n.bufferClock && n.bufferClock != voice.observedBufferClock) {
+        const double elapsed = *n.bufferClock;
+        // Keep the cursor (including Doppler phase) when the audio and scene
+        // clocks agree to the nearest output sample.
+        if (!voice.observedBufferClock || std::abs(elapsed - voice.renderedTo) > 0.5 / pull.sampleRate) {
+          const double frame = elapsed * n.rate * p.sampleRate;
+          voice.cursor = oneShot ? std::min(frame, length)
+                                 : std::isfinite(frame) ? std::fmod(frame, length) : 0.0;
+        }
+        voice.observedBufferClock = n.bufferClock;
+        voice.renderedTo = elapsed;
+      }
+      if (voice.observedBufferClock)
+        voice.renderedTo += double(pull.frames) / pull.sampleRate;
       if (std::isnan(voice.cursor))
         voice.cursor = oneShot && step < 0.0 ? length - 1.0 : p.bufferStartFrame;
       if (!oneShot && !(voice.cursor >= 0.0 && voice.cursor < length))
@@ -1420,7 +1437,11 @@ void BuiltinDspBackend::setParam(NodeHandle node, Param param, float value) {
       }
     if (st == 0 && n.kind == NodeKind::Buffer) {
       n.params.bufferStartFrame = 0.0;
-      for (auto &[path, voice] : n.voices) voice.cursor = std::numeric_limits<double>::quiet_NaN();
+      n.bufferClock.reset();
+      for (auto &[path, voice] : n.voices) {
+        voice.cursor = std::numeric_limits<double>::quiet_NaN();
+        voice.observedBufferClock.reset();
+      }
     }
     if (st == 0 && n.kind == NodeKind::Oscillator)
       for (auto &[path, voice] : n.voices) voice.phase = 0.0;
@@ -1526,6 +1547,12 @@ void BuiltinDspBackend::setWaveShaperCurve(NodeHandle node, const std::vector<fl
   n.params.curve = curve;
   if (bypassChanged)
     for (auto &[path, voice] : n.voices) voice.oversample = {};
+}
+
+void BuiltinDspBackend::setBufferClock(NodeHandle node, double elapsed) {
+  const auto it = impl_->nodes.find(node);
+  if (it == impl_->nodes.end() || it->second.kind != NodeKind::Buffer) return;
+  if (std::isfinite(elapsed) && elapsed >= 0.0) it->second.bufferClock = elapsed;
 }
 
 void BuiltinDspBackend::setAudioInput(NodeHandle node, AudioInputCallback input) {

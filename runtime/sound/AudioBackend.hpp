@@ -390,6 +390,11 @@ public:
   /** @brief Set a WaveShaper's transfer curve. An empty curve bypasses shaping. */
   virtual void setWaveShaperCurve(NodeHandle, const std::vector<float> &) {}
 
+  /** @brief Supply the current elapsed scene time of an active decoded clip.
+   * @details A backend can align the next block to this clock after skipped
+   *          pulls. Repeating the same scene time leaves continuous pulls alone. */
+  virtual void setBufferClock(NodeHandle, double) {}
+
   /** @brief Replace a Stream source's live input (null = silent). */
   virtual void setAudioInput(NodeHandle, AudioInputCallback) {}
 
