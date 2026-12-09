@@ -1812,6 +1812,51 @@
     Interpretations (local frame, emission rate maxParticles/particleLifetime,
     variation targets, ramp keys in seconds of age) are on the Particle
     systems page. Bounds are the live particles' extent, refreshed each tick.
+- id: PARTICLE-NEWBORN-BOUNDARY
+  nodes: [BoundedPhysicsModel, ParticleSystem, PointEmitter]
+  component: ParticleSystems
+  clause: "40.2.5, 40.4.1"
+  severity: minor
+  status: fixed
+  fields: [BoundedPhysicsModel.geometry, PointEmitter.position]
+  summary: "New particles could be moved across a bounding surface before collision detection."
+  note: >-
+    The steady emitter advanced a newborn particle along its initial velocity
+    before the first collision check, then integrated the entire step again.
+    Each particle now starts at the sampled point and integrates from its
+    birth time through the remaining substeps, including every physics
+    model. Evidence: birth-and-burst-lifecycle and particles_test.cpp.
+
+- id: PARTICLE-BURST-INACTIVE
+  nodes: [ParticleSystem, ExplosionEmitter]
+  component: ParticleSystems
+  clause: "40.4.3, 40.4.5"
+  severity: minor
+  status: fixed
+  fields: [ParticleSystem.isActive, ParticleSystem.createParticles, ParticleSystem.enabled]
+  summary: "An exhausted one-shot explosion stayed active until the node was disabled."
+  note: >-
+    The simulator reports cessation after the explosion has fired and its last
+    particle has died. Suspending creation keeps the enabled system active.
+    Disabling and re-enabling restores the initial explosion. Evidence:
+    birth-and-burst-lifecycle and particles_test.cpp.
+
+- id: PARTICLE-MODEL-READINGS
+  nodes: [ParticleSystem, ExplosionEmitter, WindPhysicsModel]
+  component: ParticleSystems
+  clause: "40.2.5, 40.4.3, 40.4.10"
+  severity: low
+  status: closed
+  kind: interpretation
+  fields: [ParticleSystem.enabled, ParticleSystem.maxParticles, WindPhysicsModel.speed]
+  summary: "The Particles model reads the initial explosion frame and wind pressure as testable under stated assumptions."
+  note: >-
+    The first captured frame after enabling an ExplosionEmitter holds the
+    initial cohort at local time zero. For constant wind without gusts or
+    turbulence, the model reads log as base ten and converts pressure times
+    surface area to acceleration through particle mass, capped at wind speed.
+
+
 - id: VOL-1
   interfaces: [X3DVolumeDataNode, X3DVolumeRenderStyleNode, X3DComposableVolumeRenderStyleNode]
   nodes: [VolumeData, IsoSurfaceVolumeData, SegmentedVolumeData, BlendedVolumeStyle, BoundaryEnhancementVolumeStyle, CartoonVolumeStyle, ComposedVolumeStyle, EdgeEnhancementVolumeStyle, OpacityMapVolumeStyle, ProjectionVolumeStyle, SilhouetteEnhancementVolumeStyle, ShadedVolumeStyle, ToneMappedVolumeStyle]

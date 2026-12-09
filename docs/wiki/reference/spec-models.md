@@ -58,6 +58,7 @@ per-corner values a host receives for one geometry node.
 | `tests/spec_models/navigation.py` | Navigation nodes that respond to the viewer, clause 23 |
 | `tests/spec_models/core.py` | Core metadata nodes, clause 7 |
 | `tests/spec_models/geospatial.py` | The GeoPositionInterpolator model and the coordinate conversions of clause 25 |
+| `tests/spec_models/particles.py` | Particle emission, lifecycle, physics and color ramp models, clause 40 |
 | `tests/spec_models/curved_shading.py` | SpherePixels, CylinderPixels, ConePixels, and CreasePixels |
 | `tests/spec_models/physics.py` | Clause 37 models: RigidBody motion and automatic sleeping, the six joints and hinge stops, and collision reporting |
 | `tests/spec_models/layout.py` | The LayoutRectangles pixel model, clause 36 |
@@ -156,6 +157,12 @@ component of a vector) that replaces it. Times compare within 8 ulp, or the
 larger bound (ProximitySensor's interpolated enter and exit times). Strings
 compare exactly. Rotations compare as rotation matrices, since axis-angle is
 not unique.
+
+Behaviour models can request render-feed and mesh snapshots at selected
+ticks. Each frame predicate names the placement and the rule that decides an
+observed property. A predicate can leave the observation open, for example
+when a steady particle emitter has no samples and its clause gives no
+minimum birth rate.
 
 ## What a run reports
 
@@ -555,6 +562,7 @@ under their limits through the interval (§37.4.10–§37.4.11).
 | `event_utilities.py` | BooleanFilter, BooleanToggle, BooleanTrigger, IntegerTrigger, TimeTrigger, BooleanSequencer, IntegerSequencer | §30.2.4, §30.3.1, §30.4 |
 | `time.py` | TimeSensor | §8.2.4, §8.4.1 |
 | `text.py` | Text and FontStyle. A second Text supplies natural line dimensions. The model checks lengths, spacing, axis directions, justified bounds, and initial and redraw events after a string write and FontStyle replacement. | §15.2.2.3, §15.4.1, §15.4.2 |
+| `particles.py` | Particles. Checks enable and restart, lifetimes, creation pauses, origin and direction of sampled births, force, wind, bounds and HSV ramps through captured frames. | §40.2.3 to §40.2.5, §40.3.1, §40.4.1 to §40.4.10 |
 | `timepause.py` | TimeSensorPause: a TimeSensor, looping or not, paused and resumed by `set_pauseTime` and `set_resumeTime` to times now, ahead or past | §8.2.4.2, §8.2.4.4, §8.4.1 |
 | `picking.py` | LinePickSensor (GEOMETRY): one segment in a moved, turned and scaled Transform, three Box targets, sortOrder CLOSEST, ALL and ALL_SORTED, targets and segment moved at run time | §38.2.2, §38.2.3, §38.3.2, §38.4.1 |
 | `picking.py` | PointPickSensor, PrimitivePickSensor (Box, Sphere, Cylinder, Cone) and VolumePickSensor (convex Box or octahedron), in a moved, turned and scaled Transform, with PickableGroup (`pickable`, `objectType`, `matchCriterion`), `enabled` and moved targets | §38.2.2, §38.2.3, §38.3.1, §38.3.2, §38.4.2 to §38.4.5 |
@@ -595,6 +603,7 @@ under their limits through the interval (§37.4.10–§37.4.11).
 | Spline interpolators | `closed` | A closed spline wraps the lengths of the key intervals round its ends, not the key values |
 | Spline interpolators | `clamp-low`, `clamp-high` | A fraction outside the keys gives the nearest end value, as §19.2.2 states for linear interpolators |
 | Text | `max-extent` | After per-line length, a single factor fits the longest string along the major axis and compresses all strings proportionally (finding `TEXT-MAX-EXTENT-SCALE`) |
+| Particles | `burst-clock`, `wind-pressure` | The first frame after enabling shows the initial burst. Constant wind acceleration uses base-ten pressure times surface area divided by mass and caps at wind speed (finding `PARTICLE-MODEL-READINGS`). |
 | EaseInEaseOut | `domain` | The eased fraction of a key interval is mapped back onto that interval (finding `INTERP-EASE-DOMAIN`) |
 | Sequencers | `past-last-repeated` | A fraction past a repeated last key selects the last key value (finding `SEQ-PAST-REPEATED-LAST-KEY`) |
 | Sequencers | `last-repeated` | A fraction equal to a repeated last key selects the first or the last value given for it |
@@ -715,6 +724,7 @@ under their limits through the interval (§37.4.10–§37.4.11).
 | Linear and spline interpolators | Key and key value counts that do not correspond; a fraction in the same tick as a new key list |
 | OrientationInterpolator | Key orientations within 0.2 rad of a half turn apart, which have no shortest path |
 | Text | Natural glyph metrics, the vertical origin offset for horizontal minor FIRST, script- or language-specific shaping, and whether non-default lengths or maxExtent produce bounds events |
+| Particles | The specific random samples, steady emission counts and timing, the exact expiry frame, and activity transition timing when a steady emitter is switched off. Sample predicates open when no particle is observable. |
 | ColorInterpolator | Key colours with hues more than 0.4 of the circle apart |
 | NormalInterpolator | Key normals more than about 143 degrees apart |
 | EaseInEaseOut | Fractions outside the key range; fewer than two keys |

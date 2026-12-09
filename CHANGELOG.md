@@ -20,6 +20,10 @@ versioning is [SemVer](https://semver.org) with the 0.x caveats in
 - **HAnim spec models.** Check the composition of humanoid and joint
   transforms, weighted segment deformation, and motion frame selection,
   channel mapping, and elapsed time.
+- **ParticleSystems spec model.** Checks lifecycle, emitter sample support,
+  physics and age-keyed color ramps. Newborn particles now integrate from
+  their birth position through the remaining step, including collisions.
+  An explosion reports that it has stopped after its last particle expires.
 
 - **Layered transparency pixel model.** `LayeredTransparency` checks
   `Appearance.alphaMode`, MASK coverage at `alphaCutoff`, and the alpha

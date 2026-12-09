@@ -184,6 +184,7 @@ private:
     SFVec3f position{0, 0, 0};
     SFVec3f velocity{0, 0, 0};
     float age = 0.0f;
+    float birthDelay = 0.0f; // time from the start of this step to birth
     float lifetime = 0.0f;
     float mass = 0.0f;
     float surfaceArea = 0.0f;
@@ -380,7 +381,7 @@ private:
   }
 
   void spawn(const x3d::nodes::ParticleSystem &ps, const x3d::nodes::X3DParticleEmitterNode &e,
-             State &s, float preAge) const {
+             State &s, float birthDelay) const {
     Particle p;
     const Sample at = sampleEmitter(e, s.rng);
     const float variation = e.getVariation();
@@ -390,8 +391,8 @@ private:
     p.surfaceArea = std::max(0.0f, varied(s.rng, e.getSurfaceArea(), variation));
     p.lifetime = std::max(0.0f, varied(s.rng, ps.getParticleLifetime(), ps.getLifetimeVariation()));
     p.size = ps.getParticleSize();
-    p.age = preAge;
-    p.position = vec3::add(at.position, vec3::scale(p.velocity, preAge));
+    p.birthDelay = birthDelay;
+    p.position = at.position;
     s.particles.push_back(p);
   }
 
@@ -454,8 +455,11 @@ private:
       if (auto *f = dynamic_cast<const x3d::nodes::ForcePhysicsModel *>(model.get()); f && f->getEnabled())
         force = vec3::add(force, f->getForce());
     for (Particle &p : s.particles) {
+      const float elapsed = h - std::min(h, p.birthDelay);
+      p.birthDelay = std::max(0.0f, p.birthDelay - h);
+      if (elapsed <= 0.0f) continue;
       if (p.mass > 0.0f) {
-        p.velocity = vec3::add(p.velocity, vec3::scale(force, h / p.mass));
+        p.velocity = vec3::add(p.velocity, vec3::scale(force, elapsed / p.mass));
         for (const Wind &wind : winds) {
           if (wind.pressure <= 0.0f || p.surfaceArea <= 0.0f) continue;
           const SFVec3f dir = vec3::normalizeOrZero(
@@ -464,7 +468,7 @@ private:
           if (along < wind.speed) {
             // The wind cannot push a particle past its own speed in one step;
             // the bound also keeps an enormous pressure finite.
-            const float dv = std::min(wind.pressure * p.surfaceArea * h / p.mass, 2.0f * wind.speed);
+            const float dv = std::min(wind.pressure * p.surfaceArea * elapsed / p.mass, 2.0f * wind.speed);
             p.velocity = vec3::add(p.velocity, vec3::scale(dir, dv));
             const float over = vec3::dot(p.velocity, wind.direction) - wind.speed;
             if (over > 0.0f) p.velocity = vec3::sub(p.velocity, vec3::scale(wind.direction, over));
@@ -472,10 +476,10 @@ private:
         }
       }
       const SFVec3f start = p.position;
-      p.position = vec3::add(p.position, vec3::scale(p.velocity, h));
+      p.position = vec3::add(p.position, vec3::scale(p.velocity, elapsed));
       for (const auto *b : bounds) bounce(*b, p, start);
       if (volume) bounce(*volume, p, start);
-      p.age += h;
+      p.age += elapsed;
     }
   }
 
@@ -483,27 +487,30 @@ private:
     projection_ = &ctx.geoProjection();
     auto *emitter = dynamic_cast<const x3d::nodes::X3DParticleEmitterNode *>(ps.getEmitter().get());
     const bool enabled = ps.getEnabled();
+    const auto setActive = [&](bool active) {
+      if (ps.getIsActive() != active) ctx.postOutputEvent(&ps, "isActive", std::any(SFBool{active}));
+    };
     // enabled FALSE removes every particle; TRUE restarts from local time zero.
     if (!enabled) {
       s.particles.clear();
       s.last = std::numeric_limits<double>::quiet_NaN();
       s.carry = 0.0;
       s.exploded = false;
-    }
-    const bool active = enabled && emitter != nullptr;
-    if (ps.getIsActive() != active) ctx.postOutputEvent(&ps, "isActive", std::any(SFBool{active}));
-    if (!enabled) {
+      setActive(false);
       rebuildFrame(ps, s);
       return;
     }
     const double dt = std::isnan(s.last) ? 0.0 : std::max(0.0, now - s.last);
     s.last = now;
 
+    const bool explosion = dynamic_cast<const x3d::nodes::ExplosionEmitter *>(emitter) != nullptr;
+    const bool hadExploded = s.exploded;
+
     // Generation.
     const auto maxParticles =
         static_cast<std::size_t>(std::clamp(ps.getMaxParticles(), 0, kMaxParticlesPerSystem));
     if (emitter && ps.getCreateParticles() && emitter->getOn()) {
-      if (dynamic_cast<const x3d::nodes::ExplosionEmitter *>(emitter)) {
+      if (explosion) {
         if (!s.exploded) {
           while (s.particles.size() < maxParticles) spawn(ps, *emitter, s, 0.0f);
           s.exploded = true;
@@ -513,8 +520,8 @@ private:
         auto count = static_cast<std::size_t>(s.carry);
         s.carry -= double(count);
         count = std::min(count, maxParticles - std::min(maxParticles, s.particles.size()));
-        // Births spread over the step; each new particle has already
-        // travelled for its share of it.
+        // Births are spread over the step. Each new particle starts at the
+        // emitter and only integrates the part of the step after its birth.
         for (std::size_t k = 0; k < count; ++k)
           spawn(ps, *emitter, s, static_cast<float>(dt * double(k + 1) / double(count + 1)));
       }
@@ -557,6 +564,10 @@ private:
                        [](const Particle &a, const Particle &b) { return a.age < b.age; });
       s.particles.resize(maxParticles);
     }
+    // A one-shot emitter stops once its cohort has expired. Suspending
+    // creation explicitly keeps an enabled particle system active.
+    const bool exhausted = explosion && hadExploded && s.particles.empty() && ps.getCreateParticles();
+    setActive(emitter && !exhausted);
     rebuildFrame(ps, s);
   }
 
