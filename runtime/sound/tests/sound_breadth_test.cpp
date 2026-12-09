@@ -708,7 +708,14 @@ TEST_CASE("DynamicsCompressor publishes the applied reduction after a stereo ren
   CHECK(out[0] == 0);
   CHECK(out[1] == doctest::Approx(std::pow(10.0, -6.0 / 20.0)));
   rig.ctx.tick(1);
-  CHECK(compressor->getReduction() == doctest::Approx(-6));
+  CHECK(compressor->getReduction() == doctest::Approx(6));
+  auto right = std::dynamic_pointer_cast<BufferAudioSource>(merger->getChildren()[1]);
+  rig.ctx.postEvent(right.get(), "gain", SFFloat{0.0f});
+  rig.ctx.tick(1.25);
+  CHECK(rig.stereo(1) == MFFloat{0, 0});
+  rig.ctx.tick(1.5);
+  CHECK(compressor->getReduction() == 0);
+  rig.ctx.postEvent(right.get(), "gain", SFFloat{1.0f});
   rig.ctx.postEvent(compressor.get(), "enabled", false);
   rig.ctx.tick(2);
   CHECK(rig.stereo(1) == MFFloat{0, 1});

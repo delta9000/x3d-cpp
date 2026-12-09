@@ -66,7 +66,7 @@ snapshot reads on each built-in backend instance.
 | `Gain` | Multiplies the input by `gain`. |
 | `BiquadFilter` | Applies low-pass, high-pass, band-pass, notch, or all-pass filtering. Lowshelf, highshelf, and peaking use a flat response: X3D has no dB gain field, and Web Audio's default 0 dB gain is flat too. Non-finite `frequency`, `detune` or `qualityFactor` pass the input through; a non-finite output sample renders as 0 and restarts the filter state. |
 | `Delay` | Delays each channel by `delayTime` clamped to `[0, maxDelayTime]`, then applies `gain`. As in Web Audio, `maxDelayTime` is capped at 180 s. |
-| `DynamicsCompressor` | Applies soft-knee compression using `threshold`, `knee`, `ratio`, `attack`, `release`, and `gain`. The next tick publishes the last rendered gain reduction in dB. |
+| `DynamicsCompressor` | Applies soft-knee compression using `threshold`, `knee`, `ratio`, `attack`, `release`, and `gain`. The knee starts at threshold. Attack and release set the time per 10 dB of gain change. The next tick publishes the nonnegative attenuation in dB, or zero after a silent block. |
 | `WaveShaper` | Looks up each sample in `curve` by linear interpolation and applies `gain`. An empty curve passes through. `2X` and `4X` shape at that multiple of the render rate (see [Oversampling](#oversampling)). |
 | `Analyser` | Passes PCM through unchanged. The processing `gain` scales the analysis samples, and the timing fields control when measurements update. |
 | `Convolver` | Applies `buffer` as one mono impulse response at the render sample rate to each input channel and applies `gain`. The node has no field for the channel count of `buffer`, so it is read as one channel. |

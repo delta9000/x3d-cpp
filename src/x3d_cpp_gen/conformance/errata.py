@@ -25,6 +25,24 @@ from typing import Any, Dict, List
 ERRATA: List[Dict[str, Any]] = [
     *(
         {
+            "version": "4.0",
+            "nodes": ["DynamicsCompressor"],
+            "field": "reduction",
+            "type": "SFFloat",
+            "attr": attribute,
+            "from": old,
+            "to": new,
+            "reason": "Part 1 reports gain reduction as a nonnegative attenuation amount.",
+            "corrected_in": "unresolved (vendored UOM)",
+            "evidence": (
+                "ISO/IEC 19775-1:2023 §16.4.11 specifies [0,∞) for reduction. "
+                "The X3D 4.0 UOM instead specifies maxInclusive=0."
+            ),
+        }
+        for attribute, old, new in (("minInclusive", None, "0"), ("maxInclusive", "0", None))
+    ),
+    *(
+        {
             "version": version,
             "nodes": ["Appearance"],
             "field": "backMaterial",

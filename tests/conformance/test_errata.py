@@ -13,6 +13,13 @@ from x3d_cpp_gen.conformance.version_resolve import load_manifest
 _MANIFEST_DIR = Path("src/x3d_cpp_gen/conformance/manifests")
 
 
+def test_4_0_compressor_reduction_is_a_nonnegative_amount():
+    fields = load_manifest("4.0").nodes["DynamicsCompressor"]["fields"]
+    assert (fields["reduction"]["minInclusive"], fields["reduction"]["maxInclusive"]) == ("0", None)
+    raw = json.loads((_MANIFEST_DIR / "x3d-4.0.json").read_text())
+    assert raw["nodes"]["DynamicsCompressor"]["fields"]["reduction"]["maxInclusive"] == "0"
+
+
 def test_3_0_viewpoint_orientation_corrected_to_inputoutput():
     m = load_manifest("3.0")
     assert m.nodes["Viewpoint"]["fields"]["orientation"]["accessType"] == "inputOutput"
