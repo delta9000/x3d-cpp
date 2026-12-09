@@ -61,10 +61,12 @@ for.
 
 ## World requests
 
-`loadURL` and `replaceWorld` never change the world in the middle of an event
-cascade. The call is queued and the host receives it after the tick, in call
-order (`ScriptOptions::browserHandler`, C ABI `browser_handler`). Without a
-handler both calls throw.
+`loadURL` resolves local `#Viewpoint` candidates in the script's document.
+A match queues a Viewpoint bind with the URL jump rules. When the URL list
+reaches an external candidate, the SDK hands the request to the host after
+the tick. `replaceWorld` also goes to the host after the tick. Both
+host-handled operations require a handler (`ScriptOptions::browserHandler`,
+C ABI `browser_handler`).
 
 | Call | The host receives |
 |---|---|

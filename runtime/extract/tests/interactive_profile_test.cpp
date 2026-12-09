@@ -517,4 +517,62 @@ TEST_CASE("Interactive: Anchor binds in-scene viewpoints and hands other urls to
   CHECK(opened == std::vector<std::string>{"next.x3d", "target=_blank"});
 }
 
+TEST_CASE("Interactive: Anchor overrides jump without writing the authored Viewpoint") {
+  Host host(R"(<NavigationInfo type='"NONE"' transitionType='"LINEAR"' transitionTime='5'/>
+<Viewpoint DEF='Near' position='0 0 10'/>
+<Viewpoint DEF='Far' position='0 0 50' jump='false'/>
+<ProximitySensor DEF='Start' center='0 0 10' size='4 4 4'/>
+<ProximitySensor DEF='Between' center='0 0 30' size='4 4 4'/>
+<ProximitySensor DEF='End' center='0 0 50' size='4 4 4'/>
+<Collision DEF='Wall'><Transform translation='0 0 30'><Shape><Box/></Shape></Transform></Collision>
+<Anchor url='"#Missing" "#Far"'><Shape><Box/></Shape></Anchor>)");
+  REQUIRE(host.get<SFBool>("Start", "isActive"));
+  host.click({0, 0, 10});
+  CHECK(host.get<SFBool>("Far", "isBound"));
+  CHECK_FALSE(host.get<SFBool>("Far", "jump"));
+  CHECK(near(host.eye(), {0, 0, 50}));
+  const auto time = host.get<SFTime>("Far", "bindTime");
+  CHECK_FALSE(host.get<SFBool>("Start", "isActive"));
+  CHECK(host.get<SFTime>("Start", "exitTime") == doctest::Approx(time));
+  CHECK(host.get<SFBool>("End", "isActive"));
+  CHECK(host.get<SFTime>("End", "enterTime") == doctest::Approx(time));
+  CHECK(host.count("Between.isActive") == 0);
+  CHECK(host.count("Wall.collideTime") == 0);
+}
+
+TEST_CASE("Interactive: Anchor uses the configured LINEAR transition with ANY") {
+  Host host(R"(<NavigationInfo type='"EXAMINE" "ANY"' transitionType='"LINEAR"' transitionTime='1'/>
+<Viewpoint position='0 0 10'/>
+<Viewpoint DEF='Far' position='0 0 50' jump='false'/>
+<Anchor url='"#Far"'><Shape><Box/></Shape></Anchor>)");
+  host.click({0, 0, 10});
+  CHECK(host.get<SFBool>("Far", "isBound"));
+  CHECK(near(host.eye(), {0, 0, 10}));
+  host.tick(0.5);
+  CHECK(near(host.eye(), {0, 0, 30}));
+  host.tick(0.5);
+  CHECK(near(host.eye(), {0, 0, 50}));
+  CHECK_FALSE(host.get<SFBool>("Far", "jump"));
+}
+
+TEST_CASE("Interactive: an Inline Anchor uses its own document's Viewpoint names") {
+  SessionOptions options;
+  options.inlineResolver = [](const MFString &, const std::string &) {
+    auto child = x3d::codec::parseDocument(R"(<X3D profile='Full' version='4.0'><Scene>
+      <Viewpoint DEF='Shared' position='0 0 40' jump='false'/>
+      <Anchor url='"#Outside" "#Shared"'><Shape><Box/></Shape></Anchor>
+    </Scene></X3D>)");
+    return std::make_shared<Scene>(std::move(child.scene));
+  };
+  Host host(R"(<NavigationInfo type='"NONE"'/>
+<Viewpoint DEF='Shared' position='0 0 10'/>
+<Viewpoint DEF='Outside' position='0 0 90'/>
+<Inline url='"nested.x3d"'/>)", std::move(options));
+  REQUIRE(near(host.eye(), {0, 0, 10}));
+  host.click({0, 0, 10});
+  CHECK(near(host.eye(), {0, 0, 40}));
+  CHECK_FALSE(host.get<SFBool>("Shared", "isBound"));
+  CHECK_FALSE(host.get<SFBool>("Outside", "isBound"));
+}
+
 } // TEST_SUITE

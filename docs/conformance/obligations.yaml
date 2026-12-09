@@ -3907,19 +3907,21 @@
 - id: core-review-bind-first-at-load
   source: 7.2.2/prose/8
   surface: runtime
-  status: partial
+  status: verified
   summary: The first encountered Viewpoint can be the primary node of a local prototype instance.
   evidence:
     - "native:first proto viewpoint binds test"
     - "native:binding system: defaults bind per category and set_bind switches Viewpoints"
-  remaining: Exercise first bind isBound for every category, including an instance before nodes that will be excluded.
+    - "native:Session viewpoint bind: eager Inline bindables are excluded from startup stacks"
 
 - id: core-review-bind-excluded-sources
   source: 7.2.2/prose/8
   surface: runtime
-  status: gap
+  status: verified
   summary: Nodes from loaded Inlines and browser-created documents are excluded from initial binding.
-  remaining: Compare initial binding against an earlier Inline node and against both string and URL browser insertion.
+  evidence:
+    - "native:Session viewpoint bind: eager Inline bindables are excluded from startup stacks"
+    - "native:browser services: inserted bindables do not become startup defaults"
 
 - id: core-review-bind-push-and-pop
   source: 7.2.2/prose/10
@@ -6250,10 +6252,12 @@
 - id: networking-anchor-view-transition
   source: 9.4.1@79d554aea8c4
   surface: runtime
-  status: partial
+  status: verified
   summary: "Anchor-triggered binds use the same Viewpoint transition as other binding events."
-  evidence: ["scene:Networking/anchor:Doorway.isBound"]
-  remaining: "Check transition transforms and timing end to end for Anchor-triggered binds."
+  evidence:
+    - "scene:Networking/anchor:Doorway.isBound"
+    - "native:Interactive: Anchor overrides jump without writing the authored Viewpoint"
+    - "native:Interactive: Anchor uses the configured LINEAR transition with ANY"
 
 - id: networking-anchor-bounds
   source: 9.4.1@9fa9a67392bf
@@ -15897,8 +15901,13 @@
   surface: host
   status: partial
   summary: "Initial selection binds the first or URL-named viewpoint. TRUE pushes or replaces the top, FALSE removes, and deletion acts as unbind. Top replacements publish old and new isBound at the same timestamp."
-  evidence: ["native:Interactive: Viewpoint bind stack, orientation and bind outputs", "native:viewpoint bind: delete detach"]
-  remaining: "Verify all stack transitions across Inline and prototype contexts, including deletions in a cascade."
+  evidence:
+    - "native:Interactive: Viewpoint bind stack, orientation and bind outputs"
+    - "native:viewpoint bind: delete detach"
+    - "native:Session viewpoint bind: eager Inline bindables are excluded from startup stacks"
+  remaining: "Verify URL-named initial selection and stack transitions caused by deletion during an event cascade."
+  sdk:
+    disposition: sdk
 
 - id: navigation-prose-jump-events
   source: 23.3.1/prose/9
@@ -15906,8 +15915,13 @@
   surface: host
   status: partial
   summary: "A discontinuous jump skips collision and sends proximity exit and enter at the bind timestamp for the old and new volumes. jump FALSE preserves the viewer pose."
-  evidence: ["model:ViewpointTransition.jump-enter", "model:ViewpointTransition.no-jump"]
+  evidence:
+    - "model:ViewpointTransition.jump-enter"
+    - "model:ViewpointTransition.no-jump"
+    - "native:Interactive: Anchor overrides jump without writing the authored Viewpoint"
   remaining: "Exercise simultaneous routes, multiple sensors and deletion while a jump is pending."
+  sdk:
+    disposition: sdk
 
 - id: navigation-prose-offset-storage
   source: 23.3.1/prose/12
@@ -15925,7 +15939,20 @@
   status: partial
   summary: "A URL fragment selects the named viewpoint on load, with first viewpoint fallback for a missing name. Local Anchor or loadURL binding treats jump as TRUE. Restrictions on navigation modes suppress intervening collision and other events during such jumps."
   evidence: ["native:Interactive: Anchor binds in-scene viewpoints and hands other urls to the host"]
-  remaining: "Exercise a missing fragment, delayed external view and event suppression throughout the transition."
+  remaining: "Select a named initial Viewpoint from a world URL and verify fallback for a missing name through the SDK loading boundary."
+  sdk:
+    disposition: sdk
+
+- id: navigation-prose-viewpoint-url-local
+  source: 23.3.1/prose/31
+  split_from: navigation-prose-viewpoint-url
+  surface: runtime
+  status: verified
+  summary: A fragment-only Anchor or Browser.loadURL binds in its document scope with the URL jump rules. An unresolved fragment advances to the next candidate.
+  evidence:
+    - "native:Interactive: Anchor overrides jump without writing the authored Viewpoint"
+    - "native:Interactive: an Inline Anchor uses its own document's Viewpoint names"
+    - "native:browser services: loadURL binds a local Viewpoint without a host request"
 
 - id: navigation-prose-viewpoint-list
   source: 23.2.5/prose/2

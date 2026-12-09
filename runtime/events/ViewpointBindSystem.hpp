@@ -103,7 +103,9 @@ private:
 
   void onBind(X3DExecutionContext &ctx, X3DNode *vp, BindTransition kind) {
     if (!vp) return;
-    const bool jump = geombounds::getField<bool>(*vp, "jump", true);
+    const bool urlJump = kind == BindTransition::UrlJump;
+    const bool jump = urlJump || kind == BindTransition::UrlPush ||
+                      geombounds::getField<bool>(*vp, "jump", true);
     // §23.4.7: an enclosing ViewpointGroup's retainUserOffsets applies to
     // every viewpoint in it, as the viewpoint's own field does.
     bool retain = geombounds::getField<bool>(*vp, "retainUserOffsets", false);
@@ -130,12 +132,13 @@ private:
     SFNode niField = geombounds::getField<SFNode>(*vp, "navigationInfo", nullptr);
     X3DNode *nav = niField ? niField.get() : ctx.boundNavigationInfo();
     const double dur = nav ? geombounds::getField<double>(*nav, "transitionTime", 1.0) : 0.0;
-    if (haveCam_ && dur > 0.0 && !isTeleport(nav) && camsDiffer(lastCam_, targetCam)) {
+    if (haveCam_ && dur > 0.0 && !urlJump && !isTeleport(nav) && camsDiffer(lastCam_, targetCam)) {
       anim_ = Anim{true, vp, nav, lastCam_, targetCam, ctx.now(), dur};
       driveCameraTo(ctx, vp, lastCam_); // start the animation at the old camera
-    } else if (haveCam_ && nav && camsDiffer(lastCam_, targetCam)) {
+    } else if (haveCam_ && camsDiffer(lastCam_, targetCam)) {
+      ctx.markViewpointJump();
       // §23.4.4: instantaneous transitions also signal completion.
-      ctx.postEvent(nav, "transitionComplete", std::any(SFBool{true}));
+      if (nav) ctx.postEvent(nav, "transitionComplete", std::any(SFBool{true}));
     }
   }
 

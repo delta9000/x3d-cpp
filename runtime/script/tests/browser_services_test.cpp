@@ -108,6 +108,49 @@ core::SFVec3f translation(RuntimeSession &session, const std::string &def = "T")
 
 } // namespace
 
+TEST_CASE("browser services: loadURL binds a local Viewpoint without a host request") {
+  for (const auto &engine : engines()) {
+    CAPTURE(engine.name);
+    auto s = start(engine, probe(
+        "function initialize() { Browser.loadURL(['#Missing', '#Target']); }",
+        "<NavigationInfo type='\"NONE\"'/><Viewpoint position='0 0 10'/>"
+        "<Viewpoint DEF='Target' position='0 0 40' jump='false'/>", false));
+    s->tick(0.5);
+    const auto target = s->scene().resolve("Target");
+    REQUIRE(target);
+    CHECK(s->context().boundViewpoint() == target.get());
+    CHECK(s->context().cameraWorldPosition().z == doctest::Approx(40));
+    CHECK_FALSE(geombounds::getField<bool>(*target, "jump", true));
+  }
+}
+
+TEST_CASE("browser services: inserted bindables do not become startup defaults") {
+  for (const auto &engine : engines()) {
+    CAPTURE(engine.name);
+    Host host;
+    host.files["http://example.test/views.x3d"] = scene("<Viewpoint position='0 0 30'/>");
+    auto s = start(engine, probe(
+        "function initialize() {"
+        R"( var made = Browser.createX3DFromString('<Viewpoint position="0 0 20"/>');)"
+        " Browser.currentScene.addRootNode(made.rootNodes[0]);"
+        " Browser.createX3DFromURL('views.x3d', Browser.currentScene.getNamedNode('G'), 'children');"
+        "}", "<Group DEF='G'/>"), &host);
+    s->tick(0);
+    s->tick(1);
+    const auto group = s->scene().resolve("G");
+    REQUIRE(group);
+    auto inserted = geombounds::getField<MFNode>(*group, "children", {});
+    REQUIRE(inserted.size() == 1);
+    CHECK(inserted.front()->nodeTypeName() == "Viewpoint");
+    CHECK(std::count_if(s->scene().rootNodes.begin(), s->scene().rootNodes.end(),
+                       [](const auto &node) { return node->nodeTypeName() == "Viewpoint"; }) == 1);
+    CHECK(s->context().boundViewpoint() == nullptr);
+    s->context().postEvent(inserted.front().get(), "set_bind", SFBool{true});
+    s->tick(2);
+    CHECK(s->context().boundViewpoint() == inserted.front().get());
+  }
+}
+
 TEST_CASE("browser services: name, version, worldURL and currentSpeed") {
   for (const auto &engine : engines()) {
     CAPTURE(engine.name);

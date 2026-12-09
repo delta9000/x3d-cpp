@@ -298,6 +298,18 @@ void request(SaiContext &sai, BrowserRequest r, const char *op) {
 }
 
 std::any loadUrl(SaiContext &sai, std::vector<std::any> &args) {
+  const auto &urls = arg<MFString>(args, 0);
+  bool triedFragment = false;
+  for (const std::string &url : urls) {
+    if (url.empty()) continue;
+    if (url.size() < 2 || url.front() != '#') {
+      triedFragment = false; // The remaining candidates require a host.
+      break;
+    }
+    if (sai.context().bindViewpointFragment(&sai.script(), url)) return {};
+    triedFragment = true;
+  }
+  if (triedFragment) return {};
   BrowserRequest r;
   r.kind = BrowserRequest::Kind::LoadUrl;
   r.url = std::move(arg<MFString>(args, 0));

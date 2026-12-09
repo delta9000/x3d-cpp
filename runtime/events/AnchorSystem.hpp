@@ -17,13 +17,9 @@
 #include "X3DSystem.hpp"
 
 #include "x3d/nodes/Anchor.hpp"
-#include "x3d/nodes/X3DInterfaceRegistry.hpp"
-
-#include <any>
 #include <cstddef>
 #include <functional>
 #include <string>
-#include <unordered_map>
 #include <utility>
 #include <vector>
 #include "CoreTypes.hpp"
@@ -83,21 +79,14 @@ public:
     return resourceDiagnostics_;
   }
 
-  // Inventory: Anchors present (else the per-click pick is skipped) and the
-  // scene's viewpoints by DEF name, for "#Name" urls.
+  // Skip the per-click pick in scenes without Anchors.
   void attach(X3DNode *node, X3DExecutionContext & /*ctx*/) override {
     if (dynamic_cast<x3d::nodes::Anchor *>(node)) ++anchors_;
-    if (x3d::nodes::X3DInterfaceRegistry::nodeImplements(
-            node, x3d::nodes::InterfaceId::X3DViewpointNode) &&
-        !node->getDEF().empty())
-      viewpointsByDef_.emplace(node->getDEF(), node);
   }
 
   void detach(X3DNode *node, X3DExecutionContext &) override {
     if (dynamic_cast<x3d::nodes::Anchor *>(node) && anchors_) --anchors_;
     if (pressed_ == node) pressed_ = nullptr;
-    for (auto it = viewpointsByDef_.begin(); it != viewpointsByDef_.end();)
-      if (it->second == node) it = viewpointsByDef_.erase(it); else ++it;
   }
 
   void update(double /*now*/, X3DExecutionContext &ctx) override {
@@ -130,15 +119,11 @@ private:
     const MFString &urls = a->getUrl();
     for (const std::string &url : urls) {
       if (url.size() > 1 && url[0] == '#') {
-        auto it = viewpointsByDef_.find(url.substr(1));
-        if (it == viewpointsByDef_.end()) {
-          resourceDiagnostics_.push_back(
-              {extract::ResourceDiagnostic::Reason::Unresolved, baseUrl, url,
-               "Anchor", node->getDEF(), "url"});
-          continue;
-        }
-        ctx.postEvent(it->second, "set_bind", std::any(SFBool{true}));
-        return;
+        if (ctx.bindViewpointFragment(node, url)) return;
+        resourceDiagnostics_.push_back(
+            {extract::ResourceDiagnostic::Reason::Unresolved, baseUrl, url,
+             "Anchor", node->getDEF(), "url"});
+        continue;
       }
       if (url.empty()) continue;
       if (handler_) {
@@ -159,7 +144,6 @@ private:
   AnchorActivationHandler handler_;
   std::function<std::string(const X3DNode &)> baseUrlResolver_;
   std::vector<extract::ResourceDiagnostic> resourceDiagnostics_;
-  std::unordered_map<std::string, X3DNode *> viewpointsByDef_;
   std::size_t anchors_ = 0;
   X3DNode *pressed_ = nullptr;
   bool wasDown_ = false;

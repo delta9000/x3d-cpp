@@ -84,7 +84,7 @@ services:
     clause: ISO/IEC 19775-2:2015, 6.3.14 loadURL
     public_symbol: x3d::runtime::BrowserRequest
     support: full
-    tests: [x3d_browser_services, "C API: Browser.loadURL and replaceWorld reach the browser handler"]
+    tests: [x3d_browser_services, "browser services: loadURL binds a local Viewpoint without a host request", "C API: Browser.loadURL and replaceWorld reach the browser handler"]
     preserves: [INV-EVT-1, INV-PORT-1]
   - <<: *async
     id: SVC-BROWSER-REPLACE-WORLD

@@ -544,6 +544,11 @@ public:
   // side-channel — kind of the latest viewpoint bind transition.
   BindTransition lastViewpointBindTransition() const { return lastVpTransition_; }
   void setLastViewpointBindTransition(BindTransition k) { lastVpTransition_ = k; }
+  bool bindViewpointFragment(const X3DNode *source, const std::string &fragment);
+  void markViewpointJump() { viewpointJumpTick_ = tickGeneration_; }
+  bool viewpointJumped(const X3DNode *layer) const {
+    return layer == activeLayer() && viewpointJumpTick_ == tickGeneration_;
+  }
   // Consumer → runtime pointer input (input seam, spec §4.1/§6).
   // Call these between ticks to feed the current pointer state; each
   // bumps PointerState::revision so PointingSensorSystem can skip ticks
@@ -1059,6 +1064,7 @@ private:
   BindTransition lastVpTransition_ = BindTransition::None; //
   double now_ = 0.0;
   std::uint64_t tickGeneration_ = 0; // monotonic advance count; see tickGeneration()
+  std::optional<std::uint64_t> viewpointJumpTick_;
   // The last two generations whose tick ended with changes; see
   // droppedDirtyGeneration().
   std::uint64_t lastDirtyGeneration_ = 0;

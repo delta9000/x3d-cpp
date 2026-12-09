@@ -76,3 +76,50 @@ TEST_CASE("Session viewpoint bind: a LINEAR transition moves in proportion from 
     CHECK(near(moves[static_cast<std::size_t>(i)].second, {2.0f * static_cast<float>(i + 1), 0, 10}));
   }
 }
+
+TEST_CASE("Session viewpoint bind: eager Inline bindables are excluded from startup stacks") {
+  x3d::runtime::InlineResolver resolver = [](const x3d::core::MFString &, const std::string &) {
+    auto child = sdk::parseDocument(R"(<X3D profile='Full' version='4.0'><Scene>
+      <Viewpoint DEF='InlineView' position='0 0 80'/>
+      <NavigationInfo DEF='InlineNav' type='"NONE"'/>
+      <Fog/><Background/>
+      <EXPORT localDEF='InlineView'/>
+    </Scene></X3D>)");
+    return std::make_shared<x3d::runtime::Scene>(std::move(child.scene));
+  };
+  auto doc = x3d::codec::parseDocument(R"(<X3D profile='Full' version='4.0'><Scene>
+    <Inline DEF='Library' url='"library.x3d"'/>
+    <ProtoDeclare name='LocalCamera'><ProtoBody><Viewpoint position='0 0 10'/></ProtoBody></ProtoDeclare>
+    <ProtoInstance DEF='LocalView' name='LocalCamera'/>
+    <NavigationInfo DEF='LocalNav' transitionType='"TELEPORT"'/>
+    <Fog DEF='LocalFog'/><Background DEF='LocalBackground'/>
+    <IMPORT inlineDEF='Library' importedDEF='InlineView'/>
+  </Scene></X3D>)", x3d::codec::Encoding::XML, "", x3d::codec::localFileProtoResolver, resolver);
+  sdk::SessionOptions options;
+  options.inlineResolver = resolver;
+  auto s = sdk::RuntimeSession::create(std::move(doc), options);
+  const auto local = s->scene().resolve("LocalView");
+  const auto nav = s->scene().resolve("LocalNav");
+  const auto included = s->scene().resolve("InlineView");
+  const auto inl = s->scene().resolve("Library");
+  REQUIRE(local);
+  REQUIRE(nav);
+  REQUIRE(included);
+  REQUIRE(inl);
+  CHECK(s->context().boundViewpoint() == local.get());
+  CHECK(s->context().boundNavigationInfo() == nav.get());
+  CHECK(s->context().boundFog() == s->scene().resolve("LocalFog").get());
+  CHECK(s->context().boundBackground() == s->scene().resolve("LocalBackground").get());
+  for (const char *name : {"LocalView", "LocalNav", "LocalFog", "LocalBackground"}) {
+    const auto node = s->scene().resolve(name);
+    REQUIRE(node);
+    CHECK(x3d::runtime::geombounds::getField<bool>(*node, "isBound", false));
+  }
+  s->tick(0);
+  s->context().postEvent(included.get(), "set_bind", SFBool{true});
+  s->tick(1);
+  CHECK(s->context().boundViewpoint() == included.get());
+  s->context().postEvent(inl.get(), "load", SFBool{false});
+  s->tick(2);
+  CHECK(s->context().boundViewpoint() == local.get());
+}
