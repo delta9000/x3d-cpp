@@ -1006,11 +1006,19 @@ TEST_CASE("C feed: a host shader validator picks the next shader") {
   Session s(xml, &options);
   REQUIRE(s.items.size() == 1);
   CHECK(log.calls >= 2);
-  // A snapshot selects the shaders again; session calls from the validator are refused.
+  // Snapshots preserve linked programs. An explicit activate still calls the
+  // host validator, and any session call from inside it is refused.
   log.session = s.session;
   const int before = log.calls;
   s.snapshot();
-  REQUIRE(log.calls > before);
+  CHECK(log.calls == before);
+  const x3d_node *good = nullptr;
+  REQUIRE(x3d_session_find_def(s.session, "Good", &good) == X3D_OK);
+  const uint8_t activate = 1;
+  const x3d_value request{X3D_SFBOOL, 1, &activate};
+  REQUIRE(x3d_session_post_event(s.session, good, "activate", &request) == X3D_OK);
+  REQUIRE(x3d_session_tick(s.session, 0.1) == X3D_OK);
+  REQUIRE(log.calls == before + 1);
   CHECK(log.reentry == X3D_ERR_BUSY);
   log.session = nullptr;
   x3d_shader *shader = nullptr;
@@ -1029,6 +1037,108 @@ TEST_CASE("C feed: a host shader validator picks the next shader") {
   REQUIRE(x3d_field_value_view(value, &v) == X3D_OK);
   CHECK(*static_cast<const uint8_t *>(v.data) == 0);
   x3d_field_value_free(value);
+}
+
+TEST_CASE("C feed: GLSL stage compilation precedes explicit relinking") {
+  struct Trace {
+    std::vector<std::string> fragments;
+    size_t links = 0;
+    const x3d_session *session = nullptr;
+    x3d_status reentry = X3D_OK;
+  } trace;
+  x3d_session_options options{};
+  options.struct_size = sizeof options;
+  options.shader_stage_user = &trace;
+  options.shader_user = &trace;
+  options.shader_stage_compiler = [](void *user, const x3d_shader_stage_data *stage,
+                                       const char **error) -> uint8_t {
+    auto &log = *static_cast<Trace *>(user);
+    if (log.session) {
+      size_t count = 0;
+      log.reentry = x3d_session_item_count(log.session, &count);
+    }
+    if (stage->stage != X3D_SHADER_FRAGMENT) return 1;
+    log.fragments.emplace_back(stage->source.data, stage->source.size);
+    if (log.fragments.back() != "broken") return 1;
+    *error = "fragment compilation failed";
+    return 0;
+  };
+  options.shader_validator = [](void *user, const x3d_shader *, const char **) -> uint8_t {
+    ++static_cast<Trace *>(user)->links;
+    return 1;
+  };
+  const std::string xml = R"(<X3D profile='Full' version='4.0'><Scene>
+    <Shape><Appearance><ComposedShader DEF='Program' language='GLSL'>
+      <ShaderPart type='VERTEX' url='"data:,vertex"'/>
+      <ShaderPart DEF='Fragment' type='FRAGMENT' url='"data:,original"'/>
+    </ComposedShader></Appearance><Box/></Shape>
+    <LoadSensor DEF='Load'><ShaderPart USE='Fragment' containerField='children'/></LoadSensor>
+  </Scene></X3D>)";
+  Session s(xml, &options);
+  trace.session = s.session;
+  REQUIRE(trace.fragments == std::vector<std::string>{"original"});
+  REQUIRE(trace.links == 1);
+  REQUIRE(x3d_session_tick(s.session, 0.05) == X3D_OK);
+  const x3d_node *fragment = nullptr, *program = nullptr, *load = nullptr;
+  REQUIRE(x3d_session_find_def(s.session, "Fragment", &fragment) == X3D_OK);
+  REQUIRE(x3d_session_find_def(s.session, "Program", &program) == X3D_OK);
+  REQUIRE(x3d_session_find_def(s.session, "Load", &load) == X3D_OK);
+  const auto edit = [&](std::string_view url, double time) {
+    const x3d_string source{url.data(), url.size()};
+    const x3d_value field{X3D_MFSTRING, 1, &source};
+    REQUIRE(x3d_session_set_field(s.session, fragment, "url", &field) == X3D_OK);
+    REQUIRE(x3d_session_tick(s.session, time) == X3D_OK);
+  };
+  const auto flag = [&](const char *name) {
+    x3d_field_value *field = nullptr;
+    REQUIRE(x3d_session_get_field(s.session, load, name, &field) == X3D_OK);
+    x3d_value view{};
+    REQUIRE(x3d_field_value_view(field, &view) == X3D_OK);
+    const bool value = *static_cast<const uint8_t *>(view.data) != 0;
+    x3d_field_value_free(field);
+    return value;
+  };
+  const auto source = [&] {
+    s.snapshot();
+    REQUIRE(s.items.size() == 1);
+    x3d_shader *shader = nullptr;
+    REQUIRE(x3d_session_item_shader(s.session, s.items.front(), &shader) == X3D_OK);
+    x3d_shader_stage_data stage{};
+    REQUIRE(x3d_shader_stage_get(shader, 1, &stage) == X3D_OK);
+    const std::string result(stage.source.data, stage.source.size);
+    x3d_shader_free(shader);
+    return result;
+  };
+
+  edit("data:,broken", 0.1);
+  CHECK(trace.fragments.back() == "broken");
+  CHECK(trace.links == 1);
+  CHECK(trace.reentry == X3D_ERR_BUSY);
+  CHECK_FALSE(flag("isActive"));
+  CHECK(flag("isLoaded"));
+  CHECK(source() == "original");
+
+  edit("data:,replacement", 0.2);
+  CHECK(trace.fragments.back() == "replacement");
+  CHECK(trace.links == 1);
+  CHECK(flag("isActive"));
+  CHECK(source() == "original");
+
+  const uint8_t activate = 1;
+  const x3d_value request{X3D_SFBOOL, 1, &activate};
+  REQUIRE(x3d_session_post_event(s.session, program, "activate", &request) == X3D_OK);
+  REQUIRE(x3d_session_tick(s.session, 0.3) == X3D_OK);
+  CHECK(trace.links == 2);
+  CHECK_FALSE(flag("isActive"));
+  CHECK(source() == "replacement");
+
+  Trace legacyTrace;
+  options.struct_size = offsetof(x3d_session_options, shader_stage_compiler);
+  options.shader_user = &legacyTrace;
+  options.shader_stage_user = &legacyTrace;
+  Session legacy(xml, &options);
+  CHECK(legacyTrace.fragments.empty());
+  CHECK(legacyTrace.links == 1);
 }
 
 TEST_CASE("C feed: vertex attributes and FogCoordinate depths on the mesh") {

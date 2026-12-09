@@ -79,7 +79,7 @@ struct x3d_session {
   const std::thread::id thread = std::this_thread::get_id();
   bool busy = false;
   bool failed = false;
-  bool inHook = false; // inside a host shader validator or glyph handler
+  bool inHook = false; // inside a shader or glyph callback
   const x3d_cancel *cancel = nullptr;
   bool needsSnapshot = false; // a snapshot or delta was cancelled
   std::optional<double> lastTick;
@@ -287,7 +287,7 @@ void checkThread(const x3d_session &session) {
 template <class Session> Session &checkedSession(Session *pointer) {
   auto &session = required(pointer);
   checkThread(session);
-  require(!session.inHook, X3D_ERR_BUSY, "no session calls from a shader validator or glyph handler");
+  require(!session.inHook, X3D_ERR_BUSY, "no session calls from a shader or glyph callback");
   require(!session.failed, X3D_ERR_SESSION_FAILED, "session failed and must be destroyed");
   return session;
 }
@@ -338,9 +338,10 @@ std::string serialize(const sdk::X3DDocument &doc, x3d_encoding encoding) {
 // Live while the node is in the scene and its DEF still names it.
 std::shared_ptr<sdk::X3DNode> resolve(const x3d_session &session, const x3d_node &handle) {
   // An anonymous handle (no DEF name) follows its node until it is detached.
-  if (handle.def.empty()) return session.runtime->context().lockById(handle.id);
-  auto node = session.runtime->scene().resolve(handle.def);
-  if (node && session.runtime->nodeById(handle.id) == node.get()) return node;
+  const auto &context = session.runtime->context();
+  auto node = handle.def.empty() ? context.lockById(handle.id) : session.runtime->scene().resolve(handle.def);
+  if (node && !context.isStaticDescendant(node.get()) && session.runtime->nodeById(handle.id) == node.get())
+    return node;
   return {};
 }
 
@@ -876,6 +877,11 @@ std::unique_ptr<x3d_shader> copyShader(const runtime::extract::ShaderProgramDesc
 // x3d_shader_stage numbers the SDK stages in order, from 1.
 static_assert(int(runtime::extract::ShaderStageDesc::Stage::TessEval) + 1 ==
               X3D_SHADER_TESS_EVALUATION);
+
+x3d_shader_stage_data shaderStageView(const runtime::extract::ShaderStageDesc &stage) {
+  return {static_cast<x3d_shader_stage>(stage.stage) + 1,
+          {stage.source.data(), stage.source.size()}, stage.entryPoint.c_str()};
+}
 
 x3d_texture_data textureView(const x3d::c_api::TextureCopy &t) {
   x3d_texture_data out{};
@@ -1575,6 +1581,20 @@ x3d_status x3d_session_create_with_options(x3d_doc **doc, const x3d_session_opti
           };
     if (has(offsetof(x3d_session_options, glyph_user), sizeof(void *)) && opts->glyph_handler)
       options.meshOptions.fontMetrics = glyphMetricsFor(opts->glyph_handler, opts->glyph_user, session.get());
+    if (has(offsetof(x3d_session_options, shader_stage_user), sizeof(void *)) &&
+        opts->shader_stage_compiler) {
+      options.meshOptions.shaders.compiler =
+          [compiler = opts->shader_stage_compiler, user = opts->shader_stage_user,
+           state = session.get()](const runtime::extract::ShaderStageDesc &stage) {
+            const auto view = shaderStageView(stage);
+            const char *error = nullptr;
+            const bool outer = std::exchange(state->inHook, true);
+            const bool valid = compiler(user, &view, &error) != 0;
+            state->inHook = outer;
+            return runtime::extract::ShaderValidation{
+                valid, valid ? std::string() : std::string(error ? error : "rejected by the host")};
+          };
+    }
     if (has(offsetof(x3d_session_options, scripts), sizeof(uint8_t)) && opts->scripts) {
       auto engine = makeScriptEngine();
       require(engine != nullptr, X3D_ERR_UNSUPPORTED, "this library was built without a Script engine");
@@ -1680,7 +1700,8 @@ x3d_status x3d_session_find_def(const x3d_session *pointer, const char *def_name
     auto &session = checkedSession(pointer);
     require(def_name && *def_name, X3D_ERR_ARGUMENT, "DEF name is empty");
     auto node = session.runtime->scene().resolve(def_name);
-    require(bool(node), X3D_ERR_NOT_FOUND, "unknown DEF name");
+    require(node && !session.runtime->context().isStaticDescendant(node.get()),
+            X3D_ERR_NOT_FOUND, "unknown DEF name");
     const auto id = session.runtime->idOf(node);
     auto &handles = session.nodes[def_name];
     if (handles.empty() || handles.back()->id != id)
@@ -2043,10 +2064,7 @@ x3d_status x3d_shader_stage_get(const x3d_shader *pointer, size_t index,
     auto &result = output(out);
     const auto &shader = required(pointer);
     require(index < shader.desc.stages.size(), X3D_ERR_NOT_FOUND, "no such shader stage");
-    const auto &stage = shader.desc.stages[index];
-    result.stage = static_cast<x3d_shader_stage>(stage.stage) + 1;
-    result.source = {stage.source.data(), stage.source.size()};
-    result.entry_point = stage.entryPoint.c_str();
+    result = shaderStageView(shader.desc.stages[index]);
   });
 }
 

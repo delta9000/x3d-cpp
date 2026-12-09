@@ -161,6 +161,42 @@ TEST_CASE("browser services: currentScene names, reads and writes nodes") {
   }
 }
 
+TEST_CASE("browser services: StaticGroup descendants are hidden from SAI names and fields") {
+  for (const auto &engine : engines()) {
+    CAPTURE(engine.name);
+    SessionOptions options;
+    options.scripts.engines.push_back(engine.make());
+    options.inlineResolver = [](const std::vector<std::string> &,
+                                const std::string &) -> std::shared_ptr<Scene> {
+      auto child = codec::parseDocument(scene(
+          "<StaticGroup><Transform DEF='Private'/></StaticGroup><Group DEF='Public'/>"
+          "<EXPORT localDEF='Private' AS='HiddenOut'/><EXPORT localDEF='Public' AS='VisibleOut'/>"));
+      return std::make_shared<Scene>(std::move(child.scene));
+    };
+    const auto body = probe(
+        "var n = 0;"
+        "function hidden(f) { try { f(); return 'exposed'; } catch (e) { return 'hidden'; } }"
+        "function prepareEvents() { if (++n !== 2) return;"
+        " var s = Browser.currentScene, fixed = s.getNamedNode('Fixed');"
+        " out = [typeof fixed.children, fixed.visible,"
+        " hidden(function () { return s.getNamedNode('Private'); }),"
+        " hidden(function () { return s.getExportedNode('HiddenLocal'); }),"
+        " hidden(function () { return s.getImportedNode('HiddenIn'); }),"
+        " hidden(function () { return s.getNamedNode('HiddenIn'); }),"
+        " hidden(function () { s.updateImportedNode(s.getNamedNode('I'), 'HiddenOut', 'Another'); }),"
+        " s.getImportedNode('VisibleIn') ? 'visible' : 'missing'].join(','); }",
+        "<StaticGroup DEF='Fixed'><Transform DEF='Private'/></StaticGroup>"
+        "<EXPORT localDEF='Private' AS='HiddenLocal'/>"
+        "<Inline DEF='I' url='&quot;child.x3d&quot;'/><IMPORT inlineDEF='I' importedDEF='HiddenOut' AS='HiddenIn'/>"
+        "<IMPORT inlineDEF='I' importedDEF='VisibleOut' AS='VisibleIn'/>");
+    auto session = RuntimeSession::create(codec::parseDocument(scene(body)), options);
+    session->tick(0);
+    session->tick(1);
+    CHECK(title(*session) == "undefined,true,hidden,hidden,hidden,hidden,hidden,visible");
+    CHECK_FALSE(session->scene().resolve("Another"));
+  }
+}
+
 TEST_CASE("browser services: createNode, addRootNode and removeRootNode change the "
           "rendered scene") {
   for (const auto &engine : engines()) {

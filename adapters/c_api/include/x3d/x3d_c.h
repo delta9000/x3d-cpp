@@ -197,6 +197,7 @@ X3D_C_API x3d_status x3d_session_tick(x3d_session *session, double now_seconds);
 /* A NULL session is a no-op. A caller in a session callback gets ERR_BUSY. */
 X3D_C_API x3d_status x3d_session_destroy(x3d_session *session);
 /* A borrowed handle to a DEF binding, valid until the session is destroyed.
+ * StaticGroup descendants are hidden from session lookup (ERR_NOT_FOUND).
  * A detached binding is reported as ERR_DETACHED when its handle is used. */
 X3D_C_API x3d_status x3d_session_find_def(const x3d_session *session, const char *def_name,
                                          const x3d_node **out);
@@ -1084,6 +1085,15 @@ X3D_C_API void x3d_shader_free(x3d_shader *shader);
 typedef uint8_t (*x3d_shader_validator)(void *user, const x3d_shader *shader,
                                          const char **error);
 
+/* Compile one GLSL stage without linking or changing the active program.
+ * The stage and its strings are borrowed for the call. Return 1 only after
+ * successful compilation. On failure, *error may point to a diagnostic
+ * string, copied immediately after the callback returns. Session calls from
+ * the callback return X3D_ERR_BUSY. */
+typedef uint8_t (*x3d_shader_stage_compiler)(void *user,
+                                             const x3d_shader_stage_data *stage,
+                                             const char **error);
+
 /* ---- Interaction: pointer, keys, navigation, viewpoints, Anchors ---- */
 
 /* An Anchor activation that reaches a non-fragment url (§9.4.1). Every view
@@ -1205,6 +1215,10 @@ typedef struct x3d_session_options {
    * metrics without texcoords. */
   x3d_glyph_handler glyph_handler;
   void *glyph_user;
+  /* Annex I GLSL stage compilation before linking, including live URL edits.
+   * NULL: rely on the program validator for compilation. */
+  x3d_shader_stage_compiler shader_stage_compiler;
+  void *shader_stage_user;
 } x3d_session_options;
 /* The Script engine linked into this library ("quickjs" or "ecmascript"), or
  * NULL when Scripts cannot run. Static storage. */

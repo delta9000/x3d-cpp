@@ -10,7 +10,7 @@
 // x3d::sdk facade or the C ABI, and other processes use X3DRC.
 //
 // directOutput / addRoute / deleteRoute gates (spec-checked, §29.2.6 + §29.4.1):
-//   - getField(node, name)        : always permitted (read access is unconditional).
+//   - getField(node, name)        : independent of directOutput.
 //   - setField(self, name, value) : always permitted (a script may write its own
 //                                   fields — chiefly its outputOnly outputs).
 //   - setField(other, name, value): permitted only if directOutput==TRUE; else the
@@ -40,6 +40,7 @@
 #include "x3d/core/X3DReflection.hpp"
 
 #include "x3d/nodes/Script.hpp"  // Script::getDirectOutput()
+#include "x3d/nodes/StaticGroup.hpp"
 
 #include <algorithm>
 #include <any>
@@ -121,7 +122,12 @@ public:
     if (!node) return {};
     std::optional<FieldInfo> info = findField(*node, fieldName);
     if (!info || !info->get) return {};
-    return info->get(*node);
+    auto value = info->get(*node);
+    // Fields on ordinary nodes can also carry a reference to static content.
+    if (auto *ref = std::any_cast<SFNode>(&value); ref && ctx_.isStaticDescendant(ref->get())) ref->reset();
+    if (auto *list = std::any_cast<MFNode>(&value))
+      std::erase_if(*list, [&](const auto &ref) { return ctx_.isStaticDescendant(ref.get()); });
+    return value;
   }
 
   /**
@@ -152,7 +158,7 @@ public:
 private:
   void setField(X3DNode *node, SFNode owner, const std::string &fieldName, std::any value) {
     requireActive();
-    if (!node) return;
+    if (!node || ctx_.isStaticDescendant(node)) return;
     const bool self = node == static_cast<X3DNode *>(&script_);
     if (!self && !script_.getDirectOutput()) {
       // §29.4.1: directOutput FALSE + write to another node -> UNDEFINED.
@@ -479,6 +485,9 @@ private:
   // Include static and author fields. nullopt if absent.
   std::optional<FieldInfo> findField(const X3DNode &node,
                                             const std::string &name) const {
+    if (ctx_.isStaticDescendant(&node) ||
+        (name == "children" && dynamic_cast<const x3d::nodes::StaticGroup *>(&node)))
+      return std::nullopt;
     return findEffectiveField(node, ctx_.authorFields(), name);
   }
 

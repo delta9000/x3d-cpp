@@ -5762,14 +5762,15 @@
 - id: grouping-static-group-boundary-references
   source: 10.4.2/prose/1
   surface: runtime
-  status: partial
+  status: verified
   summary: StaticGroup descendants neither exchange events nor contain USE references across the static boundary.
   evidence:
     - "native:StaticGroup protects descendants through SDK writes and events"
     - "native:StaticGroup freezes newly placed descendants and rejects cross-boundary inserts"
     - "native:StaticGroup suppresses private PROTO peer events only for frozen instances"
     - "native:StaticGroup freezes PROTO peers hoisted from a loaded Inline"
-  remaining: Verify that browser name and field access cannot expose static descendants, including names published through Inline IMPORT and EXPORT.
+    - "native:browser services: StaticGroup descendants are hidden from SAI names and fields"
+    - "native:C API excludes StaticGroup descendants from live DEF lookup"
 
 - id: grouping-static-group-document-boundaries
   source: 10.4.2/prose/1
@@ -11737,6 +11738,18 @@
   evidence:
     - "native:GLSL URL edits keep the linked program until successful explicit activation"
     - "native:GLSL LoadSensor distinguishes source download from successful stage compilation"
+
+- id: glsl-prose-shader-url-mutation-c-api
+  source: I.5.1/prose/1
+  split_from: glsl-prose-shader-url-mutation
+  surface: binding
+  status: verified
+  summary: A C session with a stage compiler compiles edited GLSL sources without relinking, reports LoadSensor state, and checks the assembled replacement on explicit activation.
+  evidence:
+    - "native:C feed: a host shader validator picks the next shader"
+    - "native:C feed: GLSL stage compilation precedes explicit relinking"
+  sdk:
+    disposition: sdk
 
 - id: glsl-prose-initial-link
   source: I.5.1/prose/2

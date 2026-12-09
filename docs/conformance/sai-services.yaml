@@ -150,7 +150,7 @@ services:
     clause: ISO/IEC 19775-2:2015, 6.4.7 getNode (named)
     public_symbol: x3d::runtime::Scene::resolve
     support: partial
-    tests: [x3d_parse_tests]
+    tests: [x3d_parse_tests, x3d_browser_services, x3d_c_api_doctest]
     preserves: [INV-ID-1, INV-ID-2, INV-ID-3, INV-CXX-2]
   - <<: *command
     id: SVC-CONTEXT-NAMED-NODE-UPDATE
