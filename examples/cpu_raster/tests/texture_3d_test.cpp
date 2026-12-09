@@ -14,6 +14,7 @@
 //     3D texture takes the 2D default coordinates instead, r = 0 (§33.2.4).
 #include "RuntimeSession.hpp"
 #include "StbTextureResolver.hpp"
+#include "Validate.hpp"
 #include "X3DParse.hpp"
 #include "cpuraster/SceneRender.hpp"
 
@@ -68,6 +69,36 @@ static char texel(const Framebuffer &fb, int x, int y) {
   }
   std::fprintf(stderr, "  pixel (%d,%d) = %.2f %.2f %.2f\n", x, y, c.x, c.y, c.z);
   return '?';
+}
+
+static void medicalPixelTextureCapacity() {
+  constexpr std::size_t dimension = 256;
+  constexpr std::size_t texels = dimension * dimension * dimension;
+  std::string scene =
+      "<X3D profile='MedicalInterchange' version='4.0'><Scene>"
+      "<Shape><Appearance><PixelTexture3D image='4 256 256 256";
+  scene.reserve(scene.size() + 2 * texels + 256);
+  for (std::size_t i = 0; i + 1 < texels; ++i) scene += " 0";
+  scene += " 0xff0000ff'/></Appearance><Box/></Shape></Scene></X3D>";
+  auto doc = x3d::codec::parseDocument(scene);
+  CHECK(rt::validate(doc).valid());
+  auto session = rt::RuntimeSession::create(std::move(doc));
+  const auto snapshot = session->fullSnapshot();
+  CHECK(snapshot.added.size() == 1);
+  if (snapshot.added.size() != 1) return;
+  const auto &textures = session->extractor().item(snapshot.added.front()).material.textures;
+  CHECK(textures.size() == 1);
+  if (textures.size() != 1) return;
+  const auto &ref = textures.front();
+  CHECK(ref.tex3d.width == dimension && ref.tex3d.height == dimension && ref.tex3d.depth == dimension);
+  CHECK(ref.tex3d.texels.size() == texels * 4);
+  const auto texture = Texture::fromVolumeRef(ref, false);
+  CHECK(texture.isVolume());
+  const float first = 0.5f / dimension, last = 1.0f - first;
+  const auto clear = texture.sample3D({first, first, first});
+  const auto opaque = texture.sample3D({last, last, last});
+  CHECK(clear.w < 0.01f);
+  CHECK(opaque.x > 0.99f && opaque.y < 0.01f && opaque.z < 0.01f && opaque.w > 0.99f);
 }
 
 int main() {
@@ -231,6 +262,7 @@ int main() {
         "</MultiTextureCoordinate>");
     CHECK(texel(fb, mid, mid) == 'g');
   }
+  medicalPixelTextureCapacity();
   if (failures) std::fprintf(stderr, "%d failure(s)\n", failures);
   else std::printf("texture_3d_test: OK\n");
   return failures ? 1 : 0;

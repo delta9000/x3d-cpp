@@ -1,8 +1,12 @@
 // Annex B acceptance cases for the CPU reference host. These exercise profile
 // minima and presentation, independently of descriptor/schema coverage.
 #include "FieldValueIO.hpp"
+#include "JsonWriter.hpp"
 #include "RuntimeSession.hpp"
 #include "StbTextureResolver.hpp"
+#include "Validate.hpp"
+#include "VrmlWriter.hpp"
+#include "XmlWriter.hpp"
 #include "X3DParse.hpp"
 #include "cpuraster/ProceduralTexture.hpp"
 #include "cpuraster/SceneRender.hpp"
@@ -164,6 +168,72 @@ static void restrictedIndexedFaceCreases() {
     const auto flat = leftPixel("0");
     const auto smooth = leftPixel("3.141592653589793");
     CHECK(flat > 0.95f && smooth > 0.5f && smooth < flat - 0.04f);
+  }
+}
+
+static void authoredPixelTextureCapacity() {
+  const auto pixels = [](int size) {
+    std::string image = std::to_string(size) + " " + std::to_string(size) + " 4";
+    std::string row;
+    for (int x = 0; x < size / 2; ++x) row += " 0xff000000";
+    for (int x = size / 2; x < size; ++x) row += " 0x00ff00ff";
+    for (int y = 0; y < size; ++y) image += row;
+    return image;
+  };
+  const std::string maxTexture = pixels(512);
+  const std::string smallerImage = pixels(256);
+  const auto checkRender = [](rt::X3DDocument doc) {
+    const auto report = rt::validate(doc);
+    if (!report.valid())
+      for (const auto &issue : report.diagnostics)
+        std::fprintf(stderr, "%s texture fixture: %s\n", doc.profileName().c_str(), issue.message.c_str());
+    CHECK(report.valid());
+    auto session = rt::RuntimeSession::create(std::move(doc));
+    session->fullSnapshot();
+    RenderOptions options;
+    options.width = options.height = 32;
+    options.clearColor = {0, 0, 1};
+    const auto frame = renderScene(session->context(), session->extractor(), options);
+    const auto transparent = frame.colorAt(8, 16);
+    const auto opaque = frame.colorAt(24, 16);
+    CHECK(transparent.x < 0.05f && transparent.y < 0.05f && transparent.z > 0.95f);
+    CHECK(opaque.x < 0.05f && opaque.y > 0.95f && opaque.z < 0.05f);
+  };
+
+  for (const std::string profile : {"Core", "Interchange", "Interactive", "MPEG4Interactive",
+                                    "Immersive", "CADInterchange", "MedicalInterchange", "Full"}) {
+    for (const bool useInterface : {false, true}) {
+      if (profile == "Core" && !useInterface) continue;
+      const bool smaller = profile == "Core" || (useInterface && profile == "MPEG4Interactive");
+      const auto &image = smaller ? smallerImage : maxTexture;
+      const std::string proto = useInterface
+          ? "<ProtoDeclare name='AuthoredImage'><ProtoInterface><field name='pixels' type='SFImage'"
+            " accessType='initializeOnly' value='" + image +
+            "'/></ProtoInterface><ProtoBody><PixelTexture><IS><connect nodeField='image'"
+            " protoField='pixels'/></IS></PixelTexture></ProtoBody></ProtoDeclare>"
+          : "";
+      const std::string texture = useInterface
+          ? "<ProtoInstance name='AuthoredImage' containerField='texture'/>"
+          : "<PixelTexture image='" + image + "'/>";
+      const auto xml = "<X3D version='4.0' profile='" + profile +
+          "'><head><component name='Core' level='2'/><component name='Geometry3D' level='2'/>"
+          "<component name='Rendering' level='1'/>"
+          "<component name='Shape' level='1'/><component name='Texturing' level='1'/>"
+          "<component name='Lighting' level='1'/><component name='Navigation' level='1'/></head>"
+          "<Scene><Viewpoint position='0 0 5'/>" + proto + "<Shape><Appearance alphaMode='BLEND'>" + texture +
+          "</Appearance><IndexedFaceSet coordIndex='0 1 2 3 -1'>"
+          "<Coordinate point='-2 -2 0 2 -2 0 2 2 0 -2 2 0'/>"
+          "<TextureCoordinate point='0 0 1 0 1 1 0 1'/></IndexedFaceSet></Shape></Scene></X3D>";
+      auto doc = x3d::codec::parseDocument(xml);
+      if (profile == "Full" || profile == "MPEG4Interactive") {
+        for (const auto &encoded : {x3d::codec::XmlWriter().writeDocument(doc),
+                                    x3d::codec::VrmlWriter().writeDocument(doc),
+                                    x3d::codec::JsonWriter().writeDocument(doc)})
+          checkRender(x3d::codec::parseDocument(encoded));
+      } else {
+        checkRender(std::move(doc));
+      }
+    }
   }
 }
 
@@ -538,6 +608,8 @@ int main() {
                                 namedSession->extractor(), multiOptions);
   CHECK(namedFrame.colorAt(16, 16).y > 0.95f &&
         namedFrame.colorAt(16, 16).x < 0.05f);
+
+  authoredPixelTextureCapacity();
 
   // Required PixelTexture dimensions and fully transparent/opaque pixels.
   ex::TextureRef large;
