@@ -1045,7 +1045,14 @@ TEST_CASE("Core profile retains metadata and names at the Annex A limits") {
   xml += R"('/>)";
   for (int i = 4; i < 500; ++i) xml += R"(<MetadataBoolean name="flag" value="true"/>)";
   xml += R"(</MetadataSet><MetadataString DEF="Copy" name="copy"/>)"
+         R"(<MetadataDouble DEF="CopyD" name="copy"/><MetadataFloat DEF="CopyF" name="copy"/>)"
+         R"(<MetadataInteger DEF="CopyI" name="copy"/><MetadataSet DEF="CopySet" name="copy"/>)"
          R"(<ROUTE fromNode="S" fromField="value_changed" toNode="Copy" toField="set_value"/>)"
+         R"(<ROUTE fromNode="D" fromField="value_changed" toNode="CopyD" toField="set_value"/>)"
+         R"(<ROUTE fromNode="F" fromField="value_changed" toNode="CopyF" toField="set_value"/>)"
+         R"(<ROUTE fromNode="I" fromField="value_changed" toNode="CopyI" toField="set_value"/>)"
+         R"(<ROUTE fromNode=")" + longestName +
+         R"(" fromField="value_changed" toNode="CopySet" toField="set_value"/>)"
          R"(</Scene></X3D>)";
 
   auto doc = parse(xml.c_str());
@@ -1068,14 +1075,83 @@ TEST_CASE("Core profile retains metadata and names at the Annex A limits") {
   CHECK(*valueOf("S", "reference").get<SFString>() == longestText);
   CHECK(valueOf(longestName).get<MFNode>()->size() == 500);
 
-  auto edited = MFString(10, longestText);
-  edited.back().replace(0, 4, "\xF0\x9F\x98\x80");
-  const auto source = session->scene().resolve("S");
-  REQUIRE(source);
-  CHECK(session->context().postEvent(source.get(), "set_value",
-            sdk::FieldValue::of(X3DFieldType::MFString, edited)) == sdk::FieldWriteResult::Ok);
-  session->tick(1.0);
-  CHECK(*valueOf("Copy").get<MFString>() == edited);
+  double time = 0;
+  const auto checkDelivery = [&](const std::string &def, const std::string &copy,
+                                 X3DFieldType type, auto edited) {
+    const auto source = session->scene().resolve(def);
+    REQUIRE(source);
+    CHECK(session->context().postEvent(source.get(), "set_value",
+              sdk::FieldValue::of(type, edited)) == sdk::FieldWriteResult::Ok);
+    session->tick(++time);
+    CHECK(*valueOf(copy).get<decltype(edited)>() == edited);
+  };
+  auto strings = MFString(10, longestText);
+  strings.back().replace(0, 4, "\xF0\x9F\x98\x80");
+  checkDelivery("S", "Copy", X3DFieldType::MFString, strings);
+  auto doubles = MFDouble(1000, 1.0000000000001);
+  doubles.back() = -1.0000000000002;
+  checkDelivery("D", "CopyD", X3DFieldType::MFDouble, doubles);
+  auto floats = MFFloat(1000, 0.25f);
+  floats.back() = -0.125f;
+  checkDelivery("F", "CopyF", X3DFieldType::MFFloat, floats);
+  auto integers = MFInt32(20000, -7);
+  integers.back() = 123456;
+  checkDelivery("I", "CopyI", X3DFieldType::MFInt32, integers);
+  auto nodes = *valueOf(longestName).get<MFNode>();
+  std::swap(nodes.front(), nodes.back());
+  checkDelivery(longestName, "CopySet", X3DFieldType::MFNode, nodes);
+}
+
+TEST_CASE("X3D 4.0 metadata file limits check counts and UTF-8 octets") {
+  const auto repeat = [](std::string_view token, int count) {
+    std::string result;
+    for (int i = 0; i < count; ++i) result += token;
+    return result;
+  };
+  const std::string maxText = repeat("\xC3\xA9", 15000);
+  const struct {
+    std::string node;
+    std::string diagnostic;
+  } cases[] = {
+      {"<MetadataDouble name='number' value='" + repeat("0 ", 1001) + "'/>",
+       "MetadataDouble.value allows at most 1,000 values"},
+      {"<MetadataFloat name='number' value='" + repeat("0 ", 1001) + "'/>",
+       "MetadataFloat.value allows at most 1,000 values"},
+      {"<MetadataInteger name='number' value='" + repeat("0 ", 20001) + "'/>",
+       "MetadataInteger.value allows at most 20,000 values"},
+      {"<MetadataSet name='items'>" + repeat("<MetadataString name='item'/>", 501) + "</MetadataSet>",
+       "MetadataSet.value allows at most 500 values"},
+      {"<MetadataBoolean name='" + maxText + "a'/>",
+       "MetadataBoolean.name allows at most 30,000 UTF-8 octets"},
+      {"<MetadataDouble name='number' reference='" + maxText + "a'/>",
+       "MetadataDouble.reference allows at most 30,000 UTF-8 octets"},
+      {"<MetadataString name='text' value='" + repeat("\"s\" ", 11) + "'/>",
+       "MetadataString.value allows at most 10 strings"},
+      {"<MetadataString name='text' value='\"" + maxText + "a\"'/>",
+       "MetadataString.value allows at most 30,000 UTF-8 octets per string"},
+  };
+  for (const std::string profile : {"Core", "Interchange", "Interactive", "MPEG4Interactive",
+                                   "Immersive", "Full", "CADInterchange", "MedicalInterchange"}) {
+    CAPTURE(profile);
+    for (const auto &test : cases) {
+      const auto doc = parse(("<X3D version='4.0' profile='" + profile +
+          "'><Scene>" + test.node + "</Scene></X3D>").c_str());
+      const auto check = [&](const auto &scene) {
+        const auto issues = only(scene, Category::Range);
+        REQUIRE(issues.size() == 1);
+        CHECK(issues.front().severity == Severity::Error);
+        CHECK(issues.front().message == test.diagnostic + " in " + profile);
+        sdk::ValidateOptions options;
+        options.profile = false;
+        CHECK(sdk::validate(scene, options).valid());
+      };
+      check(doc);
+      if (profile == "Core") {
+        check(sdk::parseDocument(sdk::VrmlWriter().writeDocument(doc), sdk::Encoding::ClassicVRML));
+        check(sdk::parseDocument(sdk::JsonWriter().writeDocument(doc), sdk::Encoding::JSON));
+      }
+    }
+  }
 }
 
 TEST_CASE("a lower component declaration preserves the profile's support level") {

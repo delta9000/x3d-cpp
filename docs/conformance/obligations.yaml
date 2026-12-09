@@ -5032,44 +5032,44 @@
 - id: core-profile-mfdouble
   source: A.6/table-A.4/23
   surface: host
-  status: partial
-  summary: The Core table lists a minimum capacity of 1,000 MFDouble values.
+  status: verified
+  summary: A Core document accepts and routes 1,000 MetadataDouble values and diagnoses a larger authored array.
   evidence:
     - "native:Core profile retains metadata and names at the Annex A limits"
-  remaining: The Core fixture checks field values at the boundary. Verify routed delivery of the full array and strict file-limit validation.
+    - "native:X3D 4.0 metadata file limits check counts and UTF-8 octets"
   sdk:
     disposition: sdk
 
 - id: core-profile-mffloat
   source: A.6/table-A.4/24
   surface: host
-  status: partial
-  summary: The Core table lists a minimum capacity of 1,000 MFFloat values.
+  status: verified
+  summary: A Core document accepts and routes 1,000 MetadataFloat values and diagnoses a larger authored array.
   evidence:
     - "native:Core profile retains metadata and names at the Annex A limits"
-  remaining: The Core fixture checks field values at the boundary. Verify routed delivery of the full array and strict file-limit validation.
+    - "native:X3D 4.0 metadata file limits check counts and UTF-8 octets"
   sdk:
     disposition: sdk
 
 - id: core-profile-mfint32
   source: A.6/table-A.4/26
   surface: host
-  status: partial
-  summary: The Core table lists a minimum capacity of 20,000 MFInt32 values.
+  status: verified
+  summary: A Core document accepts and routes 20,000 MetadataInteger values and diagnoses a larger authored array.
   evidence:
     - "native:Core profile retains metadata and names at the Annex A limits"
-  remaining: The Core fixture checks field values at the boundary. Verify routed delivery of the full array and strict file-limit validation.
+    - "native:X3D 4.0 metadata file limits check counts and UTF-8 octets"
   sdk:
     disposition: sdk
 
 - id: core-profile-mfnode
   source: A.6/table-A.4/27
   surface: host
-  status: partial
-  summary: The Core table lists a minimum capacity of 500 MFNode values.
+  status: verified
+  summary: A Core document accepts and routes 500 MetadataSet values and diagnoses a larger authored array.
   evidence:
     - "native:Core profile retains metadata and names at the Annex A limits"
-  remaining: The Core fixture checks field values at the boundary. Verify routed delivery of the full array and strict file-limit validation.
+    - "native:X3D 4.0 metadata file limits check counts and UTF-8 octets"
   sdk:
     disposition: sdk
 
@@ -5150,9 +5150,10 @@
 - id: core-profile-string-file-limits
   source: A.6/table-A.4/29
   surface: document
-  status: gap
-  summary: Applicable SFString and MFString properties stay within the Core profile's UTF-8 octet and list limits.
-  remaining: Diagnose over-limit fields in strict validation and add cases for every applicable metadata property.
+  status: verified
+  summary: Core validation enforces UTF-8 octet limits on metadata names, references and list entries, and the MetadataString list length.
+  evidence:
+    - "native:X3D 4.0 metadata file limits check counts and UTF-8 octets"
 
 - id: event-model-output-and-input-access
   source: 4.4.8.1/prose/2

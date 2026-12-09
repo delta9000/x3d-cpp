@@ -46,6 +46,11 @@
 #include "x3d/nodes/LineSet.hpp"
 #include "x3d/nodes/LoadSensor.hpp"
 #include "x3d/nodes/LOD.hpp"
+#include "x3d/nodes/MetadataDouble.hpp"
+#include "x3d/nodes/MetadataFloat.hpp"
+#include "x3d/nodes/MetadataInteger.hpp"
+#include "x3d/nodes/MetadataSet.hpp"
+#include "x3d/nodes/MetadataString.hpp"
 #include "x3d/nodes/MultiTextureCoordinate.hpp"
 #include "x3d/nodes/NavigationInfo.hpp"
 #include "x3d/nodes/Normal.hpp"
@@ -594,7 +599,38 @@ void profilePrimitiveLimits(const nodes::X3DGeometryNode &node, Profile profile,
     checkRuns(strips->getStripCount(), "stripCount");
 }
 
+// The 4.0 profiles list these Core metadata nodes without node-specific
+// overrides for these fields. The general array and string limits apply.
+void profileMetadataLimits(const X3DNode &node, Profile profile, Diagnostics &out) {
+  const auto *metadata = dynamic_cast<const nodes::X3DMetadataObject *>(&node);
+  if (!metadata) return;
+
+  constexpr std::size_t octets = 30'000;
+  profileArrayLimit(node, profile, "name", metadata->getName().size(), octets, "UTF-8 octets", out);
+  profileArrayLimit(node, profile, "reference", metadata->getReference().size(), octets, "UTF-8 octets", out);
+  const auto checkValues = [&](std::size_t count, std::size_t limit) {
+    profileArrayLimit(node, profile, "value", count, limit, "values", out);
+  };
+  if (const auto *values = dynamic_cast<const nodes::MetadataDouble *>(&node))
+    checkValues(values->getValue().size(), 1'000);
+  else if (const auto *values = dynamic_cast<const nodes::MetadataFloat *>(&node))
+    checkValues(values->getValue().size(), 1'000);
+  else if (const auto *values = dynamic_cast<const nodes::MetadataInteger *>(&node))
+    checkValues(values->getValue().size(), 20'000);
+  else if (const auto *values = dynamic_cast<const nodes::MetadataSet *>(&node))
+    checkValues(values->getValue().size(), 500);
+  else if (const auto *strings = dynamic_cast<const nodes::MetadataString *>(&node)) {
+    const auto &values = strings->getValue();
+    profileArrayLimit(node, profile, "value", values.size(), 10, "strings", out);
+    const auto longest = std::ranges::max_element(values, {}, &std::string::size);
+    if (longest != values.end())
+      profileArrayLimit(node, profile, "value", longest->size(), octets, "UTF-8 octets per string", out);
+  }
+}
+
 void profileFieldLimits(const X3DNode &node, Profile profile, Diagnostics &out) {
+  profileMetadataLimits(node, profile, out);
+  if (profile == Profile::Core) return;
   if (const auto *geometry = dynamic_cast<const nodes::X3DGeometryNode *>(&node)) {
     profilePrimitiveLimits(*geometry, profile, out);
     return;
@@ -997,8 +1033,7 @@ void sceneStructure(const Scene &rootScene, bool checkProfile, Diagnostics &out)
       if (primary && peer) prototypePeers.emplace(primary.get(), peer);
     }
     const bool x3d40 = scene.sourceVersion == core::X3DVersion{4, 0};
-    const bool profileLimits = checkProfile && x3d40 && scene.sourceProfile &&
-                               scene.sourceProfile != Profile::Core;
+    const bool profileLimits = checkProfile && x3d40 && scene.sourceProfile;
     if (&scene == &rootScene)
       unusedProtos(scene, profileLimits, out);
     else if (profileLimits)
