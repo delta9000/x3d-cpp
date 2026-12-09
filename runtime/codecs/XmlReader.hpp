@@ -168,7 +168,7 @@ private:
                                          " discarded"});
         continue;
       }
-      if (applyAttribute(*node, *f, val))
+      if (build::applyField(*node, f->x3dName, val))
         scene.authoredScalarFields.record(node, f->x3dName);
     }
 
@@ -747,26 +747,6 @@ private:
       if (e && e->name == name)
         return e;
     return nullptr;
-  }
-
-  /// Set one value attribute on a node via its FieldInfo thunks.
-  static bool applyAttribute(X3DNode &node, const FieldInfo &f,
-                             const std::string &val) {
-    if (f.isEnum()) {
-      if (!f.isWritable() || !f.setEnumString) return false;
-      const std::string token =
-          enumInputTokens(val, node.nodeTypeName(), f.x3dName);
-      f.setEnumString(node, token);
-      return f.getEnumString &&
-             f.getEnumString(node) == x3d::core::canonicalEnumTokens(token);
-    }
-    if (!f.isWritable())
-      return false; // read-only (outputOnly): skip
-    noteValueSyntax(node.nodeTypeName(), f.x3dName, f.type, val);
-    std::any v = parseValue(f.type, val);
-    if (!v.has_value()) return false;
-    f.set(node, v);
-    return true;
   }
 
   static const FieldInfo *findField(const FieldTable &table,

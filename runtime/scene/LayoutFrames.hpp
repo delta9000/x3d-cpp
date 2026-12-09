@@ -110,7 +110,7 @@ struct LayoutParams {
     if (s == "STRETCH") return Scale::Stretch;
     return Scale::None;
   }
-  // An MFEnum field's tokens (the generated default of these fields is empty).
+  // The reflected tokens of a generated MFEnum field.
   static std::vector<std::string> tokens(const X3DNode &n, const char *name) {
     std::vector<std::string> out;
     std::string cur;

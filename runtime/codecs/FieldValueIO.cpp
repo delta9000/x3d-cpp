@@ -1189,6 +1189,18 @@ ValueDiagnosticScope::ValueDiagnosticScope(std::vector<ValueDiagnostic> &sink)
 
 ValueDiagnosticScope::~ValueDiagnosticScope() { activeValueSink = previous_; }
 
+void noteLayoutEnumSyntax(const FieldInfo &field, const std::string &wire) {
+  if (!activeValueSink) return;
+  for (const auto &token : parseMFString(wire)) {
+    if (std::ranges::find(field.enumTokens, std::string_view(token)) != field.enumTokens.end())
+      continue;
+    std::string shown = wire.size() > 64 ? wire.substr(0, 61) + "..." : wire;
+    activeValueSink->push_back({"Layout", field.x3dName, std::move(shown),
+                                "contains a value outside the declared vocabulary"});
+    return;
+  }
+}
+
 void noteValueSyntax(const std::string &node, const std::string &field,
                      X3DFieldType type, const std::string &wire) {
   if (!activeValueSink) return;

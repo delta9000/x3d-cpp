@@ -771,7 +771,9 @@ bool JsonReader::applyJsonField(X3DNode &node, const std::string &x3dName,
   const FieldInfo *f = build::findField(node.fields(), canonicalName);
   if (!f)
     return false; // unknown field: ignore
-  std::string wire = jsonToWire(val, f->type);
+  const auto wireType = node.nodeTypeName() == "Layout" && f->type == X3DFieldType::MFEnum
+                            ? X3DFieldType::MFString : f->type;
+  std::string wire = jsonToWire(val, wireType);
   return build::applyField(node, canonicalName, wire);
 }
 

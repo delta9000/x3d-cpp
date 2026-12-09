@@ -34,6 +34,7 @@ bool applyField(x3d::nodes::X3DNode &node, std::string_view x3dName,
     return false; // unknown field: ignore
   if (f->isEnum()) {
     if (!f->isWritable() || !f->setEnumString) return false;
+    if (node.nodeTypeName() == "Layout") noteLayoutEnumSyntax(*f, wire);
     const std::string token = enumInputTokens(wire, node.nodeTypeName(), x3dName);
     f->setEnumString(node, token);
     // Generated enum setters silently reject unknown tokens. A read-back

@@ -179,6 +179,7 @@ private:
 
 // Check `wire` for `node.field` and record a diagnostic into the active scope.
 // No-op (and no parsing cost) when no scope is active.
+void noteLayoutEnumSyntax(const FieldInfo &field, const std::string &wire);
 void noteValueSyntax(const std::string &node, const std::string &field,
                      X3DFieldType type, const std::string &wire);
 
