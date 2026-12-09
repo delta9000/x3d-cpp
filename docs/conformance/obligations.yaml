@@ -19129,9 +19129,26 @@
 - id: sound-prose-propagation
   source: 16.2.4/prose/7
   surface: host
-  status: gap
-  summary: "Acoustic models can account for propagation by reflection, refraction and diffraction. When using collision geometry for propagation, the specified proxy takes precedence."
-  remaining: "Verify acoustic coefficients and proxy geometry through audible propagation in a configured backend."
+  status: external
+  summary: "A configured acoustic backend can compute reflected, refracted or diffracted sound. When it uses scene collision queries for propagation, a Collision proxy takes precedence over the node's visible descendants."
+  evidence: ["native:Propagation ray queries return the collision proxy surface and its material"]
+  remaining: "Exercise the selected propagation model through the application's audio backend."
+  sdk:
+    disposition: optional
+    owner: Spatial audio host integration maintainers
+    configuration: A geometry-aware audio backend using C++ SDK collision rays for propagation
+    acceptance: "Place a source and listener around an obstacle whose proxy covers a different area from its visible child. Verify that the audible propagation follows the proxy. Change the hit surface's acoustic coefficients and verify the expected direct and reflected output for the chosen model."
+
+- id: sound-prose-propagation-collision-query
+  source: 16.2.4/prose/7
+  split_from: sound-prose-propagation
+  surface: runtime
+  status: verified
+  summary: "The C++ collision ray returns the chosen proxy placement, world contact point and surface normal. The host can resolve the hit shape's current acoustic coefficients through the SDK material reader."
+  evidence: ["native:Propagation ray queries return the collision proxy surface and its material", "native:collision: proxy semantics", "native:AcousticProperties reach the render material and follow field edits"]
+  finding: SOUND-PROPAGATION-COLLISION-SURFACE
+  sdk:
+    disposition: sdk
 
 - id: sound-prose-channel-mixing
   source: 16.2.5/prose/5

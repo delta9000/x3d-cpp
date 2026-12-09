@@ -282,7 +282,7 @@ program streams.
 | Other field or node | Limit |
 |---|---|
 | `AudioClip.description`, `BufferAudioSource.description` | Unused. |
-| `AcousticProperties` | Carried to the host on the render material (`MaterialDesc::acoustic`, [Extract](extract.md)); the built-in panner has no reflection or absorption model. |
+| `AcousticProperties` | The SDK exposes surface coefficients on `MaterialDesc::acoustic` ([Extract](extract.md)). A C++ acoustic backend can use `X3DExecutionContext::collide` in the active navigation layer to locate a surface, including a `Collision.proxy`, then resolve its material. The built-in panner models distance and direction. |
 | `AudioDestination.maxChannelCount` | Limits the destination mix, including zero for silence. Fixed-width render calls keep their requested layout. The host supplies the endpoint and chooses its format. |
 | `StreamAudioSource.channelCountMode`, `channelInterpretation` | These govern input mixing, and a source has no inputs. |
 

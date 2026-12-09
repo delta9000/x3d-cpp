@@ -2,6 +2,8 @@
 // `proxy` geometry is collision-only and must never be emitted as a visible render
 // item (ISO/IEC 19775-1 §23.4.2). The Collision `children` still render normally.
 #include "SceneExtractor.hpp"
+#include "MaterialSystem.hpp"
+#include "X3DParse.hpp"
 
 #include "X3DDocument.hpp"
 #include "X3DExecutionContext.hpp"
@@ -54,4 +56,68 @@ TEST_CASE("scene extractor collision proxy: a Collision proxy is not rendered") 
   snap = ex.fullSnapshot();
   REQUIRE(snap.added.size() == 1);
   CHECK(ex.item(snap.added.front()).path.back() == child.get());
+}
+
+
+TEST_CASE("Propagation ray queries return the collision proxy surface and its material") {
+  auto doc = x3d::codec::parseDocument(R"(
+<X3D profile='Full' version='4.0'><Scene>
+  <Transform DEF='Outer' translation='3 0 0'>
+    <Collision DEF='Obstacle'>
+      <Shape DEF='Visual'><Box size='4 4 4'/></Shape>
+      <Transform DEF='ProxyPlacement' containerField='proxy' translation='-2 0 0'
+                 rotation='0 1 0 1.570796327' scale='1 2 3'>
+        <Shape DEF='Proxy'>
+          <Appearance>
+            <AcousticProperties DEF='Surface' absorption='0.25' diffuse='0.5'
+                                refraction='0.75' specular='0.125'/>
+          </Appearance>
+          <Box size='2 2 2'/>
+        </Shape>
+      </Transform>
+    </Collision>
+  </Transform>
+</Scene></X3D>)");
+  auto &scene = doc.scene;
+  const auto def = [&](const char *name) { return scene.defs.at(name).get(); };
+  X3DExecutionContext ctx;
+  ctx.buildSceneGraph(scene);
+
+  const Ray ray{{10, 0, 0}, {-1, 0, 0}};
+  const auto visible = ctx.pick(ray);
+  REQUIRE(visible.hit);
+  CHECK(visible.node == def("Visual"));
+  CHECK(visible.distance == doctest::Approx(5));
+
+  const auto contact = ctx.collide(ray, 10.0f);
+  REQUIRE(contact.hit);
+  CHECK(contact.node == def("Proxy"));
+  CHECK(contact.distance == doctest::Approx(6));
+  CHECK(contact.point.x == doctest::Approx(4));
+  CHECK(contact.path == extract::PathKey{def("Outer"), def("Obstacle"),
+                                         def("ProxyPlacement"), def("Proxy")});
+  CHECK(contact.normal.x == doctest::Approx(1));
+  CHECK(contact.normal.y == doctest::Approx(0));
+  CHECK(contact.normal.z == doctest::Approx(0));
+  CHECK(contact.texCoord.x == doctest::Approx(0.5f));
+  CHECK(contact.texCoord.y == doctest::Approx(0.5f));
+  CHECK_FALSE(ctx.collide(ray, 5.5f).hit);
+  CHECK_FALSE(ctx.collide(Ray{{10, 0, 1.5f}, {-1, 0, 0}}, 10.0f).hit);
+
+  const auto appearance = geombounds::getNode(*contact.node, "appearance");
+  const auto material = extract::materialOf(appearance.get());
+  REQUIRE(material.acoustic);
+  CHECK(material.acoustic->absorption == 0.25f);
+  CHECK(material.acoustic->diffuse == 0.5f);
+  CHECK(material.acoustic->refraction == 0.75f);
+  CHECK(material.acoustic->specular == 0.125f);
+
+  CHECK(ctx.postEvent(def("Surface"), "absorption", SFFloat{0.875f}) == FieldWriteResult::Ok);
+  ctx.tick(1.0);
+  const auto updated = extract::materialOf(appearance.get());
+  REQUIRE(updated.acoustic);
+  CHECK(updated.acoustic->absorption == 0.875f);
+  CHECK(ctx.postEvent(def("Obstacle"), "enabled", SFBool{false}) == FieldWriteResult::Ok);
+  ctx.tick(2.0);
+  CHECK_FALSE(ctx.collide(ray, 10.0f).hit);
 }
