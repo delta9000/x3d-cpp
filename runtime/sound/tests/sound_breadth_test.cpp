@@ -19,6 +19,9 @@
 
 using namespace x3d::core;
 using namespace x3d::nodes;
+#include "x3d/nodes/Layer.hpp"
+#include "x3d/nodes/LayerSet.hpp"
+
 using namespace x3d::runtime;
 using namespace x3d::test;
 
@@ -966,6 +969,74 @@ TEST_CASE("A scene ListenerPointSource is heard from without host registration")
     CHECK(rig.sound->listener() == nullptr);
     heardFromView(rig);
   }
+}
+
+TEST_CASE("SpatialSound destinations hear simultaneous listeners in their own layers") {
+  auto firstSource = std::make_shared<SpatialSound>();
+  auto secondSource = std::make_shared<SpatialSound>();
+  for (auto source : {firstSource, secondSource}) {
+    source->setChildren({buffer({1.0f})});
+    source->setLocation({1.0f, 0.0f, 0.0f});
+    source->setRolloffFactor(0.0f);
+  }
+  auto firstListener = std::make_shared<ListenerPointSource>();
+  auto secondListener = std::make_shared<ListenerPointSource>();
+  secondListener->setPosition({2.0f, 0.0f, 0.0f});
+  auto firstLayer = std::make_shared<Layer>();
+  auto secondLayer = std::make_shared<Layer>();
+  firstLayer->setChildren({firstListener, firstSource});
+  secondLayer->setChildren({secondListener, secondSource});
+  auto layers = std::make_shared<LayerSet>();
+  layers->setLayers({firstLayer, secondLayer});
+
+  Scene scene;
+  scene.rootNodes = {layers};
+  X3DExecutionContext ctx;
+  ctx.buildSceneGraph(scene);
+  attachStandardRuntime(scene, ctx);
+  auto sound = std::make_shared<SoundSystem>(std::make_shared<BuiltinDspBackend>());
+  for (X3DNode *node : std::array<X3DNode *, 4>{firstListener.get(), secondListener.get(),
+                                             firstSource.get(), secondSource.get()})
+    sound->attach(node, ctx);
+  ctx.addSystem(sound);
+  ctx.tick(0);
+  REQUIRE(ctx.layerOf(firstSource.get()) == firstLayer.get());
+  REQUIRE(ctx.layerOf(secondSource.get()) == secondLayer.get());
+  CHECK(firstListener->getIsActive());
+  CHECK(secondListener->getIsActive());
+
+  std::vector<float> out;
+  sound->renderStereo(1, kRate, out, 0);
+  CHECK(rmsL(out) < 1e-6);
+  CHECK(rmsR(out) == doctest::Approx(1.0));
+  sound->renderStereo(1, kRate, out, 1);
+  CHECK(rmsL(out) == doctest::Approx(1.0));
+  CHECK(rmsR(out) < 1e-6);
+
+  ctx.postEvent(secondListener.get(), "enabled", false);
+  ctx.tick(1);
+  sound->renderStereo(1, kRate, out, 1);
+  CHECK(rmsR(out) > rmsL(out));
+  sound->renderStereo(1, kRate, out, 0);
+  CHECK(rmsL(out) < 1e-6);
+  CHECK(rmsR(out) == doctest::Approx(1.0));
+}
+
+TEST_CASE("ListenerPointSource Doppler shifts a stationary source as the listener moves") {
+  auto source = std::make_shared<SpatialSound>();
+  source->setChildren({oscillator(900.0f)});
+  source->setLocation({0.0f, 0.0f, -50.0f});
+  source->setRolloffFactor(0.0f);
+  auto listener = std::make_shared<ListenerPointSource>();
+  listener->setDopplerEnabled(true);
+  SoundScene rig({source, listener});
+  CHECK(goertzel(rig.mono(4800), 900.0, kRate) > 0.45);
+
+  rig.ctx.postEvent(listener.get(), "position", SFVec3f{0.0f, 0.0f, -34.3f});
+  rig.ctx.tick(1);
+  const auto moved = rig.mono(4800);
+  CHECK(goertzel(moved, 990.0, kRate) > 0.45);
+  CHECK(goertzel(moved, 900.0, kRate) < 0.01);
 }
 
 TEST_CASE("Invalid render rates and lengths preserve the latest analyser window") {

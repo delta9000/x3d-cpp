@@ -127,7 +127,7 @@ public:
       // §16.4.13: a scene listener is heard from without host registration.
       if (std::find(sceneListeners_.begin(), sceneListeners_.end(), lps) == sceneListeners_.end())
         sceneListeners_.push_back(lps);
-      selectListener();
+      defaultListener_ = sceneListenerForLayer(nullptr, ctx);
       return;
     }
 
@@ -198,7 +198,7 @@ public:
     }
   }
 
-  void detach(X3DNode *node, X3DExecutionContext &) override {
+  void detach(X3DNode *node, X3DExecutionContext &ctx) override {
     if (auto it = rootDest_.find(node); it != rootDest_.end()) {
       destinations_.erase(std::remove(destinations_.begin(), destinations_.end(), it->second),
                           destinations_.end());
@@ -221,7 +221,7 @@ public:
     mediaGeneration_.erase(node);
     std::erase(sceneListeners_, node);
     if (hostListener_ == node) hostListener_ = nullptr;
-    selectListener();
+    defaultListener_ = sceneListenerForLayer(nullptr, ctx);
     releasePorts(node);
     routing_.erase(node);
     if (const auto m = map_.find(node); m != map_.end()) {
@@ -241,19 +241,17 @@ public:
   }
 
   /**
-   * @brief Override the listener SpatialSound is heard from.
-   * @details Without an override the listener is the first enabled, active
-   *          ListenerPointSource attach() saw, in scene order, and without one
-   *          the current view (§16.4.13). Null drops the override. SoundSystem
-   *          does not take ownership: the node must outlive the override.
+   * @brief Override the listener for SpatialSound in every layer.
+   * @details Without an override each layer uses its first enabled, active
+   *          scene listener, or its viewer when it has none. Null drops the
+   *          override. The node must outlive the override.
    */
-  void setListener(x3d::nodes::ListenerPointSource *listener) {
-    hostListener_ = listener;
-    selectListener();
-  }
+  void setListener(x3d::nodes::ListenerPointSource *listener) { hostListener_ = listener; }
 
-  /** @brief The listener SpatialSound is heard from now; null means the view. */
-  [[nodiscard]] x3d::nodes::ListenerPointSource *listener() const noexcept { return listener_; }
+  /** @brief Listener for the default layer. Null means its current view. */
+  [[nodiscard]] x3d::nodes::ListenerPointSource *listener() const noexcept {
+    return hostListener_ ? hostListener_ : defaultListener_;
+  }
 
   /** @brief Byte oracle for AudioClip urls (null -> no clip loads). */
   void setAssetResolver(extract::AssetResolver r) { resolver_ = std::move(r); }
@@ -368,7 +366,7 @@ public:
   void update(double now, X3DExecutionContext &ctx) override {
     if (!backend_) return;
     ctx_ = &ctx;
-    selectListener();
+    defaultListener_ = sceneListenerForLayer(nullptr, ctx);
     retryPending(pendingClips_, &SoundSystem::loadClip);
     retryPending(pendingMovies_, &SoundSystem::loadMovieAudio);
     refreshMedia();
@@ -535,7 +533,7 @@ private:
       // Panner carrying the resolved positions. The SpatialSound's own
       // children (audio sources) feed into the Panner. positions cross the
       // seam; no gain is computed here (seam-purity contract).
-      NodeParams pp = buildPannerParams(ss, listener_, *ctx_);
+      NodeParams pp = buildPannerParams(ss, listenerFor(*ss, *ctx_), *ctx_);
       handle = backend_->createNode(NodeKind::Panner, pp);
     } else {
       // Unsupported audio nodes and their subtrees are skipped.
@@ -1136,6 +1134,7 @@ private:
     SFVec3f source;
     SFVec3f listener;
     const x3d::nodes::X3DNode *view = nullptr; // bound viewpoint a tracking listener follows
+    const x3d::nodes::ListenerPointSource *listenerNode = nullptr;
   };
   struct Motion {
     std::optional<PoseSample> previous;
@@ -1144,23 +1143,25 @@ private:
 
   void pushSpatialSound(x3d::nodes::SpatialSound &node, NodeHandle handle,
                         double now, X3DExecutionContext &ctx) {
-    const NodeParams p = buildPannerParams(&node, listener_, ctx);
+    auto *listener = listenerFor(node, ctx);
+    const NodeParams p = buildPannerParams(&node, listener, ctx);
     // The view a tracking listener (or the default listener) follows.
     const x3d::nodes::X3DNode *view =
-        !listener_ ? ctx.boundViewpoint(ctx.layerOf(&node))
-        : listener_->getTrackCurrentView() ? ctx.boundViewpoint(ctx.layerOf(listener_))
+        !listener ? ctx.boundViewpoint(ctx.layerOf(&node))
+        : listener->getTrackCurrentView() ? ctx.boundViewpoint(ctx.layerOf(listener))
                                            : nullptr;
     const PoseSample sample{now, ctx.tickGeneration(),
                             {p.sourcePosition[0], p.sourcePosition[1], p.sourcePosition[2]},
                             {p.listenerPosition[0], p.listenerPosition[1], p.listenerPosition[2]},
-                            view};
+                            view, listener};
     auto &motion = spatialMotion_[handle];
     if (motion.current &&
         (motion.current->tick != sample.tick || motion.current->time != sample.time))
       motion.previous = motion.current;
-    // Binding another viewpoint moves a tracking listener without travel, so
-    // that tick has no listener or source velocity.
-    if (motion.previous && motion.previous->view != sample.view) motion.previous.reset();
+    // A listener or viewpoint switch is a jump for this panner.
+    if (motion.previous && (motion.previous->view != sample.view ||
+                            motion.previous->listenerNode != sample.listenerNode))
+      motion.previous.reset();
     motion.current = sample;
 
     SFVec3f sourceVelocity{}, listenerVelocity{};
@@ -1246,7 +1247,7 @@ private:
       add(se.node, se.node->getEnabled(), se.node->getPriority(), listenerLevel(soundPannerParams(se.node, ctx)));
     for (const auto &[node, handle] : rootDest_)
       if (auto *ss = dynamic_cast<x3d::nodes::SpatialSound *>(node))
-        add(ss, ss->getEnabled(), ss->getPriority(), listenerLevel(buildPannerParams(ss, listener_, ctx)));
+        add(ss, ss->getEnabled(), ss->getPriority(), listenerLevel(buildPannerParams(ss, listenerFor(*ss, ctx), ctx)));
     // rootDest_ is unordered: start from destination order so ties stay put.
     std::sort(voices_.begin(), voices_.end(),
               [](const SoundVoice &a, const SoundVoice &b) { return a.destination < b.destination; });
@@ -1631,23 +1632,21 @@ private:
   std::vector<x3d::nodes::ListenerPointSource *> sceneListeners_;
   // setListener's override, ahead of the scene's listeners.
   x3d::nodes::ListenerPointSource *hostListener_ = nullptr;
-  // The listener in use (null -> the current view). Resolved to forward/up
-  // vectors in buildPannerParams (plumbing only — no spatial DSP here).
-  x3d::nodes::ListenerPointSource *listener_ = nullptr;
+  x3d::nodes::ListenerPointSource *defaultListener_ = nullptr;
 
-  /// The override, else the first enabled and active scene listener. A change
-  /// of listener is a jump, so no Doppler velocity carries across it.
-  void selectListener() {
-    x3d::nodes::ListenerPointSource *next = hostListener_;
-    if (!next)
-      for (auto *candidate : sceneListeners_)
-        if (candidate->getEnabled() && candidate->getIsActive()) {
-          next = candidate;
-          break;
-        }
-    if (next != listener_) spatialMotion_.clear();
-    listener_ = next;
+  x3d::nodes::ListenerPointSource *sceneListenerForLayer(
+      const X3DNode *layer, const X3DExecutionContext &ctx) const {
+    for (auto *candidate : sceneListeners_)
+      if (candidate->getEnabled() && candidate->getIsActive() && ctx.layerOf(candidate) == layer)
+        return candidate;
+    return nullptr;
   }
+
+  x3d::nodes::ListenerPointSource *listenerFor(
+      const X3DNode &source, const X3DExecutionContext &ctx) const {
+    return hostListener_ ? hostListener_ : sceneListenerForLayer(ctx.layerOf(&source), ctx);
+  }
+
 };
 
 } // namespace x3d::runtime

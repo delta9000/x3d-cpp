@@ -164,13 +164,18 @@ and the listener's world `position` and `orientation`.
 | Listener source | Rule |
 |---|---|
 | Host override | `setListener` wins over the scene. |
-| Scene | The first enrolled `ListenerPointSource`, in scene order, that is `enabled` and `isActive` (its start/stop lifecycle runs in `SoundTimeSystem`). Each update re-selects, so toggling `enabled` or stopping the node switches listener. |
+| Scene | The first enrolled `ListenerPointSource` in the SpatialSound's layer that is `enabled` and `isActive`. Its start and stop lifecycle runs in `SoundTimeSystem`. |
 | None | The current view of the SpatialSound's layer (§16.4.13), as for `Sound`. |
 
-One listener serves the whole scene, as one Web Audio `AudioListener` does: a
-`ListenerPointSource` placed among an audio graph's `children` adds no signal,
-and further enabled listeners wait their turn. Changing listener is a jump for
-Doppler. `Sound` always listens from the view.
+Separate layers can use separate listeners at the same time. A
+`ListenerPointSource` in an audio graph's `children` currently serves as a pose
+provider. A listener change resets Doppler history for its panner. Classic
+`Sound` listens from the view. `SoundSystem::listener()` reports the default
+layer's listener or the global host override.
+
+The application supplies and drives the `AudioOutputSink` for stream
+destinations. The host controls whether streams from external scenes or
+prototypes may be recorded or forwarded.
 
 With `trackCurrentView` enabled, the listener takes its pose from the viewer
 in its layer. The panner applies source `gain` and `intensity` and listener

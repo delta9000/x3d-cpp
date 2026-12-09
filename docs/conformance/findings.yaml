@@ -7311,3 +7311,16 @@
     treats it as one impulse response and convolves independently on
     each input channel. Web Audio supports several impulse response
     layouts and carries their channel count in its AudioBuffer object.
+
+
+- id: SOUND-LISTENER-LAYER-ROUTING
+  nodes: [ListenerPointSource, SpatialSound, Layer]
+  clause: "16.4.13"
+  severity: major
+  status: fixed
+  summary: Spatial sounds can use different active listeners in different layers.
+  note: >-
+    The runtime selects the first active listener enrolled in the
+    panner's own layer, falling back to that layer's view. A host
+    override still applies to all layers. Switching listener identity
+    clears the motion history of the affected panner.
