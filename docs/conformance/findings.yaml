@@ -6898,3 +6898,17 @@
     reader checks the position and contents of head. Readers retain recoverable
     declarations for repair, and Inline diagnostics retain the authored source.
     JSON object members may appear in any order.
+
+- id: CORE-FILE-HEADER-REQUIRED
+  nodes: [WorldInfo]
+  component: Core
+  clause: "6.2.1, 7.2.5.2, 7.2.5.3"
+  severity: minor
+  status: fixed
+  summary: File validation requires a recognized X3D header and edition.
+  note: >-
+    The CLI now enables file-header validation, and SDK callers can set
+    ValidateOptions::fileHeader for the same checks. XML and JSON require the
+    X3D root and a supported version, and ClassicVRML requires the versioned
+    X3D descriptor with utf8. The readers retain the scenes they can recover
+    and the Browser can still parse headerless scene fragments.

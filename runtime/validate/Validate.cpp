@@ -15,6 +15,7 @@
 #include "TransformSensorTarget.hpp"
 #include "X3DProtoExpand.hpp"
 #include "X3DVersionFit.hpp"
+#include "x3d/core/X3Denums.hpp"
 #include "x3d/nodes/Anchor.hpp"
 #include "x3d/nodes/Appearance.hpp"
 #include "x3d/nodes/ConeEmitter.hpp"
@@ -1542,13 +1543,23 @@ void componentDeclarations(const X3DDocument &doc, Diagnostics &out) {
 // §7.2.5.3. The reader preserves an absent profile and still builds the scene
 // with its fallback. Hand-built documents and unversioned fragments can use
 // the authoring defaults.
-void profileDeclaration(const X3DDocument &doc, Diagnostics &out) {
+void profileDeclaration(const X3DDocument &doc, bool fileHeader, Diagnostics &out) {
   const auto edition = doc.scene.sourceVersion;
-  if (!doc.versionDeclared || !edition || edition->major < 4 || !doc.profileRaw.empty()) return;
+  if (!doc.versionDeclared || !edition || (!fileHeader && edition->major < 4) || !doc.profileRaw.empty()) return;
   if (std::ranges::none_of(doc.readerWarnings, [](const auto &warning) {
         return warning.kind == ReaderWarning::Kind::ProfileCoerced;
       }))
     add(out, Category::ProfileToken, Severity::Error, "X3D document requires a PROFILE declaration");
+}
+
+void fileHeaderDeclaration(const X3DDocument &doc, Diagnostics &out) {
+  if (!doc.fileHeaderError.empty()) {
+    add(out, Category::Syntax, Severity::Error, doc.fileHeaderError);
+  } else if (doc.versionDeclared) {
+    constexpr auto &versions = core::EnumTokens<core::X3dVersionChoices>::values;
+    if (std::ranges::find(versions, doc.version) == std::end(versions))
+      add(out, Category::Version, Severity::Error, "Unsupported X3D header version '" + doc.version + "'");
+  }
 }
 
 // Use the authored precision to test coincidence. Geospatial
@@ -2090,7 +2101,8 @@ ValidationReport validate(const X3DDocument &doc, const ValidateOptions &options
   ValidationReport report;
   auto &out = report.diagnostics;
   readerDiagnostics(doc, out);
-  profileDeclaration(doc, out);
+  if (options.fileHeader) fileHeaderDeclaration(doc, out);
+  profileDeclaration(doc, options.fileHeader, out);
   componentDeclarations(doc, out);
   duplicateMeta(doc, out);
   indexedGeometry(doc, out);

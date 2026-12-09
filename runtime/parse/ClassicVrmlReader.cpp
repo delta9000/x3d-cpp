@@ -69,6 +69,17 @@ runtime::X3DDocument ClassicVrmlReader::readDocument(const std::string &text) {
   // sets a default profile, etc.). Base accepts everything best-effort.
   vrml97Dialect_ = encoding() == Encoding::VRML97 && (parts.empty() || parts[0] != "#X3D");
   onHeaderLine(parts, doc);
+  if (!vrml97Dialect_) {
+    if (parts.empty() || parts.front() != "#X3D") {
+      doc.fileHeaderError = "A ClassicVRML file must start with an X3D header";
+    } else if (parts.size() < 2 || !doc.versionDeclared || parts[1] != "V" + doc.version) {
+      doc.fileHeaderError = "A ClassicVRML header requires an X3D version starting with V";
+    } else if (parts.size() < 3 || parts[2] != "utf8") {
+      doc.fileHeaderError = "A ClassicVRML header must declare utf8 for this reader";
+    } else if (!header.starts_with("#X3D " + parts[1] + " " + parts[2])) {
+      doc.fileHeaderError = "A ClassicVRML header requires single spaces between its tokens";
+    }
+  }
   using Syntax = build::InterfaceIdentifierSyntax;
   interfaceIdentifierSyntax_ = vrml97Dialect_ ? Syntax::Vrml97
       : doc.version.starts_with("4.") ? Syntax::Classic4 : Syntax::Classic3;

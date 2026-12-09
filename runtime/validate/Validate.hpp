@@ -61,6 +61,7 @@ struct ValidateOptions {
   bool hanim = true;    ///< HAnimHumanoid structure and names
   bool profile = true;  ///< components above the declared profile and components
   bool defNames = true; ///< DEF names that are not XML Names
+  bool fileHeader = false; ///< require an authored file header and profile on parsed X3D inputs
 };
 
 struct ValidationReport {
