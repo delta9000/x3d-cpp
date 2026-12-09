@@ -6884,3 +6884,17 @@
     [Shape support table](https://www.web3d.org/documents/specifications/19775-1/V4.0/Part01/components/shape.html#t-supportLevels)
     and the
     [Lighting support table](https://www.web3d.org/documents/specifications/19775-1/V4.0/Part01/components/lighting.html#t-supportLevels).
+
+- id: CORE-HEADER-STATEMENT-ORDER
+  nodes: [WorldInfo, Inline]
+  component: Core
+  clause: "7.2.5.1"
+  severity: minor
+  status: fixed
+  summary: Strict validation reports out-of-order X3D headers in ClassicVRML and XML.
+  note: >-
+    The ClassicVRML reader records a syntax error for a misplaced or repeated
+    PROFILE and for out-of-order COMPONENT, UNIT, and META statements. The XML
+    reader checks the position and contents of head. Readers retain recoverable
+    declarations for repair, and Inline diagnostics retain the authored source.
+    JSON object members may appear in any order.

@@ -995,6 +995,79 @@ TEST_CASE("an imported node cannot be exported through a second Inline") {
   CHECK(diags.front().message == "EXPORT cannot re-export imported name 'Incoming'");
 }
 
+TEST_CASE("validate diagnoses X3D header order without losing recoverable content") {
+  const auto xml = parse(R"(<X3D version="4.0" profile="Core"><head>
+    <meta name="title" content="reordered"/><component name="Core" level="1"/>
+    </head><Scene><WorldInfo DEF="W"/></Scene></X3D>)");
+  REQUIRE(xml.head.meta.size() == 1);
+  REQUIRE(xml.head.components.size() == 1);
+  CHECK(xml.head.meta.front().content == "reordered");
+  const auto classic = sdk::parseDocument(
+      "#X3D V4.0 utf8\nMETA \"title\" \"reordered\"\nPROFILE Core\nDEF W WorldInfo {}\n",
+      sdk::Encoding::ClassicVRML);
+  REQUIRE(classic.head.meta.size() == 1);
+  CHECK(classic.head.meta.front().content == "reordered");
+  CHECK(classic.profileName() == "Core");
+
+  const auto checkError = [](const auto &doc, const std::string &message) {
+    CHECK_FALSE(sdk::validate(doc).valid());
+    CHECK(doc.scene.resolve("W"));
+    const auto diagnostics = only(doc, Category::Syntax);
+    const auto matches = std::ranges::count_if(diagnostics, [&](const auto &d) {
+      return d.severity == Severity::Error && d.message == message &&
+             d.resource && d.resource->isAuthoredStatementError();
+    });
+    CHECK_MESSAGE(matches == 1, message);
+  };
+  checkError(xml, "XML component is out of order in head");
+  checkError(classic, "PROFILE must appear once, immediately after the ClassicVRML header");
+  checkError(parse(R"(<X3D version="4.0" profile="Core">
+      <Scene><WorldInfo DEF="W"/></Scene><head><meta name="title" content="late"/></head></X3D>)"),
+      "XML head must appear at most once, before Scene");
+  checkError(parse(R"(<X3D version="4.0" profile="Core"><head/><head/>
+      <Scene><WorldInfo DEF="W"/></Scene></X3D>)"),
+      "XML head must appear at most once, before Scene");
+  checkError(parse(R"(<X3D version="4.0" profile="Core">
+      <Scene><meta name="title" content="misplaced"/><WorldInfo DEF="W"/></Scene></X3D>)"),
+      "XML meta belongs in head");
+  checkError(parse(R"(<X3D version="4.0" profile="Core"><head><WorldInfo/></head>
+      <Scene><WorldInfo DEF="W"/></Scene></X3D>)"),
+      "XML WorldInfo is not allowed in head");
+  const auto checkClassic = [&](const std::string &body, const std::string &diagnostic) {
+    checkError(sdk::parseDocument("#X3D V4.0 utf8\n" + body, sdk::Encoding::ClassicVRML), diagnostic);
+  };
+  checkClassic("PROFILE Core\nPROFILE Core\nDEF W WorldInfo {}\n",
+               "PROFILE must appear once, immediately after the ClassicVRML header");
+  checkClassic("PROFILE Core\nUNIT length m 1\nCOMPONENT Core:1\nDEF W WorldInfo {}\n",
+               "COMPONENT is out of order in the ClassicVRML header");
+  checkClassic("PROFILE Core\nWorldInfo {}\nMETA \"title\" \"late\"\nDEF W WorldInfo {}\n",
+               "META must precede the ClassicVRML scene statements");
+}
+
+TEST_CASE("validate accepts ordered X3D declarations and unordered JSON members") {
+  for (const auto &doc : {
+           parse(R"(<X3D profile="Core" version="4.0"><head>
+                <component name="Core" level="1"/><unit category="length" name="m" conversionFactor="1"/>
+                <meta name="title" content="first"/><meta name="description" content="second"/>
+              </head><Scene><WorldInfo DEF="W"/></Scene></X3D>)"),
+           sdk::parseDocument("#X3D V4.0 utf8\n# comment\nPROFILE Core\nCOMPONENT Core:1\n"
+                              "UNIT length m 1\nMETA \"title\" \"first\"\nMETA \"description\" \"second\"\n"
+                              "DEF W WorldInfo {}\n", sdk::Encoding::ClassicVRML),
+           sdk::parseDocument(R"({"X3D":{"Scene":{"-children":[{"WorldInfo":{"@DEF":"W"}}]},
+             "head":{"meta":[{"@name":"title","@content":"first"},{"@name":"description","@content":"second"}],
+                     "unit":[{"@category":"length","@name":"m","@conversionFactor":1}],
+                     "component":[{"@name":"Core","@level":1}]},"@profile":"Core","@version":"4.0"}})",
+                              sdk::Encoding::JSON),
+       }) {
+    CHECK(sdk::validate(doc).valid());
+    CHECK(only(doc, Category::Syntax).empty());
+    CHECK(doc.scene.resolve("W"));
+    REQUIRE(doc.head.meta.size() == 2);
+    CHECK(doc.head.meta[0].content == "first");
+    CHECK(doc.head.meta[1].content == "second");
+  }
+}
+
 TEST_CASE("validate checks component names and positive levels across encodings") {
   const auto xml = parse(R"(<X3D version="4.0" profile="Full"><head>)"
                          R"(<component name="Fog Effects" level="1"/>)"
