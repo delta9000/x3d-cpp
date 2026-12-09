@@ -177,6 +177,27 @@ std::shared_ptr<X3DNode> materializeCallerNode(
 
 } // namespace x3d::runtime::proto_detail
 namespace x3d::runtime {
+
+ProtoPeersByPrimary protoPeersInSceneOrder(const Scene &scene) {
+  if (scene.protoPeerPlacements.empty()) return {};
+  std::unordered_map<const X3DNode *, const X3DNode *> inlinePlacements;
+  for (const auto &[group, original] : scene.expandedInlines)
+    inlinePlacements.emplace(original.get(), group);
+  const auto placed = [&](const X3DNode *node) {
+    const auto replacement = inlinePlacements.find(node);
+    return replacement == inlinePlacements.end() ? node : replacement->second;
+  };
+  ProtoPeersByPrimary peers;
+  for (const auto &entry : scene.protoPeerPlacements) {
+    const auto primary = entry.primary.lock();
+    const auto peer = entry.peer.lock();
+    // An expired primary leaves a detached peer, which must not be listed
+    // as an independent scene root.
+    if (peer) peers[placed(primary.get())].push_back(placed(peer.get()));
+  }
+  return peers;
+}
+
 std::shared_ptr<X3DNode> expandInstance(ProtoInstance &inst, Scene &scene,
                                         const x3d::codec::ProtoDeclarationResolver &resolver,
                                         const std::string &baseUrl,

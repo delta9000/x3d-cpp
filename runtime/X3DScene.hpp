@@ -276,6 +276,12 @@ public:
   }
 };
 
+// Secondary PROTO roots in body order, keyed by the primary's scene placement.
+using ProtoPeersByPrimary =
+    std::unordered_map<const X3DNode *, std::vector<const X3DNode *>>;
+
+ProtoPeersByPrimary protoPeersInSceneOrder(const Scene &scene);
+
 } // namespace x3d::runtime
 
 #endif // X3D_RUNTIME_SCENE_HPP

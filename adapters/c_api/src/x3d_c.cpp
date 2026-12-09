@@ -74,6 +74,7 @@ struct x3d_session {
     const x3d_node *node;
     std::string field;
     runtime::FieldValue value;
+    bool viewpointSelection = false;
   };
 
   const std::thread::id thread = std::this_thread::get_id();
@@ -462,6 +463,9 @@ void requireInteractive(const x3d_session &session) { (void)navigationOf(session
 std::vector<std::shared_ptr<sdk::X3DNode>> viewpointsOf(const x3d_session &session) {
   std::vector<std::shared_ptr<sdk::X3DNode>> viewpoints;
   std::unordered_set<const sdk::X3DNode *> seen;
+  const auto &scene = session.runtime->scene();
+  const auto &context = session.runtime->context();
+  const auto peers = runtime::protoPeersInSceneOrder(scene);
   std::function<void(const std::shared_ptr<sdk::X3DNode> &, std::size_t)> walk =
       [&](const std::shared_ptr<sdk::X3DNode> &node, std::size_t depth) {
         if (!node || depth >= x3d::kMaxNestingDepth || !seen.insert(node.get()).second) return;
@@ -470,10 +474,16 @@ std::vector<std::shared_ptr<sdk::X3DNode>> viewpointsOf(const x3d_session &sessi
         runtime::forEachChildNode(*node, [&](const FieldInfo &, const std::shared_ptr<sdk::X3DNode> &c) {
           walk(c, depth + 1);
         });
+        const auto placement = peers.find(node.get());
+        if (placement != peers.end())
+          for (const auto *peer : placement->second) walk(context.sceneNodeRef(peer), depth + 1);
       };
-  const auto &scene = session.runtime->scene();
   for (const auto &root : scene.rootNodes) walk(root, 0);
-  for (const auto &peer : scene.protoPeerNodes) walk(peer, 0);
+  std::unordered_set<const sdk::X3DNode *> placed;
+  for (const auto &[primary, secondaries] : peers)
+    placed.insert(secondaries.begin(), secondaries.end());
+  for (const auto &peer : scene.protoPeerNodes)
+    if (!placed.contains(peer.get())) walk(peer, 0);
   return viewpoints;
 }
 
@@ -1664,7 +1674,9 @@ x3d_status x3d_session_tick(x3d_session *pointer, double now_seconds) {
     auto pending = std::exchange(session.pending, {});
     for (auto &entry : pending) {
       if (auto node = resolve(session, *entry.node)) {
-        (void)session.runtime->context().postEvent(node.get(), entry.field, entry.value);
+        auto &ctx = session.runtime->context();
+        if (entry.viewpointSelection) (void)ctx.postViewpointSelection(node.get());
+        else (void)ctx.postEvent(node.get(), entry.field, entry.value);
         keepAlive.push_back(std::move(node));
       }
     }
@@ -2977,7 +2989,8 @@ x3d_status x3d_session_bind_viewpoint(x3d_session *pointer, size_t index) {
     for (const auto &group : session.runtime->context().viewpointGroupsOf(node.get()))
       require(group.inRange, X3D_ERR_ARGUMENT,
               "viewpoint is in a ViewpointGroup the viewer is outside of");
-    session.pending.push_back({handleFor(session, node), "set_bind", runtime::FieldValue::of(x3d::core::X3DFieldType::SFBool, true)});
+    session.pending.push_back({handleFor(session, node), "set_bind",
+                               runtime::FieldValue::of(x3d::core::X3DFieldType::SFBool, true), true});
   });
 }
 

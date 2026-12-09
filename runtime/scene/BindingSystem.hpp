@@ -64,6 +64,11 @@ public:
     layerOf_ = std::move(layerOf);
     activeLayer_ = std::move(active);
   }
+  void setViewpointSelectionResolver(std::function<bool()> selection,
+                                     std::function<void(X3DNode *)> inactiveReselection) {
+    viewpointSelection_ = std::move(selection);
+    inactiveViewpointReselection_ = std::move(inactiveReselection);
+  }
   const X3DNode *activeLayer() const { return activeLayer_ ? activeLayer_() : nullptr; }
 
   // Enrol every bindable node; wire its set_bind handler to post via `poster`.
@@ -254,8 +259,15 @@ private:
       auto &stack = stacks_[Key{layer, cat}];
       const bool navigation = sink_ && cat == "Viewpoint" && layer == activeLayer();
       if (v) {
-        if (navigation && stack.top() != node) sink_(BindTransition::Push);
-        stack.bind(node, emit);
+        if (cat == "Viewpoint" && viewpointSelection_ && viewpointSelection_()) {
+          const bool reselect = stack.top() == node;
+          if (navigation) sink_(reselect ? BindTransition::Reselect : BindTransition::Push);
+          else if (reselect && inactiveViewpointReselection_) inactiveViewpointReselection_(node);
+          stack.select(node, emit);
+        } else {
+          if (navigation && stack.top() != node) sink_(BindTransition::Push);
+          stack.bind(node, emit);
+        }
       } else {
         if (navigation && stack.top() == node) sink_(viewpointPop(stack));
         stack.unbind(node, emit);
@@ -295,6 +307,8 @@ private:
   std::function<bool(const X3DNode *)> frozen_;
   LayerOf layerOf_;
   ActiveLayer activeLayer_;
+  std::function<bool()> viewpointSelection_;
+  std::function<void(X3DNode *)> inactiveViewpointReselection_;
   std::map<Key, BindingStack> stacks_;
   std::map<Key, std::vector<X3DNode *>> enrolled_;
   std::map<Key, X3DNode *> initialFirst_;

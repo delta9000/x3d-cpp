@@ -1327,8 +1327,10 @@ X3D_C_API x3d_status x3d_session_viewpoint_group_count(const x3d_session *sessio
                                                       size_t *out);
 X3D_C_API x3d_status x3d_session_viewpoint_group(const x3d_session *session, size_t index,
                                                 size_t depth, x3d_viewpoint_group_data *out);
-/* Queue set_bind TRUE on viewpoint `index` for the next tick. X3D_ERR_ARGUMENT
- * when an enclosing ViewpointGroup is out of range (the viewpoint is not usable). */
+/* Queue selection of viewpoint `index` for the next tick. Selection replaces
+ * the current binding. Reselecting the current viewpoint restores its authored
+ * pose unless it retains user offsets. Returns X3D_ERR_ARGUMENT when an
+ * enclosing ViewpointGroup is out of range. */
 X3D_C_API x3d_status x3d_session_bind_viewpoint(x3d_session *session, size_t index);
 
 typedef struct x3d_pointer_target {

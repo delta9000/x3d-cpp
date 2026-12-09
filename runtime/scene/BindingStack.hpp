@@ -17,7 +17,7 @@ using x3d::nodes::X3DNode;
 // when a viewpoint stack mutation emits a bound/unbound transition; read by
 // ViewpointBindSystem to distinguish §23.3.1 r5.1 (push: apply jump/retain)
 // from r6.3 (pop: restore stored offset). Reset to None after each post-cascade.
-enum class BindTransition { None, Push, Pop, UrlPush, UrlJump, PopContinuous };
+enum class BindTransition { None, Push, Pop, UrlPush, UrlJump, PopContinuous, Reselect };
 
 class BindingStack {
 public:
@@ -36,6 +36,18 @@ public:
     remove(node);
     stack_.push_back(node);
     if (prev) emit(prev, false);
+    emit(node, true);
+  }
+
+  // §23.2.5 menu selection removes the current entry. Avoid publishing a
+  // temporary bind of the entry below it when replacing the top.
+  void select(X3DNode *node, const Emit &emit) {
+    X3DNode *previous = top();
+    if (previous == node) return;
+    if (previous) stack_.pop_back();
+    remove(node);
+    stack_.push_back(node);
+    if (previous) emit(previous, false);
     emit(node, true);
   }
 

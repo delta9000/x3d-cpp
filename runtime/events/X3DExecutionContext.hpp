@@ -547,6 +547,8 @@ public:
   BindTransition lastViewpointBindTransition() const { return lastVpTransition_; }
   void setLastViewpointBindTransition(BindTransition k) { lastVpTransition_ = k; }
   bool bindViewpointFragment(const X3DNode *source, const std::string &fragment);
+  /// Queue a selection from the optional viewpoint list (§23.2.5).
+  bool postViewpointSelection(X3DNode *node);
   void markViewpointJump() { viewpointJumpTick_ = tickGeneration_; }
   bool viewpointJumped(const X3DNode *layer) const {
     return layer == activeLayer() && viewpointJumpTick_ == tickGeneration_;
@@ -860,6 +862,7 @@ public:
   /// Use its first listed placement, otherwise its first usable placement,
   /// otherwise its first placement. Test each box in its placement frame.
   std::vector<ViewpointGroupDesc> viewpointGroupsOf(const X3DNode *vp);
+  bool viewpointRetainsOffsets(const X3DNode *vp);
 
   /// The projection parameters a camera takes from viewpoint `vp` (null: none
   /// bound) and NavigationInfo `nav` (null: none bound). §23.3.1: a positive
@@ -984,6 +987,7 @@ private:
 
   void captureSceneNodes(const Scene &scene);
   void indexStaticInstancePeers(const Scene &scene);
+  ProtoPeersByPrimary orderedProtoPeers() const;
   void freezeStaticChildren(const X3DNode *node, std::unordered_set<const X3DNode *> &frozen) const;
   void rebuildStaticMembership(const std::unordered_set<const X3DNode *> &nodes);
   friend BridgeResult buildRoutes(Scene &scene, X3DExecutionContext &ctx);
@@ -1037,6 +1041,7 @@ private:
   std::unordered_set<const X3DNode *> sceneNodes_;
   NodeRefs nodeRefs_;      // owning references of sceneNodes_, from the last walk
   std::unordered_multimap<const X3DNode *, const X3DNode *> staticInstancePeers_;
+  std::vector<Scene::ProtoPeerPlacement> protoPeerPlacements_;
   static constexpr int kMaxSceneSyncPasses = 64;
   bool synchronizingScene_ = false;
   bool resyncScene_ = false;

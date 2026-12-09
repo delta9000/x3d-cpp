@@ -799,6 +799,87 @@ TEST_CASE("C API viewpoint list accepts an in-range instance of a ViewpointGroup
   CHECK(x3d_session_destroy(session) == X3D_OK);
 }
 
+TEST_CASE("C API viewpoint list selection replaces a binding and reselection honors retained offsets") {
+  const char xml[] = R"(<X3D profile='Full' version='4.0'><Scene>
+    <NavigationInfo type='"FLY"' transitionType='"TELEPORT"'/>
+    <Viewpoint DEF='A' position='0 0 10'/>
+    <ViewpointGroup retainUserOffsets='true'>
+      <Viewpoint DEF='B' position='0 0 20'/>
+    </ViewpointGroup>
+  </Scene></X3D>)";
+  x3d_doc *doc = nullptr;
+  x3d_session *session = nullptr;
+  REQUIRE(x3d_doc_load_memory(xml, sizeof xml - 1, X3D_ENCODING_AUTO, nullptr, &doc) == X3D_OK);
+  x3d_session_options options{};
+  options.struct_size = sizeof options;
+  options.interactive = 1;
+  REQUIRE(x3d_session_create_with_options(&doc, &options, &session) == X3D_OK);
+  REQUIRE(x3d_session_tick(session, 0) == X3D_OK);
+  const x3d_node *a = nullptr, *b = nullptr;
+  REQUIRE(x3d_session_find_def(session, "A", &a) == X3D_OK);
+  REQUIRE(x3d_session_find_def(session, "B", &b) == X3D_OK);
+  auto checkEye = [&](float z) {
+    x3d_camera_data camera{};
+    REQUIRE(x3d_session_camera(session, &camera) == X3D_OK);
+    CHECK(camera.view[14] == doctest::Approx(-z));
+  };
+  REQUIRE(x3d_session_nav_move(session, 1, 0, 0) == X3D_OK);
+  REQUIRE(x3d_session_tick(session, 1) == X3D_OK);
+  REQUIRE(x3d_session_nav_move(session, 0, 0, 0) == X3D_OK);
+  checkEye(9);
+  const uint8_t yes = 1, no = 0;
+  const x3d_value bind{X3D_SFBOOL, 1, &yes}, unbind{X3D_SFBOOL, 1, &no};
+  REQUIRE(x3d_session_post_event(session, a, "set_bind", &bind) == X3D_OK);
+  REQUIRE(x3d_session_tick(session, 2) == X3D_OK);
+  checkEye(9);
+  REQUIRE(x3d_session_bind_viewpoint(session, 0) == X3D_OK);
+  REQUIRE(x3d_session_tick(session, 3) == X3D_OK);
+  checkEye(10);
+
+  REQUIRE(x3d_session_bind_viewpoint(session, 1) == X3D_OK);
+  REQUIRE(x3d_session_tick(session, 4) == X3D_OK);
+  REQUIRE(x3d_session_nav_move(session, 1, 0, 0) == X3D_OK);
+  REQUIRE(x3d_session_tick(session, 5) == X3D_OK);
+  REQUIRE(x3d_session_nav_move(session, 0, 0, 0) == X3D_OK);
+  checkEye(19);
+  REQUIRE(x3d_session_bind_viewpoint(session, 1) == X3D_OK);
+  REQUIRE(x3d_session_tick(session, 6) == X3D_OK);
+  checkEye(19);
+  REQUIRE(x3d_session_post_event(session, b, "set_bind", &unbind) == X3D_OK);
+  REQUIRE(x3d_session_tick(session, 7) == X3D_OK);
+  x3d_navigation_data state{};
+  REQUIRE(x3d_session_navigation(session, &state) == X3D_OK);
+  CHECK(state.bound_viewpoint == -1);
+  CHECK(x3d_session_destroy(session) == X3D_OK);
+}
+
+TEST_CASE("C API lists secondary PROTO Viewpoints where their instance appears") {
+  const char xml[] = R"(<X3D profile='Full' version='4.0'><Scene>
+    <ProtoDeclare name='Cameras'><ProtoBody>
+      <Viewpoint description='primary'/>
+      <Viewpoint description='peer'/>
+    </ProtoBody></ProtoDeclare>
+    <Viewpoint description='start'/>
+    <ProtoInstance name='Cameras'/>
+    <Viewpoint description='end'/>
+  </Scene></X3D>)";
+  x3d_doc *doc = nullptr;
+  x3d_session *session = nullptr;
+  REQUIRE(x3d_doc_load_memory(xml, sizeof xml - 1, X3D_ENCODING_AUTO, nullptr, &doc) == X3D_OK);
+  REQUIRE(x3d_session_create(&doc, &session) == X3D_OK);
+  REQUIRE(x3d_session_tick(session, 0) == X3D_OK);
+  size_t count = 0;
+  REQUIRE(x3d_session_viewpoint_count(session, &count) == X3D_OK);
+  REQUIRE(count == 4);
+  size_t index = 0;
+  for (const char *expected : {"start", "primary", "peer", "end"}) {
+    x3d_viewpoint_data view{};
+    REQUIRE(x3d_session_viewpoint(session, index++, &view) == X3D_OK);
+    CHECK(std::string(view.description) == expected);
+  }
+  CHECK(x3d_session_destroy(session) == X3D_OK);
+}
+
 TEST_CASE("C API reaches an IS-connected PROTO interface field") {
   const char xml[] = R"(<X3D profile='Full' version='4.0'><Scene>
     <ProtoDeclare name='Ball'><ProtoInterface>
