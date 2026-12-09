@@ -25,6 +25,22 @@ from typing import Any, Dict, List
 ERRATA: List[Dict[str, Any]] = [
     *(
         {
+            "version": version,
+            "nodes": ["SpotLight"],
+            "field": field,
+            "type": "SFFloat",
+            "attr": "maxInclusive",
+            "from": "1.570796",
+            "to": "1.5707963267948966",
+            "reason": "The truncated UOM value is below the float32 representation of pi/2.",
+            "corrected_in": "unresolved (vendored UOM)",
+            "evidence": "The X3D 4.0 and 4.1 SpotLight clauses specify an inclusive maximum of pi/2.",
+        }
+        for version in ("4.0", "4.1")
+        for field in ("beamWidth", "cutOffAngle")
+    ),
+    *(
+        {
             "version": "4.0",
             "nodes": ["DynamicsCompressor"],
             "field": "reduction",
@@ -797,6 +813,8 @@ def apply_errata_model(version: str, nodes: Dict[str, Any]) -> List[Dict[str, An
         "accessType": "accessType",
         "default": "default",
         "acceptableNodeTypes": "acceptable_node_types",
+        "minInclusive": "min_inclusive",
+        "maxInclusive": "max_inclusive",
     }
     for e in errata_for(version):
         attr = model_attrs.get(e["attr"])

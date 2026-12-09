@@ -17,8 +17,10 @@
 #include "SceneNames.hpp"
 #include "SoundFieldConstraints.hpp"
 #include "TransformSensorTarget.hpp"
+#include "UnitConversion.hpp"
 #include "Utf8.hpp"
 #include "X3DProtoExpand.hpp"
+#include "X3DRangeValidate.hpp"
 #include "X3DVersionFit.hpp"
 #include "io/wav/WavDecoder.hpp"
 #include "x3d/core/X3Denums.hpp"
@@ -1439,6 +1441,26 @@ void validateHumanoidBinding(const nodes::HAnimHumanoid &human, Diagnostics &out
         "HAnimHumanoid.jointBindingScales requires positive finite scale components");
 }
 
+void validateExpandedSpotAngles(const Scene &scene, const std::shared_ptr<X3DNode> &node,
+                                Diagnostics &out) {
+  const auto *spot = dynamic_cast<const nodes::SpotLight *>(node.get());
+  if (!spot) return;
+  const auto source = scene.unitFieldSources.find(node);
+  if (source == scene.unitFieldSources.end()) return;
+  // The reader's pre-expansion pass already checks ordinary authored nodes.
+  // A template literal or an IS initializer carries its value's source units.
+  const auto check = [&](const char *field, float value) {
+    const auto units = source->second.find(field);
+    if (units == source->second.end()) return;
+    const double scale = scene.normalizedUnitFields.contains(node, field)
+        ? 1.0 : unit_detail::factor(units->second, {0, 1});
+    if (const auto issue = range_detail::spotAngleIssue(*spot, field, value, scale))
+      add(out, Category::Range, Severity::Warning, issue->message());
+  };
+  check("beamWidth", spot->getBeamWidth());
+  check("cutOffAngle", spot->getCutOffAngle());
+}
+
 // A loaded Inline has its own scene roots, which are also exposed
 // through a synthetic Group in the caller. Check those roots in their scope.
 void sceneStructure(const Scene &rootScene, const ValidateOptions &options,
@@ -1500,6 +1522,7 @@ void sceneStructure(const Scene &rootScene, const ValidateOptions &options,
       if (const auto *metadata = dynamic_cast<const nodes::X3DMetadataObject *>(node);
           metadata && metadata->getName().empty())
         add(out, Category::Value, Severity::Error, node->nodeTypeName() + ".name must be nonempty");
+      if (!scene.unitFieldSources.empty()) validateExpandedSpotAngles(scene, ownedNode, out);
       if (profileLimits) profileFieldLimits(*node, *profile, out);
       if (checkProfile && !scene.protoInitialValueProfiles.empty()) {
         const auto source = scene.protoInitialValueProfiles.find(ownedNode);

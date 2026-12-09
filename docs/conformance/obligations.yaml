@@ -17777,7 +17777,7 @@
   status: partial
   summary: "Spot radii and attenuation components are nonnegative. Both cone angles exceed zero through pi over two inclusive; a wider beam is clamped to cutoff. Location and direction are local and follow ancestor transforms."
   evidence: ["model:LitFace.spot-wide-beam", "native:spot_light_radius_scales_with_parent_transform"]
-  remaining: "Verify zero and negative radius and attenuation values, exact angle limits in generated typed setters and PROTO-authored values, and the effect of ancestor scale across the cone."
+  remaining: "Verify zero and negative radius and attenuation values, cone angles in uninstantiated PROTO declarations, and the effect of ancestor scale across the cone."
   sdk:
     disposition: sdk
 
@@ -17789,6 +17789,28 @@
   summary: "For directly authored SpotLight nodes, document range validation checks both cone angles in the declared unit against the open zero and inclusive half-pi bounds."
   evidence: ["native:range warnings: SpotLight cone angles use the declared unit and exact half-pi limit", "native:UNIT runtime: Interactive-profile bounds, sensor and light fields"]
   finding: LIGHT-SPOT-AUTHORED-ANGLE
+  sdk:
+    disposition: sdk
+
+- id: lighting-prose-spot-bounds-generated-angles
+  source: 17.4.3/prose/8
+  split_from: lighting-prose-spot-bounds
+  surface: runtime
+  status: verified
+  summary: "Both generated SpotLight typed setters accept the float32 representation of pi/2, reject zero, negative values and the next value above it, and preserve the previous value on rejection."
+  evidence: ["native:SpotLight typed setters accept the inclusive half-pi limit"]
+  finding: LIGHT-SPOT-TYPED-ANGLE
+  sdk:
+    disposition: sdk
+
+- id: lighting-prose-spot-bounds-instantiated-angles
+  source: 17.4.3/prose/8
+  split_from: lighting-prose-spot-bounds
+  surface: document
+  status: verified
+  summary: "The validator checks SpotLight literals and IS initializers on concrete PROTO and EXTERNPROTO instances in each field's source angle unit. Validation after RuntimeSession unit normalization yields the same range diagnostics."
+  evidence: ["native:validate checks expanded SpotLight literals and IS values in their source angle units"]
+  finding: LIGHT-SPOT-PROTO-ANGLE
   sdk:
     disposition: sdk
 

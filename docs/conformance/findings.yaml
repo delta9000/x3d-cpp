@@ -7816,9 +7816,12 @@
     simultaneous lights in their file-limit and minimum-browser columns.
     The positive runtime test covers all seven lighting profiles,
     distinguishes an authored but disabled ninth light, and checks
-    each active light at the extraction boundary. A document check
-    still needs a source-backed definition of simultaneous that handles
-    authored placement, scope, activation, and positional influence.
+    each active light at the extraction boundary. A [Web3D working-group discussion](https://web3d.org/pipermail/x3d-public_web3d.org/2020-December/014226.html)
+    distinguishes simultaneous enablement from Castle Game Engine's
+    per-shape implementation limit. The normative tables give the
+    count without a counting rule for disjoint scopes and positional
+    influence. The reproduced nine-light scene exceeds the limit under
+    either reading.
 
 - id: LIGHT-ENVIRONMENT-EDITION
   nodes: [EnvironmentLight]
@@ -7852,4 +7855,36 @@
     float32 representation of pi/2 even in radians. The reader's
     range collector checks both authored fields in radians, retains
     the open lower bound, and leaves omitted defaults in radians.
-    The generated typed setter bounds remain tracked separately.
+    The typed setter and prototype cases are recorded in LIGHT-SPOT-TYPED-ANGLE and LIGHT-SPOT-PROTO-ANGLE.
+
+- id: LIGHT-SPOT-TYPED-ANGLE
+  nodes: [SpotLight]
+  fields: [SpotLight.beamWidth, SpotLight.cutOffAngle]
+  component: Lighting
+  clause: "17.4.3"
+  severity: major
+  status: fixed
+  summary: SpotLight typed setters now include the exact half-pi boundary.
+  note: >-
+    Both setters threw at the float32 value of pi/2 because the 4.0
+    and 4.1 UOM maximum was truncated to 1.570796. The guarded
+    generation overlay preserves the UOM snapshots and emits a
+    full-precision bound. Tests cover the inclusive maximum, the
+    adjacent value above it, and zero and negative inputs.
+
+- id: LIGHT-SPOT-PROTO-ANGLE
+  nodes: [SpotLight]
+  fields: [SpotLight.beamWidth, SpotLight.cutOffAngle]
+  component: Lighting
+  clause: "4.3.6, 17.4.3"
+  severity: major
+  status: fixed
+  summary: SpotLight cone values on concrete prototype instances receive range diagnostics.
+  note: >-
+    The pre-expansion reader pass could not see Spotlight cone
+    fields populated through PROTO and IS. Validation checks the
+    expanded fields in the units of the literal, interface default
+    or instance override, including EXTERNPROTO values from a
+    distinct source. The check recognizes values already normalized
+    by the runtime. Uninstantiated prototype declarations remain
+    tracked in the source obligation.
