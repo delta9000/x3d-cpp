@@ -161,13 +161,13 @@ int main() {
                    c.expU);
     CHECK(feq(o.x, c.expU, 2e-2f));
 
-    // PBR uses the same generated base UV. Its 0.03 ambient term plus 0.97
-    // from the light gives unit diffuse illumination; sRGB decode/encode cancel.
+    // PBR uses the same generated base UV. Unit ambient illumination leaves
+    // the texture's decoded and re-encoded RGB unchanged.
     m.model = ex::MaterialModel::Physical;
     m.physical.baseColor = {1, 1, 1};
     m.physical.metallic = 0;
     auto lights = ambientOnlyLight();
-    lights.front().ambientIntensity = 0.97f;
+    lights.front().ambientIntensity = 1.0f;
     FragmentShader pbr = makeMaterialShader(m, lights, false, false);
     CHECK(pbr(f, o));
     if (!feq(o.x, c.expU, 2e-2f))

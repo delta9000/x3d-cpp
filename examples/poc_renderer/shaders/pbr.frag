@@ -149,10 +149,10 @@ float V_SmithGGXCorrelated(float NdotL, float NdotV, float alpha2) {
 }
 
 // Schlick Fresnel approximation.
-vec3 F_Schlick(float VdotH, vec3 F0) {
+float schlickGrazingFactor(float VdotH) {
     float f = 1.0 - VdotH;
     float f2 = f * f;
-    return F0 + (1.0 - F0) * (f2 * f2 * f);
+    return f2 * f2 * f;
 }
 
 // sRGB gamma encoding (piecewise, same as lit.frag).
@@ -269,7 +269,7 @@ void main() {
     }
 
     // Light accumulation (analytic GGX BRDF, directional and positional lights)
-    vec3 color = emissive;
+    vec3 reflected = vec3(0.0);
 
     for (int i = 0; i < uNumLights && i < kMaxLights; ++i) {
         // §17.2.1.2: a light out of this shape's scope adds nothing.
@@ -282,10 +282,10 @@ void main() {
         // Per-light ambient (normal-independent, so applied before the NdL
         // gate below). PhysicalMaterial has no ambientIntensity field, so the
         // ambient surface is diffColor.
-        color += diffColor * uLightAmbient[i] * atten * projected;
+        reflected += diffColor * uLightAmbient[i] * atten * projected;
         vec3 lightColor = uLightColor[i] * atten * projected;
         float NdL = max(dot(N, L), 0.0);
-        if (NdL <= 0.0) continue;
+        if (NdL <= 0.0 || NdV <= 0.0) continue;
 
         vec3  H    = normalize(L + V);
         float NdH  = max(dot(N, H), 0.0);
@@ -294,13 +294,13 @@ void main() {
         // Specular: Cook-Torrance GGX.
         float D   = D_GGX(NdH, alpha2);
         float Vis = V_SmithGGXCorrelated(NdL, NdV, alpha2);
-        vec3  F   = F_Schlick(VdH, F0);
+        float grazing = schlickGrazingFactor(VdH);
+        vec3 F = F0 + (1.0 - F0) * grazing;
         vec3 spec = D * Vis * F;
 
-        // Diffuse: Lambertian.
-        vec3 kD = (1.0 - F) * (1.0 - metallic);
-
-        color += (kD * diffColor / PI + spec) * lightColor * NdL;
+        // §12.4.6: use the dielectric Fresnel term for diffuse reflection.
+        vec3 diffuse = diffColor * (0.96 * (1.0 - grazing) / PI);
+        reflected += (diffuse + spec) * lightColor * NdL;
     }
 
     // X3D 4.1 EnvironmentLight: diffuse from the irradiance coefficients;
@@ -308,20 +308,15 @@ void main() {
     // irradiance as roughness rises) times the split-sum environment BRDF.
     vec3 R = reflect(-V, N);
     for (int e = 0; e < uNumEnv && e < kMaxEnvLights; ++e) {
-        color += diffColor * uEnvAmbient[e];
+        reflected += diffColor * uEnvAmbient[e];
         vec3 radiance = envIrradiance(e, R);
         if (envHasSpecular(e)) radiance = mix(envSpecular(e, R, true), radiance, roughness);
-        color += (diffColor * envIrradiance(e, N) + radiance * envBRDFApprox(F0, roughness, NdV)) *
-                 uEnvColor[e] * ao;
+        reflected += (diffColor * envIrradiance(e, N) + radiance * envBRDFApprox(F0, roughness, NdV)) *
+                     uEnvColor[e];
     }
 
-    // Apply AO on the diffuse component (ambient occlusion)
-    // A simple ambient term to make unlit areas not pitch-black.
-    vec3 ambient = 0.03 * diffColor * ao;
-    color += ambient;
-
-    // sRGB output
-    color = linearToSRGB(color);
+    // §17.2.2.6: occlusion scales the sum from lights before adding emission.
+    vec3 color = linearToSRGB(emissive + reflected * ao);
 
     // §17: fog is the final step, applied to the output (display) colour.
     color = applyFog(hatch ? uHatchColor : color, length(vPosEye));

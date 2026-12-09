@@ -40,6 +40,8 @@ per-corner values a host receives for one geometry node.
 | `tests/spec_models/pixels.py` | Pixel models: images, the pixel comparison, shrinking |
 | `tests/spec_models/lighting.py` | The LitFace pixel model, clause 17 |
 | `tests/spec_models/transparency.py` | The LayeredTransparency pixel model, clauses 12 and 17 |
+
+| `tests/spec_models/pbr.py` | The PhysicallyLitFace pixel model, §12.3.4, §12.4.2, §12.4.6 and §17.2.2 |
 | `tests/spec_models/nurbs.py` | Clause 27 interpolator models, with the knot and basis arithmetic they share |
 | `tests/spec_models/geometry.py` | Mesh predictions, the mesh comparison and its self-check |
 | `tests/spec_models/rendering.py` | Clause 11 triangle, line and point set models |
@@ -213,9 +215,10 @@ PPM. The [CPU rasterizer](examples/cpu-raster.md) is the reference renderer
 ([ADR-0027](../explanation/decisions/0027-reference-lighting-evaluator.md)) and
 the gate runs against it. The [GL renderer](examples/poc-renderer.md) is
 checked with the same cases under software GL and gives the same counts:
-LitFace and LayoutRectangles at the same tolerance, TexturedFace with `--tolerance 1.52`.
-LayeredTransparency uses `--tolerance 2.02` to allow rounding across two
-successive blends in an 8-bit framebuffer.
+LitFace and LayoutRectangles use the CPU tolerance. TexturedFace and
+PhysicallyLitFace use `--tolerance 1.52`. LayeredTransparency uses
+`--tolerance 2.02` to allow rounding across two successive blends in an
+8-bit framebuffer.
 
 A pixel differs when it is more than 1.02 8-bit steps from the predicted
 colour: the rounding to 8 bits plus single-precision arithmetic. `--tolerance
@@ -357,6 +360,34 @@ on an orthographic triangle. It checks the padding and truncation of
 normalized depth gives the amount of fog colour directly.
 
 The OpenGL smoke test is `x3d_poc_spec_clip_fog_pixels_gl`.
+
+### PhysicallyLitFace
+
+One IndexedFaceSet quad with PhysicalMaterial and explicit texture tangents,
+viewed through a perspective camera. The quad is illuminated by one white
+DirectionalLight or by its emission alone. Each texture is a one-texel
+PixelTexture, which gives the same sample throughout the quad. The model
+uses the reference consumers' sRGB workflow for base and emissive texture
+RGB and for the output colour.
+
+| Rules | Clauses | Decide |
+|---|---|---|
+| `base-colour`, `base-texture`, `base-fallback` | §12.4.6, §17.2.2.6 | Material colour, base texture priority, and Appearance texture fallback |
+| `metallic`, `metallic-blue`, `roughness`, `roughness-green` | §12.4.6, §17.2.2.6 | Factors and texture channels for metallic and roughness |
+| `normal`, `normal-scale`, `normal-alpha` | §12.3.4 | Tangent-space normal, its strength, and independence from alpha |
+| `occlusion-red`, `occlusion-strength` | §12.4.6, §17.2.2.3 | Occlusion channel and mix |
+| `emissive`, `emissive-alpha` | §12.3.4 | Emissive texture RGB and independence from alpha |
+| `base-alpha`, `transparency`, `opaque`, `mask-cutoff`, `mask-opacity`, `blend` | §12.4.2, §12.4.6 | Base texture opacity, MASK cutoff and surviving coverage, and compositing |
+
+| Reading | Taken |
+|---|---|
+| `brdf` | X3D's physical lighting uses a height-correlated Smith visibility with GGX distribution and Schlick Fresnel. X3D's diffuse BRDF input already carries 0.96 dielectric attenuation at normal incidence. |
+| `occlusion-scope` | Occlusion scales the sum of all light contributions, following §17.2.2.6. The emission term is added afterward. |
+
+Pixels with fractional alpha under AUTO are left open. The test varies
+effective roughness from about 0.56 to 1 to keep the brightest highlights
+below saturation while checking BLEND. CTest `x3d_poc_spec_pbr_pixels_gl`
+checks the model under software GL. [glTF 2.0 Appendix B](https://registry.khronos.org/glTF/specs/2.0/glTF-2.0.html#appendix-b-brdf-implementation) describes the BRDF.
 
 ### LayoutRectangles
 

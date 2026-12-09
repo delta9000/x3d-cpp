@@ -6133,3 +6133,48 @@
     the conversion from normalized depth to fog weight unstated. AuthoredFogDepth
     uses the interpolated depth directly as the weight of the fog colour for
     both LINEAR and EXPONENTIAL fog with a positive range.
+
+- id: LIGHT-PHYSICAL-BRDF
+  nodes: [PhysicalMaterial]
+  component: Lighting
+  clause: "12.4.6, 17.2.2.6"
+  severity: minor
+  status: fixed
+  fields: [PhysicalMaterial.baseColor, PhysicalMaterial.metallic, PhysicalMaterial.roughness]
+  summary: "Partly metallic materials received too little diffuse light because both reference renderers applied the metal fraction twice."
+  note: >-
+    The direct-light BRDF now attenuates diffuse reflectance by the dielectric Fresnel
+    term and the non-metal fraction. The specular term mixes dielectric and metal
+    reflectance according to metallic. Tests: material_shader_test.cpp and PhysicallyLitFace.
+
+- id: LIGHT-PHYSICAL-OCCLUSION
+  nodes: [PhysicalMaterial]
+  component: Lighting
+  clause: "17.2.2.3, 17.2.2.6"
+  severity: minor
+  status: fixed
+  fields: [PhysicalMaterial.occlusionTexture, PhysicalMaterial.occlusionStrength, PhysicalMaterial.emissiveColor]
+  summary: "PhysicalMaterial reference shaders added a constant ambient contribution and failed to occlude direct light."
+  note: >-
+    The shaders now scale the sum from scene lights by the occlusion function before
+    adding emission. Without scene lights or headlight, the fragment receives emission
+    alone. Tests: material_shader_test.cpp and PhysicallyLitFace.
+
+- id: LIGHT-PHYSICAL-MODEL-READINGS
+  nodes: [PhysicalMaterial]
+  component: Lighting
+  clause: "12.4.6, 17.2.2.6"
+  severity: low
+  status: closed
+  kind: interpretation
+  fields: [PhysicalMaterial.baseColor, PhysicalMaterial.roughness, PhysicalMaterial.occlusionTexture]
+  summary: "Physical material pixel predictions use height-correlated GGX, Schlick Fresnel, and the lighting equation's occlusion scope."
+  note: >-
+    Clause 17.2.2.6 refers to glTF for the BRDF. Appendix B gives an illustrative
+    implementation and discusses height-correlated visibility. The model uses this
+    visibility with GGX distribution and Schlick Fresnel, treating the 0.96 in the
+    X3D diffuse input as the normal-incidence dielectric attenuation.
+    Clause 12.4.6 describes the occlusion texture in terms of indirect light.
+    The fragment equation in 17.2.2.6 sends all light contributions through
+    occlusion, leaving emission outside that function. PhysicallyLitFace records
+    the BRDF and occlusion scope as readings.

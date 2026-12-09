@@ -17,6 +17,9 @@ versioning is [SemVer](https://semver.org) with the 0.x caveats in
   checks transformed clip-plane intersections, the choice of local and global
   fog, and per-vertex fog depths on the CPU and OpenGL renderers.
 
+- **Physical material pixel model.** PhysicallyLitFace checks X3D 4.0
+  metallic-roughness lighting, material texture slots, tangent-space normals,
+  emission and alpha modes against the CPU and GL reference consumers.
 - **Follower spec models (`Orientation*`, `Coordinate*`, `TexCoord*2D`) and `FOL-ORIENTATION-DIST-ZERO`.**
   `tests/spec_models/followers.py` now covers all 14 Clause 39 follower nodes,
   adding `OrientationDamper`, `CoordinateDamper`, `TexCoordDamper2D`,
@@ -1082,6 +1085,9 @@ versioning is [SemVer](https://semver.org) with the 0.x caveats in
 
 ### Fixed
 
+- **PhysicalMaterial light and occlusion (§12.4.6, §17.2.2.6).** The CPU and
+  GL reference renderers apply the metal fraction once to diffuse reflection
+  and apply occlusion to the sum of light contributions before adding emission.
 - **Damper steps and end test (§39.3.2).** A damper stepped in the first
   system pass of a tick and ran again in every later pass, testing the end on
   the output it had just stepped, so a transition ended a frame early; a

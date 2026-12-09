@@ -20,6 +20,7 @@ from tests.spec_models import lighting
 from tests.spec_models import pixels as px
 from tests.spec_models import texturing
 from tests.spec_models.lighting import Fog, Frame, Light, LitFace
+from tests.spec_models.pbr import PhysicallyLitFace, physical_light
 from tests.spec_models.texturing import CoordinateTransform, Properties, Texture, TexturedFace
 from tests.spec_models.transparency import AlphaQuad, LayeredTransparency
 
@@ -843,3 +844,45 @@ def test_authored_fog_depth_interpolates_past_short_and_excess_lists() -> None:
     model.short = False
     assert model.colour(32, 32) == pytest.approx(expected)
     assert model.colour(32, 32, "fog-coordinate-excess") != pytest.approx(expected)
+
+
+# --------------------------------------------------------- physical material
+
+
+def test_physical_mixed_metal_at_normal_incidence() -> None:
+    # With N = L = V and roughness 1, GGX D = 1/pi and visibility = 1/4.
+    # At metallic 0.5 and base 0.8, c_diff = 0.8 * 0.5 * 0.96 = 0.384
+    # and F_0 = (0.04 + 0.8) / 2 = 0.42, giving (0.384 + 0.42/4) / pi.
+    forward = (0.0, 0.0, 1.0)
+    assert physical_light((0.8, 0.8, 0.8), 0.5, 1.0, forward, forward, forward) == approx(
+        [0.489 / math.pi] * 3)
+
+
+def test_physical_mask_tests_base_alpha_and_keeps_emissive_rgb() -> None:
+    model = PhysicallyLitFace(random.Random(0))
+    model.light = None
+    model.background = (0.125, 0.125, 0.125)
+    model.emissive = (0.5, 0.5, 0.5)
+    model.emissive_texture = (255, 255, 255, 0)
+    model.base_texture = (255, 255, 255, 255)
+    model.transparency = 0.5
+    model.mode = "MASK"
+    model.cutoff = 0.5
+    # Material opacity and base texture alpha multiply to exactly the cutoff.
+    assert model.colour(32, 32) == approx([0.7353569830524495] * 3)
+    model.base_texture = (255, 255, 255, 254)
+    assert model.colour(32, 32) == model.background
+
+
+def test_physical_opaque_and_blend_share_display_colour() -> None:
+    model = PhysicallyLitFace(random.Random(0))
+    model.light = None
+    model.background = (0.125, 0.25, 0.375)
+    model.emissive = (1.0, 1.0, 1.0)
+    model.emissive_texture = None
+    model.base_texture = (255, 255, 255, 255)
+    model.transparency = 0.5
+    model.mode = "OPAQUE"
+    assert model.colour(32, 32) == approx([1.0, 1.0, 1.0])
+    model.mode = "BLEND"
+    assert model.colour(32, 32) == approx([0.5625, 0.625, 0.6875])
