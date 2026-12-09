@@ -353,27 +353,28 @@ TEST_CASE("external url fetch") {
                   "CONF-CRITIC-2: a Pending fetch is retried on a later tick");
   }
 
-  // 3. Failed advances to the next url in preference order.
+  // Failed and throwing fetches advance to the next authored candidate.
   {
     X3DExecutionContext ctx;
     Script script;
-    script.setUrl(MFString{"http://a/missing.js", "http://b/body.js"});
+    MFString urls;
+    for (int i = 0; i < 10; ++i) urls.push_back("http://fixture/body-" + std::to_string(i) + ".js");
+    script.setUrl(urls);
     script.setLoad(true);
     MappingResolver r;
-    r.fn = [](const std::string &u) {
-      if (u == "http://b/body.js") return readyWith("B");
+    r.fn = [&](const std::string &url) {
+      if (url == urls[1]) throw std::runtime_error("fixture fetch failed");
+      if (url == urls.back()) return readyWith("B");
       return extract::AssetResult::makeFailed();
     };
     auto engine = std::make_shared<MockScriptEngine>();
     auto sys = std::make_shared<ScriptSystem>(engine, "b", "v", r.seam());
     sys->attach(&script, ctx);
-    CHECK_MESSAGE((engine->count("load") == 1),
-                  "CONF-CRITIC-2: a Failed url advances to the next candidate");
-    int li = indexOf(*engine, "load");
-    CHECK_MESSAGE((li >= 0 && engine->calls[li].source == "B"),
-                  "CONF-CRITIC-2: the second (Ready) url is the one loaded");
-    CHECK_MESSAGE((r.calls.size() == 2 && r.calls[0] == "http://a/missing.js" &&
-              r.calls[1] == "http://b/body.js"), "CONF-CRITIC-2: urls are tried in preference order");
+    REQUIRE(engine->count("load") == 1);
+    const auto index = indexOf(*engine, "load");
+    REQUIRE(index >= 0);
+    CHECK(engine->calls[index].source == "B");
+    CHECK(r.calls == urls);
   }
 
   // 4. The default (no resolver) stays IO-free: an external url is inert.

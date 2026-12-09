@@ -72,23 +72,28 @@ TEST_CASE("wav") {
 
 TEST_CASE("sound clip scene") {
   auto clip = std::make_shared<AudioClip>();
-  clip->setUrl(MFString{"missing.wav", "tone.wav"});
+  MFString urls;
+  for (int i = 0; i < 9; ++i) urls.push_back("bad-" + std::to_string(i) + ".wav");
+  urls.push_back("tone.wav");
+  clip->setUrl(urls);
   auto snd = std::make_shared<Sound>();
   snd->setSource(clip);
 
   const std::vector<std::uint8_t> wav = makeWav16(8000, 1, 8000);
-  int fetches = 0;
+  MFString fetched;
   SoundSystem sys(std::make_shared<BuiltinDspBackend>());
   sys.setAssetResolver([&](const std::string &url, extract::AssetKind kind) {
-    ++fetches;
+    fetched.push_back(url);
     CHECK_MESSAGE((kind == extract::AssetKind::Audio), "scene: clip fetched as AssetKind::Audio");
-    return url == "tone.wav" ? extract::AssetResult::makeReady(wav) : extract::AssetResult::makeFailed();
+    if (url == "tone.wav") return extract::AssetResult::makeReady(wav);
+    if (url == urls.front()) return extract::AssetResult::makeReady({'n', 'o', 't', 'e'});
+    return extract::AssetResult::makeFailed();
   });
   sys.setAudioDecoder(io::wav::makeWavDecoder());
   X3DExecutionContext ctx;
   ctx.setViewerWorldPose(Mat4::identity()); // listener at the origin facing -Z
   sys.attach(snd.get(), ctx);
-  CHECK_MESSAGE((fetches == 2), "scene: url list tried in order until one loads");
+  CHECK_MESSAGE((fetched == urls), "scene: the tenth candidate plays after fetch and WAV decoding failures");
   CHECK_MESSAGE((sys.destinationCount() == 1), "scene: Sound owns a stereo destination");
 
   std::vector<float> lr;

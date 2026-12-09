@@ -29,7 +29,8 @@ struct ShaderOptions {
   /// Null = structuralShaderValidation().
   ShaderValidator validator = nullptr;
   /// Compile a GLSL stage without linking or disturbing the current program.
-  /// Null = stage compilation deferred to the host's program check.
+  /// A rejected URL source advances to the next candidate. Null defers stage
+  /// compilation to the host's program check.
   ShaderStageCompiler compiler = nullptr;
 };
 

@@ -351,6 +351,78 @@ TEST_CASE("Part sources resolve from data: urls and the host resolver") {
         std::string("void main(){}"));
 }
 
+TEST_CASE("GLSL assemblies skip stages with no URL or inline source") {
+  Host composed(shape("<ComposedShader language='GLSL'>" + part("VERTEX", kVert) +
+                      "<ShaderPart type='GEOMETRY'/>" + part("FRAGMENT", kFrag) +
+                      "</ComposedShader>"));
+  REQUIRE(composed.item().shaderProgram.has_value());
+  CHECK(composed.item().shaderProgram->stages.size() == 2);
+
+  Host program(shape("<ProgramShader language='GLSL'>"
+                     "<ShaderProgram type='VERTEX'><![CDATA[" + std::string(kVert) +
+                     "]]></ShaderProgram><ShaderProgram type='GEOMETRY'/>"
+                     "<ShaderProgram type='FRAGMENT'><![CDATA[" + std::string(kFrag) +
+                     "]]></ShaderProgram></ProgramShader>"));
+  REQUIRE(program.item().shaderProgram.has_value());
+  CHECK(program.item().shaderProgram->stages.size() == 2);
+}
+
+TEST_CASE("GLSL ShaderPart falls back to the tenth URL after a compilation failure") {
+  SessionOptions options;
+  MFString urls;
+  std::string authored;
+  for (int i = 0; i < 10; ++i) {
+    urls.push_back("fragment-" + std::to_string(i) + ".glsl");
+    authored += "\"" + urls.back() + "\" ";
+  }
+  std::vector<std::string> fetched, compiled;
+  bool available = false;
+  options.meshOptions.shaders.resolver = [&](const std::string &url, ex::AssetKind kind) {
+    CHECK(kind == ex::AssetKind::Shader);
+    fetched.push_back(url);
+    if (url == urls[8] && !available) return ex::AssetResult::makePending();
+    if (url != urls[1] && url != urls[9]) return ex::AssetResult::makeFailed();
+    const std::string source = url == urls[1] ? "invalid fragment" : kFrag;
+    return ex::AssetResult::makeReady({source.begin(), source.end()});
+  };
+  options.meshOptions.shaders.compiler = [&](const ex::ShaderStageDesc &stage) {
+    if (stage.stage == ex::ShaderStageDesc::Stage::Fragment) compiled.push_back(stage.source);
+    return ex::ShaderValidation{stage.source != "invalid fragment", "fixture compilation failed"};
+  };
+  Host h(shape("<ComposedShader DEF='S' language='GLSL'>" + part("VERTEX", kVert) +
+               "<ShaderPart type='FRAGMENT' url='" + authored + "'/></ComposedShader>"), options);
+  CHECK_FALSE(h.item().shaderProgram.has_value());
+  CHECK(h.events("S.isValid").empty());
+  REQUIRE(fetched.size() >= urls.size() - 1);
+  CHECK(std::equal(urls.begin(), urls.end() - 1, fetched.begin()));
+  CHECK(std::all_of(fetched.begin() + 9, fetched.end(), [&](const auto &url) { return url == urls[8]; }));
+  CHECK(compiled == std::vector<std::string>{"invalid fragment"});
+  const auto beforeReady = fetched.size();
+
+  available = true;
+  h.tick();
+  CHECK(MFString(fetched.begin() + beforeReady, fetched.end()) == MFString{urls[8], urls[9]});
+  CHECK(compiled == std::vector<std::string>{"invalid fragment", kFrag});
+  REQUIRE(h.item().shaderProgram.has_value());
+  CHECK(h.item().shaderProgram->stages.back().source == kFrag);
+  CHECK(h.events("S.isValid") == std::vector<bool>{true});
+}
+
+TEST_CASE("GLSL ShaderProgram skips source rejected by the stage compiler") {
+  SessionOptions options;
+  options.meshOptions.shaders.compiler = [](const auto &stage) {
+    return ex::ShaderValidation{stage.source != "invalid fragment", "fixture compilation failed"};
+  };
+  Host h(shape("<ProgramShader DEF='S' language='GLSL'>"
+               "<ShaderProgram type='VERTEX'><![CDATA[" + std::string(kVert) +
+               "]]></ShaderProgram><ShaderProgram type='FRAGMENT' "
+               "url='&quot;data:,invalid%20fragment&quot; &quot;data:,void%20main()%7B%7D&quot;'/>"
+               "</ProgramShader>"), options);
+  REQUIRE(h.item().shaderProgram.has_value());
+  CHECK(h.item().shaderProgram->stages.back().source == "void main(){}");
+  CHECK(h.events("S.isValid") == std::vector<bool>{true});
+}
+
 TEST_CASE("A pending url becomes valid when it arrives") {
   SessionOptions options;
   auto ready = std::make_shared<bool>(false);

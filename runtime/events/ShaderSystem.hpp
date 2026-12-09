@@ -120,6 +120,7 @@ private:
     extract::shader_detail::SourceState sourceStatus = extract::shader_detail::SourceState::Failed;
     extract::shader_detail::SourceState status = extract::shader_detail::SourceState::Failed;
     std::string error;
+    std::size_t nextUrl = 0;
     std::uint64_t tick = 0;
     std::uint64_t refreshGeneration = 0;
   };
@@ -158,26 +159,19 @@ inline const ShaderSystem::StagedPart &ShaderSystem::stageFor(const x3d::nodes::
   const auto refreshGeneration = refresh ? refresh->generation(&part) : 0;
   auto [entry, inserted] = stages_.try_emplace(&part);
   auto &stage = entry->second;
-  if (inserted || stage.refreshGeneration != refreshGeneration ||
-      (stage.status == SourceState::Pending && stage.tick != tick)) {
-    stage = StagedPart{};
+  const bool restart = inserted || stage.refreshGeneration != refreshGeneration;
+  if (restart || (stage.status == SourceState::Pending && stage.tick != tick)) {
+    if (restart) stage = StagedPart{};
     stage.tick = tick;
     stage.refreshGeneration = refreshGeneration;
-    stage.sourceStatus = extract::shader_detail::resolveSource(part, part.getSourceCode(), options_, stage.stage.source);
-    stage.status = stage.sourceStatus;
-    const auto type = extract::shader_detail::stageOf(part.getType());
-    if (stage.sourceStatus == SourceState::Ready && !type) {
-      stage.status = SourceState::Failed;
-      stage.error = "unknown part type '" + part.getType() + "'";
-    } else if (stage.sourceStatus == SourceState::Ready) {
+    if (const auto type = extract::shader_detail::stageOf(part.getType())) {
       stage.stage.stage = *type;
-      if (options_.compiler) {
-        const auto result = options_.compiler(stage.stage);
-        if (!result.valid) {
-          stage.status = SourceState::Failed;
-          stage.error = result.error.empty() ? "part compilation failed" : result.error;
-        }
-      }
+      stage.status = extract::shader_detail::resolveStageSource(
+          part, part.getSourceCode(), options_, stage.stage, stage.nextUrl, stage.error);
+      stage.sourceStatus = stage.status == SourceState::Failed && !stage.error.empty()
+          ? SourceState::Ready : stage.status;
+    } else {
+      stage.error = "unknown part type '" + part.getType() + "'";
     }
   }
   retry_ |= stage.status == SourceState::Pending;
@@ -197,7 +191,7 @@ inline bool ShaderSystem::selectComposed(const x3d::nodes::ComposedShader &shade
     std::string failure;
     for (const auto &object : shader.getParts()) {
       const auto *part = dynamic_cast<const x3d::nodes::ShaderPart *>(object.get());
-      if (!part) continue;
+      if (!part || !extract::shader_detail::hasStageSource(*part)) continue;
       const auto &stage = stageFor(*part, ctx);
       if (stage.status == SourceState::Ready) replacement.stages.push_back(stage.stage);
       else if (stage.status == SourceState::Pending) pending = true;
@@ -251,7 +245,8 @@ inline void ShaderSystem::update(double, X3DExecutionContext &ctx) {
   for (const auto &[shader, state] : composed_) {
     if (!extract::isSupportedShaderLanguage(shader->getLanguage())) continue;
     for (const auto &object : shader->getParts())
-      if (const auto *part = dynamic_cast<const x3d::nodes::ShaderPart *>(object.get()))
+      if (const auto *part = dynamic_cast<const x3d::nodes::ShaderPart *>(object.get());
+          part && extract::shader_detail::hasStageSource(*part))
         stageFor(*part, ctx);
   }
 

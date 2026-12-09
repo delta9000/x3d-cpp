@@ -669,12 +669,20 @@ private:
         }
         if (!fetchTried) {
           fetchTried = true;
-          const extract::AssetResult r = fetch(e.script, u);
-          if (r.pending()) {
-            e.pendingFetch = true;
-            return false; // retry this same candidate on a later tick
+          try {
+            const auto r = fetchResource(e.script, u, extract::AssetKind::Script);
+            if (r.pending()) {
+              e.pendingFetch = true;
+              return false; // retry this same candidate on a later tick
+            }
+            if (r.ready()) fetched.emplace(r.bytes.begin(), r.bytes.end());
+          } catch (const std::bad_alloc &) {
+            throw;
+          } catch (const ParseResourceLimitError &) {
+            throw;
+          } catch (const std::exception &ex) {
+            e.sai.print("Script.url: " + u + ": " + ex.what() + "\n");
           }
-          if (r.ready()) fetched.emplace(r.bytes.begin(), r.bytes.end());
         }
         if (fetched && tryLoad(e, *engine, *fetched, u)) break;
         if (e.detached) break;
@@ -849,10 +857,12 @@ private:
       std::optional<Running> parsing; // bounds parsing by one call budget
       if (e->engine) parsing.emplace(*e, *e->engine);
       for (; c.next < c.url.size() && !done && !pending; ++c.next) {
-        const auto r = fetchDocument(c.script, c.url[c.next]);
-        if (r.pending()) { pending = true; break; }
-        if (!r.ready()) continue;
+        const auto &url = c.url[c.next];
+        if (url.empty()) continue;
         try {
+          const auto r = fetchResource(c.script, url, extract::AssetKind::Inline);
+          if (r.pending()) { pending = true; break; }
+          if (!r.ready()) continue;
           MFNode nodes = e->sai.createX3DFromString(std::string(r.bytes.begin(), r.bytes.end()));
           e->sai.setField(node, c.field, std::move(nodes));
           done = true;
@@ -874,12 +884,6 @@ private:
     creations_ = std::move(keep);
   }
 
-  extract::AssetResult fetchDocument(const X3DNode *script, const std::string &url) {
-    if (resolverWithBase_)
-      return resolverWithBase_(url, extract::AssetKind::Inline, baseFor(script));
-    return resolver_(url, extract::AssetKind::Inline);
-  }
-
   // The Script's own document directory: a non-empty Scene::nodeBaseUrls entry
   // (a Script an Inline brought in), else the fallback base.
   std::string baseFor(const X3DNode *script) const {
@@ -890,11 +894,10 @@ private:
     return baseUrl_;
   }
 
-  extract::AssetResult fetch(const X3DNode *script, const std::string &url) {
-    if (resolverWithBase_)
-      return resolverWithBase_(url, extract::AssetKind::Script,
-                               baseFor(script));
-    return resolver_(url, extract::AssetKind::Script);
+  extract::AssetResult fetchResource(const X3DNode *script, const std::string &url,
+                                     extract::AssetKind kind) {
+    if (resolverWithBase_) return resolverWithBase_(url, kind, baseFor(script));
+    return resolver_(url, kind);
   }
   SaiContext::SceneFactory sceneFactory_;
   SaiContext::ResourceLimits resourceLimits_;

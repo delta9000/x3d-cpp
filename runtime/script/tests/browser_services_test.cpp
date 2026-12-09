@@ -16,10 +16,12 @@
 #include "x3d/nodes/Viewpoint.hpp"
 #include "x3d/nodes/WorldInfo.hpp"
 
+#include <algorithm>
 #include <chrono>
 #include <functional>
 #include <map>
 #include <memory>
+#include <stdexcept>
 #include <string>
 #include <utility>
 #include <vector>
@@ -67,7 +69,9 @@ std::string probe(const std::string &code, const std::string &extra = "",
 struct Host {
   std::map<std::string, std::string> files;
   std::vector<BrowserRequest> requests;
+  extract::AssetResolverWithBase resolver;
   extract::AssetResolverWithBase withBase() {
+    if (resolver) return resolver;
     return [this](const std::string &url, extract::AssetKind, const std::string &base) {
       const auto it = files.find(base + "/" + url);
       if (it == files.end()) return extract::AssetResult::makePending();
@@ -313,6 +317,52 @@ TEST_CASE("browser services: createX3DFromURL sends the roots once the fetch is 
   }
 }
 
+TEST_CASE("browser services: a failed fetch gives way to the tenth URL without losing order") {
+  for (const auto &engine : engines()) {
+    CAPTURE(engine.name);
+    Host host;
+    std::vector<std::string> urls, fetched;
+    std::string list;
+    for (int i = 0; i < 10; ++i) {
+      urls.push_back("candidate-" + std::to_string(i) + ".x3d");
+      if (i) list += ", ";
+      list += "'" + urls.back() + "'";
+    }
+    bool available = false;
+    host.resolver = [&](const std::string &url, extract::AssetKind kind, const std::string &base) {
+      CHECK(kind == extract::AssetKind::Inline);
+      CHECK(base == "http://example.test");
+      fetched.push_back(url);
+      if (url == urls[1]) throw std::runtime_error("fixture resolver rejected the request");
+      if (url == urls[8] && !available) return extract::AssetResult::makePending();
+      if (url != urls[9]) return extract::AssetResult::makeFailed();
+      const auto world = scene("<Transform translation='10 0 0'/>");
+      return extract::AssetResult::makeReady({world.begin(), world.end()});
+    };
+    auto session = start(engine, probe("function initialize() {"
+            " Browser.createX3DFromURL([" + list + "],"
+            " Browser.currentScene.getNamedNode('G'), 'children'); }", "<Group DEF='G'/>"), &host);
+    REQUIRE_NOTHROW(session->tick(0));
+    REQUIRE_NOTHROW(session->tick(0.1));
+    REQUIRE(fetched.size() >= urls.size() - 1);
+    CHECK(std::equal(urls.begin(), urls.end() - 1, fetched.begin()));
+    CHECK(std::all_of(fetched.begin() + 9, fetched.end(), [&](const auto &url) { return url == urls[8]; }));
+    const auto beforeReady = fetched.size();
+    const auto group = std::dynamic_pointer_cast<nodes::Group>(session->scene().resolve("G"));
+    REQUIRE(group);
+    CHECK(group->getChildren().empty());
+
+    available = true;
+    REQUIRE_NOTHROW(session->tick(0.2));
+    CHECK(std::vector<std::string>(fetched.begin() + beforeReady, fetched.end()) ==
+          std::vector<std::string>{urls[8], urls[9]});
+    REQUIRE(group->getChildren().size() == 1);
+    const auto transform = std::dynamic_pointer_cast<nodes::Transform>(group->getChildren().front());
+    REQUIRE(transform);
+    CHECK(transform->getTranslation().x == 10);
+  }
+}
+
 TEST_CASE("browser services: createX3DFromURL rejects a field that is not an MFNode input") {
   for (const auto &engine : engines()) {
     CAPTURE(engine.name);
@@ -332,9 +382,16 @@ TEST_CASE("browser services: loadURL and replaceWorld reach the host after the t
   for (const auto &engine : engines()) {
     CAPTURE(engine.name);
     Host host;
+    core::MFString urls;
+    std::string candidates;
+    for (int i = 0; i < 10; ++i) {
+      urls.push_back("world-" + std::to_string(i) + ".x3d");
+      if (i) candidates += ", ";
+      candidates += "'" + urls.back() + "'";
+    }
     auto session = start(engine,
                          probe("function initialize() {"
-                               " Browser.loadURL('next.x3d', 'target=_self');"
+                               " Browser.loadURL([" + candidates + "], 'target=_self');"
                                " var g = Browser.currentScene.createNode('Group');"
                                " g.children = new MFNode(Browser.currentScene.getNamedNode('T'));"
                                " Browser.replaceWorld(new MFNode(g)); }"),
@@ -343,7 +400,7 @@ TEST_CASE("browser services: loadURL and replaceWorld reach the host after the t
     REQUIRE(host.requests.size() == 2);
     const auto &load = host.requests[0];
     CHECK(load.kind == BrowserRequest::Kind::LoadUrl);
-    CHECK(load.url == std::vector<std::string>{"next.x3d"});
+    CHECK(load.url == urls);
     CHECK(load.parameter == std::vector<std::string>{"target=_self"});
     CHECK(load.baseUrl == "http://example.test");
     CHECK(load.script == session->scene().resolve("S").get());
