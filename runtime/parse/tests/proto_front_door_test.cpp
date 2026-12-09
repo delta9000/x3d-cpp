@@ -227,6 +227,86 @@ TEST_CASE("nested declaration shadowing test") {
   }
 }
 
+TEST_CASE("front door PROTO and EXTERNPROTO names share a lexical scope") {
+  const struct {
+    x3d::codec::Encoding encoding;
+    const char *source;
+  } cases[] = {
+      {x3d::codec::Encoding::XML, R"(<X3D profile='Full' version='4.0'><Scene>
+        <ProtoDeclare name='First'><ProtoBody><Group/></ProtoBody></ProtoDeclare>
+        <ProtoDeclare name='First'><ProtoBody><Transform/></ProtoBody></ProtoDeclare>
+        <ProtoDeclare name='Second'><ProtoBody><Group/></ProtoBody></ProtoDeclare>
+        <ExternProtoDeclare name='Second' url='"library.x3d"'/>
+        <ExternProtoDeclare name='Third' url='"library.x3d"'/>
+        <ProtoDeclare name='Third'><ProtoBody><Group/></ProtoBody></ProtoDeclare>
+        <ExternProtoDeclare name='Fourth' url='"library.x3d"'/>
+        <ExternProtoDeclare name='Fourth' url='"other.x3d"'/>
+        <ProtoDeclare name='Nested'><ProtoBody><Group>
+          <ProtoDeclare name='First'><ProtoBody><Group/></ProtoBody></ProtoDeclare>
+          <ProtoInstance name='First'/>
+          <ExternProtoDeclare name='First' url='"library.x3d"'/>
+        </Group></ProtoBody></ProtoDeclare>
+        <ProtoInstance name='First' DEF='Global'/>
+      </Scene></X3D>)"},
+      {x3d::codec::Encoding::JSON, R"({"X3D":{"@profile":"Full","@version":"4.0","Scene":{"-children":[
+        {"ProtoDeclare":{"@name":"First","ProtoBody":{"-children":[{"Group":{}}]}}},
+        {"ProtoDeclare":{"@name":"First","ProtoBody":{"-children":[{"Transform":{}}]}}},
+        {"ProtoDeclare":{"@name":"Second","ProtoBody":{"-children":[{"Group":{}}]}}},
+        {"ExternProtoDeclare":{"@name":"Second","@url":["library.x3d"]}},
+        {"ExternProtoDeclare":{"@name":"Third","@url":["library.x3d"]}},
+        {"ProtoDeclare":{"@name":"Third","ProtoBody":{"-children":[{"Group":{}}]}}},
+        {"ExternProtoDeclare":{"@name":"Fourth","@url":["library.x3d"]}},
+        {"ExternProtoDeclare":{"@name":"Fourth","@url":["other.x3d"]}},
+        {"ProtoDeclare":{"@name":"Nested","ProtoBody":{"-children":[{"Group":{"-children":[
+          {"ProtoDeclare":{"@name":"First","ProtoBody":{"-children":[{"Group":{}}]}}},
+          {"ProtoInstance":{"@name":"First"}},
+          {"ExternProtoDeclare":{"@name":"First","@url":["library.x3d"]}}
+        ]}}]}}},
+        {"ProtoInstance":{"@name":"First","@DEF":"Global"}}
+      ]}}})"},
+      {x3d::codec::Encoding::ClassicVRML, R"(#X3D V4.0 utf8
+        PROFILE Full
+        PROTO First [] { Group {} }
+        PROTO First [] { Transform {} }
+        PROTO Second [] { Group {} }
+        EXTERNPROTO Second [] ["library.x3d"]
+        EXTERNPROTO Third [] ["library.x3d"]
+        PROTO Third [] { Group {} }
+        EXTERNPROTO Fourth [] ["library.x3d"]
+        EXTERNPROTO Fourth [] ["other.x3d"]
+        PROTO Nested [] { Group { children [
+          PROTO First [] { Group {} }
+          First {}
+          EXTERNPROTO First [] ["library.x3d"]
+        ] } }
+        DEF Global First {}
+      )"},
+  };
+  for (const auto &entry : cases) {
+    CAPTURE(static_cast<int>(entry.encoding));
+    const auto doc = x3d::codec::parseDocument(entry.source, entry.encoding);
+    const auto global = doc.scene.resolve("Global");
+    REQUIRE(global);
+    CHECK(global->nodeTypeName() == "Transform");
+    const auto nested = doc.scene.findProto("Nested");
+    REQUIRE(nested);
+    REQUIRE(nested->body.nestedInstances.size() == 1);
+    const auto earlier = nested->body.nestedInstances.front().declaration;
+    REQUIRE(earlier);
+    CHECK(earlier != doc.scene.findProto("First"));
+    const auto report = x3d::runtime::validate(doc);
+    CHECK(std::ranges::count_if(report.diagnostics, [](const auto &diagnostic) {
+      return diagnostic.category == x3d::runtime::DiagnosticCategory::Proto &&
+             diagnostic.severity == x3d::runtime::DiagnosticSeverity::Error &&
+             diagnostic.message.find("duplicate prototype declaration") != std::string::npos;
+    }) == 5);
+    auto reader = x3d::codec::makeReader(entry.encoding);
+    REQUIRE(reader);
+    CHECK(reader->readDocument(entry.source).protoWarnings.size() == 5);
+    CHECK(reader->readDocument(entry.source).protoWarnings.size() == 5);
+  }
+}
+
 TEST_CASE("front door PROTO references require a completed declaration in scope") {
   const struct {
     x3d::codec::Encoding encoding;

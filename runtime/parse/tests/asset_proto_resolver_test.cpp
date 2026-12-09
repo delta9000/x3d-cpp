@@ -51,6 +51,29 @@ static AssetResolver inMemory(const std::map<std::string, std::string> &docs,
   };
 }
 
+TEST_CASE("asset proto resolver: duplicate names in a loaded library reach validation") {
+  const std::string base = "memory://project";
+  const auto resolver = protoResolverFrom(inMemory({{base + "/library.x3d",
+      R"(<X3D profile='Full' version='4.0'><Scene>
+        <ProtoDeclare name='Candidate'><ProtoBody><Group/></ProtoBody></ProtoDeclare>
+        <ProtoDeclare name='Candidate'><ProtoBody><Transform/></ProtoBody></ProtoDeclare>
+      </Scene></X3D>)"}}, {}, nullptr));
+  const auto doc = parseDocument(R"(<X3D profile='Full' version='4.0'><Scene>
+    <ExternProtoDeclare name='External' url='"library.x3d#Candidate"'/>
+    <ProtoInstance DEF='Selected' name='External'/>
+  </Scene></X3D>)", Encoding::XML, base, resolver);
+  const auto selected = doc.scene.resolve("Selected");
+  REQUIRE(selected);
+  CHECK(selected->nodeTypeName() == "Transform");
+  const auto report = x3d::runtime::validate(doc);
+  CHECK(std::ranges::count_if(report.diagnostics, [&](const auto &diagnostic) {
+    return diagnostic.category == x3d::runtime::DiagnosticCategory::Proto &&
+           diagnostic.severity == x3d::runtime::DiagnosticSeverity::Error &&
+           diagnostic.message.find(base + "/library.x3d") != std::string::npos &&
+           diagnostic.message.find("duplicate prototype declaration") != std::string::npos;
+  }) == 1);
+}
+
 TEST_CASE("asset proto resolver: nested EXTERNPROTO checks its own document capabilities") {
   const std::string base = "memory://project";
   const std::string library = base + "/library/";

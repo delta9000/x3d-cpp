@@ -10,8 +10,24 @@
 #include <algorithm>
 #include <any>
 #include <cstdlib>
+#include <utility>
 
 namespace x3d::codec::build {
+
+PrototypeNames::LocalScope::LocalScope(PrototypeNames &owner)
+    : owner_(owner), parent_(std::exchange(owner.names_, {})) {}
+
+PrototypeNames::LocalScope::~LocalScope() {
+  owner_.names_ = std::move(parent_);
+}
+
+void PrototypeNames::record(const std::string &name, const char *nodeType,
+                            std::vector<runtime::ProtoWarning> &warnings) {
+  if (name.empty() || names_.insert(name).second) return;
+  warnings.push_back({runtime::ProtoWarning::Kind::DuplicateDeclaration, name,
+      "duplicate prototype declaration in the same scope",
+      {runtime::extract::ResourceDiagnostic::Reason::Malformed, {}, {}, nodeType, name, "name"}});
+}
 
 void bindAuthoredProto(runtime::ProtoInstance &instance, const runtime::Scene &scope,
                        std::vector<runtime::ProtoWarning> &warnings) {

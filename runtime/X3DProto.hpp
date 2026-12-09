@@ -99,7 +99,8 @@ struct DeferredProtoRoute {
 struct ProtoWarning {
   enum class Kind {
     UnresolvedExtern, MissingDeclaration, InterfaceMismatch,
-    RecursionLimit, UnknownField, BuiltinShadow, SourceWarning, CapabilityMismatch
+    RecursionLimit, UnknownField, BuiltinShadow, SourceWarning, CapabilityMismatch,
+    DuplicateDeclaration
   };
   Kind kind;
   std::string instanceName;
