@@ -7605,3 +7605,21 @@
     coordinate. The test traces a ray past a nearer visible child to
     a transformed proxy and resolves that proxy's live acoustic
     coefficients. Audible propagation is supplied by the host backend.
+
+
+- id: SOUND-TABLE-SUPPORT-LEVELS
+  nodes: [AudioClip, Sound, ListenerPointSource, SpatialSound]
+  component: Sound
+  clause: "16.5, Table 16.3"
+  severity: low
+  status: closed
+  kind: interpretation
+  summary: X3D 4.0 Sound follows the three support levels enumerated in Table 16.3.
+  note: >-
+    The introductory sentence describes one level, while the table
+    explicitly defines three levels, gives their Core and Time
+    prerequisites, and distinguishes optional Doppler at level 2
+    from full support at level 3. The SDK records the table levels
+    for declaration admission and prerequisite auditing. Accepting
+    a document with an optional field does not require a host to
+    implement that field at the lower level.

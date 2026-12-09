@@ -2146,6 +2146,64 @@ TEST_CASE("X3D 4.0 HAnim support levels use the Table 26.2 prerequisites") {
   }
 }
 
+TEST_CASE("X3D 4.0 Sound levels use Table 16.3 nodes and prerequisites") {
+  constexpr x3d::core::X3DVersion edition{4, 0};
+  const auto document = [](int level, const std::string &contents) {
+    return sdk::parseDocument(
+        "<X3D version='4.0' profile='Core'><head><component name='Sound' level='" +
+        std::to_string(level) + "'/></head><Scene>" + contents + "</Scene></X3D>");
+  };
+
+  CHECK(only(document(1, "<AudioClip/><Sound/>"), Category::ProfileExceeded).empty());
+  // An optional field at level 1 may still be authored and supplied by a host.
+  CHECK(only(document(1, "<Sound><AudioClip/></Sound>"), Category::ProfileExceeded).empty());
+  CHECK(only(document(2, "<Sound><AudioClip/></Sound>"), Category::ProfileExceeded).empty());
+
+  for (const std::string type : {"Analyser", "AudioDestination", "BiquadFilter",
+                                "BufferAudioSource", "ChannelMerger", "ChannelSelector",
+                                "ChannelSplitter", "Convolver", "Delay", "DynamicsCompressor",
+                                "Gain", "ListenerPointSource", "MicrophoneSource", "OscillatorSource",
+                                "PeriodicWave", "SpatialSound", "StreamAudioDestination",
+                                "StreamAudioSource", "WaveShaper"}) {
+    CAPTURE(type);
+    const bool offersDoppler = type == "ListenerPointSource" || type == "SpatialSound";
+    const auto node = "<" + type + (offersDoppler ? " dopplerEnabled='true'" : "") + "/>";
+    const auto missing = only(document(1, node), Category::ProfileExceeded);
+    REQUIRE(missing.size() == 1);
+    CHECK(missing.front().message.find("component Sound:2") != std::string::npos);
+    CHECK(only(document(2, node), Category::ProfileExceeded).empty());
+    CHECK(only(document(3, node), Category::ProfileExceeded).empty());
+  }
+
+  for (int level = 1; level <= 3; ++level) {
+    CAPTURE(level);
+    sdk::HostCapabilities host{{{"Sound", level}}, {}};
+    const auto missing = sdk::hostPrerequisiteShortfalls(host, edition);
+    REQUIRE(missing);
+    REQUIRE(missing->size() == 2);
+    CHECK((*missing)[0].prerequisite.name == "Core");
+    CHECK((*missing)[0].prerequisite.level == 1);
+    CHECK((*missing)[1].prerequisite.name == "Time");
+    CHECK((*missing)[1].prerequisite.level == 1);
+    host.components.insert(host.components.end(), {{"Core", 1}, {"Time", 1}});
+    const auto complete = sdk::hostPrerequisiteShortfalls(host, edition);
+    REQUIRE(complete);
+    CHECK(complete->empty());
+
+    for (int requested = 1; requested <= 3; ++requested) {
+      sdk::SessionOptions options;
+      options.hostCapabilities = host;
+      if (requested <= level) {
+        CHECK(sdk::RuntimeSession::create(document(requested, ""), options));
+      } else {
+        const auto required = "Sound:" + std::to_string(requested);
+        CHECK_THROWS_WITH_AS(sdk::RuntimeSession::create(document(requested, ""), options),
+                             doctest::Contains(required.c_str()), std::invalid_argument);
+      }
+    }
+  }
+}
+
 TEST_CASE("host prerequisite audit compares levels and reports undefined published requirements") {
   const sdk::HostCapabilities incomplete{{{"Sound", 3}, {"Core", 2}}, {}};
   const auto missing = sdk::hostPrerequisiteShortfalls(incomplete, {4, 0});

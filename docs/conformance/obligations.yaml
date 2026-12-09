@@ -19657,20 +19657,70 @@
 - id: sound-prose-level-one
   source: 16.5/table-16.3/8
   surface: host
-  status: gap
-  summary: "Level 1 requires AudioClip and Sound fields with optional Sound.children, and Core and Time level 1."
-  remaining: "Verify the full level 1 field and media set in the configured browser."
+  status: external
+  summary: "A Sound level 1 host provides AudioClip and Sound, along with Core 1 and Time 1. Sound.children is optional."
+  remaining: "Verify the configured host's media and device playback for a level 1 scene."
+  sdk:
+    disposition: host
+    owner: X3D application audio integration maintainers
+    configuration: An X3D 4.0 host advertising Sound 1 with a PCM WAV decoder and stereo output
+    acceptance: "Play an authored uncompressed PCM AudioClip through Sound.source. Verify audible playback, stereo attenuation as the listener moves, and the clip's timed start, pause, resume, and stop. Exercise Sound.children if the host advertises that optional support."
+
+- id: sound-prose-level-one-sdk
+  source: 16.5/table-16.3/8
+  split_from: sound-prose-level-one
+  surface: runtime
+  status: verified
+  summary: "The SDK checks Sound level 1 component membership and prerequisites, supplies the AudioClip and Sound runtime behavior, and accepts Sound.children when present."
+  evidence: ["native:X3D 4.0 Sound levels use Table 16.3 nodes and prerequisites", "native:Full profile: a 30-second PCM WAV clip plays through its final second", "native:Sound mixes media and graph inputs without losing stereo identity", "model:AudioClipTimeline.cycle"]
+  finding: SOUND-TABLE-SUPPORT-LEVELS
+  sdk:
+    disposition: sdk
 
 - id: sound-prose-level-two
   source: 16.5/table-16.3/12
   surface: host
-  status: gap
-  summary: "Level 2 adds the remaining concrete Sound nodes and requires Sound.children. Relative-velocity Doppler can be omitted for ListenerPointSource and SpatialSound."
-  remaining: "Verify complete level 2 fields with the explicit Doppler allowance."
+  status: external
+  summary: "A Sound level 2 host supplies playback, live capture and stream endpoints for the expanded Sound graph. Relative-velocity Doppler remains optional."
+  remaining: "Verify device and stream integration after the remaining level 2 SDK graph obligations close."
+  sdk:
+    disposition: host
+    owner: X3D application audio integration maintainers
+    configuration: An X3D 4.0 host advertising Sound 2 with configured media, microphone and stream adapters
+    acceptance: "Exercise the level 1 playback case plus Sound.children and a graph that connects a microphone or incoming media stream to an audible and an outgoing stream destination. Verify the device and track identifiers, signal, channel layout, and silence when an endpoint is disabled."
+
+- id: sound-prose-level-two-sdk
+  source: 16.5/table-16.3/12
+  split_from: sound-prose-level-two
+  surface: runtime
+  status: partial
+  summary: "The SDK recognizes all Sound level 2 node types, admits the level 2 declarations and optional Doppler fields, and independently audits Core 1 and Time 1."
+  evidence: ["native:X3D 4.0 Sound levels use Table 16.3 nodes and prerequisites", "native:Sound mixes media and graph inputs without losing stereo identity", "native:Live audio adapter follows stream width and scene attachment"]
+  remaining: "Complete sound-prose-audio-graph-enabled, sound-prose-channel-merger, sound-prose-convolver and sound-prose-listener to verify the full level 2 graph. Apply the level 1 prerequisites and require Sound.children."
+  finding: SOUND-TABLE-SUPPORT-LEVELS
+  sdk:
+    disposition: sdk
 
 - id: sound-prose-level-three
   source: 16.5/table-16.3/33
   surface: host
-  status: gap
-  summary: "Table 16.3 adds full ListenerPointSource and SpatialSound capabilities at level 3, including Doppler, despite the introductory count of one level."
-  remaining: "Verify the required capabilities at level 3."
+  status: external
+  summary: "A Sound level 3 host supplies the level 2 integrations and plays or captures the spatialized, Doppler-shifted output."
+  remaining: "Verify the configured level 3 playback and capture after the outstanding SDK graph work closes."
+  sdk:
+    disposition: host
+    owner: X3D application audio integration maintainers
+    configuration: An X3D 4.0 host advertising Sound 3 with stereo or binaural output and a recording sink
+    acceptance: "Exercise the level 2 case, then play and capture a known tone with two independently placed listeners. Move a source or listener radially, enable Doppler, and verify the direction of the pitch change and independent listener outputs in the actual recorded or played signals."
+
+- id: sound-prose-level-three-sdk
+  source: 16.5/table-16.3/33
+  split_from: sound-prose-level-three
+  surface: runtime
+  status: partial
+  summary: "The SDK recognizes declarations of Sound level 3, audits Core 1 and Time 1, and renders the required relative-velocity Doppler for both ListenerPointSource and SpatialSound."
+  evidence: ["native:X3D 4.0 Sound levels use Table 16.3 nodes and prerequisites", "native:ListenerPointSource Doppler shifts a stationary source as the listener moves", "native:SpatialSound Doppler uses transformed PCM velocity and resets on a repeated timestamp"]
+  remaining: "Close sound-prose-level-two-sdk and verify sound-prose-listener's graph output for multiple active listeners."
+  finding: SOUND-TABLE-SUPPORT-LEVELS
+  sdk:
+    disposition: sdk
