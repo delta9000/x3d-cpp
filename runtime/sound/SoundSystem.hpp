@@ -283,7 +283,9 @@ public:
   }
 
   /** @brief Receiver for StreamAudioDestination blocks (null -> none render). */
-  void setAudioOutputSink(AudioOutputSink sink) { outputSink_ = std::move(sink); }
+  void setAudioOutputSink(AudioOutputSink sink) {
+    outputSink_ = sink ? std::make_shared<AudioOutputSink>(std::move(sink)) : nullptr;
+  }
 
   /**
    * @brief Render every StreamAudioDestination and pass each block to the sink.
@@ -293,22 +295,18 @@ public:
    *          update while it is enabled. No-op without a backend or sink.
    */
   void renderStreams(int frames, float sampleRate, int channels = 2) {
-    if (!backend_ || !outputSink_) return;
-    channels = std::clamp(channels, 1, kMaxAudioChannels);
-    std::vector<float> block;
-    for (const StreamDestination &d : streamDestinations_) {
-      backend_->renderChannels(d.handle, frames, sampleRate, channels, block);
-      rendered_.insert(d.handle);
-      AudioStreamOutput out;
-      out.node = d.node;
-      out.streamIdentifier = &d.node->getStreamIdentifier();
-      out.mediaDeviceID = &d.node->getMediaDeviceID();
-      out.frames = std::max(0, frames);
-      out.channels = channels;
-      out.sampleRate = sampleRate;
-      out.samples = &block;
-      outputSink_(out);
-    }
+    renderDestinationBatch(frames, sampleRate, channels, nullptr);
+  }
+
+  /**
+   * @brief Render all audible destinations and any stream sinks in one block.
+   * @details Audible buffers follow the same destination index order as
+   *          renderChannels. Stream destinations are delivered to the current
+   *          sink. Use this entry point to play and record the same block.
+   */
+  void renderAllDestinations(int frames, float sampleRate, int channels,
+                             std::vector<std::vector<float>> &audible) {
+    renderDestinationBatch(frames, sampleRate, channels, &audible);
   }
 
   /** @brief Number of attached StreamAudioDestination nodes. */
@@ -435,6 +433,47 @@ public:
   std::size_t destinationCount() const { return destinations_.size(); }
 
 private:
+  void renderDestinationBatch(int frames, float sampleRate, int channels,
+                              std::vector<std::vector<float>> *audible) {
+    if (audible) audible->clear();
+    if (!backend_ || (!audible && !outputSink_)) return;
+
+    channels = std::clamp(channels, 1, kMaxAudioChannels);
+    const auto sink = outputSink_;
+    const auto streams = sink ? streamDestinations_ : std::vector<StreamDestination>{};
+    std::vector<NodeHandle> handles;
+    if (audible) handles = destinations_;
+    const std::size_t audibleCount = handles.size();
+    handles.reserve(audibleCount + streams.size());
+    for (const auto &stream : streams) handles.push_back(stream.handle);
+
+    std::vector<std::vector<float>> blocks;
+    backend_->renderChannelsBatch(handles, frames, sampleRate, channels, blocks);
+    if (audible) {
+      audible->reserve(audibleCount);
+      for (std::size_t i = 0; i < audibleCount; ++i) {
+        if (!zeroCapacity_.contains(handles[i])) rendered_.insert(handles[i]);
+        audible->push_back(std::move(blocks[i]));
+      }
+    }
+    for (std::size_t i = 0; i < streams.size(); ++i) {
+      const auto &stream = streams[i];
+      // An earlier sink callback can detach a destination in this batch.
+      const auto active = rootDest_.find(stream.node);
+      if (active == rootDest_.end() || active->second != stream.handle) continue;
+      rendered_.insert(stream.handle);
+      AudioStreamOutput out;
+      out.node = stream.node;
+      out.streamIdentifier = &stream.node->getStreamIdentifier();
+      out.mediaDeviceID = &stream.node->getMediaDeviceID();
+      out.frames = std::max(0, frames);
+      out.channels = channels;
+      out.sampleRate = sampleRate;
+      out.samples = &blocks[audibleCount + i];
+      (*sink)(out);
+    }
+  }
+
   /**
    * @brief Create the backend node for one §16 node, recurse its children, and
    *        connect this node -> its parent.
@@ -1772,7 +1811,7 @@ private:
   AudioDecoder decoder_;
   AudioDecoder movieAudioDecoder_;
   AudioInputOpener inputOpener_;
-  AudioOutputSink outputSink_;
+  std::shared_ptr<AudioOutputSink> outputSink_;
   // Stream source handle -> the request its current input was opened for.
   std::unordered_map<NodeHandle, AudioStreamRequest> streamInputs_;
   struct StreamDestination {

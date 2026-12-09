@@ -42,6 +42,10 @@ public:
   void renderChannels(NodeHandle destination, int frames, float sampleRate, int channels,
                       std::vector<float> &out) override;
 
+  void renderChannelsBatch(std::span<const NodeHandle> destinations,
+                           int frames, float sampleRate, int channels,
+                           std::vector<std::vector<float>> &out) override;
+
 private:
   struct Impl;
   std::unique_ptr<Impl> impl_;

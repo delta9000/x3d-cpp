@@ -19426,7 +19426,7 @@
   status: partial
   summary: ListenerPointSource supplies an authored or viewer-tracked pose and can produce an independent PCM mix when wired as a source in an audio graph.
   evidence: ["native:A scene ListenerPointSource is heard from without host registration", "native:SpatialSound destinations hear simultaneous listeners in their own layers", "native:SpatialSound HRTF delays and shadows the far ear", "native:ListenerPointSource feeds independent spatial mixes to stream destinations", "native:ListenerPointSource pulls classic Sound without advancing the audible PCM cursor"]
-  remaining: "Verify streamed or microphone input fan-out across simultaneous listener pulls, recorded Doppler and tracked viewpoint transitions, and listener capture with scene emitters shared by multiple placements."
+  remaining: "Verify recorded Doppler and tracked viewpoint transitions, and listener capture with scene emitters shared by multiple placements."
   sdk:
     disposition: sdk
 
@@ -19438,6 +19438,17 @@
   summary: "A connected listener mixes scene Sound and SpatialSound emitters in its layer through its own panner paths. The result feeds downstream audio graph nodes and independent stream sinks."
   evidence: ["native:ListenerPointSource feeds independent spatial mixes to stream destinations", "native:ListenerPointSource pulls classic Sound without advancing the audible PCM cursor"]
   finding: SOUND-LISTENER-GRAPH-OUTPUT
+  sdk:
+    disposition: sdk
+
+- id: sound-prose-listener-live-input-block
+  source: 16.4.13/prose/1
+  split_from: sound-prose-listener
+  surface: runtime
+  status: verified
+  summary: "The built-in backend shares a single live microphone or stream input block across simultaneous listener recordings and audible playback."
+  evidence: ["native:Listener recordings share one live input block per stream render"]
+  finding: SOUND-LISTENER-SHARED-INPUT
   sdk:
     disposition: sdk
 

@@ -7639,3 +7639,18 @@
     independent destinations, including a processing node before a
     sink, and check that a classic Sound recording and audible output
     keep independent PCM playback cursors.
+
+
+- id: SOUND-LISTENER-SHARED-INPUT
+  nodes: [ListenerPointSource, MicrophoneSource, StreamAudioSource, StreamAudioDestination]
+  clause: "16.4.13, 16.4.19, 16.4.20"
+  severity: major
+  status: fixed
+  summary: Simultaneous listener recordings and audible destinations share a single live input block.
+  note: >-
+    The stream render used to pull the graph once per destination,
+    consuming different input frames even when destinations listened
+    to the same source. The built-in backend now groups the destination
+    renders into one block. The native test uses distinct PCM for each
+    microphone or incoming stream read and checks two listener poses,
+    repeated output from one listener, and simultaneous audible playback.

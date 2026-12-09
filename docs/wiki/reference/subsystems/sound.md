@@ -32,6 +32,7 @@ related:
 | `render(frames, sampleRate, out, destIndex)` | Pulls mono PCM from the indexed destination, starting with index 0. |
 | `renderStereo(frames, sampleRate, outLR, destIndex)` | Pulls stereo PCM in interleaved left/right order from the indexed destination. |
 | `renderChannels(frames, sampleRate, channels, out, destIndex)` | Pulls 1 to 32 interleaved channels from the indexed destination. Lanes beyond an `AudioDestination`'s live capacity carry silence. |
+| `renderAllDestinations(frames, sampleRate, channels, audible)` | Renders the indexed audible destinations and delivers stream blocks in one call. The built-in backend shares each live input block across the outputs. |
 | `setAudioInputOpener(opener)` | Opens live input for `StreamAudioSource` and `MicrophoneSource` (see [Live audio](#live-audio)). Setting it reopens every attached source. |
 | `setAudioOutputSink(sink)` | Receives each `StreamAudioDestination` block. |
 | `renderStreams(frames, sampleRate, channels)` | Renders every stream destination at 1 to 32 interleaved channels and passes each block to the sink. |
@@ -297,8 +298,8 @@ program streams.
 | Hook | Contract |
 |---|---|
 | `AudioInputOpener` | Called with an `AudioStreamRequest` (kind `Stream` or `Microphone`, the node, `streamIdentifier`, `mediaDeviceID`) when the source is built and when either field changes. It returns an `AudioInputCallback`, or null when the stream is unavailable. |
-| `AudioInputCallback` | Called once per render call while the source is enabled and active. It writes the requested frames at the render rate, interleaved, and returns 1 to 32 channels. Missing frames are silent. A panner's Doppler pitch does not apply to live input. |
-| `AudioOutputSink` | Receives an `AudioStreamOutput` per stream destination per `renderStreams` call: the node, `streamIdentifier`, `mediaDeviceID`, frame count, channel count, rate and samples. |
+| `AudioInputCallback` | Called once per audio block in the built-in backend while the source is enabled and active. It writes the requested frames at the render rate, interleaved, and returns 1 to 32 channels. Missing frames are silent. A panner's Doppler pitch does not apply to live input. |
+| `AudioOutputSink` | Receives an `AudioStreamOutput` per stream destination for each `renderStreams` or `renderAllDestinations` call: the node, `streamIdentifier`, `mediaDeviceID`, frame count, channel count, rate and samples. |
 
 `SoundTimeSystem` runs the start, stop, pause and resume lifecycle for stream
 and microphone sources and for `ListenerPointSource`. A disabled destination renders silence. Each update

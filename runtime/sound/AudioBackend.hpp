@@ -9,6 +9,7 @@
 #include <cstdint>
 #include <functional>
 #include <optional>
+#include <span>
 #include <vector>
 
 namespace x3d::runtime {
@@ -35,7 +36,7 @@ enum class NodeKind { Oscillator, Biquad, Gain, Destination, Panner, Buffer,
 
 /**
  * @brief Host-supplied live PCM input for a NodeKind::Stream source.
- * @details Called once per render call while the source plays. Write `frames`
+ * @details Called once per render block while the source plays. Write `frames`
  *          sample-frames at `sampleRate` Hz into `out` (interleaved when
  *          multichannel) and return the channel count, 1 to kMaxAudioChannels.
  *          Missing frames are silent. A null callback is a silent source.
@@ -450,6 +451,20 @@ public:
       out[i * channels] = lr[2 * i];
       out[i * channels + 1] = lr[2 * i + 1];
     }
+  }
+
+  /**
+   * @brief Render one block for a set of destinations in the given order.
+   * @details A backend with shared graph state should sample each live input
+   *          once per block while retaining separate spatial processing paths.
+   *          The default delegates to existing backends one destination at a time.
+   */
+  virtual void renderChannelsBatch(std::span<const NodeHandle> destinations,
+                                   int frames, float sampleRate, int channels,
+                                   std::vector<std::vector<float>> &out) {
+    out.resize(destinations.size());
+    for (std::size_t i = 0; i < destinations.size(); ++i)
+      renderChannels(destinations[i], frames, sampleRate, channels, out[i]);
   }
 };
 
