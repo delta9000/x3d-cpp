@@ -10,6 +10,7 @@
 
 #include <algorithm>
 #include <any>
+#include <map>
 #include <memory>
 #include <unordered_set>
 #include <utility>
@@ -277,6 +278,37 @@ void humanoids(const X3DDocument &doc, Diagnostics &out) {
 
 // --- profile --------------------------------------------------------------------
 
+// Inlines can declare capabilities above those used by their current graph.
+void inlineProfileExceedances(const X3DDocument &doc, Diagnostics &out) {
+  const auto edition = parseX3DVersion(doc.version);
+  if (!edition || edition->major < 4 || doc.scene.expandedInlineScenes.empty()) return;
+
+  using Levels = std::map<std::string, int>;
+  const auto merge = [](Levels &levels, const std::vector<Component> &components) {
+    for (const auto &component : components) {
+      int &level = levels[component.name];
+      level = std::max(level, component.level);
+    }
+  };
+
+  Levels provided, required;
+  merge(provided, profileComponents(doc.profile));
+  merge(provided, doc.head.components);
+  std::unordered_set<Profile> profiles;
+  for (const auto &[node, child] : doc.scene.expandedInlineScenes) {
+    if (!child) continue;
+    if (child->sourceProfile && profiles.insert(*child->sourceProfile).second)
+      merge(required, profileComponents(*child->sourceProfile));
+    merge(required, child->sourceComponents);
+  }
+  for (const auto &[component, level] : required) {
+    if (level <= provided[component]) continue;
+    add(out, Category::ProfileExceeded, Severity::Error,
+        "Inline declarations require component " + component + ":" + std::to_string(level) +
+        " above the root profile " + toString(doc.profile) + " and its component declarations");
+  }
+}
+
 void profileExceedances(const X3DDocument &doc, Diagnostics &out) {
   const std::string declared = toString(doc.profile);
   for (const auto &s : profileShortfalls(doc.scene, doc.profile, doc.head.components)) {
@@ -289,6 +321,7 @@ void profileExceedances(const X3DDocument &doc, Diagnostics &out) {
     }
     add(out, Category::ProfileExceeded, Severity::Error, std::move(message));
   }
+  inlineProfileExceedances(doc, out);
 }
 
 // --- DEF names ------------------------------------------------------------------
