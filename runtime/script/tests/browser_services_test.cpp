@@ -1,6 +1,7 @@
 // Script Browser services (ISO/IEC 19777-1 clause 6) under every linked
 // engine: the name/version/currentSpeed properties, currentScene,
 // createX3DFromURL, and loadURL/replaceWorld handed to the host.
+#include "AssetDocumentResolvers.hpp"
 #include "EcmaScriptBackend.hpp"
 #include "RuntimeSession.hpp"
 #include "X3DParse.hpp"
@@ -288,6 +289,66 @@ TEST_CASE("browser services: directOutput FALSE forbids scene changes") {
     session->tick(0);
     CHECK(title(*session) == "refused");
     CHECK(session->scene().rootNodes.size() == before);
+  }
+}
+
+TEST_CASE("Script URL fetches use their Inline and EXTERNPROTO document bases") {
+  using extract::AssetKind;
+  using extract::AssetResult;
+  const std::string base = "memory://scripts";
+  const std::string childBase = base + "/worlds";
+  const std::string protoBase = base + "/library";
+  const auto authoredScript = [](const std::string &name) {
+    return "<Script DEF='" + name + "' url='&quot;entry.js&quot;'/>";
+  };
+  const std::map<std::string, std::string> documents{
+      {childBase + "/child.x3d", scene(authoredScript("InlineScript") +
+          "<ExternProtoDeclare name='Worker' url='&quot;../library/worker.x3d#Worker&quot;'/>"
+          "<ProtoInstance name='Worker'/>")},
+      {protoBase + "/worker.x3d", scene("<ProtoDeclare name='Worker'><ProtoBody><Group>" +
+          authoredScript("PrototypeScript") + "</Group></ProtoBody></ProtoDeclare>")}};
+  const std::map<std::string, std::string> expected{
+      {"InlineScript", childBase}, {"PrototypeScript", protoBase}, {"RootScript", base}};
+  for (const auto &engine : engines()) {
+    CAPTURE(engine.name);
+    auto loaders = codec::assetResolversFrom([&](const std::string &url, AssetKind) {
+      const auto found = documents.find(url);
+      if (found == documents.end()) return AssetResult::makeFailed();
+      const auto &body = found->second;
+      return AssetResult::makeReady({body.begin(), body.end()});
+    });
+    auto doc = codec::parseDocument(scene(authoredScript("RootScript") +
+        "<Inline url='&quot;worlds/child.x3d&quot;'/>"), codec::Encoding::XML, base,
+        loaders.proto, loaders.inlineScene);
+    CHECK(doc.inlineWarnings.empty());
+    SessionOptions options;
+    options.baseUrl = base;
+    options.scripts.engines.push_back(engine.make());
+    std::vector<std::string> fetched;
+    options.assetResolverWithBase = [&](const std::string &url, AssetKind kind,
+                                        const std::string &sourceBase) {
+      CHECK(kind == AssetKind::Script);
+      CHECK(url == "entry.js");
+      fetched.push_back(sourceBase);
+      const std::string source = "function initialize() { Browser.print('" + sourceBase + "'); }";
+      return AssetResult::makeReady({source.begin(), source.end()});
+    };
+    auto session = RuntimeSession::create(std::move(doc), options);
+    session->tick(0);
+    std::sort(fetched.begin(), fetched.end());
+    CHECK(fetched == std::vector<std::string>{base, protoBase, childBase});
+    std::size_t scripts = 0;
+    detail::forEachNode(session->scene(), [&](nodes::X3DNode *node) {
+      auto *script = dynamic_cast<nodes::Script *>(node);
+      if (!script) return;
+      ++scripts;
+      const auto origin = expected.find(script->getDEF());
+      REQUIRE(origin != expected.end());
+      const auto *context = session->scripts()->saiFor(script);
+      REQUIRE(context);
+      CHECK(context->log() == origin->second);
+    });
+    CHECK(scripts == expected.size());
   }
 }
 

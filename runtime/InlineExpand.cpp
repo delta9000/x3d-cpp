@@ -12,12 +12,28 @@
 namespace x3d::runtime::inline_detail {
 // Expansion flattens nested Inline indices for routing. A deferred Inline
 // still uses the declarations of the document that owns the node.
-static const Scene &containingScene(const Scene &scene,
-                                    const std::shared_ptr<X3DNode> &node) {
+static Scene &containingScene(Scene &scene, const std::shared_ptr<X3DNode> &node) {
   for (const auto &[_, child] : scene.expandedInlineScenes)
     if (child && child->nodeBaseUrls.contains(node))
       return containingScene(*child, node);
   return scene;
+}
+
+void inheritInlineSource(Scene &scene, const std::shared_ptr<X3DNode> &node,
+                         const std::shared_ptr<X3DNode> &source) {
+  auto &owner = containingScene(scene, source);
+  // Generated models come and go independently of their source document.
+  const auto expired = [](const auto &entry) { return entry.first.expired(); };
+  std::erase_if(scene.nodeBaseUrls, expired);
+  std::erase_if(scene.deferredInlineResolvers, expired);
+  if (&owner != &scene) std::erase_if(owner.nodeBaseUrls, expired);
+  if (const auto origin = scene.nodeBaseUrls.find(source); origin != scene.nodeBaseUrls.end()) {
+    scene.nodeBaseUrls.emplace(node, origin->second);
+    if (&owner != &scene) owner.nodeBaseUrls.emplace(node, origin->second);
+  }
+  const auto loader = scene.deferredInlineResolvers.find(source);
+  if (loader != scene.deferredInlineResolvers.end())
+    scene.deferredInlineResolvers.emplace(node, loader->second);
 }
 
 static std::map<std::string, int> declaredLevels(const Scene &scene) {

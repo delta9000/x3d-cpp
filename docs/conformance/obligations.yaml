@@ -774,7 +774,8 @@
     - "native:BufferAudioSource reports length and loads its url"
     - "native:movie texture source lifecycle"
     - "native:Session: GeoLOD loads the tenth URL of every tile from its document base"
-  remaining: "Trace the remaining SDK candidate paths, including DIS mapping model loads, GeoMetadata links, and the MovieTexture visual decoder contract. Verify Anchor navigation and any claimed PackagedShader format in a configured host."
+    - "native:DIS: a mapped Inline loads the tenth URL in its authoring scope"
+  remaining: "Trace the remaining SDK candidate paths, including GeoMetadata links and the MovieTexture visual decoder contract. Verify Anchor navigation and any claimed PackagedShader format in a configured host."
   sdk:
     disposition: sdk
 
@@ -796,6 +797,14 @@
   status: verified
   summary: "GeoLOD tries ten ordered candidates for the root and all four child tiles using the containing document's base. A pending candidate holds its place before the next is attempted."
   evidence: ["native:Session: GeoLOD loads the tenth URL of every tile from its document base"]
+
+- id: full-url-fallback-capacity-dis
+  source: F.6/table-F.4/6/fallback
+  split_from: full-url-fallback-capacity
+  surface: runtime
+  status: verified
+  summary: "A DIS entity's mapped Inline reaches the tenth model URL using the mapping's source directory, active ancestor URLs and containing-world capabilities."
+  evidence: ["native:DIS: a mapped Inline loads the tenth URL in its authoring scope"]
 
 - id: full-url-file-http-ftp
   source: F.6/table-F.4/6/protocols
@@ -6088,9 +6097,9 @@
 - id: networking-script-base
   source: 9.2.2/prose/4
   surface: runtime
-  status: gap
+  status: verified
   summary: "Relative Script URLs use the file defining the Script."
-  remaining: "Exercise script URL fetches under nested Inline and external prototype origins."
+  evidence: ["native:Script URL fetches use their Inline and EXTERNPROTO document bases"]
 
 - id: networking-document-base
   source: 9.2.2/prose/5
@@ -14406,7 +14415,9 @@
   surface: host
   status: partial
   summary: "An incoming entity spawns an EspduTransform. The matched URL becomes an Inline child and additions and removals are published per update, including explicit removal and heartbeat expiration."
-  evidence: ["native:DIS: DISEntityManager adds and removes entities with the most specific mapping"]
+  evidence:
+    - "native:DIS: DISEntityManager adds and removes entities with the most specific mapping"
+    - "native:DIS: a mapped Inline loads the tenth URL in its authoring scope"
   remaining: "Verify batches of multiple arrivals and removals together and unmatched entity behavior."
 
 - id: dis-prose-mapping

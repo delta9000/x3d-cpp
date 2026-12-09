@@ -1,6 +1,7 @@
 // §28 DIS: mode flags, writers, readers with dead reckoning, the radio PDU
 // nodes, DISEntityManager, EspduTransform as a transform, and the geometry
 // helpers, over the in-process LoopbackNetwork.
+#include "AssetDocumentResolvers.hpp"
 #include "DisMath.hpp"
 #include "DisSystem.hpp"
 #include "RuntimeSession.hpp"
@@ -413,6 +414,71 @@ TEST_CASE("DIS: DISEntityManager adds and removes entities with the most specifi
   CHECK(g.getChildren().size() == 1);
   w.run(12.5);
   CHECK(g.getChildren().empty());
+}
+
+TEST_CASE("DIS: a mapped Inline loads the tenth URL in its authoring scope") {
+  namespace codec = x3d::codec;
+  using extract::AssetKind;
+  using extract::AssetResult;
+  const std::string base = "memory://exercise";
+  const std::string directory = base + "/sector";
+  std::vector<std::string> expected;
+  std::string candidates = "&quot;manager.x3d&quot;";
+  for (int position = 2; position <= 10; ++position) {
+    const std::string name = "model-" + std::to_string(position) + ".x3d";
+    candidates += " &quot;" + name + "&quot;";
+    expected.push_back(directory + "/" + name);
+  }
+  const std::string manager = "<X3D version='4.0' profile='Immersive'>"
+      "<head><component name='DIS' level='2'/></head><Scene><Group DEF='Entities'/>"
+      "<DISEntityManager DEF='Manager' " + kNet + "><DISEntityTypeMapping kind='1' url='" +
+      candidates + "'/></DISEntityManager>"
+      "<ROUTE fromNode='Manager' fromField='addedEntities' toNode='Entities' toField='addChildren'/>"
+      "<ROUTE fromNode='Manager' fromField='removedEntities' toNode='Entities' toField='removeChildren'/>"
+      "</Scene></X3D>";
+  const std::string incompatible = "<X3D version='4.0' profile='Full'><Scene/></X3D>";
+  const std::string model = "<X3D version='4.0' profile='Immersive'>"
+      "<Scene><Shape><Box/></Shape></Scene></X3D>";
+  std::vector<std::string> fetched;
+  const auto loaders = codec::assetResolversFrom([&](const std::string &url, AssetKind kind) {
+    CHECK(kind == AssetKind::Inline);
+    fetched.push_back(url);
+    if (url == directory + "/manager.x3d") return AssetResult::makeReady({manager.begin(), manager.end()});
+    if (url == expected.front()) return AssetResult::makeReady({incompatible.begin(), incompatible.end()});
+    if (url == expected.back()) return AssetResult::makeReady({model.begin(), model.end()});
+    return AssetResult::makeFailed();
+  });
+  auto doc = codec::parseDocument(
+      R"(<X3D version="4.0" profile="Full"><Scene><Inline url='"sector/manager.x3d"'/></Scene></X3D>)",
+      codec::Encoding::XML, base, loaders.proto, loaders.inlineScene);
+  REQUIRE(fetched == std::vector<std::string>{directory + "/manager.x3d"});
+  fetched.clear();
+  SessionOptions options;
+  auto network = std::make_shared<dis::LoopbackNetwork>();
+  options.disNetwork = network;
+  options.inlineResolver = loaders.inlineScene;
+  options.baseUrl = base;
+  auto session = RuntimeSession::create(std::move(doc), options);
+  session->tick(0);
+  dis::EntityStatePdu state;
+  state.entity = {3, 4, 5};
+  state.type = {1, 0, 0, 0, 0, 0, 0};
+  network->inject(kEndpoint, pdu(state));
+  session->tick(0.05);
+  session->tick(0.10);
+  CHECK(fetched == expected);
+  CHECK(session->fullSnapshot().added.size() == 1);
+  CHECK(std::ranges::any_of(session->document().inlineWarnings, [](const auto &warning) {
+    return warning.resource.reason == extract::ResourceDiagnostic::Reason::CapabilityMismatch &&
+           warning.resource.url == "model-2.x3d";
+  }));
+
+  dis::RemoveEntityPdu removal;
+  removal.receiving = state.entity;
+  network->inject(kEndpoint, pdu(removal));
+  session->tick(0.15);
+  CHECK(session->fullSnapshot().added.empty());
+  CHECK(fetched == expected);
 }
 
 TEST_CASE("DIS: readers that do not read keep no PDUs, and the buffer is capped") {

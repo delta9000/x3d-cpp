@@ -440,7 +440,7 @@ attachParticleSystems(Scene &scene, X3DExecutionContext &ctx) {
 
 std::shared_ptr<DisSystem>
 attachDis(Scene &scene, X3DExecutionContext &ctx, std::shared_ptr<dis::Network> network) {
-  auto sys = std::make_shared<DisSystem>(std::move(network));
+  auto sys = std::make_shared<DisSystem>(std::move(network), DisOptions{}, &scene);
   detail::forEachLiveNode(scene, ctx, [&](X3DNode *n) { sys->attach(n, ctx); });
   ctx.addSystem(sys);
   return sys;

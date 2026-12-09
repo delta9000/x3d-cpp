@@ -7,6 +7,7 @@
 #include "Inflate.hpp"
 #include "InlineExpand.hpp" // inline_detail::isInlineLike
 #include "x3d/nodes/Inline.hpp"
+#include "x3d/nodes/DISEntityTypeMapping.hpp"
 
 #include <algorithm>
 #include <cctype>
@@ -301,7 +302,9 @@ std::shared_ptr<Result> resolveDocument(Context &context,
           ? context.policy.inlineOverride
           : makeResolvers(context.policy, context.active).inlineScene;
       for (const auto &[node, base] : doc.scene.nodeBaseUrls)
-        if (auto owned = node.lock(); owned && runtime::inline_detail::isInlineLike(owned.get()))
+        if (auto owned = node.lock(); owned &&
+            (runtime::inline_detail::isInlineLike(owned.get()) ||
+             dynamic_cast<nodes::DISEntityTypeMapping *>(owned.get())))
           doc.scene.deferredInlineResolvers.try_emplace(node, deferred);
       if (auto selected = select(std::move(doc), fragment)) {
         if constexpr (std::is_same_v<Result, runtime::ProtoDeclaration>)

@@ -93,6 +93,10 @@ bool replaceInParent(X3DNode &parent, const X3DNode *target,
 // already-live routes are left alone, so repeated calls do not duplicate edges.
 void wireProtoImports(Scene &scene);
 
+/// Give a generated Inline the source document and loader of its authored URL.
+void inheritInlineSource(Scene &scene, const std::shared_ptr<X3DNode> &node,
+                         const std::shared_ptr<X3DNode> &source);
+
 } // namespace inline_detail
 
 /// Expand every load=TRUE Inline and X3D 4.1 InlineGeometry in `scene`, or
