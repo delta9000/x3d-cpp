@@ -9533,13 +9533,16 @@
 - id: hanim-prose-joint-children
   source: 26.3.3/grammar/1
   surface: runtime
-  status: partial
-  summary: "An authored HAnimJoint children field accepts joints and segments."
+  status: verified
+  summary: X3D 4.0 HAnimJoint child fields accept joints and segments. Invalid live updates preserve the current list.
+  finding: HANIM-JOINT-LIVE-CHILDREN
   evidence:
     - "native:validate checks X3D 4.0 HAnim joint placement and hint lengths"
     - "native:HAnim grouping nodes apply addChildren and removeChildren"
     - "native:BVH: mixed Euler orders and scaled positions play after XML round trip"
-  remaining: "Verify dynamic addChildren and removeChildren constraints and round trips in every input encoding."
+    - "native:X3D 4.0 HAnimJoint filters incompatible live child lists across encodings"
+    - "native:live HAnimJoint child constraints follow the Inline source edition"
+    - "native:RuntimeSession uses the declared edition for programmatically authored HAnim"
 
 - id: hanim-prose-joint-names
   source: 26.3.3/prose/3

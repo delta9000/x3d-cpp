@@ -8,6 +8,9 @@
 #include "../../physics/PhysicsSystem.hpp"
 #include "x3d/nodes/GeoLOD.hpp"
 #include "x3d/nodes/Group.hpp"
+#include "x3d/nodes/HAnimHumanoid.hpp"
+#include "x3d/nodes/HAnimJoint.hpp"
+#include "x3d/nodes/HAnimSite.hpp"
 #include "x3d/nodes/LoadSensor.hpp"
 #include "x3d/nodes/TextureTransform.hpp"
 #include "x3d/nodes/Transform.hpp"
@@ -27,6 +30,19 @@
 using namespace x3d::runtime;
 using namespace x3d::runtime::extract;
 using namespace x3d::core;
+
+TEST_CASE("RuntimeSession uses the declared edition for programmatically authored HAnim") {
+  auto human = std::make_shared<x3d::nodes::HAnimHumanoid>();
+  auto joint = std::make_shared<x3d::nodes::HAnimJoint>();
+  human->setSkeleton(MFNode{joint});
+  X3DDocument doc;
+  doc.version = "4.0";
+  doc.scene.addRootNode(human);
+  auto session = RuntimeSession::create(std::move(doc));
+  const auto site = std::make_shared<x3d::nodes::HAnimSite>();
+  CHECK(session->context().writeField(joint.get(), "children", MFNode{site}) == FieldWriteResult::Filtered);
+  CHECK(joint->getChildren().empty());
+}
 
 TEST_CASE("RuntimeSession: X3D 4.0 profiles resolve 50-byte authored identifiers") {
   std::string name;

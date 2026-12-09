@@ -7,15 +7,20 @@
 #include "validate/ProfileFit.hpp"
 
 #include <optional>
+#include <utility>
 
 namespace x3d::runtime::inline_detail {
 // Expansion flattens nested Inline indices for routing. A deferred Inline
 // still uses the declarations of the document that owns the node.
-Scene &containingScene(Scene &scene, const std::shared_ptr<X3DNode> &node) {
+const Scene &containingScene(const Scene &scene, const std::shared_ptr<X3DNode> &node) {
   for (const auto &[_, child] : scene.expandedInlineScenes)
     if (child && child->nodeBaseUrls.contains(node))
-      return containingScene(*child, node);
+      return containingScene(std::as_const(*child), node);
   return scene;
+}
+
+Scene &containingScene(Scene &scene, const std::shared_ptr<X3DNode> &node) {
+  return const_cast<Scene &>(containingScene(std::as_const(scene), node));
 }
 
 void inheritInlineSource(Scene &scene, const std::shared_ptr<X3DNode> &node,

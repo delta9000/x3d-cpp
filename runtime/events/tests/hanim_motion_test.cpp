@@ -1,5 +1,7 @@
 #include "doctest/doctest.h"
 #include "HAnimMotionSystem.hpp"
+#include "JsonWriter.hpp"
+#include "VrmlWriter.hpp"
 #include "X3DSceneBridge.hpp"
 #include "X3DParse.hpp"
 #include "x3d/nodes/HAnimHumanoid.hpp"
@@ -381,4 +383,86 @@ TEST_CASE("HAnim grouping nodes apply addChildren and removeChildren") {
   CHECK(segment->getChildren().size() == 1);
   REQUIRE(site->getChildren().size() == 1);
   CHECK(site->getChildren()[0].get() != oldChild.get());
+}
+
+TEST_CASE("X3D 4.0 HAnimJoint filters incompatible live child lists across encodings") {
+  using x3d::codec::Encoding;
+  using x3d::codec::parseDocument;
+  const auto xml = parseDocument(R"(<X3D profile="Full" version="4.0"><Scene>
+    <HAnimHumanoid><HAnimJoint DEF="J" containerField="skeleton">
+      <HAnimSegment DEF="Existing"/>
+    </HAnimJoint></HAnimHumanoid>
+    <Script DEF="Source"><field name="parts" type="MFNode" accessType="inputOutput"/></Script>
+    <ROUTE fromNode="Source" fromField="parts_changed" toNode="J" toField="set_children"/>
+  </Scene></X3D>)", Encoding::XML);
+  for (auto doc : {xml,
+                   parseDocument(x3d::codec::VrmlWriter{}.writeDocument(xml), Encoding::ClassicVRML),
+                   parseDocument(x3d::codec::JsonWriter{}.writeDocument(xml), Encoding::JSON)}) {
+    auto joint = std::dynamic_pointer_cast<HAnimJoint>(doc.scene.resolve("J"));
+    const auto existing = doc.scene.resolve("Existing");
+    const auto source = doc.scene.resolve("Source");
+    REQUIRE(joint);
+    REQUIRE(existing);
+    REQUIRE(source);
+    REQUIRE(joint->getChildren() == MFNode{existing});
+    const auto childJoint = std::make_shared<HAnimJoint>();
+    const auto incompatible = std::make_shared<HAnimSite>();
+    unsigned changes = 0;
+    X3DExecutionContext ctx;
+    ctx.buildSceneGraph(doc.scene);
+    REQUIRE(ctx.buildFrom(doc.scene).routesAdded == 1);
+    ctx.observe(joint.get(), "children_changed", [&](const auto &) { ++changes; });
+
+    const MFNode mixed{existing, incompatible};
+    CHECK(ctx.writeField(joint.get(), "set_children", mixed) == FieldWriteResult::Filtered);
+    CHECK(ctx.postEvent(joint.get(), "addChildren", mixed) == FieldWriteResult::Filtered);
+    CHECK(ctx.postEvent(joint.get(), "removeChildren", mixed) == FieldWriteResult::Filtered);
+    CHECK(ctx.writeField(joint.get(), "children", MFNode{existing, existing}) == FieldWriteResult::Filtered);
+
+    REQUIRE(ctx.postEvent(source.get(), "set_parts", MFNode{incompatible}) == FieldWriteResult::Ok);
+    using Outcome = X3DExecutionContext::IngressOutcome;
+    std::vector<Outcome> outcomes;
+    ctx.tick(1.0, nullptr, {{{joint.get(), "children"}, mixed}}, &outcomes);
+    CHECK(outcomes == std::vector{Outcome::Filtered});
+    CHECK(joint->getChildren() == MFNode{existing});
+    CHECK(changes == 0);
+
+    REQUIRE(ctx.postEvent(joint.get(), "addChildren", MFNode{existing, childJoint}) == FieldWriteResult::Ok);
+    ctx.tick(2.0);
+    CHECK(joint->getChildren() == MFNode{existing, childJoint});
+    REQUIRE(ctx.writeField(joint.get(), "removeChildren", MFNode{existing}) == FieldWriteResult::Ok);
+    CHECK(joint->getChildren() == MFNode{childJoint});
+    REQUIRE(ctx.postEvent(source.get(), "set_parts", MFNode{existing}) == FieldWriteResult::Ok);
+    ctx.tick(3.0);
+    CHECK(joint->getChildren() == MFNode{existing});
+    CHECK(changes > 0);
+  }
+}
+
+TEST_CASE("live HAnimJoint child constraints follow the Inline source edition") {
+  using x3d::codec::Encoding;
+  using x3d::codec::parseDocument;
+  const InlineResolver loader = [](const auto &, const auto &) {
+    auto child = parseDocument(R"(<X3D profile="Full" version="4.0"><Scene>
+      <HAnimHumanoid><HAnimJoint DEF="ChildJoint" containerField="skeleton"/></HAnimHumanoid>
+      <EXPORT localDEF="ChildJoint"/>
+    </Scene></X3D>)", Encoding::XML);
+    return std::make_shared<Scene>(std::move(child.scene));
+  };
+  auto doc = parseDocument(R"(<X3D profile="Full" version="4.1"><Scene>
+    <HAnimHumanoid><HAnimJoint DEF="RootJoint" containerField="skeleton"/></HAnimHumanoid>
+    <Inline DEF="Child" url='"child.x3d"'/>
+    <IMPORT inlineDEF="Child" importedDEF="ChildJoint"/>
+  </Scene></X3D>)", Encoding::XML, "", {}, loader);
+  const auto child = std::dynamic_pointer_cast<HAnimJoint>(doc.scene.resolve("ChildJoint"));
+  const auto root = std::dynamic_pointer_cast<HAnimJoint>(doc.scene.resolve("RootJoint"));
+  REQUIRE(child);
+  REQUIRE(root);
+  auto site = std::make_shared<HAnimSite>();
+  X3DExecutionContext ctx;
+  ctx.buildSceneGraph(doc.scene);
+  CHECK(ctx.writeField(child.get(), "children", MFNode{site}) == FieldWriteResult::Filtered);
+  CHECK(child->getChildren().empty());
+  REQUIRE(ctx.writeField(root.get(), "children", MFNode{site}) == FieldWriteResult::Ok);
+  CHECK(root->getChildren() == MFNode{site});
 }

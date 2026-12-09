@@ -6927,3 +6927,17 @@
     placed in its skeleton. Each segment carries its joint's end sites in
     their original coordinate frame. The XML round-trip test validates the
     emitted file and checks that motion still reaches the joints and sites.
+
+- id: HANIM-JOINT-LIVE-CHILDREN
+  nodes: [HAnimJoint, HAnimSegment, HAnimSite]
+  component: HAnim
+  clause: "10.2.1, 26.3.3"
+  severity: major
+  status: fixed
+  summary: X3D 4.0 live field updates enforce HAnimJoint child constraints.
+  note: >-
+    The execution context checks replacement, addition, and removal lists
+    before admitting field writes and input events. It rejects an incompatible
+    list as a whole. Duplicate nodes in a replacement list are rejected, and
+    adding an existing joint or segment keeps its position. Tests cover XML,
+    ClassicVRML, JSON, and the edition of an authored joint in a loaded Inline.
