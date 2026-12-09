@@ -1,6 +1,6 @@
 ---
 title: "ADR-0105: Binaural HRTF, processing tails, wide buses and live routing"
-summary: The built-in backend renders SpatialSound.enableHRTF with a spherical-head structural model, rings stopped processors out for tailTime, carries up to 32 channels with the Web Audio mixing rules, and the runtime rewires a node when its routing lists change.
+summary: The built-in backend renders SpatialSound.enableHRTF with a spherical-head structural model, renders processor output after the last input frame or stop for tailTime, carries up to 32 channels with the Web Audio mixing rules, and the runtime rewires a node when its routing lists change.
 tags: [adr, sound, seam]
 updated: 2026-12-06
 related:
@@ -34,7 +34,7 @@ The backend mixed only mono and stereo, and the runtime wired `children`,
 | Piece | Behaviour |
 |---|---|
 | HRTF | A structural model (Brown and Duda 1998): per ear, a Woodworth interaural delay of a spherical head, a one-pole one-zero head-shadow filter set by the angle of incidence, and five pinna echoes set by azimuth and elevation. The head radius is half of `interauralDistance`, 0.0875 m when unset. No measured HRIR set ships, so the SDK stays free of data files and licences |
-| Tail | At the stop edge a processor keeps rendering for `tailTime` seconds with silent input, then is silent. Gain and Analyser have a zero tail, as §16.4.12 and §16.4.1 state |
+| Tail | A processor can render for `tailTime` after the last input frame or its own stop. Following [Web Audio graph lifetime](https://www.w3.org/TR/2021/REC-webaudio-20210617/#AudioNode-actively-processing), a running input still supplies PCM when its samples are zero. Gain and Analyser have a zero tail (§16.4.12 and §16.4.1) |
 | Buses | Every bus carries 1 to 32 channels. `SPEAKERS` mixes mono, stereo, quad and 5.1 by the Web Audio rules; other widths and `DISCRETE` copy channel to channel. Mergers and splitters take up to 32 inputs or outputs, and hosts render any width through `AudioBackend::renderChannels` |
 | Live routing | Each update compares a node's routing lists with the ones it was wired from. A changed node's inputs are cleared through `AudioBackend::clearInputs` and wired again |
 | Oversampling | WaveShaper `2X` and `4X` shape at the higher rate between windowed-sinc interpolation and decimation filters |

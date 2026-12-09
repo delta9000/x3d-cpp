@@ -336,6 +336,80 @@ TEST_CASE("A stopped processor rings out for its tailTime") {
   }
 }
 
+TEST_CASE("An active processor rings out when its input ends") {
+  auto source = buffer({0, 0, 0});
+  auto other = buffer({0});
+  other->setStartTime(10);
+  auto merger = std::make_shared<ChannelMerger>();
+  merger->setChildren({source, other});
+  auto shaper = std::make_shared<WaveShaper>();
+  shaper->setChildren({merger});
+  shaper->setCurve({1, 1});
+  shaper->setTailTime(1.0 / 128.0); // 375 frames at 48 kHz
+  SUBCASE("finite input ends within a render block") {
+    source->setLoop(false);
+    SoundScene rig({destination({shaper})});
+    const auto out = rig.stereo(512);
+    MFFloat expected(2 * 512, 0.0f);
+    std::fill_n(expected.begin(), 2 * (3 + 375), 1.0f);
+    CHECK(out == expected);
+    CHECK(rig.stereo(8) == MFFloat(16, 0.0f));
+    CHECK(shaper->getIsActive());
+  }
+  SUBCASE("a zero tail stops at the same boundary as the input") {
+    source->setLoop(false);
+    shaper->setTailTime(0);
+    SoundScene rig({destination({shaper})});
+    CHECK(rig.stereo(4) == MFFloat{1, 1, 1, 1, 1, 1, 0, 0});
+    CHECK(rig.stereo(3) == MFFloat(6, 0.0f));
+  }
+  SUBCASE("silent PCM and another running input keep the processor fed") {
+    source->setStopTime(2);
+    other->setStartTime(1);
+    other->setStopTime(3);
+    SoundScene rig({destination({shaper})});
+    CHECK(rig.stereo(512) == MFFloat(1024, 1.0f));
+    rig.ctx.tick(1);
+    rig.ctx.tick(2);
+    CHECK_FALSE(source->getIsActive());
+    CHECK(other->getIsActive());
+    CHECK(rig.stereo(512) == MFFloat(1024, 1.0f));
+    rig.ctx.tick(3);
+    CHECK_FALSE(other->getIsActive());
+    CHECK(rig.stereo(160) == MFFloat(320, 1.0f));
+    rig.ctx.tick(3.5);
+    MFFloat expected(2 * 256, 0.0f);
+    std::fill_n(expected.begin(), 2 * (375 - 160), 1.0f);
+    CHECK(rig.stereo(256) == expected);
+    CHECK(rig.stereo(4) == MFFloat(8, 0.0f));
+    CHECK(shaper->getIsActive());
+  }
+}
+
+TEST_CASE("A downstream processor can ring out after an upstream tail") {
+  auto source = buffer({1, 0});
+  source->setLoop(false);
+  auto first = std::make_shared<Convolver>();
+  first->setChildren({source});
+  first->setBuffer({0, 0, 0, 1});
+  first->setTailTime(1.0 / 128.0);
+  auto second = std::make_shared<Convolver>();
+  second->setChildren({first});
+  MFFloat impulse(380, 0.0f);
+  impulse.back() = 1.0f;
+  second->setBuffer(impulse);
+  second->setTailTime(1.0 / 128.0);
+  SoundScene rig({destination({second})});
+  const auto pcm = rig.mono(768);
+  MFFloat expected(768, 0.0f);
+  expected[3 + 379] = 1.0f;
+  REQUIRE(pcm.size() == expected.size());
+  float error = 0.0f;
+  for (std::size_t i = 0; i < pcm.size(); ++i)
+    error = std::max(error, std::abs(pcm[i] - expected[i]));
+  CHECK(error < 1e-5f);
+}
+
 TEST_CASE("Live linear gain preserves polarity and zero across audio node classes") {
   const auto source = buffer({0.25f});
   auto selector = std::make_shared<ChannelSelector>();
