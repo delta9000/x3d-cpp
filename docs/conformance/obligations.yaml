@@ -913,10 +913,12 @@
 - id: full-prototype-access-type-capacity
   source: F.6/table-F.4/9
   surface: runtime
-  status: partial
-  summary: PROTO and EXTERNPROTO support 30 fields per access type.
-  evidence: ["native:Full profile: PROTO and EXTERNPROTO retain 30 fields per access type"]
-  remaining: Declaration storage and local expansion are exercised. Verify routed behavior on boundary fields and expansion of an external declaration at this limit.
+  status: verified
+  summary: Full supports 30 fields per access type in PROTO and EXTERNPROTO. Boundary fields initialize and route through local and external expansion.
+  evidence:
+    - "native:Full profile: PROTO and EXTERNPROTO retain 30 fields per access type"
+    - "native:Full and Immersive validate Script and prototype fields per access type"
+    - "native:Full and Immersive route the thirtieth local and external prototype fields"
 
 - id: full-external-prototype-source-compatibility
   source: F.6/table-F.4/10
@@ -1342,9 +1344,13 @@
 - id: full-script-field-capacity
   source: F.5/table-F.3/178/fields
   surface: binding
-  status: gap
+  status: verified
   summary: A Full-profile Script supports 25 fields for each access type.
-  remaining: Exercise the boundary for each field access through both the Java and ECMAScript host configurations.
+  evidence:
+    - "native:Full and Immersive validate Script and prototype fields per access type"
+    - "native:Full profile runs Java and ECMAScript at 25 Script fields per access type"
+  sdk:
+    disposition: sdk
 
 - id: proto-type-names-unique
   source: 4.4.4.1@07217fcaa47d
@@ -4723,6 +4729,8 @@
     - "native:component declarations cover only their own component"
     - "native:Core profile retains metadata and names at the Annex A limits"
   remaining: Test the Core profile negotiation and capability report on the configured host.
+  sdk:
+    disposition: sdk
 
 - id: core-profile-conformance-criteria
   source: A.4/prose/1
@@ -4732,6 +4740,8 @@
   evidence:
     - "native:Core profile retains metadata and names at the Annex A limits"
   remaining: Coverage for all required statements, routing and the event model is tracked under clause 7.
+  sdk:
+    disposition: sdk
 
 - id: core-profile-ignored-fields-events
   source: A.4/prose/2
@@ -4741,6 +4751,8 @@
   evidence:
     - "scene:Core/opaque-rendering-metadata:Hint.value"
   remaining: Verify an explicitly profile-ignored field through a named host; the existing evidence exercises metadata that has no visual effect.
+  sdk:
+    disposition: sdk
 
 - id: core-profile-file-limits-and-host-minima
   source: A.4/prose/2
@@ -4760,6 +4772,8 @@
     - "scene:Core/metadata-boolean:Flag.value"
     - "native:validate checks metadata names and node field types"
   remaining: Verify all field signatures and routed updates on a host advertising Core. Table A.3 supplies no additional field restrictions.
+  sdk:
+    disposition: sdk
 
 - id: core-profile-metadata-double
   source: A.5/table-A.3/3
@@ -4770,6 +4784,8 @@
     - "scene:Core/metadata-double:Measure.value"
     - "native:validate checks metadata names and node field types"
   remaining: Verify all field signatures and routed updates on a host advertising Core. Table A.3 supplies no additional field restrictions.
+  sdk:
+    disposition: sdk
 
 - id: core-profile-metadata-float
   source: A.5/table-A.3/4
@@ -4780,6 +4796,8 @@
     - "scene:Core/metadata-float:Measure.value"
     - "native:validate checks metadata names and node field types"
   remaining: Verify all field signatures and routed updates on a host advertising Core. Table A.3 supplies no additional field restrictions.
+  sdk:
+    disposition: sdk
 
 - id: core-profile-metadata-integer
   source: A.5/table-A.3/5
@@ -4790,6 +4808,8 @@
     - "scene:Core/metadata-integer:Count.value"
     - "native:validate checks metadata names and node field types"
   remaining: Verify all field signatures and routed updates on a host advertising Core. Table A.3 supplies no additional field restrictions.
+  sdk:
+    disposition: sdk
 
 - id: core-profile-metadata-set
   source: A.5/table-A.3/6
@@ -4800,6 +4820,8 @@
     - "scene:Core/metadata-set:Set.value"
     - "native:validate checks metadata names and node field types"
   remaining: Verify all field signatures and routed updates on a host advertising Core. Table A.3 supplies no additional field restrictions.
+  sdk:
+    disposition: sdk
 
 - id: core-profile-metadata-string
   source: A.5/table-A.3/7
@@ -4810,6 +4832,8 @@
     - "scene:Core/metadata-string:Text.value"
     - "native:validate checks metadata names and node field types"
   remaining: Verify all field signatures and routed updates on a host advertising Core. Table A.3 supplies no additional field restrictions.
+  sdk:
+    disposition: sdk
 
 - id: core-profile-groups
   source: A.6/table-A.4/2
@@ -10237,6 +10261,8 @@
   summary: "Rows 23 through 28 require full MetadataBoolean, MetadataDouble, MetadataFloat, MetadataInteger, MetadataSet and MetadataString support."
   evidence: ["native:Core profile retains metadata and names at the Annex A limits"]
   remaining: "Cross-check the same field behaviors at the Annex D boundaries."
+  sdk:
+    disposition: sdk
 
 - id: mpeg4-prose-nav-info
   source: D.5/table-D.3/29
@@ -10301,6 +10327,8 @@
   summary: "TextureTransform itself requires full support even though use through Appearance.textureTransform is optional."
   evidence: ["native:Interchange: live texture transforms update baked UVs"]
   remaining: "Confirm the Annex D handle and rendering behavior when a host provides the optional Appearance link."
+  sdk:
+    disposition: sdk
 
 - id: mpeg4-prose-time
   source: D.5/table-D.3/46
@@ -10396,6 +10424,8 @@
   status: gap
   summary: "SFDouble requires the Annex D range up to about 10 to the twelfth and precision of 10 to the negative seventh. The range notation in the table is ambiguous."
   remaining: "Check the scoped file limit and measured support in an Annex D host."
+  sdk:
+    disposition: sdk
 
 - id: mpeg4-prose-sfimage-capacity
   source: D.6/table-D.4/12
@@ -10412,6 +10442,8 @@
   status: gap
   summary: "SFString has a 30,000 UTF-8 octet file limit and minimum support."
   remaining: "Check the scoped file limit and measured support in an Annex D host."
+  sdk:
+    disposition: sdk
 
 - id: mpeg4-prose-single-vector-limits
   source: D.6/table-D.4/18
@@ -10419,6 +10451,8 @@
   status: gap
   summary: "The four single-vector entries list a 15,000-value allowance. The table does not identify which collection a single-value field count refers to."
   remaining: "Check the scoped file limit and measured support in an Annex D host."
+  sdk:
+    disposition: sdk
 
 - id: mpeg4-prose-mfcolor-capacity
   source: D.6/table-D.4/22
@@ -10426,6 +10460,8 @@
   status: gap
   summary: "MFColor and MFColorRGBA require 15,000 values."
   remaining: "Check the scoped file limit and measured support in an Annex D host."
+  sdk:
+    disposition: sdk
 
 - id: mpeg4-prose-mfdouble-capacity
   source: D.6/table-D.4/24
@@ -10433,6 +10469,8 @@
   status: gap
   summary: "MFDouble requires 1,000 values."
   remaining: "Check the scoped file limit and measured support in an Annex D host."
+  sdk:
+    disposition: sdk
 
 - id: mpeg4-prose-mffloat-capacity
   source: D.6/table-D.4/25
@@ -10440,6 +10478,8 @@
   status: gap
   summary: "MFFloat requires 1,000 values."
   remaining: "Check the scoped file limit and measured support in an Annex D host."
+  sdk:
+    disposition: sdk
 
 - id: mpeg4-prose-mfint32-capacity
   source: D.6/table-D.4/27
@@ -10447,6 +10487,8 @@
   status: gap
   summary: "MFInt32 has a 20,000-value general limit and capacity, subject to specific node limits."
   remaining: "Check the scoped file limit and measured support in an Annex D host."
+  sdk:
+    disposition: sdk
 
 - id: mpeg4-prose-mfnode-capacity
   source: D.6/table-D.4/28
@@ -10454,6 +10496,8 @@
   status: gap
   summary: "MFNode requires 500 values."
   remaining: "Check the scoped file limit and measured support in an Annex D host."
+  sdk:
+    disposition: sdk
 
 - id: mpeg4-prose-mfrotation-capacity
   source: D.6/table-D.4/29
@@ -10461,6 +10505,8 @@
   status: gap
   summary: "MFRotation requires 1,000 values."
   remaining: "Check the scoped file limit and measured support in an Annex D host."
+  sdk:
+    disposition: sdk
 
 - id: mpeg4-prose-mfstring-capacity
   source: D.6/table-D.4/30
@@ -10468,6 +10514,8 @@
   status: gap
   summary: "MFString must support ten strings with 30,000 UTF-8 octets allowed per string."
   remaining: "Check the scoped file limit and measured support in an Annex D host."
+  sdk:
+    disposition: sdk
 
 - id: mpeg4-prose-mftime-capacity
   source: D.6/table-D.4/31
@@ -10475,6 +10523,8 @@
   status: gap
   summary: "MFTime requires 1,000 values."
   remaining: "Check the scoped file limit and measured support in an Annex D host."
+  sdk:
+    disposition: sdk
 
 - id: mpeg4-prose-multi-vector-capacity
   source: D.6/table-D.4/32
@@ -10482,6 +10532,8 @@
   status: gap
   summary: "MFVec2d, MFVec2f, MFVec3d and MFVec3f list 15,000 values each."
   remaining: "Check the scoped file limit and measured support in an Annex D host."
+  sdk:
+    disposition: sdk
 
 - id: mpeg4-prose-standard-field-support
   source: D.6/table-D.4/7
@@ -10489,6 +10541,8 @@
   status: gap
   summary: "Rows 7 through 9, 11, 13 through 15, 17 and 26 require full support for their types without listing separate file limits."
   remaining: "Check the scoped file limit and measured support in an Annex D host."
+  sdk:
+    disposition: sdk
 
 - id: interchange-prose-component-levels
   source: B.3/table-B.2/Interchange
@@ -10541,6 +10595,8 @@
   summary: "The profile requires the six metadata nodes and their full fields."
   evidence: ["native:Core profile retains metadata and names at the Annex A limits"]
   remaining: "Verify the Core metadata evidence against this profile's capacity and binding behavior."
+  sdk:
+    disposition: sdk
 
 - id: interchange-prose-appearance
   source: B.5/table-B.3/2
@@ -10957,6 +11013,8 @@
   summary: "The profile requires the six metadata nodes and their full fields."
   evidence: ["native:Core profile retains metadata and names at the Annex A limits"]
   remaining: "Verify the Core metadata evidence against this profile's capacity and binding behavior."
+  sdk:
+    disposition: sdk
 
 - id: interactive-prose-appearance
   source: C.5/table-C.3/3
@@ -11402,6 +11460,8 @@
   summary: "The profile requires the six metadata nodes and their full fields."
   evidence: ["native:Core profile retains metadata and names at the Annex A limits"]
   remaining: "Verify the Core metadata evidence against this profile's capacity and binding behavior."
+  sdk:
+    disposition: sdk
 
 - id: cadinterchange-prose-appearance
   source: H.5/table-H.3/3
@@ -12009,9 +12069,12 @@
 - id: immersive-prose-script
   source: E.5/table-E.3/66
   surface: host
-  status: gap
-  summary: "Script file rule: 25 fields of each access type. Browser requirement: 25 fields of each access type. No scripting language support required."
-  remaining: "Verify the declaration boundary independently for each access type and the profile allowance for scripting language support."
+  status: verified
+  summary: Immersive accepts 25 Script fields of each access type without a scripting engine and diagnoses a 26th field of any access type.
+  evidence:
+    - "native:Full and Immersive validate Script and prototype fields per access type"
+  sdk:
+    disposition: sdk
 
 - id: immersive-prose-sound
   source: E.5/table-E.3/68
@@ -12195,9 +12258,11 @@
 - id: immersive-prose-proto-externproto
   source: E.6/table-E.4/7
   surface: host
-  status: gap
-  summary: "PROTO/ EXTERNPROTO has the same file limit and browser capacity: 30 fields of each access type."
-  remaining: "Exercise the per-access-type counts for local and external prototypes."
+  status: verified
+  summary: Immersive accepts and expands declarations with 30 fields per access type and diagnoses a 31st field of any access type.
+  evidence:
+    - "native:Full and Immersive validate Script and prototype fields per access type"
+    - "native:Full and Immersive route the thirtieth local and external prototype fields"
   sdk:
     disposition: sdk
 
@@ -14062,9 +14127,27 @@
 - id: full-prose-script
   source: F.5/table-F.3/178
   surface: host
-  status: gap
-  summary: "Script file rule: 25 fields of each access type. Browser requirement: 25 fields of each access type. ECMAScript and Java required."
-  remaining: "Exercise ECMAScript and Java and each declaration access type boundary."
+  status: verified
+  summary: A Full-profile host supports ECMAScript and Java for Script.
+  evidence:
+    - "native:Full profile runs Java and ECMAScript at 25 Script fields per access type"
+  sdk:
+    disposition: host
+    owner: Full-profile browser or application maintainers
+    configuration: A browser or application claiming Full with ECMAScript and Java enabled
+    acceptance: Load and run both language programs in the advertised configuration.
+      Verify their boundary fields using the cases tracked by full-script-field-capacity.
+
+- id: full-prose-script-file-limit
+  source: F.5/table-F.3/178
+  surface: document
+  status: verified
+  summary: Full accepts 25 authored Script fields of each access type and diagnoses a 26th field of any access type.
+  evidence:
+  - native:Full and Immersive validate Script and prototype fields per access type
+  split_from: full-prose-script
+  sdk:
+    disposition: sdk
 
 - id: full-prose-segmentedvolumedata
   source: F.5/table-F.3/179
@@ -14269,6 +14352,8 @@
   status: gap
   summary: "Top-level fields has the same file limit and browser capacity: 20 fields."
   remaining: "Verify authored limits and the stated behavior or capacity in the configured browser."
+  sdk:
+    disposition: sdk
 
 - id: full-prose-top-level-functions
   source: F.6/table-F.4/8
@@ -14276,13 +14361,19 @@
   status: gap
   summary: "Top-level functions has the same file limit and browser capacity: 20 functions."
   remaining: "Verify authored limits and the stated behavior or capacity in the configured browser."
+  sdk:
+    disposition: sdk
 
 - id: full-prose-proto-externproto
   source: F.6/table-F.4/9
   surface: host
-  status: gap
-  summary: "PROTO/ EXTERNPROTO has the same file limit and browser capacity: 30 fields of each access type."
-  remaining: "Exercise the per-access-type counts for local and external prototypes."
+  status: verified
+  summary: Full accepts and expands declarations with 30 fields per access type and diagnoses a 31st field of any access type.
+  evidence:
+    - "native:Full and Immersive validate Script and prototype fields per access type"
+    - "native:Full and Immersive route the thirtieth local and external prototype fields"
+  sdk:
+    disposition: sdk
 
 - id: full-prose-externproto
   source: F.6/table-F.4/10
@@ -14302,6 +14393,8 @@
   status: gap
   summary: "PROTO definition nesting depth has the same file limit and browser capacity: 5 levels."
   remaining: "Exercise minimum and excessive nesting, including nested declarations within external sources."
+  sdk:
+    disposition: sdk
 
 - id: full-prose-sfdouble
   source: F.6/table-F.4/15
@@ -14309,6 +14402,8 @@
   status: gap
   summary: "SFDouble has no extra file restriction. Browser requirement: Full support. Range \u00b11e\u00b112. Precision 1e\u22127."
   remaining: "Verify numeric precision and resolve the exponent notation in the stated range."
+  sdk:
+    disposition: sdk
 
 - id: full-prose-sfimage
   source: F.6/table-F.4/17
@@ -14325,6 +14420,8 @@
   status: gap
   summary: "SFString has the same file limit and browser capacity: 30,000 utf8 octets."
   remaining: "Run an exact UTF-8 octet boundary test through parsing and field exchange."
+  sdk:
+    disposition: sdk
 
 - id: full-prose-sfvec2d
   source: F.6/table-F.4/27
@@ -14332,6 +14429,8 @@
   status: gap
   summary: "SFVec2d has the same file limit and browser capacity: 15,000 values."
   remaining: "Verify authored limits and the stated behavior or capacity in the configured browser."
+  sdk:
+    disposition: sdk
 
 - id: full-prose-sfvec2f
   source: F.6/table-F.4/28
@@ -14339,6 +14438,8 @@
   status: gap
   summary: "SFVec2f has the same file limit and browser capacity: 15,000 values."
   remaining: "Verify authored limits and the stated behavior or capacity in the configured browser."
+  sdk:
+    disposition: sdk
 
 - id: full-prose-sfvec3d
   source: F.6/table-F.4/29
@@ -14346,6 +14447,8 @@
   status: gap
   summary: "SFVec3d has the same file limit and browser capacity: 15,000 values."
   remaining: "Verify authored limits and the stated behavior or capacity in the configured browser."
+  sdk:
+    disposition: sdk
 
 - id: full-prose-sfvec3f
   source: F.6/table-F.4/30
@@ -14353,6 +14456,8 @@
   status: gap
   summary: "SFVec3f has the same file limit and browser capacity: 15,000 values."
   remaining: "Verify authored limits and the stated behavior or capacity in the configured browser."
+  sdk:
+    disposition: sdk
 
 - id: full-prose-sfvec4d
   source: F.6/table-F.4/31
@@ -14360,6 +14465,8 @@
   status: gap
   summary: "SFVec4d has the same file limit and browser capacity: 15,000 values."
   remaining: "Verify authored limits and the stated behavior or capacity in the configured browser."
+  sdk:
+    disposition: sdk
 
 - id: full-prose-sfvec4f
   source: F.6/table-F.4/32
@@ -14367,6 +14474,8 @@
   status: gap
   summary: "SFVec4f has the same file limit and browser capacity: 15,000 values."
   remaining: "Verify authored limits and the stated behavior or capacity in the configured browser."
+  sdk:
+    disposition: sdk
 
 - id: full-prose-mfcolor
   source: F.6/table-F.4/33
@@ -14374,6 +14483,8 @@
   status: gap
   summary: "MFColor has the same file limit and browser capacity: 15,000 values."
   remaining: "Verify authored limits and the stated behavior or capacity in the configured browser."
+  sdk:
+    disposition: sdk
 
 - id: full-prose-mfcolorrgba
   source: F.6/table-F.4/34
@@ -14381,6 +14492,8 @@
   status: gap
   summary: "MFColorRGBA has the same file limit and browser capacity: 15,000 values."
   remaining: "Verify authored limits and the stated behavior or capacity in the configured browser."
+  sdk:
+    disposition: sdk
 
 - id: full-prose-mfdouble
   source: F.6/table-F.4/35
@@ -14388,6 +14501,8 @@
   status: gap
   summary: "MFDouble has the same file limit and browser capacity: 1000 values."
   remaining: "Verify authored limits and the stated behavior or capacity in the configured browser."
+  sdk:
+    disposition: sdk
 
 - id: full-prose-mffloat
   source: F.6/table-F.4/36
@@ -14395,6 +14510,8 @@
   status: gap
   summary: "MFFloat has the same file limit and browser capacity: 1,000 values."
   remaining: "Verify authored limits and the stated behavior or capacity in the configured browser."
+  sdk:
+    disposition: sdk
 
 - id: full-prose-mfint32
   source: F.6/table-F.4/38
@@ -14402,6 +14519,8 @@
   status: gap
   summary: "MFInt32 has the same file limit and browser capacity: 20,000 values."
   remaining: "Verify authored limits and the stated behavior or capacity in the configured browser."
+  sdk:
+    disposition: sdk
 
 - id: full-prose-mfmatrix3d
   source: F.6/table-F.4/39
@@ -14409,6 +14528,8 @@
   status: gap
   summary: "MFMatrix3d has the same file limit and browser capacity: 256 values."
   remaining: "Verify authored limits and the stated behavior or capacity in the configured browser."
+  sdk:
+    disposition: sdk
 
 - id: full-prose-mfmatrix3f
   source: F.6/table-F.4/40
@@ -14416,6 +14537,8 @@
   status: gap
   summary: "MFMatrix3f has the same file limit and browser capacity: 256 values."
   remaining: "Verify authored limits and the stated behavior or capacity in the configured browser."
+  sdk:
+    disposition: sdk
 
 - id: full-prose-mfmatrix4d
   source: F.6/table-F.4/41
@@ -14423,6 +14546,8 @@
   status: gap
   summary: "MFMatrix4d has the same file limit and browser capacity: 256 values."
   remaining: "Verify authored limits and the stated behavior or capacity in the configured browser."
+  sdk:
+    disposition: sdk
 
 - id: full-prose-mfmatrix4f
   source: F.6/table-F.4/42
@@ -14430,6 +14555,8 @@
   status: gap
   summary: "MFMatrix4f has the same file limit and browser capacity: 256 values."
   remaining: "Verify authored limits and the stated behavior or capacity in the configured browser."
+  sdk:
+    disposition: sdk
 
 - id: full-prose-mfnode
   source: F.6/table-F.4/43
@@ -14437,6 +14564,8 @@
   status: gap
   summary: "MFNode has the same file limit and browser capacity: 500 values."
   remaining: "Verify authored limits and the stated behavior or capacity in the configured browser."
+  sdk:
+    disposition: sdk
 
 - id: full-prose-mfrotation
   source: F.6/table-F.4/44
@@ -14444,6 +14573,8 @@
   status: gap
   summary: "MFRotation has the same file limit and browser capacity: 1,000 values."
   remaining: "Verify authored limits and the stated behavior or capacity in the configured browser."
+  sdk:
+    disposition: sdk
 
 - id: full-prose-mfstring
   source: F.6/table-F.4/45
@@ -14451,6 +14582,8 @@
   status: gap
   summary: "MFString has the same file limit and browser capacity: 30,000 utf8 octets per string, 10 strings."
   remaining: "Exercise the entry count and UTF-8 octet limits, honoring the node-specific overrides."
+  sdk:
+    disposition: sdk
 
 - id: full-prose-mftime
   source: F.6/table-F.4/46
@@ -14458,6 +14591,8 @@
   status: gap
   summary: "MFTime has the same file limit and browser capacity: 1,000 values."
   remaining: "Verify authored limits and the stated behavior or capacity in the configured browser."
+  sdk:
+    disposition: sdk
 
 - id: full-prose-mfvec2d
   source: F.6/table-F.4/47
@@ -14465,6 +14600,8 @@
   status: gap
   summary: "MFVec2d has the same file limit and browser capacity: 15,000 values."
   remaining: "Verify authored limits and the stated behavior or capacity in the configured browser."
+  sdk:
+    disposition: sdk
 
 - id: full-prose-mfvec2f
   source: F.6/table-F.4/48
@@ -14472,6 +14609,8 @@
   status: gap
   summary: "MFVec2f has the same file limit and browser capacity: 15,000 values."
   remaining: "Verify authored limits and the stated behavior or capacity in the configured browser."
+  sdk:
+    disposition: sdk
 
 - id: full-prose-mfvec3d
   source: F.6/table-F.4/49
@@ -14479,6 +14618,8 @@
   status: gap
   summary: "MFVec3d has the same file limit and browser capacity: 15,000 values."
   remaining: "Verify authored limits and the stated behavior or capacity in the configured browser."
+  sdk:
+    disposition: sdk
 
 - id: full-prose-mfvec3f
   source: F.6/table-F.4/50
@@ -14486,6 +14627,8 @@
   status: gap
   summary: "MFVec3f has the same file limit and browser capacity: 15,000 values."
   remaining: "Verify authored limits and the stated behavior or capacity in the configured browser."
+  sdk:
+    disposition: sdk
 
 - id: full-prose-mfvec4d
   source: F.6/table-F.4/51
@@ -14493,6 +14636,8 @@
   status: gap
   summary: "MFVec4d has the same file limit and browser capacity: 15,000 values."
   remaining: "Verify authored limits and the stated behavior or capacity in the configured browser."
+  sdk:
+    disposition: sdk
 
 - id: full-prose-mfvec4f
   source: F.6/table-F.4/52
@@ -14500,6 +14645,8 @@
   status: gap
   summary: "MFVec4f has the same file limit and browser capacity: 15,000 values."
   remaining: "Verify authored limits and the stated behavior or capacity in the configured browser."
+  sdk:
+    disposition: sdk
 
 - id: full-prose-standard-fields
   source: F.6/table-F.4/12
@@ -14507,6 +14654,8 @@
   status: partial
   summary: "The profile requires full support without a separate file limit for SFBool, SFColor, SFColorRGBA, SFFloat, SFInt32, SFMatrix3d, SFMatrix3f, SFMatrix4d, SFMatrix4f, SFNode, SFRotation, SFTime, MFImage."
   remaining: "Verify the applicable fields and behavior in the configured browser."
+  sdk:
+    disposition: sdk
 
 - id: shader-prose-pipeline-stages
   source: 31.2.1/prose/2

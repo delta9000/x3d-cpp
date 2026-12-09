@@ -8,6 +8,7 @@
 #include "HAnimNames.hpp"
 #include "Layering.hpp"
 #include "MaterialSystem.hpp"
+#include "ProtoNameMaps.hpp"
 #include "RouteDiagnostics.hpp"
 #include "SceneNames.hpp"
 #include "X3DVersionFit.hpp"
@@ -65,6 +66,7 @@
 #include "x3d/nodes/QuadSet.hpp"
 #include "x3d/nodes/ScalarInterpolator.hpp"
 #include "x3d/nodes/ScreenFontStyle.hpp"
+#include "x3d/nodes/Script.hpp"
 #include "x3d/nodes/SliderJoint.hpp"
 #include "x3d/nodes/Sound.hpp"
 #include "x3d/nodes/SpatialSound.hpp"
@@ -1759,15 +1761,29 @@ void profileAuthoredLimits(const Scene &scene, Diagnostics &out) {
   // Expanded instances can expose a second copy of a fieldValue already
   // present in their authored placement. Emit each diagnostic once per scene.
   std::set<std::string> oversizedValues;
+  const auto checkInterfaceCapacity = [&](Profile profile, std::string_view nodeType,
+                                          const auto &fields, std::size_t limit) {
+    if (profile != Profile::Full && profile != Profile::Immersive) return;
+    for (const auto mode : {core::AccessType::InitializeOnly, core::AccessType::InputOnly,
+                            core::AccessType::OutputOnly, core::AccessType::InputOutput}) {
+      const auto count = std::ranges::count(fields, mode, [](const auto &field) { return field.access; });
+      if (static_cast<std::size_t>(count) > limit)
+        oversizedValues.insert(std::string(nodeType) + " allows at most " + std::to_string(limit) +
+                               " " + codec::accessTypeName(mode) + " fields in " + toString(profile));
+    }
+  };
   const auto checkImageValue = [&](Profile profile, const std::string &field, const std::any &value) {
     if (const auto *image = std::any_cast<core::SFImage>(&value))
       if (auto issue = sfImageProfileIssue(profile, field, *image); !issue.empty())
         oversizedValues.insert(std::move(issue));
   };
   const auto checkInterface = [&](Profile profile, const auto &declaration) {
+    constexpr bool external = requires { declaration.url; };
+    checkInterfaceCapacity(profile, external ? "ExternProtoDeclare" : "ProtoDeclare",
+                           declaration.interface, 30);
     if (profile == Profile::Full || profile == Profile::Immersive)
       check(profile, "PROTO", declaration.name);
-    if constexpr (requires { declaration.url; })
+    if constexpr (external)
       if (auto issue = urlListProfileIssue(profile, "ExternProtoDeclare.url", declaration.url);
           !issue.empty())
         oversizedValues.insert(std::move(issue));
@@ -1819,7 +1835,10 @@ void profileAuthoredLimits(const Scene &scene, Diagnostics &out) {
         oversizedValues.insert(std::move(issue));
       });
       forEachChild(*node, child);
-      for (const auto &field : fields.authorFields(*node)) {
+      const auto interface = fields.authorFields(*node);
+      if (dynamic_cast<const nodes::Script *>(node.get()))
+        checkInterfaceCapacity(profile, "Script", interface, 25);
+      for (const auto &field : interface) {
         check(profile, "field", field.x3dName);
         if (field.type == core::X3DFieldType::SFImage && field.isReadable() && field.get)
           checkImageValue(profile, field.x3dName, field.get(*node));

@@ -17,6 +17,7 @@
 #include "ClassicVrmlReader.hpp"
 #include "JsonReader.hpp"
 #include "X3DExecutionContext.hpp"
+#include "X3DSceneBridge.hpp"
 #include "Validate.hpp"
 #include "x3d/nodes/Group.hpp"
 #include "x3d/nodes/Collision.hpp"
@@ -105,6 +106,70 @@ TEST_CASE("Full profile: PROTO and EXTERNPROTO retain 30 fields per access type"
     CHECK((interface[i].access == externalInterface[i].access));
   }
   CHECK(doc.scene.resolve("Inst"));
+}
+
+TEST_CASE("Full and Immersive route the thirtieth local and external prototype fields") {
+  const char *access[] = {"initializeOnly", "inputOnly", "outputOnly", "inputOutput"};
+  std::string interface, external;
+  for (int mode = 0; mode < 4; ++mode) {
+    for (int index = 1; index <= 30; ++index) {
+      const auto field = "<field name='mode" + std::to_string(mode) + "_" + std::to_string(index) +
+          "' type='SFVec3f' accessType='" + access[mode] + "'";
+      interface += field + (mode == 0 || mode == 3 ? " value='1 2 3'/>" : "/>");
+      external += field + "/>";
+    }
+  }
+  const std::string definition = "<ProtoDeclare name='Wide'><ProtoInterface>" + interface +
+      R"(</ProtoInterface><ProtoBody><Group>
+        <Transform><IS><connect nodeField="translation" protoField="mode0_30"/></IS></Transform>
+        <Transform><IS><connect nodeField="translation" protoField="mode1_30"/>
+          <connect nodeField="translation" protoField="mode2_30"/></IS></Transform>
+        <Transform><IS><connect nodeField="translation" protoField="mode3_30"/></IS></Transform>
+      </Group></ProtoBody></ProtoDeclare>)";
+  for (const std::string profile : {"Full", "Immersive"}) {
+    const auto document = [&](const std::string &body) {
+      return "<X3D profile='" + profile + "' version='4.0'><Scene>" + body + "</Scene></X3D>";
+    };
+    const auto library = x3d::codec::parseDocument(document(definition));
+    const auto resolver = [&](const auto &, const auto &) { return library.scene.findProto("Wide"); };
+    for (bool useExternal : {false, true}) {
+      CAPTURE(profile);
+      CAPTURE(useExternal);
+      const std::string declarations = useExternal
+          ? "<ExternProtoDeclare name='Wide' url='&quot;library.x3d#Wide&quot;'>" +
+              external + "</ExternProtoDeclare>"
+          : definition;
+      auto doc = x3d::codec::parseDocument(document(declarations + R"(
+        <ProtoInstance name="Wide" DEF="Instance"/>
+        <Transform DEF="FirstDriver"/><Transform DEF="SecondDriver"/>
+        <Transform DEF="Output"/><Transform DEF="State"/>
+        <ROUTE fromNode="FirstDriver" fromField="translation_changed" toNode="Instance" toField="mode1_30"/>
+        <ROUTE fromNode="SecondDriver" fromField="translation_changed" toNode="Instance" toField="set_mode3_30"/>
+        <ROUTE fromNode="Instance" fromField="mode2_30" toNode="Output" toField="set_translation"/>
+        <ROUTE fromNode="Instance" fromField="mode3_30_changed" toNode="State" toField="set_translation"/>
+      )"), x3d::codec::Encoding::XML, {}, resolver);
+      REQUIRE(doc.protoWarnings.empty());
+      const auto instance = std::dynamic_pointer_cast<x3d::nodes::Group>(doc.scene.resolve("Instance"));
+      REQUIRE(instance);
+      REQUIRE(instance->getChildren().size() == 3);
+      const auto initialized = std::dynamic_pointer_cast<x3d::nodes::Transform>(instance->getChildren()[0]);
+      REQUIRE(initialized);
+      CHECK(initialized->getTranslation() == x3d::core::SFVec3f{1, 2, 3});
+      x3d::runtime::X3DExecutionContext context;
+      context.buildSceneGraph(doc.scene);
+      context.buildFrom(doc.scene);
+      const x3d::core::SFVec3f input{4, 5, 6}, state{7, 8, 9};
+      context.postEvent(doc.scene.resolve("FirstDriver").get(), "translation", std::any(input));
+      context.postEvent(doc.scene.resolve("SecondDriver").get(), "translation", std::any(state));
+      context.tick(1.0);
+      const auto output = std::dynamic_pointer_cast<x3d::nodes::Transform>(doc.scene.resolve("Output"));
+      const auto readback = std::dynamic_pointer_cast<x3d::nodes::Transform>(doc.scene.resolve("State"));
+      REQUIRE(output);
+      REQUIRE(readback);
+      CHECK(output->getTranslation() == input);
+      CHECK(readback->getTranslation() == state);
+    }
+  }
 }
 
 // A PROTO has one DEF table for its interface and body, isolated from the
