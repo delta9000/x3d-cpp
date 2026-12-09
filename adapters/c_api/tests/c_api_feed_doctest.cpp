@@ -743,6 +743,44 @@ TEST_CASE("C feed: generated cube maps, cube texture transforms and 3D coordinat
   CHECK(checked == 2);
 }
 
+TEST_CASE("C feed: material mapping selects indexed 3D texture coordinates") {
+  Session s(R"(<X3D profile='Full' version='4.0'><Scene>
+    <Shape><Appearance><UnlitMaterial emissiveTextureMapping='volume'>
+      <PixelTexture3D image='3 1 1 2 0xff0000 0x00ff00'/>
+    </UnlitMaterial></Appearance>
+    <IndexedFaceSet coordIndex='0 1 2 -1' texCoordIndex='2 0 1 -1'>
+      <Coordinate point='0 0 0  1 0 0  0 1 0'/>
+      <MultiTextureCoordinate>
+        <TextureCoordinate mapping='surface' point='0 0  1 0  0 1'/>
+        <TextureCoordinate4D mapping='volume' point='0 0 0 2  2 0 1 2  0 2 2 2'/>
+        <TextureCoordinate3D mapping='other' point='0 0 0.25  1 0 0.25  0 1 0.25'/>
+      </MultiTextureCoordinate>
+    </IndexedFaceSet></Shape>
+  </Scene></X3D>)");
+  REQUIRE(s.items.size() == 1);
+  x3d_material *material = nullptr;
+  REQUIRE(x3d_session_item_material(s.session, s.items.front(), &material) == X3D_OK);
+  x3d_texture_data t{};
+  REQUIRE(x3d_material_texture(material, 0, &t) == X3D_OK);
+  CHECK(t.source == X3D_TEXTURE_3D);
+  CHECK(t.texcoord_set == 1);
+  x3d_material_free(material);
+
+  x3d_mesh *mesh = nullptr;
+  REQUIRE(x3d_session_item_mesh(s.session, s.items.front(), &mesh) == X3D_OK);
+  const float *coords = nullptr;
+  CHECK(x3d_mesh_texcoords3(mesh, &coords) == X3D_ERR_NOT_FOUND);
+  CHECK(x3d_mesh_texcoord_set3(mesh, 0, &coords) == X3D_ERR_NOT_FOUND);
+  REQUIRE(x3d_mesh_texcoord_set3(mesh, t.texcoord_set, &coords) == X3D_OK);
+  CHECK(coords[2] == 1.0f);
+  CHECK(coords[5] == 0.0f);
+  CHECK(coords[8] == 0.5f);
+  REQUIRE(x3d_mesh_texcoord_set3(mesh, 2, &coords) == X3D_OK);
+  CHECK(coords[2] == 0.25f);
+  CHECK(x3d_mesh_texcoord_set3(mesh, 3, &coords) == X3D_ERR_NOT_FOUND);
+  x3d_mesh_free(mesh);
+}
+
 TEST_CASE("C feed: MultiTexture stages in a material, multi_mode and texcoord_set") {
   Session s(R"(<X3D profile='Full' version='4.0'><Scene>
     <Shape><Appearance>

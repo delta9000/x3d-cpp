@@ -475,6 +475,23 @@ textureCoordinates(const TextureCoordinates &source, const FragmentInput &f) {
   }
   return {stageUv, stageDx, stageDy};
 }
+inline std::optional<glsl::vec3>
+authoredTextureCoordinate3(const TextureCoordinates &source, const FragmentInput &f) {
+  if (f.texcoordSets3.empty())
+    return f.texcoord3Authored ? std::optional{f.texcoord3} : std::nullopt;
+  const auto channel = static_cast<std::size_t>(std::max(source.channel, 0));
+  return f.texcoordSets3[std::min(channel, f.texcoordSets3.size() - 1)];
+}
+
+inline glsl::vec3 volumeTextureCoordinate(const TextureCoordinates &source,
+                                           const FragmentInput &f) {
+  if (f.texcoordSets3.empty()) return f.texcoord3;
+  if (const auto authored = authoredTextureCoordinate3(source, f))
+    return *authored;
+  const auto uv = textureCoordinates(source, f).uv;
+  return {uv.x, uv.y, 0.0f};
+}
+
 // §34.2.4: a cube map is indexed by a direction (ADR-0108,
 // ex::cubeLookupDirection): its generator's (s, t, r), else the mesh's
 // authored TextureCoordinate3D/4D, else the camera-space reflection vector
@@ -501,8 +518,9 @@ inline glsl::vec3 environmentDirection(const TextureCoordinates &source,
     return r;
   }();
   const ex::TextureRef &ref = source.cube ? *source.cube : plain;
-  const SFVec3f authored = f.texcoord3.toSF();
-  return glsl::vec3(ex::cubeLookupDirection(ref, f.texcoord3Authored ? &authored : nullptr,
+  const auto selected = authoredTextureCoordinate3(source, f);
+  const SFVec3f authored = selected ? selected->toSF() : SFVec3f{};
+  return glsl::vec3(ex::cubeLookupDirection(ref, selected ? &authored : nullptr,
                                             v.toSF(), eyeToWorld));
 }
 inline TextureSampleCoordinates textureCoordinates(const MaterialTextures &tx,
@@ -518,7 +536,9 @@ inline glsl::vec4 sampleTexture(const Texture &texture,
   if (texture.isCube())
     return texture.sampleCube(
         environmentDirection(tx.coordinates[static_cast<std::size_t>(slot)], f));
-  if (texture.isVolume()) return texture.sample3D(f.texcoord3);
+  if (texture.isVolume())
+    return texture.sample3D(
+        volumeTextureCoordinate(tx.coordinates[static_cast<std::size_t>(slot)], f));
   const auto coordinates = textureCoordinates(tx, slot, f);
   return texture.sample(coordinates.uv, coordinates.dx, coordinates.dy);
 }
@@ -537,7 +557,7 @@ inline glsl::vec4 combineBaseStages(const MaterialTextures &tx,
     if (st.tex.isCube()) {
       texel = st.tex.sampleCube(environmentDirection(st.coordinates, f));
     } else if (st.tex.isVolume()) {
-      texel = st.tex.sample3D(f.texcoord3); // §33 3D texture
+      texel = st.tex.sample3D(volumeTextureCoordinate(st.coordinates, f));
     } else {
       const auto coordinates = textureCoordinates(st.coordinates, f);
       texel = st.tex.sample(coordinates.uv, coordinates.dx, coordinates.dy);
@@ -575,7 +595,8 @@ inline glsl::vec3 applyNormalMap(const FragmentInput &f, glsl::vec3 Ngeo,
   if (!normalTex.bound()) return Ngeo;
   const glsl::vec4 texel =
       normalTex.isCube() && source ? normalTex.sampleCube(environmentDirection(*source, f))
-      : normalTex.isVolume()       ? normalTex.sample3D(f.texcoord3)
+      : normalTex.isVolume()       ? normalTex.sample3D(source ? volumeTextureCoordinate(*source, f)
+                                                          : f.texcoord3)
                                    : normalTex.sample(coordinates.uv, coordinates.dx, coordinates.dy);
   glsl::vec3 tsN = texel.xyz() * 2.0f - glsl::vec3(1.0f);
   tsN.x *= normalScale;

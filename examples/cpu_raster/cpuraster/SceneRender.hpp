@@ -301,6 +301,10 @@ inline std::vector<Vertex> toVertices(const rt::extract::MeshData &m,
       for (const auto &set : m.texcoordSets)
         v[i].texcoordSets.push_back(i < set.size() ? glsl::vec2(set[i])
                                                    : glsl::vec2{});
+    for (const auto &set : m.texcoordSets3) {
+      auto &str = v[i].texcoordSets3.emplace_back();
+      if (set.size() == m.positions.size()) str = glsl::vec3(set[i]);
+    }
     v[i].normal = (i < m.normals.size()) ? glsl::vec3(m.normals[i])
                                          : glsl::vec3{0, 1, 0};
     v[i].color = (m.hasColors && i < m.colors.size())

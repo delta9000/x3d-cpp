@@ -125,6 +125,41 @@ TEST_CASE("mesh builder grid texcoords: GeoElevationGrid gets the same grid UVs"
   }
 }
 
+TEST_CASE("mesh builder grid texcoords: grid types expand each authored 3D channel") {
+  auto uv = createX3DNode("TextureCoordinate");
+  setF(uv, "point", std::any(std::vector<SFVec2f>{{0, 0}, {1, 0}, {0, 1}, {1, 1}}));
+  auto str = createX3DNode("TextureCoordinate3D");
+  const std::vector<SFVec3f> points{{0, 0, 0.125f}, {1, 0, 0.25f},
+                                    {0, 1, 0.5f}, {1, 1, 0.75f}};
+  setF(str, "point", std::any(points));
+  auto multi = createX3DNode("MultiTextureCoordinate");
+  setF(multi, "texCoord", std::any(MFNode{uv, str}));
+
+  for (const bool geographic : {false, true}) {
+    auto grid = createX3DNode(geographic ? "GeoElevationGrid" : "ElevationGrid");
+    CAPTURE(geographic);
+    setF(grid, "xDimension", std::any(2));
+    setF(grid, "zDimension", std::any(2));
+    if (geographic) {
+      setF(grid, "xSpacing", std::any(1.0));
+      setF(grid, "zSpacing", std::any(1.0));
+      setF(grid, "height", std::any(std::vector<double>(4, 0.0)));
+    } else {
+      setF(grid, "height", std::any(std::vector<float>(4, 0.0f)));
+    }
+    setF(grid, "texCoord", std::any(std::shared_ptr<X3DNode>(multi)));
+    const MeshData mesh = buildLocalMesh(grid.get(), geo::builtinProjection());
+    REQUIRE(mesh.positions.size() == 6);
+    REQUIRE(mesh.latticeIndex.size() == mesh.positions.size());
+    REQUIRE(mesh.texcoordSets.size() == 2);
+    REQUIRE(mesh.texcoordSets3.size() == 2);
+    CHECK(mesh.texcoordSets3[0].empty());
+    REQUIRE(mesh.texcoordSets3[1].size() == mesh.positions.size());
+    for (std::size_t i = 0; i < mesh.positions.size(); ++i)
+      CHECK(mesh.texcoordSets3[1][i] == points.at(mesh.latticeIndex[i]));
+  }
+}
+
 // 4. Degenerate 1-wide axis: s guards to 0 (no div-by-zero)
 // A 1 x N grid has no valid cell (needs xDim>=2 && zDim>=2) so it produces an
 // empty mesh — but a 2 x 2 grid where we shrink one dim conceptually is covered

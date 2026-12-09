@@ -111,6 +111,22 @@ int main() {
     CHECK(texel(fb, right, mid) == 'y');
   }
   {
+    // The first stage uses slice zero. The second and third stages use
+    // slice one, including the repeated final coordinate set.
+    const std::string coords =
+        "<MultiTextureCoordinate>"
+        "<TextureCoordinate point='0.5 0.5, 0.5 0.5, 0.5 0.5, 0.5 0.5'/>"
+        "<TextureCoordinate4D point='1 1 2 2, 1 1 2 2, 1 1 2 2, 1 1 2 2'/>"
+        "</MultiTextureCoordinate>";
+    const auto fb = render(
+        "<MultiTexture mode='\"REPLACE\" \"MODULATE\" \"MODULATE\"'>"
+        "<PixelTexture3D image='3 1 1 2 0xffffff 0x000000'/>"
+        "<PixelTexture3D image='3 1 1 2 0xff0000 0x00ff00'/>"
+        "<PixelTexture3D image='3 1 1 2 0x000000 0xffffff'/>"
+        "</MultiTexture>", coords);
+    CHECK(texel(fb, mid, mid) == 'g');
+  }
+  {
     // S, T and R select distinct colours in a 2x2x2 volume.
     const std::string voxels =
         "<PixelTexture3D image='3 2 2 2 0xFF0000 0x00FF00 0x0000FF 0x000000 "

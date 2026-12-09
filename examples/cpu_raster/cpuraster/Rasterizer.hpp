@@ -28,6 +28,7 @@
 #include <cmath>
 #include <cstdint>
 #include <functional>
+#include <optional>
 #include <vector>
 
 namespace x3d::cpuraster {
@@ -56,6 +57,7 @@ struct FragmentInput {
   // The mesh carries authored TextureCoordinate3D/4D coordinates in texcoord3
   // (a cube map without a generator is then indexed by them).
   bool texcoord3Authored = false;
+  std::vector<std::optional<glsl::vec3>> texcoordSets3;
 };
 
 // Returns false to DISCARD the fragment; otherwise writes `out` (final color,
@@ -71,6 +73,7 @@ struct Vertex {
   glsl::vec3 texcoord3{0, 0, 0}; // §33 3D texture coordinate.
   std::vector<glsl::vec2> texcoordSets{};
   float fogDepth = -1.0f; // §24.4.3 FogCoordinate depth; < 0 = none.
+  std::vector<std::optional<glsl::vec3>> texcoordSets3{};
 };
 
 enum class BlendMode { Opaque, Blend };
@@ -128,6 +131,7 @@ public:
         cv.texcoord = v.texcoord;
         cv.texcoord3 = v.texcoord3;
         cv.texcoordSets = v.texcoordSets;
+        cv.texcoordSets3 = v.texcoordSets3;
         tri[k] = cv;
       }
       // Near-plane clip -> 0,1, or 2 triangles (fan).
@@ -265,6 +269,7 @@ private:
     glsl::vec3 normalEye{0, 0, 1};
     glsl::vec4 color{1, 1, 1, 1};
     std::vector<glsl::vec2> texcoordSets;
+    std::vector<std::optional<glsl::vec3>> texcoordSets3;
     glsl::vec2 texcoord{0, 0};
     glsl::vec3 texcoord3{0, 0, 0};
     float fogDepth = -1.0f;
@@ -287,6 +292,12 @@ private:
     for (std::size_t i = 0;
          i < std::min(a.texcoordSets.size(), b.texcoordSets.size()); ++i)
       r.texcoordSets.push_back(L2(a.texcoordSets[i], b.texcoordSets[i]));
+    for (std::size_t i = 0;
+         i < std::min(a.texcoordSets3.size(), b.texcoordSets3.size()); ++i) {
+      const auto &first = a.texcoordSets3[i], &second = b.texcoordSets3[i];
+      auto &set = r.texcoordSets3.emplace_back();
+      if (first && second) set = L3(*first, *second);
+    }
     return r;
   }
 
@@ -410,6 +421,15 @@ private:
                ++i)
             f.texcoordSets.push_back(
                 pc2(a.texcoordSets[i], b.texcoordSets[i], c.texcoordSets[i]));
+          for (std::size_t i = 0;
+               i < std::min({a.texcoordSets3.size(), b.texcoordSets3.size(),
+                             c.texcoordSets3.size()});
+               ++i) {
+            const auto &first = a.texcoordSets3[i], &second = b.texcoordSets3[i],
+                       &third = c.texcoordSets3[i];
+            auto &set = f.texcoordSets3.emplace_back();
+            if (first && second && third) set = pc3(*first, *second, *third);
+          }
           f.frontFacing = frontFacing;
           f.eyeToWorld = &eyeToWorld_;
           f.texcoord3Authored = texcoords3Authored_;
