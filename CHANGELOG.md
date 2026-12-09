@@ -28,6 +28,9 @@ versioning is [SemVer](https://semver.org) with the 0.x caveats in
   resolution and instance fields, Inline length units, and fragment-only
   Anchor links. Verify that component declarations extend a profile only
   with their own nodes.
+- **Text and FontStyle spec model.** Checks line and text bounds, orientation,
+  spacing, justification, and redraws from §15. Fixed empty
+  `FontStyle.justify` slots carrying the wrong alignment after parsing.
 
 - **Follower spec models (`Orientation*`, `Coordinate*`, `TexCoord*2D`) and `FOL-ORIENTATION-DIST-ZERO`.**
   `tests/spec_models/followers.py` now covers all 14 Clause 39 follower nodes,

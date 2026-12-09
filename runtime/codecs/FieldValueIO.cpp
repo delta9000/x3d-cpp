@@ -28,6 +28,24 @@ std::string stripEnumQuotes(const std::string &wire) {
   return out;
 }
 
+std::string enumInputTokens(const std::string &wire, std::string_view nodeType,
+                            std::string_view field) {
+  if (nodeType == "FontStyle" && field == "justify" &&
+      wire.find("\"\"") != std::string::npos) {
+    auto slots = parseMFString(wire);
+    // §15.2.2.3: preserve the major and minor positions when an author
+    // uses an empty string for that position's default.
+    const bool defaultMajor = !slots.empty() && slots[0].empty();
+    const bool defaultMinor = slots.size() >= 2 && slots[1].empty();
+    if (defaultMajor || defaultMinor) {
+      if (defaultMajor) slots[0] = "BEGIN";
+      if (defaultMinor) slots[1] = "FIRST";
+      return stripEnumQuotes(fmtMFString(slots));
+    }
+  }
+  return stripEnumQuotes(wire);
+}
+
 bool isMF(X3DFieldType type) {
   switch (type) {
   case X3DFieldType::MFBool:

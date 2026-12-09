@@ -754,7 +754,8 @@ private:
                              const std::string &val) {
     if (f.isEnum()) {
       if (!f.isWritable() || !f.setEnumString) return false;
-      const std::string token = stripEnumQuotes(val);
+      const std::string token =
+          enumInputTokens(val, node.nodeTypeName(), f.x3dName);
       f.setEnumString(node, token);
       return f.getEnumString &&
              f.getEnumString(node) == x3d::core::canonicalEnumTokens(token);

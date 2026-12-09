@@ -4406,6 +4406,36 @@
     invalidateGlyphs, or a glyph that was still loading) lays it out again and posts the outputs that changed.
     Tests: text_extract_test "TextSystem outputs", tests/scenes/Text/text and Text/font-replacement-redraw.
 
+- id: TEXT-EMPTY-JUSTIFY-SLOT
+  nodes: [FontStyle, Text]
+  component: Text
+  clause: "15.2.2.3"
+  severity: minor
+  status: fixed
+  fields: [FontStyle.justify, Text.origin]
+  summary: "An empty first FontStyle.justify slot shifted the second value into major alignment."
+  note: >-
+    XML, ClassicVRML and JSON readers preserve explicit empty slots until
+    enumInputTokens applies the positional defaults BEGIN and FIRST. This
+    keeps an authored minor alignment in the second slot. Evidence:
+    tests/scenes/Text/empty-justify-slot, Text in tests/spec_models/text.py
+    and the FontStyle justification encoding test in enum_quote_test.cpp.
+
+- id: TEXT-MAX-EXTENT-SCALE
+  nodes: [Text]
+  component: Text
+  clause: "15.4.2"
+  severity: low
+  status: closed
+  kind: interpretation
+  fields: [Text.length, Text.maxExtent, Text.lineBounds, Text.textBounds]
+  summary: "The Text model reads maxExtent compression as a shared scale along the major axis."
+  note: >-
+    The clause requires the longest string to fit and all strings to compress.
+    It leaves their relative lengths unspecified. The model first applies
+    per-line length, then scales all major dimensions by maxExtent divided
+    by the longest resulting length when that length exceeds maxExtent.
+
 - id: EVT-GEOMETRY-SET-INPUTS
   nodes: [Extrusion, ElevationGrid, GeoElevationGrid, IndexedFaceSet, IndexedLineSet, IndexedQuadSet, IndexedTriangleFanSet, IndexedTriangleSet, IndexedTriangleStripSet, PolylineEmitter, VolumeEmitter]
   clause: "4.4.2.2, 13.3.4, 13.3.5, 13.3.6"
