@@ -244,6 +244,38 @@ int main() {
                    "coordIndex='" + triangleIndices.str() + "'", 3, 29998,
                    ex::Topology::Lines);
 
+  // Keep every triangle out of view except the last one after the ROUTE.
+  // Its visible pixel depends on the end of a full 15,000-coordinate row.
+  std::string offscreen;
+  for (int face = 0; face < 4999; ++face)
+    offscreen += "19 -1 0 21 -1 0 20 1 0 ";
+  const auto initialRow = offscreen + "19 -1 0 21 -1 0 20 1 0 ";
+  const auto finalRow = offscreen + "-1 -1 0 1 -1 0 0 1 0";
+  for (const char *profile : {"Interchange", "Interactive", "MPEG4Interactive", "Immersive", "Full"}) {
+    const auto xml = std::string("<X3D version='4.0' profile='") + profile +
+        "'><Scene><Viewpoint position='0 0 5'/><Background skyColor='0 0 0'/>"
+        "<Shape><Appearance><Material diffuseColor='0 0 0' emissiveColor='1 0 0'/>"
+        "</Appearance><TriangleSet><Coordinate DEF='Points' point='" + initialRow +
+        "'/></TriangleSet></Shape><CoordinateInterpolator DEF='Motion' key='0 1' keyValue='" +
+        initialRow + finalRow + "'/><ROUTE fromNode='Motion' fromField='value_changed' "
+        "toNode='Points' toField='set_point'/></Scene></X3D>";
+    auto session = rt::RuntimeSession::create(x3d::codec::parseDocument(xml));
+    CHECK(session->routes().routesAdded == 1);
+    RenderOptions opt;
+    opt.width = opt.height = 32;
+    session->fullSnapshot();
+    const auto before = renderScene(session->context(), session->extractor(), opt).colorAt(16, 16);
+    CHECK(before.x < 0.05f);
+    const auto motion = session->scene().resolve("Motion");
+    CHECK(motion);
+    if (!motion) continue;
+    session->context().postEvent(motion.get(), "set_fraction", SFFloat{1});
+    session->tick(1);
+    session->fullSnapshot();
+    const auto after = renderScene(session->context(), session->extractor(), opt).colorAt(16, 16);
+    CHECK(after.x > 0.95f && after.y < 0.05f && after.z < 0.05f);
+  }
+
   // Field storage minima use the shared codec conversion path.
   auto arrayCapacity = [](X3DFieldType type, auto value, std::size_t count) {
     using T = decltype(value);

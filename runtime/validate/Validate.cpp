@@ -300,19 +300,68 @@ void interpolatorValues(const std::shared_ptr<X3DNode> &node, const AuthoredScal
   }
 }
 
-// Annex F.3 refers these nodes to the general key-pair limit in F.4.
-// GeoPositionInterpolator has its own entry with the same limit. The spline
-// and Squad entries explicitly have no file restrictions.
-void fullInterpolatorKeyLimit(const X3DNode &node, Diagnostics &out) {
+bool hasInterpolatorProfileLimits(Profile profile) {
+  return profile == Profile::Interchange || profile == Profile::Interactive ||
+         profile == Profile::MPEG4Interactive || profile == Profile::Immersive ||
+         profile == Profile::Full;
+}
+
+// Annexes B–F specify separate limits for the key count and for the
+// coordinate or normal arrays. Only Full lists the 2D and geographic nodes.
+void interpolatorProfileLimits(const X3DNode &node, Profile profile, Diagnostics &out) {
   const auto *interpolator = dynamic_cast<const nodes::X3DInterpolatorNode *>(&node);
-  if (!interpolator || interpolator->getKey().size() <= 1000) return;
-  constexpr std::array<std::string_view, 9> limited{
-      "ColorInterpolator", "CoordinateInterpolator", "CoordinateInterpolator2D",
-      "GeoPositionInterpolator", "NormalInterpolator", "OrientationInterpolator",
-      "PositionInterpolator", "PositionInterpolator2D", "ScalarInterpolator"};
+  if (!interpolator) return;
+  const auto &keys = interpolator->getKey();
+  const bool full = profile == Profile::Full;
   const auto type = node.nodeTypeName();
-  if (std::ranges::find(limited, type) != limited.end())
-    add(out, Category::Range, Severity::Error, type + ".key allows at most 1,000 key-value pairs in Full");
+  constexpr std::array<std::string_view, 6> sharedKeyLimits{
+      "ColorInterpolator", "CoordinateInterpolator", "NormalInterpolator",
+      "OrientationInterpolator", "PositionInterpolator", "ScalarInterpolator"};
+  const bool hasKeyLimit = std::ranges::find(sharedKeyLimits, type) != sharedKeyLimits.end() ||
+      (full && (type == "CoordinateInterpolator2D" || type == "PositionInterpolator2D" ||
+                type == "GeoPositionInterpolator"));
+  const auto profileName = toString(profile);
+  if (hasKeyLimit && keys.size() > 1000)
+    add(out, Category::Range, Severity::Error,
+        type + ".key allows at most 1,000 key-value pairs in " + profileName);
+
+  const auto checkRow = [&](std::size_t count, std::string_view item) {
+    // Cardinality is diagnosed separately. A missing key array may arrive
+    // through an event, so its row width is not known during validation.
+    if (!keys.empty() && count % keys.size() == 0 && count / keys.size() > 15000)
+      add(out, Category::Range, Severity::Error,
+          type + ".keyValue allows at most 15,000 " + std::string(item) + " per key in " + profileName);
+  };
+  if (const auto *coord = dynamic_cast<const nodes::CoordinateInterpolator *>(&node)) {
+    checkRow(coord->getKeyValue().size(), "coordinates");
+  } else if (const auto *coord = dynamic_cast<const nodes::CoordinateInterpolator2D *>(&node);
+             full && coord) {
+    checkRow(coord->getKeyValue().size(), "coordinates");
+  } else if (const auto *normal = dynamic_cast<const nodes::NormalInterpolator *>(&node)) {
+    const auto count = normal->getKeyValue().size();
+    if (full || profile == Profile::Immersive) {
+      checkRow(count, "normals");
+    } else if ((profile == Profile::Interchange || profile == Profile::Interactive) && count > 15000) {
+      add(out, Category::Range, Severity::Error,
+          type + ".keyValue allows at most 15,000 normals in " + profileName);
+    }
+  }
+}
+
+bool hasNormalProfileLimit(Profile profile) {
+  return profile == Profile::Interchange || profile == Profile::Interactive ||
+         profile == Profile::Immersive || profile == Profile::Full ||
+         profile == Profile::MedicalInterchange;
+}
+
+void profileFieldLimits(const X3DNode &node, Profile profile, Diagnostics &out) {
+  if (const auto *normal = dynamic_cast<const nodes::Normal *>(&node)) {
+    if (hasNormalProfileLimit(profile) && normal->getVector().size() > 15000)
+      add(out, Category::Range, Severity::Error,
+          "Normal.vector allows at most 15,000 normals in " + toString(profile));
+  } else if (hasInterpolatorProfileLimits(profile)) {
+    interpolatorProfileLimits(node, profile, out);
+  }
 }
 
 struct ProtoUse {
@@ -324,7 +373,7 @@ struct ProtoUse {
 // EXTERNPROTO instance can also carry its resolved implementation; its extern
 // declaration is the one this document uses.
 ProtoUse inspectProtoDeclarations(const Scene &scene, Diagnostics *statements,
-                                  Diagnostics *fullLimits) {
+                                  Diagnostics *profileLimits) {
   ProtoUse used;
   const bool x3d40 = scene.sourceVersion == core::X3DVersion{4, 0};
   std::vector<const ProtoDeclaration *> pending;
@@ -342,7 +391,7 @@ ProtoUse inspectProtoDeclarations(const Scene &scene, Diagnostics *statements,
   const auto visitNode = [&](auto &&self, const std::shared_ptr<X3DNode> &node,
                              const ProtoDeclaration *declaration) -> void {
     if (!node || !visitedNodes.insert(node.get()).second) return;
-    if (fullLimits) fullInterpolatorKeyLimit(*node, *fullLimits);
+    if (profileLimits) profileFieldLimits(*node, *scene.sourceProfile, *profileLimits);
     if (statements && x3d40 && declaration) {
       const auto hasInput = [&](std::string_view field) {
         const std::string setter = "set_" + std::string(field);
@@ -402,8 +451,8 @@ ProtoUse inspectProtoDeclarations(const Scene &scene, Diagnostics *statements,
   return used;
 }
 
-void unusedProtos(const Scene &scene, bool fullLimits, Diagnostics &out) {
-  const auto used = inspectProtoDeclarations(scene, &out, fullLimits ? &out : nullptr);
+void unusedProtos(const Scene &scene, bool profileLimits, Diagnostics &out) {
+  const auto used = inspectProtoDeclarations(scene, &out, profileLimits ? &out : nullptr);
   for (const auto &pd : scene.protoDeclarations)
     if (pd && !used.local.contains(pd.get()))
       add(out, Category::UnusedProto, Severity::Warning,
@@ -572,10 +621,11 @@ void sceneStructure(const Scene &rootScene, bool checkProfile, Diagnostics &out)
       if (primary && peer) prototypePeers.emplace(primary.get(), peer);
     }
     const bool x3d40 = scene.sourceVersion == core::X3DVersion{4, 0};
-    const bool fullLimits = checkProfile && x3d40 && scene.sourceProfile == Profile::Full;
+    const bool profileLimits = checkProfile && x3d40 && scene.sourceProfile &&
+        (hasInterpolatorProfileLimits(*scene.sourceProfile) || hasNormalProfileLimit(*scene.sourceProfile));
     if (&scene == &rootScene)
-      unusedProtos(scene, fullLimits, out);
-    else if (fullLimits)
+      unusedProtos(scene, profileLimits, out);
+    else if (profileLimits)
       inspectProtoDeclarations(scene, nullptr, &out);
     if (x3d40) {
       for (const auto &entry : scene.exports)
@@ -602,7 +652,7 @@ void sceneStructure(const Scene &rootScene, bool checkProfile, Diagnostics &out)
           metadata && metadata->getName().empty())
         add(out, Category::Value, Severity::Error, node->nodeTypeName() + ".name must be nonempty");
       if (x3d40) {
-        if (fullLimits) fullInterpolatorKeyLimit(*node, out);
+        if (profileLimits) profileFieldLimits(*node, *scene.sourceProfile, out);
         interpolatorValues(ownedNode, scene.authoredScalarFields, [&](std::string_view field) {
           return hasInterpolatorArrayInput(scene, ownedNode.get(), field);
         }, out);

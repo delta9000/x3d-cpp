@@ -252,6 +252,100 @@ TEST_CASE("Full validates the authored 1000-pair interpolation limit and node ov
   CHECK(only(inlineDoc, Category::Range).size() == 1);
 }
 
+TEST_CASE("validate enforces Annex B through E key counts for the profile node sets") {
+  std::string keys;
+  for (int i = 0; i < 1000; ++i) keys += std::to_string(i) + " ";
+  for (const std::string_view profile : {"Interchange", "Interactive", "MPEG4Interactive", "Immersive",
+                                         "MedicalInterchange"}) {
+    CAPTURE(profile);
+    for (const std::string_view type : {"ColorInterpolator", "CoordinateInterpolator",
+        "NormalInterpolator", "OrientationInterpolator", "PositionInterpolator", "ScalarInterpolator",
+        "CoordinateInterpolator2D"}) {
+      CAPTURE(type);
+      const auto scene = [&](const std::string &list) {
+        return parse(("<X3D version='4.0' profile='" + std::string(profile) +
+            "'><Scene><" + std::string(type) + " key='" + list + "'/></Scene></X3D>").c_str());
+      };
+      CHECK(only(scene(keys), Category::Range).empty());
+      const auto over = only(scene(keys + "1000"), Category::Range);
+      if (profile == "MedicalInterchange" || type == "CoordinateInterpolator2D") {
+        CHECK(over.empty());
+      } else {
+        REQUIRE(over.size() == 1);
+        CHECK(over.front().message.ends_with("1,000 key-value pairs in " + std::string(profile)));
+      }
+    }
+  }
+}
+
+TEST_CASE("validate checks interpolator row widths and profile-specific normal totals") {
+  struct Case {
+    std::string_view profile, type, tuple, units;
+    std::size_t width;
+  };
+  for (const auto &c : {
+      Case{"Interchange", "CoordinateInterpolator", "0 0 0 ", "coordinates per key", 15000},
+      Case{"Interactive", "CoordinateInterpolator", "0 0 0 ", "coordinates per key", 15000},
+      Case{"MPEG4Interactive", "CoordinateInterpolator", "0 0 0 ", "coordinates per key", 15000},
+      Case{"Immersive", "CoordinateInterpolator", "0 0 0 ", "coordinates per key", 15000},
+      Case{"Full", "CoordinateInterpolator", "0 0 0 ", "coordinates per key", 15000},
+      Case{"Full", "CoordinateInterpolator2D", "0 0 ", "coordinates per key", 15000},
+      Case{"Interchange", "NormalInterpolator", "0 0 1 ", "normals", 7500},
+      Case{"Interactive", "NormalInterpolator", "0 0 1 ", "normals", 7500},
+      Case{"Immersive", "NormalInterpolator", "0 0 1 ", "normals per key", 15000},
+      Case{"Full", "NormalInterpolator", "0 0 1 ", "normals per key", 15000},
+      Case{"MPEG4Interactive", "NormalInterpolator", "0 0 1 ", "", 15000},
+      Case{"MedicalInterchange", "CoordinateInterpolator", "0 0 0 ", "", 15000},
+      Case{"MedicalInterchange", "NormalInterpolator", "0 0 1 ", "", 15000},
+  }) {
+    CAPTURE(c.profile);
+    CAPTURE(c.type);
+    const std::string opening = "<X3D version='4.0' profile='" + std::string(c.profile) +
+        "'><Scene><" + std::string(c.type) + " key='0 1' keyValue='";
+    std::string values;
+    for (std::size_t i = 0; i < c.width * 2; ++i) values += c.tuple;
+    const auto scene = [&] { return parse((opening + values + "'/></Scene></X3D>").c_str()); };
+    CHECK(sdk::validate(scene()).valid());
+    values += c.tuple;
+    values += c.tuple;
+    const auto overflow = scene();
+    const auto issues = only(overflow, Category::Range);
+    if (c.units.empty()) {
+      CHECK(issues.empty());
+    } else {
+      REQUIRE(issues.size() == 1);
+      CHECK(issues.front().message == std::string(c.type) + ".keyValue allows at most 15,000 " +
+          std::string(c.units) + " in " + std::string(c.profile));
+      sdk::ValidateOptions options;
+      options.profile = false;
+      CHECK(sdk::validate(overflow, options).valid());
+    }
+  }
+}
+
+TEST_CASE("validate checks the profile limit on authored Normal arrays") {
+  std::string normals;
+  for (int i = 0; i < 15000; ++i) normals += "0 0 1 ";
+  for (const std::string_view profile : {"Interchange", "Interactive", "Immersive", "Full",
+                                         "MedicalInterchange", "MPEG4Interactive", "CADInterchange"}) {
+    CAPTURE(profile);
+    const auto scene = [&](const std::string &values) {
+      const auto xml = "<X3D version='4.0' profile='" + std::string(profile) +
+          "'><Scene><Shape><TriangleSet><Normal vector='" + values +
+          "'/></TriangleSet></Shape></Scene></X3D>";
+      return parse(xml.c_str());
+    };
+    CHECK(only(scene(normals), Category::Range).empty());
+    const auto over = only(scene(normals + "0 0 1"), Category::Range);
+    if (profile == "MPEG4Interactive" || profile == "CADInterchange") {
+      CHECK(over.empty());
+    } else {
+      REQUIRE(over.size() == 1);
+      CHECK(over.front().message == "Normal.vector allows at most 15,000 normals in " + std::string(profile));
+    }
+  }
+}
+
 TEST_CASE("validate checks authored NormalInterpolator vectors have unit length") {
   const auto doc = parse(R"(<X3D version="4.0" profile="Full"><Scene>)"
                          R"(<NormalInterpolator key="0 1" keyValue="0.57735 0.57735 0.57735 0 1 0"/>)"

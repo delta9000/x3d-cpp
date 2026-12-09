@@ -129,7 +129,7 @@ TEST_CASE("RuntimeSession: keyed interpolators retain 1000 keys and restore afte
     keys.push_back(static_cast<float>(index));
     authoredKeys += std::to_string(index) + " ";
   }
-  for (const auto &example : {
+  const Example examples[] = {
       Example{"ColorInterpolator", "1 0 0", "0 1 0"},
       Example{"CoordinateInterpolator", "0 0 0", "5 0 0"},
       Example{"CoordinateInterpolator2D", "0 0", "5 0"},
@@ -144,44 +144,152 @@ TEST_CASE("RuntimeSession: keyed interpolators retain 1000 keys and restore afte
       Example{"SquadOrientationInterpolator", "0 0 1 0", "0 0 1 1"},
       Example{"GeoPositionInterpolator", "6378137 0 0", "6378137 0 100", "geovalue_changed",
               "geoSystem='&quot;GC&quot;'"},
+  };
+  for (const std::string_view profile : {"Full", "Interchange", "Interactive", "MPEG4Interactive", "Immersive"}) {
+    CAPTURE(profile);
+    for (const auto &example : examples) {
+      const std::string_view type = example.node;
+      if (profile != "Full" && (type.ends_with("2D") || type.starts_with("Spline") ||
+          type.starts_with("Squad") || type.starts_with("Geo")))
+        continue;
+      CAPTURE(example.node);
+      std::string values;
+      for (std::size_t index = 1; index < keys.size(); ++index)
+        values += std::string(example.first) + " ";
+      values += example.last;
+      const std::string scene = "<X3D profile='" + std::string(profile) + "' version='4.0'><Scene><" +
+          example.node + " DEF='I' " + example.attributes + " key='" +
+          authoredKeys + "' keyValue='" + values + "'/></Scene></X3D>";
+      auto session = RuntimeSession::create(x3d::codec::parseDocument(scene, x3d::codec::Encoding::XML));
+      auto node = session->scene().resolve("I");
+      REQUIRE(node);
+      CHECK(std::any_cast<MFFloat>(findField(*node, "key")->get(*node)) == keys);
+      auto &ctx = session->context();
+      std::vector<double> times;
+      std::vector<std::string> output;
+      ctx.observe(node.get(), example.output, [&](const X3DExecutionContext::FieldEvent &event) {
+        times.push_back(event.time);
+        output.push_back(x3d::codec::formatValue(event.type(), event.value));
+      });
+      ctx.postEvent(node.get(), "set_fraction", SFFloat{999});
+      session->tick(1);
+      CHECK(times == std::vector<double>{1});
+      CHECK(output == std::vector<std::string>{example.last});
+
+      ctx.postEvent(node.get(), "set_key", MFFloat{});
+      session->tick(2);
+      ctx.postEvent(node.get(), "set_fraction", SFFloat{999});
+      session->tick(3);
+      CHECK(times == std::vector<double>{1});
+
+      ctx.postEvent(node.get(), "set_key", keys);
+      session->tick(4);
+      CHECK(times == std::vector<double>{1});
+      ctx.postEvent(node.get(), "set_fraction", SFFloat{0});
+      session->tick(5);
+      CHECK(times == std::vector<double>{1, 5});
+      CHECK(output == std::vector<std::string>{example.last, example.first});
+    }
+  }
+}
+
+TEST_CASE("RuntimeSession: interpolators deliver complete coordinate and normal rows at profile limits") {
+  struct Example {
+    std::string_view profile, node, first, second;
+    std::size_t width;
+    float expectedX;
+  };
+  for (const auto &e : {
+      Example{"Interchange", "CoordinateInterpolator", "0 0 0 ", "2 0 0 ", 15000, 1},
+      Example{"Interactive", "CoordinateInterpolator", "0 0 0 ", "2 0 0 ", 15000, 1},
+      Example{"MPEG4Interactive", "CoordinateInterpolator", "0 0 0 ", "2 0 0 ", 15000, 1},
+      Example{"Immersive", "CoordinateInterpolator", "0 0 0 ", "2 0 0 ", 15000, 1},
+      Example{"Full", "CoordinateInterpolator", "0 0 0 ", "2 0 0 ", 15000, 1},
+      Example{"Full", "CoordinateInterpolator2D", "0 0 ", "2 0 ", 15000, 1},
+      Example{"Interchange", "NormalInterpolator", "0 0 1 ", "1 0 0 ", 7500, 0.70710678f},
+      Example{"Interactive", "NormalInterpolator", "0 0 1 ", "1 0 0 ", 7500, 0.70710678f},
+      Example{"Immersive", "NormalInterpolator", "0 0 1 ", "1 0 0 ", 15000, 0.70710678f},
+      Example{"Full", "NormalInterpolator", "0 0 1 ", "1 0 0 ", 15000, 0.70710678f},
   }) {
-    CAPTURE(example.node);
+    CAPTURE(e.profile);
+    CAPTURE(e.node);
     std::string values;
-    for (std::size_t index = 1; index < keys.size(); ++index)
-      values += std::string(example.first) + " ";
-    values += example.last;
-    const std::string scene = std::string("<X3D profile='Full' version='4.0'><Scene><") +
-        example.node + " DEF='I' " + example.attributes + " key='" +
-        authoredKeys + "' keyValue='" + values + "'/></Scene></X3D>";
-    auto session = RuntimeSession::create(x3d::codec::parseDocument(scene, x3d::codec::Encoding::XML));
-    auto node = session->scene().resolve("I");
-    REQUIRE(node);
-    CHECK(std::any_cast<MFFloat>(findField(*node, "key")->get(*node)) == keys);
+    for (const auto tuple : {e.first, e.second})
+      for (std::size_t i = 0; i < e.width; ++i) values += tuple;
+    const auto xml = "<X3D version='4.0' profile='" + std::string(e.profile) + "'><Scene><" +
+        std::string(e.node) + " DEF='Motion' key='0 1' keyValue='" + values + "'/></Scene></X3D>";
+    auto session = RuntimeSession::create(x3d::codec::parseDocument(xml));
+    const auto motion = session->scene().resolve("Motion");
+    REQUIRE(motion);
+    int deliveries = 0;
+    const auto check = [&](const auto &row) {
+      REQUIRE(row.size() == e.width);
+      CHECK(row.front().x == doctest::Approx(e.expectedX));
+      CHECK(row.back().x == doctest::Approx(e.expectedX));
+    };
     auto &ctx = session->context();
-    std::vector<double> times;
-    std::vector<std::string> output;
-    ctx.observe(node.get(), example.output, [&](const X3DExecutionContext::FieldEvent &event) {
-      times.push_back(event.time);
-      output.push_back(x3d::codec::formatValue(event.type(), event.value));
+    ctx.observe(motion.get(), "value_changed", [&](const X3DExecutionContext::FieldEvent &event) {
+      ++deliveries;
+      if (e.node == "CoordinateInterpolator2D")
+        check(std::any_cast<const MFVec2f &>(event.value));
+      else
+        check(std::any_cast<const MFVec3f &>(event.value));
     });
-    ctx.postEvent(node.get(), "set_fraction", SFFloat{999});
+    ctx.postEvent(motion.get(), "set_fraction", SFFloat{0.5f});
     session->tick(1);
-    CHECK(times == std::vector<double>{1});
-    CHECK(output == std::vector<std::string>{example.last});
+    CHECK(deliveries == 1);
+  }
+}
 
-    ctx.postEvent(node.get(), "set_key", MFFloat{});
-    session->tick(2);
-    ctx.postEvent(node.get(), "set_fraction", SFFloat{999});
-    session->tick(3);
-    CHECK(times == std::vector<double>{1});
-
-    ctx.postEvent(node.get(), "set_key", keys);
-    session->tick(4);
-    CHECK(times == std::vector<double>{1});
-    ctx.postEvent(node.get(), "set_fraction", SFFloat{0});
-    session->tick(5);
-    CHECK(times == std::vector<double>{1, 5});
-    CHECK(output == std::vector<std::string>{example.last, example.first});
+TEST_CASE("RuntimeSession: extraction consumes 15000 routed coordinates and authored normals") {
+  const auto positionRow = [](std::string_view z) {
+    std::string points;
+    for (int face = 0; face < 5000; ++face) {
+      const auto left = std::to_string(2 * face);
+      const auto right = std::to_string(2 * face + 1);
+      points += left + " 0 ";
+      points += z;
+      points += right + " 0 ";
+      points += z;
+      points += left + " 1 ";
+      points += z;
+    }
+    return points;
+  };
+  const auto points = positionRow("0 ");
+  const auto keyValues = points + positionRow("2 ");
+  std::string normals;
+  for (int vertex = 1; vertex < 15000; ++vertex) normals += "0 0 1 ";
+  normals += "0 0.6 0.8";
+  for (const std::string_view profile : {"Interchange", "Interactive", "MPEG4Interactive",
+                                         "Immersive", "Full", "MedicalInterchange"}) {
+    CAPTURE(profile);
+    const std::string normalNode = profile == "MPEG4Interactive"
+        ? "" : "<Normal vector='" + normals + "'/>";
+    const auto xml = "<X3D version='4.0' profile='" + std::string(profile) +
+        "'><Scene><Shape><TriangleSet><Coordinate DEF='Points' point='" + points + "'/>" +
+        normalNode + "</TriangleSet></Shape><CoordinateInterpolator DEF='Motion' key='0 1' keyValue='" +
+        keyValues + "'/><ROUTE fromNode='Motion' fromField='value_changed' toNode='Points' "
+        "toField='set_point'/></Scene></X3D>";
+    auto session = RuntimeSession::create(x3d::codec::parseDocument(xml));
+    REQUIRE(session->routes().routesAdded == 1);
+    const auto motion = session->scene().resolve("Motion");
+    REQUIRE(motion);
+    session->context().postEvent(motion.get(), "set_fraction", SFFloat{0.5f});
+    session->tick(1);
+    const auto snapshot = session->fullSnapshot();
+    REQUIRE(snapshot.added.size() == 1);
+    const auto &item = session->extractor().item(snapshot.added.front());
+    REQUIRE(item.mesh);
+    REQUIRE(item.mesh->positions.size() == 15000);
+    CHECK(item.mesh->positions.front().z == doctest::Approx(1));
+    CHECK(item.mesh->positions.back().z == doctest::Approx(1));
+    if (!normalNode.empty()) {
+      REQUIRE(item.mesh->normals.size() == 15000);
+      CHECK(item.mesh->normals.front().z == doctest::Approx(1));
+      CHECK(item.mesh->normals.back().y == doctest::Approx(0.6));
+      CHECK(item.mesh->normals.back().z == doctest::Approx(0.8));
+    }
   }
 }
 
