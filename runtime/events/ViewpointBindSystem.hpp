@@ -43,7 +43,8 @@ public:
       lastVp_ = cur;
       ctx.setLastViewpointBindTransition(BindTransition::None); // consume
     } else if (anim_.active && cur == anim_.vp) {
-      advance(ctx);
+      if (ctx.viewpointFramed(ctx.activeLayer())) anim_.active = false;
+      else advance(ctx);
     }
     if (cur) {
       lastCam_ = relativeCamera(ctx); // relative camera of the bound vp

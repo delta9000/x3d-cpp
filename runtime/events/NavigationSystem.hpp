@@ -44,6 +44,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <limits>
 #include <optional>
 #include <string>
 #include <tuple>
@@ -119,6 +120,7 @@ public:
   void resetView() { resetRequested_ = true; }
 
   void update(double now, X3DExecutionContext &ctx) override {
+    if (ctx.viewpointFramed(ctx.activeLayer())) return; // later passes at this timestamp
     // any bound X3DViewpointNode (Viewpoint/Ortho/Geo) — boundViewpoint()
     // returns whichever is bound; read its pose via reflection, never a typed cast.
     X3DNode *vp = ctx.boundViewpoint();
@@ -166,8 +168,15 @@ public:
     if (viewAllRequested_) {
       viewAllRequested_ = false;
       lookat_.active = false;
-      frameScene(ctx, vp);
-      flyOrientValid_ = false;
+      if (frameScene(ctx, vp)) {
+        ctx.markViewpointFramed();
+        flyOrientValid_ = false;
+        havePlaceRevision_ = false;
+        fallSpeed_ = 0.0;
+        dragActive_ = false;
+        buttonWasDown_ = ctx.pointerState().buttonDown;
+        return;
+      }
     }
 
     const Mode mode = forcedMode_ ? *forcedMode_ : resolveNavigationMode(nav);
@@ -288,8 +297,8 @@ private:
 
 
   // user-offset I/O
-  // Navigation reads the effective local eye (authored pose ∘ offset) and writes
-  // a new offset — it never touches the authored position/orientation (§23.2.3).
+  // Navigation gestures read the effective eye (authored pose ∘ offset) and
+  // write a new offset. Authored viewAll can also change orientation (§23.4.5–6).
   static Mat4 poseOf(X3DNode *vp, const geo::GeoProjection &projection) {
     // GeoViewpoint.position is SFVec3d; read leniently so a bound GeoViewpoint
     // isn't pinned to the origin.
@@ -523,7 +532,24 @@ private:
       distance = radius / std::sin(fov * 0.5f);
     }
     writeCenterOfRotation(ctx, vp, C);
-    commitEye(ctx, vp, vec3::sub(C, vec3::scale(fwd, distance)), lookRotation(fwd, SFVec3f{0, 1, 0}));
+    const SFRotation orientation = lookRotation(fwd, SFVec3f{0, 1, 0});
+    if (geombounds::getField<bool>(*vp, "viewAll", false) &&
+        (vp->nodeTypeName() == "Viewpoint" || vp->nodeTypeName() == "OrthoViewpoint"))
+      (void)ctx.writeField(vp, "orientation", std::any(orientation));
+    commitEye(ctx, vp, vec3::sub(C, vec3::scale(fwd, distance)), orientation);
+    const auto camera = ctx.cameraOf(ctx.activeLayer());
+    const Aabb viewBox = box.transformed(camera.viewMatrix);
+    if (!viewBox.empty) {
+      const float front = -viewBox.max.z;
+      const float back = -viewBox.min.z;
+      if (front > 0.0f && front <= camera.nearPlane)
+        (void)ctx.writeField(vp, "nearDistance", std::any(front * 0.5f));
+      if (camera.farLimited && back >= camera.farPlane) {
+        const float padded = back * 1.01f;
+        const float far = std::isfinite(padded) ? padded : std::numeric_limits<float>::max();
+        (void)ctx.writeField(vp, "farDistance", std::any(far));
+      }
+    }
     return true;
   }
 

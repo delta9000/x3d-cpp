@@ -74,6 +74,85 @@ TEST_CASE("Session navigation: FLY rises along the viewpoint's +Y, not the view'
   CHECK(near(p.sent.back(), {0, 0.5f, 10}));
 }
 
+TEST_CASE("Session navigation: viewAll fits the clip planes and suspends sensing while framing") {
+  using x3d::core::SFBool;
+  for (const std::string type : {"Viewpoint", "OrthoViewpoint"}) {
+    for (const bool adjustNear : {false, true}) {
+      CAPTURE(type);
+      CAPTURE(adjustNear);
+      const std::string planes = adjustNear ? "nearDistance='20' farDistance='100'"
+                                            : "nearDistance='0.01' farDistance='2'";
+      sdk::SessionOptions options;
+      options.interaction.navigation = true;
+      auto s = sdk::RuntimeSession::create(sdk::parseDocument(std::string(R"(
+<X3D profile='Full' version='4.0'><Scene>
+  <NavigationInfo type='"EXAMINE"' avatarSize='5 1.6 0.75'/>
+  <Collision DEF='Solid'><Shape><Box/></Shape></Collision>
+  <ProximitySensor DEF='P' size='100 100 100'/>
+  <)") + type + " DEF='V' position='0 0 30' " + planes + "/></Scene></X3D>"), options);
+      auto &ctx = s->context();
+      const auto vp = s->scene().resolve("V");
+      const auto solid = s->scene().resolve("Solid");
+      REQUIRE(vp);
+      REQUIRE(solid);
+      Positions positions(*s);
+      std::vector<double> collisions;
+      ctx.observe(solid.get(), "collideTime", [&](const auto &event) { collisions.push_back(event.time); });
+      s->tick(0);
+      REQUIRE(positions.sent.size() == 1);
+      const auto original = s->extractor().camera();
+      ctx.postEvent(vp.get(), "viewAll", SFBool{true});
+      s->tick(1);
+      const auto framed = s->extractor().camera();
+      const float frontDepth = -framed.viewMatrix.transformPoint({0, 0, 1}).z;
+      const float backDepth = -framed.viewMatrix.transformPoint({0, 0, -1}).z;
+      CHECK(framed.nearPlane < frontDepth);
+      CHECK(framed.farPlane > backDepth);
+      if (adjustNear) CHECK(framed.farPlane == original.farPlane);
+      else CHECK(framed.nearPlane == original.nearPlane);
+      CHECK(positions.sent.size() == 1);
+      CHECK(collisions.empty());
+
+      ctx.postEvent(vp.get(), "viewAll", SFBool{false});
+      s->tick(2);
+      const auto cleared = s->extractor().camera();
+      CHECK(framed.sameValue(cleared));
+      CHECK(positions.sent.size() == 2);
+      CHECK(collisions == std::vector<double>{2});
+    }
+  }
+}
+
+TEST_CASE("Session navigation: binding a viewAll Viewpoint keeps the framed pose") {
+  using x3d::core::SFBool;
+  using x3d::core::SFRotation;
+  sdk::SessionOptions options;
+  options.interaction.navigation = true;
+  auto s = sdk::RuntimeSession::create(sdk::parseDocument(R"(
+<X3D profile='Full' version='4.0'><Scene>
+  <NavigationInfo transitionType='"LINEAR"' transitionTime='4'/>
+  <Viewpoint DEF='A' position='0 0 30'/>
+  <Viewpoint DEF='B' position='0 0 50' orientation='0 0 1 0.5' viewAll='true'/>
+  <Transform translation='7 0 0'><Shape><Box/></Shape></Transform>
+</Scene></X3D>)"), options);
+  auto &ctx = s->context();
+  const auto b = s->scene().resolve("B");
+  REQUIRE(b);
+  s->tick(0);
+  ctx.postEvent(b.get(), "set_bind", SFBool{true});
+  s->tick(1);
+  CHECK(ctx.boundViewpoint() == b.get());
+  const auto framed = ctx.cameraWorldPosition();
+  CHECK(framed.x == doctest::Approx(7));
+  CHECK(framed.z < 10);
+  CHECK(x3d::runtime::geombounds::getField<SFRotation>(*b, "orientation", {}).angle ==
+        doctest::Approx(0));
+  s->tick(2);
+  CHECK(near(ctx.cameraWorldPosition(), framed));
+  s->tick(5);
+  CHECK(near(ctx.cameraWorldPosition(), framed));
+}
+
 TEST_CASE("Session navigation: dedicated NavigationInfo follows a rescaled frame and pops on removal") {
   sdk::SessionOptions options;
   options.interaction.navigation = true;
