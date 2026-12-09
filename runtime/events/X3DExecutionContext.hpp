@@ -213,6 +213,7 @@ public:
   /// Build the scene-graph layer for a parsed Scene: index the Transform
   /// hierarchy and route the cascade's field deliveries into the dirty tracker.
   void buildSceneGraph(Scene &scene);
+  void buildSceneGraph(Scene &scene, std::string_view worldUrl);
 
   // Called after an Inline subtree is spliced into the live Scene.
   void refreshSceneTopology(Scene &scene);

@@ -271,3 +271,55 @@ TEST_CASE("C API: without a browser handler loadURL throws in script code") {
   CHECK(translationX(session, "A") == 3);
   CHECK(x3d_session_destroy(session) == X3D_OK);
 }
+
+TEST_CASE("C API: replacement world URL selects its startup camera without scripts") {
+  const std::string xml = R"(<X3D profile='Full' version='4.0'><Scene>
+    <Viewpoint DEF='First' position='0 0 10'/>
+    <Viewpoint DEF='Named' position='0 0 30' jump='false'/>
+  </Scene></X3D>)";
+  for (const char *fragment : {"#Named", "#Missing"}) {
+    const std::string url = std::string("https://example.test/worlds/replacement.x3d") + fragment;
+    CAPTURE(url);
+    const std::string link = "<X3D profile='Full' version='4.0'><Scene>"
+        "<Viewpoint position='0 0 10'/><Anchor url='&quot;" + url +
+        "&quot;'><Shape><Box/></Shape></Anchor></Scene></X3D>";
+    x3d_doc *origin = nullptr;
+    REQUIRE(x3d_doc_load_memory(link.data(), link.size(), X3D_ENCODING_XML, nullptr, &origin) == X3D_OK);
+    std::string requested;
+    x3d_session_options opening{};
+    opening.struct_size = sizeof opening;
+    opening.interactive = 1;
+    opening.anchor_user = &requested;
+    opening.anchor_handler = [](void *user, const x3d_anchor_activation *activation) {
+      if (activation->url_count == 1)
+        static_cast<std::string *>(user)->assign(activation->urls[0].data, activation->urls[0].size);
+    };
+    x3d_session *old = nullptr;
+    REQUIRE(x3d_session_create_with_options(&origin, &opening, &old) == X3D_OK);
+    REQUIRE(x3d_session_tick(old, 0) == X3D_OK);
+    x3d_pointer pointer{};
+    pointer.ray_origin[2] = 10;
+    pointer.ray_direction[2] = -1;
+    pointer.present = 1;
+    pointer.button = 1;
+    REQUIRE(x3d_session_set_pointer(old, &pointer) == X3D_OK);
+    REQUIRE(x3d_session_tick(old, 1) == X3D_OK);
+    pointer.button = 0;
+    REQUIRE(x3d_session_set_pointer(old, &pointer) == X3D_OK);
+    REQUIRE(x3d_session_tick(old, 2) == X3D_OK);
+    CHECK(requested == url);
+    REQUIRE(x3d_session_destroy(old) == X3D_OK);
+
+    x3d_doc *document = nullptr;
+    REQUIRE(x3d_doc_load_memory(xml.data(), xml.size(), X3D_ENCODING_XML, nullptr, &document) == X3D_OK);
+    x3d_session_options options{};
+    options.struct_size = sizeof options;
+    options.world_url = requested.c_str();
+    x3d_session *session = nullptr;
+    REQUIRE(x3d_session_create_with_options(&document, &options, &session) == X3D_OK);
+    x3d_camera_data camera{};
+    REQUIRE(x3d_session_camera(session, &camera) == X3D_OK);
+    CHECK(camera.view[14] == doctest::Approx(std::string_view(fragment) == "#Named" ? -30 : -10));
+    REQUIRE(x3d_session_destroy(session) == X3D_OK);
+  }
+}

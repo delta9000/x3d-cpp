@@ -52,7 +52,7 @@ struct ScriptOptions {
   /// codec::makeStringSceneFactory(). Null: those calls throw.
   SaiContext::SceneFactory sceneFactory;
   /// Browser.getWorldURL and currentScene.worldURL.
-  std::string worldUrl;
+  std::string worldUrl; ///< Loaded world URL. Its #DEF can select the initial Viewpoint even without a Script engine.
   /// Receives each Browser.loadURL and replaceWorld after the tick that made
   /// it, in call order. The runtime acts on neither; a host replaces the world
   /// by building a new session (codec::documentFromNodes for replaceWorld).

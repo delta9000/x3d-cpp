@@ -68,7 +68,8 @@ public:
 
   // Enrol every bindable node; wire its set_bind handler to post via `poster`.
   void enrollScene(const Scene &scene, Poster poster, Clock clock,
-                   TransitionSink sink = {}, std::function<bool(const X3DNode *)> frozen = {}) {
+                   TransitionSink sink = {}, std::function<bool(const X3DNode *)> frozen = {},
+                   X3DNode *initialViewpoint = nullptr) {
     poster_ = std::move(poster);
     clock_ = std::move(clock);
     sink_ = std::move(sink);
@@ -83,23 +84,25 @@ public:
     if (scene.expandedInlines.empty()) {
       for (const auto &[key, nodes] : enrolled_)
         if (!nodes.empty()) initialFirst_.emplace(key, nodes.front());
-      return;
+    } else {
+      // §7.2.2: eagerly expanded Inline nodes are live bind targets, but
+      // cannot occupy the initial stacks of the containing world.
+      seen.clear();
+      for (const auto &root : scene.rootNodes) findInitial(root.get(), scene, seen);
+      std::unordered_set<const X3DNode *> placedPeers;
+      for (const auto &placement : scene.protoPeerPlacements) {
+        const auto peer = placement.peer.lock();
+        if (!peer) continue;
+        placedPeers.insert(peer.get());
+        if (const auto primary = placement.primary.lock(); primary && seen.contains(primary.get()))
+          findInitial(peer.get(), scene, seen);
+      }
+      for (const auto &peer : scene.protoPeerNodes)
+        if (!placedPeers.contains(peer.get())) findInitial(peer.get(), scene, seen);
     }
-
-    // §7.2.2: eagerly expanded Inline nodes are live bind targets, but
-    // cannot occupy the initial stacks of the containing world.
-    seen.clear();
-    for (const auto &root : scene.rootNodes) findInitial(root.get(), scene, seen);
-    std::unordered_set<const X3DNode *> placedPeers;
-    for (const auto &placement : scene.protoPeerPlacements) {
-      const auto peer = placement.peer.lock();
-      if (!peer) continue;
-      placedPeers.insert(peer.get());
-      if (const auto primary = placement.primary.lock(); primary && seen.contains(primary.get()))
-        findInitial(peer.get(), scene, seen);
-    }
-    for (const auto &peer : scene.protoPeerNodes)
-      if (!placedPeers.contains(peer.get())) findInitial(peer.get(), scene, seen);
+    // §23.3.1: a URL-named Viewpoint is considered first during the read.
+    if (initialViewpoint && seen.contains(initialViewpoint) && category(initialViewpoint) == "Viewpoint")
+      initialFirst_[Key{layerOf(initialViewpoint), "Viewpoint"}] = initialViewpoint;
   }
 
   // Dynamically loaded Inline content is enrolled without initial binding.

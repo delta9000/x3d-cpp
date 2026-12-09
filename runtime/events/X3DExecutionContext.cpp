@@ -11,10 +11,37 @@
 #include "x3d/nodes/X3DViewpointNode.hpp"
 
 #include <algorithm>
+#include <charconv>
 #include <cmath>
 #include <unordered_map>
 
 namespace x3d::runtime {
+namespace {
+
+std::string viewpointFragment(std::string_view url) {
+  const auto hash = url.find('#');
+  if (hash == std::string_view::npos) return {};
+  const auto encoded = url.substr(hash + 1);
+  std::string name;
+  name.reserve(encoded.size());
+  for (std::size_t i = 0; i < encoded.size(); ++i) {
+    if (encoded[i] != '%') {
+      name.push_back(encoded[i]);
+      continue;
+    }
+    if (encoded.size() - i < 3) return {};
+    unsigned byte = 0;
+    const char *begin = encoded.data() + i + 1;
+    const auto result = std::from_chars(begin, begin + 2, byte, 16);
+    if (result.ec != std::errc{} || result.ptr != begin + 2) return {};
+    name.push_back(static_cast<char>(byte));
+    i += 2;
+  }
+  return name;
+}
+
+} // namespace
+
 const char * fieldWriteResultName(FieldWriteResult r) {
   switch (r) {
   case FieldWriteResult::Ok:           return "Ok";
@@ -111,6 +138,10 @@ void X3DExecutionContext::clearDeadLoose(const X3DNode *node) {
 }
 
 void X3DExecutionContext::buildSceneGraph(Scene &scene) {
+  buildSceneGraph(scene, {});
+}
+
+void X3DExecutionContext::buildSceneGraph(Scene &scene, std::string_view worldUrl) {
   forcedLodLevels_.clear();
   bindSceneAuthorFields(scene);
   scene_ = &scene;
@@ -127,6 +158,8 @@ void X3DExecutionContext::buildSceneGraph(Scene &scene) {
   layersValid_ = false;
   bindings_.setLayerResolver([this](const X3DNode *n) { return layerOf(n); },
                              [this] { return activeLayer(); });
+  const auto name = viewpointFragment(worldUrl);
+  const auto initialViewpoint = name.empty() ? nullptr : scene.resolve(name);
   bindings_.enrollScene(scene,
       [this](X3DNode *n, const std::string &f, std::any v) { postEvent(n, f, std::move(v)); },
       [this] { return now(); },
@@ -142,7 +175,8 @@ void X3DExecutionContext::buildSceneGraph(Scene &scene) {
         }
         lastVpTransition_ = transition;
       },
-      [this](const X3DNode *n) { return isStaticDescendant(n); });
+      [this](const X3DNode *n) { return isStaticDescendant(n); },
+      initialViewpoint.get());
   bindings_.bindDefaults();
   pick_.build(scene);
   vpWorldValid_ = false;
@@ -306,6 +340,8 @@ auto X3DExecutionContext::protoInterfaceField(const X3DNode *node, const std::st
 bool X3DExecutionContext::bindViewpointFragment(const X3DNode *source,
                                                 const std::string &fragment) {
   if (!scene_ || fragment.size() < 2 || fragment.front() != '#') return false;
+  const std::string name = viewpointFragment(fragment);
+  if (name.empty()) return false;
   const auto scopeOf = [&](const X3DNode *node) {
     if (scene_->expandedInlines.empty()) return scene_;
     std::vector<const X3DNode *> parents; // nearest parent first
@@ -320,7 +356,6 @@ bool X3DExecutionContext::bindViewpointFragment(const X3DNode *source,
     return scene_;
   };
   const Scene *scope = scopeOf(source);
-  const std::string name = fragment.substr(1);
   const auto bind = [&](X3DNode *node) {
     if (!dynamic_cast<x3d::nodes::X3DViewpointNode *>(node) ||
         removedNode(node) || isStaticDescendant(node))

@@ -139,7 +139,7 @@ The `runtime::` qualifications on this page mean `x3d::runtime`. See the
 | `browserName`, `browserVersion` (`std::string`) | `"x3d-cpp"`, `"4.1"` | Answers to `Browser.getName()` and `getVersion()` |
 | `resolver` (`AssetResolver`) | Null | Fetches external Script url entries. Null uses `assetResolverWithBase` with each Script's source base, else `assetResolver`, else the IO-free null resolver |
 | `sceneFactory` (`SaiContext::SceneFactory`) | Empty | Parser behind `Browser.createX3DFromString` and `createX3DFromURL`; `codec::makeStringSceneFactory()` is the SDK's |
-| `worldUrl` (`std::string`) | Empty | Answers `Browser.getWorldURL()` |
+| `worldUrl` (`std::string`) | Empty | Supplies `Browser.getWorldURL()`. A matching `#DEF` selects the initial Viewpoint even without a Script engine. A missing or ineligible name uses the normal default. |
 | `browserHandler` (`std::function<void(BrowserRequest)>`) | Null | Receives each `Browser.loadURL` and `replaceWorld` at the end of the tick that made it, in call order. Null: those calls throw in script code |
 
 Script fetches use `AssetKind::Script`; `createX3DFromURL` documents use
