@@ -48,6 +48,8 @@ struct DepthScope {
 // targets alive and prevent address reuse while multiple outer instances share
 // the same caller fieldValue graph.
 struct ExpandContext {
+  std::optional<std::size_t> resumeExternAt;
+  bool replaceOnly = false;
   std::map<std::shared_ptr<X3DNode>, std::shared_ptr<X3DNode>,
            std::owner_less<std::shared_ptr<X3DNode>>> callerResults;
   std::set<std::shared_ptr<X3DNode>,
@@ -115,6 +117,17 @@ void expandScene(Scene &scene,
                  const x3d::codec::ProtoDeclarationResolver &resolver,
                  const std::string &baseUrl,
                  std::vector<ProtoWarning> &warnings);
+
+struct ExternProtoSplice {
+  std::shared_ptr<X3DNode> placeholder;
+  std::shared_ptr<X3DNode> primary;
+};
+
+/// Retry pending external instances that still belong to the running scene.
+std::vector<ExternProtoSplice> retryPendingExterns(
+    Scene &scene, const x3d::codec::ProtoDeclarationResolver &resolver,
+    const std::string &baseUrl, std::vector<ProtoWarning> &warnings,
+    const std::function<bool(const X3DNode *)> &isLive);
 
 } // namespace x3d::runtime
 

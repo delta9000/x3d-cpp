@@ -18,6 +18,7 @@
 #include "SceneExtractor.hpp"
 #include "ScriptSystem.hpp"
 #include "TextureResolver.hpp"
+#include "X3DProtoResolver.hpp"
 #include "X3DDocument.hpp"
 #include "X3DExecutionContext.hpp"
 #include "X3DSceneBridge.hpp"
@@ -141,6 +142,10 @@ struct SessionOptions {
   /// Pending retries the same authored entry on a later tick until the host
   /// responds, the source detaches, or another Anchor click supersedes it.
   AnchorCandidateHandler anchorCandidateHandler;
+
+  /// Resume pending EXTERNPROTO declarations during ticks. When empty, a
+  /// session with an assetResolver uses it for the pending declarations.
+  x3d::codec::ProtoDeclarationResolver protoResolver;
 };
 
 class RuntimeSession {

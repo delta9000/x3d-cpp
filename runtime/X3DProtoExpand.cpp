@@ -109,6 +109,7 @@ std::shared_ptr<X3DNode> materializeCallerNode(
     if (auto found = context.callerResults.find(source);
         found != context.callerResults.end())
       return found->second;
+    if (context.replaceOnly) return source;
     if (!context.activeCallerTemplates.insert(source).second) {
       warnings.push_back({ProtoWarning::Kind::RecursionLimit,
                           wrapper->instance.name, "cyclic node fieldValue"});
@@ -157,13 +158,12 @@ std::shared_ptr<X3DNode> materializeCallerNode(
     for (auto &child : opaqueNode->children)
       child.node = materializeCallerNode(child.node, scene, resolver, baseUrl, guard,
                                          warnings, context);
-  for (const FieldInfo &field : source->fields()) {
-    if (!field.get || !field.set) continue;
+  const auto replaceField = [&](const FieldInfo &field, auto set) {
     if (field.type == X3DFieldType::SFNode) {
       auto child = std::any_cast<std::shared_ptr<X3DNode>>(field.get(*source));
       auto result = materializeCallerNode(child, scene, resolver, baseUrl,
                                           guard, warnings, context);
-      if (result != child) field.set(*source, std::any(result));
+      if (result != child) set(std::any(result));
     } else if (field.type == X3DFieldType::MFNode) {
       auto children = std::any_cast<std::vector<std::shared_ptr<X3DNode>>>(
           field.get(*source));
@@ -174,7 +174,19 @@ std::shared_ptr<X3DNode> materializeCallerNode(
         changed |= result != child;
         child = std::move(result);
       }
-      if (changed) field.set(*source, std::any(std::move(children)));
+      if (changed) set(std::any(std::move(children)));
+    }
+  };
+  for (const FieldInfo &field : source->fields()) {
+    if (!field.get || !field.set) continue;
+    replaceField(field, [&](auto value) { field.set(*source, std::move(value)); });
+  }
+  if (context.replaceOnly) {
+    for (const FieldInfo &field : scene.authorFields->authorFields(*source)) {
+      if (!field.get || field.access == AccessType::OutputOnly) continue;
+      replaceField(field, [&](auto value) {
+        scene.authorFields->setValue(*source, field.x3dName, std::move(value));
+      });
     }
   }
   return source;
@@ -250,7 +262,7 @@ static void checkExternInterface(const ProtoInstance &instance, const ProtoDecla
 static std::shared_ptr<ProtoDeclaration> resolveCompatibleExtern(
     const ProtoInstance &instance, const Scene &scene,
     const x3d::codec::ProtoDeclarationResolver &resolve, const std::string &base,
-    std::vector<ProtoWarning> &warnings) {
+    std::vector<ProtoWarning> &warnings, std::size_t &candidateIndex) {
   const auto &external = *instance.externDeclaration;
   const auto sourceBase = external.sourceBaseUrl.value_or(base);
   const ModelCapabilities source = (external.sourceBaseUrl || external.sourceVersion)
@@ -258,7 +270,8 @@ static std::shared_ptr<ProtoDeclaration> resolveCompatibleExtern(
       : ModelCapabilities{scene.sourceProfile, scene.sourceVersion, scene.sourceComponents};
   if (!source.limitsReferences()) return resolve(external.url, sourceBase);
 
-  for (const auto &url : external.url) {
+  for (; candidateIndex < external.url.size(); ++candidateIndex) {
+    const auto &url = external.url[candidateIndex];
     if (url.empty()) continue;
     auto candidate = resolve({url}, sourceBase);
     if (!candidate) continue;
@@ -304,14 +317,18 @@ std::shared_ptr<X3DNode> expandInstance(ProtoInstance &inst, Scene &scene,
     // An EXTERN always consults the supplied resolver for this expansion
     // attempt, even when a prior attempt retained its selected declaration.
     inst.declaration.reset();
+    const auto resumed = std::exchange(context->resumeExternAt, std::nullopt);
+    std::size_t candidateIndex = resumed.value_or(0);
     try {
-      decl = resolveCompatibleExtern(inst, scene, resolver, baseUrl, warnings);
+      decl = resolveCompatibleExtern(inst, scene, resolver, baseUrl, warnings, candidateIndex);
     } catch (const x3d::codec::ProtoPendingError &pending) {
       // Not yet, not failed: the instance stays unexpanded with no warning.
-      addPendingExternFields(inst, scene);
+      if (!resumed) addPendingExternFields(inst, scene);
       auto &urls = scene.pendingExternProtos;
       if (std::find(urls.begin(), urls.end(), pending.url()) == urls.end())
         urls.push_back(pending.url());
+      if (!inst.placementTemplate.expired())
+        scene.pendingExternInstances.push_back({inst, pending.url(), candidateIndex});
       return nullptr;
     }
     if (!decl) {
@@ -1181,6 +1198,58 @@ void expandScene(Scene &scene,
                           node ? node->nodeTypeName() : std::string{}, e.what()});
     }
   }
+}
+
+std::vector<ExternProtoSplice> retryPendingExterns(
+    Scene &scene, const x3d::codec::ProtoDeclarationResolver &resolver,
+    const std::string &baseUrl, std::vector<ProtoWarning> &warnings,
+    const std::function<bool(const X3DNode *)> &isLive) {
+  auto pending = std::exchange(scene.pendingExternInstances, {});
+  std::unordered_set<std::string> known;
+  for (const auto &entry : pending) known.insert(entry.pendingUrl);
+  std::erase_if(scene.pendingExternProtos, [&](const auto &url) { return known.contains(url); });
+  proto_detail::ExpandContext context;
+  std::vector<ExternProtoSplice> splices;
+  for (auto &entry : pending) {
+    auto &instance = entry.instance;
+    auto placeholder = instance.placementTemplate.lock();
+    if (!placeholder || !isLive(placeholder.get())) continue;
+    std::shared_ptr<X3DNode> primary;
+    try {
+      ExpandGuard guard;
+      context.resumeExternAt = entry.candidate;
+      primary = expandInstance(instance, scene, resolver, baseUrl, guard, warnings, &context);
+    } catch (const std::bad_alloc &) {
+      throw;
+    } catch (const std::exception &error) {
+      warnings.push_back({ProtoWarning::Kind::UnresolvedExtern, instance.name, error.what()});
+      continue;
+    }
+    if (!primary) continue;
+    primary->setDEF(placeholder->getDEF());
+    instance.expanded = true;
+    scene.expandedSources[primary.get()] = instance;
+    for (auto &original : scene.protoInstances) {
+      if (original.placementTemplate.lock() != placeholder) continue;
+      original.declaration = instance.declaration;
+      original.expanded = true;
+    }
+    for (auto &[name, node] : scene.defs)
+      if (node == placeholder) node = primary;
+    context.callerResults.emplace(placeholder, primary);
+    splices.push_back({std::move(placeholder), std::move(primary)});
+  }
+  if (!splices.empty()) {
+    context.replaceOnly = true;
+    context.visitedCallerNodes.clear();
+    ExpandGuard guard;
+    for (auto *roots : {&scene.rootNodes, &scene.protoPeerNodes})
+      for (auto &node : *roots)
+        node = proto_detail::materializeCallerNode(node, scene, resolver, baseUrl,
+                                                   guard, warnings, context);
+    scene.resolveRoutes();
+  }
+  return splices;
 }
 
 } // namespace x3d::runtime

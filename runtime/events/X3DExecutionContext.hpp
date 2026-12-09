@@ -83,6 +83,7 @@ enum class FieldWriteResult {
 const char *fieldWriteResultName(FieldWriteResult r);
 
 class Scene;
+struct ExternProtoSplice;
 struct BridgeResult;
 struct AnchorActivation;
 struct InteractionOptions;
@@ -217,6 +218,10 @@ public:
 
   // Called after an Inline subtree is spliced into the live Scene.
   void refreshSceneTopology(Scene &scene);
+  /// Finish replacing live EXTERNPROTO placeholders, preserving their IDs,
+  /// ROUTEs and field observations without posting initialization events.
+  void attachResolvedExterns(Scene &scene, const std::vector<ExternProtoSplice> &splices,
+                             std::size_t firstBodyRoute);
 
   /// Make `node` a root of the running scene (SAI X3DScene.addRootNode). Its
   /// subtree attaches to every System and the topology indices rebuild. False

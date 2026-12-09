@@ -109,6 +109,14 @@ public:
   /// EXTERNPROTO candidate URLs whose bytes were pending during expansion, in
   /// first-seen order. Their instances stay unexpanded; see ProtoPendingError.
   std::vector<std::string> pendingExternProtos;
+  // Reader-authored instances that still have a live placeholder. The
+  // placementTemplate in each copy is weak so removal can cancel the fetch.
+  struct PendingExternInstance {
+    ProtoInstance instance;
+    std::string pendingUrl;
+    std::size_t candidate = 0;
+  };
+  std::vector<PendingExternInstance> pendingExternInstances;
 
   // Internal ROUTEs of expanded Inlines, pre-resolved against the child scene's
   // own DEF scope (never registered in this scene's `defs`). The bridge
