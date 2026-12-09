@@ -72,12 +72,15 @@ public:
 
   /// Queue external input or a legacy direct seed. Every accepted occurrence
   /// delivers; generated outputOnly producers should use postOutputEvent.
-  /// Returns false when a generated enum field rejects a token string.
+  /// Returns false when a generated enum field rejects its input tokens.
   bool postEvent(X3DNode *node, const std::string &field, std::any value) {
-    if (const auto *tokens = std::any_cast<std::string>(&value); node && tokens) {
-      const auto *info = findField(*node, resolveFieldAlias(node, field));
-      if (info && info->isEnum() && !acceptsEnumString(*node, *info, *tokens))
-        return false;
+    if (node && carriesEnumTokens(value)) {
+      if (const auto *info = findField(*node, resolveFieldAlias(node, field)); info && info->isEnum()) {
+        if (!normalizeEnumList(*node, *info, value)) return false;
+        if (const auto *tokens = std::any_cast<std::string>(&value);
+            tokens && !acceptsEnumString(*node, *info, *tokens))
+          return false;
+      }
     }
     pending_.push_back(
         Delivery{FieldAddress{node, field}, std::move(value), Origin::Seed});
@@ -119,11 +122,15 @@ public:
     if (f->access != AccessType::InputOutput)
       return "retained ingress requires an inputOutput field: " + a.field;
     if (f->isEnum()) {
-      const auto *tokens = std::any_cast<std::string>(&input.value);
-      if (tokens) {
-        if (!acceptsEnumString(*a.node, *f, *tokens))
-          return "unknown enum token for " + a.field;
-        return {};
+      if (carriesEnumTokens(input.value)) {
+        auto normalized = input.value;
+        if (!normalizeEnumList(*a.node, *f, normalized))
+          return "invalid enum token list for " + a.field;
+        if (const auto *tokens = std::any_cast<std::string>(&normalized)) {
+          if (!acceptsEnumString(*a.node, *f, *tokens))
+            return "unknown enum token for " + a.field;
+          return {};
+        }
       }
       if (!f->set || !f->get || f->get(*a.node).type() != input.value.type())
         return "value type does not match " + a.field;
@@ -159,9 +166,12 @@ public:
       }
       const FieldInfo *f = findField(*a.node, a.field);
       std::any previousNodes = f->isNode() && f->get ? f->get(*a.node) : std::any{};
-      if (const auto *tokens = std::any_cast<std::string>(&input.value); tokens && f->isEnum())
-        setEnumInput(*a.node, *f, *tokens);
-      else
+      if (f->isEnum() && carriesEnumTokens(input.value)) {
+        auto normalized = input.value;
+        if (!normalizeEnumList(*a.node, *f, normalized))
+          throw std::logic_error("validated retained enum input could not be normalized");
+        setEnumInput(*a.node, *f, std::any_cast<const std::string &>(normalized));
+      } else
         f->set(*a.node, input.value);
       if (f->isNode()) trackPlacement(a, input.value);
       staged.push_back({a, input.value, Origin::Staged, std::move(previousNodes)});
@@ -256,11 +266,14 @@ public:
           !acceptsInput(norm, d.value))
         continue;
 
-      // Token strings travel through ROUTEs intact so each enum endpoint
-      // uses its own choice table. Seeds were checked when they were queued.
-      const auto *tokens = std::any_cast<std::string>(&d.value);
-      const auto *enumField = tokens && norm.node ? findField(*norm.node, norm.field) : nullptr;
+      // Normalize an incoming MFString only for an MFEnum setter. Plain
+      // MFString fields and handlers receive the original list.
+      const auto *enumField = norm.node && carriesEnumTokens(d.value)
+          ? findField(*norm.node, norm.field) : nullptr;
       if (enumField && !enumField->isEnum()) enumField = nullptr;
+      if (enumField && !normalizeEnumList(*norm.node, *enumField, d.value)) continue;
+      const auto *tokens = std::any_cast<std::string>(&d.value);
+      if (!tokens) enumField = nullptr;
       if (enumField && d.origin != Origin::Seed &&
           !acceptsEnumString(*norm.node, *enumField, *tokens))
         continue;
@@ -304,13 +317,19 @@ public:
         ++newProductions; // only first-time productions count toward quiescence
       }
 
-      // An enum field set from its typed value travels on as its token
-      // string, which is what every SFString/MFString or enum sink accepts.
+      // A generated enum uses its X3D field type on the wire, including
+      // multiple distinct SFString elements for MFEnum.
       std::any forwarded = d.value;
-      if (!tokens && !sinks.empty() && norm.node && d.value.has_value())
-        if (const auto *info = findField(*norm.node, norm.field);
-            info && info->isEnum() && info->getEnumString)
-          forwarded = std::any(std::string(info->getEnumString(*norm.node)));
+      if (!sinks.empty() && norm.node && d.value.has_value()) {
+        const auto *info = enumField ? enumField : findField(*norm.node, norm.field);
+        if (info && info->getEnumString && info->type == X3DFieldType::MFEnum) {
+          std::string normalized;
+          forwarded = tokens ? parseEnumTokens(normalizedEnumInput(*norm.node, *info, *tokens, normalized))
+                             : parseEnumTokens(info->getEnumString(*norm.node));
+        } else if (info && info->getEnumString && info->type == X3DFieldType::SFEnum && !tokens) {
+          forwarded = info->getEnumString(*norm.node);
+        }
+      }
 
       for (const auto &sink : sinks) {
         RouteEdge edge{norm, sink};
@@ -389,6 +408,26 @@ private:
       return h1 ^ (h2 + 0x9e3779b97f4a7c15ULL + (h1 << 6) + (h1 >> 2));
     }
   };
+
+  static bool carriesEnumTokens(const std::any &value) {
+    return value.type() == typeid(std::string) || value.type() == typeid(MFString);
+  }
+
+  static bool normalizeEnumList(const X3DNode &node, const FieldInfo &field, std::any &value) {
+    const auto *list = std::any_cast<MFString>(&value);
+    if (!list || field.type != X3DFieldType::MFEnum) return true;
+    auto wire = x3d::codec::enumInputTokens(x3d::codec::formatValue(X3DFieldType::MFString, value),
+                                          node.nodeTypeName(), field.x3dName);
+    // The token setter accepts several separators, but one X3D MFString
+    // element must stay one token. Only codec field defaults may replace an
+    // empty element, such as FontStyle.justify's two default axes.
+    if (!std::ranges::equal(*list, parseEnumTokens(wire), [](const auto &item, const auto &token) {
+          return item.empty() || item == token;
+        }))
+      return false;
+    value = std::move(wire);
+    return true;
+  }
 
   static void setEnumInput(X3DNode &node, const FieldInfo &field,
                            const std::string &tokens) {

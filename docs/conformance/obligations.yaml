@@ -5210,12 +5210,16 @@
 - id: event-model-route-type-agreement
   source: 4.4.8.2@9514bda52000
   surface: document
-  status: partial
-  summary: Document validation diagnoses field type mismatches between endpoints.
+  status: verified
+  summary: Document validation and dynamic SAI ROUTEs require equal X3D field types across all eight profiles. Enum-backed SFString and MFString fields deliver X3D strings and string lists.
   evidence:
-    - "native:an unknown field is reported"
+    - "native:ROUTE wire types agree across X3D 4.0 profiles"
     - "native:a type mismatch is reported"
-  remaining: Verify legal profile-specific exceptions and restrictions in each binding.
+    - "native:enum-backed SFString routes as SFString"
+    - "native:enum-backed MFString routes as an X3D string list"
+    - "native:ecmascript backend: shared script-engine cases"
+    - "native:quickjs backend: shared script-engine cases"
+    - "native:nested calls read the live cascade and keep the directOutput gate"
 
 - id: event-model-redundant-paths
   source: 4.4.8.2/prose/4

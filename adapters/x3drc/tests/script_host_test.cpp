@@ -208,6 +208,7 @@ TEST_CASE("Full profile runs Java and ECMAScript at 25 Script fields per access 
 TEST_CASE("nested calls read the live cascade and keep the directOutput gate") {
   const std::string fields = kVecIO + field("writeStatus", "SFString", "inputOutput", "-") +
                              field("routeStatus", "SFString", "inputOutput", "-") +
+                             field("routeTypeStatus", "SFString", "inputOutput", "-") +
                              field("missingStatus", "SFString", "inputOutput", "-") +
                              field("escalateStatus", "SFString", "inputOutput", "-");
   const std::string scene = "<Transform DEF='Probe'/><Transform DEF='Target'/><Transform DEF='Follower'/>"
@@ -240,6 +241,7 @@ TEST_CASE("nested calls read the live cascade and keep the directOutput gate") {
       w.rt->tick(1.0);
       CHECK(w.scriptField<SFString>("P", "writeStatus") == "ok");
       CHECK(w.scriptField<SFString>("P", "routeStatus") == "ok");
+      CHECK(w.scriptField<SFString>("P", "routeTypeStatus") == "InvalidRouteException");
       CHECK(w.rt->context().graph().routeCount() == 3);
       CHECK(w.scriptField<SFString>("P", "escalateStatus") == "InvalidWritableFieldException");
       CHECK(near(w.translation("Target"), 7, 8, 9));
