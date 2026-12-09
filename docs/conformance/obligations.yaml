@@ -735,10 +735,11 @@
 - id: full-interpolator-key-capacity
   source: F.6/table-F.4/3
   surface: runtime
-  status: partial
-  summary: The runtime supports 1,000 key-value pairs per interpolator.
-  evidence: ["native:Interchange capacity: 1000 keys with 15000 coordinates per key"]
-  remaining: The CoordinateInterpolator boundary is covered. Exercise the same key count for the other interpolator types.
+  status: verified
+  summary: "A Full-profile runtime session loads and evaluates 1,000 pairs for each interpolator with explicit key and keyValue fields, including GeoPositionInterpolator."
+  evidence:
+    - "native:Interchange capacity: 1000 keys with 15000 coordinates per key"
+    - "native:RuntimeSession: keyed interpolators retain 1000 keys and restore after empty input"
 
 - id: full-simultaneous-lights-capacity
   source: F.6/table-F.4/4
@@ -1843,12 +1844,12 @@
 - id: interpolation-duplicate-key-limits
   source: 19.2.2/prose/4
   surface: runtime
-  status: partial
-  summary: The first value at a repeated key is approached from the left and the last value from the right.
+  status: verified
+  summary: "The first value at a repeated key is approached from the left and the last value from the right, including repeats at the first and last key."
   evidence:
     - "model:ScalarInterpolator.repeated-key"
     - "model:ScalarInterpolator.between"
-  remaining: Verify near-key samples on both sides of repeats, including repeated endpoints.
+    - "native:interpolator conformance: repeated keys have the specified one-sided limits"
 
 - id: interpolation-signature
   source: 19.3.1/grammar/1
@@ -1874,17 +1875,12 @@
 - id: interpolation-empty-keys-other-types
   source: 19.3.1/prose/3
   surface: runtime
-  status: partial
-  summary: The empty-key rule applies to the full interpolator family.
+  status: verified
+  summary: "Each keyed Interpolation node suppresses fractions with no keys. Restoring its keys produces output on the next fraction."
   evidence:
-    - "model:PositionInterpolator.no-keys"
-    - "model:PositionInterpolator2D.no-keys"
-    - "model:CoordinateInterpolator.no-keys"
-    - "model:CoordinateInterpolator2D.no-keys"
+    - "native:RuntimeSession: keyed interpolators retain 1000 keys and restore after empty input"
     - "model:NormalInterpolator.no-keys"
     - "model:OrientationInterpolator.no-keys"
-    - "model:ColorInterpolator.no-keys"
-  remaining: Exercise the Squad empty-key path and reactivation across every concrete node.
 
 - id: interpolation-restore-keys
   source: 19.3.1/prose/3
@@ -2210,31 +2206,47 @@
   source: 19.2.3/prose/5
   surface: runtime
   status: partial
-  summary: Unnormalized velocity is expressed in length per animation cycle.
+  summary: "Unnormalized velocity is expressed in length per animation cycle. The routed 2D and 3D splines match the unit conversion and the driving cycle duration over a two-key cycle."
   evidence:
     - "native:interpolator conformance: spline scalar velocity"
-  remaining: Exercise length unit conversion and the time scaling from a routed TimeSensor.
+    - "native:UNIT runtime: spline velocity follows length units and the driving cycle duration"
+  remaining: "Resolve the relationship between the per-cycle units and the Hermite endpoint rules when a local segment spans less than the full cycle."
 
 - id: interpolation-spline-10-field-lengths
   source: 19.4.10@40dc11095d56
   surface: document
-  status: gap
-  summary: The SplinePositionInterpolator node clause requires equal key, keyValue and keyVelocity lengths.
-  remaining: Resolve the conflict with 19.2.4, which supports absent, endpoint-only and ignored velocity lists, before enforcing the node-clause length restriction.
+  status: verified
+  summary: "SplinePositionInterpolator requires one value per key. The Hermite rules determine how the optional velocities are used."
+  evidence:
+    - "native:validate accepts spline velocity alternatives and diagnoses keyValue mismatches"
+    - "native:validate checks authored interpolator cardinality in X3D 4.0"
+    - "native:RuntimeSession: a ROUTE populates a spline before the next fraction"
+    - "model:SplinePositionInterpolator.given-velocity"
+  finding: INTERP-SPLINE-VELOCITY-COUNT
 
 - id: interpolation-spline-11-field-lengths
   source: 19.4.11@40dc11095d56
   surface: document
-  status: gap
-  summary: The SplinePositionInterpolator2D node clause requires equal key, keyValue and keyVelocity lengths.
-  remaining: Resolve the conflict with 19.2.4, which supports absent, endpoint-only and ignored velocity lists, before enforcing the node-clause length restriction.
+  status: verified
+  summary: "SplinePositionInterpolator2D requires one value per key. The Hermite rules determine how the optional velocities are used."
+  evidence:
+    - "native:validate accepts spline velocity alternatives and diagnoses keyValue mismatches"
+    - "native:validate checks authored interpolator cardinality in X3D 4.0"
+    - "native:RuntimeSession: a ROUTE populates a spline before the next fraction"
+    - "model:SplinePositionInterpolator2D.given-velocity"
+  finding: INTERP-SPLINE-VELOCITY-COUNT
 
 - id: interpolation-spline-12-field-lengths
   source: 19.4.12@40dc11095d56
   surface: document
-  status: gap
-  summary: The SplineScalarInterpolator node clause requires equal key, keyValue and keyVelocity lengths.
-  remaining: Resolve the conflict with 19.2.4, which supports absent, endpoint-only and ignored velocity lists, before enforcing the node-clause length restriction.
+  status: verified
+  summary: "SplineScalarInterpolator requires one value per key. The Hermite rules determine how the optional velocities are used."
+  evidence:
+    - "native:validate accepts spline velocity alternatives and diagnoses keyValue mismatches"
+    - "native:validate checks authored interpolator cardinality in X3D 4.0"
+    - "native:RuntimeSession: a ROUTE populates a spline before the next fraction"
+    - "model:SplineScalarInterpolator.given-velocity"
+  finding: INTERP-SPLINE-VELOCITY-COUNT
 
 - id: interpolation-squad-method
   source: 19.4.13/prose/3
@@ -2272,21 +2284,21 @@
 - id: interpolation-ease-interval-remap
   source: 19.4.4/prose/18
   surface: runtime
-  status: partial
-  summary: EaseInEaseOut remaps the eased fraction onto the active key interval.
+  status: verified
+  summary: "EaseInEaseOut remaps the eased fraction onto the active key interval under the documented reading."
   evidence:
     - "model:EaseInEaseOut.domain"
-  remaining: The stated reading matches a continuous fraction across multiple keys. Literal step outputs describe the local fraction.
+    - "native:RuntimeSession: routed easing remaps the fraction and preserves its timestamp"
   finding: INTERP-EASE-DOMAIN
 
 - id: interpolation-ease-routing
   source: 19.2.3/prose/7
   surface: runtime
-  status: partial
-  summary: EaseInEaseOut can receive fractions and forward a modified fraction to another interpolator.
+  status: verified
+  summary: "A routed TimeSensor fraction passes through EaseInEaseOut into a ScalarInterpolator, with the remapped value and original cascade timestamp."
   evidence:
     - "native:registered nonlinear interpolators admit coherent repeated outputs"
-  remaining: Exercise the complete TimeSensor to EaseInEaseOut to interpolator cascade.
+    - "native:RuntimeSession: routed easing remaps the fraction and preserves its timestamp"
 
 - id: interpolation-level-1-prerequisites
   source: 19.5/table-19.2/2
@@ -12601,9 +12613,12 @@
 - id: full-prose-geopositioninterpolator
   source: F.5/table-F.3/77
   surface: host
-  status: gap
-  summary: "GeoPositionInterpolator has the same file limit and browser capacity: 1000 key-value pairs."
-  remaining: "Verify authored limits and the stated behavior or capacity in the configured browser."
+  status: verified
+  summary: "Strict Full-profile validation enforces 1,000 key-value pairs. The runtime evaluates the last pair and restores output after its keys are replaced."
+  evidence:
+    - "native:RuntimeSession: keyed interpolators retain 1000 keys and restore after empty input"
+    - "native:Full validates the authored 1000-pair interpolation limit and node overrides"
+  finding: INTERP-FULL-KEY-PAIR-LIMIT
 
 - id: full-prose-geotransform
   source: F.5/table-F.3/80
@@ -12957,9 +12972,12 @@
 - id: full-prose-all-interpolators
   source: F.6/table-F.4/3
   surface: host
-  status: gap
-  summary: "All interpolators has the same file limit and browser capacity: 1000 key-value pairs."
-  remaining: "Exercise the 1,000-pair limit and verify node-specific overrides."
+  status: verified
+  summary: "The strict Full-profile file check enforces the 1,000-pair limit for applicable explicit key arrays. The runtime evaluates at that capacity."
+  evidence:
+    - "native:RuntimeSession: keyed interpolators retain 1000 keys and restore after empty input"
+    - "native:Full validates the authored 1000-pair interpolation limit and node overrides"
+  finding: INTERP-FULL-KEY-PAIR-LIMIT
 
 - id: full-prose-all-lights
   source: F.6/table-F.4/4

@@ -2,6 +2,7 @@
 
 #include "X3DParse.hpp"
 #include "AssetDocumentResolvers.hpp"
+#include "FieldValueIO.hpp"
 #include "XmlWriter.hpp"
 #include "../../physics/PhysicsSystem.hpp"
 #include "x3d/nodes/LoadSensor.hpp"
@@ -112,6 +113,160 @@ TEST_CASE("RuntimeSession: wires both builds, so ROUTEs actually fire") {
   s->tick(1.0);
   RenderDelta d = s->delta();
   CHECK_FALSE(d.updatedTransform.empty());
+}
+
+TEST_CASE("RuntimeSession: keyed interpolators retain 1000 keys and restore after empty input") {
+  struct Example {
+    const char *node;
+    const char *first;
+    const char *last;
+    const char *output = "value_changed";
+    const char *attributes = "";
+  };
+  MFFloat keys;
+  std::string authoredKeys;
+  for (int index = 0; index < 1000; ++index) {
+    keys.push_back(static_cast<float>(index));
+    authoredKeys += std::to_string(index) + " ";
+  }
+  for (const auto &example : {
+      Example{"ColorInterpolator", "1 0 0", "0 1 0"},
+      Example{"CoordinateInterpolator", "0 0 0", "5 0 0"},
+      Example{"CoordinateInterpolator2D", "0 0", "5 0"},
+      Example{"NormalInterpolator", "0 1 0", "1 0 0"},
+      Example{"OrientationInterpolator", "0 0 1 0", "0 0 1 1"},
+      Example{"PositionInterpolator", "0 0 0", "5 0 0"},
+      Example{"PositionInterpolator2D", "0 0", "5 0"},
+      Example{"ScalarInterpolator", "0", "5"},
+      Example{"SplinePositionInterpolator", "0 0 0", "5 0 0"},
+      Example{"SplinePositionInterpolator2D", "0 0", "5 0"},
+      Example{"SplineScalarInterpolator", "0", "5"},
+      Example{"SquadOrientationInterpolator", "0 0 1 0", "0 0 1 1"},
+      Example{"GeoPositionInterpolator", "6378137 0 0", "6378137 0 100", "geovalue_changed",
+              "geoSystem='&quot;GC&quot;'"},
+  }) {
+    CAPTURE(example.node);
+    std::string values;
+    for (std::size_t index = 1; index < keys.size(); ++index)
+      values += std::string(example.first) + " ";
+    values += example.last;
+    const std::string scene = std::string("<X3D profile='Full' version='4.0'><Scene><") +
+        example.node + " DEF='I' " + example.attributes + " key='" +
+        authoredKeys + "' keyValue='" + values + "'/></Scene></X3D>";
+    auto session = RuntimeSession::create(x3d::codec::parseDocument(scene, x3d::codec::Encoding::XML));
+    auto node = session->scene().resolve("I");
+    REQUIRE(node);
+    CHECK(std::any_cast<MFFloat>(findField(*node, "key")->get(*node)) == keys);
+    auto &ctx = session->context();
+    std::vector<double> times;
+    std::vector<std::string> output;
+    ctx.observe(node.get(), example.output, [&](const X3DExecutionContext::FieldEvent &event) {
+      times.push_back(event.time);
+      output.push_back(x3d::codec::formatValue(event.type(), event.value));
+    });
+    ctx.postEvent(node.get(), "set_fraction", SFFloat{999});
+    session->tick(1);
+    CHECK(times == std::vector<double>{1});
+    CHECK(output == std::vector<std::string>{example.last});
+
+    ctx.postEvent(node.get(), "set_key", MFFloat{});
+    session->tick(2);
+    ctx.postEvent(node.get(), "set_fraction", SFFloat{999});
+    session->tick(3);
+    CHECK(times == std::vector<double>{1});
+
+    ctx.postEvent(node.get(), "set_key", keys);
+    session->tick(4);
+    CHECK(times == std::vector<double>{1});
+    ctx.postEvent(node.get(), "set_fraction", SFFloat{0});
+    session->tick(5);
+    CHECK(times == std::vector<double>{1, 5});
+    CHECK(output == std::vector<std::string>{example.last, example.first});
+  }
+}
+
+TEST_CASE("RuntimeSession: a ROUTE populates a spline before the next fraction") {
+  const auto doc = x3d::codec::parseDocument(R"(<X3D profile='Full' version='4.0'><Scene>
+    <ScalarInterpolator DEF='Source'/>
+    <SplineScalarInterpolator DEF='Spline' key='0 0.5 1' keyValue=''/>
+    <ROUTE fromNode='Source' fromField='keyValue_changed' toNode='Spline' toField='set_keyValue'/>
+  </Scene></X3D>)");
+  auto session = RuntimeSession::create(doc);
+  REQUIRE(session->routes().routesAdded == 1);
+  const auto source = session->scene().resolve("Source"), spline = session->scene().resolve("Spline");
+  REQUIRE(source);
+  REQUIRE(spline);
+  auto &ctx = session->context();
+  std::vector<double> outputTimes;
+  ctx.observe(spline.get(), "value_changed",
+      [&](const X3DExecutionContext::FieldEvent &event) { outputTimes.push_back(event.time); });
+  const MFFloat values{1, 4, 9};
+  ctx.postEvent(source.get(), "set_keyValue", values);
+  session->tick(1);
+  CHECK(std::any_cast<MFFloat>(findField(*spline, "keyValue")->get(*spline)) == values);
+  CHECK(outputTimes.empty());
+  ctx.postEvent(spline.get(), "set_fraction", SFFloat{0.5f});
+  session->tick(2);
+  CHECK(outputTimes == std::vector<double>{2});
+  CHECK(std::any_cast<SFFloat>(findField(*spline, "value_changed")->get(*spline)) == 4);
+}
+
+TEST_CASE("RuntimeSession: routed easing remaps the fraction and preserves its timestamp") {
+  const auto doc = x3d::codec::parseDocument(R"(<X3D profile='Full' version='4.0'><Scene>
+    <TimeSensor DEF='Clock' cycleInterval='4' loop='true'/>
+    <EaseInEaseOut DEF='Ease' key='0 0.5 1' easeInEaseOut='0 0 0 0.5 0 0'/>
+    <ScalarInterpolator DEF='Value' key='0 0.5 1' keyValue='0 10 40'/>
+    <ROUTE fromNode='Clock' fromField='fraction_changed' toNode='Ease' toField='set_fraction'/>
+    <ROUTE fromNode='Ease' fromField='modifiedFraction_changed' toNode='Value' toField='set_fraction'/>
+  </Scene></X3D>)");
+  auto session = RuntimeSession::create(doc);
+  REQUIRE(session->routes().routesAdded == 2);
+  auto ease = session->scene().resolve("Ease"), value = session->scene().resolve("Value");
+  REQUIRE(ease);
+  REQUIRE(value);
+  std::vector<double> times;
+  session->context().observe(value.get(), "value_changed",
+      [&](const X3DExecutionContext::FieldEvent &event) { times.push_back(event.time); });
+  session->tick(0);
+  times.clear();
+  session->tick(3);
+  // Local u=0.5 and ease-out=0.5 yield 1/3 inside the interval [0.5,1].
+  CHECK(std::any_cast<SFFloat>(findField(*ease, "modifiedFraction_changed")->get(*ease)) ==
+        doctest::Approx(2.0 / 3.0));
+  CHECK(std::any_cast<SFFloat>(findField(*value, "value_changed")->get(*value)) ==
+        doctest::Approx(20));
+  CHECK(times == std::vector<double>{3});
+}
+
+TEST_CASE("UNIT runtime: spline velocity follows length units and the driving cycle duration") {
+  for (const int cycle : {4, 8}) {
+    CAPTURE(cycle);
+    const auto xml = std::string(R"(<X3D profile='Full' version='4.0'>
+      <head><unit category='length' name='cm' conversionFactor='0.01'/></head><Scene>
+      <TimeSensor DEF='Clock' loop='true' cycleInterval=')") + std::to_string(cycle) + R"('/>
+      <SplinePositionInterpolator DEF='Path' key='0 1' keyValue='0 0 0 100 0 0'
+        keyVelocity='100 0 0 100 0 0'/>
+      <SplinePositionInterpolator2D DEF='Path2D' key='0 1' keyValue='0 0 100 0'
+        keyVelocity='100 0 100 0'/>
+      <ROUTE fromNode='Clock' fromField='fraction_changed' toNode='Path' toField='set_fraction'/>
+      <ROUTE fromNode='Clock' fromField='fraction_changed' toNode='Path2D' toField='set_fraction'/>
+    </Scene></X3D>)";
+    auto session = RuntimeSession::create(x3d::codec::parseDocument(xml));
+    REQUIRE(session->routes().routesAdded == 2);
+    auto path = session->scene().resolve("Path"), path2d = session->scene().resolve("Path2D");
+    REQUIRE(path);
+    REQUIRE(path2d);
+    session->tick(0);
+    // A one-metre displacement with matching endpoint velocities yields a
+    // uniform one metre per cycle. Check the same interval in seconds for both cycles.
+    for (const double time : {0.25, 1.0}) {
+      session->tick(time);
+      CHECK(std::any_cast<SFVec3f>(findField(*path, "value_changed")->get(*path)).x ==
+            doctest::Approx(time / cycle));
+      CHECK(std::any_cast<SFVec2f>(findField(*path2d, "value_changed")->get(*path2d)).x ==
+            doctest::Approx(time / cycle));
+    }
+  }
 }
 
 TEST_CASE("RuntimeSession: the implicit snapshot waits for pending host writes") {

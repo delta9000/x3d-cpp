@@ -104,11 +104,15 @@ TEST_CASE("validate checks authored interpolator cardinality in X3D 4.0") {
            Example{"ColorInterpolator", "0 0 0 1 1 1", "0 0 0"},
            Example{"CoordinateInterpolator", "0 0 0 1 0 0 2 0 0 3 0 0", "0 0 0 1 0 0 2 0 0"},
            Example{"CoordinateInterpolator2D", "0 0 1 0 2 0 3 0", "0 0 1 0 2 0"},
+           Example{"GeoPositionInterpolator", "0 0 0 1 0 0", "0 0 0"},
            Example{"NormalInterpolator", "1 0 0 0 1 0 1 0 0 0 1 0", "1 0 0 0 1 0 1 0 0"},
            Example{"OrientationInterpolator", "0 0 1 0 0 0 1 1", "0 0 1 0"},
            Example{"PositionInterpolator", "0 0 0 1 0 0", "0 0 0"},
            Example{"PositionInterpolator2D", "0 0 1 0", "0 0"},
            Example{"ScalarInterpolator", "2 4", "2"},
+           Example{"SplinePositionInterpolator", "0 0 0 1 0 0", "0 0 0"},
+           Example{"SplinePositionInterpolator2D", "0 0 1 0", "0 0"},
+           Example{"SplineScalarInterpolator", "2 4", "2"},
            Example{"SquadOrientationInterpolator", "0 0 1 0 0 0 1 1", "0 0 1 0"},
        }) {
     CAPTURE(std::string_view(example.node));
@@ -152,6 +156,100 @@ TEST_CASE("validate checks authored interpolator cardinality in X3D 4.0") {
       R"(</Scene></X3D>)");
   CHECK(only(deferred, Category::Value).empty());
   CHECK(only(deferred, Category::Route).empty());
+}
+
+TEST_CASE("validate accepts spline velocity alternatives and diagnoses keyValue mismatches") {
+  struct Spline {
+    const char *node;
+    const char *values;
+    const char *tangent;
+  };
+  for (const auto &spline : {
+      Spline{"SplinePositionInterpolator", "0 0 0 1 0 0 3 0 0", "1 0 0"},
+      Spline{"SplinePositionInterpolator2D", "0 0 1 0 3 0", "1 0"},
+      Spline{"SplineScalarInterpolator", "0 1 3", "1"},
+  }) {
+    CAPTURE(spline.node);
+    const auto mesh = [&](const std::string &attributes) {
+      const auto xml = std::string("<X3D version='4.0' profile='Full'><Scene><") +
+          spline.node + " key='0 0.5 1' " + attributes + "/></Scene></X3D>";
+      return parse(xml.c_str());
+    };
+    std::string velocities;
+    for (const auto count : {0, 1, 2, 3, 4}) {
+      CAPTURE(count);
+      const auto attributes = std::string("keyValue='") + spline.values + "' keyVelocity='" +
+          velocities + "'";
+      CHECK(sdk::validate(mesh(attributes)).valid());
+      const auto invalid = mesh(std::string("keyValue='") + spline.tangent + "' keyVelocity='" +
+          velocities + "'");
+      for (const auto &encoded : {sdk::XmlWriter().writeDocument(invalid),
+                                  sdk::VrmlWriter().writeDocument(invalid),
+                                  sdk::JsonWriter().writeDocument(invalid)}) {
+        const auto issues = only(sdk::parseDocument(encoded), Category::Value);
+        REQUIRE(issues.size() == 1);
+        CHECK(issues.front().message == std::string(spline.node) +
+              ".keyValue requires exactly one value per key");
+      }
+      velocities += std::string(spline.tangent) + " ";
+    }
+  }
+  const auto routed = parse(R"(<X3D version='4.0' profile='Full'><Scene>
+    <ScalarInterpolator DEF='Source' key='0 0.5 1' keyValue='1 2 3'/>
+    <SplineScalarInterpolator DEF='Sink' key='0 0.5 1' keyValue=''/>
+    <ROUTE fromNode='Source' fromField='keyValue_changed' toNode='Sink' toField='set_keyValue'/>
+  </Scene></X3D>)");
+  CHECK(sdk::validate(routed).valid());
+}
+
+TEST_CASE("Full validates the authored 1000-pair interpolation limit and node overrides") {
+  std::string keys;
+  for (int i = 0; i < 1000; ++i) keys += std::to_string(i) + " ";
+  const auto node = [](std::string_view type, std::string_view keys) {
+    return "<" + std::string(type) + " key='" + std::string(keys) + "'/>";
+  };
+  const auto doc = [](const std::string &body) {
+    return parse(("<X3D version='4.0' profile='Full'><Scene>" + body + "</Scene></X3D>").c_str());
+  };
+  for (const std::string_view type : {"ColorInterpolator", "CoordinateInterpolator",
+      "CoordinateInterpolator2D", "GeoPositionInterpolator", "NormalInterpolator",
+      "OrientationInterpolator", "PositionInterpolator", "PositionInterpolator2D",
+      "ScalarInterpolator"}) {
+    CAPTURE(type);
+    CHECK(only(doc(node(type, keys)), Category::Range).empty());
+    const auto overflow = doc(node(type, keys + "1000"));
+    const auto issues = only(overflow, Category::Range);
+    REQUIRE(issues.size() == 1);
+    CHECK(issues.front().message == std::string(type) + ".key allows at most 1,000 key-value pairs in Full");
+    sdk::ValidateOptions options;
+    options.profile = false;
+    CHECK(sdk::validate(overflow, options).valid());
+  }
+  for (const std::string_view type : {"SplinePositionInterpolator", "SplinePositionInterpolator2D",
+      "SplineScalarInterpolator", "SquadOrientationInterpolator", "EaseInEaseOut"})
+    CHECK(only(doc(node(type, keys + "1000")), Category::Range).empty());
+
+  for (const std::string_view type : {"NurbsOrientationInterpolator", "NurbsPositionInterpolator",
+                                     "NurbsSurfaceInterpolator"}) {
+    const auto scene = doc("<" + std::string(type) + " DEF='Nurbs'/>");
+    const auto interpolator = scene.scene.resolve("Nurbs");
+    REQUIRE(interpolator);
+    CHECK(std::ranges::none_of(interpolator->fields(), [](const auto &field) {
+      return field.x3dName == "key" || field.x3dName == "keyValue";
+    }));
+  }
+
+  const auto declaration = "<ProtoDeclare name='Motion'><ProtoBody>" +
+      node("ScalarInterpolator", keys + "1000") + "</ProtoBody></ProtoDeclare>";
+  REQUIRE(only(doc(declaration), Category::Range).size() == 1);
+  const auto inlineDoc = sdk::parseDocument(
+      R"(<X3D version='4.0' profile='Full'><Scene><Inline url='"cap.x3d"'/></Scene></X3D>)",
+      sdk::Encoding::XML, "", {}, [&](const auto &, const auto &) {
+        auto child = doc(declaration);
+        return std::make_shared<sdk::Scene>(std::move(child.scene));
+      });
+  REQUIRE(inlineDoc.scene.expandedInlineScenes.size() == 1);
+  CHECK(only(inlineDoc, Category::Range).size() == 1);
 }
 
 TEST_CASE("validate checks authored NormalInterpolator vectors have unit length") {

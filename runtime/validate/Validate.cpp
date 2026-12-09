@@ -28,6 +28,7 @@
 #include "x3d/nodes/FontStyle.hpp"
 #include "x3d/nodes/GeoCoordinate.hpp"
 #include "x3d/nodes/GeoElevationGrid.hpp"
+#include "x3d/nodes/GeoPositionInterpolator.hpp"
 #include "x3d/nodes/HAnimHumanoid.hpp"
 #include "x3d/nodes/HAnimJoint.hpp"
 #include "x3d/nodes/HAnimSegment.hpp"
@@ -52,6 +53,9 @@
 #include "x3d/nodes/SliderJoint.hpp"
 #include "x3d/nodes/Sound.hpp"
 #include "x3d/nodes/SpatialSound.hpp"
+#include "x3d/nodes/SplinePositionInterpolator.hpp"
+#include "x3d/nodes/SplinePositionInterpolator2D.hpp"
+#include "x3d/nodes/SplineScalarInterpolator.hpp"
 #include "x3d/nodes/SquadOrientationInterpolator.hpp"
 #include "x3d/nodes/StaticGroup.hpp"
 #include "x3d/nodes/TexCoordDamper2D.hpp"
@@ -244,8 +248,6 @@ void duplicateMeta(const X3DDocument &doc, Diagnostics &out) {
 
 // --- unused PROTO declarations -----------------------------------------------
 
-// §19.3.1 and §19.4: single-value nodes store one value per key. Coordinate
-// and normal nodes store rows of equal, positive width.
 bool hasNonUnitNormal(std::span<const core::SFVec3f> normals) {
   // Allow decimal rounding in authored unit vectors.
   constexpr double tolerance = 1e-5;
@@ -255,6 +257,8 @@ bool hasNonUnitNormal(std::span<const core::SFVec3f> normals) {
   });
 }
 
+// §19.3.1 and §19.4: single-value nodes store one value per key. Coordinate
+// and normal nodes store rows of equal, positive width.
 void interpolatorValues(const std::shared_ptr<X3DNode> &node, const AuthoredScalarFields &authored,
                         const auto &hasInput, Diagnostics &out) {
   if (!dynamic_cast<const nodes::X3DInterpolatorNode *>(node.get())) return;
@@ -278,16 +282,37 @@ void interpolatorValues(const std::shared_ptr<X3DNode> &node, const AuthoredScal
   check(dynamic_cast<const nodes::ColorInterpolator *>(node.get()));
   check(dynamic_cast<const nodes::CoordinateInterpolator *>(node.get()), true);
   check(dynamic_cast<const nodes::CoordinateInterpolator2D *>(node.get()), true);
+  check(dynamic_cast<const nodes::GeoPositionInterpolator *>(node.get()));
   check(dynamic_cast<const nodes::OrientationInterpolator *>(node.get()));
   check(dynamic_cast<const nodes::PositionInterpolator *>(node.get()));
   check(dynamic_cast<const nodes::PositionInterpolator2D *>(node.get()));
   check(dynamic_cast<const nodes::ScalarInterpolator *>(node.get()));
+  // §19.2.4 explicitly defines omitted, endpoint-only and unused velocities.
+  // Apply the node clauses' cardinality requirement to the keys and values.
+  check(dynamic_cast<const nodes::SplinePositionInterpolator *>(node.get()));
+  check(dynamic_cast<const nodes::SplinePositionInterpolator2D *>(node.get()));
+  check(dynamic_cast<const nodes::SplineScalarInterpolator *>(node.get()));
   check(dynamic_cast<const nodes::SquadOrientationInterpolator *>(node.get()));
   if (const auto *normals = dynamic_cast<const nodes::NormalInterpolator *>(node.get())) {
     check(normals, true);
     if (hasNonUnitNormal(normals->getKeyValue()))
       add(out, Category::Value, Severity::Error, "NormalInterpolator.keyValue requires unit-length normals");
   }
+}
+
+// Annex F.3 refers these nodes to the general key-pair limit in F.4.
+// GeoPositionInterpolator has its own entry with the same limit. The spline
+// and Squad entries explicitly have no file restrictions.
+void fullInterpolatorKeyLimit(const X3DNode &node, Diagnostics &out) {
+  const auto *interpolator = dynamic_cast<const nodes::X3DInterpolatorNode *>(&node);
+  if (!interpolator || interpolator->getKey().size() <= 1000) return;
+  constexpr std::array<std::string_view, 9> limited{
+      "ColorInterpolator", "CoordinateInterpolator", "CoordinateInterpolator2D",
+      "GeoPositionInterpolator", "NormalInterpolator", "OrientationInterpolator",
+      "PositionInterpolator", "PositionInterpolator2D", "ScalarInterpolator"};
+  const auto type = node.nodeTypeName();
+  if (std::ranges::find(limited, type) != limited.end())
+    add(out, Category::Range, Severity::Error, type + ".key allows at most 1,000 key-value pairs in Full");
 }
 
 struct ProtoUse {
@@ -298,7 +323,8 @@ struct ProtoUse {
 // Authored instances, including templates in locally authored PROTO bodies. An
 // EXTERNPROTO instance can also carry its resolved implementation; its extern
 // declaration is the one this document uses.
-ProtoUse inspectProtoDeclarations(const Scene &scene, Diagnostics &out) {
+ProtoUse inspectProtoDeclarations(const Scene &scene, Diagnostics *statements,
+                                  Diagnostics *fullLimits) {
   ProtoUse used;
   const bool x3d40 = scene.sourceVersion == core::X3DVersion{4, 0};
   std::vector<const ProtoDeclaration *> pending;
@@ -316,7 +342,8 @@ ProtoUse inspectProtoDeclarations(const Scene &scene, Diagnostics &out) {
   const auto visitNode = [&](auto &&self, const std::shared_ptr<X3DNode> &node,
                              const ProtoDeclaration *declaration) -> void {
     if (!node || !visitedNodes.insert(node.get()).second) return;
-    if (x3d40 && declaration) {
+    if (fullLimits) fullInterpolatorKeyLimit(*node, *fullLimits);
+    if (statements && x3d40 && declaration) {
       const auto hasInput = [&](std::string_view field) {
         const std::string setter = "set_" + std::string(field);
         return std::ranges::any_of(declaration->body.isConnections, [&](const auto &connection) {
@@ -325,7 +352,7 @@ ProtoUse inspectProtoDeclarations(const Scene &scene, Diagnostics &out) {
           return route.toNode == node->getDEF() && (route.toField == field || route.toField == setter);
         }));
       };
-      interpolatorValues(node, declaration->authoredScalarFields, hasInput, out);
+      interpolatorValues(node, declaration->authoredScalarFields, hasInput, *statements);
     }
     if (auto wrapper = std::dynamic_pointer_cast<ProtoInstanceTemplate>(node)) {
       recordInstance(wrapper->instance);
@@ -347,12 +374,14 @@ ProtoUse inspectProtoDeclarations(const Scene &scene, Diagnostics &out) {
     if (!visited.insert(declaration).second) continue;
     std::unordered_set<std::string_view> fieldNames;
     for (const auto &field : declaration->interface) {
-      if (!fieldNames.insert(field.name).second)
-        add(out, Category::Proto, Severity::Error,
-            "ProtoDeclare '" + declaration->name + "' repeats interface field '" + field.name + "'");
-      else if (field.name == "metadata")
-        add(out, Category::Proto, Severity::Error,
-            "ProtoDeclare '" + declaration->name + "' may not redeclare inherited metadata");
+      if (statements) {
+        if (!fieldNames.insert(field.name).second)
+          add(*statements, Category::Proto, Severity::Error,
+              "ProtoDeclare '" + declaration->name + "' repeats interface field '" + field.name + "'");
+        else if (field.name == "metadata")
+          add(*statements, Category::Proto, Severity::Error,
+              "ProtoDeclare '" + declaration->name + "' may not redeclare inherited metadata");
+      }
       for (const auto &node : field.nodeDefault) visitNode(visitNode, node, declaration);
     }
     for (const auto &node : declaration->body.nodes) visitNode(visitNode, node, declaration);
@@ -373,13 +402,13 @@ ProtoUse inspectProtoDeclarations(const Scene &scene, Diagnostics &out) {
   return used;
 }
 
-void unusedProtos(const X3DDocument &doc, Diagnostics &out) {
-  const auto used = inspectProtoDeclarations(doc.scene, out);
-  for (const auto &pd : doc.scene.protoDeclarations)
+void unusedProtos(const Scene &scene, bool fullLimits, Diagnostics &out) {
+  const auto used = inspectProtoDeclarations(scene, &out, fullLimits ? &out : nullptr);
+  for (const auto &pd : scene.protoDeclarations)
     if (pd && !used.local.contains(pd.get()))
       add(out, Category::UnusedProto, Severity::Warning,
           "ProtoDeclare '" + pd->name + "' has no corresponding ProtoInstance in the scene");
-  for (const auto &epd : doc.scene.externProtoDeclarations)
+  for (const auto &epd : scene.externProtoDeclarations)
     if (epd && !used.external.contains(epd.get()))
       add(out, Category::UnusedProto, Severity::Warning,
           "ExternProtoDeclare '" + epd->name + "' has no corresponding ProtoInstance in the scene");
@@ -517,7 +546,7 @@ bool hasInterpolatorArrayInput(const Scene &scene, const X3DNode *node, std::str
 
 // A loaded Inline has its own scene roots, which are also exposed
 // through a synthetic Group in the caller. Check those roots in their scope.
-void sceneStructure(const Scene &rootScene, Diagnostics &out) {
+void sceneStructure(const Scene &rootScene, bool checkProfile, Diagnostics &out) {
   std::vector<const Scene *> scopes{&rootScene};
   std::unordered_set<const Scene *> checked;
   for (std::size_t i = 0; i < scopes.size(); ++i) {
@@ -543,6 +572,11 @@ void sceneStructure(const Scene &rootScene, Diagnostics &out) {
       if (primary && peer) prototypePeers.emplace(primary.get(), peer);
     }
     const bool x3d40 = scene.sourceVersion == core::X3DVersion{4, 0};
+    const bool fullLimits = checkProfile && x3d40 && scene.sourceProfile == Profile::Full;
+    if (&scene == &rootScene)
+      unusedProtos(scene, fullLimits, out);
+    else if (fullLimits)
+      inspectProtoDeclarations(scene, nullptr, &out);
     if (x3d40) {
       for (const auto &entry : scene.exports)
         if (scene_names::isImportAlias(scene, entry.localDEF))
@@ -568,6 +602,7 @@ void sceneStructure(const Scene &rootScene, Diagnostics &out) {
           metadata && metadata->getName().empty())
         add(out, Category::Value, Severity::Error, node->nodeTypeName() + ".name must be nonempty");
       if (x3d40) {
+        if (fullLimits) fullInterpolatorKeyLimit(*node, out);
         interpolatorValues(ownedNode, scene.authoredScalarFields, [&](std::string_view field) {
           return hasInterpolatorArrayInput(scene, ownedNode.get(), field);
         }, out);
@@ -1349,9 +1384,8 @@ ValidationReport validate(const X3DDocument &doc, const ValidateOptions &options
   profileDeclaration(doc, out);
   componentDeclarations(doc, out);
   duplicateMeta(doc, out);
-  unusedProtos(doc, out);
   indexedGeometry(doc, out);
-  sceneStructure(doc.scene, out);
+  sceneStructure(doc.scene, options.profile, out);
   if (options.routes) routes(doc, out);
   if (options.hanim) humanoids(doc, out);
   if (options.profile) profileExceedances(doc, out);
