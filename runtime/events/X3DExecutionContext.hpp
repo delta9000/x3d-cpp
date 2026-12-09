@@ -813,6 +813,11 @@ public:
   std::shared_ptr<const extract::MeshData> particlePickMesh(const X3DNode *system) const {
     return pick_.particleMesh(system);
   }
+  /// Configure Text bounds before building the scene graph.
+  void setTextBoundsMetrics(extract::FontMetrics metrics, extract::FontShaper shaper = {}) {
+    bounds_.setFontMetrics(std::move(metrics), std::move(shaper));
+  }
+
   /// §40: the source of ParticleSystem bounds (installParticleSystems).
   void setParticleBoundsSource(BoundsSystem::ParticleSource source) {
     bounds_.setParticleSource(std::move(source));

@@ -26,7 +26,9 @@
 
 #include <cstdint>
 #include <functional>
+#include <optional>
 #include <string>
+#include <string_view>
 #include <vector>
 
 namespace x3d::runtime::extract {
@@ -118,6 +120,35 @@ struct GlyphResult {
 //   4. Metrics-only backends leave hasAtlasUv false. Atlas backends also
 //      supply the atlas ID and normalized UVs for each textured glyph.
 using FontMetrics = std::function<GlyphResult(const FontKey&)>;
+
+/// A line of validated UTF-8, its resolved face, and the authored writing
+/// directions. The views belong to the caller and are valid only during shaping.
+struct TextShapingRequest {
+  std::string_view text, family, style, language;
+  bool horizontal, leftToRight, topToBottom;
+};
+
+/// Glyph origin relative to the line start, in em units on the text's X/Y axes.
+/// A Ready glyph with hasGlyphBox supplies unmirrored bearings and dimensions.
+/// Its UVs, when present, are relative to the supplied atlas. Whitespace can
+/// contribute to the line advance without supplying a glyph box.
+struct ShapedGlyph {
+  float xEm = 0, yEm = 0;
+  GlyphResult glyph;
+};
+
+struct ShapedTextLine {
+  float advanceEm = 0; // Nonnegative distance along the authored major axis.
+  float ascentEm = kMonospaceAscentEm;
+  float descentEm = kMonospaceDescentEm;
+  std::vector<ShapedGlyph> glyphs;
+  bool pending = false; // Shaping or atlas work is still in progress.
+};
+
+/// Return a positioned line in its authored direction. nullopt requests
+/// per-scalar fallback for this line. As for FontMetrics, results are stable
+/// until the host reports pending work complete or invalidates its fonts.
+using FontShaper = std::function<std::optional<ShapedTextLine>(const TextShapingRequest &)>;
 
 inline constexpr std::uint32_t kFontFamilyProbe = U'A';
 

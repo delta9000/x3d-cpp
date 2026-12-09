@@ -268,6 +268,27 @@ inline extract::TextParams readTextParams(const X3DNode &textNode) {
   return t;
 }
 
+inline extract::ShapedTextLines shapeTextLines(const extract::TextParams &text,
+                                                const extract::FontStyleParams &style,
+                                                const std::string &family, const std::string &face,
+                                                const extract::FontShaper &shaper) {
+  extract::ShapedTextLines lines;
+  if (!shaper) return lines;
+  lines.reserve(text.strings.size());
+  for (const auto &line : text.strings) {
+    const bool valid = x3d::codec::utf8::firstInvalid(line) == std::string::npos;
+    const auto clean = valid ? std::string{} : x3d::codec::utf8::sanitize(line);
+    auto shaped = shaper({valid ? line : clean, family, face, style.language,
+                          style.horizontal, style.leftToRight, style.topToBottom});
+    if (shaped && (!std::isfinite(shaped->advanceEm) || shaped->advanceEm < 0 ||
+                   !std::isfinite(shaped->ascentEm) || shaped->ascentEm < 0 ||
+                   !std::isfinite(shaped->descentEm) || shaped->descentEm > 0))
+      shaped.reset();
+    lines.push_back(std::move(shaped));
+  }
+  return lines;
+}
+
 // Sum the Ready glyph advances and use the first Ready glyph's font extents.
 // An empty line or a line with no Ready glyphs reads the resolved family's
 // usual probe once per layout; if unavailable, use the monospace defaults.
@@ -304,7 +325,8 @@ inline extract::FontMetricsCallback makeLayoutMetricsAdapter(
 /// FontMetrics `fm` is supplied; otherwise it uses the heuristic.
 inline Aabb localGeometryBoundsImpl(const X3DNode *geom,
                                     const geo::GeoProjection &projection,
-                                    const extract::FontMetrics *fm) {
+                                    const extract::FontMetrics *fm,
+                                    const extract::FontShaper &shaper = {}) {
   using geombounds::geom2DArcSweep;
   using geombounds::geom2DExpandArc;
   using geombounds::getControlCurvePoints;
@@ -545,23 +567,30 @@ inline Aabb localGeometryBoundsImpl(const X3DNode *geom,
     // Use the same FontStyleParams, TextParams, and per-line metrics as the
     // renderer's layout. The extent covers advance cells; explicit glyph boxes
     // may overhang their cells. With no metrics, use the heuristic below.
-    if (fm && *fm) {
+    if ((fm && *fm) || shaper) {
+      const auto stub = fm && *fm ? extract::FontMetrics{} : extract::makeMonospaceStub();
+      const auto &metrics = fm && *fm ? *fm : stub;
       std::string family, style;
       std::vector<std::string> families;
       const extract::FontStyleParams fsp =
           readFontStyleParams(*geom, family, style, &families);
-      family = extract::resolveFontFamily(families, style, *fm, extract::kFontFamilyProbe,
+      family = extract::resolveFontFamily(families, style, metrics, extract::kFontFamilyProbe,
                                           fsp.language); // §15.4.1
       const extract::TextParams tp = readTextParams(*geom);
-      const extract::FontMetricsCallback lineMetrics =
-          makeLayoutMetricsAdapter(*fm, family, style, fsp.language);
-      const extract::TextLayoutResult layout =
-          extract::computeTextLayout(fsp, tp, lineMetrics);
-      const extract::TextExtent2D ext = extract::textLayoutExtent(fsp, layout);
-      if (!ext.empty) {
+      const auto shaped = geombounds::shapeTextLines(tp, fsp, family, style, shaper);
+      auto layout = extract::layoutTextLines(fsp, tp,
+          makeLayoutMetricsAdapter(metrics, family, style, fsp.language), shaped);
+      if (!layout.lineBounds.empty()) {
         Aabb r;
-        r.expand({ext.minX, ext.minY, 0.0f});
-        r.expand({ext.maxX, ext.maxY, 0.0f});
+        if (shaped.empty()) {
+          const auto ext = extract::textLayoutExtent(fsp, layout);
+          r.expand({ext.minX, ext.minY, 0.0f});
+          r.expand({ext.maxX, ext.maxY, 0.0f});
+        } else {
+          extract::includeShapedInk(fsp, layout, shaped);
+          r.expand({layout.originX, layout.originY - layout.textBoundsY, 0.0f});
+          r.expand({layout.originX + layout.textBoundsX, layout.originY, 0.0f});
+        }
         return r;
       }
       // With no laid-out glyphs, fall back to the conservative estimate.
@@ -603,8 +632,9 @@ inline Aabb localGeometryBounds(const X3DNode *geom,
 /// same advance-cell extents as its rendered layout. Empty `fm` uses the heuristic.
 inline Aabb localGeometryBounds(const X3DNode *geom,
                                 const geo::GeoProjection &projection,
-                                const extract::FontMetrics &fm) {
-  return localGeometryBoundsImpl(geom, projection, &fm);
+                                const extract::FontMetrics &fm,
+                                const extract::FontShaper &shaper = {}) {
+  return localGeometryBoundsImpl(geom, projection, &fm, shaper);
 }
 
 } // namespace x3d::runtime

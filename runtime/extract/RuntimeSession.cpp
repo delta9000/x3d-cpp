@@ -94,6 +94,8 @@ RuntimeSession::RuntimeSession(X3DDocument doc, SessionOptions options)
   extract::AssetResolverWithBase scriptResolverWithBase =
       options.scripts.resolver ? nullptr : options.assetResolverWithBase;
   const std::string scriptBase = options.baseUrl;
+  if (options.meshOptions.fontShaper)
+    ctx_.setTextBoundsMetrics(options.meshOptions.fontMetrics, options.meshOptions.fontShaper);
   budget_.check("RuntimeSession::create");
   ctx_.buildSceneGraph(doc_.scene, options.scripts.worldUrl);
   budget_.check("RuntimeSession::create");
@@ -113,7 +115,7 @@ RuntimeSession::RuntimeSession(X3DDocument doc, SessionOptions options)
                           std::move(options.assetResolverWithBase));
   if (options.standardRuntime)
     if (auto text = ctx_.findSystem<TextSystem>())
-      text->setFontMetrics(options.meshOptions.fontMetrics); // the extractor's layout
+      text->setFontMetrics(options.meshOptions.fontMetrics, options.meshOptions.fontShaper);
   if (options.standardRuntime)
     if (auto dis = ctx_.findSystem<DisSystem>()) {
       dis->setOptions(options.disOptions);

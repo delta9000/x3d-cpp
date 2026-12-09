@@ -401,6 +401,12 @@ if(TARGET x3d_stbtt AND X3D_CPP_BUILD_TESTS)
         "${CMAKE_CURRENT_SOURCE_DIR}/runtime/io/stbtt/vendor")
     target_compile_definitions(x3d_text_atlas_tests PRIVATE
         FIXTURES_DIR="${CMAKE_CURRENT_SOURCE_DIR}/third_party/fonts")
+    # Exercise the whole-line SDK callback against a real shaper when present.
+    find_package(harfbuzz CONFIG QUIET)
+    if(TARGET harfbuzz::harfbuzz)
+        target_link_libraries(x3d_text_atlas_tests PRIVATE harfbuzz::harfbuzz)
+        target_compile_definitions(x3d_text_atlas_tests PRIVATE X3D_TEST_HARFBUZZ)
+    endif()
     add_test(NAME x3d_text_atlas_tests COMMAND x3d_text_atlas_tests)
     set_tests_properties(x3d_text_atlas_tests PROPERTIES TIMEOUT 120)
 endif()

@@ -2085,7 +2085,7 @@ static MeshData buildLocalMeshUnfogged(const X3DNode *geom,
   // the SceneExtractor (it owns the non-const node); buildLocalMesh produces
   // only the geometry here. Returns isGlyphMesh=true, two-sided.
   if (t == "Text") {
-    return buildTextMesh(*geom, opt.fontMetrics);
+    return buildTextMesh(*geom, opt.fontMetrics, nullptr, nullptr, opt.fontShaper);
   }
 
   // ElevationGrid is special: it carries no coord node — positions are

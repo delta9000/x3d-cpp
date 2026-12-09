@@ -94,6 +94,9 @@ struct MeshBuildOptions {
   // resolveCandidates. See ExternalGeometryResult for the lifecycle.
   std::function<ExternalGeometryResult(const ExternalGeometryRequest &)>
       externalGeometryResolverWithContext{};
+
+  // An optional whole-line shaper for Text and ScreenFontStyle.
+  FontShaper fontShaper{};
 };
 
 namespace mesh_detail {

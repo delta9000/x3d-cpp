@@ -8178,9 +8178,12 @@
   source: 15.4.2/prose/1
   split_from: text-prose-utf8-strings
   surface: runtime
-  status: gap
-  summary: "Text layout can consume context-shaped glyphs and their advances and offsets for complete lines."
-  remaining: "FontMetrics accepts one scalar per lookup. Provide an SDK path for a font backend to shape a line and use the same resulting positions for the glyph mesh and text measurement. Verify a contextual combining sequence with a configured backend."
+  status: verified
+  summary: "The optional SDK FontShaper callback supplies positioned glyphs for complete lines. Text applies its layout fields to the run and uses the positioned ink in both its mesh and its measured bounds."
+  evidence:
+    - "native:Positioned text runs drive mesh ink, bounds and Text outputs"
+    - "native:Positioned glyph bearings follow vertical coordinates and pending atlas state"
+    - "native:HarfBuzz shapes a decomposed accent into the same Text ink as the precomposed glyph"
   sdk:
     disposition: sdk
 

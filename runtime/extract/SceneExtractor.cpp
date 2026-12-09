@@ -55,7 +55,8 @@ SceneExtractor::SceneExtractor(const X3DExecutionContext &ctx, const Scene &scen
                             ? std::make_shared<ResourceResolver>(std::move(resourceResolver))
                             : nullptr) {
   // §15.4.2 outputs come from the layout this extractor draws.
-  if (auto *text = ctx_.findSystem<TextSystem>()) text->setFontMetrics(meshOptions_.fontMetrics);
+  if (auto *text = ctx_.findSystem<TextSystem>())
+    text->setFontMetrics(meshOptions_.fontMetrics, meshOptions_.fontShaper);
 }
 
 void SceneExtractor::invalidateGlyphs(GlyphAtlasId atlas) {
@@ -2643,7 +2644,8 @@ MeshRef SceneExtractor::cachedRawMesh(const X3DNode *geom, bool *recognized,
       TextLayoutResult layout;
       text_detail::GlyphDependencies glyphs;
       // TextSystem sends the §15.4.2 layout outputs from the same layout.
-      MeshData built = buildTextMesh(*geom, meshOptions_.fontMetrics, &layout, &glyphs);
+      MeshData built = buildTextMesh(*geom, meshOptions_.fontMetrics, &layout, &glyphs,
+                                    meshOptions_.fontShaper);
       if (!glyphs.atlases.empty())
         glyphAtlasDeps_.emplace(geom, std::move(glyphs.atlases));
       if (built.atlas) {

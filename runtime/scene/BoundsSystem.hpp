@@ -30,8 +30,9 @@ class BoundsSystem {
 public:
   // Optional FontMetrics seam for the advance-cell bounds of the Text layout.
   // With the seam unset, Text uses its heuristic bounds.
-  void setFontMetrics(extract::FontMetrics fm) {
+  void setFontMetrics(extract::FontMetrics fm, extract::FontShaper shaper = {}) {
     fontMetrics_ = std::move(fm);
+    fontShaper_ = std::move(shaper);
   }
 
   /// §40: the local extent of a ParticleSystem's live particles. Its emitter,
@@ -230,7 +231,7 @@ private:
       if (dynamic_cast<const x3d::nodes::ParticleSystem *>(n)) {
         if (particleSource_) a = particleSource_(n); // the live particles only
       } else {
-        a = localGeometryBounds(n, ts.geoProjection(), fontMetrics_); // empty unless n is itself a geometry node
+        a = localGeometryBounds(n, ts.geoProjection(), fontMetrics_, fontShaper_); // empty unless n is itself a geometry node
         a.unionWith(childUnion);
       }
     }
@@ -256,6 +257,7 @@ private:
   std::unordered_set<const X3DNode *> computing_; // nodes in-progress in compute() (cycle break)
   static inline const Aabb kCycleEmpty{};         // back-edge contribution on a cycle
   extract::FontMetrics fontMetrics_{};
+  extract::FontShaper fontShaper_{};
   ParticleSource particleSource_;            // empty => heuristic Text bounds
   std::uint64_t revision_ = 0;                    // monotonic local-bound revision
 };

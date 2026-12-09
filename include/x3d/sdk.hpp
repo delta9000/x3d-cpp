@@ -291,6 +291,10 @@ using x3d::runtime::extract::reportMovieHasSound;
 // Embedder supplies glyph metrics; the SDK performs Text layout (ADR-0025).
 // The default is a monospaced stub.
 using x3d::runtime::extract::FontMetrics;
+using x3d::runtime::extract::FontShaper;
+using x3d::runtime::extract::ShapedGlyph;
+using x3d::runtime::extract::ShapedTextLine;
+using x3d::runtime::extract::TextShapingRequest;
 using x3d::runtime::extract::FontKey;
 using x3d::runtime::extract::GlyphAtlasId;
 using x3d::runtime::extract::GlyphMetrics;
