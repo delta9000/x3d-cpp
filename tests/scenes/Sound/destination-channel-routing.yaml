@@ -17,3 +17,4 @@ expect:
   - {feed: audio.leftRms, at: 0.25, equals: 0.5, why: "§16.4.7: index zero selects the first channel."}
   - {feed: audio.rms, at: 0.375, equals: 0, why: "§16.3.2: a disabled destination blocks the signal."}
   - {feed: audio.leftRms, at: 0.625, equals: 0.5, why: "§16.3.2: enabling the destination admits its input signal again."}
+  - {field: Destination.isActive, at: 0.375, equals: false, why: "§4.4.8.3 and §16.3.2: the destination sees the initial disable before it processes audio for this tick."}

@@ -247,7 +247,7 @@ public:
    * @brief Run prepareEvents for every loaded script (once per timestamp).
    * @details Runs before the cascade drain (§29.2.5). Implemented as update() so
    *          the context's per-tick System pass invokes it ahead of route
-   *          processing — register the ScriptSystem first among systems.
+   *          processing when registered with X3DExecutionContext::addScriptSystem.
    *          Before that, two URL-driven phases run once per tick: a retry of any
    *          fetch that came back Pending, then the autoRefresh
    *          interval check.

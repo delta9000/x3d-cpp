@@ -272,33 +272,25 @@ public:
     return nullptr;
   }
 
-  /**
-   * @brief Register a post-cascade hook run after the per-tick cascade drains.
-   * @details ISO 19775-1 §29.2.4 requires a Script's eventsProcessed() to run
-   *          after the batch of received events has drained — i.e. after the
-   *          cascade, not in the pre-cascade System pass. The ScriptSystem
-   *          installs its eventsProcessed phase here; it is invoked each tick
-   *          after `cascade_.process()` and may post + drain further events.
-   *          Hooks run in registration order. (Generic so the context need not
-   *          depend on ScriptSystem's type.)
-   */
-  void addPostCascadeHook(std::function<void(X3DExecutionContext &)> hook) {
-    postCascade_.push_back(std::move(hook));
+  /// X3D §4.4.8.3 orders the simulation phases after sensor and ROUTE
+  /// processing, regardless of a host's system registration order.
+  enum class PostCascadePhase { Particles, Physics, Completion };
+
+  /// Register work after the sensor cascade settles. Hooks run in registration
+  /// order within their phase. Completion includes Script eventsProcessed().
+  void addPostCascadeHook(std::function<void(X3DExecutionContext &)> hook,
+                          PostCascadePhase phase = PostCascadePhase::Completion) {
+    postCascade_[static_cast<std::size_t>(phase)].push_back(std::move(hook));
   }
 
-  /**
-   * @brief Convenience: register a ScriptSystem as the first System (so its
-   *        prepareEvents/update runs before other sensors and the cascade) and
-   *        wire its post-cascade eventsProcessed phase.
-   * @details `sys` must expose `update(now, ctx)` (prepareEvents phase) and
-   *          `runEventsProcessed(ctx)` (post-cascade phase), and `shutdown()`
-   *          (ISO/IEC 19775-1 §29.2.3). Templated so this
-   *          header stays free of a ScriptSystem include (avoids the cycle:
-   *          ScriptSystem includes this header).
-   */
+  /// Register Script lifecycle, prepareEvents before the initial ROUTEs, and
+  /// eventsProcessed after the cascade. The template avoids a ScriptSystem
+  /// include cycle.
   template <class ScriptSystemT>
   void addScriptSystem(std::shared_ptr<ScriptSystemT> sys) {
-    systems_.insert(systems_.begin(), sys);  // first: prepareEvents before routes
+    systems_.insert(systems_.begin(), sys);
+    beforeInitialCascade_.insert(beforeInitialCascade_.begin(),
+        [sys](X3DExecutionContext &ctx) { sys->update(ctx.now(), ctx); });
     scriptShutdown_.push_back([sys] { sys->shutdown(); });
     addPostCascadeHook(
         [sys](X3DExecutionContext &ctx) { sys->runEventsProcessed(ctx); });
@@ -1085,7 +1077,8 @@ private:
   std::unordered_set<const X3DNode *> pendingDetach_;
   std::vector<std::any> retainedNodeValues_;
   std::uint64_t sceneTopologyRevision_ = 0;
-  std::vector<std::function<void(X3DExecutionContext &)>> postCascade_;
+  std::vector<std::function<void(X3DExecutionContext &)>> beforeInitialCascade_;
+  std::array<std::vector<std::function<void(X3DExecutionContext &)>>, 3> postCascade_;
   DirtyTracker dirty_;
   DirtyTracker pendingDirty_;
   bool sceneGraphBuilt_ = false;

@@ -89,19 +89,29 @@ TEST_CASE("load false defers load") {
 TEST_CASE("prepare events phasing") {
   X3DExecutionContext ctx;
   Script script = makeScript();
+  Transform source;
 
   auto engine = std::make_shared<MockScriptEngine>();
   auto sys = std::make_shared<ScriptSystem>(engine, "b", "v");
   ctx.addScriptSystem(sys);   // makes tick() drive prepare/eventsProcessed
+  ctx.authorFields().addAuthorField(script,
+      AuthorFieldDecl{"changed", X3DFieldType::SFVec3f, AccessType::InputOnly, {}});
   sys->attach(&script, ctx);
+  ctx.addRoute({&source, "translation"}, {&script, "changed"});
 
-  ctx.tick(1.0);
+  ctx.tick(1.0, std::vector<X3DExecutionContext::RetainedInput>{
+      {{&source, "translation"}, SFVec3f{1, 2, 3}}});
   ctx.tick(2.0);
   CHECK_MESSAGE((engine->count("prepareEvents") == 2), "prepareEvents called once per tick");
   // prepareEvents carries the tick timestamp.
   int pi = indexOf(*engine, "prepareEvents");
   CHECK_MESSAGE((pi >= 0 && engine->calls[pi].timestamp == 1.0),
                 "prepareEvents carries the timestamp");
+  const int input = indexOf(*engine, "invoke");
+  REQUIRE(pi >= 0);
+  REQUIRE(input > pi);
+  CHECK(engine->calls[input].eventName == "changed");
+  CHECK(engine->calls[input].timestamp == 1.0);
 }
 
 // inputOnly -> invoke; outputOnly write -> cascade at trigger timestamp

@@ -102,7 +102,7 @@ public:
       ctx.addPostCascadeHook(ctx.guardCallback(*this, [this](X3DExecutionContext &c) {
         step(c.now(), c);
         c.process();
-      }));
+      }), X3DExecutionContext::PostCascadePhase::Physics);
     }
     if (auto *sensor = dynamic_cast<xn::CollisionSensor *>(node)) {
       reporter_.addSensor(sensor);
