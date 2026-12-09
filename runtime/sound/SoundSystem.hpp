@@ -581,12 +581,12 @@ private:
 
   void wireSplitterOutputs(x3d::nodes::ChannelSplitter &splitter, NodeHandle handle) {
     const auto &outputs = splitter.getOutputs();
-    const auto count = std::min<std::size_t>(kMaxAudioChannels, outputs.size());
-    for (std::size_t i = 0; i < count; ++i) {
+    for (std::size_t i = 0; i < outputs.size(); ++i) {
       const NodeHandle receiver = buildChild(outputs[i].get(), kInvalidNodeHandle);
       if (receiver == kInvalidNodeHandle) continue;
       NodeParams p;
-      p.channelSelection = static_cast<int>(i);
+      // An output beyond the bus is silent while enabled but still bypasses.
+      p.channelSelection = i < kMaxAudioChannels ? static_cast<int>(i) : -1;
       p.enabled = splitter.getEnabled();
       const NodeHandle tap = backend_->createNode(NodeKind::ChannelSelector, p);
       if (tap == kInvalidNodeHandle) continue;

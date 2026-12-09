@@ -128,6 +128,36 @@ TEST_CASE("an impulse comes out delayTime later") {
                delaySamples, peakIndex(out));
 }
 
+TEST_CASE("Changing Delay time reads existing history at either sample rate") {
+  for (const int sampleRate : {32000, 48000}) {
+    CAPTURE(sampleRate);
+    BuiltinDspBackend dsp;
+    NodeParams input;
+    input.sampleRate = static_cast<float>(sampleRate);
+    input.samples.assign(1024, 0.0f);
+    input.samples.front() = 1.0f;
+    const auto source = dsp.createNode(NodeKind::Buffer, input);
+    dsp.setParam(source, Param::PlaybackState, 1.0f);
+
+    NodeParams delayParams;
+    delayParams.delayTime = 1.0f / 32.0f;
+    delayParams.maxDelayTime = 1.0f / 16.0f;
+    const auto delay = dsp.createNode(NodeKind::Delay, delayParams);
+    dsp.connect(delay, source);
+    const int warmup = 128;
+    std::vector<float> out;
+    dsp.render(delay, warmup, input.sampleRate, out);
+    CHECK(out == std::vector<float>(warmup, 0.0f));
+
+    dsp.setParam(delay, Param::DelayTime, 1.0f / 64.0f);
+    const int peak = sampleRate / 64 - warmup;
+    dsp.render(delay, peak + 2, input.sampleRate, out);
+    auto expected = std::vector<float>(peak + 2, 0.0f);
+    expected[peak] = 1.0f;
+    CHECK(out == expected);
+  }
+}
+
 TEST_CASE("delayTime clamps to maxDelayTime") {
   // (c) clamp: delayTime > maxDelayTime clamps to maxDelayTime.
   const int frames = 128;

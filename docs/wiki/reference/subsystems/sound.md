@@ -129,7 +129,7 @@ are Web Audio methods, not X3D fields, so the host reads them through
 | Node | Built-in behavior |
 |---|---|
 | `ChannelMerger` | Mixes each of the first 32 `children` to mono, applies `gain`, and places it in the corresponding channel. Empty child slots contribute silence. Disabled, it mixes its inputs as any node does, without `gain`. |
-| `ChannelSplitter` | Exposes the mixed channels separately. Each of the first 32 `outputs` receives the mono channel at its index. Wire those receiving nodes downstream to hear their output. A direct child connection can carry the mixed block to a `ChannelSelector`. Disabled, every output receives the whole input. |
+| `ChannelSplitter` | Exposes the mixed channels separately. Each `outputs` entry receives the mono channel at its index. Entries beyond the available bus width receive silence while enabled. Wire those receiving nodes downstream to hear their output. A direct child connection can carry the mixed block to a `ChannelSelector`. Disabled, every output receives the whole input. |
 | `ChannelSelector` | Emits the zero-based `channelSelection` as mono after mixing the inputs. A missing channel emits silence. Disabled, it passes every channel through without `gain`. |
 
 | `channelCountMode` | Mixing width |

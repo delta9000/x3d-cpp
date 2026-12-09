@@ -19257,27 +19257,33 @@
 
 - id: sound-prose-channel-merger
   source: 16.4.6/prose/1
-  surface: host
+  surface: runtime
   status: partial
-  summary: "ChannelMerger unites its inputs under the graph channel and gain rules."
-  evidence: ["native:A shared pending media source feeds both merger slots after one decode"]
-  remaining: "Resolve the single-output-channel wording and verify channel identity across multiple multi-channel inputs and different counts."
+  summary: ChannelMerger downmixes each child to a channel in its single output stream, preserving child order and empty slots.
+  evidence: ["native:ChannelMerger assigns input slots and preserves stereo through Gain", "native:ChannelMerger downmixes each multichannel input in its own slot", "native:A shared pending media source feeds both merger slots after one decode"]
+  remaining: Resolve the Part 1 single-channel wording against its reference to Web Audio, which defines one multichannel output stream.
+  finding: SOUND-MERGER-OUTPUT-WORDING
+  sdk:
+    disposition: sdk
 
 - id: sound-prose-channel-selector
   source: 16.4.7/prose/2
-  surface: host
-  status: partial
-  summary: "ChannelSelector chooses the channel specified by a zero-based index."
-  evidence: ["native:ChannelSelector uses the configured width and Web Audio mix rules"]
-  remaining: "Verify non-mono children, invalid indices and complete channel selection behavior."
+  surface: runtime
+  status: verified
+  summary: ChannelSelector emits the selected zero-based channel as mono after input mixing. Missing indices are silent, and disabled selectors pass the bus through.
+  evidence: ["native:ChannelSelector uses the configured width and Web Audio mix rules", "native:The backend's configured count controls clamped stereo downmix", "native:ChannelSelector accepts the last supported index and bypasses when disabled"]
+  sdk:
+    disposition: sdk
 
 - id: sound-prose-channel-splitter
   source: 16.4.8/prose/2
-  surface: host
-  status: partial
-  summary: "ChannelSplitter distributes input channels as monophonic signals to the corresponding output nodes."
-  evidence: ["native:ChannelSplitter outputs feed the corresponding receiving nodes"]
-  remaining: "Verify output ordering and channel count changes for oversized and sparse lists."
+  surface: runtime
+  status: verified
+  summary: ChannelSplitter routes each mono channel to the receiver at its output index, including sparse output lists and changes in input width. Missing channels are silent. A disabled splitter passes the bus to every declared output.
+  evidence: ["native:ChannelSplitter outputs feed the corresponding receiving nodes", "native:ChannelSplitter preserves sparse output indices across width changes", "native:Splitting and merging apply each gain once and detach removes live taps"]
+  finding: SOUND-SPLITTER-OVERSIZED-BYPASS
+  sdk:
+    disposition: sdk
 
 - id: sound-prose-convolver
   source: 16.4.9/prose/1
@@ -19289,11 +19295,12 @@
 
 - id: sound-prose-delay
   source: 16.4.10/prose/2
-  surface: host
-  status: partial
-  summary: "Delay defers audio by delayTime seconds, bounded by maxDelayTime."
-  evidence: ["native:an impulse comes out delayTime later", "native:delayTime clamps to maxDelayTime"]
-  remaining: "Verify changing delay while active and consistency across sample rates."
+  surface: runtime
+  status: verified
+  summary: Delay defers audio by delayTime seconds, bounded by maxDelayTime. Delay time changes use existing history at the render sample rate.
+  evidence: ["native:SoundSystem builds and wires a Delay node", "native:an impulse comes out delayTime later", "native:delayTime clamps to maxDelayTime", "native:Changing Delay time reads existing history at either sample rate"]
+  sdk:
+    disposition: sdk
 
 - id: sound-prose-compressor
   source: 16.4.11/prose/2
