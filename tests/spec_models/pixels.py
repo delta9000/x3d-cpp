@@ -15,6 +15,7 @@ import collections
 import random
 import re
 import subprocess
+import tempfile
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -64,6 +65,10 @@ class PixelModel:
 
     def scene(self) -> str:
         raise NotImplementedError
+
+    def files(self) -> dict[str, bytes]:
+        """Resources the renderer loads beside the generated scene."""
+        return {}
 
     def pixels(self) -> list[tuple[int, int]]:
         """The pixels this case samples."""
@@ -191,9 +196,24 @@ def build_cases(model_cls: type[PixelModel], seed: int, batch: int) -> list[Pixe
     return [model_cls(random.Random(f"{model_cls.__name__}:{seed}:{i}")) for i in range(batch)]
 
 
+def case_files(model: PixelModel) -> dict[str, bytes]:
+    files = model.files()
+    for name in files:
+        if not name or name in {".", ".."} or "/" in name or "\\" in name:
+            raise ValueError(f"{type(model).__name__}.files: {name!r} is not a plain filename")
+    return files
+
+
 def check_case(renderer: str, model: PixelModel, workdir: Path, stem: str) -> tuple[Checked, str]:
+    files = case_files(model)
     scene = model.scene()
-    return compare(model, render(renderer, scene, workdir, stem)), scene
+    if not files:
+        return compare(model, render(renderer, scene, workdir, stem)), scene
+    with tempfile.TemporaryDirectory(dir=workdir, prefix=stem + "-") as directory:
+        case_dir = Path(directory)
+        for name, data in files.items():
+            (case_dir / name).write_bytes(data)
+        return compare(model, render(renderer, scene, case_dir, stem)), scene
 
 
 @dataclass

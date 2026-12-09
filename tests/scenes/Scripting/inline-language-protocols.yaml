@@ -1,0 +1,20 @@
+title: ECMAScript URL prefixes preserve source line terminators
+component: Scripting
+spec: ["§9.2.3 Scripting language protocols", "§29.2.9 Event handling"]
+covers: [Script]
+requires: [script]
+run: {fps: 10, duration: 0.2}
+inputs:
+  - {at: 0.1, send: Modern.invoke, value: 7}
+  - {at: 0.1, send: Legacy.invoke, value: 7}
+expect:
+  - event: Modern.result
+    at: 0.1
+    count: 1
+    equals: 8
+    why: "§9.2.3 treats the text after ecmascript: as ECMAScript source and allows line terminators. The line terminator ends the comment before the assignment."
+  - event: Legacy.result
+    at: 0.1
+    count: 1
+    equals: 14
+    why: "§9.2.3 gives the deprecated javascript: prefix the same source semantics. Its own handler receives the event under §29.2.9."

@@ -8,6 +8,11 @@ versioning is [SemVer](https://semver.org) with the 0.x caveats in
 
 ### Added
 
+- Check PNG channels and opacity on ordinary textures and cube faces.
+  Check inline and external ProgramShader stages and invalid-shader fallback
+  against rendered pixels. The requirements report reads escaped section
+  signs in JSON-form scene expectations.
+
 - **NURBS geometry spec models.** Check rational curves, patch and trimmed
   surfaces, and swept and swung surfaces in extracted mesh streams.
 

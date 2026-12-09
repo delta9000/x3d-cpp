@@ -40,6 +40,8 @@ per-corner values a host receives for one geometry node.
 | `tests/spec_models/pixels.py` | Pixel models: images, the pixel comparison, shrinking |
 | `tests/spec_models/hanim.py` | Humanoid and joint transforms, segment displacements, and motion playback, clause 26 |
 | `tests/spec_models/lighting.py` | The LitFace pixel model, clause 17 |
+| `tests/spec_models/texture_formats.py` | PNG channel and opacity semantics, clauses 18 and 34 |
+| `tests/spec_models/shader_programs.py` | ProgramShader sources and fallback, clause 31 |
 | `tests/spec_models/transparency.py` | The LayeredTransparency pixel model, clauses 12 and 17 |
 
 | `tests/spec_models/pbr.py` | The PhysicallyLitFace pixel model, §12.3.4, §12.4.2, §12.4.6 and §17.2.2 |
@@ -531,6 +533,30 @@ pole, or apex open where a tessellation can change the sampled surface or
 texel. It compares the visible sides of the seam away from those transition
 pixels. `CreasePixels` exercises `IndexedFaceSet.creaseAngle` on either side of
 the angle between its two faces (§11.2.3).
+
+### PngTextureFormats
+
+One generated PNG is sampled as an ImageTexture and as a face of a
+ComposedCubeMapTexture. The model checks grayscale and RGB, with and without
+alpha channels or transparency keys, and grayscale and chromatic palettes
+with and without transparency tables. It compares the resulting colour
+over a known background. The generated images have one texel, so the
+comparisons isolate channel and opacity semantics in §18.2.2 and §34.2.3.
+JPEG, video and other image formats need separate fixtures.
+
+### ShaderProgramSources
+
+Two ProgramShader shapes combine separate vertex and fragment stages. Each
+uses a relative text file for one stage and an inline URL for the other.
+The third shape has invalid fragment source and displays its fallback
+material. The model checks pixels for stage assembly, source forms,
+custom field uniform binding, texture sampling by the shader and fallback
+(§31.4.6, §31.4.8, §31.2.2.5, §18.2.5, §31.2.3.2, §31.2.2.6).
+The GL run also submits the supplied vertex program to a shader compiler.
+
+A model that needs files provides their names and bytes through `files()`.
+Each case writes those files beside the generated scene. Reproductions
+include the resources for the scene that remains after shrinking.
 
 ## Models
 

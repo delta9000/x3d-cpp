@@ -257,7 +257,12 @@ add_test(NAME x3d_poc_spec_volume_pixels_gl
     COMMAND python3 "${CMAKE_CURRENT_SOURCE_DIR}/tests/spec_pixels_gl_test.py"
             $<TARGET_FILE:x3d_poc_renderer>
             --models VolumeOpacity,VolumeSegments,IsoContour,VolumeNormals --seeds 1)
+add_test(NAME x3d_poc_spec_image_and_shader_pixels_gl
+    COMMAND python3 "${CMAKE_CURRENT_SOURCE_DIR}/tests/spec_pixels_gl_test.py"
+            $<TARGET_FILE:x3d_poc_renderer>
+            --models PngTextureFormats,ShaderProgramSources --seeds 1 --tolerance 1.52)
 set_tests_properties(
+    x3d_poc_spec_image_and_shader_pixels_gl
     x3d_poc_spec_volume_pixels_gl
     x3d_poc_spec_curved_pixels_gl
     x3d_poc_spec_pixels_gl
