@@ -221,3 +221,69 @@ TEST_CASE("Session viewpoint bind: routed Inline unload interrupts an in-flight 
   CHECK(completed == std::vector<double>{6.25});
   CHECK(awayEntries == 0);
 }
+
+TEST_CASE("Session viewpoint bind: pop uses current jump fields and stored offsets") {
+  for (const bool departingJump : {false, true}) {
+    for (const bool resumedJump : {false, true}) {
+      for (const bool retain : {false, true}) {
+        CAPTURE(departingJump);
+        CAPTURE(resumedJump);
+        CAPTURE(retain);
+        auto s = twoViews("transitionType='\"TELEPORT\"'", departingJump ? "false" : "true");
+        auto &ctx = s->context();
+        const auto a = s->scene().resolve("A");
+        const auto b = s->scene().resolve("B");
+        REQUIRE(a);
+        REQUIRE(b);
+        using x3d::runtime::Mat4;
+        ctx.setViewpointOffset(a.get(), {Mat4::translation(SFVec3f{0, 0, -3}) *
+            Mat4::rotation(x3d::core::SFRotation{0, 1, 0, 0.35f})});
+        s->tick(0);
+        const SFVec3f front{0, 0, -1};
+        const auto storedDirection = ctx.viewMatrix().inverse().transformDirection(front);
+        bindB(*s);
+        s->tick(1);
+        REQUIRE(ctx.boundViewpoint() == b.get());
+        ctx.setViewpointOffset(b.get(), {Mat4::translation(SFVec3f{0, -2, 5}) *
+            Mat4::rotation(x3d::core::SFRotation{1, 0, 0, -0.4f})});
+        s->tick(2);
+        REQUIRE(near(ctx.cameraWorldPosition(), {8, -2, 15}));
+        const auto departingDirection = ctx.viewMatrix().inverse().transformDirection(front);
+
+        ctx.postEvent(a.get(), "jump", SFBool{resumedJump});
+        ctx.postEvent(a.get(), "retainUserOffsets", SFBool{retain});
+        ctx.postEvent(b.get(), "jump", SFBool{departingJump});
+        ctx.postEvent(b.get(), "set_bind", SFBool{false});
+        ctx.postEvent(a.get(), "jump", SFBool{!resumedJump});
+        ctx.postEvent(b.get(), "jump", SFBool{!departingJump});
+        s->tick(3);
+        CHECK(ctx.boundViewpoint() == a.get());
+        const bool restore = departingJump && resumedJump;
+        const SFVec3f expected = restore ? SFVec3f{0, 0, 7} : SFVec3f{8, -2, 15};
+        CHECK(near(ctx.cameraWorldPosition(), expected));
+        CHECK(near(ctx.viewMatrix().inverse().transformDirection(front),
+                   restore ? storedDirection : departingDirection));
+      }
+    }
+  }
+}
+
+TEST_CASE("Session viewpoint bind: removing a jump FALSE Viewpoint preserves the pose") {
+  auto s = twoViews("transitionType='\"TELEPORT\"'", "false");
+  auto &ctx = s->context();
+  const auto a = s->scene().resolve("A");
+  const auto b = s->scene().resolve("B");
+  REQUIRE(a);
+  REQUIRE(b);
+  s->tick(0);
+  bindB(*s);
+  s->tick(1);
+  REQUIRE(ctx.boundViewpoint() == b.get());
+  ctx.setViewpointOffset(b.get(), {x3d::runtime::Mat4::translation(SFVec3f{1, 2, 3})});
+  s->tick(2);
+  const auto before = ctx.cameraWorldPosition();
+  ctx.removeRootNode(s->scene(), b.get());
+  s->tick(3);
+  CHECK(ctx.boundViewpoint() == a.get());
+  CHECK(near(ctx.cameraWorldPosition(), before));
+}

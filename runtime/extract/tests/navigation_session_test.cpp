@@ -73,3 +73,84 @@ TEST_CASE("Session navigation: FLY rises along the viewpoint's +Y, not the view'
   REQUIRE(p.sent.size() == 2);
   CHECK(near(p.sent.back(), {0, 0.5f, 10}));
 }
+
+TEST_CASE("Session navigation: dedicated NavigationInfo follows a rescaled frame and pops on removal") {
+  sdk::SessionOptions options;
+  options.interaction.navigation = true;
+  auto s = sdk::RuntimeSession::create(sdk::parseDocument(R"(
+<X3D profile='Full' version='4.0'><Scene>
+  <NavigationInfo DEF='DefaultNav' type='"FLY"' speed='1' transitionType='"TELEPORT"'/>
+  <Viewpoint DEF='DefaultView' position='0 0 10'/>
+  <Transform DEF='Frame' scale='2 2 2'>
+    <Viewpoint DEF='ScaledView' position='0 0 5'>
+      <NavigationInfo DEF='ScaledNav' containerField='navigationInfo' type='"FLY"'
+                      speed='3' transitionType='"TELEPORT"'/>
+    </Viewpoint>
+  </Transform>
+</Scene></X3D>)"), options);
+  auto &ctx = s->context();
+  const auto frame = s->scene().resolve("Frame");
+  const auto scaledView = s->scene().resolve("ScaledView");
+  const auto scaledNav = s->scene().resolve("ScaledNav");
+  const auto defaultNav = s->scene().resolve("DefaultNav");
+  REQUIRE(frame);
+  REQUIRE(scaledView);
+  REQUIRE(scaledNav);
+  REQUIRE(defaultNav);
+  CHECK(ctx.boundNavigationInfo() == defaultNav.get());
+  s->tick(0);
+  ctx.postEvent(scaledView.get(), "set_bind", x3d::core::SFBool{true});
+  s->tick(1);
+  REQUIRE(ctx.boundNavigationInfo() == scaledNav.get());
+  CHECK(near(ctx.cameraWorldPosition(), {0, 0, 10}));
+  s->navigation()->setMove(1, 0, 0);
+  s->tick(1.5);
+  CHECK(near(ctx.cameraWorldPosition(), {0, 0, 7}));
+  s->navigation()->setMove(0, 0, 0);
+  ctx.postEvent(frame.get(), "scale", SFVec3f{3, 3, 3});
+  s->tick(2);
+  CHECK(ctx.boundNavigationInfo() == scaledNav.get());
+  CHECK(near(ctx.cameraWorldPosition(), {0, 0, 10.5f}));
+  s->navigation()->setMove(1, 0, 0);
+  s->tick(2.5);
+  CHECK(near(ctx.cameraWorldPosition(), {0, 0, 6}));
+  s->navigation()->setMove(0, 0, 0);
+  ctx.removeRootNode(s->scene(), frame.get());
+  s->tick(3);
+  CHECK(ctx.boundViewpoint() == s->scene().resolve("DefaultView").get());
+  CHECK(ctx.boundNavigationInfo() == defaultNav.get());
+  CHECK(near(ctx.cameraWorldPosition(), {0, 0, 10}));
+}
+
+TEST_CASE("Session navigation: switching WALK and FLY uses the rotated Viewpoint frame") {
+  sdk::SessionOptions options;
+  options.interaction.navigation = true;
+  auto s = sdk::RuntimeSession::create(sdk::parseDocument(R"(
+<X3D profile='Full' version='4.0'><Scene>
+  <NavigationInfo DEF='Nav' type='"WALK"' speed='2'/>
+  <Transform rotation='0 0 1 1.5707963'>
+    <Viewpoint position='0 3 5'/>
+    <Transform translation='0 -0.5 0'><Shape><Box size='50 1 50'/></Shape></Transform>
+  </Transform>
+</Scene></X3D>)"), options);
+  const auto nav = s->scene().resolve("Nav");
+  REQUIRE(nav);
+  auto &ctx = s->context();
+  s->tick(0);
+  for (int i = 1; i <= 20; ++i) s->tick(i * 0.05);
+  CHECK(near(ctx.cameraWorldPosition(), {-1.6f, 0, 5}));
+
+  ctx.postEvent(nav.get(), "type", x3d::core::MFString{"FLY"});
+  s->tick(1.25);
+  s->navigation()->setMove(0, 0, 1);
+  s->tick(1.75);
+  CHECK(near(ctx.cameraWorldPosition(), {-2.6f, 0, 5}));
+  s->navigation()->setMove(0, 0, 0);
+  s->tick(2);
+  CHECK(near(ctx.cameraWorldPosition(), {-2.6f, 0, 5}));
+
+  ctx.postEvent(nav.get(), "type", x3d::core::MFString{"WALK"});
+  s->tick(2.25);
+  for (int i = 1; i <= 20; ++i) s->tick(2.25 + i * 0.05);
+  CHECK(near(ctx.cameraWorldPosition(), {-1.6f, 0, 5}));
+}

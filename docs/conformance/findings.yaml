@@ -1245,6 +1245,15 @@
   status: closed
   summary: Pop (unbind/delete) does not apply the §23.3.1 r6.3 un-jump (next viewpoint keeps its stored relative transform); ViewpointBindSystem treats a pop like a fresh jump bind.
   note: "Fixed in 1d995c7 — BindTransition side-channel (None/Push/Pop) from BindingSystem to ViewpointBindSystem; Pop branch in onBind preserves the stored offset instead of resetting. 3 tests in viewpoint_bind_test.cpp."
+- id: BIND-POP-JUMP-AND-RETAIN
+  nodes: [Viewpoint, OrthoViewpoint, GeoViewpoint]
+  clause: "23.2.5, 23.3.1"
+  severity: minor
+  status: closed
+  kind: interpretation
+  fields: [Viewpoint.jump, Viewpoint.retainUserOffsets]
+  summary: "On pop the SDK preserves the current viewer pose if either Viewpoint has jump FALSE at unbind. Otherwise it resumes the next Viewpoint with its stored offset."
+  note: "The unbind procedure and the following paragraph describe the resumed and departing jump fields respectively. For a fresh jump bind the SDK follows §23.2.5 and the field definition: retainUserOffsets TRUE retains the offset and FALSE resets it. The last sentence of the §23.3.1 field description contradicts that definition. The pop tests cover both current jump values, later writes at the same timestamp, either retention value, and deletion."
 - id: BIND-UNBOUND-ORIGIN
   nodes: [Viewpoint]
   interfaces: [X3DViewpointNode]

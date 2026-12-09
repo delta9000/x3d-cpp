@@ -196,7 +196,7 @@ public:
       if (key.second != cat) continue;
       // signal Pop before unbinding (after, the top has changed).
       if (sink_ && cat == "Viewpoint" && stack.top() == node && key.first == activeLayer())
-        sink_(BindTransition::Pop);
+        sink_(viewpointPop(stack));
       stack.unbind(node, emit);
     }
   }
@@ -222,6 +222,19 @@ private:
 
   const X3DNode *layerOf(const X3DNode *n) const { return layerOf_ ? layerOf_(n) : nullptr; }
 
+  static BindTransition viewpointPop(const BindingStack &stack) {
+    // §23.3.1 uses the jump fields at the time of unbinding. Capture them
+    // before deletion or later events at the same timestamp change them.
+    const auto preservesView = [](const X3DNode *node) {
+      const auto *field = node ? findField(*node, "jump") : nullptr;
+      if (!field) return false;
+      const FieldRef<SFBool> jump(*node, *field);
+      return jump && !*jump;
+    };
+    return preservesView(stack.top()) || preservesView(stack.belowTop())
+        ? BindTransition::PopContinuous : BindTransition::Pop;
+  }
+
   void enroll(X3DNode *node) {
     auto *b = dynamic_cast<X3DBindableNode *>(node);
     if (!b) return;
@@ -244,7 +257,7 @@ private:
         if (navigation && stack.top() != node) sink_(BindTransition::Push);
         stack.bind(node, emit);
       } else {
-        if (navigation && stack.top() == node) sink_(BindTransition::Pop);
+        if (navigation && stack.top() == node) sink_(viewpointPop(stack));
         stack.unbind(node, emit);
       }
     }));

@@ -15928,10 +15928,15 @@
   source: 23.3.1/prose/12
   legacy: ["23.3.1@9bbea4f89207"]
   surface: host
-  status: partial
-  summary: "The outgoing viewpoint stores its relative viewer transform regardless of jump. Pop can restore the stored offset, while retainUserOffsets controls reuse on selection."
-  evidence: ["native:viewpoint bind: pop restores stored offset", "native:viewpoint bind: retain user offsets"]
-  remaining: "Verify push and pop with every retention and jump combination, including the contradictory retention wording."
+  status: verified
+  summary: "Viewpoints store relative viewer transforms. A pop restores the resumed offset when both jump fields are TRUE and preserves the current pose when either is FALSE. Fresh jump binds honor retainUserOffsets."
+  finding: BIND-POP-JUMP-AND-RETAIN
+  evidence:
+    - "native:Session viewpoint bind: pop uses current jump fields and stored offsets"
+    - "native:Session viewpoint bind: removing a jump FALSE Viewpoint preserves the pose"
+    - "native:viewpoint bind: pop restores stored offset"
+    - "native:viewpoint bind: retain user offsets"
+    - "native:viewpoint bind: push still resets"
 
 - id: navigation-prose-viewpoint-url
   source: 23.3.1/prose/31
@@ -16080,10 +16085,13 @@
   source: 23.4.4/prose/1
   legacy: ["23.4.4@26c2cfc12ed3", "23.4.4@f170ecc34669", "23.4.4@b6aaad8a8d27"]
   surface: host
-  status: partial
+  status: verified
   summary: "NavigationInfo binds per stack, follows the active viewpoint frame and changes when the stack changes. A viewpoint-owned NavigationInfo binds and unbinds with its viewpoint."
-  evidence: ["native:viewpoint_unbinds_its_navigation_info", "native:viewpoint bind: per viewpoint navinfo teleport"]
-  remaining: "Verify frame updates and all stack transitions including pop and removal."
+  evidence:
+    - "native:viewpoint_unbinds_its_navigation_info"
+    - "native:viewpoint_bound_and_unbound_in_one_timestamp_unbinds_its_navigation_info"
+    - "native:viewpoint bind: per viewpoint navinfo teleport"
+    - "native:Session navigation: dedicated NavigationInfo follows a rescaled frame and pops on removal"
 
 - id: navigation-prose-navigation-types
   source: 23.4.4/prose/3
@@ -16098,10 +16106,12 @@
   source: 23.4.4/prose/6
   legacy: ["23.4.4@ab67f6b88a1d", "23.4.4@41a2f9c243f5", "23.4.4@08057ac0f0c6"]
   surface: host
-  status: partial
+  status: verified
   summary: "WALK and FLY require collision checking when supported. WALK provides a terrain paradigm, and FLY can ignore terrain and gravity while keeping an up direction."
-  evidence: ["native:collision: WALK gravity, terrain following and step height", "native:collision: FLY into a wall inside a Collision group"]
-  remaining: "Verify both modes with locally rotated up and at transitions between them."
+  evidence:
+    - "native:collision: WALK gravity, terrain following and step height"
+    - "native:collision: FLY into a wall inside a Collision group"
+    - "native:Session navigation: switching WALK and FLY uses the rotated Viewpoint frame"
 
 - id: navigation-prose-lookat-and-examine
   source: 23.4.4/prose/11
