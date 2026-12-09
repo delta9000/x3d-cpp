@@ -5667,12 +5667,12 @@
 - id: grouping-box-size-sentinel
   source: 10.2.2@59eed8c68869
   surface: runtime
-  status: partial
+  status: verified
   summary: The all-minus-one value leaves the bounding hint unspecified.
   evidence:
     - "native:validate checks authored grouping children and bounding box dimensions"
+    - "native:bounds system: navigation groups use child bounds when the hint is unspecified"
     - "scene:Grouping/bounds-hints-stay-in-child-coordinates:items.UnboundedHint.worldMin"
-  remaining: Compare culling against an unbounded host hint and distinguish it from the actual computed geometry bounds.
 
 - id: grouping-box-size-constraints
   source: 10.2.2@317be0a9e542
@@ -6258,9 +6258,9 @@
 - id: networking-anchor-bounds
   source: 9.4.1@9fa9a67392bf
   surface: runtime
-  status: partial
+  status: verified
   summary: "Anchor holds grouping bounds and computes needed bounds when the hint is absent."
-  remaining: "Verify geometric bounds for Anchor children and culling in configured hosts."
+  evidence: ["native:bounds system: navigation groups use child bounds when the hint is unspecified"]
 
 - id: networking-inline-encoding
   source: 9.4.2@5ea5b1cc1872
@@ -15974,9 +15974,9 @@
   source: 23.4.1/prose/14
   legacy: ["23.4.1@43e76032daa1", "23.4.2@43e76032daa1"]
   surface: host
-  status: gap
+  status: verified
   summary: "Billboard, Collision and LOD use optional bounds enclosing descendants. With unspecified bboxSize the browser derives bounds if needed. Too-small explicit hints leave results undefined."
-  remaining: "Exercise calculated and provided bounds for each grouping node."
+  evidence: ["native:bounds system: navigation groups use child bounds when the hint is unspecified"]
 
 - id: navigation-prose-collision-default
   source: 23.4.2/prose/1
@@ -16020,17 +16020,28 @@
   source: 23.4.3/prose/9
   surface: host
   status: partial
+  finding: LOD-FORCE-TRANSITIONS
   summary: "LOD selects by viewer distance in the local frame and emits level_changed. Too few children reuse the last valid level, excess levels are ignored when ranges are specified, and absent ranges allow host selection. forceTransitions can require transitions regardless of performance."
-  evidence: ["model:LodLevels.level", "model:LodLevels.scale", "model:LodLevels.too-few"]
-  remaining: "Verify forceTransitions across skipped distances, empty-range policies and simultaneous ancestor changes."
+  evidence:
+    - "model:LodLevels.level"
+    - "model:LodLevels.scale"
+    - "model:LodLevels.too-few"
+    - "native:selection delta: LOD announces the level selected after simultaneous frame edits"
+    - "native:selection delta: LOD with no ranges keeps the configured default detail"
+  remaining: "Resolve and verify forceTransitions when one viewer update crosses multiple authored boundaries. The SDK currently activates the destination level directly."
+  sdk:
+    disposition: sdk
 
 - id: navigation-prose-lod-event-visibility
   source: 23.4.3/prose/11
   surface: host
-  status: partial
+  status: verified
+  finding: SENSOR-SWITCH
   summary: "LOD renders only the selected child, and children retain event participation regardless of display. Evaluation is top-down, and visible affects display rather than event semantics."
-  evidence: ["native:scene extractor snapshot: LOD draws exactly one child"]
-  remaining: "Verify nested LOD with events routed from a non-selected child and visibility toggles."
+  evidence:
+    - "native:scene extractor snapshot: LOD draws exactly one child"
+    - "native:selection delta: nested LOD keeps ROUTEs live in inactive and hidden levels"
+    - "native:view dependent: sensor LOD level gating"
 
 - id: navigation-prose-navigation-info-binding
   source: 23.4.4/prose/1

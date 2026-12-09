@@ -220,3 +220,57 @@ TEST_CASE("bounds system: an explicit Group bboxSize overrides its children") {
   BoundsSystem bs2; bs2.buildBounds(s2, ts2);
   CHECK((feq(bs2.localBounds(G.get()).size().x, 2))); // author bbox, not 100
 }
+
+TEST_CASE("bounds system: navigation groups use child bounds when the hint is unspecified") {
+  for (const char *name : {"Anchor", "Billboard", "Collision", "LOD"}) {
+    auto group = createX3DNode(name);
+    CAPTURE(group->nodeTypeName());
+    setF(group, "bboxSize", SFVec3f{-1, -1, -1});
+    setF(group, "bboxCenter", SFVec3f{100, 200, 300});
+    auto mkBox = [] {
+      auto shape = createX3DNode("Shape");
+      setF(shape, "geometry", createX3DNode("Box"));
+      return shape;
+    };
+    auto translated = createX3DNode("Transform");
+    setF(translated, "translation", SFVec3f{6, 0, 0});
+    addChild(translated, mkBox());
+    addChild(group, mkBox());
+    addChild(group, translated);
+    std::shared_ptr<X3DNode> proxy;
+    if (group->nodeTypeName() == "Collision") {
+      proxy = createX3DNode("Transform");
+      setF(proxy, "translation", SFVec3f{50, 0, 0});
+      addChild(proxy, mkBox());
+      setF(group, "proxy", proxy);
+    }
+    Scene scene;
+    scene.addRootNode(group);
+    TransformSystem transforms;
+    transforms.buildIndex(scene);
+    BoundsSystem bounds;
+    bounds.buildBounds(scene, transforms);
+    CHECK(bounds.localBounds(group.get()).min == SFVec3f{-1, -1, -1});
+    CHECK(bounds.localBounds(group.get()).max == SFVec3f{7, 1, 1});
+    if (proxy) {
+      CHECK(bounds.localBounds(proxy.get()).max == SFVec3f{1, 1, 1});
+      addChild(group, proxy);
+      DirtyTracker dirty;
+      dirty.markDirty(group.get(), DirtyChildren);
+      transforms.propagate(dirty);
+      bounds.propagate(dirty, transforms);
+      CHECK(bounds.localBounds(group.get()).max == SFVec3f{51, 1, 1});
+      setF(group, "children", MFNode{mkBox(), translated});
+      dirty.clear();
+      dirty.markDirty(group.get(), DirtyChildren);
+      transforms.propagate(dirty);
+      bounds.propagate(dirty, transforms);
+      CHECK(bounds.localBounds(group.get()).max == SFVec3f{7, 1, 1});
+    }
+    setF(group, "bboxSize", SFVec3f{10, 4, 6});
+    setF(group, "bboxCenter", SFVec3f{3, 0, 0});
+    bounds.buildBounds(scene, transforms);
+    CHECK(bounds.localBounds(group.get()).center() == SFVec3f{3, 0, 0});
+    CHECK(bounds.localBounds(group.get()).size() == SFVec3f{10, 4, 6});
+  }
+}
