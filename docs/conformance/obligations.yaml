@@ -14152,8 +14152,10 @@
   surface: host
   status: partial
   summary: "ContourPolyline2D, NurbsCurve, NurbsCurve2D, NurbsPatchSurface, NurbsSweptSurface, NurbsSwungSurface, NurbsTextureCoordinate, NurbsTrimmedSurface list a 1,500-control-point file limit and order 30 browser support. The trimmed surface row also calls for ten contours."
-  evidence: ["native:Full profile validates background colors and node-specific NURBS capacities"]
-  remaining: Complete the other control-point and trimmed-surface contour limits and verify order 30 for the applicable NURBS nodes. Resolve how order 30 applies to a contour polyline.
+  evidence:
+    - "native:Full profile validates background colors and node-specific NURBS capacities"
+    - "native:Full profile validates node lists including USE and prototype initialization"
+  remaining: Complete the remaining control-point file limits and verify order 30 for the applicable NURBS nodes. Resolve how order 30 applies to a contour polyline.
   sdk:
     disposition: sdk
 
@@ -14202,9 +14204,14 @@
 - id: full-prose-elevationgrid
   source: F.5/table-F.3/60
   surface: host
-  status: gap
-  summary: "ElevationGrid has the same file limit and browser capacity: 16,000 heights."
-  remaining: "Verify authored limits and the stated behavior or capacity in the configured browser."
+  status: verified
+  summary: Full-profile validation limits ElevationGrid to 16,000 authored heights and extraction consumes the last height at that capacity.
+  evidence:
+    - "native:Full profile validates numeric array file limits and height overrides"
+    - "native:Full profile extracts the last of 16000 authored grid heights"
+  finding: PROFILE-FULL-NUMERIC-NODE-FILE-LIMITS
+  sdk:
+    disposition: sdk
 
 - id: full-prose-extrusion
   source: F.5/table-F.3/63
@@ -14241,9 +14248,14 @@
 - id: full-prose-geoelevationgrid
   source: F.5/table-F.3/72
   surface: host
-  status: gap
-  summary: "GeoElevationGrid has the same file limit and browser capacity: 16,000 heights."
-  remaining: "Verify authored limits and the stated behavior or capacity in the configured browser."
+  status: verified
+  summary: Full-profile validation limits GeoElevationGrid to 16,000 authored heights and extraction uses the last height in the geographic lattice at that capacity.
+  evidence:
+    - "native:Full profile validates numeric array file limits and height overrides"
+    - "native:Full profile extracts the last of 16000 authored grid heights"
+  finding: PROFILE-FULL-NUMERIC-NODE-FILE-LIMITS
+  sdk:
+    disposition: sdk
 
 - id: full-prose-geolocation
   source: F.5/table-F.3/73
@@ -14694,9 +14706,14 @@
 - id: full-prose-all-groups
   source: F.6/table-F.4/2
   surface: host
-  status: gap
-  summary: "All groups file rule: 500 children Browser requirement: 500 children. Ignore bboxCenter and bboxSize."
-  remaining: "Verify the authored children limit and minimum host capacity, including the permitted treatment of bounding hints."
+  status: verified
+  summary: Strict Full-profile validation diagnoses a 501st authored child and the reference consumer retains 500 placements. Annex F permits the consumer to ignore authored bounding hints.
+  evidence:
+    - "native:Full profile validates node lists including USE and prototype initialization"
+    - "native:x3d_cpuraster_interchange_test"
+  finding: PROFILE-FULL-NUMERIC-NODE-FILE-LIMITS
+  sdk:
+    disposition: sdk
 
 - id: full-prose-all-interpolators
   source: F.6/table-F.4/3
@@ -14950,29 +14967,36 @@
   summary: "MFDouble has the same file limit and browser capacity: 1000 values."
   evidence:
     - "native:x3d_cpuraster_interchange_test"
-  remaining: Verify strict validation reports the first authored value above the general array limit and applies node-specific overrides.
+    - "native:Full profile validates numeric array file limits and height overrides"
+    - "native:Full profile extracts the last of 16000 authored grid heights"
+  finding: PROFILE-FULL-NUMERIC-NODE-FILE-LIMITS
+  remaining: Verify NURBS knot and weight capacities against the node-specific control-point and order requirements.
   sdk:
     disposition: sdk
 
 - id: full-prose-mffloat
   source: F.6/table-F.4/36
   surface: host
-  status: partial
+  status: verified
   summary: "MFFloat has the same file limit and browser capacity: 1,000 values."
   evidence:
     - "native:x3d_cpuraster_interchange_test"
-  remaining: Verify strict validation reports the first authored value above the general array limit and applies node-specific overrides.
+    - "native:Full profile validates numeric array file limits and height overrides"
+    - "native:Full profile extracts the last of 16000 authored grid heights"
+  finding: PROFILE-FULL-NUMERIC-NODE-FILE-LIMITS
   sdk:
     disposition: sdk
 
 - id: full-prose-mfint32
   source: F.6/table-F.4/38
   surface: host
-  status: partial
+  status: verified
   summary: "MFInt32 has the same file limit and browser capacity: 20,000 values."
   evidence:
     - "native:x3d_cpuraster_interchange_test"
-  remaining: Verify strict validation reports the first authored value above the general array limit and applies node-specific overrides.
+    - "native:Full profile validates numeric array file limits and height overrides"
+    - "native:validate enforces geometry index and primitive limits by profile"
+  finding: PROFILE-FULL-NUMERIC-NODE-FILE-LIMITS
   sdk:
     disposition: sdk
 
@@ -15029,11 +15053,12 @@
 - id: full-prose-mfnode
   source: F.6/table-F.4/43
   surface: host
-  status: partial
+  status: verified
   summary: "MFNode has the same file limit and browser capacity: 500 values."
   evidence:
     - "native:x3d_cpuraster_interchange_test"
-  remaining: Verify strict validation reports the first authored value above the general array limit and applies node-specific overrides.
+    - "native:Full profile validates node lists including USE and prototype initialization"
+  finding: PROFILE-FULL-NUMERIC-NODE-FILE-LIMITS
   sdk:
     disposition: sdk
 

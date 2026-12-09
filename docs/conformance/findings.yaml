@@ -241,7 +241,9 @@
   kind: interpretation
   summary: Table F.4 counts authored key-value pairs where the node exposes those fields and Table F.3 imposes the limit.
   note: >-
-    The node-specific Full entries exempt splines and Squad from file restrictions.
+    The node-specific Full entries exempt splines and Squad from the general
+    limit on authored pairs. Their key values and velocities retain the same
+    exemption when the field-level capacities are checked.
     The three NURBS interpolators refer to the general row, but their interfaces
     have no authored key and keyValue arrays. Their control points, knots, and
     curve or surface evaluation follow the NURBS component. GeoPositionInterpolator
@@ -6874,6 +6876,20 @@
     A fetched document that exceeds the limit is skipped before any roots
     are sent to the receiver. Java's stream service submits text through
     the same path.
+
+- id: PROFILE-FULL-NUMERIC-NODE-FILE-LIMITS
+  nodes: [Script, ElevationGrid, GeoElevationGrid, IntegerSequencer, Group, NurbsTrimmedSurface]
+  clause: "F.5 and F.6, Tables F.3 and F.4"
+  severity: minor
+  status: fixed
+  summary: Full-profile validation diagnoses oversized authored numeric and node arrays using the named field limits.
+  note: >-
+    The SDK counts authored values, including each occurrence of a USE in a
+    node list. It applies the declaration's profile to lists supplied through
+    IS. ElevationGrid and GeoElevationGrid heights use the 16,000-value cap,
+    trimmed NURBS surfaces use the ten-contour cap, and indexed geometry
+    retains its tighter node-specific index checks. NURBS knot and weight
+    capacities are tracked by the open MFDouble and NURBS capacity rows.
 
 - id: PROFILE-FULL-STRING-FILE-LIMITS
   nodes: [Script, Text, WorldInfo, MetadataString]

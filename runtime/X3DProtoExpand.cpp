@@ -893,8 +893,9 @@ static std::shared_ptr<X3DNode> expandInstanceWithPendingBody(
           setScalar(&*fi, cloned, std::any(eff.nodeValue.empty()
                                        ? std::shared_ptr<X3DNode>{}
                                        : eff.nodeValue.front()));
-        else if (fi->type == X3DFieldType::MFNode)
-          setScalar(&*fi, cloned, std::any(eff.nodeValue));
+        else if (setScalar(&*fi, cloned, std::any(eff.nodeValue)) &&
+                 decl->sourceProfile && decl->sourceVersion == core::X3DVersion{4, 0})
+          scene.protoInitialValueProfiles.try_emplace(cit->second, *decl->sourceProfile);
       }
     } catch (const ParseResourceLimitError &) {
       throw;
