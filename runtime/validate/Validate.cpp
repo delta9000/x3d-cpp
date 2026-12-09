@@ -23,12 +23,19 @@
 #include "x3d/nodes/IndexedFaceSet.hpp"
 #include "x3d/nodes/IndexedLineSet.hpp"
 #include "x3d/nodes/Layout.hpp"
+#include "x3d/nodes/LineSet.hpp"
 #include "x3d/nodes/LoadSensor.hpp"
+#include "x3d/nodes/LOD.hpp"
 #include "x3d/nodes/PixelTexture.hpp"
 #include "x3d/nodes/PixelTexture3D.hpp"
+#include "x3d/nodes/PointProperties.hpp"
 #include "x3d/nodes/SliderJoint.hpp"
+#include "x3d/nodes/Sound.hpp"
+#include "x3d/nodes/SpatialSound.hpp"
 #include "x3d/nodes/StaticGroup.hpp"
 #include "x3d/nodes/TexCoordDamper2D.hpp"
+#include "x3d/nodes/TriangleFanSet.hpp"
+#include "x3d/nodes/TriangleStripSet.hpp"
 #include "x3d/nodes/WindPhysicsModel.hpp"
 #include "x3d/nodes/X3DBackgroundNode.hpp"
 #include "x3d/nodes/X3DChildNode.hpp"
@@ -41,6 +48,7 @@
 #include <array>
 #include <bit>
 #include <cstdint>
+#include <functional>
 #include <map>
 #include <memory>
 #include <set>
@@ -434,6 +442,40 @@ void sceneStructure(const Scene &rootScene, Diagnostics &out) {
         if (const auto *joint = dynamic_cast<const nodes::SliderJoint *>(node);
             joint && joint->getAxis() == core::SFVec3f{0, 0, 0})
           add(out, Category::Value, Severity::Error, "SliderJoint.axis must be nonzero");
+        if (const auto *points = dynamic_cast<const nodes::PointProperties *>(node);
+            points && points->getPointSizeMinValue() > points->getPointSizeMaxValue())
+          add(out, Category::Range, Severity::Error,
+              "PointProperties.pointSizeMinValue must not exceed pointSizeMaxValue");
+        if (const auto *lod = dynamic_cast<const nodes::LOD *>(node); lod && !lod->getRange().empty()) {
+          const auto &ranges = lod->getRange();
+          if (std::ranges::any_of(ranges, [](float distance) { return !(distance > 0); }) ||
+              std::ranges::adjacent_find(ranges, std::greater_equal{}) != ranges.end())
+            add(out, Category::Range, Severity::Error, "LOD.range must be positive and strictly increasing");
+          if (lod->getChildren().size() != ranges.size() + 1)
+            add(out, Category::Value, Severity::Error, "LOD.children requires one more node than LOD.range values");
+        }
+        if (const auto *sound = dynamic_cast<const nodes::Sound *>(node)) {
+          if (sound->getMinFront() > sound->getMaxFront())
+            add(out, Category::Range, Severity::Error, "Sound.minFront must not exceed maxFront");
+          if (sound->getMinBack() > sound->getMaxBack())
+            add(out, Category::Range, Severity::Error, "Sound.minBack must not exceed maxBack");
+        }
+        if (const auto *sound = dynamic_cast<const nodes::SpatialSound *>(node);
+            sound && sound->getConeInnerAngle() > sound->getConeOuterAngle())
+          add(out, Category::Range, Severity::Error,
+              "SpatialSound.coneInnerAngle must not exceed coneOuterAngle");
+        const auto checkCounts = [&](const auto &counts, std::string_view field, int minimum) {
+          if (std::ranges::any_of(counts, [minimum](int count) { return count < minimum; }))
+            add(out, Category::Value, Severity::Error,
+                node->nodeTypeName() + "." + std::string(field) +
+                    " requires each count to be at least " + std::to_string(minimum));
+        };
+        if (const auto *line = dynamic_cast<const nodes::LineSet *>(node))
+          checkCounts(line->getVertexCount(), "vertexCount", 2);
+        if (const auto *fan = dynamic_cast<const nodes::TriangleFanSet *>(node))
+          checkCounts(fan->getFanCount(), "fanCount", 3);
+        if (const auto *strip = dynamic_cast<const nodes::TriangleStripSet *>(node))
+          checkCounts(strip->getStripCount(), "stripCount", 3);
         if (const auto *joint = dynamic_cast<const nodes::HAnimJoint *>(node)) {
           const auto checkTriplet = [&](std::string_view field, const auto &values) {
             if (!values.empty() && values.size() != 3)
