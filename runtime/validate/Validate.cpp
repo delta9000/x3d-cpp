@@ -32,6 +32,7 @@
 
 #include <algorithm>
 #include <any>
+#include <array>
 #include <bit>
 #include <map>
 #include <memory>
@@ -603,6 +604,64 @@ void profileDeclaration(const X3DDocument &doc, Diagnostics &out) {
     add(out, Category::ProfileToken, Severity::Error, "X3D document requires a PROFILE declaration");
 }
 
+// Tables B.3, C.3 and D.3 share the IndexedFaceSet file limits.
+void interchangeFaceLimits(const nodes::IndexedFaceSet &mesh, Diagnostics &out) {
+  const auto &indices = mesh.getCoordIndex();
+  if (indices.empty()) return;
+  constexpr std::size_t maxVertices = 10;
+  std::array<int, maxVertices> face{};
+  std::size_t size = 0;
+  std::size_t faces = 0;
+  bool tooManyVertices = false;
+  bool tooFewVertices = false;
+  bool repeatedVertex = false;
+  for (const int index : indices) {
+    if (index == -1) {
+      ++faces;
+      tooFewVertices |= size < 3;
+      size = 0;
+      continue;
+    }
+    if (size < face.size()) {
+      const auto end = face.begin() + size;
+      repeatedVertex |= std::find(face.begin(), end, index) != end;
+      face[size] = index;
+    }
+    tooManyVertices |= ++size > maxVertices;
+  }
+  if (indices.size() >= 65535)
+    add(out, Category::Range, Severity::Error,
+        "IndexedFaceSet profile limit requires fewer than 65,535 coordIndex entries");
+  if (faces + (size != 0) > 5000)
+    add(out, Category::Range, Severity::Error,
+        "IndexedFaceSet profile limit allows at most 5,000 faces");
+  if (tooManyVertices)
+    add(out, Category::Range, Severity::Error,
+        "IndexedFaceSet profile limit allows at most 10 vertices per face");
+  if (size != 0)
+    add(out, Category::Value, Severity::Error,
+        "IndexedFaceSet profile requires the last face to end with -1");
+  if (tooFewVertices || (size != 0 && size < 3) || repeatedVertex)
+    add(out, Category::Value, Severity::Error,
+        "IndexedFaceSet profile requires at least three vertices per face with no repeated coordIndex");
+}
+
+void interchangeGeometryLimits(const Scene &scene, Diagnostics &out) {
+  std::vector<X3DNode *> pending;
+  for (const auto &root : scene.rootNodes)
+    if (root) pending.push_back(root.get());
+  std::unordered_set<const X3DNode *> seen;
+  while (!pending.empty()) {
+    X3DNode *node = pending.back();
+    pending.pop_back();
+    // An Inline's contents belong to its own document and profile.
+    if (!seen.insert(node).second || scene.expandedInlines.contains(node)) continue;
+    if (const auto *mesh = dynamic_cast<const nodes::IndexedFaceSet *>(node))
+      interchangeFaceLimits(*mesh, out);
+    forEachChild(*node, [&](const auto &child) { pending.push_back(child.get()); });
+  }
+}
+
 void profileExceedances(const X3DDocument &doc, Diagnostics &out) {
   const std::string declared = toString(doc.profile);
   for (const auto &s : profileShortfalls(doc.scene, doc.profile, doc.head.components,
@@ -617,6 +676,10 @@ void profileExceedances(const X3DDocument &doc, Diagnostics &out) {
     add(out, Category::ProfileExceeded, Severity::Error, std::move(message));
   }
   inlineProfileExceedances(doc, out);
+  if (doc.scene.sourceVersion == core::X3DVersion{4, 0} &&
+      (doc.profile == Profile::Interchange || doc.profile == Profile::Interactive ||
+       doc.profile == Profile::MPEG4Interactive))
+    interchangeGeometryLimits(doc.scene, out);
   if (doc.profile == Profile::MPEG4Interactive && doc.scene.sourceVersion == core::X3DVersion{4, 0}) {
     std::vector<std::string> oversized;
     for (const auto &[name, node] : doc.scene.defs)

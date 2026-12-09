@@ -9240,16 +9240,18 @@
 - id: mpeg4-prose-indexed-face-capacity
   source: D.5/table-D.3/18
   surface: host
-  status: gap
+  status: partial
   summary: "IndexedFaceSet limits are 10 vertices per face, 5,000 faces and fewer than 65,535 file indices. The host index capacity is 65,535 per index field."
-  remaining: "Measure the host and file limits separately, including which count includes the terminators."
+  evidence: ["native:Interchange-family profiles validate IndexedFaceSet file limits"]
+  remaining: "Measure the host capacity separately and check the auxiliary index arrays at the applicable file limits."
 
 - id: mpeg4-prose-indexed-face-validity
   source: D.5/table-D.3/18
   surface: host
-  status: gap
+  status: partial
   summary: "IndexedFaceSet requires well-defined convex faces, explicit terminators, distinct coordinates and planar non-self-intersecting faces. Only crease angles zero and pi are required."
-  remaining: "Verify the full Annex D authoring restriction and permitted omissions under real rendering."
+  evidence: ["native:Interchange-family profiles validate IndexedFaceSet file limits"]
+  remaining: "Verify position-level constraints and permitted omissions under real rendering. The validator checks terminators, repeated indices and minimum face size."
 
 - id: mpeg4-prose-line-capacities
   source: D.5/table-D.3/19
@@ -9494,3 +9496,953 @@
   status: gap
   summary: "Rows 7 through 9, 11, 13 through 15, 17 and 26 require full support for their types without listing separate file limits."
   remaining: "Check the scoped file limit and measured support in an Annex D host."
+
+- id: interchange-prose-component-levels
+  source: B.3/table-B.2/Interchange
+  surface: document
+  status: partial
+  summary: "The Interchange profile's generated component and level mapping follows Table B.2."
+  remaining: "The generated mapping describes document negotiation. Host conformance requires the fields, capacities and behaviors in this annex and the referenced components."
+
+- id: interchange-prose-component-conformance
+  source: B.4/prose/1
+  surface: host
+  status: partial
+  summary: "The Interchange profile inherits the component requirements in Table B.2."
+  remaining: "Complete component checks and profile-specific acceptance for the supported host."
+
+- id: interchange-prose-file-and-host-scope
+  source: B.4/prose/2
+  surface: host
+  status: partial
+  summary: "File limits and browser minima are distinct. Specific node rows take precedence over general limits in this profile."
+  remaining: "Verify exact authored boundaries and minimum host capacity for the listed nodes."
+
+- id: interchange-prose-ignored-field-events
+  source: B.4/prose/2
+  surface: host
+  status: partial
+  summary: "Ignoring an inputOutput field for display preserves its corresponding changed events."
+  remaining: "Exercise the ignored fields with ROUTEs and a display assertion in a host using that latitude."
+
+- id: interchange-prose-general-node-scope
+  source: B.6/prose/1
+  surface: host
+  status: partial
+  summary: "The general rows apply to the nodes listed in Table B.3."
+  remaining: "Verify the boundary between the profile node set and declared component extensions."
+
+- id: interchange-prose-unrestricted-nodes
+  source: B.5/table-B.3/4
+  surface: host
+  status: partial
+  summary: "Table B.3 requires full support for Box, Cone, Cylinder, Shape, Sphere, TextureCoordinateGenerator, TextureTransform without extra file limits."
+  remaining: "Verify their normative fields and behavior under the configured Interchange host."
+
+- id: interchange-prose-metadata
+  source: B.5/table-B.3/22
+  surface: host
+  status: partial
+  summary: "The profile requires the six metadata nodes and their full fields."
+  evidence: ["native:Core profile retains metadata and names at the Annex A limits"]
+  remaining: "Verify the Core metadata evidence against this profile's capacity and binding behavior."
+
+- id: interchange-prose-appearance
+  source: B.5/table-B.3/2
+  surface: host
+  status: partial
+  summary: "Appearance needs neither lineProperties nor fillProperties. Its textureTransform is optional."
+  remaining: "Verify appearance and changed-event behavior on the configured Interchange host."
+
+- id: interchange-prose-image-texture
+  source: B.5/table-B.3/14
+  surface: host
+  status: partial
+  summary: "ImageTexture support requires both JPEG and PNG decoding."
+  evidence: ["native:glb: readImage embeds PNG and JPEG files and falls back to the url"]
+  remaining: "Exercise both encodings through host texture rendering under this profile."
+
+- id: interchange-prose-pixel-texture
+  source: B.5/table-B.3/35
+  surface: host
+  status: gap
+  summary: "PixelTexture permits 512 by 512 pixels and supports fully transparent and fully opaque texels."
+  remaining: "Verify maximum dimensions and both alpha cases in a configured host."
+
+- id: interchange-prose-group-edits
+  source: B.5/table-B.3/13
+  surface: host
+  status: partial
+  summary: "Group and Transform grouping edits are optional. Both inherit the profile's group size and bounds policy."
+  evidence: ["native:x3d_cpuraster_interchange_test"]
+  remaining: "Check applicable fields and boundary behavior in the configured Interchange host."
+
+- id: interchange-prose-background
+  source: B.5/table-B.3/3
+  surface: host
+  status: partial
+  summary: "The host supports one skyColor. Listed panorama URL fields and sky and ground gradient features are optional."
+  evidence: ["native:BackgroundDesc: a gradient-only Background has no panorama"]
+  remaining: "Verify the one-color minimum and the inherited binding contract on a configured host."
+
+- id: interchange-prose-colors
+  source: B.5/table-B.3/5
+  surface: host
+  status: gap
+  summary: "The color nodes allow 15,000 colors each. ColorRGBA alpha support is optional."
+  remaining: "Verify capacity and distinguish optional alpha from RGB support."
+
+- id: interchange-prose-coordinate
+  source: B.5/table-B.3/9
+  surface: host
+  status: gap
+  summary: "Coordinate file limit and host capacity are 65,535 points."
+  remaining: "Exercise the file and browser boundaries."
+
+- id: interchange-prose-interpolators
+  source: B.5/table-B.3/6
+  surface: host
+  status: partial
+  summary: "These interpolators require full support subject to the general 1,000 key-value-pair capacity."
+  evidence: ["native:Interchange capacity: 1000 keys with 15000 coordinates per key"]
+  remaining: "Exercise each type at the Annex boundary both in authoring and browser playback."
+
+- id: interchange-prose-coordinate-interpolator
+  source: B.5/table-B.3/10
+  surface: host
+  status: partial
+  summary: "CoordinateInterpolator allows 15,000 coordinates per keyValue and uses the general interpolator limits."
+  evidence: ["native:Interchange capacity: 1000 keys with 15000 coordinates per key"]
+  remaining: "Verify explicit profile bounds and the named host's ability to render the result."
+
+- id: interchange-prose-normal-capacity
+  source: B.5/table-B.3/32
+  surface: host
+  status: gap
+  summary: "Normal and NormalInterpolator require 15,000 normals under the node table."
+  remaining: "Verify both node capacities, including the general interpolator limit."
+
+- id: interchange-prose-indexed-face-limits
+  source: B.5/table-B.3/15
+  surface: document
+  status: partial
+  summary: "Authoring limits include at most ten vertices per face, at most 5,000 faces and fewer than 65,535 coordIndex entries. Face lists require the final terminator and no repeated index."
+  evidence: ["native:Interchange-family profiles validate IndexedFaceSet file limits"]
+  remaining: "Add coordinate-space checks for distinct positions, planarity and self-intersection, and verify minimum host capacities separately."
+
+- id: interchange-prose-indexed-face-host
+  source: B.5/table-B.3/15
+  surface: host
+  status: partial
+  summary: "Required rendering covers convex faces and crease angles of zero or pi. The row permits omissions for ccw and the listed normal and index fields."
+  remaining: "Verify the reduced renderer behavior and all required field limits in a host."
+
+- id: interchange-prose-line-capacities
+  source: B.5/table-B.3/16
+  surface: host
+  status: gap
+  summary: "The line nodes allow 15,000 vertices. IndexedLineSet also allows 15,000 indices per index field."
+  remaining: "Verify author maxima and rendering at the limits."
+
+- id: interchange-prose-indexed-triangle-capacities
+  source: B.5/table-B.3/17
+  surface: host
+  status: gap
+  summary: "The three indexed triangle forms allow 5,000 faces and 15,000 indices per index field."
+  remaining: "Verify each evaluator at the exact file and host limits."
+
+- id: interchange-prose-triangle-capacities
+  source: B.5/table-B.3/46
+  surface: host
+  status: gap
+  summary: "The triangle forms allow 15,000 triangles total, with an additional 5,000-triangle maximum per fan or strip where applicable."
+  remaining: "Verify per-primitive and total maxima in a claiming host."
+
+- id: interchange-prose-directional-light
+  source: B.5/table-B.3/12
+  surface: host
+  status: gap
+  summary: "Parent Group and Transform scoping is omitted for DirectionalLight under the profile's lighting policy."
+  remaining: "Verify the profile-specific effect on geometry outside the enclosing group."
+
+- id: interchange-prose-material
+  source: B.5/table-B.3/21
+  surface: host
+  status: gap
+  summary: "The profile uses binary transparency with a 0.5 threshold and an unlit emissive-only material mode. Ambient intensity, shininess and specular color are optional."
+  remaining: "Verify threshold values and the emissive-only case using the profile's lighting model."
+
+- id: interchange-prose-point-set
+  source: B.5/table-B.3/36
+  surface: host
+  status: gap
+  summary: "The file limit and minimum PointSet capacity are 5,000 points."
+  remaining: "Verify point counts at the boundary in an actual renderer."
+
+- id: interchange-prose-texture-coordinates
+  source: B.5/table-B.3/41
+  surface: host
+  status: gap
+  summary: "The coordinate capacity is 65,535 entries for this profile."
+  remaining: "Verify authored limits and host handling at capacity."
+
+- id: interchange-prose-time-sensor
+  source: B.5/table-B.3/44
+  surface: host
+  status: partial
+  summary: "The listed pause and resume fields are optional for TimeSensor."
+  remaining: "Verify inherited cadence, outputs and any supported optional fields."
+
+- id: interchange-prose-viewpoint
+  source: B.5/table-B.3/49
+  surface: host
+  status: partial
+  summary: "Viewpoint may omit fieldOfView and description."
+  remaining: "Verify the minimum binding and camera behavior."
+
+- id: interchange-prose-world-info
+  source: B.5/table-B.3/50
+  surface: host
+  status: partial
+  summary: "WorldInfo's info and title need no display support."
+  remaining: "Verify available information services and retained authored data."
+
+- id: interchange-prose-texture-stage-minimum
+  source: B.5/table-B.3/28
+  surface: host
+  status: partial
+  summary: "MultiTexture requires presentation of at least one texture stage even when more are authored."
+  evidence: ["model:MultiTextureStages.stage-order"]
+  remaining: "Exercise minimum presentation with one, two and additional texture stages."
+
+- id: interchange-prose-texture-transform-stages
+  source: B.5/table-B.3/30
+  surface: host
+  status: partial
+  summary: "MultiTextureTransform requires support for the one-stage texture display minimum and its other fields."
+  remaining: "Verify transforms at the minimum stage count and when additional stages are supplied."
+
+- id: interchange-prose-multitexture-coordinate
+  source: B.5/table-B.3/29
+  surface: host
+  status: gap
+  summary: "MultiTextureCoordinate requires 15,000 coordinates."
+  remaining: "Verify bound coordinate lists on the host and correct per-stage mapping."
+
+- id: interchange-prose-navigation
+  source: B.5/table-B.3/31
+  surface: host
+  status: partial
+  summary: "NavigationInfo permits omissions for avatar size, speed, type and visibility limit."
+  remaining: "Verify the available navigation modes and required binding behavior."
+
+- id: interchange-prose-group-capacity
+  source: B.6/table-B.4/2
+  surface: host
+  status: partial
+  summary: "Group scenes allow 500 children and the minimum browser can ignore authored bounding hints for display."
+  evidence: ["native:x3d_cpuraster_interchange_test"]
+  remaining: "Measure the node capacity and verify profile-specific handling of bounding hints."
+
+- id: interchange-prose-interpolator-capacity
+  source: B.6/table-B.4/3
+  surface: host
+  status: partial
+  summary: "The profile limits interpolators to 1,000 key-value pairs and requires at least that capacity."
+  evidence: ["native:Interchange capacity: 1000 keys with 15000 coordinates per key"]
+  remaining: "Test author maxima and minimum browser support for each applicable interpolator."
+
+- id: interchange-prose-light-capacity
+  source: B.6/table-B.4/4
+  surface: host
+  status: gap
+  summary: "The profile requires and allows eight simultaneous lights."
+  remaining: "Test this boundary with the relevant lighting node set."
+
+- id: interchange-prose-name-capacity
+  source: B.6/table-B.4/5
+  surface: host
+  status: gap
+  summary: "Names of DEFs and fields have a 50 UTF-8 octet limit and browser minimum."
+  remaining: "Check this profile's UTF-8 file and host limit for its node set."
+
+- id: interchange-prose-resource-limits
+  source: B.6/table-B.4/6
+  surface: host
+  status: gap
+  summary: "URL fields require ten candidates, HTTP, file and FTP protocol support and relative resolution where relevant. URNs may be ignored."
+  remaining: "Verify host candidate capacity and actual protocol dispatch, including FTP."
+
+- id: interchange-prose-precision
+  source: B.6/table-B.4/10
+  surface: host
+  status: gap
+  summary: "The profile specifies numeric support and precision for SFDouble, with ambiguous exponent notation for the required range."
+  remaining: "Verify numeric conversion and precision at the authoring and SAI boundaries. Resolve the published range spelling."
+
+- id: interchange-prose-image-capacity
+  source: B.6/table-B.4/12
+  surface: host
+  status: gap
+  summary: "The file limit and browser minimum for SFImage are 512 by 512."
+  remaining: "Verify the dimensions and maximum image acceptance."
+
+- id: interchange-prose-string-limits
+  source: B.6/table-B.4/16
+  surface: host
+  status: gap
+  summary: "An SFString allows 30,000 UTF-8 octets. MFString allows ten entries and accepts 30,000 octets per entry."
+  remaining: "Test UTF-8 limits including a multibyte boundary through file ingest and host presentation."
+
+- id: interchange-prose-single-vector-capacities
+  source: B.6/table-B.4/18
+  surface: host
+  status: gap
+  summary: "Each SFVec entry lists a 15,000-value limit and browser capacity, although these are single-value field types."
+  remaining: "Resolve the counting unit and verify the applicable buffer boundary."
+
+- id: interchange-prose-vector-color-capacities
+  source: B.6/table-B.4/22
+  surface: host
+  status: gap
+  summary: "The multi-vector and multi-color field types listed here support 15,000 values, subject to specific node overrides."
+  remaining: "Verify each authored and host limit independently of the expanded node-specific limits."
+
+- id: interchange-prose-numeric-array-capacities
+  source: B.6/table-B.4/24
+  surface: host
+  status: gap
+  summary: "MFDouble, MFFloat, MFRotation and MFTime have a general 1,000-value limit and minimum capacity."
+  remaining: "Verify all field types at the file and host limits."
+
+- id: interchange-prose-index-node-array-capacities
+  source: B.6/table-B.4/27
+  surface: host
+  status: gap
+  summary: "MFInt32 allows 20,000 values and MFNode allows 500, except where the profile supplies a more specific rule."
+  remaining: "Exercise stated minima and author maxima and reconcile the different general and group-specific limits."
+
+- id: interchange-prose-ordinary-fields
+  source: B.6/table-B.4/7
+  surface: host
+  status: partial
+  summary: "Table B.4 requires full support for SFBool, SFColor, SFColorRGBA, SFFloat, SFInt32, SFNode, SFRotation, SFTime, MFImage without an extra file limit."
+  remaining: "Verify the field and event semantics in this profile's supported nodes."
+
+- id: interactive-prose-component-levels
+  source: C.3/table-C.2/Interactive
+  surface: document
+  status: partial
+  summary: "The Interactive profile's generated component and level mapping follows Table C.2."
+  remaining: "The generated mapping describes document negotiation. Host conformance requires the fields, capacities and behaviors in this annex and the referenced components."
+
+- id: interactive-prose-component-conformance
+  source: C.4/prose/1
+  surface: host
+  status: partial
+  summary: "The Interactive profile inherits the component requirements in Table C.2."
+  remaining: "Complete component checks and profile-specific acceptance for the supported host."
+
+- id: interactive-prose-file-and-host-scope
+  source: C.4/prose/2
+  surface: host
+  status: partial
+  summary: "File limits and browser minima are distinct. Specific node rows take precedence over general limits in this profile."
+  remaining: "Verify exact authored boundaries and minimum host capacity for the listed nodes."
+
+- id: interactive-prose-ignored-field-events
+  source: C.4/prose/2
+  surface: host
+  status: partial
+  summary: "Ignoring an inputOutput field for display preserves its corresponding changed events."
+  remaining: "Exercise the ignored fields with ROUTEs and a display assertion in a host using that latitude."
+
+- id: interactive-prose-general-node-scope
+  source: C.6/prose/1
+  surface: host
+  status: partial
+  summary: "The general rows apply to the nodes listed in Table C.3."
+  remaining: "Verify the boundary between the profile node set and declared component extensions."
+
+- id: interactive-prose-unrestricted-nodes
+  source: C.5/table-C.3/2
+  surface: host
+  status: partial
+  summary: "Table C.3 requires full support for Anchor, BooleanFilter, BooleanSequencer, BooleanToggle, BooleanTrigger, Box, Cone, Cylinder, CylinderSensor, IntegerSequencer, IntegerTrigger, KeySensor, PlaneSensor, Shape, Sphere, SphereSensor, StringSensor, Switch, TextureCoordinateGenerator, TextureTransform, TimeTrigger, TouchSensor, WorldInfo without extra file limits."
+  remaining: "Verify their normative fields and behavior under the configured Interactive host."
+
+- id: interactive-prose-metadata
+  source: C.5/table-C.3/33
+  surface: host
+  status: partial
+  summary: "The profile requires the six metadata nodes and their full fields."
+  evidence: ["native:Core profile retains metadata and names at the Annex A limits"]
+  remaining: "Verify the Core metadata evidence against this profile's capacity and binding behavior."
+
+- id: interactive-prose-appearance
+  source: C.5/table-C.3/3
+  surface: host
+  status: partial
+  summary: "Appearance needs neither lineProperties nor fillProperties. Its textureTransform is optional."
+  remaining: "Verify appearance and changed-event behavior on the configured Interactive host."
+
+- id: interactive-prose-image-texture
+  source: C.5/table-C.3/21
+  surface: host
+  status: partial
+  summary: "ImageTexture support requires both JPEG and PNG decoding."
+  evidence: ["native:glb: readImage embeds PNG and JPEG files and falls back to the url"]
+  remaining: "Exercise both encodings through host texture rendering under this profile."
+
+- id: interactive-prose-pixel-texture
+  source: C.5/table-C.3/46
+  surface: host
+  status: gap
+  summary: "PixelTexture permits 512 by 512 pixels and supports fully transparent and fully opaque texels."
+  remaining: "Verify maximum dimensions and both alpha cases in a configured host."
+
+- id: interactive-prose-group-edits
+  source: C.5/table-C.3/20
+  surface: host
+  status: partial
+  summary: "Group and Transform inherit the profile's general group behavior and capacity."
+  evidence: ["native:x3d_cpuraster_interchange_test"]
+  remaining: "Check applicable fields and boundary behavior in the configured Interactive host."
+
+- id: interactive-prose-background
+  source: C.5/table-C.3/4
+  surface: host
+  status: partial
+  summary: "The host supports one skyColor. Listed panorama URL fields and sky and ground gradient features are optional."
+  evidence: ["native:BackgroundDesc: a gradient-only Background has no panorama"]
+  remaining: "Verify the one-color minimum and the inherited binding contract on a configured host."
+
+- id: interactive-prose-colors
+  source: C.5/table-C.3/10
+  surface: host
+  status: gap
+  summary: "The color nodes allow 15,000 colors each. ColorRGBA alpha support is optional."
+  remaining: "Verify capacity and distinguish optional alpha from RGB support."
+
+- id: interactive-prose-coordinate
+  source: C.5/table-C.3/14
+  surface: host
+  status: gap
+  summary: "Coordinate file limit and host capacity are 65,535 points."
+  remaining: "Exercise the file and browser boundaries."
+
+- id: interactive-prose-interpolators
+  source: C.5/table-C.3/11
+  surface: host
+  status: partial
+  summary: "These interpolators require full support subject to the general 1,000 key-value-pair capacity."
+  evidence: ["native:Interchange capacity: 1000 keys with 15000 coordinates per key"]
+  remaining: "Exercise each type at the Annex boundary both in authoring and browser playback."
+
+- id: interactive-prose-coordinate-interpolator
+  source: C.5/table-C.3/15
+  surface: host
+  status: partial
+  summary: "CoordinateInterpolator allows 15,000 coordinates per keyValue and uses the general interpolator limits."
+  evidence: ["native:Interchange capacity: 1000 keys with 15000 coordinates per key"]
+  remaining: "Verify explicit profile bounds and the named host's ability to render the result."
+
+- id: interactive-prose-normal-capacity
+  source: C.5/table-C.3/43
+  surface: host
+  status: gap
+  summary: "Normal and NormalInterpolator require 15,000 normals under the node table."
+  remaining: "Verify both node capacities, including the general interpolator limit."
+
+- id: interactive-prose-indexed-face-limits
+  source: C.5/table-C.3/22
+  surface: document
+  status: partial
+  summary: "Authoring limits include at most ten vertices per face, at most 5,000 faces and fewer than 65,535 coordIndex entries. Face lists require the final terminator and no repeated index."
+  evidence: ["native:Interchange-family profiles validate IndexedFaceSet file limits"]
+  remaining: "Add coordinate-space checks for distinct positions, planarity and self-intersection, and verify minimum host capacities separately."
+
+- id: interactive-prose-indexed-face-host
+  source: C.5/table-C.3/22
+  surface: host
+  status: partial
+  summary: "Required rendering covers convex faces and crease angles of zero or pi. The row permits omissions for ccw and the listed normal and index fields."
+  remaining: "Verify the reduced renderer behavior and all required field limits in a host."
+
+- id: interactive-prose-line-capacities
+  source: C.5/table-C.3/23
+  surface: host
+  status: gap
+  summary: "The line nodes allow 15,000 vertices. IndexedLineSet also allows 15,000 indices per index field, with optional set_colorIndex and set_coordIndex."
+  remaining: "Verify author maxima and rendering at the limits."
+
+- id: interactive-prose-indexed-triangle-capacities
+  source: C.5/table-C.3/24
+  surface: host
+  status: gap
+  summary: "The three indexed triangle forms allow 5,000 faces and 15,000 indices per index field."
+  remaining: "Verify each evaluator at the exact file and host limits."
+
+- id: interactive-prose-triangle-capacities
+  source: C.5/table-C.3/66
+  surface: host
+  status: gap
+  summary: "The triangle forms allow 15,000 triangles total, with an additional 5,000-triangle maximum per fan or strip where applicable."
+  remaining: "Verify per-primitive and total maxima in a claiming host."
+
+- id: interactive-prose-directional-light
+  source: C.5/table-C.3/18
+  surface: host
+  status: gap
+  summary: "Parent Group and Transform scoping is omitted for DirectionalLight under the profile's lighting policy."
+  remaining: "Verify the profile-specific effect on geometry outside the enclosing group."
+
+- id: interactive-prose-material
+  source: C.5/table-C.3/32
+  surface: host
+  status: gap
+  summary: "The profile uses binary transparency with a 0.5 threshold and an unlit emissive-only material mode. Ambient intensity, shininess and specular color are optional."
+  remaining: "Verify threshold values and the emissive-only case using the profile's lighting model."
+
+- id: interactive-prose-point-set
+  source: C.5/table-C.3/49
+  surface: host
+  status: gap
+  summary: "The file limit and minimum PointSet capacity are 5,000 points."
+  remaining: "Verify point counts at the boundary in an actual renderer."
+
+- id: interactive-prose-texture-coordinates
+  source: C.5/table-C.3/59
+  surface: host
+  status: gap
+  summary: "The coordinate capacity is 15,000 entries for this profile."
+  remaining: "Verify authored limits and host handling at capacity."
+
+- id: interactive-prose-time-sensor
+  source: C.5/table-C.3/62
+  surface: host
+  status: partial
+  summary: "The listed pause and resume fields are optional for TimeSensor."
+  remaining: "Verify inherited cadence, outputs and any supported optional fields."
+
+- id: interactive-prose-viewpoint
+  source: C.5/table-C.3/69
+  surface: host
+  status: partial
+  summary: "Viewpoint may omit fieldOfView, description and retainUserOffsets, with other fields required."
+  remaining: "Verify the minimum binding and camera behavior."
+
+- id: interactive-prose-elevation-grid
+  source: C.5/table-C.3/19
+  surface: host
+  status: partial
+  summary: "ElevationGrid requires base geometry behavior but ccw support is optional."
+  remaining: "Check the required face winding and grid rendering policy."
+
+- id: interactive-prose-other-lights
+  source: C.5/table-C.3/48
+  surface: host
+  status: gap
+  summary: "The profile uses linear attenuation for PointLight and SpotLight, with optional radius and SpotLight beamWidth."
+  remaining: "Measure profile-specific light falloff and verify required fields."
+
+- id: interactive-prose-proximity
+  source: C.5/table-C.3/51
+  surface: host
+  status: partial
+  summary: "ProximitySensor position and orientation outputs are optional."
+  remaining: "Verify other sensor outputs and the required activity transitions."
+
+- id: interactive-prose-visibility
+  source: C.5/table-C.3/70
+  surface: host
+  status: partial
+  summary: "The host may treat the VisibilitySensor's region as always visible under this profile."
+  remaining: "Verify the allowed simplified policy and required event behavior in a profile-aware host."
+
+- id: interactive-prose-inline
+  source: C.5/table-C.3/27
+  surface: host
+  status: partial
+  summary: "Inline requires its fields except for optional load support."
+  evidence: ["native:inline_load_unload_reload_detaches_content_and_reports_removal"]
+  remaining: "Verify eager and deferred parent scopes and the profile-allowed no-load behavior."
+
+- id: interactive-prose-texture-stage-minimum
+  source: C.5/table-C.3/39
+  surface: host
+  status: partial
+  summary: "MultiTexture requires presentation of at least two texture stages even when more are authored."
+  evidence: ["model:MultiTextureStages.stage-order"]
+  remaining: "Exercise minimum presentation with one, two and additional texture stages."
+
+- id: interactive-prose-texture-transform-stages
+  source: C.5/table-C.3/41
+  surface: host
+  status: partial
+  summary: "MultiTextureTransform requires support for the two-stage texture display minimum and its other fields."
+  remaining: "Verify transforms at the minimum stage count and when additional stages are supplied."
+
+- id: interactive-prose-multitexture-coordinate
+  source: C.5/table-C.3/40
+  surface: host
+  status: gap
+  summary: "MultiTextureCoordinate requires 15,000 coordinates."
+  remaining: "Verify bound coordinate lists on the host and correct per-stage mapping."
+
+- id: interactive-prose-navigation
+  source: C.5/table-C.3/42
+  surface: host
+  status: partial
+  summary: "Interactive navigation requires ANY, FLY, EXAMINE and LOOKAT, with optional avatar size, speed and visibility limit."
+  remaining: "Verify the available navigation modes and required binding behavior."
+
+- id: interactive-prose-group-capacity
+  source: C.6/table-C.4/2
+  surface: host
+  status: partial
+  summary: "Group scenes allow 500 children and the minimum browser can ignore authored bounding hints for display."
+  evidence: ["native:x3d_cpuraster_interchange_test"]
+  remaining: "Measure the node capacity and verify profile-specific handling of bounding hints."
+
+- id: interactive-prose-interpolator-capacity
+  source: C.6/table-C.4/3
+  surface: host
+  status: partial
+  summary: "The profile limits interpolators to 1,000 key-value pairs and requires at least that capacity."
+  evidence: ["native:Interchange capacity: 1000 keys with 15000 coordinates per key"]
+  remaining: "Test author maxima and minimum browser support for each applicable interpolator."
+
+- id: interactive-prose-light-capacity
+  source: C.6/table-C.4/4
+  surface: host
+  status: gap
+  summary: "The profile requires and allows eight simultaneous lights."
+  remaining: "Test this boundary with the relevant lighting node set."
+
+- id: interactive-prose-name-capacity
+  source: C.6/table-C.4/5
+  surface: host
+  status: gap
+  summary: "Names of DEFs and fields have a 50 UTF-8 octet limit and browser minimum."
+  remaining: "Check this profile's UTF-8 file and host limit for its node set."
+
+- id: interactive-prose-resource-limits
+  source: C.6/table-C.4/6
+  surface: host
+  status: gap
+  summary: "URL fields require ten candidates, HTTP, file and FTP protocol support and relative resolution where relevant. URNs may be ignored."
+  remaining: "Verify host candidate capacity and actual protocol dispatch, including FTP."
+
+- id: interactive-prose-precision
+  source: C.6/table-C.4/10
+  surface: host
+  status: gap
+  summary: "The profile specifies numeric support and precision for SFDouble, with ambiguous exponent notation for the required range."
+  remaining: "Verify numeric conversion and precision at the authoring and SAI boundaries. Resolve the published range spelling."
+
+- id: interactive-prose-image-capacity
+  source: C.6/table-C.4/12
+  surface: host
+  status: gap
+  summary: "The file limit and browser minimum for SFImage are 512 by 512."
+  remaining: "Verify the dimensions and maximum image acceptance."
+
+- id: interactive-prose-string-limits
+  source: C.6/table-C.4/16
+  surface: host
+  status: gap
+  summary: "An SFString allows 30,000 UTF-8 octets. MFString allows ten entries and accepts 30,000 octets per entry."
+  remaining: "Test UTF-8 limits including a multibyte boundary through file ingest and host presentation."
+
+- id: interactive-prose-single-vector-capacities
+  source: C.6/table-C.4/18
+  surface: host
+  status: gap
+  summary: "Each SFVec entry lists a 15,000-value limit and browser capacity, although these are single-value field types."
+  remaining: "Resolve the counting unit and verify the applicable buffer boundary."
+
+- id: interactive-prose-vector-color-capacities
+  source: C.6/table-C.4/22
+  surface: host
+  status: gap
+  summary: "The multi-vector and multi-color field types listed here support 15,000 values, subject to specific node overrides."
+  remaining: "Verify each authored and host limit independently of the expanded node-specific limits."
+
+- id: interactive-prose-numeric-array-capacities
+  source: C.6/table-C.4/24
+  surface: host
+  status: gap
+  summary: "MFDouble, MFFloat, MFRotation and MFTime have a general 1,000-value limit and minimum capacity."
+  remaining: "Verify all field types at the file and host limits."
+
+- id: interactive-prose-index-node-array-capacities
+  source: C.6/table-C.4/27
+  surface: host
+  status: gap
+  summary: "MFInt32 allows 20,000 values and MFNode allows 500, except where the profile supplies a more specific rule."
+  remaining: "Exercise stated minima and author maxima and reconcile the different general and group-specific limits."
+
+- id: interactive-prose-ordinary-fields
+  source: C.6/table-C.4/7
+  surface: host
+  status: partial
+  summary: "Table C.4 requires full support for SFBool, SFColor, SFColorRGBA, SFFloat, SFInt32, SFNode, SFRotation, SFTime, MFImage without an extra file limit."
+  remaining: "Verify the field and event semantics in this profile's supported nodes."
+
+- id: cadinterchange-prose-component-levels
+  source: H.3/table-H.2/CADInterchange
+  surface: document
+  status: partial
+  summary: "The CADInterchange profile's generated component and level mapping follows Table H.2."
+  remaining: "The generated mapping describes document negotiation. Host conformance requires the fields, capacities and behaviors in this annex and the referenced components."
+
+- id: cadinterchange-prose-component-conformance
+  source: H.4/prose/1
+  surface: host
+  status: partial
+  summary: "The CADInterchange profile inherits the component requirements in Table H.2."
+  remaining: "Complete component checks and profile-specific acceptance for the supported host."
+
+- id: cadinterchange-prose-file-and-host-scope
+  source: H.4/prose/2
+  surface: host
+  status: partial
+  summary: "File limits and browser minima are distinct. Specific node rows take precedence over general limits in this profile."
+  remaining: "Verify exact authored boundaries and minimum host capacity for the listed nodes."
+
+- id: cadinterchange-prose-ignored-field-events
+  source: H.4/prose/2
+  surface: host
+  status: partial
+  summary: "Ignoring an inputOutput field for display preserves its corresponding changed events."
+  remaining: "Exercise the ignored fields with ROUTEs and a display assertion in a host using that latitude."
+
+- id: cadinterchange-prose-general-node-scope
+  source: H.6/prose/1
+  surface: host
+  status: partial
+  summary: "The general rows apply to the nodes listed in Table H.3."
+  remaining: "Verify the boundary between the profile node set and declared component extensions."
+
+- id: cadinterchange-prose-unrestricted-nodes
+  source: H.5/table-H.3/2
+  surface: host
+  status: partial
+  summary: "Table H.3 requires full support for Anchor, CADAssembly, CADFace, CADLayer, CADPart, DirectionalLight, FillProperties, LineProperties, Material, MultiTextureTransform, OrthoViewpoint, PointProperties, Shape, TextureCoordinateGenerator, TextureTransform, Viewpoint, ViewpointGroup, WorldInfo without extra file limits."
+  remaining: "Verify their normative fields and behavior under the configured CADInterchange host."
+
+- id: cadinterchange-prose-metadata
+  source: H.5/table-H.3/28
+  surface: host
+  status: partial
+  summary: "The profile requires the six metadata nodes and their full fields."
+  evidence: ["native:Core profile retains metadata and names at the Annex A limits"]
+  remaining: "Verify the Core metadata evidence against this profile's capacity and binding behavior."
+
+- id: cadinterchange-prose-appearance
+  source: H.5/table-H.3/3
+  surface: host
+  status: partial
+  summary: "CAD Appearance has no requirement to support fillProperties."
+  remaining: "Verify appearance and changed-event behavior on the configured CADInterchange host."
+
+- id: cadinterchange-prose-image-texture
+  source: H.5/table-H.3/17
+  surface: host
+  status: partial
+  summary: "ImageTexture support requires both JPEG and PNG decoding."
+  evidence: ["native:glb: readImage embeds PNG and JPEG files and falls back to the url"]
+  remaining: "Exercise both encodings through host texture rendering under this profile."
+
+- id: cadinterchange-prose-pixel-texture
+  source: H.5/table-H.3/41
+  surface: host
+  status: gap
+  summary: "PixelTexture permits 512 by 512 pixels and supports fully transparent and fully opaque texels."
+  remaining: "Verify maximum dimensions and both alpha cases in a configured host."
+
+- id: cadinterchange-prose-group-edits
+  source: H.5/table-H.3/16
+  surface: host
+  status: gap
+  summary: "Group and Transform may omit grouping edits while supporting the general group capacity."
+  remaining: "Check applicable fields and boundary behavior in the configured CADInterchange host."
+
+- id: cadinterchange-prose-cad-nodes
+  source: H.5/table-H.3/4
+  surface: host
+  status: partial
+  summary: "All fields of the four product-structure nodes require support."
+  evidence: ["scene:CADGeometry/cad-assembly:Car.name", "scene:CADGeometry/cad-part:Part.scale"]
+  remaining: "Verify required placement, face selection, layer and part fields at the CADInterchange host boundary."
+
+- id: cadinterchange-prose-optional-runtime-effects
+  source: H.5/table-H.3/8
+  surface: host
+  status: partial
+  summary: "The profile allows Billboard and Collision to behave as ordinary groups."
+  remaining: "Verify the grouping behavior under that allowed policy."
+
+- id: cadinterchange-prose-lod
+  source: H.5/table-H.3/26
+  surface: host
+  status: partial
+  summary: "A CADInterchange host may select one LOD level without runtime switching."
+  remaining: "Verify the permitted simplification and rendering of the selected level."
+
+- id: cadinterchange-prose-vertex-attributes
+  source: H.5/table-H.3/10
+  surface: host
+  status: gap
+  summary: "Color capacity is 5,592,405 entries, ColorRGBA capacity is 4,194,304, and Coordinate capacity is 16,777,216 points."
+  remaining: "Exercise each file maximum and minimum host capacity without losing valid authored geometry."
+
+- id: cadinterchange-prose-line-capacities
+  source: H.5/table-H.3/18
+  surface: host
+  status: gap
+  summary: "CAD line geometry requires 5,592,405 vertices or, for indexed forms, indices per index field."
+  remaining: "Verify support at that scale end to end."
+
+- id: cadinterchange-prose-indexed-face-capacities
+  source: H.5/table-H.3/19
+  surface: host
+  status: gap
+  summary: "The listed quad and indexed triangle forms require 5,592,405 faces and indices. The table also lists an index limit on QuadSet, which has no authored index field."
+  remaining: "Verify the actual browser minimum per geometry family and disposition the index wording for QuadSet."
+
+- id: cadinterchange-prose-geometry-capacities
+  source: H.5/table-H.3/39
+  surface: host
+  status: gap
+  summary: "The normal, point and texture coordinate rows require 5,592,405 values each."
+  remaining: "Verify exact limits in the file and host."
+
+- id: cadinterchange-prose-triangle-capacities
+  source: H.5/table-H.3/52
+  surface: host
+  status: gap
+  summary: "The straight triangle forms require 5,592,405 total triangles, also the stated per-fan and per-strip capacities."
+  remaining: "Verify these capacities in a configured CADInterchange browser."
+
+- id: cadinterchange-prose-shader-names
+  source: H.5/table-H.3/15
+  surface: host
+  status: gap
+  summary: "The node table requires full support for the five named shader entries, whose names differ from the concrete node set in Clause 31."
+  remaining: "Resolve the table's shader names against the published node definitions before claiming support."
+
+- id: cadinterchange-prose-inline
+  source: H.5/table-H.3/23
+  surface: host
+  status: partial
+  summary: "Inline requires its fields except for optional load support."
+  evidence: ["native:inline_load_unload_reload_detaches_content_and_reports_removal"]
+  remaining: "Verify eager and deferred parent scopes and the profile-allowed no-load behavior."
+
+- id: cadinterchange-prose-texture-stage-minimum
+  source: H.5/table-H.3/35
+  surface: host
+  status: partial
+  summary: "MultiTexture requires presentation of at least one texture stage even when more are authored."
+  evidence: ["model:MultiTextureStages.stage-order"]
+  remaining: "Exercise minimum presentation with one, two and additional texture stages."
+
+- id: cadinterchange-prose-multitexture-coordinate
+  source: H.5/table-H.3/36
+  surface: host
+  status: gap
+  summary: "MultiTextureCoordinate requires 15,000 coordinates."
+  remaining: "Verify bound coordinate lists on the host and correct per-stage mapping."
+
+- id: cadinterchange-prose-navigation
+  source: H.5/table-H.3/38
+  surface: host
+  status: partial
+  summary: "NavigationInfo permits omissions for avatar size, speed, type and visibility limit."
+  remaining: "Verify the available navigation modes and required binding behavior."
+
+- id: cadinterchange-prose-group-capacity
+  source: H.6/table-H.4/2
+  surface: host
+  status: gap
+  summary: "The published CAD group file limit and minimum browser capacity are 16,777,216 children."
+  remaining: "Measure the node capacity and verify profile-specific handling of bounding hints."
+
+- id: cadinterchange-prose-light-capacity
+  source: H.6/table-H.4/3
+  surface: host
+  status: gap
+  summary: "The profile requires and allows eight simultaneous lights."
+  remaining: "Test this boundary with the relevant lighting node set."
+
+- id: cadinterchange-prose-name-capacity
+  source: H.6/table-H.4/4
+  surface: host
+  status: gap
+  summary: "Names of DEFs and fields have a 50 UTF-8 octet limit and browser minimum."
+  remaining: "Check this profile's UTF-8 file and host limit for its node set."
+
+- id: cadinterchange-prose-resource-limits
+  source: H.6/table-H.4/5
+  surface: host
+  status: gap
+  summary: "URL fields require ten candidates, HTTP, file and FTP protocol support and relative resolution where relevant. URNs may be ignored."
+  remaining: "Verify host candidate capacity and actual protocol dispatch, including FTP."
+
+- id: cadinterchange-prose-precision
+  source: H.6/table-H.4/9
+  surface: host
+  status: gap
+  summary: "The profile specifies numeric support and precision for SFDouble, with ambiguous exponent notation for the required range."
+  remaining: "Verify numeric conversion and precision at the authoring and SAI boundaries. Resolve the published range spelling."
+
+- id: cadinterchange-prose-image-capacity
+  source: H.6/table-H.4/11
+  surface: host
+  status: gap
+  summary: "The file limit and browser minimum for SFImage are 512 by 512."
+  remaining: "Verify the dimensions and maximum image acceptance."
+
+- id: cadinterchange-prose-string-limits
+  source: H.6/table-H.4/15
+  surface: host
+  status: gap
+  summary: "An SFString allows 30,000 UTF-8 octets. MFString allows ten entries and accepts 30,000 octets per entry."
+  remaining: "Test UTF-8 limits including a multibyte boundary through file ingest and host presentation."
+
+- id: cadinterchange-prose-single-vector-capacities
+  source: H.6/table-H.4/17
+  surface: host
+  status: gap
+  summary: "Each SFVec entry lists a 15,000-value limit and browser capacity, although these are single-value field types."
+  remaining: "Resolve the counting unit and verify the applicable buffer boundary."
+
+- id: cadinterchange-prose-vector-color-capacities
+  source: H.6/table-H.4/21
+  surface: host
+  status: gap
+  summary: "The multi-vector and multi-color field types listed here support 15,000 values, subject to specific node overrides."
+  remaining: "Verify each authored and host limit independently of the expanded node-specific limits."
+
+- id: cadinterchange-prose-numeric-array-capacities
+  source: H.6/table-H.4/23
+  surface: host
+  status: gap
+  summary: "MFDouble, MFFloat, MFRotation and MFTime have a general 1,000-value limit and minimum capacity."
+  remaining: "Verify all field types at the file and host limits."
+
+- id: cadinterchange-prose-index-node-array-capacities
+  source: H.6/table-H.4/26
+  surface: host
+  status: gap
+  summary: "MFInt32 allows 20,000 values and MFNode allows 500, except where the profile supplies a more specific rule."
+  remaining: "Exercise stated minima and author maxima and reconcile the different general and group-specific limits."
+
+- id: cadinterchange-prose-ordinary-fields
+  source: H.6/table-H.4/6
+  surface: host
+  status: partial
+  summary: "Table H.4 requires full support for SFBool, SFColor, SFColorRGBA, SFFloat, SFInt32, SFNode, SFRotation, SFTime, MFImage without an extra file limit."
+  remaining: "Verify the field and event semantics in this profile's supported nodes."

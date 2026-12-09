@@ -101,3 +101,12 @@ A:
 D:
   sha256: 06ca68dc1a1e2fa77a3e31c6aebc01a7a8546651e4f981298942cd7d7ef0ce2d
   summary: Reviewed component levels, file and browser criteria, the required node set and its field restrictions, and the capacity and resource rows.
+B:
+  sha256: b794d6e0901ad53268f1742c4dead1deb8fc2c90edc36fcfb38b0a39a411aa31
+  summary: Reviewed the Interchange profile declaration, node and field restrictions, file maxima and minimum browser support.
+C:
+  sha256: dbc3b438332c94df389ed7d9f1e1ae376eee86c18ec1cb9063b1923578ffdb98
+  summary: Reviewed the Interactive profile declaration, node and field restrictions, file maxima and minimum browser support.
+H:
+  sha256: 1d25b7346d69b8fd0042c8e0c0b9c680fbd7bae708b6c3fff7e9fc288896baa2
+  summary: Reviewed the CADInterchange profile declaration, node and field restrictions, file maxima and minimum browser support.
