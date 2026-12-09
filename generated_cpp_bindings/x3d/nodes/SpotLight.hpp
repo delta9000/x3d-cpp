@@ -279,16 +279,17 @@ private:
 
   static void validateBeamWidth(const SFFloat &value) {
 
-    if (value > 1.570796f)
-      throw std::out_of_range("beamWidth above maximum of 1.570796");
+    if (value > 1.5707963267948966f)
+      throw std::out_of_range("beamWidth above maximum of 1.5707963267948966");
     if (value <= 0.0f)
       throw std::out_of_range("beamWidth not above exclusive minimum of 0");
   }
 
   static void validateCutOffAngle(const SFFloat &value) {
 
-    if (value > 1.570796f)
-      throw std::out_of_range("cutOffAngle above maximum of 1.570796");
+    if (value > 1.5707963267948966f)
+      throw std::out_of_range(
+          "cutOffAngle above maximum of 1.5707963267948966");
     if (value <= 0.0f)
       throw std::out_of_range("cutOffAngle not above exclusive minimum of 0");
   }

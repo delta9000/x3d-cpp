@@ -542,9 +542,10 @@ void SpotLight::checkRangesBeamWidth(const SFFloat &value,
                                      const std::string &nodeType,
                                      const std::string &defName,
                                      std::vector<RangeDiagnostic> &out) {
-  if (value > 1.570796f)
-    out.push_back(RangeDiagnostic{nodeType, defName, "beamWidth",
-                                  "beamWidth above maximum of 1.570796"});
+  if (value > 1.5707963267948966f)
+    out.push_back(
+        RangeDiagnostic{nodeType, defName, "beamWidth",
+                        "beamWidth above maximum of 1.5707963267948966"});
   if (value <= 0.0f)
     out.push_back(
         RangeDiagnostic{nodeType, defName, "beamWidth",
@@ -555,9 +556,10 @@ void SpotLight::checkRangesCutOffAngle(const SFFloat &value,
                                        const std::string &nodeType,
                                        const std::string &defName,
                                        std::vector<RangeDiagnostic> &out) {
-  if (value > 1.570796f)
-    out.push_back(RangeDiagnostic{nodeType, defName, "cutOffAngle",
-                                  "cutOffAngle above maximum of 1.570796"});
+  if (value > 1.5707963267948966f)
+    out.push_back(
+        RangeDiagnostic{nodeType, defName, "cutOffAngle",
+                        "cutOffAngle above maximum of 1.5707963267948966"});
   if (value <= 0.0f)
     out.push_back(
         RangeDiagnostic{nodeType, defName, "cutOffAngle",

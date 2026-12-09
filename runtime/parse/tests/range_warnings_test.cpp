@@ -14,10 +14,13 @@
 #include "x3d/nodes/GeoCoordinate.hpp"
 #include "x3d/nodes/X3DNodeFactory.hpp"
 #include "x3d/nodes/Shape.hpp"
+#include "x3d/nodes/SpotLight.hpp"
 #include "X3DParse.hpp"
 
 #include <algorithm>
 #include <any>
+#include <cmath>
+#include <numbers>
 #include <stdexcept>
 #include <memory>
 #include <string>
@@ -161,6 +164,24 @@ TEST_CASE("range warnings: SpotLight cone angles use the declared unit and exact
     CHECK(warnings[1].fieldName == "cutOffAngle");
     CHECK(warnings[0].defName == "Lamp");
     CHECK(warnings[1].defName == "Lamp");
+  }
+}
+
+TEST_CASE("SpotLight typed setters accept the inclusive half-pi limit") {
+  SpotLight lamp;
+  constexpr float limit = std::numbers::pi_v<float> / 2.0f;
+  const float above = std::nextafter(limit, 2.0f);
+  CHECK_NOTHROW(lamp.setBeamWidth(limit));
+  CHECK_NOTHROW(lamp.setCutOffAngle(limit));
+  CHECK(lamp.getBeamWidth() == limit);
+  CHECK(lamp.getCutOffAngle() == limit);
+  CHECK(collectRangeWarnings(lamp).empty());
+  for (const float invalid : {0.0f, -0.01f, above}) {
+    CAPTURE(invalid);
+    CHECK_THROWS_AS(lamp.setBeamWidth(invalid), std::out_of_range);
+    CHECK_THROWS_AS(lamp.setCutOffAngle(invalid), std::out_of_range);
+    CHECK(lamp.getBeamWidth() == limit);
+    CHECK(lamp.getCutOffAngle() == limit);
   }
 }
 

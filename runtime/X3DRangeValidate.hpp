@@ -49,6 +49,14 @@ inline void add(const x3d::nodes::X3DNode &node, const std::string &field,
   out.push_back({node.nodeTypeName(), {}, field, code + ": " + detail});
 }
 
+inline std::optional<x3d::core::RangeDiagnostic> spotAngleIssue(
+    const x3d::nodes::SpotLight &node, std::string_view field, float value, double radiansPerUnit) {
+  const auto radians = static_cast<float>(value * radiansPerUnit);
+  if (radians > 0.0f && radians <= std::numbers::pi_v<float> / 2.0f) return std::nullopt;
+  return x3d::core::RangeDiagnostic{node.nodeTypeName(), node.getDEF(), std::string(field),
+      "SPOT_LIGHT_ANGLE: expected an angle above zero and at most pi/2"};
+}
+
 inline void validateSpecial(const x3d::nodes::X3DNode &node,
                             std::vector<x3d::core::RangeDiagnostic> &out,
                             std::size_t firstWarning, const auto &angleScaleOf) {
@@ -106,10 +114,8 @@ inline void validateSpecial(const x3d::nodes::X3DNode &node,
     const auto first = out.begin() + firstWarning;
     out.erase(std::remove_if(first, out.end(), spotAngle), out.end());
     const auto check = [&](const char *field, float authoredValue) {
-      const auto radians = static_cast<float>(authoredValue * angleScaleOf(field));
-      if (!(radians > 0.0f && radians <= std::numbers::pi_v<float> / 2.0f))
-        out.push_back({node.nodeTypeName(), node.getDEF(), field,
-                       "SPOT_LIGHT_ANGLE: expected an angle above zero and at most pi/2"});
+      if (auto issue = spotAngleIssue(*spot, field, authoredValue, angleScaleOf(field)))
+        out.push_back(std::move(*issue));
     };
     check("beamWidth", spot->getBeamWidth());
     check("cutOffAngle", spot->getCutOffAngle());

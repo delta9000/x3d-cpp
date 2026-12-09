@@ -73,6 +73,66 @@ TEST_CASE("validate distinguishes local USE from a reference crossing a StaticGr
   }
 }
 
+TEST_CASE("validate checks expanded SpotLight literals and IS values in their source angle units") {
+  const auto withSpot = [](std::string_view beam, std::string_view defaultCutoff,
+                           std::string_view cutoffOverride) {
+    const auto overrideElement = cutoffOverride.empty() ? std::string{} :
+        "<fieldValue name='aperture' value='" + std::string(cutoffOverride) + "'/>";
+    return sdk::parseDocument(
+        "<X3D profile='Immersive' version='4.0'><head>"
+        "<unit category='angle' name='degree' conversionFactor='0.017453292519943295'/>"
+        "</head><Scene><ProtoDeclare name='Lamp'><ProtoInterface>"
+        "<field name='aperture' type='SFFloat' accessType='inputOutput' value='" +
+        std::string(defaultCutoff) + "'/></ProtoInterface><ProtoBody><SpotLight beamWidth='" +
+        std::string(beam) + "'><IS><connect nodeField='cutOffAngle' protoField='aperture'/>"
+        "</IS></SpotLight></ProtoBody></ProtoDeclare><ProtoInstance name='Lamp' DEF='Light'>" +
+        overrideElement + "</ProtoInstance></Scene></X3D>");
+  };
+
+  CHECK(only(withSpot("45", "90", ""), Category::Range).empty());
+  CHECK(only(withSpot("90", "30", "90"), Category::Range).empty());
+  for (const auto &[beam, defaultCutoff, cutoffOverride, expected] : {
+           std::array<const char *, 4>{"91", "90", "", "beamWidth"},
+           {"45", "0", "", "cutOffAngle"}, {"45", "90", "91", "cutOffAngle"}}) {
+    CAPTURE(beam);
+    CAPTURE(defaultCutoff);
+    CAPTURE(cutoffOverride);
+    auto doc = withSpot(beam, defaultCutoff, cutoffOverride);
+    REQUIRE(doc.scene.resolve("Light"));
+    const auto raw = only(doc, Category::Range);
+    REQUIRE(raw.size() == 1);
+    CHECK(raw.front().message.find(expected) != std::string::npos);
+
+    auto session = sdk::RuntimeSession::create(std::move(doc));
+    const auto normalized = only(session->document(), Category::Range);
+    REQUIRE(normalized.size() == 1);
+    CHECK(normalized.front().message == raw.front().message);
+  }
+
+  // The same concrete SpotLight receives a literal from the degree-based
+  // library and an IS override from the radian-based caller.
+  const auto library = withSpot("90", "90", "");
+  REQUIRE(library.scene.protoDeclarations.size() == 1);
+  const auto resolve = [&](const auto &, const auto &) {
+    return library.scene.protoDeclarations.front();
+  };
+  constexpr std::string_view caller =
+      "<X3D profile='Immersive' version='4.0'><Scene>"
+      "<ExternProtoDeclare name='Lamp' url='&quot;lamp.x3d#Lamp&quot;'>"
+      "<field name='aperture' type='SFFloat' accessType='inputOutput'/>"
+      "</ExternProtoDeclare><ProtoInstance name='Lamp' DEF='Light'>";
+  const auto external = [&](std::string_view cutoff) {
+    return sdk::parseDocument(std::string(caller) + "<fieldValue name='aperture' value='" +
+        std::string(cutoff) + "'/></ProtoInstance></Scene></X3D>", sdk::Encoding::XML, "", resolve);
+  };
+  const auto supported = external("1.5707963267948966");
+  REQUIRE(supported.scene.resolve("Light"));
+  CHECK(only(supported, Category::Range).empty());
+  const auto tooWide = only(external("1.6"), Category::Range);
+  REQUIRE(tooWide.size() == 1);
+  CHECK(tooWide.front().message.find("cutOffAngle") != std::string::npos);
+}
+
 TEST_CASE("validate reports ROUTEs to or from StaticGroup descendants") {
   const auto issues = routeDiags(R"(<X3D version="4.0" profile="Full"><Scene>)"
       R"(<Transform DEF="Live"/><StaticGroup>)"
