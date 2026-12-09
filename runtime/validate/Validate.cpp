@@ -1,6 +1,7 @@
 #include "Validate.hpp"
 
 #include "HAnimNames.hpp"
+#include "Layering.hpp"
 #include "RouteDiagnostics.hpp"
 #include "X3DVersionFit.hpp"
 #include "x3d/nodes/Coordinate.hpp"
@@ -233,6 +234,43 @@ void indexedGeometry(const X3DDocument &doc, Diagnostics &out) {
     if (peer) walkCoordIndex(*peer, out, seen);
 }
 
+// §35.2.2. A loaded Inline has its own scene roots, which are also exposed
+// through a synthetic Group in the caller. Check those roots in their scope.
+void layerSets(const Scene &rootScene, Diagnostics &out) {
+  std::vector<const Scene *> scopes{&rootScene};
+  std::unordered_set<const Scene *> checked;
+  for (std::size_t i = 0; i < scopes.size(); ++i) {
+    const Scene &scene = *scopes[i];
+    if (!checked.insert(&scene).second) continue;
+    for (const auto &[_, child] : scene.expandedInlineScenes)
+      if (child) scopes.push_back(child.get());
+
+    if (std::ranges::count_if(scene.rootNodes, [](const auto &node) {
+          return layering::isLayerSet(node.get());
+        }) > 1)
+      add(out, Category::Syntax, Severity::Error, "a scene can have at most one root LayerSet");
+
+    std::unordered_set<const X3DNode *> seen;
+    std::vector<X3DNode *> children;
+    const auto appendChildren = [&](X3DNode &node) {
+      if (scene.expandedInlines.contains(&node)) return;
+      forEachChildNode(node, [&](const auto &field, const auto &child) {
+        if (field.access != core::AccessType::OutputOnly) children.push_back(child.get());
+      });
+    };
+    for (const auto &root : scene.rootNodes)
+      if (root) appendChildren(*root);
+    while (!children.empty()) {
+      X3DNode *node = children.back();
+      children.pop_back();
+      if (!seen.insert(node).second) continue;
+      if (layering::isLayerSet(node))
+        add(out, Category::Syntax, Severity::Error, "LayerSet must be a root node");
+      appendChildren(*node);
+    }
+  }
+}
+
 // --- routes ---------------------------------------------------------------------
 
 void routes(const X3DDocument &doc, Diagnostics &out) {
@@ -361,6 +399,7 @@ ValidationReport validate(const X3DDocument &doc, const ValidateOptions &options
   duplicateMeta(doc, out);
   unusedProtos(doc, out);
   indexedGeometry(doc, out);
+  layerSets(doc.scene, out);
   if (options.routes) routes(doc, out);
   if (options.hanim) humanoids(doc, out);
   if (options.profile) profileExceedances(doc, out);

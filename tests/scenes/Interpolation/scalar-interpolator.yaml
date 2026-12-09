@@ -2,6 +2,7 @@ title: ScalarInterpolator interpolates linearly between keys and clamps outside 
 component: Interpolation
 spec:
   - "§19.2.2 Linear interpolation"
+  - "§19.3.1 X3DInterpolatorNode"
   - "§19.4.9 ScalarInterpolator"
 covers: [ScalarInterpolator]
 run: {fps: 10, duration: 1}
@@ -34,7 +35,7 @@ expect:
     why: "§19.2.2: for a fraction at or above the last key the output is the last keyValue, 2"
   - event: Ramp.value_changed
     count: 5
-    why: "§19.3.1 and §19.4.9: set_fraction drives evaluation of the node, so each of the five set_fraction events produces one value_changed"
+    why: "§19.3.1: a Switch with whichChoice -1 hides the child and still permits all five interpolation events"
   - event: Ramp.value_changed
     at: 0.4
     equals: 0

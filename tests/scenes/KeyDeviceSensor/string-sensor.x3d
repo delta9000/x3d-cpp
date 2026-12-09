@@ -5,6 +5,8 @@
     <meta name="description" content="StringSensor: enteredText, deletion, finalText on the terminating key, isActive."/>
   </head>
   <Scene>
-    <StringSensor DEF="Words"/>
+    <Switch whichChoice="-1">
+      <StringSensor DEF="Words"/>
+    </Switch>
   </Scene>
 </X3D>

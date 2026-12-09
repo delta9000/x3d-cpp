@@ -294,7 +294,7 @@ inline float easeInEaseOut(const MFFloat &key, const std::vector<SFVec2f> &eieo,
     const float t = 1.0f / (2.0f - eout - ein);
     if (u < eout)
       modified = (t / eout) * u * u;
-    else if (u < 1.0f - ein)
+    else if (u <= 1.0f - ein)
       modified = t * (2.0f * u - eout);
     else
       modified = 1.0f - (t * (1.0f - u) * (1.0f - u)) / ein;

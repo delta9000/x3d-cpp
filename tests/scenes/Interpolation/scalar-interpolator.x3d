@@ -5,6 +5,8 @@
     <meta name="description" content="ScalarInterpolator: linear interpolation between keys and clamping outside them."/>
   </head>
   <Scene>
-    <ScalarInterpolator DEF="Ramp" key="0 0.5 1" keyValue="0 4 2"/>
+    <Switch whichChoice="-1">
+      <ScalarInterpolator DEF="Ramp" key="0 0.5 1" keyValue="0 4 2"/>
+    </Switch>
   </Scene>
 </X3D>

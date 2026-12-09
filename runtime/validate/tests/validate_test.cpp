@@ -4,7 +4,9 @@
 #include "x3d/sdk.hpp"
 
 #include <algorithm>
+#include <memory>
 #include <string>
+#include <utility>
 #include <vector>
 
 namespace {
@@ -191,6 +193,46 @@ TEST_CASE("validate detects descending keys in both sequencer types") {
   CHECK(diags[1].message.find("IntegerSequencer") != std::string::npos);
   for (const auto &diag : diags)
     CHECK(diag.message.find("keys must be nondecreasing") != std::string::npos);
+}
+
+TEST_CASE("validate detects descending interpolator keys and accepts duplicate keys") {
+  const auto doc = parse(R"(<X3D version="4.0" profile="Full"><Scene>)"
+                         R"(<ScalarInterpolator key="0 2 1" keyValue="1 2 3"/>)"
+                         R"(<CoordinateInterpolator key="-2 -2 1" keyValue="0 0 0 1 0 0 2 0 0"/>)"
+                         R"(</Scene></X3D>)");
+  const auto diags = only(doc, Category::Range);
+  REQUIRE(diags.size() == 1);
+  CHECK(diags.front().message.find("ScalarInterpolator") != std::string::npos);
+  CHECK(diags.front().message.find("INTERPOLATOR_KEY_ORDER") != std::string::npos);
+}
+
+TEST_CASE("validate requires a unique LayerSet at the root of each scene") {
+  const auto duplicate = parse(R"(<X3D version="4.0" profile="Full"><Scene>)"
+                               R"(<LayerSet DEF="Layers"/><LayerSet USE="Layers"/>)"
+                               R"(</Scene></X3D>)");
+  const auto rootDiags = only(duplicate, Category::Syntax);
+  REQUIRE(rootDiags.size() == 1);
+  CHECK(rootDiags.front().severity == Severity::Error);
+  CHECK(rootDiags.front().message == "a scene can have at most one root LayerSet");
+
+  const auto nested = parse(R"(<X3D version="4.0" profile="Full"><Scene>)"
+                            R"(<LayerSet DEF="Layers"/><Group><LayerSet USE="Layers"/></Group>)"
+                            R"(</Scene></X3D>)");
+  const auto nestedDiags = only(nested, Category::Syntax);
+  REQUIRE(nestedDiags.size() == 1);
+  CHECK(nestedDiags.front().severity == Severity::Error);
+  CHECK(nestedDiags.front().message == "LayerSet must be a root node");
+
+  const auto parent = sdk::parseDocument(
+      R"(<X3D version="4.0" profile="Full"><Scene><LayerSet/>)"
+      R"(<Inline url="layers.x3d"/></Scene></X3D>)",
+      sdk::Encoding::XML, "", sdk::localFileProtoResolver,
+      [](const auto &, const auto &) {
+        auto child = parse(R"(<X3D version="4.0" profile="Full"><Scene><LayerSet/></Scene></X3D>)");
+        return std::make_shared<sdk::Scene>(std::move(child.scene));
+      });
+  REQUIRE(parent.scene.expandedInlineScenes.size() == 1);
+  CHECK(only(parent, Category::Syntax).empty());
 }
 
 TEST_CASE("validate checks component names and positive levels across encodings") {

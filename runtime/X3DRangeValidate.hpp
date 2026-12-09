@@ -11,6 +11,7 @@
 #include "x3d/nodes/X3DBackgroundNode.hpp"
 #include "x3d/nodes/TextureProjectorParallel.hpp"
 #include "x3d/nodes/TimeSensor.hpp"
+#include "x3d/nodes/X3DInterpolatorNode.hpp"
 #include "x3d/nodes/X3DSequencerNode.hpp"
 #include "GeoProjection.hpp"
 
@@ -56,6 +57,11 @@ inline void validateSpecial(const x3d::nodes::X3DNode &node,
     const auto &keys = sequencer->getKey();
     if (!std::is_sorted(keys.begin(), keys.end()))
       add(node, "key", "SEQUENCER_KEY_ORDER", "keys must be nondecreasing", out);
+  }
+  if (const auto *interpolator = dynamic_cast<const nodes::X3DInterpolatorNode *>(&node)) {
+    const auto &keys = interpolator->getKey();
+    if (!std::is_sorted(keys.begin(), keys.end()))
+      add(node, "key", "INTERPOLATOR_KEY_ORDER", "keys must be nondecreasing", out);
   }
   if (const auto *bg = dynamic_cast<const nodes::X3DBackgroundNode *>(&node)) {
     // §24.2.1: sky and ground angles must be non-decreasing.
