@@ -14,6 +14,7 @@
 #include "AssetResolver.hpp"
 #include "GeometryBounds.hpp"
 #include "Mat4.hpp"
+#include "MediaTimeSystem.hpp"
 #include "MovieDecoder.hpp"         // MovieTexture frame-decode seam (ADR-0041)
 #include "PlMpegMovieDecoder.hpp"
 #include "RenderItem.hpp"
@@ -1019,7 +1020,8 @@ struct MovieState {
   };
   static constexpr std::uint32_t kMaxSide = 16384;
   std::string rootBase;
-  double mediaTime = 0.0;
+  x3d::runtime::X3DExecutionContext *context = nullptr;
+  const x3d::runtime::MediaTimeSystem *timing = nullptr;
   std::unordered_map<std::string, Directory> directories;
 };
 
@@ -1103,8 +1105,11 @@ GLuint resolveTexRef(const ex::TextureRef *pick, TextureCache &caches,
     auto &directory = entry->second;
     if (inserted)
       directory.decoder = x3d::runtime::io::plmpeg::makePlMpegMovieDecoder(makeLocalFileResolver(base));
+    const auto owner = pick->sourceNode.lock();
+    auto *node = dynamic_cast<x3d::nodes::MovieTexture *>(owner.get());
+    const double time = node && movie->timing ? movie->timing->movieFrameTime(*node) : 0.0;
     std::size_t chosen;
-    const auto result = ex::decodeMovieCandidates(directory.decoder, pick->url, movie->mediaTime,
+    const auto result = ex::decodeMovieCandidates(directory.decoder, pick->url, time,
                                                    &chosen, MovieState::kMaxSide);
     if (result.failed()) return 0;
     const auto &url = pick->url[chosen];
@@ -1113,6 +1118,9 @@ GLuint resolveTexRef(const ex::TextureRef *pick, TextureCache &caches,
       const auto cached = directory.textures.find(url);
       return cached == directory.textures.end() ? 0 : cached->second[format];
     }
+    if (node && movie->context && std::isfinite(result.durationSeconds) &&
+        result.durationSeconds > 0.0 && result.durationSeconds != node->getDuration_changed())
+      x3d::runtime::reportMovieDuration(*movie->context, *node, result.durationSeconds);
     GLuint &texture = directory.textures[url][format];
     texture = uploadMovieFrame(texture, result.frame, pick->repeatS, pick->repeatT, srgb);
     return texture;
@@ -2425,6 +2433,8 @@ int main(int argc, char **argv) {
   TextureCache texCache;
   MovieState movieState;
   movieState.rootBase = sceneDir;
+  movieState.context = &ctx;
+  movieState.timing = ctx.findSystem<x3d::runtime::MediaTimeSystem>();
 
   // 5. Render loop.
   double t0 = glfwGetTime();
@@ -4181,11 +4191,6 @@ int main(int argc, char **argv) {
     const double frameDt = animate ? (1.0 / static_cast<double>(animFps))
                                    : (frameClock - lastFrameClock);
     lastFrameClock = frameClock;
-    // MovieTexture media time: the PoC render clock drives decode (loop wrap / the
-    // X3DTimeDependentSystem lifecycle is a follow-up; the decoder clamps to the
-    // last frame at EOF so a non-looping clip holds, not blanks). --screenshot
-    // captures ~t=0 -> the clip's first frame.
-    movieState.mediaTime = now;
     // Use the previous frame's layers for input, then extract at the current size.
     input.feedPointerRays(passes, lastWidth, lastHeight);
     updateSurface();

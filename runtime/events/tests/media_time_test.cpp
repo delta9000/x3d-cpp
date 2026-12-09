@@ -12,6 +12,7 @@
 #include <cmath>
 #include <memory>
 #include <string>
+#include <vector>
 
 using namespace x3d;
 using namespace x3d::core;
@@ -88,6 +89,68 @@ TEST_CASE("media time: MovieTexture pass length is duration over speed") { // Mo
   CHECK_MESSAGE((!off.active()), ("movie: enabled FALSE never activates"));
 }
 
+TEST_CASE("MovieTexture frame time freezes at pause and after scheduled stop") {
+  Rig<MovieTexture> r;
+  r.node->setStartTime(1.0);
+  r.node->setSpeed(2.0f);
+  r.node->setPauseTime(2.0);
+  r.node->setStopTime(3.25);
+  reportMovieDuration(r.ctx, *r.node, 6.0);
+  r.ctx.process();
+  const auto frame = [&] { return r.sys->movieFrameTime(*r.node); };
+  r.ctx.tick(0);
+  CHECK(frame() == 0.0);
+  r.ctx.tick(1.5);
+  CHECK(frame() == doctest::Approx(1.0));
+  r.ctx.tick(2.0);
+  REQUIRE(r.paused());
+  CHECK(frame() == doctest::Approx(2.0));
+  r.ctx.tick(2.25);
+  CHECK(frame() == doctest::Approx(2.0));
+  r.node->setResumeTime(2.5);
+  r.ctx.tick(2.5);
+  CHECK_FALSE(r.paused());
+  CHECK(frame() == doctest::Approx(2.0));
+  r.ctx.tick(3.0);
+  CHECK(frame() == doctest::Approx(3.0));
+  r.ctx.tick(3.5);
+  CHECK_FALSE(r.active());
+  CHECK(frame() == doctest::Approx(3.5));
+  r.node->setSpeed(-1.0f);
+  r.ctx.tick(4.0);
+  CHECK(frame() == doctest::Approx(3.5));
+}
+
+TEST_CASE("MovieTexture frame time supports reverse, looping and zero speed") {
+  Rig<MovieTexture> r;
+  r.node->setStartTime(1.0);
+  r.node->setSpeed(-2.0f);
+  r.node->setLoop(true);
+  CHECK(std::isinf(r.sys->movieFrameTime(*r.node)));
+  reportMovieDuration(r.ctx, *r.node, 6.0);
+  r.ctx.process();
+  const auto frame = [&] { return r.sys->movieFrameTime(*r.node); };
+  r.ctx.tick(0);
+  CHECK(frame() == 6.0);
+  r.ctx.tick(1.0);
+  CHECK(frame() == 6.0);
+  r.ctx.tick(2.0);
+  CHECK(frame() == doctest::Approx(4.0));
+  r.ctx.tick(4.0);
+  CHECK(frame() == 6.0);
+  r.node->setLoop(false);
+  r.ctx.tick(7.1);
+  CHECK_FALSE(r.active());
+  CHECK(frame() == 0.0);
+
+  Rig<MovieTexture> still;
+  still.node->setSpeed(0.0f);
+  reportMovieDuration(still.ctx, *still.node, 6.0);
+  still.ctx.tick(0);
+  still.ctx.tick(4.0);
+  CHECK(still.sys->movieFrameTime(*still.node) == 0.0);
+}
+
 TEST_CASE("MovieTexture ignores speed changes while active") {
   Rig<MovieTexture> r;
   r.node->emitDuration_changed(6.0);
@@ -114,6 +177,48 @@ TEST_CASE("AudioClip ignores pitch changes while active") {
   CHECK(r.node->getPitch() == 1.0f);
   r.ctx.tick(2.1);
   CHECK(r.active()); // Original six-second cycle must still be playing.
+}
+
+TEST_CASE("MovieTexture duration reports once and a new URL clears the old duration") {
+  Rig<MovieTexture> r;
+  r.node->setStartTime(20.0);
+  CHECK(r.node->getDuration_changed() == -1.0);
+  int reports = 0;
+  r.ctx.addFieldWriteListener([&](const FieldAddress &field) {
+    if (field.node == r.node.get() && field.field == "duration_changed") ++reports;
+  });
+  reportMovieDuration(r.ctx, *r.node, 6.0);
+  reportMovieDuration(r.ctx, *r.node, 6.0);
+  r.ctx.process();
+  CHECK(reports == 1);
+  CHECK(r.node->getDuration_changed() == 6.0);
+  REQUIRE(r.ctx.writeField(r.node.get(), "speed", SFFloat{2}) == FieldWriteResult::Ok);
+  REQUIRE(r.ctx.writeField(r.node.get(), "pitch", SFFloat{2}) == FieldWriteResult::Ok);
+  r.ctx.process();
+  CHECK(reports == 1);
+  REQUIRE(r.ctx.writeField(r.node.get(), "url", MFString{"other.mpg"}) == FieldWriteResult::Ok);
+  r.ctx.process();
+  CHECK(reports == 2);
+  CHECK(r.node->getDuration_changed() == -1.0);
+  reportMovieDuration(r.ctx, *r.node, 2.0);
+  r.ctx.process();
+  CHECK(reports == 3);
+  CHECK(r.node->getDuration_changed() == 2.0);
+}
+
+TEST_CASE("MovieTexture emits the known duration when inserted into the runtime") {
+  X3DExecutionContext ctx;
+  ctx.addSystem(std::make_shared<MediaTimeSystem>());
+  auto movie = std::make_shared<MovieTexture>();
+  movie->emitDuration_changed(2.5);
+  std::vector<SFTime> reported;
+  ctx.addFieldWriteListener([&](const FieldAddress &field) {
+    if (field.node == movie.get() && field.field == "duration_changed")
+      reported.push_back(movie->getDuration_changed());
+  });
+  ctx.attachNewSubtree(movie.get());
+  ctx.process();
+  CHECK(reported == std::vector<SFTime>{2.5});
 }
 
 TEST_CASE("consumer reported MovieTexture duration drives lifecycle") {

@@ -2,14 +2,8 @@
 // pl_mpeg. PL_MPEG_IMPLEMENTATION is defined exactly here so the codec lives in a
 // single isolated object file and never leaks past the x3d_plmpeg target.
 //
-// Two MPEG-1 container shapes occur in the wild and both must work:
-// * program stream (.mpg with a pack header 0x000001BA) — the high-level plm_t
-//     demuxer handles it; we seek by media time (plm_seek_frame).
-// * raw elementary video (.mpg/.m1v starting with a sequence header 0x000001B3,
-//     no system layer — the entire Web3D/NIST conformance corpus) — the plm_t
-//     demuxer reports zero streams for these, so we drive the low-level plm_video_t
-//     directly and reach a media time by sequential decode (rewind when seeking
-//     backwards), exactly the "sequential decode is cheap" model in ADR-0041.
+// MPEG-1 Systems streams are demultiplexed into their video bytes. The same
+// sequential decoder handles those bytes and elementary MPEG-1 Video streams.
 #include "PlMpegMovieDecoder.hpp"
 
 #include <algorithm> // std::swap_ranges
@@ -47,19 +41,14 @@ struct PlmVideoDeleter {
 using PlmPtr = std::unique_ptr<plm_t, PlmDeleter>;
 using PlmVideoPtr = std::unique_ptr<plm_video_t, PlmVideoDeleter>;
 
-// Per-URL decoder context. Exactly one path is used: `plm` (program stream, seeks
-// natively) or `video` over the retained `rawBytes` (raw elementary stream). For
-// the raw path a backward seek rebuilds `video` from rawBytes — plm_video_rewind
-// does not recover after the stream has hit EOF, so a fresh decoder is the robust
-// rewind. `failed` marks a URL we
-// already tried and could not open so we never re-resolve it every frame.
+// The retained bytes let a backwards seek rebuild the sequential decoder.
 struct Context {
-  PlmPtr plm;                          // program-stream path
-  std::vector<std::uint8_t> rawBytes;  // raw path: retained for rebuild-on-rewind
-  PlmVideoPtr video;                   // raw-elementary-video path
-  double lastDecodedTime = -1.0;       // media time of `lastFrame` (raw path)
-  bool haveFrame = false;              // raw path has produced at least one frame
-  VideoFrame lastFrame;                // cached last frame (raw path repeat / EOF hold)
+  std::vector<std::uint8_t> rawBytes;
+  PlmVideoPtr video;
+  double duration = -1.0;
+  double lastDecodedTime = -1.0;
+  bool haveFrame = false;
+  VideoFrame lastFrame;
   bool failed = false;
 };
 
@@ -101,6 +90,31 @@ char detectStreamKind(const std::vector<std::uint8_t> &b) {
     }
   }
   return 0;
+}
+
+std::vector<std::uint8_t> demuxVideo(std::vector<std::uint8_t> &program) {
+  auto *buffer = plm_buffer_create_with_memory(program.data(), program.size(), 0);
+  if (!buffer) return {};
+  std::unique_ptr<plm_demux_t, decltype(&plm_demux_destroy)> demux(
+      plm_demux_create(buffer, 1), &plm_demux_destroy);
+  if (!demux) {
+    plm_buffer_destroy(buffer);
+    return {};
+  }
+  std::vector<std::uint8_t> video;
+  while (auto *packet = plm_demux_decode(demux.get()))
+    if (packet->type == PLM_DEMUX_PACKET_VIDEO_1 && packet->length != 0)
+      video.insert(video.end(), packet->data, packet->data + packet->length);
+  return video;
+}
+
+double videoDuration(const std::vector<std::uint8_t> &bytes, double framesPerSecond) {
+  if (!(framesPerSecond > 0.0)) return -1.0;
+  std::size_t frames = 0;
+  for (std::size_t i = 3; i < bytes.size(); ++i)
+    if (bytes[i - 3] == 0 && bytes[i - 2] == 0 && bytes[i - 1] == 1 && bytes[i] == 0)
+      ++frames;  // MPEG-1 picture start code
+  return frames ? static_cast<double>(frames) / framesPerSecond : -1.0;
 }
 
 // frame -> bottom-left-origin RGBA8 (the seam contract); pl_mpeg writes top-left.
@@ -171,63 +185,22 @@ MovieDecoder makePlMpegMovieDecoder(AssetResolver resolver) {
 
       const char kind = detectStreamKind(asset.bytes);
       Context ctx;
-      if (kind == 'V') {
-        // Raw elementary video: retain the bytes (rebuild-on-rewind) and borrow
-        // them into the decoder (free_when_done=0).
-        ctx.rawBytes = std::move(asset.bytes);
-        ctx.video = makeRawVideo(ctx.rawBytes);
-        if (!ctx.video) {
-          ctx.failed = true;
-          (*cache)[url] = std::move(ctx);
-          return FrameResult::makeFailed();
-        }
-      } else {
-        // Program stream (or unknown: let the demuxer try). pl_mpeg takes ownership
-        // of the buffer (free_when_done=1): hand it a malloc'd copy.
-        const std::size_t n = asset.bytes.size();
-        auto *buf = static_cast<std::uint8_t *>(std::malloc(n));
-        if (!buf) {
-          (*cache)[url].failed = true;
-          return FrameResult::makeFailed();
-        }
-        std::memcpy(buf, asset.bytes.data(), n);
-        plm_t *plm = plm_create_with_memory(buf, n, /*free_when_done=*/1);
-        if (!plm || plm_get_width(plm) <= 0 || plm_get_height(plm) <= 0) {
-          if (plm)
-            plm_destroy(plm); // frees buf
-          else
-            std::free(buf);
-          ctx.failed = true;
-          (*cache)[url] = std::move(ctx);
-          return FrameResult::makeFailed();
-        }
-        plm_set_audio_enabled(plm, 0); // texture path: video only.
-        ctx.plm.reset(plm);
+      if (kind == 'V') ctx.rawBytes = std::move(asset.bytes);
+      else if (kind == 'P') ctx.rawBytes = demuxVideo(asset.bytes);
+      if (!ctx.rawBytes.empty()) ctx.video = makeRawVideo(ctx.rawBytes);
+      if (!ctx.video) {
+        (*cache)[url].failed = true;
+        return FrameResult::makeFailed();
       }
+      ctx.duration = videoDuration(ctx.rawBytes, plm_video_get_framerate(ctx.video.get()));
       it = cache->emplace(url, std::move(ctx)).first;
     }
 
     Context &ctx = it->second;
     if (ctx.failed) return FrameResult::makeFailed();
 
-    // Clamp to [0, duration): the consumer passes loop-wrapped time, but an EOF
-    // (loop=FALSE past the end) should hold the last frame, not go blank.
-    double t = mediaTimeSeconds < 0.0 ? 0.0 : mediaTimeSeconds;
+    const double t = mediaTimeSeconds >= 0.0 ? mediaTimeSeconds : 0.0;
 
-    // Program-stream path: seek by media time.
-    if (ctx.plm) {
-      plm_t *plm = ctx.plm.get();
-      const double duration = plm_get_duration(plm);
-      const double fps = plm_get_framerate(plm);
-      const double framePeriod = (fps > 0.0) ? 1.0 / fps : 1e-3;
-      if (duration > 0.0 && t >= duration) t = duration - framePeriod;
-      if (t < 0.0) t = 0.0;
-      plm_frame_t *frame = plm_seek_frame(plm, t, /*seek_exact=*/1);
-      if (!frame) return FrameResult::makeFailed();
-      return FrameResult::makeReady(toBottomLeftRgba(frame));
-    }
-
-    // Raw-elementary path: sequential decode to media time.
     // Seeking backwards (loop wrap / re-render): rebuild the decoder from the
     // retained bytes. plm_video_rewind does not recover after the stream has hit
     // EOF, so a fresh decoder is the reliable rewind.
@@ -255,7 +228,7 @@ MovieDecoder makePlMpegMovieDecoder(AssetResolver resolver) {
     }
     if (cur) ctx.lastFrame = toBottomLeftRgba(cur);
     if (!ctx.haveFrame) return FrameResult::makeFailed();
-    return FrameResult::makeReady(ctx.lastFrame);
+    return FrameResult::makeReady(ctx.lastFrame, ctx.duration);
   };
 }
 

@@ -148,6 +148,9 @@ protected:
     (void)ctx;
   }
 
+  // Sample the pause edge without emitting the continuous ROUTE outputs.
+  virtual void samplePause(x3d::nodes::X3DTimeDependentNode *, double, double) {}
+
   /**
    * @brief Derived hook: emit a cycleTime pulse at a cycle boundary.
    * @param cycleStart The time at the beginning of the cycle just entered
@@ -438,6 +441,9 @@ private:
         st.paused = true;
         st.pausedAt = now;
         st.lastCycleTick = now;
+        samplePause(node, fractionWithBoundary(now - st.cycleBase, st.cycleInterval,
+                                               readLoop(node) || st.lastCycleAnnounced > 0),
+                    now - st.timeBase);
         emit<SFBool>(ctx, node, "isPaused", true);
         // §8.2.4.4: pauseTime_changed at the pause edge, "with the timestamp
         // indicating when pausing occurred" — the simulation time now, not the

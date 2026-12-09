@@ -23,7 +23,8 @@
 //       - Failed  -> no data; white / last-frame fallback.
 //   * EOF with loop=FALSE holds the last frame; loop=TRUE wraps. The media time
 //     the consumer passes already reflects any loop wrap, so the backend just
-//     decodes the requested time.
+//     decodes the requested time. Positive infinity requests the final frame
+//     before a duration is known.
 //
 #ifndef X3D_RUNTIME_EXTRACT_MOVIE_DECODER_HPP
 #define X3D_RUNTIME_EXTRACT_MOVIE_DECODER_HPP
@@ -58,13 +59,14 @@ enum class FrameStatus { Ready, Pending, Failed };
 struct FrameResult {
   FrameStatus status = FrameStatus::Failed;
   VideoFrame frame;
+  double durationSeconds = -1.0; // normal clip duration, or unknown
 
   bool ready() const { return status == FrameStatus::Ready; }
   bool pending() const { return status == FrameStatus::Pending; }
   bool failed() const { return status == FrameStatus::Failed; }
 
-  static FrameResult makeReady(VideoFrame f) {
-    return FrameResult{FrameStatus::Ready, std::move(f)};
+  static FrameResult makeReady(VideoFrame f, double durationSeconds = -1.0) {
+    return FrameResult{FrameStatus::Ready, std::move(f), durationSeconds};
   }
   static FrameResult makePending() {
     return FrameResult{FrameStatus::Pending, {}};
