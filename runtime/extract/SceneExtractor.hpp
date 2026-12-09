@@ -1012,6 +1012,8 @@ private:
   // Read provenance live: runtime Inline expansion can add entries after build.
   void setTextureBase(TextureRef &ref) const;
 
+  void prepareMaterialTextures(MaterialDesc &material, const X3DNode *geom,
+                               const X3DNode *appearance);
   void resolveTextures(std::vector<TextureRef> &refs);
 
   // §9.3.2 autoRefresh: stamp each ref's refreshGeneration from the

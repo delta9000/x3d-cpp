@@ -593,7 +593,8 @@ TEST_CASE("C feed: texture sampling, generated coordinates and 3D texture transf
     </IndexedFaceSet></Shape>
     <Transform translation='3 0 0'><Shape><Appearance>
       <PixelTexture3D image='1 1 1 1 255'/>
-      <TextureTransform3D translation='0.5 0 0'/>
+      <TextureTransform3D translation='1 -2 3' center='2 1 -1'
+                          rotation='1 0 0 1.57079632679' scale='2 3 0.5'/>
     </Appearance><Box/></Shape></Transform>
   </Scene></X3D>)");
   REQUIRE(s.items.size() == 2);
@@ -625,8 +626,12 @@ TEST_CASE("C feed: texture sampling, generated coordinates and 3D texture transf
       CHECK(t.boundary_mode[0] == X3D_BOUNDARY_CLAMP_TO_EDGE);
       CHECK(t.mag_filter == X3D_MAG_DEFAULT);
       CHECK(t.repeat_r == 0);
-      CHECK(t.texture3d_matrix[3] == doctest::Approx(0.5)); // row 0, column 3
-      CHECK(t.texture3d_matrix[15] == 1);
+      // Translation, then rotation, then non-uniform scale. These rows map
+      // (1, 4, 2, 1) to (6, -13, 2.5, 1).
+      constexpr std::array<float, 16> matrix{
+          2, 0, 0, 4,  0, 0, -3, -7,  0, 0.5f, 0, 0.5f,  0, 0, 0, 1};
+      for (std::size_t i = 0; i < matrix.size(); ++i)
+        CHECK(t.texture3d_matrix[i] == doctest::Approx(matrix[i]));
       ++checked;
     }
     x3d_material_free(material);

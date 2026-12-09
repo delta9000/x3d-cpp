@@ -8472,10 +8472,13 @@
 - id: tex3d-prose-transform-order
   source: 33.4.6/prose/1
   surface: runtime
-  status: partial
-  summary: "The texture transform changes sampled coordinates by translation, rotation and scaling about center."
-  evidence: ["native:texture extract: TextureTransform3D and TextureTransformMatrix3D"]
-  remaining: "Resolve the listed rotation-before-scale sequence against the later prose stating that rotation follows scale. Test noncommuting rotation and nonuniform scale against the chosen interpretation."
+  status: verified
+  finding: TEX3D-TRANSFORM-ORDER
+  summary: "TextureTransform3D translates coordinates, rotates them and then scales them about the offset centre using the three-dimensional form of the §18.4.10 matrix."
+  evidence:
+    - "native:texture extract: TextureTransform3D and TextureTransformMatrix3D"
+    - "native:C feed: texture sampling, generated coordinates and 3D texture transforms"
+    - "native:x3d_cpuraster_texture_3d_test"
 
 - id: tex3d-prose-transform-scale
   source: 33.4.6@75d4ba8fcff5
@@ -15625,7 +15628,9 @@
   status: partial
   summary: "The UV list comes from an individual node or MultiTextureCoordinate. A nonempty material mapping selects the matching unique name. Duplicate empty names are allowed. Empty mappings use the first available coordinates; absent coordinates use geometry defaults."
   evidence: ["native:texture mapping: PhysicalMaterial baseTextureMapping selects a named UV set", "native:texture mapping: empty texCoordMapping uses UV set 0"]
-  remaining: "Verify duplicate names, invalid references and all supported UV dimensions."
+  remaining: "Expose every authored 3D coordinate stream. The mesh currently carries only one 3D stream even when material refs select different channels. Verify duplicate names, invalid references and the 2D and 3D fallback paths."
+  sdk:
+    disposition: sdk
 
 - id: shape-prose-texture-transform-selection
   source: 12.2.4.2/prose/6
@@ -15633,7 +15638,19 @@
   surface: host
   status: gap
   summary: "A material mapping uses the matching single transform or a named child of MultiTextureTransform. A sole child is equivalent to its standalone form. An empty mapping uses the first transform when present."
-  remaining: "Exercise first, named, absent and single-child choices for each transform type."
+  remaining: "Verify independent 2D coordinate and transform selection, including a named transform when the corresponding named coordinate stream is absent. Verify the chosen cross-dimensional behavior."
+  sdk:
+    disposition: sdk
+
+- id: shape-prose-texture-transform-selection-3d
+  source: 12.2.4.2/prose/6
+  split_from: shape-prose-texture-transform-selection
+  surface: runtime
+  status: verified
+  summary: "The SDK selects 3D transform matrices by material mapping independently of coordinate indices. Empty and unmatched names use the first entry when present."
+  evidence:
+    - "native:Volume materials select transforms independently from their coordinate channels"
+    - "native:texture extract: TextureTransform3D and TextureTransformMatrix3D"
 
 - id: shape-prose-appearance-texture
   source: 12.2.5/prose/3
@@ -15988,7 +16005,19 @@
   status: partial
   summary: "MultiTextureTransform stage order is positional for Appearance and named for material slots. Each child is a single transform or NULL. A sole child equals standalone and a missing stage transform is identity."
   evidence: ["model:MultiTextureStages.stage-order"]
-  remaining: "Verify a sole child and short or sparse lists, including nontrivial transform in the final specified slot."
+  remaining: "Verify 2D named and positional transform paths with sole, short and sparse lists. Verify rendered samples with mixed-dimensional stages."
+  sdk:
+    disposition: sdk
+
+- id: texturing-prose-multitransforms-3d
+  source: 18.4.5/prose/2
+  split_from: texturing-prose-multitransforms
+  surface: runtime
+  status: verified
+  summary: "The SDK publishes per-stage 3D matrices in Appearance stage order, uses identity for null and missing entries, and applies a sole child as a standalone transform."
+  evidence:
+    - "native:Appearance volume stages use identity for empty or missing transform positions"
+    - "native:Volume materials select transforms independently from their coordinate channels"
 
 - id: texturing-prose-pixel-image
   source: 18.4.6/prose/1
