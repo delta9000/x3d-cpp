@@ -9480,18 +9480,25 @@
 - id: mpeg4-prose-coordinate-interpolator
   source: D.5/table-D.3/11
   surface: host
-  status: partial
+  status: verified
   summary: "CoordinateInterpolator must handle 15,000 coordinate tuples per keyValue and the general interpolation cap."
-  evidence: ["native:Interchange capacity: 1000 keys with 15000 coordinates per key"]
-  remaining: "Apply the existing capacity fixture to an Annex D scene and exercise file limits beyond the boundary."
+  evidence:
+    - "native:validate enforces Annex B through E key counts for the profile node sets"
+    - "native:validate checks interpolator row widths and profile-specific normal totals"
+    - "native:Interchange capacity: 1000 keys with 15000 coordinates per key"
+    - "native:RuntimeSession: extraction consumes 15000 routed coordinates and authored normals"
+    - "native:x3d_cpuraster_interchange_test"
 
 - id: mpeg4-prose-interpolators
   source: D.5/table-D.3/7
   surface: host
-  status: partial
+  status: verified
   summary: "Rows 7, 30, 31, 36 and 38 apply the interpolator limits to Color, Normal, Orientation, Position and Scalar interpolation."
-  evidence: ["native:Interchange capacity: 1000 keys with 15000 coordinates per key"]
-  remaining: "Verify each interpolator at the Annex D limits and check the authored maxima."
+  evidence:
+    - "native:validate enforces Annex B through E key counts for the profile node sets"
+    - "native:RuntimeSession: keyed interpolators retain 1000 keys and restore after empty input"
+    - "native:validate checks interpolator row widths and profile-specific normal totals"
+    - "native:RuntimeSession: interpolators deliver complete coordinate and normal rows at profile limits"
 
 - id: mpeg4-prose-pointing
   source: D.5/table-D.3/13
@@ -9669,10 +9676,12 @@
 - id: mpeg4-prose-interpolator-capacity
   source: D.6/table-D.4/3
   surface: host
-  status: partial
+  status: verified
   summary: "The key-value limit and minimum capacity are 1,000 pairs."
-  evidence: ["native:Interchange capacity: 1000 keys with 15000 coordinates per key"]
-  remaining: "Check the scoped file limit and measured support in an Annex D host."
+  evidence:
+    - "native:validate enforces Annex B through E key counts for the profile node sets"
+    - "native:RuntimeSession: keyed interpolators retain 1000 keys and restore after empty input"
+    - "native:Interchange capacity: 1000 keys with 15000 coordinates per key"
 
 - id: mpeg4-prose-light-capacity
   source: D.6/table-D.4/4
@@ -9899,25 +9908,38 @@
 - id: interchange-prose-interpolators
   source: B.5/table-B.3/6
   surface: host
-  status: partial
+  status: verified
   summary: "These interpolators require full support subject to the general 1,000 key-value-pair capacity."
-  evidence: ["native:Interchange capacity: 1000 keys with 15000 coordinates per key"]
-  remaining: "Exercise each type at the Annex boundary both in authoring and browser playback."
+  evidence:
+    - "native:validate enforces Annex B through E key counts for the profile node sets"
+    - "native:RuntimeSession: keyed interpolators retain 1000 keys and restore after empty input"
+    - "native:validate checks interpolator row widths and profile-specific normal totals"
+    - "native:RuntimeSession: interpolators deliver complete coordinate and normal rows at profile limits"
 
 - id: interchange-prose-coordinate-interpolator
   source: B.5/table-B.3/10
   surface: host
-  status: partial
+  status: verified
   summary: "CoordinateInterpolator allows 15,000 coordinates per keyValue and uses the general interpolator limits."
-  evidence: ["native:Interchange capacity: 1000 keys with 15000 coordinates per key"]
-  remaining: "Verify explicit profile bounds and the named host's ability to render the result."
+  evidence:
+    - "native:validate enforces Annex B through E key counts for the profile node sets"
+    - "native:validate checks interpolator row widths and profile-specific normal totals"
+    - "native:Interchange capacity: 1000 keys with 15000 coordinates per key"
+    - "native:RuntimeSession: extraction consumes 15000 routed coordinates and authored normals"
+    - "native:x3d_cpuraster_interchange_test"
 
 - id: interchange-prose-normal-capacity
   source: B.5/table-B.3/32
   surface: host
-  status: gap
-  summary: "Normal and NormalInterpolator require 15,000 normals under the node table."
-  remaining: "Verify both node capacities, including the general interpolator limit."
+  status: verified
+  summary: "The profile limits Normal.vector to 15,000 normals and NormalInterpolator.keyValue to 15,000 normals total. The runtime delivers the supported arrays and mesh normals."
+  evidence:
+    - "native:validate enforces Annex B through E key counts for the profile node sets"
+    - "native:RuntimeSession: keyed interpolators retain 1000 keys and restore after empty input"
+    - "native:validate checks interpolator row widths and profile-specific normal totals"
+    - "native:RuntimeSession: interpolators deliver complete coordinate and normal rows at profile limits"
+    - "native:validate checks the profile limit on authored Normal arrays"
+    - "native:RuntimeSession: extraction consumes 15000 routed coordinates and authored normals"
 
 - id: interchange-prose-indexed-face-limits
   source: B.5/table-B.3/15
@@ -10044,10 +10066,12 @@
 - id: interchange-prose-interpolator-capacity
   source: B.6/table-B.4/3
   surface: host
-  status: partial
+  status: verified
   summary: "The profile limits interpolators to 1,000 key-value pairs and requires at least that capacity."
-  evidence: ["native:Interchange capacity: 1000 keys with 15000 coordinates per key"]
-  remaining: "Test author maxima and minimum browser support for each applicable interpolator."
+  evidence:
+    - "native:validate enforces Annex B through E key counts for the profile node sets"
+    - "native:RuntimeSession: keyed interpolators retain 1000 keys and restore after empty input"
+    - "native:Interchange capacity: 1000 keys with 15000 coordinates per key"
 
 - id: interchange-prose-light-capacity
   source: B.6/table-B.4/4
@@ -10231,25 +10255,38 @@
 - id: interactive-prose-interpolators
   source: C.5/table-C.3/11
   surface: host
-  status: partial
+  status: verified
   summary: "These interpolators require full support subject to the general 1,000 key-value-pair capacity."
-  evidence: ["native:Interchange capacity: 1000 keys with 15000 coordinates per key"]
-  remaining: "Exercise each type at the Annex boundary both in authoring and browser playback."
+  evidence:
+    - "native:validate enforces Annex B through E key counts for the profile node sets"
+    - "native:RuntimeSession: keyed interpolators retain 1000 keys and restore after empty input"
+    - "native:validate checks interpolator row widths and profile-specific normal totals"
+    - "native:RuntimeSession: interpolators deliver complete coordinate and normal rows at profile limits"
 
 - id: interactive-prose-coordinate-interpolator
   source: C.5/table-C.3/15
   surface: host
-  status: partial
+  status: verified
   summary: "CoordinateInterpolator allows 15,000 coordinates per keyValue and uses the general interpolator limits."
-  evidence: ["native:Interchange capacity: 1000 keys with 15000 coordinates per key"]
-  remaining: "Verify explicit profile bounds and the named host's ability to render the result."
+  evidence:
+    - "native:validate enforces Annex B through E key counts for the profile node sets"
+    - "native:validate checks interpolator row widths and profile-specific normal totals"
+    - "native:Interchange capacity: 1000 keys with 15000 coordinates per key"
+    - "native:RuntimeSession: extraction consumes 15000 routed coordinates and authored normals"
+    - "native:x3d_cpuraster_interchange_test"
 
 - id: interactive-prose-normal-capacity
   source: C.5/table-C.3/43
   surface: host
-  status: gap
-  summary: "Normal and NormalInterpolator require 15,000 normals under the node table."
-  remaining: "Verify both node capacities, including the general interpolator limit."
+  status: verified
+  summary: "The profile limits Normal.vector to 15,000 normals and NormalInterpolator.keyValue to 15,000 normals total. The runtime delivers the supported arrays and mesh normals."
+  evidence:
+    - "native:validate enforces Annex B through E key counts for the profile node sets"
+    - "native:RuntimeSession: keyed interpolators retain 1000 keys and restore after empty input"
+    - "native:validate checks interpolator row widths and profile-specific normal totals"
+    - "native:RuntimeSession: interpolators deliver complete coordinate and normal rows at profile limits"
+    - "native:validate checks the profile limit on authored Normal arrays"
+    - "native:RuntimeSession: extraction consumes 15000 routed coordinates and authored normals"
 
 - id: interactive-prose-indexed-face-limits
   source: C.5/table-C.3/22
@@ -10405,10 +10442,12 @@
 - id: interactive-prose-interpolator-capacity
   source: C.6/table-C.4/3
   surface: host
-  status: partial
+  status: verified
   summary: "The profile limits interpolators to 1,000 key-value pairs and requires at least that capacity."
-  evidence: ["native:Interchange capacity: 1000 keys with 15000 coordinates per key"]
-  remaining: "Test author maxima and minimum browser support for each applicable interpolator."
+  evidence:
+    - "native:validate enforces Annex B through E key counts for the profile node sets"
+    - "native:RuntimeSession: keyed interpolators retain 1000 keys and restore after empty input"
+    - "native:Interchange capacity: 1000 keys with 15000 coordinates per key"
 
 - id: interactive-prose-light-capacity
   source: C.6/table-C.4/4
@@ -10838,9 +10877,14 @@
 - id: immersive-prose-coordinateinterpolator
   source: E.5/table-E.3/18
   surface: host
-  status: gap
+  status: verified
   summary: "CoordinateInterpolator file rule: 15,000 coordinates per keyValue. Restrictions as for all interpolators. Browser requirement: 15,000 coordinates per keyValue. Support as for all interpolators."
-  remaining: "Verify authored limits and the stated behavior or capacity in the configured browser."
+  evidence:
+    - "native:validate enforces Annex B through E key counts for the profile node sets"
+    - "native:validate checks interpolator row widths and profile-specific normal totals"
+    - "native:RuntimeSession: interpolators deliver complete coordinate and normal rows at profile limits"
+    - "native:RuntimeSession: extraction consumes 15000 routed coordinates and authored normals"
+    - "native:x3d_cpuraster_interchange_test"
 
 - id: immersive-prose-directionallight
   source: E.5/table-E.3/21
@@ -10982,16 +11026,22 @@
 - id: immersive-prose-normal
   source: E.5/table-E.3/53
   surface: host
-  status: gap
+  status: verified
   summary: "Normal has the same file limit and browser capacity: 15,000 normals."
-  remaining: "Verify authored limits and the stated behavior or capacity in the configured browser."
+  evidence:
+    - "native:validate checks the profile limit on authored Normal arrays"
+    - "native:RuntimeSession: extraction consumes 15000 routed coordinates and authored normals"
 
 - id: immersive-prose-normalinterpolator
   source: E.5/table-E.3/54
   surface: host
-  status: gap
+  status: verified
   summary: "NormalInterpolator file rule: 15,000 normals per keyValue. Restrictions as for all interpolators. Browser requirement: 15,000 normals per keyValue. Support as for all interpolators."
-  remaining: "Verify authored limits and the stated behavior or capacity in the configured browser."
+  evidence:
+    - "native:validate enforces Annex B through E key counts for the profile node sets"
+    - "native:RuntimeSession: keyed interpolators retain 1000 keys and restore after empty input"
+    - "native:validate checks interpolator row widths and profile-specific normal totals"
+    - "native:RuntimeSession: interpolators deliver complete coordinate and normal rows at profile limits"
 
 - id: immersive-prose-orientationinterpolator
   source: E.5/table-E.3/55
@@ -11166,9 +11216,12 @@
 - id: immersive-prose-all-interpolators
   source: E.6/table-E.4/3
   surface: host
-  status: gap
+  status: verified
   summary: "All interpolators has the same file limit and browser capacity: 1000 key-value pairs."
-  remaining: "Exercise the 1,000-pair limit and verify node-specific overrides."
+  evidence:
+    - "native:validate enforces Annex B through E key counts for the profile node sets"
+    - "native:RuntimeSession: keyed interpolators retain 1000 keys and restore after empty input"
+    - "native:Interchange capacity: 1000 keys with 15000 coordinates per key"
 
 - id: immersive-prose-all-lights
   source: E.6/table-E.4/4
@@ -11590,9 +11643,11 @@
 - id: medicalinterchange-prose-normal
   source: M.5/table-M.3/60
   surface: host
-  status: gap
+  status: verified
   summary: "Normal has the same file limit and browser capacity: 15,000 normals."
-  remaining: "Verify authored limits and the stated behavior or capacity in the configured browser."
+  evidence:
+    - "native:validate checks the profile limit on authored Normal arrays"
+    - "native:RuntimeSession: extraction consumes 15000 routed coordinates and authored normals"
 
 - id: medicalinterchange-prose-opacitymapvolumestyle
   source: M.5/table-M.3/63
@@ -12543,16 +12598,25 @@
 - id: full-prose-coordinateinterpolator
   source: F.5/table-F.3/49
   surface: host
-  status: gap
+  status: verified
   summary: "CoordinateInterpolator file rule: 15,000 coordinates per keyValue. Restrictions as for all interpolators. Browser requirement: 15,000 coordinates per keyValue. Support as for all interpolators."
-  remaining: "Verify authored limits and the stated behavior or capacity in the configured browser."
+  evidence:
+    - "native:Full validates the authored 1000-pair interpolation limit and node overrides"
+    - "native:validate checks interpolator row widths and profile-specific normal totals"
+    - "native:RuntimeSession: interpolators deliver complete coordinate and normal rows at profile limits"
+    - "native:RuntimeSession: extraction consumes 15000 routed coordinates and authored normals"
+    - "native:x3d_cpuraster_interchange_test"
 
 - id: full-prose-coordinateinterpolator2d
   source: F.5/table-F.3/50
   surface: host
-  status: gap
+  status: verified
   summary: "CoordinateInterpolator2D file rule: 15,000 coordinates per keyValue. Restrictions as for all interpolators. Browser requirement: 15,000 coordinates per keyValue. Support as for all interpolators."
-  remaining: "Verify authored limits and the stated behavior or capacity in the configured browser."
+  evidence:
+    - "native:Full validates the authored 1000-pair interpolation limit and node overrides"
+    - "native:validate checks interpolator row widths and profile-specific normal totals"
+    - "native:RuntimeSession: interpolators deliver complete coordinate and normal rows at profile limits"
+    - "native:RuntimeSession: keyed interpolators retain 1000 keys and restore after empty input"
 
 - id: full-prose-elevationgrid
   source: F.5/table-F.3/60
@@ -12753,16 +12817,22 @@
 - id: full-prose-normal
   source: F.5/table-F.3/128
   surface: host
-  status: gap
+  status: verified
   summary: "Normal has the same file limit and browser capacity: 15,000 normals."
-  remaining: "Verify authored limits and the stated behavior or capacity in the configured browser."
+  evidence:
+    - "native:validate checks the profile limit on authored Normal arrays"
+    - "native:RuntimeSession: extraction consumes 15000 routed coordinates and authored normals"
 
 - id: full-prose-normalinterpolator
   source: F.5/table-F.3/129
   surface: host
-  status: gap
+  status: verified
   summary: "NormalInterpolator file rule: 15,000 normals per keyValue. Restrictions as for all interpolators. Browser requirement: 15,000 normals per keyValue. Support as for all interpolators."
-  remaining: "Verify authored limits and the stated behavior or capacity in the configured browser."
+  evidence:
+    - "native:Full validates the authored 1000-pair interpolation limit and node overrides"
+    - "native:RuntimeSession: keyed interpolators retain 1000 keys and restore after empty input"
+    - "native:validate checks interpolator row widths and profile-specific normal totals"
+    - "native:RuntimeSession: interpolators deliver complete coordinate and normal rows at profile limits"
 
 - id: full-prose-nurbsorientationinterpolator
   source: F.5/table-F.3/132
