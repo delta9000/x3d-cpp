@@ -6813,18 +6813,43 @@
 - id: layout-prose-font-points
   source: 36.4.4/prose/2
   surface: host
-  status: partial
-  summary: "ScreenFontStyle sizes glyphs in points and applies spacing as a multiplier on successive baselines."
-  evidence: ["native:ScreenFontStyle text is sized in points on screen"]
-  remaining: "Check multiline and vertical baselines for several surface pixel densities."
+  status: verified
+  summary: "ScreenFontStyle sizes glyphs in points and applies spacing as a multiplier on successive baselines. The SDK projects the row and column pitch using the host surface's pixels per point."
+  evidence:
+    - "native:ScreenFontStyle text is sized in points on screen"
+    - "native:ScreenFontStyle scales row and column baselines with surface density"
+  sdk:
+    disposition: sdk
 
 - id: layout-prose-font-style
   source: 36.4.4/grammar/1
   surface: host
+  status: verified
+  summary: "ScreenFontStyle exposes the FontStyle presentation fields with pointSize in place of size and conveys formatting to the glyph backend."
+  evidence:
+    - "scene:Layout/screen-font-style:Face.pointSize"
+    - "scene:Layout/screen-font-style:Face.style"
+    - "native:ScreenFontStyle keeps both justification axes across encodings"
+    - "native:write field: font justification keeps empty axes through writes and ROUTEs"
+    - "native:validate checks ScreenFontStyle point size, spacing and justification"
+    - "native:ScreenFontStyle sends font fallback, style and language to the glyph backend"
+    - "native:ScreenFontStyle scales row and column baselines with surface density"
+  sdk:
+    disposition: sdk
+
+- id: layout-prose-font-style-host-coverage
+  source: 36.4.4/grammar/1
+  split_from: layout-prose-font-style
+  surface: host
   status: partial
-  summary: "ScreenFontStyle exposes the FontStyle presentation fields with pointSize in place of size."
-  evidence: ["scene:Layout/screen-font-style:Face.pointSize", "scene:Layout/screen-font-style:Face.style"]
-  remaining: "Verify inherited formatting and antialiasing on configured surfaces with actual fonts."
+  summary: "The renderer uses the selected font's glyph atlas and coverage on configured surfaces."
+  evidence: ["native:ScreenFontStyle sends font fallback, style and language to the glyph backend"]
+  remaining: "The CPU raster sample uses one bitmap font and thresholds glyph coverage before blending."
+  sdk:
+    disposition: host
+    owner: CPU raster renderer
+    configuration: CPU raster with a glyph atlas and ScreenFontStyle on pixel surfaces
+    acceptance: "Render distinct chosen families and styles, with partial edge coverage at multiple surface densities."
 
 - id: layout-prose-screen-pixel-scale
   source: 36.4.5/prose/1
@@ -7977,6 +8002,11 @@
   summary: "The empty family and unavailable authored families fall back to SERIF."
   evidence: ["native:text extract: family fallback"]
   remaining: "Verify both cases with actual fonts available in each claiming host."
+  sdk:
+    disposition: host
+    owner: Renderer font backend
+    configuration: CPU raster and OpenGL example font backends with their configured fonts
+    acceptance: "Compare the selected and rendered SERIF face for empty family lists and lists of unavailable families."
 
 - id: text-prose-generic-families
   source: 15.2.2.2@56e957077524
@@ -7985,14 +8015,24 @@
   summary: "The host supplies serif, sans-serif and fixed-pitch faces under SERIF, SANS and TYPEWRITER."
   evidence: ["native:x3d_cpuraster_text_render_test"]
   remaining: "Measure distinct available generic font classes and fixed advances for the typewriter family."
+  sdk:
+    disposition: host
+    owner: Renderer font backend
+    configuration: CPU raster and OpenGL example font backends with their configured fonts
+    acceptance: "Render SERIF, SANS and TYPEWRITER with distinct matching faces and verify fixed advance for TYPEWRITER."
 
 - id: text-prose-style-substitution
   source: 15.2.2.2@b73b656c240b
   surface: runtime
   status: partial
   summary: "The case-sensitive style controls typeface selection and falls back to the closest available style."
-  evidence: ["native:text extract: family fallback"]
+  evidence: ["native:ScreenFontStyle sends font fallback, style and language to the glyph backend"]
   remaining: "Verify fallback across regular, bold, italic and combined requests on actual host fonts."
+  sdk:
+    disposition: host
+    owner: Renderer font backend
+    configuration: CPU raster and OpenGL example font backends with their configured fonts
+    acceptance: "Request all four styles for each configured family and verify the closest available face when an exact match is missing."
 
 - id: text-prose-horizontal-advance
   source: 15.2.2.3/prose/2
@@ -8020,7 +8060,7 @@
   surface: runtime
   status: verified
   summary: "The default major alignment is BEGIN and the default minor alignment is FIRST. An empty slot preserves the corresponding default."
-  evidence: ["scene:Text/empty-justify-slot:Font.justify", "native:text layout: first minor baseline at zero both directions"]
+  evidence: ["scene:Text/empty-justify-slot:Font.justify", "native:text layout: first minor baseline at zero both directions", "native:write field: font justification keeps empty axes through writes and ROUTEs"]
 
 - id: text-prose-horizontal-major
   source: 15.2.2.3/table-15.2/2

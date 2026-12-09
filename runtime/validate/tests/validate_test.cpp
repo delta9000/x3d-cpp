@@ -1025,6 +1025,26 @@ TEST_CASE("validate checks Layout field limits and reference types across encodi
   CHECK(only(valid, Category::Range).empty());
 }
 
+TEST_CASE("validate checks ScreenFontStyle point size, spacing and justification") {
+  const auto doc = parse(R"(<X3D version='4.0' profile='Full'><Scene>
+    <Shape><Text><ScreenFontStyle pointSize='0' spacing='-1'
+      justify='"BEGIN" "FIRST" "END"'/></Text></Shape>
+    <Shape><Text><ScreenFontStyle pointSize='12' spacing='0'
+      justify='"" "END"'/></Text></Shape>
+    </Scene></X3D>)");
+  const auto range = only(doc, Category::Range);
+  REQUIRE(range.size() == 2);
+  CHECK(std::ranges::any_of(range, [](const auto &issue) {
+    return issue.message.starts_with("ScreenFontStyle.pointSize");
+  }));
+  CHECK(std::ranges::any_of(range, [](const auto &issue) {
+    return issue.message.starts_with("ScreenFontStyle.spacing");
+  }));
+  const auto value = only(doc, Category::Value);
+  REQUIRE(value.size() == 1);
+  CHECK(value.front().message == "ScreenFontStyle.justify accepts at most two values");
+}
+
 TEST_CASE("validate checks authored array lengths on dampers") {
   const auto doc = parse(R"(<X3D version='4.0'><Scene>)"
                          R"(<CoordinateDamper initialValue='0 0 0 1 1 1' initialDestination='0 0 0'/>)"

@@ -30,7 +30,7 @@ std::string stripEnumQuotes(const std::string &wire) {
 
 std::string enumInputTokens(const std::string &wire, std::string_view nodeType,
                             std::string_view field) {
-  if (nodeType == "FontStyle" && field == "justify" &&
+  if ((nodeType == "FontStyle" || nodeType == "ScreenFontStyle") && field == "justify" &&
       wire.find("\"\"") != std::string::npos) {
     auto slots = parseMFString(wire);
     // §15.2.2.3: preserve the major and minor positions when an author

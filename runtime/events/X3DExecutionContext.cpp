@@ -470,7 +470,7 @@ FieldWriteResult X3DExecutionContext::writeField(X3DNode *node,
     if (const auto *tokens = std::any_cast<std::string>(&value); info->isEnum() && tokens) {
       if (!EventCascade::acceptsEnumString(*node, *info, *tokens))
         return FieldWriteResult::TypeMismatch;
-      info->setEnumString(*node, *tokens);
+      EventCascade::setEnumInput(*node, *info, *tokens);
     } else {
       try {
         info->set(*node, value);

@@ -461,6 +461,28 @@ TEST_CASE("write field: postEvent rejects an MFEnum list containing an unknown t
   CHECK(ctx.dirtyTracker().changedNodes().empty());
 }
 
+TEST_CASE("write field: font justification keeps empty axes through writes and ROUTEs") {
+  auto source = createX3DNode("ScreenFontStyle");
+  auto sink = createX3DNode("FontStyle");
+  X3DExecutionContext ctx;
+  ctx.addRoute({source.get(), "justify_changed"}, {sink.get(), "set_justify"});
+  using Choices = std::vector<JustifyChoices>;
+  CHECK(ctx.writeField(source.get(), "justify", std::string(R"("" "MIDDLE")")) == FieldWriteResult::Ok);
+  CHECK(getField<Choices>(*source, "justify") == Choices{JustifyChoices::BEGIN, JustifyChoices::MIDDLE});
+
+  CHECK(ctx.postEvent(source.get(), "set_justify", std::string(R"("END" "")")) == FieldWriteResult::Ok);
+  ctx.tick(1);
+  const Choices expected{JustifyChoices::END, JustifyChoices::FIRST};
+  CHECK(getField<Choices>(*source, "justify") == expected);
+  CHECK(getField<Choices>(*sink, "justify") == expected);
+
+  ctx.tick(2, std::vector<X3DExecutionContext::RetainedInput>{
+      {{source.get(), "justify"}, std::string(R"("" "MIDDLE")")}});
+  const Choices staged{JustifyChoices::BEGIN, JustifyChoices::MIDDLE};
+  CHECK(getField<Choices>(*source, "justify") == staged);
+  CHECK(getField<Choices>(*sink, "justify") == staged);
+}
+
 TEST_CASE("writeField: fieldWriteResultName round-trips every result for diagnostics") {
   CHECK(std::string(fieldWriteResultName(FieldWriteResult::Ok)) == "Ok");
   CHECK(std::string(fieldWriteResultName(FieldWriteResult::NullNode)) == "NullNode");
