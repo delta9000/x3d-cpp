@@ -70,6 +70,10 @@ std::optional<FieldInfo> findIsBodyField(const X3DNode &n,
 const ProtoField *interfaceField(const ProtoDeclaration &d,
                                  const std::string &name);
 
+/// Resolve the body endpoint of an IS connection on a nested PROTO instance.
+const ProtoField *findNestedIsField(const std::vector<ProtoField> &fields,
+                                    const std::string &name, AccessType outerAccess);
+
 const ProtoFieldValue *instanceValue(const ProtoInstance &inst,
                                       const std::string &name);
 

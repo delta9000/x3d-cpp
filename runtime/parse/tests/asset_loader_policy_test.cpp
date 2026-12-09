@@ -200,6 +200,35 @@ TEST_CASE("external prototype field name diagnostics retain their source") {
   }
 }
 
+TEST_CASE("invalid IS references in an external declaration report the library URL once") {
+  using namespace x3d::runtime;
+  const std::string root = scene(external("P", "library.x3d#P") + "<ProtoInstance name='P'/>");
+  const std::string library = scene(R"(<ProtoDeclare name='P'><ProtoInterface>
+    <field name='scalar' type='SFFloat' accessType='inputOutput' value='1'/>
+    </ProtoInterface><ProtoBody><Transform>
+      <IS><connect nodeField='translation' protoField='scalar'/></IS>
+    </Transform></ProtoBody></ProtoDeclare>)");
+  Fixtures files;
+  files.write("root.x3d", root);
+  files.write("library.x3d", library);
+  const std::string base = "memory://fixtures";
+  Calls calls;
+  const auto loaders = assetResolversFrom(memory({{base + "/library.x3d", library}}, calls));
+  for (bool useFiles : {false, true}) {
+    CAPTURE(useFiles);
+    const auto doc = useFiles ? parseFile(files.path("root.x3d"))
+        : parseDocument(root, Encoding::XML, base, loaders.proto, loaders.inlineScene);
+    REQUIRE(doc.scene.expandedSources.size() == 2);
+    const auto report = validate(doc);
+    const auto url = useFiles ? files.path("library.x3d") : base + "/library.x3d";
+    CHECK(std::ranges::count_if(report.diagnostics, [&](const auto &entry) {
+      return entry.category == DiagnosticCategory::Proto && entry.severity == DiagnosticSeverity::Error &&
+             entry.resource && entry.resource->nodeType == "IS" && entry.resource->nodeDEF == "P" &&
+             entry.resource->url == url && entry.message.find("translation IS scalar") != std::string::npos;
+    }) == 1);
+  }
+}
+
 TEST_CASE("asset document loading reaches the tenth authored URL in order") {
   const std::string base = "http://fixtures.invalid/models";
   const std::string last = base + "/library.x3d";

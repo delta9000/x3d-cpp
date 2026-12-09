@@ -18,10 +18,8 @@ std::optional<FieldInfo> findIsBodyField(const X3DNode &n,
                                         const std::string &name,
                                         AccessType interfaceAccess,
                                         const DynamicFieldStore &store) {
-  auto find = [&](const std::string &fieldName) -> std::optional<FieldInfo> {
-    for (const auto &field : effectiveFields(n, store))
-      if (field.x3dName == fieldName) return field;
-    return std::nullopt;
+  const auto find = [&](std::string_view fieldName) {
+    return findEffectiveField(n, store, fieldName);
   };
   if (auto exact = find(name)) return exact;
   std::string base;
@@ -38,6 +36,17 @@ std::optional<FieldInfo> findIsBodyField(const X3DNode &n,
 const ProtoField * interfaceField(const ProtoDeclaration &d,
                                   const std::string &name) {
   for (const auto &p : d.interface) if (p.name == name) return &p;
+  return nullptr;
+}
+
+const ProtoField *findNestedIsField(const std::vector<ProtoField> &fields,
+                                    const std::string &name, AccessType outerAccess) {
+  if (outerAccess == AccessType::InputOnly)
+    return findProtoRouteField(fields, name, false);
+  if (outerAccess == AccessType::OutputOnly)
+    return findProtoRouteField(fields, name, true);
+  for (const auto &field : fields)
+    if (field.name == name) return &field;
   return nullptr;
 }
 
@@ -554,22 +563,6 @@ static std::shared_ptr<X3DNode> expandInstanceWithPendingBody(
     }
     return false;
   };
-  auto isCompatibleIsType = [](const FieldInfo &body,
-                               const ProtoField &iface) {
-    return body.type == iface.type ||
-           (body.isEnum() && iface.type == X3DFieldType::SFString);
-  };
-  auto findNestedIsField = [](const std::vector<ProtoField> &fields,
-                              const std::string &name,
-                              AccessType outerAccess) -> const ProtoField * {
-    if (outerAccess == AccessType::InputOnly)
-      return findProtoRouteField(fields, name, false);
-    if (outerAccess == AccessType::OutputOnly)
-      return findProtoRouteField(fields, name, true);
-    for (const auto &field : fields)
-      if (field.name == name) return &field;
-    return nullptr;
-  };
 
   // Materialize template instances before deepClone sees them. All authored
   // graphs in this outer instance share one map, including DEF/USE references
@@ -683,7 +676,7 @@ static std::shared_ptr<X3DNode> expandInstanceWithPendingBody(
       else if (nested.declaration)
         innerFields = &nested.declaration->interface;
       const ProtoField *nestedPf = innerFields
-          ? findNestedIsField(*innerFields, is.nodeField, outerPf->access)
+          ? proto_detail::findNestedIsField(*innerFields, is.nodeField, outerPf->access)
           : nullptr;
       if (innerFields && !nestedPf) {
         warnings.push_back({ProtoWarning::Kind::UnknownField, inst.name,
@@ -751,19 +744,19 @@ static std::shared_ptr<X3DNode> expandInstanceWithPendingBody(
         scene.unitFieldSources[clone].try_emplace(field.x3dName, decl->sourceUnits);
   }
 
-  // Set a scalar (non-node) body field from a forwarded interface value. X3D
-  // has no enum field type, so a bounded SimpleType the bindings emit as a C++
-  // enum is declared SFString in the proto interface; the override therefore
-  // arrives as a string and must go through the enum-string setter (mirroring
-  // the reader's enum path) rather than the typed `set`, which would
-  // bad_any_cast on a string.
+  // Generated enums still carry SFString or MFString over an IS connection.
+  // Use the reflected token setter for those values, as the readers do.
   auto setScalar = [&scene](const FieldInfo *fi, X3DNode &cloned,
-                      const std::any &val) -> bool {
-    if (fi->isEnum() && fi->setEnumString && val.type() == typeid(std::string)) {
-      const auto &token = std::any_cast<const std::string &>(val);
-      fi->setEnumString(cloned, token);
+                            const std::any &val) -> bool {
+    const auto *token = std::any_cast<std::string>(&val);
+    const bool tokenList = fi->type == X3DFieldType::MFEnum && val.type() == typeid(MFString);
+    if (fi->isEnum() && fi->setEnumString && (token || tokenList)) {
+      const std::string tokens = token ? *token
+          : x3d::codec::enumInputTokens(x3d::codec::formatValue(X3DFieldType::MFString, val),
+                                     cloned.nodeTypeName(), fi->x3dName);
+      fi->setEnumString(cloned, tokens);
       return fi->getEnumString &&
-             fi->getEnumString(cloned) == x3d::core::canonicalEnumTokens(token);
+             fi->getEnumString(cloned) == x3d::core::canonicalEnumTokens(tokens);
     }
     if (fi->set) fi->set(cloned, val);
     else {
@@ -827,7 +820,7 @@ static std::shared_ptr<X3DNode> expandInstanceWithPendingBody(
     }
     if (!fi) continue;
     if (!isValidIsMapping(fi->access, pf->access) ||
-        !isCompatibleIsType(*fi, *pf)) {
+        !sameWireType(fi->type, pf->type)) {
       warnings.push_back({ProtoWarning::Kind::InterfaceMismatch, inst.name,
                           is.nodeField + " IS " + is.protoField +
                               " (access/type mismatch per Table 4.4)"});
@@ -1150,7 +1143,7 @@ static std::shared_ptr<X3DNode> expandInstanceWithPendingBody(
         *cit->second, is.nodeField, pf->access, *scene.authorFields);
     if (!fi) continue;
     if (!isValidIsMapping(fi->access, pf->access) ||
-        !isCompatibleIsType(*fi, *pf)) {
+        !sameWireType(fi->type, pf->type)) {
       // An inputOutput mapping was already reported by the value pass.
       if (pf->access != AccessType::InputOutput)
         warnings.push_back({ProtoWarning::Kind::InterfaceMismatch, inst.name,
@@ -1175,7 +1168,7 @@ static std::shared_ptr<X3DNode> expandInstanceWithPendingBody(
           proto_detail::interfaceField(*decl, is.protoField);
       if (!outerPf || outerPf->access == AccessType::InitializeOnly) continue;
       const ProtoField *innerPf =
-          findNestedIsField(*innerFields, is.nodeField, outerPf->access);
+          proto_detail::findNestedIsField(*innerFields, is.nodeField, outerPf->access);
       if (!innerPf) continue;
       if (!isValidIsMapping(innerPf->access, outerPf->access) ||
           !sameWireType(innerPf->type, outerPf->type))

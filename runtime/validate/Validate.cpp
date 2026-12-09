@@ -12,6 +12,7 @@
 #include "ProtoNameMaps.hpp"
 #include "RouteDiagnostics.hpp"
 #include "SceneNames.hpp"
+#include "X3DProtoExpand.hpp"
 #include "X3DVersionFit.hpp"
 #include "x3d/nodes/Anchor.hpp"
 #include "x3d/nodes/Appearance.hpp"
@@ -744,6 +745,48 @@ void prototypeInterfaceNames(std::span<const ProtoField> fields, const std::stri
   }
 }
 
+// IS names belong to the owning declaration, even if no caller instantiates
+// it. The descriptor lookups match expansion's handling of event aliases.
+template <class BodyType>
+void prototypeIsReference(const ProtoDeclaration &declaration, const std::string &nodeField,
+                          const std::string &protoField, const std::string &sourceDocument,
+                          Diagnostics &out, BodyType bodyType) {
+  const auto report = [&](std::string issue) {
+    const extract::ResourceDiagnostic resource{extract::ResourceDiagnostic::Reason::InterfaceMismatch,
+        declaration.sourceBaseUrl.value_or(""), sourceDocument, "IS", declaration.name, protoField};
+    add(out, Category::Proto, Severity::Error, "ProtoDeclare '" + declaration.name + "': " +
+        nodeField + " IS " + protoField + " " + std::move(issue), &resource);
+  };
+  const auto *field = proto_detail::interfaceField(declaration, protoField);
+  if (!field) {
+    report("references an undeclared prototype field");
+    return;
+  }
+  const auto type = bodyType(*field);
+  if (!type) {
+    report("names an unknown body field");
+  } else if (!sameWireType(*type, field->type)) {
+    report("has mismatched types (" +
+        std::string(codec::fieldTypeName(wireFieldType(*type))) + " and " +
+        std::string(codec::fieldTypeName(wireFieldType(field->type))) + ")");
+  }
+}
+
+void nestedIsReferences(const ProtoDeclaration &declaration, const ProtoInstance &nested,
+                        const std::string &sourceDocument, Diagnostics &out) {
+  const auto *fields = nested.externDeclaration ? &nested.externDeclaration->interface
+      : nested.declaration ? &nested.declaration->interface : nullptr;
+  for (const auto &connection : nested.isConnections)
+    prototypeIsReference(declaration, connection.nodeField, connection.protoField, sourceDocument, out,
+        [&](const ProtoField &outer) -> std::optional<core::X3DFieldType> {
+          // An unresolved instance has its own diagnostic. Its enclosing
+          // interface must still declare the field used by this connection.
+          if (!fields) return outer.type;
+          const auto *field = proto_detail::findNestedIsField(*fields, connection.nodeField, outer.access);
+          return field ? std::optional(field->type) : std::nullopt;
+        });
+}
+
 // Authored instances, including templates in locally authored PROTO bodies. An
 // EXTERNPROTO instance can also carry its resolved implementation; its extern
 // declaration is the one this document uses.
@@ -785,11 +828,13 @@ ProtoUse inspectProtoDeclarations(const Scene &scene, Diagnostics *statements,
 
   std::unordered_set<const X3DNode *> visitedNodes;
   const auto visitNode = [&](auto &&self, const std::shared_ptr<X3DNode> &node,
-                             const ProtoDeclaration *declaration) -> void {
+                             const ProtoDeclaration *declaration,
+                             const ProtoDeclaration *externalRoot) -> void {
     if (!node || !visitedNodes.insert(node.get()).second) return;
-    if (profileLimits) profileFieldLimits(*node, *scene.sourceProfile, *profileLimits);
-    if (statements && x3d40) geoMetadataValues(*node, *statements);
-    if (statements && x3d40 && declaration) {
+    if (!externalRoot && profileLimits)
+      profileFieldLimits(*node, *scene.sourceProfile, *profileLimits);
+    if (!externalRoot && statements && x3d40) geoMetadataValues(*node, *statements);
+    if (!externalRoot && statements && x3d40 && declaration) {
       const auto hasInput = [&](std::string_view field) {
         const std::string setter = "set_" + std::string(field);
         return std::ranges::any_of(declaration->body.isConnections, [&](const auto &connection) {
@@ -801,15 +846,23 @@ ProtoUse inspectProtoDeclarations(const Scene &scene, Diagnostics *statements,
       interpolatorValues(node, declaration->authoredScalarFields, hasInput, *statements);
     }
     if (auto wrapper = std::dynamic_pointer_cast<ProtoInstanceTemplate>(node)) {
-      recordInstance(wrapper->instance);
+      if (declaration) {
+        const auto &source = externalRoot ? externalRoot->sourceDocumentUrl : declaration->sourceDocumentUrl;
+        nestedIsReferences(*declaration, wrapper->instance, source, interfaceNames);
+      }
+      if (!externalRoot) recordInstance(wrapper->instance);
       for (const auto &value : wrapper->instance.fieldValues)
-        for (const auto &child : value.nodeValue) self(self, child, declaration);
+        for (const auto &child : value.nodeValue) self(self, child, declaration, externalRoot);
     }
-    forEachChild(*node, [&](const auto &child) { self(self, child, declaration); });
+    const auto visitChild = [&](const auto &child) { self(self, child, declaration, externalRoot); };
+    forEachChild(*node, visitChild);
+    if (declaration)
+      for (const auto &field : declaration->authorFields->authorFields(*node))
+        visitNodeField(*node, field, visitChild);
   };
   for (const auto &instance : scene.protoInstances)
     for (const auto &value : instance.fieldValues)
-      for (const auto &node : value.nodeValue) visitNode(visitNode, node, nullptr);
+      for (const auto &node : value.nodeValue) visitNode(visitNode, node, nullptr, nullptr);
 
   std::unordered_set<const ProtoDeclaration *> visited;
   for (const auto &declaration : scene.protoDeclarations)
@@ -822,6 +875,20 @@ ProtoUse inspectProtoDeclarations(const Scene &scene, Diagnostics *statements,
                                               : declaration->sourceDocumentUrl;
     prototypeInterfaceNames(declaration->interface, declaration->name, "ProtoDeclare",
                             declaration->sourceBaseUrl.value_or(""), sourceDocument, interfaceNames);
+    for (const auto &connection : declaration->body.isConnections) {
+      if (!connection.node) continue;
+      prototypeIsReference(*declaration, connection.nodeField, connection.protoField,
+          sourceDocument, interfaceNames, [&](const ProtoField &outer) -> std::optional<core::X3DFieldType> {
+            const auto field = proto_detail::findIsBodyField(*connection.node, connection.nodeField,
+                outer.access, *declaration->authorFields);
+            if (field) return field->type;
+            // An extension node can accept an IS value as opaque content.
+            if (dynamic_cast<const UnknownNode *>(connection.node.get())) return outer.type;
+            return std::nullopt;
+          });
+    }
+    for (const auto &instance : declaration->body.nestedInstances)
+      nestedIsReferences(*declaration, instance, sourceDocument, interfaceNames);
     const auto inspectStatement = [&](const ProtoBodyStatement &statement) {
       if (statement.kind == ProtoBodyStatement::Kind::Proto && statement.proto)
         pending.push_back({statement.proto.get(), externalRoot});
@@ -833,16 +900,16 @@ ProtoUse inspectProtoDeclarations(const Scene &scene, Diagnostics *statements,
       if (!parent.expired())
         for (const auto &statement : localStatements) inspectStatement(statement);
 
-    // A fetched definition has its own edition and profile. Here we only need
-    // its interface names, independent of the importing scene's constraints.
-    if (externalRoot) continue;
+    // Walk template nodes in either source, using the declaration's own
+    // scope. Imported definitions retain their own edition and profile.
+    const auto visitTemplate = [&](const auto &node) { visitNode(visitNode, node, declaration, externalRoot); };
     for (const auto &field : declaration->interface)
-      for (const auto &node : field.nodeDefault) visitNode(visitNode, node, declaration);
-    for (const auto &node : declaration->body.nodes) visitNode(visitNode, node, declaration);
+      for (const auto &node : field.nodeDefault) visitTemplate(node);
+    for (const auto &node : declaration->body.nodes) visitTemplate(node);
     for (const auto &instance : declaration->body.nestedInstances) {
-      recordInstance(instance);
+      if (!externalRoot) recordInstance(instance);
       for (const auto &value : instance.fieldValues)
-        for (const auto &node : value.nodeValue) visitNode(visitNode, node, declaration);
+        for (const auto &node : value.nodeValue) visitTemplate(node);
     }
   }
   return used;
