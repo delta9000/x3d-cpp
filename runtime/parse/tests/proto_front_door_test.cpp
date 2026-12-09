@@ -17,6 +17,7 @@
 #include "ClassicVrmlReader.hpp"
 #include "JsonReader.hpp"
 #include "X3DExecutionContext.hpp"
+#include "Validate.hpp"
 #include "x3d/nodes/Group.hpp"
 #include "x3d/nodes/Collision.hpp"
 #include "x3d/nodes/Shape.hpp"
@@ -223,6 +224,124 @@ TEST_CASE("nested declaration shadowing test") {
     REQUIRE((cross[0].declaration->body.nodes.size() == 1));
     REQUIRE((cross[0].declaration->body.nodes[0]->nodeTypeName() == "Cone"));
     REQUIRE((doc.scene.findProto("Choice") == outer));
+  }
+}
+
+TEST_CASE("front door PROTO references require a completed declaration in scope") {
+  const struct {
+    x3d::codec::Encoding encoding;
+    const char *source;
+  } cases[] = {
+      {x3d::codec::Encoding::XML, R"(<X3D profile='Full' version='4.0'><Scene>
+        <ProtoDeclare name='Wrapper'><ProtoBody><Group>
+          <ProtoInstance name='Later'/>
+          <ProtoInstance name='Wrapper'/>
+        </Group></ProtoBody></ProtoDeclare>
+        <ProtoDeclare name='Dormant'><ProtoBody><ProtoInstance name='Later'/></ProtoBody></ProtoDeclare>
+        <ProtoDeclare name='Later'><ProtoBody><Shape><Sphere/></Shape></ProtoBody></ProtoDeclare>
+        <ProtoInstance name='Wrapper' DEF='Early'/>
+        <ProtoInstance name='Later' DEF='Valid'/>
+      </Scene></X3D>)"},
+      {x3d::codec::Encoding::JSON, R"({"X3D":{"@profile":"Full","@version":"4.0","Scene":{"-children":[
+        {"ProtoDeclare":{"@name":"Wrapper","ProtoBody":{"-children":[
+          {"Group":{"-children":[{"ProtoInstance":{"@name":"Later"}},{"ProtoInstance":{"@name":"Wrapper"}}]}}]}}},
+        {"ProtoDeclare":{"@name":"Dormant","ProtoBody":{"-children":[{"ProtoInstance":{"@name":"Later"}}]}}},
+        {"ProtoDeclare":{"@name":"Later","ProtoBody":{"-children":[{"Shape":{"-geometry":{"Sphere":{}}}}]}}},
+        {"ProtoInstance":{"@name":"Wrapper","@DEF":"Early"}},
+        {"ProtoInstance":{"@name":"Later","@DEF":"Valid"}}
+      ]}}})"},
+      {x3d::codec::Encoding::ClassicVRML, R"(#X3D V4.0 utf8
+        PROFILE Full
+        PROTO Wrapper [] { Group { children [ Later {} Wrapper {} ] } }
+        PROTO Dormant [] { Later {} }
+        PROTO Later [] { Shape { geometry Sphere {} } }
+        DEF Early Wrapper {}
+        DEF Valid Later {}
+      )"},
+  };
+  for (const auto &entry : cases) {
+    CAPTURE(static_cast<int>(entry.encoding));
+    const auto doc = x3d::codec::parseDocument(entry.source, entry.encoding);
+    const auto early = std::dynamic_pointer_cast<x3d::nodes::Group>(doc.scene.resolve("Early"));
+    const auto valid = std::dynamic_pointer_cast<x3d::nodes::Shape>(doc.scene.resolve("Valid"));
+    REQUIRE(early);
+    REQUIRE(valid);
+    REQUIRE(valid->getGeometry());
+    CHECK(valid->getGeometry()->nodeTypeName() == "Sphere");
+    CHECK(std::ranges::none_of(early->getChildren(), [](const auto &child) {
+      return child && (child->nodeTypeName() == "Shape" || child->nodeTypeName() == "Group");
+    }));
+    CHECK(doc.scene.expandedSources.size() == 2);
+
+    using Kind = x3d::runtime::ProtoWarning::Kind;
+    if (entry.encoding == x3d::codec::Encoding::ClassicVRML) {
+      CHECK(std::ranges::count_if(doc.readerWarnings, [](const auto &warning) {
+        return warning.kind == x3d::runtime::ReaderWarning::Kind::UnknownNode &&
+               warning.detail.find("'Later'") != std::string::npos;
+      }) == 2);
+      CHECK(std::ranges::count_if(doc.readerWarnings, [](const auto &warning) {
+        return warning.kind == x3d::runtime::ReaderWarning::Kind::UnknownNode &&
+               warning.detail.find("'Wrapper'") != std::string::npos;
+      }) == 1);
+    } else {
+      CHECK(std::ranges::count_if(doc.protoWarnings, [](const auto &warning) {
+        return warning.kind == Kind::MissingDeclaration && warning.instanceName == "Later";
+      }) == 2);
+      CHECK(std::ranges::count_if(doc.protoWarnings, [](const auto &warning) {
+        return warning.kind == Kind::MissingDeclaration && warning.instanceName == "Wrapper";
+      }) == 1);
+      const auto report = x3d::runtime::validate(doc);
+      CHECK(std::ranges::count_if(report.diagnostics, [](const auto &diagnostic) {
+        return diagnostic.category == x3d::runtime::DiagnosticCategory::Proto &&
+               diagnostic.severity == x3d::runtime::DiagnosticSeverity::Error &&
+               diagnostic.message.starts_with("Later:");
+      }) == 2);
+    }
+  }
+}
+
+TEST_CASE("front door PROTO node defaults and field values retain their authored scope") {
+  const struct {
+    x3d::codec::Encoding encoding;
+    const char *source;
+  } cases[] = {
+      {x3d::codec::Encoding::XML, R"(<X3D profile='Full' version='4.0'><Scene>
+        <ProtoDeclare name='Wrapper'><ProtoInterface>
+          <field name='items' type='MFNode' accessType='initializeOnly'><ProtoInstance name='Later'/></field>
+        </ProtoInterface><ProtoBody><Group><IS><connect nodeField='children' protoField='items'/></IS></Group></ProtoBody></ProtoDeclare>
+        <ProtoInstance name='Wrapper' DEF='Early'><fieldValue name='items'><ProtoInstance name='Later'/></fieldValue></ProtoInstance>
+        <ProtoDeclare name='Later'><ProtoBody><Shape><Box/></Shape></ProtoBody></ProtoDeclare>
+        <ProtoInstance name='Wrapper' DEF='Default'/>
+        <ProtoInstance name='Wrapper' DEF='Valid'><fieldValue name='items'><ProtoInstance name='Later'/></fieldValue></ProtoInstance>
+      </Scene></X3D>)"},
+      {x3d::codec::Encoding::JSON, R"({"X3D":{"@profile":"Full","@version":"4.0","Scene":{"-children":[
+        {"ProtoDeclare":{"@name":"Wrapper","ProtoInterface":{"field":[
+          {"@name":"items","@type":"MFNode","@accessType":"initializeOnly","-children":[{"ProtoInstance":{"@name":"Later"}}]}
+        ]},"ProtoBody":{"-children":[{"Group":{"IS":{"connect":[{"@nodeField":"children","@protoField":"items"}]}}}]}}},
+        {"ProtoInstance":{"@name":"Wrapper","@DEF":"Early","fieldValue":[
+          {"@name":"items","-children":[{"ProtoInstance":{"@name":"Later"}}]}
+        ]}},
+        {"ProtoDeclare":{"@name":"Later","ProtoBody":{"-children":[{"Shape":{"-geometry":{"Box":{}}}}]}}},
+        {"ProtoInstance":{"@name":"Wrapper","@DEF":"Default"}},
+        {"ProtoInstance":{"@name":"Wrapper","@DEF":"Valid","fieldValue":[
+          {"@name":"items","-children":[{"ProtoInstance":{"@name":"Later"}}]}
+        ]}}
+      ]}}})"},
+  };
+  for (const auto &entry : cases) {
+    CAPTURE(static_cast<int>(entry.encoding));
+    const auto doc = x3d::codec::parseDocument(entry.source, entry.encoding);
+    REQUIRE(doc.protoWarnings.size() == 2);
+    const auto hasShape = [&](const std::string &def) {
+      const auto group = std::dynamic_pointer_cast<x3d::nodes::Group>(doc.scene.resolve(def));
+      REQUIRE(group);
+      return std::ranges::any_of(group->getChildren(), [](const auto &node) {
+        return node && node->nodeTypeName() == "Shape";
+      });
+    };
+    CHECK_FALSE(hasShape("Early"));
+    CHECK_FALSE(hasShape("Default"));
+    CHECK(hasShape("Valid"));
   }
 }
 

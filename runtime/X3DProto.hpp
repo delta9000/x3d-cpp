@@ -41,6 +41,9 @@ enum class Profile;
 class ProtoInstance; // defined below; ProtoBody holds a vector of these
 struct ProtoDeclaration;
 struct ExternProtoDeclaration;
+using ProtoDeclarationResolver =
+    std::function<std::shared_ptr<ProtoDeclaration>(
+        const std::vector<std::string> &urls, const std::string &baseUrl)>;
 
 // Direct children of a ProtoBody in authored order. Existing body vectors
 // remain the authority for nodes and instances; declarations are owned here.
@@ -370,8 +373,7 @@ public:
   std::weak_ptr<X3DNode> parent;
   std::string parentField;          // containerField slot on `parent`
 
-  // Resolved declaration this instance refers to (optional; set by the model
-  // after PROTO declarations are collected). Either a local or extern decl.
+  // Readers bind in authored order, within the current lexical scope.
   std::shared_ptr<ProtoDeclaration> declaration;
   std::shared_ptr<ExternProtoDeclaration> externDeclaration;
 
@@ -395,6 +397,9 @@ public:
   // shadowing a built-in node type. Expansion creates the built-in instead and
   // applies the fieldValues to its fields by name.
   bool builtinFallback = false;
+  // The reader already diagnosed this reference. Expansion must not bind it
+  // against the completed scene's declarations.
+  bool declarationUnavailableAtRead = false;
 
   /**
    * @brief Expand this instance into a concrete node tree. STUB.

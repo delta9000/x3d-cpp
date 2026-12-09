@@ -13,6 +13,22 @@
 
 namespace x3d::codec::build {
 
+void bindAuthoredProto(runtime::ProtoInstance &instance, const runtime::Scene &scope,
+                       std::vector<runtime::ProtoWarning> &warnings) {
+  instance.declaration = scope.findProto(instance.name);
+  if (instance.declaration) return;
+  for (const auto &declaration : scope.externProtoDeclarations)
+    if (declaration && declaration->name == instance.name) {
+      instance.externDeclaration = declaration;
+      return;
+    }
+  instance.declarationUnavailableAtRead = true;
+  warnings.push_back({runtime::ProtoWarning::Kind::MissingDeclaration, instance.name,
+      "no completed declaration in scope",
+      {runtime::extract::ResourceDiagnostic::Reason::Unresolved, {}, {},
+       "ProtoInstance", instance.DEF, "name"}});
+}
+
 const FieldInfo *findField(const FieldTable &table, std::string_view name) {
   for (const FieldInfo &f : table) {
     if (f.x3dName == name)

@@ -237,16 +237,23 @@ void readerDiagnostics(const X3DDocument &doc, Diagnostics &out) {
     return resource.reason == Reason::Cycle &&
            (resource.nodeType == "ProtoDeclare" || resource.nodeType == "ExternProtoDeclare");
   };
+  const bool requireDeclaredProto = parseX3DVersion(doc.version) == core::X3DVersion{4, 0};
+  const auto isUnboundProto = [requireDeclaredProto](const auto &resource) {
+    return requireDeclaredProto && resource.reason == Reason::Unresolved &&
+           resource.nodeType == "ProtoInstance";
+  };
   for (const auto &w : doc.rangeWarnings) add(out, Category::Range, Severity::Warning, w.message());
   for (const auto &w : doc.protoWarnings) {
     if (w.resource.reason == Reason::CapabilityMismatch) continue;
-    const auto severity = w.resource.reason == Reason::InterfaceMismatch || isProtoCycle(w.resource)
+    const auto severity = w.resource.reason == Reason::InterfaceMismatch ||
+                          isProtoCycle(w.resource) || isUnboundProto(w.resource)
         ? Severity::Error : Severity::Warning;
     add(out, Category::Proto, severity, w.instanceName + ": " + w.detail, &w.resource);
   }
   for (const auto &w : doc.inlineWarnings) {
     if (w.resource.reason == Reason::CapabilityMismatch) continue;
-    if (w.resource.reason == Reason::InterfaceMismatch || isProtoCycle(w.resource)) {
+    if (w.resource.reason == Reason::InterfaceMismatch ||
+        isProtoCycle(w.resource) || isUnboundProto(w.resource)) {
       add(out, Category::Proto, Severity::Error, w.resource.nodeDEF + ": " + w.detail, &w.resource);
       continue;
     }

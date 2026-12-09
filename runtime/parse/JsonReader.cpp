@@ -21,6 +21,7 @@ Encoding JsonReader::encoding() const { return Encoding::JSON; }
 
 runtime::X3DDocument JsonReader::readDocument(const std::string &text) {
   readerWarnings_.clear();
+  protoWarnings_.clear();
   auto root = json::parseComplete(text);
   runtime::X3DDocument doc;
   // An unversioned document reads as 3.0. Set here, not
@@ -53,6 +54,7 @@ runtime::X3DDocument JsonReader::readDocument(const std::string &text) {
   doc.scene.resolveRoutes();
   doc.readerWarnings.insert(doc.readerWarnings.end(), readerWarnings_.begin(),
                             readerWarnings_.end());
+  doc.protoWarnings = std::move(protoWarnings_);
   return doc;
 }
 
@@ -662,16 +664,7 @@ void JsonReader::readJsonProtoInstance(const json::Value &obj,
   if (parent)
     inst.parent = parent;
   inst.parentField = slot.empty() ? inst.containerField : slot;
-  // Resolve declaration so fieldValue types can be recovered from the
-  // interface.
-  if (auto d = scene.findProto(inst.name))
-    inst.declaration = d;
-  else
-    for (const auto &e : scene.externProtoDeclarations)
-      if (e && e->name == inst.name) {
-        inst.externDeclaration = e;
-        break;
-      }
+  build::bindAuthoredProto(inst, scene, protoWarnings_);
 
   struct CaptureScope {
     bool &flag;

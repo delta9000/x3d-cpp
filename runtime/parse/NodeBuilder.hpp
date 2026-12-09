@@ -18,6 +18,8 @@ class X3DNode;
 
 namespace x3d::runtime {
 class Scene;
+class ProtoInstance;
+struct ProtoWarning;
 struct ReaderWarning;
 }
 
@@ -26,6 +28,10 @@ class VrmlTokenizer;
 }
 
 namespace x3d::codec::build {
+/// Bind an explicit ProtoInstance to the declarations visible at its location.
+void bindAuthoredProto(runtime::ProtoInstance &instance, const runtime::Scene &scope,
+                       std::vector<runtime::ProtoWarning> &warnings);
+
 /// Find a field by its X3D name, or null if the node has no such field.
 const FieldInfo *findField(const FieldTable &table, std::string_view name);
 

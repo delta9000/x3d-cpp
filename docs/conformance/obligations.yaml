@@ -5534,12 +5534,13 @@
 - id: concepts-proto-nested-scope
   source: 4.4.4.4/prose/1
   surface: runtime
-  status: partial
-  summary: Nested declarations use the enclosing local scope and may shadow a declaration at an outer scope.
+  status: verified
+  summary: "An authored instance binds to a completed declaration visible at its location. Nested declarations can shadow outer names, and references in bodies, node defaults and instance field values retain their authored scope."
   evidence:
     - "native:nested declaration shadowing test"
     - "native:declaration def scope test"
-  remaining: Verify rejection of use before a declaration is complete in each reader.
+    - "native:front door PROTO references require a completed declaration in scope"
+    - "native:front door PROTO node defaults and field values retain their authored scope"
 
 - id: concepts-proto-name-isolation
   source: 4.4.4.4/prose/2
@@ -6201,10 +6202,11 @@
 - id: networking-external-proto-base
   source: 9.2.2/prose/2
   surface: host
-  status: partial
-  summary: "External prototype content retains the fetched source base."
-  evidence: ["native:resolver base: Inline and PROTO origins reach texture and asset callbacks"]
-  remaining: "Verify the source base passed by the SDK to resolver callbacks across the supported encodings and deferred attachment."
+  status: verified
+  summary: "The SDK passes the fetched external prototype's source base to texture and asset callbacks for XML, JSON and Classic VRML library documents, including after deferred attachment."
+  evidence:
+    - "native:resolver base: Inline and PROTO origins reach texture and asset callbacks"
+    - "native:resolver base: external PROTO sources keep their base across encodings and late attachment"
   sdk:
     disposition: sdk
 

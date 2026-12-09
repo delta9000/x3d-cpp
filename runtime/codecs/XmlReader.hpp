@@ -34,6 +34,7 @@ public:
   /// XML. Unknown node/element names are skipped gracefully.
   runtime::X3DDocument readDocument(const std::string &xmlText) {
     readerWarnings_.clear();
+    protoWarnings_.clear();
     auto root = xml::parse(xmlText);
     runtime::X3DDocument doc;
     // An unversioned document reads as 3.0. Set here, not
@@ -65,6 +66,7 @@ public:
     doc.scene.resolveRoutes();
     doc.readerWarnings.insert(doc.readerWarnings.end(), readerWarnings_.begin(),
                               readerWarnings_.end());
+    doc.protoWarnings = std::move(protoWarnings_);
     return doc;
   }
 
@@ -72,6 +74,7 @@ private:
   // Reader-recovery diagnostics accumulated during the current readDocument()
   // call, moved into X3DDocument.readerWarnings on return.
   std::vector<runtime::ReaderWarning> readerWarnings_;
+  std::vector<runtime::ProtoWarning> protoWarnings_;
   bool capturingProtoFieldValue_ = false;
 
   void readHead(const xml::Element &head, runtime::Head &out) {
@@ -662,12 +665,7 @@ private:
     if (parent)
       inst.parent = parent;
     inst.parentField = parentSlot.empty() ? inst.containerField : parentSlot;
-    // Resolve the declaration if already known so <fieldValue> types can be
-    // recovered from the interface.
-    if (auto d = scene.findProto(inst.name))
-      inst.declaration = d;
-    else
-      inst.externDeclaration = findExternProtoDecl(scene, inst.name);
+    build::bindAuthoredProto(inst, scene, protoWarnings_);
 
     struct CaptureScope {
       bool &flag;
@@ -713,8 +711,7 @@ private:
         if (const std::string *v = c->attr("value")) {
           // <fieldValue> carries no declared type. If the declaration is known,
           // box the value with the interface field's type; otherwise store the
-          // raw string (boxed as SFString). A later re-typing pass can refine
-          // this once declarations are fully resolved.
+          // raw string (boxed as SFString) for round trips.
           if (decl) {
             noteValueSyntax(inst.name, fv.name, decl->type, *v);
             fv.value = parseValue(decl->type, *v);
@@ -739,14 +736,6 @@ private:
     auto node = std::make_shared<runtime::ProtoInstanceTemplate>(std::move(inst));
     if (!node->getDEF().empty()) scene.define(node->getDEF(), node);
     return node;
-  }
-
-  static std::shared_ptr<runtime::ExternProtoDeclaration>
-  findExternProtoDecl(const runtime::Scene &scene, const std::string &name) {
-    for (const auto &e : scene.externProtoDeclarations)
-      if (e && e->name == name)
-        return e;
-    return nullptr;
   }
 
   static const FieldInfo *findField(const FieldTable &table,
