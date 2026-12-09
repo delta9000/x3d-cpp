@@ -6875,6 +6875,23 @@
     are sent to the receiver. Java's stream service submits text through
     the same path.
 
+- id: PROFILE-FULL-NURBS-CAPACITIES
+  nodes: [ContourPolyline2D, NurbsCurve, NurbsCurve2D, NurbsPatchSurface, NurbsSweptSurface, NurbsSwungSurface, NurbsTextureCoordinate, NurbsTrimmedSurface]
+  clause: "F.5 Table F.3, F.6 Table F.4, 27.2.3, 27.3.2, 27.4.2, 27.4.10–27.4.13"
+  severity: low
+  status: fixed
+  kind: interpretation
+  summary: Full-profile NURBS checks the 1,500-control-point file limit and supports order 30 for curves and surfaces with order fields.
+  note: >-
+    Use the authored control-point list or declared surface net. Swept and
+    swung surfaces supply separate curve lists through their component
+    fields. Their derived grid is tessellation data. ContourPolyline2D
+    contributes piecewise-linear points and has no spline order field.
+    The control-point capacity allows one weight per point and the
+    additional knots required by order, independently along each surface
+    axis. Knot-vector fallback and general MFDouble file capacity both
+    remain applicable.
+
 - id: PROFILE-FULL-NUMERIC-NODE-FILE-LIMITS
   nodes: [Script, ElevationGrid, GeoElevationGrid, IntegerSequencer, Group, NurbsTrimmedSurface]
   clause: "F.5 and F.6, Tables F.3 and F.4"
@@ -6886,8 +6903,7 @@
     node list. It applies the declaration's profile to lists supplied through
     IS. ElevationGrid and GeoElevationGrid heights use the 16,000-value cap,
     trimmed NURBS surfaces use the ten-contour cap, and indexed geometry
-    retains its tighter node-specific index checks. NURBS knot and weight
-    capacities are tracked by the open MFDouble and NURBS capacity rows.
+    retains its tighter node-specific index checks.
 
 - id: PROFILE-FULL-STRING-FILE-LIMITS
   nodes: [Script, Text, WorldInfo, MetadataString]

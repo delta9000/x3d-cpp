@@ -889,12 +889,11 @@ static std::shared_ptr<X3DNode> expandInstanceWithPendingBody(
         }
       } else if (fi->type == X3DFieldType::SFNode ||
                  fi->type == X3DFieldType::MFNode) {
-        if (fi->type == X3DFieldType::SFNode)
-          setScalar(&*fi, cloned, std::any(eff.nodeValue.empty()
-                                       ? std::shared_ptr<X3DNode>{}
-                                       : eff.nodeValue.front()));
-        else if (setScalar(&*fi, cloned, std::any(eff.nodeValue)) &&
-                 decl->sourceProfile && decl->sourceVersion == core::X3DVersion{4, 0})
+        const auto value = fi->type == X3DFieldType::SFNode
+            ? std::any(eff.nodeValue.empty() ? std::shared_ptr<X3DNode>{} : eff.nodeValue.front())
+            : std::any(eff.nodeValue);
+        if (setScalar(&*fi, cloned, value) && decl->sourceProfile &&
+            decl->sourceVersion == core::X3DVersion{4, 0})
           scene.protoInitialValueProfiles.try_emplace(cit->second, *decl->sourceProfile);
       }
     } catch (const ParseResourceLimitError &) {

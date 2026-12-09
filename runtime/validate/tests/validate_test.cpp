@@ -1452,7 +1452,166 @@ TEST_CASE("Full profile validates background colors and node-specific NURBS capa
   CHECK(only(curve(points), Category::Range).empty());
   const auto issues = only(curve(points + "1 1"), Category::Range);
   REQUIRE(issues.size() == 1);
-  CHECK(issues.front().message == "NurbsCurve2D.controlPoint allows at most 1,500 values in Full");
+  CHECK(issues.front().message == "NurbsCurve2D.controlPoint allows at most 1,500 points in Full");
+}
+
+TEST_CASE("Full profile validates NURBS control nets and their dependent arrays") {
+  const auto repeat = [](std::string_view token, int count) {
+    std::string result;
+    for (int i = 0; i < count; ++i) result += token;
+    return result;
+  };
+  const auto world = [](const std::string &geometry) {
+    return parse(("<X3D profile='Full' version='4.0'><Scene><Shape>" + geometry +
+                  "</Shape></Scene></X3D>").c_str());
+  };
+  const auto check = [&](const auto &build, const std::string &accepted, const std::string &extra,
+                         std::string_view message) {
+    CHECK(only(world(build(accepted)), Category::Range).empty());
+    const auto issues = only(world(build(accepted + extra)), Category::Range);
+    REQUIRE(issues.size() == 1);
+    CHECK(issues.front().message == message);
+  };
+  const auto control = [](const std::string &points) {
+    return "<CoordinateDouble containerField='controlPoint' point='" + points + "'/>";
+  };
+  const auto points = repeat("0 0 0 ", 1500);
+  const auto shape = [&](const std::string &tag, const std::string &attribute, const std::string &value,
+                         const std::string &net) {
+    return "<" + tag + " " + attribute + "='" + value + "'>" + control(net) + "</" + tag + ">";
+  };
+  for (const std::string type : {"NurbsCurve", "NurbsPatchSurface", "NurbsTrimmedSurface"}) {
+    CAPTURE(type);
+    check([&](const auto &net) { return shape(type, "weight", "", net); }, points, "0 0 0 ",
+          type + ".controlPoint allows at most 1,500 points in Full");
+    check([&](const auto &weights) { return shape(type, "weight", weights, points); },
+          repeat("1 ", 1500), "1 ", type + ".weight allows at most 1,500 values in Full");
+  }
+  check([&](const auto &knots) {
+    return "<NurbsCurve order='30' knot='" + knots + "'>" + control(points) + "</NurbsCurve>";
+  }, repeat("0 ", 1530), "0 ", "NurbsCurve.knot allows at most 1,530 values in Full");
+  check([&](const auto &knots) {
+    return "<NurbsPatchSurface uDimension='750' vDimension='2' uOrder='30' vOrder='2' uKnot='" +
+        knots + "'>" + control(points) + "</NurbsPatchSurface>";
+  }, repeat("0 ", 1000), "0 ", "NurbsPatchSurface.uKnot allows at most 1,000 values in Full");
+  check([](const auto &dimensions) {
+    return "<NurbsPatchSurface " + dimensions + "/>";
+  }, "uDimension='50'", " vDimension='31'",
+     "NurbsPatchSurface.controlPoint allows at most 1,500 points in Full");
+  check([&](const auto &uv) {
+    return "<NurbsPatchSurface><NurbsTextureCoordinate containerField='texCoord' controlPoint='" +
+        uv + "'/></NurbsPatchSurface>";
+  }, repeat("0 0 ", 1500), "0 0 ", "NurbsTextureCoordinate.controlPoint allows at most 1,500 points in Full");
+
+  const auto viaIs = parse(("<X3D profile='Full' version='4.0'><Scene>"
+      "<ProtoDeclare name='Curve'><ProtoInterface>"
+      "<field name='points' accessType='initializeOnly' type='SFNode'/>"
+      "</ProtoInterface><ProtoBody><Shape><NurbsCurve><IS>"
+      "<connect nodeField='controlPoint' protoField='points'/></IS></NurbsCurve></Shape>"
+      "</ProtoBody></ProtoDeclare><ProtoInstance name='Curve'><fieldValue name='points'>"
+      "<CoordinateDouble point='" + points + "0 0 0'/>"
+      "</fieldValue></ProtoInstance></Scene></X3D>").c_str());
+  const auto issues = only(viaIs, Category::Range);
+  REQUIRE(issues.size() == 1);
+  CHECK(issues.front().message == "NurbsCurve.controlPoint allows at most 1,500 points in Full");
+}
+
+TEST_CASE("Full profile extracts NURBS geometry and texture coordinates at order 30") {
+  const auto extract = [](const std::string &geometry) {
+    auto doc = parse(("<X3D profile='Full' version='4.0'><Scene><Shape>" + geometry +
+                      "</Shape></Scene></X3D>").c_str());
+    const auto validation = sdk::validate(doc);
+    std::string diagnostics;
+    for (const auto &issue : validation.diagnostics) diagnostics += issue.message + "\n";
+    REQUIRE_MESSAGE(validation.valid(), diagnostics);
+    auto session = sdk::RuntimeSession::create(std::move(doc));
+    const auto delta = session->fullSnapshot();
+    REQUIRE(delta.added.size() == 1);
+    const auto mesh = session->extractor().item(delta.added.front()).mesh;
+    REQUIRE(mesh);
+    CHECK_FALSE(mesh->positions.empty());
+    return mesh;
+  };
+
+  std::string curvePoints;
+  std::string curveWeights;
+  std::string knots;
+  for (int i = 0; i < 1500; ++i) {
+    curvePoints += std::to_string(i) + " 0 0 ";
+    curveWeights += "1 ";
+  }
+  for (int i = 0; i < 30; ++i) knots += "0 ";
+  for (int i = 1; i <= 1470; ++i) knots += std::to_string(i) + " ";
+  for (int i = 0; i < 30; ++i) knots += "1471 ";
+  const auto curve = extract("<NurbsCurve order='30' tessellation='30' weight='" + curveWeights +
+      "' knot='" + knots + "'><Coordinate containerField='controlPoint' point='" + curvePoints +
+      "'/></NurbsCurve>");
+  REQUIRE_FALSE(curve->positions.empty());
+  CHECK(curve->positions.front().x == doctest::Approx(0));
+  CHECK(curve->positions.back().x == doctest::Approx(1499));
+
+  std::string grid;
+  std::string uv;
+  for (int v = 0; v < 30; ++v) {
+    for (int u = 0; u < 50; ++u) {
+      grid += std::to_string(u) + " " + std::to_string(v) + " 0 ";
+      uv += std::to_string((49 - u) / 49.0) + " " + std::to_string(v / 29.0) + " ";
+    }
+  }
+  const std::string dimensions = " uOrder='30' vOrder='30' uDimension='50' vDimension='30'";
+  const auto texture = "<NurbsTextureCoordinate containerField='texCoord'" + dimensions +
+      " controlPoint='" + uv + "' weight='" + curveWeights + "'/>";
+  for (const std::string type : {"NurbsPatchSurface", "NurbsTrimmedSurface"}) {
+    CAPTURE(type);
+    const auto mesh = extract("<" + type + dimensions + " uTessellation='30' vTessellation='30' weight='" +
+        curveWeights + "'><Coordinate containerField='controlPoint' point='" + grid + "'/>" +
+        texture + "</" + type + ">");
+    REQUIRE(mesh->texcoords.size() == mesh->positions.size());
+    const auto last = std::ranges::max_element(mesh->positions, {}, &x3d::core::SFVec3f::x);
+    REQUIRE(last != mesh->positions.end());
+    CHECK(last->x == doctest::Approx(49));
+    const auto index = static_cast<std::size_t>(last - mesh->positions.begin());
+    CHECK(mesh->texcoords[index].x == doctest::Approx(0));
+  }
+
+  const auto contourPoints = [] {
+    std::string points;
+    const auto addPoint = [&](double u, double v) {
+      points += std::to_string(u) + " " + std::to_string(v) + " ";
+    };
+    for (int i = 0; i < 375; ++i) addPoint(0.125 + 0.75 * i / 375, 0.125);
+    for (int i = 0; i < 375; ++i) addPoint(0.875, 0.125 + 0.75 * i / 375);
+    for (int i = 0; i < 375; ++i) addPoint(0.875 - 0.75 * i / 375, 0.875);
+    for (int i = 0; i < 374; ++i) addPoint(0.125, 0.875 - 0.75 * i / 374);
+    addPoint(0.125, 0.125);
+    return points;
+  };
+  const auto trimmed = extract("<NurbsTrimmedSurface" + dimensions +
+      " uTessellation='30' vTessellation='30'><Coordinate containerField='controlPoint' point='" +
+      grid + "'/><Contour2D><ContourPolyline2D controlPoint='" + contourPoints() +
+      "'/></Contour2D></NurbsTrimmedSurface>");
+  REQUIRE_FALSE(trimmed->positions.empty());
+  CHECK(std::ranges::all_of(trimmed->positions, [](const auto &p) { return p.x > 0 && p.x < 49; }));
+
+  std::string profile;
+  std::string path2D;
+  std::string path3D;
+  for (int i = 0; i < 30; ++i) {
+    profile += "1 " + std::to_string(i) + " ";
+    path2D += "1 " + std::to_string(i) + " ";
+    path3D += std::to_string(i) + " 0 0 ";
+  }
+  const auto twoDimensional = [](const std::string &field, const std::string &points) {
+    return "<NurbsCurve2D containerField='" + field + "' order='30' tessellation='30' controlPoint='" +
+        points + "'/>";
+  };
+  const auto swept = extract("<NurbsSweptSurface>" + twoDimensional("crossSectionCurve", profile) +
+      "<NurbsCurve containerField='trajectoryCurve' order='30' tessellation='30'>"
+      "<Coordinate containerField='controlPoint' point='" + path3D + "'/></NurbsCurve></NurbsSweptSurface>");
+  CHECK(swept->indices.size() == 30 * 30 * 6);
+  const auto swung = extract("<NurbsSwungSurface>" + twoDimensional("profileCurve", profile) +
+      twoDimensional("trajectoryCurve", path2D) + "</NurbsSwungSurface>");
+  CHECK(swung->indices.size() == 30 * 30 * 6);
 }
 
 TEST_CASE("Full profile validates vertex matrix arrays supplied directly and through IS") {

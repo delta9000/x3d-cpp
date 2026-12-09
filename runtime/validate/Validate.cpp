@@ -1081,8 +1081,20 @@ void visitFullAuthoredFieldLimits(Profile profile, const X3DNode &node,
       "TexCoordDamper2D", "TextureBackground",
   };
   const bool builtInArray = std::ranges::find(builtInNodes, type) != builtInNodes.end();
-  const bool nurbsControlPointLimit =
-      type == "NurbsCurve2D" || type == "ContourPolyline2D" || type == "NurbsTextureCoordinate";
+  constexpr std::size_t nurbsPointLimit = 1'500;
+  const bool nurbsCurve = type == "NurbsCurve" || type == "NurbsCurve2D";
+  const bool nurbsSurface = type == "NurbsPatchSurface" || type == "NurbsTrimmedSurface" ||
+      type == "NurbsTextureCoordinate";
+  const bool nurbsControlPointLimit = nurbsCurve || nurbsSurface || type == "ContourPolyline2D";
+  const auto nurbsSize = [&](std::string_view field) -> std::size_t {
+    const auto *info = findField(node, field);
+    if (!info) return 0;
+    const FieldRef<core::SFInt32> value(node, *info);
+    return value ? static_cast<std::size_t>(std::clamp(*value, 0, 1'501)) : 0;
+  };
+  const auto nurbsGridSize = [&] {
+    return nurbsSize("uDimension") * nurbsSize("vDimension");
+  };
   const bool splineOrSquad = type == "SplinePositionInterpolator" ||
       type == "SplinePositionInterpolator2D" || type == "SplineScalarInterpolator" ||
       type == "SquadOrientationInterpolator";
@@ -1130,14 +1142,41 @@ void visitFullAuthoredFieldLimits(Profile profile, const X3DNode &node,
       const FieldRef<Array> array(node, field);
       if (array) checkSize(array->size(), limit, "values");
     };
-    switch (field.type) {
-    case MFDouble:
-      // NURBS weight and knot counts depend on the control lattice and order.
-      // The generic limit alone would reject some lattices allowed by F.3.
-      if (authorField || !type.starts_with("Nurbs"))
-        reportCount.template operator()<core::MFDouble>(
-            type == "GeoElevationGrid" && field.x3dName == "height" ? 16'000 : 1'000);
+    if (!authorField && nurbsControlPointLimit && field.x3dName == "controlPoint") {
+      std::size_t count = 0;
+      if (field.type == SFNode) {
+        if (const FieldRef<core::SFNode> points(node, field); points)
+          count = coordinatePointCount(points->get());
+      } else if (field.type == MFVec2f) {
+        if (const FieldRef<core::MFVec2f> points(node, field); points)
+          count = points->size();
+      } else if (const FieldRef<core::MFVec2d> points(node, field); points) {
+        count = points->size();
+      }
+      if (nurbsSurface) count = std::max(count, nurbsGridSize());
+      checkSize(count, nurbsPointLimit, "points");
       return;
+    }
+    switch (field.type) {
+    case MFDouble: {
+      std::size_t limit = type == "GeoElevationGrid" && field.x3dName == "height" ? 16'000 : 1'000;
+      // The specific control-point limit also accommodates the dependent
+      // arrays sized by clause 27.2.3. Order 30 is a browser minimum.
+      if (!authorField && (nurbsCurve || nurbsSurface)) {
+        if (field.x3dName == "weight") {
+          limit = nurbsPointLimit;
+        } else if (field.x3dName == "knot") {
+          limit = nurbsPointLimit + std::min(nurbsSize("order"), nurbsPointLimit);
+        } else if (field.x3dName == "uKnot" || field.x3dName == "vKnot") {
+          const bool u = field.x3dName == "uKnot";
+          const auto axis = std::min(nurbsSize(u ? "uDimension" : "vDimension"), nurbsPointLimit);
+          const auto order = std::min(nurbsSize(u ? "uOrder" : "vOrder"), axis);
+          limit = std::max(limit, axis + order);
+        }
+      }
+      reportCount.template operator()<core::MFDouble>(limit);
+      return;
+    }
     case MFFloat:
       // FogCoordinate.depth retains the node-specific geometry property check.
       if (type != "FogCoordinate" || field.x3dName != "depth")
@@ -1159,7 +1198,6 @@ void visitFullAuthoredFieldLimits(Profile profile, const X3DNode &node,
     }
 
     if (!authorField && !builtInArray) return;
-    const auto vector2Limit = field.x3dName == "controlPoint" && nurbsControlPointLimit ? 1'500 : 15'000;
     switch (field.type) {
     case MFColor: reportCount.template operator()<core::MFColor>(15'000); break;
     case MFColorRGBA: reportCount.template operator()<core::MFColorRGBA>(15'000); break;
@@ -1169,8 +1207,8 @@ void visitFullAuthoredFieldLimits(Profile profile, const X3DNode &node,
     case MFMatrix4f: reportCount.template operator()<core::MFMatrix4f>(256); break;
     case MFRotation: reportCount.template operator()<core::MFRotation>(1'000); break;
     case MFTime: reportCount.template operator()<core::MFTime>(1'000); break;
-    case MFVec2d: reportCount.template operator()<core::MFVec2d>(vector2Limit); break;
-    case MFVec2f: reportCount.template operator()<core::MFVec2f>(vector2Limit); break;
+    case MFVec2d: reportCount.template operator()<core::MFVec2d>(15'000); break;
+    case MFVec2f: reportCount.template operator()<core::MFVec2f>(15'000); break;
     case MFVec3d: reportCount.template operator()<core::MFVec3d>(15'000); break;
     case MFVec3f: reportCount.template operator()<core::MFVec3f>(15'000); break;
     case MFVec4d: reportCount.template operator()<core::MFVec4d>(15'000); break;
