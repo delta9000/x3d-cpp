@@ -67,6 +67,12 @@ TEST_CASE("IK: stiffness 1 locks an axis, stiffness 0 leaves it free") {
   setF(arm.elbow, "stiffness", std::any(MFFloat{0, 0, 0}));
   auto free = solveJointChainIK(arm.chain(), {2, 0, 0}, Mat4::identity(), target, {1, 0});
   CHECK(distance(reach(arm, free), target) < distance(reach(arm, half), target));
+  setF(arm.shoulder, "stiffness", std::any(MFFloat{}));
+  setF(arm.elbow, "stiffness", std::any(MFFloat{}));
+  const auto empty = solveJointChainIK(arm.chain(), {2, 0, 0}, Mat4::identity(), target, {1, 0});
+  REQUIRE(empty.size() == free.size());
+  for (std::size_t i = 0; i < free.size(); ++i)
+    CHECK(empty[i].rotation == free[i].rotation);
 }
 
 TEST_CASE("IK: limits clamp the solved rotation, and non-joints pass through") {

@@ -9503,9 +9503,9 @@
 - id: hanim-prose-humanoid-metadata
   source: 26.3.2/prose/3
   surface: runtime
-  status: partial
+  status: verified
   summary: "Humanoid info can be authored as a list of strings or equivalent metadata in a MetadataSet."
-  remaining: "Exercise equivalent metadata through the reader and writer entry points and preserve authored information in both forms."
+  evidence: ["native:HAnimHumanoid preserves info and equivalent metadata across encodings"]
 
 - id: hanim-prose-humanoid-skin
   source: 26.3.2/grammar/1
@@ -9568,21 +9568,26 @@
 - id: hanim-prose-joint-hint-lengths
   source: 26.3.3@b3531284390a
   surface: document
-  status: partial
+  status: verified
   summary: "The joint-limit and stiffness arrays must be empty or contain three values. Empty means a zero triplet."
   finding: HANIM-JOINT-ARRAY-ADMISSION
   evidence:
     - "native:validate checks X3D 4.0 HAnim joint placement and hint lengths"
     - "native:X3D 4.0 HAnim joint arrays reject invalid live input"
-  remaining: "Verify the empty-to-zero equivalence in the joint-limit and stiffness consumers."
+    - "native:HAnim application joint limits handle hinge angles through a half turn"
+    - "native:IK: stiffness 1 locks an axis, stiffness 0 leaves it free"
 
 - id: hanim-prose-joint-hint-application
   source: 26.3.3/prose/5
   surface: runtime
-  status: partial
-  summary: "Joint limit fields are available to applications as inverse-kinematics hints."
-  evidence: ["native:HAnim joint limits clamp the applied transform and skin pose in the limit frame"]
-  remaining: "The renderer also clamps the live joint transform and skin pose. Reconcile that policy with the clause's note that the scene graph does not enforce the limits."
+  status: verified
+  summary: "Applications can read and use inverse-kinematics hints. Scene transforms and skin poses apply the joint rotation as written."
+  finding: HANIM-LIMITS
+  evidence:
+    - "scene:HAnim/hanim-joint:items.ChestBox.origin"
+    - "native:HAnim joint hints leave the applied transform and skin pose authored"
+    - "native:HAnim authored joint limits follow the document angle unit"
+    - "native:IK: limits clamp the solved rotation, and non-joints pass through"
 
 - id: hanim-prose-joint-mesh
   source: 26.3.3/prose/6

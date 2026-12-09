@@ -2,7 +2,7 @@
   "routes": {"bound": 0, "rejected": 0},
   "ticks": [
     {"t": 0.0, "changes": [], "delta": [2, 0, 0, 0, 0, 0]},
-    {"t": 0.3, "changes": [["Spine.llimit", "-1 -1 -1"]], "delta": [0, 0, 2, 0, 0, 0]},
+    {"t": 0.3, "changes": [["Spine.llimit", "-1 -1 -1"]], "delta": [0, 0, 0, 0, 0, 0]},
     {"t": 0.6, "changes": [["Neck.visible", "false"]], "delta": [1, 2, 0, 0, 0, 0]},
     {"t": 0.8, "changes": [["Neck.visible", "true"]], "delta": [2, 1, 0, 0, 0, 0]}
   ],

@@ -2247,9 +2247,10 @@ void X3DExecutionContext::classifyDirty(const FieldAddress &a,
   if (isTransformNode)
     for (const char *f : kTRS)
       if (a.field == f) flags = DirtyLocalTransform;
-  if ((a.field == "llimit" || a.field == "ulimit" || a.field == "limitOrientation") &&
-      dynamic_cast<const x3d::nodes::HAnimJoint *>(a.node))
-    flags = DirtyLocalTransform;
+  if ((a.field == "llimit" || a.field == "ulimit" ||
+       a.field == "limitOrientation" || a.field == "stiffness") &&
+      dynamic_cast<const nodes::HAnimJoint *>(a.node))
+    flags = DirtyHint;
   if (isTransformNode && (a.field == "geoCoords" || a.field == "geoCenter"))
     flags = DirtyLocalTransform; // §25.3.3 / §25.3.10 dynamic tangent anchors
   // geoSystem selects the frame's spatial reference, so it changes the local

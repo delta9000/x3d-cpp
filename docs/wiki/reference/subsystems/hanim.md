@@ -56,19 +56,19 @@ affects validation. [CLI diagnostic categories](cli-suite.md#validation)
 
 ## Joint rotation limits
 
-The runtime clamps on apply. Transform propagation and skin poses use the
-limited rotation. The `rotation` field, its ROUTE values, serialized values,
-and the skin's authored bind pose retain their original rotations.
+Joint limits and stiffness are application hints (§26.3.3). Transform
+propagation and skin poses apply the joint's `rotation` as written. A
+host can use the SDK inverse-kinematics solver below to compute a
+constrained rotation and write that result to the joint.
 
 | Field | Behaviour |
 |---|---|
-| `llimit`, `ulimit` | Lower and upper bounds in radians, ordered X, Y, Z. An empty bound list or two zero triplets (the X3D default) leave rotation unrestricted. Per axis, a `0`..`0` pair also leaves that axis free, so bounding only X does not lock Y and Z; an equal nonzero pair locks the axis at that angle. The runtime uses each other finite pair with lower ≤ upper and clamps to the nearest endpoint on the circle. |
-| `limitOrientation` | Maps the limit frame into the joint frame. The runtime decomposes the local rotation as `Rz · Ry · Rx`, applies the bounds, and converts back. A nonfinite frame leaves the authored rotation in effect. A pure Y rotation keeps its full signed angle. Other rotations use the principal Euler angles, with X set to zero at gimbal lock. |
-| `stiffness` | Weights inverse kinematics (below); it has no effect on the applied transform. |
+| `llimit`, `ulimit` | Lower and upper bounds in radians, ordered X, Y, Z. Each empty array means a zero triplet. The IK solver treats a `0`..`0` pair as a free axis. An equal nonzero pair locks the axis at that angle. For other finite pairs with lower ≤ upper, the solver clamps to the nearest endpoint on the circle. |
+| `limitOrientation` | Maps the limit frame into the joint frame. The IK solver decomposes the local rotation as `Rz · Ry · Rx`, applies the bounds, and converts back. A nonfinite frame leaves the authored rotation in effect. A pure Y rotation keeps its full signed angle. Other rotations use the principal Euler angles, with X set to zero at gimbal lock. |
+| `stiffness` | Weights inverse kinematics. An empty array means a zero triplet. |
 
-A runtime write to either bound or `limitOrientation` updates the joint
-transform and publishes a skin pose update. Authored angles use the
-document's angle unit. Runtime writes use radians.
+The next solver call reads changes to these fields. Authored angles use
+the document's angle unit. Runtime writes use radians.
 
 ## Mass properties
 
