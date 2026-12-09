@@ -233,27 +233,25 @@ void fontStyleValues(const Font &font, Diagnostics &out) {
 
 void readerDiagnostics(const X3DDocument &doc, Diagnostics &out) {
   using Reason = extract::ResourceDiagnostic::Reason;
-  const auto isProtoCycle = [](const auto &resource) {
-    return resource.reason == Reason::Cycle &&
-           (resource.nodeType == "ProtoDeclare" || resource.nodeType == "ExternProtoDeclare");
-  };
   const bool requireDeclaredProto = parseX3DVersion(doc.version) == core::X3DVersion{4, 0};
-  const auto isUnboundProto = [requireDeclaredProto](const auto &resource) {
-    return requireDeclaredProto && resource.reason == Reason::Unresolved &&
-           resource.nodeType == "ProtoInstance";
+  const auto isProtoError = [requireDeclaredProto](const auto &resource) {
+    if (resource.reason == Reason::InterfaceMismatch) return true;
+    if (resource.nodeType == "ProtoInstance")
+      return requireDeclaredProto && resource.reason == Reason::Unresolved;
+    if (resource.nodeType == "ProtoDeclare" || resource.nodeType == "ExternProtoDeclare")
+      return resource.reason == Reason::Cycle ||
+             (resource.reason == Reason::Malformed && resource.field == "name");
+    return false;
   };
   for (const auto &w : doc.rangeWarnings) add(out, Category::Range, Severity::Warning, w.message());
   for (const auto &w : doc.protoWarnings) {
     if (w.resource.reason == Reason::CapabilityMismatch) continue;
-    const auto severity = w.resource.reason == Reason::InterfaceMismatch ||
-                          isProtoCycle(w.resource) || isUnboundProto(w.resource)
-        ? Severity::Error : Severity::Warning;
+    const auto severity = isProtoError(w.resource) ? Severity::Error : Severity::Warning;
     add(out, Category::Proto, severity, w.instanceName + ": " + w.detail, &w.resource);
   }
   for (const auto &w : doc.inlineWarnings) {
     if (w.resource.reason == Reason::CapabilityMismatch) continue;
-    if (w.resource.reason == Reason::InterfaceMismatch ||
-        isProtoCycle(w.resource) || isUnboundProto(w.resource)) {
+    if (isProtoError(w.resource)) {
       add(out, Category::Proto, Severity::Error, w.resource.nodeDEF + ": " + w.detail, &w.resource);
       continue;
     }

@@ -35,6 +35,7 @@ public:
   runtime::X3DDocument readDocument(const std::string &xmlText) {
     readerWarnings_.clear();
     protoWarnings_.clear();
+    prototypeNames_.clear();
     auto root = xml::parse(xmlText);
     runtime::X3DDocument doc;
     // An unversioned document reads as 3.0. Set here, not
@@ -75,6 +76,7 @@ private:
   // call, moved into X3DDocument.readerWarnings on return.
   std::vector<runtime::ReaderWarning> readerWarnings_;
   std::vector<runtime::ProtoWarning> protoWarnings_;
+  build::PrototypeNames prototypeNames_;
   bool capturingProtoFieldValue_ = false;
 
   void readHead(const xml::Element &head, runtime::Head &out) {
@@ -512,6 +514,8 @@ private:
     } capture(capturingProtoFieldValue_);
     auto decl = std::make_shared<runtime::ProtoDeclaration>();
     decl->name = el.attrOr("name", "");
+    prototypeNames_.record(decl->name, "ProtoDeclare", protoWarnings_);
+    const build::PrototypeNames::LocalScope localNames(prototypeNames_);
     decl->appinfo = el.attrOr("appinfo", "");
     decl->documentation = el.attrOr("documentation", "");
     // Interface defaults and body nodes share this declaration's DEF scope.
@@ -537,6 +541,7 @@ private:
   readExternProtoDeclare(const xml::Element &el, runtime::Scene &scene) {
     auto decl = std::make_shared<runtime::ExternProtoDeclaration>();
     decl->name = el.attrOr("name", "");
+    prototypeNames_.record(decl->name, "ExternProtoDeclare", protoWarnings_);
     decl->appinfo = el.attrOr("appinfo", "");
     decl->documentation = el.attrOr("documentation", "");
     if (const std::string *u = el.attr("url"))

@@ -22,6 +22,7 @@ Encoding JsonReader::encoding() const { return Encoding::JSON; }
 runtime::X3DDocument JsonReader::readDocument(const std::string &text) {
   readerWarnings_.clear();
   protoWarnings_.clear();
+  prototypeNames_.clear();
   auto root = json::parseComplete(text);
   runtime::X3DDocument doc;
   // An unversioned document reads as 3.0. Set here, not
@@ -497,6 +498,8 @@ JsonReader::readJsonProtoDeclare(const json::Value &obj,
   } capture(capturingProtoFieldValue_);
   auto decl = std::make_shared<runtime::ProtoDeclaration>();
   decl->name = strMember(obj, "@name");
+  prototypeNames_.record(decl->name, "ProtoDeclare", protoWarnings_);
+  const build::PrototypeNames::LocalScope localNames(prototypeNames_);
   decl->appinfo = strMember(obj, "@appinfo");
   decl->documentation = strMember(obj, "@documentation");
   runtime::Scene local;
@@ -521,6 +524,7 @@ JsonReader::readJsonExternProtoDeclare(const json::Value &obj,
                                             runtime::Scene &scene) {
   auto decl = std::make_shared<runtime::ExternProtoDeclaration>();
   decl->name = strMember(obj, "@name");
+  prototypeNames_.record(decl->name, "ExternProtoDeclare", protoWarnings_);
   decl->appinfo = strMember(obj, "@appinfo");
   decl->documentation = strMember(obj, "@documentation");
   // @url may be a lone JSON string or (as the JsonWriter emits it) a JSON

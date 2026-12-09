@@ -1244,10 +1244,14 @@
 - id: proto-type-names-unique
   source: 4.4.4.1@07217fcaa47d
   surface: document
-  status: partial
-  summary: Each scope has unique prototype type names, including the built-in node name set.
-  evidence: [native:proto_shadow_xml, native:proto_shadow_classicvrml, native:proto_shadow_json]
-  remaining: Built-in collisions are covered. Review same-scope duplicates across PROTO and EXTERNPROTO alongside legal nested shadowing.
+  status: verified
+  summary: Readers diagnose built-in name collisions and repeated type names in the shared PROTO and EXTERNPROTO declaration scope. A nested declaration may shadow an outer prototype.
+  evidence:
+    - native:proto_shadow_xml
+    - native:proto_shadow_classicvrml
+    - native:proto_shadow_json
+    - "native:front door PROTO and EXTERNPROTO names share a lexical scope"
+    - "native:asset proto resolver: duplicate names in a loaded library reach validation"
 
 - id: component-higher-level-inherits-lower-level
   source: 4.5.3@35c7a76b1345

@@ -6,6 +6,7 @@
 #define X3D_PARSE_CLASSIC_VRML_READER_HPP
 
 #include "Encoding.hpp"
+#include "NodeBuilder.hpp"
 #include "VrmlTokenizer.hpp"
 #include "X3DReader.hpp"
 #include "X3DRuntime.hpp"
@@ -71,6 +72,8 @@ private:
   // Reader-recovery diagnostics accumulated during the current readDocument()
   // call, moved into X3DDocument.readerWarnings on return.
   std::vector<runtime::ReaderWarning> readerWarnings_;
+  std::vector<runtime::ProtoWarning> protoWarnings_;
+  build::PrototypeNames prototypeNames_;
   static std::vector<std::string> splitOnSpace(std::string_view line);
   static void parseHeaderLine(const std::vector<std::string> &parts,
                                runtime::X3DDocument &doc);

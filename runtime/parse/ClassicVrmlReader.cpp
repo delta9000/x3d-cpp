@@ -38,6 +38,8 @@ Encoding ClassicVrmlReader::encoding() const { return Encoding::ClassicVRML; }
 runtime::X3DDocument ClassicVrmlReader::readDocument(const std::string &text) {
   runtime::X3DDocument doc;
   readerWarnings_.clear();
+  protoWarnings_.clear();
+  prototypeNames_.clear();
   // Readers own the 3.0 floor explicitly (the X3DDocument
   // member default is the 4.1 authoring default). The header parse below
   // overwrites this on every well-formed path; this covers malformed ones.
@@ -65,6 +67,7 @@ runtime::X3DDocument ClassicVrmlReader::readDocument(const std::string &text) {
   doc.scene.resolveRoutes();
   doc.readerWarnings.insert(doc.readerWarnings.end(), readerWarnings_.begin(),
                             readerWarnings_.end());
+  doc.protoWarnings = std::move(protoWarnings_);
   return doc;
 }
 
@@ -893,6 +896,8 @@ ClassicVrmlReader::parseProto(VrmlTokenizer &tok, runtime::Scene &scene) {
   auto decl = std::make_shared<runtime::ProtoDeclaration>();
   applyPrototypeMetadata(keyword, *decl);
   decl->name = expectWord(tok, "PROTO name");
+  prototypeNames_.record(decl->name, "ProtoDeclare", protoWarnings_);
+  const build::PrototypeNames::LocalScope localNames(prototypeNames_);
   runtime::Scene local;
   local.protoDeclarations = scene.protoDeclarations;
   local.externProtoDeclarations = scene.externProtoDeclarations;
@@ -924,6 +929,7 @@ ClassicVrmlReader::parseExternProto(VrmlTokenizer &tok,
   auto decl = std::make_shared<runtime::ExternProtoDeclaration>();
   applyPrototypeMetadata(keyword, *decl);
   decl->name = expectWord(tok, "EXTERNPROTO name");
+  prototypeNames_.record(decl->name, "ExternProtoDeclare", protoWarnings_);
   expectPunct(tok, '[', "EXTERNPROTO interface open");
   decl->interface = parseInterface(tok, /*allowDefaults=*/false);
   expectPunct(tok, ']', "EXTERNPROTO interface close");

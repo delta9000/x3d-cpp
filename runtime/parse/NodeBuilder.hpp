@@ -9,6 +9,7 @@
 #include <memory>
 #include <string>
 #include <string_view>
+#include <unordered_set>
 #include <vector>
 #include "CoreTypes.hpp"
 
@@ -28,6 +29,30 @@ class VrmlTokenizer;
 }
 
 namespace x3d::codec::build {
+/// Names authored in the current lexical scope, separate from the table of
+/// visible names inherited by a prototype body.
+class PrototypeNames {
+public:
+  class LocalScope {
+  public:
+    explicit LocalScope(PrototypeNames &owner);
+    ~LocalScope();
+    LocalScope(const LocalScope &) = delete;
+    LocalScope &operator=(const LocalScope &) = delete;
+
+  private:
+    PrototypeNames &owner_;
+    std::unordered_set<std::string> parent_;
+  };
+
+  void clear() { names_.clear(); }
+  void record(const std::string &name, const char *nodeType,
+              std::vector<runtime::ProtoWarning> &warnings);
+
+private:
+  std::unordered_set<std::string> names_;
+};
+
 /// Bind an explicit ProtoInstance to the declarations visible at its location.
 void bindAuthoredProto(runtime::ProtoInstance &instance, const runtime::Scene &scope,
                        std::vector<runtime::ProtoWarning> &warnings);

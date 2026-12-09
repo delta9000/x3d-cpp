@@ -6,6 +6,7 @@
 
 #include "X3DReader.hpp"
 #include "X3DRuntime.hpp"
+#include "NodeBuilder.hpp"
 
 #include <memory>
 #include <string>
@@ -31,6 +32,7 @@ private:
   // call, moved into X3DDocument.readerWarnings on return.
   std::vector<runtime::ReaderWarning> readerWarnings_;
   std::vector<runtime::ProtoWarning> protoWarnings_;
+  build::PrototypeNames prototypeNames_;
   bool capturingProtoFieldValue_ = false;
   void readHead(const json::Value &head, runtime::Head &out);
   void readScene(const json::Value &scene, runtime::Scene &out);
