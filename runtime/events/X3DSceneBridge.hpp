@@ -97,6 +97,8 @@ namespace detail {
 /// Visited-set guards against shared
 /// subgraphs and cycles. `f` receives each raw node pointer.
 void forEachNode(const Scene &scene, const std::function<void(X3DNode *)> &f);
+void forEachLiveNode(const Scene &scene, const X3DExecutionContext &ctx,
+                     const std::function<void(X3DNode *)> &f);
 
 /// Add the scene ROUTEs at `indices` (into `scene.routes`) whose endpoints are
 /// bound now, with buildRoutes' checks; rejections go to `result`. Used when a

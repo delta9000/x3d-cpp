@@ -68,10 +68,11 @@ public:
 
   // Enrol every bindable node; wire its set_bind handler to post via `poster`.
   void enrollScene(const Scene &scene, Poster poster, Clock clock,
-                   TransitionSink sink = {}) {
+                   TransitionSink sink = {}, std::function<bool(const X3DNode *)> frozen = {}) {
     poster_ = std::move(poster);
     clock_ = std::move(clock);
     sink_ = std::move(sink);
+    frozen_ = std::move(frozen);
     std::unordered_set<const X3DNode *> seen;
     for (const auto &root : scene.rootNodes)
       walk(root.get(), seen);
@@ -228,7 +229,7 @@ private:
   void walk(X3DNode *n, std::unordered_set<const X3DNode *> &seen) {
     // Binding state is per node. Keep the first depth-first encounter so
     // shared placements never change which Viewpoint is the default.
-    if (!n || !seen.insert(n).second) return;
+    if (!n || (frozen_ && frozen_(n)) || !seen.insert(n).second) return;
     enroll(n);
     forEachChildNode(*n, [&](const FieldInfo &f, const std::shared_ptr<X3DNode> &c) {
       // §18.4.7: a RenderedTexture's Viewpoint, Background, Fog and
@@ -242,6 +243,7 @@ private:
   Poster poster_;
   Clock clock_;
   TransitionSink sink_;
+  std::function<bool(const X3DNode *)> frozen_;
   LayerOf layerOf_;
   ActiveLayer activeLayer_;
   std::map<Key, BindingStack> stacks_;

@@ -7,6 +7,8 @@
 #include "x3d/nodes/X3DNodeFactory.hpp"
 #include "X3DScene.hpp"
 #include "X3DDocument.hpp" // out-of-line Scene::addRootNode
+#include "SaiContext.hpp"
+#include "x3d/nodes/Script.hpp"
 #include <any>
 #include "doctest/doctest.h"
 #include "scene_test_helpers.hpp"
@@ -49,6 +51,83 @@ struct WriteOnceSystem : System {
     }
   }
 };
+
+TEST_CASE("StaticGroup protects descendants through SDK writes and events") {
+  auto fixed = createX3DNode("StaticGroup");
+  auto inner = createX3DNode("StaticGroup");
+  auto child = createX3DNode("Transform");
+  child->setDEF("Child");
+  addChild(inner, child);
+  addChild(fixed, inner);
+  auto outside = createX3DNode("Transform");
+  auto clock = createX3DNode("TimeSensor");
+  addChild(fixed, clock);
+  Scene scene;
+  scene.addRootNode(fixed);
+  scene.addRootNode(outside);
+  scene.define("Child", child);
+  X3DExecutionContext ctx;
+  ctx.buildSceneGraph(scene);
+  unsigned events = 0;
+  ctx.observe(child.get(), "translation", [&](const auto &) { ++events; });
+  ctx.observe(clock.get(), "isActive", [&](const auto &) { ++events; });
+  const auto target = scene.resolve("Child");
+  REQUIRE(target == child);
+  const SFVec3f moved{2, 3, 4};
+
+  CHECK(ctx.writeField(target.get(), "translation", std::any(moved)) == FieldWriteResult::Filtered);
+  CHECK(ctx.postEvent(target.get(), "set_translation", std::any(moved)) == FieldWriteResult::Filtered);
+  CHECK(ctx.writeField(fixed.get(), "children", std::any(MFNode{})) == FieldWriteResult::Filtered);
+  CHECK(ctx.writeField(fixed.get(), "bboxCenter", std::any(moved)) == FieldWriteResult::Filtered);
+  CHECK(ctx.postEvent(fixed.get(), "bboxSize", std::any(moved)) == FieldWriteResult::Filtered);
+  CHECK(ctx.writeField(fixed.get(), "visible", std::any(SFBool{false})) == FieldWriteResult::Ok);
+  CHECK_FALSE(getField<SFBool>(*fixed, "visible"));
+
+  Script script;
+  script.setDirectOutputUnchecked(true);
+  SaiContext sai(ctx, script, "test", "1");
+  sai.setField(target, "translation", moved);
+  sai.commitDirectWrites();
+  CHECK_THROWS_AS(sai.addRoute(outside.get(), "translation_changed", target.get(), "set_translation"),
+                  std::invalid_argument);
+  ctx.addRoute({outside.get(), "translation"}, {target.get(), "translation"});
+  ctx.addRoute({target.get(), "translation"}, {outside.get(), "translation"});
+  CHECK(ctx.graph().routeCount() == 0);
+  ctx.postOutputEvent(clock.get(), "isActive", std::any(SFBool{true}));
+  std::vector<X3DExecutionContext::IngressOutcome> outcomes;
+  ctx.tick(1.0, nullptr, {{{target.get(), "translation"}, moved}}, &outcomes);
+  CHECK(outcomes == std::vector{X3DExecutionContext::IngressOutcome::Filtered});
+  CHECK(events == 0);
+  CHECK_FALSE(getField<SFBool>(*clock, "isActive"));
+  CHECK(getField<SFVec3f>(*target, "translation") == SFVec3f{});
+  CHECK(getField<MFNode>(*fixed, "children").size() == 2);
+}
+
+TEST_CASE("StaticGroup freezes newly placed descendants and rejects cross-boundary inserts") {
+  auto live = createX3DNode("Group");
+  auto existing = createX3DNode("Transform");
+  addChild(live, existing);
+  Scene scene;
+  scene.addRootNode(live);
+  X3DExecutionContext ctx;
+  ctx.buildSceneGraph(scene);
+
+  auto imported = createX3DNode("StaticGroup");
+  auto frozen = createX3DNode("Transform");
+  addChild(imported, frozen);
+  CHECK(ctx.writeField(live.get(), "addChildren", std::any(MFNode{imported})) == FieldWriteResult::Ok);
+  CHECK(ctx.writeField(frozen.get(), "translation", std::any(SFVec3f{1, 0, 0})) == FieldWriteResult::Filtered);
+  CHECK(ctx.writeField(live.get(), "addChildren", std::any(MFNode{frozen})) == FieldWriteResult::Filtered);
+  CHECK_FALSE(ctx.addRootNode(scene, frozen));
+
+  auto crossing = createX3DNode("StaticGroup");
+  addChild(crossing, existing);
+  CHECK(ctx.writeField(live.get(), "addChildren", std::any(MFNode{crossing})) == FieldWriteResult::Filtered);
+  CHECK(ctx.writeField(existing.get(), "translation", std::any(SFVec3f{2, 0, 0})) == FieldWriteResult::Ok);
+  CHECK(getField<MFNode>(*live, "children") == MFNode{existing, imported});
+  CHECK(ctx.writeField(live.get(), "removeChildren", std::any(MFNode{imported})) == FieldWriteResult::Ok);
+  CHECK(ctx.writeField(frozen.get(), "translation", std::any(SFVec3f{3, 0, 0})) == FieldWriteResult::DetachedNode);
+}
 
 // test 1: writeField on a Transform's translation (from a System::update)
 // marks DirtyLocalTransform + DirtyWorldTransform and updates the

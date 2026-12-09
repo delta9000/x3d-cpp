@@ -7,6 +7,7 @@
 #include "FieldRead.hpp"
 #include "RecursionLimits.hpp"
 
+#include "x3d/nodes/StaticGroup.hpp"
 #include "x3d/nodes/X3DViewpointNode.hpp"
 
 #include <algorithm>
@@ -92,7 +93,8 @@ void X3DExecutionContext::addRoute(const FieldAddress &from, const FieldAddress 
                                    const std::shared_ptr<X3DNode> &toOwner) {
   clearDeadLoose(from.node);
   clearDeadLoose(to.node);
-  if (removedNode(from.node) || removedNode(to.node)) return;
+  if (removedNode(from.node) || removedNode(to.node) ||
+      isStaticDescendant(from.node) || isStaticDescendant(to.node)) return;
   for (const auto &[node, owner] : {std::pair{from.node, &fromOwner}, std::pair{to.node, &toOwner}})
     if (node && *owner && owner->get() == node && !sceneNodes_.count(node))
       cascade_.loose_[node] = *owner;
@@ -126,7 +128,8 @@ void X3DExecutionContext::buildSceneGraph(Scene &scene) {
   bindings_.enrollScene(scene,
       [this](X3DNode *n, const std::string &f, std::any v) { postEvent(n, f, std::move(v)); },
       [this] { return now(); },
-      [this](BindTransition k) { lastVpTransition_ = k; });
+      [this](BindTransition k) { lastVpTransition_ = k; },
+      [this](const X3DNode *n) { return isStaticDescendant(n); });
   bindings_.bindDefaults();
   pick_.build(scene);
   vpWorldValid_ = false;
@@ -144,7 +147,7 @@ void X3DExecutionContext::refreshSceneTopology(Scene &scene) {
 }
 
 bool X3DExecutionContext::addRootNode(Scene &scene, std::shared_ptr<X3DNode> node) {
-  if (!node) return false;
+  if (!node || wouldCrossStaticGroup(std::any(node))) return false;
   for (const auto &root : scene.rootNodes)
     if (root == node) return false;
   scene.rootNodes.push_back(std::move(node));
@@ -165,6 +168,7 @@ bool X3DExecutionContext::removeRootNode(Scene &scene, const X3DNode *node) {
 void X3DExecutionContext::attachNewSubtree(X3DNode *root) {
   std::unordered_set<const X3DNode *> seen;
   collectSubtreeNodes(root, seen);
+  for (const auto *n : seen) freezeStaticChildren(n);
   for (const auto *n : seen) attachNode(const_cast<X3DNode *>(n));
 }
 
@@ -217,6 +221,7 @@ void X3DExecutionContext::detachNodes(const std::unordered_set<const X3DNode *> 
     bindings_.removeNode(node);
     if (eraseAuthorFields) authorFields_->erase(*node);
     sceneNodes_.erase(n);
+    cascade_.frozen_.erase(n);
     pendingDetach_.erase(n);
     offsets_.erase(node);
   }
@@ -232,6 +237,11 @@ bool valueFitsField(const X3DNode &node, const FieldInfo &info, const std::any &
   if (info.isEnum() && value.type() == typeid(std::string)) return true;
   if (anyMatchesFieldType(value, info.type)) return true;
   return info.get && info.get(node).type() == value.type();
+}
+
+bool isStaticGroupField(const X3DNode *node, std::string_view field) {
+  return (field == "children" || field == "bboxCenter" || field == "bboxSize") &&
+      dynamic_cast<const x3d::nodes::StaticGroup *>(node) != nullptr;
 }
 
 // A value for an interface field: its declared type, or token text where the
@@ -282,6 +292,7 @@ FieldWriteResult X3DExecutionContext::postEvent(X3DNode *node, const std::string
   // Check the value now: a wrong type queued here would throw out of the
   // cascade at the next tick.
   const std::string canonical = resolveFieldAlias(node, *authorFields_, field);
+  if (isStaticDescendant(node) || isStaticGroupField(node, canonical)) return FieldWriteResult::Filtered;
   const auto info = findEffectiveField(*node, *authorFields_, [&](const FieldInfo &f) {
     return f.x3dName == canonical || f.x3dName == field;
   });
@@ -326,7 +337,7 @@ FieldWriteResult X3DExecutionContext::writeField(X3DNode *node, const std::strin
 }
 
 void X3DExecutionContext::postOutputEvent(X3DNode *node, const std::string &field, std::any value) {
-  if (removedNode(node)) return;
+  if (removedNode(node) || isStaticDescendant(node)) return;
   cascade_.postOutputEvent(node, field, std::move(value));
 }
 
@@ -336,6 +347,7 @@ FieldWriteResult X3DExecutionContext::writeField(X3DNode *node,
   auto invocation = callbacks_.enter();
   if (!node) return FieldWriteResult::NullNode;
   if (removedNode(node)) return FieldWriteResult::DetachedNode;
+  if (isStaticDescendant(node)) return FieldWriteResult::Filtered;
   FieldAddress address{node, field};
   const auto *info = findField(*node, field);
   FieldTable authorFields;
@@ -671,13 +683,58 @@ void X3DExecutionContext::installFieldWriteObserver() {
   // A node is never its own ancestor (§4.3.2): a node-field write that would
   // make it one (a Script adding a Group's ancestor to its children) is
   // refused, as the load-time CycleBreaker severs such an edge.
-  cascade_.addInputFilter([](const FieldAddress &a, const std::any &value) {
+  cascade_.addInputFilter([this](const FieldAddress &a, const std::any &value) {
     if (!a.node) return true;
+    if (isStaticGroupField(a.node, a.field)) return false;
+    if (value.type() != typeid(SFNode) && value.type() != typeid(MFNode)) return true;
+    if (a.field != "removeChildren" && wouldCrossStaticGroup(value)) return false;
     // The field must be a containment field of the node itself.
     const FieldInfo *f = findField(*a.node, a.field);
     if (!f || !f->isNode() || reportsOnly(*f)) return true;
     return !wouldContain(*a.node, value);
   });
+}
+
+bool X3DExecutionContext::wouldCrossStaticGroup(const std::any &value) const {
+  using Placement = std::pair<const X3DNode *, const X3DNode *>;
+  std::vector<Placement> pending;
+  const auto push = [&](const std::any &nodes, const X3DNode *scope) {
+    if (const auto *one = std::any_cast<SFNode>(&nodes)) {
+      if (*one) pending.emplace_back(one->get(), scope);
+    } else if (const auto *list = std::any_cast<MFNode>(&nodes)) {
+      for (const auto &entry : *list)
+        if (entry) pending.emplace_back(entry.get(), scope);
+    }
+  };
+  push(value, nullptr);
+  std::unordered_map<const X3DNode *, const X3DNode *> placements;
+  while (!pending.empty()) {
+    const auto [node, scope] = pending.back();
+    pending.pop_back();
+    const auto [first, fresh] = placements.try_emplace(node, scope);
+    if (!fresh) {
+      if (first->second != scope) return true;
+      continue;
+    }
+    const bool inScene = sceneNodes_.contains(node);
+    if (scope) {
+      // A newly inserted StaticGroup cannot capture a node already in use.
+      // A group already in the scene may be reused with its whole subtree.
+      if (inScene && (!sceneNodes_.contains(scope) || !isStaticDescendant(node)))
+        return true;
+    } else if (isStaticDescendant(node)) {
+      return true;
+    }
+    if (inScene) continue;
+    const bool isGroup = dynamic_cast<const x3d::nodes::StaticGroup *>(node) != nullptr;
+    forEachChildNode(*node, [&](const FieldInfo &field, const auto &child) {
+      if (!reportsOnly(field))
+        pending.emplace_back(child.get(), isGroup && field.x3dName == "children" ? node : scope);
+    });
+    for (const auto &field : authorFields_->authorFields(*node))
+      if (field.get && field.isNode() && !reportsOnly(field)) push(field.get(*node), scope);
+  }
+  return false;
 }
 
 bool X3DExecutionContext::wouldContain(const X3DNode &node, const std::any &value) {
@@ -1016,11 +1073,14 @@ std::optional<Mat4> X3DExecutionContext::rigidViewerPose(const Mat4 &pose) {
 }
 
 void X3DExecutionContext::retainNodes(const std::vector<std::shared_ptr<X3DNode>> &nodes) {
+  std::unordered_set<const X3DNode *> retained;
   for (const auto &node : nodes) {
     if (!node) continue;
     retainedNodes_.push_back(node);
     collectSubtreeRefs(node, sceneNodes_, nodeRefs_);
+    collectSubtreeNodes(node.get(), retained);
   }
+  for (const auto *node : retained) freezeStaticChildren(node);
 }
 
 void X3DExecutionContext::collectSubtreeRefs(const std::shared_ptr<X3DNode> &root,
@@ -1099,8 +1159,39 @@ void X3DExecutionContext::attachNode(X3DNode *node) {
   }
   cascade_.removed_.erase(node);
   if (pendingDetach_.erase(node)) return;
+  if (isStaticDescendant(node)) return;
   for (const auto &system : systems_) system->attach(node, *this);
   if (dynamic_cast<X3DBindableNode *>(node)) bindings_.enrollAdditional(node);
+}
+
+void X3DExecutionContext::freezeStaticChildren(const X3DNode *node) {
+  const auto *group = dynamic_cast<const x3d::nodes::StaticGroup *>(node);
+  if (!group) return;
+  std::vector<const X3DNode *> pending;
+  auto push = [&](const std::shared_ptr<X3DNode> &child) {
+    if (child) pending.push_back(child.get());
+  };
+  for (const auto &child : group->getChildren()) push(child);
+  while (!pending.empty()) {
+    const auto *child = pending.back();
+    pending.pop_back();
+    if (!cascade_.frozen_.insert(child).second) continue;
+    forEachChildNode(*child, [&](const FieldInfo &field, const auto &value) {
+      if (!reportsOnly(field)) push(value);
+    });
+    for (const auto &field : authorFields_->authorFields(*child)) {
+      if (!field.get || !field.isNode() || reportsOnly(field)) continue;
+      const auto value = field.get(*child);
+      if (const auto *one = std::any_cast<SFNode>(&value)) push(*one);
+      else if (const auto *list = std::any_cast<MFNode>(&value))
+        for (const auto &entry : *list) push(entry);
+    }
+  }
+}
+
+void X3DExecutionContext::rebuildStaticMembership(const std::unordered_set<const X3DNode *> &nodes) {
+  cascade_.frozen_.clear();
+  for (const auto *node : nodes) freezeStaticChildren(node);
 }
 
 void X3DExecutionContext::captureSceneNodes(const Scene &scene) {
@@ -1113,6 +1204,7 @@ void X3DExecutionContext::captureSceneNodes(const Scene &scene) {
   for (const auto &root : sceneRoots_)
     if (const auto node = root.lock()) collectSubtreeRefs(node, sceneNodes_, nodeRefs_);
   for (const auto &node : retainedNodes_) collectSubtreeRefs(node, sceneNodes_, nodeRefs_);
+  rebuildStaticMembership(sceneNodes_);
   std::unordered_set<const X3DNode *> unattached;
   for (const auto *node : pendingDirty_.changedNodes())
     if (!sceneNodes_.count(node)) unattached.insert(node);
@@ -1175,6 +1267,7 @@ void X3DExecutionContext::synchronizeSceneNodesOnce() {
   }
   const auto previous = std::move(sceneNodes_);
   sceneNodes_ = reachable;
+  rebuildStaticMembership(sceneNodes_);
   if (ticking_ || cascade_.processDepth_ != 0) {
     // §4.4.3: a removed node lives until the detach that follows the drain,
     // even when the edit dropped its last owner.
@@ -1307,6 +1400,7 @@ bool X3DExecutionContext::attachAddedChildren(const X3DNode *node,
         }
       };
   for (const auto &child : children) walk(child, 1);
+  for (const auto *n : added) freezeStaticChildren(n);
   for (X3DNode *n : added) attachNode(n);
   return true;
 }

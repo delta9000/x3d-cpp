@@ -221,7 +221,7 @@ public:
     while (!pending_.empty()) {
       Delivery d = std::move(pending_.front());
       pending_.pop_front();
-      if (removed_.count(d.target.node) || destroyed(d.target.node)) continue;
+      if (removed_.count(d.target.node) || frozen_.count(d.target.node) || destroyed(d.target.node)) continue;
       // An empty value is a re-read request (editNodeList): deliver the
       // field's value as it stands now.
       if (!d.value.has_value() && d.target.node) {
@@ -322,6 +322,7 @@ public:
   void addDeliveryTap(DeliveryTap tap) { deliveryTaps_.push_back(std::move(tap)); }
 
   bool acceptsInput(const FieldAddress &addr, const std::any &value) const {
+    if (frozen_.count(addr.node)) return false;
     for (const auto &filter : inputFilters_)
       if (!filter(addr, value)) return false;
     return true;
@@ -523,6 +524,7 @@ private:
   std::shared_ptr<DynamicFieldStore> authorFields_;
   std::deque<Delivery> pending_;
   std::unordered_set<const X3DNode *> removed_;
+  std::unordered_set<const X3DNode *> frozen_; // §10.4.2 StaticGroup descendants
   // Routed nodes outside the scene, by owner (X3DExecutionContext::addRoute):
   // a delivery to one that has been destroyed is dropped.
   std::unordered_map<const X3DNode *, std::weak_ptr<X3DNode>> loose_;

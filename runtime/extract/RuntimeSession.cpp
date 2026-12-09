@@ -129,7 +129,7 @@ RuntimeSession::RuntimeSession(X3DDocument doc, SessionOptions options)
                            std::move(options.baseUrl));
   for (auto &system : options.systems) {
     if (!system) continue;
-    detail::forEachNode(doc_.scene, [&](X3DNode *n) { system->attach(n, ctx_); });
+    detail::forEachLiveNode(doc_.scene, ctx_, [&](X3DNode *n) { system->attach(n, ctx_); });
     ctx_.addSystem(std::move(system));
   }
   if (!options.scripts.engines.empty()) {
