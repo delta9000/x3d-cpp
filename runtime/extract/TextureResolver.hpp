@@ -129,10 +129,14 @@ using TextureResolverWithBase = std::function<TexturePixelResult(
 //
 // Always returns makeFailed(). The PoC renders a white fallback for failed
 // textures. Legal to use as the default when no real resolver is wired in.
-inline TextureResolver makeNullTextureResolver() {
-    return [](const std::string&) {
+struct NullTextureDecoder {
+    TexturePixelResult operator()(const std::string&) const {
         return TexturePixelResult::makeFailed();
-    };
+    }
+};
+
+inline TextureResolver makeNullTextureResolver() {
+    return NullTextureDecoder{};
 }
 
 } // namespace x3d::runtime::extract

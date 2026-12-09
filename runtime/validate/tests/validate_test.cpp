@@ -1233,6 +1233,22 @@ TEST_CASE("validate checks authored 3D texture volumes") {
   CHECK(ranges[1].message.ends_with("component count must be between 0 and 4"));
 }
 
+TEST_CASE("X3D 4.0 profiles require Texturing3D level 2 for ImageTexture3D") {
+  const std::string body = "<Scene><Shape><Appearance>"
+      "<ImageTexture3D url='\"volume.nrrd\"'/>"
+      "</Appearance><Box/></Shape></Scene></X3D>";
+  const auto document = [&](const char *level) {
+    const std::string xml = std::string{"<X3D profile='Interchange' version='4.0'><head>"
+        "<component name='Texturing3D' level='"} + level + "'/></head>" + body;
+    return parse(xml.c_str());
+  };
+  const auto tooLow = only(document("1"), Category::ProfileExceeded);
+  REQUIRE(tooLow.size() == 1);
+  CHECK(tooLow.front().message ==
+        "component Texturing3D:2 exceeds declared profile Interchange (nodes: ImageTexture3D)");
+  CHECK(sdk::validate(document("2")).valid());
+}
+
 TEST_CASE("PixelTexture3D packed RGBA words survive X3D readers and writers") {
   const sdk::X3DDocument inputs[] = {
       parse(R"(<X3D version='4.0' profile='Full'><Scene><Shape><Appearance>

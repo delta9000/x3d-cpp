@@ -23,6 +23,12 @@ const x3d::nodes::X3DUrlObject *urlObject(const X3DNode *node) {
              ? dynamic_cast<const x3d::nodes::X3DUrlObject *>(node)
              : nullptr;
 }
+bool decodedTexture(const X3DNode *node) {
+  using namespace x3d::nodes;
+  return dynamic_cast<const ImageTexture *>(node) ||
+         dynamic_cast<const ImageTexture3D *>(node) ||
+         dynamic_cast<const ImageCubeMapTexture *>(node);
+}
 } // namespace
 
 bool UrlRefreshSystem::refreshable(const X3DNode *node) {
@@ -32,9 +38,7 @@ bool UrlRefreshSystem::refreshable(const X3DNode *node) {
   return dynamic_cast<const AudioClip *>(node) ||
          dynamic_cast<const BufferAudioSource *>(node) ||
          dynamic_cast<const FontLibrary *>(node) ||
-         dynamic_cast<const ImageCubeMapTexture *>(node) ||
-         dynamic_cast<const ImageTexture *>(node) ||
-         dynamic_cast<const ImageTexture3D *>(node) ||
+         decodedTexture(node) ||
          dynamic_cast<const Inline *>(node) ||
          dynamic_cast<const InlineGeometry *>(node) ||
          dynamic_cast<const MovieTexture *>(node) ||
@@ -56,18 +60,73 @@ void UrlRefreshSystem::update(double now, X3DExecutionContext &ctx) {
     const auto *url = urlObject(node);
     if (!url) continue;
     const bool load = url->getLoad() && !url->getUrl().empty();
-    if (!load || url->getUrl() != e.url) e.timer.close();
+    if (!load || url->getUrl() != e.url) {
+      e.timer.close();
+      e.selectedTextureUrl.clear();
+      e.texturePending = false;
+    }
     e.url = url->getUrl();
     if (!load) continue;
+    const bool useFeedback = textureDecodeFeedback_ && decodedTexture(node);
+    if (useFeedback && (e.texturePending || !e.timer.open)) continue;
     if (!e.timer.open) {
       e.timer.loaded(now, url->getAutoRefresh());
       continue;
     }
     if (!e.timer.due(now, url->getAutoRefresh(), url->getAutoRefreshTimeLimit())) continue;
+    e.texturePending = useFeedback; // Wait for extraction to attempt this refresh.
     ++e.generation;
     ++revision_;
     ctx.markContentRefreshed(node);
   }
+}
+
+void UrlRefreshSystem::enableTextureDecodeFeedback() {
+  if (textureDecodeFeedback_) return;
+  textureDecodeFeedback_ = true;
+  for (auto &[node, e] : nodes_)
+    if (decodedTexture(node)) e.timer.close();
+}
+
+void UrlRefreshSystem::reportTextureDecode(const X3DNode *node,
+                                           const std::string &selectedUrl,
+                                           bool pending, double now) {
+  if (!textureDecodeFeedback_ || !decodedTexture(node)) return;
+  const auto it = nodes_.find(node);
+  if (it == nodes_.end()) return;
+  auto &e = it->second;
+  const auto *url = urlObject(node);
+  if (!url) return;
+  if (!url->getLoad() || url->getUrl() != e.url) {
+    e.timer.close();
+    e.selectedTextureUrl.clear();
+    e.texturePending = false;
+    e.url = url->getUrl();
+  }
+  if (!url->getLoad() || e.url.empty()) return;
+
+  if (pending) {
+    e.texturePending = true;
+    return;
+  }
+  if (selectedUrl.empty()) {
+    e.timer.close();
+    e.selectedTextureUrl.clear();
+  } else {
+    if (e.texturePending || !e.timer.open || e.selectedTextureUrl != selectedUrl)
+      e.timer.loaded(now, url->getAutoRefresh());
+    e.selectedTextureUrl = selectedUrl;
+  }
+  e.texturePending = false;
+}
+
+std::string UrlRefreshSystem::currentTextureUrl(const X3DNode *node) const {
+  if (!textureDecodeFeedback_ || !node) return {};
+  const auto it = nodes_.find(node);
+  if (it == nodes_.end() || it->second.selectedTextureUrl.empty()) return {};
+  const auto *url = urlObject(node);
+  if (!url || !url->getLoad() || url->getUrl() != it->second.url) return {};
+  return it->second.selectedTextureUrl;
 }
 
 std::uint64_t UrlRefreshSystem::generation(const X3DNode *node) const {

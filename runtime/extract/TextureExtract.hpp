@@ -9,6 +9,7 @@
 #include "Texture3D.hpp"
 #include "TextureResolver.hpp"
 #include "TextureTransform2D.hpp"
+#include "UrlRefreshSystem.hpp"
 #include "FieldRead.hpp"
 #include "x3d/nodes/X3DNode.hpp"
 #include "x3d/nodes/MultiTextureCoordinate.hpp"
@@ -390,19 +391,20 @@ inline void resolveTextureRefs(
     std::vector<TextureRef> &refs, const TextureResolver &resolver,
     std::unordered_map<std::string, TexturePixelResult> *memo = nullptr,
     const TextureResolverWithBase &resolverWithBase = {},
-    std::unordered_map<std::string, TexturePixelResult> *stale = nullptr) {
+    std::unordered_map<std::string, TexturePixelResult> *stale = nullptr,
+    const UrlRefreshSystem *refresh = nullptr) {
   if (!resolver && !resolverWithBase) return; // defensive: never call a null std::function.
   for (TextureRef &ref : refs) {
     if (ref.source == TextureRef::Source::Multi) {
-      resolveTextureRefs(ref.multiStages, resolver, memo, resolverWithBase, stale);
+      resolveTextureRefs(ref.multiStages, resolver, memo, resolverWithBase, stale, refresh);
       continue;
     }
     if (ref.source == TextureRef::Source::Cube && !ref.cubeFaces.empty()) {
-      resolveTextureRefs(ref.cubeFaces, resolver, memo, resolverWithBase, stale); // Each cube face.
+      resolveTextureRefs(ref.cubeFaces, resolver, memo, resolverWithBase, stale, refresh); // Each cube face.
       continue;
     }
     if (ref.source == TextureRef::Source::Tex3D && !ref.tex3dSlices.empty()) {
-      resolveTextureRefs(ref.tex3dSlices, resolver, memo, resolverWithBase, stale); // Each slice.
+      resolveTextureRefs(ref.tex3dSlices, resolver, memo, resolverWithBase, stale, refresh); // Each slice.
       continue;
     }
     // Url, an ImageCubeMapTexture's single six-face image, or an
@@ -416,36 +418,60 @@ inline void resolveTextureRefs(
              (ref.source != TextureRef::Source::Tex3D ||
               (result.pixels && detail_texture3d::isDecodedVolume(*result.pixels)));
     };
-    TexturePixelResult result = TexturePixelResult::makeFailed();
+    // The selected URL starts the next attempt. An initial load still uses
+    // the authored order, and a failed refresh tries the other entries.
+    const std::string preferred = refresh
+        ? refresh->currentTextureUrl(ref.sourceNode.lock().get())
+        : std::string{};
+    ref.resolvedUrl.clear();
     ref.refreshPending = false;
-    for (const std::string &url : ref.url) {
-      if (url.empty()) continue;
-      const std::string key = textureMemoKey(url, ref, static_cast<bool>(resolverWithBase));
+    const auto attempt = [&](const std::string &url) {
+      const auto key = textureMemoKey(url, ref, static_cast<bool>(resolverWithBase));
       if (memo) {
-        auto hit = memo->find(key);
+        const auto hit = memo->find(key);
         if (hit != memo->end() && usable(hit->second)) {
-          // Ready-only memo, so a hit always wins the MFString fallback race.
-          result = hit->second; // shares the pixel buffer, copies no bytes.
-          break;
+          ref.resolvedUrl = url;
+          return hit->second;
         }
       }
-      TexturePixelResult r = resolverWithBase
+      auto result = resolverWithBase
           ? resolverWithBase(url, ref.baseUrl) : resolver(url);
-      if (usable(r) || r.pending()) {
-        if (memo && r.ready()) memo->emplace(key, r);
-        if (stale && r.ready()) stale->erase(key);
-        result = std::move(r);
-        break; // first non-failed URL wins (MFString fallback order).
+      if (usable(result)) {
+        ref.resolvedUrl = url;
+        if (memo) memo->emplace(key, result);
+        if (stale) stale->erase(key);
+        return result;
+      }
+      return result.pending() ? result : TexturePixelResult::makeFailed();
+    };
+    TexturePixelResult result = TexturePixelResult::makeFailed();
+    if (!preferred.empty() &&
+        std::find(ref.url.begin(), ref.url.end(), preferred) != ref.url.end())
+      result = attempt(preferred);
+    if (result.failed()) {
+      for (const std::string &url : ref.url) {
+        if (url.empty() || url == preferred) continue;
+        result = attempt(url);
+        if (!result.failed()) break;
       }
     }
-    if (stale && !result.ready())
-      for (const std::string &url : ref.url) {
-        const auto old = stale->find(textureMemoKey(url, ref, static_cast<bool>(resolverWithBase)));
-        if (old == stale->end() || !usable(old->second)) continue;
+    if (stale && !result.ready()) {
+      const auto keepStale = [&](const std::string &url) {
+        const auto key = textureMemoKey(url, ref, static_cast<bool>(resolverWithBase));
+        const auto old = stale->find(key);
+        if (old == stale->end() || !usable(old->second)) return false;
         ref.refreshPending = result.pending();
-        result = old->second; // the refresh is still loading: keep the previous surface.
-        break;
+        result = old->second;
+        return true;
+      };
+      if (!preferred.empty()) {
+        keepStale(preferred);
+      } else if (!refresh) {
+        // Callers supplying their own refresh cache have no node selection.
+        for (const auto &url : ref.url)
+          if (keepStale(url)) break;
       }
+    }
     ref.resolvedPixels = std::move(result);
   }
 }
