@@ -109,3 +109,31 @@ here exercises PNG, and the shader cases check invalid-program fallback in
 the selected renderers. Profile claims require the applicable media formats,
 capabilities and language bindings. The findings also retain recorded
 compatibility deviations, including `LAY-ORDINAL-BASE`.
+
+## Conformance waves
+
+| Wave | Acceptance criterion | Evidence and remaining work |
+|---|---|---|
+| 1. Inventory | Assign each residual requirement to document validation, SDK behavior, host acceptance, bindings, or standards metadata. Link evidence at the assertion or test level. | The residual inventory above is the starting point. The generated profile table tests cover the seven profile definitions. The `proto_shadow_*` native cases exercise built-in PROTO name collisions in XML, ClassicVRML, and JSON. The SAI service register maps Script service evidence outside the scene report. Verify the component identifiers and standards-only obligations against the reference tables and published editions. |
+| 2. Document and SDK behavior | Reproduce each missing or incorrect behavior, then test the rule through the public reader, validator or runner. | Validation now checks the root profile and component levels against all resolved Inline declarations, including nested and empty child scenes (§7.2.5.3). A lower explicit component level preserves the profile level (§4.6.3). `WalkTerrain` checks grounded height, climbable steps and obstacles (§23.2.4). Unresolved and disabled Inlines need separate coverage. Header organization, encoding validity and the remaining runtime rules still require individual dispositions. |
+| 3. Host and bindings | Run acceptance for a named configuration with the selected profile, codecs, renderer, audio, resource protocols and script engines. Include required capacities and capability rejection. | `AudioClipTimeline` exercises mono and stereo, 8-bit and 16-bit PCM WAV through the offline runner (§16.2.6) and checks readback of the 30-second duration from Full profile table F.3. `ShaderProgramSources` checks GLSL execution with the CPU reference renderer (§31.2.4.3). Complete-host capability tests, media and capacity minima, and binding editions remain open. The [host audit](x3d4-requirements-audit.md#capacity-and-resource-acceptance-suite) lists the acceptance inputs. |
+| 4. Requirement-level review | Give each counted requirement its own evidence or gap and include applicable annex obligations in the profile claim. | The shader audit below is the first clause-level breakdown. Extend it through the rest of the register before quantifying specification compliance. Keep compatibility decisions in the findings register. |
+
+With the three models above, the report covers **614 sentences in 238
+cited clauses**. Sixty-six clauses with 86 sentences still have no model or
+scene citation. Forty of those sentences are in the document and behavior
+groups. Coverage through native validation tests is tracked separately from
+these counts.
+
+### First requirement-level review
+
+Clause §31.2.4.2 has four counted statements. The current assertions
+address the last three in the table. Complete the first through the named-host
+acceptance wave.
+
+| Sentence hash | Obligation | Evidence |
+|---|---|---|
+| `b9b3daf13410` | Support each node at the claimed level. | The scene suite reaches all Shaders nodes. Acceptance for full behavior at the declared level is open. |
+| `9e53710e5991` | Read nodes for an unsupported language and ignore them for shading. | The shader selection native test exercises unsupported languages. The pixel model exercises material fallback for an invalid GLSL program. |
+| `642f2c5adccb` | Keep ignored shader nodes in the scene graph. | The ignored-shader routing scene reads back the unsupported HLSL language. The PackagedShader scene reads the ignored node's stored custom field. |
+| `3c8887c1d66c` | Continue to honor the event model for ignored shader nodes. | The PackagedShader scene sends and observes a custom inputOutput event. The ignored-shader routing scene checks delivery through duplicate ROUTE paths. |

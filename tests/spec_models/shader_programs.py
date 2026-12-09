@@ -45,6 +45,7 @@ class ShaderProgramSources(PixelModel):
         "PixelTexture": ("image",),
     }
     rules = {
+        "language": Rule("31.2.4.3", "The renderer executes a shader in a listed language, GLSL."),
         "stages": Rule("31.4.6", "ProgramShader composes independently supplied stage programs."),
         "inline": Rule("31.4.8", "A ShaderProgram URL may provide inline shader source."),
         "external": Rule("31.4.8", "A ShaderProgram URL may identify an external source file."),
@@ -91,7 +92,7 @@ class ShaderProgramSources(PixelModel):
     def colour(self, x: int, y: int, broken: str | None = None):
         if x == 53:
             return (0.0, 0.0, 0.0) if broken == "fallback" else self.material_rgb
-        if broken == "stages" or (broken == "inline" and x == 10) or (broken == "external" and x == 32):
+        if broken in ("language", "stages") or (broken == "inline" and x == 10) or (broken == "external" and x == 32):
             return self.material_rgb
         rgb = (self.tint[0], 0.0, self.tint[2])
         if broken == "unshaded":

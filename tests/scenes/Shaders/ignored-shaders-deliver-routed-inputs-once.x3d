@@ -2,10 +2,10 @@
 <X3D profile="Immersive" version="4.0">
   <head><component name="Shaders" level="1"/></head>
   <Scene>
-    <Shape DEF="SenderShape"><Appearance><ComposedShader DEF="Sender">
+    <Shape DEF="SenderShape"><Appearance><ComposedShader DEF="Sender" language="HLSL">
       <field name="pulse" type="SFFloat" accessType="inputOutput" value="7"/>
     </ComposedShader></Appearance><Box/></Shape>
-    <Shape DEF="ReceiverShape"><Appearance><PackagedShader DEF="Receiver">
+    <Shape DEF="ReceiverShape"><Appearance><PackagedShader DEF="Receiver" language="HLSL">
       <field name="receivePulse" type="SFFloat" accessType="inputOnly"/>
     </PackagedShader></Appearance><Box/></Shape>
     <ROUTE fromNode="Sender" fromField="pulse_changed" toNode="Receiver" toField="receivePulse"/>

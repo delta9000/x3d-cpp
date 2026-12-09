@@ -676,4 +676,55 @@ def rotation_of(q) -> tuple:
     return (x / s, y / s, z / s, 2 * math.acos(w))
 
 
-MODELS = [LodLevels, FlyNavigation, CollisionEvents, ViewpointTransition]
+class WalkTerrain(Model):
+    """Observe the WALK avatar above a level floor and a box step."""
+
+    node = "NavigationInfo"
+    root = "Group"
+    parts = {"N": "NavigationInfo", "P": "ProximitySensor"}
+    stored = {"P.position_changed": "SFVec3f"}
+    covers = ("N.avatarSize",)
+    rules = {
+        "floor": Rule("23.2.4", "Terrain following maintains the avatar height above the floor."),
+        "step": Rule("23.2.4", "A step below the maximum step height can be climbed."),
+        "wall": Rule("23.2.4", "An obstacle above the maximum step height blocks forward travel."),
+    }
+    solo = True
+    navigation = True
+    clocks = [(16, 0.0)]
+    ticks = 76
+
+    def configure(self, rng: random.Random) -> None:
+        self.ground = rng.choice((-0.5, 0.0, 0.5))
+        self.height = rng.choice((1.5, 1.75))
+        self.radius = rng.choice((0.25, 0.375))
+        self.step = rng.choice((0.25, 0.5, 1.25, 2.0))
+        self.sends.extend([act(33, "nav-move 1 0 0"), act(73, "nav-move 0 0 0")])
+
+    def xml(self, name: str) -> str:
+        return (f'<Group DEF="{name}"><NavigationInfo DEF="{name}_N" type="&quot;WALK&quot;" '
+                f'speed="2" avatarSize="{self.radius} {self.height} 0.75"/>'
+                f'<Viewpoint position="0 {self.ground + 3} 5"/>'
+                f'<ProximitySensor DEF="{name}_P" size="100 100 100"/>'
+                f'<Transform translation="0 {self.ground - 0.5} 0">'
+                '<Shape><Box size="100 1 100"/></Shape></Transform>'
+                f'<Transform translation="0 {self.ground + self.step / 2} 0">'
+                f'<Shape><Box size="4 {self.step} 2"/></Shape></Transform></Group>')
+
+    def predict(self, sends: list[Send]) -> Prediction:
+        p = Prediction()
+        eye = self.ground + self.height
+        p.store(32, "P.position_changed", exact((0.0, eye, 5.0), atol=0.002), "floor")
+        if len(sends) != 2:
+            return p
+        if self.step < 0.75:
+            # The final sample is over the middle of the step, after 2.5 s of travel.
+            p.store(74, "P.position_changed",
+                    exact((0.0, eye + self.step, 0.0), atol=(0.002, 0.002, 0.15)), "step")
+        else:
+            p.store(74, "P.position_changed",
+                    exact((0.0, eye, 1.0 + self.radius), atol=0.002), "wall")
+        return p
+
+
+MODELS = [LodLevels, FlyNavigation, CollisionEvents, ViewpointTransition, WalkTerrain]
