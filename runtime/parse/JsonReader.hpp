@@ -39,10 +39,10 @@ private:
 
   /// Fill a Route vector from a "ROUTE" member (single object or array).
   void readRoutesInto(const json::Value *v,
-                      std::vector<runtime::Route> &routes);
+                      std::vector<runtime::Route> &routes, bool grouped = false);
 
 
-  void readImports(const json::Value *v, runtime::Scene &out);
+  void readImports(const json::Value *v, runtime::Scene &out, bool grouped = false);
 
   void readExports(const json::Value *v, runtime::Scene &out);
   // Node.

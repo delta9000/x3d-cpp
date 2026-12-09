@@ -10,6 +10,7 @@
 #include <string>
 #include <span>
 #include <string_view>
+#include <unordered_map>
 #include <unordered_set>
 #include <vector>
 #include "CoreTypes.hpp"
@@ -24,6 +25,7 @@ class ProtoInstance;
 struct ProtoWarning;
 struct ReaderWarning;
 struct Import;
+struct Route;
 struct Export;
 }
 
@@ -36,9 +38,17 @@ namespace x3d::codec::build {
 /// Names authored in the current lexical scope, separate from the table of
 /// visible names inherited by a prototype body.
 class AuthoredNames {
+  using Declarations = std::unordered_map<std::string, std::size_t>;
+  struct RouteEndpoint {
+    std::string name;
+    const char *field;
+    std::size_t offset;
+  };
   struct Names {
     std::unordered_set<std::string> prototypes;
-    std::unordered_set<std::string> defs;
+    Declarations defs;
+    Declarations imports;
+    std::vector<RouteEndpoint> pendingRouteEndpoints;
   };
 
 public:
@@ -57,13 +67,17 @@ public:
   void clear() { names_ = {}; }
   void recordPrototype(const std::string &name, const char *nodeType,
                        std::vector<runtime::ProtoWarning> &warnings);
-  void recordDef(const std::string &name, std::vector<runtime::ReaderWarning> &warnings);
-  void captureImport(runtime::Import statement, std::vector<runtime::Import> &imports,
-                     std::vector<runtime::ReaderWarning> &warnings) const;
-  void checkAliases(std::span<runtime::Import> imports, std::span<runtime::Export> exports,
-                    std::vector<runtime::ReaderWarning> &warnings) const;
+  void recordDef(const std::string &name, std::size_t offset,
+                 std::vector<runtime::ReaderWarning> &warnings);
+  void recordRoute(const runtime::Route &route, std::size_t offset);
+  void captureImport(runtime::Import statement, std::size_t offset,
+                     std::vector<runtime::Import> &imports,
+                     std::vector<runtime::ReaderWarning> &warnings);
+  void checkScope(std::span<runtime::Import> imports, std::span<runtime::Export> exports,
+                  std::vector<runtime::ReaderWarning> &warnings) const;
 
 private:
+  std::size_t firstDeclaration(const std::string &name) const;
   Names names_;
 };
 

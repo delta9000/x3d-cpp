@@ -52,7 +52,7 @@ runtime::X3DDocument JsonReader::readDocument(const std::string &text) {
   if (sceneObj && sceneObj->isObject())
     readScene(*sceneObj, doc.scene);
 
-  authoredNames_.checkAliases(doc.scene.imports, doc.scene.exports, readerWarnings_);
+  authoredNames_.checkScope(doc.scene.imports, doc.scene.exports, readerWarnings_);
   doc.scene.resolveRoutes();
   doc.readerWarnings.insert(doc.readerWarnings.end(), readerWarnings_.begin(),
                             readerWarnings_.end());
@@ -118,13 +118,15 @@ void JsonReader::readScene(const json::Value &scene, runtime::Scene &out) {
         out.addRootNode(node);
     }
   }
-  readRoutesInto(scene.member("ROUTE"), out.routes);
-  readImports(scene.member("IMPORT"), out);
+  // Legacy object members are unordered. Treat grouped IMPORTs and ROUTEs
+  // as trailing statements, with IMPORTs available to the grouped ROUTEs.
+  readImports(scene.member("IMPORT"), out, true);
+  readRoutesInto(scene.member("ROUTE"), out.routes, true);
   readExports(scene.member("EXPORT"), out);
 }
 
 void JsonReader::readRoutesInto(const json::Value *v,
-                                std::vector<runtime::Route> &routes) {
+                                std::vector<runtime::Route> &routes, bool grouped) {
   if (!v)
     return;
   auto one = [&](const json::Value &r) {
@@ -132,6 +134,8 @@ void JsonReader::readRoutesInto(const json::Value *v,
       return;
     routes.emplace_back(strMember(r, "@fromNode"), strMember(r, "@fromField"),
                         strMember(r, "@toNode"), strMember(r, "@toField"));
+    const auto offset = grouped ? std::numeric_limits<std::size_t>::max() : r.objectOffset;
+    authoredNames_.recordRoute(routes.back(), offset);
   };
   if (v->isArray()) {
     for (const auto &r : v->array())
@@ -141,7 +145,7 @@ void JsonReader::readRoutesInto(const json::Value *v,
   }
 }
 
-void JsonReader::readImports(const json::Value *v, runtime::Scene &out) {
+void JsonReader::readImports(const json::Value *v, runtime::Scene &out, bool grouped) {
   if (!v)
     return;
   auto one = [&](const json::Value &im) {
@@ -151,7 +155,8 @@ void JsonReader::readImports(const json::Value *v, runtime::Scene &out) {
     imp.inlineDEF = strMember(im, "@inlineDEF");
     imp.importedDEF = strMember(im, "@importedDEF");
     imp.as = strMember(im, "@AS");
-    authoredNames_.captureImport(std::move(imp), out.imports, readerWarnings_);
+    const auto offset = grouped ? std::numeric_limits<std::size_t>::max() - 1 : im.objectOffset;
+    authoredNames_.captureImport(std::move(imp), offset, out.imports, readerWarnings_);
   };
   if (v->isArray()) {
     for (const auto &r : v->array())
@@ -234,7 +239,7 @@ JsonReader::readNode(const json::Value &wrapper, runtime::Scene &scene,
   // keep the node open until its body is read so that USE cannot attach it
   // inside itself.
   const std::string def = node->getDEF();
-  authoredNames_.recordDef(def, readerWarnings_);
+  authoredNames_.recordDef(def, body->objectOffset, readerWarnings_);
   if (!def.empty())
     build::defineDef(scene, def, node);
   OpenNodeScope open(def.empty() ? nullptr : node.get());
@@ -311,7 +316,7 @@ JsonReader::readUnknownNode(const std::string &typeName, const json::Value &body
       for (const auto &line : source->array())
         if (line.isString()) node->text += (node->text.empty() ? "" : "\n") + std::string(line.str());
   }
-  authoredNames_.recordDef(node->getDEF(), readerWarnings_);
+  authoredNames_.recordDef(node->getDEF(), body.objectOffset, readerWarnings_);
   if (!node->getDEF().empty()) build::defineDef(scene, node->getDEF(), node);
   OpenNodeScope open(node->getDEF().empty() ? nullptr : node.get());
   // Author field declarations live in the author-field store, as on Script.
@@ -517,7 +522,7 @@ JsonReader::readJsonProtoDeclare(const json::Value &obj,
   if (const json::Value *bodyObj = obj.member("ProtoBody");
       bodyObj && bodyObj->isObject())
     readJsonProtoBody(*bodyObj, local, decl->body);
-  authoredNames_.checkAliases(local.imports, {}, readerWarnings_);
+  authoredNames_.checkScope(local.imports, {}, readerWarnings_);
   build::rejectProtoExports(local.exports, readerWarnings_);
   decl->body.imports = std::move(local.imports);
   decl->authorFields = std::move(local.authorFields);
@@ -571,9 +576,9 @@ void JsonReader::readJsonProtoBody(const json::Value &obj,
       out.recordNode(node);
     }
   }
-  readImports(obj.member("IMPORT"), scene);
+  readImports(obj.member("IMPORT"), scene, true);
   readExports(obj.member("EXPORT"), scene);
-  readRoutesInto(obj.member("ROUTE"), out.routes);
+  readRoutesInto(obj.member("ROUTE"), out.routes, true);
 }
 
 void JsonReader::collectJsonIsConnections(const json::Value &wrapper,
@@ -674,7 +679,7 @@ void JsonReader::readJsonProtoInstance(const json::Value &obj,
   inst.name = strMember(obj, "@name");
   inst.DEF = strMember(obj, "@DEF");
   inst.USE = strMember(obj, "@USE");
-  if (inst.USE.empty()) authoredNames_.recordDef(inst.DEF, readerWarnings_);
+  if (inst.USE.empty()) authoredNames_.recordDef(inst.DEF, obj.objectOffset, readerWarnings_);
   inst.containerField = strMemberOr(obj, "@containerField", "children");
   if (parent)
     inst.parent = parent;

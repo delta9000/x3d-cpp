@@ -5200,9 +5200,12 @@
 - id: event-model-route-definition-order
   source: 4.4.8.2@a0579dee6edc
   surface: document
-  status: gap
-  summary: A ROUTE statement follows the definitions of its source and destination nodes.
-  remaining: Validate source order with independent lexical positions for XML, Classic and JSON, including Inline aliases and prototype scopes.
+  status: verified
+  summary: XML, Classic and JSON validation report a ROUTE endpoint whose DEF or IMPORT follows it in the same authored scope.
+  evidence:
+    - "native:front door reports forward ROUTE endpoints in each authored scope"
+    - "native:JSON grouped ROUTEs follow child nodes and grouped imports"
+    - "native:asset document loading preserves duplicate DEF diagnostics and source scopes"
 
 - id: event-model-route-type-agreement
   source: 4.4.8.2@9514bda52000

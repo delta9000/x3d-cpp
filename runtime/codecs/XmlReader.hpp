@@ -65,7 +65,7 @@ public:
     } else if (x3d->name == "Scene") {
       readScene(*x3d, doc.scene);
     }
-    authoredNames_.checkAliases(doc.scene.imports, doc.scene.exports, readerWarnings_);
+    authoredNames_.checkScope(doc.scene.imports, doc.scene.exports, readerWarnings_);
     doc.scene.resolveRoutes();
     doc.readerWarnings.insert(doc.readerWarnings.end(), readerWarnings_.begin(),
                               readerWarnings_.end());
@@ -182,7 +182,7 @@ private:
     // Register DEF before recursing so a USE inside the subtree can resolve to
     // this node (and so addRootNode's auto-registration is consistent).
     const std::string def = node->getDEF();
-    authoredNames_.recordDef(def, readerWarnings_);
+    authoredNames_.recordDef(def, el.sourceOffset, readerWarnings_);
     if (!def.empty())
       scene.define(def, node);
     // Keep a DEF'd node open while its subtree is read, so a USE of it inside
@@ -321,13 +321,14 @@ private:
       auto &routes = body ? body->routes : scene.routes;
       routes.emplace_back(el.attrOr("fromNode", ""), el.attrOr("fromField", ""),
                           el.attrOr("toNode", ""), el.attrOr("toField", ""));
+      authoredNames_.recordRoute(routes.back(), el.sourceOffset);
       return true;
     }
     if (el.name == "IMPORT") {
       auto &imports = body ? body->imports : scene.imports;
       authoredNames_.captureImport(
           {el.attrOr("inlineDEF", ""), el.attrOr("importedDEF", ""), el.attrOr("AS", "")},
-          imports, readerWarnings_);
+          el.sourceOffset, imports, readerWarnings_);
       return true;
     }
     if (el.name == "EXPORT") {
@@ -369,7 +370,7 @@ private:
         node->attributes.push_back(a);
     }
     node->text = el.text;
-    authoredNames_.recordDef(node->getDEF(), readerWarnings_);
+    authoredNames_.recordDef(node->getDEF(), el.sourceOffset, readerWarnings_);
     if (!node->getDEF().empty())
       scene.define(node->getDEF(), node);
     // IS on an unknown node forwards the interface value as opaque content.
@@ -531,7 +532,7 @@ private:
       else if (c->name == "ProtoBody")
         readProtoBody(*c, local, decl->body);
     }
-    authoredNames_.checkAliases(decl->body.imports, {}, readerWarnings_);
+    authoredNames_.checkScope(decl->body.imports, {}, readerWarnings_);
     build::rejectProtoExports(local.exports, readerWarnings_);
     decl->authorFields = std::move(local.authorFields);
     decl->authoredScalarFields = std::move(local.authoredScalarFields);
@@ -670,7 +671,7 @@ private:
     inst.name = el.attrOr("name", "");
     inst.DEF = el.attrOr("DEF", "");
     inst.USE = el.attrOr("USE", "");
-    if (inst.USE.empty()) authoredNames_.recordDef(inst.DEF, readerWarnings_);
+    if (inst.USE.empty()) authoredNames_.recordDef(inst.DEF, el.sourceOffset, readerWarnings_);
     inst.containerField = el.attrOr("containerField", "children");
     if (parent)
       inst.parent = parent;
