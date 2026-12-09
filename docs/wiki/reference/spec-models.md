@@ -66,6 +66,7 @@ per-corner values a host receives for one geometry node.
 | `tests/spec_models/statements.py` | EXTERNPROTO, UNIT and Anchor fragment models |
 | `tests/spec_models/text.py` | Text bounds and redraws, clause 15 |
 | `scripts/spec_oracle.py` | The commands below |
+| `tests/spec_models/sound.py` | AudioClip playback and sound graph activation, clauses 8 and 16 |
 | `tests/test_spec_models.py`, `tests/test_spec_geometry.py` | Checks of the models and the comparison that need no build |
 | `tests/spec_models/texture_descriptors.py` | MultiTexture stages, generated coordinates, projectors and composed cube faces, clauses 18, 34 and 42 |
 | `tests/test_spec_pixel_models.py` | The same for pixel models, with clause values worked out by hand |
@@ -257,6 +258,23 @@ unspecified. `NurbsSwungSurface` scales an XZ trajectory by the profile's
 radius at each Y height. The model reads the profile components as radius
 and height. Both models predict front-facing normals and check `solid`.
 The clauses and findings record the readings for normals and local frames.
+
+
+## Sound models
+
+`AudioClipTimeline` generates a single-channel uncompressed PCM wave at
+8 kHz. It checks the unpitched duration event, pitch acceptance while
+inactive and rejection during playback, finite and looping cycles, explicit
+stop, and pause and resume transitions. `AudioGraphActivation` checks timed
+oscillator activation and routing to a processor and terminal destination.
+Both enable the offline audio backend in the runner.
+
+Four Sound scenes sample the audio graph with the same backend.
+They check the focus-based Sound ellipsoid, the three SpatialSound distance
+equations, the recommended one-voice priority algorithm, and a ChannelSelector
+feeding an enabled or disabled AudioDestination. The scenes use mono PCM
+inputs and a ChannelMerger to construct separate channels. They exercise
+basic gain and routing with stationary 8 kHz blocks. See [Scene suite](scene-suite.md).
 
 ## Pixel models
 

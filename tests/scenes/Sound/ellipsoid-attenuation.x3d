@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<X3D profile="Immersive" version="4.0">
+  <Scene>
+    <Viewpoint position="0 0 0"/>
+    <Sound DEF="Emitter" direction="0 0 1"
+           minFront="2" maxFront="10" minBack="1" maxBack="5" spatialize="false">
+      <AudioClip DEF="Clip" containerField="source" url='"probe-source.wav"' loop="true"/>
+    </Sound>
+  </Scene>
+</X3D>

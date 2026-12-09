@@ -1,0 +1,19 @@
+title: A destination hears the selected channel only while enabled
+component: Sound
+spec: ["§16.3.2 X3DSoundDestinationNode", "§16.4.3 AudioDestination", "§16.4.6 ChannelMerger", "§16.4.7 ChannelSelector"]
+covers: [AudioDestination, ChannelSelector]
+run: {fps: 8, duration: 0.625, audio: true}
+inputs:
+  - {at: 0.25, send: Selector.channelSelection, value: 0}
+  - {at: 0.375, send: Destination.enabled, value: false}
+  - {at: 0.625, send: Destination.enabled, value: true}
+expect:
+  - {feed: audio.leftRms, at: 0.125, equals: 0.25, why: "§16.4.7: selection begins at zero, so index one selects the second channel at 0.25."}
+  - {field: Destination.isActive, at: 0.125, equals: true, why: "§16.3.2: the terminal is active during rendering."}
+  - {field: Selector.channelCount, at: 0.125, equals: 2, why: "§16.3.1 and §16.4.6: MAX configuration admits both merged input channels."}
+  - order: [Selector.channelCount, Merger.channelCount]
+    at: 0.125
+    why: "§16.3.1: channelCount observations are published in audio graph enrollment order by this runner."
+  - {feed: audio.leftRms, at: 0.25, equals: 0.5, why: "§16.4.7: index zero selects the first channel."}
+  - {feed: audio.rms, at: 0.375, equals: 0, why: "§16.3.2: a disabled destination blocks the signal."}
+  - {feed: audio.leftRms, at: 0.625, equals: 0.5, why: "§16.3.2: enabling the destination admits its input signal again."}

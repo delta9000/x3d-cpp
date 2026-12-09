@@ -332,6 +332,7 @@ class Model:
     # True to install the runner's SDK navigation (scenario line "navigation");
     # such a model is solo, since navigation moves the one viewer.
     navigation = False
+    audio = False  # install the offline sound backend and WAV decoder
 
     def __init__(self, rng: random.Random, clock: Clock):
         self.clock = clock
@@ -345,7 +346,7 @@ class Model:
     def xml(self, name: str) -> str:
         raise NotImplementedError
 
-    def files(self, name: str) -> dict[str, str]:
+    def files(self, name: str) -> dict[str, str | bytes]:
         """Files the scene loads from beside it (Inline, LoadSensor), by name.
         Names start with the instance name so cases in one scene do not clash."""
         return {}
@@ -382,6 +383,8 @@ def scenario_text(clock: Clock, cases: list[tuple[str, Model, list[Send]]]) -> s
     lines = [f"fps {clock.fps}", f"ticks {clock.ticks}", f"t0 {xm.fmt64(clock.t0)}"]
     if any(model.navigation for _, model, _ in cases):
         lines.append("navigation")
+    if any(model.audio for _, model, _ in cases):
+        lines.append("audio")
     for name, model, _ in cases:
         for fname in sorted(set(model.outputs) | set(model.stored)):
             lines.append(f"watch {address(name, fname)}")
@@ -401,7 +404,7 @@ def scenario_text(clock: Clock, cases: list[tuple[str, Model, list[Send]]]) -> s
     return "\n".join(lines) + "\n"
 
 
-def case_files(name: str, model: "Model") -> dict[str, str]:
+def case_files(name: str, model: "Model") -> dict[str, str | bytes]:
     """The files one instance loads from beside the scene, checked: a plain name
     that starts with the instance name, so that cases sharing a scene folder never
     write the same file and no name reaches outside the folder."""
@@ -414,22 +417,29 @@ def case_files(name: str, model: "Model") -> dict[str, str]:
     return files
 
 
-def scene_files(cases) -> dict[str, str]:
+def scene_files(cases) -> dict[str, str | bytes]:
     """The files beside the scene that the cases (name, model, ...) load."""
-    out: dict[str, str] = {}
+    out: dict[str, str | bytes] = {}
     for name, model, *_ in cases:
         out.update(case_files(name, model))
     return out
 
 
+def write_fixture(path: Path, content: str | bytes) -> None:
+    if isinstance(content, bytes):
+        path.write_bytes(content)
+    else:
+        path.write_text(content)
+
+
 def run_runner(runner: str, scene: str, scenario: str, workdir: Path, stem: str,
-               files: dict[str, str] | None = None) -> dict:
+               files: dict[str, str | bytes] | None = None) -> dict:
     if files:
         # A folder of its own, so the files of runs side by side do not clash.
         workdir = workdir / stem
         workdir.mkdir(exist_ok=True)
-        for fname, text in files.items():
-            (workdir / fname).write_text(text)
+        for fname, content in files.items():
+            write_fixture(workdir / fname, content)
     scene_path, scenario_path = workdir / f"{stem}.x3d", workdir / f"{stem}.scenario"
     scene_path.write_text(scene)
     scenario_path.write_text(scenario)

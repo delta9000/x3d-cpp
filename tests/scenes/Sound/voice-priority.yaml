@@ -1,0 +1,16 @@
+title: One audio voice follows the priority, recency and loudness order
+component: Sound
+spec: ["§16.2.2 Sound priority", "§16.4.17 Sound"]
+covers: [Sound]
+run: {fps: 8, duration: 0.625, audio: true, audioVoices: 1}
+inputs:
+  - {at: 0.375, send: Second.priority, value: 0.4}
+  - {at: 0.5, send: First.priority, value: 0.4}
+  - {at: 0.625, send: First.location, value: "0 0 -7"}
+expect:
+  - {feed: audio.rms, at: 0.125, equals: 0.5, why: "§16.2.2: the only active Sound occupies the available voice."}
+  - {feed: audio.rms, at: 0.25, equals: 0, why: "§16.2.2: equally high priorities prefer the newer sound, even when the older is louder."}
+  - {feed: audio.rms, at: 0.375, equals: 0.5, why: "§16.2.2: a higher priority takes the available voice."}
+  - {feed: audio.rms, at: 0.5, equals: 0.5, why: "§16.2.2: below the high-priority threshold, equally ranked sounds are ordered by listener level."}
+  - {feed: audio.rms, at: 0.625, equals: 0, why: "§16.2.2: the louder second sound takes the available voice after the first moves further away."}
+  - {field: FirstClip.isActive, at: 0.625, equals: true, why: "§16.2.2: the clip remains active when the voice budget selects a different Sound."}

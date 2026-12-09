@@ -187,8 +187,8 @@ def run_behaviour(args, models: dict[str, type[fw.Model]], report: dict[str, dic
                             where.mkdir(exist_ok=True)
                         (where / f"{stem}.x3d").write_text(scene)
                         (where / f"{stem}.scenario").write_text(scenario)
-                        for fname, text in files.items():
-                            (where / fname).write_text(text)
+                        for fname, content in files.items():
+                            fw.write_fixture(where / fname, content)
                         print(f"       repro: {where / stem}.x3d")
             failed += len(failures)
             report[name] = {

@@ -1,0 +1,17 @@
+title: SpatialSound applies each of its three distance models
+component: Sound
+spec: ["§16.4.18 SpatialSound", "§16.4.5 BufferAudioSource"]
+covers: [SpatialSound, BufferAudioSource]
+run: {fps: 8, duration: 0.625, audio: true}
+inputs:
+  - {at: 0.25, send: Emitter.location, value: "0 0 -6"}
+  - {at: 0.375, send: Emitter.distanceModel, value: '"INVERSE"'}
+  - {at: 0.5, send: Emitter.distanceModel, value: '"EXPONENTIAL"'}
+  - {at: 0.625, send: Emitter.rolloffFactor, value: 2}
+expect:
+  - {feed: audio.rms, at: 0.125, equals: 0.5, why: "§16.4.18: at referenceDistance a 0.5 sample is at full volume."}
+  - {feed: audio.rms, at: 0.25, equals: 0.25, why: "§16.4.18: LINEAR gain at distance 6 is 1 - (6 - 2) / (10 - 2)."}
+  - {feed: audio.rms, at: 0.375, equals: 0.166666667, why: "§16.4.18: INVERSE gain at distance 6 is 2 / (2 + (6 - 2))."}
+  - {feed: audio.rms, at: 0.5, equals: 0.166666667, why: "§16.4.18: EXPONENTIAL gain at distance 6 is (6 / 2) raised to -1."}
+  - {feed: audio.rms, at: 0.625, equals: 0.055555556, why: "§16.4.18: raising rolloffFactor to 2 gives gain (6 / 2) raised to -2."}
+  - {field: Source.isActive, at: 0.625, equals: true, why: "§16.4.5: the PCM block loops as the listener's spatial settings change."}

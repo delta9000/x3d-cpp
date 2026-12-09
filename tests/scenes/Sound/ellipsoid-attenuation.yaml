@@ -1,0 +1,18 @@
+title: An asymmetric Sound ellipsoid attenuates a decoded clip
+component: Sound
+spec: ["§16.2.3 Sound attenuation and spatialization", "§16.4.17 Sound", "§16.4.2 AudioClip"]
+covers: [Sound, AudioClip]
+run: {fps: 8, duration: 0.625, audio: true}
+inputs:
+  - {at: 0.125, viewer: {position: [0, 0, 1]}}
+  - {at: 0.25, viewer: {position: [0, 0, 6]}}
+  - {at: 0.375, viewer: {position: [0, 0, -3]}}
+  - {at: 0.5, viewer: {position: [1.5, 0, 0]}}
+  - {at: 0.625, viewer: {position: [0, 0, 11]}}
+expect:
+  - {event: Clip.duration_changed, at: 0, equals: 0.125, count: 1, why: "§16.4.2: PCM has 1000 samples at 8000 Hz."}
+  - {feed: audio.rms, at: 0.125, equals: 0.5, why: "§16.4.17: an inner-ellipsoid listener receives the 0.5 sample at its original level."}
+  - {feed: audio.rms, at: 0.25, equals: 0.158113883, why: "§16.2.3: halfway from front radii 2 to 10 gives -10 dB."}
+  - {feed: audio.rms, at: 0.375, equals: 0.158113883, why: "§16.4.17: halfway from back radii 1 to 5 also gives -10 dB."}
+  - {feed: audio.rms, at: 0.5, equals: 0.46528602, why: "§16.4.17: perpendicular radii 4/3 and 20/3 put distance 1.5 at 1/32 of the ramp."}
+  - {feed: audio.rms, at: 0.625, equals: 0, why: "§16.4.17: a listener beyond the outer ellipsoid hears nothing."}
