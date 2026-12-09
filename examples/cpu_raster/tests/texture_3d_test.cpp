@@ -97,6 +97,35 @@ int main() {
     CHECK(texel(fb, right, mid) == 'y');
   }
   {
+    // S, T and R select distinct colours in a 2x2x2 volume.
+    const std::string voxels =
+        "<PixelTexture3D image='3 2 2 2 0xFF0000 0x00FF00 0x0000FF 0x000000 "
+        "0xFFFF00 0x000000 0x000000 0x000000'/>";
+    auto at = [&](const std::string &point) {
+      return texel(render(voxels, "<TextureCoordinate3D point='" +
+          point + ", " + point + ", " + point + ", " + point + "'/>"), mid, mid);
+    };
+    CHECK(at("0.25 0.25 0.25") == 'r');
+    CHECK(at("0.75 0.25 0.25") == 'g');
+    CHECK(at("0.25 0.75 0.25") == 'b');
+    CHECK(at("0.25 0.25 0.75") == 'y');
+  }
+  {
+    const auto slices = [](const std::string &repeat) {
+      return "<ComposedTexture3D repeatS='" + repeat + "'>"
+             "<PixelTexture repeatS='true' image='2 1 3 0xFF0000 0x00FF00'/>"
+             "<PixelTexture repeatS='false' image='2 1 3 0xFF0000 0x00FF00'/>"
+             "</ComposedTexture3D>";
+    };
+    for (const std::string r : {"0.25", "0.75"}) {
+      const std::string point = "1.25 0.5 " + r;
+      const std::string coords = "<TextureCoordinate3D point='" + point + ", " +
+          point + ", " + point + ", " + point + "'/>";
+      CHECK(texel(render(slices("false"), coords), mid, mid) == 'g');
+      CHECK(texel(render(slices("true"), coords), mid, mid) == 'r');
+    }
+  }
+  {
     const auto path = std::filesystem::temp_directory_path() / "x3d_texture_3d_test.nrrd";
     std::ofstream(path) << "NRRD0004\ntype: uchar\ndimension: 4\nsizes: 3 2 1 2\n"
                            "kinds: RGB-color domain domain domain\nencoding: ascii\n\n"

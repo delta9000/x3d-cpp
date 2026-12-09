@@ -5,10 +5,12 @@
 #include "x3d/x3d_c.h"
 
 #include <algorithm>
+#include <array>
 #include <cstddef>
 #include <cstdint>
 #include <cstring>
 #include <map>
+#include <memory>
 #include <string>
 #include <vector>
 
@@ -630,6 +632,45 @@ TEST_CASE("C feed: texture sampling, generated coordinates and 3D texture transf
     x3d_material_free(material);
   }
   CHECK(checked == 2);
+}
+
+TEST_CASE("C feed: 3D textures expose every texel format and the resolved sampler axes") {
+  struct TexelCase {
+    const char *image;
+    std::array<uint8_t, 8> rgba;
+  };
+  const TexelCase cases[] = {
+      {"1 1 1 2 0x20 0x70", {0x20, 0x20, 0x20, 0xff, 0x70, 0x70, 0x70, 0xff}},
+      {"2 1 1 2 0x2040 0x7090", {0x20, 0x20, 0x20, 0x40, 0x70, 0x70, 0x70, 0x90}},
+      {"3 1 1 2 0x102030 0x405060", {0x10, 0x20, 0x30, 0xff, 0x40, 0x50, 0x60, 0xff}},
+      {"4 1 1 2 0x10203040 -16777088", {0x10, 0x20, 0x30, 0x40, 0xff, 0x00, 0x00, 0x80}},
+  };
+  for (const auto &test : cases) {
+    CAPTURE(test.image);
+    Session s(std::string{R"(<X3D profile='Full' version='4.0'><Scene>
+      <Shape><Appearance><PixelTexture3D repeatS='true' image=')"} + test.image + R"('>
+        <TextureProperties boundaryModeS='CLAMP_TO_EDGE' boundaryModeT='CLAMP_TO_EDGE'
+          boundaryModeR='MIRRORED_REPEAT'/>
+      </PixelTexture3D></Appearance><Box/></Shape>
+      </Scene></X3D>)");
+    REQUIRE(s.items.size() == 1);
+    x3d_material *raw = nullptr;
+    REQUIRE(x3d_session_item_material(s.session, s.items.front(), &raw) == X3D_OK);
+    const std::unique_ptr<x3d_material, decltype(&x3d_material_free)>
+        material{raw, x3d_material_free};
+    x3d_texture_data t{};
+    REQUIRE(x3d_material_texture(material.get(), 0, &t) == X3D_OK);
+    CHECK(t.source == X3D_TEXTURE_3D);
+    REQUIRE(t.width == 1);
+    REQUIRE(t.height == 1);
+    REQUIRE(t.depth == 2);
+    REQUIRE(t.rgba != nullptr);
+    CHECK(std::equal(test.rgba.begin(), test.rgba.end(), t.rgba));
+    CHECK(t.boundary_mode[0] == X3D_BOUNDARY_CLAMP_TO_EDGE);
+    CHECK(t.boundary_mode[1] == X3D_BOUNDARY_CLAMP_TO_EDGE);
+    CHECK(t.boundary_mode[2] == X3D_BOUNDARY_MIRRORED_REPEAT);
+    CHECK(t.repeat_r == 1);
+  }
 }
 
 TEST_CASE("C feed: generated cube maps, cube texture transforms and 3D coordinates") {

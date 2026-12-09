@@ -412,7 +412,8 @@ def load_uom_model(repo: pathlib.Path):
     """Parse the vendored UOM and apply the errata overlays exactly as
     `x3d-cpp-gen` does. Returns (nodes, applied_additions, applied_errata)."""
     from x3d_cpp_gen.conformance.errata import (apply_component_levels_model, apply_errata_model,
-                                                 apply_field_additions_model)
+                                                 apply_field_additions_model,
+                                                 apply_texture3d_inheritance_model)
     from x3d_cpp_gen.fieldtypes import FIELD_TYPE_MAPPING, XS_TYPES
     from x3d_cpp_gen.parser import parse_x3d_model
     uom = repo / "src" / "x3d_cpp_gen" / "data" / f"X3dUnifiedObjectModel-{UOM_VERSION}.xml"
@@ -420,6 +421,7 @@ def load_uom_model(repo: pathlib.Path):
     additions = apply_field_additions_model(UOM_VERSION, nodes)
     errata = apply_errata_model(UOM_VERSION, nodes)
     apply_component_levels_model(UOM_VERSION, nodes)
+    apply_texture3d_inheritance_model(UOM_VERSION, nodes)
     return nodes, additions, errata
 
 
