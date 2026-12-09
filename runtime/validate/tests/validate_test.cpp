@@ -1781,6 +1781,126 @@ TEST_CASE("Full profile validates numeric array file limits and height overrides
   }
 }
 
+TEST_CASE("Full and Immersive validate lexical PROTO depth across encodings") {
+  const auto world = [](std::string_view profile, std::string_view edition, const std::string &body) {
+    return parse(("<X3D profile='" + std::string(profile) + "' version='" + std::string(edition) +
+                  "'><Scene>" + body + "</Scene></X3D>").c_str());
+  };
+  const auto lexicalChain = [](int depth, bool inGroup) {
+    std::string body = "<Transform translation='5 0 0'/>";
+    for (int level = depth; level >= 1; --level) {
+      const auto name = "Level" + std::to_string(level);
+      const auto declaration = "<ProtoDeclare name='" + name + "'><ProtoBody>" + body +
+          "</ProtoBody></ProtoDeclare>";
+      const auto child = "<ProtoInstance name='" + name + "'/>";
+      body = inGroup ? "<Group>" + declaration + child + "</Group>" : declaration + child;
+    }
+    return body;
+  };
+  for (const std::string profile : {"Full", "Immersive"}) {
+    CAPTURE(profile);
+    for (bool inGroup : {false, true}) {
+      CAPTURE(inGroup);
+      CHECK(sdk::validate(world(profile, "4.0", lexicalChain(5, inGroup))).valid());
+      const auto overflow = world(profile, "4.0", lexicalChain(6, inGroup));
+      const auto check = [&](const auto &doc) {
+        const auto issues = only(doc, Category::Range);
+        REQUIRE(issues.size() == 1);
+        CHECK(issues.front().severity == Severity::Error);
+        CHECK(issues.front().message == "PROTO 'Level6' exceeds 5 definition levels in " + profile);
+        sdk::ValidateOptions withoutProfile;
+        withoutProfile.profile = false;
+        CHECK(sdk::validate(doc, withoutProfile).valid());
+      };
+      check(overflow);
+      check(sdk::parseDocument(sdk::VrmlWriter().writeDocument(overflow), sdk::Encoding::ClassicVRML));
+      check(sdk::parseDocument(sdk::JsonWriter().writeDocument(overflow), sdk::Encoding::JSON));
+      CHECK(only(world(profile, "4.1", lexicalChain(6, inGroup)), Category::Range).empty());
+    }
+  }
+
+  std::string declarations;
+  std::string body = "<Group/>";
+  for (int i = 1; i <= 6; ++i) {
+    const auto name = "Peer" + std::to_string(i);
+    declarations += "<ProtoDeclare name='" + name + "'><ProtoBody>" + body +
+        "</ProtoBody></ProtoDeclare>";
+    body = "<ProtoInstance name='" + name + "'/>";
+  }
+  CHECK(sdk::validate(world("Full", "4.0", declarations + body)).valid());
+}
+
+TEST_CASE("PROTO depth uses the source scope for Inline and EXTERNPROTO") {
+  const auto source = [](const std::string &profile, int depth) {
+    std::string tree = "<Transform translation='5 0 0'/>";
+    for (int level = depth; level >= 1; --level) {
+      const auto name = "Level" + std::to_string(level);
+      tree = "<ProtoDeclare name='" + name + "'><ProtoBody>" + tree +
+          "</ProtoBody></ProtoDeclare><ProtoInstance name='" + name + "'/>";
+    }
+    return sdk::parseDocument("<X3D profile='" + profile + "' version='4.0'><Scene>" +
+        tree + "</Scene></X3D>");
+  };
+  for (const std::string profile : {"Full", "Immersive"}) {
+    CAPTURE(profile);
+    for (int depth : {5, 6}) {
+      CAPTURE(depth);
+      const auto external = sdk::parseDocument(
+          R"(<X3D profile='Full' version='4.1'><Scene>
+          <ExternProtoDeclare name='Remote' url='"defs.x3d#Level1"'/>
+          <ProtoInstance name='Remote' DEF='Resolved'/></Scene></X3D>)",
+          sdk::Encoding::XML, "", [&](const auto &, const auto &) {
+            return source(profile, depth).scene.findProto("Level1");
+          });
+      const auto resolved = external.scene.resolve("Resolved");
+      REQUIRE(resolved);
+      CHECK(resolved->nodeTypeName() == "Transform");
+      const auto inlined = sdk::parseDocument(
+          R"(<X3D profile='Full' version='4.1'><Scene><Inline url='"defs.x3d"'/></Scene></X3D>)",
+          sdk::Encoding::XML, "", {}, [&](const auto &, const auto &) {
+            auto child = source(profile, depth);
+            return std::make_shared<sdk::Scene>(std::move(child.scene));
+          });
+      REQUIRE(inlined.scene.expandedInlineScenes.size() == 1);
+      for (const auto &doc : {&external, &inlined}) {
+        const auto issues = only(*doc, Category::Range);
+        REQUIRE(issues.size() == (depth == 5 ? 0u : 1u));
+        if (!issues.empty())
+          CHECK(issues.front().message == "PROTO 'Level6' exceeds 5 definition levels in " + profile);
+      }
+    }
+  }
+
+  std::string body =
+      "<ExternProtoDeclare name='Remote' url='&quot;defs.x3d#Level1&quot;'/>"
+      "<Group><ProtoInstance name='Remote'/></Group>";
+  for (int level = 5; level >= 1; --level) {
+    const auto name = "Local" + std::to_string(level);
+    body = "<ProtoDeclare name='" + name + "'><ProtoBody>" + body +
+        "</ProtoBody></ProtoDeclare><ProtoInstance name='" + name + "'/>";
+  }
+  const auto separate = sdk::parseDocument(
+      "<X3D profile='Full' version='4.0'><Scene>" + body + "</Scene></X3D>",
+      sdk::Encoding::XML, "", [&](const auto &, const auto &) {
+        return source("Full", 5).scene.findProto("Level1");
+      });
+  CHECK(sdk::validate(separate).valid());
+
+  const auto sharedPrimary = sdk::parseDocument(
+      R"(<X3D profile='Full' version='4.0'><Scene>
+      <ProtoDeclare name='Wrapper'><ProtoBody>
+      <ExternProtoDeclare name='Remote' url='"defs.x3d#Level1"'/>
+      <ProtoInstance name='Remote'/></ProtoBody></ProtoDeclare>
+      <ProtoInstance name='Wrapper' DEF='Resolved'/></Scene></X3D>)", sdk::Encoding::XML, "",
+      [&](const auto &, const auto &) { return source("Immersive", 6).scene.findProto("Level1"); });
+  const auto resolved = sharedPrimary.scene.resolve("Resolved");
+  REQUIRE(resolved);
+  CHECK(resolved->nodeTypeName() == "Transform");
+  const auto issues = only(sharedPrimary, Category::Range);
+  REQUIRE(issues.size() == 1);
+  CHECK(issues.front().message == "PROTO 'Level6' exceeds 5 definition levels in Immersive");
+}
+
 TEST_CASE("Full profile extracts the last of 16000 authored grid heights") {
   std::string values;
   for (int i = 0; i < 15999; ++i) values += "0 ";

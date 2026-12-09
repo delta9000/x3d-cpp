@@ -62,6 +62,17 @@ struct ExpandContext {
 
 namespace proto_detail {
 
+template <class Visit>
+void forEachAuthoredStatement(const ProtoBody &body, Visit &&visit) {
+  for (const auto &statement : body.statements) visit(statement);
+  for (const auto &[parent, statements] : body.nodeStatements)
+    if (!parent.expired())
+      for (const auto &statement : statements) visit(statement);
+}
+
+void collectDefinitionDepthIssues(const ProtoDeclaration &decl, Profile profile,
+                                  std::set<std::string> &issues);
+
 std::optional<FieldInfo> findIsBodyField(const X3DNode &n,
                                  const std::string &name,
                                  AccessType interfaceAccess,

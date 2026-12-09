@@ -12670,9 +12670,12 @@
 - id: immersive-prose-proto-definition-nesting-depth
   source: E.6/table-E.4/9
   surface: host
-  status: gap
-  summary: "PROTO definition nesting depth has the same file limit and browser capacity: 5 levels."
-  remaining: "Exercise minimum and excessive nesting, including nested declarations within external sources."
+  status: verified
+  summary: Accept five lexical PROTO definition levels and diagnose a sixth in an Immersive source, including selected external definitions and Inline sources.
+  evidence:
+    - "native:Full and Immersive validate lexical PROTO depth across encodings"
+    - "native:PROTO depth uses the source scope for Inline and EXTERNPROTO"
+  finding: PROFILE-PROTO-LEXICAL-DEPTH
   sdk:
     disposition: sdk
 
@@ -14818,9 +14821,13 @@
 - id: full-prose-proto-definition-nesting-depth
   source: F.6/table-F.4/11
   surface: host
-  status: gap
-  summary: "PROTO definition nesting depth has the same file limit and browser capacity: 5 levels."
-  remaining: "Exercise minimum and excessive nesting, including nested declarations within external sources."
+  status: verified
+  summary: Accept and expand five lexical PROTO definition levels and diagnose a sixth in a Full source, including selected external definitions and Inline sources.
+  evidence:
+    - "native:Full profile: five nested PROTO definitions expand through the front door"
+    - "native:Full and Immersive validate lexical PROTO depth across encodings"
+    - "native:PROTO depth uses the source scope for Inline and EXTERNPROTO"
+  finding: PROFILE-PROTO-LEXICAL-DEPTH
   sdk:
     disposition: sdk
 

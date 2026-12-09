@@ -12,6 +12,7 @@
 #include <functional>
 #include <memory>
 #include <optional>
+#include <set>
 #include <string>
 #include <unordered_map>
 #include <unordered_set>
@@ -161,6 +162,10 @@ public:
   // Expanded primary node -> its source ProtoInstance, for <ProtoInstance>
   // round-trip on write. Scene-side so the generated X3DNode is untouched.
   std::unordered_map<X3DNode *, ProtoInstance> expandedSources;
+  // Profile diagnostics retained from selected external definitions. A local
+  // wrapper can replace the external instance in expandedSources when both
+  // instances use the same concrete primary.
+  std::set<std::string> externalProtoDefinitionDepthIssues;
 
   // Authored child-field order (round-trip fidelity): per parent node, the order
   // its node-child fields were first populated during read. Round-trip writers
