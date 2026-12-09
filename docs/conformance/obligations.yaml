@@ -19210,7 +19210,7 @@
   status: partial
   summary: "BufferAudioSource provides non-interleaved floating PCM or URL data. Length is frames, duration is frames divided by sample rate, and playback rate and detune combine. Loop bounds select a region with the documented fallback and clamping."
   evidence: ["native:buffer audio source channels and duration", "native:Buffer loop region and reverse playback", "native:BufferAudioSource reports length and loads its url", "native:buffer audio source rate capture"]
-  remaining: Verify the remaining loop endpoints and duration reporting.
+  remaining: Verify non-looping playback within a DSP pull that spans the final frame and field updates after enrollment.
   sdk:
     disposition: sdk
 
@@ -19219,7 +19219,7 @@
   surface: runtime
   status: verified
   split_from: sound-prose-buffer-audio
-  summary: Authored non-interleaved PCM reaches the DSP as separate channel planes. Truncation uses the same frame count per channel, and the field readback reports length in frames and the channel count.
+  summary: Authored non-interleaved PCM reaches the DSP as separate channel planes. The field readback reports length in frames and the channel count.
   evidence: ["native:buffer audio source channels and duration"]
   finding: SOUND-BUFFER-PCM-CHANNEL-PLANES
   sdk:
@@ -19232,6 +19232,17 @@
   split_from: sound-prose-buffer-audio
   summary: Stereo PCM WAV loaded through the asset resolver and decoder retains its channel identity, native sample rate and frame count through DSP playback.
   evidence: ["native:BufferAudioSource URL playback preserves WAV channel identity"]
+  sdk:
+    disposition: sdk
+
+- id: sound-prose-buffer-audio-duration-and-loop-bounds
+  source: 16.4.5/prose/2
+  surface: runtime
+  status: verified
+  split_from: sound-prose-buffer-audio
+  summary: The duration of initially authored or URL-loaded PCM is its frame count divided by its sample rate. Out-of-range loop bounds clamp to the buffer end.
+  evidence: ["native:buffer audio source channels and duration", "native:BufferAudioSource reports length and loads its url", "native:Buffer loop region and reverse playback"]
+  finding: SOUND-BUFFER-TIMING
   sdk:
     disposition: sdk
 

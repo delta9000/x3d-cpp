@@ -154,15 +154,12 @@ protected:
     } else if (auto *m = dynamic_cast<x3d::nodes::MovieTexture *>(node)) {
       duration = m->getDuration_changed();
     } else if (auto *b = dynamic_cast<x3d::nodes::BufferAudioSource *>(node)) {
-      // §16.4.5: bufferDuration is the seconds to use (0 = the whole buffer);
-      // the whole buffer's seconds are knowable only with a sampleRate — a 0
-      // sampleRate means the context rate, unknown here. The buffer holds
-      // channel planes; a url asset reports its frames through length.
+      // §16.4.5: duration is the frame count divided by sample rate.
+      // For a URL asset the sound system publishes both after decoding.
       const auto channels = static_cast<std::size_t>(std::max(1, b->getNumberOfChannels()));
       const double frames = b->getBuffer().empty() ? double(std::max(0, b->getLength()))
                                                    : double(b->getBuffer().size() / channels);
-      if (b->getBufferDuration() > 0.0) duration = b->getBufferDuration();
-      else if (b->getSampleRate() > 0.0f && frames > 0.0)
+      if (b->getSampleRate() > 0.0f && frames > 0.0)
         duration = frames / b->getSampleRate();
     }
     const double rate = playbackRate(node);

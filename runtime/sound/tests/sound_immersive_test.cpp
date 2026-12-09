@@ -505,6 +505,7 @@ TEST_CASE("buffer audio source channels and duration") {
     sound.renderStereo(3, x3d::test::kImmSR, out);
     CHECK(out == std::vector<float>{0.5f, 0.25f, 1.0f, 0.5f, 0.5f, 0.25f});
     CHECK(src->getBufferLength() == 2);
+    CHECK(src->getBufferDuration() == doctest::Approx(2.0 / 48000.0));
     CHECK(src->getChannelCount() == 2);
   }
   {
@@ -526,8 +527,9 @@ TEST_CASE("buffer audio source channels and duration") {
     ctx.tick(1.0);
     sound.update(1.0, ctx);
     sound.renderStereo(3, x3d::test::kImmSR, out);
-    CHECK(out == std::vector<float>{0.125f, -0.125f, 0.25f, -0.25f, 0.125f, -0.125f});
-    CHECK(src->getBufferLength() == 2);
+    CHECK(out == std::vector<float>{0.125f, -0.125f, 0.25f, -0.25f, 0.375f, -0.375f});
+    CHECK(src->getBufferLength() == 4);
+    CHECK(src->getBufferDuration() == doctest::Approx(4.0 / 48000.0));
   }
 }
 
