@@ -455,11 +455,26 @@ static std::optional<Scene::PendingExternInstance> preparePrimaryChain(
   return std::nullopt;
 }
 
+// An enclosing PROTO can reuse its first nested instance's concrete primary.
+// Their private interface fields still need separate storage on that node.
+struct SharedPrimaryScope {
+  const ProtoDeclaration &declaration;
+  const SharedPrimaryScope *outer;
+
+  bool declares(std::string_view name) const {
+    for (auto scope = this; scope; scope = scope->outer)
+      for (const auto &field : scope->declaration.interface)
+        if (field.name == name) return true;
+    return false;
+  }
+};
+
 static std::shared_ptr<X3DNode> expandInstanceWithPendingBody(
     ProtoInstance &inst, Scene &scene, const x3d::codec::ProtoDeclarationResolver &resolver,
     const std::string &baseUrl, ExpandGuard &guard, std::vector<ProtoWarning> &warnings,
     proto_detail::ExpandContext *context, std::shared_ptr<X3DNode> *pendingBodyPlacement,
-    std::span<const PreparedPrototype> primaryChain = {}) {
+    std::span<const PreparedPrototype> primaryChain = {},
+    const SharedPrimaryScope *outerPrimary = nullptr) {
   // An instance of a quarantined built-in-shadowing PROTO, at any nesting
   // (scene, body, or node fieldValue), becomes the built-in (ADR-0033).
   if (inst.builtinFallback) return instantiateBuiltin(inst, warnings, &scene.authoredScalarFields);
@@ -546,6 +561,7 @@ static std::shared_ptr<X3DNode> expandInstanceWithPendingBody(
       node = proto_detail::materializeCallerNode(
           node, scene, resolver, baseUrl, guard, warnings, *context);
   ActiveDeclaration active(guard, primaryChain.front().frame);
+  const SharedPrimaryScope sharedPrimary{*decl, outerPrimary};
 
   // Validate an IS access-type mapping per ISO/IEC 19775-1 Table 4.4.
   // inputOutput body fields may map to any interface type; all other body
@@ -577,9 +593,26 @@ static std::shared_ptr<X3DNode> expandInstanceWithPendingBody(
   auto captureInterface = [&](const ProtoInstance &source,
                               const std::shared_ptr<X3DNode> &primary) {
     InterfaceSnapshot snapshot{source.declaration, source.externDeclaration, {}};
-    if (primary) {
-      auto found = scene.protoRedirects.find(primary.get());
-      if (found != scene.protoRedirects.end()) snapshot.targets = found->second;
+    if (!primary) return snapshot;
+    auto found = scene.protoRedirects.find(primary.get());
+    if (found != scene.protoRedirects.end()) snapshot.targets = found->second;
+
+    // An unconnected interface field is backed by author-field storage on
+    // the child's primary. Include that endpoint in the snapshot so body
+    // ROUTEs and enclosing IS connections can both reach it.
+    const auto *fields = source.externDeclaration ? &source.externDeclaration->interface
+                         : source.declaration ? &source.declaration->interface : nullptr;
+    if (!fields) return snapshot;
+    const auto authorFields = scene.authorFields->authorFields(*primary);
+    for (const auto &field : *fields) {
+      if (field.access == AccessType::InitializeOnly || snapshot.targets.contains(field.name))
+        continue;
+      const auto matches = [&](const FieldInfo &info) {
+        return info.x3dName == field.name && info.access == field.access &&
+               sameWireType(info.type, field.type);
+      };
+      if (std::ranges::any_of(authorFields, matches))
+        snapshot.targets[field.name].push_back({primary, field.name});
     }
     return snapshot;
   };
@@ -623,7 +656,8 @@ static std::shared_ptr<X3DNode> expandInstanceWithPendingBody(
             const bool suppliesOuterPrimary = firstNode->node == source;
             primary = expandInstanceWithPendingBody(nested, scene, resolver, bodyBaseUrl,
                 guard, warnings, context, suppliesOuterPrimary ? nullptr : &pending,
-                suppliesOuterPrimary ? primaryChain.subspan(1) : std::span<const PreparedPrototype>{});
+                suppliesOuterPrimary ? primaryChain.subspan(1) : std::span<const PreparedPrototype>{},
+                suppliesOuterPrimary ? &sharedPrimary : nullptr);
           }
           cloneMap[source.get()] = primary ? primary : pending;
           if (primary)
@@ -896,7 +930,8 @@ static std::shared_ptr<X3DNode> expandInstanceWithPendingBody(
       proto_detail::DepthScope ds(guard);
       nestedPrimary = expandInstanceWithPendingBody(nested, scene, resolver, bodyBaseUrl,
           guard, warnings, context, suppliesOuterPrimary ? nullptr : &pending,
-          suppliesOuterPrimary ? primaryChain.subspan(1) : std::span<const PreparedPrototype>{});
+          suppliesOuterPrimary ? primaryChain.subspan(1) : std::span<const PreparedPrototype>{},
+          suppliesOuterPrimary ? &sharedPrimary : nullptr);
     }
     if (pending) nestedPrimary = pending;
     if (!nestedPrimary) continue;
@@ -1209,6 +1244,10 @@ static std::shared_ptr<X3DNode> expandInstanceWithPendingBody(
       if (isMapped.count(field.name)) continue;
       AuthorFieldDecl d;
       d.x3dName = field.name;
+      if (outerPrimary && outerPrimary->declares(field.name)) {
+        d.x3dName = "@proto:" + std::to_string(guard.depth) + ":" + field.name;
+        outerTargets[field.name].push_back({primary, d.x3dName});
+      }
       d.type = field.type;
       d.access = field.access;
       ProtoFieldValue eff;

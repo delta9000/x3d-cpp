@@ -190,11 +190,7 @@ TEST_CASE("proto interface state: nested siblings do not overwrite") {
   X3DExecutionContext ctx(doc.scene.authorFields);
   BridgeResult res = buildRoutes(scene, ctx);
   CHECK_MESSAGE((res.rejected.empty()), ("nested: all routes resolve"));
-  // buildRoutes counts the SCENE-level routes only (Driver->O1.top and
-  // O1.top->External); the A->Ord->B routes inside each Outer body are not part
-  // of this count. Observed on the host build; the behavior checks below carry
-  // the real assertions.
-  CHECK_MESSAGE((res.routesAdded == 2), ("nested: the two scene-level routes are added"));
+  CHECK(res.routesAdded == 6); // Two scene routes and two body routes per Outer clone.
 
   ctx.buildSceneGraph(scene);
   ctx.postEvent(driver.get(), "translation", std::any(SFVec3f{9, 0, 0}));
@@ -203,6 +199,12 @@ TEST_CASE("proto interface state: nested siblings do not overwrite") {
   CHECK_MESSAGE((storedVec3(*o2, "top", *doc.scene.authorFields).x == 0.f),
         "nested: O2.top untouched (isolated)");
   CHECK_MESSAGE((external->getTranslation().x == 9.f), ("nested: O1.top_changed relayed the changed event out"));
+
+  REQUIRE(ctx.postEvent(a1.get(), "set_shift", SFVec3f{3, 0, 0}) == FieldWriteResult::Ok);
+  ctx.tick(1.0);
+  CHECK(storedVec3(*b1, "shift", *doc.scene.authorFields).x == 3.0f);
+  CHECK(storedVec3(*a2, "shift", *doc.scene.authorFields).x == 0.0f);
+  CHECK(storedVec3(*b2, "shift", *doc.scene.authorFields).x == 0.0f);
 }
 // Risk: an Outer whose primary is a nested instance's primary (shared pointer)
 // must have both interfaces' independent fields present on the single node —
@@ -229,6 +231,51 @@ TEST_CASE("proto interface state: shared primary keeps both") {
             storedVec3(*primary, "outer", *doc.scene.authorFields).y == 2.f),
         "shared: Outer's own independent field present on the same node");
 }
+
+TEST_CASE("same-named nested prototype interfaces keep independent ROUTE endpoints") {
+  auto doc = x3d::codec::parseDocument(R"(<X3D profile='Full' version='4.0'><Scene>
+    <ProtoDeclare name='InnerRelay'><ProtoInterface>
+      <field name='value' type='SFVec3f' accessType='inputOutput' value='1 0 0'/>
+    </ProtoInterface><ProtoBody><Group/></ProtoBody></ProtoDeclare>
+    <ProtoDeclare name='OuterRelay'><ProtoInterface>
+      <field name='value' type='SFVec3f' accessType='inputOutput' value='2 0 0'/>
+      <field name='innerInput' type='SFVec3f' accessType='inputOnly'/>
+    </ProtoInterface><ProtoBody>
+      <ProtoInstance name='InnerRelay' DEF='Inner'/>
+      <Transform DEF='InternalSource'><IS>
+        <connect nodeField='set_translation' protoField='innerInput'/>
+      </IS></Transform>
+      <Transform DEF='InternalSink'/>
+      <ROUTE fromNode='InternalSource' fromField='translation_changed' toNode='Inner' toField='set_value'/>
+      <ROUTE fromNode='Inner' fromField='value_changed' toNode='InternalSink' toField='set_translation'/>
+    </ProtoBody></ProtoDeclare>
+    <ProtoInstance name='OuterRelay' DEF='Outer'/>
+    <Transform DEF='ExternalSink'/>
+    <ROUTE fromNode='Outer' fromField='value_changed' toNode='ExternalSink' toField='set_translation'/>
+  </Scene></X3D>)");
+  REQUIRE(doc.protoWarnings.empty());
+  auto outer = doc.scene.resolve("Outer");
+  auto external = std::dynamic_pointer_cast<Transform>(doc.scene.resolve("ExternalSink"));
+  REQUIRE(outer);
+  REQUIRE(external);
+  REQUIRE(doc.scene.protoPeerNodes.size() == 2);
+  auto internal = std::dynamic_pointer_cast<Transform>(doc.scene.protoPeerNodes.back());
+  REQUIRE(internal);
+
+  X3DExecutionContext ctx(doc.scene.authorFields);
+  ctx.buildSceneGraph(doc.scene);
+  REQUIRE(ctx.buildFrom(doc.scene).routesAdded == 3);
+  REQUIRE(ctx.postEvent(outer.get(), "set_value", SFVec3f{4, 0, 0}) == FieldWriteResult::Ok);
+  ctx.tick(1.0);
+  CHECK(external->getTranslation().x == 4.0f);
+  CHECK(internal->getTranslation().x == 0.0f);
+
+  REQUIRE(ctx.postEvent(outer.get(), "innerInput", SFVec3f{7, 0, 0}) == FieldWriteResult::Ok);
+  ctx.tick(2.0);
+  CHECK(internal->getTranslation().x == 7.0f);
+  CHECK(external->getTranslation().x == 4.0f);
+}
+
 // EXTERNPROTO: an instance whose declaration comes from the resolver still
 // registers its unconnected interface fields and routes through them.
 TEST_CASE("proto interface state: externproto unconnected field") {

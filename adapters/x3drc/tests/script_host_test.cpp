@@ -205,6 +205,27 @@ TEST_CASE("Full profile runs Java and ECMAScript at 25 Script fields per access 
   CHECK(near(world.translation("FromEcma"), 11, 4, 5));
 }
 
+TEST_CASE("prototype interface events reach a Java Script and return to the scene") {
+  const std::string protoFields = field("input", "SFVec3f", "inputOnly") +
+                                  field("result", "SFVec3f", "outputOnly");
+  const std::string workerFields = kVecIO + field("stamp", "SFTime", "outputOnly") +
+      "<IS><connect nodeField='set_in' protoField='input'/>"
+      "<connect nodeField='out' protoField='result'/></IS>";
+  const std::string body = "<ProtoDeclare name='Processor'><ProtoInterface>" + protoFields +
+      "</ProtoInterface><ProtoBody><Group/>" + script("Worker", "java:Doubler", workerFields, false, true) +
+      "</ProtoBody></ProtoDeclare>"
+      "<Transform DEF='Source'/><ProtoInstance name='Processor' DEF='Process'/><Transform DEF='Sink'/>" +
+      route("Source", "translation_changed", "Process", "input") +
+      route("Process", "result", "Sink", "set_translation");
+  World world(body);
+  world.set("Source", SFVec3f{1, 2, -3});
+  world.rt->tick(1.0);
+  CHECK(near(world.translation("Sink"), 2, 4, -6));
+  world.set("Source", SFVec3f{-4, 0, 2});
+  world.rt->tick(2.0);
+  CHECK(near(world.translation("Sink"), -8, 0, 4));
+}
+
 TEST_CASE("nested calls read the live cascade and keep the directOutput gate") {
   const std::string fields = kVecIO + field("writeStatus", "SFString", "inputOutput", "-") +
                              field("routeStatus", "SFString", "inputOutput", "-") +
