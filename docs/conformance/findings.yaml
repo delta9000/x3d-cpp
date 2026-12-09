@@ -6873,6 +6873,36 @@
     are sent to the receiver. Java's stream service submits text through
     the same path.
 
+- id: PROFILE-FULL-SFDOUBLE-RANGE
+  nodes: [Script]
+  clause: "F.6, Table F.4; 5.3.4"
+  severity: low
+  status: closed
+  kind: interpretation
+  summary: Full-profile SFDouble retains the signed range and precision of its Clause 5 double-precision representation.
+  note: >-
+    Table F.4 gives the signed notation ±1e±12 and a precision of 1e−7.
+    Read this as including both signs and both exponent endpoints. Verify
+    the 1e−7 increment near unit magnitude, where it is distinguishable with
+    the Clause 5 double-precision type. Adjacent values at larger magnitudes
+    follow the spacing of that representation. The table gives the browser
+    minimum and places no restriction on the file value.
+
+- id: PROFILE-FULL-SCALAR-VECTOR-CAPACITY
+  nodes: [Script]
+  clause: "F.6, Table F.4; 5.3.16–5.3.21"
+  severity: low
+  status: closed
+  kind: interpretation
+  summary: Full-profile SFVec fields hold one fixed-size tuple and the corresponding MFVec fields support 15,000 tuples.
+  note: >-
+    Table F.4 repeats the 15,000-value entries in the scalar and multi-value
+    vector rows. Clause 5 explicitly defines the scalar fields as one
+    two-, three-, or four-component vector and defines each corresponding
+    multi-value field as zero or more vectors. Apply the capacity to the
+    multi-value field of each width and precision and retain the scalar
+    tuple definition in parsing, storage, and event delivery.
+
 - id: PROFILE-PREREQUISITE-LIGHTING-LEVEL
   nodes: [Shape, Appearance, PhysicalMaterial, DirectionalLight]
   component: Shape
