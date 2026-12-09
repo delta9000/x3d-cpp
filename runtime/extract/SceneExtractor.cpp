@@ -183,6 +183,7 @@ RenderDelta SceneExtractor::snapshot(bool retainPaths) {
   // RenderItem with the nearest one whose scopePath prefixes its PathKey.
   LocalFogSystem lfs;
   lfs.renderedEye = [this](const X3DNode *texture) { return eyeWorld(texture); };
+  lfs.forcedLodLevels = &ctx_.forcedLodLevels();
   localFogs_ = lfs.collect(scene_, ctx_.geoProjection(), fogBudget,
                            eyeWorld(),
                            &scopedStateDeps_);
@@ -313,7 +314,7 @@ RenderDelta SceneExtractor::deltaWalk() {
   LocalXfCache localXf;
   for (const auto &[path, previous] : selectionPlacements_) {
     auto selected = traversedChild(*path.back(), worldAlongPath(path, localXf),
-                                   eyeWorld(path));
+                                   eyeWorld(path), &ctx_.forcedLodLevels(), path);
     if (selected.get() != previous) selectionChanged = true;
   }
 
@@ -498,7 +499,7 @@ RenderDelta SceneExtractor::deltaWalk() {
   for (std::size_t i = 0; !lightDirty && i < lightDeps_.lodSelections.size(); ++i) {
     const auto &sel = lightDeps_.lodSelections[i];
     lightDirty = traversedChild(*sel.path.back(), worldAlongPath(sel.path, localXf),
-                                eyeWorld()).get() != sel.selected;
+                                eyeWorld(sel.path), &ctx_.forcedLodLevels(), sel.path).get() != sel.selected;
   }
   if (lightDirty) {
     auto current = selectionChanged ? lights_ : collectTrackedLights();
@@ -931,6 +932,7 @@ Mat4 SceneExtractor::frameAlong(const PathKey &path) const {
 
 LightSystem SceneExtractor::lightSystem() const {
   LightSystem ls;
+  ls.forcedLodLevels = &ctx_.forcedLodLevels();
   ls.renderedView = [this](const X3DNode *texture) {
     return std::make_pair(eyeWorld(texture), upWorld(texture));
   };
@@ -2160,7 +2162,7 @@ void SceneExtractor::visitPlacementChildren(
     const std::function<void(const X3DNode *, PlacementBranch)> &visit) const {
   const std::string t = n.nodeTypeName();
   if (t == "Switch" || t == "LOD") {
-    auto child = traversedChild(n, here, eyeWorld(path));
+    auto child = traversedChild(n, here, eyeWorld(path), &ctx_.forcedLodLevels(), path);
     visit(child.get(), PlacementBranch::Selection);
     return;
   }

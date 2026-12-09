@@ -5187,11 +5187,11 @@
   nodes: [LOD]
   clause: "23.4.3"
   severity: low
-  status: open
+  status: fixed
   kind: interpretation
   fields: [LOD.forceTransitions]
-  summary: "LOD selects the authored distance bin at each sampled pose. A single update that crosses multiple range thresholds activates the destination directly, including when forceTransitions is TRUE."
-  note: "X_ITE advances by one child per display traversal in forced mode (https://github.com/create3000/x_ite/blob/main/src/x_ite/Components/Navigation/LOD.js#L108-L138). Verify the corresponding sequence through SDK ticks, including fast travel and discontinuous viewpoint jumps, with rendering, picking and level_changed in agreement."
+  summary: "After initial activation, a forced LOD visits intervening levels one at a time on successive SDK ticks, including after a discontinuous Viewpoint bind."
+  note: "X_ITE also advances one child at a time (https://github.com/create3000/x_ite/blob/main/src/x_ite/Components/Navigation/LOD.js#L108-L138). Each SDK placement initializes from its own viewer distance. Subsequent ticks publish the choice to extraction and picking, and the first active placement supplies the node's level_changed. Repeated reads do not advance it. Tested with LodLevels.forced and the forced LOD selection delta cases."
 
 - id: URL-AUTOREFRESH-LINKS
   nodes: [Anchor, DISEntityTypeMapping, GeoMetadata]

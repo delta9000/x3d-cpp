@@ -88,6 +88,7 @@ public:
   // The viewer position of a RenderedTexture's scene, for LOD choices there.
   // Unset: the navigation layer's viewer.
   std::function<SFVec3f(const X3DNode *)> renderedEye;
+  const ForcedLodLevels *forcedLodLevels = nullptr;
 
   // Mean of the upper-3x3 column norms: uniform scale is exact; non-uniform
   // scale uses the documented isotropic approximation for global and local fog.
@@ -149,7 +150,7 @@ private:
     const std::size_t childScopeDepth = isGroupingNode(n) ? path.size() : scopeDepth;
     const std::string typeName = n->nodeTypeName();
     if (typeName == "Switch" || typeName == "LOD") {
-      if (auto child = traversedChild(*n, here, eyeWorld))
+      if (auto child = traversedChild(*n, here, eyeWorld, forcedLodLevels, path))
         walk(child.get(), here, path, childScopeDepth, out, budget, eyeWorld,
              projection, frames, dependencies);
     } else {

@@ -34,6 +34,7 @@ X3DExecutionContext::X3DExecutionContext(std::shared_ptr<DynamicFieldStore> fiel
   : geoProjection_(projection ? std::move(projection) : geo::builtinProjectionOwner()),
       authorFields_(std::move(fields)), authorOwnerFixed_(true),
       cascade_(graph_, authorFields_), pick_(geoProjection_, weightMode) {
+  pick_.setForcedLodLevels(&forcedLodLevels_);
   installFieldWriteObserver();
 }
 
@@ -110,6 +111,7 @@ void X3DExecutionContext::clearDeadLoose(const X3DNode *node) {
 }
 
 void X3DExecutionContext::buildSceneGraph(Scene &scene) {
+  forcedLodLevels_.clear();
   bindSceneAuthorFields(scene);
   scene_ = &scene;
   normalizeRuntimeUnits(scene);
@@ -196,6 +198,10 @@ void X3DExecutionContext::collectSubtreeNodes(const X3DNode *root,
 
 void X3DExecutionContext::detachNodes(const std::unordered_set<const X3DNode *> &nodes,
                                       bool eraseAuthorFields) {
+  std::erase_if(forcedLodLevels_, [&](const auto &entry) {
+    return std::any_of(entry.first.begin(), entry.first.end(),
+                       [&](const X3DNode *node) { return nodes.contains(node); });
+  });
   std::unordered_set<const X3DNode *> unrouted;
   for (const X3DNode *n : nodes)
     if (eraseAuthorFields || !parkedRoutes_.count(n)) {

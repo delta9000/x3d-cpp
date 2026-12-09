@@ -116,6 +116,7 @@ public:
   // The viewer of a RenderedTexture's scene (its camera), for Billboard and
   // LOD choices there. Unset: the navigation layer's viewer.
   std::function<std::pair<SFVec3f, SFVec3f>(const X3DNode *)> renderedView;
+  const ForcedLodLevels *forcedLodLevels = nullptr;
 
   // §42 texture projectors (TextureProjector, TextureProjectorParallel): the
   // same walk, world resolution and scoping as lights; on==false skipped. The
@@ -304,15 +305,12 @@ private:
     const X3DNode *childScope = isGroupingNode(n) ? n : scopeRoot;
     const std::string typeName = n->nodeTypeName();
     if (typeName == "Switch" || typeName == "LOD") {
-      auto child = traversedChild(*n, here, eyeWorld);
       if (track) {
         record(); // a selection change can expose or hide a light
-        if (typeName == "LOD") {
-          deps->lodSelections.push_back({*path, child.get()});
-          deps->lodSelections.back().path.push_back(n);
-        }
       }
       path->push_back(n);
+      auto child = traversedChild(*n, here, eyeWorld, forcedLodLevels, *path);
+      if (track && typeName == "LOD") deps->lodSelections.push_back({*path, child.get()});
       if (child)
         walk(child.get(), here, childScope, leaf, budget, eyeWorld, projection,
              depth + 1, deps, path, upWorld);
