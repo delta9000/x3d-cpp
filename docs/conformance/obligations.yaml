@@ -5693,19 +5693,22 @@
 - id: concepts-proto-unique-field-identifier
   source: 4.4.4.2@fa8dcabb9acd
   surface: document
-  status: partial
-  summary: The validator diagnoses a duplicated declaration field, even inside an unused nested prototype.
+  status: verified
+  summary: XML, JSON and Classic validation identify invalid field names and name or event-alias collisions in PROTO and EXTERNPROTO interfaces, including nested declarations and fetched prototype implementations.
   evidence:
     - "native:validate reports duplicate and reserved prototype interface fields"
-  remaining: Validate field-name lexical identifiers for each claimed encoding and run the check when a declaration comes from an external source.
+    - "native:prototype interface names are checked in XML JSON and Classic"
+    - "native:Classic prototype field keywords follow the declared edition"
+    - "native:external prototype field name diagnostics retain their source"
 
 - id: concepts-proto-inherited-metadata
   source: 4.4.4.2@03cfbfde6706
   surface: document
   status: verified
-  summary: The document validator diagnoses a local prototype that redeclares its inherited metadata field.
+  summary: The document validator diagnoses redeclarations of inherited prototype metadata and its event aliases, including in fetched definitions.
   evidence:
     - "native:validate reports duplicate and reserved prototype interface fields"
+    - "native:external prototype field name diagnostics retain their source"
     - "native:inherited proto metadata routes"
 
 - id: concepts-proto-output-initial-value

@@ -162,6 +162,44 @@ TEST_CASE("asset document loading preserves duplicate DEF diagnostics and source
   }
 }
 
+TEST_CASE("external prototype field name diagnostics retain their source") {
+  using namespace x3d::runtime;
+  const std::string root = scene(external("P", "library.x3d#P") + "<ProtoInstance name='P'/>");
+  const std::string library = scene(R"(<ProtoDeclare name='P'><ProtoInterface>
+    <field name='bad name' type='SFFloat' accessType='inputOnly'/>
+    <field name='duplicate' type='SFFloat' accessType='inputOnly'/>
+    <field name='duplicate' type='SFFloat' accessType='outputOnly'/>
+    </ProtoInterface><ProtoBody><Group/>
+      <ProtoDeclare name='Nested'><ProtoInterface>
+        <field name='metadata_changed' type='SFNode' accessType='outputOnly'/>
+      </ProtoInterface><ProtoBody><Group/></ProtoBody></ProtoDeclare>
+    </ProtoBody></ProtoDeclare>)");
+
+  Fixtures files;
+  files.write("root.x3d", root);
+  files.write("library.x3d", library);
+  const std::string base = "memory://fixtures";
+  Calls calls;
+  const auto loaders = assetResolversFrom(memory({{base + "/library.x3d", library}}, calls));
+  for (bool useFiles : {false, true}) {
+    CAPTURE(useFiles);
+    const auto doc = useFiles ? parseFile(files.path("root.x3d"))
+        : parseDocument(root, Encoding::XML, base, loaders.proto, loaders.inlineScene);
+    const auto report = validate(doc);
+    const auto url = useFiles ? files.path("library.x3d") : base + "/library.x3d";
+    for (const auto &[owner, field] : {std::pair{"P", "bad name"},
+                                     std::pair{"P", "duplicate"},
+                                     std::pair{"Nested", "metadata_changed"}}) {
+      CHECK(std::ranges::count_if(report.diagnostics, [&](const auto &d) {
+        return d.category == DiagnosticCategory::Proto && d.severity == DiagnosticSeverity::Error &&
+               d.resource && d.resource->isAuthoredProtoFieldNameError() &&
+               d.resource->nodeDEF == owner && d.resource->url == url &&
+               d.message.find("'" + std::string(field) + "'") != std::string::npos;
+      }) == 1);
+    }
+  }
+}
+
 TEST_CASE("asset document loading reaches the tenth authored URL in order") {
   const std::string base = "http://fixtures.invalid/models";
   const std::string last = base + "/library.x3d";

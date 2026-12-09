@@ -170,8 +170,13 @@ struct ResourceDiagnostic {
     return reason == Reason::Malformed && nodeType == "ROUTE" &&
            (field == "fromNode" || field == "toNode");
   }
+  bool isAuthoredProtoFieldNameError() const {
+    return reason == Reason::Malformed && field == "field" &&
+           (nodeType == "ProtoDeclare" || nodeType == "ExternProtoDeclare");
+  }
   bool isAuthoredDocumentError() const {
     return isAuthoredNameConflict() || isAuthoredStatementError() || isAuthoredRouteOrderError() ||
+           isAuthoredProtoFieldNameError() ||
            (reason == Reason::Malformed && nodeType == "Script" && field == "name");
   }
 };

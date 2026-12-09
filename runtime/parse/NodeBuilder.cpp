@@ -1,7 +1,6 @@
 #include "NodeBuilder.hpp"
 #include "../ResourceBudget.hpp"
 
-#include "Encoding.hpp"
 #include "FieldValueIO.hpp"
 #include "Utf8.hpp"
 #include "OpenNodeScope.hpp"
@@ -129,14 +128,30 @@ bool xmlNameChar(std::uint32_t cp) {
          (cp >= 0xFDF0 && cp <= 0xFFFD) || (cp >= 0x10000 && cp <= 0xEFFFF);
 }
 
-bool isScriptIdentifier(std::string_view name, Encoding encoding, bool quoted) {
+bool isFieldIdentifier(std::string_view name, InterfaceIdentifierSyntax syntax, bool quoted) {
   if (name.empty() || utf8::firstInvalid(name) != std::string_view::npos)
     return false;
-  if (encoding == Encoding::ClassicVRML || encoding == Encoding::VRML97) {
+  if (syntax != InterfaceIdentifierSyntax::XmlNameToken) {
     // ISO/IEC 19776-2 Annex A IdFirstChar and IdRestChars. The byte-level
     // checks are sufficient after UTF-8 validation because all exclusions are ASCII.
     const char first = name.front();
     if (quoted || (first >= '0' && first <= '9') || first == '+' || first == '-')
+      return false;
+    // Classic VRML §4.3.1 added keywords for the X3D 4.0 encoding draft.
+    // Keep identifiers from earlier documents valid under their own edition.
+    constexpr std::string_view classicKeywords[] = {
+        "AS", "COMPONENT", "DEF", "EXPORT", "EXTERNPROTO", "FALSE", "false", "head",
+        "IMPORT", "initializeOnly", "inputOnly", "inputOutput", "IS", "META", "NULL",
+        "outputOnly", "PROFILE", "PROTO", "ROUTE", "Scene", "TO", "TRUE", "true",
+        "UNIT", "USE", "X3D"};
+    constexpr std::string_view classic4Keywords[] = {
+        "class", "component", "ExternProtoDeclare", "id", "meta", "profile",
+        "ProtoDeclare", "style", "unit"};
+    if (syntax != InterfaceIdentifierSyntax::Vrml97 &&
+        std::ranges::find(classicKeywords, name) != std::end(classicKeywords))
+      return false;
+    if (syntax == InterfaceIdentifierSyntax::Classic4 &&
+        std::ranges::find(classic4Keywords, name) != std::end(classic4Keywords))
       return false;
     return std::ranges::none_of(name, [](unsigned char ch) {
       constexpr std::string_view excluded = "\"#',.:[]\\{}";
@@ -156,22 +171,45 @@ void addFieldNames(std::unordered_set<std::string> &names, const std::string &na
 }
 } // namespace
 
+bool claimInterfaceFieldName(std::unordered_set<std::string> &names,
+                             const std::string &name, AccessType access) {
+  if (names.contains(name) || (access == AccessType::InputOutput &&
+      (names.contains("set_" + name) || names.contains(name + "_changed"))))
+    return false;
+  addFieldNames(names, name, access);
+  return true;
+}
+
+void checkPrototypeFieldName(const std::string &name, const std::string &prototype,
+                             const char *nodeType, InterfaceIdentifierSyntax syntax,
+                             std::vector<runtime::ReaderWarning> &warnings, bool quoted) {
+  if (isFieldIdentifier(name, syntax, quoted)) return;
+  warnings.push_back({runtime::ReaderWarning::Kind::Syntax,
+      std::string(nodeType) + " '" + prototype + "' has invalid interface field identifier '" + name + "'",
+      true, {runtime::extract::ResourceDiagnostic::Reason::Malformed, {}, {}, nodeType, prototype, "field"}});
+}
+
+void checkPrototypeFieldNames(std::span<const runtime::ProtoField> fields,
+                              const std::string &prototype, const char *nodeType,
+                              InterfaceIdentifierSyntax syntax, std::vector<runtime::ReaderWarning> &warnings) {
+  for (const auto &field : fields)
+    checkPrototypeFieldName(field.name, prototype, nodeType, syntax, warnings);
+}
+
 ScriptFieldNames::ScriptFieldNames(const x3d::nodes::X3DNode &node) : node_(node) {
   if (node_.nodeTypeName() == "Script")
     for (const auto &field : node_.fields())
       addFieldNames(names_, field.x3dName, field.access);
 }
 
-bool ScriptFieldNames::accept(const std::string &name, AccessType access, Encoding encoding,
+bool ScriptFieldNames::accept(const std::string &name, AccessType access, InterfaceIdentifierSyntax syntax,
                               std::vector<runtime::ReaderWarning> &warnings, bool quoted) {
   if (node_.nodeTypeName() != "Script") return true;
 
   const char *problem = nullptr;
-  if (!isScriptIdentifier(name, encoding, quoted))
+  if (!isFieldIdentifier(name, syntax, quoted))
     problem = "is not a valid identifier";
-  else if (names_.contains(name) ||
-           (access == AccessType::InputOutput &&
-            (names_.contains("set_" + name) || names_.contains(name + "_changed"))))
+  else if (!claimInterfaceFieldName(names_, name, access))
     problem = "conflicts with another field or event name on this node";
 
   if (problem) {
@@ -182,7 +220,6 @@ bool ScriptFieldNames::accept(const std::string &name, AccessType access, Encodi
     return false;
   }
 
-  addFieldNames(names_, name, access);
   return true;
 }
 

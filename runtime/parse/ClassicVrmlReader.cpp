@@ -57,6 +57,9 @@ runtime::X3DDocument ClassicVrmlReader::readDocument(const std::string &text) {
   // sets a default profile, etc.). Base accepts everything best-effort.
   vrml97Dialect_ = encoding() == Encoding::VRML97 && (parts.empty() || parts[0] != "#X3D");
   onHeaderLine(parts, doc);
+  using Syntax = build::InterfaceIdentifierSyntax;
+  interfaceIdentifierSyntax_ = vrml97Dialect_ ? Syntax::Vrml97
+      : doc.version.starts_with("4.") ? Syntax::Classic4 : Syntax::Classic3;
 
   // Only a `#` line is a header; headerless content starts on its first line.
   VrmlTokenizer tok(src, /*firstLineIsHeader=*/!header.empty() && header.front() == '#');
@@ -912,7 +915,7 @@ ClassicVrmlReader::parseProto(VrmlTokenizer &tok, runtime::Scene &scene) {
   local.protoDeclarations = scene.protoDeclarations;
   local.externProtoDeclarations = scene.externProtoDeclarations;
   expectPunct(tok, '[', "PROTO interface open");
-  decl->interface = parseInterface(tok, /*allowDefaults=*/true,
+  decl->interface = parseInterface(tok, decl->name, /*allowDefaults=*/true,
                                     &local, &decl->body);
   expectPunct(tok, ']', "PROTO interface close");
   expectPunct(tok, '{', "PROTO body open");
@@ -943,7 +946,7 @@ ClassicVrmlReader::parseExternProto(VrmlTokenizer &tok,
   decl->name = expectWord(tok, "EXTERNPROTO name");
   authoredNames_.recordPrototype(decl->name, "ExternProtoDeclare", protoWarnings_);
   expectPunct(tok, '[', "EXTERNPROTO interface open");
-  decl->interface = parseInterface(tok, /*allowDefaults=*/false);
+  decl->interface = parseInterface(tok, decl->name, /*allowDefaults=*/false);
   expectPunct(tok, ']', "EXTERNPROTO interface close");
   // urlList: one quoted string or `[ "..." ... ]`.
   if (tok.peek().isPunct('[')) {
@@ -960,7 +963,7 @@ ClassicVrmlReader::parseExternProto(VrmlTokenizer &tok,
 
 std::vector<runtime::ProtoField>
 ClassicVrmlReader::parseInterface(
-    VrmlTokenizer &tok, bool allowDefaults,
+    VrmlTokenizer &tok, const std::string &prototype, bool allowDefaults,
     runtime::Scene *scope, runtime::ProtoBody *body) {
   std::vector<runtime::ProtoField> out;
   while (!tok.atEnd() && !tok.peek().isPunct(']')) {
@@ -970,7 +973,11 @@ ClassicVrmlReader::parseInterface(
     field.access = accessTypeFromName(accessTok);
     std::string typeTok = expectWord(tok, "interface field type");
     field.type = fieldTypeFromName(typeTok);
+    const bool quotedName = tok.peek().isString;
     field.name = expectWord(tok, "interface field name");
+    build::checkPrototypeFieldName(field.name, prototype,
+        allowDefaults ? "ProtoDeclare" : "ExternProtoDeclare",
+        interfaceIdentifierSyntax_, readerWarnings_, quotedName);
     // A default value is present only for non-event fields
     // (field/exposedField i.e. initializeOnly/inputOutput). For node-typed
     // defaults, capture child nodes; for scalar defaults, parse a value.
@@ -1088,7 +1095,7 @@ void ClassicVrmlReader::consumeInterfaceDeclaration(
   const bool quoted = tok.peek().isString;
   std::string fieldName = expectWord(tok, "interface field name");
   const bool accepted = !names ||
-      names->accept(fieldName, access, encoding(), readerWarnings_, quoted);
+      names->accept(fieldName, access, interfaceIdentifierSyntax_, readerWarnings_, quoted);
 
   const auto nodeType = nodeShared->nodeTypeName();
   const bool captureAuthor = accepted &&

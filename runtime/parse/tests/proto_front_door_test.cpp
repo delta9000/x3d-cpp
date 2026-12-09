@@ -541,6 +541,98 @@ TEST_CASE("JSON grouped ROUTEs follow child nodes and grouped imports") {
   }));
 }
 
+TEST_CASE("prototype interface names are checked in XML JSON and Classic") {
+  using x3d::codec::Encoding;
+  const struct {
+    Encoding encoding;
+    const char *source;
+    const char *invalid;
+  } cases[] = {
+      {Encoding::XML, R"(<X3D profile='Full' version='4.0'><Scene>
+        <ProtoDeclare name='Outer'><ProtoInterface>
+          <field accessType='initializeOnly' type='SFInt32' name='résultat' value='3'/>
+        </ProtoInterface><ProtoBody><Group/>
+          <ProtoDeclare name='Inner'><ProtoInterface>
+            <field accessType='inputOutput' type='SFInt32' name='résultat' value='4'/>
+            <field accessType='outputOnly' type='SFInt32' name='résultat_changed'/>
+            <field accessType='inputOnly' type='SFInt32' name='bad name'/>
+          </ProtoInterface><ProtoBody><Group/></ProtoBody></ProtoDeclare>
+        </ProtoBody></ProtoDeclare>
+        <ExternProtoDeclare name='External' url='"missing.x3d"'>
+          <field accessType='inputOnly' type='SFInt32' name='bad name'/>
+          <field accessType='inputOnly' type='SFInt32' name='duplicate'/>
+          <field accessType='outputOnly' type='SFInt32' name='duplicate'/>
+        </ExternProtoDeclare>
+      </Scene></X3D>)", "bad name"},
+      {Encoding::JSON, R"({"X3D":{"@profile":"Full","@version":"4.0","Scene":{"-children":[
+        {"ProtoDeclare":{"@name":"Outer","ProtoInterface":{"field":[
+          {"@accessType":"initializeOnly","@type":"SFInt32","@name":"résultat","@value":3}
+        ]},"ProtoBody":{"-children":[{"Group":{}},{"ProtoDeclare":{"@name":"Inner","ProtoInterface":{"field":[
+          {"@accessType":"inputOutput","@type":"SFInt32","@name":"résultat","@value":4},
+          {"@accessType":"outputOnly","@type":"SFInt32","@name":"résultat_changed"},
+          {"@accessType":"inputOnly","@type":"SFInt32","@name":"bad name"}
+        ]},"ProtoBody":{"-children":[{"Group":{}}]}}}]}}},
+        {"ExternProtoDeclare":{"@name":"External","@url":["missing.x3d"],"field":[
+          {"@accessType":"inputOnly","@type":"SFInt32","@name":"bad name"},
+          {"@accessType":"inputOnly","@type":"SFInt32","@name":"duplicate"},
+          {"@accessType":"outputOnly","@type":"SFInt32","@name":"duplicate"}
+        ]}}
+      ]}}})", "bad name"},
+      {Encoding::ClassicVRML, R"(#X3D V4.0 utf8
+        PROFILE Full
+        PROTO Outer [initializeOnly SFInt32 résultat 3] {
+          Group {}
+          PROTO Inner [
+            inputOutput SFInt32 résultat 4
+            outputOnly SFInt32 résultat_changed
+            inputOnly SFInt32 "quotedName"
+            inputOnly SFInt32 ROUTE
+          ] { Group {} }
+        }
+        EXTERNPROTO External [
+          inputOnly SFInt32 "quotedName"
+          inputOnly SFInt32 duplicate
+          outputOnly SFInt32 duplicate
+        ] "missing.x3d"
+      )", "quotedName"},
+  };
+  for (const auto &entry : cases) {
+    CAPTURE(static_cast<int>(entry.encoding));
+    const auto doc = x3d::codec::parseDocument(entry.source, entry.encoding);
+    REQUIRE(doc.scene.findProto("Outer"));
+    CHECK(doc.scene.findProto("Outer")->interface.front().name == "résultat");
+    REQUIRE(doc.scene.externProtoDeclarations.size() == 1);
+    CHECK(doc.scene.externProtoDeclarations.front()->interface.size() == 3);
+    const auto report = x3d::runtime::validate(doc);
+    const auto matches = [&](std::string_view declaration, std::string_view name) {
+      return std::ranges::count_if(report.diagnostics, [&](const auto &d) {
+        return d.category == x3d::runtime::DiagnosticCategory::Proto &&
+               d.severity == x3d::runtime::DiagnosticSeverity::Error &&
+               d.resource && d.resource->nodeDEF == declaration &&
+               d.message.find("'" + std::string(name) + "'") != std::string::npos;
+      });
+    };
+    CHECK(matches("Inner", entry.invalid) == 1);
+    CHECK(matches("Inner", "résultat_changed") == 1);
+    CHECK(matches("External", entry.invalid) == 1);
+    CHECK(matches("External", "duplicate") == 1);
+    CHECK(matches("Outer", "résultat") == 0);
+    if (entry.encoding == Encoding::ClassicVRML)
+      CHECK(matches("Inner", "ROUTE") == 1);
+  }
+}
+
+TEST_CASE("Classic prototype field keywords follow the declared edition") {
+  const std::string body = " utf8\nPROFILE Full\nPROTO P [inputOnly SFFloat component] { Group {} }";
+  for (const char *version : {"3.3", "4.0"}) {
+    const auto doc = x3d::codec::parseDocument(std::string("#X3D V") + version + body,
+                                               x3d::codec::Encoding::ClassicVRML);
+    CHECK(std::ranges::any_of(doc.readerWarnings, [](const auto &warning) {
+      return warning.resource.isAuthoredProtoFieldNameError();
+    }) == (std::string_view(version) == "4.0"));
+  }
+}
+
 TEST_CASE("front door diagnoses Script interface names before merging declarations") {
   using x3d::codec::Encoding;
   const struct {
@@ -580,6 +672,7 @@ TEST_CASE("front door diagnoses Script interface names before merging declaratio
           inputOnly SFString url
           inputOnly SFFloat set_metadata
           inputOnly SFFloat "bad name"
+          inputOnly SFFloat ROUTE
           outputOnly SFFloat résultat
         }
         DEF Other Script { inputOnly SFFloat value }
@@ -601,13 +694,18 @@ TEST_CASE("front door diagnoses Script interface names before merging declaratio
     REQUIRE(doc.scene.authorFields->authorFields(*other).size() == 1);
 
     const auto report = x3d::runtime::validate(doc);
-    for (const char *name : {"'value'", "'value_changed'", "'url'", "'set_metadata'", "'bad name'"})
-      CHECK(std::ranges::count_if(report.diagnostics, [&](const auto &diagnostic) {
+    const auto countNameErrors = [&](const char *name) {
+      return std::ranges::count_if(report.diagnostics, [&](const auto &diagnostic) {
         return diagnostic.category == x3d::runtime::DiagnosticCategory::Syntax &&
                diagnostic.severity == x3d::runtime::DiagnosticSeverity::Error &&
                diagnostic.resource && diagnostic.resource->nodeDEF == "Main" &&
                diagnostic.message.find(name) != std::string::npos;
-      }) == 1);
+      });
+    };
+    for (const char *name : {"'value'", "'value_changed'", "'url'", "'set_metadata'", "'bad name'"})
+      CHECK(countNameErrors(name) == 1);
+    if (entry.encoding == Encoding::ClassicVRML)
+      CHECK(countNameErrors("'ROUTE'") == 1);
   }
 }
 
