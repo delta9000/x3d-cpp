@@ -279,6 +279,76 @@ TEST_CASE("LayoutLayer: child edits retain the viewport and picking filter") {
   CHECK_FALSE(water->getIsActive());
 }
 
+TEST_CASE("Layout regions stay at their viewport coordinates during viewpoint and viewer changes") {
+  auto s = session(
+      "<LayerSet activeLayer='1' order='1'><LayoutLayer DEF='HUD'>"
+      "<Viewport containerField='viewport' clipBoundary='0.25 0.75 0.25 0.75'/>"
+      "<Layout align='\"RIGHT\" \"TOP\"' sizeUnits='\"FRACTION\"' size='0.5'/>"
+      "<OrthoViewpoint DEF='Initial'/>"
+      "<OrthoViewpoint DEF='Shifted' position='4 -3 12' orientation='0 0 1 0.6' "
+      "fieldOfView='1 2 5 8' nearDistance='2' farDistance='8'/>"
+      "<Viewpoint DEF='Perspective' position='0 0 -5' orientation='0 1 0 1' fieldOfView='0.48'/>"
+      "<LayoutGroup><Layout align='\"LEFT\" \"BOTTOM\"' sizeUnits='\"PIXEL\"' size='40 20' "
+      "scaleMode='\"FRACTION\"'/>" +
+      box("Panel") + "</LayoutGroup></LayoutLayer></LayerSet>");
+  auto &ctx = s->context();
+  auto &ex = s->extractor();
+  const auto layer = s->scene().resolve("HUD");
+  REQUIRE(layer);
+  const auto check = [&](int width, int height, const RenderDelta &delta) {
+    const auto layers = ex.layers();
+    REQUIRE(layers.size() == 1);
+    const auto &cam = layers.front().camera;
+    const auto region = viewportRegion(layers.front().viewport, width, height);
+    const float x = region.x + 0.5f * region.width + 20;
+    const float y = region.y + 0.5f * region.height + 10;
+    const RenderItem *panel = nullptr;
+    for (const auto *ids : {&delta.added, &delta.updatedTransform}) {
+      for (const auto id : *ids) {
+        const auto &item = ex.item(id);
+        if (item.path.back()->getDEF() == "Panel") panel = &item;
+      }
+    }
+    REQUIRE(panel);
+    const auto ray = cameraRay(cam, region, x, y);
+    const auto eyePoint = cam.viewMatrix.transformPoint(panel->worldTransform.transformPoint({0, 0, 0}));
+    const auto origin = cam.viewMatrix.transformPoint(ray.origin);
+    const auto direction = cam.viewMatrix.transformDirection(ray.direction);
+    const float depth = (eyePoint.z - origin.z) / direction.z;
+    CHECK(eyePoint.z < -cam.nearPlane);
+    CHECK(eyePoint.z > -cam.farPlane);
+    CHECK(eyePoint.x == doctest::Approx(origin.x + depth * direction.x).epsilon(0.0001));
+    CHECK(eyePoint.y == doctest::Approx(origin.y + depth * direction.y).epsilon(0.0001));
+    CHECK(ctx.pick(ray, layer.get()).hit);
+    CHECK_FALSE(ctx.pick(cameraRay(cam, region, x + 25, y), layer.get()).hit);
+  };
+
+  ctx.setSurface({800, 600});
+  ctx.tick(1);
+  CHECK(ctx.boundViewpoint(layer.get()) == s->scene().resolve("Initial").get());
+  check(800, 600, ex.fullSnapshot());
+
+  const auto shifted = s->scene().resolve("Shifted");
+  REQUIRE(shifted);
+  REQUIRE(ctx.writeField(shifted.get(), "set_bind", true) == FieldWriteResult::Ok);
+  ctx.tick(2);
+  CHECK(ctx.boundViewpoint(layer.get()) == shifted.get());
+  check(800, 600, ex.delta());
+
+  const auto perspective = s->scene().resolve("Perspective");
+  REQUIRE(perspective);
+  REQUIRE(ctx.writeField(perspective.get(), "set_bind", true) == FieldWriteResult::Ok);
+  ctx.setSurface({600, 1000});
+  ctx.tick(3);
+  CHECK(ctx.boundViewpoint(layer.get()) == perspective.get());
+  check(600, 1000, ex.delta());
+
+  REQUIRE(ctx.setViewerWorldPose(Mat4::translation({-5, 4, 0}) *
+                                 Mat4::rotation(SFRotation{0, 1, 0, -0.7f})));
+  ctx.tick(4);
+  check(600, 1000, ex.delta());
+}
+
 TEST_CASE("LayoutLayer: its rectangle clips its content, nested viewports included (36.4.3)") {
   auto s = session(
       "<LayerSet order='0 1'><LayoutLayer>"

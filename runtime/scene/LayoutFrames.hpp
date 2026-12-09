@@ -18,6 +18,7 @@
 #include <cmath>
 #include <functional>
 #include <memory>
+#include <numeric>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -171,8 +172,8 @@ inline extract::ViewportFractions outermostRectangle(const LayoutParams &p, floa
 
 // Composes layout frames along one path. Construct it with the camera of the
 // path's layer and the surface, then call enter() for each node from the root.
-// Frames are formed in eye space: the node's eye-space origin and orientation
-// are kept, and its scale and offset are replaced by the layout's (§36.2.2).
+// Layout rectangles use viewport axes and a plane in eye space (§36.2.1).
+// ScreenGroup and screen text use the scene placement at their own depth.
 class FrameWalker {
 public:
   FrameWalker(const extract::CameraDesc &camera, const Surface &surface)
@@ -252,6 +253,21 @@ private:
     }
     return f;
   }
+  Eye viewportFrame() const {
+    // Match the default LayoutLayer camera's eye-to-plane distance. Authored
+    // clip distances can narrow the visible range around a different depth.
+    constexpr float defaultDepth = 10.0f;
+    const float depth = camera_.nearPlane < defaultDepth && defaultDepth < camera_.farPlane
+        ? defaultDepth : std::midpoint(camera_.nearPlane, camera_.farPlane);
+    Eye f{{0, 0, -depth}, {{1, 0, 0}, {0, 1, 0}, {0, 0, 1}}, {1, 1, 1}};
+    if (camera_.ortho && pixelWidth() > 0 && pixelHeight() > 0) {
+      const auto size = extract::orthoExtents(camera_, pixelWidth() / pixelHeight());
+      f.origin.x = static_cast<float>(size.centerX);
+      f.origin.y = static_cast<float>(size.centerY);
+    }
+    return f;
+  }
+
   // Back to world: view^-1 * (T(origin + R·shift) R S(scale)).
   Mat4 world(const Eye &f, const SFVec3f &shift, const float scale[3]) const {
     Mat4 e = Mat4::identity();
@@ -306,7 +322,7 @@ private:
   // viewport region for the outermost layout), aligned, offset and scaled.
   Mat4 layoutFrame(const X3DNode &layoutNode, const Mat4 &above) {
     const LayoutParams p = LayoutParams::of(layoutNode);
-    const Eye f = eyeFrame(above);
+    const Eye f = rects_.empty() ? viewportFrame() : eyeFrame(above);
     const float mpp = metersPerPixel(depthOf(f));
     float parent[2];
     if (rects_.empty()) {

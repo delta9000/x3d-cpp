@@ -6668,10 +6668,13 @@
 - id: layout-prose-viewport-relative-regions
   source: 36.2.1/prose/3
   surface: runtime
-  status: partial
-  summary: "Layout places rectangular regions relative to their viewport or parent rectangle and allows three-dimensional content."
-  evidence: ["scene:Layout/hidden-hierarchy-accepts-three-dimensional-content:items.Volume.boundsMax"]
-  remaining: "Verify independence from navigation and bound Viewpoint changes across surface configurations."
+  status: verified
+  finding: LAYOUT-VIEWPORT-FRAME
+  summary: "Layout places rectangular regions relative to their viewport or parent rectangle, independently of navigation and Viewpoint binding, and allows three-dimensional content."
+  evidence:
+    - "scene:Layout/hidden-hierarchy-accepts-three-dimensional-content:items.Volume.boundsMax"
+    - "native:Layout regions stay at their viewport coordinates during viewpoint and viewer changes"
+    - "native:CPU renderer keeps a Layout rectangle at fixed viewport pixels across projections"
 
 - id: layout-prose-viewport-clipping
   source: 36.2.3/prose/1
@@ -6718,10 +6721,10 @@
 - id: layout-prose-size-units
   source: 36.4.1/prose/3
   surface: runtime
-  status: partial
-  summary: "FRACTION relates the size to the parent, WORLD uses the parent units and defaults to FRACTION at LayoutLayer, and PIXEL uses display pixels."
-  evidence: ["native:Layout: FRACTION units, offsets, nested layouts and WORLD inheritance", "model:LayoutRectangles.world-nested"]
-  remaining: "Verify the nested WORLD interpretation against any published clarification."
+  status: verified
+  finding: LAYOUT-MODEL-READINGS
+  summary: "FRACTION relates size to the parent rectangle. WORLD inherits the nearest explicit layout unit for that axis and falls back to FRACTION. PIXEL uses display pixels."
+  evidence: ["native:Layout: FRACTION units, offsets, nested layouts and WORLD inheritance", "model:LayoutRectangles.world-outermost", "model:LayoutRectangles.world-nested", "model:LayoutRectangles.size-pixel", "model:LayoutRectangles.size-fraction"]
 
 - id: layout-prose-left-alignment
   source: 36.4.1@7a47d02bff9c
