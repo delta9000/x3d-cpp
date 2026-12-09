@@ -143,6 +143,13 @@ def test_4_1_nurbsset_bboxdisplay_default_follows_27_4_8():
     assert group.default == "false"
 
 
+def test_back_material_metadata_uses_the_one_sided_interface():
+    for version in ("4.0", "4.1"):
+        appearance = load_manifest(version).nodes["Appearance"]["fields"]
+        assert appearance["backMaterial"]["acceptableNodeTypes"] == ["X3DOneSidedMaterialNode"]
+        assert appearance["material"]["acceptableNodeTypes"] == ["X3DMaterialNode"]
+
+
 def test_generated_nurbsset_resets_the_inherited_bboxdisplay_default():
     header = Path("generated_cpp_bindings/x3d/nodes/NurbsSet.hpp").read_text()
     assert "NurbsSet() { X3DBoundedObject::setBboxDisplay(true); }" in header

@@ -1,5 +1,6 @@
 #include "Validate.hpp"
 
+#include "AppearanceFieldTypes.hpp"
 #include "FieldRead.hpp"
 #include "HAnimNames.hpp"
 #include "Layering.hpp"
@@ -571,10 +572,19 @@ void sceneStructure(const Scene &rootScene, Diagnostics &out) {
                   "Anchor.parameter requires keyword=value pairs");
           }
         if (const auto *appearance = dynamic_cast<const nodes::Appearance *>(node)) {
-          const auto issue = extract::matsys::backMaterialIssue(
-              appearance->getMaterial().get(), appearance->getBackMaterial().get());
-          if (!issue.empty())
-            add(out, Category::Value, Severity::Error, "Appearance.backMaterial " + issue);
+          const auto &front = appearance->getMaterial();
+          const auto &back = appearance->getBackMaterial();
+          const auto checkable = [](std::string_view field, const core::SFNode &child) {
+            return !child || (incompatibleAppearanceChild(field, *child).empty() &&
+                              !dynamic_cast<const UnknownNode *>(child.get()) &&
+                              !dynamic_cast<const ProtoInstanceTemplate *>(child.get()));
+          };
+          // Type errors are diagnosed on the individual fields below.
+          if (checkable("material", front) && checkable("backMaterial", back)) {
+            const auto issue = extract::matsys::backMaterialIssue(front.get(), back.get());
+            if (!issue.empty())
+              add(out, Category::Value, Severity::Error, "Appearance.backMaterial " + issue);
+          }
         }
         if (const auto *multi = dynamic_cast<const nodes::MultiTextureCoordinate *>(node))
           textureCoordinateMappings(*multi, out);
@@ -708,9 +718,19 @@ void sceneStructure(const Scene &rootScene, Diagnostics &out) {
       const bool loadSensor = x3d40 && dynamic_cast<const nodes::LoadSensor *>(node);
       const bool layoutContainer = x3d40 &&
           (node->nodeTypeName() == "LayoutGroup" || node->nodeTypeName() == "LayoutLayer");
+      const bool appearance = x3d40 && dynamic_cast<const nodes::Appearance *>(node);
       std::unordered_set<const X3DNode *> childPlacements;
       forEachChildNode(*node, [&](const auto &field, const auto &child) {
         if (field.access == core::AccessType::OutputOnly) return;
+        if (appearance && field.x3dName != "metadata" &&
+            !dynamic_cast<const UnknownNode *>(child.get()) &&
+            !dynamic_cast<const ProtoInstanceTemplate *>(child.get())) {
+          const auto required = incompatibleAppearanceChild(field.x3dName, *child);
+          if (!required.empty())
+            add(out, Category::Value, Severity::Error,
+                "Appearance." + field.x3dName + " requires " + std::string(required) +
+                    ", got " + child->nodeTypeName());
+        }
         if (x3d40 && child->nodeTypeName() == "LayoutGroup" &&
             (field.x3dName != "children" ||
              (node->nodeTypeName() != "LayoutGroup" && node->nodeTypeName() != "LayoutLayer")))

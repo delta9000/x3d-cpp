@@ -15734,10 +15734,13 @@
 - id: shape-prose-one-sided-classes
   source: 12.3.3/prose/4
   legacy: ["12.3.3@645c783c65a4"]
-  surface: host
-  status: gap
-  summary: "Material, PhysicalMaterial and UnlitMaterial are concrete one-sided models inheriting their common fields. TwoSidedMaterial is the deprecated direct material alternative."
-  remaining: "Verify generation and accepted type relationships on both Appearance sides."
+  surface: runtime
+  status: verified
+  summary: "The generated interface graph gives Material, PhysicalMaterial and UnlitMaterial the one-sided interface. TwoSidedMaterial directly implements the material interface. Both Appearance sides accept the one-sided classes and only the front accepts TwoSidedMaterial."
+  evidence:
+    - "native:Appearance accepts its specified material classes and optional properties"
+    - "native:validate diagnoses invalid Appearance child types across encodings"
+    - "native:Appearance rejects incompatible node children on live field inputs"
 
 - id: shape-prose-normal-map
   source: 12.3.4/prose/6
@@ -15759,20 +15762,27 @@
 - id: shape-prose-appearance-types
   source: 12.4.2/prose/1
   legacy: ["12.4.2@0f11e0af295d", "12.4.2@ee95262dfbd4", "12.4.2@fc9f8f6a177b", "12.4.2@dab3681ac9e1", "12.4.2@b0b51ed14d8b", "12.4.2@8e371f7386b9", "12.4.2@518311a4202f", "12.4.2@c297da4ec0df"]
-  surface: host
-  status: partial
-  summary: "Non-null Appearance fields use the respective property or material node types. Texture and texture transform fields follow their applicable abstract classes and the mapping rules."
-  evidence: ["native:FillProperties descriptor defaults, authored fields, and copies"]
-  remaining: "Verify invalid type handling, allowed texture transform descendants and absence of optional properties."
+  surface: runtime
+  status: verified
+  summary: "Appearance permits absent property nodes and enforces the defined material, property, texture and transform interfaces at validation and live input boundaries. Document readers retain authored children for diagnostics."
+  evidence:
+    - "native:Appearance accepts its specified material classes and optional properties"
+    - "native:validate diagnoses invalid Appearance child types across encodings"
+    - "native:Appearance rejects incompatible node children on live field inputs"
+    - "native:FillProperties descriptor defaults, authored fields, and copies"
 
 - id: shape-prose-appearance-shaders
   source: 12.4.2/prose/14
   legacy: ["12.4.2@5b0b838743c6"]
-  surface: host
-  status: partial
-  summary: "The shader list contains shader nodes in preference order. A supported selected shader replaces the usual rendering functions."
-  evidence: ["native:Selection takes the first supported, valid shader in order"]
-  remaining: "Validate invalid list children and verify fallback on no supported candidate."
+  surface: runtime
+  status: verified
+  summary: "Appearance.shaders accepts shader nodes in order of preference. The first supported valid shader is selected and replaces the fixed-function material. When no candidate runs, the fixed-function path remains available."
+  evidence:
+    - "native:validate diagnoses invalid Appearance child types across encodings"
+    - "native:Appearance rejects incompatible node children on live field inputs"
+    - "native:Selection takes the first supported, valid shader in order"
+    - "native:No valid shader keeps the fixed-function path"
+    - "native:x3d_cpuraster_author_shader_test"
 
 - id: shape-prose-alpha-mode
   source: 12.4.2/prose/4

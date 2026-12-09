@@ -2,6 +2,8 @@
 // names, and the profile and version fit.
 #include "doctest/doctest.h"
 #include "x3d/sdk.hpp"
+#include "x3d/nodes/Appearance.hpp"
+#include "x3d/nodes/X3DInterfaceRegistry.hpp"
 #include "x3d/nodes/FontStyle.hpp"
 #include "x3d/nodes/PixelTexture3D.hpp"
 #include "x3d/nodes/ScreenFontStyle.hpp"
@@ -1204,6 +1206,76 @@ TEST_CASE("validate checks background gradient cardinality") {
   REQUIRE(issues.size() == 2);
   CHECK(issues[0].message == "Background.skyColor requires one more value than skyAngle");
   CHECK(issues[1].message == "TextureBackground.groundColor requires one more value than groundAngle");
+}
+
+TEST_CASE("Appearance accepts its specified material classes and optional properties") {
+  namespace nodes = x3d::nodes;
+  using nodes::InterfaceId;
+  CHECK(nodes::Appearance::acceptableBackMaterialNodeTypes() ==
+        std::vector<std::string>{"X3DOneSidedMaterialNode"});
+  CHECK(nodes::Appearance::acceptableMaterialNodeTypes() ==
+        std::vector<std::string>{"X3DMaterialNode"});
+  for (const std::string type : {"Material", "PhysicalMaterial", "UnlitMaterial"}) {
+    CAPTURE(type);
+    CHECK(nodes::X3DInterfaceRegistry::nodeImplements(type, InterfaceId::X3DOneSidedMaterialNode));
+    CHECK(nodes::X3DInterfaceRegistry::nodeImplements(type, InterfaceId::X3DMaterialNode));
+    const auto doc = parse(("<X3D profile='Full' version='4.0'><Scene><Shape>"
+        "<Appearance DEF='A'><" + type + " DEF='Front'/><" + type +
+        " DEF='Back' containerField='backMaterial'/></Appearance><Box/>"
+        "</Shape></Scene></X3D>").c_str());
+    const auto appearance = std::dynamic_pointer_cast<nodes::Appearance>(doc.scene.resolve("A"));
+    REQUIRE(appearance);
+    CHECK(appearance->getMaterial() == doc.scene.resolve("Front"));
+    CHECK(appearance->getBackMaterial() == doc.scene.resolve("Back"));
+    CHECK(sdk::validate(doc).valid());
+  }
+  CHECK(nodes::X3DInterfaceRegistry::nodeImplements("TwoSidedMaterial", InterfaceId::X3DMaterialNode));
+  CHECK_FALSE(nodes::X3DInterfaceRegistry::nodeImplements(
+      "TwoSidedMaterial", InterfaceId::X3DOneSidedMaterialNode));
+  const auto otherFields = parse(R"(<X3D profile='Full' version='4.0'><Scene>
+    <Shape><Appearance><TwoSidedMaterial/><AcousticProperties/><FillProperties/>
+      <LineProperties/><PointProperties/><PixelTexture/><TextureTransform/>
+    </Appearance><Box/></Shape>
+    <Shape><Appearance><TextureTransform3D/></Appearance><Box/></Shape>
+    <Shape><Appearance><TextureTransformMatrix3D/></Appearance><Box/></Shape>
+    <Shape><Appearance><MultiTextureTransform><TextureTransform/>
+      <TextureTransform3D/></MultiTextureTransform></Appearance><Box/></Shape>
+    <Shape><Appearance/></Shape>
+  </Scene></X3D>)");
+  CHECK(only(otherFields, Category::Value).empty());
+}
+
+TEST_CASE("validate diagnoses invalid Appearance child types across encodings") {
+  for (const auto &doc : {
+      parse(R"(<X3D profile='Full' version='4.0'><Scene><Shape><Appearance>
+        <Group containerField='shaders'/><PixelTexture containerField='fillProperties'/>
+        <Box containerField='texture'/><Material/>
+        <TwoSidedMaterial containerField='backMaterial'/>
+      </Appearance><Box/></Shape></Scene></X3D>)"),
+      sdk::parseDocument("#X3D V4.0 utf8\nPROFILE Full\n"
+        "Shape { appearance Appearance { shaders [ Group {} ] fillProperties PixelTexture {} "
+        "texture Box {} material Material {} backMaterial TwoSidedMaterial {} } geometry Box {} }",
+        sdk::Encoding::ClassicVRML),
+      sdk::parseDocument(R"({"X3D":{"@profile":"Full","@version":"4.0","Scene":{"-children":[
+        {"Shape":{"-appearance":{"Appearance":{"-shaders":[{"Group":{}}],
+          "-fillProperties":{"PixelTexture":{}},"-texture":{"Box":{}},
+          "-material":{"Material":{}},"-backMaterial":{"TwoSidedMaterial":{}}}},
+          "-geometry":{"Box":{}}}}
+      ]}}})", sdk::Encoding::JSON),
+  }) {
+    const auto issues = only(doc, Category::Value);
+    REQUIRE(issues.size() == 4);
+    for (const std::string_view message : {
+        "Appearance.shaders requires X3DShaderNode, got Group",
+        "Appearance.fillProperties requires FillProperties, got PixelTexture",
+        "Appearance.texture requires X3DTextureNode, got Box",
+        "Appearance.backMaterial requires X3DOneSidedMaterialNode, got TwoSidedMaterial"}) {
+      CAPTURE(message);
+      CHECK(std::ranges::any_of(issues, [&](const auto &issue) {
+        return issue.severity == Severity::Error && issue.message == message;
+      }));
+    }
+  }
 }
 
 TEST_CASE("validate checks front and back material class, textures and mappings") {
