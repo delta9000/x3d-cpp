@@ -6,8 +6,10 @@
 #include "x3d/nodes/AcousticProperties.hpp"
 #include "x3d/nodes/Appearance.hpp"
 #include "X3DScene.hpp"
+#include "X3DProtoExpand.hpp"
 
 #include "FieldRead.hpp"
+#include "FieldTypeMatch.hpp"
 #include "NavigationSystem.hpp"
 #include "RecursionLimits.hpp"
 #include "SceneExtractor.hpp"
@@ -207,6 +209,68 @@ void X3DExecutionContext::refreshSceneTopology(Scene &scene) {
   layersValid_ = false;
   pick_.build(scene);
   vpWorldValid_ = false;
+}
+
+void X3DExecutionContext::attachResolvedExterns(
+    Scene &scene, const std::vector<ExternProtoSplice> &splices, std::size_t firstBodyRoute) {
+  if (splices.empty()) return;
+  std::unordered_map<const X3DNode *, X3DNode *> replacements;
+  std::unordered_set<const X3DNode *> retired;
+  for (const auto &splice : splices) {
+    replacements.emplace(splice.placeholder.get(), splice.primary.get());
+    retired.insert(splice.placeholder.get());
+    identity_.replace(splice.placeholder.get(), splice.primary);
+  }
+  const auto endpoints = [&](const FieldAddress &address, bool asSource) -> std::vector<FieldAddress> {
+    auto entry = replacements.find(address.node);
+    if (entry == replacements.end()) return {address};
+    auto *node = entry->second;
+    const auto declared = findEffectiveField(*address.node, *authorFields_, address.field);
+    if (!declared) return {};
+    std::vector<FieldAddress> targets{{node, address.field}};
+    if (const auto field = protoInterfaceField(node, address.field, asSource))
+      targets = field->targets;
+    std::erase_if(targets, [&](const FieldAddress &target) {
+      const auto endpoint = canonical(target);
+      const auto reflected = findEffectiveField(*endpoint.node, *authorFields_, endpoint.field);
+      return !reflected || !sameWireType(declared->type, reflected->type);
+    });
+    return targets;
+  };
+  std::vector<std::pair<FieldAddress, FieldAddress>> routes;
+  graph_.forEachRoute([&](const FieldAddress &from, const FieldAddress &to) {
+    if (!retired.contains(from.node) && !retired.contains(to.node)) return;
+    for (const auto &source : endpoints(from, true))
+      for (const auto &sink : endpoints(to, false))
+        routes.emplace_back(source, sink);
+  });
+  auto &observers = writable(fieldObservers_);
+  for (const auto &splice : splices) {
+    auto previous = observers.extract(splice.placeholder.get());
+    if (previous.empty()) continue;
+    for (auto &observer : previous.mapped()) {
+      const auto targets = endpoints({splice.placeholder.get(), observer.field}, true);
+      if (targets.empty()) {
+        listenerIndex_.erase(observer.id);
+        continue;
+      }
+      const auto target = canonical(targets.front());
+      listenerIndex_.at(observer.id).second = target.node;
+      observer.field = target.field;
+      observers[target.node].push_back(std::move(observer));
+    }
+  }
+  const auto previousNodes = sceneNodes_;
+  detachNodes(retired);
+  refreshSceneTopology(scene);
+  for (const auto *node : sceneNodes_)
+    if (!previousNodes.contains(node)) attachNode(const_cast<X3DNode *>(node));
+  for (const auto &[from, to] : routes) addRoute(from, to);
+  for (std::size_t i = firstBodyRoute; i < scene.resolvedProtoRoutes.size(); ++i) {
+    const auto &route = scene.resolvedProtoRoutes[i];
+    addRoute({route.from.get(), route.fromField}, {route.to.get(), route.toField});
+  }
+  markSceneTopologyChanged();
 }
 
 bool X3DExecutionContext::addRootNode(Scene &scene, std::shared_ptr<X3DNode> node) {

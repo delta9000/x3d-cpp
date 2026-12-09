@@ -2,12 +2,42 @@
 // Owns the document, execution context and extractor together.
 
 #include "RuntimeSession.hpp"
+#include "AssetDocumentResolvers.hpp"
 #include "InlineRuntimeSystem.hpp"
 #include "TextSystem.hpp"
 
 #include <algorithm>
 
 namespace x3d::runtime {
+namespace {
+
+class PendingExternSystem final : public System {
+public:
+  PendingExternSystem(X3DDocument &document, x3d::codec::ProtoDeclarationResolver resolver,
+                      std::string base)
+      : document_(document), resolver_(std::move(resolver)), base_(std::move(base)) {}
+
+  void attach(X3DNode *, X3DExecutionContext &) override {}
+
+  void update(double, X3DExecutionContext &ctx) override {
+    auto &scene = document_.scene;
+    if (scene.pendingExternInstances.empty() || generation_ == ctx.tickGeneration()) return;
+    generation_ = ctx.tickGeneration();
+    const auto firstBodyRoute = scene.resolvedProtoRoutes.size();
+    auto splices = retryPendingExterns(scene, resolver_, base_, document_.protoWarnings,
+                                      [&](const auto *node) { return ctx.sceneNodes().contains(node); });
+    ctx.attachResolvedExterns(scene, splices, firstBodyRoute);
+  }
+
+private:
+  X3DDocument &document_;
+  x3d::codec::ProtoDeclarationResolver resolver_;
+  std::string base_;
+  std::uint64_t generation_ = 0;
+};
+
+} // namespace
+
 std::unique_ptr<RuntimeSession> RuntimeSession::create(X3DDocument doc,
                                                        SessionOptions options) {
   return std::unique_ptr<RuntimeSession>(
@@ -101,6 +131,13 @@ RuntimeSession::RuntimeSession(X3DDocument doc, SessionOptions options)
   budget_.check("RuntimeSession::create");
   bridge_ = ctx_.buildFrom(doc_.scene);
   budget_.check("RuntimeSession::create");
+  if (options.standardRuntime && !doc_.scene.pendingExternInstances.empty()) {
+    auto resolver = std::move(options.protoResolver);
+    if (!resolver && options.assetResolver)
+      resolver = x3d::codec::assetResolversFrom(options.assetResolver).proto;
+    if (resolver)
+      ctx_.addSystem(std::make_shared<PendingExternSystem>(doc_, std::move(resolver), options.baseUrl));
+  }
   // Systems are attached after both builds and before any tick(), which is the
   // one ordering here that is real: attachStandardRuntime walks the scene the
   // buildSceneGraph pass just sanitized, and a System added after the first
