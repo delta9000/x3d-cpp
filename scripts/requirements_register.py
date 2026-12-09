@@ -273,6 +273,13 @@ def audit_errors(rows: list[dict], candidates: set[str], references: set[str],
             )
         if not valid_source:
             errors.append(f"{ident}: unknown source locator {source!r}")
+        legacy = row.get("legacy", [])
+        if not isinstance(legacy, list):
+            errors.append(f"{ident}: legacy sentences must be a list")
+        else:
+            for candidate in legacy:
+                if not isinstance(candidate, str) or candidate not in candidates:
+                    errors.append(f"{ident}: unknown legacy sentence {candidate!r}")
         if status not in DISPOSITIONS or row.get("surface") not in SURFACES:
             errors.append(f"{ident}: invalid disposition or surface")
         if not row.get("summary"):
@@ -321,7 +328,7 @@ def cmd_audit(args) -> int:
     if errors:
         return 1
 
-    mapped = {row["source"] for row in rows}
+    mapped = {source for row in rows for source in (row["source"], *row.get("legacy", []))}
     remaining = [source for source in candidates if source not in mapped]
     counts = collections.Counter(row["status"] for row in rows)
     print(f"Obligation audit: {len(rows)} records; " +

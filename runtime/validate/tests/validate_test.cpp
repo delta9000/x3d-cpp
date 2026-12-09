@@ -880,6 +880,18 @@ TEST_CASE("validate checks ElevationGrid height cardinality") {
   }
 }
 
+TEST_CASE("validate checks GeoElevationGrid height cardinality") {
+  const auto doc = parse(
+      R"(<X3D version='4.0' profile='Full'><Scene><Shape><GeoElevationGrid/></Shape>)"
+      R"(<Shape><GeoElevationGrid xDimension='2' zDimension='2' height='0 1 2 3'/></Shape>)"
+      R"(<Shape><GeoElevationGrid xDimension='2' zDimension='2' height='0 1 2'/></Shape>)"
+      R"(</Scene></X3D>)");
+  const auto issues = only(doc, Category::Value);
+  REQUIRE(issues.size() == 1);
+  CHECK(issues.front().severity == Severity::Error);
+  CHECK(issues.front().message == "GeoElevationGrid.height requires xDimension × zDimension values");
+}
+
 TEST_CASE("validate checks nonzero cone and wind particle directions") {
   const auto doc = parse(
       R"(<X3D version='4.0' profile='Full'><Scene>)"

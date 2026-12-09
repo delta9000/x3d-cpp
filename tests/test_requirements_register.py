@@ -87,6 +87,17 @@ def test_obligation_audit_does_not_treat_a_finding_as_verification() -> None:
     assert reg.audit_errors([deviation], set(), {"35.4.2"}, findings, set()) == []
 
 
+def test_obligation_audit_accepts_only_known_legacy_sentences() -> None:
+    source = "31.4.2@aecb535c4aeb"
+    row = {"id": "attribute-count", "source": "31.4.2/prose/2", "status": "gap",
+           "surface": "document", "summary": "Attribute values form whole tuples.",
+           "remaining": "Verify the authored tuple count.", "legacy": [source]}
+    assert reg.audit_errors([row], {source}, {"31.4.2"}, {}, set()) == []
+    assert reg.audit_errors([row], set(), {"31.4.2"}, {}, set()) == [
+        f"attribute-count: unknown legacy sentence {source!r}"
+    ]
+
+
 def test_official_inventory_covers_every_part_one_chapter_and_annex() -> None:
     from scripts import requirements_inventory as inventory
 

@@ -135,6 +135,9 @@ these counts.
 stable ID, a source locator, the responsible surface and a disposition. Use
 `clause@hash` for an item from the historical sentence count. Use a clause or
 annex section followed by a named prose or table item for additional entries.
+An entry with an official locator can list equivalent historical sentence hashes
+in its `legacy` field as `clause@hash` references. Check each sentence against
+the entry before linking it. The audit validates and counts those references.
 Split independent duties into separate entries, sharing a sentence locator
 where appropriate. Use a short paraphrase and record the evidence scope.
 

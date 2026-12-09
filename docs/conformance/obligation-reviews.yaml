@@ -143,3 +143,9 @@ F:
 '27':
   sha256: 255f86b6a475d549de1d6f495d41fa9166f9bc88f797415163bb83d55d5a6933
   summary: Reviewed control data, closure and knot rules, tessellation, trimming, all curve, surface and interpolator nodes, and the four support levels.
+'25':
+  sha256: 05a6d56851ef9396cb2ca6eb23cd3d6e804255571984b379160e9e35083370c1
+  summary: Reviewed reference frames, coordinate precision and optional geoid, all geospatial nodes, metadata and tile ordering, navigation, and both support levels.
+'17':
+  sha256: e7975eb8a722fc61df809b86b81b6259989d15006d1efd13b3224375151c6b12
+  summary: Reviewed lighting scopes, shared fragment operations and both calculation tables, all lighting and shading models, shadows, the three light nodes and the published support levels.
