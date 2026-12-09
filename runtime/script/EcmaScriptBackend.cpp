@@ -1676,12 +1676,10 @@ void readbackAuthorGlobals(Entry &e) {
       value = std::move(current);
     });
     if (!value.has_value()) continue;
-    // Record the new value, then post it as an event on the script's own field
-    // (always permitted, §29.2.6) so it fans out along ROUTEs at the triggering
-    // timestamp. (The cascade carries the value, not the timestamp itself; the
-    // triggering-timestamp contract is satisfied by emitting within this
-    // cascade — see ScriptSystem deliverInputEvent.)
-    e.sai->context().authorFields().setValue(*e.node, info.x3dName, value);
+    // Output-only readback is published by the cascade when it admits the
+    // event. The JS global already holds the script's own assigned value.
+    if (info.access != AccessType::OutputOnly)
+      e.sai->context().authorFields().setValue(*e.node, info.x3dName, value);
     e.sai->setField(e.node, info.x3dName, value);
   }
 }

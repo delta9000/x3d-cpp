@@ -113,6 +113,34 @@ core::SFVec3f translation(RuntimeSession &session, const std::string &def = "T")
 
 } // namespace
 
+TEST_CASE("script output readback matches its single delivered value in a timestamp") {
+  for (const auto &engine : engines()) {
+    CAPTURE(engine.name);
+    auto session = start(engine,
+        "<Script DEF='S'>"
+        "<field name='send' type='SFInt32' accessType='inputOnly'/>"
+        "<field name='out' type='SFInt32' accessType='outputOnly'/>"
+        "<![CDATA[ecmascript: function send(value) { out = value; }"
+        " function eventsProcessed() { out += 1; }]]></Script>"
+        "<IntegerTrigger DEF='T'/>"
+        "<ROUTE fromNode='S' fromField='out' toNode='T' toField='integerKey'/>");
+    const auto script = session->scene().resolve("S");
+    const auto sink = std::dynamic_pointer_cast<nodes::IntegerTrigger>(session->scene().resolve("T"));
+    REQUIRE(script);
+    REQUIRE(sink);
+    std::size_t outputs = 0;
+    auto &ctx = session->context();
+    ctx.addFieldWriteListener([&](const FieldAddress &addr) {
+      if (addr.node == script.get() && addr.field == "out") ++outputs;
+    });
+    ctx.postEvent(script.get(), "send", core::SFInt32{17});
+    session->tick(0.2);
+    CHECK(outputs == 1);
+    CHECK(sink->getIntegerKey() == 17);
+    CHECK(std::any_cast<core::SFInt32>(ctx.authorFields().getValue(*script, "out")) == 17);
+  }
+}
+
 TEST_CASE("browser services: loadURL binds a local Viewpoint without a host request") {
   for (const auto &engine : engines()) {
     CAPTURE(engine.name);

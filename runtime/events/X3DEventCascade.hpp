@@ -282,8 +282,8 @@ public:
       // the legacy cap for routed value-bearing destinations, but an inputOnly
       // arrival is an occurrence, not production of an output field (§4.4.8.5).
       if (!firstProduction) {
-        const auto *field = d.origin == Origin::Seed && norm.node
-            ? findField(*norm.node, norm.field) : nullptr;
+        const auto field = d.origin == Origin::Seed && norm.node
+            ? findEffectiveField(*norm.node, *authorFields_, norm.field) : std::nullopt;
         if (d.origin == Origin::Output || (field && field->access == AccessType::OutputOnly) ||
             (d.origin == Origin::Route && !isInputOnly(norm)))
           continue;
@@ -541,10 +541,12 @@ private:
               info.access == AccessType::InputOutput)
             for (const auto &listener : authorInputListeners_)
               listener(addr, info, value);
-        } else if (info.access == AccessType::OutputOnly && observer_) {
-          // A Script output: the engine stored the value before posting it
-          // (outputOnly author fields have no setter), so only announce it.
-          observer_(addr, std::any{}, value);
+        } else if (info.access == AccessType::OutputOnly) {
+          // Script outputs have no input setter. Publish the admitted value
+          // here so readback and observers see the same value as the ROUTEs.
+          std::any retained = info.get && info.isNode() ? info.get(*addr.node) : std::any{};
+          authorFields_->setValue(*addr.node, addr.field, value);
+          if (observer_) observer_(addr, std::move(retained), value);
         }
         return;
       }

@@ -769,9 +769,8 @@ struct ProxyScriptEngine::Impl {
     }
     auto v = decodeAny(self, info->type, value, err);
     if (!v) return false;
-    // Record a self-write before posting it, as the in-process engines do: an
-    // outputOnly author field has no setter, so the store holds its value.
-    if (node == self.node) sai.context().authorFields().setValue(*node, info->x3dName, *v);
+    if (node == self.node && info->access == core::AccessType::InputOutput)
+      sai.context().authorFields().setValue(*node, info->x3dName, *v);
     sai.setField(node, info->x3dName, std::move(*v));
     return true;
   }

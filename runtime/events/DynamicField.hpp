@@ -287,9 +287,8 @@ public:
    * @details The direct store write; the synthesized FieldInfo::set thunk
    *          applies the same checks. Writing an inputOnly field is permitted
    *          (an inputOnly field's set thunk records the last received event
-   *          value here even though it has no get); a read-only
-   *          (outputOnly/initializeOnly) field has no set thunk so the cascade
-   *          never calls this for it.
+   *          value here even though it has no get). Read-only fields have no
+   *          set thunk. The cascade publishes admitted Script outputs here.
    */
   void setValue(const X3DNode &node, const std::string &name, std::any value) {
     std::shared_ptr<NodeEntry> entry = find(&node);
