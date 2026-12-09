@@ -1934,6 +1934,143 @@ TEST_CASE("Session: a pending EXTERNPROTO attaches inside each active PROTO body
   CHECK(ctx.removeListener(outerAfter));
 }
 
+TEST_CASE("Session: one PROTO input initializes and updates both IS targets") {
+  auto doc = x3d::codec::parseDocument(R"(<X3D profile='Full' version='4.0'><Scene>
+    <ProtoDeclare name='Pair'><ProtoInterface>
+      <field name='position' type='SFVec3f' accessType='inputOutput' value='1 2 3'/>
+    </ProtoInterface><ProtoBody><Group>
+      <Transform><IS><connect nodeField='translation' protoField='position'/></IS></Transform>
+      <Transform><IS><connect nodeField='translation' protoField='position'/></IS></Transform>
+    </Group></ProtoBody></ProtoDeclare>
+    <Transform DEF='Driver'/>
+    <ProtoInstance name='Pair' DEF='Both'><fieldValue name='position' value='4 5 6'/></ProtoInstance>
+    <ROUTE fromNode='Driver' fromField='translation_changed' toNode='Both' toField='set_position'/>
+  </Scene></X3D>)");
+  auto session = RuntimeSession::create(std::move(doc), {});
+  const auto pair = std::dynamic_pointer_cast<x3d::nodes::Group>(session->scene().resolve("Both"));
+  const auto driver = session->scene().resolve("Driver");
+  REQUIRE(pair);
+  REQUIRE(driver);
+  REQUIRE(pair->getChildren().size() == 2);
+  const auto first = std::dynamic_pointer_cast<x3d::nodes::Transform>(pair->getChildren()[0]);
+  const auto second = std::dynamic_pointer_cast<x3d::nodes::Transform>(pair->getChildren()[1]);
+  REQUIRE(first);
+  REQUIRE(second);
+  CHECK(first->getTranslation() == SFVec3f{4, 5, 6});
+  CHECK(second->getTranslation() == SFVec3f{4, 5, 6});
+  REQUIRE(session->context().postEvent(driver.get(), "translation", SFVec3f{7, 8, 9}) == FieldWriteResult::Ok);
+  session->tick(0);
+  CHECK(first->getTranslation() == SFVec3f{7, 8, 9});
+  CHECK(second->getTranslation() == SFVec3f{7, 8, 9});
+}
+
+TEST_CASE("Session: a pending first body node attaches the enclosing PROTO silently") {
+  const std::string base = "memory://project";
+  const std::string world = R"(<X3D profile='Full' version='4.0'><Scene>
+    <ExternProtoDeclare name='External' url='"missing.x3d#Item" "library.x3d#Item"'>
+      <field name='position' type='SFVec3f' accessType='inputOutput'/>
+      <field name='reported' type='SFVec3f' accessType='outputOnly'/>
+    </ExternProtoDeclare>
+    <ProtoDeclare name='Inner'><ProtoInterface>
+      <field name='offset' type='SFVec3f' accessType='inputOutput' value='1 2 3'/>
+      <field name='status' type='SFVec3f' accessType='outputOnly'/>
+    </ProtoInterface><ProtoBody>
+      <ProtoInstance DEF='Private' name='External'><IS>
+        <connect nodeField='position' protoField='offset'/>
+        <connect nodeField='reported' protoField='status'/>
+      </IS></ProtoInstance>
+    </ProtoBody></ProtoDeclare>
+    <ProtoDeclare name='Outer'><ProtoInterface>
+      <field name='location' type='SFVec3f' accessType='inputOutput' value='4 5 6'/>
+      <field name='localGain' type='SFFloat' accessType='inputOutput' value='2'/>
+      <field name='result' type='SFVec3f' accessType='outputOnly'/>
+    </ProtoInterface><ProtoBody>
+      <ProtoInstance name='Inner'><IS>
+        <connect nodeField='offset' protoField='location'/>
+        <connect nodeField='status' protoField='result'/>
+      </IS></ProtoInstance>
+      <Shape DEF='Peer'><Box/></Shape>
+    </ProtoBody></ProtoDeclare>
+    <ProtoInstance DEF='Waiting' name='Outer'><fieldValue name='location' value='7 8 9'/></ProtoInstance>
+    <Group DEF='Copies'><ProtoInstance USE='Waiting'/></Group>
+    <Transform DEF='Sink'/>
+    <ROUTE fromNode='Waiting' fromField='result' toNode='Sink' toField='set_translation'/>
+  </Scene></X3D>)";
+  const std::string library = R"(<X3D profile='Full' version='4.0'><Scene>
+    <ProtoDeclare name='Item'><ProtoInterface>
+      <field name='position' type='SFVec3f' accessType='inputOutput' value='-1 -2 -3'/>
+      <field name='reported' type='SFVec3f' accessType='outputOnly'/>
+    </ProtoInterface><ProtoBody><Transform>
+      <IS><connect nodeField='scale_changed' protoField='reported'/>
+        <connect nodeField='translation' protoField='position'/></IS>
+      <Shape><Sphere/></Shape>
+    </Transform></ProtoBody></ProtoDeclare>
+  </Scene></X3D>)";
+  unsigned missing = 0;
+  unsigned requests = 0;
+  bool arrived = false;
+  AssetResolver asset = [&](const std::string &url, AssetKind kind) {
+    CHECK(kind == AssetKind::ExternProto);
+    if (url == base + "/missing.x3d") {
+      ++missing;
+      return AssetResult::makeFailed();
+    }
+    CHECK(url == base + "/library.x3d");
+    ++requests;
+    if (!arrived) return AssetResult::makePending();
+    return AssetResult::makeReady({library.begin(), library.end()});
+  };
+  const auto loaders = x3d::codec::assetResolversFrom(asset);
+  auto loaded = x3d::codec::loadDocument(world, x3d::codec::Encoding::XML, base,
+                                        loaders.proto, loaders.inlineScene);
+  REQUIRE(loaded.status == x3d::codec::LoadResult::Status::Pending);
+  REQUIRE(loaded.document.scene.canResumeExternProtos());
+  REQUIRE(loaded.document.scene.protoPeerPlacements.empty());
+  SessionOptions options;
+  options.assetResolver = asset;
+  auto session = RuntimeSession::create(std::move(loaded.document), options);
+  const auto placeholder = session->scene().resolve("Waiting");
+  const auto copies = std::dynamic_pointer_cast<x3d::nodes::Group>(session->scene().resolve("Copies"));
+  const auto sink = std::dynamic_pointer_cast<x3d::nodes::Transform>(session->scene().resolve("Sink"));
+  REQUIRE(placeholder);
+  REQUIRE(copies);
+  REQUIRE(sink);
+  const auto id = session->idOf(placeholder);
+  REQUIRE(id);
+  auto &ctx = session->context();
+  CHECK(std::any_cast<SFVec3f>(ctx.authorFields().getValue(*placeholder, "location")) == SFVec3f{7, 8, 9});
+  CHECK(std::any_cast<float>(ctx.authorFields().getValue(*placeholder, "localGain")) == 2);
+  CHECK(std::any_cast<SFVec3f>(ctx.authorFields().getValue(*placeholder, "result")) == SFVec3f{});
+  unsigned events = 0;
+  const auto observer = ctx.observe(placeholder.get(), "result", [&](const auto &) { ++events; });
+  session->tick(0);
+  CHECK(requests == 2);
+  CHECK(missing == 1);
+  CHECK(session->fullSnapshot().added.empty());
+
+  arrived = true;
+  session->tick(1);
+  const auto active = std::dynamic_pointer_cast<x3d::nodes::Transform>(session->scene().resolve("Waiting"));
+  REQUIRE(active);
+  CHECK(requests == 3);
+  CHECK(missing == 1);
+  CHECK(session->nodeById(id) == active.get());
+  CHECK(copies->getChildren() == MFNode{active});
+  CHECK_FALSE(session->scene().resolve("Private"));
+  CHECK(active->getTranslation() == SFVec3f{7, 8, 9});
+  CHECK(active->getScale() == SFVec3f{1, 1, 1});
+  CHECK(std::any_cast<float>(ctx.authorFields().getValue(*active, "localGain")) == 2);
+  CHECK(session->scene().protoPeerPlacements.size() == 1);
+  CHECK(session->fullSnapshot().added.size() == 2);
+  CHECK(events == 0);
+  CHECK(sink->getTranslation() == SFVec3f{});
+  REQUIRE(ctx.postEvent(active.get(), "scale", SFVec3f{3, 4, 5}) == FieldWriteResult::Ok);
+  session->tick(2);
+  CHECK(events == 1);
+  CHECK(sink->getTranslation() == SFVec3f{3, 4, 5});
+  CHECK(ctx.removeListener(observer));
+}
+
 TEST_CASE("Session: a pending Inline loads on the tick its bytes arrive") {
   PendingFetches host;
   const auto resolvers = x3d::codec::assetResolversFrom(host.resolver());

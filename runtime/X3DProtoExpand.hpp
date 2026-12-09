@@ -48,7 +48,7 @@ struct DepthScope {
 // targets alive and prevent address reuse while multiple outer instances share
 // the same caller fieldValue graph.
 struct ExpandContext {
-  std::optional<std::size_t> resumeExternAt;
+  std::optional<Scene::ExternCandidate> resumeExtern;
   bool replaceOnly = false;
   std::map<std::shared_ptr<X3DNode>, std::shared_ptr<X3DNode>,
            std::owner_less<std::shared_ptr<X3DNode>>> callerResults;
