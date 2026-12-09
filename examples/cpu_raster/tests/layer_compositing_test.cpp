@@ -460,8 +460,7 @@ TEST_CASE("CPU raster composites intensity-alpha and RGBA volume texels") {
       {"1 1 1 1 0x40", {64.0f / 255, 64.0f / 255, 64.0f / 255}},
       {"2 1 1 1 0xff80", {128.0f / 255, 128.0f / 255, 1}},
       {"3 1 1 1 0xff4000", {1, 64.0f / 255, 0}},
-      // The MFInt32 value -16777088 carries the packed bits FF 00 00 80.
-      {"4 1 1 1 -16777088", {128.0f / 255, 0, 127.0f / 255}},
+      {"4 1 1 1 0xff000080", {128.0f / 255, 0, 127.0f / 255}},
   };
   for (const auto &test : cases) {
     CAPTURE(test.image);

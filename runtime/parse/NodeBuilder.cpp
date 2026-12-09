@@ -45,7 +45,12 @@ bool applyField(x3d::nodes::X3DNode &node, std::string_view x3dName,
   }
   if (!f->isWritable())
     return false; // Skip outputOnly/inputOnly; initializeOnly has a reflection setter.
-  noteValueSyntax(node.nodeTypeName(), f->x3dName, f->type, wire);
+  const std::string type = node.nodeTypeName();
+  if (f->type == X3DFieldType::MFInt32 && x3dName == "image" && type == "PixelTexture3D") {
+    f->set(node, std::any(parsePixelTexture3DImage(wire)));
+    return true;
+  }
+  noteValueSyntax(type, f->x3dName, f->type, wire);
   std::any v = parseValue(f->type, wire);
   if (!v.has_value()) return false;
   f->set(node, v);

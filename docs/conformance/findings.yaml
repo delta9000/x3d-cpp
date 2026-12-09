@@ -1972,6 +1972,16 @@
   status: closed
   summary: "Custom vertex-attribute nodes silently dropped — 'attrib' children never read."
   note: "Fixed: MeshBuilder extracts FloatVertexAttribute (1-4 components), Matrix3VertexAttribute (9), and Matrix4VertexAttribute (16) into named MeshData vertex streams, expanded by coordIndex alongside positions. Covered by custom vertex attributes follow expanded coordinate vertices in mesh_builder_attributes_test.cpp."
+- id: TEX3D-PACKED-WORDS
+  nodes: [PixelTexture3D]
+  fields: [PixelTexture3D.image]
+  component: Texturing3D
+  clause: "33.2.5, 33.4.3, 5.3.6, 5.3.7"
+  kind: interpretation
+  severity: major
+  status: fixed
+  summary: "The PixelTexture3D voxel payload accepts the unsigned pixel notation from SFImage in an MFInt32 field."
+  note: "Section 33.4.3 describes four header integers and refers to the SFImage definition for pixel values. Section 5.3.6 reads each pixel as an unsigned number and §5.3.7 defines MFInt32 storage as signed. Readers preserve the bits of unsigned voxel literals and accept their signed equivalents. The header remains signed and writers emit signed MFInt32 values."
 - id: TEX3D-SINGLE-BASE
   nodes: [ComposedTexture3D, ImageTexture3D, PixelTexture3D]
   interfaces: [X3DTexture3DNode, X3DSingleTextureNode]

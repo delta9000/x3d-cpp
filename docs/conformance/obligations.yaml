@@ -8328,10 +8328,14 @@
   source: 33.2.5/prose/1
   split_from: tex3d-prose-texel-component-mapping
   surface: document
-  status: partial
-  summary: "The PixelTexture3D image field represents packed RGBA texels in an MFInt32 array."
-  evidence: ["native:C feed: 3D textures expose every texel format and the resolved sampler axes"]
-  remaining: "Resolve the SFImage packed-pixel cross-reference in §33.4.3 against MFInt32 syntax. Verify that full-width unsigned hexadecimal inputs are either retained or explicitly rejected as specified, including XML and Classic readers and validator diagnostics."
+  status: verified
+  finding: TEX3D-PACKED-WORDS
+  summary: "PixelTexture3D readers preserve unsigned 32-bit packed texels in signed MFInt32 storage and diagnose malformed tokens or values beyond their allowed width. XML, Classic and JSON writers preserve the texel bits on round trip."
+  evidence:
+    - "native:PixelTexture3D packed RGBA words survive X3D readers and writers"
+    - "native:validate diagnoses malformed or overflowing PixelTexture3D words"
+    - "native:C feed: 3D textures expose every texel format and the resolved sampler axes"
+    - "native:CPU raster composites intensity-alpha and RGBA volume texels"
 
 - id: tex3d-prose-texel-component-mapping-cpu-seams
   source: 33.2.5/prose/1
