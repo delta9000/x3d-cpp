@@ -7822,15 +7822,18 @@
   nodes: [EnvironmentLight]
   component: Lighting
   clause: "17.4, 17.5 Table 17.6"
-  severity: major
-  status: open
-  summary: X3D 4.0 Lighting Level 3 lists EnvironmentLight without a matching node definition.
+  severity: minor
+  status: closed
+  kind: interpretation
+  summary: The EnvironmentLight row in X3D 4.0 Table 17.6 is an editorial error.
   note: >-
-    Table 17.6 lists EnvironmentLight at Level 3. Section 17.4 defines
-    DirectionalLight, PointLight and SpotLight, and the X3D 4.0 UOM has
-    no concrete EnvironmentLight. The 4.1 UOM supplies the concrete
-    node definition and the reader detects its use as 4.1 content.
-    The Level 3 claim for a strict 4.0 configuration remains unresolved.
+    X3D 4.0 Section 17.4 and its UOM omit a concrete EnvironmentLight
+    definition. The [X3D 4.1 draft's Table 17.6](https://www.web3d.org/specifications/X3Dv4Draft/ISO-IEC19775-1v4.1-CD/Part01/components/lighting.html)
+    explicitly identifies its listing in X3D 4.0 as incorrect and
+    proposes the node for 4.1. The SDK's edition check follows the
+    concrete definitions and reports EnvironmentLight as 4.1 content.
+    Lighting Level 3 presentation checks still apply to the lights
+    and shading models defined in X3D 4.0.
 
 - id: LIGHT-SPOT-AUTHORED-ANGLE
   nodes: [SpotLight]
