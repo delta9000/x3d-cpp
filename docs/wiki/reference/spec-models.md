@@ -61,6 +61,7 @@ per-corner values a host receives for one geometry node.
 | `tests/spec_models/layout.py` | The LayoutRectangles pixel model, clause 36 |
 | `tests/spec_models/clip_fog.py` | The ClipPlanes, ScopedFog and AuthoredFogDepth pixel models, clauses 11, 17 and 24 |
 | `tests/spec_models/statements.py` | EXTERNPROTO, UNIT and Anchor fragment models |
+| `tests/spec_models/text.py` | Text bounds and redraws, clause 15 |
 | `scripts/spec_oracle.py` | The commands below |
 | `tests/test_spec_models.py`, `tests/test_spec_geometry.py` | Checks of the models and the comparison that need no build |
 | `tests/test_spec_pixel_models.py` | The same for pixel models, with clause values worked out by hand |
@@ -469,6 +470,7 @@ document boundary (§7.2.5.2–§7.2.5.4).
 | `interpolation.py` | EaseInEaseOut | §19.4.4 |
 | `event_utilities.py` | BooleanFilter, BooleanToggle, BooleanTrigger, IntegerTrigger, TimeTrigger, BooleanSequencer, IntegerSequencer | §30.2.4, §30.3.1, §30.4 |
 | `time.py` | TimeSensor | §8.2.4, §8.4.1 |
+| `text.py` | Text and FontStyle. A second Text supplies natural line dimensions. The model checks lengths, spacing, axis directions, justified bounds, and initial and redraw events after a string write and FontStyle replacement. | §15.2.2.3, §15.4.1, §15.4.2 |
 | `timepause.py` | TimeSensorPause: a TimeSensor, looping or not, paused and resumed by `set_pauseTime` and `set_resumeTime` to times now, ahead or past | §8.2.4.2, §8.2.4.4, §8.4.1 |
 | `picking.py` | LinePickSensor (GEOMETRY): one segment in a moved, turned and scaled Transform, three Box targets, sortOrder CLOSEST, ALL and ALL_SORTED, targets and segment moved at run time | §38.2.2, §38.2.3, §38.3.2, §38.4.1 |
 | `picking.py` | PointPickSensor, PrimitivePickSensor (Box, Sphere, Cylinder, Cone) and VolumePickSensor (convex Box or octahedron), in a moved, turned and scaled Transform, with PickableGroup (`pickable`, `objectType`, `matchCriterion`), `enabled` and moved targets | §38.2.2, §38.2.3, §38.3.1, §38.3.2, §38.4.2 to §38.4.5 |
@@ -508,6 +510,7 @@ document boundary (§7.2.5.2–§7.2.5.4).
 |---|---|---|
 | Spline interpolators | `closed` | A closed spline wraps the lengths of the key intervals round its ends, not the key values |
 | Spline interpolators | `clamp-low`, `clamp-high` | A fraction outside the keys gives the nearest end value, as §19.2.2 states for linear interpolators |
+| Text | `max-extent` | After per-line length, a single factor fits the longest string along the major axis and compresses all strings proportionally (finding `TEXT-MAX-EXTENT-SCALE`) |
 | EaseInEaseOut | `domain` | The eased fraction of a key interval is mapped back onto that interval (finding `INTERP-EASE-DOMAIN`) |
 | Sequencers | `past-last-repeated` | A fraction past a repeated last key selects the last key value (finding `SEQ-PAST-REPEATED-LAST-KEY`) |
 | Sequencers | `last-repeated` | A fraction equal to a repeated last key selects the first or the last value given for it |
@@ -627,6 +630,7 @@ document boundary (§7.2.5.2–§7.2.5.4).
 |---|---|
 | Linear and spline interpolators | Key and key value counts that do not correspond; a fraction in the same tick as a new key list |
 | OrientationInterpolator | Key orientations within 0.2 rad of a half turn apart, which have no shortest path |
+| Text | Natural glyph metrics, the vertical origin offset for horizontal minor FIRST, script- or language-specific shaping, and whether non-default lengths or maxExtent produce bounds events |
 | ColorInterpolator | Key colours with hues more than 0.4 of the circle apart |
 | NormalInterpolator | Key normals more than about 143 degrees apart |
 | EaseInEaseOut | Fractions outside the key range; fewer than two keys |

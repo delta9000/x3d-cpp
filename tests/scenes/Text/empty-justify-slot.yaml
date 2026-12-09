@@ -1,0 +1,18 @@
+title: Empty major justification preserves the explicit minor alignment
+component: Text
+spec: ["§15.2.2.3 Direction and justification", "§15.4.2 Text"]
+covers: [Text, FontStyle]
+run: {fps: 10, duration: 0.1}
+expect:
+  - field: Font.justify
+    at: 0
+    equals: [BEGIN, MIDDLE]
+    why: "§15.2.2.3 assigns the first slot to major alignment and the second to minor alignment. The empty first slot uses its default BEGIN."
+  - feed: items.Label.boundsMin.0
+    at: 0
+    equals: 0
+    why: "§15.2.2.3 Table 15.2 anchors the left edge of each horizontal left-to-right BEGIN line at X=0."
+  - event: Words.origin
+    at: 0
+    count: 1
+    why: "§15.4.2 requires the origin event when Text is first drawn with default length and maxExtent."

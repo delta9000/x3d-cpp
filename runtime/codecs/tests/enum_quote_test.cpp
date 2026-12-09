@@ -81,6 +81,26 @@ static std::string enumOf(const sdk::X3DDocument &d, const std::string &type,
   return out;
 }
 
+TEST_CASE("FontStyle justify keeps empty alignment positions in every encoding") {
+  const auto xml = sdk::parseDocument(
+      R"(<X3D profile="Full" version="4.0"><Scene>
+      <Shape><Text string='"H"'><FontStyle justify='"" "MIDDLE"'/></Text></Shape>
+      </Scene></X3D>)", sdk::Encoding::XML);
+  CHECK(enumOf(xml, "FontStyle", "justify") == "BEGIN MIDDLE");
+
+  const auto classic = sdk::parseDocument(
+      "#X3D V4.0 utf8\nPROFILE Full\n"
+      R"(Shape { geometry Text { string ["H"] fontStyle FontStyle { justify ["" "END"] } } })",
+      sdk::Encoding::ClassicVRML);
+  CHECK(enumOf(classic, "FontStyle", "justify") == "BEGIN END");
+
+  const auto json = sdk::parseDocument(R"({"X3D": {"@profile": "Full", "@version": "4.0",
+      "Scene": {"-children": [{"Shape": {"-geometry": {"Text": {"@string": ["H"],
+      "-fontStyle": {"FontStyle": {"@justify": ["END", ""]}}}}}}]}}})",
+      sdk::Encoding::JSON);
+  CHECK(enumOf(json, "FontStyle", "justify") == "END FIRST");
+}
+
 TEST_CASE("enum respelling: either spelling reads, writers follow the version") {
   for (const char *version : {"4.0", "4.1"}) {
     for (auto spelling :

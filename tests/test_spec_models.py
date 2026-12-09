@@ -27,6 +27,7 @@ from tests.spec_models import (
     picking,
     pointing,
     timepause,
+    text,
 )
 from tests.spec_models import framework as fw
 from tests.spec_models import time as time_models
@@ -409,6 +410,19 @@ def test_an_open_field_leaves_its_tick_s_other_fields_falsifiable() -> None:
     assert [m.rule for m in mismatches] == ["echo"]
 
 
+def test_relative_events_use_watched_values_from_the_same_tick() -> None:
+    model = Probe(random.Random(0), CLOCK)
+    p = fw.Prediction()
+    want = fw.Relative((("kept", "SFInt32"),), lambda count: fw.exact(count / 2))
+    p.emit(1, "out", want, "echo")
+    both = seen({1: ["2"]}, {1: {"kept": "4"}})
+    assert fw.compare(model, p, both, 4)[0] == []
+    missing = seen({1: ["2"]}, {1: {}})
+    assert "kept" in fw.compare(model, p, missing, 4)[0][0].expected
+    assert fw.break_rule(model, p, "echo") == 1
+    assert fw.compare(model, p, both, 4)[0][0].rule == "echo"
+
+
 @pytest.mark.parametrize("name", sorted(MODELS))
 def test_every_checked_rule_can_be_falsified_somewhere(name: str) -> None:
     """Each non-open rule decides at least one prediction over a few seeds."""
@@ -431,6 +445,30 @@ def test_every_checked_rule_can_be_falsified_somewhere(name: str) -> None:
 def value(want: fw.Want):
     assert len(want.values) == 1
     return want.values[0]
+
+
+def test_text_length_and_maxextent_use_the_major_axis() -> None:
+    natural = [(1.0, 2.0), (1.0, 4.0), (1.0, 6.0)]
+    # Vertical: requested 8, the second line keeps 4, and the missing
+    # third length keeps 6. maxExtent 4 halves every major dimension.
+    lines = text.ExpectedLines(1, 3, (8.0, 0.0), 4.0)
+    assert value(lines(natural, natural)) == [(1.0, 4.0), (1.0, 2.0), (1.0, 3.0)]
+
+
+def test_text_block_spacing_and_minor_alignment() -> None:
+    font = text.Font(True, True, True, 2.0, 1.5, ("", "MIDDLE"))
+    block = text.ExpectedBlock(font)
+    # Three horizontal lines of height 2 have baselines 3 apart.
+    size = value(block([(2.0, 2.0), (3.0, 2.0), (4.0, 2.0)]))
+    assert size == (4.0, 8.0)
+    assert value(text.ExpectedOrigin(font)(size, (0.0, 0.0, 0.0))) == (0.0, 4.0, 0.0)
+
+
+def test_text_vertical_alignment_uses_both_direction_flags() -> None:
+    font = text.Font(False, False, False, 1.0, 1.0, ("END", "BEGIN"))
+    # Columns advance left. The first column's right edge is 0. Characters
+    # advance upwards, so END puts the top of every column at 0.
+    assert value(text.ExpectedOrigin(font)((5.0, 6.0), (0.0, 0.0, 0.0))) == (-5.0, 0.0, 0.0)
 
 
 def test_linear_interpolation_19_2_2() -> None:
