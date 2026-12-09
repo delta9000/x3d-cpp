@@ -19136,10 +19136,12 @@
 - id: sound-prose-channel-mixing
   source: 16.2.5/prose/5
   surface: host
-  status: partial
-  summary: "Channel count uses maximum, clamped maximum, or explicit width. Speaker layout applies mixing equations and falls back to discrete channels when no defined layout matches. Explicit discrete mixing zero-fills or drops channels to the target width."
-  evidence: ["native:ChannelSelector uses the configured width and Web Audio mix rules", "native:The backend's configured count controls clamped stereo downmix"]
-  remaining: "Verify each supported speaker layout and numerical upmix and downmix with all count modes."
+  status: verified
+  summary: "Channel count mode selects the widest, clamped or explicit width. Speaker interpretation converts between mono, stereo, quad and 5.1. Discrete interpretation or an unrecognized layout copies matching channels and pads or drops the remainder."
+  evidence: ["native:ChannelSelector uses the configured width and Web Audio mix rules", "native:The backend's configured count controls clamped stereo downmix", "native:Channel mixing follows every speaker layout and count mode"]
+  finding: SOUND-CHANNEL-MIXING-INTERPRETATION
+  sdk:
+    disposition: sdk
 
 - id: sound-prose-linear-gain
   source: 16.2.5/prose/12
