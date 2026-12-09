@@ -314,6 +314,21 @@ x3d::runtime::extract::ShaderValidator makeGlShaderValidator(std::shared_ptr<boo
   };
 }
 
+x3d::runtime::extract::ShaderValidation compileAuthorStage(
+    const x3d::runtime::extract::ShaderStageDesc &stage) {
+  const GLenum type = glStageOf(stage.stage);
+  if (!type) return {false, "unsupported shader stage"};
+  if ((type == GL_TESS_CONTROL_SHADER || type == GL_TESS_EVALUATION_SHADER) &&
+      !GLAD_GL_ARB_tessellation_shader)
+    return {false, "tessellation stages need OpenGL 4.0 or ARB_tessellation_shader"};
+  std::string error;
+  if (const GLuint shader = compileShader(type, stage.source, "author", &error)) {
+    glDeleteShader(shader);
+    return {true, {}};
+  }
+  return {false, std::move(error)};
+}
+
 GLuint linkProgram(GLuint vs, GLuint fs) {
   GLuint p = glCreateProgram();
   glAttachShader(p, vs);
@@ -1876,6 +1891,7 @@ int main(int argc, char **argv) {
   // Light up the full behavior runtime (TimeSensor clock, interpolators,
   // followers, event utilities, view-dependent, key sensors, viewpoint bind) so
   // authored animation/sensors actually run — then add the interactive systems.
+  meshOptions.shaders.compiler = compileAuthorStage;
   x3d::runtime::attachStandardRuntime(scene, ctx, nullptr, {}, {}, meshOptions.shaders);
   auto navSys = x3d::runtime::attachInteractive(scene, ctx);
   InputBridge input(ctx, win, navSys);

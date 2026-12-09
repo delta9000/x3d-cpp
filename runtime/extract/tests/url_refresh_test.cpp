@@ -205,10 +205,12 @@ TEST_CASE("Inline autoRefresh unloads the content and loads the url again") {
   CHECK(*loads == 3);
 }
 
-TEST_CASE("ShaderPart autoRefresh fetches the source again") {
+TEST_CASE("ShaderPart autoRefresh stages only the scheduled source without relinking") {
   auto source = std::make_shared<std::string>("void main(){}");
+  std::vector<std::string> requests;
   SessionOptions opts;
-  opts.meshOptions.shaders.resolver = [source](const std::string &, AssetKind) {
+  opts.meshOptions.shaders.resolver = [source, &requests](const std::string &url, AssetKind) {
+    requests.push_back(url);
     return AssetResult::makeReady(std::vector<std::uint8_t>(source->begin(), source->end()));
   };
   auto s = session("<Shape><Appearance><ComposedShader language='GLSL'>"
@@ -220,16 +222,17 @@ TEST_CASE("ShaderPart autoRefresh fetches the source again") {
   s->fullSnapshot();
   REQUIRE(s->extractor().item(0).shaderProgram.has_value());
   CHECK(s->extractor().item(0).shaderProgram->stages[1].source == "void main(){}");
+  requests.clear();
   *source = "void main(){discard;}";
   s->tick(0.5);
   s->delta();
   CHECK(s->extractor().item(0).shaderProgram->stages[1].source == "void main(){}");
   s->tick(1.0);
-  CHECK(updatedMaterial(s->delta()));
+  (void)s->delta();
   REQUIRE(s->extractor().item(0).shaderProgram.has_value());
-  CHECK(s->extractor().item(0).shaderProgram->stages[1].source == "void main(){discard;}");
-  // The vertex part has no autoRefresh, but the program is selected as a whole.
-  CHECK(s->extractor().item(0).shaderProgram->stages[0].source == "void main(){discard;}");
+  CHECK(requests == std::vector<std::string>{"f.glsl"});
+  CHECK(s->extractor().item(0).shaderProgram->stages[1].source == "void main(){}");
+  CHECK(s->extractor().item(0).shaderProgram->stages[0].source == "void main(){}");
 }
 
 TEST_CASE("FontLibrary descriptors change on a refresh so the backend fetches again") {

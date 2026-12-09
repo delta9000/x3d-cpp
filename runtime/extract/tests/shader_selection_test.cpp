@@ -374,23 +374,155 @@ TEST_CASE("A pending url becomes valid when it arrives") {
   CHECK(h.item().shaderProgram.has_value());
 }
 
-TEST_CASE("Source edits re-select; losing validity falls back and deselects") {
+TEST_CASE("GLSL URL edits keep the linked program until successful explicit activation") {
+  SessionOptions options;
+  std::vector<std::string> linkAttempts;
+  std::vector<std::string> compiled;
+  options.meshOptions.shaders.compiler = [&](const ex::ShaderStageDesc &stage) {
+    compiled.push_back(stage.source);
+    return ex::ShaderValidation{true, ""};
+  };
+  options.meshOptions.shaders.validator = [&](const ex::ShaderProgramDesc &program) {
+    const std::string &fragment = program.stages.back().source;
+    linkAttempts.push_back(fragment);
+    return ex::ShaderValidation{fragment != "bad link", ""};
+  };
   Host h(shape("<ComposedShader DEF='S' language='GLSL'>" + part("VERTEX", kVert) +
                "<ShaderPart DEF='F' type='FRAGMENT' url='\"data:,void%20main()%7B%7D\"'/>"
-               "</ComposedShader>"));
+               "</ComposedShader>"), options);
+  const std::size_t initialLinks = linkAttempts.size();
   REQUIRE(h.item().shaderProgram.has_value());
   CHECK(h.item().shaderProgram->stages[1].source == "void main(){}");
 
-  auto d = h.post("F", "url", std::any(MFString{"data:,void%20main()%7Bdiscard;%7D"}));
-  CHECK(updatedMaterial(d));
+  h.post("F", "url", std::any(MFString{"data:,void%20main()%7Bdiscard;%7D"}));
+  REQUIRE(h.item().shaderProgram.has_value());
+  CHECK(h.item().shaderProgram->stages[1].source == "void main(){}");
+  CHECK(linkAttempts.size() == initialLinks);
+  CHECK(compiled.back() == "void main(){discard;}");
+  h.session->fullSnapshot();
+  REQUIRE(h.item().shaderProgram.has_value());
+  CHECK(h.item().shaderProgram->stages[1].source == "void main(){}");
+
+  CHECK(updatedMaterial(h.post("S", "activate", std::any(SFBool{true}))));
   REQUIRE(h.item().shaderProgram.has_value());
   CHECK(h.item().shaderProgram->stages[1].source == "void main(){discard;}");
+  CHECK(linkAttempts.size() == initialLinks + 1);
 
-  d = h.post("F", "url", std::any(MFString{"missing.glsl"}));
-  CHECK(updatedMaterial(d));
-  CHECK_FALSE(h.item().shaderProgram.has_value());
+  h.post("F", "url", std::any(MFString{"data:,bad%20link"}));
+  CHECK(linkAttempts.size() == initialLinks + 1);
+  h.post("S", "activate", std::any(SFBool{true}));
+  REQUIRE(h.item().shaderProgram.has_value());
+  CHECK(h.item().shaderProgram->stages[1].source == "void main(){discard;}");
+  CHECK(h.events("S.isValid") == std::vector<bool>{true, true, false});
+  CHECK(h.events("S.isSelected") == std::vector<bool>{true});
+}
+
+TEST_CASE("GLSL part-list edits wait for activation and pending stages keep the old program") {
+  SessionOptions options;
+  bool available = false;
+  unsigned links = 0;
+  options.meshOptions.shaders.resolver = [&](const std::string &url, ex::AssetKind kind) {
+    CHECK(url == "later.glsl");
+    CHECK(kind == ex::AssetKind::Shader);
+    if (!available) return ex::AssetResult::makePending();
+    const std::string source = "void main(){discard;}";
+    return ex::AssetResult::makeReady(std::vector<std::uint8_t>(source.begin(), source.end()));
+  };
+  options.meshOptions.shaders.validator = [&](const ex::ShaderProgramDesc &program) {
+    ++links;
+    return ex::structuralShaderValidation(program);
+  };
+  Host h(shape("<ComposedShader DEF='S' language='GLSL'>" + part("VERTEX", kVert, "V") +
+               part("FRAGMENT", kFrag) + "</ComposedShader>" +
+               "<ComposedShader language='GLSL'><ShaderPart DEF='NewF' type='FRAGMENT' "
+               "url='\"later.glsl\"'/></ComposedShader>"), options);
+  REQUIRE(links == 1);
+  auto &scene = h.session->scene();
+  h.post("S", "parts", std::any(MFNode{scene.resolve("V"), scene.resolve("NewF")}));
+  REQUIRE(h.item().shaderProgram.has_value());
+  CHECK(h.item().shaderProgram->stages[1].source == kFrag);
+  CHECK(links == 1);
+
+  h.post("S", "activate", std::any(SFBool{true}));
+  CHECK(links == 1);
+  REQUIRE(h.item().shaderProgram.has_value());
+  CHECK(h.item().shaderProgram->stages[1].source == kFrag);
+  available = true;
+  CHECK(updatedMaterial(h.tick()));
+  CHECK(links == 2);
+  REQUIRE(h.item().shaderProgram.has_value());
+  CHECK(h.item().shaderProgram->stages[1].source == "void main(){discard;}");
+  CHECK(h.events("S.isValid") == std::vector<bool>{true, true});
+  CHECK(h.events("S.isSelected") == std::vector<bool>{true});
+}
+
+TEST_CASE("GLSL LoadSensor distinguishes source download from successful stage compilation") {
+  SessionOptions options;
+  bool available = false;
+  std::vector<std::string> requests;
+  options.meshOptions.shaders.resolver = [&](const std::string &url, ex::AssetKind kind) {
+    CHECK(kind == ex::AssetKind::Shader);
+    requests.push_back(url);
+    if (!available) return ex::AssetResult::makePending();
+    return ex::AssetResult::makeReady(std::vector<std::uint8_t>(url.begin(), url.end()));
+  };
+  options.meshOptions.shaders.compiler = [](const ex::ShaderStageDesc &stage) {
+    return ex::ShaderValidation{stage.source != "bad.glsl", ""};
+  };
+  options.meshOptions.shaders.validator = [](const ex::ShaderProgramDesc &program) {
+    return ex::ShaderValidation{program.stages.back().source != "good.glsl", ""};
+  };
+  Host h(shape("<ComposedShader DEF='S' language='GLSL'>" + part("VERTEX", kVert) +
+               "<ShaderPart DEF='F' type='FRAGMENT' url='\"data:,old\"'/>"
+               "</ComposedShader>") +
+             "<LoadSensor DEF='Load'><ShaderPart USE='F' containerField='children'/></LoadSensor>", options);
+  h.tick();
+  std::vector<bool> active, loaded;
+  h.session->context().observe(&h.node("Load"), "isActive", [&](const auto &event) {
+    active.push_back(std::any_cast<bool>(event.value));
+  });
+  h.session->context().observe(&h.node("Load"), "isLoaded", [&](const auto &event) {
+    loaded.push_back(std::any_cast<bool>(event.value));
+  });
+  h.post("F", "url", std::any(MFString{"bad.glsl"}));
+  CHECK(active.empty());
+  CHECK(loaded.empty());
+  available = true;
+  h.tick();
+  CHECK(active.empty());
+  CHECK(loaded == std::vector<bool>{true});
+
+  h.post("F", "url", std::any(MFString{"good.glsl"}));
+  CAPTURE(active.size());
+  CAPTURE(loaded.size());
+  CHECK(active == std::vector<bool>{true});
+  h.tick();
+  CHECK(active == std::vector<bool>{true, false});
+  CHECK(loaded == std::vector<bool>{true, true});
+  CHECK(requests == std::vector<std::string>{"bad.glsl", "bad.glsl", "good.glsl"});
+  REQUIRE(h.item().shaderProgram.has_value());
+  CHECK(h.item().shaderProgram->stages[1].source == "old");
+  h.post("S", "activate", std::any(SFBool{true}));
   CHECK(h.events("S.isValid") == std::vector<bool>{true, false});
-  CHECK(h.events("S.isSelected") == std::vector<bool>{true, false});
+  CHECK(active == std::vector<bool>{true, false});
+  CHECK(loaded == std::vector<bool>{true, true});
+}
+
+TEST_CASE("GLSL initial load does not request linking after a stage fails to compile") {
+  SessionOptions options;
+  unsigned links = 0;
+  options.meshOptions.shaders.compiler = [](const ex::ShaderStageDesc &stage) {
+    return ex::ShaderValidation{stage.source != "uncompilable", ""};
+  };
+  options.meshOptions.shaders.validator = [&](const ex::ShaderProgramDesc &) {
+    ++links;
+    return ex::ShaderValidation{true, ""};
+  };
+  Host h(shape("<ComposedShader DEF='S' language='GLSL'>" + part("VERTEX", kVert) +
+               part("FRAGMENT", "uncompilable") + "</ComposedShader>"), options);
+  CHECK(links == 0);
+  CHECK_FALSE(h.item().shaderProgram.has_value());
+  CHECK(h.events("S.isValid") == std::vector<bool>{false});
 }
 
 TEST_CASE("activate re-resolves urls and re-reports validity") {

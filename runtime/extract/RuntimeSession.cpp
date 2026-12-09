@@ -107,8 +107,8 @@ RuntimeSession::RuntimeSession(X3DDocument doc, SessionOptions options)
     attachStandardRuntime(doc_.scene, ctx_, std::move(options.assetResolver),
                           std::move(options.inlineResolver),
                           options.baseUrl,
-                          // The extractor's copy selects the bound program;
-                          // this one drives the matching §31 events.
+                          // The shader system shares linked programs between
+                          // §31 events and extraction.
                           options.meshOptions.shaders,
                           std::move(options.assetResolverWithBase));
   if (options.standardRuntime)

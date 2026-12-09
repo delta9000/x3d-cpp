@@ -11622,6 +11622,11 @@
   summary: "Vertex shaders take over model-view and projection transforms, texture transforms and generation, normal transforms and normalization, vertex and color-material lighting, and point-size attenuation."
   evidence: ["native:x3d_poc_author_shader_gl"]
   remaining: "Verify each replaced operation in a host using authored vertex shaders."
+  sdk:
+    disposition: host
+    owner: OpenGL shader host
+    configuration: Authored GLSL vertex stage
+    acceptance: "Compare vertex output for the listed transform, normal, lighting, and point-size operations with each fixed-function operation bypassed."
 
 - id: glsl-prose-fragment-fog
   source: I.3.2/prose/3
@@ -11629,13 +11634,31 @@
   status: gap
   summary: "An authored fragment shader takes over fog application."
   remaining: "Render fog with an authored shader and distinguish shader output from fixed-function fog."
+  sdk:
+    disposition: host
+    owner: OpenGL shader host
+    configuration: Authored GLSL fragment stage with Fog or LocalFog
+    acceptance: "Compare known shader output with fixed-function fog enabled and disabled in the scene."
 
 - id: glsl-prose-loadsensor
   source: I.3.3/prose/1
   surface: binding
   status: gap
-  summary: "LoadSensor retains its isLoaded semantics. The binding conditions isActive on source download, a valid GL handle, source submission and compilation. Linking is separate."
-  remaining: "Verify events and timing for the four stages, including a successful compile followed by a failed link."
+  summary: "The OpenGL host reports a successful stage only after creating the handle, submitting source and compiling without error."
+  remaining: "Trace real GL calls and routed LoadSensor events across stage and link outcomes."
+  sdk:
+    disposition: host
+    owner: OpenGL shader host
+    configuration: GLSL stage compiler with a LoadSensor watching ShaderPart
+    acceptance: "Exercise handle creation failure, source submission failure, stage failure, and stage success followed by link failure."
+
+- id: glsl-prose-loadsensor-sdk
+  source: I.3.3/prose/1
+  split_from: glsl-prose-loadsensor
+  surface: runtime
+  status: verified
+  summary: "SDK LoadSensor distinguishes source download from stage readiness and keeps its outputs independent of program link success."
+  evidence: ["native:GLSL LoadSensor distinguishes source download from successful stage compilation"]
 
 - id: glsl-prose-vertex-attributes
   source: I.3.4/prose/1
@@ -11677,10 +11700,11 @@
   source: I.5.1/prose/1
   split_from: glsl-prose-shader-url-mutation
   surface: runtime
-  status: gap
+  status: verified
   summary: "The SDK resolves replacement shader sources after a URL edit while preserving the selected program descriptor and reporting LoadSensor state."
-  evidence: ["native:Source edits re-select; losing validity falls back and deselects"]
-  remaining: "The cited case encodes immediate fallback. Reproduce live URL replacement through RuntimeSession, report staging to the host and route LoadSensor events without promoting the replacement before explicit relink."
+  evidence:
+    - "native:GLSL URL edits keep the linked program until successful explicit activation"
+    - "native:GLSL LoadSensor distinguishes source download from successful stage compilation"
 
 - id: glsl-prose-initial-link
   source: I.5.1/prose/2
@@ -11688,21 +11712,62 @@
   status: partial
   summary: "Initial sources link automatically when all required downloads and compilation succeed."
   evidence: ["native:x3d_poc_author_shader_gl"]
-  remaining: "Verify loading and compilation failures prevent link attempts, with an observable compiler and linker boundary."
+  remaining: "Measure real GL link calls for failed downloads and compilation."
+  sdk:
+    disposition: host
+    owner: OpenGL shader host
+    configuration: Initial ComposedShader selection in the GLSL binding
+    acceptance: "Observe zero GL link attempts for incomplete or uncompilable programs and a linked program for complete sources."
+
+- id: glsl-prose-initial-link-sdk
+  source: I.5.1/prose/2
+  split_from: glsl-prose-initial-link
+  surface: runtime
+  status: verified
+  summary: "The SDK automatically requests an initial link after sources resolve and compile, and suppresses link requests for pending or failed stages."
+  evidence:
+    - "native:A pending url becomes valid when it arrives"
+    - "native:GLSL initial load does not request linking after a stage fails to compile"
 
 - id: glsl-prose-object-change
   source: I.5.2/prose/1
   surface: binding
   status: gap
   summary: "Post-load changes to the composing object list leave the selected executable running until an explicit relink."
-  remaining: "Verify additions, removals and failed replacements through ComposedShader.parts."
+  remaining: "Compare GL rendering before explicit relink, after success, and after failure following a parts edit."
+  sdk:
+    disposition: host
+    owner: OpenGL shader host
+    configuration: Linked ComposedShader receiving a parts edit
+    acceptance: "Keep the old rendered result until the edited stage list links successfully."
+
+- id: glsl-prose-object-change-sdk
+  source: I.5.2/prose/1
+  split_from: glsl-prose-object-change
+  surface: runtime
+  status: verified
+  summary: "The SDK retains the active descriptor when ComposedShader.parts changes, including while replacement stages remain pending after activation."
+  evidence: ["native:GLSL part-list edits wait for activation and pending stages keep the old program"]
 
 - id: glsl-prose-attribute-change
   source: I.5.3/prose/1
   surface: binding
   status: gap
-  summary: "New geometry attribute node instances become visible to the shader after explicit relink."
-  remaining: "Exercise post-load attribute additions and removals before and after activate."
+  summary: "The renderer binds newly eligible per-vertex attributes after an explicit link."
+  remaining: "Compare attribute-driven rendering before and after relink."
+  sdk:
+    disposition: host
+    owner: OpenGL shader host
+    configuration: Linked GLSL program using an authored per-vertex attribute
+    acceptance: "Observe the new attribute in shader output after activation and preserve previous output before it."
+
+- id: glsl-prose-attribute-change-sdk
+  source: I.5.3/prose/1
+  split_from: glsl-prose-attribute-change
+  surface: runtime
+  status: gap
+  summary: "The SDK keeps new attribute node instances out of the active program's render feed until a successful explicit link."
+  remaining: "Exercise geometry attribute additions with unchanged shader source. Preserve per-program eligibility over delta updates and expose the new attributes after activate."
 
 - id: glsl-prose-activation
   source: I.5.4/prose/1
@@ -11711,6 +11776,22 @@
   summary: "A TRUE activate event requests relink and replaces the selected executable with the newly linked program."
   evidence: ["native:activate re-resolves urls and re-reports validity"]
   remaining: "Verify actual GL relinking after URL and part list changes, including link failure."
+  sdk:
+    disposition: host
+    owner: OpenGL shader host
+    configuration: GLSL activation with an existing executable
+    acceptance: "Show successful relinking changes rendered output and failed relinking keeps the prior executable."
+
+- id: glsl-prose-activation-sdk
+  source: I.5.4/prose/1
+  split_from: glsl-prose-activation
+  surface: runtime
+  status: verified
+  summary: "A TRUE activate requests a link and replaces the SDK program descriptor on success. Selection persists through a failed replacement and FALSE does not relink."
+  evidence:
+    - "native:activate re-resolves urls and re-reports validity"
+    - "native:GLSL URL edits keep the linked program until successful explicit activation"
+    - "native:GLSL part-list edits wait for activation and pending stages keep the old program"
 
 - id: hlsl-prose-scope
   source: J.1/prose/1
