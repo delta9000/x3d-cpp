@@ -162,6 +162,7 @@ struct TextureCopy {
 
 struct x3d_material {
   runtime::extract::MaterialDesc desc;
+  bool volumeBoxDefault = false;
   std::vector<x3d::c_api::TextureCopy> textures;
   std::unique_ptr<x3d_material> back;
 };
@@ -782,12 +783,14 @@ x3d::c_api::TextureCopy copyTexture(const runtime::extract::TextureRef &ref) {
   return t;
 }
 
-std::unique_ptr<x3d_material> copyMaterial(const runtime::extract::MaterialDesc &desc) {
+std::unique_ptr<x3d_material> copyMaterial(const runtime::extract::MaterialDesc &desc,
+                                           bool volumeBoxDefault) {
   auto material = std::make_unique<x3d_material>();
   material->desc = desc;
+  material->volumeBoxDefault = volumeBoxDefault;
   material->desc.backMaterial.reset();
   for (const auto &ref : desc.textures) material->textures.push_back(copyTexture(ref));
-  if (desc.backMaterial) material->back = copyMaterial(*desc.backMaterial);
+  if (desc.backMaterial) material->back = copyMaterial(*desc.backMaterial, volumeBoxDefault);
   return material;
 }
 
@@ -1972,7 +1975,8 @@ x3d_status x3d_session_item_material(const x3d_session *pointer, uint32_t id,
   return boundary([&] {
     auto &result = output(out);
     const auto &item = checkedItem(checkedSession(pointer), id);
-    auto material = copyMaterial(item.material);
+    auto material = copyMaterial(item.material,
+                                 runtime::extract::texture3DBoxDefault(item.material.textures));
     clampTexcoordSets(*material, item.mesh ? texcoordSetCount(*item.mesh) : 0);
     result = material.release();
   });
@@ -2018,6 +2022,13 @@ x3d_status x3d_material_view(const x3d_material *pointer, x3d_material_data *out
     copy3(result.hatch_color, d.fill.hatchColor);
     result.hatch_style = d.fill.hatchStyle;
     result.back_material_constraint_met = d.backMaterialConstraintMet;
+  });
+}
+
+x3d_status x3d_material_volume_box_default(const x3d_material *pointer, uint8_t *out) {
+  return boundary([&] {
+    auto &result = output(out);
+    result = required(pointer).volumeBoxDefault;
   });
 }
 

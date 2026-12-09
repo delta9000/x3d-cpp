@@ -545,6 +545,12 @@ X3D_C_API x3d_status x3d_session_item_material(const x3d_session *session, uint3
                                               x3d_material **out);
 /* Views remain valid until the material is freed. */
 X3D_C_API x3d_status x3d_material_view(const x3d_material *material, x3d_material_data *out);
+/* §33.2.4 default for volume sampling. When no authored 3D coordinates
+ * are present, 1 selects geometry-box coordinates and 0 uses (s,t,0)
+ * from the selected 2D coordinate stream. Apply texture3d_matrix after
+ * computing or reading the coordinates. */
+X3D_C_API x3d_status x3d_material_volume_box_default(const x3d_material *material,
+                                                      uint8_t *out);
 X3D_C_API x3d_status x3d_material_texture(const x3d_material *material, size_t index,
                                          x3d_texture_data *out);
 /* Stage `stage` of texture `index` (see x3d_texture_data.stage_count). */

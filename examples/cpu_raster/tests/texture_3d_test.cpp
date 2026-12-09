@@ -204,6 +204,33 @@ int main() {
     CHECK(texel(multi, left, mid) == 'r');
     CHECK(texel(multi, right, mid) == 'g');
   }
+  {
+    // The later volume stage uses the geometry's default UVs. The first
+    // stage's 2D transform belongs to its white texture.
+    const auto fb = render(
+        std::string("<MultiTexture mode='\"REPLACE\" \"MODULATE\"'>"
+                    "<PixelTexture image='1 1 3 0xffffff'/>") +
+        kPixel3D + "</MultiTexture>"
+        "<MultiTextureTransform>"
+        "<TextureTransform translation='0.5 0'/>"
+        "<TextureTransform3D/>"
+        "</MultiTextureTransform>",
+        "", "-2 -2 1, 2 -2 1, 2 2 -1, -2 2 -1");
+    CHECK(texel(fb, left, mid) == 'r');
+    CHECK(texel(fb, right, mid) == 'g');
+  }
+  {
+    // Material mapping can select a later 2D coordinate stream even when
+    // the geometry has no authored R values. The volume uses R = 0.
+    const auto fb = render(
+        std::string("<UnlitMaterial emissiveTextureMapping='later'>") +
+        kPixel3D + "</UnlitMaterial>",
+        "<MultiTextureCoordinate>"
+        "<TextureCoordinate mapping='first' point='0.25 0, 0.25 0, 0.25 0, 0.25 0'/>"
+        "<TextureCoordinate mapping='later' point='0.75 0, 0.75 0, 0.75 0, 0.75 0'/>"
+        "</MultiTextureCoordinate>");
+    CHECK(texel(fb, mid, mid) == 'g');
+  }
   if (failures) std::fprintf(stderr, "%d failure(s)\n", failures);
   else std::printf("texture_3d_test: OK\n");
   return failures ? 1 : 0;

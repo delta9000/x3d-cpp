@@ -602,8 +602,9 @@ inline void renderView(Framebuffer &fb, rt::extract::SceneExtractor &extractor,
                        : ex::MeshData{};
     const ex::MeshData &mesh = it.skin || it.particles ? deformed : *it.mesh;
     if (mesh.positions.empty() || mesh.indices.empty()) return;
-    std::vector<Vertex> verts =
-        toVertices(mesh, ex::texture3DBoxDefault(it.material.textures));
+    const bool boxDefault = ex::texture3DBoxDefault(it.material.textures);
+    std::vector<Vertex> verts = toVertices(mesh, boxDefault);
+    raster.setTexcoords3BoxDefault(boxDefault);
     // §17.2.2.3: a Color node keeps the material's alpha. The surface shaders
     // take it from the material; lines, points and author shaders read it here.
     if (mesh.hasColors && !mesh.colorsHaveAlpha)

@@ -57,6 +57,7 @@ struct FragmentInput {
   // The mesh carries authored TextureCoordinate3D/4D coordinates in texcoord3
   // (a cube map without a generator is then indexed by them).
   bool texcoord3Authored = false;
+  bool texcoord3BoxDefault = true;
   std::vector<std::optional<glsl::vec3>> texcoordSets3;
 };
 
@@ -93,6 +94,7 @@ public:
   // Whether the next draws' Vertex::texcoord3 are authored TextureCoordinate3D
   // or TextureCoordinate4D coordinates (FragmentInput::texcoord3Authored).
   void setTexcoords3Authored(bool authored) { texcoords3Authored_ = authored; }
+  void setTexcoords3BoxDefault(bool enabled) { texcoords3BoxDefault_ = enabled; }
 
   // Draw an indexed triangle list. `verts` are local-frame; matrices place them.
   // ccw/solid come from MeshData; blend selects the opaque (depth-write) or the
@@ -433,6 +435,7 @@ private:
           f.frontFacing = frontFacing;
           f.eyeToWorld = &eyeToWorld_;
           f.texcoord3Authored = texcoords3Authored_;
+          f.texcoord3BoxDefault = texcoords3BoxDefault_;
         }
 
         // Coarse screen-space derivatives (one pair per quad, as GL coarse mode):
@@ -539,6 +542,7 @@ private:
   runtime::extract::ViewportRegion scissor_; // region_ narrowed by any clip
   glsl::mat3 eyeToWorld_ = glsl::mat3::identity(); // of the current drawTriangles.
   bool texcoords3Authored_ = false;
+  bool texcoords3BoxDefault_ = true;
 };
 
 } // namespace x3d::cpuraster
