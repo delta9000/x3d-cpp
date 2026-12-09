@@ -1,0 +1,5 @@
+# A source review is complete when all applicable obligations in that source
+# have a disposition. A reviewed source can still contain implementation gaps.
+'6':
+  sha256: 59c848a918e276d710b1ed9c5b634ecbd275c5f90785c534093d2697ac43483b
+  summary: Reviewed file, generator and browser criteria and the profile minimum-support rules.

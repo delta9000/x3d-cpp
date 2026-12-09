@@ -114,7 +114,15 @@ bool allowed(const ProfileDef &profile, const std::string &component, const Usag
   return true;
 }
 
-const ProfileDef *definition(Profile profile) {
+const ProfileDef *definition(Profile profile, std::optional<core::X3DVersion> edition = {}) {
+  if (profile == Profile::Full && edition == core::X3DVersion{4, 0}) {
+    // clang-format off
+    static const ProfileDef full40 =
+#include "profile_full_4_0.gen.inc"
+    ;
+    // clang-format on
+    return &full40;
+  }
   for (const auto &def : profileDefs())
     if (def.profile == profile) return &def;
   return nullptr;
@@ -129,8 +137,14 @@ bool fits(const ProfileDef &def, const std::map<std::string, Usage> &usage) {
 
 std::vector<ComponentShortfall> profileShortfalls(const Scene &scene, Profile profile,
                                                   std::span<const Component> declared) {
+  return profileShortfalls(scene, profile, declared, std::nullopt);
+}
+
+std::vector<ComponentShortfall> profileShortfalls(const Scene &scene, Profile profile,
+                                                  std::span<const Component> declared,
+                                                  std::optional<core::X3DVersion> edition) {
   std::vector<ComponentShortfall> out;
-  const ProfileDef *def = definition(profile);
+  const ProfileDef *def = definition(profile, edition);
   if (!def) return out;
   for (const auto &entry : componentUsage(scene)) {
     // Named references, not structured bindings: clang 14 cannot capture bindings.
@@ -156,11 +170,13 @@ std::vector<ComponentShortfall> profileShortfalls(const Scene &scene, Profile pr
 }
 
 std::vector<Component> profileComponents(Profile profile) {
+  return profileComponents(profile, std::nullopt);
+}
+
+std::vector<Component> profileComponents(Profile profile, std::optional<core::X3DVersion> edition) {
   std::vector<Component> out;
-  for (const ProfileDef &def : profileDefs()) {
-    if (def.profile != profile) continue;
-    for (const auto &[name, level] : def.allowed) out.push_back({name, level});
-  }
+  if (const auto *def = definition(profile, edition))
+    for (const auto &[name, level] : def->allowed) out.push_back({name, level});
   std::sort(out.begin(), out.end(),
             [](const Component &a, const Component &b) { return a.name < b.name; });
   return out;

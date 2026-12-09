@@ -253,6 +253,32 @@ TEST_CASE("Inline profile requirements apply to an empty child scene") {
   CHECK(sdk::validate(root("Interactive")).valid());
 }
 
+TEST_CASE("Full profile uses the published levels for the source edition") {
+  const auto makeRoot = [](const std::string &version, const std::string &childVersion) {
+    const auto loader = [&](const auto &, const auto &) {
+      auto child = sdk::parseDocument(
+          "<X3D version='" + childVersion + "' profile='Full'><Scene/></X3D>");
+      return std::make_shared<x3d::runtime::Scene>(std::move(child.scene));
+    };
+    return sdk::parseDocument(
+        "<X3D version='" + version + "' profile='Full'><Scene>"
+        "<Inline url='&quot;child.x3d&quot;'/></Scene></X3D>",
+        sdk::Encoding::XML, "", {}, loader);
+  };
+  CHECK(only(makeRoot("4.0", "4.0"), Category::ProfileExceeded).empty());
+  CHECK(only(makeRoot("4.1", "4.0"), Category::ProfileExceeded).empty());
+  CHECK(only(makeRoot("4.1", "4.1"), Category::ProfileExceeded).empty());
+  const auto mixed = only(makeRoot("4.0", "4.1"), Category::ProfileExceeded);
+  REQUIRE(mixed.size() == 2);
+  CHECK(mixed[0].message.starts_with("Inline declarations require component GaussianSplats:1"));
+  CHECK(mixed[1].message.starts_with("Inline declarations require component Text:2"));
+
+  const auto oldDoc = parse(R"(<X3D version="4.0" profile="Full"><Scene><FontLibrary/></Scene></X3D>)");
+  CHECK(only(oldDoc, Category::ProfileExceeded).size() == 1);
+  const auto newDoc = parse(R"(<X3D version="4.1" profile="Full"><Scene><FontLibrary/></Scene></X3D>)");
+  CHECK(only(newDoc, Category::ProfileExceeded).empty());
+}
+
 TEST_CASE("MPEG4Interactive uses Annex D component levels and named node exceptions") {
   const auto grid = parse(R"(<X3D version="4.0" profile="MPEG4Interactive"><Scene>)"
                           R"(<Shape><ElevationGrid/></Shape></Scene></X3D>)");

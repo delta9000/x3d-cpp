@@ -126,3 +126,13 @@ def test_all_full_profile_capacity_rows_have_a_disposition() -> None:
                    if row["source"].startswith("F.6/table-F.4/")}
     # The published table has one header followed by these 51 numbered review rows.
     assert represented == set(range(2, 53))
+
+
+def test_source_review_is_pinned_to_the_published_hash() -> None:
+    inventory = {"sources": [{"scope": "6", "sha256": "abc"}, {"scope": "F", "sha256": "def"}]}
+    reviews = {"6": {"sha256": "abc", "summary": "Reviewed everything in this source."}}
+    assert reg.reviewed_sources(inventory, reviews) == ({"F"}, [])
+    reviews["6"]["sha256"] = "changed"
+    pending, errors = reg.reviewed_sources(inventory, reviews)
+    assert pending == {"6", "F"}
+    assert errors == ["source '6': missing review summary or mismatched source hash"]

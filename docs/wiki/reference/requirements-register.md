@@ -41,6 +41,7 @@ from `tests/scenes/spec-clauses.json`.
 | `requirements_register.py report` | Prints the shares of sentences whose clause a model, a scene, or only a finding cites, and the 20 largest clauses nothing tests | Nothing |
 | `requirements_register.py report -v` | The same, listing every such clause | Nothing |
 | `requirements_register.py audit` | Check obligation records and test references, then count dispositions and linked sentence candidates | Nothing |
+| `requirements_register.py audit --complete` | Require a full reviewed disposition inventory for every chapter, annex and legacy sentence candidate | Nothing |
 | `requirements_register.py audit --unmapped` | Also list every unlinked historical sentence hash by clause | Nothing |
 | `requirements_register.py audit --spec DIR` | Also report clauses where a local Markdown recount differs from the historical count | A local Part01 Markdown copy |
 
@@ -144,6 +145,7 @@ where appropriate. Use a short paraphrase and record the evidence scope.
 | `gap` | The entry needs implementation, evidence, or a host acceptance test. |
 | `deviation` | A finding records the behavior that differs from the standard. |
 | `informative` | The source was reviewed. It supplies context or an example of another obligation. |
+| `external` | The obligation applies to a standards publisher or another party outside the implementation claim. |
 
 Evidence uses `model:Name.rule`, `native:Test name`,
 `scene:Component/scene:observed-target` or `reference:component:clause:name`.
@@ -151,7 +153,10 @@ Component evidence checks the published name against the Full profile table
 and the generated runtime node-component table. `audit` checks that the references
 exist. Record a verified disposition after reviewing and running its evidence
 in the stated configuration. The gate checks references during incremental
-work. The eventual completion gate also needs a complete obligation inventory.
+work. The completion gate checks the chapter and annex review sign-offs from
+`docs/conformance/obligation-reviews.yaml` against the official source hashes.
+A sign-off records review completeness. The status of each implementation
+obligation remains in the inventory.
 
 The [published Part 1 contents](https://www.web3d.org/specifications/X3Dv4/ISO-IEC19775-1v4-IS/Part01/Architecture.html)
 defines the review queue. The official HTML inventory covers all 42 chapters and

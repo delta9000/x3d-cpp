@@ -31,6 +31,7 @@ REPO = Path(__file__).resolve().parent.parent
 REGISTER = REPO / "docs" / "conformance" / "requirements.json"
 OBLIGATIONS = REGISTER.with_name("obligations.yaml")
 SOURCE_INVENTORY = REGISTER.with_name("requirements-sources.json")
+REVIEWS = REGISTER.with_name("obligation-reviews.yaml")
 CLAUSES = REPO / "tests" / "scenes" / "spec-clauses.json"
 SCENES = REPO / "tests" / "scenes"
 FINDINGS = REPO / "docs" / "conformance" / "findings.yaml"
@@ -208,7 +209,7 @@ def cmd_report(args) -> int:
 
 # ---------------------------------------------------------------- obligation audit
 
-DISPOSITIONS = ("verified", "partial", "gap", "deviation", "informative")
+DISPOSITIONS = ("verified", "partial", "gap", "deviation", "informative", "external")
 SURFACES = {"document", "runtime", "host", "binding", "reference"}
 ANNEXES = set("ABCDEFGHIJKLMZ")
 
@@ -292,13 +293,27 @@ def audit_errors(rows: list[dict], candidates: set[str], references: set[str],
     return errors
 
 
+def reviewed_sources(inventory: dict, reviews: dict) -> tuple[set[str], list[str]]:
+    expected = {source["scope"]: source["sha256"] for source in inventory["sources"] if source["scope"]}
+    reviewed = set()
+    errors = []
+    for scope, review in reviews.items():
+        if scope not in expected or review.get("sha256") != expected[scope] or not review.get("summary"):
+            errors.append(f"source {scope!r}: missing review summary or mismatched source hash")
+        else:
+            reviewed.add(scope)
+    return set(expected) - reviewed, errors
+
+
 def cmd_audit(args) -> int:
     rows = yaml.safe_load(OBLIGATIONS.read_text())
     register = json.loads(REGISTER.read_text())["clauses"]
     candidates = [f"{clause}@{digest}" for clause, hashes in register.items() for digest in hashes]
     findings = {row["id"]: row for row in yaml.safe_load(FINDINGS.read_text())}
-    errors = audit_errors(rows, set(candidates), set(json.loads(CLAUSES.read_text())),
-                          findings, audit_evidence())
+    unreviewed, errors = reviewed_sources(json.loads(SOURCE_INVENTORY.read_text()),
+                                          yaml.safe_load(REVIEWS.read_text()))
+    errors += audit_errors(rows, set(candidates), set(json.loads(CLAUSES.read_text())),
+                           findings, audit_evidence())
     for error in errors:
         print(f"error: {error}", file=sys.stderr)
     if errors:
@@ -311,7 +326,9 @@ def cmd_audit(args) -> int:
           ", ".join(f"{counts[status]} {status}" for status in DISPOSITIONS))
     print(f"Legacy sentence candidates: {len(candidates) - len(remaining)} linked, "
           f"{len(remaining)} unmapped of {len(candidates)}")
-    print("Inventory in progress; counts describe reviewed records only.")
+    print(f"Official sources awaiting full review: {len(unreviewed)} chapters and annexes")
+    if remaining or unreviewed:
+        print("Inventory in progress; counts describe reviewed records only.")
     if args.spec:
         recounted = count(Path(args.spec))
         changed = sorted((clause for clause in register.keys() | recounted.keys()
@@ -321,6 +338,9 @@ def cmd_audit(args) -> int:
         print("Clauses differing from the historical count: " + (", ".join(changed) or "none"))
     if args.unmapped:
         print("\n".join(remaining))
+    if getattr(args, "complete", False) and (remaining or unreviewed):
+        print("Full prose review is incomplete.", file=sys.stderr)
+        return 1
     return 0
 
 
@@ -335,6 +355,7 @@ def main() -> int:
     r.set_defaults(fn=cmd_report)
     audit = sub.add_parser("audit")
     audit.add_argument("--spec", help="compare an optional local Part01 Markdown copy")
+    audit.add_argument("--complete", action="store_true", help="require all sources and legacy candidates to be reviewed")
     audit.add_argument("--unmapped", action="store_true", help="list unlinked legacy sentence hashes")
     audit.set_defaults(fn=cmd_audit)
     args = ap.parse_args()

@@ -1136,3 +1136,116 @@
   status: gap
   summary: A Full-profile Script supports 25 fields for each access type.
   remaining: Exercise the boundary for each field access through both the Java and ECMAScript host configurations.
+
+- id: proto-type-names-unique
+  source: 4.4.4.1@07217fcaa47d
+  surface: document
+  status: partial
+  summary: Each scope has unique prototype type names, including the built-in node name set.
+  evidence: [native:proto_shadow_xml, native:proto_shadow_classicvrml, native:proto_shadow_json]
+  remaining: Built-in collisions are covered. Review same-scope duplicates across PROTO and EXTERNPROTO alongside legal nested shadowing.
+
+- id: component-higher-level-inherits-lower-level
+  source: 4.5.3@35c7a76b1345
+  surface: host
+  status: gap
+  summary: A claimed component level includes the required features of its lower levels.
+  remaining: Map every level table to scoped acceptance checks, including table entries that widen existing node field support.
+
+- id: component-advertisement-prerequisites
+  source: 4.5.3@a9215dabe1f4
+  surface: host
+  status: gap
+  summary: A host claiming a component level also supports the prerequisites for that level.
+  remaining: Validate advertised host capabilities against the prerequisite rows for each enabled component.
+
+- id: component-amendment-table-format
+  source: 4.5.3@8b0f959feeee
+  surface: reference
+  status: external
+  summary: New component specifications use the prescribed support-level table format.
+  remaining: This duty applies to authors of amendments and additional parts of the standard.
+
+- id: concrete-encoding-abstract-equivalence
+  source: 4.8@e81f18e31d1b
+  surface: document
+  status: partial
+  summary: Each concrete encoding preserves the applicable abstract scene semantics.
+  evidence: ["native:roundtrip_test: USE + ROUTE survive XML->JSON->VRML->XML"]
+  remaining: Check each claimed codec against its separate encoding edition, including prototype and header semantics.
+
+- id: chapter-core-additional-content-capabilities
+  source: 7.2.5.1@f0b263960849
+  surface: document
+  status: partial
+  summary: Content loaded into an existing scene stays within the profile and components declared by the containing scene.
+  evidence: ["native:Inline declarations extend the root's required component levels"]
+  remaining: Check runtime Inline loads and the createX3DFromStream, createX3DFromString and createX3DFromUrl paths where exposed.
+
+- id: core-utf8-header-encoding
+  source: 7.2.5.2@81ed7bbcdd05
+  surface: document
+  status: partial
+  summary: The header identifies UTF-8 as the character encoding.
+  evidence: ["native:malformed UTF-8 input is a Value reader warning"]
+  remaining: Verify header encoding declarations, which are distinct from checking the byte stream.
+
+- id: core-human-readable-header
+  source: 7.2.5.2@81522b5ca01d
+  surface: document
+  status: partial
+  summary: The header information is human-readable in the claimed encoding.
+  evidence: ["native:roundtrip: sample document"]
+  remaining: Map the header form for each claimed ISO/IEC 19776 encoding and assert the encoded header directly.
+
+- id: core-declared-profile-required
+  source: 7.2.5.3@3887a860eecc
+  surface: document
+  status: gap
+  summary: The application declares the required profile at the beginning of the document.
+  remaining: Give strict validation a way to diagnose a missing profile while preserving lenient parse behavior.
+
+- id: core-reject-unsupported-profile
+  source: 7.2.5.3@3a04f7a0c22a
+  surface: host
+  status: gap
+  summary: A browser rejects documents whose declared profile and component combination it cannot present.
+  remaining: Verify an explicit host-capability rejection path with both profile-only and extended declarations.
+
+- id: core-profile-edition-qualified
+  source: 7.2.5.3@a258cc1abb1b
+  surface: document
+  status: verified
+  summary: Document validation uses the Full profile levels for X3D 4.0 or 4.1 according to the source edition of the root and Inline documents.
+  evidence: ["native:Full profile uses the published levels for the source edition"]
+
+- id: core-reject-unsupported-component
+  source: 7.2.5.4@f643368dd4af
+  surface: host
+  status: gap
+  summary: A browser rejects a component declaration above the capabilities of its configuration.
+  remaining: Validate positive and negative authoring cases against the configured renderer and media backends.
+
+- id: core-component-only-declared-support
+  source: 7.2.5.4@5022f8a4960e
+  surface: document
+  status: verified
+  summary: Explicitly declaring Geometry3D leaves the Shape requirements subject to their own declaration.
+  evidence: ["native:component declarations cover only their own component"]
+
+- id: core-components-do-not-include-prerequisites
+  source: 7.2.5.4@35a7fe3da909
+  surface: document
+  status: verified
+  summary: A component request leaves prerequisite node availability governed by their own component levels.
+  evidence: ["native:component declarations cover only their own component"]
+
+- id: core-declared-component-level-covers-node-usage
+  source: 7.2.5.4@64623a61cfbb
+  surface: document
+  status: partial
+  summary: Authoring profiles and explicit components cover the nodes and levels used by the file.
+  evidence:
+    - "native:a component above the declared profile is an error naming its nodes"
+    - "native:a component statement extends the declared profile"
+  remaining: Add field-specific support levels, profile table restrictions and runtime-created content to the validation scope.
