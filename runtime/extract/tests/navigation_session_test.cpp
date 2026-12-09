@@ -68,6 +68,55 @@ TEST_CASE("Session navigation: a ProximitySensor reports each move in the tick i
   CHECK(p.sent.size() == 4);
 }
 
+TEST_CASE("Session sensors: overlapping proximity, collision and visibility report independently") {
+  // §22.2: disabling any one mechanism leaves the other two event streams
+  // unchanged. Keep the viewer stationary and change each tested region.
+  for (const std::string disabled : {"", "P", "C", "V"}) {
+    CAPTURE(disabled);
+    sdk::SessionOptions options;
+    options.interaction.navigation = true;
+    auto s = sdk::RuntimeSession::create(sdk::parseDocument(R"(
+<X3D profile='Full' version='4.0'><Scene>
+  <Viewpoint position='0 0 1.1'/><NavigationInfo type='"NONE"'/>
+  <ProximitySensor DEF='P' size='2 2 2' center='0 0 1'/>
+  <Collision DEF='C'><Shape><Box DEF='B' size='1 1 1'/></Shape></Collision>
+  <VisibilitySensor DEF='V' size='2 2 2'/>
+</Scene></X3D>)"), options);
+    const auto proximity = s->scene().resolve("P");
+    const auto collision = s->scene().resolve("C");
+    const auto visibility = s->scene().resolve("V");
+    const auto box = s->scene().resolve("B");
+    auto &ctx = s->context();
+    if (!disabled.empty())
+      ctx.postEvent(s->scene().resolve(disabled).get(), "enabled", false);
+
+    using Edge = std::pair<double, bool>;
+    std::vector<Edge> proximityEdges, collisionEdges, visibilityEdges;
+    const auto observe = [&](auto *node, auto &edges) {
+      ctx.observe(node, "isActive", [&edges](const auto &event) {
+        edges.emplace_back(event.time, std::any_cast<bool>(event.value));
+      });
+    };
+    observe(proximity.get(), proximityEdges);
+    observe(collision.get(), collisionEdges);
+    observe(visibility.get(), visibilityEdges);
+
+    s->tick(0);
+    ctx.postEvent(proximity.get(), "center", SFVec3f{10, 0, 1});
+    s->tick(1);
+    ctx.postEvent(box.get(), "size", SFVec3f{2, 2, 2});
+    s->tick(2);
+    ctx.postEvent(visibility.get(), "center", SFVec3f{0, 0, 10});
+    s->tick(3);
+    ctx.postEvent(box.get(), "size", SFVec3f{1, 1, 1});
+    s->tick(4);
+
+    CHECK(proximityEdges == (disabled == "P" ? std::vector<Edge>{} : std::vector<Edge>{{0, true}, {1, false}}));
+    CHECK(collisionEdges == (disabled == "C" ? std::vector<Edge>{} : std::vector<Edge>{{2, true}, {4, false}}));
+    CHECK(visibilityEdges == (disabled == "V" ? std::vector<Edge>{} : std::vector<Edge>{{0, true}, {3, false}}));
+  }
+}
+
 TEST_CASE("Session navigation: FLY rises along the viewpoint's +Y, not the view's") {
   // §23.3.1: the up vector is +Y of the viewpoint's coordinate system; its
   // orientation, here a pitch down, does not tilt it.

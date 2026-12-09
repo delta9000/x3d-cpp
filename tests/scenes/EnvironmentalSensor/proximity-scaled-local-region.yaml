@@ -1,0 +1,36 @@
+title: A proximity region uses its transformed box and reports pose changes at exit
+component: EnvironmentalSensor
+spec: ["§22.4.1 ProximitySensor"]
+covers: [ProximitySensor]
+run: {fps: 10, duration: 1.2}
+inputs:
+  - {at: 0.4, send: Start.set_position, value: "4 -1 -5"}
+  - {at: 0.8, send: Sensor.set_center, value: "5 2 -5"}
+expect:
+  - field: Sensor.isActive
+    during: [0, 0.3]
+    equals: false
+    why: "§22.4.1: the rotated and scaled sensor box spans local x from 0 to 2; the start maps to local x 2.5 and lies outside"
+  - event: Sensor.isActive
+    at: 0.4
+    count: 1
+    equals: true
+    why: "§22.4.1: the next viewer position maps into the sensor box"
+  - event: Sensor.position_changed
+    at: 0.4
+    count: 1
+    equals: "1.5 2 -5"
+    why: "§22.4.1: the reported pose uses the sensor coordinate system with its nonuniform scale and rotation taken into account"
+  - event: Sensor.isActive
+    at: 0.8
+    count: 1
+    equals: false
+    why: "§22.4.1: moving the box center leaves the stationary viewer outside"
+  - event: Sensor.position_changed
+    at: 0.8
+    count: 0
+    why: "§22.4.1: the viewer position in the sensor frame remains unchanged when the box alone moves"
+  - event: Sensor.orientation_changed
+    at: 0.8
+    count: 0
+    why: "§22.4.1: the viewer orientation in the sensor frame also remains unchanged"

@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<X3D profile="Immersive" version="4.0">
+  <Scene>
+    <Viewpoint DEF="Start" position="6.5 1 -5"/>
+    <NavigationInfo type='"NONE"'/>
+    <Transform translation="10 -4 0" rotation="0 0 1 1.570796327" scale="2 3 1">
+      <ProximitySensor DEF="Sensor" center="1 2 -5" size="2 2 2"/>
+    </Transform>
+  </Scene>
+</X3D>

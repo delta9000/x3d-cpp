@@ -49,7 +49,9 @@ public:
       else advance(ctx);
     }
     if (cur) {
-      lastCam_ = relativeCamera(ctx); // relative camera of the bound vp
+      lastBase_ = ctx.viewerBasePose();
+      lastHead_ = headTransform(ctx);
+      lastCam_ = lastBase_ * lastHead_;
       haveCam_ = true;
     }
   }
@@ -66,10 +68,13 @@ private:
 
   // Bind rules keep operating on the relative camera while a host owns the
   // effective world camera. Clearing the override resumes this ordinary state.
-  static Mat4 relativeCamera(const X3DExecutionContext &ctx) {
+  static Mat4 headTransform(const X3DExecutionContext &ctx) {
     const HeadPose &h = ctx.headPose();
-    return ctx.viewerBasePose() *
-           (Mat4::translation(h.position) * Mat4::rotation(h.orientation));
+    return Mat4::translation(h.position) * Mat4::rotation(h.orientation);
+  }
+
+  static Mat4 relativeCamera(const X3DExecutionContext &ctx) {
+    return ctx.viewerBasePose() * headTransform(ctx);
   }
 
   // Choose the offset so the effective camera equals `targetCam` (§23.3.1):
@@ -77,8 +82,7 @@ private:
   static void driveCameraTo(X3DExecutionContext &ctx, X3DNode *vp, const Mat4 &targetCam) {
     const Mat4 Ocur = ctx.viewpointOffset(vp).local;
     const Mat4 currentCam = relativeCamera(ctx);
-    const HeadPose &h = ctx.headPose();
-    const Mat4 head = Mat4::translation(h.position) * Mat4::rotation(h.orientation);
+    const Mat4 head = headTransform(ctx);
     ViewpointOffset off;
     off.local = Ocur * head * currentCam.inverse() * targetCam * head.inverse();
     ctx.setViewpointOffset(vp, off);
@@ -114,8 +118,20 @@ private:
     // §23.3.1: a continuous bind preserves the current pose. An un-jump
     // uses the resumed viewpoint's stored offset regardless of retention.
     if (kind == BindTransition::PopContinuous || (!pop && !jump)) {
-      if (haveCam_) driveCameraTo(ctx, vp, lastCam_);
-    } else if (!pop && !ctx.viewpointRetainsOffsets(vp)) {
+      if (haveCam_) {
+        const Mat4 authored = ctx.boundViewpointWorldPose();
+        if (const auto inverse = authored.tryInverse()) {
+          const Mat4 head = headTransform(ctx);
+          const Mat4 eye = head.m == lastHead_.m ? lastBase_ : lastCam_ * head.inverse();
+          ctx.setViewpointOffset(vp, ViewpointOffset{
+              *inverse * eye, ViewpointOffset::ContinuousBind{authored, eye}});
+        } else {
+          driveCameraTo(ctx, vp, lastCam_);
+        }
+      }
+      return;
+    }
+    if (!pop && !ctx.viewpointRetainsOffsets(vp)) {
       ctx.setViewpointOffset(vp, ViewpointOffset{});
     }
 
@@ -161,6 +177,8 @@ private:
   }
 
   X3DNode *lastVp_ = nullptr;
+  Mat4 lastBase_ = Mat4::identity();
+  Mat4 lastHead_ = Mat4::identity();
   Mat4 lastCam_ = Mat4::identity();
   bool haveCam_ = false;
 };

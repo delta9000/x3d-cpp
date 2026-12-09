@@ -1588,7 +1588,7 @@ Mat4 X3DExecutionContext::cameraPose(const X3DNode *layer) const {
   if (layer == activeLayer()) return cameraPose();
   X3DNode *vp = boundViewpoint(layer);
   if (!vp) return defaultViewerPose();
-  return pick_.worldOf(vp) * viewpointLocalPose(*vp) * viewpointOffset(vp).local;
+  return viewpointOffset(vp).worldEye(pick_.worldOf(vp) * viewpointLocalPose(*vp));
 }
 
 Mat4 X3DExecutionContext::cameraPose() const {
@@ -1600,7 +1600,7 @@ Mat4 X3DExecutionContext::cameraPose() const {
 
 Mat4 X3DExecutionContext::viewerBasePose() const {
   X3DNode *vp = boundViewpoint();
-  return vp ? boundViewpointWorldPose() * viewpointOffset(vp).local : defaultViewerPose();
+  return vp ? viewpointOffset(vp).worldEye(boundViewpointWorldPose()) : defaultViewerPose();
 }
 
 Mat4 X3DExecutionContext::boundViewpointWorldPose() const {

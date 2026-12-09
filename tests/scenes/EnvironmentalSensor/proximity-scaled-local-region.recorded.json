@@ -1,0 +1,8 @@
+{
+  "routes": {"bound": 0, "rejected": 0},
+  "ticks": [
+    {"t": 0.4, "changes": [["Start.position", "4 -1 -5"], ["Sensor.enterTime", "0.3499999940395356"], ["Sensor.isActive", "true"], ["Sensor.orientation_changed", "0 -0 -1 1.5707963"], ["Sensor.position_changed", "1.4999999 2 -4.9999995"]], "delta": [0, 0, 0, 0, 0, 0]},
+    {"t": 0.8, "changes": [["Sensor.center", "5 2 -5"], ["Sensor.exitTime", "0.8"], ["Sensor.isActive", "false"]], "delta": [0, 0, 0, 0, 0, 0]}
+  ],
+  "feeds": []
+}

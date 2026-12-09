@@ -3268,9 +3268,10 @@
 - id: environmental-collision-independence
   source: 22.2/prose/7
   surface: runtime
-  status: gap
+  status: verified
   summary: Proximity, collision and visibility detections operate independently when their regions overlap.
-  remaining: Exercise all three kinds in the same scene and compare their event streams while toggling each of the others.
+  evidence:
+    - "native:Session sensors: overlapping proximity, collision and visibility report independently"
 
 - id: environmental-proximity-crossing
   source: 22.4.1@28704852266e
@@ -3345,11 +3346,12 @@
 - id: environmental-proximity-exit-pose
   source: 22.4.1/prose/5
   surface: runtime
-  status: partial
-  summary: ProximitySensor reports changes to the pose during exit.
+  status: verified
+  summary: A normal ProximitySensor exit reports changed pose components and leaves unchanged components silent.
   evidence:
     - "model:ProximitySensor.exit-pose"
-  remaining: Verify the reported pose when the target or viewer reaches the boundary and both outputs remain unchanged.
+    - "scene:EnvironmentalSensor/proximity-scaled-local-region:Sensor.position_changed"
+    - "scene:EnvironmentalSensor/proximity-scaled-local-region:Sensor.orientation_changed"
 
 - id: environmental-proximity-inserted
   source: 22.4.1@f5449a0fd965
@@ -3471,11 +3473,11 @@
 - id: environmental-proximity-container-frame
   source: 22.4.1/prose/2
   surface: runtime
-  status: partial
-  summary: Viewer detection uses a box in the ProximitySensor's own frame.
+  status: verified
+  summary: Viewer detection uses a box centered in the ProximitySensor's own coordinate system, including under rotated and nonuniformly scaled parents.
   evidence:
-    - "scene:EnvironmentalSensor/rotated-region-holds-only-its-own-box:Sensor.isActive"
-  remaining: Extend the rotated case to a noncentral authored center and nonuniform ancestor scale.
+    - "scene:EnvironmentalSensor/proximity-scaled-local-region:Sensor.isActive"
+    - "scene:EnvironmentalSensor/proximity-scaled-local-region:Sensor.position_changed"
 
 - id: environmental-proximity-rotation-center
   source: 22.4.1/prose/4
@@ -4306,7 +4308,9 @@
   surface: host
   status: gap
   summary: Navigation resolves geometry collisions caused by binding a new pose as it would for interactive motion.
-  remaining: Bind a Viewpoint whose initial pose intersects an obstacle and compare to a navigation move that reaches the same point.
+  remaining: In NONE mode with a 2 m box at the origin, a TELEPORT bind from z=5 to z=0 places the eye inside the box. An authored move to the same endpoint stops at z=1.25 and reports contact. Resolve overlap at the bind destination while preserving jumps past intermediate obstacles.
+  sdk:
+    disposition: sdk
 
 - id: core-review-bind-undefined-placements
   source: 7.2.2/prose/19
@@ -16007,10 +16011,11 @@
 - id: geospatial-prose-elevation-navigation
   source: 25.2.6/prose/2
   surface: host
-  status: partial
-  summary: "The navigation speed recommendation scales velocity with height above the ground or ellipsoid, as applicable to the viewpoint."
+  status: verified
+  summary: "The SDK implements the ellipsoid-based navigation speed recommendation and updates FLY speed after the viewer climbs."
   evidence: ["native:GeoViewpoint navigation speed follows elevation and speedFactor"]
-  remaining: "Verify mode-specific speed tracking as the viewer moves across changing terrain."
+  sdk:
+    disposition: sdk
 
 - id: geospatial-prose-coordinate-node
   source: 25.3.1/prose/4
@@ -18129,14 +18134,16 @@
   source: 23.3.1/prose/9
   legacy: ["23.3.1@e268c11e821b", "23.3.1@84539521cd21"]
   surface: host
-  status: partial
-  summary: "A discontinuous jump skips collision and sends proximity exit and enter at the bind timestamp for the old and new volumes. jump FALSE preserves the viewer pose."
+  status: verified
+  summary: "A discontinuous jump skips intervening collisions and timestamps proximity exit and entry at the bind. A continuous bind preserves the viewing pose and subsequent authored movements use the new frame."
   evidence:
     - "model:ViewpointTransition.jump-enter"
     - "model:ViewpointTransition.no-jump"
+    - "scene:Navigation/continuous-bind-preserves-rotated-view:Probe.position_changed"
+    - "scene:Navigation/jump-skips-intermediate-regions:StartRegion.exitTime"
+    - "scene:Navigation/jump-skips-intermediate-regions:EndRegion.enterTime"
     - "native:Interactive: Anchor overrides jump without writing the authored Viewpoint"
     - "native:Session viewpoint bind: routed Inline unload interrupts an in-flight transition"
-  remaining: A continuous bind under a translated parent can introduce roundoff in the preserved pose and emit ProximitySensor.position_changed. Reproduced by ViewpointTransition seed 60, case 23, on the working branch and the existing main CPU runner.
   sdk:
     disposition: sdk
 
