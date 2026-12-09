@@ -4311,7 +4311,9 @@
   evidence:
     - "native:front door extern resolve test"
     - "native:Full profile: PROTO and EXTERNPROTO retain 30 fields per access type"
-  remaining: Audit required interface matches, URL resolution behavior and all allowed statement placements along with 4.4.5.
+    - "native:asset proto resolver: EXTERNPROTO reports missing fields and wrong field types"
+    - "native:asset proto resolver: nested EXTERNPROTO checks its own document capabilities"
+  remaining: "Audit all allowed statement placements and verify the declared interface through the SDK field APIs."
 
 - id: core-review-proto-instance-placement
   source: 7.3.6/prose/1
@@ -5539,9 +5541,11 @@
 - id: concepts-extern-interface-subset
   source: 4.4.5.2@eeca1eb8f115
   surface: document
-  status: gap
+  status: verified
   summary: The external declaration's field names and types are a subset of the loaded implementation.
-  remaining: Check valid subsets and separate missing-name and wrong-type diagnostics in the external source loading path.
+  evidence:
+    - "native:asset proto resolver: EXTERNPROTO reports missing fields and wrong field types"
+    - "native:C API: EXTERNPROTO interface mismatches are validation errors"
 
 - id: concepts-extern-pending-defaults
   source: 4.4.5.2@f41394cf7541
@@ -5550,14 +5554,24 @@
   summary: Before an external implementation loads, instance inputOutput fields use an explicit instance value or the field type's default.
   evidence:
     - "native:asset policy: a pending top-level EXTERNPROTO makes the load pending"
-  remaining: Read both cases during a pending load and verify they remain accessible before the definition attaches.
+    - "native:asset proto resolver: pending EXTERNPROTO exposes authored and typed initial values"
+  remaining: "Verify pending declarations inside a live containing scene, including the handoff when an implementation becomes available."
+
+- id: concepts-extern-pending-document-fields
+  source: 4.4.5.2@f41394cf7541
+  split_from: concepts-extern-pending-defaults
+  surface: runtime
+  status: verified
+  summary: "A pending authored instance in the C++ partial document exposes typed initial values, including explicit scalar and node-valued overrides and the type default when omitted."
+  evidence: ["native:asset proto resolver: pending EXTERNPROTO exposes authored and typed initial values"]
 
 - id: concepts-extern-initial-output
   source: 4.4.5.2/prose/5
   surface: runtime
-  status: gap
+  status: partial
   summary: A pending external prototype's output starts at its type default and accepts the resolved initial value without an output event.
-  remaining: Observe the output before and after late load and confirm the change is silent.
+  evidence: ["native:asset proto resolver: pending EXTERNPROTO exposes authored and typed initial values"]
+  remaining: "Verify that a late definition initializes the output on the existing instance without emitting an event."
 
 - id: concepts-extern-preferred-url
   source: 4.4.5.3/prose/1

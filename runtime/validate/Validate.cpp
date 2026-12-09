@@ -232,12 +232,20 @@ void fontStyleValues(const Font &font, Diagnostics &out) {
 // --- reader diagnostics ------------------------------------------------------
 
 void readerDiagnostics(const X3DDocument &doc, Diagnostics &out) {
+  using Reason = extract::ResourceDiagnostic::Reason;
   for (const auto &w : doc.rangeWarnings) add(out, Category::Range, Severity::Warning, w.message());
-  for (const auto &w : doc.protoWarnings)
-    if (w.resource.reason != extract::ResourceDiagnostic::Reason::CapabilityMismatch)
-      add(out, Category::Proto, Severity::Warning, w.instanceName + ": " + w.detail, &w.resource);
+  for (const auto &w : doc.protoWarnings) {
+    if (w.resource.reason == Reason::CapabilityMismatch) continue;
+    const auto severity = w.resource.reason == Reason::InterfaceMismatch ? Severity::Error
+                                                                         : Severity::Warning;
+    add(out, Category::Proto, severity, w.instanceName + ": " + w.detail, &w.resource);
+  }
   for (const auto &w : doc.inlineWarnings) {
-    if (w.resource.reason == extract::ResourceDiagnostic::Reason::CapabilityMismatch) continue;
+    if (w.resource.reason == Reason::CapabilityMismatch) continue;
+    if (w.resource.reason == Reason::InterfaceMismatch) {
+      add(out, Category::Proto, Severity::Error, w.resource.nodeDEF + ": " + w.detail, &w.resource);
+      continue;
+    }
     std::string message = w.detail;
     if (!w.inlineDEF.empty()) message = "Inline DEF=" + w.inlineDEF + ": " + message;
     add(out, Category::Inline, Severity::Warning, std::move(message), &w.resource);

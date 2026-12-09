@@ -237,9 +237,11 @@ private:
     expandInlines(tile, resolver_, base, warnings, {}, {}, &origin);
     for (auto &warning : warnings) {
       const auto &resource = warning.resource;
-      if (resource.reason == extract::ResourceDiagnostic::Reason::CapabilityMismatch &&
-          (resource.nodeType != "GeoLOD" ||
-           state.reportedRejections.emplace(resource.url, warning.detail).second))
+      using Reason = extract::ResourceDiagnostic::Reason;
+      if (resource.reason == Reason::InterfaceMismatch ||
+          (resource.reason == Reason::CapabilityMismatch &&
+           (resource.nodeType != "GeoLOD" ||
+            state.reportedRejections.emplace(resource.url, warning.detail).second)))
         scene_.pendingInlineWarnings.push_back(std::move(warning));
     }
     auto cursor = tile.pendingInlineFallbacks.extract(inl.get());
