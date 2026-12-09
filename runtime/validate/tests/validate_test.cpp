@@ -316,6 +316,53 @@ TEST_CASE("validate checks authored grouping children and bounding box dimension
   CHECK(boundsDiags[0].message == "Group.bboxSize requires nonnegative dimensions or -1 -1 -1");
 }
 
+TEST_CASE("validate checks Anchor parameters and LoadSensor target types") {
+  const auto doc = parse(
+      R"(<X3D version="4.0" profile="Full"><Scene>)"
+      R"(<Anchor parameter='"target=frame" "label=A B" "missing" "=emptyKey" "bad key=value"'/>)"
+      R"(<LoadSensor><Group containerField="children"/><ImageTexture containerField="children"/></LoadSensor>)"
+      R"(</Scene></X3D>)");
+  const auto diags = only(doc, Category::Value);
+  REQUIRE(diags.size() == 4);
+  for (int i = 0; i < 3; ++i)
+    CHECK(diags[i].message == "Anchor.parameter requires keyword=value pairs");
+  CHECK(diags.back().message == "LoadSensor.children requires X3DUrlObject, got Group");
+}
+
+TEST_CASE("an imported node cannot be exported through a second Inline") {
+  constexpr auto outer = R"(<X3D version="4.0" profile="Full"><Scene>
+      <Inline DEF="Middle" url="middle.x3d"/>
+      <IMPORT inlineDEF="Middle" importedDEF="Relayed" AS="Leak"/>
+      <IMPORT inlineDEF="Middle" importedDEF="Own" AS="Good"/>
+      <LoadSensor><Inline USE="Middle" containerField="children"/></LoadSensor>
+    </Scene></X3D>)";
+  const x3d::runtime::InlineResolver resolver = [&](const auto &urls, const auto &) {
+    const char *child = urls.front() == "middle.x3d"
+        ? R"(<X3D version="4.0" profile="Full"><Scene>
+            <Inline DEF="Leaf" url="leaf.x3d"/>
+            <IMPORT inlineDEF="Leaf" importedDEF="Original" AS="Incoming"/>
+            <Transform DEF="Local"/><EXPORT localDEF="Local" AS="Own"/>
+            <EXPORT localDEF="Incoming" AS="Relayed"/>
+          </Scene></X3D>)"
+        : R"(<X3D version="4.0" profile="Full"><Scene>
+            <Transform DEF="Original"/><EXPORT localDEF="Original"/>
+          </Scene></X3D>)";
+    auto doc = sdk::parseDocument(child, sdk::Encoding::XML, "", {}, resolver);
+    return std::make_shared<sdk::Scene>(std::move(doc.scene));
+  };
+  const auto doc = sdk::parseDocument(outer, sdk::Encoding::XML, "", {}, resolver);
+  REQUIRE(doc.scene.resolve("Good"));
+  CHECK(doc.scene.resolve("Good")->getDEF() == "Local");
+  CHECK_FALSE(doc.scene.resolve("Leak"));
+  const auto middle = doc.scene.expandedInlineScenes.at(doc.scene.resolve("Middle").get());
+  REQUIRE(middle->resolve("Incoming"));
+  CHECK(middle->resolve("Incoming")->getDEF() == "Original");
+  CHECK(only(doc, Category::Value).empty());
+  const auto diags = only(doc, Category::Syntax);
+  REQUIRE(diags.size() == 1);
+  CHECK(diags.front().message == "EXPORT cannot re-export imported name 'Incoming'");
+}
+
 TEST_CASE("validate checks component names and positive levels across encodings") {
   const auto xml = parse(R"(<X3D version="4.0" profile="Full"><head>)"
                          R"(<component name="Fog Effects" level="1"/>)"

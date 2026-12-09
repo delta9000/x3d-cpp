@@ -186,6 +186,27 @@ TEST_CASE("quad sets: an IndexedQuadSet quad weighs once in a vertex's average")
   }
 }
 
+TEST_CASE("quad sets: authored normals follow coordinates with normalPerVertex FALSE") {
+  for (const std::string type : {"QuadSet", "IndexedQuadSet"}) {
+    CAPTURE(type);
+    auto g = createX3DNode(type);
+    setF(g, "coord", std::any(coord({{0, 0, 0}, {1, 0, 0}, {1, 1, 0}, {0, 1, 0}})));
+    if (type == "IndexedQuadSet")
+      setF(g, "index", std::any(std::vector<int>{2, 3, 0, 1}));
+    auto normal = createX3DNode("Normal");
+    const std::vector<SFVec3f> vectors{{0, 0, 1}, {0, 1, 0}, {1, 0, 0}, {0, -1, 0}};
+    setF(normal, "vector", std::any(vectors));
+    setF(g, "normal", std::any(normal));
+    setF(g, "normalPerVertex", std::any(false));
+
+    const MeshData mesh = buildLocalMesh(g.get(), geo::builtinProjection());
+    REQUIRE(mesh.normals.size() == 6);
+    CHECK(mesh.sourceNormalIndex == mesh.sourceCoordIndex);
+    for (std::size_t corner = 0; corner < mesh.normals.size(); ++corner)
+      CHECK(mesh.normals[corner] == vectors.at(mesh.sourceCoordIndex.at(corner)));
+  }
+}
+
 TEST_CASE("quad sets: QuadSet normals stay per face with normalPerVertex TRUE") {
   // §32.4.6: a non-planar QuadSet quad keeps one normal per triangle face.
   auto g = createX3DNode("QuadSet");

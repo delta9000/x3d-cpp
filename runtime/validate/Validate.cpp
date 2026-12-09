@@ -4,15 +4,19 @@
 #include "HAnimNames.hpp"
 #include "Layering.hpp"
 #include "RouteDiagnostics.hpp"
+#include "SceneNames.hpp"
 #include "X3DVersionFit.hpp"
+#include "x3d/nodes/Anchor.hpp"
 #include "x3d/nodes/Coordinate.hpp"
 #include "x3d/nodes/HAnimHumanoid.hpp"
 #include "x3d/nodes/IndexedFaceSet.hpp"
 #include "x3d/nodes/IndexedLineSet.hpp"
+#include "x3d/nodes/LoadSensor.hpp"
 #include "x3d/nodes/StaticGroup.hpp"
 #include "x3d/nodes/X3DChildNode.hpp"
 #include "x3d/nodes/X3DGroupingNode.hpp"
 #include "x3d/nodes/X3DMetadataObject.hpp"
+#include "x3d/nodes/X3DUrlObject.hpp"
 
 #include <algorithm>
 #include <any>
@@ -266,6 +270,12 @@ void sceneStructure(const Scene &rootScene, Diagnostics &out) {
     std::unordered_set<const X3DNode *> seen, misplacedLayerSets;
     std::vector<X3DNode *> children;
     const bool x3d40 = scene.sourceVersion == core::X3DVersion{4, 0};
+    if (x3d40) {
+      for (const auto &entry : scene.exports)
+        if (scene_names::isImportAlias(scene, entry.localDEF))
+          add(out, Category::Syntax, Severity::Error,
+              "EXPORT cannot re-export imported name '" + entry.localDEF + "'");
+    }
     const auto scan = [&](X3DNode *node) {
       if (!seen.insert(node).second) return;
       if (const auto found = scene.expandedInlines.find(node); found != scene.expandedInlines.end())
@@ -284,9 +294,18 @@ void sceneStructure(const Scene &rootScene, Diagnostics &out) {
             add(out, Category::Range, Severity::Error,
                 node->nodeTypeName() + ".bboxSize requires nonnegative dimensions or -1 -1 -1");
         }
+        if (const auto *anchor = dynamic_cast<const nodes::Anchor *>(node))
+          for (const auto &parameter : anchor->getParameter()) {
+            const auto separator = parameter.find('=');
+            if (separator == std::string::npos || separator == 0 ||
+                parameter.find_first_of(" \t\r\n\v\f") < separator)
+              add(out, Category::Value, Severity::Error,
+                  "Anchor.parameter requires keyword=value pairs");
+          }
       }
       const bool grouping = x3d40 && (dynamic_cast<const nodes::X3DGroupingNode *>(node) ||
                                      dynamic_cast<const nodes::StaticGroup *>(node));
+      const bool loadSensor = x3d40 && dynamic_cast<const nodes::LoadSensor *>(node);
       std::unordered_set<const X3DNode *> childPlacements;
       forEachChildNode(*node, [&](const auto &field, const auto &child) {
         if (field.access == core::AccessType::OutputOnly) return;
@@ -305,6 +324,17 @@ void sceneStructure(const Scene &rootScene, Diagnostics &out) {
               !layering::isLayerSet(child.get()))
             add(out, Category::Value, Severity::Error,
                 node->nodeTypeName() + ".children requires X3DChildNode, got " + child->nodeTypeName());
+        }
+        if (loadSensor && field.x3dName == "children") {
+          const X3DNode *watched = child.get();
+          if (const auto original = scene.expandedInlines.find(child.get());
+              original != scene.expandedInlines.end())
+            watched = original->second.get();
+          if (!dynamic_cast<const nodes::X3DUrlObject *>(watched) &&
+              !dynamic_cast<const UnknownNode *>(watched) &&
+              !dynamic_cast<const ProtoInstanceTemplate *>(watched))
+            add(out, Category::Value, Severity::Error,
+                "LoadSensor.children requires X3DUrlObject, got " + watched->nodeTypeName());
         }
         children.push_back(child.get());
       });

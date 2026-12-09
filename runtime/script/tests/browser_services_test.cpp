@@ -626,6 +626,7 @@ TEST_CASE("browser services: currentScene reads and changes named, imported and 
         "function prepareEvents() { if (++ticks != 2) return;"
         // IMPORT as authored, then re-imported under another name.
         " log.push(s.getImportedNode('In').translation.x);"
+        " log.push(tryIt(function () { s.updateExportedNode('Leak', s.getImportedNode('In')); }));"
         " s.updateImportedNode(s.getNamedNode('I'), 'Other', 'O2');"
         " log.push(s.getImportedNode('O2') ? 'node' : 'none');"
         " log.push(tryIt(function () { s.updateImportedNode(s.getNamedNode('I'), 'Nope'); }));"
@@ -657,7 +658,7 @@ TEST_CASE("browser services: currentScene reads and changes named, imported and 
         options);
     session->tick(0);
     session->tick(1);
-    CHECK(title(*session) == "1,node,threw,threw,5,5,threw,threw,5,threw");
+    CHECK(title(*session) == "1,threw,node,threw,threw,5,5,threw,threw,5,threw");
     CHECK(session->scene().exports.size() == 1);
   }
 }
