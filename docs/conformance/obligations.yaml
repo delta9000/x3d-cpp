@@ -15842,25 +15842,54 @@
   source: 12.4.4/prose/1
   legacy: ["12.4.4@49fb123d9a6b", "12.4.4@2b23219b0f73"]
   surface: host
-  status: gap
-  summary: "LineProperties uses linetype and width scale only when applied. Otherwise it displays a solid nominal-width line."
-  remaining: "Verify applied TRUE and FALSE under each style and at viewport boundaries."
+  status: partial
+  summary: "LineProperties applies the requested pattern and scale only when enabled. Otherwise the renderer draws a solid line at nominal width."
+  remaining: "Verify the renderer's applied gate with all required patterns, scaled widths and viewport clipping."
+  evidence: ["native:LineProperties publishes applied state, raw styles and width edits"]
+  sdk:
+    disposition: host
+    owner: CPU raster and OpenGL examples
+    configuration: Both reference renderers drawing lines with a nondefault style and width
+    acceptance: "Toggle applied and compare the output with the nominal-width solid line and with the selected style at the viewport boundaries."
+
+- id: shape-prose-line-state-sdk
+  source: 12.4.4/prose/1
+  split_from: shape-prose-line-state
+  surface: runtime
+  status: verified
+  summary: "The SDK publishes applied, the requested positive style and the raw width scale. Events preserve supported or optional positive style values, reject nonpositive style numbers, and update the render feed."
+  evidence:
+    - "native:LineProperties publishes applied state, raw styles and width edits"
+    - "native:C feed: LineProperties, PointProperties and FillProperties"
+    - "scene:Shape/line-properties:Subject.applied"
 
 - id: shape-prose-line-patterns
   source: 12.4.4/table-12.3/1
   legacy: ["12.4.4@3801fcdceeca", "12.4.4@224235f056e7"]
   surface: host
   status: gap
-  summary: "Line types 1 through 5 are mandatory. Unsupported values fall back to solid type 1. Optional arrow shapes follow the stated head construction, and the table names additional patterns including user dashes."
-  remaining: "Exercise required patterns, fallback, and any claimed optional types."
+  summary: "Line types 1 through 5 are mandatory. Unsupported values fall back to solid type 1. Optional arrows use the stated arrowhead construction."
+  remaining: "The reference renderers draw solid lines. Implement and compare the required patterns and the fallback for unsupported styles."
+  evidence: ["native:LineProperties publishes applied state, raw styles and width edits"]
+  sdk:
+    disposition: host
+    owner: CPU raster and OpenGL examples
+    configuration: Lines drawn with each of the five mandatory styles and an unsupported style
+    acceptance: "Compare the visible on-off patterns with Table 12.3 and verify that an unsupported style matches solid style 1."
 
 - id: shape-prose-line-width
   source: 12.4.4/prose/5
   legacy: ["12.4.4@82ff830e2e04"]
   surface: host
-  status: gap
-  summary: "Line width scales nominal width and maps the result to the nearest available width."
-  remaining: "Verify rounding and limits at supported widths."
+  status: partial
+  summary: "Scale the nominal width and choose the nearest available width. A nonpositive scale selects the minimum width."
+  remaining: "Compare supported width boundaries on the CPU raster and OpenGL renderers."
+  evidence: ["native:LineProperties publishes applied state, raw styles and width edits"]
+  sdk:
+    disposition: host
+    owner: CPU raster and OpenGL examples
+    configuration: Both reference renderers with their available line widths
+    acceptance: "Measure line widths for zero, negative, fractional and large scales and compare with the nearest available width and the minimum-width rule."
 
 - id: shape-prose-phong-material
   source: 12.4.5/prose/8
