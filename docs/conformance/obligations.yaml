@@ -5556,7 +5556,8 @@
     - "native:asset policy: a pending top-level EXTERNPROTO makes the load pending"
     - "native:asset proto resolver: pending EXTERNPROTO exposes authored and typed initial values"
     - "native:Session: a pending EXTERNPROTO attaches silently and keeps its live identity"
-  remaining: "Verify pending declarations inside loaded Inline scenes and the bodies of active prototypes. Exercise the late-attachment flow through the existing C binding."
+    - "native:C API: deferred EXTERNPROTO keeps its handle and emits only later events"
+  remaining: "Verify pending declarations inside loaded Inline scenes and the bodies of active prototypes."
 
 - id: concepts-extern-pending-document-fields
   source: 4.4.5.2@f41394cf7541
@@ -5571,8 +5572,10 @@
   split_from: concepts-extern-pending-defaults
   surface: runtime
   status: verified
-  summary: "An authored placeholder in a running C++ document exposes a supplied inputOutput value and a type default for an omitted value. The implementation receives the authored override and supplies the value for its omitted field when attached."
-  evidence: ["native:Session: a pending EXTERNPROTO attaches silently and keeps its live identity"]
+  summary: "An authored placeholder in a running C++ or C session exposes a supplied inputOutput value and a type default for an omitted value. The implementation receives the authored override and supplies the value for its omitted field when attached."
+  evidence:
+    - "native:Session: a pending EXTERNPROTO attaches silently and keeps its live identity"
+    - "native:C API: deferred EXTERNPROTO keeps its handle and emits only later events"
 
 - id: concepts-extern-initial-output
   source: 4.4.5.2/prose/5
@@ -5582,15 +5585,18 @@
   evidence:
     - "native:asset proto resolver: pending EXTERNPROTO exposes authored and typed initial values"
     - "native:Session: a pending EXTERNPROTO attaches silently and keeps its live identity"
-  remaining: "Verify silent initial output for pending definitions inside loaded Inline scenes and active prototype bodies. Exercise the late-attachment flow through the existing C binding."
+    - "native:C API: deferred EXTERNPROTO keeps its handle and emits only later events"
+  remaining: "Verify silent initial output for pending definitions inside loaded Inline scenes and active prototype bodies."
 
 - id: concepts-extern-initial-output-session
   source: 4.4.5.2/prose/5
   split_from: concepts-extern-initial-output
   surface: runtime
   status: verified
-  summary: "An authored placeholder in a running C++ document starts with the output type default. When its implementation becomes available, it keeps its node identity, placements and output observation. The implementation's initial output is readable without an event, and subsequent events reach its ROUTEs."
-  evidence: ["native:Session: a pending EXTERNPROTO attaches silently and keeps its live identity"]
+  summary: "An authored placeholder in a running C++ or C session starts with the output type default. When its implementation becomes available, it keeps its node identity, placements and output observation. The implementation's initial output is readable without an event, and subsequent events reach its ROUTEs."
+  evidence:
+    - "native:Session: a pending EXTERNPROTO attaches silently and keeps its live identity"
+    - "native:C API: deferred EXTERNPROTO keeps its handle and emits only later events"
 
 - id: concepts-extern-preferred-url
   source: 4.4.5.3/prose/1

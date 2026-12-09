@@ -49,6 +49,7 @@ using x3d::core::FieldInfo;
 struct x3d_doc {
   sdk::X3DDocument document;
   std::string baseDir;
+  x3d::codec::ProtoDeclarationResolver pendingProtoResolver{};
 };
 
 struct x3d_cancel {
@@ -1339,6 +1340,7 @@ struct LoadSettings {
   const char *baseDir = nullptr;
   x3d_resource_handler handler = nullptr;
   void *user = nullptr;
+  bool deferExternProtos = false;
 };
 
 LoadSettings loadSettings(const x3d_load_options *opts) {
@@ -1350,6 +1352,7 @@ LoadSettings loadSettings(const x3d_load_options *opts) {
   settings.baseDir = X3D_LOAD_OPTION(opts, base_dir).value_or(nullptr);
   settings.handler = X3D_LOAD_OPTION(opts, resource_handler).value_or(nullptr);
   settings.user = X3D_LOAD_OPTION(opts, resource_user).value_or(nullptr);
+  settings.deferExternProtos = X3D_LOAD_OPTION(opts, defer_extern_protos).value_or(0) != 0;
   if (const auto *cancel = X3D_LOAD_OPTION(opts, cancel).value_or(nullptr))
     settings.limits.budget.cancel = &cancel->requested;
   const double timeout = X3D_LOAD_OPTION(opts, timeout_seconds).value_or(0.0);
@@ -1442,17 +1445,26 @@ x3d_status x3d_doc_load_memory_with_options(const char *data, size_t size,
             "document exceeds the input byte limit");
     auto base = baseDirectory(settings.baseDir);
     sdk::LoadResult loaded;
+    x3d::codec::ProtoDeclarationResolver pendingResolver;
     if (settings.handler) {
-      const auto loaders =
+      auto loaders =
           x3d::codec::assetResolversFrom(assetResolverFor(settings.handler, settings.user));
       loaded = sdk::loadDocument(std::string(data, size), settings.encoding, base, loaders.proto,
                                  loaders.inlineScene, settings.limits);
+      if (settings.deferExternProtos && loaded.status == sdk::LoadResult::Status::Pending) {
+        const auto &scene = loaded.document.scene;
+        std::unordered_set<std::string_view> resumable;
+        for (const auto &entry : scene.pendingExternInstances) resumable.insert(entry.pendingUrl);
+        if (!resumable.empty() && std::ranges::all_of(scene.pendingExternProtos,
+                [&](const auto &url) { return resumable.contains(url); }))
+          pendingResolver = std::move(loaders.proto);
+      }
     } else {
       loaded = sdk::loadDocument(std::string(data, size), settings.encoding, base,
                                  settings.limits);
     }
-    checkLoad(loaded);
-    result = new x3d_doc{std::move(loaded.document), std::move(base)};
+    if (!pendingResolver) checkLoad(loaded);
+    result = new x3d_doc{std::move(loaded.document), std::move(base), std::move(pendingResolver)};
   });
 }
 
@@ -1556,6 +1568,7 @@ x3d_status x3d_session_create_with_options(x3d_doc **doc, const x3d_session_opti
     auto session = std::make_unique<x3d_session>();
     sdk::SessionOptions options;
     options.baseUrl = std::move(consumed->baseDir);
+    options.protoResolver = std::move(consumed->pendingProtoResolver);
     options.inlineResolver = x3d::codec::makeLocalFileInlineResolver(options.baseUrl);
     if (opts) {
       options.interactive = opts->interactive != 0;
@@ -1806,23 +1819,19 @@ x3d_status x3d_session_add_field_listener(x3d_session *pointer, const x3d_node *
     require(info.access == AccessType::InputOutput || info.access == AccessType::OutputOnly,
             X3D_ERR_NOT_READABLE, "listeners require inputOutput or outputOnly fields");
     x3d::c_api::checkReadable(info);
-    // The listener follows the DEF binding: it stays quiet once the DEF names
-    // another node, and the runtime removes it when the node is detached.
-    // A PROTO interface field is observed at its body field; report it under
-    // the instance and the interface name.
-    const bool own = runtime::findEffectiveField(*node, session.runtime->context().authorFields(),
-                                                 info.x3dName).has_value();
+    // Follow the generation-checked handle so a pending EXTERNPROTO can
+    // acquire a body without losing its listener. Report the observed name
+    // even when the runtime delivers the event through an IS body field.
     result = session.runtime->context().observe(
         node.get(), info.x3dName,
-        [state = &session, handle, callback, user, bound = node.get(),
-         name = own ? std::string{} : info.x3dName](const sdk::X3DExecutionContext::FieldEvent &e) {
-          if (!state->busy || resolve(*state, *handle).get() != bound) return;
+        [state = &session, handle, callback, user,
+         name = info.x3dName](const sdk::X3DExecutionContext::FieldEvent &e) {
+          if (!state->busy || !resolve(*state, *handle)) return;
           const auto value = e.fieldValue();
           if (!value) return;
           const auto payload = x3d::c_api::wireValue(*value);
           const auto view = payload.view();
-          const std::string field = name.empty() ? std::string(e.field) : name;
-          callback(user, handle, field.c_str(), &view);
+          callback(user, handle, name.c_str(), &view);
         });
     session.listeners.insert(result);
   });
