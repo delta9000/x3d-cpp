@@ -19095,18 +19095,36 @@
   source: 16.2.2/prose/7
   legacy: ["16.2.2@2ed9abe450b5"]
   surface: host
-  status: partial
-  summary: "When resources are limited the recommended priority order is descending priority, newer start first for priorities above 0.5 and greater attenuated intensity. The browser plays as many sounds from the head of that list as resources and latency permit."
-  evidence: ["native:voices rank by priority, then recency above 0.5, then level", "native:setMaxVoices silences the voices that rank out, until they rank in"]
-  remaining: "Verify the voice budget with configured output hardware and ties across multiple high-priority cues."
+  status: verified
+  summary: "The SDK plays the active voices up to its configured limit in descending priority, then newer start first above priority 0.5, then greater attenuated intensity."
+  evidence: ["native:voices rank by priority, then recency above 0.5, then level", "native:setMaxVoices silences the voices that rank out, until they rank in", "native:High-priority recency ties use attenuated intensity under a voice budget", "scene:Sound/voice-priority:audio.rms"]
+  finding: SOUND-VOICE-RECENCY-AND-LEVEL
+  sdk:
+    disposition: sdk
+
+- id: sound-prose-sound-priority-device-budget
+  source: 16.2.2/prose/7
+  split_from: sound-prose-sound-priority
+  surface: host
+  status: external
+  summary: "An application chooses and applies the voice budget sustainable on its configured playback hardware."
+  remaining: "Verify the configured application and playback device under its render latency budget."
+  sdk:
+    disposition: host
+    owner: X3D application audio integration maintainers
+    configuration: An application driving an output device under a defined render latency budget
+    acceptance: "With more active cues than the device can sustain, configure the SDK voice limit or consume its ranked voices and verify that playback meets the latency budget while preserving the top-ranked voices."
 
 - id: sound-prose-spatialization
   source: 16.2.3/prose/2
   legacy: ["16.2.3@670c1d7e4904"]
   surface: host
-  status: gap
-  summary: "The minimum non-MIDI spatialization is stereo panning by the horizontal angle in viewer coordinates. The stated squared pan factors scale each channel after intensity and distance attenuation."
-  remaining: "Verify each side and center against the specified squared-gain law and compare legacy Sound with SpatialSound."
+  status: verified
+  summary: "Classic Sound applies the squared stereo pan factors from the horizontal viewer-relative angle after intensity and distance attenuation."
+  evidence: ["native:Classic Sound applies squared gain to projected viewer azimuth", "native:Sound mixes media and graph inputs without losing stereo identity"]
+  finding: SOUND-CLASSIC-PAN
+  sdk:
+    disposition: sdk
 
 - id: sound-prose-propagation
   source: 16.2.4/prose/7

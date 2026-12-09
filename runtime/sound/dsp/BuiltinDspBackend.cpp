@@ -764,12 +764,22 @@ struct BuiltinDspBackend::Impl {
       sz = std::clamp(fX * srcX + fY * srcY + fZ * srcZ, -1.0, 1.0);
     }
 
-    // 4. Equal-power pan on the azimuth: 0 = full left, pi/4 = centre,
-    //    pi/2 = full right.
-    const double azNorm = np.spatialize && located ? sx : 0.0;
-    double theta = (azNorm * 0.5 + 0.5) * (kPi / 2.0);
-    double gL = std::cos(theta);
-    double gR = std::sin(theta);
+    double gL;
+    double gR;
+    if (classicSound && np.spatialize) {
+      // §16.2.3 and Figure 16.1: centre front and rear, and pan from the
+      // angle in the listener's horizontal plane to either side.
+      const double azimuth = std::hypot(sx, sz) > 1e-12 ? std::atan2(sx, std::abs(sz)) : 0.0;
+      const double pan = 0.5 + azimuth / kPi;
+      gL = 1.0 - pan * pan;
+      gR = 1.0 - (1.0 - pan) * (1.0 - pan);
+    } else {
+      // Equal-power panning for SpatialSound, or a centred mono signal.
+      const double azNorm = np.spatialize ? sx : 0.0;
+      const double theta = (azNorm * 0.5 + 0.5) * (kPi / 2.0);
+      gL = std::cos(theta);
+      gR = std::sin(theta);
+    }
 
     if (classicSound && in.channels > 1) {
       voice.hrtf.primed = false;

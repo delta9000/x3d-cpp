@@ -90,8 +90,8 @@ struct SoundVoice {
   bool active = false;
   /// The latest startTime of its active sources.
   double startTime = 0.0;
-  /// Its level at the listener: the §16.4.17 ellipsoid model for a Sound;
-  /// distance model, cone, intensity and gain for a SpatialSound.
+  /// Its ranking level at the listener: intensity times ellipsoid attenuation
+  /// for classic Sound. SpatialSound uses distance, cone, intensity and gain.
   double level = 0.0;
   /// Selected to play under maxVoices(); an unselected voice's destination
   /// is disabled and renders silence.
@@ -377,7 +377,7 @@ public:
     refreshBufferSources();
     rewireChanged();
     for (X3DNode *node : nodeOrder_) pushParams(node, map_.at(node), now, ctx);
-    rankVoices(now, ctx);
+    rankVoices(ctx);
     // §16.4.3, §16.4.19: a destination is active while enabled and rendered
     // since the previous update.
     for (X3DNode *node : nodeOrder_) {
@@ -1228,7 +1228,7 @@ private:
 
   // §16.2.2: rank the Sound and SpatialSound voices and enable the
   // destinations of those that fit under maxVoices_.
-  void rankVoices(double now, X3DExecutionContext &ctx) {
+  void rankVoices(X3DExecutionContext &ctx) {
     voices_.clear();
     auto add = [&](X3DNode *node, bool enabled, float priority, double level, bool traversed = true) {
       const auto dest = rootDest_.find(node);
@@ -1242,7 +1242,16 @@ private:
       v.level = level;
       std::unordered_set<const X3DNode *> seen;
       // §16.3.3: a disabled Sound or SpatialSound is silent and holds no voice.
-      if (enabled && traversed) activeSources(node, 0, seen, v.active, v.startTime);
+      if (enabled && traversed) {
+        activeSources(node, 0, seen, v.active, v.startTime);
+        // §16.2.2 names the media in Sound.source as the recency key.
+        if (const auto *classic = dynamic_cast<const x3d::nodes::Sound *>(node); v.active && classic) {
+          const auto &source = classic->getSource();
+          if (const auto *timed = dynamic_cast<const x3d::nodes::X3DTimeDependentNode *>(source.get());
+              timed && isClassicSoundSource(*source))
+            v.startTime = timed->getStartTime();
+        }
+      }
       v.enabled = enabled;
       v.traversed = traversed;
       voices_.push_back(v);
@@ -1261,7 +1270,8 @@ private:
         }
         const auto params = soundPannerParams(se.node, ctx, placement);
         pushPannerPose(se.panner, params);
-        add(se.node, se.node->getEnabled(), se.node->getPriority(), listenerLevel(params));
+        const double level = params.intensity * ellipsoidAttenuation(params);
+        add(se.node, se.node->getEnabled(), se.node->getPriority(), level);
       }
     }
     for (const auto &[node, handle] : rootDest_)
@@ -1270,11 +1280,11 @@ private:
     // rootDest_ is unordered: start from destination order so ties stay put.
     std::sort(voices_.begin(), voices_.end(),
               [](const SoundVoice &a, const SoundVoice &b) { return a.destination < b.destination; });
-    std::stable_sort(voices_.begin(), voices_.end(), [now](const SoundVoice &a, const SoundVoice &b) {
+    std::stable_sort(voices_.begin(), voices_.end(), [](const SoundVoice &a, const SoundVoice &b) {
       if (a.active != b.active) return a.active;
       if (a.priority != b.priority) return a.priority > b.priority;
       if (a.priority > 0.5f && a.startTime != b.startTime)
-        return now - a.startTime < now - b.startTime;
+        return a.startTime > b.startTime;
       return a.level > b.level;
     });
     std::size_t playing = 0;

@@ -26,6 +26,7 @@
 #include "x3d/nodes/LOD.hpp"
 #include "x3d/nodes/MovieTexture.hpp"
 #include "x3d/nodes/Sound.hpp"
+#include "x3d/nodes/SpatialSound.hpp"
 #include "x3d/nodes/Switch.hpp"
 #include "x3d/nodes/Transform.hpp"
 
@@ -609,6 +610,63 @@ TEST_CASE("BufferAudioSource URL playback preserves WAV channel identity") {
   CHECK(src->getChannelCount() == 2);
 }
 
+TEST_CASE("Classic Sound applies squared gain to projected viewer azimuth") {
+  auto source = std::make_shared<BufferAudioSource>();
+  source->setBuffer(MFFloat{0.5f});
+  source->setSampleRate(8000.0f);
+  source->setLoop(true);
+  auto classic = std::make_shared<Sound>();
+  classic->setChildren(MFNode{source});
+  classic->setMaxFront(3.0f);
+  classic->setMaxBack(3.0f);
+  classic->setIntensity(0.5f);
+  auto spatial = std::make_shared<SpatialSound>();
+  spatial->setChildren(MFNode{source});
+  spatial->setReferenceDistance(3.0f);
+
+  X3DExecutionContext ctx;
+  ctx.setViewerWorldPose(Mat4::identity());
+  SoundSystem sound(std::make_shared<BuiltinDspBackend>());
+  sound.attach(classic.get(), ctx);
+  sound.attach(spatial.get(), ctx);
+  source->emitIsActive(true);
+
+  auto check = [&](std::size_t destination, double left, double right) {
+    sound.update(0.0, ctx);
+    std::vector<float> out;
+    sound.renderStereo(1, 8000.0f, out, destination);
+    REQUIRE(out.size() == 2);
+    CHECK(out[0] == doctest::Approx(left).epsilon(1e-5));
+    CHECK(out[1] == doctest::Approx(right).epsilon(1e-5));
+  };
+
+  // All positions are at 2 m. Intensity and attenuation each contribute -10 dB.
+  constexpr double level = 0.05;
+  classic->setLocation(SFVec3f{0, 0, -2});
+  check(0, 0.75 * level, 0.75 * level);
+  classic->setLocation(SFVec3f{0, 0, 2});
+  check(0, 0.75 * level, 0.75 * level);
+  classic->setLocation(SFVec3f{-2, 0, 0});
+  check(0, level, 0.0);
+  classic->setLocation(SFVec3f{2, 0, 0});
+  check(0, 0.0, level);
+  classic->setLocation(SFVec3f{1, std::sqrt(2.0f), -1});
+  check(0, 0.4375 * level, 0.9375 * level); // 45 degrees right, pan 0.75.
+  classic->setLocation(SFVec3f{-1, std::sqrt(2.0f), 1});
+  check(0, 0.9375 * level, 0.4375 * level); // 45 degrees left of the rear.
+  classic->setLocation(SFVec3f{0, 2, 0});
+  check(0, 0.75 * level, 0.75 * level);
+
+  classic->setLocation(SFVec3f{0, 0, -2});
+  ctx.setViewerWorldPose(Mat4::rotation(SFRotation{0, 1, 0, float(std::acos(0.0))}));
+  check(0, 0.0, level);
+
+  // SpatialSound uses its Web Audio equal-power path at the same centre pose.
+  ctx.setViewerWorldPose(Mat4::identity());
+  spatial->setLocation(SFVec3f{0, 0, -2});
+  check(1, std::sqrt(0.125), std::sqrt(0.125));
+}
+
 TEST_CASE("Sound mixes media and graph inputs without losing stereo identity") {
   auto wav = pcmHeader(8000, 2, 2, 2);
   wav.insert(wav.end(), {0x00, 0x40, 0x00, 0xE0, 0x00, 0x40, 0x00, 0xE0});
@@ -638,6 +696,9 @@ TEST_CASE("Sound mixes media and graph inputs without losing stereo identity") {
     CHECK(ctx.postPhysicalEvent(emitter.get(), "source", SFNode{child}) == FieldWriteResult::Filtered);
     clip->emitIsActive(true);
     child->emitIsActive(true);
+    const double pan = 0.5 + std::atan2(0.6, 0.8) / std::acos(-1.0);
+    const double leftPan = 1.0 - pan * pan;
+    const double rightPan = 1.0 - (1.0 - pan) * (1.0 - pan);
     for (float intensity : {1.0f, 0.5f, 0.0f}) {
       CAPTURE(intensity);
       emitter->setIntensity(intensity);
@@ -646,9 +707,8 @@ TEST_CASE("Sound mixes media and graph inputs without losing stereo identity") {
       sound.renderStereo(2, 8000.0f, out);
       REQUIRE(out.size() == 4);
       const double gain = intensity == 0.0f ? 0.0 : std::pow(10.0, double(intensity) - 1.0);
-      const double panAngle = 0.4 * std::acos(-1.0);
-      const double left = spatialize ? std::cos(panAngle) : 1.0;
-      const double right = spatialize ? std::sin(panAngle) : 1.0;
+      const double left = spatialize ? leftPan : 1.0;
+      const double right = spatialize ? rightPan : 1.0;
       for (std::size_t i = 0; i < out.size(); i += 2) {
         CHECK(out[i] == doctest::Approx(0.625 * gain * left));
         CHECK(out[i + 1] == doctest::Approx(-0.125 * gain * right));
@@ -662,9 +722,9 @@ TEST_CASE("Sound mixes media and graph inputs without losing stereo identity") {
     std::vector<float> out;
     sound.renderStereo(1, 8000.0f, out);
     REQUIRE(out.size() == 2);
-    const double angle = (spatialize ? 0.4 : 0.25) * std::acos(-1.0);
-    CHECK(out[0] == doctest::Approx(0.125 * std::cos(angle)));
-    CHECK(out[1] == doctest::Approx(0.125 * std::sin(angle)));
+    const double center = std::sqrt(0.5);
+    CHECK(out[0] == doctest::Approx(0.125 * (spatialize ? leftPan : center)));
+    CHECK(out[1] == doctest::Approx(0.125 * (spatialize ? rightPan : center)));
   }
 }
 

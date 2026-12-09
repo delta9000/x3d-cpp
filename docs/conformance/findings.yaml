@@ -7402,3 +7402,32 @@
     do not take a voice-budget slot. The built-in backend still pulls the
     muted destination's input graph when rendering, preserving PCM phase
     across changes to Switch choice, LOD level and grouping visibility.
+
+
+
+- id: SOUND-CLASSIC-PAN
+  nodes: [Sound, SpatialSound]
+  clause: "16.2.3, 16.4.17, 16.4.18"
+  severity: major
+  status: fixed
+  summary: Classic Sound applies the squared stereo panning factors from the listener's horizontal angle.
+  note: >-
+    Figure 16.1 sets the centre at the front and rear and full pan at
+    either side. The built-in backend interpolates the pan control
+    linearly in azimuth between those directions. Elevation is excluded
+    by the horizontal projection. SpatialSound uses its equal-power or
+    HRTF path.
+
+
+- id: SOUND-VOICE-RECENCY-AND-LEVEL
+  nodes: [Sound, SpatialSound]
+  clause: "16.2.2"
+  severity: major
+  status: fixed
+  summary: Voice ranking compares start times directly and uses authored intensity times attenuation for classic Sound.
+  note: >-
+    For equally high-priority cues, comparing start times gives the
+    recency ordering without rounding unequal cue ages together.
+    The media in Sound.source supplies that start time when assigned.
+    Classic Sound uses its authored intensity in the third sorting key,
+    with the recommended decibel mapping applied during playback.
