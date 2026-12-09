@@ -6373,3 +6373,14 @@
     specifying precedence between the collection switch and body switch.
     AutoDisableMotion enables sleep when both are TRUE. It reads disableTime
     as the duration for which both speeds stay below their respective thresholds.
+
+
+- id: HANIM-MOTION-ELAPSED-READING
+  nodes: [HAnimMotion]
+  fields: [HAnimMotion.elapsedTime]
+  clause: "26.3.4; ISO/IEC 19774-2:2019 §6.3"
+  severity: low
+  status: closed
+  kind: interpretation
+  summary: "The selected automatic frame has an elapsed time consistent with its activation time."
+  note: "The motion clause gives elapsedTime as the cumulative running time and leaves its emission cadence unspecified. The model compares it at automatic frame boundaries, including wraps within a looping motion."

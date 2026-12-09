@@ -17,6 +17,9 @@ versioning is [SemVer](https://semver.org) with the 0.x caveats in
 - **Rigid-body physics spec models.** Check double-axis hinge stops,
   CollisionSensor contact reports through a CollisionSpace, and RigidBody
   automatic sleeping.
+- **HAnim spec models.** Check the composition of humanoid and joint
+  transforms, weighted segment deformation, and motion frame selection,
+  channel mapping, and elapsed time.
 
 - **Layered transparency pixel model.** `LayeredTransparency` checks
   `Appearance.alphaMode`, MASK coverage at `alphaCutoff`, and the alpha

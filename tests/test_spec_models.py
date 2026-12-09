@@ -19,6 +19,7 @@ from tests.spec_models import (
     followers,
     geospatial,
     grouping,
+    hanim,
     interpolation,
     keys,
     navigation,
@@ -1393,3 +1394,55 @@ def test_physics_auto_disable_waits_for_the_quiet_interval() -> None:
     assert prediction.stored[model.clock.ticks - 1]["B.linearVelocity"][0].values == ((0, 0, 0),)
     model.collection_auto_disable = False
     assert model.predict([]).stored[model.clock.ticks - 1]["B.linearVelocity"][1] == "no-auto-disable"
+
+
+def test_hanim_nested_pose_applies_child_then_joint_then_humanoid():
+    child = hanim.Pose(translation=(1, 0, 0))
+    parent = hanim.Pose(translation=(2, 0, 0), angle=math.pi / 2)
+    humanoid = hanim.Pose(translation=(1, 0, 0), angle=math.pi / 2, scale=(2, 0.5, 1))
+    assert humanoid.point(parent.point(child.point((0, 0, 0)))) == pytest.approx((0.5, 4, 0))
+    pivoted = hanim.Pose(center=(2, 0, 0), angle=math.pi / 2)
+    assert pivoted.point((3, 0, 0)) == pytest.approx((2, 1, 0))
+
+
+def test_hanim_displacers_sum_on_the_base_coordinate():
+    points = [(0, 0, 0), (2, 0, 0), (0, 1, 0)]
+    offsets = [([0, 2], [(1, -2, 0), (0, 0, 2)]), ([0], [(2, 0, 1)])]
+    assert hanim.displaced(points, offsets, (0.5, -0.5)) == [(-0.5, -1, -0.5), (2, 0, 0), (0, 1, 1)]
+    assert points == [(0, 0, 0), (2, 0, 0), (0, 1, 0)]
+
+
+def test_hanim_motion_wraps_and_applies_named_channels():
+    model = hanim.HAnimMotion(random.Random(0), fw.Clock(8, 0, 10))
+    model.enabled = model.in_humanoid = True
+    model.values = [(4, 10), (5, 20), (6, 30)]
+    model.duration = 0.25
+    model.increment, model.loop, model.child_channel = 1, True, False
+    predicted = model.predict([])
+    assert predicted.stored[4]["Motion.frameIndex"][0].values == (2,)
+    assert predicted.stored[4]["Motion.elapsedTime"][0].values == (0.5,)
+    assert predicted.stored[4]["Root.translation"][0].values == ((30, 0, 0),)
+    assert predicted.stored[4]["Child.translation"][0].values == ((0, 0, 0),)
+    assert predicted.stored[6]["Motion.frameIndex"][0].values == (0,)
+
+    model.increment = 0
+    predicted = model.predict([
+        fw.Send(1, "Motion.previous", "SFBool", True),
+        fw.Send(2, "Motion.next", "SFBool", False),
+        fw.Send(4, "Motion.next", "SFBool", True),
+    ])
+    assert predicted.stored[1]["Motion.frameIndex"][0].values == (2,)
+    assert predicted.stored[2]["Motion.frameIndex"][0].values == (2,)
+    assert predicted.stored[4]["Motion.frameIndex"][0].values == (0,)
+
+
+def test_hanim_placement_check_reads_its_own_shape():
+    result = {"initial": {}, "ticks": [{"tick": 0, "events": [], "changes": []}],
+              "feeds": [{"tick": 0, "feed": {"items": {
+                  "N0_Face": {"origin": [1, 2, 3]},
+                  "N1_Face": {"origin": [4, 5, 6]},
+              }}}]}
+    actual = fw.observe(result, "N0", set())
+    check = hanim.feed_vector("Face", "origin", (1, 2, 3), "joint-hierarchy")
+    assert check.check(actual.frames["feed", 0]["Face"])
+    assert not check.check({})
