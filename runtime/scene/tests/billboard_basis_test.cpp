@@ -52,3 +52,10 @@ TEST_CASE("billboard ordinary up alignment and coincident viewer stay unchanged"
   CHECK(billboardLocalMatrix(Mat4::identity(), {0, 0, 0}, {0, 1, 0}, {0, 0, 0}).m ==
         Mat4::identity().m);
 }
+
+TEST_CASE("billboard coincident axis and viewer direction use a stable fallback") {
+  const auto eye = SFVec3f{0, -4, 0};
+  const auto axis = SFVec3f{0, 2, 0};
+  CHECK(billboardLocalMatrix(Mat4::identity(), eye, {1, 0, 0}, axis).m ==
+        Mat4::identity().m);
+}

@@ -246,6 +246,101 @@ TEST_CASE("ScreenGroup keeps one unit per pixel while the camera moves") {
         doctest::Approx(2 * mpp10));
 }
 
+TEST_CASE("Off-axis Billboard ScreenGroup retains screen axes, pixel size and picking") {
+  auto s = session(
+      "<Viewpoint DEF='V' position='0 0 10' orientation='0 0 1 0.35' fieldOfView='1.5707963'/>"
+      "<Transform translation='4 0 0'><Billboard DEF='Aim' axisOfRotation='0 0 0'><ScreenGroup>"
+      "<Shape DEF='Label'><Box size='20 12 0.01'/></Shape></ScreenGroup></Billboard></Transform>");
+  auto &ctx = s->context();
+  ctx.setSurface({800, 600});
+  const auto verify = [&](float depth) {
+    const auto *label = itemOf(*s, "Label");
+    REQUIRE(label);
+    const auto camera = s->extractor().camera();
+    const auto eyeFrame = camera.viewMatrix * label->worldTransform;
+    const float mpp = 2.0f * depth / 600.0f;
+    const auto x = eyeFrame.transformDirection({1, 0, 0});
+    const auto y = eyeFrame.transformDirection({0, 1, 0});
+    CHECK(x.x == doctest::Approx(mpp));
+    CHECK(std::abs(x.y) < 1.0e-5f);
+    CHECK(std::abs(x.z) < 1.0e-5f);
+    CHECK(std::abs(y.x) < 1.0e-5f);
+    CHECK(y.y == doctest::Approx(mpp));
+    CHECK(std::abs(y.z) < 1.0e-5f);
+    const auto origin = label->worldTransform.transformPoint({0, 0, 0});
+    CHECK(origin == SFVec3f{4, 0, 0});
+    const auto eye = ctx.cameraWorldPosition();
+    const auto eyeToWorld = camera.viewMatrix.inverse();
+    const auto rayAtPixelOffset = [&](float xPixels) {
+      const auto point = eyeToWorld.transformPoint(
+          vec3::add(eyeFrame.transformPoint({0, 0, 0}), {xPixels * mpp, 0, 0}));
+      return Ray{eye, vec3::normalize(vec3::sub(point, eye))};
+    };
+    const auto hit = ctx.pick(rayAtPixelOffset(9.5f));
+    REQUIRE(hit.hit);
+    CHECK(hit.node->getDEF() == "Label");
+    CHECK_FALSE(ctx.pick(rayAtPixelOffset(10.5f)).hit);
+  };
+  verify(10.0f);
+  auto vp = s->scene().resolve("V");
+  REQUIRE(vp);
+  ctx.postEvent(vp.get(), "position", SFVec3f{0, 0, 20});
+  ctx.tick(1);
+  CHECK(!s->extractor().delta().updatedTransform.empty());
+  verify(20.0f);
+
+  const auto aim = s->scene().resolve("Aim");
+  REQUIRE(aim);
+  ctx.postEvent(aim.get(), "axisOfRotation", SFVec3f{0, 1, 0});
+  ctx.tick(2);
+  CHECK(!s->extractor().delta().updatedTransform.empty());
+  const auto *label = itemOf(*s, "Label");
+  REQUIRE(label);
+  const auto rotated = s->extractor().camera().viewMatrix * label->worldTransform;
+  CHECK(std::abs(rotated.transformDirection({1, 0, 0}).z) > 1.0e-3f);
+}
+
+TEST_CASE("ScreenGroup derives child bounds and keeps picking in its live pixel frame") {
+  auto s = session(
+      "<Viewpoint DEF='V' position='0 0 10' fieldOfView='1.5707963'/>"
+      "<ScreenGroup DEF='Screen' bboxSize='24 16 4'><Shape DEF='Panel'>"
+      "<Box size='20 12 0.01'/></Shape></ScreenGroup>");
+  auto &ctx = s->context();
+  const auto screen = s->scene().resolve("Screen");
+  const auto viewer = s->scene().resolve("V");
+  REQUIRE(screen);
+  REQUIRE(viewer);
+  CHECK(ctx.localBounds(screen.get()).size() == SFVec3f{24, 16, 4});
+  ctx.setSurface({800, 600});
+  ctx.postEvent(screen.get(), "bboxSize", SFVec3f{-1, -1, -1});
+  ctx.tick(1);
+  const auto local = ctx.localBounds(screen.get()).size();
+  CHECK(local.x == doctest::Approx(20));
+  CHECK(local.y == doctest::Approx(12));
+  CHECK(local.z == doctest::Approx(0.01));
+
+  const auto checkBounds = [&](float depth, float height) {
+    const auto bounds = ctx.visibleSceneBounds();
+    REQUIRE_FALSE(bounds.empty);
+    CHECK(bounds.size().x == doctest::Approx(20 * 2 * depth / height));
+    CHECK(bounds.size().y == doctest::Approx(12 * 2 * depth / height));
+  };
+  const auto edgeRay = [&] {
+    const auto eye = ctx.cameraWorldPosition();
+    return Ray{eye, vec3::normalize(vec3::sub({0.25f, 0, 0}, eye))};
+  };
+  checkBounds(10, 600);
+  CHECK(ctx.pick(edgeRay()).hit);
+  ctx.setSurface({1600, 1200});
+  ctx.tick(2);
+  checkBounds(10, 1200);
+  CHECK_FALSE(ctx.pick(edgeRay()).hit);
+  ctx.postEvent(viewer.get(), "position", SFVec3f{0, 0, 20});
+  ctx.tick(3);
+  checkBounds(20, 1200);
+  CHECK(ctx.pick(edgeRay()).hit);
+}
+
 TEST_CASE("ScreenFontStyle text is sized in points on screen") {
   auto s = session(
       "<Viewpoint position='0 0 10'/>"

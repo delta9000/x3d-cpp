@@ -342,6 +342,49 @@ TEST_CASE("Billboards and LODs face their own layer's viewer") {
   CHECK(sawFar);
 }
 
+TEST_CASE("Shared zero-axis Billboards follow viewer roll in each placement") {
+  auto s = session(
+      "<Viewpoint position='0 0 10'/>"
+      "<Transform DEF='Left' translation='-3 0 0' rotation='0 0 1 0.3' scale='2 2 2'>"
+      "<Billboard DEF='Shared' axisOfRotation='0 0 0'><Shape><Box/></Shape></Billboard>"
+      "</Transform><Transform DEF='Right' translation='3 0 0'>"
+      "<Billboard USE='Shared'/></Transform>");
+  auto &ctx = s->context();
+  auto &ex = s->extractor();
+  REQUIRE(ex.fullSnapshot().added.size() == 2);
+  const auto eye = ctx.cameraWorldPosition();
+  ctx.setHeadPose({0, 0, 0}, {0, 0, 1, 1.57079632679f});
+  s->tick(1);
+  const auto delta = ex.delta();
+  CHECK(delta.added.empty());
+  CHECK(delta.removed.empty());
+  CHECK(delta.updatedGeometry.empty());
+  REQUIRE(delta.updatedTransform.size() == 2);
+
+  const auto up = ctx.cameraWorldUp(nullptr);
+  bool sawLeft = false, sawRight = false;
+  for (const auto id : delta.updatedTransform) {
+    const auto &item = ex.item(id);
+    const auto &world = item.worldTransform;
+    const auto origin = world.transformPoint({0, 0, 0});
+    const auto towardEye = vec3::normalize(vec3::sub(eye, origin));
+    const auto projectedUp = vec3::normalize(vec3::sub(up, vec3::scale(towardEye, vec3::dot(up, towardEye))));
+    CHECK(vec3::dot(vec3::normalize(world.transformDirection({0, 0, 1})), towardEye) ==
+          doctest::Approx(1.0f));
+    CHECK(vec3::dot(vec3::normalize(world.transformDirection({0, 1, 0})), projectedUp) ==
+          doctest::Approx(1.0f));
+    if (origin.x < 0) sawLeft = true;
+    if (origin.x > 0) sawRight = true;
+    const auto hit = ctx.pick(Ray{eye, vec3::normalize(vec3::sub(origin, eye))});
+    REQUIRE(hit.hit);
+    CHECK(hit.path == item.path);
+  }
+  CHECK(sawLeft);
+  CHECK(sawRight);
+  s->tick(2);
+  CHECK(ex.delta().updatedTransform.empty());
+}
+
 TEST_CASE("ProximitySensor tracks the viewer of its own layer") {
   auto s = session(
       "<LayerSet order='1 2' activeLayer='1'>"
