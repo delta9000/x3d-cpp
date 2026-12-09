@@ -168,6 +168,57 @@ TEST_CASE("HAnim joint references do not introduce a second spatial placement on
   CHECK(ctx.worldTransformAny(child.get()).transformPoint({}).x == 0);
 }
 
+TEST_CASE("X3D 4.0 HAnimHumanoid keeps typed references and informational fields") {
+  auto doc = x3d::codec::parseDocument(R"(<X3D version="4.0" profile="Full"><Scene>
+    <HAnimHumanoid DEF="Human" name="human" description="A small rig" info='"author=Example"'
+                   translation="1 0 0" version="2.0" skeletalConfiguration="CUSTOM">
+      <HAnimJoint DEF="Root" name="humanoid_root" containerField="skeleton">
+        <HAnimSegment DEF="Segment" name="sacrum">
+          <HAnimSite DEF="Site" name="eye_view"><Viewpoint/></HAnimSite>
+        </HAnimSegment>
+      </HAnimJoint>
+      <HAnimJoint USE="Root" containerField="joints"/>
+      <HAnimSegment USE="Segment" containerField="segments"/>
+      <HAnimSite USE="Site" containerField="sites"/>
+      <HAnimSite USE="Site" containerField="viewpoints"/>
+      <HAnimMotion DEF="Motion" name="walk" enabled="false"/>
+    </HAnimHumanoid>
+    <Group DEF="Wrong"/>
+  </Scene></X3D>)");
+  doc = x3d::codec::parseDocument(x3d::codec::XmlWriter{}.writeDocument(doc));
+  const auto human = std::dynamic_pointer_cast<HAnimHumanoid>(doc.scene.resolve("Human"));
+  const auto wrong = doc.scene.resolve("Wrong");
+  REQUIRE(human);
+  REQUIRE(wrong);
+  CHECK(human->getName() == "human");
+  CHECK(human->getDescription() == "A small rig");
+  CHECK(human->getInfo() == MFString{"author=Example"});
+  CHECK(human->getSkeletalConfiguration() == "CUSTOM");
+  CHECK(human->getVersion() == HanimVersionChoices::_2_0);
+  CHECK(human->getTranslation() == SFVec3f{1, 0, 0});
+
+  X3DExecutionContext ctx;
+  ctx.buildSceneGraph(doc.scene);
+  const auto checkReference = [&](std::string_view field, const char *def, const MFNode &nodes) {
+    const auto target = doc.scene.resolve(def);
+    REQUIRE(target);
+    CHECK(nodes == MFNode{target});
+    CHECK(ctx.writeField(human.get(), std::string(field), MFNode{wrong}) == FieldWriteResult::Filtered);
+    CHECK(nodes == MFNode{target});
+  };
+  checkReference("skeleton", "Root", human->getSkeleton());
+  checkReference("joints", "Root", human->getJoints());
+  checkReference("segments", "Segment", human->getSegments());
+  checkReference("sites", "Site", human->getSites());
+  checkReference("viewpoints", "Site", human->getViewpoints());
+  checkReference("motions", "Motion", human->getMotions());
+  CHECK(ctx.writeField(human.get(), "version", HanimVersionChoices::_2_1) == FieldWriteResult::Filtered);
+  CHECK(ctx.postEvent(human.get(), "set_version", SFString{"2.1"}) == FieldWriteResult::Filtered);
+  CHECK(ctx.writeField(human.get(), "loa", SFInt32{5}) == FieldWriteResult::Filtered);
+  CHECK(human->getVersion() == HanimVersionChoices::_2_0);
+  CHECK(human->getLoa() == -1);
+}
+
 TEST_CASE("HAnim joint hints leave the applied transform and skin pose authored") {
   auto coord = std::make_shared<Coordinate>();
   coord->setPoint({{0, 0, 0}, {1, 0, 0}, {1, 1, 0}, {0, 1, 0}});

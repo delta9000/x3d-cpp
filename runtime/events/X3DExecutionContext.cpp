@@ -20,7 +20,9 @@
 
 #include "x3d/nodes/FontStyle.hpp"
 #include "x3d/nodes/HAnimDisplacer.hpp"
+#include "x3d/nodes/HAnimHumanoid.hpp"
 #include "x3d/nodes/HAnimJoint.hpp"
+#include "x3d/nodes/HAnimMotion.hpp"
 #include "x3d/nodes/HAnimSegment.hpp"
 #include "x3d/nodes/LineProperties.hpp"
 #include "x3d/nodes/OrthoViewpoint.hpp"
@@ -538,6 +540,39 @@ bool acceptsHAnimJointArrayInput(const X3DExecutionContext &ctx, const Scene *sc
   return valid || !hasX3D40Source(ctx, scene, node);
 }
 
+bool acceptsHAnimMotionInput(const X3DExecutionContext &ctx, const Scene *scene,
+                             const X3DNode &node, std::string_view field, const std::any &value) {
+  if (field != "startFrame" && field != "endFrame" && field != "frameIndex" &&
+      field != "loa" && field != "frameDuration" && field != "values")
+    return true;
+  if (!dynamic_cast<const nodes::HAnimMotion *>(&node)) return true;
+
+  bool valid = true;
+  if (const auto *index = std::any_cast<SFInt32>(&value))
+    valid = field == "loa" ? *index >= -1 && *index <= hanim::maxLoa40 : *index >= 0;
+  else if (const auto *duration = std::any_cast<SFTime>(&value))
+    valid = std::isfinite(*duration) && *duration > 0;
+  else if (const auto *values = std::any_cast<MFFloat>(&value))
+    valid = std::ranges::all_of(*values, [](float sample) { return std::isfinite(sample); });
+  return valid || !hasX3D40Source(ctx, scene, node);
+}
+
+bool acceptsHAnimHumanoidValue(const X3DExecutionContext &ctx, const Scene *scene,
+                               const X3DNode &node, std::string_view field, const std::any &value) {
+  if ((field != "loa" && field != "version") || !dynamic_cast<const nodes::HAnimHumanoid *>(&node))
+    return true;
+  bool valid = true;
+  if (field == "loa") {
+    if (const auto *level = std::any_cast<SFInt32>(&value))
+      valid = *level >= -1 && *level <= hanim::maxLoa40;
+  } else if (const auto *version = std::any_cast<core::HanimVersionChoices>(&value)) {
+    valid = *version == core::HanimVersionChoices::_2_0;
+  } else if (const auto *token = std::any_cast<SFString>(&value)) {
+    valid = *token != "2.1"; // Unrecognized tokens are checked by the enum setter.
+  }
+  return valid || !hasX3D40Source(ctx, scene, node);
+}
+
 bool acceptsHAnimGeometryInput(const X3DExecutionContext &ctx, const Scene *scene,
                                const X3DNode &node, std::string_view field, const std::any &value) {
   const auto nonnegative = [](float number) { return std::isfinite(number) && number >= 0; };
@@ -593,6 +628,10 @@ bool acceptsHAnimInput(const X3DExecutionContext &ctx, const Scene *scene, const
     legal = (one ? !isJoint(*one) : std::ranges::none_of(*list, isJoint)) ||
             hanim::allowsJointInField(node, name);
   }
+  if (legal && list && dynamic_cast<const nodes::HAnimHumanoid *>(&node))
+    legal = std::ranges::all_of(*list, [&](const auto &child) {
+      return !child || hanim::validHumanoidReference(name, *child);
+    });
   return legal || !hasX3D40Source(ctx, scene, node);
 }
 
@@ -859,6 +898,8 @@ FieldWriteResult X3DExecutionContext::postPhysicalEvent(
       !acceptsAppearanceInput(*node, canonical, value) ||
       !acceptsTransformSensorInput(*node, canonical, value) ||
       !acceptsHAnimJointArrayInput(*this, scene_, *node, canonical, value) ||
+      !acceptsHAnimMotionInput(*this, scene_, *node, canonical, value) ||
+      !acceptsHAnimHumanoidValue(*this, scene_, *node, canonical, value) ||
       !acceptsHAnimGeometryInput(*this, scene_, *node, canonical, value) ||
       (physical && !acceptsHAnimInput(*this, scene_, *node, *physical, value)) ||
       !acceptsAcousticInput(*node, canonical, value) ||
@@ -1323,6 +1364,8 @@ void X3DExecutionContext::installFieldWriteObserver() {
         !acceptsAppearanceInput(*a.node, a.field, value) ||
         !acceptsTransformSensorInput(*a.node, a.field, value) ||
         !acceptsHAnimJointArrayInput(*this, scene_, *a.node, a.field, value) ||
+        !acceptsHAnimMotionInput(*this, scene_, *a.node, a.field, value) ||
+        !acceptsHAnimHumanoidValue(*this, scene_, *a.node, a.field, value) ||
         !acceptsHAnimGeometryInput(*this, scene_, *a.node, a.field, value) ||
         !acceptsAcousticInput(*a.node, a.field, value) ||
         !acceptsLineInput(*a.node, a.field, value)) return false;

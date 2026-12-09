@@ -2275,6 +2275,41 @@ TEST_CASE("validate checks the X3D 4.0 HAnim joint weight range") {
   }
 }
 
+TEST_CASE("validate checks the X3D 4.0 HAnimMotion numeric ranges") {
+  const auto doc = parse(R"(<X3D version='4.0' profile='Full'><Scene>
+    <HAnimMotion name='walk' loa='4' frameDuration='0.00001' frameIncrement='-1'/>
+    <HAnimMotion name='invalid' loa='5' frameDuration='0' startFrame='-1' endFrame='-1' frameIndex='-1'/>
+  </Scene></X3D>)");
+  const auto issues = only(doc, Category::Range);
+  REQUIRE(issues.size() == 5);
+  for (const auto *field : {"loa", "frameDuration", "startFrame", "endFrame", "frameIndex"})
+    CHECK(std::ranges::any_of(issues, [&](const auto &issue) {
+      return issue.message.find(std::string(".") + field) != std::string::npos;
+    }));
+}
+
+TEST_CASE("validate checks X3D 4.0 HAnimHumanoid reference types and edition") {
+  const auto doc = parse(R"(<X3D version='4.0' profile='Full'><Scene>
+    <HAnimHumanoid name='human' version='2.1'>
+      <Group containerField='skeleton'/><Group containerField='joints'/><Group containerField='segments'/>
+      <Group containerField='sites'/><Group containerField='viewpoints'/><Group containerField='motions'/>
+    </HAnimHumanoid>
+    <HAnimHumanoid name='valid' version='2.0'>
+      <HAnimJoint name='humanoid_root' containerField='skeleton'/>
+      <HAnimSite name='mark_pt' containerField='skeleton'/>
+    </HAnimHumanoid>
+  </Scene></X3D>)");
+  const auto issues = only(doc, Category::Value);
+  REQUIRE(issues.size() == 7);
+  CHECK(std::ranges::any_of(issues, [](const auto &issue) {
+    return issue.message == "X3D 4.0 requires HAnimHumanoid.version 2.0";
+  }));
+  for (const auto *field : {"skeleton", "joints", "segments", "sites", "viewpoints", "motions"})
+    CHECK(std::ranges::any_of(issues, [&](const auto &issue) {
+      return issue.message == std::string("HAnimHumanoid.") + field + " cannot reference Group";
+    }));
+}
+
 TEST_CASE("validate checks HAnimSegment inertia cardinality and preserves authored metadata") {
   const auto doc = parse(R"(<X3D version='4.0' profile='Full'><Scene>
     <HAnimSegment DEF='Segment' name='skull' mass='2' centerOfMass='0 -1 0'

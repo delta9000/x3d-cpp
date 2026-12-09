@@ -6990,3 +6990,31 @@
     and the nonnegative ranges of mass and inertia. A displacer can still use
     negative weights and signed displacement vectors. Rejected writes leave
     the previous values intact.
+
+- id: HANIM-MOTION-FIELD-RANGES
+  nodes: [HAnimMotion]
+  component: HAnim
+  clause: "26.3.4"
+  severity: major
+  status: fixed
+  fields: [HAnimMotion.startFrame, HAnimMotion.endFrame, HAnimMotion.frameIndex, HAnimMotion.frameDuration, HAnimMotion.loa, HAnimMotion.values]
+  summary: X3D 4.0 validation accepted LOA 5, and live motion fields accepted values outside their declared ranges.
+  note: >-
+    Document validation uses the declared X3D edition to reject LOA 5 in 4.0.
+    The execution context enforces nonnegative frame indices, positive finite
+    frame durations, finite sample values, and LOA -1 through 4 on direct,
+    queued, and routed inputs. Signed frame increments are allowed.
+
+- id: HANIM-HUMANOID-REFERENCE-FIELDS
+  nodes: [HAnimHumanoid]
+  component: HAnim
+  clause: "26.3.2"
+  severity: major
+  status: fixed
+  fields: [HAnimHumanoid.skeleton, HAnimHumanoid.joints, HAnimHumanoid.segments, HAnimHumanoid.sites, HAnimHumanoid.viewpoints, HAnimHumanoid.motions, HAnimHumanoid.version, HAnimHumanoid.loa]
+  summary: X3D 4.0 humanoids accepted incompatible reference nodes and HAnim 2.1 as their version.
+  note: >-
+    The validator and execution context apply the six skeleton and animation
+    reference types and the HAnim 2.0 version constraint. Live LOA writes
+    respect the X3D 4.0 range. The codec round trip preserves informational
+    fields and the identity of DEF/USE references to placed nodes.

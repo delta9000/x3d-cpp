@@ -43,6 +43,7 @@
 #include "x3d/nodes/HAnimDisplacer.hpp"
 #include "x3d/nodes/HAnimHumanoid.hpp"
 #include "x3d/nodes/HAnimJoint.hpp"
+#include "x3d/nodes/HAnimMotion.hpp"
 #include "x3d/nodes/HAnimSegment.hpp"
 #include "x3d/nodes/IndexedFaceSet.hpp"
 #include "x3d/nodes/IndexedLineSet.hpp"
@@ -1354,6 +1355,12 @@ void sceneStructure(const Scene &rootScene, bool checkProfile, Diagnostics &out)
         if (const auto *displacer = dynamic_cast<const nodes::HAnimDisplacer *>(node);
             displacer && !hanim::validCoordinateIndices(displacer->getCoordIndex()))
           add(out, Category::Range, Severity::Error, "HAnimDisplacer.coordIndex requires nonnegative indices");
+        if (const auto *motion = dynamic_cast<const nodes::HAnimMotion *>(node);
+            motion && motion->getLoa() > hanim::maxLoa40)
+          add(out, Category::Range, Severity::Error, "HAnimMotion.loa exceeds the X3D 4.0 maximum of 4");
+        if (const auto *human = dynamic_cast<const nodes::HAnimHumanoid *>(node);
+            human && human->getVersion() != core::HanimVersionChoices::_2_0)
+          add(out, Category::Value, Severity::Error, "X3D 4.0 requires HAnimHumanoid.version 2.0");
         if (const auto *background = dynamic_cast<const nodes::X3DBackgroundNode *>(node)) {
           if (background->getSkyColor().size() != background->getSkyAngle().size() + 1)
             add(out, Category::Value, Severity::Error,
@@ -1368,6 +1375,7 @@ void sceneStructure(const Scene &rootScene, bool checkProfile, Diagnostics &out)
       const bool staticGroup = x3d40 && dynamic_cast<const nodes::StaticGroup *>(node);
       const bool grouping = x3d40 && (dynamic_cast<const nodes::X3DGroupingNode *>(node) || staticGroup);
       const bool loadSensor = x3d40 && dynamic_cast<const nodes::LoadSensor *>(node);
+      const bool humanoid = x3d40 && dynamic_cast<const nodes::HAnimHumanoid *>(node);
       const bool layoutContainer = x3d40 &&
           (node->nodeTypeName() == "LayoutGroup" || node->nodeTypeName() == "LayoutLayer");
       const bool appearance = x3d40 && dynamic_cast<const nodes::Appearance *>(node);
@@ -1418,6 +1426,11 @@ void sceneStructure(const Scene &rootScene, bool checkProfile, Diagnostics &out)
           add(out, Category::Value, Severity::Error,
               node->nodeTypeName() + "." + field.x3dName + " requires X3DMetadataObject");
         const bool jointChild = x3d40 && dynamic_cast<const nodes::HAnimJoint *>(child.get());
+        if (humanoid && !hanim::validHumanoidReference(field.x3dName, *child) &&
+            !dynamic_cast<const UnknownNode *>(child.get()) &&
+            !dynamic_cast<const ProtoInstanceTemplate *>(child.get()))
+          add(out, Category::Value, Severity::Error,
+              "HAnimHumanoid." + field.x3dName + " cannot reference " + child->nodeTypeName());
         if (jointChild && !hanim::allowsJointInField(*node, field.x3dName))
           add(out, Category::Syntax, Severity::Error, std::string(hanim::jointPlacementDiagnostic));
         if (grouping && field.x3dName == "children") {

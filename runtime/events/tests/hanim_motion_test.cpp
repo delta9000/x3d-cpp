@@ -271,6 +271,62 @@ TEST_CASE("HAnimMotion holds a sub-nanosecond frame for its full interval") {
   CHECK(f.motion->getFrameIndex() == 1);
 }
 
+TEST_CASE("X3D 4.0 HAnimMotion field access and live ranges match the node signature") {
+  auto doc = x3d::codec::parseDocument(R"(<X3D version="4.0" profile="Full"><Scene>
+    <HAnimMotion DEF="Motion" name="walk"/>
+    <Script DEF="Source"><field name="sample" type="SFTime" accessType="inputOutput"/></Script>
+    <ROUTE fromNode="Source" fromField="sample_changed" toNode="Motion" toField="set_frameDuration"/>
+  </Scene></X3D>)");
+  const auto motion = std::dynamic_pointer_cast<HAnimMotion>(doc.scene.resolve("Motion"));
+  const auto source = doc.scene.resolve("Source");
+  REQUIRE(motion);
+  REQUIRE(source);
+
+  const auto check = [&](std::string_view name, X3DFieldType type, AccessType access) {
+    const auto &fields = motion->fields();
+    const auto field = std::ranges::find(fields, name, &FieldInfo::x3dName);
+    REQUIRE(field != fields.end());
+    CHECK(field->type == type);
+    CHECK(field->access == access);
+  };
+  for (const auto *name : {"next", "previous"}) check(name, X3DFieldType::SFBool, AccessType::InputOnly);
+  for (const auto *name : {"cycleTime", "elapsedTime"}) check(name, X3DFieldType::SFTime, AccessType::OutputOnly);
+  check("frameCount", X3DFieldType::SFInt32, AccessType::OutputOnly);
+  for (const auto *name : {"channels", "description", "joints", "name"})
+    check(name, X3DFieldType::SFString, AccessType::InputOutput);
+  for (const auto *name : {"endFrame", "frameIncrement", "frameIndex", "loa", "startFrame"})
+    check(name, X3DFieldType::SFInt32, AccessType::InputOutput);
+  for (const auto *name : {"enabled", "loop"}) check(name, X3DFieldType::SFBool, AccessType::InputOutput);
+  check("channelsEnabled", X3DFieldType::MFBool, AccessType::InputOutput);
+  check("frameDuration", X3DFieldType::SFTime, AccessType::InputOutput);
+  check("metadata", X3DFieldType::SFNode, AccessType::InputOutput);
+  check("values", X3DFieldType::MFFloat, AccessType::InputOutput);
+
+  X3DExecutionContext ctx;
+  ctx.buildSceneGraph(doc.scene);
+  REQUIRE(ctx.buildFrom(doc.scene).routesAdded == 1);
+  for (const auto *name : {"startFrame", "endFrame", "frameIndex"}) {
+    CHECK(ctx.writeField(motion.get(), name, SFInt32{0}) == FieldWriteResult::Ok);
+    CHECK(ctx.writeField(motion.get(), name, SFInt32{-1}) == FieldWriteResult::Filtered);
+  }
+  CHECK(ctx.writeField(motion.get(), "loa", SFInt32{-1}) == FieldWriteResult::Ok);
+  CHECK(ctx.writeField(motion.get(), "loa", SFInt32{4}) == FieldWriteResult::Ok);
+  CHECK(ctx.writeField(motion.get(), "loa", SFInt32{5}) == FieldWriteResult::Filtered);
+  CHECK(ctx.writeField(motion.get(), "loa", SFInt32{-2}) == FieldWriteResult::Filtered);
+  CHECK(ctx.writeField(motion.get(), "frameIncrement", std::numeric_limits<SFInt32>::min()) ==
+        FieldWriteResult::Ok);
+  CHECK(ctx.writeField(motion.get(), "frameDuration", SFTime{0.25}) == FieldWriteResult::Ok);
+  CHECK(ctx.postEvent(motion.get(), "set_frameDuration", std::numeric_limits<SFTime>::infinity()) ==
+        FieldWriteResult::Filtered);
+  CHECK(ctx.writeField(motion.get(), "values", MFFloat{std::numeric_limits<float>::quiet_NaN()}) ==
+        FieldWriteResult::Filtered);
+  REQUIRE(ctx.postEvent(source.get(), "set_sample", SFTime{0}) == FieldWriteResult::Ok);
+  ctx.tick(1);
+  CHECK(motion->getFrameDuration() == 0.25);
+  CHECK(motion->getLoa() == 4);
+  CHECK(motion->getValues().empty());
+}
+
 TEST_CASE("HAnimMotion samples the current pose and latest wrap on a late tick") {
   Fixture f;
   const double duration = std::ldexp(1.0, -60);

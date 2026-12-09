@@ -9500,10 +9500,15 @@
 - id: hanim-prose-humanoid-container
   source: 26.3.2/prose/1
   surface: runtime
-  status: partial
+  status: verified
   summary: "HAnimHumanoid places the character and holds skeleton, motion and auxiliary references."
-  evidence: ["native:HAnim joint references do not introduce a second spatial placement on a live edit", "native:HAnimHumanoid motions accepts a newly assigned Motion"]
-  remaining: "Verify all reference fields through scene services and document preservation of the informational fields."
+  finding: HANIM-HUMANOID-REFERENCE-FIELDS
+  evidence:
+    - "scene:HAnim/hanim-humanoid:items.PelvisBox.origin"
+    - "native:validate checks X3D 4.0 HAnimHumanoid reference types and edition"
+    - "native:X3D 4.0 HAnimHumanoid keeps typed references and informational fields"
+    - "native:HAnim joint references do not introduce a second spatial placement on a live edit"
+    - "native:HAnimHumanoid motions accepts a newly assigned Motion"
 
 - id: hanim-prose-humanoid-metadata
   source: 26.3.2/prose/3
@@ -9611,10 +9616,15 @@
 - id: hanim-prose-motion-signature
   source: 26.3.4/grammar/1
   surface: runtime
-  status: partial
+  status: verified
   summary: "HAnimMotion declares frame control, sampling interval, channels, enablement and runtime timing outputs."
-  evidence: ["native:HAnimMotion gating, IGNORED, enabled channels and range", "native:HAnimMotion samples the current pose and latest wrap on a late tick"]
-  remaining: "Compare the complete authored range and access signature against generated bindings. Cover all output timing edge cases through SAI."
+  finding: HANIM-MOTION-FIELD-RANGES
+  evidence:
+    - "native:validate checks the X3D 4.0 HAnimMotion numeric ranges"
+    - "native:X3D 4.0 HAnimMotion field access and live ranges match the node signature"
+    - "native:HAnimMotion gating, IGNORED, enabled channels and range"
+    - "native:HAnimMotion samples the current pose and latest wrap on a late tick"
+    - "native:HAnimMotion delivers frame and timing outputs to ECMAScript SAI"
 
 - id: hanim-prose-segment-placement
   source: 26.3.5/prose/2
