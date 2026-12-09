@@ -5892,20 +5892,20 @@
     NavigationSystem::flyUpdate travels up along the viewpoint-local +Y. Found by the
     FlyNavigation spec model. Test: navigation_session_test.cpp FLY rises along the viewpoint's +Y.
 - id: NAV-AVATAR-EDGE-CLEARANCE
-  nodes: [NavigationInfo, Collision, Box]
+  nodes: [NavigationInfo, Collision, Box, TriangleSet]
   component: Navigation
   clause: "23.2.4, 23.4.2, 23.4.4"
   severity: major
-  status: open
+  status: fixed
   fields: [NavigationInfo.avatarSize]
-  summary: The avatar can graze geometry when its eye ray misses the surface.
+  summary: The avatar used to graze geometry that missed its eye ray.
   note: >-
-    In FLY, start a Viewpoint at (0, 0, 5), set NavigationInfo speed to 10
-    and use its default avatar radius of 0.25. Place a size (2, 2, 2) Box at
-    (1.1, 0, 0) without a Collision node. Hold forward for one second.
-    The scene runner reports eye z = 0 at 0.5 seconds and z = -5 at one
-    second although the box is only 0.1 from the path. The centre ray misses
-    the box, so the existing distance allowance is never applied.
+    In FLY, a Viewpoint at (0, 0, 5) travelling at speed 10 used to pass a
+    size (2, 2, 2) Box at (1.1, 0, 0) at x = 0 with radius 0.25. The new
+    sweep stops at z = 1.22913, where the avatar touches the box edge.
+    The geometry checks cover oblique faces, mesh triangles, and stationary
+    corner contacts. WALK clips the lower body's collision surfaces at the
+    climbable step height.
 
 - id: COLLISION-AT-LOAD
   nodes: [Collision]

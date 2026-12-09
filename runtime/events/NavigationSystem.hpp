@@ -769,11 +769,8 @@ private:
         touched_.push_back(g);
   }
 
-  // Clamp a move so the avatar stops `radius` short of collidable geometry. It
-  // probes along the motion from the eye and, in `WALK`, from step height (the
-  // body below the eye) so an obstacle taller than avatarSize[2] blocks while a
-  // lower one is stepped onto by terrain following. Sideways clearance is not
-  // modelled: a wall parallel to the motion does not push the avatar away.
+  // Clamp travel at the first surface touched by the avatar's radius.
+  // WALK also tests the lower body above the climbable step height.
   SFVec3f resolveMove(X3DExecutionContext &ctx, X3DNode *vp, NavigationInfo *nav,
                       const SFVec3f &fromL, const SFVec3f &toL, bool walk) {
     const Frame f = frameOf(ctx, vp);
@@ -791,17 +788,14 @@ private:
     if (!std::isfinite(d)) return from;
     if (d < 1e-7f) return to;
     const SFVec3f dir = vec3::scale(mv, 1.0f / d);
-    std::vector<SFVec3f> origins{from};
-    if (walk && a.height > a.step) origins.push_back(vec3::sub(from, vec3::scale(f.up, a.height - a.step)));
     float allowed = d;
-    for (const SFVec3f &o : origins) {
+    for (const auto &volume : avatarVolumes(f, a, from, dir, d, walk)) {
       std::vector<X3DNode *> groups;
-      PickResult h = ctx.collide(Ray{o, dir}, d + a.radius, &groups);
-      if (!h.hit) continue;
-      allowed = std::min(allowed, std::max(0.0f, h.distance - a.radius));
+      const auto hit = a.radius > 0.0f ? ctx.collideAvatar(volume, &groups)
+                                      : ctx.collide(volume.centerPath, d, &groups);
+      if (!hit.hit) continue;
+      allowed = std::min(allowed, hit.distance);
       touch(groups);
-      blockedDir_ = dir;
-      haveBlockedDir_ = true;
     }
     if (allowed >= d) return to;
     return vec3::add(from, vec3::scale(dir, allowed));
@@ -870,59 +864,49 @@ private:
     return true;
   }
 
-  // A stationary avatar resting against geometry is still in collision: probe a
-  // hair beyond the radius along the last blocked direction.
-  void keepContact(X3DExecutionContext &ctx, X3DNode *vp, NavigationInfo *nav) {
-    if (!touched_.empty() || colliding_.empty() || !haveBlockedDir_) return;
-    const Frame f = frameOf(ctx, vp);
-    const Avatar a = avatarOf(nav, f.scale, geoAvatarFactor_);
-    const SFVec3f eye = f.world.transformPoint(effPos(ctx, vp));
-    std::vector<X3DNode *> groups;
-    PickResult h = ctx.collide(Ray{eye, blockedDir_}, a.radius * 1.01f + 1e-4f, &groups);
-    if (h.hit) touch(groups);
+  static auto avatarVolumes(const Frame &f, const Avatar &avatar, const SFVec3f &eye,
+                            const SFVec3f &direction, float travel, bool walk)
+      -> std::vector<AvatarSweep> {
+    std::vector<AvatarSweep> volumes{{Ray{eye, direction}, travel, avatar.radius, std::nullopt}};
+    if (walk && avatar.height > avatar.step) {
+      const auto lower = vec3::sub(eye, vec3::scale(f.up, avatar.height - avatar.step));
+      const AvatarStepPlane step{f.up, vec3::dot(lower, f.up)};
+      volumes.push_back({Ray{lower, direction}, travel, avatar.radius, step});
+    }
+    return volumes;
   }
 
   void updateRestingContacts(double now, X3DExecutionContext &ctx, X3DNode *vp,
                              NavigationInfo *nav, bool walk) {
-    keepContact(ctx, vp, nav);
-    probeContact(ctx, vp, nav, walk);
-    finishContacts(now, ctx);
-  }
-
-  // §23.4.2: a collideTime is due when the avatar already collides as a
-  // Collision is read or inserted, not only when a move runs into geometry. So
-  // when no move touched anything, probe avatarSize[0] around the eye along the
-  // viewpoint frame's axes: on the first tick here, and again whenever the
-  // scene's placements or structure change (so geometry moved into a still
-  // avatar collides too). `WALK` leaves out up and down, which are terrain.
-  void probeContact(X3DExecutionContext &ctx, X3DNode *vp, NavigationInfo *nav, bool walk) {
     const auto revision = std::make_tuple(vp, ctx.transformRevision(), ctx.sceneTopologyRevision());
-    if (havePlaceRevision_ && revision == placeRevision_) return;
-    placeRevision_ = revision;
-    havePlaceRevision_ = true;
-    if (!touched_.empty()) return;
-    const Frame f = frameOf(ctx, vp);
-    const Avatar a = avatarOf(nav, f.scale, geoAvatarFactor_);
-    if (a.radius <= 0.0f) return;
-    const SFVec3f eye = f.world.transformPoint(effPos(ctx, vp));
-    const Quat qv = quatFromRotation(effOri(ctx, vp));
-    const Mat4 &w = f.world;
-    float nearest = a.radius;
-    for (const SFVec3f &axis : {SFVec3f{1, 0, 0}, SFVec3f{0, 1, 0}, SFVec3f{0, 0, 1}}) {
-      const SFVec3f d = vec3::normalize(w.transformDirection(rotateByQuat(qv, axis)));
-      if (walk && std::fabs(vec3::dot(d, f.up)) > 0.5f) continue;
-      for (const SFVec3f &dir : {d, vec3::scale(d, -1.0f)}) {
-        std::vector<X3DNode *> groups;
-        PickResult h = ctx.collide(Ray{eye, dir}, a.radius, &groups);
-        if (!h.hit) continue;
-        touch(groups);
-        if (h.distance <= nearest) {
-          nearest = h.distance;
-          blockedDir_ = dir;
-          haveBlockedDir_ = true;
+    const auto &dirty = ctx.dirtyTracker();
+    const bool surfaceChanged = std::ranges::any_of(dirty.changedNodes(), [&](const auto *node) {
+      return (dirty.flags(node) & (DirtyBounds | DirtyActiveChild)) != 0 ||
+             node == nav || node->nodeTypeName() == "Collision";
+    });
+    // Once in contact, recheck each tick to clear the event on departure.
+    if (touched_.empty() && (!havePlaceRevision_ || revision != placeRevision_ ||
+                             surfaceChanged || !colliding_.empty())) {
+      const Frame frame = frameOf(ctx, vp);
+      auto avatar = avatarOf(nav, frame.scale, geoAvatarFactor_);
+      if (avatar.radius > 0.0f) {
+        const auto eye = frame.world.transformPoint(effPos(ctx, vp));
+        // World/local round trips can move the stopped eye slightly outward.
+        // Keep an existing contact through that roundoff, without changing
+        // the radius used to stop travel.
+        if (!colliding_.empty()) {
+          const float positionScale = std::max({1.0f, std::abs(eye.x), std::abs(eye.y), std::abs(eye.z)});
+          avatar.radius += 8.0f * std::numeric_limits<float>::epsilon() * positionScale;
+        }
+        for (const auto &volume : avatarVolumes(frame, avatar, eye, {0, 0, 0}, 0.0f, walk)) {
+          std::vector<X3DNode *> groups;
+          if (ctx.collideAvatar(volume, &groups).hit) touch(groups);
         }
       }
     }
+    placeRevision_ = revision;
+    havePlaceRevision_ = true;
+    finishContacts(now, ctx);
   }
 
   // §23.4.2: isActive `TRUE` + collideTime when a Collision group's collision
@@ -938,7 +922,6 @@ private:
         ctx.postEvent(g, "isActive", std::any(SFBool{false}));
     colliding_ = touched_;
     touched_.clear();
-    if (colliding_.empty()) haveBlockedDir_ = false;
   }
 
   // `LOOKAT` (frame + animate to a picked object)
@@ -1083,13 +1066,10 @@ private:
   bool flyOrientValid_ = false;
   float flyYaw_ = 0.0f, flyPitch_ = 0.0f;
 
-  // Collision (§23.4.2): Collision groups in contact this tick / last tick, the
-  // last blocked motion direction (for resting contact), `WALK` fall speed.
+  // Collision (§23.4.2): groups in contact this tick and the previous tick.
   std::vector<X3DNode *> touched_;
   std::vector<X3DNode *> colliding_;
-  SFVec3f blockedDir_{0, 0, -1};
-  bool haveBlockedDir_ = false;
-  // The viewpoint and scene revisions probeContact last looked at.
+  // Scene state at the last overlap test.
   std::tuple<X3DNode *, std::uint64_t, std::uint64_t> placeRevision_{};
   bool havePlaceRevision_ = false;
   double fallSpeed_ = 0.0;
