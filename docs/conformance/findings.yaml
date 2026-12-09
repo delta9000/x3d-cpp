@@ -7387,3 +7387,18 @@
     and radii, and front, back and oblique listener rays. The outer boundary
     reaches minus 20 decibels. When the two boundaries coincide, the inner
     full-level rule applies at the shared boundary.
+
+
+
+- id: SOUND-TRAVERSAL-CONTINUITY
+  nodes: [Sound, Switch, LOD]
+  clause: "16.4.17"
+  severity: major
+  status: fixed
+  summary: Classic Sound follows scene traversal and retains playback phase while its destination is muted.
+  note: >-
+    The scene visibility walk supplies the first traversed placement of
+    each classic Sound, including its world frame and layer. Hidden voices
+    do not take a voice-budget slot. The built-in backend still pulls the
+    muted destination's input graph when rendering, preserving PCM phase
+    across changes to Switch choice, LOD level and grouping visibility.

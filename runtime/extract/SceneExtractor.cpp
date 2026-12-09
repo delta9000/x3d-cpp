@@ -8,6 +8,7 @@
 #include "UrlRefreshSystem.hpp"
 #include "X3DSceneBridge.hpp"
 #include "x3d/nodes/GeoMetadata.hpp"
+#include "x3d/nodes/Sound.hpp"
 
 namespace x3d::runtime::extract {
 bool projectorApplies(const ProjectorDesc &p, const RenderItem &item) {
@@ -1034,30 +1035,11 @@ Aabb SceneExtractor::sceneWorldBounds() const {
   return out;
 }
 
-Aabb SceneExtractor::visibleGeometryBounds(const X3DExecutionContext &ctx) {
-  Aabb result;
+void SceneExtractor::visitVisiblePlacements(const X3DExecutionContext &ctx,
+                                            const VisiblePlacementVisitor &visit) {
   PathKey path;
   WalkBudget budget(kMaxGraphWalkVisits);
-  std::map<std::pair<const X3DNode *, const X3DNode *>, Aabb> boundsByGeometry;
   std::unordered_map<const X3DNode *, SFVec3f> eyes;
-  const auto boundsOf = [&](const X3DNode *geom) -> const Aabb & {
-    const auto *owner = displacingCoordOwner(geom, path);
-    auto [entry, inserted] = boundsByGeometry.try_emplace({geom, owner});
-    Aabb &bounds = entry->second;
-    if (!inserted) return bounds;
-    if (!owner) {
-      bounds = dynamic_cast<const x3d::nodes::Text *>(geom)
-          ? ctx.localBounds(geom) : localGeometryBounds(geom, ctx.geoProjection());
-    }
-    if (bounds.empty) {
-      MeshBuildOptions options;
-      options.hanimCoordOwner = owner;
-      const auto mesh = buildLocalMesh(geom, ctx.geoProjection(), options);
-      for (const auto &point : mesh.positions) bounds.expand(point);
-    }
-    return bounds;
-  };
-
   const auto walk = [&](auto &self, const X3DNode *node, Mat4 here, const X3DNode *layer,
                         bool inSkin, bool inLayout) -> void {
     if (!node || !budget.spend() || path.size() >= kMaxNestingDepth ||
@@ -1079,19 +1061,7 @@ Aabb SceneExtractor::visibleGeometryBounds(const X3DExecutionContext &ctx) {
                                          billboard->getAxisOfRotation());
     }
 
-    if (dynamic_cast<const x3d::nodes::ParticleSystem *>(node)) {
-      result.unionWith(ctx.localBounds(node).transformed(here));
-    } else {
-      const auto geometry = geombounds::getNode(*node, "geometry");
-      const bool directSkinGeometry = inSkin && recognizedGeometryType(node->nodeTypeName()) &&
-          std::none_of(path.begin(), path.end() - 1, [](const X3DNode *ancestor) {
-            return dynamic_cast<const x3d::nodes::Shape *>(ancestor) != nullptr;
-          });
-      if (geometry) result.unionWith(boundsOf(geometry.get()).transformed(here));
-      else if (isVolumeData(node) || dynamic_cast<const x3d::nodes::GaussianSplats *>(node) ||
-               directSkinGeometry)
-        result.unionWith(boundsOf(node).transformed(here));
-
+    if (visit(path, here, layer, inSkin)) {
       visitPlacementChildren(*node, here, path, eye, ctx.forcedLodLevels(), false,
           [&](const X3DNode *child, PlacementBranch branch) {
             const auto *childLayer = path.size() == 1 && layering::isLayerSet(node)
@@ -1106,6 +1076,59 @@ Aabb SceneExtractor::visibleGeometryBounds(const X3DExecutionContext &ctx) {
   const bool drawLayerZero = layering::rendered(layerSet, nullptr);
   for (const X3DNode *root : ctx.sceneRoots())
     if (root == layerSet || drawLayerZero) walk(walk, root, Mat4::identity(), nullptr, false, false);
+}
+
+Aabb SceneExtractor::visibleGeometryBounds(const X3DExecutionContext &ctx) {
+  Aabb result;
+  std::map<std::pair<const X3DNode *, const X3DNode *>, Aabb> boundsByGeometry;
+  const auto boundsOf = [&](const X3DNode *geom, const PathKey &path) -> const Aabb & {
+    const auto *owner = displacingCoordOwner(geom, path);
+    auto [entry, inserted] = boundsByGeometry.try_emplace({geom, owner});
+    Aabb &bounds = entry->second;
+    if (!inserted) return bounds;
+    if (!owner) {
+      bounds = dynamic_cast<const x3d::nodes::Text *>(geom)
+          ? ctx.localBounds(geom) : localGeometryBounds(geom, ctx.geoProjection());
+    }
+    if (bounds.empty) {
+      MeshBuildOptions options;
+      options.hanimCoordOwner = owner;
+      const auto mesh = buildLocalMesh(geom, ctx.geoProjection(), options);
+      for (const auto &point : mesh.positions) bounds.expand(point);
+    }
+    return bounds;
+  };
+
+  visitVisiblePlacements(ctx, [&](const PathKey &path, const Mat4 &here, const X3DNode *, bool inSkin) {
+    const auto *node = path.back();
+    if (dynamic_cast<const x3d::nodes::ParticleSystem *>(node)) {
+      result.unionWith(ctx.localBounds(node).transformed(here));
+      return false;
+    }
+    const auto geometry = geombounds::getNode(*node, "geometry");
+    const bool directSkinGeometry = inSkin && recognizedGeometryType(node->nodeTypeName()) &&
+        std::none_of(path.begin(), path.end() - 1, [](const X3DNode *ancestor) {
+          return dynamic_cast<const x3d::nodes::Shape *>(ancestor) != nullptr;
+        });
+    if (geometry) result.unionWith(boundsOf(geometry.get(), path).transformed(here));
+    else if (isVolumeData(node) || dynamic_cast<const x3d::nodes::GaussianSplats *>(node) ||
+             directSkinGeometry)
+      result.unionWith(boundsOf(node, path).transformed(here));
+    return true;
+  });
+  return result;
+}
+
+X3DExecutionContext::SoundPlacements SceneExtractor::visibleSoundPlacements(const X3DExecutionContext &ctx) {
+  X3DExecutionContext::SoundPlacements result;
+  visitVisiblePlacements(ctx, [&](const PathKey &path, const Mat4 &here, const X3DNode *layer, bool) {
+    const auto *node = path.back();
+    if (dynamic_cast<const x3d::nodes::Sound *>(node)) {
+      result.try_emplace(node, X3DExecutionContext::SoundPlacement{here, layer});
+      return false;
+    }
+    return !dynamic_cast<const x3d::nodes::ParticleSystem *>(node);
+  });
   return result;
 }
 

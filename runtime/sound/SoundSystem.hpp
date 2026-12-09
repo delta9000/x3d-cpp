@@ -84,6 +84,8 @@ struct SoundVoice {
   float priority = 0.0f;
   /// Its `enabled` field. A disabled voice is silent and never active.
   bool enabled = true;
+  /// A classic Sound is audible only through a traversed scene placement.
+  bool traversed = true;
   /// A source feeding it (through any processing nodes) is active and not paused.
   bool active = false;
   /// The latest startTime of its active sources.
@@ -375,8 +377,6 @@ public:
     refreshBufferSources();
     rewireChanged();
     for (X3DNode *node : nodeOrder_) pushParams(node, map_.at(node), now, ctx);
-    for (const SoundEntry &se : sounds_)
-      pushPannerPose(se.panner, soundPannerParams(se.node, ctx));
     rankVoices(now, ctx);
     // §16.4.3, §16.4.19: a destination is active while enabled and rendered
     // since the previous update.
@@ -1230,7 +1230,7 @@ private:
   // destinations of those that fit under maxVoices_.
   void rankVoices(double now, X3DExecutionContext &ctx) {
     voices_.clear();
-    auto add = [&](X3DNode *node, bool enabled, float priority, double level) {
+    auto add = [&](X3DNode *node, bool enabled, float priority, double level, bool traversed = true) {
       const auto dest = rootDest_.find(node);
       if (dest == rootDest_.end()) return;
       const auto at = std::find(destinations_.begin(), destinations_.end(), dest->second);
@@ -1242,12 +1242,28 @@ private:
       v.level = level;
       std::unordered_set<const X3DNode *> seen;
       // §16.3.3: a disabled Sound or SpatialSound is silent and holds no voice.
-      if (enabled) activeSources(node, 0, seen, v.active, v.startTime);
+      if (enabled && traversed) activeSources(node, 0, seen, v.active, v.startTime);
       v.enabled = enabled;
+      v.traversed = traversed;
       voices_.push_back(v);
     };
-    for (const SoundEntry &se : sounds_)
-      add(se.node, se.node->getEnabled(), se.node->getPriority(), listenerLevel(soundPannerParams(se.node, ctx)));
+    if (!sounds_.empty()) {
+      const auto placements = ctx.visibleSoundPlacements();
+      for (const SoundEntry &se : sounds_) {
+        const X3DExecutionContext::SoundPlacement *placement = nullptr;
+        if (placements) {
+          const auto found = placements->find(se.node);
+          if (found == placements->end()) {
+            add(se.node, se.node->getEnabled(), se.node->getPriority(), 0.0, false);
+            continue;
+          }
+          placement = &found->second;
+        }
+        const auto params = soundPannerParams(se.node, ctx, placement);
+        pushPannerPose(se.panner, params);
+        add(se.node, se.node->getEnabled(), se.node->getPriority(), listenerLevel(params));
+      }
+    }
     for (const auto &[node, handle] : rootDest_)
       if (auto *ss = dynamic_cast<x3d::nodes::SpatialSound *>(node))
         add(ss, ss->getEnabled(), ss->getPriority(), listenerLevel(buildPannerParams(ss, listenerFor(*ss, ctx), ctx)));
@@ -1267,7 +1283,9 @@ private:
       if (v.playing) ++playing;
       // An inactive voice is silent anyway; keep it enabled so it starts
       // with its first block.
-      const bool enabled = v.enabled && (maxVoices_ == 0 || v.playing || !v.active);
+      // Disable only the destination output. It still pulls its inputs, so
+      // traversal changes do not reset or freeze the playback position.
+      const bool enabled = v.enabled && v.traversed && (maxVoices_ == 0 || v.playing || !v.active);
       backend_->setParam(destinations_[v.destination], Param::Enabled, enabled ? 1.0f : 0.0f);
     }
   }
@@ -1524,10 +1542,11 @@ private:
 
   // The Sound's world location / direction and the viewer pose, as geometry.
   // Pass the attenuation ray in the Sound's frame so it sees the authored ellipsoids.
-  static NodeParams soundPannerParams(x3d::nodes::Sound *snd, X3DExecutionContext &ctx) {
+  static NodeParams soundPannerParams(x3d::nodes::Sound *snd, X3DExecutionContext &ctx,
+                                     const X3DExecutionContext::SoundPlacement *placement = nullptr) {
     NodeParams p;
     p.distanceModel = DistanceModel::Ellipsoid;
-    const Mat4 w = ctx.worldTransformAny(snd);
+    const Mat4 w = placement ? placement->world : ctx.worldTransformAny(snd);
     const SFVec3f loc = w.transformPoint(snd->getLocation());
     const SFVec3f dir = w.transformDirection(snd->getDirection());
     p.sourcePosition[0] = loc.x; p.sourcePosition[1] = loc.y; p.sourcePosition[2] = loc.z;
@@ -1539,7 +1558,8 @@ private:
     p.intensity = snd->getIntensity();
     p.spatialize = snd->getSpatialize();
     // §35: a Sound is heard from the viewer of its own layer.
-    const Mat4 camToWorld = ctx.viewMatrix(ctx.layerOf(snd)).inverse();
+    const auto *layer = placement ? placement->layer : ctx.layerOf(snd);
+    const Mat4 camToWorld = ctx.viewMatrix(layer).inverse();
     const SFVec3f eye = camToWorld.transformPoint(SFVec3f{0, 0, 0});
     const SFVec3f fwd = camToWorld.transformDirection(SFVec3f{0, 0, -1});
     const SFVec3f up = camToWorld.transformDirection(SFVec3f{0, 1, 0});

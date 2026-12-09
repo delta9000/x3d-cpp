@@ -22,8 +22,11 @@
 #include "x3d/nodes/AudioClip.hpp"
 #include "x3d/nodes/AudioDestination.hpp"
 #include "x3d/nodes/BufferAudioSource.hpp"
+#include "x3d/nodes/Group.hpp"
+#include "x3d/nodes/LOD.hpp"
 #include "x3d/nodes/MovieTexture.hpp"
 #include "x3d/nodes/Sound.hpp"
+#include "x3d/nodes/Switch.hpp"
 #include "x3d/nodes/Transform.hpp"
 
 #include <algorithm>
@@ -777,6 +780,79 @@ TEST_CASE("Sound handles zero and coincident ellipsoid radii") {
   p.listenerPosition[0] = 0;
   p.listenerPosition[2] = 8;
   CHECK(x3d::runtime::ellipsoidGain(p) == 1.0);
+}
+
+TEST_CASE("Sound resumes at continuous PCM phase after scene traversal changes") {
+  auto clip = std::make_shared<AudioClip>();
+  clip->setUrl(MFString{"ramp.wav"});
+  clip->setLoop(true);
+  auto emitter = std::make_shared<Sound>();
+  // Distinct stereo samples let the test read exact PCM without mono panning.
+  emitter->setSpatializeUnchecked(false);
+  emitter->setSource(clip);
+  auto alternate = std::make_shared<Group>();
+  auto selector = std::make_shared<Switch>();
+  selector->setWhichChoice(0);
+  selector->setChildren(MFNode{emitter, alternate});
+  auto lod = std::make_shared<LOD>();
+  lod->setRangeUnchecked(MFFloat{0.5f});
+  lod->setChildren(MFNode{selector, alternate});
+  auto group = std::make_shared<Group>();
+  group->setChildren(MFNode{lod});
+  auto use = std::make_shared<Transform>();
+  use->setTranslation(SFVec3f{0, 0, 20});
+  use->setChildren(MFNode{emitter});
+  auto secondPlacement = std::make_shared<Switch>();
+  secondPlacement->setChildren(MFNode{use});
+
+  Scene scene;
+  scene.rootNodes = {secondPlacement, group};
+  X3DExecutionContext ctx;
+  ctx.buildSceneGraph(scene);
+  ctx.setViewerWorldPose(Mat4::identity());
+  SoundSystem sound(std::make_shared<BuiltinDspBackend>());
+  sound.setAssetResolver([](const std::string &, extract::AssetKind) {
+    return extract::AssetResult::makeReady({1});
+  });
+  sound.setAudioDecoder([](const std::vector<std::uint8_t> &) {
+    return DecodedAudio{true, {0.125f, 0.25f, 0.375f, 0.5f, 0.625f, 0.75f, 0.875f, 1.0f,
+                               -0.125f, -0.25f, -0.375f, -0.5f, -0.625f, -0.75f, -0.875f, -1.0f}, 8000, 2};
+  });
+  sound.attach(emitter.get(), ctx);
+  clip->emitIsActive(true);
+
+  auto pull = [&](int frames) {
+    sound.update(0.0, ctx);
+    std::vector<float> out;
+    sound.renderStereo(frames, 8000, out);
+    return out;
+  };
+  CHECK(pull(1) == std::vector<float>{0.125f, -0.125f});
+
+  REQUIRE(ctx.writeField(selector.get(), "whichChoice", SFInt32{-1}) == FieldWriteResult::Ok);
+  CHECK(pull(2) == std::vector<float>(4, 0.0f));
+  CHECK_FALSE(sound.voices().front().playing);
+  REQUIRE(ctx.writeField(selector.get(), "whichChoice", SFInt32{0}) == FieldWriteResult::Ok);
+  CHECK(pull(1) == std::vector<float>{0.5f, -0.5f});
+
+  ctx.setViewerWorldPose(Mat4::translation({0, 0, 0.5f}));
+  CHECK(pull(2) == std::vector<float>(4, 0.0f));
+  CHECK_FALSE(sound.voices().front().playing);
+  ctx.setViewerWorldPose(Mat4::identity());
+  CHECK(pull(1) == std::vector<float>{0.875f, -0.875f});
+
+  REQUIRE(ctx.writeField(group.get(), "visible", SFBool{false}) == FieldWriteResult::Ok);
+  CHECK(pull(2) == std::vector<float>(4, 0.0f));
+  REQUIRE(ctx.writeField(group.get(), "visible", SFBool{true}) == FieldWriteResult::Ok);
+  CHECK(pull(1) == std::vector<float>{0.25f, -0.25f});
+
+  REQUIRE(ctx.writeField(group.get(), "visible", SFBool{false}) == FieldWriteResult::Ok);
+  REQUIRE(ctx.writeField(secondPlacement.get(), "whichChoice", SFInt32{0}) == FieldWriteResult::Ok);
+  CHECK(pull(1) == std::vector<float>(2, 0.0f)); // Traversed, but beyond maxBack.
+  REQUIRE(sound.voices().size() == 1);
+  CHECK(sound.voices().front().playing);
+  REQUIRE(ctx.writeField(use.get(), "translation", SFVec3f{0, 0, 1}) == FieldWriteResult::Ok);
+  CHECK(pull(1) == std::vector<float>{0.5f, -0.5f});
 }
 
 // the computed playback rate (playbackRate x detune in cents) is

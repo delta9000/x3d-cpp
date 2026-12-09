@@ -522,6 +522,15 @@ public:
   }
   Aabb visibleSceneBounds() const;
 
+  struct SoundPlacement {
+    Mat4 world;
+    const X3DNode *layer;
+  };
+  using SoundPlacements = std::unordered_map<const X3DNode *, SoundPlacement>;
+  /// First traversed placement of each classic Sound. No value for a standalone
+  /// execution context without a scene graph.
+  std::optional<SoundPlacements> visibleSoundPlacements() const;
+
   /// §35 layers. Every node belongs to one layer: a LayerSet.layers entry, or
   /// layer 0 (null) for everything outside them. The index is rebuilt lazily
   /// after a topology change.

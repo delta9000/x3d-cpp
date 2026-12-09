@@ -573,6 +573,7 @@ public:
   // Bounds of live visual placements for viewAll, before clipping to the
   // current camera. Works before the first extraction and after same-tick edits.
   static Aabb visibleGeometryBounds(const X3DExecutionContext &ctx);
+  static X3DExecutionContext::SoundPlacements visibleSoundPlacements(const X3DExecutionContext &ctx);
 
   // §10.3.1: authored or computed boxes for selected placements with
   // bboxDisplay TRUE, in scene walk order, including hidden content.
@@ -814,6 +815,11 @@ private:
 
   Mat4 placementFrame(const X3DNode *n, const Mat4 &world, const PathKey &path,
                       Mat4 &local) const;
+
+  using VisiblePlacementVisitor =
+      std::function<bool(const PathKey &, const Mat4 &, const X3DNode *, bool)>;
+  static void visitVisiblePlacements(const X3DExecutionContext &ctx,
+                                     const VisiblePlacementVisitor &visit);
 
   enum class PlacementBranch { Child, Ordered, Selection, Skin };
   using PlacementVisitor = std::function<void(const X3DNode *, PlacementBranch)>;

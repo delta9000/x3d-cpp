@@ -19468,9 +19468,12 @@
   source: 16.4.17/prose/7
   legacy: ["16.4.17@3233d03c4d2e"]
   surface: host
-  status: gap
+  status: verified
   summary: "Sound is audible only when traversed. On reentry after Switch or LOD removal it resumes at the continuous playback position."
-  remaining: "Compare PCM phase before hiding and after resuming through both selectors."
+  evidence: ["native:Sound resumes at continuous PCM phase after scene traversal changes"]
+  finding: SOUND-TRAVERSAL-CONTINUITY
+  sdk:
+    disposition: sdk
 
 - id: sound-prose-sound-ellipsoid-order
   source: 16.4.17/prose/10
