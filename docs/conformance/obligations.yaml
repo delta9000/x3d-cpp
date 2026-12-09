@@ -681,3 +681,458 @@
   status: verified
   summary: The first executable candidate emits isSelected TRUE and later candidates remain unevaluated.
   evidence: ["native:Selection takes the first supported, valid shader in order"]
+
+- id: web3d-urn-resolution
+  source: 9.2.1@51764a913e7f
+  surface: host
+  status: gap
+  summary: A Networking configuration that supports URNs resolves the registered Web3D namespace.
+  remaining: Add a host resolver for the namespace and verify real catalog entries. Table F.4 allows ignoring URNs for the Full profile.
+
+- id: web3d-universal-media-resolution
+  source: 9.2.1@51764a913e7f
+  surface: host
+  status: gap
+  summary: A Networking configuration that supports URNs resolves Web3D Universal Media resources.
+  remaining: Obtain an authoritative URN-to-resource mapping and exercise representative media through a configured host.
+
+- id: networking-relative-source-base
+  source: 9.2.2/prose/1
+  surface: runtime
+  status: verified
+  summary: Relative texture and asset references inside Inline scenes and prototype bodies retain their source base.
+  evidence: ["native:resolver base: Inline and PROTO origins reach texture and asset callbacks"]
+
+- id: full-group-child-capacity
+  source: F.6/table-F.4/2/children
+  surface: host
+  status: verified
+  summary: The CPU reference host retains and extracts 500 placed children in one Group.
+  evidence: [native:x3d_cpuraster_interchange_test]
+
+- id: full-group-bbox-latitude
+  source: F.6/table-F.4/2/bounds
+  surface: reference
+  status: informative
+  summary: The profile permits ignoring authored Group bounding-box hints at its minimum support level.
+  remaining: Treat this as latitude when assessing a host that computes its own bounds.
+
+- id: full-interpolator-key-capacity
+  source: F.6/table-F.4/3
+  surface: runtime
+  status: partial
+  summary: The runtime supports 1,000 key-value pairs per interpolator.
+  evidence: ["native:Interchange capacity: 1000 keys with 15000 coordinates per key"]
+  remaining: The CoordinateInterpolator boundary is covered. Exercise the same key count for the other interpolator types.
+
+- id: full-simultaneous-lights-capacity
+  source: F.6/table-F.4/4
+  surface: host
+  status: verified
+  summary: The CPU reference renderer includes the eighth simultaneous light in its shading output.
+  evidence: [native:x3d_cpuraster_interchange_test]
+
+- id: full-identifier-width
+  source: F.6/table-F.4/5
+  surface: document
+  status: partial
+  summary: A Full-profile host handles 50 UTF-8 octets in DEF, PROTO and field names.
+  evidence: [native:x3d_cpuraster_interchange_test]
+  remaining: The fixture retains a 50-byte DEF. Check multibyte PROTO and field names as well.
+
+- id: full-url-fallback-capacity
+  source: F.6/table-F.4/6/fallback
+  surface: host
+  status: partial
+  summary: URL fields support ten ordered candidates.
+  evidence: [native:x3d_cpuraster_interchange_test]
+  remaining: The texture resolver reaches the tenth candidate. Check this limit for other resource classes and for scene replacement.
+
+- id: full-url-file-http-ftp
+  source: F.6/table-F.4/6/protocols
+  surface: host
+  status: partial
+  summary: The Full profile includes local file, HTTP and FTP resource access.
+  evidence: ["native:libcurl asset resolver", native:x3d_cpuraster_interchange_test]
+  remaining: The curl adapter retrieves HTTP and FTP bytes on loopback and the CPU fixture checks fetch/decode composition. Exercise actual media loading through one configured host for each required protocol.
+
+- id: full-url-relative-resolution
+  source: F.6/table-F.4/6/relative
+  surface: runtime
+  status: verified
+  summary: Texture and scene references use the applicable relative URL base.
+  evidence: ["native:resolver base: Inline and PROTO origins reach texture and asset callbacks"]
+
+- id: full-url-urn-latitude
+  source: F.6/table-F.4/6/urn
+  surface: reference
+  status: informative
+  summary: The Full profile table permits ignoring URNs.
+  remaining: Apply this profile allowance separately from the Networking component's general URN requirement.
+
+- id: full-script-top-level-fields
+  source: F.6/table-F.4/7
+  surface: binding
+  status: gap
+  summary: Support 20 top-level fields in the applicable script configuration.
+  remaining: Check field availability and event handling at the 20-field boundary.
+
+- id: full-script-top-level-functions
+  source: F.6/table-F.4/8
+  surface: binding
+  status: gap
+  summary: Support 20 top-level functions in the applicable script configuration.
+  remaining: Check dispatch or invocation at the 20-function boundary.
+
+- id: full-prototype-access-type-capacity
+  source: F.6/table-F.4/9
+  surface: runtime
+  status: partial
+  summary: PROTO and EXTERNPROTO support 30 fields per access type.
+  evidence: ["native:Full profile: PROTO and EXTERNPROTO retain 30 fields per access type"]
+  remaining: Declaration storage and local expansion are exercised. Verify routed behavior on boundary fields and expansion of an external declaration at this limit.
+
+- id: full-external-prototype-source-compatibility
+  source: F.6/table-F.4/10
+  surface: document
+  status: gap
+  summary: An EXTERNPROTO may reference an X3D source compatible with the current profile and component declarations.
+  remaining: Verify valid references at the applicable profile boundary and audit tests for incompatible source declarations.
+
+- id: full-prototype-nesting-capacity
+  source: F.6/table-F.4/11
+  surface: runtime
+  status: verified
+  summary: Five nested PROTO definitions expand through the XML front door and preserve the innermost node value.
+  evidence: ["native:Full profile: five nested PROTO definitions expand through the front door"]
+
+- id: full-field-sfbool
+  source: F.6/table-F.4/12
+  surface: host
+  status: gap
+  summary: Provide full support for SFBool.
+  remaining: Map the type's storage, codec and event semantics to the Full-profile configuration and its bindings.
+
+- id: full-field-sfcolor
+  source: F.6/table-F.4/13
+  surface: host
+  status: gap
+  summary: Provide full support for SFColor.
+  remaining: Map the type's storage, codec and event semantics to the Full-profile configuration and its bindings.
+
+- id: full-field-sfcolorrgba
+  source: F.6/table-F.4/14
+  surface: host
+  status: gap
+  summary: Provide full support for SFColorRGBA.
+  remaining: Map the type's storage, codec and event semantics to the Full-profile configuration and its bindings.
+
+- id: full-field-sfdouble
+  source: F.6/table-F.4/15
+  surface: host
+  status: gap
+  summary: Support the Annex F range and precision for SFDouble.
+  remaining: Pin an interpretation of the published signed range notation, then test the boundary through the claimed encodings and bindings.
+
+- id: full-field-sffloat
+  source: F.6/table-F.4/16
+  surface: host
+  status: gap
+  summary: Provide full support for SFFloat.
+  remaining: Map the type's storage, codec and event semantics to the Full-profile configuration and its bindings.
+
+- id: full-field-sfimage
+  source: F.6/table-F.4/17
+  surface: host
+  status: partial
+  summary: Support an SFImage of 512 by 512 pixels.
+  evidence: ["native:x3d_cpuraster_interchange_test"]
+  remaining: The fixture uses a 512 by 512 RGBA image and checks texture sampling. Exercise the boundary through the claimed scene encodings.
+
+- id: full-field-sfint32
+  source: F.6/table-F.4/18
+  surface: host
+  status: gap
+  summary: Provide full support for SFInt32.
+  remaining: Map the type's storage, codec and event semantics to the Full-profile configuration and its bindings.
+
+- id: full-field-sfmatrix3d
+  source: F.6/table-F.4/19
+  surface: host
+  status: gap
+  summary: Provide full support for SFMatrix3d.
+  remaining: Map the type's storage, codec and event semantics to the Full-profile configuration and its bindings.
+
+- id: full-field-sfmatrix3f
+  source: F.6/table-F.4/20
+  surface: host
+  status: partial
+  summary: Provide full support for SFMatrix3f.
+  evidence: ["native:codec conformance: Matrix3f"]
+  remaining: The codec case exercises representation. Verify the host and binding behavior of fields of this type.
+
+- id: full-field-sfmatrix4d
+  source: F.6/table-F.4/21
+  surface: host
+  status: partial
+  summary: Provide full support for SFMatrix4d.
+  evidence: ["native:codec conformance: Matrix4d"]
+  remaining: The codec case exercises representation. Verify the host and binding behavior of fields of this type.
+
+- id: full-field-sfmatrix4f
+  source: F.6/table-F.4/22
+  surface: host
+  status: gap
+  summary: Provide full support for SFMatrix4f.
+  remaining: Map the type's storage, codec and event semantics to the Full-profile configuration and its bindings.
+
+- id: full-field-sfnode
+  source: F.6/table-F.4/23
+  surface: host
+  status: gap
+  summary: Provide full support for SFNode.
+  remaining: Map the type's storage, codec and event semantics to the Full-profile configuration and its bindings.
+
+- id: full-field-sfrotation
+  source: F.6/table-F.4/24
+  surface: host
+  status: gap
+  summary: Provide full support for SFRotation.
+  remaining: Map the type's storage, codec and event semantics to the Full-profile configuration and its bindings.
+
+- id: full-field-sfstring
+  source: F.6/table-F.4/25
+  surface: host
+  status: partial
+  summary: Support SFString values of 30,000 UTF-8 octets.
+  evidence: ["native:x3d_cpuraster_interchange_test"]
+  remaining: The fixture covers ASCII size and field storage. Verify non-ASCII values and bound Script delivery.
+
+- id: full-field-sftime
+  source: F.6/table-F.4/26
+  surface: host
+  status: gap
+  summary: Provide full support for SFTime.
+  remaining: Map the type's storage, codec and event semantics to the Full-profile configuration and its bindings.
+
+- id: full-field-sfvec2d
+  source: F.6/table-F.4/27
+  surface: host
+  status: gap
+  summary: Apply the Annex F size limit to SFVec2d consistently with its fixed-size definition.
+  remaining: Resolve the published 15,000-value row against the scalar vector definition in Clause 5 before assigning a capacity test.
+
+- id: full-field-sfvec2f
+  source: F.6/table-F.4/28
+  surface: host
+  status: gap
+  summary: Apply the Annex F size limit to SFVec2f consistently with its fixed-size definition.
+  remaining: Resolve the published 15,000-value row against the scalar vector definition in Clause 5 before assigning a capacity test.
+
+- id: full-field-sfvec3d
+  source: F.6/table-F.4/29
+  surface: host
+  status: gap
+  summary: Apply the Annex F size limit to SFVec3d consistently with its fixed-size definition.
+  remaining: Resolve the published 15,000-value row against the scalar vector definition in Clause 5 before assigning a capacity test.
+
+- id: full-field-sfvec3f
+  source: F.6/table-F.4/30
+  surface: host
+  status: gap
+  summary: Apply the Annex F size limit to SFVec3f consistently with its fixed-size definition.
+  remaining: Resolve the published 15,000-value row against the scalar vector definition in Clause 5 before assigning a capacity test.
+
+- id: full-field-sfvec4d
+  source: F.6/table-F.4/31
+  surface: host
+  status: gap
+  summary: Apply the Annex F size limit to SFVec4d consistently with its fixed-size definition.
+  remaining: Resolve the published 15,000-value row against the scalar vector definition in Clause 5 before assigning a capacity test.
+
+- id: full-field-sfvec4f
+  source: F.6/table-F.4/32
+  surface: host
+  status: gap
+  summary: Apply the Annex F size limit to SFVec4f consistently with its fixed-size definition.
+  remaining: Resolve the published 15,000-value row against the scalar vector definition in Clause 5 before assigning a capacity test.
+
+- id: full-field-mfcolor
+  source: F.6/table-F.4/33
+  surface: host
+  status: partial
+  summary: Support 15,000 values in a MFColor field.
+  evidence: ["native:x3d_cpuraster_interchange_test"]
+  remaining: The codec fixture preserves this array length and encoding. Verify delivery and readback through the configured host.
+
+- id: full-field-mfcolorrgba
+  source: F.6/table-F.4/34
+  surface: host
+  status: partial
+  summary: Support 15,000 values in a MFColorRGBA field.
+  evidence: ["native:x3d_cpuraster_interchange_test"]
+  remaining: The codec fixture preserves this array length and encoding. Verify delivery and readback through the configured host.
+
+- id: full-field-mfdouble
+  source: F.6/table-F.4/35
+  surface: host
+  status: partial
+  summary: Support 1,000 values in a MFDouble field.
+  evidence: ["native:x3d_cpuraster_interchange_test"]
+  remaining: The codec fixture preserves this array length and encoding. Verify delivery and readback through the configured host.
+
+- id: full-field-mffloat
+  source: F.6/table-F.4/36
+  surface: host
+  status: partial
+  summary: Support 1,000 values in a MFFloat field.
+  evidence: ["native:x3d_cpuraster_interchange_test"]
+  remaining: The codec fixture preserves this array length and encoding. Verify delivery and readback through the configured host.
+
+- id: full-field-mfimage
+  source: F.6/table-F.4/37
+  surface: host
+  status: gap
+  summary: Provide full support for MFImage.
+  remaining: Map the type's storage, codec and event semantics to the Full-profile configuration and its bindings.
+
+- id: full-field-mfint32
+  source: F.6/table-F.4/38
+  surface: host
+  status: partial
+  summary: Support 20,000 values in a MFInt32 field.
+  evidence: ["native:x3d_cpuraster_interchange_test"]
+  remaining: The codec fixture preserves this array length and encoding. Verify delivery and readback through the configured host.
+
+- id: full-field-mfmatrix3d
+  source: F.6/table-F.4/39
+  surface: host
+  status: partial
+  summary: Support 256 values in a MFMatrix3d field.
+  evidence: ["native:x3d_cpuraster_interchange_test"]
+  remaining: The codec fixture preserves this array length and encoding. Verify delivery and readback through the configured host.
+
+- id: full-field-mfmatrix3f
+  source: F.6/table-F.4/40
+  surface: host
+  status: partial
+  summary: Support 256 values in a MFMatrix3f field.
+  evidence: ["native:x3d_cpuraster_interchange_test"]
+  remaining: The codec fixture preserves this array length and encoding. Verify delivery and readback through the configured host.
+
+- id: full-field-mfmatrix4d
+  source: F.6/table-F.4/41
+  surface: host
+  status: partial
+  summary: Support 256 values in a MFMatrix4d field.
+  evidence: ["native:x3d_cpuraster_interchange_test"]
+  remaining: The codec fixture preserves this array length and encoding. Verify delivery and readback through the configured host.
+
+- id: full-field-mfmatrix4f
+  source: F.6/table-F.4/42
+  surface: host
+  status: partial
+  summary: Support 256 values in a MFMatrix4f field.
+  evidence: ["native:x3d_cpuraster_interchange_test"]
+  remaining: The codec fixture preserves this array length and encoding. Verify delivery and readback through the configured host.
+
+- id: full-field-mfnode
+  source: F.6/table-F.4/43
+  surface: host
+  status: partial
+  summary: Support an MFNode field with 500 values.
+  evidence: ["native:x3d_cpuraster_interchange_test"]
+  remaining: The Group fixture exercises 500 children. Verify field access and event delivery of an MFNode of this size.
+
+- id: full-field-mfrotation
+  source: F.6/table-F.4/44
+  surface: host
+  status: partial
+  summary: Support 1,000 values in a MFRotation field.
+  evidence: ["native:x3d_cpuraster_interchange_test"]
+  remaining: The codec fixture preserves this array length and encoding. Verify delivery and readback through the configured host.
+
+- id: full-field-mfstring
+  source: F.6/table-F.4/45
+  surface: host
+  status: partial
+  summary: Support ten MFString values of 30,000 UTF-8 octets each.
+  evidence: ["native:x3d_cpuraster_interchange_test"]
+  remaining: The fixture covers the codec boundary with ASCII. Verify non-ASCII strings and bound Script delivery.
+
+- id: full-field-mftime
+  source: F.6/table-F.4/46
+  surface: host
+  status: partial
+  summary: Support 1,000 values in a MFTime field.
+  evidence: ["native:x3d_cpuraster_interchange_test"]
+  remaining: The codec fixture preserves this array length and encoding. Verify delivery and readback through the configured host.
+
+- id: full-field-mfvec2d
+  source: F.6/table-F.4/47
+  surface: host
+  status: partial
+  summary: Support 15,000 values in a MFVec2d field.
+  evidence: ["native:x3d_cpuraster_interchange_test"]
+  remaining: The codec fixture preserves this array length and encoding. Verify delivery and readback through the configured host.
+
+- id: full-field-mfvec2f
+  source: F.6/table-F.4/48
+  surface: host
+  status: partial
+  summary: Support 15,000 values in a MFVec2f field.
+  evidence: ["native:x3d_cpuraster_interchange_test"]
+  remaining: The codec fixture preserves this array length and encoding. Verify delivery and readback through the configured host.
+
+- id: full-field-mfvec3d
+  source: F.6/table-F.4/49
+  surface: host
+  status: partial
+  summary: Support 15,000 values in a MFVec3d field.
+  evidence: ["native:x3d_cpuraster_interchange_test"]
+  remaining: The codec fixture preserves this array length and encoding. Verify delivery and readback through the configured host.
+
+- id: full-field-mfvec3f
+  source: F.6/table-F.4/50
+  surface: host
+  status: partial
+  summary: Support 15,000 values in a MFVec3f field.
+  evidence: ["native:x3d_cpuraster_interchange_test"]
+  remaining: The codec fixture preserves this array length and encoding. Verify delivery and readback through the configured host.
+
+- id: full-field-mfvec4d
+  source: F.6/table-F.4/51
+  surface: host
+  status: partial
+  summary: Support 15,000 values in a MFVec4d field.
+  evidence: ["native:x3d_cpuraster_interchange_test"]
+  remaining: The codec fixture preserves this array length and encoding. Verify delivery and readback through the configured host.
+
+- id: full-field-mfvec4f
+  source: F.6/table-F.4/52
+  surface: host
+  status: partial
+  summary: Support 15,000 values in a MFVec4f field.
+  evidence: ["native:x3d_cpuraster_interchange_test"]
+  remaining: The codec fixture preserves this array length and encoding. Verify delivery and readback through the configured host.
+
+- id: full-script-ecmascript-execution
+  source: F.5/table-F.3/178/ecmascript
+  surface: host
+  status: verified
+  summary: The built-in ECMAScript engine executes a Script and participates in the scene event cascade.
+  evidence: [scene:Scripting/script-lifecycle:Life.processed]
+
+- id: full-script-java-execution
+  source: F.5/table-F.3/178/java
+  surface: host
+  status: verified
+  summary: The optional Java host runs Java Script nodes with output and ROUTE delivery.
+  evidence: [native:x3drc_script_host_test, native:x3drc_java_hosts]
+
+- id: full-script-field-capacity
+  source: F.5/table-F.3/178/fields
+  surface: binding
+  status: gap
+  summary: A Full-profile Script supports 25 fields for each access type.
+  remaining: Exercise the boundary for each field access through both the Java and ECMAScript host configurations.

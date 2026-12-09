@@ -219,6 +219,13 @@ def audit_evidence() -> set[str]:
              for name, model in group.items() for rule in model.rules}
     from scripts.check_sai_services import collect_evidence
     native = {f"native:{name}" for name in collect_evidence(REPO)}
+    # The renderer registers one CTest per source through a CMake foreach.
+    cpu = REPO / "examples/cpu_raster"
+    cmake = (cpu / "CMakeLists.txt").read_text()
+    suite = re.search(r"set\(CPURASTER_TESTS\s+(.*?)\)", cmake, flags=re.DOTALL)
+    if suite and "add_test(NAME x3d_cpuraster_${t}" in cmake:
+        native.update(f"native:x3d_cpuraster_{name}" for name in suite[1].split()
+                      if (cpu / "tests" / f"{name}.cpp").is_file())
     scenes = set()
     for path in SCENES.glob("*/*.yaml"):
         name = path.relative_to(SCENES).with_suffix("").as_posix()

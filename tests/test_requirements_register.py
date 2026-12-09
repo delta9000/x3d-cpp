@@ -117,3 +117,12 @@ def test_html_review_indexes_nested_prose_tables_and_grammar() -> None:
         ("6.2.1/prose/4", "prose", "Table 6.8 — Test data"),
         ("6.2.1/table-6.8/1", "table", "Foo Inside table | Bar"),
     ]
+
+
+def test_all_full_profile_capacity_rows_have_a_disposition() -> None:
+    import yaml
+    rows = yaml.safe_load(reg.OBLIGATIONS.read_text())
+    represented = {int(row["source"].split("/")[2]) for row in rows
+                   if row["source"].startswith("F.6/table-F.4/")}
+    # The published table has one header followed by these 51 numbered review rows.
+    assert represented == set(range(2, 53))

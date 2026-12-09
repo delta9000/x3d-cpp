@@ -291,3 +291,19 @@ Edits to parts, programs, URL, load, sourceCode, or type trigger reevaluation.
 `activate` TRUE re-resolves and revalidates; §31.3.2 leaves activation conditions
 to the language binding. Candidates after the selected shader are not evaluated
 and emit no validity result.
+
+## Integrated host checks
+
+The Linux conformance build combines the CPU reference renderer, stb image
+decoding, libcurl resource adapters, the WAV decoder and built-in audio backend,
+Jolt physics, Duktape ECMAScript and the external Java Script host on OpenJDK 17.
+The [obligation inventory](requirements-register.md#individual-obligation-inventory)
+records which checks exercise each requirement.
+
+The CPU Interchange fixture checks the 500-child Group, eight-light shading,
+texture sizing and array storage. The native audio fixture verifies the tail
+of a non-looping 30-second PCM WAV. Separate loopback HTTP and FTP fixtures
+check resource delivery through libcurl. The Java checks run the JVM behind
+`x3d sim` and `x3drc-serve`, and the scene suite exercises ECMAScript and Jolt.
+The Full-profile acceptance gaps include media and binding behavior beyond
+these fixtures, profile capability rejection, and outstanding capacity limits.

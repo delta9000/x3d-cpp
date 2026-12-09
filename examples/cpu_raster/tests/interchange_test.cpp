@@ -267,6 +267,15 @@ int main() {
   arrayCapacity(X3DFieldType::MFVec3f, SFVec3f{0.25f, 0.75f, 1}, 15000);
   arrayCapacity(X3DFieldType::MFVec3d, SFVec3d{1.23456789123e12, 1e-12, -1e12},
                 15000);
+  // Table F.4 also sets capacity requirements for matrices and 4D vectors.
+  arrayCapacity(X3DFieldType::MFVec4f, SFVec4f{0.25f, 0.75f, 1, 2}, 15000);
+  arrayCapacity(X3DFieldType::MFVec4d, SFVec4d{1.23456789123e12, 1e-12, -1e12, 2.5}, 15000);
+  arrayCapacity(X3DFieldType::MFMatrix3f, SFMatrix3f{{{1, 2, 3}, {4, 5, 6}, {7, 8, 9}}}, 256);
+  arrayCapacity(X3DFieldType::MFMatrix3d, SFMatrix3d{{{1e-12, 2, 3}, {4, 5, 6}, {7, 8, 9}}}, 256);
+  arrayCapacity(X3DFieldType::MFMatrix4f,
+                SFMatrix4f{{{1, 2, 3, 4}, {5, 6, 7, 8}, {9, 10, 11, 12}, {13, 14, 15, 16}}}, 256);
+  arrayCapacity(X3DFieldType::MFMatrix4d,
+                SFMatrix4d{{{1e-12, 2, 3, 4}, {5, 6, 7, 8}, {9, 10, 11, 12}, {13, 14, 15, 16}}}, 256);
   const std::string longString(30000, 's');
   CHECK(std::any_cast<SFString>(x3d::codec::parseValue(
             X3DFieldType::SFString, longString)) == longString);

@@ -20,6 +20,7 @@
 #include "x3d/nodes/Group.hpp"
 #include "x3d/nodes/Collision.hpp"
 #include "x3d/nodes/Shape.hpp"
+#include "x3d/nodes/Transform.hpp"
 
 #include <algorithm>
 #include <any>
@@ -46,6 +47,63 @@ TEST_CASE("front door local expand test") {
   auto doc = x3d::codec::parseDocument(xml);
   REQUIRE((hasRootNamed(doc, "Box")));
   REQUIRE((doc.protoWarnings.empty()));
+}
+
+TEST_CASE("Full profile: five nested PROTO definitions expand through the front door") {
+  std::string declaration =
+      "<ProtoDeclare name='Level5'><ProtoBody>"
+      "<Transform translation='5 0 0'/></ProtoBody></ProtoDeclare>";
+  for (int depth = 4; depth >= 1; --depth) {
+    declaration = "<ProtoDeclare name='Level" + std::to_string(depth) + "'><ProtoBody>" +
+        declaration + "<Group><ProtoInstance name='Level" + std::to_string(depth + 1) +
+        "'/></Group></ProtoBody></ProtoDeclare>";
+  }
+  const auto doc = x3d::codec::parseDocument(
+      "<X3D profile='Full' version='4.0'><Scene>" + declaration +
+      "<ProtoInstance name='Level1' DEF='Top'/></Scene></X3D>");
+  CHECK(doc.protoWarnings.empty());
+  auto node = doc.scene.resolve("Top");
+  for (int depth = 1; depth < 5; ++depth) {
+    const auto group = std::dynamic_pointer_cast<x3d::nodes::Group>(node);
+    REQUIRE(group);
+    REQUIRE(group->getChildren().size() == 1);
+    node = group->getChildren().front();
+  }
+  const auto leaf = std::dynamic_pointer_cast<x3d::nodes::Transform>(node);
+  REQUIRE(leaf);
+  CHECK(leaf->getTranslation().x == 5);
+}
+
+TEST_CASE("Full profile: PROTO and EXTERNPROTO retain 30 fields per access type") {
+  const char *access[] = {"initializeOnly", "inputOnly", "outputOnly", "inputOutput"};
+  std::string local, external;
+  for (int category = 0; category < 4; ++category) {
+    for (int field = 0; field < 30; ++field) {
+      const auto name = "f" + std::to_string(category) + "_" + std::to_string(field);
+      const auto declaration = "<field name='" + name + "' type='SFInt32' accessType='" +
+                               access[category] + "'";
+      external += declaration + "/>";
+      local += declaration + (category == 0 || category == 3 ? " value='17'/>" : "/>");
+    }
+  }
+  const auto doc = x3d::codec::parseDocument(
+      "<X3D profile='Full' version='4.0'><Scene>"
+      "<ProtoDeclare name='Wide'><ProtoInterface>" + local +
+      "</ProtoInterface><ProtoBody><Group/></ProtoBody></ProtoDeclare>"
+      "<ExternProtoDeclare name='External' url='&quot;external.x3d#Wide&quot;'>" +
+      external + "</ExternProtoDeclare><ProtoInstance name='Wide' DEF='Inst'/></Scene></X3D>");
+  REQUIRE(doc.scene.protoDeclarations.size() == 1);
+  REQUIRE(doc.scene.externProtoDeclarations.size() == 1);
+  const auto &interface = doc.scene.protoDeclarations.front()->interface;
+  const auto &externalInterface = doc.scene.externProtoDeclarations.front()->interface;
+  REQUIRE(interface.size() == 120);
+  REQUIRE(externalInterface.size() == 120);
+  for (std::size_t i = 0; i < interface.size(); ++i) {
+    CHECK(interface[i].name == "f" + std::to_string(i / 30) + "_" + std::to_string(i % 30));
+    CHECK(interface[i].name == externalInterface[i].name);
+    CHECK((interface[i].access == externalInterface[i].access));
+  }
+  CHECK(doc.scene.resolve("Inst"));
 }
 
 // A PROTO has one DEF table for its interface and body, isolated from the
