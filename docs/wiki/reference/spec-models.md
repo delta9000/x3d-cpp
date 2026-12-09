@@ -65,6 +65,7 @@ per-corner values a host receives for one geometry node.
 | `tests/spec_models/clip_fog.py` | The ClipPlanes, ScopedFog and AuthoredFogDepth pixel models, clauses 11, 17 and 24 |
 | `tests/spec_models/statements.py` | EXTERNPROTO, UNIT and Anchor fragment models |
 | `tests/spec_models/text.py` | Text bounds and redraws, clause 15 |
+| `tests/spec_models/dis.py` | DIS network role states and local EspduTransform geometry, clause 28 |
 | `scripts/spec_oracle.py` | The commands below |
 | `tests/spec_models/sound.py` | AudioClip playback and sound graph activation, clauses 8 and 16 |
 | `tests/test_spec_models.py`, `tests/test_spec_geometry.py` | Checks of the models and the comparison that need no build |
@@ -571,6 +572,18 @@ frame and uses a separated pair as its control (§37.4.5–§37.4.7).
 checks cases above the linear speed threshold. It uses the stated reading
 that both autoDisable switches must be enabled and the speeds must remain
 under their limits through the interval (§37.4.10–§37.4.11).
+### DIS modes and local transforms
+
+The four PDU mode models drive each of the three network modes with both
+intervals set to zero. They observe the stored flags and the events sent
+on transitions (§28.2.3). Initialization is checked at the end of the
+first tick. An unchanged flag may be published again. The models use no
+network messages, so the sensor stays inactive.
+
+`EspduPose` uses a pointer ray to verify the position of a box before and
+after a local write to a standalone `EspduTransform.translation`
+(§28.3.3). Incoming PDU state, timestamps and dead-reckoning trajectories
+are exercised by the DIS C++ suite using a simulated transport.
 
 | Module | Nodes | Clauses |
 |---|---|---|

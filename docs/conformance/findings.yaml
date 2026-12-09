@@ -6444,3 +6444,19 @@
     It now publishes in graph enrollment order, independent of the table and
     of the decoder or render backend. The recorded destination-channel-routing
     scene and sound_breadth_test check the order of channelCount observations.
+
+
+- id: DIS-MODE-INITIALIZATION-EVENTS
+  nodes: [EspduTransform, ReceiverPdu, SignalPdu, TransmitterPdu]
+  component: DIS
+  clause: "28.2.3"
+  severity: low
+  status: closed
+  kind: interpretation
+  fields: [EspduTransform.networkMode, ReceiverPdu.networkMode, SignalPdu.networkMode, TransmitterPdu.networkMode]
+  summary: DIS mode models accept initialization events outside the observable first tick.
+  note: >-
+    §28.2.3 describes mode flags sent as appropriate during initialization
+    and mode changes. The runner checks stored flags at the end of the
+    first tick, requires changed flags on each mode change, and permits
+    an event to repeat the unchanged false flag.
