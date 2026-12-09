@@ -17,6 +17,8 @@ REPO = Path(__file__).resolve().parent.parent
 MANIFEST = REPO / "docs/conformance/requirements-sources.json"
 BASE = "https://www.web3d.org/specifications/X3Dv4/ISO-IEC19775-1v4-IS/Part01/"
 EXPECTED = {str(i) for i in range(1, 43)} | set("ABCDEFGHIJKLMZ")
+PROFILES = {"A": "Core", "B": "Interchange", "C": "Interactive", "D": "MPEG4Interactive",
+            "E": "Immersive", "F": "Full", "H": "CADInterchange", "M": "MedicalInterchange"}
 LINK = re.compile(r"(?:components/)?[a-zA-Z0-9_-]+\.html")
 TITLE_SCOPE = re.compile(r", (?:Annex ([A-Z])|(\d+)\s)")
 SECTION = re.compile(r"^((?:[A-Z]|\d+)(?:\.\d+)+)")
@@ -90,6 +92,32 @@ def review_units(doc, scope: str):
             yield f"{prefix}/{added[prefix]}", kind, content
 
 
+def profile_levels(root: Path, sources: list[dict], component_names: dict[str, str]) -> dict:
+    # The Full table links to textureprojection.html with the wrong case.
+    component_pages = {entry["path"].casefold(): component_names[f'{entry["scope"]}.1.1']
+                       for entry in sources if entry["path"].startswith("components/")}
+    profiles = {}
+    for entry in sources:
+        if entry["scope"] not in PROFILES:
+            continue
+        path = entry["path"]
+        doc = html.fromstring((root / path).read_bytes())
+        rows = doc.xpath("//a[@name='t-ComponentsAndLevels']/ancestor::p[1]"
+                         "/following-sibling::table[1]//tr[td]")
+        if not rows:
+            raise ValueError(f"{path}: no component-level rows")
+        levels = {}
+        for row in rows:
+            _, level, reference = row.xpath("./td")
+            link, = reference.xpath(".//a/@href")
+            name = component_pages[link.partition("#")[0].casefold()]
+            if name in levels:
+                raise ValueError(f"{path}: duplicate component {name}")
+            levels[name] = int(normalize(level.text_content()))
+        profiles[PROFILES[entry["scope"]]] = dict(sorted(levels.items()))
+    return dict(sorted(profiles.items()))
+
+
 def inventory(root: Path) -> dict:
     sources = []
     component_names = {}
@@ -121,7 +149,8 @@ def inventory(root: Path) -> dict:
                          f"unexpected {sorted(set(by_scope) - EXPECTED)}, "
                          f"duplicate {sorted(scope for scope, n in by_scope.items() if n > 1)}")
     return {"standard": "ISO/IEC 19775-1:2023 (X3D 4.0)", "base_url": BASE, "sources": sources,
-            "component_names": dict(sorted(component_names.items(), key=lambda item: int(item[0].split(".")[0])))}
+            "component_names": dict(sorted(component_names.items(), key=lambda item: int(item[0].split(".")[0]))),
+            "profiles": profile_levels(root, sources, component_names)}
 
 
 def main() -> int:

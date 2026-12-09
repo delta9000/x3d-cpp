@@ -253,6 +253,31 @@ TEST_CASE("Inline profile requirements apply to an empty child scene") {
   CHECK(sdk::validate(root("Interactive")).valid());
 }
 
+TEST_CASE("MPEG4Interactive uses Annex D component levels and named node exceptions") {
+  const auto grid = parse(R"(<X3D version="4.0" profile="MPEG4Interactive"><Scene>)"
+                          R"(<Shape><ElevationGrid/></Shape></Scene></X3D>)");
+  CHECK((grid.profile == sdk::Profile::MPEG4Interactive));
+  CHECK(grid.profileName() == "MPEG4Interactive");
+  CHECK(only(grid, Category::ProfileToken).empty());
+  CHECK(only(grid, Category::ProfileExceeded).empty());
+  const sdk::Profile candidates[] = {sdk::Profile::MPEG4Interactive};
+  CHECK((sdk::fittingProfile(grid.scene, candidates) == sdk::Profile::MPEG4Interactive));
+
+  const auto sound = parse(R"(<X3D version="4.0" profile="MPEG4Interactive"><Scene>)"
+                           R"(<Sound/></Scene></X3D>)");
+  const auto diags = only(sound, Category::ProfileExceeded);
+  REQUIRE(diags.size() == 1);
+  CHECK(diags[0].message == "component Sound:1 exceeds declared profile MPEG4Interactive (nodes: Sound)");
+
+  const auto classic = sdk::parseDocument(
+      "#X3D V4.0 utf8\nPROFILE MPEG4Interactive\n", sdk::Encoding::ClassicVRML);
+  const auto json = sdk::parseDocument(
+      R"({"X3D":{"@version":"4.0","@profile":"MPEG4Interactive","Scene":{}}})",
+      sdk::Encoding::JSON);
+  CHECK((classic.profile == sdk::Profile::MPEG4Interactive));
+  CHECK((json.profile == sdk::Profile::MPEG4Interactive));
+}
+
 TEST_CASE("fittingProfile picks the first candidate that covers the scene") {
   const auto doc = parse(R"(<X3D version="4.0"><Scene><TouchSensor/></Scene></X3D>)");
   const sdk::Profile general[] = {sdk::Profile::Interchange, sdk::Profile::Interactive};

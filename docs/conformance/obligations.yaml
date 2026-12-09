@@ -242,9 +242,9 @@
 - id: mpeg4-interactive-profile-declaration
   source: D.3/table-D.2/MPEG4Interactive
   surface: document
-  status: gap
-  summary: MPEG4Interactive selects the component requirements defined in Annex D.
-  remaining: The SDK currently coerces this declared profile to Interchange. Add the Annex D component levels and explicit node exceptions.
+  status: verified
+  summary: Explicit MPEG4Interactive documents use the Annex D component levels and accept its ElevationGrid exception.
+  evidence: ["native:MPEG4Interactive uses Annex D component levels and named node exceptions"]
 
 - id: mpeg4-interactive-host-limits
   source: D.6/table-D.4/browser
