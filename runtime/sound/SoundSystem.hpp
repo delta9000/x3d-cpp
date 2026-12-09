@@ -5,7 +5,7 @@
 //
 // Classic Sound (§16.4.17) uses a Destination <- ellipsoid Panner <- source
 // graph. Camera pose, source pose, and world-scaled ellipsoid sizes cross as
-// positions. AudioClip bytes are resolved and decoded into mono PCM once at
+// positions. AudioClip bytes are resolved and decoded into PCM once at
 // Buffer creation; Pending fetches retry each tick. See ADR-0050.
 // Playback follows the AudioClip lifecycle and pitch through MediaTimeSystem.
 // BufferAudioSource (§16.4.5) preserves planar PCM channels, honors looping,
@@ -1292,9 +1292,8 @@ private:
   }
 
   // Compact the same frame prefix of every plane when bufferDuration is set.
-  // URL decoders currently deliver a single plane through the decoder seam.
   NodeHandle createBuffer(x3d::nodes::BufferAudioSource *bas, std::vector<float> samples,
-                          float rate, int sourceChannels = 1) {
+                          float rate, int sourceChannels) {
     NodeParams bp;
     bp.sampleChannels = std::min(sourceChannels, kMaxAudioChannels);
     const std::size_t sourceFrames = samples.size() / sourceChannels;
@@ -1341,7 +1340,7 @@ private:
         if (result.pending()) return ClipLoad::Pending;
         if (!result.ready()) continue;
         audio = decoder(result.bytes);
-        if (audio.ok && !audio.samples.empty() && audio.sampleRate > 0.0f)
+        if (audio.duration() > 0.0 && std::isfinite(audio.sampleRate))
           return ClipLoad::Ready;
       } catch (const std::bad_alloc &) {
         throw;
@@ -1362,7 +1361,7 @@ private:
     if (status != ClipLoad::Ready) return status;
     if (ctx_ && !(bas->getSampleRate() > 0.0f))
       ctx_->postEvent(bas, "sampleRate", std::any(SFFloat{audio.sampleRate}));
-    out = createBuffer(bas, std::move(audio.samples), audio.sampleRate);
+    out = createBuffer(bas, std::move(audio.samples), audio.sampleRate, audio.channels);
     return out == kInvalidNodeHandle ? ClipLoad::Failed : ClipLoad::Ready;
   }
 
@@ -1372,15 +1371,15 @@ private:
     DecodedAudio audio;
     const auto status = decodeAudioUrls(clip->getUrl(), extract::AssetKind::Audio, decoder_, audio);
     if (status != ClipLoad::Ready) return status;
+    const SFTime duration = audio.duration();
     NodeParams bp;
+    bp.sampleChannels = audio.channels;
     bp.samples = std::move(audio.samples);
     bp.sampleRate = audio.sampleRate;
     bp.gain = clip->getGain();
     out = backend_->createNode(NodeKind::Buffer, bp);
     if (out == kInvalidNodeHandle) return ClipLoad::Failed;
-    if (ctx_)
-      ctx_->postEvent(clip, "duration_changed",
-                      std::any(SFTime{static_cast<double>(bp.samples.size()) / bp.sampleRate}));
+    if (ctx_) ctx_->postEvent(clip, "duration_changed", std::any(duration));
     return ClipLoad::Ready;
   }
 
@@ -1391,6 +1390,7 @@ private:
                                         movieAudioDecoder_, audio);
     if (status != ClipLoad::Ready) return status;
     NodeParams bp;
+    bp.sampleChannels = audio.channels;
     bp.samples = std::move(audio.samples);
     bp.sampleRate = audio.sampleRate;
     bp.gain = movie->getGain();

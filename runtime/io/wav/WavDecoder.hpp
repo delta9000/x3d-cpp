@@ -1,6 +1,6 @@
 // WavDecoder.hpp — reference AudioDecoder for RIFF/WAVE (ADR-0050).
 // Reads PCM 8/16/24/32-bit integer and 32-bit IEEE float, any channel count,
-// and downmixes to mono. A backend, not SDK API: it lives under runtime/io and
+// and converts interleaved samples to channel planes. It lives under runtime/io and
 // is injected by the application (SoundSystem::setAudioDecoder).
 #ifndef X3D_RUNTIME_IO_WAV_DECODER_HPP
 #define X3D_RUNTIME_IO_WAV_DECODER_HPP
@@ -55,10 +55,9 @@ inline DecodedAudio decodeWav(const std::vector<std::uint8_t> &b) {
   if (!data || channels == 0 || rate == 0 || !(pcm || flt)) return out;
   const std::size_t bytesPer = bits / 8u;
   const std::size_t frames = dataSize / (bytesPer * channels);
-  out.samples.resize(frames);
-  for (std::size_t f = 0; f < frames; ++f) {
-    double sum = 0.0;
-    for (std::size_t c = 0; c < channels; ++c) {
+  out.samples.resize(frames * channels);
+  for (std::size_t c = 0; c < channels; ++c) {
+    for (std::size_t f = 0; f < frames; ++f) {
       const std::uint8_t *s = data + (f * channels + c) * bytesPer;
       double v = 0.0;
       if (flt) {
@@ -76,10 +75,10 @@ inline DecodedAudio decodeWav(const std::vector<std::uint8_t> &b) {
       } else {
         v = double(static_cast<std::int32_t>(le32(s))) / 2147483648.0;
       }
-      sum += v;
+      out.samples[c * frames + f] = static_cast<float>(v);
     }
-    out.samples[f] = static_cast<float>(sum / channels);
   }
+  out.channels = channels;
   out.sampleRate = static_cast<float>(rate);
   out.ok = true;
   return out;
