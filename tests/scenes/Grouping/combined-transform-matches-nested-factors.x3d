@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<X3D profile="Immersive" version="4.0">
+  <Scene>
+    <Transform translation="5 -2 1" center="1 2 3" scale="2 3 4"
+               scaleOrientation="0 0 1 1.5707963267948966" rotation="1 0 0 1.5707963267948966">
+      <Transform translation="3 1 4"><Shape DEF="Combined"><Box/></Shape></Transform>
+    </Transform>
+    <Transform translation="5 -2 1">
+      <Transform translation="1 2 3">
+        <Transform rotation="1 0 0 1.5707963267948966">
+          <Transform rotation="0 0 1 1.5707963267948966">
+            <Transform scale="2 3 4">
+              <Transform rotation="0 0 1 -1.5707963267948966">
+                <Transform translation="-1 -2 -3">
+                  <Transform translation="3 1 4"><Shape DEF="Nested"><Box/></Shape></Transform>
+                </Transform>
+              </Transform>
+            </Transform>
+          </Transform>
+        </Transform>
+      </Transform>
+    </Transform>
+  </Scene>
+</X3D>

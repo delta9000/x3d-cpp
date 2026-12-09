@@ -1,0 +1,30 @@
+title: Transform agrees with the specified nested composition
+component: Grouping
+spec: ["§10.4.4 Transform"]
+covers: [Transform]
+run: {fps: 10, duration: 0.1}
+expect:
+  - feed: items.Combined.origin
+    at: 0
+    equals: [12, -4, 2]
+    why: "Under §10.4.4, subtracting the pivot and applying inverse scale orientation, scale and scale orientation gives (6 -2 4). The X rotation and final offsets give (12 -4 2)."
+  - feed: items.Nested.origin
+    at: 0
+    equals: [12, -4, 2]
+    why: "Under §10.4.4, the explicitly nested transforms apply the same factors to the probe origin."
+  - feed: items.Combined.worldMin
+    at: 0
+    equals: [9, -8, 0]
+    why: "Under §10.4.4, the rotated, nonuniformly scaled Box has world half-extents (3 4 2)."
+  - feed: items.Nested.worldMin
+    at: 0
+    equals: [9, -8, 0]
+    why: "Under §10.4.4, the nested factors give the same world half-extents (3 4 2)."
+  - feed: items.Combined.worldMax
+    at: 0
+    equals: [15, 0, 4]
+    why: "Under §10.4.4, the maximum is the computed origin plus the world half-extents."
+  - feed: items.Nested.worldMax
+    at: 0
+    equals: [15, 0, 4]
+    why: "Under §10.4.4, the nested factors preserve the calculated maximum."

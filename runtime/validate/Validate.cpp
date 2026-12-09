@@ -1,5 +1,6 @@
 #include "Validate.hpp"
 
+#include "FieldRead.hpp"
 #include "HAnimNames.hpp"
 #include "Layering.hpp"
 #include "RouteDiagnostics.hpp"
@@ -8,6 +9,9 @@
 #include "x3d/nodes/HAnimHumanoid.hpp"
 #include "x3d/nodes/IndexedFaceSet.hpp"
 #include "x3d/nodes/IndexedLineSet.hpp"
+#include "x3d/nodes/StaticGroup.hpp"
+#include "x3d/nodes/X3DChildNode.hpp"
+#include "x3d/nodes/X3DGroupingNode.hpp"
 #include "x3d/nodes/X3DMetadataObject.hpp"
 
 #include <algorithm>
@@ -124,7 +128,7 @@ struct ProtoUse {
 // Authored instances, including templates in locally authored PROTO bodies. An
 // EXTERNPROTO instance can also carry its resolved implementation; its extern
 // declaration is the one this document uses.
-ProtoUse collectProtoUse(const Scene &scene) {
+ProtoUse inspectProtoDeclarations(const Scene &scene, Diagnostics &out) {
   ProtoUse used;
   std::vector<const ProtoDeclaration *> pending;
   const auto recordInstance = [&](const ProtoInstance &instance) {
@@ -158,8 +162,16 @@ ProtoUse collectProtoUse(const Scene &scene) {
     const auto *declaration = pending.back();
     pending.pop_back();
     if (!visited.insert(declaration).second) continue;
-    for (const auto &field : declaration->interface)
+    std::unordered_set<std::string_view> fieldNames;
+    for (const auto &field : declaration->interface) {
+      if (!fieldNames.insert(field.name).second)
+        add(out, Category::Proto, Severity::Error,
+            "ProtoDeclare '" + declaration->name + "' repeats interface field '" + field.name + "'");
+      else if (field.name == "metadata")
+        add(out, Category::Proto, Severity::Error,
+            "ProtoDeclare '" + declaration->name + "' may not redeclare inherited metadata");
       for (const auto &node : field.nodeDefault) visitNode(visitNode, node);
+    }
     for (const auto &node : declaration->body.nodes) visitNode(visitNode, node);
     for (const auto &instance : declaration->body.nestedInstances) {
       recordInstance(instance);
@@ -179,7 +191,7 @@ ProtoUse collectProtoUse(const Scene &scene) {
 }
 
 void unusedProtos(const X3DDocument &doc, Diagnostics &out) {
-  const auto used = collectProtoUse(doc.scene);
+  const auto used = inspectProtoDeclarations(doc.scene, out);
   for (const auto &pd : doc.scene.protoDeclarations)
     if (pd && !used.local.contains(pd.get()))
       add(out, Category::UnusedProto, Severity::Warning,
@@ -253,6 +265,7 @@ void sceneStructure(const Scene &rootScene, Diagnostics &out) {
 
     std::unordered_set<const X3DNode *> seen, misplacedLayerSets;
     std::vector<X3DNode *> children;
+    const bool x3d40 = scene.sourceVersion == core::X3DVersion{4, 0};
     const auto scan = [&](X3DNode *node) {
       if (!seen.insert(node).second) return;
       if (const auto found = scene.expandedInlines.find(node); found != scene.expandedInlines.end())
@@ -260,6 +273,21 @@ void sceneStructure(const Scene &rootScene, Diagnostics &out) {
       if (const auto *metadata = dynamic_cast<const nodes::X3DMetadataObject *>(node);
           metadata && metadata->getName().empty())
         add(out, Category::Value, Severity::Error, node->nodeTypeName() + ".name must be nonempty");
+      if (x3d40) {
+        // A concrete node may store bboxSize separately from its abstract
+        // interfaces. Read the same field that the document reader writes.
+        const auto *field = findField(*node, "bboxSize");
+        if (field && field->type == core::X3DFieldType::SFVec3f) {
+          const FieldRef<core::SFVec3f> size(*node, *field);
+          if (size && *size != core::SFVec3f{-1, -1, -1} &&
+              (size->x < 0 || size->y < 0 || size->z < 0))
+            add(out, Category::Range, Severity::Error,
+                node->nodeTypeName() + ".bboxSize requires nonnegative dimensions or -1 -1 -1");
+        }
+      }
+      const bool grouping = x3d40 && (dynamic_cast<const nodes::X3DGroupingNode *>(node) ||
+                                     dynamic_cast<const nodes::StaticGroup *>(node));
+      std::unordered_set<const X3DNode *> childPlacements;
       forEachChildNode(*node, [&](const auto &field, const auto &child) {
         if (field.access == core::AccessType::OutputOnly) return;
         if ((field.x3dName == "metadata" ||
@@ -267,11 +295,34 @@ void sceneStructure(const Scene &rootScene, Diagnostics &out) {
             !dynamic_cast<const nodes::X3DMetadataObject *>(child.get()))
           add(out, Category::Value, Severity::Error,
               node->nodeTypeName() + "." + field.x3dName + " requires X3DMetadataObject");
+        if (grouping && field.x3dName == "children") {
+          if (!childPlacements.insert(child.get()).second)
+            add(out, Category::Value, Severity::Error,
+                node->nodeTypeName() + ".children repeats the same node");
+          if (!dynamic_cast<const nodes::X3DChildNode *>(child.get()) &&
+              !dynamic_cast<const UnknownNode *>(child.get()) &&
+              !dynamic_cast<const ProtoInstanceTemplate *>(child.get()) &&
+              !layering::isLayerSet(child.get()))
+            add(out, Category::Value, Severity::Error,
+                node->nodeTypeName() + ".children requires X3DChildNode, got " + child->nodeTypeName());
+        }
         children.push_back(child.get());
       });
     };
-    for (const auto &root : scene.rootNodes)
-      if (root) scan(root.get());
+    for (const auto &root : scene.rootNodes) {
+      if (!root) continue;
+      // §4.3.2. Unknown nodes and unresolved PROTOs already have reader
+      // diagnostics, and their eventual interfaces cannot be checked here.
+      if (x3d40 &&
+          !dynamic_cast<const nodes::X3DChildNode *>(root.get()) &&
+          !dynamic_cast<const nodes::X3DMetadataObject *>(root.get()) &&
+          !dynamic_cast<const UnknownNode *>(root.get()) &&
+          !dynamic_cast<const ProtoInstanceTemplate *>(root.get()) &&
+          !layering::isLayerSet(root.get()) && root->nodeTypeName() != "GeoOrigin")
+        add(out, Category::Syntax, Severity::Error,
+            root->nodeTypeName() + " cannot be a root node in X3D 4.0");
+      scan(root.get());
+    }
     while (!children.empty()) {
       X3DNode *node = children.back();
       children.pop_back();
