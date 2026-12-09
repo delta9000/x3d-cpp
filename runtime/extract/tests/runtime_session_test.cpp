@@ -17,6 +17,54 @@ using namespace x3d::runtime;
 using namespace x3d::runtime::extract;
 using namespace x3d::core;
 
+TEST_CASE("StaticGroup suppresses private PROTO peer events only for frozen instances") {
+  auto doc = x3d::codec::parseDocument(R"(<X3D version="4.0" profile="Full"><Scene>
+    <ProtoDeclare name="Clock">
+      <ProtoBody><WorldInfo/><TimeSensor cycleInterval="1" loop="true"/></ProtoBody>
+    </ProtoDeclare>
+    <ProtoDeclare name="Wrapper"><ProtoBody><ProtoInstance name="Clock"/></ProtoBody></ProtoDeclare>
+    <StaticGroup><ProtoInstance name="Wrapper" DEF="Fixed"/></StaticGroup>
+    <ProtoInstance name="Wrapper" DEF="Live"/>
+  </Scene></X3D>)");
+  auto session = RuntimeSession::create(std::move(doc));
+  const auto &peers = session->scene().protoPeerNodes;
+  REQUIRE(peers.size() == 2);
+  auto &ctx = session->context();
+  CHECK(ctx.isStaticDescendant(peers[0].get()));
+  CHECK_FALSE(ctx.isStaticDescendant(peers[1].get()));
+  unsigned frozenEvents = 0, liveEvents = 0;
+  ctx.observe(peers[0].get(), "time", [&](const auto &) { ++frozenEvents; });
+  ctx.observe(peers[1].get(), "time", [&](const auto &) { ++liveEvents; });
+  session->tick(0.1);
+  session->tick(0.2);
+  CHECK(frozenEvents == 0);
+  CHECK(liveEvents == 2);
+}
+
+TEST_CASE("StaticGroup freezes PROTO peers hoisted from a loaded Inline") {
+  const auto resolvers = x3d::codec::assetResolversFrom([](const std::string &, AssetKind) {
+    const std::string content = R"(<X3D version="4.0" profile="Full"><Scene>
+      <ProtoDeclare name="Clock"><ProtoBody>
+        <WorldInfo/><TimeSensor loop="true"/>
+      </ProtoBody></ProtoDeclare>
+      <ProtoInstance name="Clock"/>
+    </Scene></X3D>)";
+    return AssetResult::makeReady({content.begin(), content.end()});
+  });
+  auto doc = x3d::codec::parseDocument(
+      R"(<X3D version="4.0" profile="Full"><Scene><StaticGroup>)"
+      R"(<Inline url='"clock.x3d"'/></StaticGroup></Scene></X3D>)",
+      x3d::codec::Encoding::XML, "memory://static", resolvers.proto, resolvers.inlineScene);
+  auto session = RuntimeSession::create(std::move(doc));
+  const auto &peers = session->scene().protoPeerNodes;
+  REQUIRE(peers.size() == 1);
+  CHECK(session->context().isStaticDescendant(peers.front().get()));
+  unsigned clockEvents = 0;
+  session->context().observe(peers.front().get(), "time", [&](const auto &) { ++clockEvents; });
+  session->tick(0.1);
+  CHECK(clockEvents == 0);
+}
+
 namespace {
 // A Transform driven by a TimeSensor->PositionInterpolator ROUTE chain: renders
 // from buildSceneGraph, but only animates if buildFrom resolved the ROUTEs.

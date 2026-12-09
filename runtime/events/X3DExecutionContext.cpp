@@ -168,7 +168,7 @@ bool X3DExecutionContext::removeRootNode(Scene &scene, const X3DNode *node) {
 void X3DExecutionContext::attachNewSubtree(X3DNode *root) {
   std::unordered_set<const X3DNode *> seen;
   collectSubtreeNodes(root, seen);
-  for (const auto *n : seen) freezeStaticChildren(n);
+  for (const auto *n : seen) freezeStaticChildren(n, cascade_.frozen_);
   for (const auto *n : seen) attachNode(const_cast<X3DNode *>(n));
 }
 
@@ -494,7 +494,23 @@ void X3DExecutionContext::tick(double now, TickTimings *timings,
   cascade_.beginTimestamp();            // open the tick's single timestamp
   for (const auto &s : systems_) s->beginTick(now, *this);
   if (!batch.empty()) {
-    auto staged = cascade_.stageRetained(batch);
+    // Keep a provisional inventory of nodes placed by earlier entries. The
+    // cascade still installs the whole batch before any observer runs.
+    std::unordered_set<const X3DNode *> stagedNodes, stagedFrozen;
+    auto staged = cascade_.stageRetained(batch,
+        [&](const FieldAddress &target, const std::any &value) {
+          if (stagedFrozen.contains(target.node)) return false;
+          return stagedNodes.empty() || !wouldCrossStaticGroup(value, &stagedNodes, &stagedFrozen);
+        }, [&](const FieldAddress &target, const std::any &value) {
+          if (!sceneNodes_.contains(target.node) && !stagedNodes.contains(target.node)) return;
+          std::unordered_set<const X3DNode *> nodes;
+          if (const auto *one = std::any_cast<SFNode>(&value)) collectSubtreeNodes(one->get(), nodes);
+          else if (const auto *list = std::any_cast<MFNode>(&value))
+            for (const auto &child : *list) collectSubtreeNodes(child.get(), nodes);
+          for (const auto *node : nodes)
+            if (!sceneNodes_.contains(node) && stagedNodes.insert(node).second)
+              freezeStaticChildren(node, stagedFrozen);
+        });
     if (outcomes && redirected) {
       // One outcome per batch input: Applied when any of its body fields took it.
       outcomes->assign(ingress.size(), IngressOutcome::Filtered);
@@ -503,7 +519,10 @@ void X3DExecutionContext::tick(double now, TickTimings *timings,
     } else if (outcomes) {
       *outcomes = std::move(staged);
     }
+    const bool placedStaticChildren = !stagedFrozen.empty();
+    cascade_.frozen_.merge(stagedFrozen);
     cascade_.process(/*freshTimestamp=*/false);
+    if (placedStaticChildren) rebuildStaticMembership(sceneNodes_);
     flushDetachedNodes();
   }
   // §4.4.8.3 re-evaluate systems + drain until quiescence.
@@ -695,7 +714,9 @@ void X3DExecutionContext::installFieldWriteObserver() {
   });
 }
 
-bool X3DExecutionContext::wouldCrossStaticGroup(const std::any &value) const {
+bool X3DExecutionContext::wouldCrossStaticGroup(const std::any &value,
+    const std::unordered_set<const X3DNode *> *stagedNodes,
+    const std::unordered_set<const X3DNode *> *stagedFrozen) const {
   using Placement = std::pair<const X3DNode *, const X3DNode *>;
   std::vector<Placement> pending;
   const auto push = [&](const std::any &nodes, const X3DNode *scope) {
@@ -707,6 +728,12 @@ bool X3DExecutionContext::wouldCrossStaticGroup(const std::any &value) const {
     }
   };
   push(value, nullptr);
+  const auto placed = [&](const X3DNode *node) {
+    return sceneNodes_.contains(node) || (stagedNodes && stagedNodes->contains(node));
+  };
+  const auto frozen = [&](const X3DNode *node) {
+    return isStaticDescendant(node) || (stagedFrozen && stagedFrozen->contains(node));
+  };
   std::unordered_map<const X3DNode *, const X3DNode *> placements;
   while (!pending.empty()) {
     const auto [node, scope] = pending.back();
@@ -716,13 +743,13 @@ bool X3DExecutionContext::wouldCrossStaticGroup(const std::any &value) const {
       if (first->second != scope) return true;
       continue;
     }
-    const bool inScene = sceneNodes_.contains(node);
+    const bool inScene = placed(node);
     if (scope) {
       // A newly inserted StaticGroup cannot capture a node already in use.
       // A group already in the scene may be reused with its whole subtree.
-      if (inScene && (!sceneNodes_.contains(scope) || !isStaticDescendant(node)))
+      if (inScene && (!placed(scope) || !frozen(node)))
         return true;
-    } else if (isStaticDescendant(node)) {
+    } else if (frozen(node)) {
       return true;
     }
     if (inScene) continue;
@@ -1080,7 +1107,7 @@ void X3DExecutionContext::retainNodes(const std::vector<std::shared_ptr<X3DNode>
     collectSubtreeRefs(node, sceneNodes_, nodeRefs_);
     collectSubtreeNodes(node.get(), retained);
   }
-  for (const auto *node : retained) freezeStaticChildren(node);
+  for (const auto *node : retained) freezeStaticChildren(node, cascade_.frozen_);
 }
 
 void X3DExecutionContext::collectSubtreeRefs(const std::shared_ptr<X3DNode> &root,
@@ -1164,7 +1191,26 @@ void X3DExecutionContext::attachNode(X3DNode *node) {
   if (dynamic_cast<X3DBindableNode *>(node)) bindings_.enrollAdditional(node);
 }
 
-void X3DExecutionContext::freezeStaticChildren(const X3DNode *node) {
+void X3DExecutionContext::indexStaticInstancePeers(const Scene &scene) {
+  staticInstancePeers_.clear();
+  std::unordered_map<const X3DNode *, const X3DNode *> inlinePlacements;
+  for (const auto &[group, original] : scene.expandedInlines) {
+    inlinePlacements.emplace(original.get(), group);
+    staticInstancePeers_.emplace(group, original.get());
+  }
+  const auto placed = [&](const X3DNode *node) {
+    const auto replacement = inlinePlacements.find(node);
+    return replacement == inlinePlacements.end() ? node : replacement->second;
+  };
+  for (const auto &entry : scene.protoPeerPlacements) {
+    const auto primary = entry.primary.lock();
+    const auto peer = entry.peer.lock();
+    if (primary && peer) staticInstancePeers_.emplace(placed(primary.get()), placed(peer.get()));
+  }
+}
+
+void X3DExecutionContext::freezeStaticChildren(const X3DNode *node,
+                                                std::unordered_set<const X3DNode *> &frozen) const {
   const auto *group = dynamic_cast<const x3d::nodes::StaticGroup *>(node);
   if (!group) return;
   std::vector<const X3DNode *> pending;
@@ -1175,7 +1221,9 @@ void X3DExecutionContext::freezeStaticChildren(const X3DNode *node) {
   while (!pending.empty()) {
     const auto *child = pending.back();
     pending.pop_back();
-    if (!cascade_.frozen_.insert(child).second) continue;
+    if (!frozen.insert(child).second) continue;
+    const auto [first, last] = staticInstancePeers_.equal_range(child);
+    for (auto peer = first; peer != last; ++peer) pending.push_back(peer->second);
     forEachChildNode(*child, [&](const FieldInfo &field, const auto &value) {
       if (!reportsOnly(field)) push(value);
     });
@@ -1191,7 +1239,7 @@ void X3DExecutionContext::freezeStaticChildren(const X3DNode *node) {
 
 void X3DExecutionContext::rebuildStaticMembership(const std::unordered_set<const X3DNode *> &nodes) {
   cascade_.frozen_.clear();
-  for (const auto *node : nodes) freezeStaticChildren(node);
+  for (const auto *node : nodes) freezeStaticChildren(node, cascade_.frozen_);
 }
 
 void X3DExecutionContext::captureSceneNodes(const Scene &scene) {
@@ -1204,6 +1252,7 @@ void X3DExecutionContext::captureSceneNodes(const Scene &scene) {
   for (const auto &root : sceneRoots_)
     if (const auto node = root.lock()) collectSubtreeRefs(node, sceneNodes_, nodeRefs_);
   for (const auto &node : retainedNodes_) collectSubtreeRefs(node, sceneNodes_, nodeRefs_);
+  indexStaticInstancePeers(scene);
   rebuildStaticMembership(sceneNodes_);
   std::unordered_set<const X3DNode *> unattached;
   for (const auto *node : pendingDirty_.changedNodes())
@@ -1400,7 +1449,7 @@ bool X3DExecutionContext::attachAddedChildren(const X3DNode *node,
         }
       };
   for (const auto &child : children) walk(child, 1);
-  for (const auto *n : added) freezeStaticChildren(n);
+  for (const auto *n : added) freezeStaticChildren(n, cascade_.frozen_);
   for (X3DNode *n : added) attachNode(n);
   return true;
 }

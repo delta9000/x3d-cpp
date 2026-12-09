@@ -5701,11 +5701,24 @@
 - id: grouping-bbox-display
   source: 10.3.1/prose/3
   surface: host
+  status: gap
+  summary: The renderer draws a world-aligned bounding overlay when bboxDisplay is true, even when the underlying geometry is hidden.
+  remaining: Verify rendered overlay pixels with visible and hidden content and rotated parent frames.
+  sdk:
+    disposition: host
+    owner: OpenGL renderer
+    configuration: Renderer consuming the SDK bounding box display descriptors
+    acceptance: "Compare overlay pixels against world-aligned bounds for the same placement before and after hiding its content."
+
+- id: grouping-bbox-display-sdk
+  source: 10.3.1/prose/3
+  split_from: grouping-bbox-display
+  surface: runtime
   status: partial
-  summary: The render feed publishes authored or computed bounding boxes for flagged placements.
+  summary: The SDK publishes authored or computed bounding boxes and their frames for flagged placements, even when no geometry is drawn.
   evidence:
     - "native:bboxDisplay: one box per flagged placement, computed or authored"
-  remaining: Verify the bounding overlay pixel output, world orientation and rendering of the overlay when its content is hidden.
+  remaining: The extractor enumerates visible render items to find bounding-box placements. Preserve descriptors when flagged content is hidden and verify the bounds supplied for rotated placements.
 
 - id: grouping-visibility-shared-behavior
   source: 10.3.1/prose/4
@@ -5739,12 +5752,12 @@
 - id: grouping-static-group-frozen-descendants
   source: 10.4.2@2d4b6ad3c4aa
   surface: runtime
-  status: partial
+  status: verified
   summary: Browser access cannot modify StaticGroup's authored children or their descendants.
   evidence:
     - "native:StaticGroup protects descendants through SDK writes and events"
     - "native:StaticGroup freezes newly placed descendants and rejects cross-boundary inserts"
-  remaining: A retained input batch placing a StaticGroup and then editing its descendant applies the second write before the membership index is updated. Freeze the new placement during batch admission while preserving initialization before placement.
+    - "native:StaticGroup enforces placement order in retained input batches"
 
 - id: grouping-static-group-boundary-references
   source: 10.4.2/prose/1
@@ -5754,7 +5767,9 @@
   evidence:
     - "native:StaticGroup protects descendants through SDK writes and events"
     - "native:StaticGroup freezes newly placed descendants and rejects cross-boundary inserts"
-  remaining: A TimeSensor that is a private body peer of a frozen ProtoInstance still emits time events because its placement is tracked separately from the primary node. Preserve instance ownership for private peers and verify boundary handling of Inline IMPORT and EXPORT names.
+    - "native:StaticGroup suppresses private PROTO peer events only for frozen instances"
+    - "native:StaticGroup freezes PROTO peers hoisted from a loaded Inline"
+  remaining: Verify that browser name and field access cannot expose static descendants, including names published through Inline IMPORT and EXPORT.
 
 - id: grouping-static-group-document-boundaries
   source: 10.4.2/prose/1

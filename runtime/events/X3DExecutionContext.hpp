@@ -741,7 +741,9 @@ private:
   // True when `value` (an SFNode or MFNode) reaches `node` through
   // containment fields, so writing it into `node` would close a cycle.
   static bool wouldContain(const X3DNode &node, const std::any &value);
-  bool wouldCrossStaticGroup(const std::any &value) const;
+  bool wouldCrossStaticGroup(const std::any &value,
+                             const std::unordered_set<const X3DNode *> *stagedNodes = nullptr,
+                             const std::unordered_set<const X3DNode *> *stagedFrozen = nullptr) const;
 
 public:
   void setPointerConsumedBySensor(bool v) { pointerConsumedBySensor_ = v; }
@@ -970,7 +972,8 @@ private:
   void attachNode(X3DNode *node);
 
   void captureSceneNodes(const Scene &scene);
-  void freezeStaticChildren(const X3DNode *node);
+  void indexStaticInstancePeers(const Scene &scene);
+  void freezeStaticChildren(const X3DNode *node, std::unordered_set<const X3DNode *> &frozen) const;
   void rebuildStaticMembership(const std::unordered_set<const X3DNode *> &nodes);
   friend BridgeResult buildRoutes(Scene &scene, X3DExecutionContext &ctx);
 
@@ -1022,6 +1025,7 @@ private:
   std::vector<std::shared_ptr<X3DNode>> retainedNodes_;
   std::unordered_set<const X3DNode *> sceneNodes_;
   NodeRefs nodeRefs_;      // owning references of sceneNodes_, from the last walk
+  std::unordered_multimap<const X3DNode *, const X3DNode *> staticInstancePeers_;
   static constexpr int kMaxSceneSyncPasses = 64;
   bool synchronizingScene_ = false;
   bool resyncScene_ = false;

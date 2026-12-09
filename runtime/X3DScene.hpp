@@ -76,6 +76,14 @@ public:
 
   // Non-rendered peers of expanded PROTO bodies stay live (§4.4.4.3).
   std::vector<std::shared_ptr<X3DNode>> protoPeerNodes;
+  // Peers participate in the primary node's StaticGroup scope even though
+  // they are absent from the render hierarchy. Inline expansion may replace
+  // either endpoint with a synthetic Group and keeps the original alive.
+  struct ProtoPeerPlacement {
+    std::weak_ptr<X3DNode> primary;
+    std::weak_ptr<X3DNode> peer;
+  };
+  std::vector<ProtoPeerPlacement> protoPeerPlacements;
 
   // Fetched-source diagnostics waiting for the parent expansion/session to
   // append them to X3DDocument::inlineWarnings. Drained after each session tick.

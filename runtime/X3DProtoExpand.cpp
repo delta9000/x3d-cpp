@@ -828,6 +828,7 @@ std::shared_ptr<X3DNode> expandInstance(ProtoInstance &inst, Scene &scene,
       primary = node;
     } else if (node) {
       scene.protoPeerNodes.push_back(node);
+      scene.protoPeerPlacements.push_back({primary, node});
     }
   }
   if (!primary) return nullptr;

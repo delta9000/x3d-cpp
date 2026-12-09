@@ -277,6 +277,7 @@ BridgeResult buildRoutes(Scene &scene, X3DExecutionContext &ctx) {
     std::unordered_set<const X3DNode *> nodes;
     for (const auto &root : scene.rootNodes) ctx.collectSubtreeNodes(root.get(), nodes);
     for (const auto &peer : scene.protoPeerNodes) ctx.collectSubtreeNodes(peer.get(), nodes);
+    ctx.indexStaticInstancePeers(scene);
     ctx.rebuildStaticMembership(nodes);
   }
   BridgeResult result;
