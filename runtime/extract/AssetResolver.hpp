@@ -148,6 +148,7 @@ struct ResourceDiagnostic {
     Cycle,       // the load would recurse into a document already loading
     Source,      // a warning reported inside a fetched child document
     CapabilityMismatch, // the candidate requires components beyond its containing world
+    InterfaceMismatch,  // the EXTERNPROTO declaration and resolved field disagree
   };
   Reason reason = Reason::None;
   std::string sourceUrl; // base of the document that authored the request

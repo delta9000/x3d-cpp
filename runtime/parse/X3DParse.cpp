@@ -585,14 +585,19 @@ loadLocalInline(const std::vector<std::string> &urls, const std::string &baseUrl
     try {
       runtime::X3DDocument sub =
           parseFile(path, confineRoot); // recurses (expands sub-Inlines)
+      using Reason = runtime::extract::ResourceDiagnostic::Reason;
       for (auto &warning : sub.inlineWarnings)
-        if (warning.resource.reason == runtime::extract::ResourceDiagnostic::Reason::CapabilityMismatch)
+        if (warning.resource.reason == Reason::CapabilityMismatch ||
+            warning.resource.reason == Reason::InterfaceMismatch)
           sub.scene.pendingInlineWarnings.push_back(std::move(warning));
-      for (auto &warning : sub.protoWarnings)
-        if (warning.resource.reason == runtime::extract::ResourceDiagnostic::Reason::CapabilityMismatch)
-          sub.scene.pendingInlineWarnings.push_back(
-              {runtime::InlineWarning::Kind::CapabilityMismatch, {}, std::move(warning.detail),
-               std::move(warning.resource)});
+      for (auto &warning : sub.protoWarnings) {
+        const auto reason = warning.resource.reason;
+        if (reason != Reason::CapabilityMismatch && reason != Reason::InterfaceMismatch) continue;
+        const auto kind = reason == Reason::CapabilityMismatch
+            ? runtime::InlineWarning::Kind::CapabilityMismatch : runtime::InlineWarning::Kind::SourceWarning;
+        sub.scene.pendingInlineWarnings.push_back(
+            {kind, {}, std::move(warning.detail), std::move(warning.resource)});
+      }
       result = std::make_shared<runtime::Scene>(std::move(sub.scene));
     } catch (const ParseResourceLimitError &) {
       throw;

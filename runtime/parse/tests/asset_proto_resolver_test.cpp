@@ -6,6 +6,7 @@
 #include "AssetProtoResolver.hpp"
 #include "SchemeRouter.hpp"
 #include "Validate.hpp"
+#include "X3DExecutionContext.hpp"
 #include "X3DParse.hpp"
 #include "x3d/nodes/Shape.hpp"
 #include "x3d/nodes/Transform.hpp"
@@ -121,6 +122,94 @@ TEST_CASE("asset proto resolver: nested EXTERNPROTO checks its own document capa
                diagnostic.resource->nodeDEF == "Model";
       });
   CHECK(errors == 2);
+}
+
+TEST_CASE("asset proto resolver: EXTERNPROTO reports missing fields and wrong field types") {
+  const std::string base = "memory://project";
+  const std::map<std::string, std::string> documents{{base + "/library.x3d", R"(
+    <X3D profile='Interchange' version='4.0'><Scene>
+      <ProtoDeclare name='Item'><ProtoInterface>
+        <field name='offset' accessType='inputOutput' type='SFVec3f' value='1 2 3'/>
+        <field name='extra' accessType='initializeOnly' type='SFBool' value='true'/>
+      </ProtoInterface><ProtoBody>
+        <Transform><IS><connect nodeField='translation' protoField='offset'/></IS></Transform>
+      </ProtoBody></ProtoDeclare>
+    </Scene></X3D>)"}};
+  const auto loaders = assetResolversFrom(inMemory(documents, {}, nullptr));
+  const std::string source = R"(<X3D profile='Interchange' version='4.0'>
+    <head><component name='Networking' level='3'/></head><Scene>
+      <ExternProtoDeclare name='Valid' url='"library.x3d#Item"'>
+        <field name='offset' accessType='inputOutput' type='SFVec3f'/>
+      </ExternProtoDeclare>
+      <ExternProtoDeclare name='Invalid' url='"library.x3d#Item"'>
+        <field name='missing' accessType='inputOutput' type='SFFloat'/>
+        <field name='offset' accessType='inputOutput' type='SFString'/>
+      </ExternProtoDeclare>
+      <ProtoInstance name='Valid' DEF='Good'><fieldValue name='offset' value='4 5 6'/></ProtoInstance>
+      <ProtoInstance name='Invalid' DEF='Bad'/>
+    </Scene></X3D>)";
+  const auto doc = parseDocument(source, Encoding::XML, base, loaders.proto, loaders.inlineScene);
+  const auto good = doc.scene.resolve("Good");
+  const auto *transform = dynamic_cast<const x3d::nodes::Transform *>(good.get());
+  REQUIRE(transform);
+  CHECK(transform->getTranslation() == x3d::core::SFVec3f{4, 5, 6});
+  REQUIRE(doc.protoWarnings.size() == 2);
+  CHECK(doc.protoWarnings[0].instanceName == "Invalid");
+  CHECK(doc.protoWarnings[0].detail.find("'missing'") != std::string::npos);
+  CHECK(doc.protoWarnings[1].instanceName == "Invalid");
+  CHECK(doc.protoWarnings[1].detail.find("'offset'") != std::string::npos);
+  CHECK(doc.protoWarnings[1].detail.find("SFString") != std::string::npos);
+  CHECK(doc.protoWarnings[1].detail.find("SFVec3f") != std::string::npos);
+  const auto report = x3d::runtime::validate(doc);
+  std::vector<std::string> messages;
+  for (const auto &d : report.diagnostics)
+    if (d.category == x3d::runtime::DiagnosticCategory::Proto &&
+        d.severity == x3d::runtime::DiagnosticSeverity::Error)
+      messages.push_back(d.message);
+  CHECK(messages.size() == 2);
+}
+
+TEST_CASE("asset proto resolver: pending EXTERNPROTO exposes authored and typed initial values") {
+  const std::string base = "memory://project";
+  const auto loaders = assetResolversFrom(inMemory({}, {base + "/slow.x3d"}, nullptr));
+  const std::string source = R"(<X3D profile='Interchange' version='4.0'>
+    <head><component name='Networking' level='3'/></head><Scene>
+      <ExternProtoDeclare name='Slow' url='"slow.x3d#Item"'>
+        <field name='size' accessType='inputOutput' type='SFFloat'/>
+        <field name='enabled' accessType='inputOutput' type='SFBool'/>
+        <field name='items' accessType='inputOutput' type='MFNode'/>
+        <field name='fraction' accessType='outputOnly' type='SFFloat'/>
+      </ExternProtoDeclare>
+      <ProtoInstance name='Slow' DEF='Waiting'>
+        <fieldValue name='size' value='3'/>
+        <fieldValue name='items'><Shape><Box/></Shape></fieldValue>
+      </ProtoInstance>
+    </Scene></X3D>)";
+  auto result = loadDocument(source, Encoding::XML, base, loaders.proto, loaders.inlineScene);
+  REQUIRE(result.status == LoadResult::Status::Pending);
+  const auto waiting = result.document.scene.resolve("Waiting");
+  REQUIRE(waiting);
+  auto &fields = *result.document.scene.authorFields;
+  const auto size = fields.getValue(*waiting, "size");
+  REQUIRE(size.type() == typeid(float));
+  CHECK(std::any_cast<float>(size) == 3);
+  const auto enabled = fields.getValue(*waiting, "enabled");
+  REQUIRE(enabled.type() == typeid(bool));
+  CHECK_FALSE(std::any_cast<bool>(enabled));
+  const auto items = fields.getValue(*waiting, "items");
+  REQUIRE(items.type() == typeid(x3d::core::MFNode));
+  const auto &nodes = std::any_cast<const x3d::core::MFNode &>(items);
+  REQUIRE(nodes.size() == 1);
+  CHECK(nodes.front()->nodeTypeName() == "Shape");
+  const auto fraction = fields.getValue(*waiting, "fraction");
+  REQUIRE(fraction.type() == typeid(float));
+  CHECK(std::any_cast<float>(fraction) == 0);
+  unsigned outputEvents = 0;
+  x3d::runtime::X3DExecutionContext context(result.document.scene.authorFields);
+  context.buildSceneGraph(result.document.scene);
+  context.observe(waiting.get(), "fraction", [&](const auto &) { ++outputEvents; });
+  context.tick(0);
+  CHECK(outputEvents == 0);
 }
 
 TEST_CASE("asset proto resolver: protoResolverFrom") {

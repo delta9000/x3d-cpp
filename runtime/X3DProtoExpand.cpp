@@ -2,6 +2,7 @@
 // PROTO instance expansion.
 
 #include "X3DProtoExpand.hpp"
+#include "ProtoNameMaps.hpp"
 #include "validate/ProfileFit.hpp"
 
 namespace x3d::runtime::proto_detail {
@@ -116,6 +117,8 @@ std::shared_ptr<X3DNode> materializeCallerNode(
     try {
       ProtoInstance nested = wrapper->instance;
       nested.DEF = wrapper->getDEF();
+      const auto originalPlacement = nested.placementTemplate;
+      nested.placementTemplate = source;
       if (!nested.declaration && !nested.externDeclaration)
         nested.declaration = scene.findProto(nested.name);
       for (auto &value : nested.fieldValues)
@@ -128,6 +131,7 @@ std::shared_ptr<X3DNode> materializeCallerNode(
         primary = expandInstance(nested, scene, resolver, baseUrl, guard,
                                  warnings, &context);
       }
+      nested.placementTemplate = originalPlacement;
       // A failed EXTERN or missing declaration remains a serializable template.
       // The transaction still remembers the attempt, so USE aliases warn once.
       auto result = primary ? primary : source;
@@ -199,6 +203,50 @@ ProtoPeersByPrimary protoPeersInSceneOrder(const Scene &scene) {
   return peers;
 }
 
+static void addPendingExternFields(const ProtoInstance &instance, Scene &scene) {
+  const auto placeholder = instance.placementTemplate.lock();
+  if (!placeholder || instance.externDeclaration->interface.empty()) return;
+  std::vector<AuthorFieldDecl> fields;
+  for (const auto &field : instance.externDeclaration->interface) {
+    std::any value;
+    if (field.access == AccessType::InputOutput || field.access == AccessType::InitializeOnly) {
+      value = fieldTypeDefault(field.type);
+      if (const auto *authored = proto_detail::instanceValue(instance, field.name)) {
+        if (anyMatchesFieldType(authored->value, field.type)) {
+          value = authored->value;
+        } else if (field.type == X3DFieldType::SFNode && !authored->nodeValue.empty()) {
+          value = authored->nodeValue.front();
+        } else if (field.type == X3DFieldType::MFNode) {
+          value = authored->nodeValue;
+        }
+      }
+    }
+    fields.push_back({field.name, field.type, field.access, std::move(value)});
+  }
+  scene.authorFields->addAuthorFields(placeholder, fields);
+  for (const auto &field : fields)
+    if (field.access == AccessType::OutputOnly)
+      scene.authorFields->setValue(*placeholder, field.x3dName, fieldTypeDefault(field.type));
+}
+
+static void checkExternInterface(const ProtoInstance &instance, const ProtoDeclaration &definition,
+                                 const std::string &base, std::vector<ProtoWarning> &warnings) {
+  const auto &external = *instance.externDeclaration;
+  for (const auto &field : external.interface) {
+    const auto *provided = proto_detail::interfaceField(definition, field.name);
+    if (provided && sameWireType(field.type, provided->type)) continue;
+    const std::string prefix = "EXTERNPROTO field '" + field.name + "'";
+    std::string detail = provided
+        ? prefix + " has type " + x3d::codec::fieldTypeName(field.type) +
+            ", but implementation declares " + x3d::codec::fieldTypeName(provided->type)
+        : prefix + " is missing from the implementation";
+    warnings.push_back({ProtoWarning::Kind::InterfaceMismatch, instance.name, std::move(detail),
+                        {extract::ResourceDiagnostic::Reason::InterfaceMismatch,
+                         external.sourceBaseUrl.value_or(base), {}, "ExternProtoDeclare",
+                         external.name, field.name}});
+  }
+}
+
 static std::shared_ptr<ProtoDeclaration> resolveCompatibleExtern(
     const ProtoInstance &instance, const Scene &scene,
     const x3d::codec::ProtoDeclarationResolver &resolve, const std::string &base,
@@ -260,6 +308,7 @@ std::shared_ptr<X3DNode> expandInstance(ProtoInstance &inst, Scene &scene,
       decl = resolveCompatibleExtern(inst, scene, resolver, baseUrl, warnings);
     } catch (const x3d::codec::ProtoPendingError &pending) {
       // Not yet, not failed: the instance stays unexpanded with no warning.
+      addPendingExternFields(inst, scene);
       auto &urls = scene.pendingExternProtos;
       if (std::find(urls.begin(), urls.end(), pending.url()) == urls.end())
         urls.push_back(pending.url());
@@ -283,6 +332,7 @@ std::shared_ptr<X3DNode> expandInstance(ProtoInstance &inst, Scene &scene,
     // Retain the selected external source on the expanded ProtoInstance. The
     // instance is copied into Scene::expandedSources after this call.
     inst.declaration = decl;
+    checkExternInterface(inst, *decl, baseUrl, warnings);
     // Each instance resolves (and may re-fetch) its declaration; the fetched
     // document's warnings are reported once per collection, not per instance.
     for (const auto &w : decl->sourceWarnings)
