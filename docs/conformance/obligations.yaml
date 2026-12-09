@@ -9525,10 +9525,14 @@
 - id: hanim-prose-joint-placement
   source: 26.3.3/prose/2
   surface: document
-  status: partial
-  summary: "The validator checks root and Grouping children placement while preserving legal skeleton and joint references."
-  evidence: ["native:validate checks X3D 4.0 HAnim joint placement and hint lengths"]
-  remaining: "Cover node-valued fields and deferred PROTO placement. Verify that topology edits preserve or report illegal placement."
+  status: verified
+  summary: Validation detects illegal X3D 4.0 HAnimJoint placements after expansion. The execution context checks the edited edge on live root and field writes and allows joint references.
+  finding: HANIM-JOINT-PLACEMENT-EDGES
+  evidence:
+    - "native:validate checks X3D 4.0 HAnim joint placement and hint lengths"
+    - "native:validate checks X3D 4.0 HAnim joints in node fields after PROTO expansion"
+    - "native:validate reports HAnim joint placement after deferred EXTERNPROTO resolution"
+    - "native:X3D 4.0 live HAnim edits distinguish placement from joint references"
 
 - id: hanim-prose-joint-children
   source: 26.3.3/grammar/1

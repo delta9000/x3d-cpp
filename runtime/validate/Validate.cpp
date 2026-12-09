@@ -5,6 +5,7 @@
 #include "FieldValueIO.hpp"
 #include "GeoMetadataSummary.hpp"
 #include "GeoNodes.hpp"
+#include "HAnimJointPlacement.hpp"
 #include "HAnimNames.hpp"
 #include "Layering.hpp"
 #include "MaterialSystem.hpp"
@@ -1406,12 +1407,11 @@ void sceneStructure(const Scene &rootScene, bool checkProfile, Diagnostics &out)
             !dynamic_cast<const nodes::X3DMetadataObject *>(child.get()))
           add(out, Category::Value, Severity::Error,
               node->nodeTypeName() + "." + field.x3dName + " requires X3DMetadataObject");
+        const bool jointChild = x3d40 && dynamic_cast<const nodes::HAnimJoint *>(child.get());
+        if (jointChild && !hanim::allowsJointInField(*node, field.x3dName))
+          add(out, Category::Syntax, Severity::Error, std::string(hanim::jointPlacementDiagnostic));
         if (grouping && field.x3dName == "children") {
           const auto *jointParent = dynamic_cast<const nodes::HAnimJoint *>(node);
-          const auto *jointChild = dynamic_cast<const nodes::HAnimJoint *>(child.get());
-          if (jointChild && !jointParent)
-            add(out, Category::Syntax, Severity::Error,
-                "HAnimJoint must be a child of HAnimJoint or in HAnimHumanoid.skeleton");
           if (jointParent && !jointChild &&
               !dynamic_cast<const nodes::HAnimSegment *>(child.get()) &&
               !dynamic_cast<const UnknownNode *>(child.get()) &&
@@ -1445,8 +1445,7 @@ void sceneStructure(const Scene &rootScene, bool checkProfile, Diagnostics &out)
     for (const auto &root : scene.rootNodes) {
       if (!root) continue;
       if (x3d40 && dynamic_cast<const nodes::HAnimJoint *>(root.get()))
-        add(out, Category::Syntax, Severity::Error,
-            "HAnimJoint must be a child of HAnimJoint or in HAnimHumanoid.skeleton");
+        add(out, Category::Syntax, Severity::Error, std::string(hanim::jointPlacementDiagnostic));
       if (x3d40 && root->nodeTypeName() == "LayoutGroup")
         add(out, Category::Syntax, Severity::Error,
             "LayoutGroup must be a child of LayoutLayer or LayoutGroup");

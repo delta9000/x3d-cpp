@@ -6941,3 +6941,18 @@
     list as a whole. Duplicate nodes in a replacement list are rejected, and
     adding an existing joint or segment keeps its position. Tests cover XML,
     ClassicVRML, JSON, and the edition of an authored joint in a loaded Inline.
+
+- id: HANIM-JOINT-PLACEMENT-EDGES
+  nodes: [HAnimHumanoid, HAnimJoint, GeoLOD, TransformSensor]
+  component: HAnim
+  clause: "26.3.3"
+  severity: major
+  status: fixed
+  summary: X3D 4.0 checks joint placement across node fields and after prototype expansion.
+  note: >-
+    Validation covers fields such as GeoLOD.rootNode and HAnimHumanoid.skin
+    as well as grouping children. The execution context rejects an attempt
+    to install a joint as a root or to write it to an incompatible placement
+    field. Joint indexes, sensor targets, and geospatial metadata associations
+    can refer to a joint. A deferred EXTERNPROTO resolves in place so the
+    document validator can diagnose the resulting placement.

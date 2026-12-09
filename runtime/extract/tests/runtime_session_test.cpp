@@ -44,6 +44,41 @@ TEST_CASE("RuntimeSession uses the declared edition for programmatically authore
   CHECK(joint->getChildren().empty());
 }
 
+TEST_CASE("validate reports HAnim joint placement after deferred EXTERNPROTO resolution") {
+  using namespace x3d::codec;
+  const auto library = parseDocument(R"(<X3D version="4.0" profile="Full"><Scene>
+    <ProtoDeclare name="Part"><ProtoBody><HAnimJoint name="humanoid_root"/></ProtoBody></ProtoDeclare>
+  </Scene></X3D>)", Encoding::XML);
+  REQUIRE(library.scene.protoDeclarations.size() == 1);
+  bool ready = false;
+  const ProtoDeclarationResolver resolver = [&](const auto &, const auto &) {
+    if (!ready) throw ProtoPendingError("library.x3d#Part");
+    return library.scene.protoDeclarations.front();
+  };
+  auto doc = parseDocument(R"(<X3D version="4.0" profile="Full"><Scene>
+    <ExternProtoDeclare name="Part" url='"library.x3d#Part"'/>
+    <GeoLOD><ProtoInstance name="Part" DEF="LateJoint" containerField="rootNode"/></GeoLOD>
+  </Scene></X3D>)", Encoding::XML, "", resolver);
+  REQUIRE(doc.scene.pendingExternInstances.size() == 1);
+  SessionOptions options;
+  options.protoResolver = resolver;
+  auto session = RuntimeSession::create(std::move(doc), options);
+  const auto placementErrors = [&]() {
+    return std::ranges::count_if(validate(session->document()).diagnostics, [](const auto &issue) {
+      return issue.category == DiagnosticCategory::Syntax && issue.severity == DiagnosticSeverity::Error &&
+             issue.message == "HAnimJoint must be a child of HAnimJoint or in HAnimHumanoid.skeleton";
+    });
+  };
+  CHECK(placementErrors() == 0);
+  ready = true;
+  session->tick(1);
+  CHECK(session->scene().pendingExternInstances.empty());
+  const auto joint = session->scene().resolve("LateJoint");
+  REQUIRE(joint);
+  CHECK(joint->nodeTypeName() == "HAnimJoint");
+  CHECK(placementErrors() == 1);
+}
+
 TEST_CASE("RuntimeSession: X3D 4.0 profiles resolve 50-byte authored identifiers") {
   std::string name;
   for (int i = 0; i < 25; ++i) name += "\xC3\xA9";

@@ -10,6 +10,7 @@
 
 #include "FieldRead.hpp"
 #include "FieldTypeMatch.hpp"
+#include "HAnimJointPlacement.hpp"
 #include "InlineExpand.hpp"
 #include "NavigationSystem.hpp"
 #include "RecursionLimits.hpp"
@@ -365,6 +366,8 @@ void X3DExecutionContext::attachResolvedExterns(
 
 bool X3DExecutionContext::addRootNode(Scene &scene, std::shared_ptr<X3DNode> node) {
   if (!node || wouldCrossStaticGroup(std::any(node))) return false;
+  if (scene.sourceVersion == core::X3DVersion{4, 0} &&
+      dynamic_cast<const nodes::HAnimJoint *>(node.get())) return false;
   for (const auto &root : scene.rootNodes)
     if (root == node) return false;
   scene.rootNodes.push_back(std::move(node));
@@ -511,26 +514,39 @@ bool acceptsTransformSensorInput(const X3DNode &node, std::string_view field, co
          !dynamic_cast<const nodes::TransformSensor *>(&node) || isTransformSensorTarget(**target);
 }
 
-bool acceptsHAnimJointInput(const X3DExecutionContext &ctx, const Scene *scene, const X3DNode &node,
-                            std::string_view field, const std::any &value) {
-  if (!scene || (field != "children" && field != "addChildren" && field != "removeChildren"))
-    return true;
+bool acceptsHAnimInput(const X3DExecutionContext &ctx, const Scene *scene, const X3DNode &node,
+                       const FieldInfo &field, const std::any &value) {
+  if (!scene || !field.isNode()) return true;
+  const auto &name = field.x3dName;
+  const auto *one = std::any_cast<SFNode>(&value);
   const auto *list = std::any_cast<MFNode>(&value);
-  if (!list || !dynamic_cast<const nodes::HAnimJoint *>(&node)) return true;
-  const auto &scope = scene->expandedInlineScenes.empty()
-      ? *scene : inline_detail::containingScene(*scene, ctx.sceneNodeRef(&node));
-  if (scope.sourceVersion != core::X3DVersion{4, 0}) return true;
+  if (!one && !list) return true;
 
   // §26.3.3 constrains all three MFNode inputs. §10.2.1 prohibits
   // duplicates in children, and the add/remove operations ignore repeats.
-  std::unordered_set<const X3DNode *> seen;
-  return std::ranges::all_of(*list, [&](const auto &child) {
-    if (!child) return true;
-    if (!dynamic_cast<const nodes::HAnimJoint *>(child.get()) &&
-        !dynamic_cast<const nodes::HAnimSegment *>(child.get()))
-      return false;
-    return field != "children" || seen.insert(child.get()).second;
-  });
+  bool legal = true;
+  if (list && (name == "children" || name == "addChildren" || name == "removeChildren") &&
+      dynamic_cast<const nodes::HAnimJoint *>(&node)) {
+    std::unordered_set<const X3DNode *> seen;
+    legal = std::ranges::all_of(*list, [&](const auto &child) {
+      if (!child) return true;
+      if (!dynamic_cast<const nodes::HAnimJoint *>(child.get()) &&
+          !dynamic_cast<const nodes::HAnimSegment *>(child.get()))
+        return false;
+      return name != "children" || seen.insert(child.get()).second;
+    });
+  } else if (name != "removeChildren" && field.access != AccessType::OutputOnly) {
+    const auto isJoint = [](const SFNode &child) {
+      return dynamic_cast<const nodes::HAnimJoint *>(child.get()) != nullptr;
+    };
+    legal = (one ? !isJoint(*one) : std::ranges::none_of(*list, isJoint)) ||
+            hanim::allowsJointInField(node, name);
+  }
+  if (legal) return true;
+  if (scene->expandedInlineScenes.empty()) return scene->sourceVersion != core::X3DVersion{4, 0};
+  const auto owner = ctx.sceneNodeRef(&node);
+  const auto &scope = inline_detail::containingScene(*scene, owner);
+  return scope.sourceVersion != core::X3DVersion{4, 0};
 }
 
 // §12.4.1: all four acoustic coefficients are finite and lie in [0, 1].
@@ -791,10 +807,11 @@ FieldWriteResult X3DExecutionContext::postPhysicalEvent(
   });
   if (!info) return FieldWriteResult::UnknownField;
   if (!valueFitsField(*node, *info, value)) return FieldWriteResult::TypeMismatch;
+  const auto *physical = info->isNode() ? findField(*node, canonical) : nullptr;
   if (!acceptsTextInput(*node, canonical, value) ||
       !acceptsAppearanceInput(*node, canonical, value) ||
       !acceptsTransformSensorInput(*node, canonical, value) ||
-      !acceptsHAnimJointInput(*this, scene_, *node, canonical, value) ||
+      (physical && !acceptsHAnimInput(*this, scene_, *node, *physical, value)) ||
       !acceptsAcousticInput(*node, canonical, value) ||
       !acceptsLineInput(*node, canonical, value))
     return FieldWriteResult::Filtered;
@@ -1256,7 +1273,6 @@ void X3DExecutionContext::installFieldWriteObserver() {
     if (!acceptsTextInput(*a.node, a.field, value) ||
         !acceptsAppearanceInput(*a.node, a.field, value) ||
         !acceptsTransformSensorInput(*a.node, a.field, value) ||
-        !acceptsHAnimJointInput(*this, scene_, *a.node, a.field, value) ||
         !acceptsAcousticInput(*a.node, a.field, value) ||
         !acceptsLineInput(*a.node, a.field, value)) return false;
     if (value.type() != typeid(SFNode) && value.type() != typeid(MFNode)) return true;
@@ -1264,7 +1280,7 @@ void X3DExecutionContext::installFieldWriteObserver() {
     // The field must be a containment field of the node itself.
     const FieldInfo *f = findField(*a.node, a.field);
     if (!f || !f->isNode() || reportsOnly(*f)) return true;
-    return !wouldContain(*a.node, value);
+    return acceptsHAnimInput(*this, scene_, *a.node, *f, value) && !wouldContain(*a.node, value);
   });
 }
 

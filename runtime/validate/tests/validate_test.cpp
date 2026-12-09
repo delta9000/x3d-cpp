@@ -2207,6 +2207,28 @@ TEST_CASE("validate allows at most two FontStyle justification axes") {
   CHECK(values.front().message == "FontStyle.justify accepts at most two values");
 }
 
+TEST_CASE("validate checks X3D 4.0 HAnim joints in node fields after PROTO expansion") {
+  const auto doc = parse(R"(<X3D profile="Full" version="4.0"><Scene>
+    <ProtoDeclare name="Part"><ProtoBody><HAnimJoint name="humanoid_root"/></ProtoBody></ProtoDeclare>
+    <HAnimHumanoid>
+      <ProtoInstance name="Part" DEF="Root" containerField="skeleton"/>
+      <ProtoInstance USE="Root" containerField="joints"/>
+      <ProtoInstance name="Part" DEF="Misplaced" containerField="skin"/>
+    </HAnimHumanoid>
+    <TransformSensor><ProtoInstance USE="Root" containerField="targetObject"/></TransformSensor>
+    <LinePickSensor><ProtoInstance USE="Root" containerField="pickTarget"/></LinePickSensor>
+    <GeoMetadata><ProtoInstance USE="Root" containerField="data"/></GeoMetadata>
+    <GeoLOD><HAnimJoint name="humanoid_root" containerField="rootNode"/></GeoLOD>
+  </Scene></X3D>)");
+  REQUIRE(doc.scene.resolve("Root"));
+  REQUIRE(doc.scene.resolve("Misplaced"));
+  CHECK(doc.scene.resolve("Misplaced")->nodeTypeName() == "HAnimJoint");
+  const auto syntax = only(doc, Category::Syntax);
+  REQUIRE(syntax.size() == 2);
+  for (const auto &issue : syntax)
+    CHECK(issue.message == "HAnimJoint must be a child of HAnimJoint or in HAnimHumanoid.skeleton");
+}
+
 TEST_CASE("validate checks X3D 4.0 HAnim joint placement and hint lengths") {
   const auto valid = parse(
       R"(<X3D version='4.0'><Scene><HAnimHumanoid><HAnimJoint DEF='Root' containerField='skeleton')"
