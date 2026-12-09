@@ -896,9 +896,11 @@
 - id: full-external-prototype-source-compatibility
   source: F.6/table-F.4/10
   surface: document
-  status: gap
-  summary: An EXTERNPROTO may reference an X3D source compatible with the current profile and component declarations.
-  remaining: Verify valid references at the applicable profile boundary and audit tests for incompatible source declarations.
+  status: verified
+  summary: "The loader accepts an EXTERNPROTO source within the declaring document's effective profile and component levels. Incompatible candidates produce a diagnostic and yield to the next compatible candidate."
+  evidence:
+    - "native:asset proto resolver: nested EXTERNPROTO checks its own document capabilities"
+    - "native:local EXTERNPROTO skips a higher-profile library and selects the named fallback"
 
 - id: full-prototype-nesting-capacity
   source: F.6/table-F.4/11
@@ -6168,6 +6170,11 @@
   status: external
   summary: "Each supported script language follows its ISO/IEC 19777 binding."
   remaining: "Audit the ECMAScript and Java bindings against their language standards."
+  sdk:
+    disposition: external
+    owner: Maintainers of each supported script-language binding
+    configuration: Each claimed X3D script-language binding
+    acceptance: Verify its URL protocol against the corresponding ISO/IEC 19777 part.
 
 - id: networking-browser-options
   source: 9.2.4/prose/2
@@ -6175,6 +6182,11 @@
   status: informative
   summary: "Table 9.2 recommends optional options for antialiasing, dashboard, Inline viewpoints, motion blur, primitive quality, moving quality, shading, splash screen and texture quality."
   remaining: "Record defaults and host behavior if a host chooses to expose these options."
+  sdk:
+    disposition: optional
+    owner: Application host
+    configuration: Browsers that expose the startup options in Table 9.2
+    acceptance: Check the accepted values, defaults and observable effects of each exposed option.
 
 - id: networking-external-proto-base
   source: 9.2.2/prose/2
@@ -6182,7 +6194,9 @@
   status: partial
   summary: "External prototype content retains the fetched source base."
   evidence: ["native:resolver base: Inline and PROTO origins reach texture and asset callbacks"]
-  remaining: "Cover every encoding and both eager and deferred host fetches."
+  remaining: "Verify the source base passed by the SDK to resolver callbacks across the supported encodings and deferred attachment."
+  sdk:
+    disposition: sdk
 
 - id: networking-proto-base
   source: 9.2.2/prose/3
@@ -13783,9 +13797,14 @@
 - id: full-prose-externproto
   source: F.6/table-F.4/10
   surface: host
-  status: gap
-  summary: "EXTERNPROTO file rule: n/a Browser requirement: URL references to X3D files conforming to the current profile/component configuration."
-  remaining: "Verify URL loading enforces the current profile and component configuration."
+  status: verified
+  summary: "The shared loader selects an EXTERNPROTO source that fits the declaring document's effective PROFILE and COMPONENT levels, using both local files and host-supplied resources."
+  evidence:
+    - "native:asset proto resolver: nested EXTERNPROTO checks its own document capabilities"
+    - "native:local EXTERNPROTO skips a higher-profile library and selects the named fallback"
+    - "native:C API: incompatible EXTERNPROTO produces a profile error and loads the fallback"
+  sdk:
+    disposition: sdk
 
 - id: full-prose-proto-definition-nesting-depth
   source: F.6/table-F.4/11
