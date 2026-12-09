@@ -466,3 +466,43 @@ TEST_CASE("live HAnimJoint child constraints follow the Inline source edition") 
   REQUIRE(ctx.writeField(root.get(), "children", MFNode{site}) == FieldWriteResult::Ok);
   CHECK(root->getChildren() == MFNode{site});
 }
+
+TEST_CASE("X3D 4.0 live HAnim edits distinguish placement from joint references") {
+  auto doc = x3d::codec::parseDocument(R"(<X3D profile="Full" version="4.0"><Scene>
+    <HAnimHumanoid DEF="Human"/>
+    <Group DEF="Outside"/>
+    <GeoLOD DEF="Tiles"/>
+    <TransformSensor DEF="Target"/>
+    <Script DEF="Source"><field name="parts" type="MFNode" accessType="inputOutput"/></Script>
+    <ROUTE fromNode="Source" fromField="parts_changed" toNode="Outside" toField="addChildren"/>
+  </Scene></X3D>)");
+  const auto human = std::dynamic_pointer_cast<HAnimHumanoid>(doc.scene.resolve("Human"));
+  const auto outside = std::dynamic_pointer_cast<X3DGroupingNode>(doc.scene.resolve("Outside"));
+  const auto tiles = doc.scene.resolve("Tiles");
+  const auto target = doc.scene.resolve("Target");
+  const auto source = doc.scene.resolve("Source");
+  REQUIRE(human);
+  REQUIRE(outside);
+  REQUIRE(tiles);
+  REQUIRE(target);
+  REQUIRE(source);
+
+  const auto root = std::make_shared<HAnimJoint>();
+  X3DExecutionContext ctx;
+  ctx.buildSceneGraph(doc.scene);
+  REQUIRE(ctx.buildFrom(doc.scene).routesAdded == 1);
+  CHECK_FALSE(ctx.addRootNode(doc.scene, root));
+  CHECK(ctx.writeField(tiles.get(), "rootNode", MFNode{root}) == FieldWriteResult::Filtered);
+  CHECK(ctx.postEvent(outside.get(), "addChildren", MFNode{root}) == FieldWriteResult::Filtered);
+  REQUIRE(ctx.postEvent(source.get(), "set_parts", MFNode{root}) == FieldWriteResult::Ok);
+  ctx.tick(1);
+  CHECK(outside->getChildren().empty());
+
+  REQUIRE(ctx.writeField(human.get(), "skeleton", MFNode{root}) == FieldWriteResult::Ok);
+  REQUIRE(ctx.writeField(human.get(), "joints", MFNode{root}) == FieldWriteResult::Ok);
+  REQUIRE(ctx.writeField(target.get(), "targetObject", SFNode{root}) == FieldWriteResult::Ok);
+  CHECK(human->getSkeleton() == MFNode{root});
+  CHECK(human->getJoints() == MFNode{root});
+  CHECK(ctx.writeField(human.get(), "skin", MFNode{root}) == FieldWriteResult::Filtered);
+  CHECK(human->getSkin().empty());
+}
