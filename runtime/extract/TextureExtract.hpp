@@ -244,19 +244,33 @@ planTextureCoordinateBake(const MeshData &mesh, MaterialDesc &material,
   for (std::size_t i = 0; i < baseCount; ++i) {
     const auto slot = transforms.size() == 1 ? 0u : std::min(i, transforms.size());
     bindings.emplace_back(std::min(i, count - 1), slot);
-    channels.try_emplace(bindings.back(), i);
   }
+  for (auto *side = &material; side; side = side->backMaterial.get())
+    for (const auto &texture : side->textures)
+      if (texture.appearanceTexture && texture.channel >= 0 &&
+          texture.source == TextureRef::Source::Tex3D)
+        bindings[texture.channel].second = transforms.size();
+  for (std::size_t i = 0; i < bindings.size(); ++i)
+    channels.try_emplace(bindings[i], i);
 
   for (auto *side = &material; side; side = side->backMaterial.get()) {
     for (auto &texture : side->textures) {
       if (texture.hasTexCoordGen || texture.appearanceTexture ||
-          texture.source == TextureRef::Source::Tex3D ||
           texture.source == TextureRef::Source::Cube)
         continue;
       const auto source = std::min(static_cast<std::size_t>(std::max(0, texture.channel)),
                                    count - 1);
-      const auto slot = textureTransformIndex(transforms, false, texture.channel,
-                                              texture.texCoordMapping);
+      const bool volume = texture.source == TextureRef::Source::Tex3D;
+      if (volume) {
+        const auto &str = mesh.texcoordSets3.empty()
+            ? mesh.texcoords3
+            : mesh.texcoordSets3[std::min(source, mesh.texcoordSets3.size() - 1)];
+        if (!str.empty()) continue;
+      }
+      // A volume's fallback uses the base (s,t,0); its 3D matrix belongs to
+      // the texture and must be applied once, after selecting coordinates.
+      const auto slot = volume ? transforms.size()
+          : textureTransformIndex(transforms, false, texture.channel, texture.texCoordMapping);
       const Binding binding{source, slot};
       auto [match, inserted] = channels.try_emplace(binding, bindings.size());
       if (inserted) bindings.push_back(binding);
@@ -655,7 +669,8 @@ inline void enrichTextureRefs(
       refs[i].texCoordGen = gen;
       const auto index = textureTransformIndex(transforms, refs[i].appearanceTexture,
                                                 refs[i].channel, refs[i].texCoordMapping);
-      refs[i].generatedTransform = index < transforms.size() && transforms[index]
+      refs[i].generatedTransform = refs[i].source != TextureRef::Source::Tex3D &&
+                                            index < transforms.size() && transforms[index]
           ? textureTransformParamsOfNode(*transforms[index]) : TextureTransform2DParams{};
     }
   }

@@ -8300,8 +8300,11 @@
   source: 33.2.4/prose/7
   surface: runtime
   status: verified
-  summary: "A volume texture controls default three-dimensional mapping only as Appearance.texture or in its first MultiTexture stage."
-  evidence: ["native:texture extract: texture3DBoxDefault and the 2D fallback"]
+  summary: "A volume texture controls default three-dimensional mapping only as Appearance.texture or in its first MultiTexture stage. Material slots and later stages can use the selected 2D coordinate stream with R equal to zero and their own transform. The C feed exposes the placement's default mode and the volume's selected fallback stream."
+  evidence:
+    - "native:texture extract: texture3DBoxDefault and the 2D fallback"
+    - "native:C feed: volume defaults and selected 2D fallback coordinates"
+    - "native:x3d_cpuraster_texture_3d_test"
 
 - id: tex3d-prose-texel-component-mapping
   source: 33.2.5/prose/1

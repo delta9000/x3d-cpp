@@ -485,9 +485,10 @@ authoredTextureCoordinate3(const TextureCoordinates &source, const FragmentInput
 
 inline glsl::vec3 volumeTextureCoordinate(const TextureCoordinates &source,
                                            const FragmentInput &f) {
-  if (f.texcoordSets3.empty()) return f.texcoord3;
   if (const auto authored = authoredTextureCoordinate3(source, f))
     return *authored;
+  if (f.texcoord3BoxDefault && f.texcoordSets3.empty())
+    return f.texcoord3;
   const auto uv = textureCoordinates(source, f).uv;
   return {uv.x, uv.y, 0.0f};
 }

@@ -46,6 +46,7 @@ X3D_C_3 {
     x3d_material_texture;
     x3d_material_texture_stage;
     x3d_material_view;
+    x3d_material_volume_box_default;
     x3d_mesh_free;
     x3d_mesh_glyph_atlas;
     x3d_mesh_texcoord_set;

@@ -781,6 +781,61 @@ TEST_CASE("C feed: material mapping selects indexed 3D texture coordinates") {
   x3d_mesh_free(mesh);
 }
 
+TEST_CASE("C feed: volume defaults and selected 2D fallback coordinates") {
+  const std::string pixel = "<PixelTexture image='1 1 3 0xffffff'/>";
+  const std::string volume = "<PixelTexture3D image='3 1 1 2 0xff0000 0x00ff00'/>";
+  const auto boxDefault = [](const std::string &appearance) {
+    Session s(("<X3D profile='Full' version='4.0'><Scene><Shape><Appearance>" +
+        appearance + "</Appearance><Box/></Shape></Scene></X3D>").c_str());
+    REQUIRE(s.items.size() == 1);
+    x3d_material *material = nullptr;
+    REQUIRE(x3d_session_item_material(s.session, s.items.front(), &material) == X3D_OK);
+    uint8_t flag = 2;
+    REQUIRE(x3d_material_volume_box_default(material, &flag) == X3D_OK);
+    x3d_material_free(material);
+    return flag;
+  };
+  CHECK(boxDefault(volume) == 1);
+  CHECK(boxDefault("<MultiTexture>" + volume + pixel + "</MultiTexture>") == 1);
+  CHECK(boxDefault("<MultiTexture>" + pixel + volume + "</MultiTexture>") == 0);
+  CHECK(boxDefault("<UnlitMaterial>" + volume + "</UnlitMaterial>") == 0);
+
+  Session s(R"(<X3D profile='Full' version='4.0'><Scene>
+    <Shape><Appearance>
+      <PhysicalMaterial baseTextureMapping='later' emissiveTextureMapping='later'>
+        <PixelTexture containerField='baseTexture' image='1 1 3 0xffffff'/>
+        <PixelTexture3D containerField='emissiveTexture' image='3 1 1 2 0xff0000 0x00ff00'/>
+      </PhysicalMaterial>
+      <TextureTransform translation='0.5 0'/>
+    </Appearance><IndexedFaceSet coordIndex='0 1 2 -1'>
+      <Coordinate point='0 0 0  1 0 0  0 1 0'/>
+      <MultiTextureCoordinate>
+        <TextureCoordinate mapping='first' point='0.25 0  0.25 0  0.25 0'/>
+        <TextureCoordinate mapping='later' point='0.75 0  0.75 0  0.75 0'/>
+      </MultiTextureCoordinate>
+    </IndexedFaceSet></Shape>
+  </Scene></X3D>)");
+  REQUIRE(s.items.size() == 1);
+  x3d_material *material = nullptr;
+  x3d_mesh *mesh = nullptr;
+  REQUIRE(x3d_session_item_material(s.session, s.items.front(), &material) == X3D_OK);
+  REQUIRE(x3d_session_item_mesh(s.session, s.items.front(), &mesh) == X3D_OK);
+  x3d_material_data m{};
+  REQUIRE(x3d_material_view(material, &m) == X3D_OK);
+  REQUIRE(m.texture_count == 2);
+  for (size_t i = 0; i < m.texture_count; ++i) {
+    x3d_texture_data t{};
+    REQUIRE(x3d_material_texture(material, i, &t) == X3D_OK);
+    const float *coords = nullptr;
+    CHECK(x3d_mesh_texcoord_set3(mesh, t.texcoord_set, &coords) == X3D_ERR_NOT_FOUND);
+    REQUIRE(x3d_mesh_texcoord_set(mesh, t.texcoord_set, &coords) == X3D_OK);
+    CAPTURE(t.source);
+    CHECK(coords[0] == (t.source == X3D_TEXTURE_3D ? 0.75f : 1.25f));
+  }
+  x3d_mesh_free(mesh);
+  x3d_material_free(material);
+}
+
 TEST_CASE("C feed: MultiTexture stages in a material, multi_mode and texcoord_set") {
   Session s(R"(<X3D profile='Full' version='4.0'><Scene>
     <Shape><Appearance>
