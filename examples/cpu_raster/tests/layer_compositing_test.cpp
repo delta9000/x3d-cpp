@@ -522,3 +522,27 @@ TEST_CASE("a LayoutLayer's content is drawn only inside its rectangle (36.4.3)")
     CHECK(frame.colorAt(x, y).x < 0.5f);
   }
 }
+
+TEST_CASE("CPU renderer keeps a Layout rectangle at fixed viewport pixels across projections") {
+  const std::string scene = R"(<X3D profile='Full' version='4.0'><Scene>
+    <LayerSet order='1'><LayoutLayer>
+      <Viewport containerField='viewport' clipBoundary='0.25 0.75 0.25 0.75'/>
+      <Layout align='"LEFT" "TOP"' sizeUnits='"PIXEL"' size='12 8' scaleMode='"PIXEL"'/>
+      <Background skyColor='0 0 1'/>
+      <Shape><Appearance><UnlitMaterial emissiveColor='1 0 0'/></Appearance>
+        <Rectangle2D size='12 8'/>
+      </Shape>
+    </LayoutLayer></LayerSet>
+  </Scene></X3D>)";
+  for (const auto *view : {"", "<OrthoViewpoint position='4 3 12' orientation='0 0 1 0.6' fieldOfView='1 2 5 8'/>",
+                          "<Viewpoint position='0 0 -5' orientation='0 1 0 1' fieldOfView='0.48'/>"}) {
+    CAPTURE(view);
+    auto authored = scene;
+    replace(authored, "<Background", std::string(view) + "<Background");
+    const auto frame = render(authored, 80, 64);
+    checkPixel(frame, 20, 40, {1, 0, 0});
+    checkPixel(frame, 31, 47, {1, 0, 0});
+    checkPixel(frame, 32, 43, {0, 0, 1});
+    checkPixel(frame, 24, 39, {0, 0, 1});
+  }
+}

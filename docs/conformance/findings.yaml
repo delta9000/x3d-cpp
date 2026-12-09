@@ -6193,6 +6193,23 @@
     runtime/extract/tests/layout_test.cpp, examples/cpu_raster/tests/layer_compositing_test.cpp,
     adapters/c_api/tests/c_api_feed_doctest.cpp, pixel model rule layer-clip.
 
+- id: LAYOUT-VIEWPORT-FRAME
+  nodes: [Layout, LayoutGroup, LayoutLayer]
+  component: Layout
+  clause: "36.2.1"
+  severity: major
+  status: fixed
+  summary: "Layout rectangles drifted with viewer motion and could move behind the camera after a Viewpoint bind."
+  note: >-
+    The shared frame walker starts an outer rectangle on the viewport projection's
+    center and axes. Nested LayoutGroups place rectangles inside the inherited
+    layout. The reference eye depth matches the default LayoutLayer camera
+    distance, with an interior depth when the configured clip range excludes it.
+    The extractor and picker use this frame while the layer continues to publish
+    its bound Viewpoint. Tests cover live deltas, picking and CPU raster pixels
+    under translated and rotated cameras, asymmetric orthographic extents,
+    perspective projection and surface resizing.
+
 - id: LAYOUT-MODEL-READINGS
   nodes: [Layout, LayoutGroup, LayoutLayer]
   component: Layout
@@ -6203,10 +6220,17 @@
   fields: [Layout.sizeUnits, Layout.offsetUnits]
   summary: "Readings the LayoutRectangles pixel model states where clause 36 leaves nested WORLD units or LayoutGroup clipping open."
   note: >-
-    WORLD units on a LayoutGroup's Layout take the units the nearest enclosing Layout gives that
-    field, falling back to FRACTION when every enclosing Layout says WORLD (ADR-0081). A
-    LayoutGroup's content is not clipped to its layout rectangle, only by its viewport. Pixel model
-    readings world-nested and group-unclipped (tests/spec_models/layout.py).
+    For a nested Layout, §36.4.1 describes WORLD as the parent's current world
+    units. The SDK takes the nearest enclosing Layout's explicit unit for the same
+    field and axis, then falls back to FRACTION. The published text leaves the
+    relation to content scale implicit. X_ITE's size and offset resolvers make
+    the same per-field, per-axis choice independently of scaleMode
+    ([Layout.js](https://github.com/create3000/x_ite/blob/main/src/x_ite/Components/Layout/Layout.js#L214-L250),
+    source blob e4fdb8bc2eaebc207cfa62ee5ad80a0e095c95a3). The world-nested pixel
+    model distinguishes this reading from using the parent's content scale.
+    A LayoutGroup's content is clipped by its viewport. The group-unclipped
+    pixel model covers content extending past the layout rectangle. Both readings
+    are in tests/spec_models/layout.py.
 
 - id: PHYSICS-STEPS-CLOCK-ORIGIN
   nodes: [RigidBodyCollection, RigidBody]
