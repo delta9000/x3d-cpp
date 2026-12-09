@@ -87,7 +87,12 @@ public:
     pending_.push_back({FieldAddress{node, "set_bind"}, SFBool{true}, Origin::ViewpointUrl});
   }
 
-  bool deliveringViewpointUrlBind() const { return viewpointUrlBind_; }
+  void postViewpointSelection(X3DNode *node) {
+    pending_.push_back({FieldAddress{node, "set_bind"}, SFBool{true}, Origin::ViewpointSelection});
+  }
+
+  bool deliveringViewpointUrlBind() const { return deliveryOrigin_ == Origin::ViewpointUrl; }
+  bool deliveringViewpointSelection() const { return deliveryOrigin_ == Origin::ViewpointSelection; }
 
   struct RetainedInput {
     FieldAddress target;
@@ -286,12 +291,12 @@ public:
         enumField->setEnumString(*norm.node, *tokens);
         if (observer_) observer_(norm, {}, d.value);
       } else {
-        struct UrlBindGuard {
-          bool &slot;
-          bool previous;
-          ~UrlBindGuard() { slot = previous; }
-        } guard{viewpointUrlBind_, viewpointUrlBind_};
-        viewpointUrlBind_ = d.origin == Origin::ViewpointUrl;
+        struct OriginGuard {
+          Origin &slot;
+          Origin previous;
+          ~OriginGuard() { slot = previous; }
+        } guard{deliveryOrigin_, deliveryOrigin_};
+        deliveryOrigin_ = d.origin;
         deliver(norm, d.value);
       }
       if (firstProduction) {
@@ -359,7 +364,7 @@ public:
   }
 
 private:
-  enum class Origin { Seed, Output, Route, Staged, ViewpointUrl };
+  enum class Origin { Seed, Output, Route, Staged, ViewpointUrl, ViewpointSelection };
 
   struct Delivery {
     FieldAddress target;
@@ -540,7 +545,7 @@ private:
   const EventGraph &graph_;
   std::shared_ptr<DynamicFieldStore> authorFields_;
   std::deque<Delivery> pending_;
-  bool viewpointUrlBind_ = false;
+  Origin deliveryOrigin_ = Origin::Seed;
   std::unordered_set<const X3DNode *> removed_;
   std::unordered_set<const X3DNode *> frozen_; // §10.4.2 StaticGroup descendants
   // Routed nodes outside the scene, by owner (X3DExecutionContext::addRoute):

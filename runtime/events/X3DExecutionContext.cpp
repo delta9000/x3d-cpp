@@ -160,6 +160,11 @@ void X3DExecutionContext::buildSceneGraph(Scene &scene, std::string_view worldUr
   layersValid_ = false;
   bindings_.setLayerResolver([this](const X3DNode *n) { return layerOf(n); },
                              [this] { return activeLayer(); });
+  bindings_.setViewpointSelectionResolver(
+      [this] { return cascade_.deliveringViewpointSelection(); },
+      [this](X3DNode *node) {
+        if (!viewpointRetainsOffsets(node)) setViewpointOffset(node, ViewpointOffset{});
+      });
   const auto name = viewpointFragment(worldUrl);
   const auto initialViewpoint = name.empty() ? nullptr : scene.resolve(name);
   bindings_.enrollScene(scene,
@@ -337,6 +342,13 @@ auto X3DExecutionContext::protoInterfaceField(const X3DNode *node, const std::st
     if (child)
       if (auto hit = lookIn(*child)) return hit;
   return std::nullopt;
+}
+
+bool X3DExecutionContext::postViewpointSelection(X3DNode *node) {
+  if (!dynamic_cast<const x3d::nodes::X3DViewpointNode *>(node) ||
+      removedNode(node) || isStaticDescendant(node)) return false;
+  cascade_.postViewpointSelection(node);
+  return true;
 }
 
 bool X3DExecutionContext::bindViewpointFragment(const X3DNode *source,
@@ -663,7 +675,7 @@ const layering::LayerIndex & X3DExecutionContext::layerIndex() const {
     std::vector<const X3DNode *> roots;
     for (const auto &weak : sceneRoots_)
       if (auto root = weak.lock()) roots.push_back(root.get());
-    layers_.build(roots);
+    layers_.build(roots, orderedProtoPeers());
     layersTopology_ = sceneTopologyRevision_;
     layersValid_ = true;
   }
@@ -1003,17 +1015,21 @@ struct GroupPlacement {
 using GroupChains = std::unordered_map<const X3DNode *, GroupPlacement>;
 
 GroupChains groupChains(X3DExecutionContext &ctx, const X3DNode *layer,
-                        const X3DNode *viewpoint = nullptr) {
+                        const std::vector<std::weak_ptr<X3DNode>> &roots,
+                        const ProtoPeersByPrimary &peers, const X3DNode *viewpoint = nullptr) {
   GroupChains out;
+  std::unordered_set<const X3DNode *> activePeerPlacements;
   std::vector<ViewpointGroupDesc> groups;
   extract::PathKey path;
   WalkBudget budget(kMaxGraphWalkVisits);
   const auto eye = ctx.cameraWorldPosition(layer);
-  const auto walk = [&](auto &self, const X3DNode *node, Mat4 world,
-                        GroupEligibility eligibility, bool inLayout) -> void {
-    if (!node || !budget.spend() || path.size() >= kMaxNestingDepth ||
-        std::find(path.begin(), path.end(), node) != path.end())
+  const auto walk = [&](auto &self, const X3DNode *node, const Mat4 &parentWorld,
+                        GroupEligibility parentEligibility, bool parentInLayout) -> void {
+    if (!node || !budget.spend() || path.size() + activePeerPlacements.size() >= kMaxNestingDepth ||
+        std::find(path.begin(), path.end(), node) != path.end() ||
+        activePeerPlacements.contains(node))
       return;
+    auto eligibility = parentEligibility;
     if (dynamic_cast<const x3d::nodes::X3DViewpointNode *>(node) &&
         (!viewpoint || viewpoint == node)) {
       const auto found = out.find(node);
@@ -1026,7 +1042,8 @@ GroupChains groupChains(X3DExecutionContext &ctx, const X3DNode *layer,
     }
 
     path.push_back(node);
-    inLayout = inLayout || layout::isLayoutFrame(node);
+    const bool inLayout = parentInLayout || layout::isLayoutFrame(node);
+    Mat4 world = parentWorld;
     if (inLayout) world = ctx.layoutPathFrame(path, node);
     else if (TransformSystem::isTransform(node))
       world = world * TransformSystem::localMatrix(node, ctx.geoProjection());
@@ -1045,6 +1062,14 @@ GroupChains groupChains(X3DExecutionContext &ctx, const X3DNode *layer,
     });
     if (isGroup) groups.pop_back();
     path.pop_back();
+
+    const auto placement = peers.find(node);
+    if (placement != peers.end()) {
+      activePeerPlacements.insert(node);
+      for (const auto *peer : placement->second)
+        self(self, peer, parentWorld, parentEligibility, parentInLayout);
+      activePeerPlacements.erase(node);
+    }
   };
 
   // Each layer has its own viewpoint list and its own viewer. Begin at the
@@ -1053,8 +1078,13 @@ GroupChains groupChains(X3DExecutionContext &ctx, const X3DNode *layer,
     if (const auto *set = ctx.layerIndex().layerSet()) path.push_back(set);
     walk(walk, layer, Mat4::identity(), GroupEligibility::Listed, false);
   } else {
-    for (const X3DNode *root : ctx.sceneRoots())
-      if (!layering::isLayerSet(root)) walk(walk, root, Mat4::identity(), GroupEligibility::Listed, false);
+    std::unordered_set<const X3DNode *> placed;
+    for (const auto &[primary, secondaries] : peers)
+      placed.insert(secondaries.begin(), secondaries.end());
+    for (const auto &slot : roots)
+      if (const auto root = slot.lock(); root && !layering::isLayerSet(root.get()) &&
+          !placed.contains(root.get()))
+        walk(walk, root.get(), Mat4::identity(), GroupEligibility::Listed, false);
   }
   return out;
 }
@@ -1063,16 +1093,25 @@ GroupChains groupChains(X3DExecutionContext &ctx, const X3DNode *layer,
 
 std::vector<ViewpointGroupDesc> X3DExecutionContext::viewpointGroupsOf(const X3DNode *vp) {
   if (!vp) return {};
-  auto chains = groupChains(*this, layerOf(vp), vp);
+  auto chains = groupChains(*this, layerOf(vp), sceneRoots_, orderedProtoPeers(), vp);
   const auto it = chains.find(vp);
   return it == chains.end() ? std::vector<ViewpointGroupDesc>{} : std::move(it->second.groups);
+}
+
+bool X3DExecutionContext::viewpointRetainsOffsets(const X3DNode *vp) {
+  if (!vp) return false;
+  if (geombounds::getField<bool>(*vp, "retainUserOffsets", false)) return true;
+  const auto groups = viewpointGroupsOf(vp);
+  return std::any_of(groups.begin(), groups.end(), [](const ViewpointGroupDesc &group) {
+    return group.retainUserOffsets;
+  });
 }
 
 std::vector<ViewpointDesc> X3DExecutionContext::viewpoints(const X3DNode *layer) {
   std::vector<ViewpointDesc> out;
   const X3DNode *nav = boundNavigationInfo(layer);
   const X3DNode *bound = boundViewpoint(layer);
-  auto chains = groupChains(*this, layer);
+  auto chains = groupChains(*this, layer, sceneRoots_, orderedProtoPeers());
   auto viewpoints = bindings_.enrolled("Viewpoint", layer);
   // The bind stack tracks enrollment. The optional list tracks scene order
   // (§23.2.5), including when an earlier Inline finishes loading later.
@@ -1084,6 +1123,8 @@ std::vector<ViewpointDesc> X3DExecutionContext::viewpoints(const X3DNode *layer)
     return orderOf(a) < orderOf(b);
   });
   for (X3DNode *vp : viewpoints) {
+    const auto placement = chains.find(vp);
+    if (sceneGraphBuilt_ && placement == chains.end()) continue;
     ViewpointDesc d;
     d.id = idOf(vp);
     d.node = vp;
@@ -1092,10 +1133,10 @@ std::vector<ViewpointDesc> X3DExecutionContext::viewpoints(const X3DNode *layer)
     d.camera.viewMatrix = d.worldPose.inverse();
     applyViewpointProjection(d.camera, vp, nav);
     d.bound = vp == bound;
-    if (const auto it = chains.find(vp); it != chains.end()) {
-      d.groups = std::move(it->second.groups);
-      d.usable = it->second.eligibility != GroupEligibility::Outside;
-      d.listed = it->second.eligibility == GroupEligibility::Listed;
+    if (placement != chains.end()) {
+      d.groups = std::move(placement->second.groups);
+      d.usable = placement->second.eligibility != GroupEligibility::Outside;
+      d.listed = placement->second.eligibility == GroupEligibility::Listed;
     }
     out.push_back(std::move(d));
   }
@@ -1328,20 +1369,27 @@ void X3DExecutionContext::attachNode(X3DNode *node) {
 
 void X3DExecutionContext::indexStaticInstancePeers(const Scene &scene) {
   staticInstancePeers_.clear();
-  std::unordered_map<const X3DNode *, const X3DNode *> inlinePlacements;
-  for (const auto &[group, original] : scene.expandedInlines) {
-    inlinePlacements.emplace(original.get(), group);
+  protoPeerPlacements_.clear();
+  for (const auto &[group, original] : scene.expandedInlines)
     staticInstancePeers_.emplace(group, original.get());
+  for (const auto &[primary, peers] : protoPeersInSceneOrder(scene)) {
+    const auto primaryRef = sceneNodeRef(primary);
+    for (const auto *peer : peers) {
+      if (primary) staticInstancePeers_.emplace(primary, peer);
+      if (const auto peerRef = sceneNodeRef(peer))
+        protoPeerPlacements_.push_back({primaryRef, peerRef});
+    }
   }
-  const auto placed = [&](const X3DNode *node) {
-    const auto replacement = inlinePlacements.find(node);
-    return replacement == inlinePlacements.end() ? node : replacement->second;
-  };
-  for (const auto &entry : scene.protoPeerPlacements) {
-    const auto primary = entry.primary.lock();
-    const auto peer = entry.peer.lock();
-    if (primary && peer) staticInstancePeers_.emplace(placed(primary.get()), placed(peer.get()));
+}
+
+ProtoPeersByPrimary X3DExecutionContext::orderedProtoPeers() const {
+  ProtoPeersByPrimary out;
+  for (const auto &placement : protoPeerPlacements_) {
+    const auto primary = placement.primary.lock();
+    const auto peer = placement.peer.lock();
+    if (peer) out[primary.get()].push_back(peer.get());
   }
+  return out;
 }
 
 void X3DExecutionContext::freezeStaticChildren(const X3DNode *node,

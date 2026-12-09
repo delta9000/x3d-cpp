@@ -217,7 +217,9 @@ TEST_CASE("Session viewpoint list keeps delayed Inline and PROTO entries in scen
   };
   auto s = sdk::RuntimeSession::create(sdk::parseDocument(R"(
 <X3D profile='Full' version='4.0'><Scene>
-  <ProtoDeclare name='Camera'><ProtoBody><Viewpoint description='proto'/></ProtoBody></ProtoDeclare>
+  <ProtoDeclare name='Camera'><ProtoBody>
+    <Viewpoint description='proto'/><Viewpoint description='peer'/>
+  </ProtoBody></ProtoDeclare>
   <Viewpoint description='start'/>
   <Inline DEF='Earlier' load='false' url='"earlier.x3d"'/>
   <ProtoInstance name='Camera'/>
@@ -236,17 +238,58 @@ TEST_CASE("Session viewpoint list keeps delayed Inline and PROTO entries in scen
   };
   s->tick(0);
   const auto *firstBound = ctx.boundViewpoint();
-  CHECK(descriptions() == std::vector<std::string>{"start", "proto", "end"});
+  CHECK(descriptions() == std::vector<std::string>{"start", "proto", "peer", "end"});
   ctx.postEvent(later.get(), "load", SFBool{true});
   s->tick(1);
-  CHECK(descriptions() == std::vector<std::string>{"start", "proto", "later.x3d", "end"});
+  CHECK(descriptions() == std::vector<std::string>{"start", "proto", "peer", "later.x3d", "end"});
   ctx.postEvent(earlier.get(), "load", SFBool{true});
   s->tick(2);
-  CHECK(descriptions() == std::vector<std::string>{"start", "earlier.x3d", "proto", "later.x3d", "end"});
+  CHECK(descriptions() == std::vector<std::string>{"start", "earlier.x3d", "proto", "peer", "later.x3d", "end"});
   ctx.postEvent(later.get(), "load", SFBool{false});
   s->tick(3);
-  CHECK(descriptions() == std::vector<std::string>{"start", "earlier.x3d", "proto", "end"});
+  CHECK(descriptions() == std::vector<std::string>{"start", "earlier.x3d", "proto", "peer", "end"});
   CHECK(ctx.boundViewpoint() == firstBound);
+}
+
+TEST_CASE("Session viewpoint list keeps secondary PROTO entries in their layer and group") {
+  auto session = sdk::RuntimeSession::create(sdk::parseDocument(R"(
+<X3D profile='Full' version='4.0'><Scene>
+  <ProtoDeclare name='Cameras'><ProtoBody>
+    <Viewpoint description='primary'/><Viewpoint description='peer'/>
+  </ProtoBody></ProtoDeclare>
+  <Viewpoint description='base'/>
+  <LayerSet activeLayer='1' order='0 1'><Layer DEF='Overlay'>
+    <Viewpoint description='start'/>
+    <ViewpointGroup DEF='Group' displayed='false' description='hidden'>
+      <ProtoInstance DEF='Placed' name='Cameras'/>
+    </ViewpointGroup>
+    <Viewpoint description='end'/>
+  </Layer></LayerSet>
+</Scene></X3D>)"));
+  auto &ctx = session->context();
+  const auto layer = session->scene().resolve("Overlay");
+  const auto group = session->scene().resolve("Group");
+  REQUIRE(layer);
+  REQUIRE(group);
+  session->tick(0);
+  const auto base = ctx.viewpoints(nullptr);
+  REQUIRE(base.size() == 1);
+  CHECK(base.front().description == "base");
+  const auto overlay = ctx.viewpoints(layer.get());
+  REQUIRE(overlay.size() == 4);
+  CHECK(overlay[0].description == "start");
+  CHECK(overlay[1].description == "primary");
+  CHECK(overlay[2].description == "peer");
+  CHECK(overlay[3].description == "end");
+  REQUIRE(overlay[2].groups.size() == 1);
+  CHECK(overlay[2].groups.front().node == group.get());
+  CHECK(overlay[2].usable);
+  CHECK_FALSE(overlay[2].listed);
+
+  ctx.postEvent(layer.get(), "removeChildren", x3d::core::MFNode{group});
+  session->tick(1);
+  CHECK(ctx.viewpoints(layer.get()).size() == 2);
+  CHECK(ctx.viewpoints(nullptr).size() == 1);
 }
 
 TEST_CASE("Session viewpoint bind: routed Inline unload interrupts an in-flight transition") {

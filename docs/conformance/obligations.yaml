@@ -15966,12 +15966,14 @@
 - id: navigation-prose-viewpoint-list
   source: 23.2.5/prose/2
   surface: host
-  status: partial
-  summary: "The optional list follows extended scene graph order even for delayed Inline and prototype placements. Selection unbinds the current viewpoint and honors retained user offsets."
+  status: verified
+  summary: "The SDK's optional list follows extended scene graph order, including delayed Inline loads and secondary PROTO roots in their layer and group. Menu selection unbinds the current viewpoint and honors retained user offsets."
   evidence:
     - "native:camera feed: viewpoints() lists every viewpoint of the layer with its pose"
     - "native:Session viewpoint list keeps delayed Inline and PROTO entries in scene order"
-  remaining: "Restore the authored pose on menu reselection of the bound Viewpoint when retainUserOffsets is FALSE. Verify menu selection unbinds the previous Viewpoint and that ordering includes secondary PROTO body roots."
+    - "native:Session viewpoint list keeps secondary PROTO entries in their layer and group"
+    - "native:C API lists secondary PROTO Viewpoints where their instance appears"
+    - "native:C API viewpoint list selection replaces a binding and reselection honors retained offsets"
   sdk:
     disposition: sdk
 

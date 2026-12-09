@@ -36,9 +36,11 @@ public:
 
   void onPostCascade(X3DExecutionContext &ctx) {
     X3DNode *cur = ctx.boundViewpoint();
-    if (cur != lastVp_) {
+    const BindTransition kind = ctx.lastViewpointBindTransition();
+    if (cur && cur == lastVp_ && kind == BindTransition::Reselect && ctx.viewpointRetainsOffsets(cur)) {
+      ctx.setLastViewpointBindTransition(BindTransition::None);
+    } else if (cur != lastVp_ || kind == BindTransition::Reselect) {
       anim_.active = false; // a new bind supersedes any in-flight transition
-      const BindTransition kind = ctx.lastViewpointBindTransition();
       onBind(ctx, cur, kind);
       lastVp_ = cur;
       ctx.setLastViewpointBindTransition(BindTransition::None); // consume
@@ -105,7 +107,7 @@ private:
   void onBind(X3DExecutionContext &ctx, X3DNode *vp, BindTransition kind) {
     if (!vp) return;
     const bool urlJump = kind == BindTransition::UrlJump;
-    const bool jump = urlJump || kind == BindTransition::UrlPush ||
+    const bool jump = urlJump || kind == BindTransition::UrlPush || kind == BindTransition::Reselect ||
                       geombounds::getField<bool>(*vp, "jump", true);
     const bool pop = kind == BindTransition::Pop || kind == BindTransition::PopContinuous;
 
@@ -113,13 +115,8 @@ private:
     // uses the resumed viewpoint's stored offset regardless of retention.
     if (kind == BindTransition::PopContinuous || (!pop && !jump)) {
       if (haveCam_) driveCameraTo(ctx, vp, lastCam_);
-    } else if (!pop && !geombounds::getField<bool>(*vp, "retainUserOffsets", false)) {
-      // §23.4.7 also allows an enclosing ViewpointGroup to retain offsets.
-      const auto groups = ctx.viewpointGroupsOf(vp);
-      if (std::none_of(groups.begin(), groups.end(), [](const ViewpointGroupDesc &group) {
-            return group.retainUserOffsets;
-          }))
-        ctx.setViewpointOffset(vp, ViewpointOffset{});
+    } else if (!pop && !ctx.viewpointRetainsOffsets(vp)) {
+      ctx.setViewpointOffset(vp, ViewpointOffset{});
     }
 
     // 2. animate the effective camera from the old view to the target,

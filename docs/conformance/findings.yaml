@@ -3018,6 +3018,21 @@
   fields: [NavigationInfo.speed]
   summary: "EXAMINE applies speed to translational travel. Orbit remains available at speed zero with unchanged angular response."
   note: "The clause keeps EXAMINE rotational speed independent of NavigationInfo.speed while restricting travel speed to nonnegative values. The SDK treats orbit around the current pivot as rotation. Explicit host pan and zoom keep their displacement and factor when translation is enabled."
+- id: NAV-VIEWPOINT-LIST-RESELECTION
+  nodes: [Viewpoint, OrthoViewpoint, GeoViewpoint, ViewpointGroup]
+  component: Navigation
+  clause: "23.2.5, 23.3.1"
+  severity: low
+  status: closed
+  kind: interpretation
+  fields: [Viewpoint.set_bind, Viewpoint.isBound, Viewpoint.retainUserOffsets]
+  summary: Reselecting the current menu entry applies the viewpoint offset rule while keeping the same stack entry.
+  note: >-
+    Selection of a different entry publishes the current viewpoint's unbind
+    followed by the selected viewpoint's bind. Same-entry selection applies
+    the pose reset specified in §23.2.5 while its binding remains stable.
+    An authored set_bind TRUE sent to the bound viewpoint follows §23.3.1.
+
 - id: NAV-SHARED-VIEWPOINT-GROUP
   nodes: [ViewpointGroup, Viewpoint]
   component: Navigation
