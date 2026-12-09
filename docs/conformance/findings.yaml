@@ -7732,3 +7732,19 @@
     Mixing propagates the longest available input through the bus so
     the tail starts after the last input frame. A downstream processor
     can still receive the frames of an upstream processor's tail.
+
+
+- id: AUDIOCLIP-PROFILE-FILE-LIMIT
+  nodes: [AudioClip]
+  clause: "9.2.2, 9.3.2, 16.4.2, E.5, F.5"
+  severity: major
+  status: fixed
+  summary: Resource-aware profile validation checks AudioClip PCM WAV format and source duration.
+  note: >-
+    The validator uses the caller's resolver and the authoring
+    document's base. A browser with required PCM WAV support follows
+    URL order, skipping unavailable or uninterpretable formats. The
+    first readable PCM WAV is measured by its stored frame count and
+    sample rate. The thirty-second bound applies before pitch, looping
+    and deferred playback. Pending data stays unverified, which avoids
+    selecting a later candidate while an earlier one is outstanding.

@@ -70,6 +70,15 @@ also enables `fileHeader`. Set this option when validating a complete file
 through the SDK. Regular scene validation accepts supported headerless
 fragments recovered by the parser.
 
+For X3D 4.0 Immersive and Full, supplying
+`ValidateOptions.resourceResolver` checks the resolved `AudioClip.url`
+against the profile's 30-second uncompressed PCM WAV limit. The check uses
+the stored frame count and sample rate before playback speed is applied.
+It follows URL order, falls back past unavailable or unsupported formats,
+and reports a pending result for an earlier unresolved request. Inline
+documents and PROTO values keep their authoring base. The CLI enables
+local asset checks with `x3d validate --assets input.x3d`.
+
 A DEF name is an XML Name: a letter, `_`, `:` or a non-ASCII byte, followed by
 those, digits, `.` or `-`. `Cube.001` is valid; `my cube`, `1abc`, `a#b` and `a,b`
 are not.

@@ -12190,10 +12190,10 @@
   source: E.5/table-E.3/4
   split_from: immersive-prose-audioclip
   surface: document
-  status: partial
-  summary: "The Immersive profile file limit for AudioClip is 30 seconds of uncompressed PCM WAV."
-  evidence: ["native:Full profile: a 30-second PCM WAV clip plays through its final second"]
-  remaining: "Verify the authored asset format and duration through resource-aware profile validation, together with full-prose-audio-clip-file."
+  status: verified
+  summary: "Resource-aware X3D 4.0 Immersive validation checks that the first interpretable PCM WAV AudioClip candidate contains at most 30 seconds of uncompressed source frames."
+  evidence: ["native:Profile validation checks resolved AudioClip WAV duration in every encoding", "native:Profile validation follows AudioClip candidate order and defers pending assets", "native:Profile validation uses Inline and PROTO AudioClip asset origins"]
+  finding: AUDIOCLIP-PROFILE-FILE-LIMIT
   sdk:
     disposition: sdk
 
@@ -14158,10 +14158,12 @@
 - id: full-prose-audio-clip-file
   source: F.5/table-F.3/6
   surface: document
-  status: partial
-  summary: "The Full profile file rule specifies a 30-second uncompressed PCM WAV."
-  evidence: ["native:Full profile: a 30-second PCM WAV clip plays through its final second"]
-  remaining: "Verify the authored format and duration against the resolved asset."
+  status: verified
+  summary: "Resource-aware X3D 4.0 Full validation checks that the first interpretable PCM WAV AudioClip candidate contains at most 30 seconds of uncompressed source frames."
+  evidence: ["native:Profile validation checks resolved AudioClip WAV duration in every encoding", "native:Profile validation follows AudioClip candidate order and defers pending assets", "native:Profile validation uses Inline and PROTO AudioClip asset origins"]
+  finding: AUDIOCLIP-PROFILE-FILE-LIMIT
+  sdk:
+    disposition: sdk
 
 - id: full-prose-billboard
   source: F.5/table-F.3/9
