@@ -753,7 +753,7 @@ private:
       best.hit = true; best.node = shape; best.point = wp; best.distance = d;
       best.path = path; // root→this geometry-bearing node chain.
       // World-space normal = normalize(inverse-transpose(worldM) · n).
-      best.normal = vec3::normalize(invTranspose(worldM).transformDirection(h->normal));
+      best.normal = vec3::normalize(transposeLinear(inv).transformDirection(h->normal));
       best.texCoord = h->texCoord; // surface attribute — not transformed.
     }
   }
@@ -797,10 +797,8 @@ private:
       p.aabb = bounds.localBounds(p.node).transformed(p.worldM);
   }
 
-  // Inverse-transpose of the upper-left 3x3 (carried in a Mat4) for transforming
-  // surface normals to world space. Translation is irrelevant for directions.
-  static Mat4 invTranspose(const Mat4 &m) {
-    Mat4 inv = m.inverse();
+  // Transpose the world-to-local linear transform for world-space normals.
+  static Mat4 transposeLinear(const Mat4 &inv) {
     Mat4 r = Mat4::identity();
     // transpose of inv's upper-left 3x3 (column-major: m[c*4+row]).
     for (int c = 0; c < 3; ++c)
@@ -855,22 +853,36 @@ private:
            t == "Polypoint2D" || t == "Arc2D" || t == "Circle2D" || t == "NurbsCurve";
   }
 
-  std::optional<AvatarSurfaceHit> measureAvatarSurface(
+  struct CollisionSurfaceHit {
+    SFVec3f point;
+    float distance;
+    SFVec3f normal{};
+    SFVec2f texCoord{};
+  };
+
+  std::optional<CollisionSurfaceHit> measureAvatarSurface(
       const X3DNode &node, const Mat4 &world, const Ray &ray, const AvatarSweep *sweep) const {
-    const auto measureRay = [&](float t, const Ray &local) {
-      const auto point = world.transformPoint(local.pointAt(t));
-      return AvatarSurfaceHit{point, vec3::length(vec3::sub(point, ray.origin))};
+    const auto measureRay = [&](const NarrowHit &hit, const Ray &local, const Mat4 &inverse) {
+      const auto point = world.transformPoint(local.pointAt(hit.t));
+      return CollisionSurfaceHit{point, vec3::length(vec3::sub(point, ray.origin)),
+                                 vec3::normalize(transposeLinear(inverse).transformDirection(hit.normal)),
+                                 hit.texCoord};
+    };
+    const auto measureSweep = [](const std::optional<AvatarSurfaceHit> &hit)
+        -> std::optional<CollisionSurfaceHit> {
+      if (!hit) return std::nullopt;
+      return CollisionSurfaceHit{hit->point, hit->distance};
     };
     // §40.2.5: particles use their current triangles when they have a surface.
     if (isParticles(&node)) {
       const auto mesh = particleSource_ ? particleSource_(&node) : nullptr;
       if (!mesh) return std::nullopt;
-      if (sweep) return sweepAvatar(*sweep, *mesh, world);
+      if (sweep) return measureSweep(sweepAvatar(*sweep, *mesh, world));
       const auto inverse = world.tryInverse();
       if (!inverse) return std::nullopt;
       const Ray local{inverse->transformPoint(ray.origin), inverse->transformDirection(ray.direction)};
       const auto hit = rayMesh(*mesh, local);
-      return hit && hit->t >= 0.0f ? std::optional{measureRay(hit->t, local)} : std::nullopt;
+      return hit && hit->t >= 0.0f ? std::optional{measureRay(*hit, local, *inverse)} : std::nullopt;
     }
 
     const auto geometry = geombounds::hasField(node, "geometry")
@@ -879,12 +891,12 @@ private:
     // A volume is placed directly and exposes its box for avatar collision.
     if (!geom && dynamic_cast<const x3d::nodes::X3DVolumeDataNode *>(&node)) geom = &node;
     if (!geom || isLineOrPointGeometry(geom->nodeTypeName())) return std::nullopt;
-    if (sweep) return sweepGeometry(*sweep, *geom, world);
+    if (sweep) return measureSweep(sweepGeometry(*sweep, *geom, world));
     const auto inverse = world.tryInverse();
     if (!inverse) return std::nullopt;
     const Ray local{inverse->transformPoint(ray.origin), inverse->transformDirection(ray.direction)};
-    const auto t = intersectGeometry(geom, geoProjection(), local, nurbsWeightMode_);
-    return t && *t >= 0.0f ? std::optional{measureRay(*t, local)} : std::nullopt;
+    const auto hit = narrowPhase(geom, geoProjection(), local, nurbsWeightMode_);
+    return hit && hit->t >= 0.0f ? std::optional{measureRay(*hit, local, *inverse)} : std::nullopt;
   }
 
   std::optional<AvatarSurfaceHit> sweepGeometry(const AvatarSweep &sweep,
@@ -915,6 +927,9 @@ private:
       best.node = const_cast<X3DNode *>(n);
       best.point = hit->point;
       best.distance = hit->distance;
+      best.path = path;
+      best.normal = hit->normal;
+      best.texCoord = hit->texCoord;
       bestGroups = enclosing;
     }
 

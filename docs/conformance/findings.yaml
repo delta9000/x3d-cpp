@@ -7589,3 +7589,17 @@
     modes. Unrecognized speaker layouts use the same discrete mapping.
     The native checks read each lane after mixing and cover every
     directed conversion between mono, stereo, quad and 5.1.
+
+
+- id: SOUND-PROPAGATION-COLLISION-SURFACE
+  nodes: [Collision, AcousticProperties]
+  clause: "16.2.4"
+  severity: major
+  status: fixed
+  summary: A collision ray retains the chosen proxy placement and its transformed surface normal.
+  note: >-
+    The existing collision traversal prefers a proxy over the visible
+    descendants. It now preserves the hit path, normal, and texture
+    coordinate. The test traces a ray past a nearer visible child to
+    a transformed proxy and resolves that proxy's live acoustic
+    coefficients. Audible propagation is supplied by the host backend.
