@@ -1925,9 +1925,10 @@
 - id: interpolation-color-size
   source: 19.4.1@00d3c49a27a8
   surface: document
-  status: gap
+  status: verified
   summary: ColorInterpolator authors one value per key.
-  remaining: Add an authored-field count check with explicit handling for values populated by events.
+  evidence:
+    - "native:validate checks authored interpolator cardinality in X3D 4.0"
 
 - id: interpolation-color-output
   source: 19.4.1/prose/1
@@ -1940,9 +1941,10 @@
 - id: interpolation-coordinate-size
   source: 19.4.2@b67326cb0825
   surface: document
-  status: gap
+  status: verified
   summary: CoordinateInterpolator authors an equal-sized positive row of values per key.
-  remaining: Add an authored-field count check with explicit handling for values populated by events.
+  evidence:
+    - "native:validate checks authored interpolator cardinality in X3D 4.0"
 
 - id: interpolation-coordinate-output
   source: 19.4.2/prose/1
@@ -1955,9 +1957,10 @@
 - id: interpolation-coordinate-2d-size
   source: 19.4.3@b67326cb0825
   surface: document
-  status: gap
+  status: verified
   summary: CoordinateInterpolator2D authors an equal-sized positive row of values per key.
-  remaining: Add an authored-field count check with explicit handling for values populated by events.
+  evidence:
+    - "native:validate checks authored interpolator cardinality in X3D 4.0"
 
 - id: interpolation-coordinate-2d-output
   source: 19.4.3/prose/1
@@ -1970,16 +1973,18 @@
 - id: interpolation-normal-size
   source: 19.4.5@c79247094310
   surface: document
-  status: gap
+  status: verified
   summary: NormalInterpolator authors an equal-sized positive row of values per key.
-  remaining: Add an authored-field count check with explicit handling for values populated by events.
+  evidence:
+    - "native:validate checks authored interpolator cardinality in X3D 4.0"
 
 - id: interpolation-orientation-size
   source: 19.4.6@0fc863b31ffa
   surface: document
-  status: gap
+  status: verified
   summary: OrientationInterpolator authors one value per key.
-  remaining: Add an authored-field count check with explicit handling for values populated by events.
+  evidence:
+    - "native:validate checks authored interpolator cardinality in X3D 4.0"
 
 - id: interpolation-orientation-output
   source: 19.4.6/prose/1
@@ -1992,9 +1997,11 @@
 - id: interpolation-position-size
   source: 19.4.7@1c466c6bb44b
   surface: document
-  status: gap
+  status: verified
   summary: PositionInterpolator authors one value per key.
-  remaining: Add an authored-field count check with explicit handling for values populated by events.
+  evidence:
+    - "native:validate checks authored interpolator cardinality in X3D 4.0"
+    - "native:validate checks interpolator arrays in unused PROTO declarations"
 
 - id: interpolation-position-output
   source: 19.4.7/prose/1
@@ -2007,9 +2014,10 @@
 - id: interpolation-position-2d-size
   source: 19.4.8@1c466c6bb44b
   surface: document
-  status: gap
+  status: verified
   summary: PositionInterpolator2D authors one value per key.
-  remaining: Add an authored-field count check with explicit handling for values populated by events.
+  evidence:
+    - "native:validate checks authored interpolator cardinality in X3D 4.0"
 
 - id: interpolation-position-2d-output
   source: 19.4.8/prose/1
@@ -2022,9 +2030,10 @@
 - id: interpolation-scalar-size
   source: 19.4.9@a9a5099bf600
   surface: document
-  status: gap
+  status: verified
   summary: ScalarInterpolator authors one value per key.
-  remaining: Add an authored-field count check with explicit handling for values populated by events.
+  evidence:
+    - "native:validate checks authored interpolator cardinality in X3D 4.0"
 
 - id: interpolation-scalar-output
   source: 19.4.9/prose/1
@@ -2037,9 +2046,10 @@
 - id: interpolation-squad-size
   source: 19.4.13@3c5a37aee830
   surface: document
-  status: gap
+  status: verified
   summary: SquadOrientationInterpolator authors one value per key.
-  remaining: Add an authored-field count check with explicit handling for values populated by events.
+  evidence:
+    - "native:validate checks authored interpolator cardinality in X3D 4.0"
 
 - id: interpolation-color-space
   source: 19.4.1/prose/1
@@ -2052,9 +2062,10 @@
 - id: interpolation-normal-authored-unit
   source: 19.4.5@7272c315c5d7
   surface: document
-  status: gap
+  status: verified
   summary: NormalInterpolator authored normals have unit length.
-  remaining: Check authored normal length with an explicit floating-point tolerance.
+  evidence:
+    - "native:validate checks authored NormalInterpolator vectors have unit length"
 
 - id: interpolation-normal-unit
   source: 19.4.5@cc1dbca26810

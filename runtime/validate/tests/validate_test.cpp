@@ -36,6 +36,91 @@ bool has(const std::vector<sdk::Diagnostic> &diags, const std::string &needle) {
 
 } // namespace
 
+TEST_CASE("validate checks authored interpolator cardinality in X3D 4.0") {
+  struct Example {
+    const char *node;
+    const char *valid;
+    const char *invalid;
+  };
+  for (const auto &example : {
+           Example{"ColorInterpolator", "0 0 0 1 1 1", "0 0 0"},
+           Example{"CoordinateInterpolator", "0 0 0 1 0 0 2 0 0 3 0 0", "0 0 0 1 0 0 2 0 0"},
+           Example{"CoordinateInterpolator2D", "0 0 1 0 2 0 3 0", "0 0 1 0 2 0"},
+           Example{"NormalInterpolator", "1 0 0 0 1 0 1 0 0 0 1 0", "1 0 0 0 1 0 1 0 0"},
+           Example{"OrientationInterpolator", "0 0 1 0 0 0 1 1", "0 0 1 0"},
+           Example{"PositionInterpolator", "0 0 0 1 0 0", "0 0 0"},
+           Example{"PositionInterpolator2D", "0 0 1 0", "0 0"},
+           Example{"ScalarInterpolator", "2 4", "2"},
+           Example{"SquadOrientationInterpolator", "0 0 1 0 0 0 1 1", "0 0 1 0"},
+       }) {
+    CAPTURE(std::string_view(example.node));
+    const auto diagnostics = [&](std::string_view attributes) {
+      const std::string xml = std::string{R"(<X3D version="4.0" profile="Full"><Scene><)"} +
+          example.node + " " + std::string(attributes) + "/></Scene></X3D>";
+      return only(parse(xml.c_str()), Category::Value);
+    };
+    CHECK(diagnostics(std::string{"key='0 1' keyValue='"} + example.valid + "'").empty());
+    CHECK(diagnostics("").empty());
+    CHECK(diagnostics("key='0 1'").empty());
+    CHECK(diagnostics(std::string{"keyValue='"} + example.valid + "'").empty());
+    for (const auto &attributes : {std::string{"key='0 1' keyValue='"} + example.invalid + "'",
+                                   std::string{"key='0 1' keyValue=''"}}) {
+      const auto malformed = diagnostics(attributes);
+      REQUIRE(malformed.size() == 1);
+      CHECK(malformed.front().severity == Severity::Error);
+      CHECK(malformed.front().message.starts_with(std::string(example.node) + ".keyValue"));
+    }
+  }
+
+  const auto classic = sdk::parseDocument(
+      "#X3D V4.0 utf8\nPROFILE Full\nPositionInterpolator2D { key [0 1] keyValue [1 1] }",
+      sdk::Encoding::ClassicVRML);
+  const auto json = sdk::parseDocument(
+      R"({"X3D":{"@version":"4.0","@profile":"Full","Scene":{"-children":[)"
+      R"({"CoordinateInterpolator2D":{"@key":[0,1],"@keyValue":[0,0,1,1,2,2]}}]}}})",
+      sdk::Encoding::JSON);
+  for (const auto &doc : {classic, json}) {
+    const auto issues = only(doc, Category::Value);
+    REQUIRE(issues.size() == 1);
+    CHECK(issues.front().message.find(".keyValue") != std::string::npos);
+  }
+
+  const auto deferred = parse(R"(<X3D version="4.0" profile="Full"><Scene>)"
+      R"(<ScalarInterpolator DEF="Source" key="0 1" keyValue="2 4"/>)"
+      R"(<ScalarInterpolator DEF="NeedsKeys" key="" keyValue="2 4"/>)"
+      R"(<ScalarInterpolator DEF="NeedsValues" key="0 1" keyValue=""/>)"
+      R"(<ROUTE fromNode="Source" fromField="key_changed" toNode="NeedsKeys" toField="set_key"/>)"
+      R"(<ROUTE fromNode="Source" fromField="keyValue_changed" toNode="NeedsValues" toField="set_keyValue"/>)"
+      R"(</Scene></X3D>)");
+  CHECK(only(deferred, Category::Value).empty());
+  CHECK(only(deferred, Category::Route).empty());
+}
+
+TEST_CASE("validate checks authored NormalInterpolator vectors have unit length") {
+  const auto doc = parse(R"(<X3D version="4.0" profile="Full"><Scene>)"
+                         R"(<NormalInterpolator key="0 1" keyValue="0.57735 0.57735 0.57735 0 1 0"/>)"
+                         R"(<NormalInterpolator key="0 1" keyValue="0 1 0 0 0 0"/>)"
+                         R"(<NormalInterpolator keyValue="0 2 0"/>)"
+                         R"(</Scene></X3D>)");
+  const auto issues = only(doc, Category::Value);
+  REQUIRE(issues.size() == 2);
+  CHECK(issues[0].message == "NormalInterpolator.keyValue requires unit-length normals");
+  CHECK(issues[1].message == issues[0].message);
+}
+
+TEST_CASE("validate checks interpolator arrays in unused PROTO declarations") {
+  const auto doc = parse(R"(<X3D version="4.0" profile="Full"><Scene>)"
+      R"(<ProtoDeclare name="Example"><ProtoBody><Group/>)"
+      R"(<PositionInterpolator key="0 1" keyValue="0 0 0"/>)"
+      R"(<ScalarInterpolator DEF="Source" key="0 1" keyValue="1 2"/>)"
+      R"(<ScalarInterpolator DEF="Sink" key="0 1" keyValue=""/>)"
+      R"(<ROUTE fromNode="Source" fromField="keyValue_changed" toNode="Sink" toField="set_keyValue"/>)"
+      R"(</ProtoBody></ProtoDeclare></Scene></X3D>)");
+  const auto issues = only(doc, Category::Value);
+  REQUIRE(issues.size() == 1);
+  CHECK(issues.front().message == "PositionInterpolator.keyValue requires exactly one value per key");
+}
+
 TEST_CASE("validate reports typed HAnim findings under the humanoid DEF") {
   auto doc = x3d::sdk::parseDocument(
       R"(<X3D version="4.0" profile="Full"><Scene><Transform>)"
