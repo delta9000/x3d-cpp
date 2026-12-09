@@ -267,18 +267,28 @@ public:
   /// contributes only its chosen child; an LOD collides with its first (most
   /// detailed) level. Billboards are treated as plain groups. When `groups` is
   /// given it receives the enabled Collision nodes enclosing the hit, outermost
-  /// first, so the caller can fire their isActive/collideTime.
+  /// first, so the caller can fire their isActive/collideTime. A supplied
+  /// layer restricts traversal, with nullptr selecting the implicit layer.
   PickResult castCollidable(const Ray &worldRay, float maxDist,
                             std::vector<X3DNode *> *groups = nullptr,
-                            std::size_t maxVisits = kMaxGraphWalkVisits) const {
+                            std::size_t maxVisits = kMaxGraphWalkVisits,
+                            std::optional<const X3DNode *> layer = std::nullopt) const {
     PickResult best;
     std::vector<X3DNode *> enclosing, bestGroups;
     std::vector<const X3DNode *> path;
     WalkBudget budget(maxVisits);
-    for (X3DNode *r : roots_)
-      collideWalk(r, Mat4::identity(), worldRay, maxDist, path, enclosing, budget,
+    const auto visit = [&](const X3DNode *root) {
+      collideWalk(root, Mat4::identity(), worldRay, maxDist, path, enclosing, budget,
                   best, bestGroups);
+    };
+    if (layer && *layer) {
+      visit(*layer);
+    } else {
+      for (const X3DNode *root : roots_)
+        if (!layer || !layering::isLayerSet(root)) visit(root);
+    }
     best.budgetExceeded = budget.tripped;
+    if (best.hit && layer) best.layer = *layer;
     if (groups) *groups = best.hit ? bestGroups : std::vector<X3DNode *>{};
     return best;
   }

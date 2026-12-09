@@ -93,6 +93,110 @@ double collideTimeOf(const NodeP &c) { return dynamic_cast<Collision &>(*c).getC
 
 } // namespace
 
+TEST_CASE("collision: WALK and FLY stop at geometry without a Collision node") {
+  auto wall = boxAt({2, 4, 2}, {0, 0, 0});
+  for (const std::string mode : {"WALK", "FLY"}) {
+    CAPTURE(mode);
+    auto world = makeWorld(mode, {0, 0, 5}, {wall});
+    auto &ctx = world->ctx;
+    ctx.setKey(NavigationSystem::kKeyForward, true);
+    run(ctx, 0, 1);
+    CHECK(cam(ctx).z == doctest::Approx(1.25f));
+  }
+}
+
+TEST_CASE("collision: scene-driven viewpoints cannot enter bare geometry during ordinary execution") {
+  for (const std::string mode : {"NONE", "EXAMINE", "ANY", "WALK", "FLY"}) {
+    CAPTURE(mode);
+    auto wall = boxAt({2, 2, 2}, {0, 0, 0});
+    auto world = makeWorld(mode, {0, 0, 5}, {wall});
+    auto &ctx = world->ctx;
+    ctx.tick(0);
+    auto *vp = ctx.boundViewpoint();
+    REQUIRE(vp);
+    ctx.postEvent(vp, "position", SFVec3f{0, 0, -5});
+    ctx.tick(1);
+    CHECK(cam(ctx).z == doctest::Approx(1.25f));
+    const auto *position = findField(*vp, "position");
+    REQUIRE(position);
+    CHECK(std::any_cast<SFVec3f>(position->get(*vp)).z == -5.0f);
+    ctx.tick(2);
+    CHECK(cam(ctx).z == doctest::Approx(1.25f));
+    ctx.postEvent(vp, "position", SFVec3f{0, 0, 4});
+    ctx.tick(3);
+    CHECK(cam(ctx).z == doctest::Approx(4.0f));
+  }
+}
+
+TEST_CASE("collision: ancestor motion is clipped until its blocking geometry moves away") {
+  Scene scene;
+  auto frame = createX3DNode("Transform");
+  setF(frame, "translation", std::any(SFVec3f{0, 0, 5}));
+  auto viewpoint = createX3DNode("Viewpoint");
+  setF(viewpoint, "position", std::any(SFVec3f{0, 0, 0}));
+  addChild(frame, viewpoint);
+  auto navigation = createX3DNode("NavigationInfo");
+  dynamic_cast<NavigationInfo &>(*navigation).setType({"NONE"});
+  auto wall = boxAt({2, 2, 2}, {0, 0, 0});
+  scene.addRootNode(frame);
+  scene.addRootNode(navigation);
+  scene.addRootNode(wall);
+
+  X3DExecutionContext ctx;
+  ctx.buildSceneGraph(scene);
+  ctx.addSystem(std::make_shared<NavigationSystem>());
+  ctx.tick(0);
+  CHECK(cam(ctx).z == doctest::Approx(5.0f));
+  ctx.postEvent(frame.get(), "translation", SFVec3f{0, 0, -5});
+  ctx.tick(1);
+  CHECK(cam(ctx).z == doctest::Approx(1.25f));
+  ctx.postEvent(wall.get(), "translation", SFVec3f{3, 0, 0});
+  ctx.tick(2);
+  CHECK(cam(ctx).z == doctest::Approx(-5.0f));
+}
+
+TEST_CASE("collision: the avatar only collides with geometry in its navigation layer") {
+  Scene scene;
+  auto rootView = createX3DNode("Viewpoint");
+  setF(rootView, "position", std::any(SFVec3f{0, 0, 5}));
+  auto rootWall = boxAt({2, 2, 2}, {0, 0, -6});
+  scene.addRootNode(rootView);
+  scene.addRootNode(rootWall);
+
+  auto layers = createX3DNode("LayerSet");
+  auto layer = createX3DNode("Layer");
+  auto view = createX3DNode("Viewpoint");
+  setF(view, "position", std::any(SFVec3f{0, 0, 5}));
+  auto closerWall = boxAt({2, 2, 2}, {0, 0, 0});
+  addChild(layer, view);
+  addChild(layer, closerWall);
+  setF(layers, "layers", std::any(MFNode{layer}));
+  setF(layers, "order", std::any(MFInt32{0, 1}));
+  scene.addRootNode(layers);
+
+  X3DExecutionContext ctx;
+  ctx.buildSceneGraph(scene);
+  const Ray approach{{0, 0, 5}, {0, 0, -1}};
+  REQUIRE(ctx.activeLayer() == nullptr);
+  const auto rootHit = ctx.collide(approach, 20.0f);
+  REQUIRE(rootHit.hit);
+  CHECK(rootHit.distance == doctest::Approx(10.0f));
+
+  ctx.postEvent(layers.get(), "activeLayer", SFInt32{1});
+  ctx.tick(1);
+  REQUIRE(ctx.activeLayer() == layer.get());
+  const auto layerHit = ctx.collide(approach, 20.0f);
+  REQUIRE(layerHit.hit);
+  CHECK(layerHit.distance == doctest::Approx(4.0f));
+  ctx.postEvent(layer.get(), "visible", SFBool{false});
+  ctx.postEvent(layer.get(), "pickable", SFBool{false});
+  ctx.postEvent(rootWall.get(), "translation", SFVec3f{0, 0, 3});
+  ctx.tick(2);
+  const auto hiddenHit = ctx.collide(approach, 20.0f);
+  REQUIRE(hiddenHit.hit);
+  CHECK(hiddenHit.distance == doctest::Approx(4.0f));
+}
+
 TEST_CASE("collision: FLY into a wall inside a Collision group") {
   auto group = createX3DNode("Collision");
   addChild(group, boxAt({2, 2, 2}, {0, 0, 0})); // front face at z = 1

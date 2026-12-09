@@ -80,6 +80,10 @@ public:
     colliding_.erase(std::remove(colliding_.begin(), colliding_.end(), node), colliding_.end());
     if (lastFlyVp_ == node) { lastFlyVp_ = nullptr; flyOrientValid_ = false; }
     if (pivotVp_ == node) { pivotVp_ = nullptr; panPivot_ = {0, 0, 0}; }
+    if (previousEye_.viewpoint == node || previousEye_.layer == node) {
+      previousEye_ = {};
+      sceneMotionCorrection_.reset();
+    }
     if (geoNav_ == node) {
       if (geoScaled_) {
         geoNav_->setAvatarSize(baseAvatar_);
@@ -124,6 +128,18 @@ public:
   void resetView() { resetRequested_ = true; }
 
   void update(double now, X3DExecutionContext &ctx) override {
+    updateNavigation(now, ctx);
+    if (const auto *vp = ctx.boundViewpoint()) {
+      previousEye_ = {vp, ctx.activeLayer(), ctx.boundViewpointWorldPose(),
+                      ctx.viewerBasePose().transformPoint(SFVec3f{0, 0, 0})};
+    } else {
+      previousEye_ = {};
+      sceneMotionCorrection_.reset();
+    }
+  }
+
+private:
+  void updateNavigation(double now, X3DExecutionContext &ctx) {
     if (ctx.viewpointFramed(ctx.activeLayer())) return; // later passes at this timestamp
     // any bound X3DViewpointNode (Viewpoint/Ortho/Geo) — boundViewpoint()
     // returns whichever is bound; read its pose via reflection, never a typed cast.
@@ -163,6 +179,8 @@ public:
     lastViewAllField_ = viewAllField;
     if (resetRequested_) {
       resetRequested_ = false;
+      previousEye_ = {};
+      sceneMotionCorrection_.reset();
       ctx.setViewpointOffset(vp, ViewpointOffset{});
       lookat_.active = false;
       panPivot_ = {0, 0, 0};
@@ -173,6 +191,7 @@ public:
       viewAllRequested_ = false;
       lookat_.active = false;
       if (frameScene(ctx, vp)) {
+        sceneMotionCorrection_.reset();
         ctx.markViewpointFramed();
         flyOrientValid_ = false;
         havePlaceRevision_ = false;
@@ -215,6 +234,11 @@ public:
       advanceLookat(now, ctx, vp, nav);
       return;
     }
+
+    if (mode != Mode::Lookat && mode != Mode::Explore)
+      constrainSceneMotion(ctx, vp, nav, mode == Mode::Walk);
+    else
+      sceneMotionCorrection_.reset();
 
     switch (mode) {
     case Mode::None:
@@ -272,7 +296,6 @@ public:
     buttonWasDown_ = ps.buttonDown;
   }
 
-private:
   static constexpr float kPi = 3.14159265358979323846f;
   // Angular sensitivity: dragging a full normalized screen unit (the whole
   // viewport width/height) orbits kPi radians. Browser-defined; the spec only
@@ -757,10 +780,16 @@ private:
     const Avatar a = avatarOf(nav, f.scale, geoAvatarFactor_);
     const SFVec3f from = f.world.transformPoint(fromL);
     const SFVec3f to = f.world.transformPoint(toL);
+    const SFVec3f stop = stopAtCollision(ctx, f, a, from, to, walk);
+    return stop == to ? toL : f.world.inverse().transformPoint(stop);
+  }
+
+  SFVec3f stopAtCollision(X3DExecutionContext &ctx, const Frame &f, const Avatar &a,
+                          const SFVec3f &from, const SFVec3f &to, bool walk) {
     const SFVec3f mv = vec3::sub(to, from);
     const float d = std::hypot(mv.x, mv.y, mv.z);
-    if (!std::isfinite(d)) return fromL;
-    if (d < 1e-7f) return toL;
+    if (!std::isfinite(d)) return from;
+    if (d < 1e-7f) return to;
     const SFVec3f dir = vec3::scale(mv, 1.0f / d);
     std::vector<SFVec3f> origins{from};
     if (walk && a.height > a.step) origins.push_back(vec3::sub(from, vec3::scale(f.up, a.height - a.step)));
@@ -774,8 +803,43 @@ private:
       blockedDir_ = dir;
       haveBlockedDir_ = true;
     }
-    if (allowed >= d) return toL;
-    return f.world.inverse().transformPoint(vec3::add(from, vec3::scale(dir, allowed)));
+    if (allowed >= d) return to;
+    return vec3::add(from, vec3::scale(dir, allowed));
+  }
+
+  // Sweep ordinary changes to the bound viewpoint's authored frame, even in
+  // NONE. EXAMINE gestures occur after this check and may suspend collision.
+  void constrainSceneMotion(X3DExecutionContext &ctx, X3DNode *vp, NavigationInfo *nav,
+                            bool walk) {
+    const auto *layer = ctx.activeLayer();
+    if (previousEye_.viewpoint != vp || previousEye_.layer != layer || ctx.viewpointJumped(layer)) {
+      sceneMotionCorrection_.reset();
+      havePlaceRevision_ = false;
+      return;
+    }
+    const Mat4 authored = ctx.boundViewpointWorldPose();
+    if (authored.m == previousEye_.authored.m && !sceneMotionCorrection_) return;
+    const ViewpointOffset current = ctx.viewpointOffset(vp);
+    const ViewpointOffset desired =
+        sceneMotionCorrection_ && current.local.m == sceneMotionCorrection_->applied.local.m
+            ? sceneMotionCorrection_->desired : current;
+    const SFVec3f target = (authored * desired.local).transformPoint(SFVec3f{0, 0, 0});
+    const Frame f = frameOf(ctx, vp);
+    const Avatar avatar = avatarOf(nav, f.scale, geoAvatarFactor_);
+    const SFVec3f stop = stopAtCollision(ctx, f, avatar, previousEye_.position, target, walk);
+    havePlaceRevision_ = false;
+    sceneMotionCorrection_.reset();
+    ViewpointOffset applied = desired;
+    if (stop != target) {
+      const auto inverse = authored.tryInverse();
+      if (!inverse) return;
+      const auto localEye = inverse->transformPoint(stop);
+      applied.local.m[12] = localEye.x;
+      applied.local.m[13] = localEye.y;
+      applied.local.m[14] = localEye.z;
+      sceneMotionCorrection_ = SceneMotionCorrection{desired, applied};
+    }
+    if (applied.local.m != current.local.m) ctx.setViewpointOffset(vp, applied);
   }
 
   // `WALK`: keep the eye avatarSize[1] above the ground below it. Rising ground
@@ -1029,6 +1093,18 @@ private:
   std::tuple<X3DNode *, std::uint64_t, std::uint64_t> placeRevision_{};
   bool havePlaceRevision_ = false;
   double fallSpeed_ = 0.0;
+
+  struct PreviousEye {
+    const X3DNode *viewpoint = nullptr;
+    const X3DNode *layer = nullptr;
+    Mat4 authored = Mat4::identity();
+    SFVec3f position{0, 0, 0};
+  } previousEye_;
+  struct SceneMotionCorrection {
+    ViewpointOffset desired;
+    ViewpointOffset applied;
+  };
+  std::optional<SceneMotionCorrection> sceneMotionCorrection_;
 
   struct LookatState {
     bool active = false;
