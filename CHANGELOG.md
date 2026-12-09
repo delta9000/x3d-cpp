@@ -919,6 +919,10 @@ versioning is [SemVer](https://semver.org) with the 0.x caveats in
 
 ### Changed
 
+- **LayerSet compatibility.** Closed `LAY-ORDINAL-BASE` as an intentional
+  deviation. Layer 0 holds content outside the LayerSet, and the first
+  explicit layer is 1. Layering and Layout fixtures enforce that convention.
+
 - **Generated conformance view is no longer committed.** `model.json`, the
   node reference under `docs/wiki/reference/nodes/` and
   `docs/wiki/reference/errata.md` are git-ignored; an mkdocs hook

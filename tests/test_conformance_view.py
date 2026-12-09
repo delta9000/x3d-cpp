@@ -361,7 +361,7 @@ def test_real_repo_node_reference():
     assert len(pages) == 1 + model["summary"]["component_count"] + model["meta"]["node_count"]
     layer_set = files[cv.NODES_DIR / "Layering" / "LayerSet.md"]
     assert "| `order` | MFInt32 |" in layer_set
-    assert "**Deviation:** LAY-ORDINAL-BASE (open)" in layer_set
+    assert "LAY-ORDINAL-BASE (closed, deviation)" in layer_set
     errata = files[cv.ERRATA_PAGE]
     assert "## Deliberate deviations" in errata and "LAY-ORDINAL-BASE" in errata
     assert "`hasSound`" in errata

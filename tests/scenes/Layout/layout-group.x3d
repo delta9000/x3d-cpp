@@ -7,7 +7,7 @@
     <meta name="description" content="A LayoutGroup nested in another LayoutGroup traverses its children, and visible FALSE removes them from the render feed."/>
   </head>
   <Scene>
-    <LayerSet DEF="Set">
+    <LayerSet DEF="Set" order="1">
       <LayoutLayer DEF="Screen" containerField="layers">
         <Layout DEF="ScreenLayout" containerField="layout"
                 size="1 1" sizeUnits='"FRACTION" "FRACTION"'/>

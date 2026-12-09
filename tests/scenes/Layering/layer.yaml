@@ -23,8 +23,7 @@ expect:
   - feed: items
     at: 0
     keys: [Panel, Driven, Marker]
-    why: "§35.4.1: children is the list of nodes that define the contents of the layer, so Panel and Driven are drawn from layer 0 and Marker from layer 1; §35.2.3: a layer may contain any child node allowed in a grouping node"
-    finding: LAY-ORDINAL-BASE
+    why: "§35.4.1: children is the list of nodes that define the contents of the layer, so Panel and Driven are drawn from the first explicit layer and Marker from the second; §35.2.3: a layer may contain any child node allowed in a grouping node"
   - feed: items.Panel.worldMin
     at: 0
     equals: [-1, -1, -1]
@@ -39,8 +38,7 @@ expect:
     at: 0
     equals: [3, 0, 0]
     tol: 1e-4
-    why: "§35.2.3: each layer contains its own subscene, so the Transform inside the second Layer places Marker at 3 0 0 without inheriting anything from layer 0"
-    finding: LAY-ORDINAL-BASE
+    why: "§35.2.3: each layer contains its own subscene, so the Transform inside the second Layer places Marker at 3 0 0 without inheriting anything from the first layer"
   - field: Base.visible
     at: 0
     equals: true
@@ -61,11 +59,10 @@ expect:
     at: 1.0
     keys: [Marker]
     why: "§35.3.1: visible FALSE means the content of the Layer is not visually displayed, so Layer Base contributes no render item; Marker is in the other layer, which is still visible"
-    finding: LAY-ORDINAL-BASE
   - field: Touch.isOver
     at: 1.2
     equals: true
-    why: "§35.4.2: object picking according to the pickable field of a layer occurs even if that layer is not visible, so the pointer is still over the geometry of the hidden layer 0"
+    why: "§35.4.2: object picking according to the pickable field of a layer occurs even if that layer is not visible, so the pointer is still over the geometry of the hidden Base layer"
   - field: Touch.isActive
     during: [1.0, 1.1]
     equals: true
@@ -86,4 +83,3 @@ expect:
     at: 2.0
     keys: [Panel, Driven, Marker]
     why: "§35.3.1: setting visible back to TRUE displays the content of the layer again, so all three shapes are render items once more"
-    finding: LAY-ORDINAL-BASE

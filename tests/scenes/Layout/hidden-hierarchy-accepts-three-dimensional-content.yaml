@@ -29,12 +29,10 @@ expect:
     at: 0.4
     equals: [-0.1, -0.2, -0.3]
     why: "§36.2.1: layout regions can contain 3D content; §13.3.1: the Box has half-extents 0.1, 0.2, 0.3 in its local coordinates, including nonzero depth."
-    finding: LAY-ORDINAL-BASE
   - feed: items.Volume.boundsMax
     at: 0.4
     equals: [0.1, 0.2, 0.3]
     why: "§36.2.1 and §13.3.1: the retained 3D Box has positive local half-extents when the layer becomes visible."
-    finding: LAY-ORDINAL-BASE
   - field: Inner.children
     at: 0.6
     equals: Solid
