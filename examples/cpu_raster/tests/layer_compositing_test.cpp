@@ -374,6 +374,37 @@ TEST_CASE("CPU renderer headlight follows viewer rotation and honors NavigationI
   }
 }
 
+TEST_CASE("CPU renderer applies scaled NavigationInfo near and far planes to the collision volume") {
+  for (const bool limited : {false, true}) {
+    CAPTURE(limited);
+    const auto scene = std::string(R"(<X3D profile='Full' version='4.0'><Scene>
+  <Background skyColor='0 0 0'/>
+  <Transform scale='2 2 2'><Viewpoint position='0 0 0'/></Transform>
+  <NavigationInfo avatarSize='1 1.6 0.75' visibilityLimit=')") + (limited ? "4" : "0") + R"('/>
+  <Transform translation='0 0 -0.5'>
+    <Shape><Appearance><UnlitMaterial emissiveColor='1 1 0'/></Appearance><Box size='0.2 0.2 0.1'/></Shape>
+  </Transform>
+  <Transform translation='0 0 -1.5'>
+    <Shape><Appearance><UnlitMaterial emissiveColor='0 1 0'/></Appearance><Box size='0.2 0.4 0.1'/></Shape>
+  </Transform>
+  <Collision><Transform translation='0 0 -3'>
+    <Shape><Appearance><UnlitMaterial emissiveColor='1 0 0'/></Appearance><Box size='1 1 0.1'/></Shape>
+  </Transform></Collision>
+  <Transform translation='1.25 0 -6'>
+    <Shape><Appearance><UnlitMaterial emissiveColor='1 1 1'/></Appearance><Box size='0.5 0.5 0.1'/></Shape>
+  </Transform>
+  <Transform translation='3 0 -10'>
+    <Shape><Appearance><UnlitMaterial emissiveColor='0 0 1'/></Appearance><Box size='0.7 0.7 0.1'/></Shape>
+  </Transform>
+</Scene></X3D>)";
+    const auto frame = render(scene, 72, 72);
+    checkPixel(frame, 36, 36, {0, 1, 0}); // inside the avatar, past the near plane
+    checkPixel(frame, 24, 36, {1, 0, 0}); // outside the collision radius
+    checkPixel(frame, 54, 36, {1, 1, 1}); // six world units is inside the scaled limit
+    checkPixel(frame, 62, 36, limited ? cr::glsl::vec3{0, 0, 0} : cr::glsl::vec3{0, 0, 1});
+  }
+}
+
 TEST_CASE("regional clears intersect each framebuffer row") {
   cr::Framebuffer frame(3, 2);
   frame.clear({0, 0, 0});

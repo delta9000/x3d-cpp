@@ -16148,19 +16148,27 @@
   source: 23.4.4/prose/26
   legacy: ["23.4.4@52b4b302792c", "23.4.4@5af016534de0"]
   surface: host
-  status: partial
+  status: verified
   summary: "Navigation speed is nonnegative, scales with the current viewpoint transform and affects travel but not EXAMINE angular speed."
-  evidence: ["model:FlyNavigation.speed"]
-  remaining: "Check numeric limits and EXAMINE speed independence through gestures."
+  finding: NAV-EXAMINE-SPEED
+  evidence:
+    - "model:FlyNavigation.speed"
+    - "model:FlyNavigation.still"
+    - "native:validate checks nonnegative NavigationInfo speed, avatar size and visibility limit"
+    - "native:Session navigation: EXAMINE speed controls translation and leaves orbit unchanged"
+    - "native:navigation: NONE is inert"
 
 - id: navigation-prose-avatar-shape
   source: 23.4.4/prose/27
   legacy: ["23.4.4@13e7e14ebd2c", "23.4.4@828bb4c6ba2c", "23.4.4@c48caa42d05a"]
   surface: host
-  status: partial
+  status: verified
   summary: "The first three avatarSize entries set collision distance, eye height above terrain and maximum step height. Navigation scales these values and speed with the viewpoint frame."
-  evidence: ["model:CollisionEvents.radius", "model:WalkTerrain.step"]
-  remaining: "Verify default and short arrays, scaling, collision radius and terrain steps through the same configuration."
+  evidence:
+    - "model:CollisionEvents.radius"
+    - "model:WalkTerrain.step"
+    - "native:Session navigation: scaled avatar defaults and short arrays govern WALK and FLY"
+    - "native:validate checks nonnegative NavigationInfo speed, avatar size and visibility limit"
 
 - id: navigation-prose-headlight
   source: 23.4.4/prose/31
@@ -16177,10 +16185,27 @@
   source: 23.4.4/prose/29
   legacy: ["23.4.4@b9c119744c9a"]
   surface: host
-  status: partial
+  status: verified
   summary: "Nonnegative visibilityLimit limits rendered range, with zero meaning unlimited. The near plane recommendation uses half the avatar collision radius so nearby geometry remains visible over external geometry."
+  evidence:
+    - "native:camera feed: clip planes from the Viewpoint, else the NavigationInfo"
+    - "native:visibility hint delta: a Viewpoint parent scale changes the world range"
+    - "native:validate checks nonnegative NavigationInfo speed, avatar size and visibility limit"
+    - "native:CPU renderer applies scaled NavigationInfo near and far planes to the collision volume"
+
+- id: navigation-prose-visibility-limit-opengl
+  source: 23.4.4/prose/29
+  split_from: navigation-prose-visibility-limit
+  surface: host
+  status: partial
+  summary: "The OpenGL example's single-layer interactive pass replaces the SDK camera clip distances with scene-fit distances."
   evidence: ["native:camera feed: clip planes from the Viewpoint, else the NavigationInfo"]
-  remaining: "Verify near-plane and occlusion cases against the collision volume and both finite and unlimited far ranges."
+  remaining: "Preserve the SDK near and finite far distances in the interactive pass and extend unlimited far ranges as needed."
+  sdk:
+    disposition: host
+    owner: OpenGL renderer example
+    configuration: Interactive world-camera pass without a LayerSet
+    acceptance: "Render a scene with an object inside the near plane, another between the near plane and the collision radius, and an object beyond the scaled visibilityLimit. Verify clipping and occlusion, then check the distant object becomes visible when visibilityLimit is zero."
 
 - id: navigation-prose-ortho-projection
   source: 23.4.5/prose/3

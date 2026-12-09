@@ -339,3 +339,84 @@ TEST_CASE("Session navigation: switching WALK and FLY uses the rotated Viewpoint
   for (int i = 1; i <= 20; ++i) s->tick(2.25 + i * 0.05);
   CHECK(near(ctx.cameraWorldPosition(), {-1.6f, 0, 5}));
 }
+
+TEST_CASE("Session navigation: EXAMINE speed controls translation and leaves orbit unchanged") {
+  SFVec3f referenceOrbit{};
+  float normalZoomDistance = 0;
+  for (const int speed : {1, 0, 4, -1}) {
+    CAPTURE(speed);
+    sdk::SessionOptions options;
+    options.interaction.navigation = true;
+    auto s = sdk::RuntimeSession::create(sdk::parseDocument(std::string(R"(
+<X3D profile='Full' version='4.0'><Scene>
+  <NavigationInfo type='"EXAMINE"' speed=')") + std::to_string(speed) + R"('/>
+  <Viewpoint position='0 0 10'/>
+</Scene></X3D>)"), options);
+    auto &ctx = s->context();
+    s->tick(0);
+    s->navigation()->setMove(0, 1, 0);
+    s->tick(0.5);
+    s->navigation()->setMove(0, 0, 0);
+    const auto orbit = ctx.cameraWorldPosition();
+    CHECK(std::abs(orbit.x) > 1);
+    if (speed == 1) referenceOrbit = orbit;
+    else CHECK(near(orbit, referenceOrbit));
+
+    s->navigation()->setMove(0.25f, 0, 0);
+    s->tick(1);
+    s->navigation()->setMove(0, 0, 0);
+    const auto zoomed = ctx.cameraWorldPosition();
+    const float distance = std::hypot(zoomed.x, zoomed.y, zoomed.z);
+    if (speed == 1) normalZoomDistance = distance;
+    if (speed == 4) CHECK(distance < normalZoomDistance);
+    s->navigation()->pan(0.25f, 0.25f);
+    s->navigation()->zoom(0.25f);
+    s->tick(1.5);
+    if (speed <= 0) {
+      CHECK(near(zoomed, orbit));
+      CHECK(near(ctx.cameraWorldPosition(), orbit));
+    }
+  }
+}
+
+TEST_CASE("Session navigation: scaled avatar defaults and short arrays govern WALK and FLY") {
+  struct Case {
+    const char *fields;
+    float radius;
+    float height;
+    bool clearsStep;
+  };
+  for (const Case test : {Case{"", 0.5f, 3.2f, true},
+                         Case{"avatarSize=''", 0.5f, 3.2f, true},
+                         Case{"avatarSize='0.4'", 0.8f, 3.2f, true},
+                         Case{"avatarSize='0.4 1.25'", 0.8f, 2.5f, true},
+                         Case{"avatarSize='0.4 1.25 0.4'", 0.8f, 2.5f, false}}) {
+    CAPTURE(std::string(test.fields));
+    sdk::SessionOptions options;
+    options.interaction.navigation = true;
+    auto s = sdk::RuntimeSession::create(sdk::parseDocument(std::string(R"(
+<X3D profile='Full' version='4.0'><Scene>
+  <NavigationInfo DEF='Nav' type='"WALK"' )") + test.fields + R"(/>
+  <Transform scale='2 2 2'><Viewpoint position='0 3 5'/></Transform>
+  <Collision><Transform translation='0 -0.25 0'><Shape><Box size='20 0.5 30'/></Shape></Transform></Collision>
+  <Collision DEF='Step'><Transform translation='0 0.45 6'><Shape><Box size='10 0.9 2'/></Shape></Transform></Collision>
+  <Collision DEF='Wall'><Transform translation='0 3 3'><Shape><Box size='10 6 2'/></Shape></Transform></Collision>
+</Scene></X3D>)"), options);
+    auto &ctx = s->context();
+    const auto nav = s->scene().resolve("Nav");
+    REQUIRE(nav);
+    for (int i = 0; i <= 20; ++i) s->tick(i * 0.05);
+    CHECK(ctx.cameraWorldPosition().y == doctest::Approx(test.height));
+    s->navigation()->setMove(1, 0, 0);
+    for (int i = 21; i <= 58; ++i) s->tick(i * 0.05);
+    const auto onApproach = ctx.cameraWorldPosition();
+    CHECK(onApproach.y == doctest::Approx(test.height + (test.clearsStep ? 0.9f : 0.0f)));
+    CHECK(onApproach.z == doctest::Approx(test.clearsStep ? 6.2f : 7.0f + test.radius));
+
+    s->tick(2.95, std::vector<x3d::runtime::X3DExecutionContext::RetainedInput>{
+        {{nav.get(), "type"}, x3d::core::MFString{"FLY"}},
+    });
+    for (int i = 60; i <= 100; ++i) s->tick(i * 0.05);
+    CHECK(ctx.cameraWorldPosition().z == doctest::Approx(4.0f + test.radius));
+  }
+}

@@ -744,16 +744,15 @@ inline Framebuffer renderScene(const rt::X3DExecutionContext &ctx,
   for (auto &pass : passes) {
     auto &layer = pass.layer;
     auto &camera = layer.camera;
-    const auto *viewpoint = ctx.boundViewpoint(layer.node);
-    if (!bounds.empty) {
-      // No bound Viewpoint: frame the scene from a 3/4 angle.
-      if (!viewpoint)
-        camera.viewMatrix =
-            rt::extract::fitCamera(bounds, camera.fieldOfView, {0.45f, 0.35f, 1.0f}, 1.25f)
-                .viewMatrix;
-      rt::extract::fitClipPlanes(camera, bounds);
+    if (!bounds.empty && !ctx.boundViewpoint(layer.node)) {
+      // Frame the scene when it provides no Viewpoint. A bound NavigationInfo
+      // still supplies the clipping distances for this camera (§23.4.4).
+      camera.viewMatrix =
+          rt::extract::fitCamera(bounds, camera.fieldOfView, {0.45f, 0.35f, 1.0f}, 1.25f)
+              .viewMatrix;
+      if (!layer.navigationInfo) rt::extract::fitClipPlanes(camera, bounds);
     }
-    if (layered) examples::applyClipDistances(pass, ctx, extractor);
+    examples::applyClipDistances(pass, ctx, extractor);
   }
 
   // §18.4.7 RenderedTexture images, drawn before anything samples them

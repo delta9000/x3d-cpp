@@ -149,6 +149,31 @@ TEST_CASE("visibility hint delta: farDistance precedence fallback and disabled l
   retained(f.ex.delta()); // same generation stays empty
 }
 
+TEST_CASE("visibility hint delta: a Viewpoint parent scale changes the world range") {
+  auto vp = viewpoint(-1);
+  set(vp, "position", SFVec3f{0, 0, 0});
+  auto vpFrame = frame({vp});
+  set(vpFrame, "scale", SFVec3f{2, 2, 2});
+  auto nav = createX3DNode("NavigationInfo");
+  set(nav, "visibilityLimit", 4.0f);
+  const auto near = frame({shape()}, {0, 0, -6});
+  const auto far = frame({shape()}, {0, 0, -10});
+  Fixture f({vpFrame, nav, near, far});
+  CHECK_FALSE(f.under(near).beyondVisibilityLimit);
+  CHECK(f.under(far).beyondVisibilityLimit);
+  CHECK(f.ex.camera().farPlane == doctest::Approx(4));
+  replacement(f.event(vpFrame, "scale", SFVec3f{1, 1, 1}), 2);
+  CHECK(f.under(near).beyondVisibilityLimit);
+  replacement(f.event(vpFrame, "scale", SFVec3f{3, 3, 3}), 2);
+  CHECK_FALSE(f.under(near).beyondVisibilityLimit);
+  CHECK_FALSE(f.under(far).beyondVisibilityLimit);
+  retained(f.event(vpFrame, "scale", SFVec3f{4, 4, 4}));
+  replacement(f.event(vp, "farDistance", 2.0f), 2);
+  CHECK_FALSE(f.under(near).beyondVisibilityLimit);
+  CHECK(f.under(far).beyondVisibilityLimit);
+  CHECK(f.ex.camera().farPlane == doctest::Approx(2));
+}
+
 TEST_CASE("visibility hint delta: binding changes re-evaluate effective limits") {
   auto vp = viewpoint(-1);
   auto close = viewpoint(5);

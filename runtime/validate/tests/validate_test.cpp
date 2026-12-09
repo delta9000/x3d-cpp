@@ -424,6 +424,25 @@ TEST_CASE("validate checks projector distance sentinels and open field of view b
   CHECK(only(valid, Category::Range).empty());
 }
 
+TEST_CASE("validate checks nonnegative NavigationInfo speed, avatar size and visibility limit") {
+  const auto invalid = parse(R"(<X3D version="4.0" profile="Full"><Scene>
+    <NavigationInfo speed="-0.1" avatarSize="0.25 -0.1 0.75" visibilityLimit="-0.1"/>
+  </Scene></X3D>)");
+  const auto diagnostics = only(invalid, Category::Range);
+  REQUIRE(diagnostics.size() == 3);
+  for (const std::string name : {"NavigationInfo.speed", "NavigationInfo.avatarSize",
+                                 "NavigationInfo.visibilityLimit"})
+    CHECK(std::any_of(diagnostics.begin(), diagnostics.end(), [&](const auto &diagnostic) {
+      return diagnostic.message.starts_with(name);
+    }));
+
+  const auto valid = parse(R"(<X3D version="4.0" profile="Full"><Scene>
+    <NavigationInfo speed="0" avatarSize="0 0 0" visibilityLimit="0"/>
+    <NavigationInfo speed="1e30" avatarSize="" visibilityLimit="1e30"/>
+  </Scene></X3D>)");
+  CHECK(only(valid, Category::Range).empty());
+}
+
 TEST_CASE("validate reports negative size components for all environmental sensors") {
   const auto doc = parse(R"(<X3D version="4.0" profile="Full"><Scene>)"
                          R"(<ProximitySensor size="-1 2 3"/><TransformSensor size="1 -2 3"/>)"
