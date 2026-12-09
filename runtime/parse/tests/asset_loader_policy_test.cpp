@@ -102,7 +102,8 @@ TEST_CASE("asset document loading preserves duplicate DEF diagnostics and source
   const std::string child = scene("<Group DEF='Shared'/><Group DEF='InlineDuplicate'/>"
                                  "<Transform DEF='InlineDuplicate'/>"
                                  "<IMPORT inlineDEF='Later' importedDEF='Node'/>"
-                                 "<Inline DEF='Later' load='false'/>");
+                                 "<Inline DEF='Later' load='false'/>"
+                                 "<meta name='title' content='misplaced'/>");
   const std::string library = scene(proto("P", "<Group DEF='Shared'><Group DEF='ProtoDuplicate'/>"
                                                 "<Transform DEF='ProtoDuplicate'/>"
                                                 "<Script DEF='LibraryScript'>"
@@ -150,6 +151,7 @@ TEST_CASE("asset document loading preserves duplicate DEF diagnostics and source
     checkPlacement("IMPORT", "child.x3d");
     checkPlacement("EXPORT", "library.x3d");
     checkPlacement("Script", "library.x3d");
+    checkPlacement("X3D", "child.x3d");
     const auto routeOrder = std::ranges::find_if(report.diagnostics, [](const auto &entry) {
       return entry.category == DiagnosticCategory::Route && entry.severity == DiagnosticSeverity::Error &&
              entry.resource && entry.resource->isAuthoredRouteOrderError();

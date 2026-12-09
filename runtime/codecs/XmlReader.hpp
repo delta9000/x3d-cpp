@@ -8,6 +8,7 @@
 #include "DynamicField.hpp"
 #include "FieldAliases.hpp"
 #include "FieldValueIO.hpp"
+#include "HeaderDiagnostics.hpp"
 #include "OpenNodeScope.hpp"
 #include "ProtoNameMaps.hpp"
 #include "x3d/nodes/Script.hpp"
@@ -20,7 +21,9 @@
 #include "parse/NodeBuilder.hpp"
 
 #include <memory>
+#include <optional>
 #include <string>
+#include <string_view>
 #include "CoreTypes.hpp"
 
 namespace x3d::codec {
@@ -42,6 +45,7 @@ public:
     // via the X3DDocument member default (that is the 4.0 authoring default).
     doc.version = "3.0";
     doc.versionDeclared = false;
+    checkHeaderOrder_ = false;
     if (!root)
       return doc;
 
@@ -54,11 +58,22 @@ public:
         doc.version = *v;
         doc.versionDeclared = true;
       }
+      checkHeaderOrder_ = doc.version.starts_with("4.");
+      bool seenHead = false;
+      bool seenScene = false;
       for (const auto &child : x3d->children) {
         if (child->name == "head") {
+          if (checkHeaderOrder_ && (seenHead || seenScene))
+            readerWarnings_.push_back(headerDiagnostic(
+                "XML head must appear at most once, before Scene", true));
+          seenHead = true;
           readHead(*child, doc.head);
         } else if (child->name == "Scene") {
+          seenScene = true;
           readScene(*child, doc.scene);
+        } else if (checkHeaderOrder_ && headStatement(child->name)) {
+          readerWarnings_.push_back(headerDiagnostic(
+              "XML " + child->name + " belongs in head", false));
         }
       }
     } else if (x3d->name == "Scene") {
@@ -79,22 +94,44 @@ private:
   std::vector<runtime::ProtoWarning> protoWarnings_;
   build::AuthoredNames authoredNames_;
   bool capturingProtoFieldValue_ = false;
+  bool checkHeaderOrder_ = false;
+
+  enum class HeadStatement { Component, Unit, Meta };
+
+  static std::optional<HeadStatement> headStatement(std::string_view name) {
+    if (name == "component") return HeadStatement::Component;
+    if (name == "unit") return HeadStatement::Unit;
+    if (name == "meta") return HeadStatement::Meta;
+    return std::nullopt;
+  }
 
   void readHead(const xml::Element &head, runtime::Head &out) {
+    std::optional<HeadStatement> last;
     for (const auto &c : head.children) {
-      if (c->name == "component") {
+      const auto statement = headStatement(c->name);
+      if (!statement) {
+        if (checkHeaderOrder_)
+          readerWarnings_.push_back(headerDiagnostic("XML " + c->name + " is not allowed in head", false));
+        continue;
+      }
+      if (checkHeaderOrder_) {
+        if (last && *statement < *last)
+          readerWarnings_.push_back(headerDiagnostic("XML " + c->name + " is out of order in head", true));
+        if (!last || *last < *statement) last = statement;
+      }
+      if (*statement == HeadStatement::Component) {
         runtime::Component comp;
         comp.name = c->attrOr("name", "");
         comp.level = parseInt(c->attrOr("level", "1"));
         out.components.push_back(std::move(comp));
-      } else if (c->name == "unit") {
+      } else if (*statement == HeadStatement::Unit) {
         runtime::Unit u;
         u.category = c->attrOr("category", "");
         u.name = c->attrOr("name", "");
         u.conversionFactor = parseUnitConversionFactor(
             c->attrOr("conversionFactor", ""));
         out.units.push_back(std::move(u));
-      } else if (c->name == "meta") {
+      } else {
         runtime::Meta m;
         m.name = c->attrOr("name", "");
         m.content = c->attrOr("content", "");
@@ -144,6 +181,11 @@ private:
   std::shared_ptr<X3DNode> readNode(const xml::Element &el,
                                     runtime::Scene &scene,
                                     runtime::ProtoBody *currentProtoBody = nullptr) {
+    if (checkHeaderOrder_ && (headStatement(el.name) || el.name == "head")) {
+      const auto detail = el.name == "head" ? "XML head must be a child of X3D before Scene"
+                                           : "XML " + el.name + " belongs in head";
+      readerWarnings_.push_back(headerDiagnostic(detail, !el.hasAttr("USE")));
+    }
     // USE: resolve to the existing shared node; ignore this element's fields.
     if (const std::string *use = el.attr("USE")) {
       return scene.resolve(*use);

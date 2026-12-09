@@ -572,9 +572,12 @@
 - id: file-entity-order
   source: 6.2.1/prose/4
   surface: document
-  status: gap
+  status: partial
   summary: A file orders entities and statements according to its declared edition and encoding.
-  remaining: Check head statements, scene structure and declaration order, including syntax recovered by readers.
+  evidence:
+    - "native:validate diagnoses X3D header order without losing recoverable content"
+    - "native:validate accepts ordered X3D declarations and unordered JSON members"
+  remaining: Complete order checks within scene bodies and verify the corresponding rules for the other supported editions.
 
 - id: file-field-value-constraints
   source: 6.2.1/prose/5
@@ -1464,7 +1467,8 @@
   evidence:
     - "native:validate reports a missing X3D 4.0 profile after a lenient read"
     - "native:RuntimeSession: host capability admission checks profile and component declarations"
-  remaining: Check placement immediately after Header in Classic and validation of bare documents.
+    - "native:validate diagnoses X3D header order without losing recoverable content"
+  remaining: Distinguish bare documents submitted for file validation from headerless fragments used for scene creation.
 
 - id: core-reject-unsupported-profile
   source: 7.2.5.3@3a04f7a0c22a
@@ -4567,12 +4571,14 @@
 - id: core-review-header-and-statement-order
   source: 7.2.5.1/prose/1
   surface: document
-  status: gap
-  summary: Header and PROFILE precede any COMPONENT, UNIT or META declarations, followed by scene content.
-  remaining: >-
-    The validator accepts a ClassicVRML META before PROFILE and an XML head
-    with meta before component. Diagnose misordered or misplaced declarations
-    in ordered encodings while keeping JSON object members order-independent.
+  status: verified
+  summary: The X3D 4.0 validator checks ClassicVRML and XML header statement order and accepts JSON object members in any order.
+  finding: CORE-HEADER-STATEMENT-ORDER
+  evidence:
+    - "native:validate diagnoses X3D header order without losing recoverable content"
+    - "native:validate accepts ordered X3D declarations and unordered JSON members"
+    - "native:validate reports a missing X3D 4.0 profile after a lenient read"
+    - "native:asset document loading preserves duplicate DEF diagnostics and source scopes"
 
 - id: core-review-profile-token-spellings
   source: 7.2.5.3/prose/5
@@ -4856,13 +4862,14 @@
 - id: core-review-level-one-statements
   source: 7.5/table-7.2/18
   surface: host
-  status: partial
+  status: verified
   summary: Core level 1 supports Header, PROFILE, COMPONENT, UNIT and META.
   evidence:
     - "native:unit_header_validation_all_encodings"
     - "native:metadata_worldinfo_xml_roundtrip"
     - "native:Core Level 1 reads and routes every metadata and WorldInfo field"
-  remaining: Apply the strict authored ordering and misplaced statement diagnostics from core-review-header-and-statement-order.
+    - "native:validate diagnoses X3D header order without losing recoverable content"
+    - "native:validate accepts ordered X3D declarations and unordered JSON members"
   sdk:
     disposition: sdk
 

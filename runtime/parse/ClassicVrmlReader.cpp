@@ -4,6 +4,7 @@
 #include "DynamicField.hpp"
 #include "FieldAliases.hpp"
 #include "FieldValueIO.hpp"
+#include "HeaderDiagnostics.hpp"
 #include "JsonLite.hpp"
 #include "ProtoNameMaps.hpp"
 #include "NodeBuilder.hpp"
@@ -13,9 +14,20 @@
 #include "x3d/nodes/X3DNodeFactory.hpp"
 
 #include <charconv>
+#include <optional>
 
 namespace x3d::codec {
 namespace {
+enum class HeaderStatement { Profile, Component, Unit, Meta };
+
+std::optional<HeaderStatement> headerStatement(const VrmlToken &token) {
+  if (token.isWord("PROFILE")) return HeaderStatement::Profile;
+  if (token.isWord("COMPONENT")) return HeaderStatement::Component;
+  if (token.isWord("UNIT")) return HeaderStatement::Unit;
+  if (token.isWord("META")) return HeaderStatement::Meta;
+  return std::nullopt;
+}
+
 // Application-specific comments, not ClassicVRML grammar. Invalid payloads are
 // ignored as comments; metadata is attached only to the immediately next token.
 template <typename Declaration>
@@ -157,15 +169,24 @@ void ClassicVrmlReader::parseHeaderLine(const std::vector<std::string> &parts,
 
 void ClassicVrmlReader::parseHeaderStatements(VrmlTokenizer &tok,
                                               runtime::X3DDocument &doc) {
-  for (;;) {
+  std::optional<HeaderStatement> last;
+  while (const auto statement = headerStatement(tok.peek())) {
     const VrmlToken &t = tok.peek();
-    if (t.atEnd())
-      return;
-    if (t.isWord("PROFILE")) {
+    if (doc.version.starts_with("4.")) {
+      if (last && (*statement < *last || *statement == HeaderStatement::Profile)) {
+        const std::string detail = *statement == HeaderStatement::Profile
+            ? "PROFILE must appear once, immediately after the ClassicVRML header"
+            : t.text + " is out of order in the ClassicVRML header";
+        const bool preserved = *statement != HeaderStatement::Profile || doc.profileRaw.empty();
+        doc.readerWarnings.push_back(headerDiagnostic(detail, preserved));
+      }
+      if (!last || *last < *statement) last = statement;
+    }
+    if (*statement == HeaderStatement::Profile) {
       tok.next();
       std::string name = expectWord(tok, "PROFILE name");
       doc.setProfileToken(name);
-    } else if (t.isWord("COMPONENT")) {
+    } else if (*statement == HeaderStatement::Component) {
       tok.next();
       // `COMPONENT name:level` — the lexer keeps "name:level" as one token.
       std::string spec = expectWord(tok, "COMPONENT spec");
@@ -179,21 +200,19 @@ void ClassicVrmlReader::parseHeaderStatements(VrmlTokenizer &tok,
         comp.level = parseInt(spec.substr(colon + 1));
       }
       doc.head.components.push_back(std::move(comp));
-    } else if (t.isWord("UNIT")) {
+    } else if (*statement == HeaderStatement::Unit) {
       tok.next();
       runtime::Unit u;
       u.category = expectWord(tok, "UNIT category");
       u.name = expectWord(tok, "UNIT name");
       u.conversionFactor = parseUnitConversionFactor(expectWord(tok, "UNIT factor"));
       doc.head.units.push_back(std::move(u));
-    } else if (t.isWord("META")) {
+    } else {
       tok.next();
       runtime::Meta m;
       m.name = expectWord(tok, "META name");
       m.content = expectWord(tok, "META content");
       doc.head.meta.push_back(std::move(m));
-    } else {
-      return; // first non-header token: the scene body begins
     }
   }
 }
@@ -221,6 +240,10 @@ void ClassicVrmlReader::parseSceneBody(VrmlTokenizer &tok,
     } else if (t.isWord("EXPORT")) {
       parseExport(tok, scene);
     } else {
+      if (interfaceIdentifierSyntax_ == build::InterfaceIdentifierSyntax::Classic4 && headerStatement(t)) {
+        readerWarnings_.push_back(headerDiagnostic(
+            t.text + " must precede the ClassicVRML scene statements", false));
+      }
       // A node statement (DEF/USE/<TypeName>). A proto-instance is detected
       // inside parseNode by checking the scene proto table first. At scene
       // root the parent is null (Scene root) and the parent field is empty.

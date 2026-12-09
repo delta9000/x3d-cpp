@@ -164,7 +164,8 @@ struct ResourceDiagnostic {
   }
   bool isAuthoredStatementError() const {
     return reason == Reason::Malformed && ((nodeType == "IMPORT" && field == "inlineDEF") ||
-           (nodeType == "EXPORT" && field == "localDEF"));
+           (nodeType == "EXPORT" && field == "localDEF") ||
+           (nodeType == "X3D" && field == "header"));
   }
   bool isAuthoredRouteOrderError() const {
     return reason == Reason::Malformed && nodeType == "ROUTE" &&
