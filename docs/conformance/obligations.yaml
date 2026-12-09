@@ -7159,3 +7159,194 @@
   status: verified
   summary: "TexCoordDamper2D produces typed exponential transitions and immediate reset outputs."
   evidence: ["scene:Followers/tex-coord-damper-2d:Damper.value_changed", "model:TexCoordDamper2D.step", "model:TexCoordDamper2D.set-value"]
+
+- id: cubemap-prose-material-sampling
+  source: 34.2.1/prose/1
+  surface: host
+  status: verified
+  summary: "Cube textures provide directional lookup in material slots and as MultiTexture stages in the reference hosts."
+  evidence: ["native:x3d_cpuraster_cube_map_test", "native:x3d_poc_cube_map_gl"]
+
+- id: cubemap-prose-mipmaps
+  source: 34.2.1/prose/2
+  surface: host
+  status: partial
+  summary: "Cube maps omit repeat fields and may use mipmaps and different kinds of 2D face source."
+  evidence: ["native:refOf: ComposedCubeMapTexture surfaces six face refs (CMT-1)"]
+  remaining: "Verify mip-level selection and dynamic source refresh for the supported texture properties."
+
+- id: cubemap-prose-face-format
+  source: 34.2.2@660b127d6655
+  surface: host
+  status: partial
+  summary: "Cube faces use the one-to-four channel meanings from the 2D texture format rules."
+  evidence: ["model:CubeMapOrientation.direction"]
+  remaining: "Verify intensity, alpha and component expansion for every channel count in both renderers."
+
+- id: cubemap-prose-square-power-of-two
+  source: 34.2.2@fbf98fb140e8
+  surface: host
+  status: partial
+  summary: "Cube source images have square power-of-two dimensions."
+  evidence: ["native:validate checks composed cube map pixel face dimensions"]
+  remaining: "Check decoded URL faces, MovieTexture frames and single-file cube assets as well as authored pixels."
+
+- id: cubemap-prose-matched-dimensions
+  source: 34.2.2@9630de0c04d8
+  surface: host
+  status: partial
+  summary: "All faces in one cube map have the same dimensions."
+  evidence: ["native:validate checks composed cube map pixel face dimensions"]
+  remaining: "Enforce the requirement for resolved and dynamic sources. The GL host currently resizes unequal faces."
+
+- id: cubemap-prose-dimension-error
+  source: 34.2.2@aae1caaf1efc
+  surface: document
+  status: partial
+  summary: "The document validator reports rectangular or differently sized authored PixelTexture faces as errors."
+  evidence: ["native:validate checks composed cube map pixel face dimensions"]
+  remaining: "Propagate equivalent diagnostics for resolved host images and verify their fallback."
+
+- id: cubemap-prose-2d-formats
+  source: 34.2.3@f4499a88d6dc
+  surface: host
+  status: partial
+  summary: "Composed cube map URL faces use the 2D texture image formats."
+  evidence: ["native:refOf: ComposedCubeMapTexture surfaces six face refs (CMT-1)"]
+  remaining: "Verify decoded PNG and JPEG in cube faces across selected hosts and track the core format rules in Clause 18."
+
+- id: cubemap-prose-direction-vector
+  source: 34.2.4/prose/1
+  surface: host
+  status: verified
+  summary: "A 3D texture coordinate selects the texel in the direction from the cube center."
+  evidence: ["model:CubeMapOrientation.direction"]
+
+- id: cubemap-prose-coordinate-generation
+  source: 34.2.4@99e6dca9c8e5
+  surface: host
+  status: partial
+  summary: "Level 2 Texturing support and normal or reflection generators are recommended when using cube environment maps."
+  evidence: ["native:x3d_poc_cube_map_gl"]
+  remaining: "Check all claimed automatic coordinate modes and their association with the preferred Texturing level."
+
+- id: cubemap-prose-explicit-direction
+  source: 34.2.4@21e2c3fd7f7e
+  surface: host
+  status: verified
+  summary: "Explicit TextureCoordinate3D values select cube lookup directions."
+  evidence: ["model:CubeMapOrientation.direction", "scene:CubeMapTexturing/explicit-direction-coordinates:Directions.point"]
+
+- id: cubemap-prose-face-orientation
+  source: 34.2.5@b2ac66aee97b
+  surface: host
+  status: partial
+  summary: "Top and bottom follow positive and negative Y. Horizontal faces follow the Background panorama convention in reference hosts."
+  evidence: ["model:CubeMapOrientation.vertical-faces", "model:CubeMapOrientation.horizontal-faces"]
+  remaining: "Resolve the difference between the drawn horizontal axes in Figure 34.1 and the implemented Background convention."
+
+- id: cubemap-prose-abstract
+  source: 34.3.1/grammar/1
+  surface: runtime
+  status: partial
+  summary: "Cube sources inherit the single-texture interface, description, metadata and textureProperties."
+  evidence: ["scene:CubeMapTexturing/composed-cube-map-texture:Tex.textureProperties"]
+  remaining: "Verify full inherited field types and defaults across the public bindings."
+
+- id: cubemap-prose-composed-faces
+  source: 34.4.1/prose/1
+  surface: host
+  status: verified
+  summary: "The six face fields refer to separate 2D textures and can be updated independently."
+  evidence: ["native:refOf: ComposedCubeMapTexture surfaces six face refs (CMT-1)", "scene:CubeMapTexturing/routed-face-replacement:Target.backTexture"]
+
+- id: cubemap-prose-composed-repeat
+  source: 34.4.1@e87ba92d09fa
+  surface: host
+  status: partial
+  summary: "Face repeatS and repeatT do not affect cube sampling."
+  evidence: ["scene:CubeMapTexturing/shared-pixels-with-ignored-repeat-flags:Pixels.repeatS"]
+  remaining: "Add a rendered comparison near the face edges using identical texels and opposite repeat flags."
+
+- id: cubemap-prose-generated-camera
+  source: 34.4.2/prose/1
+  surface: host
+  status: partial
+  summary: "Generated cube capture uses an origin and orientation derived from the associated geometry in world space."
+  evidence: ["native:generatedCubeMaps: origin, users and render flag (REQ-CUBE)"]
+  remaining: "Verify the required capture orientation for rotated user geometry. The common policy draws faces along world axes."
+
+- id: cubemap-prose-generated-exclusion
+  source: 34.4.2/prose/2
+  surface: host
+  status: verified
+  summary: "The world-space capture excludes placements that sample the generated cube to avoid self-rendering recursion."
+  evidence: ["native:generatedCubeMaps: origin, users and render flag (REQ-CUBE)", "native:x3d_cpuraster_generated_cube_map_test"]
+
+- id: cubemap-prose-generated-frustum
+  source: 34.4.2@a2afca41dc29
+  surface: host
+  status: partial
+  summary: "Each face capture uses a square 90-degree field of view."
+  evidence: ["native:x3d_cpuraster_generated_cube_map_test"]
+  remaining: "Verify exact image boundaries and ray directions with host-rendered geometry near corners."
+
+- id: cubemap-prose-generated-size
+  source: 34.4.2/prose/4
+  surface: host
+  status: partial
+  summary: "GeneratedCubeMapTexture exposes the requested face resolution in its render descriptor."
+  evidence: ["native:GeneratedCubeMapTexture: descriptor and NEXT_FRAME_ONLY reset (REQ-CUBE)", "scene:CubeMapTexturing/generated-cube-map-texture:Gen.size"]
+  remaining: "Verify the host uses the authored size when allocating face images over its claimed range."
+
+- id: cubemap-prose-generated-update
+  source: 34.4.2/prose/5
+  surface: host
+  status: verified
+  summary: "ALWAYS renders each frame, NONE stops regeneration, and NEXT_FRAME_ONLY schedules exactly one capture."
+  evidence: ["native:generatedCubeMaps: origin, users and render flag (REQ-CUBE)", "native:x3d_cpuraster_generated_cube_map_test"]
+
+- id: cubemap-prose-generated-update-reset
+  source: 34.4.2@c20cc1098fa5
+  surface: runtime
+  status: verified
+  summary: "At the next frame the one-shot update mode resets to NONE and emits a routable change."
+  evidence: ["native:GeneratedCubeMapTexture: descriptor and NEXT_FRAME_ONLY reset (REQ-CUBE)", "scene:CubeMapTexturing/reset-propagates-through-texture-chain:Last.description"]
+
+- id: cubemap-prose-image-file
+  source: 34.4.3/prose/1
+  surface: host
+  status: verified
+  summary: "ImageCubeMapTexture reads the six faces from a single resource, with DDS exercised through the reference renderer."
+  evidence: ["native:refOf: ImageCubeMapTexture is a url cube ref resolved as one image (REQ-CUBE)", "native:x3d_poc_cube_map_gl"]
+
+- id: cubemap-prose-image-url
+  source: 34.4.3/prose/2
+  surface: host
+  status: verified
+  summary: "URL candidates are tried in order and an empty URL removes the texture from rendering."
+  evidence: ["native:refOf: ImageCubeMapTexture is a url cube ref resolved as one image (REQ-CUBE)", "scene:CubeMapTexturing/image-cube-map-texture:items.Cube.material.textures"]
+
+- id: cubemap-prose-level-1
+  source: 34.5/table-34.2/2
+  surface: reference
+  status: partial
+  summary: "Level 1 requires Core, Grouping, Shape, Rendering and Texturing at level 1 and ComposedCubeMapTexture."
+  evidence: ["native:x3d_cpuraster_cube_map_test"]
+  remaining: "Close composed map field constraints and conformance across source types."
+
+- id: cubemap-prose-level-2
+  source: 34.5/table-34.2/5
+  surface: reference
+  status: partial
+  summary: "Level 2 adds ImageCubeMapTexture with full field support."
+  evidence: ["native:x3d_poc_cube_map_gl"]
+  remaining: "Verify resolved face dimension diagnostics, refresh and URL edge cases across hosts."
+
+- id: cubemap-prose-level-3
+  source: 34.5/table-34.2/7
+  surface: reference
+  status: partial
+  summary: "Level 3 adds GeneratedCubeMapTexture with full field support."
+  evidence: ["native:x3d_cpuraster_generated_cube_map_test"]
+  remaining: "Verify capture orientation and the resolution range of configured renderers."

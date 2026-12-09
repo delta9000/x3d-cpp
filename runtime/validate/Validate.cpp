@@ -7,6 +7,7 @@
 #include "SceneNames.hpp"
 #include "X3DVersionFit.hpp"
 #include "x3d/nodes/Anchor.hpp"
+#include "x3d/nodes/ComposedCubeMapTexture.hpp"
 #include "x3d/nodes/Coordinate.hpp"
 #include "x3d/nodes/CoordinateDamper.hpp"
 #include "x3d/nodes/HAnimHumanoid.hpp"
@@ -14,6 +15,7 @@
 #include "x3d/nodes/IndexedLineSet.hpp"
 #include "x3d/nodes/Layout.hpp"
 #include "x3d/nodes/LoadSensor.hpp"
+#include "x3d/nodes/PixelTexture.hpp"
 #include "x3d/nodes/StaticGroup.hpp"
 #include "x3d/nodes/TexCoordDamper2D.hpp"
 #include "x3d/nodes/X3DChildNode.hpp"
@@ -23,6 +25,7 @@
 
 #include <algorithm>
 #include <any>
+#include <bit>
 #include <map>
 #include <memory>
 #include <set>
@@ -254,6 +257,29 @@ void indexedGeometry(const X3DDocument &doc, Diagnostics &out) {
     if (peer) walkCoordIndex(*peer, out, seen);
 }
 
+// §34.2.2. Authored pixels are available to the validator without a host
+// resolver. URL textures and generated frames require host-side checks.
+void cubePixelDimensions(const nodes::ComposedCubeMapTexture &cube, Diagnostics &out) {
+  int side = 0;
+  for (const auto &face : {cube.getFrontTexture(), cube.getBackTexture(), cube.getLeftTexture(),
+                           cube.getRightTexture(), cube.getTopTexture(), cube.getBottomTexture()}) {
+    const auto *texture = dynamic_cast<const nodes::PixelTexture *>(face.get());
+    if (!texture) continue;
+    const auto &image = texture->getImage();
+    if (image.width == 0 && image.height == 0) continue; // no source image
+    if (image.width != image.height || image.width <= 0 ||
+        !std::has_single_bit(static_cast<unsigned>(image.width))) {
+      add(out, Category::Range, Severity::Error,
+          "ComposedCubeMapTexture PixelTexture faces must be square and power-of-two");
+      continue;
+    }
+    if (side == 0) side = image.width;
+    if (image.width != side)
+      add(out, Category::Range, Severity::Error,
+          "ComposedCubeMapTexture PixelTexture faces must have identical dimensions");
+  }
+}
+
 // A loaded Inline has its own scene roots, which are also exposed
 // through a synthetic Group in the caller. Check those roots in their scope.
 void sceneStructure(const Scene &rootScene, Diagnostics &out) {
@@ -321,6 +347,8 @@ void sceneStructure(const Scene &rootScene, Diagnostics &out) {
         };
         checkDamperLengths(dynamic_cast<const nodes::CoordinateDamper *>(node));
         checkDamperLengths(dynamic_cast<const nodes::TexCoordDamper2D *>(node));
+        if (const auto *cube = dynamic_cast<const nodes::ComposedCubeMapTexture *>(node))
+          cubePixelDimensions(*cube, out);
       }
       const bool grouping = x3d40 && (dynamic_cast<const nodes::X3DGroupingNode *>(node) ||
                                      dynamic_cast<const nodes::StaticGroup *>(node));

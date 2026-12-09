@@ -741,3 +741,25 @@ TEST_CASE("validate checks authored array lengths on dampers") {
   CHECK(issues[0].message.starts_with("CoordinateDamper initialValue"));
   CHECK(issues[1].message.starts_with("TexCoordDamper2D initialValue"));
 }
+
+TEST_CASE("validate checks composed cube map pixel face dimensions") {
+  const auto valid = parse(R"(<X3D version='4.0'><Scene><Shape><Appearance><ComposedCubeMapTexture>)"
+                           R"(<PixelTexture containerField='frontTexture' image='2 2 1 0 1 2 3'/>)"
+                           R"(<PixelTexture containerField='backTexture' image='2 2 1 0 0 0 0'/>)"
+                           R"(<PixelTexture containerField='leftTexture'/>)"
+                           R"(<ImageTexture containerField='rightTexture'/>)"
+                           R"(</ComposedCubeMapTexture></Appearance></Shape></Scene></X3D>)");
+  CHECK(only(valid, Category::Range).empty());
+
+  const auto invalid = parse(R"(<X3D version='4.0'><Scene><Shape><Appearance><ComposedCubeMapTexture>)"
+                             R"(<PixelTexture containerField='frontTexture' image='2 2 1 0 0 0 0'/>)"
+                             R"(<PixelTexture containerField='backTexture' image='1 1 1 0'/>)"
+                             R"(<PixelTexture containerField='leftTexture' image='1 2 1 0 0'/>)"
+                             R"(<PixelTexture containerField='rightTexture' image='3 3 1 0 0 0 0 0 0 0 0 0'/>)"
+                             R"(</ComposedCubeMapTexture></Appearance></Shape></Scene></X3D>)");
+  const auto issues = only(invalid, Category::Range);
+  REQUIRE(issues.size() == 3);
+  CHECK(issues[0].message.ends_with("must have identical dimensions"));
+  CHECK(issues[1].message.ends_with("must be square and power-of-two"));
+  CHECK(issues[2].message.ends_with("must be square and power-of-two"));
+}
