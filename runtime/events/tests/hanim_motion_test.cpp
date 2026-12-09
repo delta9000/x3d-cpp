@@ -4,6 +4,7 @@
 #include "VrmlWriter.hpp"
 #include "X3DSceneBridge.hpp"
 #include "X3DParse.hpp"
+#include "x3d/nodes/HAnimDisplacer.hpp"
 #include "x3d/nodes/HAnimHumanoid.hpp"
 #include "x3d/nodes/HAnimJoint.hpp"
 #include "x3d/nodes/HAnimMotion.hpp"
@@ -541,4 +542,45 @@ TEST_CASE("X3D 4.0 HAnim joint arrays reject invalid live input") {
   ctx.tick(2);
   CHECK(joint->getSkinCoordWeight() == MFFloat{0.5f});
   CHECK(ctx.writeField(joint.get(), "skinCoordIndex", MFInt32{2}) == FieldWriteResult::Ok);
+}
+
+TEST_CASE("X3D 4.0 HAnim segment and displacer fields enforce live numeric constraints") {
+  auto doc = x3d::codec::parseDocument(R"(<X3D profile="Full" version="4.0"><Scene>
+    <HAnimSegment DEF="Segment" name="pelvis" mass="2">
+      <HAnimDisplacer DEF="Displacer" name="morph_action" coordIndex="0" displacements="0 1 0"/>
+    </HAnimSegment>
+    <Script DEF="Source"><field name="tensor" type="MFFloat" accessType="inputOutput"/></Script>
+    <ROUTE fromNode="Source" fromField="tensor_changed" toNode="Segment" toField="set_momentsOfInertia"/>
+  </Scene></X3D>)");
+  const auto segment = std::dynamic_pointer_cast<HAnimSegment>(doc.scene.resolve("Segment"));
+  const auto displacer = std::dynamic_pointer_cast<HAnimDisplacer>(doc.scene.resolve("Displacer"));
+  const auto source = doc.scene.resolve("Source");
+  REQUIRE(segment);
+  REQUIRE(displacer);
+  REQUIRE(source);
+
+  X3DExecutionContext ctx;
+  ctx.buildSceneGraph(doc.scene);
+  REQUIRE(ctx.buildFrom(doc.scene).routesAdded == 1);
+  REQUIRE(ctx.writeField(segment.get(), "mass", 3.0f) == FieldWriteResult::Ok);
+  CHECK(ctx.writeField(segment.get(), "mass", -1.0f) == FieldWriteResult::Filtered);
+  CHECK(ctx.postEvent(segment.get(), "set_mass", std::numeric_limits<float>::infinity()) ==
+        FieldWriteResult::Filtered);
+  const MFFloat tensor{1, 0, 0, 0, 2, 0, 0, 0, 3};
+  REQUIRE(ctx.writeField(segment.get(), "momentsOfInertia", tensor) == FieldWriteResult::Ok);
+  auto negativeTensor = tensor;
+  negativeTensor[4] = -2;
+  CHECK(ctx.writeField(segment.get(), "momentsOfInertia", negativeTensor) == FieldWriteResult::Filtered);
+  REQUIRE(ctx.postEvent(source.get(), "set_tensor", MFFloat{2, 0, 1}) == FieldWriteResult::Ok);
+  CHECK(ctx.writeField(displacer.get(), "coordIndex", MFInt32{-1}) == FieldWriteResult::Filtered);
+  REQUIRE(ctx.postEvent(displacer.get(), "set_weight", -1.25f) == FieldWriteResult::Ok);
+  const auto nan = std::numeric_limits<float>::quiet_NaN();
+  CHECK(ctx.writeField(displacer.get(), "weight", nan) == FieldWriteResult::Filtered);
+  CHECK(ctx.writeField(displacer.get(), "displacements", MFVec3f{{0, 1, nan}}) == FieldWriteResult::Filtered);
+  CHECK(ctx.writeField(segment.get(), "centerOfMass", SFVec3f{0, nan, 0}) == FieldWriteResult::Filtered);
+  ctx.tick(1);
+  CHECK(segment->getMass() == 3);
+  CHECK(segment->getMomentsOfInertia() == tensor);
+  CHECK(displacer->getCoordIndex() == MFInt32{0});
+  CHECK(displacer->getWeight() == -1.25f);
 }

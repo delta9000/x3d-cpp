@@ -6975,3 +6975,18 @@
     the permitted hint lengths on writes, queued inputs, and ROUTEs. Indices
     and weights are individually writable so an application can resize both
     fields in successive valid updates.
+
+- id: HANIM-SEGMENT-DISPLACER-RANGES
+  nodes: [HAnimSegment, HAnimDisplacer]
+  component: HAnim
+  clause: "26.3.1, 26.3.5; ISO/IEC 19774-1:2019 6.4"
+  severity: major
+  status: fixed
+  fields: [HAnimSegment.mass, HAnimSegment.centerOfMass, HAnimSegment.momentsOfInertia, HAnimDisplacer.coordIndex, HAnimDisplacer.displacements, HAnimDisplacer.weight]
+  summary: X3D 4.0 document validation missed malformed segment inertia and negative displacer indices. Live field writes accepted invalid geometry data.
+  note: >-
+    Validation requires nine inertia entries and nonnegative displacer
+    indices. On live input the context also enforces finite numeric values
+    and the nonnegative ranges of mass and inertia. A displacer can still use
+    negative weights and signed displacement vectors. Rejected writes leave
+    the previous values intact.

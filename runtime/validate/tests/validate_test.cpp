@@ -5,6 +5,9 @@
 #include "x3d/nodes/Appearance.hpp"
 #include "x3d/nodes/X3DInterfaceRegistry.hpp"
 #include "x3d/nodes/FontStyle.hpp"
+#include "x3d/nodes/HAnimDisplacer.hpp"
+#include "x3d/nodes/HAnimSegment.hpp"
+#include "x3d/nodes/MetadataString.hpp"
 #include "x3d/nodes/PixelTexture3D.hpp"
 #include "x3d/nodes/ScreenFontStyle.hpp"
 #include "x3d/nodes/Text.hpp"
@@ -2270,6 +2273,53 @@ TEST_CASE("validate checks the X3D 4.0 HAnim joint weight range") {
     CHECK(issue.severity == Severity::Error);
     CHECK(issue.message == "HAnimJoint.skinCoordWeight requires values in [0, 1]");
   }
+}
+
+TEST_CASE("validate checks HAnimSegment inertia cardinality and preserves authored metadata") {
+  const auto doc = parse(R"(<X3D version='4.0' profile='Full'><Scene>
+    <HAnimSegment DEF='Segment' name='skull' mass='2' centerOfMass='0 -1 0'
+                  momentsOfInertia='1 0 0 0 2 0 0 0 3'>
+      <MetadataString name='credits' value='"Example"'/>
+      <CoordinateDouble containerField='coord' point='0 0 0'/>
+      <HAnimDisplacer name='raise_action' description='Raise the vertex'
+                      coordIndex='0' weight='-2' displacements='0 1 0'>
+        <MetadataString name='source' value='"Example"'/>
+      </HAnimDisplacer>
+    </HAnimSegment>
+    <HAnimSegment name='pelvis' momentsOfInertia=''/>
+    <HAnimSegment name='l_thigh' momentsOfInertia='1 0 0 0 1 0 0 0'>
+      <HAnimDisplacer name='lower_action' coordIndex='-1'/>
+    </HAnimSegment>
+    <HAnimSegment name='r_thigh' mass='-1' momentsOfInertia='1 0 0 0 -2 0 0 0 3'/>
+  </Scene></X3D>)");
+  const auto ranges = only(doc, Category::Range);
+  REQUIRE(ranges.size() == 3);
+  CHECK(std::ranges::any_of(ranges, [](const auto &issue) {
+    return issue.severity == Severity::Error &&
+           issue.message == "HAnimDisplacer.coordIndex requires nonnegative indices";
+  }));
+  for (const auto *field : {"HAnimSegment.mass", "HAnimSegment.momentsOfInertia"})
+    CHECK(std::ranges::any_of(ranges, [&](const auto &issue) { return issue.message.starts_with(field); }));
+  const auto issues = only(doc, Category::Value);
+  REQUIRE(issues.size() == 2);
+  for (const auto &issue : issues) {
+    CHECK(issue.severity == Severity::Error);
+    CHECK(issue.message == "HAnimSegment.momentsOfInertia requires nine values");
+  }
+  const auto segment = std::dynamic_pointer_cast<x3d::nodes::HAnimSegment>(doc.scene.resolve("Segment"));
+  REQUIRE(segment);
+  REQUIRE(segment->getMetadata());
+  CHECK(segment->getMetadata()->nodeTypeName() == "MetadataString");
+  REQUIRE(segment->getCoord());
+  CHECK(segment->getCoord()->nodeTypeName() == "CoordinateDouble");
+  REQUIRE(segment->getDisplacers().size() == 1);
+  const auto displacer = std::dynamic_pointer_cast<x3d::nodes::HAnimDisplacer>(segment->getDisplacers().front());
+  REQUIRE(displacer);
+  CHECK(displacer->getDescription() == "Raise the vertex");
+  CHECK(displacer->getWeight() == -2);
+  const auto source = std::dynamic_pointer_cast<x3d::nodes::MetadataString>(displacer->getMetadata());
+  REQUIRE(source);
+  CHECK(source->getValue() == x3d::core::MFString{"Example"});
 }
 
 TEST_CASE("validate rejects reversed Disk2D radii") {

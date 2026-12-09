@@ -3,6 +3,7 @@
 // NavigationInfo (§23.3.1, §23.4.4), the viewpoint list, and the shared
 // projection and framing helpers (CameraFit.hpp).
 #include "CameraFit.hpp"
+#include "HAnimIK.hpp"
 #include "RuntimeSession.hpp"
 
 #include "X3DParse.hpp"
@@ -88,6 +89,63 @@ TEST_CASE("camera feed: binding another Viewpoint sets cameraChanged") {
           FieldWriteResult::Ok);
   s->tick(0.1);
   CHECK(ex.delta().cameraChanged);
+}
+
+TEST_CASE("HAnimSite places an IK end effector and its accessory and bound camera") {
+  auto s = load(R"(
+    <NavigationInfo type='"NONE"' transitionType='"TELEPORT"'/>
+    <Viewpoint DEF="Overview"/>
+    <HAnimHumanoid DEF="Human" name="human" translation="4 0 0">
+      <HAnimJoint DEF="Joint" name="humanoid_root" containerField="skeleton">
+        <HAnimSegment name="sacrum">
+          <HAnimSite DEF="Site" name="grip_tip" translation="1 0 0">
+            <Shape DEF="Accessory"><Box/></Shape>
+          </HAnimSite>
+          <HAnimSite DEF="CameraSite" name="eye_view" translation="1 0 0">
+            <Viewpoint DEF="Eye" position="0 0 2"/>
+          </HAnimSite>
+        </HAnimSegment>
+      </HAnimJoint>
+      <HAnimJoint USE="Joint" containerField="joints"/>
+      <HAnimSite USE="Site" containerField="sites"/>
+      <HAnimSite USE="CameraSite" containerField="viewpoints"/>
+    </HAnimHumanoid>)");
+  REQUIRE(s);
+  auto &ctx = s->context();
+  auto &ex = s->extractor();
+  const auto initial = ex.fullSnapshot();
+  REQUIRE(initial.added.size() == 1);
+  const auto accessory = initial.added.front();
+  REQUIRE(ctx.boundViewpoint() == def(*s, "Overview"));
+  REQUIRE(ctx.postEvent(def(*s, "Eye"), "set_bind", SFBool{true}) == FieldWriteResult::Ok);
+  s->tick(0.1);
+  CHECK(ctx.boundViewpoint() == def(*s, "Eye"));
+  CHECK(ex.delta().cameraChanged);
+  auto eye = ex.camera().viewMatrix.inverse().transformPoint({});
+  CHECK(near(eye.x, 5));
+  CHECK(near(eye.y, 0));
+  CHECK(near(eye.z, 2));
+
+  const auto *site = def(*s, "Site");
+  const auto siteOffset = TransformSystem::localMatrix(site, ctx.geoProjection()).transformPoint({});
+  auto *joint = def(*s, "Joint");
+  const auto parentWorld = ctx.worldTransformAny(def(*s, "Human"));
+  const SFVec3f target{4, 1, 0};
+  const auto solution = hanim::solveJointChainIK({joint}, siteOffset, parentWorld, target);
+  REQUIRE(solution.size() == 1);
+  REQUIRE(ctx.postEvent(joint, "set_rotation", solution.front().rotation) == FieldWriteResult::Ok);
+  s->tick(0.2);
+  const auto delta = ex.delta();
+  CHECK(delta.cameraChanged);
+  CHECK(delta.updatedTransform == std::vector{accessory});
+  const auto attachment = ex.item(accessory).worldTransform.transformPoint({});
+  CHECK(near(attachment.x, target.x));
+  CHECK(near(attachment.y, target.y));
+  CHECK(near(attachment.z, target.z));
+  eye = ex.camera().viewMatrix.inverse().transformPoint({});
+  CHECK(near(eye.x, target.x));
+  CHECK(near(eye.y, target.y));
+  CHECK(near(eye.z, 2));
 }
 
 TEST_CASE("camera feed: clip planes from the Viewpoint, else the NavigationInfo") {

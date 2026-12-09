@@ -9472,18 +9472,23 @@
 - id: hanim-prose-displacer-interface
   source: 26.3.1/grammar/1
   surface: runtime
-  status: partial
+  status: verified
   summary: "HAnimDisplacer carries indexed vertex offsets, weight, name, description and metadata."
-  evidence: ["native:joint and segment displacers read live weights"]
-  remaining: "Verify all authored field ranges and binding behavior, including negative displacement weights."
+  finding: HANIM-SEGMENT-DISPLACER-RANGES
+  evidence:
+    - "scene:HAnim/hanim-displacer:Brow.name"
+    - "scene:HAnim/hanim-displacer:Brow.displacements"
+    - "scene:HAnim/hanim-displacer:Brow.weight"
+    - "native:validate checks HAnimSegment inertia cardinality and preserves authored metadata"
+    - "native:X3D 4.0 HAnim segment and displacer fields enforce live numeric constraints"
+    - "native:joint and segment displacers read live weights"
 
 - id: hanim-prose-segment-vertices
   source: 26.3.1/prose/1
   surface: runtime
-  status: partial
+  status: verified
   summary: "An application can modify a segment's vertex data through its coordinate node and keep other placements independent."
   evidence: ["native:Segment-shared geometry keeps per-Segment displacement in snapshot and delta"]
-  remaining: "Verify drawing and editing of CoordinateDouble data through multiple placements, along with the Coordinate path."
 
 - id: hanim-prose-segment-displacers
   source: 26.3.1/prose/4
@@ -9621,18 +9626,26 @@
 - id: hanim-prose-segment-properties
   source: 26.3.5/grammar/1
   surface: runtime
-  status: partial
+  status: verified
   summary: "The segment signature includes geometry, bounds, a coordinate source, displacers, mass, center of mass and inertia."
-  evidence: ["native:mass properties: a rotated segment's tensor turns into world axes"]
-  remaining: "Verify author field-level constraints, including inertia matrix size, and metadata through normal entry points."
+  finding: HANIM-SEGMENT-DISPLACER-RANGES
+  evidence:
+    - "scene:HAnim/hanim-segment:Thigh.centerOfMass"
+    - "scene:HAnim/hanim-segment:Thigh.mass"
+    - "scene:HAnim/hanim-segment:Thigh.momentsOfInertia"
+    - "scene:HAnim/hanim-segment:items.ThighBox.boundsMin"
+    - "native:validate checks HAnimSegment inertia cardinality and preserves authored metadata"
+    - "native:X3D 4.0 HAnim segment and displacer fields enforce live numeric constraints"
+    - "native:mass properties: a rotated segment's tensor turns into world axes"
 
 - id: hanim-prose-site-uses
   source: 26.3.6/prose/1
   surface: runtime
-  status: partial
+  status: verified
   summary: "HAnimSite supplies a local endpoint, attachment point or camera placement in an articulated hierarchy."
-  evidence: ["native:HAnimSite transforms its child geometry"]
-  remaining: "Exercise segment-relative camera binding in a configured host and accessory placement with an IK update."
+  evidence:
+    - "native:HAnimSite transforms its child geometry"
+    - "native:HAnimSite places an IK end effector and its accessory and bound camera"
 
 - id: hanim-prose-level-1
   source: 26.4/table-26.2/2

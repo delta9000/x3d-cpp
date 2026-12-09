@@ -408,11 +408,19 @@ TEST_CASE("HAnim skin normalIndex follows each corner's coordinate influences") 
 }
 
 TEST_CASE("Segment-shared geometry keeps per-Segment displacement in snapshot and delta") {
-  auto coord = createX3DNode("Coordinate");
-  set(coord, "point", std::vector<SFVec3f>{{0,0,0}, {1,0,0}, {0,1,0}, {1,1,0}});
+  bool useDouble = false;
+  bool bakeTexture = false;
+  SUBCASE("Coordinate shared by both segments") {}
+  SUBCASE("CoordinateDouble shared by both segments") { useDouble = true; }
+  SUBCASE("identical texture bake preserves each Segment deformation") { bakeTexture = true; }
+  auto coord = createX3DNode(useDouble ? "CoordinateDouble" : "Coordinate");
+  const auto points = [&](float height) -> std::any {
+    if (useDouble) return MFVec3d{{0,0,height}, {1,0,0}, {0,1,0}, {1,1,0}};
+    return MFVec3f{{0,0,height}, {1,0,0}, {0,1,0}, {1,1,0}};
+  };
+  set(coord, "point", points(0));
   auto sharedShape = shapeWith(coord);
-  SUBCASE("raw Segment meshes") {}
-  SUBCASE("identical texture bake preserves each Segment deformation") {
+  if (bakeTexture) {
     auto appearance = createX3DNode("Appearance");
     set(appearance, "textureTransform", createX3DNode("TextureTransform"));
     set(sharedShape, "appearance", appearance);
@@ -458,9 +466,16 @@ TEST_CASE("Segment-shared geometry keeps per-Segment displacement in snapshot an
   CHECK(extractor.item(initial.added[1]).geometry != secondIdentity);
   auto deltaFirst=extractor.item(initial.added[0]).mesh->positions[0].z;
   auto deltaSecond=extractor.item(initial.added[1]).mesh->positions[0].z;
+  CHECK(deltaFirst == doctest::Approx(1));
+  CHECK(deltaSecond == doctest::Approx(6));
   extractor.fullSnapshot();
   CHECK(deltaFirst==doctest::Approx(extractor.item(initial.added[0]).mesh->positions[0].z));
   CHECK(deltaSecond==doctest::Approx(extractor.item(initial.added[1]).mesh->positions[0].z));
+  REQUIRE(ctx.writeField(coord.get(), "point", points(0.25f)) == FieldWriteResult::Ok);
+  ctx.tick(2);
+  CHECK(extractor.delta().updatedGeometry.size() == 2);
+  CHECK(extractor.item(initial.added[0]).mesh->positions[0].z == doctest::Approx(1.25));
+  CHECK(extractor.item(initial.added[1]).mesh->positions[0].z == doctest::Approx(6.25));
 }
 
 TEST_CASE("HAnimSite transforms its child geometry") {
