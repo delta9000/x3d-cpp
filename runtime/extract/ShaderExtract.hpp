@@ -409,9 +409,13 @@ inline bool isSupportedShaderLanguage(const std::string &language) {
 }
 
 /// §31.2.2.3: the first supported, valid shader in `appearance.shaders`.
+using ComposedShaderSelection = std::function<bool(const x3d::nodes::ComposedShader &,
+                                                    ShaderCandidate &, ShaderProgramDesc &)>;
+
 inline ShaderSelection selectShader(const X3DNode *appearance,
                                     const DynamicFieldStore *authorFields,
-                                    const ShaderOptions &opts) {
+                                    const ShaderOptions &opts,
+                                    const ComposedShaderSelection &composedSelection = {}) {
   ShaderSelection sel;
   auto *app = dynamic_cast<const x3d::nodes::Appearance *>(appearance);
   if (!app) return sel;
@@ -429,8 +433,14 @@ inline ShaderSelection selectShader(const X3DNode *appearance,
       continue;
     }
     ShaderProgramDesc desc;
-    shader_detail::evaluate(*s, authorFields, opts, cand, desc);
-    const bool chosen = cand.valid;
+    const auto *composed = dynamic_cast<const x3d::nodes::ComposedShader *>(shader);
+    bool chosen;
+    if (composed && composedSelection) {
+      chosen = composedSelection(*composed, cand, desc);
+    } else {
+      shader_detail::evaluate(*s, authorFields, opts, cand, desc);
+      chosen = cand.valid;
+    }
     sel.candidates.push_back(cand);
     if (chosen) {
       sel.selected = s.get();

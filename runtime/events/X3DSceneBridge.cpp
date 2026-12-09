@@ -453,9 +453,26 @@ void attachStandardRuntime(Scene &scene, X3DExecutionContext &ctx,
   auto picks = std::make_shared<PickSensorSystem>(&scene); // §38 pick sensors
   detail::forEachNode(scene, [&](X3DNode *n) { picks->attach(n, ctx); });
   ctx.addSystem(picks);
-  attachLoadSensors(scene, ctx, std::move(assetResolver),
-                    std::move(assetResolverWithBase), baseUrl); // §9 LoadSensor
-  attachShaders(scene, ctx, std::move(shaderOptions)); // §31 isSelected/isValid
+  // A compiler-backed LoadSensor samples the shader system's stage status.
+  const auto shaders = shaderOptions.compiler ? attachShaders(scene, ctx, std::move(shaderOptions)) : nullptr;
+  const auto loaders = attachLoadSensors(scene, ctx, std::move(assetResolver),
+                                        std::move(assetResolverWithBase), baseUrl); // §9 LoadSensor
+  if (shaders) {
+    loaders->setShaderLoadProbe([weak = std::weak_ptr(shaders)](const X3DNode *part)
+                                    -> std::optional<ShaderLoadReport> {
+      const auto system = weak.lock();
+      if (!system) return std::nullopt;
+      const auto report = system->partLoad(part);
+      if (!report) return std::nullopt;
+      using extract::shader_detail::SourceState;
+      ChildStatus source = ChildStatus::Failed;
+      if (report->source == SourceState::Ready) source = ChildStatus::Ready;
+      else if (report->source == SourceState::Pending) source = ChildStatus::Loading;
+      return ShaderLoadReport{source, report->compiled, report->refreshGeneration};
+    });
+  } else {
+    attachShaders(scene, ctx, std::move(shaderOptions)); // §31 isSelected/isValid
+  }
   attachGeneratedCubeMaps(scene, ctx); // §34.4.2 `NEXT_FRAME_ONLY` reset
   attachRenderedTextures(scene, ctx);  // §18.4.7 capture schedule, isActive
   attachTextureProjectors(scene, ctx); // §42 aspectRatio

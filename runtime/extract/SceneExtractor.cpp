@@ -2,6 +2,7 @@
 // Scene-to-RenderItem extraction.
 
 #include "SceneExtractor.hpp"
+#include "ShaderSystem.hpp"
 #include "TextSystem.hpp"
 #include "UrlRefreshSystem.hpp"
 #include "X3DSceneBridge.hpp"
@@ -1810,8 +1811,10 @@ std::optional<ShaderProgramDesc> SceneExtractor::shaderFor(const X3DNode *appear
   auto &memo = shaderMemo_[appearance];
   if (memo.epoch != shaderEpoch_) {
     memo.epoch = shaderEpoch_;
-    memo.program =
-        selectShader(appearance, scene_.authorFields.get(), meshOptions_.shaders).program;
+    if (auto *system = ctx_.findSystem<ShaderSystem>())
+      memo.program = system->select(appearance, ctx_).program;
+    else
+      memo.program = selectShader(appearance, scene_.authorFields.get(), meshOptions_.shaders).program;
   }
   // Texture fields resolve like material textures (memoized per url), on
   // every call so a texture still loading arrives on a later refresh.

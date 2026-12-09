@@ -24,11 +24,13 @@
 #include "x3d/nodes/Anchor.hpp"
 #include "x3d/nodes/Inline.hpp"
 
+#include <algorithm>
 #include <any>
 #include <cstddef>
 #include <cstdint>
 #include <functional>
 #include <memory>
+#include <optional>
 #include <string>
 #include <unordered_map>
 #include <unordered_set>
@@ -104,6 +106,13 @@ struct ChildLoadPlan {
 };
 using ChildLoadPolicy = std::function<ChildLoadPlan(X3DNode *child, const Scene &)>;
 
+// Annex I.3.3 separates source loading from readiness for shader activity.
+struct ShaderLoadReport {
+  ChildStatus source;
+  bool compiled;
+  std::uint64_t refreshGeneration;
+};
+
 class LoadSensorSystem : public System {
 public:
   explicit LoadSensorSystem(extract::AssetResolver resolver = nullptr,
@@ -115,6 +124,9 @@ public:
 
   void setScene(const Scene *s) { scene_ = s; }
   void setChildLoadPolicy(ChildLoadPolicy p) { policy_ = std::move(p); }
+  void setShaderLoadProbe(std::function<std::optional<ShaderLoadReport>(const X3DNode *)> probe) {
+    shaderLoadProbe_ = std::move(probe);
+  }
   void setSensorHook(std::function<void(X3DNode *, bool, double)> h) {
     sensorHook_ = std::move(h);
   }
@@ -137,14 +149,18 @@ public:
   // nodeImplements references) would be emitted in every TU that merely includes
   // this header, breaking the headers-only x3d_cpp_all_headers link.
   inline void update(double now, X3DExecutionContext &ctx) override;
+  inline void endTick(double now, X3DExecutionContext &ctx) override;
 
 private:
+  inline void evaluate(double now, X3DExecutionContext &ctx, bool afterShaderStaging);
+
   struct ChildState {
     ChildStatus status = ChildStatus::NotStarted;
     std::size_t candidate = 0;       // next MFString index to try
     MFString lastUrl;
     bool lastLoad = true;
     bool preseeded = false;          // parse-time expanded Inline (already Ready)
+    std::uint64_t shaderRefreshGeneration = 0;
   };
   struct SensorState {
     std::unordered_map<X3DNode *, ChildState> children;
@@ -154,6 +170,7 @@ private:
     double activatedAt = 0.0;
     float lastProgress = -1.0f;
     std::uint64_t lastGen = 0;       // tick this sensor was last processed
+    std::optional<double> shaderPendingSince;
   };
 
   template <typename T>
@@ -176,6 +193,7 @@ private:
   std::string baseUrl_;
   const Scene *scene_ = nullptr;
   ChildLoadPolicy policy_;
+  std::function<std::optional<ShaderLoadReport>(const X3DNode *)> shaderLoadProbe_;
   std::function<void(X3DNode *, bool, double)> sensorHook_;
   std::function<void(X3DNode *, X3DNode *, ChildStatus)> childHook_;
   std::unordered_map<x3d::nodes::LoadSensor *, SensorState> state_;
@@ -187,6 +205,14 @@ private:
 // and emit the isActive/isLoaded/loadTime/progress edges. Per-sensor state lives
 // in state_; the node stays pure data.
 inline void LoadSensorSystem::update(double now, X3DExecutionContext &ctx) {
+  evaluate(now, ctx, false);
+}
+
+inline void LoadSensorSystem::endTick(double now, X3DExecutionContext &ctx) {
+  if (shaderLoadProbe_) evaluate(now, ctx, true);
+}
+
+inline void LoadSensorSystem::evaluate(double now, X3DExecutionContext &ctx, bool afterShaderStaging) {
   // tick() re-invokes update() in a settle loop until the cascade quiesces, so
   // the per-tick work (resolver polls, state transitions, bursts) must run at
   // most once per tick. Gate on tickGeneration(); re-invocations within the same
@@ -199,6 +225,12 @@ inline void LoadSensorSystem::update(double now, X3DExecutionContext &ctx) {
     SensorState &st = entry.second;
     if (st.lastGen == gen)
       continue;
+    // A routed URL edit can arrive in a later cascade turn of this tick.
+    // Sample shader watchers after staging has consumed those edits.
+    const bool watchesShader = shaderLoadProbe_ && std::ranges::any_of(ls->getChildren(), [&](const auto &node) {
+      return node && shaderLoadProbe_(node.get()).has_value();
+    });
+    if (watchesShader != afterShaderStaging) continue;
     st.lastGen = gen;
 
     // 1. enabled gate: a disabled sensor deactivates and resets so a later
@@ -220,6 +252,7 @@ inline void LoadSensorSystem::update(double now, X3DExecutionContext &ctx) {
     //    seeding new entries and diffing url/load for watched-child resets.
     std::vector<X3DNode *> watched;
     std::unordered_set<X3DNode *> present;
+    std::unordered_map<const X3DNode *, ShaderLoadReport> shaderLoads;
     // Owning handles for Scene::nodeBaseUrls lookups (keyed by ownership).
     std::unordered_map<X3DNode *, std::shared_ptr<X3DNode>> owners;
     for (const auto &childAny : ls->getChildren()) {
@@ -245,6 +278,17 @@ inline void LoadSensorSystem::update(double now, X3DExecutionContext &ctx) {
 
       auto [it, inserted] = st.children.try_emplace(c, ChildState{});
       ChildState &cs = it->second;
+      if (shaderLoadProbe_) {
+        if (const auto shader = shaderLoadProbe_(c)) {
+          shaderLoads.emplace(c, *shader);
+          if (!inserted && cs.shaderRefreshGeneration != shader->refreshGeneration) {
+            st.terminal = false;
+            restartTimeout = true;
+            setChildStatus(cs, c, ls, ChildStatus::NotStarted);
+          }
+          cs.shaderRefreshGeneration = shader->refreshGeneration;
+        }
+      }
       auto *uo = dynamic_cast<x3d::nodes::X3DUrlObject *>(c);
       const bool anchor = dynamic_cast<const x3d::nodes::Anchor *>(c) != nullptr;
       if (inserted) {
@@ -342,6 +386,10 @@ inline void LoadSensorSystem::update(double now, X3DExecutionContext &ctx) {
         setChildStatus(cs, c, ls, ChildStatus::NotStarted); // load=`FALSE` holds the child idle
         continue;
       }
+      if (const auto shader = shaderLoads.find(c); shader != shaderLoads.end()) {
+        setChildStatus(cs, c, ls, shader->second.source);
+        continue;
+      }
       MFString urls = uo ? uo->getUrl() : MFString{};
       if (urls.empty()) {
         setChildStatus(cs, c, ls, ChildStatus::Ready); // R3: empty url is vacuous
@@ -402,6 +450,10 @@ inline void LoadSensorSystem::update(double now, X3DExecutionContext &ctx) {
     if (restartTimeout)
       st.activatedAt = now;
 
+    bool activityAllowed = true;
+    for (const auto &[_, shader] : shaderLoads)
+      activityAllowed &= shader.compiled;
+
     // 6. Aggregate over the unique watch set and emit the transition edges.
     const std::size_t total = watched.size();
     std::size_t readyCount = 0, failedCount = 0, loadingCount = 0;
@@ -449,7 +501,7 @@ inline void LoadSensorSystem::update(double now, X3DExecutionContext &ctx) {
       if (!st.everEvaluated)
         successBurst(); // R6: empty watch set is a vacuous first-eval success
     } else if (failedCount > 0) {
-      if (st.everEvaluated && !st.active) {
+      if (activityAllowed && st.everEvaluated && !st.active) {
         // §9.4.3: a load that began and failed between two evaluations still
         // began, so isActive TRUE goes out now and the failure next time.
         st.active = true;
@@ -462,7 +514,7 @@ inline void LoadSensorSystem::update(double now, X3DExecutionContext &ctx) {
         failureBurst();
       }
     } else if (readyCount == total) {
-      if (st.everEvaluated && !st.active) {
+      if (activityAllowed && (st.everEvaluated || !shaderLoads.empty()) && !st.active) {
         // §9.4.3: a load that began and finished between two evaluations still
         // begins and ends. isActive TRUE goes out now, the completion events
         // at the next evaluation, so isActive carries one event per timestamp.
@@ -475,7 +527,7 @@ inline void LoadSensorSystem::update(double now, X3DExecutionContext &ctx) {
       } else {
         successBurst();
       }
-    } else if (loadingCount > 0) {
+    } else if (loadingCount > 0 && activityAllowed) {
       const float progress =
           static_cast<float>(readyCount) / static_cast<float>(total);
       if (!st.active) {
@@ -496,8 +548,13 @@ inline void LoadSensorSystem::update(double now, X3DExecutionContext &ctx) {
     // children) — the sensor idles until a child begins loading.
 
     // 7. timeOut deadline: measured from activation, re-read live, 0 = forever.
-    if (st.active && ls->getTimeOut() > 0 &&
-        now - st.activatedAt > ls->getTimeOut())
+    if (!activityAllowed && loadingCount > 0 && !st.terminal) {
+      if (restartTimeout || !st.shaderPendingSince) st.shaderPendingSince = now;
+    } else {
+      st.shaderPendingSince.reset();
+    }
+    const auto start = st.active ? std::optional<double>(st.activatedAt) : st.shaderPendingSince;
+    if (start && ls->getTimeOut() > 0 && now - *start > ls->getTimeOut())
       failureBurst();
 
     // 8.
