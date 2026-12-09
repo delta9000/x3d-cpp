@@ -38,6 +38,7 @@
 #include "x3d/nodes/PositionInterpolator.hpp"
 #include "x3d/nodes/PositionInterpolator2D.hpp"
 #include "x3d/nodes/ScalarInterpolator.hpp"
+#include "x3d/nodes/ScreenFontStyle.hpp"
 #include "x3d/nodes/SliderJoint.hpp"
 #include "x3d/nodes/Sound.hpp"
 #include "x3d/nodes/SpatialSound.hpp"
@@ -545,6 +546,10 @@ void sceneStructure(const Scene &rootScene, Diagnostics &out) {
             font && font->getJustify().size() > 2)
           add(out, Category::Value, Severity::Error,
               "FontStyle.justify accepts at most two values");
+        if (const auto *font = dynamic_cast<const nodes::ScreenFontStyle *>(node);
+            font && font->getJustify().size() > 2)
+          add(out, Category::Value, Severity::Error,
+              "ScreenFontStyle.justify accepts at most two values");
         if (const auto *disk = dynamic_cast<const nodes::Disk2D *>(node);
             disk && disk->getInnerRadius() > disk->getOuterRadius())
           add(out, Category::Range, Severity::Error,

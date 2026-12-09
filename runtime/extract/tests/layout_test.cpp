@@ -15,6 +15,7 @@
 
 #include "doctest/doctest.h"
 
+#include <algorithm>
 #include <cmath>
 #include <string>
 
@@ -551,6 +552,98 @@ TEST_CASE("ScreenFontStyle text is sized in points on screen") {
   // The glyphs are laid out in points; one point is pixelsPerPoint pixels.
   CHECK(label->worldTransform.m[0] == doctest::Approx(mpp10 * 2.0f));
   CHECK(world->worldTransform.m[0] == doctest::Approx(1.0f));
+}
+
+TEST_CASE("ScreenFontStyle scales row and column baselines with surface density") {
+  auto s = session(hud("",
+      R"(<Shape DEF='Rows'><Text string='"H" "H" "H"'><ScreenFontStyle DEF='RowFont'
+           pointSize='12' spacing='1.5'/></Text></Shape>
+         <Shape DEF='Columns'><Text string='"H" "H" "H"'><ScreenFontStyle
+           pointSize='8' spacing='2' horizontal='false' leftToRight='false'/></Text></Shape>)"));
+  auto &ctx = s->context();
+  auto &ex = s->extractor();
+  const auto pitch = [&](const RenderItem &item, bool horizontal, float expected) {
+    REQUIRE(item.mesh);
+    REQUIRE(item.mesh->positions.size() == 12);
+    for (std::size_t i : {4u, 8u}) {
+      const auto &p = item.mesh->positions;
+      const auto &a = p[i - 4], &b = p[i];
+      const auto step = item.worldTransform.transformDirection({b.x - a.x, b.y - a.y, b.z - a.z});
+      CHECK((horizontal ? step.y : step.x) == doctest::Approx(expected * kMpp));
+      CHECK((horizontal ? step.x : step.y) == doctest::Approx(0));
+    }
+  };
+  ctx.setSurface({800, 600, 1.0f});
+  ctx.tick(1);
+  const auto baseline = ex.fullSnapshot();
+  REQUIRE(baseline.added.size() == 2);
+  for (const auto id : baseline.added) {
+    const auto &item = ex.item(id);
+    const bool horizontal = item.path.back()->getDEF() == "Rows";
+    pitch(item, horizontal, horizontal ? -18.0f : -16.0f);
+  }
+  for (const float ppp : {4.0f / 3.0f, 2.0f}) {
+    ctx.setSurface({800, 600, ppp});
+    ctx.tick(1 + ppp);
+    const auto delta = ex.delta();
+    REQUIRE(delta.updatedTransform.size() == 2);
+    for (const auto id : delta.updatedTransform) {
+      const auto &item = ex.item(id);
+      const bool horizontal = item.path.back()->getDEF() == "Rows";
+      pitch(item, horizontal, (horizontal ? -18.0f : -16.0f) * ppp);
+    }
+  }
+
+  const auto font = s->scene().resolve("RowFont");
+  REQUIRE(font);
+  REQUIRE(ctx.writeField(font.get(), "topToBottom", false) == FieldWriteResult::Ok);
+  ctx.tick(4);
+  const auto *reversed = itemOf(*s, "Rows");
+  REQUIRE(reversed);
+  pitch(*reversed, true, 36);
+
+  REQUIRE(ctx.writeField(font.get(), "spacing", SFFloat{0}) == FieldWriteResult::Ok);
+  ctx.tick(5);
+  const auto *rows = itemOf(*s, "Rows");
+  REQUIRE(rows);
+  pitch(*rows, true, 0);
+}
+
+TEST_CASE("ScreenFontStyle sends font fallback, style and language to the glyph backend") {
+  auto doc = x3d::codec::parseDocument(
+      R"(<X3D profile='Full' version='4.0'><Scene>
+      <Shape DEF='Label'><Text string='"HH"'><ScreenFontStyle family='"Absent" "Selected"'
+        style='BOLDITALIC' language='zh-Hant' pointSize='10' justify='"" "BEGIN"'/>
+      </Text></Shape></Scene></X3D>)");
+  std::vector<FontKey> requests;
+  SessionOptions options;
+  options.meshOptions.fontMetrics = [&](const FontKey &key) {
+    requests.push_back(key);
+    if (key.family != "Selected") return GlyphResult{};
+    GlyphMetrics metrics;
+    metrics.advanceEm = 0.6f;
+    metrics.hasAtlasUv = true;
+    metrics.atlas = 42;
+    metrics.u1 = metrics.v1 = 0.5f;
+    return GlyphResult::makeReady(metrics);
+  };
+  auto s = RuntimeSession::create(std::move(doc), std::move(options));
+  const auto *item = itemOf(*s, "Label");
+  REQUIRE(item);
+  REQUIRE(item->mesh);
+  REQUIRE(item->mesh->positions.size() == 8);
+  CHECK(item->mesh->positions.front().x == doctest::Approx(0));
+  CHECK(item->mesh->positions[2].y == doctest::Approx(0));
+  REQUIRE(item->mesh->atlas);
+  CHECK(*item->mesh->atlas == 42);
+  REQUIRE_FALSE(requests.empty());
+  CHECK(std::ranges::any_of(requests, [](const FontKey &key) { return key.family == "Absent"; }));
+  CHECK(std::ranges::any_of(requests, [](const FontKey &key) {
+    return key.family == "Selected" && key.codepoint == U'H';
+  }));
+  CHECK(std::ranges::all_of(requests, [](const FontKey &key) {
+    return key.style == "BOLDITALIC" && key.language == "zh-Hant";
+  }));
 }
 
 TEST_CASE("Picking a HUD button laid out in pixels, and its TouchSensor frame") {

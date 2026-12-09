@@ -8,6 +8,7 @@
 #include "X3DFieldAddress.hpp"
 #include "DynamicField.hpp"   // author-field (Script) delivery fallback
 #include "FieldRead.hpp"
+#include "FieldValueIO.hpp"
 #include "x3d/nodes/X3DNode.hpp"
 #include "x3d/nodes/X3DNodeFactory.hpp"
 
@@ -159,7 +160,7 @@ public:
       const FieldInfo *f = findField(*a.node, a.field);
       std::any previousNodes = f->isNode() && f->get ? f->get(*a.node) : std::any{};
       if (const auto *tokens = std::any_cast<std::string>(&input.value); tokens && f->isEnum())
-        f->setEnumString(*a.node, *tokens);
+        setEnumInput(*a.node, *f, *tokens);
       else
         f->set(*a.node, input.value);
       if (f->isNode()) trackPlacement(a, input.value);
@@ -288,7 +289,7 @@ public:
         if (observer_)
           observer_(norm, std::move(d.previousNodes), d.value);
       } else if (enumField) {
-        enumField->setEnumString(*norm.node, *tokens);
+        setEnumInput(*norm.node, *enumField, *tokens);
         if (observer_) observer_(norm, {}, d.value);
       } else {
         struct OriginGuard {
@@ -389,6 +390,12 @@ private:
     }
   };
 
+  static void setEnumInput(X3DNode &node, const FieldInfo &field,
+                           const std::string &tokens) {
+    std::string normalized;
+    field.setEnumString(node, normalizedEnumInput(node, field, tokens, normalized));
+  }
+
   static bool acceptsEnumString(const X3DNode &node, const FieldInfo &field,
                                 const std::string &tokens) {
     if (!field.setEnumString || !field.getEnumString) return false;
@@ -406,11 +413,22 @@ private:
     if (!scratchField || scratchField->type != field.type ||
         !scratchField->setEnumString || !scratchField->getEnumString)
       return false;
-    scratchField->setEnumString(*scratch, tokens);
+    std::string normalized;
+    const auto &input = normalizedEnumInput(node, field, tokens, normalized);
+    scratchField->setEnumString(*scratch, input);
     const auto parsed = scratchField->getEnumString(*scratch);
     return field.type == X3DFieldType::SFEnum
-        ? !tokens.empty() && parsed == tokens
-        : parseEnumTokens(parsed) == parseEnumTokens(tokens);
+        ? !input.empty() && parsed == input
+        : parseEnumTokens(parsed) == parseEnumTokens(input);
+  }
+
+  static const std::string &normalizedEnumInput(const X3DNode &node, const FieldInfo &field,
+                                                 const std::string &tokens,
+                                                 std::string &normalized) {
+    if (field.x3dName != "justify" || tokens.find("\"\"") == std::string::npos)
+      return tokens;
+    normalized = x3d::codec::enumInputTokens(tokens, node.nodeTypeName(), field.x3dName);
+    return normalized;
   }
 
   bool isInputOnly(const FieldAddress &addr) const {
