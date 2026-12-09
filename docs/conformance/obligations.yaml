@@ -5304,8 +5304,10 @@
     - "native:KeySensor reports isActive once when enabled and pressed in the same tick"
     - "scene:Navigation/viewpoint-bound-and-unbound-in-one-timestamp:Home.isBound"
     - "scene:Time/run-over-before-read-sends-nothing:Looping.cycleTime"
+    - "native:script output readback matches its single delivered value in a timestamp"
+    - "native:Java output uses the last assignment in the first admitted callback"
   finding: BINDABLE-SAME-TIMESTAMP-STATE
-  remaining: A Script input handler and eventsProcessed writing the same output in one tick can leave 18 in the field while its ROUTE delivered 17. Check admission and readback across Duktape, QuickJS and Java. Check producer-side writes in followers and GeoLOD and audit the remaining output families.
+  remaining: Verify Script inputOutput self-writes alongside external inputs. Check producer-side writes in followers and GeoLOD and audit the remaining output families.
 
 - id: event-model-per-route-limit
   source: 4.4.8.3@f51ecc6352be
@@ -7703,10 +7705,9 @@
 - id: followers-prose-iir-zero-and-default
   source: 39.3.2/prose/7
   surface: runtime
-  status: partial
-  summary: "Zero tolerance requires exact agreement and minus one permits a browser-selected criterion."
-  evidence: ["native:follower conformance: damper"]
-  remaining: "Exercise exact zero-tolerance completion with a routed reset and document the default cutoff for each data type."
+  status: verified
+  summary: "Zero tolerance requires exact agreement. The SDK uses a cutoff of 0.001 in each damper type's distance metric when tolerance is negative."
+  evidence: ["native:follower conformance: damper", "native:Damper zero tolerance completes on exact agreement after a routed reset"]
 
 - id: followers-prose-iir-test-before-step
   source: 39.3.2@a0e927150487
@@ -7734,8 +7735,8 @@
   source: 39.3.3/prose/7
   surface: runtime
   status: verified
-  summary: "Equal initial values produce a single initial output. Unequal values begin a transition with activity published before animation."
-  evidence: ["native:Followers publish one value on equal-value initialization", "native:Followers activate before animating unequal initial values", "native:Followers start at the first tick whatever the clock origin"]
+  summary: "A settled follower produces one initial output. An initial transition publishes activity before animating."
+  evidence: ["native:Followers publish one value on equal-value initialization", "native:Followers activate before animating unequal initial values", "native:Followers start at the first tick whatever the clock origin", "scene:Followers/tolerance-inclusive-cutoff:AtLimit.value_changed"]
 
 - id: followers-prose-reset
   source: 39.3.3/prose/8
@@ -18128,13 +18129,14 @@
   source: 23.3.1/prose/9
   legacy: ["23.3.1@e268c11e821b", "23.3.1@84539521cd21"]
   surface: host
-  status: verified
+  status: partial
   summary: "A discontinuous jump skips collision and sends proximity exit and enter at the bind timestamp for the old and new volumes. jump FALSE preserves the viewer pose."
   evidence:
     - "model:ViewpointTransition.jump-enter"
     - "model:ViewpointTransition.no-jump"
     - "native:Interactive: Anchor overrides jump without writing the authored Viewpoint"
     - "native:Session viewpoint bind: routed Inline unload interrupts an in-flight transition"
+  remaining: A continuous bind under a translated parent can introduce roundoff in the preserved pose and emit ProximitySensor.position_changed. Reproduced by ViewpointTransition seed 60, case 23, on the working branch and the existing main CPU runner.
   sdk:
     disposition: sdk
 

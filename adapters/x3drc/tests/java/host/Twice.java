@@ -12,4 +12,8 @@ public class Twice extends Base {
       this.<SFFloat>field("bad").setValue(Float.NaN);
     });
   }
+
+  public void eventsProcessed() {
+    this.<SFVec3f>field("out").setValue(new float[] {3, 0, 0});
+  }
 }

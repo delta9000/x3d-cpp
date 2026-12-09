@@ -102,6 +102,39 @@ TEST_CASE("Followers activate before animating unequal initial values") {
   }
 }
 
+TEST_CASE("Damper zero tolerance completes on exact agreement after a routed reset") {
+  ScalarDamper src;
+  ScalarDamper exact;
+  ScalarDamper defaultCutoff;
+  X3DExecutionContext ctx;
+  auto system = std::make_shared<DamperSystem<ScalarDamper, float>>();
+  for (ScalarDamper *node : {&exact, &defaultCutoff}) {
+    node->setInitialValueUnchecked(0.f);
+    node->setInitialDestinationUnchecked(0.0005f);
+    node->setOrderUnchecked(1);
+    node->setTauUnchecked(1.0);
+  }
+  exact.setTolerance(0.f);
+  defaultCutoff.setTolerance(-1.f);
+  system->attach(&exact, ctx);
+  system->attach(&defaultCutoff, ctx);
+  ctx.addSystem(system);
+  ctx.addRoute({&src, "value_changed"}, {&exact, "set_value"});
+
+  ctx.tick(0.0);
+  CHECK(exact.getIsActive());
+  CHECK(exact.getValue_changed() == 0.f);
+  CHECK_FALSE(defaultCutoff.getIsActive());
+  CHECK(defaultCutoff.getValue_changed() == 0.0005f);
+
+  ctx.postOutputEvent(&src, "value_changed", 0.0005f);
+  ctx.tick(0.5);
+  CHECK_FALSE(exact.getIsActive());
+  CHECK(exact.getValue_changed() == 0.0005f);
+  ctx.tick(1.0);
+  CHECK_FALSE(exact.getIsActive());
+}
+
 TEST_CASE("follower conformance: arith") {
   // float
   CHECK_MESSAGE((feq(FollowerArith<float>::lerp(0.f,10.f,0.25f), 2.5f)), ("float lerp"));

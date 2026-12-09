@@ -85,8 +85,7 @@ struct World {
     return std::any_cast<SFVec3f>(runtime::findField(*node(def), "translation")->get(*node(def)));
   }
 
-  /// Script fields the tests read back are inputOutput: an outputOnly author
-  /// field keeps no value to read.
+  /// Read a Script field through the runtime SAI.
   template <class T> T scriptField(const std::string &def, const std::string &field) {
     auto *s = dynamic_cast<nodes::Script *>(node(def));
     return std::any_cast<T>(scripts->saiFor(s)->getField(s, field));
@@ -432,16 +431,23 @@ TEST_CASE("a listener on another node's field hears each event at its timestamp"
   CHECK(w.scriptField<SFInt32>("W", "seen") == 2);
 }
 
-TEST_CASE("one output per field, the last value; a non-finite value costs only that output") {
+TEST_CASE("Java output uses the last assignment in the first admitted callback") {
   World w("<Transform DEF='Source'/><Transform DEF='Sink'/><Transform DEF='Sink2'/>" +
           script("T", "java:Twice", kVecIO + field("bad", "SFFloat", "outputOnly")) +
           script("D", "java:Doubler", kVecIO + field("stamp", "SFTime", "inputOutput", "0")) +
           route("Source", "translation_changed", "T", "set_in") + route("T", "out", "Sink", "set_translation") +
           route("Source", "translation_changed", "D", "set_in") + route("D", "out", "Sink2", "set_translation"));
+  std::size_t outputs = 0;
+  auto *script = w.node("T");
+  w.rt->context().addFieldWriteListener([&](const runtime::FieldAddress &addr) {
+    if (addr.node == script && addr.field == "out") ++outputs;
+  });
   w.set("Source", SFVec3f{3, 0, 0});
   w.rt->tick(1.0);
-  // out = (1,0,0), read back, out = (2,0,0): one event carrying the last value.
+  // The input callback sends 2; eventsProcessed tries to send 3 in the same tick.
+  CHECK(outputs == 1);
   CHECK(near(w.translation("Sink"), 2, 0, 0));
+  CHECK(near(w.scriptField<SFVec3f>("T", "out"), 2, 0, 0));
   CHECK(w.logged("output bad"));
   CHECK(w.engine->hostAlive());
   CHECK(near(w.translation("Sink2"), 6, 0, 0));

@@ -93,6 +93,7 @@ TEST_CASE("ecmascript backend: the call budget stops a script that never returns
     backend.invoke(h, "go", std::any(1.0), X3DFieldType::SFTime, 1.0);
     CHECK_MESSAGE((Clock::now() - start < limit), (std::string("T15g: ") + c.what + " is interrupted"));
     backend.invoke(h, "fine", std::any(1.0), X3DFieldType::SFTime, 2.0);
+    ctx.process();
     std::any ok = ctx.authorFields().getValue(script, "ok");
     CHECK_MESSAGE((ok.has_value() && std::any_cast<float>(ok) == 7.0f), (std::string("T15g: script still works after ") + c.what));
     backend.shutdown(h);
@@ -141,6 +142,7 @@ TEST_CASE("ecmascript backend: the memory limit stops unbounded allocation") {
   backend.invoke(h, "go", std::any(1.0), X3DFieldType::SFTime, 1.0);
   CHECK_MESSAGE((Clock::now() - start < budget / 2), "T15h: unbounded allocation is stopped by the memory limit");
   backend.invoke(h, "fine", std::any(1.0), X3DFieldType::SFTime, 2.0);
+  ctx.process();
   std::any ok = ctx.authorFields().getValue(script, "ok");
   CHECK_MESSAGE((ok.has_value() && std::any_cast<float>(ok) == 7.0f), "T15h: script still works after hitting the memory limit");
   backend.shutdown(h);

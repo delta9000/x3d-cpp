@@ -35,6 +35,11 @@ class DamperSystem : public System {
   };
   std::vector<std::unique_ptr<Entry>> entries_;
 
+  static float toleranceOf(const NodeT &node) {
+    const float tolerance = node.getTolerance();
+    return tolerance < 0 ? 0.001f : tolerance;
+  }
+
 public:
   ~DamperSystem() override { retireCallbacksBeforeDestruction(); }
 
@@ -44,10 +49,15 @@ public:
     auto e = std::make_unique<Entry>();
     e->node = d;
     int order = std::clamp(d->getOrder(), 0, 5); // the field range is [0,5]
-    e->filters.assign(order + 1, d->getInitialValue());
+    const auto &initial = d->getInitialValue();
     e->destination = d->getInitialDestination();
     e->held = e->destination;
-    bool initiallyActive = FollowerArith<ValueT>::dist(d->getInitialValue(), d->getInitialDestination()) > 0.0f;
+    // Run the first convergence check before publishing an active transition.
+    // A passthrough or already converged filter settles at initialization.
+    using Arith = FollowerArith<ValueT>;
+    const bool initiallyActive = order > 0 && d->getTau() > 0.0 &&
+        Arith::dist(Arith::reshapeLike(initial, e->destination), e->destination) > toleranceOf(*d);
+    e->filters.assign(order + 1, initiallyActive ? initial : e->destination);
     e->active = initiallyActive;
     Entry *ep = e.get();
     entries_.push_back(std::move(e));
@@ -57,10 +67,10 @@ public:
       d->emitIsActive(SFBool{true});
       ctx.postPhysicalEvent(d, "isActive", {});
     } else {
-      // ISO/IEC 19775-1 39.3.3: equal initial values produce one event.
+      // ISO/IEC 19775-1 39.3.2–3: publish the settled value once.
       // Read the value when that event drains. A native set_value before
       // the first drain can already have replaced the initialized sample.
-      d->emitValue_changed(d->getInitialValue());
+      d->emitValue_changed(d->getInitialDestination());
       ctx.postPhysicalEvent(d, "value_changed", {});
     }
     // set_destination: update target, activate if not already active.
@@ -153,8 +163,7 @@ public:
       NodeT *d = e->node;
       int order = std::clamp(d->getOrder(), 0, 5); // the field range is [0,5]
       double tau = d->getTau();
-      float tol = d->getTolerance();
-      if (tol < 0) tol = 0.001f; // §39.3.2: tolerance<0 means use a default
+      const float tol = toleranceOf(*d); // §39.3.2: use the default for a negative tolerance
 
       // Passthrough: order==0 or tau<=0 → snap immediately.
       if (order == 0 || tau <= 0.0) {
