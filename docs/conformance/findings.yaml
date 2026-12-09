@@ -7341,3 +7341,18 @@
     Nyquist limit for the current oscillator frequency and render rate.
     Retuning preserves phase and restarting a stopped oscillator
     starts the phase at zero.
+
+
+- id: SOUND-PERIODICWAVE-BUILTIN-AND-LENGTHS
+  nodes: [PeriodicWave, OscillatorSource]
+  clause: "16.4.16"
+  severity: major
+  status: fixed
+  summary: Built-in waves follow the reference Fourier phase and custom waves validate their supplied lengths.
+  note: >-
+    The built-in oscillator plays the Web Audio sine coefficients
+    through the available Nyquist range. Discontinuous waves use a
+    band-limited wavetable with a common normalization across pitches.
+    A custom wave uses either supplied coefficient array on its own.
+    When both are supplied the lengths must match. The runtime emits
+    silence while edits leave a custom coefficient pair invalid.

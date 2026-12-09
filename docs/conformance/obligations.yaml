@@ -19424,10 +19424,10 @@
 - id: sound-prose-periodic-wave
   source: 16.4.16/prose/3
   surface: runtime
-  status: partial
-  summary: PeriodicWave supplies standard waveforms or custom cosine and sine coefficients to OscillatorSource. Custom waveforms ignore DC, preserve authored single-array coefficients, and render harmonics through the Nyquist limit.
-  evidence: ["native:PeriodicWave", "native:PeriodicWave preserves single-array coefficients and filters harmonics above Nyquist", "native:PeriodicWave normalizes a high authored harmonic without sampling it away"]
-  remaining: Verify built-in waveform phase and band limiting against the referenced Web Audio definitions, and resolve unequal nonempty coefficient arrays at the authoring and event boundaries.
+  status: verified
+  summary: PeriodicWave supplies the referenced standard shapes or custom cosine and sine coefficients. The SDK checks authored coefficient lengths, applies valid updates, and limits built-in and custom harmonics by Nyquist.
+  evidence: ["native:PeriodicWave", "native:Built-in waves follow the Fourier phase and suppress aliased harmonics", "native:PeriodicWave resumes its custom waveform after paired array updates", "native:validate diagnoses invalid custom PeriodicWave coefficient lengths"]
+  finding: SOUND-PERIODICWAVE-BUILTIN-AND-LENGTHS
   sdk:
     disposition: sdk
 
