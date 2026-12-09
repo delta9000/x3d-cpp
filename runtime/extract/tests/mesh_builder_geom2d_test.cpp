@@ -208,6 +208,12 @@ TEST_CASE("geom2d_disk2d") {
   CHECK(cm.topology == Topology::Lines);
   CHECK(cm.positions.size() == 2 * 64);
 
+  // Even the thinnest representable annulus remains surface geometry.
+  setF(c, "innerRadius", std::any(std::nextafter(2.0f, 0.0f)));
+  const MeshData thin = buildLocalMesh(c.get(), geo::builtinProjection());
+  CHECK(thin.topology == Topology::Triangles);
+  CHECK(thin.positions.size() == 64 * 2 * 3);
+
   // Degenerate: outerRadius 0 -> empty.
   auto z = createX3DNode("Disk2D");
   setF(z, "outerRadius", std::any(0.0f));

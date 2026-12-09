@@ -1330,7 +1330,7 @@ bool buildGeometry2D(MeshData &m, const X3DNode &geom, const std::string &t) {
     if (!(ro > 0.0f))
       return true; // recognized, empty (degenerate radius)
     // innerRadius == outerRadius (a zero-width annulus) -> a circle LINE.
-    if (ri > 0.0f && std::fabs(ri - ro) <= 1e-6f * std::max(1.0f, ro)) {
+    if (ri == ro) {
       emitCircleArcLines(m, ro, 0.0f, kGeometry2DTwoPi);
       return true;
     }
