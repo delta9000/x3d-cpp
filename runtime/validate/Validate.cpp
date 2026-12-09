@@ -8,14 +8,20 @@
 #include "X3DVersionFit.hpp"
 #include "x3d/nodes/Anchor.hpp"
 #include "x3d/nodes/ComposedCubeMapTexture.hpp"
+#include "x3d/nodes/ComposedTexture3D.hpp"
 #include "x3d/nodes/Coordinate.hpp"
 #include "x3d/nodes/CoordinateDamper.hpp"
+#include "x3d/nodes/Disk2D.hpp"
+#include "x3d/nodes/FontStyle.hpp"
 #include "x3d/nodes/HAnimHumanoid.hpp"
+#include "x3d/nodes/HAnimJoint.hpp"
+#include "x3d/nodes/HAnimSegment.hpp"
 #include "x3d/nodes/IndexedFaceSet.hpp"
 #include "x3d/nodes/IndexedLineSet.hpp"
 #include "x3d/nodes/Layout.hpp"
 #include "x3d/nodes/LoadSensor.hpp"
 #include "x3d/nodes/PixelTexture.hpp"
+#include "x3d/nodes/PixelTexture3D.hpp"
 #include "x3d/nodes/StaticGroup.hpp"
 #include "x3d/nodes/TexCoordDamper2D.hpp"
 #include "x3d/nodes/X3DBackgroundNode.hpp"
@@ -281,6 +287,35 @@ void cubePixelDimensions(const nodes::ComposedCubeMapTexture &cube, Diagnostics 
   }
 }
 
+void pixelTexture3DImage(const nodes::PixelTexture3D &texture, Diagnostics &out) {
+  const auto &image = texture.getImage();
+  if (image.size() < 4) {
+    add(out, Category::Value, Severity::Error,
+        "PixelTexture3D.image requires a component count and three dimensions");
+    return;
+  }
+  if (image.size() == 4 && std::ranges::all_of(image, [](int value) { return value == 0; }))
+    return; // The declared default describes an empty image.
+
+  if (image[0] < 0 || image[0] > 4)
+    add(out, Category::Range, Severity::Error,
+        "PixelTexture3D.image component count must be between 0 and 4");
+  std::size_t available = image.size() - 4;
+  for (std::size_t axis = 1; axis <= 3; ++axis) {
+    const int dimension = image[axis];
+    if (dimension <= 0 || !std::has_single_bit(static_cast<unsigned>(dimension))) {
+      add(out, Category::Range, Severity::Error,
+          "PixelTexture3D.image requires positive power-of-two dimensions");
+      return;
+    }
+    // Division checks the product against the payload without overflowing it.
+    available /= static_cast<std::size_t>(dimension);
+  }
+  if (available == 0)
+    add(out, Category::Value, Severity::Error,
+        "PixelTexture3D.image has fewer pixels than its dimensions require");
+}
+
 // A loaded Inline has its own scene roots, which are also exposed
 // through a synthetic Group in the caller. Check those roots in their scope.
 void sceneStructure(const Scene &rootScene, Diagnostics &out) {
@@ -350,6 +385,30 @@ void sceneStructure(const Scene &rootScene, Diagnostics &out) {
         checkDamperLengths(dynamic_cast<const nodes::TexCoordDamper2D *>(node));
         if (const auto *cube = dynamic_cast<const nodes::ComposedCubeMapTexture *>(node))
           cubePixelDimensions(*cube, out);
+        if (const auto *texture = dynamic_cast<const nodes::PixelTexture3D *>(node))
+          pixelTexture3DImage(*texture, out);
+        if (const auto *texture = dynamic_cast<const nodes::ComposedTexture3D *>(node);
+            texture && !texture->getTexture().empty() && !std::has_single_bit(texture->getTexture().size()))
+          add(out, Category::Value, Severity::Error,
+              "ComposedTexture3D.texture requires a power-of-two number of slices");
+        if (const auto *font = dynamic_cast<const nodes::FontStyle *>(node);
+            font && font->getJustify().size() > 2)
+          add(out, Category::Value, Severity::Error,
+              "FontStyle.justify accepts at most two values");
+        if (const auto *disk = dynamic_cast<const nodes::Disk2D *>(node);
+            disk && disk->getInnerRadius() > disk->getOuterRadius())
+          add(out, Category::Range, Severity::Error,
+              "Disk2D.innerRadius must not exceed outerRadius");
+        if (const auto *joint = dynamic_cast<const nodes::HAnimJoint *>(node)) {
+          const auto checkTriplet = [&](std::string_view field, const auto &values) {
+            if (!values.empty() && values.size() != 3)
+              add(out, Category::Value, Severity::Error,
+                  "HAnimJoint." + std::string(field) + " requires three values or an empty array");
+          };
+          checkTriplet("llimit", joint->getLlimit());
+          checkTriplet("ulimit", joint->getUlimit());
+          checkTriplet("stiffness", joint->getStiffness());
+        }
         if (const auto *background = dynamic_cast<const nodes::X3DBackgroundNode *>(node)) {
           if (background->getSkyColor().size() != background->getSkyAngle().size() + 1)
             add(out, Category::Value, Severity::Error,
@@ -378,6 +437,17 @@ void sceneStructure(const Scene &rootScene, Diagnostics &out) {
           add(out, Category::Value, Severity::Error,
               node->nodeTypeName() + "." + field.x3dName + " requires X3DMetadataObject");
         if (grouping && field.x3dName == "children") {
+          const auto *jointParent = dynamic_cast<const nodes::HAnimJoint *>(node);
+          const auto *jointChild = dynamic_cast<const nodes::HAnimJoint *>(child.get());
+          if (jointChild && !jointParent)
+            add(out, Category::Syntax, Severity::Error,
+                "HAnimJoint must be a child of HAnimJoint or in HAnimHumanoid.skeleton");
+          if (jointParent && !jointChild &&
+              !dynamic_cast<const nodes::HAnimSegment *>(child.get()) &&
+              !dynamic_cast<const UnknownNode *>(child.get()) &&
+              !dynamic_cast<const ProtoInstanceTemplate *>(child.get()))
+            add(out, Category::Value, Severity::Error,
+                "HAnimJoint.children requires HAnimJoint or HAnimSegment");
           if (!childPlacements.insert(child.get()).second)
             add(out, Category::Value, Severity::Error,
                 node->nodeTypeName() + ".children repeats the same node");
@@ -404,6 +474,9 @@ void sceneStructure(const Scene &rootScene, Diagnostics &out) {
     };
     for (const auto &root : scene.rootNodes) {
       if (!root) continue;
+      if (x3d40 && dynamic_cast<const nodes::HAnimJoint *>(root.get()))
+        add(out, Category::Syntax, Severity::Error,
+            "HAnimJoint must be a child of HAnimJoint or in HAnimHumanoid.skeleton");
       if (x3d40 && root->nodeTypeName() == "LayoutGroup")
         add(out, Category::Syntax, Severity::Error,
             "LayoutGroup must be a child of LayoutLayer or LayoutGroup");

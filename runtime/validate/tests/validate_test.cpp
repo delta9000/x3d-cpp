@@ -778,3 +778,75 @@ TEST_CASE("validate checks background gradient cardinality") {
   CHECK(issues[0].message == "Background.skyColor requires one more value than skyAngle");
   CHECK(issues[1].message == "TextureBackground.groundColor requires one more value than groundAngle");
 }
+
+TEST_CASE("validate checks authored 3D texture volumes") {
+  const auto valid = parse(
+      R"(<X3D version='4.0'><Scene><Shape><Appearance><PixelTexture3D/></Appearance></Shape>)"
+      R"(<Shape><Appearance><PixelTexture3D image='1 1 1 1 0 1'/></Appearance></Shape>)"
+      R"(<Shape><Appearance><ComposedTexture3D><PixelTexture/><PixelTexture/>)"
+      R"(</ComposedTexture3D></Appearance></Shape></Scene></X3D>)");
+  CHECK(only(valid, Category::Value).empty());
+  CHECK(only(valid, Category::Range).empty());
+
+  const auto invalid = parse(
+      R"(<X3D version='4.0'><Scene><Shape><Appearance><PixelTexture3D image='0 0 0'/></Appearance></Shape>)"
+      R"(<Shape><Appearance><PixelTexture3D image='5 1 1 1 0'/></Appearance></Shape>)"
+      R"(<Shape><Appearance><PixelTexture3D image='1 3 1 1 0 0 0'/></Appearance></Shape>)"
+      R"(<Shape><Appearance><PixelTexture3D image='1 1073741824 1073741824 1073741824 0'/></Appearance></Shape>)"
+      R"(<Shape><Appearance><ComposedTexture3D><PixelTexture/><PixelTexture/><PixelTexture/>)"
+      R"(</ComposedTexture3D></Appearance></Shape></Scene></X3D>)");
+  const auto values = only(invalid, Category::Value);
+  REQUIRE(values.size() == 3);
+  CHECK(values[0].message.ends_with("a power-of-two number of slices"));
+  CHECK(values[1].message.ends_with("fewer pixels than its dimensions require"));
+  CHECK(values[2].message.ends_with("a component count and three dimensions"));
+  const auto ranges = only(invalid, Category::Range);
+  REQUIRE(ranges.size() == 2);
+  CHECK(ranges[0].message.ends_with("requires positive power-of-two dimensions"));
+  CHECK(ranges[1].message.ends_with("component count must be between 0 and 4"));
+}
+
+TEST_CASE("validate allows at most two FontStyle justification axes") {
+  const auto doc = parse(
+      R"(<X3D version='4.0'><Scene><Shape><Text><FontStyle justify='"BEGIN" "FIRST"'/></Text></Shape>)"
+      R"(<Shape><Text><FontStyle justify='"BEGIN" "FIRST" "END"'/></Text></Shape></Scene></X3D>)");
+  const auto values = only(doc, Category::Value);
+  REQUIRE(values.size() == 1);
+  CHECK(values.front().message == "FontStyle.justify accepts at most two values");
+}
+
+TEST_CASE("validate checks X3D 4.0 HAnim joint placement and hint lengths") {
+  const auto valid = parse(
+      R"(<X3D version='4.0'><Scene><HAnimHumanoid><HAnimJoint DEF='Root' containerField='skeleton')"
+      R"( llimit='' ulimit='0 0 0' stiffness='0 0 0'><HAnimJoint/><HAnimSegment/></HAnimJoint>)"
+      R"(<HAnimJoint USE='Root' containerField='joints'/></HAnimHumanoid></Scene></X3D>)");
+  CHECK(only(valid, Category::Syntax).empty());
+  CHECK(only(valid, Category::Value).empty());
+
+  const auto invalid = parse(
+      R"(<X3D version='4.0'><Scene><HAnimJoint llimit='0' ulimit='0 0' stiffness='0 0 0 0'>)"
+      R"(<Group/><HAnimSegment><HAnimJoint/></HAnimSegment></HAnimJoint></Scene></X3D>)");
+  const auto syntax = only(invalid, Category::Syntax);
+  REQUIRE(syntax.size() == 2);
+  for (const auto &issue : syntax)
+    CHECK(issue.message == "HAnimJoint must be a child of HAnimJoint or in HAnimHumanoid.skeleton");
+
+  const auto values = only(invalid, Category::Value);
+  REQUIRE(values.size() == 4);
+  for (const auto *field : {"llimit", "ulimit", "stiffness"}) {
+    const std::string prefix = std::string("HAnimJoint.") + field;
+    CHECK(std::ranges::any_of(values, [&](const auto &issue) { return issue.message.starts_with(prefix); }));
+  }
+  CHECK(std::ranges::any_of(values, [](const auto &issue) {
+    return issue.message == "HAnimJoint.children requires HAnimJoint or HAnimSegment";
+  }));
+}
+
+TEST_CASE("validate rejects reversed Disk2D radii") {
+  const auto doc = parse(
+      R"(<X3D version='4.0'><Scene><Shape><Disk2D innerRadius='1' outerRadius='1'/></Shape>)"
+      R"(<Shape><Disk2D innerRadius='2' outerRadius='1'/></Shape></Scene></X3D>)");
+  const auto issues = only(doc, Category::Range);
+  REQUIRE(issues.size() == 1);
+  CHECK(issues.front().message == "Disk2D.innerRadius must not exceed outerRadius");
+}

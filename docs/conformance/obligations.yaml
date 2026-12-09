@@ -7872,3 +7872,771 @@
   summary: "Table 24.2 enumerates Level 4 for FogCoordinate and LocalFog although the introductory prose counts three levels."
   evidence: ["model:ScopedFog.fog-scope", "model:AuthoredFogDepth.fog-coordinate-weight"]
   remaining: "Verify all inherited constraints and resolve the support-level count discrepancy when interpreting profiles."
+
+- id: text-prose-texture-coordinates
+  source: 15.2.1.2/prose/1
+  surface: host
+  status: gap
+  summary: "Text appearance texture coordinates start at the first justified string origin, increase right and up, and use font height as the unit on both axes."
+  remaining: "The render mesh uses atlas coordinates for glyph coverage. Verify a distinct appearance texture coordinate path and host sampling at the justified origin."
+
+- id: text-prose-font-resolution
+  source: 15.2.2.2@2afd7d740140
+  surface: host
+  status: partial
+  summary: "The browser maps the requested family and type style to an available font."
+  evidence: ["native:text extract: family fallback"]
+  remaining: "Verify real font family and style matches through each claiming host."
+
+- id: text-prose-family-priority
+  source: 15.2.2.2@cc6be024e5ac
+  surface: host
+  status: verified
+  summary: "The font metrics seam probes family names in authored order and selects the first usable match."
+  evidence: ["native:text extract: family fallback"]
+
+- id: text-prose-family-default
+  source: 15.2.2.2@b8f1a7288f31
+  surface: host
+  status: partial
+  summary: "The empty family and unavailable authored families fall back to SERIF."
+  evidence: ["native:text extract: family fallback"]
+  remaining: "Verify both cases with actual fonts available in each claiming host."
+
+- id: text-prose-generic-families
+  source: 15.2.2.2@56e957077524
+  surface: runtime
+  status: partial
+  summary: "The host supplies serif, sans-serif and fixed-pitch faces under SERIF, SANS and TYPEWRITER."
+  evidence: ["native:x3d_cpuraster_text_render_test"]
+  remaining: "Measure distinct available generic font classes and fixed advances for the typewriter family."
+
+- id: text-prose-style-substitution
+  source: 15.2.2.2@b73b656c240b
+  surface: runtime
+  status: partial
+  summary: "The case-sensitive style controls typeface selection and falls back to the closest available style."
+  evidence: ["native:text extract: family fallback"]
+  remaining: "Verify fallback across regular, bold, italic and combined requests on actual host fonts."
+
+- id: text-prose-horizontal-advance
+  source: 15.2.2.3/prose/2
+  surface: runtime
+  status: verified
+  summary: "Horizontal advances use natural glyph widths along X, and baselines advance along signed Y by size times spacing."
+  evidence: ["native:text extract: two lines spacing", "model:Text.direction", "model:Text.spacing"]
+
+- id: text-prose-vertical-advance
+  source: 15.2.2.3/prose/3
+  surface: runtime
+  status: verified
+  summary: "Vertical glyphs advance along signed Y and lines are offset by size times spacing along signed X."
+  evidence: ["native:text extract: vertical real glyph box", "model:Text.direction", "scene:Text/vertical-direction-anchors:Vertical.origin"]
+
+- id: text-prose-justify-count
+  source: 15.2.2.3/prose/4
+  surface: document
+  status: verified
+  summary: "The validator permits up to two FontStyle.justify values for the major and minor axes."
+  evidence: ["native:validate allows at most two FontStyle justification axes"]
+
+- id: text-prose-justify-defaults
+  source: 15.2.2.3/prose/4
+  surface: runtime
+  status: verified
+  summary: "The default major alignment is BEGIN and the default minor alignment is FIRST. An empty slot preserves the corresponding default."
+  evidence: ["scene:Text/empty-justify-slot:Font.justify", "native:text layout: first minor baseline at zero both directions"]
+
+- id: text-prose-horizontal-major
+  source: 15.2.2.3/table-15.2/2
+  surface: runtime
+  status: verified
+  summary: "Horizontal lines align their left or right edges depending on writing direction and justify, or center on the origin."
+  evidence: ["native:text layout: major middle ltr", "native:text layout: major end ltr", "native:text layout: major end rtl", "model:Text.justify"]
+
+- id: text-prose-vertical-major
+  source: 15.2.2.3/table-15.3/2
+  surface: runtime
+  status: verified
+  summary: "Vertical lines align their top or bottom edges depending on advance direction and justify, or center on the origin."
+  evidence: ["scene:Text/vertical-direction-anchors:items.Columns.boundsMin.1", "model:Text.justify"]
+
+- id: text-prose-horizontal-minor
+  source: 15.2.2.3/table-15.4/2
+  surface: runtime
+  status: verified
+  summary: "The horizontal block aligns using the first baseline or the requested edge or center across its vertical extent."
+  evidence: ["native:text layout: minor justify table", "native:text layout: first minor baseline at zero both directions"]
+
+- id: text-prose-vertical-minor
+  source: 15.2.2.3/table-15.5/2
+  surface: runtime
+  status: verified
+  summary: "The vertical block aligns using its left or right bounds or center, with FIRST and BEGIN selecting the same edge."
+  evidence: ["native:text layout: minor justify table", "scene:Text/vertical-direction-anchors:items.Columns.boundsMin.0"]
+
+- id: text-prose-illustrated-anchors
+  source: 15.2.2.3@41a5e59a7b23
+  surface: runtime
+  status: partial
+  summary: "The cross-hairs in Tables 15.6 and 15.7 illustrate the origin for each direction and the FIRST, BEGIN, MIDDLE and END combinations."
+  evidence: ["native:text layout: minor justify table", "model:Text.justify"]
+  remaining: "Verify an exhaustive visual matrix against the cross-hairs, including direction reversals with real glyph bearings."
+
+- id: text-prose-language
+  source: 15.2.2.4/prose/1
+  surface: runtime
+  status: partial
+  summary: "FontStyle passes its language tag through family selection, line metrics and glyph lookup."
+  evidence: ["native:text extract: FontStyle language reaches font metrics"]
+  remaining: "Check the normative language tag syntax and demonstrate shaping or font selection affected by it on a host."
+
+- id: text-prose-font-interface
+  source: 15.3.1/grammar/1
+  surface: host
+  status: partial
+  summary: "The abstract font style node exposes metadata. Concrete font styles extend it with typography settings."
+  remaining: "Check inherited metadata field access and permissible node types through the schema and bindings."
+
+- id: text-prose-font-fields
+  source: 15.4.1/grammar/1
+  surface: host
+  status: partial
+  summary: "FontStyle supplies family, style, size, spacing, line direction and justification to Text."
+  evidence: ["native:text layout: single line defaults", "native:text extract: family fallback"]
+  remaining: "Verify declaration defaults, range warnings and binding access for every field."
+
+- id: text-prose-font-size
+  source: 15.4.1@07c1cd96d2a2
+  surface: host
+  status: partial
+  summary: "FontStyle size gives the nominal local glyph height and requires a positive value."
+  evidence: ["native:text layout: single line defaults"]
+  remaining: "Exercise the range diagnostic at zero and negative values across reader and SAI paths."
+
+- id: text-prose-font-spacing
+  source: 15.4.1@7b7932648594
+  surface: host
+  status: partial
+  summary: "FontStyle spacing is nonnegative and line baselines are separated by size times spacing."
+  evidence: ["native:text layout: MIDDLE centers the union of overlapping line extents", "model:Text.spacing"]
+  remaining: "Check zero and illegal negative spacing through author and runtime writes."
+
+- id: text-prose-plane-and-solid
+  source: 15.4.2/prose/1
+  surface: runtime
+  status: verified
+  summary: "Text is a planar geometry at local Z=0 and is two-sided by default."
+  evidence: ["native:text extract: single line quads", "native:text extract: Text solid"]
+
+- id: text-prose-utf8-strings
+  source: 15.4.2/prose/1
+  surface: runtime
+  status: partial
+  summary: "Text accepts ordered UTF-8 strings and uses the selected font to generate glyphs."
+  evidence: ["native:x3d_cpuraster_text_render_test"]
+  remaining: "Verify complete multibyte decoding and combining sequences through real font and text shaping paths."
+
+- id: text-prose-font-reference
+  source: 15.4.2/prose/2
+  surface: host
+  status: verified
+  summary: "Text uses the referenced FontStyle or its default parameter values when the field is null."
+  evidence: ["native:text layout: single line defaults", "scene:Text/font-replacement-redraw:Target.fontStyle"]
+
+- id: text-prose-max-extent
+  source: 15.4.2@667f8f632452
+  surface: runtime
+  status: partial
+  summary: "Nonnegative maxExtent compresses all lines along the major axis only when the longest line exceeds the limit."
+  evidence: ["native:text layout: max extent compress", "native:text layout: max extent no stretch", "model:Text.max-extent"]
+  remaining: "Exercise the authored and runtime range diagnostic for negative maxExtent."
+
+- id: text-prose-line-length
+  source: 15.4.2@a4d5bad2c03d
+  surface: runtime
+  status: partial
+  summary: "Nonnegative length entries set line extents and missing or zero entries preserve natural lengths."
+  evidence: ["native:text layout: length missing entries", "native:text extract: vertical length compresses y", "model:Text.length"]
+  remaining: "Exercise authored and routed negative length diagnostics."
+
+- id: text-prose-bounds-events
+  source: 15.4.2@455085868ec9
+  surface: runtime
+  status: verified
+  summary: "Text produces origin, lineBounds and textBounds on initial layout and redraw with default extent settings."
+  evidence: ["native:text extract: TextSystem outputs", "scene:Text/font-replacement-redraw:Target.textBounds", "model:Text.redraw"]
+
+- id: text-prose-bounds-values
+  source: 15.4.2/prose/7
+  surface: runtime
+  status: verified
+  summary: "Origin identifies the upper-left corner, lineBounds measures each line and textBounds measures their enclosing bounds in local axes."
+  evidence: ["model:Text.origin", "model:Text.measure", "model:Text.block"]
+
+- id: text-prose-support
+  source: 15.5/table-15.8/2
+  surface: reference
+  status: partial
+  summary: "Level 1 requires Core, Grouping, Shape and Rendering 1 and supports all FontStyle and Text fields."
+  evidence: ["native:x3d_cpuraster_text_render_test"]
+  remaining: "Close appearance texture, font availability and typography gaps before claiming full support."
+
+- id: tex3d-prose-slice-order
+  source: 33.2.2/prose/3
+  surface: host
+  status: verified
+  summary: "Depth layers of a volumetric texture preserve the input plane order."
+  evidence: ["native:texture extract: volumeOf PixelTexture3D and ComposedTexture3D", "scene:Texturing3D/slice-list-reorders-as-one-volume:Stack.texture"]
+
+- id: tex3d-prose-coord-frame
+  source: 33.2.3/prose/1
+  surface: host
+  status: partial
+  summary: "Volumetric lookup traverses the three texture axes in their defined handed frame."
+  evidence: ["native:x3d_cpuraster_texture_3d_test"]
+  remaining: "Verify the axis labels in Figure 33.1 with asymmetric data in both hosts."
+
+- id: tex3d-prose-primitive-default
+  source: 33.2.4/prose/2
+  surface: runtime
+  status: verified
+  summary: "Eligible primitive geometry generates normalized box coordinates in all three axes."
+  evidence: ["native:texture extract: 3D texture coordinates, authored and default", "native:texture extract: texture3DBoxDefault and the 2D fallback"]
+
+- id: tex3d-prose-primitive-directions
+  source: 33.2.4/prose/4
+  surface: runtime
+  status: verified
+  summary: "The primitive mapping progresses left to right in S, top to bottom in T and front to back in R."
+  evidence: ["native:texture extract: texture3DBoxDefault and the 2D fallback", "native:x3d_cpuraster_texture_3d_test"]
+
+- id: tex3d-prose-default-selection
+  source: 33.2.4/prose/7
+  surface: runtime
+  status: verified
+  summary: "A volume texture controls default three-dimensional mapping only as Appearance.texture or in its first MultiTexture stage."
+  evidence: ["native:texture extract: texture3DBoxDefault and the 2D fallback"]
+
+- id: tex3d-prose-texel-component-mapping
+  source: 33.2.5/prose/1
+  surface: runtime
+  status: partial
+  summary: "Volumes use the standard 2D meanings for intensities and alpha across one through four components."
+  evidence: ["native:texture extract: volumeOf PixelTexture3D and ComposedTexture3D", "scene:Texturing3D/channel-boundaries-remain-volumetric:Data.image"]
+  remaining: "Verify all component counts in both hosts, including alpha composed over underlying geometry."
+
+- id: tex3d-prose-abstract-interface
+  source: 33.3.1/grammar/1
+  surface: runtime
+  status: partial
+  summary: "3D textures inherit single-texture metadata and parameters, and the repeat defaults for all three axes are false."
+  evidence: ["scene:Texturing3D/pixel-texture-3d:Subject.repeatR", "scene:Texturing3D/pixel-texture-3d:Subject.repeatS", "scene:Texturing3D/pixel-texture-3d:Subject.repeatT"]
+  remaining: "Verify all inherited declarations and individual repeat axes in each binding."
+
+- id: tex3d-prose-composed-slice-count
+  source: 33.4.1@c48eb1290a25
+  surface: document
+  status: verified
+  summary: "A nonempty authored ComposedTexture3D requires a power-of-two slice count."
+  evidence: ["native:validate checks authored 3D texture volumes"]
+
+- id: tex3d-prose-slice-repeat
+  source: 33.4.1@e87ba92d09fa
+  surface: host
+  status: partial
+  summary: "Composed source images ignore their individual repeat fields and use the final texture's volume sampler."
+  evidence: ["native:texture extract: sampleVolume trilinear, nearest, repeat and clamp"]
+  remaining: "Verify mismatched repeat flags on identical slices in rendered tests. The clause also repeats the cube-specific repeat statement."
+
+- id: tex3d-prose-image-file
+  source: 33.4.2/prose/1
+  surface: runtime
+  status: verified
+  summary: "ImageTexture3D resolves a complete volume from one URL resource."
+  evidence: ["native:texture extract: ImageTexture3D resolves a volume", "native:x3d_cpuraster_texture_3d_test"]
+
+- id: tex3d-prose-image-formats
+  source: 33.4.2/prose/2
+  surface: host
+  status: partial
+  summary: "The browser may select supported volume file formats. The clause recommends DDS, DICOM, NRRD or VOL, and empty URL disables texturing."
+  evidence: ["native:texture extract: ImageTexture3D resolves a volume"]
+  remaining: "Verify empty and deferred URL behavior in each host, along with the supported format subset."
+
+- id: tex3d-prose-pixel-components
+  source: 33.4.3@1274a4c11af3
+  surface: document
+  status: verified
+  summary: "The PixelTexture3D image header accepts component counts between zero and four."
+  evidence: ["native:validate checks authored 3D texture volumes"]
+
+- id: tex3d-prose-pixel-count
+  source: 33.4.3@9e5c0f414874
+  surface: document
+  status: verified
+  summary: "Authored pixel data must contain at least width times height times depth texels. The validator handles large products safely."
+  evidence: ["native:validate checks authored 3D texture volumes"]
+
+- id: tex3d-prose-pixel-dimensions
+  source: 33.4.3/prose/2
+  surface: document
+  status: verified
+  summary: "Nonempty authored pixel textures require positive power-of-two dimensions and the specified default zero header stays valid."
+  evidence: ["native:validate checks authored 3D texture volumes"]
+
+- id: tex3d-prose-coordinates-3d
+  source: 33.4.4/prose/1
+  surface: host
+  status: verified
+  summary: "Authored TextureCoordinate3D values supply the volumetric coordinates for vertex-based geometry."
+  evidence: ["native:texture extract: 3D texture coordinates, authored and default", "native:x3d_cpuraster_texture_3d_test"]
+
+- id: tex3d-prose-coordinates-4d
+  source: 33.4.5/prose/1
+  surface: host
+  status: verified
+  summary: "Authored TextureCoordinate4D values convert from homogeneous coordinates for volume sampling."
+  evidence: ["native:texture extract: texture coordinate 3D and 4D project to ST", "native:texture extract: 3D texture coordinates, authored and default"]
+
+- id: tex3d-prose-2d-coords-3d
+  source: 33.4.4@ad9c39e2b979
+  surface: host
+  status: informative
+  summary: "Rendering 2D textures with TextureCoordinate3D is implementation-dependent."
+  evidence: ["native:texture extract: texture coordinate 3D and 4D project to ST"]
+  remaining: "Retain the reference consumers' documented coordinate projection and test regressions in that chosen behavior."
+
+- id: tex3d-prose-2d-coords-4d
+  source: 33.4.5@6b656c386829
+  surface: host
+  status: informative
+  summary: "Rendering 2D textures with TextureCoordinate4D is implementation-dependent."
+  evidence: ["native:texture extract: texture coordinate 3D and 4D project to ST"]
+  remaining: "Retain the reference consumers' homogeneous projection policy and test regressions in that chosen behavior."
+
+- id: tex3d-prose-transform-order
+  source: 33.4.6/prose/1
+  surface: runtime
+  status: partial
+  summary: "The texture transform changes sampled coordinates by translation, rotation and scaling about center."
+  evidence: ["native:texture extract: TextureTransform3D and TextureTransformMatrix3D"]
+  remaining: "Resolve the listed rotation-before-scale sequence against the later prose stating that rotation follows scale. Test noncommuting rotation and nonuniform scale against the chosen interpretation."
+
+- id: tex3d-prose-transform-scale
+  source: 33.4.6@75d4ba8fcff5
+  surface: runtime
+  status: verified
+  summary: "TextureTransform3D accepts signed and zero scales without changing the geometry bounds."
+  evidence: ["scene:Texturing3D/zero-and-negative-texture-scale-preserve-surface:Warp.scale", "scene:Texturing3D/zero-and-negative-texture-scale-preserve-surface:items.Surface.boundsMax"]
+
+- id: tex3d-prose-matrix-transform
+  source: 33.4.7/prose/1
+  surface: runtime
+  status: verified
+  summary: "TextureTransformMatrix3D applies a general 4 by 4 matrix with homogeneous division for coordinates."
+  evidence: ["native:texture extract: TextureTransform3D and TextureTransformMatrix3D", "scene:Texturing3D/texture-transform-matrix-3d:Subject.matrix"]
+
+- id: tex3d-prose-level-1
+  source: 33.5/table-33.2/2
+  surface: reference
+  status: partial
+  summary: "Level 1 requires Core, Grouping, Shape, Rendering and Texturing 1 and the six concrete texture, coordinate and transform nodes in rows 4 to 9."
+  evidence: ["native:x3d_cpuraster_texture_3d_test"]
+  remaining: "Close volume sampling and support constraints before claiming the level on each configured host."
+
+- id: tex3d-prose-level-2
+  source: 33.5/table-33.2/10
+  surface: reference
+  status: partial
+  summary: "Level 2 adds full ImageTexture3D support."
+  evidence: ["native:texture extract: ImageTexture3D resolves a volume"]
+  remaining: "Verify all URL and refresh fields at the runtime and host boundary."
+
+- id: hanim-prose-bindings
+  source: 26.2/prose/1
+  surface: binding
+  status: external
+  summary: "The X3D node semantics are mapped to ISO/IEC 19774 Humanoid Animation."
+  remaining: "Audit the imported HAnim semantics in the referenced standard as well as the X3D signatures and scope below."
+
+- id: hanim-prose-displacer-interface
+  source: 26.3.1/grammar/1
+  surface: runtime
+  status: partial
+  summary: "HAnimDisplacer carries indexed vertex offsets, weight, name, description and metadata."
+  evidence: ["native:joint and segment displacers read live weights"]
+  remaining: "Verify all authored field ranges and binding behavior, including negative displacement weights."
+
+- id: hanim-prose-segment-vertices
+  source: 26.3.1/prose/1
+  surface: runtime
+  status: partial
+  summary: "An application can modify a segment's vertex data through its coordinate node and keep other placements independent."
+  evidence: ["native:Segment-shared geometry keeps per-Segment displacement in snapshot and delta"]
+  remaining: "Verify drawing and editing of CoordinateDouble data through multiple placements, along with the Coordinate path."
+
+- id: hanim-prose-segment-displacers
+  source: 26.3.1/prose/4
+  surface: runtime
+  status: verified
+  summary: "Segment displacers address selected vertices and apply weighted displacement vectors to the segment geometry."
+  evidence: ["native:joint and segment displacers read live weights", "native:Segment-shared geometry keeps per-Segment displacement in snapshot and delta"]
+
+- id: hanim-prose-humanoid-container
+  source: 26.3.2/prose/1
+  surface: runtime
+  status: partial
+  summary: "HAnimHumanoid places the character and holds skeleton, motion and auxiliary references."
+  evidence: ["native:HAnim joint references do not introduce a second spatial placement on a live edit", "native:HAnimHumanoid motions accepts a newly assigned Motion"]
+  remaining: "Verify all reference fields through scene services and document preservation of the informational fields."
+
+- id: hanim-prose-humanoid-metadata
+  source: 26.3.2/prose/3
+  surface: runtime
+  status: partial
+  summary: "Humanoid info can be authored as a list of strings or equivalent metadata in a MetadataSet."
+  remaining: "Exercise equivalent metadata through the reader and writer entry points and preserve authored information in both forms."
+
+- id: hanim-prose-humanoid-skin
+  source: 26.3.2/grammar/1
+  surface: runtime
+  status: partial
+  summary: "The Humanoid fields include independent bind coordinates, normals, joint binding arrays, skin and placement transforms."
+  evidence: ["native:HAnim skin placement, corner remap, pose delta and snapshot", "native:UNIT runtime: HAnim bind pose and displacement match initial units"]
+  remaining: "Verify schema and bindings for the full field list and cross-host handling of partial bind-pose arrays."
+
+- id: hanim-prose-joint-graph
+  source: 26.3.3/prose/1
+  surface: runtime
+  status: verified
+  summary: "Joint placements accumulate transforms for body parts and segments, while non-placement joint references add no transform copy."
+  evidence: ["native:HAnim joint references do not introduce a second spatial placement on a live edit", "native:mass properties: a humanoid's segments placed by their joints"]
+
+- id: hanim-prose-joint-placement
+  source: 26.3.3/prose/2
+  surface: document
+  status: partial
+  summary: "The validator checks root and Grouping children placement while preserving legal skeleton and joint references."
+  evidence: ["native:validate checks X3D 4.0 HAnim joint placement and hint lengths"]
+  remaining: "Cover node-valued fields and deferred PROTO placement. Verify that topology edits preserve or report illegal placement."
+
+- id: hanim-prose-joint-children
+  source: 26.3.3/grammar/1
+  surface: runtime
+  status: partial
+  summary: "An authored HAnimJoint children field accepts joints and segments."
+  evidence: ["native:validate checks X3D 4.0 HAnim joint placement and hint lengths", "native:HAnim grouping nodes apply addChildren and removeChildren"]
+  remaining: "Verify dynamic addChildren and removeChildren constraints and round trips in every input encoding."
+
+- id: hanim-prose-joint-names
+  source: 26.3.3/prose/3
+  surface: runtime
+  status: verified
+  summary: "Joint naming allows scoped identification, and the validator detects duplicate or incorrect anatomical parent names."
+  evidence: ["native:validate reports typed HAnim findings under the humanoid DEF", "native:HAnimMotion joint names are scoped to their humanoid"]
+
+- id: hanim-prose-joint-hint-lengths
+  source: 26.3.3@b3531284390a
+  surface: document
+  status: partial
+  summary: "The joint-limit and stiffness arrays must be empty or contain three values. Empty means a zero triplet."
+  evidence: ["native:validate checks X3D 4.0 HAnim joint placement and hint lengths"]
+  remaining: "Verify the empty-to-zero equivalence in all consumers and dynamic assignments after authored validation."
+
+- id: hanim-prose-joint-hint-application
+  source: 26.3.3/prose/5
+  surface: runtime
+  status: partial
+  summary: "Joint limit fields are available to applications as inverse-kinematics hints."
+  evidence: ["native:HAnim joint limits clamp the applied transform and skin pose in the limit frame"]
+  remaining: "The renderer also clamps the live joint transform and skin pose. Reconcile that policy with the clause's note that the scene graph does not enforce the limits."
+
+- id: hanim-prose-joint-mesh
+  source: 26.3.3/prose/6
+  surface: runtime
+  status: verified
+  summary: "A joint poses weighted vertices in a shared skin and does not require separate geometry for each segment."
+  evidence: ["native:HAnim skin placement, corner remap, pose delta and snapshot", "native:HAnim skin normalIndex follows each corner's coordinate influences"]
+
+- id: hanim-prose-motion-playback
+  source: 26.3.4/prose/1
+  surface: runtime
+  status: verified
+  summary: "HAnimMotion applies frame/channel data and produces frame outputs and scene events."
+  evidence: ["native:HAnimMotion frames, ordered Euler degrees and context events", "native:HAnimMotion pause, reverse, loops and manual steps"]
+
+- id: hanim-prose-motion-signature
+  source: 26.3.4/grammar/1
+  surface: runtime
+  status: partial
+  summary: "HAnimMotion declares frame control, sampling interval, channels, enablement and runtime timing outputs."
+  evidence: ["native:HAnimMotion gating, IGNORED, enabled channels and range", "native:HAnimMotion samples the current pose and latest wrap on a late tick"]
+  remaining: "Compare the complete authored range and access signature against generated bindings. Cover all output timing edge cases through SAI."
+
+- id: hanim-prose-segment-placement
+  source: 26.3.5/prose/2
+  surface: runtime
+  status: verified
+  summary: "HAnimSegment places geometry under its accumulated joint transforms and accepts grouping edits."
+  evidence: ["native:mass properties: a humanoid's segments placed by their joints", "native:HAnim grouping nodes apply addChildren and removeChildren"]
+
+- id: hanim-prose-segment-properties
+  source: 26.3.5/grammar/1
+  surface: runtime
+  status: partial
+  summary: "The segment signature includes geometry, bounds, a coordinate source, displacers, mass, center of mass and inertia."
+  evidence: ["native:mass properties: a rotated segment's tensor turns into world axes"]
+  remaining: "Verify author field-level constraints, including inertia matrix size, and metadata through normal entry points."
+
+- id: hanim-prose-site-uses
+  source: 26.3.6/prose/1
+  surface: runtime
+  status: partial
+  summary: "HAnimSite supplies a local endpoint, attachment point or camera placement in an articulated hierarchy."
+  evidence: ["native:HAnimSite transforms its child geometry"]
+  remaining: "Exercise segment-relative camera binding in a configured host and accessory placement with an IK update."
+
+- id: hanim-prose-level-1
+  source: 26.4/table-26.2/2
+  surface: reference
+  status: partial
+  summary: "Level 1 requires Core 1, Grouping 1, Geometry3D 2, Shape 1, Texturing 1 and Navigation 2, and supports skeletons with optional skin and motion fields."
+  evidence: ["native:validate reports typed HAnim findings under the humanoid DEF"]
+  remaining: "Close the required field, topology and metadata obligations for the nodes in rows 3 through 7."
+
+- id: hanim-prose-level-2
+  source: 26.4/table-26.2/8
+  surface: reference
+  status: partial
+  summary: "Level 2 adds full skinning support with optional motion fields."
+  evidence: ["native:HAnim skin placement, corner remap, pose delta and snapshot"]
+  remaining: "Resolve binding field spelling and check all skin and joint fields across consumers."
+
+- id: hanim-prose-level-3
+  source: 26.4/table-26.2/14
+  surface: reference
+  status: partial
+  summary: "Level 3 requires motion animation and full support for the six HAnim nodes in rows 15 through 20."
+  evidence: ["native:HAnimMotion frames, ordered Euler degrees and context events"]
+  remaining: "Close all field-level requirements and the imported motion semantics audit."
+
+- id: geometry2d-prose-plane
+  source: 14.2.1/prose/2
+  surface: runtime
+  status: verified
+  summary: "Geometry2D is specified in the parent's local Z=0 plane and follows spatial placement transforms."
+  evidence: ["scene:Geometry2D/planar-geometry-follows-spatial-transforms:items.Panel.worldMin", "native:geom2d_recognized"]
+
+- id: geometry2d-prose-front-face
+  source: 14.2.1/prose/3
+  surface: runtime
+  status: verified
+  summary: "The front of each planar face points toward local positive Z, even with clockwise TriangleSet2D input."
+  evidence: ["native:geom2d: a clockwise TriangleSet2D triangle faces +Z", "model:TriangleSet2D.front-z"]
+
+- id: geometry2d-prose-edge-on
+  source: 14.2.1/prose/4
+  surface: host
+  status: partial
+  summary: "A filled planar face viewed edge-on has no visible area."
+  evidence: ["scene:Geometry2D/planar-geometry-follows-spatial-transforms:items.Panel.worldMax"]
+  remaining: "Exercise edge-on rendering and picking in both host consumers."
+
+- id: geometry2d-prose-appearance
+  source: 14.2.4/prose/1
+  surface: runtime
+  status: partial
+  summary: "A Shape's Appearance supplies material and texture to Geometry2D."
+  evidence: ["model:Rectangle2D.face-texcoord"]
+  remaining: "Verify textured and material-backed behavior for all eight geometries as permitted by their primitive type."
+
+- id: geometry2d-prose-arc-sweep
+  source: 14.3.1/prose/1
+  surface: runtime
+  status: verified
+  summary: "Arc2D centers its circle at the local origin and sweeps counterclockwise from the authored start angle."
+  evidence: ["native:geom2d_arc2d", "model:Arc2D.arc"]
+
+- id: geometry2d-prose-arc-angle-range
+  source: 14.3.1@b5983e81466a
+  surface: document
+  status: partial
+  summary: "Arc2D angle inputs are limited to plus or minus two pi or the equivalent in authored units."
+  evidence: ["native:geom2d: angles 2pi or more apart draw the whole circle"]
+  remaining: "Exercise both range endpoints and invalid values with non-radian angle units."
+
+- id: geometry2d-prose-arc-line
+  source: 14.3.1/prose/4
+  surface: runtime
+  status: partial
+  summary: "Arc2D emits a line arc, including a circle when the angles are equal."
+  evidence: ["native:geom2d_arc2d"]
+  remaining: "Check host line properties and collision and picking interactions."
+
+- id: geometry2d-prose-arcclose-radius
+  source: 14.3.2@12214c35e346
+  surface: runtime
+  status: partial
+  summary: "ArcClose2D requires a positive radius, is centered at the origin and emits a surface."
+  evidence: ["native:geom2d_arcclose2d"]
+  remaining: "Verify document validation of invalid radius values across encodings."
+
+- id: geometry2d-prose-arcclose-angle-range
+  source: 14.3.2@25cd5f697d3f
+  surface: document
+  status: partial
+  summary: "ArcClose2D angle inputs are limited to plus or minus two pi, with authored unit conversion."
+  evidence: ["native:geom2d: angles 2pi or more apart draw the whole circle"]
+  remaining: "Check out-of-range reporting and non-radian unit boundaries."
+
+- id: geometry2d-prose-arcclose-full
+  source: 14.3.2/prose/4
+  surface: runtime
+  status: verified
+  summary: "Equal endpoints or an absolute sweep of two pi or more produce the full circle independent of closure type."
+  evidence: ["native:geom2d: angles 2pi or more apart draw the whole circle", "model:ArcClose2D.full"]
+
+- id: geometry2d-prose-arcclose-pie
+  source: 14.3.2/prose/5
+  surface: runtime
+  status: verified
+  summary: "PIE joins each endpoint to the center and fills the wedge."
+  evidence: ["native:geom2d_arcclose2d", "model:ArcClose2D.pie"]
+
+- id: geometry2d-prose-arcclose-chord
+  source: 14.3.2/prose/7
+  surface: runtime
+  status: verified
+  summary: "CHORD joins the endpoints with a straight line and fills the enclosed surface."
+  evidence: ["native:geom2d_arcclose2d", "model:ArcClose2D.chord"]
+
+- id: geometry2d-prose-arcclose-face-texture
+  source: 14.3.2/prose/9
+  surface: host
+  status: partial
+  summary: "ArcClose2D maps an upright image over the exact shape bounds."
+  evidence: ["native:geom2d: ArcClose2D textures span the exact shape's box", "model:ArcClose2D.face-texcoord"]
+  remaining: "Verify matching image orientation on both faces and exercise a nontrivial TextureTransform in a host."
+
+- id: geometry2d-prose-circle-radius
+  source: 14.3.3@8616fc0ef742
+  surface: runtime
+  status: partial
+  summary: "Circle2D is a centered line loop with a required positive radius."
+  evidence: ["native:geom2d_circle2d"]
+  remaining: "Verify authored radius diagnostics in all reader paths and actual dashed lines in both renderers."
+
+- id: geometry2d-prose-disk-outer-radius
+  source: 14.3.4@a5ed85fda494
+  surface: runtime
+  status: partial
+  summary: "Disk2D outerRadius must be positive."
+  evidence: ["native:geom2d_disk2d"]
+  remaining: "Verify the reader reports zero and negative values across the supported input encodings."
+
+- id: geometry2d-prose-disk-inner-radius
+  source: 14.3.4@2f568189a867
+  surface: document
+  status: partial
+  summary: "The inner radius is nonnegative and no greater than the outer radius."
+  evidence: ["native:validate rejects reversed Disk2D radii"]
+  remaining: "Validate lower-bound diagnostics across reader and programmatic entry points. The cross-field check catches reversed radii."
+
+- id: geometry2d-prose-disk-surface
+  source: 14.3.4/prose/2
+  surface: runtime
+  status: verified
+  summary: "Disk2D draws a filled surface at innerRadius zero and an annular surface for a positive inner radius below the outer radius."
+  evidence: ["native:geom2d_disk2d", "model:Disk2D.disk"]
+
+- id: geometry2d-prose-disk-equal-radius
+  source: 14.3.4@87df138bf32c
+  surface: runtime
+  status: partial
+  summary: "Exactly equal radii produce a circular line. Distinct adjacent floating-point radii still produce an annular surface."
+  evidence: ["native:geom2d_disk2d", "model:Disk2D.ring-line", "scene:Geometry2D/equal-radii-select-line-rendering:items.Boundary.topology"]
+  remaining: "Verify that circular line rendering uses current line properties in each host."
+
+- id: geometry2d-prose-disk-face-texture
+  source: 14.3.4/prose/5
+  surface: host
+  status: partial
+  summary: "Disk2D maps an upright image over the outer disk square."
+  evidence: ["model:Disk2D.face-texcoord"]
+  remaining: "Exercise front and back sampling with asymmetric pixels and a TextureTransform."
+
+- id: geometry2d-prose-polyline
+  source: 14.3.5/prose/1
+  surface: runtime
+  status: verified
+  summary: "Polyline2D joins consecutive authored vertices in the local plane."
+  evidence: ["native:geom2d_polyline2d", "model:Polyline2D.segments"]
+
+- id: geometry2d-prose-polypoint
+  source: 14.3.6/prose/1
+  surface: runtime
+  status: verified
+  summary: "Polypoint2D displays one point at each authored vertex."
+  evidence: ["native:geom2d_polypoint2d", "model:Polypoint2D.points"]
+
+- id: geometry2d-prose-rectangle
+  source: 14.3.7/prose/1
+  surface: runtime
+  status: verified
+  summary: "Rectangle2D is centered on the local axes and defaults to a two-by-two face."
+  evidence: ["native:geom2d_rectangle2d", "model:Rectangle2D.faces"]
+
+- id: geometry2d-prose-rectangle-size
+  source: 14.3.7@444f37ae7b57
+  surface: runtime
+  status: partial
+  summary: "Both rectangle size components must be positive."
+  evidence: ["native:geom2d_rectangle2d"]
+  remaining: "Verify invalid size diagnostics in all supported reader encodings."
+
+- id: geometry2d-prose-rectangle-texture
+  source: 14.3.7/prose/4
+  surface: host
+  status: partial
+  summary: "Rectangle2D maps upright coordinates from its full extents and allows TextureTransform to affect placement."
+  evidence: ["model:Rectangle2D.face-texcoord"]
+  remaining: "Check both faces in rendered asymmetric textures with a transform."
+
+- id: geometry2d-prose-triangles-count
+  source: 14.3.8@a4e9191a55c0
+  surface: runtime
+  status: verified
+  summary: "Each complete group of three TriangleSet2D vertices forms a triangle."
+  evidence: ["native:geom2d_triangleset2d", "model:TriangleSet2D.triangles"]
+
+- id: geometry2d-prose-triangles-excess
+  source: 14.3.8@ed8fa6046552
+  surface: runtime
+  status: verified
+  summary: "Incomplete trailing triangle groups do not produce geometry."
+  evidence: ["native:geom2d_triangleset2d", "model:TriangleSet2D.triangles"]
+
+- id: geometry2d-prose-triangles-texture
+  source: 14.3.8/prose/6
+  surface: host
+  status: partial
+  summary: "TriangleSet2D supplies upright face coordinates and allows a TextureTransform to affect them."
+  evidence: ["model:TriangleSet2D.face-texcoord"]
+  remaining: "Check front and back renders with an asymmetric image and transform."
+
+- id: geometry2d-prose-level-1
+  source: 14.4/table-14.2/2
+  surface: reference
+  status: partial
+  summary: "Level 1 requires Core, Grouping, Shape and Rendering 1, with straight-sided geometry in rows 3 through 6."
+  evidence: ["native:geom2d_recognized"]
+  remaining: "Close all field constraints and host behavior for lines, points and filled faces."
+
+- id: geometry2d-prose-level-2
+  source: 14.4/table-14.2/7
+  surface: reference
+  status: partial
+  summary: "Level 2 adds Arc2D, ArcClose2D, Circle2D and Disk2D to the inherited Level 1 support."
+  evidence: ["native:geom2d_recognized"]
+  remaining: "Close angle, radius and face-texturing behavior across configured hosts."
