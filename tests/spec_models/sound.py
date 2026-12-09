@@ -10,18 +10,21 @@ from __future__ import annotations
 
 import io
 import random
+import struct
 import wave
 
 from .framework import Model, Prediction, Rule, Send, exact
 
 
-def pcm_wave(duration: float) -> bytes:
-    """Mono, unsigned 8-bit PCM with an exact dyadic duration."""
-    rate = 8000
+def pcm_wave(duration: float, width: int, channels: int, rate: int) -> bytes:
+    """Uncompressed PCM with an exact dyadic duration."""
+    samples = (64, 128, 192, 128) if width == 1 else (-16384, 0, 16384, 0)
+    fmt = "B" if width == 1 else "h"
+    frames = b"".join(struct.pack("<" + fmt, sample) * channels for sample in samples)
     stream = io.BytesIO()
     with wave.open(stream, "wb") as audio:
-        audio.setparams((1, 1, rate, 0, "NONE", "not compressed"))
-        audio.writeframes(bytes((64, 128, 192, 128)) * (int(duration * rate) // 4))
+        audio.setparams((channels, width, rate, 0, "NONE", "not compressed"))
+        audio.writeframes(frames * (int(duration * rate) // len(samples)))
     return stream.getvalue()
 
 
@@ -68,6 +71,7 @@ class AudioClipTimeline(Model):
     covers = ("Clip.duration_changed", "Clip.isActive", "Clip.pitch", "Clip.startTime",
               "Clip.stopTime", "Clip.loop", "Clip.pauseTime", "Clip.resumeTime", "Clip.isPaused")
     rules = {
+        "pcm-wave": Rule("16.2.6", "An uncompressed PCM WAV source can be played."),
         "duration": Rule("16.4.2", "The loaded PCM duration describes the unpitched cycle."),
         "activate": Rule("8.2.4.3", "A loaded clip starts and sends isActive TRUE when startTime is reached."),
         "cycle": Rule("16.4.2", "One cycle lasts the unpitched duration divided by pitch."),
@@ -81,7 +85,9 @@ class AudioClipTimeline(Model):
 
     def configure(self, rng: random.Random) -> None:
         self.start_tick = rng.choice((4, 5, 6))
-        self.duration = rng.choice((0.5, 1.0, 2.0))
+        self.duration = rng.choice((0.5, 1.0, 2.0, 30.0))
+        rate = 8000 if self.duration == 30.0 else rng.choice((8000, 16000, 48000))
+        self.pcm = rng.choice((1, 2)), rng.choice((1, 2)), rate
         self.initial_pitch = rng.choice((0.5, 1.0, 2.0))
         self.kind = rng.choice(("finite", "finite", "loop", "stop", "pause"))
         self.stop_tick = self.start_tick + rng.choice((4, 6, 10)) if self.kind == "stop" else None
@@ -93,7 +99,7 @@ class AudioClipTimeline(Model):
         self.sends.append(Send(self.start_tick + 1, "Clip.pitch", "SFFloat", 4.0))
 
     def files(self, name: str) -> dict[str, bytes]:
-        return {f"{name}-source.wav": pcm_wave(self.duration)}
+        return {f"{name}-source.wav": pcm_wave(self.duration, *self.pcm)}
 
     def xml(self, name: str) -> str:
         loop = str(self.kind != "finite").lower()
@@ -105,6 +111,7 @@ class AudioClipTimeline(Model):
 
     def predict(self, sends: list[Send]) -> Prediction:
         p = Prediction()
+        p.note("pcm-wave")
         p.emit(0, "Clip.duration_changed", exact(self.duration), "duration")
         pitch = self.initial_pitch
         active = paused = False
