@@ -5521,12 +5521,15 @@
 - id: concepts-proto-recursion
   source: 4.4.4.3@669f0290a98d
   surface: runtime
-  status: partial
-  summary: The current reader bounds recursive expansion and detects a cycle in the external resolution path.
+  status: verified
+  summary: Expansion rejects the first repeated declaration on the active body path. External declaration identity survives reparse and deferred loading. Caller-authored instances and compatible fallback candidates remain available.
   evidence:
-    - "native:proto expand audit: a self-recursive PROTO stops at the depth guard"
+    - "native:proto expand audit: recursion rejects the first repeated declaration"
+    - "native:proto expand audit: a repeated primary chain creates no body placements"
+    - "native:proto expand audit: custom resolver copies share a known declaration origin"
+    - "native:proto expand audit: caller-authored nesting can reuse the same declaration"
+    - "native:Session: an EXTERNPROTO rejects an ancestor after eager or deferred resolution"
     - "native:front door extern cycle test"
-  remaining: Check explicit refusal at the first repeated declaration for direct and indirect recursion before instantiating any repeated body.
 
 - id: concepts-proto-nested-scope
   source: 4.4.4.4/prose/1
@@ -11807,9 +11810,13 @@
 - id: immersive-prose-externproto
   source: E.6/table-E.4/8
   surface: host
-  status: gap
-  summary: "EXTERNPROTO file rule: n/a Browser requirement: URL references X3D files conforming to the current X3D profile/component configuration"
-  remaining: "Verify URL loading enforces the current profile and component configuration."
+  status: verified
+  summary: "The shared EXTERNPROTO loader admits sources that fit the effective Immersive profile and component declarations. A stock Immersive document skips a Grouping level 3 candidate that it can select after adding the required component level."
+  evidence:
+    - "native:local EXTERNPROTO applies the Immersive document's effective component level"
+    - "native:local EXTERNPROTO skips a higher-profile library and selects the named fallback"
+  sdk:
+    disposition: sdk
 
 - id: immersive-prose-proto-definition-nesting-depth
   source: E.6/table-E.4/9

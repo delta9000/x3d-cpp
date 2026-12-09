@@ -230,10 +230,7 @@ TEST_CASE("proto expand audit: an inputOutput IS redirects both directions") {
   }
   CHECK_MESSAGE((!interfaceRejected), "inputOutput: interface 'color' not rejected (dangling source only)");
 }
-// (4) Self-recursive PROTO (body instantiates itself) hits the depth guard.
-//     Spec §4.4.4.3 mandates that self-referential protos not loop forever;
-//     our defensive cap is ExpandGuard::maxDepth = 32 (per expansion stack).
-TEST_CASE("proto expand audit: a self-recursive PROTO stops at the depth guard") {
+TEST_CASE("proto expand audit: recursion rejects the first repeated declaration") {
 
   auto decl = std::make_shared<ProtoDeclaration>();
   decl->name = "Self";
@@ -257,21 +254,63 @@ TEST_CASE("proto expand audit: a self-recursive PROTO stops at the depth guard")
   scene.protoInstances.push_back(inst);
 
   std::vector<ProtoWarning> w;
-  // Bounded: this must return, not infinite-loop.
   expandScene(scene, noopProtoResolver, "", w);
 
-  bool sawRecursionLimit = false;
-  for (const auto &warn : w) {
-    if (warn.kind == ProtoWarning::Kind::RecursionLimit) sawRecursionLimit = true;
-  }
-  CHECK_MESSAGE((sawRecursionLimit), "self-recursive: RecursionLimit warning recorded (depth cap fired)");
-  // The top-level instance should still produce a Box primary — the top
-  // instance itself is not at the cap; only its nested recursion is.
-  bool foundBox = false;
-  for (auto &n : scene.rootNodes) {
-    if (n && n->nodeTypeName() == "Box") foundBox = true;
-  }
-  CHECK_MESSAGE((foundBox), "self-recursive: top-level primary is a Box");
+  REQUIRE(scene.rootNodes.size() == 1);
+  CHECK(scene.rootNodes.front()->nodeTypeName() == "Box");
+  CHECK(scene.protoPeerNodes.empty());
+  CHECK(scene.expandedSources.size() == 1);
+  REQUIRE(w.size() == 1);
+  CHECK(w.front().resource.reason == extract::ResourceDiagnostic::Reason::Cycle);
+}
+
+TEST_CASE("proto expand audit: a repeated primary chain creates no body placements") {
+  auto a = std::make_shared<ProtoDeclaration>();
+  a->name = "A";
+  auto b = std::make_shared<ProtoDeclaration>();
+  b->name = "B";
+  a->body.nestedInstances.emplace_back().name = "B";
+  b->body.nestedInstances.emplace_back().name = "A";
+  Scene scene;
+  scene.protoDeclarations = {a, b};
+  auto &root = scene.protoInstances.emplace_back();
+  root.name = "A";
+  root.declaration = a;
+  std::vector<ProtoWarning> warnings;
+  expandScene(scene, noopProtoResolver, "", warnings);
+  CHECK(scene.rootNodes.empty());
+  CHECK(scene.protoPeerNodes.empty());
+  CHECK(scene.expandedSources.empty());
+  REQUIRE(warnings.size() == 1);
+  CHECK(warnings.front().resource.reason == extract::ResourceDiagnostic::Reason::Cycle);
+  CHECK(warnings.front().instanceName == "A");
+}
+
+TEST_CASE("proto expand audit: custom resolver copies share a known declaration origin") {
+  unsigned requests = 0;
+  const auto resolver = [&](const auto &, const auto &) {
+    ++requests;
+    auto model = std::make_shared<ProtoDeclaration>();
+    model->name = "Remote";
+    model->sourceBaseUrl = "memory://project/library";
+    model->body.nodes.push_back(createX3DNode("Group"));
+    auto &repeated = model->body.nestedInstances.emplace_back();
+    repeated.name = "Again";
+    repeated.externDeclaration = std::make_shared<ExternProtoDeclaration>();
+    repeated.externDeclaration->name = "Again";
+    repeated.externDeclaration->url = {"./model.x3d#Remote"};
+    return model;
+  };
+  const auto doc = x3d::codec::parseDocument(R"(<X3D profile='Full' version='4.0'><Scene>
+    <ExternProtoDeclare name='Entry' url='"library/model.x3d#Remote"'/>
+    <ProtoInstance DEF='Instance' name='Entry'/>
+  </Scene></X3D>)", x3d::codec::Encoding::XML, "memory://project", resolver);
+  CHECK(requests == 2);
+  CHECK(doc.scene.protoPeerNodes.empty());
+  CHECK(doc.scene.expandedSources.size() == 1);
+  REQUIRE(doc.protoWarnings.size() == 1);
+  CHECK(doc.protoWarnings.front().resource.reason == extract::ResourceDiagnostic::Reason::Cycle);
+  CHECK(doc.protoWarnings.front().resource.url == "memory://project/library/model.x3d");
 }
 
 TEST_CASE("proto expand audit: the depth guard counts per expansion stack") {
@@ -298,6 +337,28 @@ TEST_CASE("proto expand audit: the depth guard counts per expansion stack") {
   int rootCount = 0;
   for (auto &n : scene.rootNodes) if (n) ++rootCount;
   CHECK_MESSAGE((rootCount == 2), "depth-guard: both top-level instances produce a root node");
+}
+
+TEST_CASE("proto expand audit: caller-authored nesting can reuse the same declaration") {
+  auto doc = x3d::codec::parseDocument(R"(<X3D profile='Full' version='4.0'><Scene>
+    <ProtoDeclare name='Nest'><ProtoInterface>
+      <field name='items' type='MFNode' accessType='inputOutput'/>
+    </ProtoInterface><ProtoBody><Group>
+      <IS><connect nodeField='children' protoField='items'/></IS>
+    </Group></ProtoBody></ProtoDeclare>
+    <ProtoInstance DEF='Outer' name='Nest'><fieldValue name='items'>
+      <ProtoInstance name='Nest'><fieldValue name='items'><Shape><Box/></Shape></fieldValue></ProtoInstance>
+    </fieldValue></ProtoInstance>
+  </Scene></X3D>)");
+  CHECK(doc.protoWarnings.empty());
+  const auto outer = doc.scene.resolve("Outer");
+  REQUIRE(outer);
+  const auto *children = fieldByName(*outer, "children");
+  REQUIRE(children);
+  const auto nested = std::any_cast<MFNode>(children->get(*outer));
+  REQUIRE(nested.size() == 1);
+  CHECK(nested.front()->nodeTypeName() == "Group");
+  CHECK(doc.scene.expandedSources.size() == 2);
 }
 // (5) EXTERNPROTO with local file URL resolves and expands. We test via
 //     parseFile(front door) so the resolver seam is the production one.

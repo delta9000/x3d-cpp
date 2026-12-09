@@ -54,6 +54,12 @@ namespace detail {
 /// "asset:" URL; null outside a parse. One top-level parse reads each source
 /// once and parses each use afresh (ADR-0099).
 std::unordered_map<std::string, std::string> *activeParseSources();
+/// Parse bytes fetched from a known URL, preserving the identity of each
+/// top-level declaration across independent resolutions of that source.
+runtime::X3DDocument parseFetchedDocument(
+    const std::string &text, Encoding hint, const std::string &baseUrl,
+    const std::string &documentUrl, const ProtoDeclarationResolver &resolver,
+    const runtime::InlineResolver &inlineResolver);
 } // namespace detail
 
 namespace detail {

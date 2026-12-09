@@ -2071,6 +2071,89 @@ TEST_CASE("Session: a pending first body node attaches the enclosing PROTO silen
   CHECK(ctx.removeListener(observer));
 }
 
+TEST_CASE("Session: an EXTERNPROTO rejects an ancestor after eager or deferred resolution") {
+  bool defer = false;
+  SUBCASE("available during parse") {}
+  SUBCASE("available during a tick") { defer = true; }
+  const std::string base = "memory://project";
+  const auto aUrl = base + "/library/a.x3d";
+  const auto bUrl = base + "/library/b.x3d";
+  const auto leafUrl = base + "/library/leaf.x3d";
+  const std::string a = R"(<X3D profile='Full' version='4.0'><Scene>
+    <ExternProtoDeclare name='Bridge' url='"b.x3d#Other"'/>
+    <ProtoDeclare name='Model'><ProtoBody><Group>
+      <Shape><Box/></Shape><ProtoInstance DEF='Private' name='Bridge'/>
+    </Group></ProtoBody></ProtoDeclare>
+  </Scene></X3D>)";
+  const std::string b = R"(<X3D profile='Full' version='4.0'><Scene>
+    <ExternProtoDeclare name='Repeated' url='"./a.x3d" "leaf.x3d#Leaf"'/>
+    <ProtoDeclare name='Other'><ProtoBody>
+      <ProtoInstance name='Repeated'/>
+    </ProtoBody></ProtoDeclare>
+  </Scene></X3D>)";
+  const std::string leaf = R"(<X3D profile='Full' version='4.0'><Scene>
+    <ProtoDeclare name='Leaf'><ProtoBody><Shape><Sphere/></Shape></ProtoBody></ProtoDeclare>
+  </Scene></X3D>)";
+  unsigned aRequests = 0;
+  unsigned bRequests = 0;
+  unsigned leafRequests = 0;
+  bool arrived = !defer;
+  const AssetResolver asset = [&](const std::string &url, AssetKind kind) {
+    CHECK(kind == AssetKind::ExternProto);
+    if (url == aUrl) {
+      ++aRequests;
+      return AssetResult::makeReady({a.begin(), a.end()});
+    }
+    if (url == bUrl) {
+      ++bRequests;
+      if (!arrived) return AssetResult::makePending();
+      return AssetResult::makeReady({b.begin(), b.end()});
+    }
+    CHECK(url == leafUrl);
+    ++leafRequests;
+    return AssetResult::makeReady({leaf.begin(), leaf.end()});
+  };
+  const auto loaders = x3d::codec::assetResolversFrom(asset);
+  const std::string world = R"(<X3D profile='Full' version='4.0'><Scene>
+    <ExternProtoDeclare name='Entry' url='"library/a.x3d#Model"'/>
+    <ProtoInstance DEF='Instance' name='Entry'/>
+  </Scene></X3D>)";
+  auto loaded = x3d::codec::loadDocument(world, x3d::codec::Encoding::XML, base,
+                                        loaders.proto, loaders.inlineScene);
+  REQUIRE(loaded.status == (defer ? x3d::codec::LoadResult::Status::Pending
+                                  : x3d::codec::LoadResult::Status::Ok));
+  if (defer) REQUIRE(loaded.document.scene.canResumeExternProtos());
+  SessionOptions options;
+  options.assetResolver = asset;
+  auto session = RuntimeSession::create(std::move(loaded.document), options);
+  const auto root = std::dynamic_pointer_cast<x3d::nodes::Group>(session->scene().resolve("Instance"));
+  REQUIRE(root);
+  REQUIRE(root->getChildren().size() == 2);
+  const auto childId = session->idOf(root->getChildren()[1]);
+  REQUIRE(childId);
+  if (defer) CHECK(session->fullSnapshot().added.size() == 1);
+  arrived = true;
+  session->tick(0);
+  REQUIRE(root->getChildren().size() == 2);
+  CHECK(root->getChildren()[1]->nodeTypeName() == "Shape");
+  CHECK(session->nodeById(childId) == root->getChildren()[1].get());
+  CHECK(session->scene().expandedSources.size() == 2);
+  CHECK(session->fullSnapshot().added.size() == 2);
+  CHECK(aRequests == (defer ? 2 : 1)); // eager parse reuses bytes for the repeated declaration
+  CHECK(bRequests == (defer ? 2 : 1));
+  CHECK(leafRequests == 1);
+  const auto &warnings = session->document().protoWarnings;
+  REQUIRE(warnings.size() == 1);
+  CHECK(warnings.front().resource.reason == ResourceDiagnostic::Reason::Cycle);
+  CHECK(warnings.front().resource.url == aUrl);
+  const auto report = validate(session->document());
+  CHECK(std::ranges::any_of(report.diagnostics, [&](const auto &diagnostic) {
+    return diagnostic.category == DiagnosticCategory::Proto && diagnostic.severity == DiagnosticSeverity::Error &&
+           diagnostic.resource && diagnostic.resource->reason == ResourceDiagnostic::Reason::Cycle &&
+           diagnostic.resource->url == aUrl;
+  }));
+}
+
 TEST_CASE("Session: a pending Inline loads on the tick its bytes arrive") {
   PendingFetches host;
   const auto resolvers = x3d::codec::assetResolversFrom(host.resolver());

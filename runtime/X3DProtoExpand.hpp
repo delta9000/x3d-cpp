@@ -33,6 +33,7 @@ namespace x3d::runtime {
 struct ExpandGuard {
   int depth = 0;
   int maxDepth = 32;
+  std::vector<Scene::ProtoExpansionFrame> activeDeclarations;
 };
 
 namespace proto_detail {
