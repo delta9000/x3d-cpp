@@ -52,6 +52,17 @@ struct ModelCapabilities {
 std::vector<Component> modelComponentShortfalls(ModelCapabilities source, ModelCapabilities model);
 std::vector<Component> modelComponentShortfalls(const Scene &source, const Scene &model);
 
+/// Capabilities the host actually supplies for the editions it presents.
+struct HostCapabilities {
+  std::vector<Component> components;
+  std::vector<Profile> profiles;
+};
+
+/// Model declarations beyond the host's component levels and profile
+/// capabilities. A node name identifies a missing annex exception.
+std::vector<ComponentShortfall> hostComponentShortfalls(const HostCapabilities &supported,
+                                                        ModelCapabilities model);
+
 std::optional<Profile> fittingProfile(const Scene &scene,
                                       std::span<const Profile> candidates = {});
 

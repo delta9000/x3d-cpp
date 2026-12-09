@@ -123,6 +123,7 @@ using x3d::runtime::categoryName;      ///< stable token, e.g. "route"
 using x3d::runtime::severityName;
 using x3d::runtime::isValidDefName;
 using x3d::runtime::ComponentShortfall;
+using x3d::runtime::HostCapabilities;
 using x3d::runtime::fittingProfile;    ///< smallest profile covering a Scene
 using x3d::runtime::profileShortfalls; ///< components above a profile
 

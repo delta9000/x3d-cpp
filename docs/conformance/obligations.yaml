@@ -37,12 +37,15 @@
 - id: inline-profile-union
   source: 7.2.5.3@eaea6597c90c
   surface: document
-  status: partial
+  status: verified
   summary: The containing document declares at least the capabilities required by its Inline scenes.
   evidence:
     - "native:Inline declarations extend the root's required component levels"
     - "native:Inline profile requirements apply to an empty child scene"
-  remaining: Evidence covers resolved load-time Inlines. Audit disabled, unresolved and deferred Inline sources.
+    - "native:local Inline rejects incompatible capabilities and imports the fallback"
+    - "native:Session: nested deferred Inline uses its containing profile through fallback"
+    - "native:RuntimeSession: a deferred Inline cannot widen the host profile through an annex exception"
+  finding: PROFILE-HOST-ADMISSION
 
 - id: pcm-wave-decoding
   source: 16.2.6@8e5c3a7e9998
@@ -1403,8 +1406,11 @@
   surface: document
   status: partial
   summary: Content loaded into an existing scene stays within the profile and components declared by the containing scene.
-  evidence: ["native:Inline declarations extend the root's required component levels"]
-  remaining: Check runtime Inline loads and the createX3DFromStream, createX3DFromString and createX3DFromUrl paths where exposed.
+  evidence:
+    - "native:Inline declarations extend the root's required component levels"
+    - "native:Session: nested deferred Inline uses its containing profile through fallback"
+    - "native:RuntimeSession: a deferred Inline cannot widen the host profile through an annex exception"
+  remaining: Exercise profile admission for the exposed Browser scene-creation paths. Inline coverage is tracked by inline-profile-union.
 
 - id: core-utf8-header-encoding
   source: 7.2.5.2@81ed7bbcdd05
@@ -1429,14 +1435,34 @@
   summary: Validation diagnoses a missing profile after a lenient read of a versioned X3D 4.0 XML, Classic or JSON document.
   evidence:
     - "native:validate reports a missing X3D 4.0 profile after a lenient read"
-  remaining: Check placement immediately after Header in Classic, validation of bare documents and the corresponding runtime rejection on a strict host.
+    - "native:RuntimeSession: host capability admission checks profile and component declarations"
+  remaining: Check placement immediately after Header in Classic and validation of bare documents.
 
 - id: core-reject-unsupported-profile
   source: 7.2.5.3@3a04f7a0c22a
   surface: host
   status: gap
   summary: A browser rejects documents whose declared profile and component combination it cannot present.
-  remaining: Verify an explicit host-capability rejection path with both profile-only and extended declarations.
+  remaining: The SDK compares the declared profile and levels. Confirm that the application supplies only capabilities present in its chosen configuration.
+  sdk:
+    disposition: host
+    owner: X3D application integrator
+    configuration: Browser using RuntimeSession host admission with its edition-qualified profile claims and enabled component backends
+    acceptance: Load a scene whose declared profile is supported and a scene whose profile requires an unavailable feature. Present the supported scene and reject the unsupported scene before presentation.
+
+- id: core-reject-unsupported-profile-sdk
+  source: 7.2.5.3@3a04f7a0c22a
+  surface: runtime
+  status: verified
+  summary: RuntimeSession rejects an unsupported profile from the host inventory using its published component levels and annex node exceptions for the source edition.
+  split_from: core-reject-unsupported-profile
+  finding: PROFILE-HOST-ADMISSION
+  evidence:
+    - "native:RuntimeSession: host capability admission checks profile and component declarations"
+    - "native:RuntimeSession: host capability admission includes profile exceptions and edition"
+    - "native:RuntimeSession: capability admission checks an already expanded Inline"
+  sdk:
+    disposition: sdk
 
 - id: core-profile-edition-qualified
   source: 7.2.5.3@a258cc1abb1b
@@ -1450,7 +1476,25 @@
   surface: host
   status: gap
   summary: A browser rejects a component declaration above the capabilities of its configuration.
-  remaining: Validate positive and negative authoring cases against the configured renderer and media backends.
+  remaining: The SDK checks additional declarations against the supplied levels. Confirm the advertised levels match the actual renderer and media backends.
+  sdk:
+    disposition: host
+    owner: X3D application integrator
+    configuration: Browser using RuntimeSession host admission with an enabled component at a known support level
+    acceptance: Load a scene whose declared component level matches the backend and a scene declaring a higher level. Present the first scene and reject the second before presentation.
+
+- id: core-reject-unsupported-component-sdk
+  source: 7.2.5.4@f643368dd4af
+  surface: runtime
+  status: verified
+  summary: RuntimeSession combines the requested profile and explicit component levels. It rejects unadvertised components and higher requested levels.
+  split_from: core-reject-unsupported-component
+  finding: PROFILE-HOST-ADMISSION
+  evidence:
+    - "native:RuntimeSession: host capability admission checks profile and component declarations"
+    - "native:RuntimeSession: host capability admission includes profile exceptions and edition"
+  sdk:
+    disposition: sdk
 
 - id: core-component-only-declared-support
   source: 7.2.5.4@5022f8a4960e

@@ -4,12 +4,47 @@
 #include "RuntimeSession.hpp"
 #include "AssetDocumentResolvers.hpp"
 #include "InlineRuntimeSystem.hpp"
+#include "ProfileFit.hpp"
+#include "X3DVersionFit.hpp"
 #include "TextSystem.hpp"
 
 #include <algorithm>
+#include <stdexcept>
 
 namespace x3d::runtime {
 namespace {
+
+void checkHostCapabilities(X3DDocument &doc, const HostCapabilities &supported) {
+  if (!doc.profileRaw.empty() && !isKnownProfileToken(doc.profileRaw))
+    throw std::invalid_argument("Unsupported X3D profile " + doc.profileRaw);
+  const auto version = parseX3DVersion(doc.version);
+  if (doc.profileRaw.empty() && doc.scene.sourceVersion && version && version->major >= 4)
+    throw std::invalid_argument("Missing X3D profile declaration");
+  const auto check = [&](ModelCapabilities model, const std::string &description) {
+    const auto missing = hostComponentShortfalls(supported, model);
+    if (missing.empty()) return;
+    std::string message = "Unsupported components for " + description;
+    for (const auto &[name, level, nodes] : missing) {
+      message += " " + name + ":" + std::to_string(level);
+      if (!nodes.empty()) message += " (" + nodes.front() + ")";
+    }
+    throw std::invalid_argument(message);
+  };
+  const ModelCapabilities root{doc.profile, version, doc.head.components};
+  check(root, "X3D " + doc.version + " " + doc.profileName());
+  for (const auto &[_, child] : doc.scene.expandedInlineScenes) {
+    if (!child) continue;
+    const ModelCapabilities model{child->sourceProfile, child->sourceVersion, child->sourceComponents};
+    check(model, "loaded Inline");
+    if (!modelComponentShortfalls(root, model).empty())
+      throw std::invalid_argument("Loaded Inline exceeds the containing X3D declarations");
+  }
+
+  // Later Inline resolution uses the root document declarations as its limit.
+  doc.scene.sourceProfile = doc.profile;
+  doc.scene.sourceVersion = version;
+  doc.scene.sourceComponents = doc.head.components;
+}
 
 class PendingExternSystem final : public System {
 public:
@@ -69,6 +104,7 @@ private:
 
 std::unique_ptr<RuntimeSession> RuntimeSession::create(X3DDocument doc,
                                                        SessionOptions options) {
+  if (options.hostCapabilities) checkHostCapabilities(doc, *options.hostCapabilities);
   return std::unique_ptr<RuntimeSession>(
       new RuntimeSession(std::move(doc), std::move(options)));
 }

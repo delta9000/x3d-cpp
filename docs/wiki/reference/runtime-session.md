@@ -70,6 +70,20 @@ after `create` does not reconfigure the session.
 The `runtime::` qualifications on this page mean `x3d::runtime`. See the
 [SDK facade](subsystems/sdk-facade.md) for the names exported by `x3d::sdk`.
 
+### Host capability admission
+
+Set `SessionOptions::hostCapabilities` to the profiles and additional
+component levels your configured browser supplies. For example, a host that
+supports Interchange and adds Networking level 3 can use
+`sdk::HostCapabilities{{{"Networking", 3}}, {sdk::Profile::Interchange}}`.
+
+Session creation checks the document's edition-qualified profile, annex
+exceptions, and explicit component levels. A shortfall throws
+`std::invalid_argument` before the session is created. An empty inventory
+advertises no capabilities. Leaving the option disengaged selects the
+generic SDK session for inspection and tolerant extraction. Document
+validation remains available through `sdk::validate`.
+
 ### Behavior and input
 
 | Member and type | Default | Effect |
