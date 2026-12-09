@@ -6089,3 +6089,47 @@
     quaternion. Found by the OrientationDamper and OrientationChaser spec models
     (tests/spec_models/followers.py). Tests: follower_conformance_test.cpp and scene
     Followers/orientation-equal-init-and-settle.
+
+- id: CLIP-PLANE-HALF-SPACE
+  nodes: [ClipPlane]
+  component: Rendering
+  clause: "11.2.4.2, 11.4.1"
+  severity: low
+  status: closed
+  kind: interpretation
+  fields: [ClipPlane.plane]
+  summary: The ClipPlanes model retains the positive side of the plane.
+  note: >-
+    §11.4.1 names the clipped half-space without assigning the sign of the
+    plane expression to each side. The model takes the normal to point outward,
+    so a sample on the positive side survives. The sampled pixels avoid the plane itself.
+
+- id: LOCAL-FOG-ZERO-RANGE
+  nodes: [LocalFog, Fog]
+  component: EnvironmentalEffects
+  clause: "24.2.2.3, 24.2.2.4, 24.2.2.5, 24.4.4"
+  severity: low
+  status: closed
+  kind: interpretation
+  fields: [LocalFog.enabled, LocalFog.visibilityRange]
+  summary: An enabled zero-range LocalFog selects a clear volume.
+  note: >-
+    §24.4.4 disables fog at zero range. §24.2.2.4 gives precedence to a
+    LocalFog whose enabled field is TRUE. ScopedFog applies both clauses by first
+    selecting the local fog, then applying zero blending for its zero range. With
+    enabled FALSE, the nearest outer fog or the bound global fog can contribute.
+
+- id: FOG-COORDINATE-BLEND-WEIGHT
+  nodes: [FogCoordinate, Fog]
+  component: EnvironmentalEffects
+  clause: "17.2.2.3, 24.4.3"
+  severity: low
+  status: closed
+  kind: interpretation
+  fields: [FogCoordinate.depth]
+  summary: Authored fog depths give the interpolated amount of fog colour.
+  note: >-
+    §24.4.3 gives authored depths precedence over visibilityRange but leaves
+    the conversion from normalized depth to fog weight unstated. AuthoredFogDepth
+    uses the interpolated depth directly as the weight of the fog colour for
+    both LINEAR and EXPONENTIAL fog with a positive range.

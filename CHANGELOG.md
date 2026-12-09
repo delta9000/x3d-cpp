@@ -13,6 +13,9 @@ versioning is [SemVer](https://semver.org) with the 0.x caveats in
   from Material, ColorRGBA and diffuse textures on overlapping faces. It
   checks the depth-order reading `ALPHA-BLEND-LAYER-ORDER` on the CPU and
   GL renderers.
+- **Clip plane and scoped fog pixel models.** `tests/spec_models/clip_fog.py`
+  checks transformed clip-plane intersections, the choice of local and global
+  fog, and per-vertex fog depths on the CPU and OpenGL renderers.
 
 - **Follower spec models (`Orientation*`, `Coordinate*`, `TexCoord*2D`) and `FOL-ORIENTATION-DIST-ZERO`.**
   `tests/spec_models/followers.py` now covers all 14 Clause 39 follower nodes,

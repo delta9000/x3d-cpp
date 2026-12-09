@@ -56,6 +56,7 @@ per-corner values a host receives for one geometry node.
 | `tests/spec_models/geospatial.py` | The GeoPositionInterpolator model and the coordinate conversions of clause 25 |
 | `tests/spec_models/physics.py` | Clause 37 models: RigidBody motion and the six joints, with the clock plans they share |
 | `tests/spec_models/layout.py` | The LayoutRectangles pixel model, clause 36 |
+| `tests/spec_models/clip_fog.py` | The ClipPlanes, ScopedFog and AuthoredFogDepth pixel models, clauses 11, 17 and 24 |
 | `scripts/spec_oracle.py` | The commands below |
 | `tests/test_spec_models.py`, `tests/test_spec_geometry.py` | Checks of the models and the comparison that need no build |
 | `tests/test_spec_pixel_models.py` | The same for pixel models, with clause values worked out by hand |
@@ -332,6 +333,30 @@ colour under a facing DirectionalLight.
 | `blend-depth`, `blend-occlusion` | §12.4.2 | The reading recorded in finding `ALPHA-BLEND-LAYER-ORDER`. Visible BLEND quads compose from farthest to nearest and an opaque fragment occludes BLEND fragments behind it. |
 
 The generated cases use explicit alpha modes and distinct depths.
+
+### ClipPlanes, ScopedFog and AuthoredFogDepth
+
+`ClipPlanes` predicts unlit rectangles clipped by two translated and nested
+planes using §11.2.4.2–§11.2.4.4 and §11.4.1. It samples the intersection,
+a disabled plane and a sibling rectangle outside the clip scope. It reads
+the normal as pointing into the retained half-space. Samples stay clear of
+plane boundaries. Clipping the background lies outside the model's coverage.
+
+`ScopedFog` uses §24.2.2.3–§24.2.2.5, §24.4.4 and §17.2.2.3 Table 17.5 for
+the choice of local or global fog and a distance-based colour blend. It
+checks a nested `LocalFog` in a uniformly scaled hierarchy, linear and
+exponential fog, and the untinted background with global fog inactive.
+Background pixels under active global fog are left open because the
+distance formula gives no depth for the background. Under the stated reading,
+an enabled local node with zero range produces a clear volume and a local
+node with `enabled FALSE` permits outer fog to contribute.
+
+`AuthoredFogDepth` samples the barycentric interpolation of authored depths
+on an orthographic triangle. It checks the padding and truncation of
+`FogCoordinate.depth` under §24.4.3 and uses the stated reading that the
+normalized depth gives the amount of fog colour directly.
+
+The OpenGL smoke test is `x3d_poc_spec_clip_fog_pixels_gl`.
 
 ### LayoutRectangles
 
