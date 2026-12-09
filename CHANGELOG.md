@@ -24,6 +24,10 @@ versioning is [SemVer](https://semver.org) with the 0.x caveats in
   and Cone with analytic surface predictions, including cap and side visibility,
   texture wraps and cap orientation. Check IndexedFaceSet crease shading on two
   joined faces.
+- **Statement and name-scope spec models.** Check external prototype URL
+  resolution and instance fields, Inline length units, and fragment-only
+  Anchor links. Verify that component declarations extend a profile only
+  with their own nodes.
 
 - **Follower spec models (`Orientation*`, `Coordinate*`, `TexCoord*2D`) and `FOL-ORIENTATION-DIST-ZERO`.**
   `tests/spec_models/followers.py` now covers all 14 Clause 39 follower nodes,

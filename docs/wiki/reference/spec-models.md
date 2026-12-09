@@ -60,6 +60,7 @@ per-corner values a host receives for one geometry node.
 | `tests/spec_models/curved_shading.py` | SpherePixels, CylinderPixels, ConePixels, and CreasePixels |
 | `tests/spec_models/layout.py` | The LayoutRectangles pixel model, clause 36 |
 | `tests/spec_models/clip_fog.py` | The ClipPlanes, ScopedFog and AuthoredFogDepth pixel models, clauses 11, 17 and 24 |
+| `tests/spec_models/statements.py` | EXTERNPROTO, UNIT and Anchor fragment models |
 | `scripts/spec_oracle.py` | The commands below |
 | `tests/test_spec_models.py`, `tests/test_spec_geometry.py` | Checks of the models and the comparison that need no build |
 | `tests/test_spec_pixel_models.py` | The same for pixel models, with clause values worked out by hand |
@@ -438,6 +439,28 @@ pixels. `CreasePixels` exercises `IndexedFaceSet.creaseAngle` on either side of
 the angle between its two faces (§11.2.3).
 
 ## Models
+
+### Statements and name scope
+
+`ExternalPrototype` checks the observable field value of a loaded
+`ExternProtoDeclare` by routing through its interface. A URL without a
+fragment selects the library's first definition. A named fragment selects
+that PROTO, and a missing first file falls through to the next URL
+(§4.4.5.2–§4.4.5.3). The observation begins after three runner ticks under
+the local loading reading. A value authored on the instance overrides the
+implementation default.
+
+`InlineLengthUnit` detects where a viewer-space pointer ray meets a box
+inside an Inline. It checks translation in metres when no unit is
+overridden and scales the translation by the Inline's own length conversion
+factor when a UNIT is present (§4.3.6, §7.2.5.5).
+
+`AnchorFragment` clicks a box inside an Anchor and checks the binding state
+after the press and release. It checks an empty URL, a same-scene Viewpoint
+fragment and a Viewpoint with the same DEF hidden inside a prototype
+(§9.4.1, §4.4.7). The activation uses the runner's pointer and button input.
+The validation suite checks the PROFILE and COMPONENT declarations at the
+document boundary (§7.2.5.2–§7.2.5.4).
 
 | Module | Nodes | Clauses |
 |---|---|---|

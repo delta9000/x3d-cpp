@@ -6197,3 +6197,31 @@
   kind: interpretation
   summary: "Two equal faces contribute equally to the shared normal when their crease is smoothed."
   note: "The clause requires smooth shading across an edge below creaseAngle and leaves the weighting of neighbouring face normals unspecified. CreasePixels uses two equal faces and compares the fragment colours on each side."
+
+- id: EXTERNPROTO-LOCAL-LOAD-TIMING
+  nodes: [Inline]
+  component: Networking
+  clause: "4.4.5.2"
+  severity: low
+  status: closed
+  kind: interpretation
+  summary: The ExternalPrototype model observes a local library after three ticks.
+  note: >-
+    The clause permits events to be ignored while the definition is being found.
+    The runner uses the local filesystem for generated fixtures, with the first
+    trigger after three ticks. The model makes no prediction of initial fields
+    or events before that trigger.
+
+- id: ANCHOR-CHECK-AFTER-CLICK
+  nodes: [Anchor]
+  component: Networking
+  clause: "9.4.1"
+  severity: low
+  status: closed
+  kind: interpretation
+  fields: [Anchor.url]
+  summary: The AnchorFragment model observes binding after a pointer press and release.
+  note: >-
+    The specific pointing-device action is implementation-dependent. The runner
+    exercises a click by pressing and releasing with the pointer aimed at the
+    Anchor's geometry, then checks the resulting Viewpoint binding.

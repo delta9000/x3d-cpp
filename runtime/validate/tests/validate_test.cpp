@@ -153,6 +153,22 @@ TEST_CASE("a component statement extends the declared profile") {
   CHECK(only(low, Category::ProfileExceeded).size() == 1);
 }
 
+TEST_CASE("component declarations cover only their own component") {
+  const auto missingShape = parse(
+      R"(<X3D version="4.0" profile="Core"><head><component name="Geometry3D" level="1"/>)"
+      R"(</head><Scene><Shape><Box/></Shape></Scene></X3D>)");
+  const auto exceeded = only(missingShape, Category::ProfileExceeded);
+  REQUIRE(exceeded.size() == 1);
+  CHECK(exceeded.front().severity == Severity::Error);
+  CHECK(exceeded.front().message ==
+        "component Shape:1 exceeds declared profile Core (nodes: Shape)");
+
+  const auto declared = parse(
+      R"(<X3D version="4.0" profile="Core"><head><component name="Geometry3D" level="1"/>)"
+      R"(<component name="Shape" level="1"/></head><Scene><Shape><Box/></Shape></Scene></X3D>)");
+  CHECK(sdk::validate(declared).valid());
+}
+
 TEST_CASE("fittingProfile picks the first candidate that covers the scene") {
   const auto doc = parse(R"(<X3D version="4.0"><Scene><TouchSensor/></Scene></X3D>)");
   const sdk::Profile general[] = {sdk::Profile::Interchange, sdk::Profile::Interactive};
