@@ -307,6 +307,101 @@ TEST_CASE("front door PROTO and EXTERNPROTO names share a lexical scope") {
   }
 }
 
+TEST_CASE("front door rejects duplicate DEFs while keeping USE and prototype scopes distinct") {
+  const struct {
+    x3d::codec::Encoding encoding;
+    const char *source;
+  } cases[] = {
+      {x3d::codec::Encoding::XML, R"(<X3D profile='Full' version='4.0'><Scene>
+        <ProtoDeclare name='Leaf'><ProtoBody><Group/></ProtoBody></ProtoDeclare>
+        <ProtoDeclare name='Wrapper'><ProtoBody><Group>
+          <Transform DEF='Twin'/><Transform USE='Twin'/>
+          <Group DEF='Clash'/><ProtoInstance name='Leaf' DEF='Clash'/>
+        </Group></ProtoBody></ProtoDeclare>
+        <Group DEF='World'>
+          <Transform DEF='Twin'/><Transform USE='Twin'/>
+          <Transform DEF='Twin' translation='1 0 0'/><Transform USE='Twin'/>
+        </Group>
+        <ProtoInstance name='Wrapper' DEF='Nested'/>
+      </Scene></X3D>)"},
+      {x3d::codec::Encoding::JSON, R"({"X3D":{"@profile":"Full","@version":"4.0","Scene":{"-children":[
+        {"ProtoDeclare":{"@name":"Leaf","ProtoBody":{"-children":[{"Group":{}}]}}},
+        {"ProtoDeclare":{"@name":"Wrapper","ProtoBody":{"-children":[{"Group":{"-children":[
+          {"Transform":{"@DEF":"Twin"}},{"Transform":{"@USE":"Twin"}},
+          {"Group":{"@DEF":"Clash"}},{"ProtoInstance":{"@name":"Leaf","@DEF":"Clash"}}
+        ]}}]}}},
+        {"Group":{"@DEF":"World","-children":[
+          {"Transform":{"@DEF":"Twin"}},{"Transform":{"@USE":"Twin"}},
+          {"Transform":{"@DEF":"Twin","@translation":[1,0,0]}},{"Transform":{"@USE":"Twin"}}
+        ]}},
+        {"ProtoInstance":{"@name":"Wrapper","@DEF":"Nested"}}
+      ]}}})"},
+      {x3d::codec::Encoding::ClassicVRML, R"(#X3D V4.0 utf8
+        PROFILE Full
+        PROTO Leaf [] { Group {} }
+        PROTO Wrapper [] { Group { children [
+          DEF Twin Transform {} USE Twin
+          DEF Clash Group {} DEF Clash Leaf {}
+        ] } }
+        DEF World Group { children [
+          DEF Twin Transform {} USE Twin
+          DEF Twin Transform { translation 1 0 0 } USE Twin
+        ] }
+        DEF Nested Wrapper {}
+      )"},
+  };
+  for (const auto &entry : cases) {
+    CAPTURE(static_cast<int>(entry.encoding));
+    const auto doc = x3d::codec::parseDocument(entry.source, entry.encoding);
+    const auto world = std::dynamic_pointer_cast<x3d::nodes::Group>(doc.scene.resolve("World"));
+    const auto nested = std::dynamic_pointer_cast<x3d::nodes::Group>(doc.scene.resolve("Nested"));
+    REQUIRE(world);
+    REQUIRE(nested);
+    const auto &children = world->getChildren();
+    REQUIRE(children.size() == 4);
+    REQUIRE(nested->getChildren().size() == 4);
+    CHECK(children[0] == children[1]);
+    CHECK(children[2] == children[3]);
+    CHECK(children[0] != children[2]);
+    CHECK(nested->getChildren()[0] == nested->getChildren()[1]);
+    CHECK(nested->getChildren()[0] != children[0]);
+    CHECK(doc.scene.resolve("Twin") == children[2]);
+    const auto report = x3d::runtime::validate(doc);
+    for (const auto *def : {"Twin", "Clash"})
+      CHECK(std::ranges::count_if(report.diagnostics, [&](const auto &diagnostic) {
+        return diagnostic.category == x3d::runtime::DiagnosticCategory::DefName &&
+               diagnostic.severity == x3d::runtime::DiagnosticSeverity::Error &&
+               diagnostic.resource && diagnostic.resource->nodeDEF == def &&
+               diagnostic.message.find(std::string("duplicate DEF '") + def + "'") != std::string::npos;
+      }) == 1);
+    auto reader = x3d::codec::makeReader(entry.encoding);
+    REQUIRE(reader);
+    for (int read = 0; read < 2; ++read)
+      CHECK(reader->readDocument(entry.source).readerWarnings.size() == 2);
+  }
+}
+
+TEST_CASE("VRML97 allows repeated DEFs and USE selects the closest declaration") {
+  const auto doc = x3d::codec::parseDocument(R"(#VRML V2.0 utf8
+    DEF Main Group { children [
+      DEF Repeat Transform {} USE Repeat
+      DEF Repeat Transform { translation 1 0 0 } USE Repeat
+    ] }
+  )", x3d::codec::Encoding::VRML97);
+  const auto main = std::dynamic_pointer_cast<x3d::nodes::Group>(doc.scene.resolve("Main"));
+  REQUIRE(main);
+  const auto &children = main->getChildren();
+  REQUIRE(children.size() == 4);
+  CHECK(children[0] == children[1]);
+  CHECK(children[2] == children[3]);
+  CHECK(children[0] != children[2]);
+  CHECK(doc.scene.resolve("Repeat") == children[2]);
+  const auto report = x3d::runtime::validate(doc);
+  CHECK(std::ranges::none_of(report.diagnostics, [](const auto &diagnostic) {
+    return diagnostic.category == x3d::runtime::DiagnosticCategory::DefName;
+  }));
+}
+
 TEST_CASE("front door PROTO references require a completed declaration in scope") {
   const struct {
     x3d::codec::Encoding encoding;

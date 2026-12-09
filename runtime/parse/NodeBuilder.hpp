@@ -31,26 +31,32 @@ class VrmlTokenizer;
 namespace x3d::codec::build {
 /// Names authored in the current lexical scope, separate from the table of
 /// visible names inherited by a prototype body.
-class PrototypeNames {
+class AuthoredNames {
+  struct Names {
+    std::unordered_set<std::string> prototypes;
+    std::unordered_set<std::string> defs;
+  };
+
 public:
   class LocalScope {
   public:
-    explicit LocalScope(PrototypeNames &owner);
+    explicit LocalScope(AuthoredNames &owner);
     ~LocalScope();
     LocalScope(const LocalScope &) = delete;
     LocalScope &operator=(const LocalScope &) = delete;
 
   private:
-    PrototypeNames &owner_;
-    std::unordered_set<std::string> parent_;
+    AuthoredNames &owner_;
+    Names parent_;
   };
 
-  void clear() { names_.clear(); }
-  void record(const std::string &name, const char *nodeType,
-              std::vector<runtime::ProtoWarning> &warnings);
+  void clear() { names_ = {}; }
+  void recordPrototype(const std::string &name, const char *nodeType,
+                       std::vector<runtime::ProtoWarning> &warnings);
+  void recordDef(const std::string &name, std::vector<runtime::ReaderWarning> &warnings);
 
 private:
-  std::unordered_set<std::string> names_;
+  Names names_;
 };
 
 /// Bind an explicit ProtoInstance to the declarations visible at its location.

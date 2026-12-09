@@ -39,7 +39,7 @@ runtime::X3DDocument ClassicVrmlReader::readDocument(const std::string &text) {
   runtime::X3DDocument doc;
   readerWarnings_.clear();
   protoWarnings_.clear();
-  prototypeNames_.clear();
+  authoredNames_.clear();
   // Readers own the 3.0 floor explicitly (the X3DDocument
   // member default is the 4.1 authoring default). The header parse below
   // overwrites this on every well-formed path; this covers malformed ones.
@@ -255,6 +255,9 @@ ClassicVrmlReader::parseNode(VrmlTokenizer &tok, runtime::Scene &scene,
 
   const std::size_t typeLine = tok.peek().line;
   std::string rawTypeName = expectWord(tok, "node type name");
+  // VRML97 permits repeated DEFs and resolves USE to the closest prior declaration.
+  if (!vrml97Dialect_ && tok.peek().isPunct('{'))
+    authoredNames_.recordDef(def, readerWarnings_);
 
   // Proto-vs-node: a declared (or extern) proto instantiates a ProtoInstance,
   // not a factory node. Check the proto table before the factory (under the
@@ -896,8 +899,8 @@ ClassicVrmlReader::parseProto(VrmlTokenizer &tok, runtime::Scene &scene) {
   auto decl = std::make_shared<runtime::ProtoDeclaration>();
   applyPrototypeMetadata(keyword, *decl);
   decl->name = expectWord(tok, "PROTO name");
-  prototypeNames_.record(decl->name, "ProtoDeclare", protoWarnings_);
-  const build::PrototypeNames::LocalScope localNames(prototypeNames_);
+  authoredNames_.recordPrototype(decl->name, "ProtoDeclare", protoWarnings_);
+  const build::AuthoredNames::LocalScope localNames(authoredNames_);
   runtime::Scene local;
   local.protoDeclarations = scene.protoDeclarations;
   local.externProtoDeclarations = scene.externProtoDeclarations;
@@ -929,7 +932,7 @@ ClassicVrmlReader::parseExternProto(VrmlTokenizer &tok,
   auto decl = std::make_shared<runtime::ExternProtoDeclaration>();
   applyPrototypeMetadata(keyword, *decl);
   decl->name = expectWord(tok, "EXTERNPROTO name");
-  prototypeNames_.record(decl->name, "ExternProtoDeclare", protoWarnings_);
+  authoredNames_.recordPrototype(decl->name, "ExternProtoDeclare", protoWarnings_);
   expectPunct(tok, '[', "EXTERNPROTO interface open");
   decl->interface = parseInterface(tok, /*allowDefaults=*/false);
   expectPunct(tok, ']', "EXTERNPROTO interface close");

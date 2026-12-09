@@ -142,7 +142,9 @@ struct ReaderWarning {
   // Syntax: a ClassicVRML/VRML97 reader recovery (a stray token, a missing
   // '}', a header the reader had to assume); `preserved` says whether content
   // was kept.
-  enum class Kind { UnknownNode, ProfileCoerced, Value, CyclicUse, Version, UnknownField, Syntax };
+  enum class Kind {
+    UnknownNode, ProfileCoerced, Value, CyclicUse, Version, UnknownField, Syntax, DuplicateDef
+  };
   Kind kind;
   std::string detail;
   // Unknown-node content kept as runtime::UnknownNode, which the XML,
@@ -150,6 +152,7 @@ struct ReaderWarning {
   // Syntax note that discarded nothing. Other recovery may discard data;
   // consumers such as convert must not mistake it for lossless IO.
   bool preserved = false;
+  extract::ResourceDiagnostic resource{};
 };
 
 /**
