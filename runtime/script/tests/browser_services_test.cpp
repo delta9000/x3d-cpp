@@ -113,6 +113,45 @@ core::SFVec3f translation(RuntimeSession &session, const std::string &def = "T")
 
 } // namespace
 
+TEST_CASE("Full profile: ECMAScript routes 30000-octet SFString and MFString values") {
+  std::string text;
+  text.reserve(30000);
+  for (int i = 0; i < 15000; ++i) text += "\xc3\xa9";
+  core::MFString input(10, text);
+  input.back().replace(0, 2, "ab");
+
+  for (const auto &engine : engines()) {
+    CAPTURE(engine.name);
+    auto session = start(engine, R"(<WorldInfo DEF='Sink'/>
+      <Script DEF='Echo'>
+        <field name='send' type='MFString' accessType='inputOnly'/>
+        <field name='out' type='MFString' accessType='outputOnly'/>
+        <field name='sendTitle' type='SFString' accessType='inputOnly'/>
+        <field name='outTitle' type='SFString' accessType='outputOnly'/>
+        <![CDATA[ecmascript:
+          function send(values) { out = values; }
+          function sendTitle(value) { outTitle = value; }
+        ]]>
+      </Script>
+      <ROUTE fromNode='Echo' fromField='out' toNode='Sink' toField='set_info'/>
+      <ROUTE fromNode='Echo' fromField='outTitle' toNode='Sink' toField='set_title'/>)");
+    const auto echo = session->scene().resolve("Echo");
+    const auto sink = std::dynamic_pointer_cast<nodes::WorldInfo>(session->scene().resolve("Sink"));
+    REQUIRE(echo);
+    REQUIRE(sink);
+    session->tick(0);
+    CHECK(sink->getInfo().empty());
+    CHECK(sink->getTitle().empty());
+    REQUIRE(session->context().postEvent(echo.get(), "send", input) == FieldWriteResult::Ok);
+    REQUIRE(session->context().postEvent(echo.get(), "sendTitle", text) == FieldWriteResult::Ok);
+    session->tick(1);
+    const auto result = sink->getInfo();
+    REQUIRE(result.size() == input.size());
+    CHECK(std::equal(result.begin(), result.end(), input.begin()));
+    CHECK(sink->getTitle() == text);
+  }
+}
+
 TEST_CASE("script output readback matches its single delivered value in a timestamp") {
   for (const auto &engine : engines()) {
     CAPTURE(engine.name);

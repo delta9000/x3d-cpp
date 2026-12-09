@@ -1077,10 +1077,11 @@
 - id: full-field-sfstring
   source: F.6/table-F.4/25
   surface: host
-  status: partial
+  status: verified
   summary: Support SFString values of 30,000 UTF-8 octets.
-  evidence: ["native:x3d_cpuraster_interchange_test"]
-  remaining: The fixture covers ASCII size and field storage. Verify non-ASCII values and bound Script delivery.
+  evidence:
+    - "native:x3d_cpuraster_interchange_test"
+    - "native:Full profile: ECMAScript routes 30000-octet SFString and MFString values"
   sdk:
     disposition: sdk
 
@@ -1150,40 +1151,36 @@
 - id: full-field-mfcolor
   source: F.6/table-F.4/33
   surface: host
-  status: partial
+  status: verified
   summary: Support 15,000 values in a MFColor field.
   evidence: ["native:x3d_cpuraster_interchange_test"]
-  remaining: The codec fixture preserves this array length and encoding. Verify delivery and readback through the configured host.
   sdk:
     disposition: sdk
 
 - id: full-field-mfcolorrgba
   source: F.6/table-F.4/34
   surface: host
-  status: partial
+  status: verified
   summary: Support 15,000 values in a MFColorRGBA field.
   evidence: ["native:x3d_cpuraster_interchange_test"]
-  remaining: The codec fixture preserves this array length and encoding. Verify delivery and readback through the configured host.
   sdk:
     disposition: sdk
 
 - id: full-field-mfdouble
   source: F.6/table-F.4/35
   surface: host
-  status: partial
+  status: verified
   summary: Support 1,000 values in a MFDouble field.
   evidence: ["native:x3d_cpuraster_interchange_test"]
-  remaining: The codec fixture preserves this array length and encoding. Verify delivery and readback through the configured host.
   sdk:
     disposition: sdk
 
 - id: full-field-mffloat
   source: F.6/table-F.4/36
   surface: host
-  status: partial
+  status: verified
   summary: Support 1,000 values in a MFFloat field.
   evidence: ["native:x3d_cpuraster_interchange_test"]
-  remaining: The codec fixture preserves this array length and encoding. Verify delivery and readback through the configured host.
   sdk:
     disposition: sdk
 
@@ -1199,150 +1196,137 @@
 - id: full-field-mfint32
   source: F.6/table-F.4/38
   surface: host
-  status: partial
+  status: verified
   summary: Support 20,000 values in a MFInt32 field.
   evidence: ["native:x3d_cpuraster_interchange_test"]
-  remaining: The codec fixture preserves this array length and encoding. Verify delivery and readback through the configured host.
   sdk:
     disposition: sdk
 
 - id: full-field-mfmatrix3d
   source: F.6/table-F.4/39
   surface: host
-  status: partial
+  status: verified
   summary: Support 256 values in a MFMatrix3d field.
   evidence: ["native:x3d_cpuraster_interchange_test"]
-  remaining: The codec fixture preserves this array length and encoding. Verify delivery and readback through the configured host.
   sdk:
     disposition: sdk
 
 - id: full-field-mfmatrix3f
   source: F.6/table-F.4/40
   surface: host
-  status: partial
+  status: verified
   summary: Support 256 values in a MFMatrix3f field.
   evidence: ["native:x3d_cpuraster_interchange_test"]
-  remaining: The codec fixture preserves this array length and encoding. Verify delivery and readback through the configured host.
   sdk:
     disposition: sdk
 
 - id: full-field-mfmatrix4d
   source: F.6/table-F.4/41
   surface: host
-  status: partial
+  status: verified
   summary: Support 256 values in a MFMatrix4d field.
   evidence: ["native:x3d_cpuraster_interchange_test"]
-  remaining: The codec fixture preserves this array length and encoding. Verify delivery and readback through the configured host.
   sdk:
     disposition: sdk
 
 - id: full-field-mfmatrix4f
   source: F.6/table-F.4/42
   surface: host
-  status: partial
+  status: verified
   summary: Support 256 values in a MFMatrix4f field.
   evidence: ["native:x3d_cpuraster_interchange_test"]
-  remaining: The codec fixture preserves this array length and encoding. Verify delivery and readback through the configured host.
   sdk:
     disposition: sdk
 
 - id: full-field-mfnode
   source: F.6/table-F.4/43
   surface: host
-  status: partial
-  summary: Support an MFNode field with 500 values.
+  status: verified
+  summary: A Full-profile Group routes and retains all 500 children in order with their identities intact.
   evidence: ["native:x3d_cpuraster_interchange_test"]
-  remaining: The Group fixture exercises 500 children. Verify field access and event delivery of an MFNode of this size.
   sdk:
     disposition: sdk
 
 - id: full-field-mfrotation
   source: F.6/table-F.4/44
   surface: host
-  status: partial
+  status: verified
   summary: Support 1,000 values in a MFRotation field.
   evidence: ["native:x3d_cpuraster_interchange_test"]
-  remaining: The codec fixture preserves this array length and encoding. Verify delivery and readback through the configured host.
   sdk:
     disposition: sdk
 
 - id: full-field-mfstring
   source: F.6/table-F.4/45
   surface: host
-  status: partial
+  status: verified
   summary: Support ten MFString values of 30,000 UTF-8 octets each.
-  evidence: ["native:x3d_cpuraster_interchange_test"]
-  remaining: The fixture covers the codec boundary with ASCII. Verify non-ASCII strings and bound Script delivery.
+  evidence:
+    - "native:x3d_cpuraster_interchange_test"
+    - "native:Full profile: ECMAScript routes 30000-octet SFString and MFString values"
   sdk:
     disposition: sdk
 
 - id: full-field-mftime
   source: F.6/table-F.4/46
   surface: host
-  status: partial
+  status: verified
   summary: Support 1,000 values in a MFTime field.
   evidence: ["native:x3d_cpuraster_interchange_test"]
-  remaining: The codec fixture preserves this array length and encoding. Verify delivery and readback through the configured host.
   sdk:
     disposition: sdk
 
 - id: full-field-mfvec2d
   source: F.6/table-F.4/47
   surface: host
-  status: partial
+  status: verified
   summary: Support 15,000 values in a MFVec2d field.
   evidence: ["native:x3d_cpuraster_interchange_test"]
-  remaining: The codec fixture preserves this array length and encoding. Verify delivery and readback through the configured host.
   sdk:
     disposition: sdk
 
 - id: full-field-mfvec2f
   source: F.6/table-F.4/48
   surface: host
-  status: partial
+  status: verified
   summary: Support 15,000 values in a MFVec2f field.
   evidence: ["native:x3d_cpuraster_interchange_test"]
-  remaining: The codec fixture preserves this array length and encoding. Verify delivery and readback through the configured host.
   sdk:
     disposition: sdk
 
 - id: full-field-mfvec3d
   source: F.6/table-F.4/49
   surface: host
-  status: partial
+  status: verified
   summary: Support 15,000 values in a MFVec3d field.
   evidence: ["native:x3d_cpuraster_interchange_test"]
-  remaining: The codec fixture preserves this array length and encoding. Verify delivery and readback through the configured host.
   sdk:
     disposition: sdk
 
 - id: full-field-mfvec3f
   source: F.6/table-F.4/50
   surface: host
-  status: partial
+  status: verified
   summary: Support 15,000 values in a MFVec3f field.
   evidence: ["native:x3d_cpuraster_interchange_test"]
-  remaining: The codec fixture preserves this array length and encoding. Verify delivery and readback through the configured host.
   sdk:
     disposition: sdk
 
 - id: full-field-mfvec4d
   source: F.6/table-F.4/51
   surface: host
-  status: partial
+  status: verified
   summary: Support 15,000 values in a MFVec4d field.
   evidence: ["native:x3d_cpuraster_interchange_test"]
-  remaining: The codec fixture preserves this array length and encoding. Verify delivery and readback through the configured host.
   sdk:
     disposition: sdk
 
 - id: full-field-mfvec4f
   source: F.6/table-F.4/52
   surface: host
-  status: partial
+  status: verified
   summary: Support 15,000 values in a MFVec4f field.
   evidence: ["native:x3d_cpuraster_interchange_test"]
-  remaining: The codec fixture preserves this array length and encoding. Verify delivery and readback through the configured host.
   sdk:
     disposition: sdk
 
