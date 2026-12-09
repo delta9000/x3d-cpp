@@ -588,9 +588,11 @@ attachInteractive(Scene &scene, X3DExecutionContext &ctx,
 }
 
 BridgeResult X3DExecutionContext::buildFrom(Scene &scene) {
+  if (scene_ != &scene) protoOutputs_.clear();
   bindSceneAuthorFields(scene);
   scene_ = &scene;
   normalizeRuntimeUnits(scene);
+  indexProtoOutputs(scene);
   return buildRoutes(scene, *this);
 }
 

@@ -13,8 +13,10 @@
 #include "doctest/doctest.h"
 
 #include <any>
+#include <array>
 #include <memory>
 #include <string>
+#include <string_view>
 #include <vector>
 
 using namespace x3d::runtime;
@@ -686,6 +688,60 @@ TEST_CASE("proto expand audit: a valid redirect still wires") {
   }
   CHECK_MESSAGE((wiredToBody), "valid-redirect: edge wired from TS.touchTime to body.set_triggerTime");
 }
+TEST_CASE("PROTO IS applies all sixteen access combinations from Table 4.4") {
+  struct BodyField {
+    std::string node;
+    std::string field;
+    std::string canonical;
+    std::array<bool, 4> accepted;
+  };
+  const std::array<std::string_view, 4> access{"inputOutput", "initializeOnly", "inputOnly", "outputOnly"};
+  const BodyField cases[]{
+      {"PointLight", "intensity", "intensity", {true, true, true, true}},
+      {"Sphere", "radius", "radius", {false, true, false, false}},
+      {"ScalarInterpolator", "set_fraction", "set_fraction", {false, false, true, false}},
+      {"ScalarInterpolator", "value_changed", "value_changed", {false, false, false, true}},
+      {"PointLight", "set_intensity", "intensity", {false, false, true, false}},
+      {"PointLight", "intensity_changed", "intensity", {false, false, false, true}},
+  };
+  for (const auto &body : cases) {
+    for (std::size_t mode = 0; mode < access.size(); ++mode) {
+      // Explicit input and output aliases are used for their corresponding
+      // event directions. The four canonical rows supply the full matrix.
+      if (body.field != body.canonical && !body.accepted[mode]) continue;
+      CAPTURE(body.field);
+      CAPTURE(access[mode]);
+      const std::string xml = "<X3D profile='Full' version='4.0'><Scene>"
+          "<ProtoDeclare name='Mapped'><ProtoInterface><field name='value' type='SFFloat' accessType='" +
+          std::string(access[mode]) + "'" + (mode < 2 ? " value='0.75'" : "") +
+          "/></ProtoInterface><ProtoBody><" + body.node + "><IS><connect nodeField='" +
+          body.field + "' protoField='value'/></IS></" + body.node +
+          "></ProtoBody></ProtoDeclare><ProtoInstance DEF='Instance' name='Mapped'/></Scene></X3D>";
+      const auto doc = x3d::codec::parseDocument(xml, x3d::codec::Encoding::XML);
+      const auto node = doc.scene.resolve("Instance");
+      REQUIRE(node);
+      const auto mismatch = std::ranges::any_of(doc.protoWarnings, [](const ProtoWarning &warning) {
+        return warning.kind == ProtoWarning::Kind::InterfaceMismatch;
+      });
+      CHECK(mismatch == !body.accepted[mode]);
+      const auto &redirects = doc.scene.protoRedirects.at(node.get());
+      if (body.accepted[mode] && mode != 1) {
+        REQUIRE(redirects.contains("value"));
+        REQUIRE(redirects.at("value").size() == 1);
+        CHECK(redirects.at("value").front().targetField == body.canonical);
+      } else {
+        CHECK_FALSE(redirects.contains("value"));
+      }
+      if (body.accepted[mode] && mode < 2) {
+        const auto *field = fieldByName(*node, body.canonical);
+        REQUIRE(field);
+        REQUIRE(field->get);
+        CHECK(std::any_cast<float>(field->get(*node)) == 0.75f);
+      }
+    }
+  }
+}
+
 // (9) IS access-type validation per Table 4.4 — invalid mappings warn and
 //     are skipped rather than silently creating bad redirects / value forwards.
 TEST_CASE("proto expand audit: an IS from an initializeOnly body field to an inputOnly interface warns") {

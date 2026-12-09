@@ -363,13 +363,13 @@ std::shared_ptr<sdk::X3DNode> checkedNode(const x3d_session &session, const x3d_
 
 FieldInfo findField(const x3d_session &session, const sdk::X3DNode &node, const char *name) {
   require(name && *name, X3D_ERR_ARGUMENT, "field name is empty");
-  if (const auto *field = runtime::findField(node, name)) return *field;
   auto &context = session.runtime->context();
+  if (auto output = context.protoOutputField(node, name)) return std::move(*output);
+  if (const auto *field = runtime::findField(node, name)) return *field;
   for (auto &field : context.authorFields().authorFields(node))
     if (field.x3dName == name) return std::move(field);
-  // An IS-connected PROTO interface field: named and accessed as declared,
-  // with the first body field's storage. Writes and listeners go through the
-  // context, which resolves the interface field the same way.
+  // For an IS-connected input, reflect its first body field's storage.
+  // The context applies writes to all connected body fields.
   if (auto iface = context.protoInterfaceField(&node, name)) {
     const auto target = iface->targets.front();
     auto body = runtime::findEffectiveField(*target.node, context.authorFields(), target.field);

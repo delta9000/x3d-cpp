@@ -5491,14 +5491,16 @@
 - id: concepts-proto-is-access-matrix
   source: 4.4.4.3/table-4.4/2
   surface: document
-  status: partial
+  status: verified
   summary: IS permits and rejects combinations of body and declaration access modes according to Table 4.4.
+  finding: PROTO-IS-INITIALIZE-ACCESS
   evidence:
+    - "native:PROTO IS applies all sixteen access combinations from Table 4.4"
+    - "native:nested first primary and event is aliases"
     - "native:proto expand audit: an inputOutput IS redirects both directions"
     - "native:proto expand audit: an IS from an initializeOnly body field to an inputOnly interface warns"
     - "native:proto expand audit: an IS from an inputOnly body field to an initializeOnly interface warns"
     - "native:proto expand audit: an IS from an outputOnly body field to an inputOnly interface warns"
-  remaining: Check all sixteen cells and both explicit alias forms. The prose and the matrix differ on the initializeOnly interface to inputOutput body mapping.
 
 - id: concepts-proto-is-competing-bindings
   source: 4.4.4.3/prose/11
@@ -5510,9 +5512,11 @@
 - id: concepts-proto-is-output-fan-in
   source: 4.4.4.3/prose/12
   surface: runtime
-  status: gap
-  summary: A prototype output connected to multiple outputs tracks the value with the latest event timestamp.
-  remaining: Send different values at separate timestamps from two body output fields and observe the interface output and downstream ROUTE.
+  status: verified
+  summary: "A prototype output connected to multiple body outputs retains the value with the greatest event timestamp. C and script SAI reads expose that value. C listeners and authored ROUTEs receive events from either source, including after deferred attachment."
+  evidence:
+    - "native:C API: a PROTO output follows the latest of multiple IS sources"
+    - "native:SAI: a PROTO array output retains the latest body value across topology refresh"
 
 - id: concepts-proto-recursion
   source: 4.4.4.3@669f0290a98d
