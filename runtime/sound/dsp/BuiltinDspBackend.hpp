@@ -31,6 +31,7 @@ public:
   void setWaveform(NodeHandle node, const NodeParams &params) override;
   void setImpulseResponse(NodeHandle node, const std::vector<float> &samples) override;
   void setWaveShaperCurve(NodeHandle node, const std::vector<float> &curve) override;
+  void setBufferClock(NodeHandle node, double elapsed) override;
   void setAudioInput(NodeHandle node, AudioInputCallback input) override;
   std::optional<AnalyserData> analyserData(NodeHandle node) const override;
   AudioMeasurements measurements(NodeHandle node) const override;

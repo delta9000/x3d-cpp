@@ -7503,3 +7503,19 @@
     block extends past the end. Native tests cover fallback, delayed
     availability, replacement, exact PCM cycle endpoints, and positive
     pitch.
+
+
+
+- id: SOUND-AUDIOCLIP-SCENE-CLOCK
+  nodes: [AudioClip]
+  clause: "16.4.2"
+  severity: major
+  status: fixed
+  summary: An already decoded AudioClip resumes at the scene's playback phase after skipped audio pulls.
+  note: >-
+    The backend aligns new or discontinuous pulls to the clip's elapsed
+    scene time and captured pitch. Each render advances its cursor until
+    the scene supplies a different clock value. Agreement within half an
+    output sample preserves the continuous cursor, including Doppler
+    phase. The media clock excludes paused time. Exact PCM tests cover the
+    first pull, repeated pulls at one timestamp, loop wrap and resume.

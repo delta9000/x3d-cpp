@@ -307,6 +307,58 @@ TEST_CASE("AudioClip loads replacement URLs and enters decoded PCM at its curren
   CHECK(durations == std::vector<SFTime>{-1.0, 1.0, -1.0, 2.0, -1.0});
 }
 
+TEST_CASE("AudioClip resumes PCM at scene time across skipped audio pulls") {
+  auto clip = std::make_shared<AudioClip>();
+  clip->setUrl(MFString{"ramp"});
+  clip->setPitch(2.0f);
+  clip->setLoop(true);
+  auto dest = std::make_shared<AudioDestination>();
+  dest->setChildren(MFNode{clip});
+  X3DExecutionContext ctx;
+  auto media = std::make_shared<MediaTimeSystem>();
+  media->attach(clip.get(), ctx);
+  ctx.addSystem(media);
+  SoundSystem sound(std::make_shared<BuiltinDspBackend>());
+  sound.setAssetResolver([](const std::string &, extract::AssetKind) {
+    return extract::AssetResult::makeReady({1});
+  });
+  sound.setAudioDecoder([](const std::vector<std::uint8_t> &) {
+    return DecodedAudio{true, {0, .125f, .25f, .375f, .5f, .625f, .75f, .875f}, 8};
+  });
+  sound.attach(dest.get(), ctx);
+  const auto advance = [&](double time) {
+    ctx.tick(time);
+    sound.update(time, ctx);
+  };
+  const auto render = [&] {
+    std::vector<float> out;
+    sound.render(1, 8, out);
+    REQUIRE(out.size() == 1);
+    return out.front();
+  };
+
+  advance(0.0);
+  advance(0.25);
+  CHECK(render() == 0.5f); // First pull starts at PCM frame 4.
+  CHECK(render() == 0.75f); // Repeated pulls at the same scene time continue.
+  advance(0.75);
+  CHECK(render() == 0.5f); // Scene time skipped a block past the loop boundary.
+  advance(0.875);
+  CHECK(render() == 0.75f); // Scene and audio clocks are now aligned.
+
+  CHECK(ctx.postEvent(clip.get(), "pauseTime", SFTime{1.0}) == FieldWriteResult::Ok);
+  advance(1.0);
+  REQUIRE(clip->getIsPaused());
+  advance(2.125);
+  CHECK(render() == 0.0f);
+  CHECK(ctx.postEvent(clip.get(), "resumeTime", SFTime{2.25}) == FieldWriteResult::Ok);
+  advance(2.25);
+  REQUIRE_FALSE(clip->getIsPaused());
+  CHECK(render() == 0.0f); // A pause at the loop boundary held PCM frame 0.
+  advance(2.625);
+  CHECK(render() == 0.75f);
+}
+
 TEST_CASE("A pitched non-looping AudioClip renders exactly one PCM cycle") {
   auto clip = std::make_shared<AudioClip>();
   clip->setUrl(MFString{"tone"});

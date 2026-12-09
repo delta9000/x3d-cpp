@@ -19207,11 +19207,10 @@
   source: 16.4.2/prose/7
   legacy: ["16.4.2@281fe3b52f2d"]
   surface: host
-  status: partial
-  summary: "An active AudioClip plays the local elapsed portion of its unpitched duration divided by pitch for each cycle. The audio source is loaded from its URL list."
-  evidence: ["model:AudioClipTimeline.cycle", "native:sound clip scene", "native:AudioClip loads replacement URLs and enters decoded PCM at its current phase", "native:A pitched non-looping AudioClip renders exactly one PCM cycle"]
-  remaining: "Verify the first PCM sample when a host begins or resumes pulling an already decoded active voice after the scene clock advances without audio renders."
-  finding: SOUND-AUDIOCLIP-PCM-LIFECYCLE
+  status: verified
+  summary: "AudioClip selects PCM from the URL list and plays each cycle from the sample corresponding to elapsed scene time and captured pitch."
+  evidence: ["model:AudioClipTimeline.cycle", "native:sound clip scene", "native:AudioClip loads replacement URLs and enters decoded PCM at its current phase", "native:A pitched non-looping AudioClip renders exactly one PCM cycle", "native:AudioClip resumes PCM at scene time across skipped audio pulls"]
+  finding: SOUND-AUDIOCLIP-SCENE-CLOCK
   sdk:
     disposition: sdk
 
