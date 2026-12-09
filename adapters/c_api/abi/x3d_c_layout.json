@@ -1623,7 +1623,7 @@
    ]
   },
   "x3d_session_options": {
-   "size": 120,
+   "size": 136,
    "align": 8,
    "members": [
     [
@@ -1689,6 +1689,14 @@
     [
      "glyph_user",
      112
+    ],
+    [
+     "shader_stage_compiler",
+     120
+    ],
+    [
+     "shader_stage_user",
+     128
     ]
    ]
   },

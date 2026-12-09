@@ -55,7 +55,7 @@ std::any worldUrl(SaiContext &sai, std::vector<std::any> &) {
 std::any rootNodes(SaiContext &sai, std::vector<std::any> &) {
   MFNode roots;
   for (const auto &node : sceneOf(sai, "rootNodes").rootNodes)
-    if (node) roots.push_back(node);
+    if (node && !sai.context().isStaticDescendant(node.get())) roots.push_back(node);
   return roots;
 }
 
@@ -63,7 +63,7 @@ std::any namedNode(SaiContext &sai, std::vector<std::any> &args) {
   const auto &name = arg<SFString>(args, 0);
   Scene &scene = sceneOf(sai, "getNamedNode");
   const auto it = scene.defs.find(name);
-  if (it == scene.defs.end() || !it->second)
+  if (it == scene.defs.end() || !it->second || sai.context().isStaticDescendant(it->second.get()))
     throw std::invalid_argument("getNamedNode: INVALID_NAME '" + name + "'");
   return SFNode(it->second);
 }
@@ -76,16 +76,21 @@ std::any updateNamedNode(SaiContext &sai, std::vector<std::any> &args) {
   requireSceneWrite(sai, "updateNamedNode");
   const auto &name = arg<SFString>(args, 0);
   auto &node = arg<SFNode>(args, 1);
-  if (!node) throw std::invalid_argument("updateNamedNode: INVALID_NODE (null or disposed node)");
-  if (name.empty()) return invalidName("updateNamedNode", name);
-  scene_names::updateNamed(sceneOf(sai, "updateNamedNode"), name, node);
+  if (!node || sai.context().isStaticDescendant(node.get()))
+    throw std::invalid_argument("updateNamedNode: INVALID_NODE");
+  auto &scene = sceneOf(sai, "updateNamedNode");
+  if (name.empty() || sai.context().isStaticDescendant(scene.resolve(name).get()))
+    return invalidName("updateNamedNode", name);
+  scene_names::updateNamed(scene, name, node);
   return {};
 }
 
 std::any removeNamedNode(SaiContext &sai, std::vector<std::any> &args) {
   requireSceneWrite(sai, "removeNamedNode");
   const auto &name = arg<SFString>(args, 0);
-  if (scene_names::removeNamed(sceneOf(sai, "removeNamedNode"), name) != scene_names::Status::Ok)
+  auto &scene = sceneOf(sai, "removeNamedNode");
+  if (sai.context().isStaticDescendant(scene.resolve(name).get()) ||
+      scene_names::removeNamed(scene, name) != scene_names::Status::Ok)
     return invalidName("removeNamedNode", name);
   return {};
 }
@@ -93,7 +98,7 @@ std::any removeNamedNode(SaiContext &sai, std::vector<std::any> &args) {
 std::any importedNode(SaiContext &sai, std::vector<std::any> &args) {
   const auto &name = arg<SFString>(args, 0);
   SFNode node = scene_names::importedNode(sceneOf(sai, "getImportedNode"), name);
-  if (!node) return invalidName("getImportedNode", name);
+  if (!node || sai.context().isStaticDescendant(node.get())) return invalidName("getImportedNode", name);
   return node;
 }
 
@@ -103,8 +108,14 @@ std::any updateImportedNode(SaiContext &sai, std::vector<std::any> &args) {
   const auto &exported = arg<SFString>(args, 1);
   const auto &alias = arg<SFString>(args, 2);
   if (alias.empty()) return invalidName("updateImportedNode", alias);
-  switch (scene_names::updateImported(sceneOf(sai, "updateImportedNode"), inl.get(), exported,
-                                      alias)) {
+  auto &scene = sceneOf(sai, "updateImportedNode");
+  if (sai.context().isStaticDescendant(inl.get()))
+    throw std::invalid_argument("updateImportedNode: INVALID_NODE");
+  if (const auto child = scene.expandedInlineScenes.find(inl.get());
+      child != scene.expandedInlineScenes.end() && child->second &&
+      sai.context().isStaticDescendant(scene_names::exportedNode(*child->second, exported).get()))
+    return invalidName("updateImportedNode", exported);
+  switch (scene_names::updateImported(scene, inl.get(), exported, alias)) {
   case scene_names::Status::Ok: return {};
   case scene_names::Status::NotExported: return invalidName("updateImportedNode", exported);
   default:
@@ -125,7 +136,7 @@ std::any removeImportedNode(SaiContext &sai, std::vector<std::any> &args) {
 std::any exportedNode(SaiContext &sai, std::vector<std::any> &args) {
   const auto &name = arg<SFString>(args, 0);
   SFNode node = scene_names::exportedNode(sceneOf(sai, "getExportedNode"), name);
-  if (!node) return invalidName("getExportedNode", name);
+  if (!node || sai.context().isStaticDescendant(node.get())) return invalidName("getExportedNode", name);
   return node;
 }
 
@@ -135,8 +146,8 @@ std::any updateExportedNode(SaiContext &sai, std::vector<std::any> &args) {
   auto &node = arg<SFNode>(args, 1);
   Scene &scene = sceneOf(sai, "updateExportedNode");
   const std::string def = scene_names::defNameOf(scene, node.get());
-  if (def.empty())
-    throw std::invalid_argument("updateExportedNode: INVALID_NODE (the node has no DEF name)");
+  if (def.empty() || sai.context().isStaticDescendant(node.get()))
+    throw std::invalid_argument("updateExportedNode: INVALID_NODE");
   if (name.empty()) return invalidName("updateExportedNode", name);
   if (scene_names::updateExported(scene, def, name) != scene_names::Status::Ok)
     throw std::invalid_argument("updateExportedNode: INVALID_NODE (the node is imported)");

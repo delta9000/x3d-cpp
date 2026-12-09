@@ -104,7 +104,7 @@ the same handler to the document loader and the session. See
 | `x3d_session_create_with_options` | The same, with `x3d_session_options`: `interactive` installs pointing-device sensors, Anchors, key-device sensors and SDK navigation, `anchor_handler` receives Anchor activations, and `emit_collision_proxies` emits §37 collision geometry as collision-proxy items, `resource_handler` fetches Inline documents loaded at run time, LoadSensor resources, Script urls and shader part urls, `scripts` runs Script nodes on the linked engine (see [Scripts](#scripts)), and `shader_validator` checks shader programs (see [Shader programs](#shader-programs)), and `glyph_handler` supplies Text glyph metrics (see [Text glyphs](#text-glyphs)). `struct_size` is the caller's `sizeof`; fields past it keep their zero value. NULL options behave as `x3d_session_create`. |
 | `x3d_session_tick` | Advances to a finite, nondecreasing time in seconds. Equal timestamps are allowed. |
 | `x3d_session_destroy` | Frees the session and invalidates its node handles and listener IDs. |
-| `x3d_session_find_def` | Resolves a case-sensitive scene DEF name or a currently bound IMPORT alias. |
+| `x3d_session_find_def` | Resolves a case-sensitive scene DEF name or a currently bound IMPORT alias. StaticGroup descendants return `X3D_ERR_NOT_FOUND`. |
 | `x3d_session_get_field` | Copies a readable field by its exact reflected X3D name. |
 | `x3d_field_value_view`, `x3d_field_value_free` | Borrow the typed data from a read result, or release the result. |
 | `x3d_session_set_field` | Queues a value for an `inputOutput` field. |
@@ -288,19 +288,26 @@ A node field's X3DTextureNodes, other nodes skipped, are read with
 `x3d_shader_field_texture` and bind to `sampler2D`, `sampler3D`
 (`X3D_TEXTURE_3D`) or `samplerCube` (`X3D_TEXTURE_CUBE`,
 `X3D_TEXTURE_GENERATED_CUBE`) (Annex I Table I.2). The program's per-vertex
-inputs are the mesh's vertex attribute streams, bound by name. A uniform
-change, a source edit or a re-selection lists the placement in
-`updated_material`; read the program again then.
+inputs are the mesh's vertex attribute streams, bound by name. Read the program
+again when a uniform update or a linked program change lists the placement in
+`updated_material`.
 
 Part urls other than `data:` load through `resource_handler` as
 `X3D_RESOURCE_SHADER`, resolved against the world's base, else from the
-document's directory on the local file system. `shader_validator(user,
-shader, &error)` is the host's compile and link check: it runs on the ticking
-thread, may read the borrowed `shader` with the `x3d_shader_*` calls (session
-calls from it return `X3D_ERR_BUSY`), and returns 1 for a usable program, or 0
-with an optional message. A rejected
-shader reports `isValid` FALSE and selection moves to the next entry. Without
-it the SDK requires one VERTEX and one FRAGMENT part and no duplicate types.
+document's directory on the local file system. Set `shader_stage_compiler` to
+compile a borrowed GLSL stage when its source arrives, including after a URL
+edit. A URL edit keeps the current program active. A TRUE `activate` event
+requests a link and replaces the program on success. The stage compilation
+result also drives GLSL LoadSensor activity independently of program linking.
+
+`shader_validator` checks the assembled program at initial selection and on
+explicit activation. It can read the borrowed program with the `x3d_shader_*`
+calls. It returns 1 for a usable program, or 0 with an optional error. An
+initial failure reports `isValid` FALSE and allows selection of a later
+candidate. A failed replacement preserves the previously linked program. If no
+program validator is supplied, the SDK requires one VERTEX and one FRAGMENT
+part and rejects duplicate stage types. Both shader callbacks run on the
+session thread. Session calls from either callback return `X3D_ERR_BUSY`.
 
 ### Text glyphs
 

@@ -26,6 +26,21 @@ TEST_CASE("C API reentrant listeners, routed input and render deltas") {
 TEST_CASE("C API rejects foreign and detached node bindings") {
   CHECK(x3d_c_test_retirement() == 0);
 }
+TEST_CASE("C API excludes StaticGroup descendants from live DEF lookup") {
+  const char xml[] = "<X3D version='4.0' profile='Full'><Scene>"
+                     "<StaticGroup DEF='Fixed'><Transform DEF='Hidden'/></StaticGroup>"
+                     "<Transform DEF='Live'/></Scene></X3D>";
+  x3d_doc *doc = nullptr;
+  x3d_session *session = nullptr;
+  REQUIRE(x3d_doc_load_memory(xml, sizeof xml - 1, X3D_ENCODING_AUTO, nullptr, &doc) == X3D_OK);
+  REQUIRE(x3d_session_create(&doc, &session) == X3D_OK);
+  const x3d_node *node = nullptr;
+  CHECK(x3d_session_find_def(session, "Hidden", &node) == X3D_ERR_NOT_FOUND);
+  CHECK(node == nullptr);
+  CHECK(x3d_session_find_def(session, "Fixed", &node) == X3D_OK);
+  CHECK(x3d_session_find_def(session, "Live", &node) == X3D_OK);
+  CHECK(x3d_session_destroy(session) == X3D_OK);
+}
 TEST_CASE("C API render feed carries attributes, materials, textures, lights and environment") {
   CHECK(x3d_c_test_render_feed() == 0);
 }
