@@ -277,12 +277,14 @@ Frame control.
 - `frameIncrement` sets direction and stride; zero pauses automatic advance.
 - Live `frameIndex` writes clamp to the available frames before field readback
   and ROUTE delivery. Negative selections become zero.
-- `startFrame` / `endFrame` bound playback; an `endFrame` of zero means the
-  last frame.
-- A true `next` / `previous` steps once from the current selection and wraps.
+- `startFrame` and `endFrame` bound playback. An omitted `endFrame` tracks
+  the last frame. An explicit zero sets the boundary at the first frame.
+- A true `next` steps toward `endFrame`, and a true `previous` steps toward
+  `startFrame`. Each wraps at its destination, including on descending ranges.
 - Automatic playback stops at the boundary unless `loop` is true.
 
-The motion emits `frameCount`, `cycleTime`, and cumulative `elapsedTime`.
+The motion derives `frameCount` from complete channel groups, including
+when it is unattached. During playback it emits `cycleTime` and cumulative `elapsedTime`.
 Each joint holds its pose for one frame interval. If a tick spans several
 intervals, playback publishes the pose at that tick and the start time of
 the most recent cycle it crossed.

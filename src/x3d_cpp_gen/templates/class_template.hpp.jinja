@@ -43,6 +43,11 @@ public:
     ~{{ class_name }}() = default;
     {% endif %}
 
+    {% if class_name == "HAnimMotion" %}
+    /// An omitted endFrame follows the last available frame (ISO/IEC 19774-2 §6.3).
+    bool hasExplicitEndFrame() const { return _hasExplicitEndFrame; }
+    {% endif %}
+
     {% for field in fields %}
     {% if field.has_default and not field.is_event %}
     static {{ field.cpp_type }} getDefault{{ field.name_pascal }}() {
@@ -115,6 +120,9 @@ public:
      */
     void {{ field.emitter_name }}(const {{ field.cpp_type }}& value) {
         {{ field.cpp_ident }} = value;
+        {% if class_name == "HAnimMotion" and field.x3d_name == "frameCount" %}
+        if (!_hasExplicitEndFrame) _endFrame = value > 0 ? value - 1 : 0;
+        {% endif %}
     }
     {% endif %}
 
@@ -162,6 +170,9 @@ public:
         {{ field.validator_name }}(value);
         {% endif %}
         {{ field.cpp_ident }} = value;
+        {% if class_name == "HAnimMotion" and field.x3d_name == "endFrame" %}
+        _hasExplicitEndFrame = true;
+        {% endif %}
     }
 
     {% if field.needs_move_overload %}
@@ -181,6 +192,9 @@ public:
      */
     void {{ field.setter_unchecked_name }}(const {{ field.cpp_type }}& value) {
         {{ field.cpp_ident }} = value;
+        {% if class_name == "HAnimMotion" and field.x3d_name == "endFrame" %}
+        _hasExplicitEndFrame = true;
+        {% endif %}
     }
     {% endif %}
     {% elif field.access_type == "initializeOnly" %}
@@ -251,6 +265,9 @@ protected:
     {% endif %}
 
 private:
+    {% if class_name == "HAnimMotion" %}
+    bool _hasExplicitEndFrame{false};
+    {% endif %}
     {#- Shared validation helpers (used by both copy and move setters). -#}
     {% for field in fields %}
     {% if field.is_settable and field.has_constraints %}

@@ -1,4 +1,5 @@
 #include "UnitSerialization.hpp"
+#include "HAnimMotionEndFrame.hpp"
 #include "XmlGraphBuilder.hpp"
 
 #include "DynamicField.hpp"
@@ -243,8 +244,9 @@ XmlGraphBuilder::writeNodeElement(const std::shared_ptr<X3DNode> &node,
       }
     }
     // Omit fields equal to their default to keep output clean.
-    if (defaults && text == defText &&
-        !(unitDefaults_ && unitDefaults_->contains(node, f.x3dName)))
+    if (const auto explicitEnd = runtime::hanim::explicitMotionEndFrame(*node, f.x3dName);
+        explicitEnd ? !*explicitEnd : defaults && text == defText &&
+            !(unitDefaults_ && unitDefaults_->contains(node, f.x3dName)))
       continue;
     if (auto authored = authoringValue(scene_, units_, *node, f)) {
       value = std::move(*authored);

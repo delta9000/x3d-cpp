@@ -401,6 +401,61 @@ TEST_CASE("HAnimMotion steps from the frame selected earlier in the timestamp") 
   CHECK(f.root->getTranslation().x == 7);
 }
 
+TEST_CASE("HAnimMotion computes only the omitted endFrame as motion data changes") {
+  Fixture inferred;
+  inferred.motion->setFrameIncrement(0);
+  inferred.tick(0);
+  CHECK(inferred.motion->getEndFrame() == 2);
+  inferred.motion->setValues(MFFloat{1, 2, 90, 90, 5, 45, 3, 4, 0, 0, 6, 90});
+  inferred.tick(1);
+  CHECK(inferred.motion->getFrameCount() == 2);
+  CHECK(inferred.motion->getEndFrame() == 1);
+  REQUIRE(inferred.ctx.postEvent(inferred.motion.get(), "previous", SFBool{true}) == FieldWriteResult::Ok);
+  inferred.tick(2);
+  CHECK(inferred.motion->getFrameIndex() == 1);
+
+  Fixture explicitZero;
+  explicitZero.motion->setEndFrame(0);
+  explicitZero.motion->setLoop(true);
+  explicitZero.tick(0);
+  CHECK(explicitZero.motion->getEndFrame() == 0);
+  explicitZero.tick(0.15);
+  CHECK(explicitZero.motion->getFrameIndex() == 0);
+  CHECK(explicitZero.motion->getCycleTime() == doctest::Approx(0.1));
+  REQUIRE(explicitZero.ctx.postEvent(explicitZero.motion.get(), "previous", SFBool{true}) == FieldWriteResult::Ok);
+  explicitZero.tick(0.16);
+  CHECK(explicitZero.motion->getFrameIndex() == 0);
+
+  REQUIRE(inferred.ctx.writeField(inferred.motion.get(), "set_endFrame", SFInt32{0}) == FieldWriteResult::Ok);
+  REQUIRE(inferred.ctx.postEvent(inferred.motion.get(), "next", SFBool{true}) == FieldWriteResult::Ok);
+  inferred.tick(3);
+  CHECK(inferred.motion->getEndFrame() == 0);
+  CHECK(inferred.motion->getFrameIndex() == 0);
+  CHECK(inferred.root->getTranslation().x == 1);
+}
+
+TEST_CASE("HAnimMotion steps through a descending authored frame interval") {
+  Fixture f;
+  f.motion->setStartFrame(2);
+  f.motion->setEndFrame(0);
+  f.motion->setFrameIndex(2);
+  f.motion->setFrameIncrement(0);
+  f.tick(0);
+  CHECK(f.motion->getFrameIndex() == 2);
+  REQUIRE(f.ctx.postEvent(f.motion.get(), "next", SFBool{true}) == FieldWriteResult::Ok);
+  f.tick(1);
+  CHECK(f.motion->getFrameIndex() == 1);
+  REQUIRE(f.ctx.postEvent(f.motion.get(), "next", SFBool{true}) == FieldWriteResult::Ok);
+  f.tick(2);
+  CHECK(f.motion->getFrameIndex() == 0);
+  REQUIRE(f.ctx.postEvent(f.motion.get(), "next", SFBool{true}) == FieldWriteResult::Ok);
+  f.tick(3);
+  CHECK(f.motion->getFrameIndex() == 2);
+  REQUIRE(f.ctx.postEvent(f.motion.get(), "previous", SFBool{true}) == FieldWriteResult::Ok);
+  f.tick(4);
+  CHECK(f.motion->getFrameIndex() == 0);
+}
+
 TEST_CASE("HAnimMotion samples the current pose and latest wrap on a late tick") {
   Fixture f;
   const double duration = std::ldexp(1.0, -60);

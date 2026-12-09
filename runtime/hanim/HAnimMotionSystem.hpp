@@ -157,13 +157,10 @@ public:
   }
 
   /// The playable frame range [lo, hi] of a motion with `count` frames
-  /// (startFrame/endFrame clamped; endFrame 0 means the last frame).
+  /// (startFrame/endFrame clamped; an omitted endFrame follows the frame count).
   static std::pair<int, int> frameRange(const HAnimMotion &motion, int count) {
-    const int last = count - 1;
-    const int start = std::clamp(static_cast<int>(motion.getStartFrame()), 0, last);
-    const int end = motion.getEndFrame() == 0 ? last :
-        std::clamp(static_cast<int>(motion.getEndFrame()), 0, last);
-    return {std::min(start, end), std::max(start, end)};
+    const auto [start, end] = frameEndpoints(motion, count);
+    return std::minmax({start, end});
   }
 
   /// Whether the motion in `humanoid`'s motions slot `slot` plays: its own
@@ -175,6 +172,14 @@ public:
   }
 
 private:
+  static std::pair<int, int> frameEndpoints(const HAnimMotion &motion, int count) {
+    const int last = count > 0 ? count - 1 : 0;
+    const int start = std::clamp(static_cast<int>(motion.getStartFrame()), 0, last);
+    const int end = motion.hasExplicitEndFrame()
+        ? std::clamp(static_cast<int>(motion.getEndFrame()), 0, last) : last;
+    return {start, end};
+  }
+
   struct Playback {
     HAnimHumanoid *humanoid = nullptr;
     HAnimMotion *motion = nullptr;
@@ -189,11 +194,44 @@ private:
     std::uint64_t topology = 0, jointNames = 0;
     bool active = false, stopped = false;
   };
+  struct MotionFields {
+    std::string channels, joints;
+    std::size_t width = 0;
+    int count = 0;
+    bool frameWritten = false;
+  };
   std::vector<Playback> playbacks_;
-  std::unordered_map<const HAnimMotion *, bool> frameWrites_;
+  std::vector<HAnimMotion *> motions_;
+  std::unordered_map<const HAnimMotion *, MotionFields> motionFields_;
   std::unordered_map<HAnimHumanoid *, std::vector<std::shared_ptr<X3DNode>>> motionLists_;
   std::uint64_t jointNameRevision_ = 0;
   bool watchingFields_ = false;
+
+  void registerMotion(HAnimMotion *motion) {
+    auto [entry, inserted] = motionFields_.try_emplace(motion);
+    if (inserted) {
+      entry->second.count = motion->getFrameCount();
+      motions_.push_back(motion);
+    }
+  }
+
+  static void refreshFrameCount(HAnimMotion &motion, MotionFields &fields,
+                                X3DExecutionContext &ctx) {
+    if (fields.channels != motion.getChannels() || fields.joints != motion.getJoints()) {
+      fields.channels = motion.getChannels();
+      fields.joints = motion.getJoints();
+      fields.width = motionFrameWidth(motion);
+    }
+    const int count = motionFrameCount(motion, fields.width);
+    const int last = count > 0 ? count - 1 : 0;
+    const int index = std::clamp(int(motion.getFrameIndex()), 0, last);
+    if (index != motion.getFrameIndex())
+      ctx.postPhysicalEvent(&motion, "frameIndex", SFInt32{index});
+    if (count != fields.count) {
+      fields.count = count;
+      ctx.postPhysicalEvent(&motion, "frameCount", SFInt32{count});
+    }
+  }
 
   void parse(Playback &p, const X3DExecutionContext &ctx) {
     if (p.channelText == p.motion->getChannels() && p.jointText == p.motion->getJoints() &&
@@ -223,24 +261,24 @@ private:
     apply(p, ctx);
   }
   void step(HAnimMotion *motion, int direction, X3DExecutionContext &ctx) {
-    const auto written = frameWrites_.find(motion);
-    const bool frameWritten = written != frameWrites_.end() && std::exchange(written->second, false);
+    const auto entry = motionFields_.find(motion);
+    if (entry == motionFields_.end()) return;
+    auto &fields = entry->second;
+    const bool frameWritten = std::exchange(fields.frameWritten, false);
+    refreshFrameCount(*motion, fields, ctx);
     for (Playback &p : playbacks_) {
       if (p.motion != motion || !allowed(p)) continue;
       parse(p, ctx);
-      const int count = motionFrameCount(*motion, p.width);
-      if (count != p.count) {
-        p.count = count;
-        ctx.postPhysicalEvent(p.motion, "frameCount", std::any(SFInt32{count}));
-      }
+      p.count = fields.count;
       if (!p.count) continue;
-      const auto [lo, hi] = range(p);
+      const auto [start, end] = frameEndpoints(*motion, p.count);
+      const auto [lo, hi] = std::minmax({start, end});
       // Honor selections already delivered in this timestamp. Until a queued
       // manual step reaches storage, the playback still owns its new index.
       const int current = std::clamp(frameWritten ? int(motion->getFrameIndex()) : p.index, lo, hi);
-      int next = current + direction;
-      if (next > hi) next = lo;
-      if (next < lo) next = hi;
+      // ISO/IEC 19774-2 §6.3: next wraps endFrame to startFrame.
+      int next = current + (start <= end ? direction : -direction);
+      if (next < lo || next > hi) next = direction > 0 ? start : end;
       setIndex(p, next, ctx);
       p.stopped = false;
     }
@@ -270,7 +308,7 @@ private:
       playback.motion = motion;
       playback.motionSlot = i;
       kept.push_back(std::move(playback));
-      frameWrites_.try_emplace(motion, false);
+      registerMotion(motion);
       // Draft 2.1 §6.3: TRUE steps once and wraps; FALSE is inert.
       motion->setOnNextHandler(ctx.guardCallback(*this, [this, motion, &ctx](const SFBool &v) {
         if (v) step(motion, 1, ctx);
@@ -288,14 +326,18 @@ public:
   ~HAnimMotionSystem() override { retireCallbacksBeforeDestruction(); }
 
   void attach(X3DNode *node, X3DExecutionContext &ctx) override {
+    if (auto *motion = dynamic_cast<HAnimMotion *>(node)) {
+      registerMotion(motion);
+      return;
+    }
     auto *humanoid = dynamic_cast<HAnimHumanoid *>(node);
     if (!humanoid) return;
     if (!watchingFields_) {
       ctx.addFieldWriteListener(ctx.guardCallback(*this, [this](const FieldAddress &a) {
         if (a.field == "name" && dynamic_cast<const HAnimJoint *>(a.node)) ++jointNameRevision_;
         if (a.field == "frameIndex") {
-          const auto entry = frameWrites_.find(dynamic_cast<const HAnimMotion *>(a.node));
-          if (entry != frameWrites_.end()) entry->second = true;
+          const auto entry = motionFields_.find(dynamic_cast<const HAnimMotion *>(a.node));
+          if (entry != motionFields_.end()) entry->second.frameWritten = true;
         }
       }));
       watchingFields_ = true;
@@ -304,7 +346,8 @@ public:
   }
   void detach(X3DNode *node, X3DExecutionContext &) override {
     if (auto *motion = dynamic_cast<HAnimMotion *>(node)) {
-      frameWrites_.erase(motion);
+      std::erase(motions_, motion);
+      motionFields_.erase(motion);
       motion->setOnNextHandler({});
       motion->setOnPreviousHandler({});
       return;
@@ -317,20 +360,18 @@ public:
   void update(double now, X3DExecutionContext &ctx) override {
     for (auto &[humanoid, list] : motionLists_)
       if (humanoid->getMotions() != list) sync(humanoid, ctx);
+    for (auto *motion : motions_)
+      refreshFrameCount(*motion, motionFields_.at(motion), ctx);
     for (Playback &p : playbacks_) {
       if (p.tick == ctx.tickGeneration()) continue; // tick's cascade may re-evaluate systems
       p.tick = ctx.tickGeneration();
       parse(p, ctx);
-      const int count = motionFrameCount(*p.motion, p.width);
-      if (count != p.count) {
-        p.count = count;
-        ctx.postPhysicalEvent(p.motion, "frameCount", std::any(SFInt32{count}));
-      }
+      const auto fields = motionFields_.find(p.motion);
+      if (fields == motionFields_.end()) continue;
+      const int count = p.count = fields->second.count;
       if (!count) { p.active = false; continue; }
       // Draft 2.1 §6.3: frameIndex is bounded even when this motion is disabled.
       const int authored = std::clamp(static_cast<int>(p.motion->getFrameIndex()), 0, count - 1);
-      if (p.motion->getFrameIndex() != authored)
-        ctx.postPhysicalEvent(p.motion, "frameIndex", std::any(SFInt32{authored}));
       if (!allowed(p)) { p.index = authored; p.active = false; continue; }
       const auto [lo, hi] = range(p);
       const bool selected = authored != p.index;

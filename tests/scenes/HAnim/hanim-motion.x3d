@@ -13,7 +13,7 @@
     </Shape>
     <HAnimMotion DEF="Walk" name="walk" joints="humanoid_root"
                  channels="2 Xposition Yposition"
-                 startFrame="0" endFrame="2" frameDuration="0.1"
+                 startFrame="0" frameDuration="0.1"
                  values="0 0 0.1 0 0.2 0"/>
   </Scene>
 </X3D>

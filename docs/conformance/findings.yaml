@@ -7020,6 +7020,24 @@
     normalized value. Each manual step starts from the most recent selection
     or earlier step in the same timestamp.
 
+- id: HANIM-MOTION-FRAME-BOUNDARIES
+  nodes: [HAnimMotion]
+  component: HAnim
+  clause: "26.3.4; ISO/IEC 19774-2:2019 6.3"
+  severity: major
+  status: fixed
+  fields: [HAnimMotion.startFrame, HAnimMotion.endFrame, HAnimMotion.frameCount, HAnimMotion.next, HAnimMotion.previous]
+  summary: Explicit zero and omitted endFrame were conflated, and descending intervals stepped in the wrong order.
+  note: >-
+    The generated HAnimMotion records whether endFrame was supplied.
+    An omitted endFrame follows frameCount minus one when frames are
+    available. An explicit zero survives typed writes, PROTO clones,
+    XML, JSON, and ClassicVRML. glTF baking uses the same interval.
+    next and previous follow the authored endpoints and wrap in both
+    ascending and descending intervals. The runtime computes frameCount
+    for standalone motion nodes and keeps their frameIndex in range when
+    the sample arrays change.
+
 - id: HANIM-HUMANOID-REFERENCE-FIELDS
   nodes: [HAnimHumanoid]
   component: HAnim
