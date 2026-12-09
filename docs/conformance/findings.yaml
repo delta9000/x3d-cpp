@@ -6954,3 +6954,18 @@
     field. Joint indexes, sensor targets, and geospatial metadata associations
     can refer to a joint. A deferred EXTERNPROTO resolves in place so the
     document validator can diagnose the resulting placement.
+
+- id: HANIM-JOINT-ARRAY-ADMISSION
+  nodes: [HAnimJoint]
+  component: HAnim
+  clause: "26.3.3"
+  severity: major
+  status: fixed
+  fields: [HAnimJoint.skinCoordIndex, HAnimJoint.skinCoordWeight, HAnimJoint.llimit, HAnimJoint.ulimit, HAnimJoint.stiffness]
+  summary: Authored X3D 4.0 skin weights exceeded their specified range and invalid joint arrays reached the runtime.
+  note: >-
+    Document validation reports weights outside [0, 1]. The execution context
+    checks nonnegative skin indices, the ranges of weights and stiffness, and
+    the permitted hint lengths on writes, queued inputs, and ROUTEs. Indices
+    and weights are individually writable so an application can resize both
+    fields in successive valid updates.

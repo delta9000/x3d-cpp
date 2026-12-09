@@ -506,3 +506,39 @@ TEST_CASE("X3D 4.0 live HAnim edits distinguish placement from joint references"
   CHECK(ctx.writeField(human.get(), "skin", MFNode{root}) == FieldWriteResult::Filtered);
   CHECK(human->getSkin().empty());
 }
+
+TEST_CASE("X3D 4.0 HAnim joint arrays reject invalid live input") {
+  auto doc = x3d::codec::parseDocument(R"(<X3D profile="Full" version="4.0"><Scene>
+    <HAnimHumanoid><HAnimJoint DEF="Joint" containerField="skeleton"/></HAnimHumanoid>
+    <Script DEF="Source"><field name="weights" type="MFFloat" accessType="inputOutput"/></Script>
+    <ROUTE fromNode="Source" fromField="weights_changed" toNode="Joint" toField="set_skinCoordWeight"/>
+  </Scene></X3D>)");
+  const auto joint = std::dynamic_pointer_cast<HAnimJoint>(doc.scene.resolve("Joint"));
+  const auto source = doc.scene.resolve("Source");
+  REQUIRE(joint);
+  REQUIRE(source);
+
+  X3DExecutionContext ctx;
+  ctx.buildSceneGraph(doc.scene);
+  REQUIRE(ctx.buildFrom(doc.scene).routesAdded == 1);
+  REQUIRE(ctx.writeField(joint.get(), "skinCoordIndex", MFInt32{0, 2}) == FieldWriteResult::Ok);
+  REQUIRE(ctx.writeField(joint.get(), "skinCoordWeight", MFFloat{0, 1}) == FieldWriteResult::Ok);
+  CHECK(ctx.writeField(joint.get(), "skinCoordIndex", MFInt32{-1, 2}) == FieldWriteResult::Filtered);
+  CHECK(ctx.postEvent(joint.get(), "set_skinCoordWeight", MFFloat{0, 1.25f}) == FieldWriteResult::Filtered);
+  REQUIRE(ctx.postEvent(source.get(), "set_weights", MFFloat{-0.25f, 0}) == FieldWriteResult::Ok);
+  ctx.tick(1);
+  CHECK(joint->getSkinCoordIndex() == MFInt32{0, 2});
+  CHECK(joint->getSkinCoordWeight() == MFFloat{0, 1});
+
+  CHECK(ctx.writeField(joint.get(), "llimit", MFFloat{0}) == FieldWriteResult::Filtered);
+  CHECK(ctx.postEvent(joint.get(), "set_ulimit", MFFloat{0, 0}) == FieldWriteResult::Filtered);
+  CHECK(ctx.writeField(joint.get(), "stiffness", MFFloat{0, 1, 2}) == FieldWriteResult::Filtered);
+  CHECK(ctx.writeField(joint.get(), "stiffness", MFFloat{0, 1}) == FieldWriteResult::Filtered);
+  CHECK(ctx.writeField(joint.get(), "stiffness", MFFloat{0, 1, std::numeric_limits<float>::quiet_NaN()}) ==
+        FieldWriteResult::Filtered);
+  CHECK(ctx.writeField(joint.get(), "llimit", MFFloat{}) == FieldWriteResult::Ok);
+  REQUIRE(ctx.postEvent(source.get(), "set_weights", MFFloat{0.5f}) == FieldWriteResult::Ok);
+  ctx.tick(2);
+  CHECK(joint->getSkinCoordWeight() == MFFloat{0.5f});
+  CHECK(ctx.writeField(joint.get(), "skinCoordIndex", MFInt32{2}) == FieldWriteResult::Ok);
+}

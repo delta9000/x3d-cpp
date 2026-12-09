@@ -10,6 +10,7 @@
 
 #include "FieldRead.hpp"
 #include "FieldTypeMatch.hpp"
+#include "HAnimJointArrays.hpp"
 #include "HAnimJointPlacement.hpp"
 #include "InlineExpand.hpp"
 #include "NavigationSystem.hpp"
@@ -514,6 +515,28 @@ bool acceptsTransformSensorInput(const X3DNode &node, std::string_view field, co
          !dynamic_cast<const nodes::TransformSensor *>(&node) || isTransformSensorTarget(**target);
 }
 
+bool hasX3D40Source(const X3DExecutionContext &ctx, const Scene *scene, const X3DNode &node) {
+  if (!scene) return false;
+  if (scene->expandedInlineScenes.empty()) return scene->sourceVersion == core::X3DVersion{4, 0};
+  const auto owner = ctx.sceneNodeRef(&node);
+  return inline_detail::containingScene(*scene, owner).sourceVersion == core::X3DVersion{4, 0};
+}
+
+bool acceptsHAnimJointArrayInput(const X3DExecutionContext &ctx, const Scene *scene,
+                                const X3DNode &node, std::string_view field, const std::any &value) {
+  const bool hint = field == "llimit" || field == "ulimit" || field == "stiffness";
+  if ((!hint && field != "skinCoordIndex" && field != "skinCoordWeight") ||
+      !dynamic_cast<const nodes::HAnimJoint *>(&node))
+    return true;
+  if (const auto *indices = std::any_cast<MFInt32>(&value); indices && field == "skinCoordIndex")
+    return hanim::validJointSkinIndices(*indices) || !hasX3D40Source(ctx, scene, node);
+  const auto *values = std::any_cast<MFFloat>(&value);
+  const bool valid = !values ||
+      ((!hint || hanim::validJointHintLength(*values)) &&
+       ((field != "stiffness" && field != "skinCoordWeight") || hanim::validJointUnitValues(*values)));
+  return valid || !hasX3D40Source(ctx, scene, node);
+}
+
 bool acceptsHAnimInput(const X3DExecutionContext &ctx, const Scene *scene, const X3DNode &node,
                        const FieldInfo &field, const std::any &value) {
   if (!scene || !field.isNode()) return true;
@@ -542,11 +565,7 @@ bool acceptsHAnimInput(const X3DExecutionContext &ctx, const Scene *scene, const
     legal = (one ? !isJoint(*one) : std::ranges::none_of(*list, isJoint)) ||
             hanim::allowsJointInField(node, name);
   }
-  if (legal) return true;
-  if (scene->expandedInlineScenes.empty()) return scene->sourceVersion != core::X3DVersion{4, 0};
-  const auto owner = ctx.sceneNodeRef(&node);
-  const auto &scope = inline_detail::containingScene(*scene, owner);
-  return scope.sourceVersion != core::X3DVersion{4, 0};
+  return legal || !hasX3D40Source(ctx, scene, node);
 }
 
 // §12.4.1: all four acoustic coefficients are finite and lie in [0, 1].
@@ -811,6 +830,7 @@ FieldWriteResult X3DExecutionContext::postPhysicalEvent(
   if (!acceptsTextInput(*node, canonical, value) ||
       !acceptsAppearanceInput(*node, canonical, value) ||
       !acceptsTransformSensorInput(*node, canonical, value) ||
+      !acceptsHAnimJointArrayInput(*this, scene_, *node, canonical, value) ||
       (physical && !acceptsHAnimInput(*this, scene_, *node, *physical, value)) ||
       !acceptsAcousticInput(*node, canonical, value) ||
       !acceptsLineInput(*node, canonical, value))
@@ -1273,6 +1293,7 @@ void X3DExecutionContext::installFieldWriteObserver() {
     if (!acceptsTextInput(*a.node, a.field, value) ||
         !acceptsAppearanceInput(*a.node, a.field, value) ||
         !acceptsTransformSensorInput(*a.node, a.field, value) ||
+        !acceptsHAnimJointArrayInput(*this, scene_, *a.node, a.field, value) ||
         !acceptsAcousticInput(*a.node, a.field, value) ||
         !acceptsLineInput(*a.node, a.field, value)) return false;
     if (value.type() != typeid(SFNode) && value.type() != typeid(MFNode)) return true;
