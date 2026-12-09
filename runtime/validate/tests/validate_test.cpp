@@ -973,6 +973,58 @@ TEST_CASE("validate checks Layout alignment and LayoutGroup placement") {
     CHECK(issue.message == "LayoutGroup must be a child of LayoutLayer or LayoutGroup");
 }
 
+TEST_CASE("validate checks Layout field limits and reference types across encodings") {
+  for (const auto &doc : {
+           parse(R"(<X3D version='4.0' profile='Full'><Scene><LayerSet><LayoutLayer>)"
+                 R"(<LayoutGroup><Layout align='"TOP" "LEFT"' offset='' size='0 -2' sizeUnits='"PIXEL" "WORLD" "FRACTION"'/></LayoutGroup>)"
+                 R"(<LayoutGroup><Group containerField='layout'/><Group containerField='viewport'/></LayoutGroup>)"
+                 R"(<LayoutGroup><Layout scaleMode='"NONE UNKNOWN" "PIXEL"' offsetUnits='"UNKNOWN" "PIXEL"'/></LayoutGroup>)"
+                 R"(</LayoutLayer></LayerSet></Scene></X3D>)"),
+           sdk::parseDocument(
+               "#X3D V4.0 utf8\nPROFILE Full\n"
+               R"(LayerSet { layers [ LayoutLayer { children [
+                 LayoutGroup { layout Layout { align ["TOP" "LEFT"] offset [] size [0 -2] sizeUnits ["PIXEL" "WORLD" "FRACTION"] } }
+                 LayoutGroup { layout Group {} viewport Group {} }
+                 LayoutGroup { layout Layout { scaleMode ["NONE UNKNOWN" "PIXEL"] offsetUnits ["UNKNOWN" "PIXEL"] } }
+               ] } ] })", sdk::Encoding::ClassicVRML),
+           sdk::parseDocument(
+               R"({"X3D":{"@version":"4.0","@profile":"Full","Scene":{"-children":[)"
+               R"({"LayerSet":{"-layers":[{"LayoutLayer":{"-children":[)"
+               R"({"LayoutGroup":{"-layout":{"Layout":{"@align":["TOP","LEFT"],"@offset":[],"@size":[0,-2],"@sizeUnits":["PIXEL","WORLD","FRACTION"]}}}},)"
+               R"({"LayoutGroup":{"-layout":{"Group":{}},"-viewport":{"Group":{}}}},)"
+               R"({"LayoutGroup":{"-layout":{"Layout":{"@scaleMode":["NONE UNKNOWN","PIXEL"],"@offsetUnits":["UNKNOWN","PIXEL"]}}}})"
+               R"(]}}]}}]}}})", sdk::Encoding::JSON),
+       }) {
+    const auto value = only(doc, Category::Value);
+    for (const char *field : {"Layout.align", "Layout.offset requires", "Layout.sizeUnits",
+                             "Layout.scaleMode", "Layout.offsetUnits",
+                             "LayoutGroup.layout", "LayoutGroup.viewport"}) {
+      CAPTURE(field);
+      CHECK(std::ranges::any_of(value, [&](const auto &issue) {
+        return issue.message.starts_with(field);
+      }));
+    }
+    for (std::string_view field : {"Layout.scaleMode=", "Layout.offsetUnits="}) {
+      CAPTURE(field);
+      CHECK(std::ranges::any_of(value, [&](const auto &issue) {
+        return issue.message.starts_with(field) &&
+               issue.message.ends_with("contains a value outside the declared vocabulary");
+      }));
+    }
+    const auto range = only(doc, Category::Range);
+    REQUIRE(range.size() == 1);
+    CHECK(range.front().message == "Layout.size requires positive finite values");
+  }
+
+  const auto valid = parse(R"(<X3D version='4.0' profile='Full'><Scene><LayerSet><LayoutLayer>)"
+                           R"(<LayoutGroup><Layout align='"LEFT" "BOTTOM"' offset='-2' size='0.5')"
+                           R"( offsetUnits='"WORLD"' sizeUnits='"FRACTION"' scaleMode='"STRETCH" "PIXEL"'/></LayoutGroup>)"
+                           R"(<LayoutGroup><Layout align='"CENTER"'/></LayoutGroup>)"
+                           R"(</LayoutLayer></LayerSet></Scene></X3D>)");
+  CHECK(only(valid, Category::Value).empty());
+  CHECK(only(valid, Category::Range).empty());
+}
+
 TEST_CASE("validate checks authored array lengths on dampers") {
   const auto doc = parse(R"(<X3D version='4.0'><Scene>)"
                          R"(<CoordinateDamper initialValue='0 0 0 1 1 1' initialDestination='0 0 0'/>)"

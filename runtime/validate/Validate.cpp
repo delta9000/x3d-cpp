@@ -50,9 +50,11 @@
 #include "x3d/nodes/X3DBackgroundNode.hpp"
 #include "x3d/nodes/X3DChildNode.hpp"
 #include "x3d/nodes/X3DGroupingNode.hpp"
+#include "x3d/nodes/X3DLayoutNode.hpp"
 #include "x3d/nodes/X3DMetadataObject.hpp"
 #include "x3d/nodes/X3DUrlObject.hpp"
 #include "x3d/nodes/X3DViewpointNode.hpp"
+#include "x3d/nodes/X3DViewportNode.hpp"
 
 #include <algorithm>
 #include <any>
@@ -124,6 +126,35 @@ template <class Visit> void forEachChild(const X3DNode &node, Visit &&visit) {
         if (child) visit(child);
     }
   }
+}
+
+void layoutValues(const nodes::Layout &layout, Diagnostics &out) {
+  const auto checkLength = [&](std::string_view name, std::size_t count) {
+    if (count < 1 || count > 2)
+      add(out, Category::Value, Severity::Error,
+          "Layout." + std::string(name) + " requires one or two values");
+  };
+  const auto &align = layout.getAlign();
+  checkLength("align", align.size());
+  checkLength("offset", layout.getOffset().size());
+  checkLength("offsetUnits", layout.getOffsetUnits().size());
+  checkLength("scaleMode", layout.getScaleMode().size());
+  checkLength("size", layout.getSize().size());
+  checkLength("sizeUnits", layout.getSizeUnits().size());
+
+  using Align = core::LayoutAlignChoices;
+  if (align.size() == 1 && align.front() != Align::CENTER)
+    add(out, Category::Value, Severity::Error,
+        "Layout.align requires CENTER when a single value is supplied");
+  if (align.size() == 2 &&
+      (align[0] == Align::TOP || align[0] == Align::BOTTOM ||
+       align[1] == Align::LEFT || align[1] == Align::RIGHT))
+    add(out, Category::Value, Severity::Error,
+        "Layout.align requires a horizontal choice followed by a vertical choice");
+  if (std::ranges::any_of(layout.getOffset(), [](float value) { return !std::isfinite(value); }))
+    add(out, Category::Range, Severity::Error, "Layout.offset requires finite values");
+  if (std::ranges::any_of(layout.getSize(), [](float value) { return !std::isfinite(value) || value <= 0; }))
+    add(out, Category::Range, Severity::Error, "Layout.size requires positive finite values");
 }
 
 // --- reader diagnostics ------------------------------------------------------
@@ -489,11 +520,8 @@ void sceneStructure(const Scene &rootScene, Diagnostics &out) {
               add(out, Category::Value, Severity::Error,
                   "Anchor.parameter requires keyword=value pairs");
           }
-        if (const auto *layout = dynamic_cast<const nodes::Layout *>(node);
-            layout && layout->getAlign().size() == 1 &&
-            layout->getAlign().front() != core::LayoutAlignChoices::CENTER)
-          add(out, Category::Value, Severity::Error,
-              "Layout.align requires CENTER when a single value is supplied");
+        if (const auto *layout = dynamic_cast<const nodes::Layout *>(node))
+          layoutValues(*layout, out);
         const auto checkDamperLengths = [&]<class Damper>(const Damper *damper) {
           if (!damper) return;
           const auto &value = damper->getInitialValue();
@@ -620,6 +648,8 @@ void sceneStructure(const Scene &rootScene, Diagnostics &out) {
       const bool staticGroup = x3d40 && dynamic_cast<const nodes::StaticGroup *>(node);
       const bool grouping = x3d40 && (dynamic_cast<const nodes::X3DGroupingNode *>(node) || staticGroup);
       const bool loadSensor = x3d40 && dynamic_cast<const nodes::LoadSensor *>(node);
+      const bool layoutContainer = x3d40 &&
+          (node->nodeTypeName() == "LayoutGroup" || node->nodeTypeName() == "LayoutLayer");
       std::unordered_set<const X3DNode *> childPlacements;
       forEachChildNode(*node, [&](const auto &field, const auto &child) {
         if (field.access == core::AccessType::OutputOnly) return;
@@ -628,6 +658,16 @@ void sceneStructure(const Scene &rootScene, Diagnostics &out) {
              (node->nodeTypeName() != "LayoutGroup" && node->nodeTypeName() != "LayoutLayer")))
           add(out, Category::Syntax, Severity::Error,
               "LayoutGroup must be a child of LayoutLayer or LayoutGroup");
+        if (layoutContainer &&
+            !dynamic_cast<const UnknownNode *>(child.get()) &&
+            !dynamic_cast<const ProtoInstanceTemplate *>(child.get())) {
+          if (field.x3dName == "layout" && !dynamic_cast<const nodes::X3DLayoutNode *>(child.get()))
+            add(out, Category::Value, Severity::Error,
+                node->nodeTypeName() + ".layout requires X3DLayoutNode, got " + child->nodeTypeName());
+          if (field.x3dName == "viewport" && !dynamic_cast<const nodes::X3DViewportNode *>(child.get()))
+            add(out, Category::Value, Severity::Error,
+                node->nodeTypeName() + ".viewport requires X3DViewportNode, got " + child->nodeTypeName());
+        }
         if ((field.x3dName == "metadata" ||
              (field.x3dName == "value" && node->nodeTypeName() == "MetadataSet")) &&
             !dynamic_cast<const nodes::X3DMetadataObject *>(child.get()))

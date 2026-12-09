@@ -6683,17 +6683,16 @@
 - id: layout-prose-abstract-interface
   source: 36.3.1/grammar/1
   surface: runtime
-  status: partial
+  status: verified
   summary: "X3DLayoutNode is a child node carrying metadata."
-  remaining: "Check inherited field access and allowed layout types at the public binding."
+  evidence: ["native:Layout: public defaults, inherited metadata and live NULL group references"]
 
 - id: layout-prose-layout-fields
   source: 36.4.1/grammar/1
   surface: runtime
-  status: partial
+  status: verified
   summary: "Layout fields specify horizontal and vertical alignment, sizes, offsets, units and scaling using the declared vocabularies and defaults."
-  evidence: ["scene:Layout/layout:Root.align"]
-  remaining: "Verify all authored range and cardinality diagnostics and generated binding defaults."
+  evidence: ["scene:Layout/layout:Root.align", "native:Layout: public defaults, inherited metadata and live NULL group references", "native:validate checks Layout field limits and reference types across encodings"]
 
 - id: layout-prose-content-scale
   source: 36.4.1@19d3b0acfa09
@@ -6769,10 +6768,9 @@
 - id: layout-prose-group-layout-reference
   source: 36.4.2/prose/1
   surface: runtime
-  status: partial
+  status: verified
   summary: "LayoutGroup accepts an X3DLayoutNode and an X3DViewportNode and evaluates the layout against its enclosing region."
-  evidence: ["scene:Layout/replacing-one-shared-layout-reference:First.layout", "native:Layout: the surface size and LayoutGroup.viewport set the pixel scale"]
-  remaining: "Check invalid node type diagnostics and runtime NULL behavior for both references."
+  evidence: ["scene:Layout/replacing-one-shared-layout-reference:First.layout", "native:Layout: the surface size and LayoutGroup.viewport set the pixel scale", "native:Layout: public defaults, inherited metadata and live NULL group references", "native:validate checks Layout field limits and reference types across encodings"]
 
 - id: layout-prose-group-origin
   source: 36.4.2/prose/2
@@ -6791,10 +6789,9 @@
 - id: layout-prose-layer-children
   source: 36.4.3/prose/1
   surface: runtime
-  status: partial
+  status: verified
   summary: "LayoutLayer groups a subscene and uses the inherited children and edit interface."
-  evidence: ["scene:Layout/layout-layer:items"]
-  remaining: "Verify add and remove on LayoutLayer together with viewports and object type filtering."
+  evidence: ["scene:Layout/layout-layer:items", "native:LayoutLayer: child edits retain the viewport and picking filter"]
 
 - id: layout-prose-layer-viewpoint
   source: 36.4.3/prose/3

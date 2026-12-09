@@ -6,6 +6,12 @@
 #include "RuntimeSession.hpp"
 #include "SceneExtractor.hpp"
 #include "X3DParse.hpp"
+#include "x3d/nodes/Layout.hpp"
+#include "x3d/nodes/LayoutGroup.hpp"
+#include "x3d/nodes/LayoutLayer.hpp"
+#include "x3d/nodes/LinePickSensor.hpp"
+#include "x3d/nodes/X3DChildNode.hpp"
+#include "x3d/nodes/X3DViewportNode.hpp"
 
 #include "doctest/doctest.h"
 
@@ -151,6 +157,126 @@ TEST_CASE("Layout: the surface size and LayoutGroup.viewport set the pixel scale
       CHECK(ex.item(id).worldTransform.m[0] == doctest::Approx(2.0f / 300.0f));
     }
   CHECK(updated);
+}
+
+TEST_CASE("Layout: public defaults, inherited metadata and live NULL group references") {
+  namespace nodes = x3d::nodes;
+  const nodes::Layout defaults;
+  CHECK_FALSE(defaults.getMetadata());
+  CHECK(defaults.getAlign() == std::vector{LayoutAlignChoices::CENTER, LayoutAlignChoices::CENTER});
+  CHECK(defaults.getOffset() == MFFloat{0, 0});
+  CHECK(defaults.getOffsetUnits() == std::vector{LayoutUnitsChoices::WORLD, LayoutUnitsChoices::WORLD});
+  CHECK(defaults.getSize() == MFFloat{1, 1});
+  CHECK(defaults.getSizeUnits() == std::vector{LayoutUnitsChoices::WORLD, LayoutUnitsChoices::WORLD});
+  CHECK(defaults.getScaleMode() == std::vector{LayoutScaleModeChoices::NONE, LayoutScaleModeChoices::NONE});
+
+  auto s = session(hud("<Layout size='0.5'/>",
+                       "<LayoutGroup DEF='Panel'><Layout DEF='ChildLayout' scaleMode='\"PIXEL\"'>"
+                       "<MetadataString DEF='Description' name='purpose'/></Layout>"
+                       "<Viewport DEF='Region' containerField='viewport' clipBoundary='0 0.5 0 1'/>" +
+                           box("PanelShape") + "</LayoutGroup><LayoutGroup>" +
+                           box("Inherited") + "</LayoutGroup>"));
+  auto &ctx = s->context();
+  ctx.setSurface({800, 600});
+  const auto layout = std::dynamic_pointer_cast<nodes::X3DLayoutNode>(s->scene().resolve("ChildLayout"));
+  REQUIRE(layout);
+  CHECK(dynamic_cast<const nodes::X3DChildNode *>(layout.get()));
+  REQUIRE(layout->getMetadata());
+  CHECK(layout->getMetadata() == s->scene().resolve("Description"));
+
+  auto panel = std::dynamic_pointer_cast<nodes::LayoutGroup>(s->scene().resolve("Panel"));
+  REQUIRE(panel);
+  CHECK(panel->getLayout() == layout);
+  CHECK(std::dynamic_pointer_cast<nodes::X3DViewportNode>(panel->getViewport()));
+  CHECK(nodes::LayoutGroup::acceptableLayoutNodeTypes() == std::vector<std::string>{"X3DLayoutNode"});
+  CHECK(nodes::LayoutGroup::acceptableViewportNodeTypes() == std::vector<std::string>{"X3DViewportNode"});
+
+  const auto *initial = itemOf(*s, "PanelShape");
+  REQUIRE(initial);
+  CHECK(initial->viewport.right < 1.0f);
+  const auto initialViewport = initial->viewport;
+  const float initialScale = initial->worldTransform.m[0];
+  auto &ex = s->extractor();
+  const auto published = [&](const RenderDelta &delta, std::string_view def) -> const RenderItem * {
+    for (const auto id : delta.added) {
+      const auto &item = ex.item(id);
+      if (item.path.back()->getDEF() == def) return &item;
+    }
+    return nullptr;
+  };
+
+  REQUIRE(ctx.writeField(panel.get(), "layout", SFNode{}) == FieldWriteResult::Ok);
+  ctx.tick(1);
+  const auto layoutDelta = ex.delta();
+  CHECK_FALSE(layoutDelta.removed.empty());
+  const auto *withoutLayout = published(layoutDelta, "PanelShape");
+  REQUIRE(withoutLayout);
+  CHECK(withoutLayout->viewport == initialViewport);
+  CHECK(withoutLayout->worldTransform.m[0] > initialScale);
+  CHECK_FALSE(panel->getLayout());
+
+  REQUIRE(ctx.writeField(panel.get(), "viewport", SFNode{}) == FieldWriteResult::Ok);
+  ctx.tick(2);
+  const auto viewportDelta = ex.delta();
+  CHECK_FALSE(viewportDelta.removed.empty());
+  const auto *cleared = published(viewportDelta, "PanelShape");
+  const auto *inherited = published(viewportDelta, "Inherited");
+  REQUIRE(cleared);
+  REQUIRE(inherited);
+  CHECK_FALSE(panel->getViewport());
+  CHECK(cleared->viewport == inherited->viewport);
+  CHECK(cleared->worldTransform.m == inherited->worldTransform.m);
+}
+
+TEST_CASE("LayoutLayer: child edits retain the viewport and picking filter") {
+  namespace nodes = x3d::nodes;
+  const auto sensor = [](std::string_view name, std::string_view type) {
+    return "<LinePickSensor DEF='" + std::string(name) + "' objectType='\"" + std::string(type) +
+           "\"'><IndexedLineSet containerField='pickingGeometry' coordIndex='0 1 -1'>"
+           "<Coordinate point='-5 0 0 5 0 0'/></IndexedLineSet>"
+           "<Transform USE='Target' containerField='pickTarget'/></LinePickSensor>";
+  };
+  auto s = session("<LayerSet order='1'><LayoutLayer DEF='HUD' objectType='\"TERRAIN\"'>"
+                   "<Viewport containerField='viewport' clipBoundary='0 0.5 0 1'/>"
+                   "<Transform DEF='Target'>" + box("TargetShape") + "</Transform>" +
+                   sensor("Terrain", "TERRAIN") + sensor("Water", "WATER") +
+                   "</LayoutLayer></LayerSet>");
+  auto &ctx = s->context();
+  auto &ex = s->extractor();
+  ctx.setSurface({800, 600});
+  const auto layer = std::dynamic_pointer_cast<nodes::LayoutLayer>(s->scene().resolve("HUD"));
+  const auto target = s->scene().resolve("Target");
+  const auto terrain = std::dynamic_pointer_cast<nodes::LinePickSensor>(s->scene().resolve("Terrain"));
+  const auto water = std::dynamic_pointer_cast<nodes::LinePickSensor>(s->scene().resolve("Water"));
+  REQUIRE(layer);
+  REQUIRE(target);
+  REQUIRE(terrain);
+  REQUIRE(water);
+
+  ctx.tick(1);
+  const auto *initial = itemOf(*s, "TargetShape");
+  REQUIRE(initial);
+  CHECK(initial->viewport == ViewportFractions{0, 0.5f, 0, 1});
+  CHECK(terrain->getIsActive());
+  CHECK_FALSE(water->getIsActive());
+
+  REQUIRE(ctx.writeField(layer.get(), "removeChildren", MFNode{target}) == FieldWriteResult::Ok);
+  ctx.tick(2);
+  const auto removal = ex.delta();
+  CHECK(removal.removed.size() == 1);
+  CHECK(removal.added.empty());
+  // §38.3.2 still evaluates direct pickTarget references. The target has no
+  // enclosing LayoutLayer at this point, so both sensors can intersect it.
+  CHECK(terrain->getIsActive());
+  CHECK(water->getIsActive());
+
+  REQUIRE(ctx.writeField(layer.get(), "addChildren", MFNode{target, target}) == FieldWriteResult::Ok);
+  ctx.tick(3);
+  const auto addition = ex.delta();
+  REQUIRE(addition.added.size() == 1);
+  CHECK(ex.item(addition.added.front()).viewport == ViewportFractions{0, 0.5f, 0, 1});
+  CHECK(terrain->getIsActive());
+  CHECK_FALSE(water->getIsActive());
 }
 
 TEST_CASE("LayoutLayer: its rectangle clips its content, nested viewports included (36.4.3)") {

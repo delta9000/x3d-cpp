@@ -751,9 +751,13 @@ void ClassicVrmlReader::applyNodeField(
 bool ClassicVrmlReader::applyEnumField(VrmlTokenizer &tok, X3DNode &node,
                                        const FieldInfo &f) {
   std::string wire;
+  const bool layout = node.nodeTypeName() == "Layout";
   auto append = [&](const VrmlToken &token) {
     if (!wire.empty()) wire += ' ';
-    wire += token.isString && token.text.empty() ? "\"\"" : token.text;
+    if (layout && token.isString)
+      wire += build::requote(token.text);
+    else
+      wire += token.isString && token.text.empty() ? "\"\"" : token.text;
   };
   if (tok.peek().isPunct('[')) {
     tok.next();
