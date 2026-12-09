@@ -868,3 +868,42 @@ TEST_CASE("MPEG4Interactive counts UTF-8 octets in authored DEF names") {
     }
   }
 }
+
+TEST_CASE("Interchange-family profiles validate IndexedFaceSet file limits") {
+  const auto mesh = [](const std::string &profile, const std::string &indices) {
+    const std::string xml = "<X3D version='4.0' profile='" + profile + "'><Scene>"
+        "<Shape><IndexedFaceSet coordIndex='" + indices + "'/></Shape></Scene></X3D>";
+    return parse(xml.c_str());
+  };
+  for (const std::string profile : {"Interchange", "Interactive", "MPEG4Interactive"}) {
+    CAPTURE(profile);
+    CHECK(only(mesh(profile, "0 1 2 3 4 5 6 7 8 9 -1"), Category::Range).empty());
+    CHECK(only(mesh(profile, "0 1 2 3 4 5 6 7 8 9 -1"), Category::Value).empty());
+
+    const auto oversized = only(mesh(profile, "0 1 2 3 4 5 6 7 8 9 10 -1"), Category::Range);
+    REQUIRE(oversized.size() == 1);
+    CHECK(oversized.front().message.ends_with("at most 10 vertices per face"));
+
+    const auto malformed = only(mesh(profile, "0 1 0 -1 0 1 2"), Category::Value);
+    REQUIRE(malformed.size() == 2);
+    CHECK(malformed[0].message.ends_with("last face to end with -1"));
+    CHECK(malformed[1].message.ends_with("no repeated coordIndex"));
+  }
+  CHECK(only(mesh("Full", "0 1 2 3 4 5 6 7 8 9 10"), Category::Range).empty());
+  CHECK(only(mesh("Full", "0 1 2 3 4 5 6 7 8 9 10"), Category::Value).empty());
+
+  std::string faces;
+  for (int i = 0; i < 5000; ++i) faces += "0 1 2 -1 ";
+  CHECK(only(mesh("Interchange", faces), Category::Range).empty());
+  faces += "0 1 2 -1 ";
+  const auto tooManyFaces = only(mesh("Interchange", faces), Category::Range);
+  REQUIRE(tooManyFaces.size() == 1);
+  CHECK(tooManyFaces.front().message.ends_with("at most 5,000 faces"));
+
+  faces.clear();
+  for (int i = 0; i < 16383; ++i) faces += "0 1 2 -1 ";
+  faces += "0 1 2";
+  const auto tooManyIndices = only(mesh("Interchange", faces), Category::Range);
+  REQUIRE(tooManyIndices.size() == 2);
+  CHECK(tooManyIndices.front().message.ends_with("fewer than 65,535 coordIndex entries"));
+}
