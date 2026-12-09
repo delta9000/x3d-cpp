@@ -1,4 +1,9 @@
 #include "x3d/nodes/{{ class_name }}.hpp"
+{% if class_name == "X3DSoundProcessingNode" %}
+{% for processor in fixed_zero_tail_nodes %}
+#include "x3d/nodes/{{ processor }}.hpp"
+{% endfor %}
+{% endif %}
 {% if is_root %}
 
 namespace x3d::core {
@@ -61,6 +66,20 @@ using namespace x3d::core;
     releaseNodeRefs({{ field.cpp_ident }});
     {%- endfor %}
 }
+{% endif %}
+{% if class_name == "X3DSoundProcessingNode" %}
+bool {{ class_name }}::hasFixedZeroTailTime() const noexcept {
+    return {% for processor in fixed_zero_tail_nodes %}dynamic_cast<const {{ processor }}*>(this) != nullptr{% if not loop.last %} || {% endif %}{% else %}false{% endfor %};
+}
+
+{% for field in fields if field.x3d_name == "tailTime" and field.is_settable and field.has_constraints %}
+void {{ class_name }}::{{ field.validator_name }}(const {{ field.cpp_type }}& value) const {
+    if (value != 0 && hasFixedZeroTailTime())
+        throw std::out_of_range("tailTime must be zero");
+    {{ field.constraint_checks | indent(4) }}
+}
+
+{% endfor %}
 {% endif %}
 {% if emit_reflection %}
 std::string {{ class_name }}::nodeTypeName() const {

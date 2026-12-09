@@ -19324,10 +19324,10 @@
 - id: sound-prose-zero-tail-typed-setters
   source: 16.4.12/prose/3
   surface: binding
-  status: partial
+  status: verified
   split_from: sound-prose-gain-node
-  summary: The generated C++ Gain and Analyser classes inherit the general nonnegative tailTime setter. The document validator and runtime field writes enforce the concrete zero-only requirement.
-  remaining: Enforce the concrete zero-only rule through the generated typed setters, including writes through the inherited processing-node interface.
+  summary: Generated C++ setters enforce zero tailTime for Gain and Analyser through their concrete types and the inherited processing-node interface.
+  evidence: ["native:Typed sound processor setters enforce the concrete zero tail", "native:validate requires a zero tail on X3D 4.0 Gain and Analyser"]
   sdk:
     disposition: sdk
 
