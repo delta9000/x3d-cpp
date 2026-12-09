@@ -1569,6 +1569,8 @@ void BuiltinDspBackend::setParam(NodeHandle node, Param param, float value) {
       it->second.params.distanceModel = DistanceModel::Linear;
     else if (value == static_cast<float>(DistanceModel::Exponential))
       it->second.params.distanceModel = DistanceModel::Exponential;
+    else if (value == static_cast<float>(DistanceModel::Ellipsoid))
+      it->second.params.distanceModel = DistanceModel::Ellipsoid;
     else
       it->second.params.distanceModel = DistanceModel::Inverse;
     break;

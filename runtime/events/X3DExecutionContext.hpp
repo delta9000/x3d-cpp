@@ -531,6 +531,13 @@ public:
   /// execution context without a scene graph.
   std::optional<SoundPlacements> visibleSoundPlacements() const;
 
+  struct SoundInstance {
+    extract::PathKey path;
+    SoundPlacement placement;
+  };
+  /// All traversed Sound and SpatialSound placements, in scene order.
+  std::optional<std::vector<SoundInstance>> visibleSoundInstances() const;
+
   /// §35 layers. Every node belongs to one layer: a LayerSet.layers entry, or
   /// layer 0 (null) for everything outside them. The index is rebuilt lazily
   /// after a topology change.

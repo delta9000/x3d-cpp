@@ -7654,3 +7654,19 @@
     renders into one block. The native test uses distinct PCM for each
     microphone or incoming stream read and checks two listener poses,
     repeated output from one listener, and simultaneous audible playback.
+
+
+- id: SOUND-LISTENER-CAPTURE-PLACEMENTS
+  nodes: [ListenerPointSource, Sound, SpatialSound]
+  clause: "16.4.13, 16.4.17"
+  severity: major
+  status: fixed
+  summary: Listener recordings spatialize the traversed placements of shared emitters.
+  note: >-
+    Listener capture previously picked a single placement for each
+    emitter, and its live panner updates treated the classic ellipsoid
+    model as inverse distance. Capture now keeps a panner for each
+    traversed path in the listener's layer and uses the appropriate
+    attenuation model. The tests check live gating with continuous PCM
+    phase, independent layer recordings, tracked motion, and Doppler
+    reset across a viewpoint bind.

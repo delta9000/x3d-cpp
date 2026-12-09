@@ -19423,10 +19423,10 @@
 - id: sound-prose-listener
   source: 16.4.13/prose/1
   surface: runtime
-  status: partial
-  summary: ListenerPointSource supplies an authored or viewer-tracked pose and can produce an independent PCM mix when wired as a source in an audio graph.
-  evidence: ["native:A scene ListenerPointSource is heard from without host registration", "native:SpatialSound destinations hear simultaneous listeners in their own layers", "native:SpatialSound HRTF delays and shadows the far ear", "native:ListenerPointSource feeds independent spatial mixes to stream destinations", "native:ListenerPointSource pulls classic Sound without advancing the audible PCM cursor"]
-  remaining: "Verify recorded Doppler and tracked viewpoint transitions, and listener capture with scene emitters shared by multiple placements."
+  status: verified
+  summary: "ListenerPointSource supplies authored or viewer-tracked poses and can feed an independent PCM mix of the traversed emitter placements in its layer. Captured Doppler follows motion and resets across a viewpoint bind."
+  evidence: ["native:A scene ListenerPointSource is heard from without host registration", "native:SpatialSound HRTF delays and shadows the far ear", "native:Recorded listener Doppler follows viewpoint motion and resets on a viewpoint bind", "native:Listener capture mixes each traversed placement of a shared emitter", "native:Listener recordings isolate placements of one SpatialSound across layers", "native:Listener capture includes a SpatialSound enrolled through an audio destination"]
+  finding: SOUND-LISTENER-CAPTURE-PLACEMENTS
   sdk:
     disposition: sdk
 
@@ -19573,6 +19573,17 @@
   sdk:
     disposition: sdk
 
+- id: sound-prose-audible-shared-placements
+  source: 16.4.17/prose/7
+  split_from: sound-prose-sound-traversal
+  surface: runtime
+  status: partial
+  summary: "Audible playback should account for each traversed placement of a shared scene Sound and use that placement's transform and layer."
+  evidence: ["native:Sound resumes at continuous PCM phase after scene traversal changes", "native:Listener capture mixes each traversed placement of a shared emitter"]
+  remaining: "Apply and verify per-placement mixing on the audible output. Listener recordings now enumerate the placements, while the audible classic Sound path selects the first traversed placement of a shared node. Exercise the corresponding SpatialSound placements as well."
+  sdk:
+    disposition: sdk
+
 - id: sound-prose-sound-ellipsoid-order
   source: 16.4.17/prose/10
   legacy: ["16.4.17@49af5c073074"]
@@ -19692,9 +19703,10 @@
   source: 16.5/table-16.3/8
   split_from: sound-prose-level-one
   surface: runtime
-  status: verified
+  status: partial
   summary: "The SDK checks Sound level 1 component membership and prerequisites, supplies the AudioClip and Sound runtime behavior, and accepts Sound.children when present."
   evidence: ["native:X3D 4.0 Sound levels use Table 16.3 nodes and prerequisites", "native:Full profile: a 30-second PCM WAV clip plays through its final second", "native:Sound mixes media and graph inputs without losing stereo identity", "model:AudioClipTimeline.cycle"]
+  remaining: "Close sound-prose-audible-shared-placements to complete classic Sound playback when one node is used at multiple placements."
   finding: SOUND-TABLE-SUPPORT-LEVELS
   sdk:
     disposition: sdk
@@ -19718,7 +19730,7 @@
   status: partial
   summary: "The SDK recognizes all Sound level 2 node types, admits the level 2 declarations and optional Doppler fields, and independently audits Core 1 and Time 1."
   evidence: ["native:X3D 4.0 Sound levels use Table 16.3 nodes and prerequisites", "native:Sound mixes media and graph inputs without losing stereo identity", "native:Live audio adapter follows stream width and scene attachment"]
-  remaining: "Complete sound-prose-audio-graph-enabled, sound-prose-channel-merger, sound-prose-convolver and sound-prose-listener to verify the full level 2 graph. Apply the level 1 prerequisites and require Sound.children."
+  remaining: "Close sound-prose-level-one-sdk, sound-prose-audio-graph-enabled, sound-prose-channel-merger and sound-prose-convolver to verify the full level 2 graph. Apply the level 1 prerequisites and require Sound.children."
   finding: SOUND-TABLE-SUPPORT-LEVELS
   sdk:
     disposition: sdk
@@ -19742,7 +19754,7 @@
   status: partial
   summary: "The SDK recognizes declarations of Sound level 3, audits Core 1 and Time 1, and renders the required relative-velocity Doppler for both ListenerPointSource and SpatialSound."
   evidence: ["native:X3D 4.0 Sound levels use Table 16.3 nodes and prerequisites", "native:ListenerPointSource Doppler shifts a stationary source as the listener moves", "native:SpatialSound Doppler uses transformed PCM velocity and resets on a repeated timestamp"]
-  remaining: "Close sound-prose-level-two-sdk and verify sound-prose-listener's graph output for multiple active listeners."
+  remaining: "Close the inherited graph and playback requirements tracked by sound-prose-level-two-sdk."
   finding: SOUND-TABLE-SUPPORT-LEVELS
   sdk:
     disposition: sdk

@@ -90,7 +90,7 @@ inline double distanceGain(const NodeParams &np, double d) {
  *        centred on the source axis) times intensity and gain.
  */
 inline double listenerLevel(const NodeParams &np) {
-  if (np.distanceModel == DistanceModel::Ellipsoid) return ellipsoidGain(np); // §16.4.17
+  if (np.distanceModel == DistanceModel::Ellipsoid) return ellipsoidGain(np) * np.gain; // §16.4.17
   const double dx = double(np.sourcePosition[0]) - np.listenerPosition[0];
   const double dy = double(np.sourcePosition[1]) - np.listenerPosition[1];
   const double dz = double(np.sourcePosition[2]) - np.listenerPosition[2];
