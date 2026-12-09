@@ -7683,3 +7683,17 @@
     ranked by its strongest audible placement. Hiding an existing path
     through Switch, LOD, or layer traversal gates its output and keeps
     the source advancing so it can resume in phase.
+
+
+- id: SOUND-PROCESSOR-TAIL-BOUNDARY
+  nodes: [BiquadFilter, Convolver, Delay, DynamicsCompressor, WaveShaper]
+  clause: "16.3.4"
+  severity: minor
+  status: fixed
+  summary: A stopped processor's tail ends at the authored duration within a render block.
+  note: >-
+    The built-in backend used to process silent input for the entire
+    final render block. It now processes only frames inside the tail
+    interval and pads the rest of the output block with silence. The
+    stereo regression observes the same 375-frame tail in a single
+    oversized pull and across two uneven pulls.

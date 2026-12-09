@@ -593,6 +593,95 @@ TEST_CASE("Convolver respects start, pause, resume and stop times") {
   CHECK(rig.mono(1) == MFFloat{0});
 }
 
+TEST_CASE("Oscillator and buffer sources render only during active unpaused time") {
+  auto tone = oscillator(12000);
+  auto samples = buffer({0, 1, 0, -1});
+  const std::vector<std::shared_ptr<X3DSoundSourceNode>> sources{tone, samples};
+  const MFFloat expected{0, 1, 0, -1};
+  for (const auto &source : sources) {
+    CAPTURE(source->nodeTypeName());
+    source->setStartTime(1);
+    source->setPauseTime(2);
+    source->setStopTime(4);
+    SoundScene rig({destination({source})});
+    const auto audible = [&] {
+      const auto pcm = rig.mono(4);
+      REQUIRE(pcm.size() == expected.size());
+      for (std::size_t i = 0; i < pcm.size(); ++i)
+        CHECK(pcm[i] == doctest::Approx(expected[i]).epsilon(1e-5));
+    };
+    CHECK(rig.mono(4) == MFFloat(4, 0.0f));
+    rig.ctx.tick(1);
+    CHECK(source->getIsActive());
+    audible();
+    rig.ctx.tick(2);
+    CHECK(source->getIsPaused());
+    CHECK(rig.mono(4) == MFFloat(4, 0.0f));
+    rig.ctx.postEvent(source.get(), "resumeTime", SFTime{3});
+    rig.ctx.tick(3);
+    CHECK_FALSE(source->getIsPaused());
+    audible();
+    rig.ctx.tick(4);
+    CHECK_FALSE(source->getIsActive());
+    CHECK(source->getElapsedTime() == 2);
+    CHECK(rig.mono(4) == MFFloat(4, 0.0f));
+  }
+}
+
+TEST_CASE("Timed sound processors gate their signal and bypass when disabled") {
+  auto biquad = std::make_shared<BiquadFilter>();
+  biquad->setType(BiquadTypeFilterChoices::LOWSHELF);
+  biquad->setFrequency(4000);
+  biquad->setGain(-6);
+  biquad->setChildren({buffer({0.5f})});
+  auto delay = std::make_shared<Delay>();
+  delay->setGain(0.5f);
+  delay->setChildren({buffer({0.5f})});
+  auto compressor = std::make_shared<DynamicsCompressor>();
+  compressor->setGain(0.5f);
+  compressor->setChildren({buffer({0.5f})});
+  auto gain = std::make_shared<Gain>();
+  gain->setGain(0.5f);
+  gain->setChildren({buffer({0.5f})});
+  auto shaper = std::make_shared<WaveShaper>();
+  shaper->setGain(0.5f);
+  shaper->setCurve({-1, 1});
+  shaper->setChildren({buffer({0.5f})});
+  auto convolver = std::make_shared<Convolver>();
+  convolver->setBuffer({0.5f});
+  convolver->setChildren({buffer({0.5f})});
+
+  const std::vector<std::shared_ptr<X3DSoundProcessingNode>> processors{
+      biquad, delay, compressor, gain, shaper, convolver};
+  for (const auto &processor : processors) {
+    CAPTURE(processor->nodeTypeName());
+    processor->setStartTime(1);
+    processor->setPauseTime(2);
+    processor->setStopTime(4);
+    SoundScene rig({destination({processor})});
+    CHECK(rig.mono(1) == MFFloat{0});
+    rig.ctx.tick(1);
+    CHECK(processor->getIsActive());
+    const auto first = rig.mono(512).back();
+    CHECK(first > 0.0f);
+    CHECK(first < 0.49f);
+    rig.ctx.tick(2);
+    CHECK(processor->getIsPaused());
+    CHECK(rig.mono(1) == MFFloat{0});
+    rig.ctx.postEvent(processor.get(), "resumeTime", SFTime{3});
+    rig.ctx.tick(3);
+    CHECK_FALSE(processor->getIsPaused());
+    CHECK(rig.mono(512).back() == doctest::Approx(first));
+    rig.ctx.tick(4);
+    CHECK_FALSE(processor->getIsActive());
+    CHECK(processor->getElapsedTime() == 2);
+    CHECK(rig.mono(1) == MFFloat{0});
+    rig.ctx.postEvent(processor.get(), "enabled", SFBool{false});
+    rig.ctx.tick(5);
+    CHECK(rig.mono(4) == MFFloat(4, 0.5f));
+  }
+}
+
 TEST_CASE("Gain applies linear amplification at activation without a tail") {
   auto gain = std::make_shared<Gain>();
   gain->setChildren({buffer({0.5f})});

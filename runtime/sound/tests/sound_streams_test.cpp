@@ -189,6 +189,42 @@ TEST_CASE("MicrophoneSource opens its device and keeps stereo input") {
   CHECK(lr == std::vector<float>(2 * kFrames, 0.0f));
 }
 
+TEST_CASE("Live inputs only pull PCM while their source clock runs") {
+  std::shared_ptr<X3DSoundSourceNode> source;
+  SUBCASE("stream") { source = std::make_shared<StreamAudioSource>(); }
+  SUBCASE("microphone") { source = std::make_shared<MicrophoneSource>(); }
+
+  source->setStartTime(1);
+  source->setPauseTime(2);
+  source->setStopTime(4);
+  ConstantInput input;
+  auto dest = std::make_shared<AudioDestination>();
+  dest->setChildren({source});
+  LiveScene s;
+  s.sound->setAudioInputOpener(input.opener());
+  s.clock->attach(source.get(), s.ctx);
+  s.sound->attach(dest.get(), s.ctx);
+
+  const auto render = [&](double tick, float level, int pulls) {
+    s.step(tick);
+    MFFloat pcm;
+    s.sound->render(4, kRate, pcm);
+    CHECK(pcm == MFFloat(4, level));
+    CHECK(input.pulls == pulls);
+  };
+  render(0, 0, 0);
+  render(1, input.level, 1);
+  CHECK(source->getIsActive());
+  render(2, 0, 1);
+  CHECK(source->getIsPaused());
+  s.ctx.postEvent(source.get(), "resumeTime", SFTime{3});
+  render(3, input.level, 2);
+  CHECK_FALSE(source->getIsPaused());
+  render(4, 0, 2);
+  CHECK_FALSE(source->getIsActive());
+  CHECK(source->getElapsedTime() == 2);
+}
+
 TEST_CASE("ListenerPointSource feeds independent spatial mixes to stream destinations") {
   auto pcm = std::make_shared<BufferAudioSource>();
   pcm->setBuffer({0.5f});
@@ -202,6 +238,9 @@ TEST_CASE("ListenerPointSource feeds independent spatial mixes to stream destina
   auto right = std::make_shared<ListenerPointSource>();
   right->setPosition({2, 0, 0});
   right->setGain(0.5f);
+  right->setStartTime(1);
+  right->setPauseTime(2);
+  right->setStopTime(4);
   auto leftStream = std::make_shared<StreamAudioDestination>();
   leftStream->setChildren({left});
   auto rightStream = std::make_shared<StreamAudioDestination>();
@@ -236,14 +275,22 @@ TEST_CASE("ListenerPointSource feeds independent spatial mixes to stream destina
     CHECK(rightPcm[1] == doctest::Approx(rightR));
   };
 
-  read(0.0, 0, 0.5f, 0.25f, 0);
+  read(0, 0, 0.5f, 0, 0);
   left->setEnabled(false);
-  read(0.1, 0, 0, 0.25f, 0);
+  read(1, 0, 0, 0.25f, 0);
+  CHECK(right->getIsActive());
   left->setEnabled(true);
   right->setPosition({-2, 0, 0});
-  read(0.2, 0, 0.5f, 0, 0.25f);
+  read(2, 0, 0.5f, 0, 0);
+  CHECK(right->getIsPaused());
+  s.ctx.postEvent(right.get(), "resumeTime", SFTime{3});
+  read(3, 0, 0.5f, 0, 0.25f);
+  CHECK_FALSE(right->getIsPaused());
+  read(4, 0, 0.5f, 0, 0);
+  CHECK_FALSE(right->getIsActive());
+  CHECK(right->getElapsedTime() == 2);
   s.sound->detach(spatial.get(), s.ctx);
-  read(0.3, 0, 0, 0, 0);
+  read(5, 0, 0, 0, 0);
 }
 
 TEST_CASE("Listener recordings share one live input block per stream render") {

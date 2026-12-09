@@ -76,10 +76,12 @@ Disabled processors pass the mixed input through. A bypassed analyser keeps
 its last snapshot.
 
 A processor that stops keeps rendering for `tailTime` seconds with silent
-input, so a delay, filter, compressor, shaper, or convolver rings out; then it
-is silent. Gain and Analyser always have a zero tail (§16.4.12, §16.4.1), so
-they are silent from the stop. A negative or non-finite `tailTime` is zero.
-Starting again ends the tail. Pausing holds the node's state without a tail.
+input. The first sample at or after the tail duration is silent, including
+when the tail ends within a render block. Gain and Analyser always have a
+zero tail (§16.4.12, §16.4.1). A stopped Gain emits silence, and a stopped
+Analyser continues passing PCM through with measurement suspended. A negative
+or non-finite `tailTime` is zero. Starting again ends the tail. Pausing
+suspends processing without a tail.
 
 ### Oversampling
 
