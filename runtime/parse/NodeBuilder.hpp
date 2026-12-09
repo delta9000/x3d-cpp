@@ -23,6 +23,7 @@ namespace x3d::runtime {
 class Scene;
 class ProtoInstance;
 struct ProtoWarning;
+struct ProtoField;
 struct ReaderWarning;
 struct Import;
 struct Route;
@@ -31,7 +32,6 @@ struct Export;
 
 namespace x3d::codec {
 class VrmlTokenizer;
-enum class Encoding;
 }
 
 namespace x3d::codec::build {
@@ -81,11 +81,25 @@ private:
   Names names_;
 };
 
+/// Reserve a field name and the event aliases declared by inputOutput.
+bool claimInterfaceFieldName(std::unordered_set<std::string> &names,
+                             const std::string &name, AccessType access);
+
+enum class InterfaceIdentifierSyntax { XmlNameToken, Classic3, Classic4, Vrml97 };
+
+/// Diagnose a prototype field name while its encoding and token are available.
+void checkPrototypeFieldName(const std::string &name, const std::string &prototype,
+                             const char *nodeType, InterfaceIdentifierSyntax syntax,
+                             std::vector<runtime::ReaderWarning> &warnings, bool quoted = false);
+void checkPrototypeFieldNames(std::span<const runtime::ProtoField> fields,
+                              const std::string &prototype, const char *nodeType,
+                              InterfaceIdentifierSyntax syntax, std::vector<runtime::ReaderWarning> &warnings);
+
 /// Tracks the names available on one authored Script interface.
 class ScriptFieldNames {
 public:
   explicit ScriptFieldNames(const x3d::nodes::X3DNode &node);
-  bool accept(const std::string &name, AccessType access, Encoding encoding,
+  bool accept(const std::string &name, AccessType access, InterfaceIdentifierSyntax syntax,
               std::vector<runtime::ReaderWarning> &warnings, bool quoted = false);
 
 private:

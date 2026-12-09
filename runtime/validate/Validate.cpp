@@ -8,6 +8,7 @@
 #include "HAnimNames.hpp"
 #include "Layering.hpp"
 #include "MaterialSystem.hpp"
+#include "NodeBuilder.hpp"
 #include "ProtoNameMaps.hpp"
 #include "RouteDiagnostics.hpp"
 #include "SceneNames.hpp"
@@ -244,6 +245,7 @@ void readerDiagnostics(const X3DDocument &doc, Diagnostics &out) {
     if (!warning.resource.isAuthoredDocumentError()) return false;
     const auto category = warning.resource.isAuthoredNameConflict() ? Category::DefName
                         : warning.resource.isAuthoredRouteOrderError() ? Category::Route
+                        : warning.resource.isAuthoredProtoFieldNameError() ? Category::Proto
                         : Category::Syntax;
     add(out, category, Severity::Error, warning.detail, &warning.resource);
     return true;
@@ -727,23 +729,59 @@ struct ProtoUse {
   std::unordered_set<const ExternProtoDeclaration *> external;
 };
 
+void prototypeInterfaceNames(std::span<const ProtoField> fields, const std::string &name,
+                             const char *nodeType, const std::string &sourceBase,
+                             const std::string &sourceDocument, Diagnostics &out) {
+  std::unordered_set<std::string> names{"metadata", "set_metadata", "metadata_changed"};
+  for (const auto &field : fields) {
+    if (codec::build::claimInterfaceFieldName(names, field.name, field.access)) continue;
+    const std::string problem = field.name == "metadata" ? " may not redeclare inherited metadata"
+        : " repeats interface field '" + field.name + "'";
+    const extract::ResourceDiagnostic resource{extract::ResourceDiagnostic::Reason::Malformed,
+        sourceBase, sourceDocument, nodeType, name, "field"};
+    add(out, Category::Proto, Severity::Error, std::string(nodeType) + " '" + name + "'" + problem,
+        &resource);
+  }
+}
+
 // Authored instances, including templates in locally authored PROTO bodies. An
 // EXTERNPROTO instance can also carry its resolved implementation; its extern
 // declaration is the one this document uses.
 ProtoUse inspectProtoDeclarations(const Scene &scene, Diagnostics *statements,
-                                  Diagnostics *profileLimits) {
+                                  Diagnostics *profileLimits, Diagnostics &interfaceNames) {
   ProtoUse used;
   const bool x3d40 = scene.sourceVersion == core::X3DVersion{4, 0};
-  std::vector<const ProtoDeclaration *> pending;
+  struct Pending {
+    const ProtoDeclaration *declaration;
+    const ProtoDeclaration *externalRoot = nullptr;
+  };
+  std::vector<Pending> pending;
+  std::unordered_set<const ExternProtoDeclaration *> inspectedExterns;
+  const auto inspectExtern = [&](const std::shared_ptr<ExternProtoDeclaration> &external) {
+    if (external && inspectedExterns.insert(external.get()).second)
+      prototypeInterfaceNames(external->interface, external->name, "ExternProtoDeclare",
+                              external->sourceBaseUrl.value_or(""), {}, interfaceNames);
+  };
+  for (const auto &external : scene.externProtoDeclarations) inspectExtern(external);
   const auto recordInstance = [&](const ProtoInstance &instance) {
     if (instance.externDeclaration) {
       used.external.insert(instance.externDeclaration.get());
+      inspectExtern(instance.externDeclaration);
     } else if (instance.declaration) {
       used.local.insert(instance.declaration.get());
-      pending.push_back(instance.declaration.get());
+      pending.push_back({instance.declaration.get()});
     }
   };
   for (const auto &instance : scene.protoInstances) recordInstance(instance);
+  // Each external instance may have refetched the same authored declaration.
+  std::unordered_map<std::string, std::unordered_set<std::string>> inspectedLibraries;
+  for (const auto &[_, instance] : scene.expandedSources) {
+    if (!instance.externDeclaration || !instance.declaration) continue;
+    const auto &external = *instance.declaration;
+    if (external.sourceDocumentUrl.empty() ||
+        inspectedLibraries[external.sourceDocumentUrl].insert(external.name).second)
+      pending.push_back({&external, &external});
+  }
 
   std::unordered_set<const X3DNode *> visitedNodes;
   const auto visitNode = [&](auto &&self, const std::shared_ptr<X3DNode> &node,
@@ -775,43 +813,43 @@ ProtoUse inspectProtoDeclarations(const Scene &scene, Diagnostics *statements,
 
   std::unordered_set<const ProtoDeclaration *> visited;
   for (const auto &declaration : scene.protoDeclarations)
-    if (declaration) pending.push_back(declaration.get());
+    if (declaration) pending.push_back({declaration.get()});
   while (!pending.empty()) {
-    const auto *declaration = pending.back();
+    const auto [declaration, externalRoot] = pending.back();
     pending.pop_back();
     if (!visited.insert(declaration).second) continue;
-    std::unordered_set<std::string_view> fieldNames;
-    for (const auto &field : declaration->interface) {
-      if (statements) {
-        if (!fieldNames.insert(field.name).second)
-          add(*statements, Category::Proto, Severity::Error,
-              "ProtoDeclare '" + declaration->name + "' repeats interface field '" + field.name + "'");
-        else if (field.name == "metadata")
-          add(*statements, Category::Proto, Severity::Error,
-              "ProtoDeclare '" + declaration->name + "' may not redeclare inherited metadata");
-      }
+    const auto &sourceDocument = externalRoot ? externalRoot->sourceDocumentUrl
+                                              : declaration->sourceDocumentUrl;
+    prototypeInterfaceNames(declaration->interface, declaration->name, "ProtoDeclare",
+                            declaration->sourceBaseUrl.value_or(""), sourceDocument, interfaceNames);
+    const auto inspectStatement = [&](const ProtoBodyStatement &statement) {
+      if (statement.kind == ProtoBodyStatement::Kind::Proto && statement.proto)
+        pending.push_back({statement.proto.get(), externalRoot});
+      else if (statement.kind == ProtoBodyStatement::Kind::ExternProto)
+        inspectExtern(statement.externProto);
+    };
+    for (const auto &statement : declaration->body.statements) inspectStatement(statement);
+    for (const auto &[parent, localStatements] : declaration->body.nodeStatements)
+      if (!parent.expired())
+        for (const auto &statement : localStatements) inspectStatement(statement);
+
+    // A fetched definition has its own edition and profile. Here we only need
+    // its interface names, independent of the importing scene's constraints.
+    if (externalRoot) continue;
+    for (const auto &field : declaration->interface)
       for (const auto &node : field.nodeDefault) visitNode(visitNode, node, declaration);
-    }
     for (const auto &node : declaration->body.nodes) visitNode(visitNode, node, declaration);
     for (const auto &instance : declaration->body.nestedInstances) {
       recordInstance(instance);
       for (const auto &value : instance.fieldValues)
         for (const auto &node : value.nodeValue) visitNode(visitNode, node, declaration);
     }
-    for (const auto &statement : declaration->body.statements)
-      if (statement.kind == ProtoBodyStatement::Kind::Proto && statement.proto)
-        pending.push_back(statement.proto.get());
-    for (const auto &[parent, statements] : declaration->body.nodeStatements)
-      if (!parent.expired())
-        for (const auto &statement : statements)
-          if (statement.kind == ProtoBodyStatement::Kind::Proto && statement.proto)
-            pending.push_back(statement.proto.get());
   }
   return used;
 }
 
 void unusedProtos(const Scene &scene, bool profileLimits, Diagnostics &out) {
-  const auto used = inspectProtoDeclarations(scene, &out, profileLimits ? &out : nullptr);
+  const auto used = inspectProtoDeclarations(scene, &out, profileLimits ? &out : nullptr, out);
   for (const auto &pd : scene.protoDeclarations)
     if (pd && !used.local.contains(pd.get()))
       add(out, Category::UnusedProto, Severity::Warning,
@@ -1040,8 +1078,8 @@ void sceneStructure(const Scene &rootScene, bool checkProfile, Diagnostics &out)
     const bool profileLimits = checkProfile && x3d40 && scene.sourceProfile;
     if (&scene == &rootScene)
       unusedProtos(scene, profileLimits, out);
-    else if (profileLimits)
-      inspectProtoDeclarations(scene, nullptr, &out);
+    else
+      inspectProtoDeclarations(scene, nullptr, profileLimits ? &out : nullptr, out);
     if (x3d40) {
       for (const auto &entry : scene.exports)
         if (scene_names::isImportAlias(scene, entry.localDEF))

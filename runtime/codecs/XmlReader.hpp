@@ -6,7 +6,6 @@
 
 #include "ResourceBudget.hpp"
 #include "DynamicField.hpp"
-#include "Encoding.hpp"
 #include "FieldAliases.hpp"
 #include "FieldValueIO.hpp"
 #include "OpenNodeScope.hpp"
@@ -453,7 +452,7 @@ private:
       runtime::AuthorFieldDecl d;
       d.x3dName = c->attrOr("name", "");
       d.access = accessTypeFromName(c->attrOr("accessType", "inputOutput"));
-      if (!names.accept(d.x3dName, d.access, Encoding::XML, readerWarnings_) ||
+      if (!names.accept(d.x3dName, d.access, build::InterfaceIdentifierSyntax::XmlNameToken, readerWarnings_) ||
           d.x3dName.empty())
         continue;
       d.type = fieldTypeFromName(c->attrOr("type", "SFString"));
@@ -532,6 +531,8 @@ private:
       else if (c->name == "ProtoBody")
         readProtoBody(*c, local, decl->body);
     }
+    build::checkPrototypeFieldNames(decl->interface, decl->name, "ProtoDeclare",
+                                    build::InterfaceIdentifierSyntax::XmlNameToken, readerWarnings_);
     authoredNames_.checkScope(decl->body.imports, {}, readerWarnings_);
     build::rejectProtoExports(local.exports, readerWarnings_);
     decl->authorFields = std::move(local.authorFields);
@@ -554,6 +555,8 @@ private:
     // Extern interface <field>s carry no defaults, but reading them through the
     // shared path is harmless (no value attr / node child => no default).
     readInterfaceFields(el, scene, decl->interface);
+    build::checkPrototypeFieldNames(decl->interface, decl->name, "ExternProtoDeclare",
+                                    build::InterfaceIdentifierSyntax::XmlNameToken, readerWarnings_);
     scene.declareExternProto(decl);
     return decl;
   }

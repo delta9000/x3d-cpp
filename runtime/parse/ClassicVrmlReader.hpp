@@ -68,6 +68,7 @@ private:
   std::size_t depth_ = 0; // node nesting depth (DoS guard).
   bool capturingProtoFieldValue_ = false;
   bool vrml97Dialect_ = false;
+  build::InterfaceIdentifierSyntax interfaceIdentifierSyntax_ = build::InterfaceIdentifierSyntax::Classic3;
 
   // Reader-recovery diagnostics accumulated during the current readDocument()
   // call, moved into X3DDocument.readerWarnings on return.
@@ -198,6 +199,7 @@ private:
 
   // interface := ( accessType FieldType fieldName [defaultValue] )*
   std::vector<runtime::ProtoField> parseInterface(VrmlTokenizer &tok,
+                                                  const std::string &prototype,
                                                   bool allowDefaults,
                                                   runtime::Scene *scope = nullptr,
                                                   runtime::ProtoBody *body = nullptr);

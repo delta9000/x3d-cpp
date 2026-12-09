@@ -464,7 +464,7 @@ void JsonReader::readJsonInterfaceFields(const json::Value &iface,
     pf.type = fieldTypeFromName(strMember(f, "@type"));
     pf.access =
         accessTypeFromName(strMemberOr(f, "@accessType", "inputOutput"));
-    if (names && !names->accept(pf.name, pf.access, Encoding::JSON, readerWarnings_))
+    if (names && !names->accept(pf.name, pf.access, build::InterfaceIdentifierSyntax::XmlNameToken, readerWarnings_))
       return;
     if (pf.type == X3DFieldType::SFNode || pf.type == X3DFieldType::MFNode) {
       if (const json::Value *kids = f.member("-children");
@@ -519,6 +519,8 @@ JsonReader::readJsonProtoDeclare(const json::Value &obj,
   if (const json::Value *iface = obj.member("ProtoInterface");
       iface && iface->isObject())
     readJsonInterfaceFields(*iface, decl->interface, local, &decl->body);
+  build::checkPrototypeFieldNames(decl->interface, decl->name, "ProtoDeclare",
+                                  build::InterfaceIdentifierSyntax::XmlNameToken, readerWarnings_);
   if (const json::Value *bodyObj = obj.member("ProtoBody");
       bodyObj && bodyObj->isObject())
     readJsonProtoBody(*bodyObj, local, decl->body);
@@ -554,6 +556,8 @@ JsonReader::readJsonExternProtoDeclare(const json::Value &obj,
     }
   }
   readJsonInterfaceFields(obj, decl->interface, scene);
+  build::checkPrototypeFieldNames(decl->interface, decl->name, "ExternProtoDeclare",
+                                  build::InterfaceIdentifierSyntax::XmlNameToken, readerWarnings_);
   scene.declareExternProto(decl);
   return decl;
 }
