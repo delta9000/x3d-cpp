@@ -7,12 +7,23 @@
 
 #include "x3d/nodes/NavigationInfo.hpp"
 
-#include <string>
+#include <array>
+#include <optional>
+#include <string_view>
 
 namespace x3d::runtime {
 
 /// The navigation paradigm. `ANY` resolves to Examine.
 enum class NavigationMode { None, Examine, Fly, Walk, Lookat, Explore };
+
+inline constexpr std::array kNavigationModes{
+    NavigationMode::None, NavigationMode::Examine, NavigationMode::Fly,
+    NavigationMode::Walk, NavigationMode::Lookat, NavigationMode::Explore,
+};
+
+inline constexpr unsigned navigationModeBit(NavigationMode mode) {
+  return 1u << static_cast<unsigned>(mode);
+}
 
 /// Pointer modifier bits (PointerState::modifiers). EXPLORE reads them as
 /// §23.4.4 describes: Ctrl drag zooms, Alt drag pans, Shift click sets the
@@ -21,20 +32,44 @@ inline constexpr unsigned kModifierShift = 1u;
 inline constexpr unsigned kModifierCtrl = 2u;
 inline constexpr unsigned kModifierAlt = 4u;
 
-/// First recognized NavigationInfo.type wins (§23.4.4). `ANY`, an empty list
-/// and no bound NavigationInfo give Examine; unrecognized values are skipped.
+inline std::optional<NavigationMode> concreteNavigationMode(std::string_view type) {
+  if (type == "NONE") return NavigationMode::None;
+  if (type == "EXAMINE") return NavigationMode::Examine;
+  if (type == "FLY") return NavigationMode::Fly;
+  if (type == "WALK") return NavigationMode::Walk;
+  if (type == "LOOKAT") return NavigationMode::Lookat;
+  if (type == "EXPLORE") return NavigationMode::Explore;
+  return std::nullopt;
+}
+
+/// First recognized NavigationInfo.type wins (§23.4.4). The SDK's choice
+/// for ANY is EXAMINE.
 inline NavigationMode resolveNavigationMode(const x3d::nodes::NavigationInfo *nav) {
-  if (!nav) return NavigationMode::Examine;
-  for (const std::string &t : nav->getType()) {
-    if (t == "NONE") return NavigationMode::None;
-    if (t == "EXAMINE") return NavigationMode::Examine;
-    if (t == "FLY") return NavigationMode::Fly;
-    if (t == "WALK") return NavigationMode::Walk;
-    if (t == "LOOKAT") return NavigationMode::Lookat;
-    if (t == "EXPLORE") return NavigationMode::Explore;
-    if (t == "ANY") return NavigationMode::Examine;
+  if (nav) {
+    for (const auto &type : nav->getType()) {
+      if (type == "ANY") return NavigationMode::Examine;
+      if (const auto mode = concreteNavigationMode(type)) return *mode;
+    }
   }
   return NavigationMode::Examine;
+}
+
+/// Hosts use this mask for mode selection. An absent NavigationInfo or a
+/// list without a recognized type has the same choices as ANY (§23.4.4).
+inline unsigned offeredNavigationModes(const x3d::nodes::NavigationInfo *nav) {
+  constexpr unsigned all = [] {
+    unsigned mask = 0;
+    for (const auto mode : kNavigationModes) mask |= navigationModeBit(mode);
+    return mask;
+  }();
+  unsigned offered = 0;
+  if (nav) {
+    for (const auto &type : nav->getType()) {
+      if (type == "ANY") return all;
+      if (const auto mode = concreteNavigationMode(type)) offered |= navigationModeBit(*mode);
+    }
+  }
+  return offered ? offered : all;
 }
 
 } // namespace x3d::runtime

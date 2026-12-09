@@ -5,6 +5,7 @@
 #include "X3DScene.hpp"
 
 #include "FieldRead.hpp"
+#include "NavigationSystem.hpp"
 #include "RecursionLimits.hpp"
 #include "SceneExtractor.hpp"
 
@@ -671,8 +672,10 @@ const layering::LayerIndex & X3DExecutionContext::layerIndex() const {
 
 bool X3DExecutionContext::pointerReservedForNavigation() const {
   if (!(pointerState().modifiers & kModifierShift)) return false;
-  return resolveNavigationMode(dynamic_cast<const x3d::nodes::NavigationInfo *>(
-             boundNavigationInfo())) == NavigationMode::Explore;
+  const auto *info = dynamic_cast<const x3d::nodes::NavigationInfo *>(boundNavigationInfo());
+  const auto *navigation = findSystem<NavigationSystem>();
+  const auto mode = navigation ? navigation->effectiveMode(info) : resolveNavigationMode(info);
+  return mode == NavigationMode::Explore;
 }
 
 void X3DExecutionContext::FieldEvent::resolve() const {
