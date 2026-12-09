@@ -16166,10 +16166,12 @@
   source: 23.4.4/prose/31
   legacy: ["23.4.4@d34a84be91e6", "23.4.4@2c58953d707d"]
   surface: host
-  status: partial
+  status: verified
   summary: "The enabled headlight is view-relative and directional with unit intensity, white color, zero ambient and local -Z direction."
-  evidence: ["model:LitFace.headlight"]
-  remaining: "Verify disabling and rotated viewer placement in each claimed profile."
+  evidence:
+    - "model:LitFace.headlight"
+    - "native:CPU renderer headlight follows viewer rotation and honors NavigationInfo across profiles"
+    - "native:x3d_cpuraster_light_ambient_test"
 
 - id: navigation-prose-visibility-limit
   source: 23.4.4/prose/29
