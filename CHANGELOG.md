@@ -29,6 +29,10 @@ versioning is [SemVer](https://semver.org) with the 0.x caveats in
   models. The scene runner can decode PCM WAV and compare Sound ellipsoid
   attenuation, SpatialSound distance curves, voice priority and channel
   selection through an offline audio backend.
+- **DIS mode and transform spec models.** Check network role flags on
+  EspduTransform, ReceiverPdu, SignalPdu and TransmitterPdu, plus local
+  EspduTransform geometry after a translation update.
+
 - **Layered transparency pixel model.** `LayeredTransparency` checks
   `Appearance.alphaMode`, MASK coverage at `alphaCutoff`, and the alpha
   from Material, ColorRGBA and diffuse textures on overlapping faces. It

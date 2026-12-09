@@ -1506,3 +1506,16 @@ def test_spatial_sound_distance_curves_at_three_reference_distances() -> None:
     assert sound.spatial_attenuation("LINEAR", 6, 2, 10, 1) == pytest.approx(0.5)
     assert sound.spatial_attenuation("INVERSE", 6, 2, 10, 1) == pytest.approx(1 / 3)
     assert sound.spatial_attenuation("EXPONENTIAL", 6, 2, 10, 2) == pytest.approx(1 / 9)
+
+
+def test_dis_mode_transition_flips_only_the_old_and_new_roles() -> None:
+    from tests.spec_models.dis import EspduMode
+
+    model = instance(EspduMode)
+    model.mode = "standAlone"
+    prediction = model.predict([fw.Send(2, "set_networkMode", "SFString", "networkReader")])
+    events = {event.field: event for event in prediction.events[2]}
+    assert events["isStandAlone"].want.values == (False,)
+    assert events["isNetworkReader"].want.values == (True,)
+    assert events["isNetworkWriter"].presence == fw.MAY
+    assert prediction.stored[3]["isActive"][0].values == (False,)
