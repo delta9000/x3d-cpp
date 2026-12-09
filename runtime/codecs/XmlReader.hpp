@@ -46,8 +46,10 @@ public:
     doc.version = "3.0";
     doc.versionDeclared = false;
     checkHeaderOrder_ = false;
-    if (!root)
+    if (!root) {
+      doc.fileHeaderError = "An X3D XML file requires an X3D root element";
       return doc;
+    }
 
     // Accept either <X3D> root or a bare <Scene> root.
     const xml::Element *x3d = root.get();
@@ -57,6 +59,8 @@ public:
       if (const std::string *v = x3d->attr("version")) {
         doc.version = *v;
         doc.versionDeclared = true;
+      } else {
+        doc.fileHeaderError = "The X3D XML root requires a version attribute";
       }
       checkHeaderOrder_ = doc.version.starts_with("4.");
       bool seenHead = false;
@@ -76,8 +80,9 @@ public:
               "XML " + child->name + " belongs in head", false));
         }
       }
-    } else if (x3d->name == "Scene") {
-      readScene(*x3d, doc.scene);
+    } else {
+      doc.fileHeaderError = "An X3D XML file requires an X3D root element";
+      if (x3d->name == "Scene") readScene(*x3d, doc.scene);
     }
     authoredNames_.checkScope(doc.scene.imports, doc.scene.exports, readerWarnings_);
     doc.scene.resolveRoutes();

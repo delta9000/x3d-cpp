@@ -50,9 +50,11 @@ and DEF names.
 | `Range` (`range`) | warning | always | An out-of-range value (`collectRangeWarnings`) |
 | `Proto` (`proto`) | warning | always | Unresolved EXTERNPROTO, missing declaration, built-in name reused |
 | `Inline` (`inline`) | warning | always | An Inline that did not load |
-| `UnknownNode` (`node`), `UnknownField` (`field`), `Value` (`value`), `CyclicUse` (`use`), `Syntax` (`syntax`) | warning | always | Reader recovery ([parse readers](parse-readers.md)) |
+| `UnknownNode` (`node`), `UnknownField` (`field`), `Value` (`value`), `CyclicUse` (`use`) | warning | always | Reader recovery ([parse readers](parse-readers.md)) |
+| `Syntax` (`syntax`) | warning or error | always | Reader recovery and authored statement errors |
 | `Version` (`version`) | error | always | Content newer than the declared version (ADR-0077) |
-| `ProfileToken` (`profile`) | warning | always | An unknown `profile=` token coerced to Interchange |
+| `ProfileToken` (`profile`) | warning or error | always | An unknown profile token or a missing profile in a versioned X3D 4.x document |
+| `Syntax`, `Version`, `ProfileToken` | error | `fileHeader` | A missing or malformed file header, unsupported version, or missing profile in an X3D file |
 | `DuplicateMeta` (`dup-meta`) | warning | always | The same `<meta>` name and content twice |
 | `UnusedProto` (`unused-proto`) | warning | always | A ProtoDeclare or ExternProtoDeclare with no instance |
 | `IfsCoordIndex`, `IlsCoordIndex` (`ifs-coord-index`, `ils-coord-index`) | error | always | X3D 4.0+: indexed geometry with points but an empty `coordIndex` |
@@ -61,8 +63,12 @@ and DEF names.
 | `ProfileExceeded` (`profile`) | error | `profile` | A component above the declared profile and its `<component>` statements |
 | `DefName` (`def`) | warning | `defNames` | A DEF or IMPORT AS name that is not an XML Name |
 
-`ValidateOptions` turns the last four groups on (the default) or off. The
-cli-gate verdict uses none of them; the import verifier uses `routes` only.
+`ValidateOptions` enables the routes, HAnim, profile-level and DEF-name
+checks by default. The cli-gate verdict omits them, and the import verifier
+enables only `routes` among these four checks. The `x3d validate` command
+also enables `fileHeader`. Set this option when validating a complete file
+through the SDK. Regular scene validation accepts supported headerless
+fragments recovered by the parser.
 
 A DEF name is an XML Name: a letter, `_`, `:` or a non-ASCII byte, followed by
 those, digits, `.` or `-`. `Cube.001` is valid; `my cube`, `1abc`, `a#b` and `a,b`

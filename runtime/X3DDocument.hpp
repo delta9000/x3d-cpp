@@ -100,6 +100,10 @@ public:
   // see a non-canonical token also push a ReaderWarning{ProfileCoerced}.
   std::string profileRaw;
 
+  // Readers preserve a missing or malformed file header for strict validation.
+  // The default is clear for documents built by the authoring API.
+  std::string fileHeaderError;
+
   // Document sections.
   Head head;
   Scene scene;

@@ -557,9 +557,12 @@
 - id: file-header-version
   source: 6.2.1/prose/2
   surface: document
-  status: gap
-  summary: A conforming file starts with the header required by its encoding and declares the X3D version.
-  remaining: Verify mandatory header and version diagnostics in a strict file check. Lenient parser defaults are used by existing callers.
+  status: verified
+  summary: File validation requires the X3D XML or JSON root with a supported version, or a ClassicVRML header with a supported X3D version.
+  finding: CORE-FILE-HEADER-REQUIRED
+  evidence:
+    - "native:file validation requires a recognized X3D header and version"
+    - native:x3d_cli_test
 
 - id: file-grammar
   source: 6.2.1@e57f6312d35f
@@ -1448,8 +1451,10 @@
   surface: document
   status: partial
   summary: The header identifies UTF-8 as the character encoding.
-  evidence: ["native:malformed UTF-8 input is a Value reader warning"]
-  remaining: Verify header encoding declarations, which are distinct from checking the byte stream.
+  evidence:
+    - "native:malformed UTF-8 input is a Value reader warning"
+    - "native:file validation requires a recognized X3D header and version"
+  remaining: Verify XML encoding declarations and the JSON default, and resolve how the SDK should report UTF-16 declarations in configurations that read UTF-8 input.
 
 - id: core-human-readable-header
   source: 7.2.5.2@81522b5ca01d
@@ -1462,13 +1467,14 @@
 - id: core-declared-profile-required
   source: 7.2.5.3@3887a860eecc
   surface: document
-  status: partial
-  summary: Validation diagnoses a missing profile after a lenient read of a versioned X3D 4.0 XML, Classic or JSON document.
+  status: verified
+  summary: Validation requires a PROFILE for parsed X3D files. Scene-creation APIs can still inherit a profile for fragments.
   evidence:
     - "native:validate reports a missing X3D 4.0 profile after a lenient read"
     - "native:RuntimeSession: host capability admission checks profile and component declarations"
     - "native:validate diagnoses X3D header order without losing recoverable content"
-  remaining: Distinguish bare documents submitted for file validation from headerless fragments used for scene creation.
+    - "native:file validation requires a recognized X3D header and version"
+    - "native:browser services: scene creation uses the containing profile and falls back on URL mismatch"
 
 - id: core-reject-unsupported-profile
   source: 7.2.5.3@3a04f7a0c22a

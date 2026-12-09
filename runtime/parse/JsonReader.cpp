@@ -29,8 +29,10 @@ runtime::X3DDocument JsonReader::readDocument(const std::string &text) {
   // via the X3DDocument member default (that is the 4.1 authoring default).
   doc.version = "3.0";
   doc.versionDeclared = false;
-  if (!root || !root->isObject())
+  if (!root || !root->isObject()) {
+    doc.fileHeaderError = "An X3D JSON file requires an X3D root object";
     return doc;
+  }
 
   // Accept either an "X3D" wrapper or a bare "Scene" object as the root.
   const json::Value *x3d = root->member("X3D");
@@ -41,11 +43,14 @@ runtime::X3DDocument JsonReader::readDocument(const std::string &text) {
     if (const json::Value *v = x3d->member("@version"); v && v->isString()) {
       doc.version = v->str();
       doc.versionDeclared = true;
+    } else {
+      doc.fileHeaderError = "The X3D JSON root requires a string @version member";
     }
     if (const json::Value *h = x3d->member("head"); h && h->isObject())
       readHead(*h, doc.head);
     sceneObj = x3d->member("Scene");
   } else {
+    doc.fileHeaderError = "An X3D JSON file requires an X3D root object";
     sceneObj = root->member("Scene");
   }
 

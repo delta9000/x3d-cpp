@@ -995,6 +995,69 @@ TEST_CASE("an imported node cannot be exported through a second Inline") {
   CHECK(diags.front().message == "EXPORT cannot re-export imported name 'Incoming'");
 }
 
+TEST_CASE("file validation requires a recognized X3D header and version") {
+  using Encoding = sdk::Encoding;
+  const sdk::ValidateOptions file{.fileHeader = true};
+  const struct {
+    Encoding encoding;
+    const char *text;
+    Category category;
+    const char *diagnostic;
+  } invalid[] = {
+      {Encoding::XML, "<Scene><WorldInfo DEF='W'/></Scene>",
+       Category::Syntax, "An X3D XML file requires an X3D root element"},
+      {Encoding::XML, "<X3D profile='Core'><Scene><WorldInfo DEF='W'/></Scene></X3D>",
+       Category::Syntax, "The X3D XML root requires a version attribute"},
+      {Encoding::XML, "<X3D profile='Core' version='4.00'><Scene><WorldInfo DEF='W'/></Scene></X3D>",
+       Category::Version, "Unsupported X3D header version '4.00'"},
+      {Encoding::ClassicVRML, "PROFILE Core\nDEF W WorldInfo {}\n",
+       Category::Syntax, "A ClassicVRML file must start with an X3D header"},
+      {Encoding::ClassicVRML, "#unrelated V4.0 utf8\nPROFILE Core\nDEF W WorldInfo {}\n",
+       Category::Syntax, "A ClassicVRML file must start with an X3D header"},
+      {Encoding::ClassicVRML, "#X3D V2.0 utf8\nPROFILE Core\nDEF W WorldInfo {}\n",
+       Category::Syntax, "A ClassicVRML header requires an X3D version starting with V"},
+      {Encoding::ClassicVRML, "#X3D V4.0\nPROFILE Core\nDEF W WorldInfo {}\n",
+       Category::Syntax, "A ClassicVRML header must declare utf8 for this reader"},
+      {Encoding::ClassicVRML, "#X3D V4.0 latin1\nPROFILE Core\nDEF W WorldInfo {}\n",
+       Category::Syntax, "A ClassicVRML header must declare utf8 for this reader"},
+      {Encoding::ClassicVRML, "#X3D  V4.0 utf8\nPROFILE Core\nDEF W WorldInfo {}\n",
+       Category::Syntax, "A ClassicVRML header requires single spaces between its tokens"},
+      {Encoding::JSON, R"({"Scene":{"-children":[{"WorldInfo":{"@DEF":"W"}}]}})",
+       Category::Syntax, "An X3D JSON file requires an X3D root object"},
+      {Encoding::JSON, R"({"X3D":{"@profile":"Core","Scene":{"-children":[{"WorldInfo":{"@DEF":"W"}}]}}})",
+       Category::Syntax, "The X3D JSON root requires a string @version member"},
+      {Encoding::JSON, R"({"X3D":{"@profile":"Core","@version":4,"Scene":{"-children":[{"WorldInfo":{"@DEF":"W"}}]}}})",
+       Category::Syntax, "The X3D JSON root requires a string @version member"},
+      {Encoding::JSON, R"({"X3D":{"@profile":"Core","@version":"4.9","Scene":{"-children":[{"WorldInfo":{"@DEF":"W"}}]}}})",
+       Category::Version, "Unsupported X3D header version '4.9'"},
+  };
+  for (const auto &entry : invalid) {
+    CAPTURE(entry.text);
+    const auto doc = sdk::parseDocument(entry.text, entry.encoding);
+    CHECK(doc.scene.resolve("W"));
+    CHECK(sdk::validate(doc).valid());
+    const auto report = sdk::validate(doc, file);
+    REQUIRE(report.diagnostics.size() == 1);
+    CHECK(report.diagnostics.front().category == entry.category);
+    CHECK(report.diagnostics.front().severity == Severity::Error);
+    CHECK(report.diagnostics.front().message == entry.diagnostic);
+  }
+  for (const auto &doc : {
+           parse("<X3D version='4.0' profile='Core'><Scene><WorldInfo/></Scene></X3D>"),
+           sdk::parseDocument("#X3D V4.0 utf8 # comment\nPROFILE Core\nWorldInfo {}\n", Encoding::ClassicVRML),
+           sdk::parseDocument(R"({"X3D":{"@profile":"Core","@version":"4.0","Scene":{}}})", Encoding::JSON),
+           sdk::parseDocument("#VRML V2.0 utf8\nWorldInfo {}\n", Encoding::VRML97),
+       }) {
+    CHECK(sdk::validate(doc, file).valid());
+  }
+  const auto missingProfile = parse("<X3D version='3.3'><Scene/></X3D>");
+  CHECK(sdk::validate(missingProfile).valid());
+  const auto report = sdk::validate(missingProfile, file);
+  REQUIRE(report.diagnostics.size() == 1);
+  CHECK(report.diagnostics.front().category == Category::ProfileToken);
+  CHECK(report.diagnostics.front().severity == Severity::Error);
+}
+
 TEST_CASE("validate diagnoses X3D header order without losing recoverable content") {
   const auto xml = parse(R"(<X3D version="4.0" profile="Core"><head>
     <meta name="title" content="reordered"/><component name="Core" level="1"/>

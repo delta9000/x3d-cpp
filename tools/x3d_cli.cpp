@@ -453,7 +453,7 @@ int cmdValidate(const std::vector<std::string> &args) {
     static const char *kUsage =
         "usage: x3d validate <input> [--json]\n"
         "\n"
-        "  Validate an X3D scene and report diagnostics.\n"
+        "  Validate an X3D file, including its header, and report diagnostics.\n"
         "\n"
         "  Diagnostic categories:\n"
         "    value     a malformed value the reader coerced (bad number, wrong\n"
@@ -533,9 +533,10 @@ int cmdValidate(const std::vector<std::string> &args) {
         return 2;
     }
 
-    const sdk::ValidationReport report = sdk::validate(doc);
+    sdk::ValidateOptions options;
+    options.fileHeader = true;
+    const sdk::ValidationReport report = sdk::validate(doc, options);
     const auto &diags = report.diagnostics;
-    const std::string declaredProfile = x3d::runtime::toString(doc.profile);
     const std::string profileFitName =
         report.profileFit ? x3d::runtime::toString(*report.profileFit) : "unknown (exceeds Full)";
     const std::string versionFitName = report.versionFit.str();
@@ -550,7 +551,10 @@ int cmdValidate(const std::vector<std::string> &args) {
     } else {
         // Human-readable. Scene-derived text goes through printable().
         std::cout << "file:          " << printable(inPath) << "\n";
-        std::cout << "declared:      " << declaredProfile << " " << printable(doc.version) << "\n";
+        if (doc.versionDeclared && !doc.profileRaw.empty())
+            std::cout << "declared:      " << printable(doc.profileRaw) << " " << printable(doc.version) << "\n";
+        else
+            std::cout << "parsed as:     " << doc.profileName() << " " << printable(doc.version) << "\n";
         std::cout << "profile fit:   " << profileFitName << "\n";
         std::cout << "version fit:   " << versionFitName << "\n";
         std::cout << "valid:         " << (valid ? "yes" : "no") << "\n";
