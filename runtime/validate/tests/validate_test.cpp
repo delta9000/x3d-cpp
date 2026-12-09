@@ -1378,6 +1378,73 @@ TEST_CASE("Full profile validates matrix and time array limits at authored field
   }
 }
 
+TEST_CASE("Full profile validates color, vector and rotation array file limits") {
+  const struct {
+    const char *type;
+    const char *tuple;
+    int limit;
+  } cases[] = {
+      {"MFColor", "0.25 0.5 1 ", 15000},
+      {"MFColorRGBA", "0.25 0.5 1 0.75 ", 15000},
+      {"MFVec2d", "1 2 ", 15000},
+      {"MFVec2f", "1 2 ", 15000},
+      {"MFVec3d", "1 2 3 ", 15000},
+      {"MFVec3f", "1 2 3 ", 15000},
+      {"MFVec4d", "1 2 3 4 ", 15000},
+      {"MFVec4f", "1 2 3 4 ", 15000},
+      {"MFRotation", "0 1 0 1 ", 1000},
+  };
+  for (const auto &example : cases) {
+    CAPTURE(std::string_view(example.type));
+    std::string values;
+    for (int i = 0; i < example.limit; ++i) values += example.tuple;
+    const auto document = [&](const std::string &payload) {
+      const auto xml = std::string("<X3D version='4.0' profile='Full'><Scene><Script>") +
+          "<field name='sample' accessType='inputOutput' type='" + example.type +
+          "' value='" + payload + "'/></Script></Scene></X3D>";
+      return parse(xml.c_str());
+    };
+    CHECK(only(document(values), Category::Range).empty());
+    const auto overflow = document(values + example.tuple);
+    const auto check = [&](const auto &encoded) {
+      const auto issues = only(encoded, Category::Range);
+      REQUIRE(issues.size() == 1);
+      CHECK(issues.front().message == std::string("Script.sample allows at most ") +
+            (example.limit == 1000 ? "1,000" : "15,000") + " values in Full");
+      sdk::ValidateOptions options;
+      options.profile = false;
+      CHECK(sdk::validate(encoded, options).valid());
+    };
+    check(overflow);
+    check(sdk::parseDocument(sdk::VrmlWriter().writeDocument(overflow), sdk::Encoding::ClassicVRML));
+    check(sdk::parseDocument(sdk::JsonWriter().writeDocument(overflow), sdk::Encoding::JSON));
+  }
+}
+
+TEST_CASE("Full profile validates background colors and node-specific NURBS capacities") {
+  const auto document = [](const std::string &content) {
+    return parse(("<X3D version='4.0' profile='Full'><Scene>" + content + "</Scene></X3D>").c_str());
+  };
+  std::string colors;
+  for (int i = 0; i < 15001; ++i) colors += "1 0 0 ";
+  for (const std::string type : {"Background", "TextureBackground"}) {
+    CAPTURE(type);
+    const auto colorIssues = only(document("<" + type + " skyColor='" + colors + "'/>"), Category::Range);
+    REQUIRE(colorIssues.size() == 1);
+    CHECK(colorIssues.front().message == type + ".skyColor allows at most 15,000 values in Full");
+  }
+
+  std::string points;
+  for (int i = 0; i < 1500; ++i) points += "0 0 ";
+  const auto curve = [&](const std::string &payload) {
+    return document("<NurbsCurve2D controlPoint='" + payload + "'/>");
+  };
+  CHECK(only(curve(points), Category::Range).empty());
+  const auto issues = only(curve(points + "1 1"), Category::Range);
+  REQUIRE(issues.size() == 1);
+  CHECK(issues.front().message == "NurbsCurve2D.controlPoint allows at most 1,500 values in Full");
+}
+
 TEST_CASE("Full profile validates vertex matrix arrays supplied directly and through IS") {
   const auto mesh = [](const std::string &attribute) {
     return "<Shape><TriangleSet>" + attribute + "</TriangleSet></Shape>";

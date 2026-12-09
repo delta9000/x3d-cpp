@@ -6875,6 +6875,19 @@
     are sent to the receiver. Java's stream service submits text through
     the same path.
 
+- id: PROFILE-FULL-TUPLE-FILE-LIMITS
+  nodes: [Script, Background, TextureBackground, NurbsCurve2D, ContourPolyline2D, NurbsTextureCoordinate]
+  clause: "F.5 and F.6, Tables F.3 and F.4"
+  severity: minor
+  status: fixed
+  summary: Strict Full-profile validation checks authored color, rotation, and vector arrays and uses the applicable node-specific capacities.
+  note: >-
+    Script and shader interface arrays use the general value count. The
+    three NURBS fields that directly hold two-dimensional control points
+    use the node-specific 1,500-point limit. Coordinate and normal
+    interpolators retain their per-key check so multiple authored rows
+    can exceed the general element count in total.
+
 - id: PROFILE-FULL-MATRIX-TIME-FILE-LIMITS
   nodes: [Script, Matrix3VertexAttribute, Matrix4VertexAttribute, ComposedShader, PackagedShader, ShaderProgram]
   clause: "F.5 and F.6, Table F.4"

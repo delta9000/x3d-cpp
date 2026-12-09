@@ -14150,9 +14150,12 @@
 - id: full-prose-nurbs-capacities
   source: F.5/table-F.3/44
   surface: host
-  status: gap
+  status: partial
   summary: "ContourPolyline2D, NurbsCurve, NurbsCurve2D, NurbsPatchSurface, NurbsSweptSurface, NurbsSwungSurface, NurbsTextureCoordinate, NurbsTrimmedSurface list a 1,500-control-point file limit and order 30 browser support. The trimmed surface row also calls for ten contours."
-  remaining: "Verify the boundaries per node and resolve how order 30 applies to a contour polyline."
+  evidence: ["native:Full profile validates background colors and node-specific NURBS capacities"]
+  remaining: Complete the other control-point and trimmed-surface contour limits and verify order 30 for the applicable NURBS nodes. Resolve how order 30 applies to a contour polyline.
+  sdk:
+    disposition: sdk
 
 - id: full-prose-coordinate
   source: F.5/table-F.3/45
@@ -14899,22 +14902,27 @@
 - id: full-prose-mfcolor
   source: F.6/table-F.4/33
   surface: host
-  status: partial
+  status: verified
   summary: "MFColor has the same file limit and browser capacity: 15,000 values."
   evidence:
     - "native:x3d_cpuraster_interchange_test"
-  remaining: Verify strict validation reports the first authored value above the general array limit and applies node-specific overrides.
+    - "native:Full profile validates color, vector and rotation array file limits"
+    - "native:Full profile validates background colors and node-specific NURBS capacities"
+    - "native:validate checks both Color field limits by tuple count"
+  finding: PROFILE-FULL-TUPLE-FILE-LIMITS
   sdk:
     disposition: sdk
 
 - id: full-prose-mfcolorrgba
   source: F.6/table-F.4/34
   surface: host
-  status: partial
+  status: verified
   summary: "MFColorRGBA has the same file limit and browser capacity: 15,000 values."
   evidence:
     - "native:x3d_cpuraster_interchange_test"
-  remaining: Verify strict validation reports the first authored value above the general array limit and applies node-specific overrides.
+    - "native:Full profile validates color, vector and rotation array file limits"
+    - "native:validate checks both Color field limits by tuple count"
+  finding: PROFILE-FULL-TUPLE-FILE-LIMITS
   sdk:
     disposition: sdk
 
@@ -15015,11 +15023,12 @@
 - id: full-prose-mfrotation
   source: F.6/table-F.4/44
   surface: host
-  status: partial
+  status: verified
   summary: "MFRotation has the same file limit and browser capacity: 1,000 values."
   evidence:
     - "native:x3d_cpuraster_interchange_test"
-  remaining: Verify strict validation reports the first authored value above the general array limit and applies node-specific overrides.
+    - "native:Full profile validates color, vector and rotation array file limits"
+  finding: PROFILE-FULL-TUPLE-FILE-LIMITS
   sdk:
     disposition: sdk
 
@@ -15050,66 +15059,80 @@
 - id: full-prose-mfvec2d
   source: F.6/table-F.4/47
   surface: host
-  status: partial
+  status: verified
   summary: "MFVec2d has the same file limit and browser capacity: 15,000 values."
   evidence:
     - "native:x3d_cpuraster_interchange_test"
-  remaining: Verify strict validation reports the first authored value above the general array limit and applies node-specific overrides.
+    - "native:Full profile validates color, vector and rotation array file limits"
+    - "native:Full profile validates background colors and node-specific NURBS capacities"
+  finding: PROFILE-FULL-TUPLE-FILE-LIMITS
   sdk:
     disposition: sdk
 
 - id: full-prose-mfvec2f
   source: F.6/table-F.4/48
   surface: host
-  status: partial
+  status: verified
   summary: "MFVec2f has the same file limit and browser capacity: 15,000 values."
   evidence:
     - "native:x3d_cpuraster_interchange_test"
-  remaining: Verify strict validation reports the first authored value above the general array limit and applies node-specific overrides.
+    - "native:Full profile validates color, vector and rotation array file limits"
+    - "native:Full profile validates background colors and node-specific NURBS capacities"
+    - "native:validate checks interpolator row widths and profile-specific normal totals"
+    - "native:validate checks profile-specific geometric property array limits"
+  finding: PROFILE-FULL-TUPLE-FILE-LIMITS
   sdk:
     disposition: sdk
 
 - id: full-prose-mfvec3d
   source: F.6/table-F.4/49
   surface: host
-  status: partial
+  status: verified
   summary: "MFVec3d has the same file limit and browser capacity: 15,000 values."
   evidence:
     - "native:x3d_cpuraster_interchange_test"
-  remaining: Verify strict validation reports the first authored value above the general array limit and applies node-specific overrides.
+    - "native:Full profile validates color, vector and rotation array file limits"
+    - "native:validate checks profile-specific geometric property array limits"
+  finding: PROFILE-FULL-TUPLE-FILE-LIMITS
   sdk:
     disposition: sdk
 
 - id: full-prose-mfvec3f
   source: F.6/table-F.4/50
   surface: host
-  status: partial
+  status: verified
   summary: "MFVec3f has the same file limit and browser capacity: 15,000 values."
   evidence:
     - "native:x3d_cpuraster_interchange_test"
-  remaining: Verify strict validation reports the first authored value above the general array limit and applies node-specific overrides.
+    - "native:Full profile validates color, vector and rotation array file limits"
+    - "native:validate checks interpolator row widths and profile-specific normal totals"
+    - "native:validate checks profile-specific geometric property array limits"
+  finding: PROFILE-FULL-TUPLE-FILE-LIMITS
   sdk:
     disposition: sdk
 
 - id: full-prose-mfvec4d
   source: F.6/table-F.4/51
   surface: host
-  status: partial
+  status: verified
   summary: "MFVec4d has the same file limit and browser capacity: 15,000 values."
   evidence:
     - "native:x3d_cpuraster_interchange_test"
-  remaining: Verify strict validation reports the first authored value above the general array limit and applies node-specific overrides.
+    - "native:Full profile validates color, vector and rotation array file limits"
+  finding: PROFILE-FULL-TUPLE-FILE-LIMITS
   sdk:
     disposition: sdk
 
 - id: full-prose-mfvec4f
   source: F.6/table-F.4/52
   surface: host
-  status: partial
+  status: verified
   summary: "MFVec4f has the same file limit and browser capacity: 15,000 values."
   evidence:
     - "native:x3d_cpuraster_interchange_test"
-  remaining: Verify strict validation reports the first authored value above the general array limit and applies node-specific overrides.
+    - "native:Full profile validates color, vector and rotation array file limits"
+    - "native:validate checks profile-specific geometric property array limits"
+  finding: PROFILE-FULL-TUPLE-FILE-LIMITS
   sdk:
     disposition: sdk
 
