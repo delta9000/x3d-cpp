@@ -808,7 +808,7 @@ private:
     const ViewpointOffset desired =
         sceneMotionCorrection_ && current.local.m == sceneMotionCorrection_->applied.local.m
             ? sceneMotionCorrection_->desired : current;
-    const SFVec3f target = (authored * desired.local).transformPoint(SFVec3f{0, 0, 0});
+    const SFVec3f target = desired.worldEye(authored).transformPoint(SFVec3f{0, 0, 0});
     const Frame f = frameOf(ctx, vp);
     const Avatar avatar = avatarOf(nav, f.scale, geoAvatarFactor_);
     const SFVec3f stop = stopAtCollision(ctx, f, avatar, previousEye_.position, target, walk);
@@ -819,6 +819,7 @@ private:
       const auto inverse = authored.tryInverse();
       if (!inverse) return;
       const auto localEye = inverse->transformPoint(stop);
+      applied.continuousBind.reset();
       applied.local.m[12] = localEye.x;
       applied.local.m[13] = localEye.y;
       applied.local.m[14] = localEye.z;

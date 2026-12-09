@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<X3D profile="Full" version="4.0">
+  <Scene>
+    <NavigationInfo DEF="Nav" type='"NONE"'/>
+    <Viewpoint DEF="Start" position="-2.5 -1 4" orientation="0 1 0 0.5"/>
+    <Transform DEF="Parent" translation="0.5 -2 -1">
+      <Viewpoint DEF="Target" jump="false" position="4 2.5 0" orientation="0 1 0 0.5"/>
+    </Transform>
+    <ProximitySensor DEF="Probe" size="100 100 100"/>
+  </Scene>
+</X3D>
