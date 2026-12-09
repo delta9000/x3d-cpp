@@ -10,14 +10,17 @@
 #include "dsp/BuiltinDspBackend.hpp"
 
 #include "X3DExecutionContext.hpp"
+#include "X3DScene.hpp"
 
 #include "x3d/nodes/AudioDestination.hpp"
 #include "x3d/nodes/BufferAudioSource.hpp"
 #include "x3d/nodes/Gain.hpp"
+#include "x3d/nodes/Group.hpp"
 #include "x3d/nodes/MicrophoneSource.hpp"
 #include "x3d/nodes/OscillatorSource.hpp"
 #include "x3d/nodes/StreamAudioDestination.hpp"
 #include "x3d/nodes/StreamAudioSource.hpp"
+#include "x3d/nodes/Switch.hpp"
 
 #include <cmath>
 #include <memory>
@@ -169,6 +172,15 @@ TEST_CASE("MicrophoneSource opens its device and keeps stereo input") {
   std::vector<float> mono;
   s.sound->render(kFrames, kRate, mono);
   CHECK(mono[0] == doctest::Approx(0.0f));
+
+  // A host that rejects the requested capture device supplies no callback.
+  s.sound->setAudioInputOpener([&](const AudioStreamRequest &request) -> AudioInputCallback {
+    CHECK(request.kind == AudioStreamRequest::Kind::Microphone);
+    CHECK(request.mediaDeviceID == "headset");
+    return {};
+  });
+  s.sound->renderStereo(kFrames, kRate, lr);
+  CHECK(lr == std::vector<float>(2 * kFrames, 0.0f));
 }
 
 TEST_CASE("StreamAudioDestination renders to the host sink") {
@@ -230,6 +242,113 @@ TEST_CASE("StreamAudioDestination renders to the host sink") {
 
   s.sound->detach(dest.get(), s.ctx);
   CHECK(s.sound->streamDestinationCount() == 0);
+}
+
+TEST_CASE("Live audio adapter follows stream width and scene attachment") {
+  auto source = std::make_shared<StreamAudioSource>();
+  source->setStreamIdentifier(MFString{"remote-a", "remote-b"});
+  auto destination = std::make_shared<StreamAudioDestination>();
+  destination->setStreamIdentifier(MFString{"local-track"});
+  destination->setMediaDeviceID("first-sink");
+  destination->setChildren(MFNode{source});
+  auto group = std::make_shared<Group>();
+  group->setChildren(MFNode{destination});
+  auto widthObserver = std::make_shared<Switch>();
+  Scene scene;
+  scene.rootNodes = {group, widthObserver};
+
+  LiveScene s;
+  s.ctx.buildSceneGraph(scene);
+  s.ctx.addSystem(s.sound);
+  s.ctx.addRoute({source.get(), "channelCount"}, {widthObserver.get(), "whichChoice"});
+  CHECK(s.ctx.writeField(source.get(), "channelCount", SFInt32{5}) == FieldWriteResult::NotWritable);
+  std::vector<MFString> opened;
+  std::weak_ptr<int> latestInput;
+  s.sound->setAudioInputOpener([&](const AudioStreamRequest &request) -> AudioInputCallback {
+    CHECK(request.kind == AudioStreamRequest::Kind::Stream);
+    CHECK(request.node == source.get());
+    opened.push_back(request.streamIdentifier);
+    if (request.streamIdentifier == MFString{"unavailable"}) return {};
+    const auto input = std::make_shared<int>(request.streamIdentifier == MFString{"remote-mono"} ? 1 : 2);
+    latestInput = input;
+    return [input](int frames, float, std::vector<float> &out) {
+      for (int frame = 0; frame < frames; ++frame) {
+        out.push_back(0.5f);
+        if (*input == 2) out.push_back(-0.25f);
+      }
+      return *input;
+    };
+  });
+  MFString identifier;
+  std::string device;
+  std::vector<float> samples;
+  int blocks = 0;
+  s.sound->setAudioOutputSink([&](const AudioStreamOutput &block) {
+    CHECK(block.node == destination.get());
+    CHECK(block.channels == 2);
+    identifier = *block.streamIdentifier;
+    device = *block.mediaDeviceID;
+    samples = *block.samples;
+    ++blocks;
+  });
+  s.clock->attach(source.get(), s.ctx);
+  s.sound->attach(destination.get(), s.ctx);
+  s.step(0.0);
+  s.sound->renderStreams(1, kRate);
+  s.step(0.1);
+  CHECK(opened == std::vector<MFString>{{"remote-a", "remote-b"}});
+  CHECK(identifier == MFString{"local-track"});
+  CHECK(device == "first-sink");
+  CHECK(samples == std::vector<float>{0.5f, -0.25f});
+  CHECK(source->getChannelCount() == 2);
+  CHECK(widthObserver->getWhichChoice() == 2);
+  CHECK(destination->getChannelCount() == 2);
+
+  const auto firstInput = latestInput;
+  REQUIRE(s.ctx.writeField(source.get(), "streamIdentifier", MFString{"remote-mono"}) == FieldWriteResult::Ok);
+  REQUIRE(s.ctx.writeField(destination.get(), "streamIdentifier", MFString{"alternate-track"}) == FieldWriteResult::Ok);
+  REQUIRE(s.ctx.writeField(destination.get(), "mediaDeviceID", SFString{"second-sink"}) == FieldWriteResult::Ok);
+  s.step(0.2);
+  CHECK(firstInput.expired());
+  s.sound->renderStreams(1, kRate);
+  s.step(0.3);
+  CHECK(identifier == MFString{"alternate-track"});
+  CHECK(device == "second-sink");
+  CHECK(samples == std::vector<float>{0.5f, 0.5f});
+  CHECK(source->getChannelCount() == 1);
+  CHECK(widthObserver->getWhichChoice() == 1);
+  CHECK(destination->getChannelCount() == 1);
+
+  REQUIRE(s.ctx.writeField(source.get(), "streamIdentifier", MFString{"unavailable"}) == FieldWriteResult::Ok);
+  s.step(0.4);
+  CHECK(latestInput.expired());
+  s.sound->renderStreams(1, kRate);
+  s.step(0.5);
+  CHECK(samples == std::vector<float>{0.0f, 0.0f});
+  CHECK(source->getChannelCount() == 0);
+  CHECK(widthObserver->getWhichChoice() == 0);
+
+  REQUIRE(s.ctx.writeField(source.get(), "streamIdentifier", MFString{"remote-a"}) == FieldWriteResult::Ok);
+  s.step(0.6);
+  REQUIRE_FALSE(latestInput.expired());
+  const auto attachedInput = latestInput;
+  const int priorBlocks = blocks;
+  REQUIRE(s.ctx.writeField(group.get(), "children", MFNode{}) == FieldWriteResult::Ok);
+  s.step(0.7);
+  CHECK(attachedInput.expired());
+  CHECK(s.sound->streamDestinationCount() == 0);
+  s.sound->renderStreams(1, kRate);
+  CHECK(blocks == priorBlocks);
+
+  REQUIRE(s.ctx.writeField(group.get(), "children", MFNode{destination}) == FieldWriteResult::Ok);
+  s.step(0.8);
+  CHECK(s.sound->streamDestinationCount() == 1);
+  CHECK_FALSE(latestInput.expired());
+  s.sound->renderStreams(1, kRate);
+  s.step(0.9);
+  CHECK(blocks == priorBlocks + 1);
+  CHECK(samples == std::vector<float>{0.5f, -0.25f});
+  CHECK(source->getChannelCount() == 2);
 }
 
 TEST_CASE("AudioDestination reports enabled, isActive and its device") {
