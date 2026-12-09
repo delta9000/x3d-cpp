@@ -436,6 +436,30 @@ TEST_CASE("validate checks both Color field limits by tuple count") {
   }
 }
 
+TEST_CASE("validate applies PointSet capacity independently of the Coordinate array limit") {
+  std::string points;
+  for (int i = 0; i < 5000; ++i) points += "0 0 0 ";
+  for (const std::string_view profile : {"Interchange", "Interactive", "MPEG4Interactive",
+                                         "Immersive", "Full", "MedicalInterchange", "CADInterchange"}) {
+    CAPTURE(profile);
+    const auto doc = [&](const std::string &values) {
+      const auto xml = "<X3D version='4.0' profile='" + std::string(profile) +
+          "'><Scene><Shape><PointSet><Coordinate point='" + values +
+          "'/></PointSet></Shape></Scene></X3D>";
+      return parse(xml.c_str());
+    };
+    CHECK(sdk::validate(doc(points)).valid());
+    const auto issues = only(doc(points + "0 0 0"), Category::Range);
+    if (profile == "CADInterchange") {
+      CHECK(issues.empty());
+    } else {
+      REQUIRE(issues.size() == 1);
+      CHECK(issues.front().message == "PointSet.coord allows at most 5,000 points in " +
+            std::string(profile));
+    }
+  }
+}
+
 TEST_CASE("validate checks authored NormalInterpolator vectors have unit length") {
   const auto doc = parse(R"(<X3D version="4.0" profile="Full"><Scene>)"
                          R"(<NormalInterpolator key="0 1" keyValue="0.57735 0.57735 0.57735 0 1 0"/>)"

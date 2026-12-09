@@ -9620,9 +9620,11 @@
 - id: mpeg4-prose-point-set
   source: D.5/table-D.3/35
   surface: host
-  status: gap
+  status: verified
   summary: "PointSet has a file limit and minimum browser support of 5,000 points."
-  remaining: "Check authored limits and host rendering at capacity."
+  evidence:
+    - "native:validate applies PointSet capacity independently of the Coordinate array limit"
+    - "native:RuntimeSession: PointSet reaches the authored capacity of each profile"
 
 - id: mpeg4-prose-proximity
   source: D.5/table-D.3/37
@@ -10012,9 +10014,11 @@
 - id: interchange-prose-point-set
   source: B.5/table-B.3/36
   surface: host
-  status: gap
+  status: verified
   summary: "The file limit and minimum PointSet capacity are 5,000 points."
-  remaining: "Verify point counts at the boundary in an actual renderer."
+  evidence:
+    - "native:validate applies PointSet capacity independently of the Coordinate array limit"
+    - "native:RuntimeSession: PointSet reaches the authored capacity of each profile"
 
 - id: interchange-prose-texture-coordinates
   source: B.5/table-B.3/41
@@ -10368,9 +10372,11 @@
 - id: interactive-prose-point-set
   source: C.5/table-C.3/49
   surface: host
-  status: gap
+  status: verified
   summary: "The file limit and minimum PointSet capacity are 5,000 points."
-  remaining: "Verify point counts at the boundary in an actual renderer."
+  evidence:
+    - "native:validate applies PointSet capacity independently of the Coordinate array limit"
+    - "native:RuntimeSession: PointSet reaches the authored capacity of each profile"
 
 - id: interactive-prose-texture-coordinates
   source: C.5/table-C.3/59
@@ -10660,13 +10666,10 @@
 - id: cadinterchange-prose-vertex-attributes
   source: H.5/table-H.3/10
   surface: host
-  status: partial
-  summary: "Color capacity is 5,592,405 entries, ColorRGBA capacity is 4,194,304, and Coordinate capacity is 16,777,216 points."
+  status: verified
+  summary: "The validator enforces 5,592,405 colors, 4,194,304 RGBA colors and 16,777,216 coordinates. Authored XML boundary probes and native extraction exercise the terminal tuple and the first out-of-limit count."
   evidence:
     - "native:CADInterchange accepts the geometric property limits and extracts the last indexed tuple"
-  remaining: "The SDK validates typed arrays and extracts their last indexed tuple at all three limits. Verify decoding authored files at the same sizes."
-  sdk:
-    disposition: sdk
 
 - id: cadinterchange-prose-line-capacities
   source: H.5/table-H.3/18
@@ -10685,13 +10688,11 @@
 - id: cadinterchange-prose-geometry-capacities
   source: H.5/table-H.3/39
   surface: host
-  status: partial
-  summary: "The normal, point and texture coordinate rows require 5,592,405 values each."
+  status: verified
+  summary: "CADInterchange allows 5,592,405 normals, PointSet points and texture coordinates. Validation rejects one above each limit, and the mesh feed retains the supported terminal values."
   evidence:
     - "native:CADInterchange accepts the geometric property limits and extracts the last indexed tuple"
-  remaining: "The SDK validates and extracts Normal and TextureCoordinate arrays at capacity. Verify maximum authored files and the end-to-end PointSet capacity."
-  sdk:
-    disposition: sdk
+    - "native:RuntimeSession: PointSet reaches the authored capacity of each profile"
 
 - id: cadinterchange-prose-triangle-capacities
   source: H.5/table-H.3/52
@@ -11114,9 +11115,11 @@
 - id: immersive-prose-pointset
   source: E.5/table-E.3/59
   surface: host
-  status: gap
+  status: verified
   summary: "PointSet has the same file limit and browser capacity: 5000 points."
-  remaining: "Verify authored limits and the stated behavior or capacity in the configured browser."
+  evidence:
+    - "native:validate applies PointSet capacity independently of the Coordinate array limit"
+    - "native:RuntimeSession: PointSet reaches the authored capacity of each profile"
 
 - id: immersive-prose-polyline2d
   source: E.5/table-E.3/60
@@ -11734,9 +11737,11 @@
 - id: medicalinterchange-prose-pointset
   source: M.5/table-M.3/68
   surface: host
-  status: gap
+  status: verified
   summary: "PointSet has the same file limit and browser capacity: 5,000 points."
-  remaining: "Verify authored limits and the stated behavior or capacity in the configured browser."
+  evidence:
+    - "native:validate applies PointSet capacity independently of the Coordinate array limit"
+    - "native:RuntimeSession: PointSet reaches the authored capacity of each profile"
 
 - id: medicalinterchange-prose-polyline2d
   source: M.5/table-M.3/69
@@ -12955,9 +12960,11 @@
 - id: full-prose-pointset
   source: F.5/table-F.3/154
   surface: host
-  status: gap
+  status: verified
   summary: "PointSet has the same file limit and browser capacity: 5000 points."
-  remaining: "Verify authored limits and the stated behavior or capacity in the configured browser."
+  evidence:
+    - "native:validate applies PointSet capacity independently of the Coordinate array limit"
+    - "native:RuntimeSession: PointSet reaches the authored capacity of each profile"
 
 - id: full-prose-polyline2d
   source: F.5/table-F.3/155

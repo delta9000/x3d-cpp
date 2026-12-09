@@ -47,6 +47,7 @@
 #include "x3d/nodes/PixelTexture.hpp"
 #include "x3d/nodes/PixelTexture3D.hpp"
 #include "x3d/nodes/PointProperties.hpp"
+#include "x3d/nodes/PointSet.hpp"
 #include "x3d/nodes/PositionInterpolator.hpp"
 #include "x3d/nodes/PositionInterpolator2D.hpp"
 #include "x3d/nodes/ScalarInterpolator.hpp"
@@ -393,7 +394,35 @@ GeometryPropertyLimits geometryPropertyLimits(Profile profile) {
   return {};
 }
 
+void profileArrayLimit(const X3DNode &node, Profile profile, std::string_view field,
+                       std::size_t count, std::size_t limit, std::string_view item, Diagnostics &out) {
+  if (limit == 0 || count <= limit) return;
+  auto displayedLimit = std::to_string(limit);
+  for (std::size_t position = displayedLimit.size(); position > 3;) {
+    position -= 3;
+    displayedLimit.insert(position, 1, ',');
+  }
+  add(out, Category::Range, Severity::Error, node.nodeTypeName() + "." + std::string(field) +
+      " allows at most " + displayedLimit + " " + std::string(item) + " in " + toString(profile));
+}
+
+std::size_t coordinatePointCount(const X3DNode *node) {
+  if (const auto *coordinate = dynamic_cast<const nodes::Coordinate *>(node))
+    return coordinate->getPoint().size();
+  if (const auto *coordinate = dynamic_cast<const nodes::CoordinateDouble *>(node))
+    return coordinate->getPoint().size();
+  if (const auto *coordinate = dynamic_cast<const nodes::GeoCoordinate *>(node))
+    return coordinate->getPoint().size();
+  return 0;
+}
+
 void profileFieldLimits(const X3DNode &node, Profile profile, Diagnostics &out) {
+  if (const auto *points = dynamic_cast<const nodes::PointSet *>(&node)) {
+    const std::size_t limit = profile == Profile::CADInterchange ? 5'592'405 : 5'000;
+    profileArrayLimit(node, profile, "coord", coordinatePointCount(points->getCoord().get()),
+                      limit, "points", out);
+    return;
+  }
   if (!dynamic_cast<const nodes::X3DGeometricPropertyNode *>(&node)) {
     if (hasInterpolatorProfileLimits(profile))
       interpolatorProfileLimits(node, profile, out);
@@ -403,15 +432,7 @@ void profileFieldLimits(const X3DNode &node, Profile profile, Diagnostics &out) 
   const auto limits = geometryPropertyLimits(profile);
   const auto check = [&](std::string_view field, std::size_t count, std::size_t limit,
                          std::string_view item) {
-    if (limit != 0 && count > limit) {
-      auto displayedLimit = std::to_string(limit);
-      for (std::size_t position = displayedLimit.size(); position > 3;) {
-        position -= 3;
-        displayedLimit.insert(position, 1, ',');
-      }
-      add(out, Category::Range, Severity::Error, node.nodeTypeName() + "." + std::string(field) +
-          " allows at most " + displayedLimit + " " + std::string(item) + " in " + toString(profile));
-    }
+    profileArrayLimit(node, profile, field, count, limit, item, out);
   };
   if (const auto *coordinate = dynamic_cast<const nodes::Coordinate *>(&node))
     check("point", coordinate->getPoint().size(), limits.coordinate, "points");

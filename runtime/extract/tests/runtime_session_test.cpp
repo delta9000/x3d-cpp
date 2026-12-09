@@ -465,6 +465,38 @@ TEST_CASE("CADInterchange accepts the geometric property limits and extracts the
       });
 }
 
+TEST_CASE("RuntimeSession: PointSet reaches the authored capacity of each profile") {
+  for (const std::string_view profile : {"Interchange", "Interactive", "MPEG4Interactive",
+                                         "Immersive", "Full", "MedicalInterchange", "CADInterchange"}) {
+    CAPTURE(profile);
+    const std::size_t count = profile == "CADInterchange" ? 5'592'405 : 5'000;
+    const auto xml = "<X3D version='4.0' profile='" + std::string(profile) +
+        "'><Scene><Shape><PointSet><Coordinate DEF='Points'/></PointSet></Shape></Scene></X3D>";
+    auto doc = x3d::codec::parseDocument(xml);
+    const auto coordinate = doc.scene.resolve("Points");
+    REQUIRE(coordinate);
+    const auto *field = findField(*coordinate, "point");
+    REQUIRE(field);
+    field->set(*coordinate, MFVec3f(count + 1));
+    const auto over = validate(doc);
+    REQUIRE(over.diagnostics.size() == 1);
+    CHECK(over.diagnostics.front().message.starts_with("PointSet.coord allows at most "));
+    MFVec3f values(count);
+    values.back() = {0, 1, 0};
+    field->set(*coordinate, std::move(values));
+    CHECK(validate(doc).valid());
+    auto session = RuntimeSession::create(std::move(doc));
+    const auto snapshot = session->fullSnapshot();
+    REQUIRE(snapshot.added.size() == 1);
+    const auto &mesh = session->extractor().item(snapshot.added.front()).mesh;
+    REQUIRE(mesh);
+    CHECK(mesh->topology == Topology::Points);
+    REQUIRE(mesh->positions.size() == count);
+    CHECK(mesh->indices.back() == count - 1);
+    CHECK(mesh->positions.back() == SFVec3f{0, 1, 0});
+  }
+}
+
 TEST_CASE("RuntimeSession: a ROUTE populates a spline before the next fraction") {
   const auto doc = x3d::codec::parseDocument(R"(<X3D profile='Full' version='4.0'><Scene>
     <ScalarInterpolator DEF='Source'/>
