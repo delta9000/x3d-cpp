@@ -1284,13 +1284,14 @@ X3D_C_API x3d_status x3d_session_nav_move(x3d_session *session, float forward, f
 /* Frame the whole scene (§23.4.6 viewAll), or return to the bound viewpoint. */
 X3D_C_API x3d_status x3d_session_nav_view_all(x3d_session *session);
 X3D_C_API x3d_status x3d_session_nav_reset(x3d_session *session);
-/* Override NavigationInfo.type; X3D_NAV_SCENE restores it. */
+/* Override NavigationInfo.type; X3D_NAV_SCENE restores it. Browser menus
+ * use x3d_session_navigation().offered_modes to restrict user choices. */
 X3D_C_API x3d_status x3d_session_set_nav_mode(x3d_session *session, x3d_nav_mode mode);
 
 typedef struct x3d_navigation_data {
   x3d_nav_mode mode;           /* Mode used by the last tick (NONE before one). */
-  uint32_t offered_modes;      /* Bit (1 << mode) per mode NavigationInfo.type lists;
-                                * every mode for ANY or no NavigationInfo. */
+  uint32_t offered_modes;      /* Bit (1 << mode) per recognized NavigationInfo.type.
+                                * Every mode for ANY, no NavigationInfo, or an unrecognized list. */
   float speed;
   float avatar_size[3];        /* Collision radius, eye height, step height. */
   float visibility_limit;      /* 0: unlimited. */

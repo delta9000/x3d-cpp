@@ -96,6 +96,10 @@ public:
   /// The mode the last update used (forced or scene-driven); None before the
   /// first update with a bound viewpoint.
   Mode activeMode() const { return lastMode_; }
+  /// Resolve the pending host override and live scene value for this tick.
+  Mode effectiveMode(const NavigationInfo *nav) const {
+    return forcedMode_ ? *forcedMode_ : resolveNavigationMode(nav);
+  }
 
   // Browser gestures (§23.2.1: the user interface is browser-defined). Each
   // accumulates until the next update consumes it.
@@ -179,7 +183,7 @@ public:
       }
     }
 
-    const Mode mode = forcedMode_ ? *forcedMode_ : resolveNavigationMode(nav);
+    const Mode mode = effectiveMode(nav);
     const float speed = navigationSpeed(nav);
     // entering `FLY` (from another mode or a different vp) requires
     // re-decomposing the current orientation into yaw/pitch scalars so `FLY` drag

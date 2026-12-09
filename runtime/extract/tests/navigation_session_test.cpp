@@ -379,6 +379,54 @@ TEST_CASE("Session navigation: EXAMINE speed controls translation and leaves orb
   }
 }
 
+TEST_CASE("Session navigation: LOOKAT supplies the EXAMINE pivot for collision and proximity") {
+  sdk::SessionOptions options;
+  options.interaction.navigation = true;
+  auto s = sdk::RuntimeSession::create(sdk::parseDocument(R"(
+<X3D profile='Full' version='4.0'><Scene>
+  <NavigationInfo type='"LOOKAT" "EXAMINE"' transitionType='"TELEPORT"' avatarSize='0.5 1.6 0.75'/>
+  <Viewpoint DEF='V' position='2 0 10'/>
+  <Transform translation='2 0 0'><Shape><Box/></Shape></Transform>
+  <Collision DEF='Wall'>
+    <Transform translation='7 0 0'><Shape><Box size='1 4 4'/></Shape></Transform>
+  </Collision>
+  <ProximitySensor DEF='P' center='6.2 0 0' size='0.5 2 2'/>
+</Scene></X3D>)"), options);
+  auto &ctx = s->context();
+  const auto vp = s->scene().resolve("V");
+  const auto wall = s->scene().resolve("Wall");
+  const auto proximity = s->scene().resolve("P");
+  REQUIRE(vp);
+  REQUIRE(wall);
+  REQUIRE(proximity);
+  s->tick(0);
+  ctx.setPointerPresent(true);
+  ctx.setPointer({{2, 0, 10}, {0, 0, -1}});
+  ctx.setPointerButton(true);
+  s->tick(0.1);
+  CHECK(near(x3d::runtime::geombounds::getField<SFVec3f>(*vp, "centerOfRotation", {}), {2, 0, 0}));
+  const auto looked = ctx.cameraWorldPosition();
+  REQUIRE(looked.x == doctest::Approx(2));
+  REQUIRE(looked.z > 4);
+  ctx.setPointerButton(false);
+  s->tick(0.2);
+
+  s->navigation()->setForcedMode(x3d::runtime::NavigationMode::Examine);
+  s->navigation()->setMove(0, 1, 0);
+  s->tick(0.2 + std::acos(-1.0) / 2);
+  const auto orbited = ctx.cameraWorldPosition();
+  CHECK(near(orbited, {2 + looked.z, 0, 0}));
+  CHECK(x3d::runtime::geombounds::getField<bool>(*proximity, "isActive", false));
+  s->navigation()->setMove(0, 0, 0);
+  s->tick(2);
+  CHECK(x3d::runtime::geombounds::getField<bool>(*wall, "isActive", false));
+  s->navigation()->setMove(0, -1, 0);
+  s->tick(2 + std::acos(-1.0) / 2);
+  CHECK(near(ctx.cameraWorldPosition(), looked));
+  CHECK_FALSE(x3d::runtime::geombounds::getField<bool>(*proximity, "isActive", true));
+  CHECK_FALSE(x3d::runtime::geombounds::getField<bool>(*wall, "isActive", true));
+}
+
 TEST_CASE("Session navigation: scaled avatar defaults and short arrays govern WALK and FLY") {
   struct Case {
     const char *fields;

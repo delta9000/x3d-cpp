@@ -16097,10 +16097,26 @@
   source: 23.4.4/prose/3
   legacy: ["23.4.4@595cda1fb1ec", "23.4.4@fd52b9fa71f0", "23.4.4@fb5093e3a3c8", "23.4.4@bc6cd2ae21bc", "23.4.4@11b0cb6653ff"]
   surface: host
+  status: verified
+  summary: "The SDK selects the first recognized NavigationInfo type and reports the recognized modes for browser menus. ANY and a list without recognized types offer every mode the SDK supplies."
+  evidence:
+    - "native:C API reports the initial and offered NavigationInfo modes"
+    - "native:navigation: switching type switches behaviour"
+    - "native:navigation: NONE is inert"
+
+- id: navigation-prose-navigation-types-menu
+  source: 23.4.4/prose/3
+  split_from: navigation-prose-navigation-types
+  surface: host
   status: partial
-  summary: "NavigationInfo selects the first recognized type and restricts choices to the recognized authored list unless ANY is present. The level tables determine which of ANY, WALK, EXAMINE, FLY, LOOKAT and NONE are required."
-  evidence: ["native:navigation: switching type switches behaviour", "native:navigation: NONE is inert"]
-  remaining: "Verify menu availability, precedence and each supported type through host controls."
+  summary: "A browser menu limits its navigation choices to the modes offered by the currently bound NavigationInfo."
+  evidence: ["native:C API reports the initial and offered NavigationInfo modes"]
+  remaining: "Apply the SDK's offered modes to normal browser navigation controls and refresh the menu on a live type or binding change."
+  sdk:
+    disposition: host
+    owner: Browser navigation UI
+    configuration: Interactive host that exposes a navigation menu
+    acceptance: "With only WALK and FLY authored, offer exactly those choices. Rebind to LOOKAT and verify the host follows the new mode and menu. Exercise explicit ANY and the unrecognized-list fallback."
 
 - id: navigation-prose-walk-and-fly
   source: 23.4.4/prose/6
@@ -16117,19 +16133,38 @@
   source: 23.4.4/prose/11
   legacy: ["23.4.4@0515169e9295", "23.4.4@da638cd89c92", "23.4.4@79bd93239878"]
   surface: host
-  status: partial
+  status: verified
   summary: "LOOKAT aims at the target and sets the orbit center for subsequent EXAMINE. EXAMINE orbits, detects collisions and triggers proximity enter and exit during normal operations."
-  evidence: ["native:navigation: LOOKAT animates toward the target and completes", "native:navigation: EXAMINE drag orbits about centerOfRotation"]
-  remaining: "Verify EXAMINE collision and proximity response with a LOOKAT-updated center."
+  evidence:
+    - "native:navigation: LOOKAT animates toward the target and completes"
+    - "native:navigation: EXAMINE drag orbits about centerOfRotation"
+    - "native:Session navigation: LOOKAT supplies the EXAMINE pivot for collision and proximity"
 
 - id: navigation-prose-explore
   source: 23.4.4/prose/13
   legacy: ["23.4.4@1b6ce6ea68a3", "23.4.4@baca9c32baf7"]
   surface: host
+  status: verified
+  summary: "SDK EXPLORE provides pointer orbit, modifier zoom and pan, and Shift point selection with a twenty percent approach. Shift selection takes precedence over TouchSensor activation and the SDK reports that state for cursor feedback."
+  evidence:
+    - "native:navigation gestures: EXPLORE Shift click sets the point of rotation over a TouchSensor"
+    - "native:navigation gestures: EXPLORE Ctrl drag zooms and Alt drag pans"
+    - "native:navigation gestures: Shift-click uses the selected mode for TouchSensor arbitration"
+    - "native:C API EXPLORE cursor feedback follows the Shift navigation override"
+
+- id: navigation-prose-explore-cursor
+  source: 23.4.4/prose/13
+  split_from: navigation-prose-explore
+  surface: host
   status: partial
-  summary: "EXPLORE provides pointer orbit, modifier zoom and pan, Shift point selection and click zoom of about twenty percent. The pointer indicates a TouchSensor and the selection modifier overrides it."
-  evidence: ["native:navigation gestures: EXPLORE Shift click sets the point of rotation over a TouchSensor", "native:navigation gestures: EXPLORE Ctrl drag zooms and Alt drag pans"]
-  remaining: "Exercise the cursor and normalized zoom distance in a configured interactive host."
+  summary: "The interactive browser changes the cursor to indicate when a click in EXPLORE will activate a TouchSensor."
+  evidence: ["native:C API EXPLORE cursor feedback follows the Shift navigation override"]
+  remaining: "Connect cursor presentation to the SDK pointer target result."
+  sdk:
+    disposition: host
+    owner: Interactive browser host
+    configuration: EXPLORE enabled with a mouse or other cursor-based pointing device
+    acceptance: "Hover over a TouchSensor and inspect the sensor cursor. Hold Shift and verify it switches to the navigation cursor, then release Shift and verify the sensor cursor returns."
 
 - id: navigation-prose-transitions
   source: 23.4.4/prose/24

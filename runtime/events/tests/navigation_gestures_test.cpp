@@ -251,6 +251,27 @@ TEST_CASE("navigation gestures: EXPLORE Shift click sets the point of rotation o
   CHECK(feq(f.z, (c.z - p.z) / l, 1e-3f));
 }
 
+TEST_CASE("navigation gestures: Shift-click uses the selected mode for TouchSensor arbitration") {
+  using Mode = NavigationSystem::Mode;
+  for (const bool explore : {false, true}) {
+    CAPTURE(explore);
+    auto w = makeWorld({explore ? "EXAMINE" : "EXPLORE"}, {0, 0, 10}, {0, 0, 0},
+                       "Viewpoint", /*sensors=*/true);
+    auto *touch = dynamic_cast<TouchSensor *>(w->touch.get());
+    auto *vp = dynamic_cast<Viewpoint *>(w->vp.get());
+    REQUIRE(touch);
+    REQUIRE(vp);
+    w->ctx.tick(0.0);
+    w->navSys->setForcedMode(explore ? Mode::Explore : Mode::Examine);
+    w->ctx.setPointerModifiers(kModifierShift);
+    pointAt(w->ctx, Ray{{0.5f, 0.5f, 10}, {0, 0, -1}}, true);
+    w->ctx.tick(0.016);
+    CHECK(touch->getIsActive() == !explore);
+    CHECK(touch->getIsOver() == !explore);
+    CHECK(vp->getCenterOfRotation().z == doctest::Approx(explore ? 1 : 0));
+  }
+}
+
 TEST_CASE("navigation gestures: EXAMINE arrow keys zoom and orbit") {
   auto w = makeWorld({"EXAMINE"});
   w->ctx.tick(0.0);

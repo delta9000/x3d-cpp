@@ -2891,25 +2891,15 @@ x3d_status x3d_session_navigation(const x3d_session *pointer, x3d_navigation_dat
     result.avatar_size[0] = 0.25f;
     result.avatar_size[1] = 1.6f;
     result.avatar_size[2] = 0.75f;
-    const uint32_t all = (1u << X3D_NAV_NONE) | (1u << X3D_NAV_EXAMINE) | (1u << X3D_NAV_FLY) |
-                         (1u << X3D_NAV_WALK) | (1u << X3D_NAV_LOOKAT) | (1u << X3D_NAV_EXPLORE);
-    result.offered_modes = all;
-    if (const auto *info = dynamic_cast<const x3d::nodes::NavigationInfo *>(ctx.boundNavigationInfo())) {
+    const auto *info = dynamic_cast<const x3d::nodes::NavigationInfo *>(ctx.boundNavigationInfo());
+    const auto offered = runtime::offeredNavigationModes(info);
+    for (const auto mode : runtime::kNavigationModes)
+      if (offered & runtime::navigationModeBit(mode)) result.offered_modes |= 1u << navModeOf(mode);
+    if (info) {
       result.speed = info->getSpeed();
       const auto &avatar = info->getAvatarSize();
       for (std::size_t i = 0; i < 3 && i < avatar.size(); ++i) result.avatar_size[i] = avatar[i];
       result.visibility_limit = info->getVisibilityLimit();
-      uint32_t offered = 0;
-      for (const auto &type : info->getType()) {
-        if (type == "ANY") { offered = all; break; }
-        if (type == "NONE") offered |= 1u << X3D_NAV_NONE;
-        else if (type == "EXAMINE") offered |= 1u << X3D_NAV_EXAMINE;
-        else if (type == "FLY") offered |= 1u << X3D_NAV_FLY;
-        else if (type == "WALK") offered |= 1u << X3D_NAV_WALK;
-        else if (type == "LOOKAT") offered |= 1u << X3D_NAV_LOOKAT;
-        else if (type == "EXPLORE") offered |= 1u << X3D_NAV_EXPLORE;
-      }
-      result.offered_modes = offered ? offered : (1u << X3D_NAV_EXAMINE);
     }
     result.near_distance = result.far_distance = -1.0f;
     result.bound_viewpoint = -1;
