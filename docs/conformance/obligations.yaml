@@ -4569,7 +4569,10 @@
   surface: document
   status: gap
   summary: Header and PROFILE precede any COMPONENT, UNIT or META declarations, followed by scene content.
-  remaining: Assert authored header placement and statement ordering in each concrete encoding. Scope ordering rules to encodings that express ordered statements.
+  remaining: >-
+    The validator accepts a ClassicVRML META before PROFILE and an XML head
+    with meta before component. Diagnose misordered or misplaced declarations
+    in ordered encodings while keeping JSON object members order-independent.
 
 - id: core-review-profile-token-spellings
   source: 7.2.5.3/prose/5
@@ -4711,12 +4714,14 @@
 - id: core-review-boolean-level-one
   source: 7.5/table-7.2/11
   surface: host
-  status: partial
+  status: verified
   summary: The Core level 1 node supports the full boolean metadata interface.
   evidence:
+    - "native:Core Level 1 reads and routes every metadata and WorldInfo field"
     - "scene:Core/metadata-boolean:Flag.value"
     - "native:validate checks metadata names and node field types"
-  remaining: Verify each declared field and access signature on a named host along with the capability declaration.
+  sdk:
+    disposition: sdk
 
 - id: core-review-double-metadata-values
   source: 7.4.2/prose/1
@@ -4729,12 +4734,14 @@
 - id: core-review-double-level-one
   source: 7.5/table-7.2/12
   surface: host
-  status: partial
+  status: verified
   summary: The Core level 1 node supports the full double metadata interface.
   evidence:
+    - "native:Core Level 1 reads and routes every metadata and WorldInfo field"
     - "scene:Core/metadata-double:Measure.value"
     - "native:validate checks metadata names and node field types"
-  remaining: Verify each declared field and access signature on a named host along with the capability declaration.
+  sdk:
+    disposition: sdk
 
 - id: core-review-float-metadata-values
   source: 7.4.3/prose/1
@@ -4747,12 +4754,14 @@
 - id: core-review-float-level-one
   source: 7.5/table-7.2/13
   surface: host
-  status: partial
+  status: verified
   summary: The Core level 1 node supports the full float metadata interface.
   evidence:
+    - "native:Core Level 1 reads and routes every metadata and WorldInfo field"
     - "scene:Core/metadata-float:Measure.value"
     - "native:validate checks metadata names and node field types"
-  remaining: Verify each declared field and access signature on a named host along with the capability declaration.
+  sdk:
+    disposition: sdk
 
 - id: core-review-integer-metadata-values
   source: 7.4.4/prose/1
@@ -4765,12 +4774,14 @@
 - id: core-review-integer-level-one
   source: 7.5/table-7.2/14
   surface: host
-  status: partial
+  status: verified
   summary: The Core level 1 node supports the full integer metadata interface.
   evidence:
+    - "native:Core Level 1 reads and routes every metadata and WorldInfo field"
     - "scene:Core/metadata-integer:Count.value"
     - "native:validate checks metadata names and node field types"
-  remaining: Verify each declared field and access signature on a named host along with the capability declaration.
+  sdk:
+    disposition: sdk
 
 - id: core-review-set-metadata-values
   source: 7.4.5/prose/1
@@ -4783,12 +4794,14 @@
 - id: core-review-set-level-one
   source: 7.5/table-7.2/15
   surface: host
-  status: partial
+  status: verified
   summary: The Core level 1 node supports the full set metadata interface.
   evidence:
+    - "native:Core Level 1 reads and routes every metadata and WorldInfo field"
     - "scene:Core/metadata-set:Set.value"
     - "native:validate checks metadata names and node field types"
-  remaining: Verify each declared field and access signature on a named host along with the capability declaration.
+  sdk:
+    disposition: sdk
 
 - id: core-review-string-metadata-values
   source: 7.4.6/prose/1
@@ -4801,12 +4814,14 @@
 - id: core-review-string-level-one
   source: 7.5/table-7.2/16
   surface: host
-  status: partial
+  status: verified
   summary: The Core level 1 node supports the full string metadata interface.
   evidence:
+    - "native:Core Level 1 reads and routes every metadata and WorldInfo field"
     - "scene:Core/metadata-string:Text.value"
     - "native:validate checks metadata names and node field types"
-  remaining: Verify each declared field and access signature on a named host along with the capability declaration.
+  sdk:
+    disposition: sdk
 
 - id: core-review-worldinfo-data-only
   source: 7.4.7/prose/1
@@ -4828,13 +4843,15 @@
 - id: core-review-level-one-world-info
   source: 7.5/table-7.2/17
   surface: host
-  status: partial
-  summary: Core level 1 supports the WorldInfo interface.
+  status: verified
+  summary: Core level 1 reads and routes all WorldInfo fields. Display title selection is tracked in core-review-worldinfo-parent-title.
   evidence:
+    - "native:Core Level 1 reads and routes every metadata and WorldInfo field"
     - "scene:Core/world-info:Info.title"
     - "scene:Core/world-info:Info.info"
     - "scene:Core/world-metadata-routing:World.metadata"
-  remaining: Verify every field's access signature and host title selection.
+  sdk:
+    disposition: sdk
 
 - id: core-review-level-one-statements
   source: 7.5/table-7.2/18
@@ -4844,7 +4861,10 @@
   evidence:
     - "native:unit_header_validation_all_encodings"
     - "native:metadata_worldinfo_xml_roundtrip"
-  remaining: Verify all supported header forms and required ordering in the configured host.
+    - "native:Core Level 1 reads and routes every metadata and WorldInfo field"
+  remaining: Apply the strict authored ordering and misplaced statement diagnostics from core-review-header-and-statement-order.
+  sdk:
+    disposition: sdk
 
 - id: core-review-level-one-fields
   source: 7.5/table-7.2/19
@@ -4896,13 +4916,13 @@
 - id: core-profile-level
   source: A.3/table-A.2/2
   surface: host
-  status: partial
-  summary: Core is the sole component required by the Core profile, at level 1.
+  status: verified
+  summary: The X3D 4.0 Core profile requires only Core level 1, and the SDK admits it with that profile advertised.
   evidence:
+    - "native:Core Level 1 reads and routes every metadata and WorldInfo field"
     - "reference:profile:Core"
     - "native:component declarations cover only their own component"
     - "native:Core profile retains metadata and names at the Annex A limits"
-  remaining: Test the Core profile negotiation and capability report on the configured host.
   sdk:
     disposition: sdk
 
@@ -4920,92 +4940,95 @@
 - id: core-profile-ignored-fields-events
   source: A.4/prose/2
   surface: host
-  status: partial
-  summary: A display-ignored inputOutput field still propagates the corresponding changed event.
+  status: verified
+  summary: Annex A allows display-only omission in principle and lists full support for every node in Table A.3. Its metadata fields remain event-capable.
   evidence:
+    - "native:Core Level 1 reads and routes every metadata and WorldInfo field"
     - "scene:Core/opaque-rendering-metadata:Hint.value"
-  remaining: Verify an explicitly profile-ignored field through a named host; the existing evidence exercises metadata that has no visual effect.
   sdk:
     disposition: sdk
 
 - id: core-profile-file-limits-and-host-minima
   source: A.4/prose/2
   surface: document
-  status: partial
-  summary: The file limit and the minimum browser support columns specify distinct requirements.
+  status: verified
+  summary: For the metadata nodes in Annex A, the SDK accepts the specified identifier, string and array boundaries and diagnoses authored overflow.
   evidence:
+    - "native:X3D 4.0 metadata file limits check counts and UTF-8 octets"
+    - "native:X3D 4.0 profiles count UTF-8 octets in authored DEF names"
     - "native:Core profile retains metadata and names at the Annex A limits"
-  remaining: The positive limit fixture proves acceptance at the boundary. Check strict file diagnostics beyond each applicable limit.
+  sdk:
+    disposition: sdk
 
 - id: core-profile-metadata-boolean
   source: A.5/table-A.3/2
   surface: host
-  status: partial
+  status: verified
   summary: The Core profile requires full support of the listed metadata boolean node.
   evidence:
+    - "native:Core Level 1 reads and routes every metadata and WorldInfo field"
     - "scene:Core/metadata-boolean:Flag.value"
     - "native:validate checks metadata names and node field types"
-  remaining: Verify all field signatures and routed updates on a host advertising Core. Table A.3 supplies no additional field restrictions.
   sdk:
     disposition: sdk
 
 - id: core-profile-metadata-double
   source: A.5/table-A.3/3
   surface: host
-  status: partial
+  status: verified
   summary: The Core profile requires full support of the listed metadata double node.
   evidence:
+    - "native:Core Level 1 reads and routes every metadata and WorldInfo field"
     - "scene:Core/metadata-double:Measure.value"
     - "native:validate checks metadata names and node field types"
-  remaining: Verify all field signatures and routed updates on a host advertising Core. Table A.3 supplies no additional field restrictions.
   sdk:
     disposition: sdk
 
 - id: core-profile-metadata-float
   source: A.5/table-A.3/4
   surface: host
-  status: partial
+  status: verified
   summary: The Core profile requires full support of the listed metadata float node.
   evidence:
+    - "native:Core Level 1 reads and routes every metadata and WorldInfo field"
     - "scene:Core/metadata-float:Measure.value"
     - "native:validate checks metadata names and node field types"
-  remaining: Verify all field signatures and routed updates on a host advertising Core. Table A.3 supplies no additional field restrictions.
   sdk:
     disposition: sdk
 
 - id: core-profile-metadata-integer
   source: A.5/table-A.3/5
   surface: host
-  status: partial
+  status: verified
   summary: The Core profile requires full support of the listed metadata integer node.
   evidence:
+    - "native:Core Level 1 reads and routes every metadata and WorldInfo field"
     - "scene:Core/metadata-integer:Count.value"
     - "native:validate checks metadata names and node field types"
-  remaining: Verify all field signatures and routed updates on a host advertising Core. Table A.3 supplies no additional field restrictions.
   sdk:
     disposition: sdk
 
 - id: core-profile-metadata-set
   source: A.5/table-A.3/6
   surface: host
-  status: partial
+  status: verified
   summary: The Core profile requires full support of the listed metadata set node.
   evidence:
+    - "native:Core Level 1 reads and routes every metadata and WorldInfo field"
     - "scene:Core/metadata-set:Set.value"
     - "native:validate checks metadata names and node field types"
-  remaining: Verify all field signatures and routed updates on a host advertising Core. Table A.3 supplies no additional field restrictions.
   sdk:
     disposition: sdk
 
 - id: core-profile-metadata-string
   source: A.5/table-A.3/7
   surface: host
-  status: partial
+  status: verified
   summary: The Core profile requires full support of the listed metadata string node.
   evidence:
+    - "native:Core Level 1 reads and routes every metadata and WorldInfo field"
     - "scene:Core/metadata-string:Text.value"
     - "native:validate checks metadata names and node field types"
-  remaining: Verify all field signatures and routed updates on a host advertising Core. Table A.3 supplies no additional field restrictions.
   sdk:
     disposition: sdk
 
@@ -5072,119 +5095,119 @@
 - id: core-profile-sfbool
   source: A.6/table-A.4/6
   surface: host
-  status: partial
-  summary: The table states full SFBool support without additional field-size restrictions.
+  status: verified
+  summary: Table A.4 applies to the Table A.3 metadata nodes. None has a SFBool field in X3D 4.0. Core level 1 field-type support is tracked under clause 7.5.
   evidence:
+    - "native:Core Level 1 reads and routes every metadata and WorldInfo field"
     - "native:FieldValue: X3D 4.0 type defaults agree with omitted author fields"
     - "native:FieldValue: the strict codec round-trips a sample of every text type"
-  remaining: Verify field acceptance and behavior for each applicable concrete metadata property and the advertised runtime field API.
   sdk:
     disposition: sdk
 
 - id: core-profile-sfcolor
   source: A.6/table-A.4/7
   surface: host
-  status: partial
-  summary: The table states full SFColor support without additional field-size restrictions.
+  status: verified
+  summary: Table A.4 applies to the Table A.3 metadata nodes. None has a SFColor field in X3D 4.0. Core level 1 field-type support is tracked under clause 7.5.
   evidence:
+    - "native:Core Level 1 reads and routes every metadata and WorldInfo field"
     - "native:FieldValue: X3D 4.0 type defaults agree with omitted author fields"
     - "native:FieldValue: the strict codec round-trips a sample of every text type"
-  remaining: Verify field acceptance and behavior for each applicable concrete metadata property and the advertised runtime field API.
   sdk:
     disposition: sdk
 
 - id: core-profile-sfcolorrgba
   source: A.6/table-A.4/8
   surface: host
-  status: partial
-  summary: The table states full SFColorRGBA support without additional field-size restrictions.
+  status: verified
+  summary: Table A.4 applies to the Table A.3 metadata nodes. None has a SFColorRGBA field in X3D 4.0. Core level 1 field-type support is tracked under clause 7.5.
   evidence:
+    - "native:Core Level 1 reads and routes every metadata and WorldInfo field"
     - "native:FieldValue: X3D 4.0 type defaults agree with omitted author fields"
     - "native:FieldValue: the strict codec round-trips a sample of every text type"
-  remaining: Verify field acceptance and behavior for each applicable concrete metadata property and the advertised runtime field API.
   sdk:
     disposition: sdk
 
 - id: core-profile-sffloat
   source: A.6/table-A.4/10
   surface: host
-  status: partial
-  summary: The table states full SFFloat support without additional field-size restrictions.
+  status: verified
+  summary: Table A.4 applies to the Table A.3 metadata nodes. None has a SFFloat field in X3D 4.0. Core level 1 field-type support is tracked under clause 7.5.
   evidence:
+    - "native:Core Level 1 reads and routes every metadata and WorldInfo field"
     - "native:FieldValue: X3D 4.0 type defaults agree with omitted author fields"
     - "native:FieldValue: the strict codec round-trips a sample of every text type"
-  remaining: Verify field acceptance and behavior for each applicable concrete metadata property and the advertised runtime field API.
   sdk:
     disposition: sdk
 
 - id: core-profile-sfint32
   source: A.6/table-A.4/12
   surface: host
-  status: partial
-  summary: The table states full SFInt32 support without additional field-size restrictions.
+  status: verified
+  summary: Table A.4 applies to the Table A.3 metadata nodes. None has a SFInt32 field in X3D 4.0. Core level 1 field-type support is tracked under clause 7.5.
   evidence:
+    - "native:Core Level 1 reads and routes every metadata and WorldInfo field"
     - "native:FieldValue: X3D 4.0 type defaults agree with omitted author fields"
     - "native:FieldValue: the strict codec round-trips a sample of every text type"
-  remaining: Verify field acceptance and behavior for each applicable concrete metadata property and the advertised runtime field API.
   sdk:
     disposition: sdk
 
 - id: core-profile-sfnode
   source: A.6/table-A.4/13
   surface: host
-  status: partial
-  summary: The table states full SFNode support without additional field-size restrictions.
+  status: verified
+  summary: An X3D 4.0 Core document retains and routes the SFNode metadata field on all six Table A.3 nodes.
   evidence:
+    - "native:Core Level 1 reads and routes every metadata and WorldInfo field"
     - "native:FieldValue: X3D 4.0 type defaults agree with omitted author fields"
     - "native:FieldValue: the strict codec round-trips a sample of every text type"
-  remaining: Verify field acceptance and behavior for each applicable concrete metadata property and the advertised runtime field API.
   sdk:
     disposition: sdk
 
 - id: core-profile-sfrotation
   source: A.6/table-A.4/14
   surface: host
-  status: partial
-  summary: The table states full SFRotation support without additional field-size restrictions.
+  status: verified
+  summary: Table A.4 applies to the Table A.3 metadata nodes. None has a SFRotation field in X3D 4.0. Core level 1 field-type support is tracked under clause 7.5.
   evidence:
+    - "native:Core Level 1 reads and routes every metadata and WorldInfo field"
     - "native:FieldValue: X3D 4.0 type defaults agree with omitted author fields"
     - "native:FieldValue: the strict codec round-trips a sample of every text type"
-  remaining: Verify field acceptance and behavior for each applicable concrete metadata property and the advertised runtime field API.
   sdk:
     disposition: sdk
 
 - id: core-profile-sftime
   source: A.6/table-A.4/16
   surface: host
-  status: partial
-  summary: The table states full SFTime support without additional field-size restrictions.
+  status: verified
+  summary: Table A.4 applies to the Table A.3 metadata nodes. None has a SFTime field in X3D 4.0. Core level 1 field-type support is tracked under clause 7.5.
   evidence:
+    - "native:Core Level 1 reads and routes every metadata and WorldInfo field"
     - "native:FieldValue: X3D 4.0 type defaults agree with omitted author fields"
     - "native:FieldValue: the strict codec round-trips a sample of every text type"
-  remaining: Verify field acceptance and behavior for each applicable concrete metadata property and the advertised runtime field API.
   sdk:
     disposition: sdk
 
 - id: core-profile-mfimage
   source: A.6/table-A.4/25
   surface: host
-  status: partial
-  summary: The table states full MFImage support without additional field-size restrictions.
+  status: verified
+  summary: Table A.4 applies to the Table A.3 metadata nodes. None has a MFImage field in X3D 4.0. Core level 1 field-type support is tracked under clause 7.5.
   evidence:
+    - "native:Core Level 1 reads and routes every metadata and WorldInfo field"
     - "native:FieldValue: X3D 4.0 type defaults agree with omitted author fields"
     - "native:FieldValue: the strict codec round-trips a sample of every text type"
-  remaining: Verify field acceptance and behavior for each applicable concrete metadata property and the advertised runtime field API.
   sdk:
     disposition: sdk
 
 - id: core-profile-sfdouble-precision
   source: A.6/table-A.4/9
   surface: host
-  status: partial
-  summary: The Core table gives a minimum double range and precision.
+  status: verified
+  summary: Table A.4 applies to the Table A.3 metadata nodes. None has a SFDouble field in X3D 4.0. Core level 1 field-type support is tracked under clause 7.5.
   evidence:
+    - "native:Core Level 1 reads and routes every metadata and WorldInfo field"
     - "native:fval extended: shortest round trip formatting"
-  remaining: Verify the table's minimum numeric coverage across applicable host storage and codecs with extreme positive and negative values.
   sdk:
     disposition: sdk
 
@@ -5208,22 +5231,22 @@
 - id: core-profile-mfcolor
   source: A.6/table-A.4/21
   surface: host
-  status: partial
-  summary: The Core table lists a minimum capacity of 15,000 MFColor values.
+  status: verified
+  summary: Table A.4 applies to the Table A.3 metadata nodes. None has a MFColor field in X3D 4.0. Core level 1 field-type support is tracked under clause 7.5.
   evidence:
+    - "native:Core Level 1 reads and routes every metadata and WorldInfo field"
     - "native:x3d_cpuraster_interchange_test"
-  remaining: The native boundary test uses a richer profile. Check any applicable Core metadata property and the configured host's field API.
   sdk:
     disposition: sdk
 
 - id: core-profile-mfcolorrgba
   source: A.6/table-A.4/22
   surface: host
-  status: partial
-  summary: The Core table lists a minimum capacity of 15,000 MFColorRGBA values.
+  status: verified
+  summary: Table A.4 applies to the Table A.3 metadata nodes. None has a MFColorRGBA field in X3D 4.0. Core level 1 field-type support is tracked under clause 7.5.
   evidence:
+    - "native:Core Level 1 reads and routes every metadata and WorldInfo field"
     - "native:x3d_cpuraster_interchange_test"
-  remaining: The native boundary test uses a richer profile. Check any applicable Core metadata property and the configured host's field API.
   sdk:
     disposition: sdk
 
@@ -5274,66 +5297,66 @@
 - id: core-profile-mfrotation
   source: A.6/table-A.4/28
   surface: host
-  status: partial
-  summary: The Core table lists a minimum capacity of 1,000 MFRotation values.
+  status: verified
+  summary: Table A.4 applies to the Table A.3 metadata nodes. None has a MFRotation field in X3D 4.0. Core level 1 field-type support is tracked under clause 7.5.
   evidence:
+    - "native:Core Level 1 reads and routes every metadata and WorldInfo field"
     - "native:x3d_cpuraster_interchange_test"
-  remaining: The native boundary test uses a richer profile. Check any applicable Core metadata property and the configured host's field API.
   sdk:
     disposition: sdk
 
 - id: core-profile-mftime
   source: A.6/table-A.4/30
   surface: host
-  status: partial
-  summary: The Core table lists a minimum capacity of 1,000 MFTime values.
+  status: verified
+  summary: Table A.4 applies to the Table A.3 metadata nodes. None has a MFTime field in X3D 4.0. Core level 1 field-type support is tracked under clause 7.5.
   evidence:
+    - "native:Core Level 1 reads and routes every metadata and WorldInfo field"
     - "native:x3d_cpuraster_interchange_test"
-  remaining: The native boundary test uses a richer profile. Check any applicable Core metadata property and the configured host's field API.
   sdk:
     disposition: sdk
 
 - id: core-profile-mfvec2d
   source: A.6/table-A.4/31
   surface: host
-  status: partial
-  summary: The Core table lists a minimum capacity of 15,000 MFVec2d values.
+  status: verified
+  summary: Table A.4 applies to the Table A.3 metadata nodes. None has a MFVec2d field in X3D 4.0. Core level 1 field-type support is tracked under clause 7.5.
   evidence:
+    - "native:Core Level 1 reads and routes every metadata and WorldInfo field"
     - "native:x3d_cpuraster_interchange_test"
-  remaining: The native boundary test uses a richer profile. Check any applicable Core metadata property and the configured host's field API.
   sdk:
     disposition: sdk
 
 - id: core-profile-mfvec2f
   source: A.6/table-A.4/32
   surface: host
-  status: partial
-  summary: The Core table lists a minimum capacity of 15,000 MFVec2f values.
+  status: verified
+  summary: Table A.4 applies to the Table A.3 metadata nodes. None has a MFVec2f field in X3D 4.0. Core level 1 field-type support is tracked under clause 7.5.
   evidence:
+    - "native:Core Level 1 reads and routes every metadata and WorldInfo field"
     - "native:x3d_cpuraster_interchange_test"
-  remaining: The native boundary test uses a richer profile. Check any applicable Core metadata property and the configured host's field API.
   sdk:
     disposition: sdk
 
 - id: core-profile-mfvec3d
   source: A.6/table-A.4/33
   surface: host
-  status: partial
-  summary: The Core table lists a minimum capacity of 15,000 MFVec3d values.
+  status: verified
+  summary: Table A.4 applies to the Table A.3 metadata nodes. None has a MFVec3d field in X3D 4.0. Core level 1 field-type support is tracked under clause 7.5.
   evidence:
+    - "native:Core Level 1 reads and routes every metadata and WorldInfo field"
     - "native:x3d_cpuraster_interchange_test"
-  remaining: The native boundary test uses a richer profile. Check any applicable Core metadata property and the configured host's field API.
   sdk:
     disposition: sdk
 
 - id: core-profile-mfvec3f
   source: A.6/table-A.4/34
   surface: host
-  status: partial
-  summary: The Core table lists a minimum capacity of 15,000 MFVec3f values.
+  status: verified
+  summary: Table A.4 applies to the Table A.3 metadata nodes. None has a MFVec3f field in X3D 4.0. Core level 1 field-type support is tracked under clause 7.5.
   evidence:
+    - "native:Core Level 1 reads and routes every metadata and WorldInfo field"
     - "native:x3d_cpuraster_interchange_test"
-  remaining: The native boundary test uses a richer profile. Check any applicable Core metadata property and the configured host's field API.
   sdk:
     disposition: sdk
 

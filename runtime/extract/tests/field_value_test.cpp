@@ -2,8 +2,11 @@
 // and the typed writeField/postEvent overloads.
 #include "FieldValue.hpp"
 #include "FieldValueIO.hpp"
+#include "JsonWriter.hpp"
 #include "ProtoNameMaps.hpp"
 #include "RuntimeSession.hpp"
+#include "Validate.hpp"
+#include "VrmlWriter.hpp"
 #include "X3DParse.hpp"
 
 #include "doctest/doctest.h"
@@ -12,6 +15,7 @@
 #include <map>
 #include <set>
 #include <string>
+#include <string_view>
 
 using namespace x3d::runtime;
 using namespace x3d::core;
@@ -66,6 +70,135 @@ const std::map<X3DFieldType, std::string> kSamples = {
     {X3DFieldType::MFVec4d, "1 2 3 4"}, {X3DFieldType::MFVec4f, "1 2 3 4"},
     {X3DFieldType::SFEnum, "LINEAR"}, {X3DFieldType::MFEnum, "\"A\""}};
 } // namespace
+
+TEST_CASE("Core Level 1 reads and routes every metadata and WorldInfo field") {
+  using Type = X3DFieldType;
+  using Encoding = x3d::codec::Encoding;
+  const auto components = profileComponents(Profile::Core, X3DVersion{4, 0});
+  REQUIRE(components.size() == 1);
+  CHECK(components.front().name == "Core");
+  CHECK(components.front().level == 1);
+  const std::set<std::string_view> encodingAndStatementFields{"IS", "DEF", "USE", "class", "id", "style"};
+  struct NodeCase {
+    std::string type;
+    std::string fields;
+    std::map<std::string, FieldValue> initial;
+    std::map<std::string, FieldValue> updates;
+  };
+  const std::string metadata = "<MetadataString USE='Member' containerField='metadata'/>";
+  const auto value = [](Type type, auto data) { return FieldValue::of(type, std::move(data)); };
+  const std::vector<NodeCase> cases{
+      {"MetadataBoolean", "value='true false'", {{"value", value(Type::MFBool, MFBool{true, false})}},
+       {{"value", value(Type::MFBool, MFBool{false})}}},
+      {"MetadataDouble", "value='1.0000000001'", {{"value", value(Type::MFDouble, MFDouble{1.0000000001})}},
+       {{"value", value(Type::MFDouble, MFDouble{2.0000000001})}}},
+      {"MetadataFloat", "value='1.25'", {{"value", value(Type::MFFloat, MFFloat{1.25f})}},
+       {{"value", value(Type::MFFloat, MFFloat{2.5f})}}},
+      {"MetadataInteger", "value='-7'", {{"value", value(Type::MFInt32, MFInt32{-7})}},
+       {{"value", value(Type::MFInt32, MFInt32{8})}}},
+      {"MetadataSet", "", {{"value", FieldValue(Type::MFNode)}}, {{"value", FieldValue(Type::MFNode)}}},
+      {"MetadataString", "value='&quot;start&quot;'", {{"value", value(Type::MFString, MFString{"start"})}},
+       {{"value", value(Type::MFString, MFString{"updated", ""})}}},
+      {"WorldInfo", "title='Start' info='&quot;initial&quot;'",
+       {{"title", value(Type::SFString, std::string{"Start"})}, {"info", value(Type::MFString, MFString{"initial"})}},
+       {{"title", value(Type::SFString, std::string{"Updated"})}, {"info", value(Type::MFString, MFString{"new"})}}},
+  };
+  for (const auto &entry : cases) {
+    CAPTURE(entry.type);
+    auto initial = entry.initial;
+    auto updates = entry.updates;
+    initial.emplace("metadata", FieldValue(Type::SFNode));
+    updates.emplace("metadata", FieldValue(Type::SFNode));
+    const bool isMetadata = entry.type != "WorldInfo";
+    if (isMetadata) {
+      initial.emplace("name", value(Type::SFString, std::string{"entry"}));
+      initial.emplace("reference", value(Type::SFString, std::string{"urn:initial"}));
+      updates.emplace("name", value(Type::SFString, std::string{"updated"}));
+      updates.emplace("reference", value(Type::SFString, std::string{"urn:updated"}));
+    }
+    const std::string attributes = isMetadata ? " name='entry' reference='urn:initial' " : " ";
+    const std::string members = entry.type == "MetadataSet"
+        ? "<MetadataString USE='Member' containerField='value'/>" : "";
+    std::string xml = "<X3D version='4.0' profile='Core'><head>"
+                      "<component name='Core' level='1'/><unit category='length' name='centimetre' conversionFactor='0.01'/>"
+                      "<meta name='title' content='Core metadata'/></head><Scene>"
+                      "<MetadataString DEF='Member' name='member'/>"
+                      "<MetadataString DEF='Replacement' name='replacement'/><" + entry.type + " DEF='Source'" +
+                      attributes + entry.fields + ">" + metadata + members + "</" + entry.type + "><" +
+                      entry.type + " DEF='Receiver'" + (isMetadata ? " name='receiver'" : "") + "/>";
+    for (const auto &[field, _] : updates)
+      xml += "<ROUTE fromNode='Source' fromField='" + field + "_changed' toNode='Receiver' toField='set_" + field + "'/>";
+    xml += "</Scene></X3D>";
+    const auto authored = x3d::codec::parseDocument(xml);
+    for (auto doc : {authored,
+                     x3d::codec::parseDocument(x3d::codec::VrmlWriter{}.writeDocument(authored), Encoding::ClassicVRML),
+                     x3d::codec::parseDocument(x3d::codec::JsonWriter{}.writeDocument(authored), Encoding::JSON)}) {
+      REQUIRE(validate(doc).valid());
+      CHECK(doc.version == "4.0");
+      CHECK(doc.profileName() == "Core");
+      REQUIRE(doc.head.components.size() == 1);
+      CHECK(doc.head.components.front().name == "Core");
+      CHECK(doc.head.components.front().level == 1);
+      REQUIRE(doc.head.units.size() == 1);
+      CHECK(doc.head.units.front().category == "length");
+      CHECK(doc.head.units.front().name == "centimetre");
+      CHECK(doc.head.units.front().conversionFactor == doctest::Approx(0.01));
+      REQUIRE(doc.head.meta.size() == 1);
+      CHECK(doc.head.meta.front().name == "title");
+      CHECK(doc.head.meta.front().content == "Core metadata");
+      SessionOptions options;
+      options.hostCapabilities = HostCapabilities{{}, {Profile::Core}};
+      auto session = RuntimeSession::create(std::move(doc), options);
+      REQUIRE(session->routes().routesAdded == updates.size());
+      const auto source = session->scene().resolve("Source");
+      const auto receiver = session->scene().resolve("Receiver");
+      const auto member = session->scene().resolve("Member");
+      const auto replacement = session->scene().resolve("Replacement");
+      REQUIRE(source);
+      REQUIRE(receiver);
+      REQUIRE(member);
+      REQUIRE(replacement);
+      for (const auto &field : source->fields()) {
+        if (field.since <= X3DVersion{4, 0} && !encodingAndStatementFields.contains(field.x3dName))
+          CHECK_MESSAGE(initial.contains(field.x3dName), field.x3dName);
+      }
+      initial.at("metadata") = value(Type::SFNode, member);
+      updates.at("metadata") = value(Type::SFNode, replacement);
+      if (entry.type == "MetadataSet") {
+        initial.at("value") = value(Type::MFNode, MFNode{member});
+        updates.at("value") = value(Type::MFNode, MFNode{replacement, member});
+      }
+
+      auto &ctx = session->context();
+      std::map<std::string, std::vector<FieldValue>> events;
+      for (const auto &[name, updated] : updates) {
+        CAPTURE(name);
+        const auto *field = findField(*source, name);
+        REQUIRE(field);
+        CHECK(field->access == AccessType::InputOutput);
+        CHECK(field->type == updated.type());
+        CHECK(readFieldValue(*source, *field) == initial.at(name));
+        ctx.observe(receiver.get(), name + "_changed", [&](const auto &event) {
+          const auto received = FieldValue::fromAny(event.type(), event.value);
+          REQUIRE(received);
+          events[std::string(event.field)].push_back(*received);
+        });
+        CHECK(ctx.postEvent(source.get(), "set_" + name, updated) == FieldWriteResult::Ok);
+      }
+      session->tick(1.0);
+      for (const auto &[name, updated] : updates) {
+        CAPTURE(name);
+        const auto *sourceField = findField(*source, name);
+        const auto *receiverField = findField(*receiver, name);
+        REQUIRE(sourceField);
+        REQUIRE(receiverField);
+        CHECK(readFieldValue(*source, *sourceField) == updated);
+        CHECK(readFieldValue(*receiver, *receiverField) == updated);
+        CHECK(events[name] == std::vector<FieldValue>{updated});
+      }
+    }
+  }
+}
 
 TEST_CASE("FieldValue: every field type round-trips read -> write -> read through reflection") {
   std::set<X3DFieldType> covered;
