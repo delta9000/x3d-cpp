@@ -292,7 +292,7 @@ TEST_CASE("Session viewpoint list keeps secondary PROTO entries in their layer a
   CHECK(ctx.viewpoints(nullptr).size() == 1);
 }
 
-TEST_CASE("Session viewpoint bind: routed Inline unload interrupts an in-flight transition") {
+TEST_CASE("Session viewpoint bind: Inline retirement routes unbind and interrupts an in-flight transition") {
   x3d::runtime::InlineResolver resolver = [](const x3d::core::MFString &, const std::string &) {
     auto child = sdk::parseDocument(R"(<X3D profile='Full' version='4.0'><Scene>
       <Viewpoint DEF='Away' position='0 0 50'/><EXPORT localDEF='Away'/>
@@ -303,7 +303,8 @@ TEST_CASE("Session viewpoint bind: routed Inline unload interrupts an in-flight 
     <NavigationInfo DEF='Nav' transitionTime='4'/>
     <Viewpoint DEF='Home' position='0 0 10'/>
     <Inline DEF='Library' url='"library.x3d"'/><IMPORT inlineDEF='Library' importedDEF='Away'/>
-    <BooleanFilter DEF='Control'/>
+    <BooleanFilter DEF='Control'/><BooleanFilter DEF='AwayEvents'/>
+    <ROUTE fromNode='Away' fromField='isBound' toNode='AwayEvents' toField='set_boolean'/>
     <ROUTE fromNode='Control' fromField='inputNegate' toNode='Library' toField='load'/>
     <ProximitySensor DEF='HomeVolume' center='0 0 10' size='4 4 4'/>
     <ProximitySensor DEF='AwayVolume' center='0 0 50' size='4 4 4'/>
@@ -313,7 +314,7 @@ TEST_CASE("Session viewpoint bind: routed Inline unload interrupts an in-flight 
   auto s = sdk::RuntimeSession::create(std::move(doc), options);
   auto &ctx = s->context();
   const auto home = s->scene().resolve("Home");
-  const auto away = s->scene().resolve("Away");
+  auto away = s->scene().resolve("Away");
   const auto control = s->scene().resolve("Control");
   const auto nav = s->scene().resolve("Nav");
   const auto awayVolume = s->scene().resolve("AwayVolume");
@@ -322,15 +323,26 @@ TEST_CASE("Session viewpoint bind: routed Inline unload interrupts an in-flight 
   REQUIRE(control);
   REQUIRE(nav);
   REQUIRE(awayVolume);
+  const auto awayEvents = s->scene().resolve("AwayEvents");
+  REQUIRE(awayEvents);
   std::vector<double> completed;
   std::vector<double> homeBindings;
   std::vector<double> awayBindings;
+  std::vector<double> restored;
+  std::vector<double> awayUnbound;
+  std::vector<std::pair<double, bool>> routed;
+  ctx.addNodeFieldWriteListener(awayEvents.get(), [&](const auto &event) {
+    if (event.field == "set_boolean")
+      routed.emplace_back(event.time, std::any_cast<SFBool>(event.value));
+  });
   ctx.observe(nav.get(), "transitionComplete", [&](const auto &event) { completed.push_back(event.time); });
   ctx.observe(home.get(), "isBound", [&](const auto &event) {
-    if (!std::any_cast<SFBool>(event.value)) homeBindings.push_back(event.time);
+    if (std::any_cast<SFBool>(event.value)) restored.push_back(event.time);
+    else homeBindings.push_back(event.time);
   });
   ctx.observe(away.get(), "isBound", [&](const auto &event) {
     if (std::any_cast<SFBool>(event.value)) awayBindings.push_back(event.time);
+    else awayUnbound.push_back(event.time);
   });
   int awayEntries = 0;
   ctx.observe(awayVolume.get(), "enterTime", [&](const auto &) { ++awayEntries; });
@@ -339,20 +351,57 @@ TEST_CASE("Session viewpoint bind: routed Inline unload interrupts an in-flight 
   s->tick(1);
   CHECK(homeBindings == std::vector<double>{1});
   CHECK(awayBindings == homeBindings);
+  CHECK((routed == std::vector<std::pair<double, bool>>{{1, true}}));
   s->tick(2);
   CHECK(ctx.cameraWorldPosition().z == doctest::Approx(20));
 
-  ctx.postEvent(control.get(), "set_boolean", SFBool{true});
-  s->tick(2.25);
+  bool replaced = false;
+  const std::weak_ptr<x3d::nodes::X3DNode> oldNode = away;
+  SUBCASE("routed load FALSE") {
+    ctx.postEvent(control.get(), "set_boolean", SFBool{true});
+    s->tick(2.25);
+    CHECK_FALSE(s->scene().resolve("Away"));
+  }
+  SUBCASE("no caller holds the departing source") {
+    away.reset();
+    ctx.postEvent(control.get(), "set_boolean", SFBool{true});
+    s->tick(2.25);
+    CHECK(oldNode.expired());
+  }
+  SUBCASE("URL replacement") {
+    const auto library = s->scene().resolve("Library");
+    REQUIRE(library);
+    ctx.postEvent(library.get(), "url", x3d::core::MFString{"replacement.x3d"});
+    s->tick(2.25);
+    replaced = true;
+    const auto replacement = s->scene().resolve("Away");
+    REQUIRE(replacement);
+    CHECK(replacement != away);
+    CHECK_FALSE(ctx.graph().sinks({replacement.get(), "isBound"}).empty());
+  }
   CHECK(ctx.boundViewpoint() == home.get());
-  CHECK_FALSE(x3d::runtime::geombounds::getField<bool>(*away, "isBound", true));
-  CHECK(x3d::runtime::geombounds::getField<double>(*away, "bindTime", -1) == doctest::Approx(2.25));
+  CHECK(restored == std::vector<double>{2.25});
+  CHECK(awayUnbound == restored);
+  CHECK((routed == std::vector<std::pair<double, bool>>{{1, true}, {2.25, false}}));
+  if (away) {
+    CHECK(ctx.graph().sinks({away.get(), "isBound"}).empty());
+    CHECK_FALSE(x3d::runtime::geombounds::getField<bool>(*away, "isBound", true));
+    CHECK(x3d::runtime::geombounds::getField<double>(*away, "bindTime", -1) == doctest::Approx(2.25));
+  }
   s->tick(5);
   CHECK(completed.empty());
   s->tick(6.25);
   CHECK(ctx.cameraWorldPosition().z == doctest::Approx(10));
   CHECK(completed == std::vector<double>{6.25});
   CHECK(awayEntries == 0);
+  if (replaced) {
+    const auto replacement = s->scene().resolve("Away");
+    REQUIRE(replacement);
+    ctx.postEvent(replacement.get(), "set_bind", SFBool{true});
+    s->tick(7);
+    CHECK(ctx.boundViewpoint() == replacement.get());
+    CHECK((routed == std::vector<std::pair<double, bool>>{{1, true}, {2.25, false}, {7, true}}));
+  }
 }
 
 TEST_CASE("Session viewpoint bind: pop uses current jump fields and stored offsets") {

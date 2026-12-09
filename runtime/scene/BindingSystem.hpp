@@ -184,7 +184,7 @@ public:
   // Publish while its outgoing ROUTEs are live during ordinary scene edits.
   // Other teardown paths may already have suspended the departing nodes.
   void removeNodes(const std::unordered_set<const X3DNode *> &nodes,
-                   bool publishDeparture = false) {
+                   const std::function<bool(X3DNode *)> &publishDeparture = {}) {
     if (nodes.empty() || !poster_) return;
     const auto removed = [&](const X3DNode *node) { return nodes.contains(node); };
     for (const auto *node : nodes)
@@ -194,7 +194,7 @@ public:
     std::erase_if(initialFirst_, [&](const auto &entry) { return removed(entry.second); });
 
     const BindingStack::Emit emit = [&](X3DNode *node, bool bound) {
-      if (!publishDeparture && removed(node)) {
+      if (removed(node) && (!publishDeparture || !publishDeparture(node))) {
         setIsBound(node, false);
         setBindTime(node, clock_());
       } else {

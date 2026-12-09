@@ -268,7 +268,7 @@ private:
     nodes.clear();
     collect(tile.group.get());
     for (const auto &peer : tile.scene->protoPeerNodes) collect(peer.get());
-    ctx.detachNodes(nodes);
+    ctx.retireResourceNodes(nodes);
     scene_.resolvedInlineRoutes.erase(std::remove_if(scene_.resolvedInlineRoutes.begin(),
         scene_.resolvedInlineRoutes.end(), [&](const ResolvedProtoRoute &r) {
           return nodes.count(r.from.get()) || nodes.count(r.to.get());
@@ -291,7 +291,7 @@ private:
       else for (const auto &tile : state.children) collectPeers(tile);
       if (state.displayed == 0 && !lod->getRootNode().empty())
         state.authoredRootFields.importFrom(*scene_.authorFields, &oldNodes);
-      ctx.detachNodes(oldNodes);
+      ctx.retireResourceNodes(oldNodes);
       scene_.resolvedInlineRoutes.erase(std::remove_if(scene_.resolvedInlineRoutes.begin(),
           scene_.resolvedInlineRoutes.end(), [&](const ResolvedProtoRoute &r) {
             return oldNodes.count(r.from.get()) || oldNodes.count(r.to.get());
@@ -488,7 +488,7 @@ private:
     collect(old.group.get());
     for (const auto &root : scopeRoots) collect(root.get());
 
-    ctx.detachNodes(nodes);
+    ctx.retireResourceNodes(nodes);
     auto touches = [&](const ResolvedProtoRoute &r) {
       return nodes.count(r.from.get()) || nodes.count(r.to.get());
     };

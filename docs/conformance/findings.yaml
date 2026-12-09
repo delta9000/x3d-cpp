@@ -6802,12 +6802,14 @@
   clause: "7.2.2, 23.3.1"
   severity: minor
   status: fixed
-  summary: Ordinary scene graph removal routes the active viewpoint's unbind output before detaching the node.
+  summary: Scene graph and Inline resource removal route the active viewpoint's unbind output before detaching the source.
   note: >-
-    The scene synchronization step formerly cleared isBound silently for the
-    departing node. It now publishes the unbind while the node and its ROUTEs
-    are alive. Removing a subtree also removes buried entries in that subtree
-    before restoring the surviving top. The finding covers scene graph edits.
+    Scene synchronization publishes unbind while the node and its ROUTEs
+    are alive. Removing a subtree removes its buried entries before restoring
+    the surviving top. During an Inline unload or URL replacement, the SDK
+    keeps the departing binding source and its outgoing ROUTEs through the
+    removal timestamp's cascade, then releases them. The replacement has its
+    own identity and ROUTEs.
 
 - id: CORE-BIND-EMPTY-NAVIGATION-MODE
   nodes: [NavigationInfo, Viewpoint]
