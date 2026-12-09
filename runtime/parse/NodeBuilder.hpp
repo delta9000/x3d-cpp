@@ -22,6 +22,8 @@ class Scene;
 class ProtoInstance;
 struct ProtoWarning;
 struct ReaderWarning;
+struct Import;
+struct Export;
 }
 
 namespace x3d::codec {
@@ -54,6 +56,8 @@ public:
   void recordPrototype(const std::string &name, const char *nodeType,
                        std::vector<runtime::ProtoWarning> &warnings);
   void recordDef(const std::string &name, std::vector<runtime::ReaderWarning> &warnings);
+  void checkAliases(std::vector<runtime::Import> &imports, std::vector<runtime::Export> &exports,
+                    std::vector<runtime::ReaderWarning> &warnings) const;
 
 private:
   Names names_;

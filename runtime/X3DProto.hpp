@@ -143,7 +143,7 @@ struct ReaderWarning {
   // '}', a header the reader had to assume); `preserved` says whether content
   // was kept.
   enum class Kind {
-    UnknownNode, ProfileCoerced, Value, CyclicUse, Version, UnknownField, Syntax, DuplicateDef
+    UnknownNode, ProfileCoerced, Value, CyclicUse, Version, UnknownField, Syntax, NameConflict
   };
   Kind kind;
   std::string detail;

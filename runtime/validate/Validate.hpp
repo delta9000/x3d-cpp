@@ -36,7 +36,7 @@ enum class DiagnosticCategory : std::uint8_t {
   IfsCoordIndex,  ///< "ifs-coord-index": IndexedFaceSet coordinates, no coordIndex
   IlsCoordIndex,  ///< "ils-coord-index": IndexedLineSet coordinates, no coordIndex
   HAnim,          ///< "hanim": an HAnimHumanoid finding
-  DefName,        ///< "def": invalid or repeated DEF name
+  DefName,        ///< "def": invalid DEF name or an authored name collision
   UnknownField,   ///< "field": a field name the node type does not have
   Syntax,         ///< "syntax": malformed syntax or invalid scene structure
 };

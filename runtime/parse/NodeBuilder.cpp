@@ -32,9 +32,33 @@ void AuthoredNames::recordPrototype(const std::string &name, const char *nodeTyp
 void AuthoredNames::recordDef(const std::string &name,
                               std::vector<runtime::ReaderWarning> &warnings) {
   if (name.empty() || names_.defs.insert(name).second) return;
-  warnings.push_back({runtime::ReaderWarning::Kind::DuplicateDef,
+  warnings.push_back({runtime::ReaderWarning::Kind::NameConflict,
       "duplicate DEF '" + name + "' in the same scope", true,
       {runtime::extract::ResourceDiagnostic::Reason::Malformed, {}, {}, {}, name, "DEF"}});
+}
+
+void AuthoredNames::checkAliases(std::vector<runtime::Import> &imports,
+                                std::vector<runtime::Export> &exports,
+                                std::vector<runtime::ReaderWarning> &warnings) const {
+  const auto report = [&](const char *statement, const std::string &name) {
+    warnings.push_back({runtime::ReaderWarning::Kind::NameConflict,
+        std::string(statement) + " alias '" + name + "' conflicts in the same scope", true,
+        {runtime::extract::ResourceDiagnostic::Reason::Malformed, {}, {}, statement, name, "AS"}});
+  };
+  std::unordered_set<std::string> imported, exported;
+  for (auto &entry : imports) {
+    const auto &alias = entry.alias();
+    if (alias.empty()) continue;
+    entry.aliasConflict = names_.defs.contains(alias) || !imported.insert(alias).second;
+    if (entry.aliasConflict) report("IMPORT", alias);
+  }
+  for (auto &entry : exports) {
+    const auto &alias = entry.alias();
+    if (alias.empty()) continue;
+    entry.aliasConflict = (alias != entry.localDEF && names_.defs.contains(alias)) ||
+                          imported.contains(alias) || !exported.insert(alias).second;
+    if (entry.aliasConflict) report("EXPORT", alias);
+  }
 }
 
 void bindAuthoredProto(runtime::ProtoInstance &instance, const runtime::Scene &scope,

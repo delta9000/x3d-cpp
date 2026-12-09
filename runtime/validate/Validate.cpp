@@ -234,9 +234,6 @@ void fontStyleValues(const Font &font, Diagnostics &out) {
 void readerDiagnostics(const X3DDocument &doc, Diagnostics &out) {
   using Reason = extract::ResourceDiagnostic::Reason;
   const bool requireDeclaredProto = parseX3DVersion(doc.version) == core::X3DVersion{4, 0};
-  const auto isDefError = [](const auto &resource) {
-    return resource.reason == Reason::Malformed && resource.field == "DEF";
-  };
   const auto isProtoError = [requireDeclaredProto](const auto &resource) {
     if (resource.reason == Reason::InterfaceMismatch) return true;
     if (resource.nodeType == "ProtoInstance")
@@ -249,7 +246,7 @@ void readerDiagnostics(const X3DDocument &doc, Diagnostics &out) {
   for (const auto &w : doc.rangeWarnings) add(out, Category::Range, Severity::Warning, w.message());
   for (const auto &w : doc.protoWarnings) {
     if (w.resource.reason == Reason::CapabilityMismatch) continue;
-    if (isDefError(w.resource)) {
+    if (w.resource.isAuthoredNameConflict()) {
       add(out, Category::DefName, Severity::Error, w.detail, &w.resource);
       continue;
     }
@@ -258,7 +255,7 @@ void readerDiagnostics(const X3DDocument &doc, Diagnostics &out) {
   }
   for (const auto &w : doc.inlineWarnings) {
     if (w.resource.reason == Reason::CapabilityMismatch) continue;
-    if (isDefError(w.resource)) {
+    if (w.resource.isAuthoredNameConflict()) {
       add(out, Category::DefName, Severity::Error, w.detail, &w.resource);
       continue;
     }
@@ -274,7 +271,7 @@ void readerDiagnostics(const X3DDocument &doc, Diagnostics &out) {
   // exceedance: the document is not valid X3D at the version it declares.
   for (const auto &w : doc.readerWarnings) {
     using Kind = ReaderWarning::Kind;
-    if (w.kind == Kind::DuplicateDef) {
+    if (w.kind == Kind::NameConflict) {
       add(out, Category::DefName, Severity::Error, w.detail, &w.resource);
       continue;
     }

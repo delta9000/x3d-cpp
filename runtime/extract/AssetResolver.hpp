@@ -158,6 +158,10 @@ struct ResourceDiagnostic {
   std::string field;     // authoring field, e.g. "url"
 
   bool present() const { return reason != Reason::None; }
+  bool isAuthoredNameConflict() const {
+    return reason == Reason::Malformed && (field == "DEF" ||
+           (field == "AS" && (nodeType == "IMPORT" || nodeType == "EXPORT")));
+  }
 };
 
 // default stub: makeNullAssetResolver() returns a callable that always answers

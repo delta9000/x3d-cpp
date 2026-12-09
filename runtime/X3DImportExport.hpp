@@ -16,6 +16,9 @@ struct Import {
   std::string inlineDEF;    // DEF of the Inline node whose scene is imported
   std::string importedDEF;  // DEF inside that scene to bring into this one
   std::string as;           // local alias (optional)
+  bool aliasConflict = false; // retained for round trips, excluded from binding
+
+  const std::string &alias() const { return as.empty() ? importedDEF : as; }
 };
 
 /**
@@ -25,6 +28,9 @@ struct Import {
 struct Export {
   std::string localDEF;  // DEF in this scene to expose
   std::string as;        // exported alias (optional)
+  bool aliasConflict = false;
+
+  const std::string &alias() const { return as.empty() ? localDEF : as; }
 };
 
 } // namespace x3d::runtime
