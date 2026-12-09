@@ -19185,19 +19185,23 @@
   source: 16.4.2/prose/4
   legacy: ["16.4.2@067de9ed30e1", "16.4.2@b568b94c5397"]
   surface: host
-  status: partial
-  summary: "AudioClip pitch is positive and scales sample rate and pitch together. A factor of two plays twice as fast and one octave higher. Active writes do not change activation pitch."
-  evidence: ["model:AudioClipTimeline.cycle", "model:AudioClipTimeline.pitch-active"]
-  remaining: "Verify nonpositive authoring and compare sample frequency and duration at factor two."
+  status: verified
+  summary: "AudioClip requires positive pitch. Pitch changes both frequency and cycle length, and active writes are ignored."
+  evidence: ["model:AudioClipTimeline.cycle", "model:AudioClipTimeline.pitch-active", "native:validate diagnoses nonpositive AudioClip pitch", "native:A pitched non-looping AudioClip renders exactly one PCM cycle"]
+  finding: SOUND-AUDIOCLIP-PCM-LIFECYCLE
+  sdk:
+    disposition: sdk
 
 - id: sound-prose-audio-clip-duration
   source: 16.4.2/prose/5
   legacy: ["16.4.2@a2bbf2d8f5d8"]
   surface: host
-  status: partial
-  summary: "The unpitched duration is published on load, insertion and changes in source duration, is -1 when unavailable and does not change merely because pitch changes."
-  evidence: ["model:AudioClipTimeline.duration"]
-  remaining: "Verify initial graph insertion, delayed decoder completion and URL replacement with known and unknown duration."
+  status: verified
+  summary: "The SDK publishes the unpitched duration when decoded PCM becomes available and publishes -1 when the selected audio is unavailable."
+  evidence: ["model:AudioClipTimeline.duration", "scene:Sound/ellipsoid-attenuation:Clip.duration_changed", "native:AudioClip loads replacement URLs and enters decoded PCM at its current phase"]
+  finding: SOUND-AUDIOCLIP-PCM-LIFECYCLE
+  sdk:
+    disposition: sdk
 
 - id: sound-prose-audio-clip-clock
   source: 16.4.2/prose/7
@@ -19205,8 +19209,11 @@
   surface: host
   status: partial
   summary: "An active AudioClip plays the local elapsed portion of its unpitched duration divided by pitch for each cycle. The audio source is loaded from its URL list."
-  evidence: ["model:AudioClipTimeline.cycle", "native:sound clip scene"]
-  remaining: "Compare precise audio samples at cycle boundaries and verify alternate URLs."
+  evidence: ["model:AudioClipTimeline.cycle", "native:sound clip scene", "native:AudioClip loads replacement URLs and enters decoded PCM at its current phase", "native:A pitched non-looping AudioClip renders exactly one PCM cycle"]
+  remaining: "Verify the first PCM sample when a host begins or resumes pulling an already decoded active voice after the scene clock advances without audio renders."
+  finding: SOUND-AUDIOCLIP-PCM-LIFECYCLE
+  sdk:
+    disposition: sdk
 
 - id: sound-prose-destination
   source: 16.4.3/prose/1

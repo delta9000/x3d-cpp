@@ -3194,6 +3194,17 @@ TEST_CASE("validate checks authored LOD transition ranges") {
   CHECK(values.front().message == "LOD.children requires one more node than LOD.range values");
 }
 
+TEST_CASE("validate diagnoses nonpositive AudioClip pitch") {
+  const auto doc = parse(
+      R"(<X3D version='4.0' profile='Full'><Scene>)"
+      R"(<Sound><AudioClip pitch='0'/></Sound><Sound><AudioClip pitch='-1'/></Sound>)"
+      R"(<Sound><AudioClip pitch='2'/></Sound></Scene></X3D>)");
+  const auto ranges = only(doc, Category::Range);
+  REQUIRE(ranges.size() == 2);
+  for (const auto &issue : ranges)
+    CHECK(issue.message.starts_with("AudioClip.pitch:"));
+}
+
 TEST_CASE("validate enforces the concrete media types of Sound.source") {
   const auto doc = parse(
       R"(<X3D version='4.0' profile='Full'><Scene>)"

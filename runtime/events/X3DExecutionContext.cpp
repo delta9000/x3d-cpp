@@ -672,6 +672,10 @@ bool acceptsAcousticInput(const X3DNode &node, std::string_view field, const std
 }
 
 bool acceptsSoundInput(const X3DNode &node, std::string_view field, const std::any &value) {
+  if (field == "pitch" && dynamic_cast<const nodes::AudioClip *>(&node)) {
+    const auto *pitch = std::any_cast<SFFloat>(&value);
+    return !pitch || (std::isfinite(*pitch) && *pitch > 0.0f);
+  }
   if (field == "source" && dynamic_cast<const nodes::Sound *>(&node)) {
     const auto *source = std::any_cast<SFNode>(&value);
     return !source || !*source || isClassicSoundSource(**source);

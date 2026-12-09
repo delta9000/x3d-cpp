@@ -192,7 +192,10 @@ private:
   }
 
   static double authoredRate(const x3d::nodes::X3DTimeDependentNode *node) {
-    if (auto *a = dynamic_cast<const x3d::nodes::AudioClip *>(node)) return a->getPitch();
+    if (const auto *clip = dynamic_cast<const x3d::nodes::AudioClip *>(node)) {
+      const auto rate = clip->getPitch();
+      return std::isfinite(rate) && rate > 0.0f ? rate : 1.0f;
+    }
     if (auto *m = dynamic_cast<const x3d::nodes::MovieTexture *>(node)) return m->getSpeed();
     // §16.4.5: computedPlaybackRate = playbackRate * 2^(detune/1200).
     if (auto *b = dynamic_cast<const x3d::nodes::BufferAudioSource *>(node))

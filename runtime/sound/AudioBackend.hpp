@@ -273,6 +273,8 @@ struct NodeParams {
 
   /** @brief A non-looping Buffer outputs silence after the last playable frame. */
   bool stopAtEnd = false;
+  /** @brief Initial position in PCM frames, for a clip decoded while active. */
+  double bufferStartFrame = 0.0;
 };
 
 /**
