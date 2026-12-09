@@ -1058,13 +1058,24 @@ void visitProfileUrlLists(Profile profile, const X3DNode &node, Report &&report)
 }
 
 template <class Report>
-void visitFullMatrixAndTimeLimits(Profile profile, const X3DNode &node,
+void visitFullAuthoredArrayLimits(Profile profile, const X3DNode &node,
                                  const DynamicFieldStore &fields, Report &&report) {
   if (profile != Profile::Full) return;
-  // Annex F.6 limits apply to the nodes listed by F.5. The built-in matrix
-  // arrays are vertex attributes, while Script and shader interfaces can
-  // declare arbitrary matrix and time arrays.
+  // Annex F.6 applies to Table F.3 nodes. geometryPropertyLimits and
+  // interpolatorProfileLimits handle the geometry properties and key rows
+  // with their own counts, including the per-key coordinate and normal limits.
+  constexpr std::array<std::string_view, 24> builtInNodes{
+      "Background", "ColorInterpolator", "ContourPolyline2D", "CoordinateChaser",
+      "CoordinateDamper", "EaseInEaseOut", "Extrusion", "GeoPositionInterpolator",
+      "HAnimDisplacer", "HAnimHumanoid", "Matrix3VertexAttribute", "Matrix4VertexAttribute",
+      "NurbsCurve2D", "NurbsTextureCoordinate", "OrientationInterpolator", "PositionInterpolator",
+      "PositionInterpolator2D", "RigidBody", "SplinePositionInterpolator",
+      "SplinePositionInterpolator2D", "SquadOrientationInterpolator", "TexCoordChaser2D",
+      "TexCoordDamper2D", "TextureBackground",
+  };
   const auto type = node.nodeTypeName();
+  const bool nurbsControlPointLimit =
+      type == "NurbsCurve2D" || type == "ContourPolyline2D" || type == "NurbsTextureCoordinate";
   const auto check = [&](const core::FieldInfo &field) {
     if (field.access != core::AccessType::InitializeOnly &&
         field.access != core::AccessType::InputOutput)
@@ -1074,17 +1085,28 @@ void visitFullMatrixAndTimeLimits(Profile profile, const X3DNode &node,
       if (array && array->size() > limit)
         report(profileArrayLimitMessage(node, profile, field.x3dName, limit, "values"));
     };
+    const auto vector2Limit = field.x3dName == "controlPoint" && nurbsControlPointLimit ? 1'500 : 15'000;
+    using enum core::X3DFieldType;
     switch (field.type) {
-    case core::X3DFieldType::MFMatrix3d: reportCount.template operator()<core::MFMatrix3d>(256); break;
-    case core::X3DFieldType::MFMatrix3f: reportCount.template operator()<core::MFMatrix3f>(256); break;
-    case core::X3DFieldType::MFMatrix4d: reportCount.template operator()<core::MFMatrix4d>(256); break;
-    case core::X3DFieldType::MFMatrix4f: reportCount.template operator()<core::MFMatrix4f>(256); break;
-    case core::X3DFieldType::MFTime: reportCount.template operator()<core::MFTime>(1000); break;
+    case MFColor: reportCount.template operator()<core::MFColor>(15'000); break;
+    case MFColorRGBA: reportCount.template operator()<core::MFColorRGBA>(15'000); break;
+    case MFMatrix3d: reportCount.template operator()<core::MFMatrix3d>(256); break;
+    case MFMatrix3f: reportCount.template operator()<core::MFMatrix3f>(256); break;
+    case MFMatrix4d: reportCount.template operator()<core::MFMatrix4d>(256); break;
+    case MFMatrix4f: reportCount.template operator()<core::MFMatrix4f>(256); break;
+    case MFRotation: reportCount.template operator()<core::MFRotation>(1'000); break;
+    case MFTime: reportCount.template operator()<core::MFTime>(1'000); break;
+    case MFVec2d: reportCount.template operator()<core::MFVec2d>(vector2Limit); break;
+    case MFVec2f: reportCount.template operator()<core::MFVec2f>(vector2Limit); break;
+    case MFVec3d: reportCount.template operator()<core::MFVec3d>(15'000); break;
+    case MFVec3f: reportCount.template operator()<core::MFVec3f>(15'000); break;
+    case MFVec4d: reportCount.template operator()<core::MFVec4d>(15'000); break;
+    case MFVec4f: reportCount.template operator()<core::MFVec4f>(15'000); break;
     default: break;
     }
   };
-  if (type == "Matrix3VertexAttribute" || type == "Matrix4VertexAttribute") {
-    if (const auto *value = findField(node, "value")) check(*value);
+  if (std::ranges::find(builtInNodes, type) != builtInNodes.end()) {
+    for (const auto &field : node.fields()) check(field);
   } else if (type == "Script" || type == "ComposedShader" || type == "PackagedShader" ||
              type == "ShaderProgram") {
     for (const auto &field : fields.authorFields(node)) check(field);
@@ -1249,7 +1271,7 @@ void sceneStructure(const Scene &rootScene, bool checkProfile, Diagnostics &out)
           visitProfileUrlLists(source->second, *node, [&](std::string issue) {
             addProfileValueIssue(out, std::move(issue));
           });
-          visitFullMatrixAndTimeLimits(source->second, *node, *scene.authorFields, [&](std::string issue) {
+          visitFullAuthoredArrayLimits(source->second, *node, *scene.authorFields, [&](std::string issue) {
             addProfileValueIssue(out, std::move(issue));
           });
         }
@@ -2053,7 +2075,7 @@ void profileAuthoredLimits(const Scene &scene, Diagnostics &out) {
       visitProfileUrlLists(profile, *node, [&](std::string issue) {
         oversizedValues.insert(std::move(issue));
       });
-      visitFullMatrixAndTimeLimits(profile, *node, fields, [&](std::string issue) {
+      visitFullAuthoredArrayLimits(profile, *node, fields, [&](std::string issue) {
         oversizedValues.insert(std::move(issue));
       });
       forEachChild(*node, child);
