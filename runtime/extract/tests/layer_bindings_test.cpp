@@ -218,6 +218,79 @@ TEST_CASE("set_bind binds within the node's own layer") {
   CHECK(eyeOf(layers[1].camera.viewMatrix).z == doctest::Approx(3));
 }
 
+TEST_CASE("Background and Fog emit independent binding transitions per layer") {
+  auto s = session(
+      "<Background DEF='RootBackground'/><Fog DEF='RootFog'/>"
+      "<LayerSet order='0 1 2' activeLayer='1'>"
+      "<Layer DEF='A'><Background DEF='BackA'/><Fog DEF='FogA'/></Layer>"
+      "<Layer DEF='B'><Background DEF='BackB'/><TextureBackground DEF='AltBackB'/>"
+      "<Fog DEF='FogB'/><Fog DEF='AltFogB'/></Layer></LayerSet>");
+  auto &ctx = s->context();
+  const auto *a = def(*s, "A");
+  const auto *b = def(*s, "B");
+  struct Change {
+    const X3DNode *node;
+    bool bound;
+    double time;
+  };
+  std::vector<Change> changes;
+  for (const auto *name : {"RootBackground", "RootFog", "BackA", "FogA",
+                           "BackB", "AltBackB", "FogB", "AltFogB"}) {
+    ctx.observe(def(*s, name), "isBound", [&](const auto &event) {
+      changes.push_back({event.node, std::any_cast<SFBool>(event.value), event.time});
+    });
+  }
+  const auto postBind = [&](const char *name, bool bind) {
+    const auto node = s->scene().resolve(name);
+    REQUIRE(node);
+    ctx.postEvent(node.get(), "set_bind", SFBool{bind});
+  };
+  const auto checkChange = [&](std::size_t index, const char *name, bool bound, double time) {
+    CHECK(changes.at(index).node == def(*s, name));
+    CHECK(changes.at(index).bound == bound);
+    CHECK(changes.at(index).time == time);
+  };
+  const auto checkOtherLayers = [&] {
+    CHECK(ctx.boundBackground(nullptr) == def(*s, "RootBackground"));
+    CHECK(ctx.boundFog(nullptr) == def(*s, "RootFog"));
+    CHECK(ctx.boundBackground() == def(*s, "BackA"));
+    CHECK(ctx.boundBackground(a) == def(*s, "BackA"));
+    CHECK(ctx.boundFog() == def(*s, "FogA"));
+    CHECK(ctx.boundFog(a) == def(*s, "FogA"));
+  };
+
+  s->tick(0);
+  checkOtherLayers();
+  CHECK(ctx.boundBackground(b) == def(*s, "BackB"));
+  CHECK(ctx.boundFog(b) == def(*s, "FogB"));
+  changes.clear();
+
+  postBind("AltBackB", true);
+  postBind("AltFogB", true);
+  s->tick(1.25);
+  checkOtherLayers();
+  CHECK(ctx.boundBackground(b) == def(*s, "AltBackB"));
+  CHECK(ctx.boundFog(b) == def(*s, "AltFogB"));
+  REQUIRE(changes.size() == 4);
+  checkChange(0, "BackB", false, 1.25);
+  checkChange(1, "AltBackB", true, 1.25);
+  checkChange(2, "FogB", false, 1.25);
+  checkChange(3, "AltFogB", true, 1.25);
+  changes.clear();
+
+  postBind("AltBackB", false);
+  postBind("AltFogB", false);
+  s->tick(2.5);
+  checkOtherLayers();
+  CHECK(ctx.boundBackground(b) == def(*s, "BackB"));
+  CHECK(ctx.boundFog(b) == def(*s, "FogB"));
+  REQUIRE(changes.size() == 4);
+  checkChange(0, "AltBackB", false, 2.5);
+  checkChange(1, "BackB", true, 2.5);
+  checkChange(2, "AltFogB", false, 2.5);
+  checkChange(3, "FogB", true, 2.5);
+}
+
 TEST_CASE("A light illuminates only its own layer") {
   auto s = session(
       "<LayerSet order='0 1 2'>"

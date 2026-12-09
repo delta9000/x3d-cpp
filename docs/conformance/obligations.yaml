@@ -3882,12 +3882,12 @@
 - id: core-review-bindable-per-layer
   source: 7.2.2@64ab7f1d113a
   surface: runtime
-  status: partial
-  summary: Independent layer stacks bind Viewpoints and NavigationInfo and accept layer-local changes.
+  status: verified
+  summary: Independent layer stacks bind Viewpoint, NavigationInfo, Background and Fog. Replacing the bound Background or Fog emits the paired isBound events at the same timestamp within that layer.
   evidence:
     - "native:HUD fixture: each layer binds its own Viewpoint and NavigationInfo"
     - "native:set_bind binds within the node's own layer"
-  remaining: Verify distinct Fog and Background stacks across the same layers and each category's transition outputs.
+    - "native:Background and Fog emit independent binding transitions per layer"
 
 - id: core-review-bindable-single-scene-stacks
   source: 7.2.2@6016df627baa
