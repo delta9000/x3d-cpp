@@ -182,6 +182,30 @@ std::vector<Component> profileComponents(Profile profile, std::optional<core::X3
   return out;
 }
 
+std::vector<Component> modelComponentShortfalls(const Scene &source, const Scene &model) {
+  if (!source.sourceVersion || source.sourceVersion->major < 4 || !source.sourceProfile)
+    return {};
+  const auto declaredLevels = [](const Scene &scene) {
+    std::map<std::string, int> levels;
+    if (scene.sourceProfile)
+      for (const auto &component : profileComponents(*scene.sourceProfile, scene.sourceVersion))
+        levels.emplace(component.name, component.level);
+    for (const auto &component : scene.sourceComponents) {
+      auto &level = levels[component.name];
+      level = std::max(level, component.level);
+    }
+    return levels;
+  };
+  const auto provided = declaredLevels(source);
+  std::vector<Component> out;
+  for (const auto &[component, level] : declaredLevels(model)) {
+    const auto available = provided.find(component);
+    if (level > (available == provided.end() ? 0 : available->second))
+      out.push_back({component, level});
+  }
+  return out;
+}
+
 std::optional<Profile> fittingProfile(const Scene &scene, std::span<const Profile> candidates) {
   const auto usage = componentUsage(scene);
   if (candidates.empty()) {

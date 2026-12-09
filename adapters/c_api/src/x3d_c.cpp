@@ -103,6 +103,7 @@ struct x3d_session {
   mutable std::vector<x3d_string> renderedTextureUrls;
   x3d_anchor_handler anchorHandler = nullptr;
   void *anchorUser = nullptr;
+  const sdk::AnchorActivation *anchorCandidate = nullptr;
   x3d_browser_handler browserHandler = nullptr;
   void *browserUser = nullptr;
   // How a replaceWorld document loads its Inline and EXTERNPROTO urls: the
@@ -433,6 +434,12 @@ auto withAnchorActivation(x3d_session &session, const sdk::AnchorActivation &act
   const x3d_anchor_activation view{anchor, urls.data(), urls.size(), parameters.data(),
                                    parameters.size(), activation.baseUrl.c_str(),
                                    activation.description.c_str()};
+  struct RestoreCandidate {
+    x3d_session &session;
+    const sdk::AnchorActivation *previous;
+    ~RestoreCandidate() { session.anchorCandidate = previous; }
+  } restore{session, std::exchange(session.anchorCandidate,
+                                  activation.checkWorld ? &activation : nullptr)};
   return callback(&view);
 }
 
@@ -1682,6 +1689,16 @@ x3d_status x3d_world_document(const x3d_world *world, x3d_doc **out) {
                                            x3d::codec::makeLocalFileInlineResolver(base));
     }();
     result = new x3d_doc{std::move(document), base};
+  });
+}
+
+x3d_status x3d_session_check_anchor_world(const x3d_session *pointer, const x3d_doc *world) {
+  return boundary([&] {
+    const auto &session = checkedSession(pointer);
+    require(session.anchorCandidate, X3D_ERR_ARGUMENT,
+            "Anchor world checks require an active candidate callback");
+    require(session.anchorCandidate->checkWorld(required(world).document.scene),
+            X3D_ERR_UNSUPPORTED, "Anchor world exceeds its source document's component capabilities");
   });
 }
 

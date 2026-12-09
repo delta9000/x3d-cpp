@@ -39,6 +39,10 @@ std::vector<ComponentShortfall> profileShortfalls(const Scene &scene, Profile pr
 std::vector<Component> profileComponents(Profile profile);
 std::vector<Component> profileComponents(Profile profile, std::optional<core::X3DVersion> edition);
 
+/// X3D 4.x §9.3.2: declarations the referenced model makes above its source
+/// document's capabilities. The comparison includes implicit profile levels.
+std::vector<Component> modelComponentShortfalls(const Scene &source, const Scene &model);
+
 std::optional<Profile> fittingProfile(const Scene &scene,
                                       std::span<const Profile> candidates = {});
 
