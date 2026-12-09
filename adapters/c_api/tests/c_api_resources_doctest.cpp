@@ -325,6 +325,49 @@ TEST_CASE("C API: deferred EXTERNPROTO keeps its handle and emits only later eve
   CHECK(x3d_session_destroy(session) == X3D_OK);
 }
 
+TEST_CASE("C API: an opted-in Inline displays ready content while its EXTERNPROTO waits") {
+  Host host;
+  const std::string base = "memory://project";
+  const auto childUrl = base + "/sub/child.x3d";
+  const auto libraryUrl = base + "/sub/item.x3d";
+  host.delivered[childUrl] = R"(<X3D profile='Full' version='4.0'><Scene>
+    <ExternProtoDeclare name='External' url='"item.x3d#Item"'/>
+    <Shape><Box/></Shape><ProtoInstance DEF='Waiting' name='External'/>
+    <EXPORT localDEF='Waiting'/>
+  </Scene></X3D>)";
+  const std::string world = R"(<X3D profile='Full' version='4.0'><Scene>
+    <Inline DEF='Child' url='"sub/child.x3d"'/>
+    <IMPORT inlineDEF='Child' importedDEF='Waiting' AS='Imported'/>
+  </Scene></X3D>)";
+  x3d_load_options options{};
+  options.struct_size = sizeof options;
+  options.encoding = X3D_ENCODING_XML;
+  options.base_dir = base.c_str();
+  options.resource_handler = fetch;
+  options.resource_user = &host;
+  options.defer_extern_protos = 1;
+  x3d_doc *doc = nullptr;
+  REQUIRE(x3d_doc_load_memory_with_options(world.data(), world.size(), &options, &doc) == X3D_OK);
+  x3d_session *session = nullptr;
+  REQUIRE(x3d_session_create(&doc, &session) == X3D_OK);
+  const x3d_node *waiting = nullptr;
+  REQUIRE(x3d_session_find_def(session, "Imported", &waiting) == X3D_OK);
+  CHECK(itemCount(session) == 1);
+  CHECK(host.asked[childUrl] == 1);
+  CHECK(host.asked[libraryUrl] == 1);
+  host.delivered[libraryUrl] = R"(<X3D profile='Full' version='4.0'><Scene>
+    <ProtoDeclare name='Item'><ProtoBody><Shape><Sphere/></Shape></ProtoBody></ProtoDeclare>
+  </Scene></X3D>)";
+  REQUIRE(x3d_session_tick(session, 0) == X3D_OK);
+  const x3d_node *attached = nullptr;
+  REQUIRE(x3d_session_find_def(session, "Imported", &attached) == X3D_OK);
+  CHECK(attached == waiting);
+  CHECK(itemCount(session) == 2);
+  CHECK(host.asked[childUrl] == 1);
+  CHECK(host.asked[libraryUrl] == 2);
+  CHECK(x3d_session_destroy(session) == X3D_OK);
+}
+
 TEST_CASE(
     "C API: scripts run on the linked engine and fetch through the handler") {
   if (!x3d_script_engine()) {

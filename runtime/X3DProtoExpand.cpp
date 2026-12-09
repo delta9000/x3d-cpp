@@ -1234,22 +1234,27 @@ std::vector<ExternProtoSplice> retryPendingExterns(
       original.declaration = instance.declaration;
       original.expanded = true;
     }
-    for (auto &[name, node] : scene.defs)
-      if (node == placeholder) node = primary;
-    context.callerResults.emplace(placeholder, primary);
     splices.push_back({std::move(placeholder), std::move(primary)});
   }
-  if (!splices.empty()) {
-    context.replaceOnly = true;
-    context.visitedCallerNodes.clear();
-    ExpandGuard guard;
-    for (auto *roots : {&scene.rootNodes, &scene.protoPeerNodes})
-      for (auto &node : *roots)
-        node = proto_detail::materializeCallerNode(node, scene, resolver, baseUrl,
-                                                   guard, warnings, context);
-    scene.resolveRoutes();
-  }
+  spliceExternPlacements(scene, splices);
   return splices;
+}
+
+void spliceExternPlacements(Scene &scene, const std::vector<ExternProtoSplice> &splices) {
+  if (splices.empty()) return;
+  proto_detail::ExpandContext context;
+  context.replaceOnly = true;
+  for (const auto &splice : splices) context.callerResults.emplace(splice.placeholder, splice.primary);
+  for (auto &[name, node] : scene.defs)
+    if (auto replacement = context.callerResults.find(node); replacement != context.callerResults.end())
+      node = replacement->second;
+  ExpandGuard guard;
+  std::vector<ProtoWarning> unused;
+  for (auto *roots : {&scene.rootNodes, &scene.protoPeerNodes})
+    for (auto &node : *roots)
+      node = proto_detail::materializeCallerNode(node, scene, x3d::codec::noopProtoResolver, {},
+                                                 guard, unused, context);
+  scene.resolveRoutes();
 }
 
 } // namespace x3d::runtime

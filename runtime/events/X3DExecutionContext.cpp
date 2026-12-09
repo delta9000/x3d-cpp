@@ -244,6 +244,45 @@ void X3DExecutionContext::attachResolvedExterns(
       for (const auto &sink : endpoints(to, false))
         routes.emplace_back(source, sink);
   });
+  // Hoisted Inline ROUTEs also retain their endpoints for unload and later
+  // scene builds. Rebase those records along with the live event graph.
+  std::unordered_map<const X3DNode *, std::shared_ptr<X3DNode>> owners;
+  std::unordered_set<Scene *> scopes{&scene};
+  for (const auto &[_, child] : scene.expandedInlineScenes)
+    if (child) scopes.insert(child.get());
+  for (const auto &splice : splices) {
+    owners.emplace(splice.primary.get(), splice.primary);
+    for (const auto *scope : scopes) {
+      auto found = scope->protoRedirects.find(splice.primary.get());
+      if (found == scope->protoRedirects.end()) continue;
+      for (const auto &[_, targets] : found->second)
+        for (const auto &target : targets)
+          if (target.targetNode) owners.emplace(target.targetNode.get(), target.targetNode);
+    }
+  }
+  const auto remapRoutes = [&](std::vector<ResolvedProtoRoute> &records) {
+    if (!std::ranges::any_of(records, [&](const auto &route) {
+          return retired.contains(route.from.get()) || retired.contains(route.to.get());
+        })) return;
+    auto previous = std::exchange(records, {});
+    for (auto &route : previous) {
+      if (!retired.contains(route.from.get()) && !retired.contains(route.to.get())) {
+        records.push_back(std::move(route));
+        continue;
+      }
+      for (const auto &from : endpoints({route.from.get(), route.fromField}, true))
+        for (const auto &to : endpoints({route.to.get(), route.toField}, false))
+          records.push_back({from.node == route.from.get() ? route.from : owners.at(from.node), from.field,
+                             to.node == route.to.get() ? route.to : owners.at(to.node), to.field});
+    }
+  };
+  std::vector<ResolvedProtoRoute> newBodyRoutes(scene.resolvedProtoRoutes.begin() + firstBodyRoute,
+                                                scene.resolvedProtoRoutes.end());
+  remapRoutes(newBodyRoutes);
+  for (auto *scope : scopes) {
+    remapRoutes(scope->resolvedInlineRoutes);
+    remapRoutes(scope->resolvedProtoRoutes);
+  }
   auto &observers = writable(fieldObservers_);
   for (const auto &splice : splices) {
     auto previous = observers.extract(splice.placeholder.get());
@@ -266,8 +305,7 @@ void X3DExecutionContext::attachResolvedExterns(
   for (const auto *node : sceneNodes_)
     if (!previousNodes.contains(node)) attachNode(const_cast<X3DNode *>(node));
   for (const auto &[from, to] : routes) addRoute(from, to);
-  for (std::size_t i = firstBodyRoute; i < scene.resolvedProtoRoutes.size(); ++i) {
-    const auto &route = scene.resolvedProtoRoutes[i];
+  for (const auto &route : newBodyRoutes) {
     addRoute({route.from.get(), route.fromField}, {route.to.get(), route.toField});
   }
   markSceneTopologyChanged();

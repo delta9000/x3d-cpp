@@ -6,6 +6,7 @@
 #include "X3DImportExport.hpp"
 #include "X3DAuthoredScalarFields.hpp"
 #include "X3DProto.hpp"
+#include "X3DProtoResolver.hpp"
 #include "X3DRoute.hpp"
 
 #include <algorithm>
@@ -117,6 +118,15 @@ public:
     std::size_t candidate = 0;
   };
   std::vector<PendingExternInstance> pendingExternInstances;
+  // A mounted Inline retains its own loader and ancestry for deferred PROTOs.
+  x3d::codec::ProtoDeclarationResolver pendingProtoResolver;
+
+  bool canResumeExternProtos() const {
+    std::unordered_set<std::string_view> resumable;
+    for (const auto &entry : pendingExternInstances) resumable.insert(entry.pendingUrl);
+    return !resumable.empty() && std::ranges::all_of(pendingExternProtos,
+        [&](const auto &url) { return resumable.contains(url); });
+  }
 
   // Internal ROUTEs of expanded Inlines, pre-resolved against the child scene's
   // own DEF scope (never registered in this scene's `defs`). The bridge

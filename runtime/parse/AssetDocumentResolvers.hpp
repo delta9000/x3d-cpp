@@ -30,6 +30,8 @@ struct AssetDocumentResolvers {
   runtime::InlineResolver inlineScene;
 };
 
+enum class InlineExternProtos { Wait, Defer };
+
 /// Wraps the asset-backed PROTO callback at every document boundary. The
 /// supplied base is synchronous; decorators must not retain it after a call.
 using ProtoResolverDecorator =
@@ -144,6 +146,7 @@ struct Policy {
   ProtoDeclarationResolver protoOverride;
   runtime::InlineResolver inlineOverride;
   ProtoResolverDecorator decorateProto;
+  InlineExternProtos inlineExternProtos = InlineExternProtos::Wait;
 };
 
 struct Context {
@@ -171,9 +174,12 @@ resolveInline(Context &, const std::vector<std::string> &, const std::string &);
 // All nested callbacks have an explicitly bounded synchronous lifetime. They
 // refer to this invocation's context; no shared ownership cycle or hidden
 // thread-local/global loader policy is needed.
-inline AssetDocumentResolvers nestedResolvers(Context &context) {
+inline AssetDocumentResolvers nestedResolvers(Context &context,
+                                               ProtoDeclarationResolver independentProto = {}) {
+  const bool independent = bool(independentProto);
   AssetDocumentResolvers result{
-      context.policy.protoOverride ? context.policy.protoOverride
+      independent ? std::move(independentProto)
+          : context.policy.protoOverride ? context.policy.protoOverride
           : ProtoDeclarationResolver{[&context](const auto &urls, const auto &base) {
               return resolveProto(context, urls, base);
             }},
@@ -181,7 +187,7 @@ inline AssetDocumentResolvers nestedResolvers(Context &context) {
           : runtime::InlineResolver{[&context](const auto &urls, const auto &base) {
               return resolveInline(context, urls, base);
             }}};
-  if (context.policy.decorateProto)
+  if (!independent && context.policy.decorateProto)
     result.proto = context.policy.decorateProto(std::move(result.proto));
   return result;
 }
@@ -278,10 +284,16 @@ std::shared_ptr<Result> resolveDocument(Context &context,
       const Encoding enc = context.policy.hint == Encoding::Unknown
           ? sniff(url, body) : context.policy.hint;
       if (enc == Encoding::Unknown) continue;
-      const auto nested = nestedResolvers(context);
+      const bool defer = isInline && context.policy.inlineExternProtos == InlineExternProtos::Defer;
+      auto nested = nestedResolvers(context, defer ? makeResolvers(context.policy, context.active).proto
+                                                   : ProtoDeclarationResolver{});
       auto doc = parseDocument(body, enc, documentBaseDir(url),
                                nested.proto, nested.inlineScene);
       if (context.pending) return pending(url);
+      if (defer && !doc.scene.pendingExternProtos.empty()) {
+        if (!doc.scene.canResumeExternProtos()) return pending(url);
+        doc.scene.pendingProtoResolver = std::move(nested.proto);
+      }
       // EXTERNPROTO: only the selected declaration carries the document's
       // warnings (attached after selection below); its siblings are unused.
       std::vector<runtime::ProtoWarning> protoSource;
@@ -375,12 +387,15 @@ inline AssetDocumentResolvers makeResolvers(Policy policy,
 /// (the Inline loads later). A Pending EXTERNPROTO makes the Inline that
 /// needs it pending; in the top-level document it throws ProtoPendingError
 /// (the load reports Status::Pending).
+/// Defer mounts Inline documents whose pending declarations have scene
+/// placements, with a retained loader that can resume them during ticks.
 /// The policy is used for every nested Inline/EXTERNPROTO, with no I/O fallback.
 inline AssetDocumentResolvers assetResolversFrom(
     runtime::extract::AssetResolver resolver, Encoding hint,
-    ProtoResolverDecorator decorateProto) {
+    ProtoResolverDecorator decorateProto,
+    InlineExternProtos inlineExternProtos = InlineExternProtos::Wait) {
   return asset_document_detail::makeResolvers(
-      {std::move(resolver), hint, {}, {}, std::move(decorateProto)});
+      {std::move(resolver), hint, {}, {}, std::move(decorateProto), inlineExternProtos});
 }
 
 /// Existing callers need no decorator.

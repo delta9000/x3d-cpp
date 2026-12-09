@@ -5557,7 +5557,8 @@
     - "native:asset proto resolver: pending EXTERNPROTO exposes authored and typed initial values"
     - "native:Session: a pending EXTERNPROTO attaches silently and keeps its live identity"
     - "native:C API: deferred EXTERNPROTO keeps its handle and emits only later events"
-  remaining: "Verify pending declarations inside loaded Inline scenes and the bodies of active prototypes."
+    - "native:Session: an Inline stays active while its EXTERNPROTO attaches in scope"
+  remaining: "Verify pending declarations inside the bodies of active prototypes."
 
 - id: concepts-extern-pending-document-fields
   source: 4.4.5.2@f41394cf7541
@@ -5576,6 +5577,7 @@
   evidence:
     - "native:Session: a pending EXTERNPROTO attaches silently and keeps its live identity"
     - "native:C API: deferred EXTERNPROTO keeps its handle and emits only later events"
+    - "native:Session: an Inline stays active while its EXTERNPROTO attaches in scope"
 
 - id: concepts-extern-initial-output
   source: 4.4.5.2/prose/5
@@ -5586,7 +5588,8 @@
     - "native:asset proto resolver: pending EXTERNPROTO exposes authored and typed initial values"
     - "native:Session: a pending EXTERNPROTO attaches silently and keeps its live identity"
     - "native:C API: deferred EXTERNPROTO keeps its handle and emits only later events"
-  remaining: "Verify silent initial output for pending definitions inside loaded Inline scenes and active prototype bodies."
+    - "native:Session: an Inline stays active while its EXTERNPROTO attaches in scope"
+  remaining: "Verify silent initial output for pending definitions inside active prototype bodies."
 
 - id: concepts-extern-initial-output-session
   source: 4.4.5.2/prose/5
@@ -5597,6 +5600,16 @@
   evidence:
     - "native:Session: a pending EXTERNPROTO attaches silently and keeps its live identity"
     - "native:C API: deferred EXTERNPROTO keeps its handle and emits only later events"
+
+- id: concepts-extern-initial-output-inline
+  source: 4.4.5.2/prose/5
+  split_from: concepts-extern-initial-output
+  surface: runtime
+  status: verified
+  summary: "A mounted Inline keeps ready content visible while its placed external prototype is pending. The imported instance keeps its identity, receives its implementation's initial output silently, and sends later events to local and importing ROUTEs."
+  evidence:
+    - "native:Session: an Inline stays active while its EXTERNPROTO attaches in scope"
+    - "native:C API: an opted-in Inline displays ready content while its EXTERNPROTO waits"
 
 - id: concepts-extern-preferred-url
   source: 4.4.5.3/prose/1

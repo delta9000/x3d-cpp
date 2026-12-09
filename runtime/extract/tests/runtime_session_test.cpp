@@ -1714,6 +1714,129 @@ TEST_CASE("Session: a pending EXTERNPROTO attaches silently and keeps its live i
   CHECK(cancelled->fullSnapshot().added.empty());
 }
 
+TEST_CASE("Session: an Inline stays active while its EXTERNPROTO attaches in scope") {
+  const std::string base = "memory://project";
+  const auto childUrl = base + "/sub/child.x3d";
+  const auto libraryUrl = base + "/sub/library.x3d";
+  const std::string child = R"(<X3D profile='Interchange' version='4.0'>
+    <head><component name='Networking' level='3'/></head><Scene>
+      <ExternProtoDeclare name='External' url='"library.x3d#Item"'>
+        <field name='position' type='SFVec3f' accessType='inputOutput'/>
+        <field name='gain' type='SFFloat' accessType='inputOutput'/>
+        <field name='reported' type='SFVec3f' accessType='outputOnly'/>
+      </ExternProtoDeclare>
+      <Shape DEF='Ready'><Box/></Shape>
+      <ProtoInstance DEF='Waiting' name='External'>
+        <fieldValue name='position' value='7 8 9'/>
+      </ProtoInstance>
+      <Transform DEF='ChildSink'/>
+      <ROUTE fromNode='Waiting' fromField='reported' toNode='ChildSink' toField='set_translation'/>
+      <EXPORT localDEF='Waiting'/>
+    </Scene></X3D>)";
+  const std::string library = R"(<X3D profile='Interchange' version='4.0'><Scene>
+    <ProtoDeclare name='Item'><ProtoInterface>
+      <field name='position' type='SFVec3f' accessType='inputOutput' value='1 1 1'/>
+      <field name='gain' type='SFFloat' accessType='inputOutput' value='2'/>
+      <field name='reported' type='SFVec3f' accessType='outputOnly'/>
+    </ProtoInterface><ProtoBody><Transform>
+      <IS><connect nodeField='scale_changed' protoField='reported'/>
+        <connect nodeField='translation' protoField='position'/></IS>
+      <Shape><Sphere/></Shape>
+    </Transform></ProtoBody></ProtoDeclare>
+  </Scene></X3D>)";
+  unsigned childRequests = 0;
+  unsigned libraryRequests = 0;
+  bool arrived = false;
+  const auto loaders = x3d::codec::assetResolversFrom([&](const std::string &url, AssetKind kind) {
+    if (url == childUrl) {
+      CHECK(kind == AssetKind::Inline);
+      ++childRequests;
+      return AssetResult::makeReady({child.begin(), child.end()});
+    }
+    CHECK(url == libraryUrl);
+    CHECK(kind == AssetKind::ExternProto);
+    ++libraryRequests;
+    if (!arrived) return AssetResult::makePending();
+    return AssetResult::makeReady({library.begin(), library.end()});
+  }, x3d::codec::Encoding::Unknown, {}, x3d::codec::InlineExternProtos::Defer);
+  const std::string world = R"(<X3D profile='Full' version='4.0'><Scene>
+    <Inline DEF='Child' url='"sub/child.x3d"'/>
+    <IMPORT inlineDEF='Child' importedDEF='Waiting' AS='Imported'/>
+    <Transform DEF='RootSink'/>
+    <ROUTE fromNode='Imported' fromField='reported' toNode='RootSink' toField='set_translation'/>
+  </Scene></X3D>)";
+  auto doc = x3d::codec::parseDocument(world, x3d::codec::Encoding::XML, base,
+                                       loaders.proto, loaders.inlineScene);
+  REQUIRE(doc.scene.expandedInlineScenes.size() == 1);
+  const auto inlineNode = doc.scene.resolve("Child");
+  REQUIRE(inlineNode);
+  const auto scope = doc.scene.expandedInlineScenes.at(inlineNode.get());
+  const auto ready = scope->resolve("Ready");
+  const auto childSink = std::dynamic_pointer_cast<x3d::nodes::Transform>(scope->resolve("ChildSink"));
+  REQUIRE(ready);
+  REQUIRE(childSink);
+  SessionOptions options;
+  options.inlineResolver = loaders.inlineScene;
+  auto session = RuntimeSession::create(std::move(doc), options);
+  const auto pending = session->scene().resolve("Imported");
+  REQUIRE(pending);
+  CHECK(pending == scope->resolve("Waiting"));
+  const auto identity = session->idOf(pending);
+  const auto readyId = session->idOf(ready);
+  REQUIRE(identity);
+  REQUIRE(readyId);
+  const auto rootSink = std::dynamic_pointer_cast<x3d::nodes::Transform>(session->scene().resolve("RootSink"));
+  REQUIRE(rootSink);
+  unsigned events = 0;
+  auto &ctx = session->context();
+  const auto listener = ctx.observe(pending.get(), "reported", [&](const auto &) { ++events; });
+  CHECK(std::any_cast<SFVec3f>(ctx.authorFields().getValue(*pending, "reported")) == SFVec3f{});
+  CHECK(std::any_cast<SFVec3f>(ctx.authorFields().getValue(*pending, "position")) == SFVec3f{7, 8, 9});
+  CHECK(std::any_cast<float>(ctx.authorFields().getValue(*pending, "gain")) == 0);
+  session->tick(0);
+  CHECK(session->fullSnapshot().added.size() == 1);
+  CHECK(childRequests == 1);
+  CHECK(libraryRequests == 2);
+  arrived = true;
+  session->tick(1);
+  const auto active = std::dynamic_pointer_cast<x3d::nodes::Transform>(session->scene().resolve("Imported"));
+  REQUIRE(active);
+  CHECK(scope->resolve("Waiting") == active);
+  CHECK(session->nodeById(identity) == active.get());
+  CHECK(session->nodeById(readyId) == ready.get());
+  CHECK(active->getScale() == SFVec3f{1, 1, 1});
+  CHECK(active->getTranslation() == SFVec3f{7, 8, 9});
+  CHECK(std::any_cast<float>(ctx.authorFields().getValue(*active, "gain")) == 2);
+  CHECK(events == 0);
+  CHECK(rootSink->getTranslation() == SFVec3f{});
+  CHECK(childSink->getTranslation() == SFVec3f{});
+  CHECK(session->fullSnapshot().added.size() == 2);
+  REQUIRE(ctx.postEvent(active.get(), "scale", SFVec3f{4, 5, 6}) == FieldWriteResult::Ok);
+  session->tick(2);
+  CHECK(events == 1);
+  CHECK(rootSink->getTranslation() == SFVec3f{4, 5, 6});
+  CHECK(childSink->getTranslation() == SFVec3f{4, 5, 6});
+  CHECK(childRequests == 1);
+  CHECK(libraryRequests == 3);
+  CHECK(ctx.removeListener(listener));
+  REQUIRE(ctx.writeField(inlineNode.get(), "load", false) == FieldWriteResult::Ok);
+  session->tick(3);
+  CHECK(session->fullSnapshot().added.empty());
+  CHECK(session->nodeById(identity) == nullptr);
+
+  arrived = false;
+  auto removable = x3d::codec::parseDocument(world, x3d::codec::Encoding::XML, base,
+                                             loaders.proto, loaders.inlineScene);
+  auto cancelled = RuntimeSession::create(std::move(removable), options);
+  const auto childToUnload = cancelled->scene().resolve("Child");
+  REQUIRE(childToUnload);
+  REQUIRE(cancelled->context().writeField(childToUnload.get(), "load", false) == FieldWriteResult::Ok);
+  const auto before = libraryRequests;
+  cancelled->tick(0);
+  CHECK(libraryRequests == before);
+  CHECK(cancelled->fullSnapshot().added.empty());
+}
+
 TEST_CASE("Session: a pending Inline loads on the tick its bytes arrive") {
   PendingFetches host;
   const auto resolvers = x3d::codec::assetResolversFrom(host.resolver());

@@ -50,6 +50,7 @@ struct x3d_doc {
   sdk::X3DDocument document;
   std::string baseDir;
   x3d::codec::ProtoDeclarationResolver pendingProtoResolver{};
+  runtime::InlineResolver deferredInlineResolver{};
 };
 
 struct x3d_cancel {
@@ -1446,25 +1447,26 @@ x3d_status x3d_doc_load_memory_with_options(const char *data, size_t size,
     auto base = baseDirectory(settings.baseDir);
     sdk::LoadResult loaded;
     x3d::codec::ProtoDeclarationResolver pendingResolver;
+    runtime::InlineResolver deferredInline;
     if (settings.handler) {
-      auto loaders =
-          x3d::codec::assetResolversFrom(assetResolverFor(settings.handler, settings.user));
+      const auto mode = settings.deferExternProtos ? x3d::codec::InlineExternProtos::Defer
+                                                  : x3d::codec::InlineExternProtos::Wait;
+      auto loaders = x3d::codec::assetResolversFrom(assetResolverFor(settings.handler, settings.user),
+                                                    sdk::Encoding::Unknown, {}, mode);
       loaded = sdk::loadDocument(std::string(data, size), settings.encoding, base, loaders.proto,
                                  loaders.inlineScene, settings.limits);
       if (settings.deferExternProtos && loaded.status == sdk::LoadResult::Status::Pending) {
-        const auto &scene = loaded.document.scene;
-        std::unordered_set<std::string_view> resumable;
-        for (const auto &entry : scene.pendingExternInstances) resumable.insert(entry.pendingUrl);
-        if (!resumable.empty() && std::ranges::all_of(scene.pendingExternProtos,
-                [&](const auto &url) { return resumable.contains(url); }))
+        if (loaded.document.scene.canResumeExternProtos())
           pendingResolver = std::move(loaders.proto);
       }
+      if (settings.deferExternProtos) deferredInline = std::move(loaders.inlineScene);
     } else {
       loaded = sdk::loadDocument(std::string(data, size), settings.encoding, base,
                                  settings.limits);
     }
     if (!pendingResolver) checkLoad(loaded);
-    result = new x3d_doc{std::move(loaded.document), std::move(base), std::move(pendingResolver)};
+    result = new x3d_doc{std::move(loaded.document), std::move(base), std::move(pendingResolver),
+                         std::move(deferredInline)};
   });
 }
 
@@ -1569,7 +1571,9 @@ x3d_status x3d_session_create_with_options(x3d_doc **doc, const x3d_session_opti
     sdk::SessionOptions options;
     options.baseUrl = std::move(consumed->baseDir);
     options.protoResolver = std::move(consumed->pendingProtoResolver);
-    options.inlineResolver = x3d::codec::makeLocalFileInlineResolver(options.baseUrl);
+    const bool deferInlineExterns = bool(consumed->deferredInlineResolver);
+    options.inlineResolver = deferInlineExterns ? std::move(consumed->deferredInlineResolver)
+        : x3d::codec::makeLocalFileInlineResolver(options.baseUrl);
     if (opts) {
       options.interactive = opts->interactive != 0;
       session->anchorHandler = opts->anchor_handler;
@@ -1605,7 +1609,10 @@ x3d_status x3d_session_create_with_options(x3d_doc **doc, const x3d_session_opti
     if (has(offsetof(x3d_session_options, resource_user), sizeof(void *)) &&
         opts->resource_handler) {
       options.assetResolver = assetResolverFor(opts->resource_handler, opts->resource_user);
-      options.inlineResolver = x3d::codec::assetResolversFrom(options.assetResolver).inlineScene;
+      const auto mode = deferInlineExterns ? x3d::codec::InlineExternProtos::Defer
+                                          : x3d::codec::InlineExternProtos::Wait;
+      options.inlineResolver = x3d::codec::assetResolversFrom(options.assetResolver,
+                                                              sdk::Encoding::Unknown, {}, mode).inlineScene;
       // The handler gets urls resolved against the requesting document's base.
       options.assetResolverWithBase = [resolver = options.assetResolver](
                                           const std::string &url, runtime::extract::AssetKind kind,
