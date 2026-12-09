@@ -29,6 +29,7 @@
 #include "x3d/nodes/LineSet.hpp"
 #include "x3d/nodes/LoadSensor.hpp"
 #include "x3d/nodes/LOD.hpp"
+#include "x3d/nodes/MultiTextureCoordinate.hpp"
 #include "x3d/nodes/NavigationInfo.hpp"
 #include "x3d/nodes/NormalInterpolator.hpp"
 #include "x3d/nodes/OrientationInterpolator.hpp"
@@ -462,6 +463,21 @@ void pixelTexture3DImage(const nodes::PixelTexture3D &texture, Diagnostics &out)
         "PixelTexture3D.image has fewer pixels than its dimensions require");
 }
 
+// §12.2.4.1 permits repeated empty labels and requires distinct named sets.
+void textureCoordinateMappings(const nodes::MultiTextureCoordinate &multi,
+                               Diagnostics &out) {
+  std::unordered_set<core::SFString> mappings;
+  for (const auto &child : multi.getTexCoord()) {
+    if (!child) continue;
+    const auto *field = findField(*child, "mapping");
+    if (!field || field->type != core::X3DFieldType::SFString) continue;
+    const FieldRef<core::SFString> mapping(*child, *field);
+    if (mapping && !mapping->empty() && !mappings.insert(*mapping).second)
+      add(out, Category::Value, Severity::Error,
+          "MultiTextureCoordinate.texCoord repeats mapping '" + *mapping + "'");
+  }
+}
+
 bool hasInterpolatorArrayInput(const Scene &scene, const X3DNode *node, std::string_view field) {
   const std::string setter = "set_" + std::string(field);
   const auto accepts = [&](const auto &route) {
@@ -552,6 +568,8 @@ void sceneStructure(const Scene &rootScene, Diagnostics &out) {
               add(out, Category::Value, Severity::Error,
                   "Anchor.parameter requires keyword=value pairs");
           }
+        if (const auto *multi = dynamic_cast<const nodes::MultiTextureCoordinate *>(node))
+          textureCoordinateMappings(*multi, out);
         if (const auto *layout = dynamic_cast<const nodes::Layout *>(node))
           layoutValues(*layout, out);
         const auto checkDamperLengths = [&]<class Damper>(const Damper *damper) {

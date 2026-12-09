@@ -41,6 +41,42 @@ TEST_CASE("texture mapping: empty texCoordMapping uses UV set 0") {
   CHECK((m.textures[0].texCoordMapping.empty()));
 }
 
+TEST_CASE("texture mapping: the SDK selects named, fallback and standalone UV sets") {
+  const auto selected = [](std::string_view mapping, std::string_view coordinates) {
+    const std::string scene =
+        "<X3D version='4.0' profile='Full'><Scene><Shape><Appearance>"
+        "<UnlitMaterial emissiveTextureMapping='" + std::string(mapping) +
+        "'><PixelTexture image='1 1 3 0xff0000'/></UnlitMaterial></Appearance>"
+        "<IndexedFaceSet coordIndex='0 1 2 -1'>"
+        "<Coordinate point='0 0 0 1 0 0 0 1 0'/>" + std::string(coordinates) +
+        "</IndexedFaceSet></Shape></Scene></X3D>";
+    auto session = RuntimeSession::create(x3d::codec::parseDocument(scene));
+    const auto snapshot = session->fullSnapshot();
+    REQUIRE(snapshot.added.size() == 1);
+    const auto &item = session->extractor().item(snapshot.added.front());
+    REQUIRE(item.mesh);
+    REQUIRE(item.material.textures.size() == 1);
+    const auto channel = static_cast<std::size_t>(item.material.textures.front().channel);
+    return item.mesh->texcoordSets.at(channel);
+  };
+
+  const std::string first = "<TextureCoordinate mapping='first' point='0 0 0 0 0 0'/>";
+  const std::string second = "<TextureCoordinate mapping='second' point='1 1 1 1 1 1'/>";
+  const std::string duplicate = "<TextureCoordinate mapping='first' point='1 1 1 1 1 1'/>";
+  const std::string multi = "<MultiTextureCoordinate>" + first + second + duplicate +
+                            "</MultiTextureCoordinate>";
+  CHECK(selected("second", multi) == std::vector<SFVec2f>(3, {1, 1}));
+  for (const auto *name : {"first", "unmatched", ""}) {
+    CAPTURE(name);
+    CHECK(selected(name, multi) == std::vector<SFVec2f>(3, {0, 0}));
+  }
+  CHECK(selected("second", "<MultiTextureCoordinate>" + second + "</MultiTextureCoordinate>") ==
+        selected("second", second));
+  CHECK(selected("unmatched", "<MultiTextureCoordinate/>") ==
+        selected("", ""));
+  CHECK(selected("", "") == std::vector<SFVec2f>{{0, 0}, {1, 0}, {0, 1}});
+}
+
 TEST_CASE("Volume materials select transforms independently from their coordinate channels") {
   auto session = RuntimeSession::create(x3d::codec::parseDocument(R"(
     <X3D version='4.0' profile='Full'><Scene>
