@@ -3,6 +3,7 @@
 #define X3D_RUNTIME_PROTO_CLONE_HPP
 
 #include "FieldRead.hpp"
+#include "HAnimMotionEndFrame.hpp"
 #include "ResourceBudget.hpp"
 #include "X3DProto.hpp"
 #include "x3d/nodes/X3DNode.hpp"
@@ -65,6 +66,7 @@ deepClone(const std::shared_ptr<x3d::nodes::X3DNode> &src,
 
   for (const FieldInfo &f : src->fields()) {
     if (!f.get || !f.set) continue;                    // event-only/read-only
+    if (!hanim::explicitMotionEndFrame(*src, f.x3dName).value_or(true)) continue;
     if (f.type == X3DFieldType::SFNode) {
       FieldRef<std::shared_ptr<x3d::nodes::X3DNode>> child(*src, f);
       if (!child) continue;

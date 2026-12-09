@@ -60,9 +60,13 @@ inline int motionFrameCount(const nodes::HAnimMotion &motion, std::size_t width)
   return static_cast<int>(std::min(motion.getValues().size() / width, limit));
 }
 
-inline int motionFrameCount(const nodes::HAnimMotion &motion) {
+inline std::size_t motionFrameWidth(const nodes::HAnimMotion &motion) {
   const auto ignore = [](std::string_view) {};
-  return motionFrameCount(motion, visitMotionLayout(motion, ignore, ignore).value_or(0));
+  return visitMotionLayout(motion, ignore, ignore).value_or(0);
+}
+
+inline int motionFrameCount(const nodes::HAnimMotion &motion) {
+  return motionFrameCount(motion, motionFrameWidth(motion));
 }
 
 } // namespace x3d::runtime::hanim

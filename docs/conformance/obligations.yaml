@@ -9633,6 +9633,20 @@
     - "native:HAnimMotion normalizes frame selections before observers and ROUTEs"
     - "native:HAnimMotion steps from the frame selected earlier in the timestamp"
 
+- id: hanim-motion-frame-boundaries
+  source: 26.3.4/grammar/1
+  surface: runtime
+  status: verified
+  summary: Omitted endFrame follows the derived frame count, explicit zero sets the first-frame boundary, and manual steps follow the order of the two endpoints.
+  finding: HANIM-MOTION-FRAME-BOUNDARIES
+  evidence:
+    - "scene:HAnim/hanim-motion:Walk.endFrame"
+    - "scene:HAnim/hanim-motion:Walk.frameCount"
+    - "native:HAnimMotion computes only the omitted endFrame as motion data changes"
+    - "native:HAnimMotion preserves omitted and explicit zero endFrame across encodings"
+    - "native:HAnimMotion steps through a descending authored frame interval"
+    - "native:glb: an explicit endFrame zero exports only the first motion frame"
+
 - id: hanim-prose-motion-signature
   source: 26.3.4/grammar/1
   surface: runtime
@@ -9719,7 +9733,9 @@
     - "native:X3D 4.0 HAnim support levels use the Table 26.2 prerequisites"
     - "native:HAnimMotion frames, ordered Euler degrees and context events"
     - "native:HAnimMotion delivers frame and timing outputs to ECMAScript SAI"
-  remaining: "Verify ISO/IEC 19774-2:2019 §6.3 cycle boundaries, including the computed default endFrame after frame-count changes and explicitly authored endFrame zero."
+    - "native:HAnimMotion computes only the omitted endFrame as motion data changes"
+    - "native:HAnimMotion steps through a descending authored frame interval"
+  remaining: "Verify live startFrame and explicit endFrame readback against the available frame count. A non-looping motion with startFrame 2, endFrame 0, increment -1, and omitted frameIndex currently begins on frame 0 and stops before animating frames 2 and 1."
 
 - id: geometry2d-prose-plane
   source: 14.2.1/prose/2

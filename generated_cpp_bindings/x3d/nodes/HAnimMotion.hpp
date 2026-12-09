@@ -37,6 +37,10 @@ public:
 
   ~HAnimMotion() = default;
 
+  /// An omitted endFrame follows the last available frame (ISO/IEC 19774-2
+  /// §6.3).
+  bool hasExplicitEndFrame() const { return _hasExplicitEndFrame; }
+
   static SFBool getDefaultEnabled() { return true; }
 
   static SFInt32 getDefaultEndFrame() { return 0; }
@@ -169,13 +173,19 @@ public:
     validateEndFrame(value);
 
     _endFrame = value;
+
+    _hasExplicitEndFrame = true;
   }
 
   /**
    * Preserves out-of-range authored values during reader ingest.
    * Programmatic callers use setEndFrame() for range validation.
    */
-  void setEndFrameUnchecked(const SFInt32 &value) { _endFrame = value; }
+  void setEndFrameUnchecked(const SFInt32 &value) {
+    _endFrame = value;
+
+    _hasExplicitEndFrame = true;
+  }
 
   /**
    * SFInt32; access: outputOnly. Borrows the stored value.
@@ -191,7 +201,12 @@ public:
    * of frames present in the animation, equaling the number of sets of channel
    * data rows present in the values array.
    */
-  void emitFrameCount(const SFInt32 &value) { _frameCount = value; }
+  void emitFrameCount(const SFInt32 &value) {
+    _frameCount = value;
+
+    if (!_hasExplicitEndFrame)
+      _endFrame = value > 0 ? value - 1 : 0;
+  }
 
   /**
    * SFTime; access: inputOutput. Borrows the stored value.
@@ -477,6 +492,8 @@ protected:
                                     std::vector<RangeDiagnostic> &out);
 
 private:
+  bool _hasExplicitEndFrame{false};
+
   static void validateEndFrame(const SFInt32 &value) {
 
     if (value < 0)

@@ -3,10 +3,12 @@
 // HAnim skeleton holds the hierarchy; joints holds the USE reference.
 
 #include "X3DCodecs.hpp"
+#include "X3DProtoClone.hpp"
 #include "X3DRuntime.hpp"
 #include "parse/ClassicVrmlReader.hpp"
 #include "parse/JsonReader.hpp"
 #include "x3d/nodes/HAnimHumanoid.hpp"
+#include "x3d/nodes/HAnimMotion.hpp"
 #include "x3d/nodes/MetadataSet.hpp"
 #include "x3d/nodes/MetadataString.hpp"
 
@@ -109,4 +111,37 @@ TEST_CASE("HAnimHumanoid preserves info and equivalent metadata across encodings
   const auto classic = codec::ClassicVrmlReader{}.readDocument(codec::VrmlWriter{}.writeDocument(json));
   check(classic);
   check(codec::XmlReader{}.readDocument(codec::XmlWriter{}.writeDocument(classic)));
+}
+
+TEST_CASE("HAnimMotion preserves omitted and explicit zero endFrame across encodings") {
+  const auto parse = [](const runtime::X3DDocument &doc, const char *name) {
+    const auto motion = std::dynamic_pointer_cast<nodes::HAnimMotion>(doc.scene.resolve(name));
+    REQUIRE(motion);
+    return motion;
+  };
+  const auto check = [&](const runtime::X3DDocument &doc) {
+    const auto zero = parse(doc, "Zero");
+    const auto automatic = parse(doc, "Automatic");
+    zero->emitFrameCount(3);
+    automatic->emitFrameCount(3);
+    CHECK(zero->getEndFrame() == 0);
+    CHECK(automatic->getEndFrame() == 2);
+  };
+  const auto xml = codec::XmlReader{}.readDocument(R"(<X3D profile="Full" version="4.0"><Scene>
+    <HAnimMotion DEF="Zero" name="zero" endFrame="0"/>
+    <HAnimMotion DEF="Automatic" name="automatic"/>
+  </Scene></X3D>)");
+  check(xml);
+  const auto json = codec::JsonReader{}.readDocument(codec::JsonWriter{}.writeDocument(xml));
+  check(json);
+  const auto classic = codec::ClassicVrmlReader{}.readDocument(codec::VrmlWriter{}.writeDocument(json));
+  check(classic);
+  check(codec::XmlReader{}.readDocument(codec::XmlWriter{}.writeDocument(classic)));
+  for (const auto *name : {"Zero", "Automatic"}) {
+    const auto original = parse(xml, name);
+    const auto clone = std::dynamic_pointer_cast<nodes::HAnimMotion>(runtime::deepClone(original));
+    REQUIRE(clone);
+    clone->emitFrameCount(4);
+    CHECK(clone->getEndFrame() == (original->hasExplicitEndFrame() ? 0 : 3));
+  }
 }

@@ -3287,7 +3287,7 @@ GltfSceneExtras gltfExtrasFrom(const SceneExtractor &extractor,
       }
       std::size_t width = 0;
       const auto groups = Motion::decode(*humanoid, *motion, width);
-      const int count = width ? int(motion->getValues().size() / width) : 0;
+      const int count = hanim::motionFrameCount(*motion, width);
       if (count == 0) {
         ++skippedMotions;
         continue;
