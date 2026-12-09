@@ -438,8 +438,10 @@ TEST_CASE("buffer audio source scene") {
     renderAt(1.0);
     bool exact = true;
     for (int i = 0; i < x3d::test::kImmFrames && exact; ++i)
-      exact = std::fabs(out[static_cast<std::size_t>(i)] - ramp[static_cast<std::size_t>(i) % 8]) < 1e-6f;
-    CHECK_MESSAGE((exact), "buffer source: the authored ramp renders at its level");
+      exact = std::fabs(out[static_cast<std::size_t>(i)] - (i < 8 ? ramp[i] : 0.0f)) < 1e-6f;
+    CHECK_MESSAGE((exact), "buffer source: one-shot PCM is silent beyond the final frame");
+    sound.render(8, x3d::test::kImmSR, out);
+    CHECK(out == std::vector<float>(8, 0.0f));
     renderAt(1.01);
     CHECK_MESSAGE((rms(out) < 1e-6 && !src->getIsActive()),
                   "buffer source: non-loop renders once, then the lifecycle stops it");
@@ -503,7 +505,7 @@ TEST_CASE("buffer audio source channels and duration") {
     ctx.tick(1.0);
     sound.update(1.0, ctx);
     sound.renderStereo(3, x3d::test::kImmSR, out);
-    CHECK(out == std::vector<float>{0.5f, 0.25f, 1.0f, 0.5f, 0.5f, 0.25f});
+    CHECK(out == std::vector<float>{0.5f, 0.25f, 1.0f, 0.5f, 0.0f, 0.0f});
     CHECK(src->getBufferLength() == 2);
     CHECK(src->getBufferDuration() == doctest::Approx(2.0 / 48000.0));
     CHECK(src->getChannelCount() == 2);
@@ -531,6 +533,32 @@ TEST_CASE("buffer audio source channels and duration") {
     CHECK(src->getBufferLength() == 4);
     CHECK(src->getBufferDuration() == doctest::Approx(4.0 / 48000.0));
   }
+}
+
+TEST_CASE("BufferAudioSource replaces authored PCM and updates its metadata") {
+  auto src = std::make_shared<BufferAudioSource>();
+  src->setBuffer(MFFloat{0.5f});
+  src->setSampleRate(8000.0f);
+  src->setLoop(true);
+  auto dest = std::make_shared<AudioDestination>();
+  dest->setChildren(MFNode{src});
+  X3DExecutionContext ctx;
+  SoundSystem sound(std::make_shared<BuiltinDspBackend>());
+  sound.attach(dest.get(), ctx);
+  ctx.process();
+
+  src->setBuffer(MFFloat{0.125f, 0.25f, -0.5f, -0.75f});
+  src->setNumberOfChannels(2);
+  src->setSampleRate(32000.0f);
+  src->emitIsActive(true);
+  sound.update(0.0, ctx);
+  ctx.process();
+  std::vector<float> out;
+  sound.renderStereo(2, 32000.0f, out);
+  CHECK(out == std::vector<float>{0.125f, -0.5f, 0.25f, -0.75f});
+  CHECK(src->getBufferLength() == 2);
+  CHECK(src->getBufferDuration() == doctest::Approx(2.0 / 32000.0));
+  CHECK(src->getChannelCount() == 2);
 }
 
 TEST_CASE("BufferAudioSource URL playback preserves WAV channel identity") {
@@ -568,6 +596,7 @@ TEST_CASE("BufferAudioSource URL playback preserves WAV channel identity") {
 TEST_CASE("buffer audio source rate capture") {
   auto src = std::make_shared<BufferAudioSource>();
   src->setBuffer(makeRamp(8));
+  src->setLoop(true);
   src->setPlaybackRate(2.0f);
   src->setDetune(1200.0f);  // +1 octave over playbackRate 2 -> 4x
   src->setStartTime(1.0);

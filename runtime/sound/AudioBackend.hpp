@@ -207,8 +207,7 @@ struct NodeParams {
   /** @brief Loop region (BufferAudioSource): with `loop`, playback wraps from
    *         loopEnd back to loopStart, in seconds. A zero or oversized end
    *         means the buffer end. A start at or beyond that point repeats
-   *         the final frame, and inverted in-range bounds loop the whole buffer. Without
-   *         `loop` the source wraps the whole buffer and the lifecycle stops it. */
+   *         the final frame, and inverted in-range bounds loop the whole buffer. */
   bool loop = false;
   float loopStart = 0.0f, loopEnd = 0.0f;
 
@@ -265,6 +264,9 @@ struct NodeParams {
 
   /** @brief Number of channel planes in a Buffer's samples. */
   int sampleChannels = 1;
+
+  /** @brief A non-looping Buffer outputs silence after the last playable frame. */
+  bool stopAtEnd = false;
 };
 
 /**

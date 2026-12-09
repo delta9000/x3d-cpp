@@ -185,7 +185,7 @@ struct Voice {
   std::uint64_t renderedAt = 0;
   std::uint64_t pannerPath = 0;
   double phase = 0.0;
-  double cursor = 0.0;
+  double cursor = std::numeric_limits<double>::quiet_NaN();
   std::vector<BiquadHistory> biquad; // one per channel
   SampleHistory history; // Delay
   ConvolverState convolver;
@@ -908,9 +908,15 @@ struct BuiltinDspBackend::Impl {
           hi = std::min(end, length);
         }
       }
+      const bool oneShot = p.stopAtEnd && !p.loop;
+      if (std::isnan(voice.cursor))
+        voice.cursor = oneShot && step < 0.0 ? length - 1.0 : 0.0;
+      if (!oneShot && !(voice.cursor >= 0.0 && voice.cursor < length))
+        voice.cursor = step < 0.0 ? std::max(lo, hi - 1.0) : lo;
       for (std::size_t frame = 0; frame < out.samples.size(); frame += channels) {
+        if (oneShot && (voice.cursor < 0.0 || voice.cursor >= length)) break;
         const auto i = std::min(static_cast<std::size_t>(voice.cursor), sourceFrames - 1);
-        const auto next = loopAtEnd && i == sourceFrames - 1 ? i : (i + 1) % sourceFrames;
+        const auto next = (loopAtEnd || oneShot) && i == sourceFrames - 1 ? i : (i + 1) % sourceFrames;
         const double frac = voice.cursor - static_cast<double>(i);
         for (int channel = 0; channel < channels; ++channel) {
           const auto plane = channel * sourceFrames;
@@ -919,6 +925,7 @@ struct BuiltinDspBackend::Impl {
           out.samples[frame + channel] = static_cast<float>(p.gain * (a + (b - a) * frac));
         }
         voice.cursor += step;
+        if (oneShot) continue;
         // Crossing an edge carries at most one step past it, so a playhead
         // that starts outside the region enters it at the far edge.
         const double span = hi - lo;
@@ -1293,7 +1300,7 @@ void BuiltinDspBackend::setParam(NodeHandle node, Param param, float value) {
         voice.stopEpoch = n.stopEpoch;
       }
     if (st == 0 && it->second.kind == NodeKind::Buffer)
-      for (auto &[path, voice] : it->second.voices) voice.cursor = 0.0;
+      for (auto &[path, voice] : it->second.voices) voice.cursor = std::numeric_limits<double>::quiet_NaN();
     it->second.playState = st;
     it->second.timeState = st;
     break;
