@@ -118,6 +118,55 @@ def profile_levels(root: Path, sources: list[dict], component_names: dict[str, s
     return dict(sorted(profiles.items()))
 
 
+
+def component_prerequisites(root: Path, sources: list[dict], component_names: dict[str, str]) -> dict:
+    """Extract the first two columns of each published component support table."""
+    names = {name.casefold(): name for name in component_names.values()}
+    # The tables also use these labels for the corresponding named components.
+    names.update({
+        "interpolator": "Interpolation",
+        "environmentaldevicesensor": "EnvironmentalSensor",
+        "pointdevicesensor": "PointingDeviceSensor",
+    })
+    result = {}
+    for entry in sources:
+        if not entry["path"].startswith("components/"):
+            continue
+        path = entry["path"]
+        doc = html.fromstring((root / path).read_bytes())
+        matching = []
+        for table in doc.xpath("//table"):
+            rows = table.xpath("./tr|./thead/tr|./tbody/tr|./tfoot/tr")
+            if rows and [normalize(cell.text_content()).casefold()
+                         for cell in rows[0].xpath("./th|./td")][:2] == ["level", "prerequisites"]:
+                matching.append(rows[1:])
+        if len(matching) != 1:
+            raise ValueError(f"{path}: expected exactly one component support table")
+        levels = {}
+        for row in matching[0]:
+            cells = row.xpath("./td")
+            if not cells or not (level := normalize(cells[0].text_content())).isdigit():
+                continue
+            if int(level) != len(levels) + 1:
+                raise ValueError(f"{path}: unexpected support level {level}")
+            required = {}
+            value = normalize(" ".join(cells[1].itertext()))
+            if value.casefold() != "none":
+                for item in re.split(r"(?<=\d)\s*;\s*|(?<=\d)\s+(?=[A-Za-z])", value):
+                    match = re.fullmatch(r"(.+?)\s+([1-9]\d*)", item.rstrip(";"))
+                    if not match or (key := re.sub(r"\s+", "", match[1]).casefold()) not in names:
+                        raise ValueError(f"{path}: unrecognized prerequisite {item!r} at level {level}")
+                    name = names[key]
+                    if name in required:
+                        raise ValueError(f"{path}: repeated prerequisite {name} at level {level}")
+                    required[name] = int(match[2])
+            levels[level] = dict(sorted(required.items()))
+        if not levels:
+            raise ValueError(f"{path}: support table has no levels")
+        result[component_names[f'{entry["scope"]}.1.1']] = levels
+    return dict(sorted(result.items()))
+
+
 def inventory(root: Path) -> dict:
     sources = []
     component_names = {}
@@ -150,7 +199,8 @@ def inventory(root: Path) -> dict:
                          f"duplicate {sorted(scope for scope, n in by_scope.items() if n > 1)}")
     return {"standard": "ISO/IEC 19775-1:2023 (X3D 4.0)", "base_url": BASE, "sources": sources,
             "component_names": dict(sorted(component_names.items(), key=lambda item: int(item[0].split(".")[0]))),
-            "profiles": profile_levels(root, sources, component_names)}
+            "profiles": profile_levels(root, sources, component_names),
+            "component_prerequisites": component_prerequisites(root, sources, component_names)}
 
 
 def main() -> int:

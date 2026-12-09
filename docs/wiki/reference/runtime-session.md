@@ -84,6 +84,15 @@ advertises no capabilities. Leaving the option disengaged selects the
 generic SDK session for inspection and tolerant extraction. Document
 validation remains available through `sdk::validate`.
 
+Use `sdk::hostPrerequisiteShortfalls(capabilities, {4, 0})` to audit a
+browser's X3D 4.0 capability inventory. It audits explicitly advertised levels
+and the levels implied by named profiles, including prerequisites inherited
+from lower levels. Each result identifies the claim and the required component.
+`prerequisiteDefined` distinguishes a missing capability from an undefined
+level in the published standard. The optional result is empty for editions
+whose prerequisite tables are unavailable. Use the audit when preparing
+or checking an inventory for session admission.
+
 ### Behavior and input
 
 | Member and type | Default | Effect |

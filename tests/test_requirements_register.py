@@ -155,6 +155,26 @@ def test_official_inventory_covers_every_part_one_chapter_and_annex() -> None:
     assert data["component_names"]["26.1.1"] == "HAnim"
 
 
+
+def test_published_component_prerequisites_cover_all_support_levels() -> None:
+    from scripts import requirements_inventory as inventory
+
+    data = json.loads(inventory.MANIFEST.read_text())
+    matrix = data["component_prerequisites"]
+    assert set(matrix) == set(data["component_names"].values()) == set(data["profiles"]["Full"])
+    for component, maximum in data["profiles"]["Full"].items():
+        assert list(matrix[component]) == [str(level) for level in range(1, maximum + 1)]
+    assert matrix["Core"] == {"1": {}, "2": {}}
+    assert matrix["DIS"]["1"]["PointingDeviceSensor"] == 1
+    assert matrix["DIS"]["1"]["Interpolation"] == 1
+    assert matrix["Geospatial"]["2"]["EnvironmentalSensor"] == 1
+    assert matrix["Navigation"]["2"] == {"Core": 1, "EnvironmentalSensor": 2, "Grouping": 1, "Shape": 1}
+    unresolved = {(component, level, prerequisite, needed)
+                  for component, levels in matrix.items() for level, row in levels.items()
+                  for prerequisite, needed in row.items() if str(needed) not in matrix[prerequisite]}
+    assert unresolved == {("Shape", level, "Lighting", 4) for level in ("2", "3", "4")}
+
+
 def test_html_review_indexes_nested_prose_tables_and_grammar() -> None:
     from lxml import html
     from scripts import requirements_inventory as inventory

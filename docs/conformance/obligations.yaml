@@ -16,9 +16,15 @@
 - id: consistent-profile-definitions
   source: 4.6.3@1afb86c4fffe
   surface: reference
-  status: gap
+  status: partial
   summary: Published profile definitions must be internally consistent.
-  remaining: Reconcile the annex component levels, individual node exceptions and prerequisites against the component tables.
+  finding: PROFILE-PREREQUISITE-LIGHTING-LEVEL
+  evidence:
+    - "native:host prerequisite audit compares levels and reports undefined published requirements"
+    - "native:host prerequisite audit includes profile claims without extending authored profiles"
+  remaining: Resolve the undefined Lighting level 4 prerequisite in the published Shape table and finish the annex node-exception audit. The published CADInterchange and MedicalInterchange claims also require EnvironmentalSensor level 2 from Navigation. Keep these capabilities out of the authored profile until separately declared.
+  sdk:
+    disposition: sdk
 
 - id: undeclared-profile-prerequisites
   source: 4.6.3@4e6edb53c032
@@ -1379,7 +1385,26 @@
   surface: host
   status: gap
   summary: A host claiming a component level also supports the prerequisites for that level.
-  remaining: Validate advertised host capabilities against the prerequisite rows for each enabled component.
+  remaining: The SDK comparison is covered by component-advertisement-prerequisites-sdk. Verify that the application's inventory matches independently exercised backend capabilities.
+  sdk:
+    disposition: host
+    owner: X3D application integrator
+    configuration: X3D 4.0 browser with edition-qualified profile claims and a component inventory covering enabled backends
+    acceptance: Audit the advertised inventory and exercise each required component at its listed level on that same configuration. Each published prerequisite must be available for the advertised feature.
+
+- id: component-advertisement-prerequisites-sdk
+  source: 4.5.3@a9215dabe1f4
+  surface: runtime
+  status: verified
+  summary: The SDK compares the advertised component and profile levels against every published X3D 4.0 prerequisite, including lower-level dependencies. Undefined prerequisite levels are reported separately.
+  split_from: component-advertisement-prerequisites
+  finding: PROFILE-PREREQUISITE-LIGHTING-LEVEL
+  evidence:
+    - "native:host prerequisites audit covers the published X3D 4.0 support levels"
+    - "native:host prerequisite audit compares levels and reports undefined published requirements"
+    - "native:host prerequisite audit includes profile claims without extending authored profiles"
+  sdk:
+    disposition: sdk
 
 - id: component-amendment-table-format
   source: 4.5.3@8b0f959feeee
@@ -1836,7 +1861,12 @@
   surface: host
   status: gap
   summary: Both Time levels require Core level 1.
-  remaining: Confirm the host capability report reflects independently verified Core and Time support.
+  remaining: The SDK comparison is covered by component-advertisement-prerequisites-sdk. Verify the advertised levels against the running application.
+  sdk:
+    disposition: host
+    owner: X3D application integrator
+    configuration: X3D 4.0 browser advertising Time levels 1 and 2
+    acceptance: Check the advertised inventory includes Core level 1. On that configuration exercise the prerequisite components and observe a TimeSensor cycle.
 
 - id: event-utilities-transform-independent
   source: 30.2.1/prose/6
@@ -2070,7 +2100,12 @@
   surface: runtime
   status: gap
   summary: EventUtilities requires Core and Grouping at level 1.
-  remaining: Verify the named host's component capability report includes those prerequisites.
+  remaining: The SDK comparison is covered by component-advertisement-prerequisites-sdk. Verify the advertised levels against the running application.
+  sdk:
+    disposition: host
+    owner: X3D application integrator
+    configuration: X3D 4.0 browser advertising EventUtilities level 1
+    acceptance: Check the advertised inventory includes Core and Grouping at level 1. On that configuration exercise the prerequisite components and observe routed BooleanFilter outputs.
 
 - id: interpolation-keys-ordered
   source: 19.2.2@1f80639906e2
@@ -2562,7 +2597,12 @@
   surface: host
   status: gap
   summary: Interpolation level 1 requires Core, Grouping and Shape at level 1.
-  remaining: Verify the named host's reported capabilities include the three prerequisite levels.
+  remaining: The SDK comparison is covered by component-advertisement-prerequisites-sdk. Verify the advertised levels against the running application.
+  sdk:
+    disposition: host
+    owner: X3D application integrator
+    configuration: X3D 4.0 browser advertising Interpolation level 1
+    acceptance: Check the advertised inventory includes Core, Grouping, and Shape at level 1. On that configuration exercise the prerequisite components and observe routed PositionInterpolator results.
 
 - id: interpolation-level-1-fields
   source: 19.5/table-19.2/3
@@ -2578,7 +2618,12 @@
   surface: host
   status: gap
   summary: Interpolation level 2 requires Core, Grouping and Shape at level 1.
-  remaining: Verify the named host's reported capabilities include the three prerequisite levels.
+  remaining: The SDK comparison is covered by component-advertisement-prerequisites-sdk. Verify the advertised levels against the running application.
+  sdk:
+    disposition: host
+    owner: X3D application integrator
+    configuration: X3D 4.0 browser advertising Interpolation level 2
+    acceptance: Check the advertised inventory includes Core, Grouping, and Shape at level 1. On that configuration exercise the prerequisite components and observe routed ColorInterpolator results.
 
 - id: interpolation-level-2-fields
   source: 19.5/table-19.2/9
@@ -2594,7 +2639,12 @@
   surface: host
   status: gap
   summary: Interpolation level 3 requires Core, Grouping and Shape at level 1.
-  remaining: Verify the named host's reported capabilities include the three prerequisite levels.
+  remaining: The SDK comparison is covered by component-advertisement-prerequisites-sdk. Verify the advertised levels against the running application.
+  sdk:
+    disposition: host
+    owner: X3D application integrator
+    configuration: X3D 4.0 browser advertising Interpolation level 3
+    acceptance: Check the advertised inventory includes Core, Grouping, and Shape at level 1. On that configuration exercise the prerequisite components and observe routed PositionInterpolator2D results.
 
 - id: interpolation-level-3-fields
   source: 19.5/table-19.2/13
@@ -2610,7 +2660,12 @@
   surface: host
   status: gap
   summary: Interpolation level 4 requires Core, Grouping and Shape at level 1.
-  remaining: Verify the named host's reported capabilities include the three prerequisite levels.
+  remaining: The SDK comparison is covered by component-advertisement-prerequisites-sdk. Verify the advertised levels against the running application.
+  sdk:
+    disposition: host
+    owner: X3D application integrator
+    configuration: X3D 4.0 browser advertising Interpolation level 4
+    acceptance: Check the advertised inventory includes Core, Grouping, and Shape at level 1. On that configuration exercise the prerequisite components and observe routed SplinePositionInterpolator results.
 
 - id: interpolation-level-4-fields
   source: 19.5/table-19.2/17
@@ -2626,7 +2681,12 @@
   surface: host
   status: gap
   summary: Interpolation level 5 requires Core, Grouping and Shape at level 1.
-  remaining: Verify the named host's reported capabilities include the three prerequisite levels.
+  remaining: The SDK comparison is covered by component-advertisement-prerequisites-sdk. Verify the advertised levels against the running application.
+  sdk:
+    disposition: host
+    owner: X3D application integrator
+    configuration: X3D 4.0 browser advertising Interpolation level 5
+    acceptance: Check the advertised inventory includes Core, Grouping, and Shape at level 1. On that configuration exercise the prerequisite components and observe routed SquadOrientationInterpolator results.
 
 - id: interpolation-level-5-fields
   source: 19.5/table-19.2/23
@@ -2803,7 +2863,12 @@
   surface: host
   status: gap
   summary: Layering level 1 requires Core and Grouping at level 1.
-  remaining: Check the three levels on the same named host.
+  remaining: The SDK comparison is covered by component-advertisement-prerequisites-sdk. Verify the advertised levels against the running application.
+  sdk:
+    disposition: host
+    owner: X3D application integrator
+    configuration: X3D 4.0 browser advertising Layering level 1
+    acceptance: Check the advertised inventory includes Core and Grouping at level 1. On that configuration exercise the prerequisite components and observe a LayerSet with separate active stacks.
 
 - id: layering-level-one-layer
   source: 35.5/table-35.2/5
@@ -3031,7 +3096,12 @@
   surface: host
   status: gap
   summary: Both KeyDeviceSensor support levels require Core 1.
-  remaining: Verify both supported levels alongside the Core 1 capability on a named host.
+  remaining: The SDK comparison is covered by component-advertisement-prerequisites-sdk. Verify the advertised levels against the running application.
+  sdk:
+    disposition: host
+    owner: X3D application integrator
+    configuration: X3D 4.0 browser advertising KeyDeviceSensor levels 1 and 2
+    acceptance: Check the advertised inventory includes Core level 1. On that configuration exercise the prerequisite components and observe routed key and string input events.
 
 - id: key-device-level-one
   source: 21.5/table-21.3/4
@@ -3269,9 +3339,12 @@
   surface: host
   status: gap
   summary: Both TextureProjection support levels require Core, Grouping, Shape, Rendering and Texturing at level 1.
-  remaining: Check the prerequisite capabilities together with TextureProjection on a named host.
+  remaining: The SDK comparison is covered by component-advertisement-prerequisites-sdk. Verify the advertised levels against the running application.
   sdk:
-    disposition: sdk
+    disposition: host
+    owner: X3D application integrator
+    configuration: X3D 4.0 browser advertising TextureProjection levels 1 and 2
+    acceptance: Check the advertised inventory includes Core, Grouping, Shape, Rendering, and Texturing at level 1. On that configuration exercise the prerequisite components and observe perspective and parallel projection.
 
 - id: projector-level-one
   source: 42.5/table-42.2/4
@@ -3690,7 +3763,12 @@
   surface: host
   status: gap
   summary: All three table levels require Core, Time, Grouping and Navigation at level 1.
-  remaining: Verify prerequisite levels against the named host's reported component capabilities.
+  remaining: The SDK comparison is covered by component-advertisement-prerequisites-sdk. Verify the advertised levels against the running application.
+  sdk:
+    disposition: host
+    owner: X3D application integrator
+    configuration: X3D 4.0 browser advertising EnvironmentalSensor levels 1 through 3
+    acceptance: Check the advertised inventory includes Core, Time, Grouping, and Navigation at level 1. On that configuration exercise the prerequisite components and observe the corresponding proximity, visibility, and transform events.
 
 - id: environmental-level-one
   source: 22.5/table-22.2/4
@@ -4248,7 +4326,12 @@
   surface: host
   status: gap
   summary: Core is the prerequisite underlying the other components.
-  remaining: Verify the configured host reports the Core capabilities required by every component it advertises.
+  remaining: The SDK comparison is covered by component-advertisement-prerequisites-sdk. Verify the advertised levels against the running application.
+  sdk:
+    disposition: host
+    owner: X3D application integrator
+    configuration: X3D 4.0 browser advertising a non-Core component
+    acceptance: Check the advertised inventory includes Core level 1. On that configuration exercise the prerequisite components and observe Core field reads and ROUTEs.
 
 - id: core-review-bindable-per-layer
   source: 7.2.2@64ab7f1d113a
@@ -4786,9 +4869,12 @@
 - id: core-review-levels-and-prerequisites
   source: 7.5/table-7.2/2
   surface: host
-  status: gap
+  status: verified
   summary: Both Core levels have no component prerequisites.
-  remaining: Exercise a Core-only configured host without depending on any other X3D component.
+  evidence:
+    - "native:host prerequisites audit covers the published X3D 4.0 support levels"
+  sdk:
+    disposition: sdk
 
 - id: core-review-level-one-optional-prototyping
   source: 7.5/table-7.2/22
@@ -6512,7 +6598,12 @@
   surface: host
   status: gap
   summary: Every listed Grouping level requires Core 1.
-  remaining: Compare Core and Grouping levels in the named host's advertised capabilities.
+  remaining: The SDK comparison is covered by component-advertisement-prerequisites-sdk. Verify the advertised levels against the running application.
+  sdk:
+    disposition: host
+    owner: X3D application integrator
+    configuration: X3D 4.0 browser advertising Grouping levels 1 through 3
+    acceptance: Check the advertised inventory includes Core level 1. On that configuration exercise the prerequisite components and observe grouping edits and the corresponding routed outputs.
 
 - id: grouping-level-one
   source: 10.5/table-10.2/5

@@ -15,7 +15,8 @@ from pathlib import Path
 REPO_ROOT = Path(__file__).resolve().parent.parent
 GEN = REPO_ROOT / "scripts" / "gen_profile_tables.py"
 COMMITTED = REPO_ROOT / "runtime" / "validate"
-FRAGMENTS = ["node_component_table.gen.inc", "profile_defs.gen.inc", "profile_full_4_0.gen.inc"]
+FRAGMENTS = ["node_component_table.gen.inc", "profile_defs.gen.inc", "profile_full_4_0.gen.inc",
+             "component_prerequisites_4_0.gen.inc"]
 
 
 def _regenerate(out_dir: Path) -> None:
