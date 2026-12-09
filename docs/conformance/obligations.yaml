@@ -212,10 +212,11 @@
 - id: full-audio-clip-duration
   source: F.5/table-F.3/AudioClip/browser
   surface: host
-  status: partial
-  summary: A Full-profile browser supports a thirty-second uncompressed PCM WAV clip.
-  evidence: [model:AudioClipTimeline.duration]
-  remaining: Duration readback covers loading. Verify that the named host presents audio near the end of the thirty-second clip.
+  status: verified
+  summary: The built-in audio backend plays through the final second of a thirty-second uncompressed PCM WAV clip.
+  evidence:
+    - model:AudioClipTimeline.duration
+    - "native:Full profile: a 30-second PCM WAV clip plays through its final second"
 
 - id: glsl-fragment-fixed-function-texture
   source: I.3.2/fragment-shader/fixed-function-texture

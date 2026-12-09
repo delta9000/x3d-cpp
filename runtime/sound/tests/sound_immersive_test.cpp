@@ -24,6 +24,7 @@
 #include "x3d/nodes/MovieTexture.hpp"
 #include "x3d/nodes/Sound.hpp"
 
+#include <algorithm>
 #include <cmath>
 #include <cstdint>
 #include <cstdio>
@@ -118,6 +119,46 @@ TEST_CASE("sound clip scene") {
   sys.update(0.3, ctx);
   sys.renderStereo(x3d::test::kImmFrames, x3d::test::kImmSR, lr);
   CHECK_MESSAGE((rmsStereo(lr) < 1e-6), "scene: isPaused silences the clip");
+}
+
+TEST_CASE("Full profile: a 30-second PCM WAV clip plays through its final second") {
+  constexpr int rate = 8000;
+  constexpr int seconds = 30;
+  auto wav = makeWav16(rate, 1, seconds * rate);
+  // Leave only a tone at the end of the file. Early looping or truncation
+  // cannot produce the expected transition from silence to the final tone.
+  constexpr int headerBytes = 44;
+  std::fill(wav.begin() + headerBytes, wav.begin() + headerBytes + 2 * rate * (seconds - 1),
+            std::uint8_t{0});
+
+  auto clip = std::make_shared<AudioClip>();
+  clip->setUrl(MFString{"capacity.wav"});
+  auto snd = std::make_shared<Sound>();
+  snd->setSource(clip);
+  SoundSystem sound(std::make_shared<BuiltinDspBackend>());
+  sound.setAssetResolver([&](const std::string &, extract::AssetKind) {
+    return extract::AssetResult::makeReady(wav);
+  });
+  sound.setAudioDecoder(io::wav::makeWavDecoder());
+  X3DExecutionContext ctx;
+  ctx.setViewerWorldPose(Mat4::identity());
+  auto media = std::make_shared<MediaTimeSystem>();
+  media->attach(clip.get(), ctx);
+  ctx.addSystem(media);
+  sound.attach(snd.get(), ctx);
+
+  std::vector<float> lr;
+  for (int t = 0; t <= seconds; ++t) {
+    ctx.tick(t);
+    sound.update(t, ctx);
+    sound.renderStereo(rate, rate, lr);
+    INFO("second " << t);
+    if (t == seconds - 1)
+      CHECK(rmsStereo(lr) > 0.05);
+    else
+      CHECK(rmsStereo(lr) < 1e-6);
+  }
+  CHECK_FALSE(clip->getIsActive());
 }
 
 TEST_CASE("AudioClip load FALSE defers reading the url") {
