@@ -7429,3 +7429,22 @@
     The media in Sound.source supplies that start time when assigned.
     Classic Sound uses its authored intensity in the third sorting key,
     with the recommended decibel mapping applied during playback.
+
+
+
+- id: SOUND-SPATIAL-PANNER
+  nodes: [SpatialSound]
+  clause: "16.4.17, 16.4.18"
+  severity: major
+  status: fixed
+  summary: SpatialSound follows the Web Audio azimuth and stereo mixing law and applies the X3D distance cap.
+  note: >-
+    The equal-power path mixes inputs to at most two channels before
+    panning about the horizontal listener axis. The structural HRTF
+    remains selectable. The X3D maxDistance prose caps distance in all
+    three attenuation laws. The SDK uses the Web Audio zero-reference
+    rule for inverse and exponential models, and the Web Audio limiting
+    gain at a linear boundary with coincident distances. An inverted
+    distance interval has unity gain. SpatialSound shares Sound's
+    intensity mapping. PCM evidence covers both cone boundaries and
+    the gain between them.
