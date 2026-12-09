@@ -7247,3 +7247,17 @@
     Each output keeps its positional index. Enabled taps beyond the
     supported bus width emit silence. When disabled, all taps bypass
     selection and gain, including taps beyond the bus width.
+
+
+- id: SOUND-ANALYSER-TIMING-AND-GAIN
+  nodes: [Analyser]
+  clause: "16.4.1"
+  severity: major
+  status: fixed
+  summary: Analyser passes PCM through while its gain and timing change the measurements.
+  note: >-
+    The implementation follows the final paragraph, which states the
+    effect of the inherited fields specifically. The introductory paragraph
+    mentions gain as an exception to pass-through. In the implemented
+    reading gain scales the captured analysis samples, and starting,
+    pausing, resuming, and stopping affect capture without muting the bus.

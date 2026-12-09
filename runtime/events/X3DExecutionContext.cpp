@@ -17,6 +17,7 @@
 #include "NavigationSystem.hpp"
 #include "RecursionLimits.hpp"
 #include "SceneExtractor.hpp"
+#include "SoundFieldConstraints.hpp"
 #include "TransformSensorTarget.hpp"
 
 #include "x3d/nodes/FontStyle.hpp"
@@ -669,6 +670,11 @@ bool acceptsAcousticInput(const X3DNode &node, std::string_view field, const std
   return *coefficient >= 0.0f && *coefficient <= 1.0f;
 }
 
+bool acceptsSoundInput(const X3DNode &node, std::string_view field, const std::any &value) {
+  const auto *tail = std::any_cast<SFTime>(&value);
+  return field != "tailTime" || !tail || *tail == 0 || !fixedZeroTailProcessor(node);
+}
+
 // §12.4.4: values above 5 can name host-supported optional line styles.
 bool acceptsLineInput(const X3DNode &node, std::string_view field, const std::any &value) {
   const auto *style = std::any_cast<SFInt32>(&value);
@@ -927,6 +933,7 @@ FieldWriteResult X3DExecutionContext::postPhysicalEvent(
       !acceptsHAnimGeometryInput(*this, scene_, *node, canonical, value) ||
       (physical && !acceptsHAnimInput(*this, scene_, *node, *physical, value)) ||
       !acceptsAcousticInput(*node, canonical, value) ||
+      !acceptsSoundInput(*node, canonical, value) ||
       !acceptsLineInput(*node, canonical, value))
     return FieldWriteResult::Filtered;
   return cascade_.postEvent(node, field, std::move(value))
@@ -1394,6 +1401,7 @@ void X3DExecutionContext::installFieldWriteObserver() {
         !acceptsHAnimHumanoidValue(*this, scene_, *a.node, a.field, value) ||
         !acceptsHAnimGeometryInput(*this, scene_, *a.node, a.field, value) ||
         !acceptsAcousticInput(*a.node, a.field, value) ||
+        !acceptsSoundInput(*a.node, a.field, value) ||
         !acceptsLineInput(*a.node, a.field, value)) return false;
     if (value.type() != typeid(SFNode) && value.type() != typeid(MFNode)) return true;
     if (a.field != "removeChildren" && wouldCrossStaticGroup(value)) return false;

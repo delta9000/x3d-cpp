@@ -19155,11 +19155,13 @@
 
 - id: sound-prose-analyser
   source: 16.4.1/prose/2
-  surface: host
-  status: partial
-  summary: "Analyser derives bin count as half the FFT size, provides time and frequency signals with decibel byte bounds and smoothing, and has a zero tail. Its inherited timing controls analysis."
-  evidence: ["native:Analyser resizing reads earlier PCM and clamps FFT and byte ranges", "native:Analyser meters stereo before gain and freezes its snapshot in bypass"]
-  remaining: "Verify all output arrays and whether graph gain and analysis phase follow the prose together."
+  surface: runtime
+  status: verified
+  summary: Analyser derives the bin count as half the FFT size and supplies time and frequency data with decibel byte bounds and smoothing. Gain and timing affect the measurement, while audio passes through unchanged. Its tail is zero.
+  evidence: ["native:Analyser passes PCM through and reports the FFT peak and time data", "native:Analyser resizing reads earlier PCM and clamps FFT and byte ranges", "native:Analyser measures gained PCM and passes stereo output through", "native:Analyser timing controls measurement without silencing PCM", "native:validate requires a zero tail on X3D 4.0 Gain and Analyser"]
+  finding: SOUND-ANALYSER-TIMING-AND-GAIN
+  sdk:
+    disposition: sdk
 
 - id: sound-prose-audio-clip-pitch
   source: 16.4.2/prose/4
@@ -19312,11 +19314,22 @@
 
 - id: sound-prose-gain-node
   source: 16.4.12/prose/3
-  surface: host
+  surface: runtime
+  status: verified
+  summary: Gain applies linear amplification, attenuation or polarity inversion while active, with a zero tail. The validator diagnoses nonzero authored tails and the event cascade rejects nonzero writes.
+  evidence: ["native:an inbound event ramps Gain.gain", "native:Gain applies linear amplification at activation without a tail", "native:validate requires a zero tail on X3D 4.0 Gain and Analyser"]
+  sdk:
+    disposition: sdk
+
+- id: sound-prose-zero-tail-typed-setters
+  source: 16.4.12/prose/3
+  surface: binding
   status: partial
-  summary: "Gain amplifies or attenuates without a tail."
-  evidence: ["native:an inbound event ramps Gain.gain"]
-  remaining: "Observe the output immediately across gain and activation boundaries."
+  split_from: sound-prose-gain-node
+  summary: The generated C++ Gain and Analyser classes inherit the general nonnegative tailTime setter. The document validator and runtime field writes enforce the concrete zero-only requirement.
+  remaining: Enforce the concrete zero-only rule through the generated typed setters, including writes through the inherited processing-node interface.
+  sdk:
+    disposition: sdk
 
 - id: sound-prose-listener
   source: 16.4.13/prose/1

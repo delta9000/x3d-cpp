@@ -14,6 +14,7 @@
 #include "ProtoNameMaps.hpp"
 #include "RouteDiagnostics.hpp"
 #include "SceneNames.hpp"
+#include "SoundFieldConstraints.hpp"
 #include "TransformSensorTarget.hpp"
 #include "Utf8.hpp"
 #include "X3DProtoExpand.hpp"
@@ -1381,6 +1382,9 @@ void sceneStructure(const Scene &rootScene, bool checkProfile, Diagnostics &out)
       }
       if (x3d40) {
         geoMetadataValues(*node, out);
+        if (const auto *processor = fixedZeroTailProcessor(*node);
+            processor && processor->getTailTime() != 0)
+          add(out, Category::Range, Severity::Error, node->nodeTypeName() + ".tailTime must be zero");
         if (profileLimits) profileFieldLimits(*node, *scene.sourceProfile, out);
         interpolatorValues(ownedNode, scene.authoredScalarFields, [&](std::string_view field) {
           return hasInterpolatorArrayInput(scene, ownedNode.get(), field);

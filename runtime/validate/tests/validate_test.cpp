@@ -2514,6 +2514,17 @@ TEST_CASE("Text font style interfaces expose their fields and accept only font n
   CHECK(value.front().message == "Text.fontStyle requires X3DFontStyleNode, got Group");
 }
 
+TEST_CASE("validate requires a zero tail on X3D 4.0 Gain and Analyser") {
+  const auto scene = parse(R"(<X3D version='4.0' profile='Full'><Scene>
+    <AudioDestination><Gain tailTime='1'/><Analyser tailTime='2'/></AudioDestination>
+    <AudioDestination><Gain tailTime='0'/><Analyser/><Convolver tailTime='1'/></AudioDestination>
+    </Scene></X3D>)");
+  const auto ranges = only(scene, Category::Range);
+  REQUIRE(ranges.size() == 2);
+  for (const std::string_view message : {"Gain.tailTime must be zero", "Analyser.tailTime must be zero"})
+    CHECK(std::ranges::any_of(ranges, [message](const auto &issue) { return issue.message == message; }));
+}
+
 TEST_CASE("validate checks X3D 4.0 font language tag syntax") {
   const auto valid = parse(R"(<X3D version='4.0' profile='Full'><Scene>
     <Shape><Text><FontStyle language='en-US'/></Text></Shape>

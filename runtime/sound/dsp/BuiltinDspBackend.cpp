@@ -423,7 +423,7 @@ void analyse(Node &node, Voice &voice) {
     float mono = 0.0f;
     for (int c = 0; c < block.channels; ++c) mono += block.samples[i + c];
     mono /= static_cast<float>(block.channels);
-    history.pcm[history.write] = mono;
+    history.pcm[history.write] = mono * p.gain;
     history.write = (history.write + 1) % history.pcm.size();
   }
 
@@ -972,6 +972,12 @@ struct BuiltinDspBackend::Impl {
       break;
     }
 
+    // §16.4.1: timing and gain apply to analysis. The bus passes through.
+    if (n.kind == NodeKind::Analyser) {
+      if (p.enabled && n.timeState == 1) analyse(n, voice);
+      return;
+    }
+
     if (n.timeState == 0 && voice.stopEpoch != n.stopEpoch) {
       voice.stopEpoch = n.stopEpoch;
       voice.tail = n.stopTail;
@@ -1025,11 +1031,6 @@ struct BuiltinDspBackend::Impl {
       out.samples.resize(pull.frames);
       break;
     }
-    case NodeKind::Analyser:
-      // The meter sees the input, and the processing gain scales the output.
-      analyse(n, voice);
-      applyGain(out, p.gain);
-      break;
     case NodeKind::Convolver:
       if (p.impulseResponse.empty())
         std::fill(out.samples.begin(), out.samples.end(), 0.0f);
