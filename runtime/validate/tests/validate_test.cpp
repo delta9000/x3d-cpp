@@ -7,6 +7,7 @@
 #include "x3d/nodes/FontStyle.hpp"
 #include "x3d/nodes/HAnimDisplacer.hpp"
 #include "x3d/nodes/HAnimSegment.hpp"
+#include "x3d/nodes/MetadataFloat.hpp"
 #include "x3d/nodes/MetadataString.hpp"
 #include "x3d/nodes/PixelTexture3D.hpp"
 #include "x3d/nodes/ScreenFontStyle.hpp"
@@ -310,11 +311,12 @@ TEST_CASE("validate enforces Annex B through E key counts for the profile node s
       };
       CHECK(only(scene(keys), Category::Range).empty());
       const auto over = only(scene(keys + "1000"), Category::Range);
-      if (profile == "MedicalInterchange" || type == "CoordinateInterpolator2D") {
+      if (type == "CoordinateInterpolator2D") {
         CHECK(over.empty());
       } else {
         REQUIRE(over.size() == 1);
-        CHECK(over.front().message.ends_with("1,000 key-value pairs in " + std::string(profile)));
+        const std::string unit = profile == "MedicalInterchange" ? "values" : "key-value pairs";
+        CHECK(over.front().message.ends_with("1,000 " + unit + " in " + std::string(profile)));
       }
     }
   }
@@ -336,9 +338,9 @@ TEST_CASE("validate checks interpolator row widths and profile-specific normal t
       Case{"Interactive", "NormalInterpolator", "0 0 1 ", "normals", 7500},
       Case{"Immersive", "NormalInterpolator", "0 0 1 ", "normals per key", 15000},
       Case{"Full", "NormalInterpolator", "0 0 1 ", "normals per key", 15000},
-      Case{"MPEG4Interactive", "NormalInterpolator", "0 0 1 ", "", 15000},
-      Case{"MedicalInterchange", "CoordinateInterpolator", "0 0 0 ", "", 15000},
-      Case{"MedicalInterchange", "NormalInterpolator", "0 0 1 ", "", 15000},
+      Case{"MPEG4Interactive", "NormalInterpolator", "0 0 1 ", "values", 7500},
+      Case{"MedicalInterchange", "CoordinateInterpolator", "0 0 0 ", "values", 7500},
+      Case{"MedicalInterchange", "NormalInterpolator", "0 0 1 ", "values", 7500},
   }) {
     CAPTURE(c.profile);
     CAPTURE(c.type);
@@ -4307,4 +4309,170 @@ TEST_CASE("Profile validation uses Inline and PROTO AudioClip asset origins") {
   options.profile = false;
   CHECK(audioAssetIssues(doc, options).empty());
   CHECK(requested.empty());
+}
+
+namespace {
+
+std::string annexRepeated(std::string_view value, std::size_t count) {
+  std::string result;
+  result.reserve(value.size() * count);
+  for (std::size_t i = 0; i < count; ++i) result += value;
+  return result;
+}
+
+sdk::X3DDocument annexArrayDocument(std::string_view profile, const std::string &body) {
+  return sdk::parseDocument("<X3D version='4.0' profile='" + std::string(profile) +
+      "'><Scene>" + body + "</Scene></X3D>");
+}
+
+} // namespace
+
+TEST_CASE("Annex profiles enforce numeric and node array capacities on listed nodes") {
+  struct FieldCase {
+    const char *node;
+    const char *tuple;
+    std::size_t limit;
+    const char *displayedLimit;
+  };
+  const FieldCase cases[] = {
+      {"MetadataDouble", "1.25 ", 1'000, "1,000"},
+      {"MetadataFloat", "1.25 ", 1'000, "1,000"},
+      {"MetadataInteger", "1 ", 20'000, "20,000"},
+  };
+  for (const std::string profile : {"Interchange", "Interactive", "MPEG4Interactive",
+                                    "CADInterchange", "Immersive", "MedicalInterchange"}) {
+    CAPTURE(profile);
+    for (const auto &c : cases) {
+      CAPTURE(c.node);
+      const auto make = [&](std::size_t count) {
+        return annexArrayDocument(profile, "<" + std::string(c.node) +
+            " name='array' value='" + annexRepeated(c.tuple, count) + "'/>");
+      };
+      REQUIRE(sdk::validate(make(c.limit)).valid());
+      const auto issues = only(make(c.limit + 1), Category::Range);
+      REQUIRE(issues.size() == 1);
+      CHECK(issues[0].message == std::string(c.node) + ".value allows at most " +
+            c.displayedLimit + " values in " + profile);
+    }
+    const auto nodes = [](int count) {
+      std::string children = "<MetadataFloat DEF='Entry' name='entry'/>";
+      for (int i = 1; i < count; ++i) children += "<MetadataFloat USE='Entry'/>";
+      return "<MetadataSet name='set'>" + children + "</MetadataSet>";
+    };
+    REQUIRE(sdk::validate(annexArrayDocument(profile, nodes(500))).valid());
+    const auto excess = only(annexArrayDocument(profile, nodes(501)), Category::Range);
+    REQUIRE(excess.size() == 1);
+    CHECK(excess[0].message == "MetadataSet.value allows at most 500 values in " + profile);
+  }
+
+  sdk::X3DDocument authored;
+  authored.version = "4.0";
+  authored.profile = x3d::runtime::Profile::Interactive;
+  auto metadata = std::make_shared<x3d::nodes::MetadataFloat>();
+  metadata->setName("array");
+  authored.scene.rootNodes = {metadata};
+  metadata->setValue(x3d::core::MFFloat(1'000, 1.0f));
+  CHECK(sdk::validate(authored).valid());
+  metadata->setValue(x3d::core::MFFloat(1'001, 1.0f));
+  const auto authoredIssues = only(authored, Category::Range);
+  REQUIRE(authoredIssues.size() == 1);
+  CHECK(authoredIssues.front().message == "MetadataFloat.value allows at most 1,000 values in Interactive");
+
+  const auto proto = [](std::size_t count, std::string_view instance) {
+    return annexArrayDocument("Immersive",
+        "<ProtoDeclare name='Count'><ProtoInterface>"
+        "<field name='numbers' type='MFFloat' accessType='initializeOnly' value='" +
+        annexRepeated("1 ", count) +
+        "'/></ProtoInterface><ProtoBody><MetadataFloat name='count'><IS>"
+        "<connect nodeField='value' protoField='numbers'/></IS></MetadataFloat>"
+        "</ProtoBody></ProtoDeclare>" + std::string(instance));
+  };
+  const auto defaultIssue = only(proto(1'001, ""), Category::Range);
+  REQUIRE(defaultIssue.size() == 1);
+  CHECK(defaultIssue[0].message == "MetadataFloat.value allows at most 1,000 values in Immersive");
+  const auto overrideIssue = only(proto(1'000, "<ProtoInstance name='Count'><fieldValue name='numbers' value='" +
+      annexRepeated("1 ", 1'001) + "'/></ProtoInstance>"), Category::Range);
+  REQUIRE(overrideIssue.size() == 1);
+  CHECK(overrideIssue[0].message == defaultIssue[0].message);
+}
+
+TEST_CASE("Annex profile arrays count typed tuples and times across encodings") {
+  struct FieldCase {
+    const char *type;
+    const char *tuple;
+    std::size_t limit;
+    const char *displayedLimit;
+  };
+  const FieldCase cases[] = {
+      {"MFRotation", "0 1 0 1 ", 1'000, "1,000"},
+      {"MFTime", "0.5 ", 1'000, "1,000"},
+      {"MFColor", "0.125 0.5 1 ", 15'000, "15,000"},
+      {"MFColorRGBA", "0.125 0.5 1 0.75 ", 15'000, "15,000"},
+      {"MFVec2d", "1 2 ", 15'000, "15,000"},
+      {"MFVec2f", "1 2 ", 15'000, "15,000"},
+      {"MFVec3d", "1 2 3 ", 15'000, "15,000"},
+      {"MFVec3f", "1 2 3 ", 15'000, "15,000"},
+  };
+  for (const auto &c : cases) {
+    CAPTURE(c.type);
+    const auto make = [&](std::size_t count) {
+      return annexArrayDocument("Immersive", "<Script DEF='Handler'><field name='payload' "
+          "accessType='inputOutput' type='" + std::string(c.type) + "' value='" +
+          annexRepeated(c.tuple, count) + "'/></Script>");
+    };
+    REQUIRE(sdk::validate(make(c.limit)).valid());
+    const auto over = make(c.limit + 1);
+    const auto check = [&](const auto &doc) {
+      const auto issues = only(doc, Category::Range);
+      REQUIRE(issues.size() == 1);
+      CHECK(issues[0].message == std::string("Script.payload allows at most ") +
+            c.displayedLimit + " values in Immersive");
+    };
+    check(over);
+    check(sdk::parseDocument(sdk::VrmlWriter().writeDocument(over)));
+    check(sdk::parseDocument(sdk::JsonWriter().writeDocument(over)));
+  }
+}
+
+TEST_CASE("Annex array capacities preserve larger geometry and texture overrides") {
+  const auto color = annexRepeated("0 0 1 1 ", 15'001);
+  CHECK(only(annexArrayDocument("CADInterchange", "<ColorRGBA color='" + color + "'/>"),
+             Category::Range).empty());
+  REQUIRE(only(annexArrayDocument("Interchange", "<ColorRGBA color='" + color + "'/>"),
+               Category::Range).size() == 1);
+  const auto height = [](std::size_t width) {
+    return "<Shape><ElevationGrid xDimension='" + std::to_string(width) +
+        "' zDimension='1' height='" + annexRepeated("0 ", width) + "'/></Shape>";
+  };
+  CHECK(only(annexArrayDocument("Immersive", height(16'000)), Category::Range).empty());
+  const auto eGrid = only(annexArrayDocument("Immersive", height(16'001)), Category::Range);
+  REQUIRE(eGrid.size() == 1);
+  CHECK(eGrid[0].message == "ElevationGrid.height allows at most 16,000 values in Immersive");
+  REQUIRE(only(annexArrayDocument("Interactive", height(1'001)), Category::Range).size() == 1);
+
+  const auto polyPoint = [](std::size_t count) {
+    return "<Shape><Polypoint2D point='" + annexRepeated("0 0 ", count) + "'/></Shape>";
+  };
+  for (const std::string profile : {"Immersive", "Full", "MedicalInterchange"}) {
+    CAPTURE(profile);
+    CHECK(only(annexArrayDocument(profile, polyPoint(5'000)), Category::Range).empty());
+    REQUIRE(only(annexArrayDocument(profile, polyPoint(5'001)), Category::Range).size() == 1);
+  }
+  const auto coords4 = [](std::size_t count) {
+    return "<TextureCoordinate4D point='" + annexRepeated("0 0 0 1 ", count) + "'/>";
+  };
+  CHECK(only(annexArrayDocument("MedicalInterchange", coords4(65'535)), Category::Range).empty());
+  const auto textureCoords = only(annexArrayDocument("MedicalInterchange", coords4(65'536)),
+                                  Category::Range);
+  REQUIRE(textureCoords.size() == 1);
+  CHECK(textureCoords[0].message.ends_with("65,535 coordinates in MedicalInterchange"));
+
+  const auto voxels = annexRepeated("0 ", 32 * 32 * 32);
+  CHECK(only(annexArrayDocument("MedicalInterchange",
+      "<VolumeData><PixelTexture3D containerField='voxels' image='1 32 32 32 " +
+      voxels + "'/></VolumeData>"), Category::Range).empty());
+
+  const auto textures = annexRepeated("<PixelTexture/>", 512);
+  CHECK(only(annexArrayDocument("MedicalInterchange", "<ComposedTexture3D>" + textures +
+                               "</ComposedTexture3D>"), Category::Range).empty());
 }
