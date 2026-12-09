@@ -617,6 +617,16 @@ void profileExceedances(const X3DDocument &doc, Diagnostics &out) {
     add(out, Category::ProfileExceeded, Severity::Error, std::move(message));
   }
   inlineProfileExceedances(doc, out);
+  if (doc.profile == Profile::MPEG4Interactive && doc.scene.sourceVersion == core::X3DVersion{4, 0}) {
+    std::vector<std::string> oversized;
+    for (const auto &[name, node] : doc.scene.defs)
+      if (node && name == node->getDEF() && name.size() > 50)
+        oversized.push_back(name);
+    std::sort(oversized.begin(), oversized.end());
+    for (const auto &name : oversized)
+      add(out, Category::Range, Severity::Error,
+          "MPEG4Interactive DEF '" + name + "' exceeds 50 UTF-8 octets");
+  }
 }
 
 // --- DEF names ------------------------------------------------------------------

@@ -850,3 +850,21 @@ TEST_CASE("validate rejects reversed Disk2D radii") {
   REQUIRE(issues.size() == 1);
   CHECK(issues.front().message == "Disk2D.innerRadius must not exceed outerRadius");
 }
+
+TEST_CASE("MPEG4Interactive counts UTF-8 octets in authored DEF names") {
+  std::string prefix;
+  for (int i = 0; i < 25; ++i) prefix += "\xC3\xA9";
+  const std::string nodes = "<Group DEF='" + prefix + "'/><Group DEF='" + prefix + "a'/>";
+  for (const std::string profile : {"MPEG4Interactive", "Full"}) {
+    const std::string xml = "<X3D version='4.0' profile='" + profile + "'><Scene>" +
+                            nodes + "</Scene></X3D>";
+    const auto ranges = only(parse(xml.c_str()), Category::Range);
+    if (profile == "Full") {
+      CHECK(ranges.empty());
+    } else {
+      REQUIRE(ranges.size() == 1);
+      CHECK(ranges.front().severity == Severity::Error);
+      CHECK(ranges.front().message == "MPEG4Interactive DEF '" + prefix + "a' exceeds 50 UTF-8 octets");
+    }
+  }
+}

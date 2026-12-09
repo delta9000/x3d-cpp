@@ -8640,3 +8640,857 @@
   summary: "Level 2 adds Arc2D, ArcClose2D, Circle2D and Disk2D to the inherited Level 1 support."
   evidence: ["native:geom2d_recognized"]
   remaining: "Close angle, radius and face-texturing behavior across configured hosts."
+
+- id: picking-prose-intersection-scene
+  source: 38.2.1/prose/2
+  surface: runtime
+  status: verified
+  summary: "A pick sensor tests its own picking geometry against the indicated rendered scene graph branches."
+  evidence: ["native:LinePickSensor picks a target crossed by its segment", "native:PrimitivePickSensor intersects primitives, meshes and scaled volumes"]
+
+- id: picking-prose-notification
+  source: 38.2.2/prose/1
+  surface: runtime
+  status: verified
+  summary: "The next frame's initial sensor stage reports intersections for the previously prepared scene placement."
+  evidence: ["scene:Picking/next-frame-notification-enables-peer:Request.isActive"]
+
+- id: picking-prose-disabled
+  source: 38.2.2/prose/2
+  surface: runtime
+  status: verified
+  summary: "Disabled sensors skip intersection evaluation and remain inactive."
+  evidence: ["native:LinePickSensor enabled=false never picks", "scene:Picking/next-frame-notification-enables-peer:Peer.enabled"]
+
+- id: picking-prose-inline-wrapper
+  source: 38.2.3/prose/1
+  surface: runtime
+  status: partial
+  summary: "An expanded Inline selected directly or through an ancestor reports its wrapper and retains local hit coordinates."
+  evidence: ["native:LinePickSensor reports an expanded Inline as a direct and descendant target"]
+  remaining: "Verify nesting with deferred expansion, ancestor PickableGroup filters and context ownership when inner sensors are present."
+
+- id: picking-prose-world-placement
+  source: 38.2.3/prose/4
+  surface: runtime
+  status: verified
+  summary: "Picking geometry and targets use their own world placements before testing intersection."
+  evidence: ["native:PrimitivePickSensor intersects primitives, meshes and scaled volumes", "native:LinePickSensor reports an expanded Inline as a direct and descendant target"]
+
+- id: picking-prose-local-hit-points
+  source: 38.2.3/prose/7
+  surface: runtime
+  status: verified
+  summary: "Detailed hit coordinates are reported in the sensor's local coordinate space."
+  evidence: ["scene:Picking/coplanar-boundary-and-local-hit-coordinates:Probe.pickedPoint", "native:LinePickSensor reports an expanded Inline as a direct and descendant target"]
+
+- id: picking-prose-group-independent-path
+  source: 38.3.1@4fc4cd75a32f
+  surface: runtime
+  status: verified
+  summary: "Disabling picking on one path to a shared child preserves picking through an enabled path."
+  evidence: ["scene:Picking/shared-child-remains-pickable-on-enabled-path:Probe.pickedPoint"]
+
+- id: picking-prose-group-visibility
+  source: 38.3.1/prose/2
+  surface: runtime
+  status: partial
+  summary: "PickableGroup's pickable controls descendants independently of rendering visibility."
+  evidence: ["native:a PickableGroup above the target applies, and pickable=false hides its subtree"]
+  remaining: "Exercise an explicitly invisible object and a hidden placement under Switch and LOD in a configured host."
+
+- id: picking-prose-group-labels
+  source: 38.3.1/prose/5
+  surface: runtime
+  status: verified
+  summary: "ALL and NONE are special group labels, and NONE overrides every other group label."
+  evidence: ["native:PickableGroup objectType, matchCriterion and pickable filter the targets", "scene:Picking/match-cardinality-and-none-override:Probe.isActive"]
+
+- id: picking-prose-activity
+  source: 38.3.2/prose/1
+  surface: runtime
+  status: verified
+  summary: "isActive changes on entrance and exit of a valid picked result."
+  evidence: ["native:an animated target toggles isActive and posts each edge once"]
+
+- id: picking-prose-intersection-modes
+  source: 38.3.2/prose/2
+  surface: runtime
+  status: verified
+  summary: "BOUNDS tests target volume bounds while GEOMETRY tests the target's shape."
+  evidence: ["native:LinePickSensor BOUNDS tests the bounding box, GEOMETRY the surface"]
+
+- id: picking-prose-sensor-labels
+  source: 38.3.2/prose/4
+  surface: runtime
+  status: verified
+  summary: "Picking sensor labels match group labels, ALL acts as a wildcard and NONE overrides ALL."
+  evidence: ["native:LinePickSensor honors objectType filtering", "scene:Picking/match-cardinality-and-none-override:Probe.isActive"]
+
+- id: picking-prose-match-cardinality
+  source: 38.3.2@08849c6676bb
+  surface: runtime
+  status: verified
+  summary: "The sensor applies the ANY, EVERY and ONLY_ONE matching rules to eligible object type labels."
+  evidence: ["native:PickableGroup objectType, matchCriterion and pickable filter the targets", "scene:Picking/match-cardinality-and-none-override:Probe.isActive"]
+
+- id: picking-prose-geometry-types
+  source: 38.3.2@753edabfda02
+  surface: runtime
+  status: partial
+  summary: "A concrete sensor accepts its specified geometry nodes and interprets them as lines, points or volumes."
+  evidence: ["native:LinePickSensor picks a target crossed by its segment", "native:PointPickSensor reports the picking points inside the target"]
+  remaining: "Check authored and routed rejection of ineligible geometry types, including alternate nodes with matching extracted topology."
+
+- id: picking-prose-target-scope
+  source: 38.3.2@199b4a00ccbd
+  surface: runtime
+  status: verified
+  summary: "PickTarget branches are traversed and a nested pick sensor's reference list does not extend the outer target set."
+  evidence: ["native:a nested pick sensor's targets are not an outer sensor's candidates", "native:a PickableGroup above the target applies, and pickable=false hides its subtree"]
+
+- id: picking-prose-sort-fields
+  source: 38.3.2@c0daa91d2c98
+  surface: runtime
+  status: verified
+  summary: "pickedGeometry is ordered and filtered according to sortOrder."
+  evidence: ["native:sortOrder selects and orders the picked geometry"]
+
+- id: picking-prose-sort-all
+  source: 38.3.2@68fb293bd065
+  surface: runtime
+  status: verified
+  summary: "ALL reports every matching object and ALL_SORTED reports them from closest to farthest."
+  evidence: ["native:sortOrder selects and orders the picked geometry"]
+
+- id: picking-prose-sort-distance
+  source: 38.3.2@8ccf51eb3515
+  surface: runtime
+  status: verified
+  summary: "CLOSEST selects the nearest target according to the distance origin defined by the concrete sensor."
+  evidence: ["native:sortOrder selects and orders the picked geometry", "native:PrimitivePickSensor cones and cylinders, closest by apex distance"]
+
+- id: picking-prose-line-origin
+  source: 38.4.1/prose/2
+  surface: runtime
+  status: verified
+  summary: "Line intersections are ordered by distance from the first vertex of the segment."
+  evidence: ["native:LinePickSensor GEOMETRY reports every crossing with normals and texture coordinates"]
+
+- id: picking-prose-line-coplanar-start
+  source: 38.4.1@d39bd697b488
+  surface: runtime
+  status: verified
+  summary: "A segment entirely within a coplanar polygon reports its start point."
+  evidence: ["scene:Picking/coplanar-boundary-and-local-hit-coordinates:Probe.pickedPoint"]
+
+- id: picking-prose-line-coplanar-edges
+  source: 38.4.1@65a5abf5591d
+  surface: runtime
+  status: partial
+  summary: "Intersected coplanar polygon boundaries are reported in order from the segment start."
+  evidence: ["scene:Picking/coplanar-boundary-and-local-hit-coordinates:Probe.pickedPoint"]
+  remaining: "Exercise concave polygons with both ends inside and multiple separated interior intervals."
+
+- id: picking-prose-line-texcoord
+  source: 38.4.1@102b8a2668d1
+  surface: runtime
+  status: verified
+  summary: "The returned hit texture coordinate uses three components and pads two-dimensional texture coordinates with zero."
+  evidence: ["native:LinePickSensor crosses a triangle mesh and interpolates its texture coordinates", "native:LinePickSensor reports the (s, t, r) of a TextureCoordinate3D"]
+
+- id: picking-prose-line-first-texture
+  source: 38.4.1/prose/5
+  surface: runtime
+  status: partial
+  summary: "The first texture controls returned texture coordinates on a multiply textured target."
+  evidence: ["native:LinePickSensor reports the (s, t, r) of a TextureCoordinate3D"]
+  remaining: "Verify behavior with multiple named UV sets and a MultiTexture container."
+
+- id: picking-prose-pickable-group
+  source: 38.4.2/prose/1
+  surface: runtime
+  status: verified
+  summary: "PickableGroup applies labeling and enablement to the placement subtree."
+  evidence: ["native:PickableGroup objectType, matchCriterion and pickable filter the targets"]
+
+- id: picking-prose-point-ranks
+  source: 38.4.3/prose/1
+  surface: runtime
+  status: partial
+  summary: "Point picking treats CLOSEST as ANY and ALL_SORTED as ALL."
+  evidence: ["native:PointPickSensor reports the picking points inside the target"]
+  remaining: "Verify all sort variants against several targets containing the same point."
+
+- id: picking-prose-primitive-whole
+  source: 38.4.4/prose/1
+  surface: runtime
+  status: partial
+  summary: "The primitive picking volume ignores whether source primitive sides and caps are drawn."
+  evidence: ["native:PrimitivePickSensor intersects primitives, meshes and scaled volumes"]
+  remaining: "Verify absent cap and side fields independently for closed-volume picking."
+
+- id: picking-prose-primitive-rank
+  source: 38.4.4/prose/4
+  surface: runtime
+  status: verified
+  summary: "Cone distance is measured from the apex and the other primitive types from the center."
+  evidence: ["native:PrimitivePickSensor cones and cylinders, closest by apex distance"]
+
+- id: picking-prose-volume-hull
+  source: 38.4.5/prose/1
+  surface: runtime
+  status: verified
+  summary: "VolumePickSensor uses the convex hull of the probe and selects a target with a vertex inside it."
+  evidence: ["native:VolumePickSensor picks targets with a vertex inside the hull"]
+
+- id: picking-prose-volume-rank
+  source: 38.4.5/prose/2
+  surface: runtime
+  status: partial
+  summary: "VolumePickSensor orders results by the distance between the probe and target bounding-box centers."
+  evidence: ["native:VolumePickSensor picks targets with a vertex inside the hull"]
+  remaining: "Exercise simultaneous translated hits ranked independently of their candidate traversal order."
+
+- id: picking-prose-level-1
+  source: 38.5/table-38.2/2
+  surface: reference
+  status: partial
+  summary: "Level 1 requires Core, Grouping, Shape and Rendering 1 with LinePickSensor, PickableGroup and PointPickSensor."
+  evidence: ["native:LinePickSensor BOUNDS tests the bounding box, GEOMETRY the surface"]
+  remaining: "Close field-type checks and collision details for all nodes in rows 3 through 7."
+
+- id: picking-prose-level-2
+  source: 38.5/table-38.2/8
+  surface: reference
+  status: partial
+  summary: "Level 2 adds PrimitivePickSensor, with nonuniform scaling excluded from the level's support requirement."
+  evidence: ["native:PrimitivePickSensor intersects primitives, meshes and scaled volumes"]
+  remaining: "Verify claiming hosts' level-specific runtime behavior and inherited coverage."
+
+- id: picking-prose-level-3
+  source: 38.5/table-38.2/11
+  surface: reference
+  status: partial
+  summary: "Level 3 requires nonuniform primitive probe scaling and VolumePickSensor."
+  evidence: ["native:PrimitivePickSensor intersects primitives, meshes and scaled volumes", "native:VolumePickSensor picks targets with a vertex inside the hull"]
+  remaining: "Close distance, field and host coverage for both probe types."
+
+- id: pointing-prose-sensor-scope
+  source: 20.2.1/prose/8
+  surface: runtime
+  status: verified
+  summary: "A pointing sensor applies to descendants of its parent group. An Anchor applies to its own descendants."
+  evidence: ["native:pointing sensor: lowest sensor wins", "native:Session: interaction targets reflect nested Anchor and sensor arbitration"]
+
+- id: pointing-prose-transparent-activation
+  source: 20.2.1@0068511fc310
+  surface: runtime
+  status: verified
+  summary: "Transparent geometry participates in pointing activation as opaque and obscures farther sensors."
+  evidence: ["scene:PointingDeviceSensor/transparent-nearest-pick:Front.isActive"]
+
+- id: pointing-prose-lowest-and-ties
+  source: 20.2.1/prose/10
+  surface: runtime
+  status: verified
+  summary: "The deepest enabled sensors win and tied siblings activate independently."
+  evidence: ["native:pointing sensor: lowest sensor wins", "native:tied lowest pointing sensors all receive the event", "native:tied PlaneSensors retain independent drag offsets"]
+
+- id: pointing-prose-shared-placement
+  source: 20.2.1@a934ab24443f
+  surface: runtime
+  status: verified
+  summary: "A reused pointing sensor is eligible in each world placement and reports the local hit for the chosen one."
+  evidence: ["scene:PointingDeviceSensor/shared-sensor-local-hit-frames:Shared.hitPoint_changed"]
+
+- id: pointing-prose-enable-held
+  source: 20.2.1/prose/11
+  surface: runtime
+  status: verified
+  summary: "Enabling a sensor while the button is held does not begin a new grab."
+  evidence: ["scene:PointingDeviceSensor/enable-during-held-press:Gated.isActive"]
+
+- id: pointing-prose-drag-tracking
+  source: 20.2.2/prose/1
+  surface: runtime
+  status: verified
+  summary: "Dragging sends the virtual intersection point and relative rotation or translation with the sensor offset."
+  evidence: ["model:PlaneSensor.track", "model:CylinderSensor.cylinder-track", "model:SphereSensor.sphere-track"]
+
+- id: pointing-prose-auto-offset
+  source: 20.2.2/prose/2
+  surface: runtime
+  status: verified
+  summary: "With autoOffset the last drag value becomes the offset at release, while disabled autoOffset leaves it unchanged."
+  evidence: ["native:pointing sensor: planesensor drag and auto offset", "model:PlaneSensor.no-auto-offset"]
+
+- id: pointing-prose-bearing
+  source: 20.2.3/prose/2
+  surface: host
+  status: partial
+  summary: "Intersection uses the host-supplied bearing, and the closest intersected geometry is eligible for activation."
+  evidence: ["native:pointing sensor: nearest geometry"]
+  remaining: "Verify pointing-device motion and contact from a configured three-dimensional input device."
+
+- id: pointing-prose-interfaces
+  source: 20.3.2/grammar/1
+  surface: runtime
+  status: partial
+  summary: "Pointing sensors inherit enabled, isActive, isOver, description and metadata. Touch and drag add their own shared outputs."
+  evidence: ["native:pointing sensor: is over and no event when unchanged"]
+  remaining: "Exercise the inherited field signature and runtime defaults across all concrete sensor types."
+
+- id: pointing-prose-cylinder-frame
+  source: 20.4.1/prose/1
+  surface: runtime
+  status: verified
+  summary: "The CylinderSensor axisRotation changes the virtual cylinder's local Y axis."
+  evidence: ["model:CylinderSensor.axis-frame"]
+
+- id: pointing-prose-cylinder-disable
+  source: 20.4.1/prose/3
+  surface: runtime
+  status: verified
+  summary: "Disabling an active CylinderSensor releases its grab and emits isActive FALSE."
+  evidence: ["model:CylinderSensor.disable-active"]
+
+- id: pointing-prose-cylinder-disk
+  source: 20.4.1/prose/5
+  surface: runtime
+  status: verified
+  summary: "A bearing angle below diskAngle selects disk tracking around the press contact and applies the configured offset."
+  evidence: ["scene:PointingDeviceSensor/disk-drag-starts-at-the-press-point:Knob.rotation_changed", "model:CylinderSensor.disk-track"]
+
+- id: pointing-prose-cylinder-side
+  source: 20.4.1/prose/6
+  surface: runtime
+  status: verified
+  summary: "At or above the disk-angle threshold, the initial radial distance determines the cylinder used for tracking."
+  evidence: ["model:CylinderSensor.cylinder-track", "model:CylinderSensor.cylinder-rotation"]
+
+- id: pointing-prose-cylinder-grab
+  source: 20.4.1@129b36f47a9a
+  surface: runtime
+  status: partial
+  summary: "An active CylinderSensor retains motion during its grab and releases it at deactivation."
+  evidence: ["native:pointing sensor: grab exclusivity", "model:CylinderSensor.release"]
+  remaining: "Exercise a second independent target during a CylinderSensor-specific grab, including cancellation paths."
+
+- id: pointing-prose-cylinder-limits
+  source: 20.4.1/prose/9
+  surface: runtime
+  status: verified
+  summary: "Cylinder rotation limits clamp the angle, equal bounds lock it, and reversed limits disable clamping."
+  evidence: ["scene:PointingDeviceSensor/angular-lock-and-ignored-limits:Angle.rotation_changed"]
+
+- id: pointing-prose-plane-frame
+  source: 20.4.2/prose/1
+  surface: runtime
+  status: verified
+  summary: "PlaneSensor maps motion into the plane defined by its axisRotation."
+  evidence: ["model:PlaneSensor.axis-frame"]
+
+- id: pointing-prose-plane-disable
+  source: 20.4.2/prose/3
+  surface: runtime
+  status: verified
+  summary: "An active PlaneSensor deactivates when disabled even if there is no pointer motion."
+  evidence: ["native:disabling an active PlaneSensor deactivates without pointer motion"]
+
+- id: pointing-prose-plane-track
+  source: 20.4.2/prose/5
+  surface: runtime
+  status: verified
+  summary: "PlaneSensor computes translation and track points against the plane through the activation contact."
+  evidence: ["model:PlaneSensor.translation", "scene:PointingDeviceSensor/sensor-inside-the-transform-it-moves:Mover.translation"]
+
+- id: pointing-prose-plane-grab
+  source: 20.4.2@030fde0266cf
+  surface: runtime
+  status: verified
+  summary: "A grabbed PlaneSensor prevents unrelated sensors from getting further pointer events until deactivation."
+  evidence: ["native:pointing sensor: grab exclusivity"]
+
+- id: pointing-prose-plane-limits
+  source: 20.4.2/prose/7
+  surface: runtime
+  status: verified
+  summary: "Each axis clamps independently, equal limits lock that axis and reversed limits leave it free."
+  evidence: ["native:pointing sensor: planesensor offset and clamp"]
+
+- id: pointing-prose-plane-track-unclamped
+  source: 20.4.2/prose/8
+  surface: runtime
+  status: verified
+  summary: "PlaneSensor reports unclamped tracking points, independently of clamped translation."
+  evidence: ["model:PlaneSensor.track", "native:pointing sensor: planesensor offset and clamp"]
+
+- id: pointing-prose-sphere-disable
+  source: 20.4.3/prose/3
+  surface: runtime
+  status: verified
+  summary: "Disabling an active SphereSensor releases it and emits isActive FALSE."
+  evidence: ["model:SphereSensor.disable-active"]
+
+- id: pointing-prose-sphere-track
+  source: 20.4.3/prose/5
+  surface: runtime
+  status: verified
+  summary: "SphereSensor uses the press-time sphere while attached transforms change and applies the offset to reported rotation."
+  evidence: ["scene:PointingDeviceSensor/trackball-inside-the-transform-it-rotates:Spin.rotation_changed", "model:SphereSensor.sphere-track"]
+
+- id: pointing-prose-sphere-grab
+  source: 20.4.3@129b36f47a9a
+  surface: runtime
+  status: partial
+  summary: "SphereSensor holds the active grab through release."
+  evidence: ["model:SphereSensor.release", "native:pointing sensor: grab exclusivity"]
+  remaining: "Exercise an unrelated sensor beside a grabbed SphereSensor with device cancellation and visibility changes."
+
+- id: pointing-prose-sphere-off
+  source: 20.4.3/prose/7
+  surface: runtime
+  status: verified
+  summary: "Off-sphere motion uses the allowed policy of retaining the last valid rotation."
+  evidence: ["native:pointing sensor: a drag that leaves the virtual sphere holds its last rotation"]
+
+- id: pointing-prose-touch-enabled
+  source: 20.4.4/prose/3
+  surface: runtime
+  status: verified
+  summary: "Disabled TouchSensor placements remain ineligible for pointing and clicking."
+  evidence: ["native:pointing sensor: disabled sensor skipped", "model:TouchSensor.disabled"]
+
+- id: pointing-prose-touch-hover
+  source: 20.4.4/prose/5
+  surface: runtime
+  status: partial
+  summary: "Touch hover events reflect pointer transitions over and away from the active geometry."
+  evidence: ["native:pointing sensor: is over and no event when unchanged", "model:TouchSensor.over"]
+  remaining: "Check stationary re-submissions with animated geometry and occluders, and distinguish actual cursor motion from camera-induced ray changes."
+
+- id: pointing-prose-touch-hit
+  source: 20.4.4/prose/6
+  surface: runtime
+  status: verified
+  summary: "TouchSensor emits hit point, normal and texture coordinate in the active sensor placement's local frame."
+  evidence: ["native:pointing sensor: hit in sensor frame rotated", "native:pointing sensor: hit tex coord mesh barycentric", "model:TouchSensor.hit-normal"]
+
+- id: pointing-prose-touch-grab
+  source: 20.4.4/prose/7
+  surface: runtime
+  status: partial
+  summary: "TouchSensor activates on press over its geometry and remains grabbed until release."
+  evidence: ["native:pointing sensor: is active touch time", "model:TouchSensor.press"]
+  remaining: "Verify competing sensor events under a TouchSensor-specific grab with scripted graph replacement."
+
+- id: pointing-prose-touch-time
+  source: 20.4.4/prose/8
+  surface: runtime
+  status: verified
+  summary: "touchTime is sent on release after an over press, only while the pointer is again over the sensor."
+  evidence: ["native:pointing sensor: is active touch time", "model:TouchSensor.touch", "model:TouchSensor.release-off"]
+
+- id: pointing-prose-support
+  source: 20.5/table-20.2/2
+  surface: reference
+  status: partial
+  summary: "Level 1 requires Core, Grouping and Shape 1 and supports all fields of the four concrete pointing sensors."
+  evidence: ["native:pointing sensor: grab exclusivity"]
+  remaining: "Close field range, drag arbitration and real host device checks for rows 3 through 9."
+
+- id: mpeg4-prose-general
+  source: D.4/prose/1
+  surface: host
+  status: partial
+  summary: "The profile inherits the required component behavior at the levels in Table D.2."
+  evidence: ["native:MPEG4Interactive uses Annex D component levels and named node exceptions"]
+  remaining: "Verify runtime and host capability claims for the complete Annex D profile."
+
+- id: mpeg4-prose-file-and-host
+  source: D.4/prose/2
+  surface: document
+  status: partial
+  summary: "File maxima and browser minima are separate obligations, and specific rows override general limits."
+  evidence: ["native:MPEG4Interactive counts UTF-8 octets in authored DEF names"]
+  remaining: "Test both sides of each listed boundary and verify overrides such as the larger PixelTexture allowance."
+
+- id: mpeg4-prose-ignored-events
+  source: D.4/prose/2
+  surface: host
+  status: partial
+  summary: "Fields ignored for display continue to emit the corresponding changed events."
+  remaining: "Run an Annex D host configuration with an ignored inputOutput field and confirm its event and visual behavior."
+
+- id: mpeg4-prose-node-set
+  source: D.5/prose/1
+  surface: host
+  status: partial
+  summary: "Table D.3 identifies the required node set and each permitted field restriction."
+  evidence: ["native:MPEG4Interactive uses Annex D component levels and named node exceptions"]
+  remaining: "Check profile-specific support for all required nodes and the departures from the component-level tables."
+
+- id: mpeg4-prose-anchor
+  source: D.5/table-D.3/2
+  surface: host
+  status: gap
+  summary: "Anchor needs the profile's basic navigation and event behavior. The host may omit grouping edits and ignores parameter and description for display."
+  remaining: "Exercise navigation and retained changed events under these restrictions."
+
+- id: mpeg4-prose-appearance
+  source: D.5/table-D.3/3
+  surface: host
+  status: partial
+  summary: "Appearance's lineProperties and fillProperties need no support in this profile, and textureTransform is optional."
+  evidence: ["native:Interchange: live texture transforms update baked UVs"]
+  remaining: "Verify the applicable visual behavior and field-event contract in a host."
+
+- id: mpeg4-prose-background
+  source: D.5/table-D.3/4
+  surface: host
+  status: partial
+  summary: "Background requires one skyColor. Sky and ground gradients and the listed panorama URL fields are optional."
+  evidence: ["native:BackgroundDesc: a gradient-only Background has no panorama"]
+  remaining: "Verify presentation with one color and all applicable bindings under the MPEG-4 profile."
+
+- id: mpeg4-prose-basic-solids
+  source: D.5/table-D.3/5
+  surface: host
+  status: partial
+  summary: "Rows 5, 9, 12 and 40 require full Box, Cone, Cylinder and Sphere support."
+  remaining: "Verify the audited Geometry3D fields and its required behavior under Annex D."
+
+- id: mpeg4-prose-color
+  source: D.5/table-D.3/6
+  surface: host
+  status: gap
+  summary: "Color has a 15,000-color file limit and the host must handle that capacity."
+  remaining: "Check both boundary acceptance and behavior when a document exceeds the limit."
+
+- id: mpeg4-prose-color-rgba
+  source: D.5/table-D.3/8
+  surface: host
+  status: gap
+  summary: "ColorRGBA has the same 15,000-color limit, and alpha support is optional."
+  remaining: "Verify capacity and distinguish the alpha option from basic RGB handling."
+
+- id: mpeg4-prose-coordinates
+  source: D.5/table-D.3/10
+  surface: host
+  status: gap
+  summary: "The Coordinate limit and minimum capacity are 65,535 points."
+  remaining: "Add boundary document and rendering checks."
+
+- id: mpeg4-prose-coordinate-interpolator
+  source: D.5/table-D.3/11
+  surface: host
+  status: partial
+  summary: "CoordinateInterpolator must handle 15,000 coordinate tuples per keyValue and the general interpolation cap."
+  evidence: ["native:Interchange capacity: 1000 keys with 15000 coordinates per key"]
+  remaining: "Apply the existing capacity fixture to an Annex D scene and exercise file limits beyond the boundary."
+
+- id: mpeg4-prose-interpolators
+  source: D.5/table-D.3/7
+  surface: host
+  status: partial
+  summary: "Rows 7, 30, 31, 36 and 38 apply the interpolator limits to Color, Normal, Orientation, Position and Scalar interpolation."
+  evidence: ["native:Interchange capacity: 1000 keys with 15000 coordinates per key"]
+  remaining: "Verify each interpolator at the Annex D limits and check the authored maxima."
+
+- id: mpeg4-prose-pointing
+  source: D.5/table-D.3/13
+  surface: host
+  status: partial
+  summary: "Rows 13, 33, 41 and 47 require full CylinderSensor, PlaneSensor, SphereSensor and TouchSensor support."
+  evidence: ["native:tied lowest pointing sensors all receive the event"]
+  remaining: "Verify routed outputs and all four sensors on the selected host configuration."
+
+- id: mpeg4-prose-directional-light
+  source: D.5/table-D.3/14
+  surface: host
+  status: gap
+  summary: "The profile omits parent Group or Transform scoping for DirectionalLight."
+  remaining: "Verify the profile-specific lighting behavior with a nested light and exterior geometry."
+
+- id: mpeg4-prose-elevation-grid
+  source: D.5/table-D.3/15
+  surface: host
+  status: partial
+  summary: "ElevationGrid is in the required node set, and ccw is optional."
+  evidence: ["native:MPEG4Interactive uses Annex D component levels and named node exceptions"]
+  remaining: "The document negotiator admits the node. Verify the required visual behavior on the claiming host."
+
+- id: mpeg4-prose-groups
+  source: D.5/table-D.3/16
+  surface: host
+  status: partial
+  summary: "Group and Transform in rows 16 and 48 use the capacity and bounding-field policy of Table D.4."
+  evidence: ["native:x3d_cpuraster_interchange_test"]
+  remaining: "Verify both node families under the MPEG-4 profile with nested groups at the stated capacity."
+
+- id: mpeg4-prose-image-texture
+  source: D.5/table-D.3/17
+  surface: host
+  status: partial
+  summary: "ImageTexture requires JPEG and PNG image support."
+  evidence: ["native:glb: readImage embeds PNG and JPEG files and falls back to the url"]
+  remaining: "Verify both file formats through Annex D's normal texture resource path and exercise file constraints."
+
+- id: mpeg4-prose-indexed-face-capacity
+  source: D.5/table-D.3/18
+  surface: host
+  status: gap
+  summary: "IndexedFaceSet limits are 10 vertices per face, 5,000 faces and fewer than 65,535 file indices. The host index capacity is 65,535 per index field."
+  remaining: "Measure the host and file limits separately, including which count includes the terminators."
+
+- id: mpeg4-prose-indexed-face-validity
+  source: D.5/table-D.3/18
+  surface: host
+  status: gap
+  summary: "IndexedFaceSet requires well-defined convex faces, explicit terminators, distinct coordinates and planar non-self-intersecting faces. Only crease angles zero and pi are required."
+  remaining: "Verify the full Annex D authoring restriction and permitted omissions under real rendering."
+
+- id: mpeg4-prose-line-capacities
+  source: D.5/table-D.3/19
+  surface: host
+  status: gap
+  summary: "IndexedLineSet and LineSet require 15,000 vertices, and IndexedLineSet also requires 15,000 indices per index field. Some IndexedLineSet input events are optional."
+  remaining: "Verify both node families and the index boundary with the profile's permitted field omissions."
+
+- id: mpeg4-prose-inline
+  source: D.5/table-D.3/20
+  surface: host
+  status: partial
+  summary: "Inline requires all fields except optional load support."
+  evidence: ["native:inline_load_unload_reload_detaches_content_and_reports_removal"]
+  remaining: "Verify the required fields and allowed load behavior in an Annex D host."
+
+- id: mpeg4-prose-material
+  source: D.5/table-D.3/22
+  surface: host
+  status: gap
+  summary: "Material has binary transparency at a threshold of 0.5 and the stated emissive-only mode. Ambient intensity, shininess and specular color are optional."
+  remaining: "Test threshold values immediately below and at 0.5 and verify exact shading for the emissive-only case."
+
+- id: mpeg4-prose-metadata
+  source: D.5/table-D.3/23
+  surface: host
+  status: partial
+  summary: "Rows 23 through 28 require full MetadataBoolean, MetadataDouble, MetadataFloat, MetadataInteger, MetadataSet and MetadataString support."
+  evidence: ["native:Core profile retains metadata and names at the Annex A limits"]
+  remaining: "Cross-check the same field behaviors at the Annex D boundaries."
+
+- id: mpeg4-prose-nav-info
+  source: D.5/table-D.3/29
+  surface: host
+  status: partial
+  summary: "NavigationInfo may omit avatar size, speed, navigation type and visibilityLimit processing."
+  remaining: "Exercise the minimum navigational behavior in an Annex D viewing host."
+
+- id: mpeg4-prose-pixel-texture
+  source: D.5/table-D.3/32
+  surface: host
+  status: gap
+  summary: "PixelTexture has a specific 512-by-512 allowance and supports opaque and fully transparent pixels."
+  remaining: "Verify the override of the general SFImage limit and alpha at the stated size."
+
+- id: mpeg4-prose-point-and-spot-light
+  source: D.5/table-D.3/34
+  surface: host
+  status: gap
+  summary: "PointLight and SpotLight use linear attenuation. Radius is optional for both and beamWidth is optional for SpotLight."
+  remaining: "Verify the profile-specific attenuation policy and the remaining field support."
+
+- id: mpeg4-prose-point-set
+  source: D.5/table-D.3/35
+  surface: host
+  status: gap
+  summary: "PointSet has a file limit and minimum browser support of 5,000 points."
+  remaining: "Check authored limits and host rendering at capacity."
+
+- id: mpeg4-prose-proximity
+  source: D.5/table-D.3/37
+  surface: host
+  status: partial
+  summary: "ProximitySensor may omit position_changed and orientation_changed support."
+  remaining: "Exercise the required activation timing and remaining fields in an Annex D host."
+
+- id: mpeg4-prose-shape-switch-world-info
+  source: D.5/table-D.3/39
+  surface: host
+  status: partial
+  summary: "Shape, Switch and WorldInfo require full support in rows 39, 43 and 50."
+  remaining: "Verify their audited fields through the complete profile presentation path."
+
+- id: mpeg4-prose-texture-coordinates
+  source: D.5/table-D.3/44
+  surface: host
+  status: gap
+  summary: "TextureCoordinate requires 65,535 coordinates and the file limit is the same."
+  remaining: "Check both file diagnostics and the renderer's actual coordinate capacity."
+
+- id: mpeg4-prose-texture-transform
+  source: D.5/table-D.3/45
+  surface: host
+  status: partial
+  summary: "TextureTransform itself requires full support even though use through Appearance.textureTransform is optional."
+  evidence: ["native:Interchange: live texture transforms update baked UVs"]
+  remaining: "Confirm the Annex D handle and rendering behavior when a host provides the optional Appearance link."
+
+- id: mpeg4-prose-time
+  source: D.5/table-D.3/46
+  surface: host
+  status: partial
+  summary: "The listed TimeSensor pause and resume fields are optional, with its remaining timing behavior required."
+  remaining: "Verify timer cadence and event ordering under an Annex D configuration."
+
+- id: mpeg4-prose-viewpoint
+  source: D.5/table-D.3/49
+  surface: host
+  status: partial
+  summary: "Viewpoint fieldOfView and description are optional."
+  remaining: "Verify the remaining binding and viewing behavior in the selected host."
+
+- id: mpeg4-prose-other-limit-scope
+  source: D.6/prose/1
+  surface: host
+  status: partial
+  summary: "General field and capacity rows apply to the nodes enumerated in Table D.3."
+  remaining: "Verify the scope when COMPONENT adds requirements beyond those listed nodes."
+
+- id: mpeg4-prose-groups-capacity
+  source: D.6/table-D.4/2
+  surface: host
+  status: partial
+  summary: "Groups have a 500-child file limit and minimum capacity, and the host may ignore authored bounds for display."
+  evidence: ["native:x3d_cpuraster_interchange_test"]
+  remaining: "Check the scoped file limit and measured support in an Annex D host."
+
+- id: mpeg4-prose-interpolator-capacity
+  source: D.6/table-D.4/3
+  surface: host
+  status: partial
+  summary: "The key-value limit and minimum capacity are 1,000 pairs."
+  evidence: ["native:Interchange capacity: 1000 keys with 15000 coordinates per key"]
+  remaining: "Check the scoped file limit and measured support in an Annex D host."
+
+- id: mpeg4-prose-light-capacity
+  source: D.6/table-D.4/4
+  surface: host
+  status: gap
+  summary: "The file limit and minimum simultaneous light capacity are eight."
+  remaining: "Check the scoped file limit and measured support in an Annex D host."
+
+- id: mpeg4-prose-name-bytes
+  source: D.6/table-D.4/5
+  surface: document
+  status: partial
+  summary: "DEF and field names have a 50 UTF-8 octet limit and minimum support."
+  evidence: ["native:MPEG4Interactive counts UTF-8 octets in authored DEF names"]
+  remaining: "Exercise field names, nested and externally introduced scopes, and resolution at the boundary in a claiming host."
+
+- id: mpeg4-prose-url-capacity-protocols
+  source: D.6/table-D.4/6
+  surface: host
+  status: gap
+  summary: "URL fields allow ten candidates, require HTTP, file and FTP plus relative resolution where applicable, and may ignore URNs."
+  remaining: "Verify FTP alongside the host's other transports and exercise ten URL candidates and the relative URL rules."
+
+- id: mpeg4-prose-sfdouble-precision
+  source: D.6/table-D.4/10
+  surface: host
+  status: gap
+  summary: "SFDouble requires the Annex D range up to about 10 to the twelfth and precision of 10 to the negative seventh. The range notation in the table is ambiguous."
+  remaining: "Check the scoped file limit and measured support in an Annex D host."
+
+- id: mpeg4-prose-sfimage-capacity
+  source: D.6/table-D.4/12
+  surface: host
+  status: gap
+  summary: "General SFImage dimensions are 256 by 256, with PixelTexture's specific larger limit in Table D.3."
+  remaining: "Check the scoped file limit and measured support in an Annex D host."
+
+- id: mpeg4-prose-sfstring-capacity
+  source: D.6/table-D.4/16
+  surface: host
+  status: gap
+  summary: "SFString has a 30,000 UTF-8 octet file limit and minimum support."
+  remaining: "Check the scoped file limit and measured support in an Annex D host."
+
+- id: mpeg4-prose-single-vector-limits
+  source: D.6/table-D.4/18
+  surface: host
+  status: gap
+  summary: "The four single-vector entries list a 15,000-value allowance. The table does not identify which collection a single-value field count refers to."
+  remaining: "Check the scoped file limit and measured support in an Annex D host."
+
+- id: mpeg4-prose-mfcolor-capacity
+  source: D.6/table-D.4/22
+  surface: host
+  status: gap
+  summary: "MFColor and MFColorRGBA require 15,000 values."
+  remaining: "Check the scoped file limit and measured support in an Annex D host."
+
+- id: mpeg4-prose-mfdouble-capacity
+  source: D.6/table-D.4/24
+  surface: host
+  status: gap
+  summary: "MFDouble requires 1,000 values."
+  remaining: "Check the scoped file limit and measured support in an Annex D host."
+
+- id: mpeg4-prose-mffloat-capacity
+  source: D.6/table-D.4/25
+  surface: host
+  status: gap
+  summary: "MFFloat requires 1,000 values."
+  remaining: "Check the scoped file limit and measured support in an Annex D host."
+
+- id: mpeg4-prose-mfint32-capacity
+  source: D.6/table-D.4/27
+  surface: host
+  status: gap
+  summary: "MFInt32 has a 20,000-value general limit and capacity, subject to specific node limits."
+  remaining: "Check the scoped file limit and measured support in an Annex D host."
+
+- id: mpeg4-prose-mfnode-capacity
+  source: D.6/table-D.4/28
+  surface: host
+  status: gap
+  summary: "MFNode requires 500 values."
+  remaining: "Check the scoped file limit and measured support in an Annex D host."
+
+- id: mpeg4-prose-mfrotation-capacity
+  source: D.6/table-D.4/29
+  surface: host
+  status: gap
+  summary: "MFRotation requires 1,000 values."
+  remaining: "Check the scoped file limit and measured support in an Annex D host."
+
+- id: mpeg4-prose-mfstring-capacity
+  source: D.6/table-D.4/30
+  surface: host
+  status: gap
+  summary: "MFString must support ten strings with 30,000 UTF-8 octets allowed per string."
+  remaining: "Check the scoped file limit and measured support in an Annex D host."
+
+- id: mpeg4-prose-mftime-capacity
+  source: D.6/table-D.4/31
+  surface: host
+  status: gap
+  summary: "MFTime requires 1,000 values."
+  remaining: "Check the scoped file limit and measured support in an Annex D host."
+
+- id: mpeg4-prose-multi-vector-capacity
+  source: D.6/table-D.4/32
+  surface: host
+  status: gap
+  summary: "MFVec2d, MFVec2f, MFVec3d and MFVec3f list 15,000 values each."
+  remaining: "Check the scoped file limit and measured support in an Annex D host."
+
+- id: mpeg4-prose-standard-field-support
+  source: D.6/table-D.4/7
+  surface: host
+  status: gap
+  summary: "Rows 7 through 9, 11, 13 through 15, 17 and 26 require full support for their types without listing separate file limits."
+  remaining: "Check the scoped file limit and measured support in an Annex D host."

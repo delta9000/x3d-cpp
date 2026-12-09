@@ -92,3 +92,12 @@ A:
 '14':
   sha256: 2725cbc8e545c00be169325fea2789fd5dbf5ff824aeee94171e10c4c8837327
   summary: Reviewed planar placement, the eight node shapes and field constraints, face texturing and both levels of Geometry2D.
+'38':
+  sha256: a1c763874c1e3ea9706a2129af4f42bbbdcd8e1288891f643d76ced4c7ec0a28
+  summary: Reviewed picking notification, context and world placement, filtering, intersection modes, each concrete sensor and all three support levels.
+'20':
+  sha256: ed151b8232edde7043fb70391a222fff77fd5ce2622baedce772b0469e1a43f7
+  summary: Reviewed pointer scope, arbitration, drag and touch events, concrete sensors and the PointingDeviceSensor support level.
+D:
+  sha256: 06ca68dc1a1e2fa77a3e31c6aebc01a7a8546651e4f981298942cd7d7ef0ce2d
+  summary: Reviewed component levels, file and browser criteria, the required node set and its field restrictions, and the capacity and resource rows.

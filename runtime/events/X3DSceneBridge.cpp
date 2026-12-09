@@ -450,7 +450,7 @@ void attachStandardRuntime(Scene &scene, X3DExecutionContext &ctx,
   ctx.addSystem(attachViewpointBind(ctx));
   attachViewDependent(scene, ctx);    // §22/§23 LOD/Billboard/Proximity/Visibility
   attachKeyDeviceSensors(scene, ctx); // §21 KeySensor/StringSensor
-  auto picks = std::make_shared<PickSensorSystem>(); // §38 pick sensors
+  auto picks = std::make_shared<PickSensorSystem>(&scene); // §38 pick sensors
   detail::forEachNode(scene, [&](X3DNode *n) { picks->attach(n, ctx); });
   ctx.addSystem(picks);
   attachLoadSensors(scene, ctx, std::move(assetResolver),

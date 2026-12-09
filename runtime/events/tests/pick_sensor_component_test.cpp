@@ -30,9 +30,10 @@ namespace {
 struct World {
   X3DDocument doc;
   X3DExecutionContext ctx;
-  explicit World(const std::string &body)
+  explicit World(const std::string &body, InlineResolver inlines = {})
       : doc(codec::parseDocument("<X3D profile='Full' version='4.0'><Scene>" + body +
-                                 "</Scene></X3D>")) {
+                                 "</Scene></X3D>", codec::Encoding::XML, "",
+                                 codec::localFileProtoResolver, std::move(inlines))) {
     Scene &scene = doc.getScene();
     ctx.buildSceneGraph(scene);
     ctx.buildFrom(scene);
@@ -53,6 +54,38 @@ std::string segment(float y, float z = 0) {
 }
 
 } // namespace
+
+TEST_CASE("LinePickSensor reports an expanded Inline as a direct and descendant target") {
+  World world("<Transform DEF='Parent' translation='4 0 0'>"
+              "<Inline DEF='Contents' url='&quot;synthetic&quot;'/></Transform>"
+              "<Transform translation='4 0 0'>"
+              "<LinePickSensor DEF='Direct' intersectionType='GEOMETRY'>" + segment(0) +
+              "<Inline USE='Contents' containerField='pickTarget'/></LinePickSensor>"
+              "<LinePickSensor DEF='Ancestor' intersectionType='GEOMETRY'>" + segment(0) +
+              "<Transform USE='Parent' containerField='pickTarget'/></LinePickSensor>"
+              "</Transform>",
+              [](const auto &, const auto &) {
+                auto child = codec::parseDocument(
+                    "<X3D version='4.0'><Scene><Shape><Box/></Shape></Scene></X3D>");
+                return std::make_shared<Scene>(std::move(child.scene));
+              });
+  REQUIRE(world.doc.scene.expandedInlines.size() == 1);
+  world.ctx.tick(1.0);
+  for (const auto *name : {"Direct", "Ancestor"}) {
+    CAPTURE(name);
+    const auto *sensor = world.as<LinePickSensor>(name);
+    REQUIRE(sensor);
+    REQUIRE(sensor->getPickedGeometry().size() == 1);
+    CHECK(sensor->getPickedGeometry().front().get() == world.def("Contents"));
+    REQUIRE(sensor->getPickedPoint().size() == 2);
+    CHECK(near(sensor->getPickedPoint().front().x, -1.0f));
+  }
+  auto *direct = world.as<LinePickSensor>("Direct");
+  direct->setPickTarget({world.doc.scene.defs.at("Contents")});
+  world.ctx.tick(2.0);
+  REQUIRE(direct->getPickedGeometry().size() == 1);
+  CHECK(direct->getPickedGeometry().front().get() == world.def("Contents"));
+}
 
 TEST_CASE("LinePickSensor GEOMETRY reports every crossing with normals and texture coordinates") {
   World w("<Transform translation='0 0 10'>"
