@@ -505,3 +505,178 @@
   status: verified
   summary: The component token is TextureProjection.
   evidence: ["reference:component:42.1.1:TextureProjection"]
+
+- id: file-header-version
+  source: 6.2.1/prose/2
+  surface: document
+  status: gap
+  summary: A conforming file starts with the header required by its encoding and declares the X3D version.
+  remaining: Verify mandatory header and version diagnostics in a strict file check. Lenient parser defaults are used by existing callers.
+
+- id: file-grammar
+  source: 6.2.1@e57f6312d35f
+  surface: document
+  status: partial
+  summary: A file obeys the grammar and entity syntax for its declared version.
+  evidence: ["native:JSON numbers require complete RFC8259 digit sequences"]
+  remaining: Run negative grammar fixtures for each claimed encoding and edition.
+
+- id: file-entity-order
+  source: 6.2.1/prose/4
+  surface: document
+  status: gap
+  summary: A file orders entities and statements according to its declared edition and encoding.
+  remaining: Check head statements, scene structure and declaration order, including syntax recovered by readers.
+
+- id: file-field-value-constraints
+  source: 6.2.1/prose/5
+  surface: document
+  status: partial
+  summary: A file respects the field value constraints of its declared edition.
+  evidence: ["native:codec conformance: Matrix3f", "native:codec conformance: image"]
+  remaining: Verify all field value types, range constraints and per-node rules through the file validator.
+
+- id: file-profile-node-constraints
+  source: 6.2.1/prose/6
+  surface: document
+  status: partial
+  summary: A file uses nodes from its profile, declared components, in-scope prototypes or its encoding.
+  evidence:
+    - "native:a component above the declared profile is an error naming its nodes"
+    - "native:a component statement extends the declared profile"
+  remaining: Check allowed PROTO and EXTERNPROTO usage and encoding-specific entity exceptions at profile boundaries.
+
+- id: file-version-node-field-constraints
+  source: 6.2.1/prose/7
+  surface: document
+  status: gap
+  summary: Nodes and fields in a file belong to the declared X3D edition.
+  remaining: Review node and field floors against Annex Z and verify constraints the existing version checks omit.
+
+- id: file-encoding-conformity
+  source: 6.2.1/prose/8
+  surface: document
+  status: partial
+  summary: X3D files conform to the rules of the selected ISO/IEC 19776 encoding.
+  evidence: ["native:roundtrip_test: USE + ROUTE survive XML->JSON->VRML->XML"]
+  remaining: Audit the claimed XML and ClassicVRML editions against the corresponding parts of ISO/IEC 19776.
+
+- id: file-undefined-behavior
+  source: 6.2.1/prose/9
+  surface: document
+  status: gap
+  summary: A conforming file avoids behavior that the standard leaves undefined.
+  remaining: Classify version-specific cases of undefined behavior at their defining clauses and identify diagnosable authoring errors.
+
+- id: generator-output-validity
+  source: 6.2.2/prose/1
+  surface: document
+  status: partial
+  summary: Generated files satisfy the file conformance criteria.
+  evidence: ["native:roundtrip: a node attached twice without a DEF is shared in every encoding"]
+  remaining: Validate representative generated documents against the declared encoding, edition and profile, including cases where serialization can lose data.
+
+- id: profile-generator-output
+  source: 6.2.2/prose/2
+  surface: document
+  status: gap
+  summary: A generator that claims a profile has a configuration that emits only files conforming to it.
+  remaining: Define the claimed authoring configurations and validate their output against the applicable profile.
+
+- id: browser-readable-documents
+  source: 6.2.3/prose/2
+  surface: host
+  status: gap
+  summary: A browser reads conforming files in its supported profiles, components, editions and encodings.
+  remaining: Pin a complete host configuration and exercise its accepted document matrix.
+
+- id: browser-abstract-interfaces
+  source: 6.2.3/prose/3
+  surface: runtime
+  status: gap
+  summary: Concrete node types implement the abstract interface semantics they expose.
+  remaining: Trace inherited field and event behavior to each defining interface and its applicable concrete nodes.
+
+- id: browser-audio-visual-presentation
+  source: 6.2.3/prose/4
+  surface: host
+  status: partial
+  summary: A browser presents the specified graphical and audio characteristics for the profile, edition and components.
+  evidence: [model:ShaderProgramSources.language, scene:Sound/ellipsoid-attenuation:audio.rms]
+  remaining: Complete the resource, shader, rendering and sound rows for a named host.
+
+- id: browser-interaction-and-events
+  source: 6.2.3/prose/5
+  surface: host
+  status: partial
+  summary: A browser handles the required user interaction and event delivery for its claimed profile.
+  evidence: ["native:Interactive: event utilities run a routed click state machine"]
+  remaining: Carry the public input and event tests through the named Full-profile host and its configurable input devices.
+
+- id: browser-profile-minimum-support
+  source: 6.2.3/prose/6
+  surface: host
+  status: gap
+  summary: A browser meets every minimum in its claimed profile's support tables.
+  remaining: Map the individual profile table rows to capacity, media, presentation and input tests.
+
+- id: generator-complexity-latitude
+  source: 6.3.1/prose/1
+  surface: reference
+  status: informative
+  summary: The generator has no minimum complexity beyond the constraints on its documents.
+  remaining: Apply the output validity and profile constraints without inventing a generator capacity floor.
+
+- id: profile-limits-floor
+  source: 6.3.2@3d4fce1a03df
+  surface: host
+  status: gap
+  summary: A conformant host meets the minimum profile limits and may support higher limits.
+  remaining: Exercise the per-profile boundary cases in a named configuration.
+
+- id: browser-ignored-fields-still-event
+  source: 6.3.2@c0d5bd710394
+  surface: host
+  status: partial
+  summary: A browser emits changed events from optional inputOutput fields it ignores for presentation.
+  evidence: [scene:Shaders/ignored-shaders-deliver-routed-inputs-once:Sender.pulse]
+  remaining: Exercise this behavior across the optional fields of the claimed profile, including fields outside Shaders.
+
+- id: browser-latitude-is-field-specific
+  source: 6.3.2/prose/1
+  surface: host
+  status: gap
+  summary: Optional behavior listed for one field leaves the node's other behavior required.
+  remaining: Check unaffected fields alongside each claimed table allowance.
+
+- id: unsupported-shader-false-selection
+  source: 31.2.2.3@08c2c8bf01a7
+  surface: runtime
+  status: verified
+  summary: A shader skipped because its language is unsupported emits isSelected FALSE before another candidate is selected.
+  evidence:
+    - scene:Shaders/ignored-shaders-deliver-routed-inputs-once:Sender.isSelected
+    - "native:Selection takes the first supported, valid shader in order"
+
+- id: shader-preference-supported-nodes
+  source: 31.2.2.3@210c798c4bfe
+  surface: host
+  status: gap
+  summary: A host advertising Shaders supports its node types while allowing unsupported shader languages.
+  remaining: Verify every required node in the named host configuration, including the graph behavior of each skipped node type.
+
+- id: shader-preference-ignored-node-events
+  source: 31.2.2.3@35c336df0330
+  surface: runtime
+  status: verified
+  summary: A skipped shader participates in the event cascade as an ordinary node.
+  evidence:
+    - scene:Shaders/ignored-shaders-deliver-routed-inputs-once:Sender.pulse
+    - scene:Shaders/ignored-shaders-deliver-routed-inputs-once:Receiver.receivePulse
+
+- id: shader-preference-executable-selection
+  source: 31.2.2.3@d08863b0be55
+  surface: runtime
+  status: verified
+  summary: The first executable candidate emits isSelected TRUE and later candidates remain unevaluated.
+  evidence: ["native:Selection takes the first supported, valid shader in order"]

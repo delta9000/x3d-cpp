@@ -140,6 +140,9 @@ TEST_CASE("Selection takes the first supported, valid shader in order") {
   CHECK(h.events("NoVertex.isSelected").empty());
   // Unsupported languages and node types stay inert; later entries are not tried.
   CHECK(h.events("Hlsl.isValid").empty());
+  CHECK(h.events("Hlsl.isSelected") == std::vector<bool>{false});
+  h.post("Hlsl", "activate", std::any(SFBool{true}));
+  CHECK(h.events("Hlsl.isSelected") == std::vector<bool>{false});
   CHECK(h.events("Pack.isValid").empty());
   CHECK(h.events("Later.isValid").empty());
   CHECK(h.events("Later.isSelected").empty());

@@ -58,6 +58,7 @@ namespace x3d::runtime::extract {
 struct ShaderCandidate {
   const X3DNode *node = nullptr;
   bool supported = false; // node type + language this host runs
+  bool languageSupported = false;
   bool valid = false;     // meaningful only when supported
   bool pending = false;   // a url is still loading; retry later
   std::string error;
@@ -419,9 +420,10 @@ inline ShaderSelection selectShader(const X3DNode *appearance,
     if (!shader) continue;
     ShaderCandidate cand;
     cand.node = s.get();
-    cand.supported = (dynamic_cast<const x3d::nodes::ComposedShader *>(shader) ||
-                      dynamic_cast<const x3d::nodes::ProgramShader *>(shader)) &&
-                     isSupportedShaderLanguage(shader->getLanguage());
+    cand.languageSupported = isSupportedShaderLanguage(shader->getLanguage());
+    cand.supported = cand.languageSupported &&
+                     (dynamic_cast<const x3d::nodes::ComposedShader *>(shader) ||
+                      dynamic_cast<const x3d::nodes::ProgramShader *>(shader));
     if (!cand.supported) {
       sel.candidates.push_back(std::move(cand));
       continue;
