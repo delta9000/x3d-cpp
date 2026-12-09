@@ -105,6 +105,8 @@ private:
 std::unique_ptr<RuntimeSession> RuntimeSession::create(X3DDocument doc,
                                                        SessionOptions options) {
   if (options.hostCapabilities) checkHostCapabilities(doc, *options.hostCapabilities);
+  if (!doc.scene.sourceVersion && doc.versionDeclared)
+    doc.scene.sourceVersion = parseX3DVersion(doc.version);
   return std::unique_ptr<RuntimeSession>(
       new RuntimeSession(std::move(doc), std::move(options)));
 }

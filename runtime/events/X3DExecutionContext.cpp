@@ -10,12 +10,15 @@
 
 #include "FieldRead.hpp"
 #include "FieldTypeMatch.hpp"
+#include "InlineExpand.hpp"
 #include "NavigationSystem.hpp"
 #include "RecursionLimits.hpp"
 #include "SceneExtractor.hpp"
 #include "TransformSensorTarget.hpp"
 
 #include "x3d/nodes/FontStyle.hpp"
+#include "x3d/nodes/HAnimJoint.hpp"
+#include "x3d/nodes/HAnimSegment.hpp"
 #include "x3d/nodes/LineProperties.hpp"
 #include "x3d/nodes/OrthoViewpoint.hpp"
 #include "x3d/nodes/ScreenFontStyle.hpp"
@@ -508,6 +511,28 @@ bool acceptsTransformSensorInput(const X3DNode &node, std::string_view field, co
          !dynamic_cast<const nodes::TransformSensor *>(&node) || isTransformSensorTarget(**target);
 }
 
+bool acceptsHAnimJointInput(const X3DExecutionContext &ctx, const Scene *scene, const X3DNode &node,
+                            std::string_view field, const std::any &value) {
+  if (!scene || (field != "children" && field != "addChildren" && field != "removeChildren"))
+    return true;
+  const auto *list = std::any_cast<MFNode>(&value);
+  if (!list || !dynamic_cast<const nodes::HAnimJoint *>(&node)) return true;
+  const auto &scope = scene->expandedInlineScenes.empty()
+      ? *scene : inline_detail::containingScene(*scene, ctx.sceneNodeRef(&node));
+  if (scope.sourceVersion != core::X3DVersion{4, 0}) return true;
+
+  // §26.3.3 constrains all three MFNode inputs. §10.2.1 prohibits
+  // duplicates in children, and the add/remove operations ignore repeats.
+  std::unordered_set<const X3DNode *> seen;
+  return std::ranges::all_of(*list, [&](const auto &child) {
+    if (!child) return true;
+    if (!dynamic_cast<const nodes::HAnimJoint *>(child.get()) &&
+        !dynamic_cast<const nodes::HAnimSegment *>(child.get()))
+      return false;
+    return field != "children" || seen.insert(child.get()).second;
+  });
+}
+
 // §12.4.1: all four acoustic coefficients are finite and lie in [0, 1].
 bool acceptsAcousticInput(const X3DNode &node, std::string_view field, const std::any &value) {
   const auto *coefficient = std::any_cast<SFFloat>(&value);
@@ -769,6 +794,7 @@ FieldWriteResult X3DExecutionContext::postPhysicalEvent(
   if (!acceptsTextInput(*node, canonical, value) ||
       !acceptsAppearanceInput(*node, canonical, value) ||
       !acceptsTransformSensorInput(*node, canonical, value) ||
+      !acceptsHAnimJointInput(*this, scene_, *node, canonical, value) ||
       !acceptsAcousticInput(*node, canonical, value) ||
       !acceptsLineInput(*node, canonical, value))
     return FieldWriteResult::Filtered;
@@ -1230,6 +1256,7 @@ void X3DExecutionContext::installFieldWriteObserver() {
     if (!acceptsTextInput(*a.node, a.field, value) ||
         !acceptsAppearanceInput(*a.node, a.field, value) ||
         !acceptsTransformSensorInput(*a.node, a.field, value) ||
+        !acceptsHAnimJointInput(*this, scene_, *a.node, a.field, value) ||
         !acceptsAcousticInput(*a.node, a.field, value) ||
         !acceptsLineInput(*a.node, a.field, value)) return false;
     if (value.type() != typeid(SFNode) && value.type() != typeid(MFNode)) return true;
