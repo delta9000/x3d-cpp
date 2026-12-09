@@ -37,8 +37,23 @@ void AuthoredNames::recordDef(const std::string &name,
       {runtime::extract::ResourceDiagnostic::Reason::Malformed, {}, {}, {}, name, "DEF"}});
 }
 
-void AuthoredNames::checkAliases(std::vector<runtime::Import> &imports,
-                                std::vector<runtime::Export> &exports,
+void AuthoredNames::captureImport(runtime::Import statement,
+                                  std::vector<runtime::Import> &imports,
+                                  std::vector<runtime::ReaderWarning> &warnings) const {
+  if (!statement.inlineDEF.empty() && !statement.importedDEF.empty() &&
+      !names_.defs.contains(statement.inlineDEF)) {
+    warnings.push_back({runtime::ReaderWarning::Kind::Syntax,
+        "IMPORT must follow the Inline DEF '" + statement.inlineDEF +
+            "' in the same scope (alias '" + statement.alias() + "' discarded)",
+        false, {runtime::extract::ResourceDiagnostic::Reason::Malformed, {}, {}, "IMPORT",
+                statement.inlineDEF, "inlineDEF"}});
+    return;
+  }
+  imports.push_back(std::move(statement));
+}
+
+void AuthoredNames::checkAliases(std::span<runtime::Import> imports,
+                                std::span<runtime::Export> exports,
                                 std::vector<runtime::ReaderWarning> &warnings) const {
   const auto report = [&](const char *statement, const std::string &name) {
     warnings.push_back({runtime::ReaderWarning::Kind::NameConflict,
@@ -59,6 +74,15 @@ void AuthoredNames::checkAliases(std::vector<runtime::Import> &imports,
                           imported.contains(alias) || !exported.insert(alias).second;
     if (entry.aliasConflict) report("EXPORT", alias);
   }
+}
+
+void rejectProtoExports(const std::vector<runtime::Export> &exports,
+                        std::vector<runtime::ReaderWarning> &warnings) {
+  for (const auto &statement : exports)
+    warnings.push_back({runtime::ReaderWarning::Kind::Syntax,
+        "EXPORT inside a PROTO body discarded (§9.2.6): '" + statement.localDEF + "'",
+        false, {runtime::extract::ResourceDiagnostic::Reason::Malformed, {}, {}, "EXPORT",
+                statement.localDEF, "localDEF"}});
 }
 
 void bindAuthoredProto(runtime::ProtoInstance &instance, const runtime::Scene &scope,

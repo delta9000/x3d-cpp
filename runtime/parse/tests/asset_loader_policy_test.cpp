@@ -100,9 +100,12 @@ TEST_CASE("asset document loading preserves duplicate DEF diagnostics and source
   const std::string root = scene("<Group DEF='Shared'/>"
       "<Inline url='&quot;child.x3d&quot;'/>" + external("P", "library.x3d#P"));
   const std::string child = scene("<Group DEF='Shared'/><Group DEF='InlineDuplicate'/>"
-                                 "<Transform DEF='InlineDuplicate'/>");
+                                 "<Transform DEF='InlineDuplicate'/>"
+                                 "<IMPORT inlineDEF='Later' importedDEF='Node'/>"
+                                 "<Inline DEF='Later' load='false'/>");
   const std::string library = scene(proto("P", "<Group DEF='Shared'><Group DEF='ProtoDuplicate'/>"
-                                                "<Transform DEF='ProtoDuplicate'/></Group>"));
+                                                "<Transform DEF='ProtoDuplicate'/>"
+                                                "<EXPORT localDEF='Shared'/></Group>"));
 
   Fixtures files;
   files.write("root.x3d", root);
@@ -131,6 +134,16 @@ TEST_CASE("asset document loading preserves duplicate DEF diagnostics and source
     };
     checkSource("InlineDuplicate", "child.x3d");
     checkSource("ProtoDuplicate", "library.x3d");
+    const auto checkPlacement = [&](const std::string &type, const std::string &file) {
+      const auto diagnostic = std::ranges::find_if(report.diagnostics, [&](const auto &entry) {
+        return entry.category == DiagnosticCategory::Syntax && entry.severity == DiagnosticSeverity::Error &&
+               entry.resource && entry.resource->nodeType == type;
+      });
+      REQUIRE(diagnostic != report.diagnostics.end());
+      CHECK(diagnostic->resource->url == (useFiles ? files.path(file) : base + "/" + file));
+    };
+    checkPlacement("IMPORT", "child.x3d");
+    checkPlacement("EXPORT", "library.x3d");
     REQUIRE(doc.scene.resolve("Shared"));
     CHECK(doc.scene.resolve("Shared")->nodeTypeName() == "Group");
   }

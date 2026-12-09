@@ -162,6 +162,13 @@ struct ResourceDiagnostic {
     return reason == Reason::Malformed && (field == "DEF" ||
            (field == "AS" && (nodeType == "IMPORT" || nodeType == "EXPORT")));
   }
+  bool isAuthoredStatementError() const {
+    return reason == Reason::Malformed && ((nodeType == "IMPORT" && field == "inlineDEF") ||
+           (nodeType == "EXPORT" && field == "localDEF"));
+  }
+  bool isAuthoredDocumentError() const {
+    return isAuthoredNameConflict() || isAuthoredStatementError();
+  }
 };
 
 // default stub: makeNullAssetResolver() returns a callable that always answers

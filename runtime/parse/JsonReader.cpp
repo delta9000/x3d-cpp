@@ -151,7 +151,7 @@ void JsonReader::readImports(const json::Value *v, runtime::Scene &out) {
     imp.inlineDEF = strMember(im, "@inlineDEF");
     imp.importedDEF = strMember(im, "@importedDEF");
     imp.as = strMember(im, "@AS");
-    out.imports.push_back(std::move(imp));
+    authoredNames_.captureImport(std::move(imp), out.imports, readerWarnings_);
   };
   if (v->isArray()) {
     for (const auto &r : v->array())
@@ -514,7 +514,8 @@ JsonReader::readJsonProtoDeclare(const json::Value &obj,
   if (const json::Value *bodyObj = obj.member("ProtoBody");
       bodyObj && bodyObj->isObject())
     readJsonProtoBody(*bodyObj, local, decl->body);
-  authoredNames_.checkAliases(local.imports, local.exports, readerWarnings_);
+  authoredNames_.checkAliases(local.imports, {}, readerWarnings_);
+  build::rejectProtoExports(local.exports, readerWarnings_);
   decl->body.imports = std::move(local.imports);
   decl->authorFields = std::move(local.authorFields);
   decl->authoredScalarFields = std::move(local.authoredScalarFields);
@@ -568,6 +569,7 @@ void JsonReader::readJsonProtoBody(const json::Value &obj,
     }
   }
   readImports(obj.member("IMPORT"), scene);
+  readExports(obj.member("EXPORT"), scene);
   readRoutesInto(obj.member("ROUTE"), out.routes);
 }
 

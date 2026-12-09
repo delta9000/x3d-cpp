@@ -233,6 +233,12 @@ void fontStyleValues(const Font &font, Diagnostics &out) {
 
 void readerDiagnostics(const X3DDocument &doc, Diagnostics &out) {
   using Reason = extract::ResourceDiagnostic::Reason;
+  const auto authoredError = [&](const auto &warning) {
+    if (!warning.resource.isAuthoredDocumentError()) return false;
+    const auto category = warning.resource.isAuthoredNameConflict() ? Category::DefName : Category::Syntax;
+    add(out, category, Severity::Error, warning.detail, &warning.resource);
+    return true;
+  };
   const bool requireDeclaredProto = parseX3DVersion(doc.version) == core::X3DVersion{4, 0};
   const auto isProtoError = [requireDeclaredProto](const auto &resource) {
     if (resource.reason == Reason::InterfaceMismatch) return true;
@@ -246,19 +252,13 @@ void readerDiagnostics(const X3DDocument &doc, Diagnostics &out) {
   for (const auto &w : doc.rangeWarnings) add(out, Category::Range, Severity::Warning, w.message());
   for (const auto &w : doc.protoWarnings) {
     if (w.resource.reason == Reason::CapabilityMismatch) continue;
-    if (w.resource.isAuthoredNameConflict()) {
-      add(out, Category::DefName, Severity::Error, w.detail, &w.resource);
-      continue;
-    }
+    if (authoredError(w)) continue;
     const auto severity = isProtoError(w.resource) ? Severity::Error : Severity::Warning;
     add(out, Category::Proto, severity, w.instanceName + ": " + w.detail, &w.resource);
   }
   for (const auto &w : doc.inlineWarnings) {
     if (w.resource.reason == Reason::CapabilityMismatch) continue;
-    if (w.resource.isAuthoredNameConflict()) {
-      add(out, Category::DefName, Severity::Error, w.detail, &w.resource);
-      continue;
-    }
+    if (authoredError(w)) continue;
     if (isProtoError(w.resource)) {
       add(out, Category::Proto, Severity::Error, w.resource.nodeDEF + ": " + w.detail, &w.resource);
       continue;
@@ -271,10 +271,7 @@ void readerDiagnostics(const X3DDocument &doc, Diagnostics &out) {
   // exceedance: the document is not valid X3D at the version it declares.
   for (const auto &w : doc.readerWarnings) {
     using Kind = ReaderWarning::Kind;
-    if (w.kind == Kind::NameConflict) {
-      add(out, Category::DefName, Severity::Error, w.detail, &w.resource);
-      continue;
-    }
+    if (authoredError(w)) continue;
     const Category category = w.kind == Kind::UnknownNode    ? Category::UnknownNode
                               : w.kind == Kind::Value        ? Category::Value
                               : w.kind == Kind::CyclicUse    ? Category::CyclicUse

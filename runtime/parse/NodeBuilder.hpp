@@ -8,6 +8,7 @@
 
 #include <memory>
 #include <string>
+#include <span>
 #include <string_view>
 #include <unordered_set>
 #include <vector>
@@ -56,12 +57,18 @@ public:
   void recordPrototype(const std::string &name, const char *nodeType,
                        std::vector<runtime::ProtoWarning> &warnings);
   void recordDef(const std::string &name, std::vector<runtime::ReaderWarning> &warnings);
-  void checkAliases(std::vector<runtime::Import> &imports, std::vector<runtime::Export> &exports,
+  void captureImport(runtime::Import statement, std::vector<runtime::Import> &imports,
+                     std::vector<runtime::ReaderWarning> &warnings) const;
+  void checkAliases(std::span<runtime::Import> imports, std::span<runtime::Export> exports,
                     std::vector<runtime::ReaderWarning> &warnings) const;
 
 private:
   Names names_;
 };
+
+/// Diagnose EXPORT statements collected in a PROTO's temporary scope.
+void rejectProtoExports(const std::vector<runtime::Export> &exports,
+                        std::vector<runtime::ReaderWarning> &warnings);
 
 /// Bind an explicit ProtoInstance to the declarations visible at its location.
 void bindAuthoredProto(runtime::ProtoInstance &instance, const runtime::Scene &scope,
