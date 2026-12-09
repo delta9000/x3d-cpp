@@ -7746,3 +7746,21 @@
     sample rate. The thirty-second bound applies before pitch, looping
     and deferred playback. Pending data stays unverified, which avoids
     selecting a later candidate while an earlier one is outstanding.
+
+
+- id: PROFILE-ANNEX-STRINGS-AND-GROUPS
+  nodes: [WorldInfo, Text, Group, Transform]
+  clause: "B.5, B.6, C.5, C.6, D.5, D.6, E.5, E.6, F.5, F.6, H.5, H.6, M.5, M.6"
+  severity: major
+  status: fixed
+  summary: The strict validator uses the published annex node sets for string and group child limits.
+  note: >-
+    General string limits apply to nodes listed in each X3D 4.0
+    annex. Text retains its node-specific character and string counts,
+    and the validator checks UTF-8 octets on other strings and counts
+    ordered entries in MFString. The checks follow Inline source
+    profiles and both default and initialized PROTO fields. Group and
+    Transform reject one child beyond 500 for the applicable profiles
+    with that limit. CADInterchange's separate ceiling is 16,777,216
+    children. The native tests verify 501 is accepted there and leave
+    the exact CADInterchange capacity open in the ledger.

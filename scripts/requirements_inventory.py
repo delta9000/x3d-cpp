@@ -118,16 +118,24 @@ def profile_levels(root: Path, sources: list[dict], component_names: dict[str, s
     return dict(sorted(profiles.items()))
 
 
-def full_profile_node_set(root: Path) -> list[str]:
-    path = root / "fullProfile.html"
-    doc = html.fromstring(path.read_bytes())
-    rows = doc.xpath("//a[@name='t-NodesForConforming']/ancestor::p[1]"
-                     "/following-sibling::table[1]//tr/td[1]")
-    names = [normalize(cell.text_content()) for cell in rows]
-    if not names or len(set(names)) != len(names):
-        raise ValueError(f"{path}: expected a nonempty, unique Full-profile node set")
-    return sorted(names)
-
+def profile_node_sets(root: Path, sources: list[dict]) -> dict[str, list[str]]:
+    """Read the concrete node names from the B–F, H and M node tables."""
+    result = {}
+    for source in sources:
+        scope = source["scope"]
+        if scope not in PROFILES or scope == "A":
+            continue
+        path = source["path"]
+        doc = html.fromstring((root / path).read_bytes())
+        # The MedicalInterchange page retains L table numbers, which
+        # review_units normalizes against the annex's published title.
+        prefix = f"{scope}.5/table-{scope}.3/"
+        names = [entry.split(" | ", 1)[0] for locator, kind, entry in review_units(doc, scope)
+                 if kind == "table" and locator.startswith(prefix) and not locator.endswith("/1")]
+        if not names or len(set(names)) != len(names):
+            raise ValueError(f"{path}: expected a nonempty, unique profile node set")
+        result[PROFILES[scope]] = sorted(names)
+    return dict(sorted(result.items()))
 
 
 def component_prerequisites(root: Path, sources: list[dict], component_names: dict[str, str]) -> dict:
@@ -211,7 +219,7 @@ def inventory(root: Path) -> dict:
     return {"standard": "ISO/IEC 19775-1:2023 (X3D 4.0)", "base_url": BASE, "sources": sources,
             "component_names": dict(sorted(component_names.items(), key=lambda item: int(item[0].split(".")[0]))),
             "profiles": profile_levels(root, sources, component_names),
-            "full_profile_node_set": full_profile_node_set(root),
+            "profile_node_sets": profile_node_sets(root, sources),
             "component_prerequisites": component_prerequisites(root, sources, component_names)}
 
 

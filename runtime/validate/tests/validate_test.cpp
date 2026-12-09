@@ -11,6 +11,7 @@
 #include "x3d/nodes/PixelTexture3D.hpp"
 #include "x3d/nodes/ScreenFontStyle.hpp"
 #include "x3d/nodes/Text.hpp"
+#include "x3d/nodes/WorldInfo.hpp"
 
 #include <algorithm>
 #include <array>
@@ -1707,6 +1708,105 @@ TEST_CASE("Full profile validates authored SFString and MFString limits in UTF-8
       text + "a'/></Appearance><Box/></Shape>");
   REQUIRE(outsideTable.scene.resolve("Acoustics"));
   CHECK(only(outsideTable, Category::Range).empty());
+}
+
+TEST_CASE("Annex profiles count UTF-8 string limits on their listed nodes") {
+  const auto doc = [](std::string_view profile, const std::string &body, std::string_view version = "4.0") {
+    return sdk::parseDocument("<X3D version='" + std::string(version) + "' profile='" +
+        std::string(profile) + "'><Scene>" + body + "</Scene></X3D>");
+  };
+  std::string text;
+  for (int i = 0; i < 15'000; ++i) text += "\xc3\xa9";
+  const std::string entries = "\"" + text + "\" \"1\" \"2\" \"3\" \"4\" \"5\" \"6\" \"7\" \"8\" \"9\"";
+  const auto worldInfo = [](const std::string &title, const std::string &info) {
+    return "<WorldInfo DEF='Info' title='" + title + "' info='" + info + "'/>";
+  };
+  for (const std::string profile : {"Interchange", "Interactive", "MPEG4Interactive", "Immersive",
+                                    "CADInterchange", "MedicalInterchange"}) {
+    CAPTURE(profile);
+    const auto atLimit = doc(profile, worldInfo(text, entries));
+    REQUIRE(sdk::validate(atLimit).valid());
+    const auto info = std::dynamic_pointer_cast<x3d::nodes::WorldInfo>(atLimit.scene.resolve("Info"));
+    REQUIRE(info);
+    CHECK(info->getTitle() == text);
+    REQUIRE(info->getInfo().size() == 10);
+    CHECK(info->getInfo().front() == text);
+    CHECK(info->getInfo().back() == "9");
+
+    const auto over = doc(profile, worldInfo(text + "x", entries + " \"" + text + "x\""));
+    const auto verify = [&](const auto &parsed) {
+      const auto issues = only(parsed, Category::Range);
+      REQUIRE(issues.size() == 3);
+      for (const std::string limit : {"title allows at most 30,000 UTF-8 octets",
+                                      "info allows at most 10 strings",
+                                      "info allows at most 30,000 UTF-8 octets per string"})
+        CHECK(std::ranges::any_of(issues, [&](const auto &issue) {
+          return issue.message == "WorldInfo." + limit + " in " + profile;
+        }));
+    };
+    verify(over);
+    verify(sdk::parseDocument(sdk::VrmlWriter().writeDocument(over)));
+    verify(sdk::parseDocument(sdk::JsonWriter().writeDocument(over)));
+  }
+  CHECK(only(doc("Interchange", worldInfo(text + "x", entries), "4.1"), Category::Range).empty());
+  CHECK(only(doc("Interchange", "<AudioClip description='" + text + "x'/>"), Category::Range).empty());
+
+  std::string hundredCharacters;
+  for (int i = 0; i < 100; ++i) hundredCharacters += "\xc3\xa9";
+  for (const std::string profile : {"Immersive", "MedicalInterchange"}) {
+    std::string lines;
+    for (int i = 0; i < 100; ++i) lines += "\"" + hundredCharacters + "\" ";
+    const auto label = [](const std::string &strings) { return "<Shape><Text string='" + strings + "'/></Shape>"; };
+    CHECK(only(doc(profile, label(lines)), Category::Range).empty());
+    const auto issues = only(doc(profile, label(lines + "\"" + hundredCharacters + "x\"")), Category::Range);
+    REQUIRE(issues.size() == 2);
+  }
+
+  const auto proto = [&](const std::string &defaultText, const std::string &instance) {
+    return "<ProtoDeclare name='Info'><ProtoInterface>"
+        "<field name='label' accessType='initializeOnly' type='SFString' value='" + defaultText +
+        "'/></ProtoInterface><ProtoBody><WorldInfo><IS><connect nodeField='title' protoField='label'/>"
+        "</IS></WorldInfo></ProtoBody></ProtoDeclare>" + instance;
+  };
+  const auto defaultIssue = only(doc("Immersive", proto(text + "x", "")), Category::Range);
+  REQUIRE(defaultIssue.size() == 1);
+  CHECK(defaultIssue[0].message == "WorldInfo.title allows at most 30,000 UTF-8 octets in Immersive");
+  const auto overrideIssue = only(doc("Immersive", proto(text,
+      "<ProtoInstance name='Info'><fieldValue name='label' value='" + text +
+      "x'/></ProtoInstance>")), Category::Range);
+  REQUIRE(overrideIssue.size() == 1);
+  CHECK(overrideIssue[0].message == defaultIssue[0].message);
+}
+
+TEST_CASE("Annex grouping limits count authored placements and keep 500 shared shapes") {
+  auto body = std::string("<Shape><Box DEF='Shared'/></Shape>");
+  const std::string extra = "<Shape><Box USE='Shared'/></Shape>";
+  for (int i = 1; i < 500; ++i) body += extra;
+  const auto authored = [](std::string_view profile, std::string_view node, const std::string &children) {
+    const std::string type(node);
+    return sdk::parseDocument("<X3D version='4.0' profile='" + std::string(profile) +
+        "'><Scene><" + type + ">" + children + "</" + type + "></Scene></X3D>");
+  };
+  for (const std::string profile : {"Interchange", "Interactive", "MPEG4Interactive", "Immersive",
+                                    "MedicalInterchange", "Full"}) {
+    CAPTURE(profile);
+    for (const std::string_view node : {"Group", "Transform"}) {
+      CAPTURE(node);
+      auto atLimit = authored(profile, node, body);
+      REQUIRE(sdk::validate(atLimit).valid());
+      auto session = sdk::RuntimeSession::create(std::move(atLimit));
+      session->tick(0);
+      CHECK(session->fullSnapshot().added.size() == 500);
+
+      const auto oversized = authored(profile, node, body + extra);
+      const auto issues = only(oversized, Category::Range);
+      REQUIRE(issues.size() == 1);
+      CHECK(issues[0].message == std::string(node) + ".children allows at most 500 values in " + profile);
+    }
+  }
+  std::string cadChildren;
+  for (int i = 0; i < 501; ++i) cadChildren += "<Group/>";
+  CHECK(sdk::validate(authored("CADInterchange", "Group", cadChildren)).valid());
 }
 
 TEST_CASE("Full profile uses the Text string count and character limits") {
