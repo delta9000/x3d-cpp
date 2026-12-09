@@ -1,0 +1,226 @@
+# Reviewed X3D 4.0 Part 1 obligations. See the requirements register reference.
+- id: profile-component-extension
+  source: 4.6.3@5845bffb673b
+  surface: document
+  status: verified
+  summary: An explicit component declaration can extend the profile's available components.
+  evidence: ["native:a component statement extends the declared profile"]
+
+- id: profile-component-no-downgrade
+  source: 4.6.3@5845bffb673b
+  surface: document
+  status: verified
+  summary: A lower component declaration preserves the level provided by the profile.
+  evidence: ["native:a lower component declaration preserves the profile's support level"]
+
+- id: consistent-profile-definitions
+  source: 4.6.3@1afb86c4fffe
+  surface: reference
+  status: gap
+  summary: Published profile definitions must be internally consistent.
+  remaining: Reconcile the annex component levels, individual node exceptions and prerequisites against the component tables.
+
+- id: undeclared-profile-prerequisites
+  source: 4.6.3@4e6edb53c032
+  surface: document
+  status: verified
+  summary: Requesting Geometry3D in Core does not implicitly enable its Shape prerequisite.
+  evidence: ["native:component declarations cover only their own component"]
+
+- id: explicitly-declared-profile-prerequisites
+  source: 4.6.3@6ad1bb621bd4
+  surface: document
+  status: verified
+  summary: An explicit Shape declaration permits its use with the requested Geometry3D under Core.
+  evidence: ["native:component declarations cover only their own component"]
+
+- id: inline-profile-union
+  source: 7.2.5.3@eaea6597c90c
+  surface: document
+  status: partial
+  summary: The containing document declares at least the capabilities required by its Inline scenes.
+  evidence:
+    - "native:Inline declarations extend the root's required component levels"
+    - "native:Inline profile requirements apply to an empty child scene"
+  remaining: Evidence covers resolved load-time Inlines. Audit disabled, unresolved and deferred Inline sources.
+
+- id: pcm-wave-decoding
+  source: 16.2.6@8e5c3a7e9998
+  surface: host
+  status: partial
+  summary: The host supports uncompressed PCM WAV as an audio source.
+  evidence:
+    - model:AudioClipTimeline.pcm-wave
+    - scene:Sound/ellipsoid-attenuation:audio.rms
+  remaining: The offline runner exercises generated PCM and measures decoded audio. Complete-host playback acceptance remains open.
+
+- id: walk-avatar-collision
+  source: 23.2.4@090cb1e62a2b
+  surface: runtime
+  status: verified
+  summary: WALK stops the avatar before it enters a wall.
+  evidence: [model:WalkTerrain.wall]
+
+- id: fly-avatar-collision
+  source: 23.2.4@090cb1e62a2b
+  surface: runtime
+  status: verified
+  summary: FLY stops the avatar before it enters geometry.
+  evidence: [model:CollisionEvents.blocked]
+
+- id: none-avatar-collision
+  source: 23.2.4@090cb1e62a2b
+  surface: runtime
+  status: gap
+  summary: NONE still detects avatar collisions during scene execution.
+  remaining: Move collidable geometry into a stationary avatar while NONE is bound.
+
+- id: any-examine-idle-avatar-collision
+  source: 23.2.4@8cc3503c7e09
+  surface: runtime
+  status: gap
+  summary: ANY and EXAMINE preserve collision detection during ordinary execution.
+  remaining: Verify collision when geometry moves into the avatar outside a navigation gesture in both modes.
+
+- id: walk-climbable-step
+  source: 23.2.4@e46d0f986421
+  surface: runtime
+  status: verified
+  summary: For WALK box terrain the avatar steps onto a lower obstacle and stops at a taller obstacle.
+  evidence: [model:WalkTerrain.step, model:WalkTerrain.wall]
+
+- id: shader-support-advertisement
+  source: 31.2.4.1@a5bcaa186f04
+  surface: host
+  status: gap
+  summary: Advertise Shaders capability according to available native or emulated support.
+  remaining: Compare the advertised capability of the same host with its shader backend enabled and disabled.
+
+- id: shader-unsupported-component-failure
+  source: 31.2.4.1@ae7aface097f
+  surface: host
+  status: gap
+  summary: A host without Shaders support rejects a document requiring it at the profile or component declaration.
+  remaining: Exercise both kinds of declaration with shader support unavailable.
+
+- id: shader-level-node-support
+  source: 31.2.4.2@b9b3daf13410
+  surface: host
+  status: gap
+  summary: A host supports every node at its declared Shaders level.
+  remaining: Verify the complete level against the support table in a named host.
+
+- id: unsupported-shader-read-and-retain
+  source: 31.2.4.2@9e53710e5991
+  surface: runtime
+  status: verified
+  summary: The GLSL-only runner reads a shader declared with HLSL.
+  evidence: [scene:Shaders/ignored-shaders-deliver-routed-inputs-once:Sender.language]
+
+- id: unsupported-shader-rendering-skip
+  source: 31.2.4.2@9e53710e5991
+  surface: runtime
+  status: verified
+  summary: The GLSL shader selector skips an unsupported HLSL candidate.
+  evidence: ["native:Selection takes the first supported, valid shader in order"]
+
+- id: ignored-shader-field-retention
+  source: 31.2.4.2@642f2c5adccb
+  surface: runtime
+  status: verified
+  summary: The ignored HLSL shader remains in the graph with readable fields.
+  evidence: [scene:Shaders/ignored-shaders-deliver-routed-inputs-once:Sender.language]
+
+- id: ignored-shader-event-delivery
+  source: 31.2.4.2@642f2c5adccb
+  surface: runtime
+  status: verified
+  summary: An ignored HLSL shader participates in field events and ROUTE cascades.
+  evidence: [scene:Shaders/ignored-shaders-deliver-routed-inputs-once:Receiver.receivePulse]
+
+- id: ignored-shader-input-output-example
+  source: 31.2.4.2@3c8887c1d66c
+  surface: reference
+  status: informative
+  summary: The example illustrates ordinary inputOutput events on ignored shaders.
+  remaining: The old sentence count included this example. The event delivery record carries the normative obligation.
+
+- id: shader-listed-language
+  source: 31.2.4.3@973d8e65358e
+  surface: host
+  status: verified
+  summary: The CPU reference renderer executes a GLSL fragment program, one of the listed languages.
+  evidence: [model:ShaderProgramSources.language]
+
+- id: shader-vertex-geometry-bounds
+  source: 31.2.4.4@c0a5f23a70b3
+  surface: host
+  status: gap
+  summary: A vertex shader can use explicit bounds or the original geometry as its scene-graph representation.
+  remaining: Alter vertex positions and check the selected bounds through an observable scene-graph operation.
+
+- id: layer-first-explicit-ordinal
+  source: 35.4.2/layers/first-ordinal
+  surface: runtime
+  status: deviation
+  summary: The 2023 edition numbers the first explicit layer 0.
+  finding: LAY-ORDINAL-BASE
+  remaining: Keep one-based explicit layers for compatibility. This obligation remains a strict-conformance deviation.
+
+- id: indexed-face-set-l2-face-termination
+  source: 13.4/table-13.2/IndexedFaceSet/face-termination
+  surface: document
+  status: gap
+  summary: The level 2 file restrictions require an end marker for every face, including the final face.
+  remaining: Test the level 2 restricted file separately from general IndexedFaceSet loading.
+
+- id: indexed-face-set-l2-minimum-face-vertices
+  source: 13.4/table-13.2/IndexedFaceSet/minimum-face-vertices
+  surface: document
+  status: gap
+  summary: The level 2 file restrictions require at least three distinct positions per face.
+  remaining: Validate coincident vertices separately from a short coordIndex run.
+
+- id: indexed-face-set-l2-no-repeated-index
+  source: 13.4/table-13.2/IndexedFaceSet/no-repeated-index
+  surface: document
+  status: gap
+  summary: The level 2 file restrictions disallow repeating an index within a face.
+  remaining: Add a level-aware case with a repeated index in an otherwise complete face.
+
+- id: indexed-face-set-l2-face-planarity
+  source: 13.4/table-13.2/IndexedFaceSet/face-planarity
+  surface: document
+  status: gap
+  summary: The level 2 file restrictions require planar faces.
+  remaining: Define validator evidence for a non-planar face at this level.
+
+- id: indexed-face-set-l2-face-self-intersection
+  source: 13.4/table-13.2/IndexedFaceSet/face-self-intersection
+  surface: document
+  status: gap
+  summary: The level 2 file restrictions exclude self-intersecting face polygons.
+  remaining: Define validator evidence for a self-intersecting face at this level.
+
+- id: volume-three-dimensional-transfer-function
+  source: 41.5/table-41.7/OpacityMapVolumeStyle/3D-transfer-function
+  surface: host
+  status: gap
+  summary: Level 2 requires 3D texture transfer functions.
+  remaining: Exercise a 3D transfer texture with independent variation along all three axes and check the rendered result.
+
+- id: full-audio-clip-duration
+  source: F.5/table-F.3/AudioClip/browser
+  surface: host
+  status: partial
+  summary: A Full-profile browser supports a thirty-second uncompressed PCM WAV clip.
+  evidence: [model:AudioClipTimeline.duration]
+  remaining: Duration readback covers loading. Verify that the named host presents audio near the end of the thirty-second clip.
+
+- id: glsl-fragment-fixed-function-texture
+  source: I.3.2/fragment-shader/fixed-function-texture
+  surface: binding
+  status: partial
+  summary: The GLSL binding leaves texture application to the fragment shader.
+  evidence: [model:ShaderProgramSources.texture-mapping]
+  remaining: The current pixel model exercises ProgramShader. Verify the Annex I case through a GLSL ComposedShader.

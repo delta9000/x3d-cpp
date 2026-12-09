@@ -8,6 +8,8 @@ counted per clause, and the evidence the repository holds for each clause.
   requirements_register.py report [-v]        clauses with normative sentences,
                                               and which spec models, scenes and
                                               findings cite them
+  requirements_register.py audit [--unmapped] check individual obligation records
+                                              and show the remaining source queue
 
 The register holds clause numbers, counts and sentence hashes, never the text.
 Format and method: docs/wiki/reference/requirements-register.md.
@@ -27,6 +29,7 @@ import yaml
 
 REPO = Path(__file__).resolve().parent.parent
 REGISTER = REPO / "docs" / "conformance" / "requirements.json"
+OBLIGATIONS = REGISTER.with_name("obligations.yaml")
 CLAUSES = REPO / "tests" / "scenes" / "spec-clauses.json"
 SCENES = REPO / "tests" / "scenes"
 FINDINGS = REPO / "docs" / "conformance" / "findings.yaml"
@@ -110,12 +113,16 @@ def cmd_count(args) -> int:
 # ---------------------------------------------------------------- evidence
 
 
-def model_citations() -> dict[str, set[str]]:
-    """Clause -> the spec models with a rule citing it."""
+def model_groups():
     sys.path.insert(0, str(REPO))
     from tests import spec_models as sm
+    return (sm.all_models(), sm.all_pixel_models(), sm.all_geometry_models())
+
+
+def model_citations() -> dict[str, set[str]]:
+    """Clause -> the spec models with a rule citing it."""
     out: dict[str, set[str]] = collections.defaultdict(set)
-    for group in (sm.all_models(), sm.all_pixel_models(), sm.all_geometry_models()):
+    for group in model_groups():
         for name, cls in group.items():
             for rule in cls.rules.values():
                 for clause in NUMBER.findall(rule.clause):
@@ -198,6 +205,107 @@ def cmd_report(args) -> int:
     return 0
 
 
+# ---------------------------------------------------------------- obligation audit
+
+DISPOSITIONS = ("verified", "partial", "gap", "deviation", "informative")
+SURFACES = {"document", "runtime", "host", "binding", "reference"}
+ANNEXES = set("ABCDEFGHIJKLMZ")
+
+
+def audit_evidence() -> set[str]:
+    """Evidence identifiers resolve to tests, model rules, or scene assertions."""
+    rules = {f"model:{name}.{rule}" for group in model_groups()
+             for name, model in group.items() for rule in model.rules}
+    from scripts.check_sai_services import collect_evidence
+    native = {f"native:{name}" for name in collect_evidence(REPO)}
+    scenes = set()
+    for path in SCENES.glob("*/*.yaml"):
+        name = path.relative_to(SCENES).with_suffix("").as_posix()
+        for assertion in yaml.safe_load(path.read_text())["expect"]:
+            for kind in ("event", "field", "feed"):
+                if kind in assertion:
+                    target = assertion[kind]
+                    if isinstance(target, str):
+                        scenes.add(f"scene:{name}:{target}")
+    return rules | native | scenes
+
+
+def audit_errors(rows: list[dict], candidates: set[str], references: set[str],
+                 findings: dict[str, dict], evidence: set[str]) -> list[str]:
+    errors = []
+    seen = set()
+    for row in rows:
+        ident = row.get("id", "")
+        source = row.get("source", "")
+        status = row.get("status")
+        if not re.fullmatch(r"[a-z][a-z0-9-]*", ident) or ident in seen:
+            errors.append(f"invalid or duplicate obligation id {ident!r}")
+        seen.add(ident)
+        # A sentence hash attaches to a legacy candidate. Table and prose
+        # locators use a clause or annex section followed by a named item.
+        if "@" in source:
+            valid_source = source in candidates
+        else:
+            locator, _, item = source.partition("/")
+            annex = locator.partition(".")[0]
+            valid_source = bool(item) and (
+                locator in references or
+                (annex in ANNEXES and re.fullmatch(r"[A-Z](?:\.\d+)+", locator))
+            )
+        if not valid_source:
+            errors.append(f"{ident}: unknown source locator {source!r}")
+        if status not in DISPOSITIONS or row.get("surface") not in SURFACES:
+            errors.append(f"{ident}: invalid disposition or surface")
+        if not row.get("summary"):
+            errors.append(f"{ident}: missing summary")
+        tests = row.get("evidence", [])
+        if status == "verified" and not tests:
+            errors.append(f"{ident}: verified obligation needs test evidence")
+        if status != "verified" and not row.get("remaining"):
+            errors.append(f"{ident}: explain the disposition in remaining")
+        for test in tests:
+            if test not in evidence:
+                errors.append(f"{ident}: unknown test evidence {test!r}")
+        finding = row.get("finding")
+        if finding and finding not in findings:
+            errors.append(f"{ident}: unknown finding {finding!r}")
+        if status == "deviation" and findings.get(finding, {}).get("kind") != "deviation":
+            errors.append(f"{ident}: deviation needs a deviation finding")
+    return errors
+
+
+def cmd_audit(args) -> int:
+    rows = yaml.safe_load(OBLIGATIONS.read_text())
+    register = json.loads(REGISTER.read_text())["clauses"]
+    candidates = [f"{clause}@{digest}" for clause, hashes in register.items() for digest in hashes]
+    findings = {row["id"]: row for row in yaml.safe_load(FINDINGS.read_text())}
+    errors = audit_errors(rows, set(candidates), set(json.loads(CLAUSES.read_text())),
+                          findings, audit_evidence())
+    for error in errors:
+        print(f"error: {error}", file=sys.stderr)
+    if errors:
+        return 1
+
+    mapped = {row["source"] for row in rows}
+    remaining = [source for source in candidates if source not in mapped]
+    counts = collections.Counter(row["status"] for row in rows)
+    print(f"Obligation audit: {len(rows)} records; " +
+          ", ".join(f"{counts[status]} {status}" for status in DISPOSITIONS))
+    print(f"Legacy sentence candidates: {len(candidates) - len(remaining)} linked, "
+          f"{len(remaining)} unmapped of {len(candidates)}")
+    print("Inventory in progress; counts describe reviewed records only.")
+    if args.spec:
+        recounted = count(Path(args.spec))
+        changed = sorted((clause for clause in register.keys() | recounted.keys()
+                          if register.get(clause) != recounted.get(clause)), key=key)
+        print(f"Source recount: {sum(map(len, recounted.values()))} sentence candidates "
+              f"in {len(recounted)} clauses")
+        print("Clauses differing from the historical count: " + (", ".join(changed) or "none"))
+    if args.unmapped:
+        print("\n".join(remaining))
+    return 0
+
+
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawTextHelpFormatter)
     sub = ap.add_subparsers(dest="cmd", required=True)
@@ -207,6 +315,10 @@ def main() -> int:
     r = sub.add_parser("report")
     r.add_argument("-v", "--verbose", action="store_true")
     r.set_defaults(fn=cmd_report)
+    audit = sub.add_parser("audit")
+    audit.add_argument("--spec", help="compare an optional local Part01 Markdown copy")
+    audit.add_argument("--unmapped", action="store_true", help="list unlinked legacy sentence hashes")
+    audit.set_defaults(fn=cmd_audit)
     args = ap.parse_args()
     return args.fn(args)
 

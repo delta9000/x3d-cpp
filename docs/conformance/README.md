@@ -1,12 +1,14 @@
 # Conformance registers
 
 [findings.yaml](findings.yaml) owns behavioral judgments and their evidence;
-the other files here are read by the generator or are a corpus snapshot. Edit
-the registers, then run `mise run conformance-gate`.
+the prose audit tracks individual obligations and their references. Run the
+conformance and obligation checks with `mise run conformance-gate`.
 
 | File | Role |
 |---|---|
 | [findings.yaml](findings.yaml) | Behavioral findings, status, clauses and evidence (edit) |
+| [requirements.json](requirements.json) | Historical sentence hashes for the clause citation report |
+| [obligations.yaml](obligations.yaml) | Reviewed individual requirements, dispositions and exact evidence references (edit) |
 | [profiles.yaml](profiles.yaml) | Profile-to-component requirements (edit) |
 | [sai-services.yaml](sai-services.yaml) | Native Script-SAI service coverage and test evidence (edit) |
 | `model.json` | Machine-readable model, not committed: `mise run conformance` writes it, with the node reference (`docs/wiki/reference/nodes/`) and the errata page (`docs/wiki/reference/errata.md`), which every wiki build also renders |

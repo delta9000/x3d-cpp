@@ -55,3 +55,33 @@ def test_scene_citations_decode_yaml_and_only_use_spec_and_expectation_rationale
         "31.4.6": {"Shaders/example"},
         "31.4.8": {"Shaders/example"},
     }
+
+
+def test_obligation_audit_validates_committed_records(capsys) -> None:
+    args = type("Args", (), {"unmapped": False, "spec": None})()
+    assert reg.cmd_audit(args) == 0
+    out = capsys.readouterr().out
+    assert "Obligation audit:" in out and "unmapped of 700" in out
+
+
+def test_obligation_audit_catches_invalid_source_and_evidence() -> None:
+    source = "31.2.4.2@b9b3daf13410"
+    test = "model:ShaderProgramSources.language"
+    row = {"id": "shader", "source": source, "status": "verified", "surface": "host",
+           "summary": "Example audited behavior", "evidence": [test]}
+    assert reg.audit_errors([row], {source}, {"31.2.4.2"}, {}, {test}) == []
+    broken = dict(row, source="31.2.4.1@b9b3daf13410", evidence=["model:Missing.rule"])
+    errors = reg.audit_errors([row, broken], {source}, {"31.2.4.2"}, {}, {test})
+    assert any("duplicate obligation id" in error for error in errors)
+    assert any("unknown source locator" in error for error in errors)
+    assert any("unknown test evidence" in error for error in errors)
+
+
+def test_obligation_audit_does_not_treat_a_finding_as_verification() -> None:
+    row = {"id": "ordinal", "source": "35.4.2/layers/first-ordinal", "status": "verified",
+           "surface": "runtime", "summary": "An explicit layer ordinal", "finding": "LAY-ORDINAL-BASE"}
+    findings = {"LAY-ORDINAL-BASE": {"kind": "deviation"}}
+    errors = reg.audit_errors([row], set(), {"35.4.2"}, findings, set())
+    assert errors == ["ordinal: verified obligation needs test evidence"]
+    deviation = dict(row, status="deviation", remaining="Retain compatibility.")
+    assert reg.audit_errors([deviation], set(), {"35.4.2"}, findings, set()) == []

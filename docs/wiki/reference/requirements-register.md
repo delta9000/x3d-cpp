@@ -40,6 +40,9 @@ from `tests/scenes/spec-clauses.json`.
 | `requirements_register.py count --spec DIR` | Recounts from the standard's Part 1 chapters in Markdown (`concepts.md`, `conformance.md`, `fieldTypes.md`, `components/*.md`) and rewrites the register | A local copy of the standard |
 | `requirements_register.py report` | Prints the shares of sentences whose clause a model, a scene, or only a finding cites, and the 20 largest clauses nothing tests | Nothing |
 | `requirements_register.py report -v` | The same, listing every such clause | Nothing |
+| `requirements_register.py audit` | Check obligation records and test references, then count dispositions and linked sentence candidates | Nothing |
+| `requirements_register.py audit --unmapped` | Also list every unlinked historical sentence hash by clause | Nothing |
+| `requirements_register.py audit --spec DIR` | Also report clauses where a local Markdown recount differs from the historical count | A local Part01 Markdown copy |
 
 A clause counts as cited when a citation names it or one of its subclauses: a
 spec model rule's `clause`, a `§` number in a scene's `spec` list or an
@@ -125,15 +128,47 @@ scene citation. Forty of those sentences are in the document and behavior
 groups. Coverage through native validation tests is tracked separately from
 these counts.
 
-### First requirement-level review
+### Individual obligation inventory
 
-Clause §31.2.4.2 has four counted statements. The current assertions
-address the last three in the table. Complete the first through the named-host
-acceptance wave.
+`docs/conformance/obligations.yaml` is the working inventory. An entry has a
+stable ID, a source locator, the responsible surface and a disposition. Use
+`clause@hash` for an item from the historical sentence count. Use a clause or
+annex section followed by a named prose or table item for additional entries.
+Split independent duties into separate entries, sharing a sentence locator
+where appropriate. Use a short paraphrase and record the evidence scope.
 
-| Sentence hash | Obligation | Evidence |
-|---|---|---|
-| `b9b3daf13410` | Support each node at the claimed level. | The scene suite reaches all Shaders nodes. Acceptance for full behavior at the declared level is open. |
-| `9e53710e5991` | Read nodes for an unsupported language and ignore them for shading. | The shader selection native test exercises unsupported languages. The pixel model exercises material fallback for an invalid GLSL program. |
-| `642f2c5adccb` | Keep ignored shader nodes in the scene graph. | The ignored-shader routing scene reads back the unsupported HLSL language. The PackagedShader scene reads the ignored node's stored custom field. |
-| `3c8887c1d66c` | Continue to honor the event model for ignored shader nodes. | The PackagedShader scene sends and observes a custom inputOutput event. The ignored-shader routing scene checks delivery through duplicate ROUTE paths. |
+| Disposition | Meaning |
+|---|---|
+| `verified` | The assertion supports the scoped requirement in the configuration described by the entry. |
+| `partial` | The cited assertion reaches part of the behavior. The entry describes what remains. |
+| `gap` | The entry needs implementation, evidence, or a host acceptance test. |
+| `deviation` | A finding records the behavior that differs from the standard. |
+| `informative` | The source was reviewed. It supplies context or an example of another obligation. |
+
+Evidence uses `model:Name.rule`, `native:Test name` or
+`scene:Component/scene:observed-target`. `audit` checks that the references
+exist. Record a verified disposition after reviewing and running its evidence
+in the stated configuration. The gate checks references during incremental
+work. The eventual completion gate also needs a complete obligation inventory.
+
+The [published Part 1 contents](https://www.web3d.org/specifications/X3Dv4/ISO-IEC19775-1v4-IS/Part01/Architecture.html)
+defines the review queue.
+
+| Source | Review scope |
+|---|---|
+| Clauses 1–3 | Record the claim boundary, applicable references and definitions that constrain observable semantics. |
+| Clauses 4–6 | Review the entire text, including prose without “shall”, field types, and file, generator and browser requirements. |
+| Clauses 7–42 | Review behavior, grammars, defaults, support levels and prerequisites. Also read each normative table and the conditions attached to it. |
+| Annexes A–F, H and M | Review profile requirements, tables and limits. Resolve the published MPEG-4 profile link for Annex D before dispositioning it. |
+| Annexes I–K | Review the language-specific shader contracts and apply them to configurations with the relevant language support. |
+| Annexes G, L and Z | Review for applicability. G and L are informative, and the edition content in Z informs the scope. |
+
+The historical count remains 700. A recount from the available Markdown copy
+yielded 704 candidates in 306 clauses. The differences were in §§4.5.3, 13.4,
+31.2.2.2 and 41.5. The extra candidate sentences are in two support-level
+tables where list context matters. For example, the level 2 IndexedFaceSet
+table also constrains the number of distinct face vertices and repeated
+indices. Capture these duties individually. The historical count also includes
+the inputOutput example in §31.2.4.2, which the inventory marks informative.
+The resulting inventory count will be available after the review queue is
+complete.
