@@ -13,12 +13,14 @@
 #include "NavigationSystem.hpp"
 #include "RecursionLimits.hpp"
 #include "SceneExtractor.hpp"
+#include "TransformSensorTarget.hpp"
 
 #include "x3d/nodes/FontStyle.hpp"
 #include "x3d/nodes/LineProperties.hpp"
 #include "x3d/nodes/ScreenFontStyle.hpp"
 #include "x3d/nodes/StaticGroup.hpp"
 #include "x3d/nodes/Text.hpp"
+#include "x3d/nodes/TransformSensor.hpp"
 #include "x3d/nodes/X3DFontStyleNode.hpp"
 #include "x3d/nodes/X3DViewpointNode.hpp"
 
@@ -479,6 +481,12 @@ bool acceptsAppearanceInput(const X3DNode &node, std::string_view field, const s
   return std::ranges::all_of(std::any_cast<const MFNode &>(value), accepts);
 }
 
+bool acceptsTransformSensorInput(const X3DNode &node, std::string_view field, const std::any &value) {
+  const auto *target = std::any_cast<SFNode>(&value);
+  return field != "targetObject" || !target || !*target ||
+         !dynamic_cast<const nodes::TransformSensor *>(&node) || isTransformSensorTarget(**target);
+}
+
 // §12.4.1: all four acoustic coefficients are finite and lie in [0, 1].
 bool acceptsAcousticInput(const X3DNode &node, std::string_view field, const std::any &value) {
   const auto *coefficient = std::any_cast<SFFloat>(&value);
@@ -739,6 +747,7 @@ FieldWriteResult X3DExecutionContext::postPhysicalEvent(
   if (!valueFitsField(*node, *info, value)) return FieldWriteResult::TypeMismatch;
   if (!acceptsTextInput(*node, canonical, value) ||
       !acceptsAppearanceInput(*node, canonical, value) ||
+      !acceptsTransformSensorInput(*node, canonical, value) ||
       !acceptsAcousticInput(*node, canonical, value) ||
       !acceptsLineInput(*node, canonical, value))
     return FieldWriteResult::Filtered;
@@ -1197,6 +1206,7 @@ void X3DExecutionContext::installFieldWriteObserver() {
     if (isStaticGroupField(a.node, a.field)) return false;
     if (!acceptsTextInput(*a.node, a.field, value) ||
         !acceptsAppearanceInput(*a.node, a.field, value) ||
+        !acceptsTransformSensorInput(*a.node, a.field, value) ||
         !acceptsAcousticInput(*a.node, a.field, value) ||
         !acceptsLineInput(*a.node, a.field, value)) return false;
     if (value.type() != typeid(SFNode) && value.type() != typeid(MFNode)) return true;

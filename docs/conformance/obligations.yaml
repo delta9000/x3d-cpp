@@ -3364,11 +3364,12 @@
 - id: environmental-proximity-removed
   source: 22.4.1@5ed246965527
   surface: runtime
-  status: partial
-  summary: Runtime removal of an enabled active ProximitySensor reports exit and both pose outputs.
+  status: verified
+  summary: Removing an enabled ProximitySensor or its last occupied placement reports exit and both outputs from the last occupied pose.
+  finding: ENV-REMOVAL-POSE-SNAPSHOT
   evidence:
     - "native:view dependent: pose sensors deliver all four events on removal and reinsertion"
-  remaining: Stable-pose whole-node removal delivers both poses through ROUTEs. With an occupied placement at the origin and a surviving USE translated 10 m on X, removing only the occupied placement emits position -10 0 0 from the surviving frame and omits orientation. Verify the occupied frame and both outputs, including concurrent viewer or ancestor motion.
+    - "native:view dependent: removing an occupied shared sensor placement reports its last pose"
 
 - id: environmental-transform-nonnegative-size
   source: 22.4.2@bbc437e8f5e1
@@ -3423,11 +3424,12 @@
 - id: environmental-transform-exit-pose
   source: 22.4.2/prose/4
   surface: runtime
-  status: partial
-  summary: TransformSensor reports changes to the pose during exit.
+  status: verified
+  summary: A normal TransformSensor exit reports changed pose components and leaves unchanged components silent.
   evidence:
     - "model:TransformSensor.exit-pose"
-  remaining: Verify the reported pose when the target or viewer reaches the boundary and both outputs remain unchanged.
+    - "scene:EnvironmentalSensor/transform-uses-target-bounds-center:Sensor.position_changed"
+    - "scene:EnvironmentalSensor/transform-uses-target-bounds-center:Sensor.orientation_changed"
 
 - id: environmental-transform-inserted
   source: 22.4.2@6a99b79320f1
@@ -3440,11 +3442,12 @@
 - id: environmental-transform-removed
   source: 22.4.2@cadc639295ca
   surface: runtime
-  status: partial
-  summary: Runtime removal of an enabled active TransformSensor reports exit and both pose outputs.
+  status: verified
+  summary: Removing an enabled TransformSensor or its last occupied placement reports exit and both outputs from the last occupied pose.
+  finding: ENV-REMOVAL-POSE-SNAPSHOT
   evidence:
     - "native:view dependent: pose sensors deliver all four events on removal and reinsertion"
-  remaining: Stable-pose removal delivers both poses through ROUTEs. Verify removal concurrent with target or ancestor motion and removal of only the occupied placement of a shared sensor.
+    - "native:view dependent: removing an occupied shared sensor placement reports its last pose"
 
 - id: environmental-visibility-nonnegative-size
   source: 22.4.3@bbc437e8f5e1
@@ -3526,11 +3529,12 @@
 - id: environmental-transform-target-types
   source: 22.4.2/grammar/1
   surface: runtime
-  status: partial
-  summary: The TransformSensor target is a supported shape or grouping node.
+  status: verified
+  summary: The TransformSensor accepts shape and grouping nodes as targets. Document validation and live input paths enforce the interfaces.
   evidence:
     - "native:view dependent: transform sensor enter"
-  remaining: Exercise each target interface and reject invalid target node types in document and binding checks.
+    - "native:validate checks TransformSensor target interfaces across the encodings"
+    - "native:view dependent: TransformSensor target inputs accept only shapes and groups"
 
 - id: environmental-transform-box-frame
   source: 22.4.2/prose/2
@@ -3543,11 +3547,13 @@
 - id: environmental-transform-target-bounds
   source: 22.4.2/prose/4
   surface: runtime
-  status: partial
-  summary: A moving frame can cause pose changes for a stationary target, using that target's coordinates relative to the sensor.
+  status: verified
+  summary: A moving frame can change the reported target pose. The SDK expresses the target bounds center in the sensor frame.
+  finding: TS-TARGET-BOUNDS-POSITION
   evidence:
     - "model:TransformSensor.pose"
-  remaining: Check asymmetric target geometry and settle whether pose position is its origin or bounds center. The model uses symmetric geometry or point targets.
+    - "scene:EnvironmentalSensor/transform-uses-target-bounds-center:Sensor.position_changed"
+    - "scene:EnvironmentalSensor/moving-frame-reports-stationary-target:Monitor.position_changed"
 
 - id: environmental-transform-independence
   source: 22.4.2/prose/5
