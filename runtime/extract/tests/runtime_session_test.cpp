@@ -573,6 +573,7 @@ TEST_CASE("RuntimeSession: CADInterchange exercises geometry limits with full-si
     int groupSize;
     std::size_t outputCount;
     Topology topology = Topology::Triangles;
+    bool browserFaceProbe = false;
   };
   constexpr int limit = 5'592'405;
   for (const auto &c : {
@@ -585,8 +586,16 @@ TEST_CASE("RuntimeSession: CADInterchange exercises geometry limits with full-si
       Case{"TriangleSet", "", 3 * limit, 0, 3, 3 * limit},
       Case{"TriangleFanSet", "fanCount", limit + 2, 0, 3, 3 * limit},
       Case{"TriangleStripSet", "stripCount", limit + 2, 0, 3, 3 * limit},
+      // A host must handle the face count independently of the file's
+      // index and point limits. Exercise it with typed runtime geometry.
+      Case{"IndexedTriangleSet", "index", 3, 3 * limit, 3, 3 * limit, Topology::Triangles, true},
+      Case{"IndexedTriangleFanSet", "index", 3, limit + 2, 3, 3 * limit, Topology::Triangles, true},
+      Case{"IndexedTriangleStripSet", "index", 3, limit + 2, 3, 3 * limit, Topology::Triangles, true},
+      Case{"IndexedQuadSet", "index", 4, 4 * limit, 4, 6 * limit, Topology::Triangles, true},
+      Case{"QuadSet", "", 4 * limit, 0, 4, 6 * limit, Topology::Triangles, true},
   }) {
     CAPTURE(c.type);
+    CAPTURE(c.browserFaceProbe);
     const auto xml = "<X3D version='4.0' profile='CADInterchange'><Scene><Shape><" +
         std::string(c.type) + " DEF='Geom'>" +
         "<Coordinate DEF='Coords'/></" + std::string(c.type) + "></Shape></Scene></X3D>";
@@ -602,13 +611,22 @@ TEST_CASE("RuntimeSession: CADInterchange exercises geometry limits with full-si
     if (!c.field.empty()) REQUIRE(field);
     const auto indices = [&](std::size_t length) {
       MFInt32 values(length);
-      for (std::size_t i = 0; i < length; ++i)
-        values[i] = static_cast<int>(i % static_cast<std::size_t>(c.groupSize));
+      if (c.type == "IndexedTriangleFanSet") {
+        // Keep vertex zero as the hub and alternate the two rim vertices
+        // so every triangle has three distinct corners.
+        for (std::size_t i = 1; i < length; ++i)
+          values[i] = 1 + static_cast<int>((i - 1) % 2);
+      } else {
+        for (std::size_t i = 0; i < length; ++i)
+          values[i] = static_cast<int>(i % static_cast<std::size_t>(c.groupSize));
+      }
       return values;
     };
     if (c.indexCount) {
-      field->set(*geometry, indices(c.indexCount + 1));
-      CHECK_FALSE(validate(doc).valid());
+      if (!c.browserFaceProbe) {
+        field->set(*geometry, indices(c.indexCount + 1));
+        CHECK_FALSE(validate(doc).valid());
+      }
       field->set(*geometry, indices(c.indexCount));
       if (c.type == "IndexedLineSet") {
         const auto *colorIndex = findField(*geometry, "colorIndex");
@@ -621,7 +639,7 @@ TEST_CASE("RuntimeSession: CADInterchange exercises geometry limits with full-si
       field->set(*geometry, MFInt32{static_cast<int>(c.coordinateCount + 1)});
       CHECK_FALSE(validate(doc).valid());
       field->set(*geometry, MFInt32{static_cast<int>(c.coordinateCount)});
-    } else {
+    } else if (!c.browserFaceProbe) {
       coordField->set(*coord, MFVec3f(c.coordinateCount + 3));
       CHECK_FALSE(validate(doc).valid());
     }
@@ -631,7 +649,10 @@ TEST_CASE("RuntimeSession: CADInterchange exercises geometry limits with full-si
     for (std::size_t i = 0; i < points.size(); ++i)
       points[i] = c.groupSize == 3 ? triangle[i % 3] : quad[i % 4];
     coordField->set(*coord, std::move(points));
-    REQUIRE(validate(doc).valid());
+    if (c.browserFaceProbe)
+      CHECK_FALSE(validate(doc).valid());
+    else
+      REQUIRE(validate(doc).valid());
 
     auto session = RuntimeSession::create(std::move(doc));
     const auto snapshot = session->fullSnapshot();

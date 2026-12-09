@@ -54,6 +54,119 @@ static float shadowPixel(bool shadows, float intensity, bool casts,
   return frame.colorAt(32, 32).x;
 }
 
+static void indexedFaceCapacities() {
+  constexpr int decagonCorners = 10;
+  constexpr std::size_t decagonSlots = decagonCorners + 1;
+  constexpr std::size_t triangleSlots = 4;
+  for (const std::string_view profile : {"Interchange", "Interactive", "MPEG4Interactive",
+                                         "Immersive", "Full", "MedicalInterchange"}) {
+    const bool smallIndexLimit =
+        profile == "Immersive" || profile == "Full" || profile == "MedicalInterchange";
+    const std::size_t indexLimit = smallIndexLimit ? 15000 : 65535;
+    for (const bool checkIndexLimit : {false, true}) {
+      // The file rules and the browser minima are independent. Apply these
+      // boundary values through runtime events to a small, authored scene.
+      const std::string appearance = checkIndexLimit
+          ? "<Material diffuseColor='1 1 1' ambientIntensity='0'/>"
+          : "<Material diffuseColor='0 0 0' emissiveColor='1 0 0'/>";
+      const std::string attributes = checkIndexLimit
+          ? "<Color color='0 1 0 1 0 0'/><Normal vector='1 0 0 0 0 1'/>"
+            "<TextureCoordinate point='0 0 0.25 0.75'/>"
+          : "";
+      std::ostringstream points;
+      for (const int offset : {20, 0}) {
+        for (int corner = 0; corner < decagonCorners; ++corner) {
+          const double angle = corner * 0.2 * 3.141592653589793;
+          points << offset + std::cos(angle) << ' ' << std::sin(angle) << " 0 ";
+        }
+      }
+      const auto xml = "<X3D version='4.0' profile='" + std::string(profile) +
+          "'><Scene><Viewpoint position='0 0 5'/><Shape><Appearance>" + appearance +
+          "</Appearance><IndexedFaceSet DEF='Faces' coordIndex='0 1 2 -1'>"
+          "<Coordinate point='" + points.str() + "'/>" + attributes +
+          "</IndexedFaceSet></Shape></Scene></X3D>";
+      auto session = rt::RuntimeSession::create(x3d::codec::parseDocument(xml));
+      RenderOptions options;
+      options.width = options.height = 32;
+      options.clearColor = {0, 0, 0};
+      session->fullSnapshot();
+      const auto before = renderScene(session->context(), session->extractor(), options);
+      CHECK(before.colorAt(16, 16).x < 0.05f);
+      const auto geometry = session->scene().resolve("Faces");
+      CHECK(geometry);
+      if (!geometry) continue;
+
+      MFInt32 coordIndex, attributeIndex;
+      std::size_t triangles = 0;
+      const auto addFace = [&](int corners, bool visible) {
+        for (int i = 0; i < corners; ++i) {
+          coordIndex.push_back(visible ? decagonCorners + i : i);
+          attributeIndex.push_back(visible ? 1 : 0);
+        }
+        coordIndex.push_back(-1);
+        attributeIndex.push_back(-1);
+        triangles += static_cast<std::size_t>(corners - 2);
+      };
+      if (checkIndexLimit) {
+        // Reserve the final 11 slots for the visible decagon, and fill
+        // the intervening remainder with a single smaller polygon.
+        const auto prefixSlots = indexLimit - decagonSlots;
+        while (coordIndex.size() + decagonSlots + triangleSlots <= prefixSlots)
+          addFace(decagonCorners, false);
+        const auto finalPrefixCorners = prefixSlots - coordIndex.size() - 1;
+        addFace(static_cast<int>(finalPrefixCorners), false);
+      } else {
+        for (int face = 0; face < 4999; ++face) addFace(3, false);
+      }
+      addFace(decagonCorners, true);
+      if (checkIndexLimit) CHECK(coordIndex.size() == indexLimit);
+
+      auto &context = session->context();
+      context.postEvent(geometry.get(), "set_coordIndex", std::move(coordIndex));
+      if (checkIndexLimit) {
+        context.postEvent(geometry.get(), "set_colorIndex", attributeIndex);
+        context.postEvent(geometry.get(), "set_normalIndex", attributeIndex);
+        context.postEvent(geometry.get(), "set_texCoordIndex", std::move(attributeIndex));
+      }
+      session->tick(1);
+      const auto snapshot = session->fullSnapshot();
+      CHECK(snapshot.added.size() == 1);
+      if (snapshot.added.size() != 1) continue;
+      const auto &mesh = session->extractor().item(snapshot.added.front()).mesh;
+      CHECK(mesh && !mesh->droppedForSize && mesh->indices.size() == 3 * triangles);
+      if (mesh && checkIndexLimit) {
+        CHECK(!mesh->normals.empty() && near(mesh->normals.back().z, 1));
+        CHECK(!mesh->texcoords.empty() && near(mesh->texcoords.back().x, 0.25f) &&
+              near(mesh->texcoords.back().y, 0.75f));
+      }
+      const auto after = renderScene(context, session->extractor(), options).colorAt(16, 16);
+      CHECK(after.x > 0.5f && after.y < 0.05f && after.z < 0.05f);
+    }
+  }
+}
+
+static void restrictedIndexedFaceCreases() {
+  for (const std::string_view profile : {"Interchange", "Interactive", "MPEG4Interactive"}) {
+    const auto leftPixel = [&](std::string_view angle) {
+      const auto xml = "<X3D version='4.0' profile='" + std::string(profile) +
+          "'><Scene><Viewpoint position='0 0 5'/><Shape>"
+          "<Appearance><Material ambientIntensity='0' diffuseColor='1 1 1'/></Appearance>"
+          "<IndexedFaceSet coordIndex='0 1 2 3 -1 1 4 5 2 -1' creaseAngle='" +
+          std::string(angle) + "'><Coordinate point='-1.6 -1 0 0 -1 0 0 1 0 -1.6 1 0 "
+          "1 -1 1.5 1 1 1.5'/></IndexedFaceSet></Shape></Scene></X3D>";
+      auto session = rt::RuntimeSession::create(x3d::codec::parseDocument(xml));
+      session->fullSnapshot();
+      RenderOptions options;
+      options.width = options.height = 32;
+      options.clearColor = {0, 0, 0};
+      return renderScene(session->context(), session->extractor(), options).colorAt(15, 16).x;
+    };
+    const auto flat = leftPixel("0");
+    const auto smooth = leftPixel("3.141592653589793");
+    CHECK(flat > 0.95f && smooth > 0.5f && smooth < flat - 0.04f);
+  }
+}
+
 int main() {
   using Mode = ex::TexCoordGenMode;
   using detail::texCoordGenUv;
@@ -594,6 +707,8 @@ int main() {
                                                                 ambientResult));
   CHECK(ambientResult.y > 0.95f && ambientResult.x < 0.05f);
 
+  indexedFaceCapacities();
+  restrictedIndexedFaceCreases();
   std::printf("Interchange acceptance: %d failures\n", failures);
   return failures ? 1 : 0;
 }

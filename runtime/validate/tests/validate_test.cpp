@@ -2083,10 +2083,21 @@ TEST_CASE("profile index limits apply to every IndexedFaceSet array and each sou
   };
   CHECK(only(scene("Interchange", face(65534)), Category::Range).empty());
   CHECK(only(scene("Interchange", face(65535)), Category::Range).size() == 3);
-  CHECK(only(scene("Full", face(14999)), Category::Range).empty());
-  const auto source = "<ProtoDeclare name='Example'><ProtoBody>" + face(15000) +
-      "</ProtoBody></ProtoDeclare>";
-  CHECK(only(scene("Full", source), Category::Range).size() == 3);
+  for (const std::string_view profile : {"Immersive", "Full", "MedicalInterchange"}) {
+    CAPTURE(profile);
+    const auto proto = [](const std::string &body) {
+      return "<ProtoDeclare name='Example'><ProtoBody>" + body +
+          "</ProtoBody></ProtoDeclare>";
+    };
+    CHECK(only(scene(profile, proto(face(14999))), Category::Range).empty());
+    CHECK(only(scene(profile, proto(face(15000))), Category::Range).size() == 3);
+    std::string indices;
+    for (int i = 0; i < 3750; ++i) indices += "0 1 2 -1 ";
+    const auto oversized = only(scene(profile, proto(
+        "<Shape><IndexedFaceSet coordIndex='" + indices + "'/></Shape>")), Category::Range);
+    REQUIRE(oversized.size() == 1);
+    CHECK(oversized.front().message.ends_with("fewer than 15,000 coordIndex entries"));
+  }
   const auto inlined = sdk::parseDocument(
       R"(<X3D version='4.0' profile='Full'><Scene><Inline url='"limit.x3d"'/></Scene></X3D>)",
       sdk::Encoding::XML, "", {}, [&](const auto &, const auto &) {
