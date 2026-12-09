@@ -79,6 +79,66 @@ TEST_CASE("bboxDisplay: one box per flagged placement, computed or authored") {
   CHECK(feq(boxes[2].size.z, 3.0f));
 }
 
+TEST_CASE("bboxDisplay: hidden shared placements contribute to computed bounds") {
+  auto shape = boxShape({2, 4, 6});
+  setF(shape, "bboxDisplay", std::any(SFBool{true}));
+  auto left = createX3DNode("Transform");
+  setF(left, "translation", std::any(SFVec3f{-10, 0, 0}));
+  setF(left, "rotation", std::any(SFRotation{0, 0, 1, 1.5707963f}));
+  addChild(left, shape);
+  auto right = createX3DNode("Transform");
+  setF(right, "translation", std::any(SFVec3f{10, 0, 0}));
+  setF(right, "visible", std::any(SFBool{false}));
+  addChild(right, shape);
+  auto group = createX3DNode("Group");
+  setF(group, "bboxDisplay", std::any(SFBool{true}));
+  addChild(group, left);
+  addChild(group, right);
+  auto choice = createX3DNode("Switch");
+  addChild(choice, shape); // No selected child.
+  addChild(group, choice);
+
+  Scene scene;
+  scene.addRootNode(group);
+  X3DExecutionContext ctx;
+  ctx.buildSceneGraph(scene);
+  SceneExtractor ex(ctx, scene);
+
+  REQUIRE(ex.fullSnapshot().added.size() == 1);
+  auto boxes = ex.boundingBoxDisplays();
+  REQUIRE(boxes.size() == 3);
+  CHECK(boxes[0].node == group.get());
+  CHECK(feq(boxes[0].center.x, -0.5f));
+  CHECK(feq(boxes[0].size.x, 23.0f));
+  CHECK(boxes[1].node == shape.get());
+  CHECK(boxes[1].path[1] == left.get());
+  CHECK(feq(boxes[1].world.transformPoint({1, 0, 0}).y, 1.0f));
+  CHECK(boxes[2].node == shape.get());
+  CHECK(boxes[2].path[1] == right.get());
+  CHECK(feq(boxes[2].world.transformPoint({0, 0, 0}).x, 10.0f));
+  CHECK(feq(boxes[2].size.y, 4.0f));
+
+  ctx.postEvent(shape.get(), "visible", SFBool{false});
+  ctx.tick(1.0);
+  const auto hidden = ex.delta();
+  REQUIRE(hidden.removed.size() == 1);
+  CHECK(hidden.added.empty());
+  boxes = ex.boundingBoxDisplays();
+  REQUIRE(boxes.size() == 3);
+  CHECK(feq(boxes[0].size.x, 23.0f));
+  CHECK(feq(boxes[1].size.y, 4.0f));
+  CHECK(feq(boxes[2].size.y, 4.0f));
+
+  ctx.postEvent(right.get(), "scale", SFVec3f{0, 1, 1});
+  ctx.tick(2.0);
+  ex.delta();
+  boxes = ex.boundingBoxDisplays();
+  REQUIRE(boxes.size() == 3);
+  CHECK(feq(boxes[0].size.x, 22.0f));
+  CHECK(feq(boxes[2].size.x, 2.0f));
+  CHECK(feq(boxes[2].world.transformPoint({1, 0, 0}).x, 10.0f));
+}
+
 TEST_CASE("TextureProperties borderWidth, texturePriority and textureCompression reach the sampler") {
   auto props = createX3DNode("TextureProperties");
   auto tex = createX3DNode("ImageTexture");

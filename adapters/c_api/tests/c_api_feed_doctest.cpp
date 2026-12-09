@@ -497,6 +497,44 @@ TEST_CASE("C feed: collision proxies are opt-in") {
   CHECK(legacy.items.size() == 1);
 }
 
+TEST_CASE("C feed: bboxDisplay includes hidden boxes in the selected layer") {
+  Session s(R"(<X3D profile='Full' version='4.0'><Scene>
+    <LayerSet order='2'>
+      <Layer><Shape bboxDisplay='true'><Box/></Shape></Layer>
+      <Layer>
+        <Transform DEF='Bounded' visible='false' bboxDisplay='true'
+                   translation='5 0 0' rotation='0 0 1 1.57079632679'>
+          <Shape><Box size='2 4 6'/></Shape>
+        </Transform>
+        <Group visible='false' bboxDisplay='true' bboxSize='8 10 12' bboxCenter='1 2 3'/>
+      </Layer>
+    </LayerSet>
+    <Shape bboxDisplay='true'><Box/></Shape>
+  </Scene></X3D>)");
+  CHECK(s.items.empty());
+  const x3d_node *bounded = nullptr;
+  REQUIRE(x3d_session_find_def(s.session, "Bounded", &bounded) == X3D_OK);
+  size_t boxes = 0;
+  REQUIRE(x3d_session_bbox_display_count(s.session, &boxes) == X3D_OK);
+  REQUIRE(boxes == 2);
+
+  x3d_bbox_display_data box{};
+  REQUIRE(x3d_session_bbox_display(s.session, 0, &box) == X3D_OK);
+  CHECK(box.node == bounded);
+  CHECK(box.layer == 2);
+  CHECK(box.authored == 0);
+  CHECK(box.world[1] == doctest::Approx(1));
+  CHECK(box.world[12] == doctest::Approx(5));
+  CHECK(box.size[0] == doctest::Approx(2));
+  CHECK(box.size[1] == doctest::Approx(4));
+
+  REQUIRE(x3d_session_bbox_display(s.session, 1, &box) == X3D_OK);
+  CHECK(box.layer == 2);
+  CHECK(box.authored == 1);
+  CHECK(box.center[1] == doctest::Approx(2));
+  CHECK(box.size[2] == doctest::Approx(12));
+}
+
 TEST_CASE("C feed: bboxDisplay boxes and radio PDU visuals") {
   Session s(R"(<X3D profile='Full' version='4.1'><Scene>
     <Transform DEF='T' translation='5 0 0' bboxDisplay='true'>

@@ -5682,12 +5682,12 @@
 - id: grouping-bound-encloses-child-union
   source: 10.2.2@e743e7240cc5
   surface: runtime
-  status: partial
+  status: verified
   summary: The bounding hint describes the union of child bounds in the group's local coordinates.
   evidence:
     - "native:bounds system: an explicit Group bboxSize overrides its children"
+    - "native:bounds_shared_geometry_updates_every_parent"
     - "scene:Grouping/bounds-hints-stay-in-child-coordinates:items.Bounded.worldMin"
-  remaining: Verify computed bounds of a moving aggregate with multiple children and an ancestor transform. The specification leaves undersized authored hints undefined.
 
 - id: grouping-computed-bounds
   source: 10.3.1/prose/2
@@ -5714,11 +5714,12 @@
   source: 10.3.1/prose/3
   split_from: grouping-bbox-display
   surface: runtime
-  status: partial
+  status: verified
   summary: The SDK publishes authored or computed bounding boxes and their frames for flagged placements, even when no geometry is drawn.
   evidence:
     - "native:bboxDisplay: one box per flagged placement, computed or authored"
-  remaining: The extractor enumerates visible render items to find bounding-box placements. Preserve descriptors when flagged content is hidden and verify the bounds supplied for rotated placements.
+    - "native:bboxDisplay: hidden shared placements contribute to computed bounds"
+    - "native:C feed: bboxDisplay includes hidden boxes in the selected layer"
 
 - id: grouping-visibility-shared-behavior
   source: 10.3.1/prose/4
