@@ -15,6 +15,7 @@
 #include "RouteDiagnostics.hpp"
 #include "SceneNames.hpp"
 #include "TransformSensorTarget.hpp"
+#include "Utf8.hpp"
 #include "X3DProtoExpand.hpp"
 #include "X3DVersionFit.hpp"
 #include "x3d/core/X3Denums.hpp"
@@ -1058,9 +1059,15 @@ void visitProfileUrlLists(Profile profile, const X3DNode &node, Report &&report)
 }
 
 template <class Report>
-void visitFullAuthoredArrayLimits(Profile profile, const X3DNode &node,
+void visitFullAuthoredFieldLimits(Profile profile, const X3DNode &node,
                                  const DynamicFieldStore &fields, Report &&report) {
   if (profile != Profile::Full) return;
+  static constexpr auto fullNodes = std::to_array<std::string_view>({
+#include "profile_full_nodes_4_0.gen.inc"
+  });
+  const auto type = node.nodeTypeName();
+  if (!std::ranges::binary_search(fullNodes, type)) return;
+
   // Annex F.6 applies to Table F.3 nodes. geometryPropertyLimits and
   // interpolatorProfileLimits handle the geometry properties and key rows
   // with their own counts, including the per-key coordinate and normal limits.
@@ -1073,20 +1080,49 @@ void visitFullAuthoredArrayLimits(Profile profile, const X3DNode &node,
       "SplinePositionInterpolator2D", "SquadOrientationInterpolator", "TexCoordChaser2D",
       "TexCoordDamper2D", "TextureBackground",
   };
-  const auto type = node.nodeTypeName();
+  const bool builtInArray = std::ranges::find(builtInNodes, type) != builtInNodes.end();
   const bool nurbsControlPointLimit =
       type == "NurbsCurve2D" || type == "ContourPolyline2D" || type == "NurbsTextureCoordinate";
-  const auto check = [&](const core::FieldInfo &field) {
+  const auto check = [&](const core::FieldInfo &field, bool authorField) {
     if (field.access != core::AccessType::InitializeOnly &&
         field.access != core::AccessType::InputOutput)
       return;
+    const auto checkSize = [&](std::size_t actual, std::size_t limit, std::string_view item) {
+      if (actual > limit)
+        report(profileArrayLimitMessage(node, profile, field.x3dName, limit, item));
+    };
+    using enum core::X3DFieldType;
+    if (field.type == SFString) {
+      // These reflected attributes and inline program bodies belong to
+      // encoding syntax. DEF and USE are checked as names in their own path.
+      if (!authorField && (field.x3dName == "DEF" || field.x3dName == "USE" ||
+          field.x3dName == "class" || field.x3dName == "id" || field.x3dName == "style" ||
+          field.x3dName == "sourceCode"))
+        return;
+      if (const FieldRef<core::SFString> value(node, field); value)
+        checkSize(value->size(), 30'000, "UTF-8 octets");
+      return;
+    }
+    if (field.type == MFString) {
+      const FieldRef<core::MFString> strings(node, field);
+      if (!strings) return;
+      const bool text = !authorField && type == "Text" && field.x3dName == "string";
+      const bool url = !authorField && isUrlListField(field.x3dName);
+      if (!url) checkSize(strings->size(), text ? 100 : 10, "strings");
+      std::size_t longest = 0;
+      for (const auto &value : *strings)
+        longest = std::max(longest, text ? codec::utf8::codepointCount(value) : value.size());
+      checkSize(longest, text ? 100 : 30'000,
+                text ? "characters per string" : "UTF-8 octets per string");
+      return;
+    }
+    if (!authorField && !builtInArray) return;
+
     const auto reportCount = [&]<class Array>(std::size_t limit) {
       const FieldRef<Array> array(node, field);
-      if (array && array->size() > limit)
-        report(profileArrayLimitMessage(node, profile, field.x3dName, limit, "values"));
+      if (array) checkSize(array->size(), limit, "values");
     };
     const auto vector2Limit = field.x3dName == "controlPoint" && nurbsControlPointLimit ? 1'500 : 15'000;
-    using enum core::X3DFieldType;
     switch (field.type) {
     case MFColor: reportCount.template operator()<core::MFColor>(15'000); break;
     case MFColorRGBA: reportCount.template operator()<core::MFColorRGBA>(15'000); break;
@@ -1105,12 +1141,8 @@ void visitFullAuthoredArrayLimits(Profile profile, const X3DNode &node,
     default: break;
     }
   };
-  if (std::ranges::find(builtInNodes, type) != builtInNodes.end()) {
-    for (const auto &field : node.fields()) check(field);
-  } else if (type == "Script" || type == "ComposedShader" || type == "PackagedShader" ||
-             type == "ShaderProgram") {
-    for (const auto &field : fields.authorFields(node)) check(field);
-  }
+  for (const auto &field : node.fields()) check(field, false);
+  for (const auto &field : fields.authorFields(node)) check(field, true);
 }
 
 void addProfileValueIssue(Diagnostics &out, std::string issue) {
@@ -1271,7 +1303,7 @@ void sceneStructure(const Scene &rootScene, bool checkProfile, Diagnostics &out)
           visitProfileUrlLists(source->second, *node, [&](std::string issue) {
             addProfileValueIssue(out, std::move(issue));
           });
-          visitFullAuthoredArrayLimits(source->second, *node, *scene.authorFields, [&](std::string issue) {
+          visitFullAuthoredFieldLimits(source->second, *node, *scene.authorFields, [&](std::string issue) {
             addProfileValueIssue(out, std::move(issue));
           });
         }
@@ -2075,7 +2107,7 @@ void profileAuthoredLimits(const Scene &scene, Diagnostics &out) {
       visitProfileUrlLists(profile, *node, [&](std::string issue) {
         oversizedValues.insert(std::move(issue));
       });
-      visitFullAuthoredArrayLimits(profile, *node, fields, [&](std::string issue) {
+      visitFullAuthoredFieldLimits(profile, *node, fields, [&](std::string issue) {
         oversizedValues.insert(std::move(issue));
       });
       forEachChild(*node, child);

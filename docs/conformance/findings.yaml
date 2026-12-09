@@ -6873,6 +6873,19 @@
     are sent to the receiver. Java's stream service submits text through
     the same path.
 
+- id: PROFILE-FULL-STRING-FILE-LIMITS
+  nodes: [Script, Text, WorldInfo, MetadataString]
+  clause: "F.5 and F.6, Tables F.3 and F.4"
+  severity: minor
+  status: fixed
+  summary: X3D 4.0 Full validation checks the UTF-8 string capacities and the Text character-count override.
+  note: >-
+    Table F.4 applies to the exact Table F.3 node set. General string limits
+    count encoded octets. Text.string permits 100 lines of 100 Unicode
+    scalar values each. URL lists retain their URL-specific count diagnostic.
+    DEF and USE are checked as names. Inline source bodies and presentation
+    attributes exposed by the codecs are handled as encoding syntax.
+
 - id: PROFILE-FULL-TUPLE-FILE-LIMITS
   nodes: [Script, Background, TextureBackground, NurbsCurve2D, ContourPolyline2D, NurbsTextureCoordinate]
   clause: "F.5 and F.6, Tables F.3 and F.4"

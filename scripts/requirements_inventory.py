@@ -118,6 +118,17 @@ def profile_levels(root: Path, sources: list[dict], component_names: dict[str, s
     return dict(sorted(profiles.items()))
 
 
+def full_profile_node_set(root: Path) -> list[str]:
+    path = root / "fullProfile.html"
+    doc = html.fromstring(path.read_bytes())
+    rows = doc.xpath("//a[@name='t-NodesForConforming']/ancestor::p[1]"
+                     "/following-sibling::table[1]//tr/td[1]")
+    names = [normalize(cell.text_content()) for cell in rows]
+    if not names or len(set(names)) != len(names):
+        raise ValueError(f"{path}: expected a nonempty, unique Full-profile node set")
+    return sorted(names)
+
+
 
 def component_prerequisites(root: Path, sources: list[dict], component_names: dict[str, str]) -> dict:
     """Extract the first two columns of each published component support table."""
@@ -200,6 +211,7 @@ def inventory(root: Path) -> dict:
     return {"standard": "ISO/IEC 19775-1:2023 (X3D 4.0)", "base_url": BASE, "sources": sources,
             "component_names": dict(sorted(component_names.items(), key=lambda item: int(item[0].split(".")[0]))),
             "profiles": profile_levels(root, sources, component_names),
+            "full_profile_node_set": full_profile_node_set(root),
             "component_prerequisites": component_prerequisites(root, sources, component_names)}
 
 
