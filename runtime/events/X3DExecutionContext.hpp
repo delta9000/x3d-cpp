@@ -249,6 +249,10 @@ public:
   void detachNodes(const std::unordered_set<const X3DNode *> &nodes,
                    bool eraseAuthorFields = true);
 
+  /// Retire a resource subtree. A departing active bindable keeps its
+  /// identity and outgoing ROUTEs until the current cascade delivers unbind.
+  void retireResourceNodes(const std::unordered_set<const X3DNode *> &nodes);
+
   // Structural field writes advance this automatically. Call explicitly after
   // direct root/PROTO-route edits that bypass writeField and cascade delivery.
   void markSceneTopologyChanged() { ++sceneTopologyRevision_; }
@@ -1077,6 +1081,7 @@ private:
   // A node at an address whose loose entry has expired starts clean.
   void clearDeadLoose(const X3DNode *node);
   std::unordered_set<const X3DNode *> pendingDetach_;
+  std::unordered_map<const X3DNode *, std::shared_ptr<X3DNode>> retiringBindingSources_;
   std::vector<std::any> retainedNodeValues_;
   std::uint64_t sceneTopologyRevision_ = 0;
   std::vector<std::function<void(X3DExecutionContext &)>> beforeInitialCascade_;

@@ -406,6 +406,21 @@ void X3DExecutionContext::collectSubtreeNodes(const X3DNode *root,
   }
 }
 
+void X3DExecutionContext::retireResourceNodes(const std::unordered_set<const X3DNode *> &nodes) {
+  auto immediate = nodes;
+  std::erase_if(immediate, [&](const auto *node) { return retiringBindingSources_.contains(node); });
+  decltype(retiringBindingSources_) departing;
+  bindings_.removeNodes(immediate, [&](X3DNode *node) {
+    auto owner = sceneNodeRef(node);
+    if (!owner || isStaticDescendant(node)) return false;
+    departing.emplace(node, std::move(owner));
+    return true;
+  });
+  for (const auto &[node, _] : departing) immediate.erase(node);
+  retiringBindingSources_.merge(departing);
+  detachNodes(immediate);
+}
+
 void X3DExecutionContext::detachNodes(const std::unordered_set<const X3DNode *> &nodes,
                                       bool eraseAuthorFields) {
   std::erase_if(protoInterfaces_, [&](const auto &entry) { return nodes.contains(entry.first.node); });
@@ -1203,6 +1218,8 @@ void X3DExecutionContext::installFieldWriteObserver() {
   // refused, as the load-time CycleBreaker severs such an edge.
   cascade_.addInputFilter([this](const FieldAddress &a, const std::any &value) {
     if (!a.node) return true;
+    if (retiringBindingSources_.contains(a.node))
+      return a.field == "isBound" || a.field == "bindTime";
     if (isStaticGroupField(a.node, a.field)) return false;
     if (!acceptsTextInput(*a.node, a.field, value) ||
         !acceptsAppearanceInput(*a.node, a.field, value) ||
@@ -1732,6 +1749,7 @@ void X3DExecutionContext::collectSubtreeRefs(const std::shared_ptr<X3DNode> &roo
 
 bool X3DExecutionContext::removedNode(const X3DNode *node) {
   clearDeadLoose(node);
+  if (retiringBindingSources_.contains(node)) return true;
   if (!cascade_.removed_.count(node)) return false;
   // A new node at a destroyed parked node's address starts clean, even
   // before the amortized purge reaches that entry.
@@ -1791,7 +1809,11 @@ void X3DExecutionContext::attachNode(X3DNode *node) {
     parkedRoutes_.erase(parked);
   }
   cascade_.removed_.erase(node);
-  if (pendingDetach_.erase(node)) return;
+  if (pendingDetach_.erase(node) || retiringBindingSources_.erase(node)) {
+    if (!isStaticDescendant(node) && dynamic_cast<X3DBindableNode *>(node))
+      bindings_.enrollAdditional(node);
+    return;
+  }
   if (isStaticDescendant(node)) return;
   for (const auto &system : systems_) system->attach(node, *this);
   if (dynamic_cast<X3DBindableNode *>(node)) bindings_.enrollAdditional(node);
@@ -1925,7 +1947,7 @@ void X3DExecutionContext::synchronizeSceneNodesOnce() {
   // their ROUTEs are still live; the events drain in this timestamp.
   if (!removed.empty()) {
     pick_.invalidateMeshes();
-    bindings_.removeNodes(removed, /*publishDeparture=*/true);
+    bindings_.removeNodes(removed, [](const auto *) { return true; });
     for (const X3DNode *n : removed)
       for (const auto &s : systems_) s->beforeDetach(const_cast<X3DNode *>(n), *this);
     cascade_.process(/*freshTimestamp=*/!ticking_);
@@ -1951,12 +1973,14 @@ void X3DExecutionContext::synchronizeSceneNodesOnce() {
 
 void X3DExecutionContext::flushDetachedNodes() {
   if (cascade_.processDepth_ != 0) return;
-  while (!pendingDetach_.empty()) {
-    auto nodes = std::move(pendingDetach_);
-    pendingDetach_.clear();
-    auto retained = std::move(retainedNodeValues_);
-    retainedNodeValues_.clear();
-    detachNodes(nodes, false);
+  while (!pendingDetach_.empty() || !retiringBindingSources_.empty()) {
+    auto nodes = std::exchange(pendingDetach_, {});
+    auto retained = std::exchange(retainedNodeValues_, {});
+    auto departing = std::exchange(retiringBindingSources_, {});
+    std::unordered_set<const X3DNode *> resourceNodes;
+    for (const auto &[node, _] : departing) resourceNodes.insert(node);
+    if (!resourceNodes.empty()) detachNodes(resourceNodes);
+    if (!nodes.empty()) detachNodes(nodes, false);
   }
   retainedNodeValues_.clear();
 }

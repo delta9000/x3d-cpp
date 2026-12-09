@@ -4299,13 +4299,13 @@
 - id: core-review-bind-deletion
   source: 7.2.2/prose/17
   surface: runtime
-  status: partial
-  summary: Removing a bound viewpoint subtree routes FALSE for its departing top and TRUE for the surviving entry in one timestamp. Deleting the detached nodes drops their parked ROUTEs.
+  status: verified
+  summary: Removing a bound viewpoint subtree routes FALSE for its departing top and TRUE for the surviving entry in one timestamp. Inline unload and URL replacement also route the departing import's output before releasing its identity and ROUTEs.
   finding: CORE-BIND-REMOVAL-OUTPUT
   evidence:
     - "native:bindable tick: set_bind through tick switches and restores the bound Viewpoint"
     - "native:Session binding: graph removal routes unbind and restores the surviving entry"
-  remaining: Direct resource retirement bypasses scene synchronization. Prove and preserve the departing binding output across Inline unload and replacement before their ROUTEs retire.
+    - "native:Session viewpoint bind: Inline retirement routes unbind and interrupts an in-flight transition"
 
 - id: core-review-bind-script-reference
   source: 7.2.2/prose/18
@@ -18137,16 +18137,15 @@
 - id: navigation-prose-stack
   source: 23.3.1/prose/10
   surface: host
-  status: partial
+  status: verified
   summary: "Initial selection binds the first or URL-named viewpoint. TRUE pushes or replaces the top, FALSE removes, and deletion acts as unbind. Top replacements publish old and new isBound at the same timestamp."
   evidence:
     - "native:Interactive: Viewpoint bind stack, orientation and bind outputs"
     - "native:viewpoint bind: delete detach"
     - "native:Session viewpoint bind: eager Inline bindables are excluded from startup stacks"
     - "native:Session viewpoint bind: the world URL selects the initial Viewpoint"
-    - "native:Session viewpoint bind: routed Inline unload interrupts an in-flight transition"
+    - "native:Session viewpoint bind: Inline retirement routes unbind and interrupts an in-flight transition"
     - "native:Session binding: graph removal routes unbind and restores the surviving entry"
-  remaining: The Inline unload test verifies the restored top and the departing viewpoint's field readback. Verify the departing viewpoint's ROUTE before resource retirement as tracked by core-review-bind-deletion.
   sdk:
     disposition: sdk
 
@@ -18163,7 +18162,7 @@
     - "scene:Navigation/jump-skips-intermediate-regions:StartRegion.exitTime"
     - "scene:Navigation/jump-skips-intermediate-regions:EndRegion.enterTime"
     - "native:Interactive: Anchor overrides jump without writing the authored Viewpoint"
-    - "native:Session viewpoint bind: routed Inline unload interrupts an in-flight transition"
+    - "native:Session viewpoint bind: Inline retirement routes unbind and interrupts an in-flight transition"
   sdk:
     disposition: sdk
 
