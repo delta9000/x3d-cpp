@@ -19306,11 +19306,25 @@
 
 - id: sound-prose-compressor
   source: 16.4.11/prose/2
-  surface: host
+  surface: runtime
   status: partial
-  summary: "DynamicsCompressor uses a decibel threshold, knee and ratio, reports gain reduction, and defines attack and release as the times for 10 dB gain changes."
-  evidence: ["native:a steady above-threshold signal settles at the ratio law", "native:DynamicsCompressor publishes the applied reduction after a stereo render"]
-  remaining: "Measure the knee and attack and release envelopes at their stated times."
+  summary: DynamicsCompressor follows the decibel threshold, soft-knee and ratio curve, applies the stated 10 dB attack and release times, and reports the amount of reduction.
+  evidence: ["native:a steady above-threshold signal settles at the ratio law", "native:DynamicsCompressor soft knee starts at threshold and joins the ratio slope", "native:DynamicsCompressor attack and release move ten decibels in their stated times", "native:DynamicsCompressor publishes the applied reduction after a stereo render"]
+  remaining: Resolve the Part 1 threshold and ratio ranges with the negative threshold default, the ratio formula, and the UOM field constraints.
+  finding: SOUND-COMPRESSOR-INPUT-DOMAINS
+  sdk:
+    disposition: sdk
+
+- id: sound-prose-compressor-curve-envelope-and-meter
+  source: 16.4.11/prose/2
+  split_from: sound-prose-compressor
+  surface: runtime
+  status: verified
+  summary: The smooth knee begins at threshold and joins the ratio line. Attack and release move by 10 dB in their stated times, and the scene meter emits nonnegative attenuation with zero on silence.
+  evidence: ["native:DynamicsCompressor soft knee starts at threshold and joins the ratio slope", "native:DynamicsCompressor attack and release move ten decibels in their stated times", "native:DynamicsCompressor publishes the applied reduction after a stereo render"]
+  finding: SOUND-COMPRESSOR-ENVELOPE
+  sdk:
+    disposition: sdk
 
 - id: sound-prose-gain-node
   source: 16.4.12/prose/3

@@ -1,4 +1,4 @@
-// sound_dynamics_compressor_test.cpp — the §16.4.9 DynamicsCompressor.
+// sound_dynamics_compressor_test.cpp — the §16.4.11 DynamicsCompressor.
 // in two tiers following sound_system_test.cpp:
 // (a) recording tier: a §16 Oscillator -> DynamicsCompressor -> AudioDestination
 //       scene -> SoundSystem.attach(RecordingBackend) -> assert the compressor
@@ -138,6 +138,72 @@ TEST_CASE("a steady above-threshold signal settles at the ratio law") {
                 ("settled level matches threshold + (level - threshold)/ratio"));
 }
 
+TEST_CASE("DynamicsCompressor soft knee starts at threshold and joins the ratio slope") {
+  constexpr float threshold = -24.0f;
+  struct Probe { int over; double reduction; };
+  for (const Probe probe : {Probe{-3, 0.0}, {0, 0.0}, {6, -0.75}, {12, -3.0}, {18, -6.0}}) {
+    CAPTURE(probe.over);
+    BuiltinDspBackend dsp;
+    const float input = std::pow(10.0f, (threshold + probe.over) / 20.0f);
+    NodeParams bp;
+    bp.samples = {input};
+    bp.sampleRate = kSR;
+    const auto buffer = dsp.createNode(NodeKind::Buffer, bp);
+    dsp.setParam(buffer, Param::PlaybackState, 1.0f);
+    NodeParams cp;
+    cp.threshold = threshold;
+    cp.knee = 12.0f;
+    cp.ratio = 2.0f;
+    cp.attack = 0.0f;
+    const auto compressor = dsp.createNode(NodeKind::Compressor, cp);
+    dsp.connect(compressor, buffer);
+
+    std::vector<float> out;
+    dsp.render(compressor, 1, kSR, out);
+    REQUIRE(out.size() == 1);
+    CHECK(20.0 * std::log10(out[0] / input) == doctest::Approx(probe.reduction).epsilon(1e-5));
+  }
+}
+
+TEST_CASE("DynamicsCompressor attack and release move ten decibels in their stated times") {
+  for (const float sampleRate : {32000.0f, 48000.0f}) {
+    CAPTURE(sampleRate);
+    BuiltinDspBackend dsp;
+    NodeParams bp;
+    bp.samples = {1.0f};
+    bp.sampleRate = sampleRate;
+    const auto buffer = dsp.createNode(NodeKind::Buffer, bp);
+    dsp.setParam(buffer, Param::PlaybackState, 1.0f);
+    NodeParams cp;
+    cp.threshold = -40.0f;
+    cp.knee = 0.0f;
+    cp.ratio = 2.0f;
+    cp.attack = 0.01f;
+    cp.release = 0.02f;
+    const auto compressor = dsp.createNode(NodeKind::Compressor, cp);
+    dsp.connect(compressor, buffer);
+
+    const int attackFrames = static_cast<int>(std::lround(cp.attack * sampleRate));
+    const int releaseFrames = static_cast<int>(std::lround(cp.release * sampleRate));
+    std::vector<float> out;
+    dsp.render(compressor, attackFrames, sampleRate, out);
+    REQUIRE(out.size() == static_cast<std::size_t>(attackFrames));
+    CHECK(20.0 * std::log10(out.back()) == doctest::Approx(-10.0));
+    dsp.render(compressor, attackFrames, sampleRate, out);
+    CHECK(20.0 * std::log10(out.back()) == doctest::Approx(-20.0));
+
+    dsp.setParam(buffer, Param::Gain, 0.001f);
+    dsp.render(compressor, releaseFrames, sampleRate, out);
+    CHECK(20.0 * std::log10(out.back() / 0.001f) == doctest::Approx(-10.0));
+    dsp.setParam(buffer, Param::Gain, 0.0f);
+    dsp.render(compressor, 1, sampleRate, out);
+    CHECK(out == std::vector<float>{0.0f});
+    const auto meter = dsp.measurements(compressor).reduction;
+    REQUIRE(meter);
+    CHECK(*meter == 0.0f);
+  }
+}
+
 TEST_CASE("enabled=false passes the input through") {
   // (b3) DSP: enabled=false passes the input through unchanged.
   const std::vector<float> buf = renderDirect(0.5f, -12.0f, false);
@@ -173,10 +239,9 @@ TEST_CASE("a sine runs end to end through SoundSystem") {
   std::vector<float> buf;
   sys->render(kFrames, kSR, buf);
   // Peak-level ratio law for a 0.5 sine: -6.02 dB is 5.98 dB over the -12 dB
-  // threshold -> gain 0.532 -> RMS 0.3536 * 0.532 = 0.188. The one-pole
-  // detector lags the peaks slightly (the attack time constant exceeds a
-  // half period), so allow a loose band; the point is compressed, not
-  // silenced and not unity.
+  // threshold -> gain 0.532 -> RMS 0.3536 * 0.532 = 0.188. The gain
+  // envelope responds to the changing level of the sine, so allow a band
+  // around the steady peak-level estimate.
   const std::vector<float> tail(buf.begin() + 1024, buf.end());
   const double r = rms(tail);
   std::fprintf(stderr, "[dsp sys sine] tail RMS=%.4f (peak-law ~0.188)\n", r);

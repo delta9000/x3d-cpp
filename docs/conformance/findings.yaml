@@ -7261,3 +7261,30 @@
     mentions gain as an exception to pass-through. In the implemented
     reading gain scales the captured analysis samples, and starting,
     pausing, resuming, and stopping affect capture without muting the bus.
+
+
+- id: SOUND-COMPRESSOR-ENVELOPE
+  nodes: [DynamicsCompressor]
+  clause: "16.4.11"
+  severity: major
+  status: fixed
+  summary: DynamicsCompressor follows the stated knee, attack, release, and reduction behavior.
+  note: >-
+    A quadratic knee starts above threshold and meets the ratio portion
+    with a continuous slope. The gain moves at the stated rate in
+    decibels without overshooting its target. A silent input block
+    reports zero reduction. The scene field exposes nonnegative
+    attenuation, as specified by the Part 1 table, while backend
+    measurements retain signed decibel gain change.
+
+- id: SOUND-COMPRESSOR-INPUT-DOMAINS
+  nodes: [DynamicsCompressor]
+  clause: "16.4.11"
+  severity: minor
+  status: open
+  summary: Part 1's threshold and ratio ranges conflict with their defaults or the UOM.
+  note: >-
+    The table gives threshold a nonnegative range and a negative default.
+    It includes zero in ratio, where the input-to-output slope is
+    undefined. The vendored UOM follows Web Audio for those inputs,
+    constraining threshold to -100 through 0 and ratio to 1 through 20.

@@ -895,8 +895,12 @@ private:
       backend_->setParam(handle, Param::Attack, static_cast<float>(cmp->getAttack()));
       backend_->setParam(handle, Param::Release, static_cast<float>(cmp->getRelease()));
       const auto meters = pushChannelParams(*cmp, handle, ctx);
-      if (meters.reduction && cmp->getReduction() != *meters.reduction)
-        ctx.postOutputEvent(cmp, "reduction", std::any(SFFloat{*meters.reduction}));
+      if (meters.reduction) {
+        // §16.4.11 publishes the nonnegative amount of attenuation.
+        const SFFloat reduction = std::abs(*meters.reduction);
+        if (cmp->getReduction() != reduction)
+          ctx.postOutputEvent(cmp, "reduction", std::any(reduction));
+      }
       backend_->setParam(handle, Param::Enabled, cmp->getEnabled() ? 1.0f : 0.0f);
       pushTimeState(cmp, handle);
     } else if (auto *ws = dynamic_cast<x3d::nodes::WaveShaper *>(node)) {

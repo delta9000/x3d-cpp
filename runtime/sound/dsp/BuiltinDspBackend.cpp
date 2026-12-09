@@ -832,33 +832,37 @@ struct BuiltinDspBackend::Impl {
     }
   }
 
-  static void renderCompressor(Voice &voice, const NodeParams &p, double sampleRate) {
+  static float renderCompressor(Voice &voice, const NodeParams &p, double sampleRate) {
     const double knee = std::max(0.0, double(p.knee));
     const double slope = 1.0 / std::max(1.0, double(p.ratio)) - 1.0;
-    const double attack = std::exp(-1.0 / (std::max(0.0, double(p.attack)) * sampleRate));
-    const double release = std::exp(-1.0 / (std::max(0.0, double(p.release)) * sampleRate));
+    // §16.4.11 defines these times for a ten-decibel change in gain.
+    const auto dbPerFrame = [sampleRate](float seconds) {
+      return seconds > 0.0f ? 10.0 / (seconds * sampleRate)
+                            : std::numeric_limits<double>::infinity();
+    };
+    const double attack = dbPerFrame(p.attack);
+    const double release = dbPerFrame(p.release);
     auto &out = voice.block;
     const std::size_t channels = out.channels;
+    bool hasSignal = false;
     for (std::size_t i = 0; i < out.samples.size(); i += channels) {
       double level = 0.0;
       for (std::size_t c = 0; c < channels; ++c)
         level = std::max(level, std::abs(double(out.samples[i + c])));
       double targetDb = 0.0;
-      if (level > 1e-12) {
-        const double over = 20.0 * std::log10(level) - p.threshold;
-        if (2.0 * over >= knee) {
-          targetDb = slope * over;
-        } else if (2.0 * over > -knee) {
-          const double shifted = over + 0.5 * knee;
-          targetDb = slope * shifted * shifted / (2.0 * knee);
-        }
+      if (level > 0.0) {
+        hasSignal = true;
+        const double over = std::max(0.0, 20.0 * std::log10(level) - p.threshold);
+        // A quadratic knee begins at threshold and meets the ratio line
+        // with the same slope at threshold + knee.
+        targetDb = slope * (over < knee ? over * over / (2.0 * knee) : over - 0.5 * knee);
       }
-      const double a = targetDb < voice.gainDb ? attack : release;
-      voice.gainDb += (1.0 - a) * (targetDb - voice.gainDb);
+      voice.gainDb += std::clamp(targetDb - voice.gainDb, -attack, release);
       const double gain = p.gain * std::pow(10.0, voice.gainDb / 20.0);
       for (std::size_t c = 0; c < channels; ++c)
         out.samples[i + c] = static_cast<float>(out.samples[i + c] * gain);
     }
+    return hasSignal ? static_cast<float>(voice.gainDb) : 0.0f;
   }
 
   static void applyGain(AudioBlock &out, float gain) {
@@ -1065,8 +1069,7 @@ struct BuiltinDspBackend::Impl {
       applyGain(out, p.gain);
       break;
     case NodeKind::Compressor:
-      renderCompressor(voice, p, pull.sampleRate);
-      n.measurements.reduction = static_cast<float>(voice.gainDb);
+      n.measurements.reduction = renderCompressor(voice, p, pull.sampleRate);
       break;
     case NodeKind::WaveShaper: {
       if (p.curve.empty()) break;
