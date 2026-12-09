@@ -7,6 +7,7 @@
 #include "SceneNames.hpp"
 #include "X3DVersionFit.hpp"
 #include "x3d/nodes/Anchor.hpp"
+#include "x3d/nodes/ConeEmitter.hpp"
 #include "x3d/nodes/ComposedCubeMapTexture.hpp"
 #include "x3d/nodes/ComposedTexture3D.hpp"
 #include "x3d/nodes/Coordinate.hpp"
@@ -25,6 +26,7 @@
 #include "x3d/nodes/PixelTexture3D.hpp"
 #include "x3d/nodes/StaticGroup.hpp"
 #include "x3d/nodes/TexCoordDamper2D.hpp"
+#include "x3d/nodes/WindPhysicsModel.hpp"
 #include "x3d/nodes/X3DBackgroundNode.hpp"
 #include "x3d/nodes/X3DChildNode.hpp"
 #include "x3d/nodes/X3DGroupingNode.hpp"
@@ -407,6 +409,12 @@ void sceneStructure(const Scene &rootScene, Diagnostics &out) {
             add(out, Category::Value, Severity::Error,
                 "FloatVertexAttribute.value length must be a multiple of numComponents");
         }
+        if (const auto *emitter = dynamic_cast<const nodes::ConeEmitter *>(node);
+            emitter && emitter->getDirection() == core::SFVec3f{0, 0, 0})
+          add(out, Category::Value, Severity::Error, "ConeEmitter.direction must be nonzero");
+        if (const auto *wind = dynamic_cast<const nodes::WindPhysicsModel *>(node);
+            wind && wind->getDirection() == core::SFVec3f{0, 0, 0})
+          add(out, Category::Value, Severity::Error, "WindPhysicsModel.direction must be nonzero");
         if (const auto *joint = dynamic_cast<const nodes::HAnimJoint *>(node)) {
           const auto checkTriplet = [&](std::string_view field, const auto &values) {
             if (!values.empty() && values.size() != 3)
