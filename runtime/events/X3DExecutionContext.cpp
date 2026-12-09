@@ -282,6 +282,25 @@ void X3DExecutionContext::attachResolvedExterns(
   for (auto *scope : scopes) {
     remapRoutes(scope->resolvedInlineRoutes);
     remapRoutes(scope->resolvedProtoRoutes);
+    for (auto &[_, fields] : scope->protoRedirects) {
+      for (auto &[_, targets] : fields) {
+        if (!std::ranges::any_of(targets, [&](const auto &target) {
+              return retired.contains(target.targetNode.get());
+            })) continue;
+        auto previous = std::exchange(targets, {});
+        for (auto &target : previous) {
+          if (!retired.contains(target.targetNode.get())) {
+            targets.push_back(std::move(target));
+            continue;
+          }
+          const auto field = findEffectiveField(*target.targetNode, *authorFields_, target.targetField);
+          if (!field) continue;
+          for (const auto &resolved : endpoints({target.targetNode.get(), target.targetField},
+                                                field->access != AccessType::InputOnly))
+            targets.push_back({owners.at(resolved.node), resolved.field});
+        }
+      }
+    }
   }
   auto &observers = writable(fieldObservers_);
   for (const auto &splice : splices) {
