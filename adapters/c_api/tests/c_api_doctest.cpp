@@ -649,6 +649,40 @@ TEST_CASE("C API validation reports the document checks and profile exceedance")
   CHECK((seen & (1u << X3D_DIAGNOSTIC_DEF_NAME)) != 0);
 }
 
+TEST_CASE("C API keeps valid font extents when queued inputs are outside their ranges") {
+  const char xml[] = R"(<X3D profile='Full' version='4.0'><Scene>
+    <Shape><Text DEF='Label' maxExtent='3'><FontStyle DEF='Font' size='2'/></Text></Shape>
+  </Scene></X3D>)";
+  x3d_doc *doc = nullptr;
+  x3d_session *session = nullptr;
+  REQUIRE(x3d_doc_load_memory(xml, sizeof xml - 1, X3D_ENCODING_AUTO, nullptr, &doc) == X3D_OK);
+  REQUIRE(x3d_session_create(&doc, &session) == X3D_OK);
+  const x3d_node *font = nullptr, *label = nullptr;
+  REQUIRE(x3d_session_find_def(session, "Font", &font) == X3D_OK);
+  REQUIRE(x3d_session_find_def(session, "Label", &label) == X3D_OK);
+  const float negative = -1, zero = 0;
+  const x3d_value invalid = {X3D_SFFLOAT, 1, &negative};
+  const x3d_value valid = {X3D_SFFLOAT, 1, &zero};
+  REQUIRE(x3d_session_set_field(session, font, "size", &invalid) == X3D_OK);
+  REQUIRE(x3d_session_post_event(session, label, "maxExtent", &invalid) == X3D_OK);
+  REQUIRE(x3d_session_set_field(session, font, "spacing", &valid) == X3D_OK);
+  REQUIRE(x3d_session_tick(session, 1) == X3D_OK);
+  const auto checkField = [&](const x3d_node *node, const char *name, float expected) {
+    x3d_field_value *stored = nullptr;
+    REQUIRE(x3d_session_get_field(session, node, name, &stored) == X3D_OK);
+    x3d_value view{};
+    REQUIRE(x3d_field_value_view(stored, &view) == X3D_OK);
+    REQUIRE(view.type == X3D_SFFLOAT);
+    REQUIRE(view.count == 1);
+    CHECK(*static_cast<const float *>(view.data) == expected);
+    x3d_field_value_free(stored);
+  };
+  checkField(font, "size", 2);
+  checkField(font, "spacing", 0);
+  checkField(label, "maxExtent", 3);
+  REQUIRE(x3d_session_destroy(session) == X3D_OK);
+}
+
 TEST_CASE("C API writes enum tokens, indexes the bound viewpoint and keeps cube-map faces") {
   const char xml[] = R"(<X3D profile='Full' version='4.0'><Scene>
     <Viewpoint description='A'/>

@@ -9,7 +9,11 @@
 #include "RecursionLimits.hpp"
 #include "SceneExtractor.hpp"
 
+#include "x3d/nodes/FontStyle.hpp"
+#include "x3d/nodes/ScreenFontStyle.hpp"
 #include "x3d/nodes/StaticGroup.hpp"
+#include "x3d/nodes/Text.hpp"
+#include "x3d/nodes/X3DFontStyleNode.hpp"
 #include "x3d/nodes/X3DViewpointNode.hpp"
 
 #include <algorithm>
@@ -298,6 +302,28 @@ bool valueFitsField(const X3DNode &node, const FieldInfo &info, const std::any &
   return info.get && info.get(node).type() == value.type();
 }
 
+// §15.4.1, §15.4.2 and §36.4.4. Reader reflection may retain invalid
+// authored values for diagnostics. Live inputs must stay within these ranges.
+bool acceptsTextInput(const X3DNode &node, std::string_view field, const std::any &value) {
+  const auto nonnegative = [](float number) { return std::isfinite(number) && number >= 0; };
+  if (const auto *number = std::any_cast<SFFloat>(&value)) {
+    if ((field == "size" && dynamic_cast<const nodes::FontStyle *>(&node)) ||
+        (field == "pointSize" && dynamic_cast<const nodes::ScreenFontStyle *>(&node)))
+      return std::isfinite(*number) && *number > 0;
+    if ((field == "spacing" && (dynamic_cast<const nodes::FontStyle *>(&node) ||
+                               dynamic_cast<const nodes::ScreenFontStyle *>(&node))) ||
+        (field == "maxExtent" && dynamic_cast<const nodes::Text *>(&node)))
+      return nonnegative(*number);
+  }
+  if (field == "length" && dynamic_cast<const nodes::Text *>(&node))
+    if (const auto *lengths = std::any_cast<MFFloat>(&value))
+      return std::ranges::all_of(*lengths, nonnegative);
+  if (field == "fontStyle" && dynamic_cast<const nodes::Text *>(&node))
+    if (const auto *font = std::any_cast<SFNode>(&value))
+      return !*font || dynamic_cast<const nodes::X3DFontStyleNode *>(font->get());
+  return true;
+}
+
 bool isStaticGroupField(const X3DNode *node, std::string_view field) {
   return (field == "children" || field == "bboxCenter" || field == "bboxSize") &&
       dynamic_cast<const x3d::nodes::StaticGroup *>(node) != nullptr;
@@ -407,6 +433,7 @@ FieldWriteResult X3DExecutionContext::postEvent(X3DNode *node, const std::string
     return result;
   }
   if (!valueFitsField(*node, *info, value)) return FieldWriteResult::TypeMismatch;
+  if (!acceptsTextInput(*node, canonical, value)) return FieldWriteResult::Filtered;
   return cascade_.postEvent(node, field, std::move(value))
       ? FieldWriteResult::Ok : FieldWriteResult::TypeMismatch;
 }
@@ -807,6 +834,7 @@ void X3DExecutionContext::installFieldWriteObserver() {
   cascade_.addInputFilter([this](const FieldAddress &a, const std::any &value) {
     if (!a.node) return true;
     if (isStaticGroupField(a.node, a.field)) return false;
+    if (!acceptsTextInput(*a.node, a.field, value)) return false;
     if (value.type() != typeid(SFNode) && value.type() != typeid(MFNode)) return true;
     if (a.field != "removeChildren" && wouldCrossStaticGroup(value)) return false;
     // The field must be a containment field of the node itself.
