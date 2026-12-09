@@ -442,7 +442,17 @@ std::string meshJson(sdk::RuntimeSession &session,
              ", \"components\": " + std::to_string(a.components) +
              ", \"values\": " + flat(a.values, one) + "}";
     }
-    out += "], \"textures\": [";
+    out += "]";
+    if (item.particles) {
+      if (const auto *frame = ex.particleFrame(id)) {
+        out += ", \"particles\": {\"ages\": " + flat(frame->ages, one);
+        out += ", \"lifetimes\": " + flat(frame->lifetimes, one);
+        out += ", \"positions\": " + flat(frame->positions, v3);
+        out += ", \"velocities\": " + flat(frame->velocities, v3);
+        out += ", \"colors\": " + flat(frame->colors, rgba) + "}";
+      }
+    }
+    out += ", \"textures\": [";
     for (std::size_t i = 0; i < item.material.textures.size(); ++i)
       out += (i ? ", " : "") + textureJson(item.material.textures[i]);
     out += "]}";

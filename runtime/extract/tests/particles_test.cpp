@@ -144,6 +144,13 @@ TEST_CASE("Particles: ExplosionEmitter emits everything once") {
   for (std::size_t i = 0; i < 50; ++i) CHECK(len(frameOf(*s).velocities[i]) == doctest::Approx(2.0f));
   run(*s, 0.52, 1.2);
   CHECK(frameOf(*s).empty());
+  CHECK_FALSE(systemOf(*s).getIsActive());
+  systemOf(*s).setEnabled(false);
+  s->tick(1.25);
+  systemOf(*s).setEnabled(true);
+  s->tick(1.5);
+  CHECK(systemOf(*s).getIsActive());
+  CHECK(frameOf(*s).size() == 50);
 }
 
 TEST_CASE("Particles: ConeEmitter, PolylineEmitter and SurfaceEmitter placement") {
@@ -255,6 +262,20 @@ TEST_CASE("Particles: bounds follow the live particles") {
   ps.setEnabled(false);
   run(*s, 1.5 + 1.0 / 60.0, 1.6);
   CHECK(s->context().localBounds(&ps).empty);
+}
+
+TEST_CASE("Particles: newborns reflect during their first integration step") {
+  auto s = session("<ParticleSystem maxParticles='6' particleLifetime='0.75' lifetimeVariation='0'>"
+                   "<PointEmitter containerField='emitter' direction='0 0 1' speed='4' variation='0'/>"
+                   "<BoundedPhysicsModel containerField='physics'><Box size='0.5 0.5 0.5'/></BoundedPhysicsModel>"
+                   "</ParticleSystem>");
+  s->tick(0.0);
+  s->tick(0.125);
+  const auto &f = frameOf(*s);
+  REQUIRE(f.size() == 1);
+  CHECK(f.ages[0] == doctest::Approx(0.0625f));
+  CHECK(f.positions[0].z == doctest::Approx(0.25f));
+  CHECK(f.velocities[0].z == doctest::Approx(-4.0f));
 }
 
 TEST_CASE("Particles: BoundedPhysicsModel and an internal VolumeEmitter keep particles inside") {

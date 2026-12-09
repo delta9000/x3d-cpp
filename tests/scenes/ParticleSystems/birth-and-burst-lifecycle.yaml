@@ -1,0 +1,39 @@
+title: New particles reflect inside their bounds and a spent explosion becomes inactive
+component: ParticleSystems
+spec: ["§40.2.5 Event model interaction", "§40.4.1 BoundedPhysicsModel", "§40.4.3 ExplosionEmitter", "§40.4.5 ParticleSystem"]
+covers: [ParticleSystem, PointEmitter, BoundedPhysicsModel, ExplosionEmitter]
+run: {fps: 8, duration: 0.875}
+inputs:
+  - {at: 0.5, send: Burst.set_enabled, value: false}
+  - {at: 0.625, send: Burst.set_enabled, value: true}
+expect:
+  - feed: items.Bounded.particles.boundsMax.2
+    at: 0.125
+    max: 0.25
+    why: "§40.4.1 reflects a particle touching the inside Box surface at Z=0.25. §40.2.5 applies physics after particle generation."
+  - feed: items.Bounded.particles.boundsMin.2
+    at: 0.125
+    min: -0.25
+    why: "§40.4.1 constrains the particles to the same side of the surface where they started."
+  - feed: items.Burst.particles.count
+    at: 0
+    equals: 3
+    why: "§40.4.3 generates all available particles at the initial time."
+  - event: Burst.isActive
+    during: [0.25, 0.375]
+    equals: false
+    count: 1
+    why: "§40.4.5 sends isActive FALSE once activity stops. The fixed-lifetime initial burst is exhausted by this window."
+  - field: Burst.isActive
+    at: 0.375
+    equals: false
+    why: "§40.4.5 describes one-shot explosions as inactive when their particles are gone."
+  - event: Burst.isActive
+    at: 0.625
+    equals: true
+    count: 1
+    why: "§40.4.5 restarts the system from local time zero when enabled becomes TRUE."
+  - feed: items.Burst.particles.count
+    at: 0.625
+    equals: 3
+    why: "§40.4.3 generates the full cohort at the new local time zero."
