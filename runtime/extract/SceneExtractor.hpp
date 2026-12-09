@@ -545,6 +545,10 @@ public:
   // USE placement.
   Aabb sceneWorldBounds() const;
 
+  // Bounds of live visual placements for viewAll, before clipping to the
+  // current camera. Works before the first extraction and after same-tick edits.
+  static Aabb visibleGeometryBounds(const X3DExecutionContext &ctx);
+
   // §10.3.1: authored or computed boxes for selected placements with
   // bboxDisplay TRUE, in scene walk order, including hidden content.
   std::vector<BoundingBoxDisplayDesc> boundingBoxDisplays() const;
@@ -784,9 +788,13 @@ private:
                       Mat4 &local) const;
 
   enum class PlacementBranch { Child, Ordered, Selection, Skin };
+  using PlacementVisitor = std::function<void(const X3DNode *, PlacementBranch)>;
   void visitPlacementChildren(
       const X3DNode &n, const Mat4 &world, const PathKey &path,
-      const std::function<void(const X3DNode *, PlacementBranch)> &visit) const;
+      const PlacementVisitor &visit) const;
+  static void visitPlacementChildren(const X3DNode &n, const Mat4 &world, const PathKey &path,
+                                     const SFVec3f &eye, const ForcedLodLevels &levels,
+                                     bool emitCollisionProxies, const PlacementVisitor &visit);
 
   // visibility-aware recursion. worldM is the matrix accumulated above `n`;
   // `here` folds in n's own local matrix when n is a Transform. The entry matrix

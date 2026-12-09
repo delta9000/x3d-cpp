@@ -1,5 +1,6 @@
 // SDK navigation in a session: what the viewer-dependent nodes see of it.
 #include <x3d/sdk.hpp>
+#include "CameraFit.hpp"
 #include "doctest/doctest.h"
 
 #include <any>
@@ -151,6 +152,111 @@ TEST_CASE("Session navigation: binding a viewAll Viewpoint keeps the framed pose
   CHECK(near(ctx.cameraWorldPosition(), framed));
   s->tick(5);
   CHECK(near(ctx.cameraWorldPosition(), framed));
+}
+
+TEST_CASE("Session navigation: viewAll frames the currently visible placements") {
+  using x3d::core::MFInt32;
+  using x3d::core::SFBool;
+  using x3d::core::SFInt32;
+  sdk::SessionOptions options;
+  options.interaction.navigation = true;
+  auto s = sdk::RuntimeSession::create(sdk::parseDocument(R"(
+<X3D profile='Full' version='4.0'><Scene>
+  <NavigationInfo transitionType='"TELEPORT"'/>
+  <Viewpoint DEF='V' position='0 0 30'/>
+  <Shape DEF='Shared'><Box/></Shape>
+  <Transform DEF='SharedPlacement' translation='10 0 0'><Shape USE='Shared'/></Transform>
+  <Switch DEF='Choice' whichChoice='-1'>
+    <Transform translation='200 0 0'><Shape USE='Shared'/></Transform>
+  </Switch>
+  <Group visible='false'>
+    <Transform translation='400 0 0'><Shape USE='Shared'/></Transform>
+  </Group>
+  <LOD range='10000'>
+    <Group/>
+    <Transform translation='500 0 0'><Shape USE='Shared'/></Transform>
+  </LOD>
+  <Transform translation='600 0 0' scale='0 1 1'><Shape USE='Shared'/></Transform>
+  <LayerSet DEF='Layers' order='0 1 2' activeLayer='0'>
+    <Layer DEF='Included'>
+      <Transform translation='30 0 0'><Shape USE='Shared'/></Transform>
+    </Layer>
+    <Layer DEF='Hidden' visible='false'>
+      <Transform translation='800 0 0'><Shape USE='Shared'/></Transform>
+    </Layer>
+    <Layer>
+      <Transform translation='1000 0 0'><Shape USE='Shared'/></Transform>
+    </Layer>
+  </LayerSet>
+</Scene></X3D>)"), options);
+  auto &ctx = s->context();
+  const auto vp = s->scene().resolve("V");
+  const auto choice = s->scene().resolve("Choice");
+  const auto hidden = s->scene().resolve("Hidden");
+  const auto layers = s->scene().resolve("Layers");
+  const auto sharedPlacement = s->scene().resolve("SharedPlacement");
+  REQUIRE(vp);
+  REQUIRE(choice);
+  REQUIRE(hidden);
+  REQUIRE(layers);
+  REQUIRE(sharedPlacement);
+  s->tick(0);
+
+  const auto checkCenter = [&](float expected) {
+    const auto center = x3d::runtime::geombounds::getField<SFVec3f>(*vp, "centerOfRotation", {});
+    CHECK(center.x == doctest::Approx(expected));
+    CHECK(ctx.cameraWorldPosition().x == doctest::Approx(expected));
+  };
+  ctx.postEvent(vp.get(), "viewAll", SFBool{true});
+  s->tick(1);
+  checkCenter(15);
+
+  using Ingress = std::vector<x3d::runtime::X3DExecutionContext::RetainedInput>;
+  // SDK retained ingress applies these edits before navigation in this tick.
+  s->navigation()->viewAll();
+  s->tick(2, Ingress{
+      {{layers.get(), "order"}, MFInt32{0, 2}},
+      {{sharedPlacement.get(), "translation"}, SFVec3f{20, 0, 0}},
+      {{vp.get(), "viewAll"}, SFBool{false}},
+  });
+  checkCenter(10);
+
+  ctx.postEvent(choice.get(), "whichChoice", SFInt32{0});
+  ctx.postEvent(vp.get(), "viewAll", SFBool{true});
+  s->tick(3);
+  checkCenter(100);
+
+  s->navigation()->viewAll();
+  s->tick(4, Ingress{{{hidden.get(), "visible"}, SFBool{true}}});
+  checkCenter(400);
+}
+
+TEST_CASE("Session navigation: viewAll fits the whole scene in the Viewpoint parent frame") {
+  for (const std::string type : {"Viewpoint", "OrthoViewpoint"}) {
+    CAPTURE(type);
+    sdk::SessionOptions options;
+    options.interaction.navigation = true;
+    auto s = sdk::RuntimeSession::create(sdk::parseDocument(std::string(R"(
+<X3D profile='Full' version='4.0'><Scene>
+  <Transform scale='4 0.5 1'><)") + type + R"( viewAll='true'/></Transform>
+  <Shape><Box size='8 10 4'/></Shape>
+</Scene></X3D>)"), options);
+    s->tick(0);
+    const auto camera = s->extractor().camera();
+    for (const float aspect : {2.0f, 0.5f}) {
+      const auto clip = x3d::runtime::extract::projection(camera, aspect) * camera.viewMatrix;
+      for (const float x : {-4.0f, 4.0f})
+        for (const float y : {-5.0f, 5.0f})
+          for (const float z : {-2.0f, 2.0f}) {
+            const auto p = clip.transformPoint({x, y, z});
+            const float w = clip.m[3] * x + clip.m[7] * y + clip.m[11] * z + clip.m[15];
+            CHECK(w > 0);
+            CHECK(std::fabs(p.x) <= w);
+            CHECK(std::fabs(p.y) <= w);
+            CHECK(std::fabs(p.z) <= w);
+          }
+    }
+  }
 }
 
 TEST_CASE("Session navigation: dedicated NavigationInfo follows a rescaled frame and pops on removal") {

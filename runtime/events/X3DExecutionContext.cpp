@@ -6,6 +6,7 @@
 
 #include "FieldRead.hpp"
 #include "RecursionLimits.hpp"
+#include "SceneExtractor.hpp"
 
 #include "x3d/nodes/StaticGroup.hpp"
 #include "x3d/nodes/X3DViewpointNode.hpp"
@@ -883,6 +884,10 @@ Mat4 X3DExecutionContext::frameOf(const X3DNode *node) const {
   extract::PathKey path(ancestors.rbegin(), ancestors.rend());
   path.push_back(node);
   return layoutPathFrame(path, node);
+}
+
+Aabb X3DExecutionContext::visibleSceneBounds() const {
+  return extract::SceneExtractor::visibleGeometryBounds(*this);
 }
 
 Mat4 X3DExecutionContext::layoutPathFrame(const extract::PathKey &path, const X3DNode *node) const {
