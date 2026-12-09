@@ -206,6 +206,49 @@ TEST_CASE("Session viewpoint bind: the world URL selects the initial Viewpoint")
   }
 }
 
+TEST_CASE("Session viewpoint list keeps delayed Inline and PROTO entries in scene order") {
+  using x3d::core::MFString;
+  sdk::SessionOptions options;
+  options.inlineResolver = [](const MFString &urls, const std::string &) {
+    auto child = sdk::parseDocument(std::string(R"(<X3D profile='Full' version='4.0'><Scene>
+      <Group><Viewpoint description=')") + urls.front() + R"('/></Group>
+    </Scene></X3D>)");
+    return std::make_shared<x3d::runtime::Scene>(std::move(child.scene));
+  };
+  auto s = sdk::RuntimeSession::create(sdk::parseDocument(R"(
+<X3D profile='Full' version='4.0'><Scene>
+  <ProtoDeclare name='Camera'><ProtoBody><Viewpoint description='proto'/></ProtoBody></ProtoDeclare>
+  <Viewpoint description='start'/>
+  <Inline DEF='Earlier' load='false' url='"earlier.x3d"'/>
+  <ProtoInstance name='Camera'/>
+  <Inline DEF='Later' load='false' url='"later.x3d"'/>
+  <Viewpoint description='end'/>
+</Scene></X3D>)"), options);
+  auto &ctx = s->context();
+  const auto earlier = s->scene().resolve("Earlier");
+  const auto later = s->scene().resolve("Later");
+  REQUIRE(earlier);
+  REQUIRE(later);
+  const auto descriptions = [&] {
+    std::vector<std::string> names;
+    for (const auto &view : ctx.viewpoints()) names.push_back(view.description);
+    return names;
+  };
+  s->tick(0);
+  const auto *firstBound = ctx.boundViewpoint();
+  CHECK(descriptions() == std::vector<std::string>{"start", "proto", "end"});
+  ctx.postEvent(later.get(), "load", SFBool{true});
+  s->tick(1);
+  CHECK(descriptions() == std::vector<std::string>{"start", "proto", "later.x3d", "end"});
+  ctx.postEvent(earlier.get(), "load", SFBool{true});
+  s->tick(2);
+  CHECK(descriptions() == std::vector<std::string>{"start", "earlier.x3d", "proto", "later.x3d", "end"});
+  ctx.postEvent(later.get(), "load", SFBool{false});
+  s->tick(3);
+  CHECK(descriptions() == std::vector<std::string>{"start", "earlier.x3d", "proto", "end"});
+  CHECK(ctx.boundViewpoint() == firstBound);
+}
+
 TEST_CASE("Session viewpoint bind: routed Inline unload interrupts an in-flight transition") {
   x3d::runtime::InlineResolver resolver = [](const x3d::core::MFString &, const std::string &) {
     auto child = sdk::parseDocument(R"(<X3D profile='Full' version='4.0'><Scene>

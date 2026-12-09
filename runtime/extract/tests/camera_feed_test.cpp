@@ -253,6 +253,54 @@ TEST_CASE("camera feed: viewpoints() reports ViewpointGroup nesting, displayed a
   CHECK(inside.listed);
 }
 
+TEST_CASE("camera feed: shared ViewpointGroups use a complete eligible placement") {
+  auto s = load(R"(
+    <Viewpoint DEF='Start' position='98 0 10'/>
+    <ViewpointGroup DEF='Hidden' displayed='false'>
+      <Viewpoint DEF='Shared' description='Shared'/>
+    </ViewpointGroup>
+    <Transform>
+      <ViewpointGroup DEF='Outer' description='Outer' center='0 0 10' size='4 4 4'>
+        <ViewpointGroup DEF='Inner' description='Inner' center='0 0 10' size='4 4 4'
+                        retainUserOffsets='true'>
+          <Viewpoint USE='Shared'/>
+        </ViewpointGroup>
+      </ViewpointGroup>
+    </Transform>
+    <Transform translation='100 0 0'>
+      <ViewpointGroup USE='Outer'/>
+    </Transform>
+  )");
+  auto &ctx = s->context();
+  auto checkShared = [&](bool listed, const char *group) {
+    const auto views = ctx.viewpoints();
+    REQUIRE(views.size() == 2);
+    CHECK(views[1].node == def(*s, "Shared"));
+    CHECK(views[1].listed == listed);
+    CHECK(views[1].usable); // the hidden root occurrence is always in range
+    REQUIRE(views[1].groups.size() == (listed ? 2 : 1));
+    CHECK(views[1].groups[0].node == def(*s, group));
+    if (listed) {
+      CHECK(views[1].groups[1].node == def(*s, "Inner"));
+      CHECK(views[1].groups[1].retainUserOffsets);
+      CHECK(views[1].groups[1].inRange);
+    }
+    const auto groups = ctx.viewpointGroupsOf(def(*s, "Shared"));
+    REQUIRE(groups.size() == views[1].groups.size());
+    CHECK(groups[0].node == def(*s, group));
+  };
+  checkShared(true, "Outer"); // lower face of the transformed group's box
+  ctx.postEvent(def(*s, "Start"), "position", SFVec3f{97.99f, 0, 10});
+  s->tick(1);
+  checkShared(false, "Hidden");
+  ctx.postEvent(def(*s, "Start"), "position", SFVec3f{102, 0, 10});
+  s->tick(2);
+  checkShared(true, "Outer"); // upper face
+  ctx.postEvent(def(*s, "Inner"), "center", SFVec3f{-100, 0, 10});
+  s->tick(3);
+  checkShared(false, "Hidden"); // no single placement satisfies both boxes
+}
+
 TEST_CASE("camera feed: fitCamera frames an off-origin scene inside the frustum") {
   Aabb box;
   box.expand(SFVec3f{99, -1, -1});

@@ -774,6 +774,31 @@ TEST_CASE("C API viewpoint list carries ViewpointGroup nesting and proximity") {
   x3d_session_destroy(session);
 }
 
+TEST_CASE("C API viewpoint list accepts an in-range instance of a ViewpointGroup") {
+  const char xml[] = R"(<X3D profile='Full' version='4.0'><Scene>
+    <Viewpoint position='98 0 10'/>
+    <Transform>
+      <ViewpointGroup DEF='Room' center='0 0 10' size='4 4 4'>
+        <Viewpoint description='Inside'/>
+      </ViewpointGroup>
+    </Transform>
+    <Transform translation='100 0 0'><ViewpointGroup USE='Room'/></Transform>
+  </Scene></X3D>)";
+  x3d_doc *doc = nullptr;
+  x3d_session *session = nullptr;
+  REQUIRE(x3d_doc_load_memory(xml, sizeof xml - 1, X3D_ENCODING_AUTO, nullptr, &doc) == X3D_OK);
+  REQUIRE(x3d_session_create(&doc, &session) == X3D_OK);
+  REQUIRE(x3d_session_tick(session, 0) == X3D_OK);
+  size_t count = 0;
+  REQUIRE(x3d_session_viewpoint_count(session, &count) == X3D_OK);
+  CHECK(count == 2);
+  x3d_viewpoint_group_data group{};
+  REQUIRE(x3d_session_viewpoint_group(session, 1, 0, &group) == X3D_OK);
+  CHECK(group.in_range == 1);
+  CHECK(x3d_session_bind_viewpoint(session, 1) == X3D_OK);
+  CHECK(x3d_session_destroy(session) == X3D_OK);
+}
+
 TEST_CASE("C API reaches an IS-connected PROTO interface field") {
   const char xml[] = R"(<X3D profile='Full' version='4.0'><Scene>
     <ProtoDeclare name='Ball'><ProtoInterface>

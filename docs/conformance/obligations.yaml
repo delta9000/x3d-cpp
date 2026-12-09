@@ -15968,8 +15968,12 @@
   surface: host
   status: partial
   summary: "The optional list follows extended scene graph order even for delayed Inline and prototype placements. Selection unbinds the current viewpoint and honors retained user offsets."
-  evidence: ["native:camera feed: viewpoints() lists every viewpoint of the layer with its pose"]
-  remaining: "Verify the user-facing list across asynchronous nested scenes and retention settings."
+  evidence:
+    - "native:camera feed: viewpoints() lists every viewpoint of the layer with its pose"
+    - "native:Session viewpoint list keeps delayed Inline and PROTO entries in scene order"
+  remaining: "Restore the authored pose on menu reselection of the bound Viewpoint when retainUserOffsets is FALSE. Verify menu selection unbinds the previous Viewpoint and that ordering includes secondary PROTO body roots."
+  sdk:
+    disposition: sdk
 
 - id: navigation-prose-rotation-center
   source: 23.3.1/prose/30
@@ -16272,10 +16276,29 @@
 - id: navigation-prose-viewpoint-group
   source: 23.4.7/prose/1
   surface: host
+  status: verified
+  summary: "The SDK exposes ViewpointGroup nesting, descriptions, and display and proximity eligibility. Every enclosing box must qualify on the same placement. Group retainUserOffsets controls restoration of a Viewpoint's stored offset."
+  finding: NAV-SHARED-VIEWPOINT-GROUP
+  evidence:
+    - "native:camera feed: viewpoints() reports ViewpointGroup nesting, displayed and proximity"
+    - "native:camera feed: shared ViewpointGroups use a complete eligible placement"
+    - "native:C API viewpoint list carries ViewpointGroup nesting and proximity"
+    - "native:C API viewpoint list accepts an in-range instance of a ViewpointGroup"
+    - "native:viewpoint bind: ViewpointGroup retainUserOffsets"
+
+- id: navigation-prose-viewpoint-group-menu
+  source: 23.4.7/prose/1
+  split_from: navigation-prose-viewpoint-group
+  surface: host
   status: partial
-  summary: "ViewpointGroup organizes the optional list, with displayed and proximity gating, a description and a retainUserOffsets rule for its entries."
-  evidence: ["native:camera feed: viewpoints() reports ViewpointGroup nesting, displayed and proximity", "native:viewpoint bind: ViewpointGroup retainUserOffsets"]
-  remaining: "Verify list grouping and exact proximity and restore boundaries for shared viewpoints."
+  summary: "A browser that provides the optional list presents ViewpointGroup entries using the SDK's group paths and eligibility."
+  evidence: ["native:camera feed: shared ViewpointGroups use a complete eligible placement"]
+  remaining: "Verify the host displays the tree, descriptions and currently listed entries."
+  sdk:
+    disposition: host
+    owner: Browser viewpoint UI
+    configuration: Interactive browser with the optional ViewpointGroup list
+    acceptance: "Open a list with nested and shared groups, hide one group, and cross the exact faces of a translated group's proximity box. Confirm the tree and visible entries follow the SDK values."
 
 - id: navigation-prose-level-one
   source: 23.5/table-23.2/4

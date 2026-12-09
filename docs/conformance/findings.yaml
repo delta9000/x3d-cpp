@@ -3018,6 +3018,16 @@
   fields: [NavigationInfo.speed]
   summary: "EXAMINE applies speed to translational travel. Orbit remains available at speed zero with unchanged angular response."
   note: "The clause keeps EXAMINE rotational speed independent of NavigationInfo.speed while restricting travel speed to nonnegative values. The SDK treats orbit around the current pivot as rotation. Explicit host pan and zoom keep their displacement and factor when translation is enabled."
+- id: NAV-SHARED-VIEWPOINT-GROUP
+  nodes: [ViewpointGroup, Viewpoint]
+  component: Navigation
+  clause: "23.2.5, 23.4.7, 7.2.2"
+  severity: minor
+  status: closed
+  kind: interpretation
+  fields: [ViewpointGroup.displayed, ViewpointGroup.center, ViewpointGroup.size]
+  summary: "A shared Viewpoint remains eligible when a complete group placement is in range. The SDK lists each Viewpoint node once using its first listed placement, then its first usable placement, then its first authored placement."
+  note: "Each group box is tested in its placement frame against the viewer of the same layer. All enclosing boxes must qualify on the same placement. A hidden group can be usable for selection. §7.2.2 leaves the outcome of binding a multiply instanced Viewpoint undefined."
 - id: AUD-PROTO-1
   nodes: [ProtoInstance]
   component: Core

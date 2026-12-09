@@ -118,9 +118,9 @@ struct ViewpointDesc {
   bool bound = false;         ///< currently bound in its layer
   /// Enclosing ViewpointGroups, outermost first (the viewpoint list's tree path).
   std::vector<ViewpointGroupDesc> groups;
-  /// §23.4.7: every enclosing group is in range, so a user may select it.
+  /// §23.4.7: at least one placement has every enclosing group in range.
   bool usable = true;
-  /// usable, and every enclosing group is displayed: show it in the list.
+  /// At least one usable placement also has every enclosing group displayed.
   bool listed = true;
 };
 
@@ -856,15 +856,10 @@ public:
   std::vector<ViewpointDesc> viewpoints(const X3DNode *layer);
   std::vector<ViewpointDesc> viewpoints() { return viewpoints(activeLayer()); }
 
-  /// The ViewpointGroups enclosing viewpoint `vp` (§23.4.7), outermost first,
-  /// at its first place in the scene, with each group's proximity box tested
-  /// against the viewer of `vp`'s layer this frame. Empty when none encloses it.
+  /// The enclosing ViewpointGroups of `vp` (§23.4.7), outermost first.
+  /// Use its first listed placement, otherwise its first usable placement,
+  /// otherwise its first placement. Test each box in its placement frame.
   std::vector<ViewpointGroupDesc> viewpointGroupsOf(const X3DNode *vp);
-
-private:
-  std::vector<ViewpointGroupDesc> describeGroups(const std::vector<const X3DNode *> &chain);
-
-public:
 
   /// The projection parameters a camera takes from viewpoint `vp` (null: none
   /// bound) and NavigationInfo `nav` (null: none bound). §23.3.1: a positive
