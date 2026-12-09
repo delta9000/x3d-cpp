@@ -1404,13 +1404,16 @@
 - id: chapter-core-additional-content-capabilities
   source: 7.2.5.1@f0b263960849
   surface: document
-  status: partial
-  summary: Content loaded into an existing scene stays within the profile and components declared by the containing scene.
+  status: verified
+  summary: Inline loads and the SDK Browser text, stream, and URL parsers keep additional content within the profile and components declared by the containing document. Incompatible URL candidates give way to the next candidate.
   evidence:
     - "native:Inline declarations extend the root's required component levels"
     - "native:Session: nested deferred Inline uses its containing profile through fallback"
     - "native:RuntimeSession: a deferred Inline cannot widen the host profile through an annex exception"
-  remaining: Exercise profile admission for the exposed Browser scene-creation paths. Inline coverage is tracked by inline-profile-union.
+    - "native:browser services: scene creation uses the containing profile and falls back on URL mismatch"
+    - "native:browser services: Inline scripts use their own document capabilities"
+    - "native:the Java Browser, execution context and scene services reach the running scene"
+  finding: PROFILE-BROWSER-SCENE-CREATION
 
 - id: core-utf8-header-encoding
   source: 7.2.5.2@81ed7bbcdd05

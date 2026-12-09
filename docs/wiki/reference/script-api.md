@@ -123,6 +123,12 @@ Not provided (SCRIPT-SFNODE-FIELD-ACCESS): the SFNode methods `getNodeName`,
 
 `createX3DFromString(text)` and `createVrmlFromString(text)` behave the same.
 
+The SDK parser checks complete documents against the profile and components
+of the document containing the Script. Headerless XML and Classic fragments
+and VRML97 inherit those declarations. Java's `createX3DFromStream` uses the same check.
+The asynchronous URL service continues to the next candidate when a
+document exceeds the limit.
+
 | Aspect | Behavior |
 |---|---|
 | Accepted text | A full document in any encoding, an XML fragment without `<X3D>`, or ClassicVRML without a header line; a leading UTF-8 BOM is stripped |

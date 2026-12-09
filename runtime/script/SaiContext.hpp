@@ -37,6 +37,7 @@
 #include "X3DFieldAddress.hpp"
 #include "FieldRead.hpp"
 #include "RecursionLimits.hpp"
+#include "SceneTextFactory.hpp"
 #include "x3d/core/X3DReflection.hpp"
 
 #include "x3d/nodes/Script.hpp"  // Script::getDirectOutput()
@@ -299,9 +300,12 @@ public:
   /// host injects it (ScriptSystem::setSceneFactory); the script layer itself
   /// has no parser.
   /// Parses scene text; stops (throwing) once `budget` is stopped.
-  using SceneFactory = std::function<MFNode(const std::string &text, const Budget &budget)>;
+  using SceneFactory = SceneTextFactory;
 
   void setSceneFactory(SceneFactory factory) { sceneFactory_ = std::move(factory); }
+  void setSceneCapabilities(std::function<ModelCapabilities()> containing) {
+    sceneCapabilities_ = std::move(containing);
+  }
 
   /**
    * @brief Parse `text` into new nodes (SAI Browser.createX3DFromString).
@@ -331,7 +335,7 @@ public:
     // the deadline of the script call that asked for it.
     Budget budget;
     budget.deadline = callDeadline_;
-    MFNode nodes = sceneFactory_(text, budget);
+    MFNode nodes = sceneFactory_(text, budget, sceneCapabilities_ ? sceneCapabilities_() : ModelCapabilities{});
     retainCreated(nodes);
     return nodes;
   }
@@ -577,6 +581,7 @@ private:
   std::string log_;
   NodeHandleTable nodeHandles_;
   SceneFactory sceneFactory_;
+  std::function<ModelCapabilities()> sceneCapabilities_;
   std::optional<std::chrono::steady_clock::time_point> callDeadline_;
   BrowserHooks hooks_;
   MFNode createdNodes_;  // roots made by createX3DFromString (see there)

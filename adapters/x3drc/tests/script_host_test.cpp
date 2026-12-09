@@ -356,6 +356,7 @@ TEST_CASE("the Java Browser, execution context and scene services reach the runn
     CHECK(r["importUpdate"] == "Transform");
     CHECK(r["fromString"] == "Transform|1");
     CHECK(r["fromStream"] == "Group");
+    CHECK(r["fromStreamCapabilities"] == "true");
     CHECK(r["importDocument"] == "Shape");
     CHECK(r["fromUrlSync"] == "!NotSupportedException");
     CHECK(r["createNode"] == "Group");

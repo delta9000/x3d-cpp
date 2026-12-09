@@ -406,6 +406,86 @@ TEST_CASE("browser services: createX3DFromURL sends the roots once the fetch is 
   }
 }
 
+TEST_CASE("browser services: scene creation uses the containing profile and falls back on URL mismatch") {
+  for (const auto &engine : engines()) {
+    CAPTURE(engine.name);
+    Host host;
+    host.files["http://example.test/high.x3d"] =
+        "<X3D version='4.0' profile='Interchange'><head><component name='Sound' level='2'/>"
+        "</head><Scene><Transform translation='99 0 0'/></Scene></X3D>";
+    host.files["http://example.test/fit.x3d"] =
+        "<X3D version='4.0' profile='Core'><Scene><WorldInfo title='allowed'/></Scene></X3D>";
+    const auto body = probe(R"JS(
+      function initialize() {
+        var result = [];
+        try { Browser.createX3DFromString("<X3D version='4.0' profile='Full'><Scene><WorldInfo/></Scene></X3D>"); }
+        catch (e) { result.push(String(e).indexOf("exceeds containing X3D capabilities") >= 0); }
+        try { Browser.createX3DFromString("<RigidBodyCollection/>"); }
+        catch (e) { result.push(String(e).indexOf("RigidBodyPhysics:2") >= 0); }
+        result.push(Browser.createX3DFromString("<Group/>").length);
+        result.push(Browser.createX3DFromString("Group {}").length);
+        result.push(Browser.createX3DFromString("<Sound/>").length);
+        result.push(Browser.createVrmlFromString("#VRML V2.0 utf8\nGroup {}").length);
+        out = result.join(",");
+        Browser.createX3DFromURL(["high.x3d", "fit.x3d"], Browser.currentScene.getNamedNode("G"), "children");
+      })JS", "<Group DEF='G'/>");
+    SessionOptions options;
+    options.scripts.engines.push_back(engine.make());
+    options.scripts.sceneFactory = codec::makeStringSceneFactory();
+    options.assetResolverWithBase = host.withBase();
+    options.baseUrl = "http://example.test";
+    auto doc = codec::parseDocument("<X3D version='4.0' profile='Interchange'><head>"
+        "<component name='Scripting' level='1'/><component name='Sound' level='1'/>"
+        "</head><Scene>" + body + "</Scene></X3D>");
+    auto session = RuntimeSession::create(std::move(doc), options);
+    session->tick(0);
+    const auto world = std::dynamic_pointer_cast<nodes::WorldInfo>(session->scene().resolve("W"));
+    REQUIRE(world);
+    CHECK(world->getTitle() == "true,true,1,1,1,1");
+    const auto group = std::dynamic_pointer_cast<nodes::Group>(session->scene().resolve("G"));
+    REQUIRE(group);
+    REQUIRE(group->getChildren().size() == 1);
+    const auto allowed = std::dynamic_pointer_cast<nodes::WorldInfo>(group->getChildren().front());
+    REQUIRE(allowed);
+    CHECK(allowed->getTitle() == "allowed");
+    auto *script = dynamic_cast<nodes::Script *>(session->scene().resolve("S").get());
+    REQUIRE(script);
+    CHECK(session->scripts()->saiFor(script)->log().find("Sound:2") != std::string::npos);
+  }
+}
+
+TEST_CASE("browser services: Inline scripts use their own document capabilities") {
+  for (const auto &engine : engines()) {
+    CAPTURE(engine.name);
+    const auto childText = "<X3D version='4.0' profile='Interchange'><head>"
+        "<component name='Scripting' level='1'/></head><Scene>" +
+        probe(R"JS(
+          function initialize() {
+            try {
+              Browser.createX3DFromString("<X3D version='4.0' profile='Full'><Scene><WorldInfo/></Scene></X3D>");
+              out = "accepted";
+            } catch (error) {
+              out = String(error).indexOf("exceeds containing X3D capabilities") >= 0 ? "rejected" : "error";
+            }
+          })JS") + "<EXPORT localDEF='W'/></Scene></X3D>";
+    const InlineResolver child = [&](const auto &, const auto &) {
+      auto doc = codec::parseDocument(childText, codec::Encoding::XML, "http://example.test/library");
+      return std::make_shared<Scene>(std::move(doc.scene));
+    };
+    auto doc = codec::parseDocument(scene("<Inline DEF='I' url='&quot;child.x3d&quot;'/>"
+        "<IMPORT inlineDEF='I' importedDEF='W' AS='Result'/>"),
+        codec::Encoding::XML, "http://example.test", {}, child);
+    SessionOptions options;
+    options.scripts.engines.push_back(engine.make());
+    options.scripts.sceneFactory = codec::makeStringSceneFactory();
+    auto session = RuntimeSession::create(std::move(doc), options);
+    session->tick(0);
+    const auto result = std::dynamic_pointer_cast<nodes::WorldInfo>(session->scene().resolve("Result"));
+    REQUIRE(result);
+    CHECK(result->getTitle() == "rejected");
+  }
+}
+
 TEST_CASE("browser services: a failed fetch gives way to the tenth URL without losing order") {
   for (const auto &engine : engines()) {
     CAPTURE(engine.name);
