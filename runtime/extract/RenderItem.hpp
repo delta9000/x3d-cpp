@@ -396,6 +396,9 @@ struct TextureRef {
   // is never called for them and resolvedPixels remains makeFailed() for inline
   // sources — consumers must check source == Source::Inline first.
   TexturePixelResult resolvedPixels;
+  // A refresh can still be waiting for new pixels while the last surface is
+  // available for drawing. The extractor retries it on later frames.
+  bool refreshPending = false;
 
   // the full §18.4.9 sampler descriptor. Populated by
   // MaterialSystem::refOf() from the source texture node's
@@ -639,7 +642,7 @@ inline bool TextureRef::operator==(const TextureRef &o) const {
          texture3DMatrix == o.texture3DMatrix &&
          resolvedPixels.status == o.resolvedPixels.status &&
          resolvedPixels.pixels == o.resolvedPixels.pixels &&
-         extSampler == o.extSampler && hasTexCoordGen == o.hasTexCoordGen &&
+         refreshPending == o.refreshPending && extSampler == o.extSampler && hasTexCoordGen == o.hasTexCoordGen &&
          texCoordGen == o.texCoordGen && generatedTransform == o.generatedTransform &&
          baseUrl == o.baseUrl && refreshGeneration == o.refreshGeneration;
 }

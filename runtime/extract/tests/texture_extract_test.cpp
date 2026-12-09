@@ -376,6 +376,7 @@ TEST_CASE("texture extract: extended sampler") {
     auto tp = createX3DNode("TextureProperties");
     setEnum(tp, "boundaryModeR", "MIRRORED_REPEAT");
     auto tex = createX3DNode("ImageTexture3D");
+    setF(tex, "url", std::any(MFString{"voxels.nrrd"}));
     setF(tex, "textureProperties", std::any(std::shared_ptr<X3DNode>(tp)));
     ExtendedSamplerParams s = extendedSamplerOf(tex);
     CHECK((s.boundaryModeR == BoundaryMode::MirroredRepeat));
@@ -581,6 +582,23 @@ TEST_CASE("texture extract: ImageTexture3D resolves a volume") {
   CHECK_FALSE(volumeOf(deferred[0]));
 }
 
+TEST_CASE("Empty ImageTexture3D stages preserve the remaining MultiTexture channels") {
+  auto disabled = createX3DNode("ImageTexture3D");
+  auto volume = createX3DNode("PixelTexture3D");
+  auto multi = createX3DNode("MultiTexture");
+  setF(multi, "texture", std::any(MFNode{disabled, volume}));
+  setF(multi, "mode", std::any(MFString{"ADD", "REPLACE"}));
+  auto app = createX3DNode("Appearance");
+  setF(app, "texture", std::any(SFNode{multi}));
+
+  const auto textures = texturesOf(app.get());
+  REQUIRE(textures.size() == 1);
+  CHECK(textures.front().source == TextureRef::Source::Tex3D);
+  CHECK(textures.front().channel == 1);
+  CHECK(textures.front().multiMode == "REPLACE");
+  CHECK_FALSE(texture3DBoxDefault(textures));
+}
+
 TEST_CASE("3D textures expose the single-texture interface and independent repeat defaults") {
   constexpr std::array axes{"repeatS", "repeatT", "repeatR"};
   for (const char *type : {"PixelTexture3D", "ComposedTexture3D", "ImageTexture3D"}) {
@@ -609,6 +627,8 @@ TEST_CASE("3D textures expose the single-texture interface and independent repea
     }
     const auto app = createX3DNode("Appearance");
     setF(app, "texture", std::any(SFNode{node}));
+    if (std::string_view{type} == "ImageTexture3D")
+      setF(node, "url", std::any(MFString{"voxels.nrrd"}));
     for (const char *axis : axes) {
       CAPTURE(axis);
       setF(node, axis, std::any(true));

@@ -4,6 +4,7 @@
 // FontLibrary. The sound sources are covered in sound_immersive_test.
 #include "RuntimeSession.hpp"
 #include "UrlRefreshSystem.hpp"
+#include "Texture3D.hpp"
 #include "X3DParse.hpp"
 #include "x3d/nodes/ImageTexture.hpp"
 #include "x3d/nodes/Inline.hpp"
@@ -130,6 +131,102 @@ TEST_CASE("A refresh that is still loading keeps the previous surface") {
   s->delta();
   CHECK(texture(*s).refreshGeneration == 1);
   CHECK(shade(*s) == 200);
+}
+
+TEST_CASE("ImageTexture3D skips incompatible data and disables the volume when URLs are cleared") {
+  std::vector<std::string> requests;
+  bool ready = false;
+  SessionOptions opts;
+  opts.textureResolver = [&](const std::string &url) {
+    requests.push_back(url);
+    if (url == "wrong.dds") {
+      TexturePixels cube = grey(40);
+      cube.layers = 6;
+      cube.rgba.resize(24, 255);
+      return TexturePixelResult::makeReady(std::move(cube));
+    }
+    if (url == "short.nrrd") {
+      TexturePixels truncated = grey(20);
+      truncated.depth = 2;
+      return TexturePixelResult::makeReady(std::move(truncated));
+    }
+    if (url == "volume.nrrd") {
+      if (!ready) return TexturePixelResult::makePending();
+      TexturePixels voxels = grey(70);
+      voxels.depth = 2;
+      voxels.rgba.insert(voxels.rgba.end(), {90, 90, 90, 255});
+      return TexturePixelResult::makeReady(std::move(voxels));
+    }
+    return TexturePixelResult::makeFailed();
+  };
+  auto s = RuntimeSession::create(x3d::codec::parseDocument(R"(
+    <X3D profile='Full' version='4.0'><Scene>
+      <Shape><Appearance><ImageTexture3D DEF='Volume' load='false'
+        url='"wrong.dds" "short.nrrd" "volume.nrrd" "unused.nrrd"'/></Appearance><Box/></Shape>
+    </Scene></X3D>)"), std::move(opts));
+  const auto node = s->scene().resolve("Volume");
+  REQUIRE(node);
+  s->tick(0);
+  s->fullSnapshot();
+  CHECK(requests.empty());
+  CHECK_FALSE(volumeOf(texture(*s)));
+
+  REQUIRE(s->context().writeField(node.get(), "load", SFBool{true}) == FieldWriteResult::Ok);
+  s->tick(1);
+  CHECK(updatedMaterial(s->delta()));
+  CHECK(requests == MFString{"wrong.dds", "short.nrrd", "volume.nrrd"});
+  CHECK(texture(*s).resolvedPixels.pending());
+
+  requests.clear();
+  ready = true;
+  s->tick(2);
+  CHECK(updatedMaterial(s->delta()));
+  CHECK(requests == MFString{"wrong.dds", "short.nrrd", "volume.nrrd"});
+  const auto volume = volumeOf(texture(*s));
+  REQUIRE(volume);
+  CHECK(volume->depth == 2);
+  CHECK(volume->rgba == std::vector<std::uint8_t>{70, 70, 70, 255, 90, 90, 90, 255});
+
+  requests.clear();
+  REQUIRE(s->context().writeField(node.get(), "url", MFString{}) == FieldWriteResult::Ok);
+  s->tick(3);
+  CHECK(updatedMaterial(s->delta()));
+  CHECK(s->extractor().item(0).material.textures.empty());
+  CHECK(requests.empty());
+}
+
+TEST_CASE("ImageTexture3D pending refresh republishes voxels before the next refresh interval") {
+  bool pending = false;
+  std::uint8_t voxel = 30;
+  SessionOptions opts;
+  opts.textureResolver = [&](const std::string &) {
+    return pending ? TexturePixelResult::makePending()
+                   : TexturePixelResult::makeReady(grey(voxel));
+  };
+  auto s = session("<Shape><Appearance><ImageTexture3D url='\"volume.nrrd\"' "
+                   "autoRefresh='2' autoRefreshTimeLimit='2'/>"
+                   "</Appearance><Box/></Shape>", std::move(opts));
+  s->tick(0);
+  s->fullSnapshot();
+  CHECK(shade(*s) == 30);
+
+  pending = true;
+  s->tick(2);
+  CHECK(updatedMaterial(s->delta()));
+  CHECK(texture(*s).refreshGeneration == 1);
+  CHECK(shade(*s) == 30);
+
+  pending = false;
+  voxel = 75;
+  s->tick(2.5);
+  CHECK(updatedMaterial(s->delta()));
+  CHECK(texture(*s).refreshGeneration == 1);
+  CHECK(shade(*s) == 75);
+
+  voxel = 120;
+  s->tick(4);
+  CHECK_FALSE(updatedMaterial(s->delta()));
+  CHECK(shade(*s) == 75);
 }
 
 TEST_CASE("autoRefresh 0, load FALSE and a url change do not refresh") {
