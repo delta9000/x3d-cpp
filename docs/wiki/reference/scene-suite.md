@@ -86,6 +86,7 @@ expect:
 | `requires` | Backends the scene needs. The scene is skipped when the runner was built without one |
 | `run.fps`, `run.duration` | Tick `k` runs at `t0 + k / fps`, for `k` from 0 to `duration * fps`. At most 1200 ticks |
 | `run.t0` | The time of tick 0, default 0. All `at` times count from tick 0 |
+| `run.audio`, `run.audioVoices` | Install the offline PCM backend and WAV decoder. The optional voice limit applies to Sound and SpatialSound. Zero means unlimited. |
 
 Every `at` and `during` time lies on a tick.
 
@@ -116,6 +117,12 @@ Each assertion has one subject, an optional time, one or more comparators and a
 | `event: Node.field` | The events delivered to the field at `at`, in `during`, or over the whole run |
 | `order: [A.x, B.y, ...]` | With `at`: these events occur in this order within the tick |
 | `feed: path` | With `at`: a value in the render-feed snapshot taken after that tick, by dotted path |
+
+With `run.audio: true`, each tick renders 64 stereo frames at 8 kHz for
+each destination. The feed adds `audio.leftRms`, `audio.rightRms` and
+`audio.rms` for the first destination. The last value combines the two
+channel energies and is useful for checking attenuation independently of
+the stereo balance. This runner never opens an audio device.
 
 | Comparator | Holds when |
 |---|---|

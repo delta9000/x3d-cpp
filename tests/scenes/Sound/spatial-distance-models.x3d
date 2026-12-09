@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<X3D profile="Full" version="4.0">
+  <Scene>
+    <Viewpoint position="0 0 0"/>
+    <SpatialSound DEF="Emitter" location="0 0 -2"
+                  referenceDistance="2" maxDistance="10" rolloffFactor="1"
+                  distanceModel="LINEAR" spatialize="false">
+      <BufferAudioSource DEF="Source" loop="true" sampleRate="8000"
+                         numberOfChannels="1" buffer="0.5 0.5 0.5 0.5"/>
+    </SpatialSound>
+  </Scene>
+</X3D>

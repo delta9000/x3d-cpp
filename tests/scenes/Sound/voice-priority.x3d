@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<X3D profile="Immersive" version="4.0">
+  <Scene>
+    <Viewpoint position="0 0 0"/>
+    <Sound DEF="First" priority="0.75" spatialize="false">
+      <AudioClip DEF="FirstClip" containerField="source" url='"probe-source.wav"' loop="true"/>
+    </Sound>
+    <Sound DEF="Second" location="0 0 -5" priority="0.75" spatialize="false">
+      <AudioClip DEF="SecondClip" containerField="source" url='"probe-source.wav"'
+                 startTime="0.25" loop="true"/>
+    </Sound>
+  </Scene>
+</X3D>

@@ -6429,3 +6429,18 @@
   kind: interpretation
   summary: "The selected automatic frame has an elapsed time consistent with its activation time."
   note: "The motion clause gives elapsedTime as the cumulative running time and leaves its emission cadence unspecified. The model compares it at automatic frame boundaries, including wraps within a looping motion."
+
+
+- id: SOUND-METER-EVENT-ORDER
+  nodes: [AudioDestination, ChannelMerger, ChannelSelector]
+  component: Sound
+  clause: "16.3.1, 16.3.2"
+  severity: minor
+  status: fixed
+  fields: [AudioDestination.isActive, ChannelMerger.channelCount, ChannelSelector.channelCount]
+  summary: "The order of sound graph meter events depended on node addresses."
+  note: >-
+    SoundSystem used its pointer-keyed lookup table to publish observations.
+    It now publishes in graph enrollment order, independent of the table and
+    of the decoder or render backend. The recorded destination-channel-routing
+    scene and sound_breadth_test check the order of channelCount observations.

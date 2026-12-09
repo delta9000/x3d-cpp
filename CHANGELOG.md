@@ -25,6 +25,10 @@ versioning is [SemVer](https://semver.org) with the 0.x caveats in
   their birth position through the remaining step, including collisions.
   An explosion reports that it has stopped after its last particle expires.
 
+- **Sound conformance checks.** Added AudioClip and audio-graph lifecycle
+  models. The scene runner can decode PCM WAV and compare Sound ellipsoid
+  attenuation, SpatialSound distance curves, voice priority and channel
+  selection through an offline audio backend.
 - **Layered transparency pixel model.** `LayeredTransparency` checks
   `Appearance.alphaMode`, MASK coverage at `alphaCutoff`, and the alpha
   from Material, ColorRGBA and diffuse textures on overlapping faces. It
@@ -1114,6 +1118,8 @@ versioning is [SemVer](https://semver.org) with the 0.x caveats in
 
 ### Fixed
 
+- **Sound graph meter events.** Channel counts and destination activity are
+  delivered in graph enrollment order.
 - **PhysicalMaterial light and occlusion (§12.4.6, §17.2.2.6).** The CPU and
   GL reference renderers apply the metal fraction once to diffuse reflection
   and apply occlusion to the sum of light contributions before adding emission.

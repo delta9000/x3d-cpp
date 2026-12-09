@@ -293,6 +293,10 @@ since the previous update.
 | `x3d_sound_enabled` | `enabled` on Sound, SpatialSound, channel nodes and PeriodicWave; MovieTexture `gain` and `pitch`. |
 | `x3d_sound_breadth` | Analyser windows, processor timing and metering, impulse responses, channel routing, spatial gain, Doppler pitch, live input and output, destination state, and buffer loop regions, reverse playback and url loading. Its `sound_depth_test.cpp` covers HRTF, `tailTime`, 32-channel buses, live rewiring, and oversampling. |
 
+The scene runner can install the WAV decoder and offline DSP backend.
+Audio feed assertions check the first destination's stereo RMS. SoundSystem
+publishes channel and destination observations in graph enrollment order.
+
 ## Related
 
 - [ADR-0020 · AudioBackend](../../explanation/decisions/0020-sound-seam.md)

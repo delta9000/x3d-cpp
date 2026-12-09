@@ -32,7 +32,7 @@ SCENES = REPO / "tests" / "scenes"
 FINDINGS = REPO / "docs" / "conformance" / "findings.yaml"
 
 TOP_KEYS = {"title", "component", "spec", "covers", "run", "inputs", "expect", "requires"}
-RUN_KEYS = {"fps", "duration", "t0"}
+RUN_KEYS = {"fps", "duration", "t0", "audio", "audioVoices"}
 SUBJECTS = ("field", "event", "order", "feed")
 COMPARATORS = ("equals", "min", "max", "length", "keys", "count", "changes")
 EXPECT_KEYS = set(SUBJECTS) | set(COMPARATORS) | {
@@ -198,7 +198,12 @@ def lint(case: Case, nodes: dict[str, str], findings: set[str]) -> None:
 
     run = doc["run"]
     if not isinstance(run, dict) or set(run) - RUN_KEYS or not {"fps", "duration"} <= set(run):
-        raise SceneError("'run' needs fps and duration (optional t0)")
+        raise SceneError("'run' needs fps and duration (optional t0, audio and audioVoices)")
+    if "audio" in run and not isinstance(run["audio"], bool):
+        raise SceneError("run.audio must be a boolean")
+    if "audioVoices" in run and (not run.get("audio") or type(run["audioVoices"]) is not int
+                                or run["audioVoices"] < 0):
+        raise SceneError("run.audioVoices needs audio enabled and a nonnegative integer")
     if not 0 < run["fps"] <= 240 or not 0 <= run["duration"] <= 30:
         raise SceneError("run: fps must be in (0, 240] and duration in [0, 30]")
     if case.ticks > 1200:
@@ -348,6 +353,9 @@ def run(case: Case, runner: str, *, watch: list[str] | None, scene: Path | None 
              f"t0 {float(case.doc['run'].get('t0', 0)):.9g}"]
     if frozen:
         lines.append("frozen")
+    if case.doc["run"].get("audio", False):
+        voices = case.doc["run"].get("audioVoices")
+        lines.append("audio" if voices is None else f"audio {voices}")
     lines += [f"watch {w}" for w in (watch or [])]
     if inputs:
         lines += scenario_lines(case, case.doc.get("inputs") or [])
