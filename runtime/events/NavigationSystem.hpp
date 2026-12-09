@@ -507,16 +507,15 @@ private:
   // OrthoViewpoint keeps its distance outside the box and widens fieldOfView.
   // No collision is checked. Returns false when the scene has no bounds.
   bool frameScene(X3DExecutionContext &ctx, X3DNode *vp) {
-    Aabb box;
-    for (const X3DNode *root : ctx.sceneRoots())
-      if (root) box.unionWith(ctx.worldBounds(root));
+    const Aabb box = ctx.visibleSceneBounds();
     if (box.empty) return false;
-    const Frame frame = frameOf(ctx, vp);
-    const Mat4 parentInv = frame.world.inverse();
-    const SFVec3f centerWorld{(box.min.x + box.max.x) * 0.5f, (box.min.y + box.max.y) * 0.5f,
-                              (box.min.z + box.max.z) * 0.5f};
-    const SFVec3f C = parentInv.transformPoint(centerWorld);
-    float radius = 0.5f * vec3::length(vec3::sub(box.max, box.min)) / frame.scale;
+    const auto parentInv = ctx.worldOf(vp).tryInverse();
+    if (!parentInv) return false;
+    const Aabb local = box.transformed(*parentInv);
+    if (local.empty) return false;
+    const SFVec3f C = local.center();
+    const SFVec3f size = local.size();
+    float radius = 0.5f * std::hypot(size.x, size.y, size.z);
     if (radius < 1e-6f) radius = 1.0f;
     SFVec3f fwd = rotateByQuat(quatFromRotation(effOri(ctx, vp)), SFVec3f{0, 0, -1});
     // Keep the current heading; aim at the centre from straight overhead only

@@ -16195,14 +16195,15 @@
   source: 23.4.6/prose/6
   legacy: ["23.4.5@ff824bea27b7", "23.4.6@54107fe68edc"]
   surface: host
-  status: partial
+  status: verified
   summary: "viewAll aims at the center of visible bounds and frames the scene, adjusting perspective position or orthographic extents and clipping distances as needed. It skips collision and proximity while framing and makes no change when cleared."
   evidence:
     - "native:navigation gestures: Viewpoint.viewAll TRUE frames on bind and on a FALSE->TRUE change"
     - "native:navigation gestures: OrthoViewpoint viewAll widens fieldOfView"
     - "native:Session navigation: viewAll fits the clip planes and suspends sensing while framing"
     - "native:Session navigation: binding a viewAll Viewpoint keeps the framed pose"
-  remaining: "Use bounds of visible placements. With a visible box at the origin and a box at x=200 hidden by Switch.whichChoice=-1, the SDK frames around x=100 even though the render feed contains only the first box. Verify inactive choices, layer visibility and shared placements."
+    - "native:Session navigation: viewAll frames the currently visible placements"
+    - "native:Session navigation: viewAll fits the whole scene in the Viewpoint parent frame"
   sdk:
     disposition: sdk
 

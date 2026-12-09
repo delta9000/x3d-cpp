@@ -510,6 +510,7 @@ public:
   Aabb worldBounds(const X3DNode *n) const {
     return bounds_.localBounds(n).transformed(transforms_.worldTransformAny(n));
   }
+  Aabb visibleSceneBounds() const;
 
   /// §35 layers. Every node belongs to one layer: a LayerSet.layers entry, or
   /// layer 0 (null) for everything outside them. The index is rebuilt lazily

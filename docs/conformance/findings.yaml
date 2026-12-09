@@ -3007,7 +3007,7 @@
   severity: major
   status: closed
   summary: "Viewpoint.viewAll was ignored: binding a viewpoint with viewAll TRUE did not frame the scene or set centerOfRotation."
-  note: "NavigationSystem frames the union of the scene roots' world bounds on bind with viewAll TRUE and on a FALSE to TRUE change, setting centerOfRotation; OrthoViewpoint gets fieldOfView. Tests: navigation_gestures_test Viewpoint.viewAll field; OrthoViewpoint viewAll."
+  note: "NavigationSystem frames visual placements on bind with viewAll TRUE and on a FALSE to TRUE change. The placement walk shares the extractor's live child selection. It sets centerOfRotation, adjusts OrthoViewpoint.fieldOfView or the perspective eye, and fits the clipping distances if needed. Session navigation tests cover authored and host requests, visible placements, transformed viewpoints, and sensor suppression."
 - id: AUD-PROTO-1
   nodes: [ProtoInstance]
   component: Core

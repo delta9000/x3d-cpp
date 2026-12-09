@@ -996,6 +996,81 @@ Aabb SceneExtractor::sceneWorldBounds() const {
   return out;
 }
 
+Aabb SceneExtractor::visibleGeometryBounds(const X3DExecutionContext &ctx) {
+  Aabb result;
+  PathKey path;
+  WalkBudget budget(kMaxGraphWalkVisits);
+  std::map<std::pair<const X3DNode *, const X3DNode *>, Aabb> boundsByGeometry;
+  std::unordered_map<const X3DNode *, SFVec3f> eyes;
+  const auto boundsOf = [&](const X3DNode *geom) -> const Aabb & {
+    const auto *owner = displacingCoordOwner(geom, path);
+    auto [entry, inserted] = boundsByGeometry.try_emplace({geom, owner});
+    Aabb &bounds = entry->second;
+    if (!inserted) return bounds;
+    if (!owner) {
+      bounds = dynamic_cast<const x3d::nodes::Text *>(geom)
+          ? ctx.localBounds(geom) : localGeometryBounds(geom, ctx.geoProjection());
+    }
+    if (bounds.empty) {
+      MeshBuildOptions options;
+      options.hanimCoordOwner = owner;
+      const auto mesh = buildLocalMesh(geom, ctx.geoProjection(), options);
+      for (const auto &point : mesh.positions) bounds.expand(point);
+    }
+    return bounds;
+  };
+
+  const auto walk = [&](auto &self, const X3DNode *node, Mat4 here, const X3DNode *layer,
+                        bool inSkin, bool inLayout) -> void {
+    if (!node || !budget.spend() || path.size() >= kMaxNestingDepth ||
+        std::find(path.begin(), path.end(), node) != path.end() ||
+        !geombounds::getField<bool>(*node, "visible", true) || zeroScale(node))
+      return;
+
+    path.push_back(node);
+    auto [view, firstOnLayer] = eyes.try_emplace(layer);
+    if (firstOnLayer) view->second = ctx.cameraWorldPosition(layer);
+    const SFVec3f eye = view->second;
+    inLayout = inLayout || layout::isLayoutFrame(node);
+    if (inLayout) {
+      here = ctx.layoutPathFrame(path, node);
+    } else if (TransformSystem::isTransform(node)) {
+      here = here * TransformSystem::localMatrix(node, ctx.geoProjection());
+    } else if (const auto *billboard = dynamic_cast<const x3d::nodes::Billboard *>(node)) {
+      here = here * billboardLocalMatrix(here, eye, ctx.cameraWorldUp(layer),
+                                         billboard->getAxisOfRotation());
+    }
+
+    if (dynamic_cast<const x3d::nodes::ParticleSystem *>(node)) {
+      result.unionWith(ctx.localBounds(node).transformed(here));
+    } else {
+      const auto geometry = geombounds::getNode(*node, "geometry");
+      const bool directSkinGeometry = inSkin && recognizedGeometryType(node->nodeTypeName()) &&
+          std::none_of(path.begin(), path.end() - 1, [](const X3DNode *ancestor) {
+            return dynamic_cast<const x3d::nodes::Shape *>(ancestor) != nullptr;
+          });
+      if (geometry) result.unionWith(boundsOf(geometry.get()).transformed(here));
+      else if (isVolumeData(node) || dynamic_cast<const x3d::nodes::GaussianSplats *>(node) ||
+               directSkinGeometry)
+        result.unionWith(boundsOf(node).transformed(here));
+
+      visitPlacementChildren(*node, here, path, eye, ctx.forcedLodLevels(), false,
+          [&](const X3DNode *child, PlacementBranch branch) {
+            const auto *childLayer = path.size() == 1 && layering::isLayerSet(node)
+                ? child : layer;
+            self(self, child, here, childLayer, inSkin || branch == PlacementBranch::Skin, inLayout);
+          });
+    }
+    path.pop_back();
+  };
+
+  const auto *layerSet = ctx.layerIndex().layerSet();
+  const bool drawLayerZero = layering::rendered(layerSet, nullptr);
+  for (const X3DNode *root : ctx.sceneRoots())
+    if (root == layerSet || drawLayerZero) walk(walk, root, Mat4::identity(), nullptr, false, false);
+  return result;
+}
+
 std::vector<BoundingBoxDisplayDesc> SceneExtractor::boundingBoxDisplays() const {
   struct Entry {
     BoundingBoxDisplayDesc desc;
@@ -2159,10 +2234,18 @@ Mat4 SceneExtractor::placementFrame(const X3DNode *n, const Mat4 &worldM,
 
 void SceneExtractor::visitPlacementChildren(
     const X3DNode &n, const Mat4 &here, const PathKey &path,
-    const std::function<void(const X3DNode *, PlacementBranch)> &visit) const {
+    const PlacementVisitor &visit) const {
+  const SFVec3f eye = dynamic_cast<const x3d::nodes::LOD *>(&n) ? eyeWorld(path) : SFVec3f{};
+  visitPlacementChildren(n, here, path, eye, ctx_.forcedLodLevels(),
+                         meshOptions_.emitCollisionProxies, visit);
+}
+
+void SceneExtractor::visitPlacementChildren(
+    const X3DNode &n, const Mat4 &here, const PathKey &path, const SFVec3f &eye,
+    const ForcedLodLevels &levels, bool emitCollisionProxies, const PlacementVisitor &visit) {
   const std::string t = n.nodeTypeName();
   if (t == "Switch" || t == "LOD") {
-    auto child = traversedChild(n, here, eyeWorld(path), &ctx_.forcedLodLevels(), path);
+    auto child = traversedChild(n, here, eye, &levels, path);
     visit(child.get(), PlacementBranch::Selection);
     return;
   }
@@ -2229,7 +2312,7 @@ void SceneExtractor::visitPlacementChildren(
     // emitCollisionProxies the collision geometry is emitted as proxies.
     if (t == "RigidBodyCollection" || t == "CollisionCollection" ||
         (t == "CollisionSensor" && f.x3dName == "collider")) {
-      if (!meshOptions_.emitCollisionProxies) return;
+      if (!emitCollisionProxies) return;
     }
     // An outputOnly node field (a pick sensor's pickedGeometry) reports
     // nodes placed elsewhere.
