@@ -77,6 +77,53 @@ TEST_CASE("Session viewpoint bind: a LINEAR transition moves in proportion from 
   }
 }
 
+TEST_CASE("Session viewpoint bind: transition modes preserve roll and complete on time") {
+  struct Case {
+    const char *types;
+    bool immediate;
+  };
+  for (const Case mode : {Case{"", false},
+                         Case{"\"unexpected\"", false},
+                         Case{"\"unexpected\" \"LINEAR\" \"TELEPORT\"", false},
+                         Case{"\"ANIMATE\"", false},
+                         Case{"\"unexpected\" \"TELEPORT\" \"LINEAR\"", true}}) {
+    CAPTURE(std::string(mode.types));
+    auto s = sdk::RuntimeSession::create(sdk::parseDocument(std::string(R"(
+<X3D profile='Full' version='4.0'><Scene>
+  <NavigationInfo DEF='Nav' transitionTime='2' transitionType=')") + mode.types + R"('/>
+  <Viewpoint DEF='A'/>
+  <Viewpoint DEF='B' orientation='0 0 1 1.57079633'/>
+</Scene></X3D>)"), sdk::SessionOptions{});
+    auto &ctx = s->context();
+    const auto nav = s->scene().resolve("Nav");
+    REQUIRE(nav);
+    std::vector<double> completed;
+    ctx.observe(nav.get(), "transitionComplete", [&](const auto &event) {
+      if (std::any_cast<SFBool>(event.value)) completed.push_back(event.time);
+    });
+    s->tick(0);
+    bindB(*s);
+    s->tick(1);
+    const SFVec3f upright{0, 1, 0};
+    const SFVec3f rolled{-1, 0, 0};
+    CHECK(near(ctx.cameraWorldUp(), mode.immediate ? rolled : upright));
+    const std::vector<double> expected{mode.immediate ? 1.0 : 3.0};
+    CHECK(completed == (mode.immediate ? expected : std::vector<double>{}));
+    if (!mode.immediate) {
+      CHECK(completed.empty());
+      s->tick(2);
+      const float diagonal = std::sqrt(0.5f);
+      CHECK(near(ctx.cameraWorldUp(), {-diagonal, diagonal, 0}));
+      CHECK(completed.empty());
+    }
+    s->tick(3);
+    CHECK(near(ctx.cameraWorldUp(), rolled));
+    CHECK(completed == expected);
+    s->tick(4);
+    CHECK(completed == expected);
+  }
+}
+
 TEST_CASE("Session viewpoint bind: eager Inline bindables are excluded from startup stacks") {
   x3d::runtime::InlineResolver resolver = [](const x3d::core::MFString &, const std::string &) {
     auto child = sdk::parseDocument(R"(<X3D profile='Full' version='4.0'><Scene>

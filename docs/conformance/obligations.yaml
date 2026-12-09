@@ -16135,10 +16135,14 @@
   source: 23.4.4/prose/24
   legacy: ["23.4.4@6d3e148fab0b", "23.4.4@886b1cf82bb6", "23.4.4@22a4281c8d62", "23.4.4@f99a7e2b57cb", "23.4.4@ba0b8ef353a0"]
   surface: host
-  status: partial
-  summary: "Navigation transition types support immediate TELEPORT, LINEAR interpolation and host-specific ANIMATE. Empty or unsupported choices fall back to LINEAR. transitionTime controls duration and completion emits the corresponding event."
-  evidence: ["native:Session viewpoint bind: a LINEAR transition moves in proportion from the bind", "native:viewpoint bind: per viewpoint navinfo teleport"]
-  remaining: "Verify unknown-type fallback, exact orientation interpolation and final completion timing in all supported modes."
+  status: verified
+  summary: "The first recognized transition type selects immediate TELEPORT, LINEAR interpolation, or the SDK's timed ANIMATE interpolation. Empty or unsupported choices fall back to LINEAR. transitionTime controls timed transitions, and completion emits the corresponding event."
+  evidence:
+    - "native:Session viewpoint bind: a LINEAR transition moves in proportion from the bind"
+    - "native:Session viewpoint bind: transition modes preserve roll and complete on time"
+    - "native:viewpoint bind: per viewpoint navinfo teleport"
+    - "native:zero_duration_transition_signals_complete"
+    - "native:navigation: LOOKAT animates toward the target and completes"
 
 - id: navigation-prose-movement-speed
   source: 23.4.4/prose/26

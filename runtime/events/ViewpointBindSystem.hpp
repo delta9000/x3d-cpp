@@ -151,14 +151,15 @@ private:
     }
   }
 
-  // Two effective cameras differ if their eye position OR view direction differs
-  // (so a rotation-only bind still animates, not just a translation).
+  // Forward and up together detect every rotation, including roll.
   static bool camsDiffer(const Mat4 &a, const Mat4 &b) {
     const SFVec3f pa = a.transformPoint(SFVec3f{0,0,0}), pb = b.transformPoint(SFVec3f{0,0,0});
     const float dp = (pa.x-pb.x)*(pa.x-pb.x)+(pa.y-pb.y)*(pa.y-pb.y)+(pa.z-pb.z)*(pa.z-pb.z);
     const SFVec3f fa = a.transformDirection(SFVec3f{0,0,-1}), fb = b.transformDirection(SFVec3f{0,0,-1});
     const float df = (fa.x-fb.x)*(fa.x-fb.x)+(fa.y-fb.y)*(fa.y-fb.y)+(fa.z-fb.z)*(fa.z-fb.z);
-    return dp > 1e-12f || df > 1e-12f;
+    const SFVec3f ua = a.transformDirection(SFVec3f{0,1,0}), ub = b.transformDirection(SFVec3f{0,1,0});
+    const float du = (ua.x-ub.x)*(ua.x-ub.x)+(ua.y-ub.y)*(ua.y-ub.y)+(ua.z-ub.z)*(ua.z-ub.z);
+    return dp > 1e-12f || df > 1e-12f || du > 1e-12f;
   }
 
   X3DNode *lastVp_ = nullptr;
