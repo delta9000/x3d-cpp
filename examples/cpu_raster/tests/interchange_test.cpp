@@ -10,6 +10,7 @@
 #include <cstdio>
 #include <fstream>
 #include <sstream>
+#include <string_view>
 using namespace x3d::cpuraster;
 using namespace x3d::core;
 namespace ex = x3d::runtime::extract;
@@ -274,6 +275,62 @@ int main() {
     session->fullSnapshot();
     const auto after = renderScene(session->context(), session->extractor(), opt).colorAt(16, 16);
     CHECK(after.x > 0.95f && after.y < 0.05f && after.z < 0.05f);
+  }
+
+  // Only the last coordinate completes the visible triangle, and each
+  // corner uses the last color. An RGBA tail also lets the background through.
+  for (const std::string_view profile : {"Interchange", "Interactive", "MPEG4Interactive",
+                                         "Immersive", "Full", "MedicalInterchange"}) {
+    const int capacity = profile == "Immersive" || profile == "Full" ? 15000 : 65535;
+    const auto index = std::to_string(capacity - 1);
+    std::string points = "-1 -1 0 1 -1 0 ";
+    for (int i = 2; i < capacity - 1; ++i) points += "-1 -1 0 ";
+    points += "0 1 0";
+    for (const bool rgba : {false, true}) {
+      const std::string type = rgba ? "ColorRGBA" : "Color";
+      std::string values;
+      for (int i = 1; i < 15000; ++i) values += rgba ? "1 0 0 1 " : "1 0 0 ";
+      values += rgba ? "0 1 0 0.25" : "0 1 0";
+      const std::string appearance = rgba ? "<Appearance alphaMode='BLEND'>" : "<Appearance>";
+      const auto xml = "<X3D version='4.0' profile='" + std::string(profile) +
+          "'><Scene><Viewpoint position='0 0 5'/><Shape>" + appearance +
+          "<Material diffuseColor='1 1 1' ambientIntensity='0'/></Appearance>"
+          "<IndexedFaceSet coordIndex='0 1 " + index + " -1' colorIndex='14999 14999 14999 -1'>"
+          "<Coordinate point='" + points + "'/><" + type + " color='" + values +
+          "'/></IndexedFaceSet></Shape></Scene></X3D>";
+      auto session = rt::RuntimeSession::create(x3d::codec::parseDocument(xml));
+      session->fullSnapshot();
+      RenderOptions opt;
+      opt.width = opt.height = 32;
+      opt.clearColor = {0, 0, 1};
+      const auto sample = renderScene(session->context(), session->extractor(), opt).colorAt(16, 16);
+      CHECK(sample.x < 0.05f);
+      if (rgba) {
+        CHECK(sample.y > 0.1f && sample.z > sample.y);
+      } else {
+        CHECK(sample.y > 0.5f && sample.z < 0.05f);
+      }
+    }
+
+    const int texCapacity = profile == "Interactive" || profile == "Immersive" ||
+                            profile == "Full" ? 15000 : 65535;
+    const auto texIndex = std::to_string(texCapacity - 1);
+    std::string uv;
+    for (int i = 1; i < texCapacity; ++i) uv += "0.25 0.5 ";
+    uv += "0.75 0.5";
+    const auto xml = "<X3D version='4.0' profile='" + std::string(profile) +
+        "'><Scene><Viewpoint position='0 0 5'/><Shape><Appearance>"
+        "<Material diffuseColor='1 1 1' ambientIntensity='0'/>"
+        "<PixelTexture image='2 1 3 0xff0000 0x00ff00'/></Appearance>"
+        "<IndexedFaceSet coordIndex='0 1 " + index + " -1' texCoordIndex='" +
+        texIndex + " " + texIndex + " " + texIndex + " -1'><Coordinate point='" + points +
+        "'/><TextureCoordinate point='" + uv + "'/></IndexedFaceSet></Shape></Scene></X3D>";
+    auto session = rt::RuntimeSession::create(x3d::codec::parseDocument(xml));
+    session->fullSnapshot();
+    RenderOptions opt;
+    opt.width = opt.height = 32;
+    const auto sample = renderScene(session->context(), session->extractor(), opt).colorAt(16, 16);
+    CHECK(sample.y > 0.5f && sample.x < 0.05f && sample.z < 0.05f);
   }
 
   // Field storage minima use the shared codec conversion path.

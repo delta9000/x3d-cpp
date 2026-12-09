@@ -346,6 +346,96 @@ TEST_CASE("validate checks the profile limit on authored Normal arrays") {
   }
 }
 
+TEST_CASE("validate checks profile-specific geometric property array limits") {
+  struct Case {
+    std::string_view profile, type, field, tuple, item, displayedLimit;
+    std::size_t count;
+  };
+  for (const auto &c : {
+      Case{"Interchange", "Coordinate", "point", "0 0 0 ", "points", "65,535", 65535},
+      Case{"Interactive", "Coordinate", "point", "0 0 0 ", "points", "65,535", 65535},
+      Case{"MPEG4Interactive", "Coordinate", "point", "0 0 0 ", "points", "65,535", 65535},
+      Case{"MedicalInterchange", "Coordinate", "point", "0 0 0 ", "points", "65,535", 65535},
+      Case{"Immersive", "Coordinate", "point", "0 0 0 ", "points", "15,000", 15000},
+      Case{"Full", "Coordinate", "point", "0 0 0 ", "points", "15,000", 15000},
+      Case{"Full", "CoordinateDouble", "point", "0 0 0 ", "points", "15,000", 15000},
+      Case{"MedicalInterchange", "CoordinateDouble", "point", "0 0 0 ", "points", "65,535", 65535},
+      Case{"Full", "GeoCoordinate", "point", "0 0 0 ", "points", "15,000", 15000},
+      Case{"Interchange", "TextureCoordinate", "point", "0 0 ", "coordinates", "65,535", 65535},
+      Case{"MPEG4Interactive", "TextureCoordinate", "point", "0 0 ", "coordinates", "65,535", 65535},
+      Case{"Interactive", "TextureCoordinate", "point", "0 0 ", "coordinates", "15,000", 15000},
+      Case{"Immersive", "TextureCoordinate", "point", "0 0 ", "coordinates", "15,000", 15000},
+      Case{"Full", "TextureCoordinate", "point", "0 0 ", "coordinates", "15,000", 15000},
+      Case{"MedicalInterchange", "TextureCoordinate", "point", "0 0 ", "coordinates", "65,535", 65535},
+      Case{"Full", "TextureCoordinate3D", "point", "0 0 0 ", "coordinates", "15,000", 15000},
+      Case{"MedicalInterchange", "TextureCoordinate3D", "point", "0 0 0 ", "coordinates", "65,535", 65535},
+      Case{"Full", "TextureCoordinate4D", "point", "0 0 0 1 ", "coordinates", "15,000", 15000},
+      Case{"MedicalInterchange", "TextureCoordinate4D", "point", "0 0 0 1 ", "coordinates", "65,535", 65535},
+      Case{"Full", "FogCoordinate", "depth", "0 ", "coordinates", "15,000", 15000},
+      Case{"Interchange", "CoordinateDouble", "point", "0 0 0 ", "", "", 65535},
+      Case{"Interactive", "TextureCoordinate3D", "point", "0 0 0 ", "", "", 15000},
+      Case{"MedicalInterchange", "GeoCoordinate", "point", "0 0 0 ", "", "", 15000},
+  }) {
+    CAPTURE(c.profile);
+    CAPTURE(c.type);
+    const bool coordinate = c.type.starts_with("Coordinate") || c.type == "GeoCoordinate";
+    std::string values = coordinate ? "0 0 0 1 0 0 0 1 0 " : "";
+    values.reserve((c.count + 1) * c.tuple.size());
+    const auto doc = [&] {
+      const std::string fixedCoordinates = coordinate ? "" : "<Coordinate point='0 0 0 1 0 0 0 1 0'/>";
+      const std::string geographicFrame = c.type == "GeoCoordinate" ? "geoSystem='&quot;GC&quot;' " : "";
+      const auto xml = "<X3D version='4.0' profile='" + std::string(c.profile) +
+          "'><Scene><Shape><IndexedFaceSet coordIndex='0 1 2 -1'>" + fixedCoordinates +
+          "<" + std::string(c.type) + " DEF='Data' " + geographicFrame +
+          std::string(c.field) + "='" + values + "'/></IndexedFaceSet></Shape></Scene></X3D>";
+      return parse(xml.c_str());
+    };
+    for (std::size_t i = coordinate ? 3 : 0; i < c.count; ++i) values += c.tuple;
+    const auto atLimit = doc();
+    REQUIRE(atLimit.scene.resolve("Data"));
+    CHECK(only(atLimit, Category::Range).empty());
+    values += c.tuple;
+    const auto over = doc();
+    const auto issues = only(over, Category::Range);
+    if (c.item.empty()) {
+      CHECK(issues.empty());
+    } else {
+      REQUIRE(issues.size() == 1);
+      CHECK(issues.front().message == std::string(c.type) + "." + std::string(c.field) +
+          " allows at most " + std::string(c.displayedLimit) + " " + std::string(c.item) +
+          " in " + std::string(c.profile));
+      sdk::ValidateOptions options;
+      options.profile = false;
+      CHECK(sdk::validate(over, options).valid());
+    }
+  }
+}
+
+TEST_CASE("validate checks both Color field limits by tuple count") {
+  for (const std::string_view profile : {"Interchange", "Interactive", "MPEG4Interactive",
+      "Immersive", "Full", "MedicalInterchange"}) {
+    CAPTURE(profile);
+    for (const std::string_view type : {"Color", "ColorRGBA"}) {
+      CAPTURE(type);
+      const std::string_view tuple = type == "Color" ? "1 0 0 " : "1 0 0 0.25 ";
+      std::string values;
+      const auto doc = [&] {
+        const auto xml = "<X3D version='4.0' profile='" + std::string(profile) +
+            "'><Scene><Shape><IndexedFaceSet><" + std::string(type) + " color='" +
+            values + "'/></IndexedFaceSet></Shape></Scene></X3D>";
+        return parse(xml.c_str());
+      };
+      for (int i = 0; i < 15000; ++i) values += tuple;
+      CHECK(sdk::validate(doc()).valid());
+      values += tuple;
+      const auto issues = only(doc(), Category::Range);
+      REQUIRE(issues.size() == 1);
+      CHECK(issues.front().message == std::string(type) +
+          ".color allows at most 15,000 colors in " + std::string(profile));
+    }
+  }
+}
+
 TEST_CASE("validate checks authored NormalInterpolator vectors have unit length") {
   const auto doc = parse(R"(<X3D version="4.0" profile="Full"><Scene>)"
                          R"(<NormalInterpolator key="0 1" keyValue="0.57735 0.57735 0.57735 0 1 0"/>)"

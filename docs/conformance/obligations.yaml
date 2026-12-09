@@ -9459,23 +9459,32 @@
 - id: mpeg4-prose-color
   source: D.5/table-D.3/6
   surface: host
-  status: gap
+  status: verified
   summary: "Color has a 15,000-color file limit and the host must handle that capacity."
-  remaining: "Check both boundary acceptance and behavior when a document exceeds the limit."
+  evidence:
+    - "native:validate checks both Color field limits by tuple count"
+    - "native:RuntimeSession: mesh extraction reaches the last geometric property at profile capacity"
+    - "native:x3d_cpuraster_interchange_test"
 
 - id: mpeg4-prose-color-rgba
   source: D.5/table-D.3/8
   surface: host
-  status: gap
+  status: verified
   summary: "ColorRGBA has the same 15,000-color limit, and alpha support is optional."
-  remaining: "Verify capacity and distinguish the alpha option from basic RGB handling."
+  evidence:
+    - "native:validate checks both Color field limits by tuple count"
+    - "native:RuntimeSession: mesh extraction reaches the last geometric property at profile capacity"
+    - "native:x3d_cpuraster_interchange_test"
 
 - id: mpeg4-prose-coordinates
   source: D.5/table-D.3/10
   surface: host
-  status: gap
+  status: verified
   summary: "The Coordinate limit and minimum capacity are 65,535 points."
-  remaining: "Add boundary document and rendering checks."
+  evidence:
+    - "native:validate checks profile-specific geometric property array limits"
+    - "native:RuntimeSession: mesh extraction reaches the last geometric property at profile capacity"
+    - "native:x3d_cpuraster_interchange_test"
 
 - id: mpeg4-prose-coordinate-interpolator
   source: D.5/table-D.3/11
@@ -9632,9 +9641,12 @@
 - id: mpeg4-prose-texture-coordinates
   source: D.5/table-D.3/44
   surface: host
-  status: gap
+  status: verified
   summary: "TextureCoordinate requires 65,535 coordinates and the file limit is the same."
-  remaining: "Check both file diagnostics and the renderer's actual coordinate capacity."
+  evidence:
+    - "native:validate checks profile-specific geometric property array limits"
+    - "native:RuntimeSession: mesh extraction reaches the last geometric property at profile capacity"
+    - "native:x3d_cpuraster_interchange_test"
 
 - id: mpeg4-prose-texture-transform
   source: D.5/table-D.3/45
@@ -9894,16 +9906,22 @@
 - id: interchange-prose-colors
   source: B.5/table-B.3/5
   surface: host
-  status: gap
+  status: verified
   summary: "The color nodes allow 15,000 colors each. ColorRGBA alpha support is optional."
-  remaining: "Verify capacity and distinguish optional alpha from RGB support."
+  evidence:
+    - "native:validate checks both Color field limits by tuple count"
+    - "native:RuntimeSession: mesh extraction reaches the last geometric property at profile capacity"
+    - "native:x3d_cpuraster_interchange_test"
 
 - id: interchange-prose-coordinate
   source: B.5/table-B.3/9
   surface: host
-  status: gap
+  status: verified
   summary: "Coordinate file limit and host capacity are 65,535 points."
-  remaining: "Exercise the file and browser boundaries."
+  evidence:
+    - "native:validate checks profile-specific geometric property array limits"
+    - "native:RuntimeSession: mesh extraction reaches the last geometric property at profile capacity"
+    - "native:x3d_cpuraster_interchange_test"
 
 - id: interchange-prose-interpolators
   source: B.5/table-B.3/6
@@ -10001,9 +10019,12 @@
 - id: interchange-prose-texture-coordinates
   source: B.5/table-B.3/41
   surface: host
-  status: gap
+  status: verified
   summary: "The coordinate capacity is 65,535 entries for this profile."
-  remaining: "Verify authored limits and host handling at capacity."
+  evidence:
+    - "native:validate checks profile-specific geometric property array limits"
+    - "native:RuntimeSession: mesh extraction reaches the last geometric property at profile capacity"
+    - "native:x3d_cpuraster_interchange_test"
 
 - id: interchange-prose-time-sensor
   source: B.5/table-B.3/44
@@ -10241,16 +10262,22 @@
 - id: interactive-prose-colors
   source: C.5/table-C.3/10
   surface: host
-  status: gap
+  status: verified
   summary: "The color nodes allow 15,000 colors each. ColorRGBA alpha support is optional."
-  remaining: "Verify capacity and distinguish optional alpha from RGB support."
+  evidence:
+    - "native:validate checks both Color field limits by tuple count"
+    - "native:RuntimeSession: mesh extraction reaches the last geometric property at profile capacity"
+    - "native:x3d_cpuraster_interchange_test"
 
 - id: interactive-prose-coordinate
   source: C.5/table-C.3/14
   surface: host
-  status: gap
+  status: verified
   summary: "Coordinate file limit and host capacity are 65,535 points."
-  remaining: "Exercise the file and browser boundaries."
+  evidence:
+    - "native:validate checks profile-specific geometric property array limits"
+    - "native:RuntimeSession: mesh extraction reaches the last geometric property at profile capacity"
+    - "native:x3d_cpuraster_interchange_test"
 
 - id: interactive-prose-interpolators
   source: C.5/table-C.3/11
@@ -10348,9 +10375,12 @@
 - id: interactive-prose-texture-coordinates
   source: C.5/table-C.3/59
   surface: host
-  status: gap
+  status: verified
   summary: "The coordinate capacity is 15,000 entries for this profile."
-  remaining: "Verify authored limits and host handling at capacity."
+  evidence:
+    - "native:validate checks profile-specific geometric property array limits"
+    - "native:RuntimeSession: mesh extraction reaches the last geometric property at profile capacity"
+    - "native:x3d_cpuraster_interchange_test"
 
 - id: interactive-prose-time-sensor
   source: C.5/table-C.3/62
@@ -10630,9 +10660,13 @@
 - id: cadinterchange-prose-vertex-attributes
   source: H.5/table-H.3/10
   surface: host
-  status: gap
+  status: partial
   summary: "Color capacity is 5,592,405 entries, ColorRGBA capacity is 4,194,304, and Coordinate capacity is 16,777,216 points."
-  remaining: "Exercise each file maximum and minimum host capacity without losing valid authored geometry."
+  evidence:
+    - "native:CADInterchange accepts the geometric property limits and extracts the last indexed tuple"
+  remaining: "The SDK validates typed arrays and extracts their last indexed tuple at all three limits. Verify decoding authored files at the same sizes."
+  sdk:
+    disposition: sdk
 
 - id: cadinterchange-prose-line-capacities
   source: H.5/table-H.3/18
@@ -10651,9 +10685,13 @@
 - id: cadinterchange-prose-geometry-capacities
   source: H.5/table-H.3/39
   surface: host
-  status: gap
+  status: partial
   summary: "The normal, point and texture coordinate rows require 5,592,405 values each."
-  remaining: "Verify exact limits in the file and host."
+  evidence:
+    - "native:CADInterchange accepts the geometric property limits and extracts the last indexed tuple"
+  remaining: "The SDK validates and extracts Normal and TextureCoordinate arrays at capacity. Verify maximum authored files and the end-to-end PointSet capacity."
+  sdk:
+    disposition: sdk
 
 - id: cadinterchange-prose-triangle-capacities
   source: H.5/table-H.3/52
@@ -10849,9 +10887,12 @@
 - id: immersive-prose-color
   source: E.5/table-E.3/13
   surface: host
-  status: gap
+  status: verified
   summary: "Color has the same file limit and browser capacity: 15,000 colours."
-  remaining: "Verify authored limits and the stated behavior or capacity in the configured browser."
+  evidence:
+    - "native:validate checks both Color field limits by tuple count"
+    - "native:RuntimeSession: mesh extraction reaches the last geometric property at profile capacity"
+    - "native:x3d_cpuraster_interchange_test"
 
 - id: immersive-prose-colorinterpolator
   source: E.5/table-E.3/14
@@ -10863,16 +10904,22 @@
 - id: immersive-prose-colorrgba
   source: E.5/table-E.3/15
   surface: host
-  status: gap
+  status: verified
   summary: "ColorRGBA file rule: 15,000 colours. Browser requirement: 15,000 colours. Alpha component optionally supported."
-  remaining: "Verify authored limits and the stated behavior or capacity in the configured browser."
+  evidence:
+    - "native:validate checks both Color field limits by tuple count"
+    - "native:RuntimeSession: mesh extraction reaches the last geometric property at profile capacity"
+    - "native:x3d_cpuraster_interchange_test"
 
 - id: immersive-prose-coordinate
   source: E.5/table-E.3/17
   surface: host
-  status: gap
+  status: verified
   summary: "Coordinate has the same file limit and browser capacity: 15,000 points."
-  remaining: "Verify authored limits and the stated behavior or capacity in the configured browser."
+  evidence:
+    - "native:validate checks profile-specific geometric property array limits"
+    - "native:RuntimeSession: mesh extraction reaches the last geometric property at profile capacity"
+    - "native:x3d_cpuraster_interchange_test"
 
 - id: immersive-prose-coordinateinterpolator
   source: E.5/table-E.3/18
@@ -11145,9 +11192,12 @@
 - id: immersive-prose-texturecoordinate
   source: E.5/table-E.3/75
   surface: host
-  status: gap
+  status: verified
   summary: "TextureCoordinate has the same file limit and browser capacity: 15,000 coordinates."
-  remaining: "Verify authored limits and the stated behavior or capacity in the configured browser."
+  evidence:
+    - "native:validate checks profile-specific geometric property array limits"
+    - "native:RuntimeSession: mesh extraction reaches the last geometric property at profile capacity"
+    - "native:x3d_cpuraster_interchange_test"
 
 - id: immersive-prose-timesensor
   source: E.5/table-E.3/78
@@ -11471,16 +11521,22 @@
 - id: medicalinterchange-prose-color
   source: M.5/table-M.3/19
   surface: host
-  status: gap
+  status: verified
   summary: "Color has the same file limit and browser capacity: 15,000 colours."
-  remaining: "Verify authored limits and the stated behavior or capacity in the configured browser."
+  evidence:
+    - "native:validate checks both Color field limits by tuple count"
+    - "native:RuntimeSession: mesh extraction reaches the last geometric property at profile capacity"
+    - "native:x3d_cpuraster_interchange_test"
 
 - id: medicalinterchange-prose-colorrgba
   source: M.5/table-M.3/21
   surface: host
-  status: gap
+  status: verified
   summary: "ColorRGBA has the same file limit and browser capacity: 15,000 colours."
-  remaining: "Verify authored limits and the stated behavior or capacity in the configured browser."
+  evidence:
+    - "native:validate checks both Color field limits by tuple count"
+    - "native:RuntimeSession: mesh extraction reaches the last geometric property at profile capacity"
+    - "native:x3d_cpuraster_interchange_test"
 
 - id: medicalinterchange-prose-compositetexture3d
   source: M.5/table-M.3/23
@@ -11492,16 +11548,21 @@
 - id: medicalinterchange-prose-coordinate
   source: M.5/table-M.3/25
   surface: host
-  status: gap
+  status: verified
   summary: "Coordinate has the same file limit and browser capacity: 65,535 points."
-  remaining: "Verify authored limits and the stated behavior or capacity in the configured browser."
+  evidence:
+    - "native:validate checks profile-specific geometric property array limits"
+    - "native:RuntimeSession: mesh extraction reaches the last geometric property at profile capacity"
+    - "native:x3d_cpuraster_interchange_test"
 
 - id: medicalinterchange-prose-coordinatedouble
   source: M.5/table-M.3/26
   surface: host
-  status: gap
+  status: verified
   summary: "CoordinateDouble has the same file limit and browser capacity: 65,535 points."
-  remaining: "Verify authored limits and the stated behavior or capacity in the configured browser."
+  evidence:
+    - "native:validate checks profile-specific geometric property array limits"
+    - "native:RuntimeSession: mesh extraction reaches the last geometric property at profile capacity"
 
 - id: medicalinterchange-prose-directionallight
   source: M.5/table-M.3/29
@@ -11715,23 +11776,30 @@
 - id: medicalinterchange-prose-texturecoordinate
   source: M.5/table-M.3/83
   surface: host
-  status: gap
+  status: verified
   summary: "TextureCoordinate has the same file limit and browser capacity: 65,535 coordinates."
-  remaining: "Verify authored limits and the stated behavior or capacity in the configured browser."
+  evidence:
+    - "native:validate checks profile-specific geometric property array limits"
+    - "native:RuntimeSession: mesh extraction reaches the last geometric property at profile capacity"
+    - "native:x3d_cpuraster_interchange_test"
 
 - id: medicalinterchange-prose-texturecoordinate3d
   source: M.5/table-M.3/84
   surface: host
-  status: gap
+  status: verified
   summary: "TextureCoordinate3D has the same file limit and browser capacity: 65,535 coordinates."
-  remaining: "Verify authored limits and the stated behavior or capacity in the configured browser."
+  evidence:
+    - "native:validate checks profile-specific geometric property array limits"
+    - "native:RuntimeSession: mesh extraction reaches the last geometric property at profile capacity"
 
 - id: medicalinterchange-prose-texturecoordinate4d
   source: M.5/table-M.3/85
   surface: host
-  status: gap
+  status: verified
   summary: "TextureCoordinate4D has the same file limit and browser capacity: 65,535 coordinates."
-  remaining: "Verify authored limits and the stated behavior or capacity in the configured browser."
+  evidence:
+    - "native:validate checks profile-specific geometric property array limits"
+    - "native:RuntimeSession: mesh extraction reaches the last geometric property at profile capacity"
 
 - id: medicalinterchange-prose-timesensor
   source: M.5/table-M.3/91
@@ -12556,9 +12624,12 @@
 - id: full-prose-color
   source: F.5/table-F.3/31
   surface: host
-  status: gap
+  status: verified
   summary: "Color has the same file limit and browser capacity: 15,000 colours."
-  remaining: "Verify authored limits and the stated behavior or capacity in the configured browser."
+  evidence:
+    - "native:validate checks both Color field limits by tuple count"
+    - "native:RuntimeSession: mesh extraction reaches the last geometric property at profile capacity"
+    - "native:x3d_cpuraster_interchange_test"
 
 - id: full-prose-colorinterpolator
   source: F.5/table-F.3/34
@@ -12570,9 +12641,12 @@
 - id: full-prose-colorrgba
   source: F.5/table-F.3/35
   surface: host
-  status: gap
+  status: verified
   summary: "ColorRGBA has the same file limit and browser capacity: 15,000 colours."
-  remaining: "Verify authored limits and the stated behavior or capacity in the configured browser."
+  evidence:
+    - "native:validate checks both Color field limits by tuple count"
+    - "native:RuntimeSession: mesh extraction reaches the last geometric property at profile capacity"
+    - "native:x3d_cpuraster_interchange_test"
 
 - id: full-prose-nurbs-capacities
   source: F.5/table-F.3/44
@@ -12584,16 +12658,21 @@
 - id: full-prose-coordinate
   source: F.5/table-F.3/45
   surface: host
-  status: gap
+  status: verified
   summary: "Coordinate has the same file limit and browser capacity: 15,000 points."
-  remaining: "Verify authored limits and the stated behavior or capacity in the configured browser."
+  evidence:
+    - "native:validate checks profile-specific geometric property array limits"
+    - "native:RuntimeSession: mesh extraction reaches the last geometric property at profile capacity"
+    - "native:x3d_cpuraster_interchange_test"
 
 - id: full-prose-coordinatedouble
   source: F.5/table-F.3/48
   surface: host
-  status: gap
+  status: verified
   summary: "CoordinateDouble has the same file limit and browser capacity: 15,000 points."
-  remaining: "Verify authored limits and the stated behavior or capacity in the configured browser."
+  evidence:
+    - "native:validate checks profile-specific geometric property array limits"
+    - "native:RuntimeSession: mesh extraction reaches the last geometric property at profile capacity"
 
 - id: full-prose-coordinateinterpolator
   source: F.5/table-F.3/49
@@ -12635,9 +12714,11 @@
 - id: full-prose-fogcoordinate
   source: F.5/table-F.3/67
   surface: host
-  status: gap
+  status: verified
   summary: "FogCoordinate has the same file limit and browser capacity: 15,000 coordinates."
-  remaining: "Verify authored limits and the stated behavior or capacity in the configured browser."
+  evidence:
+    - "native:validate checks profile-specific geometric property array limits"
+    - "native:RuntimeSession: mesh extraction reaches the last geometric property at profile capacity"
 
 - id: full-prose-fontstyle
   source: F.5/table-F.3/68
@@ -12649,9 +12730,11 @@
 - id: full-prose-geocoordinate
   source: F.5/table-F.3/71
   surface: host
-  status: gap
+  status: verified
   summary: "GeoCoordinate has the same file limit and browser capacity: 15,000 points."
-  remaining: "Verify authored limits and the stated behavior or capacity in the configured browser."
+  evidence:
+    - "native:validate checks profile-specific geometric property array limits"
+    - "native:RuntimeSession: mesh extraction reaches the last geometric property at profile capacity"
 
 - id: full-prose-geoelevationgrid
   source: F.5/table-F.3/72
@@ -12957,23 +13040,30 @@
 - id: full-prose-texturecoordinate
   source: F.5/table-F.3/204
   surface: host
-  status: gap
+  status: verified
   summary: "TextureCoordinate has the same file limit and browser capacity: 15,000 coordinates."
-  remaining: "Verify authored limits and the stated behavior or capacity in the configured browser."
+  evidence:
+    - "native:validate checks profile-specific geometric property array limits"
+    - "native:RuntimeSession: mesh extraction reaches the last geometric property at profile capacity"
+    - "native:x3d_cpuraster_interchange_test"
 
 - id: full-prose-texturecoordinate3d
   source: F.5/table-F.3/205
   surface: host
-  status: gap
+  status: verified
   summary: "TextureCoordinate3D has the same file limit and browser capacity: 15,000 coordinates."
-  remaining: "Verify authored limits and the stated behavior or capacity in the configured browser."
+  evidence:
+    - "native:validate checks profile-specific geometric property array limits"
+    - "native:RuntimeSession: mesh extraction reaches the last geometric property at profile capacity"
 
 - id: full-prose-texturecoordinate4d
   source: F.5/table-F.3/206
   surface: host
-  status: gap
+  status: verified
   summary: "TextureCoordinate4D has the same file limit and browser capacity: 15,000 coordinates."
-  remaining: "Verify authored limits and the stated behavior or capacity in the configured browser."
+  evidence:
+    - "native:validate checks profile-specific geometric property array limits"
+    - "native:RuntimeSession: mesh extraction reaches the last geometric property at profile capacity"
 
 - id: full-prose-transform
   source: F.5/table-F.3/215

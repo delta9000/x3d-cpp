@@ -3,15 +3,20 @@
 #include "X3DParse.hpp"
 #include "AssetDocumentResolvers.hpp"
 #include "FieldValueIO.hpp"
+#include "Validate.hpp"
 #include "XmlWriter.hpp"
 #include "../../physics/PhysicsSystem.hpp"
 #include "x3d/nodes/LoadSensor.hpp"
 #include "x3d/nodes/TextureTransform.hpp"
 #include "doctest/doctest.h"
 
+#include <algorithm>
 #include <map>
 #include <memory>
 #include <string>
+#include <string_view>
+#include <type_traits>
+#include <utility>
 #include "InlineExpand.hpp"
 
 using namespace x3d::runtime;
@@ -291,6 +296,173 @@ TEST_CASE("RuntimeSession: extraction consumes 15000 routed coordinates and auth
       CHECK(item.mesh->normals.back().z == doctest::Approx(0.8));
     }
   }
+}
+
+TEST_CASE("RuntimeSession: mesh extraction reaches the last geometric property at profile capacity") {
+  enum class Property { Position, Color, ColorRgba, Tex2D, Tex3D, Tex4D, Fog };
+  struct Case {
+    std::string_view profile, type, field, tuple, tail;
+    std::size_t count;
+    Property property;
+  };
+  for (const auto &c : {
+      Case{"Interchange", "Coordinate", "point", "0 0 0 ", "0 1 0", 65535, Property::Position},
+      Case{"Interactive", "Coordinate", "point", "0 0 0 ", "0 1 0", 65535, Property::Position},
+      Case{"MPEG4Interactive", "Coordinate", "point", "0 0 0 ", "0 1 0", 65535, Property::Position},
+      Case{"MedicalInterchange", "Coordinate", "point", "0 0 0 ", "0 1 0", 65535, Property::Position},
+      Case{"Immersive", "Coordinate", "point", "0 0 0 ", "0 1 0", 15000, Property::Position},
+      Case{"Full", "Coordinate", "point", "0 0 0 ", "0 1 0", 15000, Property::Position},
+      Case{"Full", "CoordinateDouble", "point", "0 0 0 ", "0 1 0", 15000, Property::Position},
+      Case{"MedicalInterchange", "CoordinateDouble", "point", "0 0 0 ", "0 1 0", 65535, Property::Position},
+      Case{"Full", "GeoCoordinate", "point", "0 0 0 ", "0 1 0", 15000, Property::Position},
+      Case{"Interchange", "TextureCoordinate", "point", "0 0 ", "0.5 0.25", 65535, Property::Tex2D},
+      Case{"MPEG4Interactive", "TextureCoordinate", "point", "0 0 ", "0.5 0.25", 65535, Property::Tex2D},
+      Case{"Interactive", "TextureCoordinate", "point", "0 0 ", "0.5 0.25", 15000, Property::Tex2D},
+      Case{"Immersive", "TextureCoordinate", "point", "0 0 ", "0.5 0.25", 15000, Property::Tex2D},
+      Case{"Full", "TextureCoordinate", "point", "0 0 ", "0.5 0.25", 15000, Property::Tex2D},
+      Case{"MedicalInterchange", "TextureCoordinate", "point", "0 0 ", "0.5 0.25", 65535, Property::Tex2D},
+      Case{"Full", "TextureCoordinate3D", "point", "0 0 0 ", "0.5 0.25 0.125", 15000, Property::Tex3D},
+      Case{"MedicalInterchange", "TextureCoordinate3D", "point", "0 0 0 ", "0.5 0.25 0.125", 65535, Property::Tex3D},
+      Case{"Full", "TextureCoordinate4D", "point", "0 0 0 1 ", "1 0.5 0.25 2", 15000, Property::Tex4D},
+      Case{"MedicalInterchange", "TextureCoordinate4D", "point", "0 0 0 1 ", "1 0.5 0.25 2", 65535, Property::Tex4D},
+      Case{"Full", "FogCoordinate", "depth", "0 ", "0.75", 15000, Property::Fog},
+      Case{"Full", "Color", "color", "1 0 0 ", "0 1 0", 15000, Property::Color},
+      Case{"Full", "ColorRGBA", "color", "1 0 0 1 ", "0 1 0 0.25", 15000, Property::ColorRgba},
+  }) {
+    CAPTURE(c.profile);
+    CAPTURE(c.type);
+    const bool isPosition = c.property == Property::Position;
+    const auto positionRow = [&] {
+      std::string points = "0 0 0 1 0 0 ";
+      for (std::size_t i = 2; i + 1 < c.count; ++i) points += "0 0 0 ";
+      return points + "0 1 0";
+    };
+    std::string childNodes;
+    if (!isPosition) childNodes = "<Coordinate point='" + positionRow() + "'/>";
+    childNodes += "<" + std::string(c.type);
+    if (c.type == "GeoCoordinate") childNodes += " geoSystem='&quot;GC&quot;'";
+    childNodes += " " + std::string(c.field) + "='";
+    if (isPosition) {
+      childNodes += positionRow();
+    } else {
+      for (std::size_t i = 1; i < c.count; ++i) childNodes += c.tuple;
+      childNodes += c.tail;
+    }
+    childNodes += "'/>";
+    const auto index = std::to_string(c.count - 1);
+    const auto xml = "<X3D version='4.0' profile='" + std::string(c.profile) +
+        "'><Scene><Shape><IndexedFaceSet coordIndex='0 1 " + index + " -1'>" + childNodes +
+        "</IndexedFaceSet></Shape></Scene></X3D>";
+    auto session = RuntimeSession::create(x3d::codec::parseDocument(xml));
+    const auto snapshot = session->fullSnapshot();
+    REQUIRE(snapshot.added.size() == 1);
+    const auto &item = session->extractor().item(snapshot.added.front());
+    REQUIRE(item.mesh);
+    const auto &mesh = *item.mesh;
+    const auto at = std::ranges::find(mesh.sourceCoordIndex, c.count - 1);
+    REQUIRE(at != mesh.sourceCoordIndex.end());
+    const auto i = static_cast<std::size_t>(at - mesh.sourceCoordIndex.begin());
+    CHECK(mesh.positions.at(i).y == doctest::Approx(1));
+    switch (c.property) {
+    case Property::Position: break;
+    case Property::Color:
+    case Property::ColorRgba:
+      CHECK(mesh.colors.at(i).g == doctest::Approx(1));
+      CHECK(mesh.colors.at(i).a == doctest::Approx(c.property == Property::ColorRgba ? 0.25 : 1));
+      CHECK(mesh.colorsHaveAlpha == (c.property == Property::ColorRgba));
+      break;
+    case Property::Tex2D:
+      CHECK(mesh.texcoords.at(i) == SFVec2f{0.5f, 0.25f});
+      break;
+    case Property::Tex3D:
+    case Property::Tex4D:
+      CHECK(mesh.texcoords3.at(i) == SFVec3f{0.5f, 0.25f, 0.125f});
+      break;
+    case Property::Fog:
+      CHECK(mesh.fogDepths.at(i) == doctest::Approx(0.75));
+      break;
+    }
+  }
+}
+
+TEST_CASE("CADInterchange accepts the geometric property limits and extracts the last indexed tuple") {
+  const auto store = [](auto &node, std::string_view field, auto values) {
+    const auto *info = findField(node, field);
+    REQUIRE(info);
+    REQUIRE(info->set);
+    info->set(node, std::move(values));
+  };
+  const auto exercise = [&]<class T>(std::string_view type, std::string_view field, std::size_t count,
+                                     T filler, T tail, const auto &checkMesh) {
+    CAPTURE(type);
+    const bool isCoordinate = type == "Coordinate";
+    const auto xml = "<X3D version='4.0' profile='CADInterchange'><Scene><Shape>"
+        "<IndexedTriangleSet index='0 1 " + std::to_string(count - 1) + "'>" +
+        (isCoordinate ? "" : "<Coordinate DEF='Positions'/>") + "<" + std::string(type) +
+        " DEF='Data'/></IndexedTriangleSet></Shape></Scene></X3D>";
+    auto doc = x3d::codec::parseDocument(xml);
+    const auto property = doc.scene.resolve("Data");
+    REQUIRE(property);
+    store(*property, field, std::vector<T>(count + 1, filler));
+    const auto tooMany = validate(doc);
+    REQUIRE(tooMany.diagnostics.size() == 1);
+    CHECK(tooMany.diagnostics.front().category == DiagnosticCategory::Range);
+    CHECK(tooMany.diagnostics.front().message.starts_with(std::string(type) + "." + std::string(field)));
+    if constexpr (std::is_same_v<T, SFVec3f>) {
+      if (isCoordinate) {
+        MFVec3f positions(count, filler);
+        positions[1] = {1, 0, 0};
+        positions.back() = tail;
+        store(*property, field, std::move(positions));
+      }
+    }
+    if (!isCoordinate) {
+      std::vector<T> values(count, filler);
+      values.back() = tail;
+      store(*property, field, std::move(values));
+      const auto coord = doc.scene.resolve("Positions");
+      REQUIRE(coord);
+      MFVec3f positions(count);
+      positions[1] = {1, 0, 0};
+      positions.back() = {0, 1, 0};
+      store(*coord, "point", std::move(positions));
+    }
+    CHECK(validate(doc).valid());
+
+    auto session = RuntimeSession::create(std::move(doc));
+    const auto snapshot = session->fullSnapshot();
+    REQUIRE(snapshot.added.size() == 1);
+    const auto &mesh = session->extractor().item(snapshot.added.front()).mesh;
+    REQUIRE(mesh);
+    REQUIRE(mesh->positions.size() == 3);
+    const auto at = std::ranges::find(mesh->sourceCoordIndex, count - 1);
+    REQUIRE(at != mesh->sourceCoordIndex.end());
+    const auto i = static_cast<std::size_t>(at - mesh->sourceCoordIndex.begin());
+    CHECK(mesh->positions.at(i) == SFVec3f{0, 1, 0});
+    checkMesh(*mesh, i, tail);
+  };
+  exercise("Coordinate", "point", 16'777'216, SFVec3f{}, SFVec3f{0, 1, 0},
+      [](const MeshData &mesh, std::size_t i, const SFVec3f &tail) {
+        CHECK(mesh.positions.at(i) == tail);
+      });
+  exercise("Color", "color", 5'592'405, SFColor{1, 0, 0}, SFColor{0, 1, 0},
+      [](const MeshData &mesh, std::size_t i, const SFColor &tail) {
+        CHECK(mesh.colors.at(i) == SFColorRGBA{tail.r, tail.g, tail.b, 1});
+      });
+  exercise("ColorRGBA", "color", 4'194'304, SFColorRGBA{1, 0, 0, 1}, SFColorRGBA{0, 1, 0, 0.25f},
+      [](const MeshData &mesh, std::size_t i, const SFColorRGBA &tail) {
+        CHECK(mesh.colorsHaveAlpha);
+        CHECK(mesh.colors.at(i) == tail);
+      });
+  exercise("Normal", "vector", 5'592'405, SFVec3f{0, 0, 1}, SFVec3f{0, 0.6f, 0.8f},
+      [](const MeshData &mesh, std::size_t i, const SFVec3f &tail) {
+        CHECK(mesh.normals.at(i).y == doctest::Approx(tail.y));
+        CHECK(mesh.normals.at(i).z == doctest::Approx(tail.z));
+      });
+  exercise("TextureCoordinate", "point", 5'592'405, SFVec2f{}, SFVec2f{0.5f, 0.25f},
+      [](const MeshData &mesh, std::size_t i, const SFVec2f &tail) {
+        CHECK(mesh.texcoords.at(i) == tail);
+      });
 }
 
 TEST_CASE("RuntimeSession: a ROUTE populates a spline before the next fraction") {

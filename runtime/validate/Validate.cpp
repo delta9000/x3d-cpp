@@ -25,6 +25,7 @@
 #include "x3d/nodes/Disk2D.hpp"
 #include "x3d/nodes/ElevationGrid.hpp"
 #include "x3d/nodes/FloatVertexAttribute.hpp"
+#include "x3d/nodes/FogCoordinate.hpp"
 #include "x3d/nodes/FontStyle.hpp"
 #include "x3d/nodes/GeoCoordinate.hpp"
 #include "x3d/nodes/GeoElevationGrid.hpp"
@@ -69,6 +70,7 @@
 #include "x3d/nodes/X3DBackgroundNode.hpp"
 #include "x3d/nodes/X3DChildNode.hpp"
 #include "x3d/nodes/X3DFontStyleNode.hpp"
+#include "x3d/nodes/X3DGeometricPropertyNode.hpp"
 #include "x3d/nodes/X3DGroupingNode.hpp"
 #include "x3d/nodes/X3DLayoutNode.hpp"
 #include "x3d/nodes/X3DMetadataObject.hpp"
@@ -348,20 +350,89 @@ void interpolatorProfileLimits(const X3DNode &node, Profile profile, Diagnostics
   }
 }
 
-bool hasNormalProfileLimit(Profile profile) {
-  return profile == Profile::Interchange || profile == Profile::Interactive ||
-         profile == Profile::Immersive || profile == Profile::Full ||
-         profile == Profile::MedicalInterchange;
+struct GeometryPropertyLimits {
+  std::size_t coordinate = 0;
+  std::size_t coordinateDouble = 0;
+  std::size_t geoCoordinate = 0;
+  std::size_t color = 0;
+  std::size_t colorRgba = 0;
+  std::size_t normal = 0;
+  std::size_t fog = 0;
+  std::size_t texture2D = 0;
+  std::size_t texture3D = 0;
+};
+
+// Node-specific file limits in Tables B.3, C.3, D.3, E.3, F.3, H.3 and M.3.
+// Zero leaves extensions that are absent from a profile's node table alone.
+GeometryPropertyLimits geometryPropertyLimits(Profile profile) {
+  constexpr std::size_t small = 15'000;
+  constexpr std::size_t wide = 65'535;
+  constexpr std::size_t cad = 5'592'405;
+  switch (profile) {
+  case Profile::Interchange:
+    return {.coordinate = wide, .color = small, .colorRgba = small, .normal = small, .texture2D = wide};
+  case Profile::Interactive:
+    return {.coordinate = wide, .color = small, .colorRgba = small, .normal = small, .texture2D = small};
+  case Profile::MPEG4Interactive:
+    return {.coordinate = wide, .color = small, .colorRgba = small, .texture2D = wide};
+  case Profile::Immersive:
+    return {.coordinate = small, .color = small, .colorRgba = small, .normal = small, .texture2D = small};
+  case Profile::Full:
+    return {.coordinate = small, .coordinateDouble = small, .geoCoordinate = small,
+            .color = small, .colorRgba = small, .normal = small, .fog = small,
+            .texture2D = small, .texture3D = small};
+  case Profile::CADInterchange:
+    return {.coordinate = 16'777'216, .color = cad, .colorRgba = 4'194'304,
+            .normal = cad, .texture2D = cad};
+  case Profile::MedicalInterchange:
+    return {.coordinate = wide, .coordinateDouble = wide, .color = small, .colorRgba = small,
+            .normal = small, .texture2D = wide, .texture3D = wide};
+  case Profile::Core:
+    return {};
+  }
+  return {};
 }
 
 void profileFieldLimits(const X3DNode &node, Profile profile, Diagnostics &out) {
-  if (const auto *normal = dynamic_cast<const nodes::Normal *>(&node)) {
-    if (hasNormalProfileLimit(profile) && normal->getVector().size() > 15000)
-      add(out, Category::Range, Severity::Error,
-          "Normal.vector allows at most 15,000 normals in " + toString(profile));
-  } else if (hasInterpolatorProfileLimits(profile)) {
-    interpolatorProfileLimits(node, profile, out);
+  if (!dynamic_cast<const nodes::X3DGeometricPropertyNode *>(&node)) {
+    if (hasInterpolatorProfileLimits(profile))
+      interpolatorProfileLimits(node, profile, out);
+    return;
   }
+
+  const auto limits = geometryPropertyLimits(profile);
+  const auto check = [&](std::string_view field, std::size_t count, std::size_t limit,
+                         std::string_view item) {
+    if (limit != 0 && count > limit) {
+      auto displayedLimit = std::to_string(limit);
+      for (std::size_t position = displayedLimit.size(); position > 3;) {
+        position -= 3;
+        displayedLimit.insert(position, 1, ',');
+      }
+      add(out, Category::Range, Severity::Error, node.nodeTypeName() + "." + std::string(field) +
+          " allows at most " + displayedLimit + " " + std::string(item) + " in " + toString(profile));
+    }
+  };
+  if (const auto *coordinate = dynamic_cast<const nodes::Coordinate *>(&node))
+    check("point", coordinate->getPoint().size(), limits.coordinate, "points");
+  else if (const auto *coordinate = dynamic_cast<const nodes::CoordinateDouble *>(&node))
+    check("point", coordinate->getPoint().size(), limits.coordinateDouble, "points");
+  else if (const auto *coordinate = dynamic_cast<const nodes::GeoCoordinate *>(&node))
+    check("point", coordinate->getPoint().size(), limits.geoCoordinate, "points");
+  else if (const auto *color = dynamic_cast<const nodes::Color *>(&node))
+    check("color", color->getColor().size(), limits.color, "colors");
+  else if (const auto *color = dynamic_cast<const nodes::ColorRGBA *>(&node))
+    check("color", color->getColor().size(), limits.colorRgba, "colors");
+  else if (const auto *normal = dynamic_cast<const nodes::Normal *>(&node))
+    check("vector", normal->getVector().size(), limits.normal, "normals");
+  else if (const auto *fog = dynamic_cast<const nodes::FogCoordinate *>(&node))
+    check("depth", fog->getDepth().size(), limits.fog, "coordinates");
+  else if (const auto *texture = dynamic_cast<const nodes::TextureCoordinate *>(&node))
+    check("point", texture->getPoint().size(), limits.texture2D, "coordinates");
+  else if (const auto *texture = dynamic_cast<const nodes::TextureCoordinate3D *>(&node))
+    check("point", texture->getPoint().size(), limits.texture3D, "coordinates");
+  else if (const auto *texture = dynamic_cast<const nodes::TextureCoordinate4D *>(&node))
+    check("point", texture->getPoint().size(), limits.texture3D, "coordinates");
 }
 
 struct ProtoUse {
@@ -622,7 +693,7 @@ void sceneStructure(const Scene &rootScene, bool checkProfile, Diagnostics &out)
     }
     const bool x3d40 = scene.sourceVersion == core::X3DVersion{4, 0};
     const bool profileLimits = checkProfile && x3d40 && scene.sourceProfile &&
-        (hasInterpolatorProfileLimits(*scene.sourceProfile) || hasNormalProfileLimit(*scene.sourceProfile));
+                               scene.sourceProfile != Profile::Core;
     if (&scene == &rootScene)
       unusedProtos(scene, profileLimits, out);
     else if (profileLimits)
