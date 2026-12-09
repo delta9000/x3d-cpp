@@ -14,6 +14,7 @@
 #include "LODSelection.hpp"
 #include "Mat4.hpp"
 #include "RecursionLimits.hpp"
+#include "RenderedTextureScope.hpp"
 #include "X3DExecutionContext.hpp"
 #include "X3DSystem.hpp"
 #include "x3d/nodes/GeoLOD.hpp"
@@ -40,7 +41,11 @@ public:
   void attach(X3DNode *node, X3DExecutionContext &ctx) override {
     (void)ctx;
     const std::string t = node ? node->nodeTypeName() : "";
-    if (t == "LOD" || t == "GeoLOD") lodLevel_.emplace(node, -1);
+    if (t == "LOD" || t == "GeoLOD") {
+      const auto *lod = dynamic_cast<const x3d::nodes::LOD *>(node);
+      if (lodLevel_.emplace(node, -1).second && lod && lod->getForceTransitions())
+        ++forcedLodCount_;
+    }
     else if (t == "ProximitySensor" || t == "GeoProximitySensor" ||
              t == "VisibilitySensor" || t == "TransformSensor") {
       sensorActive_.emplace(node, false);
@@ -55,7 +60,8 @@ public:
   }
 
   void detach(X3DNode *node, X3DExecutionContext &) override {
-    lodLevel_.erase(node);
+    const auto *lod = dynamic_cast<const x3d::nodes::LOD *>(node);
+    if (lodLevel_.erase(node) && lod && lod->getForceTransitions()) --forcedLodCount_;
     sensorActive_.erase(node);
     proxState_.erase(node);
     trSensorState_.erase(node);
@@ -107,7 +113,7 @@ public:
         continue;
       }
       const auto *lod = dynamic_cast<const x3d::nodes::LOD *>(node);
-      if (!lod) continue;
+      if (!lod || lod->getForceTransitions()) continue;
       // The node announces its primary placement. Read the current ancestor
       // fields during the cascade, before the cached world matrices propagate.
       const Mat4 world = ctx.layerIndex().hasScreenNodes() ? ctx.frameOf(node)
@@ -117,15 +123,7 @@ public:
         last = -1; // No child is activated.
         continue;
       }
-      if (lvl != last) {
-        last = lvl;
-        ctx.postEvent(node, "level_changed", std::any(static_cast<SFInt32>(lvl)));
-        // The rendered LOD level is computed (camera distance), not a settable
-        // field, so it never reaches classifyDirty — mark the subtree dirty so
-        // incremental delta() re-walks the LOD and swaps the active child.
-        ctx.markActiveChildChanged(node);
-        if (levelHook_) levelHook_(node, lvl);
-      }
+      announceLevel(node, lvl, last, ctx);
     }
     if (sensorActive_.empty()) { budgetExceeded_ = false; return; }
     // ADR-0034: a sensor reachable only through a
@@ -159,9 +157,112 @@ public:
     }
   }
 
+  void endTick(double, X3DExecutionContext &ctx) override {
+    if (forcedLodCount_ == 0) {
+      if (!ctx.forcedLodLevels().empty()) ctx.publishForcedLodLevels({});
+      return;
+    }
+    // One step per SDK tick. The event cascade can call update() several
+    // times at one timestamp, and consumers can read a frame repeatedly.
+    ForcedLodLevels next;
+    const auto &previous = ctx.forcedLodLevels();
+    std::unordered_set<const X3DNode *> announced;
+    std::unordered_map<const X3DNode *, std::pair<SFVec3f, SFVec3f>> viewers;
+    const auto viewOf = [&](const X3DNode *layer) -> const auto & {
+      auto [entry, inserted] = viewers.try_emplace(layer);
+      if (inserted) entry->second = {ctx.cameraWorldPosition(layer), ctx.cameraWorldUp(layer)};
+      return entry->second;
+    };
+    extract::PathKey path;
+    WalkBudget budget(kMaxGraphWalkVisits);
+    const X3DNode *layerSet = ctx.layerIndex().layerSet();
+    const auto visit = [&](auto &self, const X3DNode *node, Mat4 world,
+                           const X3DNode *layer, bool layoutAbove) -> void {
+      if (!node || !budget.spend() || path.size() >= kMaxNestingDepth ||
+          std::find(path.begin(), path.end(), node) != path.end())
+        return;
+      path.push_back(node);
+      const bool layoutHere = layoutAbove || layout::isLayoutFrame(node);
+      if (TransformSystem::isTransform(node))
+        world = world * TransformSystem::localMatrix(node, ctx.geoProjection());
+      if (layoutHere) {
+        world = ctx.layoutPathFrame(path, node);
+      } else if (dynamic_cast<const x3d::nodes::Billboard *>(node)) {
+        const auto &[eye, up] = viewOf(layer);
+        world = world * billboardLocalMatrix(world, eye, up,
+            geombounds::getField<SFVec3f>(*node, "axisOfRotation", {0, 1, 0}));
+      }
+      const auto descend = [&](const X3DNode *child) {
+        self(self, child, world, layer, layoutHere);
+      };
+
+      if (const auto *lod = dynamic_cast<const x3d::nodes::LOD *>(node)) {
+        int level = lodChildIndex(*lod, world, viewOf(layer).first);
+        if (level >= 0 && lod->getForceTransitions()) {
+          const auto last = previous.find(path);
+          if (last != previous.end()) {
+            const int prior = std::min(last->second, static_cast<int>(lod->getChildren().size()) - 1);
+            level = std::clamp(level, prior - 1, prior + 1);
+          }
+          if (next.try_emplace(path, level).second &&
+              (last == previous.end() || last->second != level))
+            ctx.markActiveChildChanged(const_cast<X3DNode *>(node));
+          auto *live = const_cast<X3DNode *>(node);
+          if (const auto state = lodLevel_.find(live);
+              state != lodLevel_.end() && announced.insert(node).second)
+            announceLevel(live, level, state->second, ctx);
+        }
+        if (level >= 0) descend(lod->getChildren()[static_cast<std::size_t>(level)].get());
+      } else if (const auto *sw = dynamic_cast<const x3d::nodes::Switch *>(node)) {
+        const int choice = sw->getWhichChoice();
+        if (choice >= 0 && static_cast<std::size_t>(choice) < sw->getChildren().size())
+          descend(sw->getChildren()[static_cast<std::size_t>(choice)].get());
+      } else if (node == layerSet) {
+        for (const auto &child : layering::read<MFNode>(*node, "layers", {}))
+          if (child && layering::listed(layerSet, child.get()))
+            self(self, child.get(), world, child.get(), layoutHere);
+      } else if (dynamic_cast<const x3d::nodes::GeoLOD *>(node)) {
+        auto children = childrenOf(*node);
+        if (children.empty()) children = geombounds::getField<MFNode>(*node, "rootNode", {});
+        for (const auto &child : children) descend(child.get());
+      } else {
+        const std::string type = node->nodeTypeName();
+        std::unordered_set<const X3DNode *> children;
+        forEachChildNode(*node, [&](const FieldInfo &field, const std::shared_ptr<X3DNode> &child) {
+          if (reportsOnly(field) || field.x3dName == "metadata" ||
+              rendered::isSceneField(*node, field) ||
+              (type == "Collision" && field.x3dName == "proxy") ||
+              (type == "TransformSensor" && field.x3dName == "targetObject") ||
+              (type.ends_with("PickSensor") && field.x3dName == "pickTarget") ||
+              (type == "LoadSensor" && field.x3dName == "children") ||
+              (type == "HAnimHumanoid" && field.x3dName != "skeleton" && field.x3dName != "skin"))
+            return;
+          if (children.insert(child.get()).second) descend(child.get());
+        });
+      }
+      path.pop_back();
+    };
+    for (const X3DNode *root : ctx.sceneRoots())
+      if (root == layerSet || layering::listed(layerSet, nullptr))
+        visit(visit, root, Mat4::identity(), nullptr, false);
+    for (auto &[node, level] : lodLevel_)
+      if (const auto *lod = dynamic_cast<const x3d::nodes::LOD *>(node);
+          lod && lod->getForceTransitions() && !announced.contains(node))
+        level = -1;
+    ctx.publishForcedLodLevels(std::move(next));
+  }
+
 private:
   std::function<void(X3DNode *, int)> levelHook_;
   std::function<void(X3DNode *, bool, double)> sensorHook_;
+
+  void announceLevel(X3DNode *node, int level, int &last, X3DExecutionContext &ctx) {
+    if (level == last) return;
+    last = level;
+    ctx.postEvent(node, "level_changed", std::any(static_cast<SFInt32>(level)));
+    ctx.markActiveChildChanged(node);
+    if (levelHook_) levelHook_(node, level);
+  }
 
   // Cache potential sensor descendants across ticks. Include unselected children:
   // Switch/LOD selection is applied only by the active per-path walk.
@@ -276,7 +377,8 @@ private:
     } else if (const auto *lod = dynamic_cast<const x3d::nodes::LOD *>(n)) {
       const X3DNode *layer = layering::layerOfPath(walkPath_);
       const Mat4 frame = layoutDepth_ > 0 ? ctx.layoutPathFrame(walkPath_, n) : world;
-      const int level = lodChildIndex(*lod, frame, ctx.cameraWorldPosition(layer));
+      const int level = activeLodChildIndex(*lod, frame, ctx.cameraWorldPosition(layer),
+                                            &ctx.forcedLodLevels(), walkPath_);
       if (level >= 0)
         collectActiveFrom(lod->getChildren()[static_cast<std::size_t>(level)].get(),
                           ctx, world, seen, budget);
@@ -661,6 +763,7 @@ private:
 
   ViewVolume viewVolume_{};
   std::unordered_map<X3DNode *, int> lodLevel_;      // last announced level
+  std::size_t forcedLodCount_ = 0;
   std::unordered_map<X3DNode *, bool> sensorActive_; // last isActive
   std::unordered_map<X3DNode *, ProxState> proxState_;
   std::unordered_map<X3DNode *, TransformSensorState> trSensorState_;

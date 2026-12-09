@@ -89,6 +89,7 @@ public:
         nurbsWeightMode_(mode) {}
 
   NurbsWeightMode nurbsWeightMode() const { return nurbsWeightMode_; }
+  void setForcedLodLevels(const ForcedLodLevels *levels) { forcedLodLevels_ = levels; }
 
   const geo::GeoProjection &geoProjection() const { return *geoProjection_; }
 
@@ -674,7 +675,10 @@ private:
             kids[static_cast<std::size_t>(selected)].get() != path[i + 1]) return false;
       } else if (const auto *lod = dynamic_cast<const x3d::nodes::LOD *>(n)) {
         const MFNode &kids = lod->getChildren();
-        const int selected = lodChildIndex(*lod, world, cameraPos);
+        const int selected = forcedLodLevels_ && lod->getForceTransitions()
+            ? activeLodChildIndex(*lod, world, cameraPos, forcedLodLevels_,
+                                  extract::PathKey(path.begin(), path.begin() + i + 1))
+            : lodChildIndex(*lod, world, cameraPos);
         if (selected < 0 || kids[static_cast<std::size_t>(selected)].get() != path[i + 1])
           return false;
       }
@@ -944,6 +948,7 @@ private:
 
   const std::shared_ptr<const geo::GeoProjection> geoProjection_;
   const NurbsWeightMode nurbsWeightMode_;
+  const ForcedLodLevels *forcedLodLevels_ = nullptr;
   std::vector<X3DNode *> roots_;
 
   // Lazily-maintained pick index (see pickClosest). Mutable so the const pick can

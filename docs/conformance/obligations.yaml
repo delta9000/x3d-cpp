@@ -16019,16 +16019,18 @@
 - id: navigation-prose-lod-level-selection
   source: 23.4.3/prose/9
   surface: host
-  status: partial
+  status: verified
   finding: LOD-FORCE-TRANSITIONS
   summary: "LOD selects by viewer distance in the local frame and emits level_changed. Too few children reuse the last valid level, excess levels are ignored when ranges are specified, and absent ranges allow host selection. forceTransitions can require transitions regardless of performance."
   evidence:
     - "model:LodLevels.level"
     - "model:LodLevels.scale"
     - "model:LodLevels.too-few"
+    - "model:LodLevels.forced"
     - "native:selection delta: LOD announces the level selected after simultaneous frame edits"
     - "native:selection delta: LOD with no ranges keeps the configured default detail"
-  remaining: "Resolve and verify forceTransitions when one viewer update crosses multiple authored boundaries. The SDK currently activates the destination level directly."
+    - "native:selection delta: forced LOD visits every intermediate level in both directions"
+    - "native:selection delta: shared forced LOD steps independently at each placement"
   sdk:
     disposition: sdk
 

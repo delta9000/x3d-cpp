@@ -459,6 +459,8 @@ public:
   void markActiveChildChanged(X3DNode *n) {
     if (n) dirty_.markDirty(n, DirtyActiveChild);
   }
+  const ForcedLodLevels &forcedLodLevels() const { return forcedLodLevels_; }
+  void publishForcedLodLevels(ForcedLodLevels levels) { forcedLodLevels_ = std::move(levels); }
   /// §9.3.2 autoRefresh: a url node's content is due for reload
   /// (UrlRefreshSystem). Marks it DirtyField without a field write, so the
   /// next delta() re-reads the materials that use it.
@@ -1045,6 +1047,7 @@ private:
   TransformSystem transforms_{geoProjection_};
   BoundsSystem bounds_;
   BindingSystem bindings_;
+  ForcedLodLevels forcedLodLevels_;
   PickSystem pick_{geoProjection_};
   PointerState pointer_;      // latest state, written by the host
   PointerState pointerTick_;  // the state this tick's systems see
