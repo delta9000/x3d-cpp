@@ -2,15 +2,13 @@
 """Minimal glTF (.gltf + .bin) -> X3D converter for the CPU rasterizer.
 
 Extracts POSITION + NORMAL + TEXCOORD_0 + triangle indices from every mesh
-primitive (mode 4), applies each node's world transform (parents included), and emits ONE
-IndexedFaceSet (Coordinate + Normal + TextureCoordinate, normalPerVertex). The
+primitive (mode 4), applies each node's world transform (parents included), and emits
+IndexedFaceSet chunks with local coordinates, normals, and UVs. The
 first glTF material's baseColor / metallic-roughness (ORM) / normal textures are
 auto-wired into a PhysicalMaterial as ImageTextures (image URIs flattened to
 basenames, matching how the textures are vendored next to this file).
 
-The in-repo OBJ/glTF->X3D converter (ADR-0017 Spec 2/3) is not built yet; this is
-a deliberately small consumer-side converter for vendoring CC0 demo models.
-Single-material assets only (lion_head etc.); multi-material is out of scope.
+This converter is used to regenerate single-material CC0 demo models.
 
 Usage:  ./gltf_to_x3d.py <in.gltf> <out.x3d>
 """
@@ -79,6 +77,30 @@ def material_textures(d):
         'normal': image_basename(d, idx(m.get('normalTexture'))),
     }
 
+def write_model(outp, coords, normals, uvs, index, appearance, profile):
+    # Annex E limits each IndexedFaceSet to fewer than 15,000 indices.
+    # Four entries per triangle include its separator. Each local vertex
+    # array is therefore also within its 15,000-value limit.
+    batch_entries = (14_999 // 4) * 4
+    with open(outp, 'w') as f:
+        f.write(f'<X3D profile="{profile}" version="4.0"><Scene>\n')
+        for start in range(0, len(index), batch_entries):
+            batch = index[start:start + batch_entries]
+            vertices = tuple(dict.fromkeys(i for i in batch if i >= 0))
+            local_index = {i: local for local, i in enumerate(vertices)}
+            ci = ' '.join(str(local_index[i]) if i >= 0 else '-1' for i in batch)
+            f.write('<Shape>\n')
+            f.write((appearance if start == 0 else '<Appearance USE="SharedAppearance"/>') + '\n')
+            f.write(f'<IndexedFaceSet solid="false" normalPerVertex="true" coordIndex="{ci}">\n')
+            for name, field, values in (('Coordinate', 'point', coords),
+                                        ('Normal', 'vector', normals),
+                                        ('TextureCoordinate', 'point', uvs)):
+                if len(values) == len(coords):
+                    rows = ' '.join(format(v, '.5g') for i in vertices for v in values[i])
+                    f.write(f'<{name} {field}="{rows}"/>\n')
+            f.write('</IndexedFaceSet></Shape>\n')
+        f.write('</Scene></X3D>\n')
+
 def main(inp, outp):
     d, buf = load(inp)
     coords, normals, uvs, index = [], [], [], []
@@ -100,10 +122,6 @@ def main(inp, outp):
             base_v += len(pos)
 
     tx = material_textures(d)
-    pt = ' '.join('%.5g %.5g %.5g' % tuple(c) for c in coords)
-    ci = ' '.join(map(str, index))
-    nv = ' '.join('%.5g %.5g %.5g' % tuple(v) for v in normals)
-    tc = ' '.join('%.5g %.5g' % uv for uv in uvs)
     imgs = ''
     for field, fname in (('baseTexture', tx.get('base')),
                          ('normalTexture', tx.get('normal')),
@@ -111,17 +129,11 @@ def main(inp, outp):
         if fname:
             imgs += f"\n  <ImageTexture containerField=\"{field}\" url='&quot;{fname}&quot;'/>"
     if imgs:
-        appearance = ('<Appearance><PhysicalMaterial baseColor="1 1 1" '
+        appearance = ('<Appearance DEF="SharedAppearance"><PhysicalMaterial baseColor="1 1 1" '
                       f'metallic="1" roughness="1">{imgs}\n</PhysicalMaterial></Appearance>')
     else:
-        appearance = '<Appearance><Material diffuseColor="0.8 0.8 0.8"/></Appearance>'
-    tcnode = f'<TextureCoordinate point="{tc}"/>' if tc else ''
-    with open(outp, 'w') as f:
-        f.write('<X3D profile="Interchange" version="4.0"><Scene>\n<Shape>\n')
-        f.write(appearance + '\n')
-        f.write(f'<IndexedFaceSet solid="false" normalPerVertex="true" coordIndex="{ci}">\n')
-        f.write(f'<Coordinate point="{pt}"/><Normal vector="{nv}"/>{tcnode}\n')
-        f.write('</IndexedFaceSet></Shape>\n</Scene></X3D>\n')
+        appearance = '<Appearance DEF="SharedAppearance"><Material diffuseColor="0.8 0.8 0.8"/></Appearance>'
+    write_model(outp, coords, normals, uvs, index, appearance, 'Immersive' if imgs else 'Interchange')
     print(f'wrote {outp}: {len(coords)} verts, {len(index)//4} tris, '
           f'textures={ {k:v for k,v in tx.items() if v} }')
 

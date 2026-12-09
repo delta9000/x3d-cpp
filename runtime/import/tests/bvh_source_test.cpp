@@ -2,6 +2,7 @@
 #include "x3d/nodes/HAnimHumanoid.hpp"
 #include "x3d/nodes/HAnimJoint.hpp"
 #include "x3d/nodes/HAnimMotion.hpp"
+#include "x3d/nodes/HAnimSegment.hpp"
 #include "x3d/nodes/HAnimSite.hpp"
 
 #include "doctest/doctest.h"
@@ -71,7 +72,10 @@ TEST_CASE("BVH: mixed Euler orders and scaled positions play after XML round tri
   CHECK(imported.report.emit.routes == 0);
 
   const auto xml = sdk::XmlWriter{}.writeDocument(imported.document);
-  auto session = sdk::RuntimeSession::create(sdk::parseDocument(xml, sdk::Encoding::XML));
+  auto parsed = sdk::parseDocument(xml, sdk::Encoding::XML);
+  const auto report = sdk::validate(parsed, {.hanim = false, .fileHeader = true});
+  CHECK(report.valid());
+  auto session = sdk::RuntimeSession::create(std::move(parsed));
   const auto &scene = session->document().scene;
   REQUIRE(scene.rootNodes.size() == 1);
   const auto *humanoid = dynamic_cast<HAnimHumanoid *>(scene.rootNodes.front().get());
@@ -79,6 +83,7 @@ TEST_CASE("BVH: mixed Euler orders and scaled positions play after XML round tri
   REQUIRE(humanoid->getJoints().size() == 2);
   REQUIRE(humanoid->getSkeleton().size() == 1);
   REQUIRE(humanoid->getSites().size() == 1);
+  REQUIRE(humanoid->getSegments().size() == 1);
   REQUIRE(humanoid->getMotions().size() == 1);
   const auto *root = dynamic_cast<HAnimJoint *>(humanoid->getJoints()[0].get());
   const auto *knee = dynamic_cast<HAnimJoint *>(humanoid->getJoints()[1].get());
@@ -95,7 +100,11 @@ TEST_CASE("BVH: mixed Euler orders and scaled positions play after XML round tri
   REQUIRE(root->getChildren().size() == 1);
   REQUIRE(knee->getChildren().size() == 1);
   CHECK(root->getChildren()[0].get() == knee);
-  CHECK(knee->getChildren()[0].get() == site);
+  const auto *segment = dynamic_cast<HAnimSegment *>(knee->getChildren()[0].get());
+  REQUIRE(segment);
+  CHECK(humanoid->getSegments()[0].get() == segment);
+  REQUIRE(segment->getChildren().size() == 1);
+  CHECK(segment->getChildren()[0].get() == site);
   CHECK(root->getName() == "Capture:Hips");
   CHECK(knee->getName() == "Knee");
   checkVec(root->getCenter(), {0.1f, 0.2f, -0.3f});
@@ -124,6 +133,8 @@ TEST_CASE("BVH: mixed Euler orders and scaled positions play after XML round tri
   // World rotation is (Rz Rx Ry) * (Rx Ry Rz). Apply each matrix from the
   // right to each basis vector, independently of the runtime's quaternions.
   const auto world = session->context().worldTransformAny(knee);
+  checkVec(session->context().worldTransformAny(site).transformPoint({}),
+           world.transformPoint(site->getTranslation()));
   for (SFVec3f axis : {SFVec3f{1, 0, 0}, SFVec3f{0, 1, 0}, SFVec3f{0, 0, 1}}) {
     auto expected = rotate(axis, 'Z', -35);
     expected = rotate(expected, 'Y', 55);
@@ -210,7 +221,9 @@ TEST_CASE("BVH: cumulative offsets retain precision through a zero-channel joint
   auto *foot = dynamic_cast<HAnimJoint *>(session->document().scene.resolve("Foot").get());
   REQUIRE(foot);
   checkVec(foot->getCenter(), {1, 0, 0});
-  auto *site = dynamic_cast<HAnimSite *>(foot->getChildren().at(0).get());
+  const auto *segment = dynamic_cast<HAnimSegment *>(foot->getChildren().at(0).get());
+  REQUIRE(segment);
+  auto *site = dynamic_cast<HAnimSite *>(segment->getChildren().at(0).get());
   REQUIRE(site);
   checkVec(site->getTranslation(), {2, 0, 0});
   session->tick(0);
