@@ -14267,3 +14267,505 @@
   status: gap
   summary: "The level 3 table adds full fields, Physical and Unlit models and an EnvironmentLight row. The pinned 4.0 chapter lacks a concrete definition for that last row."
   remaining: "Resolve EnvironmentLight against the versioned node definitions and verify the required configured host."
+
+- id: physics-prose-frame-sync
+  source: 37.2.2.1/prose/7
+  legacy: ["37.2.2.1@b31c1868dcd3"]
+  surface: host
+  status: partial
+  summary: "Physics time remains synchronized with variable presentation intervals, and the host can use fixed internal steps."
+  evidence: ["native:Physics session: fixedStep 1/240 takes four steps per 1/60 tick"]
+  remaining: "Verify convergence and the allowed lag under irregular frame times."
+
+- id: physics-prose-frame-order
+  source: 37.2.2.1/prose/2
+  surface: runtime
+  status: partial
+  summary: "Once per frame, physics evaluates after the normal event cascade and updates the graph before rendering. Sensor outputs report the preceding evaluation at the next frame start."
+  evidence: ["native:Physics session: a body falls and its routed Transform moves in the delta"]
+  remaining: "Compare the pre-render graph and sensor event timestamps on the same variable step."
+
+- id: physics-prose-nonvisual-graph
+  source: 37.2.2.2/prose/1
+  surface: runtime
+  status: partial
+  summary: "Physical models are separate from rendered hierarchy but can link to and modify visual transforms. Bodies can exist without joints and use their collection world frame."
+  evidence: ["native:Physics session: collision geometry is not rendered unless proxies are asked for"]
+  remaining: "Verify graph link ownership across nested and independent collections."
+
+- id: physics-prose-joint-frame
+  source: 37.2.5.1/prose/1
+  surface: runtime
+  status: partial
+  summary: "The initial body positions define relative joint frames and the authored anchor and axes are in world coordinates, subject to the concrete node definitions. Anchor outputs express the two body-specific anchor locations."
+  evidence: ["model:BallJoint.local"]
+  remaining: "Check multiple nonzero initial transforms and resolve the output frame reading."
+
+- id: physics-prose-joint-stops
+  source: 37.2.4.2/prose/3
+  surface: runtime
+  status: partial
+  summary: "The constraints limit physical motion with stops which can respond with bounce, correction and damping."
+  evidence: ["native:SingleAxisHingeJoint stopBounce rebounds off the stop"]
+  remaining: "Verify precise stop response and limits for each joint type."
+
+- id: physics-prose-contact-directions
+  source: 37.2.5.3/prose/2
+  surface: runtime
+  status: partial
+  summary: "A contact includes a unit normal from body 1 to body 2, primary relative motion and an orthogonal second direction for friction and related terms."
+  evidence: ["native:a box landing on a floor reports contacts"]
+  remaining: "Verify the direction convention from a reported contact and isolate both axes."
+
+- id: physics-prose-collidable-transform
+  source: 37.3.1/prose/2
+  surface: runtime
+  status: partial
+  summary: "Enabled collidables can participate in collisions and are placed by translation and rotation relative to the body. CollidableOffset positions one nested collider with undefined results for multiple paths."
+  evidence: ["native:Physics session: CollidableOffset places its collidable off the body origin"]
+  remaining: "Verify rotated nested collider hierarchies and double placements."
+
+- id: physics-prose-collidable-shape
+  source: 37.4.3/prose/6
+  legacy: ["37.4.3@bb76387c5786"]
+  surface: runtime
+  status: partial
+  summary: "A CollidableShape wraps the shape used as collision proxy. An explicit bounding box supplies a proxy when the geometry cannot be mapped, while other unsupported cases are implementation-dependent."
+  evidence: ["native:Physics session: a line collidable has no surface and drops its body"]
+  remaining: "Verify the explicit hint fallback on unsupported geometry and distinguish it from supported shape collisions."
+
+- id: physics-prose-joint-output
+  source: 37.3.3/prose/3
+  legacy: ["37.3.3@e7da2f2fc08e", "37.3.3@6a85afc29473"]
+  surface: runtime
+  status: partial
+  summary: "forceOutput selects exact field names, ALL selects every output and NONE or an empty list suppresses outputs. Other names with NONE are ignored. Output updates are intended for the next frame."
+  evidence: ["model:BallJoint.gate", "model:BallJoint.on-change"]
+  remaining: "Resolve arrays containing both ALL and NONE and verify exact phase across backends."
+
+- id: physics-prose-ball-joint
+  source: 37.4.1/prose/1
+  surface: runtime
+  status: partial
+  summary: "BallJoint permits free relative rotation about an anchor and provides both local anchor locations."
+  evidence: ["native:a BallJoint pins a body to a world anchor"]
+  remaining: "Exercise rotations about independent axes and the fixed and free body cases."
+
+- id: physics-prose-collision-collection
+  source: 37.4.4/prose/2
+  surface: runtime
+  status: partial
+  summary: "An enabled collection checks collidables and spaces and supplies common contact defaults. Disabling it prevents collision reporting for a sensor watching it."
+  evidence: ["native:Physics session: a disabled collider or CollisionSpace detects no collisions"]
+  remaining: "Exercise multiple collision collections, enable transitions and contact overrides."
+
+- id: physics-prose-bounce-threshold
+  source: 37.4.4/prose/4
+  legacy: ["37.4.4@35a917d4382e", "37.4.7@35a917d4382e"]
+  surface: runtime
+  status: partial
+  summary: "CollisionCollection and Contact use minBounceSpeed as the threshold, with below-threshold approach producing zero bounce."
+  evidence: ["native:Physics session: set_contacts BOUNCE reverses the approach speed"]
+  remaining: "Exercise the threshold and coincident collection and per-contact overrides."
+
+- id: physics-prose-contact-parameters
+  source: 37.4.4/table-37.2/2
+  surface: runtime
+  status: partial
+  summary: "The enabled parameters select bounce, user friction direction, two-axis friction, correction and force mixing, and speed and slip per axis. Collection defaults can be overridden per contact."
+  evidence: ["native:Physics session: set_contacts friction stops a sliding body"]
+  remaining: "Verify each parameter independently and verify surface speed and softness across frames."
+
+- id: physics-prose-collision-sensor
+  source: 37.4.5/prose/6
+  legacy: ["37.4.5@c02c8559ba90"]
+  surface: runtime
+  status: partial
+  summary: "CollisionSensor reports contacts or intersections from the previous presentation frame and is active when watched objects have generated contacts. Contact output is a level 2 feature."
+  evidence: ["model:CollisionActivity.contact-record", "model:CollisionActivity.separated"]
+  remaining: "Measure exactly which presentation frame reports activation, contacts and intersections."
+
+- id: physics-prose-collision-space
+  source: 37.4.6/prose/2
+  surface: runtime
+  status: verified
+  summary: "CollisionSpace groups collidables and nested spaces, enables participation and selects geometry or bounding approximation."
+  evidence: ["native:Physics session: CollisionSpace.useGeometry chooses bounds or geometry", "native:Physics session: a disabled collider or CollisionSpace detects no collisions"]
+
+- id: physics-prose-contact-record
+  source: 37.4.7/prose/1
+  surface: runtime
+  status: partial
+  summary: "Contact records identify both bodies and colliding geometry and describe position, normal, penetration depth and friction direction. Contact settings can override defaults."
+  evidence: ["native:a box landing on a floor reports contacts", "native:Physics session: a body with two collidables collides on both and names each"]
+  remaining: "Verify every recorded field and meaningful geometry identity for nested spaces."
+
+- id: physics-prose-double-hinge
+  source: 37.4.8/prose/1
+  surface: runtime
+  status: partial
+  summary: "DoubleAxisHingeJoint has two body-relative axes with a common anchor, first-axis angular stops and motor torque limits, suspension and stop correction, and per-axis angle, rate, anchor and axis outputs."
+  evidence: ["native:DoubleAxisHingeJoint motor spins the wheel at the desired rate", "native:DoubleAxisHingeJoint suspension sags under load"]
+  remaining: "Test both axes and the complete suspension, stop and output behavior with dynamic bodies."
+
+- id: physics-prose-motor-joint
+  source: 37.4.9/prose/2
+  surface: runtime
+  status: partial
+  summary: "MotorJoint can derive or receive per-axis angles and apply per-axis torques in the defined reference frames. Zero vectors disable an axis and the enabledAxes count selects active axes in manual mode. Stop behavior and angle and rate outputs are per axis."
+  evidence: ["native:MotorJoint torques spin body1 and report the motor angle"]
+  remaining: "Verify manual with autoCalc and axis enable changes, set events, stop response and outputs."
+
+- id: physics-prose-body-geometry
+  source: 37.4.10/prose/2
+  surface: runtime
+  status: partial
+  summary: "RigidBody geometry supplies collidables while massDensityModel supplies a nonvisual mass-distribution shape. The inertia tensor describes resistance to angular acceleration."
+  evidence: ["native:Physics session: massDensityModel sets the inertia a torque turns", "native:inertia is honoured under constant torque"]
+  remaining: "Verify full inertia interpretation and precedence with authored mass density."
+
+- id: physics-prose-finite-rotation
+  source: 37.4.10/prose/4
+  legacy: ["37.4.10@964a9b588e5e"]
+  surface: runtime
+  status: partial
+  summary: "finiteRotationAxis must be nondegenerate and useFiniteRotation selects the finite rotation calculation. The printed default has conflicting values."
+  evidence: ["native:Physics session: a fast spin keeps its speed"]
+  remaining: "Resolve the published default ambiguity and verify the authored enabled mode separately."
+
+- id: physics-prose-body-mass
+  source: 37.4.10/prose/9
+  legacy: ["37.4.10@f5eba0198316"]
+  surface: runtime
+  status: partial
+  summary: "A body has nonzero mass with a default of one mass base unit."
+  evidence: ["model:RigidBodyMotion.forces"]
+  remaining: "Verify the zero boundary, default and mass UNIT conversion."
+
+- id: physics-prose-gravity-scope
+  source: 37.4.10/prose/6
+  legacy: ["37.4.10@8af151e481e0"]
+  surface: runtime
+  status: partial
+  summary: "useGlobalGravity affects only that body and does not change contained sub-bodies. The collection defines direction and strength."
+  evidence: ["model:RigidBodyMotion.gravity"]
+  remaining: "Check bodies with differing settings in a nested model."
+
+- id: physics-prose-body-motion
+  source: 37.4.10/prose/10
+  surface: runtime
+  status: partial
+  summary: "Forces and torques persist every frame, with optional damping. Position and orientation initialize and report motion and can be reset. Fixed and disabled bodies have the stated simulation behavior."
+  evidence: ["model:RigidBodyMotion.forces", "model:RigidBodyMotion.torques", "model:RigidBodyMotion.teleport", "model:RigidBodyMotion.fixed"]
+  remaining: "Check combined forces, velocities and unit changes and retain the velocity and damping readings."
+
+- id: physics-prose-body-sleep
+  source: 37.4.10/prose/15
+  surface: runtime
+  status: partial
+  summary: "Body and collection auto-disable settings let nearly stationary bodies sleep until external action."
+  evidence: ["native:Physics session: a body's own disable speeds and time put it to sleep", "native:autoDisable lets a resting body sleep end to end"]
+  remaining: "Verify waking and relative priority of both configuration sources."
+
+- id: physics-prose-collection-registration
+  source: 37.4.11/prose/3
+  surface: runtime
+  status: partial
+  summary: "The collection registers bodies and joints, evaluates only registered joints and can pause via enabled. Cross-collection or duplicate joint registration has implementation-dependent results."
+  evidence: ["model:RigidBodyMotion.collection-disabled"]
+  remaining: "Observe unregistered joints and coordinated multi-collection updates."
+
+- id: physics-prose-collection-contact-input
+  source: 37.4.11/prose/8
+  legacy: ["37.4.11@3230bada4452"]
+  surface: runtime
+  status: partial
+  summary: "set_contacts applies current Contact values for the frame even if node objects have been reused. A collider can integrate collision results directly."
+  evidence: ["native:Physics session: set_contacts holds a body that collides with nothing"]
+  remaining: "Mutate a reused Contact between updates and confirm constraints use the new fields."
+
+- id: physics-prose-collection-solver
+  source: 37.4.11/prose/9
+  surface: runtime
+  status: gap
+  summary: "The collection provides solver quality and iteration hints, contact thickness, correction and speed limits, and constant force mixing."
+  remaining: "Verify each solver parameter independently including zero and unlimited corrections."
+
+- id: physics-prose-single-hinge
+  source: 37.4.12/prose/1
+  surface: runtime
+  status: partial
+  summary: "SingleAxisHingeJoint confines rotation to a world-defined axis and anchor, with stops within a half-turn and angle, angular rate and anchor outputs."
+  evidence: ["native:asymmetric hinge limits keep the \u00a737 sign"]
+  remaining: "Verify range enforcement and outputs under asymmetric limit and stop correction settings."
+
+- id: physics-prose-slider-axis
+  source: 37.4.13/prose/2
+  legacy: ["37.4.13@076df24fecaf"]
+  surface: document
+  status: verified
+  summary: "An authored SliderJoint requires a nonzero axis."
+  evidence: ["native:validate rejects a zero SliderJoint axis"]
+
+- id: physics-prose-slider-motion
+  source: 37.4.13/prose/3
+  surface: runtime
+  status: partial
+  summary: "SliderJoint constrains motion to one axis, applies equal and opposite slider forces, and reports separation and speed. Inverted stops disable limits; bounce and correction apply to effective stops."
+  evidence: ["model:SliderJoint.slider-force", "model:SliderJoint.stops", "model:SliderJoint.separation"]
+  remaining: "Verify separation outputs, inverted stops and correction across backends."
+
+- id: physics-prose-universal-joint
+  source: 37.4.14/prose/2
+  legacy: ["37.4.14@6aeaad343126"]
+  surface: runtime
+  status: partial
+  summary: "UniversalJoint constrains relative rotation to two perpendicular axes around an anchor. Nonperpendicular axes give undefined interactions. Axis stop and correction settings and body-local anchor and axis outputs are distinct."
+  evidence: ["native:UniversalJoint passes swing about both axes but blocks the twist"]
+  remaining: "Validate authored orthogonality and verify all stop and output fields."
+
+- id: physics-prose-level-one
+  source: 37.5/table-37.3/5
+  surface: host
+  status: gap
+  summary: "Level 1 covers collidable offsets and shapes, collision collections and spaces, and sensor fields except contacts. Table 37.3 specifies Core, Grouping, Shape and Geometry3D level 1."
+  remaining: "Verify the standalone collision capability and level-specific sensor output."
+
+- id: physics-prose-level-two
+  source: 37.5/table-37.3/12
+  surface: host
+  status: gap
+  summary: "Level 2 adds full sensor contacts, Contact, RigidBody and RigidBodyCollection and the six concrete joints."
+  remaining: "Verify full support in a named backend and level-specific configuration."
+
+- id: volume-prose-volume-layout
+  source: 41.2.2.1/prose/1
+  surface: host
+  status: partial
+  summary: "Volume data is centered at the local origin, with XY slices ordered along +Z and the authored volume hierarchy affecting placement, including shears. The texturing coordinate depth convention differs."
+  evidence: ["native:Volume: a VolumeData placement is its dimensions' box with a VolumeDesc"]
+  remaining: "Verify depth direction with asymmetric textures and sheared instances."
+
+- id: volume-prose-channel-mapping
+  source: 41.2.2.2.2/table-41.2/2
+  legacy: ["41.2.2.2.2@1ad7dbe3b590", "41.2.2.2.2@8f391c57afba"]
+  surface: host
+  status: partial
+  summary: "A 3D texture carrying vectors uses red for X, green for Y and blue for Z. Alpha is ignored and insufficient channel counts fall back to the node default."
+  evidence: ["native:Volume: a luminance texture falls back to the implicit normal"]
+  remaining: "Verify individual channel mappings and ignored alpha explicitly."
+
+- id: volume-prose-implicit-normals
+  source: 41.2.2.2.2/prose/6
+  legacy: ["41.4.2@0c3f9ae8ad50", "41.4.3@0c3f9ae8ad50", "41.4.5@0c3f9ae8ad50", "41.4.10@0c3f9ae8ad50", "41.4.11@e7163c37df08", "41.4.12@0c3f9ae8ad50"]
+  surface: host
+  status: partial
+  summary: "Implicit normals are normalized scalar gradients. For BoundaryEnhancement, Cartoon, EdgeEnhancement, Shaded, SilhouetteEnhancement and ToneMapped, missing normals are generated, and differing texture sizes may be interpolated or averaged."
+  evidence: ["native:Volume: a luminance texture falls back to the implicit normal"]
+  remaining: "Test the gradient and texture size rules independently on each affected style."
+
+- id: volume-prose-voxel-capacity
+  source: 41.2.4.1/prose/1
+  legacy: ["41.2.4.1@518048af254c"]
+  surface: host
+  status: gap
+  summary: "The browser supports at least 256 by 256 by 256 voxels and accepts volume source sizes that are not powers of two. Padding, data reduction and hardware acceleration are implementation choices."
+  remaining: "Exercise the minimum capacity, non-power-of-two URL assets and each supported source format."
+
+- id: volume-prose-volume-structure
+  source: 41.2.3.3/prose/1
+  surface: host
+  status: partial
+  summary: "Volume data and rendering style are separate. Volumes are leaf renderables, can be shared by DEF and USE, and styles consume voxel channels with local viewer and lighting coordinates."
+  evidence: ["native:Volume: a VolumeData placement is its dimensions' box with a VolumeDesc"]
+  remaining: "Verify shared renderable instances and style selection with multiple placements and lights."
+
+- id: volume-prose-base-interactions
+  source: 41.2.4.3/prose/1
+  legacy: ["41.2.4.3@67f7eccece1a"]
+  surface: host
+  status: partial
+  summary: "Volume bounds supply minimum geometry for sensor intersections, navigation and collisions. Implementations may additionally intersect visible voxels."
+  evidence: ["native:Volume: a volume is pickable against its box"]
+  remaining: "Verify each interaction across volume node kinds and authored transforms."
+
+- id: volume-prose-dimensional-degeneracy
+  source: 41.3.2/prose/3
+  legacy: ["41.3.2@2ecc72a38cd5", "41.3.2@81790774f680", "41.3.2@d3ef41576e61"]
+  surface: host
+  status: gap
+  summary: "The dimensions field uses local length units. With one, two or three zero dimensions, the renderable becomes a plane, line or point respectively."
+  remaining: "Verify coverage and rasterization of all three degenerate shapes."
+
+- id: volume-prose-disabled-style
+  source: 41.3.3/prose/2
+  legacy: ["41.3.3@409f32da8f3f", "41.3.3@47d17fb81568"]
+  surface: host
+  status: partial
+  summary: "A disabled style does not render the volume data to which it applies."
+  evidence: ["native:Volume: a disabled VolumeData style contributes no volume colour"]
+  remaining: "Exercise the disabled behavior inside a composed style and across multiple segments."
+
+- id: volume-prose-blend
+  source: 41.4.1/table-41.3/2
+  surface: host
+  status: partial
+  summary: "BlendedVolumeStyle applies its second style to a secondary voxel volume, then adds weighted color and opacity with clamping. Both weights can be constant, either volume alpha, complements or a transfer table lookup."
+  evidence: ["native:Volume: BlendedVolumeStyle mixes a second volume by its weights"]
+  remaining: "Test every weight function and the missing second volume and transfer table rules."
+
+- id: volume-prose-boundary
+  source: 41.4.2/prose/1
+  surface: host
+  status: partial
+  summary: "BoundaryEnhancement scales opacity by retained opacity plus a gradient-dependent boundary factor raised to the opacity factor."
+  evidence: ["native:Volume: BoundaryEnhancement scales opacity by the local gradient"]
+  remaining: "Verify gradient normalization, exponents and input opacity across gradients and constant regions."
+
+- id: volume-prose-cartoon
+  source: 41.4.3/prose/4
+  legacy: ["41.4.3@529cfc7715a4", "41.4.3@554c7efabdd6"]
+  surface: host
+  status: partial
+  summary: "CartoonVolumeStyle rejects backfacing samples and selects discrete color bands from the view-normal angle. The band endpoints use the authored colors and the single-band case uses the orthogonal color."
+  evidence: ["native:Volume: EdgeEnhancement, SilhouetteEnhancement and Cartoon use n.V"]
+  remaining: "Exercise exact angular boundaries, endpoints, backfaces and color space interpolation."
+
+- id: volume-prose-composition
+  source: 41.4.4/prose/3
+  legacy: ["41.4.4@a28f87c21220"]
+  surface: host
+  status: gap
+  summary: "ComposedVolumeStyle applies contributing styles in the declared order, passing each output to the following style."
+  remaining: "Verify an order-dependent pair, a disabled member and nested composition."
+
+- id: volume-prose-edge
+  source: 41.4.5/prose/6
+  surface: host
+  status: partial
+  summary: "EdgeEnhancement retains color if the absolute view-normal dot product reaches the cosine threshold. Otherwise it blends edge color according to that dot product and retains opacity."
+  evidence: ["native:Volume: EdgeEnhancement, SilhouetteEnhancement and Cartoon use n.V"]
+  remaining: "Verify the cutoff boundary and exact color and opacity in both reference backends."
+
+- id: volume-prose-iso-values
+  source: 41.4.6/prose/4
+  legacy: ["41.4.6@eecf84b97d01"]
+  surface: host
+  status: partial
+  summary: "IsoSurfaceVolumeData finds eligible scalar crossings using the gradient tolerance. A single value can generate additional contours at its nonzero positive or negative step, while multiple authored values disable that step."
+  evidence: ["native:Volume: iso values and style selection follow \u00a741.4.7"]
+  remaining: "Verify the contour generation and tolerances, including negative steps and crossings near the endpoints."
+
+- id: volume-prose-iso-styles
+  source: 41.4.6/prose/8
+  legacy: ["41.4.6@5c568899cc81", "41.4.6@29bffaad7a7d"]
+  surface: host
+  status: partial
+  summary: "Isosurfaces start with opacity one. With automatic contours the explicit isovalue takes style zero and the others proceed in increasing isovalue. A short style array repeats its final style."
+  evidence: ["native:Volume: IsoSurfaceVolumeData draws its iso surfaces opaque", "native:Volume: iso values and style selection follow \u00a741.4.7"]
+  remaining: "Render coincident or repeated surface values with distinct styles and verify opacity and fallback."
+
+- id: volume-prose-opacity-default
+  source: 41.4.7/prose/2
+  legacy: ["41.4.7@0924afc1f2d4"]
+  surface: host
+  status: partial
+  summary: "The default OpacityMap transfer is a 256 by 1 alpha ramp from transparent to opaque."
+  evidence: ["native:Volume: a NULL renderStyle is the default OpacityMap"]
+  remaining: "Probe the exact ramp values and alpha-only output representation."
+
+- id: volume-prose-transfer-tables
+  source: 41.4.7/table-41.5/2
+  surface: host
+  status: partial
+  summary: "Lookup uses voxel channels in S, T, R and Q order, with excess input channels ignored and missing inputs zero. Output luminance replicates to RGB and absent alpha is one."
+  evidence: ["native:Volume: OpacityMap looks the voxel up in its transfer function"]
+  remaining: "Verify all lookup and output channel combinations, especially independent three-axis transfer coordinates."
+
+- id: volume-prose-projection
+  source: 41.4.8/prose/2
+  surface: host
+  status: partial
+  summary: "Projection chooses maximum, minimum or average voxel intensity along rays. A nonzero threshold selects the first qualifying local extremum for MAX or MIN, while AVERAGE ignores the threshold. Intensity averages color components and alpha is carried through."
+  evidence: ["native:Volume: ProjectionVolumeStyle MAX, MIN, AVERAGE and LMIP", "native:Volume: LMIP stops at the first local maximum above the threshold"]
+  remaining: "Verify exact thresholds, MIN with a local extremum, RGB averaging and alpha."
+
+- id: volume-prose-segment-data
+  source: 41.4.9/prose/3
+  legacy: ["41.4.9@3ba05124d34c", "41.4.9@708236c88374", "41.4.9@01257bcc89cf", "41.4.9@5e8ab6f07305"]
+  surface: host
+  status: partial
+  summary: "Segment identifiers use only the first texture channel and are ignored when dimensions differ from the primary voxels. Each identifier selects a style and enabled state, defaulting to opacity mapping without a style and true beyond the enabled array."
+  evidence: ["native:Volume: SegmentedVolumeData styles and enables segments by id"]
+  remaining: "Verify mismatched dimensions, multichannel identifiers and all array fallbacks."
+
+- id: volume-prose-shaded-model
+  source: 41.4.10/prose/2
+  surface: host
+  status: partial
+  summary: "ShadedVolumeStyle uses the supplied material or voxel colors with the stated ambient, diffuse, specular, attenuation and fog equations. Without lighting it uses the diffuse color and preserves the material-opacity factor."
+  evidence: ["native:Volume: Shaded applies the \u00a741.4.10 lighting equation"]
+  remaining: "Verify all material terms, light scope and fog, including a scene with no material."
+
+- id: volume-prose-shaded-shadows
+  source: 41.4.10/prose/19
+  legacy: ["41.4.10@73c1b1e3de07", "41.4.10@56a11b623ec1"]
+  surface: host
+  status: partial
+  summary: "Shadows require both lighting and shadows to be enabled. The phase function selects no scattering or Henyey-Greenstein, with Henyey-Greenstein as fallback for unsupported names."
+  evidence: ["native:Volume: Shaded shadows darken voxels behind opaque ones"]
+  remaining: "Verify phase-function dispatch and light-disabled shadows at the required support levels."
+
+- id: volume-prose-silhouette
+  source: 41.4.11/prose/2
+  legacy: ["41.4.11@9fe78dcdf7ad", "41.4.11@ec33b474ed98"]
+  surface: host
+  status: partial
+  summary: "SilhouetteEnhancement scales the input opacity by retained opacity plus a boundary term controlled by the absolute view-normal dot product and sharpness exponent."
+  evidence: ["native:Volume: EdgeEnhancement, SilhouetteEnhancement and Cartoon use n.V"]
+  remaining: "Exercise the threshold interpretation and strong and weak silhouette cases."
+
+- id: volume-prose-tone
+  source: 41.4.12/prose/2
+  surface: host
+  status: partial
+  summary: "ToneMappedVolumeStyle sums warm and cool blends using the light-normal angle and keeps the voxel opacity while replacing its color."
+  evidence: ["native:Volume: ToneMapped blends warm and cool by the light angle"]
+  remaining: "Verify multiple lights and keep opacity with an authored normal field."
+
+- id: volume-prose-volume-data
+  source: 41.4.13/prose/2
+  legacy: ["41.4.13@708236c88374", "41.4.13@ed78fe6ed77b"]
+  surface: host
+  status: partial
+  summary: "VolumeData accepts voxel data from any X3DTexture3DNode, evaluates the selected style for voxel channel interpretation, and uses default OpacityMap when the style is omitted."
+  evidence: ["native:Volume: a NULL renderStyle is the default OpacityMap"]
+  remaining: "Exercise all supported voxel node variants and explicit style replacement."
+
+- id: volume-prose-level-one
+  source: 41.5/table-41.7/6
+  surface: host
+  status: gap
+  summary: "Level 1 requires VolumeData and OpacityMapVolumeStyle, with the minimum transfer function limited to 2D. The listed prerequisites are Core, Grouping, Shape and Rendering 1."
+  remaining: "Verify host capability and complete level 1 field behavior."
+
+- id: volume-prose-level-two
+  source: 41.5/table-41.7/10
+  surface: host
+  status: gap
+  summary: "Level 2 requires 3D transfers and BoundaryEnhancement, Composed, EdgeEnhancement, isosurfaces, Projection, segmented volumes, SilhouetteEnhancement and ToneMapped."
+  remaining: "Verify the new requirements together in a level 2 host."
+
+- id: volume-prose-level-three
+  source: 41.5/table-41.7/21
+  surface: host
+  status: gap
+  summary: "Level 3 includes Blended, Cartoon and Shaded and repeats the Composed row. It requires shadow support with at least Phong shading and otherwise full fields."
+  remaining: "Verify level-specific shadow and phase allowances."
+
+- id: volume-prose-level-four
+  source: 41.5/table-41.7/27
+  surface: host
+  status: gap
+  summary: "The support table defines a fourth level despite the introductory count of three. It requires full Shaded fields and shadows, and at least Phong and Henyey-Greenstein."
+  remaining: "Verify all level 4 rendering parameters in the claimed host."

@@ -26,6 +26,7 @@
 #include "x3d/nodes/LoadSensor.hpp"
 #include "x3d/nodes/PixelTexture.hpp"
 #include "x3d/nodes/PixelTexture3D.hpp"
+#include "x3d/nodes/SliderJoint.hpp"
 #include "x3d/nodes/StaticGroup.hpp"
 #include "x3d/nodes/TexCoordDamper2D.hpp"
 #include "x3d/nodes/WindPhysicsModel.hpp"
@@ -430,6 +431,9 @@ void sceneStructure(const Scene &rootScene, Diagnostics &out) {
         if (const auto *wind = dynamic_cast<const nodes::WindPhysicsModel *>(node);
             wind && wind->getDirection() == core::SFVec3f{0, 0, 0})
           add(out, Category::Value, Severity::Error, "WindPhysicsModel.direction must be nonzero");
+        if (const auto *joint = dynamic_cast<const nodes::SliderJoint *>(node);
+            joint && joint->getAxis() == core::SFVec3f{0, 0, 0})
+          add(out, Category::Value, Severity::Error, "SliderJoint.axis must be nonzero");
         if (const auto *joint = dynamic_cast<const nodes::HAnimJoint *>(node)) {
           const auto checkTriplet = [&](std::string_view field, const auto &values) {
             if (!values.empty() && values.size() != 3)

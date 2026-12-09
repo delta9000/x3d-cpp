@@ -149,3 +149,9 @@ F:
 '17':
   sha256: e7975eb8a722fc61df809b86b81b6259989d15006d1efd13b3224375151c6b12
   summary: Reviewed lighting scopes, shared fragment operations and both calculation tables, all lighting and shading models, shadows, the three light nodes and the published support levels.
+'37':
+  sha256: 55d7b73e58a9185b8e2ee91543f9f16580661b5ee462a58302b03d8876929417
+  summary: Reviewed frame phasing, collider geometry and contact records, body properties, collection and solver rules, all six joint types, and both support levels.
+'41':
+  sha256: 1b2f1c6106817d0cb36d0d7ec5d0d72ddb0faad81fc94a070e9658e91e19ec29
+  summary: Reviewed volume geometry and data interpretation, capacity and interaction minima, style inputs and equations, transfer and blend tables, and all four listed levels.
