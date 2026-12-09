@@ -139,7 +139,7 @@ public:
       if (!v) return; // `FALSE` has no effect (§30.4.3)
       n->setToggle(!n->getToggle());
       // An empty value asks the cascade to deliver the field as it stands then.
-      if (scheduled_.insert(n).second) ctx.postEvent(n, "toggle", std::any{});
+      if (scheduled_.insert(n).second) ctx.postPhysicalEvent(n, "toggle", std::any{});
     }));
     // Any delivery to toggle (ours or an explicit set) publishes the current
     // state, so a later `TRUE` needs a fresh publication. Owner-tagged like

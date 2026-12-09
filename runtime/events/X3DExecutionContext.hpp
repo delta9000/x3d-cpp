@@ -316,6 +316,9 @@ public:
   /// when the cascade delivers the occurrence.
   FieldWriteResult postEvent(X3DNode *node, const std::string &field, std::any value);
 
+  /// Queue a seed on an already-resolved body field, as runtime systems do.
+  FieldWriteResult postPhysicalEvent(X3DNode *node, const std::string &field, std::any value);
+
   /// The declared type of `field` on `node` (aliases resolved, author fields
   /// included), or nothing when the node has no such field.
   std::optional<X3DFieldType> fieldType(const X3DNode *node, const std::string &field) const;
@@ -324,24 +327,25 @@ public:
   /// field's declared type (an SFDouble for an SFTime field) is TypeMismatch.
   FieldWriteResult postEvent(X3DNode *node, const std::string &field, const FieldValue &value);
 
-  /// A PROTO instance interface field that is IS-connected to body fields.
+  /// A PROTO instance interface field and its resolved storage or body targets.
   struct ProtoInterfaceField {
     std::string name;                 ///< declared interface field name
     X3DFieldType type;                ///< declared interface type
     AccessType access;                ///< declared interface access
-    std::vector<FieldAddress> targets; ///< IS-connected body fields, in order
+    std::vector<FieldAddress> targets; ///< Resolved field addresses, in order
   };
   /// When `node` is the primary node of an expanded PROTO instance (in the
   /// built scene or one of its Inlines) and `field` names one of the
-  /// instance's IS-connected interface fields, that field. `asSource` picks
+  /// instance's mapped interface fields, that field. `asSource` picks
   /// which inputOutput alias (`set_x` or `x_changed`) also matches. Host
-  /// writeField, postEvent, fieldType, observe and retained ingress use this
-  /// for a field the primary node does not have itself.
+  /// access resolves these targets before looking up native body fields.
   std::optional<ProtoInterfaceField> protoInterfaceField(const X3DNode *node,
                                                          const std::string &field,
                                                          bool asSource = false) const;
   /// Readable descriptor for an IS-connected outputOnly PROTO field.
   std::optional<FieldInfo> protoOutputField(const X3DNode &node, const std::string &field) const;
+  /// Describe a mapped prototype interface by its public name and access mode.
+  std::optional<FieldInfo> protoFieldInfo(const X3DNode &node, const std::string &field) const;
 
   /// writeField with a typed value, checked against the declared type as
   /// postEvent(FieldValue) is.
@@ -372,6 +376,9 @@ public:
   [[nodiscard]] FieldWriteResult writeField(X3DNode *node,
                                             const std::string &field,
                                             std::any value);
+
+  /// Write an already-resolved body field without reapplying its PROTO interface.
+  [[nodiscard]] FieldWriteResult writePhysicalField(X3DNode *node, const std::string &field, std::any value);
 
   /**
    * @brief Advance to time `now`: update active nodes, then drain the cascade.
@@ -1030,7 +1037,7 @@ private:
   // A field was written (cascade delivery or writeField): feed dirty tracking,
   // then the Systems that react to inputOutput writes.
   void onFieldWritten(const FieldAddress &a, std::any retained, const std::any &value);
-  void indexProtoOutputs(const Scene &scene);
+  void indexProtoInterfaces(const Scene &scene);
   std::any readProtoOutputSource(const FieldAddress &source, X3DFieldType type) const;
 
   // X3D 4.1 load reports (TextureOutputs.hpp): they describe the loaded
@@ -1050,7 +1057,7 @@ private:
   const std::shared_ptr<const geo::GeoProjection> geoProjection_ = geo::builtinProjectionOwner();
   std::shared_ptr<DynamicFieldStore> authorFields_ = std::make_shared<DynamicFieldStore>();
   mutable bool authorOwnerFixed_ = false;
-  const Scene *scene_ = nullptr; // last built scene: PROTO interface lookups
+  const Scene *scene_ = nullptr; // scene for services that need document topology
   CallbackLifetime callbacks_; // revoked in destructor body before any members
   EventGraph graph_;
   EventCascade cascade_{graph_, authorFields_};
@@ -1127,6 +1134,7 @@ private:
     std::optional<double> time;
     std::any value;
   };
+  std::unordered_map<FieldAddress, ProtoInterfaceField> protoInterfaces_;
   std::unordered_map<FieldAddress, ProtoOutput> protoOutputs_;
   std::unordered_map<FieldAddress, std::vector<FieldAddress>> protoOutputsBySource_;
   struct DetachListener {

@@ -670,7 +670,7 @@ private:
     if (!geombounds::getField<bool>(*s, "enabled", true)) {
       // A disabled sensor is not evaluated; drop isActive once.
       if (last.active) {
-        ctx.postEvent(s, "isActive", std::any(SFBool{false}));
+        ctx.postPhysicalEvent(s, "isActive", std::any(SFBool{false}));
         last.active = false;
       }
       return;
@@ -749,16 +749,16 @@ private:
       return true;
     };
     if (!sameNodes(last.geometry, now.geometry))
-      ctx.postEvent(s, "pickedGeometry", std::any(MFNode{now.geometry}));
+      ctx.postPhysicalEvent(s, "pickedGeometry", std::any(MFNode{now.geometry}));
     if (kind == Kind::Line || kind == Kind::Point) {
-      if (last.point != now.point) ctx.postEvent(s, "pickedPoint", std::any(MFVec3f{now.point}));
+      if (last.point != now.point) ctx.postPhysicalEvent(s, "pickedPoint", std::any(MFVec3f{now.point}));
     }
     if (kind == Kind::Line) {
-      if (last.normal != now.normal) ctx.postEvent(s, "pickedNormal", std::any(MFVec3f{now.normal}));
+      if (last.normal != now.normal) ctx.postPhysicalEvent(s, "pickedNormal", std::any(MFVec3f{now.normal}));
       if (last.texCoord != now.texCoord)
-        ctx.postEvent(s, "pickedTextureCoordinate", std::any(MFVec3f{now.texCoord}));
+        ctx.postPhysicalEvent(s, "pickedTextureCoordinate", std::any(MFVec3f{now.texCoord}));
     }
-    if (last.active != now.active) ctx.postEvent(s, "isActive", std::any(SFBool{now.active}));
+    if (last.active != now.active) ctx.postPhysicalEvent(s, "isActive", std::any(SFBool{now.active}));
     last = now;
   }
 

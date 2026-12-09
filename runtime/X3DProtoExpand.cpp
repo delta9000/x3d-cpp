@@ -1244,7 +1244,8 @@ static std::shared_ptr<X3DNode> expandInstanceWithPendingBody(
       if (isMapped.count(field.name)) continue;
       AuthorFieldDecl d;
       d.x3dName = field.name;
-      if (outerPrimary && outerPrimary->declares(field.name)) {
+      if (findEffectiveField(*primary, *scene.authorFields, field.name) ||
+          (outerPrimary && outerPrimary->declares(field.name))) {
         d.x3dName = "@proto:" + std::to_string(guard.depth) + ":" + field.name;
         outerTargets[field.name].push_back({primary, d.x3dName});
       }

@@ -133,7 +133,7 @@ private:
     } else if (haveCam_ && camsDiffer(lastCam_, targetCam)) {
       ctx.markViewpointJump();
       // §23.4.4: instantaneous transitions also signal completion.
-      if (nav) ctx.postEvent(nav, "transitionComplete", std::any(SFBool{true}));
+      if (nav) ctx.postPhysicalEvent(nav, "transitionComplete", std::any(SFBool{true}));
     }
   }
 
@@ -143,7 +143,7 @@ private:
     if (t >= 1.0) {
       driveCameraTo(ctx, anim_.vp, anim_.to);
       anim_.active = false;
-      if (anim_.nav) ctx.postEvent(anim_.nav, "transitionComplete", std::any(SFBool{true}));
+      if (anim_.nav) ctx.postPhysicalEvent(anim_.nav, "transitionComplete", std::any(SFBool{true}));
     } else {
       driveCameraTo(ctx, anim_.vp, rigidLerp(anim_.from, anim_.to, static_cast<float>(t)));
     }

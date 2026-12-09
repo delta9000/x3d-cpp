@@ -89,7 +89,7 @@ public:
         state.drawn = true; // a later NONE keeps this image
         if (update == "NEXT_FRAME_ONLY") {
           state.resettingUpdate = true;
-          (void)ctx.writeField(texture, "update", std::any(x3d::core::SFString{"NONE"}));
+          (void)ctx.writePhysicalField(texture, "update", std::any(x3d::core::SFString{"NONE"}));
         }
         if (hasUrl && (limit <= 0 || state.saved < limit)) {
           c.write = true;

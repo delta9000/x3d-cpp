@@ -64,6 +64,16 @@ public class Browsing extends Base {
     check("selfFields", () -> names(self.getFieldDefinitions()).contains("set_in:19:1"));
     check("protos", () -> String.join(",", scene.getProtosNames()));
     check("protoFields", () -> names(scene.getProtoDeclaration("Thing").getFieldDefinitions()));
+    check("prototypeCollision", () -> {
+      X3DNode relay = scene.getNamedNode("Relay");
+      long namesakes = Arrays.stream(relay.getFieldDefinitions())
+          .filter(f -> f.getName().equals("translation")).count();
+      float[] color = new float[3];
+      SFColor field = (SFColor) relay.getField("translation");
+      field.getValue(color);
+      field.setValue(new float[] {1, 0, 0});
+      return namesakes + "|" + color[1];
+    });
     check("externs", () -> String.join(",", scene.getExternProtoNames()));
     check("externState", () -> scene.getExternProtoDeclaration("Far").getLoadState());
     check("externUrl", () -> scene.getExternProtoDeclaration("Far").getURLs()[0]);

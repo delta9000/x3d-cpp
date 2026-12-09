@@ -44,13 +44,13 @@ public:
         // to be set to TRUE", before any key is typed; a sensor that loses
         // enabled is no longer the active one.
         if (enabled != isActiveOf(a.node))
-          ctx.postEvent(a.node, "isActive", std::any(SFBool{enabled}));
+          ctx.postPhysicalEvent(a.node, "isActive", std::any(SFBool{enabled}));
         if (auto *s = dynamic_cast<x3d::nodes::StringSensor *>(a.node))
           strings_[s].active = enabled;
         if (!enabled) return;
         for (X3DNode *other : devices())
           if (other != a.node && enabledOf(other))
-            ctx.postEvent(other, "enabled", std::any(SFBool{false}));
+            ctx.postPhysicalEvent(other, "enabled", std::any(SFBool{false}));
       }));
     }
   }
@@ -112,14 +112,14 @@ private:
       else if (e.modifier == 2) control = e.down;
       else if (e.modifier == 3) alt = e.down;
     }
-    if (keyPress) ctx.postEvent(k, "keyPress", std::any(SFString{*keyPress}));
-    if (keyRelease) ctx.postEvent(k, "keyRelease", std::any(SFString{*keyRelease}));
-    if (actionPress) ctx.postEvent(k, "actionKeyPress", std::any(SFInt32{*actionPress}));
-    if (actionRelease) ctx.postEvent(k, "actionKeyRelease", std::any(SFInt32{*actionRelease}));
-    if (shift) ctx.postEvent(k, "shiftKey", std::any(SFBool{*shift}));
-    if (control) ctx.postEvent(k, "controlKey", std::any(SFBool{*control}));
-    if (alt) ctx.postEvent(k, "altKey", std::any(SFBool{*alt}));
-    if (isActive) ctx.postEvent(k, "isActive", std::any(SFBool{*isActive}));
+    if (keyPress) ctx.postPhysicalEvent(k, "keyPress", std::any(SFString{*keyPress}));
+    if (keyRelease) ctx.postPhysicalEvent(k, "keyRelease", std::any(SFString{*keyRelease}));
+    if (actionPress) ctx.postPhysicalEvent(k, "actionKeyPress", std::any(SFInt32{*actionPress}));
+    if (actionRelease) ctx.postPhysicalEvent(k, "actionKeyRelease", std::any(SFInt32{*actionRelease}));
+    if (shift) ctx.postPhysicalEvent(k, "shiftKey", std::any(SFBool{*shift}));
+    if (control) ctx.postPhysicalEvent(k, "controlKey", std::any(SFBool{*control}));
+    if (alt) ctx.postPhysicalEvent(k, "altKey", std::any(SFBool{*alt}));
+    if (isActive) ctx.postPhysicalEvent(k, "isActive", std::any(SFBool{*isActive}));
   }
 
   void driveStringSensor(x3d::nodes::StringSensor *s,
@@ -163,12 +163,12 @@ private:
       textChanged = true;
     }
     if (finalText) {
-      ctx.postEvent(s, "finalText", std::any(SFString{*finalText}));
+      ctx.postPhysicalEvent(s, "finalText", std::any(SFString{*finalText}));
       // §21.4.2 resets the stored output field without an enteredText event.
       s->emitEnteredText(SFString{});
     }
-    if (isActive) ctx.postEvent(s, "isActive", std::any(SFBool{*isActive}));
-    if (textChanged) ctx.postEvent(s, "enteredText", std::any(SFString{st.text}));
+    if (isActive) ctx.postPhysicalEvent(s, "isActive", std::any(SFBool{*isActive}));
+    if (textChanged) ctx.postPhysicalEvent(s, "enteredText", std::any(SFString{st.text}));
   }
 
   struct StringState {

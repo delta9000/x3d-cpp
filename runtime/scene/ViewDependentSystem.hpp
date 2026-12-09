@@ -116,8 +116,8 @@ public:
           const auto root = geombounds::getField<std::vector<std::shared_ptr<X3DNode>>>(
               *node, "rootNode", {});
           const auto &children = root;
-          ctx.postEvent(node, "children", std::any(children));
-          ctx.postEvent(node, "level_changed", std::any(static_cast<SFInt32>(lvl)));
+          ctx.postPhysicalEvent(node, "children", std::any(children));
+          ctx.postPhysicalEvent(node, "level_changed", std::any(static_cast<SFInt32>(lvl)));
           ctx.markActiveChildChanged(node);
           if (levelHook_) levelHook_(node, lvl);
         }
@@ -270,7 +270,7 @@ private:
   void announceLevel(X3DNode *node, int level, int &last, X3DExecutionContext &ctx) {
     if (level == last) return;
     last = level;
-    ctx.postEvent(node, "level_changed", std::any(static_cast<SFInt32>(level)));
+    ctx.postPhysicalEvent(node, "level_changed", std::any(static_cast<SFInt32>(level)));
     ctx.markActiveChildChanged(node);
     if (levelHook_) levelHook_(node, level);
   }
@@ -312,8 +312,8 @@ private:
     if (!last) return;
     last = false;
     motion_.erase(node); // stale viewer motion; next enter reports its own tick
-    ctx.postEvent(node, "isActive", std::any(false));
-    ctx.postEvent(node, "exitTime", std::any(static_cast<SFTime>(now)));
+    ctx.postPhysicalEvent(node, "isActive", std::any(false));
+    ctx.postPhysicalEvent(node, "exitTime", std::any(static_cast<SFTime>(now)));
     if (sensorHook_) sensorHook_(node, false, now);
   }
 
@@ -325,13 +325,13 @@ private:
       if (const auto prox = proxState_.find(node);
           prox != proxState_.end() && prox->second.has &&
           dynamic_cast<const x3d::nodes::ProximitySensor *>(node) != nullptr) {
-        ctx.postEvent(node, "position_changed", std::any(prox->second.pos));
-        ctx.postEvent(node, "orientation_changed", std::any(prox->second.ori));
+        ctx.postPhysicalEvent(node, "position_changed", std::any(prox->second.pos));
+        ctx.postPhysicalEvent(node, "orientation_changed", std::any(prox->second.ori));
       }
       if (const auto transform = trSensorState_.find(node);
           transform != trSensorState_.end() && transform->second.has) {
-        ctx.postEvent(node, "position_changed", std::any(transform->second.pos));
-        ctx.postEvent(node, "orientation_changed", std::any(transform->second.ori));
+        ctx.postPhysicalEvent(node, "position_changed", std::any(transform->second.pos));
+        ctx.postPhysicalEvent(node, "orientation_changed", std::any(transform->second.ori));
       }
     }
     deactivateIfActive(node, last, now, ctx);
@@ -590,7 +590,7 @@ private:
       const SFRotation ori = lookAtRotation(fwdLocal, upLocal);
       // Emit only when the viewer pose actually changes, not every tick.
       if (!pst.has || !vecEq(eyeLocal, pst.pos)) {
-        ctx.postEvent(node, "position_changed", std::any(eyeLocal));
+        ctx.postPhysicalEvent(node, "position_changed", std::any(eyeLocal));
         if (geographic) {
           // §25.3.8: pair each position_changed with its geoSystem coordinate.
           SFVec3d coords;
@@ -598,11 +598,11 @@ private:
           // ancestor transforms place the geo content, so undo them first.
           const Mat4 parent = w * tangent.inverse();
           if (geo::fromWorld(*node, parent.inverse().transformPoint(eyeWorld), coords, ctx.geoProjection()))
-            ctx.postEvent(node, "geoCoord_changed", std::any(coords));
+            ctx.postPhysicalEvent(node, "geoCoord_changed", std::any(coords));
         }
       }
       if (!pst.has || !rotEq(ori, pst.ori))
-        ctx.postEvent(node, "orientation_changed", std::any(ori));
+        ctx.postPhysicalEvent(node, "orientation_changed", std::any(ori));
       pst.has = true;
       pst.pos = eyeLocal;
       pst.ori = ori;
@@ -620,7 +620,7 @@ private:
         const SFVec3f corWorld = vp ? ctx.worldOf(vp).transformPoint(cor) : cor;
         const SFVec3f corLocal = inv.transformPoint(corWorld);
         if (!pst.corHas || !vecEq(corLocal, pst.cor))
-          ctx.postEvent(node, "centerOfRotation_changed", std::any(corLocal));
+          ctx.postPhysicalEvent(node, "centerOfRotation_changed", std::any(corLocal));
         pst.corHas = true;
         pst.cor = corLocal;
       } else pst.corHas = false;
@@ -635,8 +635,8 @@ private:
         edge = ms.t + segmentBoxFraction(ms.eyeWorld, eyeWorld, inv, center, size, inside) *
                           (now - ms.t);
       last = inside;
-      ctx.postEvent(node, "isActive", std::any(inside));
-      ctx.postEvent(node, inside ? "enterTime" : "exitTime", std::any(static_cast<SFTime>(edge)));
+      ctx.postPhysicalEvent(node, "isActive", std::any(inside));
+      ctx.postPhysicalEvent(node, inside ? "enterTime" : "exitTime", std::any(static_cast<SFTime>(edge)));
       if (sensorHook_) sensorHook_(node, inside, edge);
     }
     ms.has = true;
@@ -665,8 +665,8 @@ private:
     }
     if (visible != last) {
       last = visible;
-      ctx.postEvent(node, "isActive", std::any(visible));
-      ctx.postEvent(node, visible ? "enterTime" : "exitTime", std::any(static_cast<SFTime>(now)));
+      ctx.postPhysicalEvent(node, "isActive", std::any(visible));
+      ctx.postPhysicalEvent(node, visible ? "enterTime" : "exitTime", std::any(static_cast<SFTime>(now)));
       if (sensorHook_) sensorHook_(node, visible, now);
     }
   }
@@ -737,17 +737,17 @@ private:
       const SFRotation oriLocal = orthonormalizeRotation(basis)
           ? rotationFromMatrix(basis) : (st.has ? st.ori : SFRotation{});
       if (!st.has || !vecEq(posLocal, st.pos))
-        ctx.postEvent(node, "position_changed", std::any(posLocal));
+        ctx.postPhysicalEvent(node, "position_changed", std::any(posLocal));
       if (!st.has || !rotEq(oriLocal, st.ori))
-        ctx.postEvent(node, "orientation_changed", std::any(oriLocal));
+        ctx.postPhysicalEvent(node, "orientation_changed", std::any(oriLocal));
       st.has = true;
       st.pos = posLocal;
       st.ori = oriLocal;
     }
     if (inside != last) {
       last = inside;
-      ctx.postEvent(node, "isActive", std::any(inside));
-      ctx.postEvent(node, inside ? "enterTime" : "exitTime", std::any(static_cast<SFTime>(now)));
+      ctx.postPhysicalEvent(node, "isActive", std::any(inside));
+      ctx.postPhysicalEvent(node, inside ? "enterTime" : "exitTime", std::any(static_cast<SFTime>(now)));
       if (sensorHook_) sensorHook_(node, inside, now);
     }
   }

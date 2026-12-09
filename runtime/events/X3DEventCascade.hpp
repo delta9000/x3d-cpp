@@ -111,13 +111,18 @@ public:
 
   /// Check a retained input without touching storage. Returns an empty string
   /// when it can be staged, otherwise the reason it cannot. The target must be
-  /// a static inputOutput field named canonically (no set_/_changed alias) with
+  /// an inputOutput field named canonically (no set_/_changed alias) with
   /// a setter, and the value must hold the field's C++ type. An enum field also
   /// takes its X3D token string(s), which must all be known tokens.
-  static std::string checkRetained(const RetainedInput &input) {
+  static std::string checkRetained(const RetainedInput &input, const DynamicFieldStore *fields = nullptr) {
     const auto &a = input.target;
     if (!a.node) return "null retained ingress node";
+    std::optional<FieldInfo> authored;
     const FieldInfo *f = findField(*a.node, a.field);
+    if (!f && fields) {
+      authored = findEffectiveField(*a.node, *fields, a.field);
+      if (authored) f = &*authored;
+    }
     if (!f) return "unknown field " + a.field;
     if (f->access != AccessType::InputOutput)
       return "retained ingress requires an inputOutput field: " + a.field;
@@ -153,7 +158,7 @@ public:
   std::vector<IngressOutcome> stageRetained(const std::vector<RetainedInput> &batch,
                                            Admit admit, TrackPlacement trackPlacement) {
     for (std::size_t i = 0; i < batch.size(); ++i)
-      if (auto why = checkRetained(batch[i]); !why.empty())
+      if (auto why = checkRetained(batch[i], authorFields_.get()); !why.empty())
         throw std::invalid_argument("retained ingress input " + std::to_string(i) + ": " + why);
     std::vector<IngressOutcome> outcomes;
     outcomes.reserve(batch.size());
@@ -164,7 +169,7 @@ public:
         outcomes.push_back(IngressOutcome::Filtered);
         continue;
       }
-      const FieldInfo *f = findField(*a.node, a.field);
+      const auto f = findEffectiveField(*a.node, *authorFields_, a.field);
       std::any previousNodes = f->isNode() && f->get ? f->get(*a.node) : std::any{};
       if (f->isEnum() && carriesEnumTokens(input.value)) {
         auto normalized = input.value;
@@ -301,6 +306,10 @@ public:
         // and supply them to the topology observer to account for removals.
         if (observer_)
           observer_(norm, std::move(d.previousNodes), d.value);
+        if (norm.node && !authorInputListeners_.empty() && !findField(*norm.node, norm.field))
+          if (auto info = findEffectiveField(*norm.node, *authorFields_, norm.field))
+            for (const auto &listener : authorInputListeners_)
+              listener(norm, *info, d.value);
       } else if (enumField) {
         setEnumInput(*norm.node, *enumField, *tokens);
         if (observer_) observer_(norm, {}, d.value);

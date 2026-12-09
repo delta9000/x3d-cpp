@@ -120,8 +120,7 @@ public:
   std::any getField(X3DNode *node, const std::string &fieldName) const {
     requireActive();
     if (!node) return {};
-    auto info = ctx_.isStaticDescendant(node) ? std::nullopt : ctx_.protoOutputField(*node, fieldName);
-    if (!info) info = findField(*node, fieldName);
+    const auto info = fieldInfo(*node, fieldName);
     if (!info || !info->get) return {};
     auto value = info->get(*node);
     // Fields on ordinary nodes can also carry a reference to static content.
@@ -180,27 +179,17 @@ private:
           selfPosts_[fieldName].push_back(SelfPost::of(info.type, value));
         break;
       }
-      ctx_.postEvent(node, fieldName, std::move(value));
+      ctx_.postPhysicalEvent(node, fieldName, std::move(value));
       return;
     }
     // directOutput cross-node write: an input event sent when the script
     // function completes (§29.2.6, ISO/IEC 19777-1 §4.3.5.2.2, ADR-0107).
     // An unknown, outputOnly or type-mismatched write sends nothing.
-    std::string field = fieldName;
-    bool tokens = false;  // an enum field also takes its token string
-    if (auto info = findField(*node, resolveFieldAlias(node, fieldName))) {
-      if (info->access == AccessType::OutputOnly) return;
-      field = info->x3dName;
-      tokens = info->isEnum() && std::any_cast<std::string>(&value);
-    } else if (auto iface = ctx_.protoInterfaceField(node, fieldName)) {
-      if (iface->access == AccessType::OutputOnly) return;
-      field = iface->name;
-    } else {
-      return;
-    }
-    const auto type = ctx_.fieldType(node, field);
-    if (!type) return;
-    if (!tokens && !anyMatchesFieldType(value, *type)) return;
+    const auto info = fieldInfo(*node, fieldName);
+    if (!info || info->access == AccessType::OutputOnly) return;
+    const std::string &field = info->x3dName;
+    const bool tokens = info->isEnum() && std::any_cast<std::string>(&value);
+    if (!tokens && !anyMatchesFieldType(value, info->type)) return;
     // The write is sent when the function returns, and the function may have
     // destroyed the node by then (removeRootNode, a field it cleared), so a
     // node whose owner is known (a scene node, one this script created) is
@@ -254,7 +243,7 @@ public:
                                      const std::string &fieldName) const {
     requireActive();
     if (!ctx_.isStaticDescendant(&node))
-      if (auto output = ctx_.protoOutputField(node, fieldName)) return output;
+      if (auto iface = ctx_.protoFieldInfo(node, fieldName)) return iface;
     return findField(node, resolveFieldAlias(&node, ctx_.authorFields(), fieldName));
   }
 
@@ -275,9 +264,13 @@ public:
   void addRoute(X3DNode *fromNode, const std::string &fromField,
                 X3DNode *toNode, const std::string &toField) {
     requireDirectOutput("addRoute");
-    validateRoute(fromNode, fromField, toNode, toField);
-    ctx_.addRoute(FieldAddress{fromNode, fromField}, FieldAddress{toNode, toField},
-                  ownerOf(fromNode), ownerOf(toNode));
+    const auto [from, to] = routeEndpoints(fromNode, fromField, toNode, toField);
+    if (!sameWireType(from.type, to.type))
+      throw std::invalid_argument("SaiContext::addRoute: type mismatch '" +
+                                  fromField + "' -> '" + toField + "'");
+    for (const auto &source : from.targets)
+      for (const auto &sink : to.targets)
+        ctx_.addRoute(source, sink, ownerOf(source.node), ownerOf(sink.node));
   }
 
   /**
@@ -292,8 +285,12 @@ public:
     if (!fromNode || !toNode)
       throw std::invalid_argument(
           "SaiContext::deleteRoute: INVALID_NODE (null or disposed node)");
-    ctx_.removeRoute(FieldAddress{fromNode, fromField},
-                     FieldAddress{toNode, toField});
+    const auto from = routeEndpoint(*fromNode, fromField, true);
+    const auto to = routeEndpoint(*toNode, toField, false);
+    if (!from || !to) return;
+    for (const auto &source : from->targets)
+      for (const auto &sink : to->targets)
+        ctx_.removeRoute(source, sink);
   }
 
   // Scene creation (SAI createX3DFromString / createVrmlFromString).
@@ -454,21 +451,30 @@ private:
     }
   }
 
-  void validateRoute(X3DNode *fromNode, const std::string &fromField,
-                            X3DNode *toNode, const std::string &toField) {
+  using RouteEndpoint = X3DExecutionContext::ProtoInterfaceField;
+
+  std::optional<RouteEndpoint> routeEndpoint(X3DNode &node, const std::string &field,
+                                              bool asSource) const {
+    if (auto iface = ctx_.protoInterfaceField(&node, field, asSource)) return iface;
+    const auto canonical = resolveFieldAlias(&node, ctx_.authorFields(), field);
+    if (auto info = findField(node, canonical))
+      return RouteEndpoint{info->x3dName, info->type, info->access, {{&node, info->x3dName}}};
+    return std::nullopt;
+  }
+
+  std::pair<RouteEndpoint, RouteEndpoint> routeEndpoints(
+      X3DNode *fromNode, const std::string &fromField,
+      X3DNode *toNode, const std::string &toField) const {
     if (!fromNode || !toNode)
       throw std::invalid_argument(
           "SaiContext::addRoute: INVALID_NODE (null or disposed node)");
     if (ctx_.isStaticDescendant(fromNode) || ctx_.isStaticDescendant(toNode))
       throw std::invalid_argument("SaiContext::addRoute: StaticGroup descendants cannot send or receive events");
-    std::optional<FieldInfo> from =
-        findField(*fromNode, resolveFieldAlias(fromNode, ctx_.authorFields(), fromField));
+    auto from = routeEndpoint(*fromNode, fromField, true);
     if (!from)
       throw std::invalid_argument("SaiContext::addRoute: INVALID_FIELD '" +
-                                  fromField + "' on " +
-                                  fromNode->nodeTypeName());
-    std::optional<FieldInfo> to =
-        findField(*toNode, resolveFieldAlias(toNode, ctx_.authorFields(), toField));
+                                  fromField + "' on " + fromNode->nodeTypeName());
+    auto to = routeEndpoint(*toNode, toField, false);
     if (!to)
       throw std::invalid_argument("SaiContext::addRoute: INVALID_FIELD '" +
                                   toField + "' on " + toNode->nodeTypeName());
@@ -480,9 +486,7 @@ private:
         to->access != AccessType::InputOutput)
       throw std::invalid_argument("SaiContext::addRoute: sink field '" +
                                   toField + "' is not an input");
-    if (!sameWireType(from->type, to->type))
-      throw std::invalid_argument("SaiContext::addRoute: type mismatch '" +
-                                  fromField + "' -> '" + toField + "'");
+    return {std::move(*from), std::move(*to)};
   }
 
   // Include static and author fields. nullopt if absent.

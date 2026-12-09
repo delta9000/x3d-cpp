@@ -16,6 +16,7 @@
 #include "EcmaScriptBackend.hpp"
 #endif
 
+#include "SceneInfo.hpp"
 #include <algorithm>
 #include <array>
 #include <atomic>
@@ -364,36 +365,8 @@ std::shared_ptr<sdk::X3DNode> checkedNode(const x3d_session &session, const x3d_
 FieldInfo findField(const x3d_session &session, const sdk::X3DNode &node, const char *name) {
   require(name && *name, X3D_ERR_ARGUMENT, "field name is empty");
   auto &context = session.runtime->context();
-  if (auto output = context.protoOutputField(node, name)) return std::move(*output);
-  if (const auto *field = runtime::findField(node, name)) return *field;
-  for (auto &field : context.authorFields().authorFields(node))
-    if (field.x3dName == name) return std::move(field);
-  // For an IS-connected input, reflect its first body field's storage.
-  // The context applies writes to all connected body fields.
-  if (auto iface = context.protoInterfaceField(&node, name)) {
-    const auto target = iface->targets.front();
-    auto body = runtime::findEffectiveField(*target.node, context.authorFields(), target.field);
-    if (body) {
-      FieldInfo field = std::move(*body);
-      field.x3dName = iface->name;
-      field.access = iface->access;
-      field.view = nullptr; // a borrowed view would read `node`, not the body node
-      if (field.get)
-        field.get = [get = field.get, at = target.node](const sdk::X3DNode &) { return get(*at); };
-      if (field.getEnumString)
-        field.getEnumString = [get = field.getEnumString, at = target.node](const sdk::X3DNode &) {
-          return get(*at);
-        };
-      if (field.set)
-        field.set = [set = field.set, at = target.node](sdk::X3DNode &, const std::any &v) {
-          set(*at, v);
-        };
-      if (field.setEnumString)
-        field.setEnumString = [set = field.setEnumString, at = target.node](
-                                  sdk::X3DNode &, const std::string &v) { set(*at, v); };
-      return field;
-    }
-  }
+  if (auto iface = context.protoFieldInfo(node, name)) return std::move(*iface);
+  if (auto field = runtime::findEffectiveField(node, context.authorFields(), name)) return std::move(*field);
   throw Error{X3D_ERR_NOT_FOUND, "unknown field"};
 }
 
@@ -3117,8 +3090,7 @@ x3d_status x3d_session_field_count(const x3d_session *pointer, const x3d_node *h
     auto &result = output(out);
     auto &session = checkedSession(pointer);
     const auto node = checkedNode(session, handle);
-    result = node->fields().size() +
-             session.runtime->context().authorFields().authorFields(*node).size();
+    result = runtime::scene_info::fields(session.runtime->context(), &session.runtime->scene(), *node).size();
   });
 }
 
@@ -3128,11 +3100,9 @@ x3d_status x3d_session_field_desc(const x3d_session *pointer, const x3d_node *ha
     auto &result = output(out);
     auto &session = checkedSession(pointer);
     const auto node = checkedNode(session, handle);
-    const auto &own = node->fields();
-    if (index < own.size()) { result = describe(session, own[index]); return; }
-    const auto author = session.runtime->context().authorFields().authorFields(*node);
-    require(index - own.size() < author.size(), X3D_ERR_NOT_FOUND, "field index is out of range");
-    result = describe(session, author[index - own.size()]);
+    const auto fields = runtime::scene_info::fields(session.runtime->context(), &session.runtime->scene(), *node);
+    require(index < fields.size(), X3D_ERR_NOT_FOUND, "field index is out of range");
+    result = describe(session, fields[index]);
   });
 }
 

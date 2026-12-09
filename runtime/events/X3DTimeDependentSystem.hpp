@@ -9,7 +9,7 @@
 // State lives in the System keyed by node pointer — never on the node (the
 // node + reflection FieldTable stays the source of truth; outputs flow back
 // onto the node's outputOnly fields through the cascade). All writes go through
-// ctx.postEvent(node, "<x3dName>", value) so downstream ROUTEs fire in the same
+// ctx.postPhysicalEvent(node, "<x3dName>", value) so downstream ROUTEs fire in the same
 // timestamp.
 #ifndef X3D_RUNTIME_TIME_DEPENDENT_SYSTEM_HPP
 #define X3D_RUNTIME_TIME_DEPENDENT_SYSTEM_HPP
@@ -191,7 +191,7 @@ protected:
   template <typename T>
   static void emit(X3DExecutionContext &ctx, X3DNode *node,
                    const std::string &field, T value) {
-    ctx.postEvent(node, field, std::any(value));
+    ctx.postPhysicalEvent(node, field, std::any(value));
   }
 
 private:

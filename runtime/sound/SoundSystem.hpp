@@ -921,7 +921,7 @@ private:
       backend_->setParam(handle, Param::SmoothingTimeConstant, analyser->getSmoothingTimeConstant());
       pushTimeState(analyser, handle);
       if (meters.frequencyBinCount > 0 && analyser->getFrequencyBinCount() != meters.frequencyBinCount)
-        ctx.postEvent(analyser, "frequencyBinCount", std::any(SFInt32{meters.frequencyBinCount}));
+        ctx.postPhysicalEvent(analyser, "frequencyBinCount", std::any(SFInt32{meters.frequencyBinCount}));
     } else if (auto *convolver = dynamic_cast<x3d::nodes::Convolver *>(node)) {
       pushChannelParams(*convolver, handle, ctx);
       backend_->setParam(handle, Param::Enabled, convolver->getEnabled() ? 1.0f : 0.0f);

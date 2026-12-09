@@ -298,11 +298,15 @@ TEST_CASE("the Java Browser, execution context and scene services reach the runn
                              field("pics", "MFImage", "inputOutput");
   const std::string scene =
       "<ProtoDeclare name='Thing'><ProtoInterface>"
-      "<field name='size' type='SFFloat' accessType='inputOutput' value='1'/></ProtoInterface>"
-      "<ProtoBody><Group/></ProtoBody></ProtoDeclare>"
+      "<field name='size' type='SFFloat' accessType='inputOutput' value='1'/>"
+      "<field name='translation' type='SFColor' accessType='inputOutput' value='0 1 0'/></ProtoInterface>"
+      "<ProtoBody><Transform translation='1 2 3'/></ProtoBody></ProtoDeclare>"
+      "<ProtoInstance name='Thing' DEF='Relay'/>"
       "<ExternProtoDeclare name='Far' url='\"far.x3d\"'>"
       "<field name='x' type='SFInt32' accessType='inputOutput'/></ExternProtoDeclare>"
       "<Viewpoint DEF='V1' description='one'/><Viewpoint DEF='V2' description='two'/>"
+      "<DirectionalLight DEF='ColorSink'/>"
+      "<ROUTE fromNode='Relay' fromField='translation_changed' toNode='ColorSink' toField='set_color'/>"
       "<Transform DEF='Source'/><Transform DEF='Probe' translation='4 0 0'/>"
       "<Shape><Appearance><PixelTexture DEF='Pix' image='2 1 3 0xFF0000 0x00FF00'/></Appearance><Box/></Shape>"
       "<Inline DEF='Inl' url='\"inlined.x3d\"'/>"
@@ -329,11 +333,16 @@ TEST_CASE("the Java Browser, execution context and scene services reach the runn
     CHECK(r["profile"] == "Full");
     CHECK(r["version"] == "4.0");
     CHECK(r["named"].find("Probe") != std::string::npos);
-    CHECK(r["routes"] == "Transform.translation->set_in"); // canonical field names
+    CHECK(r["routes"].find("Transform.translation->set_in") != std::string::npos);
+    CHECK(r["routes"].find("Transform.translation->color") != std::string::npos);
+    CHECK(r["routes"].find("@proto:") == std::string::npos);
     CHECK(r["probeFields"] == "true");
     CHECK(r["selfFields"] == "true");
     CHECK(r["protos"] == "Thing");
-    CHECK(r["protoFields"] == "size:7:3");
+    CHECK(r["protoFields"].starts_with("size:7:3 translation:"));
+    CHECK(r["prototypeCollision"] == "1|1.0");
+    const auto *colorSink = w.node("ColorSink");
+    CHECK(std::any_cast<SFColor>(runtime::findField(*colorSink, "color")->get(*colorSink)) == SFColor{1, 0, 0});
     CHECK(r["externs"] == "Far");
     CHECK(r["externState"] == "1"); // NOT_STARTED: no instance names it
     CHECK(r["externUrl"] == "far.x3d");

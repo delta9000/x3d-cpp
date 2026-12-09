@@ -1088,8 +1088,8 @@ struct ProxyScriptEngine::Impl {
       const auto add = [&](const core::FieldInfo &f) {
         a.raw(Obj().str("name", f.x3dName).str("type", wireTypeName(f.type)).str("access", accessName(f.access)).done());
       };
-      for (const auto &f : node->fields()) add(f);
-      for (const auto &f : sai.context().authorFields().authorFields(*node)) add(f);
+      const auto *scene = sai.browserHooks().scene ? sai.browserHooks().scene() : nullptr;
+      for (const auto &f : runtime::scene_info::fields(sai.context(), scene, *node)) add(f);
       return Obj().raw("value", a.done()).done();
     }
     if (*op == "namedNodes" || *op == "exportedNodes") {
@@ -1199,7 +1199,7 @@ struct ProxyScriptEngine::Impl {
         return {};
       }
       if (nodes::X3DNode *vp = ctx.nodeById(usable[static_cast<std::size_t>(target)].id))
-        (void)ctx.postEvent(vp, "set_bind", std::any(core::SFBool{true}));
+        (void)ctx.postPhysicalEvent(vp, "set_bind", std::any(core::SFBool{true}));
       return Obj().raw("value", "null").done();
     }
     if (*op == "protoDeclarations") {
