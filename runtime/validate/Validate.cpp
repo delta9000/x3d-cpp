@@ -1083,9 +1083,19 @@ void visitFullAuthoredFieldLimits(Profile profile, const X3DNode &node,
   const bool builtInArray = std::ranges::find(builtInNodes, type) != builtInNodes.end();
   const bool nurbsControlPointLimit =
       type == "NurbsCurve2D" || type == "ContourPolyline2D" || type == "NurbsTextureCoordinate";
+  const bool splineOrSquad = type == "SplinePositionInterpolator" ||
+      type == "SplinePositionInterpolator2D" || type == "SplineScalarInterpolator" ||
+      type == "SquadOrientationInterpolator";
   const auto check = [&](const core::FieldInfo &field, bool authorField) {
     if (field.access != core::AccessType::InitializeOnly &&
         field.access != core::AccessType::InputOutput)
+      return;
+    // The interpolator checks own the key limit. Keep the complete paired
+    // arrays eligible when Table F.3 exempts a node from that limit.
+    if (!authorField && ((field.x3dName == "key" &&
+                         dynamic_cast<const nodes::X3DInterpolatorNode *>(&node)) ||
+        (splineOrSquad && (field.x3dName == "keyValue" || field.x3dName == "keyVelocity")) ||
+        (type == "EaseInEaseOut" && (field.x3dName == "key" || field.x3dName == "easeInEaseOut"))))
       return;
     const auto checkSize = [&](std::size_t actual, std::size_t limit, std::string_view item) {
       if (actual > limit)
@@ -1116,12 +1126,39 @@ void visitFullAuthoredFieldLimits(Profile profile, const X3DNode &node,
                 text ? "characters per string" : "UTF-8 octets per string");
       return;
     }
-    if (!authorField && !builtInArray) return;
-
     const auto reportCount = [&]<class Array>(std::size_t limit) {
       const FieldRef<Array> array(node, field);
       if (array) checkSize(array->size(), limit, "values");
     };
+    switch (field.type) {
+    case MFDouble:
+      // NURBS weight and knot counts depend on the control lattice and order.
+      // The generic limit alone would reject some lattices allowed by F.3.
+      if (authorField || !type.starts_with("Nurbs"))
+        reportCount.template operator()<core::MFDouble>(
+            type == "GeoElevationGrid" && field.x3dName == "height" ? 16'000 : 1'000);
+      return;
+    case MFFloat:
+      // FogCoordinate.depth retains the node-specific geometry property check.
+      if (type != "FogCoordinate" || field.x3dName != "depth")
+        reportCount.template operator()<core::MFFloat>(
+            type == "ElevationGrid" && field.x3dName == "height" ? 16'000 : 1'000);
+      return;
+    case MFInt32:
+      // These index buffers have separate, tighter file limits in F.3.
+      if (authorField || (type != "IndexedFaceSet" && type != "IndexedLineSet" &&
+          type != "IndexedTriangleSet" && type != "IndexedTriangleFanSet" &&
+          type != "IndexedTriangleStripSet"))
+        reportCount.template operator()<core::MFInt32>(20'000);
+      return;
+    case MFNode:
+      reportCount.template operator()<core::MFNode>(
+          type == "NurbsTrimmedSurface" && field.x3dName == "trimmingContour" ? 10 : 500);
+      return;
+    default: break;
+    }
+
+    if (!authorField && !builtInArray) return;
     const auto vector2Limit = field.x3dName == "controlPoint" && nurbsControlPointLimit ? 1'500 : 15'000;
     switch (field.type) {
     case MFColor: reportCount.template operator()<core::MFColor>(15'000); break;

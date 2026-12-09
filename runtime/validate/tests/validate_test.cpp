@@ -259,6 +259,16 @@ TEST_CASE("Full validates the authored 1000-pair interpolation limit and node ov
   for (const std::string_view type : {"SplinePositionInterpolator", "SplinePositionInterpolator2D",
       "SplineScalarInterpolator", "SquadOrientationInterpolator", "EaseInEaseOut"})
     CHECK(only(doc(node(type, keys + "1000")), Category::Range).empty());
+  std::string splineValues;
+  std::string squadValues;
+  for (int i = 0; i <= 1000; ++i) {
+    splineValues += "0 ";
+    squadValues += "0 1 0 0 ";
+  }
+  CHECK(only(doc("<SplineScalarInterpolator key='" + keys + "1000' keyValue='" +
+      splineValues + "'/>"), Category::Range).empty());
+  CHECK(only(doc("<SquadOrientationInterpolator key='" + keys + "1000' keyValue='" +
+      squadValues + "'/>"), Category::Range).empty());
 
   for (const std::string_view type : {"NurbsOrientationInterpolator", "NurbsPositionInterpolator",
                                      "NurbsSurfaceInterpolator"}) {
@@ -1570,6 +1580,111 @@ TEST_CASE("Full profile uses the Text string count and character limits") {
   CHECK(std::ranges::any_of(issues, [](const auto &issue) {
     return issue.message == "Text.string allows at most 100 characters per string in Full";
   }));
+}
+
+TEST_CASE("Full profile validates numeric array file limits and height overrides") {
+  const auto world = [](const std::string &content) {
+    return parse(("<X3D profile='Full' version='4.0'><Scene>" + content + "</Scene></X3D>").c_str());
+  };
+  const struct {
+    const char *tag;
+    const char *field;
+    const char *type;
+    const char *displayedLimit;
+    int limit;
+  } cases[] = {
+      {"Script", "measurements", "MFDouble", "1,000", 1000},
+      {"Script", "samples", "MFFloat", "1,000", 1000},
+      {"Script", "indices", "MFInt32", "20,000", 20000},
+      {"ElevationGrid", "height", "", "16,000", 16000},
+      {"GeoElevationGrid", "height", "", "16,000", 16000},
+      {"IntegerSequencer", "keyValue", "", "20,000", 20000},
+  };
+  for (const auto &example : cases) {
+    CAPTURE(std::string_view(example.tag));
+    CAPTURE(std::string_view(example.field));
+    std::string values;
+    for (int i = 0; i < example.limit; ++i) values += "0 ";
+    const auto doc = [&](const std::string &payload) {
+      if (*example.type)
+        return world(std::string("<Script><field name='") + example.field + "' type='" + example.type +
+            "' accessType='initializeOnly' value='" + payload + "'/></Script>");
+      if (std::string_view(example.field) == "height")
+        return world(std::string("<Shape><") + example.tag + " xDimension='128' zDimension='125' height='" +
+            payload + "'/></Shape>");
+      return world(std::string("<") + example.tag + " " + example.field + "='" + payload + "'/>");
+    };
+    CHECK(only(doc(values), Category::Range).empty());
+    const auto issues = only(doc(values + "0"), Category::Range);
+    REQUIRE(issues.size() == 1);
+    CHECK(issues.front().message == std::string(example.tag) + "." + example.field +
+        " allows at most " + example.displayedLimit + " values in Full");
+  }
+}
+
+TEST_CASE("Full profile extracts the last of 16000 authored grid heights") {
+  std::string values;
+  for (int i = 0; i < 15999; ++i) values += "0 ";
+  values += "10";
+  for (const std::string type : {"ElevationGrid", "GeoElevationGrid"}) {
+    CAPTURE(type);
+    const bool geographic = type == "GeoElevationGrid";
+    const auto placement = geographic
+        ? " xSpacing='0.00001' zSpacing='0.00001'><GeoOrigin rotateYUp='true'/></GeoElevationGrid>"
+        : "/>";
+    auto doc = parse(("<X3D profile='Full' version='4.0'><Scene><Shape><" + type +
+        " xDimension='128' zDimension='125' height='" + values + "'" + placement +
+        "</Shape></Scene></X3D>").c_str());
+    CHECK(sdk::validate(doc).valid());
+    auto session = sdk::RuntimeSession::create(std::move(doc));
+    const auto snapshot = session->fullSnapshot();
+    REQUIRE(snapshot.added.size() == 1);
+    const auto &mesh = session->extractor().item(snapshot.added.front()).mesh;
+    REQUIRE(mesh);
+    CHECK(mesh->indices.size() == 127 * 124 * 6);
+    REQUIRE(mesh->latticeIndex.size() == mesh->positions.size());
+    const auto tail = std::ranges::find(mesh->latticeIndex, 15999);
+    REQUIRE(tail != mesh->latticeIndex.end());
+    const auto vertex = static_cast<std::size_t>(tail - mesh->latticeIndex.begin());
+    CHECK(mesh->positions[vertex].y == doctest::Approx(10.0f).epsilon(0.01));
+  }
+}
+
+TEST_CASE("Full profile validates node lists including USE and prototype initialization") {
+  const auto world = [](const std::string &content) {
+    return parse(("<X3D profile='Full' version='4.0'><Scene>" + content + "</Scene></X3D>").c_str());
+  };
+  std::string children = "<Group DEF='Shared'/>";
+  for (int i = 1; i < 500; ++i) children += "<Group USE='Shared'/>";
+  const auto checkBoundary = [&](const auto &make, std::string_view message) {
+    CHECK(only(make(children), Category::Range).empty());
+    const auto issues = only(make(children + "<Group USE='Shared'/>"), Category::Range);
+    REQUIRE(issues.size() == 1);
+    CHECK(issues.front().message == message);
+  };
+  checkBoundary([&](const auto &nodes) { return world("<Group>" + nodes + "</Group>"); },
+                "Group.children allows at most 500 values in Full");
+  checkBoundary([&](const auto &nodes) {
+    return world("<Script><field name='objects' type='MFNode' accessType='initializeOnly'>" +
+                 nodes + "</field></Script>");
+  }, "Script.objects allows at most 500 values in Full");
+  checkBoundary([&](const auto &nodes) {
+    return world("<ProtoDeclare name='Container'><ProtoInterface>"
+        "<field name='items' type='MFNode' accessType='initializeOnly'/>"
+        "</ProtoInterface><ProtoBody><Group><IS><connect nodeField='children' protoField='items'/>"
+        "</IS></Group></ProtoBody></ProtoDeclare><ProtoInstance name='Container'>"
+        "<fieldValue name='items'>" + nodes + "</fieldValue></ProtoInstance>");
+  }, "Group.children allows at most 500 values in Full");
+
+  std::string contours;
+  for (int i = 0; i < 10; ++i) contours += "<Contour2D/>";
+  const auto surface = [&](const auto &children) {
+    return world("<Shape><NurbsTrimmedSurface>" + children + "</NurbsTrimmedSurface></Shape>");
+  };
+  CHECK(only(surface(contours), Category::Range).empty());
+  const auto issues = only(surface(contours + "<Contour2D/>"), Category::Range);
+  REQUIRE(issues.size() == 1);
+  CHECK(issues.front().message == "NurbsTrimmedSurface.trimmingContour allows at most 10 values in Full");
 }
 
 TEST_CASE("a lower component declaration preserves the profile's support level") {
