@@ -549,6 +549,21 @@ TEST_CASE("a type mismatch is reported") {
                 "type mismatch is reported");
 }
 
+TEST_CASE("ROUTE wire types agree across X3D 4.0 profiles") {
+  for (const std::string profile : {"Core", "Interchange", "Interactive", "MPEG4Interactive",
+                                    "Immersive", "Full", "CADInterchange", "MedicalInterchange"}) {
+    CAPTURE(profile);
+    const auto xml = "<X3D version='4.0' profile='" + profile + "'><Scene>"
+        "<MetadataDouble DEF='Source'/><MetadataDouble DEF='Match'/><MetadataString DEF='Different'/>"
+        "<ROUTE fromNode='Source' fromField='value_changed' toNode='Match' toField='set_value'/>"
+        "<ROUTE fromNode='Source' fromField='value_changed' toNode='Different' toField='set_value'/>"
+        "</Scene></X3D>";
+    const auto diagnostics = routeDiags(xml.c_str());
+    REQUIRE(diagnostics.size() == 1);
+    CHECK(has(diagnostics, "ROUTE Source.value_changed TO Different.set_value: type mismatch"));
+  }
+}
+
 TEST_CASE("an unknown field is reported") {
   auto d = routeDiags(
       R"(<X3D version="4.0"><Scene><Transform DEF="T"/><TimeSensor DEF="C"/>)"

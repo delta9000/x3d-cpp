@@ -19,6 +19,8 @@ public class Prober extends Base {
         ctx.addRoute(probe, "translation_changed", follower, "set_translation");
         ctx.addRoute(probe, "translation", follower, "translation");
       });
+      status("routeTypeStatus", () ->
+          ctx.addRoute(probe, "translation_changed", ctx.getNamedNode("Follower"), "set_rotation"));
       status("missingStatus", () -> ctx.getNamedNode("NoSuchNode"));
       status("escalateStatus", () -> ((SFBool) self.getField("directOutput")).setValue(true));
       browser.println("probed at " + e.getTime() + " in " + browser.getName());

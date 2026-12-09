@@ -444,6 +444,7 @@ namespace {
 bool valueFitsField(const X3DNode &node, const FieldInfo &info, const std::any &value) {
   if (!value.has_value()) return true; // a re-read: delivers the field as it stands
   if (info.isEnum() && value.type() == typeid(std::string)) return true;
+  if (info.type == X3DFieldType::MFEnum && value.type() == typeid(MFString)) return true;
   if (anyMatchesFieldType(value, info.type)) return true;
   return info.get && info.get(node).type() == value.type();
 }
@@ -586,8 +587,12 @@ void X3DExecutionContext::indexProtoOutputs(const Scene &scene) {
 std::any X3DExecutionContext::readProtoOutputSource(const FieldAddress &source, X3DFieldType type) const {
   const auto field = findEffectiveField(*source.node, *authorFields_, source.field);
   if (!field || !field->get) return {};
-  if (type == X3DFieldType::SFString && field->isEnum() && field->getEnumString)
-    return std::string(field->getEnumString(*source.node));
+  if (field->getEnumString) {
+    if (type == X3DFieldType::SFString && field->type == X3DFieldType::SFEnum)
+      return field->getEnumString(*source.node);
+    if (type == X3DFieldType::MFString && field->type == X3DFieldType::MFEnum)
+      return parseEnumTokens(field->getEnumString(*source.node));
+  }
   return field->get(*source.node);
 }
 
@@ -696,15 +701,19 @@ std::optional<X3DFieldType> X3DExecutionContext::fieldType(const X3DNode *node, 
 }
 
 FieldWriteResult X3DExecutionContext::postEvent(X3DNode *node, const std::string &field, const FieldValue &value) {
-  if (auto declared = fieldType(node, field); declared && *declared != value.type())
+  if (auto declared = fieldType(node, field); declared && !sameWireType(*declared, value.type()))
     return FieldWriteResult::TypeMismatch;
+  if (value.type() == X3DFieldType::MFEnum)
+    return postEvent(node, field, std::any(*value.get<MFString>()));
   return postEvent(node, field, value.toAny());
 }
 
 FieldWriteResult X3DExecutionContext::writeField(X3DNode *node, const std::string &field,
                                                  const FieldValue &value) {
-  if (auto declared = fieldType(node, field); declared && *declared != value.type())
+  if (auto declared = fieldType(node, field); declared && !sameWireType(*declared, value.type()))
     return FieldWriteResult::TypeMismatch;
+  if (value.type() == X3DFieldType::MFEnum)
+    return writeField(node, field, std::any(*value.get<MFString>()));
   return writeField(node, field, value.toAny());
 }
 
@@ -739,11 +748,19 @@ FieldWriteResult X3DExecutionContext::writeField(X3DNode *node,
     // add/remove MFNode inputs edit the stored list; retain what they drop.
     if (info->access == AccessType::InputOnly && info->type == X3DFieldType::MFNode)
       retained = cascade_.editNodeList(address, value, false);
-    if (const auto *tokens = std::any_cast<std::string>(&value); info->isEnum() && tokens) {
-      if (!EventCascade::acceptsEnumString(*node, *info, *tokens))
+    bool wroteEnumTokens = false;
+    if (info->isEnum() && EventCascade::carriesEnumTokens(value)) {
+      auto normalized = value;
+      if (!EventCascade::normalizeEnumList(*node, *info, normalized))
         return FieldWriteResult::TypeMismatch;
-      EventCascade::setEnumInput(*node, *info, *tokens);
-    } else {
+      if (const auto *tokens = std::any_cast<std::string>(&normalized)) {
+        if (!EventCascade::acceptsEnumString(*node, *info, *tokens))
+          return FieldWriteResult::TypeMismatch;
+        EventCascade::setEnumInput(*node, *info, *tokens);
+        wroteEnumTokens = true;
+      }
+    }
+    if (!wroteEnumTokens) {
       try {
         info->set(*node, value);
       } catch (const std::bad_any_cast &) {
@@ -753,7 +770,7 @@ FieldWriteResult X3DExecutionContext::writeField(X3DNode *node,
     }
     onFieldWritten(address, std::move(retained), value);
     // As a routed delivery does: set_spine replaces spine, and so on.
-    if (!(info->isEnum() && std::any_cast<std::string>(&value)))
+    if (!wroteEnumTokens)
       cascade_.replaceInitialValue(address, *info, value);
     return FieldWriteResult::Ok;
   }

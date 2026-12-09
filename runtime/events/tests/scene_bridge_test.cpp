@@ -159,6 +159,64 @@ TEST_CASE("enum-backed SFString routes as SFString") {
   CHECK((update->getEnumString(*other) == "ALWAYS"));
 }
 
+TEST_CASE("enum-backed MFString routes as an X3D string list") {
+  auto source = createX3DNode("Layout");
+  auto strings = createX3DNode("MetadataString");
+  auto sink = createX3DNode("Layout");
+
+  Scene scene;
+  scene.define("Source", source);
+  scene.define("List", strings);
+  scene.define("Sink", sink);
+  scene.routes.emplace_back("Source", "align_changed", "List", "set_value");
+  scene.routes.emplace_back("List", "value_changed", "Sink", "set_align");
+
+  X3DExecutionContext ctx;
+  const auto routes = buildRoutes(scene, ctx);
+  REQUIRE(routes.ok());
+  REQUIRE(routes.routesAdded == 2);
+  const auto *value = findField(*strings, "value");
+  const auto *align = findField(*sink, "align");
+  REQUIRE(value);
+  REQUIRE(align);
+
+  REQUIRE(ctx.postEvent(source.get(), "set_align", std::string("LEFT TOP")) == FieldWriteResult::Ok);
+  ctx.tick(1.0);
+  CHECK(std::any_cast<MFString>(value->get(*strings)) == MFString{"LEFT", "TOP"});
+  CHECK(align->getEnumString(*sink) == "LEFT TOP");
+
+  REQUIRE(ctx.postEvent(strings.get(), "set_value", MFString{"RIGHT", "BOTTOM"}) == FieldWriteResult::Ok);
+  ctx.tick(2.0);
+  CHECK(align->getEnumString(*sink) == "RIGHT BOTTOM");
+
+  // An individual MFString item must be one permitted token. A string with
+  // internal whitespace must not be treated as two elements.
+  REQUIRE(ctx.postEvent(strings.get(), "set_value", MFString{"LEFT TOP"}) == FieldWriteResult::Ok);
+  ctx.tick(3.0);
+  CHECK(align->getEnumString(*sink) == "RIGHT BOTTOM");
+
+  REQUIRE(ctx.postEvent(source.get(), "set_align", MFString{"CENTER", "TOP"}) == FieldWriteResult::Ok);
+  ctx.tick(4.0);
+  CHECK(std::any_cast<MFString>(value->get(*strings)) == MFString{"CENTER", "TOP"});
+  CHECK(align->getEnumString(*sink) == "CENTER TOP");
+
+  ctx.tick(5.0, std::vector<X3DExecutionContext::RetainedInput>{
+      {{source.get(), "align"}, MFString{"LEFT", "BOTTOM"}}});
+  CHECK(std::any_cast<MFString>(value->get(*strings)) == MFString{"LEFT", "BOTTOM"});
+  CHECK(align->getEnumString(*sink) == "LEFT BOTTOM");
+
+  const auto typed = FieldValue::fromAny(X3DFieldType::MFString, MFString{"RIGHT", "TOP"});
+  REQUIRE(typed);
+  REQUIRE(ctx.writeField(source.get(), "align", *typed) == FieldWriteResult::Ok);
+  CHECK(findField(*source, "align")->getEnumString(*source) == "RIGHT TOP");
+  CHECK(ctx.postEvent(source.get(), "set_align", MFString{"LEFT TOP"}) == FieldWriteResult::TypeMismatch);
+
+  const auto enumList = FieldValue::of(X3DFieldType::MFEnum, MFString{"CENTER", "BOTTOM"});
+  REQUIRE(ctx.postEvent(strings.get(), "set_value", enumList) == FieldWriteResult::Ok);
+  ctx.tick(6.0);
+  CHECK(align->getEnumString(*sink) == "CENTER BOTTOM");
+}
+
 // (2) Load a document with ROUTEs and tick it
 TEST_CASE("load and tick") {
   std::string text = readFile(g_dataDir + "/animated_transform.x3dv");
