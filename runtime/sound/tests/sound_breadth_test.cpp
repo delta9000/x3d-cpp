@@ -171,12 +171,52 @@ TEST_CASE("Convolver applies a mono impulse response across render blocks") {
 
     rig.ctx.postEvent(convolver.get(), "normalize", SFBool{true});
     rig.ctx.tick(2.0);
-    CHECK(rig.mono(32)[0] ==
-          doctest::Approx(0.00125 * 44100.0 / kRate).epsilon(1e-6));
+    CHECK(rig.mono(32)[0] == 0.5f);
+
+    // A same-value write installs the IR again under the current flag.
+    rig.ctx.postEvent(convolver.get(), "buffer", MFFloat{0.5f});
+    rig.ctx.tick(2.25);
+    const auto normalized = doctest::Approx(0.00125 * 44100.0 / kRate).epsilon(1e-6);
+    CHECK(rig.mono(32)[0] == normalized);
+
+    // The two writes belong to one tick. The buffer captures the flag
+    // at the time of the buffer write.
+    REQUIRE(rig.ctx.writeField(convolver.get(), "buffer", MFFloat{1.0f}) == FieldWriteResult::Ok);
+    REQUIRE(rig.ctx.writeField(convolver.get(), "normalize", SFBool{false}) == FieldWriteResult::Ok);
+    rig.ctx.tick(2.5);
+    CHECK(rig.mono(32)[0] == normalized);
+
+    convolver->setBuffer(MFFloat{1.0f});
+    rig.ctx.tick(2.75);
+    CHECK(rig.mono(32)[0] == 1.0f);
 
     rig.ctx.postEvent(convolver.get(), "enabled", SFBool{false});
     rig.ctx.tick(3.0);
     CHECK(rig.mono(32) == samples);
+  }
+}
+
+TEST_CASE("Convolver normalization calibrates to power and render rate on every channel") {
+  for (const float sampleRate : {44100.0f, 48000.0f}) {
+    CAPTURE(sampleRate);
+    auto src = buffer({1.0f, 0.0f, 0.0f, 0.5f});
+    src->setNumberOfChannels(2);
+    src->setSampleRate(sampleRate);
+    auto convolver = std::make_shared<Convolver>();
+    convolver->setBuffer({0.25f, 0.5f});
+    convolver->setNormalize(true);
+    convolver->setGain(0.5f);
+    convolver->setChildren({src});
+    SoundScene rig({destination({convolver})});
+    std::vector<float> out;
+    rig.sound->renderStereo(2, sampleRate, out);
+    REQUIRE(out.size() == 4);
+    const double rmsPower = std::sqrt((0.25 * 0.25 + 0.5 * 0.5) / 2.0);
+    const double scale = 0.5 * 0.00125 * 44100.0 / (sampleRate * rmsPower);
+    CHECK(out[0] == doctest::Approx(0.25 * scale).epsilon(1e-7));
+    CHECK(out[1] == 0.0f);
+    CHECK(out[2] == doctest::Approx(0.5 * scale).epsilon(1e-7));
+    CHECK(out[3] == doctest::Approx(0.125 * scale).epsilon(1e-7));
   }
 }
 

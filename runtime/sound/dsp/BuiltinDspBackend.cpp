@@ -204,6 +204,7 @@ struct Node {
   std::unordered_map<std::uint64_t, Voice> voices;
   double customGain = 0.0;
   double impulseScale = 1.0;
+  bool normalizeImpulse = false;
   std::size_t partition = 0; // convolution block size B
   std::vector<std::vector<std::complex<double>>> irSpectra; // tail partitions
   int playState = 0;
@@ -468,6 +469,7 @@ void analyse(Node &node, Voice &voice) {
 // 1..P-1 once, so rendering costs O(B + L/B) per sample instead of O(L).
 void prepareImpulse(Node &node) {
   auto &ir = node.params.impulseResponse;
+  node.normalizeImpulse = node.params.normalize;
   node.irSpectra.clear();
   node.partition = 0;
   if (ir.empty()) return;
@@ -540,7 +542,7 @@ void convolve(Voice &voice, const Node &node, double sampleRate) {
     }
   }
   const std::size_t headTaps = std::min(b, ir.size());
-  const double gain = p.normalize ? p.gain * node.impulseScale / sampleRate : p.gain;
+  const double gain = node.normalizeImpulse ? p.gain * node.impulseScale / sampleRate : p.gain;
   std::vector<std::complex<double>> work(partitions ? 2 * b : 0);
   for (std::size_t frame = 0; frame < block.samples.size(); frame += channels) {
     for (std::size_t channel = 0; channel < channels; ++channel) {

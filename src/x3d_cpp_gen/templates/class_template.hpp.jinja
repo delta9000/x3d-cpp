@@ -5,7 +5,8 @@
 #include "x3d/core/X3DReflection.hpp"
 #include <algorithm>
 #include <any>
-#include <functional>
+{% if class_name == "Convolver" %}#include <cstdint>
+{% endif %}#include <functional>
 #include <stdexcept>
 {% for dep in dependencies %}
 #include "x3d/nodes/{{ dep }}.hpp"
@@ -46,6 +47,11 @@ public:
     {% if class_name == "X3DSoundProcessingNode" %}
     /// X3D Part 1 §§16.4.1 and 16.4.12 fix the tail time for some processors.
     bool hasFixedZeroTailTime() const noexcept;
+    {% endif %}
+    {% if class_name == "Convolver" %}
+    /// §16.4.9 applies normalization when the impulse response is written.
+    std::uint64_t bufferRevision() const noexcept { return _bufferRevision; }
+    bool bufferNormalization() const noexcept { return _bufferNormalization; }
     {% endif %}
     {% if class_name == "HAnimMotion" %}
     /// An omitted endFrame follows the last available frame (ISO/IEC 19774-2 §6.3).
@@ -178,6 +184,8 @@ public:
         {{ field.cpp_ident }} = value;
         {% if class_name == "HAnimMotion" and field.x3d_name in ["endFrame", "frameIndex"] %}
         _hasExplicit{{ field.name_pascal }} = true;
+        {% elif class_name == "Convolver" and field.x3d_name == "buffer" %}
+        recordBufferWrite();
         {% endif %}
     }
 
@@ -187,6 +195,9 @@ public:
         {{ field.validator_name }}(value);
         {% endif %}
         {{ field.cpp_ident }} = std::move(value);
+        {% if class_name == "Convolver" and field.x3d_name == "buffer" %}
+        recordBufferWrite();
+        {% endif %}
     }
     {% endif %}
 
@@ -200,6 +211,8 @@ public:
         {{ field.cpp_ident }} = value;
         {% if class_name == "HAnimMotion" and field.x3d_name in ["endFrame", "frameIndex"] %}
         _hasExplicit{{ field.name_pascal }} = true;
+        {% elif class_name == "Convolver" and field.x3d_name == "buffer" %}
+        recordBufferWrite();
         {% endif %}
     }
     {% endif %}
@@ -274,6 +287,14 @@ private:
     {% if class_name == "HAnimMotion" %}
     bool _hasExplicitEndFrame{false};
     bool _hasExplicitFrameIndex{false};
+    {% endif %}
+    {% if class_name == "Convolver" %}
+    void recordBufferWrite() noexcept {
+        ++_bufferRevision;
+        _bufferNormalization = _normalize;
+    }
+    std::uint64_t _bufferRevision{0};
+    bool _bufferNormalization{false};
     {% endif %}
     {#- Shared validation helpers (used by both copy and move setters). -#}
     {% for field in fields %}
