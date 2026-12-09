@@ -26,8 +26,8 @@
 
 #include <algorithm>
 #include <cmath>
-#include <algorithm>
 #include <functional>
+#include <list>
 #include <string>
 #include <unordered_map>
 #include <unordered_set>
@@ -48,21 +48,32 @@ public:
     }
     else if (t == "ProximitySensor" || t == "GeoProximitySensor" ||
              t == "VisibilitySensor" || t == "TransformSensor") {
-      sensorActive_.emplace(node, false);
-      sensorBelowValid_ = false;
+      auto [entry, inserted] = sensorIndex_.try_emplace(node, sensors_.end());
+      if (inserted) {
+        try {
+          entry->second = sensors_.emplace(sensors_.end(), node, false);
+        } catch (...) {
+          sensorIndex_.erase(entry);
+          throw;
+        }
+        sensorBelowValid_ = false;
+      }
     }
   }
 
   // §22.4.1–§22.4.3: removing an active sensor ends its activity.
   void beforeDetach(X3DNode *node, X3DExecutionContext &ctx) override {
-    if (auto it = sensorActive_.find(node); it != sensorActive_.end())
-      leaveHierarchy(node, it->second, ctx.now(), ctx);
+    if (auto it = sensorIndex_.find(node); it != sensorIndex_.end())
+      leaveHierarchy(node, it->second->active, ctx.now(), ctx);
   }
 
   void detach(X3DNode *node, X3DExecutionContext &) override {
     const auto *lod = dynamic_cast<const x3d::nodes::LOD *>(node);
     if (lodLevel_.erase(node) && lod && lod->getForceTransitions()) --forcedLodCount_;
-    sensorActive_.erase(node);
+    if (auto it = sensorIndex_.find(node); it != sensorIndex_.end()) {
+      sensors_.erase(it->second);
+      sensorIndex_.erase(it);
+    }
     proxState_.erase(node);
     trSensorState_.erase(node);
     motion_.erase(node);
@@ -125,7 +136,7 @@ public:
       }
       announceLevel(node, lvl, last, ctx);
     }
-    if (sensorActive_.empty()) { budgetExceeded_ = false; return; }
+    if (sensors_.empty()) { budgetExceeded_ = false; return; }
     // ADR-0034: a sensor reachable only through a
     // non-selected Switch child or inactive LOD level is treated as removed from
     // the transformation hierarchy. Compute the active set once (roots -> active
@@ -143,9 +154,9 @@ public:
         rebuildSensorBelow(ctx);
       collectActive(ctx);
     }
-    else for (const auto &[node, active] : sensorActive_)
+    else for (const auto &[node, active] : sensors_)
       sensorPaths_[node].push_back({ctx.worldTransformAny(node), {}});
-    for (auto &[node, active] : sensorActive_) {
+    for (auto &[node, active] : sensors_) {
       if (gate && !sensorPaths_.count(node)) {
         leaveHierarchy(node, active, now, ctx);
         continue;
@@ -281,7 +292,7 @@ private:
     }
     pending.clear();
     for (const X3DNode *n : seen)
-      if (sensorActive_.count(const_cast<X3DNode *>(n)) && sensorBelow_.insert(n).second)
+      if (sensorIndex_.contains(n) && sensorBelow_.insert(n).second)
         pending.push_back(n);
     while (!pending.empty()) {
       const X3DNode *n = pending.back(); pending.pop_back();
@@ -357,11 +368,12 @@ private:
     if (TransformSystem::isTransform(n)) world = world * TransformSystem::localMatrix(n, ctx.geoProjection());
     walkPath_.push_back(n);
     // Under a §36 layout the sensor box sits in the screen-relative frame.
-    if (layoutDepth_ > 0 && sensorActive_.count(const_cast<X3DNode *>(n)))
+    const bool sensor = sensorIndex_.contains(n);
+    if (layoutDepth_ > 0 && sensor)
       world = ctx.layoutPathFrame(walkPath_, n);
     const bool layoutHere = ctx.layerIndex().hasScreenNodes() && layout::isLayoutFrame(n);
     if (layoutHere) ++layoutDepth_;
-    if (sensorActive_.count(const_cast<X3DNode *>(n))) {
+    if (sensor) {
       auto &paths = sensorPaths_[n];
       if (dynamic_cast<const x3d::nodes::TransformSensor *>(n) != nullptr)
         paths.push_back({world, walkPath_});
@@ -767,10 +779,18 @@ private:
     extract::PathKey nodes;
   };
 
+  struct SensorState {
+    X3DNode *node;
+    bool active;
+  };
+
   ViewVolume viewVolume_{};
   std::unordered_map<X3DNode *, int> lodLevel_;      // last announced level
   std::size_t forcedLodCount_ = 0;
-  std::unordered_map<X3DNode *, bool> sensorActive_; // last isActive
+  // Deliver simultaneous updates in attachment order so unrelated nodes
+  // cannot change the trace by changing a sensor's allocation address.
+  std::list<SensorState> sensors_;
+  std::unordered_map<const X3DNode *, std::list<SensorState>::iterator> sensorIndex_;
   std::unordered_map<X3DNode *, ProxState> proxState_;
   std::unordered_map<X3DNode *, TransformSensorState> trSensorState_;
   std::unordered_map<X3DNode *, MotionState> motion_;
