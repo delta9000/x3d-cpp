@@ -423,6 +423,39 @@ def test_relative_events_use_watched_values_from_the_same_tick() -> None:
     assert fw.compare(model, p, both, 4)[0][0].rule == "echo"
 
 
+def test_frame_checks_use_the_named_placement_and_falsify() -> None:
+    class FeedProbe(Probe):
+        feed_ticks = (0,)
+        mesh_ticks = (1,)
+
+    model = FeedProbe(random.Random(0), CLOCK)
+    script = fw.scenario_text(CLOCK, [("N1", model, []), ("N2", model, [])])
+    assert script.count("at 0.0 feed") == 1
+    assert script.count("at 0.0625 mesh") == 1
+    observed = fw.observe({
+        "initial": {}, "ticks": [],
+        "feeds": [{"tick": 0, "feed": {"items": {
+            "N1": {"boundsMin": [0, 0, 0]}, "N1_Part": {"boundsMin": [1, 0, 0]},
+            "N2_Part": {"boundsMin": [5, 0, 0]},
+        }}}],
+        "meshes": [{"tick": 1, "items": {"N1_Part": {"positions": [1, 0, 0]}}}],
+    }, "N1", set())
+    p = fw.Prediction()
+    p.frames[0] = [
+        fw.FrameCheck("", "echo", "root at the origin", lambda item: item["boundsMin"][0] == 0),
+        fw.FrameCheck("Part", "echo", "child at x=1", lambda item: item["boundsMin"][0] == 1),
+        fw.FrameCheck("Unknown", "either", "no sample", lambda item: None if not item else False),
+    ]
+    p.frames[1] = [
+        fw.FrameCheck("Part", "echo", "vertex at x=1",
+                      lambda item: item["positions"] == [1, 0, 0], "mesh"),
+    ]
+    failures, hits = fw.compare(model, p, observed, 2)
+    assert failures == [] and hits["echo"] == 3 and hits["open:either"] == 1
+    assert fw.break_rule(model, p, "echo") == 3
+    assert len(fw.compare(model, p, observed, 2)[0]) == 3
+
+
 @pytest.mark.parametrize("name", sorted(MODELS))
 def test_every_checked_rule_can_be_falsified_somewhere(name: str) -> None:
     """Each non-open rule decides at least one prediction over a few seeds."""

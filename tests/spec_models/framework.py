@@ -223,12 +223,30 @@ class Out:
     also: tuple[str, ...] = ()      # other rules the value depends on
 
 
+@dataclass(frozen=True)
+class FrameCheck:
+    """A predicate about a placement in a requested render-feed or mesh frame.
+
+    Missing placements are represented by an empty dict. A None verdict marks
+    an observation the clause leaves undecided, such as motion in a frame with
+    no particles when the clause gives no minimum birth rate.
+    """
+
+    item: str
+    rule: str
+    expected: str
+    check: Callable[[dict], bool | None]
+    stream: str = "feed"
+    falsified: bool = False
+
+
 @dataclass
 class Prediction:
     initial: dict[str, tuple[Expectation, str]] = field(default_factory=dict)
     events: dict[int, list[Out]] = field(default_factory=dict)
     stored: dict[int, dict[str, tuple[Expectation, str]]] = field(default_factory=dict)
     pending: list[str] = field(default_factory=list)
+    frames: dict[int, list[FrameCheck]] = field(default_factory=dict)
 
     def note(self, rule: str) -> None:
         """Credit a rule that shaped the next emitted value besides the one it names."""
@@ -305,6 +323,8 @@ class Model:
     covers: tuple[str, ...] = ()    # fields whose behaviour the model decides
     requires: tuple[str, ...] = ()  # runner backends the model needs: "physics", "scriptEngine"
     ticks = 40                      # ticks per run
+    feed_ticks: tuple[int, ...] = ()
+    mesh_ticks: tuple[int, ...] = ()
     clocks: list[tuple[int, float]] | None = None   # (fps, t0) pairs; None = CLOCKS
     # True when the inputs act on the whole scene (pointer, viewer, keys), so
     # that each case runs in a scene of its own.
@@ -366,6 +386,10 @@ def scenario_text(clock: Clock, cases: list[tuple[str, Model, list[Send]]]) -> s
         for fname in sorted(set(model.outputs) | set(model.stored)):
             lines.append(f"watch {address(name, fname)}")
     actions = []
+    for stream in ("feed", "mesh"):
+        ticks = {tick for _, model, _ in cases for tick in getattr(model, stream + "_ticks")}
+        actions.extend((tick, 0, f"at {xm.fmt64(tick / clock.fps)} {stream}")
+                       for tick in sorted(ticks))
     for name, _, sends in cases:
         for order, s in enumerate(sends):
             if s.type == ACT:
@@ -424,6 +448,7 @@ class Observed:
     initial: dict[str, str]
     events: dict[int, dict[str, list[str]]]
     stored: dict[int, dict[str, str]]     # the value each watched field holds after a tick
+    frames: dict[tuple[str, int], dict] = field(default_factory=dict)
 
 
 def _own(name: str, key: str) -> str | None:
@@ -449,7 +474,15 @@ def observe(result: dict, name: str, watched: set[str]) -> Observed:
             if (f := _own(name, key)) is not None:
                 current[f] = value
         stored[k] = {f: current[f] for f in watched if f in current}
-    return Observed(initial, events, stored)
+    frames = {}
+    for stream, kind in (("feed", "feeds"), ("mesh", "meshes")):
+        for entry in result.get(kind, ()):
+            items = entry["feed"]["items"] if stream == "feed" else entry["items"]
+            frames[stream, entry["tick"]] = {
+                key.removeprefix(name).removeprefix("_"): value
+                for key, value in items.items() if key == name or key.startswith(name + "_")
+            }
+    return Observed(initial, events, stored, frames)
 
 
 # --------------------------------------------------------------- comparing
@@ -571,6 +604,18 @@ def compare(model: Model, prediction: Prediction, seen: Observed, ticks: int
             if value is None or resolved is None or not resolved.accepts(ftype, value):
                 out.append(Mismatch(rule, k, name, (resolved or want).show(ftype),
                                     repr(text), "stored"))
+        for check in prediction.frames.get(k, ()):
+            frame = seen.frames.get((check.stream, k))
+            item = frame.get(check.item, {}) if frame is not None else {}
+            verdict = check.check(item) if frame is not None else False
+            if verdict is None:
+                hits["open:" + check.rule] += 1
+                continue
+            settled(check.rule)
+            if verdict == check.falsified:
+                expected = "violation of " + check.expected if check.falsified else check.expected
+                actual = repr(item)[:200] if frame is not None else "no captured frame"
+                out.append(Mismatch(check.rule, k, check.item, expected, actual, check.stream))
     return out, hits
 
 
@@ -674,6 +719,11 @@ def break_rule(model: Model, p: Prediction, rule: str) -> int:
                 if broken is not None:
                     fields[name] = (broken, r)
                     changed += 1
+    for checks in p.frames.values():
+        for i, check in enumerate(checks):
+            if check.rule == rule:
+                checks[i] = replace(check, falsified=True)
+                changed += 1
     return changed
 
 
@@ -682,6 +732,8 @@ def _may_only(p: Prediction, rule: str) -> bool:
     if any(r == rule for _, r in p.initial.values()):
         return False
     if any(r == rule for fields in p.stored.values() for _, r in fields.values()):
+        return False
+    if any(check.rule == rule for checks in p.frames.values() for check in checks):
         return False
     return all(o.presence == MAY for outs in p.events.values() for o in outs
                if o.rule == rule or rule in o.also)
