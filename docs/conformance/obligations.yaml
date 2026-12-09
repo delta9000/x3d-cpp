@@ -10765,10 +10765,26 @@
 - id: mpeg4-prose-groups-capacity
   source: D.6/table-D.4/2
   surface: host
-  status: partial
+  status: external
   summary: "Groups have a 500-child file limit and minimum capacity, and the host may ignore authored bounds for display."
-  evidence: ["native:x3d_cpuraster_interchange_test"]
-  remaining: "Check the scoped file limit and measured support in an Annex D host."
+  evidence: ["native:Annex grouping limits count authored placements and keep 500 shared shapes"]
+  remaining: "Verify the browser renders the required group capacity using the profile's bounding hint policy."
+  sdk:
+    disposition: host
+    owner: X3D application integration maintainers
+    configuration: "An application advertising X3D 4.0 MPEG4Interactive and its configured rendering backend"
+    acceptance: "Present a scene with 500 distinct group child placements and verify all applicable children remain available for display. Where the profile permits, repeat with the authored bounds ignored."
+
+- id: mpeg4-prose-groups-capacity-sdk
+  source: D.6/table-D.4/2
+  split_from: mpeg4-prose-groups-capacity
+  surface: runtime
+  status: verified
+  summary: "Strict MPEG4Interactive validation rejects a 501st authored child. The SDK preserves and extracts all 500 placements at the Group and Transform boundary."
+  evidence: ["native:Annex grouping limits count authored placements and keep 500 shared shapes"]
+  finding: PROFILE-ANNEX-STRINGS-AND-GROUPS
+  sdk:
+    disposition: sdk
 
 - id: mpeg4-prose-interpolator-capacity
   source: D.6/table-D.4/3
@@ -10848,9 +10864,10 @@
 - id: mpeg4-prose-sfstring-capacity
   source: D.6/table-D.4/16
   surface: host
-  status: gap
+  status: verified
   summary: "SFString has a 30,000 UTF-8 octet file limit and minimum support."
-  remaining: "Check the scoped file limit and measured support in an Annex D host."
+  evidence: ["native:Annex profiles count UTF-8 string limits on their listed nodes"]
+  finding: PROFILE-ANNEX-STRINGS-AND-GROUPS
   sdk:
     disposition: sdk
 
@@ -10920,9 +10937,10 @@
 - id: mpeg4-prose-mfstring-capacity
   source: D.6/table-D.4/30
   surface: host
-  status: gap
+  status: verified
   summary: "MFString must support ten strings with 30,000 UTF-8 octets allowed per string."
-  remaining: "Check the scoped file limit and measured support in an Annex D host."
+  evidence: ["native:Annex profiles count UTF-8 string limits on their listed nodes"]
+  finding: PROFILE-ANNEX-STRINGS-AND-GROUPS
   sdk:
     disposition: sdk
 
@@ -11238,10 +11256,26 @@
 - id: interchange-prose-group-capacity
   source: B.6/table-B.4/2
   surface: host
-  status: partial
+  status: external
   summary: "Group scenes allow 500 children and the minimum browser can ignore authored bounding hints for display."
-  evidence: ["native:x3d_cpuraster_interchange_test"]
-  remaining: "Measure the node capacity and verify profile-specific handling of bounding hints."
+  evidence: ["native:Annex grouping limits count authored placements and keep 500 shared shapes"]
+  remaining: "Verify the browser renders the required group capacity using the profile's bounding hint policy."
+  sdk:
+    disposition: host
+    owner: X3D application integration maintainers
+    configuration: "An application advertising X3D 4.0 Interchange and its configured rendering backend"
+    acceptance: "Present a scene with 500 distinct group child placements and verify all applicable children remain available for display. Where the profile permits, repeat with the authored bounds ignored."
+
+- id: interchange-prose-group-capacity-sdk
+  source: B.6/table-B.4/2
+  split_from: interchange-prose-group-capacity
+  surface: runtime
+  status: verified
+  summary: "Strict Interchange validation rejects a 501st authored child. The SDK preserves and extracts all 500 placements at the Group and Transform boundary."
+  evidence: ["native:Annex grouping limits count authored placements and keep 500 shared shapes"]
+  finding: PROFILE-ANNEX-STRINGS-AND-GROUPS
+  sdk:
+    disposition: sdk
 
 - id: interchange-prose-interpolator-capacity
   source: B.6/table-B.4/3
@@ -11320,9 +11354,10 @@
 - id: interchange-prose-string-limits
   source: B.6/table-B.4/16
   surface: host
-  status: gap
+  status: verified
   summary: "An SFString allows 30,000 UTF-8 octets. MFString allows ten entries and accepts 30,000 octets per entry."
-  remaining: "Test UTF-8 limits including a multibyte boundary through file ingest and host presentation."
+  evidence: ["native:Annex profiles count UTF-8 string limits on their listed nodes"]
+  finding: PROFILE-ANNEX-STRINGS-AND-GROUPS
   sdk:
     disposition: sdk
 
@@ -11685,10 +11720,26 @@
 - id: interactive-prose-group-capacity
   source: C.6/table-C.4/2
   surface: host
-  status: partial
+  status: external
   summary: "Group scenes allow 500 children and the minimum browser can ignore authored bounding hints for display."
-  evidence: ["native:x3d_cpuraster_interchange_test"]
-  remaining: "Measure the node capacity and verify profile-specific handling of bounding hints."
+  evidence: ["native:Annex grouping limits count authored placements and keep 500 shared shapes"]
+  remaining: "Verify the browser renders the required group capacity using the profile's bounding hint policy."
+  sdk:
+    disposition: host
+    owner: X3D application integration maintainers
+    configuration: "An application advertising X3D 4.0 Interactive and its configured rendering backend"
+    acceptance: "Present a scene with 500 distinct group child placements and verify all applicable children remain available for display. Where the profile permits, repeat with the authored bounds ignored."
+
+- id: interactive-prose-group-capacity-sdk
+  source: C.6/table-C.4/2
+  split_from: interactive-prose-group-capacity
+  surface: runtime
+  status: verified
+  summary: "Strict Interactive validation rejects a 501st authored child. The SDK preserves and extracts all 500 placements at the Group and Transform boundary."
+  evidence: ["native:Annex grouping limits count authored placements and keep 500 shared shapes"]
+  finding: PROFILE-ANNEX-STRINGS-AND-GROUPS
+  sdk:
+    disposition: sdk
 
 - id: interactive-prose-interpolator-capacity
   source: C.6/table-C.4/3
@@ -11767,9 +11818,10 @@
 - id: interactive-prose-string-limits
   source: C.6/table-C.4/16
   surface: host
-  status: gap
+  status: verified
   summary: "An SFString allows 30,000 UTF-8 octets. MFString allows ten entries and accepts 30,000 octets per entry."
-  remaining: "Test UTF-8 limits including a multibyte boundary through file ingest and host presentation."
+  evidence: ["native:Annex profiles count UTF-8 string limits on their listed nodes"]
+  finding: PROFILE-ANNEX-STRINGS-AND-GROUPS
   sdk:
     disposition: sdk
 
@@ -12007,9 +12059,27 @@
 - id: cadinterchange-prose-group-capacity
   source: H.6/table-H.4/2
   surface: host
-  status: gap
+  status: external
   summary: "The published CAD group file limit and minimum browser capacity are 16,777,216 children."
-  remaining: "Measure the node capacity and verify profile-specific handling of bounding hints."
+  evidence: ["native:Annex grouping limits count authored placements and keep 500 shared shapes"]
+  remaining: "Verify the browser renders the required group capacity using the profile's bounding hint policy."
+  sdk:
+    disposition: host
+    owner: X3D application integration maintainers
+    configuration: "An application advertising X3D 4.0 CADInterchange and its configured rendering backend"
+    acceptance: "Present a scene with 16,777,216 distinct group child placements and verify all applicable children remain available for display. Where the profile permits, repeat with the authored bounds ignored."
+
+- id: cadinterchange-prose-group-capacity-sdk
+  source: H.6/table-H.4/2
+  split_from: cadinterchange-prose-group-capacity
+  surface: runtime
+  status: partial
+  summary: "Strict CADInterchange validation uses the Annex H child limit and accepts 501 authored Group children."
+  remaining: "Exercise the exact CADInterchange boundary and the first excess placement through supported resource budgets."
+  evidence: ["native:Annex grouping limits count authored placements and keep 500 shared shapes"]
+  finding: PROFILE-ANNEX-STRINGS-AND-GROUPS
+  sdk:
+    disposition: sdk
 
 - id: cadinterchange-prose-light-capacity
   source: H.6/table-H.4/3
@@ -12078,9 +12148,10 @@
 - id: cadinterchange-prose-string-limits
   source: H.6/table-H.4/15
   surface: host
-  status: gap
+  status: verified
   summary: "An SFString allows 30,000 UTF-8 octets. MFString allows ten entries and accepts 30,000 octets per entry."
-  remaining: "Test UTF-8 limits including a multibyte boundary through file ingest and host presentation."
+  evidence: ["native:Annex profiles count UTF-8 string limits on their listed nodes"]
+  finding: PROFILE-ANNEX-STRINGS-AND-GROUPS
   sdk:
     disposition: sdk
 
@@ -12645,9 +12716,26 @@
 - id: immersive-prose-all-groups
   source: E.6/table-E.4/2
   surface: host
-  status: gap
+  status: external
   summary: "All groups file rule: 500 children. Browser requirement: 500 children. Ignore bboxCenter and bboxSize."
-  remaining: "Verify the authored children limit and minimum host capacity, including the permitted treatment of bounding hints."
+  evidence: ["native:Annex grouping limits count authored placements and keep 500 shared shapes"]
+  remaining: "Verify the browser renders the required group capacity using the profile's bounding hint policy."
+  sdk:
+    disposition: host
+    owner: X3D application integration maintainers
+    configuration: "An application advertising X3D 4.0 Immersive and its configured rendering backend"
+    acceptance: "Present a scene with 500 distinct group child placements and verify all applicable children remain available for display. Where the profile permits, repeat with the authored bounds ignored."
+
+- id: immersive-prose-all-groups-sdk
+  source: E.6/table-E.4/2
+  split_from: immersive-prose-all-groups
+  surface: runtime
+  status: verified
+  summary: "Strict Immersive validation rejects a 501st authored child. The SDK preserves and extracts all 500 placements at the Group and Transform boundary."
+  evidence: ["native:Annex grouping limits count authored placements and keep 500 shared shapes"]
+  finding: PROFILE-ANNEX-STRINGS-AND-GROUPS
+  sdk:
+    disposition: sdk
 
 - id: immersive-prose-all-interpolators
   source: E.6/table-E.4/3
@@ -12761,9 +12849,10 @@
 - id: immersive-prose-sfstring
   source: E.6/table-E.4/19
   surface: host
-  status: gap
+  status: verified
   summary: "SFString has the same file limit and browser capacity: 30,000 utf8 octets."
-  remaining: "Run an exact UTF-8 octet boundary test through parsing and field exchange."
+  evidence: ["native:Annex profiles count UTF-8 string limits on their listed nodes"]
+  finding: PROFILE-ANNEX-STRINGS-AND-GROUPS
   sdk:
     disposition: sdk
 
@@ -12869,9 +12958,10 @@
 - id: immersive-prose-mfstring
   source: E.6/table-E.4/33
   surface: host
-  status: gap
+  status: verified
   summary: "MFString has the same file limit and browser capacity: 30,000 utf8 octets per string, 10 strings."
-  remaining: "Exercise the entry count and UTF-8 octet limits, honoring the node-specific overrides."
+  evidence: ["native:Annex profiles count UTF-8 string limits on their listed nodes"]
+  finding: PROFILE-ANNEX-STRINGS-AND-GROUPS
   sdk:
     disposition: sdk
 
@@ -13355,9 +13445,26 @@
 - id: medicalinterchange-prose-all-groups
   source: M.6/table-M.4/2
   surface: host
-  status: gap
+  status: external
   summary: "All groups file rule: 500 children. Browser requirement: 500 children. Optionally ignore bboxCenter and bboxSize."
-  remaining: "Verify the authored children limit and minimum host capacity, including the permitted treatment of bounding hints."
+  evidence: ["native:Annex grouping limits count authored placements and keep 500 shared shapes"]
+  remaining: "Verify the browser renders the required group capacity using the profile's bounding hint policy."
+  sdk:
+    disposition: host
+    owner: X3D application integration maintainers
+    configuration: "An application advertising X3D 4.0 MedicalInterchange and its configured rendering backend"
+    acceptance: "Present a scene with 500 distinct group child placements and verify all applicable children remain available for display. Where the profile permits, repeat with the authored bounds ignored."
+
+- id: medicalinterchange-prose-all-groups-sdk
+  source: M.6/table-M.4/2
+  split_from: medicalinterchange-prose-all-groups
+  surface: runtime
+  status: verified
+  summary: "Strict MedicalInterchange validation rejects a 501st authored child. The SDK preserves and extracts all 500 placements at the Group and Transform boundary."
+  evidence: ["native:Annex grouping limits count authored placements and keep 500 shared shapes"]
+  finding: PROFILE-ANNEX-STRINGS-AND-GROUPS
+  sdk:
+    disposition: sdk
 
 - id: medicalinterchange-prose-all-lights
   source: M.6/table-M.4/3
@@ -13422,9 +13529,10 @@
 - id: medicalinterchange-prose-sfstring
   source: M.6/table-M.4/17
   surface: host
-  status: gap
+  status: verified
   summary: "SFString has the same file limit and browser capacity: 30,000 utf8 octets."
-  remaining: "Run an exact UTF-8 octet boundary test through parsing and field exchange."
+  evidence: ["native:Annex profiles count UTF-8 string limits on their listed nodes"]
+  finding: PROFILE-ANNEX-STRINGS-AND-GROUPS
   sdk:
     disposition: sdk
 
@@ -13494,9 +13602,10 @@
 - id: medicalinterchange-prose-mfstring
   source: M.6/table-M.4/33
   surface: host
-  status: gap
+  status: verified
   summary: "MFString has the same file limit and browser capacity: 30,000 utf8 octets per string, 10 strings."
-  remaining: "Exercise the entry count and UTF-8 octet limits, honoring the node-specific overrides."
+  evidence: ["native:Annex profiles count UTF-8 string limits on their listed nodes"]
+  finding: PROFILE-ANNEX-STRINGS-AND-GROUPS
   sdk:
     disposition: sdk
 
