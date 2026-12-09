@@ -232,6 +232,7 @@ void readerDiagnostics(const X3DDocument &doc, Diagnostics &out) {
   for (const auto &w : doc.protoWarnings)
     add(out, Category::Proto, Severity::Warning, w.instanceName + ": " + w.detail, &w.resource);
   for (const auto &w : doc.inlineWarnings) {
+    if (w.kind == InlineWarning::Kind::CapabilityMismatch) continue;
     std::string message = w.detail;
     if (!w.inlineDEF.empty()) message = "Inline DEF=" + w.inlineDEF + ": " + message;
     add(out, Category::Inline, Severity::Warning, std::move(message), &w.resource);
@@ -1289,37 +1290,6 @@ void humanoids(const X3DDocument &doc, Diagnostics &out) {
 
 // --- profile --------------------------------------------------------------------
 
-// Inlines can declare capabilities above those used by their current graph.
-void inlineProfileExceedances(const X3DDocument &doc, Diagnostics &out) {
-  const auto edition = parseX3DVersion(doc.version);
-  if (!edition || edition->major < 4 || doc.scene.expandedInlineScenes.empty()) return;
-
-  using Levels = std::map<std::string, int>;
-  const auto merge = [](Levels &levels, const std::vector<Component> &components) {
-    for (const auto &component : components) {
-      int &level = levels[component.name];
-      level = std::max(level, component.level);
-    }
-  };
-
-  Levels provided, required;
-  merge(provided, profileComponents(doc.profile, edition));
-  merge(provided, doc.head.components);
-  std::set<std::pair<Profile, std::optional<core::X3DVersion>>> profiles;
-  for (const auto &[node, child] : doc.scene.expandedInlineScenes) {
-    if (!child) continue;
-    if (child->sourceProfile && profiles.emplace(*child->sourceProfile, child->sourceVersion).second)
-      merge(required, profileComponents(*child->sourceProfile, child->sourceVersion));
-    merge(required, child->sourceComponents);
-  }
-  for (const auto &[component, level] : required) {
-    if (level <= provided[component]) continue;
-    add(out, Category::ProfileExceeded, Severity::Error,
-        "Inline declarations require component " + component + ":" + std::to_string(level) +
-        " above the root profile " + toString(doc.profile) + " and its component declarations");
-  }
-}
-
 // §7.2.5.4. Readers retain these declarations for repair and round-tripping.
 void componentDeclarations(const X3DDocument &doc, Diagnostics &out) {
   for (const auto &component : doc.head.components) {
@@ -1817,7 +1787,10 @@ void profileExceedances(const X3DDocument &doc, Diagnostics &out) {
     }
     add(out, Category::ProfileExceeded, Severity::Error, std::move(message));
   }
-  inlineProfileExceedances(doc, out);
+  for (const auto &warning : doc.inlineWarnings) {
+    if (warning.kind == InlineWarning::Kind::CapabilityMismatch)
+      add(out, Category::ProfileExceeded, Severity::Error, warning.detail, &warning.resource);
+  }
   restrictedFaceListLimits(doc.scene, doc.profile, doc.head.components, out);
   profileAuthoredLimits(doc.scene, out);
   // Each loaded document has its own profile. Accumulate Inline diagnostics

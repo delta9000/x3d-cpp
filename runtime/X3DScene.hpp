@@ -98,6 +98,13 @@ public:
   // (InlinePendingError): still loading, not failed. InlineRuntimeSystem asks
   // again each tick and LoadSensor reports them as loading.
   std::unordered_set<const X3DNode *> pendingInlines;
+  // Resume a pending list after a capability rejection without reloading
+  // rejected candidates. The cursor is tied to the authored list.
+  struct InlineFallbackCursor {
+    std::vector<std::string> urls;
+    std::size_t candidate = 0;
+  };
+  std::unordered_map<const X3DNode *, InlineFallbackCursor> pendingInlineFallbacks;
   /// EXTERNPROTO candidate URLs whose bytes were pending during expansion, in
   /// first-seen order. Their instances stay unexpanded; see ProtoPendingError.
   std::vector<std::string> pendingExternProtos;

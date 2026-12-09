@@ -131,6 +131,37 @@ TEST_CASE("asset document loading reaches the tenth authored URL in order") {
   }
 }
 
+TEST_CASE("local Inline rejects incompatible capabilities and imports the fallback") {
+  Fixtures files;
+  files.write("root.x3d", R"(<X3D version="4.0" profile="Interchange">
+    <head><component name="Networking" level="3"/><component name="Sound" level="1"/></head><Scene>
+      <Inline DEF="Remote" url='"subset.x3d" "level.x3d" "compatible.x3d"'/>
+      <IMPORT inlineDEF="Remote" importedDEF="RemoteTransform" AS="Imported"/>
+    </Scene></X3D>)");
+  files.write("subset.x3d", R"(<X3D version="4.0" profile="Interchange">
+    <head><component name="HAnim" level="1"/></head><Scene/></X3D>)");
+  files.write("level.x3d", R"(<X3D version="4.0" profile="Interchange">
+    <head><component name="Sound" level="2"/></head><Scene/></X3D>)");
+  files.write("compatible.x3d", R"(<X3D version="4.0" profile="Interchange">
+    <head><component name="Networking" level="3"/><component name="Sound" level="1"/></head><Scene>
+      <Transform DEF="RemoteTransform"/><EXPORT localDEF="RemoteTransform"/>
+    </Scene></X3D>)");
+
+  const auto doc = parseFile(files.path("root.x3d"));
+  REQUIRE(doc.scene.expandedInlineScenes.size() == 1);
+  const auto &child = *doc.scene.expandedInlineScenes.begin()->second;
+  REQUIRE(child.resolve("RemoteTransform"));
+  CHECK(doc.scene.resolve("Imported") == child.resolve("RemoteTransform"));
+  REQUIRE(doc.inlineWarnings.size() == 2);
+  using Reason = x3d::runtime::extract::ResourceDiagnostic::Reason;
+  CHECK(doc.inlineWarnings[0].resource.reason == Reason::CapabilityMismatch);
+  CHECK(doc.inlineWarnings[0].resource.url == "subset.x3d");
+  CHECK(doc.inlineWarnings[0].detail.find("HAnim:1") != std::string::npos);
+  CHECK(doc.inlineWarnings[1].resource.reason == Reason::CapabilityMismatch);
+  CHECK(doc.inlineWarnings[1].resource.url == "level.x3d");
+  CHECK(doc.inlineWarnings[1].detail.find("Sound:2") != std::string::npos);
+}
+
 TEST_CASE("asset policy: legacy proto helper never reads a nested local Inline") {
   Fixtures files;
   files.write("forbidden-inline.x3d", scene("<Box/>"));
