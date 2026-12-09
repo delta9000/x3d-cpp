@@ -9,6 +9,7 @@
 #include "X3DExecutionContext.hpp"
 #include "X3DSceneBridge.hpp"
 #include "SceneExtractor.hpp"
+#include "x3d/nodes/Group.hpp"
 #include "x3d/nodes/Script.hpp"
 #include "x3d/nodes/TimeSensor.hpp"
 #include "x3d/nodes/Transform.hpp"
@@ -376,6 +377,69 @@ TEST_CASE("import_export_wire_route_to_imported_as_name") {
       wired = !r.to.expired();
     }
   CHECK(wired);
+}
+
+TEST_CASE("an exported and imported node can receive a ROUTE but cannot be instanced by USE") {
+  const char *child = R"(<X3D profile="Immersive" version="4.0"><Scene>
+    <Transform DEF="Implementation"/><EXPORT localDEF="Implementation" AS="Public"/>
+  </Scene></X3D>)";
+  const struct {
+    codec::Encoding encoding;
+    const char *text;
+  } parents[] = {
+      {codec::Encoding::XML, R"(<X3D profile="Immersive" version="4.0"><Scene>
+        <Inline DEF="Content" url='"child.x3d"'/>
+        <IMPORT inlineDEF="Content" importedDEF="Public" AS="Alias"/>
+        <PositionInterpolator DEF="Source" key="0 1" keyValue="0 0 0 1 2 3"/>
+        <Group DEF="UseSite"><Transform USE="Alias"/><Transform USE="Public"/><Group DEF="Marker"/></Group>
+        <ROUTE fromNode="Source" fromField="value_changed" toNode="Alias" toField="set_translation"/>
+      </Scene></X3D>)"},
+      {codec::Encoding::JSON, R"({"X3D":{"@profile":"Immersive","@version":"4.0","Scene":{"-children":[
+        {"Inline":{"@DEF":"Content","@url":["child.x3d"]}},
+        {"IMPORT":{"@inlineDEF":"Content","@importedDEF":"Public","@AS":"Alias"}},
+        {"PositionInterpolator":{"@DEF":"Source","@key":[0,1],"@keyValue":[0,0,0,1,2,3]}},
+        {"Group":{"@DEF":"UseSite","-children":[
+          {"Transform":{"@USE":"Alias"}},{"Transform":{"@USE":"Public"}},{"Group":{"@DEF":"Marker"}}
+        ]}},
+        {"ROUTE":{"@fromNode":"Source","@fromField":"value_changed","@toNode":"Alias","@toField":"set_translation"}}
+      ]}}})"},
+      {codec::Encoding::ClassicVRML, R"(#X3D V4.0 utf8
+        PROFILE Immersive
+        DEF Content Inline { url ["child.x3d"] }
+        IMPORT Content.Public AS Alias
+        DEF Source PositionInterpolator { key [0 1] keyValue [0 0 0, 1 2 3] }
+        DEF UseSite Group { children [ USE Alias USE Public DEF Marker Group {} ] }
+        ROUTE Source.value_changed TO Alias.set_translation
+      )"},
+  };
+  const auto resolver = [&](const std::vector<std::string> &, const std::string &) {
+    auto doc = codec::parseDocument(child, codec::Encoding::XML);
+    return std::make_shared<runtime::Scene>(std::move(doc.scene));
+  };
+  for (const auto &parent : parents) {
+    CAPTURE(static_cast<int>(parent.encoding));
+    auto doc = codec::parseDocument(parent.text, parent.encoding, {}, {}, resolver);
+    auto imported = std::dynamic_pointer_cast<nodes::Transform>(doc.scene.resolve("Alias"));
+    REQUIRE(imported);
+    CHECK(imported->getDEF() == "Implementation");
+    CHECK_FALSE(doc.scene.resolve("Public"));
+    const auto useSite = std::dynamic_pointer_cast<nodes::Group>(doc.scene.resolve("UseSite"));
+    REQUIRE(useSite);
+    REQUIRE(useSite->getChildren().size() == 1);
+    CHECK(useSite->getChildren().front() == doc.scene.resolve("Marker"));
+    REQUIRE(doc.scene.routes.size() == 1);
+    CHECK(doc.scene.routes.front().to.lock() == imported);
+    auto source = doc.scene.resolve("Source");
+    REQUIRE(source);
+    runtime::X3DExecutionContext context;
+    context.buildSceneGraph(doc.scene);
+    context.buildFrom(doc.scene);
+    runtime::attachStandardRuntime(doc.scene, context, nullptr, resolver);
+    const core::SFVec3f translation{1, 2, 3};
+    context.postEvent(source.get(), "set_fraction", std::any(core::SFFloat{1}));
+    context.tick(1.0);
+    CHECK(imported->getTranslation() == translation);
+  }
 }
 
 // §9.2.5, §9.2.6: IMPORT and EXPORT stand wherever a ROUTE may, which includes
