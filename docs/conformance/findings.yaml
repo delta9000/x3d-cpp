@@ -7469,3 +7469,18 @@
     and a microphone opener that declines capture. The application
     owns device permission and MediaStream track selection and
     publication.
+
+
+
+- id: SOUND-WAVESHAPER-LIVE-CURVE
+  nodes: [WaveShaper]
+  clause: "16.3.4, 16.4.21"
+  severity: major
+  status: fixed
+  summary: WaveShaper applies changes to its inputOutput curve during playback.
+  note: >-
+    The backend accepts curve edits at the existing audio graph boundary.
+    NONE, 2X and 4X preserve channel separation during shaping.
+    An empty curve skips shaping and applies gain while enabled.
+    Entering or leaving empty-curve bypass clears oversampling history.
+    Disabled playback passes graph inputs through unmodified.

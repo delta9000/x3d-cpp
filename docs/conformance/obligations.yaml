@@ -19604,10 +19604,12 @@
 - id: sound-prose-waveshaper
   source: 16.4.21/prose/3
   surface: host
-  status: partial
-  summary: "WaveShaper applies a distortion curve with none, 2X or 4X oversampling."
-  evidence: ["native:a hard-clip curve clamps and maps in-band samples linearly", "native:WaveShaper oversampling suppresses aliasing"]
-  remaining: "Verify all oversampling modes and the typed output at the graph boundary."
+  status: verified
+  summary: "WaveShaper applies the live distortion curve directly or with 2X or 4X oversampling, with independent channels through the audio graph."
+  evidence: ["native:a hard-clip curve clamps and maps in-band samples linearly", "native:WaveShaper oversampling suppresses aliasing", "native:WaveShaper updates routed curves on a stereo graph in each oversampling mode", "scene:Sound/wave-shaper:Subject.oversample"]
+  finding: SOUND-WAVESHAPER-LIVE-CURVE
+  sdk:
+    disposition: sdk
 
 - id: sound-prose-level-one
   source: 16.5/table-16.3/8

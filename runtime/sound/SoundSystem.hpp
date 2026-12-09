@@ -479,7 +479,7 @@ private:
       p.enabled = cmp->getEnabled();
       handle = backend_->createNode(NodeKind::Compressor, p);
     } else if (auto *ws = dynamic_cast<x3d::nodes::WaveShaper *>(node)) {
-      // The transfer curve crosses once, like a Buffer's samples.
+      // Seed the backend with the authored transfer curve.
       auto p = channelParams(*ws);
       p.curve = ws->getCurve();
       p.oversample = oversampleFactor(ws->getOversample());
@@ -913,6 +913,7 @@ private:
       pushChannelParams(*ws, handle, ctx);
       backend_->setParam(handle, Param::Oversample,
                          static_cast<float>(oversampleFactor(ws->getOversample())));
+      backend_->setWaveShaperCurve(handle, ws->getCurve());
       backend_->setParam(handle, Param::Enabled, ws->getEnabled() ? 1.0f : 0.0f);
       pushTimeState(ws, handle);
     } else if (auto *analyser = dynamic_cast<x3d::nodes::Analyser *>(node)) {

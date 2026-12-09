@@ -487,6 +487,51 @@ TEST_CASE("Oversampling follows a live field change") {
   for (float s : out) CHECK(s == doctest::Approx(0.5f).epsilon(1e-4));
 }
 
+TEST_CASE("WaveShaper updates routed curves on a stereo graph in each oversampling mode") {
+  auto source = buffer({0.5f, -0.25f});
+  source->setNumberOfChannels(2);
+  auto shaper = std::make_shared<WaveShaper>();
+  shaper->setChildren({source});
+  shaper->setGain(0.5f);
+  shaper->setCurve({-1, 1});
+  SoundScene rig({destination({shaper})});
+
+  double now = 0;
+  const auto checkPcm = [&](float left, float right, bool settle) {
+    rig.ctx.tick(++now);
+    if (settle) rig.stereo(128);
+    const auto out = rig.stereo(1);
+    REQUIRE(out.size() == 2);
+    CHECK(out[0] == doctest::Approx(left).epsilon(1e-4));
+    CHECK(out[1] == doctest::Approx(right).epsilon(1e-4));
+  };
+  checkPcm(0.25f, -0.125f, false);
+  for (auto mode : {WaveShaperOversampleChoices::NONE, WaveShaperOversampleChoices::_2X,
+                    WaveShaperOversampleChoices::_4X}) {
+    CAPTURE(static_cast<int>(mode));
+    CHECK(rig.ctx.postEvent(shaper.get(), "set_oversample", mode) == FieldWriteResult::Ok);
+    CHECK(rig.ctx.postEvent(shaper.get(), "set_curve", MFFloat{1, -1}) == FieldWriteResult::Ok);
+    checkPcm(-0.25f, 0.125f, true);
+    CHECK(shaper->getOversample() == mode);
+    CHECK(shaper->getCurve() == MFFloat{1, -1});
+    CHECK(shaper->getChannelCount() == 2);
+
+    // Empty curves bypass shaping and retain the active node's gain.
+    CHECK(rig.ctx.postEvent(shaper.get(), "set_curve", MFFloat{}) == FieldWriteResult::Ok);
+    checkPcm(0.25f, -0.125f, false);
+  }
+  // Entering the same oversampling mode after bypass cannot replay its old PCM.
+  shaper->setCurve({1, 1});
+  checkPcm(0.5f, 0.5f, true);
+  shaper->setCurve({});
+  checkPcm(0.25f, -0.125f, false);
+  shaper->setCurve({0, 0});
+  checkPcm(0.0f, 0.0f, false);
+
+  CHECK(rig.ctx.postEvent(shaper.get(), "enabled", SFBool{false}) == FieldWriteResult::Ok);
+  checkPcm(0.5f, -0.25f, false);
+}
+
 TEST_CASE("A live input wider than stereo keeps its channels") {
   BuiltinDspBackend dsp;
   NodeParams params;
