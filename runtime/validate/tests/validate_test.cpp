@@ -12,6 +12,7 @@
 #include <algorithm>
 #include <array>
 #include <initializer_list>
+#include <map>
 #include <memory>
 #include <string>
 #include <utility>
@@ -1316,6 +1317,93 @@ TEST_CASE("Inline profile requirements apply to an empty child scene") {
     return d.message.starts_with("Inline declarations require component PointingDeviceSensor:");
   }));
   CHECK(sdk::validate(root("Interactive")).valid());
+}
+
+TEST_CASE("host prerequisites audit covers the published X3D 4.0 support levels") {
+  // The source inventory compares this generated table with the published
+  // support rows. Check the public result for each row, merged with the
+  // prerequisites of all lower levels.
+  const std::map<std::string, std::vector<std::vector<sdk::Component>>> table = {
+#include "component_prerequisites_4_0.gen.inc"
+  };
+  REQUIRE(table.size() == 36);
+  unsigned levels = 0;
+  for (const auto &[name, rows] : table) {
+    std::map<std::string, int> expected;
+    for (std::size_t i = 0; i < rows.size(); ++i) {
+      ++levels;
+      const auto level = static_cast<int>(i + 1);
+      CAPTURE(name);
+      CAPTURE(level);
+      for (const auto &[dependency, minimum] : rows[i])
+        expected[dependency] = std::max(expected[dependency], minimum);
+      const sdk::HostCapabilities advertised{{{name, level}}, {}};
+      const auto audit = sdk::hostPrerequisiteShortfalls(advertised, {4, 0});
+      REQUIRE(audit);
+      REQUIRE(audit->size() == expected.size());
+      std::size_t j = 0;
+      for (const auto &[dependency, minimum] : expected) {
+        CHECK((*audit)[j].claim.name == name);
+        CHECK((*audit)[j].claim.level == level);
+        CHECK((*audit)[j].prerequisite.name == dependency);
+        CHECK((*audit)[j].prerequisite.level == minimum);
+        CHECK((*audit)[j].prerequisiteDefined ==
+              (static_cast<std::size_t>(minimum) <= table.at(dependency).size()));
+        ++j;
+      }
+    }
+  }
+  CHECK(levels == 94);
+}
+
+TEST_CASE("host prerequisite audit compares levels and reports undefined published requirements") {
+  const sdk::HostCapabilities incomplete{{{"Sound", 3}, {"Core", 2}}, {}};
+  const auto missing = sdk::hostPrerequisiteShortfalls(incomplete, {4, 0});
+  REQUIRE(missing);
+  REQUIRE(missing->size() == 1);
+  CHECK(missing->front().claim.name == "Sound");
+  CHECK(missing->front().prerequisite.name == "Time");
+  CHECK(missing->front().prerequisite.level == 1);
+  CHECK(missing->front().prerequisiteDefined);
+
+  auto complete = incomplete;
+  complete.components.push_back({"Time", 2});
+  const auto covered = sdk::hostPrerequisiteShortfalls(complete, {4, 0});
+  REQUIRE(covered);
+  CHECK(covered->empty());
+  CHECK_FALSE(sdk::hostPrerequisiteShortfalls(complete, {4, 1}));
+
+  sdk::HostCapabilities full{{}, {sdk::Profile::Full}};
+  for (const int suppliedLighting : {3, 4}) {
+    full.components = {{"Lighting", suppliedLighting}};
+    const auto published = sdk::hostPrerequisiteShortfalls(full, {4, 0});
+    REQUIRE(published);
+    REQUIRE(published->size() == 1);
+    CHECK(published->front().claim.name == "Shape");
+    CHECK(published->front().claim.level == 4);
+    CHECK(published->front().prerequisite.name == "Lighting");
+    CHECK(published->front().prerequisite.level == 4);
+    CHECK_FALSE(published->front().prerequisiteDefined);
+  }
+}
+
+TEST_CASE("host prerequisite audit includes profile claims without extending authored profiles") {
+  for (const auto profile : {sdk::Profile::CADInterchange, sdk::Profile::MedicalInterchange}) {
+    sdk::HostCapabilities host{{}, {profile}};
+    const auto uncovered = sdk::hostPrerequisiteShortfalls(host, {4, 0});
+    REQUIRE(uncovered);
+    REQUIRE(uncovered->size() == 2);
+    CHECK((*uncovered)[0].claim.name == "Navigation");
+    CHECK((*uncovered)[0].prerequisite.name == "EnvironmentalSensor");
+    CHECK((*uncovered)[0].prerequisite.level == 2);
+    CHECK((*uncovered)[0].prerequisiteDefined);
+
+    host.components = {{"EnvironmentalSensor", 2}, {"Time", 1}};
+    const auto covered = sdk::hostPrerequisiteShortfalls(host, {4, 0});
+    REQUIRE(covered);
+    REQUIRE(covered->size() == 1);
+    CHECK_FALSE(covered->front().prerequisiteDefined);
+  }
 }
 
 TEST_CASE("Full profile uses the published levels for the source edition") {

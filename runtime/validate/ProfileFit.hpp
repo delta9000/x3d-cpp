@@ -63,6 +63,19 @@ struct HostCapabilities {
 std::vector<ComponentShortfall> hostComponentShortfalls(const HostCapabilities &supported,
                                                         ModelCapabilities model);
 
+struct ComponentPrerequisiteShortfall {
+  Component claim;
+  Component prerequisite;
+  bool prerequisiteDefined;
+};
+
+/// Audit the advertised component levels, including those from named profiles,
+/// against the Part 1 support tables. Includes lower-level prerequisites.
+/// Reports an undefined prerequisite even if its number appears in the
+/// advertised inventory. Returns nullopt for editions without a table.
+std::optional<std::vector<ComponentPrerequisiteShortfall>>
+hostPrerequisiteShortfalls(const HostCapabilities &supported, core::X3DVersion edition);
+
 std::optional<Profile> fittingProfile(const Scene &scene,
                                       std::span<const Profile> candidates = {});
 

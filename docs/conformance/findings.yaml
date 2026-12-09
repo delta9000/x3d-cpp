@@ -6868,3 +6868,19 @@
     A fetched document that exceeds the limit is skipped before any roots
     are sent to the receiver. Java's stream service submits text through
     the same path.
+
+- id: PROFILE-PREREQUISITE-LIGHTING-LEVEL
+  nodes: [Shape, Appearance, PhysicalMaterial, DirectionalLight]
+  component: Shape
+  clause: "4.5.3, 4.6.3, 12.5, 17.5"
+  severity: major
+  status: open
+  summary: The published Shape table requires a Lighting level that X3D 4.0 leaves undefined.
+  note: >-
+    Table 12.4 requires Lighting level 4 for Shape levels 2 through 4.
+    Table 17.6 defines Lighting levels 1 through 3, and Annex F states
+    Shape level 4 and Lighting level 3 for Full. The SDK audit records both
+    published tables and reports the undefined prerequisite. See the
+    [Shape support table](https://www.web3d.org/documents/specifications/19775-1/V4.0/Part01/components/shape.html#t-supportLevels)
+    and the
+    [Lighting support table](https://www.web3d.org/documents/specifications/19775-1/V4.0/Part01/components/lighting.html#t-supportLevels).

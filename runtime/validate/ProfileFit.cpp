@@ -197,6 +197,22 @@ std::map<std::string, int> componentLevels(ModelCapabilities model) {
   return levels;
 }
 
+std::map<std::string, int> hostLevels(const HostCapabilities &host, std::optional<core::X3DVersion> edition) {
+  auto provided = componentLevels({std::nullopt, edition, host.components});
+  for (const auto profile : host.profiles)
+    if (const auto *def = definition(profile, edition))
+      for (const auto &[name, level] : def->allowed)
+        provided[name] = std::max(provided[name], level);
+  return provided;
+}
+
+const std::map<std::string, std::vector<std::vector<Component>>> &prerequisiteTable40() {
+  static const std::map<std::string, std::vector<std::vector<Component>>> table = {
+#include "component_prerequisites_4_0.gen.inc"
+  };
+  return table;
+}
+
 std::vector<Component> missingComponents(const std::map<std::string, int> &provided,
                                           const std::map<std::string, int> &required) {
   std::vector<Component> out;
@@ -243,13 +259,11 @@ std::vector<Component> modelComponentShortfalls(ModelCapabilities source, ModelC
 
 std::vector<ComponentShortfall> hostComponentShortfalls(const HostCapabilities &supported,
                                                         ModelCapabilities model) {
-  auto provided = componentLevels({std::nullopt, model.version, supported.components});
+  const auto provided = hostLevels(supported, model.version);
   std::set<std::string> exceptions;
   for (const auto profile : supported.profiles) {
     const auto *def = definition(profile, model.version);
     if (!def) continue;
-    for (const auto &[name, level] : def->allowed)
-      provided[name] = std::max(provided[name], level);
     exceptions.insert(def->nodeInclusions.begin(), def->nodeInclusions.end());
   }
 
@@ -264,6 +278,33 @@ std::vector<ComponentShortfall> hostComponentShortfalls(const HostCapabilities &
 std::vector<Component> modelComponentShortfalls(const Scene &source, const Scene &model) {
   return modelComponentShortfalls({source.sourceProfile, source.sourceVersion, source.sourceComponents},
                                   {model.sourceProfile, model.sourceVersion, model.sourceComponents});
+}
+
+std::optional<std::vector<ComponentPrerequisiteShortfall>>
+hostPrerequisiteShortfalls(const HostCapabilities &supported, core::X3DVersion edition) {
+  if (edition != core::X3DVersion{4, 0}) return std::nullopt;
+
+  const auto provided = hostLevels(supported, edition);
+  const auto &table = prerequisiteTable40();
+  std::vector<ComponentPrerequisiteShortfall> out;
+  for (const auto &[name, level] : provided) {
+    const auto component = table.find(name);
+    if (component == table.end() || level <= 0) continue;
+    std::map<std::string, int> required;
+    const auto levels = std::min(static_cast<std::size_t>(level), component->second.size());
+    for (std::size_t i = 0; i < levels; ++i)
+      for (const auto &[prerequisite, minimum] : component->second[i])
+        required[prerequisite] = std::max(required[prerequisite], minimum);
+    for (const auto &[prerequisite, minimum] : required) {
+      const auto definition = table.find(prerequisite);
+      const bool defined = definition != table.end() &&
+                           static_cast<std::size_t>(minimum) <= definition->second.size();
+      const auto available = provided.find(prerequisite);
+      if (!defined || available == provided.end() || available->second < minimum)
+        out.push_back({{name, level}, {prerequisite, minimum}, defined});
+    }
+  }
+  return out;
 }
 
 std::optional<Profile> fittingProfile(const Scene &scene, std::span<const Profile> candidates) {
