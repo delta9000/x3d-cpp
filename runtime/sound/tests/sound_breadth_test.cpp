@@ -457,7 +457,7 @@ TEST_CASE("Analyser resizing reads earlier PCM and clamps FFT and byte ranges") 
   CHECK(data->floatFrequencyData.size() == 16);
 }
 
-TEST_CASE("Analyser meters stereo before gain and freezes its snapshot in bypass") {
+TEST_CASE("Analyser measures gained PCM and passes stereo output through") {
   auto merger = std::make_shared<ChannelMerger>();
   merger->setChildren({buffer({1}), buffer({-1})});
   auto analyser = std::make_shared<Analyser>();
@@ -465,7 +465,7 @@ TEST_CASE("Analyser meters stereo before gain and freezes its snapshot in bypass
   analyser->setFftSize(32);
   analyser->setGain(0.5f);
   SoundScene rig({destination({analyser})});
-  CHECK(rig.stereo(1) == MFFloat{0.5f, -0.5f});
+  CHECK(rig.stereo(1) == MFFloat{1.0f, -1.0f});
   auto data = rig.sound->analyserData(*analyser);
   REQUIRE(data);
   CHECK(data->floatTimeDomainData == MFFloat(32, 0));
@@ -485,34 +485,88 @@ TEST_CASE("Analyser meters stereo before gain and freezes its snapshot in bypass
   CHECK(bypass->floatTimeDomainData == data->floatTimeDomainData);
 }
 
-TEST_CASE("Analyser and Convolver respect start, pause, resume and stop times") {
+TEST_CASE("Analyser timing controls measurement without silencing PCM") {
+  auto source = buffer({1.0f});
   auto analyser = std::make_shared<Analyser>();
+  analyser->setChildren({source});
+  analyser->setFftSize(32);
+  analyser->setGain(0.25f);
+  analyser->setStartTime(1);
+  analyser->setPauseTime(2);
+  analyser->setStopTime(4);
+  SoundScene rig({destination({analyser})});
+  const auto analyserData = [&] { return rig.sound->analyserData(*analyser); };
+
+  CHECK(rig.ctx.postEvent(analyser.get(), "tailTime", SFTime{1.0}) == FieldWriteResult::Filtered);
+  CHECK(rig.mono(1) == MFFloat{1.0f});
+  CHECK_FALSE(analyserData());
+  rig.ctx.tick(1);
+  CHECK(rig.mono(1) == MFFloat{1.0f});
+  REQUIRE(analyserData());
+  CHECK(analyserData()->floatTimeDomainData.back() == 0.25f);
+  rig.ctx.postEvent(source.get(), "gain", SFFloat{0.5f});
+  rig.ctx.tick(2);
+  CHECK(analyser->getIsPaused());
+  CHECK(rig.mono(1) == MFFloat{0.5f});
+  REQUIRE(analyserData());
+  CHECK(analyserData()->floatTimeDomainData.back() == 0.25f);
+  rig.ctx.postEvent(analyser.get(), "resumeTime", SFTime{3});
+  rig.ctx.tick(3);
+  CHECK(rig.mono(1) == MFFloat{0.5f});
+  REQUIRE(analyserData());
+  CHECK(analyserData()->floatTimeDomainData.back() == 0.125f);
+  rig.ctx.postEvent(source.get(), "gain", SFFloat{1.0f});
+  rig.ctx.tick(4);
+  CHECK_FALSE(analyser->getIsActive());
+  CHECK(rig.mono(1) == MFFloat{1.0f});
+  REQUIRE(analyserData());
+  CHECK(analyserData()->floatTimeDomainData.back() == 0.125f);
+  CHECK(analyser->getTailTime() == 0);
+}
+
+TEST_CASE("Convolver respects start, pause, resume and stop times") {
   auto convolver = std::make_shared<Convolver>();
-  auto run = [&](auto processor) {
-    processor->setChildren({buffer({1})});
-    processor->setGain(0.25f);
-    processor->setStartTime(1);
-    processor->setPauseTime(2);
-    processor->setStopTime(4);
-    SoundScene rig({destination({processor})});
-    CHECK(rig.mono(1) == MFFloat{0});
-    rig.ctx.tick(1);
-    CHECK(processor->getIsActive());
-    CHECK(rig.mono(1) == MFFloat{0.25f});
-    rig.ctx.tick(2);
-    CHECK(processor->getIsPaused());
-    CHECK(rig.mono(1) == MFFloat{0});
-    rig.ctx.postEvent(processor.get(), "resumeTime", SFTime{3});
-    rig.ctx.tick(3);
-    CHECK_FALSE(processor->getIsPaused());
-    CHECK(rig.mono(1) == MFFloat{0.25f});
-    rig.ctx.tick(4);
-    CHECK_FALSE(processor->getIsActive());
-    CHECK(processor->getElapsedTime() == 2);
-    CHECK(rig.mono(1) == MFFloat{0});
-  };
-  SUBCASE("analyser") { run(analyser); }
-  SUBCASE("convolver") { convolver->setBuffer({1}); run(convolver); }
+  convolver->setBuffer({1});
+  convolver->setChildren({buffer({1})});
+  convolver->setGain(0.25f);
+  convolver->setStartTime(1);
+  convolver->setPauseTime(2);
+  convolver->setStopTime(4);
+  SoundScene rig({destination({convolver})});
+  CHECK(rig.mono(1) == MFFloat{0});
+  rig.ctx.tick(1);
+  CHECK(convolver->getIsActive());
+  CHECK(rig.mono(1) == MFFloat{0.25f});
+  rig.ctx.tick(2);
+  CHECK(convolver->getIsPaused());
+  CHECK(rig.mono(1) == MFFloat{0});
+  rig.ctx.postEvent(convolver.get(), "resumeTime", SFTime{3});
+  rig.ctx.tick(3);
+  CHECK_FALSE(convolver->getIsPaused());
+  CHECK(rig.mono(1) == MFFloat{0.25f});
+  rig.ctx.tick(4);
+  CHECK_FALSE(convolver->getIsActive());
+  CHECK(convolver->getElapsedTime() == 2);
+  CHECK(rig.mono(1) == MFFloat{0});
+}
+
+TEST_CASE("Gain applies linear amplification at activation without a tail") {
+  auto gain = std::make_shared<Gain>();
+  gain->setChildren({buffer({0.5f})});
+  gain->setStartTime(1);
+  gain->setStopTime(2);
+  gain->setGain(2.0f);
+  SoundScene rig({destination({gain})});
+  CHECK(rig.ctx.postEvent(gain.get(), "tailTime", SFTime{1.0}) == FieldWriteResult::Filtered);
+  CHECK(rig.mono(1) == MFFloat{0.0f});
+  rig.ctx.tick(1.0);
+  CHECK(rig.mono(1) == MFFloat{1.0f});
+  rig.ctx.postEvent(gain.get(), "gain", SFFloat{-0.5f});
+  rig.ctx.tick(1.5);
+  CHECK(rig.mono(1) == MFFloat{-0.25f});
+  rig.ctx.tick(2.0);
+  CHECK(rig.mono(1) == MFFloat{0.0f});
+  CHECK(gain->getTailTime() == 0);
 }
 
 TEST_CASE("Convolver isolates stereo histories and clears the tail on IR replacement or stop") {
