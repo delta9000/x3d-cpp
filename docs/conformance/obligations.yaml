@@ -19145,10 +19145,12 @@
   source: 16.2.5/prose/12
   legacy: ["16.2.5@a28a2b05f28a", "16.3.1@a28a2b05f28a", "16.3.2@a28a2b05f28a", "16.3.4@a28a2b05f28a", "16.3.5@a28a2b05f28a", "16.4.12@a28a2b05f28a"]
   surface: host
-  status: partial
-  summary: "Common gain, channel, destination, processing, source and Gain node amplitudes are linear. Negative gain negates the signal."
-  evidence: ["native:an inbound event ramps Gain.gain", "native:enabled semantics and destination gain"]
-  remaining: "Verify negative and zero gain across source, processor and destination nodes and distinguish the BiquadFilter-specific decibel gain."
+  status: verified
+  summary: "Common gain on sources, channel nodes, processors and destinations is linear. Negative values invert polarity and zero silences the affected signal. Analyser applies gain to its measurement path. BiquadFilter uses gain in dB for the modes specified in Table 16.2."
+  evidence: ["native:an inbound event ramps Gain.gain", "native:enabled semantics and destination gain", "native:Live linear gain preserves polarity and zero across audio node classes", "native:Analyser measures gained PCM and passes stereo output through", "native:BiquadFilter renders each X3D response and updates live fields"]
+  finding: SOUND-DELAY-LIVE-GAIN
+  sdk:
+    disposition: sdk
 
 - id: sound-prose-audio-formats
   source: 16.2.6/prose/1
@@ -19355,7 +19357,7 @@
   surface: runtime
   status: verified
   summary: Delay defers audio by delayTime seconds, bounded by maxDelayTime. Delay time changes use existing history at the render sample rate.
-  evidence: ["native:SoundSystem builds and wires a Delay node", "native:an impulse comes out delayTime later", "native:delayTime clamps to maxDelayTime", "native:Changing Delay time reads existing history at either sample rate"]
+  evidence: ["native:SoundSystem builds and wires a Delay node", "native:an impulse comes out delayTime later", "native:delayTime clamps to maxDelayTime", "native:Changing Delay time reads existing history at either sample rate", "native:Live linear gain preserves polarity and zero across audio node classes"]
   sdk:
     disposition: sdk
 

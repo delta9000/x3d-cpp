@@ -890,6 +890,7 @@ private:
                          static_cast<float>(delay->getDelayTime()));
       backend_->setParam(handle, Param::MaxDelayTime,
                          static_cast<float>(delay->getMaxDelayTime()));
+      pushChannelParams(*delay, handle, ctx);
       backend_->setParam(handle, Param::Enabled, delay->getEnabled() ? 1.0f : 0.0f);
       pushTimeState(delay, handle);
     } else if (auto *cmp = dynamic_cast<x3d::nodes::DynamicsCompressor *>(node)) {

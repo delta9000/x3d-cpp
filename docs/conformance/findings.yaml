@@ -7550,3 +7550,17 @@
     at zero capacity. Tests exercise stereo and quad output, a mono limit,
     zero capacity, reopening, and a change to the selected device ID. OS
     or browser endpoint selection and playback are application duties.
+
+
+- id: SOUND-DELAY-LIVE-GAIN
+  nodes: [Delay]
+  clause: "16.2.5, 16.3.4, 16.4.10"
+  severity: major
+  status: fixed
+  summary: Delay applies signed linear gain changes to its output during playback.
+  note: >-
+    Delay previously initialized gain on creation and skipped it on
+    subsequent updates. It now uses the common processor parameter update.
+    The native regression observes inversion, mute, and return to unity
+    on a known PCM sample while editing the source, channel selector,
+    delay, gain processor, and destination independently.
