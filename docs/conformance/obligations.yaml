@@ -19424,9 +19424,20 @@
   source: 16.4.13/prose/1
   surface: runtime
   status: partial
-  summary: ListenerPointSource supplies an authored or viewer-tracked listening pose. SpatialSound uses the active listener in its own layer, including for binaural ear spacing.
-  evidence: ["native:A scene ListenerPointSource is heard from without host registration", "native:SpatialSound destinations hear simultaneous listeners in their own layers", "native:SpatialSound HRTF delays and shadows the far ear"]
-  remaining: Resolve and implement the ListenerPointSource audio graph output described in the clause. The SDK currently uses the node as a pose provider.
+  summary: ListenerPointSource supplies an authored or viewer-tracked pose and can produce an independent PCM mix when wired as a source in an audio graph.
+  evidence: ["native:A scene ListenerPointSource is heard from without host registration", "native:SpatialSound destinations hear simultaneous listeners in their own layers", "native:SpatialSound HRTF delays and shadows the far ear", "native:ListenerPointSource feeds independent spatial mixes to stream destinations", "native:ListenerPointSource pulls classic Sound without advancing the audible PCM cursor"]
+  remaining: "Verify streamed or microphone input fan-out across simultaneous listener pulls, recorded Doppler and tracked viewpoint transitions, and listener capture with scene emitters shared by multiple placements."
+  sdk:
+    disposition: sdk
+
+- id: sound-prose-listener-graph-output
+  source: 16.4.13/prose/1
+  split_from: sound-prose-listener
+  surface: runtime
+  status: verified
+  summary: "A connected listener mixes scene Sound and SpatialSound emitters in its layer through its own panner paths. The result feeds downstream audio graph nodes and independent stream sinks."
+  evidence: ["native:ListenerPointSource feeds independent spatial mixes to stream destinations", "native:ListenerPointSource pulls classic Sound without advancing the audible PCM cursor"]
+  finding: SOUND-LISTENER-GRAPH-OUTPUT
   sdk:
     disposition: sdk
 

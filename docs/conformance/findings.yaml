@@ -7623,3 +7623,19 @@
     for declaration admission and prerequisite auditing. Accepting
     a document with an optional field does not require a host to
     implement that field at the lower level.
+
+
+- id: SOUND-LISTENER-GRAPH-OUTPUT
+  nodes: [ListenerPointSource, Sound, SpatialSound, StreamAudioDestination]
+  clause: "16.4.13"
+  severity: major
+  status: fixed
+  summary: A connected ListenerPointSource feeds audio at its own pose into the downstream graph.
+  note: >-
+    Previously the node only supplied a pose to the audible scene.
+    A connected listener now has a mix of its layer's scene emitters.
+    It shares their authored audio nodes but evaluates its own panner
+    geometry and output gain. Tests capture two different poses to
+    independent destinations, including a processing node before a
+    sink, and check that a classic Sound recording and audible output
+    keep independent PCM playback cursors.

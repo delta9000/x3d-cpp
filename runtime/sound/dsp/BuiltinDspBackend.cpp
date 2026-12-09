@@ -753,7 +753,7 @@ struct BuiltinDspBackend::Impl {
     const double d = std::sqrt(dx * dx + dy * dy + dz * dz);
 
     const bool classicSound = np.distanceModel == DistanceModel::Ellipsoid;
-    if (!classicSound) {
+    if (!classicSound || np.independentPannerPath) {
       // Keep the same pull path when Doppler toggles so phase is continuous.
       if (voice.pannerPath == 0) voice.pannerPath = ++lastPannerPath;
       pull.path = voice.pannerPath;
