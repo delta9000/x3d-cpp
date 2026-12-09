@@ -235,6 +235,38 @@ TEST_CASE("validate requires a unique LayerSet at the root of each scene") {
   CHECK(only(parent, Category::Syntax).empty());
 }
 
+TEST_CASE("validate checks projector distance sentinels and open field of view bounds") {
+  const auto invalid = parse(R"(<X3D version="4.0" profile="Full"><Scene>)"
+                             R"(<TextureProjector nearDistance="-0.5" fieldOfView="0"/>)"
+                             R"(<TextureProjectorParallel farDistance="0"/>)"
+                             R"(<TextureProjector fieldOfView="3.141592653589793"/>)"
+                             R"(</Scene></X3D>)");
+  const auto diagnostics = only(invalid, Category::Range);
+  REQUIRE(diagnostics.size() == 4);
+  CHECK(diagnostics[0].message.find("TextureProjector.nearDistance: PROJECTOR_DISTANCE") != std::string::npos);
+  CHECK(diagnostics[1].message.find("TextureProjector.fieldOfView: PROJECTOR_FIELD_OF_VIEW") != std::string::npos);
+  CHECK(diagnostics[2].message.find("TextureProjectorParallel.farDistance: PROJECTOR_DISTANCE") != std::string::npos);
+  CHECK(diagnostics[3].message.find("TextureProjector.fieldOfView: PROJECTOR_FIELD_OF_VIEW") != std::string::npos);
+
+  const auto valid = parse(R"(<X3D version="4.0" profile="Full"><Scene>)"
+                           R"(<TextureProjector nearDistance="-1" farDistance="0.01" fieldOfView="3.1415925"/>)"
+                           R"(<TextureProjectorParallel nearDistance="1" farDistance="-1"/>)"
+                           R"(</Scene></X3D>)");
+  CHECK(only(valid, Category::Range).empty());
+}
+
+TEST_CASE("validate reports negative size components for all environmental sensors") {
+  const auto doc = parse(R"(<X3D version="4.0" profile="Full"><Scene>)"
+                         R"(<ProximitySensor size="-1 2 3"/><TransformSensor size="1 -2 3"/>)"
+                         R"(<VisibilitySensor size="1 2 -3"/><VisibilitySensor size="0 1 1"/>)"
+                         R"(</Scene></X3D>)");
+  const auto diagnostics = only(doc, Category::Range);
+  REQUIRE(diagnostics.size() == 3);
+  CHECK(diagnostics[0].message.starts_with("ProximitySensor.size"));
+  CHECK(diagnostics[1].message.starts_with("TransformSensor.size"));
+  CHECK(diagnostics[2].message.starts_with("VisibilitySensor.size"));
+}
+
 TEST_CASE("validate checks component names and positive levels across encodings") {
   const auto xml = parse(R"(<X3D version="4.0" profile="Full"><head>)"
                          R"(<component name="Fog Effects" level="1"/>)"
