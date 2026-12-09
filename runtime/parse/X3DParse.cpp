@@ -154,6 +154,9 @@ void validateUnits(const runtime::X3DDocument &doc) {
 // own parseDocument call.
 void snapshotSourceProvenance(runtime::X3DDocument &doc,
                               const std::string &baseUrl) {
+  if (runtime::isKnownProfileToken(doc.profileRaw))
+    doc.scene.sourceProfile = doc.profile;
+  doc.scene.sourceComponents = doc.head.components;
   doc.scene.sourceUnits = doc.head.units;
   std::unordered_set<runtime::ProtoDeclaration *> visited;
   std::unordered_set<const x3d::nodes::X3DNode *> visitedNodes;
