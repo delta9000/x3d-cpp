@@ -9555,13 +9555,26 @@
   summary: "Joint naming allows scoped identification, and the validator detects duplicate or incorrect anatomical parent names."
   evidence: ["native:validate reports typed HAnim findings under the humanoid DEF", "native:HAnimMotion joint names are scoped to their humanoid"]
 
+- id: hanim-grammar-joint-skin-arrays
+  source: 26.3.3/grammar/1
+  surface: runtime
+  status: verified
+  summary: X3D 4.0 HAnimJoint skin indices are nonnegative and skin weights lie in the closed interval from zero to one.
+  finding: HANIM-JOINT-ARRAY-ADMISSION
+  evidence:
+    - "native:validate checks the X3D 4.0 HAnim joint weight range"
+    - "native:X3D 4.0 HAnim joint arrays reject invalid live input"
+
 - id: hanim-prose-joint-hint-lengths
   source: 26.3.3@b3531284390a
   surface: document
   status: partial
   summary: "The joint-limit and stiffness arrays must be empty or contain three values. Empty means a zero triplet."
-  evidence: ["native:validate checks X3D 4.0 HAnim joint placement and hint lengths"]
-  remaining: "Verify the empty-to-zero equivalence in all consumers and dynamic assignments after authored validation."
+  finding: HANIM-JOINT-ARRAY-ADMISSION
+  evidence:
+    - "native:validate checks X3D 4.0 HAnim joint placement and hint lengths"
+    - "native:X3D 4.0 HAnim joint arrays reject invalid live input"
+  remaining: "Verify the empty-to-zero equivalence in the joint-limit and stiffness consumers."
 
 - id: hanim-prose-joint-hint-application
   source: 26.3.3/prose/5

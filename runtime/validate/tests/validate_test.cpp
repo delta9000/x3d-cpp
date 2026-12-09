@@ -2256,6 +2256,22 @@ TEST_CASE("validate checks X3D 4.0 HAnim joint placement and hint lengths") {
   }));
 }
 
+TEST_CASE("validate checks the X3D 4.0 HAnim joint weight range") {
+  const auto doc = parse(R"(<X3D version='4.0' profile='Full'><Scene><HAnimHumanoid>
+    <HAnimJoint containerField='skeleton' skinCoordWeight='0 0.5 1'>
+      <HAnimJoint skinCoordWeight='1.25'/>
+      <HAnimJoint skinCoordWeight='-0.25'/>
+      <HAnimJoint skinCoordWeight=''/>
+    </HAnimJoint>
+  </HAnimHumanoid></Scene></X3D>)");
+  const auto issues = only(doc, Category::Range);
+  REQUIRE(issues.size() == 2);
+  for (const auto &issue : issues) {
+    CHECK(issue.severity == Severity::Error);
+    CHECK(issue.message == "HAnimJoint.skinCoordWeight requires values in [0, 1]");
+  }
+}
+
 TEST_CASE("validate rejects reversed Disk2D radii") {
   const auto doc = parse(
       R"(<X3D version='4.0'><Scene><Shape><Disk2D innerRadius='1' outerRadius='1'/></Shape>)"

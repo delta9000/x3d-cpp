@@ -5,6 +5,7 @@
 #include "FieldValueIO.hpp"
 #include "GeoMetadataSummary.hpp"
 #include "GeoNodes.hpp"
+#include "HAnimJointArrays.hpp"
 #include "HAnimJointPlacement.hpp"
 #include "HAnimNames.hpp"
 #include "Layering.hpp"
@@ -1335,14 +1336,16 @@ void sceneStructure(const Scene &rootScene, bool checkProfile, Diagnostics &out)
         if (const auto *strip = dynamic_cast<const nodes::TriangleStripSet *>(node))
           checkCounts(strip->getStripCount(), "stripCount", 3);
         if (const auto *joint = dynamic_cast<const nodes::HAnimJoint *>(node)) {
-          const auto checkTriplet = [&](std::string_view field, const auto &values) {
-            if (!values.empty() && values.size() != 3)
+          const auto checkTriplet = [&](std::string_view field, const core::MFFloat &values) {
+            if (!hanim::validJointHintLength(values))
               add(out, Category::Value, Severity::Error,
                   "HAnimJoint." + std::string(field) + " requires three values or an empty array");
           };
           checkTriplet("llimit", joint->getLlimit());
           checkTriplet("ulimit", joint->getUlimit());
           checkTriplet("stiffness", joint->getStiffness());
+          if (!hanim::validJointUnitValues(joint->getSkinCoordWeight()))
+            add(out, Category::Range, Severity::Error, "HAnimJoint.skinCoordWeight requires values in [0, 1]");
         }
         if (const auto *background = dynamic_cast<const nodes::X3DBackgroundNode *>(node)) {
           if (background->getSkyColor().size() != background->getSkyAngle().size() + 1)
