@@ -247,7 +247,7 @@ TEST_CASE("autoRefresh decodes the media again and swaps the new Buffer in") {
   bas->setUrl(MFString{"fallback.wav", "buffer.wav"});
   bas->setAutoRefresh(1.0);
   auto basSound = std::make_shared<Sound>();
-  basSound->setSource(bas);
+  basSound->setChildren(MFNode{bas});
   auto backend = std::make_shared<RecordingBackend>();
   SoundSystem sound(backend);
   int fetches = 0;
@@ -602,6 +602,93 @@ TEST_CASE("BufferAudioSource URL playback preserves WAV channel identity") {
   CHECK(src->getSampleRate() == 8000.0f);
   CHECK(src->getBufferLength() == 2);
   CHECK(src->getChannelCount() == 2);
+}
+
+TEST_CASE("Sound mixes media and graph inputs without losing stereo identity") {
+  auto wav = pcmHeader(8000, 2, 2, 2);
+  wav.insert(wav.end(), {0x00, 0x40, 0x00, 0xE0, 0x00, 0x40, 0x00, 0xE0});
+  for (bool spatialize : {false, true}) {
+    CAPTURE(spatialize);
+    auto clip = std::make_shared<AudioClip>();
+    clip->setUrl(MFString{"stereo.wav"});
+    clip->setLoop(true);
+    auto child = std::make_shared<BufferAudioSource>();
+    child->setBuffer(MFFloat{0.125f});
+    child->setSampleRate(8000.0f);
+    child->setLoop(true);
+    auto emitter = std::make_shared<Sound>();
+    emitter->setSource(clip);
+    emitter->setChildren(MFNode{child});
+    emitter->setLocation(SFVec3f{0.6f, 0, -0.8f});
+    emitter->setSpatializeUnchecked(spatialize);
+
+    X3DExecutionContext ctx;
+    ctx.setViewerWorldPose(Mat4::identity());
+    SoundSystem sound(std::make_shared<BuiltinDspBackend>());
+    sound.setAssetResolver([&](const std::string &, extract::AssetKind) {
+      return extract::AssetResult::makeReady(wav);
+    });
+    sound.setAudioDecoder(io::wav::makeWavDecoder());
+    sound.attach(emitter.get(), ctx);
+    CHECK(ctx.postPhysicalEvent(emitter.get(), "source", SFNode{child}) == FieldWriteResult::Filtered);
+    clip->emitIsActive(true);
+    child->emitIsActive(true);
+    for (float intensity : {1.0f, 0.5f, 0.0f}) {
+      CAPTURE(intensity);
+      emitter->setIntensity(intensity);
+      sound.update(0.0, ctx);
+      std::vector<float> out;
+      sound.renderStereo(2, 8000.0f, out);
+      REQUIRE(out.size() == 4);
+      const double gain = intensity == 0.0f ? 0.0 : std::pow(10.0, double(intensity) - 1.0);
+      const double panAngle = 0.4 * std::acos(-1.0);
+      const double left = spatialize ? std::cos(panAngle) : 1.0;
+      const double right = spatialize ? std::sin(panAngle) : 1.0;
+      for (std::size_t i = 0; i < out.size(); i += 2) {
+        CHECK(out[i] == doctest::Approx(0.625 * gain * left));
+        CHECK(out[i + 1] == doctest::Approx(-0.125 * gain * right));
+      }
+    }
+
+    emitter->setIntensity(1.0f);
+    REQUIRE(ctx.postPhysicalEvent(emitter.get(), "source", SFNode{}) == FieldWriteResult::Ok);
+    ctx.process();
+    sound.update(0.0, ctx);
+    std::vector<float> out;
+    sound.renderStereo(1, 8000.0f, out);
+    REQUIRE(out.size() == 2);
+    const double angle = (spatialize ? 0.4 : 0.25) * std::acos(-1.0);
+    CHECK(out[0] == doctest::Approx(0.125 * std::cos(angle)));
+    CHECK(out[1] == doctest::Approx(0.125 * std::sin(angle)));
+  }
+}
+
+TEST_CASE("Sound keeps channels wider than stereo through distance attenuation") {
+  auto source = std::make_shared<BufferAudioSource>();
+  source->setBuffer(MFFloat{0.25f, 0.5f, -0.25f, -0.5f});
+  source->setNumberOfChannels(4);
+  source->setSampleRate(8000.0f);
+  source->setLoop(true);
+  auto emitter = std::make_shared<Sound>();
+  emitter->setChildren(MFNode{source});
+  emitter->setSpatializeUnchecked(false);
+  emitter->setLocation(SFVec3f{5.5f, 0, 0});
+
+  X3DExecutionContext ctx;
+  ctx.setViewerWorldPose(Mat4::identity());
+  SoundSystem sound(std::make_shared<BuiltinDspBackend>());
+  sound.attach(emitter.get(), ctx);
+  source->emitIsActive(true);
+  sound.update(0.0, ctx);
+
+  std::vector<float> out;
+  sound.renderChannels(1, 8000.0f, 4, out);
+  REQUIRE(out.size() == 4);
+  const double gain = std::sqrt(0.1); // Halfway between the ellipsoids: -10 dB.
+  CHECK(out[0] == doctest::Approx(0.25 * gain));
+  CHECK(out[1] == doctest::Approx(0.5 * gain));
+  CHECK(out[2] == doctest::Approx(-0.25 * gain));
+  CHECK(out[3] == doctest::Approx(-0.5 * gain));
 }
 
 // the computed playback rate (playbackRate x detune in cents) is

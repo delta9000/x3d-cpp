@@ -19446,18 +19446,23 @@
   source: 16.4.17/prose/2
   legacy: ["16.4.17@3d8c19e58d8e", "16.4.17@8e64f7fd21a1"]
   surface: host
-  status: partial
+  status: verified
   summary: "Sound accepts AudioClip or an audio-bearing MovieTexture in source. Audio graph children can add inputs, and channels mix before node processing."
-  evidence: ["native:movie texture source lifecycle"]
-  remaining: "Verify typed source diagnostics and mixed source and children playback."
+  evidence: ["native:validate enforces the concrete media types of Sound.source", "native:movie texture source lifecycle", "native:Sound mixes media and graph inputs without losing stereo identity"]
+  finding: SOUND-CLASSIC-MEDIA-MIX
+  sdk:
+    disposition: sdk
 
 - id: sound-prose-sound-intensity
   source: 16.4.17/prose/4
   legacy: ["16.4.17@090c7fabbae0", "16.4.17@700a0650b037"]
   surface: host
-  status: gap
-  summary: "Sound intensity in zero to one scales normalized audio and gives silence at zero and maximum pre-attenuation loudness at one."
-  remaining: "Exercise exact endpoints and reconcile linear amplitude with the decibel recommendation."
+  status: verified
+  summary: "Sound intensity gives silence at zero, full pre-attenuation level at one and a linear decibel ramp between the endpoints."
+  evidence: ["native:Sound mixes media and graph inputs without losing stereo identity"]
+  finding: SOUND-CLASSIC-MEDIA-MIX
+  sdk:
+    disposition: sdk
 
 - id: sound-prose-sound-traversal
   source: 16.4.17/prose/7
@@ -19487,10 +19492,12 @@
   source: 16.4.17/prose/14
   legacy: ["16.4.17@aade0ac0f89e"]
   surface: host
-  status: partial
+  status: verified
   summary: "Multi-channel Sound retains input channel separation. spatialize FALSE removes direction effects while retaining distance and intensity."
-  evidence: ["native:A live input wider than stereo keeps its channels"]
-  remaining: "Verify stereo channel identity and channel count with spatialization on and off."
+  evidence: ["native:Sound mixes media and graph inputs without losing stereo identity", "native:Sound keeps channels wider than stereo through distance attenuation"]
+  finding: SOUND-CLASSIC-MEDIA-MIX
+  sdk:
+    disposition: sdk
 
 - id: sound-prose-spatial-cone-order
   source: 16.4.18/prose/2

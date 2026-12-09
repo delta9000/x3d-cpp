@@ -144,7 +144,7 @@ TEST_CASE("a disabled Sound is silent and holds no voice") {
   auto osc = oscillator(440.0f);
   osc->emitIsActive(true);
   auto sound = std::make_shared<Sound>();
-  sound->setSource(osc);
+  sound->setChildren(MFNode{osc});
   Rig rig({sound});
   CHECK(rmsStereo(rig.stereo()) > 0.05);
 

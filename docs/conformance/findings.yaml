@@ -7356,3 +7356,18 @@
     A custom wave uses either supplied coefficient array on its own.
     When both are supplied the lengths must match. The runtime emits
     silence while edits leave a custom coefficient pair invalid.
+
+
+
+- id: SOUND-CLASSIC-MEDIA-MIX
+  nodes: [Sound, AudioClip, MovieTexture]
+  clause: "16.4.17"
+  severity: major
+  status: fixed
+  summary: Classic Sound validates its media source and preserves the channel identities of mixed inputs.
+  note: >-
+    The concrete source types follow the clause prose. Graph children can
+    supply audio on their own. The built-in panner applies distance and
+    intensity to every channel and spatial panning adjusts the existing
+    left and right channels without mixing them. Zero intensity mutes
+    and positive values follow the recommended decibel ramp.
