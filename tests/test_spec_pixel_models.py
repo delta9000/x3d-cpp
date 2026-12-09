@@ -14,6 +14,7 @@ import pytest
 
 from scripts import scene_suite as suite
 from tests import spec_models
+from tests.spec_models import clip_fog
 from tests.spec_models import framework as fw
 from tests.spec_models import lighting
 from tests.spec_models import pixels as px
@@ -798,3 +799,47 @@ def test_layer_vertex_alpha_replaces_material_alpha_before_texture_multiplicatio
     ]
     # Half from the vertex, times 128/255 from the texture.
     assert model.colour(32, 32) == approx((0.0, 64 / 255, 191 / 255))
+
+
+def test_clip_planes_intersect_in_parent_coordinates() -> None:
+    model = clip_fog.ClipPlanes(random.Random(0))
+    model.shift_x, model.child_x, model.plane_d = 0.375, -0.375, 0.125
+    model.y_cut, model.enabled = -0.5, True
+
+    assert model.colour(39, 40) == clip_fog.SKY  # x = 15/64 < 1/4.
+    assert model.colour(40, 40) == clip_fog.FACE  # x = 17/64 > 1/4.
+    assert model.colour(40, 48) == clip_fog.SKY  # y = -33/64 < -1/2.
+    assert model.colour(8, 23) == clip_fog.FACE  # The upper sibling lies outside the scope.
+    model.enabled = False
+    assert model.colour(40, 48) == clip_fog.FACE
+
+
+def test_scoped_fog_uses_nearest_enabled_volume() -> None:
+    model = clip_fog.ScopedFog(random.Random(0))
+    model.z, model.scale = 0.0, 2.0
+    model.global_fog = clip_fog.Fog((0.0, 0.0, 1.0), 2.0)
+    model.outer = clip_fog.Fog((1.0, 0.0, 0.0), 1.0)
+    model.inner = clip_fog.Fog((0.0, 1.0, 0.0), 0.0)
+
+    assert model.colour(15, 39) == (0.0, 0.0, 1.0)
+    assert model.colour(47, 23) == (1.0, 0.0, 0.0)
+    assert model.colour(47, 39) == clip_fog.FACE
+    assert model.colour(47, 7) is None
+    model.global_fog = clip_fog.Fog((0.0, 0.0, 1.0), 0.0)
+    assert model.colour(47, 7) == clip_fog.SKY
+    model.inner = clip_fog.Fog((0.0, 1.0, 0.0), 10.0, enabled=False)
+    assert model.colour(47, 39) == (1.0, 0.0, 0.0)
+
+
+def test_authored_fog_depth_interpolates_past_short_and_excess_lists() -> None:
+    model = clip_fog.AuthoredFogDepth(random.Random(0))
+    model.fog = clip_fog.Fog((0.0, 0.0, 0.0), 2.0, exponential=True)
+    model.first, model.last = 0.0, 1.0
+    # At (+1/64, -1/64) the bottom-left vertex contributes 1/4.
+    expected = tuple(channel / 4 for channel in clip_fog.FACE)
+    model.short = True
+    assert model.colour(32, 32) == pytest.approx(expected)
+    assert model.colour(32, 32, "fog-coordinate-short") != pytest.approx(expected)
+    model.short = False
+    assert model.colour(32, 32) == pytest.approx(expected)
+    assert model.colour(32, 32, "fog-coordinate-excess") != pytest.approx(expected)
