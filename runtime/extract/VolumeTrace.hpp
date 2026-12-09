@@ -75,6 +75,11 @@ struct PreparedVolume {
       return nullptr;
     return &*textures[i];
   }
+  /// Normal and gradient sources require RGB (§41.2.2.2.2).
+  const Volume3D *vectorTexture(int i) const {
+    const Volume3D *v = texture(i);
+    return v && v->components >= 3 ? v : nullptr;
+  }
   /// Whether the voxels are decoded (nothing is drawn until they are).
   bool ready() const { return desc && texture(desc->voxels) != nullptr; }
 };
@@ -263,7 +268,7 @@ private:
 
   // Central-difference gradient of the scalar, per voxel step, in local axes.
   SFVec3f gradient(const SFVec3f &stp) const {
-    if (const Volume3D *g = p_.texture(d_.gradients)) {
+    if (const Volume3D *g = p_.vectorTexture(d_.gradients)) {
       const Rgba v = sample(*g, stp);
       return {v.r * 2 - 1, v.g * 2 - 1, v.b * 2 - 1};
     }
@@ -277,7 +282,7 @@ private:
 
   // The style's normal at `pt`, or the zero vector where there is none.
   SFVec3f normal(const VolumeStyle &s, const Point &pt) const {
-    if (const Volume3D *n = p_.texture(s.surfaceNormals)) {
+    if (const Volume3D *n = p_.vectorTexture(s.surfaceNormals)) {
       const Rgba v = sample(*n, pt.stp);
       return normalize({v.r * 2 - 1, v.g * 2 - 1, v.b * 2 - 1});
     }
@@ -705,13 +710,13 @@ private:
 
 /// Cast the volume-local ray `origin + t * direction` (t in [0, tMax]) through
 /// the volume and return its composited colour with straight alpha. Nothing
-/// is drawn (alpha 0) until the voxels are decoded.
+/// is drawn (alpha 0) until the voxels are decoded and the volume style is enabled.
 inline x3d::core::SFColorRGBA traceVolume(const PreparedVolume &volume,
                                           const x3d::core::SFVec3f &origin,
                                           const x3d::core::SFVec3f &direction,
                                           const VolumeTraceOptions &options = {},
                                           float tMax = 1e30f) {
-  if (!volume.ready()) return {0, 0, 0, 0};
+  if (!volume.ready() || !volume.desc->volumeStyleEnabled()) return {0, 0, 0, 0};
   detail_volume_trace::Tracer tracer(volume, options);
   return tracer.trace(origin, direction, tMax);
 }

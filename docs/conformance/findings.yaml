@@ -6461,3 +6461,45 @@
     and mode changes. The runner checks stored flags at the end of the
     first tick, requires changed flags on each mode change, and permits
     an event to repeat the unchanged false flag.
+
+- id: VOLUME-DISABLED-ROOT-STYLE
+  nodes: [VolumeData, OpacityMapVolumeStyle]
+  component: VolumeRendering
+  clause: "41.3.3, 41.4.13"
+  severity: major
+  status: fixed
+  fields: [VolumeData.renderStyle, OpacityMapVolumeStyle.enabled]
+  summary: A disabled top-level VolumeData style suppresses volume drawing.
+  note: >-
+    The CPU and OpenGL paths previously substituted the default opacity map
+    when the authored top-level style was disabled. They now leave the
+    background visible. VolumeOpacity exercises disabled styles against a
+    distinct background and checks the transfer function separately.
+
+- id: VOLUME-NORMAL-TEXTURE-COMPONENTS
+  nodes: [IsoSurfaceVolumeData, ToneMappedVolumeStyle]
+  component: VolumeRendering
+  clause: "41.2.2.2.2"
+  severity: major
+  status: fixed
+  fields: [IsoSurfaceVolumeData.gradients, ToneMappedVolumeStyle.surfaceNormals]
+  summary: Volume normal and gradient sources require at least three components.
+  note: >-
+    The renderer uses the implicit voxel gradient when the supplied vector
+    texture has fewer than three components. VolumeNormals checks the fallback
+    against a voxel ramp and checks RGB axis and alpha handling with
+    an authored four-component texture.
+
+- id: VOLUME-NORMAL-SIGNED-MAPPING
+  nodes: [ToneMappedVolumeStyle]
+  component: VolumeRendering
+  clause: "41.2.2.2.2, 41.4.12"
+  severity: low
+  status: closed
+  kind: interpretation
+  fields: [ToneMappedVolumeStyle.surfaceNormals]
+  summary: Texture channels encode signed normal components using a linear mapping.
+  note: >-
+    Table 41.2 identifies the spatial axes but gives no signed encoding.
+    VolumeNormals maps the channel range from [0, 1] to [-1, 1] and normalizes
+    the resulting vector before applying the warm and cool colour equation.

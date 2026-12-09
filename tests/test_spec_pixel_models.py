@@ -997,3 +997,22 @@ def test_cube_dominant_signed_direction_selects_face() -> None:
     assert model.colour(32, 32) == (1, 1, 1)  # front in the panorama reading
     model.coordinate = (-0.125, 0.75, -0.25)
     assert model.colour(32, 32) == (0, 0, 1)  # top in both readings
+
+
+def test_volume_normal_components_select_tone_mapping_and_fallback() -> None:
+    from tests.spec_models.volume_pixels import VolumeNormals
+
+    model = VolumeNormals(random.Random(0))
+    model.axis, model.light, model.sign, model.alpha, model.components = 2, 2, 1, 0, 4
+    assert model.colour(32, 32) == pytest.approx((1, 0, 0), abs=1e-4)
+    model.components = 1
+    assert model.colour(32, 32) == (0.5, 0.0, 0.5)
+
+
+def test_volume_disabled_style_contributes_no_colour() -> None:
+    from tests.spec_models.volume_pixels import SKY, VolumeOpacity
+
+    model = VolumeOpacity(random.Random(0))
+    model.mode = "disabled"
+    assert model.colour(32, 32) == SKY
+    assert model.colour(32, 32, "style-off") != SKY

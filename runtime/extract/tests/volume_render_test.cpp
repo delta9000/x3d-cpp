@@ -158,6 +158,30 @@ TEST_CASE("Volume: OpacityMap looks the voxel up in its transfer function") {
   CHECK(traceDown(*t).a == doctest::Approx(0));
 }
 
+TEST_CASE("Volume: a disabled VolumeData style contributes no volume colour") {
+  auto withoutStyle = session(oneVoxel(255, ""));
+  CHECK(traceDown(*withoutStyle).a == doctest::Approx(1));
+  auto disabled = session(oneVoxel(255, "<OpacityMapVolumeStyle enabled='false'/>"));
+  CHECK(traceDown(*disabled).a == doctest::Approx(0));
+}
+
+TEST_CASE("Volume: a luminance texture falls back to the implicit normal") {
+  auto s = session(
+      "<VolumeData>"
+      "<PixelTexture3D containerField='voxels' image='4 1 1 4 255 1426063615 -1442840321 -16776961'/>"
+      "<ToneMappedVolumeStyle warmColor='1 0 0 1' coolColor='0 0 1 1'>"
+      "<PixelTexture3D containerField='surfaceNormals' image='1 1 1 1 255'/>"
+      "</ToneMappedVolumeStyle></VolumeData>");
+  VolumeTraceOptions opt;
+  LightDesc light;
+  light.type = LightDesc::Type::Directional;
+  light.worldDirection = {-1, 0, 0};
+  opt.lights = {light};
+  const SFColorRGBA c = traceDown(*s, 0, 0, opt);
+  CHECK(c.r == doctest::Approx(0.5));
+  CHECK(c.b == doctest::Approx(0.5));
+}
+
 TEST_CASE("Volume: ProjectionVolumeStyle MAX, MIN, AVERAGE and LMIP") {
   // Four slices along z (back to front): 50, 200, 100, 250.
   auto body = [](const std::string &style) {
