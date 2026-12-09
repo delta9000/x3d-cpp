@@ -559,6 +559,8 @@ public:
   bool viewpointJumped(const X3DNode *layer) const {
     return layer == activeLayer() && viewpointJumpTick_ == tickGeneration_;
   }
+  void markViewpointLanding() { ++viewpointLandingRevision_; }
+  std::uint64_t viewpointLandingRevision() const { return viewpointLandingRevision_; }
   void markViewpointFramed() {
     framedLayer_ = activeLayer();
     viewpointFrameTick_ = tickGeneration_;
@@ -1098,6 +1100,7 @@ private:
   double now_ = 0.0;
   std::uint64_t tickGeneration_ = 0; // monotonic advance count; see tickGeneration()
   std::optional<std::uint64_t> viewpointJumpTick_;
+  std::uint64_t viewpointLandingRevision_ = 0;
   std::optional<std::uint64_t> viewpointFrameTick_;
   const X3DNode *framedLayer_ = nullptr;
   // The last two generations whose tick ended with changes; see

@@ -21,11 +21,14 @@ struct AvatarSweep {
   float travel;
   float radius;
   std::optional<AvatarStepPlane> step;
+  /// Endpoint query. The ray origin is the destination and its direction is
+  /// the preferred escape direction for equally near surfaces.
+  bool landing = false;
 };
 
 struct AvatarSurfaceHit {
-  SFVec3f point;
-  float distance; ///< Travel at impact, or surface separation for a resting query.
+  SFVec3f point; ///< Surface contact, or the corrected center for a landing.
+  float distance; ///< Travel at impact, surface separation at rest, or landing correction length.
 };
 
 bool avatarMayReach(const AvatarSweep &sweep, const Aabb &worldBounds);

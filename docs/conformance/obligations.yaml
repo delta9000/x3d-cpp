@@ -4312,9 +4312,13 @@
 - id: core-review-bind-collision-adjustment
   source: 7.2.2@f632230cb417
   surface: host
-  status: gap
-  summary: Navigation resolves geometry collisions caused by binding a new pose as it would for interactive motion.
-  remaining: In NONE mode with a 2 m box at the origin, a TELEPORT bind from z=5 to z=0 places the eye inside the box. An authored move to the same endpoint stops at z=1.25 and reports contact. Resolve overlap at the bind destination while preserving jumps past intermediate obstacles.
+  status: verified
+  summary: SDK navigation applies avatar clearance at a bound viewpoint's destination and reports the destination contact. Jumps skip intermediate obstacles.
+  finding: NAV-VIEWPOINT-LANDING-CLEARANCE
+  evidence:
+    - "native:Session navigation: a viewpoint jump adjusts an occupied destination only"
+    - "native:Session navigation: animated and initial viewpoint binds adjust their destinations"
+    - "native:collision: landing queries clear closed meshes and the approached side of open surfaces"
   sdk:
     disposition: sdk
 

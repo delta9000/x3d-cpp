@@ -117,6 +117,83 @@ TEST_CASE("Session sensors: overlapping proximity, collision and visibility repo
   }
 }
 
+TEST_CASE("Session navigation: a viewpoint jump adjusts an occupied destination only") {
+  using x3d::core::SFBool;
+  for (const bool occupied : {true, false}) {
+    CAPTURE(occupied);
+    sdk::SessionOptions options;
+    options.interaction.navigation = true;
+    const auto z = occupied ? "0" : "-5";
+    auto s = sdk::RuntimeSession::create(sdk::parseDocument(std::string(R"(
+<X3D profile='Full' version='4.0'><Scene>
+  <NavigationInfo type='"NONE"' transitionType='"TELEPORT"'/>
+  <Viewpoint position='0 0 5'/>
+  <Viewpoint DEF='Destination' position='0 0 )") + z + R"('/>
+  <Collision DEF='Landing'><Shape containerField='proxy'><Box size='2 2 2'/></Shape></Collision>
+  <Transform translation='0 0 3'>
+    <Collision DEF='Intermediate'><Shape><Box size='4 4 1'/></Shape></Collision>
+  </Transform>
+  <ProximitySensor DEF='P' size='100 100 100'/>
+</Scene></X3D>)"), options);
+    auto &ctx = s->context();
+    const auto destination = s->scene().resolve("Destination");
+    std::vector<double> contacts, intermediateContacts;
+    ctx.observe(s->scene().resolve("Landing").get(), "collideTime",
+                [&](const auto &event) { contacts.push_back(event.time); });
+    ctx.observe(s->scene().resolve("Intermediate").get(), "collideTime",
+                [&](const auto &event) { intermediateContacts.push_back(event.time); });
+    Positions positions(*s);
+    s->tick(0);
+    REQUIRE(positions.sent.size() == 1);
+    ctx.postEvent(destination.get(), "set_bind", SFBool{true});
+    s->tick(0.5);
+    REQUIRE(ctx.boundViewpoint() == destination.get());
+    REQUIRE(positions.sent.size() == 2);
+    CHECK(near(positions.sent.back(), {0, 0, occupied ? 1.25f : -5.0f}));
+    CHECK(contacts == (occupied ? std::vector<double>{0.5} : std::vector<double>{}));
+    CHECK(intermediateContacts.empty());
+    s->tick(1);
+    CHECK(positions.sent.size() == 2);
+  }
+}
+
+TEST_CASE("Session navigation: animated and initial viewpoint binds adjust their destinations") {
+  using x3d::core::SFBool;
+  for (const bool animated : {false, true}) {
+    CAPTURE(animated);
+    sdk::SessionOptions options;
+    options.interaction.navigation = true;
+    const auto start = animated ? "5" : "0";
+    auto s = sdk::RuntimeSession::create(sdk::parseDocument(std::string(R"(
+<X3D profile='Full' version='4.0'><Scene>
+  <NavigationInfo type='"NONE"' transitionType='"LINEAR"' transitionTime='0.5'/>
+  <Viewpoint position='0 0 )") + start + R"('/>
+  <Viewpoint DEF='Destination' position='0 0 0'/>
+  <Collision DEF='Landing'><Shape><Box size='2 2 2'/></Shape></Collision>
+  <ProximitySensor DEF='P' size='100 100 100'/>
+</Scene></X3D>)"), options);
+    auto &ctx = s->context();
+    Positions positions(*s);
+    std::vector<double> contacts;
+    ctx.observe(s->scene().resolve("Landing").get(), "collideTime",
+                [&](const auto &event) { contacts.push_back(event.time); });
+    s->tick(0);
+    REQUIRE(positions.sent.size() == 1);
+    if (animated) {
+      ctx.postEvent(s->scene().resolve("Destination").get(), "set_bind", SFBool{true});
+      s->tick(0.5);
+      s->tick(0.75);
+      CHECK(near(positions.sent.back(), {0, 0, 2.5f}));
+      s->tick(1);
+      CHECK(near(positions.sent.back(), {0, 0, 1.25f}));
+      CHECK(contacts == std::vector<double>{1.0});
+    } else {
+      CHECK(near(positions.sent.back(), {0, 1.25f, 0}));
+      CHECK(contacts == std::vector<double>{0.0});
+    }
+  }
+}
+
 TEST_CASE("Session navigation: FLY rises along the viewpoint's +Y, not the view's") {
   // §23.3.1: the up vector is +Y of the viewpoint's coordinate system; its
   // orientation, here a pitch down, does not tilt it.

@@ -8,6 +8,8 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <limits>
+#include <numbers>
 
 namespace x3d::runtime {
 namespace {
@@ -125,13 +127,13 @@ void testTriangle(const AvatarSweep &sweep, const Triangle &triangle,
   }
 }
 
-void testSurface(const AvatarSweep &sweep, const Triangle &triangle,
-                 std::optional<AvatarSurfaceHit> &best) {
-  if (!sweep.step) {
-    testTriangle(sweep, triangle, best);
+template <class Test>
+void testAboveStep(const std::optional<AvatarStepPlane> &step, const Triangle &triangle, const Test &test) {
+  if (!step) {
+    test(triangle);
     return;
   }
-  const auto &plane = *sweep.step;
+  const auto &plane = *step;
   std::array<SFVec3f, 4> clipped;
   std::size_t count = 0;
   auto previous = triangle.back();
@@ -147,7 +149,70 @@ void testSurface(const AvatarSweep &sweep, const Triangle &triangle,
     previousHeight = height;
   }
   for (std::size_t i = 1; i + 1 < count; ++i)
-    testTriangle(sweep, {clipped[0], clipped[i], clipped[i + 1]}, best);
+    test({clipped[0], clipped[i], clipped[i + 1]});
+}
+
+// A closed triangle shell covers the full solid angle around an interior
+// point. Use signed angles so the outer shell and a cavity cancel there.
+double solidAngle(const Triangle &triangle, const SFVec3f &center) {
+  auto a = sub(triangle[0], center), b = sub(triangle[1], center), c = sub(triangle[2], center);
+  if (cross(sub(b, a), sub(c, a)) == SFVec3f{}) return 0;
+  const double la = std::sqrt(lengthSquared(a)), lb = std::sqrt(lengthSquared(b)),
+               lc = std::sqrt(lengthSquared(c));
+  if (!(la > 0 && lb > 0 && lc > 0 && std::isfinite(la + lb + lc))) return 0;
+  a = {float(a.x / la), float(a.y / la), float(a.z / la)};
+  b = {float(b.x / lb), float(b.y / lb), float(b.z / lb)};
+  c = {float(c.x / lc), float(c.y / lc), float(c.z / lc)};
+  return 2 * std::atan2(dot(a, cross(b, c)), 1.0 + dot(a, b) + dot(b, c) + dot(c, a));
+}
+
+template <class Visit>
+std::optional<AvatarSurfaceHit> testSurfaces(const AvatarSweep &sweep, const Visit &visit) {
+  if (!sweep.landing) {
+    std::optional<AvatarSurfaceHit> best;
+    visit([&](const Triangle &triangle) {
+      testAboveStep(sweep.step, triangle, [&](const Triangle &piece) {
+        testTriangle(sweep, piece, best);
+      });
+    });
+    return best;
+  }
+
+  const auto &center = sweep.centerPath.origin;
+  const auto &preferred = sweep.centerPath.direction;
+  double winding = 0.0;
+  double nearest = std::numeric_limits<double>::infinity();
+  float alignment = -std::numeric_limits<float>::infinity();
+  SFVec3f point{}, faceNormal{};
+  visit([&](const Triangle &triangle) {
+    winding += solidAngle(triangle, center);
+    testAboveStep(sweep.step, triangle, [&](const Triangle &piece) {
+      const auto normal = vec3::normalizeOrZero(cross(sub(piece[1], piece[0]), sub(piece[2], piece[0])));
+      if (normal == SFVec3f{}) return;
+      const auto candidate = closestPoint(center, piece, normal, dot(sub(center, piece[0]), normal));
+      const auto delta = sub(candidate, center);
+      const auto distance = lengthSquared(delta);
+      const auto score = dot(delta, preferred);
+      if (distance < nearest || (distance == nearest && score > alignment)) {
+        nearest = distance;
+        alignment = score;
+        point = candidate;
+        faceNormal = normal;
+      }
+    });
+  });
+  if (!std::isfinite(nearest)) return std::nullopt;
+  const double turns = winding / (4.0 * std::numbers::pi);
+  const double shells = std::round(turns);
+  const bool inside = shells != 0 && std::abs(turns - shells) < 1e-4;
+  const auto distance = static_cast<float>(std::sqrt(nearest));
+  const float clearance = sweep.radius - (inside ? -distance : distance);
+  // Leave points already at the surface clearance to the resting query.
+  if (clearance <= 4 * std::numeric_limits<float>::epsilon() * std::max(1.0f, sweep.radius))
+    return std::nullopt;
+  const auto away = distance > 0 ? scale(sub(center, point), (inside ? -1.0f : 1.0f) / distance)
+                                 : scale(faceNormal, dot(faceNormal, preferred) < 0 ? -1.0f : 1.0f);
+  return AvatarSurfaceHit{add(point, scale(away, sweep.radius)), clearance};
 }
 
 } // namespace
@@ -165,14 +230,14 @@ bool avatarMayReach(const AvatarSweep &sweep, const Aabb &bounds) {
 std::optional<AvatarSurfaceHit> sweepAvatar(const AvatarSweep &sweep,
                                             const extract::MeshData &mesh, const Mat4 &world) {
   if (mesh.topology != extract::Topology::Triangles) return std::nullopt;
-  std::optional<AvatarSurfaceHit> best;
-  for (std::size_t i = 0; i + 2 < mesh.indices.size(); i += 3) {
-    const auto a = mesh.indices[i], b = mesh.indices[i + 1], c = mesh.indices[i + 2];
-    if (a >= mesh.positions.size() || b >= mesh.positions.size() || c >= mesh.positions.size()) continue;
-    testSurface(sweep, {world.transformPoint(mesh.positions[a]), world.transformPoint(mesh.positions[b]),
-                        world.transformPoint(mesh.positions[c])}, best);
-  }
-  return best;
+  return testSurfaces(sweep, [&](const auto &test) {
+    for (std::size_t i = 0; i + 2 < mesh.indices.size(); i += 3) {
+      const auto a = mesh.indices[i], b = mesh.indices[i + 1], c = mesh.indices[i + 2];
+      if (a >= mesh.positions.size() || b >= mesh.positions.size() || c >= mesh.positions.size()) continue;
+      test({world.transformPoint(mesh.positions[a]), world.transformPoint(mesh.positions[b]),
+            world.transformPoint(mesh.positions[c])});
+    }
+  });
 }
 
 std::optional<AvatarSurfaceHit> sweepAvatarBounds(const AvatarSweep &sweep,
@@ -186,12 +251,12 @@ std::optional<AvatarSurfaceHit> sweepAvatarBounds(const AvatarSweep &sweep,
   }
   constexpr std::array<std::array<int, 4>, 6> faces{{
       {0, 2, 3, 1}, {4, 5, 7, 6}, {0, 4, 6, 2}, {1, 3, 7, 5}, {0, 1, 5, 4}, {2, 6, 7, 3}}};
-  std::optional<AvatarSurfaceHit> best;
-  for (const auto &face : faces) {
-    testSurface(sweep, {corners[face[0]], corners[face[1]], corners[face[2]]}, best);
-    testSurface(sweep, {corners[face[0]], corners[face[2]], corners[face[3]]}, best);
-  }
-  return best;
+  return testSurfaces(sweep, [&](const auto &test) {
+    for (const auto &face : faces) {
+      test({corners[face[0]], corners[face[1]], corners[face[2]]});
+      test({corners[face[0]], corners[face[2]], corners[face[3]]});
+    }
+  });
 }
 
 std::optional<AvatarSurfaceHit> PickSystem::sweepGeometry(const AvatarSweep &sweep,
