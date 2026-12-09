@@ -958,45 +958,51 @@
 - id: full-field-sfbool
   source: F.6/table-F.4/12
   surface: host
-  status: gap
+  status: verified
   summary: Provide full support for SFBool.
-  remaining: Map the type's storage, codec and event semantics to the Full-profile configuration and its bindings.
+  evidence:
+    - "native:Full profile: scalar and image fields survive codecs and ECMAScript ROUTEs"
   sdk:
     disposition: sdk
 
 - id: full-field-sfcolor
   source: F.6/table-F.4/13
   surface: host
-  status: gap
+  status: verified
   summary: Provide full support for SFColor.
-  remaining: Map the type's storage, codec and event semantics to the Full-profile configuration and its bindings.
+  evidence:
+    - "native:Full profile: scalar and image fields survive codecs and ECMAScript ROUTEs"
   sdk:
     disposition: sdk
 
 - id: full-field-sfcolorrgba
   source: F.6/table-F.4/14
   surface: host
-  status: gap
+  status: verified
   summary: Provide full support for SFColorRGBA.
-  remaining: Map the type's storage, codec and event semantics to the Full-profile configuration and its bindings.
+  evidence:
+    - "native:Full profile: scalar and image fields survive codecs and ECMAScript ROUTEs"
   sdk:
     disposition: sdk
 
 - id: full-field-sfdouble
   source: F.6/table-F.4/15
   surface: host
-  status: gap
+  status: verified
   summary: Support the Annex F range and precision for SFDouble.
-  remaining: Pin an interpretation of the published signed range notation, then test the boundary through the claimed encodings and bindings.
+  evidence:
+    - "native:Full profile: scalar and image fields survive codecs and ECMAScript ROUTEs"
+  finding: PROFILE-FULL-SFDOUBLE-RANGE
   sdk:
     disposition: sdk
 
 - id: full-field-sffloat
   source: F.6/table-F.4/16
   surface: host
-  status: gap
+  status: verified
   summary: Provide full support for SFFloat.
-  remaining: Map the type's storage, codec and event semantics to the Full-profile configuration and its bindings.
+  evidence:
+    - "native:Full profile: scalar and image fields survive codecs and ECMAScript ROUTEs"
   sdk:
     disposition: sdk
 
@@ -1012,65 +1018,73 @@
 - id: full-field-sfint32
   source: F.6/table-F.4/18
   surface: host
-  status: gap
+  status: verified
   summary: Provide full support for SFInt32.
-  remaining: Map the type's storage, codec and event semantics to the Full-profile configuration and its bindings.
+  evidence:
+    - "native:Full profile: scalar and image fields survive codecs and ECMAScript ROUTEs"
   sdk:
     disposition: sdk
 
 - id: full-field-sfmatrix3d
   source: F.6/table-F.4/19
   surface: host
-  status: gap
+  status: verified
   summary: Provide full support for SFMatrix3d.
-  remaining: Map the type's storage, codec and event semantics to the Full-profile configuration and its bindings.
+  evidence:
+    - "native:Full profile: scalar and image fields survive codecs and ECMAScript ROUTEs"
   sdk:
     disposition: sdk
 
 - id: full-field-sfmatrix3f
   source: F.6/table-F.4/20
   surface: host
-  status: partial
+  status: verified
   summary: Provide full support for SFMatrix3f.
-  evidence: ["native:codec conformance: Matrix3f"]
-  remaining: The codec case exercises representation. Verify the host and binding behavior of fields of this type.
+  evidence:
+    - "native:codec conformance: Matrix3f"
+    - "native:Full profile: scalar and image fields survive codecs and ECMAScript ROUTEs"
   sdk:
     disposition: sdk
 
 - id: full-field-sfmatrix4d
   source: F.6/table-F.4/21
   surface: host
-  status: partial
+  status: verified
   summary: Provide full support for SFMatrix4d.
-  evidence: ["native:codec conformance: Matrix4d"]
-  remaining: The codec case exercises representation. Verify the host and binding behavior of fields of this type.
+  evidence:
+    - "native:codec conformance: Matrix4d"
+    - "native:Full profile: scalar and image fields survive codecs and ECMAScript ROUTEs"
   sdk:
     disposition: sdk
 
 - id: full-field-sfmatrix4f
   source: F.6/table-F.4/22
   surface: host
-  status: gap
+  status: verified
   summary: Provide full support for SFMatrix4f.
-  remaining: Map the type's storage, codec and event semantics to the Full-profile configuration and its bindings.
+  evidence:
+    - "native:Full profile: scalar and image fields survive codecs and ECMAScript ROUTEs"
   sdk:
     disposition: sdk
 
 - id: full-field-sfnode
   source: F.6/table-F.4/23
   surface: host
-  status: gap
+  status: verified
   summary: Provide full support for SFNode.
-  remaining: Map the type's storage, codec and event semantics to the Full-profile configuration and its bindings.
+  evidence:
+    - "native:Full profile: ECMAScript routes SFNode references and NULL"
+    - "native:Script node defaults survive canonical JSON and Classic writers"
   sdk:
     disposition: sdk
 
 - id: full-field-sfrotation
   source: F.6/table-F.4/24
   surface: host
-  status: gap
+  status: verified
   summary: Provide full support for SFRotation.
-  remaining: Map the type's storage, codec and event semantics to the Full-profile configuration and its bindings.
+  evidence:
+    - "native:Full profile: scalar and image fields survive codecs and ECMAScript ROUTEs"
   sdk:
     disposition: sdk
 
@@ -1088,63 +1102,82 @@
 - id: full-field-sftime
   source: F.6/table-F.4/26
   surface: host
-  status: gap
+  status: verified
   summary: Provide full support for SFTime.
-  remaining: Map the type's storage, codec and event semantics to the Full-profile configuration and its bindings.
+  evidence:
+    - "native:Full profile: scalar and image fields survive codecs and ECMAScript ROUTEs"
   sdk:
     disposition: sdk
 
 - id: full-field-sfvec2d
   source: F.6/table-F.4/27
   surface: host
-  status: gap
-  summary: Apply the Annex F size limit to SFVec2d consistently with its fixed-size definition.
-  remaining: Resolve the published 15,000-value row against the scalar vector definition in Clause 5 before assigning a capacity test.
+  status: verified
+  summary: Support the fixed-size SFVec2d tuple through encoding, storage and live delivery.
+  evidence:
+    - "native:Full profile: scalar and image fields survive codecs and ECMAScript ROUTEs"
+    - "native:x3d_cpuraster_interchange_test"
+  finding: PROFILE-FULL-SCALAR-VECTOR-CAPACITY
   sdk:
     disposition: sdk
 
 - id: full-field-sfvec2f
   source: F.6/table-F.4/28
   surface: host
-  status: gap
-  summary: Apply the Annex F size limit to SFVec2f consistently with its fixed-size definition.
-  remaining: Resolve the published 15,000-value row against the scalar vector definition in Clause 5 before assigning a capacity test.
+  status: verified
+  summary: Support the fixed-size SFVec2f tuple through encoding, storage and live delivery.
+  evidence:
+    - "native:Full profile: scalar and image fields survive codecs and ECMAScript ROUTEs"
+    - "native:x3d_cpuraster_interchange_test"
+  finding: PROFILE-FULL-SCALAR-VECTOR-CAPACITY
   sdk:
     disposition: sdk
 
 - id: full-field-sfvec3d
   source: F.6/table-F.4/29
   surface: host
-  status: gap
-  summary: Apply the Annex F size limit to SFVec3d consistently with its fixed-size definition.
-  remaining: Resolve the published 15,000-value row against the scalar vector definition in Clause 5 before assigning a capacity test.
+  status: verified
+  summary: Support the fixed-size SFVec3d tuple through encoding, storage and live delivery.
+  evidence:
+    - "native:Full profile: scalar and image fields survive codecs and ECMAScript ROUTEs"
+    - "native:x3d_cpuraster_interchange_test"
+  finding: PROFILE-FULL-SCALAR-VECTOR-CAPACITY
   sdk:
     disposition: sdk
 
 - id: full-field-sfvec3f
   source: F.6/table-F.4/30
   surface: host
-  status: gap
-  summary: Apply the Annex F size limit to SFVec3f consistently with its fixed-size definition.
-  remaining: Resolve the published 15,000-value row against the scalar vector definition in Clause 5 before assigning a capacity test.
+  status: verified
+  summary: Support the fixed-size SFVec3f tuple through encoding, storage and live delivery.
+  evidence:
+    - "native:Full profile: scalar and image fields survive codecs and ECMAScript ROUTEs"
+    - "native:x3d_cpuraster_interchange_test"
+  finding: PROFILE-FULL-SCALAR-VECTOR-CAPACITY
   sdk:
     disposition: sdk
 
 - id: full-field-sfvec4d
   source: F.6/table-F.4/31
   surface: host
-  status: gap
-  summary: Apply the Annex F size limit to SFVec4d consistently with its fixed-size definition.
-  remaining: Resolve the published 15,000-value row against the scalar vector definition in Clause 5 before assigning a capacity test.
+  status: verified
+  summary: Support the fixed-size SFVec4d tuple through encoding, storage and live delivery.
+  evidence:
+    - "native:Full profile: scalar and image fields survive codecs and ECMAScript ROUTEs"
+    - "native:x3d_cpuraster_interchange_test"
+  finding: PROFILE-FULL-SCALAR-VECTOR-CAPACITY
   sdk:
     disposition: sdk
 
 - id: full-field-sfvec4f
   source: F.6/table-F.4/32
   surface: host
-  status: gap
-  summary: Apply the Annex F size limit to SFVec4f consistently with its fixed-size definition.
-  remaining: Resolve the published 15,000-value row against the scalar vector definition in Clause 5 before assigning a capacity test.
+  status: verified
+  summary: Support the fixed-size SFVec4f tuple through encoding, storage and live delivery.
+  evidence:
+    - "native:Full profile: scalar and image fields survive codecs and ECMAScript ROUTEs"
+    - "native:x3d_cpuraster_interchange_test"
+  finding: PROFILE-FULL-SCALAR-VECTOR-CAPACITY
   sdk:
     disposition: sdk
 
@@ -1187,9 +1220,11 @@
 - id: full-field-mfimage
   source: F.6/table-F.4/37
   surface: host
-  status: gap
+  status: verified
   summary: Provide full support for MFImage.
-  remaining: Map the type's storage, codec and event semantics to the Full-profile configuration and its bindings.
+  evidence:
+    - "native:Full profile: scalar and image fields survive codecs and ECMAScript ROUTEs"
+    - "native:fval extended: MFImage"
   sdk:
     disposition: sdk
 
@@ -14754,9 +14789,11 @@
 - id: full-prose-sfdouble
   source: F.6/table-F.4/15
   surface: host
-  status: gap
+  status: verified
   summary: "SFDouble has no extra file restriction. Browser requirement: Full support. Range \u00b11e\u00b112. Precision 1e\u22127."
-  remaining: "Verify numeric precision and resolve the exponent notation in the stated range."
+  evidence:
+    - "native:Full profile: scalar and image fields survive codecs and ECMAScript ROUTEs"
+  finding: PROFILE-FULL-SFDOUBLE-RANGE
   sdk:
     disposition: sdk
 
@@ -14772,243 +14809,311 @@
 - id: full-prose-sfstring
   source: F.6/table-F.4/25
   surface: host
-  status: gap
+  status: partial
   summary: "SFString has the same file limit and browser capacity: 30,000 utf8 octets."
-  remaining: "Run an exact UTF-8 octet boundary test through parsing and field exchange."
+  evidence:
+    - "native:x3d_cpuraster_interchange_test"
+    - "native:Full profile: ECMAScript routes 30000-octet SFString and MFString values"
+  remaining: Verify strict validation reports the first value above the general size limit and applies node-specific overrides.
   sdk:
     disposition: sdk
 
 - id: full-prose-sfvec2d
   source: F.6/table-F.4/27
   surface: host
-  status: gap
-  summary: "SFVec2d has the same file limit and browser capacity: 15,000 values."
-  remaining: "Verify authored limits and the stated behavior or capacity in the configured browser."
+  status: verified
+  summary: The published scalar vector row uses the Clause 5 fixed-size SFVec2d tuple in files and runtime events.
+  evidence:
+    - "native:Full profile: scalar and image fields survive codecs and ECMAScript ROUTEs"
+    - "native:x3d_cpuraster_interchange_test"
+    - "native:FieldValue: the strict codec round-trips a sample of every text type"
+  finding: PROFILE-FULL-SCALAR-VECTOR-CAPACITY
   sdk:
     disposition: sdk
 
 - id: full-prose-sfvec2f
   source: F.6/table-F.4/28
   surface: host
-  status: gap
-  summary: "SFVec2f has the same file limit and browser capacity: 15,000 values."
-  remaining: "Verify authored limits and the stated behavior or capacity in the configured browser."
+  status: verified
+  summary: The published scalar vector row uses the Clause 5 fixed-size SFVec2f tuple in files and runtime events.
+  evidence:
+    - "native:Full profile: scalar and image fields survive codecs and ECMAScript ROUTEs"
+    - "native:x3d_cpuraster_interchange_test"
+    - "native:FieldValue: the strict codec round-trips a sample of every text type"
+  finding: PROFILE-FULL-SCALAR-VECTOR-CAPACITY
   sdk:
     disposition: sdk
 
 - id: full-prose-sfvec3d
   source: F.6/table-F.4/29
   surface: host
-  status: gap
-  summary: "SFVec3d has the same file limit and browser capacity: 15,000 values."
-  remaining: "Verify authored limits and the stated behavior or capacity in the configured browser."
+  status: verified
+  summary: The published scalar vector row uses the Clause 5 fixed-size SFVec3d tuple in files and runtime events.
+  evidence:
+    - "native:Full profile: scalar and image fields survive codecs and ECMAScript ROUTEs"
+    - "native:x3d_cpuraster_interchange_test"
+    - "native:FieldValue: the strict codec round-trips a sample of every text type"
+  finding: PROFILE-FULL-SCALAR-VECTOR-CAPACITY
   sdk:
     disposition: sdk
 
 - id: full-prose-sfvec3f
   source: F.6/table-F.4/30
   surface: host
-  status: gap
-  summary: "SFVec3f has the same file limit and browser capacity: 15,000 values."
-  remaining: "Verify authored limits and the stated behavior or capacity in the configured browser."
+  status: verified
+  summary: The published scalar vector row uses the Clause 5 fixed-size SFVec3f tuple in files and runtime events.
+  evidence:
+    - "native:Full profile: scalar and image fields survive codecs and ECMAScript ROUTEs"
+    - "native:x3d_cpuraster_interchange_test"
+    - "native:FieldValue: the strict codec round-trips a sample of every text type"
+  finding: PROFILE-FULL-SCALAR-VECTOR-CAPACITY
   sdk:
     disposition: sdk
 
 - id: full-prose-sfvec4d
   source: F.6/table-F.4/31
   surface: host
-  status: gap
-  summary: "SFVec4d has the same file limit and browser capacity: 15,000 values."
-  remaining: "Verify authored limits and the stated behavior or capacity in the configured browser."
+  status: verified
+  summary: The published scalar vector row uses the Clause 5 fixed-size SFVec4d tuple in files and runtime events.
+  evidence:
+    - "native:Full profile: scalar and image fields survive codecs and ECMAScript ROUTEs"
+    - "native:x3d_cpuraster_interchange_test"
+    - "native:FieldValue: the strict codec round-trips a sample of every text type"
+  finding: PROFILE-FULL-SCALAR-VECTOR-CAPACITY
   sdk:
     disposition: sdk
 
 - id: full-prose-sfvec4f
   source: F.6/table-F.4/32
   surface: host
-  status: gap
-  summary: "SFVec4f has the same file limit and browser capacity: 15,000 values."
-  remaining: "Verify authored limits and the stated behavior or capacity in the configured browser."
+  status: verified
+  summary: The published scalar vector row uses the Clause 5 fixed-size SFVec4f tuple in files and runtime events.
+  evidence:
+    - "native:Full profile: scalar and image fields survive codecs and ECMAScript ROUTEs"
+    - "native:x3d_cpuraster_interchange_test"
+    - "native:FieldValue: the strict codec round-trips a sample of every text type"
+  finding: PROFILE-FULL-SCALAR-VECTOR-CAPACITY
   sdk:
     disposition: sdk
 
 - id: full-prose-mfcolor
   source: F.6/table-F.4/33
   surface: host
-  status: gap
+  status: partial
   summary: "MFColor has the same file limit and browser capacity: 15,000 values."
-  remaining: "Verify authored limits and the stated behavior or capacity in the configured browser."
+  evidence:
+    - "native:x3d_cpuraster_interchange_test"
+  remaining: Verify strict validation reports the first authored value above the general array limit and applies node-specific overrides.
   sdk:
     disposition: sdk
 
 - id: full-prose-mfcolorrgba
   source: F.6/table-F.4/34
   surface: host
-  status: gap
+  status: partial
   summary: "MFColorRGBA has the same file limit and browser capacity: 15,000 values."
-  remaining: "Verify authored limits and the stated behavior or capacity in the configured browser."
+  evidence:
+    - "native:x3d_cpuraster_interchange_test"
+  remaining: Verify strict validation reports the first authored value above the general array limit and applies node-specific overrides.
   sdk:
     disposition: sdk
 
 - id: full-prose-mfdouble
   source: F.6/table-F.4/35
   surface: host
-  status: gap
+  status: partial
   summary: "MFDouble has the same file limit and browser capacity: 1000 values."
-  remaining: "Verify authored limits and the stated behavior or capacity in the configured browser."
+  evidence:
+    - "native:x3d_cpuraster_interchange_test"
+  remaining: Verify strict validation reports the first authored value above the general array limit and applies node-specific overrides.
   sdk:
     disposition: sdk
 
 - id: full-prose-mffloat
   source: F.6/table-F.4/36
   surface: host
-  status: gap
+  status: partial
   summary: "MFFloat has the same file limit and browser capacity: 1,000 values."
-  remaining: "Verify authored limits and the stated behavior or capacity in the configured browser."
+  evidence:
+    - "native:x3d_cpuraster_interchange_test"
+  remaining: Verify strict validation reports the first authored value above the general array limit and applies node-specific overrides.
   sdk:
     disposition: sdk
 
 - id: full-prose-mfint32
   source: F.6/table-F.4/38
   surface: host
-  status: gap
+  status: partial
   summary: "MFInt32 has the same file limit and browser capacity: 20,000 values."
-  remaining: "Verify authored limits and the stated behavior or capacity in the configured browser."
+  evidence:
+    - "native:x3d_cpuraster_interchange_test"
+  remaining: Verify strict validation reports the first authored value above the general array limit and applies node-specific overrides.
   sdk:
     disposition: sdk
 
 - id: full-prose-mfmatrix3d
   source: F.6/table-F.4/39
   surface: host
-  status: gap
+  status: partial
   summary: "MFMatrix3d has the same file limit and browser capacity: 256 values."
-  remaining: "Verify authored limits and the stated behavior or capacity in the configured browser."
+  evidence:
+    - "native:x3d_cpuraster_interchange_test"
+  remaining: Verify strict validation reports the first authored value above the general array limit and applies node-specific overrides.
   sdk:
     disposition: sdk
 
 - id: full-prose-mfmatrix3f
   source: F.6/table-F.4/40
   surface: host
-  status: gap
+  status: partial
   summary: "MFMatrix3f has the same file limit and browser capacity: 256 values."
-  remaining: "Verify authored limits and the stated behavior or capacity in the configured browser."
+  evidence:
+    - "native:x3d_cpuraster_interchange_test"
+  remaining: Verify strict validation reports the first authored value above the general array limit and applies node-specific overrides.
   sdk:
     disposition: sdk
 
 - id: full-prose-mfmatrix4d
   source: F.6/table-F.4/41
   surface: host
-  status: gap
+  status: partial
   summary: "MFMatrix4d has the same file limit and browser capacity: 256 values."
-  remaining: "Verify authored limits and the stated behavior or capacity in the configured browser."
+  evidence:
+    - "native:x3d_cpuraster_interchange_test"
+  remaining: Verify strict validation reports the first authored value above the general array limit and applies node-specific overrides.
   sdk:
     disposition: sdk
 
 - id: full-prose-mfmatrix4f
   source: F.6/table-F.4/42
   surface: host
-  status: gap
+  status: partial
   summary: "MFMatrix4f has the same file limit and browser capacity: 256 values."
-  remaining: "Verify authored limits and the stated behavior or capacity in the configured browser."
+  evidence:
+    - "native:x3d_cpuraster_interchange_test"
+  remaining: Verify strict validation reports the first authored value above the general array limit and applies node-specific overrides.
   sdk:
     disposition: sdk
 
 - id: full-prose-mfnode
   source: F.6/table-F.4/43
   surface: host
-  status: gap
+  status: partial
   summary: "MFNode has the same file limit and browser capacity: 500 values."
-  remaining: "Verify authored limits and the stated behavior or capacity in the configured browser."
+  evidence:
+    - "native:x3d_cpuraster_interchange_test"
+  remaining: Verify strict validation reports the first authored value above the general array limit and applies node-specific overrides.
   sdk:
     disposition: sdk
 
 - id: full-prose-mfrotation
   source: F.6/table-F.4/44
   surface: host
-  status: gap
+  status: partial
   summary: "MFRotation has the same file limit and browser capacity: 1,000 values."
-  remaining: "Verify authored limits and the stated behavior or capacity in the configured browser."
+  evidence:
+    - "native:x3d_cpuraster_interchange_test"
+  remaining: Verify strict validation reports the first authored value above the general array limit and applies node-specific overrides.
   sdk:
     disposition: sdk
 
 - id: full-prose-mfstring
   source: F.6/table-F.4/45
   surface: host
-  status: gap
+  status: partial
   summary: "MFString has the same file limit and browser capacity: 30,000 utf8 octets per string, 10 strings."
-  remaining: "Exercise the entry count and UTF-8 octet limits, honoring the node-specific overrides."
+  evidence:
+    - "native:x3d_cpuraster_interchange_test"
+    - "native:Full profile: ECMAScript routes 30000-octet SFString and MFString values"
+  remaining: Verify strict validation reports the first value above the general size limit and applies node-specific overrides.
   sdk:
     disposition: sdk
 
 - id: full-prose-mftime
   source: F.6/table-F.4/46
   surface: host
-  status: gap
+  status: partial
   summary: "MFTime has the same file limit and browser capacity: 1,000 values."
-  remaining: "Verify authored limits and the stated behavior or capacity in the configured browser."
+  evidence:
+    - "native:x3d_cpuraster_interchange_test"
+  remaining: Verify strict validation reports the first authored value above the general array limit and applies node-specific overrides.
   sdk:
     disposition: sdk
 
 - id: full-prose-mfvec2d
   source: F.6/table-F.4/47
   surface: host
-  status: gap
+  status: partial
   summary: "MFVec2d has the same file limit and browser capacity: 15,000 values."
-  remaining: "Verify authored limits and the stated behavior or capacity in the configured browser."
+  evidence:
+    - "native:x3d_cpuraster_interchange_test"
+  remaining: Verify strict validation reports the first authored value above the general array limit and applies node-specific overrides.
   sdk:
     disposition: sdk
 
 - id: full-prose-mfvec2f
   source: F.6/table-F.4/48
   surface: host
-  status: gap
+  status: partial
   summary: "MFVec2f has the same file limit and browser capacity: 15,000 values."
-  remaining: "Verify authored limits and the stated behavior or capacity in the configured browser."
+  evidence:
+    - "native:x3d_cpuraster_interchange_test"
+  remaining: Verify strict validation reports the first authored value above the general array limit and applies node-specific overrides.
   sdk:
     disposition: sdk
 
 - id: full-prose-mfvec3d
   source: F.6/table-F.4/49
   surface: host
-  status: gap
+  status: partial
   summary: "MFVec3d has the same file limit and browser capacity: 15,000 values."
-  remaining: "Verify authored limits and the stated behavior or capacity in the configured browser."
+  evidence:
+    - "native:x3d_cpuraster_interchange_test"
+  remaining: Verify strict validation reports the first authored value above the general array limit and applies node-specific overrides.
   sdk:
     disposition: sdk
 
 - id: full-prose-mfvec3f
   source: F.6/table-F.4/50
   surface: host
-  status: gap
+  status: partial
   summary: "MFVec3f has the same file limit and browser capacity: 15,000 values."
-  remaining: "Verify authored limits and the stated behavior or capacity in the configured browser."
+  evidence:
+    - "native:x3d_cpuraster_interchange_test"
+  remaining: Verify strict validation reports the first authored value above the general array limit and applies node-specific overrides.
   sdk:
     disposition: sdk
 
 - id: full-prose-mfvec4d
   source: F.6/table-F.4/51
   surface: host
-  status: gap
+  status: partial
   summary: "MFVec4d has the same file limit and browser capacity: 15,000 values."
-  remaining: "Verify authored limits and the stated behavior or capacity in the configured browser."
+  evidence:
+    - "native:x3d_cpuraster_interchange_test"
+  remaining: Verify strict validation reports the first authored value above the general array limit and applies node-specific overrides.
   sdk:
     disposition: sdk
 
 - id: full-prose-mfvec4f
   source: F.6/table-F.4/52
   surface: host
-  status: gap
+  status: partial
   summary: "MFVec4f has the same file limit and browser capacity: 15,000 values."
-  remaining: "Verify authored limits and the stated behavior or capacity in the configured browser."
+  evidence:
+    - "native:x3d_cpuraster_interchange_test"
+  remaining: Verify strict validation reports the first authored value above the general array limit and applies node-specific overrides.
   sdk:
     disposition: sdk
 
 - id: full-prose-standard-fields
   source: F.6/table-F.4/12
   surface: host
-  status: partial
+  status: verified
   summary: "The profile requires full support without a separate file limit for SFBool, SFColor, SFColorRGBA, SFFloat, SFInt32, SFMatrix3d, SFMatrix3f, SFMatrix4d, SFMatrix4f, SFNode, SFRotation, SFTime, MFImage."
-  remaining: "Verify the applicable fields and behavior in the configured browser."
+  evidence:
+    - "native:Full profile: scalar and image fields survive codecs and ECMAScript ROUTEs"
+    - "native:Full profile: ECMAScript routes SFNode references and NULL"
   sdk:
     disposition: sdk
 

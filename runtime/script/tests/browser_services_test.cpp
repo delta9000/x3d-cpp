@@ -3,7 +3,11 @@
 // createX3DFromURL, and loadURL/replaceWorld handed to the host.
 #include "AssetDocumentResolvers.hpp"
 #include "EcmaScriptBackend.hpp"
+#include "FieldValueIO.hpp"
+#include "JsonWriter.hpp"
+#include "ProtoNameMaps.hpp"
 #include "RuntimeSession.hpp"
+#include "VrmlWriter.hpp"
 #include "X3DParse.hpp"
 #include "doctest/doctest.h"
 #ifdef X3D_TEST_HAVE_QUICKJS
@@ -149,6 +153,141 @@ TEST_CASE("Full profile: ECMAScript routes 30000-octet SFString and MFString val
     REQUIRE(result.size() == input.size());
     CHECK(std::equal(result.begin(), result.end(), input.begin()));
     CHECK(sink->getTitle() == text);
+  }
+}
+
+TEST_CASE("Full profile: scalar and image fields survive codecs and ECMAScript ROUTEs") {
+  using enum core::X3DFieldType;
+  const struct {
+    core::X3DFieldType type;
+    const char *value;
+  } cases[] = {
+      {SFBool, "true"},
+      {SFBool, "false"},
+      {SFColor, "0.125 1 0"},
+      {SFColorRGBA, "1 0 0.125 0.5"},
+      {SFDouble, "1000000000000"},
+      {SFDouble, "-1000000000000"},
+      {SFDouble, "1e-12"},
+      {SFDouble, "-1e-12"},
+      {SFDouble, "1.0000001"},
+      {SFFloat, "-3.4028235e38"},
+      {SFFloat, "1.17549435e-38"},
+      {SFInt32, "2147483647"},
+      {SFInt32, "-2147483648"},
+      {SFMatrix3d, "1e-12 2 -3 4 5 6 7 8 9"},
+      {SFMatrix3f, "1.25 2 -3 4 5 6 7 8 9"},
+      {SFMatrix4d, "1e-12 2 -3 4 5 6 7 8 9 10 11 12 13 14 15 16"},
+      {SFMatrix4f, "1.25 2 -3 4 5 6 7 8 9 10 11 12 13 14 15 16"},
+      {SFRotation, "0 1 0 1.25"},
+      {SFTime, "-0.125"},
+      {SFTime, "1700000000.125"},
+      {SFVec2d, "1e-12 -2"},
+      {SFVec2f, "1.25 -2"},
+      {SFVec3d, "1e-12 -2 3"},
+      {SFVec3f, "1.25 -2 3"},
+      {SFVec4d, "1e-12 -2 3 4"},
+      {SFVec4f, "1.25 -2 3 4"},
+      {MFImage, "1 1 3 16711680 2 1 4 4278255360 255"},
+  };
+  for (const auto &example : cases) {
+    const auto type = example.type;
+    const std::string name = codec::fieldTypeName(type);
+    CAPTURE(name);
+    CAPTURE(example.value);
+    const auto source = scene(
+        "<ProtoDeclare name='Receiver'><ProtoInterface>"
+        "<field name='sample' accessType='inputOutput' type='" + name +
+        "'/></ProtoInterface><ProtoBody><Group/></ProtoBody></ProtoDeclare>"
+        "<ProtoInstance DEF='Sink' name='Receiver'/>"
+        "<Script DEF='Echo'>"
+        "<field name='authored' accessType='initializeOnly' type='" + name +
+        "' value='" + example.value + "'/>"
+        "<field name='send' accessType='inputOnly' type='" + name + "'/>"
+        "<field name='out' accessType='outputOnly' type='" + name + "'/>"
+        "<![CDATA[ecmascript: function send(value) { out = value; }]]>"
+        "</Script><ROUTE fromNode='Echo' fromField='out' toNode='Sink' toField='set_sample'/>");
+    const auto authoredDoc = codec::parseDocument(source, codec::Encoding::XML);
+    const std::pair<codec::Encoding, std::string> documents[] = {
+        {codec::Encoding::XML, source},
+        {codec::Encoding::ClassicVRML, codec::VrmlWriter().writeDocument(authoredDoc)},
+        {codec::Encoding::JSON, codec::JsonWriter().writeDocument(authoredDoc)},
+    };
+    const auto expected = codec::formatValue(type, codec::parseValue(type, example.value));
+    REQUIRE_FALSE(expected.empty());
+
+    for (const auto &encoded : documents) {
+      CAPTURE(static_cast<int>(encoded.first));
+      for (const auto &engine : engines()) {
+        CAPTURE(engine.name);
+        SessionOptions options;
+        options.scripts.engines.push_back(engine.make());
+        auto session = RuntimeSession::create(codec::parseDocument(encoded.second, encoded.first), options);
+        const auto script = session->scene().resolve("Echo");
+        const auto sink = session->scene().resolve("Sink");
+        REQUIRE(script);
+        REQUIRE(sink);
+        auto &ctx = session->context();
+        const auto input = ctx.authorFields().getValue(*script, "authored");
+        REQUIRE(input.has_value());
+        CHECK(codec::formatValue(type, input) == expected);
+        if (type == SFDouble)
+          CHECK(std::any_cast<double>(input) == std::stod(example.value));
+        session->tick(0);
+        int deliveries = 0;
+        ctx.observe(sink.get(), "sample", [&](const auto &event) {
+          ++deliveries;
+          CHECK(event.time == 1);
+          CHECK(event.type() == type);
+          CHECK(codec::formatValue(type, event.value) == expected);
+        });
+        REQUIRE(ctx.postEvent(script.get(), "send", input) == FieldWriteResult::Ok);
+        session->tick(1);
+        CHECK(deliveries == 1);
+        const auto sampled = ctx.authorFields().getValue(*sink, "sample");
+        REQUIRE(sampled.has_value());
+        CHECK(codec::formatValue(type, sampled) == expected);
+      }
+    }
+  }
+}
+
+TEST_CASE("Full profile: ECMAScript routes SFNode references and NULL") {
+  for (const auto &engine : engines()) {
+    CAPTURE(engine.name);
+    auto session = start(engine, R"(<Script DEF='Echo'>
+      <field name='target' type='SFNode' accessType='initializeOnly'>
+        <MetadataString DEF='Value' name='sample'/>
+      </field>
+      <field name='send' type='SFNode' accessType='inputOnly'/>
+      <field name='out' type='SFNode' accessType='outputOnly'/>
+      <![CDATA[ecmascript: function send(value) { out = value; }]]>
+    </Script>
+    <Group DEF='Sink'/>
+    <ROUTE fromNode='Echo' fromField='out' toNode='Sink' toField='set_metadata'/>)");
+    const auto script = session->scene().resolve("Echo");
+    const auto sink = std::dynamic_pointer_cast<nodes::Group>(session->scene().resolve("Sink"));
+    REQUIRE(script);
+    REQUIRE(sink);
+    auto &ctx = session->context();
+    const auto target = std::any_cast<core::SFNode>(ctx.authorFields().getValue(*script, "target"));
+    REQUIRE(target);
+    CHECK(target == session->scene().resolve("Value"));
+    session->tick(0);
+    CHECK_FALSE(sink->getMetadata());
+
+    std::vector<core::SFNode> delivered;
+    ctx.observe(sink.get(), "metadata", [&](const auto &event) {
+      CHECK(event.type() == core::X3DFieldType::SFNode);
+      delivered.push_back(std::any_cast<core::SFNode>(event.value));
+    });
+    REQUIRE(ctx.postEvent(script.get(), "send", target) == FieldWriteResult::Ok);
+    session->tick(1);
+    CHECK(sink->getMetadata() == target);
+    REQUIRE(ctx.postEvent(script.get(), "send", core::SFNode{}) == FieldWriteResult::Ok);
+    session->tick(2);
+    CHECK_FALSE(sink->getMetadata());
+    CHECK(delivered == std::vector<core::SFNode>{target, nullptr});
   }
 }
 
