@@ -6797,3 +6797,365 @@
   summary: "Level 2 also requires Text 1, pixel addressing, ScreenFontStyle and ScreenGroup."
   evidence: ["native:ScreenFontStyle text is sized in points on screen", "native:ScreenGroup keeps one unit per pixel while the camera moves"]
   remaining: "Close pixel surface, font baseline and billboard occlusion obligations."
+
+- id: followers-prose-retarget
+  source: 39.2/prose/2
+  surface: runtime
+  status: partial
+  summary: "New destinations merge with a transition already in progress, preserving the prior movement until the new response takes over."
+  evidence: ["scene:Followers/retargeting-preserves-filter-memory:Turn.value_changed", "model:ScalarChaser.step"]
+  remaining: "Exact Chaser overlap ends early under the bounded-history policy. Verify a compliant resource limit or optional time-slot implementation."
+
+- id: followers-prose-autonomous
+  source: 39.2/prose/4
+  surface: runtime
+  status: verified
+  summary: "Followers generate outputs at later timestamps without receiving input events at those timestamps."
+  evidence: ["scene:Followers/autonomous-output-drives-transparency:Paint.transparency"]
+
+- id: followers-prose-hidden
+  source: 39.2/prose/5
+  surface: runtime
+  status: partial
+  summary: "Followers continue animating when their placement is hidden."
+  evidence: ["scene:Followers/hidden-autonomous-animation:Hidden.value_changed"]
+  remaining: "Verify independent updates under Switch, LOD, and transformed shared placements."
+
+- id: followers-prose-chaser-interface
+  source: 39.3.1/grammar/1
+  surface: runtime
+  status: partial
+  summary: "Chasers share the follower inputs, outputs and initial values and an initialize-only nonnegative duration."
+  evidence: ["model:ScalarChaser.step"]
+  remaining: "Verify metadata, range limits and generated access types for all seven nodes."
+
+- id: followers-prose-fir-deltas
+  source: 39.3.1/prose/5
+  surface: runtime
+  status: partial
+  summary: "Chasers sum overlapping duration-long cosine responses based on each successive destination difference and timestamp."
+  evidence: ["native:follower conformance: chaser", "model:ScalarChaser.step"]
+  remaining: "Verify sustained input beyond existing tap and array-element caps and distinguish any optional time-slot approximation from the exact path."
+
+- id: followers-prose-fir-initial
+  source: 39.3.1/prose/6
+  surface: runtime
+  status: verified
+  summary: "Distinct initial values start a duration-long response using initialValue as the preceding destination."
+  evidence: ["native:Followers activate before animating unequal initial values", "model:ScalarChaser.init-start"]
+
+- id: followers-prose-fir-fold
+  source: 39.3.1/prose/10
+  surface: runtime
+  status: partial
+  summary: "Older transitions that have reached their full duration can be folded into the baseline."
+  evidence: ["native:Chaser bounds its overlapping transitions", "native:CoordinateChaser ends older transitions early once they hold too many elements"]
+  remaining: "The hard caps currently fold transitions before their full duration and can cause a discontinuity."
+
+- id: followers-prose-fir-slot-option
+  source: 39.3.1@5aec582440d7
+  surface: runtime
+  status: partial
+  summary: "If an implementation quantizes timestamps into slots, the calculation subtracts one slot from the authored duration."
+  evidence: ["model:ScalarChaser.step"]
+  remaining: "Confirm this conditional rule is inapplicable to the exact-time algorithm after addressing the premature-folding policy. The runtime stores event times directly."
+
+- id: followers-prose-damper-interface
+  source: 39.3.2/grammar/1
+  surface: runtime
+  status: partial
+  summary: "The damper family shares type-specific value fields, runtime tau and tolerance, and initialize-only order from zero through five."
+  evidence: ["model:ScalarDamper.store"]
+  remaining: "Verify authored and public binding ranges, defaults and access for all concrete damper nodes."
+
+- id: followers-prose-iir-equation
+  source: 39.3.2/prose/4
+  surface: runtime
+  status: verified
+  summary: "Each damper step runs the first-order exponential filter in order and sends the final filter output."
+  evidence: ["native:follower conformance: damper", "model:ScalarDamper.step"]
+
+- id: followers-prose-iir-order
+  source: 39.3.2/prose/5
+  surface: runtime
+  status: verified
+  summary: "With order zero a destination is forwarded immediately without filter lag."
+  evidence: ["scene:Followers/bypass-filter-chain:NoFilters.value_changed", "model:ScalarDamper.forward"]
+
+- id: followers-prose-iir-tau
+  source: 39.3.2/prose/6
+  surface: runtime
+  status: verified
+  summary: "One filter reaches 1 minus 1/e of a constant step after one tau, and tau zero forwards the destination immediately."
+  evidence: ["native:follower conformance: damper", "scene:Followers/bypass-filter-chain:ZeroTau.value_changed"]
+
+- id: followers-prose-iir-end
+  source: 39.3.2@48dc1dced737
+  surface: runtime
+  status: verified
+  summary: "Damper convergence emits the destination and ends activity."
+  evidence: ["scene:Followers/end-test-runs-once-per-frame:Damper.value_changed", "model:ScalarDamper.end"]
+
+- id: followers-prose-iir-all-filters
+  source: 39.3.2@251da8c013b5
+  surface: runtime
+  status: verified
+  summary: "Positive tolerance applies to each adjacent filter pair and includes equality at its boundary."
+  evidence: ["scene:Followers/every-filter-must-meet-tolerance:Cascade.value_changed", "scene:Followers/tolerance-inclusive-cutoff:AtLimit.value_changed"]
+
+- id: followers-prose-iir-zero-and-default
+  source: 39.3.2/prose/7
+  surface: runtime
+  status: partial
+  summary: "Zero tolerance requires exact agreement and minus one permits a browser-selected criterion."
+  evidence: ["native:follower conformance: damper"]
+  remaining: "Exercise exact zero-tolerance completion with a routed reset and document the default cutoff for each data type."
+
+- id: followers-prose-iir-test-before-step
+  source: 39.3.2@a0e927150487
+  surface: runtime
+  status: verified
+  summary: "The end test evaluates the prior filter state before a new update, once per timestamp."
+  evidence: ["scene:Followers/end-test-runs-once-per-frame:Damper.value_changed"]
+
+- id: followers-prose-iir-output-choice
+  source: 39.3.2@34407386ff39
+  surface: runtime
+  status: verified
+  summary: "The damper emits either the exact destination after a passing end test or the updated final filter output."
+  evidence: ["model:ScalarDamper.end", "model:ScalarDamper.step"]
+
+- id: followers-prose-follower-type
+  source: 39.3.3/grammar/1
+  surface: runtime
+  status: partial
+  summary: "Each concrete follower uses a single matching value type for the destination, set value, current output and initialized values."
+  evidence: ["native:follower conformance: wiring"]
+  remaining: "Verify the abstract signature and binding contract across input encodings and dynamic scene APIs."
+
+- id: followers-prose-initialization
+  source: 39.3.3/prose/7
+  surface: runtime
+  status: verified
+  summary: "Equal initial values produce a single initial output. Unequal values begin a transition with activity published before animation."
+  evidence: ["native:Followers publish one value on equal-value initialization", "native:Followers activate before animating unequal initial values", "native:Followers start at the first tick whatever the clock origin"]
+
+- id: followers-prose-reset
+  source: 39.3.3/prose/8
+  surface: runtime
+  status: verified
+  summary: "A set_value stops the prior transition, emits its value immediately and restarts toward the still-selected destination."
+  evidence: ["scene:Followers/set-value-reaches-routes:Look.transparency", "scene:Followers/chaser-set-value-at-its-end:Chaser.value_changed", "model:ScalarChaser.set-value"]
+
+- id: followers-prose-simultaneous-different
+  source: 39.3.3/prose/10
+  surface: runtime
+  status: verified
+  summary: "A simultaneous reset and different destination discard the earlier history, including in rotational interpolation."
+  evidence: ["native:OrientationChaser simultaneous inputs interpolate directly from the reset value", "scene:Followers/simultaneous-inputs-discard-history:Falling.value_changed"]
+
+- id: followers-prose-simultaneous-equal
+  source: 39.3.3/prose/11
+  surface: runtime
+  status: partial
+  summary: "Equal simultaneous inputs produce their shared value immediately and create no lasting transition."
+  evidence: ["native:follower conformance: chaser", "native:follower conformance: damper"]
+  remaining: "Verify the activity sequence on initially idle followers, reversed order and zero-duration or zero-tau edge cases."
+
+- id: followers-prose-reset-current
+  source: 39.3.3/prose/12
+  surface: runtime
+  status: partial
+  summary: "Resetting to the current value cancels momentum and begins a fresh response toward the current destination."
+  evidence: ["model:ScalarChaser.set-value"]
+  remaining: "Test an exact current value reset with overlapping noncommuting rotation inputs and multi-stage damping."
+
+- id: followers-prose-reset-destination
+  source: 39.3.3/prose/13
+  surface: runtime
+  status: verified
+  summary: "Resetting to the selected destination jumps there and stops motion."
+  evidence: ["native:follower conformance: chaser", "native:follower conformance: damper"]
+
+- id: followers-prose-simultaneous-halt
+  source: 39.3.3/prose/14
+  surface: runtime
+  status: partial
+  summary: "A simultaneous reset and destination equal to the current value halt a transition at that value."
+  evidence: ["scene:Followers/stop-output-before-deactivation:Moving.isActive"]
+  remaining: "Verify both input orders and active-to-inactive event ordering for the exact-current-value case."
+
+- id: followers-prose-activity-order
+  source: 39.3.3/prose/15
+  surface: runtime
+  status: verified
+  summary: "An active reset emits its replacement output before deactivation, and inactive reset to the destination does not emit activity."
+  evidence: ["scene:Followers/stop-output-before-deactivation:Moving.value_changed", "scene:Followers/stop-output-before-deactivation:Idle.isActive"]
+
+- id: followers-prose-coordinate-event-length
+  source: 39.4.4@537b10d81637
+  surface: runtime
+  status: partial
+  summary: "CoordinateDamper's authored inputs use a common event-array length."
+  evidence: ["scene:Followers/coordinate-damper:Damper.value_changed"]
+  remaining: "The standard leaves mismatches undefined. Verify fixed-length input and initial-array agreement through scripted and routed entry points."
+
+- id: followers-prose-coordinate-fixed-length
+  source: 39.4.4@444a56fbedd9
+  surface: runtime
+  status: partial
+  summary: "Legal coordinate damper event lengths remain fixed during the node lifetime."
+  evidence: ["model:CoordinateDamper.step"]
+  remaining: "Verify repeated routed events at the documented length. Existing out-of-scope inputs can reshape the arrays."
+
+- id: followers-prose-coordinate-initial-length
+  source: 39.4.4@a67ff1569196
+  surface: document
+  status: partial
+  summary: "The validator diagnoses incompatible nonempty initial arrays, and accepts an empty one."
+  evidence: ["native:validate checks authored array lengths on dampers"]
+  remaining: "Check agreement with event-array lengths when static producer evidence is available and verify first load with a valid empty seed."
+
+- id: followers-prose-rotation-fir
+  source: 39.4.5@2a3f76c73b9f
+  surface: runtime
+  status: verified
+  summary: "OrientationChaser composes rotation deltas and uses spherical interpolation for the cosine tap."
+  evidence: ["model:OrientationChaser.step", "native:OrientationChaser simultaneous inputs interpolate directly from the reset value"]
+
+- id: followers-prose-rotation-iir
+  source: 39.4.6/prose/4
+  surface: runtime
+  status: verified
+  summary: "Each OrientationDamper filter interpolates its input and previous output spherically using the exponential coefficient."
+  evidence: ["model:OrientationDamper.step", "scene:Followers/orientation-damper:Damper.value_changed"]
+
+- id: followers-prose-texcoord-event-length
+  source: 39.4.14@2f2e351a6711
+  surface: runtime
+  status: partial
+  summary: "TexCoordDamper2D's authored inputs use a common event-array length."
+  evidence: ["scene:Followers/tex-coord-damper-2d:Damper.value_changed"]
+  remaining: "The standard leaves mismatches undefined. Check matching lengths through routed and script-driven inputs."
+
+- id: followers-prose-texcoord-fixed-length
+  source: 39.4.14@444a56fbedd9
+  surface: runtime
+  status: partial
+  summary: "Legal texture coordinate damper event lengths remain fixed during the node lifetime."
+  evidence: ["model:TexCoordDamper2D.step"]
+  remaining: "Verify API and ROUTE event sequences for this constraint. Existing out-of-scope inputs can reshape arrays."
+
+- id: followers-prose-texcoord-initial-length
+  source: 39.4.14@a67ff1569196
+  surface: document
+  status: partial
+  summary: "Nonempty initial texture coordinate arrays with different lengths receive a validator error."
+  evidence: ["native:validate checks authored array lengths on dampers"]
+  remaining: "Verify correspondence with known incoming event lengths and default empty seed behavior."
+
+- id: followers-prose-support
+  source: 39.5/table-39.2/2
+  surface: reference
+  status: partial
+  summary: "Level 1 requires Core, Grouping, Shape and Rendering at level 1 and all the Followers interfaces and concrete nodes."
+  evidence: ["native:follower conformance: wiring"]
+  remaining: "Close inherited constraints and transition gaps. Rows 18 and 19 abbreviate the texture-coordinate names, whose node declarations have a 2D suffix."
+
+- id: followers-prose-color-chaser
+  source: 39.4.1/prose/1
+  surface: runtime
+  status: verified
+  summary: "ColorChaser produces typed cosine-shaped timed transitions and immediate reset outputs."
+  evidence: ["scene:Followers/color-chaser:Chaser.value_changed", "model:ColorChaser.step", "model:ColorChaser.set-value"]
+
+- id: followers-prose-color-damper
+  source: 39.4.2/prose/1
+  surface: runtime
+  status: verified
+  summary: "ColorDamper produces typed exponential transitions and immediate reset outputs."
+  evidence: ["scene:Followers/color-damper:Damper.value_changed", "model:ColorDamper.step", "model:ColorDamper.set-value"]
+
+- id: followers-prose-coordinate-chaser
+  source: 39.4.3/prose/1
+  surface: runtime
+  status: verified
+  summary: "CoordinateChaser produces typed cosine-shaped timed transitions and immediate reset outputs."
+  evidence: ["scene:Followers/coordinate-chaser:Chaser.value_changed", "model:CoordinateChaser.step", "model:CoordinateChaser.set-value"]
+
+- id: followers-prose-coordinate-damper
+  source: 39.4.4/prose/1
+  surface: runtime
+  status: verified
+  summary: "CoordinateDamper produces typed exponential transitions and immediate reset outputs."
+  evidence: ["scene:Followers/coordinate-damper:Damper.value_changed", "model:CoordinateDamper.step", "model:CoordinateDamper.set-value"]
+
+- id: followers-prose-orientation-chaser
+  source: 39.4.5/prose/1
+  surface: runtime
+  status: verified
+  summary: "OrientationChaser produces typed cosine-shaped timed transitions and immediate reset outputs."
+  evidence: ["scene:Followers/orientation-chaser:Chaser.value_changed", "model:OrientationChaser.step", "model:OrientationChaser.set-value"]
+
+- id: followers-prose-orientation-damper
+  source: 39.4.6/prose/1
+  surface: runtime
+  status: verified
+  summary: "OrientationDamper produces typed exponential transitions and immediate reset outputs."
+  evidence: ["scene:Followers/orientation-damper:Damper.value_changed", "model:OrientationDamper.step", "model:OrientationDamper.set-value"]
+
+- id: followers-prose-position-chaser
+  source: 39.4.7/prose/1
+  surface: runtime
+  status: verified
+  summary: "PositionChaser produces typed cosine-shaped timed transitions and immediate reset outputs."
+  evidence: ["scene:Followers/position-chaser:Chaser.value_changed", "model:PositionChaser.step", "model:PositionChaser.set-value"]
+
+- id: followers-prose-position-chaser-2d
+  source: 39.4.8/prose/1
+  surface: runtime
+  status: verified
+  summary: "PositionChaser2D produces typed cosine-shaped timed transitions and immediate reset outputs."
+  evidence: ["scene:Followers/position-chaser-2d:Chaser.value_changed", "model:PositionChaser2D.step", "model:PositionChaser2D.set-value"]
+
+- id: followers-prose-position-damper
+  source: 39.4.9/prose/1
+  surface: runtime
+  status: verified
+  summary: "PositionDamper produces typed exponential transitions and immediate reset outputs."
+  evidence: ["scene:Followers/position-damper:Damper.value_changed", "model:PositionDamper.step", "model:PositionDamper.set-value"]
+
+- id: followers-prose-position-damper-2d
+  source: 39.4.10/prose/1
+  surface: runtime
+  status: verified
+  summary: "PositionDamper2D produces typed exponential transitions and immediate reset outputs."
+  evidence: ["scene:Followers/position-damper-2d:Damper.value_changed", "model:PositionDamper2D.step", "model:PositionDamper2D.set-value"]
+
+- id: followers-prose-scalar-chaser
+  source: 39.4.11/prose/1
+  surface: runtime
+  status: verified
+  summary: "ScalarChaser produces typed cosine-shaped timed transitions and immediate reset outputs."
+  evidence: ["scene:Followers/scalar-chaser:Chaser.value_changed", "model:ScalarChaser.step", "model:ScalarChaser.set-value"]
+
+- id: followers-prose-scalar-damper
+  source: 39.4.12/prose/1
+  surface: runtime
+  status: verified
+  summary: "ScalarDamper produces typed exponential transitions and immediate reset outputs."
+  evidence: ["scene:Followers/scalar-damper:Damper.value_changed", "model:ScalarDamper.step", "model:ScalarDamper.set-value"]
+
+- id: followers-prose-tex-coord-chaser-2d
+  source: 39.4.13/prose/1
+  surface: runtime
+  status: verified
+  summary: "TexCoordChaser2D produces typed cosine-shaped timed transitions and immediate reset outputs."
+  evidence: ["scene:Followers/tex-coord-chaser-2d:Chaser.value_changed", "model:TexCoordChaser2D.step", "model:TexCoordChaser2D.set-value"]
+
+- id: followers-prose-tex-coord-damper-2d
+  source: 39.4.14/prose/1
+  surface: runtime
+  status: verified
+  summary: "TexCoordDamper2D produces typed exponential transitions and immediate reset outputs."
+  evidence: ["scene:Followers/tex-coord-damper-2d:Damper.value_changed", "model:TexCoordDamper2D.step", "model:TexCoordDamper2D.set-value"]

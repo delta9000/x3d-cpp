@@ -532,3 +532,38 @@ TEST_CASE("Orientation followers treat equal non-axis-aligned rotations as zero 
     CHECK_FALSE(node.getIsActive());
   }
 }
+
+TEST_CASE("OrientationChaser simultaneous inputs interpolate directly from the reset value") {
+  const SFRotation oldDestination{1, 0, 0, 1.3f};
+  const SFRotation reset{0, 0, 1, 0.7f};
+  const SFRotation destination{0, 1, 0, 1.8f};
+  using Arith = FollowerArith<SFRotation>;
+  const auto midpoint = Arith::lerp(reset, destination, 0.5f);
+
+  for (const bool resetFirst : {false, true}) {
+    CAPTURE(resetFirst);
+    OrientationChaser node;
+    node.setInitialDestinationUnchecked(oldDestination);
+    ChaserSystem<OrientationChaser, SFRotation> system;
+    X3DExecutionContext ctx;
+    system.attach(&node, ctx);
+    step(system, 0, ctx);
+    system.beginTick(0.25, ctx);
+    if (resetFirst) {
+      node.onSet_value(reset);
+      node.onSet_destination(destination);
+    } else {
+      node.onSet_destination(destination);
+      node.onSet_value(reset);
+    }
+    system.endTick(0.25, ctx);
+    CHECK(Arith::dist(node.getValue_changed(), reset) < 1e-5f);
+    CHECK_FALSE(node.getIsActive());
+    step(system, 0.75, ctx);
+    CHECK(Arith::dist(node.getValue_changed(), midpoint) < 1e-5f);
+    CHECK(node.getIsActive());
+    step(system, 1.25, ctx);
+    CHECK(Arith::dist(node.getValue_changed(), destination) < 1e-5f);
+    CHECK_FALSE(node.getIsActive());
+  }
+}

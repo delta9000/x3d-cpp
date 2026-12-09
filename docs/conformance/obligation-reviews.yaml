@@ -68,3 +68,6 @@ A:
 '36':
   sha256: 7a343fcf5c519532177fad2aaa01d76ca6c7188988277748e09c632e789e794c
   summary: Reviewed rectangle location and scale rules, viewport and layer clipping, grouping, screen font sizing, pixel scale and both Layout levels.
+'39':
+  sha256: 707d84710abccb4cbf83d85f15aed5a3e227423a95f33b404cab38d4038a2938
+  summary: Reviewed follower signatures, transition equations and event timing, filter tolerances, all fourteen node specializations and the support level in Table 39.2.
