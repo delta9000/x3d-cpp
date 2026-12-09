@@ -211,12 +211,12 @@ public:
     const auto removed = [node](const auto &entry) { return entry.source == node; };
     std::erase_if(pendingClips_, removed);
     std::erase_if(pendingMovies_, removed);
-    std::erase_if(pendingBuffers_, removed);
     fallbackPitch_.erase(dynamic_cast<x3d::nodes::AudioClip *>(node));
     fallbackSpeed_.erase(dynamic_cast<x3d::nodes::MovieTexture *>(node));
     if (auto *bas = dynamic_cast<x3d::nodes::BufferAudioSource *>(node)) {
       fallbackRate_.erase(bas);
       authoredBuffers_.erase(bas);
+      urlBuffers_.erase(bas);
     }
     mediaGeneration_.erase(node);
     std::erase(sceneListeners_, node);
@@ -371,9 +371,8 @@ public:
     selectListener();
     retryPending(pendingClips_, &SoundSystem::loadClip);
     retryPending(pendingMovies_, &SoundSystem::loadMovieAudio);
-    retryPending(pendingBuffers_, &SoundSystem::loadBufferUrl);
-    refreshAuthoredBuffers();
     refreshMedia();
+    refreshBufferSources();
     rewireChanged();
     for (X3DNode *node : nodeOrder_) pushParams(node, map_.at(node), now, ctx);
     for (const SoundEntry &se : sounds_)
@@ -524,12 +523,7 @@ private:
       // PCM — feed the same Buffer node an AudioClip decodes into. An empty
       // buffer loads the url asset instead.
       fallbackRate_[bas] = bufferAudioRate(bas);
-      if (bas->getBuffer().empty() && !bas->getUrl().empty()) {
-        const auto load = attachMedia(bas, parent, handle, pendingBuffers_, &SoundSystem::loadBufferUrl);
-        if (load != ClipLoad::Ready) return kInvalidNodeHandle;
-      } else {
-        handle = createAuthoredBuffer(bas);
-      }
+      handle = loadsFromUrl(*bas) ? updateUrlBuffer(bas) : createAuthoredBuffer(bas);
     } else if (auto *sas = dynamic_cast<x3d::nodes::StreamAudioSource *>(node)) {
       // §16.4.20: live PCM from the host. channelCountMode and
       // channelInterpretation govern input mixing, and a source has no inputs.
@@ -673,24 +667,18 @@ private:
     if (map_.emplace(node, handle).second) nodeOrder_.push_back(node);
   }
 
-  /// Media whose Buffer came from its url: AudioClip, MovieTexture audio and a
-  /// BufferAudioSource with no authored buffer.
-  static bool loadsFromUrl(const X3DNode *node) {
-    if (const auto *bas = dynamic_cast<const x3d::nodes::BufferAudioSource *>(node))
-      return bas->getBuffer().empty() && !bas->getUrl().empty();
-    return dynamic_cast<const x3d::nodes::AudioClip *>(node) ||
-           dynamic_cast<const x3d::nodes::MovieTexture *>(node);
+  static bool loadsFromUrl(const x3d::nodes::BufferAudioSource &node) {
+    return node.getBuffer().empty() && !node.getUrl().empty();
   }
 
-  /// A url-loaded Buffer was created for `node`: remember the refresh
-  /// generation its content is from.
+  /// Remember the refresh generation for a newly loaded AudioClip or MovieTexture.
   void noteLoaded(X3DNode *node) {
-    if (loadsFromUrl(node)) mediaGeneration_[node] = refreshGeneration(node);
+    mediaGeneration_[node] = refreshGeneration(node);
   }
 
   /**
    * @brief §9.3.2 autoRefresh (UrlRefreshSystem): decode a refreshed
-   *        AudioClip, BufferAudioSource url or MovieTexture audio track again
+   *        AudioClip or MovieTexture audio track again
    *        and swap the new Buffer in.
    * @details The url list is fetched from the top. A Pending fetch keeps the
    *          old Buffer and asks again next tick; a failed one keeps it. The
@@ -711,8 +699,6 @@ private:
       if (auto *clip = dynamic_cast<x3d::nodes::AudioClip *>(node)) result = loadClip(clip, fresh);
       else if (auto *movie = dynamic_cast<x3d::nodes::MovieTexture *>(node))
         result = loadMovieAudio(movie, fresh);
-      else if (auto *bas = dynamic_cast<x3d::nodes::BufferAudioSource *>(node))
-        result = loadBufferUrl(bas, fresh);
       if (result == ClipLoad::Pending) continue;
       mediaGeneration_[node] = refreshGeneration(node);
       if (result != ClipLoad::Ready) continue;
@@ -1313,24 +1299,28 @@ private:
     return handle;
   }
 
-  void refreshAuthoredBuffers() {
-    std::vector<x3d::nodes::BufferAudioSource *> changed;
-    for (X3DNode *node : nodeOrder_) {
-      auto *bas = dynamic_cast<x3d::nodes::BufferAudioSource *>(node);
-      if (!bas || loadsFromUrl(bas)) continue;
-      const auto it = authoredBuffers_.find(bas);
-      const auto sameSample = [](float a, float b) { return a == b || (std::isnan(a) && std::isnan(b)); };
-      if (it == authoredBuffers_.end() || !sameSample(it->second.rate, bas->getSampleRate()) ||
-          it->second.channels != std::max(1, bas->getNumberOfChannels()) ||
-          !std::equal(it->second.samples.begin(), it->second.samples.end(),
-                      bas->getBuffer().begin(), bas->getBuffer().end(), sameSample))
-        changed.push_back(bas);
-    }
-    for (auto *bas : changed) {
-      const NodeHandle fresh = createAuthoredBuffer(bas);
-      if (fresh == kInvalidNodeHandle) continue;
-      mediaGeneration_.erase(bas);
-      replaceMediaBuffer(bas, fresh);
+  void refreshBufferSources() {
+    std::vector<x3d::nodes::BufferAudioSource *> sources;
+    for (X3DNode *node : nodeOrder_)
+      if (auto *bas = dynamic_cast<x3d::nodes::BufferAudioSource *>(node)) sources.push_back(bas);
+
+    const auto sameSample = [](float a, float b) { return a == b || (std::isnan(a) && std::isnan(b)); };
+    for (auto *bas : sources) {
+      NodeHandle fresh = kInvalidNodeHandle;
+      if (loadsFromUrl(*bas)) {
+        fresh = updateUrlBuffer(bas);
+        if (fresh != kInvalidNodeHandle) authoredBuffers_.erase(bas);
+      } else {
+        const auto it = authoredBuffers_.find(bas);
+        if (it != authoredBuffers_.end() && sameSample(it->second.rate, bas->getSampleRate()) &&
+            it->second.channels == std::max(1, bas->getNumberOfChannels()) &&
+            std::equal(it->second.samples.begin(), it->second.samples.end(),
+                       bas->getBuffer().begin(), bas->getBuffer().end(), sameSample))
+          continue;
+        fresh = createAuthoredBuffer(bas);
+        if (fresh != kInvalidNodeHandle) urlBuffers_.erase(bas);
+      }
+      if (fresh != kInvalidNodeHandle) replaceMediaBuffer(bas, fresh);
     }
   }
 
@@ -1351,7 +1341,7 @@ private:
     const auto frames = static_cast<SFInt32>(sourceFrames);
     const NodeHandle handle = backend_->createNode(NodeKind::Buffer, bp);
     if (handle != kInvalidNodeHandle && ctx_) {
-      if (bas->getBuffer().empty() && bas->getSampleRate() != rate)
+      if (sourceFrames != 0 && bas->getBuffer().empty() && bas->getSampleRate() != rate)
         ctx_->postEvent(bas, "sampleRate", std::any(SFFloat{rate}));
       const SFTime duration = rate > 0.0f ? static_cast<double>(sourceFrames) / rate : 0.0;
       if (bas->getBufferDuration() != duration)
@@ -1362,8 +1352,9 @@ private:
       // §16.4.5 spells it bufferLength; the UOM's bufferlength is kept for old scenes.
       if (bas->getBufferLength() != frames)
         ctx_->postOutputEvent(bas, "bufferLength", std::any(SFInt32{frames}));
-      if (bas->getChannelCount() != bp.sampleChannels)
-        ctx_->postOutputEvent(bas, "channelCount", std::any(SFInt32{bp.sampleChannels}));
+      const SFInt32 channels = sourceFrames != 0 ? bp.sampleChannels : 0;
+      if (bas->getChannelCount() != channels)
+        ctx_->postOutputEvent(bas, "channelCount", std::any(channels));
     }
     return handle;
   }
@@ -1371,7 +1362,8 @@ private:
   // A pending candidate keeps precedence. Fetch and decode failures make
   // only that candidate uninterpretable and allow the remaining URLs.
   ClipLoad decodeAudioUrls(const MFString &urls, extract::AssetKind kind,
-                           const AudioDecoder &decoder, DecodedAudio &audio) {
+                           const AudioDecoder &decoder, DecodedAudio &audio,
+                           std::string *selected = nullptr) {
     if (!resolver_ || !decoder) return ClipLoad::Pending;
     for (const auto &url : urls) {
       if (url.empty()) continue;
@@ -1380,8 +1372,10 @@ private:
         if (result.pending()) return ClipLoad::Pending;
         if (!result.ready()) continue;
         audio = decoder(result.bytes);
-        if (audio.duration() > 0.0 && std::isfinite(audio.sampleRate))
+        if (audio.duration() > 0.0 && std::isfinite(audio.sampleRate)) {
+          if (selected) *selected = url;
           return ClipLoad::Ready;
+        }
       } catch (const std::bad_alloc &) {
         throw;
       } catch (const std::exception &) {
@@ -1391,18 +1385,50 @@ private:
     return ClipLoad::Failed;
   }
 
-  // An empty buffer loads the URL asset through the AudioClip fetch path.
-  ClipLoad loadBufferUrl(x3d::nodes::BufferAudioSource *bas, NodeHandle &out) {
-    if (!loadsFromUrl(bas)) {
-      out = createAuthoredBuffer(bas);
-      return out == kInvalidNodeHandle ? ClipLoad::Failed : ClipLoad::Ready;
+  struct UrlBuffer {
+    MFString urls;
+    std::uint64_t generation;
+    bool load;
+    bool pending;
+    std::string selected;
+  };
+
+  // An explicit URL or load change releases the old audio. Auto-refresh
+  // keeps the last PCM while retrying and starts with the selected URL.
+  NodeHandle updateUrlBuffer(x3d::nodes::BufferAudioSource *bas) {
+    const auto it = urlBuffers_.find(bas);
+    const bool load = bas->getLoad();
+    const auto &urls = bas->getUrl();
+    const auto generation = refreshGeneration(bas);
+    const bool changed = it == urlBuffers_.end() || it->second.urls != urls || it->second.load != load;
+    if (!changed) {
+      const bool refresh = !it->second.selected.empty() && it->second.generation != generation;
+      if (!load || (!it->second.pending && !refresh)) return kInvalidNodeHandle;
     }
-    if (!bas->getLoad()) return ClipLoad::Pending;
+
+    auto requested = urls;
+    auto candidates = requested;
+    if (!changed && !it->second.selected.empty()) {
+      const auto selected = std::find(candidates.begin(), candidates.end(), it->second.selected);
+      if (selected != candidates.end()) std::rotate(candidates.begin(), selected, selected + 1);
+    }
+
     DecodedAudio audio;
-    const auto status = decodeAudioUrls(bas->getUrl(), extract::AssetKind::Audio, decoder_, audio);
-    if (status != ClipLoad::Ready) return status;
-    out = createBuffer(bas, std::move(audio.samples), audio.sampleRate, audio.channels);
-    return out == kInvalidNodeHandle ? ClipLoad::Failed : ClipLoad::Ready;
+    std::string selected;
+    const auto status = load ? decodeAudioUrls(candidates, extract::AssetKind::Audio, decoder_, audio, &selected)
+                             : ClipLoad::Failed;
+    const bool pending = status == ClipLoad::Pending;
+    NodeHandle fresh = kInvalidNodeHandle;
+    if (status == ClipLoad::Ready) {
+      fresh = createBuffer(bas, std::move(audio.samples), audio.sampleRate, audio.channels);
+      if (fresh == kInvalidNodeHandle) return fresh;
+    } else if (changed) {
+      fresh = createBuffer(bas, {}, 0.0f, 1);
+      if (fresh == kInvalidNodeHandle) return fresh;
+    }
+    if (pending && !changed) selected = it->second.selected;
+    urlBuffers_.insert_or_assign(bas, UrlBuffer{std::move(requested), generation, load, pending, std::move(selected)});
+    return fresh;
   }
 
   // A decoded clip creates the Buffer node and publishes its duration.
@@ -1472,7 +1498,6 @@ private:
     };
     forgetParent(pendingClips_);
     forgetParent(pendingMovies_);
-    forgetParent(pendingBuffers_);
   }
 
   template<class Media, class Load>
@@ -1550,11 +1575,11 @@ private:
   std::vector<SoundVoice> voices_;
   std::vector<PendingSource<x3d::nodes::AudioClip>> pendingClips_;
   std::vector<PendingSource<x3d::nodes::MovieTexture>> pendingMovies_;
-  std::vector<PendingSource<x3d::nodes::BufferAudioSource>> pendingBuffers_;
   std::unordered_map<x3d::nodes::AudioClip *, float> fallbackPitch_;
   std::unordered_map<x3d::nodes::MovieTexture *, float> fallbackSpeed_;
   std::unordered_map<x3d::nodes::BufferAudioSource *, float> fallbackRate_;
   std::unordered_map<x3d::nodes::BufferAudioSource *, AuthoredBuffer> authoredBuffers_;
+  std::unordered_map<x3d::nodes::BufferAudioSource *, UrlBuffer> urlBuffers_;
   // Oscillator handle -> the waveform last sent to the backend.
   struct WaveState {
     Waveform waveform = Waveform::Sine;
@@ -1565,7 +1590,7 @@ private:
   std::unordered_map<NodeHandle, std::vector<float>> impulseResponses_;
   std::unordered_map<NodeHandle, Motion> spatialMotion_;
   extract::AssetResolver resolver_;
-  AudioDecoder decoder_ = makeNullAudioDecoder();
+  AudioDecoder decoder_;
   AudioDecoder movieAudioDecoder_;
   AudioInputOpener inputOpener_;
   AudioOutputSink outputSink_;

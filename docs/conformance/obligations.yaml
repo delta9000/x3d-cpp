@@ -19206,11 +19206,10 @@
 
 - id: sound-prose-buffer-audio
   source: 16.4.5/prose/2
-  surface: host
-  status: partial
-  summary: "BufferAudioSource provides non-interleaved floating PCM or URL data. Length is frames, duration is frames divided by sample rate, and playback rate and detune combine. Loop bounds select a region with the documented fallback and clamping."
-  evidence: ["native:buffer audio source channels and duration", "native:Buffer loop region and reverse playback", "native:BufferAudioSource reports length and loads its url", "native:buffer audio source rate capture"]
-  remaining: Verify URL and load field changes after enrollment, including switching from authored PCM to a URL.
+  surface: runtime
+  status: verified
+  summary: "BufferAudioSource provides non-interleaved floating PCM or URL data. Length is frames, duration is frames divided by sample rate, and playback rate and detune combine. Loop bounds select a region with the documented fallback and clamping. Switching the PCM source between authored data and URL assets observes load, URL order and auto-refresh."
+  evidence: ["native:buffer audio source channels and duration", "native:Buffer loop region and reverse playback", "native:BufferAudioSource reports length and loads its url", "native:buffer audio source rate capture", "native:BufferAudioSource switches between authored PCM and live URLs", "native:autoRefresh decodes the media again and swaps the new Buffer in"]
   sdk:
     disposition: sdk
 

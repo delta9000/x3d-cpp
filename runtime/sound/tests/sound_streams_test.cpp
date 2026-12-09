@@ -295,6 +295,67 @@ TEST_CASE("Buffer loop region and reverse playback") {
   CHECK(renderRamp(-1.0f, true, 0.25f, 0.75f, 6) == std::vector<float>{0, 5, 4, 3, 2, 5});
 }
 
+TEST_CASE("BufferAudioSource switches between authored PCM and live URLs") {
+  auto src = std::make_shared<BufferAudioSource>();
+  src->setBuffer(MFFloat{0.125f});
+  src->setSampleRate(1000.0f);
+  src->setLoop(true);
+  auto dest = std::make_shared<AudioDestination>();
+  dest->setChildren(MFNode{asNode(src)});
+  X3DExecutionContext ctx;
+  SoundSystem sound(std::make_shared<BuiltinDspBackend>());
+  MFString fetched;
+  bool secondPending = true;
+  sound.setAssetResolver([&](const std::string &url, extract::AssetKind) {
+    fetched.push_back(url);
+    if (url == "first.wav") return extract::AssetResult::makeReady({1});
+    if (url == "second.wav" && secondPending) return extract::AssetResult::makePending();
+    if (url == "second.wav") return extract::AssetResult::makeReady({2});
+    return extract::AssetResult::makeFailed();
+  });
+  const auto decoder = [](const std::vector<std::uint8_t> &bytes) {
+    return DecodedAudio{true, std::vector<float>(bytes.front() + 1, 0.25f * bytes.front()), 1000.0f};
+  };
+  sound.attach(dest.get(), ctx);
+  src->emitIsActive(true);
+  const auto pull = [&] {
+    sound.update(0.0, ctx);
+    ctx.process();
+    std::vector<float> out;
+    sound.render(1, 1000.0f, out);
+    return mean(out);
+  };
+  src->setUrl(MFString{"first.wav"});
+  CHECK(pull() == doctest::Approx(0.125f));
+  CHECK(fetched.empty());
+  src->setBuffer(MFFloat{});
+  CHECK(pull() == doctest::Approx(0.0f));
+  CHECK(fetched.empty());
+  sound.setAudioDecoder(decoder);
+  CHECK(pull() == doctest::Approx(0.25f));
+  CHECK(src->getBufferLength() == 2);
+  src->setUrl(MFString{"second.wav", "first.wav"});
+  CHECK(pull() == doctest::Approx(0.0f));
+  CHECK(src->getBufferLength() == 0);
+  CHECK(fetched == MFString{"first.wav", "second.wav"});
+  secondPending = false;
+  CHECK(pull() == doctest::Approx(0.5f));
+  CHECK(src->getBufferLength() == 3);
+  src->setLoad(false);
+  CHECK(pull() == doctest::Approx(0.0f));
+  CHECK(src->getBufferDuration() == 0.0);
+  CHECK(fetched.size() == 3);
+  src->setLoad(true);
+  CHECK(pull() == doctest::Approx(0.5f));
+  src->setUrl(MFString{"unavailable.wav"});
+  CHECK(pull() == doctest::Approx(0.0f));
+  CHECK(pull() == doctest::Approx(0.0f));
+  CHECK(fetched.size() == 5);
+  src->setBuffer(MFFloat{0.75f});
+  CHECK(pull() == doctest::Approx(0.75f));
+  CHECK(src->getBufferLength() == 1);
+}
+
 TEST_CASE("BufferAudioSource reports length and loads its url") {
   SUBCASE("authored buffer") {
     auto src = std::make_shared<BufferAudioSource>();

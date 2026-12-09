@@ -244,7 +244,7 @@ TEST_CASE("autoRefresh decodes the media again and swaps the new Buffer in") {
   auto snd = std::make_shared<Sound>();
   snd->setSource(clip);
   auto bas = std::make_shared<BufferAudioSource>();
-  bas->setUrl(MFString{"tone.wav"});
+  bas->setUrl(MFString{"fallback.wav", "buffer.wav"});
   bas->setAutoRefresh(1.0);
   auto basSound = std::make_shared<Sound>();
   basSound->setSource(bas);
@@ -252,7 +252,12 @@ TEST_CASE("autoRefresh decodes the media again and swaps the new Buffer in") {
   SoundSystem sound(backend);
   int fetches = 0;
   bool pending = false;
-  sound.setAssetResolver([&](const std::string &, extract::AssetKind) {
+  bool useFallback = false;
+  MFString bufferFetches;
+  sound.setAssetResolver([&](const std::string &url, extract::AssetKind) {
+    if (url != "tone.wav") bufferFetches.push_back(url);
+    if ((url == "fallback.wav" && !useFallback) || (url == "buffer.wav" && useFallback))
+      return extract::AssetResult::makeFailed();
     ++fetches;
     if (pending) return extract::AssetResult::makePending();
     return extract::AssetResult::makeReady(makeWav16(8000, 1, 800 * fetches));
@@ -305,6 +310,16 @@ TEST_CASE("autoRefresh decodes the media again and swaps the new Buffer in") {
   ctx.tick(2.1);
   sound.update(2.1, ctx);
   CHECK(buffers().size() == 6);
+  CHECK(bufferFetches == MFString{"fallback.wav", "buffer.wav", "buffer.wav",
+                                  "buffer.wav", "buffer.wav"});
+
+  // A refresh tries the selected URL first, then falls back to other entries.
+  useFallback = true;
+  bufferFetches.clear();
+  ctx.tick(3.0);
+  sound.update(3.0, ctx);
+  CHECK(bufferFetches == MFString{"buffer.wav", "fallback.wav"});
+  CHECK(buffers().size() == 8);
 }
 
 TEST_CASE("active pitch stays at activation rate") {
