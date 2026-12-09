@@ -23,6 +23,13 @@ from tests.spec_models import pixels as px
 from tests.spec_models import texturing
 from tests.spec_models.lighting import Fog, Frame, Light, LitFace
 from tests.spec_models.pbr import PhysicallyLitFace, physical_light
+
+from tests.spec_models.texture_descriptors import (
+    CubeMapOrientation,
+    GeneratedTextureCoordinates,
+    MultiTextureStages,
+    ProjectedTexture,
+)
 from tests.spec_models.texturing import CoordinateTransform, Properties, Texture, TexturedFace
 from tests.spec_models.transparency import AlphaQuad, LayeredTransparency
 
@@ -938,3 +945,55 @@ def test_crease_threshold_changes_fragment_lighting():
     nx, nz = -(15 / 32) * 0.6, (15 / 32) * 0.8 + 17 / 32
     smooth = (nx * light_x + nz * light_z) / math.hypot(nx, nz)
     assert model.colour(24, 25) == approx((smooth,) * 3)
+
+# ------------------------------------------------------ texture descriptors
+
+
+def test_multitexture_bakes_each_transform_on_shared_input() -> None:
+    model = MultiTextureStages(random.Random(0))
+    model.base = (0.25, 0.25, 0.25)
+    model.uv = (0.25, 0.25)
+    model.moves = ((0.5, 0.0), (0.0, 0.5))
+    black = (0, 0, 0)
+    model.images = ((black, (51, 102, 0), black, black),
+                    (black, black, (102, 51, 255), black))
+    # The first transform selects the bottom-right texel and ADD gives
+    # (0.45, 0.65, 0.25). The second selects the top-left texel (0.4, 0.2, 1).
+    assert model.colour(32, 32) == approx((0.18, 0.13, 0.25))
+
+
+def test_generated_sphere_coordinates_follow_the_selected_frame() -> None:
+    model = GeneratedTextureCoordinates(random.Random(0))
+    model.roll = 1
+    model.normal = (0.0, 0.8, 0.6)
+    model.mode = "sphere"
+    # Camera-space normal (0.8, 0, 0.6) gives UV (0.9, 0.5).
+    # After the 1/8 translation and repeat this selects the upper-left texel.
+    assert model.colour(32, 32) == approx((32 / 255, 64 / 255, 1))
+    model.mode = "sphere-local"
+    # The local normal gives (0.5, 0.9), selecting the bottom-right texel.
+    assert model.colour(32, 32) == approx((64 / 255, 1, 32 / 255))
+
+
+def test_parallel_projector_bounds_and_near_distance() -> None:
+    model = ProjectedTexture(random.Random(0))
+    model.on = model.global_ = True
+    model.perspective = False
+    model.location = (0, 0, 3)
+    model.roll = 0
+    model.near = model.far = -1
+    # Near the optical axis, the asymmetric field of view gives s > 1/2
+    # and t < 1/2, selecting the lower-right texel.
+    assert model.colour(32, 32) == approx((64 / 255, 1, 32 / 255))
+    model.near = 4
+    assert model.colour(32, 32) == (0, 0, 0)
+
+
+def test_cube_dominant_signed_direction_selects_face() -> None:
+    model = CubeMapOrientation(random.Random(0))
+    model.colors = ((255, 0, 0), (0, 255, 255), (0, 0, 255),
+                    (255, 0, 255), (0, 0, 0), (255, 255, 255))
+    model.coordinate = (0.125, 0.25, -0.75)
+    assert model.colour(32, 32) == (1, 1, 1)  # front in the panorama reading
+    model.coordinate = (-0.125, 0.75, -0.25)
+    assert model.colour(32, 32) == (0, 0, 1)  # top in both readings

@@ -164,6 +164,12 @@ inline void applyTextureTransformsToMesh(
   if (mesh.isGlyphMesh || params.empty()) return;
   if (mesh.texcoordSets.empty() && !mesh.texcoords.empty())
     mesh.texcoordSets.push_back(mesh.texcoords);
+  if (!mesh.texcoordSets.empty() && mesh.texcoordSets.size() < params.size()) {
+    // A stage without its own UV set samples the last authored/default set.
+    // Copy it before baking so each stage can use its own transform (§18.4.5).
+    const auto lastSet = mesh.texcoordSets.back();
+    mesh.texcoordSets.resize(params.size(), lastSet);
+  }
   for (std::size_t i = 0; i < mesh.texcoordSets.size(); ++i) {
     if (params.size() != 1 && i >= params.size())
       continue;
