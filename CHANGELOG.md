@@ -8,6 +8,9 @@ versioning is [SemVer](https://semver.org) with the 0.x caveats in
 
 ### Added
 
+- **NURBS geometry spec models.** Check rational curves, patch and trimmed
+  surfaces, and swept and swung surfaces in extracted mesh streams.
+
 - **Layered transparency pixel model.** `LayeredTransparency` checks
   `Appearance.alphaMode`, MASK coverage at `alphaCutoff`, and the alpha
   from Material, ColorRGBA and diffuse textures on overlapping faces. It
@@ -1100,6 +1103,10 @@ versioning is [SemVer](https://semver.org) with the 0.x caveats in
 - **PhysicalMaterial light and occlusion (§12.4.6, §17.2.2.6).** The CPU and
   GL reference renderers apply the metal fraction once to diffuse reflection
   and apply occlusion to the sum of light contributions before adding emission.
+- **NurbsSwungSurface axes and swept/swing normals.** Keep the swung
+  trajectory and radial bounds in XZ and use Y for the profile height.
+  Reverse swept and swung surface normals when `ccw` is false.
+
 - **Damper steps and end test (§39.3.2).** A damper stepped in the first
   system pass of a tick and ran again in every later pass, testing the end on
   the output it had just stepped, so a transition ended a frame early; a

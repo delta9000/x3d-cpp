@@ -6255,3 +6255,29 @@
     The specific pointing-device action is implementation-dependent. The runner
     exercises a click by pressing and releasing with the pointer aimed at the
     Anchor's geometry, then checks the resulting Viewpoint binding.
+
+- id: NRB-SWUNG-TRAJECTORY-PLANE
+  nodes: [NurbsSwungSurface]
+  clause: "27.4.11"
+  severity: major
+  status: fixed
+  summary: "NurbsSwungSurface traces its trajectory in XZ and takes profile height along Y."
+  note: "Extraction previously used an XY trajectory and put the profile height on Z. The mesh and local bounds now use the specified planes. The mesh unit test checks a frustum and the swung-profile-height-follows-y scene asserts the rendered bounds."
+
+- id: NRB-SWEEP-CCW-NORMALS
+  nodes: [NurbsSweptSurface, NurbsSwungSurface]
+  fields: [NurbsSweptSurface.ccw, NurbsSwungSurface.ccw]
+  clause: "11.2.3, 27.4.10, 27.4.11"
+  severity: minor
+  status: fixed
+  summary: "The generated surface normal points toward the side selected by ccw."
+  note: "The mesh already changed which side was visible. It now reverses the generated normals with ccw FALSE. The NURBS mesh models check normals on both sides."
+
+- id: NRB-SWEEP-FRAME-READINGS
+  nodes: [NurbsPatchSurface, NurbsTrimmedSurface, NurbsSweptSurface, NurbsSwungSurface]
+  clause: "27.3.2, 27.4.10, 27.4.11"
+  severity: low
+  status: closed
+  kind: interpretation
+  summary: "The mesh models use parameter tangents for normals and fixed readings for the sweep and swing frames."
+  note: "The sweep clause does not fix the roll about the path tangent. The straight +X model uses a section frame with its first axis along -Z and its second along +Y. The swing model reads the profile values as radial coordinate and height. Mesh normals point along the oriented cross product of parameter tangents."

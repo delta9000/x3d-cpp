@@ -95,6 +95,8 @@ class SurfacePart:
     outward: Callable[[tuple], tuple]
     values: Callable[[tuple], dict]
     value_rules: tuple[str, ...] = ()
+    triangle: Callable[[list[tuple]], bool] | None = None
+    also: tuple[str, ...] = ()
 
 
 @dataclass
@@ -241,6 +243,10 @@ def compare_mesh(model: MeshModel, p: MeshPrediction, item: dict | None
         if must:
             settled(must[0].rule)
             out.append(GeoMismatch(must[0].rule, "mesh", f"{len(must)} primitives", "no mesh"))
+        elif p.curve is not None or p.surface:
+            rule = p.curve.rule if p.curve is not None else p.surface[0].rule
+            settled(rule, p.surface[0].also if p.surface else ())
+            out.append(GeoMismatch(rule, "mesh", "drawn", "no mesh"))
         elif p.extra_rule:
             settled(p.extra_rule)
         return out, hits
@@ -367,7 +373,8 @@ def compare_surface(model: MeshModel, p: MeshPrediction, seen: ObservedMesh,
         if len(set(tri)) < 3 or xm.norm(rh) <= 1e-6 * span:
             hits["open:collapsed"] += 1                 # covers nothing
             continue
-        holders = [part for part in p.surface if all(part.on(q) for q in tri)]
+        holders = [part for part in p.surface if all(part.on(q) for q in tri)
+                   and (part.triangle is None or part.triangle(tri))]
         if not holders:
             settled(p.extra_rule)
             out.append(GeoMismatch(p.extra_rule, "triangle", "on the surface",
@@ -376,7 +383,7 @@ def compare_surface(model: MeshModel, p: MeshPrediction, seen: ObservedMesh,
         centre = tuple(sum(q[k] for q in tri) / 3 for k in range(3))
         facing = [part for part in holders if xm.dot(rh, part.outward(centre)) > 0]
         part = (facing or holders)[0]
-        settled(part.rule)
+        settled(part.rule, part.also)
         used[part.name] += 1
         if not facing:
             out.append(GeoMismatch(part.rule, f"{part.name} triangle",
@@ -404,7 +411,7 @@ def compare_surface(model: MeshModel, p: MeshPrediction, seen: ObservedMesh,
         settled(p.extra_rule)
     for part in p.surface:
         if not used[part.name]:
-            settled(part.rule)
+            settled(part.rule, part.also)
             out.append(GeoMismatch(part.rule, part.name, "drawn", "missing"))
             continue
         e = edges[part.name]

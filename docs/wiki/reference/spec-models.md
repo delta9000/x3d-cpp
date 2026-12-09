@@ -47,6 +47,7 @@ per-corner values a host receives for one geometry node.
 | `tests/spec_models/rendering.py` | Clause 11 triangle, line and point set models |
 | `tests/spec_models/geometry3d.py` | The clause 13 models (IndexedFaceSet, ElevationGrid, Extrusion, Box, Cone, Cylinder, Sphere), with the solids, spines and SCP arithmetic they use |
 | `tests/spec_models/geometry2d.py` | The clause 14 models |
+| `tests/spec_models/nurbs_surfaces.py` | Curve, patch, trim, sweep and swing meshes in clause 27 |
 | `tests/spec_models/cad.py` | The clause 32 quad set models |
 | `tests/spec_models/keys.py` | Clause 21 models |
 | `tests/spec_models/envsensors.py` | Clause 22 models |
@@ -199,14 +200,38 @@ one tick with `at 0 mesh`, and the runner dumps every item's streams
 | A missing or extra triangle | A difference under the node's `triangles` rule. A triangle with coincident or collinear corners is a `may`: it can be dropped |
 | Polygons | The observed triangles whose corners are all corners of one predicted polygon must face its front, and their directed edges, after interior edges cancel in pairs, must be the polygon's boundary once each: then every point of the polygon is covered once, whatever triangulation the runtime chose. A sliver on collinear corners covers nothing and its values are not compared |
 | Computed positions | A model whose vertices the runtime computes (Extrusion) sets `position_tol`: an observed position within it of a predicted one is taken as that one. Predicted vertices closer than 0.01 apart leave the case open |
-| Surfaces | For Cone, Cylinder, Sphere, Disk2D and ArcClose2D, whose tessellation the clause leaves to the browser, the model names the parts of the surface instead of triangles. Every observed triangle must have its corners on one part and face its outside; each part's triangles must cover it once, so their edges pair up in opposite directions except along the part's rim; a part that exists must be drawn. Each corner's values are predicted from its position |
-| Curves | For Arc2D, Circle2D and a Disk2D drawn as a circle, the model names the curve instead of segments. Every observed segment must join two points of it, none twice; ordered by their place along the curve, the vertices must be joined each to the next (and round, for a closed curve), and an open curve's vertices must include both ends |
+| Surfaces | For curved primitives and parametric surfaces whose tessellation the clause leaves to the browser, the model names the parts of the surface instead of triangles. Every observed triangle must have its corners on one part and face its outside; each part's triangles must cover it once, so their edges pair up in opposite directions except along the part's rim; a part that exists must be drawn. Each corner's values are predicted from its position |
+| Curves | For Arc2D, Circle2D, NurbsCurve and a Disk2D drawn as a circle, the model names the curve instead of segments. Every observed segment must join two points of it, none twice; ordered by their place along the curve, the vertices must be joined each to the next (and round, for a closed curve), and an open curve's vertices must include both ends |
 | Per-corner values | Normal, colour and texture coordinate at each corner of a matched triangle, under the rule that decided each |
 | Mesh values | `solid`, and the absence of a colour stream when the node has no color node |
 
 Each matched triangle counts once, and each compared corner value once. A
 geometry difference is reported with the one-Shape scene of its case
 (`--repro`); the configuration is not shrunk.
+
+### NURBS curves and surfaces
+
+`NurbsCurve` and `NurbsPatchSurface` compare rational splines with authored
+knots and premultiplied weights (the `NRB-4` reading). They choose control
+points so that the X
+coordinate recovers the normalized curve parameter. Patches also recover
+the V parameter from Y, which lets the model compare generated positions,
+normals and UVs at whatever parameters the tessellator chose. The cases
+vary the signs of the tessellation hints and check coverage of the curve or
+surface domain.
+
+`NurbsTrimmedSurface` adds a counterclockwise rectangular boundary and a
+nested clockwise hole. It checks that the emitted triangles stay within
+the outer boundary and that none cross the hole's interior. It also checks
+the untrimmed case with the same rules as a patch.
+
+`NurbsSweptSurface` traces a linear section along a straight trajectory.
+Its frame uses the world-up direction for the straight +X cases. The
+clause describes the plane and path and leaves the roll about the tangent
+unspecified. `NurbsSwungSurface` scales an XZ trajectory by the profile's
+radius at each Y height. The model reads the profile components as radius
+and height. Both models predict front-facing normals and check `solid`.
+The clauses and findings record the readings for normals and local frames.
 
 ## Pixel models
 

@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<X3D profile="Full" version="4.0">
+  <Scene>
+    <Shape DEF="Swing">
+      <Appearance><Material/></Appearance>
+      <NurbsSwungSurface>
+        <ContourPolyline2D containerField="profileCurve" controlPoint="1 0 2 3"/>
+        <ContourPolyline2D containerField="trajectoryCurve" controlPoint="1 0 0 1"/>
+      </NurbsSwungSurface>
+    </Shape>
+  </Scene>
+</X3D>
