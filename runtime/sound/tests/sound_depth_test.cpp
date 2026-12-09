@@ -280,20 +280,32 @@ TEST_CASE("A stopped processor rings out for its tailTime") {
     CHECK(tail[478] == doctest::Approx(1.0));
     CHECK(tail[481] == 0.0f);
   }
-  SUBCASE("output stops when the tail runs out") {
-    // A curve of ones shapes silence into a constant, so the tail is visible.
+  SUBCASE("tail expiry is independent of stereo render block boundaries") {
+    // A constant curve makes the duration visible even with silent input.
     auto shaper = std::make_shared<WaveShaper>();
-    shaper->setChildren({buffer({0})});
+    auto silence = buffer({0, 0});
+    silence->setNumberOfChannels(2);
+    shaper->setChildren({silence});
     shaper->setCurve({1, 1});
-    shaper->setTailTime(0.01);
+    shaper->setTailTime(1.0 / 128.0); // exactly 375 frames at 48 kHz
     shaper->setStopTime(1);
     SoundScene rig({destination({shaper})});
     rig.ctx.tick(1);
-    const auto tail = rig.mono(480);
-    CHECK(tail.front() == 1.0f);
-    CHECK(tail.back() == 1.0f);
-    CHECK(tail.size() == 480u);
-    CHECK(rig.mono(480) == MFFloat(480, 0.0f));
+
+    MFFloat mixed;
+    SUBCASE("one block spans the boundary") {
+      mixed = rig.stereo(512);
+    }
+    SUBCASE("the boundary follows a short block") {
+      mixed = rig.stereo(127);
+      const auto second = rig.stereo(385);
+      mixed.insert(mixed.end(), second.begin(), second.end());
+    }
+
+    MFFloat expected(512 * 2, 0.0f);
+    std::fill_n(expected.begin(), 375 * 2, 1.0f);
+    CHECK(mixed == expected);
+    CHECK(rig.stereo(5) == MFFloat(10, 0.0f));
   }
   SUBCASE("a zero tail and a Gain stop at the edge") {
     auto delay = std::make_shared<Delay>();

@@ -19189,8 +19189,21 @@
   surface: host
   status: partial
   summary: "Sound sources and graph nodes use the time-dependent fields. Disabled channel and processing nodes bypass and disabled destinations block the signal. Processing tailTime can continue output beyond input silence."
-  evidence: ["model:AudioGraphActivation.source-clock", "native:A stopped processor rings out for its tailTime", "native:enabled semantics and destination gain"]
-  remaining: "Verify start, pause, resume, stop and tail together across all graph node types."
+  evidence: ["model:AudioGraphActivation.source-clock", "native:Timed sound processors gate their signal and bypass when disabled", "native:A stopped processor rings out for its tailTime"]
+  remaining: "Determine and verify how tailTime applies when upstream input ends while the receiving processor remains active, including the distinction between a stopped source and an active source supplying silent PCM."
+  sdk:
+    disposition: sdk
+
+- id: sound-prose-audio-graph-lifecycle-and-stop-tail
+  source: 16.3.4/prose/4
+  split_from: sound-prose-audio-graph-enabled
+  surface: runtime
+  status: verified
+  summary: "The built-in graph exercises source and processor start, pause, resume, and stop, processor and channel bypass, and destination disabling. A processor's own stop allows its bounded tail with silent input, and the tail ends on the same sample boundary for different render block sizes."
+  evidence: ["model:AudioClipTimeline.pause", "native:Oscillator and buffer sources render only during active unpaused time", "native:Live inputs only pull PCM while their source clock runs", "native:ListenerPointSource feeds independent spatial mixes to stream destinations", "native:Timed sound processors gate their signal and bypass when disabled", "native:Analyser timing controls measurement without silencing PCM", "native:a disabled ChannelSelector passes every channel through", "native:a disabled ChannelMerger mixes its inputs as a plain connection", "native:a disabled ChannelSplitter sends its whole input to every output", "native:AudioDestination reports enabled, isActive and its device", "native:StreamAudioDestination renders to the host sink", "native:A stopped processor rings out for its tailTime"]
+  finding: SOUND-PROCESSOR-TAIL-BOUNDARY
+  sdk:
+    disposition: sdk
 
 - id: sound-prose-analyser
   source: 16.4.1/prose/2

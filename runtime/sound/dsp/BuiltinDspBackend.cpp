@@ -205,7 +205,8 @@ struct Voice {
   AnalyserHistory analyser;
   HrtfState hrtf;
   OversampleState oversample;
-  double tail = 0.0; // seconds of ring-out left after a stop
+  double tailFrames = 0.0; // remaining ring-out at tailRate
+  double tailRate = 0.0;
   std::uint64_t stopEpoch = 0; // the node stop this voice's tail belongs to
 };
 
@@ -1145,10 +1146,11 @@ struct BuiltinDspBackend::Impl {
 
     if (n.timeState == 0 && voice.stopEpoch != n.stopEpoch) {
       voice.stopEpoch = n.stopEpoch;
-      voice.tail = n.stopTail;
+      voice.tailFrames = n.stopTail * pull.sampleRate;
+      voice.tailRate = pull.sampleRate;
     }
     if (n.kind == NodeKind::Compressor &&
-        (!p.enabled || (n.timeState != 1 && !(voice.tail > 0.0)))) {
+        (!p.enabled || (n.timeState != 1 && !(voice.tailFrames > 0.0)))) {
       n.measurements.reduction = 0.0f;
       voice.gainDb = 0.0;
     }
@@ -1158,22 +1160,27 @@ struct BuiltinDspBackend::Impl {
       if (n.kind == NodeKind::Destination) std::fill(out.samples.begin(), out.samples.end(), 0.0f);
       return;
     }
-    // A stopped processor rings out for tailTime with silent input.
-    bool ringing = false;
-    if (n.timeState != 1) {
-      std::fill(out.samples.begin(), out.samples.end(), 0.0f);
-      if (n.timeState != 0 || !(voice.tail > 0.0)) return;
-      ringing = true;
+    if (n.timeState == 1) {
+      processBlock(n, voice, pull);
+      return;
     }
 
-    processBlock(n, voice, pull);
-    if (ringing) {
-      voice.tail -= pull.frames / pull.sampleRate;
-      if (!(voice.tail > 0.0)) {
-        voice.tail = 0.0;
-        voice.convolver = {};
-      }
+    // Ring out on silent input, ending at the first sample at or after
+    // tailTime even when it falls inside the caller's block.
+    std::fill(out.samples.begin(), out.samples.end(), 0.0f);
+    if (n.timeState != 0 || !(voice.tailFrames > 0.0)) return;
+    if (voice.tailRate != pull.sampleRate) {
+      voice.tailFrames *= pull.sampleRate / voice.tailRate;
+      voice.tailRate = pull.sampleRate;
     }
+    Pull tailPull = pull;
+    tailPull.frames = static_cast<int>(std::min(double(pull.frames), std::ceil(voice.tailFrames)));
+    const auto outputSize = out.samples.size();
+    out.samples.resize(static_cast<std::size_t>(tailPull.frames) * out.channels);
+    processBlock(n, voice, tailPull);
+    out.samples.resize(outputSize, 0.0f);
+    voice.tailFrames = std::max(0.0, voice.tailFrames - tailPull.frames);
+    if (voice.tailFrames == 0.0) voice.convolver = {};
   }
 
   void processBlock(Node &n, Voice &voice, const Pull &pull) {
@@ -1502,7 +1509,7 @@ void BuiltinDspBackend::setParam(NodeHandle node, Param param, float value) {
     }
     if (st != 0)
       for (auto &[path, voice] : n.voices) {
-        voice.tail = 0.0;
+        voice.tailFrames = 0.0;
         voice.stopEpoch = n.stopEpoch;
       }
     if (st == 0 && n.kind == NodeKind::Buffer) {
