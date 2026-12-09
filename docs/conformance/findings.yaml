@@ -6281,3 +6281,49 @@
   kind: interpretation
   summary: "The mesh models use parameter tangents for normals and fixed readings for the sweep and swing frames."
   note: "The sweep clause does not fix the roll about the path tangent. The straight +X model uses a section frame with its first axis along -Z and its second along +Y. The swing model reads the profile values as radial coordinate and height. Mesh normals point along the oriented cross product of parameter tangents."
+
+- id: TEX-SHARED-STAGE-TRANSFORMS
+  nodes: [MultiTexture, MultiTextureTransform, TextureCoordinate]
+  component: Texturing
+  clause: "18.4.3, 18.4.5"
+  severity: minor
+  status: fixed
+  fields: [MultiTexture.texture, MultiTextureTransform.textureTransform, TextureCoordinate.point]
+  summary: "MultiTexture stages fell back to the last baked UV set when sharing coordinates, so later texture transforms were lost."
+  note: >-
+    When a stage has its own transform and shares a UV set, extraction copies the
+    untransformed coordinates before applying the transforms. Authored UV sets
+    keep their ordering, and any extra stage reuses the last available UV set.
+    Tests: texture_extract_test.cpp, MultiTextureStages, and
+    tests/scenes/Texturing/shared-coordinates-with-independent-stage-transforms.x3d.
+
+- id: TEX-PARALLEL-PROJECTOR-BOUNDS
+  nodes: [TextureProjectorParallel]
+  component: TextureProjection
+  clause: "42.4.2"
+  severity: low
+  status: closed
+  kind: interpretation
+  fields: [TextureProjectorParallel.fieldOfView]
+  summary: "The parallel projector's four fieldOfView components give its lower-left and upper-right bounds."
+  note: >-
+    The clause gives the observable extent and the default four-vector without
+    assigning names to the components. The ProjectedTexture model reads them as
+    minimum X, minimum Y, maximum X, maximum Y in the projector frame.
+
+- id: TEX-CUBE-HORIZONTAL-FACE-READING
+  nodes: [ComposedCubeMapTexture]
+  component: CubeMapTexturing
+  clause: "24.2.1, 34.2.4, 34.2.5"
+  severity: minor
+  status: closed
+  kind: interpretation
+  fields: [ComposedCubeMapTexture.frontTexture, ComposedCubeMapTexture.backTexture, ComposedCubeMapTexture.leftTexture, ComposedCubeMapTexture.rightTexture]
+  summary: "Composed cube horizontal face names follow the Background panorama convention."
+  note: >-
+    The X and Z axis lines in Figure 34.1 cross the drawn Front and Left faces,
+    respectively. The reference consumers use the Background reading (§24.2.1):
+    front is negative Z, back positive Z, right positive X, and left negative X.
+    Both readings put top and bottom on positive and negative Y. CubeMapOrientation
+    checks horizontal faces under the panorama reading and uses the literal figure
+    as the alternative orientation.

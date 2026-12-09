@@ -283,6 +283,24 @@ TEST_CASE("texture extract: texture transform params list of") {
     CHECK((feq(mesh.texcoords[0].x, 0.25f) &&
            feq(mesh.texcoords[0].y, 0.5f)));
   }
+  // §18.4.5: stages sharing the last authored UV set still bake separately.
+  {
+    TextureTransform2DParams first, second, third;
+    first.translationS = 0.5f;
+    second.translationT = 0.25f;
+    third.scaleS = 2.0f;
+
+    MeshData mesh;
+    mesh.texcoords = {{0.25f, 0.5f}};
+    applyTextureTransformsToMesh(mesh, {first, second, third});
+    REQUIRE(mesh.texcoordSets.size() == 3);
+    CHECK((feq(mesh.texcoordSets[0][0].x, 0.75f) &&
+           feq(mesh.texcoordSets[0][0].y, 0.5f)));
+    CHECK((feq(mesh.texcoordSets[1][0].x, 0.25f) &&
+           feq(mesh.texcoordSets[1][0].y, 0.75f)));
+    CHECK((feq(mesh.texcoordSets[2][0].x, 0.5f) &&
+           feq(mesh.texcoordSets[2][0].y, 0.5f)));
+  }
   // TextureTransformMatrix3D => 4x4 matrix projects the transformed homogeneous
   // (s,t,0,1) coordinate back to the current 2D mesh texcoord seam.
   {

@@ -65,6 +65,7 @@ per-corner values a host receives for one geometry node.
 | `tests/spec_models/text.py` | Text bounds and redraws, clause 15 |
 | `scripts/spec_oracle.py` | The commands below |
 | `tests/test_spec_models.py`, `tests/test_spec_geometry.py` | Checks of the models and the comparison that need no build |
+| `tests/spec_models/texture_descriptors.py` | MultiTexture stages, generated coordinates, projectors and composed cube faces, clauses 18, 34 and 42 |
 | `tests/test_spec_pixel_models.py` | The same for pixel models, with clause values worked out by hand |
 
 ## Commands
@@ -416,6 +417,28 @@ Pixels with fractional alpha under AUTO are left open. The test varies
 effective roughness from about 0.56 to 1 to keep the brightest highlights
 below saturation while checking BLEND. CTest `x3d_poc_spec_pbr_pixels_gl`
 checks the model under software GL. [glTF 2.0 Appendix B](https://registry.khronos.org/glTF/specs/2.0/glTF-2.0.html#appendix-b-brdf-implementation) describes the BRDF.
+
+### Texture descriptors
+
+Four models use a quad and texture samples with known byte colours.
+
+| Model | Clauses | Predictions |
+|---|---|---|
+| MultiTextureStages | §18.4.3, §18.4.5 | ADD followed by default MODULATE; both stages share one TextureCoordinate and apply different transforms |
+| GeneratedTextureCoordinates | §18.4.8 | SPHERE, SPHERE-LOCAL, CAMERASPACENORMAL, CAMERASPACEPOSITION, COORD and COORD-EYE on a translated quad with a rolled camera |
+| ProjectedTexture | §42.3.1, §42.4.1, §42.4.2 | Perspective and parallel bounds, near and far distance, scoping, enabled state and perspective up vector |
+| CubeMapOrientation | §34.2.4, §34.2.5 | An authored three-dimensional direction selects one of six solid cube faces |
+
+The parallel projector reads `fieldOfView` as minimum X, minimum Y,
+maximum X and maximum Y in its frame. The cube model verifies horizontal
+faces under the Background panorama convention. The horizontal axis
+lines in Figure 34.1 suggest a different assignment. See
+`TEX-PARALLEL-PROJECTOR-BOUNDS` and `TEX-CUBE-HORIZONTAL-FACE-READING`.
+
+Nearest samples very close to a texel boundary are left open. The
+projector samples use square images and a direction along negative Z.
+Cube images are solid to isolate face selection. The generated-coordinate
+cases cover flat normals and the six modes listed above.
 
 ### LayoutRectangles
 
