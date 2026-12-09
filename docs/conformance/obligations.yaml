@@ -1798,3 +1798,944 @@
   status: gap
   summary: EventUtilities requires Core and Grouping at level 1.
   remaining: Verify the named host's component capability report includes those prerequisites.
+
+- id: interpolation-keys-ordered
+  source: 19.2.2@1f80639906e2
+  surface: document
+  status: verified
+  summary: Document validation detects descending keys and accepts consecutive equal keys.
+  evidence:
+    - "native:validate detects descending interpolator keys and accepts duplicate keys"
+
+- id: interpolation-linear-segments
+  source: 19.2.2/prose/3
+  surface: runtime
+  status: verified
+  summary: Piecewise interpolation holds the first and last values outside the key interval and interpolates within it.
+  evidence:
+    - "scene:Interpolation/scalar-interpolator:Ramp.value_changed"
+
+- id: interpolation-duplicate-key
+  source: 19.2.2/prose/4
+  surface: runtime
+  status: verified
+  summary: At an interior repeated scalar key, the result is either the first or last associated value.
+  evidence:
+    - "model:ScalarInterpolator.repeated-key"
+
+- id: interpolation-duplicate-key-limits
+  source: 19.2.2/prose/4
+  surface: runtime
+  status: partial
+  summary: The first value at a repeated key is approached from the left and the last value from the right.
+  evidence:
+    - "model:ScalarInterpolator.repeated-key"
+    - "model:ScalarInterpolator.between"
+  remaining: Verify near-key samples on both sides of repeats, including repeated endpoints.
+
+- id: interpolation-signature
+  source: 19.3.1/grammar/1
+  surface: runtime
+  status: partial
+  summary: The concrete interpolators inherit the common fraction input, keys and typed value interface.
+  evidence:
+    - "model:ScalarInterpolator.store"
+    - "native:interpolator conformance: attach interpolators production"
+  remaining: Compare all chapter signatures and inherited metadata to field reference data across document and binding entry points.
+
+- id: interpolation-empty-keys
+  source: 19.3.1@9b40619b9680
+  surface: runtime
+  status: verified
+  summary: Scalar and spline interpolators with no keys suppress output events.
+  evidence:
+    - "native:interpolator conformance: empty key no event"
+    - "model:SplineScalarInterpolator.no-keys"
+    - "model:SplinePositionInterpolator.no-keys"
+    - "model:SplinePositionInterpolator2D.no-keys"
+
+- id: interpolation-empty-keys-other-types
+  source: 19.3.1/prose/3
+  surface: runtime
+  status: partial
+  summary: The empty-key rule applies to the full interpolator family.
+  evidence:
+    - "model:PositionInterpolator.no-keys"
+    - "model:PositionInterpolator2D.no-keys"
+    - "model:CoordinateInterpolator.no-keys"
+    - "model:CoordinateInterpolator2D.no-keys"
+    - "model:NormalInterpolator.no-keys"
+    - "model:OrientationInterpolator.no-keys"
+    - "model:ColorInterpolator.no-keys"
+  remaining: Exercise the Squad empty-key path and reactivation across every concrete node.
+
+- id: interpolation-restore-keys
+  source: 19.3.1/prose/3
+  surface: runtime
+  status: verified
+  summary: Writing nonempty keys produces no output until the next fraction input on a ScalarInterpolator.
+  evidence:
+    - "native:interpolator conformance: empty key no event"
+
+- id: interpolation-fraction-timestamp
+  source: 19.3.1/prose/4
+  surface: runtime
+  status: verified
+  summary: A ScalarInterpolator output appears at the simulation timestamp of the fraction input.
+  evidence:
+    - "native:interpolator conformance: empty key no event"
+
+- id: interpolation-transformation-hierarchy
+  source: 19.3.1/prose/9
+  surface: runtime
+  status: verified
+  summary: A ScalarInterpolator under a Switch with whichChoice -1 continues to receive fractions and emit values.
+  evidence:
+    - "scene:Interpolation/scalar-interpolator:Ramp.value_changed"
+
+- id: interpolation-multi-width
+  source: 19.3.1@1de356466588
+  surface: runtime
+  status: verified
+  summary: Coordinate interpolators put one complete row of interpolated values in the output.
+  evidence:
+    - "native:interpolator: coordinate"
+    - "native:interpolator: coordinate2d"
+
+- id: interpolation-initial-readback
+  source: 19.3.1/prose/8
+  surface: runtime
+  status: verified
+  summary: Before input the first authored datum, first authored row or the type default is readable.
+  evidence:
+    - "native:interpolator_initial_value_readback"
+    - "model:ScalarInterpolator.initial"
+    - "model:CoordinateInterpolator.initial"
+
+- id: interpolation-timed-geometry-route
+  source: 19.3.1/prose/10
+  surface: reference
+  status: informative
+  summary: The TimeSensor example illustrates a fraction routed through a CoordinateInterpolator into geometry.
+  remaining: The independent fraction, ROUTE, and coordinate output rules carry the implementation obligations.
+
+- id: interpolation-color-size
+  source: 19.4.1@00d3c49a27a8
+  surface: document
+  status: gap
+  summary: ColorInterpolator authors one value per key.
+  remaining: Add an authored-field count check with explicit handling for values populated by events.
+
+- id: interpolation-color-output
+  source: 19.4.1/prose/1
+  surface: runtime
+  status: verified
+  summary: ColorInterpolator evaluates valid key frames and produces the specified output type.
+  evidence:
+    - "native:interpolator: color"
+
+- id: interpolation-coordinate-size
+  source: 19.4.2@b67326cb0825
+  surface: document
+  status: gap
+  summary: CoordinateInterpolator authors an equal-sized positive row of values per key.
+  remaining: Add an authored-field count check with explicit handling for values populated by events.
+
+- id: interpolation-coordinate-output
+  source: 19.4.2/prose/1
+  surface: runtime
+  status: verified
+  summary: CoordinateInterpolator evaluates valid key frames and produces the specified output type.
+  evidence:
+    - "native:interpolator: coordinate"
+
+- id: interpolation-coordinate-2d-size
+  source: 19.4.3@b67326cb0825
+  surface: document
+  status: gap
+  summary: CoordinateInterpolator2D authors an equal-sized positive row of values per key.
+  remaining: Add an authored-field count check with explicit handling for values populated by events.
+
+- id: interpolation-coordinate-2d-output
+  source: 19.4.3/prose/1
+  surface: runtime
+  status: verified
+  summary: CoordinateInterpolator2D evaluates valid key frames and produces the specified output type.
+  evidence:
+    - "native:interpolator: coordinate2d"
+
+- id: interpolation-normal-size
+  source: 19.4.5@c79247094310
+  surface: document
+  status: gap
+  summary: NormalInterpolator authors an equal-sized positive row of values per key.
+  remaining: Add an authored-field count check with explicit handling for values populated by events.
+
+- id: interpolation-orientation-size
+  source: 19.4.6@0fc863b31ffa
+  surface: document
+  status: gap
+  summary: OrientationInterpolator authors one value per key.
+  remaining: Add an authored-field count check with explicit handling for values populated by events.
+
+- id: interpolation-orientation-output
+  source: 19.4.6/prose/1
+  surface: runtime
+  status: verified
+  summary: OrientationInterpolator evaluates valid key frames and produces the specified output type.
+  evidence:
+    - "native:interpolator: orientation"
+
+- id: interpolation-position-size
+  source: 19.4.7@1c466c6bb44b
+  surface: document
+  status: gap
+  summary: PositionInterpolator authors one value per key.
+  remaining: Add an authored-field count check with explicit handling for values populated by events.
+
+- id: interpolation-position-output
+  source: 19.4.7/prose/1
+  surface: runtime
+  status: verified
+  summary: PositionInterpolator evaluates valid key frames and produces the specified output type.
+  evidence:
+    - "native:interpolator: position"
+
+- id: interpolation-position-2d-size
+  source: 19.4.8@1c466c6bb44b
+  surface: document
+  status: gap
+  summary: PositionInterpolator2D authors one value per key.
+  remaining: Add an authored-field count check with explicit handling for values populated by events.
+
+- id: interpolation-position-2d-output
+  source: 19.4.8/prose/1
+  surface: runtime
+  status: verified
+  summary: PositionInterpolator2D evaluates valid key frames and produces the specified output type.
+  evidence:
+    - "native:interpolator: position2d"
+
+- id: interpolation-scalar-size
+  source: 19.4.9@a9a5099bf600
+  surface: document
+  status: gap
+  summary: ScalarInterpolator authors one value per key.
+  remaining: Add an authored-field count check with explicit handling for values populated by events.
+
+- id: interpolation-scalar-output
+  source: 19.4.9/prose/1
+  surface: runtime
+  status: verified
+  summary: ScalarInterpolator evaluates valid key frames and produces the specified output type.
+  evidence:
+    - "native:interpolator: scalar"
+
+- id: interpolation-squad-size
+  source: 19.4.13@3c5a37aee830
+  surface: document
+  status: gap
+  summary: SquadOrientationInterpolator authors one value per key.
+  remaining: Add an authored-field count check with explicit handling for values populated by events.
+
+- id: interpolation-color-space
+  source: 19.4.1/prose/1
+  surface: runtime
+  status: verified
+  summary: RGB inputs and outputs use hue, saturation and value interpolation between noncomplementary colors.
+  evidence:
+    - "model:ColorInterpolator.between"
+
+- id: interpolation-normal-authored-unit
+  source: 19.4.5@7272c315c5d7
+  surface: document
+  status: gap
+  summary: NormalInterpolator authored normals have unit length.
+  remaining: Check authored normal length with an explicit floating-point tolerance.
+
+- id: interpolation-normal-unit
+  source: 19.4.5@cc1dbca26810
+  surface: runtime
+  status: verified
+  summary: Interpolated normals are normalized.
+  evidence:
+    - "model:NormalInterpolator.between"
+    - "native:interpolator: normal"
+
+- id: interpolation-normal-sphere
+  source: 19.4.5@ae05ade7ddbf
+  surface: runtime
+  status: verified
+  summary: Interpolation remains on the unit sphere.
+  evidence:
+    - "model:NormalInterpolator.between"
+    - "native:interpolator: normal"
+
+- id: interpolation-normal-shortest-path
+  source: 19.4.5@cef71847cb7a
+  surface: runtime
+  status: verified
+  summary: Nonantipodal normals follow the shortest arc.
+  evidence:
+    - "model:NormalInterpolator.between"
+    - "native:interpolator: normal"
+
+- id: interpolation-normal-even-spacing
+  source: 19.4.5@cb18dd702925
+  surface: runtime
+  status: verified
+  summary: Equally spaced fractions produce equally spaced values along the arc.
+  evidence:
+    - "model:NormalInterpolator.between"
+    - "native:interpolator: normal"
+
+- id: interpolation-orientation-sphere
+  source: 19.4.6/prose/2
+  surface: runtime
+  status: verified
+  summary: Orientations interpolate by shortest spherical path with angular distance proportional to fraction.
+  evidence:
+    - "model:OrientationInterpolator.between"
+
+- id: interpolation-orientation-complement
+  source: 19.4.6/prose/3
+  surface: runtime
+  status: verified
+  summary: An orientation segment that would exceed pi follows the shorter arc complement.
+  evidence:
+    - "model:OrientationInterpolator.between"
+
+- id: interpolation-orientation-absolute
+  source: 19.4.6/prose/1
+  surface: runtime
+  status: verified
+  summary: Orientation outputs are absolute and successive inputs do not accumulate rotation.
+  evidence:
+    - "native:interpolator: orientation"
+
+- id: interpolation-undefined-inputs
+  source: 19.3.1/prose/6
+  surface: reference
+  status: informative
+  summary: The single-output mismatch and invalid matrix width leave no required runtime result, including complementary hues and antipodal orientation and normal cases.
+  remaining: Authoring constraints are tracked separately. The standard leaves the results of the enumerated invalid or singular inputs undefined.
+
+- id: interpolation-spline-hermite
+  source: 19.2.4/prose/9
+  surface: runtime
+  status: verified
+  summary: The three spline nodes evaluate the Hermite matrix with local fractions and tangents adjusted for nonuniform keys.
+  evidence:
+    - "model:SplinePositionInterpolator.segment"
+    - "model:SplinePositionInterpolator2D.segment"
+    - "model:SplineScalarInterpolator.segment"
+
+- id: interpolation-spline-computed-tangents
+  source: 19.2.4/prose/12
+  surface: runtime
+  status: verified
+  summary: Missing interior tangents use half the difference between adjacent values. Missing open endpoint tangents use zero.
+  evidence:
+    - "model:SplinePositionInterpolator.computed-velocity"
+    - "model:SplinePositionInterpolator2D.computed-velocity"
+    - "model:SplineScalarInterpolator.computed-velocity"
+
+- id: interpolation-spline-authored-tangents
+  source: 19.2.4/prose/6
+  surface: runtime
+  status: verified
+  summary: Spline interpolation uses authored full or two-endpoint velocities and ignores other sizes.
+  evidence:
+    - "model:SplinePositionInterpolator.given-velocity"
+    - "model:SplinePositionInterpolator2D.given-velocity"
+    - "model:SplineScalarInterpolator.given-velocity"
+
+- id: interpolation-spline-normalized-tangents
+  source: 19.2.4/prose/17
+  surface: runtime
+  status: verified
+  summary: Nonzero authored tangents are scaled to total path length when normalizeVelocity is enabled.
+  evidence:
+    - "model:SplinePositionInterpolator.normalized-velocity"
+    - "model:SplinePositionInterpolator2D.normalized-velocity"
+    - "model:SplineScalarInterpolator.normalized-velocity"
+
+- id: interpolation-spline-open-conditions
+  source: 19.2.3/prose/3
+  surface: runtime
+  status: verified
+  summary: Closed spline wrapping is skipped when both end velocities are authored or the end values differ.
+  evidence:
+    - "native:interpolator conformance: spline closed is ignored per 19.2.3"
+
+- id: interpolation-spline-wrapped-keys
+  source: 19.2.4/prose/26
+  surface: runtime
+  status: partial
+  summary: A closed curve wraps the key values and intervals so that velocity is continuous across the seam.
+  evidence:
+    - "native:interpolator conformance: a closed spline wraps key times by the loop period"
+    - "model:SplineScalarInterpolator.closed"
+  remaining: The supported reading unwraps neighboring time coordinates by the period. The printed indices omit that coordinate shift.
+
+- id: interpolation-spline-velocity-units
+  source: 19.2.3/prose/5
+  surface: runtime
+  status: partial
+  summary: Unnormalized velocity is expressed in length per animation cycle.
+  evidence:
+    - "native:interpolator conformance: spline scalar velocity"
+  remaining: Exercise length unit conversion and the time scaling from a routed TimeSensor.
+
+- id: interpolation-spline-10-field-lengths
+  source: 19.4.10@40dc11095d56
+  surface: document
+  status: gap
+  summary: The SplinePositionInterpolator node clause requires equal key, keyValue and keyVelocity lengths.
+  remaining: Resolve the conflict with 19.2.4, which supports absent, endpoint-only and ignored velocity lists, before enforcing the node-clause length restriction.
+
+- id: interpolation-spline-11-field-lengths
+  source: 19.4.11@40dc11095d56
+  surface: document
+  status: gap
+  summary: The SplinePositionInterpolator2D node clause requires equal key, keyValue and keyVelocity lengths.
+  remaining: Resolve the conflict with 19.2.4, which supports absent, endpoint-only and ignored velocity lists, before enforcing the node-clause length restriction.
+
+- id: interpolation-spline-12-field-lengths
+  source: 19.4.12@40dc11095d56
+  surface: document
+  status: gap
+  summary: The SplineScalarInterpolator node clause requires equal key, keyValue and keyVelocity lengths.
+  remaining: Resolve the conflict with 19.2.4, which supports absent, endpoint-only and ignored velocity lists, before enforcing the node-clause length restriction.
+
+- id: interpolation-squad-method
+  source: 19.4.13/prose/3
+  surface: runtime
+  status: partial
+  summary: Squad emits nonlinear quaternion-spline rotations and responds to normalizeVelocity.
+  evidence:
+    - "native:interpolator conformance: squad"
+  remaining: Check arbitrary rotations and normalizeVelocity independently across nonuniform keys. The conceptual normalization prose describes supplied velocity vectors, which Squad has no field for.
+  finding: INTERP-03
+
+- id: interpolation-squad-signature-conflict
+  source: 19.2.3/prose/3
+  surface: reference
+  status: gap
+  summary: The general nonlinear-node text describes a closed field while the Squad node signature omits it.
+  remaining: Resolve the conflict before extending the concrete Squad interface.
+
+- id: interpolation-ease-equations
+  source: 19.4.4/prose/8
+  surface: runtime
+  status: verified
+  summary: The local easing algorithm combines acceleration, constant movement, deceleration, and proportional rescaling when the two easing extents exceed one.
+  evidence:
+    - "native:interpolator conformance: ease in ease out"
+    - "native:interpolator conformance: ease in ease out scaled"
+
+- id: interpolation-ease-field-order
+  source: 19.4.4@e7d605b8e2d1
+  surface: document
+  status: gap
+  summary: The easeInEaseOut arrays are subject to the authored-value rules in the easing subsection.
+  remaining: Resolve what nondecreasing means for an array of pairs and reconcile the prose range with the unbounded signature and negative-sum algorithm.
+
+- id: interpolation-ease-interval-remap
+  source: 19.4.4/prose/18
+  surface: runtime
+  status: partial
+  summary: EaseInEaseOut remaps the eased fraction onto the active key interval.
+  evidence:
+    - "model:EaseInEaseOut.domain"
+  remaining: The stated reading matches a continuous fraction across multiple keys. Literal step outputs describe the local fraction.
+  finding: INTERP-EASE-DOMAIN
+
+- id: interpolation-ease-routing
+  source: 19.2.3/prose/7
+  surface: runtime
+  status: partial
+  summary: EaseInEaseOut can receive fractions and forward a modified fraction to another interpolator.
+  evidence:
+    - "native:registered nonlinear interpolators admit coherent repeated outputs"
+  remaining: Exercise the complete TimeSensor to EaseInEaseOut to interpolator cascade.
+
+- id: interpolation-level-1-prerequisites
+  source: 19.5/table-19.2/2
+  surface: host
+  status: gap
+  summary: Interpolation level 1 requires Core, Grouping and Shape at level 1.
+  remaining: Verify the named host's reported capabilities include the three prerequisite levels.
+
+- id: interpolation-level-1-fields
+  source: 19.5/table-19.2/3
+  surface: runtime
+  status: partial
+  summary: Table 19.2 rows 3 through 7 require support for the abstract interface, CoordinateInterpolator, OrientationInterpolator, PositionInterpolator and ScalarInterpolator.
+  evidence:
+    - "native:interpolator conformance: attach interpolators production"
+  remaining: Verify the declared level and every field on the named host, including retained behavior from prior levels.
+
+- id: interpolation-level-2-prerequisites
+  source: 19.5/table-19.2/8
+  surface: host
+  status: gap
+  summary: Interpolation level 2 requires Core, Grouping and Shape at level 1.
+  remaining: Verify the named host's reported capabilities include the three prerequisite levels.
+
+- id: interpolation-level-2-fields
+  source: 19.5/table-19.2/9
+  surface: runtime
+  status: partial
+  summary: Table 19.2 rows 9 through 11 require support for the lower-level nodes, ColorInterpolator and NormalInterpolator.
+  evidence:
+    - "native:interpolator conformance: attach interpolators production"
+  remaining: Verify the declared level and every field on the named host, including retained behavior from prior levels.
+
+- id: interpolation-level-3-prerequisites
+  source: 19.5/table-19.2/12
+  surface: host
+  status: gap
+  summary: Interpolation level 3 requires Core, Grouping and Shape at level 1.
+  remaining: Verify the named host's reported capabilities include the three prerequisite levels.
+
+- id: interpolation-level-3-fields
+  source: 19.5/table-19.2/13
+  surface: runtime
+  status: partial
+  summary: Table 19.2 rows 13 through 15 require support for the lower-level nodes, CoordinateInterpolator2D and PositionInterpolator2D.
+  evidence:
+    - "native:interpolator conformance: attach interpolators production"
+  remaining: Verify the declared level and every field on the named host, including retained behavior from prior levels.
+
+- id: interpolation-level-4-prerequisites
+  source: 19.5/table-19.2/16
+  surface: host
+  status: gap
+  summary: Interpolation level 4 requires Core, Grouping and Shape at level 1.
+  remaining: Verify the named host's reported capabilities include the three prerequisite levels.
+
+- id: interpolation-level-4-fields
+  source: 19.5/table-19.2/17
+  surface: runtime
+  status: partial
+  summary: Table 19.2 rows 17 through 21 require support for the lower-level nodes, EaseInEaseOut and the three spline nodes.
+  evidence:
+    - "native:interpolator conformance: attach interpolators production"
+  remaining: Verify the declared level and every field on the named host, including retained behavior from prior levels.
+
+- id: interpolation-level-5-prerequisites
+  source: 19.5/table-19.2/22
+  surface: host
+  status: gap
+  summary: Interpolation level 5 requires Core, Grouping and Shape at level 1.
+  remaining: Verify the named host's reported capabilities include the three prerequisite levels.
+
+- id: interpolation-level-5-fields
+  source: 19.5/table-19.2/23
+  surface: runtime
+  status: partial
+  summary: Table 19.2 rows 23 through 24 require support for the lower-level nodes and SquadOrientationInterpolator.
+  evidence:
+    - "native:interpolator conformance: attach interpolators production"
+  remaining: Verify the declared level and every field on the named host, including retained behavior from prior levels.
+
+- id: interpolation-ease-zero-in-boundary
+  source: 19.4.4/prose/17
+  surface: runtime
+  status: verified
+  summary: A segment with zero ease in remains finite just below its last key when the local fraction rounds to one.
+  evidence:
+    - "native:ease out with zero ease in stays finite next to the end key"
+
+- id: layering-root-singleton
+  source: 35.2.2@1bdd76f1df82
+  surface: document
+  status: verified
+  summary: Validation rejects multiple root LayerSet placements and a LayerSet nested in a group. Parent and loaded Inline scenes may each have a root LayerSet.
+  evidence:
+    - "native:validate requires a unique LayerSet at the root of each scene"
+
+- id: layering-proto-placements
+  source: 35.2.2/prose/3
+  surface: document
+  status: gap
+  summary: The LayerSet placement rule covers prototype declarations and placements.
+  remaining: Define how LayerSet instances and non-primary PROTO body roots count toward the scene singleton and verify the result.
+
+- id: layering-exports
+  source: 35.2.2/prose/2
+  surface: runtime
+  status: gap
+  summary: A scene can expose names belonging to content in its layers with EXPORT.
+  remaining: Exercise a layer-owned DEF through a loaded child scene and IMPORT in the parent.
+
+- id: layering-composite-order
+  source: 35.2.2/prose/1
+  surface: host
+  status: verified
+  summary: The CPU renderer draws listed layers in order so the last layer paints over earlier layers within its viewport.
+  evidence:
+    - "native:x3d_cpuraster_layer_compositing_test"
+
+- id: layering-repeated-ordinals
+  source: 35.4.2/prose/4
+  surface: host
+  status: verified
+  summary: Repeating a translucent layer in order composites it twice on the CPU renderer.
+  evidence:
+    - "native:x3d_cpuraster_layer_compositing_test"
+
+- id: layering-unlisted-and-unknown-ordinals
+  source: 35.4.2/prose/4
+  surface: runtime
+  status: verified
+  summary: The render feed omits unlisted layers and ignores unassigned ordinals.
+  evidence:
+    - "native:LayerSet ordinals start at 1; layer 0 is the content outside the LayerSet"
+
+- id: layering-implicit-root-content
+  source: 35.4.2/prose/6
+  surface: runtime
+  status: partial
+  summary: Nodes not assigned to an explicit layer are drawn in layer zero.
+  evidence:
+    - "native:Without a LayerSet the feed has one layer, ordinal 0, full surface"
+    - "native:LayerSet ordinals start at 1; layer 0 is the content outside the LayerSet"
+  remaining: The current convention reserves zero for root content. Check the prescribed ordering of outside nodes and the first explicit layer together when the ordinal deviation is addressed.
+
+- id: layering-bindable-scope
+  source: 35.2.3/prose/1
+  surface: runtime
+  status: verified
+  summary: Each layer independently binds and can rebind its own Viewpoint and NavigationInfo.
+  evidence:
+    - "native:HUD fixture: each layer binds its own Viewpoint and NavigationInfo"
+    - "native:set_bind binds within the node's own layer"
+
+- id: layering-active-navigation
+  source: 35.4.2/prose/2
+  surface: runtime
+  status: verified
+  summary: Navigation acts on the active layer's camera and leaves the other layer's camera in place.
+  evidence:
+    - "native:HUD fixture: navigation moves the active layer's camera, not the HUD's"
+
+- id: layering-children
+  source: 35.4.1/prose/1
+  surface: runtime
+  status: partial
+  summary: A Layer holds grouping children that form its subscene.
+  evidence:
+    - "scene:Layering/layer:items"
+    - "scene:Layering/layer:items.Marker.origin"
+  remaining: Verify Layer addChildren and removeChildren semantics and valid child type constraints.
+
+- id: layering-pickable
+  source: 35.3.1/prose/2
+  surface: runtime
+  status: verified
+  summary: Layer pickable FALSE excludes otherwise hittable content from pointer picking and filters pick sensors.
+  evidence:
+    - "scene:Layering/layer:Touch.isActive"
+    - "native:a Layer's and a LayoutLayer's objectType and pickable filter the pick sensors in it"
+
+- id: layering-hidden-picking
+  source: 35.4.2/prose/5
+  surface: runtime
+  status: verified
+  summary: A listed invisible layer that remains pickable continues to activate its TouchSensor.
+  evidence:
+    - "scene:Layering/layer:Touch.touchTime"
+
+- id: layering-visibility
+  source: 35.3.1/prose/4
+  surface: runtime
+  status: partial
+  summary: Layer visibility suppresses visual output while events and animation continue.
+  evidence:
+    - "scene:Layering/layer:items"
+    - "scene:Layering/layer:Mover.translation"
+  remaining: Verify collision and other non-visual systems across a visibility change.
+
+- id: layering-viewport-region
+  source: 35.3.1/prose/3
+  surface: host
+  status: verified
+  summary: A Layer viewport clips output to a rectangular fraction of the CPU render surface.
+  evidence:
+    - "native:Layer.viewport and nested Viewport grouping nodes compose into RenderItem.viewport"
+    - "native:x3d_cpuraster_layer_compositing_test"
+
+- id: viewport-clip-components
+  source: 35.4.3/prose/2
+  surface: runtime
+  status: verified
+  summary: Viewport reads its fractions as left, right, bottom and top and remaps them when nested.
+  evidence:
+    - "native:viewportRegion maps clipBoundary fractions with remap semantics (ADR-0035)"
+    - "native:A clipBoundary edit replaces the baseline with the new region"
+
+- id: viewport-local-clipping
+  source: 35.4.3/prose/1
+  surface: host
+  status: verified
+  summary: Viewport grouping confines the rasterized footprints of its descendants.
+  evidence:
+    - "native:line and point footprints stay in their composed viewport"
+
+- id: viewport-computed-bounds
+  source: 35.3.2@ae68e0f6a6d4
+  surface: runtime
+  status: gap
+  summary: When bounds are requested for a Viewport whose bboxSize is unspecified, the browser calculates the children's bounds.
+  remaining: Check a viewport with transformed children and separately exercise an explicit bounding hint.
+
+- id: viewport-grouping-fields
+  source: 35.3.2/prose/2
+  surface: runtime
+  status: partial
+  summary: Viewport grouping supports children and the grouping addChildren and removeChildren events.
+  evidence:
+    - "native:Layer.viewport and nested Viewport grouping nodes compose into RenderItem.viewport"
+  remaining: Verify addChildren and removeChildren via events and visual output.
+
+- id: layering-level-one-prerequisites
+  source: 35.5/table-35.2/2
+  surface: host
+  status: gap
+  summary: Layering level 1 requires Core and Grouping at level 1.
+  remaining: Check the three levels on the same named host.
+
+- id: layering-level-one-layer
+  source: 35.5/table-35.2/5
+  surface: runtime
+  status: partial
+  summary: Level 1 supports all Layer fields and its inherited interface.
+  evidence:
+    - "scene:Layering/layer:Base.visible"
+    - "scene:Layering/layer:Base.objectType"
+  remaining: Verify all access signatures and the behavior of every declared field.
+
+- id: layering-level-one-layer-set
+  source: 35.5/table-35.2/6
+  surface: runtime
+  status: partial
+  summary: Level 1 supports all LayerSet fields.
+  evidence:
+    - "native:LayerSet ordinals start at 1; layer 0 is the content outside the LayerSet"
+  remaining: Verify metadata and field access signatures. The ordinal compatibility decision is tracked separately.
+
+- id: layering-level-one-viewport
+  source: 35.5/table-35.2/7
+  surface: runtime
+  status: partial
+  summary: Level 1 supports all Viewport fields and its inherited interface.
+  evidence:
+    - "native:viewportRegion maps clipBoundary fractions with remap semantics (ADR-0035)"
+  remaining: Verify metadata, visibility, child events and the bounding fields beyond clipBoundary.
+
+- id: layering-abstract-interfaces
+  source: 35.3.1/grammar/1
+  surface: runtime
+  status: partial
+  summary: Layer and Viewport expose the fields of their corresponding abstract types.
+  evidence:
+    - "scene:Layering/layer:Base.objectType"
+    - "scene:Layering/layer:Base.visible"
+  remaining: Verify inheritance, access types and defaults for both abstract signatures across the document and binding surfaces.
+
+- id: key-device-focus
+  source: 21.2@ef1434381c1b
+  surface: host
+  status: gap
+  summary: A browser with key device support supplies a physical or emulated keyboard and delivers the device's input only when the X3D world has focus and the sensor is active.
+  remaining: Exercise focus gain, focus loss and held keys with a named windowed host. The native input queue receives already translated keyboard input from the host.
+
+- id: key-device-exclusive-enable
+  source: 21.2/prose/10
+  surface: runtime
+  status: partial
+  summary: Explicitly enabling a key device sensor disables other enabled sensors and activates the new sensor before typing.
+  evidence:
+    - "model:KeySensor.exclusive"
+    - "model:StringSensor.exclusive"
+    - "model:KeySensor.enable-active"
+    - "model:StringSensor.enable-active"
+  finding: KEYSENSOR-ENABLE-ACTIVATES
+  remaining: Establish initial keyboard ownership when multiple sensors are created with enabled TRUE. The tests exercise explicit handoff events.
+
+- id: key-device-enabled-field
+  source: 21.3.1/grammar/1
+  surface: runtime
+  status: partial
+  summary: Both key device sensors inherit description, metadata, enabled and isActive.
+  evidence:
+    - "model:KeySensor.echo"
+    - "model:StringSensor.echo"
+  remaining: Verify inherited field defaults and access signatures in both the document and bindings.
+
+- id: key-sensor-disabled
+  source: 21.4.1/prose/1
+  surface: runtime
+  status: verified
+  summary: KeySensor ignores keyboard input while disabled.
+  evidence:
+    - "model:KeySensor.disabled"
+    - "native:key device sensor: keysensor disabled"
+
+- id: key-sensor-character-edges
+  source: 21.4.1/prose/2
+  surface: runtime
+  status: verified
+  summary: Character key presses and releases send the corresponding single Unicode character as UTF-8.
+  evidence:
+    - "model:KeySensor.key-press"
+    - "model:KeySensor.key-release"
+
+- id: key-sensor-action-codes
+  source: 21.4.1/table-21.2/2
+  surface: runtime
+  status: verified
+  summary: The runtime passes the Table 21.2 codes 1 through 20 from action input to actionKeyPress and actionKeyRelease.
+  evidence:
+    - "model:KeySensor.action-press"
+    - "model:KeySensor.action-release"
+
+- id: key-sensor-physical-action-map
+  source: 21.4.1/table-21.2/3
+  surface: host
+  status: gap
+  summary: Host physical and emulated action keys map to the Table 21.2 values.
+  remaining: Verify every F1 through F12 and Home through Right mapping from a named host's keyboard callbacks through the node's two outputs.
+
+- id: key-sensor-modifiers
+  source: 21.4.1/prose/5
+  surface: runtime
+  status: verified
+  summary: Shift, Control and Alt send their respective Boolean output on the press and release edges.
+  evidence:
+    - "model:KeySensor.modifier"
+
+- id: key-sensor-active
+  source: 21.4.1/prose/6
+  surface: runtime
+  status: verified
+  summary: KeySensor sends isActive TRUE on a press and FALSE on release.
+  evidence:
+    - "model:KeySensor.press-active"
+    - "model:KeySensor.release-inactive"
+
+- id: key-sensor-hierarchy
+  source: 21.4.1/prose/7
+  surface: runtime
+  status: verified
+  summary: KeySensor reports character events beneath an unselected Switch.
+  evidence:
+    - "scene:KeyDeviceSensor/key-sensor:Keys.keyPress"
+
+- id: string-sensor-disabled
+  source: 21.4.2/prose/1
+  surface: runtime
+  status: verified
+  summary: StringSensor ignores keyboard input while disabled.
+  evidence:
+    - "model:StringSensor.disabled"
+
+- id: string-sensor-interim-utf8
+  source: 21.4.2/prose/2
+  surface: runtime
+  status: verified
+  summary: Appending a UTF-8 character sends the entire current string in enteredText.
+  evidence:
+    - "model:StringSensor.entered"
+
+- id: string-sensor-deletion-forbidden
+  source: 21.4.2@3afd1c2cb688
+  surface: runtime
+  status: verified
+  summary: With deletionAllowed FALSE the existing text is preserved when delete is received.
+  evidence:
+    - "model:StringSensor.no-delete"
+
+- id: string-sensor-deletion-ignored
+  source: 21.4.2@61f9197f5f03
+  surface: runtime
+  status: verified
+  summary: An ignored delete generates no enteredText event.
+  evidence:
+    - "model:StringSensor.no-delete"
+
+- id: string-sensor-deletion-allowed
+  source: 21.4.2/prose/3
+  surface: runtime
+  status: verified
+  summary: When deletionAllowed is TRUE, deleting removes a whole UTF-8 character and publishes the shortened string.
+  evidence:
+    - "native:StringSensor deletion removes one UTF-8 character"
+    - "model:StringSensor.delete"
+
+- id: string-sensor-termination
+  source: 21.4.2/prose/4
+  surface: runtime
+  status: verified
+  summary: Termination sends the completed string in finalText, then clears enteredText without an enteredText event.
+  evidence:
+    - "native:StringSensor enteredText field resets silently at termination"
+    - "model:StringSensor.final"
+    - "model:StringSensor.final-reset"
+
+- id: string-sensor-active
+  source: 21.4.2/prose/5
+  surface: runtime
+  status: verified
+  summary: Beginning a string activates the sensor and termination deactivates it.
+  evidence:
+    - "model:StringSensor.begin"
+    - "model:StringSensor.terminate"
+
+- id: string-sensor-hierarchy
+  source: 21.4.2/prose/6
+  surface: runtime
+  status: verified
+  summary: StringSensor accumulates and terminates text beneath an unselected Switch.
+  evidence:
+    - "scene:KeyDeviceSensor/string-sensor:Words.enteredText"
+    - "scene:KeyDeviceSensor/string-sensor:Words.finalText"
+
+- id: string-sensor-host-edits
+  source: 21.4.2/prose/4
+  surface: host
+  status: partial
+  summary: The C session API provides keyboard termination and deletion of an entered string.
+  evidence:
+    - "native:C API key and pointer input rejects malformed values and ends StringSensor text"
+  finding: C-ABI-STRINGSENSOR-KEYS
+  remaining: Check the browser-recognized editing and termination keys on the named interactive host.
+
+- id: key-device-level-prerequisites
+  source: 21.5/table-21.3/2
+  surface: host
+  status: gap
+  summary: Both KeyDeviceSensor support levels require Core 1.
+  remaining: Verify both supported levels alongside the Core 1 capability on a named host.
+
+- id: key-device-level-one
+  source: 21.5/table-21.3/4
+  surface: host
+  status: partial
+  summary: Level 1 supports all KeySensor fields.
+  evidence:
+    - "scene:KeyDeviceSensor/key-sensor:Keys.keyPress"
+    - "model:KeySensor.modifier"
+  remaining: Verify every field signature and default and exercise translated physical inputs on a named host.
+
+- id: key-device-level-two
+  source: 21.5/table-21.3/7
+  surface: host
+  status: partial
+  summary: Level 2 includes all Level 1 behavior and supports all StringSensor fields.
+  evidence:
+    - "scene:KeyDeviceSensor/string-sensor:Words.finalText"
+    - "model:StringSensor.store"
+  remaining: Verify every field signature and default and exercise the local editing keys on the same named host.

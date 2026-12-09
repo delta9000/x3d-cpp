@@ -23,3 +23,12 @@ Z:
 '30':
   sha256: 86dab48f0999884bafa657a36639bbc0b3ac351f1888be9adc5dc6ae163cbf62
   summary: Reviewed EventUtilities node signatures, trigger and sequencer behavior, key constraints and level prerequisites.
+'19':
+  sha256: bb79c0b0ce213d1e1debdad7bacc21f441d9bcb76ec8f8c0b159e9236cc6776c
+  summary: Reviewed linear and spherical interpolation, Hermite and Squad behavior, event timing, authored constraints and the five levels in Table 19.2.
+'35':
+  sha256: 01d9619a47c4f0fc42000194fb2eba7e2f5d63b262385e0f5abc7467854bc4b8
+  summary: Reviewed per-scene placement, layer order and bindings, viewport clipping, picking, visibility and Table 35.2.
+'21':
+  sha256: 6da412ce718a3c28ae909b7f8f16e8762661cafe55ba993318c004d09e5d9c8c
+  summary: Reviewed keyboard focus and ownership, action codes, character and modifier events, text editing and both support levels.

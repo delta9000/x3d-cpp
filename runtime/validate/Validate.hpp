@@ -38,7 +38,7 @@ enum class DiagnosticCategory : std::uint8_t {
   HAnim,          ///< "hanim": an HAnimHumanoid finding
   DefName,        ///< "def": a DEF name that is not an XML Name
   UnknownField,   ///< "field": a field name the node type does not have
-  Syntax,         ///< "syntax": a ClassicVRML/VRML97 syntax recovery
+  Syntax,         ///< "syntax": malformed syntax or invalid scene structure
 };
 
 enum class DiagnosticSeverity : std::uint8_t { Warning, Error };
@@ -55,7 +55,7 @@ std::string_view categoryName(DiagnosticCategory category);
 std::string_view severityName(DiagnosticSeverity severity);
 
 /// Checks beyond the reader's own diagnostics (range, proto, inline, reader,
-/// duplicate meta, unused PROTO, coordIndex), which always run.
+/// duplicate meta, unused PROTO, coordIndex, LayerSet placement), which always run.
 struct ValidateOptions {
   bool routes = true;   ///< ROUTE resolution and binding (on a copy of the scene)
   bool hanim = true;    ///< HAnimHumanoid structure and names
