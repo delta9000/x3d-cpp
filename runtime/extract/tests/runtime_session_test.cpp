@@ -11,6 +11,7 @@
 #include "doctest/doctest.h"
 
 #include <algorithm>
+#include <array>
 #include <map>
 #include <memory>
 #include <string>
@@ -494,6 +495,152 @@ TEST_CASE("RuntimeSession: PointSet reaches the authored capacity of each profil
     REQUIRE(mesh->positions.size() == count);
     CHECK(mesh->indices.back() == count - 1);
     CHECK(mesh->positions.back() == SFVec3f{0, 1, 0});
+  }
+}
+
+TEST_CASE("RuntimeSession: extracts line and triangle runs at authored profile capacities") {
+  const auto repeat = [](std::string_view value, int count) {
+    std::string text;
+    for (int i = 0; i < count; ++i) text += value;
+    return text;
+  };
+  const auto run = [](std::string_view profile, std::string_view geometry, Topology topology,
+                      std::size_t indices) {
+    CAPTURE(profile);
+    CAPTURE(topology);
+    CAPTURE(indices);
+    const auto xml = "<X3D version='4.0' profile='" + std::string(profile) +
+        "'><Scene><Shape>" + std::string(geometry) + "</Shape></Scene></X3D>";
+    auto doc = x3d::codec::parseDocument(xml);
+    REQUIRE(validate(doc).valid());
+    auto session = RuntimeSession::create(std::move(doc));
+    const auto snapshot = session->fullSnapshot();
+    REQUIRE(snapshot.added.size() == 1);
+    const auto &mesh = session->extractor().item(snapshot.added.front()).mesh;
+    REQUIRE(mesh);
+    CHECK(mesh->topology == topology);
+    CHECK(mesh->indices.size() == indices);
+  };
+  const auto linePoints = repeat("0 0 0 1 0 0 0 1 0 ", 5000);
+  const auto chain = repeat("0 1 2 ", 5000);
+  const auto fansWithSeparators = repeat("0 1 2 -1 ", 3750);
+  const auto threePoints = "<Coordinate point='0 0 0 1 0 0 0 1 0'/>";
+  for (const std::string_view profile : {"Interchange", "Interactive", "MPEG4Interactive",
+                                         "Immersive", "Full", "MedicalInterchange"}) {
+    run(profile, "<LineSet vertexCount='15000'><Coordinate point='" + linePoints + "'/></LineSet>",
+        Topology::Lines, 29998);
+    run(profile, "<IndexedLineSet coordIndex='" + chain + "' colorIndex='" + chain + "'>" +
+          threePoints + "<Color color='1 0 0 0 1 0 0 0 1'/></IndexedLineSet>",
+        Topology::Lines, 29998);
+    if (profile == "MPEG4Interactive") continue;
+    const bool coordinateLimits = profile == "Immersive" || profile == "Full";
+    const int triangles = coordinateLimits ? 5000 : 15000;
+    const auto points = repeat("0 0 0 1 0 0 0 1 0 ", triangles);
+    run(profile, "<TriangleSet><Coordinate point='" + points + "'/></TriangleSet>",
+        Topology::Triangles, 3 * triangles);
+    run(profile, "<IndexedTriangleSet index='" + chain + "'>" + threePoints + "</IndexedTriangleSet>",
+        Topology::Triangles, 15000);
+    for (const auto &[type, countField] : {std::pair{"TriangleFanSet", "fanCount"},
+                                           std::pair{"TriangleStripSet", "stripCount"}}) {
+      const auto name = std::string(type);
+      CAPTURE(type);
+      // Repeating the three fixed corners still defines complete triples.
+      const auto caps = coordinateLimits ? "15000" : "5002 5002 5002";
+      const auto vertexCount = coordinateLimits ? 15000 : 15006;
+      run(profile, "<" + name + " " + countField + "='" + caps + "'><Coordinate point='" +
+            repeat("0 0 0 1 0 0 0 1 0 ", vertexCount / 3) + "'/></" + name + ">",
+          Topology::Triangles, coordinateLimits ? 44994 : 45000);
+      run(profile, "<Indexed" + name + " index='" + fansWithSeparators + "'>" + threePoints +
+            "</Indexed" + name + ">", Topology::Triangles, 11250);
+      // The final run has no separator. In the profiles with a 5,000-face
+      // limit that run reaches exactly the independent face bound.
+      const auto count = coordinateLimits ? 15000 : 5002;
+      const auto openRun = repeat("0 1 2 ", count / 3) + (count % 3 == 1 ? "0" : "");
+      run(profile, "<Indexed" + name + " index='" + openRun + "'>" + threePoints +
+            "</Indexed" + name + ">", Topology::Triangles, 3 * (count - 2));
+    }
+    if (coordinateLimits)
+      run(profile, "<TriangleSet2D vertices='" + repeat("0 0 1 0 0 1 ", 5000) + "'/>",
+          Topology::Triangles, 15000);
+  }
+}
+
+TEST_CASE("RuntimeSession: CADInterchange exercises geometry limits with full-sized arrays") {
+  struct Case {
+    std::string_view type, field;
+    std::size_t coordinateCount;
+    std::size_t indexCount;
+    int groupSize;
+    std::size_t outputCount;
+    Topology topology = Topology::Triangles;
+  };
+  constexpr int limit = 5'592'405;
+  for (const auto &c : {
+      Case{"LineSet", "vertexCount", limit, 0, 3, 2 * (limit - 1), Topology::Lines},
+      Case{"IndexedLineSet", "coordIndex", 3, limit, 3, 2 * (limit - 1), Topology::Lines},
+      Case{"IndexedTriangleSet", "index", 3, limit, 3, limit},
+      Case{"IndexedTriangleFanSet", "index", 3, limit, 3, 3 * (limit - 2)},
+      Case{"IndexedTriangleStripSet", "index", 3, limit, 3, 3 * (limit - 2)},
+      Case{"IndexedQuadSet", "index", 4, limit, 4, (limit / 4) * 6},
+      Case{"TriangleSet", "", 3 * limit, 0, 3, 3 * limit},
+      Case{"TriangleFanSet", "fanCount", limit + 2, 0, 3, 3 * limit},
+      Case{"TriangleStripSet", "stripCount", limit + 2, 0, 3, 3 * limit},
+  }) {
+    CAPTURE(c.type);
+    const auto xml = "<X3D version='4.0' profile='CADInterchange'><Scene><Shape><" +
+        std::string(c.type) + " DEF='Geom'>" +
+        "<Coordinate DEF='Coords'/></" + std::string(c.type) + "></Shape></Scene></X3D>";
+    auto doc = x3d::codec::parseDocument(xml);
+    const auto geometry = doc.scene.resolve("Geom"), coord = doc.scene.resolve("Coords");
+    REQUIRE(geometry);
+    REQUIRE(coord);
+    const auto *coordField = findField(*coord, "point");
+    REQUIRE(coordField);
+    if (const auto *normal = findField(*geometry, "normalPerVertex"))
+      normal->set(*geometry, SFBool{false});
+    const auto *field = c.field.empty() ? nullptr : findField(*geometry, c.field);
+    if (!c.field.empty()) REQUIRE(field);
+    const auto indices = [&](std::size_t length) {
+      MFInt32 values(length);
+      for (std::size_t i = 0; i < length; ++i)
+        values[i] = static_cast<int>(i % static_cast<std::size_t>(c.groupSize));
+      return values;
+    };
+    if (c.indexCount) {
+      field->set(*geometry, indices(c.indexCount + 1));
+      CHECK_FALSE(validate(doc).valid());
+      field->set(*geometry, indices(c.indexCount));
+      if (c.type == "IndexedLineSet") {
+        const auto *colorIndex = findField(*geometry, "colorIndex");
+        REQUIRE(colorIndex);
+        colorIndex->set(*geometry, indices(c.indexCount + 1));
+        CHECK_FALSE(validate(doc).valid());
+        colorIndex->set(*geometry, indices(c.indexCount));
+      }
+    } else if (field) {
+      field->set(*geometry, MFInt32{static_cast<int>(c.coordinateCount + 1)});
+      CHECK_FALSE(validate(doc).valid());
+      field->set(*geometry, MFInt32{static_cast<int>(c.coordinateCount)});
+    } else {
+      coordField->set(*coord, MFVec3f(c.coordinateCount + 3));
+      CHECK_FALSE(validate(doc).valid());
+    }
+    constexpr std::array<SFVec3f, 3> triangle{{{0, 0, 0}, {1, 0, 0}, {0, 1, 0}}};
+    constexpr std::array<SFVec3f, 4> quad{{{0, 0, 0}, {1, 0, 0}, {1, 1, 0}, {0, 1, 0}}};
+    MFVec3f points(c.coordinateCount);
+    for (std::size_t i = 0; i < points.size(); ++i)
+      points[i] = c.groupSize == 3 ? triangle[i % 3] : quad[i % 4];
+    coordField->set(*coord, std::move(points));
+    REQUIRE(validate(doc).valid());
+
+    auto session = RuntimeSession::create(std::move(doc));
+    const auto snapshot = session->fullSnapshot();
+    REQUIRE(snapshot.added.size() == 1);
+    const auto &mesh = session->extractor().item(snapshot.added.front()).mesh;
+    REQUIRE(mesh);
+    CHECK_FALSE(mesh->droppedForSize);
+    CHECK(mesh->topology == c.topology);
+    CHECK(mesh->indices.size() == c.outputCount);
   }
 }
 

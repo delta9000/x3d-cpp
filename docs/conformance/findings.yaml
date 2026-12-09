@@ -5441,6 +5441,20 @@
   summary: "A side quad was always split along the same diagonal, so a concave quad (a twist between coincident spine points makes one) drew a triangle outside it facing the other way."
   note: >-
     Found by the Extrusion spec model (rule sides). The split whose worse triangle faces the quad's normal more is taken. Test: mesh_builder_extrusion_scp_test.cpp.
+- id: CAD-QUADSET-INDEX-LIMIT
+  nodes: [QuadSet, IndexedQuadSet]
+  component: CADGeometry
+  clause: "H.5 Table H.3, 32.4.5, 32.4.6"
+  severity: low
+  status: closed
+  kind: interpretation
+  fields: [QuadSet.coord, IndexedQuadSet.index]
+  summary: "The CADInterchange index limit applies to index fields defined by the node."
+  note: >-
+    Table H.3 groups QuadSet with indexed forms. Clause 32.4.6 defines
+    QuadSet faces in groups of four coordinates. The authored Coordinate
+    limit of 16,777,216 points allows 4,194,304 complete quads in one
+    QuadSet. The separate browser face capacity remains a distinct requirement.
 - id: CAD-QUAD-CONCAVE-SPLIT
   nodes: [QuadSet, IndexedQuadSet]
   component: CADGeometry

@@ -35,6 +35,10 @@
 #include "x3d/nodes/HAnimSegment.hpp"
 #include "x3d/nodes/IndexedFaceSet.hpp"
 #include "x3d/nodes/IndexedLineSet.hpp"
+#include "x3d/nodes/IndexedQuadSet.hpp"
+#include "x3d/nodes/IndexedTriangleFanSet.hpp"
+#include "x3d/nodes/IndexedTriangleSet.hpp"
+#include "x3d/nodes/IndexedTriangleStripSet.hpp"
 #include "x3d/nodes/Layout.hpp"
 #include "x3d/nodes/LineSet.hpp"
 #include "x3d/nodes/LoadSensor.hpp"
@@ -50,6 +54,7 @@
 #include "x3d/nodes/PointSet.hpp"
 #include "x3d/nodes/PositionInterpolator.hpp"
 #include "x3d/nodes/PositionInterpolator2D.hpp"
+#include "x3d/nodes/QuadSet.hpp"
 #include "x3d/nodes/ScalarInterpolator.hpp"
 #include "x3d/nodes/ScreenFontStyle.hpp"
 #include "x3d/nodes/SliderJoint.hpp"
@@ -66,12 +71,16 @@
 #include "x3d/nodes/TextureCoordinate4D.hpp"
 #include "x3d/nodes/Text.hpp"
 #include "x3d/nodes/TriangleFanSet.hpp"
+#include "x3d/nodes/TriangleSet.hpp"
+#include "x3d/nodes/TriangleSet2D.hpp"
 #include "x3d/nodes/TriangleStripSet.hpp"
 #include "x3d/nodes/WindPhysicsModel.hpp"
 #include "x3d/nodes/X3DBackgroundNode.hpp"
 #include "x3d/nodes/X3DChildNode.hpp"
+#include "x3d/nodes/X3DComposedGeometryNode.hpp"
 #include "x3d/nodes/X3DFontStyleNode.hpp"
 #include "x3d/nodes/X3DGeometricPropertyNode.hpp"
+#include "x3d/nodes/X3DGeometryNode.hpp"
 #include "x3d/nodes/X3DGroupingNode.hpp"
 #include "x3d/nodes/X3DLayoutNode.hpp"
 #include "x3d/nodes/X3DMetadataObject.hpp"
@@ -395,7 +404,7 @@ GeometryPropertyLimits geometryPropertyLimits(Profile profile) {
 }
 
 void profileArrayLimit(const X3DNode &node, Profile profile, std::string_view field,
-                       std::size_t count, std::size_t limit, std::string_view item, Diagnostics &out) {
+                       std::uint64_t count, std::size_t limit, std::string_view item, Diagnostics &out) {
   if (limit == 0 || count <= limit) return;
   auto displayedLimit = std::to_string(limit);
   for (std::size_t position = displayedLimit.size(); position > 3;) {
@@ -416,11 +425,142 @@ std::size_t coordinatePointCount(const X3DNode *node) {
   return 0;
 }
 
-void profileFieldLimits(const X3DNode &node, Profile profile, Diagnostics &out) {
+void profileFaceLimits(const nodes::IndexedFaceSet &mesh, bool interchange, Diagnostics &out);
+
+bool interchangeIndexLimits(Profile profile) {
+  return profile == Profile::Interchange || profile == Profile::Interactive ||
+         profile == Profile::MPEG4Interactive;
+}
+
+struct TriangleCounts {
+  std::uint64_t total = 0;
+  std::size_t largestRun = 0;
+
+  void addRun(std::size_t vertices) {
+    if (vertices < 3) return;
+    const auto triangles = vertices - 2;
+    largestRun = std::max(largestRun, triangles);
+    total += triangles;
+  }
+};
+
+std::uint64_t indexedTriangleCount(std::span<const int> indices) {
+  TriangleCounts counts;
+  std::size_t run = 0;
+  for (const int index : indices) {
+    if (index < 0) {
+      counts.addRun(run);
+      run = 0;
+    } else {
+      ++run;
+    }
+  }
+  counts.addRun(run);
+  return counts.total;
+}
+
+// Annexes B–F, H and M distinguish positions in an index buffer from
+// triangles represented by its runs. Separator slots count toward the index
+// limit. An open final run still defines its triangles.
+void profilePrimitiveLimits(const nodes::X3DGeometryNode &node, Profile profile, Diagnostics &out) {
+  const bool cad = profile == Profile::CADInterchange;
+  const bool coordinateLimits = profile == Profile::Immersive || profile == Profile::Full;
+  const std::size_t indexLimit = cad ? 5'592'405 : 15'000;
+  const auto check = [&](std::string_view field, std::uint64_t count, std::size_t limit,
+                         std::string_view item) {
+    profileArrayLimit(node, profile, field, count, limit, item, out);
+  };
   if (const auto *points = dynamic_cast<const nodes::PointSet *>(&node)) {
-    const std::size_t limit = profile == Profile::CADInterchange ? 5'592'405 : 5'000;
-    profileArrayLimit(node, profile, "coord", coordinatePointCount(points->getCoord().get()),
-                      limit, "points", out);
+    check("coord", coordinatePointCount(points->getCoord().get()), cad ? 5'592'405 : 5'000, "points");
+    return;
+  }
+  if (const auto *lines = dynamic_cast<const nodes::LineSet *>(&node)) {
+    std::size_t vertices = 0;
+    for (int count : lines->getVertexCount()) {
+      if (count > 0) vertices += static_cast<std::size_t>(count);
+      if (vertices > indexLimit) break;
+    }
+    check("vertexCount", vertices, indexLimit, "vertices");
+    return;
+  }
+  if (const auto *lines = dynamic_cast<const nodes::IndexedLineSet *>(&node)) {
+    // Every authored vertex occurrence occupies an index slot, so the index
+    // cap also bounds the number of vertices. A USE may share a larger pool.
+    check("coordIndex", lines->getCoordIndex().size(), indexLimit, "index entries");
+    check("colorIndex", lines->getColorIndex().size(), indexLimit, "index entries");
+    return;
+  }
+  if (const auto *faces = dynamic_cast<const nodes::IndexedFaceSet *>(&node)) {
+    if (!cad) profileFaceLimits(*faces, interchangeIndexLimits(profile), out);
+    return;
+  }
+  if (const auto *triangles = dynamic_cast<const nodes::TriangleSet2D *>(&node)) {
+    if (coordinateLimits) check("vertices", triangles->getVertices().size(), 15'000, "coordinates");
+    return;
+  }
+  // Annex D's node table omits the triangle and quad sets.
+  if (profile == Profile::MPEG4Interactive) return;
+
+  const auto *composed = dynamic_cast<const nodes::X3DComposedGeometryNode *>(&node);
+  if (!composed) return;
+  const std::size_t faceLimit = cad ? 5'592'405 : 5'000;
+  if (const auto *triangles = dynamic_cast<const nodes::IndexedTriangleSet *>(&node)) {
+    check("index", triangles->getIndex().size(), indexLimit, "index entries");
+    if (!coordinateLimits) check("index", triangles->getIndex().size() / 3, faceLimit, "faces");
+    return;
+  }
+  const auto checkIndexedRuns = [&](std::span<const int> indices) {
+    check("index", indices.size(), indexLimit, "index entries");
+    if (!coordinateLimits) check("index", indexedTriangleCount(indices), faceLimit, "faces");
+  };
+  if (const auto *fans = dynamic_cast<const nodes::IndexedTriangleFanSet *>(&node)) {
+    checkIndexedRuns(fans->getIndex());
+    return;
+  }
+  if (const auto *strips = dynamic_cast<const nodes::IndexedTriangleStripSet *>(&node)) {
+    checkIndexedRuns(strips->getIndex());
+    return;
+  }
+  if (const auto *quads = dynamic_cast<const nodes::IndexedQuadSet *>(&node)) {
+    if (cad) {
+      check("index", quads->getIndex().size(), indexLimit, "index entries");
+      check("index", quads->getIndex().size() / 4, faceLimit, "faces");
+    }
+    return;
+  }
+  if (dynamic_cast<const nodes::QuadSet *>(&node)) {
+    if (cad)
+      check("coord", coordinatePointCount(composed->getCoord().get()) / 4, faceLimit, "faces");
+    return;
+  }
+
+  const auto totalTriangles = cad ? 5'592'405 : 15'000;
+  if (dynamic_cast<const nodes::TriangleSet *>(&node)) {
+    const auto vertices = coordinatePointCount(composed->getCoord().get());
+    if (coordinateLimits) check("coord", vertices, 15'000, "coordinates");
+    else check("coord", vertices / 3, totalTriangles, "triangles");
+    return;
+  }
+  const auto checkRuns = [&](std::span<const int> sizes, std::string_view field) {
+    if (coordinateLimits) {
+      check("coord", coordinatePointCount(composed->getCoord().get()), 15'000, "coordinates");
+      return;
+    }
+    TriangleCounts counts;
+    for (const int size : sizes)
+      if (size > 0) counts.addRun(static_cast<std::size_t>(size));
+    check(field, counts.largestRun, faceLimit, "triangles per run");
+    check(field, counts.total, totalTriangles, "triangles in total");
+  };
+  if (const auto *fans = dynamic_cast<const nodes::TriangleFanSet *>(&node))
+    checkRuns(fans->getFanCount(), "fanCount");
+  else if (const auto *strips = dynamic_cast<const nodes::TriangleStripSet *>(&node))
+    checkRuns(strips->getStripCount(), "stripCount");
+}
+
+void profileFieldLimits(const X3DNode &node, Profile profile, Diagnostics &out) {
+  if (const auto *geometry = dynamic_cast<const nodes::X3DGeometryNode *>(&node)) {
+    profilePrimitiveLimits(*geometry, profile, out);
     return;
   }
   if (!dynamic_cast<const nodes::X3DGeometricPropertyNode *>(&node)) {
@@ -1387,20 +1527,15 @@ void restrictedIndexedFaces(const nodes::IndexedFaceSet &mesh, Diagnostics &out)
 // Tables B.3, C.3, D.3, E.3, F.3 and M.3 specify profile-specific file limits.
 void profileFaceLimits(const nodes::IndexedFaceSet &mesh, bool interchange, Diagnostics &out) {
   const auto &indices = mesh.getCoordIndex();
-  if (interchange) {
-    if (indices.size() >= 65535)
+  for (const auto &[field, count] : {
+           std::pair{"coordIndex", indices.size()},
+           std::pair{"colorIndex", mesh.getColorIndex().size()},
+           std::pair{"normalIndex", mesh.getNormalIndex().size()},
+           std::pair{"texCoordIndex", mesh.getTexCoordIndex().size()}}) {
+    if (count >= (interchange ? 65535u : 15000u))
       add(out, Category::Range, Severity::Error,
-          "IndexedFaceSet profile limit requires fewer than 65,535 coordIndex entries");
-  } else {
-    for (const auto &[field, count] : {
-             std::pair{"coordIndex", indices.size()},
-             std::pair{"colorIndex", mesh.getColorIndex().size()},
-             std::pair{"normalIndex", mesh.getNormalIndex().size()},
-             std::pair{"texCoordIndex", mesh.getTexCoordIndex().size()}}) {
-      if (count >= 15000)
-        add(out, Category::Range, Severity::Error,
-            std::string("IndexedFaceSet profile limit requires fewer than 15,000 ") + field + " entries");
-    }
+          std::string("IndexedFaceSet profile limit requires fewer than ") +
+          (interchange ? "65,535 " : "15,000 ") + field + " entries");
   }
   constexpr std::size_t maxVertices = 10;
   std::size_t size = 0;
@@ -1422,8 +1557,8 @@ void profileFaceLimits(const nodes::IndexedFaceSet &mesh, bool interchange, Diag
         "IndexedFaceSet profile limit allows at most 10 vertices per face");
 }
 
-void profileGeometryLimits(const Scene &scene, Profile profile, bool explicitFull,
-                           std::span<const Component> declared, Diagnostics &out) {
+void restrictedFaceListLimits(const Scene &scene, Profile profile,
+                              std::span<const Component> declared, Diagnostics &out) {
   if (scene.sourceVersion != core::X3DVersion{4, 0}) return;
   int geometryLevel = 0;
   for (const auto &component : profileComponents(profile, scene.sourceVersion))
@@ -1431,14 +1566,9 @@ void profileGeometryLimits(const Scene &scene, Profile profile, bool explicitFul
   for (const auto &component : declared)
     if (component.name == "Geometry3D") geometryLevel = std::max(geometryLevel, component.level);
 
-  const bool interchange = profile == Profile::Interchange || profile == Profile::Interactive ||
-                           profile == Profile::MPEG4Interactive;
-  const bool profileLimits = interchange || profile == Profile::Immersive ||
-                             profile == Profile::MedicalInterchange || explicitFull;
   // Level 3 inherits Level 2's restricted support. Retain the separate
-  // Interchange-family file constraints even with an added component level.
-  const bool restricted = interchange || geometryLevel == 2 || geometryLevel == 3;
-  if (!profileLimits && !restricted) return;
+  // Interchange-family face-list rules even with an added component level.
+  if (!interchangeIndexLimits(profile) && geometryLevel != 2 && geometryLevel != 3) return;
   std::vector<X3DNode *> pending;
   for (const auto &root : scene.rootNodes)
     if (root) pending.push_back(root.get());
@@ -1450,10 +1580,8 @@ void profileGeometryLimits(const Scene &scene, Profile profile, bool explicitFul
     pending.pop_back();
     // An Inline's contents belong to its own document and profile.
     if (!seen.insert(node).second || scene.expandedInlines.contains(node)) continue;
-    if (const auto *mesh = dynamic_cast<const nodes::IndexedFaceSet *>(node)) {
-      if (profileLimits) profileFaceLimits(*mesh, interchange, out);
-      if (restricted) restrictedIndexedFaces(*mesh, out);
-    }
+    if (const auto *mesh = dynamic_cast<const nodes::IndexedFaceSet *>(node))
+      restrictedIndexedFaces(*mesh, out);
     forEachChild(*node, [&](const auto &child) { pending.push_back(child.get()); });
   }
 }
@@ -1472,8 +1600,7 @@ void profileExceedances(const X3DDocument &doc, Diagnostics &out) {
     add(out, Category::ProfileExceeded, Severity::Error, std::move(message));
   }
   inlineProfileExceedances(doc, out);
-  profileGeometryLimits(doc.scene, doc.profile, doc.profile == Profile::Full && doc.profileRaw == "Full",
-                        doc.head.components, out);
+  restrictedFaceListLimits(doc.scene, doc.profile, doc.head.components, out);
   // Each loaded document has its own profile. Accumulate Inline diagnostics
   // in message order because the source scene index is unordered.
   std::vector<const Scene *> inlineScopes;
@@ -1486,7 +1613,7 @@ void profileExceedances(const X3DDocument &doc, Diagnostics &out) {
     inlineScopes.pop_back();
     if (!checked.insert(scene).second) continue;
     if (scene->sourceProfile)
-      profileGeometryLimits(*scene, *scene->sourceProfile, false, scene->sourceComponents, out);
+      restrictedFaceListLimits(*scene, *scene->sourceProfile, scene->sourceComponents, out);
     for (const auto &[_, child] : scene->expandedInlineScenes)
       if (child) inlineScopes.push_back(child.get());
   }
