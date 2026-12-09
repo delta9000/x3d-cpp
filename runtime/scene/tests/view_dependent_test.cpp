@@ -198,6 +198,35 @@ TEST_CASE("view dependent: proximity sensor") {
   CHECK((!active && feq((float)exit, 2.75f)));        // exited mid-flight at t=2.75
 }
 
+TEST_CASE("view dependent: simultaneous sensors are evaluated in attachment order") {
+  auto first = createX3DNode("ProximitySensor");
+  auto second = createX3DNode("ProximitySensor");
+  auto third = createX3DNode("ProximitySensor");
+  auto viewer = createX3DNode("Viewpoint");
+  setF(viewer, "position", std::any(SFVec3f{0, 0, 0}));
+  Scene scene;
+  scene.addRootNode(viewer);
+  for (const auto &sensor : {first, second, third}) {
+    setF(sensor, "size", std::any(SFVec3f{4, 4, 4}));
+    scene.addRootNode(sensor);
+  }
+  X3DExecutionContext ctx;
+  ctx.buildSceneGraph(scene);
+  attachViewDependent(scene, ctx);
+  auto *system = ctx.findSystem<ViewDependentSystem>();
+  REQUIRE(system);
+  std::vector<X3DNode *> activated;
+  system->setSensorHook([&](X3DNode *node, bool active, double now) {
+    if (active) {
+      activated.push_back(node);
+      CHECK(now == 0.0);
+    }
+  });
+  ctx.tick(0.0);
+  const std::vector<X3DNode *> expected{first.get(), second.get(), third.get()};
+  CHECK(activated == expected);
+}
+
 TEST_CASE("proximity_sensor_half_turn_orientation_preserves_camera_basis") {
   SFVec3f scale, expectedForward;
   SUBCASE("X half-turn") { scale = {1, -1, -1}; expectedForward = {0, 0, 1}; }
