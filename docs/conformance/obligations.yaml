@@ -224,3 +224,284 @@
   summary: The GLSL binding leaves texture application to the fragment shader.
   evidence: [model:ShaderProgramSources.texture-mapping]
   remaining: The current pixel model exercises ProgramShader. Verify the Annex I case through a GLSL ComposedShader.
+
+- id: component-name-token
+  source: 7.2.5.4/name-token
+  surface: document
+  status: verified
+  summary: A COMPONENT declaration requires a nonempty name without whitespace.
+  evidence: ["native:validate checks component names and positive levels across encodings"]
+
+- id: component-positive-level
+  source: 7.2.5.4/positive-level
+  surface: document
+  status: verified
+  summary: A COMPONENT declaration requires a positive integer level.
+  evidence: ["native:validate checks component names and positive levels across encodings"]
+
+- id: mpeg4-interactive-profile-declaration
+  source: D.3/table-D.2/MPEG4Interactive
+  surface: document
+  status: gap
+  summary: MPEG4Interactive selects the component requirements defined in Annex D.
+  remaining: The SDK currently coerces this declared profile to Interchange. Add the Annex D component levels and explicit node exceptions.
+
+- id: mpeg4-interactive-host-limits
+  source: D.6/table-D.4/browser
+  surface: host
+  status: gap
+  summary: A conforming MPEG-4 interactive host needs the published capacity and resource minima.
+  remaining: Run a separate Annex D acceptance configuration including its codec and restricted node behavior.
+
+- id: component-token-core
+  source: 7.1.1@b0e7ea2291d2
+  surface: reference
+  status: verified
+  summary: The component token is Core.
+  evidence: ["reference:component:7.1.1:Core"]
+
+- id: component-token-time
+  source: 8.1.1@60dff2c9b6d0
+  surface: reference
+  status: verified
+  summary: The component token is Time.
+  evidence: ["reference:component:8.1.1:Time"]
+
+- id: component-token-networking
+  source: 9.1.1@60dff2c9b6d0
+  surface: reference
+  status: verified
+  summary: The component token is Networking.
+  evidence: ["reference:component:9.1.1:Networking"]
+
+- id: component-token-grouping
+  source: 10.1.1@60dff2c9b6d0
+  surface: reference
+  status: verified
+  summary: The component token is Grouping.
+  evidence: ["reference:component:10.1.1:Grouping"]
+
+- id: component-token-rendering
+  source: 11.1.1@60dff2c9b6d0
+  surface: reference
+  status: verified
+  summary: The component token is Rendering.
+  evidence: ["reference:component:11.1.1:Rendering"]
+
+- id: component-token-shape
+  source: 12.1.1@60dff2c9b6d0
+  surface: reference
+  status: verified
+  summary: The component token is Shape.
+  evidence: ["reference:component:12.1.1:Shape"]
+
+- id: component-token-geometry3d
+  source: 13.1.1@60dff2c9b6d0
+  surface: reference
+  status: verified
+  summary: The component token is Geometry3D.
+  evidence: ["reference:component:13.1.1:Geometry3D"]
+
+- id: component-token-geometry2d
+  source: 14.1.1@60dff2c9b6d0
+  surface: reference
+  status: verified
+  summary: The component token is Geometry2D.
+  evidence: ["reference:component:14.1.1:Geometry2D"]
+
+- id: component-token-text
+  source: 15.1.1@60dff2c9b6d0
+  surface: reference
+  status: verified
+  summary: The component token is Text.
+  evidence: ["reference:component:15.1.1:Text"]
+
+- id: component-token-sound
+  source: 16.1.1@60dff2c9b6d0
+  surface: reference
+  status: verified
+  summary: The component token is Sound.
+  evidence: ["reference:component:16.1.1:Sound"]
+
+- id: component-token-lighting
+  source: 17.1.1@60dff2c9b6d0
+  surface: reference
+  status: verified
+  summary: The component token is Lighting.
+  evidence: ["reference:component:17.1.1:Lighting"]
+
+- id: component-token-texturing
+  source: 18.1.1@60dff2c9b6d0
+  surface: reference
+  status: verified
+  summary: The component token is Texturing.
+  evidence: ["reference:component:18.1.1:Texturing"]
+
+- id: component-token-interpolation
+  source: 19.1.1@60dff2c9b6d0
+  surface: reference
+  status: verified
+  summary: The component token is Interpolation.
+  evidence: ["reference:component:19.1.1:Interpolation"]
+
+- id: component-token-pointingdevicesensor
+  source: 20.1.1@60dff2c9b6d0
+  surface: reference
+  status: verified
+  summary: The component token is PointingDeviceSensor.
+  evidence: ["reference:component:20.1.1:PointingDeviceSensor"]
+
+- id: component-token-keydevicesensor
+  source: 21.1.1@4de37b9c0506
+  surface: reference
+  status: verified
+  summary: The component token is KeyDeviceSensor.
+  evidence: ["reference:component:21.1.1:KeyDeviceSensor"]
+
+- id: component-token-environmentalsensor
+  source: 22.1.1@60dff2c9b6d0
+  surface: reference
+  status: verified
+  summary: The component token is EnvironmentalSensor.
+  evidence: ["reference:component:22.1.1:EnvironmentalSensor"]
+
+- id: component-token-navigation
+  source: 23.1.1@60dff2c9b6d0
+  surface: reference
+  status: verified
+  summary: The component token is Navigation.
+  evidence: ["reference:component:23.1.1:Navigation"]
+
+- id: component-token-environmentaleffects
+  source: 24.1.1@60dff2c9b6d0
+  surface: reference
+  status: verified
+  summary: The component token is EnvironmentalEffects.
+  evidence: ["reference:component:24.1.1:EnvironmentalEffects"]
+
+- id: component-token-geospatial
+  source: 25.1.1@60dff2c9b6d0
+  surface: reference
+  status: verified
+  summary: The component token is Geospatial.
+  evidence: ["reference:component:25.1.1:Geospatial"]
+
+- id: component-token-hanim
+  source: 26.1.1@60dff2c9b6d0
+  surface: reference
+  status: verified
+  summary: The component token is HAnim.
+  evidence: ["reference:component:26.1.1:HAnim"]
+  note: The printed name has a leading space. The COMPONENT grammar and published Annex F component list use the token HAnim.
+
+- id: component-token-nurbs
+  source: 27.1.1@60dff2c9b6d0
+  surface: reference
+  status: verified
+  summary: The component token is NURBS.
+  evidence: ["reference:component:27.1.1:NURBS"]
+
+- id: component-token-dis
+  source: 28.1.1@60dff2c9b6d0
+  surface: reference
+  status: verified
+  summary: The component token is DIS.
+  evidence: ["reference:component:28.1.1:DIS"]
+
+- id: component-token-scripting
+  source: 29.1.1@60dff2c9b6d0
+  surface: reference
+  status: verified
+  summary: The component token is Scripting.
+  evidence: ["reference:component:29.1.1:Scripting"]
+
+- id: component-token-eventutilities
+  source: 30.1.1@60dff2c9b6d0
+  surface: reference
+  status: verified
+  summary: The component token is EventUtilities.
+  evidence: ["reference:component:30.1.1:EventUtilities"]
+
+- id: component-token-shaders
+  source: 31.1.1@60dff2c9b6d0
+  surface: reference
+  status: verified
+  summary: The component token is Shaders.
+  evidence: ["reference:component:31.1.1:Shaders"]
+
+- id: component-token-cadgeometry
+  source: 32.1.1@60dff2c9b6d0
+  surface: reference
+  status: verified
+  summary: The component token is CADGeometry.
+  evidence: ["reference:component:32.1.1:CADGeometry"]
+
+- id: component-token-texturing3d
+  source: 33.1.1@60dff2c9b6d0
+  surface: reference
+  status: verified
+  summary: The component token is Texturing3D.
+  evidence: ["reference:component:33.1.1:Texturing3D"]
+
+- id: component-token-cubemaptexturing
+  source: 34.1.1@bf9ca6218194
+  surface: reference
+  status: verified
+  summary: The component token is CubeMapTexturing.
+  evidence: ["reference:component:34.1.1:CubeMapTexturing"]
+
+- id: component-token-layering
+  source: 35.1.1@60dff2c9b6d0
+  surface: reference
+  status: verified
+  summary: The component token is Layering.
+  evidence: ["reference:component:35.1.1:Layering"]
+
+- id: component-token-layout
+  source: 36.1.1@60dff2c9b6d0
+  surface: reference
+  status: verified
+  summary: The component token is Layout.
+  evidence: ["reference:component:36.1.1:Layout"]
+
+- id: component-token-rigidbodyphysics
+  source: 37.1.1@60dff2c9b6d0
+  surface: reference
+  status: verified
+  summary: The component token is RigidBodyPhysics.
+  evidence: ["reference:component:37.1.1:RigidBodyPhysics"]
+
+- id: component-token-picking
+  source: 38.1.1@60dff2c9b6d0
+  surface: reference
+  status: verified
+  summary: The component token is Picking.
+  evidence: ["reference:component:38.1.1:Picking"]
+
+- id: component-token-followers
+  source: 39.1.1@60dff2c9b6d0
+  surface: reference
+  status: verified
+  summary: The component token is Followers.
+  evidence: ["reference:component:39.1.1:Followers"]
+
+- id: component-token-particlesystems
+  source: 40.1.1@60dff2c9b6d0
+  surface: reference
+  status: verified
+  summary: The component token is ParticleSystems.
+  evidence: ["reference:component:40.1.1:ParticleSystems"]
+
+- id: component-token-volumerendering
+  source: 41.1.1@60dff2c9b6d0
+  surface: reference
+  status: verified
+  summary: The component token is VolumeRendering.
+  evidence: ["reference:component:41.1.1:VolumeRendering"]
+
+- id: component-token-textureprojection
+  source: 42.1.1@60dff2c9b6d0
+  surface: reference
+  status: verified
+  summary: The component token is TextureProjection.
+  evidence: ["reference:component:42.1.1:TextureProjection"]

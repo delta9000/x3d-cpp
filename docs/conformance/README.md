@@ -7,6 +7,7 @@ conformance and obligation checks with `mise run conformance-gate`.
 | File | Role |
 |---|---|
 | [findings.yaml](findings.yaml) | Behavioral findings, status, clauses and evidence (edit) |
+| [requirements-sources.json](requirements-sources.json) | Official Part 1 source hashes and review-unit counts |
 | [requirements.json](requirements.json) | Historical sentence hashes for the clause citation report |
 | [obligations.yaml](obligations.yaml) | Reviewed individual requirements, dispositions and exact evidence references (edit) |
 | [profiles.yaml](profiles.yaml) | Profile-to-component requirements (edit) |

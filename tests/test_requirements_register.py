@@ -85,3 +85,35 @@ def test_obligation_audit_does_not_treat_a_finding_as_verification() -> None:
     assert errors == ["ordinal: verified obligation needs test evidence"]
     deviation = dict(row, status="deviation", remaining="Retain compatibility.")
     assert reg.audit_errors([deviation], set(), {"35.4.2"}, findings, set()) == []
+
+
+def test_official_inventory_covers_every_part_one_chapter_and_annex() -> None:
+    from scripts import requirements_inventory as inventory
+
+    data = json.loads(inventory.MANIFEST.read_text())
+    assert data["standard"] == reg.STANDARD
+    assert {entry["scope"] for entry in data["sources"] if entry["scope"]} == inventory.EXPECTED
+    assert set(data["component_names"]) == {f"{i}.1.1" for i in range(7, 43)}
+    assert data["component_names"]["26.1.1"] == "HAnim"
+
+
+def test_html_review_indexes_nested_prose_tables_and_grammar() -> None:
+    from lxml import html
+    from scripts import requirements_inventory as inventory
+
+    doc = html.fromstring("""
+        <html><body><h2>6.2.1 File</h2><p>Plain prose <em>with emphasis</em>.</p>
+        <ul><li>Outer rule<ol><li>Nested rule</li></ol></li></ul>
+        <pre>node foo 0</pre>
+        <p>Table 6.8 — Test data</p>
+        <table><tr><td>Foo <ol><li>Inside table</li></ol></td><td>Bar</td></tr></table>
+        </body></html>""")
+    units = list(inventory.review_units(doc, "6"))
+    assert units == [
+        ("6.2.1/prose/1", "prose", "Plain prose with emphasis."),
+        ("6.2.1/prose/2", "prose", "Outer rule"),
+        ("6.2.1/prose/3", "prose", "Nested rule"),
+        ("6.2.1/grammar/1", "grammar", "node foo 0"),
+        ("6.2.1/prose/4", "prose", "Table 6.8 — Test data"),
+        ("6.2.1/table-6.8/1", "table", "Foo Inside table | Bar"),
+    ]

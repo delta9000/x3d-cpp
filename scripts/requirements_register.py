@@ -30,6 +30,7 @@ import yaml
 REPO = Path(__file__).resolve().parent.parent
 REGISTER = REPO / "docs" / "conformance" / "requirements.json"
 OBLIGATIONS = REGISTER.with_name("obligations.yaml")
+SOURCE_INVENTORY = REGISTER.with_name("requirements-sources.json")
 CLAUSES = REPO / "tests" / "scenes" / "spec-clauses.json"
 SCENES = REPO / "tests" / "scenes"
 FINDINGS = REPO / "docs" / "conformance" / "findings.yaml"
@@ -227,7 +228,17 @@ def audit_evidence() -> set[str]:
                     target = assertion[kind]
                     if isinstance(target, str):
                         scenes.add(f"scene:{name}:{target}")
-    return rules | native | scenes
+    # Component spelling is a reference-data check against the official name
+    # clauses, the profile declarations, and generated runtime component names.
+    component_names = json.loads(SOURCE_INVENTORY.read_text())["component_names"]
+    full_profile = yaml.safe_load(REGISTER.with_name("profiles.yaml").read_text())["profiles"]["Full"]
+    node_components = set(re.findall(
+        r'\{"[^"]+", \{"([^"]+)",',
+        (REPO / "runtime/validate/node_component_table.gen.inc").read_text(),
+    ))
+    components = {f"reference:component:{clause}:{name}" for clause, name in component_names.items()
+                  if name in full_profile and name in node_components}
+    return rules | native | scenes | components
 
 
 def audit_errors(rows: list[dict], candidates: set[str], references: set[str],

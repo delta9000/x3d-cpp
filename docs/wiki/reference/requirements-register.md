@@ -145,21 +145,30 @@ where appropriate. Use a short paraphrase and record the evidence scope.
 | `deviation` | A finding records the behavior that differs from the standard. |
 | `informative` | The source was reviewed. It supplies context or an example of another obligation. |
 
-Evidence uses `model:Name.rule`, `native:Test name` or
-`scene:Component/scene:observed-target`. `audit` checks that the references
+Evidence uses `model:Name.rule`, `native:Test name`,
+`scene:Component/scene:observed-target` or `reference:component:clause:name`.
+Component evidence checks the published name against the Full profile table
+and the generated runtime node-component table. `audit` checks that the references
 exist. Record a verified disposition after reviewing and running its evidence
 in the stated configuration. The gate checks references during incremental
 work. The eventual completion gate also needs a complete obligation inventory.
 
 The [published Part 1 contents](https://www.web3d.org/specifications/X3Dv4/ISO-IEC19775-1v4-IS/Part01/Architecture.html)
-defines the review queue.
+defines the review queue. The official HTML inventory covers all 42 chapters and
+14 annexes. Its manifest, `docs/conformance/requirements-sources.json`, pins the
+source hashes and lists the counts of review units for each page. The HTML stays
+outside the repository. Use `scripts/requirements_inventory.py DIR --check`
+to check a local copy or `--show 31` to print the review queue for one chapter.
+Paragraphs and lists, grammar blocks, and table rows are review units. A unit
+can be informative or contain several obligations. The source manifest retains
+Annex M under its announced letter even where its headings print L.
 
 | Source | Review scope |
 |---|---|
 | Clauses 1–3 | Record the claim boundary, applicable references and definitions that constrain observable semantics. |
 | Clauses 4–6 | Review the entire text, including prose without “shall”, field types, and file, generator and browser requirements. |
 | Clauses 7–42 | Review behavior, grammars, defaults, support levels and prerequisites. Also read each normative table and the conditions attached to it. |
-| Annexes A–F, H and M | Review profile requirements, tables and limits. Resolve the published MPEG-4 profile link for Annex D before dispositioning it. |
+| Annexes A–F, H and M | Review profile requirements, tables and limits, including the published MPEG-4 interactive profile in Annex D. |
 | Annexes I–K | Review the language-specific shader contracts and apply them to configurations with the relevant language support. |
 | Annexes G, L and Z | Review for applicability. G and L are informative, and the edition content in Z informs the scope. |
 
