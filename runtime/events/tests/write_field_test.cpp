@@ -551,6 +551,42 @@ TEST_CASE("Text accepts concrete font styles and NULL at the live binding") {
   CHECK_FALSE(getField<SFNode>(*text, "fontStyle"));
 }
 
+TEST_CASE("Appearance rejects incompatible node children on live field inputs") {
+  const auto appearance = createX3DNode("Appearance");
+  const auto material = createX3DNode("Material");
+  const auto deprecated = createX3DNode("TwoSidedMaterial");
+  const auto shader = createX3DNode("ComposedShader");
+  const auto invalid = createX3DNode("Box");
+  const auto texture = createX3DNode("PixelTexture3D");
+  X3DExecutionContext ctx;
+  REQUIRE(ctx.writeField(appearance.get(), "material", deprecated) == FieldWriteResult::Ok);
+  CHECK(ctx.writeField(appearance.get(), "backMaterial", deprecated) == FieldWriteResult::Filtered);
+  CHECK(ctx.writeField(appearance.get(), "set_texture", invalid) == FieldWriteResult::Filtered);
+  CHECK(ctx.postEvent(appearance.get(), "set_shaders", MFNode{shader, invalid}) ==
+        FieldWriteResult::Filtered);
+  REQUIRE(ctx.postEvent(appearance.get(), "set_texture", texture) == FieldWriteResult::Ok);
+
+  Script script;
+  ctx.authorFields().addAuthorField(script, {"stage", X3DFieldType::MFNode,
+                                             AccessType::InputOutput, MFNode{}});
+  ctx.addRoute({&script, "stage"}, {appearance.get(), "set_shaders"});
+  REQUIRE(ctx.postEvent(&script, "stage", MFNode{invalid}) == FieldWriteResult::Ok);
+  std::vector<X3DExecutionContext::IngressOutcome> outcomes;
+  ctx.tick(1, nullptr, {{{appearance.get(), "material"}, SFNode{invalid}},
+                        {{appearance.get(), "material"}, SFNode{material}}}, &outcomes);
+  using Outcome = X3DExecutionContext::IngressOutcome;
+  CHECK(outcomes == std::vector{Outcome::Filtered, Outcome::Applied});
+  CHECK(getField<SFNode>(*appearance, "material") == material);
+  CHECK(getField<SFNode>(*appearance, "texture") == texture);
+  CHECK(getField<MFNode>(*appearance, "shaders").empty());
+
+  REQUIRE(ctx.postEvent(&script, "stage", MFNode{shader}) == FieldWriteResult::Ok);
+  ctx.tick(2);
+  CHECK(getField<MFNode>(*appearance, "shaders") == MFNode{shader});
+  CHECK(ctx.writeField(appearance.get(), "texture", SFNode{}) == FieldWriteResult::Ok);
+  CHECK_FALSE(getField<SFNode>(*appearance, "texture"));
+}
+
 TEST_CASE("writeField: fieldWriteResultName round-trips every result for diagnostics") {
   CHECK(std::string(fieldWriteResultName(FieldWriteResult::Ok)) == "Ok");
   CHECK(std::string(fieldWriteResultName(FieldWriteResult::NullNode)) == "NullNode");

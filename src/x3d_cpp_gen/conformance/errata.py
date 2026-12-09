@@ -23,6 +23,25 @@ from typing import Any, Dict, List
 # Each record: which version's manifest, which (node, field, attr) to correct, the
 # guarded `from`→`to` change, an optional `type` guard, and full provenance.
 ERRATA: List[Dict[str, Any]] = [
+    *(
+        {
+            "version": version,
+            "nodes": ["Appearance"],
+            "field": "backMaterial",
+            "attr": "acceptableNodeTypes",
+            "from": ["X3DMaterialNode"],
+            "to": ["X3DOneSidedMaterialNode"],
+            "type": "SFNode",
+            "reason": "Only one-sided material nodes are permitted on the back face.",
+            "corrected_in": "unresolved (vendored UOM)",
+            "evidence": (
+                f"ISO/IEC 19775-1 X3D {version} §12.4.2 Appearance declares "
+                "backMaterial as X3DOneSidedMaterialNode, while the vendored "
+                "UOM lists X3DMaterialNode."
+            ),
+        }
+        for version in ("4.0", "4.1")
+    ),
     {
         "version": "3.0",
         "nodes": ["Viewpoint", "GeoViewpoint"],  # both flatten X3DViewpointNode.orientation
@@ -725,15 +744,22 @@ def apply_field_additions_model(version: str, nodes: Dict[str, Any]) -> List[Dic
 
 
 def apply_errata_model(version: str, nodes: Dict[str, Any]) -> List[Dict[str, Any]]:
-    """Apply this version's `type` / `accessType` / `default` errata to the
-    generator's parsed model (name -> X3DNode) IN PLACE, with the same guards as
+    """Apply this version's field errata to the generator's parsed model
+    (name -> X3DNode) IN PLACE, with the same guards as
     apply_errata.
 
     The bindings then carry the corrected field while the vendored XML stays
     byte-faithful. Returns the corrections applied."""
     applied: List[Dict[str, Any]] = []
+    model_attrs = {
+        "type": "type",
+        "accessType": "accessType",
+        "default": "default",
+        "acceptableNodeTypes": "acceptable_node_types",
+    }
     for e in errata_for(version):
-        if e["attr"] not in ("type", "accessType", "default"):
+        attr = model_attrs.get(e["attr"])
+        if attr is None:
             continue
         for node_name in e["nodes"]:
             node = nodes.get(node_name)
@@ -744,9 +770,9 @@ def apply_errata_model(version: str, nodes: Dict[str, Any]) -> List[Dict[str, An
                     continue
                 if "type" in e and e["attr"] != "type" and f.type != e["type"]:
                     continue
-                if getattr(f, e["attr"]) != e["from"]:
+                if getattr(f, attr) != e["from"]:
                     continue  # guard miss: self-disabling no-op
-                setattr(f, e["attr"], e["to"])
+                setattr(f, attr, e["to"])
                 applied.append({**e, "node": node_name})
     return applied
 

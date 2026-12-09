@@ -146,10 +146,10 @@ public:
   const SFNode &getBackMaterial() const { return _backMaterial; }
 
   /**
-   * @details Permitted X3D node types: X3DMaterialNode
+   * @details Permitted X3D node types: X3DOneSidedMaterialNode
    */
   static const std::vector<std::string> &acceptableBackMaterialNodeTypes() {
-    static const std::vector<std::string> types = {"X3DMaterialNode"};
+    static const std::vector<std::string> types = {"X3DOneSidedMaterialNode"};
     return types;
   }
 

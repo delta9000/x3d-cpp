@@ -2,6 +2,8 @@
 // Route graph, event cascade, active-node registry and clock.
 
 #include "X3DExecutionContext.hpp"
+#include "AppearanceFieldTypes.hpp"
+#include "x3d/nodes/Appearance.hpp"
 #include "X3DScene.hpp"
 
 #include "FieldRead.hpp"
@@ -302,6 +304,17 @@ bool valueFitsField(const X3DNode &node, const FieldInfo &info, const std::any &
   return info.get && info.get(node).type() == value.type();
 }
 
+bool acceptsAppearanceInput(const X3DNode &node, std::string_view field, const std::any &value) {
+  if ((value.type() != typeid(SFNode) && value.type() != typeid(MFNode)) ||
+      !dynamic_cast<const nodes::Appearance *>(&node))
+    return true;
+  const auto accepts = [&](const SFNode &child) {
+    return !child || incompatibleAppearanceChild(field, *child).empty();
+  };
+  if (const auto *child = std::any_cast<SFNode>(&value)) return accepts(*child);
+  return std::ranges::all_of(std::any_cast<const MFNode &>(value), accepts);
+}
+
 // §15.4.1, §15.4.2 and §36.4.4. Reader reflection may retain invalid
 // authored values for diagnostics. Live inputs must stay within these ranges.
 bool acceptsTextInput(const X3DNode &node, std::string_view field, const std::any &value) {
@@ -433,7 +446,9 @@ FieldWriteResult X3DExecutionContext::postEvent(X3DNode *node, const std::string
     return result;
   }
   if (!valueFitsField(*node, *info, value)) return FieldWriteResult::TypeMismatch;
-  if (!acceptsTextInput(*node, canonical, value)) return FieldWriteResult::Filtered;
+  if (!acceptsTextInput(*node, canonical, value) ||
+      !acceptsAppearanceInput(*node, canonical, value))
+    return FieldWriteResult::Filtered;
   return cascade_.postEvent(node, field, std::move(value))
       ? FieldWriteResult::Ok : FieldWriteResult::TypeMismatch;
 }
@@ -834,7 +849,8 @@ void X3DExecutionContext::installFieldWriteObserver() {
   cascade_.addInputFilter([this](const FieldAddress &a, const std::any &value) {
     if (!a.node) return true;
     if (isStaticGroupField(a.node, a.field)) return false;
-    if (!acceptsTextInput(*a.node, a.field, value)) return false;
+    if (!acceptsTextInput(*a.node, a.field, value) ||
+        !acceptsAppearanceInput(*a.node, a.field, value)) return false;
     if (value.type() != typeid(SFNode) && value.type() != typeid(MFNode)) return true;
     if (a.field != "removeChildren" && wouldCrossStaticGroup(value)) return false;
     // The field must be a containment field of the node itself.
