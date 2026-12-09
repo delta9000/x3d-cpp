@@ -14150,12 +14150,14 @@
 - id: full-prose-nurbs-capacities
   source: F.5/table-F.3/44
   surface: host
-  status: partial
-  summary: "ContourPolyline2D, NurbsCurve, NurbsCurve2D, NurbsPatchSurface, NurbsSweptSurface, NurbsSwungSurface, NurbsTextureCoordinate, NurbsTrimmedSurface list a 1,500-control-point file limit and order 30 browser support. The trimmed surface row also calls for ten contours."
+  status: verified
+  summary: Full-profile validation checks 1,500-point control lists and nets and ten trim contours. The SDK extracts geometry and texture coordinates at order 30 and handles a 1,500-point polyline contour.
   evidence:
     - "native:Full profile validates background colors and node-specific NURBS capacities"
     - "native:Full profile validates node lists including USE and prototype initialization"
-  remaining: Complete the remaining control-point file limits and verify order 30 for the applicable NURBS nodes. Resolve how order 30 applies to a contour polyline.
+    - "native:Full profile validates NURBS control nets and their dependent arrays"
+    - "native:Full profile extracts NURBS geometry and texture coordinates at order 30"
+  finding: PROFILE-FULL-NURBS-CAPACITIES
   sdk:
     disposition: sdk
 
@@ -14963,14 +14965,15 @@
 - id: full-prose-mfdouble
   source: F.6/table-F.4/35
   surface: host
-  status: partial
+  status: verified
   summary: "MFDouble has the same file limit and browser capacity: 1000 values."
   evidence:
     - "native:x3d_cpuraster_interchange_test"
     - "native:Full profile validates numeric array file limits and height overrides"
     - "native:Full profile extracts the last of 16000 authored grid heights"
-  finding: PROFILE-FULL-NUMERIC-NODE-FILE-LIMITS
-  remaining: Verify NURBS knot and weight capacities against the node-specific control-point and order requirements.
+    - "native:Full profile validates NURBS control nets and their dependent arrays"
+    - "native:Full profile extracts NURBS geometry and texture coordinates at order 30"
+  finding: PROFILE-FULL-NURBS-CAPACITIES
   sdk:
     disposition: sdk
 
