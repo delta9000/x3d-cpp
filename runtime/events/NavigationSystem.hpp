@@ -9,7 +9,8 @@
 // for its group's children), with isActive/collideTime fired on the enclosing
 // Collision nodes. `WALK` adds gravity and terrain following at avatarSize[1]
 // above the ground, stepping onto obstacles up to avatarSize[2] high. `EXAMINE`
-// and `LOOKAT` transitions are not collision-checked.
+// and `LOOKAT` transitions are not collision-checked. `NONE` and idle
+// pivot-based navigation still detect contact with geometry.
 // Spec grounding (ISO/IEC 19775-1:2023):
 //   §23.2.3  Navigation is performed relative to the viewpoint's location.
 //   §23.3.1  centerOfRotation in the same local frame as position/orientation;
@@ -174,6 +175,7 @@ public:
     // re-decomposing the current orientation into yaw/pitch scalars so `FLY` drag
     // continues from the effective pose without carrying stale state.
     if (mode != lastMode_ || vp != lastFlyVp_) flyOrientValid_ = false;
+    if (mode != lastMode_) havePlaceRevision_ = false;
     lastMode_ = mode;
     lastFlyVp_ = vp;
 
@@ -202,12 +204,12 @@ public:
 
     switch (mode) {
     case Mode::None:
-      finishContacts(now, ctx);
+      updateRestingContacts(now, ctx, vp, nav, false);
       buttonWasDown_ = ps.buttonDown;
-      return; // §23.4.4: `NONE` produces no output.
+      return; // §23.4.4: NONE disables browser navigation controls.
     case Mode::Examine:
     case Mode::Explore: {
-      finishContacts(now, ctx);
+      const auto before = ctx.viewpointOffset(vp).local.m;
       // EXPLORE (§23.4.4): Shift-click sets the point of rotation and zooms
       // about twenty percent toward it.
       if (mode == Mode::Explore && (ps.modifiers & kModifierShift) && ps.present &&
@@ -222,6 +224,14 @@ public:
         else examineOrbit(ctx, vp, dx, dy);
       }
       examineGestures(ctx, vp, zoomIn, panXIn, panYIn, dt);
+      // §23.2.4 permits suspension during navigation gestures. Refresh
+      // the stationary contact as soon as the camera stops moving.
+      if (before == ctx.viewpointOffset(vp).local.m) {
+        updateRestingContacts(now, ctx, vp, nav, false);
+      } else {
+        havePlaceRevision_ = false;
+        finishContacts(now, ctx);
+      }
       return;
     }
     case Mode::Fly:
@@ -232,9 +242,7 @@ public:
       const float right = -panXIn * kPanTravel;
       const float up = walk ? 0.0f : -panYIn * kPanTravel;
       flyUpdate(ctx, vp, nav, dx, dy, dragging, dt, walk, SFVec3f{right, up, fwd});
-      keepContact(ctx, vp, nav);
-      probeContact(ctx, vp, nav, walk);
-      finishContacts(now, ctx);
+      updateRestingContacts(now, ctx, vp, nav, walk);
       buttonWasDown_ = ps.buttonDown;
       return;
     }
@@ -762,6 +770,13 @@ private:
     std::vector<X3DNode *> groups;
     PickResult h = ctx.collide(Ray{eye, blockedDir_}, a.radius * 1.01f + 1e-4f, &groups);
     if (h.hit) touch(groups);
+  }
+
+  void updateRestingContacts(double now, X3DExecutionContext &ctx, X3DNode *vp,
+                             NavigationInfo *nav, bool walk) {
+    keepContact(ctx, vp, nav);
+    probeContact(ctx, vp, nav, walk);
+    finishContacts(now, ctx);
   }
 
   // §23.4.2: a collideTime is due when the avatar already collides as a

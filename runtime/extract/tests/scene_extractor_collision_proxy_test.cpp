@@ -33,8 +33,9 @@ static std::shared_ptr<X3DNode> makeTriShape() {
 TEST_CASE("scene extractor collision proxy: a Collision proxy is not rendered") {
   // Collision with one rendered child Shape + a proxy Shape (collision-only).
   auto collision = createX3DNode("Collision");
+  auto child = makeTriShape();
   setF(collision, "children",
-       std::any(std::vector<std::shared_ptr<X3DNode>>{makeTriShape()}));
+       std::any(std::vector<std::shared_ptr<X3DNode>>{child}));
   setF(collision, "proxy", std::any(std::shared_ptr<X3DNode>(makeTriShape())));
 
   Scene scene;
@@ -45,5 +46,12 @@ TEST_CASE("scene extractor collision proxy: a Collision proxy is not rendered") 
   auto snap = ex.fullSnapshot();
 
   // Only the child renders; the proxy is excluded (§23.4.2).
-  CHECK((snap.added.size() == 1));
+  REQUIRE(snap.added.size() == 1);
+  CHECK(ex.item(snap.added.front()).path.back() == child.get());
+
+  ctx.postEvent(collision.get(), "enabled", SFBool{false});
+  ctx.tick(1.0);
+  snap = ex.fullSnapshot();
+  REQUIRE(snap.added.size() == 1);
+  CHECK(ex.item(snap.added.front()).path.back() == child.get());
 }

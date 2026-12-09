@@ -140,6 +140,11 @@ TEST_CASE("collision: proxy semantics") {
   CHECK_MESSAGE((feq(cam(w->ctx).z, 1.25f)), ("proxy: an invisible proxy blocks the avatar"));
   CHECK_MESSAGE((activeOf(wall)), ("proxy: collision with the proxy fires isActive"));
 
+  w->ctx.postEvent(wall.get(), "enabled", SFBool{false});
+  run(w->ctx, 1.05, 2.0);
+  CHECK(cam(w->ctx).z < -4.0f);
+  CHECK_FALSE(activeOf(wall));
+
   auto group = createX3DNode("Collision"); // visible children, proxy far away
   addChild(group, boxAt({2, 2, 2}, {0, 0, 0}));
   auto farShape = createX3DNode("Shape");
@@ -153,6 +158,34 @@ TEST_CASE("collision: proxy semantics") {
   w2->ctx.setKey(NavigationSystem::kKeyForward, true);
   run(w2->ctx, 0.0, 1.0);
   CHECK_MESSAGE((cam(w2->ctx).z < -4.0f), ("proxy: the proxy replaces the children for collision"));
+
+  auto platform = createX3DNode("Collision");
+  setF(platform, "proxy", boxAt({8, 1, 8}, {0, -0.5f, 0}));
+  auto floor = boxAt({8, 1, 8}, {0, -4.5f, 0});
+  auto walk = makeWorld("WALK", {0, 3, 0}, {platform, floor});
+  run(walk->ctx, 0.0, 1.0);
+  CHECK(feq(cam(walk->ctx).y, 1.6f));
+  walk->ctx.postEvent(platform.get(), "enabled", SFBool{false});
+  run(walk->ctx, 1.05, 3.0);
+  CHECK(feq(cam(walk->ctx).y, -2.4f));
+}
+
+TEST_CASE("collision: closest child and enclosing parent report the same contact time") {
+  auto parent = createX3DNode("Collision");
+  auto farther = createX3DNode("Collision");
+  auto nearer = createX3DNode("Collision");
+  addChild(farther, boxAt({2, 2, 2}, {0, 0, -3}));
+  addChild(nearer, boxAt({2, 2, 2}, {0, 0, 0}));
+  addChild(parent, farther);
+  addChild(parent, nearer);
+  auto w = makeWorld("FLY", {0, 0, 5}, {parent});
+  w->ctx.setKey(NavigationSystem::kKeyForward, true);
+  run(w->ctx, 0.0, 1.0);
+  CHECK(activeOf(parent));
+  CHECK(activeOf(nearer));
+  CHECK_FALSE(activeOf(farther));
+  CHECK(collideTimeOf(parent) > 0.0);
+  CHECK(collideTimeOf(parent) == collideTimeOf(nearer));
 }
 
 TEST_CASE("collision: WALK gravity, terrain following and step height") {
@@ -212,4 +245,45 @@ TEST_CASE("collision: an avatar colliding at load, and geometry moved into a sti
   v->ctx.tick(0.3);
   CHECK_MESSAGE((activeOf(moved)), ("moved: geometry arriving within avatarSize[0] collides"));
   CHECK_MESSAGE((collideTimeOf(moved) == 0.3), ("moved: collideTime is the tick that samples it"));
+
+  auto container = createX3DNode("Group");
+  auto inserted = createX3DNode("Collision");
+  addChild(inserted, boxAt({2, 2, 2}, {0, 0, 0}));
+  auto u = makeWorld("FLY", {0, 0, 1.125f}, {container});
+  u->ctx.tick(0.0);
+  CHECK_FALSE(activeOf(inserted));
+  u->ctx.postEvent(container.get(), "addChildren", MFNode{inserted});
+  u->ctx.tick(0.25);
+  u->ctx.tick(0.5);
+  CHECK(activeOf(inserted));
+  CHECK(collideTimeOf(inserted) > 0.0);
+  CHECK(collideTimeOf(inserted) <= 0.5);
+}
+
+TEST_CASE("collision: NONE, ANY and EXAMINE detect contact during scene execution") {
+  for (const std::string type : {"NONE", "ANY", "EXAMINE"}) {
+    CAPTURE(type);
+    auto group = createX3DNode("Collision");
+    auto wall = boxAt({2, 2, 2}, {0, 0, -10});
+    addChild(group, wall);
+    auto w = makeWorld(type, {0, 0, 1.125f}, {group});
+    auto &ctx = w->ctx;
+    ctx.tick(0.0);
+    CHECK_FALSE(activeOf(group));
+
+    ctx.postEvent(wall.get(), "translation", SFVec3f{0, 0, 0});
+    ctx.tick(0.25);
+    ctx.tick(0.5);
+    CHECK(activeOf(group));
+    CHECK(collideTimeOf(group) == 0.5);
+    CHECK(feq(cam(ctx).z, 1.125f));
+
+    ctx.tick(0.75);
+    CHECK(activeOf(group));
+    CHECK(collideTimeOf(group) == 0.5);
+    ctx.postEvent(wall.get(), "translation", SFVec3f{0, 0, -10});
+    ctx.tick(1.0);
+    ctx.tick(1.25);
+    CHECK_FALSE(activeOf(group));
+  }
 }

@@ -71,16 +71,19 @@
 - id: none-avatar-collision
   source: 23.2.4@090cb1e62a2b
   surface: runtime
-  status: gap
+  status: verified
   summary: NONE still detects avatar collisions during scene execution.
-  remaining: Move collidable geometry into a stationary avatar while NONE is bound.
+  evidence:
+    - "native:collision: NONE, ANY and EXAMINE detect contact during scene execution"
+    - "native:navigation: NONE is inert"
 
 - id: any-examine-idle-avatar-collision
   source: 23.2.4@8cc3503c7e09
   surface: runtime
-  status: gap
+  status: verified
   summary: ANY and EXAMINE preserve collision detection during ordinary execution.
-  remaining: Verify collision when geometry moves into the avatar outside a navigation gesture in both modes.
+  evidence:
+    - "native:collision: NONE, ANY and EXAMINE detect contact during scene execution"
 
 - id: walk-climbable-step
   source: 23.2.4@e46d0f986421
@@ -5724,12 +5727,12 @@
 - id: grouping-visibility-shared-behavior
   source: 10.3.1/prose/4
   surface: runtime
-  status: partial
+  status: verified
   summary: Visibility affects displayed content while authored behavior and event delivery continue.
   evidence:
     - "scene:Grouping/group:Container.visible"
     - "scene:Layering/layer:Mover.translation"
-  remaining: Exercise hidden collision geometry and nonvisual effects in actual grouping nodes.
+    - "native:RuntimeSession: hidden Group and Inline keep collision, sensing and animation"
 
 - id: grouping-group-identity-transform
   source: 10.4.1/prose/1
@@ -6276,10 +6279,12 @@
 - id: networking-inline-visibility
   source: 9.4.2/prose/6
   surface: runtime
-  status: partial
+  status: verified
   summary: "Inline visibility suppresses rendering while preserving imported event traffic."
-  evidence: ["native:RuntimeSession: Inline visible hides and shows the loaded content", "scene:Networking/hidden-import-event-routing:Echo.translation"]
-  remaining: "Verify hidden Inline collision and spatial sensor behavior."
+  evidence:
+    - "native:RuntimeSession: Inline visible hides and shows the loaded content"
+    - "scene:Networking/hidden-import-event-routing:Echo.translation"
+    - "native:RuntimeSession: hidden Group and Inline keep collision, sensing and animation"
 
 - id: networking-inline-global-lighting
   source: 9.4.2/prose/7
@@ -15986,19 +15991,22 @@
   source: 23.4.2/prose/4
   legacy: ["23.4.2@2c3cf6c7a48c"]
   surface: host
-  status: partial
+  status: verified
   summary: "Disabling Collision suppresses collision and terrain evaluation for descendants while preserving rendering. A proxy replaces descendant collision geometry and remains invisible."
-  evidence: ["native:collision: enabled FALSE turns collision off for the subtree", "native:collision: proxy semantics"]
-  remaining: "Verify nested Collision groups, proxy-only collision and disabled proxies."
+  evidence:
+    - "native:collision: enabled FALSE turns collision off for the subtree"
+    - "native:collision: proxy semantics"
+    - "native:scene extractor collision proxy: a Collision proxy is not rendered"
 
 - id: navigation-prose-collision-events
   source: 23.4.2/prose/6
   legacy: ["23.4.2@b8342ca979a8"]
   surface: host
-  status: partial
+  status: verified
   summary: "The nearest applicable collision produces collideTime and isActive and parents can receive the timestamp as specified. Contact when loaded or inserted also requires collideTime."
-  evidence: ["native:collision: an avatar colliding at load, and geometry moved into a still avatar"]
-  remaining: "Exercise nearest selection, ancestor dispatch, contact time and insertion at rest."
+  evidence:
+    - "native:collision: an avatar colliding at load, and geometry moved into a still avatar"
+    - "native:collision: closest child and enclosing parent report the same contact time"
 
 - id: navigation-prose-lod-ranges
   source: 23.4.3/prose/6
