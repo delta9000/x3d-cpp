@@ -10,7 +10,7 @@
 
 #include "FieldRead.hpp"
 #include "FieldTypeMatch.hpp"
-#include "HAnimJointArrays.hpp"
+#include "HAnimFieldConstraints.hpp"
 #include "HAnimJointPlacement.hpp"
 #include "InlineExpand.hpp"
 #include "NavigationSystem.hpp"
@@ -19,6 +19,7 @@
 #include "TransformSensorTarget.hpp"
 
 #include "x3d/nodes/FontStyle.hpp"
+#include "x3d/nodes/HAnimDisplacer.hpp"
 #include "x3d/nodes/HAnimJoint.hpp"
 #include "x3d/nodes/HAnimSegment.hpp"
 #include "x3d/nodes/LineProperties.hpp"
@@ -529,11 +530,38 @@ bool acceptsHAnimJointArrayInput(const X3DExecutionContext &ctx, const Scene *sc
       !dynamic_cast<const nodes::HAnimJoint *>(&node))
     return true;
   if (const auto *indices = std::any_cast<MFInt32>(&value); indices && field == "skinCoordIndex")
-    return hanim::validJointSkinIndices(*indices) || !hasX3D40Source(ctx, scene, node);
+    return hanim::validCoordinateIndices(*indices) || !hasX3D40Source(ctx, scene, node);
   const auto *values = std::any_cast<MFFloat>(&value);
   const bool valid = !values ||
       ((!hint || hanim::validJointHintLength(*values)) &&
        ((field != "stiffness" && field != "skinCoordWeight") || hanim::validJointUnitValues(*values)));
+  return valid || !hasX3D40Source(ctx, scene, node);
+}
+
+bool acceptsHAnimGeometryInput(const X3DExecutionContext &ctx, const Scene *scene,
+                               const X3DNode &node, std::string_view field, const std::any &value) {
+  const auto nonnegative = [](float number) { return std::isfinite(number) && number >= 0; };
+  const auto finite = [](const SFVec3f &v) {
+    return std::isfinite(v.x) && std::isfinite(v.y) && std::isfinite(v.z);
+  };
+  bool valid = true;
+  if ((field == "mass" || field == "momentsOfInertia" || field == "centerOfMass") &&
+      dynamic_cast<const nodes::HAnimSegment *>(&node)) {
+    if (const auto *mass = std::any_cast<SFFloat>(&value); field == "mass" && mass)
+      valid = nonnegative(*mass);
+    if (const auto *tensor = std::any_cast<MFFloat>(&value); field == "momentsOfInertia" && tensor)
+      valid = hanim::validSegmentInertiaSize(*tensor) && std::ranges::all_of(*tensor, nonnegative);
+    if (const auto *center = std::any_cast<SFVec3f>(&value); field == "centerOfMass" && center)
+      valid = finite(*center);
+  } else if ((field == "coordIndex" || field == "displacements" || field == "weight") &&
+             dynamic_cast<const nodes::HAnimDisplacer *>(&node)) {
+    if (const auto *indices = std::any_cast<MFInt32>(&value); field == "coordIndex" && indices)
+      valid = hanim::validCoordinateIndices(*indices);
+    if (const auto *offsets = std::any_cast<MFVec3f>(&value); field == "displacements" && offsets)
+      valid = std::ranges::all_of(*offsets, finite);
+    if (const auto *weight = std::any_cast<SFFloat>(&value); field == "weight" && weight)
+      valid = std::isfinite(*weight);
+  }
   return valid || !hasX3D40Source(ctx, scene, node);
 }
 
@@ -831,6 +859,7 @@ FieldWriteResult X3DExecutionContext::postPhysicalEvent(
       !acceptsAppearanceInput(*node, canonical, value) ||
       !acceptsTransformSensorInput(*node, canonical, value) ||
       !acceptsHAnimJointArrayInput(*this, scene_, *node, canonical, value) ||
+      !acceptsHAnimGeometryInput(*this, scene_, *node, canonical, value) ||
       (physical && !acceptsHAnimInput(*this, scene_, *node, *physical, value)) ||
       !acceptsAcousticInput(*node, canonical, value) ||
       !acceptsLineInput(*node, canonical, value))
@@ -1294,6 +1323,7 @@ void X3DExecutionContext::installFieldWriteObserver() {
         !acceptsAppearanceInput(*a.node, a.field, value) ||
         !acceptsTransformSensorInput(*a.node, a.field, value) ||
         !acceptsHAnimJointArrayInput(*this, scene_, *a.node, a.field, value) ||
+        !acceptsHAnimGeometryInput(*this, scene_, *a.node, a.field, value) ||
         !acceptsAcousticInput(*a.node, a.field, value) ||
         !acceptsLineInput(*a.node, a.field, value)) return false;
     if (value.type() != typeid(SFNode) && value.type() != typeid(MFNode)) return true;

@@ -5,7 +5,7 @@
 #include "FieldValueIO.hpp"
 #include "GeoMetadataSummary.hpp"
 #include "GeoNodes.hpp"
-#include "HAnimJointArrays.hpp"
+#include "HAnimFieldConstraints.hpp"
 #include "HAnimJointPlacement.hpp"
 #include "HAnimNames.hpp"
 #include "Layering.hpp"
@@ -40,6 +40,7 @@
 #include "x3d/nodes/GeoElevationGrid.hpp"
 #include "x3d/nodes/GeoMetadata.hpp"
 #include "x3d/nodes/GeoPositionInterpolator.hpp"
+#include "x3d/nodes/HAnimDisplacer.hpp"
 #include "x3d/nodes/HAnimHumanoid.hpp"
 #include "x3d/nodes/HAnimJoint.hpp"
 #include "x3d/nodes/HAnimSegment.hpp"
@@ -1347,6 +1348,12 @@ void sceneStructure(const Scene &rootScene, bool checkProfile, Diagnostics &out)
           if (!hanim::validJointUnitValues(joint->getSkinCoordWeight()))
             add(out, Category::Range, Severity::Error, "HAnimJoint.skinCoordWeight requires values in [0, 1]");
         }
+        if (const auto *segment = dynamic_cast<const nodes::HAnimSegment *>(node);
+            segment && !hanim::validSegmentInertiaSize(segment->getMomentsOfInertia()))
+          add(out, Category::Value, Severity::Error, "HAnimSegment.momentsOfInertia requires nine values");
+        if (const auto *displacer = dynamic_cast<const nodes::HAnimDisplacer *>(node);
+            displacer && !hanim::validCoordinateIndices(displacer->getCoordIndex()))
+          add(out, Category::Range, Severity::Error, "HAnimDisplacer.coordIndex requires nonnegative indices");
         if (const auto *background = dynamic_cast<const nodes::X3DBackgroundNode *>(node)) {
           if (background->getSkyColor().size() != background->getSkyAngle().size() + 1)
             add(out, Category::Value, Severity::Error,
