@@ -3,6 +3,7 @@
 
 #include "X3DExecutionContext.hpp"
 #include "AppearanceFieldTypes.hpp"
+#include "x3d/nodes/AcousticProperties.hpp"
 #include "x3d/nodes/Appearance.hpp"
 #include "X3DScene.hpp"
 
@@ -315,6 +316,16 @@ bool acceptsAppearanceInput(const X3DNode &node, std::string_view field, const s
   return std::ranges::all_of(std::any_cast<const MFNode &>(value), accepts);
 }
 
+// §12.4.1: all four acoustic coefficients are finite and lie in [0, 1].
+bool acceptsAcousticInput(const X3DNode &node, std::string_view field, const std::any &value) {
+  const auto *coefficient = std::any_cast<SFFloat>(&value);
+  if (!coefficient || (field != "absorption" && field != "diffuse" &&
+                       field != "refraction" && field != "specular") ||
+      !dynamic_cast<const nodes::AcousticProperties *>(&node))
+    return true;
+  return *coefficient >= 0.0f && *coefficient <= 1.0f;
+}
+
 // §15.4.1, §15.4.2 and §36.4.4. Reader reflection may retain invalid
 // authored values for diagnostics. Live inputs must stay within these ranges.
 bool acceptsTextInput(const X3DNode &node, std::string_view field, const std::any &value) {
@@ -447,7 +458,8 @@ FieldWriteResult X3DExecutionContext::postEvent(X3DNode *node, const std::string
   }
   if (!valueFitsField(*node, *info, value)) return FieldWriteResult::TypeMismatch;
   if (!acceptsTextInput(*node, canonical, value) ||
-      !acceptsAppearanceInput(*node, canonical, value))
+      !acceptsAppearanceInput(*node, canonical, value) ||
+      !acceptsAcousticInput(*node, canonical, value))
     return FieldWriteResult::Filtered;
   return cascade_.postEvent(node, field, std::move(value))
       ? FieldWriteResult::Ok : FieldWriteResult::TypeMismatch;
@@ -850,7 +862,8 @@ void X3DExecutionContext::installFieldWriteObserver() {
     if (!a.node) return true;
     if (isStaticGroupField(a.node, a.field)) return false;
     if (!acceptsTextInput(*a.node, a.field, value) ||
-        !acceptsAppearanceInput(*a.node, a.field, value)) return false;
+        !acceptsAppearanceInput(*a.node, a.field, value) ||
+        !acceptsAcousticInput(*a.node, a.field, value)) return false;
     if (value.type() != typeid(SFNode) && value.type() != typeid(MFNode)) return true;
     if (a.field != "removeChildren" && wouldCrossStaticGroup(value)) return false;
     // The field must be a containment field of the node itself.

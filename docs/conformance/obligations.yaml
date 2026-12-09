@@ -15796,26 +15796,47 @@
   source: 12.4.1/prose/1
   surface: host
   status: partial
-  summary: "AcousticProperties supplies enabled, absorption, diffuse and specular reflectance and refraction for the geometry, with optional author description display."
+  summary: "AcousticProperties controls geometry-dependent sound propagation when enabled."
   evidence: ["native:AcousticProperties reach the render material and follow field edits"]
-  remaining: "Verify the actual sound propagation for each coefficient and enabled state."
+  remaining: "Consume the SDK surface coefficients in a geometry-aware audio engine and verify the audible changes. The built-in panner does not model surface acoustics."
+  sdk:
+    disposition: host
+    owner: Spatial audio host integrating the SDK render feed
+    configuration: Audio host with a surface propagation model and one source, surface and listener
+    acceptance: "Measure direct and reflected output for changes in absorption, diffuse reflection, refraction and specular reflection, and verify that enabled FALSE bypasses the surface effect."
+
+- id: shape-prose-acoustics-sdk
+  source: 12.4.1/prose/1
+  split_from: shape-prose-acoustics
+  surface: runtime
+  status: verified
+  summary: "The SDK validates authored coefficients, rejects live coefficient changes outside the closed unit interval, and publishes all coefficients, the enabled state and the optional description through the C and C++ feeds."
+  evidence:
+    - "native:validate diagnoses out-of-range acoustic coefficients"
+    - "native:AcousticProperties coefficients reject out-of-range live inputs"
+    - "native:AcousticProperties reach the render material and follow field edits"
+    - "native:C feed: AcousticProperties on the material"
 
 - id: shape-prose-fill-and-hatch-gating
   source: 12.4.3/prose/1
   legacy: ["12.4.3@b729a20a0e0a", "12.4.3@418a48012dcc"]
   surface: host
-  status: partial
-  summary: "Filled and hatched independently enable base fill and overlay hatch marks, with hatching applied after filling."
-  evidence: ["native:FillProperties field edits and replacement update render material"]
-  remaining: "Render each state combination with transparent and opaque fill."
+  status: verified
+  summary: "The SDK publishes filled and hatched independently. The CPU reference rasterizer draws the hatch overlay over fill or by itself and preserves material opacity."
+  evidence:
+    - "native:FillProperties field edits and replacement update render material"
+    - "native:x3d_cpuraster_rasterizer_test"
+    - "native:x3d_cpuraster_render_smoke_test"
 
 - id: shape-prose-hatch-patterns
   source: 12.4.3/table-12.2/1
   legacy: ["12.4.3@467794ac0d0c", "12.4.3@26218e07be91"]
   surface: host
-  status: gap
-  summary: "Hatch patterns 1 through 6 are mandatory, covering parallel horizontal, vertical and both slopes, and two crosshatches. The other listed patterns are optional; unsupported requests select horizontal hatch 1."
-  remaining: "Exercise pixels for all six patterns and request each unsupported style."
+  status: verified
+  summary: "The SDK supplies the requested hatchStyle. The CPU reference rasterizer draws all six required styles and falls back to the horizontal pattern for unsupported styles."
+  evidence:
+    - "native:FillProperties descriptor defaults, authored fields, and copies"
+    - "native:x3d_cpuraster_rasterizer_test"
 
 - id: shape-prose-line-state
   source: 12.4.4/prose/1

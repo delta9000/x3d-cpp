@@ -172,16 +172,31 @@ TEST_CASE("AcousticProperties reach the render material and follow field edits")
   CHECK(ex.item(again).material.acoustic->absorption == doctest::Approx(0.4f));
   CHECK(ex.item(again).material.acoustic->description == "carpet");
   CHECK(ex.item(again).material.acoustic->enabled);
+  CHECK(ex.item(again).material.acoustic->diffuse == 0.0f);
+  CHECK(ex.item(again).material.acoustic->refraction == 0.0f);
+  CHECK(ex.item(again).material.acoustic->specular == 0.0f);
 
   REQUIRE(ctx.writeField(acoustic.get(), "specular", std::any(SFFloat{0.9f})) ==
           FieldWriteResult::Ok);
   REQUIRE(ctx.writeField(acoustic.get(), "enabled", std::any(SFBool{false})) ==
           FieldWriteResult::Ok);
+  REQUIRE(ctx.writeField(acoustic.get(), "diffuse", SFFloat{0.5f}) == FieldWriteResult::Ok);
+  REQUIRE(ctx.writeField(acoustic.get(), "refraction", SFFloat{0.125f}) == FieldWriteResult::Ok);
+  REQUIRE(ctx.writeField(acoustic.get(), "absorption", SFFloat{1.25f}) == FieldWriteResult::Filtered);
   ctx.tick(2.0);
   delta = ex.delta();
   CHECK(delta.updatedMaterial == std::vector<extract::RenderItemId>{again});
   CHECK(ex.item(again).material.acoustic->specular == doctest::Approx(0.9f));
   CHECK_FALSE(ex.item(again).material.acoustic->enabled);
+  CHECK(ex.item(again).material.acoustic->diffuse == 0.5f);
+  CHECK(ex.item(again).material.acoustic->refraction == 0.125f);
+  CHECK(ex.item(again).material.acoustic->absorption == 0.4f);
+
+  REQUIRE(ctx.writeField(app.get(), "acousticProperties", SFNode{}) == FieldWriteResult::Ok);
+  ctx.tick(3.0);
+  delta = ex.delta();
+  REQUIRE(delta.added.size() == 1);
+  CHECK_FALSE(ex.item(delta.added.front()).material.acoustic.has_value());
 }
 
 TEST_CASE("scene extractor snapshot: Switch whichChoice -1 draws nothing") {
