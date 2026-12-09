@@ -14567,9 +14567,25 @@
 - id: full-prose-text
   source: F.5/table-F.3/202
   surface: host
+  status: verified
+  summary: The SDK validates Text at 100 characters per line and 100 lines and extracts all glyphs and line bounds at that capacity.
+  evidence: ["native:Full profile uses the Text string count and character limits"]
+  finding: PROFILE-FULL-STRING-FILE-LIMITS
+  sdk:
+    disposition: sdk
+
+- id: full-prose-text-presentation
+  source: F.5/table-F.3/202
+  surface: host
   status: gap
-  summary: "Text has the same file limit and browser capacity: 100 characters per string. 100 strings."
-  remaining: "Verify the character and string-count overrides of the general MFString limit, then render the supported text."
+  summary: Display Text at the Full-profile capacity of 100 strings of 100 characters each.
+  remaining: The consumer supplies the font and draws the glyph geometry extracted by the SDK. Verify visible presentation in the claimed configuration.
+  split_from: full-prose-text
+  sdk:
+    disposition: host
+    owner: Full-profile browser or application rendering maintainers
+    configuration: A browser or application claiming Full, with an available font and sufficient viewport size
+    acceptance: Draw all characters of an in-view Text node containing 100 lines of 100 supported characters.
 
 - id: full-prose-texturebackground
   source: F.5/table-F.3/203
@@ -14812,12 +14828,13 @@
 - id: full-prose-sfstring
   source: F.6/table-F.4/25
   surface: host
-  status: partial
+  status: verified
   summary: "SFString has the same file limit and browser capacity: 30,000 utf8 octets."
   evidence:
     - "native:x3d_cpuraster_interchange_test"
     - "native:Full profile: ECMAScript routes 30000-octet SFString and MFString values"
-  remaining: Verify strict validation reports the first value above the general size limit and applies node-specific overrides.
+    - "native:Full profile validates authored SFString and MFString limits in UTF-8 octets"
+  finding: PROFILE-FULL-STRING-FILE-LIMITS
   sdk:
     disposition: sdk
 
@@ -15035,12 +15052,14 @@
 - id: full-prose-mfstring
   source: F.6/table-F.4/45
   surface: host
-  status: partial
+  status: verified
   summary: "MFString has the same file limit and browser capacity: 30,000 utf8 octets per string, 10 strings."
   evidence:
     - "native:x3d_cpuraster_interchange_test"
     - "native:Full profile: ECMAScript routes 30000-octet SFString and MFString values"
-  remaining: Verify strict validation reports the first value above the general size limit and applies node-specific overrides.
+    - "native:Full profile validates authored SFString and MFString limits in UTF-8 octets"
+    - "native:Full profile uses the Text string count and character limits"
+  finding: PROFILE-FULL-STRING-FILE-LIMITS
   sdk:
     disposition: sdk
 

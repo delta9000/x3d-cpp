@@ -1495,6 +1495,83 @@ TEST_CASE("Full profile validates vertex matrix arrays supplied directly and thr
   }
 }
 
+TEST_CASE("Full profile validates authored SFString and MFString limits in UTF-8 octets") {
+  const auto document = [](const std::string &content, std::string_view edition = "4.0") {
+    return parse(("<X3D version='" + std::string(edition) + "' profile='Full'><Scene>" +
+                  content + "</Scene></X3D>").c_str());
+  };
+  std::string text;
+  for (int i = 0; i < 15000; ++i) text += "\xc3\xa9";
+  const auto worldInfo = [](const std::string &title, const std::string &info) {
+    return "<WorldInfo title='" + title + "' info='" + info + "'/>";
+  };
+  std::string strings;
+  for (int i = 0; i < 10; ++i) strings += "\"" + text + "\" ";
+  CHECK(only(document(worldInfo(text, strings)), Category::Range).empty());
+
+  const auto oversized = document(worldInfo(text + "a", strings + "\"" + text + "b\""));
+  const auto check = [](const auto &doc) {
+    const auto issues = only(doc, Category::Range);
+    REQUIRE(issues.size() == 3);
+    const auto hasMessage = [&](std::string_view message) {
+      return std::ranges::any_of(issues, [&](const auto &issue) { return issue.message == message; });
+    };
+    CHECK(hasMessage("WorldInfo.title allows at most 30,000 UTF-8 octets in Full"));
+    CHECK(hasMessage("WorldInfo.info allows at most 10 strings in Full"));
+    CHECK(hasMessage("WorldInfo.info allows at most 30,000 UTF-8 octets per string in Full"));
+    sdk::ValidateOptions options;
+    options.profile = false;
+    CHECK(sdk::validate(doc, options).valid());
+  };
+  check(oversized);
+  check(sdk::parseDocument(sdk::VrmlWriter().writeDocument(oversized), sdk::Encoding::ClassicVRML));
+  check(sdk::parseDocument(sdk::JsonWriter().writeDocument(oversized), sdk::Encoding::JSON));
+  CHECK(only(document(worldInfo(text + "a", strings), "4.1"), Category::Range).empty());
+
+  const std::string script = "<Script><field name='note' type='SFString' accessType='initializeOnly' value='" +
+      text + "a'/></Script>";
+  const auto scriptIssues = only(document(script), Category::Range);
+  REQUIRE(scriptIssues.size() == 1);
+  CHECK(scriptIssues.front().message == "Script.note allows at most 30,000 UTF-8 octets in Full");
+
+  const auto outsideTable = document("<Shape><Appearance><AcousticProperties DEF='Acoustics' description='" +
+      text + "a'/></Appearance><Box/></Shape>");
+  REQUIRE(outsideTable.scene.resolve("Acoustics"));
+  CHECK(only(outsideTable, Category::Range).empty());
+}
+
+TEST_CASE("Full profile uses the Text string count and character limits") {
+  const auto document = [](const std::string &strings) {
+    return parse(("<X3D version='4.0' profile='Full'><Scene><Shape><Text DEF='Label' string='" +
+                  strings + "'/></Shape></Scene></X3D>").c_str());
+  };
+  std::string line;
+  for (int i = 0; i < 100; ++i) line += "\xc3\xa9";
+  std::string lines;
+  for (int i = 0; i < 100; ++i) lines += "\"" + line + "\" ";
+  auto boundary = document(lines);
+  CHECK(sdk::validate(boundary).valid());
+  auto session = sdk::RuntimeSession::create(std::move(boundary));
+  const auto label = std::dynamic_pointer_cast<x3d::nodes::Text>(session->scene().resolve("Label"));
+  REQUIRE(label);
+  session->tick(0);
+  const auto snapshot = session->fullSnapshot();
+  REQUIRE(snapshot.added.size() == 1);
+  const auto &mesh = session->extractor().item(snapshot.added.front()).mesh;
+  REQUIRE(mesh);
+  CHECK(mesh->positions.size() == 100 * 100 * 4);
+  CHECK(mesh->indices.size() == 100 * 100 * 6);
+  CHECK(label->getLineBounds().size() == 100);
+  const auto issues = only(document(lines + "\"" + line + "a\""), Category::Range);
+  REQUIRE(issues.size() == 2);
+  CHECK(std::ranges::any_of(issues, [](const auto &issue) {
+    return issue.message == "Text.string allows at most 100 strings in Full";
+  }));
+  CHECK(std::ranges::any_of(issues, [](const auto &issue) {
+    return issue.message == "Text.string allows at most 100 characters per string in Full";
+  }));
+}
+
 TEST_CASE("a lower component declaration preserves the profile's support level") {
   const auto doc = parse(
       R"(<X3D version="4.0" profile="Immersive"><head><component name="Lighting" level="1"/>)"
