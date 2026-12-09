@@ -20,6 +20,19 @@ inline bool allowsJointInField(const nodes::X3DNode &parent, std::string_view fi
          (type == "GeoMetadata" && field == "data");
 }
 
+// §26.3.2. These are the six skeleton/animation MFNode fields.
+inline bool validHumanoidReference(std::string_view field, const nodes::X3DNode &child) {
+  if (field == "joints") return child.nodeTypeName() == "HAnimJoint";
+  if (field == "segments") return child.nodeTypeName() == "HAnimSegment";
+  if (field == "sites" || field == "viewpoints") return child.nodeTypeName() == "HAnimSite";
+  if (field == "motions") return child.nodeTypeName() == "HAnimMotion";
+  if (field == "skeleton") {
+    const auto type = child.nodeTypeName();
+    return type == "HAnimJoint" || type == "HAnimSite";
+  }
+  return true;
+}
+
 } // namespace x3d::runtime::hanim
 
 #endif // X3D_RUNTIME_HANIM_JOINT_PLACEMENT_HPP

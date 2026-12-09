@@ -141,6 +141,82 @@ TEST_CASE("script output readback matches its single delivered value in a timest
   }
 }
 
+TEST_CASE("HAnimMotion delivers frame and timing outputs to ECMAScript SAI") {
+  for (const auto &engine : engines()) {
+    CAPTURE(engine.name);
+    auto session = start(engine, R"(
+      <HAnimHumanoid name="human">
+        <HAnimJoint containerField="skeleton" name="humanoid_root"/>
+        <HAnimMotion DEF="Motion" name="walk" joints="humanoid_root"
+                     channels="1 Xposition" values="1 2 3" frameDuration="0.25" loop="true"/>
+      </HAnimHumanoid>
+      <WorldInfo DEF="Count"/><WorldInfo DEF="Cycle"/><WorldInfo DEF="Elapsed"/>
+      <Script DEF="S" directOutput="true">
+        <field name="count" type="SFInt32" accessType="inputOnly"/>
+        <field name="cycle" type="SFTime" accessType="inputOnly"/>
+        <field name="elapsed" type="SFTime" accessType="inputOnly"/>
+        <![CDATA[ecmascript:
+          function record(name, value, time) {
+            Browser.currentScene.getNamedNode(name).title = value + "@" + time;
+          }
+          function count(value, time) { record("Count", value, time); }
+          function cycle(value, time) { record("Cycle", value, time); }
+          function elapsed(value, time) { record("Elapsed", value, time); }
+        ]]>
+      </Script>
+      <ROUTE fromNode="Motion" fromField="frameCount" toNode="S" toField="count"/>
+      <ROUTE fromNode="Motion" fromField="cycleTime" toNode="S" toField="cycle"/>
+      <ROUTE fromNode="Motion" fromField="elapsedTime" toNode="S" toField="elapsed"/>
+    )");
+    REQUIRE(session);
+    const auto count = std::dynamic_pointer_cast<nodes::WorldInfo>(session->scene().resolve("Count"));
+    const auto cycle = std::dynamic_pointer_cast<nodes::WorldInfo>(session->scene().resolve("Cycle"));
+    const auto elapsed = std::dynamic_pointer_cast<nodes::WorldInfo>(session->scene().resolve("Elapsed"));
+    const auto motion = session->scene().resolve("Motion");
+    REQUIRE(count);
+    REQUIRE(cycle);
+    REQUIRE(elapsed);
+    REQUIRE(motion);
+
+    auto &ctx = session->context();
+    session->tick(1);
+    CHECK(count->getTitle() == "3@1");
+    CHECK(cycle->getTitle() == "1@1");
+    CHECK(elapsed->getTitle() == "0@1");
+
+    session->tick(2.125);
+    CHECK(count->getTitle() == "3@1");
+    CHECK(cycle->getTitle() == "1.75@2.125");
+    CHECK(elapsed->getTitle() == "1@2.125");
+
+    REQUIRE(ctx.postEvent(motion.get(), "frameIncrement", core::SFInt32{0}) == FieldWriteResult::Ok);
+    session->tick(2.25);
+    CHECK(elapsed->getTitle() == "1@2.125");
+    REQUIRE(ctx.postEvent(motion.get(), "frameIncrement", core::SFInt32{-1}) == FieldWriteResult::Ok);
+    session->tick(2.375);
+    CHECK(elapsed->getTitle() == "1.25@2.375");
+    CHECK(cycle->getTitle() == "1.75@2.125");
+
+    REQUIRE(ctx.postEvent(motion.get(), "enabled", core::SFBool{false}) == FieldWriteResult::Ok);
+    session->tick(2.5);
+    CHECK(elapsed->getTitle() == "1.25@2.375");
+    REQUIRE(ctx.postEvent(motion.get(), "enabled", core::SFBool{true}) == FieldWriteResult::Ok);
+    session->tick(2.75);
+    CHECK(cycle->getTitle() == "2.75@2.75");
+    CHECK(elapsed->getTitle() == "0@2.75");
+
+    REQUIRE(ctx.postEvent(motion.get(), "values", core::MFFloat{9}) == FieldWriteResult::Ok);
+    REQUIRE(ctx.postEvent(motion.get(), "loop", core::SFBool{false}) == FieldWriteResult::Ok);
+    REQUIRE(ctx.postEvent(motion.get(), "frameIncrement", core::SFInt32{1}) == FieldWriteResult::Ok);
+    session->tick(3);
+    CHECK(count->getTitle() == "1@3");
+    CHECK(elapsed->getTitle() == "0.25@3");
+    session->tick(3.25);
+    CHECK(elapsed->getTitle() == "0.25@3");
+    CHECK(cycle->getTitle() == "2.75@2.75");
+  }
+}
+
 TEST_CASE("browser services: loadURL binds a local Viewpoint without a host request") {
   for (const auto &engine : engines()) {
     CAPTURE(engine.name);
