@@ -181,3 +181,38 @@ TEST_CASE("scene extractor clip: a live plane edit is reflected by a fresh snaps
   REQUIRE((it->clipPlanes.size == 1));
   CHECK((feq(it->clipPlanes.items[0].planeWorld.w, -2.0f)));
 }
+
+TEST_CASE("scene extractor clip: capacity preserves ancestor planes before descendant planes") {
+  auto root = createX3DNode("Group");
+  auto leaf = createX3DNode("Group");
+  auto shape = makeTriShape();
+  std::vector<std::shared_ptr<X3DNode>> planes;
+  for (int i = 0; i < 8; ++i) {
+    auto plane = createX3DNode("ClipPlane");
+    setF(plane, "plane", std::any(SFVec4f{0, 1, 0, -static_cast<float>(i) / 10.0f}));
+    addChild(i < 5 ? root : leaf, plane);
+    planes.push_back(std::move(plane));
+  }
+  addChild(root, leaf);
+  addChild(leaf, shape);
+  Scene scene;
+  scene.addRootNode(root);
+  X3DExecutionContext ctx;
+  ctx.buildSceneGraph(scene);
+  extract::SceneExtractor ex(ctx, scene);
+
+  const auto checkPlanes = [&](std::size_t first) {
+    (void)ex.fullSnapshot();
+    const auto *item = itemOf(ex, shape.get());
+    REQUIRE(item);
+    REQUIRE(item->clipPlanes.size == 6);
+    for (std::size_t i = 0; i < item->clipPlanes.size; ++i) {
+      const auto &descriptor = item->clipPlanes.items[i];
+      CHECK(descriptor.node == planes[first + i].get());
+      CHECK(descriptor.planeWorld.w == doctest::Approx(-static_cast<float>(first + i) / 10.0f));
+    }
+  };
+  checkPlanes(0);
+  setF(planes.front(), "enabled", std::any(false));
+  checkPlanes(1);
+}

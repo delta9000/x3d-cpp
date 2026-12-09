@@ -11664,9 +11664,23 @@
   source: I.5.1/prose/1
   surface: binding
   status: partial
-  summary: "URL edits trigger download and compilation while the prior executable stays active until explicit relinking."
+  summary: "An OpenGL host compiles replacement shader objects after a URL edit and keeps the prior linked program in use until explicit relinking."
+  evidence: ["native:x3d_poc_author_shader_gl"]
+  remaining: "Observe the compile and link calls independently and compare output before and after relink."
+  sdk:
+    disposition: host
+    owner: OpenGL shader host
+    configuration: ComposedShader with the GLSL binding and an active executable
+    acceptance: "Compile the downloaded replacement without relinking, then change rendered output only after a successful explicit link."
+
+- id: glsl-prose-shader-url-mutation-sdk
+  source: I.5.1/prose/1
+  split_from: glsl-prose-shader-url-mutation
+  surface: runtime
+  status: gap
+  summary: "The SDK resolves replacement shader sources after a URL edit while preserving the selected program descriptor and reporting LoadSensor state."
   evidence: ["native:Source edits re-select; losing validity falls back and deselects"]
-  remaining: "Stage new sources independently of the selected executable and exercise LoadSensor timing. The existing test demonstrates immediate reselection and fallback."
+  remaining: "The cited case encodes immediate fallback. Reproduce live URL replacement through RuntimeSession, report staging to the host and route LoadSensor events without promoting the replacement before explicit relink."
 
 - id: glsl-prose-initial-link
   source: I.5.1/prose/2
@@ -11704,6 +11718,11 @@
   status: gap
   summary: "The HLSL binding defines shader source and parameter semantics for ProgramShader, ShaderProgram and PackagedShader."
   remaining: "HLSL is optional when the host implements another listed language. Its conditional requirements remain unimplemented."
+  sdk:
+    disposition: optional
+    owner: HLSL shader host
+    configuration: "Shaders host claiming Annex J (HLSL), conditional under 31.2.4.3"
+    acceptance: "Load and run programs through each named shader node with the binding selected."
 
 - id: hlsl-prose-vertex-replacement
   source: J.3.1/prose/1
@@ -11711,6 +11730,11 @@
   status: gap
   summary: "The vertex stage replaces fixed-function model-view, projection and texture transforms, normal transforms and normalization, texture coordinate generation, vertex and material lighting, and point-size attenuation."
   remaining: "Implement and verify this behavior in a HLSL shader host."
+  sdk:
+    disposition: optional
+    owner: HLSL shader host
+    configuration: "Shaders host claiming Annex J (HLSL), conditional under 31.2.4.3"
+    acceptance: "Observe the listed transforms, lighting, and attenuation in authored vertex output."
 
 - id: hlsl-prose-fragment-replacement
   source: J.3.2/prose/1
@@ -11718,6 +11742,11 @@
   status: gap
   summary: "The fragment or pixel stage takes over texture application."
   remaining: "Implement and verify this behavior in a HLSL shader host."
+  sdk:
+    disposition: optional
+    owner: HLSL shader host
+    configuration: "Shaders host claiming Annex J (HLSL), conditional under 31.2.4.3"
+    acceptance: "Compare fragment output under authored texturing and applicable fog."
 
 - id: hlsl-prose-loadsensor
   source: J.3.3/prose/1
@@ -11725,6 +11754,11 @@
   status: gap
   summary: "The binding conditions LoadSensor.isActive on source download and compilation, and retains the standard isLoaded behavior."
   remaining: "Implement and verify this behavior in a HLSL shader host."
+  sdk:
+    disposition: optional
+    owner: HLSL shader host
+    configuration: "Shaders host claiming Annex J (HLSL), conditional under 31.2.4.3"
+    acceptance: "Trace source download and compilation in LoadSensor.isActive and isLoaded."
 
 - id: hlsl-prose-d3d-attributes
   source: J.3.4/table-J.2/2
@@ -11732,6 +11766,11 @@
   status: gap
   summary: "The Direct3D mapping supports POSITION, NORMAL, TEXCOORD, TANGENT, BINORMAL, COLOR and FOG as D3DDECLUSAGE entries and shader semantics. Duplicate names receive automatic internal indices."
   remaining: "Implement and verify this behavior in a HLSL shader host."
+  sdk:
+    disposition: optional
+    owner: HLSL shader host
+    configuration: "Shaders host claiming Annex J (HLSL), conditional under 31.2.4.3"
+    acceptance: "Verify Direct3D semantic matching and distinct indices for identical names."
 
 - id: hlsl-prose-texture-samplers
   source: J.4.1/table-J.3/2
@@ -11739,6 +11778,11 @@
   status: gap
   summary: "The binding maps 2D, 3D and environment texture nodes to sampler2D, sampler3D and samplerCube. It defines no 1D or shadow sampler mappings. SFNode and MFNode support covers textures and material and light nodes."
   remaining: "Implement and verify this behavior in a HLSL shader host."
+  sdk:
+    disposition: optional
+    owner: HLSL shader host
+    configuration: "Shaders host claiming Annex J (HLSL), conditional under 31.2.4.3"
+    acceptance: "Sample each texture kind and exercise unsupported sampler kinds and node values."
 
 - id: hlsl-prose-material-and-light
   source: J.4.1/table-J.4/2
@@ -11746,6 +11790,11 @@
   status: gap
   summary: "Direct3D structure declarations carry four-component material and light colors with alpha one, material power, and world-space light values. The light structure includes attenuation, cone angles, enable state and type codes 1, 2 and 3 for point, spot and directional lights."
   remaining: "Implement and verify this behavior in a HLSL shader host."
+  sdk:
+    disposition: optional
+    owner: HLSL shader host
+    configuration: "Shaders host claiming Annex J (HLSL), conditional under 31.2.4.3"
+    acceptance: "Read material and each light kind and compare values to scene state."
 
 - id: hlsl-prose-field-types
   source: J.4.2/table-J.5/2
@@ -11753,6 +11802,11 @@
   status: gap
   summary: "The table covers scalar and array booleans, vectors, rotations, four-component colors, float matrices, packed image int arrays, and precision-specific scalar and vector values. Double and time scalars map to doubles, strings have no mapping, and integer fields map to integers in HLSL."
   remaining: "Verify the scalar and array types, image packing and applicable array maxima in a HLSL host."
+  sdk:
+    disposition: optional
+    owner: HLSL shader host
+    configuration: "Shaders host claiming Annex J (HLSL), conditional under 31.2.4.3"
+    acceptance: "Upload each listed scalar and array type and verify image packing and array capacity."
 
 - id: hlsl-prose-world-state
   source: J.4.2/table-J.6/2
@@ -11760,6 +11814,11 @@
   status: gap
   summary: "The Direct3D mapping supplies model, view, projection, modelView, modelViewProjection and world-space viewPosition parameters, with I, T and IT suffixes for inverse, transpose and inverse transpose matrices."
   remaining: "Implement and verify this behavior in a HLSL shader host."
+  sdk:
+    disposition: optional
+    owner: HLSL shader host
+    configuration: "Shaders host claiming Annex J (HLSL), conditional under 31.2.4.3"
+    acceptance: "Read each listed world-state value including matrix variants."
 
 - id: hlsl-prose-url-edits
   source: J.5.1/prose/1
@@ -11767,6 +11826,11 @@
   status: gap
   summary: "A changed URL downloads and compiles the replacement immediately and reports LoadSensor events. The selected executable remains active pending reactivation."
   remaining: "Implement and verify this behavior in a HLSL shader host."
+  sdk:
+    disposition: optional
+    owner: HLSL shader host
+    configuration: "Shaders host claiming Annex J (HLSL), conditional under 31.2.4.3"
+    acceptance: "Observe source compilation and LoadSensor notifications while the previous program remains selected."
 
 - id: hlsl-prose-initial-activation
   source: J.5.1/prose/2
@@ -11774,6 +11838,11 @@
   status: gap
   summary: "A program activates automatically on initial success and waits for all required sources to download and compile."
   remaining: "Implement and verify this behavior in a HLSL shader host."
+  sdk:
+    disposition: optional
+    owner: HLSL shader host
+    configuration: "Shaders host claiming Annex J (HLSL), conditional under 31.2.4.3"
+    acceptance: "Observe activation after all sources compile and verify a failed source prevents activation."
 
 - id: hlsl-prose-attribute-edits
   source: J.5.2/prose/1
@@ -11781,6 +11850,11 @@
   status: gap
   summary: "New per-vertex attribute node instances require explicit activation before becoming visible to a program."
   remaining: "Implement and verify this behavior in a HLSL shader host."
+  sdk:
+    disposition: optional
+    owner: HLSL shader host
+    configuration: "Shaders host claiming Annex J (HLSL), conditional under 31.2.4.3"
+    acceptance: "Add a vertex attribute and compare program input before and after explicit activation."
 
 - id: hlsl-prose-activation
   source: J.5.3/prose/1
@@ -11788,6 +11862,11 @@
   status: gap
   summary: "A TRUE event to the inputOnly activate field of ProgramShader or PackagedShader uses the new compiled program in subsequent rendering."
   remaining: "Implement and verify this behavior in a HLSL shader host."
+  sdk:
+    disposition: optional
+    owner: HLSL shader host
+    configuration: "Shaders host claiming Annex J (HLSL), conditional under 31.2.4.3"
+    acceptance: "Observe the compiled replacement in rendering after a TRUE activate event."
 
 - id: cg-prose-scope
   source: K.1/prose/1
@@ -11795,6 +11874,11 @@
   status: gap
   summary: "The Cg binding defines shader source and parameter semantics for ProgramShader, ShaderProgram and PackagedShader."
   remaining: "Cg is optional when the host implements another listed language. Its conditional requirements remain unimplemented."
+  sdk:
+    disposition: optional
+    owner: Cg shader host
+    configuration: "Shaders host claiming Annex K (Cg), conditional under 31.2.4.3"
+    acceptance: "Load and run programs through each named shader node with the binding selected."
 
 - id: cg-prose-profile-selection
   source: K.3.2/table-K.2/2
@@ -11802,6 +11886,11 @@
   status: gap
   summary: "The language string selects OpenGL ARB, NV30 or NV20, or Direct3D 2.0, 3.0 or 1.3. Both stages use the selected target. The prose describes a CG- prefix, while the table spells its entries with CG_."
   remaining: "Resolve the spelling and the repeated VP names in the NV fragment column, then verify dispatch and compilation for each supported target."
+  sdk:
+    disposition: optional
+    owner: Cg shader host
+    configuration: "Shaders host claiming Annex K (Cg), conditional under 31.2.4.3"
+    acceptance: "Compile both stages for each resolved target and check the accepted language tokens."
 
 - id: cg-prose-opengl-vertex-attributes
   source: K.4.4.1/prose/1
@@ -11809,6 +11898,11 @@
   status: gap
   summary: "OpenGL profiles match vertex attribute names to shader names, ignore unavailable names and assign internal indices automatically."
   remaining: "Implement and verify this behavior in a Cg shader host."
+  sdk:
+    disposition: optional
+    owner: Cg shader host
+    configuration: "Shaders host claiming Annex K (Cg), conditional under 31.2.4.3"
+    acceptance: "Link matching, unavailable, and repeated vertex attributes and inspect their indices."
 
 - id: cg-prose-opengl-pipeline-state
   source: K.5.1/prose/4
@@ -11816,6 +11910,11 @@
   status: gap
   summary: "OpenGL Cg profiles expose current geometry and pipeline state through glstate."
   remaining: "Implement and verify this behavior in a Cg shader host."
+  sdk:
+    disposition: optional
+    owner: Cg shader host
+    configuration: "Shaders host claiming Annex K (Cg), conditional under 31.2.4.3"
+    acceptance: "Read matching geometry and pipeline state values through glstate."
 
 - id: cg-prose-vertex-replacement
   source: K.4.1.1/prose/1
@@ -11823,6 +11922,11 @@
   status: gap
   summary: "The vertex stage replaces fixed-function model-view, projection and texture transforms, normal transforms and normalization, texture coordinate generation, vertex and material lighting, and point-size attenuation. The rule covers OpenGL and Direct3D."
   remaining: "Implement and verify this behavior in a Cg shader host."
+  sdk:
+    disposition: optional
+    owner: Cg shader host
+    configuration: "Shaders host claiming Annex K (Cg), conditional under 31.2.4.3"
+    acceptance: "Observe the listed transforms, lighting, and attenuation in authored vertex output."
 
 - id: cg-prose-fragment-replacement
   source: K.4.2.1/prose/1
@@ -11830,6 +11934,11 @@
   status: gap
   summary: "The fragment or pixel stage takes over texture application. The OpenGL stage also takes over fog."
   remaining: "Implement and verify this behavior in a Cg shader host."
+  sdk:
+    disposition: optional
+    owner: Cg shader host
+    configuration: "Shaders host claiming Annex K (Cg), conditional under 31.2.4.3"
+    acceptance: "Compare fragment output under authored texturing and applicable fog."
 
 - id: cg-prose-loadsensor
   source: K.4.3/prose/1
@@ -11837,6 +11946,11 @@
   status: gap
   summary: "The binding conditions LoadSensor.isActive on source download and compilation, and retains the standard isLoaded behavior."
   remaining: "Implement and verify this behavior in a Cg shader host."
+  sdk:
+    disposition: optional
+    owner: Cg shader host
+    configuration: "Shaders host claiming Annex K (Cg), conditional under 31.2.4.3"
+    acceptance: "Trace source download and compilation in LoadSensor.isActive and isLoaded."
 
 - id: cg-prose-d3d-attributes
   source: K.4.4.2/table-K.3/2
@@ -11844,6 +11958,11 @@
   status: gap
   summary: "The Direct3D mapping supports POSITION, NORMAL, TEXCOORD, TANGENT, BINORMAL, COLOR and FOG as D3DDECLUSAGE entries and shader semantics. Duplicate names receive automatic internal indices. Unrecognized usages or semantics are ignored."
   remaining: "Implement and verify this behavior in a Cg shader host."
+  sdk:
+    disposition: optional
+    owner: Cg shader host
+    configuration: "Shaders host claiming Annex K (Cg), conditional under 31.2.4.3"
+    acceptance: "Verify Direct3D semantic matching and distinct indices for identical names."
 
 - id: cg-prose-texture-samplers
   source: K.5.1/table-K.4/2
@@ -11851,6 +11970,11 @@
   status: gap
   summary: "The binding maps 2D, 3D and environment texture nodes to sampler2D, sampler3D and samplerCube. It defines no 1D or shadow sampler mappings. SFNode and MFNode support covers textures and also material and light nodes in Direct3D profiles."
   remaining: "Implement and verify this behavior in a Cg shader host."
+  sdk:
+    disposition: optional
+    owner: Cg shader host
+    configuration: "Shaders host claiming Annex K (Cg), conditional under 31.2.4.3"
+    acceptance: "Sample each texture kind and exercise unsupported sampler kinds and node values."
 
 - id: cg-prose-material-and-light
   source: K.5.1/table-K.5/2
@@ -11858,6 +11982,11 @@
   status: gap
   summary: "Direct3D structure declarations carry four-component material and light colors with alpha one, material power, and world-space light values. The light structure includes attenuation, cone angles, enable state and type codes 1, 2 and 3 for point, spot and directional lights."
   remaining: "Implement and verify this behavior in a Cg shader host."
+  sdk:
+    disposition: optional
+    owner: Cg shader host
+    configuration: "Shaders host claiming Annex K (Cg), conditional under 31.2.4.3"
+    acceptance: "Read material and each light kind and compare values to scene state."
 
 - id: cg-prose-field-types
   source: K.5.2/table-K.6/2
@@ -11865,6 +11994,11 @@
   status: gap
   summary: "The table covers scalar and array booleans, vectors, rotations, four-component colors, float matrices, packed image int arrays, and precision-specific scalar and vector values. Double and time scalars map to doubles, strings have no mapping, and integer fields map to floats in Cg."
   remaining: "Verify the scalar and array types, image packing and applicable array maxima in a Cg host."
+  sdk:
+    disposition: optional
+    owner: Cg shader host
+    configuration: "Shaders host claiming Annex K (Cg), conditional under 31.2.4.3"
+    acceptance: "Upload each listed scalar and array type and verify image packing and array capacity."
 
 - id: cg-prose-world-state
   source: K.5.3/table-K.7/2
@@ -11872,6 +12006,11 @@
   status: gap
   summary: "The Direct3D mapping supplies model, view, projection, modelView, modelViewProjection and world-space viewPosition parameters, with I, T and IT suffixes for inverse, transpose and inverse transpose matrices."
   remaining: "Implement and verify this behavior in a Cg shader host."
+  sdk:
+    disposition: optional
+    owner: Cg shader host
+    configuration: "Shaders host claiming Annex K (Cg), conditional under 31.2.4.3"
+    acceptance: "Read each listed world-state value including matrix variants."
 
 - id: cg-prose-url-edits
   source: K.6.1/prose/1
@@ -11879,6 +12018,11 @@
   status: gap
   summary: "A changed URL downloads and compiles the replacement immediately and reports LoadSensor events. The selected executable remains active pending reactivation."
   remaining: "Implement and verify this behavior in a Cg shader host."
+  sdk:
+    disposition: optional
+    owner: Cg shader host
+    configuration: "Shaders host claiming Annex K (Cg), conditional under 31.2.4.3"
+    acceptance: "Observe source compilation and LoadSensor notifications while the previous program remains selected."
 
 - id: cg-prose-initial-activation
   source: K.6.1/prose/2
@@ -11886,6 +12030,11 @@
   status: gap
   summary: "A program activates automatically on initial success and waits for all required sources to download and compile."
   remaining: "Implement and verify this behavior in a Cg shader host."
+  sdk:
+    disposition: optional
+    owner: Cg shader host
+    configuration: "Shaders host claiming Annex K (Cg), conditional under 31.2.4.3"
+    acceptance: "Observe activation after all sources compile and verify a failed source prevents activation."
 
 - id: cg-prose-attribute-edits
   source: K.6.2/prose/1
@@ -11893,6 +12042,11 @@
   status: gap
   summary: "New per-vertex attribute node instances require explicit activation before becoming visible to a program."
   remaining: "Implement and verify this behavior in a Cg shader host."
+  sdk:
+    disposition: optional
+    owner: Cg shader host
+    configuration: "Shaders host claiming Annex K (Cg), conditional under 31.2.4.3"
+    acceptance: "Add a vertex attribute and compare program input before and after explicit activation."
 
 - id: cg-prose-activation
   source: K.6.3/prose/1
@@ -11900,6 +12054,11 @@
   status: gap
   summary: "A TRUE event to the inputOnly activate field of ProgramShader or PackagedShader uses the new compiled program in subsequent rendering."
   remaining: "Implement and verify this behavior in a Cg shader host."
+  sdk:
+    disposition: optional
+    owner: Cg shader host
+    configuration: "Shaders host claiming Annex K (Cg), conditional under 31.2.4.3"
+    acceptance: "Observe the compiled replacement in rendering after a TRUE activate event."
 
 - id: full-prose-component-levels
   source: F.3/table-F.2/Full
@@ -14874,8 +15033,22 @@
   source: 11.2.4.5/prose/1
   surface: host
   status: gap
-  summary: "When a backend can accept only a fixed count of clip planes, the planes closest to the leaf are discarded first."
+  summary: "A renderer with a fixed clip plane limit consumes the retained ancestor planes and excludes the discarded leaf planes from clipping."
   remaining: "Exercise overflow with distinct visible root and leaf planes."
+  sdk:
+    disposition: host
+    owner: CPU raster renderer
+    configuration: CPU raster with the SDK six-plane descriptor
+    acceptance: "Compare rendered geometry at both retained and discarded plane boundaries."
+
+- id: rendering-prose-clip-limit-sdk
+  source: 11.2.4.5/prose/1
+  split_from: rendering-prose-clip-limit
+  surface: runtime
+  status: verified
+  summary: "The SDK six-plane descriptor discards the deepest clip planes first and admits the next plane when an ancestor plane is disabled."
+  evidence:
+    - "native:scene extractor clip: capacity preserves ancestor planes before descendant planes"
 
 - id: rendering-prose-composed-color
   source: 11.3.2/prose/3
