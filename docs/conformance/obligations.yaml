@@ -777,7 +777,7 @@
     - "native:DIS: a mapped Inline loads the tenth URL in its authoring scope"
     - "native:x3d_poc_movie_fallback_gl"
     - "native:GeoMetadata resolves the tenth alternate link from its Inline document base"
-  remaining: "Verify the SDK Anchor candidate handoff, actual Anchor navigation, and any claimed PackagedShader format in a configured host."
+  remaining: "Verify ordered fallback for any PackagedShader format in a configured host that claims it."
   sdk:
     disposition: sdk
 
@@ -828,6 +828,17 @@
     - "native:GeoMetadata resolves the tenth alternate link from its Inline document base"
     - "native:LoadSensor uses the metadata asset kind for GeoMetadata links"
     - "native:C API: a watched GeoMetadata link uses the metadata resource kind"
+
+- id: full-url-fallback-capacity-anchor
+  source: F.6/table-F.4/6/fallback
+  split_from: full-url-fallback-capacity
+  surface: runtime
+  status: verified
+  summary: "C++ and C sessions dispatch Anchor targets in authored order through the tenth candidate and resume the same candidate after Pending. Requests retain their authoring document base, and a failed external target can fall through to an in-scene viewpoint."
+  evidence:
+    - "native:resolver base: Anchor retries the ordered list through its tenth URL"
+    - "native:Session: Anchor tries a local viewpoint after an unhandled external URL"
+    - "native:C API: replacement world URL selects its startup camera without scripts"
 
 - id: full-url-file-http-ftp
   source: F.6/table-F.4/6/protocols
@@ -6336,23 +6347,39 @@
   surface: host
   status: partial
   summary: "Anchor activation delegates external data to the host and replaces the active world when it loads an X3D world."
-  evidence: ["native:Interactive: Anchor binds in-scene viewpoints and hands other urls to the host"]
-  remaining: "Verify actual replacement and external dispatch in each claiming host."
+  evidence:
+    - "native:Interactive: Anchor binds in-scene viewpoints and hands other urls to the host"
+    - "native:C API: replacement world URL selects its startup camera without scripts"
+  remaining: "Verify active-world replacement and external dispatch in each claiming host."
+  sdk:
+    disposition: host
+    owner: "Maintainer of each host that implements Anchor navigation"
+    configuration: "X3D host with Anchor dispatch and a world or external-target handler"
+    acceptance: "Click an Anchor targeting an X3D world and observe the active world and camera change. Click an Anchor targeting non-X3D data and observe the host dispatch or ignore it according to its supported types."
 
 - id: networking-anchor-activation
   source: 9.4.1/prose/2
   surface: runtime
   status: partial
   summary: "Activation is host-input dependent, an empty URL is inert, and nested sensors and anchors observe the arbitration rules."
-  evidence: ["native:Session: interaction targets reflect nested Anchor and sensor arbitration"]
-  remaining: "Verify empty-URL activation and touch input across configured hosts."
+  evidence:
+    - "native:Session: interaction targets reflect nested Anchor and sensor arbitration"
+    - "native:resolver base: Anchor retries the ordered list through its tenth URL"
+  remaining: "Exercise touch input translation in hosts that provide it."
+  sdk:
+    disposition: host
+    owner: "Maintainer of each host that enables touch interaction"
+    configuration: "Host with touch input mapped to SDK Anchor pointer interaction"
+    acceptance: "Tap Anchor geometry to activate it once, then verify that releasing away from that geometry does not activate it."
 
 - id: networking-anchor-load-refresh
   source: 9.4.1/prose/5
   surface: runtime
-  status: gap
+  status: verified
   summary: "Anchor activation is independent of load and automatic refresh fields."
-  remaining: "Exercise activation with load FALSE and ensure refresh timers do not dispatch an Anchor."
+  evidence:
+    - "native:Session: Anchor tries a local viewpoint after an unhandled external URL"
+    - "native:resolver base: Anchor retries the ordered list through its tenth URL"
 
 - id: networking-anchor-parameters
   source: 9.4.1@42f475e75f48

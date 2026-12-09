@@ -1122,6 +1122,12 @@ typedef struct x3d_anchor_activation {
   const char *description;
 } x3d_anchor_activation;
 typedef void (*x3d_anchor_handler)(void *user, const x3d_anchor_activation *activation);
+/* An ordered external candidate, indexed from zero in activation->urls.
+ * READY accepts the target for dispatch after the tick, PENDING retries this
+ * entry on a later tick, and FAILED tries the next authored URL. Use the
+ * activation's base_url to resolve relative targets. Views are borrowed. */
+typedef x3d_resource_status (*x3d_anchor_candidate_handler)(
+    void *user, const x3d_anchor_activation *activation, size_t candidate);
 
 /* A Script's external Browser.loadURL or Browser.replaceWorld request.
  * The host loads the URL or makes the next session after the tick returns.
@@ -1191,7 +1197,7 @@ typedef struct x3d_session_options {
    * ERR_UNSUPPORTED; x3d_session_navigation (mode X3D_NAV_NONE),
    * x3d_session_pointer_target (no hit) and the viewpoint calls still work. */
   uint8_t interactive;
-  x3d_anchor_handler anchor_handler; /* NULL: external Anchor urls do nothing. */
+  x3d_anchor_handler anchor_handler; /* Legacy whole-list dispatch. */
   void *anchor_user;
   /* Emit §37 collision geometry (RigidBodyCollection, CollisionCollection,
    * CollisionSensor.collider) as X3D_ITEM_COLLISION_PROXY items. */
@@ -1234,6 +1240,9 @@ typedef struct x3d_session_options {
    * NULL: rely on the program validator for compilation. */
   x3d_shader_stage_compiler shader_stage_compiler;
   void *shader_stage_user;
+  /* When supplied, takes precedence over anchor_handler. */
+  x3d_anchor_candidate_handler anchor_candidate_handler;
+  void *anchor_candidate_user;
 } x3d_session_options;
 /* The Script engine linked into this library ("quickjs" or "ecmascript"), or
  * NULL when Scripts cannot run. Static storage. */

@@ -129,6 +129,8 @@ RuntimeSession::RuntimeSession(X3DDocument doc, SessionOptions options)
   physics_ = attachPhysics(doc_.scene, ctx_, std::move(options.physics));
   nav_ = attachInteraction(doc_.scene, ctx_, interaction, std::move(handler),
                            std::move(options.baseUrl));
+  if (auto *anchors = ctx_.findSystem<AnchorSystem>())
+    anchors->setAnchorCandidateHandler(std::move(options.anchorCandidateHandler));
   for (auto &system : options.systems) {
     if (!system) continue;
     detail::forEachLiveNode(doc_.scene, ctx_, [&](X3DNode *n) { system->attach(n, ctx_); });

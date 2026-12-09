@@ -136,6 +136,11 @@ struct SessionOptions {
 
   /// §29 Script execution. No engine: Scripts stay inert (scripts() is null).
   ScriptOptions scripts;
+
+  /// Ordered external Anchor dispatch, preferred over both legacy handlers.
+  /// Pending retries the same authored entry on a later tick until the host
+  /// responds, the source detaches, or another Anchor click supersedes it.
+  AnchorCandidateHandler anchorCandidateHandler;
 };
 
 class RuntimeSession {

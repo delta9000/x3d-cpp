@@ -196,6 +196,85 @@ TEST_CASE("resolver base: Anchor activation retains eager and deferred Inline or
   }
 }
 
+TEST_CASE("resolver base: Anchor retries the ordered list through its tenth URL") {
+  const auto child = document(R"(
+    <Viewpoint DEF='Local'/>
+    <Anchor DEF='Link' load='false' autoRefresh='0.1' autoRefreshTimeLimit='20'
+        url='"#Missing" "" "a.x3d" "b.x3d" "c.x3d" "d.x3d" "e.x3d" "f.x3d"
+             "pending.x3d" "destination.x3d#Start" "#Local" "unused.x3d"'
+        parameter='"target=_blank"'>
+      <Shape><Box/></Shape>
+    </Anchor>
+    <Transform translation='5 0 0'><Anchor><Shape><Box/></Shape></Anchor></Transform>)");
+  const auto loaders = x3d::codec::assetResolversFrom([&](const auto &url, auto kind) {
+    CHECK(kind == sdk::AssetKind::Inline);
+    CHECK(url == "/scene/child/child.x3d");
+    return AssetResult::makeReady({child.begin(), child.end()});
+  });
+  for (const bool found : {true, false}) {
+    CAPTURE(found);
+    auto doc = sdk::parseDocument(document(R"(
+      <Viewpoint DEF='Root'/>
+      <Inline url='"child/child.x3d"'/>)"), sdk::Encoding::XML,
+        "/scene", loaders.proto, loaders.inlineScene);
+    sdk::SessionOptions options;
+    options.interaction.anchors = true;
+    options.anchorActivationHandler = [](const auto &) {
+      FAIL("the per-candidate handler takes precedence");
+    };
+    std::vector<std::size_t> requests;
+    bool completed = false;
+    options.anchorCandidateHandler = [&](const auto &activation, const auto &request) {
+      CHECK(activation.anchor->getDEF() == "Link");
+      CHECK(request.source == activation.anchor);
+      CHECK(request.baseUrl == "/scene/child");
+      CHECK(request.kind == sdk::AssetKind::Anchor);
+      CHECK(request.field == "url");
+      CHECK(request.candidates == 12);
+      CHECK(request.url == activation.url.at(request.candidate));
+      CHECK(activation.parameter == x3d::core::MFString{"target=_blank"});
+      requests.push_back(request.candidate);
+      if (request.candidate == 8 && !completed) return sdk::AssetStatus::Pending;
+      if (request.candidate == 9 && found) return sdk::AssetStatus::Ready;
+      return sdk::AssetStatus::Failed;
+    };
+    auto session = sdk::RuntimeSession::create(std::move(doc), options);
+    auto &ctx = session->context();
+    const auto *root = session->scene().resolve("Root").get();
+    session->tick(0);
+    session->tick(1);
+    CHECK(requests.empty());
+    ctx.setPointerPresent(true);
+    ctx.setPointer({{5, 0, 10}, {0, 0, -1}});
+    ctx.setPointerButton(true);
+    session->tick(2);
+    ctx.setPointerButton(false);
+    session->tick(3);
+    CHECK(requests.empty());
+    CHECK(ctx.boundViewpoint() == root);
+    CHECK(session->anchorDiagnostics().empty());
+    ctx.setPointer({{0, 0, 10}, {0, 0, -1}});
+    ctx.setPointerButton(true);
+    session->tick(4);
+    CHECK(requests.empty());
+    ctx.setPointerButton(false);
+    session->tick(5);
+    CHECK(requests == std::vector<std::size_t>{2, 3, 4, 5, 6, 7, 8});
+    session->tick(6);
+    CHECK(requests == std::vector<std::size_t>{2, 3, 4, 5, 6, 7, 8, 8});
+    CHECK(ctx.boundViewpoint() == root);
+    completed = true;
+    session->tick(7);
+    session->tick(19);
+    CHECK(requests == std::vector<std::size_t>{2, 3, 4, 5, 6, 7, 8, 8, 8, 9});
+    REQUIRE(session->anchorDiagnostics().size() == 1);
+    CHECK(session->anchorDiagnostics().front().url == "#Missing");
+    auto *bound = ctx.boundViewpoint();
+    REQUIRE(bound);
+    CHECK(bound->getDEF() == (found ? "Root" : "Local"));
+  }
+}
+
 TEST_CASE("resolver base: recursive refs, movie descriptors and legacy callbacks") {
   auto doc = sdk::parseDocument(document(R"(
     <Shape><Appearance><MultiTexture>
