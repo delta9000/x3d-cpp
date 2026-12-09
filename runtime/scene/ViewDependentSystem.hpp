@@ -58,10 +58,10 @@ public:
     }
   }
 
-  // §22.4.1, §22.4.3: removing an active sensor ends its activity.
+  // §22.4.1–§22.4.3: removing an active sensor ends its activity.
   void beforeDetach(X3DNode *node, X3DExecutionContext &ctx) override {
     if (auto it = sensorActive_.find(node); it != sensorActive_.end())
-      deactivateIfActive(node, it->second, ctx.now(), ctx);
+      leaveHierarchy(node, it->second, ctx.now(), ctx);
   }
 
   void detach(X3DNode *node, X3DExecutionContext &) override {
@@ -163,7 +163,7 @@ public:
       sensorPaths_[node].push_back({ctx.worldTransformAny(node), {}});
     for (auto &[node, active] : sensorActive_) {
       if (gate && !sensorPaths_.count(node)) {
-        deactivateIfActive(node, active, now, ctx);
+        leaveHierarchy(node, active, now, ctx);
         continue;
       }
       if (dynamic_cast<const x3d::nodes::ProximitySensor *>(node) != nullptr ||
@@ -217,6 +217,26 @@ private:
     ctx.postEvent(node, "isActive", std::any(false));
     ctx.postEvent(node, "exitTime", std::any(static_cast<SFTime>(now)));
     if (sensorHook_) sensorHook_(node, false, now);
+  }
+
+  void leaveHierarchy(X3DNode *node, bool &last, double now, X3DExecutionContext &ctx) {
+    if (!last) return;
+    if (geombounds::getField<bool>(*node, "enabled", true)) {
+      // The removal has already invalidated the hierarchy path. Use the pose
+      // from its last occupied frame and send both fields even when unchanged.
+      if (const auto prox = proxState_.find(node);
+          prox != proxState_.end() && prox->second.has &&
+          dynamic_cast<const x3d::nodes::ProximitySensor *>(node) != nullptr) {
+        ctx.postEvent(node, "position_changed", std::any(prox->second.pos));
+        ctx.postEvent(node, "orientation_changed", std::any(prox->second.ori));
+      }
+      if (const auto transform = trSensorState_.find(node);
+          transform != trSensorState_.end() && transform->second.has) {
+        ctx.postEvent(node, "position_changed", std::any(transform->second.pos));
+        ctx.postEvent(node, "orientation_changed", std::any(transform->second.ori));
+      }
+    }
+    deactivateIfActive(node, last, now, ctx);
   }
 
   // The `children` MFNode slot of a grouping node (empty if absent). Matches the

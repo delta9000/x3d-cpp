@@ -3046,9 +3046,10 @@
 - id: environmental-proximity-inserted
   source: 22.4.1@f5449a0fd965
   surface: runtime
-  status: gap
+  status: verified
   summary: Runtime insertion of ProximitySensor into an already occupied region reports isActive, entry time and both pose fields.
-  remaining: Add a structural insertion test with independent checks for all four output events.
+  evidence:
+    - "native:view dependent: pose sensors deliver all four events on removal and reinsertion"
 
 - id: environmental-proximity-removed
   source: 22.4.1@5ed246965527
@@ -3056,8 +3057,8 @@
   status: partial
   summary: Runtime removal of an enabled active ProximitySensor reports exit and both pose outputs.
   evidence:
-    - "native:view dependent: sensor removed from children"
-  remaining: Exercise actual removal and both pose output events. The common activity deactivation path posts the exit without a pose.
+    - "native:view dependent: pose sensors deliver all four events on removal and reinsertion"
+  remaining: Stable-pose removal delivers both poses through ROUTEs. Verify removal concurrent with viewer or ancestor motion and removal of only the occupied placement of a shared sensor.
 
 - id: environmental-transform-nonnegative-size
   source: 22.4.2@bbc437e8f5e1
@@ -3121,18 +3122,19 @@
 - id: environmental-transform-inserted
   source: 22.4.2@6a99b79320f1
   surface: runtime
-  status: gap
+  status: verified
   summary: Runtime insertion of TransformSensor into an already occupied region reports isActive, entry time and both pose fields.
-  remaining: Add a structural insertion test with independent checks for all four output events.
+  evidence:
+    - "native:view dependent: pose sensors deliver all four events on removal and reinsertion"
 
 - id: environmental-transform-removed
   source: 22.4.2@cadc639295ca
   surface: runtime
-  status: gap
+  status: partial
   summary: Runtime removal of an enabled active TransformSensor reports exit and both pose outputs.
   evidence:
-    - "model:TransformSensor.exit"
-  remaining: Exercise actual removal and both pose output events. The common activity deactivation path posts the exit without a pose.
+    - "native:view dependent: pose sensors deliver all four events on removal and reinsertion"
+  remaining: Stable-pose removal delivers both poses through ROUTEs. Verify removal concurrent with target or ancestor motion and removal of only the occupied placement of a shared sensor.
 
 - id: environmental-visibility-nonnegative-size
   source: 22.4.3@bbc437e8f5e1
@@ -3240,9 +3242,10 @@
 - id: environmental-transform-independence
   source: 22.4.2/prose/5
   surface: runtime
-  status: gap
+  status: verified
   summary: Co-located TransformSensors independently report the motion of a shared target.
-  remaining: Exercise two nested sensors observing the same target in overlapping regions.
+  evidence:
+    - "native:view dependent: nested transform sensors track a shared target independently"
 
 - id: environmental-transform-union
   source: 22.4.2/prose/6
