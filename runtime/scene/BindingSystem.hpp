@@ -78,6 +78,28 @@ public:
       walk(root.get(), seen);
     for (const auto &peer : scene.protoPeerNodes)
       walk(peer.get(), seen);
+
+    initialFirst_.clear();
+    if (scene.expandedInlines.empty()) {
+      for (const auto &[key, nodes] : enrolled_)
+        if (!nodes.empty()) initialFirst_.emplace(key, nodes.front());
+      return;
+    }
+
+    // §7.2.2: eagerly expanded Inline nodes are live bind targets, but
+    // cannot occupy the initial stacks of the containing world.
+    seen.clear();
+    for (const auto &root : scene.rootNodes) findInitial(root.get(), scene, seen);
+    std::unordered_set<const X3DNode *> placedPeers;
+    for (const auto &placement : scene.protoPeerPlacements) {
+      const auto peer = placement.peer.lock();
+      if (!peer) continue;
+      placedPeers.insert(peer.get());
+      if (const auto primary = placement.primary.lock(); primary && seen.contains(primary.get()))
+        findInitial(peer.get(), scene, seen);
+    }
+    for (const auto &peer : scene.protoPeerNodes)
+      if (!placedPeers.contains(peer.get())) findInitial(peer.get(), scene, seen);
   }
 
   // Dynamically loaded Inline content is enrolled without initial binding.
@@ -95,12 +117,11 @@ public:
       setIsBound(n, bound);
       setBindTime(n, t);
     };
-    for (auto &kv : enrolled_) {
-      const Key &key = kv.first;
-      if (!kv.second.empty() && !stacks_[key].top()) {
+    for (const auto &[key, first] : initialFirst_) {
+      if (!stacks_[key].top()) {
         if (sink_ && key.second == "Viewpoint" && key.first == activeLayer())
           sink_(BindTransition::Push);
-        stacks_[key].pushDefault(kv.second.front(), emit);
+        stacks_[key].pushDefault(first, emit);
       }
     }
     // §23.3.1: a viewpoint's navigationInfo receives set_bind TRUE when the
@@ -217,7 +238,7 @@ private:
       auto &stack = stacks_[Key{layer, cat}];
       const bool navigation = sink_ && cat == "Viewpoint" && layer == activeLayer();
       if (v) {
-        if (navigation) sink_(BindTransition::Push);
+        if (navigation && stack.top() != node) sink_(BindTransition::Push);
         stack.bind(node, emit);
       } else {
         if (navigation && stack.top() == node) sink_(BindTransition::Pop);
@@ -239,6 +260,18 @@ private:
     });
   }
 
+  void findInitial(X3DNode *node, const Scene &scene,
+                   std::unordered_set<const X3DNode *> &seen) {
+    if (!node || scene.expandedInlines.contains(node) ||
+        (frozen_ && frozen_(node)) || !seen.insert(node).second)
+      return;
+    if (dynamic_cast<X3DBindableNode *>(node))
+      initialFirst_.try_emplace(Key{layerOf(node), category(node)}, node);
+    forEachChildNode(*node, [&](const FieldInfo &field, const auto &child) {
+      if (!rendered::isSceneField(*node, field)) findInitial(child.get(), scene, seen);
+    });
+  }
+
   CallbackLifetime callbacks_;
   Poster poster_;
   Clock clock_;
@@ -248,6 +281,7 @@ private:
   ActiveLayer activeLayer_;
   std::map<Key, BindingStack> stacks_;
   std::map<Key, std::vector<X3DNode *>> enrolled_;
+  std::map<Key, X3DNode *> initialFirst_;
 };
 
 } // namespace x3d::runtime

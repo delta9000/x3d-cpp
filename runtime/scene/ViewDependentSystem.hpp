@@ -613,7 +613,7 @@ private:
     auto &ms = motion_[node];
     if (inside != last) {
       double edge = now;
-      if (ms.has && now > ms.t)
+      if (ms.has && now > ms.t && !ctx.viewpointJumped(layer))
         edge = ms.t + segmentBoxFraction(ms.eyeWorld, eyeWorld, inv, center, size, inside) *
                           (now - ms.t);
       last = inside;

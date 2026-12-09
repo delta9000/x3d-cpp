@@ -130,7 +130,18 @@ void X3DExecutionContext::buildSceneGraph(Scene &scene) {
   bindings_.enrollScene(scene,
       [this](X3DNode *n, const std::string &f, std::any v) { postEvent(n, f, std::move(v)); },
       [this] { return now(); },
-      [this](BindTransition k) { lastVpTransition_ = k; },
+      [this](BindTransition transition) {
+        if (transition == BindTransition::Push && cascade_.deliveringViewpointUrlBind()) {
+          const auto *nav = dynamic_cast<const x3d::nodes::NavigationInfo *>(boundNavigationInfo());
+          const auto types = nav ? nav->getType() : MFString{};
+          const bool restricted = std::find(types.begin(), types.end(), "ANY") == types.end() &&
+              std::any_of(types.begin(), types.end(), [](const std::string &type) {
+                return type == "WALK" || type == "FLY" || type == "EXAMINE" || type == "NONE";
+              });
+          transition = restricted ? BindTransition::UrlJump : BindTransition::UrlPush;
+        }
+        lastVpTransition_ = transition;
+      },
       [this](const X3DNode *n) { return isStaticDescendant(n); });
   bindings_.bindDefaults();
   pick_.build(scene);
@@ -290,6 +301,39 @@ auto X3DExecutionContext::protoInterfaceField(const X3DNode *node, const std::st
     if (child)
       if (auto hit = lookIn(*child)) return hit;
   return std::nullopt;
+}
+
+bool X3DExecutionContext::bindViewpointFragment(const X3DNode *source,
+                                                const std::string &fragment) {
+  if (!scene_ || fragment.size() < 2 || fragment.front() != '#') return false;
+  const auto scopeOf = [&](const X3DNode *node) {
+    if (scene_->expandedInlines.empty()) return scene_;
+    std::vector<const X3DNode *> parents; // nearest parent first
+    pick_.worldOf(node, &parents);
+    for (const X3DNode *parent : parents) {
+      const auto wrapper = scene_->expandedInlines.find(const_cast<X3DNode *>(parent));
+      if (wrapper == scene_->expandedInlines.end()) continue;
+      const auto child = scene_->expandedInlineScenes.find(wrapper->second.get());
+      if (child != scene_->expandedInlineScenes.end() && child->second)
+        return static_cast<const Scene *>(child->second.get());
+    }
+    return scene_;
+  };
+  const Scene *scope = scopeOf(source);
+  const std::string name = fragment.substr(1);
+  const auto bind = [&](X3DNode *node) {
+    if (!dynamic_cast<x3d::nodes::X3DViewpointNode *>(node) ||
+        removedNode(node) || isStaticDescendant(node))
+      return false;
+    cascade_.postViewpointUrlBind(node);
+    return true;
+  };
+  if (auto named = scope->resolve(name)) return bind(named.get());
+  // Programmatic scenes may use setDEF without populating Scene::defs.
+  for (const X3DNode *layer : layerIndex().layers())
+    for (X3DNode *candidate : bindings_.enrolled("Viewpoint", layer))
+      if (candidate->getDEF() == name && scopeOf(candidate) == scope) return bind(candidate);
+  return false;
 }
 
 FieldWriteResult X3DExecutionContext::postEvent(X3DNode *node, const std::string &field, std::any value) {
