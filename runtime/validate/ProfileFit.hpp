@@ -28,9 +28,9 @@ struct ComponentShortfall {
 std::vector<ComponentShortfall> profileShortfalls(const Scene &scene, Profile profile,
                                                   std::span<const Component> declared = {});
 
-/// The first of `candidates` that covers `scene`, or empty. With no candidates
-/// every profile is tried, smallest first (Core, Interchange, CADInterchange,
-/// Interactive, Immersive, MedicalInterchange, Full).
+/// The first of `candidates` that covers `scene`, or empty. The default order
+/// tries Core, Interchange, CADInterchange, Interactive, Immersive,
+/// MedicalInterchange and Full. Request MPEG4Interactive explicitly.
 /// The components and their highest levels that `profile` includes (§F),
 /// ordered by component name.
 std::vector<Component> profileComponents(Profile profile);

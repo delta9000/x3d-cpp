@@ -6,6 +6,8 @@ docs/conformance/profiles.yaml. This test regenerates them to a temp dir and ass
 the committed copies match, while pinning key facts from the published tables.
 """
 
+import json
+import re
 import subprocess
 import sys
 from pathlib import Path
@@ -100,3 +102,18 @@ def test_node_levels_follow_the_support_tables(tmp_path):
                 '{"MovieTexture", {"Texturing", 4}}', '{"ParticleSystem", {"ParticleSystems", 1}}',
                 '{"TwoSidedMaterial", {"Shape", 3}}'):
         assert row in table, row
+
+
+def test_profile_tables_match_published_levels(tmp_path):
+    rows = _rows(tmp_path)
+    source = REPO_ROOT / "docs/conformance/requirements-sources.json"
+    profiles = json.loads(source.read_text())["profiles"]
+    assert rows.keys() == profiles.keys()
+    for name, row in rows.items():
+        levels = {key: int(level) for key, level in re.findall(r'\{"(\w+)", (\d+)\}', row)}
+        expected = profiles[name]
+        if name == "Full":
+            # The shared runtime table adds the two 4.1 extensions.
+            expected = expected | {"Text": 2, "GaussianSplats": 1}
+        assert levels == expected, name
+    assert rows["MPEG4Interactive"].endswith('{"ElevationGrid"}},')

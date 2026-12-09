@@ -3,7 +3,8 @@
 # REVIEWED REFERENCE DATA (not derived from the UOM). Every profile is the
 # "Components and levels" table of its annex in ISO/IEC 19775-1 (X3D 4.0, the
 # 4.1 CD is unchanged): Core A.2, Interchange B.2, Interactive C.2, Immersive E.2,
-# Full F.2, CADInterchange H.2, MedicalInterchange (Annex M) L.2. A node is in
+# MPEG4Interactive D.2, Full F.2, CADInterchange H.2,
+# MedicalInterchange (Annex M) L.2. A node is in
 # profile P when P lists the node's component at or above the node's level
 # (`componentLevel()`, with the COMPONENT_LEVELS overlay of
 # src/x3d_cpp_gen/conformance/errata.py), or when node_inclusions lists it for P.
@@ -142,11 +143,28 @@ profiles:
     TextureProjection: 2
     GaussianSplats: 1
 
-# Nodes a profile's node table (B.3, C.3, E.3, H.3, L.3) requires although the
+  MPEG4Interactive:
+    Core: 1
+    Time: 1
+    Networking: 2
+    Grouping: 2
+    Rendering: 1
+    Shape: 1
+    Geometry3D: 2
+    Lighting: 2
+    Texturing: 1
+    Interpolation: 2
+    PointingDeviceSensor: 1
+    EnvironmentalSensor: 1
+    Navigation: 1
+    EnvironmentalEffects: 1
+
+# Nodes a profile's node table (B.3, C.3, D.3, E.3, H.3, L.3) requires although the
 # profile's component table stops below the node's level.
 node_inclusions:
   Interchange: [MultiTexture]
   CADInterchange: [FillProperties, MultiTexture, PointProperties]
   Interactive: [MultiTexture, StringSensor, VisibilitySensor]
   Immersive: [MovieTexture]
+  MPEG4Interactive: [ElevationGrid]
   MedicalInterchange: [MultiTexture]

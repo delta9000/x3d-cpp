@@ -25,7 +25,7 @@ def detect_document_version(xml: str) -> str | None:
 # Most corpus profiles are 3.0-era; newer profiles floor higher. Unknown → 3.0.
 _PROFILE_FLOOR = {
     "Core": "3.0", "Interchange": "3.0", "Interactive": "3.0",
-    "MPEG-4": "3.0", "Immersive": "3.0", "Full": "3.0",
+    "MPEG-4": "3.0", "MPEG4Interactive": "3.0", "Immersive": "3.0", "Full": "3.0",
     "CADInterchange": "3.1", "MedicalInterchange": "3.2",
 }
 _XSI = "{http://www.w3.org/2001/XMLSchema-instance}noNamespaceSchemaLocation"

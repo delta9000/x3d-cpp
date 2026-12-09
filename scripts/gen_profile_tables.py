@@ -29,9 +29,10 @@ UOM_VERSION = "4.1"
 UOM = str(files("x3d_cpp_gen").joinpath("data", f"X3dUnifiedObjectModel-{UOM_VERSION}.xml"))
 PROFILES = os.path.join(REPO, "docs", "conformance", "profiles.yaml")
 
-# Profiles modelled by `x3d validate` (must match runtime::Profile, smallest -> largest).
+# Keep the existing default fit order. MPEG4Interactive is a specialized
+# document profile, fitted when it is explicitly requested.
 PROFILE_ORDER = ["Core", "Interchange", "CADInterchange", "Interactive",
-                 "Immersive", "MedicalInterchange", "Full"]
+                 "Immersive", "MedicalInterchange", "Full", "MPEG4Interactive"]
 
 
 def node_component_map():
