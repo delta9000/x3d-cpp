@@ -12,6 +12,7 @@
 #include "x3d/nodes/Coordinate.hpp"
 #include "x3d/nodes/CoordinateDamper.hpp"
 #include "x3d/nodes/Disk2D.hpp"
+#include "x3d/nodes/FloatVertexAttribute.hpp"
 #include "x3d/nodes/FontStyle.hpp"
 #include "x3d/nodes/HAnimHumanoid.hpp"
 #include "x3d/nodes/HAnimJoint.hpp"
@@ -400,6 +401,12 @@ void sceneStructure(const Scene &rootScene, Diagnostics &out) {
             disk && disk->getInnerRadius() > disk->getOuterRadius())
           add(out, Category::Range, Severity::Error,
               "Disk2D.innerRadius must not exceed outerRadius");
+        if (const auto *attribute = dynamic_cast<const nodes::FloatVertexAttribute *>(node)) {
+          const int components = attribute->getNumComponents();
+          if (components >= 1 && components <= 4 && attribute->getValue().size() % components != 0)
+            add(out, Category::Value, Severity::Error,
+                "FloatVertexAttribute.value length must be a multiple of numComponents");
+        }
         if (const auto *joint = dynamic_cast<const nodes::HAnimJoint *>(node)) {
           const auto checkTriplet = [&](std::string_view field, const auto &values) {
             if (!values.empty() && values.size() != 3)
@@ -604,7 +611,7 @@ void profileDeclaration(const X3DDocument &doc, Diagnostics &out) {
     add(out, Category::ProfileToken, Severity::Error, "X3D document requires a PROFILE declaration");
 }
 
-// Tables B.3, C.3, D.3, E.3 and M.3 specify profile-specific file limits.
+// Tables B.3, C.3, D.3, E.3, F.3 and M.3 specify profile-specific file limits.
 void profileFaceLimits(const nodes::IndexedFaceSet &mesh, bool interchange, Diagnostics &out) {
   const auto &indices = mesh.getCoordIndex();
   if (interchange) {
@@ -690,7 +697,8 @@ void profileExceedances(const X3DDocument &doc, Diagnostics &out) {
   if (doc.scene.sourceVersion == core::X3DVersion{4, 0}) {
     const bool interchange = doc.profile == Profile::Interchange || doc.profile == Profile::Interactive ||
                              doc.profile == Profile::MPEG4Interactive;
-    if (interchange || doc.profile == Profile::Immersive || doc.profile == Profile::MedicalInterchange)
+    if (interchange || doc.profile == Profile::Immersive || doc.profile == Profile::MedicalInterchange ||
+        (doc.profile == Profile::Full && doc.profileRaw == "Full"))
       profileGeometryLimits(doc.scene, interchange, out);
   }
   if (doc.profile == Profile::MPEG4Interactive && doc.scene.sourceVersion == core::X3DVersion{4, 0}) {

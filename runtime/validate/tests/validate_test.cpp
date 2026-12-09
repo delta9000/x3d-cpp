@@ -851,6 +851,19 @@ TEST_CASE("validate rejects reversed Disk2D radii") {
   CHECK(issues.front().message == "Disk2D.innerRadius must not exceed outerRadius");
 }
 
+TEST_CASE("validate checks FloatVertexAttribute tuple lengths") {
+  const auto doc = parse(
+      R"(<X3D version='4.0' profile='Full'><Scene><Shape><TriangleSet>)"
+      R"(<FloatVertexAttribute name='valid' numComponents='2' value='1 2 3 4'/>)"
+      R"(<FloatVertexAttribute name='empty' numComponents='3' value=''/>)"
+      R"(<FloatVertexAttribute name='incomplete' numComponents='3' value='1 2 3 4'/>)"
+      R"(</TriangleSet></Shape></Scene></X3D>)");
+  const auto issues = only(doc, Category::Value);
+  REQUIRE(issues.size() == 1);
+  CHECK(issues.front().severity == Severity::Error);
+  CHECK(issues.front().message == "FloatVertexAttribute.value length must be a multiple of numComponents");
+}
+
 TEST_CASE("MPEG4Interactive counts UTF-8 octets in authored DEF names") {
   std::string prefix;
   for (int i = 0; i < 25; ++i) prefix += "\xC3\xA9";
@@ -889,8 +902,7 @@ TEST_CASE("Interchange-family profiles validate IndexedFaceSet file limits") {
     CHECK(malformed[0].message.ends_with("last face to end with -1"));
     CHECK(malformed[1].message.ends_with("no repeated coordIndex"));
   }
-  CHECK(only(mesh("Full", "0 1 2 3 4 5 6 7 8 9 10"), Category::Range).empty());
-  CHECK(only(mesh("Full", "0 1 2 3 4 5 6 7 8 9 10"), Category::Value).empty());
+  CHECK(only(mesh("Full", "0 1 0 -1 0 1 2"), Category::Value).empty());
 
   std::string faces;
   for (int i = 0; i < 5000; ++i) faces += "0 1 2 -1 ";
@@ -908,7 +920,7 @@ TEST_CASE("Interchange-family profiles validate IndexedFaceSet file limits") {
   CHECK(tooManyIndices.front().message.ends_with("fewer than 65,535 coordIndex entries"));
 }
 
-TEST_CASE("Immersive and MedicalInterchange limit IndexedFaceSet index fields") {
+TEST_CASE("Immersive, Full and MedicalInterchange limit IndexedFaceSet index fields") {
   const auto mesh = [](const std::string &profile, const std::string &attributes) {
     const std::string xml = "<X3D version='4.0' profile='" + profile + "'><Scene>"
         "<Shape><IndexedFaceSet " + attributes + "/></Shape></Scene></X3D>";
@@ -919,7 +931,7 @@ TEST_CASE("Immersive and MedicalInterchange limit IndexedFaceSet index fields") 
   for (int i = 0; i < 3748; ++i) faces += "0 1 2 -1 ";
   const std::string belowLimit = faces + "0 1 2 3 4 5 -1";
   const std::string atLimit = faces + "0 1 2 3 4 5 6 -1";
-  for (const std::string profile : {"Immersive", "MedicalInterchange"}) {
+  for (const std::string profile : {"Immersive", "Full", "MedicalInterchange"}) {
     CAPTURE(profile);
     for (const std::string field : {"coordIndex", "colorIndex", "normalIndex", "texCoordIndex"}) {
       CAPTURE(field);
@@ -932,6 +944,5 @@ TEST_CASE("Immersive and MedicalInterchange limit IndexedFaceSet index fields") 
     REQUIRE(longFace.size() == 1);
     CHECK(longFace.front().message.ends_with("at most 10 vertices per face"));
   }
-  for (const std::string profile : {"Full", "Interchange"})
-    CHECK(only(mesh(profile, "coordIndex='" + atLimit + "'"), Category::Range).empty());
+  CHECK(only(mesh("Interchange", "coordIndex='" + atLimit + "'"), Category::Range).empty());
 }
