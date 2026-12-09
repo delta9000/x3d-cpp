@@ -54,6 +54,8 @@
 
 #include <algorithm>
 #include <cmath>
+#include <exception>
+#include <new>
 #include <cstdint>
 #include <memory>
 #include <optional>
@@ -1342,80 +1344,79 @@ private:
     return handle;
   }
 
+  // A pending candidate keeps precedence. Fetch and decode failures make
+  // only that candidate uninterpretable and allow the remaining URLs.
+  ClipLoad decodeAudioUrls(const MFString &urls, extract::AssetKind kind,
+                           const AudioDecoder &decoder, DecodedAudio &audio) {
+    if (!resolver_ || !decoder) return ClipLoad::Pending;
+    for (const auto &url : urls) {
+      if (url.empty()) continue;
+      try {
+        const auto result = resolver_(url, kind);
+        if (result.pending()) return ClipLoad::Pending;
+        if (!result.ready()) continue;
+        audio = decoder(result.bytes);
+        if (audio.ok && !audio.samples.empty() && audio.sampleRate > 0.0f)
+          return ClipLoad::Ready;
+      } catch (const std::bad_alloc &) {
+        throw;
+      } catch (const std::exception &) {
+        // A transport or decoder may report rejection by throwing.
+      }
+    }
+    return ClipLoad::Failed;
+  }
+
   // An empty buffer loads the url asset through the AudioClip path. The
   // decoded rate is posted as sampleRate when none is authored, so the
   // lifecycle knows the duration.
   ClipLoad loadBufferUrl(x3d::nodes::BufferAudioSource *bas, NodeHandle &out) {
-    // A host may wire the resolver or decoder after the scene loads: wait.
-    if (!resolver_ || !decoder_) return ClipLoad::Pending;
     if (!bas->getLoad()) return ClipLoad::Pending;
-    bool pending = false;
-    for (const std::string &url : bas->getUrl()) {
-      const extract::AssetResult r = resolver_(url, extract::AssetKind::Audio);
-      if (r.pending()) { pending = true; break; }
-      if (!r.ready()) continue;
-      DecodedAudio audio = decoder_(r.bytes);
-      if (!audio.ok || audio.samples.empty() || audio.sampleRate <= 0.0f) continue;
-      if (ctx_ && !(bas->getSampleRate() > 0.0f))
-        ctx_->postEvent(bas, "sampleRate", std::any(SFFloat{audio.sampleRate}));
-      limitDuration(audio.samples, bas->getBufferDuration(), audio.sampleRate);
-      out = createBuffer(bas, std::move(audio.samples), audio.sampleRate);
-      return out == kInvalidNodeHandle ? ClipLoad::Failed : ClipLoad::Ready;
-    }
-    return pending ? ClipLoad::Pending : ClipLoad::Failed;
+    DecodedAudio audio;
+    const auto status = decodeAudioUrls(bas->getUrl(), extract::AssetKind::Audio, decoder_, audio);
+    if (status != ClipLoad::Ready) return status;
+    if (ctx_ && !(bas->getSampleRate() > 0.0f))
+      ctx_->postEvent(bas, "sampleRate", std::any(SFFloat{audio.sampleRate}));
+    limitDuration(audio.samples, bas->getBufferDuration(), audio.sampleRate);
+    out = createBuffer(bas, std::move(audio.samples), audio.sampleRate);
+    return out == kInvalidNodeHandle ? ClipLoad::Failed : ClipLoad::Ready;
   }
 
-  // Fetch the clip's urls in order and decode the first that loads. Ready
-  // creates the Buffer node (its PCM crosses the seam here, once) and posts
-  // duration_changed; Pending means retry next tick.
+  // A decoded clip creates the Buffer node and publishes its duration.
   ClipLoad loadClip(x3d::nodes::AudioClip *clip, NodeHandle &out) {
-    // A host may wire the resolver or decoder after the scene loads: wait.
-    if (!resolver_ || !decoder_) return ClipLoad::Pending;
-    // §9.3.2: load FALSE defers reading the url until load becomes TRUE.
     if (!clip->getLoad()) return ClipLoad::Pending;
-    bool pending = false;
-    for (const std::string &url : clip->getUrl()) {
-      const extract::AssetResult r = resolver_(url, extract::AssetKind::Audio);
-      if (r.pending()) { pending = true; break; }
-      if (!r.ready()) continue;
-      DecodedAudio audio = decoder_(r.bytes);
-      if (!audio.ok || audio.samples.empty() || audio.sampleRate <= 0.0f) continue;
-      NodeParams bp;
-      bp.samples = std::move(audio.samples);
-      bp.sampleRate = audio.sampleRate;
-      bp.gain = clip->getGain();
-      out = backend_->createNode(NodeKind::Buffer, bp);
-      if (out == kInvalidNodeHandle) return ClipLoad::Failed;
-      if (ctx_)
-        ctx_->postEvent(clip, "duration_changed",
-                        std::any(SFTime{static_cast<double>(bp.samples.size()) / bp.sampleRate}));
-      return ClipLoad::Ready;
-    }
-    return pending ? ClipLoad::Pending : ClipLoad::Failed;
+    DecodedAudio audio;
+    const auto status = decodeAudioUrls(clip->getUrl(), extract::AssetKind::Audio, decoder_, audio);
+    if (status != ClipLoad::Ready) return status;
+    NodeParams bp;
+    bp.samples = std::move(audio.samples);
+    bp.sampleRate = audio.sampleRate;
+    bp.gain = clip->getGain();
+    out = backend_->createNode(NodeKind::Buffer, bp);
+    if (out == kInvalidNodeHandle) return ClipLoad::Failed;
+    if (ctx_)
+      ctx_->postEvent(clip, "duration_changed",
+                      std::any(SFTime{static_cast<double>(bp.samples.size()) / bp.sampleRate}));
+    return ClipLoad::Ready;
   }
 
   ClipLoad loadMovieAudio(x3d::nodes::MovieTexture *movie, NodeHandle &out) {
-    if (!resolver_ || !movieAudioDecoder_) return ClipLoad::Pending;
     if (!movie->getLoad()) return ClipLoad::Pending;
-    for (const std::string &url : movie->getUrl()) {
-      const extract::AssetResult r = resolver_(url, extract::AssetKind::Movie);
-      if (r.pending()) return ClipLoad::Pending;
-      if (!r.ready()) continue;
-      DecodedAudio audio = movieAudioDecoder_(r.bytes);
-      if (!audio.ok || audio.samples.empty() || audio.sampleRate <= 0.0f) continue;
-      NodeParams bp;
-      bp.samples = std::move(audio.samples);
-      bp.sampleRate = audio.sampleRate;
-      bp.gain = movie->getGain();
-      out = backend_->createNode(NodeKind::Buffer, bp);
-      // X3D 4.1 MovieTexture.hasSound: an audio track decoded, so the file
-      // has one. FALSE is the host's to report (reportMovieHasSound): a decode
-      // failure does not prove the file has no audio.
-      if (ctx_ && !movie->getHasSound())
-        ctx_->postOutputEvent(movie, "hasSound", std::any(SFBool{true}));
-      return out == kInvalidNodeHandle ? ClipLoad::Failed : ClipLoad::Ready;
-    }
-    return ClipLoad::Failed;
+    DecodedAudio audio;
+    const auto status = decodeAudioUrls(movie->getUrl(), extract::AssetKind::Movie,
+                                        movieAudioDecoder_, audio);
+    if (status != ClipLoad::Ready) return status;
+    NodeParams bp;
+    bp.samples = std::move(audio.samples);
+    bp.sampleRate = audio.sampleRate;
+    bp.gain = movie->getGain();
+    out = backend_->createNode(NodeKind::Buffer, bp);
+    // X3D 4.1 MovieTexture.hasSound: an audio track decoded, so the file
+    // has one. FALSE is the host's to report (reportMovieHasSound): a decode
+    // failure does not prove the file has no audio.
+    if (ctx_ && !movie->getHasSound())
+      ctx_->postOutputEvent(movie, "hasSound", std::any(SFBool{true}));
+    return out == kInvalidNodeHandle ? ClipLoad::Failed : ClipLoad::Ready;
   }
 
   template<class Media, class Load>

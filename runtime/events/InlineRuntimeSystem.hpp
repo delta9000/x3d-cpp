@@ -58,7 +58,14 @@ public:
         lod && (!lod->getRootUrl().empty() || !lod->getChild1Url().empty() ||
                 !lod->getChild2Url().empty() || !lod->getChild3Url().empty() ||
                 !lod->getChild4Url().empty()))
-      geoLods_.try_emplace(lod);
+      if (auto [state, inserted] = geoLods_.try_emplace(lod); inserted) {
+        state->second.baseUrl = baseUrl_;
+        for (const auto &[owner, base] : scene_.nodeBaseUrls) {
+          if (owner.lock().get() != lod) continue;
+          state->second.baseUrl = base;
+          break;
+        }
+      }
   }
 
   void detach(X3DNode *node, X3DExecutionContext &) override {
@@ -194,6 +201,7 @@ private:
     bool everAttached = false;
   };
   struct GeoLodState {
+    std::string baseUrl;
     // Authored rootNode content has no child Scene to retain its field entries.
     // Keep only that subgraph's entries while a URL tile is displayed.
     DynamicFieldStore authoredRootFields;
@@ -202,14 +210,14 @@ private:
     int displayed = -1;
   };
 
-  Tile loadTile(const MFString &urls) {
+  Tile loadTile(const MFString &urls, const std::string &base) {
     if (urls.empty()) return {};
     auto inl = std::make_shared<x3d::nodes::Inline>();
     inl->setUrl(urls);
     Scene tile;
     tile.rootNodes.push_back(inl);
     std::vector<InlineWarning> tileWarnings;
-    expandInlines(tile, resolver_, baseUrl_, tileWarnings);
+    expandInlines(tile, resolver_, base, tileWarnings);
     auto child = tile.expandedInlineScenes.find(inl.get());
     if (child == tile.expandedInlineScenes.end()) return {};
     return {child->second, tile.rootNodes.front()};
@@ -237,6 +245,7 @@ private:
           return nodes.count(r.from.get()) || nodes.count(r.to.get());
         }), scene_.resolvedInlineRoutes.end());
     tile = {};
+    std::erase_if(scene_.nodeBaseUrls, [](const auto &origin) { return origin.first.expired(); });
   }
 
   void showGeoLod(x3d::nodes::GeoLOD *lod, GeoLodState &state, int level,
@@ -279,6 +288,7 @@ private:
     auto addRoutes = [&](Tile &tile) {
       if (!tile.scene) return;
       scene_.authorFields->importFrom(*tile.scene->authorFields);
+      scene_.nodeBaseUrls.insert(tile.scene->nodeBaseUrls.begin(), tile.scene->nodeBaseUrls.end());
       const auto first = scene_.resolvedInlineRoutes.size();
       inline_detail::hoistChildRoutes(*tile.scene, scene_.resolvedInlineRoutes);
       for (std::size_t i = first; i < scene_.resolvedInlineRoutes.size(); ++i) {
@@ -326,7 +336,7 @@ private:
     const int wasDisplayed = state.displayed;
     const bool rootPending = lod->getRootNode().empty() && !state.root.group;
     if (rootPending)
-      state.root = loadTile(lod->getRootUrl());
+      state.root = loadTile(lod->getRootUrl(), state.baseUrl);
     bool childrenReady = false;
     if (near) {
       const MFString urls[4] = {lod->getChild1Url(), lod->getChild2Url(),
@@ -336,7 +346,7 @@ private:
       for (int i = 0; i < 4; ++i) {
         if (urls[i].empty()) continue;
         requested = true;
-        if (!state.children[i].group) state.children[i] = loadTile(urls[i]);
+        if (!state.children[i].group) state.children[i] = loadTile(urls[i], state.baseUrl);
         ready &= static_cast<bool>(state.children[i].group);
       }
       childrenReady = requested && ready;

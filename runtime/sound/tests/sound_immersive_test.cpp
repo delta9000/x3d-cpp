@@ -26,6 +26,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <stdexcept>
 #include <cstdint>
 #include <cstdio>
 #include <memory>
@@ -304,7 +305,10 @@ TEST_CASE("active pitch stays at activation rate") {
 
 TEST_CASE("movie texture source lifecycle") {
   auto movie = std::make_shared<MovieTexture>();
-  movie->setUrl(MFString{"movie.mpg"});
+  const MFString candidates{"bad.mpg", "missing-2.mpg", "missing-3.mpg", "missing-4.mpg",
+                            "missing-5.mpg", "missing-6.mpg", "missing-7.mpg", "missing-8.mpg",
+                            "missing-9.mpg", "movie.mpg"};
+  movie->setUrl(candidates);
   movie->setLoad(false);
   movie->setStartTime(1.0);
   movie->setStopTime(4.0);
@@ -312,13 +316,16 @@ TEST_CASE("movie texture source lifecycle") {
   auto snd = std::make_shared<Sound>();
   snd->setSource(movie);
   SoundSystem sound(std::make_shared<BuiltinDspBackend>());
-  int fetches = 0;
-  sound.setAssetResolver([&](const std::string &, extract::AssetKind kind) {
-    ++fetches;
+  MFString fetched;
+  sound.setAssetResolver([&](const std::string &url, extract::AssetKind kind) {
+    fetched.push_back(url);
     CHECK_MESSAGE((kind == extract::AssetKind::Movie), "movie source resolves as movie media");
-    return extract::AssetResult::makeReady({1});
+    if (url == "bad.mpg") return extract::AssetResult::makeReady({0});
+    if (url == "movie.mpg") return extract::AssetResult::makeReady({1});
+    return extract::AssetResult::makeFailed();
   });
-  sound.setMovieAudioDecoder([](const std::vector<std::uint8_t> &) {
+  sound.setMovieAudioDecoder([](const std::vector<std::uint8_t> &bytes) {
+    if (bytes == std::vector<std::uint8_t>{0}) throw std::runtime_error("movie decoder failed");
     DecodedAudio audio;
     audio.ok = true;
     audio.sampleRate = 48000.0f;
@@ -343,10 +350,10 @@ TEST_CASE("movie texture source lifecycle") {
     return rmsStereo(lr);
   };
   CHECK_MESSAGE((levelAt(0.0) < 1e-6), "movie audio is silent before activation");
-  CHECK_MESSAGE((fetches == 0), "load FALSE defers movie audio fetch");
+  CHECK_MESSAGE(fetched.empty(), "load FALSE defers movie audio fetch");
   movie->setLoad(true);
   CHECK_MESSAGE((levelAt(1.0) > 0.05), "movie audio plays while active");
-  CHECK_MESSAGE((fetches == 1), "movie audio is fetched once when load becomes TRUE");
+  CHECK_MESSAGE((fetched == candidates), "movie audio tries all ten candidates in order");
   ctx.process();
   CHECK_MESSAGE((movie->getHasSound()), "a decoded audio track sends hasSound TRUE (X3D 4.1)");
   movie->setSpeed(4.0f); // active speed remains captured at 2.

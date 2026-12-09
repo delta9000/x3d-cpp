@@ -1395,6 +1395,70 @@ struct PendingFetches {
 };
 } // namespace
 
+TEST_CASE("Session: GeoLOD loads the tenth URL of every tile from its document base") {
+  const std::string base = "memory://terrain";
+  const std::string directory = base + "/country";
+  const std::string tileScene =
+      "<X3D version='4.0' profile='Full'><Scene><Shape><Box/></Shape></Scene></X3D>";
+  std::vector<std::string> requests;
+  std::vector<std::string> expected;
+  std::string lod = "<GeoLOD DEF='Terrain' geoSystem='&quot;GC&quot;' range='10'";
+  const std::pair<const char *, const char *> fields[] = {
+      {"rootUrl", "root"}, {"child1Url", "bottom-left"}, {"child2Url", "bottom-right"},
+      {"child3Url", "top-left"}, {"child4Url", "top-right"}};
+  for (const auto &[field, name] : fields) {
+    lod += " " + std::string(field) + "='";
+    for (int index = 1; index <= 10; ++index) {
+      const std::string relative = std::string(name) + "-" + std::to_string(index) + ".x3d";
+      lod += "&quot;" + relative + "&quot; ";
+      expected.push_back(directory + "/" + relative);
+    }
+    lod += "'";
+  }
+  lod += "/>";
+  bool pending = true;
+  const auto resolvers = x3d::codec::assetResolversFrom(
+      [&](const std::string &url, AssetKind kind) {
+        CHECK(kind == AssetKind::Inline);
+        if (url == directory + "/terrain.x3d") {
+          const auto document = "<X3D version='4.0' profile='Full'><Scene>" + lod + "</Scene></X3D>";
+          return AssetResult::makeReady({document.begin(), document.end()});
+        }
+        requests.push_back(url);
+        if (!url.starts_with(directory + "/")) return AssetResult::makeFailed();
+        if (pending && url.ends_with("root-9.x3d")) return AssetResult::makePending();
+        if (url.ends_with("-10.x3d")) return AssetResult::makeReady({tileScene.begin(), tileScene.end()});
+        if (url.ends_with("-8.x3d")) return AssetResult::makeReady({'<'});
+        return AssetResult::makeFailed();
+      });
+  auto doc = x3d::codec::parseDocument(R"(<X3D version="4.0" profile="Full"><Scene>
+    <Viewpoint DEF="Eye" position="0 0 30"/><Inline url='"country/terrain.x3d"'/>
+    </Scene></X3D>)", x3d::codec::Encoding::XML, base, resolvers.proto, resolvers.inlineScene);
+  REQUIRE(doc.scene.expandedInlineScenes.size() == 1);
+  const auto terrain = doc.scene.expandedInlineScenes.begin()->second->resolve("Terrain");
+  REQUIRE(terrain);
+  SessionOptions options;
+  options.inlineResolver = resolvers.inlineScene;
+  options.baseUrl = base;
+  auto session = RuntimeSession::create(std::move(doc), options);
+  session->tick(0);
+  CHECK(session->fullSnapshot().added.empty());
+  REQUIRE(requests.size() >= 9);
+  CHECK(std::equal(expected.begin(), expected.begin() + 9, requests.begin()));
+  CHECK(std::ranges::find(requests, expected[9]) == requests.end());
+
+  pending = false;
+  requests.clear();
+  session->tick(1);
+  CHECK(requests == std::vector<std::string>(expected.begin(), expected.begin() + 10));
+  CHECK(session->fullSnapshot().added.size() == 1);
+  REQUIRE(session->context().writeField(session->scene().resolve("Eye").get(), "position",
+                                       SFVec3f{0, 0, 0}) == FieldWriteResult::Ok);
+  session->tick(2);
+  CHECK(requests == expected);
+  CHECK(session->fullSnapshot().added.size() == 4);
+}
+
 TEST_CASE("Session: nested deferred Inline uses its containing profile through fallback") {
   PendingFetches host;
   const std::string base = "memory://w/";

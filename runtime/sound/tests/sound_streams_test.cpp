@@ -21,6 +21,7 @@
 
 #include <cmath>
 #include <memory>
+#include <stdexcept>
 #include <string>
 #include <vector>
 
@@ -308,7 +309,10 @@ TEST_CASE("BufferAudioSource reports length and loads its url") {
   }
   SUBCASE("url asset") {
     auto src = std::make_shared<BufferAudioSource>();
-    src->setUrl(MFString{"absent.wav", "tone.wav"});
+    const MFString candidates{"throws.wav", "bad.wav", "missing-3.wav", "missing-4.wav",
+                              "missing-5.wav", "missing-6.wav", "missing-7.wav", "missing-8.wav",
+                              "missing-9.wav", "tone.wav"};
+    src->setUrl(candidates);
     src->setLoad(false);
     src->setStartTime(1.0);
     src->setBufferDuration(0.5);
@@ -319,14 +323,17 @@ TEST_CASE("BufferAudioSource reports length and loads its url") {
     media->attach(src.get(), ctx);
     ctx.addSystem(media);
     SoundSystem sound(std::make_shared<BuiltinDspBackend>());
-    int fetches = 0;
+    MFString fetched;
     sound.setAssetResolver([&](const std::string &url, extract::AssetKind kind) {
-      ++fetches;
+      fetched.push_back(url);
       CHECK(kind == extract::AssetKind::Audio);
+      if (url == "throws.wav") throw std::runtime_error("audio transport failed");
+      if (url == "bad.wav") return extract::AssetResult::makeReady({0});
       return url == "tone.wav" ? extract::AssetResult::makeReady({1})
                                : extract::AssetResult::makeFailed();
     });
-    sound.setAudioDecoder([](const std::vector<std::uint8_t> &) {
+    sound.setAudioDecoder([](const std::vector<std::uint8_t> &bytes) {
+      if (bytes == std::vector<std::uint8_t>{0}) return DecodedAudio{};
       DecodedAudio audio;
       audio.ok = true;
       audio.sampleRate = 1000.0f;
@@ -336,12 +343,12 @@ TEST_CASE("BufferAudioSource reports length and loads its url") {
     sound.attach(dest.get(), ctx);
     ctx.tick(0.0);
     sound.update(0.0, ctx);
-    CHECK(fetches == 0);
+    CHECK(fetched.empty());
     src->setLoad(true);
     ctx.tick(1.0);
     sound.update(1.0, ctx);
     ctx.process();
-    CHECK(fetches == 2);
+    CHECK(fetched == candidates);
     CHECK(src->getSampleRate() == 1000.0f);
     CHECK(src->getLength() == 500);
     CHECK(src->getBufferLength() == 500);

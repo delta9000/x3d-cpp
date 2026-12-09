@@ -771,9 +771,31 @@
     - "native:browser services: loadURL and replaceWorld reach the host after the tick"
     - "native:GLSL ShaderPart falls back to the tenth URL after a compilation failure"
     - "native:sound clip scene"
-  remaining: "The SDK reaches candidate ten for textures, Inline, EXTERNPROTO, Script, createX3DFromURL, GLSL ShaderPart with a stage compiler, and AudioClip. The BrowserRequest preserves all ten loadURL candidates, and replaceWorld snapshots its nodes. Check the remaining SDK URL families, including alternate audio sources and geographic loaders."
+    - "native:BufferAudioSource reports length and loads its url"
+    - "native:movie texture source lifecycle"
+    - "native:Session: GeoLOD loads the tenth URL of every tile from its document base"
+  remaining: "Trace the remaining SDK candidate paths, including DIS mapping model loads, GeoMetadata links, and the MovieTexture visual decoder contract. Verify Anchor navigation and any claimed PackagedShader format in a configured host."
   sdk:
     disposition: sdk
+
+- id: full-url-fallback-capacity-audio
+  source: F.6/table-F.4/6/fallback
+  split_from: full-url-fallback-capacity
+  surface: runtime
+  status: verified
+  summary: "AudioClip, BufferAudioSource and the MovieTexture audio path reach candidate ten in order after failed fetches and rejected audio data."
+  evidence:
+    - "native:sound clip scene"
+    - "native:BufferAudioSource reports length and loads its url"
+    - "native:movie texture source lifecycle"
+
+- id: full-url-fallback-capacity-geolod
+  source: F.6/table-F.4/6/fallback
+  split_from: full-url-fallback-capacity
+  surface: runtime
+  status: verified
+  summary: "GeoLOD tries ten ordered candidates for the root and all four child tiles using the containing document's base. A pending candidate holds its place before the next is attempted."
+  evidence: ["native:Session: GeoLOD loads the tenth URL of every tile from its document base"]
 
 - id: full-url-file-http-ftp
   source: F.6/table-F.4/6/protocols
@@ -6215,6 +6237,8 @@
     - "native:GLSL ShaderPart falls back to the tenth URL after a compilation failure"
     - "native:GLSL ShaderProgram skips source rejected by the stage compiler"
     - "native:sound clip scene"
+    - "native:BufferAudioSource reports length and loads its url"
+    - "native:movie texture source lifecycle"
   remaining: "Exercise decoder failures and terminal defaults in the remaining URL-object families and deferred host paths."
 
 - id: networking-url-model-document
@@ -15137,7 +15161,9 @@
   surface: runtime
   status: partial
   summary: "GeoLOD presents a root source until every specified near tile is loaded, unloads near tiles when outside range, and permits a shared recent-tile cache. Root URL and inline root are alternative sources. The tile order follows Figure 25.1. Visibility affects only display."
-  evidence: ["native:GeoLOD URL tiles wait, switch, unload, and recurse"]
+  evidence:
+    - "native:GeoLOD URL tiles wait, switch, unload, and recurse"
+    - "native:Session: GeoLOD loads the tenth URL of every tile from its document base"
   remaining: "Verify the illustrated four-slot ordering, partial child sets, visible FALSE events and optional cache behavior."
 
 - id: geospatial-prose-lod-events
