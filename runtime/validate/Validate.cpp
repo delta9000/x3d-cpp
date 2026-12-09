@@ -2,6 +2,7 @@
 
 #include "AppearanceFieldTypes.hpp"
 #include "FieldRead.hpp"
+#include "GeoNodes.hpp"
 #include "HAnimNames.hpp"
 #include "Layering.hpp"
 #include "MaterialSystem.hpp"
@@ -15,6 +16,7 @@
 #include "x3d/nodes/ComposedCubeMapTexture.hpp"
 #include "x3d/nodes/ComposedTexture3D.hpp"
 #include "x3d/nodes/Coordinate.hpp"
+#include "x3d/nodes/CoordinateDouble.hpp"
 #include "x3d/nodes/CoordinateDamper.hpp"
 #include "x3d/nodes/CoordinateInterpolator.hpp"
 #include "x3d/nodes/CoordinateInterpolator2D.hpp"
@@ -22,6 +24,7 @@
 #include "x3d/nodes/ElevationGrid.hpp"
 #include "x3d/nodes/FloatVertexAttribute.hpp"
 #include "x3d/nodes/FontStyle.hpp"
+#include "x3d/nodes/GeoCoordinate.hpp"
 #include "x3d/nodes/GeoElevationGrid.hpp"
 #include "x3d/nodes/HAnimHumanoid.hpp"
 #include "x3d/nodes/HAnimJoint.hpp"
@@ -70,9 +73,11 @@
 #include <cmath>
 #include <cstdint>
 #include <functional>
+#include <limits>
 #include <map>
 #include <memory>
 #include <set>
+#include <span>
 #include <unordered_set>
 #include <utility>
 #include <vector>
@@ -934,6 +939,175 @@ void profileDeclaration(const X3DDocument &doc, Diagnostics &out) {
     add(out, Category::ProfileToken, Severity::Error, "X3D document requires a PROFILE declaration");
 }
 
+// Table 13.2. Use the authored precision to test coincidence. Geospatial
+// coordinates are compared in geocentric metres, where planes and crossings
+// are preserved by the translation and rotation of GeoOrigin.
+std::vector<core::SFVec3d> indexedFacePoints(const nodes::IndexedFaceSet &mesh) {
+  const auto *coordinates = mesh.getCoord().get();
+  if (const auto *d = dynamic_cast<const nodes::CoordinateDouble *>(coordinates))
+    return d->getPoint();
+  std::vector<core::SFVec3d> points;
+  if (const auto *f = dynamic_cast<const nodes::Coordinate *>(coordinates)) {
+    points.reserve(f->getPoint().size());
+    for (const auto &p : f->getPoint()) points.push_back({p.x, p.y, p.z});
+  } else if (const auto *g = dynamic_cast<const nodes::GeoCoordinate *>(coordinates)) {
+    const auto system = geo::systemOf(*g);
+    points.reserve(g->getPoint().size());
+    for (const auto &p : g->getPoint()) {
+      core::SFVec3d point;
+      if (!geo::toGeocentric(system, p, point, geo::builtinProjection()))
+        point = {std::numeric_limits<double>::quiet_NaN(), 0, 0};
+      points.push_back(point);
+    }
+  }
+  return points;
+}
+
+using FacePoint = std::array<long double, 3>;
+
+long double faceDot(const FacePoint &a, const FacePoint &b) {
+  return a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+}
+
+FacePoint faceCross(const FacePoint &a, const FacePoint &b) {
+  return {a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2],
+          a[0] * b[1] - a[1] * b[0]};
+}
+
+bool faceEdgesCross(const std::vector<FacePoint> &points, const FacePoint &normal) {
+  const auto dominant = std::max_element(normal.begin(), normal.end(),
+      [](long double a, long double b) { return std::abs(a) < std::abs(b); });
+  const auto axis = static_cast<std::size_t>(dominant - normal.begin());
+  const auto u = (axis + 1) % 3;
+  const auto v = (axis + 2) % 3;
+  const auto orient = [u, v](const FacePoint &a, const FacePoint &b, const FacePoint &c) {
+    const auto area = (b[u] - a[u]) * (c[v] - a[v]) - (b[v] - a[v]) * (c[u] - a[u]);
+    return (area > 0) - (area < 0);
+  };
+  struct Edge {
+    std::size_t a, b;
+    long double u0, u1, v0, v1;
+  };
+  std::vector<Edge> edges;
+  edges.reserve(points.size());
+  for (std::size_t i = 0; i < points.size(); ++i) {
+    const auto j = (i + 1) % points.size();
+    const auto [u0, u1] = std::minmax(points[i][u], points[j][u]);
+    const auto [v0, v1] = std::minmax(points[i][v], points[j][v]);
+    edges.push_back({i, j, u0, u1, v0, v1});
+  }
+  std::ranges::sort(edges, {}, &Edge::u0);
+  for (std::size_t i = 0; i < edges.size(); ++i) {
+    const auto &a = edges[i];
+    for (std::size_t j = i + 1; j < edges.size() && edges[j].u0 <= a.u1; ++j) {
+      const auto &b = edges[j];
+      if (a.v1 < b.v0 || b.v1 < a.v0) continue;
+      const auto o1 = orient(points[a.a], points[a.b], points[b.a]);
+      const auto o2 = orient(points[a.a], points[a.b], points[b.b]);
+      if (a.b == b.a || b.b == a.a) {
+        // Neighbours share an endpoint, but a backtracking overlap is invalid.
+        if (o1 == 0 && o2 == 0 &&
+            (std::max(a.u0, b.u0) < std::min(a.u1, b.u1) ||
+             std::max(a.v0, b.v0) < std::min(a.v1, b.v1)))
+          return true;
+        continue;
+      }
+      const auto o3 = orient(points[b.a], points[b.b], points[a.a]);
+      const auto o4 = orient(points[b.a], points[b.b], points[a.b]);
+      if (o1 * o2 <= 0 && o3 * o4 <= 0) return true;
+    }
+  }
+  return false;
+}
+
+void restrictedIndexedFaces(const nodes::IndexedFaceSet &mesh, Diagnostics &out) {
+  const auto indices = std::span<const int>(mesh.getCoordIndex());
+  if (indices.empty()) return;
+  const auto coordinates = indexedFacePoints(mesh);
+  bool shortOrRepeated = false;
+  bool coincident = false;
+  bool outOfBounds = false;
+  bool nonPlanar = false;
+  bool crossed = false;
+  const auto inspect = [&](std::span<const int> face) {
+    std::unordered_set<int> distinct(face.begin(), face.end());
+    if (face.size() < 3 || distinct.size() != face.size()) {
+      shortOrRepeated = true;
+      return;
+    }
+    if (coordinates.empty()) return;
+    std::set<FacePoint> positions;
+    std::vector<FacePoint> points;
+    points.reserve(face.size());
+    for (int index : face) {
+      if (index < 0 || static_cast<std::size_t>(index) >= coordinates.size()) {
+        outOfBounds = true;
+        return;
+      }
+      const auto &p = coordinates[index];
+      if (!std::isfinite(p.x) || !std::isfinite(p.y) || !std::isfinite(p.z)) {
+        nonPlanar = true;
+        return;
+      }
+      points.push_back({p.x, p.y, p.z});
+      positions.insert(points.back());
+    }
+    if (positions.size() < 3) {
+      coincident = true;
+      return;
+    }
+
+    // Work in units of the face extent, so the planarity tolerance does not
+    // depend on world translation, model size or the chosen UNIT.
+    const auto origin = points.front();
+    long double extent = 0;
+    for (auto &p : points)
+      for (std::size_t i = 0; i < p.size(); ++i) {
+        p[i] -= origin[i];
+        extent = std::max(extent, std::abs(p[i]));
+      }
+    for (auto &p : points)
+      for (auto &component : p) component /= extent;
+
+    const auto axis = *std::ranges::max_element(points, {}, [](const auto &p) { return faceDot(p, p); });
+    FacePoint normal{};
+    for (const auto &p : points) {
+      const auto candidate = faceCross(axis, p);
+      if (faceDot(candidate, candidate) > faceDot(normal, normal)) normal = candidate;
+    }
+    const auto length = std::sqrt(faceDot(normal, normal));
+    if (length == 0 || std::ranges::any_of(points, [&](const auto &p) {
+          return std::abs(faceDot(normal, p)) > 1.0e-6L * length;
+        })) {
+      nonPlanar = true;
+      return;
+    }
+    if (!crossed) crossed = faceEdgesCross(points, normal);
+  };
+  std::size_t first = 0;
+  for (std::size_t i = 0; i < indices.size(); ++i) {
+    if (indices[i] != -1) continue;
+    inspect(indices.subspan(first, i - first));
+    first = i + 1;
+  }
+  if (first < indices.size()) {
+    add(out, Category::Value, Severity::Error,
+        "IndexedFaceSet profile requires the last face to end with -1");
+    inspect(indices.subspan(first));
+  }
+  if (shortOrRepeated)
+    add(out, Category::Value, Severity::Error,
+        "IndexedFaceSet profile requires at least three vertices per face with no repeated coordIndex");
+  if (outOfBounds)
+    add(out, Category::Value, Severity::Error, "IndexedFaceSet coordIndex refers to a missing coordinate");
+  if (coincident)
+    add(out, Category::Value, Severity::Error, "IndexedFaceSet face requires three non-coincident vertices");
+  if (nonPlanar)
+    add(out, Category::Value, Severity::Error, "IndexedFaceSet face must define a planar polygon");
+  if (crossed)
+    add(out, Category::Value, Severity::Error, "IndexedFaceSet face must be non-self-intersecting");
+}
+
 // Tables B.3, C.3, D.3, E.3, F.3 and M.3 specify profile-specific file limits.
 void profileFaceLimits(const nodes::IndexedFaceSet &mesh, bool interchange, Diagnostics &out) {
   const auto &indices = mesh.getCoordIndex();
@@ -953,25 +1127,16 @@ void profileFaceLimits(const nodes::IndexedFaceSet &mesh, bool interchange, Diag
     }
   }
   constexpr std::size_t maxVertices = 10;
-  std::array<int, maxVertices> face{};
   std::size_t size = 0;
   std::size_t faces = 0;
   bool tooManyVertices = false;
-  bool tooFewVertices = false;
-  bool repeatedVertex = false;
   for (const int index : indices) {
     if (index == -1) {
       ++faces;
-      tooFewVertices |= size < 3;
       size = 0;
-      continue;
+    } else {
+      tooManyVertices |= ++size > maxVertices;
     }
-    if (interchange && size < face.size()) {
-      const auto end = face.begin() + size;
-      repeatedVertex |= std::find(face.begin(), end, index) != end;
-      face[size] = index;
-    }
-    tooManyVertices |= ++size > maxVertices;
   }
   if (faces + (size != 0) > 5000)
     add(out, Category::Range, Severity::Error,
@@ -979,26 +1144,40 @@ void profileFaceLimits(const nodes::IndexedFaceSet &mesh, bool interchange, Diag
   if (tooManyVertices)
     add(out, Category::Range, Severity::Error,
         "IndexedFaceSet profile limit allows at most 10 vertices per face");
-  if (interchange && size != 0)
-    add(out, Category::Value, Severity::Error,
-        "IndexedFaceSet profile requires the last face to end with -1");
-  if (interchange && (tooFewVertices || (size != 0 && size < 3) || repeatedVertex))
-    add(out, Category::Value, Severity::Error,
-        "IndexedFaceSet profile requires at least three vertices per face with no repeated coordIndex");
 }
 
-void profileGeometryLimits(const Scene &scene, bool interchange, Diagnostics &out) {
+void profileGeometryLimits(const Scene &scene, Profile profile, bool explicitFull,
+                           std::span<const Component> declared, Diagnostics &out) {
+  if (scene.sourceVersion != core::X3DVersion{4, 0}) return;
+  int geometryLevel = 0;
+  for (const auto &component : profileComponents(profile, scene.sourceVersion))
+    if (component.name == "Geometry3D") geometryLevel = component.level;
+  for (const auto &component : declared)
+    if (component.name == "Geometry3D") geometryLevel = std::max(geometryLevel, component.level);
+
+  const bool interchange = profile == Profile::Interchange || profile == Profile::Interactive ||
+                           profile == Profile::MPEG4Interactive;
+  const bool profileLimits = interchange || profile == Profile::Immersive ||
+                             profile == Profile::MedicalInterchange || explicitFull;
+  // Level 3 inherits Level 2's restricted support. Retain the separate
+  // Interchange-family file constraints even with an added component level.
+  const bool restricted = interchange || geometryLevel == 2 || geometryLevel == 3;
+  if (!profileLimits && !restricted) return;
   std::vector<X3DNode *> pending;
   for (const auto &root : scene.rootNodes)
     if (root) pending.push_back(root.get());
+  for (const auto &peer : scene.protoPeerNodes)
+    if (peer) pending.push_back(peer.get());
   std::unordered_set<const X3DNode *> seen;
   while (!pending.empty()) {
     X3DNode *node = pending.back();
     pending.pop_back();
     // An Inline's contents belong to its own document and profile.
     if (!seen.insert(node).second || scene.expandedInlines.contains(node)) continue;
-    if (const auto *mesh = dynamic_cast<const nodes::IndexedFaceSet *>(node))
-      profileFaceLimits(*mesh, interchange, out);
+    if (const auto *mesh = dynamic_cast<const nodes::IndexedFaceSet *>(node)) {
+      if (profileLimits) profileFaceLimits(*mesh, interchange, out);
+      if (restricted) restrictedIndexedFaces(*mesh, out);
+    }
     forEachChild(*node, [&](const auto &child) { pending.push_back(child.get()); });
   }
 }
@@ -1017,13 +1196,26 @@ void profileExceedances(const X3DDocument &doc, Diagnostics &out) {
     add(out, Category::ProfileExceeded, Severity::Error, std::move(message));
   }
   inlineProfileExceedances(doc, out);
-  if (doc.scene.sourceVersion == core::X3DVersion{4, 0}) {
-    const bool interchange = doc.profile == Profile::Interchange || doc.profile == Profile::Interactive ||
-                             doc.profile == Profile::MPEG4Interactive;
-    if (interchange || doc.profile == Profile::Immersive || doc.profile == Profile::MedicalInterchange ||
-        (doc.profile == Profile::Full && doc.profileRaw == "Full"))
-      profileGeometryLimits(doc.scene, interchange, out);
+  profileGeometryLimits(doc.scene, doc.profile, doc.profile == Profile::Full && doc.profileRaw == "Full",
+                        doc.head.components, out);
+  // Each loaded document has its own profile. Accumulate Inline diagnostics
+  // in message order because the source scene index is unordered.
+  std::vector<const Scene *> inlineScopes;
+  for (const auto &[_, child] : doc.scene.expandedInlineScenes)
+    if (child) inlineScopes.push_back(child.get());
+  std::unordered_set<const Scene *> checked{&doc.scene};
+  const auto firstInlineIssue = out.size();
+  while (!inlineScopes.empty()) {
+    const Scene *scene = inlineScopes.back();
+    inlineScopes.pop_back();
+    if (!checked.insert(scene).second) continue;
+    if (scene->sourceProfile)
+      profileGeometryLimits(*scene, *scene->sourceProfile, false, scene->sourceComponents, out);
+    for (const auto &[_, child] : scene->expandedInlineScenes)
+      if (child) inlineScopes.push_back(child.get());
   }
+  std::sort(out.begin() + static_cast<std::ptrdiff_t>(firstInlineIssue), out.end(),
+            [](const auto &a, const auto &b) { return a.message < b.message; });
   if (doc.profile == Profile::MPEG4Interactive && doc.scene.sourceVersion == core::X3DVersion{4, 0}) {
     std::vector<std::string> oversized;
     for (const auto &[name, node] : doc.scene.defs)

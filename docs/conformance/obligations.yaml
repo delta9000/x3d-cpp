@@ -181,37 +181,41 @@
 - id: indexed-face-set-l2-face-termination
   source: 13.4/table-13.2/IndexedFaceSet/face-termination
   surface: document
-  status: gap
-  summary: The level 2 file restrictions require an end marker for every face, including the final face.
-  remaining: Test the level 2 restricted file separately from general IndexedFaceSet loading.
+  status: verified
+  summary: "The validator requires a final -1 in the restricted Geometry3D configuration, using the effective declared level. The general Full-profile fixture accepts an omitted final marker."
+  evidence:
+    - "native:Geometry3D level 2 validates complete and well-defined IndexedFaceSet faces"
+    - "native:Restricted IndexedFaceSet checks use coordinate precision and Inline declarations"
 
 - id: indexed-face-set-l2-minimum-face-vertices
   source: 13.4/table-13.2/IndexedFaceSet/minimum-face-vertices
   surface: document
-  status: gap
-  summary: The level 2 file restrictions require at least three distinct positions per face.
-  remaining: Validate coincident vertices separately from a short coordIndex run.
+  status: verified
+  summary: "The validator distinguishes an undersized face from one with enough indices but fewer than three distinct positions. Double positions retain their precision and geographic positions use geocentric metres."
+  evidence:
+    - "native:Geometry3D level 2 validates complete and well-defined IndexedFaceSet faces"
+    - "native:Restricted IndexedFaceSet checks use coordinate precision and Inline declarations"
 
 - id: indexed-face-set-l2-no-repeated-index
   source: 13.4/table-13.2/IndexedFaceSet/no-repeated-index
   surface: document
-  status: gap
-  summary: The level 2 file restrictions disallow repeating an index within a face.
-  remaining: Add a level-aware case with a repeated index in an otherwise complete face.
+  status: verified
+  summary: "A repeated coordinate index within a face is diagnosed even when there are three or more distinct vertices."
+  evidence: ["native:Geometry3D level 2 validates complete and well-defined IndexedFaceSet faces"]
 
 - id: indexed-face-set-l2-face-planarity
   source: 13.4/table-13.2/IndexedFaceSet/face-planarity
   surface: document
-  status: gap
-  summary: The level 2 file restrictions require planar faces.
-  remaining: Define validator evidence for a non-planar face at this level.
+  status: verified
+  summary: "The validator measures distance from the face plane relative to its extent. Fixtures cover a warped polygon and a translated planar polygon on an oblique plane."
+  evidence: ["native:Geometry3D level 2 validates complete and well-defined IndexedFaceSet faces"]
 
 - id: indexed-face-set-l2-face-self-intersection
   source: 13.4/table-13.2/IndexedFaceSet/face-self-intersection
   surface: document
-  status: gap
-  summary: The level 2 file restrictions exclude self-intersecting face polygons.
-  remaining: Define validator evidence for a self-intersecting face at this level.
+  status: verified
+  summary: "The validator checks planar edges for crossings and nonadjacent contacts, while permitting ordinary shared endpoints between neighbouring edges."
+  evidence: ["native:Geometry3D level 2 validates complete and well-defined IndexedFaceSet faces"]
 
 - id: volume-three-dimensional-transfer-function
   source: 41.5/table-41.7/OpacityMapVolumeStyle/3D-transfer-function
@@ -9529,8 +9533,10 @@
   surface: host
   status: partial
   summary: "IndexedFaceSet requires well-defined convex faces, explicit terminators, distinct coordinates and planar non-self-intersecting faces. Only crease angles zero and pi are required."
-  evidence: ["native:Interchange-family profiles validate IndexedFaceSet file limits"]
-  remaining: "Verify position-level constraints and permitted omissions under real rendering. The validator checks terminators, repeated indices and minimum face size."
+  evidence:
+    - "native:Interchange-family profiles validate IndexedFaceSet file limits"
+    - "native:Geometry3D level 2 validates complete and well-defined IndexedFaceSet faces"
+  remaining: "Verify the convex-face and limited crease configuration in a renderer, including permitted field omissions."
 
 - id: mpeg4-prose-line-capacities
   source: D.5/table-D.3/19
@@ -14111,7 +14117,8 @@
   surface: document
   status: gap
   summary: "Faces require at least three non-coincident points and a planar non-self-intersecting polygon. Other results are undefined."
-  remaining: "Verify geometric validation, including repeated positions under distinct indices."
+  evidence: ["native:Geometry3D level 2 validates complete and well-defined IndexedFaceSet faces"]
+  remaining: "Verify these geometric checks for general unrestricted IndexedFaceSet documents."
 
 - id: geometry3d-prose-face-colors
   source: 13.3.6/prose/11
@@ -14152,8 +14159,10 @@
   surface: host
   status: partial
   summary: "Level 2 adds convex IndexedFaceSet with optional winding and normal and index fields and only zero or pi crease support. Its restricted file faces require a final separator, unique indices and valid planar polygons."
-  evidence: ["native:Interchange-family profiles validate IndexedFaceSet file limits"]
-  remaining: "Verify each optional field and crease rule and the face topology in the scoped host and document."
+  evidence:
+    - "native:Interchange-family profiles validate IndexedFaceSet file limits"
+    - "native:Geometry3D level 2 validates complete and well-defined IndexedFaceSet faces"
+  remaining: "Verify the optional fields, crease rule and convex-face support in the scoped host."
 
 - id: geometry3d-prose-level-three
   source: 13.4/table-13.2/12

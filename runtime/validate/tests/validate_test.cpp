@@ -1685,6 +1685,87 @@ TEST_CASE("Interchange-family profiles validate IndexedFaceSet file limits") {
   CHECK(tooManyIndices.front().message.ends_with("fewer than 65,535 coordIndex entries"));
 }
 
+TEST_CASE("Geometry3D level 2 validates complete and well-defined IndexedFaceSet faces") {
+  const auto mesh = [](std::string_view profile, std::string_view head,
+                       const char *indices, const char *points) {
+    const auto xml = "<X3D version='4.0' profile='" + std::string(profile) + "'>" +
+        std::string(head) + "<Scene><Shape><IndexedFaceSet coordIndex='" +
+        indices + "'><Coordinate point='" + points +
+        "'/></IndexedFaceSet></Shape></Scene></X3D>";
+    return parse(xml.c_str());
+  };
+  const std::string prerequisites =
+      "<head><component name='Grouping' level='1'/><component name='Rendering' level='1'/>"
+      "<component name='Shape' level='1'/><component name='Geometry3D' level='2'/></head>";
+  const char *quad = "0 0 0 2 0 0 2 2 0 0 2 0";
+  struct Case {
+    const char *indices;
+    const char *points;
+    std::string_view message;
+  };
+  for (const auto &c : {
+      Case{"0 1 2 3", quad, "last face to end with -1"},
+      Case{"0 1 -1", quad, "no repeated coordIndex"},
+      Case{"0 1 2 1 3 -1", quad, "no repeated coordIndex"},
+      Case{"0 1 2 3 -1", "0 0 0 2 0 0 2 0 0 0 0 0", "three non-coincident vertices"},
+      Case{"0 1 2 3 -1", "0 0 0 2 0 0 2 2 0 0 2 1", "planar polygon"},
+      Case{"0 2 1 3 -1", quad, "non-self-intersecting"},
+      Case{"0 1 2 3 4 -1", "0 0 0 2 0 0 2 2 0 1 0 0 0 2 0", "non-self-intersecting"},
+      Case{"0 1 2 4 -1", quad, "missing coordinate"},
+  }) {
+    CAPTURE(c.indices);
+    CAPTURE(c.points);
+    for (const auto &doc : {
+        mesh("Interchange", "", c.indices, c.points),
+        mesh("Core", prerequisites, c.indices, c.points),
+        mesh("MedicalInterchange", "", c.indices, c.points),
+    }) {
+      const auto issues = only(doc, Category::Value);
+      REQUIRE(issues.size() == 1);
+      CHECK(issues.front().severity == Severity::Error);
+      CHECK(issues.front().message.ends_with(c.message));
+    }
+  }
+  CHECK(sdk::validate(mesh("Core", prerequisites, "0 1 2 3 -1", quad)).valid());
+  CHECK(sdk::validate(mesh("Full", "", "0 1 2 3", quad)).valid());
+  // An oblique plane with distinct coordinates at large translation.
+  CHECK(sdk::validate(mesh("Interchange", "", "0 1 2 3 -1",
+      "10000000 10000000 10000000 10000002 10000000 10000002 "
+      "10000002 10000002 10000004 10000000 10000002 10000002")).valid());
+  // Adjacent edges may meet and a straight run may have intermediate vertices.
+  CHECK(sdk::validate(mesh("Interchange", "", "0 1 2 3 4 -1",
+      "0 0 0 1 0 0 2 0 0 2 2 0 0 2 0")).valid());
+}
+
+TEST_CASE("Restricted IndexedFaceSet checks use coordinate precision and Inline declarations") {
+  const auto precise = parse(R"(<X3D version='4.0' profile='Interchange'><Scene>
+    <Shape><IndexedFaceSet coordIndex='0 1 2 3 -1'>
+      <CoordinateDouble point='1000000000 1000000000 0 1000000001 1000000000 0
+        1000000001 1000000001 0 1000000000 1000000001 0'/>
+    </IndexedFaceSet></Shape>
+  </Scene></X3D>)");
+  CHECK(sdk::validate(precise).valid());
+  const auto geo = parse(R"(<X3D version='4.0' profile='Interchange'>
+    <head><component name='Geospatial' level='1'/></head><Scene>
+      <Shape><IndexedFaceSet coordIndex='0 1 2 3 -1'><GeoCoordinate geoSystem='"GC"'
+        point='6378000 0 0 6378000 1 0 6378000 1 1 6378000 0 1'/>
+      </IndexedFaceSet></Shape>
+    </Scene></X3D>)");
+  CHECK(only(geo, Category::Value).empty());
+  const auto inlineDoc = sdk::parseDocument(
+      R"(<X3D version='4.0' profile='Full'><Scene><Inline url='"level2.x3d"'/></Scene></X3D>)",
+      sdk::Encoding::XML, "", {}, [](const auto &, const auto &) {
+        auto child = parse(R"(<X3D version='4.0' profile='Interchange'><Scene>
+          <Shape><IndexedFaceSet coordIndex='0 1 2'><Coordinate point='0 0 0 1 0 0 0 1 0'/>
+          </IndexedFaceSet></Shape></Scene></X3D>)");
+        return std::make_shared<sdk::Scene>(std::move(child.scene));
+      });
+  REQUIRE(inlineDoc.scene.expandedInlineScenes.size() == 1);
+  const auto issues = only(inlineDoc, Category::Value);
+  REQUIRE(issues.size() == 1);
+  CHECK(issues.front().message.ends_with("last face to end with -1"));
+}
+
 TEST_CASE("Immersive, Full and MedicalInterchange limit IndexedFaceSet index fields") {
   const auto mesh = [](const std::string &profile, const std::string &attributes) {
     const std::string xml = "<X3D version='4.0' profile='" + profile + "'><Scene>"
