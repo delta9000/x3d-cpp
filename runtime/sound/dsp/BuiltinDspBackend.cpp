@@ -20,6 +20,7 @@
 #include <cmath>
 #include <complex>
 #include <cstdint>
+#include <span>
 #include <unordered_map>
 #include <utility>
 #include <vector>
@@ -197,12 +198,18 @@ struct Voice {
   std::uint64_t stopEpoch = 0; // the node stop this voice's tail belongs to
 };
 
+struct PeriodicHarmonic {
+  std::size_t index;
+  double cosine;
+  double sine;
+};
+
 struct Node {
   NodeKind kind = NodeKind::Oscillator;
   NodeParams params;
   std::vector<NodeHandle> inputs;
   std::unordered_map<std::uint64_t, Voice> voices;
-  double customGain = 0.0;
+  std::vector<PeriodicHarmonic> harmonics;
   double impulseScale = 1.0;
   bool normalizeImpulse = false;
   std::size_t partition = 0; // convolution block size B
@@ -244,42 +251,13 @@ inline double oscSample(Waveform w, double phase) {
   return 0.0;
 }
 
-// §16.4.18 PeriodicWave (Web Audio semantics): harmonic k contributes
-// real[k]*cos(k*phase) + imag[k]*sin(k*phase) for k = 1..N-1 (index 0 is the
-// DC term, ignored), normalized so the wave's peak absolute value is 1 —
-// Web Audio's default; X3D 4.0's PeriodicWave exposes no disableNormalization
-// toggle. Extra elements of the longer array are ignored. The normalization
-// gain is computed once at createNode by scanning one period.
-constexpr int kPeakScanPoints = 4096;
-
-double periodicWaveGain(const NodeParams &np) {
-  const std::size_t nTerms =
-      std::min(np.optionsReal.size(), np.optionsImag.size());
-  if (nTerms <= 1) return 0.0;  // no harmonics (DC only) -> silence
-  double peak = 0.0;
-  for (int i = 0; i < kPeakScanPoints; ++i) {
-    const double t = kTwoPi * double(i) / double(kPeakScanPoints);
-    double x = 0.0;
-    for (std::size_t k = 1; k < nTerms; ++k) {
-      const double kw = double(k) * t;
-      x += double(np.optionsReal[k]) * std::cos(kw) +
-           double(np.optionsImag[k]) * std::sin(kw);
-    }
-    peak = std::max(peak, std::fabs(x));
+inline double customSample(std::span<const PeriodicHarmonic> harmonics, double phase) {
+  double sample = 0.0;
+  for (const auto &harmonic : harmonics) {
+    const double angle = static_cast<double>(harmonic.index) * phase;
+    sample += harmonic.cosine * std::cos(angle) + harmonic.sine * std::sin(angle);
   }
-  return peak > 1e-12 ? 1.0 / peak : 0.0;  // an all-zero wave is silent
-}
-
-inline double customSample(const NodeParams &np, double gain, double phase) {
-  double x = 0.0;
-  const std::size_t nTerms =
-      std::min(np.optionsReal.size(), np.optionsImag.size());
-  for (std::size_t k = 1; k < nTerms; ++k) {
-    const double kw = double(k) * phase;
-    x += double(np.optionsReal[k]) * std::cos(kw) +
-         double(np.optionsImag[k]) * std::sin(kw);
-  }
-  return x * gain;
+  return sample;
 }
 
 // RBJ "Audio EQ Cookbook" biquad coefficients (normalized by a0). Implemented
@@ -397,6 +375,41 @@ void fft(std::vector<std::complex<double>> &values) {
         rotation *= step;
       }
     }
+  }
+}
+
+// §16.4.16: positive harmonic indices carry cosine and sine coefficients.
+// A missing array contributes zeros; the DC term is ignored.
+void preparePeriodicWave(Node &node) {
+  auto &harmonics = node.harmonics;
+  harmonics.clear();
+  if (node.params.waveform != Waveform::Custom) return;
+  const auto &real = node.params.optionsReal;
+  const auto &imag = node.params.optionsImag;
+  const auto terms = real.empty() || imag.empty() ? std::max(real.size(), imag.size())
+                                                  : std::min(real.size(), imag.size());
+  for (std::size_t k = 1; k < terms; ++k) {
+    const double cosine = k < real.size() && std::isfinite(real[k]) ? real[k] : 0.0;
+    const double sine = k < imag.size() && std::isfinite(imag[k]) ? imag[k] : 0.0;
+    if (cosine != 0.0 || sine != 0.0) harmonics.push_back({k, cosine, sine});
+  }
+  if (harmonics.empty()) return;
+
+  // Evaluate the peak on an oversampled grid that resolves even the
+  // highest authored harmonic. The forward FFT uses a negative phase.
+  const auto gridSize = std::max<std::size_t>(4096, 8 * std::bit_ceil(harmonics.back().index + 1));
+  std::vector<std::complex<double>> grid(gridSize);
+  for (const auto &harmonic : harmonics) {
+    const std::complex<double> coefficient{0.5 * harmonic.cosine, 0.5 * harmonic.sine};
+    grid[harmonic.index] = coefficient;
+    grid[gridSize - harmonic.index] = std::conj(coefficient);
+  }
+  fft(grid);
+  double peak = 0.0;
+  for (const auto &sample : grid) peak = std::max(peak, std::abs(sample.real()));
+  for (auto &harmonic : harmonics) {
+    harmonic.cosine /= peak;
+    harmonic.sine /= peak;
   }
 }
 
@@ -881,9 +894,14 @@ struct BuiltinDspBackend::Impl {
       const double inc = kTwoPi * detuned(p.frequency, p.detune) * pull.pitch / pull.sampleRate;
       if (!std::isfinite(inc)) return;
       const bool custom = p.waveform == Waveform::Custom;
+      const double phaseStep = std::abs(inc);
+      const auto end = std::upper_bound(n.harmonics.cbegin(), n.harmonics.cend(), kPi,
+          [phaseStep](double nyquist, const PeriodicHarmonic &harmonic) {
+            return nyquist < harmonic.index * phaseStep;
+          });
+      const std::span audible(n.harmonics.cbegin(), end);
       for (float &sample : out.samples) {
-        const double s = custom ? customSample(p, n.customGain, voice.phase)
-                                : oscSample(p.waveform, voice.phase);
+        const double s = custom ? customSample(audible, voice.phase) : oscSample(p.waveform, voice.phase);
         sample = static_cast<float>(s * p.gain);
         voice.phase += inc;
         if (voice.phase >= kTwoPi) {
@@ -1202,7 +1220,7 @@ NodeHandle BuiltinDspBackend::createNode(NodeKind kind,
     prepareOversample(n);
   }
   if (kind == NodeKind::Oscillator && params.waveform == Waveform::Custom)
-    n.customGain = periodicWaveGain(params);
+    preparePeriodicWave(n);
   impl_->nodes.emplace(h, std::move(n));
   return h;
 }
@@ -1305,8 +1323,10 @@ void BuiltinDspBackend::setParam(NodeHandle node, Param param, float value) {
         voice.tail = 0.0;
         voice.stopEpoch = n.stopEpoch;
       }
-    if (st == 0 && it->second.kind == NodeKind::Buffer)
-      for (auto &[path, voice] : it->second.voices) voice.cursor = std::numeric_limits<double>::quiet_NaN();
+    if (st == 0 && n.kind == NodeKind::Buffer)
+      for (auto &[path, voice] : n.voices) voice.cursor = std::numeric_limits<double>::quiet_NaN();
+    if (st == 0 && n.kind == NodeKind::Oscillator)
+      for (auto &[path, voice] : n.voices) voice.phase = 0.0;
     it->second.playState = st;
     it->second.timeState = st;
     break;
@@ -1387,8 +1407,7 @@ void BuiltinDspBackend::setWaveform(NodeHandle node, const NodeParams &params) {
   n.params.waveform = params.waveform;
   n.params.optionsReal = params.optionsReal;
   n.params.optionsImag = params.optionsImag;
-  n.customGain =
-      params.waveform == Waveform::Custom ? periodicWaveGain(n.params) : 0.0;
+  preparePeriodicWave(n);
 }
 
 void BuiltinDspBackend::setImpulseResponse(NodeHandle node,

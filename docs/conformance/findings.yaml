@@ -7324,3 +7324,18 @@
     panner's own layer, falling back to that layer's view. A host
     override still applies to all layers. Switching listener identity
     clears the motion history of the affected panner.
+
+
+- id: SOUND-PERIODICWAVE-CUSTOM-HARMONICS
+  nodes: [PeriodicWave, OscillatorSource]
+  clause: "16.4.15, 16.4.16"
+  severity: major
+  status: fixed
+  summary: Custom waveforms retain the supplied coefficients and normalize high harmonics.
+  note: >-
+    An omitted array supplies zeros and coefficient zero is ignored.
+    An oversampled Fourier grid measures the peak without sampling
+    high harmonics away. The renderer omits harmonics above the
+    Nyquist limit for the current oscillator frequency and render rate.
+    Retuning preserves phase and restarting a stopped oscillator
+    starts the phase at zero.
