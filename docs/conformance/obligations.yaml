@@ -7985,8 +7985,13 @@
   surface: host
   status: partial
   summary: "The browser maps the requested family and type style to an available font."
-  evidence: ["native:text extract: family fallback"]
-  remaining: "Verify real font family and style matches through each claiming host."
+  evidence: ["native:text extract: family fallback", "native:FontLibrary: fonts load under the alias and the file's family name"]
+  remaining: "Compare the faces selected and rendered by each claiming host with its configured fonts."
+  sdk:
+    disposition: host
+    owner: Renderer font backend
+    configuration: CPU raster and OpenGL example font backends with their configured fonts
+    acceptance: "Request a named family and type style, then verify the glyphs come from the matching available face."
 
 - id: text-prose-family-priority
   source: 15.2.2.2@cc6be024e5ac
@@ -8093,10 +8098,13 @@
 - id: text-prose-illustrated-anchors
   source: 15.2.2.3@41a5e59a7b23
   surface: runtime
-  status: partial
-  summary: "The cross-hairs in Tables 15.6 and 15.7 illustrate the origin for each direction and the FIRST, BEGIN, MIDDLE and END combinations."
-  evidence: ["native:text layout: minor justify table", "model:Text.justify"]
-  remaining: "Verify an exhaustive visual matrix against the cross-hairs, including direction reversals with real glyph bearings."
+  status: verified
+  finding: TEXT-JUSTIFICATION-BEARINGS
+  summary: "The cross-hairs in Tables 15.6 and 15.7 illustrate the origin for each direction and the FIRST, BEGIN, MIDDLE and END combinations. Glyph bearings stay relative to upright advance cells when direction changes."
+  evidence:
+    - "native:text layout: minor justify table"
+    - "model:Text.justify"
+    - "native:Real glyphs follow the Text justification and direction cross-hairs"
 
 - id: text-prose-language
   source: 15.2.2.4/prose/1

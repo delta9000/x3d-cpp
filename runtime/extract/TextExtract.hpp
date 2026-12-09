@@ -209,11 +209,13 @@ inline MeshData buildTextMesh(const X3DNode &textNode, const FontMetrics &fm,
 
       if (fs.horizontal) {
         if (g.metrics.hasGlyphBox) {
-          const float x0 = pen + dir * g.metrics.bearingX * size * glyphScale;
-          const float x1 = x0 + dir * g.metrics.sizeX * size * glyphScale;
+          // The direction sets the cell order. The bearing is measured from
+          // the physical left edge, in the same orientation as the glyph UVs.
+          const float x0 = m0 + g.metrics.bearingX * size * glyphScale;
+          const float x1 = x0 + g.metrics.sizeX * size * glyphScale;
           const float y0 = baseY + (g.metrics.top - g.metrics.sizeY) * size;
           const float y1 = baseY + g.metrics.top * size;
-          emitQuad(std::min(x0, x1), y0, std::max(x0, x1), y1, u0, v0, u1, v1);
+          emitQuad(x0, y0, x1, y1, u0, v0, u1, v1);
         } else {
           emitQuad(m0, baseY + descent, m1, baseY + ascent,
                    u0, v0, u1, v1);
@@ -222,10 +224,10 @@ inline MeshData buildTextMesh(const X3DNode &textNode, const FontMetrics &fm,
         if (g.metrics.hasGlyphBox) {
           const float x0 = baseX + g.metrics.bearingX * size;
           const float x1 = x0 + g.metrics.sizeX * size;
-          const float y0 = pen + dir * g.metrics.top * size * glyphScale;
-          const float y1 = y0 - dir * g.metrics.sizeY * size * glyphScale;
-          emitQuad(std::min(x0, x1), std::min(y0, y1), std::max(x0, x1),
-                   std::max(y0, y1), u0, v0, u1, v1);
+          // A reversed column still uses the physical top of each cell.
+          const float y0 = m1 - g.metrics.top * size * glyphScale;
+          const float y1 = y0 + g.metrics.sizeY * size * glyphScale;
+          emitQuad(x0, y0, x1, y1, u0, v0, u1, v1);
         } else {
           emitQuad(baseX + descent, m0, baseX + ascent, m1,
                    u0, v0, u1, v1);

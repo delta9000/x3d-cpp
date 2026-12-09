@@ -6635,3 +6635,19 @@
     Table 41.2 identifies the spatial axes but gives no signed encoding.
     VolumeNormals maps the channel range from [0, 1] to [-1, 1] and normalizes
     the resulting vector before applying the warm and cool colour equation.
+
+
+- id: TEXT-JUSTIFICATION-BEARINGS
+  nodes: [FontStyle, ScreenFontStyle, Text]
+  component: Text
+  clause: "15.2.2.3, Tables 15.6 and 15.7"
+  severity: minor
+  status: fixed
+  summary: "Reversing writing direction displaced asymmetric glyphs within their advance cells."
+  note: >-
+    The extractor applies the horizontal bearing from the physical left edge
+    of each cell and the vertical bearing from its physical top edge. The
+    authored directions determine the order of the cells. A Liberation Serif
+    atlas test checks all 128 orientation, direction, and justification pairs,
+    including the logical cross-hair anchors, asymmetric ink boxes, and UV
+    orientation. See [Tables 15.6 and 15.7 of X3D 4.0](https://www.web3d.org/documents/specifications/19775-1/V4.0/Part01/components/text.html#t-horizontalTRUE).

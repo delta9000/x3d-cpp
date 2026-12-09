@@ -4,19 +4,20 @@
 #include "StbttFontMetrics.hpp"
 #include "StbttGlyphAtlas.hpp"
 #include "TextExtract.hpp"
+#include "x3d/nodes/FontStyle.hpp"
 #include "x3d/nodes/Text.hpp"
 #include "doctest/doctest.h"
 #include "stb_truetype.h" // declarations only; test-private raster oracle
 #ifdef X3D_TEST_HARFBUZZ
 #include <hb.h>
 #include <hb-ot.h>
-#include <memory>
 #endif
 
 #include <algorithm>
 #include <cmath>
 #include <fstream>
 #include <iterator>
+#include <memory>
 #include <string>
 #include <vector>
 
@@ -175,6 +176,105 @@ TEST_CASE("glyph_atlas_utf8_text_geometry") {
   }
 }
 
+
+TEST_CASE("Real glyphs follow the Text justification and direction cross-hairs") {
+  // X3D 4.0 Tables 15.6 and 15.7, using the three strings in the figures.
+  using Justify = x3d::core::JustifyChoices;
+  const auto atlas = makeStbttGlyphAtlas(faces());
+  REQUIRE(atlas.atlas.ok);
+  const std::vector<std::string> strings{"Read", "some text", "today!"};
+  const auto probe = atlas.fontMetrics({"SERIF", "PLAIN", 'R'});
+  REQUIRE(probe.ready());
+  const float ascent = probe.metrics.ascent, descent = probe.metrics.descent;
+  const auto values = {Justify::FIRST, Justify::BEGIN, Justify::MIDDLE, Justify::END};
+  const auto near = [](float expected) { return doctest::Approx(expected).epsilon(0.0001); };
+
+  auto font = std::make_shared<x3d::nodes::FontStyle>();
+  x3d::nodes::Text text;
+  text.setFontStyle(font);
+  text.setString(strings);
+  for (const bool horizontal : {true, false})
+    for (const bool leftToRight : {true, false})
+      for (const bool topToBottom : {true, false})
+        for (const auto major : values)
+          for (const auto minor : values) {
+            CAPTURE(horizontal);
+            CAPTURE(leftToRight);
+            CAPTURE(topToBottom);
+            CAPTURE(static_cast<int>(major));
+            CAPTURE(static_cast<int>(minor));
+            font->setHorizontal(horizontal);
+            font->setLeftToRight(leftToRight);
+            font->setTopToBottom(topToBottom);
+            font->setJustify({major, minor});
+
+            const std::size_t majorAxis = horizontal ? 0 : 1;
+            const std::size_t minorAxis = 1 - majorAxis;
+            const bool majorIncreasing = horizontal ? leftToRight : !topToBottom;
+            const bool minorIncreasing = horizontal ? !topToBottom : leftToRight;
+            const float majorSign = majorIncreasing ? 1.0f : -1.0f;
+            TextLayoutResult layout;
+            const auto mesh = buildTextMesh(text, atlas.fontMetrics, &layout);
+            REQUIRE(layout.lineBounds.size() == strings.size());
+            REQUIRE(layout.lineBaselineOrigins.size() == strings.size());
+
+            const float first = layout.lineBaselineOrigins.front()[minorAxis];
+            const float last = layout.lineBaselineOrigins.back()[minorAxis];
+            const auto minorEnds = std::minmax(first, last);
+            const float minorLow = minorEnds.first + descent;
+            const float minorHigh = minorEnds.second + ascent;
+            if (minor == Justify::FIRST && horizontal)
+              CHECK(first == near(0));
+            else if (minor == Justify::FIRST || minor == Justify::BEGIN)
+              CHECK((minorIncreasing ? minorLow : minorHigh) == near(0));
+            else if (minor == Justify::MIDDLE)
+              CHECK((minorLow + minorHigh) == near(0));
+            else
+              CHECK((minorIncreasing ? minorHigh : minorLow) == near(0));
+
+            float majorLow = 0, majorHigh = 0;
+            std::size_t vertex = 0;
+            for (std::size_t line = 0; line < strings.size(); ++line) {
+              const auto start = layout.lineBaselineOrigins[line];
+              float advance = 0;
+              for (const unsigned char cp : strings[line]) {
+                const auto glyph = atlas.fontMetrics({"SERIF", "PLAIN", cp});
+                REQUIRE(glyph.ready());
+                advance += glyph.metrics.advanceEm;
+              }
+              const float end = start[majorAxis] + majorSign * advance;
+              const float expectedOrigin = major == Justify::END ? end :
+                  major == Justify::MIDDLE ? (start[majorAxis] + end) / 2 : start[majorAxis];
+              CHECK(expectedOrigin == near(0));
+              majorLow = std::min({majorLow, start[majorAxis], end});
+              majorHigh = std::max({majorHigh, start[majorAxis], end});
+
+              float pen = start[majorAxis];
+              for (const unsigned char cp : strings[line]) {
+                const auto gm = atlas.fontMetrics({"SERIF", "PLAIN", cp}).metrics;
+                const float next = pen + majorSign * gm.advanceEm;
+                const auto cell = std::minmax(pen, next);
+                const float left = (horizontal ? cell.first : start[minorAxis]) + gm.bearingX;
+                const float top = horizontal ? start[minorAxis] + gm.top
+                                             : cell.second - gm.top + gm.sizeY;
+                REQUIRE(vertex + 3 < mesh.positions.size());
+                CHECK(mesh.positions[vertex].x == near(left));
+                CHECK(mesh.positions[vertex].y == near(top - gm.sizeY));
+                CHECK(mesh.positions[vertex + 2].x == near(left + gm.sizeX));
+                CHECK(mesh.positions[vertex + 2].y == near(top));
+                CHECK(mesh.texcoords[vertex].x == gm.u0);
+                CHECK(mesh.texcoords[vertex].y == gm.v0);
+                CHECK(mesh.texcoords[vertex + 2].x == gm.u1);
+                CHECK(mesh.texcoords[vertex + 2].y == gm.v1);
+                vertex += 4;
+                pen = next;
+              }
+            }
+            CHECK(vertex == mesh.positions.size());
+            CHECK(layout.originX == near(horizontal ? majorLow : minorLow));
+            CHECK(layout.originY == near(horizontal ? minorHigh : majorHigh));
+          }
+}
 
 #ifdef X3D_TEST_HARFBUZZ
 TEST_CASE("HarfBuzz shapes a decomposed accent into the same Text ink as the precomposed glyph") {
