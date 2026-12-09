@@ -146,6 +146,7 @@ public:
   // Source declarations remain available when an Inline resolver returns only
   // its Scene. A scene built through the API may have no source declarations.
   std::optional<Profile> sourceProfile;
+  std::optional<core::X3DVersion> sourceVersion;
   std::vector<Component> sourceComponents;
 
   // Snapshot of UNIT declarations in this Scene's source document. Empty means

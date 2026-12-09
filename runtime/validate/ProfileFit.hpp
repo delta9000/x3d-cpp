@@ -27,6 +27,9 @@ struct ComponentShortfall {
 /// <component> statements allow, in component name order.
 std::vector<ComponentShortfall> profileShortfalls(const Scene &scene, Profile profile,
                                                   std::span<const Component> declared = {});
+std::vector<ComponentShortfall> profileShortfalls(const Scene &scene, Profile profile,
+                                                  std::span<const Component> declared,
+                                                  std::optional<core::X3DVersion> edition);
 
 /// The first of `candidates` that covers `scene`, or empty. The default order
 /// tries Core, Interchange, CADInterchange, Interactive, Immersive,
@@ -34,6 +37,7 @@ std::vector<ComponentShortfall> profileShortfalls(const Scene &scene, Profile pr
 /// The components and their highest levels that `profile` includes (§F),
 /// ordered by component name.
 std::vector<Component> profileComponents(Profile profile);
+std::vector<Component> profileComponents(Profile profile, std::optional<core::X3DVersion> edition);
 
 std::optional<Profile> fittingProfile(const Scene &scene,
                                       std::span<const Profile> candidates = {});

@@ -156,6 +156,7 @@ void snapshotSourceProvenance(runtime::X3DDocument &doc,
                               const std::string &baseUrl) {
   if (runtime::isKnownProfileToken(doc.profileRaw))
     doc.scene.sourceProfile = doc.profile;
+  doc.scene.sourceVersion = runtime::parseX3DVersion(doc.version);
   doc.scene.sourceComponents = doc.head.components;
   doc.scene.sourceUnits = doc.head.units;
   std::unordered_set<runtime::ProtoDeclaration *> visited;

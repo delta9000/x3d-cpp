@@ -15,7 +15,7 @@ from pathlib import Path
 REPO_ROOT = Path(__file__).resolve().parent.parent
 GEN = REPO_ROOT / "scripts" / "gen_profile_tables.py"
 COMMITTED = REPO_ROOT / "runtime" / "validate"
-FRAGMENTS = ["node_component_table.gen.inc", "profile_defs.gen.inc"]
+FRAGMENTS = ["node_component_table.gen.inc", "profile_defs.gen.inc", "profile_full_4_0.gen.inc"]
 
 
 def _regenerate(out_dir: Path) -> None:
@@ -117,3 +117,5 @@ def test_profile_tables_match_published_levels(tmp_path):
             expected = expected | {"Text": 2, "GaussianSplats": 1}
         assert levels == expected, name
     assert rows["MPEG4Interactive"].endswith('{"ElevationGrid"}},')
+    full40 = (tmp_path / "profile_full_4_0.gen.inc").read_text()
+    assert {key: int(level) for key, level in re.findall(r'\{"(\w+)", (\d+)\}', full40)} == profiles["Full"]

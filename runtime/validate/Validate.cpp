@@ -12,6 +12,7 @@
 #include <any>
 #include <map>
 #include <memory>
+#include <set>
 #include <unordered_set>
 #include <utility>
 #include <vector>
@@ -292,13 +293,13 @@ void inlineProfileExceedances(const X3DDocument &doc, Diagnostics &out) {
   };
 
   Levels provided, required;
-  merge(provided, profileComponents(doc.profile));
+  merge(provided, profileComponents(doc.profile, edition));
   merge(provided, doc.head.components);
-  std::unordered_set<Profile> profiles;
+  std::set<std::pair<Profile, std::optional<core::X3DVersion>>> profiles;
   for (const auto &[node, child] : doc.scene.expandedInlineScenes) {
     if (!child) continue;
-    if (child->sourceProfile && profiles.insert(*child->sourceProfile).second)
-      merge(required, profileComponents(*child->sourceProfile));
+    if (child->sourceProfile && profiles.emplace(*child->sourceProfile, child->sourceVersion).second)
+      merge(required, profileComponents(*child->sourceProfile, child->sourceVersion));
     merge(required, child->sourceComponents);
   }
   for (const auto &[component, level] : required) {
@@ -323,7 +324,8 @@ void componentDeclarations(const X3DDocument &doc, Diagnostics &out) {
 
 void profileExceedances(const X3DDocument &doc, Diagnostics &out) {
   const std::string declared = toString(doc.profile);
-  for (const auto &s : profileShortfalls(doc.scene, doc.profile, doc.head.components)) {
+  for (const auto &s : profileShortfalls(doc.scene, doc.profile, doc.head.components,
+                                         parseX3DVersion(doc.version))) {
     std::string message = "component " + s.component + ":" + std::to_string(s.level) +
                           " exceeds declared profile " + declared;
     if (!s.nodeTypes.empty()) {
