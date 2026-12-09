@@ -17,6 +17,7 @@
 
 #include <algorithm>
 #include <any>
+#include <iterator>
 #include <map>
 #include <memory>
 #include <set>
@@ -182,26 +183,81 @@ std::vector<Component> profileComponents(Profile profile, std::optional<core::X3
   return out;
 }
 
-std::vector<Component> modelComponentShortfalls(ModelCapabilities source, ModelCapabilities model) {
-  if (!source.limitsReferences()) return {};
-  const auto declaredLevels = [](ModelCapabilities document) {
-    std::map<std::string, int> levels;
-    if (document.profile)
-      for (const auto &component : profileComponents(*document.profile, document.version))
-        levels.emplace(component.name, component.level);
-    for (const auto &component : document.components) {
-      auto &level = levels[component.name];
-      level = std::max(level, component.level);
-    }
-    return levels;
-  };
-  const auto provided = declaredLevels(source);
+namespace {
+
+std::map<std::string, int> componentLevels(ModelCapabilities model) {
+  std::map<std::string, int> levels;
+  if (model.profile)
+    for (const auto &component : profileComponents(*model.profile, model.version))
+      levels.emplace(component.name, component.level);
+  for (const auto &component : model.components) {
+    auto &level = levels[component.name];
+    level = std::max(level, component.level);
+  }
+  return levels;
+}
+
+std::vector<Component> missingComponents(const std::map<std::string, int> &provided,
+                                          const std::map<std::string, int> &required) {
   std::vector<Component> out;
-  for (const auto &[component, level] : declaredLevels(model)) {
+  for (const auto &[component, level] : required) {
     const auto available = provided.find(component);
     if (level > (available == provided.end() ? 0 : available->second))
       out.push_back({component, level});
   }
+  return out;
+}
+
+
+std::vector<ComponentShortfall> missingProfileNodes(const std::map<std::string, int> &provided,
+                                                     const std::set<std::string> &exceptions,
+                                                     ModelCapabilities model) {
+  std::vector<ComponentShortfall> out;
+  const auto *def = model.profile ? definition(*model.profile, model.version) : nullptr;
+  if (!def) return out;
+  const auto &table = nodeComponentTable();
+  for (const auto &node : def->nodeInclusions) {
+    const auto entry = table.find(node);
+    if (entry == table.end() || exceptions.contains(node)) continue;
+    const auto &[name, level] = entry->second;
+    const auto supported = provided.find(name);
+    if (supported == provided.end() || supported->second < level)
+      out.push_back({name, level, {node}});
+  }
+  return out;
+}
+
+} // namespace
+
+std::vector<Component> modelComponentShortfalls(ModelCapabilities source, ModelCapabilities model) {
+  if (!source.limitsReferences()) return {};
+  const auto provided = componentLevels(source);
+  const auto *def = definition(*source.profile, source.version);
+  const std::set<std::string> noExceptions;
+  auto required = componentLevels(model);
+  for (const auto &[name, level, _] : missingProfileNodes(
+           provided, def ? def->nodeInclusions : noExceptions, model))
+    required[name] = std::max(required[name], level);
+  return missingComponents(provided, required);
+}
+
+std::vector<ComponentShortfall> hostComponentShortfalls(const HostCapabilities &supported,
+                                                        ModelCapabilities model) {
+  auto provided = componentLevels({std::nullopt, model.version, supported.components});
+  std::set<std::string> exceptions;
+  for (const auto profile : supported.profiles) {
+    const auto *def = definition(profile, model.version);
+    if (!def) continue;
+    for (const auto &[name, level] : def->allowed)
+      provided[name] = std::max(provided[name], level);
+    exceptions.insert(def->nodeInclusions.begin(), def->nodeInclusions.end());
+  }
+
+  std::vector<ComponentShortfall> out;
+  for (const auto &[name, level] : missingComponents(provided, componentLevels(model)))
+    out.push_back({name, level, {}});
+  auto nodes = missingProfileNodes(provided, exceptions, model);
+  out.insert(out.end(), std::make_move_iterator(nodes.begin()), std::make_move_iterator(nodes.end()));
   return out;
 }
 

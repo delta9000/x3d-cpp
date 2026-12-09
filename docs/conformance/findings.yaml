@@ -6837,3 +6837,18 @@
     the same effective camera with head tracking, and continuous binds
     preserve the viewing pose across changes between the default camera
     and authored viewpoints.
+
+- id: PROFILE-HOST-ADMISSION
+  nodes: [Inline]
+  component: Core
+  clause: "7.2.5.3, 7.2.5.4"
+  severity: major
+  status: fixed
+  summary: A configured RuntimeSession rejects declarations that exceed the host's capabilities.
+  note: >-
+    The host supplies supported profiles and maximum component levels. The
+    SDK checks the edition-qualified profile, its annex exceptions, and
+    explicit component levels before building the session. The Inline
+    resolver also compares annex exceptions with the enclosing document's
+    support. A disabled Inline waits for activation, and missing or
+    incompatible candidates cannot mount content.

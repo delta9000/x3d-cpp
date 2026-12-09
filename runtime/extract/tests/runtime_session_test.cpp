@@ -17,6 +17,7 @@
 #include <array>
 #include <map>
 #include <memory>
+#include <stdexcept>
 #include <string>
 #include <string_view>
 #include <type_traits>
@@ -57,6 +58,134 @@ TEST_CASE("RuntimeSession: X3D 4.0 profiles resolve 50-byte authored identifiers
     session->tick(1);
     CHECK(std::any_cast<SFVec3f>(translation->get(*instance)) == SFVec3f{1, 2, 3});
   }
+}
+
+TEST_CASE("RuntimeSession: host capability admission checks profile and component declarations") {
+  const auto xml = [](const std::string &profile, const std::string &head = "") {
+    return x3d::codec::parseDocument(
+        "<X3D version='4.0' profile='" + profile + "'><head>" + head +
+        "</head><Scene><WorldInfo DEF='Loaded'/></Scene></X3D>");
+  };
+
+  for (auto doc : {
+      xml("Interchange"),
+      x3d::codec::parseDocument("#X3D V4.0 utf8\nPROFILE Interchange\nDEF Loaded WorldInfo {}",
+                                x3d::codec::Encoding::ClassicVRML),
+      x3d::codec::parseDocument(R"({"X3D":{"@version":"4.0","@profile":"Interchange",
+        "Scene":{"-children":[{"WorldInfo":{"@DEF":"Loaded"}}]}}})", x3d::codec::Encoding::JSON)}) {
+    SessionOptions options;
+    options.hostCapabilities = HostCapabilities{{{"Core", 1}}, {}};
+    CHECK_THROWS_WITH_AS(RuntimeSession::create(doc, options), doctest::Contains("Geometry3D:2"),
+                         std::invalid_argument);
+    CHECK(RuntimeSession::create(doc)->scene().resolve("Loaded"));
+    options.hostCapabilities->profiles.push_back(Profile::Interchange);
+    CHECK(RuntimeSession::create(std::move(doc), options)->scene().resolve("Loaded"));
+  }
+
+  SessionOptions options;
+  options.hostCapabilities = HostCapabilities{{{"Core", 1}, {"Sound", 1}}, {}};
+  CHECK(RuntimeSession::create(xml("Core", "<component name='Sound' level='1'/>"), options));
+  CHECK_THROWS_WITH_AS(RuntimeSession::create(xml("Core", "<component name='Sound' level='2'/>"), options),
+                       doctest::Contains("Sound:2"), std::invalid_argument);
+  options.hostCapabilities->components.push_back({"Sound", 3});
+  CHECK(RuntimeSession::create(xml("Core", "<component name='Sound' level='2'/>"), options));
+  CHECK_THROWS_WITH_AS(RuntimeSession::create(xml("Core", "<component name='Foreign' level='1'/>"), options),
+                       doctest::Contains("Foreign:1"), std::invalid_argument);
+  CHECK_THROWS_WITH_AS(RuntimeSession::create(xml("Unrecognized"), options),
+                       doctest::Contains("Unsupported X3D profile Unrecognized"), std::invalid_argument);
+  CHECK_THROWS_WITH_AS(RuntimeSession::create(x3d::codec::parseDocument(
+                           "<X3D version='4.0'><Scene/></X3D>"), options),
+                       doctest::Contains("Missing X3D profile"), std::invalid_argument);
+
+  options.hostCapabilities = HostCapabilities{};
+  CHECK_THROWS_WITH_AS(RuntimeSession::create(xml("Core"), options),
+                       doctest::Contains("Core:1"), std::invalid_argument);
+}
+
+TEST_CASE("RuntimeSession: host capability admission includes profile exceptions and edition") {
+  SessionOptions options;
+  options.hostCapabilities = HostCapabilities{profileComponents(Profile::Interchange, X3DVersion{4, 0}), {}};
+  const auto interchange = x3d::codec::parseDocument("<X3D version='4.0' profile='Interchange'><Scene/></X3D>");
+  CHECK_THROWS_WITH_AS(RuntimeSession::create(interchange, options), doctest::Contains("MultiTexture"),
+                       std::invalid_argument);
+  options.hostCapabilities->components.push_back({"Texturing", 3});
+  CHECK(RuntimeSession::create(interchange, options));
+
+  options.hostCapabilities = HostCapabilities{profileComponents(Profile::Full, X3DVersion{4, 0}), {}};
+  const auto full = [](std::string version) {
+    return x3d::codec::parseDocument("<X3D version='" + version + "' profile='Full'>"
+        "<head><component name='Text' level='1'/></head><Scene/></X3D>");
+  };
+  CHECK(RuntimeSession::create(full("4.0"), options));
+  CHECK_THROWS_WITH_AS(RuntimeSession::create(full("4.1"), options), doctest::Contains("Text:2"),
+                       std::invalid_argument);
+}
+
+TEST_CASE("RuntimeSession: capability admission checks an already expanded Inline") {
+  const InlineResolver resolver = [](const auto &, const auto &) {
+    auto child = x3d::codec::parseDocument(
+        "<X3D version='4.0' profile='Interchange'><Scene/></X3D>");
+    return std::make_shared<Scene>(std::move(child.scene));
+  };
+  auto doc = x3d::codec::parseDocument(
+      "<X3D version='4.0' profile='Full'><Scene>"
+      "<Inline url='&quot;child.x3d&quot;'/></Scene></X3D>",
+      x3d::codec::Encoding::XML, "", {}, resolver);
+  REQUIRE(doc.scene.expandedInlineScenes.size() == 1);
+  SessionOptions options;
+  options.hostCapabilities = HostCapabilities{{}, {Profile::Full}};
+  CHECK(RuntimeSession::create(doc, options));
+
+  doc.setProfileToken("Core");
+  CHECK_THROWS_WITH_AS(RuntimeSession::create(doc, options),
+                       doctest::Contains("Loaded Inline exceeds the containing X3D declarations"),
+                       std::invalid_argument);
+  options.hostCapabilities = HostCapabilities{{{"Core", 1}}, {}};
+  CHECK_THROWS_WITH_AS(RuntimeSession::create(std::move(doc), options),
+                       doctest::Contains("Unsupported components for loaded Inline"), std::invalid_argument);
+}
+
+TEST_CASE("RuntimeSession: a deferred Inline cannot widen the host profile through an annex exception") {
+  const auto version = X3DVersion{4, 0};
+  const auto components = profileComponents(Profile::Interchange, version);
+  std::string root = "<X3D version='4.0' profile='Core'><head>";
+  for (const auto &[name, level] : components)
+    root += "<component name='" + name + "' level='" + std::to_string(level) + "'/>";
+  root += "<component name='Networking' level='3'/></head><Scene>"
+          "<Inline DEF='Deferred' load='false' url='&quot;child.x3d&quot; &quot;absent.x3d&quot;'/>"
+          "</Scene></X3D>";
+  unsigned requests = 0;
+  const InlineResolver resolver = [&](const auto &urls, const auto &) -> std::shared_ptr<Scene> {
+    REQUIRE(urls.size() == 1);
+    ++requests;
+    if (urls.front() != "child.x3d") return nullptr;
+    auto child = x3d::codec::parseDocument(
+        "<X3D version='4.0' profile='Interchange'><Scene/></X3D>");
+    return std::make_shared<Scene>(std::move(child.scene));
+  };
+  auto doc = x3d::codec::parseDocument(root, x3d::codec::Encoding::XML, "", {}, resolver);
+  SessionOptions options;
+  options.hostCapabilities = HostCapabilities{components, {}};
+  options.hostCapabilities->components.push_back({"Networking", 3});
+  options.inlineResolver = resolver;
+  auto session = RuntimeSession::create(std::move(doc), options);
+  auto &ctx = session->context();
+  auto deferred = session->scene().resolve("Deferred");
+  REQUIRE(deferred);
+  session->tick(0);
+  CHECK(requests == 0);
+
+  REQUIRE(ctx.writeField(deferred.get(), "load", SFBool{true}) == FieldWriteResult::Ok);
+  session->tick(1);
+  CHECK(requests == 2);
+  CHECK(session->scene().expandedInlineScenes.empty());
+  CHECK(session->scene().pendingInlines.empty());
+  const auto &warnings = session->document().inlineWarnings;
+  REQUIRE(warnings.size() == 1);
+  CHECK(warnings.front().resource.reason == ResourceDiagnostic::Reason::CapabilityMismatch);
+  CHECK(warnings.front().detail.find("Texturing:3") != std::string::npos);
+  session->tick(2);
+  CHECK(requests == 2);
 }
 
 TEST_CASE("StaticGroup suppresses private PROTO peer events only for frozen instances") {
