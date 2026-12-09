@@ -116,3 +116,18 @@ E:
 M:
   sha256: 49cf2fd882daca3a8403acfeb9b39f2c09bd8e1be18256294f90b4b01f7f96d1
   summary: Reviewed the MedicalInterchange component levels, node coverage and exceptions, file and browser limits, and changed events for ignored fields.
+I:
+  sha256: 23bed38373e81ad30af818f458a9b6b0de35774f11b33c2db98383a67fea2e38
+  summary: Reviewed GLSL stages, load events, attributes, data mapping and activation including the current source-edit mismatch.
+J:
+  sha256: 5abc40536e903d2e88d4ff67a72149bc894a0d4066e3ef90c68b6fbed56e4509
+  summary: Reviewed HLSL stages, load events, attributes, data mapping and activation including Direct3D semantics and matrices.
+K:
+  sha256: 64f6a0d3504e17b7a70865dbd4efdd8221c0de877e4b27ddd3521247b958157f
+  summary: Reviewed Cg stages, load events, attributes, data mapping and activation including language strings and both API families.
+F:
+  sha256: b0d84826b260a99f3cbd86603b44704a041e85ef5a4a5eb851e1d8fbf1e6794f
+  summary: Reviewed the Full component levels, node coverage and exceptions, file and browser limits, and changed events for ignored fields.
+'31':
+  sha256: c660d61554056c5ce8d52714a6fc95cf3a47dc85849788f567857bbe3ca59903
+  summary: Reviewed shader selection, node and host obligations, pipeline states, uniforms and attributes, source lifecycle, all eight concrete nodes and the Shaders support level.

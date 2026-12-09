@@ -10593,7 +10593,7 @@
   surface: document
   status: partial
   summary: "Validation checks 10 vertices per face, 5,000 faces and fewer than 15,000 entries per authored index field."
-  evidence: ["native:Immersive and MedicalInterchange limit IndexedFaceSet index fields"]
+  evidence: ["native:Immersive, Full and MedicalInterchange limit IndexedFaceSet index fields"]
   remaining: "Exercise the file restriction for mesh data in prototype bodies. The index cap is applied to each field independently."
 
 - id: immersive-prose-indexed-face-host
@@ -11194,7 +11194,7 @@
   surface: document
   status: partial
   summary: "Validation checks 10 vertices per face, 5,000 faces and fewer than 15,000 entries per authored index field."
-  evidence: ["native:Immersive and MedicalInterchange limit IndexedFaceSet index fields"]
+  evidence: ["native:Immersive, Full and MedicalInterchange limit IndexedFaceSet index fields"]
   remaining: "Exercise the file restriction for mesh data in prototype bodies. The index cap is applied to each field independently."
 
 - id: medicalinterchange-prose-indexed-face-host
@@ -11590,3 +11590,1271 @@
   status: partial
   summary: "The profile requires full support without a separate file limit for SFBool, SFColor, SFColorRGBA, SFFloat, SFInt32, SFMatrix4d, SFMatrix4f, SFNode, SFRotation, SFTime, SFVec2d, SFVec2f, SFVec3d, SFVec3f, SFVec4d, SFVec4f, MFImage."
   remaining: "Verify the applicable fields and behavior in the configured browser."
+
+- id: glsl-prose-scope
+  source: I.1/prose/1
+  surface: binding
+  status: partial
+  summary: "The GLSL annex applies to ComposedShader with language GLSL."
+  evidence: ["native:x3d_poc_author_shader_gl"]
+  remaining: "Check that every relevant Annex I behavior uses this binding."
+
+- id: glsl-prose-vertex-replacement
+  source: I.3.1/prose/1
+  surface: binding
+  status: partial
+  summary: "Vertex shaders take over model-view and projection transforms, texture transforms and generation, normal transforms and normalization, vertex and color-material lighting, and point-size attenuation."
+  evidence: ["native:x3d_poc_author_shader_gl"]
+  remaining: "Verify each replaced operation in a host using authored vertex shaders."
+
+- id: glsl-prose-fragment-fog
+  source: I.3.2/prose/3
+  surface: binding
+  status: gap
+  summary: "An authored fragment shader takes over fog application."
+  remaining: "Render fog with an authored shader and distinguish shader output from fixed-function fog."
+
+- id: glsl-prose-loadsensor
+  source: I.3.3/prose/1
+  surface: binding
+  status: gap
+  summary: "LoadSensor retains its isLoaded semantics. The binding conditions isActive on source download, a valid GL handle, source submission and compilation. Linking is separate."
+  remaining: "Verify events and timing for the four stages, including a successful compile followed by a failed link."
+
+- id: glsl-prose-vertex-attributes
+  source: I.3.4/prose/1
+  surface: binding
+  status: gap
+  summary: "Vertex attributes match shader names, skip unavailable names and receive automatic internal indices. The annex calls the shader input a uniform."
+  remaining: "Resolve the uniform versus per-vertex input wording against Clause 31 and verify matched, missing and multiple attributes."
+
+- id: glsl-prose-texture-node-map
+  source: I.4.1/table-I.2/2
+  surface: binding
+  status: partial
+  summary: "The binding maps two-dimensional, three-dimensional and environment texture nodes to sampler2D, sampler3D and samplerCube. Other SFNode and MFNode values are ignored, and shadow and 1D sampler mappings are absent."
+  evidence: ["native:x3d_poc_author_shader_gl", "native:Cube and 3D texture author fields keep their texture kind"]
+  remaining: "Exercise ignored node values and every permitted sampler array. The GL test samples individual textures and a 2D array."
+
+- id: glsl-prose-field-types
+  source: I.4.2/table-I.3/2
+  surface: binding
+  status: partial
+  summary: "The binding maps scalar and array bool, int, float, vector, rotation, color and float-matrix fields to the corresponding GLSL values. Double and time scalars narrow to float, and the table lists float3 and float4 for double vectors. Image fields become int arrays and string fields have no GLSL mapping."
+  evidence: ["native:x3d_poc_author_shader_gl", "native:SFImage and MFImage author fields reach the descriptor as int arrays"]
+  remaining: "Verify every scalar and array pair on GL, resolve the float3 and float4 spelling, and test ignored strings and array capacity."
+
+- id: glsl-prose-shader-url-mutation
+  source: I.5.1/prose/1
+  surface: binding
+  status: partial
+  summary: "URL edits trigger download and compilation while the prior executable stays active until explicit relinking."
+  evidence: ["native:Source edits re-select; losing validity falls back and deselects"]
+  remaining: "Stage new sources independently of the selected executable and exercise LoadSensor timing. The existing test demonstrates immediate reselection and fallback."
+
+- id: glsl-prose-initial-link
+  source: I.5.1/prose/2
+  surface: binding
+  status: partial
+  summary: "Initial sources link automatically when all required downloads and compilation succeed."
+  evidence: ["native:x3d_poc_author_shader_gl"]
+  remaining: "Verify loading and compilation failures prevent link attempts, with an observable compiler and linker boundary."
+
+- id: glsl-prose-object-change
+  source: I.5.2/prose/1
+  surface: binding
+  status: gap
+  summary: "Post-load changes to the composing object list leave the selected executable running until an explicit relink."
+  remaining: "Verify additions, removals and failed replacements through ComposedShader.parts."
+
+- id: glsl-prose-attribute-change
+  source: I.5.3/prose/1
+  surface: binding
+  status: gap
+  summary: "New geometry attribute node instances become visible to the shader after explicit relink."
+  remaining: "Exercise post-load attribute additions and removals before and after activate."
+
+- id: glsl-prose-activation
+  source: I.5.4/prose/1
+  surface: binding
+  status: partial
+  summary: "A TRUE activate event requests relink and replaces the selected executable with the newly linked program."
+  evidence: ["native:activate re-resolves urls and re-reports validity"]
+  remaining: "Verify actual GL relinking after URL and part list changes, including link failure."
+
+- id: hlsl-prose-scope
+  source: J.1/prose/1
+  surface: binding
+  status: gap
+  summary: "The HLSL binding defines shader source and parameter semantics for ProgramShader, ShaderProgram and PackagedShader."
+  remaining: "HLSL is optional when the host implements another listed language. Its conditional requirements remain unimplemented."
+
+- id: hlsl-prose-vertex-replacement
+  source: J.3.1/prose/1
+  surface: binding
+  status: gap
+  summary: "The vertex stage replaces fixed-function model-view, projection and texture transforms, normal transforms and normalization, texture coordinate generation, vertex and material lighting, and point-size attenuation."
+  remaining: "Implement and verify this behavior in a HLSL shader host."
+
+- id: hlsl-prose-fragment-replacement
+  source: J.3.2/prose/1
+  surface: binding
+  status: gap
+  summary: "The fragment or pixel stage takes over texture application."
+  remaining: "Implement and verify this behavior in a HLSL shader host."
+
+- id: hlsl-prose-loadsensor
+  source: J.3.3/prose/1
+  surface: binding
+  status: gap
+  summary: "The binding conditions LoadSensor.isActive on source download and compilation, and retains the standard isLoaded behavior."
+  remaining: "Implement and verify this behavior in a HLSL shader host."
+
+- id: hlsl-prose-d3d-attributes
+  source: J.3.4/table-J.2/2
+  surface: binding
+  status: gap
+  summary: "The Direct3D mapping supports POSITION, NORMAL, TEXCOORD, TANGENT, BINORMAL, COLOR and FOG as D3DDECLUSAGE entries and shader semantics. Duplicate names receive automatic internal indices."
+  remaining: "Implement and verify this behavior in a HLSL shader host."
+
+- id: hlsl-prose-texture-samplers
+  source: J.4.1/table-J.3/2
+  surface: binding
+  status: gap
+  summary: "The binding maps 2D, 3D and environment texture nodes to sampler2D, sampler3D and samplerCube. It defines no 1D or shadow sampler mappings. SFNode and MFNode support covers textures and material and light nodes."
+  remaining: "Implement and verify this behavior in a HLSL shader host."
+
+- id: hlsl-prose-material-and-light
+  source: J.4.1/table-J.4/2
+  surface: binding
+  status: gap
+  summary: "Direct3D structure declarations carry four-component material and light colors with alpha one, material power, and world-space light values. The light structure includes attenuation, cone angles, enable state and type codes 1, 2 and 3 for point, spot and directional lights."
+  remaining: "Implement and verify this behavior in a HLSL shader host."
+
+- id: hlsl-prose-field-types
+  source: J.4.2/table-J.5/2
+  surface: binding
+  status: gap
+  summary: "The table covers scalar and array booleans, vectors, rotations, four-component colors, float matrices, packed image int arrays, and precision-specific scalar and vector values. Double and time scalars map to doubles, strings have no mapping, and integer fields map to integers in HLSL."
+  remaining: "Verify the scalar and array types, image packing and applicable array maxima in a HLSL host."
+
+- id: hlsl-prose-world-state
+  source: J.4.2/table-J.6/2
+  surface: binding
+  status: gap
+  summary: "The Direct3D mapping supplies model, view, projection, modelView, modelViewProjection and world-space viewPosition parameters, with I, T and IT suffixes for inverse, transpose and inverse transpose matrices."
+  remaining: "Implement and verify this behavior in a HLSL shader host."
+
+- id: hlsl-prose-url-edits
+  source: J.5.1/prose/1
+  surface: binding
+  status: gap
+  summary: "A changed URL downloads and compiles the replacement immediately and reports LoadSensor events. The selected executable remains active pending reactivation."
+  remaining: "Implement and verify this behavior in a HLSL shader host."
+
+- id: hlsl-prose-initial-activation
+  source: J.5.1/prose/2
+  surface: binding
+  status: gap
+  summary: "A program activates automatically on initial success and waits for all required sources to download and compile."
+  remaining: "Implement and verify this behavior in a HLSL shader host."
+
+- id: hlsl-prose-attribute-edits
+  source: J.5.2/prose/1
+  surface: binding
+  status: gap
+  summary: "New per-vertex attribute node instances require explicit activation before becoming visible to a program."
+  remaining: "Implement and verify this behavior in a HLSL shader host."
+
+- id: hlsl-prose-activation
+  source: J.5.3/prose/1
+  surface: binding
+  status: gap
+  summary: "A TRUE event to the inputOnly activate field of ProgramShader or PackagedShader uses the new compiled program in subsequent rendering."
+  remaining: "Implement and verify this behavior in a HLSL shader host."
+
+- id: cg-prose-scope
+  source: K.1/prose/1
+  surface: binding
+  status: gap
+  summary: "The Cg binding defines shader source and parameter semantics for ProgramShader, ShaderProgram and PackagedShader."
+  remaining: "Cg is optional when the host implements another listed language. Its conditional requirements remain unimplemented."
+
+- id: cg-prose-profile-selection
+  source: K.3.2/table-K.2/2
+  surface: binding
+  status: gap
+  summary: "The language string selects OpenGL ARB, NV30 or NV20, or Direct3D 2.0, 3.0 or 1.3. Both stages use the selected target. The prose describes a CG- prefix, while the table spells its entries with CG_."
+  remaining: "Resolve the spelling and the repeated VP names in the NV fragment column, then verify dispatch and compilation for each supported target."
+
+- id: cg-prose-opengl-vertex-attributes
+  source: K.4.4.1/prose/1
+  surface: binding
+  status: gap
+  summary: "OpenGL profiles match vertex attribute names to shader names, ignore unavailable names and assign internal indices automatically."
+  remaining: "Implement and verify this behavior in a Cg shader host."
+
+- id: cg-prose-opengl-pipeline-state
+  source: K.5.1/prose/4
+  surface: binding
+  status: gap
+  summary: "OpenGL Cg profiles expose current geometry and pipeline state through glstate."
+  remaining: "Implement and verify this behavior in a Cg shader host."
+
+- id: cg-prose-vertex-replacement
+  source: K.4.1.1/prose/1
+  surface: binding
+  status: gap
+  summary: "The vertex stage replaces fixed-function model-view, projection and texture transforms, normal transforms and normalization, texture coordinate generation, vertex and material lighting, and point-size attenuation. The rule covers OpenGL and Direct3D."
+  remaining: "Implement and verify this behavior in a Cg shader host."
+
+- id: cg-prose-fragment-replacement
+  source: K.4.2.1/prose/1
+  surface: binding
+  status: gap
+  summary: "The fragment or pixel stage takes over texture application. The OpenGL stage also takes over fog."
+  remaining: "Implement and verify this behavior in a Cg shader host."
+
+- id: cg-prose-loadsensor
+  source: K.4.3/prose/1
+  surface: binding
+  status: gap
+  summary: "The binding conditions LoadSensor.isActive on source download and compilation, and retains the standard isLoaded behavior."
+  remaining: "Implement and verify this behavior in a Cg shader host."
+
+- id: cg-prose-d3d-attributes
+  source: K.4.4.2/table-K.3/2
+  surface: binding
+  status: gap
+  summary: "The Direct3D mapping supports POSITION, NORMAL, TEXCOORD, TANGENT, BINORMAL, COLOR and FOG as D3DDECLUSAGE entries and shader semantics. Duplicate names receive automatic internal indices. Unrecognized usages or semantics are ignored."
+  remaining: "Implement and verify this behavior in a Cg shader host."
+
+- id: cg-prose-texture-samplers
+  source: K.5.1/table-K.4/2
+  surface: binding
+  status: gap
+  summary: "The binding maps 2D, 3D and environment texture nodes to sampler2D, sampler3D and samplerCube. It defines no 1D or shadow sampler mappings. SFNode and MFNode support covers textures and also material and light nodes in Direct3D profiles."
+  remaining: "Implement and verify this behavior in a Cg shader host."
+
+- id: cg-prose-material-and-light
+  source: K.5.1/table-K.5/2
+  surface: binding
+  status: gap
+  summary: "Direct3D structure declarations carry four-component material and light colors with alpha one, material power, and world-space light values. The light structure includes attenuation, cone angles, enable state and type codes 1, 2 and 3 for point, spot and directional lights."
+  remaining: "Implement and verify this behavior in a Cg shader host."
+
+- id: cg-prose-field-types
+  source: K.5.2/table-K.6/2
+  surface: binding
+  status: gap
+  summary: "The table covers scalar and array booleans, vectors, rotations, four-component colors, float matrices, packed image int arrays, and precision-specific scalar and vector values. Double and time scalars map to doubles, strings have no mapping, and integer fields map to floats in Cg."
+  remaining: "Verify the scalar and array types, image packing and applicable array maxima in a Cg host."
+
+- id: cg-prose-world-state
+  source: K.5.3/table-K.7/2
+  surface: binding
+  status: gap
+  summary: "The Direct3D mapping supplies model, view, projection, modelView, modelViewProjection and world-space viewPosition parameters, with I, T and IT suffixes for inverse, transpose and inverse transpose matrices."
+  remaining: "Implement and verify this behavior in a Cg shader host."
+
+- id: cg-prose-url-edits
+  source: K.6.1/prose/1
+  surface: binding
+  status: gap
+  summary: "A changed URL downloads and compiles the replacement immediately and reports LoadSensor events. The selected executable remains active pending reactivation."
+  remaining: "Implement and verify this behavior in a Cg shader host."
+
+- id: cg-prose-initial-activation
+  source: K.6.1/prose/2
+  surface: binding
+  status: gap
+  summary: "A program activates automatically on initial success and waits for all required sources to download and compile."
+  remaining: "Implement and verify this behavior in a Cg shader host."
+
+- id: cg-prose-attribute-edits
+  source: K.6.2/prose/1
+  surface: binding
+  status: gap
+  summary: "New per-vertex attribute node instances require explicit activation before becoming visible to a program."
+  remaining: "Implement and verify this behavior in a Cg shader host."
+
+- id: cg-prose-activation
+  source: K.6.3/prose/1
+  surface: binding
+  status: gap
+  summary: "A TRUE event to the inputOnly activate field of ProgramShader or PackagedShader uses the new compiled program in subsequent rendering."
+  remaining: "Implement and verify this behavior in a Cg shader host."
+
+- id: full-prose-component-levels
+  source: F.3/table-F.2/Full
+  surface: document
+  status: partial
+  summary: "The generated Full profile maps the component levels in the annex."
+  remaining: "Verify required component behavior and browser capacity separately from profile selection."
+
+- id: full-prose-component-conformance
+  source: F.4/prose/1
+  surface: host
+  status: gap
+  summary: "The Full profile inherits the requirements of the stated component levels."
+  remaining: "Complete component behavior checks in the configured browser."
+
+- id: full-prose-file-and-host-scope
+  source: F.4/prose/2
+  surface: host
+  status: gap
+  summary: "File maxima and browser minima have distinct roles. Specific restrictions take precedence over general restrictions. The browser may also implement fields marked unsupported."
+  remaining: "Exercise the profile at both boundaries and verify override precedence."
+
+- id: full-prose-ignored-field-events
+  source: F.4/prose/2
+  surface: host
+  status: gap
+  summary: "An ignored inputOutput field still emits the corresponding changed event when written."
+  remaining: "Exercise ignored fields with ROUTEs and verify event propagation in a browser using that allowance."
+
+- id: full-prose-general-node-scope
+  source: F.6/prose/1
+  surface: host
+  status: gap
+  summary: "General limitation rows apply to the nodes listed in the profile node table."
+  remaining: "Verify application of the limits with component extensions."
+
+- id: full-prose-audio-clip-file
+  source: F.5/table-F.3/6
+  surface: document
+  status: partial
+  summary: "The Full profile file rule specifies a 30-second uncompressed PCM WAV."
+  evidence: ["native:Full profile: a 30-second PCM WAV clip plays through its final second"]
+  remaining: "Verify the authored format and duration against the resolved asset."
+
+- id: full-prose-billboard
+  source: F.5/table-F.3/9
+  surface: host
+  status: gap
+  summary: "Billboard file rule: Restrictions as for all groups. Browser requirement: Full support except as for all groups."
+  remaining: "Verify authored limits and the stated behavior or capacity in the configured browser."
+
+- id: full-prose-clipplane
+  source: F.5/table-F.3/24
+  surface: host
+  status: gap
+  summary: "ClipPlane file rule: At least six planes. Browser requirement: Full support."
+  remaining: "Exercise six clipping planes together and resolve the minimum wording in the file column."
+
+- id: full-prose-collision
+  source: F.5/table-F.3/27
+  surface: host
+  status: gap
+  summary: "Collision file rule: Restrictions as for all groups. Browser requirement: Full support except as for all groups. Any navigation behaviour acceptable when collision occurs."
+  remaining: "Verify authored limits and the stated behavior or capacity in the configured browser."
+
+- id: full-prose-color
+  source: F.5/table-F.3/31
+  surface: host
+  status: gap
+  summary: "Color has the same file limit and browser capacity: 15,000 colours."
+  remaining: "Verify authored limits and the stated behavior or capacity in the configured browser."
+
+- id: full-prose-colorinterpolator
+  source: F.5/table-F.3/34
+  surface: host
+  status: gap
+  summary: "ColorInterpolator file rule: Restrictions as for all interpolators. Browser requirement: Full support except as for all interpolators."
+  remaining: "Verify authored limits and the stated behavior or capacity in the configured browser."
+
+- id: full-prose-colorrgba
+  source: F.5/table-F.3/35
+  surface: host
+  status: gap
+  summary: "ColorRGBA has the same file limit and browser capacity: 15,000 colours."
+  remaining: "Verify authored limits and the stated behavior or capacity in the configured browser."
+
+- id: full-prose-nurbs-capacities
+  source: F.5/table-F.3/44
+  surface: host
+  status: gap
+  summary: "ContourPolyline2D, NurbsCurve, NurbsCurve2D, NurbsPatchSurface, NurbsSweptSurface, NurbsSwungSurface, NurbsTextureCoordinate, NurbsTrimmedSurface list a 1,500-control-point file limit and order 30 browser support. The trimmed surface row also calls for ten contours."
+  remaining: "Verify the boundaries per node and resolve how order 30 applies to a contour polyline."
+
+- id: full-prose-coordinate
+  source: F.5/table-F.3/45
+  surface: host
+  status: gap
+  summary: "Coordinate has the same file limit and browser capacity: 15,000 points."
+  remaining: "Verify authored limits and the stated behavior or capacity in the configured browser."
+
+- id: full-prose-coordinatedouble
+  source: F.5/table-F.3/48
+  surface: host
+  status: gap
+  summary: "CoordinateDouble has the same file limit and browser capacity: 15,000 points."
+  remaining: "Verify authored limits and the stated behavior or capacity in the configured browser."
+
+- id: full-prose-coordinateinterpolator
+  source: F.5/table-F.3/49
+  surface: host
+  status: gap
+  summary: "CoordinateInterpolator file rule: 15,000 coordinates per keyValue. Restrictions as for all interpolators. Browser requirement: 15,000 coordinates per keyValue. Support as for all interpolators."
+  remaining: "Verify authored limits and the stated behavior or capacity in the configured browser."
+
+- id: full-prose-coordinateinterpolator2d
+  source: F.5/table-F.3/50
+  surface: host
+  status: gap
+  summary: "CoordinateInterpolator2D file rule: 15,000 coordinates per keyValue. Restrictions as for all interpolators. Browser requirement: 15,000 coordinates per keyValue. Support as for all interpolators."
+  remaining: "Verify authored limits and the stated behavior or capacity in the configured browser."
+
+- id: full-prose-elevationgrid
+  source: F.5/table-F.3/60
+  surface: host
+  status: gap
+  summary: "ElevationGrid has the same file limit and browser capacity: 16,000 heights."
+  remaining: "Verify authored limits and the stated behavior or capacity in the configured browser."
+
+- id: full-prose-extrusion
+  source: F.5/table-F.3/63
+  surface: host
+  status: gap
+  summary: "Extrusion has the same file limit and browser capacity: (# crossSection points)\u00d7(# spine points) \u2264 2,500."
+  remaining: "Verify authored limits and the stated behavior or capacity in the configured browser."
+
+- id: full-prose-fogcoordinate
+  source: F.5/table-F.3/67
+  surface: host
+  status: gap
+  summary: "FogCoordinate has the same file limit and browser capacity: 15,000 coordinates."
+  remaining: "Verify authored limits and the stated behavior or capacity in the configured browser."
+
+- id: full-prose-fontstyle
+  source: F.5/table-F.3/68
+  surface: host
+  status: gap
+  summary: "FontStyle has no extra file restriction. Browser requirement: If the values of the text aspects character set, family, style cannot be simultaneously supported, the order of precedence shall be: 1) character set 2) family 3) style. X3D browsers shall display all characters in ISO 8859-1 character set (see [I8859-1])."
+  remaining: "Verify Basic Latin and Latin-1 glyph coverage and the required character-set, family, style fallback order."
+
+- id: full-prose-geocoordinate
+  source: F.5/table-F.3/71
+  surface: host
+  status: gap
+  summary: "GeoCoordinate has the same file limit and browser capacity: 15,000 points."
+  remaining: "Verify authored limits and the stated behavior or capacity in the configured browser."
+
+- id: full-prose-geoelevationgrid
+  source: F.5/table-F.3/72
+  surface: host
+  status: gap
+  summary: "GeoElevationGrid has the same file limit and browser capacity: 16,000 heights."
+  remaining: "Verify authored limits and the stated behavior or capacity in the configured browser."
+
+- id: full-prose-geolocation
+  source: F.5/table-F.3/73
+  surface: host
+  status: gap
+  summary: "GeoLocation file rule: Restrictions as for all groups. Browser requirement: Full support except as for all groups."
+  remaining: "Verify authored limits and the stated behavior or capacity in the configured browser."
+
+- id: full-prose-geolod
+  source: F.5/table-F.3/74
+  surface: host
+  status: gap
+  summary: "GeoLOD file rule: Restrictions as for all groups. Browser requirement: Full support."
+  remaining: "Verify authored limits and the stated behavior or capacity in the configured browser."
+
+- id: full-prose-geopositioninterpolator
+  source: F.5/table-F.3/77
+  surface: host
+  status: gap
+  summary: "GeoPositionInterpolator has the same file limit and browser capacity: 1000 key-value pairs."
+  remaining: "Verify authored limits and the stated behavior or capacity in the configured browser."
+
+- id: full-prose-geotransform
+  source: F.5/table-F.3/80
+  surface: host
+  status: gap
+  summary: "GeoTransform file rule: Restrictions as for all groups. Browser requirement: Full support except as for all groups."
+  remaining: "Verify authored limits and the stated behavior or capacity in the configured browser."
+
+- id: full-prose-group
+  source: F.5/table-F.3/82
+  surface: host
+  status: gap
+  summary: "Group file rule: Restrictions as for all groups. Browser requirement: Full support except as for all groups."
+  remaining: "Verify authored limits and the stated behavior or capacity in the configured browser."
+
+- id: full-prose-imagetexture
+  source: F.5/table-F.3/89
+  surface: host
+  status: partial
+  summary: "ImageTexture file rule: JPEG ([JPEG]) and PNG ([I15948]) format. Restrictions as for PixelTexture. Browser requirement: JPEG ([JPEG]) and PNG ([I15948]) format. Support as for PixelTexture."
+  evidence: ["native:glb: readImage embeds PNG and JPEG files and falls back to the url"]
+  remaining: "Verify authored limits and the stated behavior or capacity in the configured browser."
+
+- id: full-prose-indexed-face-file
+  source: F.5/table-F.3/91
+  surface: document
+  status: partial
+  summary: "Validation checks 10 vertices per face, 5,000 faces and fewer than 15,000 entries per authored index field."
+  evidence: ["native:Immersive, Full and MedicalInterchange limit IndexedFaceSet index fields"]
+  remaining: "Exercise the file restriction for mesh data in prototype bodies. The index cap is applied to each field independently."
+
+- id: full-prose-indexed-face-host
+  source: F.5/table-F.3/91
+  surface: host
+  status: gap
+  summary: "The browser must present faces with up to 10 vertices and support 5,000 faces and 15,000 entries in each index field."
+  remaining: "Measure maximum mesh capacity and render representative boundary cases."
+
+- id: full-prose-indexedlineset
+  source: F.5/table-F.3/92
+  surface: host
+  status: gap
+  summary: "IndexedLineSet has the same file limit and browser capacity: 15,000 total vertices. 15,000 indices in any index field."
+  remaining: "Verify authored limits and the stated behavior or capacity in the configured browser."
+
+- id: full-prose-indexedtrianglefanset
+  source: F.5/table-F.3/94
+  surface: host
+  status: gap
+  summary: "IndexedTriangleFanSet has the same file limit and browser capacity: 15,000 total vertices. 15,000 indices in any index field."
+  remaining: "Verify authored limits and the stated behavior or capacity in the configured browser."
+
+- id: full-prose-indexedtriangleset
+  source: F.5/table-F.3/95
+  surface: host
+  status: gap
+  summary: "IndexedTriangleSet has the same file limit and browser capacity: 15,000 total vertices. 15,000 indices in any index field."
+  remaining: "Verify authored limits and the stated behavior or capacity in the configured browser."
+
+- id: full-prose-indexedtrianglestripset
+  source: F.5/table-F.3/96
+  surface: host
+  status: gap
+  summary: "IndexedTriangleStripSet has the same file limit and browser capacity: 15,000 total vertices. 15,000 indices in any index field."
+  remaining: "Verify authored limits and the stated behavior or capacity in the configured browser."
+
+- id: full-prose-inline
+  source: F.5/table-F.3/97
+  surface: host
+  status: partial
+  summary: "Inline has no extra file restriction. Browser requirement: Full support except as for all groups."
+  evidence: ["native:inline_load_unload_reload_detaches_content_and_reports_removal"]
+  remaining: "Verify the host profile boundary on Inline loading and the fields required in this annex."
+
+- id: full-prose-isosurfacevolumedata
+  source: F.5/table-F.3/100
+  surface: host
+  status: gap
+  summary: "IsoSurfaceVolumeData file rule: Minimum dimensions: 512 width, 512 height, 512 depth. Browser requirement: Full support."
+  remaining: "Verify capacity and rendering of isosurfaces with the stated dimensions."
+
+- id: full-prose-layerset
+  source: F.5/table-F.3/103
+  surface: host
+  status: gap
+  summary: "LayerSet file rule: At least six layers. Browser requirement: Full support."
+  remaining: "Exercise six layers in the host, including order, compositing and input routing."
+
+- id: full-prose-lineset
+  source: F.5/table-F.3/109
+  surface: host
+  status: gap
+  summary: "LineSet has the same file limit and browser capacity: 15,000 total vertices."
+  remaining: "Verify authored limits and the stated behavior or capacity in the configured browser."
+
+- id: full-prose-lod
+  source: F.5/table-F.3/112
+  surface: host
+  status: gap
+  summary: "LOD file rule: Restrictions as for all groups. Browser requirement: At least first 4 level/ range combinations interpreted, and support as for all groups."
+  remaining: "Verify authored limits and the stated behavior or capacity in the configured browser."
+
+- id: full-prose-movietexture
+  source: F.5/table-F.3/123
+  surface: host
+  status: gap
+  summary: "MovieTexture file rule: MPEG1-Systems and MPEG1-Video formats (see [I14496-1]). Browser requirement: MPEG1-Systems and MPEG1-Video formats (see [I14496-1]). Display one active movie texture."
+  remaining: "Exercise one active movie with both MPEG-1 Systems and MPEG-1 Video sources."
+
+- id: full-prose-multitexture
+  source: F.5/table-F.3/124
+  surface: host
+  status: partial
+  summary: "MultiTexture has no extra file restriction. Browser requirement: At least two textures displayed per node with any number specified. Full support."
+  evidence: ["model:MultiTextureStages.stage-order"]
+  remaining: "Exercise the stated number of visible textures, including when more stages are authored."
+
+- id: full-prose-multitexturecoordinate
+  source: F.5/table-F.3/125
+  surface: host
+  status: gap
+  summary: "MultiTextureCoordinate has the same file limit and browser capacity: 15,000 coordinates."
+  remaining: "Check how the coordinate capacity applies to the wrapped texture coordinate lists and verify rendering at the boundary."
+
+- id: full-prose-multitexturetransform
+  source: F.5/table-F.3/126
+  surface: host
+  status: gap
+  summary: "MultiTextureTransform file rule: Restrictions as for all groups. Browser requirement: addChildren optionally supported. removeChildren optionally supported. Otherwise, full support except as for all groups."
+  remaining: "Verify authored limits and the stated behavior or capacity in the configured browser."
+
+- id: full-prose-normal
+  source: F.5/table-F.3/128
+  surface: host
+  status: gap
+  summary: "Normal has the same file limit and browser capacity: 15,000 normals."
+  remaining: "Verify authored limits and the stated behavior or capacity in the configured browser."
+
+- id: full-prose-normalinterpolator
+  source: F.5/table-F.3/129
+  surface: host
+  status: gap
+  summary: "NormalInterpolator file rule: 15,000 normals per keyValue. Restrictions as for all interpolators. Browser requirement: 15,000 normals per keyValue. Support as for all interpolators."
+  remaining: "Verify authored limits and the stated behavior or capacity in the configured browser."
+
+- id: full-prose-nurbsorientationinterpolator
+  source: F.5/table-F.3/132
+  surface: host
+  status: gap
+  summary: "NurbsOrientationInterpolator file rule: Restrictions as for all interpolators. Browser requirement: Full support except as for all interpolators."
+  remaining: "Verify authored limits and the stated behavior or capacity in the configured browser."
+
+- id: full-prose-nurbspositioninterpolator
+  source: F.5/table-F.3/134
+  surface: host
+  status: gap
+  summary: "NurbsPositionInterpolator file rule: Restrictions as for all interpolators. Browser requirement: Full support except as for all interpolators."
+  remaining: "Verify authored limits and the stated behavior or capacity in the configured browser."
+
+- id: full-prose-nurbssurfaceinterpolator
+  source: F.5/table-F.3/136
+  surface: host
+  status: gap
+  summary: "NurbsSurfaceInterpolator file rule: Restrictions as for all interpolators. Browser requirement: Full support except as for all interpolators."
+  remaining: "Verify authored limits and the stated behavior or capacity in the configured browser."
+
+- id: full-prose-orientationinterpolator
+  source: F.5/table-F.3/143
+  surface: host
+  status: gap
+  summary: "OrientationInterpolator file rule: Restrictions as for all interpolators. Browser requirement: Full support except as for all interpolators."
+  remaining: "Verify authored limits and the stated behavior or capacity in the configured browser."
+
+- id: full-prose-pixeltexture
+  source: F.5/table-F.3/148
+  surface: host
+  status: gap
+  summary: "PixelTexture file rule: 512 width. 512 height. Browser requirement: 512 width. 512 height. Display fully transparent and fully opaque pixels."
+  remaining: "Verify both dimension boundaries and both alpha endpoints when sampling the image."
+
+- id: full-prose-pointset
+  source: F.5/table-F.3/154
+  surface: host
+  status: gap
+  summary: "PointSet has the same file limit and browser capacity: 5000 points."
+  remaining: "Verify authored limits and the stated behavior or capacity in the configured browser."
+
+- id: full-prose-polyline2d
+  source: F.5/table-F.3/155
+  surface: host
+  status: gap
+  summary: "Polyline2D has the same file limit and browser capacity: 15,000 vertices."
+  remaining: "Verify authored limits and the stated behavior or capacity in the configured browser."
+
+- id: full-prose-polypoint2d
+  source: F.5/table-F.3/157
+  surface: host
+  status: gap
+  summary: "Polypoint2D has the same file limit and browser capacity: 5000 points."
+  remaining: "Verify authored limits and the stated behavior or capacity in the configured browser."
+
+- id: full-prose-positioninterpolator
+  source: F.5/table-F.3/162
+  surface: host
+  status: gap
+  summary: "PositionInterpolator file rule: Restrictions as for all interpolators. Browser requirement: Full support except as for all interpolators."
+  remaining: "Verify authored limits and the stated behavior or capacity in the configured browser."
+
+- id: full-prose-positioninterpolator2d
+  source: F.5/table-F.3/163
+  surface: host
+  status: gap
+  summary: "PositionInterpolator2D file rule: Restrictions as for all interpolators. Browser requirement: Full support except as for all interpolators."
+  remaining: "Verify authored limits and the stated behavior or capacity in the configured browser."
+
+- id: full-prose-scalarinterpolator
+  source: F.5/table-F.3/175
+  surface: host
+  status: gap
+  summary: "ScalarInterpolator file rule: Restrictions as for all interpolators. Browser requirement: Full support except as for all interpolators."
+  remaining: "Verify authored limits and the stated behavior or capacity in the configured browser."
+
+- id: full-prose-script
+  source: F.5/table-F.3/178
+  surface: host
+  status: gap
+  summary: "Script file rule: 25 fields of each access type. Browser requirement: 25 fields of each access type. ECMAScript and Java required."
+  remaining: "Exercise ECMAScript and Java and each declaration access type boundary."
+
+- id: full-prose-segmentedvolumedata
+  source: F.5/table-F.3/179
+  surface: host
+  status: gap
+  summary: "SegmentedVolumeData file rule: Minimum dimensions: 512 width, 512 height, 512 depth. Browser requirement: Full support."
+  remaining: "Verify capacity and rendering of segmented volumes with the stated dimensions."
+
+- id: full-prose-stringsensor
+  source: F.5/table-F.3/197
+  surface: host
+  status: partial
+  summary: "StringSensor file rule: 100 characters per string. 100 strings. Browser requirement: Full support. 100 characters per string. 100 strings."
+  evidence: ["native:Interactive: KeySensor and StringSensor follow keyboard input"]
+  remaining: "Verify authored limits and the stated behavior or capacity in the configured browser."
+
+- id: full-prose-switch
+  source: F.5/table-F.3/199
+  surface: host
+  status: gap
+  summary: "Switch file rule: Restrictions as for all groups. Browser requirement: Full support except as for all groups."
+  remaining: "Verify authored limits and the stated behavior or capacity in the configured browser."
+
+- id: full-prose-text
+  source: F.5/table-F.3/202
+  surface: host
+  status: gap
+  summary: "Text has the same file limit and browser capacity: 100 characters per string. 100 strings."
+  remaining: "Verify the character and string-count overrides of the general MFString limit, then render the supported text."
+
+- id: full-prose-texturebackground
+  source: F.5/table-F.3/203
+  surface: host
+  status: gap
+  summary: "TextureBackground has no extra file restriction. Browser requirement: All fields fully supported. All texture node types supported in texture fields."
+  remaining: "Verify every texture node type on each panorama face."
+
+- id: full-prose-texturecoordinate
+  source: F.5/table-F.3/204
+  surface: host
+  status: gap
+  summary: "TextureCoordinate has the same file limit and browser capacity: 15,000 coordinates."
+  remaining: "Verify authored limits and the stated behavior or capacity in the configured browser."
+
+- id: full-prose-texturecoordinate3d
+  source: F.5/table-F.3/205
+  surface: host
+  status: gap
+  summary: "TextureCoordinate3D has the same file limit and browser capacity: 15,000 coordinates."
+  remaining: "Verify authored limits and the stated behavior or capacity in the configured browser."
+
+- id: full-prose-texturecoordinate4d
+  source: F.5/table-F.3/206
+  surface: host
+  status: gap
+  summary: "TextureCoordinate4D has the same file limit and browser capacity: 15,000 coordinates."
+  remaining: "Verify authored limits and the stated behavior or capacity in the configured browser."
+
+- id: full-prose-transform
+  source: F.5/table-F.3/215
+  surface: host
+  status: gap
+  summary: "Transform file rule: Restrictions as for all groups. Browser requirement: Full support except as for all groups."
+  remaining: "Verify authored limits and the stated behavior or capacity in the configured browser."
+
+- id: full-prose-trianglefanset
+  source: F.5/table-F.3/218
+  surface: host
+  status: gap
+  summary: "TriangleFanSet file rule: 15,000 coordinates. Browser requirement: Full support."
+  remaining: "Verify authored limits and the stated behavior or capacity in the configured browser."
+
+- id: full-prose-triangleset
+  source: F.5/table-F.3/219
+  surface: host
+  status: gap
+  summary: "TriangleSet file rule: 15,000 coordinates. Browser requirement: Full support."
+  remaining: "Verify authored limits and the stated behavior or capacity in the configured browser."
+
+- id: full-prose-triangleset2d
+  source: F.5/table-F.3/220
+  surface: host
+  status: gap
+  summary: "TriangleSet2D file rule: 15,000 coordinates. Browser requirement: Full support."
+  remaining: "Verify authored limits and the stated behavior or capacity in the configured browser."
+
+- id: full-prose-trianglestripset
+  source: F.5/table-F.3/221
+  surface: host
+  status: gap
+  summary: "TriangleStripSet file rule: 15,000 coordinates. Browser requirement: Full support."
+  remaining: "Verify authored limits and the stated behavior or capacity in the configured browser."
+
+- id: full-prose-visibilitysensor
+  source: F.5/table-F.3/227
+  surface: host
+  status: partial
+  summary: "VisibilitySensor has no extra file restriction. Browser requirement: Always visible."
+  evidence: ["native:Interactive: VisibilitySensor reports a region in view"]
+  remaining: "Verify the profile\u2019s always-visible allowance and the associated outputs in a configured browser."
+
+- id: full-prose-volumedata
+  source: F.5/table-F.3/228
+  surface: host
+  status: gap
+  summary: "VolumeData file rule: Minimum dimensions: 512 width, 512 height, 512 depth. Browser requirement: Full support."
+  remaining: "Verify capacity and rendering of a volume with the stated dimensions."
+
+- id: full-prose-required-nodes
+  source: F.5/table-F.3/2
+  surface: host
+  status: partial
+  summary: "The profile requires full support without a separate file limit for Anchor, Appearance, Arc2D, ArcClose2D, Background, BallJoint, BlendedVolumeStyle, BooleanFilter, BooleanSequencer, BooleanToggle, BooleanTrigger, BoundaryEnhancementVolumeStyle, BoundedPhysicsModel, Box, CADAssembly, CADFace, CADLayer, CADPart, CartoonVolumeStyle, Circle2D, CollidableOffset, CollidableShape, CollisionCollection, CollisionSensor, CollisionSpace, ColorChaser, ColorDamper, ComposedCubeMapTexture, ComposedShader, ComposedTexture3D, ComposedVolumeStyle, Cone, ConeEmitter, Contact, Contour2D, CoordinateChaser, CoordinateDamper, Cylinder, CylinderSensor, DirectionalLight, DISEntityManager, DISEntityTypeMapping, Disk2D, DoubleAxisHingeJoint, EaseInEaseOut, EdgeEnhancementVolumeStyle, EspduTransform, ExplosionEmitter, FillProperties, FloatVertexAttribute, Fog, ForcePhysicsModel, GeneratedCubeMapTexture, GeoMetadata, GeoOrigin, GeoProximitySensor, GeoTouchSensor, GeoViewpoint, HAnimDisplacer, HAnimHumanoid, HAnimJoint, HAnimSegment, HAnimSite, ImageCubeMapTexture, ImageTexture3D, IndexedQuadSet, IntegerSequencer, IntegerTrigger, KeySensor, Layer, Layout, LayoutGroup, LayoutLayer, LinePickSensor, LineProperties, LoadSensor, LocalFog, Material, Matrix3VertexAttribute, Matrix4VertexAttribute, MetadataBoolean, MetadataDouble, MetadataFloat, MetadataInteger, MetadataSet, MetadataString, MotorJoint, NavigationInfo, NurbsSet, OrientationChaser, OrientationDamper, OrthoViewpoint, PackagedShader, ParticleSystem, PickableGroup, PixelTexture3D, PlaneSensor, PointEmitter, PointLight, PointPickSensor, PolylineEmitter, PositionChaser, PositionChaser2D, PositionDamper, PositionDamper2D, PrimitivePickSensor, ProgramShader, ProjectionVolumeStyle, ProximitySensor, QuadSet, ReceiverPDU, Rectangle2D, RigidBody, RigidBodyCollection, ScalarChaser, ScalarDamper, ScreenFontStyle, ScreenGroup, ShadedVolumeStyle, ShaderPart, ShaderProgram, Shape, SignalPDU, SilhouetteEnhancementVolumeStyle, SingleAxisHingeJoint, SliderJoint, Sound, Sphere, SphereSensor, SplinePositionInterpolator, SplinePositionInterpolator2D, SplineScalarInterpolator, SpotLight, SquadOrientationInterpolator, StaticGroup, SurfaceEmitter, TexCoordChaser2D, TexCoordDamper2D, TextureCoordinateGenerator, TextureProperties, TextureTransform, TextureTransform3D, TextureTransformMatrix3D, TimeSensor, TimeTrigger, TouchSensor, TransformSensor, TransmitterPDU, TwoSidedMaterial, UniversalJoint, Viewpoint, ViewpointGroup, Viewport, VolumeEmitter, VolumePickSensor, WindPhysicsModel, WorldInfo."
+  remaining: "Verify the applicable fields and behavior in the configured browser."
+
+- id: full-prose-all-groups
+  source: F.6/table-F.4/2
+  surface: host
+  status: gap
+  summary: "All groups file rule: 500 children Browser requirement: 500 children. Ignore bboxCenter and bboxSize."
+  remaining: "Verify the authored children limit and minimum host capacity, including the permitted treatment of bounding hints."
+
+- id: full-prose-all-interpolators
+  source: F.6/table-F.4/3
+  surface: host
+  status: gap
+  summary: "All interpolators has the same file limit and browser capacity: 1000 key-value pairs."
+  remaining: "Exercise the 1,000-pair limit and verify node-specific overrides."
+
+- id: full-prose-all-lights
+  source: F.6/table-F.4/4
+  surface: host
+  status: gap
+  summary: "All lights has the same file limit and browser capacity: 8 simultaneous lights."
+  remaining: "Measure the eight-light boundary with simultaneous lighting across the applicable nodes."
+
+- id: full-prose-names-for-def-proto-field
+  source: F.6/table-F.4/5
+  surface: host
+  status: gap
+  summary: "Names for DEF/PROTO/field has the same file limit and browser capacity: 50 utf8 octets."
+  remaining: "Check UTF-8 octets at the three declaration boundaries."
+
+- id: full-prose-all-url-fields
+  source: F.6/table-F.4/6
+  surface: host
+  status: gap
+  summary: "All url fields file rule: 10 URLs Browser requirement: 10 URLs. URN's ignored. Support `http', `file', and `ftp' protocols. Support relative URLs where relevant."
+  remaining: "Verify candidate counts and the applicable URL protocol, relative resolution and URN handling in this profile."
+
+- id: full-prose-top-level-fields
+  source: F.6/table-F.4/7
+  surface: host
+  status: gap
+  summary: "Top-level fields has the same file limit and browser capacity: 20 fields."
+  remaining: "Verify authored limits and the stated behavior or capacity in the configured browser."
+
+- id: full-prose-top-level-functions
+  source: F.6/table-F.4/8
+  surface: host
+  status: gap
+  summary: "Top-level functions has the same file limit and browser capacity: 20 functions."
+  remaining: "Verify authored limits and the stated behavior or capacity in the configured browser."
+
+- id: full-prose-proto-externproto
+  source: F.6/table-F.4/9
+  surface: host
+  status: gap
+  summary: "PROTO/ EXTERNPROTO has the same file limit and browser capacity: 30 fields of each access type."
+  remaining: "Exercise the per-access-type counts for local and external prototypes."
+
+- id: full-prose-externproto
+  source: F.6/table-F.4/10
+  surface: host
+  status: gap
+  summary: "EXTERNPROTO file rule: n/a Browser requirement: URL references to X3D files conforming to the current profile/component configuration."
+  remaining: "Verify URL loading enforces the current profile and component configuration."
+
+- id: full-prose-proto-definition-nesting-depth
+  source: F.6/table-F.4/11
+  surface: host
+  status: gap
+  summary: "PROTO definition nesting depth has the same file limit and browser capacity: 5 levels."
+  remaining: "Exercise minimum and excessive nesting, including nested declarations within external sources."
+
+- id: full-prose-sfdouble
+  source: F.6/table-F.4/15
+  surface: host
+  status: gap
+  summary: "SFDouble has no extra file restriction. Browser requirement: Full support. Range \u00b11e\u00b112. Precision 1e\u22127."
+  remaining: "Verify numeric precision and resolve the exponent notation in the stated range."
+
+- id: full-prose-sfimage
+  source: F.6/table-F.4/17
+  surface: host
+  status: gap
+  summary: "SFImage has the same file limit and browser capacity: 512 width. 512 height."
+  remaining: "Verify authored limits and the stated behavior or capacity in the configured browser."
+
+- id: full-prose-sfstring
+  source: F.6/table-F.4/25
+  surface: host
+  status: gap
+  summary: "SFString has the same file limit and browser capacity: 30,000 utf8 octets."
+  remaining: "Run an exact UTF-8 octet boundary test through parsing and field exchange."
+
+- id: full-prose-sfvec2d
+  source: F.6/table-F.4/27
+  surface: host
+  status: gap
+  summary: "SFVec2d has the same file limit and browser capacity: 15,000 values."
+  remaining: "Verify authored limits and the stated behavior or capacity in the configured browser."
+
+- id: full-prose-sfvec2f
+  source: F.6/table-F.4/28
+  surface: host
+  status: gap
+  summary: "SFVec2f has the same file limit and browser capacity: 15,000 values."
+  remaining: "Verify authored limits and the stated behavior or capacity in the configured browser."
+
+- id: full-prose-sfvec3d
+  source: F.6/table-F.4/29
+  surface: host
+  status: gap
+  summary: "SFVec3d has the same file limit and browser capacity: 15,000 values."
+  remaining: "Verify authored limits and the stated behavior or capacity in the configured browser."
+
+- id: full-prose-sfvec3f
+  source: F.6/table-F.4/30
+  surface: host
+  status: gap
+  summary: "SFVec3f has the same file limit and browser capacity: 15,000 values."
+  remaining: "Verify authored limits and the stated behavior or capacity in the configured browser."
+
+- id: full-prose-sfvec4d
+  source: F.6/table-F.4/31
+  surface: host
+  status: gap
+  summary: "SFVec4d has the same file limit and browser capacity: 15,000 values."
+  remaining: "Verify authored limits and the stated behavior or capacity in the configured browser."
+
+- id: full-prose-sfvec4f
+  source: F.6/table-F.4/32
+  surface: host
+  status: gap
+  summary: "SFVec4f has the same file limit and browser capacity: 15,000 values."
+  remaining: "Verify authored limits and the stated behavior or capacity in the configured browser."
+
+- id: full-prose-mfcolor
+  source: F.6/table-F.4/33
+  surface: host
+  status: gap
+  summary: "MFColor has the same file limit and browser capacity: 15,000 values."
+  remaining: "Verify authored limits and the stated behavior or capacity in the configured browser."
+
+- id: full-prose-mfcolorrgba
+  source: F.6/table-F.4/34
+  surface: host
+  status: gap
+  summary: "MFColorRGBA has the same file limit and browser capacity: 15,000 values."
+  remaining: "Verify authored limits and the stated behavior or capacity in the configured browser."
+
+- id: full-prose-mfdouble
+  source: F.6/table-F.4/35
+  surface: host
+  status: gap
+  summary: "MFDouble has the same file limit and browser capacity: 1000 values."
+  remaining: "Verify authored limits and the stated behavior or capacity in the configured browser."
+
+- id: full-prose-mffloat
+  source: F.6/table-F.4/36
+  surface: host
+  status: gap
+  summary: "MFFloat has the same file limit and browser capacity: 1,000 values."
+  remaining: "Verify authored limits and the stated behavior or capacity in the configured browser."
+
+- id: full-prose-mfint32
+  source: F.6/table-F.4/38
+  surface: host
+  status: gap
+  summary: "MFInt32 has the same file limit and browser capacity: 20,000 values."
+  remaining: "Verify authored limits and the stated behavior or capacity in the configured browser."
+
+- id: full-prose-mfmatrix3d
+  source: F.6/table-F.4/39
+  surface: host
+  status: gap
+  summary: "MFMatrix3d has the same file limit and browser capacity: 256 values."
+  remaining: "Verify authored limits and the stated behavior or capacity in the configured browser."
+
+- id: full-prose-mfmatrix3f
+  source: F.6/table-F.4/40
+  surface: host
+  status: gap
+  summary: "MFMatrix3f has the same file limit and browser capacity: 256 values."
+  remaining: "Verify authored limits and the stated behavior or capacity in the configured browser."
+
+- id: full-prose-mfmatrix4d
+  source: F.6/table-F.4/41
+  surface: host
+  status: gap
+  summary: "MFMatrix4d has the same file limit and browser capacity: 256 values."
+  remaining: "Verify authored limits and the stated behavior or capacity in the configured browser."
+
+- id: full-prose-mfmatrix4f
+  source: F.6/table-F.4/42
+  surface: host
+  status: gap
+  summary: "MFMatrix4f has the same file limit and browser capacity: 256 values."
+  remaining: "Verify authored limits and the stated behavior or capacity in the configured browser."
+
+- id: full-prose-mfnode
+  source: F.6/table-F.4/43
+  surface: host
+  status: gap
+  summary: "MFNode has the same file limit and browser capacity: 500 values."
+  remaining: "Verify authored limits and the stated behavior or capacity in the configured browser."
+
+- id: full-prose-mfrotation
+  source: F.6/table-F.4/44
+  surface: host
+  status: gap
+  summary: "MFRotation has the same file limit and browser capacity: 1,000 values."
+  remaining: "Verify authored limits and the stated behavior or capacity in the configured browser."
+
+- id: full-prose-mfstring
+  source: F.6/table-F.4/45
+  surface: host
+  status: gap
+  summary: "MFString has the same file limit and browser capacity: 30,000 utf8 octets per string, 10 strings."
+  remaining: "Exercise the entry count and UTF-8 octet limits, honoring the node-specific overrides."
+
+- id: full-prose-mftime
+  source: F.6/table-F.4/46
+  surface: host
+  status: gap
+  summary: "MFTime has the same file limit and browser capacity: 1,000 values."
+  remaining: "Verify authored limits and the stated behavior or capacity in the configured browser."
+
+- id: full-prose-mfvec2d
+  source: F.6/table-F.4/47
+  surface: host
+  status: gap
+  summary: "MFVec2d has the same file limit and browser capacity: 15,000 values."
+  remaining: "Verify authored limits and the stated behavior or capacity in the configured browser."
+
+- id: full-prose-mfvec2f
+  source: F.6/table-F.4/48
+  surface: host
+  status: gap
+  summary: "MFVec2f has the same file limit and browser capacity: 15,000 values."
+  remaining: "Verify authored limits and the stated behavior or capacity in the configured browser."
+
+- id: full-prose-mfvec3d
+  source: F.6/table-F.4/49
+  surface: host
+  status: gap
+  summary: "MFVec3d has the same file limit and browser capacity: 15,000 values."
+  remaining: "Verify authored limits and the stated behavior or capacity in the configured browser."
+
+- id: full-prose-mfvec3f
+  source: F.6/table-F.4/50
+  surface: host
+  status: gap
+  summary: "MFVec3f has the same file limit and browser capacity: 15,000 values."
+  remaining: "Verify authored limits and the stated behavior or capacity in the configured browser."
+
+- id: full-prose-mfvec4d
+  source: F.6/table-F.4/51
+  surface: host
+  status: gap
+  summary: "MFVec4d has the same file limit and browser capacity: 15,000 values."
+  remaining: "Verify authored limits and the stated behavior or capacity in the configured browser."
+
+- id: full-prose-mfvec4f
+  source: F.6/table-F.4/52
+  surface: host
+  status: gap
+  summary: "MFVec4f has the same file limit and browser capacity: 15,000 values."
+  remaining: "Verify authored limits and the stated behavior or capacity in the configured browser."
+
+- id: full-prose-standard-fields
+  source: F.6/table-F.4/12
+  surface: host
+  status: partial
+  summary: "The profile requires full support without a separate file limit for SFBool, SFColor, SFColorRGBA, SFFloat, SFInt32, SFMatrix3d, SFMatrix3f, SFMatrix4d, SFMatrix4f, SFNode, SFRotation, SFTime, MFImage."
+  remaining: "Verify the applicable fields and behavior in the configured browser."
+
+- id: shader-prose-pipeline-stages
+  source: 31.2.1/prose/2
+  surface: host
+  status: partial
+  summary: "Vertex stages compute vertex data and varyings. Fragment stages compute pixels."
+  evidence: ["native:x3d_poc_author_shader_gl"]
+  remaining: "Verify the stage boundaries through the selected binding."
+
+- id: shader-prose-language-and-node-mapping
+  source: 31.2.2.2/table-31.2/2
+  surface: host
+  status: gap
+  summary: "The binding annex depends on the chosen shader language. The rows for GLSL, HLSL and Cg use names different from the concrete node definitions."
+  remaining: "Resolve the published names against the annex applicability rules and verify behavior of ignored language nodes."
+
+- id: shader-prose-source-locations
+  source: 31.2.2.1/prose/5
+  surface: host
+  status: partial
+  summary: "Shader sources can be internal or external. PackagedShader combines stages and effects into one source."
+  evidence: ["native:Part sources resolve from data: urls and the host resolver"]
+  remaining: "Verify each location for all applicable node kinds and binding-specific source selection."
+
+- id: shader-prose-attribute-cardinality
+  source: 31.2.2.4/prose/3
+  surface: host
+  status: partial
+  summary: "Per-vertex attributes supply one value per source coordinate. Mismatched counts have implementation-specific visual results."
+  evidence: ["native:custom vertex attributes follow expanded coordinate vertices"]
+  remaining: "Check authored counts and verify both indexed and non-indexed matrix and vector binding."
+
+- id: shader-prose-uniform-interface
+  source: 31.3.1/prose/3
+  surface: host
+  status: partial
+  summary: "Each unique authored field name identifies the corresponding shader uniform. Absent uniforms are ignored. Node fields follow binding rules and authored outputOnly fields need not generate events."
+  evidence: ["native:Author field events update the uniform values on the next delta", "native:x3d_poc_author_shader_gl"]
+  remaining: "Verify unique names and collisions, absent uniforms, each access type, and optional outputs."
+
+- id: shader-prose-diagnostics
+  source: 31.2.2.6/prose/1
+  surface: host
+  status: gap
+  summary: "Failures of syntax or required inputs must be tracked across the shader lifecycle and reported to the console."
+  remaining: "Capture diagnostics for download, compilation, link and execution failures with distinct causes."
+
+- id: shader-prose-fallback
+  source: 31.2.2.6/prose/2
+  surface: host
+  status: partial
+  summary: "An invalid shader is skipped. If no authored shader runs, the API default rendering path applies."
+  evidence: ["native:x3d_poc_author_shader_gl"]
+  remaining: "Verify runtime execution failures and fallback, alongside the tested compile and link failures."
+
+- id: shader-prose-fragment-lighting
+  source: 31.2.3.2/prose/1
+  surface: host
+  status: gap
+  summary: "An authored fragment shader supplies its own lighting. The host exposes available lights, colors and textures, with mapping allowances for API limitations."
+  remaining: "Exercise rendering with lighting state using each selected binding and verify the exposed inputs."
+
+- id: shader-prose-load-and-validity
+  source: 31.2.3.4/prose/1
+  surface: host
+  status: partial
+  summary: "Shader loading means successful download. Validity also requires compilation and registration with the renderer."
+  evidence: ["native:A pending url becomes valid when it arrives"]
+  remaining: "Verify loading and compilation as distinct host states and use the corresponding LoadSensor paths."
+
+- id: shader-prose-activation
+  source: 31.3.2/prose/2
+  surface: host
+  status: partial
+  summary: "An activate event applies the shader objects under the applicable binding. isSelected reports selection and isValid reports whether those objects can run."
+  evidence: ["native:activate re-resolves urls and re-reports validity"]
+  remaining: "Verify all transitions, including failed replacement and reactivation."
+
+- id: shader-prose-language-hint
+  source: 31.3.2/prose/7
+  surface: host
+  status: partial
+  summary: "The language field can guide selection when the source itself gives insufficient language information, and the host can skip unsupported languages."
+  evidence: ["native:Selection takes the first supported, valid shader in order"]
+  remaining: "Exercise MIME-specific and generic URL responses and explicit language tokens."
+
+- id: shader-prose-attribute-name
+  source: 31.3.3/prose/2
+  surface: host
+  status: partial
+  summary: "The per-vertex attribute name identifies the binding-specific input."
+  evidence: ["native:custom vertex attributes follow expanded coordinate vertices"]
+  remaining: "Verify rendering of named and absent inputs in the supported binding."
+
+- id: shader-prose-composed-link
+  source: 31.4.1/prose/3
+  surface: host
+  status: partial
+  summary: "ComposedShader shares one custom field interface across its stages and reports whether they link as a complete program."
+  evidence: ["native:x3d_poc_author_shader_gl"]
+  remaining: "Verify isValid events against real link failures and subsequent successful replacements."
+
+- id: shader-prose-float-tuples
+  source: 31.4.2/prose/2
+  surface: document
+  status: verified
+  summary: "The FloatVertexAttribute array consists of whole tuples of numComponents values."
+  evidence: ["native:validate checks FloatVertexAttribute tuple lengths"]
+
+- id: shader-prose-matrix-attribute
+  source: 31.4.3/prose/2
+  surface: host
+  status: partial
+  summary: "Matrix3VertexAttribute and Matrix4VertexAttribute supply one 3 by 3 or 4 by 4 matrix per source vertex."
+  evidence: ["native:custom vertex attributes follow expanded coordinate vertices"]
+  remaining: "Exercise 3 by 3 and 4 by 4 matrices through actual host shader inputs."
+
+- id: shader-prose-packaged-shader-source
+  source: 31.4.5/prose/3
+  surface: host
+  status: gap
+  summary: "PackagedShader accepts URL and inline source. An empty source list disables the object. MIME or an inline scheme can identify a language, with language as a fallback hint. No package format is mandatory."
+  remaining: "Verify source selection and ignored empty definitions independently of a particular package format."
+
+- id: shader-prose-packaged-refresh
+  source: 31.4.5/prose/7
+  surface: host
+  status: gap
+  summary: "A successful refresh resets field values to their authored defaults and calls initialize when available."
+  remaining: "Check reset and initialization under the supported shader adapter."
+
+- id: shader-prose-program-assembly
+  source: 31.4.6/prose/1
+  surface: host
+  status: partial
+  summary: "ProgramShader groups individually programmable, self-contained ShaderProgram objects. A binding can require particular stage combinations and refine validity."
+  evidence: ["native:ProgramShader assembles its programs and their fields"]
+  remaining: "Exercise missing stages and report validity by binding."
+
+- id: shader-prose-part-source
+  source: 31.4.7/prose/3
+  surface: host
+  status: partial
+  summary: "ShaderPart labels a stage and reads plain-text sources in URL order. An empty URL list skips the part."
+  evidence: ["native:Part sources resolve from data: urls and the host resolver", "native:GEOMETRY and tessellation parts join the program's stages"]
+  remaining: "Verify empty and multiple candidates, encoding and response MIME, and stage dispatch."
+
+- id: shader-prose-part-refresh
+  source: 31.4.7/prose/4
+  surface: host
+  status: gap
+  summary: "A ShaderPart refresh invokes initialize if the language provides it."
+  remaining: "Verify this lifecycle hook after successful refresh."
+
+- id: shader-prose-program-source
+  source: 31.4.8/prose/3
+  surface: host
+  status: partial
+  summary: "ShaderProgram provides a self-contained stage and custom interface. It skips empty source lists and resolves inline or URL text under the enclosing language or the applicable MIME type or inline protocol."
+  evidence: ["native:ProgramShader assembles its programs and their fields"]
+  remaining: "Exercise this source-selection path through all supported input forms."
+
+- id: shader-prose-program-refresh
+  source: 31.4.8/prose/5
+  surface: host
+  status: gap
+  summary: "A ShaderProgram refresh restores initial field values and invokes initialize when available."
+  remaining: "Verify reset and initialization after successful refresh."
+
+- id: shader-prose-support-level
+  source: 31.5/table-31.3/2
+  surface: host
+  status: partial
+  summary: "Shaders has one support level. It requires Core, Grouping, Shape and Rendering level 1 and full support for the fields of all eight concrete shader or vertex attribute nodes."
+  evidence: ["native:x3d_poc_author_shader_gl"]
+  remaining: "Verify the level against all required fields in a named host."
