@@ -484,24 +484,24 @@ inline Aabb localGeometryBoundsImpl(const X3DNode *geom,
     return r;
   }
   if (t == "NurbsSwungSurface") {
-    // S = (px*tx, px*ty, py): z spans the profile height; x/y are bounded by
+    // S = (px*tx, py, px*ty): y spans the profile height; x/z are bounded by
     // |px|*|t| over both control hulls.
     const auto pf = getControlCurvePoints(getNode(*geom, "profileCurve"));
     const auto tj = getControlCurvePoints(getNode(*geom, "trajectoryCurve"));
     if (pf.empty() || tj.empty()) return {};
-    float pmax = 0.0f, zmin = pf[0].y, zmax = pf[0].y;
+    float pmax = 0.0f, ymin = pf[0].y, ymax = pf[0].y;
     for (const auto &p : pf) {
       pmax = std::max(pmax, std::fabs(p.x));
-      zmin = std::min(zmin, p.y);
-      zmax = std::max(zmax, p.y);
+      ymin = std::min(ymin, p.y);
+      ymax = std::max(ymax, p.y);
     }
     float tmax = 0.0f;
     for (const auto &p : tj)
       tmax = std::max(tmax, std::max(std::fabs(p.x), std::fabs(p.y)));
     const float ext = pmax * tmax;
     Aabb r;
-    r.expand({-ext, -ext, zmin});
-    r.expand({ext, ext, zmax});
+    r.expand({-ext, ymin, -ext});
+    r.expand({ext, ymax, ext});
     return r;
   }
   // Generic mesh: any geometry carrying a Coordinate via "coord" or "controlPoint".

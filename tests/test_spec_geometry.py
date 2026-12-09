@@ -14,6 +14,7 @@ from tests import spec_models
 from tests.spec_models import framework as fw
 from tests.spec_models import geometry as geo
 from tests.spec_models import geometry2d
+from tests.spec_models import nurbs_surfaces as nrb
 from tests.spec_models import rendering
 from tests.spec_models import x3dmath as xm
 
@@ -459,3 +460,35 @@ def test_a_clockwise_triangleset2d_triangle_is_predicted_facing_plus_z() -> None
     a, b, c = (corner.position for corner in prim.corners)
     assert geo.face_normal(a, b, c)[2] > 0
     assert prim.also == ("front-z",)
+
+
+def test_nurbs_rational_graph_and_patch_at_midpoint():
+    graph = nrb.Graph(((0, 0, 0), (0.5, 0, 1), (2, 0, 0)),
+                      (1, 1.5, 2), (-1, -1, -1, 2, 2, 2), 3)
+    # At t=1/2 the coefficients are 1/4, 1/2, 1/4, so W=3/2 and Z=1/2.
+    point, derivative = graph.at(0.5)
+    assert point == pytest.approx((0.5, 0, 1 / 3))
+    assert derivative == pytest.approx((1, 0, -2 / 9))
+    patch = nrb.NurbsPatchSurface(random.Random(0))
+    patch.graph, patch.depth, patch.slope = graph, 2, 0.5
+    surface, normal = patch.at(0.5, 0.25)
+    assert surface == pytest.approx((0.5, 0.5, 11 / 24))
+    assert normal == pytest.approx(xm.normalize((4 / 9, -0.5, 2)))
+
+
+def test_trimmed_patch_rejects_a_triangle_bridging_its_hole():
+    patch = nrb.NurbsTrimmedSurface(random.Random(0))
+    patch.trim = True
+    patch.hole = (0.375, 0.25, 0.625, 0.75)
+    bridge = [(0.25, 0.25), (0.75, 0.25), (0.5, 0.875)]
+    assert all(patch.domain(*uv) for uv in bridge)
+    assert not patch.contains_triangle(bridge)
+    assert patch.contains_triangle([(0.25, 0.25), (0.375, 0.25), (0.375, 0.75)])
+
+
+@pytest.mark.parametrize("name", ["NurbsCurve", "NurbsPatchSurface"])
+def test_missing_parametric_mesh_is_a_difference(name):
+    model = MODELS[name](random.Random(0))
+    out, _ = geo.compare_mesh(model, model.predict(), None)
+    rule = "homogeneous" if name == "NurbsCurve" and model.graph.weights else "spline"
+    assert [(m.rule, m.what, m.actual) for m in out] == [(rule, "mesh", "no mesh")]

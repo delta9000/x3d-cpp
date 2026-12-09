@@ -459,15 +459,13 @@ inline std::vector<SurfaceSample> tessellateSurface(const SurfaceDef& in,
   return samples;
 }
 
-// Swept / swung surfaces (§27.4.4/.5). Both drive a 2D cross-section/profile
+// Swept / swung surfaces (§27.4.10/.11). Both drive a 2D cross-section/profile
 // control curve (X3DNurbsControlCurveNode) with a trajectory curve:
 //   swept — place the 2D cross-section in the frame perpendicular to the local
 //     trajectory tangent, at every trajectory sample (a circle swept along a
 //     straight line is a cylinder).
-//   swung — the classic swung surface S(u,v) = (px(u)*tx(v), px(u)*ty(v), py(u)):
-//     the profile (px,py) is revolved about the Z axis, the trajectory's 2D
-//     point supplying the radial direction (a line profile swung around a
-//     circle is a surface of revolution).
+//   swung — the profile gives (radius, height) in the YZ plane. The
+//     trajectory gives (x, z), so the swing is around the Y axis.
 struct Curve2DDef {
   std::vector<SFVec2f> cp;
   std::vector<double>  w;
@@ -534,8 +532,8 @@ inline std::vector<SFVec3f> swungSurfaceGrid(const std::vector<SFVec2f> &profile
   for (int u = 0; u < pN; ++u)
     for (int v = 0; v < tN; ++v)
       grid.push_back(SFVec3f{profile[u].x * traj[v].x,
-                             profile[u].x * traj[v].y,
-                             profile[u].y});
+                             profile[u].y,
+                             profile[u].x * traj[v].y});
   return grid;
 }
 
