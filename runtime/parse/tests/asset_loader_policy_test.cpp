@@ -1,6 +1,7 @@
 #include "AssetInlineResolver.hpp"
 #include "AssetProtoResolver.hpp"
 #include "PathConfine.hpp"
+#include "Validate.hpp"
 #include "doctest/doctest.h"
 
 #include <algorithm>
@@ -92,6 +93,47 @@ struct Fixtures {
     return name.empty() ? root.generic_string() : (root / name).generic_string();
   }
 };
+}
+
+TEST_CASE("asset document loading preserves duplicate DEF diagnostics and source scopes") {
+  using namespace x3d::runtime;
+  const std::string root = scene("<Group DEF='Shared'/>"
+      "<Inline url='&quot;child.x3d&quot;'/>" + external("P", "library.x3d#P"));
+  const std::string child = scene("<Group DEF='Shared'/><Group DEF='InlineDuplicate'/>"
+                                 "<Transform DEF='InlineDuplicate'/>");
+  const std::string library = scene(proto("P", "<Group DEF='Shared'><Group DEF='ProtoDuplicate'/>"
+                                                "<Transform DEF='ProtoDuplicate'/></Group>"));
+
+  Fixtures files;
+  files.write("root.x3d", root);
+  files.write("child.x3d", child);
+  files.write("library.x3d", library);
+  const std::string base = "memory://fixtures";
+  Calls calls;
+  const auto loaders = assetResolversFrom(memory({
+      {base + "/child.x3d", child}, {base + "/library.x3d", library}}, calls));
+  for (bool useFiles : {false, true}) {
+    CAPTURE(useFiles);
+    const auto doc = useFiles ? parseFile(files.path("root.x3d"))
+        : parseDocument(root, Encoding::XML, base, loaders.proto, loaders.inlineScene);
+    const auto report = validate(doc);
+    std::vector<Diagnostic> errors;
+    std::ranges::copy_if(report.diagnostics, std::back_inserter(errors), [](const auto &entry) {
+      return entry.category == DiagnosticCategory::DefName && entry.severity == DiagnosticSeverity::Error;
+    });
+    REQUIRE(errors.size() == 2);
+    const auto checkSource = [&](const std::string &name, const std::string &file) {
+      const auto diagnostic = std::ranges::find_if(errors, [&](const auto &entry) {
+        return entry.resource && entry.resource->nodeDEF == name;
+      });
+      REQUIRE(diagnostic != errors.end());
+      CHECK(diagnostic->resource->url == (useFiles ? files.path(file) : base + "/" + file));
+    };
+    checkSource("InlineDuplicate", "child.x3d");
+    checkSource("ProtoDuplicate", "library.x3d");
+    REQUIRE(doc.scene.resolve("Shared"));
+    CHECK(doc.scene.resolve("Shared")->nodeTypeName() == "Group");
+  }
 }
 
 TEST_CASE("asset document loading reaches the tenth authored URL in order") {

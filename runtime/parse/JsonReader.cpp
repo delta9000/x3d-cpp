@@ -22,7 +22,7 @@ Encoding JsonReader::encoding() const { return Encoding::JSON; }
 runtime::X3DDocument JsonReader::readDocument(const std::string &text) {
   readerWarnings_.clear();
   protoWarnings_.clear();
-  prototypeNames_.clear();
+  authoredNames_.clear();
   auto root = json::parseComplete(text);
   runtime::X3DDocument doc;
   // An unversioned document reads as 3.0. Set here, not
@@ -233,6 +233,7 @@ JsonReader::readNode(const json::Value &wrapper, runtime::Scene &scene,
   // keep the node open until its body is read so that USE cannot attach it
   // inside itself.
   const std::string def = node->getDEF();
+  authoredNames_.recordDef(def, readerWarnings_);
   if (!def.empty())
     build::defineDef(scene, def, node);
   OpenNodeScope open(def.empty() ? nullptr : node.get());
@@ -309,6 +310,7 @@ JsonReader::readUnknownNode(const std::string &typeName, const json::Value &body
       for (const auto &line : source->array())
         if (line.isString()) node->text += (node->text.empty() ? "" : "\n") + std::string(line.str());
   }
+  authoredNames_.recordDef(node->getDEF(), readerWarnings_);
   if (!node->getDEF().empty()) build::defineDef(scene, node->getDEF(), node);
   OpenNodeScope open(node->getDEF().empty() ? nullptr : node.get());
   // Author field declarations live in the author-field store, as on Script.
@@ -498,8 +500,8 @@ JsonReader::readJsonProtoDeclare(const json::Value &obj,
   } capture(capturingProtoFieldValue_);
   auto decl = std::make_shared<runtime::ProtoDeclaration>();
   decl->name = strMember(obj, "@name");
-  prototypeNames_.record(decl->name, "ProtoDeclare", protoWarnings_);
-  const build::PrototypeNames::LocalScope localNames(prototypeNames_);
+  authoredNames_.recordPrototype(decl->name, "ProtoDeclare", protoWarnings_);
+  const build::AuthoredNames::LocalScope localNames(authoredNames_);
   decl->appinfo = strMember(obj, "@appinfo");
   decl->documentation = strMember(obj, "@documentation");
   runtime::Scene local;
@@ -524,7 +526,7 @@ JsonReader::readJsonExternProtoDeclare(const json::Value &obj,
                                             runtime::Scene &scene) {
   auto decl = std::make_shared<runtime::ExternProtoDeclaration>();
   decl->name = strMember(obj, "@name");
-  prototypeNames_.record(decl->name, "ExternProtoDeclare", protoWarnings_);
+  authoredNames_.recordPrototype(decl->name, "ExternProtoDeclare", protoWarnings_);
   decl->appinfo = strMember(obj, "@appinfo");
   decl->documentation = strMember(obj, "@documentation");
   // @url may be a lone JSON string or (as the JsonWriter emits it) a JSON
@@ -664,6 +666,7 @@ void JsonReader::readJsonProtoInstance(const json::Value &obj,
   inst.name = strMember(obj, "@name");
   inst.DEF = strMember(obj, "@DEF");
   inst.USE = strMember(obj, "@USE");
+  if (inst.USE.empty()) authoredNames_.recordDef(inst.DEF, readerWarnings_);
   inst.containerField = strMemberOr(obj, "@containerField", "children");
   if (parent)
     inst.parent = parent;

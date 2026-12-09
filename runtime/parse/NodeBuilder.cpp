@@ -14,19 +14,27 @@
 
 namespace x3d::codec::build {
 
-PrototypeNames::LocalScope::LocalScope(PrototypeNames &owner)
+AuthoredNames::LocalScope::LocalScope(AuthoredNames &owner)
     : owner_(owner), parent_(std::exchange(owner.names_, {})) {}
 
-PrototypeNames::LocalScope::~LocalScope() {
+AuthoredNames::LocalScope::~LocalScope() {
   owner_.names_ = std::move(parent_);
 }
 
-void PrototypeNames::record(const std::string &name, const char *nodeType,
-                            std::vector<runtime::ProtoWarning> &warnings) {
-  if (name.empty() || names_.insert(name).second) return;
+void AuthoredNames::recordPrototype(const std::string &name, const char *nodeType,
+                                    std::vector<runtime::ProtoWarning> &warnings) {
+  if (name.empty() || names_.prototypes.insert(name).second) return;
   warnings.push_back({runtime::ProtoWarning::Kind::DuplicateDeclaration, name,
       "duplicate prototype declaration in the same scope",
       {runtime::extract::ResourceDiagnostic::Reason::Malformed, {}, {}, nodeType, name, "name"}});
+}
+
+void AuthoredNames::recordDef(const std::string &name,
+                              std::vector<runtime::ReaderWarning> &warnings) {
+  if (name.empty() || names_.defs.insert(name).second) return;
+  warnings.push_back({runtime::ReaderWarning::Kind::DuplicateDef,
+      "duplicate DEF '" + name + "' in the same scope", true,
+      {runtime::extract::ResourceDiagnostic::Reason::Malformed, {}, {}, {}, name, "DEF"}});
 }
 
 void bindAuthoredProto(runtime::ProtoInstance &instance, const runtime::Scene &scope,

@@ -475,6 +475,11 @@ parseDocumentImpl(const std::string &text, Encoding hint,
              "); writers replace each malformed byte with U+FFFD"});
   validateUnits(doc);
   snapshotSourceProvenance(doc, baseUrl);
+  for (auto &warning : doc.readerWarnings) {
+    if (!warning.resource.present()) continue;
+    warning.resource.sourceUrl = baseUrl;
+    warning.resource.url = documentUrl;
+  }
   if (!documentUrl.empty())
     for (const auto &declaration : doc.scene.protoDeclarations)
       declaration->sourceDocumentUrl = documentUrl;
@@ -560,6 +565,20 @@ localFileProtoResolver(const std::vector<std::string> &urls,
         found = sub.scene.findProto(frag);
       else if (!sub.scene.protoDeclarations.empty())
         found = sub.scene.protoDeclarations.front();
+      if (found) {
+        for (auto &warning : sub.readerWarnings) {
+          if (warning.kind != runtime::ReaderWarning::Kind::DuplicateDef) continue;
+          found->sourceWarnings.push_back({runtime::ProtoWarning::Kind::SourceWarning,
+              {}, path + ": " + warning.detail, std::move(warning.resource)});
+        }
+        for (auto &warning : sub.protoWarnings)
+          if (warning.resource.field == "DEF")
+            found->sourceWarnings.push_back(std::move(warning));
+        for (auto &warning : sub.inlineWarnings)
+          if (warning.resource.field == "DEF")
+            found->sourceWarnings.push_back({runtime::ProtoWarning::Kind::SourceWarning,
+                {}, std::move(warning.detail), std::move(warning.resource)});
+      }
     } catch (const ParseResourceLimitError &) {
       throw;
     } catch (const std::bad_alloc &) {
@@ -598,13 +617,19 @@ loadLocalInline(const std::vector<std::string> &urls, const std::string &baseUrl
       runtime::X3DDocument sub =
           parseFile(path, confineRoot); // recurses (expands sub-Inlines)
       using Reason = runtime::extract::ResourceDiagnostic::Reason;
+      for (auto &warning : sub.readerWarnings)
+        if (warning.kind == runtime::ReaderWarning::Kind::DuplicateDef)
+          sub.scene.pendingInlineWarnings.push_back({runtime::InlineWarning::Kind::SourceWarning,
+              {}, path + ": " + warning.detail, std::move(warning.resource)});
       for (auto &warning : sub.inlineWarnings)
         if (warning.resource.reason == Reason::CapabilityMismatch ||
-            warning.resource.reason == Reason::InterfaceMismatch)
+            warning.resource.reason == Reason::InterfaceMismatch ||
+            warning.resource.field == "DEF")
           sub.scene.pendingInlineWarnings.push_back(std::move(warning));
       for (auto &warning : sub.protoWarnings) {
         const auto reason = warning.resource.reason;
-        if (reason != Reason::CapabilityMismatch && reason != Reason::InterfaceMismatch) continue;
+        if (reason != Reason::CapabilityMismatch && reason != Reason::InterfaceMismatch &&
+            warning.resource.field != "DEF") continue;
         const auto kind = reason == Reason::CapabilityMismatch
             ? runtime::InlineWarning::Kind::CapabilityMismatch : runtime::InlineWarning::Kind::SourceWarning;
         sub.scene.pendingInlineWarnings.push_back(

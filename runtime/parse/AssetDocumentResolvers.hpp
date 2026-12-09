@@ -214,7 +214,7 @@ void sourceWarnings(const runtime::X3DDocument &doc, const std::string &url,
     return own.present() ? own : source();
   };
   for (const auto &warning : doc.readerWarnings)
-    emit(url + ": " + warning.detail, source());
+    emit(url + ": " + warning.detail, nested(warning.resource));
   for (const auto &warning : doc.rangeWarnings)
     emit(url + ": " + warning.message(), source());
   for (const auto &warning : doc.protoWarnings)

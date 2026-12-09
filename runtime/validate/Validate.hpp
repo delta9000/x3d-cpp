@@ -36,7 +36,7 @@ enum class DiagnosticCategory : std::uint8_t {
   IfsCoordIndex,  ///< "ifs-coord-index": IndexedFaceSet coordinates, no coordIndex
   IlsCoordIndex,  ///< "ils-coord-index": IndexedLineSet coordinates, no coordIndex
   HAnim,          ///< "hanim": an HAnimHumanoid finding
-  DefName,        ///< "def": a DEF name that is not an XML Name
+  DefName,        ///< "def": invalid or repeated DEF name
   UnknownField,   ///< "field": a field name the node type does not have
   Syntax,         ///< "syntax": malformed syntax or invalid scene structure
 };
@@ -47,7 +47,7 @@ struct Diagnostic {
   DiagnosticCategory category;
   DiagnosticSeverity severity;
   std::string message;
-  /// The typed resource failure behind a Proto or Inline diagnostic, if any.
+  /// The typed source or resource diagnostic, if any.
   std::optional<extract::ResourceDiagnostic> resource;
 };
 
