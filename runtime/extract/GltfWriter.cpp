@@ -3293,7 +3293,7 @@ GltfSceneExtras gltfExtrasFrom(const SceneExtractor &extractor,
         continue;
       }
       const auto [lo, hi] = Motion::frameRange(*motion, count);
-      int index = std::clamp(std::clamp(int(motion->getFrameIndex()), 0, count - 1), lo, hi);
+      int index = Motion::initialFrame(*motion, count);
       const int increment = motion->getFrameIncrement();
       const double duration = motion->getFrameDuration();
       std::vector<int> frames{index};

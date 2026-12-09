@@ -167,13 +167,14 @@ class HAnimMotion(Model):
     outputs = {"Motion.frameIndex": "SFInt32"}
     stored = {"Motion.frameCount": "SFInt32", "Motion.frameIndex": "SFInt32", "Motion.elapsedTime": "SFTime",
               "Root.translation": "SFVec3f", "Child.translation": "SFVec3f"}
-    covers = ("motions", "motionsEnabled", "Motion.frameCount", "Motion.frameIndex",
+    covers = ("motions", "motionsEnabled", "Motion.frameCount", "Motion.frameIndex", "Motion.startFrame",
+              "Motion.endFrame",
               "Motion.frameDuration", "Motion.frameIncrement", "Motion.elapsedTime",
               "Motion.channelsEnabled", "Motion.channels", "Motion.joints", "Motion.enabled",
               "Motion.loop", "Motion.next", "Motion.previous")
     rules = {
         "count": Rule("26.3.4", "The frame count is the number of complete groups of channel values."),
-        "advance": Rule("26.3.4", "The frame index advances by frameIncrement each frame duration until the cycle ends."),
+        "advance": Rule("26.3.4", "Playback begins at startFrame unless a frameIndex was supplied, then advances by frameIncrement until the cycle ends."),
         "elapsed": Rule("26.3.4", "The elapsed time since activation is visible when a new automatic frame is displayed.", "reading"),
         "paused": Rule("26.3.4", "A zero frame increment holds the current frame."),
         "manual": Rule("26.3.4", "True next and previous inputs step one frame and wrap around at the ends."),
@@ -189,6 +190,13 @@ class HAnimMotion(Model):
         self.duration = 0.25
         self.loop = rng.choice((True, False))
         self.increment = rng.choice((0, -1, 1, 1)) if self.loop else rng.choice((0, 1, 1))
+        self.descending = rng.choice((True, False, False))
+        if self.descending:
+            self.increment = -abs(self.increment)
+        self.start = len(self.values) - 1 if self.descending else 0
+        self.end = 0 if self.descending else len(self.values) - 1
+        self.explicit_index = self.descending and rng.choice((True, False))
+        self.initial = 0 if self.explicit_index else self.start
         self.enabled = rng.choice((True, True, True, False))
         self.in_humanoid = rng.choice((True, True, True, False))
         self.child_channel = rng.choice((True, False))
@@ -204,10 +212,13 @@ class HAnimMotion(Model):
     def xml(self, name):
         attrs = attributes((
             ("frameDuration", "SFTime", self.duration), ("frameIncrement", "SFInt32", self.increment),
-            ("endFrame", "SFInt32", len(self.values) - 1), ("loop", "SFBool", self.loop),
+            ("startFrame", "SFInt32", self.start), ("endFrame", "SFInt32", self.end),
+            ("loop", "SFBool", self.loop),
             ("enabled", "SFBool", self.enabled), ("channelsEnabled", "MFBool", [self.child_channel, True]),
             ("values", "MFFloat", [x for row in self.values for x in row]),
         ))
+        if self.explicit_index:
+            attrs += ' frameIndex="0"'
         return (
             f'<HAnimHumanoid DEF="{name}" name="MotionModel" motionsEnabled="{encode("SFBool", self.in_humanoid)}">'
             f'<HAnimJoint DEF="{name}_Root" name="humanoid_root" containerField="skeleton">'
@@ -222,7 +233,9 @@ class HAnimMotion(Model):
         p = Prediction()
         count = len(self.values)
         manual = {s.tick: s for s in sends if s.value}
-        manual_index = last_index = 0
+        manual_index = self.initial
+        last_index = 0
+        terminal_step = (count - self.initial if self.increment > 0 else self.initial + 1)
         for tick in range(self.clock.ticks):
             p.store(tick, "Motion.frameCount", exact(count), "count")
             if not (self.enabled and self.in_humanoid):
@@ -233,21 +246,22 @@ class HAnimMotion(Model):
             elapsed = tick / self.clock.fps
             steps = int(elapsed / self.duration)
             if self.increment:
-                frame = steps * self.increment
-                index = frame % count if self.loop else min(frame, count - 1)
+                frame = self.initial + steps * self.increment
+                index = frame % count if self.loop else max(0, min(frame, count - 1))
                 rule = "advance"
             elif step := manual.get(tick):
-                manual_index = (manual_index + (1 if step.field == "Motion.next" else -1)) % count
+                direction = 1 if step.field == "Motion.next" else -1
+                manual_index = (manual_index + direction * (-1 if self.descending else 1)) % count
                 index, rule = manual_index, "manual"
             else:
                 index, rule = manual_index, "paused"
             p.store(tick, "Motion.frameIndex", exact(index), rule)
             if index != last_index:
                 p.emit(tick, "Motion.frameIndex", exact(index), rule)
-            elif tick == 0 or (not self.loop and self.increment and elapsed == count * self.duration):
+            elif tick == 0 or (not self.loop and self.increment and elapsed == terminal_step * self.duration):
                 p.emit(tick, "Motion.frameIndex", exact(index), rule, MAY)
             last_index = index
-            if tick and self.increment and elapsed == steps * self.duration and (self.loop or steps < count):
+            if tick and self.increment and elapsed == steps * self.duration and (self.loop or steps < terminal_step):
                 p.store(tick, "Motion.elapsedTime", exact(elapsed, atol=1e-9), "elapsed")
             y, x = self.values[index]
             p.store(tick, "Root.translation", exact((x, 0, 0)), "channels")

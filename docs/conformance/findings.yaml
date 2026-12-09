@@ -7028,17 +7028,19 @@
   clause: "26.3.4; ISO/IEC 19774-2:2019 6.3"
   severity: major
   status: fixed
-  fields: [HAnimMotion.startFrame, HAnimMotion.endFrame, HAnimMotion.frameCount, HAnimMotion.next, HAnimMotion.previous]
-  summary: Explicit zero and omitted endFrame were conflated, and descending intervals stepped in the wrong order.
+  fields: [HAnimMotion.startFrame, HAnimMotion.endFrame, HAnimMotion.frameIndex, HAnimMotion.frameCount, HAnimMotion.next, HAnimMotion.previous]
+  summary: Motion playback and codecs lost the distinction between omitted and explicit frame selections.
   note: >-
     The generated HAnimMotion records whether endFrame was supplied.
     An omitted endFrame follows frameCount minus one when frames are
     available. An explicit zero survives typed writes, PROTO clones,
     XML, JSON, and ClassicVRML. glTF baking uses the same interval.
     next and previous follow the authored endpoints and wrap in both
-    ascending and descending intervals. The runtime computes frameCount
-    for standalone motion nodes and keeps their frameIndex in range when
-    the sample arrays change.
+    ascending and descending intervals. When frameIndex is omitted,
+    playback and glTF export begin at startFrame. The codecs and PROTO
+    clones preserve an explicit frameIndex of zero. The runtime computes
+    frameCount for standalone motions and bounds the live frame fields
+    against available samples, including after sample replacement.
 
 - id: HANIM-HUMANOID-REFERENCE-FIELDS
   nodes: [HAnimHumanoid]
