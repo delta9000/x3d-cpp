@@ -103,6 +103,21 @@ if(MSVC)
   target_compile_options(x3d_cpp_runtime PRIVATE /bigobj)
 endif()
 
+if(NOT CMAKE_BUILD_TYPE AND NOT CMAKE_CONFIGURATION_TYPES
+   AND NOT X3D_CPP_SAN AND NOT X3D_CPP_FUZZ AND NOT X3D_CPP_WERROR
+   AND NOT MSVC)
+    set_source_files_properties(
+        "${CMAKE_CURRENT_SOURCE_DIR}/runtime/codecs/FieldValueIO.cpp"
+        "${CMAKE_CURRENT_SOURCE_DIR}/runtime/extract/MeshBuilder.cpp"
+        "${CMAKE_CURRENT_SOURCE_DIR}/runtime/extract/RuntimeSession.cpp"
+        "${CMAKE_CURRENT_SOURCE_DIR}/runtime/extract/SceneExtractor.cpp"
+        "${CMAKE_CURRENT_SOURCE_DIR}/runtime/parse/NodeBuilder.cpp"
+        "${CMAKE_CURRENT_SOURCE_DIR}/runtime/parse/X3DParse.cpp"
+        "${CMAKE_CURRENT_SOURCE_DIR}/runtime/parse/XmlReaderAdapter.cpp"
+        "${CMAKE_CURRENT_SOURCE_DIR}/runtime/validate/Validate.cpp"
+        PROPERTIES COMPILE_OPTIONS "-O2")
+endif()
+
 # Mesh import: the ImportScene IR, emit, texture plan, material GLSL and the
 # glTF and BVH backends. Optional Assimp / USD backends are separate
 # source-tree libraries (cmake/x3d/import.cmake).

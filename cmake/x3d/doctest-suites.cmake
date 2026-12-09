@@ -326,3 +326,54 @@ if(X3D_CPP_BUILD_TESTS AND TARGET x3d_cpp_nodes)
     add_test(NAME x3d_events_tests COMMAND x3d_events_tests)
     set_tests_properties(x3d_events_tests PROPERTIES TIMEOUT 180)
 endif()
+
+if(X3D_CPP_BUILD_TESTS AND TARGET x3d_cpp_nodes)
+    option(X3D_CPP_TEST_PCH
+        "Precompile stable STL, doctest, and core headers for grouped doctest binaries"
+        ON)
+    if(X3D_CPP_TEST_PCH)
+        foreach(_suite_target IN ITEMS
+                x3d_geometry_scene_tests
+                x3d_codecs_tests
+                x3d_parse_tests
+                x3d_extract_tests
+                x3d_events_tests)
+            if(TARGET ${_suite_target})
+                target_precompile_headers(${_suite_target} PRIVATE
+                    <doctest/doctest.h>
+                    <x3d/core/X3Dtypes.hpp>
+                    <x3d/core/X3Denums.hpp>
+                    <x3d/core/X3DReflection.hpp>
+                    <algorithm>
+                    <any>
+                    <array>
+                    <cmath>
+                    <cstdint>
+                    <functional>
+                    <map>
+                    <memory>
+                    <optional>
+                    <set>
+                    <sstream>
+                    <stdexcept>
+                    <string>
+                    <string_view>
+                    <unordered_map>
+                    <unordered_set>
+                    <utility>
+                    <variant>
+                    <vector>)
+            endif()
+        endforeach()
+    endif()
+
+    if(NOT CMAKE_BUILD_TYPE AND NOT CMAKE_CONFIGURATION_TYPES
+       AND NOT X3D_CPP_SAN AND NOT X3D_CPP_FUZZ AND NOT X3D_CPP_WERROR
+       AND NOT MSVC)
+        set_source_files_properties(
+            "${CMAKE_CURRENT_SOURCE_DIR}/runtime/extract/tests/runtime_session_test.cpp"
+            PROPERTIES
+                COMPILE_OPTIONS "-O2"
+                SKIP_PRECOMPILE_HEADERS ON)
+    endif()
+endif()
