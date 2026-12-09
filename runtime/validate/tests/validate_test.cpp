@@ -10,6 +10,7 @@
 #include "x3d/nodes/Text.hpp"
 
 #include <algorithm>
+#include <initializer_list>
 #include <memory>
 #include <string>
 #include <utility>
@@ -1653,21 +1654,28 @@ TEST_CASE("Interchange-family profiles validate IndexedFaceSet file limits") {
         "<Shape><IndexedFaceSet coordIndex='" + indices + "'/></Shape></Scene></X3D>";
     return parse(xml.c_str());
   };
+  const auto profileValues = [](const auto &doc) {
+    auto issues = only(doc, Category::Value);
+    std::erase_if(issues, [](const auto &issue) {
+      return !issue.message.starts_with("IndexedFaceSet profile ");
+    });
+    return issues;
+  };
   for (const std::string profile : {"Interchange", "Interactive", "MPEG4Interactive"}) {
     CAPTURE(profile);
     CHECK(only(mesh(profile, "0 1 2 3 4 5 6 7 8 9 -1"), Category::Range).empty());
-    CHECK(only(mesh(profile, "0 1 2 3 4 5 6 7 8 9 -1"), Category::Value).empty());
+    CHECK(profileValues(mesh(profile, "0 1 2 3 4 5 6 7 8 9 -1")).empty());
 
     const auto oversized = only(mesh(profile, "0 1 2 3 4 5 6 7 8 9 10 -1"), Category::Range);
     REQUIRE(oversized.size() == 1);
     CHECK(oversized.front().message.ends_with("at most 10 vertices per face"));
 
-    const auto malformed = only(mesh(profile, "0 1 0 -1 0 1 2"), Category::Value);
+    const auto malformed = profileValues(mesh(profile, "0 1 0 -1 0 1 2"));
     REQUIRE(malformed.size() == 2);
     CHECK(malformed[0].message.ends_with("last face to end with -1"));
     CHECK(malformed[1].message.ends_with("no repeated coordIndex"));
   }
-  CHECK(only(mesh("Full", "0 1 0 -1 0 1 2"), Category::Value).empty());
+  CHECK(profileValues(mesh("Full", "0 1 0 -1 0 1 2")).empty());
 
   std::string faces;
   for (int i = 0; i < 5000; ++i) faces += "0 1 2 -1 ";
@@ -1705,7 +1713,7 @@ TEST_CASE("Geometry3D level 2 validates complete and well-defined IndexedFaceSet
   };
   for (const auto &c : {
       Case{"0 1 2 3", quad, "last face to end with -1"},
-      Case{"0 1 -1", quad, "no repeated coordIndex"},
+      Case{"0 1 -1", quad, "three non-coincident vertices"},
       Case{"0 1 2 1 3 -1", quad, "no repeated coordIndex"},
       Case{"0 1 2 3 -1", "0 0 0 2 0 0 2 0 0 0 0 0", "three non-coincident vertices"},
       Case{"0 1 2 3 -1", "0 0 0 2 0 0 2 2 0 0 2 1", "planar polygon"},
@@ -1721,9 +1729,9 @@ TEST_CASE("Geometry3D level 2 validates complete and well-defined IndexedFaceSet
         mesh("MedicalInterchange", "", c.indices, c.points),
     }) {
       const auto issues = only(doc, Category::Value);
-      REQUIRE(issues.size() == 1);
-      CHECK(issues.front().severity == Severity::Error);
-      CHECK(issues.front().message.ends_with(c.message));
+      CHECK(std::ranges::any_of(issues, [&](const auto &issue) {
+        return issue.severity == Severity::Error && issue.message.ends_with(c.message);
+      }));
     }
   }
   CHECK(sdk::validate(mesh("Core", prerequisites, "0 1 2 3 -1", quad)).valid());
@@ -1764,6 +1772,93 @@ TEST_CASE("Restricted IndexedFaceSet checks use coordinate precision and Inline 
   const auto issues = only(inlineDoc, Category::Value);
   REQUIRE(issues.size() == 1);
   CHECK(issues.front().message.ends_with("last face to end with -1"));
+}
+
+TEST_CASE("Full IndexedFaceSet validates authored faces across encodings") {
+  const auto doc = parse(R"(<X3D version='4.0' profile='Full'><Scene>
+    <Shape><IndexedFaceSet coordIndex='0 1 2 3'><Coordinate point='0 0 0 2 0 0 2 2 0 0 2 1'/>
+    </IndexedFaceSet></Shape>
+    <Shape><IndexedFaceSet coordIndex='0 2 1 3'><Coordinate point='0 0 0 2 0 0 2 2 0 0 2 0'/>
+    </IndexedFaceSet></Shape>
+    <Shape><IndexedFaceSet coordIndex='0 1 2'><Coordinate point='0 0 0 0 0 0 2 0 0'/>
+    </IndexedFaceSet></Shape>
+    <Shape><IndexedFaceSet coordIndex='0 1 5'><CoordinateDouble point='0 0 0 2 0 0 0 2 0'/>
+    </IndexedFaceSet></Shape>
+    <Shape><IndexedFaceSet coordIndex='0 1 2'/></Shape>
+    <Shape><IndexedFaceSet convex='false' coordIndex='0 1 2 3 4'>
+      <Coordinate point='0 0 0 2 0 0 1 1 0 2 2 0 0 2 0'/>
+    </IndexedFaceSet></Shape>
+  </Scene></X3D>)");
+  sdk::ValidateOptions options;
+  options.profile = false;
+  for (const auto &encoded : {sdk::XmlWriter().writeDocument(doc),
+                              sdk::VrmlWriter().writeDocument(doc),
+                              sdk::JsonWriter().writeDocument(doc)}) {
+    auto diagnostics = sdk::validate(sdk::parseDocument(encoded), options).diagnostics;
+    std::erase_if(diagnostics, [](const auto &issue) { return issue.category != Category::Value; });
+    REQUIRE(diagnostics.size() == 5);
+    for (const auto *message : {"planar polygon", "non-self-intersecting", "three non-coincident vertices"})
+      CHECK(std::ranges::count_if(diagnostics, [&](const auto &issue) {
+        return issue.message.ends_with(message);
+      }) == 1);
+    CHECK(std::ranges::count_if(diagnostics, [](const auto &issue) {
+      return issue.message.ends_with("missing coordinate");
+    }) == 2);
+  }
+}
+
+TEST_CASE("IndexedFaceSet validates parallel and implicit attribute indices") {
+  const auto mesh = [](std::string_view fields, std::string_view attributes) {
+    const auto xml = std::string("<X3D version='4.0' profile='Full'><Scene><Shape>") +
+        "<IndexedFaceSet coordIndex='0 1 2 -1 0 2 3' " + std::string(fields) + ">" +
+        "<Coordinate point='0 0 0 2 0 0 2 2 0 0 2 0'/>" +
+        std::string(attributes) + "</IndexedFaceSet></Shape></Scene></X3D>";
+    return parse(xml.c_str());
+  };
+  const auto check = [&](std::string_view fields, std::string_view nodes,
+                         std::initializer_list<std::string_view> errors) {
+    const auto issues = only(mesh(fields, nodes), Category::Value);
+    REQUIRE(issues.size() == errors.size());
+    for (const auto field : errors)
+      CHECK(std::ranges::any_of(issues, [&](const auto &issue) {
+        return issue.message.starts_with("IndexedFaceSet." + std::string(field) + " ");
+      }));
+  };
+  check("colorPerVertex='false' normalPerVertex='false'",
+        "<ColorRGBA color='1 0 0 1 0 1 0 1'/><Normal vector='0 0 1 0 0 1'/>", {});
+  check("colorPerVertex='false' colorIndex='1 0 1' normalPerVertex='false' normalIndex='0 0'",
+        "<Color color='1 0 0 0 1 0'/><Normal vector='0 0 1'/>", {});
+  check("colorIndex='0 1 2 -1 2 1 0 2' normalIndex='0 0 0 -1 0 0 0' texCoordIndex='0 1 2 -1 2 1 0'",
+        "<Color color='1 0 0 0 1 0 0 0 1'/><Normal vector='0 0 1'/>"
+        "<TextureCoordinate3D point='0 0 0 1 0 0 0 1 0'/>", {});
+  check("colorPerVertex='false' colorIndex='0 -1' normalPerVertex='false' normalIndex='0'",
+        "<Color color='1 0 0'/><Normal vector='0 0 1'/>", {"colorIndex", "normalIndex"});
+  check("colorIndex='0 1 -1 0 0 0 0' normalIndex='0 0 0 -1 1 0 0' texCoordIndex='0 1'",
+        "<Color color='1 0 0 0 1 0'/><Normal vector='0 0 1'/>"
+        "<TextureCoordinate point='0 0 1 0'/>", {"colorIndex", "normal", "texCoordIndex"});
+  check("", "<ColorRGBA color='1 0 0 1 0 1 0 1 0 0 1 1'/><Normal vector='0 0 1'/>"
+        "<MultiTextureCoordinate><TextureCoordinateGenerator/>"
+        "<TextureCoordinate4D point='0 0 0 1 1 0 0 1 0 1 0 1'/>"
+        "<TextureCoordinate point='0 0 1 0 1 1 0 1'/></MultiTextureCoordinate>",
+        {"color", "normal", "texCoord"});
+  check("", "<TextureCoordinateGenerator/>", {});
+}
+
+TEST_CASE("validate checks authored Normal vectors have unit length") {
+  const auto mesh = [](const char *vectors) {
+    const auto xml = std::string("<X3D version='4.0' profile='Full'><Scene>") +
+        "<Shape><IndexedFaceSet coordIndex='0 1 2'><Coordinate point='0 0 0 1 0 0 0 1 0'/>"
+        "<Normal vector='" + vectors + "'/></IndexedFaceSet></Shape></Scene></X3D>";
+    return parse(xml.c_str());
+  };
+  CHECK(sdk::validate(mesh("0 0 1 0.707107 0 0.707107 0.57735 0.57735 0.57735")).valid());
+  for (const auto *invalid : {"0 0 1 0 0 0 0 0 1", "0 0 1 0.8 0.8 0 0 0 1",
+                              "0 0 1 0.2 0.2 0.2 0 0 1"}) {
+    CAPTURE(invalid);
+    const auto diagnostics = only(mesh(invalid), Category::Value);
+    REQUIRE(diagnostics.size() == 1);
+    CHECK(diagnostics.front().message == "Normal.vector requires unit-length normals");
+  }
 }
 
 TEST_CASE("Immersive, Full and MedicalInterchange limit IndexedFaceSet index fields") {

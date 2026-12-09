@@ -12,7 +12,9 @@
 #include "x3d/nodes/Anchor.hpp"
 #include "x3d/nodes/Appearance.hpp"
 #include "x3d/nodes/ConeEmitter.hpp"
+#include "x3d/nodes/Color.hpp"
 #include "x3d/nodes/ColorInterpolator.hpp"
+#include "x3d/nodes/ColorRGBA.hpp"
 #include "x3d/nodes/ComposedCubeMapTexture.hpp"
 #include "x3d/nodes/ComposedTexture3D.hpp"
 #include "x3d/nodes/Coordinate.hpp"
@@ -37,6 +39,7 @@
 #include "x3d/nodes/LOD.hpp"
 #include "x3d/nodes/MultiTextureCoordinate.hpp"
 #include "x3d/nodes/NavigationInfo.hpp"
+#include "x3d/nodes/Normal.hpp"
 #include "x3d/nodes/NormalInterpolator.hpp"
 #include "x3d/nodes/OrientationInterpolator.hpp"
 #include "x3d/nodes/PixelTexture.hpp"
@@ -52,6 +55,9 @@
 #include "x3d/nodes/SquadOrientationInterpolator.hpp"
 #include "x3d/nodes/StaticGroup.hpp"
 #include "x3d/nodes/TexCoordDamper2D.hpp"
+#include "x3d/nodes/TextureCoordinate.hpp"
+#include "x3d/nodes/TextureCoordinate3D.hpp"
+#include "x3d/nodes/TextureCoordinate4D.hpp"
 #include "x3d/nodes/Text.hpp"
 #include "x3d/nodes/TriangleFanSet.hpp"
 #include "x3d/nodes/TriangleStripSet.hpp"
@@ -73,6 +79,7 @@
 #include <cmath>
 #include <cstdint>
 #include <functional>
+#include <iterator>
 #include <limits>
 #include <map>
 #include <memory>
@@ -239,6 +246,15 @@ void duplicateMeta(const X3DDocument &doc, Diagnostics &out) {
 
 // §19.3.1 and §19.4: single-value nodes store one value per key. Coordinate
 // and normal nodes store rows of equal, positive width.
+bool hasNonUnitNormal(std::span<const core::SFVec3f> normals) {
+  // Allow decimal rounding in authored unit vectors.
+  constexpr double tolerance = 1e-5;
+  return std::ranges::any_of(normals, [](const auto &normal) {
+    const double length = std::hypot(double(normal.x), double(normal.y), double(normal.z));
+    return !(std::abs(length - 1.0) <= tolerance);
+  });
+}
+
 void interpolatorValues(const std::shared_ptr<X3DNode> &node, const AuthoredScalarFields &authored,
                         const auto &hasInput, Diagnostics &out) {
   if (!dynamic_cast<const nodes::X3DInterpolatorNode *>(node.get())) return;
@@ -269,12 +285,7 @@ void interpolatorValues(const std::shared_ptr<X3DNode> &node, const AuthoredScal
   check(dynamic_cast<const nodes::SquadOrientationInterpolator *>(node.get()));
   if (const auto *normals = dynamic_cast<const nodes::NormalInterpolator *>(node.get())) {
     check(normals, true);
-    // A tolerance on length allows for rounding of decimal unit vectors.
-    constexpr double tolerance = 1e-5;
-    if (std::ranges::any_of(normals->getKeyValue(), [&](const core::SFVec3f &normal) {
-          const double length = std::hypot(double(normal.x), double(normal.y), double(normal.z));
-          return !(std::abs(length - 1.0) <= tolerance);
-        }))
+    if (hasNonUnitNormal(normals->getKeyValue()))
       add(out, Category::Value, Severity::Error, "NormalInterpolator.keyValue requires unit-length normals");
   }
 }
@@ -472,6 +483,8 @@ void pixelTexture3DImage(const nodes::PixelTexture3D &texture, Diagnostics &out)
 }
 
 // §12.2.4.1 permits repeated empty labels and requires distinct named sets.
+void indexedFaceSetValues(const nodes::IndexedFaceSet &mesh, Diagnostics &out);
+
 void textureCoordinateMappings(const nodes::MultiTextureCoordinate &multi,
                                Diagnostics &out) {
   std::unordered_set<core::SFString> mappings;
@@ -591,6 +604,11 @@ void sceneStructure(const Scene &rootScene, Diagnostics &out) {
               add(out, Category::Value, Severity::Error, "Appearance.backMaterial " + issue);
           }
         }
+        if (const auto *mesh = dynamic_cast<const nodes::IndexedFaceSet *>(node))
+          indexedFaceSetValues(*mesh, out);
+        if (const auto *normals = dynamic_cast<const nodes::Normal *>(node);
+            normals && hasNonUnitNormal(normals->getVector()))
+          add(out, Category::Value, Severity::Error, "Normal.vector requires unit-length normals");
         if (const auto *multi = dynamic_cast<const nodes::MultiTextureCoordinate *>(node))
           textureCoordinateMappings(*multi, out);
         if (const auto *layout = dynamic_cast<const nodes::Layout *>(node))
@@ -939,7 +957,7 @@ void profileDeclaration(const X3DDocument &doc, Diagnostics &out) {
     add(out, Category::ProfileToken, Severity::Error, "X3D document requires a PROFILE declaration");
 }
 
-// Table 13.2. Use the authored precision to test coincidence. Geospatial
+// Use the authored precision to test coincidence. Geospatial
 // coordinates are compared in geocentric metres, where planes and crossings
 // are preserved by the translation and rotation of GeoOrigin.
 std::vector<core::SFVec3d> indexedFacePoints(const nodes::IndexedFaceSet &mesh) {
@@ -1020,39 +1038,106 @@ bool faceEdgesCross(const std::vector<FacePoint> &points, const FacePoint &norma
   return false;
 }
 
-void restrictedIndexedFaces(const nodes::IndexedFaceSet &mesh, Diagnostics &out) {
+std::size_t indexedAttributeCount(std::span<const int> indices) {
+  const int maxIndex = indices.empty() ? -1 : std::ranges::max(indices);
+  return maxIndex < 0 ? 0 : static_cast<std::size_t>(maxIndex) + 1;
+}
+
+// §13.3.6. Parallel vertex indices have the same separator positions as
+// coordIndex. An unused tail may contain additional nonnegative indices.
+std::size_t indexedFaceAttribute(std::string_view field, std::span<const int> indices,
+                                 std::span<const int> coordinates, std::size_t faces,
+                                 bool perVertex, Diagnostics &out) {
+  if (indices.empty()) return perVertex ? indexedAttributeCount(coordinates) : faces;
+  const auto minimum = perVertex ? coordinates.size() : faces;
+  bool valid = indices.size() >= minimum;
+  for (std::size_t i = 0; valid && i < indices.size(); ++i) {
+    const bool separator = perVertex && i < coordinates.size() && coordinates[i] == -1;
+    valid = separator ? indices[i] == -1 : indices[i] >= 0;
+  }
+  if (!valid)
+    add(out, Category::Value, Severity::Error, "IndexedFaceSet." + std::string(field) +
+        (perVertex ? " requires enough indices and the same face separators as coordIndex"
+                   : " requires at least one nonnegative index per face and no negative indices"));
+  return indexedAttributeCount(indices);
+}
+
+void indexedFaceAttributeValues(std::string_view field, std::size_t count,
+                                std::size_t required, Diagnostics &out) {
+  if (count < required)
+    add(out, Category::Value, Severity::Error, "IndexedFaceSet." + std::string(field) +
+        " requires at least " + std::to_string(required) + " values for the selected indices");
+}
+
+void indexedFaceTextureValues(const X3DNode &node, std::size_t required, Diagnostics &out) {
+  if (const auto *tex = dynamic_cast<const nodes::TextureCoordinate *>(&node))
+    indexedFaceAttributeValues("texCoord", tex->getPoint().size(), required, out);
+  else if (const auto *tex = dynamic_cast<const nodes::TextureCoordinate3D *>(&node))
+    indexedFaceAttributeValues("texCoord", tex->getPoint().size(), required, out);
+  else if (const auto *tex = dynamic_cast<const nodes::TextureCoordinate4D *>(&node))
+    indexedFaceAttributeValues("texCoord", tex->getPoint().size(), required, out);
+}
+
+void indexedFaceAttributes(const nodes::IndexedFaceSet &mesh, std::span<const int> indices,
+                           std::size_t faces, Diagnostics &out) {
+  if (const auto &color = mesh.getColor()) {
+    const auto required = indexedFaceAttribute("colorIndex", mesh.getColorIndex(), indices,
+                                               faces, mesh.getColorPerVertex(), out);
+    if (const auto *rgb = dynamic_cast<const nodes::Color *>(color.get()))
+      indexedFaceAttributeValues("color", rgb->getColor().size(), required, out);
+    else if (const auto *rgba = dynamic_cast<const nodes::ColorRGBA *>(color.get()))
+      indexedFaceAttributeValues("color", rgba->getColor().size(), required, out);
+  }
+  if (const auto &normal = mesh.getNormal()) {
+    const auto required = indexedFaceAttribute("normalIndex", mesh.getNormalIndex(), indices,
+                                               faces, mesh.getNormalPerVertex(), out);
+    if (const auto *values = dynamic_cast<const nodes::Normal *>(normal.get()))
+      indexedFaceAttributeValues("normal", values->getVector().size(), required, out);
+  }
+  if (const auto &texture = mesh.getTexCoord()) {
+    const auto required = indexedFaceAttribute("texCoordIndex", mesh.getTexCoordIndex(), indices,
+                                               faces, true, out);
+    if (const auto *multi = dynamic_cast<const nodes::MultiTextureCoordinate *>(texture.get())) {
+      for (const auto &child : multi->getTexCoord())
+        if (child) indexedFaceTextureValues(*child, required, out);
+    } else {
+      indexedFaceTextureValues(*texture, required, out);
+    }
+  }
+}
+
+void indexedFaceSetValues(const nodes::IndexedFaceSet &mesh, Diagnostics &out) {
   const auto indices = std::span<const int>(mesh.getCoordIndex());
   if (indices.empty()) return;
   const auto coordinates = indexedFacePoints(mesh);
-  bool shortOrRepeated = false;
   bool coincident = false;
-  bool outOfBounds = false;
+  const bool outOfBounds = indexedAttributeCount(indices) > coordinates.size() ||
+      std::ranges::any_of(indices, [](int index) { return index < -1; });
   bool nonPlanar = false;
   bool crossed = false;
   const auto inspect = [&](std::span<const int> face) {
-    std::unordered_set<int> distinct(face.begin(), face.end());
-    if (face.size() < 3 || distinct.size() != face.size()) {
-      shortOrRepeated = true;
+    if (face.size() < 3) {
+      coincident = true;
       return;
     }
-    if (coordinates.empty()) return;
-    std::set<FacePoint> positions;
     std::vector<FacePoint> points;
     points.reserve(face.size());
     for (int index : face) {
-      if (index < 0 || static_cast<std::size_t>(index) >= coordinates.size()) {
-        outOfBounds = true;
-        return;
-      }
+      if (index < 0 || static_cast<std::size_t>(index) >= coordinates.size()) return;
       const auto &p = coordinates[index];
       if (!std::isfinite(p.x) || !std::isfinite(p.y) || !std::isfinite(p.z)) {
         nonPlanar = true;
         return;
       }
       points.push_back({p.x, p.y, p.z});
-      positions.insert(points.back());
     }
-    if (positions.size() < 3) {
+    const auto second = std::ranges::find_if(points, [&](const auto &p) {
+      return p != points.front();
+    });
+    if (second == points.end() ||
+        std::none_of(std::next(second), points.end(), [&](const auto &p) {
+          return p != points.front() && p != *second;
+        })) {
       coincident = true;
       return;
     }
@@ -1090,14 +1175,7 @@ void restrictedIndexedFaces(const nodes::IndexedFaceSet &mesh, Diagnostics &out)
     inspect(indices.subspan(first, i - first));
     first = i + 1;
   }
-  if (first < indices.size()) {
-    add(out, Category::Value, Severity::Error,
-        "IndexedFaceSet profile requires the last face to end with -1");
-    inspect(indices.subspan(first));
-  }
-  if (shortOrRepeated)
-    add(out, Category::Value, Severity::Error,
-        "IndexedFaceSet profile requires at least three vertices per face with no repeated coordIndex");
+  if (first < indices.size()) inspect(indices.subspan(first));
   if (outOfBounds)
     add(out, Category::Value, Severity::Error, "IndexedFaceSet coordIndex refers to a missing coordinate");
   if (coincident)
@@ -1106,6 +1184,27 @@ void restrictedIndexedFaces(const nodes::IndexedFaceSet &mesh, Diagnostics &out)
     add(out, Category::Value, Severity::Error, "IndexedFaceSet face must define a planar polygon");
   if (crossed)
     add(out, Category::Value, Severity::Error, "IndexedFaceSet face must be non-self-intersecting");
+  indexedFaceAttributes(mesh, indices,
+      static_cast<std::size_t>(std::ranges::count(indices, -1)) + (indices.back() != -1), out);
+}
+
+// Table 13.2 adds two file restrictions to the general face definition.
+void restrictedIndexedFaces(const nodes::IndexedFaceSet &mesh, Diagnostics &out) {
+  const auto &indices = mesh.getCoordIndex();
+  if (indices.empty()) return;
+  if (indices.back() != -1)
+    add(out, Category::Value, Severity::Error,
+        "IndexedFaceSet profile requires the last face to end with -1");
+  std::unordered_set<int> face;
+  for (const int index : indices) {
+    if (index == -1) {
+      face.clear();
+    } else if (!face.insert(index).second) {
+      add(out, Category::Value, Severity::Error,
+          "IndexedFaceSet profile face permits no repeated coordIndex");
+      break;
+    }
+  }
 }
 
 // Tables B.3, C.3, D.3, E.3, F.3 and M.3 specify profile-specific file limits.

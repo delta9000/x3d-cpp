@@ -14106,46 +14106,59 @@
   source: 13.3.6/prose/1
   legacy: ["13.3.6@81df55862136"]
   surface: runtime
-  status: partial
+  status: verified
   summary: "IndexedFaceSet uses local coordinate indices and -1 separators. The last face may omit its separator for the general node, and the coordinate node must supply the referenced points."
-  evidence: ["model:IndexedFaceSet.faces"]
-  remaining: "Check invalid out-of-range indices, all coordinate node types and general optional final separator."
+  evidence:
+    - "model:IndexedFaceSet.faces"
+    - "native:Full IndexedFaceSet validates authored faces across encodings"
+    - "native:Restricted IndexedFaceSet checks use coordinate precision and Inline declarations"
 
 - id: geometry3d-prose-face-definition
   source: 13.3.6/prose/2
   legacy: ["13.3.6@52fc45239843"]
   surface: document
-  status: gap
+  status: verified
   summary: "Faces require at least three non-coincident points and a planar non-self-intersecting polygon. Other results are undefined."
-  evidence: ["native:Geometry3D level 2 validates complete and well-defined IndexedFaceSet faces"]
-  remaining: "Verify these geometric checks for general unrestricted IndexedFaceSet documents."
+  evidence:
+    - "native:Full IndexedFaceSet validates authored faces across encodings"
+    - "native:Geometry3D level 2 validates complete and well-defined IndexedFaceSet faces"
 
 - id: geometry3d-prose-face-colors
   source: 13.3.6/prose/11
   legacy: ["13.3.6@5724edbca0e4", "13.3.6@fcfc413c1744", "13.3.6@b7ea2b753136", "13.3.6@15485824a4cd", "13.3.6@71f958d9f730", "13.3.6@7a97a292eaeb", "13.3.6@722f9f537506", "13.3.6@ce4b85baa4e1", "13.3.6@1c3ac5887f87"]
   surface: runtime
-  status: partial
+  status: verified
   summary: "An explicit X3DColorNode supplies face or vertex colors. Per-face colors use one nonnegative index per face or sequential colors. Per-vertex colors use explicit indices with matching separators or the coordinate indices. Indices must address existing colors, and the selected per-face or per-vertex sequence must provide every required color. Null uses the material and texture."
-  evidence: ["model:IndexedFaceSet.color-vertex", "model:IndexedFaceSet.color-face"]
-  remaining: "Validate index length, range, markers and authored color arrays in addition to mesh mapping."
+  evidence:
+    - "model:IndexedFaceSet.color-vertex"
+    - "model:IndexedFaceSet.color-face"
+    - "model:IndexedFaceSet.no-color"
+    - "native:IndexedFaceSet validates parallel and implicit attribute indices"
 
 - id: geometry3d-prose-face-normals
   source: 13.3.6/prose/17
   legacy: ["13.3.6@6773e3a044db", "13.3.6@bfd4ca0ffd65"]
   surface: runtime
-  status: partial
+  status: verified
   summary: "Explicit normals follow the same per-face and per-vertex indexing rules as colors. Null generates normals with crease-based smoothing."
-  evidence: ["model:IndexedFaceSet.normal-vertex", "model:IndexedFaceSet.normal-face", "model:IndexedFaceSet.crease-normal"]
-  remaining: "Validate normal indices and arrays through the authored document."
+  evidence:
+    - "model:IndexedFaceSet.normal-vertex"
+    - "model:IndexedFaceSet.normal-face"
+    - "model:IndexedFaceSet.crease-normal"
+    - "native:IndexedFaceSet validates parallel and implicit attribute indices"
 
 - id: geometry3d-prose-face-texcoord
   source: 13.3.6/prose/19
   legacy: ["13.3.6@c7249d292d1d", "13.3.6@cfefead77553", "13.3.6@0a8d2b2dce53", "13.3.6@f0a641a12dc0", "13.3.6@e343b63eabcd"]
   surface: runtime
-  status: partial
+  status: verified
   summary: "Explicit X3DTextureCoordinateNode values use matching face-marked indices or fall back to coordIndex. Defaults map the longest local box axis to S and the next to scaled T, breaking ties in X, Y, Z order."
-  evidence: ["model:IndexedFaceSet.texcoord-node", "model:IndexedFaceSet.default-texcoord"]
-  remaining: "Validate explicit texture indices and counts across permitted texture coordinate node types."
+  evidence:
+    - "model:IndexedFaceSet.texcoord-node"
+    - "model:IndexedFaceSet.default-texcoord"
+    - "native:IndexedFaceSet validates parallel and implicit attribute indices"
+    - "native:texture extract: 3D texture coordinates, authored and default"
+    - "native:texture extract: tex coord gen"
 
 - id: geometry3d-prose-level-one
   source: 13.4/table-13.2/2
@@ -15322,9 +15335,12 @@
   source: 11.4.11/prose/1
   legacy: ["11.2.2.4@3336031d5650", "11.4.11@39e2cfc854e5"]
   surface: runtime
-  status: gap
-  summary: "Authored Normal values are unit vectors used in lighting. The browser derives geometric normals when applicable and not supplied."
-  remaining: "Validate non-unit authored normals without interfering with floating-point rounding."
+  status: verified
+  summary: "Authored Normal values require unit length, with the validator allowing decimal rounding. The geometry extractor computes unit normals when IndexedFaceSet has no authored Normal."
+  evidence:
+    - "native:validate checks authored Normal vectors have unit length"
+    - "model:IndexedFaceSet.flat-normal"
+    - "model:IndexedFaceSet.crease-normal"
 
 - id: rendering-prose-unlit-points-lines
   source: 11.2.2.5/prose/3
