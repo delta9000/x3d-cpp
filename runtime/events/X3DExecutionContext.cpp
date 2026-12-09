@@ -962,7 +962,7 @@ PickResult X3DExecutionContext::pickPointerLayer(const PointerState::LayerRay &b
 
 PickResult X3DExecutionContext::collide(const Ray &worldRay, float maxDist,
                                         std::vector<X3DNode *> *groups) const {
-  return pick_.castCollidable(worldRay, maxDist, groups);
+  return pick_.castCollidable(worldRay, maxDist, groups, kMaxGraphWalkVisits, activeLayer());
 }
 
 extract::CameraDesc X3DExecutionContext::cameraOf(const X3DNode *layer) const {

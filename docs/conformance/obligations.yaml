@@ -59,14 +59,18 @@
   surface: runtime
   status: verified
   summary: WALK stops the avatar before it enters a wall.
-  evidence: [model:WalkTerrain.wall]
+  evidence:
+    - model:WalkTerrain.wall
+    - "native:collision: WALK and FLY stop at geometry without a Collision node"
 
 - id: fly-avatar-collision
   source: 23.2.4@090cb1e62a2b
   surface: runtime
   status: verified
   summary: FLY stops the avatar before it enters geometry.
-  evidence: [model:CollisionEvents.blocked]
+  evidence:
+    - model:CollisionEvents.blocked
+    - "native:collision: WALK and FLY stop at geometry without a Collision node"
 
 - id: none-avatar-collision
   source: 23.2.4@090cb1e62a2b
@@ -76,6 +80,8 @@
   evidence:
     - "native:collision: NONE, ANY and EXAMINE detect contact during scene execution"
     - "native:navigation: NONE is inert"
+    - "native:collision: scene-driven viewpoints cannot enter bare geometry during ordinary execution"
+    - "native:collision: ancestor motion is clipped until its blocking geometry moves away"
 
 - id: any-examine-idle-avatar-collision
   source: 23.2.4@8cc3503c7e09
@@ -84,6 +90,7 @@
   summary: ANY and EXAMINE preserve collision detection during ordinary execution.
   evidence:
     - "native:collision: NONE, ANY and EXAMINE detect contact during scene execution"
+    - "native:collision: scene-driven viewpoints cannot enter bare geometry during ordinary execution"
 
 - id: walk-climbable-step
   source: 23.2.4@e46d0f986421
@@ -2434,9 +2441,10 @@
   source: 35.4.2/prose/2
   surface: runtime
   status: verified
-  summary: Navigation acts on the active layer's camera and leaves the other layer's camera in place.
+  summary: "Navigation moves the active layer's camera and considers its geometry for collision."
   evidence:
     - "native:HUD fixture: navigation moves the active layer's camera, not the HUD's"
+    - "native:collision: the avatar only collides with geometry in its navigation layer"
 
 - id: layering-children
   source: 35.4.1/prose/1
@@ -16037,9 +16045,16 @@
   legacy: ["23.4.2@92a67cf0c338", "23.4.2@2104b0b336a9"]
   surface: host
   status: partial
+  finding: NAV-AVATAR-EDGE-CLEARANCE
   summary: "Required navigation modes detect avatar collisions and prevent entry against scene geometry even without Collision nodes, subject to profile and geometry rules."
-  evidence: ["model:WalkTerrain.wall", "native:collision: FLY into a wall inside a Collision group"]
-  remaining: "Exercise non-penetration without authored Collision groups, including the supported EXAMINE and NONE cases."
+  evidence:
+    - "model:WalkTerrain.wall"
+    - "native:collision: WALK and FLY stop at geometry without a Collision node"
+    - "native:collision: scene-driven viewpoints cannot enter bare geometry during ordinary execution"
+    - "native:collision: ancestor motion is clipped until its blocking geometry moves away"
+  remaining: "Sweep the avatar collision radius against geometry that misses the centre ray, including off-axis box edges and oblique or rotated surfaces. Verify equivalent separation and contact events."
+  sdk:
+    disposition: sdk
 
 - id: navigation-prose-collision-enable
   source: 23.4.2/prose/4

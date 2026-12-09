@@ -836,8 +836,8 @@ public:
   PickResult pickPointerLayer(const PointerState::LayerRay &bearing) const;
 
   /// Avatar collision query (ISO 19775-1 §23.4.2): the closest collidable hit of
-  /// a world ray within maxDist; `groups` receives the enclosing enabled
-  /// Collision nodes. See PickSystem::castCollidable for the traversal rules.
+  /// a world ray within maxDist in the active navigation layer. `groups`
+  /// receives the enclosing enabled Collision nodes.
   PickResult collide(const Ray &worldRay, float maxDist,
                      std::vector<X3DNode *> *groups = nullptr) const;
 
