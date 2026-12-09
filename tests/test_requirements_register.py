@@ -58,10 +58,11 @@ def test_scene_citations_decode_yaml_and_only_use_spec_and_expectation_rationale
 
 
 def test_obligation_audit_validates_committed_records(capsys) -> None:
-    args = type("Args", (), {"unmapped": False, "spec": None})()
+    args = type("Args", (), {"unmapped": False, "spec": None, "complete": True})()
     assert reg.cmd_audit(args) == 0
     out = capsys.readouterr().out
-    assert "Obligation audit:" in out and "unmapped of 700" in out
+    assert "Obligation audit:" in out and "0 unmapped of 700" in out
+    assert "Official sources awaiting full review: 0" in out
 
 
 def test_obligation_audit_catches_invalid_source_and_evidence() -> None:

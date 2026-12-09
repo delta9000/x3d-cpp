@@ -274,10 +274,10 @@ description = "Write the conformance view (docs/conformance/model.json, the node
 run = "uv run python scripts/conformance_view.py generate"
 
 [tasks.conformance-gate]
-description = "Conformance gate: validate the findings.yaml schema and node references, and render every generated file in memory."
+description = "Validate the findings and generated references, and require a complete Part 1 prose audit."
 run = """
 uv run python scripts/conformance_view.py check
-uv run python scripts/requirements_register.py audit
+uv run python scripts/requirements_register.py audit --complete
 """
 
 [tasks.sai-services]

@@ -12694,6 +12694,7 @@
 
 - id: shader-prose-language-and-node-mapping
   source: 31.2.2.2/table-31.2/2
+  legacy: ["31.2.2.2@b63de8823cfa"]
   surface: host
   status: gap
   summary: "The binding annex depends on the chosen shader language. The rows for GLSL, HLSL and Cg use names different from the concrete node definitions."
@@ -14769,3 +14770,1401 @@
   status: gap
   summary: "The support table defines a fourth level despite the introductory count of three. It requires full Shaded fields and shadows, and at least Phong and Henyey-Greenstein."
   remaining: "Verify all level 4 rendering parameters in the claimed host."
+
+- id: rendering-prose-property-nodes
+  source: 11.2.2.1/prose/1
+  surface: runtime
+  status: partial
+  summary: "Geometric property nodes are shareable across geometry. RGB values lie in zero to one, alpha is optional by field and level, and positions are right-handed XYZ triplets. CoordinateDouble keeps double-precision positions."
+  evidence: ["native:mesh builder attributes: normals, colors and texcoords"]
+  remaining: "Verify shared property arrays and double-precision positions through each geometry family."
+
+- id: rendering-prose-unit-normals
+  source: 11.4.11/prose/1
+  legacy: ["11.2.2.4@3336031d5650", "11.4.11@39e2cfc854e5"]
+  surface: runtime
+  status: gap
+  summary: "Authored Normal values are unit vectors used in lighting. The browser derives geometric normals when applicable and not supplied."
+  remaining: "Validate non-unit authored normals without interfering with floating-point rounding."
+
+- id: rendering-prose-unlit-points-lines
+  source: 11.2.2.5/prose/3
+  legacy: ["11.2.2.5@410c9f4eb526", "11.2.2.5@b1ad46b67221", "11.2.2.5@3622839007d7", "11.4.10@33930ea8952b"]
+  surface: runtime
+  status: partial
+  summary: "Points and lines require authored normals for lighting. Without normals, they use unlit equations, with Material emissiveColor and the stated texture restrictions, UnlitMaterial styling, or the white default for other materials."
+  evidence: ["native:line_and_point_normals_enable_lighting", "model:PointSet.unlit"]
+  remaining: "Verify each appearance and texture case across PointSet, LineSet and IndexedLineSet."
+
+- id: rendering-prose-winding
+  source: 11.2.3/prose/2
+  legacy: ["11.2.3@c8070191b120", "11.2.3@2c066fae5902"]
+  surface: runtime
+  status: partial
+  summary: "ccw controls right-handed normal orientation for surface winding, and FALSE reverses the geometric side."
+  evidence: ["native:mesh builder normals triangulation: ccw reverses the generated normal", "native:mesh builder normals triangulation: an authored Normal node is never flipped by ccw=FALSE"]
+  remaining: "Compare supplied and generated normals with both winding values at the rendering boundary."
+
+- id: rendering-prose-solid
+  source: 11.2.3/prose/3
+  legacy: ["11.2.3@122e65030eac", "11.2.3@90397abee48f", "11.2.3@8e49366934e4", "11.2.3@452b7c774a15"]
+  surface: runtime
+  status: partial
+  summary: "Solid faces show only their front side as defined by the viewer and oriented polygon normal. Non-solid polygons display both sides with two-sided lighting."
+  evidence: ["model:LitFace.cull", "model:LitFace.two-sided"]
+  remaining: "Exercise exact edge-on behavior with both geometry types and perspective and orthographic views."
+
+- id: rendering-prose-convex
+  source: 11.2.3/prose/4
+  surface: runtime
+  status: partial
+  summary: "convex describes planar simple polygons with interior angles below 180 degrees. Non-convex faces may need triangulation, while ill-specified polygons have undefined results."
+  evidence: ["native:mesh builder normals triangulation: a concave polygon with convex=FALSE is ear-clipped"]
+  remaining: "Exercise concave faces on different plane orientations and validate authored convex restrictions."
+
+- id: rendering-prose-crease
+  source: 11.2.3/prose/5
+  legacy: ["11.2.3@f377cc059fe0", "11.2.3@985883d6a8b0"]
+  surface: runtime
+  status: partial
+  summary: "Nonnegative creaseAngle controls generated normals. Adjacent faces smooth only when their angle is below the threshold."
+  evidence: ["native:mesh builder crease normals: creaseAngle smooths shared corners"]
+  remaining: "Verify the exact equality boundary, angle units and numeric range for affected geometry nodes."
+
+- id: rendering-prose-clip-plane
+  source: 11.4.1/prose/1
+  surface: host
+  status: partial
+  summary: "ClipPlane defines a local plane equation using a unit normal and signed offset and removes the published clipped half space when enabled."
+  evidence: ["model:ClipPlanes.half-space", "model:ClipPlanes.clip-disabled"]
+  remaining: "Exercise plane normalization and the exact retained half space under the recorded convention."
+
+- id: rendering-prose-clip-hierarchy
+  source: 11.2.4.3/prose/1
+  surface: host
+  status: partial
+  summary: "Enabled clip planes accumulate as a half-space intersection along the rendered hierarchy. Each plane uses its own parent frame, and later child transforms do not modify the plane."
+  evidence: ["model:ClipPlanes.clip-intersection", "model:ClipPlanes.clip-parent", "model:ClipPlanes.clip-child"]
+  remaining: "Verify plane inheritance with shared subtrees, multiple planes and sibling placement."
+
+- id: rendering-prose-clip-background
+  source: 11.2.4.4/prose/2
+  legacy: ["11.2.4.4@872379eb98b4"]
+  surface: host
+  status: gap
+  summary: "Clip planes affect X3DBackgroundNode descendants."
+  remaining: "Verify transformed clipping for both Background and TextureBackground in a host."
+
+- id: rendering-prose-clip-limit
+  source: 11.2.4.5/prose/1
+  surface: host
+  status: gap
+  summary: "When a backend can accept only a fixed count of clip planes, the planes closest to the leaf are discarded first."
+  remaining: "Exercise overflow with distinct visible root and leaf planes."
+
+- id: rendering-prose-composed-color
+  source: 11.3.2/prose/3
+  legacy: ["11.3.2@80eed931d193", "11.3.2@92b2b6f2e70b"]
+  surface: runtime
+  status: partial
+  summary: "Composed geometry takes an X3DColorNode with colorPerVertex choosing vertices or faces. Null uses the shape material and textures."
+  evidence: ["native:mesh builder attributes: normals, colors and texcoords"]
+  remaining: "Verify all derived node exceptions and authored color types and capacity."
+
+- id: rendering-prose-composed-normal
+  source: 11.3.2/prose/7
+  legacy: ["11.3.2@a5dc68494fb5", "11.3.2@d60944c56895"]
+  surface: runtime
+  status: partial
+  summary: "Composed geometry applies authored Normal per face or vertex and otherwise generates normals as defined for the node, averaging all sharing faces by default. texCoord accepts X3DTextureCoordinateNode."
+  evidence: ["native:mesh builder normals triangulation: an authored Normal still wins for triangle sets (no averaging)"]
+  remaining: "Verify rules for each derived node and shorthand texture node variants."
+
+- id: rendering-prose-composed-extra
+  source: 11.3.2/prose/10
+  legacy: ["11.3.2@f18cb23e5fe1", "11.3.2@a60798b05b08"]
+  surface: runtime
+  status: partial
+  summary: "Composed geometry attrib carries shader per-vertex data and fogCoord carries per-vertex depth."
+  evidence: ["native:custom vertex attributes follow expanded coordinate vertices", "model:AuthoredFogDepth.fog-coordinate-weight"]
+  remaining: "Verify typed field validation and the source-coordinate mapping independently of triangle expansion."
+
+- id: rendering-prose-main-color
+  source: 11.4.2/prose/2
+  legacy: ["11.4.2@6adcdf96c1f9", "11.4.3@b9efae176854"]
+  surface: runtime
+  status: partial
+  summary: "Color replaces the main material RGB and ColorRGBA replaces both main color and opacity. The main channel is diffuse, base or emissive for Phong, physical or unlit respectively."
+  evidence: ["model:LitFace.vertex-colour"]
+  remaining: "Verify the resulting RGBA with textures and all three materials."
+
+- id: rendering-prose-indexedlines-topology
+  source: 11.4.6/prose/1
+  legacy: ["11.4.6@2e3a3079d338"]
+  surface: runtime
+  status: partial
+  summary: "IndexedLineSet builds polylines from coordinate indices separated by -1 with an optional final separator. Line widths and styles use non-null LineProperties or their defaults, and lines do not collide."
+  evidence: ["model:IndexedLineSet.segments"]
+  remaining: "Verify line intersection exclusion and profile default line styling alongside indexed topology."
+
+- id: rendering-prose-indexedlines-colors
+  source: 11.4.6/prose/4
+  legacy: ["11.4.6@d15ebef94424", "11.4.6@5a33b6e734cf", "11.4.6@b5ef60c45a51", "11.4.6@15485824a4cd", "11.4.6@93ead8c8fbde", "11.4.6@72f88b1c3522", "11.4.6@0bd1bbaf970a", "11.4.6@8ec88934e9ed"]
+  surface: runtime
+  status: partial
+  summary: "IndexedLineSet uses X3DColorNode. Per-polyline colors have nonnegative indices or consecutive values and must cover each polyline. Vertex colors use indices aligned to coordIndex including separators, or reuse coordIndex. Each referenced entry must exist."
+  evidence: ["model:IndexedLineSet.color-vertex", "model:IndexedLineSet.color-line"]
+  remaining: "Validate type, count, ranges and separator matches at the authored boundary."
+
+- id: rendering-prose-indexed-triangle-fans
+  source: 11.4.7/prose/1
+  legacy: ["11.4.7@2c18a2b12482", "11.4.7@b0a57064f8c4", "11.4.7@62556bbc8242"]
+  surface: runtime
+  status: partial
+  summary: "IndexedTriangleFanSet fans are anchored to their first index, end at -1 or end of list and need three non-coincident vertices. Authored attributes follow coordinate indexing and availability. Generated normals average shared triangles per vertex or use a face normal."
+  evidence: ["model:IndexedTriangleFanSet.triangles", "model:IndexedTriangleFanSet.smooth-normal", "model:IndexedTriangleFanSet.flat-normal"]
+  remaining: "Verify authored array counts and valid distinct vertices before tessellation."
+
+- id: rendering-prose-indexed-triangles
+  source: 11.4.8/prose/1
+  legacy: ["11.4.8@fa0bd3fe163c", "11.4.8@b0a57064f8c4", "11.4.8@f9d4183d6370"]
+  surface: runtime
+  status: partial
+  summary: "IndexedTriangleSet consumes complete index triples and ignores remaining indices. Attributes follow coordinate indexing with enough values for the coordinates. Generated normals are averaged per vertex or per face."
+  evidence: ["model:IndexedTriangleSet.triangles", "model:IndexedTriangleSet.smooth-normal", "model:IndexedTriangleSet.flat-normal"]
+  remaining: "Validate authored attribute arrays and index bounds."
+
+- id: rendering-prose-indexed-triangle-strips
+  source: 11.4.9/prose/1
+  legacy: ["11.4.9@043c9fd5e4b6", "11.4.9@b0a57064f8c4", "11.4.9@a5974399df38"]
+  surface: runtime
+  status: partial
+  summary: "IndexedTriangleStripSet alternates winding within a strip of at least three distinct vertices and allows the final -1 to be omitted. Attribute arrays cover and follow coordinate indices. Normal generation averages adjacent triangles or applies the face orientation."
+  evidence: ["model:IndexedTriangleStripSet.triangles", "model:IndexedTriangleStripSet.smooth-normal", "model:IndexedTriangleStripSet.flat-normal"]
+  remaining: "Verify authoring errors and counts for each attribute array and strip."
+
+- id: rendering-prose-lineset
+  source: 11.4.10/prose/5
+  legacy: ["11.4.10@4ab567bb69e8"]
+  surface: runtime
+  status: partial
+  summary: "LineSet consumes sequential coordinates by vertexCount, follows Appearance line properties or defaults, and does not collide."
+  evidence: ["model:LineSet.segments"]
+  remaining: "Exercise collision exclusion and styled, textured or lit lines with representative authored geometry."
+
+- id: rendering-prose-lineset-count
+  source: 11.4.10/prose/4
+  legacy: ["11.4.10@a15f51fffc44", "11.4.10@86ae0c23426a"]
+  surface: document
+  status: verified
+  summary: "Every authored LineSet vertexCount is at least two."
+  evidence: ["native:validate checks minimum line, fan and strip counts"]
+
+- id: rendering-prose-pointset
+  source: 11.4.12/prose/3
+  legacy: ["11.4.12@a11c8d81f07d", "11.4.12@468d06478f6f"]
+  surface: runtime
+  status: partial
+  summary: "PointSet uses coordinates and colors in order, with enough X3DColorNode entries for each point. Null coordinates yield no points. Point size is host-dependent and points do not collide."
+  evidence: ["model:PointSet.points", "model:PointSet.color-vertex"]
+  remaining: "Verify color undersizing, collision exclusion and the lighting and texture exception when normals are available."
+
+- id: rendering-prose-triangle-fan-count
+  source: 11.4.13/prose/2
+  legacy: ["11.4.13@fbef1e40ffcd", "11.4.13@13cb443a7933"]
+  surface: document
+  status: verified
+  summary: "Every authored TriangleFanSet fanCount is at least three."
+  evidence: ["native:validate checks minimum line, fan and strip counts"]
+
+- id: rendering-prose-triangle-fans
+  source: 11.4.13/prose/5
+  legacy: ["11.4.13@13db3ccefb37", "11.4.13@c8fb0985ddf1", "11.4.13@1e6d27e1ba2b", "11.4.13@ce057ced152a"]
+  surface: runtime
+  status: partial
+  summary: "TriangleFanSet consumes sequential coordinates. Supplied attributes cover the coordinates and generated normals average within each fan or follow face winding."
+  evidence: ["model:TriangleFanSet.triangles", "model:TriangleFanSet.smooth-normal"]
+  remaining: "Validate authored arrays and verify normals on the multi-triangle central fan vertex."
+
+- id: rendering-prose-triangle-set
+  source: 11.4.14/prose/2
+  legacy: ["11.4.14@a91c310e7f94", "11.4.14@13db3ccefb37", "11.4.14@bf26f2539d2d"]
+  surface: runtime
+  status: partial
+  summary: "TriangleSet takes complete consecutive triples and ignores leftovers. Attributes must cover the coordinates. Without an explicit Normal it uses face normals regardless of normalPerVertex."
+  evidence: ["model:TriangleSet.triangles", "model:TriangleSet.flat-normal"]
+  remaining: "Verify attributes shorter than the coordinate list in the validator."
+
+- id: rendering-prose-triangle-strip-count
+  source: 11.4.15/prose/3
+  legacy: ["11.4.15@1a8ed51f4c55", "11.4.15@836e87b2b5ce"]
+  surface: document
+  status: verified
+  summary: "Every authored TriangleStripSet stripCount is at least three."
+  evidence: ["native:validate checks minimum line, fan and strip counts"]
+
+- id: rendering-prose-triangle-strips
+  source: 11.4.15/prose/5
+  legacy: ["11.4.15@13db3ccefb37", "11.4.15@2605ddb152e2", "11.4.15@a1838ed41765"]
+  surface: runtime
+  status: partial
+  summary: "TriangleStripSet consumes sequential coordinates with alternating winding. Authored attributes cover the coordinates. Generated normals average within the strip or follow the face orientation."
+  evidence: ["model:TriangleStripSet.triangles", "model:TriangleStripSet.smooth-normal"]
+  remaining: "Verify authored attribute cardinality for every field and strip boundary."
+
+- id: rendering-prose-level-one
+  source: 11.5/table-11.2/8
+  surface: host
+  status: gap
+  summary: "Level 1 requires Core and Grouping 1, color and coordinate nodes and both lines and points, with optional RGBA alpha, IndexedLineSet index writes and normals for line or point primitives."
+  remaining: "Verify the level-specific behavior and every permitted omission."
+
+- id: rendering-prose-level-two
+  source: 11.5/table-11.2/18
+  surface: host
+  status: gap
+  summary: "Level 2 adds full Normal support and retains the level 1 allowances."
+  remaining: "Verify minimum field and rendering support for level 2."
+
+- id: rendering-prose-level-three
+  source: 11.5/table-11.2/21
+  surface: host
+  status: gap
+  summary: "Level 3 adds all six triangle forms with full fields and retains only the ColorRGBA qualification for previous levels."
+  remaining: "Verify count, winding and attributes under the configured level."
+
+- id: rendering-prose-level-four
+  source: 11.5/table-11.2/29
+  surface: host
+  status: gap
+  summary: "Level 4 makes ColorRGBA alpha support mandatory."
+  remaining: "Exercise actual RGBA compositing in a claimed level 4 host."
+
+- id: rendering-prose-level-five
+  source: 11.5/table-11.2/32
+  surface: host
+  status: gap
+  summary: "Level 5 adds full ClipPlane. Table 11.2 lists five levels despite the introductory count of three."
+  remaining: "Verify all clip plane behavior in the configured host, including background clipping."
+
+- id: shape-prose-placement
+  source: 12.2.1/prose/1
+  legacy: ["12.2.1@567a9d73374f"]
+  surface: host
+  status: gap
+  summary: "Shape joins one geometry with an Appearance and renders when placed in the transform hierarchy. Null geometry produces no image."
+  remaining: "Verify stray geometry, shared instances and nonvisual placements."
+
+- id: shape-prose-visibility-bounds
+  source: 12.4.8/prose/4
+  surface: host
+  status: partial
+  summary: "Shape bounding hints enclose the geometry, and geometry outside the hint has undefined results. visible controls rendering, and an invisible shape cannot cast shadows even if castShadow is TRUE."
+  evidence: ["native:castshadow extract: authored castShadow FALSE is carried"]
+  remaining: "Verify actual shadow behavior and the explicit bounds optimization."
+
+- id: shape-prose-back-material-pair
+  source: 12.2.3/prose/10
+  legacy: ["12.2.3@f41dc3375b3d", "12.4.2@3a760e850430", "12.4.2@98aeb975d9bc"]
+  surface: host
+  status: partial
+  summary: "backMaterial requires front material of the same one-sided class. Both share all mappings and texture fields. TwoSidedMaterial cannot have a separate backMaterial."
+  evidence: ["native:material system: backMaterialConstraintMet also compares the texture set"]
+  remaining: "Issue document diagnostics for invalid pairs and verify runtime fallback. The extraction descriptor checks matching model and textures."
+
+- id: shape-prose-back-face-output
+  source: 12.2.3/prose/4
+  surface: host
+  status: partial
+  summary: "Non-solid geometry lights the back using the inverted normal and can use different numeric material properties. Missing backMaterial reuses the front material and two absent materials give unlit white."
+  evidence: ["native:material system: Appearance.backMaterial", "model:LitFace.two-sided"]
+  remaining: "Verify each material model from both sides, including both missing and culling cases."
+
+- id: shape-prose-texture-coordinate-selection
+  source: 12.2.4.1/prose/9
+  legacy: ["12.2.4.1@d292fcd0e8b8", "12.2.4.1@928cdfff030f", "12.2.4.1@847beba4aaa2"]
+  surface: host
+  status: partial
+  summary: "The UV list comes from an individual node or MultiTextureCoordinate. A nonempty material mapping selects the matching unique name. Duplicate empty names are allowed. Empty mappings use the first available coordinates; absent coordinates use geometry defaults."
+  evidence: ["native:texture mapping: PhysicalMaterial baseTextureMapping selects a named UV set", "native:texture mapping: empty texCoordMapping uses UV set 0"]
+  remaining: "Verify duplicate names, invalid references and all supported UV dimensions."
+
+- id: shape-prose-texture-transform-selection
+  source: 12.2.4.2/prose/6
+  legacy: ["12.2.4.2@2ca1a03e681a", "12.2.4.2@e020309eca61"]
+  surface: host
+  status: gap
+  summary: "A material mapping uses the matching single transform or a named child of MultiTextureTransform. A sole child is equivalent to its standalone form. An empty mapping uses the first transform when present."
+  remaining: "Exercise first, named, absent and single-child choices for each transform type."
+
+- id: shape-prose-appearance-texture
+  source: 12.2.5/prose/3
+  surface: host
+  status: partial
+  summary: "Appearance.texture replaces a missing main texture for Material, PhysicalMaterial or UnlitMaterial. The absent slot\u2019s mapping is ignored. Null material acts as default unlit and MultiTexture can provide the fallback."
+  evidence: ["model:PhysicallyLitFace.base-fallback", "model:MultiTextureStages.stage-order"]
+  remaining: "Verify mapped UV and transform precedence in all models across the renderers."
+
+- id: shape-prose-one-sided-classes
+  source: 12.3.3/prose/4
+  legacy: ["12.3.3@645c783c65a4"]
+  surface: host
+  status: gap
+  summary: "Material, PhysicalMaterial and UnlitMaterial are concrete one-sided models inheriting their common fields. TwoSidedMaterial is the deprecated direct material alternative."
+  remaining: "Verify generation and accepted type relationships on both Appearance sides."
+
+- id: shape-prose-normal-map
+  source: 12.3.4/prose/6
+  legacy: ["12.3.4@ac71a9cf220f"]
+  surface: host
+  status: partial
+  summary: "Normal maps decode texture RGB into signed tangent components, scale X and Y by normalScale, and normalize. The tangent frame follows texture UV with +Z outward. Alpha is outside the defined normal calculation."
+  evidence: ["model:PhysicallyLitFace.normal", "model:PhysicallyLitFace.normal-scale", "model:PhysicallyLitFace.normal-alpha"]
+  remaining: "Verify tangent orientation for transformed and mirrored texture coordinates and all material uses."
+
+- id: shape-prose-emissive-map
+  source: 12.3.4/prose/14
+  surface: host
+  status: partial
+  summary: "Emissive RGB multiplies the emissive texture. Emissive texture alpha only supplies opacity for UnlitMaterial. Material and PhysicalMaterial instead use their own main texture alpha."
+  evidence: ["model:PhysicallyLitFace.emissive", "model:PhysicallyLitFace.emissive-alpha"]
+  remaining: "Cross-check this branch on all three material classes and on unlit lines and points."
+
+- id: shape-prose-appearance-types
+  source: 12.4.2/prose/1
+  legacy: ["12.4.2@0f11e0af295d", "12.4.2@ee95262dfbd4", "12.4.2@fc9f8f6a177b", "12.4.2@dab3681ac9e1", "12.4.2@b0b51ed14d8b", "12.4.2@8e371f7386b9", "12.4.2@518311a4202f", "12.4.2@c297da4ec0df"]
+  surface: host
+  status: partial
+  summary: "Non-null Appearance fields use the respective property or material node types. Texture and texture transform fields follow their applicable abstract classes and the mapping rules."
+  evidence: ["native:FillProperties descriptor defaults, authored fields, and copies"]
+  remaining: "Verify invalid type handling, allowed texture transform descendants and absence of optional properties."
+
+- id: shape-prose-appearance-shaders
+  source: 12.4.2/prose/14
+  legacy: ["12.4.2@5b0b838743c6"]
+  surface: host
+  status: partial
+  summary: "The shader list contains shader nodes in preference order. A supported selected shader replaces the usual rendering functions."
+  evidence: ["native:Selection takes the first supported, valid shader in order"]
+  remaining: "Validate invalid list children and verify fallback on no supported candidate."
+
+- id: shape-prose-alpha-mode
+  source: 12.4.2/prose/4
+  surface: host
+  status: partial
+  summary: "AUTO permits the host to infer alpha treatment. OPAQUE ignores final alpha, MASK discards below alphaCutoff and makes survivors opaque, and BLEND combines visible colors in proportion to alpha."
+  evidence: ["model:LayeredTransparency.opaque-alpha", "model:LayeredTransparency.mask-equality", "model:LayeredTransparency.mask-opaque", "model:LayeredTransparency.blend-alpha"]
+  remaining: "Verify AUTO cases, blended intersection ordering and all material variants across supported hosts."
+
+- id: shape-prose-acoustics
+  source: 12.4.1/prose/1
+  surface: host
+  status: partial
+  summary: "AcousticProperties supplies enabled, absorption, diffuse and specular reflectance and refraction for the geometry, with optional author description display."
+  evidence: ["native:AcousticProperties reach the render material and follow field edits"]
+  remaining: "Verify the actual sound propagation for each coefficient and enabled state."
+
+- id: shape-prose-fill-and-hatch-gating
+  source: 12.4.3/prose/1
+  legacy: ["12.4.3@b729a20a0e0a", "12.4.3@418a48012dcc"]
+  surface: host
+  status: partial
+  summary: "Filled and hatched independently enable base fill and overlay hatch marks, with hatching applied after filling."
+  evidence: ["native:FillProperties field edits and replacement update render material"]
+  remaining: "Render each state combination with transparent and opaque fill."
+
+- id: shape-prose-hatch-patterns
+  source: 12.4.3/table-12.2/1
+  legacy: ["12.4.3@467794ac0d0c", "12.4.3@26218e07be91"]
+  surface: host
+  status: gap
+  summary: "Hatch patterns 1 through 6 are mandatory, covering parallel horizontal, vertical and both slopes, and two crosshatches. The other listed patterns are optional; unsupported requests select horizontal hatch 1."
+  remaining: "Exercise pixels for all six patterns and request each unsupported style."
+
+- id: shape-prose-line-state
+  source: 12.4.4/prose/1
+  legacy: ["12.4.4@49fb123d9a6b", "12.4.4@2b23219b0f73"]
+  surface: host
+  status: gap
+  summary: "LineProperties uses linetype and width scale only when applied. Otherwise it displays a solid nominal-width line."
+  remaining: "Verify applied TRUE and FALSE under each style and at viewport boundaries."
+
+- id: shape-prose-line-patterns
+  source: 12.4.4/table-12.3/1
+  legacy: ["12.4.4@3801fcdceeca", "12.4.4@224235f056e7"]
+  surface: host
+  status: gap
+  summary: "Line types 1 through 5 are mandatory. Unsupported values fall back to solid type 1. Optional arrow shapes follow the stated head construction, and the table names additional patterns including user dashes."
+  remaining: "Exercise required patterns, fallback, and any claimed optional types."
+
+- id: shape-prose-line-width
+  source: 12.4.4/prose/5
+  legacy: ["12.4.4@82ff830e2e04"]
+  surface: host
+  status: gap
+  summary: "Line width scales nominal width and maps the result to the nearest available width."
+  remaining: "Verify rounding and limits at supported widths."
+
+- id: shape-prose-phong-material
+  source: 12.4.5/prose/8
+  legacy: ["12.4.5@21b3a790a30a"]
+  surface: host
+  status: partial
+  summary: "Material defines zero-to-one inputs for Phong. Ambient uses ambient intensity and diffuse color and multiplies the ambient texture. Diffuse, emissive and specular use RGB modulation, shininess uses alpha, and opacity is one minus transparency times main texture alpha."
+  evidence: ["model:LitFace.ambient", "model:LayeredTransparency.material-opacity", "model:LayeredTransparency.texture-alpha"]
+  remaining: "Verify unused channels, texture absence and authored numeric bounds independently."
+
+- id: shape-prose-physical-material
+  source: 12.4.6/prose/4
+  surface: host
+  status: partial
+  summary: "PhysicalMaterial modulates base RGB, takes opacity from base texture alpha and transparency, and uses blue for metallic, green for roughness and red for occlusion. Emission adds separately and the BRDF converts metallic-roughness inputs to diffuse, reflectance and roughness terms."
+  evidence: ["model:PhysicallyLitFace.brdf", "model:PhysicallyLitFace.metallic-blue", "model:PhysicallyLitFace.roughness-green", "model:PhysicallyLitFace.occlusion-red"]
+  remaining: "Verify effective fields and coordinate mappings for all supported textures and renderer configurations."
+
+- id: shape-prose-point-size
+  source: 12.4.7/prose/4
+  surface: host
+  status: gap
+  summary: "Point size scales nominal size with inverse distance attenuation and clamps to the configured range."
+  remaining: "Verify the equation across distance, size and boundary configurations."
+
+- id: shape-prose-point-size-limits
+  source: 12.4.7/prose/6
+  legacy: ["12.4.7@4472c73ce5c9"]
+  surface: document
+  status: verified
+  summary: "PointProperties minimum size cannot exceed its maximum size."
+  evidence: ["native:validate rejects reversed PointProperties size limits"]
+
+- id: shape-prose-point-sprites
+  source: 12.4.7/prose/7
+  legacy: ["12.4.7@abdef767bf8c"]
+  surface: host
+  status: gap
+  summary: "PointProperties and an Appearance texture make PointSet points use textured point sprites."
+  remaining: "Render multiple textured points while varying sizes, alpha and attenuation."
+
+- id: shape-prose-deprecated-two-sided
+  source: 12.4.9/prose/2
+  legacy: ["12.4.9@86dc754535a6", "12.4.9@bcf5cff741dc"]
+  surface: host
+  status: gap
+  summary: "TwoSidedMaterial uses Phong. separateBackColor selects separate back fields; otherwise the front values also shade the back."
+  remaining: "Verify all front and back fields and both separateBackColor states."
+
+- id: shape-prose-unlit-material
+  source: 12.4.10/prose/2
+  surface: host
+  status: partial
+  summary: "UnlitMaterial starts with its emissive color and opacity. Color replaces RGB and ColorRGBA replaces RGB and opacity. Emissive or fallback appearance texture modulates both, and lighting and normals are unnecessary."
+  evidence: ["model:LitFace.unlit", "model:LitFace.vertex-colour"]
+  remaining: "Verify all vertex color and texture branches and the default white result."
+
+- id: shape-prose-level-one
+  source: 12.5/table-12.4/8
+  surface: host
+  status: gap
+  summary: "Level 1 covers Shape and UnlitMaterial fully, and requires Material diffuseTexture with optional advanced fields. It has the stated Appearance field allowances."
+  remaining: "Verify each required diffuse and unlit path and the optional Appearance output behavior."
+
+- id: shape-prose-level-two
+  source: 12.5/table-12.4/15
+  surface: host
+  status: gap
+  summary: "Level 2 adds full Material, LineProperties and PhysicalMaterial with the same optional Appearance fields. The table references Lighting 4."
+  remaining: "Verify support and reconcile the 4.0 Lighting level reference against Clause 17."
+
+- id: shape-prose-level-three
+  source: 12.5/table-12.4/20
+  surface: host
+  status: gap
+  summary: "Level 3 adds full FillProperties and PointProperties, retains optional backMaterial and optionally supports deprecated TwoSidedMaterial."
+  remaining: "Verify all field and appearance combinations at the claimed level."
+
+- id: shape-prose-level-four
+  source: 12.5/table-12.4/25
+  surface: host
+  status: gap
+  summary: "Table 12.4 lists a fourth support level, adding AcousticProperties and full prior-level nodes, despite the introductory count of three."
+  remaining: "Verify live acoustic behavior and the inherited field set in a configured host."
+
+- id: texturing-prose-channel-layout
+  source: 18.2.1/prose/2
+  surface: host
+  status: partial
+  summary: "Two-dimensional texture data uses one or two intensity channels (with optional opacity), or three or four RGB channels (with optional opacity)."
+  evidence: ["model:TexturedFace.image-intensity", "model:TexturedFace.opaque-without-alpha"]
+  remaining: "Exercise file and in-scene sources with each channel layout under the same sampler."
+
+- id: texturing-prose-png-formats
+  source: 18.2.2/prose/1
+  legacy: ["18.2.2@0ad118d15cd5", "18.2.2@7f86e8961120"]
+  surface: host
+  status: partial
+  summary: "PNG grayscale and RGB distinguish opacity from explicit alpha or simple transparency. Indexed-color applies the equivalent channel layout based on whether all palette colors are gray and whether a transparency chunk exists."
+  evidence: ["native:glb: readImage embeds PNG and JPEG files and falls back to the url"]
+  remaining: "Build palette and transparency fixtures and verify decoded colors and opacity from each required PNG layout."
+
+- id: texturing-prose-jpeg-formats
+  source: 18.2.2/prose/11
+  legacy: ["18.2.2@d0bce7044d16"]
+  surface: host
+  status: partial
+  summary: "JPEG grayscale is intensity and YCbCr is RGB. Other JPEG formats may be treated as RGB."
+  evidence: ["native:glb: readImage embeds PNG and JPEG files and falls back to the url"]
+  remaining: "Verify decoded grayscale and YCbCr pixels rather than only GLB embedding."
+
+- id: texturing-prose-mpeg-format
+  source: 18.2.2/prose/15
+  legacy: ["18.2.2@2583f0e21957"]
+  surface: host
+  status: gap
+  summary: "Movie texture MPEG data is full RGB."
+  remaining: "Verify channel outputs using an asymmetric MPEG color chart through the movie decoder."
+
+- id: texturing-prose-other-file-formats
+  source: 18.2.2/prose/16
+  legacy: ["18.2.2@19e1925c53cc", "18.2.2@a7f7ed27e232"]
+  surface: host
+  status: gap
+  summary: "When supported, GIF, JPEG 2000, GeoTIFF, NITF and BIIF use the applicable PNG channel semantics."
+  remaining: "Verify any claimed optional decoder against grayscale, RGB, palettes and alpha."
+
+- id: texturing-prose-coordinate-wrap
+  source: 18.2.3/prose/3
+  surface: host
+  status: partial
+  summary: "S grows left to right at the bottom and T grows bottom to top at the left. repeatS and repeatT choose fractional repeating or edge clamping independently. Coordinate edits or geometry edits recompute the corresponding texture placement."
+  evidence: ["model:TexturedFace.image-rows", "model:TexturedFace.repeat", "model:TexturedFace.clamp"]
+  remaining: "Verify route-driven position updates and both axes at the seam."
+
+- id: texturing-prose-sampler-override
+  source: 18.2.3/prose/4
+  legacy: ["18.2.3@3aee65766250"]
+  surface: host
+  status: partial
+  summary: "TextureProperties boundary modes override repeatS and repeatT on the texture."
+  evidence: ["model:TexturedFace.properties-override"]
+  remaining: "Verify all relevant texture kinds and both axes through the configured host."
+
+- id: texturing-prose-shader-textures
+  source: 18.2.5/prose/1
+  legacy: ["18.2.5@9ccbf449a326", "18.2.5@22b000f16cc9"]
+  surface: host
+  status: partial
+  summary: "An authored shader can use textures as shader inputs or outputs. Automatic texture mapping is disabled under the authored shader."
+  evidence: ["native:x3d_poc_author_shader_gl"]
+  remaining: "Verify the suppression of automatic mapping and a supported shader texture output."
+
+- id: texturing-prose-image-texture
+  source: 18.4.1/prose/2
+  legacy: ["18.4.1@ef31f8a57912"]
+  surface: host
+  status: partial
+  summary: "ImageTexture loads a source from a URL list. Empty URL disables the texture and JPEG and PNG are mandatory formats."
+  evidence: ["native:glb: readImage embeds PNG and JPEG files and falls back to the url"]
+  remaining: "Verify each decoder and alternative URLs through runtime sampling, including empty initial and updated lists."
+
+- id: texturing-prose-movie-formats
+  source: 18.4.2/prose/2
+  legacy: ["18.4.2@9690e47e6788"]
+  surface: host
+  status: partial
+  summary: "MovieTexture reads MPEG-1 Systems or Video and can serve an Appearance as a texture or a Sound node as an audio source."
+  evidence: ["native:pl_mpeg decodes a movie MP2 track to mono PCM"]
+  remaining: "Verify both mandatory streams through a configured playback host."
+
+- id: texturing-prose-movie-pitch
+  source: 18.4.2/prose/6
+  legacy: ["18.4.2@067de9ed30e1", "18.4.2@b568b94c5397"]
+  surface: host
+  status: partial
+  summary: "Movie audio pitch is positive and adjusts speed and frequency together. A multiplier of two is twice as fast and an octave higher. Active nodes ignore pitch writes."
+  evidence: ["native:MovieTexture gain scales and pitch speeds up its sound track"]
+  remaining: "Run sampled audio and active write cases through the MovieTexture path."
+
+- id: texturing-prose-movie-duration
+  source: 18.4.2/prose/7
+  legacy: ["18.4.2@939056c8178d"]
+  surface: host
+  status: partial
+  summary: "Duration reports normal playback duration when loaded, added or changed by a source change. Unknown duration is -1 and pitch or speed alone does not change the reported duration."
+  evidence: ["native:consumer reported MovieTexture duration drives lifecycle"]
+  remaining: "Observe duration_changed at load and insertion and exclude changes on pitch and speed writes."
+
+- id: texturing-prose-movie-speed
+  source: 18.4.2/prose/8
+  legacy: ["18.4.2@dfc8241338f5", "18.4.2@7af42cccd4c0"]
+  surface: host
+  status: partial
+  summary: "Playback speed determines local movie time and cycle length. Zero shows frame zero, negative starts at the last frame and reverses, and an inactive movie retains its final displayed frame. Active speed writes are ignored."
+  evidence: ["native:MovieTexture ignores speed changes while active", "native:media time: MovieTexture pass length is duration over speed"]
+  remaining: "Observe frame selection for zero, positive and negative speeds and for inactive transitions."
+
+- id: texturing-prose-multitexture-stages
+  source: 18.4.3/prose/6
+  surface: host
+  status: partial
+  summary: "Texture list order defines the stages. Nested MultiTexture is excluded, absent modes default to MODULATE, and the factor has authored color and alpha."
+  evidence: ["model:MultiTextureStages.stage-order"]
+  remaining: "Verify nested list diagnostics and mode fallback across primary material models."
+
+- id: texturing-prose-multitexture-arithmetic
+  source: 18.4.3/table-18.3/2
+  surface: host
+  status: partial
+  summary: "The stage modes include multiply and brightening, replace, add and biased add, subtract, smooth add, color and alpha mixed operations, disable, select arguments and signed DOTPRODUCT3."
+  evidence: ["model:MultiTextureStages.stage-order"]
+  remaining: "Verify each RGB and alpha term, signed range, clamping and argument selection."
+
+- id: texturing-prose-multitexture-alpha-blends
+  source: 18.4.3/table-18.3/11
+  surface: host
+  status: partial
+  summary: "The four alpha-blend modes interpolate the arguments using diffuse, texture, factor or previous-stage alpha."
+  evidence: ["model:MultiTextureStages.stage-order"]
+  remaining: "Verify each source with independently different alpha inputs in both renderers."
+
+- id: texturing-prose-multitexture-source-function
+  source: 18.4.3/table-18.4/2
+  surface: host
+  status: partial
+  summary: "The source selects previous stage, diffuse, specular or factor. Functions select no change, complement or alpha replication."
+  evidence: ["model:MultiTextureStages.stage-order"]
+  remaining: "Verify all source and function combinations, including order with alpha blends and default entries."
+
+- id: texturing-prose-multicoordinates
+  source: 18.4.4/prose/2
+  legacy: ["18.4.4@4e3ef035ba85", "18.4.4@2d90534ce4c7"]
+  surface: host
+  status: partial
+  summary: "MultiTextureCoordinate sets appear in texture stage order in Appearance and by mapping name in materials. One child equals standalone and a short list repeats the final coordinate set."
+  evidence: ["native:texture mapping: PhysicalMaterial baseTextureMapping selects a named UV set"]
+  remaining: "Verify each fallback and the complete list of permitted single coordinate children."
+
+- id: texturing-prose-multitransforms
+  source: 18.4.5/prose/2
+  legacy: ["18.4.5@81f7d3b9c675", "18.4.5@1441c8d58f64", "18.4.5@0f01abb4728b", "18.4.5@3a71986fac07"]
+  surface: host
+  status: partial
+  summary: "MultiTextureTransform stage order is positional for Appearance and named for material slots. Each child is a single transform or NULL. A sole child equals standalone and a missing stage transform is identity."
+  evidence: ["model:MultiTextureStages.stage-order"]
+  remaining: "Verify a sole child and short or sparse lists, including nontrivial transform in the final specified slot."
+
+- id: texturing-prose-pixel-image
+  source: 18.4.6/prose/1
+  surface: host
+  status: partial
+  summary: "PixelTexture supplies explicit in-scene SFImage texels and maps them with the node wrapping settings."
+  evidence: ["model:TexturedFace.image-bytes", "model:TexturedFace.image-rows"]
+  remaining: "Verify update events retain image component order and sampler settings."
+
+- id: texturing-prose-explicit-uv
+  source: 18.4.7/prose/1
+  surface: host
+  status: partial
+  summary: "TextureCoordinate supplies ordered two-dimensional mapping positions for vertex geometry."
+  evidence: ["model:TexturedFace.texcoord", "model:TexturedFace.texcoord-index"]
+  remaining: "Verify index, point and event behavior across the concrete geometry families."
+
+- id: texturing-prose-generator-basic
+  source: 18.4.8/table-18.6/2
+  surface: host
+  status: partial
+  summary: "Generator modes map camera or local normals, positions and reflection vectors according to their named frame. SPHERE maps normal XY to zero through one."
+  evidence: ["native:x3d_poc_texgen_local_gl"]
+  remaining: "Verify every listed coordinate frame with a moving viewpoint and transformed shape."
+
+- id: texturing-prose-generator-noise-refraction
+  source: 18.4.8/table-18.6/9
+  surface: host
+  status: partial
+  summary: "NOISE and NOISE-EYE use Perlin noise with supplied scale and translation. SPHERE-REFLECT and its local variant support refraction index and, for local mode, an authored eye position."
+  evidence: ["native:x3d_poc_texgen_local_gl"]
+  remaining: "Verify exact parameter formats and dynamic camera and local-eye updates."
+
+- id: texturing-prose-boundary-modes
+  source: 18.4.9/table-18.7/2
+  legacy: ["18.4.9@b67c9dc2eca9"]
+  surface: host
+  status: partial
+  summary: "Sampler boundaries distinguish clamp, edge clamp, border clamp, mirrored repeat and repeat. R boundary only applies to 3D textures."
+  evidence: ["model:TexturedFace.mirror", "model:TexturedFace.clamp-edge", "model:TexturedFace.clamp-border"]
+  remaining: "Exercise 2D R independence and each clamp and border boundary."
+
+- id: texturing-prose-magnification
+  source: 18.4.9/table-18.8/2
+  surface: host
+  status: partial
+  summary: "Magnification supports weighted average or nearest sampling, plus default, fastest, and nicest host choices."
+  evidence: ["model:TexturedFace.nearest", "model:TexturedFace.average-bilinear", "model:TexturedFace.filter-regime"]
+  remaining: "Verify implementation-selected choices and the filter transition region."
+
+- id: texturing-prose-minification
+  source: 18.4.9/table-18.9/3
+  legacy: ["18.4.9@b602df95d91a", "18.4.9@dc0c668f6d88", "18.4.9@f3b0ef0654ae"]
+  surface: host
+  status: partial
+  summary: "Minification includes nearest or weighted texels and nearest or blended mipmaps. Mipmap modes fall back to corresponding non-mipmapped filtering without mip data. FASTEST and NICEST use mipmaps if available."
+  evidence: ["model:TexturedFace.filter-regime"]
+  remaining: "Verify each filter and fallback with images whose levels have distinct colors."
+
+- id: texturing-prose-texture-memory
+  source: 18.4.9/prose/11
+  surface: host
+  status: gap
+  summary: "Texture priority clamps to zero through one, compression uses the default, fastest, nicest and low through high choices, and anisotropy and mip generation follow their configured fields. Border color and width are deprecated."
+  remaining: "Verify host behavior for memory pressure, compression choices and anisotropy."
+
+- id: texturing-prose-uv-transform
+  source: 18.4.10/prose/6
+  legacy: ["18.4.10@f2dd2a10147f"]
+  surface: host
+  status: partial
+  summary: "TextureTransform applies nonuniform scales of any finite sign then rotation about center and UV translation. Visual motion appears inverse to coordinate motion."
+  evidence: ["model:TexturedFace.transform-all", "model:TexturedFace.transform-order", "model:TexturedFace.transform-sense"]
+  remaining: "Verify zero and negative scales and custom angle units through the authoring and rendering paths."
+
+- id: texturing-prose-level-one
+  source: 18.5/table-18.11/10
+  surface: host
+  status: gap
+  summary: "Level 1 requires ImageTexture, PixelTexture, TextureCoordinate and TextureTransform with full fields."
+  remaining: "Verify required formats and fields in the configured profile."
+
+- id: texturing-prose-level-two
+  source: 18.5/table-18.11/16
+  surface: host
+  status: gap
+  summary: "Level 2 adds coordinate and transform lists, generator modes and TextureProperties with full fields."
+  remaining: "Verify all generator and sampler modes at the claimed level."
+
+- id: texturing-prose-level-three
+  source: 18.5/table-18.11/22
+  surface: host
+  status: gap
+  summary: "Level 3 adds full MultiTexture."
+  remaining: "Verify full stage support in the configured host."
+
+- id: texturing-prose-level-four
+  source: 18.5/table-18.11/25
+  surface: host
+  status: gap
+  summary: "Table 18.11 adds MovieTexture as level 4 despite the introductory count of three."
+  remaining: "Verify mandatory MPEG presentation and all MovieTexture lifecycle fields."
+
+- id: navigation-prose-viewer-relative
+  source: 23.3.1/prose/2
+  legacy: ["23.3.1@08051bf940db"]
+  surface: host
+  status: partial
+  summary: "Navigation changes a viewer offset, preserving authored viewpoint position and orientation. It remains relative to the active viewpoint and its ancestors even when they animate."
+  evidence: ["native:viewpoint offset: navigation preserves authored"]
+  remaining: "Verify user input during animated viewpoints and ancestor motion across the supported modes."
+
+- id: navigation-prose-navigation-up-down
+  source: 23.3.1/prose/8
+  legacy: ["23.3.1@619b7180256a", "23.3.1@314d3fe64676", "23.4.4@c875b6f1e3e2"]
+  surface: host
+  status: partial
+  summary: "Up and down use positive and negative Y in the bound viewpoint coordinate frame. Terrain down follows the accumulated ancestor transforms without the viewpoint orientation."
+  evidence: ["model:WalkTerrain.step", "native:collision: WALK gravity, terrain following and step height"]
+  remaining: "Exercise rotating and nonuniformly scaled ancestors with terrain following."
+
+- id: navigation-prose-stack
+  source: 23.3.1/prose/10
+  surface: host
+  status: partial
+  summary: "Initial selection binds the first or URL-named viewpoint. TRUE pushes or replaces the top, FALSE removes, and deletion acts as unbind. Top replacements publish old and new isBound at the same timestamp."
+  evidence: ["native:Interactive: Viewpoint bind stack, orientation and bind outputs", "native:viewpoint bind: delete detach"]
+  remaining: "Verify all stack transitions across Inline and prototype contexts, including deletions in a cascade."
+
+- id: navigation-prose-jump-events
+  source: 23.3.1/prose/9
+  legacy: ["23.3.1@e268c11e821b", "23.3.1@84539521cd21"]
+  surface: host
+  status: partial
+  summary: "A discontinuous jump skips collision and sends proximity exit and enter at the bind timestamp for the old and new volumes. jump FALSE preserves the viewer pose."
+  evidence: ["model:ViewpointTransition.jump-enter", "model:ViewpointTransition.no-jump"]
+  remaining: "Exercise simultaneous routes, multiple sensors and deletion while a jump is pending."
+
+- id: navigation-prose-offset-storage
+  source: 23.3.1/prose/12
+  legacy: ["23.3.1@9bbea4f89207"]
+  surface: host
+  status: partial
+  summary: "The outgoing viewpoint stores its relative viewer transform regardless of jump. Pop can restore the stored offset, while retainUserOffsets controls reuse on selection."
+  evidence: ["native:viewpoint bind: pop restores stored offset", "native:viewpoint bind: retain user offsets"]
+  remaining: "Verify push and pop with every retention and jump combination, including the contradictory retention wording."
+
+- id: navigation-prose-viewpoint-url
+  source: 23.3.1/prose/31
+  legacy: ["23.3.1@0fe610907626", "23.4.4@baab42ade934"]
+  surface: host
+  status: partial
+  summary: "A URL fragment selects the named viewpoint on load, with first viewpoint fallback for a missing name. Local Anchor or loadURL binding treats jump as TRUE. Restrictions on navigation modes suppress intervening collision and other events during such jumps."
+  evidence: ["native:Interactive: Anchor binds in-scene viewpoints and hands other urls to the host"]
+  remaining: "Exercise a missing fragment, delayed external view and event suppression throughout the transition."
+
+- id: navigation-prose-viewpoint-list
+  source: 23.2.5/prose/2
+  surface: host
+  status: partial
+  summary: "The optional list follows extended scene graph order even for delayed Inline and prototype placements. Selection unbinds the current viewpoint and honors retained user offsets."
+  evidence: ["native:camera feed: viewpoints() lists every viewpoint of the layer with its pose"]
+  remaining: "Verify the user-facing list across asynchronous nested scenes and retention settings."
+
+- id: navigation-prose-rotation-center
+  source: 23.3.1/prose/30
+  legacy: ["23.3.1@f421630f54b5"]
+  surface: host
+  status: partial
+  summary: "centerOfRotation is expressed in the viewpoint local frame and controls supported orbit behavior, subject to the stated EXAMINE and LOOKAT allowances."
+  evidence: ["native:navigation: EXAMINE drag orbits about centerOfRotation"]
+  remaining: "Verify reorientation, unsupported-mode behavior and point-of-rotation interaction."
+
+- id: navigation-prose-perspective-fov
+  source: 23.3.1/prose/26
+  legacy: ["23.3.1@3c20bfeee3bc", "23.3.1@387b316fe2e1", "23.3.1@0957a6cd0f80", "23.4.6@3c20bfeee3bc", "23.4.6@0957a6cd0f80"]
+  surface: host
+  status: partial
+  summary: "Perspective fieldOfView is greater than zero and below pi, on the smaller display dimension under normal aspect constraints. The ratio of half-angle tangents matches the aspect ratio and the larger angle cannot exceed pi."
+  evidence: ["model:LitFace.projection"]
+  remaining: "Verify exact invalid bounds and extreme rectangular aspects."
+
+- id: navigation-prose-clip-distances
+  source: 23.3.1/prose/35
+  legacy: ["23.3.1@105022e68110", "23.3.1@7854bf8880fb"]
+  surface: host
+  status: partial
+  summary: "Positive authored near and far distances override NavigationInfo equivalents. The effective near distance precedes the far distance."
+  evidence: ["native:camera feed: clip planes from the Viewpoint, else the NavigationInfo"]
+  remaining: "Validate invalid authored pairs and fallback combinations, including layer-specific NavigationInfo."
+
+- id: navigation-prose-billboard
+  source: 23.4.1/prose/3
+  surface: host
+  status: partial
+  summary: "Billboard turns +Z toward the viewer about the specified local axis. Zero aligns to the viewer with the prescribed Y orientation. Shared instances use their own placement and coincident axes are undefined."
+  evidence: ["native:Billboards and LODs face their own layer's viewer"]
+  remaining: "Verify zero-axis orientation for rolled viewers and the undefined singular placement."
+
+- id: navigation-prose-bounds-hints
+  source: 23.4.1/prose/14
+  legacy: ["23.4.1@43e76032daa1", "23.4.2@43e76032daa1"]
+  surface: host
+  status: gap
+  summary: "Billboard, Collision and LOD use optional bounds enclosing descendants. With unspecified bboxSize the browser derives bounds if needed. Too-small explicit hints leave results undefined."
+  remaining: "Exercise calculated and provided bounds for each grouping node."
+
+- id: navigation-prose-collision-default
+  source: 23.4.2/prose/1
+  legacy: ["23.4.2@92a67cf0c338", "23.4.2@2104b0b336a9"]
+  surface: host
+  status: partial
+  summary: "Required navigation modes detect avatar collisions and prevent entry against scene geometry even without Collision nodes, subject to profile and geometry rules."
+  evidence: ["model:WalkTerrain.wall", "native:collision: FLY into a wall inside a Collision group"]
+  remaining: "Exercise non-penetration without authored Collision groups, including the supported EXAMINE and NONE cases."
+
+- id: navigation-prose-collision-enable
+  source: 23.4.2/prose/4
+  legacy: ["23.4.2@2c3cf6c7a48c"]
+  surface: host
+  status: partial
+  summary: "Disabling Collision suppresses collision and terrain evaluation for descendants while preserving rendering. A proxy replaces descendant collision geometry and remains invisible."
+  evidence: ["native:collision: enabled FALSE turns collision off for the subtree", "native:collision: proxy semantics"]
+  remaining: "Verify nested Collision groups, proxy-only collision and disabled proxies."
+
+- id: navigation-prose-collision-events
+  source: 23.4.2/prose/6
+  legacy: ["23.4.2@b8342ca979a8"]
+  surface: host
+  status: partial
+  summary: "The nearest applicable collision produces collideTime and isActive and parents can receive the timestamp as specified. Contact when loaded or inserted also requires collideTime."
+  evidence: ["native:collision: an avatar colliding at load, and geometry moved into a still avatar"]
+  remaining: "Exercise nearest selection, ancestor dispatch, contact time and insertion at rest."
+
+- id: navigation-prose-lod-ranges
+  source: 23.4.3/prose/6
+  legacy: ["23.4.3@f197f5e04667", "23.4.3@4d673d24bafe", "23.4.3@e75ed2d92111"]
+  surface: document
+  status: verified
+  summary: "When LOD specifies ranges, every distance is positive and strictly increasing and there is one more child than range value."
+  evidence: ["native:validate checks authored LOD transition ranges"]
+
+- id: navigation-prose-lod-level-selection
+  source: 23.4.3/prose/9
+  surface: host
+  status: partial
+  summary: "LOD selects by viewer distance in the local frame and emits level_changed. Too few children reuse the last valid level, excess levels are ignored when ranges are specified, and absent ranges allow host selection. forceTransitions can require transitions regardless of performance."
+  evidence: ["model:LodLevels.level", "model:LodLevels.scale", "model:LodLevels.too-few"]
+  remaining: "Verify forceTransitions across skipped distances, empty-range policies and simultaneous ancestor changes."
+
+- id: navigation-prose-lod-event-visibility
+  source: 23.4.3/prose/11
+  surface: host
+  status: partial
+  summary: "LOD renders only the selected child, and children retain event participation regardless of display. Evaluation is top-down, and visible affects display rather than event semantics."
+  evidence: ["native:scene extractor snapshot: LOD draws exactly one child"]
+  remaining: "Verify nested LOD with events routed from a non-selected child and visibility toggles."
+
+- id: navigation-prose-navigation-info-binding
+  source: 23.4.4/prose/1
+  legacy: ["23.4.4@26c2cfc12ed3", "23.4.4@f170ecc34669", "23.4.4@b6aaad8a8d27"]
+  surface: host
+  status: partial
+  summary: "NavigationInfo binds per stack, follows the active viewpoint frame and changes when the stack changes. A viewpoint-owned NavigationInfo binds and unbinds with its viewpoint."
+  evidence: ["native:viewpoint_unbinds_its_navigation_info", "native:viewpoint bind: per viewpoint navinfo teleport"]
+  remaining: "Verify frame updates and all stack transitions including pop and removal."
+
+- id: navigation-prose-navigation-types
+  source: 23.4.4/prose/3
+  legacy: ["23.4.4@595cda1fb1ec", "23.4.4@fd52b9fa71f0", "23.4.4@fb5093e3a3c8", "23.4.4@bc6cd2ae21bc", "23.4.4@11b0cb6653ff"]
+  surface: host
+  status: partial
+  summary: "NavigationInfo selects the first recognized type and restricts choices to the recognized authored list unless ANY is present. The level tables determine which of ANY, WALK, EXAMINE, FLY, LOOKAT and NONE are required."
+  evidence: ["native:navigation: switching type switches behaviour", "native:navigation: NONE is inert"]
+  remaining: "Verify menu availability, precedence and each supported type through host controls."
+
+- id: navigation-prose-walk-and-fly
+  source: 23.4.4/prose/6
+  legacy: ["23.4.4@ab67f6b88a1d", "23.4.4@41a2f9c243f5", "23.4.4@08057ac0f0c6"]
+  surface: host
+  status: partial
+  summary: "WALK and FLY require collision checking when supported. WALK provides a terrain paradigm, and FLY can ignore terrain and gravity while keeping an up direction."
+  evidence: ["native:collision: WALK gravity, terrain following and step height", "native:collision: FLY into a wall inside a Collision group"]
+  remaining: "Verify both modes with locally rotated up and at transitions between them."
+
+- id: navigation-prose-lookat-and-examine
+  source: 23.4.4/prose/11
+  legacy: ["23.4.4@0515169e9295", "23.4.4@da638cd89c92", "23.4.4@79bd93239878"]
+  surface: host
+  status: partial
+  summary: "LOOKAT aims at the target and sets the orbit center for subsequent EXAMINE. EXAMINE orbits, detects collisions and triggers proximity enter and exit during normal operations."
+  evidence: ["native:navigation: LOOKAT animates toward the target and completes", "native:navigation: EXAMINE drag orbits about centerOfRotation"]
+  remaining: "Verify EXAMINE collision and proximity response with a LOOKAT-updated center."
+
+- id: navigation-prose-explore
+  source: 23.4.4/prose/13
+  legacy: ["23.4.4@1b6ce6ea68a3", "23.4.4@baca9c32baf7"]
+  surface: host
+  status: partial
+  summary: "EXPLORE provides pointer orbit, modifier zoom and pan, Shift point selection and click zoom of about twenty percent. The pointer indicates a TouchSensor and the selection modifier overrides it."
+  evidence: ["native:navigation gestures: EXPLORE Shift click sets the point of rotation over a TouchSensor", "native:navigation gestures: EXPLORE Ctrl drag zooms and Alt drag pans"]
+  remaining: "Exercise the cursor and normalized zoom distance in a configured interactive host."
+
+- id: navigation-prose-transitions
+  source: 23.4.4/prose/24
+  legacy: ["23.4.4@6d3e148fab0b", "23.4.4@886b1cf82bb6", "23.4.4@22a4281c8d62", "23.4.4@f99a7e2b57cb", "23.4.4@ba0b8ef353a0"]
+  surface: host
+  status: partial
+  summary: "Navigation transition types support immediate TELEPORT, LINEAR interpolation and host-specific ANIMATE. Empty or unsupported choices fall back to LINEAR. transitionTime controls duration and completion emits the corresponding event."
+  evidence: ["native:Session viewpoint bind: a LINEAR transition moves in proportion from the bind", "native:viewpoint bind: per viewpoint navinfo teleport"]
+  remaining: "Verify unknown-type fallback, exact orientation interpolation and final completion timing in all supported modes."
+
+- id: navigation-prose-movement-speed
+  source: 23.4.4/prose/26
+  legacy: ["23.4.4@52b4b302792c", "23.4.4@5af016534de0"]
+  surface: host
+  status: partial
+  summary: "Navigation speed is nonnegative, scales with the current viewpoint transform and affects travel but not EXAMINE angular speed."
+  evidence: ["model:FlyNavigation.speed"]
+  remaining: "Check numeric limits and EXAMINE speed independence through gestures."
+
+- id: navigation-prose-avatar-shape
+  source: 23.4.4/prose/27
+  legacy: ["23.4.4@13e7e14ebd2c", "23.4.4@828bb4c6ba2c", "23.4.4@c48caa42d05a"]
+  surface: host
+  status: partial
+  summary: "The first three avatarSize entries set collision distance, eye height above terrain and maximum step height. Navigation scales these values and speed with the viewpoint frame."
+  evidence: ["model:CollisionEvents.radius", "model:WalkTerrain.step"]
+  remaining: "Verify default and short arrays, scaling, collision radius and terrain steps through the same configuration."
+
+- id: navigation-prose-headlight
+  source: 23.4.4/prose/31
+  legacy: ["23.4.4@d34a84be91e6", "23.4.4@2c58953d707d"]
+  surface: host
+  status: partial
+  summary: "The enabled headlight is view-relative and directional with unit intensity, white color, zero ambient and local -Z direction."
+  evidence: ["model:LitFace.headlight"]
+  remaining: "Verify disabling and rotated viewer placement in each claimed profile."
+
+- id: navigation-prose-visibility-limit
+  source: 23.4.4/prose/29
+  legacy: ["23.4.4@b9c119744c9a"]
+  surface: host
+  status: partial
+  summary: "Nonnegative visibilityLimit limits rendered range, with zero meaning unlimited. The near plane recommendation uses half the avatar collision radius so nearby geometry remains visible over external geometry."
+  evidence: ["native:camera feed: clip planes from the Viewpoint, else the NavigationInfo"]
+  remaining: "Verify near-plane and occlusion cases against the collision volume and both finite and unlimited far ranges."
+
+- id: navigation-prose-ortho-projection
+  source: 23.4.5/prose/3
+  legacy: ["23.4.5@185537d9ac80", "23.4.5@e4966d8dd59b", "23.4.5@81858679209d"]
+  surface: host
+  status: partial
+  summary: "OrthoViewpoint uses parallel rays with minimum extents below maximum extents in both axes. The projection centers and fits uniformly to the display rectangle."
+  evidence: ["native:scene extractor snapshot: camera() reports an OrthoViewpoint as ortho"]
+  remaining: "Verify reversed field values, offset centering and non-square viewport behavior."
+
+- id: navigation-prose-view-all
+  source: 23.4.6/prose/6
+  legacy: ["23.4.5@ff824bea27b7", "23.4.6@54107fe68edc"]
+  surface: host
+  status: partial
+  summary: "viewAll aims at the center of visible bounds and frames the scene, adjusting perspective position or orthographic extents and clipping distances as needed. It skips collision and proximity while framing and makes no change when cleared."
+  evidence: ["native:navigation gestures: Viewpoint.viewAll TRUE frames on bind and on a FALSE->TRUE change", "native:navigation gestures: OrthoViewpoint viewAll widens fieldOfView"]
+  remaining: "Verify near and far adjustment and sensor suppression for each view type."
+
+- id: navigation-prose-viewpoint-group
+  source: 23.4.7/prose/1
+  surface: host
+  status: partial
+  summary: "ViewpointGroup organizes the optional list, with displayed and proximity gating, a description and a retainUserOffsets rule for its entries."
+  evidence: ["native:camera feed: viewpoints() reports ViewpointGroup nesting, displayed and proximity", "native:viewpoint bind: ViewpointGroup retainUserOffsets"]
+  remaining: "Verify list grouping and exact proximity and restore boundaries for shared viewpoints."
+
+- id: navigation-prose-level-one
+  source: 23.5/table-23.2/4
+  surface: host
+  status: gap
+  summary: "Level 1 supports Viewpoint and NavigationInfo with required ANY, FLY, EXAMINE and NONE and optional avatarSize, speed and visibilityLimit."
+  remaining: "Verify the level-specific controls and fields in the configured host."
+
+- id: navigation-prose-level-two
+  source: 23.5/table-23.2/8
+  surface: host
+  status: gap
+  summary: "Level 2 requires full NavigationInfo including WALK and LOOKAT and adds Billboard, Collision and LOD."
+  remaining: "Verify all required behaviors within the named profile and capability configuration."
+
+- id: navigation-prose-level-three
+  source: 23.5/table-23.2/14
+  surface: host
+  status: gap
+  summary: "The table adds OrthoViewpoint and ViewpointGroup at level 3 despite the introductory count of two."
+  remaining: "Verify the required optional-list behavior and orthographic projection."
+
+- id: sound-prose-sound-priority
+  source: 16.2.2/prose/7
+  legacy: ["16.2.2@2ed9abe450b5"]
+  surface: host
+  status: partial
+  summary: "When resources are limited the recommended priority order is descending priority, newer start first for priorities above 0.5 and greater attenuated intensity. The browser plays as many sounds from the head of that list as resources and latency permit."
+  evidence: ["native:voices rank by priority, then recency above 0.5, then level", "native:setMaxVoices silences the voices that rank out, until they rank in"]
+  remaining: "Verify the voice budget with configured output hardware and ties across multiple high-priority cues."
+
+- id: sound-prose-spatialization
+  source: 16.2.3/prose/2
+  legacy: ["16.2.3@670c1d7e4904"]
+  surface: host
+  status: gap
+  summary: "The minimum non-MIDI spatialization is stereo panning by the horizontal angle in viewer coordinates. The stated squared pan factors scale each channel after intensity and distance attenuation."
+  remaining: "Verify each side and center against the specified squared-gain law and compare legacy Sound with SpatialSound."
+
+- id: sound-prose-propagation
+  source: 16.2.4/prose/7
+  surface: host
+  status: gap
+  summary: "Acoustic models can account for propagation by reflection, refraction and diffraction. When using collision geometry for propagation, the specified proxy takes precedence."
+  remaining: "Verify acoustic coefficients and proxy geometry through audible propagation in a configured backend."
+
+- id: sound-prose-channel-mixing
+  source: 16.2.5/prose/5
+  surface: host
+  status: partial
+  summary: "Channel count uses maximum, clamped maximum, or explicit width. Speaker layout applies mixing equations and falls back to discrete channels when no defined layout matches. Explicit discrete mixing zero-fills or drops channels to the target width."
+  evidence: ["native:ChannelSelector uses the configured width and Web Audio mix rules", "native:The backend's configured count controls clamped stereo downmix"]
+  remaining: "Verify each supported speaker layout and numerical upmix and downmix with all count modes."
+
+- id: sound-prose-linear-gain
+  source: 16.2.5/prose/12
+  legacy: ["16.2.5@a28a2b05f28a", "16.3.1@a28a2b05f28a", "16.3.2@a28a2b05f28a", "16.3.4@a28a2b05f28a", "16.3.5@a28a2b05f28a", "16.4.12@a28a2b05f28a"]
+  surface: host
+  status: partial
+  summary: "Common gain, channel, destination, processing, source and Gain node amplitudes are linear. Negative gain negates the signal."
+  evidence: ["native:an inbound event ramps Gain.gain", "native:enabled semantics and destination gain"]
+  remaining: "Verify negative and zero gain across source, processor and destination nodes and distinguish the BiquadFilter-specific decibel gain."
+
+- id: sound-prose-audio-formats
+  source: 16.2.6/prose/1
+  surface: host
+  status: partial
+  summary: "Uncompressed PCM WAV is required. MIDI type 1 with General MIDI, MIDI 2, MP3 and AAC in MP4 are recommended formats."
+  evidence: ["model:AudioClipTimeline.pcm-wave", "native:Full profile: a 30-second PCM WAV clip plays through its final second"]
+  remaining: "Verify the advertised optional formats under the configured decoder."
+
+- id: sound-prose-audio-graph-enabled
+  source: 16.3.4/prose/4
+  surface: host
+  status: partial
+  summary: "Sound sources and graph nodes use the time-dependent fields. Disabled channel and processing nodes bypass and disabled destinations block the signal. Processing tailTime can continue output beyond input silence."
+  evidence: ["model:AudioGraphActivation.source-clock", "native:A stopped processor rings out for its tailTime", "native:enabled semantics and destination gain"]
+  remaining: "Verify start, pause, resume, stop and tail together across all graph node types."
+
+- id: sound-prose-analyser
+  source: 16.4.1/prose/2
+  surface: host
+  status: partial
+  summary: "Analyser derives bin count as half the FFT size, provides time and frequency signals with decibel byte bounds and smoothing, and has a zero tail. Its inherited timing controls analysis."
+  evidence: ["native:Analyser resizing reads earlier PCM and clamps FFT and byte ranges", "native:Analyser meters stereo before gain and freezes its snapshot in bypass"]
+  remaining: "Verify all output arrays and whether graph gain and analysis phase follow the prose together."
+
+- id: sound-prose-audio-clip-pitch
+  source: 16.4.2/prose/4
+  legacy: ["16.4.2@067de9ed30e1", "16.4.2@b568b94c5397"]
+  surface: host
+  status: partial
+  summary: "AudioClip pitch is positive and scales sample rate and pitch together. A factor of two plays twice as fast and one octave higher. Active writes do not change activation pitch."
+  evidence: ["model:AudioClipTimeline.cycle", "model:AudioClipTimeline.pitch-active"]
+  remaining: "Verify nonpositive authoring and compare sample frequency and duration at factor two."
+
+- id: sound-prose-audio-clip-duration
+  source: 16.4.2/prose/5
+  legacy: ["16.4.2@a2bbf2d8f5d8"]
+  surface: host
+  status: partial
+  summary: "The unpitched duration is published on load, insertion and changes in source duration, is -1 when unavailable and does not change merely because pitch changes."
+  evidence: ["model:AudioClipTimeline.duration"]
+  remaining: "Verify initial graph insertion, delayed decoder completion and URL replacement with known and unknown duration."
+
+- id: sound-prose-audio-clip-clock
+  source: 16.4.2/prose/7
+  legacy: ["16.4.2@281fe3b52f2d"]
+  surface: host
+  status: partial
+  summary: "An active AudioClip plays the local elapsed portion of its unpitched duration divided by pitch for each cycle. The audio source is loaded from its URL list."
+  evidence: ["model:AudioClipTimeline.cycle", "native:sound clip scene"]
+  remaining: "Compare precise audio samples at cycle boundaries and verify alternate URLs."
+
+- id: sound-prose-destination
+  source: 16.4.3/prose/1
+  surface: host
+  status: partial
+  summary: "AudioDestination is the hardware or browser output and exposes maximum supported channels, device selection and inherited time and gain controls."
+  evidence: ["native:AudioDestination reports enabled, isActive and its device"]
+  remaining: "Exercise actual device selection, channel capacity and hardware timing."
+
+- id: sound-prose-biquad
+  source: 16.4.4/table-16.2/2
+  surface: host
+  status: partial
+  summary: "The filters cover lowpass, highpass, bandpass, low and high shelves, peaking, notch and allpass. Frequency and cents detune locate the operating point, Q applies to the relevant filters, and peaking and shelves use decibel gain."
+  evidence: ["native:a 440 Hz tone through LOWPASS and Gain 0.5 comes out at half amplitude"]
+  remaining: "Measure response, cutoff, Q and phase for every model and verify unused parameters."
+
+- id: sound-prose-buffer-audio
+  source: 16.4.5/prose/2
+  surface: host
+  status: partial
+  summary: "BufferAudioSource provides non-interleaved floating PCM or URL data. Length is frames, duration is frames divided by sample rate, and playback rate and detune combine. Loop bounds select a region with the documented fallback and clamping."
+  evidence: ["native:buffer audio source channels and duration", "native:Buffer loop region and reverse playback", "native:BufferAudioSource reports length and loads its url"]
+  remaining: "Exercise all loop endpoints, detune and channel layout across buffer and URL sources."
+
+- id: sound-prose-channel-merger
+  source: 16.4.6/prose/1
+  surface: host
+  status: partial
+  summary: "ChannelMerger unites its inputs under the graph channel and gain rules."
+  evidence: ["native:A shared pending media source feeds both merger slots after one decode"]
+  remaining: "Resolve the single-output-channel wording and verify channel identity across multiple multi-channel inputs and different counts."
+
+- id: sound-prose-channel-selector
+  source: 16.4.7/prose/2
+  surface: host
+  status: partial
+  summary: "ChannelSelector chooses the channel specified by a zero-based index."
+  evidence: ["native:ChannelSelector uses the configured width and Web Audio mix rules"]
+  remaining: "Verify non-mono children, invalid indices and complete channel selection behavior."
+
+- id: sound-prose-channel-splitter
+  source: 16.4.8/prose/2
+  surface: host
+  status: partial
+  summary: "ChannelSplitter distributes input channels as monophonic signals to the corresponding output nodes."
+  evidence: ["native:ChannelSplitter outputs feed the corresponding receiving nodes"]
+  remaining: "Verify output ordering and channel count changes for oversized and sparse lists."
+
+- id: sound-prose-convolver
+  source: 16.4.9/prose/1
+  surface: host
+  status: partial
+  summary: "Convolver performs linear convolution using a non-interleaved floating PCM impulse response with optional equal-power normalization."
+  evidence: ["native:Convolver applies a mono impulse response across render blocks", "native:Convolver isolates stereo histories and clears the tail on IR replacement or stop"]
+  remaining: "Verify normalization and the complete supported channel map."
+
+- id: sound-prose-delay
+  source: 16.4.10/prose/2
+  surface: host
+  status: partial
+  summary: "Delay defers audio by delayTime seconds, bounded by maxDelayTime."
+  evidence: ["native:an impulse comes out delayTime later", "native:delayTime clamps to maxDelayTime"]
+  remaining: "Verify changing delay while active and consistency across sample rates."
+
+- id: sound-prose-compressor
+  source: 16.4.11/prose/2
+  surface: host
+  status: partial
+  summary: "DynamicsCompressor uses a decibel threshold, knee and ratio, reports gain reduction, and defines attack and release as the times for 10 dB gain changes."
+  evidence: ["native:a steady above-threshold signal settles at the ratio law", "native:DynamicsCompressor publishes the applied reduction after a stereo render"]
+  remaining: "Measure the knee and attack and release envelopes at their stated times."
+
+- id: sound-prose-gain-node
+  source: 16.4.12/prose/3
+  surface: host
+  status: partial
+  summary: "Gain amplifies or attenuates without a tail."
+  evidence: ["native:an inbound event ramps Gain.gain"]
+  remaining: "Observe the output immediately across gain and activation boundaries."
+
+- id: sound-prose-listener
+  source: 16.4.13/prose/1
+  surface: host
+  status: partial
+  summary: "ListenerPointSource reports a listening position and orientation, optionally tracks the current view and can represent interaural separation. Access from external content has the stated privacy implications."
+  evidence: ["native:A scene ListenerPointSource is heard from without host registration"]
+  remaining: "Verify listener pose and interaural controls with multiple destinations and document the host treatment of external listener content."
+
+- id: sound-prose-doppler
+  source: 16.4.13/prose/2
+  legacy: ["16.4.13@206498dbc76b", "16.4.18@206498dbc76b"]
+  surface: host
+  status: partial
+  summary: "ListenerPointSource and SpatialSound apply relative-velocity Doppler shifts when enabled, with optional coverage at level 2 and full coverage at level 3."
+  evidence: ["native:SpatialSound Doppler uses transformed PCM velocity and resets on a repeated timestamp", "native:Doppler bounds the radial speed and ignores transverse motion"]
+  remaining: "Verify both node controls, a moving listener and a moving source independently, and scoped capability levels."
+
+- id: sound-prose-microphone
+  source: 16.4.14/prose/1
+  surface: host
+  status: partial
+  summary: "MicrophoneSource captures a selected input device subject to the host privacy and permission requirements."
+  evidence: ["native:MicrophoneSource opens its device and keeps stereo input"]
+  remaining: "Exercise host device selection and denial without recording unrelated input."
+
+- id: sound-prose-oscillator
+  source: 16.4.15/prose/2
+  surface: host
+  status: partial
+  summary: "OscillatorSource generates a waveform with frequency in hertz, default 440 Hz, cents detune and optional PeriodicWave."
+  evidence: ["native:a 440 Hz tone through LOWPASS and Gain 0.5 comes out at half amplitude"]
+  remaining: "Verify continuous parameter changes, detune and default frequency across sample rates."
+
+- id: sound-prose-periodic-wave
+  source: 16.4.16/prose/3
+  surface: host
+  status: partial
+  summary: "PeriodicWave supports sine, square, sawtooth, triangle and custom coefficient-based periodic waves."
+  evidence: ["native:PeriodicWave"]
+  remaining: "Verify all harmonic conventions and coefficient normalization at multiple frequencies."
+
+- id: sound-prose-sound-source
+  source: 16.4.17/prose/2
+  legacy: ["16.4.17@3d8c19e58d8e", "16.4.17@8e64f7fd21a1"]
+  surface: host
+  status: partial
+  summary: "Sound accepts AudioClip or an audio-bearing MovieTexture in source. Audio graph children can add inputs, and channels mix before node processing."
+  evidence: ["native:movie texture source lifecycle"]
+  remaining: "Verify typed source diagnostics and mixed source and children playback."
+
+- id: sound-prose-sound-intensity
+  source: 16.4.17/prose/4
+  legacy: ["16.4.17@090c7fabbae0", "16.4.17@700a0650b037"]
+  surface: host
+  status: gap
+  summary: "Sound intensity in zero to one scales normalized audio and gives silence at zero and maximum pre-attenuation loudness at one."
+  remaining: "Exercise exact endpoints and reconcile linear amplitude with the decibel recommendation."
+
+- id: sound-prose-sound-traversal
+  source: 16.4.17/prose/7
+  legacy: ["16.4.17@3233d03c4d2e"]
+  surface: host
+  status: gap
+  summary: "Sound is audible only when traversed. On reentry after Switch or LOD removal it resumes at the continuous playback position."
+  remaining: "Compare PCM phase before hiding and after resuming through both selectors."
+
+- id: sound-prose-sound-ellipsoid-order
+  source: 16.4.17/prose/10
+  legacy: ["16.4.17@49af5c073074"]
+  surface: document
+  status: verified
+  summary: "The minimum front and back radii cannot exceed their corresponding maxima."
+  evidence: ["native:validate checks nested sound attenuation regions"]
+
+- id: sound-prose-sound-ellipsoid-attenuation
+  source: 16.4.17/prose/11
+  legacy: ["16.2.3@1ecadcf1c376", "16.4.17@f1c72e8a57e1", "16.4.17@ea1330c7ec51"]
+  surface: host
+  status: gap
+  summary: "The nonnegative local radii are transformed by ancestors. Audio is at zero decibel attenuation inside, decreases linearly in decibels to -20 at the outer ellipsoid and is silent outside."
+  remaining: "Measure transformed asymmetric ellipsoids and boundary PCM gain."
+
+- id: sound-prose-sound-channel-separation
+  source: 16.4.17/prose/14
+  legacy: ["16.4.17@aade0ac0f89e"]
+  surface: host
+  status: partial
+  summary: "Multi-channel Sound retains input channel separation. spatialize FALSE removes direction effects while retaining distance and intensity."
+  evidence: ["native:A live input wider than stereo keeps its channels"]
+  remaining: "Verify stereo channel identity and channel count with spatialization on and off."
+
+- id: sound-prose-spatial-cone-order
+  source: 16.4.18/prose/2
+  surface: document
+  status: verified
+  summary: "SpatialSound outer cone angle is at least its inner cone angle."
+  evidence: ["native:validate checks nested sound attenuation regions"]
+
+- id: sound-prose-spatial-panner
+  source: 16.4.18/prose/8
+  surface: host
+  status: partial
+  summary: "SpatialSound applies cone gain interpolation and LINEAR, INVERSE or EXPONENTIAL distance models with reference distance, rolloff and maximum distance. HRTF is conditional on availability. Graph children mix before evaluation."
+  evidence: ["native:SpatialSound uses the selected listener pose, cone and distance parameters", "native:SpatialSound HRTF delays and shadows the far ear"]
+  remaining: "Verify each distance law, exact cone boundaries and HRTF selection in a configured backend."
+
+- id: sound-prose-stream-destination
+  source: 16.4.19/prose/1
+  surface: host
+  status: partial
+  summary: "StreamAudioDestination exposes a single audio track through its stream identifier."
+  evidence: ["native:StreamAudioDestination renders to the host sink"]
+  remaining: "Verify the track and identifier at an actual interoperable media destination."
+
+- id: sound-prose-stream-source
+  source: 16.4.20/prose/1
+  surface: host
+  status: partial
+  summary: "StreamAudioSource feeds the graph from a WebRTC or Media Capture stream, including a local or remotely supplied media stream."
+  evidence: ["native:StreamAudioSource plays the host input through the graph"]
+  remaining: "Verify actual stream attach and detach at that binding boundary."
+
+- id: sound-prose-waveshaper
+  source: 16.4.21/prose/3
+  surface: host
+  status: partial
+  summary: "WaveShaper applies a distortion curve with none, 2X or 4X oversampling."
+  evidence: ["native:a hard-clip curve clamps and maps in-band samples linearly", "native:WaveShaper oversampling suppresses aliasing"]
+  remaining: "Verify all oversampling modes and the typed output at the graph boundary."
+
+- id: sound-prose-level-one
+  source: 16.5/table-16.3/8
+  surface: host
+  status: gap
+  summary: "Level 1 requires AudioClip and Sound fields with optional Sound.children, and Core and Time level 1."
+  remaining: "Verify the full level 1 field and media set in the configured browser."
+
+- id: sound-prose-level-two
+  source: 16.5/table-16.3/12
+  surface: host
+  status: gap
+  summary: "Level 2 adds the remaining concrete Sound nodes and requires Sound.children. Relative-velocity Doppler can be omitted for ListenerPointSource and SpatialSound."
+  remaining: "Verify complete level 2 fields with the explicit Doppler allowance."
+
+- id: sound-prose-level-three
+  source: 16.5/table-16.3/33
+  surface: host
+  status: gap
+  summary: "Table 16.3 adds full ListenerPointSource and SpatialSound capabilities at level 3, including Doppler, despite the introductory count of one level."
+  remaining: "Verify the required capabilities at level 3."

@@ -155,3 +155,18 @@ F:
 '41':
   sha256: 1b2f1c6106817d0cb36d0d7ec5d0d72ddb0faad81fc94a070e9658e91e19ec29
   summary: Reviewed volume geometry and data interpretation, capacity and interaction minima, style inputs and equations, transfer and blend tables, and all four listed levels.
+'11':
+  sha256: 38312379f6b60eb02e663ee146985be958c54a4f1002d6544927524e99728a1a
+  summary: Reviewed geometric property sharing, primitive and composed geometry, normal and winding rules, clipping, per-vertex properties, and the five listed support levels.
+'12':
+  sha256: 600474c5424652262e88581ca39e70239ef7f5325949ce692945753b3dec0324
+  summary: Reviewed Shape placement, Appearance fields and alpha rules, front and back materials, texture selection, acoustic and visual properties and their tables, and all four support levels.
+'18':
+  sha256: b7bc084380259b22c5b8d6ec1b8060463bcaf43e7e8dd51dd29b1faed806c4f4
+  summary: Reviewed source layouts and formats, coordinate and texture mapping, movie lifecycle, stage operations and all generator, sampling and compression tables, and the four listed levels.
+'23':
+  sha256: d6e46f36dc52a14299357c91c3d2695fc2aefee1b74c64a8afa4314345bb15c8
+  summary: Reviewed viewpoint binding, transitions and projection, navigation controls and collision, billboards and detail selection, viewpoint lists, and all three listed support levels.
+'16':
+  sha256: a6c35ce84233abbfc0612001ccc83a84397f1bb175f2b017f2b15bd2d66e3b54
+  summary: Reviewed spatial presentation, signal graphs and lifecycle, required and recommended media formats, all sound processing, source and destination nodes, and all three listed levels.

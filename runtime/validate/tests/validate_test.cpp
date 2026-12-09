@@ -918,6 +918,74 @@ TEST_CASE("validate rejects a zero SliderJoint axis") {
   CHECK(issues.front().message == "SliderJoint.axis must be nonzero");
 }
 
+TEST_CASE("validate checks minimum line, fan and strip counts") {
+  const auto doc = parse(
+      R"(<X3D version='4.0' profile='Full'><Scene>)"
+      R"(<Shape><LineSet vertexCount='2 1'/></Shape>)"
+      R"(<Shape><TriangleFanSet fanCount='3 2'/></Shape>)"
+      R"(<Shape><TriangleStripSet stripCount='0 3'/></Shape>)"
+      R"(<Shape><LineSet vertexCount='2 3'/></Shape>)"
+      R"(<Shape><TriangleFanSet fanCount='3 4'/></Shape>)"
+      R"(<Shape><TriangleStripSet stripCount='3 4'/></Shape>)"
+      R"(</Scene></X3D>)");
+  const auto issues = only(doc, Category::Value);
+  REQUIRE(issues.size() == 3);
+  CHECK(std::ranges::all_of(issues, [](const auto &issue) { return issue.severity == Severity::Error; }));
+  for (const std::string_view expected : {"LineSet.vertexCount requires each count to be at least 2",
+                                         "TriangleFanSet.fanCount requires each count to be at least 3",
+                                         "TriangleStripSet.stripCount requires each count to be at least 3"})
+    CHECK(std::ranges::any_of(issues, [&](const auto &issue) { return issue.message == expected; }));
+}
+
+TEST_CASE("validate rejects reversed PointProperties size limits") {
+  const auto doc = parse(
+      R"(<X3D version='4.0' profile='Full'><Scene>)"
+      R"(<Shape><Appearance><PointProperties pointSizeMinValue='2' pointSizeMaxValue='2'/>)"
+      R"(</Appearance><PointSet/></Shape>)"
+      R"(<Shape><Appearance><PointProperties pointSizeMinValue='2' pointSizeMaxValue='1'/>)"
+      R"(</Appearance><PointSet/></Shape></Scene></X3D>)");
+  const auto issues = only(doc, Category::Range);
+  REQUIRE(issues.size() == 1);
+  CHECK(issues.front().severity == Severity::Error);
+  CHECK(issues.front().message == "PointProperties.pointSizeMinValue must not exceed pointSizeMaxValue");
+}
+
+TEST_CASE("validate checks authored LOD transition ranges") {
+  const auto doc = parse(
+      R"(<X3D version='4.0' profile='Full'><Scene><LOD/><LOD><Group/><Group/></LOD>)"
+      R"(<LOD range='1 2'><Group/><Group/><Group/></LOD>)"
+      R"(<LOD range='0'><Group/><Group/></LOD>)"
+      R"(<LOD range='1 1'><Group/><Group/><Group/></LOD>)"
+      R"(<LOD range='4 2'><Group/><Group/><Group/></LOD>)"
+      R"(<LOD range='1'><Group/></LOD></Scene></X3D>)");
+  const auto ranges = only(doc, Category::Range);
+  REQUIRE(ranges.size() == 3);
+  for (const auto &issue : ranges) {
+    CHECK(issue.severity == Severity::Error);
+    CHECK(issue.message == "LOD.range must be positive and strictly increasing");
+  }
+  const auto values = only(doc, Category::Value);
+  REQUIRE(values.size() == 1);
+  CHECK(values.front().severity == Severity::Error);
+  CHECK(values.front().message == "LOD.children requires one more node than LOD.range values");
+}
+
+TEST_CASE("validate checks nested sound attenuation regions") {
+  const auto doc = parse(
+      R"(<X3D version='4.0' profile='Full'><Scene><Sound/>)"
+      R"(<Sound minFront='2' maxFront='2' minBack='2' maxBack='2'/>)"
+      R"(<Sound minFront='2' maxFront='1' minBack='2' maxBack='1'/>)"
+      R"(<SpatialSound coneInnerAngle='1' coneOuterAngle='1'/>)"
+      R"(<SpatialSound coneInnerAngle='2' coneOuterAngle='1'/></Scene></X3D>)");
+  const auto ranges = only(doc, Category::Range);
+  REQUIRE(ranges.size() == 3);
+  CHECK(std::ranges::all_of(ranges, [](const auto &issue) { return issue.severity == Severity::Error; }));
+  for (const std::string_view expected : {"Sound.minFront must not exceed maxFront",
+                                         "Sound.minBack must not exceed maxBack",
+                                         "SpatialSound.coneInnerAngle must not exceed coneOuterAngle"})
+    CHECK(std::ranges::any_of(ranges, [&](const auto &issue) { return issue.message == expected; }));
+}
+
 TEST_CASE("MPEG4Interactive counts UTF-8 octets in authored DEF names") {
   std::string prefix;
   for (int i = 0; i < 25; ++i) prefix += "\xC3\xA9";

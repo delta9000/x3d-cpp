@@ -180,12 +180,14 @@ Annex M under its announced letter even where its headings print L.
 | Annexes I–K | Review the language-specific shader contracts and apply them to configurations with the relevant language support. |
 | Annexes G, L and Z | Review for applicability. G and L are informative, and the edition content in Z informs the scope. |
 
-The historical count remains 700. A recount from the available Markdown copy
-yielded 704 candidates in 306 clauses. The differences were in §§4.5.3, 13.4,
-31.2.2.2 and 41.5. The extra candidate sentences are in two support-level
-tables where list context matters. For example, the level 2 IndexedFaceSet
-table also constrains the number of distinct face vertices and repeated
-indices. Capture these duties individually. The historical count also includes
+The original Markdown extraction reproduces the historical count of 700
+candidates in 304 clauses. A later Markdown copy expanded some tables and
+yielded 704 candidates in 306 clauses, with differences in §§4.5.3, 13.4,
+31.2.2.2 and 41.5. The official HTML supplies the table context for the review.
+For example, the level 2 IndexedFaceSet table constrains both the count of
+distinct face vertices and repeated indices. The historical count also includes
 the inputOutput example in §31.2.4.2, which the inventory marks informative.
-The resulting inventory count will be available after the review queue is
-complete.
+Run `requirements_register.py audit --complete` for the current disposition
+counts. All 56 official sources have pinned review sign-offs, and the register
+links all 700 historical candidates. Partial and gap entries retain the remaining
+implementation or evidence needed for a conformance claim.
