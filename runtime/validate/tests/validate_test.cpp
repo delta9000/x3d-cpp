@@ -2306,6 +2306,61 @@ TEST_CASE("X3D 4.0 Sound levels use Table 16.3 nodes and prerequisites") {
   }
 }
 
+TEST_CASE("X3D 4.0 Lighting admission follows Table 17.6 node levels and prerequisites") {
+  constexpr x3d::core::X3DVersion edition{4, 0};
+  const auto document = [](int level, std::string_view version, std::string_view nodes) {
+    return sdk::parseDocument("<X3D version='" + std::string(version) + "' profile='Core'>"
+        "<head><component name='Lighting' level='" + std::to_string(level) +
+        "'/></head><Scene>" + std::string(nodes) + "</Scene></X3D>");
+  };
+  for (int level = 1; level <= 3; ++level) {
+    CAPTURE(level);
+    CHECK(only(document(level, "4.0", "<DirectionalLight global='false'/>"),
+               Category::ProfileExceeded).empty());
+    const auto positional = only(document(level, "4.0",
+        "<PointLight radius='4' attenuation='1 2 3'/>"
+        "<SpotLight radius='4' beamWidth='0.4' attenuation='1 2 3'/>"),
+        Category::ProfileExceeded);
+    if (level == 1) {
+      REQUIRE(positional.size() == 1);
+      CHECK(positional.front().message.find("component Lighting:2") != std::string::npos);
+    } else {
+      CHECK(positional.empty());
+    }
+
+    sdk::HostCapabilities capabilities{{{"Lighting", level}}, {}};
+    const int shapeLevel = level == 3 ? 2 : 1;
+    const auto missing = sdk::hostPrerequisiteShortfalls(capabilities, edition);
+    REQUIRE(missing);
+    REQUIRE(missing->size() == 2);
+    CHECK((*missing)[0].prerequisite.name == "Core");
+    CHECK((*missing)[0].prerequisite.level == 1);
+    CHECK((*missing)[1].prerequisite.name == "Shape");
+    CHECK((*missing)[1].prerequisite.level == shapeLevel);
+    capabilities.components.insert(capabilities.components.end(), {{"Core", 1}, {"Shape", shapeLevel}});
+    const auto complete = sdk::hostPrerequisiteShortfalls(capabilities, edition);
+    REQUIRE(complete);
+    CHECK(std::ranges::none_of(*complete, [](const auto &shortfall) {
+      return shortfall.claim.name == "Lighting";
+    }));
+
+    sdk::SessionOptions options;
+    options.hostCapabilities = capabilities;
+    CHECK(sdk::RuntimeSession::create(document(level, "4.0", ""), options));
+    if (level < 3) {
+      const auto required = "Lighting:" + std::to_string(level + 1);
+      CHECK_THROWS_WITH_AS(sdk::RuntimeSession::create(document(level + 1, "4.0", ""), options),
+                           doctest::Contains(required.c_str()), std::invalid_argument);
+    }
+  }
+
+  const auto tooNew = only(document(3, "4.0", "<EnvironmentLight/>"), Category::Version);
+  REQUIRE(tooNew.size() == 1);
+  CHECK(tooNew.front().message == "EnvironmentLight needs X3D 4.1 but the document declares 4.0");
+  CHECK(only(document(3, "4.1", "<EnvironmentLight/>"), Category::Version).empty());
+  CHECK(only(document(3, "4.1", "<EnvironmentLight/>"), Category::ProfileExceeded).empty());
+}
+
 TEST_CASE("host prerequisite audit compares levels and reports undefined published requirements") {
   const sdk::HostCapabilities incomplete{{{"Sound", 3}, {"Core", 2}}, {}};
   const auto missing = sdk::hostPrerequisiteShortfalls(incomplete, {4, 0});

@@ -172,6 +172,81 @@ TEST_CASE("RuntimeSession: host capability admission includes profile exceptions
                        std::invalid_argument);
 }
 
+TEST_CASE("RuntimeSession hands off eight simultaneous authored lights for each lighting profile") {
+  struct ProfileLights {
+    std::string_view profile;
+    bool positionalLights;
+  };
+  constexpr ProfileLights profiles[] = {
+      {"Interchange", false}, {"Interactive", true}, {"MPEG4Interactive", true},
+      {"Immersive", true}, {"Full", true}, {"CADInterchange", false},
+      {"MedicalInterchange", false},
+  };
+  constexpr std::array<std::string_view, 3> lightTypes = {
+      "DirectionalLight", "PointLight", "SpotLight"};
+  for (const auto &[profile, positionalLights] : profiles) {
+    CAPTURE(profile);
+    std::string xml = "<X3D version='4.0' profile='" + std::string(profile) + "'><Scene><Group>";
+    for (int i = 0; i < 8; ++i) {
+      const auto type = lightTypes[positionalLights ? i % lightTypes.size() : 0];
+      xml += "<" + std::string(type) + " DEF='Light" + std::to_string(i) +
+             "' global='false'";
+      if (type != "DirectionalLight") xml += " location='0 0 4'";
+      xml += "/>";
+    }
+    xml += R"(<DirectionalLight DEF="Spare" on="false"/>)";
+    const std::string_view geometry = profile == "CADInterchange"
+        ? R"(<IndexedTriangleSet index="0 1 2"><Coordinate point="0 0 0 1 0 0 0 1 0"/></IndexedTriangleSet>)"
+        : "<Box/>";
+    const auto addShape = [&](std::string_view name) {
+      xml += "<Shape DEF='" + std::string(name) + "'><Appearance><Material/></Appearance>";
+      xml += geometry;
+      xml += "</Shape>";
+    };
+    addShape("Inside");
+    xml += "</Group>";
+    addShape("Outside");
+    xml += "</Scene></X3D>";
+    auto doc = x3d::codec::parseDocument(xml);
+    const auto validation = validate(doc);
+    for (const auto &diagnostic : validation.diagnostics)
+      CHECK_MESSAGE(false, diagnostic.message);
+    REQUIRE(validation.valid());
+    auto session = RuntimeSession::create(std::move(doc));
+    auto &extractor = session->extractor();
+    const auto checkLights = [&](const auto &snapshot, std::string_view absent) {
+      REQUIRE(snapshot.added.size() == 2);
+      const auto &lights = extractor.snapshotLights();
+      REQUIRE(lights.size() == 8);
+      const auto idOf = [&](std::string_view name) {
+        const auto node = session->scene().resolve(std::string(name));
+        REQUIRE(node);
+        const auto id = std::ranges::find_if(snapshot.added, [&](auto item) {
+          return extractor.item(item).path.back() == node.get();
+        });
+        REQUIRE(id != snapshot.added.end());
+        return *id;
+      };
+      const auto &inside = extractor.lightsOf(idOf("Inside"));
+      REQUIRE(inside.size() == 8);
+      CHECK(extractor.lightsOf(idOf("Outside")).empty());
+      for (int i = 0; i < 9; ++i) {
+        const std::string name = i == 8 ? "Spare" : "Light" + std::to_string(i);
+        const auto node = session->scene().resolve(name);
+        REQUIRE(node);
+        CHECK(std::ranges::count_if(inside, [&](std::size_t index) {
+          return lights.at(index).node == node.get();
+        }) == (name == absent ? 0 : 1));
+      }
+    };
+    checkLights(extractor.fullSnapshot(), "Spare");
+    session->context().postEvent(session->scene().resolve("Light0").get(), "set_on", false);
+    session->context().postEvent(session->scene().resolve("Spare").get(), "set_on", true);
+    session->tick(1);
+    checkLights(extractor.fullSnapshot(), "Light0");
+  }
+}
+
 TEST_CASE("RuntimeSession routes optional presentation fields without a rendering consumer") {
   const auto doc = x3d::codec::parseDocument(R"(<X3D profile="CADInterchange" version="4.0"><Scene>
     <NavigationInfo DEF="Navigation"/>

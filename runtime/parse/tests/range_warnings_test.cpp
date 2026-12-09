@@ -121,21 +121,47 @@ TEST_CASE("range warnings: an in-range document yields no warnings") {
   CHECK((x3d::codec::parseDocument(ok).rangeWarnings.empty()));
 }
 
-TEST_CASE("range warnings: SpotLight beamWidth compares against float32 bounds") {
-  // beamWidth 1.570796 is the UOM's truncated pi/2 maximum. Widening that
-  // float32 value to double gives 1.57079601...; compare using float32 bounds.
-  const std::string boundary =
-      "<X3D profile='Immersive' version='4.0'><Scene>"
-      "<SpotLight beamWidth='1.570796'/>"
-      "</Scene></X3D>";
-  CHECK((x3d::codec::parseDocument(boundary).rangeWarnings.empty()));
+TEST_CASE("range warnings: SpotLight cone angles use the declared unit and exact half-pi limit") {
+  const auto document = [](std::string_view unit, std::string_view angles) {
+    return x3d::codec::parseDocument("<X3D profile='Immersive' version='4.0'>" +
+        std::string(unit) + "<Scene><SpotLight DEF='Lamp' " + std::string(angles) + "/></Scene></X3D>");
+  };
+  constexpr std::string_view degrees =
+      "<head><unit category='angle' name='degree' conversionFactor='0.017453292519943295'/></head>";
 
-  //      ...while one step of float precision above the maximum still warns.
-  const std::string above =
-      "<X3D profile='Immersive' version='4.0'><Scene>"
-      "<SpotLight beamWidth='1.5708'/>"
-      "</Scene></X3D>";
-  CHECK((!x3d::codec::parseDocument(above).rangeWarnings.empty()));
+  CHECK(document("", "beamWidth='1.5707963267948966' cutOffAngle='1.5707963267948966'")
+            .rangeWarnings.empty());
+  CHECK(document(degrees, "beamWidth='45' cutOffAngle='90'").rangeWarnings.empty());
+  CHECK(document(degrees, "").rangeWarnings.empty());
+  CHECK(document(degrees, "beamWidth='90'").rangeWarnings.empty());
+  CHECK(document(degrees, "cutOffAngle='90'").rangeWarnings.empty());
+  const auto classic = x3d::codec::parseDocument(
+      "#X3D V4.0 utf8\nPROFILE Immersive\nUNIT angle degree 0.017453292519943295\n"
+      "SpotLight { beamWidth 45 cutOffAngle 90 }", x3d::codec::Encoding::ClassicVRML);
+  const auto json = x3d::codec::parseDocument(
+      R"({"X3D":{"@profile":"Immersive","@version":"4.0","head":{"unit":[{"@category":"angle",)"
+      R"("@name":"degree","@conversionFactor":0.017453292519943295}]},)"
+      R"("Scene":{"-children":[{"SpotLight":{"@beamWidth":45,"@cutOffAngle":90}}]}}})",
+      x3d::codec::Encoding::JSON);
+  for (const auto *doc : {&classic, &json}) {
+    REQUIRE(doc->head.units.size() == 1);
+    REQUIRE(doc->scene.rootNodes.size() == 1);
+    CHECK(doc->scene.rootNodes.front()->nodeTypeName() == "SpotLight");
+    CHECK(doc->rangeWarnings.empty());
+  }
+
+  for (const auto &[unit, angles] : {
+           std::pair<std::string_view, std::string_view>{"", "beamWidth='1.5707965' cutOffAngle='0'"},
+           {degrees, "beamWidth='-1' cutOffAngle='91'"},
+           {degrees, "beamWidth='0' cutOffAngle='-1'"}}) {
+    CAPTURE(angles);
+    const auto warnings = document(unit, angles).rangeWarnings;
+    REQUIRE(warnings.size() == 2);
+    CHECK(warnings[0].fieldName == "beamWidth");
+    CHECK(warnings[1].fieldName == "cutOffAngle");
+    CHECK(warnings[0].defName == "Lamp");
+    CHECK(warnings[1].defName == "Lamp");
+  }
 }
 
 TEST_CASE("range warnings: a cyclic node graph terminates") {
