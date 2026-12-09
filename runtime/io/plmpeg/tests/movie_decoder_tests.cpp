@@ -135,6 +135,23 @@ TEST_CASE("MovieDecoder contract: pl_mpeg / MPEG-1 (Backend A)") {
       readFixture(PLMPEG_FIXTURES_DIR, "redsquare.m1v"), 32, 32);
 }
 
+TEST_CASE("pl_mpeg reports the complete picture duration in MPEG-1 Video and Systems") {
+  namespace backend = x3d::runtime::io::plmpeg;
+  const std::pair<const char *, double> fixtures[] = {{"redsquare.m1v", 1.0}, {"red_tone.mpg", 0.4}};
+  for (const auto &[name, seconds] : fixtures) {
+    CAPTURE(name);
+    const auto decoder = backend::makePlMpegMovieDecoder(
+        readyResolver(readFixture(PLMPEG_FIXTURES_DIR, name)));
+    const auto first = decoder(name, 0.0);
+    REQUIRE(first.ready());
+    CHECK(first.durationSeconds == doctest::Approx(seconds));
+    const auto last = decoder(name, std::numeric_limits<double>::infinity());
+    REQUIRE(last.ready());
+    CHECK(last.durationSeconds == first.durationSeconds);
+    REQUIRE(decoder(name, 0.0).ready());
+  }
+}
+
 TEST_CASE("pl_mpeg decodes a movie MP2 track to mono PCM") {
   // Existing redsquare.m1v is video-only; red_tone.mpg is a generated 32x32 red/MPEG-1 + 1 kHz MP2 fixture.
   // Regenerate (one command):

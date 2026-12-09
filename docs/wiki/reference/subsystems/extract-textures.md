@@ -394,10 +394,15 @@ unchanged. Decoded image data crosses the `TextureResolver` seam as
 
 ### Movie frame decoding
 
-`MovieDecoder` is a consumer-owned callback. The SDK surfaces a MovieTexture
-URL and lifecycle state; the host supplies the requested media time and uploads
-the returned frame. `x3d_plmpeg` provides MPEG-1 decoding when
-`X3D_CPP_BUILD_PLMPEG` is enabled, and the PoC renderer uses this path. The host selects a decoder for its media format.
+`MovieDecoder` is a consumer-owned callback. The OpenGL example reads the
+source-media position from `MediaTimeSystem::movieFrameTime(movie)`, then calls
+`decodeMovieCandidates` with the authored URLs and a decoder bound to the
+texture's document base. The decoder returns a frame and, when available, the
+normal duration in seconds. The consumer passes a newly discovered duration to
+`reportMovieDuration` and uploads the frame. The shared media clock handles
+forward and reverse playback, looping, pauses, and the frozen frame after a stop.
+`x3d_plmpeg` provides MPEG-1 Systems and Video decoding when
+`X3D_CPP_BUILD_PLMPEG` is enabled.
 
 ### Texture load outputs (X3D 4.1)
 

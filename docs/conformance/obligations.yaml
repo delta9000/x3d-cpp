@@ -11318,10 +11318,9 @@
 - id: immersive-prose-movietexture
   source: E.5/table-E.3/48
   surface: host
-  status: partial
+  status: verified
   summary: "MovieTexture file rule: MPEG1-Systems and MPEG1-Video formats (see [I14496-1]). Browser requirement: MPEG1-Systems and MPEG1-Video formats (see [I14496-1]). Display one active movie texture."
   evidence: ["native:x3d_poc_movie_fallback_gl"]
-  remaining: "The OpenGL pl_mpeg configuration draws both required MPEG-1 formats. Verify active playback over time with the host's media lifecycle."
 
 - id: immersive-prose-multitexture
   source: E.5/table-E.3/49
@@ -13263,10 +13262,9 @@
 - id: full-prose-movietexture
   source: F.5/table-F.3/123
   surface: host
-  status: partial
+  status: verified
   summary: "MovieTexture file rule: MPEG1-Systems and MPEG1-Video formats (see [I14496-1]). Browser requirement: MPEG1-Systems and MPEG1-Video formats (see [I14496-1]). Display one active movie texture."
   evidence: ["native:x3d_poc_movie_fallback_gl"]
-  remaining: "The OpenGL pl_mpeg configuration draws both required MPEG-1 formats. Verify active playback over time with the host's media lifecycle."
 
 - id: full-prose-multitexture
   source: F.5/table-F.3/124
@@ -16760,19 +16758,26 @@
   source: 18.4.2/prose/7
   legacy: ["18.4.2@939056c8178d"]
   surface: host
-  status: partial
+  status: verified
   summary: "Duration reports normal playback duration when loaded, added or changed by a source change. Unknown duration is -1 and pitch or speed alone does not change the reported duration."
-  evidence: ["native:consumer reported MovieTexture duration drives lifecycle"]
-  remaining: "Observe duration_changed at load and insertion and exclude changes on pitch and speed writes."
+  evidence:
+    - "native:pl_mpeg reports the complete picture duration in MPEG-1 Video and Systems"
+    - "native:consumer reported MovieTexture duration drives lifecycle"
+    - "native:MovieTexture duration reports once and a new URL clears the old duration"
+    - "native:MovieTexture emits the known duration when inserted into the runtime"
 
 - id: texturing-prose-movie-speed
   source: 18.4.2/prose/8
   legacy: ["18.4.2@dfc8241338f5", "18.4.2@7af42cccd4c0"]
   surface: host
-  status: partial
+  status: verified
   summary: "Playback speed determines local movie time and cycle length. Zero shows frame zero, negative starts at the last frame and reverses, and an inactive movie retains its final displayed frame. Active speed writes are ignored."
-  evidence: ["native:MovieTexture ignores speed changes while active", "native:media time: MovieTexture pass length is duration over speed"]
-  remaining: "Observe frame selection for zero, positive and negative speeds and for inactive transitions."
+  evidence:
+    - "native:MovieTexture ignores speed changes while active"
+    - "native:media time: MovieTexture pass length is duration over speed"
+    - "native:MovieTexture frame time freezes at pause and after scheduled stop"
+    - "native:MovieTexture frame time supports reverse, looping and zero speed"
+    - "native:x3d_poc_movie_fallback_gl"
 
 - id: texturing-prose-multitexture-stages
   source: 18.4.3/prose/6
