@@ -15,7 +15,9 @@
 #include "x3d/nodes/Gain.hpp"
 #include "x3d/nodes/OscillatorSource.hpp"
 
+#include <cmath>
 #include <cstdio>
+#include <numbers>
 #include <memory>
 #include <vector>
 
@@ -174,6 +176,85 @@ TEST_CASE("a 440 Hz tone through LOWPASS and Gain 0.5 comes out at half amplitud
                rLo, rHi, rHi > 0 ? rLo / rHi : 0.0);
   CHECK_MESSAGE((rLo > 0.5), "200 Hz passes the 1 kHz lowpass (near unity)");
   CHECK_MESSAGE((rHi < rLo * 0.1), "15 kHz is strongly attenuated by the 1 kHz lowpass");
+}
+
+TEST_CASE("BiquadFilter renders each X3D response and updates live fields") {
+  using Type = BiquadTypeFilterChoices;
+  // A quarter-second block contains whole cycles of each test tone.
+  constexpr int frames = 12000;
+  auto level = [](Type type, float tone, float gain = 0, float q = 1, float detune = 0) {
+    CAPTURE(type);
+    CAPTURE(tone);
+    Chain c = buildChain(tone, 4000, type, 1);
+    c.biquad->setGain(gain);
+    c.biquad->setQualityFactor(q);
+    c.biquad->setDetune(detune);
+    SoundSystem sys(std::make_shared<BuiltinDspBackend>());
+    X3DExecutionContext ctx;
+    sys.attach(c.dest.get(), ctx);
+    std::vector<float> out;
+    sys.render(frames, kSR, out); // settle transients before measuring
+    sys.render(frames, kSR, out);
+    return rms(out) * std::numbers::sqrt2;
+  };
+
+  CHECK(level(Type::LOWPASS, 500, -12) == doctest::Approx(1).epsilon(0.03));
+  CHECK(level(Type::LOWPASS, 16000) < 0.03);
+  CHECK(level(Type::LOWPASS, 4000, 0, 2) == doctest::Approx(2));
+  CHECK(level(Type::HIGHPASS, 500, 12) < 0.03);
+  CHECK(level(Type::HIGHPASS, 16000) == doctest::Approx(1).epsilon(0.03));
+  CHECK(level(Type::HIGHPASS, 4000, 0, 2) == doctest::Approx(2));
+  CHECK(level(Type::BANDPASS, 4000, -12) == doctest::Approx(1));
+  CHECK(level(Type::BANDPASS, 8000, 0, 4) < level(Type::BANDPASS, 8000, 0, 1) * 0.5);
+  CHECK(level(Type::BANDPASS, 8000, 0, 1, 1200) == doctest::Approx(1));
+  CHECK(level(Type::NOTCH, 4000, 12) < 0.001);
+  CHECK(level(Type::NOTCH, 8000, 0, 4) > level(Type::NOTCH, 8000, 0, 1));
+  CHECK(level(Type::NOTCH, 8000, 0, 1, 1200) < 0.001);
+  CHECK(level(Type::LOWSHELF, 500, 12) == doctest::Approx(3.981).epsilon(0.03));
+  CHECK(level(Type::LOWSHELF, 16000, 12) == doctest::Approx(1).epsilon(0.03));
+  CHECK(level(Type::LOWSHELF, 4000, 12, 0) == doctest::Approx(level(Type::LOWSHELF, 4000, 12, 8)));
+  CHECK(level(Type::HIGHSHELF, 500, -12) == doctest::Approx(1).epsilon(0.03));
+  CHECK(level(Type::HIGHSHELF, 16000, -12) == doctest::Approx(0.2512).epsilon(0.03));
+  CHECK(level(Type::HIGHSHELF, 4000, -12, 0) == doctest::Approx(level(Type::HIGHSHELF, 4000, -12, 8)));
+  CHECK(level(Type::PEAKING, 4000, 12) == doctest::Approx(3.981).epsilon(0.003));
+  CHECK(level(Type::PEAKING, 4000, -12) == doctest::Approx(0.2512).epsilon(0.003));
+  CHECK(level(Type::PEAKING, 8000, 12, 4) < level(Type::PEAKING, 8000, 12, 1));
+  CHECK(level(Type::ALLPASS, 500, 12) == doctest::Approx(1));
+  CHECK(level(Type::ALLPASS, 16000) == doctest::Approx(1));
+
+  Chain c = buildChain(4000, 4000, Type::ALLPASS, 1);
+  auto sys = std::make_shared<SoundSystem>(std::make_shared<BuiltinDspBackend>());
+  auto clock = std::make_shared<SoundTimeSystem>();
+  Scene scene;
+  scene.rootNodes.push_back(c.dest);
+  X3DExecutionContext ctx;
+  ctx.buildSceneGraph(scene);
+  sys->attach(c.dest.get(), ctx);
+  clock->attach(c.osc.get(), ctx);
+  clock->attach(c.biquad.get(), ctx);
+  clock->attach(c.gain.get(), ctx);
+  ctx.addSystem(clock);
+  ctx.addSystem(sys);
+
+  std::vector<float> out;
+  auto inPhaseGain = [&] {
+    sys->render(frames, kSR, out);
+    sys->render(frames, kSR, out);
+    REQUIRE(out.size() == frames);
+    double projection = 0;
+    for (int i = 0; i < frames; ++i)
+      projection += out[i] * std::sin(i * std::numbers::pi / 6);
+    return 2 * projection / frames;
+  };
+  CHECK(inPhaseGain() == doctest::Approx(-1));
+
+  c.biquad->setType(Type::PEAKING);
+  ctx.postEvent(c.biquad.get(), "gain", std::any(SFFloat{6}));
+  ctx.tick(0.1);
+  CHECK(inPhaseGain() == doctest::Approx(1.9953).epsilon(0.003));
+  ctx.postEvent(c.biquad.get(), "gain", std::any(SFFloat{-6}));
+  ctx.tick(0.2);
+  CHECK(inPhaseGain() == doctest::Approx(0.5012).epsilon(0.003));
 }
 
 TEST_CASE("an inbound event ramps Gain.gain") {

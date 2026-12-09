@@ -7519,3 +7519,19 @@
     output sample preserves the continuous cursor, including Doppler
     phase. The media clock excludes paused time. Exact PCM tests cover the
     first pull, repeated pulls at one timestamp, loop wrap and resume.
+
+
+- id: SOUND-BIQUAD-RESPONSE
+  nodes: [BiquadFilter]
+  clause: "16.4.4, Table 16.2"
+  severity: major
+  status: fixed
+  summary: The SDK renders all eight BiquadFilter responses and applies authored dB gain to shelves and peaking.
+  note: >-
+    The built-in backend previously treated gain as an output multiplier
+    and left the three equalizer responses flat. The native regression
+    measures pass and stop bands, detuned center frequency, Q, allpass
+    phase, the shelf and peak boost or cut, and a live change in type
+    and gain. Table 16.2 leaves the shelf slope unspecified and excludes
+    qualityFactor for shelves. The backend uses the monotonic S = 1
+    shelf from the W3C Audio EQ Cookbook.

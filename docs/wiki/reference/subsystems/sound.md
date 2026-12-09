@@ -64,7 +64,7 @@ snapshot reads on each built-in backend instance.
 | Node | Built-in behavior |
 |---|---|
 | `Gain` | Multiplies the input by `gain`. |
-| `BiquadFilter` | Applies low-pass, high-pass, band-pass, notch, or all-pass filtering. Lowshelf, highshelf, and peaking use a flat response: X3D has no dB gain field, and Web Audio's default 0 dB gain is flat too. Non-finite `frequency`, `detune` or `qualityFactor` pass the input through; a non-finite output sample renders as 0 and restarts the filter state. |
+| `BiquadFilter` | Renders all eight filter modes and updates frequency, detune, type, Q, and gain during playback. The shelf and peaking modes use `gain` in decibels. The shelf modes have a fixed monotonic slope and ignore `qualityFactor`. Invalid active parameters pass the input through. A non-finite output sample renders as 0 and restarts the filter state. |
 | `Delay` | Delays each channel by `delayTime` clamped to `[0, maxDelayTime]`, then applies `gain`. As in Web Audio, `maxDelayTime` is capped at 180 s. |
 | `DynamicsCompressor` | Applies soft-knee compression using `threshold`, `knee`, `ratio`, `attack`, `release`, and `gain`. The knee starts at threshold. Attack and release set the time per 10 dB of gain change. The next tick publishes the nonnegative attenuation in dB, or zero after a silent block. |
 | `WaveShaper` | Looks up each sample in the current `curve` by linear interpolation and applies `gain`. An empty curve applies gain alone. `2X` and `4X` shape at that multiple of the render rate (see [Oversampling](#oversampling)). |

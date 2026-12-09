@@ -19225,10 +19225,12 @@
 - id: sound-prose-biquad
   source: 16.4.4/table-16.2/2
   surface: host
-  status: partial
-  summary: "The filters cover lowpass, highpass, bandpass, low and high shelves, peaking, notch and allpass. Frequency and cents detune locate the operating point, Q applies to the relevant filters, and peaking and shelves use decibel gain."
-  evidence: ["native:a 440 Hz tone through LOWPASS and Gain 0.5 comes out at half amplitude"]
-  remaining: "Measure response, cutoff, Q and phase for every model and verify unused parameters."
+  status: verified
+  summary: "The SDK renders all eight filter models. Frequency and cents detune locate the operating point, Q shapes the applicable responses, and gain in dB controls only the shelves and peaking. Live type and gain edits update the filter."
+  evidence: ["native:a 440 Hz tone through LOWPASS and Gain 0.5 comes out at half amplitude", "native:BiquadFilter renders each X3D response and updates live fields"]
+  finding: SOUND-BIQUAD-RESPONSE
+  sdk:
+    disposition: sdk
 
 - id: sound-prose-buffer-audio
   source: 16.4.5/prose/2

@@ -132,7 +132,7 @@ struct NodeParams {
   float detune = 0.0f;
   /** @brief Quality factor (Q) for the biquad. */
   float q = 1.0f;
-  /** @brief Linear gain multiplier (Gain node, or a source/processing gain). */
+  /** @brief Gain in dB for Biquad nodes. Linear multiplier for other nodes. */
   float gain = 1.0f;
   /** @brief Whether this source or processing node is enabled. */
   bool enabled = true;
@@ -316,7 +316,8 @@ enum class Param {
   Hrtf, InterauralDistance,
   // Processing-node tail in seconds; WaveShaper oversampling factor (1, 2, 4).
   TailTime, Oversample,
-  EllipsoidLocalDistance, EllipsoidLocalCosine
+  EllipsoidLocalDistance, EllipsoidLocalCosine,
+  BiquadFilterType // a FilterType value
 };
 
 /**

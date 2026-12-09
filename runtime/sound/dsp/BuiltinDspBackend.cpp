@@ -261,22 +261,28 @@ struct BiquadCoeffs {
 };
 
 BiquadCoeffs computeBiquad(FilterType type, double freqHz, double q,
-                           double detuneCents, double sampleRate) {
+                           double detuneCents, double gainDb, double sampleRate) {
   BiquadCoeffs c;
   if (!(sampleRate > 0.0)) return c;
   // Non-finite parameters pass the signal through rather than poison the state.
-  if (!std::isfinite(freqHz) || !std::isfinite(detuneCents) || !std::isfinite(q)) return c;
+  const bool shelf = type == FilterType::Lowshelf || type == FilterType::Highshelf;
+  const bool equalizer = shelf || type == FilterType::Peaking;
+  if (!std::isfinite(freqHz) || !std::isfinite(detuneCents) ||
+      (!shelf && !std::isfinite(q))) return c;
+  if (equalizer && (!std::isfinite(gainDb) || gainDb == 0.0)) return c;
+  // W3C Audio EQ Cookbook amplitude term. Shelves use the monotonic S = 1 slope.
+  const double amplitude = equalizer ? std::pow(10.0, gainDb / 40.0) : 1.0;
+  if (!std::isfinite(amplitude) || amplitude == 0.0) return c;
   double f0 = detuned(freqHz, detuneCents);
   // Clamp the cutoff into a sane open interval below Nyquist.
   double nyq = sampleRate * 0.5;
   if (!(f0 >= 1.0)) f0 = 1.0; // also 0 Hz times an infinite detune factor (NaN)
   if (f0 > nyq * 0.999) f0 = nyq * 0.999;
-  if (q < 1e-4) q = 1e-4;
 
   double w0 = kTwoPi * f0 / sampleRate;
   double cosw0 = std::cos(w0);
   double sinw0 = std::sin(w0);
-  double alpha = sinw0 / (2.0 * q);
+  double alpha = shelf ? 0.0 : sinw0 / (2.0 * std::max(q, 1e-4));
 
   double a0 = 1.0 + alpha;
   double b0 = 0, b1 = 0, b2 = 0, a1 = 0, a2 = 0;
@@ -317,11 +323,28 @@ BiquadCoeffs computeBiquad(FilterType type, double freqHz, double q,
     a1 = -2.0 * cosw0;
     a2 = 1.0 - alpha;
     break;
-  case FilterType::Lowshelf:
-  case FilterType::Highshelf:
   case FilterType::Peaking:
-    // Need a dB gain parameter the seam does not yet carry -> pass-through.
-    return BiquadCoeffs{1, 0, 0, 0, 0};
+    b0 = 1.0 + alpha * amplitude;
+    b1 = a1 = -2.0 * cosw0;
+    b2 = 1.0 - alpha * amplitude;
+    a0 = 1.0 + alpha / amplitude;
+    a2 = 1.0 - alpha / amplitude;
+    break;
+  case FilterType::Lowshelf:
+  case FilterType::Highshelf: {
+    const double sum = amplitude + 1.0;
+    const double difference = amplitude - 1.0;
+    const double slopeTerm = sinw0 * std::sqrt(2.0 * amplitude);
+    const double signedCos = type == FilterType::Lowshelf ? cosw0 : -cosw0;
+    const double sign = type == FilterType::Lowshelf ? 1.0 : -1.0;
+    b0 = amplitude * (sum - difference * signedCos + slopeTerm);
+    b1 = sign * 2.0 * amplitude * (difference - sum * signedCos);
+    b2 = amplitude * (sum - difference * signedCos - slopeTerm);
+    a0 = sum + difference * signedCos + slopeTerm;
+    a1 = -sign * 2.0 * (difference + sum * signedCos);
+    a2 = sum + difference * signedCos - slopeTerm;
+    break;
+  }
   }
 
   c.b0 = b0 / a0;
@@ -329,6 +352,8 @@ BiquadCoeffs computeBiquad(FilterType type, double freqHz, double q,
   c.b2 = b2 / a0;
   c.a1 = a1 / a0;
   c.a2 = a2 / a0;
+  if (!std::isfinite(c.b0) || !std::isfinite(c.b1) || !std::isfinite(c.b2) ||
+      !std::isfinite(c.a1) || !std::isfinite(c.a2)) return {};
   return c;
 }
 
@@ -1169,14 +1194,14 @@ struct BuiltinDspBackend::Impl {
         convolve(voice, n, pull.sampleRate);
       break;
     case NodeKind::Biquad: {
-      const auto c = computeBiquad(p.filterType, p.frequency, p.q, p.detune, pull.sampleRate);
+      const auto c = computeBiquad(p.filterType, p.frequency, p.q, p.detune, p.gain, pull.sampleRate);
       if (voice.biquad.size() != static_cast<std::size_t>(out.channels))
         voice.biquad.assign(out.channels, BiquadHistory{});
       for (std::size_t i = 0; i < out.samples.size(); ++i) {
         auto &h = voice.biquad[i % out.channels];
         const double x = out.samples[i];
         double y = c.b0 * x + c.b1 * h.x1 + c.b2 * h.x2 - c.a1 * h.y1 - c.a2 * h.y2;
-        if (!std::isfinite(y)) {
+        if (!std::isfinite(y) || std::abs(y) > std::numeric_limits<float>::max()) {
           // One non-finite sample would otherwise stay in the feedback state
           // forever: drop it and restart the filter from silence.
           h = BiquadHistory{};
@@ -1187,7 +1212,7 @@ struct BuiltinDspBackend::Impl {
         h.x1 = x;
         h.y2 = h.y1;
         h.y1 = y;
-        out.samples[i] = static_cast<float>(y * p.gain);
+        out.samples[i] = static_cast<float>(y);
       }
       break;
     }
@@ -1380,6 +1405,12 @@ void BuiltinDspBackend::setParam(NodeHandle node, Param param, float value) {
   case Param::Detune:     it->second.params.detune             = value; break;
   case Param::Q:          it->second.params.q                  = value; break;
   case Param::Gain:       it->second.params.gain               = value; break;
+  case Param::BiquadFilterType:
+    if (it->second.kind == NodeKind::Biquad &&
+        value >= static_cast<float>(FilterType::Lowpass) &&
+        value <= static_cast<float>(FilterType::Allpass))
+      it->second.params.filterType = static_cast<FilterType>(value);
+    break;
   case Param::Enabled:
     if (it->second.kind == NodeKind::Convolver && it->second.params.enabled && value == 0)
       for (auto &[path, voice] : it->second.voices) voice.convolver = {};
