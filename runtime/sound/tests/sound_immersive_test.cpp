@@ -18,6 +18,7 @@
 
 #include "X3DExecutionContext.hpp"
 #include "X3DScene.hpp"
+#include "X3DSceneBridge.hpp"
 
 #include "x3d/nodes/AudioClip.hpp"
 #include "x3d/nodes/AudioDestination.hpp"
@@ -203,6 +204,58 @@ TEST_CASE("Full profile: a 30-second PCM WAV clip plays through its final second
       CHECK(rmsStereo(lr) < 1e-6);
   }
   CHECK_FALSE(clip->getIsActive());
+}
+
+TEST_CASE("Immersive Sound plays two active PCM clips in the same block") {
+  constexpr int rate = 8000;
+  const auto wav = makeWav16(rate, 1, rate);
+  auto leftClip = std::make_shared<AudioClip>();
+  leftClip->setUrl({"left.wav"});
+  leftClip->setLoop(true);
+  auto rightClip = std::make_shared<AudioClip>();
+  rightClip->setUrl({"right.wav"});
+  rightClip->setLoop(true);
+  auto left = std::make_shared<Sound>();
+  left->setSource(leftClip);
+  left->setLocation({-1, 0, 0});
+  auto right = std::make_shared<Sound>();
+  right->setSource(rightClip);
+  right->setLocation({1, 0, 0});
+
+  Scene scene;
+  scene.rootNodes = {left, right};
+  X3DExecutionContext ctx;
+  ctx.buildSceneGraph(scene);
+  attachStandardRuntime(scene, ctx);
+  ctx.setViewerWorldPose(Mat4::identity());
+  auto sound = std::make_shared<SoundSystem>(std::make_shared<BuiltinDspBackend>());
+  sound->setAssetResolver([&](const std::string &url, extract::AssetKind) {
+    if (url == "left.wav" || url == "right.wav")
+      return extract::AssetResult::makeReady(wav);
+    return extract::AssetResult::makeFailed();
+  });
+  sound->setAudioDecoder(io::wav::makeWavDecoder());
+  sound->attach(left.get(), ctx);
+  sound->attach(right.get(), ctx);
+  REQUIRE(sound->destinationCount() == 2);
+  sound->setMaxVoices(2);
+  ctx.addSystem(sound);
+  ctx.tick(0);
+
+  std::vector<MFFloat> blocks;
+  sound->renderAllDestinations(80, rate, 2, blocks);
+  REQUIRE(blocks.size() == 2);
+  CHECK(leftClip->getIsActive());
+  CHECK(rightClip->getIsActive());
+  REQUIRE(sound->voices().size() == 2);
+  for (const auto &voice : sound->voices()) {
+    CAPTURE(voice.destination);
+    CHECK(voice.playing);
+  }
+  CHECK(x3d::test::rmsL(blocks[0]) > 0.3);
+  CHECK(x3d::test::rmsR(blocks[0]) == 0.0);
+  CHECK(x3d::test::rmsL(blocks[1]) == 0.0);
+  CHECK(x3d::test::rmsR(blocks[1]) > 0.3);
 }
 
 TEST_CASE("AudioClip load FALSE defers reading the url") {

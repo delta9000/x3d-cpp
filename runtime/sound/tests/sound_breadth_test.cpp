@@ -286,6 +286,36 @@ TEST_CASE("ChannelSplitter outputs feed the corresponding receiving nodes") {
   CHECK(goertzel(ear(out, 1), 800.0, kRate) < 1e-5);
 }
 
+TEST_CASE("Split mono convolvers and a merger render a stereo response matrix") {
+  auto source = buffer({1, 0, 0, 0, 0, 0, 0, 0,
+                        0, 1, 0, 0, 0, 0, 0, 0});
+  source->setNumberOfChannels(2);
+  auto splitter = std::make_shared<ChannelSplitter>();
+  splitter->setChildren({source});
+  auto inputLeft = std::make_shared<Gain>();
+  auto inputRight = std::make_shared<Gain>();
+  splitter->setOutputs({inputLeft, inputRight});
+
+  const auto filter = [](const SFNode &input, MFFloat response) {
+    auto convolver = std::make_shared<Convolver>();
+    convolver->setBuffer(std::move(response));
+    convolver->setChildren({input});
+    return convolver;
+  };
+  auto outputLeft = std::make_shared<Gain>();
+  outputLeft->setChildren({filter(inputLeft, {0.5f}), filter(inputRight, {0, 0.25f})});
+  auto outputRight = std::make_shared<Gain>();
+  outputRight->setChildren({filter(inputLeft, {0, 0, -0.125f}), filter(inputRight, {0, 0, 0.75f})});
+  auto merger = std::make_shared<ChannelMerger>();
+  merger->setChildren({outputLeft, outputRight});
+  SoundScene rig({destination({merger}), splitter});
+
+  CHECK(rig.stereo(2) == MFFloat{0.5f, 0, 0, 0});
+  CHECK(rig.stereo(3) == MFFloat{0.25f, -0.125f, 0, 0.75f, 0, 0});
+  rig.ctx.tick(1);
+  CHECK(merger->getChannelCount() == 2);
+}
+
 TEST_CASE("ChannelSplitter preserves sparse output indices across width changes") {
   MFFloat samples(kMaxAudioChannels, 0.0f);
   samples.front() = 0.125f;
