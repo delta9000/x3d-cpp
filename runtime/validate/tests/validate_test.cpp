@@ -1954,6 +1954,149 @@ TEST_CASE("MPEG4Interactive counts UTF-8 octets in authored DEF names") {
   }
 }
 
+TEST_CASE("validate enforces geometry index and primitive limits by profile") {
+  const auto repeat = [](std::string_view value, int count) {
+    std::string list;
+    list.reserve(value.size() * count);
+    for (int i = 0; i < count; ++i) list += value;
+    return list;
+  };
+  const auto issues = [](std::string_view profile, std::string_view node, const std::string &attributes) {
+    const auto xml = "<X3D version='4.0' profile='" + std::string(profile) + "'><Scene><Shape><" +
+        std::string(node) + " " + attributes + "/></Shape></Scene></X3D>";
+    return only(parse(xml.c_str()), Category::Range);
+  };
+  const auto has = [](const auto &diagnostics, std::string_view text) {
+    return std::ranges::any_of(diagnostics, [&](const auto &d) {
+      return d.message.find(text) != std::string::npos;
+    });
+  };
+
+  const auto lineIndices = repeat("0 1 2 ", 5000);
+  const auto fanAtLimit = repeat("0 1 2 -1 ", 3749) + "0 1 2 3";
+  const auto longStrip = repeat("0 1 2 ", 1667);
+  for (const std::string_view profile : {"Interchange", "Interactive", "MPEG4Interactive",
+                                         "Immersive", "Full", "MedicalInterchange"}) {
+    CAPTURE(profile);
+    CHECK(issues(profile, "LineSet", "vertexCount='7500 7500'").empty());
+    CHECK(has(issues(profile, "LineSet", "vertexCount='7500 7501'"), ".vertexCount allows at most 15,000 vertices"));
+    CHECK(issues(profile, "IndexedLineSet", "coordIndex='" + lineIndices + "' colorIndex='" + lineIndices + "'").empty());
+    const auto over = issues(profile, "IndexedLineSet",
+        "coordIndex='" + lineIndices + "-1' colorIndex='" + lineIndices + "0'");
+    REQUIRE(over.size() == 2);
+    CHECK(has(over, ".coordIndex allows at most 15,000 index entries"));
+    CHECK(has(over, ".colorIndex allows at most 15,000 index entries"));
+    CHECK(issues(profile, "IndexedTriangleSet", "index='" + lineIndices + "'").empty());
+    const auto triangles = issues(profile, "IndexedTriangleSet", "index='" + lineIndices + "0 1 2'");
+    if (profile == "MPEG4Interactive") {
+      CHECK(triangles.empty());
+      continue;
+    }
+    CHECK(has(triangles, "15,000 index entries"));
+    CHECK(has(triangles, "5,000 faces") ==
+        (profile != "Immersive" && profile != "Full"));
+
+    for (const auto *node : {"IndexedTriangleFanSet", "IndexedTriangleStripSet"}) {
+      CAPTURE(node);
+      CHECK(issues(profile, node, "index='" + fanAtLimit + "'").empty());
+      const auto overIndex = issues(profile, node, "index='" + fanAtLimit + " -1'");
+      REQUIRE(overIndex.size() == 1);
+      CHECK(has(overIndex, "15,000 index entries"));
+      const auto faces = issues(profile, node, "index='" + longStrip + " 0 1'");
+      if (profile == "Immersive" || profile == "Full") {
+        CHECK(faces.empty());
+      } else {
+        REQUIRE(faces.size() == 1);
+        CHECK(has(faces, "5,000 faces"));
+      }
+    }
+  }
+}
+
+TEST_CASE("validate counts authored triangles across complete groups and their runs") {
+  const auto issues = [](std::string_view profile, const std::string &mesh) {
+    const auto xml = "<X3D version='4.0' profile='" + std::string(profile) +
+        "'><Scene><Shape>" + mesh + "</Shape></Scene></X3D>";
+    return only(parse(xml.c_str()), Category::Range);
+  };
+  const auto coords = [](int count, std::string_view tuple) {
+    std::string values;
+    for (int i = 0; i < count; ++i) values += tuple;
+    return values;
+  };
+  for (const std::string_view profile : {"Interchange", "Interactive", "MedicalInterchange"}) {
+    CAPTURE(profile);
+    for (const auto &[node, field] : {std::pair{"TriangleFanSet", "fanCount"},
+                                       std::pair{"TriangleStripSet", "stripCount"}}) {
+      const auto source = [&](const char *counts) {
+        return "<" + std::string(node) + " " + field + "='" + counts + "'/>";
+      };
+      CHECK(issues(profile, source("5002 5002 5002")).empty());
+      const auto longRun = issues(profile, source("5003"));
+      REQUIRE(longRun.size() == 1);
+      CHECK(longRun.front().message.find("5,000 triangles per run") != std::string::npos);
+      const auto manyRuns = issues(profile, source("5002 5002 5002 3"));
+      REQUIRE(manyRuns.size() == 1);
+      CHECK(manyRuns.front().message.find("15,000 triangles in total") != std::string::npos);
+    }
+    // A partial final group contributes no triangle.
+    const auto mesh = [&](int count) {
+      return "<TriangleSet><Coordinate point='" + coords(count, "0 0 0 ") + "'/></TriangleSet>";
+    };
+    CHECK(issues(profile, mesh(45000)).empty());
+    CHECK(issues(profile, mesh(45002)).empty());
+    const auto over = issues(profile, mesh(45003));
+    REQUIRE(over.size() == 1);
+    CHECK(over.front().message.find("15,000 triangles") != std::string::npos);
+  }
+  for (const std::string_view profile : {"Immersive", "Full"}) {
+    CAPTURE(profile);
+    for (const auto *node : {"TriangleFanSet", "TriangleSet", "TriangleStripSet"}) {
+      const auto mesh = [&](int count) {
+        return "<" + std::string(node) + "><Coordinate point='" + coords(count, "0 0 0 ") +
+            "'/></" + node + ">";
+      };
+      CHECK(issues(profile, mesh(15000)).empty());
+      const auto over = issues(profile, mesh(15001));
+      CHECK(std::ranges::any_of(over, [&](const auto &d) {
+        return d.message.starts_with(std::string(node) + ".coord");
+      }));
+    }
+    const auto mesh2d = [&](int count) {
+      return "<TriangleSet2D vertices='" + coords(count, "0 0 ") + "'/>";
+    };
+    CHECK(issues(profile, mesh2d(15000)).empty());
+    REQUIRE(issues(profile, mesh2d(15001)).size() == 1);
+  }
+}
+
+TEST_CASE("profile index limits apply to every IndexedFaceSet array and each source scope") {
+  const auto face = [](std::size_t count) {
+    std::string array;
+    for (std::size_t i = 0; i < count; ++i) array += "0 ";
+    return "<Shape><IndexedFaceSet colorIndex='" + array + "' normalIndex='" + array +
+        "' texCoordIndex='" + array + "'/></Shape>";
+  };
+  const auto scene = [&](std::string_view profile, const std::string &body) {
+    return parse(("<X3D version='4.0' profile='" + std::string(profile) + "'><Scene>" + body +
+        "</Scene></X3D>").c_str());
+  };
+  CHECK(only(scene("Interchange", face(65534)), Category::Range).empty());
+  CHECK(only(scene("Interchange", face(65535)), Category::Range).size() == 3);
+  CHECK(only(scene("Full", face(14999)), Category::Range).empty());
+  const auto source = "<ProtoDeclare name='Example'><ProtoBody>" + face(15000) +
+      "</ProtoBody></ProtoDeclare>";
+  CHECK(only(scene("Full", source), Category::Range).size() == 3);
+  const auto inlined = sdk::parseDocument(
+      R"(<X3D version='4.0' profile='Full'><Scene><Inline url='"limit.x3d"'/></Scene></X3D>)",
+      sdk::Encoding::XML, "", {}, [&](const auto &, const auto &) {
+        auto child = scene("Full", face(15000));
+        return std::make_shared<sdk::Scene>(std::move(child.scene));
+      });
+  REQUIRE(inlined.scene.expandedInlineScenes.size() == 1);
+  CHECK(only(inlined, Category::Range).size() == 3);
+}
+
 TEST_CASE("Interchange-family profiles validate IndexedFaceSet file limits") {
   const auto mesh = [](const std::string &profile, const std::string &indices) {
     const std::string xml = "<X3D version='4.0' profile='" + profile + "'><Scene>"

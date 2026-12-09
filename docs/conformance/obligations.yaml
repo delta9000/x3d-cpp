@@ -9553,8 +9553,12 @@
   surface: host
   status: partial
   summary: "IndexedFaceSet limits are 10 vertices per face, 5,000 faces and fewer than 65,535 file indices. The host index capacity is 65,535 per index field."
-  evidence: ["native:Interchange-family profiles validate IndexedFaceSet file limits"]
-  remaining: "Measure the host capacity separately and check the auxiliary index arrays at the applicable file limits."
+  evidence:
+    - "native:Interchange-family profiles validate IndexedFaceSet file limits"
+    - "native:profile index limits apply to every IndexedFaceSet array and each source scope"
+  remaining: "Exercise the runtime storage capacity of 65,535 slots independently for each index field."
+  sdk:
+    disposition: sdk
 
 - id: mpeg4-prose-indexed-face-validity
   source: D.5/table-D.3/18
@@ -9569,9 +9573,12 @@
 - id: mpeg4-prose-line-capacities
   source: D.5/table-D.3/19
   surface: host
-  status: gap
+  status: verified
   summary: "IndexedLineSet and LineSet require 15,000 vertices, and IndexedLineSet also requires 15,000 indices per index field. Some IndexedLineSet input events are optional."
-  remaining: "Verify both node families and the index boundary with the profile's permitted field omissions."
+  evidence:
+    - "native:validate enforces geometry index and primitive limits by profile"
+    - "native:RuntimeSession: extracts line and triangle runs at authored profile capacities"
+    - "native:x3d_cpuraster_interchange_test"
 
 - id: mpeg4-prose-inline
   source: D.5/table-D.3/20
@@ -9964,10 +9971,12 @@
 - id: interchange-prose-indexed-face-limits
   source: B.5/table-B.3/15
   surface: document
-  status: partial
-  summary: "Authoring limits include at most ten vertices per face, at most 5,000 faces and fewer than 65,535 coordIndex entries. Face lists require the final terminator and no repeated index."
-  evidence: ["native:Interchange-family profiles validate IndexedFaceSet file limits"]
-  remaining: "Add coordinate-space checks for distinct positions, planarity and self-intersection, and verify minimum host capacities separately."
+  status: verified
+  summary: "An IndexedFaceSet can author at most ten vertices per face, at most 5,000 faces and fewer than 65,535 entries per index field. Faces require a final terminator, unique indices, distinct positions, planarity and no self-intersections."
+  evidence:
+    - "native:Interchange-family profiles validate IndexedFaceSet file limits"
+    - "native:Geometry3D level 2 validates complete and well-defined IndexedFaceSet faces"
+    - "native:profile index limits apply to every IndexedFaceSet array and each source scope"
 
 - id: interchange-prose-indexed-face-host
   source: B.5/table-B.3/15
@@ -9979,23 +9988,32 @@
 - id: interchange-prose-line-capacities
   source: B.5/table-B.3/16
   surface: host
-  status: gap
+  status: verified
   summary: "The line nodes allow 15,000 vertices. IndexedLineSet also allows 15,000 indices per index field."
-  remaining: "Verify author maxima and rendering at the limits."
+  evidence:
+    - "native:validate enforces geometry index and primitive limits by profile"
+    - "native:RuntimeSession: extracts line and triangle runs at authored profile capacities"
+    - "native:x3d_cpuraster_interchange_test"
 
 - id: interchange-prose-indexed-triangle-capacities
   source: B.5/table-B.3/17
   surface: host
-  status: gap
+  status: verified
   summary: "The three indexed triangle forms allow 5,000 faces and 15,000 indices per index field."
-  remaining: "Verify each evaluator at the exact file and host limits."
+  evidence:
+    - "native:validate enforces geometry index and primitive limits by profile"
+    - "native:validate counts authored triangles across complete groups and their runs"
+    - "native:RuntimeSession: extracts line and triangle runs at authored profile capacities"
 
 - id: interchange-prose-triangle-capacities
   source: B.5/table-B.3/46
   surface: host
-  status: gap
+  status: verified
   summary: "The triangle forms allow 15,000 triangles total, with an additional 5,000-triangle maximum per fan or strip where applicable."
-  remaining: "Verify per-primitive and total maxima in a claiming host."
+  evidence:
+    - "native:validate enforces geometry index and primitive limits by profile"
+    - "native:validate counts authored triangles across complete groups and their runs"
+    - "native:RuntimeSession: extracts line and triangle runs at authored profile capacities"
 
 - id: interchange-prose-directional-light
   source: B.5/table-B.3/12
@@ -10322,10 +10340,12 @@
 - id: interactive-prose-indexed-face-limits
   source: C.5/table-C.3/22
   surface: document
-  status: partial
-  summary: "Authoring limits include at most ten vertices per face, at most 5,000 faces and fewer than 65,535 coordIndex entries. Face lists require the final terminator and no repeated index."
-  evidence: ["native:Interchange-family profiles validate IndexedFaceSet file limits"]
-  remaining: "Add coordinate-space checks for distinct positions, planarity and self-intersection, and verify minimum host capacities separately."
+  status: verified
+  summary: "An IndexedFaceSet can author at most ten vertices per face, at most 5,000 faces and fewer than 65,535 entries per index field. Faces require a final terminator, unique indices, distinct positions, planarity and no self-intersections."
+  evidence:
+    - "native:Interchange-family profiles validate IndexedFaceSet file limits"
+    - "native:Geometry3D level 2 validates complete and well-defined IndexedFaceSet faces"
+    - "native:profile index limits apply to every IndexedFaceSet array and each source scope"
 
 - id: interactive-prose-indexed-face-host
   source: C.5/table-C.3/22
@@ -10337,23 +10357,32 @@
 - id: interactive-prose-line-capacities
   source: C.5/table-C.3/23
   surface: host
-  status: gap
+  status: verified
   summary: "The line nodes allow 15,000 vertices. IndexedLineSet also allows 15,000 indices per index field, with optional set_colorIndex and set_coordIndex."
-  remaining: "Verify author maxima and rendering at the limits."
+  evidence:
+    - "native:validate enforces geometry index and primitive limits by profile"
+    - "native:RuntimeSession: extracts line and triangle runs at authored profile capacities"
+    - "native:x3d_cpuraster_interchange_test"
 
 - id: interactive-prose-indexed-triangle-capacities
   source: C.5/table-C.3/24
   surface: host
-  status: gap
+  status: verified
   summary: "The three indexed triangle forms allow 5,000 faces and 15,000 indices per index field."
-  remaining: "Verify each evaluator at the exact file and host limits."
+  evidence:
+    - "native:validate enforces geometry index and primitive limits by profile"
+    - "native:validate counts authored triangles across complete groups and their runs"
+    - "native:RuntimeSession: extracts line and triangle runs at authored profile capacities"
 
 - id: interactive-prose-triangle-capacities
   source: C.5/table-C.3/66
   surface: host
-  status: gap
+  status: verified
   summary: "The triangle forms allow 15,000 triangles total, with an additional 5,000-triangle maximum per fan or strip where applicable."
-  remaining: "Verify per-primitive and total maxima in a claiming host."
+  evidence:
+    - "native:validate enforces geometry index and primitive limits by profile"
+    - "native:validate counts authored triangles across complete groups and their runs"
+    - "native:RuntimeSession: extracts line and triangle runs at authored profile capacities"
 
 - id: interactive-prose-directional-light
   source: C.5/table-C.3/18
@@ -10674,16 +10703,22 @@
 - id: cadinterchange-prose-line-capacities
   source: H.5/table-H.3/18
   surface: host
-  status: gap
+  status: verified
   summary: "CAD line geometry requires 5,592,405 vertices or, for indexed forms, indices per index field."
-  remaining: "Verify support at that scale end to end."
+  evidence:
+    - "native:RuntimeSession: CADInterchange exercises geometry limits with full-sized arrays"
 
 - id: cadinterchange-prose-indexed-face-capacities
   source: H.5/table-H.3/19
   surface: host
-  status: gap
+  status: partial
   summary: "The listed quad and indexed triangle forms require 5,592,405 faces and indices. The table also lists an index limit on QuadSet, which has no authored index field."
-  remaining: "Verify the actual browser minimum per geometry family and disposition the index wording for QuadSet."
+  evidence:
+    - "native:RuntimeSession: CADInterchange exercises geometry limits with full-sized arrays"
+  finding: CAD-QUADSET-INDEX-LIMIT
+  remaining: "The extracted indexed meshes reach their authored index boundaries. Verify the independent browser face capacity for the indexed forms and for QuadSet, beyond what the corresponding authored arrays can encode."
+  sdk:
+    disposition: sdk
 
 - id: cadinterchange-prose-geometry-capacities
   source: H.5/table-H.3/39
@@ -10697,9 +10732,10 @@
 - id: cadinterchange-prose-triangle-capacities
   source: H.5/table-H.3/52
   surface: host
-  status: gap
+  status: verified
   summary: "The straight triangle forms require 5,592,405 total triangles, also the stated per-fan and per-strip capacities."
-  remaining: "Verify these capacities in a configured CADInterchange browser."
+  evidence:
+    - "native:RuntimeSession: CADInterchange exercises geometry limits with full-sized arrays"
 
 - id: cadinterchange-prose-shader-names
   source: H.5/table-H.3/15
@@ -10995,30 +11031,42 @@
 - id: immersive-prose-indexedlineset
   source: E.5/table-E.3/29
   surface: host
-  status: gap
+  status: verified
   summary: "IndexedLineSet has the same file limit and browser capacity: 15,000 total vertices. 15,000 indices in any index field."
-  remaining: "Verify authored limits and the stated behavior or capacity in the configured browser."
+  evidence:
+    - "native:validate enforces geometry index and primitive limits by profile"
+    - "native:RuntimeSession: extracts line and triangle runs at authored profile capacities"
+    - "native:x3d_cpuraster_interchange_test"
 
 - id: immersive-prose-indexedtrianglefanset
   source: E.5/table-E.3/30
   surface: host
-  status: gap
+  status: verified
   summary: "IndexedTriangleFanSet has the same file limit and browser capacity: 15,000 total vertices. 15,000 indices in any index field."
-  remaining: "Verify authored limits and the stated behavior or capacity in the configured browser."
+  evidence:
+    - "native:validate enforces geometry index and primitive limits by profile"
+    - "native:validate counts authored triangles across complete groups and their runs"
+    - "native:RuntimeSession: extracts line and triangle runs at authored profile capacities"
 
 - id: immersive-prose-indexedtriangleset
   source: E.5/table-E.3/31
   surface: host
-  status: gap
+  status: verified
   summary: "IndexedTriangleSet has the same file limit and browser capacity: 15,000 total vertices. 15,000 indices in any index field."
-  remaining: "Verify authored limits and the stated behavior or capacity in the configured browser."
+  evidence:
+    - "native:validate enforces geometry index and primitive limits by profile"
+    - "native:validate counts authored triangles across complete groups and their runs"
+    - "native:RuntimeSession: extracts line and triangle runs at authored profile capacities"
 
 - id: immersive-prose-indexedtrianglestripset
   source: E.5/table-E.3/32
   surface: host
-  status: gap
+  status: verified
   summary: "IndexedTriangleStripSet has the same file limit and browser capacity: 15,000 total vertices. 15,000 indices in any index field."
-  remaining: "Verify authored limits and the stated behavior or capacity in the configured browser."
+  evidence:
+    - "native:validate enforces geometry index and primitive limits by profile"
+    - "native:validate counts authored triangles across complete groups and their runs"
+    - "native:RuntimeSession: extracts line and triangle runs at authored profile capacities"
 
 - id: immersive-prose-inline
   source: E.5/table-E.3/33
@@ -11031,9 +11079,12 @@
 - id: immersive-prose-lineset
   source: E.5/table-E.3/38
   surface: host
-  status: gap
+  status: verified
   summary: "LineSet has the same file limit and browser capacity: 15,000 total vertices."
-  remaining: "Verify authored limits and the stated behavior or capacity in the configured browser."
+  evidence:
+    - "native:validate enforces geometry index and primitive limits by profile"
+    - "native:RuntimeSession: extracts line and triangle runs at authored profile capacities"
+    - "native:x3d_cpuraster_interchange_test"
 
 - id: immersive-prose-lod
   source: E.5/table-E.3/40
@@ -11219,30 +11270,42 @@
 - id: immersive-prose-trianglefanset
   source: E.5/table-E.3/82
   surface: host
-  status: gap
+  status: verified
   summary: "TriangleFanSet file rule: 15,000 coordinates. Browser requirement: Full support."
-  remaining: "Verify authored limits and the stated behavior or capacity in the configured browser."
+  evidence:
+    - "native:validate enforces geometry index and primitive limits by profile"
+    - "native:validate counts authored triangles across complete groups and their runs"
+    - "native:RuntimeSession: extracts line and triangle runs at authored profile capacities"
 
 - id: immersive-prose-triangleset
   source: E.5/table-E.3/83
   surface: host
-  status: gap
+  status: verified
   summary: "TriangleSet file rule: 15,000 coordinates. Browser requirement: Full support."
-  remaining: "Verify authored limits and the stated behavior or capacity in the configured browser."
+  evidence:
+    - "native:validate enforces geometry index and primitive limits by profile"
+    - "native:validate counts authored triangles across complete groups and their runs"
+    - "native:RuntimeSession: extracts line and triangle runs at authored profile capacities"
 
 - id: immersive-prose-triangleset2d
   source: E.5/table-E.3/84
   surface: host
-  status: gap
+  status: verified
   summary: "TriangleSet2D file rule: 15,000 coordinates. Browser requirement: Full support."
-  remaining: "Verify authored limits and the stated behavior or capacity in the configured browser."
+  evidence:
+    - "native:validate enforces geometry index and primitive limits by profile"
+    - "native:validate counts authored triangles across complete groups and their runs"
+    - "native:RuntimeSession: extracts line and triangle runs at authored profile capacities"
 
 - id: immersive-prose-trianglestripset
   source: E.5/table-E.3/85
   surface: host
-  status: gap
+  status: verified
   summary: "TriangleStripSet file rule: 15,000 coordinates. Browser requirement: Full support."
-  remaining: "Verify authored limits and the stated behavior or capacity in the configured browser."
+  evidence:
+    - "native:validate enforces geometry index and primitive limits by profile"
+    - "native:validate counts authored triangles across complete groups and their runs"
+    - "native:RuntimeSession: extracts line and triangle runs at authored profile capacities"
 
 - id: immersive-prose-visibilitysensor
   source: E.5/table-E.3/87
@@ -11621,30 +11684,42 @@
 - id: medicalinterchange-prose-indexedlineset
   source: M.5/table-M.3/38
   surface: host
-  status: gap
+  status: verified
   summary: "IndexedLineSet has the same file limit and browser capacity: 15,000 total vertices. 15,000 indices in any index field."
-  remaining: "Verify authored limits and the stated behavior or capacity in the configured browser."
+  evidence:
+    - "native:validate enforces geometry index and primitive limits by profile"
+    - "native:RuntimeSession: extracts line and triangle runs at authored profile capacities"
+    - "native:x3d_cpuraster_interchange_test"
 
 - id: medicalinterchange-prose-indexedtrianglefanset
   source: M.5/table-M.3/39
   surface: host
-  status: gap
+  status: verified
   summary: "IndexedTriangleFanSet has the same file limit and browser capacity: 5,000 total faces. 15,000 indices in any index field."
-  remaining: "Verify authored limits and the stated behavior or capacity in the configured browser."
+  evidence:
+    - "native:validate enforces geometry index and primitive limits by profile"
+    - "native:validate counts authored triangles across complete groups and their runs"
+    - "native:RuntimeSession: extracts line and triangle runs at authored profile capacities"
 
 - id: medicalinterchange-prose-indexedtriangleset
   source: M.5/table-M.3/40
   surface: host
-  status: gap
+  status: verified
   summary: "IndexedTriangleSet has the same file limit and browser capacity: 5,000 total faces. 15,000 indices in any index field."
-  remaining: "Verify authored limits and the stated behavior or capacity in the configured browser."
+  evidence:
+    - "native:validate enforces geometry index and primitive limits by profile"
+    - "native:validate counts authored triangles across complete groups and their runs"
+    - "native:RuntimeSession: extracts line and triangle runs at authored profile capacities"
 
 - id: medicalinterchange-prose-indexedtrianglestripset
   source: M.5/table-M.3/41
   surface: host
-  status: gap
+  status: verified
   summary: "IndexedTriangleStripSet has the same file limit and browser capacity: 5,000 total faces. 15,000 indices in any index field."
-  remaining: "Verify authored limits and the stated behavior or capacity in the configured browser."
+  evidence:
+    - "native:validate enforces geometry index and primitive limits by profile"
+    - "native:validate counts authored triangles across complete groups and their runs"
+    - "native:RuntimeSession: extracts line and triangle runs at authored profile capacities"
 
 - id: medicalinterchange-prose-inline
   source: M.5/table-M.3/42
@@ -11664,9 +11739,12 @@
 - id: medicalinterchange-prose-lineset
   source: M.5/table-M.3/47
   surface: host
-  status: gap
+  status: verified
   summary: "LineSet has the same file limit and browser capacity: 15,000 total vertices."
-  remaining: "Verify authored limits and the stated behavior or capacity in the configured browser."
+  evidence:
+    - "native:validate enforces geometry index and primitive limits by profile"
+    - "native:RuntimeSession: extracts line and triangle runs at authored profile capacities"
+    - "native:x3d_cpuraster_interchange_test"
 
 - id: medicalinterchange-prose-lod
   source: M.5/table-M.3/48
@@ -11823,23 +11901,32 @@
 - id: medicalinterchange-prose-trianglefanset
   source: M.5/table-M.3/95
   surface: host
-  status: gap
+  status: verified
   summary: "TriangleFanSet has the same file limit and browser capacity: 5,000 triangles per fan. 15,000 total triangles."
-  remaining: "Verify authored limits and the stated behavior or capacity in the configured browser."
+  evidence:
+    - "native:validate enforces geometry index and primitive limits by profile"
+    - "native:validate counts authored triangles across complete groups and their runs"
+    - "native:RuntimeSession: extracts line and triangle runs at authored profile capacities"
 
 - id: medicalinterchange-prose-triangleset
   source: M.5/table-M.3/96
   surface: host
-  status: gap
+  status: verified
   summary: "TriangleSet has the same file limit and browser capacity: 15,000 triangles."
-  remaining: "Verify authored limits and the stated behavior or capacity in the configured browser."
+  evidence:
+    - "native:validate enforces geometry index and primitive limits by profile"
+    - "native:validate counts authored triangles across complete groups and their runs"
+    - "native:RuntimeSession: extracts line and triangle runs at authored profile capacities"
 
 - id: medicalinterchange-prose-trianglestripset
   source: M.5/table-M.3/97
   surface: host
-  status: gap
-  summary: "TriangleStripSet has the same file limit and browser capacity: 5,000 triangles per strip. 15,000 total triangles."
-  remaining: "Verify authored limits and the stated behavior or capacity in the configured browser."
+  status: verified
+  summary: "The file allows 5,000 triangles per strip and 15,000 total. The browser minimum is 5,000 per strip and 5,000 total. Extraction supports the full authored count."
+  evidence:
+    - "native:validate enforces geometry index and primitive limits by profile"
+    - "native:validate counts authored triangles across complete groups and their runs"
+    - "native:RuntimeSession: extracts line and triangle runs at authored profile capacities"
 
 - id: medicalinterchange-prose-volumedata
   source: M.5/table-M.3/100
@@ -12812,30 +12899,42 @@
 - id: full-prose-indexedlineset
   source: F.5/table-F.3/92
   surface: host
-  status: gap
+  status: verified
   summary: "IndexedLineSet has the same file limit and browser capacity: 15,000 total vertices. 15,000 indices in any index field."
-  remaining: "Verify authored limits and the stated behavior or capacity in the configured browser."
+  evidence:
+    - "native:validate enforces geometry index and primitive limits by profile"
+    - "native:RuntimeSession: extracts line and triangle runs at authored profile capacities"
+    - "native:x3d_cpuraster_interchange_test"
 
 - id: full-prose-indexedtrianglefanset
   source: F.5/table-F.3/94
   surface: host
-  status: gap
+  status: verified
   summary: "IndexedTriangleFanSet has the same file limit and browser capacity: 15,000 total vertices. 15,000 indices in any index field."
-  remaining: "Verify authored limits and the stated behavior or capacity in the configured browser."
+  evidence:
+    - "native:validate enforces geometry index and primitive limits by profile"
+    - "native:validate counts authored triangles across complete groups and their runs"
+    - "native:RuntimeSession: extracts line and triangle runs at authored profile capacities"
 
 - id: full-prose-indexedtriangleset
   source: F.5/table-F.3/95
   surface: host
-  status: gap
+  status: verified
   summary: "IndexedTriangleSet has the same file limit and browser capacity: 15,000 total vertices. 15,000 indices in any index field."
-  remaining: "Verify authored limits and the stated behavior or capacity in the configured browser."
+  evidence:
+    - "native:validate enforces geometry index and primitive limits by profile"
+    - "native:validate counts authored triangles across complete groups and their runs"
+    - "native:RuntimeSession: extracts line and triangle runs at authored profile capacities"
 
 - id: full-prose-indexedtrianglestripset
   source: F.5/table-F.3/96
   surface: host
-  status: gap
+  status: verified
   summary: "IndexedTriangleStripSet has the same file limit and browser capacity: 15,000 total vertices. 15,000 indices in any index field."
-  remaining: "Verify authored limits and the stated behavior or capacity in the configured browser."
+  evidence:
+    - "native:validate enforces geometry index and primitive limits by profile"
+    - "native:validate counts authored triangles across complete groups and their runs"
+    - "native:RuntimeSession: extracts line and triangle runs at authored profile capacities"
 
 - id: full-prose-inline
   source: F.5/table-F.3/97
@@ -12862,9 +12961,12 @@
 - id: full-prose-lineset
   source: F.5/table-F.3/109
   surface: host
-  status: gap
+  status: verified
   summary: "LineSet has the same file limit and browser capacity: 15,000 total vertices."
-  remaining: "Verify authored limits and the stated behavior or capacity in the configured browser."
+  evidence:
+    - "native:validate enforces geometry index and primitive limits by profile"
+    - "native:RuntimeSession: extracts line and triangle runs at authored profile capacities"
+    - "native:x3d_cpuraster_interchange_test"
 
 - id: full-prose-lod
   source: F.5/table-F.3/112
@@ -13082,30 +13184,42 @@
 - id: full-prose-trianglefanset
   source: F.5/table-F.3/218
   surface: host
-  status: gap
+  status: verified
   summary: "TriangleFanSet file rule: 15,000 coordinates. Browser requirement: Full support."
-  remaining: "Verify authored limits and the stated behavior or capacity in the configured browser."
+  evidence:
+    - "native:validate enforces geometry index and primitive limits by profile"
+    - "native:validate counts authored triangles across complete groups and their runs"
+    - "native:RuntimeSession: extracts line and triangle runs at authored profile capacities"
 
 - id: full-prose-triangleset
   source: F.5/table-F.3/219
   surface: host
-  status: gap
+  status: verified
   summary: "TriangleSet file rule: 15,000 coordinates. Browser requirement: Full support."
-  remaining: "Verify authored limits and the stated behavior or capacity in the configured browser."
+  evidence:
+    - "native:validate enforces geometry index and primitive limits by profile"
+    - "native:validate counts authored triangles across complete groups and their runs"
+    - "native:RuntimeSession: extracts line and triangle runs at authored profile capacities"
 
 - id: full-prose-triangleset2d
   source: F.5/table-F.3/220
   surface: host
-  status: gap
+  status: verified
   summary: "TriangleSet2D file rule: 15,000 coordinates. Browser requirement: Full support."
-  remaining: "Verify authored limits and the stated behavior or capacity in the configured browser."
+  evidence:
+    - "native:validate enforces geometry index and primitive limits by profile"
+    - "native:validate counts authored triangles across complete groups and their runs"
+    - "native:RuntimeSession: extracts line and triangle runs at authored profile capacities"
 
 - id: full-prose-trianglestripset
   source: F.5/table-F.3/221
   surface: host
-  status: gap
+  status: verified
   summary: "TriangleStripSet file rule: 15,000 coordinates. Browser requirement: Full support."
-  remaining: "Verify authored limits and the stated behavior or capacity in the configured browser."
+  evidence:
+    - "native:validate enforces geometry index and primitive limits by profile"
+    - "native:validate counts authored triangles across complete groups and their runs"
+    - "native:RuntimeSession: extracts line and triangle runs at authored profile capacities"
 
 - id: full-prose-visibilitysensor
   source: F.5/table-F.3/227

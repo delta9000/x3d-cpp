@@ -245,6 +245,37 @@ int main() {
                    "coordIndex='" + triangleIndices.str() + "'", 3, 29998,
                    ex::Topology::Lines);
 
+  // The last two vertices of a full-sized line are the only horizontal
+  // segment in view. Both line nodes must present that segment.
+  std::string linePoints;
+  for (int i = 0; i < 14998; ++i) linePoints += "20 20 0 ";
+  linePoints += "-1 0 0 1 0 0";
+  std::string lineIndices;
+  for (int i = 0; i < 15000; ++i) lineIndices += std::to_string(i) + " ";
+  for (const std::string_view profile : {"Interchange", "Interactive", "MPEG4Interactive",
+                                         "Immersive", "Full", "MedicalInterchange"}) {
+    for (const bool indexed : {false, true}) {
+      const auto shape = indexed ? "<IndexedLineSet coordIndex='" + lineIndices + "'>"
+                                 : std::string("<LineSet vertexCount='15000'>");
+      const auto xml = "<X3D version='4.0' profile='" + std::string(profile) +
+          "'><Scene><Viewpoint position='0 0 5'/><Shape><Appearance>"
+          "<Material diffuseColor='0 0 0' emissiveColor='1 0 0'/></Appearance>" + shape +
+          "<Coordinate point='" + linePoints + "'/>" +
+          (indexed ? "</IndexedLineSet>" : "</LineSet>") + "</Shape></Scene></X3D>";
+      auto session = rt::RuntimeSession::create(x3d::codec::parseDocument(xml));
+      session->fullSnapshot();
+      RenderOptions opt;
+      opt.width = opt.height = 32;
+      const auto frame = renderScene(session->context(), session->extractor(), opt);
+      bool renderedCenter = false;
+      for (int y : {15, 16}) {
+        const auto pixel = frame.colorAt(16, y);
+        renderedCenter |= pixel.x > 0.95f && pixel.y < 0.05f && pixel.z < 0.05f;
+      }
+      CHECK(renderedCenter);
+    }
+  }
+
   // Keep every triangle out of view except the last one after the ROUTE.
   // Its visible pixel depends on the end of a full 15,000-coordinate row.
   std::string offscreen;
