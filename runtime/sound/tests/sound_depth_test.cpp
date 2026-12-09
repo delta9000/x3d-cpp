@@ -324,6 +324,30 @@ TEST_CASE("A stopped processor rings out for its tailTime") {
   }
 }
 
+TEST_CASE("Live linear gain preserves polarity and zero across audio node classes") {
+  const auto source = buffer({0.25f});
+  auto selector = std::make_shared<ChannelSelector>();
+  selector->setChildren({source});
+  auto delay = std::make_shared<Delay>();
+  delay->setChildren({selector});
+  auto gain = std::make_shared<Gain>();
+  gain->setChildren({delay});
+  const auto dest = destination({gain});
+  SoundScene rig({dest});
+  CHECK(rig.mono(1) == MFFloat{0.25f});
+
+  double time = 0;
+  const MFNode stages{source, selector, delay, gain, dest};
+  for (const auto &stage : stages) {
+    CAPTURE(stage->nodeTypeName());
+    for (const float value : {-2.0f, 0.0f, 1.0f}) {
+      REQUIRE(rig.ctx.postEvent(stage.get(), "set_gain", SFFloat{value}) == FieldWriteResult::Ok);
+      rig.ctx.tick(++time);
+      CHECK(rig.mono(1) == MFFloat{0.25f * value});
+    }
+  }
+}
+
 TEST_CASE("AudioDestination enforces its live output channel capacity") {
   auto input = buffer({0.25f, 0.5f, -0.25f, 0.5f});
   input->setNumberOfChannels(4);
