@@ -214,7 +214,10 @@ public:
     std::erase_if(pendingBuffers_, removed);
     fallbackPitch_.erase(dynamic_cast<x3d::nodes::AudioClip *>(node));
     fallbackSpeed_.erase(dynamic_cast<x3d::nodes::MovieTexture *>(node));
-    fallbackRate_.erase(dynamic_cast<x3d::nodes::BufferAudioSource *>(node));
+    if (auto *bas = dynamic_cast<x3d::nodes::BufferAudioSource *>(node)) {
+      fallbackRate_.erase(bas);
+      authoredBuffers_.erase(bas);
+    }
     mediaGeneration_.erase(node);
     std::erase(sceneListeners_, node);
     if (hostListener_ == node) hostListener_ = nullptr;
@@ -369,6 +372,7 @@ public:
     retryPending(pendingClips_, &SoundSystem::loadClip);
     retryPending(pendingMovies_, &SoundSystem::loadMovieAudio);
     retryPending(pendingBuffers_, &SoundSystem::loadBufferUrl);
+    refreshAuthoredBuffers();
     refreshMedia();
     rewireChanged();
     for (X3DNode *node : nodeOrder_) pushParams(node, map_.at(node), now, ctx);
@@ -524,8 +528,7 @@ private:
         const auto load = attachMedia(bas, parent, handle, pendingBuffers_, &SoundSystem::loadBufferUrl);
         if (load != ClipLoad::Ready) return kInvalidNodeHandle;
       } else {
-        handle = createBuffer(bas, bas->getBuffer(), bas->getSampleRate(),
-                              std::max(1, bas->getNumberOfChannels()));
+        handle = createAuthoredBuffer(bas);
       }
     } else if (auto *sas = dynamic_cast<x3d::nodes::StreamAudioSource *>(node)) {
       // §16.4.20: live PCM from the host. channelCountMode and
@@ -713,18 +716,22 @@ private:
       if (result == ClipLoad::Pending) continue;
       mediaGeneration_[node] = refreshGeneration(node);
       if (result != ClipLoad::Ready) continue;
-      const NodeHandle old = map_.at(node);
-      map_[node] = fresh;
-      std::vector<X3DNode *> receivers;
-      for (const auto &[receiver, routing] : routing_)
-        if (std::find(routing.inputs.begin(), routing.inputs.end(), node) != routing.inputs.end())
-          receivers.push_back(receiver);
-      std::sort(receivers.begin(), receivers.end(), [this](X3DNode *a, X3DNode *b) {
-        return inputHandle(a) < inputHandle(b);
-      });
-      for (X3DNode *receiver : receivers) rewire(receiver);
-      releaseHandle(old);
+      replaceMediaBuffer(node, fresh);
     }
+  }
+
+  void replaceMediaBuffer(X3DNode *node, NodeHandle fresh) {
+    const NodeHandle old = map_.at(node);
+    map_[node] = fresh;
+    std::vector<X3DNode *> receivers;
+    for (const auto &[receiver, routing] : routing_)
+      if (std::find(routing.inputs.begin(), routing.inputs.end(), node) != routing.inputs.end())
+        receivers.push_back(receiver);
+    std::sort(receivers.begin(), receivers.end(), [this](X3DNode *a, X3DNode *b) {
+      return inputHandle(a) < inputHandle(b);
+    });
+    for (X3DNode *receiver : receivers) rewire(receiver);
+    releaseHandle(old);
   }
 
   /** @brief The handle a node's inputs connect to: a Sound's panner, or its own. */
@@ -1291,6 +1298,42 @@ private:
     return bas->getPlaybackRate() * std::pow(2.0f, bas->getDetune() / 1200.0f);
   }
 
+  struct AuthoredBuffer {
+    MFFloat samples;
+    float rate;
+    int channels;
+  };
+
+  NodeHandle createAuthoredBuffer(x3d::nodes::BufferAudioSource *bas) {
+    const float rate = bas->getSampleRate();
+    const int channels = std::max(1, bas->getNumberOfChannels());
+    const NodeHandle handle = createBuffer(bas, bas->getBuffer(), rate, channels);
+    if (handle != kInvalidNodeHandle)
+      authoredBuffers_.insert_or_assign(bas, AuthoredBuffer{bas->getBuffer(), rate, channels});
+    return handle;
+  }
+
+  void refreshAuthoredBuffers() {
+    std::vector<x3d::nodes::BufferAudioSource *> changed;
+    for (X3DNode *node : nodeOrder_) {
+      auto *bas = dynamic_cast<x3d::nodes::BufferAudioSource *>(node);
+      if (!bas || loadsFromUrl(bas)) continue;
+      const auto it = authoredBuffers_.find(bas);
+      const auto sameSample = [](float a, float b) { return a == b || (std::isnan(a) && std::isnan(b)); };
+      if (it == authoredBuffers_.end() || !sameSample(it->second.rate, bas->getSampleRate()) ||
+          it->second.channels != std::max(1, bas->getNumberOfChannels()) ||
+          !std::equal(it->second.samples.begin(), it->second.samples.end(),
+                      bas->getBuffer().begin(), bas->getBuffer().end(), sameSample))
+        changed.push_back(bas);
+    }
+    for (auto *bas : changed) {
+      const NodeHandle fresh = createAuthoredBuffer(bas);
+      if (fresh == kInvalidNodeHandle) continue;
+      mediaGeneration_.erase(bas);
+      replaceMediaBuffer(bas, fresh);
+    }
+  }
+
   // Publish duration from the PCM frame count and effective sample rate.
   NodeHandle createBuffer(x3d::nodes::BufferAudioSource *bas, std::vector<float> samples,
                           float rate, int sourceChannels) {
@@ -1302,6 +1345,7 @@ private:
     bp.sampleRate = rate > 0.0f ? rate : 44100.0f;
     bp.gain = bas->getGain();
     bp.loop = bas->getLoop();
+    bp.stopAtEnd = true;
     bp.loopStart = bas->getLoopStart();
     bp.loopEnd = bas->getLoopEnd();
     const auto frames = static_cast<SFInt32>(sourceFrames);
@@ -1349,6 +1393,10 @@ private:
 
   // An empty buffer loads the URL asset through the AudioClip fetch path.
   ClipLoad loadBufferUrl(x3d::nodes::BufferAudioSource *bas, NodeHandle &out) {
+    if (!loadsFromUrl(bas)) {
+      out = createAuthoredBuffer(bas);
+      return out == kInvalidNodeHandle ? ClipLoad::Failed : ClipLoad::Ready;
+    }
     if (!bas->getLoad()) return ClipLoad::Pending;
     DecodedAudio audio;
     const auto status = decodeAudioUrls(bas->getUrl(), extract::AssetKind::Audio, decoder_, audio);
@@ -1506,6 +1554,7 @@ private:
   std::unordered_map<x3d::nodes::AudioClip *, float> fallbackPitch_;
   std::unordered_map<x3d::nodes::MovieTexture *, float> fallbackSpeed_;
   std::unordered_map<x3d::nodes::BufferAudioSource *, float> fallbackRate_;
+  std::unordered_map<x3d::nodes::BufferAudioSource *, AuthoredBuffer> authoredBuffers_;
   // Oscillator handle -> the waveform last sent to the backend.
   struct WaveState {
     Waveform waveform = Waveform::Sine;
