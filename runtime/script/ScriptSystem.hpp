@@ -208,6 +208,9 @@ public:
     if (!e) {
       scripts_.push_back(std::make_unique<Entry>(ctx, *script, name_, version_));
       scripts_.back()->sai.setSceneFactory(sceneFactory_);
+      scripts_.back()->sai.setSceneCapabilities([this, script, &ctx] {
+        return sceneCapabilitiesFor(script, ctx);
+      });
       scripts_.back()->sai.setResourceLimits(resourceLimits_);
       scripts_.back()->sai.setBrowserHooks(hooksFor(script));
       e = scripts_.back().get();
@@ -804,6 +807,8 @@ private:
   double lastFrameTime_ = 0.0;
   SFVec3f lastEye_{};
   double speed_ = 0.0;
+
+  ModelCapabilities sceneCapabilitiesFor(const X3DNode *script, const X3DExecutionContext &ctx) const;
 
   BrowserHooks hooksFor(x3d::nodes::Script *script) {
     BrowserHooks h;

@@ -115,6 +115,16 @@ public class Browsing extends Base {
     });
     check("fromStream", () -> browser.createX3DFromStream("",
         new ByteArrayInputStream("Group {}".getBytes(StandardCharsets.UTF_8))).getRootNodes()[0].getNodeName());
+    check("fromStreamCapabilities", () -> {
+      String tooHigh = "<X3D version='4.0' profile='Core'><head><component name='Sound' level='4'/>"
+          + "</head><Scene><WorldInfo/></Scene></X3D>";
+      try {
+        browser.createX3DFromStream("", new ByteArrayInputStream(tooHigh.getBytes(StandardCharsets.UTF_8)));
+        return "accepted";
+      } catch (RuntimeException rejected) {
+        return Boolean.toString(rejected.getMessage().contains("Sound:4"));
+      }
+    });
     check("importDocument", () -> {
       org.w3c.dom.Document d = DocumentBuilderFactory.newInstance().newDocumentBuilder().newDocument();
       d.appendChild(d.createElement("Shape"));

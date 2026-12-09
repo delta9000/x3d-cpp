@@ -6852,3 +6852,19 @@
     resolver also compares annex exceptions with the enclosing document's
     support. A disabled Inline waits for activation, and missing or
     incompatible candidates cannot mount content.
+
+- id: PROFILE-BROWSER-SCENE-CREATION
+  nodes: [Script, Inline]
+  component: Core
+  clause: "7.2.5.1"
+  severity: major
+  status: fixed
+  summary: SDK Browser scene creation checks the containing document's capabilities.
+  note: >-
+    The SDK parser receives the declarations of the requesting Script's
+    document, including a Script supplied by an Inline. Complete documents
+    must fit within those declarations. Headerless fragments and VRML97
+    use the containing profile, version, and component levels for admission.
+    A fetched document that exceeds the limit is skipped before any roots
+    are sent to the receiver. Java's stream service submits text through
+    the same path.

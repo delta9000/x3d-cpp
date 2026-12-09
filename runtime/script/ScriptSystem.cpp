@@ -1,8 +1,17 @@
 #include "ScriptSystem.hpp"
 
 #include "X3DSceneBridge.hpp"
+#include "InlineExpand.hpp"
 
 namespace x3d::runtime {
+
+ModelCapabilities ScriptSystem::sceneCapabilitiesFor(const X3DNode *script,
+                                                    const X3DExecutionContext &ctx) const {
+  if (!scene_) return {};
+  const auto owner = ctx.sceneNodeRef(script);
+  const auto &scope = inline_detail::containingScene(*scene_, owner);
+  return {scope.sourceProfile, scope.sourceVersion, scope.sourceComponents};
+}
 
 std::size_t ScriptSystem::attachTo(const std::shared_ptr<ScriptSystem> &system, Scene &scene,
                                    X3DExecutionContext &ctx) {
