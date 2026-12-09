@@ -1704,25 +1704,21 @@ private:
     return sfNode(*item.path.back(), "geometry").get();
   }
 
-  // The TextureTransforms baked into a target's texture coordinates for a
-  // placement with `appearance`: the appearance's own, with the fields an
-  // animation drives at that target (on a clone, so the scene is untouched).
-  static std::vector<TextureTransform2DParams>
-  textureTransformsAt(const std::shared_ptr<X3DNode> &appearance,
-                      const X3DNode *geometry,
+  // Return a copy with the animated fields applied for the morph sample.
+  static std::shared_ptr<X3DNode>
+  textureAppearanceAt(const std::shared_ptr<X3DNode> &appearance,
                       const std::vector<GltfTextureFieldValue> &fields) {
-    if (!appearance || fields.empty())
-      return textureTransformsForGeometry(appearance.get(), geometry);
+    if (!appearance || fields.empty()) return appearance;
     std::unordered_map<const X3DNode *, std::shared_ptr<X3DNode>> cloneMap;
     const auto clone = deepClone(appearance, cloneMap);
-    if (!clone) return textureTransformsForGeometry(appearance.get(), geometry);
+    if (!clone) return appearance;
     for (const GltfTextureFieldValue &v : fields) {
       const auto node = cloneMap.find(v.node);
-      if (node == cloneMap.end() || !node->second) continue; // not this appearance
+      if (node == cloneMap.end() || !node->second) continue;
       for (const FieldInfo &f : node->second->fields())
         if (f.x3dName == v.field && f.set) f.set(*node->second, v.value);
     }
-    return textureTransformsForGeometry(clone.get(), geometry);
+    return clone;
   }
 
   // The morph targets of `item`'s mesh as glTF target objects: each a
@@ -1752,11 +1748,13 @@ private:
     static const std::vector<GltfTextureFieldValue> kNoFields;
     for (std::size_t k = 0; k < morph.targets.size(); ++k) {
       MeshData target = morph.targets[k];
-      applyTextureTransformsToMesh(
-          target, textureTransformsAt(appearance, morph.geometry,
-                                      k < morph.textureFields.size()
-                                          ? morph.textureFields[k]
-                                          : kNoFields));
+      const auto animatedAppearance = textureAppearanceAt(
+          appearance, k < morph.textureFields.size() ? morph.textureFields[k] : kNoFields);
+      auto material = materialOf(animatedAppearance.get());
+      for (auto *side = &material; side; side = side->backMaterial.get())
+        enrichTextureRefs(side->textures, morph.geometry, animatedAppearance.get());
+      bakeTextureCoordinates(target,
+          planTextureCoordinateBake(target, material, animatedAppearance.get()));
       std::vector<std::string> attrs;
       flat.clear();
       for (std::size_t i = 0; i < n; ++i) {

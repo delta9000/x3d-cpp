@@ -127,6 +127,33 @@ int main() {
     CHECK(texel(fb, mid, mid) == 'g');
   }
   {
+    // §33.4.6 leaves this combination implementation-dependent. A
+    // TextureTransform3D leaves ordinary 2D sampling unchanged here.
+    const auto fb = render(
+        "<PixelTexture image='2 1 3 0xff0000 0x00ff00'/>"
+        "<TextureTransform3D translation='0.5 0 0'/>",
+        "<TextureCoordinate point='0.25 0, 0.25 0, 0.25 0, 0.25 0'/>");
+    CHECK(texel(fb, mid, mid) == 'r');
+  }
+  {
+    // The 2D stage selects white after translating S. The volume stage
+    // selects green after translating R.
+    const auto fb = render(
+        "<MultiTexture mode='\"REPLACE\" \"MODULATE\"'>"
+        "<PixelTexture image='2 1 3 0xff0000 0xffffff'/>"
+        "<PixelTexture3D image='3 1 1 2 0xff0000 0x00ff00'/>"
+        "</MultiTexture>"
+        "<MultiTextureTransform>"
+        "<TextureTransform translation='0.5 0'/>"
+        "<TextureTransform3D translation='0 0 0.75'/>"
+        "</MultiTextureTransform>",
+        "<MultiTextureCoordinate>"
+        "<TextureCoordinate point='0.25 0, 0.25 0, 0.25 0, 0.25 0'/>"
+        "<TextureCoordinate3D point='0 0 0, 0 0 0, 0 0 0, 0 0 0'/>"
+        "</MultiTextureCoordinate>");
+    CHECK(texel(fb, mid, mid) == 'g');
+  }
+  {
     // S, T and R select distinct colours in a 2x2x2 volume.
     const std::string voxels =
         "<PixelTexture3D image='3 2 2 2 0xFF0000 0x00FF00 0x0000FF 0x000000 "

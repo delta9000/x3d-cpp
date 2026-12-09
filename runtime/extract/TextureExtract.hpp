@@ -18,9 +18,11 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdint>
+#include <map>
 #include <memory>
 #include <string>
 #include <string_view>
+#include <utility>
 #include <vector>
 #include "CoreTypes.hpp"
 
@@ -190,40 +192,107 @@ inline void applyTextureTransformsToMesh(
     mesh.texcoords = mesh.texcoordSets[0];
 }
 
-// X3D 4 material mapping labels select coordinates and transforms separately.
-// Align named transforms with the geometry's UV-set order before baking.
-inline std::vector<TextureTransform2DParams>
-textureTransformsForGeometry(const X3DNode *appearance, const X3DNode *geom) {
-  auto params = textureTransformParamsListOf(appearance);
-  if (!appearance || !geom)
-    return params;
-  auto tt = geombounds::getNode(*appearance, "textureTransform");
-  auto tc = geombounds::getNode(*geom, "texCoord");
-  if (!tt || !tc || tt->nodeTypeName() != "MultiTextureTransform")
-    return params;
-  auto transforms = geombounds::getField<MFNode>(*tt, "textureTransform", {});
-  bool named =
-      std::any_of(transforms.begin(), transforms.end(), [](const auto &n) {
-        return n && !geombounds::getField<SFString>(*n, "mapping", {}).empty();
-      });
-  if (!named)
-    return params;
-  MFNode coordinates = dynamic_cast<const x3d::nodes::MultiTextureCoordinate *>(tc.get()) != nullptr
-                           ? geombounds::getField<MFNode>(*tc, "texCoord", {})
-                           : MFNode{tc};
-  std::vector<TextureTransform2DParams> out(coordinates.size());
-  for (std::size_t i = 0; i < coordinates.size(); ++i) {
-    if (!coordinates[i])
-      continue;
-    auto label = geombounds::getField<SFString>(*coordinates[i], "mapping", {});
-    for (std::size_t j = 0; j < transforms.size(); ++j)
-      if (transforms[j] && geombounds::getField<SFString>(
-                               *transforms[j], "mapping", {}) == label) {
-        out[i] = params[j];
-        break;
-      }
+// Each row identifies the authored coordinate set and its transform. The
+// first rows retain positional channels; a named material slot can reuse one
+// or select an additional row when its coordinate and transform differ.
+struct TextureCoordinateBake {
+  std::size_t source;
+  TextureTransform2DParams transform;
+};
+
+inline MFNode textureTransformNodes(const X3DNode *appearance) {
+  if (!appearance) return {};
+  auto transform = geombounds::getNode(*appearance, "textureTransform");
+  if (!transform) return {};
+  if (transform->nodeTypeName() == "MultiTextureTransform")
+    return geombounds::getField<MFNode>(*transform, "textureTransform", {});
+  return {std::move(transform)};
+}
+
+inline std::size_t textureTransformIndex(const MFNode &transforms, bool positional,
+                                         int channel, std::string_view mapping) {
+  if (positional)
+    return transforms.size() == 1 ? 0u : static_cast<std::size_t>(std::max(0, channel));
+  if (!mapping.empty())
+    for (std::size_t i = 0; i < transforms.size(); ++i)
+      if (transforms[i] &&
+          geombounds::getField<SFString>(*transforms[i], "mapping", {}) == mapping)
+        return i;
+  return 0;
+}
+
+inline std::vector<TextureCoordinateBake>
+planTextureCoordinateBake(const MeshData &mesh, MaterialDesc &material,
+                          const X3DNode *appearance) {
+  const auto transforms = textureTransformNodes(appearance);
+  if (transforms.empty()) return {};
+  const std::size_t count = mesh.texcoordSets.empty()
+      ? (!mesh.isGlyphMesh && !mesh.texcoords.empty() ? 1u : 0u)
+      : mesh.texcoordSets.size();
+  if (count == 0) return {};
+
+  // Pair indices before converting transforms to values so animation keeps
+  // separate streams even when their transforms temporarily have equal values.
+  using Binding = std::pair<std::size_t, std::size_t>;
+  std::vector<Binding> bindings;
+  std::map<Binding, std::size_t> channels;
+  std::size_t baseCount = std::max(count, transforms.size());
+  for (auto *side = &material; side; side = side->backMaterial.get())
+    for (const auto &texture : side->textures)
+      if (texture.appearanceTexture && texture.channel >= 0)
+        baseCount = std::max(baseCount, static_cast<std::size_t>(texture.channel) + 1);
+  for (std::size_t i = 0; i < baseCount; ++i) {
+    const auto slot = transforms.size() == 1 ? 0u : std::min(i, transforms.size());
+    bindings.emplace_back(std::min(i, count - 1), slot);
+    channels.try_emplace(bindings.back(), i);
   }
-  return out;
+
+  for (auto *side = &material; side; side = side->backMaterial.get()) {
+    for (auto &texture : side->textures) {
+      if (texture.hasTexCoordGen || texture.appearanceTexture ||
+          texture.source == TextureRef::Source::Tex3D ||
+          texture.source == TextureRef::Source::Cube)
+        continue;
+      const auto source = std::min(static_cast<std::size_t>(std::max(0, texture.channel)),
+                                   count - 1);
+      const auto slot = textureTransformIndex(transforms, false, texture.channel,
+                                              texture.texCoordMapping);
+      const Binding binding{source, slot};
+      auto [match, inserted] = channels.try_emplace(binding, bindings.size());
+      if (inserted) bindings.push_back(binding);
+      texture.channel = static_cast<int>(match->second);
+    }
+  }
+
+  std::vector<TextureCoordinateBake> plan;
+  plan.reserve(bindings.size());
+  for (const auto &[source, slot] : bindings) {
+    const auto node = slot < transforms.size() ? transforms[slot] : nullptr;
+    plan.push_back({source, node ? textureTransformParamsOfNode(*node)
+                                : TextureTransform2DParams{}});
+  }
+  return plan;
+}
+
+inline void bakeTextureCoordinates(MeshData &mesh,
+                                   const std::vector<TextureCoordinateBake> &plan) {
+  if (plan.empty()) return;
+  auto sets = std::move(mesh.texcoordSets);
+  if (sets.empty()) sets.push_back(mesh.texcoords);
+  auto sets3 = std::move(mesh.texcoordSets3);
+  mesh.texcoordSets.clear();
+  mesh.texcoordSets3.clear();
+  for (const auto &[source, transform] : plan) {
+    auto &uvs = mesh.texcoordSets.emplace_back(sets[source]);
+    if (!isIdentityTextureTransform(transform))
+      for (auto &uv : uvs) {
+        const auto st = applyTextureTransform(uv.x, uv.y, transform);
+        uv = {st[0], st[1]};
+      }
+    if (!sets3.empty())
+      mesh.texcoordSets3.push_back(sets3[std::min(source, sets3.size() - 1)]);
+  }
+  if (!mesh.isGlyphMesh) mesh.texcoords = mesh.texcoordSets.front();
 }
 
 // pixelTexture3DDesc — decode a PixelTexture3D.image MFInt32 (§33.4.3) into a
@@ -540,21 +609,9 @@ inline SFMatrix4f texture3DMatrixForAppearance(const X3DNode *appearance,
                                                std::string_view mapping = {}) {
   const SFMatrix4f identity{{{1, 0, 0, 0}, {0, 1, 0, 0},
                             {0, 0, 1, 0}, {0, 0, 0, 1}}};
-  if (!appearance) return identity;
-  const auto transform = geombounds::getNode(*appearance, "textureTransform");
-  if (!transform) return identity;
-  if (transform->nodeTypeName() != "MultiTextureTransform")
-    return texture3DMatrixOf(*transform);
-
-  const auto transforms = geombounds::getField<MFNode>(*transform, "textureTransform", {});
-  if (transforms.empty()) return identity;
-  if (!mapping.empty()) {
-    const auto match = std::find_if(transforms.begin(), transforms.end(), [&](const auto &node) {
-      return node && geombounds::getField<SFString>(*node, "mapping", {}) == mapping;
-    });
-    if (match != transforms.end()) return texture3DMatrixOf(**match);
-  }
-  const auto index = transforms.size() == 1 ? 0u : static_cast<std::size_t>(stage);
+  const auto transforms = textureTransformNodes(appearance);
+  const auto index = textureTransformIndex(transforms, mapping.empty() && stage != 0,
+                                            stage, mapping);
   return index < transforms.size() && transforms[index]
              ? texture3DMatrixOf(*transforms[index]) : identity;
 }
@@ -565,7 +622,7 @@ inline void enrichTextureRefs(
     const x3d::nodes::X3DNode *geom,
     const x3d::nodes::X3DNode *appearance = nullptr) {
   bool hasGen = false;
-  const auto transforms = textureTransformsForGeometry(appearance, geom);
+  const auto transforms = textureTransformNodes(appearance);
   for (std::size_t i = 0; i < refs.size(); ++i) {
     if (geom && !refs[i].texCoordMapping.empty()) {
       auto tc = geombounds::getNode(*geom, "texCoord");
@@ -596,11 +653,10 @@ inline void enrichTextureRefs(
     if (hasGen) {
       refs[i].hasTexCoordGen = true;
       refs[i].texCoordGen = gen;
-      if (transforms.size() == 1)
-        refs[i].generatedTransform = transforms[0];
-      else if (refs[i].channel >= 0 &&
-               static_cast<std::size_t>(refs[i].channel) < transforms.size())
-        refs[i].generatedTransform = transforms[refs[i].channel];
+      const auto index = textureTransformIndex(transforms, refs[i].appearanceTexture,
+                                                refs[i].channel, refs[i].texCoordMapping);
+      refs[i].generatedTransform = index < transforms.size() && transforms[index]
+          ? textureTransformParamsOfNode(*transforms[index]) : TextureTransform2DParams{};
     }
   }
 }

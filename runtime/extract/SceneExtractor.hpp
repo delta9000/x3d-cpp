@@ -765,7 +765,8 @@ private:
 
   // Re-read the MaterialDesc for an item from its Shape's Appearance. The Shape
   // is the LAST node on the stored PathKey (emission is anchored on the Shape).
-  void refreshMaterial(RenderItemId id);
+  void refreshMaterial(RenderItemId id, RenderDelta &delta,
+                       std::unordered_set<RenderItemId> &geometrySeen);
 
   // map an authored local plane through a world frame as a plane
   // (x3d::runtime::transformPlane). Uses the parent grouping node's world frame
@@ -963,7 +964,7 @@ private:
   // Serialize a params list into a cache key. Field-by-field (not a memcpy of the
   // struct) — TextureTransform2DParams has padding after `hasMatrix`, and hashing
   // indeterminate padding bytes would make cache hits nondeterministic.
-  static std::string ttParamsKey(const std::vector<TextureTransform2DParams> &ps);
+  static std::string textureBakeKey(const std::vector<TextureCoordinateBake> &plan);
 
   // The one place buildLocalMesh() is called. `recognized` may be null.
   // `segment` is the HAnimSegment or HAnimSite whose displacers deform this
@@ -973,12 +974,9 @@ private:
   MeshRef cachedRawMesh(const X3DNode *geom, bool *recognized,
                         const X3DNode *segment = nullptr);
 
-  // Bake `params` into `raw`, sharing the result across every caller that agrees
-  // on (geom, raw payload, params). An empty params list means no TextureTransform is authored
-  // and applyTextureTransformsToMesh() is a documented no-op — return the raw
-  // mesh untouched so the common case costs nothing.
+  // Share baked streams for placements with the same raw mesh and bake plan.
   MeshRef bakedMesh(const X3DNode *geom, MeshRef raw,
-                    const std::vector<TextureTransform2DParams> &params);
+                    const std::vector<TextureCoordinateBake> &plan);
 
   // Drop every cached mesh derived from `geom` (the raw build + all its baked
   // variants) so the next lookup rebuilds from current field state.
@@ -994,11 +992,6 @@ private:
   std::uint32_t geometryVersion(const X3DNode *geom);
 
   std::uint32_t meshContentVersion(const X3DNode *geom, const MeshRef &mesh);
-
-  // The TextureTransform params governing an already-emitted item, read back from
-  // the Shape at the leaf of its stored path (delta()'s geometry-rebuild arm has
-  // the item, not the appearance).
-  std::vector<TextureTransform2DParams> ttParamsOfItem(RenderItemId id) const;
 
   const X3DExecutionContext &ctx_;
   const Scene &scene_;
