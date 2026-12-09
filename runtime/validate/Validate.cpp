@@ -16,6 +16,7 @@
 #include "x3d/nodes/ElevationGrid.hpp"
 #include "x3d/nodes/FloatVertexAttribute.hpp"
 #include "x3d/nodes/FontStyle.hpp"
+#include "x3d/nodes/GeoElevationGrid.hpp"
 #include "x3d/nodes/HAnimHumanoid.hpp"
 #include "x3d/nodes/HAnimJoint.hpp"
 #include "x3d/nodes/HAnimSegment.hpp"
@@ -405,14 +406,18 @@ void sceneStructure(const Scene &rootScene, Diagnostics &out) {
             disk && disk->getInnerRadius() > disk->getOuterRadius())
           add(out, Category::Range, Severity::Error,
               "Disk2D.innerRadius must not exceed outerRadius");
-        if (const auto *grid = dynamic_cast<const nodes::ElevationGrid *>(node)) {
+        const auto checkGridHeights = [&]<class Grid>(const Grid *grid) {
+          if (!grid) return;
           const int x = grid->getXDimension();
           const int z = grid->getZDimension();
-          if (x >= 0 && z >= 0 &&
+          // GeoElevationGrid's empty default has two heights and zero dimensions.
+          if (x > 0 && z > 0 &&
               grid->getHeight().size() != static_cast<std::uint64_t>(x) * z)
             add(out, Category::Value, Severity::Error,
-                "ElevationGrid.height requires xDimension × zDimension values");
-        }
+                node->nodeTypeName() + ".height requires xDimension × zDimension values");
+        };
+        checkGridHeights(dynamic_cast<const nodes::ElevationGrid *>(node));
+        checkGridHeights(dynamic_cast<const nodes::GeoElevationGrid *>(node));
         if (const auto *attribute = dynamic_cast<const nodes::FloatVertexAttribute *>(node)) {
           const int components = attribute->getNumComponents();
           if (components >= 1 && components <= 4 && attribute->getValue().size() % components != 0)
