@@ -50,6 +50,40 @@ void checkPixel(const cr::Framebuffer &frame, int x, int y,
 
 } // namespace
 
+TEST_CASE("CPU renderer depth-tests off-axis Billboard ScreenGroup pixels") {
+  std::string scene = R"(<X3D profile='Full' version='4.0'><Scene>
+    <Viewpoint position='0 0 10' fieldOfView='1.5707963'/>
+    <Transform translation='0 0 -2'><Shape>
+      <Appearance><UnlitMaterial emissiveColor='0 0 1'/></Appearance>
+      <Box size='20 20 0.01'/>
+    </Shape></Transform>
+    <Transform translation='4 0 0'><Billboard axisOfRotation='0 0 0'><ScreenGroup>
+      <Shape><Appearance><UnlitMaterial emissiveColor='1 0 0'/></Appearance>
+        <Box size='20 12 0.01'/>
+      </Shape>
+    </ScreenGroup></Billboard></Transform>
+    <Transform translation='2.08 0 2'><Shape>
+      <Appearance><UnlitMaterial emissiveColor='0 1 0'/></Appearance>
+      <Box size='0.96 2 0.01'/>
+    </Shape></Transform>
+  </Scene></X3D>)";
+  const auto frame = render(scene, 100, 100);
+  checkPixel(frame, 58, 50, {0, 0, 1}); // outside the label
+  checkPixel(frame, 62, 50, {0, 1, 0}); // foreground geometry occludes the label
+  checkPixel(frame, 70, 50, {1, 0, 0}); // label occludes background geometry
+  checkPixel(frame, 79, 50, {1, 0, 0}); // last column of the twenty-pixel label
+  checkPixel(frame, 80, 50, {0, 0, 1});
+  checkPixel(frame, 70, 55, {1, 0, 0});
+  checkPixel(frame, 70, 56, {0, 0, 1});
+
+  replace(scene, "position='0 0 10'", "position='0 0 20'");
+  const auto distant = render(scene, 100, 100);
+  checkPixel(distant, 49, 53, {0, 0, 1});
+  checkPixel(distant, 50, 53, {1, 0, 0});
+  checkPixel(distant, 69, 53, {1, 0, 0});
+  checkPixel(distant, 70, 53, {0, 0, 1});
+}
+
 TEST_CASE("CPU renderer composites LayerSet backgrounds and geometry in "
           "viewport order") {
   const std::string dir = X3D_CPURASTER_TEST_DIR;

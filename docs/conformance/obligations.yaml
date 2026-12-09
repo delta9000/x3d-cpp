@@ -6836,18 +6836,26 @@
 - id: layout-prose-screen-billboard
   source: 36.4.5@cc5063fcc0ff
   surface: host
-  status: partial
-  summary: "A ScreenGroup under a zero-axis Billboard remains screen-aligned with one unit per pixel while participating in scene depth and occlusion."
-  evidence: ["native:ScreenGroup keeps one unit per pixel while the camera moves"]
-  remaining: "Exercise the combined Billboard and ScreenGroup path with both front and back occluders."
+  status: verified
+  finding: LAYOUT-SCREEN-BILLBOARD-ALIGNMENT
+  summary: "A ScreenGroup directly below a zero-axis Billboard uses the screen axes at one unit per pixel, keeps its scene location, and participates in depth testing."
+  evidence:
+    - "native:Off-axis Billboard ScreenGroup retains screen axes, pixel size and picking"
+    - "native:CPU renderer depth-tests off-axis Billboard ScreenGroup pixels"
+    - "scene:Layout/screen-group:items.Tile.world"
+  sdk:
+    disposition: sdk
 
 - id: layout-prose-screen-bounds
   source: 36.4.5@ae68e0f6a6d4
   surface: host
-  status: partial
-  summary: "ScreenGroup uses authored bounds or computes needed bounds from its children."
-  evidence: ["scene:Layout/screen-group:Screen.bboxSize"]
-  remaining: "Verify computed bounds and culling under surface resize and camera motion."
+  status: verified
+  summary: "ScreenGroup uses authored local bounds or derives them from its children. The SDK computes live visible bounds and picks the group's geometry in the pixel frame after camera and surface changes."
+  evidence:
+    - "scene:Layout/screen-group:Screen.bboxSize"
+    - "native:ScreenGroup derives child bounds and keeps picking in its live pixel frame"
+  sdk:
+    disposition: sdk
 
 - id: layout-prose-level-1
   source: 36.5/table-36.2/2
@@ -16043,10 +16051,16 @@
 - id: navigation-prose-billboard
   source: 23.4.1/prose/3
   surface: host
-  status: partial
-  summary: "Billboard turns +Z toward the viewer about the specified local axis. Zero aligns to the viewer with the prescribed Y orientation. Shared instances use their own placement and coincident axes are undefined."
-  evidence: ["native:Billboards and LODs face their own layer's viewer"]
-  remaining: "Verify zero-axis orientation for rolled viewers and the undefined singular placement."
+  status: verified
+  summary: "Billboard rotates +Z toward the viewer about its specified local axis. A zero axis aligns +Z with the viewer direction and takes the closest perpendicular orientation to the viewer's +Y. Each placement uses its own frame. Singular axis cases have a stable SDK fallback."
+  evidence:
+    - "model:BillboardFacing.face"
+    - "model:BillboardFacing.align"
+    - "native:Billboards and LODs face their own layer's viewer"
+    - "native:Shared zero-axis Billboards follow viewer roll in each placement"
+    - "native:billboard coincident axis and viewer direction use a stable fallback"
+  sdk:
+    disposition: sdk
 
 - id: navigation-prose-bounds-hints
   source: 23.4.1/prose/14

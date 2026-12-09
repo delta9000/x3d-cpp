@@ -197,7 +197,15 @@ public:
       rects_.clear();
     }
 
-    if (n.nodeTypeName() == "ScreenGroup") return screenFrame(above, 1.0f);
+    const bool screenAligned = screenAlignedChild_ == &n;
+    const auto type = n.nodeTypeName();
+    // §36.4.5: the immediate ScreenGroup child of a zero-axis Billboard
+    // uses the screen axes even when the Billboard is off the optical axis.
+    screenAlignedChild_ =
+        type == "Billboard" && next && next->nodeTypeName() == "ScreenGroup" &&
+        detail::read<SFVec3f>(n, "axisOfRotation", {0, 1, 0}) == SFVec3f{}
+        ? next : nullptr;
+    if (type == "ScreenGroup") return screenFrame(above, 1.0f, screenAligned);
     if (auto l = layoutOf(n)) return layoutFrame(*l, above);
     if (isScreenText(n)) return screenFrame(above, surface_.pixelsPerPoint);
     return above;
@@ -260,9 +268,15 @@ private:
   float depthOf(const Eye &f) const { return camera_.ortho ? 1.0f : -f.origin.z; }
 
   // ScreenGroup (§36.4.4): one unit is one pixel (or one point for screen text)
-  // at the group's depth; the origin and orientation are kept.
-  Mat4 screenFrame(const Mat4 &above, float unitsInPixels) const {
-    const Eye f = eyeFrame(above);
+  // at the group's depth. Screen-aligned children retain the origin and use
+  // an identity basis in eye space so their extent is measured in pixels.
+  Mat4 screenFrame(const Mat4 &above, float unitsInPixels, bool screenAligned = false) const {
+    Eye f = eyeFrame(above);
+    if (screenAligned) {
+      f.axis[0] = {1, 0, 0};
+      f.axis[1] = {0, 1, 0};
+      f.axis[2] = {0, 0, 1};
+    }
     const float s = metersPerPixel(depthOf(f)) * unitsInPixels;
     const float scale[3] = {s, s, s};
     return world(f, SFVec3f{0, 0, 0}, scale);
@@ -337,6 +351,7 @@ private:
   Mat4 view_;
   Surface surface_;
   extract::ViewportFractions viewport_;
+  const X3DNode *screenAlignedChild_ = nullptr;
   std::vector<Rect> rects_;
 };
 

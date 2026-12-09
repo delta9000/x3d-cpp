@@ -5906,6 +5906,20 @@
   note: >-
     NavigationSystem::flyUpdate travels up along the viewpoint-local +Y. Found by the
     FlyNavigation spec model. Test: navigation_session_test.cpp FLY rises along the viewpoint's +Y.
+- id: LAYOUT-SCREEN-BILLBOARD-ALIGNMENT
+  nodes: [ScreenGroup, Billboard]
+  component: Layout
+  clause: "36.4.5"
+  severity: minor
+  status: fixed
+  summary: Off-axis ScreenGroup children of zero-axis Billboards use the screen plane.
+  note: >-
+    The frame previously inherited the Billboard tilt and projected a
+    twenty-unit label across an extra column in the CPU raster test. The
+    layout walker now uses the camera's screen axes for the immediate
+    ScreenGroup child and retains its scene anchor and depth. The same frame
+    drives extraction, bounds, and picking.
+
 - id: NAV-AVATAR-EDGE-CLEARANCE
   nodes: [NavigationInfo, Collision, Box, TriangleSet]
   component: Navigation
