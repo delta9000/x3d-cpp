@@ -19361,20 +19361,48 @@
 
 - id: sound-prose-listener
   source: 16.4.13/prose/1
-  surface: host
+  surface: runtime
   status: partial
-  summary: "ListenerPointSource reports a listening position and orientation, optionally tracks the current view and can represent interaural separation. Access from external content has the stated privacy implications."
-  evidence: ["native:A scene ListenerPointSource is heard from without host registration"]
-  remaining: "Verify listener pose and interaural controls with multiple destinations and document the host treatment of external listener content."
+  summary: ListenerPointSource supplies an authored or viewer-tracked listening pose. SpatialSound uses the active listener in its own layer, including for binaural ear spacing.
+  evidence: ["native:A scene ListenerPointSource is heard from without host registration", "native:SpatialSound destinations hear simultaneous listeners in their own layers", "native:SpatialSound HRTF delays and shadows the far ear"]
+  remaining: Resolve and implement the ListenerPointSource audio graph output described in the clause. The SDK currently uses the node as a pose provider.
+  sdk:
+    disposition: sdk
+
+- id: sound-prose-listener-layer-routing
+  source: 16.4.13/prose/1
+  split_from: sound-prose-listener
+  surface: runtime
+  status: verified
+  summary: Distinct layers hear simultaneous listener poses. Each layer falls back to its own viewer, and only a panner whose listener changes loses its Doppler history.
+  evidence: ["native:SpatialSound destinations hear simultaneous listeners in their own layers", "native:SpatialSound uses the selected listener pose, cone and distance parameters"]
+  finding: SOUND-LISTENER-LAYER-ROUTING
+  sdk:
+    disposition: sdk
+
+- id: sound-prose-listener-external-stream-policy
+  source: 16.4.13/prose/1
+  split_from: sound-prose-listener
+  surface: host
+  status: external
+  summary: The application controls whether audio from external content can be recorded or forwarded by its stream sink.
+  evidence: ["native:StreamAudioDestination renders to the host sink"]
+  remaining: Verify the application policy at its stream sink, which controls recording and forwarding outside the SDK.
+  sdk:
+    disposition: host
+    owner: X3D application audio integration maintainers
+    configuration: An application permitting external scenes or prototypes and exposing a stream sink
+    acceptance: Exercise the application's policy with an external scene containing a tracking listener and a stream destination, and verify that the sink records or forwards audio only when its policy permits.
 
 - id: sound-prose-doppler
   source: 16.4.13/prose/2
   legacy: ["16.4.13@206498dbc76b", "16.4.18@206498dbc76b"]
-  surface: host
-  status: partial
-  summary: "ListenerPointSource and SpatialSound apply relative-velocity Doppler shifts when enabled, with optional coverage at level 2 and full coverage at level 3."
-  evidence: ["native:SpatialSound Doppler uses transformed PCM velocity and resets on a repeated timestamp", "native:Doppler bounds the radial speed and ignores transverse motion"]
-  remaining: "Verify both node controls, a moving listener and a moving source independently, and scoped capability levels."
+  surface: runtime
+  status: verified
+  summary: ListenerPointSource and SpatialSound independently enable Doppler shifts from relative velocity. The built-in backend supplies this effect where Sound level 2 permits it and level 3 requires it.
+  evidence: ["native:SpatialSound Doppler uses transformed PCM velocity and resets on a repeated timestamp", "native:Doppler bounds the radial speed and ignores transverse motion", "native:ListenerPointSource Doppler shifts a stationary source as the listener moves"]
+  sdk:
+    disposition: sdk
 
 - id: sound-prose-microphone
   source: 16.4.14/prose/1
