@@ -873,6 +873,8 @@ private:
     } else if (auto *biq = dynamic_cast<x3d::nodes::BiquadFilter *>(node)) {
       backend_->setParam(handle, Param::Frequency, biq->getFrequency());
       backend_->setParam(handle, Param::Q, biq->getQualityFactor());
+      backend_->setParam(handle, Param::BiquadFilterType,
+                         static_cast<float>(mapFilterType(biq->getType())));
       backend_->setParam(handle, Param::Detune, biq->getDetune());
       pushChannelParams(*biq, handle, ctx);
       backend_->setParam(handle, Param::Enabled, biq->getEnabled() ? 1.0f : 0.0f);
