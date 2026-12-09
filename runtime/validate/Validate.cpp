@@ -45,11 +45,13 @@
 #include "x3d/nodes/SquadOrientationInterpolator.hpp"
 #include "x3d/nodes/StaticGroup.hpp"
 #include "x3d/nodes/TexCoordDamper2D.hpp"
+#include "x3d/nodes/Text.hpp"
 #include "x3d/nodes/TriangleFanSet.hpp"
 #include "x3d/nodes/TriangleStripSet.hpp"
 #include "x3d/nodes/WindPhysicsModel.hpp"
 #include "x3d/nodes/X3DBackgroundNode.hpp"
 #include "x3d/nodes/X3DChildNode.hpp"
+#include "x3d/nodes/X3DFontStyleNode.hpp"
 #include "x3d/nodes/X3DGroupingNode.hpp"
 #include "x3d/nodes/X3DLayoutNode.hpp"
 #include "x3d/nodes/X3DMetadataObject.hpp"
@@ -673,6 +675,12 @@ void sceneStructure(const Scene &rootScene, Diagnostics &out) {
             add(out, Category::Value, Severity::Error,
                 node->nodeTypeName() + ".viewport requires X3DViewportNode, got " + child->nodeTypeName());
         }
+        if (x3d40 && field.x3dName == "fontStyle" && dynamic_cast<const nodes::Text *>(node) &&
+            !dynamic_cast<const nodes::X3DFontStyleNode *>(child.get()) &&
+            !dynamic_cast<const UnknownNode *>(child.get()) &&
+            !dynamic_cast<const ProtoInstanceTemplate *>(child.get()))
+          add(out, Category::Value, Severity::Error,
+              "Text.fontStyle requires X3DFontStyleNode, got " + child->nodeTypeName());
         if ((field.x3dName == "metadata" ||
              (field.x3dName == "value" && node->nodeTypeName() == "MetadataSet")) &&
             !dynamic_cast<const nodes::X3DMetadataObject *>(child.get()))

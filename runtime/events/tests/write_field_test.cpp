@@ -13,6 +13,7 @@
 #include "doctest/doctest.h"
 #include "scene_test_helpers.hpp"
 #include <cmath>
+#include <limits>
 #include <memory>
 #include <string>
 #include <vector>
@@ -481,6 +482,73 @@ TEST_CASE("write field: font justification keeps empty axes through writes and R
   const Choices staged{JustifyChoices::BEGIN, JustifyChoices::MIDDLE};
   CHECK(getField<Choices>(*source, "justify") == staged);
   CHECK(getField<Choices>(*sink, "justify") == staged);
+}
+
+TEST_CASE("Text and font extents enforce ranges at live field boundaries") {
+  auto font = createX3DNode("FontStyle");
+  auto screenFont = createX3DNode("ScreenFontStyle");
+  auto text = createX3DNode("Text");
+  X3DExecutionContext ctx;
+
+  CHECK(ctx.writeField(font.get(), "size", 0.0f) == FieldWriteResult::Filtered);
+  CHECK(ctx.writeField(font.get(), "size", -2.0f) == FieldWriteResult::Filtered);
+  CHECK(ctx.writeField(font.get(), "spacing", -1.0f) == FieldWriteResult::Filtered);
+  CHECK(ctx.writeField(screenFont.get(), "pointSize", 0.0f) == FieldWriteResult::Filtered);
+  CHECK(ctx.writeField(screenFont.get(), "spacing", -1.0f) == FieldWriteResult::Filtered);
+  CHECK(ctx.writeField(text.get(), "maxExtent", -1.0f) == FieldWriteResult::Filtered);
+  CHECK(ctx.writeField(text.get(), "length", MFFloat{1, -1}) == FieldWriteResult::Filtered);
+  CHECK(ctx.writeField(font.get(), "size", std::numeric_limits<float>::infinity()) == FieldWriteResult::Filtered);
+  CHECK(ctx.writeField(text.get(), "maxExtent", std::numeric_limits<float>::quiet_NaN()) == FieldWriteResult::Filtered);
+  CHECK(ctx.dirtyTracker().changedNodes().empty());
+
+  CHECK(ctx.writeField(font.get(), "size", 2.0f) == FieldWriteResult::Ok);
+  CHECK(ctx.writeField(font.get(), "spacing", 0.0f) == FieldWriteResult::Ok);
+  CHECK(ctx.writeField(text.get(), "length", MFFloat{2, 0}) == FieldWriteResult::Ok);
+  CHECK(ctx.postEvent(text.get(), "set_maxExtent", -1.0f) == FieldWriteResult::Filtered);
+  CHECK(ctx.postEvent(screenFont.get(), "set_pointSize", -1.0f) == FieldWriteResult::Filtered);
+
+  Script script;
+  script.setDirectOutputUnchecked(true);
+  SaiContext sai(ctx, script, "test", "1");
+  sai.setField(font, "size", SFFloat{-3});
+  sai.commitDirectWrites();
+
+  ctx.authorFields().addAuthorField(script, {"lengths", X3DFieldType::MFFloat,
+                                             AccessType::InputOutput, MFFloat{}});
+  ctx.addRoute({&script, "lengths"}, {text.get(), "set_length"});
+  REQUIRE(ctx.postEvent(&script, "lengths", MFFloat{-3}) == FieldWriteResult::Ok);
+  std::vector<X3DExecutionContext::IngressOutcome> outcomes;
+  ctx.tick(1, nullptr, {{{font.get(), "spacing"}, SFFloat{-1}},
+                        {{text.get(), "maxExtent"}, SFFloat{0}}}, &outcomes);
+  using Outcome = X3DExecutionContext::IngressOutcome;
+  CHECK(outcomes == std::vector{Outcome::Filtered, Outcome::Applied});
+  CHECK(getField<SFFloat>(*font, "size") == 2.0f);
+  CHECK(getField<SFFloat>(*font, "spacing") == 0.0f);
+  CHECK(getField<SFFloat>(*screenFont, "pointSize") == 12.0f);
+  CHECK(getField<SFFloat>(*screenFont, "spacing") == 1.0f);
+  CHECK(getField<SFFloat>(*text, "maxExtent") == 0.0f);
+  CHECK(getField<MFFloat>(*text, "length") == MFFloat{2, 0});
+
+  REQUIRE(ctx.postEvent(&script, "lengths", MFFloat{0, 3}) == FieldWriteResult::Ok);
+  ctx.tick(2);
+  CHECK(getField<MFFloat>(*text, "length") == MFFloat{0, 3});
+}
+
+TEST_CASE("Text accepts concrete font styles and NULL at the live binding") {
+  const auto text = createX3DNode("Text");
+  const auto font = createX3DNode("FontStyle");
+  const auto screen = createX3DNode("ScreenFontStyle");
+  const auto wrong = createX3DNode("Group");
+  X3DExecutionContext ctx;
+  REQUIRE(ctx.writeField(text.get(), "fontStyle", font) == FieldWriteResult::Ok);
+  CHECK(ctx.writeField(text.get(), "set_fontStyle", wrong) == FieldWriteResult::Filtered);
+  CHECK(getField<SFNode>(*text, "fontStyle") == font);
+  REQUIRE(ctx.postEvent(text.get(), "set_fontStyle", screen) == FieldWriteResult::Ok);
+  ctx.tick(1);
+  CHECK(getField<SFNode>(*text, "fontStyle") == screen);
+  REQUIRE(ctx.postEvent(text.get(), "set_fontStyle", SFNode{}) == FieldWriteResult::Ok);
+  ctx.tick(2);
+  CHECK_FALSE(getField<SFNode>(*text, "fontStyle"));
 }
 
 TEST_CASE("writeField: fieldWriteResultName round-trips every result for diagnostics") {

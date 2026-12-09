@@ -2,6 +2,9 @@
 // names, and the profile and version fit.
 #include "doctest/doctest.h"
 #include "x3d/sdk.hpp"
+#include "x3d/nodes/FontStyle.hpp"
+#include "x3d/nodes/ScreenFontStyle.hpp"
+#include "x3d/nodes/Text.hpp"
 
 #include <algorithm>
 #include <memory>
@@ -1023,6 +1026,86 @@ TEST_CASE("validate checks Layout field limits and reference types across encodi
                            R"(</LayoutLayer></LayerSet></Scene></X3D>)");
   CHECK(only(valid, Category::Value).empty());
   CHECK(only(valid, Category::Range).empty());
+}
+
+TEST_CASE("validate reports authored Text and FontStyle ranges in every encoding") {
+  for (const auto &doc : {
+           parse(R"(<X3D version='4.0' profile='Full'><Scene>
+             <Shape><Text length='2 -1' maxExtent='-1'><FontStyle size='0' spacing='-1'/></Text></Shape>
+             <Shape><Text length='0' maxExtent='0'><FontStyle size='-1' spacing='0'/></Text></Shape>
+             </Scene></X3D>)"),
+           sdk::parseDocument("#X3D V4.0 utf8\nPROFILE Full\n"
+             R"(Shape { geometry Text { length [2 -1] maxExtent -1 fontStyle FontStyle { size 0 spacing -1 } } }
+                Shape { geometry Text { length [0] maxExtent 0 fontStyle FontStyle { size -1 spacing 0 } } })",
+             sdk::Encoding::ClassicVRML),
+           sdk::parseDocument(R"({"X3D":{"@version":"4.0","@profile":"Full","Scene":{"-children":[
+             {"Shape":{"-geometry":{"Text":{"@length":[2,-1],"@maxExtent":-1,"-fontStyle":{"FontStyle":{"@size":0,"@spacing":-1}}}}}},
+             {"Shape":{"-geometry":{"Text":{"@length":[0],"@maxExtent":0,"-fontStyle":{"FontStyle":{"@size":-1,"@spacing":0}}}}}}
+             ]}}})", sdk::Encoding::JSON),
+       }) {
+    const auto ranges = only(doc, Category::Range);
+    REQUIRE(ranges.size() == 5);
+    CHECK(std::ranges::count_if(ranges, [](const auto &issue) {
+      return issue.message.starts_with("FontStyle.size");
+    }) == 2);
+    for (const std::string_view field : {"FontStyle.spacing", "Text.maxExtent", "Text.length"}) {
+      CAPTURE(field);
+      CHECK(std::ranges::any_of(ranges, [&](const auto &issue) {
+        return issue.message.starts_with(field);
+      }));
+    }
+  }
+}
+
+TEST_CASE("Text font style interfaces expose their fields and accept only font nodes") {
+  namespace nodes = x3d::nodes;
+  namespace core = x3d::core;
+  const auto valid = parse(R"(<X3D version='4.0' profile='Full'><Scene>
+    <Shape><Text DEF='World'><FontStyle DEF='Font'><MetadataString DEF='Info'
+      name='purpose'/></FontStyle></Text></Shape>
+    <Shape><Text DEF='Screen'><ScreenFontStyle DEF='Face'/></Text></Shape>
+    <Shape><Text DEF='Default'/></Shape>
+    </Scene></X3D>)");
+  const auto font = std::dynamic_pointer_cast<nodes::FontStyle>(valid.scene.resolve("Font"));
+  REQUIRE(font);
+  const nodes::X3DFontStyleNode &interface = *font;
+  REQUIRE(interface.getMetadata());
+  CHECK(interface.getMetadata() == valid.scene.resolve("Info"));
+  CHECK(font->getFamily() == core::MFString{"SERIF"});
+  CHECK(font->getHorizontal());
+  CHECK(font->getJustify() == std::vector{core::JustifyChoices::BEGIN});
+  CHECK(font->getLanguage().empty());
+  CHECK(font->getLeftToRight());
+  CHECK(font->getSize() == 1.0f);
+  CHECK(font->getSpacing() == 1.0f);
+  CHECK(font->getStyle() == core::FontStyleChoices::PLAIN);
+  CHECK(font->getTopToBottom());
+  for (const std::string_view name :
+       {"metadata", "family", "horizontal", "justify", "language", "leftToRight",
+        "size", "spacing", "style", "topToBottom"}) {
+    CAPTURE(name);
+    const auto field = std::ranges::find(font->fields(), name, &core::FieldInfo::x3dName);
+    REQUIRE(field != font->fields().end());
+    CHECK(field->access == core::AccessType::InputOutput);
+  }
+  CHECK(nodes::Text::acceptableFontStyleNodeTypes() == std::vector<std::string>{"X3DFontStyleNode"});
+  const auto world = std::dynamic_pointer_cast<nodes::Text>(valid.scene.resolve("World"));
+  const auto screen = std::dynamic_pointer_cast<nodes::Text>(valid.scene.resolve("Screen"));
+  const auto implicit = std::dynamic_pointer_cast<nodes::Text>(valid.scene.resolve("Default"));
+  REQUIRE(world);
+  REQUIRE(screen);
+  REQUIRE(implicit);
+  CHECK(world->getFontStyle() == font);
+  CHECK(std::dynamic_pointer_cast<nodes::ScreenFontStyle>(screen->getFontStyle()));
+  CHECK_FALSE(implicit->getFontStyle());
+  CHECK(only(valid, Category::Value).empty());
+
+  const auto invalid = parse(R"(<X3D version='4.0' profile='Full'><Scene>
+    <Shape><Text><Group containerField='fontStyle'/></Text></Shape>
+    </Scene></X3D>)");
+  const auto value = only(invalid, Category::Value);
+  REQUIRE(value.size() == 1);
+  CHECK(value.front().message == "Text.fontStyle requires X3DFontStyleNode, got Group");
 }
 
 TEST_CASE("validate checks ScreenFontStyle point size, spacing and justification") {

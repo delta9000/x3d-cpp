@@ -8109,33 +8109,38 @@
 - id: text-prose-font-interface
   source: 15.3.1/grammar/1
   surface: host
-  status: partial
+  status: verified
   summary: "The abstract font style node exposes metadata. Concrete font styles extend it with typography settings."
-  remaining: "Check inherited metadata field access and permissible node types through the schema and bindings."
+  evidence: ["native:Text font style interfaces expose their fields and accept only font nodes", "native:Text accepts concrete font styles and NULL at the live binding"]
+  sdk:
+    disposition: sdk
 
 - id: text-prose-font-fields
   source: 15.4.1/grammar/1
   surface: host
-  status: partial
+  status: verified
   summary: "FontStyle supplies family, style, size, spacing, line direction and justification to Text."
-  evidence: ["native:text layout: single line defaults", "native:text extract: family fallback"]
-  remaining: "Verify declaration defaults, range warnings and binding access for every field."
+  evidence: ["native:text layout: single line defaults", "native:text extract: family fallback", "native:Text font style interfaces expose their fields and accept only font nodes", "native:validate reports authored Text and FontStyle ranges in every encoding", "native:Text and font extents enforce ranges at live field boundaries"]
+  sdk:
+    disposition: sdk
 
 - id: text-prose-font-size
   source: 15.4.1@07c1cd96d2a2
   surface: host
-  status: partial
+  status: verified
   summary: "FontStyle size gives the nominal local glyph height and requires a positive value."
-  evidence: ["native:text layout: single line defaults"]
-  remaining: "Exercise the range diagnostic at zero and negative values across reader and SAI paths."
+  evidence: ["native:text layout: single line defaults", "native:validate reports authored Text and FontStyle ranges in every encoding", "native:Text and font extents enforce ranges at live field boundaries", "native:C API keeps valid font extents when queued inputs are outside their ranges"]
+  sdk:
+    disposition: sdk
 
 - id: text-prose-font-spacing
   source: 15.4.1@7b7932648594
   surface: host
-  status: partial
+  status: verified
   summary: "FontStyle spacing is nonnegative and line baselines are separated by size times spacing."
-  evidence: ["native:text layout: MIDDLE centers the union of overlapping line extents", "model:Text.spacing"]
-  remaining: "Check zero and illegal negative spacing through author and runtime writes."
+  evidence: ["native:text layout: MIDDLE centers the union of overlapping line extents", "model:Text.spacing", "native:validate reports authored Text and FontStyle ranges in every encoding", "native:Text and font extents enforce ranges at live field boundaries", "native:C API keeps valid font extents when queued inputs are outside their ranges"]
+  sdk:
+    disposition: sdk
 
 - id: text-prose-plane-and-solid
   source: 15.4.2/prose/1
@@ -8157,23 +8162,23 @@
   surface: host
   status: verified
   summary: "Text uses the referenced FontStyle or its default parameter values when the field is null."
-  evidence: ["native:text layout: single line defaults", "scene:Text/font-replacement-redraw:Target.fontStyle"]
+  evidence: ["native:text layout: single line defaults", "scene:Text/font-replacement-redraw:Target.fontStyle", "native:Text font style interfaces expose their fields and accept only font nodes", "native:Text accepts concrete font styles and NULL at the live binding"]
+  sdk:
+    disposition: sdk
 
 - id: text-prose-max-extent
   source: 15.4.2@667f8f632452
   surface: runtime
-  status: partial
+  status: verified
   summary: "Nonnegative maxExtent compresses all lines along the major axis only when the longest line exceeds the limit."
-  evidence: ["native:text layout: max extent compress", "native:text layout: max extent no stretch", "model:Text.max-extent"]
-  remaining: "Exercise the authored and runtime range diagnostic for negative maxExtent."
+  evidence: ["native:text layout: max extent compress", "native:text layout: max extent no stretch", "model:Text.max-extent", "native:validate reports authored Text and FontStyle ranges in every encoding", "native:Text and font extents enforce ranges at live field boundaries", "native:C API keeps valid font extents when queued inputs are outside their ranges"]
 
 - id: text-prose-line-length
   source: 15.4.2@a4d5bad2c03d
   surface: runtime
-  status: partial
+  status: verified
   summary: "Nonnegative length entries set line extents and missing or zero entries preserve natural lengths."
-  evidence: ["native:text layout: length missing entries", "native:text extract: vertical length compresses y", "model:Text.length"]
-  remaining: "Exercise authored and routed negative length diagnostics."
+  evidence: ["native:text layout: length missing entries", "native:text extract: vertical length compresses y", "model:Text.length", "native:validate reports authored Text and FontStyle ranges in every encoding", "native:Text and font extents enforce ranges at live field boundaries"]
 
 - id: text-prose-bounds-events
   source: 15.4.2@455085868ec9
