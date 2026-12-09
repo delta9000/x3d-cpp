@@ -57,6 +57,7 @@ per-corner values a host receives for one geometry node.
 | `tests/spec_models/core.py` | Core metadata nodes, clause 7 |
 | `tests/spec_models/geospatial.py` | The GeoPositionInterpolator model and the coordinate conversions of clause 25 |
 | `tests/spec_models/physics.py` | Clause 37 models: RigidBody motion and the six joints, with the clock plans they share |
+| `tests/spec_models/curved_shading.py` | SpherePixels, CylinderPixels, ConePixels, and CreasePixels |
 | `tests/spec_models/layout.py` | The LayoutRectangles pixel model, clause 36 |
 | `tests/spec_models/clip_fog.py` | The ClipPlanes, ScopedFog and AuthoredFogDepth pixel models, clauses 11, 17 and 24 |
 | `scripts/spec_oracle.py` | The commands below |
@@ -236,7 +237,7 @@ ok   LayoutRectangles: 39684 pixels checked (2104 under a stated reading), 791 l
 
 | Step | Rule |
 |---|---|
-| Case | One scene per case, drawn from `Random("<Model>:<seed>:<i>")`; sampled pixels of a 64 x 64 image |
+| Case | One scene per case, drawn from `Random("<Model>:<seed>:<i>")`; a model-selected set of pixels in a 64 x 64 image |
 | Prediction | A colour per sampled pixel, or none where the clause gives no single colour |
 | Comparison | In 8-bit steps per channel after saturating at 1. A pixel differs when a channel is more than 1.02 steps from the prediction (quantisation and single-precision rounding) |
 | Rule credit | A pixel checks a rule when the model with that rule falsified predicts a colour more than 2.5 steps away |
@@ -413,6 +414,28 @@ image so every pixel has a predicted colour.
 |---|---|
 | No predicted colour | A pixel centre within 0.3 pixels of a rectangle's edge |
 | Not generated | `ScreenFontStyle`, `LayoutGroup.viewport` and `LayoutLayer.viewport`, `ORTHO` viewports other than the default `OrthoViewpoint`, `ImageTexture`, `Text`, rotated `Transform`s |
+
+### Curved geometry and crease shading
+
+`SpherePixels`, `CylinderPixels`, and `ConePixels` intersect orthographic rays
+with the mathematical surfaces in §13.3.2, §13.3.3, and §13.3.7. Each scene
+turns the primitive to expose different surfaces. The model compares cap and
+side visibility, the negative-Z texture seam, the wrap direction, and upright
+cap textures. A steady ambient contribution makes texture changes visible.
+A weaker directional contribution checks the diffuse dot product (§17.2.2.5)
+and keeps the error from tessellating the curved surface small.
+
+| Reading | Taken |
+|---|---|
+| `smooth-normal` | Shade the curved side with the analytic surface normal. |
+| `height-texture`, `latitude` | Increase T linearly with height on cylinder and cone sides and with latitude on the sphere. |
+| `smooth` | On two equal quads sharing a smooth edge, average their normals at the edge and interpolate to the outer corners. |
+
+The model leaves pixels near a silhouette, part boundary, texture transition,
+pole, or apex open where a tessellation can change the sampled surface or
+texel. It compares the visible sides of the seam away from those transition
+pixels. `CreasePixels` exercises `IndexedFaceSet.creaseAngle` on either side of
+the angle between its two faces (§11.2.3).
 
 ## Models
 

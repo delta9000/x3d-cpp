@@ -15,6 +15,8 @@ import pytest
 from scripts import scene_suite as suite
 from tests import spec_models
 from tests.spec_models import clip_fog
+
+from tests.spec_models import curved_shading
 from tests.spec_models import framework as fw
 from tests.spec_models import lighting
 from tests.spec_models import pixels as px
@@ -886,3 +888,53 @@ def test_physical_opaque_and_blend_share_display_colour() -> None:
     assert model.colour(32, 32) == approx([1.0, 1.0, 1.0])
     model.mode = "BLEND"
     assert model.colour(32, 32) == approx([0.5625, 0.625, 0.6875])
+
+
+def test_curved_primitives_outward_normals_and_texture_coordinates():
+    sphere = curved_shading.SpherePixels(random.Random(0))
+    sphere.radius = 1
+    hit = sphere.intersect((0, 0.6, 2), (0, 0, -1))
+    assert hit is not None
+    assert hit.point == approx((0, 0.6, 0.8))
+    assert hit.normal == approx((0, 0.6, 0.8))
+    assert sphere.coordinates(hit) == approx((0.5, 0.5 + math.asin(0.6) / math.pi))
+
+    for x, expected_s in ((0.6, 1 - math.asin(0.6) / math.tau), (-0.6, math.asin(0.6) / math.tau)):
+        back = sphere.intersect((x, 0, -2), (0, 0, 1))
+        assert back is not None
+        assert sphere.coordinates(back) == approx((expected_s, 0.5))
+
+    cone = curved_shading.ConePixels(random.Random(0))
+    cone.radius, cone.height, cone.enabled = 1, 2, {"side", "bottom"}
+    hit = cone.intersect((0, 0, 2), (0, 0, -1))
+    assert hit is not None
+    assert hit.point == approx((0, 0, 0.5))
+    assert hit.normal == approx((0, 1 / math.sqrt(5), 2 / math.sqrt(5)))
+    assert cone.coordinates(hit) == approx((0.5, 0.5))
+
+    cylinder = curved_shading.CylinderPixels(random.Random(0))
+    cylinder.radius, cylinder.height, cylinder.enabled = 1, 2, {"side", "top", "bottom"}
+    for part, sign, t in (("top", 1, 0.25), ("bottom", -1, 0.75)):
+        ray = ((0.25, 2 * sign, 0.5), (0, -sign, 0))
+        cap = cylinder.intersect(*ray)
+        assert cap is not None and cap.part == part
+        assert cap.point == approx((0.25, sign, 0.5))
+        assert cap.normal == approx((0, sign, 0))
+        assert cylinder.coordinates(cap) == approx((0.625, t))
+        cylinder.enabled.remove(part)
+        assert cylinder.intersect(*ray) is None
+
+
+def test_crease_threshold_changes_fragment_lighting():
+    light_x, _, light_z = curved_shading.LIGHT
+    model = curved_shading.CreasePixels(random.Random(0))
+    model.rise = 0.75
+    model.crease = 0
+    # At x=24 the left face's unit normal is (-0.6, 0, 0.8).
+    sharp = -0.6 * light_x + 0.8 * light_z
+    assert model.colour(24, 25) == approx((sharp,) * 3)
+    model.crease = 2
+    # This fragment is 15/32 of the face width from the shared edge.
+    nx, nz = -(15 / 32) * 0.6, (15 / 32) * 0.8 + 17 / 32
+    smooth = (nx * light_x + nz * light_z) / math.hypot(nx, nz)
+    assert model.colour(24, 25) == approx((smooth,) * 3)
