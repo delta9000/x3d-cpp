@@ -915,7 +915,21 @@ struct ProxyScriptEngine::Impl {
       if (!bf) return {};
       if (method == "sai.addRoute") sai.addRoute(a, *af, b, *bf);
       else sai.deleteRoute(a, *af, b, *bf);
-      return "{}";
+      const auto *canonical = params->member("canonical");
+      if (!canonical || !canonical->isBool() || !canonical->boolean) return "{}";
+
+      // Java's detached scene needs the same endpoint identity as the graph
+      // for its own route listing. Detached nodes already carry their handle
+      // in the request, while a live Script can also be addressed as $self.
+      const auto endpoint = [&](const JsonValue &request, const nodes::X3DNode *node,
+                                const std::string &field) {
+        const auto id = sai.context().idOf(node);
+        const std::string at = id ? "$" + nodeHandle(id) : std::string(request.member("at")->str());
+        if (id) caller->issue(id);
+        return Obj().str("at", at)
+            .str("field", runtime::resolveFieldAlias(node, sai.context().authorFields(), field)).done();
+      };
+      return Obj().raw("from", endpoint(*from, a, *af)).raw("to", endpoint(*to, b, *bf)).done();
     }
     if (method != "sai.getNode" && method != "sai.getField" && method != "sai.setField" &&
         method != "sai.fieldInfo") {

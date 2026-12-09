@@ -472,6 +472,7 @@ void runSharedCases(ScriptEngine &backend, const char *dateCase) {
         "function set_from(node, t) { fromN = node; }"
         "function set_to(node, t) {"
         "  Browser.addRoute(fromN, 'translation', node, 'translation');"
+        "  Browser.addRoute(fromN, 'translation_changed', node, 'set_translation');"
         "}", sai);
     CHECK_MESSAGE((h2 != kInvalidScriptHandle), "T15: load from/to wiring script");
     backend.initialize(h2);
@@ -479,7 +480,7 @@ void runSharedCases(ScriptEngine &backend, const char *dateCase) {
                    X3DFieldType::SFNode, 1.0);
     backend.invoke(h2, "set_to", std::any(SFNode(b)),
                    X3DFieldType::SFNode, 1.0);
-    CHECK_MESSAGE((ctx.graph().routeCount() == 1), "T15: script added a route via Browser.addRoute (SFNode marshalling)");
+    CHECK_MESSAGE((ctx.graph().routeCount() == 1), "T15: duplicate Browser.addRoute calls with aliases establish one edge");
 
     // Drive the source: a.translation -> (route) -> b.translation.
     ctx.postEvent(a.get(), "translation", std::any(SFVec3f{7, 8, 9}));
