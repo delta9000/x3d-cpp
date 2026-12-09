@@ -112,10 +112,15 @@ public:
   std::vector<std::string> pendingExternProtos;
   // Reader-authored instances that still have a live placeholder. The
   // placementTemplate in each copy is weak so removal can cancel the fetch.
+  struct ExternCandidate {
+    std::shared_ptr<ExternProtoDeclaration> declaration;
+    std::string base;
+    std::size_t index = 0;
+  };
   struct PendingExternInstance {
     ProtoInstance instance;
     std::string pendingUrl;
-    std::size_t candidate = 0;
+    ExternCandidate candidate;
   };
   std::vector<PendingExternInstance> pendingExternInstances;
   // A mounted Inline retains its own loader and ancestry for deferred PROTOs.

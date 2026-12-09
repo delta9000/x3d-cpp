@@ -5441,9 +5441,11 @@
 - id: concepts-proto-output-initial-value
   source: 4.4.4.2@8f6c740ba71a
   surface: binding
-  status: gap
+  status: verified
   summary: One connected inputOutput body field supplies the initial value of an associated outputOnly prototype field.
-  remaining: Read the interface output before any body event, then verify its later update and propagation.
+  evidence: ["native:C API: a PROTO output reads the connected body's initial value"]
+  sdk:
+    disposition: sdk
 
 - id: concepts-proto-documentation
   source: 4.4.4.2/prose/7
@@ -5467,13 +5469,14 @@
 - id: concepts-proto-is-delivery
   source: 4.4.4.3/prose/3
   surface: runtime
-  status: partial
+  status: verified
   summary: An IS connection forwards an authored override or input to the body, and body output reaches the instance's route.
   evidence:
     - "native:proto expand audit: an inputOutput IS redirects both directions"
     - "native:proto expand audit: an inputOnly redirect bridges an external ROUTE to the body"
     - "native:proto expand audit: an initializeOnly IS override lands on the cloned body field"
-  remaining: Exercise branching when one interface field connects to several body fields, both for initialization and later events.
+    - "native:Session: one PROTO input initializes and updates both IS targets"
+    - "native:C API: a PROTO output reads the connected body's initial value"
 
 - id: concepts-proto-is-interface-reference
   source: 4.4.4.3@57c3f4902f4e
@@ -5552,7 +5555,7 @@
 - id: concepts-extern-pending-defaults
   source: 4.4.5.2@f41394cf7541
   surface: runtime
-  status: partial
+  status: verified
   summary: Before an external implementation loads, instance inputOutput fields use an explicit instance value or the field type's default.
   evidence:
     - "native:asset policy: a pending top-level EXTERNPROTO makes the load pending"
@@ -5561,7 +5564,7 @@
     - "native:C API: deferred EXTERNPROTO keeps its handle and emits only later events"
     - "native:Session: an Inline stays active while its EXTERNPROTO attaches in scope"
     - "native:Session: a pending EXTERNPROTO attaches inside each active PROTO body"
-  remaining: "Handle the pending external instance when it supplies the first node and concrete type of an enclosing PROTO."
+    - "native:Session: a pending first body node attaches the enclosing PROTO silently"
 
 - id: concepts-extern-pending-document-fields
   source: 4.4.5.2@f41394cf7541
@@ -5586,7 +5589,7 @@
 - id: concepts-extern-initial-output
   source: 4.4.5.2/prose/5
   surface: runtime
-  status: partial
+  status: verified
   summary: A pending external prototype's output starts at its type default and accepts the resolved initial value without an output event.
   evidence:
     - "native:asset proto resolver: pending EXTERNPROTO exposes authored and typed initial values"
@@ -5594,7 +5597,7 @@
     - "native:C API: deferred EXTERNPROTO keeps its handle and emits only later events"
     - "native:Session: an Inline stays active while its EXTERNPROTO attaches in scope"
     - "native:Session: a pending EXTERNPROTO attaches inside each active PROTO body"
-  remaining: "Verify silent attachment when a pending external instance supplies the first node and concrete type of an enclosing PROTO."
+    - "native:Session: a pending first body node attaches the enclosing PROTO silently"
 
 - id: concepts-extern-initial-output-session
   source: 4.4.5.2/prose/5

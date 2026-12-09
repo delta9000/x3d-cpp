@@ -325,6 +325,45 @@ TEST_CASE("C API: deferred EXTERNPROTO keeps its handle and emits only later eve
   CHECK(x3d_session_destroy(session) == X3D_OK);
 }
 
+TEST_CASE("C API: a PROTO output reads the connected body's initial value") {
+  const std::string xml = R"(<X3D profile='Full' version='4.0'><Scene>
+    <ProtoDeclare name='Local'><ProtoInterface>
+      <field name='reported' type='SFVec3f' accessType='outputOnly'/>
+    </ProtoInterface><ProtoBody><Transform>
+      <IS><connect nodeField='scale_changed' protoField='reported'/></IS>
+    </Transform></ProtoBody></ProtoDeclare>
+    <ProtoInstance DEF='Source' name='Local'/>
+    <Transform DEF='Sink'/>
+    <ROUTE fromNode='Source' fromField='reported' toNode='Sink' toField='set_translation'/>
+  </Scene></X3D>)";
+  x3d_doc *doc = nullptr;
+  REQUIRE(x3d_doc_load_memory(xml.data(), xml.size(), X3D_ENCODING_XML, nullptr, &doc) == X3D_OK);
+  x3d_session *session = nullptr;
+  REQUIRE(x3d_session_create(&doc, &session) == X3D_OK);
+  const x3d_node *source = nullptr;
+  REQUIRE(x3d_session_find_def(session, "Source", &source) == X3D_OK);
+  const auto readOutputX = [&] {
+    x3d_field_value *value = nullptr;
+    REQUIRE(x3d_session_get_field(session, source, "reported", &value) == X3D_OK);
+    x3d_value view{};
+    REQUIRE(x3d_field_value_view(value, &view) == X3D_OK);
+    REQUIRE(view.type == X3D_SFVEC3F);
+    const auto x = static_cast<const float *>(view.data)[0];
+    x3d_field_value_free(value);
+    return x;
+  };
+  CHECK(readOutputX() == 1);
+  REQUIRE(x3d_session_tick(session, 0) == X3D_OK);
+  CHECK(translationX(session, "Sink") == 0);
+  const float changed[] = {7, 8, 9};
+  const x3d_value scale{X3D_SFVEC3F, 1, changed};
+  REQUIRE(x3d_session_post_event(session, source, "scale", &scale) == X3D_OK);
+  REQUIRE(x3d_session_tick(session, 1) == X3D_OK);
+  CHECK(readOutputX() == 7);
+  CHECK(translationX(session, "Sink") == 7);
+  CHECK(x3d_session_destroy(session) == X3D_OK);
+}
+
 TEST_CASE("C API: an opted-in Inline displays ready content while its EXTERNPROTO waits") {
   Host host;
   const std::string base = "memory://project";
