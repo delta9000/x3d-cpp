@@ -137,3 +137,9 @@ F:
 '28':
   sha256: e2df0c272073aa1474eea83eea7665aefd6edf38be4b1f6d5c257fb670ed9642
   summary: Reviewed network configuration, event timing and identity, geospatial placement, entity management, all simulation and radio message mappings, and both support levels.
+'13':
+  sha256: 072cca99b16b1bffea67788bd13a3a2cac404d994eca7d9baceba845a4f9591c
+  summary: Reviewed primitive shapes and texture frames, ElevationGrid arrangement and attributes, Extrusion frames and special cases, IndexedFaceSet topology and attributes, and all four listed levels.
+'27':
+  sha256: 255f86b6a475d549de1d6f495d41fa9166f9bc88f797415163bb83d55d5a6933
+  summary: Reviewed control data, closure and knot rules, tessellation, trimming, all curve, surface and interpolator nodes, and the four support levels.

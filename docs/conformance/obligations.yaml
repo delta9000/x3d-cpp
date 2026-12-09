@@ -13340,3 +13340,477 @@
   summary: "DIS level 2 adds DISEntityManager and DISEntityTypeMapping with full field support."
   evidence: ["native:DIS: DISEntityManager adds and removes entities with the most specific mapping"]
   remaining: "Verify full level 2 coverage including async asset loading and model selection."
+
+- id: geometry3d-prose-shape-placement
+  source: 13.2.2/prose/1
+  surface: runtime
+  status: gap
+  summary: "Geometry is visible through a Shape with one geometry field in the transformation hierarchy. Geometry properties and Appearance supply vertex and visual properties."
+  remaining: "Exercise this boundary in every authored encoding and ensure stray geometry has no visible result."
+
+- id: geometry3d-prose-box-extents
+  source: 13.3.1/prose/1
+  surface: runtime
+  status: partial
+  summary: "A Box is axis aligned and centered with positive extents along each axis, defaulting to two units."
+  evidence: ["model:Box.faces"]
+  remaining: "Verify diagnostics for nonpositive extents independently from valid mesh construction."
+
+- id: geometry3d-prose-box-texture
+  source: 13.3.1/prose/3
+  surface: runtime
+  status: partial
+  summary: "Each box face maps a full texture square. Vertical faces use +Y up, +Y uses -Z up and -Y uses +Z up. TextureTransform applies to each mapping."
+  evidence: ["model:Box.face-texcoord"]
+  remaining: "Exercise an asymmetric texture and transformed UVs on all six faces."
+
+- id: geometry3d-prose-cone-shape
+  source: 13.3.2/prose/1
+  surface: runtime
+  status: partial
+  summary: "A Cone is centered on the Y axis with positive height and bottom radius. The side and bottom switches remove parts from rendering and intersections."
+  evidence: ["model:Cone.side", "model:Cone.bottom"]
+  remaining: "Verify invalid sizes and disabled parts through collision and sensor intersection."
+
+- id: geometry3d-prose-cone-texture
+  source: 13.3.2/prose/4
+  surface: runtime
+  status: partial
+  summary: "The cone side wraps counterclockwise from the back. Its bottom texture occupies a circular region in the cap square, upright with the top tipped toward -Z."
+  evidence: ["model:Cone.side-texcoord", "model:Cone.cap-texcoord"]
+  remaining: "Exercise TextureTransform and the visual orientation of the cap."
+
+- id: geometry3d-prose-cylinder-shape
+  source: 13.3.3/prose/1
+  surface: runtime
+  status: partial
+  summary: "A Cylinder is centered on the Y axis with positive height and radius. Side, top and bottom flags independently remove their parts from visibility and intersections."
+  evidence: ["model:Cylinder.side", "model:Cylinder.top", "model:Cylinder.bottom"]
+  remaining: "Verify invalid sizes and cap and side removal in collision and picking."
+
+- id: geometry3d-prose-cylinder-texture
+  source: 13.3.3/prose/4
+  surface: runtime
+  status: partial
+  summary: "The side wraps counterclockwise from the back. The top and bottom map circular cap textures upright when tilted toward +Z and -Z respectively."
+  evidence: ["model:Cylinder.cap-texcoord", "model:Cylinder.side-texcoord"]
+  remaining: "Exercise TextureTransform and asymmetric cap textures."
+
+- id: geometry3d-prose-smooth-silhouettes
+  source: 13.3.3/prose/6
+  surface: host
+  status: partial
+  summary: "Cone, Cylinder and Sphere require smooth surfaces and silhouettes, including with textures."
+  evidence: ["model:Cone.side-normal", "model:Cylinder.side-normal", "model:Sphere.sphere-normal"]
+  remaining: "Measure visual smoothness in the claimed renderer and define scale and tessellation coverage."
+
+- id: geometry3d-prose-sphere-shape
+  source: 13.3.7/prose/1
+  surface: runtime
+  status: partial
+  summary: "A Sphere is centered at the origin and has a positive radius."
+  evidence: ["model:Sphere.surface"]
+  remaining: "Verify explicit diagnostics for nonpositive radii."
+
+- id: geometry3d-prose-sphere-texture
+  source: 13.3.7/prose/3
+  surface: runtime
+  status: partial
+  summary: "Sphere mapping wraps counterclockwise from the -Z seam and observes TextureTransform."
+  evidence: ["model:Sphere.sphere-texcoord"]
+  remaining: "Exercise TextureTransform and the seam with an asymmetric source image."
+
+- id: geometry3d-prose-inside-visibility
+  source: 13.3.7/prose/4
+  surface: host
+  status: partial
+  summary: "The solid fields on Box, Cone, Cylinder and Sphere determine whether their inner faces are visible."
+  evidence: ["model:Box.solid", "model:Cone.solid", "model:Cylinder.solid", "model:Sphere.solid"]
+  remaining: "Render each primitive from inside with both solid settings."
+
+- id: geometry3d-prose-grid-lattice
+  source: 13.3.4/prose/2
+  surface: runtime
+  status: partial
+  summary: "ElevationGrid dimensions are nonnegative. Fewer than two samples on either axis yields no quadrilateral. X and Z spacings are positive and heights are row major."
+  evidence: ["model:ElevationGrid.triangles", "native:mesh builder: an ElevationGrid one row deep has no quadrilaterals"]
+  remaining: "Verify authored spacing and visual position with nonuniform height and spacing."
+
+- id: geometry3d-prose-grid-count
+  source: 13.3.4/prose/3
+  surface: document
+  status: verified
+  summary: "An authored ElevationGrid height array contains exactly xDimension times zDimension values."
+  evidence: ["native:validate checks ElevationGrid height cardinality"]
+
+- id: geometry3d-prose-grid-diagonal
+  source: 13.3.4/prose/6
+  surface: runtime
+  status: partial
+  summary: "Each grid quad uses the initial-to-opposite diagonal when triangulated. Both triangles face the same side. ccw controls winding and solid controls backface culling."
+  evidence: ["model:ElevationGrid.triangles", "model:ElevationGrid.solid"]
+  remaining: "Verify the culling behavior in a renderer for both winding choices."
+
+- id: geometry3d-prose-grid-height-event
+  source: 13.3.4/prose/8
+  surface: runtime
+  status: gap
+  summary: "The set_height event changes the height array for animation."
+  remaining: "Check a routed height update and validate resulting tessellation and bounds."
+
+- id: geometry3d-prose-grid-colors
+  source: 13.3.4/prose/10
+  surface: runtime
+  status: partial
+  summary: "An explicit color array contains at least one entry per quad or vertex according to colorPerVertex. Null uses Shape appearance."
+  evidence: ["model:ElevationGrid.color-quad", "model:ElevationGrid.color-vertex"]
+  remaining: "Validate undersized authored arrays and verify appearance when colors are absent."
+
+- id: geometry3d-prose-grid-normals
+  source: 13.3.4/prose/12
+  surface: runtime
+  status: partial
+  summary: "ElevationGrid uses one authored normal per quad or vertex as selected, or generates crease-aware normals when none are given."
+  evidence: ["model:ElevationGrid.crease-normal", "model:ElevationGrid.normal-quad", "model:ElevationGrid.normal-vertex"]
+  remaining: "Validate authored counts and render high and low crease angles through a host."
+
+- id: geometry3d-prose-grid-uvs
+  source: 13.3.4/prose/15
+  surface: runtime
+  status: partial
+  summary: "There is one authored texture coordinate per grid vertex minimum. Defaults run from zero to one along +X in S and +Z in T."
+  evidence: ["model:ElevationGrid.default-texcoord", "model:ElevationGrid.texcoord-node"]
+  remaining: "Verify authored count in validation and all permitted texture coordinate types."
+
+- id: geometry3d-prose-extrusion-construction
+  source: 13.3.5.3/prose/1
+  surface: runtime
+  status: partial
+  summary: "An Extrusion scales and rotates each local cross-section, places it at the spine sample, and connects corresponding vertices between adjacent samples."
+  evidence: ["model:Extrusion.sides", "native:extrusion_orientation_rotates_within_the_scp"]
+  remaining: "Check additional nonuniform scale, orientation and translation combinations."
+
+- id: geometry3d-prose-extrusion-frame
+  source: 13.3.5.3/prose/4
+  surface: runtime
+  status: partial
+  summary: "The spine plane uses neighbor tangents for Y, cross products for Z and continuity of the Z sign, and derives X from Y and Z. Open and closed endpoints use their separate rules. Orientation rotates relative to that plane."
+  evidence: ["model:Extrusion.spine-closed", "native:extrusion_scp_well_defined_spine_untouched"]
+  remaining: "Verify endpoint and sign-continuity behavior with varied open and closed 3D spines."
+
+- id: geometry3d-prose-extrusion-value-count
+  source: 13.3.5.4.2/prose/1
+  surface: runtime
+  status: verified
+  summary: "A singleton orientation or scale applies along the entire spine, extras are ignored, and an intermediate short array is undefined."
+  evidence: ["model:Extrusion.value-count"]
+
+- id: geometry3d-prose-extrusion-collinear
+  source: 13.3.5.4.3/prose/1
+  surface: runtime
+  status: partial
+  summary: "Collinear runs reuse an adjacent defined Z. A fully collinear spine instead aligns local +Y, including a Z-axis half-turn for alignment to -Y."
+  evidence: ["model:Extrusion.spine-straight-run", "model:Extrusion.spine-collinear"]
+  remaining: "Verify the exact -Y boundary independently from general collinear placement."
+
+- id: geometry3d-prose-extrusion-coincident
+  source: 13.3.5.4.4/prose/1
+  surface: runtime
+  status: partial
+  summary: "Consecutive coincident spine points share a plane but keep their corresponding orientations and ring edges. Two distinct points use perpendicular planes. Fewer than two produce no mesh."
+  evidence: ["model:Extrusion.spine-coincident", "model:Extrusion.no-result"]
+  remaining: "Exercise coincident samples with varying orientations and mixed runs."
+
+- id: geometry3d-prose-extrusion-caps
+  source: 13.3.5.6/prose/2
+  surface: runtime
+  status: partial
+  summary: "Caps close open cross-sections when enabled and exist even on closed spines. Side and cap UVs are generated; cap normals use the signed spine-aligned Y axis and sides observe winding and crease smoothing."
+  evidence: ["model:Extrusion.begin-cap", "model:Extrusion.end-cap", "model:Extrusion.side-texcoord", "model:Extrusion.cap-texcoord", "model:Extrusion.cap-normal"]
+  remaining: "Exercise all open and closed combinations and validate smooth normals at cap boundaries."
+
+- id: geometry3d-prose-face-coordinates
+  source: 13.3.6/prose/1
+  surface: runtime
+  status: partial
+  summary: "IndexedFaceSet uses local coordinate indices and -1 separators. The last face may omit its separator for the general node, and the coordinate node must supply the referenced points."
+  evidence: ["model:IndexedFaceSet.faces"]
+  remaining: "Check invalid out-of-range indices, all coordinate node types and general optional final separator."
+
+- id: geometry3d-prose-face-definition
+  source: 13.3.6/prose/2
+  surface: document
+  status: gap
+  summary: "Faces require at least three non-coincident points and a planar non-self-intersecting polygon. Other results are undefined."
+  remaining: "Verify geometric validation, including repeated positions under distinct indices."
+
+- id: geometry3d-prose-face-colors
+  source: 13.3.6/prose/11
+  surface: runtime
+  status: partial
+  summary: "Per-face colors use one nonnegative index per face or sequential colors. Per-vertex colors use explicit indices with matching separators or the coordinate indices. Null uses the material and texture."
+  evidence: ["model:IndexedFaceSet.color-vertex", "model:IndexedFaceSet.color-face"]
+  remaining: "Validate index length, range, markers and authored color arrays in addition to mesh mapping."
+
+- id: geometry3d-prose-face-normals
+  source: 13.3.6/prose/17
+  surface: runtime
+  status: partial
+  summary: "Explicit normals follow the same per-face and per-vertex indexing rules as colors. Null generates normals with crease-based smoothing."
+  evidence: ["model:IndexedFaceSet.normal-vertex", "model:IndexedFaceSet.normal-face", "model:IndexedFaceSet.crease-normal"]
+  remaining: "Validate normal indices and arrays through the authored document."
+
+- id: geometry3d-prose-face-texcoord
+  source: 13.3.6/prose/19
+  surface: runtime
+  status: partial
+  summary: "Explicit texture coordinates use matching face-marked indices or fall back to coordIndex. Defaults map the longest local box axis to S and the next to scaled T, breaking ties in X, Y, Z order."
+  evidence: ["model:IndexedFaceSet.texcoord-node", "model:IndexedFaceSet.default-texcoord"]
+  remaining: "Validate explicit texture indices and counts across permitted texture coordinate node types."
+
+- id: geometry3d-prose-level-one
+  source: 13.4/table-13.2/2
+  surface: host
+  status: gap
+  summary: "Geometry3D level 1 requires Core, Grouping, Rendering and Shape level 1 and full support for Box, Cone, Cylinder and Sphere."
+  remaining: "Verify all fields in a declared level-one browser."
+
+- id: geometry3d-prose-level-two
+  source: 13.4/table-13.2/9
+  surface: host
+  status: partial
+  summary: "Level 2 adds convex IndexedFaceSet with optional winding and normal and index fields and only zero or pi crease support. Its restricted file faces require a final separator, unique indices and valid planar polygons."
+  evidence: ["native:Interchange-family profiles validate IndexedFaceSet file limits"]
+  remaining: "Verify each optional field and crease rule and the face topology in the scoped host and document."
+
+- id: geometry3d-prose-level-three
+  source: 13.4/table-13.2/12
+  surface: host
+  status: gap
+  summary: "Level 3 adds ElevationGrid with optional ccw and inherits the level 2 restrictions in the table."
+  remaining: "Verify the level-specific winding allowance and inherited rules."
+
+- id: geometry3d-prose-level-four
+  source: 13.4/table-13.2/15
+  surface: host
+  status: gap
+  summary: "Table 13.2 includes level 4 and requires Extrusion and full fields for prior level nodes. The preceding prose gives an inconsistent level count."
+  remaining: "Verify the level against all required fields and prior level exceptions."
+
+- id: nurbs-prose-evaluation
+  source: 27.2.2/prose/1
+  surface: runtime
+  status: partial
+  summary: "Curves and surfaces are evaluated using their rational B-spline definitions. Authoring can construct several shapes, represented at runtime by parametric geometry."
+  evidence: ["native:nurbs_curve_exact_unit_circle", "native:nurbs_surface_closed_cylinder"]
+  remaining: "Check the remaining parameterizations and supported orders against analytic or independent results."
+
+- id: nurbs-prose-order
+  source: 27.2.3/prose/5
+  surface: host
+  status: partial
+  summary: "Order is degree plus one, with a minimum of two and at least as many control points as the order. A host supports at least orders two through four and warns and omits a surface when its implementation cap is exceeded."
+  evidence: ["native:nurbs_curve_degree1_is_polyline", "native:nurbs_curve_bezier_reduction"]
+  remaining: "Verify the minimum host orders, authoring errors and a warning at the configured upper limit."
+
+- id: nurbs-prose-closed-curve
+  source: 27.2.3/prose/6
+  surface: runtime
+  status: partial
+  summary: "A closed curve uses repeated endpoints, periodic knots and closed TRUE. Distinct endpoints or non-unit weights within order minus one control points of the seam suppress the closed flag."
+  evidence: ["native:nurbs_curve_closed_periodic", "native:nurbs_curve_nonunit_weights_near_seam_ignore_closure"]
+  remaining: "Exercise differing end points and combined seam conditions through the authored curve."
+
+- id: nurbs-prose-weights
+  source: 27.2.3/prose/7
+  surface: runtime
+  status: partial
+  summary: "Weights are positive and align to control point order. Missing or too-short weights give unit weights to every point."
+  evidence: ["native:nurbs_curve_unit_weights_mode_agnostic"]
+  remaining: "Verify count, sign and fallback in every curve and surface type."
+
+- id: nurbs-prose-knots
+  source: 27.2.3/prose/8
+  surface: runtime
+  status: partial
+  summary: "Knots are nondecreasing with control-point count plus order entries. Missing or wrong-count knots use a uniform default. The prose describes a repeated-knot limit of order minus one, which requires handling endpoint conventions."
+  evidence: ["native:nurbs_curve_rejects_a_discontinuous_interior_knot", "native:nurbs_curve_uses_nonempty_spans_at_repeated_active_endpoints"]
+  remaining: "Verify fallback and interior multiplicity independent of endpoint handling."
+
+- id: nurbs-prose-tessellation-quality
+  source: 27.2.4/prose/10
+  surface: host
+  status: gap
+  summary: "The host may choose the tessellation method and coordinate space. The approximation must hide visible tessellation edges."
+  remaining: "Check rendered smoothness across distance and silhouette and verify related patches remain continuous."
+
+- id: nurbs-prose-trim-winding
+  source: 27.2.5/prose/2
+  surface: runtime
+  status: partial
+  summary: "Closed loops use positive orientation for retained regions, negative for holes, and alternating orientation when nested. The outermost loop is counterclockwise in the UV basis."
+  evidence: ["native:nurbs_trimmed_winding_keeps_nested_island_and_discards_exterior"]
+  remaining: "Verify multiple disjoint outer contours and ill-oriented nested loops at the authoring boundary."
+
+- id: nurbs-prose-trim-continuity
+  source: 27.2.5/prose/3
+  surface: runtime
+  status: partial
+  summary: "A trim loop joins consecutive spline or polyline segments exactly, closes, and cannot self-intersect."
+  evidence: ["native:nurbs_trimmed_ignores_invalid_segments_and_retains_other_contours"]
+  remaining: "Validate authored discontinuities, openness and self-intersections."
+
+- id: nurbs-prose-surface-grid
+  source: 27.3.2/prose/6
+  surface: runtime
+  status: partial
+  summary: "A uDimension by vDimension control grid lists u points first in each row and uses independently valid u and v orders, knots and closure. Closure requires equal end control points on that axis."
+  evidence: ["native:nurbs_surface_closed_cylinder", "native:nurbs_trimmed_closed_flags_ignore_distinct_boundary_points"]
+  remaining: "Check cardinality and duplicated endpoints on both axes together."
+
+- id: nurbs-prose-surface-tessellation-hints
+  source: 27.3.2/prose/8
+  surface: runtime
+  status: partial
+  summary: "Uniform tessellation hints give subdivision counts directly if positive, scale counts by dimension if negative and use twice the dimension if zero. Chord-length and automatic methods have their stated alternatives."
+  evidence: ["native:nurbs_tessellation_hints_saturate_without_signed_overflow"]
+  remaining: "Verify all hint values in both dimensions and the allowance for fully automatic tessellation."
+
+- id: nurbs-prose-surface-uvs
+  source: 27.3.2/prose/13
+  surface: runtime
+  status: partial
+  summary: "Default UVs follow parametric subdivision. Explicit TextureCoordinate or NurbsTextureCoordinate can remap the UVs, including a chord-length parametrization for nonanimated surfaces."
+  evidence: ["native:nurbs_periodic_patch_preserves_explicit_texture_seam"]
+  remaining: "Exercise default and explicit unit mapping and chord-length cases."
+
+- id: nurbs-prose-surface-solid
+  source: 27.3.2/prose/14
+  surface: host
+  status: partial
+  summary: "Solid NURBS surfaces display their counterclockwise side in the specified u-v quad order."
+  evidence: ["native:nurbs_surface_planar_normals"]
+  remaining: "Render both solid settings from front and rear on a curved surface."
+
+- id: nurbs-prose-contour-segments
+  source: 27.4.1/prose/1
+  surface: runtime
+  status: partial
+  summary: "Contour2D joins X3DNurbsControlCurveNode children in listed topological order in the parent UV space. ContourPolyline2D supplies piecewise-linear endpoints and NurbsCurve2D supplies rational curve segments."
+  evidence: ["native:nurbs_trimmed_rational_circle_uses_curve_and_surface_tessellation", "native:nurbs_trimmed_contour_child_edits_and_input_handlers"]
+  remaining: "Verify mixed segment types and invalid end values with document validation."
+
+- id: nurbs-prose-curve-geometry
+  source: 27.4.3/prose/2
+  surface: runtime
+  status: partial
+  summary: "A NurbsCurve is a 3D parametric line. The uniform hint increases sample count by one over subdivisions, with negative multiples of control points and twice that count by default. Chord-based or automatic tessellators can use their allowances."
+  evidence: ["native:nurbs_curve_arm_emits_lines"]
+  remaining: "Verify range and lower bound of positive hints and confirm supported host approximation."
+
+- id: nurbs-prose-orientation-interpolator
+  source: 27.4.5/prose/3
+  surface: runtime
+  status: partial
+  summary: "A set_fraction event emits the tangent orientation at the same point as the corresponding position interpolator, directed from the first knot to the last."
+  evidence: ["native:interpolator conformance: nurbs interpolators"]
+  remaining: "Verify exact tangent orientation on curved rational paths and reconcile the axis convention."
+
+- id: nurbs-prose-patch-surface
+  source: 27.4.6/prose/1
+  surface: runtime
+  status: verified
+  summary: "NurbsPatchSurface delivers the contiguous rational patch defined by the surface fields."
+  evidence: ["native:nurbs_patch_arm_emits_triangles", "native:nurbs_surface_analytic_normal_matches_finite_difference"]
+
+- id: nurbs-prose-position-interpolator
+  source: 27.4.7/prose/3
+  surface: runtime
+  status: partial
+  summary: "A set_fraction event directly uses the knot parameter, so a fraction in zero to one covers half of a curve with a zero to two active domain."
+  evidence: ["native:interpolator conformance: nurbs interpolators", "native:glb: NURBS curve interpolators are sampled along the curve"]
+  remaining: "Exercise authored nonunit and nonzero-origin domains and compare the runtime event and GLB bake."
+
+- id: nurbs-prose-set-seams
+  source: 27.4.8/prose/1
+  surface: runtime
+  status: partial
+  summary: "A NurbsSet scales tessellation and ensures matching edge steps for adjacent surfaces with the same boundary controls."
+  evidence: ["native:nurbs_set_tessellation_scale_and_shared_count"]
+  remaining: "Verify matching borders with distinct knot and parameter ranges and changing member geometry."
+
+- id: nurbs-prose-set-visibility-and-hints
+  source: 27.4.8/prose/2
+  surface: runtime
+  status: partial
+  summary: "A NurbsSet provides tessellation and optional optimization hints. Members render only through their own placements in the hierarchy."
+  evidence: ["native:nurbs_set_tessellation_scale_and_shared_count"]
+  remaining: "Verify no direct rendering and allowed bounds use with multiple placements."
+
+- id: nurbs-prose-surface-interpolator
+  source: 27.4.9/prose/2
+  surface: runtime
+  status: partial
+  summary: "A set_fraction event supplies u and v and publishes both the surface position and the normal oriented to the specified counterclockwise side."
+  evidence: ["native:interpolator conformance: nurbs interpolators"]
+  remaining: "Verify both outputs on nonplanar patches, including a position at which an oriented normal is unavailable."
+
+- id: nurbs-prose-swept-surface
+  source: 27.4.10/prose/3
+  surface: runtime
+  status: partial
+  summary: "A swept surface places a YZ cross-section along a 3D trajectory. The common solid and ccw rules determine visibility and outward normals."
+  evidence: ["native:nurbs_swept_circle_along_line_is_cylinder"]
+  remaining: "Verify an open profile and nonplanar path with both winding and solid options."
+
+- id: nurbs-prose-swung-surface
+  source: 27.4.11/prose/3
+  surface: runtime
+  status: partial
+  summary: "A swung surface traces its YZ profile along an XZ trajectory, with winding determining the inside and outside."
+  evidence: ["native:nurbs_swung_line_profile_around_circle_revolves"]
+  remaining: "Verify the general profile, changing trajectory and both solid and ccw values."
+
+- id: nurbs-prose-texture-coordinate
+  source: 27.4.12/prose/1
+  surface: runtime
+  status: partial
+  summary: "NurbsTextureCoordinate defines a 2D rational UV patch, reached through the geometry texCoord field. Parametric defaults are used without it, and TextureTransform still applies."
+  evidence: ["native:nurbs_periodic_patch_preserves_explicit_texture_seam"]
+  remaining: "Verify ignored standalone nodes, UV transformation and weighted texture control points."
+
+- id: nurbs-prose-trimmed-surface
+  source: 27.4.13/prose/3
+  surface: runtime
+  status: partial
+  summary: "A trimmed surface applies its Contour2D loops and otherwise behaves as a NurbsPatchSurface."
+  evidence: ["native:nurbs_trimmed_fixture_extracts_and_updates_after_contour_events"]
+  remaining: "Verify exact equality to an untrimmed patch and mixed trim editing and winding."
+
+- id: nurbs-prose-level-one
+  source: 27.5/table-27.2/6
+  surface: host
+  status: gap
+  summary: "Level 1 requires the curve, patch, position, orientation and surface interpolators and texture coordinate node, with the Table 27.2 prerequisites."
+  remaining: "Verify every field and claimed prerequisite in a configured host."
+
+- id: nurbs-prose-level-two
+  source: 27.5/table-27.2/14
+  surface: host
+  status: gap
+  summary: "Level 2 adds full NurbsSet support with inherited level 1 fields."
+  remaining: "Verify all fields, member edits, and adjacent tessellation for a level 2 configuration."
+
+- id: nurbs-prose-level-three
+  source: 27.5/table-27.2/17
+  surface: host
+  status: gap
+  summary: "Level 3 adds NurbsCurve2D, ContourPolyline2D, NurbsSweptSurface and NurbsSwungSurface with full field support."
+  remaining: "Verify level 3 authoring and rendering, including nodes used as control curves."
+
+- id: nurbs-prose-level-four
+  source: 27.5/table-27.2/23
+  surface: host
+  status: gap
+  summary: "Level 4 adds Contour2D and NurbsTrimmedSurface with full field support."
+  remaining: "Verify complete contour editing and rendering at this level and the inherited requirements."
