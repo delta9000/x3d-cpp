@@ -639,6 +639,21 @@ def apply_component_levels_model(version: str, nodes: Dict[str, Any]) -> List[Di
     return applied
 
 
+def apply_texture3d_inheritance_model(version: str, nodes: Dict[str, Any]) -> bool:
+    """Apply the §33.3.1 base type from the X3D 4.0 standard and 4.1 CD.
+
+    Both vendored UOM editions bypass X3DSingleTextureNode. Preserve the source
+    XML and correct the generated interface graph when it contains that error.
+    """
+    texture = nodes.get("X3DTexture3DNode")
+    if (version not in {"4.0", "4.1"} or texture is None
+            or texture.base_type != "X3DTextureNode"
+            or "X3DSingleTextureNode" not in nodes):
+        return False
+    texture.base_type = "X3DSingleTextureNode"
+    return True
+
+
 def additions_for(version: str) -> List[Dict[str, Any]]:
     """The field-addition records targeting this version (unfiltered by guard)."""
     return [a for a in FIELD_ADDITIONS if a["version"] == version]

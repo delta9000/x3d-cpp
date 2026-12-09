@@ -315,6 +315,8 @@ inline ExtendedSamplerParams extendedSamplerOf(const std::shared_ptr<x3d::nodes:
                s.boundaryModeS == BoundaryMode::MirroredRepeat);
   s.repeatT = (s.boundaryModeT == BoundaryMode::Repeat ||
                s.boundaryModeT == BoundaryMode::MirroredRepeat);
+  s.repeatR = (s.boundaryModeR == BoundaryMode::Repeat ||
+               s.boundaryModeR == BoundaryMode::MirroredRepeat);
   return s;
 }
 

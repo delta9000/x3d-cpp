@@ -8271,7 +8271,12 @@
   status: partial
   summary: "Volumetric lookup traverses the three texture axes in their defined handed frame."
   evidence: ["native:x3d_cpuraster_texture_3d_test"]
-  remaining: "Verify the axis labels in Figure 33.1 with asymmetric data in both hosts."
+  remaining: "Compare the same asymmetric volume and explicit coordinates in OpenGL."
+  sdk:
+    disposition: host
+    owner: OpenGL example renderer
+    configuration: OpenGL example using TextureCoordinate3D and a 2-by-2-by-2 PixelTexture3D
+    acceptance: "Check that changing S, T, or R independently selects the three intended texels as in the CPU raster test."
 
 - id: tex3d-prose-primitive-default
   source: 33.2.4/prose/2
@@ -8297,18 +8302,62 @@
 - id: tex3d-prose-texel-component-mapping
   source: 33.2.5/prose/1
   surface: runtime
+  status: verified
+  summary: "The SDK preserves intensity, intensity-alpha, RGB and RGBA texels in depth order as RGBA8 volumes."
+  evidence:
+    - "native:texture extract: volumeOf PixelTexture3D and ComposedTexture3D"
+    - "scene:Texturing3D/channel-boundaries-remain-volumetric:Data.image"
+    - "native:C feed: 3D textures expose every texel format and the resolved sampler axes"
+    - "native:CPU raster composites intensity-alpha and RGBA volume texels"
+
+- id: tex3d-prose-texel-component-mapping-opengl
+  source: 33.2.5/prose/1
+  split_from: tex3d-prose-texel-component-mapping
+  surface: host
   status: partial
-  summary: "Volumes use the standard 2D meanings for intensities and alpha across one through four components."
-  evidence: ["native:texture extract: volumeOf PixelTexture3D and ComposedTexture3D", "scene:Texturing3D/channel-boundaries-remain-volumetric:Data.image"]
-  remaining: "Verify all component counts in both hosts, including alpha composed over underlying geometry."
+  summary: "OpenGL should preserve the appearance and opacity of all four texel formats."
+  evidence: ["native:CPU raster composites intensity-alpha and RGBA volume texels"]
+  remaining: "Compare OpenGL pixel results for the four CPU reference cases."
+  sdk:
+    disposition: host
+    owner: OpenGL example renderer
+    configuration: OpenGL example with PixelTexture3D in an Appearance using alphaMode BLEND
+    acceptance: "Render intensity, intensity-alpha, RGB and RGBA over blue and verify the output matches the expected color and opacity of each texel."
+
+- id: tex3d-prose-texel-component-mapping-packed-input
+  source: 33.2.5/prose/1
+  split_from: tex3d-prose-texel-component-mapping
+  surface: document
+  status: partial
+  summary: "The PixelTexture3D image field represents packed RGBA texels in an MFInt32 array."
+  evidence: ["native:C feed: 3D textures expose every texel format and the resolved sampler axes"]
+  remaining: "Resolve the SFImage packed-pixel cross-reference in §33.4.3 against MFInt32 syntax. Verify that full-width unsigned hexadecimal inputs are either retained or explicitly rejected as specified, including XML and Classic readers and validator diagnostics."
+
+- id: tex3d-prose-texel-component-mapping-cpu-seams
+  source: 33.2.5/prose/1
+  split_from: tex3d-prose-texel-component-mapping
+  surface: host
+  status: gap
+  summary: "CPU raster blends a translucent volume texel twice where it covers a shared triangle edge."
+  remaining: "Apply a consistent raster coverage tie-break for shared edges."
+  sdk:
+    disposition: host
+    owner: CPU raster renderer
+    configuration: CPU raster with a two-triangle quad and a half-opaque PixelTexture3D
+    acceptance: "Render over blue with alphaMode BLEND and verify a pixel on the diagonal matches the color of adjacent covered pixels."
 
 - id: tex3d-prose-abstract-interface
   source: 33.3.1/grammar/1
   surface: runtime
-  status: partial
-  summary: "3D textures inherit single-texture metadata and parameters, and the repeat defaults for all three axes are false."
-  evidence: ["scene:Texturing3D/pixel-texture-3d:Subject.repeatR", "scene:Texturing3D/pixel-texture-3d:Subject.repeatS", "scene:Texturing3D/pixel-texture-3d:Subject.repeatT"]
-  remaining: "Verify all inherited declarations and individual repeat axes in each binding."
+  status: verified
+  finding: TEX3D-SINGLE-BASE
+  summary: "All three volume node types implement X3DSingleTextureNode and expose the inherited fields with the specified access types and false defaults for each repeat axis."
+  evidence:
+    - "native:3D textures expose the single-texture interface and independent repeat defaults"
+    - "native:C feed: 3D textures expose every texel format and the resolved sampler axes"
+    - "scene:Texturing3D/pixel-texture-3d:Subject.repeatR"
+    - "scene:Texturing3D/pixel-texture-3d:Subject.repeatS"
+    - "scene:Texturing3D/pixel-texture-3d:Subject.repeatT"
 
 - id: tex3d-prose-composed-slice-count
   source: 33.4.1@c48eb1290a25
@@ -8322,8 +8371,13 @@
   surface: host
   status: partial
   summary: "Composed source images ignore their individual repeat fields and use the final texture's volume sampler."
-  evidence: ["native:texture extract: sampleVolume trilinear, nearest, repeat and clamp"]
-  remaining: "Verify mismatched repeat flags on identical slices in rendered tests. The clause also repeats the cube-specific repeat statement."
+  evidence: ["native:texture extract: sampleVolume trilinear, nearest, repeat and clamp", "native:x3d_cpuraster_texture_3d_test"]
+  remaining: "Compare OpenGL pixels when source repeat fields conflict. The clause also repeats the cube-specific repeat statement."
+  sdk:
+    disposition: host
+    owner: OpenGL example renderer
+    configuration: OpenGL example using a ComposedTexture3D with conflicting source repeatS values
+    acceptance: "Check both slices beyond the S boundary, then toggle the parent repeatS and verify both slices switch between edge and wrapped sampling."
 
 - id: tex3d-prose-image-file
   source: 33.4.2/prose/1

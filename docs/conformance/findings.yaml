@@ -1972,6 +1972,15 @@
   status: closed
   summary: "Custom vertex-attribute nodes silently dropped — 'attrib' children never read."
   note: "Fixed: MeshBuilder extracts FloatVertexAttribute (1-4 components), Matrix3VertexAttribute (9), and Matrix4VertexAttribute (16) into named MeshData vertex streams, expanded by coordIndex alongside positions. Covered by custom vertex attributes follow expanded coordinate vertices in mesh_builder_attributes_test.cpp."
+- id: TEX3D-SINGLE-BASE
+  nodes: [ComposedTexture3D, ImageTexture3D, PixelTexture3D]
+  interfaces: [X3DTexture3DNode, X3DSingleTextureNode]
+  component: Texturing3D
+  clause: "33.3.1"
+  severity: major
+  status: fixed
+  summary: "The 4.0 and 4.1 UOM files bypass X3DSingleTextureNode in the X3DTexture3DNode inheritance chain."
+  note: "The published 4.0 standard and 4.1 committee draft specify X3DSingleTextureNode as the base. The generator applies a guarded correction to the C++ hierarchy and interface registry. The generated types and live texture descriptors are covered by the native 3D texture interface and sampler tests."
 - id: T3D-2
   nodes: [ComposedTexture3D, ImageTexture3D, PixelTexture3D]
   interfaces: [X3DTexture3DNode]

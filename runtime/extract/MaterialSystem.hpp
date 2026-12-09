@@ -149,14 +149,14 @@ inline TextureRef refOf(const std::shared_ptr<X3DNode> &texNode, TextureRef::Slo
   } else if (t == "PixelTexture3D") {
     // §33.4.3: inline voxel data — no IO, materialised verbatim.
     ref.source = TextureRef::Source::Tex3D;
-    ref.repeatR = geombounds::getField<bool>(*texNode, "repeatR", true);
+    ref.repeatR = ref.extSampler.repeatR;
     ref.tex3d = pixelTexture3DDesc(
         geombounds::getField<MFInt32>(*texNode, "image", {}));
   } else if (t == "ComposedTexture3D") {
     // §33.4.2: a stack of 2D texture nodes, one per depth slice. Reuses
     // the 2D refOf path per slice; width/height resolve when the slices decode.
     ref.source = TextureRef::Source::Tex3D;
-    ref.repeatR = geombounds::getField<bool>(*texNode, "repeatR", true);
+    ref.repeatR = ref.extSampler.repeatR;
     for (const auto &slice : geombounds::getField<MFNode>(*texNode, "texture", {}))
       ref.tex3dSlices.push_back(refOf(slice, slot, budget));
     ref.tex3d.depth = static_cast<uint32_t>(ref.tex3dSlices.size());
@@ -164,7 +164,7 @@ inline TextureRef refOf(const std::shared_ptr<X3DNode> &texNode, TextureRef::Slo
     // §33.4.2: a volume file (DDS, NRRD) the TextureResolver decodes into
     // resolvedPixels with TexturePixels::depth slices. load FALSE defers it.
     ref.source = TextureRef::Source::Tex3D;
-    ref.repeatR = geombounds::getField<bool>(*texNode, "repeatR", false);
+    ref.repeatR = ref.extSampler.repeatR;
     if (geombounds::getField<bool>(*texNode, "load", true))
       ref.url = geombounds::getField<MFString>(*texNode, "url", {});
   } else if (t == "MultiTexture") {

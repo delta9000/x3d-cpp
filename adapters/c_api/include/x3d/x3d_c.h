@@ -497,7 +497,9 @@ typedef struct x3d_texture_data {
    * render-target key, equal to x3d_session_item_render_target of the placements
    * drawn into it. 0 otherwise. */
   uint64_t target;
-  size_t stage_count;         /* MULTI stages, cube faces, or 3D slices. */
+  /* MULTI stages, cube faces, or 3D slices. Sample a composed 3D volume
+   * with the parent texture's sampler. */
+  size_t stage_count;
   const char *multi_mode;     /* MultiTexture mode of this stage; "" for a texture that is
                                * not a MultiTexture stage. */
   /* Sampling (§18.4.9 TextureProperties; repeatS/T/R without one). */

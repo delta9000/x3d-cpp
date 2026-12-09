@@ -14,6 +14,8 @@
 
 #include "x3d/nodes/X3DTextureNode.hpp"
 
+#include "x3d/nodes/X3DSingleTextureNode.hpp"
+
 namespace x3d::nodes {
 using x3d::core::FieldTable;
 using x3d::core::NodeVisitor;
@@ -27,7 +29,7 @@ using x3d::core::X3DVersion;
  * @details
  * https://www.web3d.org/specifications/X3Dv4Draft/ISO-IEC19775-1v4.1-CD/Part01/components/texture3D.html#X3DTexture3DNode
  */
-class X3DTexture3DNode : public virtual X3DTextureNode {
+class X3DTexture3DNode : public virtual X3DSingleTextureNode {
 public:
   X3DTexture3DNode() = default;
 

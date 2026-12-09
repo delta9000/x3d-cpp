@@ -451,6 +451,35 @@ TEST_CASE("CPU Text samples appearance and glyph coverage independently after a 
   checkPixel(transformed, 24, 32, {0, 0, 1});
 }
 
+TEST_CASE("CPU raster composites intensity-alpha and RGBA volume texels") {
+  struct TexelCase {
+    const char *image;
+    cr::glsl::vec3 expected;
+  };
+  const TexelCase cases[] = {
+      {"1 1 1 1 0x40", {64.0f / 255, 64.0f / 255, 64.0f / 255}},
+      {"2 1 1 1 0xff80", {128.0f / 255, 128.0f / 255, 1}},
+      {"3 1 1 1 0xff4000", {1, 64.0f / 255, 0}},
+      // The MFInt32 value -16777088 carries the packed bits FF 00 00 80.
+      {"4 1 1 1 -16777088", {128.0f / 255, 0, 127.0f / 255}},
+  };
+  for (const auto &test : cases) {
+    CAPTURE(test.image);
+    const auto scene = std::string{R"(<X3D profile='Full' version='4.0'><Scene>
+      <Background skyColor='0 0 1'/>
+      <OrthoViewpoint fieldOfView='-1 -1 1 1'/>
+      <Shape>
+        <Appearance alphaMode='BLEND'>
+          <UnlitMaterial emissiveColor='1 1 1'/>
+          <PixelTexture3D image=')"} + test.image + R"('/>
+        </Appearance>
+        <TriangleSet><Coordinate point='-1 -1 0, 1 -1 0, 0 1 0'/></TriangleSet>
+      </Shape>
+    </Scene></X3D>)";
+    checkPixel(render(scene, 64, 64), 32, 32, test.expected);
+  }
+}
+
 TEST_CASE("CPU renderer headlight follows viewer rotation and honors NavigationInfo across profiles") {
   for (const std::string profile : {"Interchange", "Interactive", "Immersive", "MPEG4Interactive",
                                     "CADInterchange", "MedicalInterchange", "Full"}) {

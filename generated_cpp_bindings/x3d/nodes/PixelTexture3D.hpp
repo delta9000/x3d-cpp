@@ -14,6 +14,8 @@
 
 #include "x3d/nodes/X3DTextureNode.hpp"
 
+#include "x3d/nodes/X3DSingleTextureNode.hpp"
+
 #include "x3d/nodes/X3DTexture3DNode.hpp"
 
 namespace x3d::nodes {

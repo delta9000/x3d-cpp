@@ -2,6 +2,7 @@
 
 #include "FieldRead.hpp"
 #include "PathConfine.hpp"
+#include "Texture3D.hpp"
 #include "GeometryBounds.hpp"
 #include "NavigationSystem.hpp"
 #include "x3d/nodes/NavigationInfo.hpp"
@@ -738,24 +739,13 @@ x3d::c_api::TextureCopy copyTexture(const runtime::extract::TextureRef &ref) {
     break;
   case Ref::Source::Tex3D: {
     t.source = X3D_TEXTURE_3D;
-    copyStages(ref.tex3dSlices);
-    const auto &v = ref.tex3d;
-    const uint32_t c = v.numComponents;
-    if (v.width && v.height && v.depth && c >= 1 && c <= 4 &&
-        v.texels.size() >= std::size_t(v.width) * v.height * v.depth * c) {
-      t.width = v.width;
-      t.height = v.height;
-      t.depth = v.depth;
-      const std::size_t n = std::size_t(v.width) * v.height * v.depth;
-      t.rgba.resize(n * 4);
-      for (std::size_t i = 0; i < n; ++i) {
-        const uint8_t *p = v.texels.data() + i * c;
-        uint8_t *q = t.rgba.data() + i * 4;
-        q[0] = p[0];
-        q[1] = c >= 3 ? p[1] : p[0];
-        q[2] = c >= 3 ? p[2] : p[0];
-        q[3] = c == 2 ? p[1] : c == 4 ? p[3] : 255;
-      }
+    if (!ref.tex3dSlices.empty()) {
+      copyStages(ref.tex3dSlices);
+    } else if (auto volume = runtime::extract::volumeOf(ref)) {
+      t.width = volume->width;
+      t.height = volume->height;
+      t.depth = volume->depth;
+      t.rgba = std::move(volume->rgba);
     }
     break;
   }
@@ -766,7 +756,8 @@ x3d::c_api::TextureCopy copyTexture(const runtime::extract::TextureRef &ref) {
     t.target = reinterpret_cast<std::uintptr_t>(ref.rendered.node);
     break;
   }
-  if (t.rgba.empty() && ref.resolvedPixels.ready() && ref.resolvedPixels.pixels) {
+  if (ref.source != Ref::Source::Tex3D && t.rgba.empty() &&
+      ref.resolvedPixels.ready() && ref.resolvedPixels.pixels) {
     const auto &px = *ref.resolvedPixels.pixels;
     const std::size_t layers = std::max<uint32_t>(1, px.layers);
     if (px.rgba.size() == std::size_t(px.width) * px.height * 4 * layers) {
