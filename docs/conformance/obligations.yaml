@@ -11859,14 +11859,12 @@
 - id: medicalinterchange-prose-pixeltexture3d
   source: M.5/table-M.3/67
   surface: host
-  status: partial
+  status: verified
   summary: "PixelTexture3D file rule: 256 width. 256 height. 256 depth. Browser requirement: 256 width. 256 height. 256 depth. Display fully transparent and fully opaque pixels."
   evidence:
     - "native:validate applies MedicalInterchange PixelTexture3D capacity on each axis"
     - "native:x3d_cpuraster_texture_3d_test"
-  remaining: "Directly authored images enforce the limit and the CPU host samples a complete 256-cubed image. A PROTO with an MFInt32 default for a 512-by-1-by-1 image still bypasses the limit when IS connects the field to PixelTexture3D.image. Validate the initialized field in its source-profile scope."
-  sdk:
-    disposition: sdk
+    - "native:validate uses the texture source profile for images initialized through IS"
 
 - id: medicalinterchange-prose-pointset
   source: M.5/table-M.3/68

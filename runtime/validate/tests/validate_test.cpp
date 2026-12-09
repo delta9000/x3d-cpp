@@ -2137,6 +2137,83 @@ TEST_CASE("validate applies MedicalInterchange PixelTexture3D capacity on each a
   }
 }
 
+TEST_CASE("validate uses the texture source profile for images initialized through IS") {
+  const auto image = [](int width) {
+    std::string text = "1 " + std::to_string(width) + " 1 1";
+    for (int i = 0; i < width; ++i) text += " 0";
+    return text;
+  };
+  const auto library = [](const std::string &defaultImage) {
+    return "<ProtoDeclare name='Texture'><ProtoInterface><field name='voxels'"
+        " accessType='initializeOnly' type='MFInt32' value='" + defaultImage +
+        "'/></ProtoInterface><ProtoBody><PixelTexture3D>"
+        "<IS><connect nodeField='image' protoField='voxels'/></IS>"
+        "</PixelTexture3D></ProtoBody></ProtoDeclare>";
+  };
+  const auto instance = [](const std::string &name, const std::string &value) {
+    return "<VolumeData><ProtoInstance name='" + name + "' containerField='voxels'>" +
+        (value.empty() ? "" : "<fieldValue name='voxels' value='" + value + "'/>") +
+        "</ProtoInstance></VolumeData>";
+  };
+  const auto xml = [](std::string_view version, std::string_view profile, const std::string &body) {
+    return "<X3D version='" + std::string(version) + "' profile='" + std::string(profile) +
+        "'><head><component name='Core' level='2'/></head><Scene>" + body + "</Scene></X3D>";
+  };
+  const auto diagnose = [](const auto &doc) {
+    const auto issues = only(doc, Category::Range);
+    REQUIRE(issues.size() == 1);
+    CHECK(issues.front().message ==
+        "MedicalInterchange PixelTexture3D.image requires dimensions no greater than 256 per axis");
+  };
+
+  const auto local = [&](const std::string &def, const std::string &body) {
+    return sdk::parseDocument(xml("4.0", "MedicalInterchange", library(def) + body));
+  };
+  diagnose(local(image(512), ""));
+  diagnose(local(image(512), instance("Texture", "")));
+  const auto safeDefault = image(256);
+  const auto largeOverride = image(512);
+  diagnose(local(safeDefault, instance("Texture", largeOverride)));
+  CHECK(only(local(safeDefault, instance("Texture", safeDefault)), Category::Range).empty());
+  sdk::ValidateOptions withoutProfile;
+  withoutProfile.profile = false;
+  CHECK(std::ranges::none_of(
+      sdk::validate(local(safeDefault, instance("Texture", largeOverride)), withoutProfile).diagnostics,
+      [](const auto &issue) { return issue.category == Category::Range; }));
+
+  const auto nested = local(safeDefault,
+      "<ProtoDeclare name='Wrapper'><ProtoInterface><field name='volumeImage' type='MFInt32'"
+      " accessType='initializeOnly' value='" + largeOverride +
+      "'/></ProtoInterface><ProtoBody><ProtoInstance name='Texture'>"
+      "<IS><connect nodeField='voxels' protoField='volumeImage'/></IS>"
+      "</ProtoInstance></ProtoBody></ProtoDeclare>" + instance("Wrapper", ""));
+  diagnose(nested);
+
+  const auto external = [&](std::string_view destVersion, std::string_view destProfile,
+                            std::string_view sourceVersion, std::string_view sourceProfile) {
+    return sdk::parseDocument(xml(destVersion, destProfile,
+        "<ExternProtoDeclare name='Remote' url='&quot;texture.x3d#Texture&quot;'>"
+        "<field name='voxels' accessType='initializeOnly' type='MFInt32'/>"
+        "</ExternProtoDeclare>" + instance("Remote", largeOverride)),
+        sdk::Encoding::XML, "", [&](const auto &, const auto &) {
+          return sdk::parseDocument(xml(sourceVersion, sourceProfile, library(safeDefault)))
+              .scene.findProto("Texture");
+        });
+  };
+  diagnose(external("4.1", "Full", "4.0", "MedicalInterchange"));
+  CHECK(only(external("4.0", "MedicalInterchange", "4.0", "Full"), Category::Range).empty());
+  CHECK(only(external("4.0", "MedicalInterchange", "4.1", "MedicalInterchange"), Category::Range).empty());
+
+  const auto loaded = sdk::parseDocument(
+      xml("4.1", "Full", "<Inline url='&quot;texture.x3d&quot;'/>"),
+      sdk::Encoding::XML, "", {}, [&](const auto &, const auto &) {
+        auto child = local(safeDefault, instance("Texture", largeOverride));
+        return std::make_shared<sdk::Scene>(std::move(child.scene));
+      });
+  REQUIRE(loaded.scene.expandedInlineScenes.size() == 1);
+  diagnose(loaded);
+}
+
 TEST_CASE("validate enforces geometry index and primitive limits by profile") {
   const auto repeat = [](std::string_view value, int count) {
     std::string list;
