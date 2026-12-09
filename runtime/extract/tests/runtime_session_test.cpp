@@ -866,6 +866,68 @@ TEST_CASE("RuntimeSession: Inline visible hides and shows the loaded content") {
   CHECK(s->fullSnapshot().added.empty());
 }
 
+TEST_CASE("RuntimeSession: hidden Group and Inline keep collision, sensing and animation") {
+  const std::string childText = R"(<X3D profile='Full' version='4.0'><Scene>
+    <Collision DEF='Wall'><Shape><Box/></Shape></Collision>
+    <ProximitySensor DEF='Region' size='20 20 20'/>
+    <TimeSensor DEF='Clock' cycleInterval='2' loop='true'/>
+    <PositionInterpolator DEF='Motion' key='0 1' keyValue='0 0 0  4 0 0'/>
+    <Transform DEF='Mover'/>
+    <ROUTE fromNode='Clock' fromField='fraction_changed' toNode='Motion' toField='set_fraction'/>
+    <ROUTE fromNode='Motion' fromField='value_changed' toNode='Mover' toField='translation'/>
+    <EXPORT localDEF='Region'/><EXPORT localDEF='Mover'/>
+  </Scene></X3D>)";
+  InlineResolver inl = [&](const std::vector<std::string> &, const std::string &) {
+    return std::make_shared<Scene>(x3d::codec::parseDocument(childText).scene);
+  };
+  for (const char *hiddenName : {"Group", "Content"}) {
+    CAPTURE(hiddenName);
+    auto doc = x3d::codec::parseDocument(R"(<X3D profile='Full' version='4.0'><Scene>
+      <Viewpoint DEF='View' position='0 0 5'/>
+      <Group DEF='Group'><Inline DEF='Content' url='"memory"'/></Group>
+      <IMPORT inlineDEF='Content' importedDEF='Region'/>
+      <IMPORT inlineDEF='Content' importedDEF='Mover'/>
+    </Scene></X3D>)", x3d::codec::Encoding::XML, "", x3d::codec::localFileProtoResolver, inl);
+    SessionOptions options;
+    options.inlineResolver = inl;
+    auto s = RuntimeSession::create(std::move(doc), options);
+    s->tick(0);
+    REQUIRE(s->fullSnapshot().added.size() == 1);
+    const auto hidden = s->scene().resolve(hiddenName);
+    const auto region = s->scene().resolve("Region");
+    const auto mover = s->scene().resolve("Mover");
+    REQUIRE(hidden);
+    REQUIRE(region);
+    REQUIRE(mover);
+    const auto view = s->scene().resolve("View");
+    REQUIRE(view);
+    REQUIRE(s->context().writeField(hidden.get(), "visible", false) == FieldWriteResult::Ok);
+    REQUIRE(s->context().writeField(view.get(), "position", SFVec3f{0, 0, 6}) ==
+            FieldWriteResult::Ok);
+    s->tick(0.5);
+    CHECK(s->delta().removed.size() == 1);
+
+    std::vector<X3DNode *> collided;
+    const auto hit = s->context().collide(Ray{{0, 0, 5}, {0, 0, -1}}, 10, &collided);
+    REQUIRE(hit.hit);
+    CHECK(hit.distance == doctest::Approx(4));
+    REQUIRE(collided.size() == 1);
+    CHECK(collided.front()->nodeTypeName() == "Collision");
+    CHECK(std::any_cast<SFBool>(findField(*region, "isActive")->get(*region)));
+    CHECK(std::any_cast<SFVec3f>(findField(*region, "position_changed")->get(*region)).z ==
+          doctest::Approx(6));
+    CHECK(std::any_cast<SFVec3f>(findField(*mover, "translation")->get(*mover)).x ==
+          doctest::Approx(1));
+    REQUIRE(s->context().writeField(view.get(), "position", SFVec3f{0, 0, 15}) ==
+            FieldWriteResult::Ok);
+    s->tick(1);
+    CHECK(s->delta().added.empty());
+    CHECK_FALSE(std::any_cast<SFBool>(findField(*region, "isActive")->get(*region)));
+    CHECK(std::any_cast<SFVec3f>(findField(*mover, "translation")->get(*mover)).x ==
+          doctest::Approx(2));
+  }
+}
+
 TEST_CASE("RuntimeSession: a set_ input replaces its initializeOnly field and rebuilds the mesh") {
   auto s = RuntimeSession::create(x3d::codec::parseDocument(
     R"(<X3D profile='Interchange' version='4.0'><Scene><Shape>
