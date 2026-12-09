@@ -10,6 +10,8 @@
 #include "x3d/nodes/OrthoViewpoint.hpp"
 #include "x3d/nodes/X3DBackgroundNode.hpp"
 #include "x3d/nodes/TextureProjectorParallel.hpp"
+#include "x3d/nodes/TimeSensor.hpp"
+#include "x3d/nodes/X3DSequencerNode.hpp"
 #include "GeoProjection.hpp"
 
 #include <any>
@@ -45,6 +47,16 @@ inline void validateSpecial(const x3d::nodes::X3DNode &node,
   namespace core = x3d::core;
   namespace nodes = x3d::nodes;
   namespace runtime = x3d::runtime;
+  if (const auto *sensor = dynamic_cast<const nodes::TimeSensor *>(&node);
+      sensor && sensor->getCycleInterval() == 0) {
+    // The generated lower bound includes zero. §8.4.1 excludes it.
+    add(node, "cycleInterval", "TIME_CYCLE_INTERVAL", "cycle interval must be greater than zero", out);
+  }
+  if (const auto *sequencer = dynamic_cast<const nodes::X3DSequencerNode *>(&node)) {
+    const auto &keys = sequencer->getKey();
+    if (!std::is_sorted(keys.begin(), keys.end()))
+      add(node, "key", "SEQUENCER_KEY_ORDER", "keys must be nondecreasing", out);
+  }
   if (const auto *bg = dynamic_cast<const nodes::X3DBackgroundNode *>(&node)) {
     // §24.2.1: sky and ground angles must be non-decreasing.
     if (!std::is_sorted(bg->getSkyAngle().begin(), bg->getSkyAngle().end()))
