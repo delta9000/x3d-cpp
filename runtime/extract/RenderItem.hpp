@@ -120,6 +120,9 @@ struct MeshData {
   // empty when the geometry has none. texCoords3Of() (Texture3D.hpp) supplies
   // the §33.2.4 default otherwise. `texcoords` keeps their (s, t).
   std::vector<SFVec3f> texcoords3;
+  // Authored 3D channels in MultiTextureCoordinate order. Empty entries
+  // preserve the positions of 2D and generated channels.
+  std::vector<std::vector<SFVec3f>> texcoordSets3;
   std::vector<SFColorRGBA> colors;
   // §24.4.3 FogCoordinate: the authored fog depth of each emitted position, in
   // [0,1] (0 = unfogged, 1 = the fog colour), replacing the depth derived from

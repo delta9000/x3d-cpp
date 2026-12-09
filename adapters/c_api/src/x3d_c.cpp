@@ -127,6 +127,7 @@ struct x3d_mesh {
   std::vector<float> colors;
   std::vector<float> tangents;
   std::vector<float> texcoords3;
+  std::vector<std::vector<float>> texcoordSets3;
   // §31.4.2 streams with one value per vertex, pointing into `source`.
   std::vector<const runtime::extract::MeshData::VertexAttribute *> attributes;
 };
@@ -634,11 +635,22 @@ std::unique_ptr<x3d_mesh> copyMesh(runtime::extract::MeshRef source) {
   mesh->positions = flatten(m.positions);
   if (m.hasNormals && m.normals.size() == n) mesh->normals = flatten(m.normals);
   const auto uv = [](const SFVec2f &v, std::size_t i) { return i == 0 ? v.x : v.y; };
+  const auto str = [](const SFVec3f &v, std::size_t i) {
+    return i == 0 ? v.x : i == 1 ? v.y : v.z;
+  };
   if (m.isGlyphMesh && m.texcoords.size() == n && n)
     mesh->glyphTexcoords = flattenN<SFVec2f, 2>(m.texcoords, uv);
   if (!m.texcoordSets.empty()) {
-    for (const auto &set : m.texcoordSets)
-      if (set.size() == n) mesh->texcoordSets.push_back(flattenN<SFVec2f, 2>(set, uv));
+    for (std::size_t i = 0; i < m.texcoordSets.size(); ++i) {
+      const auto &set = m.texcoordSets[i];
+      if (set.size() != n) continue;
+      mesh->texcoordSets.push_back(flattenN<SFVec2f, 2>(set, uv));
+      if (!m.texcoordSets3.empty()) {
+        const auto &set3 = m.texcoordSets3[std::min(i, m.texcoordSets3.size() - 1)];
+        auto &dest = mesh->texcoordSets3.emplace_back();
+        if (set3.size() == n && n) dest = flattenN<SFVec3f, 3>(set3, str);
+      }
+    }
   } else if (!m.isGlyphMesh && m.texcoords.size() == n && n) {
     mesh->texcoordSets.push_back(flattenN<SFVec2f, 2>(m.texcoords, uv));
   }
@@ -651,9 +663,7 @@ std::unique_ptr<x3d_mesh> copyMesh(runtime::extract::MeshRef source) {
       return i == 0 ? t.x : i == 1 ? t.y : i == 2 ? t.z : t.w;
     });
   if (m.texcoords3.size() == n && n)
-    mesh->texcoords3 = flattenN<SFVec3f, 3>(m.texcoords3, [](const SFVec3f &v, std::size_t i) {
-      return i == 0 ? v.x : i == 1 ? v.y : v.z;
-    });
+    mesh->texcoords3 = flattenN<SFVec3f, 3>(m.texcoords3, str);
   for (const auto &attribute : m.vertexAttributes)
     if (attribute.components && attribute.values.size() / attribute.components == n &&
         attribute.values.size() % attribute.components == 0)
@@ -1941,6 +1951,17 @@ x3d_status x3d_mesh_texcoords3(const x3d_mesh *pointer, const float **out) {
     const auto &mesh = required(pointer);
     require(!mesh.texcoords3.empty(), X3D_ERR_NOT_FOUND, "no 3D texture coordinates");
     result = mesh.texcoords3.data();
+  });
+}
+
+x3d_status x3d_mesh_texcoord_set3(const x3d_mesh *pointer, size_t set, const float **out) {
+  return boundary([&] {
+    auto &result = output(out);
+    const auto &mesh = required(pointer);
+    require(set < mesh.texcoordSets.size(), X3D_ERR_NOT_FOUND, "no such texture coordinate set");
+    const auto &coords = mesh.texcoordSets3.empty() ? mesh.texcoords3 : mesh.texcoordSets3[set];
+    require(!coords.empty(), X3D_ERR_NOT_FOUND, "no authored 3D coordinates for this set");
+    result = coords.data();
   });
 }
 

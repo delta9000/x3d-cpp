@@ -134,6 +134,21 @@ static std::string generator(const char *mode) {
 }
 
 int main() {
+  {
+    // Material mapping selects +X (right) from the second stream.
+    const std::string material = std::string("<UnlitMaterial emissiveTextureMapping='direction'>") +
+                                 kCube + "</UnlitMaterial>";
+    std::string front, right;
+    for (int i = 0; i < 49 * 97; ++i) {
+      front += "0 0 1 ";
+      right += "1 0 0 ";
+    }
+    const std::string coords =
+        "<MultiTextureCoordinate><TextureCoordinate3D mapping='unused' point='" + front +
+        "'/><TextureCoordinate3D mapping='direction' point='" + right +
+        "'/></MultiTextureCoordinate>";
+    CHECK(face(render(material, coords), 64, 64) == 'R');
+  }
   // Pixel offset of the sphere point whose normal leans 45 degrees off +Z
   // (sqrt(2) along the axis, seen from 10 - sqrt(2) away; fieldOfView pi/4).
   const float r = std::sqrt(2.0f);

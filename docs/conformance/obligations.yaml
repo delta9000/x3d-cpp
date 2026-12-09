@@ -15628,9 +15628,33 @@
   status: partial
   summary: "The UV list comes from an individual node or MultiTextureCoordinate. A nonempty material mapping selects the matching unique name. Duplicate empty names are allowed. Empty mappings use the first available coordinates; absent coordinates use geometry defaults."
   evidence: ["native:texture mapping: PhysicalMaterial baseTextureMapping selects a named UV set", "native:texture mapping: empty texCoordMapping uses UV set 0"]
-  remaining: "Expose every authored 3D coordinate stream. The mesh currently carries only one 3D stream even when material refs select different channels. Verify duplicate names, invalid references and the 2D and 3D fallback paths."
+  remaining: "Verify duplicate names, invalid references and the remaining 2D and 3D fallback paths."
   sdk:
     disposition: sdk
+
+- id: shape-prose-texture-coordinate-selection-3d
+  source: 12.2.4.1/prose/9
+  split_from: shape-prose-texture-coordinate-selection
+  surface: runtime
+  status: verified
+  summary: "The SDK preserves each authored 3D coordinate set, including homogeneous 4D points, parallel to expanded corners. The C mesh feed exposes the stream for a material's selected set."
+  evidence:
+    - "native:C feed: material mapping selects indexed 3D texture coordinates"
+    - "native:mesh builder grid texcoords: grid types expand each authored 3D channel"
+    - "native:x3d_cpuraster_cube_map_test"
+
+- id: shape-prose-texture-coordinate-selection-3d-opengl
+  source: 12.2.4.1/prose/9
+  split_from: shape-prose-texture-coordinate-selection
+  surface: host
+  status: gap
+  summary: "A selected 3D stream supplies a texture's lookup coordinates in OpenGL."
+  remaining: "The OpenGL example uploads the primary stream. Bind the per-channel SDK data when a texture selects a later set."
+  sdk:
+    disposition: host
+    owner: OpenGL example renderer
+    configuration: OpenGL example with two authored coordinate sets and a 3D texture mapped to the later set
+    acceptance: "Sample the later stream's R value in a volume with different colours in each slice."
 
 - id: shape-prose-texture-transform-selection
   source: 12.2.4.2/prose/6
@@ -15997,6 +16021,14 @@
   summary: "MultiTextureCoordinate sets appear in texture stage order in Appearance and by mapping name in materials. One child equals standalone and a short list repeats the final coordinate set."
   evidence: ["native:texture mapping: PhysicalMaterial baseTextureMapping selects a named UV set"]
   remaining: "Verify each fallback and the complete list of permitted single coordinate children."
+
+- id: texturing-prose-multicoordinates-3d-stages
+  source: 18.4.4/prose/2
+  split_from: texturing-prose-multicoordinates
+  surface: runtime
+  status: verified
+  summary: "The CPU raster host samples the authored 3D channel for each positional Appearance stage and repeats the last channel for excess stages."
+  evidence: ["native:x3d_cpuraster_texture_3d_test"]
 
 - id: texturing-prose-multitransforms
   source: 18.4.5/prose/2

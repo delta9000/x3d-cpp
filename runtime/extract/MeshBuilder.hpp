@@ -207,6 +207,7 @@ struct AttrResolvers {
   // authored TextureCoordinate3D/4D points (4D divided by w), parallel to
   // texcoords; empty for 2D texture coordinates.
   std::vector<SFVec3f> texcoords3;
+  std::vector<std::vector<SFVec3f>> texcoordSets3;
   std::vector<std::vector<SFVec2f>> texcoordSets;
   std::vector<MeshData::VertexAttribute> vertexAttributes;
   std::vector<std::vector<float>> vertexAttributeValues;

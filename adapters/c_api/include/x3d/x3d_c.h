@@ -349,10 +349,13 @@ X3D_C_API x3d_status x3d_session_item_render_target(const x3d_session *session, 
 X3D_C_API x3d_status x3d_mesh_view(const x3d_mesh *mesh, x3d_mesh_data *out);
 /* 2 floats per vertex for set index < texcoord_set_count. */
 X3D_C_API x3d_status x3d_mesh_texcoord_set(const x3d_mesh *mesh, size_t set, const float **out);
-/* §33 / §34: the authored TextureCoordinate3D or TextureCoordinate4D (s, t, r),
- * 3 floats per vertex (a 4D coordinate is divided by q). X3D_ERR_NOT_FOUND when
- * the mesh has none. */
+/* §33 / §34: authored (s, t, r) for the legacy primary coordinate stream,
+ * 3 floats per vertex (a 4D coordinate is divided by q). X3D_ERR_NOT_FOUND
+ * when the primary coordinates have no R component. */
 X3D_C_API x3d_status x3d_mesh_texcoords3(const x3d_mesh *mesh, const float **out);
+/* Authored (s, t, r), 3 floats per vertex for the selected texcoord_set.
+ * X3D_ERR_NOT_FOUND for an invalid set or a set without authored 3D points. */
+X3D_C_API x3d_status x3d_mesh_texcoord_set3(const x3d_mesh *mesh, size_t set, const float **out);
 /* §31.4.2 one FloatVertexAttribute or Matrix3/4VertexAttribute stream:
  * `components` floats per vertex (a matrix row by row), vertex-major. */
 typedef struct x3d_vertex_attribute_data {
@@ -438,7 +441,7 @@ enum {
                              * ImageCubeMapTexture has urls. A cube map is fixed
                              * to the world axes. It is sampled along the
                              * texture's generator vector (eye-space modes turned
-                             * to world space), else x3d_mesh_texcoords3, else
+                             * to world space), else x3d_mesh_texcoord_set3, else
                              * the reflection vector in world space, then
                              * texture3d_matrix. */
   X3D_TEXTURE_GENERATED_CUBE = 6, /* Rendered by the host (x3d_session_generated_cube_maps);

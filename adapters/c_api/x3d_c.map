@@ -50,6 +50,7 @@ X3D_C_3 {
     x3d_mesh_glyph_atlas;
     x3d_mesh_texcoord_set;
     x3d_mesh_texcoords3;
+    x3d_mesh_texcoord_set3;
     x3d_mesh_vertex_attribute;
     x3d_mesh_view;
     x3d_particles_free;
