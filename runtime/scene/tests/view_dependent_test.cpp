@@ -1134,6 +1134,10 @@ TEST_CASE("view dependent: pose sensors deliver all four events on removal and r
   });
   setF(sink, "translation", std::any(SFVec3f{99, 0, 0}));
   setF(sink, "rotation", std::any(SFRotation{0, 1, 0, 1}));
+  // Removal and motion in the same timestamp use the last occupied pose.
+  ctx.postEvent(holder.get(), "translation", SFVec3f{8, 0, 0});
+  ctx.postEvent(viewer.get(), "position", SFVec3f{9, 0, 0});
+  ctx.postEvent(target.get(), "translation", SFVec3f{9, 0, 0});
   ctx.postEvent(holder.get(), "removeChildren", std::any(MFNode{sensor}));
   ctx.tick(editTime);
   std::sort(delivered.begin(), delivered.end());
@@ -1157,6 +1161,107 @@ TEST_CASE("view dependent: pose sensors deliver all four events on removal and r
   CHECK(getF<SFTime>(sensor, "enterTime") == editTime);
   CHECK(getF<SFVec3f>(sink, "translation") == position);
   CHECK(getF<SFRotation>(sink, "rotation") == orientation);
+}
+
+TEST_CASE("view dependent: removing an occupied shared sensor placement reports its last pose") {
+  auto target = createX3DNode("Transform");
+  setF(target, "translation", std::any(SFVec3f{2, 0, 0}));
+  auto viewer = createX3DNode("Viewpoint");
+  setF(viewer, "position", std::any(SFVec3f{2, 0, 0}));
+  SFNode sensor;
+  SUBCASE("ProximitySensor") { sensor = createX3DNode("ProximitySensor"); }
+  SUBCASE("TransformSensor") {
+    sensor = createX3DNode("TransformSensor");
+    setF(sensor, "targetObject", std::any(target));
+  }
+  REQUIRE(sensor);
+  setF(sensor, "size", std::any(SFVec3f{4, 4, 4}));
+  auto occupied = createX3DNode("Transform");
+  setF(occupied, "translation", std::any(SFVec3f{1, 0, 0}));
+  setF(occupied, "children", std::any(MFNode{sensor}));
+  auto other = createX3DNode("Transform");
+  setF(other, "translation", std::any(SFVec3f{11, 0, 0}));
+  setF(other, "children", std::any(MFNode{sensor}));
+  auto holders = createX3DNode("Group");
+  setF(holders, "children", std::any(MFNode{occupied, other}));
+  auto sink = createX3DNode("Transform");
+  Scene scene;
+  for (const auto &root : {viewer, target, holders, sink}) scene.addRootNode(root);
+  X3DExecutionContext ctx;
+  ctx.buildSceneGraph(scene);
+  attachViewDependent(scene, ctx);
+  ctx.addRoute({sensor.get(), "position_changed"}, {sink.get(), "translation"});
+  ctx.addRoute({sensor.get(), "orientation_changed"}, {sink.get(), "rotation"});
+  ctx.tick(1.0);
+  REQUIRE(getF<SFBool>(sensor, "isActive"));
+  const SFVec3f initialPosition{1, 0, 0};
+  CHECK(getF<SFVec3f>(sink, "translation") == initialPosition);
+  const auto initialOrientation = getF<SFRotation>(sink, "rotation");
+
+  std::vector<std::string> delivered;
+  ctx.addFieldWriteListener([&](const X3DExecutionContext::FieldEvent &event) {
+    if (event.node == sensor.get() && event.time == 2.0)
+      delivered.emplace_back(event.field);
+  });
+  setF(sink, "translation", std::any(SFVec3f{99, 0, 0}));
+  setF(sink, "rotation", std::any(SFRotation{0, 1, 0, 1}));
+  ctx.postEvent(occupied.get(), "translation", SFVec3f{4, 0, 0});
+  ctx.postEvent(viewer.get(), "position", SFVec3f{3, 0, 0});
+  ctx.postEvent(target.get(), "translation", SFVec3f{3, 0, 0});
+  ctx.postEvent(holders.get(), "removeChildren", MFNode{occupied});
+  ctx.tick(2.0);
+  std::sort(delivered.begin(), delivered.end());
+  CHECK(delivered == std::vector<std::string>{"exitTime", "isActive", "orientation_changed", "position_changed"});
+  CHECK_FALSE(getF<SFBool>(sensor, "isActive"));
+  CHECK(getF<SFTime>(sensor, "exitTime") == 2.0);
+  CHECK(getF<SFVec3f>(sink, "translation") == initialPosition);
+  CHECK(getF<SFRotation>(sink, "rotation") == initialOrientation);
+
+  ctx.postEvent(viewer.get(), "position", SFVec3f{11, 0, 0});
+  ctx.postEvent(target.get(), "translation", SFVec3f{11, 0, 0});
+  ctx.tick(3.0);
+  CHECK(getF<SFBool>(sensor, "isActive"));
+  CHECK(getF<SFVec3f>(sink, "translation") == SFVec3f{0, 0, 0});
+
+  std::size_t newEdges = 0;
+  ctx.observe(sensor.get(), "isActive", [&](const auto &) { ++newEdges; });
+  ctx.postEvent(holders.get(), "addChildren", MFNode{occupied});
+  ctx.postEvent(holders.get(), "removeChildren", MFNode{other});
+  ctx.postEvent(viewer.get(), "position", SFVec3f{4, 0, 0});
+  ctx.postEvent(target.get(), "translation", SFVec3f{4, 0, 0});
+  ctx.tick(4.0);
+  CHECK(getF<SFBool>(sensor, "isActive"));
+  CHECK(newEdges == 0);
+}
+
+TEST_CASE("view dependent: TransformSensor target inputs accept only shapes and groups") {
+  auto sensor = createX3DNode("TransformSensor");
+  auto group = createX3DNode("Transform");
+  auto shape = createX3DNode("Shape");
+  auto box = createX3DNode("Box");
+  auto invalid = createX3DNode("WorldInfo");
+  setF(shape, "geometry", std::any(SFNode{box}));
+  setF(sensor, "size", std::any(SFVec3f{4, 4, 4}));
+  Scene scene;
+  for (const auto &root : {sensor, group, shape, invalid}) scene.addRootNode(root);
+  X3DExecutionContext ctx;
+  ctx.buildSceneGraph(scene);
+  attachViewDependent(scene, ctx);
+  CHECK(ctx.postEvent(sensor.get(), "set_targetObject", SFNode{shape}) == FieldWriteResult::Ok);
+  ctx.tick(0);
+  CHECK(getF<SFNode>(sensor, "targetObject") == shape);
+  CHECK(getF<SFBool>(sensor, "isActive"));
+  CHECK(ctx.writeField(sensor.get(), "targetObject", SFNode{group}) == FieldWriteResult::Ok);
+  CHECK(ctx.postEvent(sensor.get(), "targetObject", SFNode{invalid}) == FieldWriteResult::Filtered);
+  CHECK(ctx.writeField(sensor.get(), "targetObject", SFNode{invalid}) == FieldWriteResult::Filtered);
+
+  ctx.addRoute({shape.get(), "geometry_changed"}, {sensor.get(), "set_targetObject"});
+  CHECK(ctx.postEvent(shape.get(), "geometry", SFNode{box}) == FieldWriteResult::Ok);
+  ctx.tick(1);
+  CHECK(getF<SFNode>(sensor, "targetObject") == group);
+  CHECK(ctx.postEvent(sensor.get(), "targetObject", SFNode{}) == FieldWriteResult::Ok);
+  ctx.tick(2);
+  CHECK_FALSE(getF<SFBool>(sensor, "isActive"));
 }
 
 // enter/exitTime interpolated along viewer motion

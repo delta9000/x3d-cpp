@@ -2971,6 +2971,34 @@
     (cameraPose) directly and takes the viewer position, forward and up from it, so a head turn
     leaves the position bit-identical. Found by the ProximitySensor spec model (rule per-field, 217
     of 5,000 cases). Scene: EnvironmentalSensor/turning-in-place-sends-no-position.
+- id: ENV-REMOVAL-POSE-SNAPSHOT
+  nodes: [ProximitySensor, TransformSensor]
+  component: EnvironmentalSensor
+  clause: "4.4.8.3, 22.4.1, 22.4.2"
+  severity: low
+  status: closed
+  kind: interpretation
+  summary: An occupied placement removed in the same timestamp as motion reports its last occupied pose.
+  note: >-
+    Clauses 22.4.1 and 22.4.2 require both pose outputs on removal. The
+    SDK resolves simultaneous removal and motion by reporting the last
+    occupied sample in the disappearing frame when the edit empties the
+    active union. A surviving occupied placement keeps the shared sensor active.
+
+- id: TS-TARGET-BOUNDS-POSITION
+  nodes: [TransformSensor]
+  component: EnvironmentalSensor
+  clause: "22.4.2"
+  severity: low
+  status: closed
+  kind: interpretation
+  summary: The SDK uses the center of the target's bounds for TransformSensor.position_changed.
+  note: >-
+    The clause permits shape and grouping targets and defines the reference
+    coordinate system. The SDK reports the bounds center in that frame, with the target
+    origin as the fallback for empty bounds. The
+    transform-uses-target-bounds-center scene distinguishes the two points.
+
 - id: TS-REGION-FRAME
   nodes: [TransformSensor]
   component: EnvironmentalSensor

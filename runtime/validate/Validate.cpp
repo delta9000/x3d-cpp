@@ -12,6 +12,7 @@
 #include "ProtoNameMaps.hpp"
 #include "RouteDiagnostics.hpp"
 #include "SceneNames.hpp"
+#include "TransformSensorTarget.hpp"
 #include "X3DProtoExpand.hpp"
 #include "X3DVersionFit.hpp"
 #include "x3d/nodes/Anchor.hpp"
@@ -82,6 +83,7 @@
 #include "x3d/nodes/TextureCoordinate3D.hpp"
 #include "x3d/nodes/TextureCoordinate4D.hpp"
 #include "x3d/nodes/Text.hpp"
+#include "x3d/nodes/TransformSensor.hpp"
 #include "x3d/nodes/TriangleFanSet.hpp"
 #include "x3d/nodes/TriangleSet.hpp"
 #include "x3d/nodes/TriangleSet2D.hpp"
@@ -1369,6 +1371,14 @@ void sceneStructure(const Scene &rootScene, bool checkProfile, Diagnostics &out)
                 "Appearance." + field.x3dName + " requires " + std::string(required) +
                     ", got " + child->nodeTypeName());
         }
+        if (x3d40 && field.x3dName == "targetObject" &&
+            dynamic_cast<const nodes::TransformSensor *>(node) &&
+            !dynamic_cast<const UnknownNode *>(child.get()) &&
+            !dynamic_cast<const ProtoInstanceTemplate *>(child.get()) &&
+            !isTransformSensorTarget(*child))
+          add(out, Category::Value, Severity::Error,
+              "TransformSensor.targetObject requires X3DGroupingNode or X3DShapeNode, got " +
+                  child->nodeTypeName());
         if (x3d40 && child->nodeTypeName() == "LayoutGroup" &&
             (field.x3dName != "children" ||
              (node->nodeTypeName() != "LayoutGroup" && node->nodeTypeName() != "LayoutLayer")))

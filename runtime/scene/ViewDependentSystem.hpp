@@ -15,6 +15,7 @@
 #include "Mat4.hpp"
 #include "RecursionLimits.hpp"
 #include "RenderedTextureScope.hpp"
+#include "TransformSensorTarget.hpp"
 #include "X3DExecutionContext.hpp"
 #include "X3DSystem.hpp"
 #include "x3d/nodes/GeoLOD.hpp"
@@ -158,7 +159,7 @@ public:
       sensorPaths_[node].push_back({ctx.worldTransformAny(node), {}});
     for (auto &[node, active] : sensors_) {
       if (gate && !sensorPaths_.count(node)) {
-        leaveHierarchy(node, active, now, ctx);
+        if (!budgetExceeded_) leaveHierarchy(node, active, now, ctx);
         continue;
       }
       if (dynamic_cast<const x3d::nodes::ProximitySensor *>(node) != nullptr ||
@@ -375,7 +376,7 @@ private:
     if (layoutHere) ++layoutDepth_;
     if (sensor) {
       auto &paths = sensorPaths_[n];
-      if (dynamic_cast<const x3d::nodes::TransformSensor *>(n) != nullptr)
+      if (!dynamic_cast<const x3d::nodes::VisibilitySensor *>(n))
         paths.push_back({world, walkPath_});
       else if (paths.empty() || paths.back().world.m != world.m)
         paths.push_back({world, {}});
@@ -562,20 +563,26 @@ private:
     auto &pst = proxState_[node];
     // §22.4.1: DEF/USE boxes form a union; ADR-0034 limits it to active paths.
     bool inside = false;
-    Mat4 w = pst.world;
-    const auto &paths = sensorPaths_[node];
-    for (std::size_t i = 0; i < paths.size(); ++i) {
-      const Mat4 path = geographic ? paths[i].world * tangent : paths[i].world;
+    bool occupiedPathPresent = false;
+    Mat4 w = Mat4::identity();
+    for (const auto &placement : sensorPaths_[node]) {
+      const Mat4 path = geographic ? placement.world * tangent : placement.world;
+      if (last && placement.nodes == pst.path) {
+        w = path;
+        occupiedPathPresent = true;
+      }
       if (insideBox(path.inverse().transformPoint(eyeWorld), center, size)) {
         w = path;
-        pst.pathIndex = i;
+        pst.path = placement.nodes;
         inside = true;
         break;
       }
     }
-    if (!inside && !paths.empty()) {
-      w = paths[std::min(pst.pathIndex, paths.size() - 1)].world;
-      if (geographic) w = w * tangent;
+    if (!inside && last && !occupiedPathPresent) {
+      // Losing the occupied placement is a hierarchy exit even when
+      // another instance keeps the sensor node attached.
+      if (!budgetExceeded_) leaveHierarchy(node, last, now, ctx);
+      return;
     }
     const Mat4 inv = w.inverse();
     const SFVec3f eyeLocal = inv.transformPoint(eyeWorld);
@@ -624,7 +631,6 @@ private:
         pst.corHas = true;
         pst.cor = corLocal;
       } else pst.corHas = false;
-      pst.world = w;
     }
     // (§22.4.1): report the boundary-crossing time of the viewer's
     // straight-line motion between the two ticks, not merely the tick `now`.
@@ -678,8 +684,8 @@ private:
       return;
     }
     SFNode target = geombounds::getField<SFNode>(*node, "targetObject", nullptr);
-    if (!target) {
-      deactivateIfActive(node, last, now, ctx); // null target -> inert
+    if (!target || !isTransformSensorTarget(*target)) {
+      deactivateIfActive(node, last, now, ctx);
       return;
     }
     const SFVec3f center = geombounds::getField<SFVec3f>(*node, "center", {0, 0, 0});
@@ -702,24 +708,31 @@ private:
       if (bounds.empty) bounds.expand(relative.transformPoint({0, 0, 0}));
       return bounds;
     };
-    Mat4 rel = st.world.inverse() * tw;
+    Mat4 rel = Mat4::identity();
     Aabb tb;
     bool inside = false;
+    bool occupiedPathPresent = false;
     for (const auto &path : sensorPaths_[node]) {
       const Mat4 relative = path.world.inverse() * tw;
       const Aabb bounds = boundsInSensor(relative);
       // On exit, sample the previously occupied placement if it is still present.
-      if (path.nodes == st.path) rel = relative;
+      if (last && path.nodes == st.path) {
+        rel = relative;
+        occupiedPathPresent = true;
+      }
       if (bounds.min.x <= center.x + size.x * 0.5f && bounds.max.x >= center.x - size.x * 0.5f &&
           bounds.min.y <= center.y + size.y * 0.5f && bounds.max.y >= center.y - size.y * 0.5f &&
           bounds.min.z <= center.z + size.z * 0.5f && bounds.max.z >= center.z - size.z * 0.5f) {
         rel = relative;
         tb = bounds;
-        st.world = path.world;
         st.path = path.nodes;
         inside = true;
         break;
       }
+    }
+    if (!inside && last && !occupiedPathPresent) {
+      if (!budgetExceeded_) leaveHierarchy(node, last, now, ctx);
+      return;
     }
     if (inside || last) {
       // §22.4.2: pose outputs are in the sensor's coordinate system, at enter
@@ -756,8 +769,7 @@ private:
   struct ProxState {
     bool has = false; SFVec3f pos{}; SFRotation ori{};
     bool corHas = false; SFVec3f cor{};
-    Mat4 world = Mat4::identity();
-    std::size_t pathIndex = 0;
+    extract::PathKey path;
   };
 
   // Previous tick's viewer world position + time, for interpolating the
@@ -769,13 +781,12 @@ private:
     bool has = false;
     SFVec3f pos{};
     SFRotation ori{};
-    Mat4 world = Mat4::identity();
     extract::PathKey path;
   };
 
   struct SensorPath {
     Mat4 world;
-    // TransformSensor follows the occupied placement across motion and branch selection.
+    // Pose sensors follow the occupied placement across motion and branch selection.
     extract::PathKey nodes;
   };
 

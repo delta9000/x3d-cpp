@@ -80,6 +80,32 @@ TEST_CASE("validate reports ROUTEs to or from StaticGroup descendants") {
     CHECK(diagnostic.message.ends_with("StaticGroup descendants cannot send or receive events"));
 }
 
+TEST_CASE("validate checks TransformSensor target interfaces across the encodings") {
+  for (const auto &doc : {
+           parse(R"(<X3D version="4.0" profile="Full"><Scene>
+             <TransformSensor><Group containerField="targetObject"/></TransformSensor>
+             <TransformSensor><Shape containerField="targetObject"><Box/></Shape></TransformSensor>
+             <TransformSensor><WorldInfo containerField="targetObject"/></TransformSensor>
+           </Scene></X3D>)"),
+           sdk::parseDocument("#X3D V4.0 utf8\nPROFILE Full\n"
+                              "TransformSensor { targetObject Group {} }\n"
+                              "TransformSensor { targetObject Shape { geometry Box {} } }\n"
+                              "TransformSensor { targetObject WorldInfo {} }\n",
+                              sdk::Encoding::ClassicVRML),
+           sdk::parseDocument(R"({"X3D":{"@version":"4.0","@profile":"Full","Scene":{"-children":[
+             {"TransformSensor":{"-targetObject":{"Group":{}}}},
+             {"TransformSensor":{"-targetObject":{"Shape":{"-geometry":{"Box":{}}}}}},
+             {"TransformSensor":{"-targetObject":{"WorldInfo":{}}}}
+           ]}}})", sdk::Encoding::JSON),
+       }) {
+    auto diagnostics = only(doc, Category::Value);
+    REQUIRE(diagnostics.size() == 1);
+    CHECK(diagnostics.front().severity == Severity::Error);
+    CHECK(diagnostics.front().message.find("TransformSensor.targetObject requires X3DGroupingNode or X3DShapeNode") !=
+          std::string::npos);
+  }
+}
+
 TEST_CASE("validate rejects ROUTEs through a StaticGroup descendant's PROTO interface") {
   const auto issues = routeDiags(R"(<X3D version="4.0" profile="Full"><Scene>)"
       R"(<ProtoDeclare name="Clock"><ProtoInterface>)"
