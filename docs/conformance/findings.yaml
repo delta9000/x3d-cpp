@@ -205,6 +205,35 @@
   status: closed
   summary: Empty key must emit no events; added a live empty-key guard to all interpolator Systems.
 
+- id: INTERP-SPLINE-VELOCITY-COUNT
+  nodes: [SplinePositionInterpolator, SplinePositionInterpolator2D, SplineScalarInterpolator]
+  component: Interpolation
+  clause: "19.2.4, 19.4.10–19.4.12"
+  severity: low
+  status: closed
+  kind: interpretation
+  summary: Keys and values must pair one to one. Hermite interpolation determines which optional velocities are used.
+  note: >-
+    The individual node clauses require equal lengths for key, keyValue and keyVelocity.
+    The common Hermite algorithm explicitly uses a full velocity list per key, uses a
+    two-item list at the endpoints, and ignores other lengths. Validation requires one
+    value for each key and accepts all velocity lengths so the algorithm can apply these
+    rules. Omitted velocities and unused lengths both leave tangents to the interpolator.
+
+- id: INTERP-FULL-KEY-PAIR-LIMIT
+  nodes: [ScalarInterpolator, GeoPositionInterpolator, SplinePositionInterpolator, SplinePositionInterpolator2D, SplineScalarInterpolator, SquadOrientationInterpolator, NurbsOrientationInterpolator, NurbsPositionInterpolator, NurbsSurfaceInterpolator]
+  clause: "F.5 Table F.3, F.6 Table F.4, 27.4.5, 27.4.7, 27.4.9"
+  severity: low
+  status: closed
+  kind: interpretation
+  summary: Table F.4 counts authored key-value pairs where the node exposes those fields and Table F.3 imposes the limit.
+  note: >-
+    The node-specific Full entries exempt splines and Squad from file restrictions.
+    The three NURBS interpolators refer to the general row, but their interfaces
+    have no authored key and keyValue arrays. Their control points, knots, and
+    curve or surface evaluation follow the NURBS component. GeoPositionInterpolator
+    carries its own explicit 1,000-pair entry.
+
 # ── X3DBindableNode (Viewpoint and navigation) ────────────────────────────────
 - id: BIND-01
   nodes: [Viewpoint, OrthoViewpoint, GeoViewpoint]

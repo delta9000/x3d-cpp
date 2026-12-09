@@ -24,9 +24,11 @@
 #include "x3d/nodes/X3DNodeFactory.hpp"
 
 #include <any>
+#include <array>
 #include <cmath>
 #include <memory>
 #include <string>
+#include <utility>
 #include <vector>
 
 using namespace x3d::core;
@@ -73,6 +75,32 @@ TEST_CASE("interpolator conformance: empty key no event") {
   ctx.tick(5.0);
   CHECK(outputTimes == std::vector<double>{5.0});
   CHECK(feq(interp->getValue_changed(), 1.5f));
+}
+
+TEST_CASE("interpolator conformance: repeated keys have the specified one-sided limits") {
+  ScalarInterpolator node;
+  node.setKey({0, 0, 1, 1, 1, 2, 2});
+  node.setKeyValue({0, 1, 4, 8, 12, 16, 25});
+  X3DExecutionContext ctx;
+  InterpolatorSystem<ScalarInterpolator, float> sys(lerpf);
+  sys.attach(&node, ctx);
+  constexpr float delta = 1.0f / 1024;
+  for (const auto &[fraction, expected] : {
+      std::pair{-delta, 0.0f}, std::pair{delta, 1 + 3 * delta},
+      std::pair{1 - delta, 4 - 3 * delta}, std::pair{1 + delta, 12 + 4 * delta},
+      std::pair{2 - delta, 16 - 4 * delta}, std::pair{2 + delta, 25.0f},
+  }) {
+    CAPTURE(fraction);
+    post(ctx, &node, fraction);
+    CHECK(node.getValue_changed() == doctest::Approx(expected));
+  }
+  for (const auto &[key, left, right] : {std::array{0.0f, 0.0f, 1.0f},
+      std::array{1.0f, 4.0f, 12.0f}, std::array{2.0f, 16.0f, 25.0f}}) {
+    CAPTURE(key);
+    post(ctx, &node, key);
+    const auto value = node.getValue_changed();
+    CHECK((value == left || value == right));
+  }
 }
 
 // SplineScalarInterpolator (Hermite)
