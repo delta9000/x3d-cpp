@@ -19414,19 +19414,33 @@
 
 - id: sound-prose-oscillator
   source: 16.4.15/prose/2
-  surface: host
-  status: partial
-  summary: "OscillatorSource generates a waveform with frequency in hertz, default 440 Hz, cents detune and optional PeriodicWave."
-  evidence: ["native:a 440 Hz tone through LOWPASS and Gain 0.5 comes out at half amplitude"]
-  remaining: "Verify continuous parameter changes, detune and default frequency across sample rates."
+  surface: runtime
+  status: verified
+  summary: OscillatorSource defaults to 440 Hz, combines detune in cents with frequency, preserves phase through parameter changes, and starts a new run at zero phase.
+  evidence: ["native:a 440 Hz tone through LOWPASS and Gain 0.5 comes out at half amplitude", "native:OscillatorSource retunes in cents without a phase break and restarts at zero", "native:PeriodicWave"]
+  sdk:
+    disposition: sdk
 
 - id: sound-prose-periodic-wave
   source: 16.4.16/prose/3
-  surface: host
+  surface: runtime
   status: partial
-  summary: "PeriodicWave supports sine, square, sawtooth, triangle and custom coefficient-based periodic waves."
-  evidence: ["native:PeriodicWave"]
-  remaining: "Verify all harmonic conventions and coefficient normalization at multiple frequencies."
+  summary: PeriodicWave supplies standard waveforms or custom cosine and sine coefficients to OscillatorSource. Custom waveforms ignore DC, preserve authored single-array coefficients, and render harmonics through the Nyquist limit.
+  evidence: ["native:PeriodicWave", "native:PeriodicWave preserves single-array coefficients and filters harmonics above Nyquist", "native:PeriodicWave normalizes a high authored harmonic without sampling it away"]
+  remaining: Verify built-in waveform phase and band limiting against the referenced Web Audio definitions, and resolve unequal nonempty coefficient arrays at the authoring and event boundaries.
+  sdk:
+    disposition: sdk
+
+- id: sound-prose-periodic-wave-custom-harmonics
+  source: 16.4.16/prose/3
+  split_from: sound-prose-periodic-wave
+  surface: runtime
+  status: verified
+  summary: Custom waves interpret positive-index cosine and sine coefficients, accept an omitted array, normalize high authored harmonics, and omit harmonics above Nyquist during audio synthesis.
+  evidence: ["native:PeriodicWave", "native:PeriodicWave preserves single-array coefficients and filters harmonics above Nyquist", "native:PeriodicWave normalizes a high authored harmonic without sampling it away"]
+  finding: SOUND-PERIODICWAVE-CUSTOM-HARMONICS
+  sdk:
+    disposition: sdk
 
 - id: sound-prose-sound-source
   source: 16.4.17/prose/2
