@@ -324,6 +324,52 @@ TEST_CASE("A stopped processor rings out for its tailTime") {
   }
 }
 
+TEST_CASE("AudioDestination enforces its live output channel capacity") {
+  auto input = buffer({0.25f, 0.5f, -0.25f, 0.5f});
+  input->setNumberOfChannels(4);
+  auto dest = destination({input});
+  dest->setMediaDeviceID("stereo");
+  SoundScene rig({dest});
+
+  // Default stereo hardware: quad folds into the stereo pair.
+  CHECK(rig.wide(1, 4) == MFFloat{0, 0.5f, 0, 0});
+  rig.ctx.tick(1);
+  CHECK(dest->getChannelCount() == 2);
+  CHECK(dest->getIsActive());
+  CHECK(rig.sound->mediaDeviceID() == "stereo");
+
+  CHECK(rig.ctx.postEvent(dest.get(), "set_maxChannelCount", SFInt32{4}) == FieldWriteResult::Ok);
+  CHECK(rig.ctx.postEvent(dest.get(), "set_mediaDeviceID", SFString{"quad"}) == FieldWriteResult::Ok);
+  rig.ctx.tick(2);
+  CHECK(rig.sound->mediaDeviceID() == "quad");
+  CHECK(rig.wide(1, 4) == MFFloat{0.25f, 0.5f, -0.25f, 0.5f});
+  rig.ctx.tick(3);
+  CHECK(dest->getChannelCount() == 4);
+
+  CHECK(rig.ctx.postEvent(dest.get(), "set_maxChannelCount", SFInt32{1}) == FieldWriteResult::Ok);
+  rig.ctx.tick(4);
+  CHECK(rig.stereo(1) == MFFloat{0.25f, 0});
+  rig.ctx.tick(5);
+  CHECK(dest->getChannelCount() == 1);
+
+  CHECK(rig.ctx.postEvent(dest.get(), "set_maxChannelCount", SFInt32{0}) == FieldWriteResult::Ok);
+  rig.ctx.tick(6);
+  CHECK(rig.mono(1) == MFFloat{0});
+  CHECK(rig.wide(1, 4) == MFFloat(4, 0.0f));
+  rig.ctx.tick(7);
+  CHECK(dest->getChannelCount() == 0);
+  CHECK_FALSE(dest->getIsActive());
+
+  CHECK(rig.wide(1, 4) == MFFloat(4, 0.0f));
+  dest->setMaxChannelCount(4);
+  rig.ctx.tick(8);
+  CHECK_FALSE(dest->getIsActive());
+  CHECK(rig.wide(1, 4) == MFFloat{0.25f, 0.5f, -0.25f, 0.5f});
+  rig.ctx.tick(9);
+  CHECK(dest->getChannelCount() == 4);
+  CHECK(dest->getIsActive());
+}
+
 TEST_CASE("Buses carry up to 32 channels") {
   const float tones[6] = {300, 500, 700, 900, 1100, 1300};
   auto merger = std::make_shared<ChannelMerger>();
@@ -332,7 +378,9 @@ TEST_CASE("Buses carry up to 32 channels") {
   merger->setChildren(inputs);
 
   SUBCASE("a six-input merger renders 5.1 and reports six channels") {
-    SoundScene rig({destination({merger})});
+    auto dest = destination({merger});
+    dest->setMaxChannelCount(6);
+    SoundScene rig({dest});
     const auto out = rig.wide(4800, 6);
     REQUIRE(out.size() == 4800u * 6);
     for (int c = 0; c < 6; ++c) {
@@ -368,7 +416,9 @@ TEST_CASE("Buses carry up to 32 channels") {
   }
   SUBCASE("three channels mix discretely") {
     merger->setChildren({inputs[0], inputs[1], inputs[2]});
-    SoundScene rig({destination({merger})});
+    auto dest = destination({merger});
+    dest->setMaxChannelCount(4);
+    SoundScene rig({dest});
     const auto out = rig.wide(4800, 4);
     CHECK(goertzel(channel(out, 4, 2), tones[2], kRate) == doctest::Approx(1.0));
     CHECK(rms(channel(out, 4, 3)) == 0.0);

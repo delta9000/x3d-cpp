@@ -1123,6 +1123,15 @@ struct BuiltinDspBackend::Impl {
       mergeChannels(n, out, pull, p.gain);
       if (n.timeState != 1) std::fill(out.samples.begin(), out.samples.end(), 0.0f);
       return;
+    case NodeKind::Destination:
+      if (p.maxChannelCount == 0) {
+        n.measurements.channelCount = 0;
+        out.clear(pull.frames, 1);
+        return;
+      }
+      out = sumInputs(n, pull, 0, p.maxChannelCount);
+      n.measurements.channelCount = std::min(n.measurements.channelCount, out.channels);
+      break;
     default:
       out = sumInputs(n, pull);
       break;
@@ -1333,8 +1342,18 @@ struct BuiltinDspBackend::Impl {
     output.clear(frames, channels);
     if (frames > 0 && std::isfinite(sampleRate) && sampleRate > 0.0f) {
       ++renderPass;
-      if (const auto *block = renderNode(destination, {frames, sampleRate}))
-        mixInto(output, *block, ChannelInterpretation::Speakers);
+      if (const auto *block = renderNode(destination, {frames, sampleRate})) {
+        const Node &node = nodes.at(destination);
+        const int capacity = node.kind == NodeKind::Destination ? node.params.maxChannelCount : channels;
+        if (channels <= capacity) {
+          mixInto(output, *block, ChannelInterpretation::Speakers);
+        } else if (capacity > 0) {
+          AudioBlock device;
+          device.clear(frames, capacity);
+          mixInto(device, *block, ChannelInterpretation::Speakers);
+          mixInto(output, device, ChannelInterpretation::Discrete);
+        }
+      }
     }
     out = std::move(output.samples);
   }
@@ -1349,6 +1368,8 @@ NodeHandle BuiltinDspBackend::createNode(NodeKind kind,
   Node n;
   n.kind = kind;
   n.params = params;
+  if (kind == NodeKind::Destination)
+    n.params.maxChannelCount = std::clamp(params.maxChannelCount, 0, kMaxAudioChannels);
   if (kind == NodeKind::Convolver) prepareImpulse(n);
   if (kind == NodeKind::WaveShaper) {
     n.params.oversample = params.oversample == 4 ? 4 : params.oversample == 2 ? 2 : 1;
@@ -1405,6 +1426,14 @@ void BuiltinDspBackend::setParam(NodeHandle node, Param param, float value) {
   case Param::Detune:     it->second.params.detune             = value; break;
   case Param::Q:          it->second.params.q                  = value; break;
   case Param::Gain:       it->second.params.gain               = value; break;
+  case Param::MaxChannelCount:
+    if (it->second.kind == NodeKind::Destination && std::isfinite(value)) {
+      const int capacity = static_cast<int>(std::clamp(value, 0.0f, float(kMaxAudioChannels)));
+      it->second.params.maxChannelCount = capacity;
+      auto &reported = it->second.measurements.channelCount;
+      if (reported >= 0 || capacity == 0) reported = std::clamp(reported, 0, capacity);
+    }
+    break;
   case Param::BiquadFilterType:
     if (it->second.kind == NodeKind::Biquad &&
         value >= static_cast<float>(FilterType::Lowpass) &&

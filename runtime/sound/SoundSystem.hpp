@@ -138,7 +138,6 @@ public:
     if (auto *snd = dynamic_cast<x3d::nodes::Sound *>(node)) {
       // Classic Sound: Destination <- Ellipsoid Panner <- source.
       NodeParams dp;
-      dp.maxChannelCount = 2;
       NodeHandle destHandle = backend_->createNode(NodeKind::Destination, dp);
       if (destHandle == kInvalidNodeHandle) return;
       NodeHandle panner = backend_->createNode(NodeKind::Panner, soundPannerParams(snd, ctx));
@@ -177,6 +176,7 @@ public:
       rememberNode(dest, destHandle);
       rootDest_[dest] = destHandle;
       destinations_.push_back(destHandle);
+      if (dp.maxChannelCount <= 0) zeroCapacity_.insert(destHandle);
       wireInputs(dest, destHandle);
       return;
     }
@@ -185,7 +185,6 @@ public:
       // SpatialSound: create a synthetic Destination + Panner, wire the
       // SpatialSound's audio children through the Panner.
       NodeParams dp;
-      dp.maxChannelCount = 2;
       NodeHandle destHandle = backend_->createNode(NodeKind::Destination, dp);
       if (destHandle == kInvalidNodeHandle) return;
       if (buildChild(ss, destHandle) == kInvalidNodeHandle) {
@@ -204,6 +203,7 @@ public:
 
   void detach(X3DNode *node, X3DExecutionContext &ctx) override {
     if (auto it = rootDest_.find(node); it != rootDest_.end()) {
+      zeroCapacity_.erase(it->second);
       destinations_.erase(std::remove(destinations_.begin(), destinations_.end(), it->second),
                           destinations_.end());
       rootDest_.erase(it);
@@ -332,7 +332,7 @@ public:
       return;
     }
     backend_->renderStereo(destinations_[destIndex], frames, sampleRate, outLR);
-    rendered_.insert(destinations_[destIndex]);
+    if (!zeroCapacity_.contains(destinations_[destIndex])) rendered_.insert(destinations_[destIndex]);
   }
 
   /**
@@ -340,6 +340,7 @@ public:
    *        (1 to kMaxAudioChannels), mixed by the speaker rules for mono,
    *        stereo, quad and 5.1 and discretely otherwise.
    * @details Renders the i-th enrolled destination (default the first).
+   *          Lanes beyond the destination capacity are silent.
    *          Inert (clears `out`) without a backend or destination.
    */
   void renderChannels(int frames, float sampleRate, int channels, std::vector<float> &out,
@@ -350,7 +351,7 @@ public:
     }
     backend_->renderChannels(destinations_[destIndex], frames, sampleRate,
                              std::clamp(channels, 1, kMaxAudioChannels), out);
-    rendered_.insert(destinations_[destIndex]);
+    if (!zeroCapacity_.contains(destinations_[destIndex])) rendered_.insert(destinations_[destIndex]);
   }
 
   /** @brief Copy the Analyser data from the most recent render of this node. */
@@ -381,7 +382,8 @@ public:
     for (X3DNode *node : nodeOrder_) {
       auto *dest = dynamic_cast<x3d::nodes::X3DSoundDestinationNode *>(node);
       if (!dest) continue;
-      const bool active = dest->getEnabled() && rendered_.contains(rootDest_.at(node));
+      const NodeHandle handle = rootDest_.at(node);
+      const bool active = dest->getEnabled() && !zeroCapacity_.contains(handle) && rendered_.contains(handle);
       if (dest->getIsActive() != active)
         ctx.postOutputEvent(dest, "isActive", std::any(SFBool{active}));
     }
@@ -400,7 +402,7 @@ public:
       return;
     }
     backend_->render(destinations_[destIndex], frames, sampleRate, out);
-    rendered_.insert(destinations_[destIndex]);
+    if (!zeroCapacity_.contains(destinations_[destIndex])) rendered_.insert(destinations_[destIndex]);
   }
 
   std::size_t nodeCount() const { return map_.size(); }
@@ -991,6 +993,14 @@ private:
     } else if (auto *mic = dynamic_cast<x3d::nodes::MicrophoneSource *>(node)) {
       pushStream(*mic, handle);
     } else if (auto *dest = dynamic_cast<x3d::nodes::X3DSoundDestinationNode *>(node)) {
+      if (auto *audible = dynamic_cast<x3d::nodes::AudioDestination *>(dest)) {
+        const int capacity = audible->getMaxChannelCount();
+        if (capacity <= 0)
+          zeroCapacity_.insert(handle);
+        else
+          zeroCapacity_.erase(handle);
+        backend_->setParam(handle, Param::MaxChannelCount, static_cast<float>(capacity));
+      }
       pushChannelParams(*dest, handle, ctx);
       backend_->setParam(handle, Param::Enabled, dest->getEnabled() ? 1.0f : 0.0f);
     }
@@ -1676,6 +1686,7 @@ private:
   std::vector<StreamDestination> streamDestinations_;
   // Destination handles rendered since the previous update (isActive).
   std::unordered_set<NodeHandle> rendered_;
+  std::unordered_set<NodeHandle> zeroCapacity_;
   X3DExecutionContext *ctx_ = nullptr;
 
   std::shared_ptr<AudioBackend> backend_;
