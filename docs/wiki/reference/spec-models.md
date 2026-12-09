@@ -38,6 +38,7 @@ per-corner values a host receives for one geometry node.
 | `tests/spec_models/time.py` | The TimeSensor model, clause 8 |
 | `tests/spec_models/pointing.py` | Clause 20 models, with the ray and Box arithmetic they share |
 | `tests/spec_models/pixels.py` | Pixel models: images, the pixel comparison, shrinking |
+| `tests/spec_models/hanim.py` | Humanoid and joint transforms, segment displacements, and motion playback, clause 26 |
 | `tests/spec_models/lighting.py` | The LitFace pixel model, clause 17 |
 | `tests/spec_models/transparency.py` | The LayeredTransparency pixel model, clauses 12 and 17 |
 
@@ -186,6 +187,22 @@ The self-check changes each rule's predicted values, `may` events included, and
 demands an event where a rule forbids one. A rule whose falsified predictions
 still pass cannot fail, and the self-check reports it. A rule that only allows
 events (`may`) is reported as unable to fail when no generated case sent one.
+
+### HAnim
+
+`HAnimRig` follows a humanoid with two nested joints, a skeletal segment,
+and a landmark outside the joint hierarchy. It compares the local
+deformed bounds of a triangle, the world bounds after the pose, and the
+positions of the segment and the landmark. A coordinate edit and two
+overlapping displacers with signed weights exercise base-coordinate
+changes during animation.
+
+`HAnimMotion` checks frame count and indexed translation channels in two
+named joints. It varies the node and humanoid enable flags, channel
+masking, frame direction, looping, and stepping a paused motion with
+`next` or `previous`. It checks the published elapsed time when a new
+automatic frame is displayed. The standard defines the elapsed value
+and leaves event frequency unspecified.
 
 ## Geometry models
 
