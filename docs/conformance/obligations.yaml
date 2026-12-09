@@ -6597,3 +6597,203 @@
   summary: "Level 2 adds full support for CADAssembly, CADFace, CADLayer and CADPart."
   evidence: ["scene:CADGeometry/cad-assembly:Car.name", "scene:CADGeometry/cad-layer:Layer.name"]
   remaining: "Close the product structure, bounds and rendering constraints for table rows 6 through 10."
+
+- id: layout-prose-viewport-relative-regions
+  source: 36.2.1/prose/3
+  surface: runtime
+  status: partial
+  summary: "Layout places rectangular regions relative to their viewport or parent rectangle and allows three-dimensional content."
+  evidence: ["scene:Layout/hidden-hierarchy-accepts-three-dimensional-content:items.Volume.boundsMax"]
+  remaining: "Verify independence from navigation and bound Viewpoint changes across surface configurations."
+
+- id: layout-prose-viewport-clipping
+  source: 36.2.3/prose/1
+  surface: host
+  status: verified
+  summary: "An authored Viewport limits LayoutGroup and LayoutLayer display to its configured surface region."
+  evidence: ["native:Layout: the surface size and LayoutGroup.viewport set the pixel scale", "native:LayoutLayer: its rectangle clips its content, nested viewports included (36.4.3)"]
+
+- id: layout-prose-abstract-interface
+  source: 36.3.1/grammar/1
+  surface: runtime
+  status: partial
+  summary: "X3DLayoutNode is a child node carrying metadata."
+  remaining: "Check inherited field access and allowed layout types at the public binding."
+
+- id: layout-prose-layout-fields
+  source: 36.4.1/grammar/1
+  surface: runtime
+  status: partial
+  summary: "Layout fields specify horizontal and vertical alignment, sizes, offsets, units and scaling using the declared vocabularies and defaults."
+  evidence: ["scene:Layout/layout:Root.align"]
+  remaining: "Verify all authored range and cardinality diagnostics and generated binding defaults."
+
+- id: layout-prose-content-scale
+  source: 36.4.1@19d3b0acfa09
+  surface: runtime
+  status: verified
+  summary: "Layout scales placed content relative to the parent, rectangle dimensions or pixel size depending on scaleMode."
+  evidence: ["native:Layout: FRACTION units, offsets, nested layouts and WORLD inheritance", "native:Layout: the surface size and LayoutGroup.viewport set the pixel scale"]
+
+- id: layout-prose-single-align-value
+  source: 36.4.1@acd317f86f76
+  surface: document
+  status: verified
+  summary: "A single authored align value is legal only when it is CENTER."
+  evidence: ["native:validate checks Layout alignment and LayoutGroup placement"]
+
+- id: layout-prose-single-field-value
+  source: 36.4.1/prose/1
+  surface: runtime
+  status: verified
+  summary: "A single value for a supported layout axis field applies to both directions."
+  evidence: ["native:Layout: FRACTION units, offsets, nested layouts and WORLD inheritance", "model:LayoutRectangles.one-value"]
+
+- id: layout-prose-size-units
+  source: 36.4.1/prose/3
+  surface: runtime
+  status: partial
+  summary: "FRACTION relates the size to the parent, WORLD uses the parent units and defaults to FRACTION at LayoutLayer, and PIXEL uses display pixels."
+  evidence: ["native:Layout: FRACTION units, offsets, nested layouts and WORLD inheritance", "model:LayoutRectangles.world-nested"]
+  remaining: "Verify the nested WORLD interpretation against any published clarification."
+
+- id: layout-prose-left-alignment
+  source: 36.4.1@7a47d02bff9c
+  surface: runtime
+  status: verified
+  summary: "LEFT places the rectangle's left edge on the parent left edge before applying offset."
+  evidence: ["native:LayoutLayer: default orthographic camera and a PIXEL layout in the top-left corner"]
+
+- id: layout-prose-right-alignment
+  source: 36.4.1@3340d9d708c9
+  surface: runtime
+  status: verified
+  summary: "RIGHT places the rectangle's right edge on the parent right edge before applying offset."
+  evidence: ["native:Picking a HUD button laid out in pixels, and its TouchSensor frame"]
+
+- id: layout-prose-center-alignment
+  source: 36.4.1@d98a70102576
+  surface: runtime
+  status: verified
+  summary: "CENTER aligns the horizontal center of the rectangle with its parent's center."
+  evidence: ["native:Layout: FRACTION units, offsets, nested layouts and WORLD inheritance"]
+
+- id: layout-prose-vertical-offset
+  source: 36.4.1/prose/5
+  surface: runtime
+  status: verified
+  summary: "Alignment selects a vertical edge or center and offsets subsequently translate the rectangle in their configured units."
+  evidence: ["native:Layout: FRACTION units, offsets, nested layouts and WORLD inheritance", "native:Picking a HUD button laid out in pixels, and its TouchSensor frame"]
+
+- id: layout-prose-stretch
+  source: 36.4.1@4b6c281908ae
+  surface: runtime
+  status: verified
+  summary: "A single STRETCH axis adopts the computed scale of the other axis, and two STRETCH axes use the scale of the larger rectangle dimension."
+  evidence: ["native:Layout: FRACTION units, offsets, nested layouts and WORLD inheritance", "model:LayoutRectangles.stretch-both"]
+
+- id: layout-prose-group-placement
+  source: 36.4.2/prose/1
+  surface: document
+  status: verified
+  summary: "Authored LayoutGroups require LayoutLayer or LayoutGroup as their direct parent."
+  evidence: ["native:validate checks Layout alignment and LayoutGroup placement"]
+
+- id: layout-prose-group-layout-reference
+  source: 36.4.2/prose/1
+  surface: runtime
+  status: partial
+  summary: "LayoutGroup accepts an X3DLayoutNode and an X3DViewportNode and evaluates the layout against its enclosing region."
+  evidence: ["scene:Layout/replacing-one-shared-layout-reference:First.layout", "native:Layout: the surface size and LayoutGroup.viewport set the pixel scale"]
+  remaining: "Check invalid node type diagnostics and runtime NULL behavior for both references."
+
+- id: layout-prose-group-origin
+  source: 36.4.2/prose/2
+  surface: runtime
+  status: verified
+  summary: "Non-LayoutGroup children are placed relative to the center of their LayoutGroup rectangle."
+  evidence: ["native:Layout: FRACTION units, offsets, nested layouts and WORLD inheritance"]
+
+- id: layout-prose-group-edits
+  source: 36.4.2/prose/1
+  surface: runtime
+  status: verified
+  summary: "LayoutGroup supports inherited grouping edits without adding duplicate children or removing absent children."
+  evidence: ["scene:Layout/duplicate-additions-and-absent-removals:Panel.children"]
+
+- id: layout-prose-layer-children
+  source: 36.4.3/prose/1
+  surface: runtime
+  status: partial
+  summary: "LayoutLayer groups a subscene and uses the inherited children and edit interface."
+  evidence: ["scene:Layout/layout-layer:items"]
+  remaining: "Verify add and remove on LayoutLayer together with viewports and object type filtering."
+
+- id: layout-prose-layer-viewpoint
+  source: 36.4.3/prose/3
+  surface: runtime
+  status: verified
+  summary: "The default camera for a LayoutLayer is orthographic."
+  evidence: ["native:LayoutLayer: default orthographic camera and a PIXEL layout in the top-left corner"]
+
+- id: layout-prose-layer-rectangle
+  source: 36.4.3/prose/4
+  surface: host
+  status: verified
+  summary: "LayoutLayer computes its rectangle relative to the main viewport and clips content to that rectangle."
+  evidence: ["native:LayoutLayer: its rectangle clips its content, nested viewports included (36.4.3)", "native:a LayoutLayer's content is drawn only inside its rectangle (36.4.3)"]
+
+- id: layout-prose-font-points
+  source: 36.4.4/prose/2
+  surface: host
+  status: partial
+  summary: "ScreenFontStyle sizes glyphs in points and applies spacing as a multiplier on successive baselines."
+  evidence: ["native:ScreenFontStyle text is sized in points on screen"]
+  remaining: "Check multiline and vertical baselines for several surface pixel densities."
+
+- id: layout-prose-font-style
+  source: 36.4.4/grammar/1
+  surface: host
+  status: partial
+  summary: "ScreenFontStyle exposes the FontStyle presentation fields with pointSize in place of size."
+  evidence: ["scene:Layout/screen-font-style:Face.pointSize", "scene:Layout/screen-font-style:Face.style"]
+  remaining: "Verify inherited formatting and antialiasing on configured surfaces with actual fonts."
+
+- id: layout-prose-screen-pixel-scale
+  source: 36.4.5/prose/1
+  surface: host
+  status: verified
+  summary: "ScreenGroup scales one unit to one pixel in both axes as the camera moves."
+  evidence: ["native:ScreenGroup keeps one unit per pixel while the camera moves"]
+
+- id: layout-prose-screen-billboard
+  source: 36.4.5@cc5063fcc0ff
+  surface: host
+  status: partial
+  summary: "A ScreenGroup under a zero-axis Billboard remains screen-aligned with one unit per pixel while participating in scene depth and occlusion."
+  evidence: ["native:ScreenGroup keeps one unit per pixel while the camera moves"]
+  remaining: "Exercise the combined Billboard and ScreenGroup path with both front and back occluders."
+
+- id: layout-prose-screen-bounds
+  source: 36.4.5@ae68e0f6a6d4
+  surface: host
+  status: partial
+  summary: "ScreenGroup uses authored bounds or computes needed bounds from its children."
+  evidence: ["scene:Layout/screen-group:Screen.bboxSize"]
+  remaining: "Verify computed bounds and culling under surface resize and camera motion."
+
+- id: layout-prose-level-1
+  source: 36.5/table-36.2/2
+  surface: reference
+  status: partial
+  summary: "Level 1 requires Core 1, Grouping 1 and Layering 1, with Layout, LayoutGroup and LayoutLayer support and optional PIXEL values."
+  evidence: ["native:Layout: FRACTION units, offsets, nested layouts and WORLD inheritance"]
+  remaining: "Close required field, layout placement and clipping obligations for all supported surfaces."
+
+- id: layout-prose-level-2
+  source: 36.5/table-36.2/7
+  surface: reference
+  status: partial
+  summary: "Level 2 also requires Text 1, pixel addressing, ScreenFontStyle and ScreenGroup."
+  evidence: ["native:ScreenFontStyle text is sized in points on screen", "native:ScreenGroup keeps one unit per pixel while the camera moves"]
+  remaining: "Close pixel surface, font baseline and billboard occlusion obligations."

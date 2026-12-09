@@ -11,6 +11,7 @@
 #include "x3d/nodes/HAnimHumanoid.hpp"
 #include "x3d/nodes/IndexedFaceSet.hpp"
 #include "x3d/nodes/IndexedLineSet.hpp"
+#include "x3d/nodes/Layout.hpp"
 #include "x3d/nodes/LoadSensor.hpp"
 #include "x3d/nodes/StaticGroup.hpp"
 #include "x3d/nodes/X3DChildNode.hpp"
@@ -302,6 +303,11 @@ void sceneStructure(const Scene &rootScene, Diagnostics &out) {
               add(out, Category::Value, Severity::Error,
                   "Anchor.parameter requires keyword=value pairs");
           }
+        if (const auto *layout = dynamic_cast<const nodes::Layout *>(node);
+            layout && layout->getAlign().size() == 1 &&
+            layout->getAlign().front() != core::LayoutAlignChoices::CENTER)
+          add(out, Category::Value, Severity::Error,
+              "Layout.align requires CENTER when a single value is supplied");
       }
       const bool grouping = x3d40 && (dynamic_cast<const nodes::X3DGroupingNode *>(node) ||
                                      dynamic_cast<const nodes::StaticGroup *>(node));
@@ -309,6 +315,11 @@ void sceneStructure(const Scene &rootScene, Diagnostics &out) {
       std::unordered_set<const X3DNode *> childPlacements;
       forEachChildNode(*node, [&](const auto &field, const auto &child) {
         if (field.access == core::AccessType::OutputOnly) return;
+        if (x3d40 && child->nodeTypeName() == "LayoutGroup" &&
+            (field.x3dName != "children" ||
+             (node->nodeTypeName() != "LayoutGroup" && node->nodeTypeName() != "LayoutLayer")))
+          add(out, Category::Syntax, Severity::Error,
+              "LayoutGroup must be a child of LayoutLayer or LayoutGroup");
         if ((field.x3dName == "metadata" ||
              (field.x3dName == "value" && node->nodeTypeName() == "MetadataSet")) &&
             !dynamic_cast<const nodes::X3DMetadataObject *>(child.get()))
@@ -341,6 +352,9 @@ void sceneStructure(const Scene &rootScene, Diagnostics &out) {
     };
     for (const auto &root : scene.rootNodes) {
       if (!root) continue;
+      if (x3d40 && root->nodeTypeName() == "LayoutGroup")
+        add(out, Category::Syntax, Severity::Error,
+            "LayoutGroup must be a child of LayoutLayer or LayoutGroup");
       // §4.3.2. Unknown nodes and unresolved PROTOs already have reader
       // diagnostics, and their eventual interfaces cannot be checked here.
       if (x3d40 &&

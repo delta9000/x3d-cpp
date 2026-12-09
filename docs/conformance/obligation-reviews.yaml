@@ -65,3 +65,6 @@ A:
 '32':
   sha256: 8e66418ef54a2a785fcd84c16c398b9dafa80aaefe3107775f50415978117c26
   summary: Reviewed assembly and layer structure, CADFace content, CADPart coordinates and bounds, quad topology and attributes, and both CADGeometry support levels.
+'36':
+  sha256: 7a343fcf5c519532177fad2aaa01d76ca6c7188988277748e09c632e789e794c
+  summary: Reviewed rectangle location and scale rules, viewport and layer clipping, grouping, screen font sizing, pixel scale and both Layout levels.
