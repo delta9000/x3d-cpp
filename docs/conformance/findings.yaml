@@ -6748,6 +6748,23 @@
     the resulting vector before applying the warm and cool colour equation.
 
 
+- id: NAV-VIEWPOINT-LANDING-CLEARANCE
+  nodes: [Viewpoint, OrthoViewpoint, GeoViewpoint, NavigationInfo, Collision]
+  component: Navigation
+  clause: "7.2.2, 23.3.1, 23.4.2"
+  severity: major
+  status: fixed
+  summary: A bound viewpoint now adjusts its destination when the avatar intersects collidable geometry.
+  note: >-
+    The navigation system checks the avatar at the initially bound pose,
+    an instantaneous destination, and the end of an animated transition.
+    The collision walk uses the normal proxy, enabled, and layer rules.
+    The destination adjustment uses the closest surface and avatar clearance.
+    Closed shells also detect a center inside the volume. An equally near
+    exit is chosen toward the old eye, or along the layer's up axis on load.
+    The resulting eye is stored in the user offset. A jump past intermediate
+    geometry still reaches an unoccupied destination directly.
+
 - id: BINDABLE-SAME-TIMESTAMP-STATE
   nodes: [Viewpoint, OrthoViewpoint, NavigationInfo, Background, TextureBackground, Fog]
   component: Core

@@ -19,7 +19,9 @@
 //       the scene is read collides in the first tick, and geometry moved into a
 //       still avatar collides in the tick after the move (§23.4.2).
 
+#include "AvatarSweep.hpp"
 #include "NavigationSystem.hpp"
+#include "RenderItem.hpp"
 #include "X3DDocument.hpp"
 #include "X3DExecutionContext.hpp"
 #include "x3d/nodes/X3DNodeFactory.hpp"
@@ -92,6 +94,27 @@ bool activeOf(const NodeP &c) { return dynamic_cast<Collision &>(*c).getIsActive
 double collideTimeOf(const NodeP &c) { return dynamic_cast<Collision &>(*c).getCollideTime(); }
 
 } // namespace
+
+TEST_CASE("collision: landing queries clear closed meshes and the approached side of open surfaces") {
+  extract::MeshData mesh;
+  mesh.positions = {{0, 0, 0}, {2, 0, 0}, {0, 2, 0}, {0, 0, 2}};
+  mesh.indices = {0, 2, 1, 0, 1, 3, 0, 3, 2, 1, 2, 3};
+  const Mat4 placement = Mat4::translation({10, 0, 0}) * Mat4::scale({2, 1, 1});
+  AvatarSweep landing{Ray{{10.1f, 0.3f, 0.3f}, {1, 0, 0}}, 0, 0.25f, std::nullopt, true};
+
+  const auto inside = sweepAvatar(landing, mesh, placement);
+  REQUIRE(inside);
+  CHECK(inside->point.x == doctest::Approx(9.75f));
+  CHECK(inside->point.y == doctest::Approx(0.3f));
+  CHECK(inside->point.z == doctest::Approx(0.3f));
+
+  mesh.indices = {0, 3, 2};
+  const auto approaching = sweepAvatar(landing, mesh, placement);
+  REQUIRE(approaching);
+  CHECK(approaching->point.x == doctest::Approx(10.25f));
+  landing.centerPath.origin.x = 10.5f;
+  CHECK_FALSE(sweepAvatar(landing, mesh, placement));
+}
 
 TEST_CASE("collision: WALK and FLY stop at geometry without a Collision node") {
   auto wall = boxAt({2, 4, 2}, {0, 0, 0});

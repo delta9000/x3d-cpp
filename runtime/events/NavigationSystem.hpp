@@ -196,6 +196,7 @@ private:
       lookat_.active = false;
       if (frameScene(ctx, vp)) {
         sceneMotionCorrection_.reset();
+        lastLandingRevision_ = ctx.viewpointLandingRevision();
         ctx.markViewpointFramed();
         havePlaceRevision_ = false;
         fallSpeed_ = 0.0;
@@ -206,6 +207,11 @@ private:
     }
 
     const Mode mode = effectiveMode(nav);
+    const auto landing = ctx.viewpointLandingRevision();
+    if (!previousEye_.viewpoint || landing != lastLandingRevision_) {
+      lastLandingRevision_ = landing;
+      adjustBindingDestination(ctx, vp, nav, mode == Mode::Walk);
+    }
     const float speed = navigationSpeed(nav);
     if (mode != lastMode_) havePlaceRevision_ = false;
     lastMode_ = mode;
@@ -792,6 +798,51 @@ private:
     return vec3::add(from, vec3::scale(dir, allowed));
   }
 
+  // §7.2.2: resolve contact at the bound pose. These are resting queries
+  // around the endpoint, so obstacles traversed by a jump are skipped.
+  void adjustBindingDestination(X3DExecutionContext &ctx, X3DNode *vp,
+                                NavigationInfo *nav, bool walk) {
+    const Frame frame = frameOf(ctx, vp);
+    const Avatar avatar = avatarOf(nav, frame.scale, geoAvatarFactor_);
+    const Mat4 authored = ctx.boundViewpointWorldPose();
+    const auto inverse = authored.tryInverse();
+    if (!inverse) return;
+    auto offset = ctx.viewpointOffset(vp);
+    const auto destination = offset.worldEye(authored).transformPoint({0, 0, 0});
+    auto position = destination;
+    const auto preferred = previousEye_.viewpoint && previousEye_.position != destination
+        ? vec3::normalizeOrZero(vec3::sub(previousEye_.position, destination)) : frame.up;
+
+    // A correction against one surface can leave the avatar in contact with
+    // another. Recheck at the corrected position, with bounded work in tight gaps.
+    for (int pass = 0; pass < 8; ++pass) {
+      SFVec3f correction{};
+      float closest = std::numeric_limits<float>::infinity();
+      std::vector<X3DNode *> selectedGroups;
+      for (auto volume : avatarVolumes(frame, avatar, position, preferred, 0.0f, walk)) {
+        volume.landing = true;
+        std::vector<X3DNode *> groups;
+        const auto hit = ctx.collideAvatar(volume, &groups);
+        if (hit.hit && hit.distance < closest) {
+          closest = hit.distance;
+          correction = vec3::sub(hit.point, volume.centerPath.origin);
+          selectedGroups = std::move(groups);
+        }
+      }
+      const auto corrected = vec3::add(position, correction);
+      if (corrected == position) break;
+      touch(selectedGroups);
+      position = corrected;
+    }
+    if (position == destination) return;
+    const auto localEye = inverse->transformPoint(position);
+    offset.continuousBind.reset();
+    offset.local.m[12] = localEye.x;
+    offset.local.m[13] = localEye.y;
+    offset.local.m[14] = localEye.z;
+    ctx.setViewpointOffset(vp, offset);
+  }
+
   // Sweep ordinary changes to the bound viewpoint's authored frame, even in
   // NONE. EXAMINE gestures occur after this check and may suspend collision.
   void constrainSceneMotion(X3DExecutionContext &ctx, X3DNode *vp, NavigationInfo *nav,
@@ -1058,6 +1109,7 @@ private:
     Mat4 authored = Mat4::identity();
     SFVec3f position{0, 0, 0};
   } previousEye_;
+  std::uint64_t lastLandingRevision_ = 0;
   struct SceneMotionCorrection {
     ViewpointOffset desired;
     ViewpointOffset applied;

@@ -146,10 +146,13 @@ private:
     if (haveCam_ && dur > 0.0 && !urlJump && !isTeleport(nav) && camsDiffer(lastCam_, targetCam)) {
       anim_ = Anim{true, vp, nav, lastCam_, targetCam, ctx.now(), dur};
       driveCameraTo(ctx, vp, lastCam_); // start the animation at the old camera
-    } else if (haveCam_ && camsDiffer(lastCam_, targetCam)) {
-      ctx.markViewpointJump();
-      // §23.4.4: instantaneous transitions also signal completion.
-      if (nav) ctx.postPhysicalEvent(nav, "transitionComplete", std::any(SFBool{true}));
+    } else {
+      ctx.markViewpointLanding();
+      if (haveCam_ && camsDiffer(lastCam_, targetCam)) {
+        ctx.markViewpointJump();
+        // §23.4.4: instantaneous transitions also signal completion.
+        if (nav) ctx.postPhysicalEvent(nav, "transitionComplete", std::any(SFBool{true}));
+      }
     }
   }
 
@@ -159,6 +162,7 @@ private:
     if (t >= 1.0) {
       driveCameraTo(ctx, anim_.vp, anim_.to);
       anim_.active = false;
+      ctx.markViewpointLanding();
       if (anim_.nav) ctx.postPhysicalEvent(anim_.nav, "transitionComplete", std::any(SFBool{true}));
     } else {
       driveCameraTo(ctx, anim_.vp, rigidLerp(anim_.from, anim_.to, static_cast<float>(t)));
