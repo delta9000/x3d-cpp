@@ -563,6 +563,7 @@ void ClassicVrmlReader::parseNodeBody(
     const std::string &nodeType, runtime::ProtoBody *currentProtoBody,
     const std::shared_ptr<X3DNode> &nodeShared) {
   const FieldTable &table = node.fields();
+  build::ScriptFieldNames names(node);
   for (;;) {
     const VrmlToken &t = tok.peek();
     if (t.atEnd())
@@ -621,7 +622,7 @@ void ClassicVrmlReader::parseNodeBody(
     // the DynamicFieldStore as AuthorFieldDecls. On any other node the
     // model has no slot for them, so they are consumed/skipped as before.
     if (isAccessTypeWord(t.text) && !t.isString) {
-      consumeInterfaceDeclaration(tok, scene, nodeShared, currentProtoBody);
+      consumeInterfaceDeclaration(tok, scene, nodeShared, currentProtoBody, &names);
       continue;
     }
 
@@ -1074,24 +1075,27 @@ void ClassicVrmlReader::parseProtoInstance(VrmlTokenizer &tok,
 void ClassicVrmlReader::consumeInterfaceDeclaration(
     VrmlTokenizer &tok, runtime::Scene &scene,
     const std::shared_ptr<X3DNode> &nodeShared,
-    runtime::ProtoBody *currentProtoBody) {
+    runtime::ProtoBody *currentProtoBody, build::ScriptFieldNames *names) {
   std::string accessTok = expectWord(tok, "interface accessType");
   AccessType access = accessTypeFromName(accessTok);
   std::string typeTok = expectWord(tok, "interface field type");
   X3DFieldType type = fieldTypeFromName(typeTok);
+  const bool quoted = tok.peek().isString;
   std::string fieldName = expectWord(tok, "interface field name");
+  const bool accepted = !names ||
+      names->accept(fieldName, access, encoding(), readerWarnings_, quoted);
 
   const auto nodeType = nodeShared->nodeTypeName();
-  const bool captureAuthor = nodeType == "Script" || nodeType == "ComposedShader" ||
-                            nodeType == "PackagedShader" || nodeType == "ShaderProgram" ||
-                            dynamic_cast<const runtime::UnknownNode *>(nodeShared.get());
+  const bool captureAuthor = accepted &&
+      (nodeType == "Script" || nodeType == "ComposedShader" || nodeType == "PackagedShader" ||
+       nodeType == "ShaderProgram" || dynamic_cast<const runtime::UnknownNode *>(nodeShared.get()));
 
   // ISO/IEC 19776-2 A.3: an extensible field declaration can bind through IS
   // in place of a literal default.
   if (tok.peek().isWord("IS")) {
     tok.next();
     const auto protoField = expectWord(tok, "IS proto-field name");
-    if (currentProtoBody)
+    if (accepted && currentProtoBody)
       currentProtoBody->isConnections.push_back({nodeShared, fieldName, protoField});
     if (captureAuthor)
       captureAuthorField(scene, nodeShared, fieldName, type, access, std::any{});

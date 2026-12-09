@@ -29,6 +29,7 @@ struct Export;
 
 namespace x3d::codec {
 class VrmlTokenizer;
+enum class Encoding;
 }
 
 namespace x3d::codec::build {
@@ -64,6 +65,18 @@ public:
 
 private:
   Names names_;
+};
+
+/// Tracks the names available on one authored Script interface.
+class ScriptFieldNames {
+public:
+  explicit ScriptFieldNames(const x3d::nodes::X3DNode &node);
+  bool accept(const std::string &name, AccessType access, Encoding encoding,
+              std::vector<runtime::ReaderWarning> &warnings, bool quoted = false);
+
+private:
+  const x3d::nodes::X3DNode &node_;
+  std::unordered_set<std::string> names_;
 };
 
 /// Diagnose EXPORT statements collected in a PROTO's temporary scope.

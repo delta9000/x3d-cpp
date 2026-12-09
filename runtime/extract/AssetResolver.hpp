@@ -167,7 +167,8 @@ struct ResourceDiagnostic {
            (nodeType == "EXPORT" && field == "localDEF"));
   }
   bool isAuthoredDocumentError() const {
-    return isAuthoredNameConflict() || isAuthoredStatementError();
+    return isAuthoredNameConflict() || isAuthoredStatementError() ||
+           (reason == Reason::Malformed && nodeType == "Script" && field == "name");
   }
 };
 

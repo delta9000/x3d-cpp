@@ -6,6 +6,7 @@
 
 #include "ResourceBudget.hpp"
 #include "DynamicField.hpp"
+#include "Encoding.hpp"
 #include "FieldAliases.hpp"
 #include "FieldValueIO.hpp"
 #include "OpenNodeScope.hpp"
@@ -444,15 +445,17 @@ private:
                                runtime::Scene &scene,
                                runtime::ProtoBody *currentProtoBody) {
     std::vector<runtime::AuthorFieldDecl> decls;
+    build::ScriptFieldNames names(*node);
     for (const auto &c : el.children) {
       if (c->name != "field")
         continue;
       runtime::AuthorFieldDecl d;
       d.x3dName = c->attrOr("name", "");
-      if (d.x3dName.empty())
-        continue; // a nameless field is unaddressable; skip leniently
-      d.type = fieldTypeFromName(c->attrOr("type", "SFString"));
       d.access = accessTypeFromName(c->attrOr("accessType", "inputOutput"));
+      if (!names.accept(d.x3dName, d.access, Encoding::XML, readerWarnings_) ||
+          d.x3dName.empty())
+        continue;
+      d.type = fieldTypeFromName(c->attrOr("type", "SFString"));
       // Box the default only for fields that hold a persistent value.
       if ((d.access == AccessType::InitializeOnly ||
            d.access == AccessType::InputOutput)) {
