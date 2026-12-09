@@ -120,6 +120,34 @@ public class Browsing extends Base {
       s.updateExportedNode("G", "E");
       return s.getProfile().getName() + "|" + s.getRootNodes().length + "|" + s.getExportedNode("E").getNodeName();
     });
+    check("redundantRoutes", () -> {
+      X3DScene detached = browser.createScene(browser.getProfile("Interchange"), new ComponentInfo[0]);
+      X3DNode source = detached.createNode("Transform");
+      X3DNode left = detached.createNode("Transform");
+      X3DNode right = detached.createNode("Transform");
+      X3DRoute first = detached.addRoute(source, "translation", left, "translation");
+      X3DRoute alias = detached.addRoute(source, "translation_changed", left, "set_translation");
+      if (first != alias) throw new AssertionError("a duplicate route returned a different route");
+      detached.addRoute(source, "translation", right, "translation");
+      int before = detached.getRoutes().length;
+      detached.removeRoute(alias);
+      int after = detached.getRoutes().length;
+      detached.addRoute(source, "translation_changed", left, "set_translation");
+      return before + "|" + after + "|" + detached.getRoutes().length;
+    });
+    check("selfRouteAliases", () -> {
+      X3DScene detached = browser.createScene(browser.getProfile("Interchange"), new ComponentInfo[0]);
+      int liveBefore = scene.getRoutes().length;
+      detached.addRoute(self, "m", self, "m");
+      X3DNode named = scene.getNamedNode("B");
+      detached.addRoute(named, "m_changed", named, "set_m");
+      X3DRoute alias = scene.addRoute(named, "m_changed", named, "set_m");
+      int before = detached.getRoutes().length;
+      int liveAdded = scene.getRoutes().length - liveBefore;
+      detached.removeRoute(alias);
+      return before + "|" + detached.getRoutes().length + "|" + liveAdded
+          + "|" + (scene.getRoutes().length - liveBefore);
+    });
     check("image", () -> {
       SFImage img = (SFImage) scene.getNamedNode("Pix").getField("image");
       int[] px = new int[img.getWidth() * img.getHeight()];

@@ -240,6 +240,7 @@ TEST_CASE("nested calls read the live cascade and keep the directOutput gate") {
       w.rt->tick(1.0);
       CHECK(w.scriptField<SFString>("P", "writeStatus") == "ok");
       CHECK(w.scriptField<SFString>("P", "routeStatus") == "ok");
+      CHECK(w.rt->context().graph().routeCount() == 3);
       CHECK(w.scriptField<SFString>("P", "escalateStatus") == "InvalidWritableFieldException");
       CHECK(near(w.translation("Target"), 7, 8, 9));
       w.set("Probe", SFVec3f{1, 1, 1});
@@ -328,6 +329,8 @@ TEST_CASE("the Java Browser, execution context and scene services reach the runn
     CHECK(r["fromUrlSync"] == "!NotSupportedException");
     CHECK(r["createNode"] == "Group");
     CHECK(r["createScene"] == "Interchange|1|Group");
+    CHECK(r["redundantRoutes"] == "2|1|2");
+    CHECK(r["selfRouteAliases"] == "1|0|1|0");
     CHECK(r["image"] == "2x1x3|ff00|ff00ff00");
     CHECK(r["matrix"] == "37");
     CHECK(r["vec4s"] == "2");

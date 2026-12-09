@@ -274,6 +274,29 @@ TEST_CASE("route gate and effect") {
   }
 }
 
+TEST_CASE("dynamic SAI routes deduplicate author field aliases") {
+  X3DExecutionContext ctx;
+  Script script;
+  script.setDirectOutputUnchecked(true);
+  ctx.authorFields().addAuthorField(script, {"position", X3DFieldType::SFVec3f,
+                                            AccessType::InputOutput, SFVec3f{}});
+  Transform target;
+  SaiContext sai(ctx, script, "b", "v");
+  sai.addRoute(&script, "position", &target, "translation");
+  sai.addRoute(&script, "position_changed", &target, "set_translation");
+  CHECK(ctx.graph().routeCount() == 1);
+
+  int deliveries = 0;
+  ctx.observe(&target, "translation", [&](const auto &) { ++deliveries; });
+  ctx.postEvent(&script, "position", std::any(SFVec3f{7, 8, 9}));
+  ctx.process();
+  CHECK(deliveries == 1);
+  CHECK(veq(transformTranslation(target), 7, 8, 9));
+
+  sai.deleteRoute(&script, "position_changed", &target, "set_translation");
+  CHECK(ctx.graph().routeCount() == 0);
+}
+
 // browser info
 TEST_CASE("browser info") {
   X3DExecutionContext ctx;

@@ -164,7 +164,7 @@ final class Browsers {
     private final ProfileInfo profile;
     private final ComponentInfo[] components;
     private final List<X3DNode> roots = new ArrayList<>();
-    private final List<X3DRoute> routes = new ArrayList<>();
+    private final Map<ScriptHost.RouteKey, X3DRoute> routes = new LinkedHashMap<>();
     private final Map<String, X3DNode> named = new LinkedHashMap<>();
     private final Map<String, String> exports = new LinkedHashMap<>();
     private final Map<String, String> meta = new LinkedHashMap<>();
@@ -182,17 +182,15 @@ final class Browsers {
     public ProfileInfo getProfile() { return profile; }
     public ComponentInfo[] getComponents() { return components.clone(); }
     public String getWorldURL() { return null; }
-    public X3DRoute[] getRoutes() { return routes.toArray(new X3DRoute[0]); }
+    public X3DRoute[] getRoutes() { return routes.values().toArray(new X3DRoute[0]); }
 
     public X3DRoute addRoute(X3DNode from, String fromField, X3DNode to, String toField) {
-      X3DRoute r = live.addRoute(from, fromField, to, toField);
-      routes.add(r);
-      return r;
+      var route = live.addRoute(from, fromField, to, toField, true);
+      return routes.computeIfAbsent(route.key, key -> route);
     }
 
     public void removeRoute(X3DRoute route) {
-      live.removeRoute(route);
-      routes.remove(route);
+      routes.remove(live.removeRoute(route, true));
     }
 
     public String[] getProtosNames() { return new String[0]; }

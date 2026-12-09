@@ -255,7 +255,7 @@ public:
     requireActive();
     if (!ctx_.isStaticDescendant(&node))
       if (auto output = ctx_.protoOutputField(node, fieldName)) return output;
-    return findField(node, resolveFieldAlias(&node, fieldName));
+    return findField(node, resolveFieldAlias(&node, ctx_.authorFields(), fieldName));
   }
 
   // Routing (§29.4.1: dynamic route add/remove only when directOutput==TRUE).
@@ -462,13 +462,13 @@ private:
     if (ctx_.isStaticDescendant(fromNode) || ctx_.isStaticDescendant(toNode))
       throw std::invalid_argument("SaiContext::addRoute: StaticGroup descendants cannot send or receive events");
     std::optional<FieldInfo> from =
-        findField(*fromNode, resolveFieldAlias(fromNode, fromField));
+        findField(*fromNode, resolveFieldAlias(fromNode, ctx_.authorFields(), fromField));
     if (!from)
       throw std::invalid_argument("SaiContext::addRoute: INVALID_FIELD '" +
                                   fromField + "' on " +
                                   fromNode->nodeTypeName());
     std::optional<FieldInfo> to =
-        findField(*toNode, resolveFieldAlias(toNode, toField));
+        findField(*toNode, resolveFieldAlias(toNode, ctx_.authorFields(), toField));
     if (!to)
       throw std::invalid_argument("SaiContext::addRoute: INVALID_FIELD '" +
                                   toField + "' on " + toNode->nodeTypeName());

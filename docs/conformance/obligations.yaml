@@ -5220,11 +5220,15 @@
 - id: event-model-redundant-paths
   source: 4.4.8.2/prose/4
   surface: runtime
-  status: partial
-  summary: Repeating an authored route does not repeat delivery.
+  status: verified
+  summary: Duplicate authored and dynamic ROUTEs share one event edge. C++ and Script SAI canonicalize field aliases, and Java scene listings show the route once.
   evidence:
     - "scene:TextureProjection/position-cascade-ignores-duplicate-route:Follower.set_location"
-  remaining: Check repeated dynamic route creation through supported SAI paths, including endpoint name aliases.
+    - "native:dynamic SAI routes deduplicate author field aliases"
+    - "native:ecmascript backend: shared script-engine cases"
+    - "native:quickjs backend: shared script-engine cases"
+    - "native:the Java Browser, execution context and scene services reach the running scene"
+    - "native:nested calls read the live cascade and keep the directOutput gate"
 
 - id: event-model-proto-interface-routing
   source: 4.4.8.2/prose/5
