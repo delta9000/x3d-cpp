@@ -5238,11 +5238,14 @@
   source: 4.4.8.2/prose/5
   surface: runtime
   status: partial
-  summary: A prototype can route events through its interface and between internal nodes.
+  summary: ROUTEs can carry events between prototype interfaces, nested body nodes, and Script handlers. Same-named interfaces sharing a concrete node keep separate event endpoints.
   evidence:
     - "native:front door local expand test"
+    - "native:same-named nested prototype interfaces keep independent ROUTE endpoints"
+    - "native:prototype interfaces route to peer interfaces and Script handlers"
+    - "native:prototype interface events reach a Java Script and return to the scene"
     - "scene:Core/unrendered-prototype-peer-events:Receiver.startTime"
-  remaining: Verify interface-to-interface and Script-mediated paths for each supported access mode.
+  remaining: An unconnected interface field can collide with a generated field on the primary body node. An SFColor interface named translation over a Transform rejects both ROUTEs as type mismatches. Verify authored and binding access to the interface independently of the body field.
 
 - id: event-model-common-timestamp
   source: 4.4.8.3/prose/1

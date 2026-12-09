@@ -16,6 +16,9 @@
 #include "x3d/nodes/Transform.hpp"
 
 #include "X3DScene.hpp"
+#include "X3DSceneBridge.hpp"
+#include "X3DParse.hpp"
+#include "x3d/nodes/DirectionalLight.hpp"
 #include "X3DProtoExpand.hpp"
 #include "parse/X3DProtoResolver.hpp"
 #include "codecs/XmlReader.hpp"
@@ -471,5 +474,90 @@ TEST_CASE("F4 authored CDATA fixture matches on both backends") {
     // the authored handler ran identically and was not a vacuous all-unset.
     CHECK_MESSAGE((tD.size() == 2 && tD[0].find("status=true") != std::string::npos &&
               tD[1].find("status=false") != std::string::npos), "F4 corpus-cdata: status toggled true->false (authored handler ran)");
+  }
+}
+
+TEST_CASE("prototype interfaces route to peer interfaces and Script handlers") {
+  constexpr auto xml = R"(<X3D profile='Full' version='4.0'><Scene>
+    <ProtoDeclare name='Relay'><ProtoInterface>
+      <field name='value' type='SFFloat' accessType='inputOutput' value='0'/>
+    </ProtoInterface><ProtoBody><Group/></ProtoBody></ProtoDeclare>
+    <ProtoDeclare name='Processor'><ProtoInterface>
+      <field name='sample' type='SFFloat' accessType='inputOnly'/>
+      <field name='bias' type='SFFloat' accessType='inputOutput' value='0.125'/>
+      <field name='gain' type='SFFloat' accessType='initializeOnly' value='2'/>
+      <field name='result' type='SFFloat' accessType='outputOnly'/>
+    </ProtoInterface><ProtoBody><Group>
+      <ProtoInstance name='Relay' DEF='InternalRelay'>
+        <IS><connect nodeField='set_value' protoField='sample'/></IS>
+      </ProtoInstance>
+      <Script DEF='Compute' mustEvaluate='true'>
+        <field name='accept' type='SFFloat' accessType='inputOnly'/>
+        <field name='offset' type='SFFloat' accessType='inputOutput'/>
+        <field name='scale' type='SFFloat' accessType='initializeOnly'/>
+        <field name='answer' type='SFFloat' accessType='outputOnly'/>
+        <IS>
+          <connect nodeField='offset' protoField='bias'/>
+          <connect nodeField='scale' protoField='gain'/>
+          <connect nodeField='answer' protoField='result'/>
+        </IS>
+        <![CDATA[ecmascript:
+          function accept(value, timestamp) {
+            answer = value * scale + offset + timestamp / 16;
+          }
+          function set_offset(value, timestamp) {}
+        ]]>
+      </Script>
+      <ROUTE fromNode='InternalRelay' fromField='value_changed' toNode='Compute' toField='accept'/>
+    </Group></ProtoBody></ProtoDeclare>
+    <DirectionalLight DEF='Source' intensity='0'/>
+    <DirectionalLight DEF='BiasSource' intensity='0'/>
+    <DirectionalLight DEF='BiasSink' intensity='0'/>
+    <DirectionalLight DEF='Result' intensity='0'/>
+    <ProtoInstance name='Relay' DEF='ExternalRelay'/>
+    <ProtoInstance name='Processor' DEF='Processing'>
+      <fieldValue name='gain' value='0.5'/>
+    </ProtoInstance>
+    <ROUTE fromNode='Source' fromField='intensity_changed' toNode='ExternalRelay' toField='set_value'/>
+    <ROUTE fromNode='ExternalRelay' fromField='value_changed' toNode='Processing' toField='sample'/>
+    <ROUTE fromNode='BiasSource' fromField='intensity_changed' toNode='Processing' toField='set_bias'/>
+    <ROUTE fromNode='Processing' fromField='bias_changed' toNode='BiasSink' toField='set_intensity'/>
+    <ROUTE fromNode='Processing' fromField='result' toNode='Result' toField='set_intensity'/>
+  </Scene></X3D>)";
+
+  for (const auto &backend : kBackends) {
+    CAPTURE(backend.name);
+    auto doc = codec::parseDocument(xml);
+    REQUIRE(doc.protoWarnings.empty());
+    X3DExecutionContext ctx(doc.scene.authorFields);
+    ctx.buildSceneGraph(doc.scene);
+    const auto routes = ctx.buildFrom(doc.scene);
+    for (const auto &rejected : routes.rejected) CHECK_MESSAGE(false, rejected.reason);
+    REQUIRE(routes.ok());
+    CHECK(routes.routesAdded == 6);
+    auto scripts = std::make_shared<ScriptSystem>(backend.make(), "x3d-cpp-gen", "4.0");
+    REQUIRE(ScriptSystem::attachTo(scripts, doc.scene, ctx) == 1);
+    auto source = std::dynamic_pointer_cast<DirectionalLight>(doc.scene.resolve("Source"));
+    auto biasSource = std::dynamic_pointer_cast<DirectionalLight>(doc.scene.resolve("BiasSource"));
+    auto biasSink = std::dynamic_pointer_cast<DirectionalLight>(doc.scene.resolve("BiasSink"));
+    auto result = std::dynamic_pointer_cast<DirectionalLight>(doc.scene.resolve("Result"));
+    REQUIRE(source);
+    REQUIRE(biasSource);
+    REQUIRE(biasSink);
+    REQUIRE(result);
+    CHECK(result->getIntensity() == 0.0f);
+
+    REQUIRE(ctx.postEvent(source.get(), "set_intensity", SFFloat{0.25f}) == FieldWriteResult::Ok);
+    ctx.tick(1.0);
+    CHECK(result->getIntensity() == 0.3125f);
+
+    REQUIRE(ctx.postEvent(biasSource.get(), "set_intensity", SFFloat{0.25f}) == FieldWriteResult::Ok);
+    ctx.tick(2.0);
+    CHECK(biasSink->getIntensity() == 0.25f);
+    CHECK(result->getIntensity() == 0.3125f);
+
+    REQUIRE(ctx.postEvent(source.get(), "set_intensity", SFFloat{0.5f}) == FieldWriteResult::Ok);
+    ctx.tick(3.0);
+    CHECK(result->getIntensity() == 0.6875f);
   }
 }
