@@ -31,7 +31,7 @@ expect:
     equals: 1
     why: "§9.4.3: the same sentence requires a progress event with value 1 for children already loaded, and the browser shall in all cases guarantee a progress value of 1 on successful load of all URL objects; that event leaves 1 as the stored value"
   - event: Watch.isLoaded
-    during: [0.5, 1.0]
+    at: 0.5
     count: 1
     equals: true
     why: "§7.3.7 and §9.4.3: the TRUE event to enabled starts the sensing, and both watched URL objects are already loaded, so Watch sends one isLoaded TRUE at the next event cascade; one event is produced for both children because output events are generated only when all of the children have loaded"

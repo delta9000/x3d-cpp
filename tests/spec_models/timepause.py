@@ -126,6 +126,9 @@ class TimeSensorPause(Model):
             nonlocal lost
             lost = True
             p.events.pop(k, None)
+            # A transition report and an input can write the same field in
+            # this timestamp. This model leaves their order and final storage open.
+            p.stored.pop(k, None)
             for name in self.outputs:
                 p.emit(k, name, ANY, "undetermined", OPEN)
 

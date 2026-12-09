@@ -651,7 +651,7 @@ inline void installParticleSystems(const std::shared_ptr<ParticleSystemSim> &sim
   ctx.addPostCascadeHook([sim](X3DExecutionContext &c) {
     sim->step(c);
     c.process();
-  });
+  }, X3DExecutionContext::PostCascadePhase::Particles);
   ctx.setParticleBoundsSource([weak = std::weak_ptr<ParticleSystemSim>(sim)](const X3DNode *node) {
     const auto s = weak.lock();
     return s ? s->bounds(node) : Aabb{};

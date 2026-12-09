@@ -6,6 +6,8 @@
 #include "X3DExecutionContext.hpp"
 #include "X3DScene.hpp"
 #include "X3DSceneBridge.hpp"
+#include "ParticleSystemSim.hpp"
+#include "X3DParse.hpp"
 
 #include "x3d/nodes/Box.hpp"
 #include "x3d/nodes/CollidableShape.hpp"
@@ -13,8 +15,10 @@
 #include "x3d/nodes/RigidBody.hpp"
 #include "x3d/nodes/RigidBodyCollection.hpp"
 #include "x3d/nodes/Shape.hpp"
+#include "x3d/nodes/ProximitySensor.hpp"
 
 #include <cmath>
+#include <functional>
 #include <cstdio>
 #include <memory>
 #include <utility>
@@ -68,7 +72,8 @@ public:
     lin = SFVec3f{0, 0, 0};
     ang = SFVec3f{0, 0, 0};
   }
-  void step(WorldHandle, double) override {}
+  void step(WorldHandle, double) override { if (onStep) onStep(); }
+  std::function<void()> onStep;
   void getBodyTransform(WorldHandle, BodyHandle, SFVec3f &,
                         SFRotation &) const override {}
   void setSolverSettings(WorldHandle world,
@@ -111,6 +116,92 @@ static std::shared_ptr<RigidBodyCollection> makeCollection() {
   auto collection = std::make_shared<RigidBodyCollection>();
   collection->setBodies(MFNode{std::static_pointer_cast<X3DNode>(body)});
   return collection;
+}
+
+namespace {
+class SensorPassProbe final : public System {
+public:
+  explicit SensorPassProbe(std::function<void(X3DExecutionContext &)> read) : read_(std::move(read)) {}
+  void attach(X3DNode *, X3DExecutionContext &) override {}
+  void update(double now, X3DExecutionContext &ctx) override {
+    if (now > 0.0) read_(ctx);
+  }
+
+private:
+  std::function<void(X3DExecutionContext &)> read_;
+};
+} // namespace
+
+TEST_CASE("initial ROUTEs update the camera before sensors and particles before physics") {
+  auto doc = x3d::codec::parseDocument(R"(<X3D profile='Full' version='4.0'><Scene>
+    <Transform DEF='Driver'/>
+    <Viewpoint DEF='Eye'/>
+    <ProximitySensor DEF='Sensor' center='2 0 0' size='1 1 1'/>
+    <ParticleSystem DEF='Particles' enabled='false' maxParticles='4'
+                    geometryType='POINT' particleLifetime='1' lifetimeVariation='0'>
+      <ExplosionEmitter speed='0' variation='0'/>
+    </ParticleSystem>
+    <ROUTE fromNode='Driver' fromField='translation_changed' toNode='Eye' toField='set_position'/>
+    <ROUTE fromNode='Driver' fromField='rotation_changed' toNode='Eye' toField='set_orientation'/>
+    <ROUTE fromNode='Sensor' fromField='isActive' toNode='Particles' toField='set_enabled'/>
+  </Scene></X3D>)");
+  auto collection = makeCollection();
+  doc.scene.addRootNode(collection);
+  doc.scene.define("Bodies", collection);
+  doc.scene.routes.emplace_back("Particles", "isActive", "Bodies", "set_autoDisable");
+  const auto driver = doc.scene.resolve("Driver");
+  const auto eye = doc.scene.resolve("Eye");
+  const auto sensor = std::dynamic_pointer_cast<ProximitySensor>(doc.scene.resolve("Sensor"));
+  const auto particles = std::dynamic_pointer_cast<ParticleSystem>(doc.scene.resolve("Particles"));
+  REQUIRE(driver);
+  REQUIRE(eye);
+  REQUIRE(sensor);
+  REQUIRE(particles);
+
+  std::vector<char> order;
+  std::vector<SFVec3f> cameraPositions;
+  std::vector<SFVec3f> cameraDirections;
+  std::vector<bool> sensorActive;
+  auto backend = std::make_shared<RecordingBackend>();
+  X3DExecutionContext ctx;
+  ctx.buildSceneGraph(doc.scene);
+  REQUIRE(ctx.buildFrom(doc.scene).ok());
+  // Even when this host installs physics first, its step must follow particles.
+  REQUIRE(attachPhysics(doc.scene, ctx, {.backend = backend, .fixedStep = 0.05}));
+  attachStandardRuntime(doc.scene, ctx);
+  auto *sim = ctx.findSystem<ParticleSystemSim>();
+  REQUIRE(sim);
+  ctx.addSystem(std::make_shared<SensorPassProbe>([&](auto &c) {
+    if (cameraPositions.empty()) order.push_back('S');
+    cameraPositions.push_back(c.cameraWorldPosition());
+    cameraDirections.push_back(c.cameraPose().transformDirection(SFVec3f{0, 0, -1}));
+    sensorActive.push_back(sensor->getIsActive());
+  }));
+  ctx.observe(eye.get(), "position", [&](const auto &) { order.push_back('V'); });
+  ctx.observe(sensor.get(), "isActive", [&](const auto &) { order.push_back('A'); });
+  ctx.observe(particles.get(), "isActive", [&](const auto &) { order.push_back('P'); });
+  backend->onStep = [&] {
+    order.push_back('F');
+    REQUIRE(sim->frame(particles.get()));
+    CHECK(sim->frame(particles.get())->size() == 4);
+    CHECK(collection->getAutoDisable());
+  };
+
+  ctx.tick(0);
+  CHECK_FALSE(sensor->getIsActive());
+  CHECK_FALSE(particles->getIsActive());
+  CHECK(order.empty());
+
+  REQUIRE(ctx.postEvent(driver.get(), "set_translation", SFVec3f{2, 0, 0}) == FieldWriteResult::Ok);
+  REQUIRE(ctx.postEvent(driver.get(), "set_rotation", SFRotation{0, 1, 0, 1.5707963f}) == FieldWriteResult::Ok);
+  ctx.tick(0.05);
+  REQUIRE(cameraPositions.size() >= 2);
+  CHECK(cameraPositions.front() == SFVec3f{2, 0, 0});
+  CHECK(cameraDirections.front().x == doctest::Approx(-1.f));
+  CHECK_FALSE(sensorActive.front());
+  CHECK(sensorActive.back());
+  CHECK(particles->getIsActive());
+  CHECK(order == std::vector<char>{'V', 'S', 'A', 'P', 'F'});
 }
 
 TEST_CASE("§37 defaults leave every solver field at its sentinel") {

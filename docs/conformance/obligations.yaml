@@ -1512,11 +1512,11 @@
 - id: time-continuous-before-discrete
   source: 8.2.3@47233f9bda48
   surface: runtime
-  status: partial
-  summary: Continuous state is advanced to a discrete event's timestamp before the discrete event is delivered.
+  status: verified
+  summary: The runtime samples TimeSensor outputs and drains their ROUTEs before delivering an independent discrete input at the same timestamp.
   evidence:
+    - "native:continuous TimeSensor ROUTEs settle before an independent discrete input"
     - "scene:Time/disable-final-output-order:Clock.time"
-  remaining: The disable case samples the clock at the event timestamp. Add a cross-node assertion with an independent discrete source.
 
 - id: time-configurable-sampling
   source: 8.2.3/prose/3
@@ -5269,12 +5269,13 @@
 - id: event-model-camera-and-phase-order
   source: 4.4.8.3@987f6f62e8d9
   surface: runtime
-  status: partial
-  summary: Sensor updates and route drains repeat until the tick settles.
+  status: verified
+  summary: Initial ROUTEs update the bound Viewpoint before the first sensor pass. Sensor updates and ROUTEs settle before particles run, and the particle events reach physics before it steps, including when the host installs physics first.
   evidence:
+    - "native:initial ROUTEs update the camera before sensors and particles before physics"
+    - "native:prepare events phasing"
     - "native:cascade conformance: rtc6 reeval within one tick"
     - "native:tick audit: multi pass chain"
-  remaining: Exercise the initial cascade, camera update, sensor passes, Particles and Physics in one integrated scene and confirm the prescribed order.
 
 - id: event-model-output-admission-limit
   source: 4.4.8.3@2b1608b74d8a

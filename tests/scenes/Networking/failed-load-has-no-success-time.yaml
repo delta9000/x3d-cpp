@@ -18,6 +18,11 @@ expect:
     during: [0.2, 1]
     count: 2
     why: "§9.4.3: starting the failed attempt generates TRUE and terminating that attempt with failure generates FALSE."
+  - event: Failure.isActive
+    at: 0.2
+    count: 1
+    equals: true
+    why: "§4.4.8.3 and §9.4.3: the initial load request is delivered before sensor evaluation, so the sensor reports the start on the request tick."
   - field: Failure.isActive
     at: 1
     equals: false

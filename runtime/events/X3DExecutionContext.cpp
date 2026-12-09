@@ -26,6 +26,7 @@
 #include <charconv>
 #include <cmath>
 #include <limits>
+#include <iterator>
 #include <unordered_map>
 
 namespace x3d::runtime {
@@ -933,6 +934,7 @@ void X3DExecutionContext::tick(double now, TickTimings *timings,
   std::swap(dirty_, pendingDirty_);     // carry marks from between ticks
   cascade_.beginTimestamp();            // open the tick's single timestamp
   for (const auto &s : systems_) s->beginTick(now, *this);
+  bool placedStaticChildren = false;
   if (!batch.empty()) {
     // Keep a provisional inventory of nodes placed by earlier entries. The
     // cascade still installs the whole batch before any observer runs.
@@ -959,12 +961,40 @@ void X3DExecutionContext::tick(double now, TickTimings *timings,
     } else if (outcomes) {
       *outcomes = std::move(staged);
     }
-    const bool placedStaticChildren = !stagedFrozen.empty();
+    placedStaticChildren = !stagedFrozen.empty();
     cascade_.frozen_.merge(stagedFrozen);
-    cascade_.process(/*freshTimestamp=*/false);
-    if (placedStaticChildren) rebuildStaticMembership(sceneNodes_);
-    flushDetachedNodes();
   }
+
+  // §29.2.5 prepareEvents joins queued input and previous-frame sensor
+  // reports in the initial cascade. Camera and sensor updates can then read
+  // the Viewpoint and scene changes that cascade delivered (§4.4.8.3).
+  for (const auto &prepare : beforeInitialCascade_) prepare(*this);
+
+  // Continuous changes must be current when a discrete input is handled
+  // (§8.2.3). Drain the clock samples and their ROUTEs before either the
+  // pending inputs or the later sensor passes can deliver discrete events.
+  const auto sampleClocks = [&] {
+    for (const auto &system : systems_) system->sampleContinuous(now, *this);
+    cascade_.process(/*freshTimestamp=*/false);
+  };
+  if (cascade_.pending_.empty()) {
+    sampleClocks();
+  } else {
+    auto initialInputs = std::exchange(cascade_.pending_, {});
+    try {
+      sampleClocks();
+    } catch (...) {
+      cascade_.pending_.insert(cascade_.pending_.end(),
+                              std::make_move_iterator(initialInputs.begin()),
+                              std::make_move_iterator(initialInputs.end()));
+      throw;
+    }
+    cascade_.pending_.swap(initialInputs);
+    cascade_.process(/*freshTimestamp=*/false);
+  }
+  if (placedStaticChildren) rebuildStaticMembership(sceneNodes_);
+  flushDetachedNodes();
+
   // §4.4.8.3 re-evaluate systems + drain until quiescence.
   const auto settle = [&] {
     std::size_t productions;
@@ -982,12 +1012,13 @@ void X3DExecutionContext::tick(double now, TickTimings *timings,
   flushDetachedNodes();
   if (late != 0) settle();
   finishPhase(&TickTimings::systemsAndCascadeMs);
-  // §29.2.4: Script eventsProcessed() runs after the batch drains. Each hook
-  // may post + drain further events (it calls process() internally).
-  for (const auto &hook : postCascade_) {
-    hook(*this);
-    flushDetachedNodes();
-  }
+  // Particles run before physics. Each simulation hook drains its output
+  // routes in the current timestamp, so the next phase can use those values.
+  for (const auto &phase : postCascade_)
+    for (const auto &hook : phase) {
+      hook(*this);
+      flushDetachedNodes();
+    }
   finishPhase(&TickTimings::postCascadeMs);
   transforms_.propagate(dirty_);        // dirtied locals -> world transforms
   finishPhase(&TickTimings::transformsMs);
