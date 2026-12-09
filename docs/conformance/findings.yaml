@@ -5672,15 +5672,17 @@
     browser_services_test.cpp createX3DFromString stops at the call budget.
 - id: SCRIPT-NODE-FIELD-ELEMENT-WRITE
   nodes: [Script]
-  clause: "19777-1 4.3.5; 29.2.6"
+  clause: "19777-1 4.3.4.4, 4.3.5.3, 29.2.6"
   severity: minor
-  status: open
-  summary: "A Script that writes one element or component of another node's field (node.children[i] = n, node.translation.x = 5) changes a copy; only whole-field assignment (node.translation = v) reaches the node."
+  status: fixed
+  summary: "Duktape forwards component and array index writes on peer node fields."
   note: >-
-    ISO/IEC 19777-1 says a writable field of a passed node appears on the left of an assignment
-    and each [[put]] sends an event, without saying whether element writes through a read value
-    reach the node. X_ITE treats field values read from a node as live. Script-owned fields
-    already write back element changes after each handler.
+    Each partial assignment merges with the staged value for its field, or
+    starts from the committed value. The direct-output queue posts the final
+    complete value once when the callback returns. The scene
+    direct-node-field-element-writes checks a vector and an MFNode replacement.
+    The script author runtime unit test also checks sparse array growth,
+    indexed vector aliases, and a partial write following a whole-field write.
 - id: INLINE-RUNTIME-LIMIT-THROWS
   nodes: [Inline, InlineGeometry]
   clause: "9.4.2"

@@ -152,6 +152,13 @@ handler would run twice.
 | `log()`, `logTruncated()` | Captured `print` output and script errors, and whether they hit the log cap |
 | `nodeHandles()` | The script's `NodeHandleTable` |
 
+Duktape exposes mutable components and indices on a peer node's inputOutput
+field value. For example, `target.translation.x = 5` and
+`target.children[0] = replacement` write through the direct-output queue.
+An assignment merges with earlier writes in the same callback, even if it
+uses another lookup or an alias for the field. A fresh read of the target
+field sees the committed value until the callback returns.
+
 The `Browser` services beyond these (`currentScene`, `createNode`,
 `createX3DFromURL`, `loadURL`, `replaceWorld`, the property forms) are one op
 table, `runtime/script/BrowserServices.cpp`, that both engines expose through

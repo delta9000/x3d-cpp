@@ -226,6 +226,16 @@ public:
         (void)ctx_.postEvent(w.node, w.field, std::move(w.value));
   }
 
+  /// Staged value of a canonical field name, for merging a partial write.
+  /// Ordinary field reads still see the committed scene value.
+  std::any pendingDirectWrite(X3DNode &node, const std::string &field) const {
+    requireActive();
+    auto slot = directWriteIndex_.find(FieldAddress{&node, field});
+    if (slot == directWriteIndex_.end()) return {};
+    const DirectWrite &write = directWrites_[slot->second];
+    return !write.owned || !write.owner.expired() ? write.value : std::any{};
+  }
+
   /**
    * @brief Descriptor of `fieldName` on `node`, static or author-declared.
    * @details Accepts the `set_xxx` / `xxx_changed` aliases of an inputOutput
