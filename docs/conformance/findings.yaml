@@ -7288,3 +7288,28 @@
     It includes zero in ratio, where the input-to-output slope is
     undefined. The vendored UOM follows Web Audio for those inputs,
     constraining threshold to -100 through 0 and ratio to 1 through 20.
+
+
+- id: SOUND-CONVOLVER-NORMALIZE-LATCH
+  nodes: [Convolver]
+  clause: "16.4.9"
+  severity: minor
+  status: fixed
+  summary: Convolver captures the normalization flag when the impulse response is written.
+  note: >-
+    Changing the flag alone leaves the installed response in place.
+    At runtime the same buffer value written again installs the response
+    under the flag in effect at that write. The initial graph uses the
+    authored buffer and normalize fields together.
+
+- id: SOUND-CONVOLVER-BUFFER-LAYOUT
+  nodes: [Convolver]
+  clause: "16.4.9"
+  severity: minor
+  status: open
+  summary: Convolver describes multiple PCM channel planes without a field for their count.
+  note: >-
+    A flat MFFloat can represent several plane counts. The current SDK
+    treats it as one impulse response and convolves independently on
+    each input channel. Web Audio supports several impulse response
+    layouts and carries their channel count in its AudioBuffer object.

@@ -5,6 +5,7 @@
 #include "x3d/core/X3Dtypes.hpp"
 #include <algorithm>
 #include <any>
+#include <cstdint>
 #include <functional>
 #include <stdexcept>
 
@@ -40,6 +41,10 @@ public:
 
   ~Convolver();
 
+  /// §16.4.9 applies normalization when the impulse response is written.
+  std::uint64_t bufferRevision() const noexcept { return _bufferRevision; }
+  bool bufferNormalization() const noexcept { return _bufferNormalization; }
+
   static SFBool getDefaultNormalize() { return false; }
 
   static std::string getContainerFieldType() {
@@ -69,6 +74,8 @@ public:
     validateBuffer(value);
 
     _buffer = value;
+
+    recordBufferWrite();
   }
 
   void setBuffer(MFFloat &&value) {
@@ -76,13 +83,19 @@ public:
     validateBuffer(value);
 
     _buffer = std::move(value);
+
+    recordBufferWrite();
   }
 
   /**
    * Preserves out-of-range authored values during reader ingest.
    * Programmatic callers use setBuffer() for range validation.
    */
-  void setBufferUnchecked(const MFFloat &value) { _buffer = value; }
+  void setBufferUnchecked(const MFFloat &value) {
+    _buffer = value;
+
+    recordBufferWrite();
+  }
 
   /**
    * MFNode; access: inputOutput. Borrows the stored value.
@@ -180,6 +193,13 @@ protected:
                                 std::vector<RangeDiagnostic> &out);
 
 private:
+  void recordBufferWrite() noexcept {
+    ++_bufferRevision;
+    _bufferNormalization = _normalize;
+  }
+  std::uint64_t _bufferRevision{0};
+  bool _bufferNormalization{false};
+
   static void validateBuffer(const MFFloat &value) {
 
     for (const auto &v : value) {

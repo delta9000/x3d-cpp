@@ -226,7 +226,7 @@ public:
     routing_.erase(node);
     if (const auto m = map_.find(node); m != map_.end()) {
       waveforms_.erase(m->second);
-      impulseResponses_.erase(m->second);
+      impulseRevisions_.erase(m->second);
       spatialMotion_.erase(m->second);
       streamInputs_.erase(m->second);
       tapInputs_.erase(m->second);
@@ -500,7 +500,7 @@ private:
       p.enabled = convolver->getEnabled();
       handle = backend_->createNode(NodeKind::Convolver, p);
       if (handle != kInvalidNodeHandle)
-        impulseResponses_.emplace(handle, std::move(p.impulseResponse));
+        impulseRevisions_.emplace(handle, convolver->bufferRevision());
     } else if (auto *merger = dynamic_cast<x3d::nodes::ChannelMerger *>(node)) {
       handle = backend_->createNode(NodeKind::ChannelMerger, channelParams(*merger));
     } else if (auto *splitter = dynamic_cast<x3d::nodes::ChannelSplitter *>(node)) {
@@ -922,13 +922,11 @@ private:
     } else if (auto *convolver = dynamic_cast<x3d::nodes::Convolver *>(node)) {
       pushChannelParams(*convolver, handle, ctx);
       backend_->setParam(handle, Param::Enabled, convolver->getEnabled() ? 1.0f : 0.0f);
-      backend_->setParam(handle, Param::Normalize, convolver->getNormalize() ? 1.0f : 0.0f);
-      auto &sent = impulseResponses_.at(handle);
-      const auto &buffer = convolver->getBuffer();
-      const auto sameTap = [](float a, float b) { return a == b || (std::isnan(a) && std::isnan(b)); };
-      if (sent.size() != buffer.size() || !std::equal(sent.begin(), sent.end(), buffer.begin(), sameTap)) {
-        backend_->setImpulseResponse(handle, buffer);
-        sent = buffer;
+      auto &sentRevision = impulseRevisions_.at(handle);
+      if (const auto revision = convolver->bufferRevision(); sentRevision != revision) {
+        backend_->setParam(handle, Param::Normalize, convolver->bufferNormalization() ? 1.0f : 0.0f);
+        backend_->setImpulseResponse(handle, convolver->getBuffer());
+        sentRevision = revision;
       }
       pushTimeState(convolver, handle);
     } else if (auto *channel = dynamic_cast<x3d::nodes::X3DSoundChannelNode *>(node)) {
@@ -1591,7 +1589,7 @@ private:
     bool operator==(const WaveState &) const = default;
   };
   std::unordered_map<NodeHandle, WaveState> waveforms_;
-  std::unordered_map<NodeHandle, std::vector<float>> impulseResponses_;
+  std::unordered_map<NodeHandle, std::uint64_t> impulseRevisions_;
   std::unordered_map<NodeHandle, Motion> spatialMotion_;
   extract::AssetResolver resolver_;
   AudioDecoder decoder_;

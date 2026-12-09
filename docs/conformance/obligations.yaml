@@ -19289,11 +19289,25 @@
 
 - id: sound-prose-convolver
   source: 16.4.9/prose/1
-  surface: host
+  surface: runtime
   status: partial
-  summary: "Convolver performs linear convolution using a non-interleaved floating PCM impulse response with optional equal-power normalization."
-  evidence: ["native:Convolver applies a mono impulse response across render blocks", "native:Convolver isolates stereo histories and clears the tail on IR replacement or stop"]
-  remaining: "Verify normalization and the complete supported channel map."
+  summary: Convolver performs linear convolution on each input channel with the installed impulse response and optional equal-power normalization.
+  evidence: ["native:Convolver applies a mono impulse response across render blocks", "native:Convolver isolates stereo histories and clears the tail on IR replacement or stop", "native:Convolver normalization calibrates to power and render rate on every channel"]
+  remaining: Resolve how a flat MFFloat Convolver.buffer identifies multiple impulse response planes, then verify the corresponding channel routing.
+  finding: SOUND-CONVOLVER-BUFFER-LAYOUT
+  sdk:
+    disposition: sdk
+
+- id: sound-prose-convolver-normalization
+  source: 16.4.9/prose/1
+  split_from: sound-prose-convolver
+  surface: runtime
+  status: verified
+  summary: Convolver captures normalize with each buffer write. Its built-in mono impulse response uses RMS equal-power scaling at the render sample rate.
+  evidence: ["native:Convolver applies a mono impulse response across render blocks", "native:Convolver normalization calibrates to power and render rate on every channel"]
+  finding: SOUND-CONVOLVER-NORMALIZE-LATCH
+  sdk:
+    disposition: sdk
 
 - id: sound-prose-delay
   source: 16.4.10/prose/2
