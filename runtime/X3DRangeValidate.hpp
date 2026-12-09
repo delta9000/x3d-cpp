@@ -14,12 +14,15 @@
 #include "x3d/nodes/TimeSensor.hpp"
 #include "x3d/nodes/X3DInterpolatorNode.hpp"
 #include "x3d/nodes/X3DSequencerNode.hpp"
+#include "x3d/nodes/X3DViewpointNode.hpp"
 #include "GeoProjection.hpp"
+#include "X3DAuthoredScalarFields.hpp"
 
 #include <any>
 #include <algorithm>
 #include <cctype>
 #include <charconv>
+#include <cmath>
 #include <memory>
 #include <numbers>
 #include <optional>
@@ -46,7 +49,8 @@ inline void add(const x3d::nodes::X3DNode &node, const std::string &field,
 }
 
 inline void validateSpecial(const x3d::nodes::X3DNode &node,
-                            std::vector<x3d::core::RangeDiagnostic> &out) {
+                            std::vector<x3d::core::RangeDiagnostic> &out,
+                            std::size_t firstWarning, double viewpointAngleScale) {
   namespace core = x3d::core;
   namespace nodes = x3d::nodes;
   namespace runtime = x3d::runtime;
@@ -64,6 +68,32 @@ inline void validateSpecial(const x3d::nodes::X3DNode &node,
     const auto &keys = interpolator->getKey();
     if (!std::is_sorted(keys.begin(), keys.end()))
       add(node, "key", "INTERPOLATOR_KEY_ORDER", "keys must be nondecreasing", out);
+  }
+  if (const auto *viewpoint = dynamic_cast<const nodes::X3DViewpointNode *>(&node)) {
+    const auto checkDistance = [&](const char *field, float value) {
+      if (value != -1.0f && (!(value > 0.0f) || !std::isfinite(value)))
+        add(node, field, "VIEWPOINT_CLIP_DISTANCE", "expected -1 or a positive finite distance", out);
+    };
+    checkDistance("nearDistance", viewpoint->getNearDistance());
+    checkDistance("farDistance", viewpoint->getFarDistance());
+    for (const auto &field : node.fields()) {
+      if (field.x3dName != "fieldOfView" || field.type != core::X3DFieldType::SFFloat) continue;
+      const float authored = std::any_cast<float>(field.get(node));
+      bool invalid = std::isnan(authored) ||
+                     (authored >= std::numbers::pi_v<float> && authored < 3.1416f);
+      if (viewpointAngleScale != 1.0) {
+        // Generated range warnings compare the raw value with a radian bound.
+        const auto first = out.begin() + firstWarning;
+        out.erase(std::remove_if(first, out.end(), [](const auto &warning) {
+          return warning.fieldName == "fieldOfView";
+        }), out.end());
+        const float radians = static_cast<float>(authored * viewpointAngleScale);
+        invalid = !(radians > 0.0f && radians < std::numbers::pi_v<float>);
+      }
+      if (invalid)
+        add(node, "fieldOfView", "VIEWPOINT_FIELD_OF_VIEW", "expected an angle between zero and pi", out);
+      break;
+    }
   }
   if (const auto *projector = dynamic_cast<const nodes::X3DTextureProjectorNode *>(&node)) {
     // §42.3.1 allows the -1 sentinel or a positive distance. The generated
@@ -157,35 +187,44 @@ inline void validateSpecial(const x3d::nodes::X3DNode &node,
 /// ancestor (a cycle) or of a shared subtree (a DAG that doubles per level)
 /// costs nothing extra, and deep chains do not grow the native stack.
 inline void collect(const x3d::nodes::X3DNode &root, std::vector<x3d::core::RangeDiagnostic> &out,
-                    std::unordered_set<const x3d::nodes::X3DNode *> &seen) {
+                    std::unordered_set<const x3d::nodes::X3DNode *> &seen,
+                    const std::shared_ptr<x3d::nodes::X3DNode> &rootOwner = {},
+                    const AuthoredScalarFields *authored = nullptr, double angleScale = 1.0) {
   if (!seen.insert(&root).second)
     return;
-  std::vector<const x3d::nodes::X3DNode *> stack{&root};
-  std::vector<const x3d::nodes::X3DNode *> children;
-  while (!stack.empty()) {
-    const x3d::nodes::X3DNode &node = *stack.back();
-    stack.pop_back();
+  using NodePtr = std::shared_ptr<x3d::nodes::X3DNode>;
+  std::vector<NodePtr> stack;
+  std::vector<NodePtr> children;
+  const auto visit = [&](const x3d::nodes::X3DNode &node, const NodePtr &owner) {
+    const auto firstWarning = out.size();
     node.validateRanges(out);
-    validateSpecial(node, out);
+    const double scale = angleScale != 1.0 && authored && authored->contains(owner, "fieldOfView")
+                             ? angleScale : 1.0;
+    validateSpecial(node, out, firstWarning, scale);
     children.clear();
     for (const x3d::core::FieldInfo &f : node.fields()) {
       if (!f.isNode() || !f.isReadable())
         continue;
       std::any v = f.get(node);
       if (f.type == x3d::core::X3DFieldType::SFNode) {
-        if (auto child = std::any_cast<std::shared_ptr<x3d::nodes::X3DNode>>(v))
-          children.push_back(child.get());
+        if (auto child = std::any_cast<NodePtr>(v))
+          children.push_back(std::move(child));
       } else { // MFNode
-        for (const auto &child : std::any_cast<std::vector<std::shared_ptr<x3d::nodes::X3DNode>>>(v))
+        for (const auto &child : std::any_cast<std::vector<NodePtr>>(v))
           if (child)
-            children.push_back(child.get());
+            children.push_back(child);
       }
     }
     // Reverse onto the stack so diagnostics come out in depth-first field order.
-    // The scene keeps every node alive, so the raw pointers stay valid.
     for (auto it = children.rbegin(); it != children.rend(); ++it)
-      if (seen.insert(*it).second)
-        stack.push_back(*it);
+      if (seen.insert(it->get()).second)
+        stack.push_back(std::move(*it));
+  };
+  visit(root, rootOwner);
+  while (!stack.empty()) {
+    auto node = std::move(stack.back());
+    stack.pop_back();
+    visit(*node, node);
   }
 }
 
@@ -202,11 +241,13 @@ inline void collectRangeWarnings(const x3d::nodes::X3DNode &node,
 
 /// Every root's diagnostics, each node checked once across all roots.
 inline void collectRangeWarnings(const std::vector<std::shared_ptr<x3d::nodes::X3DNode>> &roots,
-                                 std::vector<x3d::core::RangeDiagnostic> &out) {
+                                 std::vector<x3d::core::RangeDiagnostic> &out,
+                                 const AuthoredScalarFields *authored = nullptr,
+                                 double angleScale = 1.0) {
   std::unordered_set<const x3d::nodes::X3DNode *> seen;
   for (const auto &root : roots)
     if (root)
-      range_detail::collect(*root, out, seen);
+      range_detail::collect(*root, out, seen, root, authored, angleScale);
 }
 
 /// Convenience overload returning a fresh vector.

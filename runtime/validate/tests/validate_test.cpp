@@ -424,6 +424,95 @@ TEST_CASE("validate checks projector distance sentinels and open field of view b
   CHECK(only(valid, Category::Range).empty());
 }
 
+TEST_CASE("validate diagnoses unordered authored viewpoint clipping distances") {
+  const auto invalid = parse(R"(<X3D version="4.0" profile="Full"><Scene>
+    <Viewpoint nearDistance="12" farDistance="12"/>
+    <OrthoViewpoint nearDistance="20" farDistance="10"/>
+    <GeoViewpoint nearDistance="100" farDistance="50"/>
+    <Viewpoint nearDistance="30">
+      <NavigationInfo containerField="navigationInfo" visibilityLimit="20"/>
+    </Viewpoint>
+  </Scene></X3D>)");
+  const auto diagnostics = only(invalid, Category::Range);
+  REQUIRE(diagnostics.size() == 4);
+  CHECK(std::ranges::any_of(diagnostics, [](const auto &diagnostic) {
+    return diagnostic.message.find("NavigationInfo.visibilityLimit") != std::string::npos;
+  }));
+  for (const std::string name : {"Viewpoint", "OrthoViewpoint", "GeoViewpoint"})
+    CHECK(std::ranges::any_of(diagnostics, [&](const auto &diagnostic) {
+      return diagnostic.message.starts_with(name + ".nearDistance");
+    }));
+
+  const auto valid = parse(R"(<X3D version="4.0" profile="Full"><Scene>
+    <Viewpoint nearDistance="12" farDistance="13"/>
+    <OrthoViewpoint nearDistance="-1" farDistance="10"/>
+    <GeoViewpoint nearDistance="100"/>
+    <Viewpoint nearDistance="30">
+      <NavigationInfo containerField="navigationInfo" visibilityLimit="0"/>
+    </Viewpoint>
+    <Viewpoint nearDistance="30" farDistance="40">
+      <NavigationInfo containerField="navigationInfo" visibilityLimit="20"/>
+    </Viewpoint>
+  </Scene></X3D>)");
+  CHECK(only(valid, Category::Range).empty());
+}
+
+TEST_CASE("validate checks open perspective field of view bounds at zero and pi") {
+  const auto invalid = parse(R"(<X3D version="4.0" profile="Full"><Scene>
+    <Viewpoint fieldOfView="0"/>
+    <Viewpoint fieldOfView="3.141592653589793"/>
+    <GeoViewpoint fieldOfView="3.141595"/>
+  </Scene></X3D>)");
+  const auto diagnostics = only(invalid, Category::Range);
+  REQUIRE(diagnostics.size() == 3);
+  for (const auto &diagnostic : diagnostics)
+    CHECK(diagnostic.message.find(".fieldOfView") != std::string::npos);
+
+  const auto valid = parse(R"(<X3D version="4.0" profile="Full"><Scene>
+    <Viewpoint fieldOfView="1e-7"/>
+    <GeoViewpoint fieldOfView="3.1415925"/>
+  </Scene></X3D>)");
+  CHECK(only(valid, Category::Range).empty());
+}
+
+TEST_CASE("validate compares authored perspective fields in the declared angle unit") {
+  const auto checkAngle = [](const sdk::X3DDocument &doc) {
+    const auto diagnostics = only(doc, Category::Range);
+    REQUIRE(diagnostics.size() == 1);
+    CHECK(diagnostics.front().message.starts_with("Viewpoint.fieldOfView"));
+  };
+  checkAngle(parse(R"(<X3D version="4.0" profile="Full"><head>
+    <unit category="angle" name="degree" conversionFactor="0.017453292519943295"/>
+  </head><Scene><Viewpoint fieldOfView="90"/><GeoViewpoint fieldOfView="179"/>
+  <Viewpoint fieldOfView="180"/></Scene></X3D>)"));
+  checkAngle(sdk::parseDocument(
+      "#X3D V4.0 utf8\nPROFILE Full\nUNIT angle degree 0.017453292519943295\n"
+      "Viewpoint { fieldOfView 90 }\nGeoViewpoint { fieldOfView 179 }\n"
+      "Viewpoint { fieldOfView 180 }\n", sdk::Encoding::ClassicVRML));
+  checkAngle(sdk::parseDocument(R"({"X3D":{"@version":"4.0","@profile":"Full",
+    "head":{"unit":[{"@category":"angle","@name":"degree","@conversionFactor":0.017453292519943295}]},
+    "Scene":{"-children":[{"Viewpoint":{"@fieldOfView":90}},{"GeoViewpoint":{"@fieldOfView":179}},
+                          {"Viewpoint":{"@fieldOfView":180}}]}}})", sdk::Encoding::JSON));
+
+  const auto defaults = parse(R"(<X3D version="4.0" profile="Full"><head>
+    <unit category="angle" name="turn" conversionFactor="6.283185307179586"/>
+  </head><Scene><Viewpoint/><GeoViewpoint/></Scene></X3D>)");
+  CHECK(only(defaults, Category::Range).empty());
+}
+
+TEST_CASE("validate permits only the viewpoint clip sentinel or positive finite distances") {
+  const auto invalid = parse(R"(<X3D version="4.0" profile="Full"><Scene>
+    <Viewpoint nearDistance="-0.5"/>
+    <OrthoViewpoint farDistance="0"/>
+    <GeoViewpoint farDistance="-2"/>
+  </Scene></X3D>)");
+  const auto diagnostics = only(invalid, Category::Range);
+  REQUIRE(diagnostics.size() == 3);
+  CHECK(diagnostics[0].message.starts_with("Viewpoint.nearDistance"));
+  CHECK(diagnostics[1].message.starts_with("OrthoViewpoint.farDistance"));
+  CHECK(diagnostics[2].message.starts_with("GeoViewpoint.farDistance"));
+}
+
 TEST_CASE("validate checks nonnegative NavigationInfo speed, avatar size and visibility limit") {
   const auto invalid = parse(R"(<X3D version="4.0" profile="Full"><Scene>
     <NavigationInfo speed="-0.1" avatarSize="0.25 -0.1 0.75" visibilityLimit="-0.1"/>

@@ -15,6 +15,7 @@
 #include <algorithm>
 #include <charconv>
 #include <cmath>
+#include <limits>
 #include <unordered_map>
 
 namespace x3d::runtime {
@@ -1156,18 +1157,31 @@ void X3DExecutionContext::applyViewpointProjection(extract::CameraDesc &cam, con
     nearD = layering::read<float>(*vp, "nearDistance", -1.0f);
     farD = layering::read<float>(*vp, "farDistance", -1.0f);
   }
+  const auto usableDistance = [](float value) { return value > 0.0f && std::isfinite(value); };
   if (nav) {
-    if (!(nearD > 0.0f)) {
+    if (!usableDistance(nearD)) {
       const auto avatar = layering::read<std::vector<float>>(*nav, "avatarSize", {});
       if (!avatar.empty() && avatar.front() > 0.0f) nearD = 0.5f * avatar.front();
     }
-    if (!(farD > 0.0f)) farD = layering::read<float>(*nav, "visibilityLimit", 0.0f);
+    if (!usableDistance(farD)) farD = layering::read<float>(*nav, "visibilityLimit", 0.0f);
   }
-  if (nearD > 0.0f && std::isfinite(nearD)) cam.nearPlane = nearD;
-  if (farD > 0.0f && std::isfinite(farD)) {
+  if (usableDistance(nearD)) cam.nearPlane = nearD;
+  cam.farLimited = usableDistance(farD);
+  if (cam.farLimited) {
     cam.farPlane = farD;
-    cam.farLimited = true;
-    if (farD <= cam.nearPlane) cam.nearPlane = 0.5f * farD;
+  } else if (cam.nearPlane >= cam.farPlane) {
+    // With no scene limit the projection still needs a finite far plane.
+    constexpr double maxDistance = std::numeric_limits<float>::max();
+    cam.farPlane = static_cast<float>(std::min(2.0 * cam.nearPlane, maxDistance));
+  }
+  // Incompatible authored distances are diagnosed by validation. Keep the
+  // effective camera usable for tolerant loading and later ROUTE writes.
+  if (cam.nearPlane >= cam.farPlane) {
+    cam.nearPlane = 0.5f * cam.farPlane;
+    if (cam.nearPlane == 0.0f) {
+      cam.nearPlane = cam.farPlane;
+      cam.farPlane = std::nextafter(cam.farPlane, 1.0f);
+    }
   }
 }
 

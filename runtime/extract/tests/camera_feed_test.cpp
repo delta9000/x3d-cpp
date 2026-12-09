@@ -10,7 +10,9 @@
 
 #include <any>
 #include <cmath>
+#include <limits>
 #include <memory>
+#include <numbers>
 #include <string>
 #include <vector>
 
@@ -110,6 +112,54 @@ TEST_CASE("camera feed: clip planes from the Viewpoint, else the NavigationInfo"
     CHECK(near(cam.nearPlane, 0.125f)); // default avatarSize 0.25
     CHECK_FALSE(cam.farLimited);
   }
+}
+
+TEST_CASE("camera feed: clip overrides and fallback follow the layer's binding") {
+  auto s = load(
+      "<NavigationInfo avatarSize='2 1.6 0.75' visibilityLimit='80'/><Viewpoint/>"
+      "<LayerSet order='0 1' activeLayer='1'><Layer DEF='Overlay'>"
+      "<NavigationInfo DEF='A' avatarSize='4 1.6 0.75' visibilityLimit='40'/>"
+      "<NavigationInfo DEF='B' avatarSize='6 1.6 0.75' visibilityLimit='60'/>"
+      "<OrthoViewpoint DEF='V' nearDistance='4'/>"
+      "</Layer></LayerSet>");
+  auto &context = s->context();
+  auto *layer = def(*s, "Overlay");
+  const auto checkPlanes = [&](const X3DNode *layerNode, float nearPlane, float farPlane) {
+    const auto camera = s->extractor().camera(layerNode);
+    CHECK(camera.nearPlane == doctest::Approx(nearPlane));
+    CHECK(camera.farPlane == doctest::Approx(farPlane));
+    CHECK(camera.farLimited);
+  };
+  checkPlanes(nullptr, 1.0f, 80.0f);
+  checkPlanes(layer, 4.0f, 40.0f);
+  context.postEvent(def(*s, "B"), "set_bind", SFBool{true});
+  s->tick(1);
+  checkPlanes(layer, 4.0f, 60.0f);
+  context.postEvent(def(*s, "V"), "nearDistance", SFFloat{-1});
+  context.postEvent(def(*s, "V"), "farDistance", SFFloat{25});
+  s->tick(2);
+  checkPlanes(layer, 3.0f, 25.0f);
+  checkPlanes(nullptr, 1.0f, 80.0f);
+
+  // The tolerant runtime preserves the far clip when a live edit would invert
+  // the pair. The authoring validator diagnoses incompatible authored pairs.
+  context.postEvent(def(*s, "V"), "nearDistance", SFFloat{25});
+  s->tick(3);
+  checkPlanes(layer, 12.5f, 25.0f);
+
+  context.postEvent(def(*s, "V"), "nearDistance", std::numeric_limits<SFFloat>::infinity());
+  context.postEvent(def(*s, "V"), "farDistance", std::numeric_limits<SFFloat>::infinity());
+  s->tick(4);
+  checkPlanes(layer, 3.0f, 60.0f);
+}
+
+TEST_CASE("camera feed: an unlimited far plane stays beyond the authored near clip") {
+  auto s = load("<NavigationInfo visibilityLimit='0'/><Viewpoint nearDistance='20000'/>");
+  const auto camera = s->extractor().camera();
+  CHECK(camera.nearPlane == 20000.0f);
+  CHECK(camera.farPlane > camera.nearPlane);
+  CHECK(std::isfinite(camera.farPlane));
+  CHECK_FALSE(camera.farLimited);
 }
 
 TEST_CASE("camera feed: off-center orthographic projection and picking agree in non-square viewports") {
@@ -324,4 +374,36 @@ TEST_CASE("camera feed: verticalFov widens the min-dimension angle for a tall vi
   cam.fieldOfView = 0.8f;
   CHECK(near(verticalFov(cam, 2.0f), 0.8f));
   CHECK(near(verticalFov(cam, 0.5f), 2.0f * std::atan(std::tan(0.4f) / 0.5f)));
+}
+
+TEST_CASE("camera feed: perspective preserves the shorter angle at extreme aspects") {
+  constexpr double pi = std::numbers::pi_v<double>;
+  auto s = load("<Viewpoint fieldOfView='3.1415925'/>");
+  const auto camera = s->extractor().camera();
+  REQUIRE(camera.fieldOfView < std::numbers::pi_v<float>);
+  for (const float aspect : {1.0e-9f, 1.0e9f}) {
+    CAPTURE(aspect);
+    const Mat4 matrix = projection(camera, aspect);
+    REQUIRE(matrix.m[0] > 0.0f);
+    REQUIRE(matrix.m[5] > 0.0f);
+    const double tanHorizontal = 1.0 / matrix.m[0];
+    const double tanVertical = 1.0 / matrix.m[5];
+    CHECK((tanHorizontal / tanVertical) / aspect == doctest::Approx(1.0).epsilon(1e-6));
+    const double shorter = 2.0 * std::atan(std::min(tanHorizontal, tanVertical));
+    const double longer = 2.0 * std::atan(std::max(tanHorizontal, tanVertical));
+    CHECK(shorter == doctest::Approx(camera.fieldOfView).epsilon(1e-8));
+    CHECK(longer > shorter);
+    CHECK(longer <= pi);
+  }
+}
+
+TEST_CASE("camera feed: declared angle units produce the same perspective projection") {
+  auto degrees = RuntimeSession::create(x3d::codec::parseDocument(
+      "<X3D profile='Full' version='4.0'><head>"
+      "<unit category='angle' name='degree' conversionFactor='0.017453292519943295'/>"
+      "</head><Scene><Viewpoint fieldOfView='90'/></Scene></X3D>"));
+  auto radians = load("<Viewpoint fieldOfView='1.5707963267948966'/>");
+  const auto camera = degrees->extractor().camera();
+  CHECK(camera.fieldOfView == doctest::Approx(std::numbers::pi_v<float> / 2.0f));
+  CHECK(projection(camera, 2.0f).m == projection(radians->extractor().camera(), 2.0f).m);
 }

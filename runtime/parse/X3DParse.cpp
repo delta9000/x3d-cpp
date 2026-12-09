@@ -477,7 +477,12 @@ parseDocumentImpl(const std::string &text, Encoding hint,
   runtime::applyVersionDefaults(doc);
   // Surface out-of-range values the lenient readers kept (structured channel;
   // parseFile flows through here, so this is the single collection site).
-  runtime::collectRangeWarnings(doc.scene.rootNodes, doc.rangeWarnings);
+  const auto angleUnit = std::ranges::find_if(doc.head.units, [](const auto &unit) {
+    return unit.category == "angle";
+  });
+  const double angleScale = angleUnit == doc.head.units.end() ? 1.0 : angleUnit->conversionFactor;
+  runtime::collectRangeWarnings(doc.scene.rootNodes, doc.rangeWarnings,
+                                &doc.scene.authoredScalarFields, angleScale);
   // Expand captured PROTO/EXTERNPROTO instances after range-warning collection,
   // splicing primaries into their parent slots. Local PROTOs always expand;
   // EXTERN instances resolve through `resolver` (default: sibling-file lookup).
