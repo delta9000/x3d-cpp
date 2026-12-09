@@ -5558,7 +5558,8 @@
     - "native:Session: a pending EXTERNPROTO attaches silently and keeps its live identity"
     - "native:C API: deferred EXTERNPROTO keeps its handle and emits only later events"
     - "native:Session: an Inline stays active while its EXTERNPROTO attaches in scope"
-  remaining: "Verify pending declarations inside the bodies of active prototypes."
+    - "native:Session: a pending EXTERNPROTO attaches inside each active PROTO body"
+  remaining: "Handle the pending external instance when it supplies the first node and concrete type of an enclosing PROTO."
 
 - id: concepts-extern-pending-document-fields
   source: 4.4.5.2@f41394cf7541
@@ -5578,6 +5579,7 @@
     - "native:Session: a pending EXTERNPROTO attaches silently and keeps its live identity"
     - "native:C API: deferred EXTERNPROTO keeps its handle and emits only later events"
     - "native:Session: an Inline stays active while its EXTERNPROTO attaches in scope"
+    - "native:Session: a pending EXTERNPROTO attaches inside each active PROTO body"
 
 - id: concepts-extern-initial-output
   source: 4.4.5.2/prose/5
@@ -5589,7 +5591,8 @@
     - "native:Session: a pending EXTERNPROTO attaches silently and keeps its live identity"
     - "native:C API: deferred EXTERNPROTO keeps its handle and emits only later events"
     - "native:Session: an Inline stays active while its EXTERNPROTO attaches in scope"
-  remaining: "Verify silent initial output for pending definitions inside active prototype bodies."
+    - "native:Session: a pending EXTERNPROTO attaches inside each active PROTO body"
+  remaining: "Verify silent attachment when a pending external instance supplies the first node and concrete type of an enclosing PROTO."
 
 - id: concepts-extern-initial-output-session
   source: 4.4.5.2/prose/5
@@ -5610,6 +5613,14 @@
   evidence:
     - "native:Session: an Inline stays active while its EXTERNPROTO attaches in scope"
     - "native:C API: an opted-in Inline displays ready content while its EXTERNPROTO waits"
+
+- id: concepts-extern-initial-output-proto-body
+  source: 4.4.5.2/prose/5
+  split_from: concepts-extern-initial-output
+  surface: runtime
+  status: verified
+  summary: "A pending external instance under a concrete node in an active PROTO body keeps its identity per instantiation. Its resolved output initializes silently, and later events follow its private ROUTEs and enclosing IS connection."
+  evidence: ["native:Session: a pending EXTERNPROTO attaches inside each active PROTO body"]
 
 - id: concepts-extern-preferred-url
   source: 4.4.5.3/prose/1

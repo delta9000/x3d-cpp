@@ -1837,6 +1837,103 @@ TEST_CASE("Session: an Inline stays active while its EXTERNPROTO attaches in sco
   CHECK(cancelled->fullSnapshot().added.empty());
 }
 
+TEST_CASE("Session: a pending EXTERNPROTO attaches inside each active PROTO body") {
+  const std::string base = "memory://project";
+  const std::string world = R"(<X3D profile='Full' version='4.0'><Scene>
+    <ProtoDeclare name='Outer'><ProtoInterface>
+      <field name='status' type='SFVec3f' accessType='outputOnly'/>
+    </ProtoInterface><ProtoBody>
+      <ExternProtoDeclare name='External' url='"library.x3d#Item"'>
+        <field name='position' type='SFVec3f' accessType='inputOutput'/>
+        <field name='gain' type='SFFloat' accessType='inputOutput'/>
+        <field name='reported' type='SFVec3f' accessType='outputOnly'/>
+      </ExternProtoDeclare>
+      <Group><Transform DEF='Sink'/><ProtoInstance DEF='Waiting' name='External'>
+        <fieldValue name='position' value='7 8 9'/>
+        <IS><connect nodeField='reported' protoField='status'/></IS>
+      </ProtoInstance></Group>
+      <ROUTE fromNode='Waiting' fromField='reported' toNode='Sink' toField='set_translation'/>
+    </ProtoBody></ProtoDeclare>
+    <ProtoInstance DEF='First' name='Outer'/>
+    <ProtoInstance DEF='Second' name='Outer'/>
+  </Scene></X3D>)";
+  const std::string library = R"(<X3D profile='Full' version='4.0'><Scene>
+    <ProtoDeclare name='Item'><ProtoInterface>
+      <field name='position' type='SFVec3f' accessType='inputOutput' value='1 1 1'/>
+      <field name='gain' type='SFFloat' accessType='inputOutput' value='2'/>
+      <field name='reported' type='SFVec3f' accessType='outputOnly'/>
+    </ProtoInterface><ProtoBody><Transform>
+      <IS><connect nodeField='scale_changed' protoField='reported'/>
+        <connect nodeField='translation' protoField='position'/></IS>
+    </Transform></ProtoBody></ProtoDeclare>
+  </Scene></X3D>)";
+  bool arrived = false;
+  AssetResolver asset = [&](const std::string &url, AssetKind kind) {
+    CHECK(url == base + "/library.x3d");
+    CHECK(kind == AssetKind::ExternProto);
+    if (!arrived) return AssetResult::makePending();
+    return AssetResult::makeReady({library.begin(), library.end()});
+  };
+  const auto loaders = x3d::codec::assetResolversFrom(asset);
+  auto loaded = x3d::codec::loadDocument(world, x3d::codec::Encoding::XML, base,
+                                        loaders.proto, loaders.inlineScene);
+  REQUIRE(loaded.status == x3d::codec::LoadResult::Status::Pending);
+  REQUIRE(loaded.document.scene.canResumeExternProtos());
+  SessionOptions options;
+  options.assetResolver = asset;
+  auto session = RuntimeSession::create(std::move(loaded.document), options);
+  const auto first = std::dynamic_pointer_cast<x3d::nodes::Group>(session->scene().resolve("First"));
+  const auto second = std::dynamic_pointer_cast<x3d::nodes::Group>(session->scene().resolve("Second"));
+  REQUIRE(first);
+  REQUIRE(second);
+  REQUIRE(first->getChildren().size() == 2);
+  REQUIRE(second->getChildren().size() == 2);
+  const auto firstPending = first->getChildren()[1];
+  const auto secondPending = second->getChildren()[1];
+  const auto firstId = session->idOf(firstPending);
+  const auto secondId = session->idOf(secondPending);
+  CHECK(firstId != secondId);
+  CHECK_FALSE(session->scene().resolve("Waiting"));
+  auto &ctx = session->context();
+  unsigned events = 0;
+  const auto listener = ctx.observe(firstPending.get(), "reported", [&](const auto &) { ++events; });
+  unsigned outerEvents = 0;
+  const auto outerBefore = ctx.observe(first.get(), "status", [&](const auto &) { ++outerEvents; });
+  CHECK(std::any_cast<SFVec3f>(ctx.authorFields().getValue(*firstPending, "reported")) == SFVec3f{});
+  CHECK(std::any_cast<SFVec3f>(ctx.authorFields().getValue(*firstPending, "position")) == SFVec3f{7, 8, 9});
+  CHECK(std::any_cast<float>(ctx.authorFields().getValue(*firstPending, "gain")) == 0);
+
+  arrived = true;
+  session->tick(0);
+  const auto firstActive = std::dynamic_pointer_cast<x3d::nodes::Transform>(first->getChildren()[1]);
+  const auto secondActive = std::dynamic_pointer_cast<x3d::nodes::Transform>(second->getChildren()[1]);
+  REQUIRE(firstActive);
+  REQUIRE(secondActive);
+  CHECK(session->nodeById(firstId) == firstActive.get());
+  CHECK(session->nodeById(secondId) == secondActive.get());
+  CHECK(firstActive->getScale() == SFVec3f{1, 1, 1});
+  CHECK(firstActive->getTranslation() == SFVec3f{7, 8, 9});
+  CHECK(std::any_cast<float>(ctx.authorFields().getValue(*firstActive, "gain")) == 2);
+  CHECK(events == 0);
+  CHECK(outerEvents == 0);
+  const auto outerAfter = ctx.observe(first.get(), "status", [&](const auto &) { ++outerEvents; });
+  const auto firstSink = std::dynamic_pointer_cast<x3d::nodes::Transform>(first->getChildren()[0]);
+  const auto secondSink = std::dynamic_pointer_cast<x3d::nodes::Transform>(second->getChildren()[0]);
+  REQUIRE(firstSink);
+  REQUIRE(secondSink);
+  CHECK(firstSink->getTranslation() == SFVec3f{});
+  CHECK(secondSink->getTranslation() == SFVec3f{});
+  REQUIRE(ctx.postEvent(firstActive.get(), "scale", SFVec3f{4, 5, 6}) == FieldWriteResult::Ok);
+  session->tick(1);
+  CHECK(events == 1);
+  CHECK(outerEvents == 2);
+  CHECK(firstSink->getTranslation() == SFVec3f{4, 5, 6});
+  CHECK(secondSink->getTranslation() == SFVec3f{});
+  CHECK(ctx.removeListener(listener));
+  CHECK(ctx.removeListener(outerBefore));
+  CHECK(ctx.removeListener(outerAfter));
+}
+
 TEST_CASE("Session: a pending Inline loads on the tick its bytes arrive") {
   PendingFetches host;
   const auto resolvers = x3d::codec::assetResolversFrom(host.resolver());

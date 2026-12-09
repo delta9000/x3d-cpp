@@ -296,11 +296,12 @@ static std::shared_ptr<ProtoDeclaration> resolveCompatibleExtern(
   return nullptr;
 }
 
-std::shared_ptr<X3DNode> expandInstance(ProtoInstance &inst, Scene &scene,
+static std::shared_ptr<X3DNode> expandInstanceWithPendingBody(ProtoInstance &inst, Scene &scene,
                                         const x3d::codec::ProtoDeclarationResolver &resolver,
                                         const std::string &baseUrl,
                                         ExpandGuard &guard, std::vector<ProtoWarning> &warnings,
-                                        proto_detail::ExpandContext *context) {
+                                        proto_detail::ExpandContext *context,
+                                        std::shared_ptr<X3DNode> *pendingBodyPlacement) {
   // An instance of a quarantined built-in-shadowing PROTO, at any nesting
   // (scene, body, or node fieldValue), becomes the built-in (ADR-0033).
   if (inst.builtinFallback) return instantiateBuiltin(inst, warnings, &scene.authoredScalarFields);
@@ -323,6 +324,11 @@ std::shared_ptr<X3DNode> expandInstance(ProtoInstance &inst, Scene &scene,
       decl = resolveCompatibleExtern(inst, scene, resolver, baseUrl, warnings, candidateIndex);
     } catch (const x3d::codec::ProtoPendingError &pending) {
       // Not yet, not failed: the instance stays unexpanded with no warning.
+      if (pendingBodyPlacement) {
+        parse_meter::chargeNode();
+        *pendingBodyPlacement = std::make_shared<ProtoInstanceTemplate>(inst);
+        inst.placementTemplate = *pendingBodyPlacement;
+      }
       if (!resumed) addPendingExternFields(inst, scene);
       auto &urls = scene.pendingExternProtos;
       if (std::find(urls.begin(), urls.end(), pending.url()) == urls.end())
@@ -434,6 +440,14 @@ std::shared_ptr<X3DNode> expandInstance(ProtoInstance &inst, Scene &scene,
     }
     return snapshot;
   };
+  const auto capturePendingInterface = [](const ProtoInstance &source,
+                                          const std::shared_ptr<X3DNode> &placeholder) {
+    InterfaceSnapshot snapshot{nullptr, source.externDeclaration, {}};
+    for (const auto &field : source.externDeclaration->interface)
+      if (field.access != AccessType::InitializeOnly)
+        snapshot.targets[field.name].push_back({placeholder, field.name});
+    return snapshot;
+  };
   std::unordered_map<const X3DNode *, InterfaceSnapshot> wrapperInterfaces;
   std::unordered_map<const X3DNode *, std::shared_ptr<X3DNode>> cloneMap;
   std::unordered_set<const X3DNode *> visited;
@@ -459,15 +473,20 @@ std::shared_ptr<X3DNode> expandInstance(ProtoInstance &inst, Scene &scene,
               node = cloneGraph(node);
           forwardNestedIs(nested);
           std::shared_ptr<X3DNode> primary;
+          std::shared_ptr<X3DNode> pending;
           {
             proto_detail::DepthScope ds(guard);
-            primary = expandInstance(nested, scene, resolver, bodyBaseUrl, guard,
-                                     warnings, context);
+            // A body's first node also supplies the enclosing instance's
+            // concrete identity. Its outer interface needs its own handoff.
+            primary = expandInstanceWithPendingBody(nested, scene, resolver, bodyBaseUrl,
+                guard, warnings, context, firstNode->node != source ? &pending : nullptr);
           }
-          cloneMap[source.get()] = primary;
+          cloneMap[source.get()] = primary ? primary : pending;
           if (primary)
             wrapperInterfaces.emplace(source.get(),
                                       captureInterface(nested, primary));
+          else if (pending)
+            wrapperInterfaces.emplace(source.get(), capturePendingInterface(nested, pending));
           if (primary) scene.expandedSources[primary.get()] = std::move(nested);
           activeTemplates.erase(source.get());
           return;
@@ -728,12 +747,15 @@ std::shared_ptr<X3DNode> expandInstance(ProtoInstance &inst, Scene &scene,
     // interface field to the enclosing proto interface field.
     forwardNestedIs(nested);
     std::shared_ptr<X3DNode> nestedPrimary;
+    std::shared_ptr<X3DNode> pending;
+    const bool suppliesOuterPrimary = firstNode->kind == ProtoBodyStatement::Kind::Instance &&
+                                      firstNode->instanceIndex == index;
     {
       proto_detail::DepthScope ds(guard);
-      nestedPrimary =
-          expandInstance(nested, scene, resolver, bodyBaseUrl, guard, warnings,
-                         context);
+      nestedPrimary = expandInstanceWithPendingBody(nested, scene, resolver, bodyBaseUrl,
+          guard, warnings, context, suppliesOuterPrimary ? nullptr : &pending);
     }
+    if (pending) nestedPrimary = pending;
     if (!nestedPrimary) continue;
     nestedPrimaries[index] = nestedPrimary;
     if (nested.builtinFallback) { // a plain built-in, written back as such
@@ -744,7 +766,8 @@ std::shared_ptr<X3DNode> expandInstance(ProtoInstance &inst, Scene &scene,
       }
       continue;
     }
-    nestedInterfaces[index] = captureInterface(nested, nestedPrimary);
+    nestedInterfaces[index] = pending ? capturePendingInterface(nested, pending)
+                                      : captureInterface(nested, nestedPrimary);
     if (auto origParent = nested.parent.lock()) {
       // Case A: nested under a real body node — splice into that node's clone.
       auto pit = cloneMap.find(origParent.get());
@@ -755,7 +778,7 @@ std::shared_ptr<X3DNode> expandInstance(ProtoInstance &inst, Scene &scene,
         warnings.push_back({ProtoWarning::Kind::UnknownField, nested.name,
                             "nested parent not found in body clone"});
     }
-    scene.expandedSources[nestedPrimary.get()] = nested;
+    if (!pending) scene.expandedSources[nestedPrimary.get()] = nested;
   }
 
   // Body DEFs remain private to this instantiation. A nested PROTO DEF names
@@ -1073,6 +1096,15 @@ std::shared_ptr<X3DNode> expandInstance(ProtoInstance &inst, Scene &scene,
   return primary;
 }
 
+std::shared_ptr<X3DNode> expandInstance(ProtoInstance &inst, Scene &scene,
+                                       const x3d::codec::ProtoDeclarationResolver &resolver,
+                                       const std::string &baseUrl, ExpandGuard &guard,
+                                       std::vector<ProtoWarning> &warnings,
+                                       proto_detail::ExpandContext *context) {
+  return expandInstanceWithPendingBody(inst, scene, resolver, baseUrl, guard, warnings,
+                                       context, nullptr);
+}
+
 std::shared_ptr<X3DNode> instantiateBuiltin(const ProtoInstance &inst,
                                             std::vector<ProtoWarning> &warnings,
                                             AuthoredScalarFields *authored) {
@@ -1248,6 +1280,10 @@ void spliceExternPlacements(Scene &scene, const std::vector<ExternProtoSplice> &
   for (auto &[name, node] : scene.defs)
     if (auto replacement = context.callerResults.find(node); replacement != context.callerResults.end())
       node = replacement->second;
+  for (auto &placement : scene.protoPeerPlacements)
+    for (auto *node : {&placement.primary, &placement.peer})
+      if (auto replacement = context.callerResults.find(node->lock()); replacement != context.callerResults.end())
+        *node = replacement->second;
   ExpandGuard guard;
   std::vector<ProtoWarning> unused;
   for (auto *roots : {&scene.rootNodes, &scene.protoPeerNodes})
