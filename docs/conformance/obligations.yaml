@@ -6262,10 +6262,11 @@
 - id: networking-import-order
   source: 9.2.5@67693e448a86
   surface: runtime
-  status: partial
+  status: verified
   summary: "IMPORT placement follows its Inline reference and uses the scope of a ROUTE."
-  evidence: ["native:import_export_nested_in_proto_body"]
-  remaining: "Check and diagnose forward Inline references across input encodings and declaration scopes."
+  evidence:
+    - "native:IMPORT follows its Inline in its own declaration and PROTO cannot EXPORT"
+    - "native:import_export_nested_inside_nodes"
 
 - id: networking-import-alias-unique
   source: 9.2.5@cf51ce1667a6
@@ -6297,18 +6298,21 @@
 - id: networking-export-proto
   source: 9.2.6@2d8f3bf8ec34
   surface: document
-  status: partial
+  status: verified
   summary: "EXPORT is rejected inside a PROTO body, while local IMPORT is accepted."
-  evidence: ["native:import_export_nested_in_proto_body"]
-  remaining: "Verify the remaining input encodings and nested declaration paths."
+  evidence:
+    - "native:import_export_nested_in_proto_body"
+    - "native:IMPORT follows its Inline in its own declaration and PROTO cannot EXPORT"
 
 - id: networking-export-placement
   source: 9.2.6@77ecfd10ca4c
   surface: runtime
-  status: partial
+  status: verified
   summary: "An exported name is resolved from the scene owning the Inline content."
-  evidence: ["native:import_requires_explicit_export"]
-  remaining: "Check all permitted statement positions and encoding diagnostics."
+  evidence:
+    - "native:import_requires_explicit_export"
+    - "native:import_export_nested_inside_nodes"
+    - "native:IMPORT follows its Inline in its own declaration and PROTO cannot EXPORT"
 
 - id: networking-export-alias-unique
   source: 9.2.6@cf51ce1667a6

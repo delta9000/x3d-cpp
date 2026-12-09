@@ -324,16 +324,12 @@ private:
     }
     if (el.name == "IMPORT") {
       auto &imports = body ? body->imports : scene.imports;
-      imports.push_back({el.attrOr("inlineDEF", ""), el.attrOr("importedDEF", ""),
-                         el.attrOr("AS", "")});
+      authoredNames_.captureImport(
+          {el.attrOr("inlineDEF", ""), el.attrOr("importedDEF", ""), el.attrOr("AS", "")},
+          imports, readerWarnings_);
       return true;
     }
     if (el.name == "EXPORT") {
-      if (body) {
-        readerWarnings_.push_back({runtime::ReaderWarning::Kind::Syntax,
-                                   "EXPORT inside a PROTO body discarded (§9.2.6)"});
-        return true;
-      }
       runtime::Export exp;
       exp.localDEF = el.attrOr("localDEF", "");
       exp.as = el.attrOr("AS", "");
@@ -532,7 +528,8 @@ private:
       else if (c->name == "ProtoBody")
         readProtoBody(*c, local, decl->body);
     }
-    authoredNames_.checkAliases(decl->body.imports, local.exports, readerWarnings_);
+    authoredNames_.checkAliases(decl->body.imports, {}, readerWarnings_);
+    build::rejectProtoExports(local.exports, readerWarnings_);
     decl->authorFields = std::move(local.authorFields);
     decl->authoredScalarFields = std::move(local.authoredScalarFields);
     decl->opaqueChildren = std::move(local.opaqueChildren);

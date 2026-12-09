@@ -830,7 +830,7 @@ void ClassicVrmlReader::parseImport(VrmlTokenizer &tok, runtime::Scene &scene) {
             imp.as = value;
           // unknown key: ignore the value (already consumed)
         });
-    scene.imports.push_back(std::move(imp));
+    authoredNames_.captureImport(std::move(imp), scene.imports, readerWarnings_);
     return;
   }
   std::string spec = expectWord(tok, "IMPORT inlineDEF.importedDEF");
@@ -853,7 +853,7 @@ void ClassicVrmlReader::parseImport(VrmlTokenizer &tok, runtime::Scene &scene) {
          std::to_string(tok.peek().line) + " (skipped)");
     skipBalancedBraceBlock(tok);
   }
-  scene.imports.push_back(std::move(imp));
+  authoredNames_.captureImport(std::move(imp), scene.imports, readerWarnings_);
 }
 
 void ClassicVrmlReader::parseExport(VrmlTokenizer &tok, runtime::Scene &scene) {
@@ -918,7 +918,8 @@ ClassicVrmlReader::parseProto(VrmlTokenizer &tok, runtime::Scene &scene) {
   mapRouteFields(local);
   decl->body.nodes = std::move(local.rootNodes);
   decl->body.routes = std::move(local.routes);
-  authoredNames_.checkAliases(local.imports, local.exports, readerWarnings_);
+  authoredNames_.checkAliases(local.imports, {}, readerWarnings_);
+  build::rejectProtoExports(local.exports, readerWarnings_);
   decl->body.imports = std::move(local.imports);
   decl->authorFields = std::move(local.authorFields);
   decl->authoredScalarFields = std::move(local.authoredScalarFields);

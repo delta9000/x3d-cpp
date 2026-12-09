@@ -75,10 +75,11 @@ TEST_CASE("ProtoBody IMPORT aliases survive every encoding without leaking scope
 TEST_CASE("JSON child-wrapped IMPORT stays in its prototype scope") {
   const auto doc = codec::parseDocument(R"({"X3D":{"@version":"4.0","Scene":{"-children":[
     {"ProtoDeclare":{"@name":"P","ProtoBody":{"-children":[
-      {"Group":{}},
+      {"Group":{"-children":[{"Inline":{"@DEF":"Source","@load":false}}]}},
       {"IMPORT":{"@inlineDEF":"Source","@importedDEF":"Clock","@AS":"Local"}},
       {"ProtoDeclare":{"@name":"Nested","ProtoBody":{"-children":[
-        {"Group":{}},{"IMPORT":{"@inlineDEF":"Inner","@importedDEF":"Other"}}
+        {"Group":{"-children":[{"Inline":{"@DEF":"Inner","@load":false}}]}},
+        {"IMPORT":{"@inlineDEF":"Inner","@importedDEF":"Other"}}
       ]}}}
     ]}}}
   ]}}})");
