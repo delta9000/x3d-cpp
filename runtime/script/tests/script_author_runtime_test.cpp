@@ -347,3 +347,71 @@ TEST_CASE("events processed author output") {
 }
 
 } // namespace
+
+TEST_CASE("direct node field elements merge into one write after the handler") {
+  X3DExecutionContext ctx;
+  auto target = std::make_shared<Transform>();
+  auto first = std::make_shared<Transform>();
+  auto second = std::make_shared<Transform>();
+  auto replacement = std::make_shared<Transform>();
+  target->setTranslation({1, 2, 3});
+  target->setChildren(MFNode{first, second});
+
+  Script script;
+  script.setDirectOutputUnchecked(true);
+  script.setMustEvaluateUnchecked(true);
+  script.setSourceCode(R"js(
+function edit(value) {
+  var t = node.translation;
+  t.x = value;
+  node.translation.z = 8;
+  t[0] = 7;
+  var children = node.children;
+  children[0] = replacement;
+  node.children[3] = first;
+  Browser.print(node.translation.x + ':' + t.z + ':' + node.children.length);
+}
+function mixed(value) {
+  node.set_translation = new SFVec3f(2, 4, 6);
+  node.translation.z = value;
+}
+)js");
+  ctx.authorFields().addAuthorField(
+      script, decl("edit", X3DFieldType::SFFloat, AccessType::InputOnly));
+  ctx.authorFields().addAuthorField(
+      script, decl("mixed", X3DFieldType::SFFloat, AccessType::InputOnly));
+  for (const auto &[name, node] :
+       std::initializer_list<std::pair<const char *, SFNode>>{
+           {"node", target}, {"replacement", replacement}, {"first", first}}) {
+    ctx.authorFields().addAuthorField(
+        script, decl(name, X3DFieldType::SFNode, AccessType::InitializeOnly, node));
+  }
+
+  auto sys = std::make_shared<ScriptSystem>(std::make_shared<EcmaScriptBackend>(), "b", "v");
+  ctx.addScriptSystem(sys);
+  sys->attach(&script, ctx);
+  int translations = 0, children = 0;
+  ctx.observe(target.get(), "translation", [&](const auto &) { ++translations; });
+  ctx.observe(target.get(), "children", [&](const auto &) { ++children; });
+  sys->deliverInputEvent(&script, "edit", SFFloat{5}, X3DFieldType::SFFloat, 1.0);
+  ctx.process();
+
+  CHECK(veq(target->getTranslation(), 7, 2, 8));
+  CHECK(target->getChildren() == MFNode{replacement, second, nullptr, first});
+  CHECK(translations == 1);
+  CHECK(children == 1);
+  CHECK(sys->saiFor(&script)->log() == "1:8:2");
+
+  sys->deliverInputEvent(&script, "mixed", SFFloat{9}, X3DFieldType::SFFloat, 2.0);
+  ctx.process();
+  CHECK(veq(target->getTranslation(), 2, 4, 9));
+  CHECK(translations == 2);
+
+  script.setDirectOutputUnchecked(false);
+  sys->deliverInputEvent(&script, "edit", SFFloat{6}, X3DFieldType::SFFloat, 3.0);
+  ctx.process();
+  CHECK(veq(target->getTranslation(), 2, 4, 9));
+  CHECK(translations == 2);
+  CHECK(children == 1);
+  CHECK(sys->saiFor(&script)->log().find("directOutput=FALSE") != std::string::npos);
+}

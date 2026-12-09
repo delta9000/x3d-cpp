@@ -1128,6 +1128,10 @@ versioning is [SemVer](https://semver.org) with the 0.x caveats in
 
 - **Sound graph meter events.** Channel counts and destination activity are
   delivered in graph enrollment order.
+- **ECMAScript direct field writes.** Duktape forwards vector component
+  assignments and MF field index assignments on another node. Multiple
+  writes in one callback merge and emit the complete field on return.
+
 - **PhysicalMaterial light and occlusion (§12.4.6, §17.2.2.6).** The CPU and
   GL reference renderers apply the metal fraction once to diffuse reflection
   and apply occlusion to the sum of light contributions before adding emission.

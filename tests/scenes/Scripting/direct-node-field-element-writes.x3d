@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<X3D profile="Immersive" version="4.0">
+  <Scene>
+    <Transform DEF="Target" translation="1 2 3">
+      <Transform DEF="First" translation="10 0 0"/>
+      <Transform DEF="Second" translation="20 0 0"/>
+    </Transform>
+    <Transform DEF="Replacement" translation="30 0 0"/>
+    <Script DEF="Writer" directOutput="true">
+      <field name="node" type="SFNode" accessType="initializeOnly"><Transform USE="Target"/></field>
+      <field name="replacement" type="SFNode" accessType="initializeOnly"><Transform USE="Replacement"/></field>
+      <field name="edit" type="SFBool" accessType="inputOnly"/>
+      <field name="inspect" type="SFBool" accessType="inputOnly"/>
+      <field name="firstChildX" type="SFFloat" accessType="outputOnly"/>
+      <![CDATA[ecmascript:
+function edit(value) {
+  var translation = node.translation;
+  translation.x = 5;
+  node.translation.z = 8;
+  translation.x = 7;
+  node.children[0] = replacement;
+}
+function inspect(value) {
+  firstChildX = node.children[0].translation.x;
+}
+]]>
+    </Script>
+  </Scene>
+</X3D>

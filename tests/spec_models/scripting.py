@@ -11,7 +11,7 @@ from __future__ import annotations
 import itertools
 import random
 
-from .framework import ANY, MAY, NEVER, Model, Prediction, Rule, Send, exact, one_of
+from .framework import ANY, MAY, NEVER, Model, Prediction, Rule, Send, encode, exact, one_of
 
 # Author fields of the Script: name -> (type, access).
 SCRIPT_FIELDS = {
@@ -190,4 +190,79 @@ class ScriptEvents(Model):
         return p
 
 
-MODELS = [ScriptEvents]
+ELEMENT_FIELDS = {
+    "shift": ("SFFloat", "inputOnly"),
+    "replace": ("SFBool", "inputOnly"),
+    "inspect": ("SFBool", "inputOnly"),
+    "childrenSeen": ("SFVec3f", "outputOnly"),
+}
+
+
+class ScriptNodeElements(Model):
+    """A Script writes components and indices through another node's fields."""
+
+    node = "Transform"
+    root = "Group"
+    parts = {"Target": "Transform", "S": "Script"}
+    script_fields = {"S": ELEMENT_FIELDS}
+    outputs = {"Target.translation": "SFVec3f", "S.childrenSeen": "SFVec3f"}
+    stored = {"Target.translation": "SFVec3f"}
+    covers = ("Target.translation", "Target.children", "S.directOutput")
+    rules = {
+        "component": Rule("29.2.6", "Direct component writes coalesce and send the complete field at the end of the callback."),
+        "element": Rule("29.2.6", "An assigned child index replaces its node, keeping the other children."),
+    }
+    ticks = 10
+
+    def configure(self, rng):
+        self.translation = tuple(float(rng.randint(-4, 4)) for _ in range(3))
+        self.children = tuple(rng.sample(range(10, 24), 3))
+        self.sends = [
+            Send(1, "S.shift", "SFFloat", rng.randint(5, 10)),
+            Send(3, "S.inspect", "SFBool", True),
+            Send(4, "S.replace", "SFBool", True),
+            Send(6, "S.shift", "SFFloat", rng.randint(-10, -5)),
+            Send(8, "S.inspect", "SFBool", True),
+        ]
+
+    def xml(self, name):
+        left, right, replacement = self.children
+        translation = encode("SFVec3f", self.translation)
+        declarations = "".join(f'<field name="{field}" type="{ftype}" accessType="{access}"/>'
+                               for field, (ftype, access) in ELEMENT_FIELDS.items())
+        return (
+            f'<Group DEF="{name}"><Transform DEF="{name}_Target" translation="{translation}">'
+            f'<Transform translation="{left} 0 0"/><Transform translation="{right} 0 0"/></Transform>'
+            f'<Transform DEF="{name}_Replacement" translation="{replacement} 0 0"/>'
+            f'<Script DEF="{name}_S" directOutput="true" mustEvaluate="true">'
+            f'<field name="target" type="SFNode" accessType="initializeOnly"><Transform USE="{name}_Target"/></field>'
+            f'<field name="peer" type="SFNode" accessType="initializeOnly"><Transform USE="{name}_Replacement"/></field>'
+            f'{declarations}<![CDATA[ecmascript:'
+            'function shift(v) { var t = target.translation; t.x = v; '
+            'target.translation.z = v + 1; t.x = v + 2; } '
+            'function replace(v) { if (v) { target.children[0] = peer; } } '
+            'function inspect(v) { var c = target.children; '
+            'childrenSeen = new SFVec3f(c.length, c[0].translation.x, c[1].translation.x); }'
+            ']]></Script></Group>'
+        )
+
+    def predict(self, sends):
+        p = Prediction()
+        translation = self.translation
+        first, second, replacement = self.children
+        by_tick = {s.tick: s for s in sends}
+        for tick in range(self.clock.ticks):
+            event = by_tick.get(tick)
+            if event is not None and event.field == "S.shift":
+                value = event.value
+                translation = (value + 2, translation[1], value + 1)
+                p.emit(tick, "Target.translation", exact(translation), "component")
+            elif event is not None and event.field == "S.replace" and event.value:
+                first = replacement
+            elif event is not None and event.field == "S.inspect":
+                p.emit(tick, "S.childrenSeen", exact((2, first, second)), "element")
+            p.store(tick, "Target.translation", exact(translation), "component")
+        return p
+
+
+MODELS = [ScriptEvents, ScriptNodeElements]
