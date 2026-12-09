@@ -6,7 +6,6 @@
 #include "X3DImportExport.hpp"
 #include "X3DAuthoredScalarFields.hpp"
 #include "X3DProto.hpp"
-#include "X3DProtoResolver.hpp"
 #include "X3DRoute.hpp"
 
 #include <algorithm>
@@ -132,7 +131,7 @@ public:
   };
   std::vector<PendingExternInstance> pendingExternInstances;
   // A mounted Inline retains its own loader and ancestry for deferred PROTOs.
-  x3d::codec::ProtoDeclarationResolver pendingProtoResolver;
+  ProtoDeclarationResolver pendingProtoResolver;
 
   bool canResumeExternProtos() const {
     std::unordered_set<std::string_view> resumable;

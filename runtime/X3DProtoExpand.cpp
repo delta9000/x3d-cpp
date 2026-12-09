@@ -9,6 +9,11 @@
 #include <span>
 
 namespace x3d::runtime::proto_detail {
+static void bindProgrammaticProto(ProtoInstance &instance, const Scene &scene) {
+  if (!instance.declarationUnavailableAtRead && !instance.declaration && !instance.externDeclaration)
+    instance.declaration = scene.findProto(instance.name);
+}
+
 std::optional<FieldInfo> findIsBodyField(const X3DNode &n,
                                         const std::string &name,
                                         AccessType interfaceAccess,
@@ -123,8 +128,7 @@ std::shared_ptr<X3DNode> materializeCallerNode(
       nested.DEF = wrapper->getDEF();
       const auto originalPlacement = nested.placementTemplate;
       nested.placementTemplate = source;
-      if (!nested.declaration && !nested.externDeclaration)
-        nested.declaration = scene.findProto(nested.name);
+      bindProgrammaticProto(nested, scene);
       for (auto &value : nested.fieldValues)
         for (auto &node : value.nodeValue)
           node = materializeCallerNode(node, scene, resolver, baseUrl, guard,
@@ -436,8 +440,7 @@ static std::optional<Scene::PendingExternInstance> preparePrimaryChain(
     } else {
       break;
     }
-    if (!instance.declaration && !instance.externDeclaration)
-      instance.declaration = scene.findProto(instance.name);
+    proto_detail::bindProgrammaticProto(instance, scene);
     base = declaration->sourceBaseUrl.value_or(base);
   }
   return std::nullopt;
@@ -515,8 +518,9 @@ static std::shared_ptr<X3DNode> expandInstanceWithPendingBody(
         warnings.push_back(w);
   }
   if (!decl) {
-    warnings.push_back(
-        {ProtoWarning::Kind::MissingDeclaration, inst.name, "no declaration"});
+    if (!inst.declarationUnavailableAtRead)
+      warnings.push_back(
+          {ProtoWarning::Kind::MissingDeclaration, inst.name, "no declaration"});
     return nullptr;
   }
   const std::string bodyBaseUrl = decl->sourceBaseUrl.value_or(baseUrl);
@@ -614,8 +618,7 @@ static std::shared_ptr<X3DNode> expandInstanceWithPendingBody(
           }
           ProtoInstance nested = wrapper->instance;
           nested.DEF = wrapper->getDEF();
-          if (!nested.declaration && !nested.externDeclaration)
-            nested.declaration = scene.findProto(nested.name);
+          proto_detail::bindProgrammaticProto(nested, scene);
           for (auto &value : nested.fieldValues)
             for (auto &node : value.nodeValue)
               node = cloneGraph(node);
@@ -887,9 +890,7 @@ static std::shared_ptr<X3DNode> expandInstanceWithPendingBody(
   for (std::size_t index = 0; index < nestedInstances.size(); ++index) {
     x3d::runtime::ProtoInstance nested = nestedInstances[index];
     if (!clonedNestedValues[index]) continue;
-    if (!nested.declaration && !nested.externDeclaration) {
-      if (auto d = scene.findProto(nested.name)) nested.declaration = d;
-    }
+    proto_detail::bindProgrammaticProto(nested, scene);
     // Forward outer overrides/defaults across the proto boundary: each
     // `nodeField IS protoField` on the nested instance wires the nested
     // interface field to the enclosing proto interface field.
