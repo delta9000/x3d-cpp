@@ -325,6 +325,30 @@ TEST_CASE("camera projection preserves small displaced ortho extents and large c
   CHECK(portrait.m[14] == doctest::Approx(-4e20));
 }
 
+TEST_CASE("CPU renderer centers off-axis orthographic geometry with uniform pixel scale") {
+  const std::string scene = R"(<X3D profile='Full' version='4.0'><Scene>
+    <Background skyColor='0 0 1'/>
+    <OrthoViewpoint fieldOfView='2 -3 6 -1'/>
+    <Transform translation='4 -2 0'>
+      <Shape><Appearance><UnlitMaterial emissiveColor='1 0 0'/></Appearance>
+        <Box size='1 1 1'/>
+      </Shape>
+    </Transform>
+  </Scene></X3D>)";
+  const auto wide = render(scene, 120, 60);
+  const auto tall = render(scene, 60, 120);
+  for (const auto *image : {&wide, &tall}) {
+    const int cx = image->width() / 2, cy = image->height() / 2;
+    const int inside = image->width() > image->height() ? 14 : 6;
+    const int outside = inside + 3;
+    checkPixel(*image, cx, cy, {1, 0, 0});
+    checkPixel(*image, cx - inside, cy, {1, 0, 0});
+    checkPixel(*image, cx, cy + inside, {1, 0, 0});
+    checkPixel(*image, cx + outside, cy, {0, 0, 1});
+    checkPixel(*image, cx, cy - outside, {0, 0, 1});
+  }
+}
+
 TEST_CASE("regional clears intersect each framebuffer row") {
   cr::Framebuffer frame(3, 2);
   frame.clear({0, 0, 0});

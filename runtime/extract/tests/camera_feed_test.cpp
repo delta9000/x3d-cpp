@@ -112,6 +112,58 @@ TEST_CASE("camera feed: clip planes from the Viewpoint, else the NavigationInfo"
   }
 }
 
+TEST_CASE("camera feed: off-center orthographic projection and picking agree in non-square viewports") {
+  auto s = load("<OrthoViewpoint DEF='V' position='10 20 30' fieldOfView='2 -3 6 -1'/>");
+  auto &ex = s->extractor();
+  ex.fullSnapshot();
+  for (const ViewportRegion region : {ViewportRegion{10, 20, 600, 200},
+                                      ViewportRegion{10, 20, 200, 600}}) {
+    CAPTURE(region.width);
+    const auto cam = ex.camera();
+    REQUIRE(cam.ortho);
+    const float width = static_cast<float>(region.width);
+    const float height = static_cast<float>(region.height);
+    const Mat4 clip = projection(cam, width / height) * cam.viewMatrix;
+    const auto center = ndc(clip, {14, 18, 0});
+    CHECK(near(center.x, 0));
+    CHECK(near(center.y, 0));
+
+    const auto maxCorner = ndc(clip, {16, 19, 0});
+    CHECK(near(maxCorner.x, width > height ? 2.0f / 3.0f : 1.0f));
+    CHECK(near(maxCorner.y, width > height ? 1.0f : 1.0f / 6.0f));
+    CHECK(maxCorner.x * width == doctest::Approx(2.0f * maxCorner.y * height));
+
+    const auto middleRay = cameraRay(cam, region, region.x + width * 0.5f, region.y + height * 0.5f);
+    CHECK(near(middleRay.origin.x, 14));
+    CHECK(near(middleRay.origin.y, 18));
+    const auto cornerRay = cameraRay(cam, region,
+        region.x + width * (maxCorner.x + 1) * 0.5f,
+        region.y + height * (maxCorner.y + 1) * 0.5f);
+    CHECK(near(cornerRay.origin.x, 16));
+    CHECK(near(cornerRay.origin.y, 19));
+    CHECK(middleRay.direction == SFVec3f{0, 0, -1});
+    CHECK(cornerRay.direction == middleRay.direction);
+  }
+
+  // Lenient runtime loading keeps the authored data. Rendering and picking
+  // both fall back to the default orthographic extent when either axis is invalid.
+  for (const MFFloat &extents : {MFFloat{6, -3, 2, -1}, MFFloat{2, -1, 6, -1}}) {
+    REQUIRE(s->context().writeField(def(*s, "V"), "fieldOfView", std::any(extents)) ==
+            FieldWriteResult::Ok);
+    s->tick(s->context().now() + 1);
+    const auto delta = ex.delta();
+    REQUIRE(delta.cameraChanged);
+    const auto cam = ex.camera();
+    CHECK(cam.orthoFieldOfView == extents);
+    const auto center = ndc(projection(cam, 2) * cam.viewMatrix, {10, 20, 0});
+    CHECK(near(center.x, 0));
+    CHECK(near(center.y, 0));
+    const auto ray = cameraRay(cam, {10, 20, 400, 200}, 410, 220);
+    CHECK(near(ray.origin.x, 12));
+    CHECK(near(ray.origin.y, 21));
+  }
+}
+
 TEST_CASE("camera feed: viewpoints() lists every viewpoint of the layer with its pose") {
   auto s = load("<Viewpoint DEF='Front' description='Front' position='0 0 10'/>"
                 "<Transform translation='100 0 0'>"
