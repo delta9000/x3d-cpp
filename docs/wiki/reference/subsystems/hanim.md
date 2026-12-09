@@ -275,10 +275,11 @@ Frame control.
 
 - `frameDuration` sets the frame interval.
 - `frameIncrement` sets direction and stride; zero pauses automatic advance.
-- `frameIndex` is clamped to the available frames.
+- Live `frameIndex` writes clamp to the available frames before field readback
+  and ROUTE delivery. Negative selections become zero.
 - `startFrame` / `endFrame` bound playback; an `endFrame` of zero means the
   last frame.
-- A true `next` / `previous` steps once and wraps.
+- A true `next` / `previous` steps once from the current selection and wraps.
 - Automatic playback stops at the boundary unless `loop` is true.
 
 The motion emits `frameCount`, `cycleTime`, and cumulative `elapsedTime`.

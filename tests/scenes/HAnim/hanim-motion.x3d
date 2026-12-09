@@ -12,7 +12,7 @@
       <Box size="0.2 0.2 0.2"/>
     </Shape>
     <HAnimMotion DEF="Walk" name="walk" joints="humanoid_root"
-                 channels="HumanoidRoot_translation.X HumanoidRoot_translation.Y"
+                 channels="2 Xposition Yposition"
                  startFrame="0" endFrame="2" frameDuration="0.1"
                  values="0 0 0.1 0 0.2 0"/>
   </Scene>

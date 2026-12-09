@@ -6999,9 +6999,26 @@
   summary: X3D 4.0 validation accepted LOA 5, and live motion fields accepted values outside their declared ranges.
   note: >-
     Document validation uses the declared X3D edition to reject LOA 5 in 4.0.
-    The execution context enforces nonnegative frame indices, positive finite
-    frame durations, finite sample values, and LOA -1 through 4 on direct,
-    queued, and routed inputs. Signed frame increments are allowed.
+    The execution context enforces nonnegative startFrame and endFrame,
+    positive finite frame durations, finite sample values, and LOA -1
+    through 4 on direct, queued, and routed inputs. Signed frame increments
+    are allowed. frameIndex uses the normalization specified in ISO/IEC 19774-2.
+
+- id: HANIM-MOTION-FRAME-SELECTION
+  nodes: [HAnimMotion]
+  component: HAnim
+  clause: "26.3.4; ISO/IEC 19774-2:2019 6.3"
+  severity: major
+  status: fixed
+  fields: [HAnimMotion.frameIndex, HAnimMotion.frameCount, HAnimMotion.next, HAnimMotion.previous]
+  summary: Frame selections could reach observers and ROUTEs out of range, and a manual step could use an earlier frame selection.
+  note: >-
+    Live writes clamp negative frameIndex to zero and values beyond the motion
+    data to the last frame. The runtime derives the bound from the current
+    channel and value arrays, including before frameCount is first emitted.
+    Immediate writes, queued events, ROUTEs, and retained ingress all use the
+    normalized value. Each manual step starts from the most recent selection
+    or earlier step in the same timestamp.
 
 - id: HANIM-HUMANOID-REFERENCE-FIELDS
   nodes: [HAnimHumanoid]

@@ -47,8 +47,8 @@ expect:
     why: "§26.3.4: frameDuration is an inputOutput SFTime in (0,∞) and stores the sent 0.25"
   - field: Walk.frameIndex
     at: 0.5
-    equals: 5
-    why: "§26.3.4: frameIndex is an inputOutput field in [0,∞) and stores the sent 5"
+    equals: 2
+    why: "§26.3.4 and ISO/IEC 19774-2 §6.3: a frameIndex beyond the three available frames stores the last frame index, 2"
   - field: Walk.frameIndex
     changes: 1
     why: "§26.3.4: the stored frameIndex changes on exactly the tick of the one send"
