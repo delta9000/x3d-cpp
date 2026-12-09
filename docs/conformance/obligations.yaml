@@ -12858,3 +12858,485 @@
   summary: "Shaders has one support level. It requires Core, Grouping, Shape and Rendering level 1 and full support for the fields of all eight concrete shader or vertex attribute nodes."
   evidence: ["native:x3d_poc_author_shader_gl"]
   remaining: "Verify the level against all required fields in a named host."
+
+- id: particles-prose-shape-appearance
+  source: 40.2.1/prose/2
+  surface: runtime
+  status: partial
+  summary: "Particles use the appearance of a shape and the geometry available at the configured support level."
+  evidence: ["native:Particles: particleMesh expands each geometry type"]
+  remaining: "Verify appearance fields through all particle geometry paths."
+
+- id: particles-prose-geometry-cohorts
+  source: 40.2.1/prose/5
+  surface: runtime
+  status: gap
+  summary: "Existing particles retain original geometry and new births use current geometry."
+  remaining: "Change the geometry during emission and verify both cohorts in the same frame. Resolve the next-frame wording in the GEOMETRY item."
+
+- id: particles-prose-physics-composition
+  source: 40.2.2/prose/1
+  surface: runtime
+  status: partial
+  summary: "Particle models compose and apply only while enabled. They are independent of the rigid-body component."
+  evidence: ["native:Particles: ForcePhysicsModel needs mass; WindPhysicsModel caps at wind speed"]
+  remaining: "Toggle enabled and exercise multiple models on the same particles in execution order."
+
+- id: particles-prose-color-ramp-pairing
+  source: 40.2.3/prose/1
+  surface: runtime
+  status: partial
+  summary: "The shorter color and key arrays determine the valid key count, and the final paired color is retained."
+  evidence: ["model:Particles.ramp-tail"]
+  remaining: "Exercise both directions of count mismatch and empty arrays."
+
+- id: particles-prose-random-distribution
+  source: 40.2.4/prose/1
+  surface: runtime
+  status: partial
+  summary: "Emission uses a uniform distribution over its output domain with proportional variation bounded by the authored value. Zero variation fixes the result."
+  evidence: ["model:Particles.point-motion"]
+  remaining: "Measure the sampled distribution and boundaries for cone, surface, line, speed and lifetime values."
+
+- id: particles-prose-step-order
+  source: 40.2.5/prose/1
+  surface: runtime
+  status: partial
+  summary: "Event-cascade changes precede emission, physics and rendering in that order."
+  evidence: ["native:Particles: newborns reflect during their first integration step"]
+  remaining: "Exercise routed edits at the integration boundary."
+
+- id: particles-prose-interactions
+  source: 40.2.5/prose/2
+  surface: runtime
+  status: partial
+  summary: "Picking, pointing, navigation and collision follow the particle geometry type. Point, point sprite and line particles cannot be picked."
+  evidence: ["native:Particles: pick sensors and viewer collision see QUAD particles, not POINT ones"]
+  remaining: "Exercise the remaining geometry types and surface events, including forbidden sprite and line picks."
+
+- id: particles-prose-cpu-shader-input
+  source: 40.2.6/prose/1
+  surface: host
+  status: gap
+  summary: "An authored programmable shader requires CPU particle generation, whose per-frame positions become its geometry inputs."
+  remaining: "Render authored shaders with moving particles and assert CPU-provided positions."
+
+- id: particles-prose-emitter-switch
+  source: 40.3.1/prose/2
+  surface: runtime
+  status: verified
+  summary: "Turning the emitter off stops births while live particles finish their expected presentations."
+  evidence: ["model:Particles.emitter-off"]
+
+- id: particles-prose-emitter-properties
+  source: 40.3.1/prose/3
+  surface: runtime
+  status: partial
+  summary: "The emitter gives particles a speed independent of direction, per-particle mass, and an isotropic wind-facing area."
+  evidence: ["model:Particles.point-motion", "model:Particles.mass-zero"]
+  remaining: "Verify unit conversion, area scaling and the proportional speed variation range."
+
+- id: particles-prose-bounded-reflection
+  source: 40.4.1/prose/2
+  surface: runtime
+  status: partial
+  summary: "Both sides of a geometry boundary reflect particles at equal angles independent of the geometry solid flag."
+  evidence: ["model:Particles.bounded"]
+  remaining: "Exercise oblique, backside and two-sided reflection with differing solids and normals."
+
+- id: particles-prose-cone-placement
+  source: 40.4.2/prose/1
+  surface: runtime
+  status: partial
+  summary: "Cone particles start at the authored position and leave in directions distributed within the cone at the specified speed."
+  evidence: ["model:Particles.cone-motion", "native:Particles: ConeEmitter, PolylineEmitter and SurfaceEmitter placement"]
+  remaining: "Measure the directional distribution for nonzero angles."
+
+- id: particles-prose-cone-nonzero
+  source: 40.4.2/prose/1
+  surface: document
+  status: verified
+  summary: "A ConeEmitter requires a nonzero authored direction."
+  evidence: ["native:validate checks nonzero cone and wind particle directions"]
+
+- id: particles-prose-explosion
+  source: 40.4.3/prose/1
+  surface: runtime
+  status: partial
+  summary: "An ExplosionEmitter emits the available particles at local time zero from its source position in all directions."
+  evidence: ["model:Particles.burst"]
+  remaining: "Verify directional distribution and initial speed across the cohort."
+
+- id: particles-prose-constant-force
+  source: 40.4.4/prose/2
+  surface: runtime
+  status: verified
+  summary: "ForcePhysicsModel applies a constant force and leaves zero-mass particles unaffected."
+  evidence: ["model:Particles.constant-force", "model:Particles.mass-zero"]
+
+- id: particles-prose-line-points-quads
+  source: 40.4.5/prose/4
+  surface: runtime
+  status: partial
+  summary: "LINE aligns to velocity and uses height for length. POINT places a point. QUAD and TRIANGLE form local positive-Z faces, and SPRITE faces the screen. Particles are centered."
+  evidence: ["native:Particles: particleMesh expands each geometry type"]
+  remaining: "Verify transformed rendering, line length and per-frame sprite orientation in the host."
+
+- id: particles-prose-geometry-type
+  source: 40.4.5/prose/9
+  surface: runtime
+  status: partial
+  summary: "GEOMETRY renders each particle with authored geometry in local coordinates. Changes enter the next frame computation."
+  evidence: ["native:Particles: particleMesh expands each geometry type"]
+  remaining: "Verify changes to node fields and replacing the node while particles remain live."
+
+- id: particles-prose-appearance
+  source: 40.4.5/prose/11
+  surface: host
+  status: gap
+  summary: "Appearance applies to each particle. Explicit ramp coordinates take precedence and automatic generation uses the full particle volume."
+  remaining: "Compare automatic coordinates across the system and exercise multitexture and ramp precedence."
+
+- id: particles-prose-particle-color
+  source: 40.4.5/prose/15
+  surface: runtime
+  status: partial
+  summary: "Particle color keys are age in seconds, with HSV interpolation and per-vertex values. An authored material can override the ramp."
+  evidence: ["model:Particles.ramp"]
+  remaining: "Verify the material override and alpha across both rendering backends."
+
+- id: particles-prose-inactive-emitter
+  source: 40.4.5/prose/19
+  surface: runtime
+  status: partial
+  summary: "A missing emitter leaves isActive false. An unresolved external prototype waits for a valid emitter before starting its local clock."
+  evidence: ["model:Particles.missing-emitter"]
+  remaining: "Exercise the asynchronous prototype path and invalid emitter resolution."
+
+- id: particles-prose-enable
+  source: 40.4.5/prose/20
+  surface: runtime
+  status: verified
+  summary: "Disabling clears visible particles and signals inactive. Re-enabling restarts at time zero and sends an active event."
+  evidence: ["model:Particles.enabled"]
+
+- id: particles-prose-create-particles
+  source: 40.4.5/prose/21
+  surface: runtime
+  status: verified
+  summary: "Disabling createParticles stops births while allowing particles to age and the system to remain active."
+  evidence: ["model:Particles.keep-live"]
+
+- id: particles-prose-capacity
+  source: 40.4.5/prose/22
+  surface: host
+  status: partial
+  summary: "The live count is bounded by maxParticles, and the implementation must support at least 10,000 particles."
+  evidence: ["model:Particles.max-particles"]
+  remaining: "Exercise the minimum supported capacity in a configured host."
+
+- id: particles-prose-lifetime
+  source: 40.4.5/prose/23
+  surface: runtime
+  status: partial
+  summary: "Particles age in seconds with a nominal lifetime and proportional linear random variation."
+  evidence: ["model:Particles.lifetime"]
+  remaining: "Verify nonzero random variation boundaries and expiry scheduling."
+
+- id: particles-prose-size-cohorts
+  source: 40.4.5/prose/25
+  surface: runtime
+  status: gap
+  summary: "Particle size is width and height in length base units. Changes affect only new LINE, QUAD, SPRITE and TRIANGLE particles."
+  remaining: "Exercise old and new particles in the same frame for each shape and verify length unit conversion."
+
+- id: particles-prose-texture-keys
+  source: 40.4.5/prose/26
+  surface: runtime
+  status: partial
+  summary: "Texture coordinate sets advance discretely as particles age. LINE uses ordered endpoint pairs, QUAD and TRIANGLE use four counterclockwise corners, SPRITE uses the whole texture, and POINT and GEOMETRY ignore ramps."
+  evidence: ["native:Particles: colour and texture coordinate ramps"]
+  remaining: "Verify count errors and each geometry-specific mapping and boundary."
+
+- id: particles-prose-point-placement
+  source: 40.4.6/prose/2
+  surface: runtime
+  status: partial
+  summary: "PointEmitter uses an authored ray or emits randomly when direction is zero."
+  evidence: ["model:Particles.point-motion"]
+  remaining: "Exercise the all-direction distribution and source placement at nonzero coordinates."
+
+- id: particles-prose-polyline-placement
+  source: 40.4.7/prose/1
+  surface: runtime
+  status: partial
+  summary: "PolylineEmitter places particles along indexed coordinates, with an origin point fallback when coordinates are unavailable."
+  evidence: ["native:Particles: ConeEmitter, PolylineEmitter and SurfaceEmitter placement"]
+  remaining: "Verify no-coordinate fallback and sampling across unequal segment lengths."
+
+- id: particles-prose-surface-placement
+  source: 40.4.8/prose/1
+  surface: runtime
+  status: partial
+  summary: "SurfaceEmitter samples the surface and launches along the normal, including normal averaging. A non-solid surface can launch from either side."
+  evidence: ["model:Particles.surface-location"]
+  remaining: "Verify averaged normals, reversed side and invalid geometry handling."
+
+- id: particles-prose-volume-placement
+  source: 40.4.9/prose/1
+  surface: runtime
+  status: partial
+  summary: "VolumeEmitter uses a closed volume and can generate particles internally or externally according to internal."
+  evidence: ["model:Particles.volume-location"]
+  remaining: "Exercise the external path and verify the prescribed relationship between birth position and direction."
+
+- id: particles-prose-wind-direction
+  source: 40.4.10/prose/2
+  surface: document
+  status: partial
+  summary: "The wind direction is a unit vector and must be nonzero."
+  evidence: ["native:validate checks nonzero cone and wind particle directions"]
+  remaining: "Verify authored unit length and runtime normalization. The validator rejects the zero vector."
+
+- id: particles-prose-wind-pressure
+  source: 40.4.10/prose/3
+  surface: runtime
+  status: partial
+  summary: "Wind pressure depends on speed by the stated equation. Acceleration stops at wind speed. Gust is common per frame while turbulence affects directions per particle."
+  evidence: ["model:Particles.wind", "model:Particles.wind-pressure"]
+  remaining: "Exercise correlated gusts and independent bounded turbulence. The pressure interpretation is recorded in the model."
+
+- id: particles-prose-level-one
+  source: 40.5/table-40.2/8
+  surface: host
+  status: gap
+  summary: "Level 1 requires the base emitters and force and wind models. Its ParticleSystem requirement excludes SPRITE, GEOMETRY and the geometry field."
+  remaining: "Verify capability selection and the per-field rules in this level."
+
+- id: particles-prose-level-two
+  source: 40.5/table-40.2/15
+  surface: host
+  status: gap
+  summary: "Level 2 adds Texturing 1, bounded physics, surface and volume emitters and the SPRITE geometry type."
+  remaining: "Verify the complete level and its exclusion of GEOMETRY and the geometry field."
+
+- id: particles-prose-level-three
+  source: 40.5/table-40.2/20
+  surface: host
+  status: partial
+  summary: "Table 40.2 lists level 3 despite the introductory count of two. Level 3 adds complete ParticleSystem support including GEOMETRY and geometry."
+  evidence: ["native:Particles: particleMesh expands each geometry type"]
+  remaining: "Verify the full level including host capacity for custom geometry."
+
+- id: dis-prose-message-coverage
+  source: 28.2.1/prose/9
+  surface: host
+  status: partial
+  summary: "The six DIS nodes map the stated simulation message families. Other IEEE 1278 messages have no general X3D mapping."
+  evidence: ["native:DIS UDP: every PDU type survives an IEEE 1278.1 round trip"]
+  remaining: "Verify format interoperability against an independent implementation rather than an internal round trip alone."
+
+- id: dis-prose-udp-transport
+  source: 28.2.2/prose/1
+  surface: host
+  status: partial
+  summary: "DIS nodes exchange scene state over UDP, with unicast, multicast or broadcast transport and managed sockets."
+  evidence: ["native:DIS UDP: an EspduTransform writer feeds a reader through the socket"]
+  remaining: "Verify the applicable multicast and broadcast paths and resource release."
+
+- id: dis-prose-sensor-interface
+  source: 28.2.3/prose/2
+  surface: host
+  status: partial
+  summary: "The network sensors carry description, enabled and isActive and publish activity on reception and inactivity after a host-selected timeout."
+  evidence: ["native:DIS: an EspduTransform reader follows PDUs and dead-reckons between them"]
+  remaining: "Exercise enable changes and the receive timeout for each network sensor."
+
+- id: dis-prose-arrival-time
+  source: 28.2.3/prose/5
+  surface: host
+  status: partial
+  summary: "The X3D timestamp field represents the incoming message arrival in local system time."
+  evidence: ["native:DIS: a received timestamp becomes the scene time nearest its arrival"]
+  remaining: "Compare arrival time to the current use of the PDU stamp converted to the nearest scene hour."
+
+- id: dis-prose-network-mode
+  source: 28.2.3/prose/6
+  surface: host
+  status: partial
+  summary: "Standalone mode permits local ROUTEs and no network traffic. Reader and writer modes make a remote copy and a local source respectively. The event flags reflect exactly one mode at initialization and on changes."
+  evidence: ["native:DIS: mode flags follow networkMode", "native:DIS: a writer that turns reader retires its entity"]
+  remaining: "Observe traffic and routed events in all three modes across the four network sensor types."
+
+- id: dis-prose-intervals
+  source: 28.2.3/prose/11
+  surface: host
+  status: partial
+  summary: "Readers and writers use their configured intervals in seconds, and a zero interval disables that activity."
+  evidence: ["native:DIS: a writer and a reader in one scene, and readInterval 0"]
+  remaining: "Verify zero write interval, subsequent resumption and exact interval scheduling for the other network sensors."
+
+- id: dis-prose-identity
+  source: 28.2.3/prose/13
+  surface: host
+  status: partial
+  summary: "Site, application and entity identifiers are unsigned 16-bit values. Their triplet identifies an entity for the exercise and identifies one intended writer."
+  evidence: ["native:DIS UDP: an EspduTransform writer feeds a reader through the socket"]
+  remaining: "Verify independent packet values at both endpoints and matching across multiple distinct application owners."
+
+- id: dis-prose-address-and-relay
+  source: 28.2.3/prose/16
+  surface: host
+  status: partial
+  summary: "The address and port identify the socket endpoint. Relay host and port describe the unicast relay fallback for multicast connectivity."
+  evidence: ["native:DIS UDP: a socket carries PDUs, with and without an RTP header"]
+  remaining: "Exercise configuration and relay connection across the available transport modes."
+
+- id: dis-prose-rtp-header
+  source: 28.2.3/prose/17
+  surface: host
+  status: partial
+  summary: "The expected flag requests an RTP header on network messages and the heard flag reports its presence in incoming messages."
+  evidence: ["native:DIS UDP: a socket carries PDUs, with and without an RTP header", "native:DIS: TransmitterPdu, ReceiverPdu and SignalPdu"]
+  remaining: "Verify expected and heard independently in each network sensor."
+
+- id: dis-prose-geospatial
+  source: 28.2.3/prose/18
+  surface: host
+  status: partial
+  summary: "The reference frame and coordinates place child geometry in X3D base length units relative to the geospatial location."
+  evidence: ["native:DIS: geoCoords place a writer and a reader on the globe", "native:DIS radio PDUs: geoCoords place the visual on the globe"]
+  remaining: "Exercise frame changes and dynamic coordinate updates across PDU node types."
+
+- id: dis-prose-entity-manager
+  source: 28.3.1/prose/1
+  surface: host
+  status: partial
+  summary: "An incoming entity spawns an EspduTransform. The matched URL becomes an Inline child and additions and removals are published per update, including explicit removal and heartbeat expiration."
+  evidence: ["native:DIS: DISEntityManager adds and removes entities with the most specific mapping"]
+  remaining: "Verify batches of multiple arrivals and removals together and unmatched entity behavior."
+
+- id: dis-prose-mapping
+  source: 28.3.2/prose/1
+  surface: host
+  status: partial
+  summary: "Entity-type mapping uses the most specific matching ordered prefix. All fields following the first zero wildcard must also be zero."
+  evidence: ["native:DIS: DISEntityManager adds and removes entities with the most specific mapping"]
+  remaining: "Verify or diagnose invalid nonzero suffixes and check specificity ties."
+
+- id: dis-prose-transform-and-grouping
+  source: 28.3.3/prose/2
+  surface: host
+  status: partial
+  summary: "EspduTransform uses Transform fields and bounding hints and follows group child edit rules, including rejection of duplicates and ancestor cycles."
+  evidence: ["native:DIS: geometry helpers"]
+  remaining: "Verify the complete set of group edits, bounds and transform fields."
+
+- id: dis-prose-coordinate-conversion
+  source: 28.3.3/prose/4
+  surface: host
+  status: partial
+  summary: "The DIS transport converts X3D positions to its coordinate basis and back, with pose fields exposed in the X3D basis."
+  evidence: ["native:DIS: geometry helpers", "native:DIS UDP: an EspduTransform writer feeds a reader through the socket"]
+  remaining: "Verify the basis for all spatial fields at the network boundary."
+
+- id: dis-prose-articulation-count
+  source: 28.3.3/prose/6
+  surface: host
+  status: gap
+  summary: "The articulation count field is unsigned 8-bit. The X3D prose separately describes a PDU maximum of 78 records."
+  remaining: "Reconcile the stated record maximum with the existing 255-record implementation and the negotiated wire edition."
+
+- id: dis-prose-articulation-routing
+  source: 28.3.3/prose/7
+  surface: host
+  status: partial
+  summary: "The first eight entries have individual ROUTE inputs and outputs. Per-record arrays remain in order with the specified type widths and applicable change tracking."
+  evidence: ["native:DIS UDP: articulation values are a 32-bit float then 32 zero bits on the wire"]
+  remaining: "Verify array widths, record values under each designator and change indicators at the wire boundary."
+
+- id: dis-prose-marking-and-type
+  source: 28.3.3/prose/14
+  surface: host
+  status: gap
+  summary: "The entity marking has a stated 11-character maximum and the entity type includes primary and alternative IEEE/SISO enumeration records."
+  remaining: "Exercise marking and both enumerations against their field widths and supported variants."
+
+- id: dis-prose-dead-reckoning
+  source: 28.3.3/prose/17
+  surface: host
+  status: partial
+  summary: "Entity interpolation uses velocity and acceleration under the selected dead reckoning algorithm."
+  evidence: ["native:DIS: rotating body-axis dead reckoning is accurate for a small turn"]
+  remaining: "Verify the remaining algorithm variants and appropriate coordinate basis."
+
+- id: dis-prose-collision-events
+  source: 28.3.3/prose/18
+  surface: host
+  status: partial
+  summary: "The collision message maps identity, collision state and local time and preserves the event type and exercise sequence."
+  evidence: ["native:DIS: an EspduTransform reader follows PDUs and dead-reckons between them"]
+  remaining: "Check counter initialization and rollover and independently verify incoming event fields."
+
+- id: dis-prose-simulation-event-fields
+  source: 28.3.3/prose/20
+  surface: host
+  status: partial
+  summary: "The simulation event messages map onto the corresponding EspduTransform event fields described through paragraph 24."
+  evidence: ["native:DIS UDP: every PDU type survives an IEEE 1278.1 round trip"]
+  remaining: "Compare the full field mapping against the external wire standard."
+
+- id: dis-prose-create-and-remove
+  source: 28.3.3/prose/25
+  surface: host
+  status: partial
+  summary: "Entity lifecycle messages announce creation and removal using the identifying triplet."
+  evidence: ["native:DIS: a writer that stops sends a deactivated Entity State, then RemoveEntity"]
+  remaining: "Exercise startup, shutdown, in-scene addition and removal and independently validate captured messages."
+
+- id: dis-prose-radio-identity-and-reception
+  source: 28.3.4/prose/2
+  surface: host
+  status: partial
+  summary: "The entity and radio IDs identify a simulated radio. The receiver reports state, received dBm and the source transmitter identifiers."
+  evidence: ["native:DIS: TransmitterPdu, ReceiverPdu and SignalPdu"]
+  remaining: "Verify all receiver modes, units and ID boundary values."
+
+- id: dis-prose-radio-signal
+  source: 28.3.5/prose/2
+  surface: host
+  status: partial
+  summary: "The signal message carries encoded or raw simulation data. Its encoding class and type determine data interpretation, rates, lengths and samples."
+  evidence: ["native:DIS: TransmitterPdu, ReceiverPdu and SignalPdu"]
+  remaining: "Verify class-specific lengths and rate boundaries, including non-byte-aligned data and database index values."
+
+- id: dis-prose-radio-transmitter
+  source: 28.3.6/prose/3
+  surface: host
+  status: partial
+  summary: "The transmitter describes a simulated radio type and state, antenna placement and pattern, carrier and power, and the stated signaling parameters."
+  evidence: ["native:DIS UDP: Transmitter PDU variable parts are octets on the wire"]
+  remaining: "Verify type and state enumerations, coordinate precision, units, field widths and variable sections against the wire standard."
+
+- id: dis-prose-radio-display
+  source: 28.3.4/prose/6
+  surface: host
+  status: partial
+  summary: "All three radio PDU nodes can hide geometry, show a text trace or show default geometry. Unsupported higher modes fall back to the default. Bounds cover the display geometry."
+  evidence: ["native:DIS radio PDUs: whichGeometry selects the visualization"]
+  remaining: "Exercise the default fallback and bounding hints in all three node types."
+
+- id: dis-prose-level-one
+  source: 28.4/table-28.2/3
+  surface: host
+  status: gap
+  summary: "DIS level 1 requires full fields for EspduTransform and the three radio PDU nodes with the prerequisites in Table 28.2."
+  remaining: "Verify the full level in a configured host and external peer."
+
+- id: dis-prose-level-two
+  source: 28.4/table-28.2/9
+  surface: host
+  status: partial
+  summary: "DIS level 2 adds DISEntityManager and DISEntityTypeMapping with full field support."
+  evidence: ["native:DIS: DISEntityManager adds and removes entities with the most specific mapping"]
+  remaining: "Verify full level 2 coverage including async asset loading and model selection."

@@ -864,6 +864,21 @@ TEST_CASE("validate checks FloatVertexAttribute tuple lengths") {
   CHECK(issues.front().message == "FloatVertexAttribute.value length must be a multiple of numComponents");
 }
 
+TEST_CASE("validate checks nonzero cone and wind particle directions") {
+  const auto doc = parse(
+      R"(<X3D version='4.0' profile='Full'><Scene>)"
+      R"(<ParticleSystem><ConeEmitter/><WindPhysicsModel/></ParticleSystem>)"
+      R"(<ParticleSystem><PointEmitter direction='0 0 0'/></ParticleSystem>)"
+      R"(<ParticleSystem><ConeEmitter direction='0 0 0'/>)"
+      R"(<WindPhysicsModel direction='0 0 0'/></ParticleSystem></Scene></X3D>)");
+  const auto issues = only(doc, Category::Value);
+  REQUIRE(issues.size() == 2);
+  CHECK(std::ranges::all_of(issues, [](const auto &issue) { return issue.severity == Severity::Error; }));
+  for (const std::string_view expected : {"ConeEmitter.direction must be nonzero",
+                                         "WindPhysicsModel.direction must be nonzero"})
+    CHECK(std::ranges::any_of(issues, [&](const auto &issue) { return issue.message == expected; }));
+}
+
 TEST_CASE("MPEG4Interactive counts UTF-8 octets in authored DEF names") {
   std::string prefix;
   for (int i = 0; i < 25; ++i) prefix += "\xC3\xA9";

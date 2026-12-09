@@ -131,3 +131,9 @@ F:
 '31':
   sha256: c660d61554056c5ce8d52714a6fc95cf3a47dc85849788f567857bbe3ca59903
   summary: Reviewed shader selection, node and host obligations, pipeline states, uniforms and attributes, source lifecycle, all eight concrete nodes and the Shaders support level.
+'40':
+  sha256: f9a527c7cfc01abb57c4dd0c2c17e88a7856470a699939606bb6fefb5d27a164
+  summary: Reviewed emission and physics, event and rendering order, capacity, old and new cohorts, age ramps, all particle forms and the three support levels listed in Table 40.2.
+'28':
+  sha256: e2df0c272073aa1474eea83eea7665aefd6edf38be4b1f6d5c257fb670ed9642
+  summary: Reviewed network configuration, event timing and identity, geospatial placement, entity management, all simulation and radio message mappings, and both support levels.
