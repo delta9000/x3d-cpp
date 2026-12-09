@@ -523,6 +523,12 @@ private:
     }
     // §35: a ProximitySensor tracks the viewer of its own layer.
     const X3DNode *layer = ctx.layerOf(node);
+    if (ctx.viewpointFramed(layer)) {
+      // viewAll does not sense along its move. Resume from the new position
+      // at the next sensing tick without interpolating across the jump.
+      motion_.erase(node);
+      return;
+    }
     const SFVec3f eyeWorld = ctx.cameraWorldPosition(layer);
     const bool geographic = dynamic_cast<const x3d::nodes::GeoProximitySensor *>(node) != nullptr;
     Mat4 tangent = Mat4::identity();

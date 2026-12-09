@@ -550,6 +550,13 @@ public:
   bool viewpointJumped(const X3DNode *layer) const {
     return layer == activeLayer() && viewpointJumpTick_ == tickGeneration_;
   }
+  void markViewpointFramed() {
+    framedLayer_ = activeLayer();
+    viewpointFrameTick_ = tickGeneration_;
+  }
+  bool viewpointFramed(const X3DNode *layer) const {
+    return layer == framedLayer_ && viewpointFrameTick_ == tickGeneration_;
+  }
   // Consumer → runtime pointer input (input seam, spec §4.1/§6).
   // Call these between ticks to feed the current pointer state; each
   // bumps PointerState::revision so PointingSensorSystem can skip ticks
@@ -1066,6 +1073,8 @@ private:
   double now_ = 0.0;
   std::uint64_t tickGeneration_ = 0; // monotonic advance count; see tickGeneration()
   std::optional<std::uint64_t> viewpointJumpTick_;
+  std::optional<std::uint64_t> viewpointFrameTick_;
+  const X3DNode *framedLayer_ = nullptr;
   // The last two generations whose tick ended with changes; see
   // droppedDirtyGeneration().
   std::uint64_t lastDirtyGeneration_ = 0;
