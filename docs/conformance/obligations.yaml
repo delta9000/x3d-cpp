@@ -9551,24 +9551,23 @@
 - id: mpeg4-prose-indexed-face-capacity
   source: D.5/table-D.3/18
   surface: host
-  status: partial
+  status: verified
   summary: "IndexedFaceSet limits are 10 vertices per face, 5,000 faces and fewer than 65,535 file indices. The host index capacity is 65,535 per index field."
   evidence:
     - "native:Interchange-family profiles validate IndexedFaceSet file limits"
     - "native:profile index limits apply to every IndexedFaceSet array and each source scope"
-  remaining: "Exercise the runtime storage capacity of 65,535 slots independently for each index field."
-  sdk:
-    disposition: sdk
+    - "native:x3d_cpuraster_interchange_test"
 
 - id: mpeg4-prose-indexed-face-validity
   source: D.5/table-D.3/18
   surface: host
-  status: partial
+  status: verified
   summary: "IndexedFaceSet requires well-defined convex faces, explicit terminators, distinct coordinates and planar non-self-intersecting faces. Only crease angles zero and pi are required."
   evidence:
     - "native:Interchange-family profiles validate IndexedFaceSet file limits"
     - "native:Geometry3D level 2 validates complete and well-defined IndexedFaceSet faces"
-  remaining: "Verify the convex-face and limited crease configuration in a renderer, including permitted field omissions."
+    - "native:x3d_cpuraster_interchange_test"
+    - "native:mesh builder crease normals: creaseAngle smooths shared corners"
 
 - id: mpeg4-prose-line-capacities
   source: D.5/table-D.3/19
@@ -9981,9 +9980,11 @@
 - id: interchange-prose-indexed-face-host
   source: B.5/table-B.3/15
   surface: host
-  status: partial
-  summary: "Required rendering covers convex faces and crease angles of zero or pi. The row permits omissions for ccw and the listed normal and index fields."
-  remaining: "Verify the reduced renderer behavior and all required field limits in a host."
+  status: verified
+  summary: "The CPU raster host presents convex faces, verifies crease angles zero and pi with the optional fields omitted, and exercises 5,000 faces with a 10-corner terminal face and the separate 65,535-slot index minima."
+  evidence:
+    - "native:x3d_cpuraster_interchange_test"
+    - "native:mesh builder crease normals: creaseAngle smooths shared corners"
 
 - id: interchange-prose-line-capacities
   source: B.5/table-B.3/16
@@ -10350,9 +10351,11 @@
 - id: interactive-prose-indexed-face-host
   source: C.5/table-C.3/22
   surface: host
-  status: partial
-  summary: "Required rendering covers convex faces and crease angles of zero or pi. The row permits omissions for ccw and the listed normal and index fields."
-  remaining: "Verify the reduced renderer behavior and all required field limits in a host."
+  status: verified
+  summary: "The CPU raster host presents convex faces, verifies crease angles zero and pi with the optional fields omitted, and exercises 5,000 faces with a 10-corner terminal face and the separate 65,535-slot index minima."
+  evidence:
+    - "native:x3d_cpuraster_interchange_test"
+    - "native:mesh builder crease normals: creaseAngle smooths shared corners"
 
 - id: interactive-prose-line-capacities
   source: C.5/table-C.3/23
@@ -10711,14 +10714,11 @@
 - id: cadinterchange-prose-indexed-face-capacities
   source: H.5/table-H.3/19
   surface: host
-  status: partial
-  summary: "The listed quad and indexed triangle forms require 5,592,405 faces and indices. The table also lists an index limit on QuadSet, which has no authored index field."
+  status: verified
+  summary: "The SDK accepts the authored CAD index capacities and extracts 5,592,405 faces of each quad and indexed triangle form at the independent browser minimum. QuadSet uses an unindexed point array."
+  finding: CAD-QUADSET-INDEX-LIMIT
   evidence:
     - "native:RuntimeSession: CADInterchange exercises geometry limits with full-sized arrays"
-  finding: CAD-QUADSET-INDEX-LIMIT
-  remaining: "The extracted indexed meshes reach their authored index boundaries. Verify the independent browser face capacity for the indexed forms and for QuadSet, beyond what the corresponding authored arrays can encode."
-  sdk:
-    disposition: sdk
 
 - id: cadinterchange-prose-geometry-capacities
   source: H.5/table-H.3/39
@@ -11016,17 +11016,19 @@
 - id: immersive-prose-indexed-face-file
   source: E.5/table-E.3/28
   surface: document
-  status: partial
+  status: verified
   summary: "Validation checks 10 vertices per face, 5,000 faces and fewer than 15,000 entries per authored index field."
-  evidence: ["native:Immersive, Full and MedicalInterchange limit IndexedFaceSet index fields"]
-  remaining: "Exercise the file restriction for mesh data in prototype bodies. The index cap is applied to each field independently."
+  evidence:
+    - "native:Immersive, Full and MedicalInterchange limit IndexedFaceSet index fields"
+    - "native:profile index limits apply to every IndexedFaceSet array and each source scope"
 
 - id: immersive-prose-indexed-face-host
   source: E.5/table-E.3/28
   surface: host
-  status: gap
-  summary: "The browser must present faces with up to 10 vertices and support 5,000 faces and 15,000 entries in each index field."
-  remaining: "Measure maximum mesh capacity and render representative boundary cases."
+  status: verified
+  summary: "At the independent browser minima, the CPU raster host presents the final 10-corner face in a 5,000-face mesh and consumes terminal attributes from each 15,000-slot index array."
+  evidence:
+    - "native:x3d_cpuraster_interchange_test"
 
 - id: immersive-prose-indexedlineset
   source: E.5/table-E.3/29
@@ -11669,17 +11671,19 @@
 - id: medicalinterchange-prose-indexed-face-file
   source: M.5/table-M.3/37
   surface: document
-  status: partial
+  status: verified
   summary: "Validation checks 10 vertices per face, 5,000 faces and fewer than 15,000 entries per authored index field."
-  evidence: ["native:Immersive, Full and MedicalInterchange limit IndexedFaceSet index fields"]
-  remaining: "Exercise the file restriction for mesh data in prototype bodies. The index cap is applied to each field independently."
+  evidence:
+    - "native:Immersive, Full and MedicalInterchange limit IndexedFaceSet index fields"
+    - "native:profile index limits apply to every IndexedFaceSet array and each source scope"
 
 - id: medicalinterchange-prose-indexed-face-host
   source: M.5/table-M.3/37
   surface: host
-  status: gap
-  summary: "The browser must present faces with up to 10 vertices and support 5,000 faces and 15,000 entries in each index field."
-  remaining: "Measure maximum mesh capacity and render representative boundary cases."
+  status: verified
+  summary: "At the independent browser minima, the CPU raster host presents the final 10-corner face in a 5,000-face mesh and consumes terminal attributes from each 15,000-slot index array."
+  evidence:
+    - "native:x3d_cpuraster_interchange_test"
 
 - id: medicalinterchange-prose-indexedlineset
   source: M.5/table-M.3/38
@@ -12884,17 +12888,19 @@
 - id: full-prose-indexed-face-file
   source: F.5/table-F.3/91
   surface: document
-  status: partial
+  status: verified
   summary: "Validation checks 10 vertices per face, 5,000 faces and fewer than 15,000 entries per authored index field."
-  evidence: ["native:Immersive, Full and MedicalInterchange limit IndexedFaceSet index fields"]
-  remaining: "Exercise the file restriction for mesh data in prototype bodies. The index cap is applied to each field independently."
+  evidence:
+    - "native:Immersive, Full and MedicalInterchange limit IndexedFaceSet index fields"
+    - "native:profile index limits apply to every IndexedFaceSet array and each source scope"
 
 - id: full-prose-indexed-face-host
   source: F.5/table-F.3/91
   surface: host
-  status: gap
-  summary: "The browser must present faces with up to 10 vertices and support 5,000 faces and 15,000 entries in each index field."
-  remaining: "Measure maximum mesh capacity and render representative boundary cases."
+  status: verified
+  summary: "At the independent browser minima, the CPU raster host presents the final 10-corner face in a 5,000-face mesh and consumes terminal attributes from each 15,000-slot index array."
+  evidence:
+    - "native:x3d_cpuraster_interchange_test"
 
 - id: full-prose-indexedlineset
   source: F.5/table-F.3/92
