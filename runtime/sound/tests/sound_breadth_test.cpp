@@ -208,6 +208,22 @@ TEST_CASE(
   }
 }
 
+TEST_CASE("ChannelMerger downmixes each multichannel input in its own slot") {
+  auto stereo = buffer({0.25f, 0.75f});
+  stereo->setNumberOfChannels(2);
+  auto quad = buffer({0.125f, 0.25f, 0.375f, 0.5f});
+  quad->setNumberOfChannels(4);
+  auto merger = std::make_shared<ChannelMerger>();
+  merger->setChildren({stereo, quad});
+  SoundScene rig({destination({merger})});
+  CHECK(rig.stereo(1) == MFFloat{0.5f, 0.3125f});
+  rig.ctx.tick(0.25);
+  CHECK(merger->getChannelCount() == 2);
+  rig.ctx.postEvent(merger.get(), "channelInterpretation", ChannelInterpretationChoices::DISCRETE);
+  rig.ctx.tick(0.5);
+  CHECK(rig.stereo(1) == MFFloat{0.25f, 0.125f});
+}
+
 TEST_CASE("ChannelSplitter outputs feed the corresponding receiving nodes") {
   auto stereo = std::make_shared<ChannelMerger>();
   stereo->setChildren({oscillator(400.0f), oscillator(800.0f)});
@@ -225,6 +241,48 @@ TEST_CASE("ChannelSplitter outputs feed the corresponding receiving nodes") {
   CHECK(goertzel(ear(out, 0), 400.0, kRate) < 1e-5);
   CHECK(goertzel(ear(out, 1), 400.0, kRate) == doctest::Approx(1.0));
   CHECK(goertzel(ear(out, 1), 800.0, kRate) < 1e-5);
+}
+
+TEST_CASE("ChannelSplitter preserves sparse output indices across width changes") {
+  MFFloat samples(kMaxAudioChannels, 0.0f);
+  samples.front() = 0.125f;
+  samples.back() = 0.75f;
+  auto source = buffer(std::move(samples));
+  source->setNumberOfChannels(kMaxAudioChannels);
+  auto splitter = std::make_shared<ChannelSplitter>();
+  splitter->setChildren({source});
+  auto first = std::make_shared<Gain>();
+  auto last = std::make_shared<Gain>();
+  auto overflow = std::make_shared<Gain>();
+  MFNode outputs(kMaxAudioChannels + 1);
+  outputs.front() = first;
+  outputs[kMaxAudioChannels - 1] = last;
+  outputs.back() = overflow;
+  splitter->setOutputs(outputs);
+  SoundScene rig({splitter, destination({first}), destination({last}), destination({overflow})});
+  CHECK(rig.mono(1, 0) == MFFloat{0.125f});
+  CHECK(rig.mono(1, 1) == MFFloat{0.75f});
+  CHECK(rig.mono(1, 2) == MFFloat{0.0f});
+  rig.ctx.tick(0.25);
+  CHECK(splitter->getChannelCount() == kMaxAudioChannels);
+
+  source->setBuffer(MFFloat{0.25f, 0.75f});
+  source->setNumberOfChannels(2);
+  outputs.front().reset();
+  outputs[1] = first;
+  splitter->setOutputs(outputs);
+  rig.ctx.tick(0.5);
+  CHECK(rig.mono(1, 0) == MFFloat{0.75f});
+  CHECK(rig.mono(1, 1) == MFFloat{0.0f});
+  rig.ctx.tick(0.75);
+  CHECK(splitter->getChannelCount() == 2);
+
+  splitter->setEnabled(false);
+  splitter->setGain(0.25f);
+  rig.ctx.tick(1.0);
+  CHECK(rig.mono(1, 0) == MFFloat{0.5f});
+  CHECK(rig.mono(1, 1) == MFFloat{0.5f});
+  CHECK(rig.mono(1, 2) == MFFloat{0.5f});
 }
 
 TEST_CASE("Channel meters publish in graph enrollment order") {
@@ -281,6 +339,29 @@ TEST_CASE("ChannelSelector uses the configured width and Web Audio mix rules") {
     SoundScene rig({destination({selector})});
     CHECK(rms(rig.mono(4800)) == 0.0);
   }
+}
+
+TEST_CASE("ChannelSelector accepts the last supported index and bypasses when disabled") {
+  MFFloat samples(kMaxAudioChannels, 0.0f);
+  samples.front() = 0.125f;
+  samples[1] = 0.25f;
+  samples.back() = 0.75f;
+  auto source = buffer(std::move(samples));
+  source->setNumberOfChannels(kMaxAudioChannels);
+  auto selector = std::make_shared<ChannelSelector>();
+  selector->setChildren({source});
+  selector->setGain(0.5f);
+  selector->setChannelSelection(kMaxAudioChannels - 1);
+  SoundScene rig({destination({selector})});
+  CHECK(rig.stereo(1) == MFFloat{0.375f, 0.375f});
+  rig.ctx.tick(0.25);
+  CHECK(selector->getChannelCount() == kMaxAudioChannels);
+  rig.ctx.postEvent(selector.get(), "channelSelection", SFInt32{2147483647});
+  rig.ctx.tick(0.5);
+  CHECK(rig.stereo(1) == MFFloat{0.0f, 0.0f});
+  rig.ctx.postEvent(selector.get(), "enabled", false);
+  rig.ctx.tick(0.75);
+  CHECK(rig.stereo(1) == MFFloat{0.125f, 0.25f});
 }
 
 TEST_CASE("SpatialSound Doppler uses tick motion without retuning a shared dry "

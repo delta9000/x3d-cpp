@@ -7222,3 +7222,26 @@
     The support table refers to skinBindingCoords and skinBindingNormals, the
     names in the node grammar and X3D 4.0 Unified Object Model. The SDK
     exposes those names in the generated bindings and codecs.
+
+
+- id: SOUND-MERGER-OUTPUT-WORDING
+  nodes: [ChannelMerger]
+  clause: "16.4.6"
+  severity: major
+  status: open
+  summary: Part 1 describes a single output channel, while Web Audio defines a single multichannel output stream.
+  note: >-
+    The runtime uses the Web Audio slot model. Tests distinguish several
+    input widths, mixing rules, and silent slots. The literal Part 1
+    single-channel requirement remains unresolved.
+
+- id: SOUND-SPLITTER-OVERSIZED-BYPASS
+  nodes: [ChannelSplitter]
+  clause: "16.3.1, 16.4.8"
+  severity: minor
+  status: fixed
+  summary: A disabled ChannelSplitter forwards the input to every declared receiver.
+  note: >-
+    Each output keeps its positional index. Enabled taps beyond the
+    supported bus width emit silence. When disabled, all taps bypass
+    selection and gain, including taps beyond the bus width.
