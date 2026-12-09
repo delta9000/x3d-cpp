@@ -6248,9 +6248,9 @@
 - id: networking-import-use
   source: 9.2.5/prose/10
   surface: runtime
-  status: partial
+  status: verified
   summary: "IMPORT names are limited to route endpoints and cannot instantiate a USE."
-  remaining: "Add a negative check for IMPORT aliases used as USE in every input encoding."
+  evidence: ["native:an exported and imported node can receive a ROUTE but cannot be instanced by USE"]
 
 - id: networking-import-explicit
   source: 9.2.5/prose/11
@@ -6277,10 +6277,11 @@
 - id: networking-export-use
   source: 9.2.6/prose/9
   surface: runtime
-  status: partial
+  status: verified
   summary: "A node exposed by EXPORT can be routed through an IMPORT and cannot be instantiated through the alias."
-  evidence: ["native:import_export_wire_route_to_imported_as_name"]
-  remaining: "Add cross-encoding negative USE checks."
+  evidence:
+    - "native:import_export_wire_route_to_imported_as_name"
+    - "native:an exported and imported node can receive a ROUTE but cannot be instanced by USE"
 
 - id: networking-export-local
   source: 9.2.6/prose/10
