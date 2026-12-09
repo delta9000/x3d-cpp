@@ -13,6 +13,7 @@
 #include "SceneExtractor.hpp"
 
 #include "x3d/nodes/FontStyle.hpp"
+#include "x3d/nodes/LineProperties.hpp"
 #include "x3d/nodes/ScreenFontStyle.hpp"
 #include "x3d/nodes/StaticGroup.hpp"
 #include "x3d/nodes/Text.hpp"
@@ -326,6 +327,13 @@ bool acceptsAcousticInput(const X3DNode &node, std::string_view field, const std
   return *coefficient >= 0.0f && *coefficient <= 1.0f;
 }
 
+// §12.4.4: values above 5 can name host-supported optional line styles.
+bool acceptsLineInput(const X3DNode &node, std::string_view field, const std::any &value) {
+  const auto *style = std::any_cast<SFInt32>(&value);
+  return field != "linetype" || !style || *style >= 1 ||
+         !dynamic_cast<const nodes::LineProperties *>(&node);
+}
+
 // §15.4.1, §15.4.2 and §36.4.4. Reader reflection may retain invalid
 // authored values for diagnostics. Live inputs must stay within these ranges.
 bool acceptsTextInput(const X3DNode &node, std::string_view field, const std::any &value) {
@@ -459,7 +467,8 @@ FieldWriteResult X3DExecutionContext::postEvent(X3DNode *node, const std::string
   if (!valueFitsField(*node, *info, value)) return FieldWriteResult::TypeMismatch;
   if (!acceptsTextInput(*node, canonical, value) ||
       !acceptsAppearanceInput(*node, canonical, value) ||
-      !acceptsAcousticInput(*node, canonical, value))
+      !acceptsAcousticInput(*node, canonical, value) ||
+      !acceptsLineInput(*node, canonical, value))
     return FieldWriteResult::Filtered;
   return cascade_.postEvent(node, field, std::move(value))
       ? FieldWriteResult::Ok : FieldWriteResult::TypeMismatch;
@@ -863,7 +872,8 @@ void X3DExecutionContext::installFieldWriteObserver() {
     if (isStaticGroupField(a.node, a.field)) return false;
     if (!acceptsTextInput(*a.node, a.field, value) ||
         !acceptsAppearanceInput(*a.node, a.field, value) ||
-        !acceptsAcousticInput(*a.node, a.field, value)) return false;
+        !acceptsAcousticInput(*a.node, a.field, value) ||
+        !acceptsLineInput(*a.node, a.field, value)) return false;
     if (value.type() != typeid(SFNode) && value.type() != typeid(MFNode)) return true;
     if (a.field != "removeChildren" && wouldCrossStaticGroup(value)) return false;
     // The field must be a containment field of the node itself.

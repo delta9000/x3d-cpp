@@ -147,6 +147,39 @@ TEST_CASE("FillProperties field edits and replacement update render material") {
   CHECK(ex.item(id).material.fill.hatchStyle == 6);
 }
 
+TEST_CASE("LineProperties publishes applied state, raw styles and width edits") {
+  auto shape = makeTriShape();
+  auto appearance = createX3DNode("Appearance");
+  auto line = createX3DNode("LineProperties");
+  setF(shape, "appearance", std::any(SFNode{appearance}));
+  setF(appearance, "lineProperties", std::any(SFNode{line}));
+  Scene scene;
+  scene.addRootNode(shape);
+  X3DExecutionContext ctx;
+  ctx.buildSceneGraph(scene);
+  extract::SceneExtractor ex(ctx, scene);
+  const auto snapshot = ex.fullSnapshot();
+  REQUIRE(snapshot.added.size() == 1);
+  const auto id = snapshot.added[0];
+  CHECK(ex.item(id).material.line == extract::LinePropertiesDesc{true, 1, 0.0f});
+
+  CHECK(ctx.writeField(line.get(), "linetype", SFInt32{0}) == FieldWriteResult::Filtered);
+  CHECK(ctx.postEvent(line.get(), "set_linetype", SFInt32{-5}) == FieldWriteResult::Filtered);
+  REQUIRE(ctx.writeField(line.get(), "linetype", SFInt32{23}) == FieldWriteResult::Ok);
+  REQUIRE(ctx.writeField(line.get(), "linewidthScaleFactor", SFFloat{-2}) == FieldWriteResult::Ok);
+  REQUIRE(ctx.writeField(line.get(), "applied", SFBool{false}) == FieldWriteResult::Ok);
+  ctx.tick(1.0);
+  CHECK(ex.delta().updatedMaterial == std::vector<extract::RenderItemId>{id});
+  CHECK(ex.item(id).material.line == extract::LinePropertiesDesc{false, 23, -2.0f});
+
+  REQUIRE(ctx.postEvent(line.get(), "set_linetype", SFInt32{5}) == FieldWriteResult::Ok);
+  REQUIRE(ctx.writeField(line.get(), "linewidthScaleFactor", SFFloat{2.5f}) == FieldWriteResult::Ok);
+  REQUIRE(ctx.writeField(line.get(), "applied", SFBool{true}) == FieldWriteResult::Ok);
+  ctx.tick(2.0);
+  CHECK(ex.delta().updatedMaterial == std::vector<extract::RenderItemId>{id});
+  CHECK(ex.item(id).material.line == extract::LinePropertiesDesc{true, 5, 2.5f});
+}
+
 TEST_CASE("AcousticProperties reach the render material and follow field edits") {
   auto shape = makeTriShape();
   auto app = createX3DNode("Appearance");
