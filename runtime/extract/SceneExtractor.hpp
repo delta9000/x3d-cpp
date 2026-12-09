@@ -574,6 +574,7 @@ public:
   // current camera. Works before the first extraction and after same-tick edits.
   static Aabb visibleGeometryBounds(const X3DExecutionContext &ctx);
   static X3DExecutionContext::SoundPlacements visibleSoundPlacements(const X3DExecutionContext &ctx);
+  static std::vector<X3DExecutionContext::SoundInstance> visibleSoundInstances(const X3DExecutionContext &ctx);
 
   // §10.3.1: authored or computed boxes for selected placements with
   // bboxDisplay TRUE, in scene walk order, including hidden content.

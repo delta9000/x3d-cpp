@@ -1516,6 +1516,12 @@ std::optional<X3DExecutionContext::SoundPlacements> X3DExecutionContext::visible
   return extract::SceneExtractor::visibleSoundPlacements(*this);
 }
 
+std::optional<std::vector<X3DExecutionContext::SoundInstance>>
+X3DExecutionContext::visibleSoundInstances() const {
+  if (!scene_) return std::nullopt;
+  return extract::SceneExtractor::visibleSoundInstances(*this);
+}
+
 Mat4 X3DExecutionContext::layoutPathFrame(const extract::PathKey &path, const X3DNode *node) const {
   const X3DNode *layer = layering::layerOfPath(path);
   const layout::FrameSource frames = frameSource();

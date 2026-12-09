@@ -6,22 +6,27 @@
 #include "AudioStreams.hpp"
 #include "MediaTimeSystem.hpp"
 #include "SoundSystem.hpp"
-#include "MediaTimeSystem.hpp"
 #include "SoundTimeSystem.hpp"
 #include "dsp/BuiltinDspBackend.hpp"
 
 #include "X3DExecutionContext.hpp"
 #include "X3DScene.hpp"
+#include "ViewpointBindSystem.hpp"
+#include "tests/dsp_metrics.hpp"
 
 #include "x3d/nodes/AudioDestination.hpp"
 #include "x3d/nodes/BufferAudioSource.hpp"
 #include "x3d/nodes/Gain.hpp"
 #include "x3d/nodes/Group.hpp"
+#include "x3d/nodes/Layer.hpp"
+#include "x3d/nodes/LayerSet.hpp"
 #include "x3d/nodes/MicrophoneSource.hpp"
 #include "x3d/nodes/OscillatorSource.hpp"
 #include "x3d/nodes/StreamAudioDestination.hpp"
 #include "x3d/nodes/StreamAudioSource.hpp"
 #include "x3d/nodes/Switch.hpp"
+#include "x3d/nodes/Transform.hpp"
+#include "x3d/nodes/Viewpoint.hpp"
 
 #include <cmath>
 #include <memory>
@@ -366,6 +371,204 @@ TEST_CASE("ListenerPointSource pulls classic Sound without advancing the audible
     CHECK(audible.front() == doctest::Approx(sample * std::sqrt(0.5f)));
     CHECK(captured == audible);
   }
+}
+
+TEST_CASE("Recorded listener Doppler follows viewpoint motion and resets on a viewpoint bind") {
+  auto osc = std::make_shared<OscillatorSource>();
+  osc->setFrequency(900.0f);
+  auto source = std::make_shared<SpatialSound>();
+  source->setLocation({0, 0, -100});
+  source->setRolloffFactor(0);
+  source->setChildren({osc});
+  auto near = std::make_shared<Viewpoint>();
+  near->setPosition({0, 0, 0});
+  auto far = std::make_shared<Viewpoint>();
+  far->setPosition({0, 0, 50});
+  auto listener = std::make_shared<ListenerPointSource>();
+  listener->setTrackCurrentView(true);
+  listener->setDopplerEnabled(true);
+  auto stream = std::make_shared<StreamAudioDestination>();
+  stream->setChildren({listener});
+
+  Scene scene;
+  scene.rootNodes = {near, far, source, stream};
+  LiveScene s;
+  s.ctx.buildSceneGraph(scene);
+  s.ctx.addSystem(attachViewpointBind(s.ctx));
+  s.clock->attach(osc.get(), s.ctx);
+  s.clock->attach(listener.get(), s.ctx);
+  s.sound->attach(source.get(), s.ctx);
+  s.sound->attach(stream.get(), s.ctx);
+  MFFloat captured;
+  s.sound->setAudioOutputSink([&](const AudioStreamOutput &out) { captured = *out.samples; });
+  auto render = [&](double now) {
+    s.step(now);
+    s.sound->renderStreams(4800, kRate, 1);
+    REQUIRE(captured.size() == 4800);
+  };
+  auto strength = [&](double hz) { return x3d::test::goertzel(captured, hz, kRate); };
+
+  render(0);
+  CHECK(s.ctx.boundViewpoint() == near.get());
+  CHECK(strength(900) > 0.45);
+  REQUIRE(s.ctx.postEvent(near.get(), "position", SFVec3f{0, 0, -34.3f}) == FieldWriteResult::Ok);
+  render(1);
+  CHECK(strength(990) > 0.45);
+  CHECK(strength(900) < 0.01);
+  REQUIRE(s.ctx.postEvent(far.get(), "set_bind", SFBool{true}) == FieldWriteResult::Ok);
+  render(2);
+  CHECK(s.ctx.boundViewpoint() == far.get());
+  CHECK(strength(900) > 0.45);
+  CHECK(strength(990) < 0.01);
+  REQUIRE(s.ctx.postEvent(far.get(), "position", SFVec3f{0, 0, 15.7f}) == FieldWriteResult::Ok);
+  render(3);
+  CHECK(strength(990) > 0.45);
+}
+
+TEST_CASE("Listener capture mixes each traversed placement of a shared emitter") {
+  auto pcm = std::make_shared<BufferAudioSource>();
+  pcm->setBuffer({0.125f, 0.25f, 0.375f, 0.5f});
+  pcm->setSampleRate(kRate);
+  pcm->setLoop(true);
+  SFNode emitter;
+  SUBCASE("classic Sound") {
+    auto classic = std::make_shared<Sound>();
+    classic->setMinBack(5);
+    classic->setMinFront(5);
+    classic->setChildren({pcm});
+    emitter = classic;
+  }
+  SUBCASE("SpatialSound") {
+    auto spatial = std::make_shared<SpatialSound>();
+    spatial->setRolloffFactor(0);
+    spatial->setChildren({pcm});
+    emitter = spatial;
+  }
+  auto left = std::make_shared<Transform>();
+  left->setTranslation({-4, 0, 0});
+  left->setChildren({emitter});
+  auto right = std::make_shared<Transform>();
+  right->setTranslation({4, 0, 0});
+  right->setChildren({emitter});
+  auto gate = std::make_shared<Switch>();
+  gate->setChildren({right});
+  gate->setWhichChoice(0);
+  auto listener = std::make_shared<ListenerPointSource>();
+  listener->setGain(0.5f);
+  auto stream = std::make_shared<StreamAudioDestination>();
+  stream->setChildren({listener});
+
+  Scene scene;
+  scene.rootNodes = {left, gate, stream};
+  LiveScene s;
+  s.ctx.buildSceneGraph(scene);
+  auto mediaClock = std::make_shared<MediaTimeSystem>();
+  mediaClock->attach(pcm.get(), s.ctx);
+  s.ctx.addSystem(mediaClock);
+  s.clock->attach(listener.get(), s.ctx);
+  s.sound->attach(emitter.get(), s.ctx);
+  s.sound->attach(stream.get(), s.ctx);
+  MFFloat captured;
+  s.sound->setAudioOutputSink([&](const AudioStreamOutput &out) { captured = *out.samples; });
+  auto render = [&](double now, float leftLevel, float rightLevel) {
+    s.step(now);
+    s.sound->renderStreams(1, kRate);
+    REQUIRE(captured.size() == 2);
+    CHECK(captured[0] == doctest::Approx(leftLevel));
+    CHECK(captured[1] == doctest::Approx(rightLevel));
+  };
+
+  render(0, 0.0625f, 0.0625f);
+  REQUIRE(s.ctx.postEvent(gate.get(), "whichChoice", SFInt32{-1}) == FieldWriteResult::Ok);
+  render(1, 0.125f, 0);
+  REQUIRE(s.ctx.postEvent(gate.get(), "whichChoice", SFInt32{0}) == FieldWriteResult::Ok);
+  render(2, 0.1875f, 0.1875f);
+}
+
+TEST_CASE("Listener recordings isolate placements of one SpatialSound across layers") {
+  auto pcm = std::make_shared<BufferAudioSource>();
+  pcm->setBuffer({0.25f});
+  pcm->setSampleRate(kRate);
+  pcm->setLoop(true);
+  auto emitter = std::make_shared<SpatialSound>();
+  emitter->setRolloffFactor(0);
+  emitter->setChildren({pcm});
+
+  auto layers = std::make_shared<LayerSet>();
+  MFNode entries;
+  std::vector<std::shared_ptr<ListenerPointSource>> listeners;
+  std::vector<std::shared_ptr<StreamAudioDestination>> streams;
+  for (const float position : {-4.0f, 4.0f}) {
+    auto placement = std::make_shared<Transform>();
+    placement->setTranslation({position, 0, 0});
+    placement->setChildren({emitter});
+    auto listener = std::make_shared<ListenerPointSource>();
+    auto stream = std::make_shared<StreamAudioDestination>();
+    stream->setChildren({listener});
+    auto layer = std::make_shared<Layer>();
+    layer->setChildren({placement, stream});
+    entries.push_back(layer);
+    listeners.push_back(listener);
+    streams.push_back(stream);
+  }
+  layers->setLayers(entries);
+  layers->setOrder({1, 2});
+
+  Scene scene;
+  scene.rootNodes = {layers};
+  LiveScene s;
+  s.ctx.buildSceneGraph(scene);
+  auto mediaClock = std::make_shared<MediaTimeSystem>();
+  mediaClock->attach(pcm.get(), s.ctx);
+  s.ctx.addSystem(mediaClock);
+  for (const auto &listener : listeners) s.clock->attach(listener.get(), s.ctx);
+  s.sound->attach(emitter.get(), s.ctx);
+  for (const auto &stream : streams) s.sound->attach(stream.get(), s.ctx);
+  std::vector<MFFloat> captured;
+  s.sound->setAudioOutputSink([&](const AudioStreamOutput &out) { captured.push_back(*out.samples); });
+  s.step(0);
+  s.sound->renderStreams(1, kRate);
+  REQUIRE(captured.size() == 2);
+  REQUIRE(captured[0].size() == 2);
+  REQUIRE(captured[1].size() == 2);
+  CHECK(captured[0][0] == doctest::Approx(0.25f));
+  CHECK(captured[0][1] == doctest::Approx(0));
+  CHECK(captured[1][0] == doctest::Approx(0));
+  CHECK(captured[1][1] == doctest::Approx(0.25f));
+}
+
+TEST_CASE("Listener capture includes a SpatialSound enrolled through an audio destination") {
+  auto pcm = std::make_shared<BufferAudioSource>();
+  pcm->setBuffer({0.25f});
+  pcm->setSampleRate(kRate);
+  pcm->setLoop(true);
+  auto spatial = std::make_shared<SpatialSound>();
+  spatial->setRolloffFactor(0);
+  spatial->setLocation({4, 0, 0});
+  spatial->setChildren({pcm});
+  auto audible = std::make_shared<AudioDestination>();
+  audible->setChildren({spatial});
+  auto listener = std::make_shared<ListenerPointSource>();
+  auto stream = std::make_shared<StreamAudioDestination>();
+  stream->setChildren({listener});
+  Scene scene;
+  scene.rootNodes = {audible, stream};
+  LiveScene s;
+  s.ctx.buildSceneGraph(scene);
+  auto mediaClock = std::make_shared<MediaTimeSystem>();
+  mediaClock->attach(pcm.get(), s.ctx);
+  s.ctx.addSystem(mediaClock);
+  s.clock->attach(listener.get(), s.ctx);
+  s.sound->attach(audible.get(), s.ctx);
+  s.sound->attach(stream.get(), s.ctx);
+
+  MFFloat captured;
+  s.sound->setAudioOutputSink([&](const AudioStreamOutput &out) { captured = *out.samples; });
+  s.step(0);
+  s.sound->renderStreams(1, kRate);
+  REQUIRE(captured.size() == 2);
+  CHECK(captured[0] == doctest::Approx(0));
+  CHECK(captured[1] == doctest::Approx(0.25f));
 }
 
 TEST_CASE("StreamAudioDestination renders to the host sink") {

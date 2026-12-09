@@ -180,8 +180,8 @@ change resets Doppler history for its panner. Classic `Sound` plays to the
 view. `SoundSystem::listener()` reports the default layer's listener or the
 global host override.
 
-A `ListenerPointSource` connected as an audio graph input produces a mix of
-its layer's scene `Sound` and `SpatialSound` emitters from its own pose. A
+A `ListenerPointSource` connected as an audio graph input mixes each traversed
+`Sound` and `SpatialSound` placement in its layer from its own pose. A
 processing node or destination can consume this signal. Connected listeners
 share the authored sources and keep separate spatialization and PCM cursors.
 The listener's gain applies to its own mix. Its mix is silent while it is

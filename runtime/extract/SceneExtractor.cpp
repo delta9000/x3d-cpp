@@ -9,6 +9,7 @@
 #include "X3DSceneBridge.hpp"
 #include "x3d/nodes/GeoMetadata.hpp"
 #include "x3d/nodes/Sound.hpp"
+#include "x3d/nodes/SpatialSound.hpp"
 
 namespace x3d::runtime::extract {
 bool projectorApplies(const ProjectorDesc &p, const RenderItem &item) {
@@ -1125,6 +1126,21 @@ X3DExecutionContext::SoundPlacements SceneExtractor::visibleSoundPlacements(cons
     const auto *node = path.back();
     if (dynamic_cast<const x3d::nodes::Sound *>(node)) {
       result.try_emplace(node, X3DExecutionContext::SoundPlacement{here, layer});
+      return false;
+    }
+    return !dynamic_cast<const x3d::nodes::ParticleSystem *>(node);
+  });
+  return result;
+}
+
+std::vector<X3DExecutionContext::SoundInstance>
+SceneExtractor::visibleSoundInstances(const X3DExecutionContext &ctx) {
+  std::vector<X3DExecutionContext::SoundInstance> result;
+  visitVisiblePlacements(ctx, [&](const PathKey &path, const Mat4 &here, const X3DNode *layer, bool) {
+    const auto *node = path.back();
+    if (dynamic_cast<const x3d::nodes::Sound *>(node) ||
+        dynamic_cast<const x3d::nodes::SpatialSound *>(node)) {
+      result.push_back({path, {here, layer}});
       return false;
     }
     return !dynamic_cast<const x3d::nodes::ParticleSystem *>(node);
