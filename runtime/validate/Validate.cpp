@@ -1519,6 +1519,8 @@ void sceneStructure(const Scene &rootScene, bool checkProfile, Diagnostics &out)
             add(out, Category::Value, Severity::Error, "LOD.children requires one more node than LOD.range values");
         }
         if (const auto *sound = dynamic_cast<const nodes::Sound *>(node)) {
+          if (const auto &source = sound->getSource(); source && !isClassicSoundSource(*source))
+            add(out, Category::Value, Severity::Error, "Sound.source must be an AudioClip or MovieTexture");
           if (sound->getMinFront() > sound->getMaxFront())
             add(out, Category::Range, Severity::Error, "Sound.minFront must not exceed maxFront");
           if (sound->getMinBack() > sound->getMaxBack())

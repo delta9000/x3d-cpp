@@ -41,7 +41,9 @@ inline double ellipsoidGain(const NodeParams &np) {
   if (d <= rMin) g = 1.0;
   else if (d >= rMax || rMax <= rMin) g = 0.0;
   else g = std::pow(10.0, (-20.0 * (d - rMin) / (rMax - rMin)) / 20.0);
-  return g * np.intensity;
+  // Zero mutes. Positive intensities interpolate in dB from -20 to 0.
+  const double intensityGain = np.intensity > 0.0f ? std::pow(10.0, double(np.intensity) - 1.0) : 0.0;
+  return g * intensityGain;
 }
 
 /**

@@ -723,13 +723,14 @@ struct BuiltinDspBackend::Impl {
     const double dz = double(np.sourcePosition[2]) - np.listenerPosition[2];
     const double d = std::sqrt(dx * dx + dy * dy + dz * dz);
 
-    if (np.distanceModel != DistanceModel::Ellipsoid) {
+    const bool classicSound = np.distanceModel == DistanceModel::Ellipsoid;
+    if (!classicSound) {
       // Keep the same pull path when Doppler toggles so phase is continuous.
       if (voice.pannerPath == 0) voice.pannerPath = ++lastPannerPath;
       pull.path = voice.pannerPath;
       pull.pitch *= dopplerRatio(np, dx, dy, dz, d);
     }
-    const AudioBlock in = sumInputs(n, pull, 1);
+    AudioBlock in = sumInputs(n, pull, classicSound ? 0 : 1);
 
     // 2. Distance (or ellipsoid), cone, intensity and gain (Attenuation.hpp).
     const double distGain = listenerLevel(np);
@@ -763,19 +764,32 @@ struct BuiltinDspBackend::Impl {
       sz = std::clamp(fX * srcX + fY * srcY + fZ * srcZ, -1.0, 1.0);
     }
 
-    voice.block.clear(pull.frames, 2);
-    if (np.hrtf && np.spatialize) {
-      renderHrtf(voice, in, np, sx, sy, sz, distGain, pull.sampleRate);
-      return;
-    }
-    voice.hrtf.primed = false;
-
     // 4. Equal-power pan on the azimuth: 0 = full left, pi/4 = centre,
     //    pi/2 = full right.
     const double azNorm = np.spatialize && located ? sx : 0.0;
     double theta = (azNorm * 0.5 + 0.5) * (kPi / 2.0);
     double gL = std::cos(theta);
     double gR = std::sin(theta);
+
+    if (classicSound && in.channels > 1) {
+      voice.hrtf.primed = false;
+      applyGain(in, static_cast<float>(distGain));
+      if (np.spatialize) {
+        for (std::size_t i = 0; i < in.samples.size(); i += in.channels) {
+          in.samples[i] *= static_cast<float>(gL);
+          in.samples[i + 1] *= static_cast<float>(gR);
+        }
+      }
+      voice.block = std::move(in);
+      return;
+    }
+
+    voice.block.clear(pull.frames, 2);
+    if (np.hrtf && np.spatialize) {
+      renderHrtf(voice, in, np, sx, sy, sz, distGain, pull.sampleRate);
+      return;
+    }
+    voice.hrtf.primed = false;
 
     for (std::size_t i = 0; i < in.samples.size(); ++i) {
       const double sample = in.samples[i] * distGain;

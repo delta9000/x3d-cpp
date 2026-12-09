@@ -36,7 +36,7 @@ Voice voice(float priority, double startTime, SFVec3f location = {0, 0, 0}, bool
   v.osc->setStartTime(startTime);
   v.osc->emitIsActive(active);
   v.sound = std::make_shared<Sound>();
-  v.sound->setSource(v.osc);
+  v.sound->setChildren(MFNode{v.osc});
   v.sound->setPriorityUnchecked(priority);
   v.sound->setLocation(location);
   return v;

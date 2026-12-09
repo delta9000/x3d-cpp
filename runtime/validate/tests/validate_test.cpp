@@ -3194,6 +3194,19 @@ TEST_CASE("validate checks authored LOD transition ranges") {
   CHECK(values.front().message == "LOD.children requires one more node than LOD.range values");
 }
 
+TEST_CASE("validate enforces the concrete media types of Sound.source") {
+  const auto doc = parse(
+      R"(<X3D version='4.0' profile='Full'><Scene>)"
+      R"(<Sound><AudioClip containerField='source'/><OscillatorSource containerField='children'/></Sound>)"
+      R"(<Sound><MovieTexture containerField='source'/></Sound>)"
+      R"(<Sound><OscillatorSource containerField='source'/></Sound><Sound/>)"
+      R"(</Scene></X3D>)");
+  const auto values = only(doc, Category::Value);
+  REQUIRE(values.size() == 1);
+  CHECK(values.front().severity == Severity::Error);
+  CHECK(values.front().message == "Sound.source must be an AudioClip or MovieTexture");
+}
+
 TEST_CASE("validate checks nested sound attenuation regions") {
   const auto doc = parse(
       R"(<X3D version='4.0' profile='Full'><Scene><Sound/>)"

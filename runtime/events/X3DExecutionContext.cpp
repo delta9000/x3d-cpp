@@ -29,6 +29,7 @@
 #include "x3d/nodes/LineProperties.hpp"
 #include "x3d/nodes/OrthoViewpoint.hpp"
 #include "x3d/nodes/ScreenFontStyle.hpp"
+#include "x3d/nodes/Sound.hpp"
 #include "x3d/nodes/StaticGroup.hpp"
 #include "x3d/nodes/Text.hpp"
 #include "x3d/nodes/TransformSensor.hpp"
@@ -671,6 +672,10 @@ bool acceptsAcousticInput(const X3DNode &node, std::string_view field, const std
 }
 
 bool acceptsSoundInput(const X3DNode &node, std::string_view field, const std::any &value) {
+  if (field == "source" && dynamic_cast<const nodes::Sound *>(&node)) {
+    const auto *source = std::any_cast<SFNode>(&value);
+    return !source || !*source || isClassicSoundSource(**source);
+  }
   const auto *tail = std::any_cast<SFTime>(&value);
   return field != "tailTime" || !tail || *tail == 0 || !fixedZeroTailProcessor(node);
 }

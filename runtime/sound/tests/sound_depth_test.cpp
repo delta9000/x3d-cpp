@@ -343,13 +343,13 @@ TEST_CASE("Changing a routing list rewires the graph") {
     CHECK(goertzel(out, 900.0, kRate) == doctest::Approx(1.0));
     CHECK(goertzel(out, 1500.0, kRate) == doctest::Approx(1.0));
   }
-  SUBCASE("a Sound's source") {
+  SUBCASE("a Sound's graph inputs") {
     auto sound = std::make_shared<Sound>();
-    sound->setSource(low);
+    sound->setChildren(MFNode{low});
     sound->setSpatializeUnchecked(false);
     SoundScene rig({sound});
     CHECK(goertzel(rig.mono(4800), 400.0, kRate) > 0.5);
-    rig.ctx.postEvent(sound.get(), "source", SFNode{high});
+    rig.ctx.postEvent(sound.get(), "children", MFNode{high});
     rig.ctx.tick(1);
     const auto out = rig.mono(4800);
     CHECK(goertzel(out, 900.0, kRate) > 0.5);
