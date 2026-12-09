@@ -57,8 +57,8 @@ per-corner values a host receives for one geometry node.
 | `tests/spec_models/navigation.py` | Navigation nodes that respond to the viewer, clause 23 |
 | `tests/spec_models/core.py` | Core metadata nodes, clause 7 |
 | `tests/spec_models/geospatial.py` | The GeoPositionInterpolator model and the coordinate conversions of clause 25 |
-| `tests/spec_models/physics.py` | Clause 37 models: RigidBody motion and the six joints, with the clock plans they share |
 | `tests/spec_models/curved_shading.py` | SpherePixels, CylinderPixels, ConePixels, and CreasePixels |
+| `tests/spec_models/physics.py` | Clause 37 models: RigidBody motion and automatic sleeping, the six joints and hinge stops, and collision reporting |
 | `tests/spec_models/layout.py` | The LayoutRectangles pixel model, clause 36 |
 | `tests/spec_models/clip_fog.py` | The ClipPlanes, ScopedFog and AuthoredFogDepth pixel models, clauses 11, 17 and 24 |
 | `tests/spec_models/statements.py` | EXTERNPROTO, UNIT and Anchor fragment models |
@@ -510,6 +510,25 @@ fragment and a Viewpoint with the same DEF hidden inside a prototype
 (§9.4.1, §4.4.7). The activation uses the runner's pointer and button input.
 The validation suite checks the PROFILE and COMPONENT declarations at the
 document boundary (§7.2.5.2–§7.2.5.4).
+
+### Physics stops, sleeping and contact
+
+`DoubleAxisHingeStops` sends a torque-free turn toward symmetric stops on
+the joint's first axis. The hard constraint case measures the angle limit
+and checks resting at bounce 0 and the stated full-reflection reading at
+bounce 1 (§37.4.8). A soft collection also exercises unconstrained rotation
+with positive `constantForceMix` (§37.4.11). The model leaves the motion at
+and after a soft stop open because the clause gives no numerical response.
+
+`CollisionActivity` moves a sphere into a fixed sphere in a
+`CollisionSpace`, then observes the sensor's active state and its one
+anonymous `Contact` node. The model checks both states after a presentation
+frame and uses a separated pair as its control (§37.4.5–§37.4.7).
+
+`AutoDisableMotion` checks speed before and after the quiet interval and
+checks cases above the linear speed threshold. It uses the stated reading
+that both autoDisable switches must be enabled and the speeds must remain
+under their limits through the interval (§37.4.10–§37.4.11).
 
 | Module | Nodes | Clauses |
 |---|---|---|

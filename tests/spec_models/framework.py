@@ -45,7 +45,7 @@ def encode(ftype: str, value) -> str:
     """A value in XML attribute syntax."""
     if ftype == "MFString":
         return " ".join('"' + v.replace("\\", "\\\\").replace('"', '\\"') + '"' for v in value)
-    if ftype == "SFString":
+    if ftype in ("SFString", "SFNode"):
         return str(value)
     if ftype.startswith("MF"):
         return " ".join(encode(sf_of(ftype), v) for v in value)
@@ -68,7 +68,9 @@ def decode(ftype: str, text: str):
         return text                     # the runner writes a string as it is
     sf = sf_of(ftype)
     tokens = text.replace(",", " ").split()
-    if sf == "SFBool":
+    if sf == "SFNode":
+        items = tokens   # DEF names, or node type names for anonymous nodes in the trace
+    elif sf == "SFBool":
         items = [t.lower() == "true" for t in tokens]
     elif sf == "SFInt32":
         items = [int(t) for t in tokens]
@@ -108,7 +110,7 @@ def same(ftype: str, actual, expected, tol: float, scale: float,
     if ftype.startswith("MF"):
         return len(actual) == len(expected) and all(
             same(sf_of(ftype), a, e, tol, scale, atol) for a, e in zip(actual, expected))
-    if ftype in ("SFBool", "SFInt32", "SFString"):
+    if ftype in ("SFBool", "SFInt32", "SFString", "SFNode"):
         return actual == expected
     if ftype in DOUBLES:
         # Times are exact in both; allow rounding in one arithmetic step, or the
@@ -578,6 +580,8 @@ def compare(model: Model, prediction: Prediction, seen: Observed, ticks: int
 
 
 def _zero(sf: str):
+    if sf == "SFNode":
+        return "NULL"
     if sf == "SFString":
         return ""
     if sf == "SFBool":
@@ -597,7 +601,7 @@ def _perturbed(ftype: str, value, want: Want):
         return [_perturbed(sf, value[0], want), *value[1:]]
     if ftype == "SFBool":
         return not value
-    if ftype == "SFString":
+    if ftype in ("SFString", "SFNode"):
         return value + "?"
     if ftype == "SFInt32":
         return value + 1

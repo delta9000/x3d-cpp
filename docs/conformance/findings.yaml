@@ -6327,3 +6327,49 @@
     Both readings put top and bottom on positive and negative Y. CubeMapOrientation
     checks horizontal faces under the panorama reading and uses the literal figure
     as the alternative orientation.
+
+- id: PHYSICS-HARD-STOP-REFLECTION
+  nodes: [DoubleAxisHingeJoint, RigidBodyCollection]
+  component: RigidBodyPhysics
+  clause: "37.4.8, 37.4.11"
+  severity: low
+  status: closed
+  kind: interpretation
+  fields: [DoubleAxisHingeJoint.stop1Bounce, RigidBodyCollection.constantForceMix]
+  summary: The hinge stop model reads full bounce as reversal of angular velocity at a hard stop.
+  note: >-
+    The clause describes full reflection at bounce 1 and leaves solver timing
+    unstated. DoubleAxisHingeStops samples before and after the impact with
+    a finite time-step allowance. With positive constantForceMix it checks
+    the torque-free turn inside the range and leaves the stop response open.
+
+- id: PHYSICS-CONTACT-PRESENTATION-FRAME
+  nodes: [CollisionSensor, CollisionSpace, Contact]
+  component: RigidBodyPhysics
+  clause: "37.4.5, 37.4.6, 37.4.7"
+  severity: low
+  status: closed
+  kind: interpretation
+  fields: [CollisionSensor.contacts, CollisionSensor.isActive]
+  summary: The collision model samples the frame after moving one sphere into another.
+  note: >-
+    CollisionActivity moves a sphere into a fixed sphere under a CollisionSpace.
+    With useGeometry enabled the pair has a single spherical contact. The
+    runner trace reports an anonymous Contact node and the sensor is active.
+    The case samples one tick after the position input to allow the physics
+    evaluation to report the collision.
+
+- id: PHYSICS-AUTO-DISABLE-QUIET
+  nodes: [RigidBody, RigidBodyCollection]
+  component: RigidBodyPhysics
+  clause: "37.4.10, 37.4.11"
+  severity: low
+  status: closed
+  kind: interpretation
+  fields: [RigidBody.autoDisable, RigidBody.disableLinearSpeed, RigidBody.disableTime, RigidBodyCollection.autoDisable]
+  summary: The sleep model uses both autoDisable switches and a quiet interval.
+  note: >-
+    The clauses describe how nearly resting bodies can cease integrating without
+    specifying precedence between the collection switch and body switch.
+    AutoDisableMotion enables sleep when both are TRUE. It reads disableTime
+    as the duration for which both speeds stay below their respective thresholds.

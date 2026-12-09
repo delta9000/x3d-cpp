@@ -14,6 +14,10 @@ versioning is [SemVer](https://semver.org) with the 0.x caveats in
 - **Texture descriptor pixel models.** Added ordered MultiTexture stages,
   generated 2D texture coordinates, perspective and parallel projection, and
   composed cube direction-to-face checks.
+- **Rigid-body physics spec models.** Check double-axis hinge stops,
+  CollisionSensor contact reports through a CollisionSpace, and RigidBody
+  automatic sleeping.
+
 - **Layered transparency pixel model.** `LayeredTransparency` checks
   `Appearance.alphaMode`, MASK coverage at `alphaCutoff`, and the alpha
   from Material, ColorRGBA and diffuse textures on overlapping faces. It
