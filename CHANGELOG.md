@@ -20,6 +20,11 @@ versioning is [SemVer](https://semver.org) with the 0.x caveats in
 - **Physical material pixel model.** PhysicallyLitFace checks X3D 4.0
   metallic-roughness lighting, material texture slots, tangent-space normals,
   emission and alpha modes against the CPU and GL reference consumers.
+- **Curved geometry pixel models.** Compare lit and textured Sphere, Cylinder
+  and Cone with analytic surface predictions, including cap and side visibility,
+  texture wraps and cap orientation. Check IndexedFaceSet crease shading on two
+  joined faces.
+
 - **Follower spec models (`Orientation*`, `Coordinate*`, `TexCoord*2D`) and `FOL-ORIENTATION-DIST-ZERO`.**
   `tests/spec_models/followers.py` now covers all 14 Clause 39 follower nodes,
   adding `OrientationDamper`, `CoordinateDamper`, `TexCoordDamper2D`,

@@ -6178,3 +6178,22 @@
     The fragment equation in 17.2.2.6 sends all light contributions through
     occlusion, leaving emission outside that function. PhysicallyLitFace records
     the BRDF and occlusion scope as readings.
+
+- id: GEOM-CURVED-PIXEL-READINGS
+  nodes: [Sphere, Cylinder, Cone]
+  clause: "13.3.2, 13.3.3, 13.3.7"
+  severity: low
+  status: closed
+  kind: interpretation
+  summary: "Curved primitive shading follows the analytic normal and textures advance with height or latitude."
+  note: "The clauses specify smooth appearance and where the texture wraps. The pixel models read T as linear in latitude for Sphere and linear in height on the sides of Cone and Cylinder. The analytic surface gives the reference normal away from edges, poles, and the apex. Compare texels away from boundaries where a tessellation could affect the sample."
+
+- id: GEOM-CREASE-PIXEL-READING
+  nodes: [IndexedFaceSet]
+  fields: [IndexedFaceSet.creaseAngle]
+  clause: "11.2.3, 13.3.6"
+  severity: low
+  status: closed
+  kind: interpretation
+  summary: "Two equal faces contribute equally to the shared normal when their crease is smoothed."
+  note: "The clause requires smooth shading across an edge below creaseAngle and leaves the weighting of neighbouring face normals unspecified. CreasePixels uses two equal faces and compares the fragment colours on each side."
