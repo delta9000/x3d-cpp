@@ -172,6 +172,53 @@ TEST_CASE("RuntimeSession: host capability admission includes profile exceptions
                        std::invalid_argument);
 }
 
+TEST_CASE("RuntimeSession routes optional presentation fields without a rendering consumer") {
+  const auto doc = x3d::codec::parseDocument(R"(<X3D profile="CADInterchange" version="4.0"><Scene>
+    <NavigationInfo DEF="Navigation"/>
+    <Shape><Appearance DEF="Source"><FillProperties DEF="Fill"/></Appearance></Shape>
+    <Shape><Appearance DEF="Target"><Material DEF="Readout"/><FillProperties USE="Fill"/></Appearance></Shape>
+    <ROUTE fromNode="Navigation" fromField="speed_changed" toNode="Readout" toField="set_shininess"/>
+    <ROUTE fromNode="Source" fromField="fillProperties_changed" toNode="Target" toField="set_fillProperties"/>
+  </Scene></X3D>)");
+  auto session = RuntimeSession::create(doc);
+  REQUIRE(session->routes().routesAdded == 2);
+  auto &ctx = session->context();
+  const auto nav = session->scene().resolve("Navigation");
+  const auto source = session->scene().resolve("Source");
+  const auto target = session->scene().resolve("Target");
+  const auto fill = session->scene().resolve("Fill");
+  const auto readout = session->scene().resolve("Readout");
+  REQUIRE(nav);
+  REQUIRE(source);
+  REQUIRE(target);
+  REQUIRE(fill);
+  REQUIRE(readout);
+
+  std::vector<SFFloat> speedEvents;
+  std::vector<SFNode> fillEvents;
+  ctx.observe(nav.get(), "speed", [&](const X3DExecutionContext::FieldEvent &event) {
+    speedEvents.push_back(std::any_cast<SFFloat>(event.value));
+  });
+  ctx.observe(source.get(), "fillProperties", [&](const X3DExecutionContext::FieldEvent &event) {
+    fillEvents.push_back(std::any_cast<SFNode>(event.value));
+  });
+  ctx.postEvent(nav.get(), "set_speed", SFFloat{0.25f});
+  ctx.postEvent(source.get(), "set_fillProperties", SFNode{});
+  session->tick(1);
+
+  CHECK(speedEvents == std::vector<SFFloat>{0.25f});
+  CHECK(fillEvents == std::vector<SFNode>{SFNode{}});
+  CHECK(std::any_cast<SFFloat>(findField(*readout, "shininess")->get(*readout)) == 0.25f);
+  const auto *property = findField(*target, "fillProperties");
+  REQUIRE(property);
+  CHECK_FALSE(std::any_cast<SFNode>(property->get(*target)));
+
+  ctx.postEvent(source.get(), "set_fillProperties", fill);
+  session->tick(2);
+  CHECK(fillEvents == std::vector<SFNode>{SFNode{}, fill});
+  CHECK(std::any_cast<SFNode>(property->get(*target)) == fill);
+}
+
 TEST_CASE("RuntimeSession: capability admission checks an already expanded Inline") {
   const InlineResolver resolver = [](const auto &, const auto &) {
     auto child = x3d::codec::parseDocument(
@@ -679,6 +726,38 @@ TEST_CASE("CADInterchange accepts the geometric property limits and extracts the
       [](const MeshData &mesh, std::size_t i, const SFVec2f &tail) {
         CHECK(mesh.texcoords.at(i) == tail);
       });
+}
+
+// Run separately with --no-skip because the real annex boundary requires
+// over sixteen million distinct nodes and a raised parse node budget.
+TEST_CASE("CADInterchange validates the exact group child capacity" * doctest::skip()) {
+  constexpr std::size_t childLimit = 16'777'216;
+  constexpr std::string_view child = "Group{} ";
+  std::string text = "#X3D V4.0 utf8\nPROFILE CADInterchange\nDEF Parent Group { children [ ";
+  text.reserve(text.size() + childLimit * child.size() + 32);
+  for (std::size_t i = 1; i < childLimit; ++i) text += child;
+  text += "DEF Last Group{} ] }";
+
+  x3d::codec::ParseLimits limits;
+  limits.maxNodes = childLimit + 1; // the children and their parent
+  auto doc = x3d::codec::parseDocument(text, x3d::codec::Encoding::ClassicVRML, "",
+                                     {}, {}, "", limits);
+  std::string{}.swap(text);
+  const auto parent = std::dynamic_pointer_cast<x3d::nodes::Group>(doc.scene.resolve("Parent"));
+  REQUIRE(parent);
+  REQUIRE(parent->getChildren().size() == childLimit);
+  REQUIRE(doc.scene.resolve("Last"));
+  CHECK(parent->getChildren().back() == doc.scene.resolve("Last"));
+  CHECK(validate(doc).valid());
+
+  auto children = parent->getChildren();
+  children.push_back(std::make_shared<x3d::nodes::Group>());
+  parent->setChildren(std::move(children));
+  const auto over = validate(doc);
+  REQUIRE(over.diagnostics.size() == 1);
+  CHECK(over.diagnostics.front().category == DiagnosticCategory::Range);
+  CHECK(over.diagnostics.front().message ==
+        "Group.children allows at most 16,777,216 values in CADInterchange");
 }
 
 TEST_CASE("RuntimeSession: PointSet reaches the authored capacity of each profile") {

@@ -2356,6 +2356,32 @@ TEST_CASE("host prerequisite audit includes profile claims without extending aut
   }
 }
 
+TEST_CASE("Host admission requires every inherited X3D 4.0 profile component level") {
+  constexpr x3d::core::X3DVersion edition{4, 0};
+  for (const auto profile : {sdk::Profile::Core, sdk::Profile::Interchange,
+                             sdk::Profile::CADInterchange, sdk::Profile::Interactive,
+                             sdk::Profile::Immersive, sdk::Profile::MedicalInterchange,
+                             sdk::Profile::MPEG4Interactive, sdk::Profile::Full}) {
+    CAPTURE(x3d::runtime::toString(profile));
+    const auto requirements = x3d::runtime::profileComponents(profile, edition);
+    REQUIRE_FALSE(requirements.empty());
+    const x3d::runtime::ModelCapabilities model{profile, edition, {}};
+    CHECK(x3d::runtime::hostComponentShortfalls({{}, {profile}}, model).empty());
+
+    for (std::size_t i = 0; i < requirements.size(); ++i) {
+      auto supported = requirements;
+      auto &below = supported[i];
+      CAPTURE(below.name);
+      CAPTURE(below.level);
+      --below.level;
+      const auto absent = x3d::runtime::hostComponentShortfalls({supported, {}}, model);
+      CHECK(std::ranges::any_of(absent, [&](const auto &shortfall) {
+        return shortfall.component == below.name && shortfall.level == requirements[i].level;
+      }));
+    }
+  }
+}
+
 TEST_CASE("Full profile uses the published levels for the source edition") {
   const auto makeRoot = [](const std::string &version, const std::string &childVersion) {
     const auto loader = [&](const auto &, const auto &) {

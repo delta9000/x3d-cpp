@@ -7784,3 +7784,18 @@
     Tests exercise those shared type rules through a listed Script
     where available. The large CADInterchange node-specific
     capacities remain tracked separately.
+
+
+- id: CAD-GROUP-CHILD-BOUNDARY
+  nodes: [Group, Transform]
+  clause: "H.6 Table H.4"
+  severity: major
+  status: closed
+  summary: CADInterchange supports the published authored group child boundary through the SDK.
+  note: >-
+    The opt-in native test parses a Classic document containing
+    16,777,216 distinct Group children, with maxNodes raised to
+    16,777,217 for the parent and its children. Strict validation
+    accepts that tree and reports a range error after one more
+    distinct child is authored. The configured browser's rendering
+    and presentation capacity remains with the application.
