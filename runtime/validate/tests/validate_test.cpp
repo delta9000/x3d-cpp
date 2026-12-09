@@ -10,6 +10,7 @@
 #include "x3d/nodes/Text.hpp"
 
 #include <algorithm>
+#include <array>
 #include <initializer_list>
 #include <memory>
 #include <string>
@@ -1159,6 +1160,73 @@ TEST_CASE("a lower component declaration preserves the profile's support level")
       R"(<X3D version="4.0" profile="Immersive"><head><component name="Lighting" level="1"/>)"
       R"(</head><Scene><SpotLight/></Scene></X3D>)");
   CHECK(only(doc, Category::ProfileExceeded).empty());
+}
+
+TEST_CASE("Full and Immersive validate Script and prototype fields per access type") {
+  constexpr std::array<std::string_view, 4> modes{
+      "initializeOnly", "inputOnly", "outputOnly", "inputOutput"};
+  const auto fields = [&](std::size_t limit, std::size_t overflowing) {
+    std::string result;
+    for (std::size_t mode = 0; mode < modes.size(); ++mode) {
+      for (std::size_t i = 0; i < limit + (mode == overflowing); ++i) {
+        result += "<field name='f" + std::to_string(mode) + "_" + std::to_string(i) +
+            "' accessType='" + std::string(modes[mode]) + "' type='SFFloat'/>";
+      }
+    }
+    return result;
+  };
+  for (const std::string profile : {"Full", "Immersive"}) {
+    CAPTURE(profile);
+    const auto document = [&](const std::string &fragment) {
+      return parse(("<X3D version='4.0' profile='" + profile + "'><Scene>" +
+          fragment + "</Scene></X3D>").c_str());
+    };
+    const auto check = [&](const std::string &node, std::size_t limit, const auto &wrap) {
+      CAPTURE(node);
+      CHECK(only(document(wrap(fields(limit, modes.size()))), Category::Range).empty());
+      for (std::size_t mode = 0; mode < modes.size(); ++mode) {
+        CAPTURE(modes[mode]);
+        const auto original = document(wrap(fields(limit, mode)));
+        const auto checkError = [&](const auto &candidate) {
+          const auto diagnostics = only(candidate, Category::Range);
+          REQUIRE(diagnostics.size() == 1);
+          CHECK(diagnostics.front().severity == Severity::Error);
+          CHECK(diagnostics.front().message == node + " allows at most " +
+                std::to_string(limit) + " " + std::string(modes[mode]) + " fields in " + profile);
+        };
+        checkError(original);
+        checkError(sdk::parseDocument(sdk::VrmlWriter().writeDocument(original), sdk::Encoding::ClassicVRML));
+        checkError(sdk::parseDocument(sdk::JsonWriter().writeDocument(original), sdk::Encoding::JSON));
+        sdk::ValidateOptions options;
+        options.profile = false;
+        CHECK(std::ranges::none_of(sdk::validate(original, options).diagnostics,
+                                   [](const auto &issue) { return issue.category == Category::Range; }));
+      }
+    };
+    check("Script", 25, [](const std::string &interface) {
+      return "<Script DEF='OfInterest'>" + interface + "</Script>";
+    });
+    const auto exactScript = document("<Script DEF='FullInterface'>" + fields(25, modes.size()) + "</Script>");
+    const auto script = exactScript.scene.resolve("FullInterface");
+    REQUIRE(script);
+    const auto declarations = exactScript.scene.authorFields->authorFields(*script);
+    REQUIRE(declarations.size() == 100);
+    for (const auto mode : {x3d::core::AccessType::InitializeOnly, x3d::core::AccessType::InputOnly,
+                            x3d::core::AccessType::OutputOnly, x3d::core::AccessType::InputOutput}) {
+      CHECK(std::ranges::count(declarations, mode, &x3d::core::FieldInfo::access) == 25);
+    }
+    check("ProtoDeclare", 30, [](const std::string &interface) {
+      return "<ProtoDeclare name='P'><ProtoInterface>" + interface +
+          "</ProtoInterface><ProtoBody><Group/></ProtoBody></ProtoDeclare>";
+    });
+    check("ExternProtoDeclare", 30, [](const std::string &interface) {
+      return "<ExternProtoDeclare name='E' url='&quot;lib.x3d&quot;'>" + interface + "</ExternProtoDeclare>";
+    });
+    check("Script", 25, [](const std::string &interface) {
+      return "<ProtoDeclare name='P'><ProtoBody><Script DEF='Nested'>" + interface +
+          "</Script></ProtoBody></ProtoDeclare>";
+    });
+  }
 }
 
 TEST_CASE("Inline declarations extend the root's required component levels") {

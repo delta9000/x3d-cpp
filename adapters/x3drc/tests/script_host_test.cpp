@@ -171,6 +171,40 @@ TEST_CASE("external Java Scripts chain inside one cascade at one timestamp") {
   }
 }
 
+TEST_CASE("Full profile runs Java and ECMAScript at 25 Script fields per access type") {
+  std::string interface;
+  for (const std::string access : {"initializeOnly", "inputOnly", "outputOnly", "inputOutput"})
+    for (int index = 1; index < 25; ++index)
+      interface += field(access + std::to_string(index), "SFVec3f", access);
+  interface += field("boundaryInitial", "SFVec3f", "initializeOnly", "2 0 0") +
+               field("boundaryInput", "SFVec3f", "inputOnly") +
+               field("boundaryOutput", "SFVec3f", "outputOnly") +
+               field("boundaryState", "SFVec3f", "inputOutput", "3 0 0");
+  const std::string ecma = "ecmascript:function boundaryInput(v) { boundaryOutput = "
+      "new SFVec3f(v.x + boundaryInitial.x + boundaryState.x, v.y, v.z); }";
+  World world("<Transform DEF='Driver'/><Transform DEF='StateInput'/>"
+              "<Transform DEF='FromJava'/><Transform DEF='FromEcma'/>" +
+              script("Java", "java:WideFields", interface) + script("Ecma", ecma, interface) +
+              route("Driver", "translation_changed", "Java", "boundaryInput") +
+              route("Driver", "translation_changed", "Ecma", "boundaryInput") +
+              route("StateInput", "translation_changed", "Java", "set_boundaryState") +
+              route("StateInput", "translation_changed", "Ecma", "set_boundaryState") +
+              route("Java", "boundaryOutput", "FromJava", "set_translation") +
+              route("Ecma", "boundaryOutput", "FromEcma", "set_translation"));
+  REQUIRE(world.engineOf("Java") == "java");
+  REQUIRE(world.engineOf("Ecma") == "ecmascript");
+  world.set("Driver", SFVec3f{1, 4, 5});
+  world.rt->tick(1.0);
+  CHECK(near(world.translation("FromJava"), 6, 4, 5));
+  CHECK(near(world.translation("FromEcma"), 6, 4, 5));
+  world.set("StateInput", SFVec3f{7, 0, 0});
+  world.rt->tick(2.0);
+  world.set("Driver", SFVec3f{2, 4, 5});
+  world.rt->tick(3.0);
+  CHECK(near(world.translation("FromJava"), 11, 4, 5));
+  CHECK(near(world.translation("FromEcma"), 11, 4, 5));
+}
+
 TEST_CASE("nested calls read the live cascade and keep the directOutput gate") {
   const std::string fields = kVecIO + field("writeStatus", "SFString", "inputOutput", "-") +
                              field("routeStatus", "SFString", "inputOutput", "-") +
