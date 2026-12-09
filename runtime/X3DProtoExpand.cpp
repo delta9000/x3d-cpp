@@ -579,6 +579,9 @@ std::shared_ptr<X3DNode> expandInstance(ProtoInstance &inst, Scene &scene,
       if (eff.value.has_value()) {
         if (setScalar(&*fi, cloned, eff.value)) {
           scene.authoredScalarFields.record(cit->second, is.nodeField);
+          if (fi->x3dName == "image" && decl->sourceProfile &&
+              decl->sourceVersion == core::X3DVersion{4, 0})
+            scene.protoInitialImageProfiles.insert_or_assign(cit->second, *decl->sourceProfile);
           if (is.nodeField == "url")
             scene.nodeBaseUrls[cit->second] =
                 eff.sourceBaseUrl.value_or(override_ ? baseUrl : bodyBaseUrl);

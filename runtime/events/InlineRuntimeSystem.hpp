@@ -486,6 +486,7 @@ private:
       }
     };
     prune(scene_.nodeBaseUrls);
+    prune(scene_.protoInitialImageProfiles);
     prune(scene_.deferredInlineResolvers);
     prune(scene_.unitFieldSources);
     for (auto p = scene_.expandedSources.begin(); p != scene_.expandedSources.end();)

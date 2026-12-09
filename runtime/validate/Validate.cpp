@@ -767,6 +767,37 @@ void cubePixelDimensions(const nodes::ComposedCubeMapTexture &cube, Diagnostics 
   }
 }
 
+std::string sfImageProfileIssue(Profile profile, std::string_view field, const core::SFImage &image,
+                                bool pixelTexture = false) {
+  const int limit = profile == Profile::Core ||
+      (profile == Profile::MPEG4Interactive && !pixelTexture) ? 256 : 512;
+  if (image.width <= limit && image.height <= limit) return {};
+  return toString(profile) + " " + std::string(field) +
+      " requires SFImage dimensions no greater than " + std::to_string(limit) + " per axis";
+}
+
+std::string pixelTexture3DProfileIssue(Profile profile, const core::MFInt32 &image) {
+  if (profile != Profile::MedicalInterchange || image.size() < 4 ||
+      std::max({image[1], image[2], image[3]}) <= 256)
+    return {};
+  return "MedicalInterchange PixelTexture3D.image requires dimensions no greater than 256 per axis";
+}
+
+std::string textureImageProfileIssue(Profile profile, const X3DNode &node) {
+  if (const auto *texture = dynamic_cast<const nodes::PixelTexture *>(&node))
+    return sfImageProfileIssue(profile, "PixelTexture.image", texture->getImage(), true);
+  if (const auto *texture = dynamic_cast<const nodes::PixelTexture3D *>(&node))
+    return pixelTexture3DProfileIssue(profile, texture->getImage());
+  return {};
+}
+
+void addProfileImageIssue(Diagnostics &out, std::string issue) {
+  if (!issue.empty() && std::ranges::none_of(out, [&](const auto &diagnostic) {
+        return diagnostic.category == Category::Range && diagnostic.message == issue;
+      }))
+    add(out, Category::Range, Severity::Error, std::move(issue));
+}
+
 void pixelTexture3DImage(const nodes::PixelTexture3D &texture, Diagnostics &out) {
   const auto &image = texture.getImage();
   if (image.size() < 4) {
@@ -887,6 +918,11 @@ void sceneStructure(const Scene &rootScene, bool checkProfile, Diagnostics &out)
       if (const auto *metadata = dynamic_cast<const nodes::X3DMetadataObject *>(node);
           metadata && metadata->getName().empty())
         add(out, Category::Value, Severity::Error, node->nodeTypeName() + ".name must be nonempty");
+      if (checkProfile && !scene.protoInitialImageProfiles.empty()) {
+        const auto source = scene.protoInitialImageProfiles.find(ownedNode);
+        if (source != scene.protoInitialImageProfiles.end())
+          addProfileImageIssue(out, textureImageProfileIssue(source->second, *node));
+      }
       if (x3d40) {
         if (profileLimits) profileFieldLimits(*node, *scene.sourceProfile, out);
         interpolatorValues(ownedNode, scene.authoredScalarFields, [&](std::string_view field) {
@@ -1605,16 +1641,10 @@ void profileAuthoredLimits(const Scene &scene, Diagnostics &out) {
   // Expanded instances can expose a second copy of a fieldValue already
   // present in their authored placement. Emit each diagnostic once per scene.
   std::set<std::string> oversizedImages;
-  const auto checkImage = [&](Profile profile, std::string_view field, const core::SFImage &image,
-                              bool pixelTexture = false) {
-    const int limit = profile == Profile::Core ||
-        (profile == Profile::MPEG4Interactive && !pixelTexture) ? 256 : 512;
-    if (image.width > limit || image.height > limit)
-      oversizedImages.insert(toString(profile) + " " + std::string(field) +
-          " requires SFImage dimensions no greater than " + std::to_string(limit) + " per axis");
-  };
   const auto checkImageValue = [&](Profile profile, const std::string &field, const std::any &value) {
-    if (const auto *image = std::any_cast<core::SFImage>(&value)) checkImage(profile, field, *image);
+    if (const auto *image = std::any_cast<core::SFImage>(&value))
+      if (auto issue = sfImageProfileIssue(profile, field, *image); !issue.empty())
+        oversizedImages.insert(std::move(issue));
   };
   const auto checkInterface = [&](Profile profile, const auto &declaration) {
     if (profile == Profile::Full || profile == Profile::Immersive)
@@ -1661,16 +1691,8 @@ void profileAuthoredLimits(const Scene &scene, Diagnostics &out) {
       check(profile, "DEF", node->getDEF());
       if (const auto *wrapper = dynamic_cast<const ProtoInstanceTemplate *>(node.get()))
         appendInstanceValues(wrapper->instance, profile, nodes);
-      if (const auto *texture = dynamic_cast<const nodes::PixelTexture *>(node.get())) {
-        checkImage(profile, "PixelTexture.image", texture->getImage(), true);
-      } else if (profile == Profile::MedicalInterchange) {
-        if (const auto *volume = dynamic_cast<const nodes::PixelTexture3D *>(node.get())) {
-          const auto &image = volume->getImage();
-          if (image.size() >= 4 && std::max({image[1], image[2], image[3]}) > 256)
-            oversizedImages.insert(
-                "MedicalInterchange PixelTexture3D.image requires dimensions no greater than 256 per axis");
-        }
-      }
+      if (auto issue = textureImageProfileIssue(profile, *node); !issue.empty())
+        oversizedImages.insert(std::move(issue));
       forEachChild(*node, child);
       for (const auto &field : fields.authorFields(*node)) {
         check(profile, "field", field.x3dName);
@@ -1702,6 +1724,20 @@ void profileAuthoredLimits(const Scene &scene, Diagnostics &out) {
     declarations.pop_back();
     if (!visitedDeclarations.insert(decl).second) continue;
     checkInterface(profile, *decl);
+    for (const auto &connection : decl->body.isConnections) {
+      if (connection.nodeField != "image" || !connection.node) continue;
+      const auto field = std::ranges::find(decl->interface, connection.protoField, &ProtoField::name);
+      if (field == decl->interface.end()) continue;
+      std::string issue;
+      if (dynamic_cast<const nodes::PixelTexture3D *>(connection.node.get())) {
+        if (const auto *image = std::any_cast<core::MFInt32>(&field->value))
+          issue = pixelTexture3DProfileIssue(profile, *image);
+      } else if (dynamic_cast<const nodes::PixelTexture *>(connection.node.get())) {
+        if (const auto *image = std::any_cast<core::SFImage>(&field->value))
+          issue = sfImageProfileIssue(profile, "PixelTexture.image", *image, true);
+      }
+      if (!issue.empty()) oversizedImages.insert(std::move(issue));
+    }
     auto nodes = decl->body.nodes;
     for (const auto &field : decl->interface)
       nodes.insert(nodes.end(), field.nodeDefault.begin(), field.nodeDefault.end());
@@ -1718,7 +1754,7 @@ void profileAuthoredLimits(const Scene &scene, Diagnostics &out) {
     visitNodes(std::move(nodes), *decl->authorFields, profile, false);
   }
   for (const auto &message : oversizedImages)
-    add(out, Category::Range, Severity::Error, message);
+    addProfileImageIssue(out, message);
   for (const auto &[profile, kind, name] : oversized)
     add(out, Category::Range, Severity::Error,
         toString(profile) + " " + std::string(kind) + " '" + name + "' exceeds 50 UTF-8 octets");
