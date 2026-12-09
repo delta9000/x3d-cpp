@@ -927,7 +927,7 @@ public:
   /// World->camera (view) matrix of the navigation layer. An absolute host pose
   /// takes precedence; otherwise view = worldOf · authoredPose · navOffset ·
   /// headPose. Authored position/orientation stay pristine (§23.2.3). With no
-  /// bound Viewpoint, head tracking composes after defaultViewerPose().
+  /// bound Viewpoint, the layer uses its default navigation camera.
   Mat4 viewMatrix() const { return cameraPose().inverse(); }
   /// Camera->world matrix of the navigation layer (the inverse of viewMatrix()).
   Mat4 cameraPose() const;
@@ -937,7 +937,7 @@ public:
   static Mat4 defaultViewerPose() { return Mat4::translation(SFVec3f{0, 0, 10}); }
 
   /// Camera-to-world base of the navigation layer before head tracking: the
-  /// bound Viewpoint's world pose and navigation offset, or defaultViewerPose().
+  /// bound or default Viewpoint's world pose and navigation offset.
   Mat4 viewerBasePose() const;
 
   /// Authored camera-to-world pose of the bound Viewpoint, or identity if none.
@@ -950,7 +950,7 @@ public:
   Mat4 viewpointLocalPose(const X3DNode &vp) const;
 
   // Per-viewpoint user offset (process-local; §23.3.1 relative viewing transform).
-  const ViewpointOffset &viewpointOffset(X3DNode *vp) const;
+  const ViewpointOffset &viewpointOffset(const X3DNode *vp) const;
   void setViewpointOffset(X3DNode *vp, const ViewpointOffset &off) { offsets_[vp] = off; }
 
   /// Override the viewer with a rigid camera-to-world matrix in X3D world
@@ -995,6 +995,12 @@ public:
   void retainNodes(const std::vector<std::shared_ptr<X3DNode>> &nodes);
 
 private:
+  friend class NavigationSystem;
+  friend class ViewpointBindSystem;
+  X3DNode *navigationViewpoint();
+  const X3DNode *defaultNavigationViewpoint(const X3DNode *layer) const;
+  Mat4 defaultNavigationPose(const X3DNode *layer) const;
+
   using NodeRefs = std::unordered_map<const X3DNode *, std::weak_ptr<X3DNode>>;
 
   // collectSubtreeNodes that also records an owning reference per node, so a
@@ -1100,7 +1106,10 @@ private:
   std::optional<Mat4> viewerWorldPose_; // host-owned absolute camera override
   HeadPose head_;                                          // head seam
   layout::Surface surface_;                                // §36 drawing surface
-  std::unordered_map<X3DNode *, ViewpointOffset> offsets_; // per-viewpoint user offset
+  // Private default cameras are created on demand by navigation. They have
+  // no scene identity and never occupy a binding stack.
+  std::unordered_map<const X3DNode *, std::unique_ptr<X3DNode>> defaultViewpoints_;
+  std::unordered_map<const X3DNode *, ViewpointOffset> offsets_; // per-viewpoint user offset
   BindTransition lastVpTransition_ = BindTransition::None; //
   double now_ = 0.0;
   std::uint64_t tickGeneration_ = 0; // monotonic advance count; see tickGeneration()

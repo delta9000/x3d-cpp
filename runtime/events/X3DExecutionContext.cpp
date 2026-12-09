@@ -17,10 +17,12 @@
 
 #include "x3d/nodes/FontStyle.hpp"
 #include "x3d/nodes/LineProperties.hpp"
+#include "x3d/nodes/OrthoViewpoint.hpp"
 #include "x3d/nodes/ScreenFontStyle.hpp"
 #include "x3d/nodes/StaticGroup.hpp"
 #include "x3d/nodes/Text.hpp"
 #include "x3d/nodes/TransformSensor.hpp"
+#include "x3d/nodes/Viewpoint.hpp"
 #include "x3d/nodes/X3DFontStyleNode.hpp"
 #include "x3d/nodes/X3DViewpointNode.hpp"
 
@@ -469,6 +471,10 @@ void X3DExecutionContext::detachNodes(const std::unordered_set<const X3DNode *> 
     cascade_.frozen_.erase(n);
     pendingDetach_.erase(n);
     offsets_.erase(node);
+    if (const auto implicit = defaultViewpoints_.find(node); implicit != defaultViewpoints_.end()) {
+      offsets_.erase(implicit->second.get());
+      defaultViewpoints_.erase(implicit);
+    }
   }
   cascade_.suspendNodes(nodes); // discard unbind events addressed to removed nodes
 }
@@ -1393,13 +1399,12 @@ PickResult X3DExecutionContext::collideAvatar(const AvatarSweep &sweep,
 extract::CameraDesc X3DExecutionContext::cameraOf(const X3DNode *layer) const {
   extract::CameraDesc cam;
   cam.viewMatrix = viewMatrix(layer);
-  if (isUnboundLayoutLayer(layer)) {
+  const auto *vp = boundViewpoint(layer);
+  if (!vp) vp = defaultNavigationViewpoint(layer);
+  applyViewpointProjection(cam, vp, boundNavigationInfo(layer));
+  if (!vp && isUnboundLayoutLayer(layer)) {
     cam.ortho = true;
     cam.orthoFieldOfView = {-1, -1, 1, 1};
-  } else if (const X3DNode *vp = boundViewpoint(layer)) {
-    applyViewpointProjection(cam, vp, boundNavigationInfo(layer));
-  } else {
-    applyViewpointProjection(cam, nullptr, boundNavigationInfo(layer));
   }
   return cam;
 }
@@ -1611,15 +1616,13 @@ void X3DExecutionContext::applyViewpointProjection(extract::CameraDesc &cam, con
 }
 
 Mat4 X3DExecutionContext::cameraPose(const X3DNode *layer) const {
-  if (isUnboundLayoutLayer(layer)) return layoutLayerView().inverse();
   if (layer == activeLayer()) return cameraPose();
   X3DNode *vp = boundViewpoint(layer);
-  if (!vp) return defaultViewerPose();
+  if (!vp) return defaultNavigationPose(layer);
   return viewpointOffset(vp).worldEye(pick_.worldOf(vp) * viewpointLocalPose(*vp));
 }
 
 Mat4 X3DExecutionContext::cameraPose() const {
-  if (isUnboundLayoutLayer(activeLayer())) return layoutLayerView().inverse();
   if (viewerWorldPose_) return *viewerWorldPose_;
   return viewerBasePose() *
          (Mat4::translation(head_.position) * Mat4::rotation(head_.orientation));
@@ -1627,7 +1630,29 @@ Mat4 X3DExecutionContext::cameraPose() const {
 
 Mat4 X3DExecutionContext::viewerBasePose() const {
   X3DNode *vp = boundViewpoint();
-  return vp ? viewpointOffset(vp).worldEye(boundViewpointWorldPose()) : defaultViewerPose();
+  return vp ? viewpointOffset(vp).worldEye(boundViewpointWorldPose())
+            : defaultNavigationPose(activeLayer());
+}
+
+X3DNode *X3DExecutionContext::navigationViewpoint() {
+  if (auto *vp = boundViewpoint()) return vp;
+  const auto *layer = activeLayer();
+  if (const auto found = defaultViewpoints_.find(layer); found != defaultViewpoints_.end())
+    return found->second.get();
+  std::unique_ptr<X3DNode> implicit;
+  if (isUnboundLayoutLayer(layer)) implicit = std::make_unique<nodes::OrthoViewpoint>();
+  else implicit = std::make_unique<nodes::Viewpoint>();
+  return defaultViewpoints_.emplace(layer, std::move(implicit)).first->second.get();
+}
+
+const X3DNode *X3DExecutionContext::defaultNavigationViewpoint(const X3DNode *layer) const {
+  const auto found = defaultViewpoints_.find(layer);
+  return found == defaultViewpoints_.end() ? nullptr : found->second.get();
+}
+
+Mat4 X3DExecutionContext::defaultNavigationPose(const X3DNode *layer) const {
+  const auto *vp = defaultNavigationViewpoint(layer);
+  return vp ? viewpointOffset(vp).worldEye(viewpointLocalPose(*vp)) : defaultViewerPose();
 }
 
 Mat4 X3DExecutionContext::boundViewpointWorldPose() const {
@@ -1661,7 +1686,7 @@ Mat4 X3DExecutionContext::viewpointLocalPose(const X3DNode &vp) const {
          Mat4::rotation(ori);
 }
 
-const ViewpointOffset & X3DExecutionContext::viewpointOffset(X3DNode *vp) const {
+const ViewpointOffset & X3DExecutionContext::viewpointOffset(const X3DNode *vp) const {
   static const ViewpointOffset kIdentity{};
   auto it = offsets_.find(vp);
   return it == offsets_.end() ? kIdentity : it->second;

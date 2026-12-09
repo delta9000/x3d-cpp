@@ -78,8 +78,9 @@ public:
   void detach(X3DNode *node, X3DExecutionContext &) override {
     touched_.erase(std::remove(touched_.begin(), touched_.end(), node), touched_.end());
     colliding_.erase(std::remove(colliding_.begin(), colliding_.end(), node), colliding_.end());
-    if (pivotVp_ == node) {
+    if (pivotVp_ == node || pivotLayer_ == node) {
       pivotVp_ = nullptr;
+      pivotLayer_ = nullptr;
       panPivot_ = {0, 0, 0};
       browserPivot_.reset();
     }
@@ -131,35 +132,17 @@ public:
   void resetView() { resetRequested_ = true; }
 
   void update(double now, X3DExecutionContext &ctx) override {
-    updateNavigation(now, ctx);
-    if (const auto *vp = ctx.boundViewpoint()) {
-      previousEye_ = {vp, ctx.activeLayer(), ctx.boundViewpointWorldPose(),
-                      ctx.viewerBasePose().transformPoint(SFVec3f{0, 0, 0})};
-    } else {
-      previousEye_ = {};
-      sceneMotionCorrection_.reset();
-    }
+    auto *nav = dynamic_cast<NavigationInfo *>(ctx.boundNavigationInfo());
+    const auto *layer = ctx.activeLayer();
+    auto *vp = ctx.navigationViewpoint();
+    updateNavigation(now, ctx, vp, nav);
+    previousEye_ = {vp, layer, navigationWorldPose(ctx, vp),
+                    ctx.viewerBasePose().transformPoint(SFVec3f{0, 0, 0})};
   }
 
 private:
-  void updateNavigation(double now, X3DExecutionContext &ctx) {
+  void updateNavigation(double now, X3DExecutionContext &ctx, X3DNode *vp, NavigationInfo *nav) {
     if (ctx.viewpointFramed(ctx.activeLayer())) return; // later passes at this timestamp
-    // any bound X3DViewpointNode (Viewpoint/Ortho/Geo) — boundViewpoint()
-    // returns whichever is bound; read its pose via reflection, never a typed cast.
-    X3DNode *vp = ctx.boundViewpoint();
-    NavigationInfo *nav = dynamic_cast<NavigationInfo *>(ctx.boundNavigationInfo());
-    if (!vp) {
-      lastMode_ = effectiveMode(nav);
-      if (geoNav_ && geoScaled_) {
-        geoNav_->setAvatarSize(baseAvatar_);
-        geoNav_->setVisibilityLimit(baseVisibility_);
-        geoScaled_ = false;
-      }
-      geoAvatarFactor_ = 1.0f;
-      // Gestures with no viewpoint to move are dropped, not saved for the next bind.
-      zoom_ = panX_ = panY_ = 0.0f;
-      lastNow_ = now; haveTime_ = true; return;
-    }
     scaleGeoNavigation(vp, nav, ctx);
 
     const double dt = haveTime_ ? (now - lastNow_) : 0.0;
@@ -175,6 +158,8 @@ private:
     const bool viewAllField = geombounds::getField<bool>(*vp, "viewAll", false);
     if (vp != pivotVp_) {
       pivotVp_ = vp;
+      pivotLayer_ = ctx.activeLayer();
+      lookat_.active = false;
       panPivot_ = {0, 0, 0};
       browserPivot_.reset();
       if (viewAllField) viewAllRequested_ = true;
@@ -332,6 +317,24 @@ private:
     return std::isfinite(speed) && speed > 0.0f ? speed : 0.0f;
   }
 
+
+  // The private default viewpoint has no parent or ROUTEs.
+  static Mat4 navigationParentFrame(X3DExecutionContext &ctx, X3DNode *vp) {
+    return vp == ctx.boundViewpoint() ? ctx.worldOf(vp) : Mat4::identity();
+  }
+
+  static Mat4 navigationWorldPose(X3DExecutionContext &ctx, X3DNode *vp) {
+    return vp == ctx.boundViewpoint() ? ctx.boundViewpointWorldPose() : ctx.viewpointLocalPose(*vp);
+  }
+
+  static void writeViewpointField(X3DExecutionContext &ctx, X3DNode *vp,
+                                  const char *field, std::any value) {
+    if (vp == ctx.boundViewpoint()) {
+      (void)ctx.writePhysicalField(vp, field, std::move(value));
+    } else {
+      findField(*vp, field)->set(*vp, value);
+    }
+  }
 
   // user-offset I/O
   // Navigation gestures read the effective eye (authored pose ∘ offset) and
@@ -524,9 +527,9 @@ private:
     if (dynamic_cast<const x3d::nodes::GeoViewpoint *>(vp) != nullptr) {
       SFVec3d geoCenter;
       if (geo::fromWorld(*vp, centerLocal, geoCenter, ctx.geoProjection()))
-        (void)ctx.writePhysicalField(vp, "centerOfRotation", std::any(geoCenter));
+        writeViewpointField(ctx, vp, "centerOfRotation", std::any(geoCenter));
     } else {
-      (void)ctx.writePhysicalField(vp, "centerOfRotation", std::any(centerLocal));
+      writeViewpointField(ctx, vp, "centerOfRotation", std::any(centerLocal));
     }
     browserPivot_ = centerLocal;
     panPivot_ = {0, 0, 0};
@@ -544,7 +547,7 @@ private:
         if (bearing.layer == layer) { pick = ctx.pickPointerLayer(bearing); break; }
     }
     if (!pick.hit) return;
-    const Mat4 parentInv = ctx.worldOf(vp).inverse();
+    const Mat4 parentInv = navigationParentFrame(ctx, vp).inverse();
     const SFVec3f C = parentInv.transformPoint(pick.point);
     writeCenterOfRotation(ctx, vp, C);
     const SFVec3f P = effPos(ctx, vp);
@@ -562,7 +565,7 @@ private:
   bool frameScene(X3DExecutionContext &ctx, X3DNode *vp) {
     const Aabb box = ctx.visibleSceneBounds();
     if (box.empty) return false;
-    const auto parentInv = ctx.worldOf(vp).tryInverse();
+    const auto parentInv = navigationParentFrame(ctx, vp).tryInverse();
     if (!parentInv) return false;
     const Aabb local = box.transformed(*parentInv);
     if (local.empty) return false;
@@ -577,7 +580,7 @@ private:
     float distance;
     if (vp->nodeTypeName() == "OrthoViewpoint") {
       distance = 2.0f * radius;
-      (void)ctx.writePhysicalField(vp, "fieldOfView", std::any(MFFloat{-radius, -radius, radius, radius}));
+      writeViewpointField(ctx, vp, "fieldOfView", std::any(MFFloat{-radius, -radius, radius, radius}));
     } else {
       float fov = geombounds::getField<float>(*vp, "fieldOfView", kPi * 0.25f);
       if (fov <= 0.0f || fov >= kPi) fov = kPi * 0.25f;
@@ -587,7 +590,7 @@ private:
     const SFRotation orientation = lookRotation(fwd, SFVec3f{0, 1, 0});
     if (geombounds::getField<bool>(*vp, "viewAll", false) &&
         (vp->nodeTypeName() == "Viewpoint" || vp->nodeTypeName() == "OrthoViewpoint"))
-      (void)ctx.writePhysicalField(vp, "orientation", std::any(orientation));
+      writeViewpointField(ctx, vp, "orientation", std::any(orientation));
     commitEye(ctx, vp, vec3::sub(C, vec3::scale(fwd, distance)), orientation);
     const auto camera = ctx.cameraOf(ctx.activeLayer());
     const Aabb viewBox = box.transformed(camera.viewMatrix);
@@ -595,11 +598,11 @@ private:
       const float front = -viewBox.max.z;
       const float back = -viewBox.min.z;
       if (front > 0.0f && front <= camera.nearPlane)
-        (void)ctx.writePhysicalField(vp, "nearDistance", std::any(front * 0.5f));
+        writeViewpointField(ctx, vp, "nearDistance", std::any(front * 0.5f));
       if (camera.farLimited && back >= camera.farPlane) {
         const float padded = back * 1.01f;
         const float far = std::isfinite(padded) ? padded : std::numeric_limits<float>::max();
-        (void)ctx.writePhysicalField(vp, "farDistance", std::any(far));
+        writeViewpointField(ctx, vp, "farDistance", std::any(far));
       }
     }
     return true;
@@ -740,7 +743,7 @@ private:
   };
   static Frame frameOf(X3DExecutionContext &ctx, X3DNode *vp) {
     Frame f;
-    f.world = ctx.worldOf(vp);
+    f.world = navigationParentFrame(ctx, vp);
     f.scale = vec3::length(f.world.transformDirection(SFVec3f{1, 0, 0}));
     if (f.scale < 1e-12f) f.scale = 1.0f;
     f.up = vec3::normalize(f.world.transformDirection(SFVec3f{0, 1, 0}));
@@ -805,7 +808,7 @@ private:
                                 NavigationInfo *nav, bool walk) {
     const Frame frame = frameOf(ctx, vp);
     const Avatar avatar = avatarOf(nav, frame.scale, geoAvatarFactor_);
-    const Mat4 authored = ctx.boundViewpointWorldPose();
+    const Mat4 authored = navigationWorldPose(ctx, vp);
     const auto inverse = authored.tryInverse();
     if (!inverse) return;
     auto offset = ctx.viewpointOffset(vp);
@@ -854,7 +857,7 @@ private:
       havePlaceRevision_ = false;
       return;
     }
-    const Mat4 authored = ctx.boundViewpointWorldPose();
+    const Mat4 authored = navigationWorldPose(ctx, vp);
     if (authored.m == previousEye_.authored.m && !sceneMotionCorrection_) return;
     const ViewpointOffset current = ctx.viewpointOffset(vp);
     const ViewpointOffset desired =
@@ -1007,7 +1010,7 @@ private:
     SFVec3f targetWorld = vec3::sub(center, vec3::scale(dir, d));
 
     // World -> viewpoint-local (parent) frame.
-    Mat4 parentInv = ctx.worldOf(vp).inverse();
+    Mat4 parentInv = navigationParentFrame(ctx, vp).inverse();
     SFVec3f targetLocal = parentInv.transformPoint(targetWorld);
     SFVec3f centerLocal = parentInv.transformPoint(center);
     // Local look dir from the target toward the center, in local frame.
@@ -1089,6 +1092,7 @@ private:
   SFVec3f panPivot_{0, 0, 0};
   std::optional<SFVec3f> browserPivot_; // point chosen by navigation when the field is ignored
   X3DNode *pivotVp_ = nullptr;
+  const X3DNode *pivotLayer_ = nullptr;
   bool lastViewAllField_ = false;
 
   // Consumer mode override: when set, ignores NavigationInfo.type.

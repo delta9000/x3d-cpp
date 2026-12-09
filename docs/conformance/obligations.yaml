@@ -4224,12 +4224,16 @@
 - id: core-review-bind-stack-empty-default
   source: 7.2.2/prose/5
   surface: host
-  status: partial
-  summary: Popping the last bindable in each category restores the SDK camera, navigation mode, headlight, background, and fog defaults.
-  finding: CORE-BIND-EMPTY-NAVIGATION-MODE
+  status: verified
+  summary: Popping the last bindable in each category restores the SDK camera, navigation mode, headlight, background, and fog defaults. The default camera remains navigable and its motion reaches extraction and sensors.
+  finding: NAV-UNBOUND-CAMERA
   evidence:
     - "native:Session binding: empty stacks use the same world state as unauthored bindables"
-  remaining: Exercise viewer movement with the default viewpoint after the stack empties. The SDK currently drops gestures when no viewpoint is bound.
+    - "native:Unbound viewer: FLY moves the default camera and reports each pose to sensors"
+    - "native:Unbound viewer: empty layers keep independent navigation poses"
+    - "native:Unbound viewer: continuous bind and unbind preserve the navigated eye"
+    - "native:Unbound viewer: the default EXAMINE camera accepts gestures and viewAll"
+    - "native:Unbound viewer: FLY applies avatar collision while using the default camera"
   sdk:
     disposition: sdk
 
@@ -7521,8 +7525,10 @@
   source: 36.4.3/prose/3
   surface: runtime
   status: verified
-  summary: "The default camera for a LayoutLayer is orthographic."
-  evidence: ["native:LayoutLayer: default orthographic camera and a PIXEL layout in the top-left corner"]
+  summary: "The default camera for a LayoutLayer is orthographic. A LayoutLayer selected for navigation stores its own camera pose."
+  evidence:
+    - "native:LayoutLayer: default orthographic camera and a PIXEL layout in the top-left corner"
+    - "native:Unbound viewer: empty layers keep independent navigation poses"
 
 - id: layout-prose-layer-rectangle
   source: 36.4.3/prose/4
