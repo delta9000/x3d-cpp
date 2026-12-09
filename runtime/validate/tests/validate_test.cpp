@@ -907,6 +907,17 @@ TEST_CASE("validate checks nonzero cone and wind particle directions") {
     CHECK(std::ranges::any_of(issues, [&](const auto &issue) { return issue.message == expected; }));
 }
 
+TEST_CASE("validate rejects a zero SliderJoint axis") {
+  const auto doc = parse(
+      R"(<X3D version='4.0' profile='Full'><Scene><RigidBodyCollection>)"
+      R"(<SliderJoint/><SliderJoint axis='1 0 0'/><SliderJoint axis='0 0 0'/>)"
+      R"(</RigidBodyCollection></Scene></X3D>)");
+  const auto issues = only(doc, Category::Value);
+  REQUIRE(issues.size() == 1);
+  CHECK(issues.front().severity == Severity::Error);
+  CHECK(issues.front().message == "SliderJoint.axis must be nonzero");
+}
+
 TEST_CASE("MPEG4Interactive counts UTF-8 octets in authored DEF names") {
   std::string prefix;
   for (int i = 0; i < 25; ++i) prefix += "\xC3\xA9";
