@@ -216,10 +216,11 @@ samples white.
 
 ## Lighting model (reference evaluator)
 
-The Phong/PBR programs (GLSL and their cpu_raster CPU ports, `cpuraster/MaterialShader.hpp`) are the ADR-0027 reference evaluator. Two §17/§23 facts are wired there:
+The Phong/PBR programs (GLSL and their cpu_raster CPU ports, `cpuraster/MaterialShader.hpp`) are the ADR-0027 reference evaluator. The shaders evaluate §17 lighting and §23 headlight behavior.
 
 - Colour space (ADR-0027). PhysicalMaterial (`pbr.frag`) uses a linear workflow: colour textures are sRGB-decoded, factors are linear, output is sRGB-encoded. Material (`lit.frag`) and UnlitMaterial stay in display space: no decode, no encode (`uGammaOutput = 0`), so the same authored colour renders alike through Phong and Unlit, and X3D 3.x content keeps its look. The spec says nothing about colour space; this mirrors common X3D browser practice for PBR vs classic materials.
 - Per-light `ambientIntensity` (§17.2.2.4). Each light contributes `ambientIntensity_i · diffuseColor · material.ambientIntensity` (PhysicalMaterial has no ambientIntensity, so the ambient surface is `diffColor`), gated by attenuation/spot like the light's other terms. `LightDesc.ambientIntensity` (extracted by `runtime/extract/LightSystem.hpp`) surfaces as `EyeLight::ambientIntensity`; the PoC uploads it as `uLightAmbient[]` (vocab `lightAmbientIntensity[]`). This keeps today's squared-diffuse ambient convention (an ADR-0027 open question, card RND-2) unchanged.
+- Physical lighting (§12.4.6, §17.2.2.6). The direct BRDF uses squared perceptual roughness for GGX, a height-correlated Smith visibility, and Schlick Fresnel. The diffuse term uses the non-metal fraction and dielectric Fresnel. The specular term mixes dielectric and metal reflectance. The occlusion function scales the accumulated light before the shader adds emission. An emissive fragment with no lights shows its emission alone.
 - `NavigationInfo.headlight` (§23.4.4). headlight TRUE (default) turns the camera-space headlight ON regardless of the scene's own lights; FALSE turns it OFF. Both consumers' `buildEyeLights()` add it whenever the flag is on (reserving a `kMaxLights` slot so it is never dropped), not only as a no-lights fallback. §23.4.4 pins the headlight exactly: intensity 1, color (1 1 1), `ambientIntensity` 0.0, direction (0 0 −1).
 
 ## IBL / EnvironmentLight
@@ -228,7 +229,7 @@ The Phong/PBR programs (GLSL and their cpu_raster CPU ports, `cpuraster/Material
 
 | Term | Phong (`lit.frag`) | Physical (`pbr.frag`) |
 |---|---|---|
-| Ambient | `color × ambientIntensity × material.ambientIntensity × base` | `color × ambientIntensity × diffColor` |
+| Ambient | `color × ambientIntensity × material.ambientIntensity × base` | `color × ambientIntensity × diffColor × ao` |
 | Diffuse | `base × E(N) × color × intensity`, E sRGB-encoded (display space) | `diffColor × E(N) × color × intensity × ao` |
 | Specular | `specularColor × specularCube(R) × color × intensity` | `mix(specularCube(R), E(R), roughness) × envBRDFApprox(F0, roughness, N·V) × color × intensity × ao` |
 
