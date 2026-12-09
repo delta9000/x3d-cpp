@@ -11,6 +11,7 @@
 #include <functional>
 #include <map>
 #include <memory>
+#include <stdexcept>
 #include <string>
 #include <vector>
 
@@ -200,6 +201,40 @@ TEST_CASE("MovieDecoder: truncated input fails without crashing") {
                                                                                0.0);
     CHECK((r.failed() || r.ready())); // defined result, never a crash/UB.
   }
+}
+
+TEST_CASE("MovieDecoder advances past rejected frames and stops at pending URLs") {
+  const std::vector<std::string> urls{"", "transport.mpg", "empty.mpg", "short.mpg",
+                                      "oversized.mpg", "missing-6.mpg", "missing-7.mpg",
+                                      "missing-8.mpg", "waiting.mpg", "playable.mpg"};
+  std::vector<std::string> tried;
+  bool pending = true;
+  const MovieDecoder decoder = [&](const std::string &url, double time) {
+    CHECK(time == 0.125);
+    tried.push_back(url);
+    if (url == "transport.mpg") throw std::runtime_error("transport failed");
+    if (url == "empty.mpg") return FrameResult::makeReady({0, 0, {}});
+    if (url == "short.mpg") return FrameResult::makeReady({2, 1, {255, 0, 0, 255}});
+    if (url == "oversized.mpg")
+      return FrameResult::makeReady({3, 1, std::vector<std::uint8_t>(12, 255)});
+    if (url == "waiting.mpg" && pending) return FrameResult::makePending();
+    if (url == "playable.mpg") return FrameResult::makeReady({1, 1, {255, 0, 0, 255}});
+    return FrameResult::makeFailed();
+  };
+  std::size_t chosen = 0;
+  CHECK(decodeMovieCandidates(decoder, urls, 0.125, &chosen, 2).pending());
+  CHECK(chosen == 8);
+  CHECK(tried == std::vector<std::string>(urls.begin() + 1, urls.end() - 1));
+  pending = false;
+  tried.clear();
+  const auto ready = decodeMovieCandidates(decoder, urls, 0.125, &chosen, 2);
+  REQUIRE(ready.ready());
+  CHECK(ready.frame.rgba == std::vector<std::uint8_t>{255, 0, 0, 255});
+  CHECK(chosen == 9);
+  CHECK(tried == std::vector<std::string>(urls.begin() + 1, urls.end()));
+
+  CHECK(decodeMovieCandidates(makeNullMovieDecoder(), urls, 0.125, &chosen).failed());
+  CHECK(chosen == urls.size());
 }
 
 TEST_CASE("MovieDecoder: the default null decoder always fails safe") {

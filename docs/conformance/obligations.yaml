@@ -775,7 +775,8 @@
     - "native:movie texture source lifecycle"
     - "native:Session: GeoLOD loads the tenth URL of every tile from its document base"
     - "native:DIS: a mapped Inline loads the tenth URL in its authoring scope"
-  remaining: "Trace the remaining SDK candidate paths, including GeoMetadata links and the MovieTexture visual decoder contract. Verify Anchor navigation and any claimed PackagedShader format in a configured host."
+    - "native:x3d_poc_movie_fallback_gl"
+  remaining: "Trace the remaining SDK candidate paths, including GeoMetadata links. Verify Anchor navigation and any claimed PackagedShader format in a configured host."
   sdk:
     disposition: sdk
 
@@ -805,6 +806,16 @@
   status: verified
   summary: "A DIS entity's mapped Inline reaches the tenth model URL using the mapping's source directory, active ancestor URLs and containing-world capabilities."
   evidence: ["native:DIS: a mapped Inline loads the tenth URL in its authoring scope"]
+
+- id: full-url-fallback-capacity-movie-video
+  source: F.6/table-F.4/6/fallback
+  split_from: full-url-fallback-capacity
+  surface: runtime
+  status: verified
+  summary: "MovieTexture video skips failed and malformed results in authored order, waits for pending results, and reaches the tenth URL. The OpenGL consumer uses the source document's base."
+  evidence:
+    - "native:MovieDecoder advances past rejected frames and stops at pending URLs"
+    - "native:x3d_poc_movie_fallback_gl"
 
 - id: full-url-file-http-ftp
   source: F.6/table-F.4/6/protocols
@@ -11307,9 +11318,10 @@
 - id: immersive-prose-movietexture
   source: E.5/table-E.3/48
   surface: host
-  status: gap
+  status: partial
   summary: "MovieTexture file rule: MPEG1-Systems and MPEG1-Video formats (see [I14496-1]). Browser requirement: MPEG1-Systems and MPEG1-Video formats (see [I14496-1]). Display one active movie texture."
-  remaining: "Exercise one active movie with both MPEG-1 Systems and MPEG-1 Video sources."
+  evidence: ["native:x3d_poc_movie_fallback_gl"]
+  remaining: "The OpenGL pl_mpeg configuration draws both required MPEG-1 formats. Verify active playback over time with the host's media lifecycle."
 
 - id: immersive-prose-multitexture
   source: E.5/table-E.3/49
@@ -13251,9 +13263,10 @@
 - id: full-prose-movietexture
   source: F.5/table-F.3/123
   surface: host
-  status: gap
+  status: partial
   summary: "MovieTexture file rule: MPEG1-Systems and MPEG1-Video formats (see [I14496-1]). Browser requirement: MPEG1-Systems and MPEG1-Video formats (see [I14496-1]). Display one active movie texture."
-  remaining: "Exercise one active movie with both MPEG-1 Systems and MPEG-1 Video sources."
+  evidence: ["native:x3d_poc_movie_fallback_gl"]
+  remaining: "The OpenGL pl_mpeg configuration draws both required MPEG-1 formats. Verify active playback over time with the host's media lifecycle."
 
 - id: full-prose-multitexture
   source: F.5/table-F.3/124
@@ -16727,10 +16740,12 @@
   source: 18.4.2/prose/2
   legacy: ["18.4.2@9690e47e6788"]
   surface: host
-  status: partial
+  status: verified
   summary: "MovieTexture reads MPEG-1 Systems or Video and can serve an Appearance as a texture or a Sound node as an audio source."
-  evidence: ["native:pl_mpeg decodes a movie MP2 track to mono PCM"]
-  remaining: "Verify both mandatory streams through a configured playback host."
+  evidence:
+    - "native:x3d_poc_movie_fallback_gl"
+    - "native:pl_mpeg decodes a movie MP2 track to mono PCM"
+    - "native:movie texture source lifecycle"
 
 - id: texturing-prose-movie-pitch
   source: 18.4.2/prose/6

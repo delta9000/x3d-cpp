@@ -10,9 +10,10 @@
 //
 // threading / ownership contract (mirrors the other seams):
 //   * The callback is owned by the consumer; the SDK never invokes it and never
-//     opens a media file or links a codec.
-//   * It is called once per active MovieTexture per frame with the media time
-//     (seconds into the clip) the consumer derived from the time-dependent
+//     opens a media file or links a codec internally. A consumer can call
+//     decodeMovieCandidates to apply the URL list and frame contract.
+//   * It is called for each attempted URL with the media time (seconds into
+//     the clip) the consumer derived from the time-dependent
 //     lifecycle. The backend owns a per-URL decoder context internally — sequential
 //     decode is cheap; seeking is the expensive path.
 //   * Status mirrors AssetResolver/TextureResolver:
@@ -27,7 +28,12 @@
 #ifndef X3D_RUNTIME_EXTRACT_MOVIE_DECODER_HPP
 #define X3D_RUNTIME_EXTRACT_MOVIE_DECODER_HPP
 
+#include <cstddef>
 #include <cstdint>
+#include <exception>
+#include <limits>
+#include <new>
+#include <span>
 #include <functional>
 #include <string>
 #include <utility>
@@ -71,6 +77,40 @@ struct FrameResult {
 // FontMetrics. Owned by the consumer; the SDK never calls it.
 using MovieDecoder =
     std::function<FrameResult(const std::string &url, double mediaTimeSeconds)>;
+
+/// Apply §9.3.2 to a movie's URL list. Pending retains precedence and
+/// identifies the candidate so the consumer can keep its uploaded frame.
+/// On exhaustion, chosen receives urls.size(). The consumer supplies a
+/// decoder bound to the document base and can limit the frame dimensions.
+inline FrameResult decodeMovieCandidates(
+    const MovieDecoder &decoder, std::span<const std::string> urls,
+    double mediaTimeSeconds, std::size_t *chosen = nullptr,
+    std::uint32_t maxSide = std::numeric_limits<std::uint32_t>::max()) {
+  if (chosen) *chosen = urls.size();
+  if (!decoder) return FrameResult::makeFailed();
+  for (std::size_t i = 0; i < urls.size(); ++i) {
+    if (urls[i].empty()) continue;
+    try {
+      auto result = decoder(urls[i], mediaTimeSeconds);
+      if (result.failed()) continue;
+      if (result.ready()) {
+        const auto &frame = result.frame;
+        // Division keeps byte-count validation safe for arbitrary dimensions.
+        if (!frame.width || !frame.height || frame.width > maxSide || frame.height > maxSide ||
+            frame.rgba.size() % 4 != 0 || (frame.rgba.size() / 4) % frame.width != 0 ||
+            (frame.rgba.size() / 4) / frame.width != frame.height)
+          continue;
+      }
+      if (chosen) *chosen = i;
+      return result;
+    } catch (const std::bad_alloc &) {
+      throw;
+    } catch (const std::exception &) {
+      // A transport or decoder rejection applies to this candidate.
+    }
+  }
+  return FrameResult::makeFailed();
+}
 
 // Default seam value: a decoder that never produces a frame (always Failed). Used
 // when no backend is wired — movie-textured surfaces fall back to white/last, the

@@ -1011,14 +1011,16 @@ int multiTextureModeCode(std::string token) {
   return 0; // MODULATE, the default (and any unknown token).
 }
 
-// MovieTexture decode state (ADR-0041). The MovieDecoder owns per-URL codec
-// contexts; here we own one persistent GL texture per movie URL that we re-upload
-// each frame — unlike a still image, a movie frame changes every tick, so the
-// upload-once Url cache does not apply.
+// Keep decoder and GL texture caches separate for each document directory.
 struct MovieState {
-  ex::MovieDecoder decoder;
-  double mediaTime = 0.0;                            // seconds into the clip, this frame.
-  std::unordered_map<std::string, GLuint> texByUrl;  // 0 = not yet created.
+  struct Directory {
+    ex::MovieDecoder decoder;
+    std::unordered_map<std::string, std::array<GLuint, 2>> textures;
+  };
+  static constexpr std::uint32_t kMaxSide = 16384;
+  std::string rootBase;
+  double mediaTime = 0.0;
+  std::unordered_map<std::string, Directory> directories;
 };
 
 // Create-or-update a GL texture from a decoded movie frame (bottom-left RGBA8 per
@@ -1027,8 +1029,8 @@ struct MovieState {
 // width x height RGBA8 texels, or whose size is out of range, is not uploaded.
 GLuint uploadMovieFrame(GLuint tex, const ex::VideoFrame &f, bool repeatS,
                         bool repeatT, bool srgb) {
-  constexpr std::uint32_t kMaxSide = 16384;
-  if (f.width == 0 || f.height == 0 || f.width > kMaxSide || f.height > kMaxSide ||
+  if (f.width == 0 || f.height == 0 ||
+      f.width > MovieState::kMaxSide || f.height > MovieState::kMaxSide ||
       f.rgba.size() / 4 / f.width < f.height)
     return tex;
   const GLint internalFmt = srgb ? GL_SRGB8_ALPHA8 : GL_RGBA;
@@ -1095,20 +1097,25 @@ GLuint resolveTexRef(const ex::TextureRef *pick, TextureCache &caches,
   // and upload it. Pending holds the cached frame; Failed falls
   // through the url fallback list (and ultimately to the white fallback).
   if (pick->source == ex::TextureRef::Source::Movie) {
-    if (!movie || !movie->decoder) return 0;
-    for (const std::string &url : pick->url) {
-      if (url.empty()) continue;
-      ex::FrameResult fr = movie->decoder(url, movie->mediaTime);
-      if (fr.pending()) {
-        auto it = movie->texByUrl.find(url);
-        return it != movie->texByUrl.end() ? it->second : 0;
-      }
-      if (fr.failed()) continue;
-      GLuint &tex = movie->texByUrl[url];
-      tex = uploadMovieFrame(tex, fr.frame, pick->repeatS, pick->repeatT, srgb);
-      return tex;
+    if (!movie || pick->url.empty()) return 0;
+    const auto &base = pick->baseUrl.empty() ? movie->rootBase : pick->baseUrl;
+    auto [entry, inserted] = movie->directories.try_emplace(base);
+    auto &directory = entry->second;
+    if (inserted)
+      directory.decoder = x3d::runtime::io::plmpeg::makePlMpegMovieDecoder(makeLocalFileResolver(base));
+    std::size_t chosen;
+    const auto result = ex::decodeMovieCandidates(directory.decoder, pick->url, movie->mediaTime,
+                                                   &chosen, MovieState::kMaxSide);
+    if (result.failed()) return 0;
+    const auto &url = pick->url[chosen];
+    const std::size_t format = srgb ? 1 : 0;
+    if (result.pending()) {
+      const auto cached = directory.textures.find(url);
+      return cached == directory.textures.end() ? 0 : cached->second[format];
     }
-    return 0;
+    GLuint &texture = directory.textures[url][format];
+    texture = uploadMovieFrame(texture, result.frame, pick->repeatS, pick->repeatT, srgb);
+    return texture;
   }
 
   if (pick->source == ex::TextureRef::Source::Inline) {
@@ -2416,10 +2423,8 @@ int main(int argc, char **argv) {
   // a resolver that returns Pending without blocking the frame.
   ex::AssetResolver assetResolver = makeLocalFileResolver(dirOf(scenePath));
   TextureCache texCache;
-  // MovieTexture decode (ADR-0041): Backend A (pl_mpeg) wired to the same
-  // local-file resolver. mediaTime is set each frame from the render clock below.
   MovieState movieState;
-  movieState.decoder = x3d::runtime::io::plmpeg::makePlMpegMovieDecoder(assetResolver);
+  movieState.rootBase = sceneDir;
 
   // 5. Render loop.
   double t0 = glfwGetTime();
