@@ -112,7 +112,10 @@ services:
     clause: ISO/IEC 19775-2:2015, 6.3.18 createX3DFromURL
     public_symbol: x3d::runtime::BrowserHooks::createFromUrl
     support: full
-    tests: [x3d_browser_services, x3d_assetresolver_swap]
+    tests:
+      - x3d_assetresolver_swap
+      - "browser services: createX3DFromURL sends the roots once the fetch is ready"
+      - "browser services: a failed fetch gives way to the tenth URL without losing order"
     binding_obligations: [CPP-4.3.4-RELATIVE-URLS]
     preserves: [INV-EDIT-3, INV-LIFE-1, INV-EVT-5]
 

@@ -766,7 +766,12 @@
   evidence:
     - "native:x3d_cpuraster_interchange_test"
     - "native:asset document loading reaches the tenth authored URL in order"
-  remaining: "The SDK reaches the tenth candidate for textures, Inline and EXTERNPROTO. Verify ten candidates in the remaining resource families and scene replacement."
+    - "native:external url fetch"
+    - "native:browser services: a failed fetch gives way to the tenth URL without losing order"
+    - "native:browser services: loadURL and replaceWorld reach the host after the tick"
+    - "native:GLSL ShaderPart falls back to the tenth URL after a compilation failure"
+    - "native:sound clip scene"
+  remaining: "The SDK reaches candidate ten for textures, Inline, EXTERNPROTO, Script, createX3DFromURL, GLSL ShaderPart with a stage compiler, and AudioClip. The BrowserRequest preserves all ten loadURL candidates, and replaceWorld snapshots its nodes. Check the remaining SDK URL families, including alternate audio sources and geographic loaders."
   sdk:
     disposition: sdk
 
@@ -6203,8 +6208,14 @@
   surface: runtime
   status: partial
   summary: "URL candidates are attempted in authored order until the first interpretable resource, with node-specific failure behavior."
-  evidence: ["native:ResourceRequest: candidates are asked in authored order with provenance", "native:url fallback"]
-  remaining: "Exercise decoding failures and terminal defaults for each URL-object family and deferred host path."
+  evidence:
+    - "native:ResourceRequest: candidates are asked in authored order with provenance"
+    - "native:url fallback"
+    - "native:browser services: a failed fetch gives way to the tenth URL without losing order"
+    - "native:GLSL ShaderPart falls back to the tenth URL after a compilation failure"
+    - "native:GLSL ShaderProgram skips source rejected by the stage compiler"
+    - "native:sound clip scene"
+  remaining: "Exercise decoder failures and terminal defaults in the remaining URL-object families and deferred host paths."
 
 - id: networking-url-model-document
   source: 9.3.2@8356bd09a5ae
@@ -13905,8 +13916,29 @@
   surface: host
   status: partial
   summary: "ShaderPart labels a stage and reads plain-text sources in URL order. An empty URL list skips the part."
-  evidence: ["native:Part sources resolve from data: urls and the host resolver", "native:GEOMETRY and tessellation parts join the program's stages"]
-  remaining: "Verify empty and multiple candidates, encoding and response MIME, and stage dispatch."
+  evidence:
+    - "native:GLSL assemblies skip stages with no URL or inline source"
+    - "native:GLSL ShaderPart falls back to the tenth URL after a compilation failure"
+    - "native:Part sources resolve from data: urls and the host resolver"
+    - "native:GEOMETRY and tessellation parts join the program's stages"
+  remaining: "Verify the text/plain encoding and MIME handling of fetched ShaderPart sources through a configured shader binding and transport."
+  sdk:
+    disposition: host
+    owner: Shader binding integrator
+    configuration: "A browser with a GLSL stage compiler, linker, and shader asset resolver"
+    acceptance: "Fetch a text/plain shader source over the enabled transport, verify character decoding, and confirm the compiled stage is used."
+
+- id: shader-prose-part-source-sdk
+  source: 31.4.7/prose/3
+  split_from: shader-prose-part-source
+  surface: runtime
+  status: verified
+  summary: "The SDK skips an empty ShaderPart source list and advances through URL candidates after a stage compiler rejects a source."
+  evidence:
+    - "native:GLSL assemblies skip stages with no URL or inline source"
+    - "native:GLSL ShaderPart falls back to the tenth URL after a compilation failure"
+    - "native:Part sources resolve from data: urls and the host resolver"
+    - "native:GEOMETRY and tessellation parts join the program's stages"
 
 - id: shader-prose-part-refresh
   source: 31.4.7/prose/4
@@ -13921,8 +13953,27 @@
   surface: host
   status: partial
   summary: "ShaderProgram provides a self-contained stage and custom interface. It skips empty source lists and resolves inline or URL text under the enclosing language or the applicable MIME type or inline protocol."
-  evidence: ["native:ProgramShader assembles its programs and their fields"]
-  remaining: "Exercise this source-selection path through all supported input forms."
+  evidence:
+    - "native:GLSL assemblies skip stages with no URL or inline source"
+    - "native:GLSL ShaderProgram skips source rejected by the stage compiler"
+    - "native:ProgramShader assembles its programs and their fields"
+  remaining: "Verify the text/plain encoding and MIME handling of fetched ShaderProgram sources through a configured shader binding and transport."
+  sdk:
+    disposition: host
+    owner: Shader binding integrator
+    configuration: "A browser with a GLSL stage compiler, linker, and shader asset resolver"
+    acceptance: "Fetch a text/plain shader source over the enabled transport, verify character decoding, and confirm the compiled stage is used."
+
+- id: shader-prose-program-source-sdk
+  source: 31.4.8/prose/3
+  split_from: shader-prose-program-source
+  surface: runtime
+  status: verified
+  summary: "The SDK skips an empty ShaderProgram source list and advances through URL candidates after a stage compiler rejects a source."
+  evidence:
+    - "native:GLSL assemblies skip stages with no URL or inline source"
+    - "native:GLSL ShaderProgram skips source rejected by the stage compiler"
+    - "native:ProgramShader assembles its programs and their fields"
 
 - id: shader-prose-program-refresh
   source: 31.4.8/prose/5
