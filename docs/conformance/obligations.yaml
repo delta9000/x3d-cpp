@@ -4588,11 +4588,13 @@
 - id: core-profile-name-utf8-boundary
   source: A.6/table-A.4/5
   surface: document
-  status: partial
+  status: verified
   summary: An authored metadata DEF containing 50 UTF-8 octets is retained and resolves successfully.
   evidence:
+    - "native:X3D 4.0 profiles count UTF-8 octets in authored DEF names"
+    - "native:MPEG4Interactive checks dynamic field and prototype DEF lengths across encodings"
+    - "native:RuntimeSession: X3D 4.0 profiles resolve 50-byte authored identifiers"
     - "native:Core profile retains metadata and names at the Annex A limits"
-  remaining: Verify field names at the same boundary and diagnose names over 50 octets where this restriction applies.
 
 - id: core-profile-sfbool
   source: A.6/table-A.4/6
@@ -9411,7 +9413,7 @@
   surface: document
   status: partial
   summary: "File maxima and browser minima are separate obligations, and specific rows override general limits."
-  evidence: ["native:MPEG4Interactive counts UTF-8 octets in authored DEF names"]
+  evidence: ["native:X3D 4.0 profiles count UTF-8 octets in authored DEF names"]
   remaining: "Test both sides of each listed boundary and verify overrides such as the larger PixelTexture allowance."
 
 - id: mpeg4-prose-ignored-events
@@ -9716,10 +9718,13 @@
 - id: mpeg4-prose-name-bytes
   source: D.6/table-D.4/5
   surface: document
-  status: partial
+  status: verified
   summary: "DEF and field names have a 50 UTF-8 octet limit and minimum support."
-  evidence: ["native:MPEG4Interactive counts UTF-8 octets in authored DEF names"]
-  remaining: "Exercise field names, nested and externally introduced scopes, and resolution at the boundary in a claiming host."
+  evidence:
+    - "native:X3D 4.0 profiles count UTF-8 octets in authored DEF names"
+    - "native:MPEG4Interactive checks dynamic field and prototype DEF lengths across encodings"
+    - "native:RuntimeSession: X3D 4.0 profiles resolve 50-byte authored identifiers"
+    - "native:X3D 4.0 identifier limits follow loaded Inline and EXTERNPROTO source editions"
 
 - id: mpeg4-prose-url-capacity-protocols
   source: D.6/table-D.4/6
@@ -10130,9 +10135,12 @@
 - id: interchange-prose-name-capacity
   source: B.6/table-B.4/5
   surface: host
-  status: gap
+  status: verified
   summary: "Names of DEFs and fields have a 50 UTF-8 octet limit and browser minimum."
-  remaining: "Check this profile's UTF-8 file and host limit for its node set."
+  evidence:
+    - "native:X3D 4.0 profiles count UTF-8 octets in authored DEF names"
+    - "native:MPEG4Interactive checks dynamic field and prototype DEF lengths across encodings"
+    - "native:RuntimeSession: X3D 4.0 profiles resolve 50-byte authored identifiers"
 
 - id: interchange-prose-resource-limits
   source: B.6/table-B.4/6
@@ -10530,9 +10538,12 @@
 - id: interactive-prose-name-capacity
   source: C.6/table-C.4/5
   surface: host
-  status: gap
+  status: verified
   summary: "Names of DEFs and fields have a 50 UTF-8 octet limit and browser minimum."
-  remaining: "Check this profile's UTF-8 file and host limit for its node set."
+  evidence:
+    - "native:X3D 4.0 profiles count UTF-8 octets in authored DEF names"
+    - "native:MPEG4Interactive checks dynamic field and prototype DEF lengths across encodings"
+    - "native:RuntimeSession: X3D 4.0 profiles resolve 50-byte authored identifiers"
 
 - id: interactive-prose-resource-limits
   source: C.6/table-C.4/6
@@ -10794,9 +10805,12 @@
 - id: cadinterchange-prose-name-capacity
   source: H.6/table-H.4/4
   surface: host
-  status: gap
+  status: verified
   summary: "Names of DEFs and fields have a 50 UTF-8 octet limit and browser minimum."
-  remaining: "Check this profile's UTF-8 file and host limit for its node set."
+  evidence:
+    - "native:X3D 4.0 profiles count UTF-8 octets in authored DEF names"
+    - "native:MPEG4Interactive checks dynamic field and prototype DEF lengths across encodings"
+    - "native:RuntimeSession: X3D 4.0 profiles resolve 50-byte authored identifiers"
 
 - id: cadinterchange-prose-resource-limits
   source: H.6/table-H.4/5
@@ -11354,9 +11368,13 @@
 - id: immersive-prose-names-for-def-proto-field
   source: E.6/table-E.4/5
   surface: host
-  status: gap
+  status: verified
   summary: "Names for DEF/PROTO/field has the same file limit and browser capacity: 50 utf8 octets."
-  remaining: "Check UTF-8 octets at the three declaration boundaries."
+  evidence:
+    - "native:X3D 4.0 profiles count UTF-8 octets in authored DEF names"
+    - "native:MPEG4Interactive checks dynamic field and prototype DEF lengths across encodings"
+    - "native:RuntimeSession: X3D 4.0 profiles resolve 50-byte authored identifiers"
+    - "native:Immersive and Full limit local and external PROTO names"
 
 - id: immersive-prose-all-url-fields
   source: E.6/table-E.4/6
@@ -11966,9 +11984,12 @@
 - id: medicalinterchange-prose-names-for-def-field
   source: M.6/table-M.4/4
   surface: host
-  status: gap
+  status: verified
   summary: "Names for DEF/field has the same file limit and browser capacity: 50 utf8 octets."
-  remaining: "Check UTF-8 octets at both declaration boundaries in this profile."
+  evidence:
+    - "native:X3D 4.0 profiles count UTF-8 octets in authored DEF names"
+    - "native:MPEG4Interactive checks dynamic field and prototype DEF lengths across encodings"
+    - "native:RuntimeSession: X3D 4.0 profiles resolve 50-byte authored identifiers"
 
 - id: medicalinterchange-prose-all-url-fields
   source: M.6/table-M.4/5
@@ -13279,9 +13300,13 @@
 - id: full-prose-names-for-def-proto-field
   source: F.6/table-F.4/5
   surface: host
-  status: gap
+  status: verified
   summary: "Names for DEF/PROTO/field has the same file limit and browser capacity: 50 utf8 octets."
-  remaining: "Check UTF-8 octets at the three declaration boundaries."
+  evidence:
+    - "native:X3D 4.0 profiles count UTF-8 octets in authored DEF names"
+    - "native:MPEG4Interactive checks dynamic field and prototype DEF lengths across encodings"
+    - "native:RuntimeSession: X3D 4.0 profiles resolve 50-byte authored identifiers"
+    - "native:Immersive and Full limit local and external PROTO names"
 
 - id: full-prose-all-url-fields
   source: F.6/table-F.4/6

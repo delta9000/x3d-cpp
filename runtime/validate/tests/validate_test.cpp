@@ -1936,21 +1936,117 @@ TEST_CASE("validate checks nested sound attenuation regions") {
     CHECK(std::ranges::any_of(ranges, [&](const auto &issue) { return issue.message == expected; }));
 }
 
-TEST_CASE("MPEG4Interactive counts UTF-8 octets in authored DEF names") {
+TEST_CASE("X3D 4.0 profiles count UTF-8 octets in authored DEF names") {
   std::string prefix;
   for (int i = 0; i < 25; ++i) prefix += "\xC3\xA9";
-  const std::string nodes = "<Group DEF='" + prefix + "'/><Group DEF='" + prefix + "a'/>";
-  for (const std::string profile : {"MPEG4Interactive", "Full"}) {
-    const std::string xml = "<X3D version='4.0' profile='" + profile + "'><Scene>" +
-                            nodes + "</Scene></X3D>";
-    const auto ranges = only(parse(xml.c_str()), Category::Range);
-    if (profile == "Full") {
-      CHECK(ranges.empty());
-    } else {
-      REQUIRE(ranges.size() == 1);
-      CHECK(ranges.front().severity == Severity::Error);
-      CHECK(ranges.front().message == "MPEG4Interactive DEF '" + prefix + "a' exceeds 50 UTF-8 octets");
-    }
+  const auto doc = [&](std::string_view version, std::string_view profile) {
+    const auto xml = "<X3D version='" + std::string(version) + "' profile='" + std::string(profile) +
+        "'><Scene><Group DEF='" + prefix + "'/><Group DEF='" + prefix + "a'/></Scene></X3D>";
+    return parse(xml.c_str());
+  };
+  for (const std::string profile : {"Core", "Interchange", "Interactive", "MPEG4Interactive",
+                                    "Immersive", "CADInterchange", "MedicalInterchange", "Full"}) {
+    CAPTURE(profile);
+    const auto ranges = only(doc("4.0", profile), Category::Range);
+    REQUIRE(ranges.size() == 1);
+    CHECK(ranges.front().severity == Severity::Error);
+    CHECK(ranges.front().message == profile + " DEF '" + prefix + "a' exceeds 50 UTF-8 octets");
+  }
+  CHECK(only(doc("4.1", "Full"), Category::Range).empty());
+}
+
+TEST_CASE("MPEG4Interactive checks dynamic field and prototype DEF lengths across encodings") {
+  std::string limit;
+  for (int i = 0; i < 24; ++i) limit += "\xC3\xA9";
+  const auto make = [&](std::string_view profile, std::string suffix) {
+    const auto def = limit + "dd" + suffix;
+    const auto scriptField = limit + "ss" + suffix;
+    const auto protoField = limit + "pp" + suffix;
+    const auto externField = limit + "ee" + suffix;
+    const auto xml = "<X3D version='4.0' profile='" + std::string(profile) +
+        "'><head><component name='Core' level='2'/><component name='Scripting' level='1'/></head><Scene>"
+        "<Script><field name='" + scriptField + "' type='SFInt32' accessType='inputOutput' value='1'/></Script>"
+        "<ProtoDeclare name='Outer'><ProtoInterface><field name='" + protoField + "' type='SFInt32'"
+        " accessType='initializeOnly' value='0'/></ProtoInterface><ProtoBody>"
+        "<ProtoDeclare name='Nested'><ProtoBody><Group DEF='" + def + "'/></ProtoBody></ProtoDeclare>"
+        "<ProtoInstance name='Nested'/></ProtoBody></ProtoDeclare><ProtoInstance name='Outer'/>"
+        "<ExternProtoDeclare name='Remote' url='&quot;none.x3d&quot;'><field name='" + externField +
+        "' type='SFFloat' accessType='inputOnly'/></ExternProtoDeclare></Scene></X3D>";
+    return parse(xml.c_str());
+  };
+  // Distinct long names are reported once even when an interface is cloned.
+  const auto invalid = make("MPEG4Interactive", "a");
+  for (const auto &encoded : {sdk::XmlWriter().writeDocument(invalid),
+                              sdk::VrmlWriter().writeDocument(invalid),
+                              sdk::JsonWriter().writeDocument(invalid)}) {
+    const auto diagnostics = only(sdk::parseDocument(encoded), Category::Range);
+    REQUIRE(diagnostics.size() == 4);
+    CHECK(diagnostics[0].message == "MPEG4Interactive DEF '" + limit + "dda' exceeds 50 UTF-8 octets");
+    CHECK(diagnostics[1].message == "MPEG4Interactive field '" + limit + "eea' exceeds 50 UTF-8 octets");
+    CHECK(diagnostics[2].message == "MPEG4Interactive field '" + limit + "ppa' exceeds 50 UTF-8 octets");
+    CHECK(diagnostics[3].message == "MPEG4Interactive field '" + limit + "ssa' exceeds 50 UTF-8 octets");
+  }
+  CHECK(only(make("MPEG4Interactive", ""), Category::Range).empty());
+  for (const std::string profile : {"Core", "Interchange", "Interactive", "Immersive",
+                                    "CADInterchange", "MedicalInterchange", "Full"}) {
+    CAPTURE(profile);
+    CHECK(only(make(profile, "a"), Category::Range).size() == 4);
+  }
+  sdk::ValidateOptions options;
+  options.profile = false;
+  CHECK(std::ranges::none_of(sdk::validate(invalid, options).diagnostics, [](const auto &issue) {
+    return issue.category == Category::Range;
+  }));
+}
+
+TEST_CASE("Immersive and Full limit local and external PROTO names") {
+  const auto doc = [](const std::string &profile, std::size_t length) {
+    const std::string local(length, 'a');
+    const std::string external(length, 'b');
+    return parse(("<X3D version='4.0' profile='" + profile + "'><Scene>"
+        "<ProtoDeclare name='" + local + "'><ProtoBody><Group/></ProtoBody></ProtoDeclare>"
+        "<ExternProtoDeclare name='" + external + "' url='&quot;remote.x3d&quot;'/>"
+        "</Scene></X3D>").c_str());
+  };
+  for (const std::string profile : {"Immersive", "Full"}) {
+    CHECK(only(doc(profile, 50), Category::Range).empty());
+    const auto issues = only(doc(profile, 51), Category::Range);
+    REQUIRE(issues.size() == 2);
+    CHECK(issues[0].message == profile + " PROTO '" + std::string(51, 'a') + "' exceeds 50 UTF-8 octets");
+    CHECK(issues[1].message == profile + " PROTO '" + std::string(51, 'b') + "' exceeds 50 UTF-8 octets");
+  }
+  CHECK(only(doc("MPEG4Interactive", 51), Category::Range).empty());
+}
+
+TEST_CASE("X3D 4.0 identifier limits follow loaded Inline and EXTERNPROTO source editions") {
+  const std::string name(51, 'a');
+  const auto child = [&](const std::string &version, const std::string &profile) {
+    return parse(("<X3D version='" + version + "' profile='" + profile + "'><Scene><ProtoDeclare name='Source'>"
+        "<ProtoInterface><field name='" + name + "' type='SFInt32' accessType='initializeOnly' value='1'/>"
+        "</ProtoInterface><ProtoBody><Group DEF='" + name +
+        "'/></ProtoBody></ProtoDeclare></Scene></X3D>").c_str());
+  };
+  const auto load = [&](const std::string &outerVersion, const std::string &innerVersion,
+                        const std::string &innerProfile, bool external) {
+    const std::string body = external
+        ? "<ExternProtoDeclare name='Remote' url='&quot;remote.x3d#Source&quot;'/>"
+          "<ProtoInstance name='Remote'/>"
+        : "<Inline url='&quot;remote.x3d&quot;'/>";
+    return sdk::parseDocument("<X3D version='" + outerVersion + "' profile='Full'><Scene>" + body +
+        "</Scene></X3D>", sdk::Encoding::XML, "",
+        [&](const auto &, const auto &) { return child(innerVersion, innerProfile).scene.findProto("Source"); },
+        [&](const auto &, const auto &) {
+          return std::make_shared<sdk::Scene>(std::move(child(innerVersion, innerProfile).scene));
+        });
+  };
+  for (const bool external : {false, true}) {
+    CAPTURE(external);
+    const auto applicable = load("4.1", "4.0", "MPEG4Interactive", external);
+    const auto issues = only(applicable, Category::Range);
+    REQUIRE(issues.size() == 2);
+    CHECK(issues[0].message == "MPEG4Interactive DEF '" + name + "' exceeds 50 UTF-8 octets");
+    CHECK(issues[1].message == "MPEG4Interactive field '" + name + "' exceeds 50 UTF-8 octets");
+    CHECK(only(load("4.0", "4.1", "Full", external), Category::Range).empty());
   }
 }
 
