@@ -150,7 +150,9 @@ private:
     p.start = now;
     if (!p.active) {
       p.active = true;
-      ctx.postPhysicalEvent(p.pose, "isActive", std::any(SFBool{true}));
+      // An instantaneous pose has one completion event in this timestamp.
+      if (p.pose->getTransitionDuration() > 0)
+        ctx.postPhysicalEvent(p.pose, "isActive", std::any(SFBool{true}));
     }
     advance(p, now, ctx);
   }

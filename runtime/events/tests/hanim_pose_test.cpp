@@ -71,9 +71,8 @@ TEST_CASE("commencePose sets matching joints at once when transitionDuration is 
   CHECK(f.knee->getScale().x == doctest::Approx(2));
   CHECK(f.extra->getRotation().angle == doctest::Approx(0)); // not in the pose
   CHECK(f.poseKnee->getRotation().angle == doctest::Approx(kHalfPi)); // pose data unchanged
-  REQUIRE(f.active.size() == 2);
-  CHECK(f.active[0]);
-  CHECK_FALSE(f.active[1]);
+  CHECK(f.active == std::vector<bool>{false});
+  CHECK_FALSE(f.pose->getIsActive());
 }
 
 TEST_CASE("a transition blends over transitionDuration and reports isActive") {
