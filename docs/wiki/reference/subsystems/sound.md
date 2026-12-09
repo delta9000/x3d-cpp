@@ -232,9 +232,11 @@ left and right channels using the listener's horizontal azimuth. With
 `spatialize` false, a mono signal is centred and stereo channels keep their
 original balance.
 
-Only a traversed `Sound` placement is audible. During rendering, a hidden
-destination still pulls its input graph so playback resumes in phase when
-a Switch, LOD, or group makes it visible again.
+Only traversed scene placements of `Sound` and `SpatialSound` are audible.
+The runtime pans each placement using its transform and layer listener pose,
+then mixes the placements of a shared emitter into its existing destination.
+During rendering, a hidden placement continues pulling its input graph so
+playback resumes in phase when a Switch, LOD, or layer makes it visible again.
 
 A `Sound` or `SpatialSound` with `enabled` FALSE renders silence and is never
 an active voice.
@@ -249,13 +251,13 @@ Each update ranks every enrolled `Sound` and `SpatialSound` as a
 | 1 | Active voices first: a source feeding the node, through any processing nodes, is active and not paused |
 | 2 | Decreasing `priority` (clamped to [0, 1]) |
 | 3 | For priority above 0.5, decreasing `startTime` of `Sound.source`, or the latest active graph source when there is no assigned media source |
-| 4 | Decreasing level at the listener: authored `intensity` times ellipsoid attenuation for Sound. SpatialSound uses the distance model, cone, `intensity` and `gain` |
+| 4 | Decreasing level at the listener: authored `intensity` times ellipsoid attenuation for Sound. SpatialSound uses the distance model, cone, `intensity` and `gain`. Shared nodes use the strongest audible placement. |
 
 | `SoundVoice` field | Meaning |
 |---|---|
 | `node`, `destination` | The Sound or SpatialSound and its render index |
 | `enabled` | Its `enabled` field. A disabled voice is never active. |
-| `traversed` | Whether a classic Sound has a traversed scene placement. A hidden Sound is never active. |
+| `traversed` | Whether the emitter has a traversed scene placement. An emitter hidden by scene traversal is never active. |
 | `priority`, `active`, `startTime`, `level` | The ranking keys |
 | `playing` | Within `maxVoices()` (every active voice when there is no limit) |
 

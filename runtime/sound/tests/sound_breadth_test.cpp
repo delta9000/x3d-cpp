@@ -1072,6 +1072,7 @@ TEST_CASE("SpatialSound destinations hear simultaneous listeners in their own la
   secondLayer->setChildren({secondListener, secondSource});
   auto layers = std::make_shared<LayerSet>();
   layers->setLayers({firstLayer, secondLayer});
+  layers->setOrder({1, 2});
 
   Scene scene;
   scene.rootNodes = {layers};
@@ -1104,6 +1105,11 @@ TEST_CASE("SpatialSound destinations hear simultaneous listeners in their own la
   sound->renderStereo(1, kRate, out, 0);
   CHECK(rmsL(out) < 1e-6);
   CHECK(rmsR(out) == doctest::Approx(1.0));
+
+  REQUIRE(ctx.postEvent(layers.get(), "order", MFInt32{1}) == FieldWriteResult::Ok);
+  ctx.tick(2);
+  sound->renderStereo(1, kRate, out, 1);
+  CHECK(out == MFFloat{0, 0});
 }
 
 TEST_CASE("ListenerPointSource Doppler shifts a stationary source as the listener moves") {
