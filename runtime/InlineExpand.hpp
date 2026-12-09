@@ -89,9 +89,6 @@ void hoistChildRoutes(Scene &child,
 bool replaceInParent(X3DNode &parent, const X3DNode *target,
                      const std::shared_ptr<X3DNode> &replacement);
 
-// IMPORT only exposes explicit EXPORT names, never arbitrary child DEFs.
-std::shared_ptr<X3DNode> exportedNode(Scene &child, const std::string &name);
-
 // Rebind after each Inline load. Concrete routes removed by unload are recreated;
 // already-live routes are left alone, so repeated calls do not duplicate edges.
 void wireProtoImports(Scene &scene);

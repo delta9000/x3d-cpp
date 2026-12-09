@@ -2309,6 +2309,10 @@ static MeshData buildLocalMeshUnfogged(const X3DNode *geom,
     return mesh;
 
   AttrResolvers attrs = buildAttrs(*geom);
+  // §32.4.5–32.4.6: authored quad normals follow the coordinates.
+  // normalPerVertex controls the generated normals when no Normal is supplied.
+  const bool authoredNormalsPerVertex =
+      attrs.normalPerVertex || t == "IndexedQuadSet" || t == "QuadSet";
   // §11.4.7-§11.4.15, §32.4.5 and §32.4.6: the triangle and quad sets ignore
   // colorPerVertex and always apply colours per vertex.
   {
@@ -2400,7 +2404,7 @@ static MeshData buildLocalMeshUnfogged(const X3DNode *geom,
       const SFVec3f flat = faceNormal(pa, pb, pc); // fallback for OOB corners.
       const auto pickN = [&](const Corner &cr) {
         int s = AttrResolvers::pickIndex(attrs.normals, attrs.normalIndex,
-                                         attrs.normalPerVertex, cr);
+                                         authoredNormalsPerVertex, cr);
         return s < 0 ? flat : attrs.normals[s];
       };
       mesh.normals.push_back(pickN(ca));
@@ -2408,7 +2412,7 @@ static MeshData buildLocalMeshUnfogged(const X3DNode *geom,
       mesh.normals.push_back(pickN(cc));
       for (const Corner &cr : corners) {
         int s = AttrResolvers::pickIndex(attrs.normals, attrs.normalIndex,
-                                         attrs.normalPerVertex, cr);
+                                         authoredNormalsPerVertex, cr);
         mesh.sourceNormalIndex.push_back(s < 0 ? UINT32_MAX : static_cast<std::uint32_t>(s));
       }
     } else {

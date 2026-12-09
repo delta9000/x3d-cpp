@@ -59,3 +59,9 @@ A:
 '3':
   sha256: fd56503ba00dd4af166abfcd9e0f9ae6700deba187347182209a26e714074377
   summary: Reviewed definitions and abbreviations. The operative clauses carry the graph, field, timestamp, format and host behaviors associated with these terms.
+'9':
+  sha256: 0e8ea2036b1b1f2fa9aec307d4059a7884bdb56d96e4e60f4d193a1e99523d80
+  summary: Reviewed URL resolution and refresh, naming and route boundaries, Anchor navigation, Inline lifecycle, LoadSensor events and all four Networking levels.
+'32':
+  sha256: 8e66418ef54a2a785fcd84c16c398b9dafa80aaefe3107775f50415978117c26
+  summary: Reviewed assembly and layer structure, CADFace content, CADPart coordinates and bounds, quad topology and attributes, and both CADGeometry support levels.

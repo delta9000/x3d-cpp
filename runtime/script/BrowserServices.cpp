@@ -138,7 +138,8 @@ std::any updateExportedNode(SaiContext &sai, std::vector<std::any> &args) {
   if (def.empty())
     throw std::invalid_argument("updateExportedNode: INVALID_NODE (the node has no DEF name)");
   if (name.empty()) return invalidName("updateExportedNode", name);
-  scene_names::updateExported(scene, def, name);
+  if (scene_names::updateExported(scene, def, name) != scene_names::Status::Ok)
+    throw std::invalid_argument("updateExportedNode: INVALID_NODE (the node is imported)");
   return {};
 }
 

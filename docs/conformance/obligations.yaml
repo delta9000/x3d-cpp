@@ -5463,9 +5463,10 @@
 - id: concepts-inline-export-in-proto
   source: 4.4.6/prose/2
   surface: document
-  status: gap
+  status: partial
   summary: EXPORT is disallowed inside a prototype declaration.
-  remaining: Diagnose this placement while retaining valid local IMPORT statements and root exports.
+  evidence: [native:import_export_nested_in_proto_body]
+  remaining: Verify rejection in every input encoding while retaining valid local IMPORT statements and root exports.
 
 - id: concepts-runtime-scope-removal
   source: 4.4.7@f9cbcfe4a9e3
@@ -5922,3 +5923,677 @@
   status: informative
   summary: Acronym and abbreviated term expansions refer back to the associated sections and external standards.
   remaining: Check the actual format, field or service at its operative clause.
+
+- id: networking-script-source
+  source: 9.2.3@80c4dc888d7d
+  surface: runtime
+  status: verified
+  summary: "Inline Script URL source preserves line breaks."
+  evidence: ["native:an inline Script url body stays in the url"]
+
+- id: networking-script-protocols
+  source: 9.2.3@8d7d51c56407
+  surface: binding
+  status: external
+  summary: "Each supported script language follows its ISO/IEC 19777 binding."
+  remaining: "Audit the ECMAScript and Java bindings against their language standards."
+
+- id: networking-browser-options
+  source: 9.2.4/prose/2
+  surface: reference
+  status: informative
+  summary: "Table 9.2 recommends optional options for antialiasing, dashboard, Inline viewpoints, motion blur, primitive quality, moving quality, shading, splash screen and texture quality."
+  remaining: "Record defaults and host behavior if a host chooses to expose these options."
+
+- id: networking-external-proto-base
+  source: 9.2.2/prose/2
+  surface: host
+  status: partial
+  summary: "External prototype content retains the fetched source base."
+  evidence: ["native:resolver base: Inline and PROTO origins reach texture and asset callbacks"]
+  remaining: "Cover every encoding and both eager and deferred host fetches."
+
+- id: networking-proto-base
+  source: 9.2.2/prose/3
+  surface: runtime
+  status: verified
+  summary: "Relative references in a PROTO body use its declaration source."
+  evidence: ["native:resolver base: Inline and PROTO origins reach texture and asset callbacks"]
+
+- id: networking-script-base
+  source: 9.2.2/prose/4
+  surface: runtime
+  status: gap
+  summary: "Relative Script URLs use the file defining the Script."
+  remaining: "Exercise script URL fetches under nested Inline and external prototype origins."
+
+- id: networking-document-base
+  source: 9.2.2/prose/5
+  surface: runtime
+  status: verified
+  summary: "Nested rooted and relative references use the fetched document URL."
+  evidence: ["native:asset policy: fetched directory URLs give nested Inline its exact source directory"]
+
+- id: networking-import-routes
+  source: 9.2.5/prose/9
+  surface: runtime
+  status: verified
+  summary: "An explicit alias receives ROUTEs and isolates instances of the same Inline file."
+  evidence: ["native:import_export_wire_route_to_imported_as_name", "scene:Networking/import-aliases-isolate-file-instances:FirstEcho.translation"]
+
+- id: networking-import-use
+  source: 9.2.5/prose/10
+  surface: runtime
+  status: partial
+  summary: "IMPORT names are limited to route endpoints and cannot instantiate a USE."
+  remaining: "Add a negative check for IMPORT aliases used as USE in every input encoding."
+
+- id: networking-import-explicit
+  source: 9.2.5/prose/11
+  surface: runtime
+  status: verified
+  summary: "An Inline DEF is importable only through an explicit export."
+  evidence: ["native:import_requires_explicit_export"]
+
+- id: networking-import-order
+  source: 9.2.5@67693e448a86
+  surface: runtime
+  status: partial
+  summary: "IMPORT placement follows its Inline reference and uses the scope of a ROUTE."
+  evidence: ["native:import_export_nested_in_proto_body"]
+  remaining: "Check and diagnose forward Inline references across input encodings and declaration scopes."
+
+- id: networking-import-alias-unique
+  source: 9.2.5@cf51ce1667a6
+  surface: document
+  status: gap
+  summary: "Import aliases are unique in the containing DEF namespace."
+  remaining: "Reject collisions with local DEFs and other import aliases at load, update and reload."
+
+- id: networking-export-use
+  source: 9.2.6/prose/9
+  surface: runtime
+  status: partial
+  summary: "A node exposed by EXPORT can be routed through an IMPORT and cannot be instantiated through the alias."
+  evidence: ["native:import_export_wire_route_to_imported_as_name"]
+  remaining: "Add cross-encoding negative USE checks."
+
+- id: networking-export-local
+  source: 9.2.6/prose/10
+  surface: runtime
+  status: verified
+  summary: "An imported alias cannot re-export a node through a second Inline boundary."
+  evidence: ["native:an imported node cannot be exported through a second Inline", "native:x3d_browser_services"]
+
+- id: networking-export-proto
+  source: 9.2.6@2d8f3bf8ec34
+  surface: document
+  status: partial
+  summary: "EXPORT is rejected inside a PROTO body, while local IMPORT is accepted."
+  evidence: ["native:import_export_nested_in_proto_body"]
+  remaining: "Verify the remaining input encodings and nested declaration paths."
+
+- id: networking-export-placement
+  source: 9.2.6@77ecfd10ca4c
+  surface: runtime
+  status: partial
+  summary: "An exported name is resolved from the scene owning the Inline content."
+  evidence: ["native:import_requires_explicit_export"]
+  remaining: "Check all permitted statement positions and encoding diagnostics."
+
+- id: networking-export-alias-unique
+  source: 9.2.6@cf51ce1667a6
+  surface: document
+  status: gap
+  summary: "Authored exported names satisfy the uniqueness rules of their namespace."
+  remaining: "Diagnose duplicate export aliases, including collisions involving DEF names."
+
+- id: networking-network-sensor-interface
+  source: 9.3.1/grammar/1
+  surface: runtime
+  status: partial
+  summary: "Network sensors inherit the sensor description, enablement and activity interface."
+  evidence: ["scene:Networking/load-sensor:Watch.enabled"]
+  remaining: "Check inherited field access, defaults, metadata and event behavior against the abstract signature."
+
+- id: networking-url-interface
+  source: 9.3.2/grammar/1
+  surface: runtime
+  status: partial
+  summary: "URL objects carry common refresh, description, load and URL fields with the specified defaults and constraints."
+  evidence: ["scene:Networking/deferred-refresh-ignores-elapsed-intervals:Deferred.description"]
+  remaining: "Compare inherited declarations, ranges and default values across every concrete URL-object type."
+
+- id: networking-refresh-selection
+  source: 9.3.2/prose/2
+  surface: runtime
+  status: partial
+  summary: "Refresh waits for a successful load, prefers the current candidate and tries others if it fails."
+  evidence: ["native:Inline autoRefresh unloads the content and loads the url again", "native:autoRefresh 0, load FALSE and a url change do not refresh"]
+  remaining: "Verify preferred-candidate ordering after a fallback succeeds, retry on refresh failure and every concrete URL-object family."
+
+- id: networking-refresh-limit
+  source: 9.3.2/prose/4
+  surface: runtime
+  status: partial
+  summary: "A URL object limits the duration of automatic refresh."
+  evidence: ["native:UrlRefreshTimer: interval, time limit and closing the window"]
+  remaining: "Check maximum-duration behavior across URL types and pending host resources."
+
+- id: networking-url-description
+  source: 9.3.2/prose/6
+  surface: runtime
+  status: partial
+  summary: "Description carries user-facing text for a URL object."
+  evidence: ["scene:Networking/deferred-refresh-ignores-elapsed-intervals:Deferred.description"]
+  remaining: "Exercise inherited field round trips and exposure through configured hosts."
+
+- id: networking-url-load-profile
+  source: 9.3.2/prose/7
+  surface: runtime
+  status: partial
+  summary: "Supported load fields defer fetching and presenting content."
+  evidence: ["scene:Networking/deferred-refresh-ignores-elapsed-intervals:Deferred.load"]
+  remaining: "Check the immediate-fetch rule for profiles omitting load, subject to the Inline-specific latitude in 9.4.2."
+
+- id: networking-url-fallback
+  source: 9.3.2@b81ca892d07d
+  surface: runtime
+  status: partial
+  summary: "URL candidates are attempted in authored order until the first interpretable resource, with node-specific failure behavior."
+  evidence: ["native:ResourceRequest: candidates are asked in authored order with provenance", "native:url fallback"]
+  remaining: "Exercise decoding failures and terminal defaults for each URL-object family and deferred host path."
+
+- id: networking-url-model-document
+  source: 9.3.2@8356bd09a5ae
+  surface: runtime
+  status: partial
+  summary: "An X3D model URL identifies a document containing legal root children, prototype declarations and ROUTEs."
+  evidence: ["native:Inline ROUTEs are hoisted and animate the inlined Transform"]
+  remaining: "Verify that strict model loaders reject invalid top-level content and try the next URL."
+
+- id: networking-url-component-subset
+  source: 9.3.2@c43bbcc02d2d
+  surface: runtime
+  status: partial
+  summary: "A loaded child document requests only components available to its parent."
+  evidence: ["native:Inline declarations extend the root's required component levels"]
+  remaining: "Apply the check to each candidate before accepting it on eager, deferred and host-backed paths."
+
+- id: networking-url-component-level
+  source: 9.3.2@005b495ba7d0
+  surface: runtime
+  status: partial
+  summary: "A loaded child document constrains component levels to the effective profile and COMPONENT levels of its parent."
+  evidence: ["native:Inline profile requirements apply to an empty child scene"]
+  remaining: "Enforce declared levels for empty and nonempty children at runtime as well as in document validation."
+
+- id: networking-url-component-fallback
+  source: 9.3.2@a63fdcdffb92
+  surface: runtime
+  status: gap
+  summary: "A capability mismatch emits an error and advances to the next URL candidate."
+  remaining: "Perform rejection and ordered fallback in the loader before attaching the child."
+
+- id: networking-anchor-host-navigation
+  source: 9.4.1@0b3d78d9a772
+  surface: host
+  status: partial
+  summary: "Anchor activation delegates external data to the host and replaces the active world when it loads an X3D world."
+  evidence: ["native:Interactive: Anchor binds in-scene viewpoints and hands other urls to the host"]
+  remaining: "Verify actual replacement and external dispatch in each claiming host."
+
+- id: networking-anchor-activation
+  source: 9.4.1/prose/2
+  surface: runtime
+  status: partial
+  summary: "Activation is host-input dependent, an empty URL is inert, and nested sensors and anchors observe the arbitration rules."
+  evidence: ["native:Session: interaction targets reflect nested Anchor and sensor arbitration"]
+  remaining: "Verify empty-URL activation and touch input across configured hosts."
+
+- id: networking-anchor-load-refresh
+  source: 9.4.1/prose/5
+  surface: runtime
+  status: gap
+  summary: "Anchor activation is independent of load and automatic refresh fields."
+  remaining: "Exercise activation with load FALSE and ensure refresh timers do not dispatch an Anchor."
+
+- id: networking-anchor-parameters
+  source: 9.4.1@42f475e75f48
+  surface: document
+  status: verified
+  summary: "Anchor parameters require a nonempty keyword and an equals delimiter, while values can contain spaces."
+  evidence: ["native:validate checks Anchor parameters and LoadSensor target types"]
+
+- id: networking-anchor-target-dispatch
+  source: 9.4.1/prose/6
+  surface: host
+  status: partial
+  summary: "The host may interpret additional navigation parameters, including a destination frame."
+  evidence: ["native:Interactive: Anchor binds in-scene viewpoints and hands other urls to the host"]
+  remaining: "Verify that configured hosts receive and honor the options they implement."
+
+- id: networking-anchor-world-fragment
+  source: 9.4.1/prose/9
+  surface: host
+  status: gap
+  summary: "Loading a replacement world selects its named Viewpoint or uses default binding when that name is absent."
+  remaining: "Exercise both cases through a host that replaces the running world."
+
+- id: networking-anchor-fragment
+  source: 9.4.1@7b7418e8790e
+  surface: runtime
+  status: verified
+  summary: "A fragment-only Anchor binds a named Viewpoint in its own scope."
+  evidence: ["scene:Networking/anchor:Doorway.isBound", "native:resolver base: Anchor activation retains eager and deferred Inline origins"]
+
+- id: networking-anchor-missing-fragment
+  source: 9.4.1/prose/11
+  surface: runtime
+  status: verified
+  summary: "Activation does nothing when the current world has no matching Viewpoint."
+  evidence: ["scene:Networking/missing-viewpoint-ignores-activation:Start.set_bind"]
+
+- id: networking-anchor-view-transition
+  source: 9.4.1@79d554aea8c4
+  surface: runtime
+  status: partial
+  summary: "Anchor-triggered binds use the same Viewpoint transition as other binding events."
+  evidence: ["scene:Networking/anchor:Doorway.isBound"]
+  remaining: "Check transition transforms and timing end to end for Anchor-triggered binds."
+
+- id: networking-anchor-bounds
+  source: 9.4.1@9fa9a67392bf
+  surface: runtime
+  status: partial
+  summary: "Anchor holds grouping bounds and computes needed bounds when the hint is absent."
+  remaining: "Verify geometric bounds for Anchor children and culling in configured hosts."
+
+- id: networking-inline-encoding
+  source: 9.4.2@5ea5b1cc1872
+  surface: runtime
+  status: verified
+  summary: "Inline can embed at least one X3D encoding."
+  evidence: ["native:asset resolver: parse-time Inline resolves synchronously"]
+
+- id: networking-inline-content
+  source: 9.4.2/prose/4
+  surface: runtime
+  status: verified
+  summary: "Loaded children render within Inline without exposing DEF names unless imported."
+  evidence: ["native:inline expand: expandInlines splices the child scene with DEF isolation", "native:import_requires_explicit_export"]
+
+- id: networking-inline-visibility
+  source: 9.4.2/prose/6
+  surface: runtime
+  status: partial
+  summary: "Inline visibility suppresses rendering while preserving imported event traffic."
+  evidence: ["native:RuntimeSession: Inline visible hides and shows the loaded content", "scene:Networking/hidden-import-event-routing:Echo.translation"]
+  remaining: "Verify hidden Inline collision and spatial sensor behavior."
+
+- id: networking-inline-global-lighting
+  source: 9.4.2/prose/7
+  surface: runtime
+  status: partial
+  summary: "Inline global controls whether lights in the included graph illuminate outside the Inline."
+  evidence: ["scene:Networking/import-aliases-isolate-file-instances:First.global"]
+  remaining: "Exercise global TRUE and FALSE on rendered exterior geometry and test nested Inline boundaries."
+
+- id: networking-inline-load
+  source: 9.4.2/prose/8
+  surface: runtime
+  status: verified
+  summary: "Inline loads by default, can defer and later load, and removes previously loaded content on FALSE."
+  evidence: ["native:inline_load_unload_reload_detaches_content_and_reports_removal", "native:inline_late_load_wires_import_route"]
+
+- id: networking-inline-url-replacement
+  source: 9.4.2/prose/9
+  surface: runtime
+  status: verified
+  summary: "A URL event replaces the prior Inline content with the newly selected scene."
+  evidence: ["native:inline_url_change_replaces_loaded_content"]
+
+- id: networking-inline-bounds
+  source: 9.4.2/prose/10
+  surface: runtime
+  status: verified
+  summary: "The expanded group preserves the Inline bounding hint."
+  evidence: ["native:inline expand: the Group keeps the Inline's bounding box"]
+
+- id: networking-inline-older-shadows
+  source: 9.4.2/prose/11
+  surface: runtime
+  status: partial
+  summary: "Shape nodes from earlier X3D editions cast shadows when brought in by Inline."
+  evidence: ["native:castshadow extract: unauthored castShadow defaults to true"]
+  remaining: "Verify the older-edition Inline path, including version provenance."
+
+- id: networking-inline-cycles
+  source: 9.4.2@e12b51443ff7
+  surface: runtime
+  status: verified
+  summary: "Eager and deferred Inline reject recursive inclusion."
+  evidence: ["native:an Inline cycle a -> b -> a terminates", "native:Session: deferred asset Inline cycles retain source ancestry"]
+
+- id: networking-loadsensor-children
+  source: 9.4.3/prose/1
+  surface: document
+  status: verified
+  summary: "The validator restricts LoadSensor children to URL objects and accepts Inline and ImageTexture."
+  evidence: ["native:validate checks Anchor parameters and LoadSensor target types", "native:an imported node cannot be exported through a second Inline"]
+
+- id: networking-loadsensor-timeout
+  source: 9.4.3/prose/2
+  surface: runtime
+  status: verified
+  summary: "A finite deadline starts at activation, and zero permits indefinite monitoring."
+  evidence: ["native:LoadSensor: timeOut window starts at activation, not scene start", "native:LoadSensor: timeOut=0 monitors indefinitely"]
+
+- id: networking-loadsensor-aggregation
+  source: 9.4.3/prose/3
+  surface: runtime
+  status: partial
+  summary: "Multiple children produce a terminal failure on any failure and terminal success only after all load."
+  evidence: ["native:LoadSensor: two children, one ready one pending → progress 0.5 then 1", "scene:Networking/failed-load-has-no-success-time:Failure.isLoaded"]
+  remaining: "Verify a failed sibling alongside a pending one and resolve the prose about terminal outputs versus intermediate progress."
+
+- id: networking-loadsensor-anchor-current
+  source: 9.4.3/prose/9
+  surface: runtime
+  status: verified
+  summary: "The monitored fragment-only Anchor completes when its Viewpoint is bound."
+  evidence: ["native:LoadSensor: Anchor '#Name' is Ready when its Viewpoint is bound", "scene:Networking/viewpoint-completion-starts-dependent-load:Completion.isLoaded"]
+
+- id: networking-loadsensor-anchor-external
+  source: 9.4.3/prose/9
+  surface: host
+  status: gap
+  summary: "Replacing a world leaves no completion in the old world, and launching a separate window completes when the host acknowledges it."
+  remaining: "Connect and exercise host navigation acknowledgment and world replacement."
+
+- id: networking-loadsensor-active
+  source: 9.4.3/prose/10
+  surface: runtime
+  status: verified
+  summary: "Pending loading triggers activity and terminal timeout clears it."
+  evidence: ["native:LoadSensor: pending child activates the sensor", "native:LoadSensor: timeOut deadline fires terminal failure, no loadTime"]
+
+- id: networking-loadsensor-initial
+  source: 9.4.3@eab0da781ad7
+  surface: runtime
+  status: verified
+  summary: "Already-loaded children emit isLoaded TRUE and progress 1 on the first processed cascade without an activity pulse."
+  evidence: ["native:LoadSensor: first-tick all-Ready is the NSN-9 burst, no isActive pulse"]
+
+- id: networking-loadsensor-loadtime
+  source: 9.4.3/prose/12
+  surface: runtime
+  status: verified
+  summary: "Successful completion emits a routable loadTime, while failure and timeout do not."
+  evidence: ["native:LoadSensor: ROUTE loadTime end-to-end via attachStandardRuntime", "native:LoadSensor: timeOut deadline fires terminal failure, no loadTime", "scene:Networking/failed-load-has-no-success-time:Failure.loadTime"]
+
+- id: networking-loadsensor-progress
+  source: 9.4.3@1eb29cdd72ee
+  surface: runtime
+  status: verified
+  summary: "Successful completion emits progress 1, with fractional progress while one of two children remains pending."
+  evidence: ["native:LoadSensor: two children, one ready one pending → progress 0.5 then 1"]
+
+- id: networking-loadsensor-reload
+  source: 9.4.3/prose/24
+  surface: runtime
+  status: verified
+  summary: "URL changes restart the sensor epoch and its timeout window."
+  evidence: ["native:LoadSensor: url change restarts the timeout window", "scene:Networking/reload-restarts-monitoring:Monitor.loadTime"]
+
+- id: networking-loadsensor-stream
+  source: 9.4.3/prose/25
+  surface: host
+  status: gap
+  summary: "A streamed resource completes its LoadSensor when the first video frame or playable audio is available."
+  remaining: "Verify early readiness through asynchronous streaming before a resource has fully downloaded."
+
+- id: networking-level-1
+  source: 9.5/table-9.3/2
+  surface: reference
+  status: partial
+  summary: "Level 1 requires Core 1, the URL and network sensor interfaces, and fully specified file URLs."
+  remaining: "Verify the declarations and fully specified file URL behavior for every family in a configured host."
+
+- id: networking-level-2
+  source: 9.5/table-9.3/7
+  surface: reference
+  status: partial
+  summary: "Level 2 adds Grouping 1, Anchor, Inline with optional load, HTTP and HTTPS, relative URLs and URNs."
+  evidence: ["native:asset policy: fetched directory URLs give nested Inline its exact source directory"]
+  remaining: "Close Anchor navigation and URN obligations and test HTTPS end to end."
+
+- id: networking-level-3
+  source: 9.5/table-9.3/13
+  surface: reference
+  status: partial
+  summary: "Level 3 adds full Inline, LoadSensor and IMPORT and EXPORT, with optional browser options."
+  evidence: ["native:inline_load_unload_reload_detaches_content_and_reports_removal", "native:import_export_wire_route_to_imported_as_name"]
+  remaining: "Close the remaining Inline, LoadSensor and naming obligations before claiming the full level."
+
+- id: networking-level-4
+  source: 9.5/table-9.3/21
+  surface: reference
+  status: partial
+  summary: "Level 4 requires Inline for glTF JSON and binary files with hierarchy, meshes, physical materials and external buffers."
+  evidence: ["native:registry: the built-in registry reads glTF and prefers native BVH to Assimp"]
+  remaining: "Verify the Inline entry point for both encodings and external data, and resolve Lighting 3 in Table 9.3 versus Lighting 4 in 9.4.2."
+
+- id: cad-prose-product-hierarchy
+  source: 32.2.2/prose/1
+  surface: runtime
+  status: verified
+  summary: "The product hierarchy traverses nested assemblies, parts and the shapes held by their faces."
+  evidence: ["scene:CADGeometry/cad-assembly:items.EngineShape.origin", "scene:CADGeometry/cad-part:items.Body.worldMin"]
+
+- id: cad-prose-layer-content
+  source: 32.2.3/prose/1
+  surface: runtime
+  status: partial
+  summary: "CADLayer groups assemblies and parts with other authored scene content."
+  evidence: ["scene:CADGeometry/layers-share-one-part-state:Inspection.children"]
+  remaining: "Exercise annotations and auxiliary geometric relationships alongside shared parts."
+
+- id: cad-prose-layer-name
+  source: 32.4.3/prose/2
+  surface: runtime
+  status: verified
+  summary: "CADLayer holds an authored layer name."
+  evidence: ["scene:CADGeometry/cad-layer:Layer.name"]
+
+- id: cad-prose-common-geometry-fields
+  source: 32.2.5/prose/1
+  surface: runtime
+  status: partial
+  summary: "Quad geometry carries the common winding and solidity controls."
+  evidence: ["scene:CADGeometry/quad-set:items.Quads.ccw", "scene:CADGeometry/quad-set:items.Quads.solid"]
+  remaining: "Verify front and back rendering with each winding and solid setting on configured renderers."
+
+- id: cad-prose-product-child-interface
+  source: 32.3.1/grammar/1
+  surface: runtime
+  status: partial
+  summary: "The product structure child interface inherits child placement and exposes metadata and a name."
+  evidence: ["scene:CADGeometry/hidden-name-cascade-finishes-in-one-tick:Face.name"]
+  remaining: "Confirm the complete field signature and valid interfaces at authoring and SAI entry points."
+
+- id: cad-prose-assembly-children
+  source: 32.4.1/prose/2
+  surface: runtime
+  status: partial
+  summary: "CADAssembly groups child nodes in the inherited grouping fields."
+  evidence: ["scene:CADGeometry/cad-assembly:items"]
+  remaining: "Check addChildren, removeChildren and non-CAD X3DChildNode placements."
+
+- id: cad-prose-assembly-name
+  source: 32.4.1/prose/3
+  surface: runtime
+  status: verified
+  summary: "CADAssembly carries its authored name through the runtime."
+  evidence: ["scene:CADGeometry/cad-assembly:Car.name"]
+
+- id: cad-prose-face-name
+  source: 32.4.2/prose/2
+  surface: runtime
+  status: verified
+  summary: "CADFace holds a routable name."
+  evidence: ["scene:CADGeometry/cad-face:Front.name", "scene:CADGeometry/hidden-name-cascade-finishes-in-one-tick:Face.name"]
+
+- id: cad-prose-face-shape
+  source: 32.4.2/grammar/1
+  surface: runtime
+  status: partial
+  summary: "CADFace.shape accepts Shape, LOD or Transform, and NULL represents an empty face."
+  evidence: ["native:scene extractor cad face: a Group in CADFace.shape is skipped", "scene:CADGeometry/cad-face:items.Panel.origin", "scene:CADGeometry/null-face-detaches-and-reattaches-shape:Empty.shape"]
+  remaining: "Verify LOD root placement and document validation of invalid field types."
+
+- id: cad-prose-face-lod-descendants
+  source: 32.4.2@60442f91fbad
+  surface: runtime
+  status: gap
+  summary: "CADFace LOD branches contain a Shape or a Transform."
+  remaining: "Check nested LOD branch types and diagnose disallowed nodes."
+
+- id: cad-prose-face-transform-descendants
+  source: 32.4.2@3e9d6258199d
+  surface: runtime
+  status: partial
+  summary: "CADFace Transform children are limited to Shape, Transform and LOD."
+  evidence: ["scene:CADGeometry/cad-face:items.Panel.origin"]
+  remaining: "Verify nested allowed branches and diagnose invalid descendants."
+
+- id: cad-prose-face-one-shape
+  source: 32.4.2@5e86d9bf803e
+  surface: runtime
+  status: gap
+  summary: "At most one Shape is active in a CADFace at any time."
+  remaining: "Enforce the cardinality constraint for simultaneous Transform branches and verify LOD transitions."
+
+- id: cad-prose-part-children
+  source: 32.4.4/grammar/1
+  surface: runtime
+  status: partial
+  summary: "CADPart groups its CADFace children and exposes grouping edits and TRS fields."
+  evidence: ["scene:CADGeometry/cad-part:items.Body.worldMin"]
+  remaining: "Verify rejection of non-face children and exercise field and grouping updates across bindings."
+
+- id: cad-prose-part-computed-bounds
+  source: 32.4.4@1206544f1e9a
+  surface: runtime
+  status: partial
+  summary: "CADPart without an authored bounding size computes bounds when needed."
+  evidence: ["scene:CADGeometry/cad-part:items.Body.worldMax"]
+  remaining: "Exercise local aggregate bounds used by culling and both authored and absent hints."
+
+- id: cad-prose-part-local-bounds
+  source: 32.4.4@e743e7240cc5
+  surface: runtime
+  status: partial
+  summary: "CADPart bounds cover the union of its children in their local coordinates."
+  evidence: ["scene:CADGeometry/cad-part:items.Body.worldMin"]
+  remaining: "Verify bound containment and ensure CADPart's own transform is applied only after the hint is interpreted."
+
+- id: cad-prose-part-transform
+  source: 32.4.4/grammar/2
+  surface: runtime
+  status: partial
+  summary: "CADPart applies scale about the oriented center, then rotation, then translation, within the ancestor hierarchy."
+  evidence: ["scene:CADGeometry/cad-part:items.Body.worldMin", "native:transform system hanim cadpart"]
+  remaining: "Exercise nonuniform oriented scale and reflection, and record the positive-only grammar versus signed and zero scale in the prose."
+
+- id: cad-prose-part-zero-scale
+  source: 32.4.4@a29beeddf71d
+  surface: runtime
+  status: partial
+  summary: "A zero scale component suppresses visible CADPart descendants."
+  remaining: "Exercise the inherited suppression on CADPart with a routed transition to zero and back."
+
+- id: cad-prose-indexed-quad-grouping
+  source: 32.4.5@38feb47b1274
+  surface: runtime
+  status: partial
+  summary: "Groups of four coordinate indices form quads and a trailing partial group is ignored."
+  evidence: ["native:mesh builder composed geometry: fans, strips and quads"]
+  remaining: "Check one, two and three trailing indices explicitly and diagnose invalid complete groups."
+
+- id: cad-prose-indexed-quad-attributes
+  source: 32.4.5@b0a57064f8c4
+  surface: runtime
+  status: partial
+  summary: "IndexedQuadSet selects authored color, normals and texture coordinates by vertex and requires enough values for the coordinate list."
+  evidence: ["native:quad sets: authored normals follow coordinates with normalPerVertex FALSE", "native:triangle sets: colorPerVertex FALSE still colours each vertex"]
+  remaining: "Add authored attribute length validation and verify all texture-coordinate variants."
+
+- id: cad-prose-indexed-quad-smooth
+  source: 32.4.5@12fc9fddfefc
+  surface: runtime
+  status: verified
+  summary: "An IndexedQuadSet corner normal averages each neighboring quad once when no normals are supplied and normalPerVertex is TRUE."
+  evidence: ["native:quad sets: an IndexedQuadSet quad weighs once in a vertex's average"]
+
+- id: cad-prose-indexed-quad-flat
+  source: 32.4.5/prose/4
+  surface: runtime
+  status: partial
+  summary: "IndexedQuadSet generates each face normal independently when normalPerVertex is FALSE."
+  remaining: "Verify both quads of a connected noncoplanar shape have independent flat normals."
+
+- id: cad-prose-indexed-quad-solid
+  source: 32.4.5/prose/5
+  surface: host
+  status: partial
+  summary: "IndexedQuadSet uses solid to control whether the back of a quad is rendered."
+  evidence: ["scene:CADGeometry/indexed-quad-set:items.Quads.solid"]
+  remaining: "Check the two directions from a host rasterizer and picking backend."
+
+- id: cad-prose-quad-grouping
+  source: 32.4.6@28d370546568
+  surface: runtime
+  status: verified
+  summary: "QuadSet groups consecutive four coordinates and ignores the incomplete trailing set."
+  evidence: ["native:mesh builder composed geometry: fans, strips and quads"]
+
+- id: cad-prose-quad-attributes
+  source: 32.4.6@13db3ccefb37
+  surface: runtime
+  status: partial
+  summary: "QuadSet authored attributes are per coordinate and contain at least as many values as the coordinate list."
+  evidence: ["native:quad sets: authored normals follow coordinates with normalPerVertex FALSE", "native:triangle sets: colorPerVertex FALSE still colours each vertex"]
+  remaining: "Add authored count validation for color, normal and texture coordinates, including multi-texture variants."
+
+- id: cad-prose-quad-generated-normals
+  source: 32.4.6@bf26f2539d2d
+  surface: runtime
+  status: partial
+  summary: "QuadSet generates face-perpendicular normals under either normalPerVertex setting."
+  evidence: ["native:quad sets: QuadSet normals stay per face with normalPerVertex TRUE"]
+  remaining: "Verify the FALSE case on planar input and distinguish nonplanar input latitude from the planar requirement."
+
+- id: cad-prose-quad-solid
+  source: 32.4.6/prose/6
+  surface: host
+  status: partial
+  summary: "QuadSet uses solid to control whether the back of a quad is rendered."
+  evidence: ["scene:CADGeometry/quad-set:items.Quads.solid"]
+  remaining: "Verify backface behavior in configured hosts."
+
+- id: cad-prose-level-1
+  source: 32.5/table-32.2/2
+  surface: reference
+  status: partial
+  summary: "Level 1 requires Core, Grouping, Rendering and Shape 1 plus both quad geometry nodes."
+  evidence: ["scene:CADGeometry/indexed-quad-set:Quads.index"]
+  remaining: "Close the field, geometry validation and host rendering obligations for table rows 2 through 5."
+
+- id: cad-prose-level-2
+  source: 32.5/table-32.2/6
+  surface: reference
+  status: partial
+  summary: "Level 2 adds full support for CADAssembly, CADFace, CADLayer and CADPart."
+  evidence: ["scene:CADGeometry/cad-assembly:Car.name", "scene:CADGeometry/cad-layer:Layer.name"]
+  remaining: "Close the product structure, bounds and rendering constraints for table rows 6 through 10."

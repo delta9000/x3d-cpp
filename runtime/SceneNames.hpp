@@ -9,6 +9,7 @@
 
 #include <memory>
 #include <string>
+#include <string_view>
 #include <vector>
 
 namespace x3d::runtime::scene_names {
@@ -27,6 +28,8 @@ std::vector<std::string> exported(const Scene &scene);
 
 /// The node exported as `name`, or null.
 std::shared_ptr<x3d::nodes::X3DNode> exportedNode(const Scene &scene, const std::string &name);
+/// Whether a statement declares `name` as an import in this scope, even before load.
+bool isImportAlias(const Scene &scene, std::string_view name);
 /// The node imported as `alias` from a loaded Inline, or null (also while the
 /// Inline is unloaded).
 std::shared_ptr<x3d::nodes::X3DNode> importedNode(const Scene &scene, const std::string &alias);

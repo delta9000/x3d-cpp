@@ -3,6 +3,7 @@
 
 #include "InlineExpand.hpp"
 #include "ResourceBudget.hpp"
+#include "SceneNames.hpp"
 
 namespace x3d::runtime::inline_detail {
 std::vector<std::string> readUrl(const X3DNode &inl) {
@@ -113,13 +114,6 @@ bool replaceInParent(X3DNode &parent, const X3DNode *target,
   return false;
 }
 
-std::shared_ptr<X3DNode> exportedNode(Scene &child, const std::string &name) {
-  for (const auto &exp : child.exports)
-    if ((exp.as.empty() ? exp.localDEF : exp.as) == name && !exp.localDEF.empty())
-      return child.resolve(exp.localDEF);
-  return {};
-}
-
 void wireProtoImports(Scene &scene) {
   if (scene.deferredProtoRoutes.empty()) return;
   struct Endpoint {
@@ -138,7 +132,7 @@ void wireProtoImports(Scene &scene) {
     const auto found = scene.expandedInlineScenes.find(inl.get());
     if (found == scene.expandedInlineScenes.end() || !found->second) return {};
     auto &child = *found->second;
-    auto node = exportedNode(child, input.exportedName);
+    auto node = scene_names::exportedNode(child, input.exportedName);
     if (!node) return {};
     auto instance = child.expandedSources.find(node.get());
     if (instance != child.expandedSources.end() &&
@@ -495,7 +489,7 @@ void wireInlineImports(Scene &scene) {
     if (childIt == scene.expandedInlineScenes.end() || !childIt->second)
       continue;
     Scene &child = *childIt->second;
-    auto node = inline_detail::exportedNode(child, imp.importedDEF);
+    auto node = scene_names::exportedNode(child, imp.importedDEF);
     if (!node)
       continue;
     const std::string alias = imp.as.empty() ? imp.importedDEF : imp.as;
