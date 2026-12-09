@@ -1697,14 +1697,24 @@ bool SceneExtractor::VisibilityInputs::anyLimit() const {
 
 auto SceneExtractor::currentVisibilityInputs() const -> VisibilityInputs {
   VisibilityInputs inputs;
+  const X3DNode *active = ctx_.activeLayer();
   for (const X3DNode *layer : ctx_.layerIndex().layers()) {
     VisibilityInputs::View v;
-    if (const X3DNode *vp = ctx_.boundViewpoint(layer))
+    const X3DNode *vp = ctx_.boundViewpoint(layer);
+    if (vp)
       v.limit = geombounds::getField<float>(*vp, "farDistance", -1.0f);
     if (!(v.limit > 0))
       if (const X3DNode *ni = ctx_.boundNavigationInfo(layer))
         v.limit = geombounds::getField<float>(*ni, "visibilityLimit", 0.0f);
-    if (!(v.limit > 0)) v.limit = 0;
+    if (v.limit > 0.0f && vp) {
+      // Camera near/far are in Viewpoint coordinates. The hint compares world
+      // distances, so it needs the same threshold in world units (§23.4.4).
+      const auto pose = layer == active ? ctx_.boundViewpointWorldPose() : ctx_.worldOf(vp);
+      const auto axis = pose.transformDirection({1, 0, 0});
+      const float scale = std::hypot(axis.x, axis.y, axis.z);
+      if (std::isfinite(scale) && scale > 0.0f) v.limit *= scale;
+    }
+    if (!(v.limit > 0.0f && std::isfinite(v.limit))) v.limit = 0.0f;
     v.eye = eyeWorld(layer);
     v.up = upWorld(layer);
     inputs.layers.emplace_back(layer, v);
@@ -1721,7 +1731,8 @@ bool SceneExtractor::isBeyondVisibilityLimit(const Mat4 &world, const Visibility
   if (!(view.limit > 0)) return false;
   const SFVec3f origin = world.transformPoint(SFVec3f{0, 0, 0});
   // An origin-distance hint only: this does not test bounds or a frustum.
-  return vec3::length(vec3::sub(origin, view.eye)) > view.limit;
+  const auto offset = vec3::sub(origin, view.eye);
+  return std::hypot(offset.x, offset.y, offset.z) > view.limit;
 }
 
 bool SceneExtractor::visibilityHintsChanged(const VisibilityInputs &inputs, LocalXfCache &cache) {

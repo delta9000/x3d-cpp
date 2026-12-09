@@ -180,6 +180,7 @@ public:
     }
 
     const Mode mode = forcedMode_ ? *forcedMode_ : resolveNavigationMode(nav);
+    const float speed = navigationSpeed(nav);
     // entering `FLY` (from another mode or a different vp) requires
     // re-decomposing the current orientation into yaw/pitch scalars so `FLY` drag
     // continues from the effective pose without carrying stale state.
@@ -228,11 +229,11 @@ public:
       // Ctrl drag zooms toward the point of rotation, Alt drag pans, any other
       // drag orbits. EXAMINE takes the same modifiers (browser-defined UI).
       if (dragging && (dx != 0.0f || dy != 0.0f)) {
-        if (ps.modifiers & kModifierCtrl) examineZoom(ctx, vp, dy * kDragZoom);
-        else if (ps.modifiers & kModifierAlt) examinePan(ctx, vp, dx, dy);
+        if (ps.modifiers & kModifierCtrl) examineZoom(ctx, vp, dy * kDragZoom * speed);
+        else if (ps.modifiers & kModifierAlt) examinePan(ctx, vp, dx * speed, dy * speed);
         else examineOrbit(ctx, vp, dx, dy);
       }
-      examineGestures(ctx, vp, zoomIn, panXIn, panYIn, dt);
+      examineGestures(ctx, vp, zoomIn, panXIn, panYIn, dt, speed);
       // §23.2.4 permits suspension during navigation gestures. Refresh
       // the stationary contact as soon as the camera stops moving.
       if (before == ctx.viewpointOffset(vp).local.m) {
@@ -257,7 +258,7 @@ public:
     }
     case Mode::Lookat:
       finishContacts(now, ctx);
-      examineGestures(ctx, vp, zoomIn, panXIn, panYIn, 0.0);
+      examineGestures(ctx, vp, zoomIn, panXIn, panYIn, 0.0, speed);
       // `LOOKAT` triggers on a button-down edge over a picked object.
       if (ps.present && ps.buttonDown && !buttonWasDown_ && !ctx.pointerConsumedBySensor())
         beginLookat(now, ctx, vp, nav, ps);
@@ -294,6 +295,10 @@ private:
   // EXPLORE Shift-click moves the eye this fraction of the way to the new pivot.
   static constexpr float kExploreApproach = 0.2f;
 
+  static float navigationSpeed(const NavigationInfo *nav) {
+    const float speed = nav ? nav->getSpeed() : 1.0f;
+    return std::isfinite(speed) && speed > 0.0f ? speed : 0.0f;
+  }
 
 
   // user-offset I/O
@@ -442,15 +447,26 @@ private:
     const float span = viewSpanAtPivot(ctx, vp);
     const SFVec3f t = vec3::add(vec3::scale(rotateByQuat(q, SFVec3f{1, 0, 0}), -dx * span),
                                 vec3::scale(rotateByQuat(q, SFVec3f{0, 1, 0}), -dy * span));
-    panPivot_ = vec3::add(panPivot_, t);
-    commitEye(ctx, vp, vec3::add(effPos(ctx, vp), t), ori);
+    const SFVec3f eye = vec3::add(effPos(ctx, vp), t);
+    const SFVec3f pivotOffset = vec3::add(panPivot_, t);
+    if (!finitePosition(eye) || !finitePosition(pivotOffset)) return;
+    panPivot_ = pivotOffset;
+    commitEye(ctx, vp, eye, ori);
+  }
+
+  static bool finitePosition(const SFVec3f &v) {
+    return std::isfinite(v.x) && std::isfinite(v.y) && std::isfinite(v.z);
   }
 
   // Gestures and held movement for the pivot-based modes.
   void examineGestures(X3DExecutionContext &ctx, X3DNode *vp, float zoom, float panX,
-                       float panY, double dt) {
-    examineZoom(ctx, vp, zoom);
-    examinePan(ctx, vp, panX, panY);
+                       float panY, double dt, float speed) {
+    // The host passes a zoom factor and pointer displacement, not travel
+    // duration. Keep that mapping as long as translation is enabled.
+    if (speed > 0.0f) {
+      examineZoom(ctx, vp, zoom);
+      examinePan(ctx, vp, panX, panY);
+    }
     if (dt <= 0.0) return;
     const KeyState &ks = ctx.keyState();
     const float fwd = std::clamp((ks.isHeld(kKeyForward) ? 1.0f : 0.0f) -
@@ -459,7 +475,7 @@ private:
                                        (ks.isHeld(kKeyLeft) ? 1.0f : 0.0f) + moveR_, -1.0f, 1.0f);
     const float up = std::clamp(moveU_, -1.0f, 1.0f);
     const float t = static_cast<float>(dt);
-    if (fwd != 0.0f) examineZoom(ctx, vp, fwd * kKeyZoomRate * t);
+    if (fwd != 0.0f) examineZoom(ctx, vp, fwd * kKeyZoomRate * t * speed);
     // Orbit as a drag would: right turns the eye rightward around the pivot.
     if (right != 0.0f || up != 0.0f)
       examineOrbit(ctx, vp, -right * kKeyOrbitRate * t / kRotScale,
@@ -593,7 +609,7 @@ private:
     }
 
     // Keys -> translate along view dir / strafe, scaled by speed*dt (§23.4.4).
-    float speed = nav ? nav->getSpeed() : 1.0f;
+    float speed = navigationSpeed(nav);
     if (dynamic_cast<const x3d::nodes::GeoViewpoint *>(vp) != nullptr) {
       // §25.3.11: refresh elevation-based velocity as the eye moves.
       SFVec3d authored;
@@ -738,7 +754,8 @@ private:
     const SFVec3f from = f.world.transformPoint(fromL);
     const SFVec3f to = f.world.transformPoint(toL);
     const SFVec3f mv = vec3::sub(to, from);
-    const float d = vec3::length(mv);
+    const float d = std::hypot(mv.x, mv.y, mv.z);
+    if (!std::isfinite(d)) return fromL;
     if (d < 1e-7f) return toL;
     const SFVec3f dir = vec3::scale(mv, 1.0f / d);
     std::vector<SFVec3f> origins{from};

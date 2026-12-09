@@ -28,9 +28,8 @@ static bool near(float a, float b) { return std::fabs(a - b) < 0.01f; }
 static float shadowPixel(bool shadows, float intensity, bool casts,
                          bool visible, float scale = 1) {
   std::ostringstream s;
-  s << "<X3D profile='Interchange' version='4.0'><Scene><Viewpoint position='0 "
-       "0 "
-    << 5 * scale
+  s << "<X3D profile='Interchange' version='4.0'><Scene><Viewpoint position='0 0 "
+    << 5 * scale << "' nearDistance='" << 0.005f * scale
     << "'/><NavigationInfo headlight='false'/>"
        "<DirectionalLight direction='-1 0 -1' shadows='"
     << (shadows ? "true" : "false") << "' shadowIntensity='" << intensity

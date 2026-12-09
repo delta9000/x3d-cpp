@@ -3008,6 +3008,16 @@
   status: closed
   summary: "Viewpoint.viewAll was ignored: binding a viewpoint with viewAll TRUE did not frame the scene or set centerOfRotation."
   note: "NavigationSystem frames visual placements on bind with viewAll TRUE and on a FALSE to TRUE change. The placement walk shares the extractor's live child selection. It sets centerOfRotation, adjusts OrthoViewpoint.fieldOfView or the perspective eye, and fits the clipping distances if needed. Session navigation tests cover authored and host requests, visible placements, transformed viewpoints, and sensor suppression."
+- id: NAV-EXAMINE-SPEED
+  nodes: [NavigationInfo]
+  component: Navigation
+  clause: "23.4.4"
+  severity: minor
+  status: closed
+  kind: interpretation
+  fields: [NavigationInfo.speed]
+  summary: "EXAMINE applies speed to translational travel. Orbit remains available at speed zero with unchanged angular response."
+  note: "The clause keeps EXAMINE rotational speed independent of NavigationInfo.speed while restricting travel speed to nonnegative values. The SDK treats orbit around the current pivot as rotation. Explicit host pan and zoom keep their displacement and factor when translation is enabled."
 - id: AUD-PROTO-1
   nodes: [ProtoInstance]
   component: Core
