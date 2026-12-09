@@ -7228,14 +7228,24 @@
 
 - id: SOUND-MERGER-OUTPUT-WORDING
   nodes: [ChannelMerger]
-  clause: "16.4.6"
+  clause: "16.2.5, 16.3.1, 16.4.6"
   severity: major
-  status: open
-  summary: Part 1 describes a single output channel, while Web Audio defines a single multichannel output stream.
+  status: closed
+  kind: interpretation
+  summary: ChannelMerger assembles mono child slots into one multichannel output stream.
   note: >-
-    The runtime uses the Web Audio slot model. Tests distinguish several
-    input widths, mixing rules, and silent slots. The literal Part 1
-    single-channel requirement remains unresolved.
+    Read the single output in §16.4.6 as a stream containing one channel
+    per input slot before channel-width conversion. §16.2.5 maps the
+    X3D effects graph to the corresponding Web Audio interfaces, and
+    §16.3.1 describes both splitting and merging the channels of a
+    stream. The Web3D SplitChannels example recombines two selected
+    channels in one stream, and X_ITE connects the children to indexed
+    inputs of Web Audio ChannelMergerNode. Native tests exercise exact
+    channel identity, stereo downmix in a slot, and an empty slot.
+
+    [Web Audio ChannelMergerNode](https://www.w3.org/TR/2021/REC-webaudio-20210617/#ChannelMergerNode),
+    [Web3D SplitChannels](https://web3d.org/x3d/content/examples/X3dForAdvancedModeling/AudioSpatialSound/SplitChannels.html),
+    [X_ITE ChannelMerger](https://github.com/create3000/x_ite/blob/209423735b259bc8c485e915879f048bb6bf433c/src/x_ite/Components/Sound/ChannelMerger.js).
 
 - id: SOUND-SPLITTER-OVERSIZED-BYPASS
   nodes: [ChannelSplitter]
@@ -7316,11 +7326,17 @@
   status: open
   summary: Convolver describes multiple PCM channel planes without a field for their count.
   note: >-
-    A flat MFFloat can represent several plane counts. The current SDK
-    treats it as one impulse response and convolves independently on
-    each input channel. Web Audio supports several impulse response
-    layouts and carries their channel count in its AudioBuffer object.
+    The Part 1 declaration and both checked-in 4.0 and draft 4.1
+    object models specify a flat MFFloat without its impulse-response
+    plane count. X_ITE adds a numberOfChannels inputOutput field
+    and Web Audio carries the count in AudioBuffer. The standard X3D
+    graph can express a stereo response matrix using four mono
+    convolvers, explicit routing, and ChannelMerger. That graph and
+    the built-in mono interpretation are verified, while the flat
+    buffer's multichannel representation remains open.
 
+    [Web Audio response configurations](https://www.w3.org/TR/2021/REC-webaudio-20210617/#channel-configurations-for-input-impulse-response-and-output),
+    [X_ITE Convolver](https://github.com/create3000/x_ite/blob/209423735b259bc8c485e915879f048bb6bf433c/src/x_ite/Components/Sound/Convolver.js).
 
 - id: SOUND-LISTENER-LAYER-ROUTING
   nodes: [ListenerPointSource, SpatialSound, Layer]

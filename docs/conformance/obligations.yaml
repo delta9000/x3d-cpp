@@ -12167,9 +12167,35 @@
 - id: immersive-prose-audioclip
   source: E.5/table-E.3/4
   surface: host
-  status: gap
-  summary: "AudioClip has the same file limit and browser capacity: 30 second uncompressed PCM WAV."
-  remaining: "Test ingest and playback of a 30-second uncompressed PCM WAV."
+  status: external
+  summary: The Immersive browser supports a 30-second uncompressed PCM WAV AudioClip.
+  remaining: Verify the application's resource resolution and physical audio playback.
+  sdk:
+    disposition: host
+    owner: X3D application audio integration maintainers
+    configuration: An X3D 4.0 Immersive browser using a WAV decoder and configured playback device
+    acceptance: "Load an AudioClip with a 30-second uncompressed PCM WAV containing a tone in the final second and confirm that the configured device plays the final second through its end."
+
+- id: immersive-prose-audioclip-sdk
+  source: E.5/table-E.3/4
+  split_from: immersive-prose-audioclip
+  surface: runtime
+  status: verified
+  summary: The SDK resolves and decodes a 30-second uncompressed PCM WAV and renders the final second before stopping. The Immersive capacity uses the shared Sound level 1 playback path.
+  evidence: ["native:Full profile: a 30-second PCM WAV clip plays through its final second", "native:X3D 4.0 Sound levels use Table 16.3 nodes and prerequisites"]
+  sdk:
+    disposition: sdk
+
+- id: immersive-prose-audioclip-file
+  source: E.5/table-E.3/4
+  split_from: immersive-prose-audioclip
+  surface: document
+  status: partial
+  summary: "The Immersive profile file limit for AudioClip is 30 seconds of uncompressed PCM WAV."
+  evidence: ["native:Full profile: a 30-second PCM WAV clip plays through its final second"]
+  remaining: "Verify the authored asset format and duration through resource-aware profile validation, together with full-prose-audio-clip-file."
+  sdk:
+    disposition: sdk
 
 - id: immersive-prose-background
   source: E.5/table-E.3/5
@@ -12489,9 +12515,24 @@
 - id: immersive-prose-sound
   source: E.5/table-E.3/68
   surface: host
-  status: gap
-  summary: "Sound has no extra file restriction. Browser requirement: 2 active sounds."
-  remaining: "Verify authored limits and the stated behavior or capacity in the configured browser."
+  status: external
+  summary: The Immersive browser plays two active Sound nodes at the same time. The file has no extra Sound restriction.
+  remaining: Verify simultaneous playback through the configured audio device.
+  sdk:
+    disposition: host
+    owner: X3D application audio integration maintainers
+    configuration: An X3D 4.0 Immersive browser with decoded PCM WAV and a stereo playback device
+    acceptance: "Start two authored Sound nodes with distinct AudioClips to the left and right of the viewer. Confirm both signals arrive in the same device interval with their respective stereo positions."
+
+- id: immersive-prose-sound-sdk
+  source: E.5/table-E.3/68
+  split_from: immersive-prose-sound
+  surface: runtime
+  status: verified
+  summary: The built-in Sound level 1 graph renders two active PCM AudioClips in one destination batch with separate stereo positions under a two-voice budget.
+  evidence: ["native:Immersive Sound plays two active PCM clips in the same block"]
+  sdk:
+    disposition: sdk
 
 - id: immersive-prose-spotlight
   source: E.5/table-E.3/71
@@ -19335,10 +19376,9 @@
 - id: sound-prose-channel-merger
   source: 16.4.6/prose/1
   surface: runtime
-  status: partial
+  status: verified
   summary: ChannelMerger downmixes each child to a channel in its single output stream, preserving child order and empty slots.
-  evidence: ["native:ChannelMerger assigns input slots and preserves stereo through Gain", "native:ChannelMerger downmixes each multichannel input in its own slot", "native:A shared pending media source feeds both merger slots after one decode"]
-  remaining: Resolve the Part 1 single-channel wording against its reference to Web Audio, which defines one multichannel output stream.
+  evidence: ["native:ChannelMerger assigns input slots and preserves stereo through Gain", "native:ChannelMerger downmixes each multichannel input in its own slot", "native:A shared pending media source feeds both merger slots after one decode", "native:Split mono convolvers and a merger render a stereo response matrix", "scene:Sound/destination-channel-routing:Selector.channelCount"]
   finding: SOUND-MERGER-OUTPUT-WORDING
   sdk:
     disposition: sdk
@@ -19368,7 +19408,18 @@
   status: partial
   summary: Convolver performs linear convolution on each input channel with the installed impulse response and optional equal-power normalization.
   evidence: ["native:Convolver applies a mono impulse response across render blocks", "native:Convolver isolates stereo histories and clears the tail on IR replacement or stop", "native:Convolver normalization calibrates to power and render rate on every channel"]
-  remaining: Resolve how a flat MFFloat Convolver.buffer identifies multiple impulse response planes, then verify the corresponding channel routing.
+  remaining: Resolve the Part 1 flat buffer representation for multiple response planes and verify routing through one Convolver. Web Audio carries the count in AudioBuffer and X_ITE supplies numberOfChannels as an additional field.
+  finding: SOUND-CONVOLVER-BUFFER-LAYOUT
+  sdk:
+    disposition: sdk
+
+- id: sound-prose-convolver-stereo-response-matrix
+  source: 16.4.9/prose/1
+  split_from: sound-prose-convolver
+  surface: runtime
+  status: verified
+  summary: A standard X3D graph can split stereo input, apply a different mono impulse response on each input-to-output path, and recombine both output streams.
+  evidence: ["native:Split mono convolvers and a merger render a stereo response matrix"]
   finding: SOUND-CONVOLVER-BUFFER-LAYOUT
   sdk:
     disposition: sdk
@@ -19742,7 +19793,7 @@
   status: partial
   summary: "The SDK recognizes all Sound level 2 node types, admits the level 2 declarations and optional Doppler fields, and independently audits Core 1 and Time 1."
   evidence: ["native:X3D 4.0 Sound levels use Table 16.3 nodes and prerequisites", "native:Sound mixes media and graph inputs without losing stereo identity", "native:Live audio adapter follows stream width and scene attachment"]
-  remaining: "Resolve sound-prose-channel-merger and sound-prose-convolver to verify the full level 2 graph. Level 2 inherits the level 1 prerequisites and requires Sound.children."
+  remaining: "Resolve the single-node multichannel buffer representation in sound-prose-convolver to verify the full level 2 graph. Level 2 inherits the level 1 prerequisites and requires Sound.children."
   finding: SOUND-TABLE-SUPPORT-LEVELS
   sdk:
     disposition: sdk

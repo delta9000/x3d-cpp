@@ -70,7 +70,7 @@ snapshot reads on each built-in backend instance.
 | `DynamicsCompressor` | Applies soft-knee compression using `threshold`, `knee`, `ratio`, `attack`, `release`, and `gain`. Threshold ranges from −100 to 0 dB and ratio from 1 to 20, following the X3D UOM and the cited Web Audio Recommendation. The knee starts at threshold. Attack and release set the time per 10 dB of gain change. The next tick publishes the nonnegative attenuation in dB, or zero after a silent block. |
 | `WaveShaper` | Looks up each sample in the current `curve` by linear interpolation and applies `gain`. An empty curve applies gain alone. `2X` and `4X` shape at that multiple of the render rate (see [Oversampling](#oversampling)). |
 | `Analyser` | Passes PCM through unchanged. The processing `gain` scales the analysis samples, and the timing fields control when measurements update. |
-| `Convolver` | Applies `buffer` as one mono impulse response at the render sample rate to each input channel and applies `gain`. The installed response uses the `normalize` value captured when the buffer is written. The flat `buffer` field is read as one channel. |
+| `Convolver` | Applies `buffer` as one mono impulse response at the render sample rate to each input channel and applies `gain`. The installed response uses the `normalize` value captured when the buffer is written. The flat Part 1 `buffer` field is read as one channel. For a stereo impulse-response matrix, split the input and route each input-to-output path through a separate mono `Convolver`, then merge the two output channels. |
 
 Disabled processors pass the mixed input through. A bypassed analyser keeps
 its last snapshot.
@@ -134,7 +134,7 @@ are Web Audio methods, not X3D fields, so the host reads them through
 
 | Node | Built-in behavior |
 |---|---|
-| `ChannelMerger` | Mixes each of the first 32 `children` to mono, applies `gain`, and places it in the corresponding channel. Empty child slots contribute silence. Disabled, it mixes its inputs as any node does, without `gain`. |
+| `ChannelMerger` | Mixes each of the first 32 `children` to mono, applies `gain`, and places it in the corresponding channel of one output stream. Empty child slots contribute silence. Disabled, it mixes its inputs as any node does, without `gain`. |
 | `ChannelSplitter` | Exposes the mixed channels separately. Each `outputs` entry receives the mono channel at its index. Entries beyond the available bus width receive silence while enabled. Wire those receiving nodes downstream to hear their output. A direct child connection can carry the mixed block to a `ChannelSelector`. Disabled, every output receives the whole input. |
 | `ChannelSelector` | Emits the zero-based `channelSelection` as mono after mixing the inputs. A missing channel emits silence. Disabled, it passes every channel through without `gain`. |
 
