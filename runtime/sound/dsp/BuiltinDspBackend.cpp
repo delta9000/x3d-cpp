@@ -1182,7 +1182,10 @@ struct BuiltinDspBackend::Impl {
       n.measurements.reduction = renderCompressor(voice, p, pull.sampleRate);
       break;
     case NodeKind::WaveShaper: {
-      if (p.curve.empty()) break;
+      if (p.curve.empty()) {
+        applyGain(out, p.gain);
+        break;
+      }
       if (p.oversample > 1 && !n.oversampleFilter.empty()) {
         oversampleShape(n, voice);
         break;
@@ -1510,6 +1513,17 @@ void BuiltinDspBackend::setImpulseResponse(NodeHandle node,
   n.params.impulseResponse = samples;
   prepareImpulse(n);
   for (auto &[path, voice] : n.voices) voice.convolver = {};
+}
+
+void BuiltinDspBackend::setWaveShaperCurve(NodeHandle node, const std::vector<float> &curve) {
+  const auto it = impl_->nodes.find(node);
+  if (it == impl_->nodes.end() || it->second.kind != NodeKind::WaveShaper) return;
+  Node &n = it->second;
+  if (n.params.curve == curve) return;
+  const bool bypassChanged = n.params.curve.empty() != curve.empty();
+  n.params.curve = curve;
+  if (bypassChanged)
+    for (auto &[path, voice] : n.voices) voice.oversample = {};
 }
 
 void BuiltinDspBackend::setAudioInput(NodeHandle node, AudioInputCallback input) {

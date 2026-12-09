@@ -385,6 +385,9 @@ public:
    */
   virtual void setImpulseResponse(NodeHandle, const std::vector<float> &) {}
 
+  /** @brief Set a WaveShaper's transfer curve. An empty curve bypasses shaping. */
+  virtual void setWaveShaperCurve(NodeHandle, const std::vector<float> &) {}
+
   /** @brief Replace a Stream source's live input (null = silent). */
   virtual void setAudioInput(NodeHandle, AudioInputCallback) {}
 
