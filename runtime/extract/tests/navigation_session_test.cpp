@@ -1,6 +1,7 @@
 // SDK navigation in a session: what the viewer-dependent nodes see of it.
 #include <x3d/sdk.hpp>
 #include "CameraFit.hpp"
+#include "Vec3.hpp"
 #include "doctest/doctest.h"
 
 #include <any>
@@ -38,6 +39,10 @@ struct Positions {
 bool near(const SFVec3f &a, const SFVec3f &b) {
   return std::fabs(a.x - b.x) < 1e-4f && std::fabs(a.y - b.y) < 1e-4f &&
          std::fabs(a.z - b.z) < 1e-4f;
+}
+
+SFVec3f cameraDirection(const sdk::RuntimeSession &session) {
+  return x3d::runtime::vec3::normalize(session.context().cameraPose().transformDirection({0, 0, -1}));
 }
 
 } // namespace
@@ -338,6 +343,174 @@ TEST_CASE("Session navigation: switching WALK and FLY uses the rotated Viewpoint
   s->tick(2.25);
   for (int i = 1; i <= 20; ++i) s->tick(2.25 + i * 0.05);
   CHECK(near(ctx.cameraWorldPosition(), {-1.6f, 0, 5}));
+}
+
+TEST_CASE("Session navigation: steering follows a live viewpoint orientation in WALK and FLY") {
+  using x3d::core::SFRotation;
+  using x3d::runtime::Mat4;
+  for (const std::string mode : {"WALK", "FLY"}) {
+    CAPTURE(mode);
+    sdk::SessionOptions options;
+    options.interaction.navigation = true;
+    auto s = sdk::RuntimeSession::create(sdk::parseDocument(
+        "<X3D profile='Full' version='4.0'><Scene><NavigationInfo type='&quot;" + mode +
+        "&quot;' speed='2'/><Transform DEF='Frame' scale='2 2 2'>"
+        "<Viewpoint DEF='V' position='0 0 5'/></Transform></Scene></X3D>"), options);
+    auto &ctx = s->context();
+    const auto frame = s->scene().resolve("Frame");
+    const auto viewpoint = s->scene().resolve("V");
+    REQUIRE(frame);
+    REQUIRE(viewpoint);
+    ctx.setPointerPresent(true);
+    ctx.setPointerButton(true);
+    ctx.setPointerScreen(0, 0);
+    s->tick(0);
+
+    // A rightward quarter-screen drag contributes -pi/4 local yaw on top of
+    // the updated authored +pi/2 orientation under the moving parent.
+    constexpr float quarterTurn = 1.57079632679f;
+    const SFRotation authored{0, 1, 0, quarterTurn};
+    const SFRotation roll{0, 0, 1, quarterTurn};
+    ctx.postEvent(viewpoint.get(), "orientation", authored);
+    ctx.postEvent(viewpoint.get(), "position", SFVec3f{0, 0, 7});
+    ctx.postEvent(frame.get(), "rotation", roll);
+    ctx.postEvent(frame.get(), "translation", SFVec3f{3, 0, 0});
+    s->tick(0.25);
+    ctx.setPointerScreen(0.25f, 0);
+    s->navigation()->setMove(1, 0, 0);
+    s->tick(0.75);
+
+    const auto parent = Mat4::translation({3, 0, 0}) * Mat4::rotation(roll) *
+                        Mat4::scale({2, 2, 2});
+    const auto localForward = Mat4::rotation({0, 1, 0, quarterTurn * 0.5f})
+                                  .transformDirection({0, 0, -1});
+    const auto expected = parent.transformPoint({localForward.x, 0, 7 + localForward.z});
+    CHECK(near(ctx.cameraWorldPosition(), expected));
+    const auto forward = cameraDirection(*s);
+    CHECK(near(forward, Mat4::rotation(roll).transformDirection(localForward)));
+    CHECK(x3d::runtime::geombounds::getField<SFRotation>(*viewpoint, "orientation", {}) == authored);
+    CHECK(near(x3d::runtime::geombounds::getField<SFVec3f>(*viewpoint, "position", {}), {0, 0, 7}));
+  }
+}
+
+TEST_CASE("Session navigation: pivot gestures compose with authored motion and animated ancestors") {
+  using x3d::core::SFRotation;
+  using x3d::runtime::Mat4;
+  for (const std::string mode : {"ANY", "EXAMINE", "EXPLORE", "LOOKAT"}) {
+    CAPTURE(mode);
+    const auto make = [&] {
+      sdk::SessionOptions options;
+      options.interaction.navigation = true;
+      return sdk::RuntimeSession::create(sdk::parseDocument(
+          "<X3D profile='Full' version='4.0'><Scene><NavigationInfo type='&quot;" + mode +
+          "&quot;" + (mode == "LOOKAT" ? "" : " &quot;LOOKAT&quot;") +
+          "'/><Transform DEF='Rig'>"
+          "<Viewpoint DEF='V' centerOfRotation='1 0 0' position='1 0 10'/></Transform>"
+          "</Scene></X3D>"), options);
+    };
+    auto local = make();
+    auto animated = make();
+    const auto rig = animated->scene().resolve("Rig");
+    REQUIRE(rig);
+    for (auto *session : {local.get(), animated.get()}) {
+      auto &ctx = session->context();
+      ctx.setPointerPresent(true);
+      ctx.setPointerButton(true);
+      ctx.setPointerScreen(0, 0);
+      session->tick(0);
+    }
+
+    const SFRotation parentRotation{0, 0, 1, 0.6f};
+    const SFVec3f translation{4, -2, 3};
+    const SFVec3f scale{2, 2, 2};
+    animated->context().postEvent(rig.get(), "rotation", parentRotation);
+    animated->context().postEvent(rig.get(), "translation", translation);
+    animated->context().postEvent(rig.get(), "scale", scale);
+    const auto frame = Mat4::translation(translation) * Mat4::rotation(parentRotation) *
+                       Mat4::scale(scale);
+
+    for (auto *session : {local.get(), animated.get()}) {
+      auto &ctx = session->context();
+      auto vp = session->scene().resolve("V");
+      REQUIRE(vp);
+      ctx.postEvent(vp.get(), "position", SFVec3f{1, 0, 8});
+      ctx.postEvent(vp.get(), "orientation", SFRotation{1, 0, 0, 0.3f});
+      session->tick(0.25);
+      if (mode == "LOOKAT")
+        session->navigation()->pan(0.25f, 0);
+      else
+        ctx.setPointerScreen(0.25f, 0);
+      session->tick(0.5);
+      CHECK(near(x3d::runtime::geombounds::getField<SFVec3f>(*vp, "position", {}), {1, 0, 8}));
+      CHECK(x3d::runtime::geombounds::getField<SFRotation>(*vp, "orientation", {}) ==
+            SFRotation{1, 0, 0, 0.3f});
+    }
+    const auto localEye = local->context().cameraWorldPosition();
+    if (mode == "LOOKAT")
+      CHECK(near(localEye, {1 - 4 * std::tan(0.7854f * 0.5f), 0, 8}));
+    else
+      CHECK(near(localEye, {1 - 8 * std::sqrt(0.5f), 0, 8 * std::sqrt(0.5f)}));
+    CHECK(near(animated->context().cameraWorldPosition(), frame.transformPoint(localEye)));
+    CHECK(near(cameraDirection(*animated),
+               Mat4::rotation(parentRotation).transformDirection(cameraDirection(*local))));
+
+    animated->context().setPointerButton(false);
+    animated->context().postEvent(rig.get(), "translation", SFVec3f{5, -2, 3});
+    animated->tick(0.75);
+    auto shifted = frame.transformPoint(localEye);
+    shifted.x += 1.0f;
+    CHECK(near(animated->context().cameraWorldPosition(), shifted));
+  }
+}
+
+TEST_CASE("Session navigation: authored orbit center is used only with LOOKAT available") {
+  for (const bool offered : {false, true}) {
+    CAPTURE(offered);
+    sdk::SessionOptions options;
+    options.interaction.navigation = true;
+    auto s = sdk::RuntimeSession::create(sdk::parseDocument(
+        "<X3D profile='Full' version='4.0'><Scene><NavigationInfo type='&quot;EXAMINE&quot;" +
+        std::string(offered ? " &quot;LOOKAT&quot;" : "") + "'/>"
+        "<Viewpoint position='4 0 5' orientation='1 0 0 0.4' centerOfRotation='4 0 0'/>"
+        "</Scene></X3D>"), options);
+    auto &ctx = s->context();
+    ctx.setPointerPresent(true);
+    ctx.setPointerButton(true);
+    ctx.setPointerScreen(0, 0);
+    s->tick(0);
+    ctx.setPointerScreen(0.5f, 0);
+    s->tick(0.5);
+    CHECK(near(ctx.cameraWorldPosition(), offered ? SFVec3f{-1, 0, 0} : SFVec3f{-5, 0, 4}));
+    if (offered) CHECK(near(cameraDirection(*s), {1, 0, 0}));
+  }
+}
+
+TEST_CASE("Session navigation: WALK follows an animating parent's down axis while the eye pitches") {
+  using x3d::core::SFRotation;
+  using x3d::runtime::Mat4;
+  sdk::SessionOptions options;
+  options.interaction.navigation = true;
+  auto s = sdk::RuntimeSession::create(sdk::parseDocument(R"(
+<X3D profile='Full' version='4.0'><Scene>
+  <NavigationInfo type='"WALK"'/>
+  <Transform DEF='Rig' scale='2 2 2'>
+    <Viewpoint DEF='V' position='0 3 5' orientation='1 0 0 0.6'/>
+    <Transform translation='0 -0.5 0'><Shape><Box size='50 1 50'/></Shape></Transform>
+  </Transform>
+</Scene></X3D>)"), options);
+  auto &ctx = s->context();
+  const auto rig = s->scene().resolve("Rig");
+  REQUIRE(rig);
+  const SFRotation tilt{0, 0, 1, 0.7f};
+  s->tick(0);
+  ctx.postEvent(rig.get(), "rotation", tilt);
+  s->tick(0.125);
+  CHECK(ctx.cameraWorldPosition().x < -3.0f);
+  for (int k = 2; k <= 10; ++k) s->tick(k * 0.125);
+  const auto frame = Mat4::rotation(tilt) * Mat4::scale({2, 2, 2});
+  CHECK(near(ctx.cameraWorldPosition(), frame.transformPoint({0, 1.6f, 5})));
+  CHECK(near(cameraDirection(*s), (Mat4::rotation(tilt) * Mat4::rotation({1, 0, 0, 0.6f}))
+                                           .transformDirection({0, 0, -1})));
 }
 
 TEST_CASE("Session navigation: EXAMINE speed controls translation and leaves orbit unchanged") {

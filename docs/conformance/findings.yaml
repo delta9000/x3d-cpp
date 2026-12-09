@@ -3008,6 +3008,21 @@
   status: closed
   summary: "Viewpoint.viewAll was ignored: binding a viewpoint with viewAll TRUE did not frame the scene or set centerOfRotation."
   note: "NavigationSystem frames visual placements on bind with viewAll TRUE and on a FALSE to TRUE change. The placement walk shares the extractor's live child selection. It sets centerOfRotation, adjusts OrthoViewpoint.fieldOfView or the perspective eye, and fits the clipping distances if needed. Session navigation tests cover authored and host requests, visible placements, transformed viewpoints, and sensor suppression."
+- id: NAV-LIVE-STEERING-ORIENTATION
+  nodes: [Viewpoint, NavigationInfo]
+  component: Navigation
+  clause: "23.3.1"
+  severity: minor
+  status: fixed
+  fields: [Viewpoint.orientation, NavigationInfo.type]
+  summary: WALK and FLY steering use the live viewpoint orientation.
+  note: >-
+    Dragging previously reused yaw and pitch from before an authored
+    orientation change. Each drag increment now starts with the current
+    effective camera orientation. The regression changes the authored pose
+    and parent frame while the pointer remains held, then checks the next
+    movement and view direction in both modes.
+
 - id: NAV-EXAMINE-SPEED
   nodes: [NavigationInfo]
   component: Navigation

@@ -249,6 +249,16 @@ TEST_CASE("navigation gestures: EXPLORE Shift click sets the point of rotation o
   const float l = dist(p, c);
   CHECK(feq(f.x, (c.x - p.x) / l, 1e-3f));
   CHECK(feq(f.z, (c.z - p.z) / l, 1e-3f));
+
+  // LOOKAT is absent. A separate author edit to centerOfRotation cannot move
+  // the point the browser picked, which remains the centre of the next orbit.
+  w->ctx.postEvent(vp, "centerOfRotation", SFVec3f{4, 0, 0});
+  w->ctx.tick(0.064);
+  w->ctx.setPointerScreen(0.25f, 0);
+  w->ctx.tick(0.080);
+  const auto orbited = camPos(w->ctx);
+  CHECK(feq(dist(orbited, c), l, 1e-3f));
+  CHECK(dist(orbited, p) > 1e-3f);
 }
 
 TEST_CASE("navigation gestures: Shift-click uses the selected mode for TouchSensor arbitration") {

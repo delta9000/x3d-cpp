@@ -78,8 +78,11 @@ public:
   void detach(X3DNode *node, X3DExecutionContext &) override {
     touched_.erase(std::remove(touched_.begin(), touched_.end(), node), touched_.end());
     colliding_.erase(std::remove(colliding_.begin(), colliding_.end(), node), colliding_.end());
-    if (lastFlyVp_ == node) { lastFlyVp_ = nullptr; flyOrientValid_ = false; }
-    if (pivotVp_ == node) { pivotVp_ = nullptr; panPivot_ = {0, 0, 0}; }
+    if (pivotVp_ == node) {
+      pivotVp_ = nullptr;
+      panPivot_ = {0, 0, 0};
+      browserPivot_.reset();
+    }
     if (previousEye_.viewpoint == node || previousEye_.layer == node) {
       previousEye_ = {};
       sceneMotionCorrection_.reset();
@@ -172,6 +175,7 @@ private:
     if (vp != pivotVp_) {
       pivotVp_ = vp;
       panPivot_ = {0, 0, 0};
+      browserPivot_.reset();
       if (viewAllField) viewAllRequested_ = true;
     } else if (viewAllField && !lastViewAllField_) {
       viewAllRequested_ = true;
@@ -184,7 +188,7 @@ private:
       ctx.setViewpointOffset(vp, ViewpointOffset{});
       lookat_.active = false;
       panPivot_ = {0, 0, 0};
-      flyOrientValid_ = false;
+      browserPivot_.reset();
       fallSpeed_ = 0.0;
     }
     if (viewAllRequested_) {
@@ -193,7 +197,6 @@ private:
       if (frameScene(ctx, vp)) {
         sceneMotionCorrection_.reset();
         ctx.markViewpointFramed();
-        flyOrientValid_ = false;
         havePlaceRevision_ = false;
         fallSpeed_ = 0.0;
         dragActive_ = false;
@@ -204,13 +207,8 @@ private:
 
     const Mode mode = effectiveMode(nav);
     const float speed = navigationSpeed(nav);
-    // entering `FLY` (from another mode or a different vp) requires
-    // re-decomposing the current orientation into yaw/pitch scalars so `FLY` drag
-    // continues from the effective pose without carrying stale state.
-    if (mode != lastMode_ || vp != lastFlyVp_) flyOrientValid_ = false;
     if (mode != lastMode_) havePlaceRevision_ = false;
     lastMode_ = mode;
-    lastFlyVp_ = vp;
 
     // Use screen deltas; camera-derived rays would feed camera motion back into navigation.
     const PointerState &ps = ctx.pointerState();
@@ -378,9 +376,8 @@ private:
 
   // decompose an orientation into yaw (about world up +Y) and
   // pitch (about the yawed camera-local right), such that Rpitch * Ryaw ≈ q.
-  // Roll-free by construction: Ryaw is about world-up; Rpitch is about the
-  // yawed right (horizontal, no y-component). Used to seed flyYaw_/flyPitch_
-  // when entering `FLY` mode or binding a new viewpoint.
+  // Roll-free by construction: Ryaw is about viewpoint-frame up; Rpitch is
+  // about the yawed right (horizontal, no y-component).
   static void decomposeLookRotation(const Quat &q, float &yaw, float &pitch) {
     SFVec3f f = vec3::normalize(rotateByQuat(q, SFVec3f{0,0,-1})); // camera forward
     yaw = std::atan2(-f.x, -f.z);                        // angle about world Y
@@ -431,9 +428,14 @@ private:
     commitEye(ctx, vp, Pnew, Onew); // accumulate into the offset (not the fields)
   }
 
-  // The point EXAMINE orbits: centerOfRotation plus the accumulated pan.
+  // §23.3.1: ignore the authored field when LOOKAT is unavailable. EXPLORE
+  // can still pick a point of rotation and viewAll can still frame the scene.
   SFVec3f pivot(X3DExecutionContext &ctx, X3DNode *vp) const {
-    return vec3::add(cor(vp, ctx.geoProjection()), panPivot_);
+    const auto *nav = dynamic_cast<const NavigationInfo *>(ctx.boundNavigationInfo());
+    const bool useAuthored = (offeredNavigationModes(nav) & navigationModeBit(Mode::Lookat)) != 0;
+    const auto center = useAuthored ? cor(vp, ctx.geoProjection())
+                                    : browserPivot_.value_or(SFVec3f{});
+    return vec3::add(center, panPivot_);
   }
 
   // Dolly toward (amount > 0) or away from the pivot; the distance scales by
@@ -519,6 +521,7 @@ private:
     } else {
       (void)ctx.writeField(vp, "centerOfRotation", std::any(centerLocal));
     }
+    browserPivot_ = centerLocal;
     panPivot_ = {0, 0, 0};
   }
 
@@ -609,30 +612,18 @@ private:
     SFVec3f P = effPos(ctx, vp);
     bool changed = false;
 
-    // hold orientation as yaw/pitch scalars and reconstruct
-    // q = Rpitch * Ryaw each step. Roll-free by construction (Ryaw is about
-    // world-up; Rpitch is about the yawed horizontal right). Re-decompose
-    // from the effective orientation when entering `FLY` or binding a new vp.
-    if (!flyOrientValid_) {
-      decomposeLookRotation(q, flyYaw_, flyPitch_);
-      flyOrientValid_ = true;
-    }
-
-    // Drag -> accumulate yaw about world-up, pitch about horizontal right.
     if (dragging && (dx != 0.0f || dy != 0.0f)) {
-      flyYaw_   += -dx * kRotScale;
-      flyPitch_ += -dy * kRotScale;
-      if (flyPitch_ >  kPitchLimit) flyPitch_ =  kPitchLimit;
-      if (flyPitch_ < -kPitchLimit) flyPitch_ = -kPitchLimit;
+      // Each drag increment starts from the live effective orientation.
+      // An authored rotation or another viewer control can change it between
+      // increments without a new Viewpoint binding.
+      float yaw, pitch;
+      decomposeLookRotation(q, yaw, pitch);
+      yaw -= dx * kRotScale;
+      pitch = std::clamp(pitch - dy * kRotScale, -kPitchLimit, kPitchLimit);
+      const Quat yawRotation = axisAngleQuat(up, yaw);
+      const auto right = vec3::normalize(rotateByQuat(yawRotation, SFVec3f{1, 0, 0}));
+      q = quatMul(axisAngleQuat(right, pitch), yawRotation);
       changed = true;
-    }
-
-    // Reconstruct the roll-free orientation.
-    if (changed) {
-      Quat Ryaw = axisAngleQuat(up, flyYaw_);
-      SFVec3f right = vec3::normalize(rotateByQuat(Ryaw, SFVec3f{1,0,0}));
-      Quat Rpitch = axisAngleQuat(right, flyPitch_);
-      q = quatMul(Rpitch, Ryaw);
     }
 
     // Keys -> translate along view dir / strafe, scaled by speed*dt (§23.4.4).
@@ -971,16 +962,7 @@ private:
     SFVec3f upLocal = vec3::normalize(parentInv.transformDirection(SFVec3f{0,1,0}));
     SFRotation targetOri = lookRotation(dirLocal, upLocal);
 
-    // Set the pivot for subsequent `EXAMINE` in the bound viewpoint's own frame.
-    if (dynamic_cast<const x3d::nodes::GeoViewpoint *>(vp) != nullptr) {
-      SFVec3d geoCenter;
-      if (geo::fromWorld(*vp, centerLocal, geoCenter, ctx.geoProjection()))
-        (void)ctx.writeField(vp, "centerOfRotation", std::any(geoCenter));
-    } else {
-      (void)ctx.writeField(vp, "centerOfRotation", std::any(centerLocal));
-    }
-    // The new centre replaces any panned pivot.
-    panPivot_ = {0, 0, 0};
+    writeCenterOfRotation(ctx, vp, centerLocal);
 
     // Begin transition from the current effective eye (offset-aware).
     lookat_.start = effPos(ctx, vp);
@@ -1052,19 +1034,14 @@ private:
   // Pan offset added to centerOfRotation for the bound viewpoint `pivotVp_`,
   // and the last seen viewAll field (a FALSE -> TRUE change frames the scene).
   SFVec3f panPivot_{0, 0, 0};
+  std::optional<SFVec3f> browserPivot_; // point chosen by navigation when the field is ignored
   X3DNode *pivotVp_ = nullptr;
   bool lastViewAllField_ = false;
 
   // Consumer mode override: when set, ignores NavigationInfo.type.
   std::optional<Mode> forcedMode_; // consumer mode override (dev mode-cycle key)
 
-  // `FLY` orientation held as yaw/pitch scalars (roll-free).
-  // Invalidated on mode switch or viewpoint bind change so the next flyUpdate
-  // re-decomposes from the effective orientation.
   Mode lastMode_ = Mode::None;
-  X3DNode *lastFlyVp_ = nullptr;
-  bool flyOrientValid_ = false;
-  float flyYaw_ = 0.0f, flyPitch_ = 0.0f;
 
   // Collision (§23.4.2): groups in contact this tick and the previous tick.
   std::vector<X3DNode *> touched_;
