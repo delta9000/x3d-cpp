@@ -148,6 +148,38 @@ TEST_CASE("HAnimSite places an IK end effector and its accessory and bound camer
   CHECK(near(eye.z, 2));
 }
 
+TEST_CASE("HAnimHumanoid places cameras defined in viewpoints in the humanoid frame") {
+  auto s = load(R"(
+    <NavigationInfo type='"NONE"' transitionType='"TELEPORT"'/>
+    <Viewpoint DEF="Overview"/>
+    <HAnimHumanoid DEF="Human" name="human" translation="4 0 0">
+      <HAnimJoint DEF="Joint" name="humanoid_root" containerField="skeleton" translation="3 0 0"/>
+      <HAnimSite name="profile_view" containerField="viewpoints" translation="1 0 0">
+        <Viewpoint DEF="Profile" position="0 0 2"/>
+      </HAnimSite>
+    </HAnimHumanoid>)");
+  REQUIRE(s);
+  auto &ctx = s->context();
+  auto &ex = s->extractor();
+  ex.fullSnapshot();
+  REQUIRE(ctx.postEvent(def(*s, "Profile"), "set_bind", SFBool{true}) == FieldWriteResult::Ok);
+  s->tick(0.1);
+  CHECK(ctx.boundViewpoint() == def(*s, "Profile"));
+  CHECK(ex.delta().cameraChanged);
+  const auto eye = ex.camera().viewMatrix.inverse().transformPoint({});
+  CHECK(eye == SFVec3f{5, 0, 2});
+
+  REQUIRE(ctx.postEvent(def(*s, "Joint"), "translation", SFVec3f{9, 0, 0}) == FieldWriteResult::Ok);
+  s->tick(0.2);
+  CHECK_FALSE(ex.delta().cameraChanged);
+  CHECK(ex.camera().viewMatrix.inverse().transformPoint({}) == eye);
+
+  REQUIRE(ctx.postEvent(def(*s, "Human"), "translation", SFVec3f{8, 0, 0}) == FieldWriteResult::Ok);
+  s->tick(0.3);
+  CHECK(ex.delta().cameraChanged);
+  CHECK(ex.camera().viewMatrix.inverse().transformPoint({}) == SFVec3f{9, 0, 2});
+}
+
 TEST_CASE("camera feed: clip planes from the Viewpoint, else the NavigationInfo") {
   SUBCASE("nearDistance and farDistance win") {
     auto s = load("<NavigationInfo avatarSize='2 1.6 0.75' visibilityLimit='500'/>"

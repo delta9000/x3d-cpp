@@ -7018,3 +7018,33 @@
     reference types and the HAnim 2.0 version constraint. Live LOA writes
     respect the X3D 4.0 range. The codec round trip preserves informational
     fields and the identity of DEF/USE references to placed nodes.
+
+- id: HANIM-BIND-POSE-FIELDS
+  nodes: [HAnimHumanoid]
+  component: HAnim
+  clause: "26.3.2; ISO/IEC 19774-1:2019 6.2"
+  severity: major
+  status: fixed
+  fields: [HAnimHumanoid.skeletalConfiguration, HAnimHumanoid.jointBindingPositions, HAnimHumanoid.jointBindingRotations, HAnimHumanoid.jointBindingScales, HAnimHumanoid.skin, HAnimHumanoid.skinCoord, HAnimHumanoid.skinNormal, HAnimHumanoid.skinBindingCoords, HAnimHumanoid.skinBindingNormals]
+  summary: Bind-pose configuration, scale, and node types were unchecked in X3D 4.0.
+  note: >-
+    Authored BASIC humanoids omit the five custom bind fields, and custom
+    configurations supply at least one. Each present joint array can supply
+    one value for every joint or values in joints-list order. Document and live
+    field checks enforce the declared node types and positive finite scales.
+    The skin grammar's IndexedFanSet is read as IndexedTriangleFanSet (§11.4.7).
+    Tests cover an independent coordinate and normal source, the renderer
+    palette, and CPU deformed positions before and after a live coordinate edit.
+
+- id: HANIM-SUPPORT-BIND-FIELD-NAMES
+  nodes: [HAnimHumanoid]
+  component: HAnim
+  clause: "26.3.2, 26.4 Table 26.2"
+  severity: minor
+  status: closed
+  fields: [HAnimHumanoid.skinBindingCoords, HAnimHumanoid.skinBindingNormals]
+  summary: Table 26.2 lists two optional Level 1 fields with singular names.
+  note: >-
+    The support table refers to skinBindingCoords and skinBindingNormals, the
+    names in the node grammar and X3D 4.0 Unified Object Model. The SDK
+    exposes those names in the generated bindings and codecs.

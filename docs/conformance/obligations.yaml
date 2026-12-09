@@ -9507,6 +9507,7 @@
     - "scene:HAnim/hanim-humanoid:items.PelvisBox.origin"
     - "native:validate checks X3D 4.0 HAnimHumanoid reference types and edition"
     - "native:X3D 4.0 HAnimHumanoid keeps typed references and informational fields"
+    - "native:HAnimHumanoid places cameras defined in viewpoints in the humanoid frame"
     - "native:HAnim joint references do not introduce a second spatial placement on a live edit"
     - "native:HAnimHumanoid motions accepts a newly assigned Motion"
 
@@ -9520,10 +9521,15 @@
 - id: hanim-prose-humanoid-skin
   source: 26.3.2/grammar/1
   surface: runtime
-  status: partial
+  status: verified
   summary: "The Humanoid fields include independent bind coordinates, normals, joint binding arrays, skin and placement transforms."
-  evidence: ["native:HAnim skin placement, corner remap, pose delta and snapshot", "native:UNIT runtime: HAnim bind pose and displacement match initial units"]
-  remaining: "Verify schema and bindings for the full field list and cross-host handling of partial bind-pose arrays."
+  finding: HANIM-BIND-POSE-FIELDS
+  evidence:
+    - "native:validate checks X3D 4.0 HAnim bind-pose configuration and field types"
+    - "native:HAnim partial bind pose supplies independent coordinates and normals to skin consumers"
+    - "native:HAnim skin placement, corner remap, pose delta and snapshot"
+    - "native:v2 bind fields use joint-list positions and single-value rule"
+    - "native:UNIT runtime: HAnim bind pose and displacement match initial units"
 
 - id: hanim-prose-joint-graph
   source: 26.3.3/prose/1
@@ -9656,30 +9662,50 @@
   evidence:
     - "native:HAnimSite transforms its child geometry"
     - "native:HAnimSite places an IK end effector and its accessory and bound camera"
+    - "native:HAnimHumanoid places cameras defined in viewpoints in the humanoid frame"
 
 - id: hanim-prose-level-1
   source: 26.4/table-26.2/2
   surface: reference
-  status: partial
+  status: verified
   summary: "Level 1 requires Core 1, Grouping 1, Geometry3D 2, Shape 1, Texturing 1 and Navigation 2, and supports skeletons with optional skin and motion fields."
-  evidence: ["native:validate reports typed HAnim findings under the humanoid DEF"]
-  remaining: "Close the required field, topology and metadata obligations for the nodes in rows 3 through 7."
+  finding: HANIM-SUPPORT-BIND-FIELD-NAMES
+  sdk:
+    disposition: sdk
+  evidence:
+    - "native:X3D 4.0 HAnim support levels use the Table 26.2 prerequisites"
+    - "native:validate reports typed HAnim findings under the humanoid DEF"
+    - "native:X3D 4.0 HAnimHumanoid keeps typed references and informational fields"
+    - "native:HAnimHumanoid places cameras defined in viewpoints in the humanoid frame"
+    - "native:HAnim joint references do not introduce a second spatial placement on a live edit"
+    - "native:Segment-shared geometry keeps per-Segment displacement in snapshot and delta"
 
 - id: hanim-prose-level-2
   source: 26.4/table-26.2/8
   surface: reference
-  status: partial
+  status: verified
   summary: "Level 2 adds full skinning support with optional motion fields."
-  evidence: ["native:HAnim skin placement, corner remap, pose delta and snapshot"]
-  remaining: "Resolve binding field spelling and check all skin and joint fields across consumers."
+  sdk:
+    disposition: sdk
+  evidence:
+    - "native:X3D 4.0 HAnim support levels use the Table 26.2 prerequisites"
+    - "native:HAnim partial bind pose supplies independent coordinates and normals to skin consumers"
+    - "native:HAnim skin placement, corner remap, pose delta and snapshot"
+    - "native:HAnim skin normalIndex follows each corner's coordinate influences"
+    - "native:joint and segment displacers read live weights"
 
 - id: hanim-prose-level-3
   source: 26.4/table-26.2/14
   surface: reference
   status: partial
   summary: "Level 3 requires motion animation and full support for the six HAnim nodes in rows 15 through 20."
-  evidence: ["native:HAnimMotion frames, ordered Euler degrees and context events"]
-  remaining: "Close all field-level requirements and the imported motion semantics audit."
+  sdk:
+    disposition: sdk
+  evidence:
+    - "native:X3D 4.0 HAnim support levels use the Table 26.2 prerequisites"
+    - "native:HAnimMotion frames, ordered Euler degrees and context events"
+    - "native:HAnimMotion delivers frame and timing outputs to ECMAScript SAI"
+  remaining: "Review ISO/IEC 19774-2:2019 §6.3 frame normalization and cycle boundaries. In particular, a negative frameIndex input must reset the index to zero, while the current X3D 4.0 filter rejects it."
 
 - id: geometry2d-prose-plane
   source: 14.2.1/prose/2

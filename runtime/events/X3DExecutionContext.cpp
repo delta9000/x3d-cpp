@@ -559,12 +559,16 @@ bool acceptsHAnimMotionInput(const X3DExecutionContext &ctx, const Scene *scene,
 
 bool acceptsHAnimHumanoidValue(const X3DExecutionContext &ctx, const Scene *scene,
                                const X3DNode &node, std::string_view field, const std::any &value) {
-  if ((field != "loa" && field != "version") || !dynamic_cast<const nodes::HAnimHumanoid *>(&node))
+  if ((field != "loa" && field != "version" && field != "jointBindingScales") ||
+      !dynamic_cast<const nodes::HAnimHumanoid *>(&node))
     return true;
   bool valid = true;
   if (field == "loa") {
     if (const auto *level = std::any_cast<SFInt32>(&value))
       valid = *level >= -1 && *level <= hanim::maxLoa40;
+  } else if (field == "jointBindingScales") {
+    if (const auto *scales = std::any_cast<MFVec3f>(&value))
+      valid = hanim::validJointBindingScales(*scales);
   } else if (const auto *version = std::any_cast<core::HanimVersionChoices>(&value)) {
     valid = *version == core::HanimVersionChoices::_2_0;
   } else if (const auto *token = std::any_cast<SFString>(&value)) {
@@ -628,10 +632,12 @@ bool acceptsHAnimInput(const X3DExecutionContext &ctx, const Scene *scene, const
     legal = (one ? !isJoint(*one) : std::ranges::none_of(*list, isJoint)) ||
             hanim::allowsJointInField(node, name);
   }
-  if (legal && list && dynamic_cast<const nodes::HAnimHumanoid *>(&node))
-    legal = std::ranges::all_of(*list, [&](const auto &child) {
+  if (legal && dynamic_cast<const nodes::HAnimHumanoid *>(&node)) {
+    const auto validReference = [&](const auto &child) {
       return !child || hanim::validHumanoidReference(name, *child);
-    });
+    };
+    legal = one ? validReference(*one) : std::ranges::all_of(*list, validReference);
+  }
   return legal || !hasX3D40Source(ctx, scene, node);
 }
 

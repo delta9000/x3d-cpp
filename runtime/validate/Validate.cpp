@@ -1121,6 +1121,31 @@ bool hasInterpolatorArrayInput(const Scene &scene, const X3DNode *node, std::str
       std::ranges::any_of(scene.resolvedInlineRoutes, targets);
 }
 
+void validateHumanoidBinding(const nodes::HAnimHumanoid &human, Diagnostics &out) {
+  const auto &positions = human.getJointBindingPositions();
+  const auto &rotations = human.getJointBindingRotations();
+  const auto &scales = human.getJointBindingScales();
+  const bool hasBinding = !positions.empty() || !rotations.empty() || !scales.empty() ||
+                          human.getSkinBindingCoords() || human.getSkinBindingNormals();
+  if (human.getSkeletalConfiguration() == "BASIC") {
+    if (hasBinding)
+      add(out, Category::Value, Severity::Error,
+          "HAnimHumanoid with BASIC skeletalConfiguration cannot specify bind-pose fields");
+  } else if (!hasBinding) {
+    add(out, Category::Value, Severity::Error,
+        "HAnimHumanoid with a custom skeletalConfiguration requires a bind-pose field");
+  }
+  for (const auto &[field, count] : {std::pair{"jointBindingPositions", positions.size()},
+                                     {"jointBindingRotations", rotations.size()},
+                                     {"jointBindingScales", scales.size()}})
+    if (!hanim::validJointBindingCount(count, human.getJoints().size()))
+      add(out, Category::Value, Severity::Error,
+          "HAnimHumanoid." + std::string(field) + " requires one value or one per joint");
+  if (!hanim::validJointBindingScales(scales))
+    add(out, Category::Range, Severity::Error,
+        "HAnimHumanoid.jointBindingScales requires positive finite scale components");
+}
+
 // A loaded Inline has its own scene roots, which are also exposed
 // through a synthetic Group in the caller. Check those roots in their scope.
 void sceneStructure(const Scene &rootScene, bool checkProfile, Diagnostics &out) {
@@ -1358,9 +1383,11 @@ void sceneStructure(const Scene &rootScene, bool checkProfile, Diagnostics &out)
         if (const auto *motion = dynamic_cast<const nodes::HAnimMotion *>(node);
             motion && motion->getLoa() > hanim::maxLoa40)
           add(out, Category::Range, Severity::Error, "HAnimMotion.loa exceeds the X3D 4.0 maximum of 4");
-        if (const auto *human = dynamic_cast<const nodes::HAnimHumanoid *>(node);
-            human && human->getVersion() != core::HanimVersionChoices::_2_0)
-          add(out, Category::Value, Severity::Error, "X3D 4.0 requires HAnimHumanoid.version 2.0");
+        if (const auto *human = dynamic_cast<const nodes::HAnimHumanoid *>(node)) {
+          if (human->getVersion() != core::HanimVersionChoices::_2_0)
+            add(out, Category::Value, Severity::Error, "X3D 4.0 requires HAnimHumanoid.version 2.0");
+          validateHumanoidBinding(*human, out);
+        }
         if (const auto *background = dynamic_cast<const nodes::X3DBackgroundNode *>(node)) {
           if (background->getSkyColor().size() != background->getSkyAngle().size() + 1)
             add(out, Category::Value, Severity::Error,
