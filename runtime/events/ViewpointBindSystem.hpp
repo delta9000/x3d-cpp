@@ -106,23 +106,20 @@ private:
     const bool urlJump = kind == BindTransition::UrlJump;
     const bool jump = urlJump || kind == BindTransition::UrlPush ||
                       geombounds::getField<bool>(*vp, "jump", true);
-    // §23.4.7: an enclosing ViewpointGroup's retainUserOffsets applies to
-    // every viewpoint in it, as the viewpoint's own field does.
-    bool retain = geombounds::getField<bool>(*vp, "retainUserOffsets", false);
-    if (!retain && kind != BindTransition::Pop && jump)
-      for (const ViewpointGroupDesc &g : ctx.viewpointGroupsOf(vp))
-        retain = retain || g.retainUserOffsets;
+    const bool pop = kind == BindTransition::Pop || kind == BindTransition::PopContinuous;
 
-    // 1. Decide the final offset.
-    //    §23.3.1 r6.3: a Pop restores the popped-to vp's stored offset
-    //    never reset it, regardless of jump/retain (those govern push binds).
-    if (kind == BindTransition::Pop) {
-      // stored offset in offsets_[vp] is already correct; leave it be
-    } else if (!jump) {
-      if (haveCam_) driveCameraTo(ctx, vp, lastCam_); // continuous: view doesn't move
-    } else if (!retain) {
-      ctx.setViewpointOffset(vp, ViewpointOffset{}); // snap to authored pose
-    } // retain=`TRUE`: keep the viewpoint's stored offset
+    // §23.3.1: a continuous bind preserves the current pose. An un-jump
+    // uses the resumed viewpoint's stored offset regardless of retention.
+    if (kind == BindTransition::PopContinuous || (!pop && !jump)) {
+      if (haveCam_) driveCameraTo(ctx, vp, lastCam_);
+    } else if (!pop && !geombounds::getField<bool>(*vp, "retainUserOffsets", false)) {
+      // §23.4.7 also allows an enclosing ViewpointGroup to retain offsets.
+      const auto groups = ctx.viewpointGroupsOf(vp);
+      if (std::none_of(groups.begin(), groups.end(), [](const ViewpointGroupDesc &group) {
+            return group.retainUserOffsets;
+          }))
+        ctx.setViewpointOffset(vp, ViewpointOffset{});
+    }
 
     // 2. animate the effective camera from the old view to the target,
     //    unless `TELEPORT` / zero transitionTime / no prior view. The transition is
