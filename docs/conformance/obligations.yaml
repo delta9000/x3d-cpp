@@ -8392,11 +8392,27 @@
 
 - id: tex3d-prose-image-formats
   source: 33.4.2/prose/2
+  surface: runtime
+  status: verified
+  summary: "The SDK tries URL candidates in authored order, accepts complete single-volume payloads, defers requests while load is false and disables the material texture when its URL list is empty."
+  evidence:
+    - "native:ImageTexture3D skips incompatible data and disables the volume when URLs are cleared"
+    - "native:Empty ImageTexture3D stages preserve the remaining MultiTexture channels"
+    - "native:texture extract: ImageTexture3D resolves a volume"
+
+- id: tex3d-prose-image-formats-host
+  source: 33.4.2/prose/2
+  split_from: tex3d-prose-image-formats
   surface: host
   status: partial
-  summary: "The browser may select supported volume file formats. The clause recommends DDS, DICOM, NRRD or VOL, and empty URL disables texturing."
-  evidence: ["native:texture extract: ImageTexture3D resolves a volume"]
-  remaining: "Verify empty and deferred URL behavior in each host, along with the supported format subset."
+  summary: "Each host chooses its supported volume formats. The standard recommends DDS, DICOM, NRRD or VOL."
+  evidence: ["native:texture_volume_dds_and_nrrd", "native:texture_volume_dicom", "native:texture_volume_vol", "native:x3d_cpuraster_texture_3d_test"]
+  remaining: "Verify rendered volume samples for each format in each configured host's claimed subset."
+  sdk:
+    disposition: host
+    owner: Renderer volume decoder and sampler
+    configuration: CPU raster or OpenGL example with the configured volume decoder
+    acceptance: "Render the same asymmetric volume in each claimed format and compare texel samples, including after removal of the URL."
 
 - id: tex3d-prose-pixel-components
   source: 33.4.3@1274a4c11af3
@@ -8484,8 +8500,13 @@
   surface: reference
   status: partial
   summary: "Level 2 adds full ImageTexture3D support."
-  evidence: ["native:texture extract: ImageTexture3D resolves a volume"]
-  remaining: "Verify all URL and refresh fields at the runtime and host boundary."
+  evidence:
+    - "native:texture extract: ImageTexture3D resolves a volume"
+    - "native:ImageTexture3D skips incompatible data and disables the volume when URLs are cleared"
+    - "native:ImageTexture3D pending refresh republishes voxels before the next refresh interval"
+  remaining: "Complete networking-refresh-selection for this node. Start the refresh window after a successful decode and try the currently loaded candidate first on refresh. Whole-host level acceptance is tracked in the format and sampler rows."
+  sdk:
+    disposition: sdk
 
 - id: hanim-prose-bindings
   source: 26.2/prose/1

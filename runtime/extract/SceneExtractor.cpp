@@ -2002,15 +2002,14 @@ void SceneExtractor::rememberPendingMaterial(RenderItemId id) {
   const auto &rec = items_[id];
   auto pending = [](auto &&self, const std::vector<TextureRef> &textures) -> bool {
     return std::any_of(textures.begin(), textures.end(), [&](const TextureRef &texture) {
-      return texture.resolvedPixels.pending() || self(self, texture.multiStages) ||
-             self(self, texture.cubeFaces);
+      return texture.resolvedPixels.pending() || texture.refreshPending ||
+             self(self, texture.multiStages) || self(self, texture.cubeFaces) ||
+             self(self, texture.tex3dSlices);
     });
   };
   bool unresolved = pending(pending, rec.material.textures);
   if (rec.volume)
-    for (const TextureRef &t : rec.volume->textures)
-      unresolved = unresolved || t.resolvedPixels.pending() ||
-                   pending(pending, t.tex3dSlices);
+    unresolved = unresolved || pending(pending, rec.volume->textures);
   if (rec.shaderProgram)
     for (const auto &field : rec.shaderProgram->fields)
       unresolved = unresolved || pending(pending, field.textures);
@@ -2768,7 +2767,7 @@ void SceneExtractor::applyTextureRefresh(std::vector<TextureRef> &refs) const {
     if (seen == ref.refreshGeneration) continue;
     seen = ref.refreshGeneration;
     for (const std::string &url : ref.url) {
-      const auto key = textureMemoKey(url, ref.baseUrl, static_cast<bool>(textureResolverWithBase_));
+      const auto key = textureMemoKey(url, ref, static_cast<bool>(textureResolverWithBase_));
       const auto hit = textureMemo_.find(key);
       if (hit == textureMemo_.end()) continue;
       staleTextures_[key] = std::move(hit->second);

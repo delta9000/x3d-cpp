@@ -77,6 +77,13 @@ struct RefBudget {
 inline TextureRef refOf(const std::shared_ptr<X3DNode> &texNode, TextureRef::Slot slot,
                         material_detail::RefBudget &budget);
 
+// §33.4.2: an empty URL list disables the volume texture. Explicit volume
+// and shader bindings retain their declared type, but material slots omit it.
+inline bool disabledVolumeTexture(const X3DNode &node) {
+  return node.nodeTypeName() == "ImageTexture3D" &&
+         geombounds::getField<MFString>(node, "url", {}).empty();
+}
+
 // Resolve one texture node into a TextureRef for the given slot, recursively
 // retaining cube faces and MultiTexture stages.
 inline TextureRef refOf(const std::shared_ptr<X3DNode> &texNode,
@@ -176,7 +183,7 @@ inline TextureRef refOf(const std::shared_ptr<X3DNode> &texNode, TextureRef::Slo
     const auto color = geombounds::getField<SFColor>(*texNode, "color", {1, 1, 1});
     const auto alpha = geombounds::getField<float>(*texNode, "alpha", 1.0f);
     for (std::size_t i = 0; i < kids.size(); ++i) {
-      if (!kids[i]) continue;
+      if (!kids[i] || disabledVolumeTexture(*kids[i])) continue;
       TextureRef stage = refOf(kids[i], slot, budget);
       stage.channel = static_cast<int>(i);
       stage.multiStage = true;
@@ -206,7 +213,7 @@ inline bool appendSlot(const X3DNode &materialNode, const char *fieldName,
                        TextureRef::Slot slot, std::vector<TextureRef> &out) {
   if (!geombounds::hasField(materialNode, fieldName)) return false;
   auto node = geombounds::getNode(materialNode, fieldName);
-  if (!node) return false;
+  if (!node || disabledVolumeTexture(*node)) return false;
   // §34.4.3: "When the url field contains no values, texturing is disabled."
   if (node->nodeTypeName() == "ImageCubeMapTexture" &&
       geombounds::getField<MFString>(*node, "url", {}).empty())

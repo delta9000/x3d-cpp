@@ -6,6 +6,7 @@
 
 #include "GeometryBounds.hpp"
 #include "RenderItem.hpp"
+#include "Texture3D.hpp"
 #include "TextureResolver.hpp"
 #include "TextureTransform2D.hpp"
 #include "FieldRead.hpp"
@@ -375,11 +376,14 @@ inline TexCoordGenDesc texCoordGenOf(const x3d::nodes::X3DNode *geom, bool *has,
 // would never appear. Failed is likewise re-offered, so a resolver that recovers
 // (a late mount, a warmed cache) is not permanently written off. Neither carries
 // pixel payload, so re-offering them costs nothing that matters.
-// The memo key of one url: the url alone for the one-argument resolver, else
-// the length-prefixed base and the url, so embedded separators cannot collide.
-inline std::string textureMemoKey(const std::string &url, const std::string &baseUrl,
+// Volume refs require a single 3D payload. Separate their cache entries from
+// surface refs so both can interpret a resolver result for the same URL.
+inline std::string textureMemoKey(const std::string &url, const TextureRef &ref,
                                   bool withBase) {
-  return withBase ? std::to_string(baseUrl.size()) + ":" + baseUrl + url : url;
+  std::string key(1, ref.source == TextureRef::Source::Tex3D ? 'V' : 'S');
+  if (withBase)
+    key += std::to_string(ref.baseUrl.size()) + ":" + ref.baseUrl;
+  return key + url;
 }
 
 inline void resolveTextureRefs(
@@ -407,13 +411,19 @@ inline void resolveTextureRefs(
         ref.source != TextureRef::Source::Cube &&
         !(ref.source == TextureRef::Source::Tex3D && !ref.url.empty()))
       continue; // Inline/Movie/PixelTexture3D: skip.
+    const auto usable = [&](const TexturePixelResult &result) {
+      return result.ready() &&
+             (ref.source != TextureRef::Source::Tex3D ||
+              (result.pixels && detail_texture3d::isDecodedVolume(*result.pixels)));
+    };
     TexturePixelResult result = TexturePixelResult::makeFailed();
+    ref.refreshPending = false;
     for (const std::string &url : ref.url) {
       if (url.empty()) continue;
-      const std::string key = textureMemoKey(url, ref.baseUrl, static_cast<bool>(resolverWithBase));
+      const std::string key = textureMemoKey(url, ref, static_cast<bool>(resolverWithBase));
       if (memo) {
         auto hit = memo->find(key);
-        if (hit != memo->end()) {
+        if (hit != memo->end() && usable(hit->second)) {
           // Ready-only memo, so a hit always wins the MFString fallback race.
           result = hit->second; // shares the pixel buffer, copies no bytes.
           break;
@@ -421,7 +431,7 @@ inline void resolveTextureRefs(
       }
       TexturePixelResult r = resolverWithBase
           ? resolverWithBase(url, ref.baseUrl) : resolver(url);
-      if (r.ready() || r.pending()) {
+      if (usable(r) || r.pending()) {
         if (memo && r.ready()) memo->emplace(key, r);
         if (stale && r.ready()) stale->erase(key);
         result = std::move(r);
@@ -430,8 +440,9 @@ inline void resolveTextureRefs(
     }
     if (stale && !result.ready())
       for (const std::string &url : ref.url) {
-        const auto old = stale->find(textureMemoKey(url, ref.baseUrl, static_cast<bool>(resolverWithBase)));
-        if (old == stale->end()) continue;
+        const auto old = stale->find(textureMemoKey(url, ref, static_cast<bool>(resolverWithBase)));
+        if (old == stale->end() || !usable(old->second)) continue;
+        ref.refreshPending = result.pending();
         result = old->second; // the refresh is still loading: keep the previous surface.
         break;
       }
