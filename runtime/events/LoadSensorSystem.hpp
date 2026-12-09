@@ -177,7 +177,7 @@ private:
 
   template <typename T>
   void emit(X3DExecutionContext &ctx, X3DNode *n, const char *field, T v) {
-    ctx.postEvent(n, field, std::any(v));
+    ctx.postPhysicalEvent(n, field, std::any(v));
   }
 
   // Transition a child's status, firing the childHook on change only.

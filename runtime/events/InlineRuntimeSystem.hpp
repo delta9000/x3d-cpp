@@ -110,7 +110,7 @@ public:
         if (!from || !from->get || !to || !to->get) continue;
         const std::any want = from->get(*node), have = to->get(*entry.group);
         const bool *w = fieldValueAs<bool>(want), *h = fieldValueAs<bool>(have);
-        if (w && h && *w != *h) ctx.postEvent(entry.group.get(), name, std::any(*w));
+        if (w && h && *w != *h) ctx.postPhysicalEvent(entry.group.get(), name, std::any(*w));
       }
 
     // Inlines to (re)load this pass: new or changed urls, and, once per tick,
@@ -309,8 +309,8 @@ private:
     }
     lod->emitChildren(displayed);
     lod->emitLevel_changed(level);
-    ctx.postEvent(lod, "children", std::any(displayed));
-    ctx.postEvent(lod, "level_changed", std::any(static_cast<SFInt32>(level)));
+    ctx.postPhysicalEvent(lod, "children", std::any(displayed));
+    ctx.postPhysicalEvent(lod, "level_changed", std::any(static_cast<SFInt32>(level)));
     ctx.markActiveChildChanged(lod);
     ctx.refreshSceneTopology(scene_);
     ctx.markSceneTopologyChanged();

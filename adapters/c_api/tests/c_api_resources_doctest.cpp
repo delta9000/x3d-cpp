@@ -325,6 +325,46 @@ TEST_CASE("C API: deferred EXTERNPROTO keeps its handle and emits only later eve
   CHECK(x3d_session_destroy(session) == X3D_OK);
 }
 
+TEST_CASE("C API: a prototype field can share a name with a different body field") {
+  const std::string xml = R"(<X3D profile='Full' version='4.0'><Scene>
+    <ProtoDeclare name='ColorRelay'><ProtoInterface>
+      <field name='translation' type='SFColor' accessType='inputOutput' value='0 1 0'/>
+    </ProtoInterface><ProtoBody><Transform translation='1 2 3'/></ProtoBody></ProtoDeclare>
+    <ProtoInstance name='ColorRelay' DEF='Relay'/>
+  </Scene></X3D>)";
+  x3d_doc *doc = nullptr;
+  REQUIRE(x3d_doc_load_memory(xml.data(), xml.size(), X3D_ENCODING_XML, nullptr, &doc) == X3D_OK);
+  x3d_session *session = nullptr;
+  REQUIRE(x3d_session_create(&doc, &session) == X3D_OK);
+  const x3d_node *relay = nullptr;
+  REQUIRE(x3d_session_find_def(session, "Relay", &relay) == X3D_OK);
+  size_t count = 0;
+  REQUIRE(x3d_session_field_count(session, relay, &count) == X3D_OK);
+  REQUIRE(count == 2);
+  x3d_field_desc desc{};
+  REQUIRE(x3d_session_field_desc(session, relay, 1, &desc) == X3D_OK);
+  CHECK(std::string(desc.name) == "translation");
+  CHECK(desc.type == X3D_SFCOLOR);
+  const auto readColor = [&] {
+    x3d_field_value *value = nullptr;
+    REQUIRE(x3d_session_get_field(session, relay, "translation", &value) == X3D_OK);
+    x3d_value view{};
+    REQUIRE(x3d_field_value_view(value, &view) == X3D_OK);
+    REQUIRE(view.type == X3D_SFCOLOR);
+    const auto *rgb = static_cast<const float *>(view.data);
+    const std::vector<float> result(rgb, rgb + 3);
+    x3d_field_value_free(value);
+    return result;
+  };
+  CHECK(readColor() == std::vector<float>{0, 1, 0});
+  const float red[] = {1, 0, 0};
+  const x3d_value color{X3D_SFCOLOR, 1, red};
+  REQUIRE(x3d_session_post_event(session, relay, "set_translation", &color) == X3D_OK);
+  REQUIRE(x3d_session_tick(session, 1) == X3D_OK);
+  CHECK(readColor() == std::vector<float>{1, 0, 0});
+  CHECK(x3d_session_destroy(session) == X3D_OK);
+}
+
 TEST_CASE("C API: a PROTO output reads the connected body's initial value") {
   const std::string xml = R"(<X3D profile='Full' version='4.0'><Scene>
     <ProtoDeclare name='Local'><ProtoInterface>

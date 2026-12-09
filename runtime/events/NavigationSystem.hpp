@@ -517,9 +517,9 @@ private:
     if (dynamic_cast<const x3d::nodes::GeoViewpoint *>(vp) != nullptr) {
       SFVec3d geoCenter;
       if (geo::fromWorld(*vp, centerLocal, geoCenter, ctx.geoProjection()))
-        (void)ctx.writeField(vp, "centerOfRotation", std::any(geoCenter));
+        (void)ctx.writePhysicalField(vp, "centerOfRotation", std::any(geoCenter));
     } else {
-      (void)ctx.writeField(vp, "centerOfRotation", std::any(centerLocal));
+      (void)ctx.writePhysicalField(vp, "centerOfRotation", std::any(centerLocal));
     }
     browserPivot_ = centerLocal;
     panPivot_ = {0, 0, 0};
@@ -570,7 +570,7 @@ private:
     float distance;
     if (vp->nodeTypeName() == "OrthoViewpoint") {
       distance = 2.0f * radius;
-      (void)ctx.writeField(vp, "fieldOfView", std::any(MFFloat{-radius, -radius, radius, radius}));
+      (void)ctx.writePhysicalField(vp, "fieldOfView", std::any(MFFloat{-radius, -radius, radius, radius}));
     } else {
       float fov = geombounds::getField<float>(*vp, "fieldOfView", kPi * 0.25f);
       if (fov <= 0.0f || fov >= kPi) fov = kPi * 0.25f;
@@ -580,7 +580,7 @@ private:
     const SFRotation orientation = lookRotation(fwd, SFVec3f{0, 1, 0});
     if (geombounds::getField<bool>(*vp, "viewAll", false) &&
         (vp->nodeTypeName() == "Viewpoint" || vp->nodeTypeName() == "OrthoViewpoint"))
-      (void)ctx.writeField(vp, "orientation", std::any(orientation));
+      (void)ctx.writePhysicalField(vp, "orientation", std::any(orientation));
     commitEye(ctx, vp, vec3::sub(C, vec3::scale(fwd, distance)), orientation);
     const auto camera = ctx.cameraOf(ctx.activeLayer());
     const Aabb viewBox = box.transformed(camera.viewMatrix);
@@ -588,11 +588,11 @@ private:
       const float front = -viewBox.max.z;
       const float back = -viewBox.min.z;
       if (front > 0.0f && front <= camera.nearPlane)
-        (void)ctx.writeField(vp, "nearDistance", std::any(front * 0.5f));
+        (void)ctx.writePhysicalField(vp, "nearDistance", std::any(front * 0.5f));
       if (camera.farLimited && back >= camera.farPlane) {
         const float padded = back * 1.01f;
         const float far = std::isfinite(padded) ? padded : std::numeric_limits<float>::max();
-        (void)ctx.writeField(vp, "farDistance", std::any(far));
+        (void)ctx.writePhysicalField(vp, "farDistance", std::any(far));
       }
     }
     return true;
@@ -905,12 +905,12 @@ private:
   void finishContacts(double now, X3DExecutionContext &ctx) {
     for (X3DNode *g : touched_)
       if (std::find(colliding_.begin(), colliding_.end(), g) == colliding_.end()) {
-        ctx.postEvent(g, "isActive", std::any(SFBool{true}));
-        ctx.postEvent(g, "collideTime", std::any(SFTime{now}));
+        ctx.postPhysicalEvent(g, "isActive", std::any(SFBool{true}));
+        ctx.postPhysicalEvent(g, "collideTime", std::any(SFTime{now}));
       }
     for (X3DNode *g : colliding_)
       if (std::find(touched_.begin(), touched_.end(), g) == touched_.end())
-        ctx.postEvent(g, "isActive", std::any(SFBool{false}));
+        ctx.postPhysicalEvent(g, "isActive", std::any(SFBool{false}));
     colliding_ = touched_;
     touched_.clear();
   }
@@ -996,7 +996,7 @@ private:
 
     if (t >= 1.0f) {
       lookat_.active = false;
-      if (nav) ctx.postEvent(nav, "transitionComplete", std::any(SFBool{true}));
+      if (nav) ctx.postPhysicalEvent(nav, "transitionComplete", std::any(SFBool{true}));
     }
   }
 

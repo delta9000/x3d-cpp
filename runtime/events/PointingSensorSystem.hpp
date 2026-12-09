@@ -334,13 +334,13 @@ private:
   // node's own emit* thunk is applied by the cascade during the drain.
 
   static void setOver(X3DExecutionContext &ctx, X3DNode *s, bool v) {
-    ctx.postEvent(s, "isOver", std::any(SFBool{v}));
+    ctx.postPhysicalEvent(s, "isOver", std::any(SFBool{v}));
   }
   static void emitActive(X3DExecutionContext &ctx, X3DNode *s, bool v) {
-    ctx.postEvent(s, "isActive", std::any(SFBool{v}));
+    ctx.postPhysicalEvent(s, "isActive", std::any(SFBool{v}));
   }
   static void emitTouch(X3DExecutionContext &ctx, X3DNode *ts, double now) {
-    ctx.postEvent(ts, "touchTime", std::any(SFTime{now}));
+    ctx.postPhysicalEvent(ts, "touchTime", std::any(SFTime{now}));
   }
 
   // hitPoint/hitNormal in the sensor's coordinate frame; hitTexCoord raw
@@ -356,14 +356,14 @@ private:
     // direction by transpose(inv(M)); this is the mirror for world→local.)
     const SFVec3f localNormal =
         vec3::normalize(upperTranspose(M).transformDirection(pick.normal));
-    ctx.postEvent(ts, "hitPoint_changed", std::any(SFVec3f{localPoint}));
-    ctx.postEvent(ts, "hitNormal_changed", std::any(SFVec3f{localNormal}));
-    ctx.postEvent(ts, "hitTexCoord_changed", std::any(SFVec2f{pick.texCoord}));
+    ctx.postPhysicalEvent(ts, "hitPoint_changed", std::any(SFVec3f{localPoint}));
+    ctx.postPhysicalEvent(ts, "hitNormal_changed", std::any(SFVec3f{localNormal}));
+    ctx.postPhysicalEvent(ts, "hitTexCoord_changed", std::any(SFVec2f{pick.texCoord}));
     // §25.3.9: the geo output is the picked world point in this sensor's geoSystem.
     if (dynamic_cast<const x3d::nodes::GeoTouchSensor *>(ts) != nullptr) {
       SFVec3d geoPoint;
       if (geo::fromWorld(*ts, localPoint, geoPoint, ctx.geoProjection()))  // sensor-local frame (ADR-0053)
-        ctx.postEvent(ts, "hitGeoCoord_changed", std::any(geoPoint));
+        ctx.postPhysicalEvent(ts, "hitGeoCoord_changed", std::any(geoPoint));
     }
   }
 
@@ -415,16 +415,16 @@ private:
           planeDrag(a.dragFrame, a.dragAxis, a.dragP0Local, ray, p->getOffset(),
                     p->getMinPosition(), p->getMaxPosition());
       if (!res.valid) return;
-      ctx.postEvent(s, "trackPoint_changed", std::any(SFVec3f{res.trackPoint}));
-      ctx.postEvent(s, "translation_changed",
+      ctx.postPhysicalEvent(s, "trackPoint_changed", std::any(SFVec3f{res.trackPoint}));
+      ctx.postPhysicalEvent(s, "translation_changed",
                     std::any(SFVec3f{res.translation}));
       a.lastTranslation = res.translation;
     } else if (auto *sp = dynamic_cast<x3d::nodes::SphereSensor *>(s)) {
       SphereDragResult res =
           sphereDrag(a.dragFrame, a.dragP0Local, ray, sp->getOffset());
       if (!res.valid) return;
-      ctx.postEvent(s, "trackPoint_changed", std::any(SFVec3f{res.trackPoint}));
-      ctx.postEvent(s, "rotation_changed", std::any(SFRotation{res.rotation}));
+      ctx.postPhysicalEvent(s, "trackPoint_changed", std::any(SFVec3f{res.trackPoint}));
+      ctx.postPhysicalEvent(s, "rotation_changed", std::any(SFRotation{res.rotation}));
       a.lastRotation = res.rotation;
     } else if (auto *c = dynamic_cast<x3d::nodes::CylinderSensor *>(s)) {
       CylinderDragResult res =
@@ -432,8 +432,8 @@ private:
                        c->getDiskAngle(), c->getOffset(), c->getMinAngle(),
                        c->getMaxAngle());
       if (!res.valid) return;
-      ctx.postEvent(s, "trackPoint_changed", std::any(SFVec3f{res.trackPoint}));
-      ctx.postEvent(s, "rotation_changed", std::any(SFRotation{res.rotation}));
+      ctx.postPhysicalEvent(s, "trackPoint_changed", std::any(SFVec3f{res.trackPoint}));
+      ctx.postPhysicalEvent(s, "rotation_changed", std::any(SFRotation{res.rotation}));
       a.lastAngle = res.rotation.angle;
     }
   }
@@ -445,13 +445,13 @@ private:
     X3DNode *s = a.node;
     if (auto *p = dynamic_cast<x3d::nodes::PlaneSensor *>(s)) {
       if (p->getAutoOffset())
-        ctx.postEvent(s, "offset", std::any(SFVec3f{a.lastTranslation}));
+        ctx.postPhysicalEvent(s, "offset", std::any(SFVec3f{a.lastTranslation}));
     } else if (auto *sp = dynamic_cast<x3d::nodes::SphereSensor *>(s)) {
       if (sp->getAutoOffset())
-        ctx.postEvent(s, "offset", std::any(SFRotation{a.lastRotation}));
+        ctx.postPhysicalEvent(s, "offset", std::any(SFRotation{a.lastRotation}));
     } else if (auto *c = dynamic_cast<x3d::nodes::CylinderSensor *>(s)) {
       if (c->getAutoOffset())
-        ctx.postEvent(s, "offset", std::any(SFFloat{a.lastAngle}));
+        ctx.postPhysicalEvent(s, "offset", std::any(SFFloat{a.lastAngle}));
     }
   }
 

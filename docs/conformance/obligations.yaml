@@ -5237,15 +5237,18 @@
 - id: event-model-proto-interface-routing
   source: 4.4.8.2/prose/5
   surface: runtime
-  status: partial
-  summary: ROUTEs can carry events between prototype interfaces, nested body nodes, and Script handlers. Same-named interfaces sharing a concrete node keep separate event endpoints.
+  status: verified
+  summary: Authored and dynamic ROUTEs connect prototype interfaces, nested body nodes, and Script handlers. Interface endpoints remain independent when they share a name with another interface or a generated body field.
   evidence:
     - "native:front door local expand test"
     - "native:same-named nested prototype interfaces keep independent ROUTE endpoints"
     - "native:prototype interfaces route to peer interfaces and Script handlers"
     - "native:prototype interface events reach a Java Script and return to the scene"
+    - "native:prototype ROUTEs and SDK access prefer the declared field over a same-named body field"
+    - "native:prototype field lookup survives the document used to build the context"
+    - "native:C API: a prototype field can share a name with a different body field"
+    - "native:the Java Browser, execution context and scene services reach the running scene"
     - "scene:Core/unrendered-prototype-peer-events:Receiver.startTime"
-  remaining: An unconnected interface field can collide with a generated field on the primary body node. An SFColor interface named translation over a Transform rejects both ROUTEs as type mismatches. Verify authored and binding access to the interface independently of the body field.
 
 - id: event-model-common-timestamp
   source: 4.4.8.3/prose/1

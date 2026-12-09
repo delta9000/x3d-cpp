@@ -284,7 +284,7 @@ private:
     const auto *info = findField(*n, field);
     if (!info) return;
     if (info->access == x3d::core::AccessType::OutputOnly) ctx.postOutputEvent(n, field, std::move(value));
-    else (void)ctx.postEvent(n, field, std::move(value));
+    else (void)ctx.postPhysicalEvent(n, field, std::move(value));
   }
 
   // ── Network plumbing ────────────────────────────────────────────────────

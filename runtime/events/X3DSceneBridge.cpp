@@ -206,9 +206,9 @@ void bridgeRoutes(Scene &scene, X3DExecutionContext &ctx, BridgeResult &result,
       // No is target: the interface field is still a real endpoint on the
       // instance (independent storage registered at expansion), so resolve it
       // physically — an inputOutput field echoes a set value as its _changed
-      // event through the ordinary route graph..
-      if (auto own = detail::findEndpoint(*node, field, asSource, ctx.authorFields()))
-        return Endpoint{interface->type, own->access, {{node, own->x3dName}}};
+      // event through the ordinary route graph.
+      if (auto own = detail::findField(*node, interface->name, ctx.authorFields()))
+        return Endpoint{interface->type, interface->access, {{node, own->x3dName}}};
       reject(index, Scope::Scene, "interface field '" + def + "." + field +
                                       "' has no IS route target");
       return std::nullopt;
@@ -592,7 +592,7 @@ BridgeResult X3DExecutionContext::buildFrom(Scene &scene) {
   bindSceneAuthorFields(scene);
   scene_ = &scene;
   normalizeRuntimeUnits(scene);
-  indexProtoOutputs(scene);
+  indexProtoInterfaces(scene);
   return buildRoutes(scene, *this);
 }
 

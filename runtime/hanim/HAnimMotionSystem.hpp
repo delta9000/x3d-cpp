@@ -235,13 +235,13 @@ private:
   static void apply(Playback &p, X3DExecutionContext &ctx) {
     if (!allowed(p) || p.count == 0) return;
     for (const JointPose &pose : poseAt(p.groups, *p.motion, p.width, p.index)) {
-      if (pose.translated) ctx.postEvent(pose.joint, "translation", std::any(pose.translation));
-      if (pose.rotated) ctx.postEvent(pose.joint, "rotation", std::any(pose.rotation));
+      if (pose.translated) ctx.postPhysicalEvent(pose.joint, "translation", std::any(pose.translation));
+      if (pose.rotated) ctx.postPhysicalEvent(pose.joint, "rotation", std::any(pose.rotation));
     }
   }
   static void setIndex(Playback &p, int index, X3DExecutionContext &ctx) {
     p.index = index;
-    ctx.postEvent(p.motion, "frameIndex", std::any(SFInt32{index}));
+    ctx.postPhysicalEvent(p.motion, "frameIndex", std::any(SFInt32{index}));
     apply(p, ctx);
   }
   void step(HAnimMotion *motion, int direction, X3DExecutionContext &ctx) {
@@ -251,7 +251,7 @@ private:
       const int count = p.width ? static_cast<int>(p.motion->getValues().size() / p.width) : 0;
       if (count != p.count) {
         p.count = count;
-        ctx.postEvent(p.motion, "frameCount", std::any(SFInt32{count}));
+        ctx.postPhysicalEvent(p.motion, "frameCount", std::any(SFInt32{count}));
       }
       if (!p.count) continue;
       const auto [lo, hi] = range(p);
@@ -335,13 +335,13 @@ public:
       const int count = p.width ? static_cast<int>(p.motion->getValues().size() / p.width) : 0;
       if (count != p.count) {
         p.count = count;
-        ctx.postEvent(p.motion, "frameCount", std::any(SFInt32{count}));
+        ctx.postPhysicalEvent(p.motion, "frameCount", std::any(SFInt32{count}));
       }
       if (!count) { p.active = false; continue; }
       // Draft 2.1 §6.3: frameIndex is bounded even when this motion is disabled.
       const int authored = std::clamp(static_cast<int>(p.motion->getFrameIndex()), 0, count - 1);
       if (p.motion->getFrameIndex() != authored)
-        ctx.postEvent(p.motion, "frameIndex", std::any(SFInt32{authored}));
+        ctx.postPhysicalEvent(p.motion, "frameIndex", std::any(SFInt32{authored}));
       if (!allowed(p)) { p.index = authored; p.active = false; continue; }
       const auto [lo, hi] = range(p);
       const bool selected = authored != p.index;
@@ -349,8 +349,8 @@ public:
       p.index = std::clamp(p.index, lo, hi);
       if (!p.active) {
         p.active = true; p.stopped = false; p.last = now; p.accumulated = 0; p.elapsed = 0;
-        ctx.postEvent(p.motion, "cycleTime", std::any(SFTime{now}));
-        ctx.postEvent(p.motion, "elapsedTime", std::any(SFTime{0}));
+        ctx.postPhysicalEvent(p.motion, "cycleTime", std::any(SFTime{now}));
+        ctx.postPhysicalEvent(p.motion, "elapsedTime", std::any(SFTime{0}));
         setIndex(p, p.index, ctx);
         continue;
       }
@@ -392,12 +392,12 @@ public:
           if (fullSpan || steps >= toWrap) {
             const auto sinceWrap = stride > 0 ? (next - lo) / stride : (hi - next) / -stride;
             const double cycle = now - remainder - static_cast<double>(sinceWrap) * duration;
-            ctx.postEvent(p.motion, "cycleTime", std::any(SFTime{cycle}));
+            ctx.postPhysicalEvent(p.motion, "cycleTime", std::any(SFTime{cycle}));
           }
           setIndex(p, next, ctx);
         }
       }
-      ctx.postEvent(p.motion, "elapsedTime", std::any(SFTime{p.elapsed}));
+      ctx.postPhysicalEvent(p.motion, "elapsedTime", std::any(SFTime{p.elapsed}));
     }
   }
 };

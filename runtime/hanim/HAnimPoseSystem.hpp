@@ -117,9 +117,9 @@ private:
     return {joint, joint->getTranslation(), joint->getRotation(), joint->getScale()};
   }
   static void post(X3DExecutionContext &ctx, const Target &t) {
-    ctx.postEvent(t.joint, "translation", std::any(t.translation));
-    ctx.postEvent(t.joint, "rotation", std::any(t.rotation));
-    ctx.postEvent(t.joint, "scale", std::any(t.scale));
+    ctx.postPhysicalEvent(t.joint, "translation", std::any(t.translation));
+    ctx.postPhysicalEvent(t.joint, "rotation", std::any(t.rotation));
+    ctx.postPhysicalEvent(t.joint, "scale", std::any(t.scale));
   }
   Pose *find(HAnimPose *pose) {
     auto it = std::find_if(poses_.begin(), poses_.end(),
@@ -129,7 +129,7 @@ private:
   static void stop(Pose &p, X3DExecutionContext &ctx) {
     if (!p.active) return;
     p.active = false;
-    ctx.postEvent(p.pose, "isActive", std::any(SFBool{false}));
+    ctx.postPhysicalEvent(p.pose, "isActive", std::any(SFBool{false}));
   }
   // Stop and forget the other poses of `p`'s humanoid.
   void supersede(const Pose &p, X3DExecutionContext &ctx) {
@@ -150,7 +150,7 @@ private:
     p.start = now;
     if (!p.active) {
       p.active = true;
-      ctx.postEvent(p.pose, "isActive", std::any(SFBool{true}));
+      ctx.postPhysicalEvent(p.pose, "isActive", std::any(SFBool{true}));
     }
     advance(p, now, ctx);
   }
@@ -190,7 +190,7 @@ private:
                                             [&](HAnimJoint *j) { joints.push_back(j); });
     for (HAnimJoint *joint : joints) {
       post(ctx, Target{joint});
-      ctx.postEvent(joint, "scaleOrientation", std::any(SFRotation{0, 0, 1, 0}));
+      ctx.postPhysicalEvent(joint, "scaleOrientation", std::any(SFRotation{0, 0, 1, 0}));
     }
   }
 
