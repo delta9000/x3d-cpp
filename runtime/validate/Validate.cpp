@@ -20,9 +20,11 @@
 #include "Utf8.hpp"
 #include "X3DProtoExpand.hpp"
 #include "X3DVersionFit.hpp"
+#include "io/wav/WavDecoder.hpp"
 #include "x3d/core/X3Denums.hpp"
 #include "x3d/nodes/Anchor.hpp"
 #include "x3d/nodes/Appearance.hpp"
+#include "x3d/nodes/AudioClip.hpp"
 #include "x3d/nodes/PeriodicWave.hpp"
 #include "x3d/nodes/ConeEmitter.hpp"
 #include "x3d/nodes/Color.hpp"
@@ -1031,6 +1033,63 @@ std::string textureImageProfileIssue(Profile profile, const X3DNode &node) {
   return {};
 }
 
+// Tables E.3 and F.3 describe the source asset, so pitch, loop and load
+// cannot waive the file limit. Use the first PCM WAV the browser can read.
+void audioClipFileLimits(const extract::ResourceResolver &resolver, Profile profile,
+                         const X3DNode &clip, const core::MFString &urls,
+                         const std::string &base, Diagnostics &out) {
+  if (!resolver || (profile != Profile::Full && profile != Profile::Immersive)) return;
+  using Reason = extract::ResourceDiagnostic::Reason;
+  extract::ResourceRequest request{{}, base, extract::AssetKind::Audio, &clip, "url", 0, urls.size()};
+  const std::string label = toString(profile) + " AudioClip.url" +
+      (clip.getDEF().empty() ? "" : " (DEF '" + clip.getDEF() + "')");
+  const auto report = [&](Reason reason, Severity severity, const std::string &url, std::string message) {
+    const extract::ResourceDiagnostic resource{reason, base, url, "AudioClip", clip.getDEF(), "url"};
+    // An instantiated PROTO may expose the same default as its declaration.
+    if (std::ranges::any_of(out, [&](const Diagnostic &d) {
+          return d.message == message && d.resource && d.resource->sourceUrl == base &&
+                 d.resource->url == url && d.resource->reason == reason;
+        }))
+      return;
+    add(out, Category::ProfileExceeded, severity, std::move(message), &resource);
+  };
+
+  const std::string *firstUrl = nullptr;
+  const std::string *firstNonPcm = nullptr;
+  for (std::size_t i = 0; i < urls.size(); ++i) {
+    const auto &url = urls[i];
+    if (url.empty()) continue;
+    if (!firstUrl) firstUrl = &url;
+    request.url = url;
+    request.candidate = i;
+    const auto asset = resolver(request);
+    if (asset.pending()) {
+      report(Reason::Pending, Severity::Warning, url, label + " asset is pending validation");
+      return;
+    }
+    if (!asset.ready()) continue;
+    const auto wave = io::wav::inspectPcmWav(asset.bytes);
+    if (!wave) {
+      if (!firstNonPcm) firstNonPcm = &url;
+      continue;
+    }
+    if (wave->frames > std::uint64_t{30} * wave->sampleRate)
+      report(Reason::CapabilityMismatch, Severity::Error, url,
+             label + " exceeds the 30-second PCM WAV file limit");
+    return;
+  }
+  if (firstNonPcm)
+    report(Reason::Unsupported, Severity::Error, *firstNonPcm,
+           label + " has no resolvable uncompressed PCM WAV candidate");
+  else if (firstUrl)
+    report(Reason::Unresolved, Severity::Error, *firstUrl, label + " asset could not be resolved");
+}
+
+std::string assetBase(const Scene &scene, const core::SFNode &node, const std::string &fallback = {}) {
+  const auto origin = scene.nodeBaseUrls.find(node);
+  return origin == scene.nodeBaseUrls.end() ? fallback : origin->second;
+}
+
 bool isUrlListField(std::string_view name) {
   // Standard URL-list fields are named url, or end in Url (Background and GeoLOD).
   return name == "url" || name.ends_with("Url");
@@ -1315,7 +1374,8 @@ void validateHumanoidBinding(const nodes::HAnimHumanoid &human, Diagnostics &out
 
 // A loaded Inline has its own scene roots, which are also exposed
 // through a synthetic Group in the caller. Check those roots in their scope.
-void sceneStructure(const Scene &rootScene, bool checkProfile, Diagnostics &out) {
+void sceneStructure(const Scene &rootScene, const ValidateOptions &options, Diagnostics &out) {
+  const bool checkProfile = options.profile;
   std::vector<const Scene *> scopes{&rootScene};
   std::unordered_set<const Scene *> checked;
   for (std::size_t i = 0; i < scopes.size(); ++i) {
@@ -1373,6 +1433,10 @@ void sceneStructure(const Scene &rootScene, bool checkProfile, Diagnostics &out)
       if (checkProfile && !scene.protoInitialValueProfiles.empty()) {
         const auto source = scene.protoInitialValueProfiles.find(ownedNode);
         if (source != scene.protoInitialValueProfiles.end()) {
+          if (const auto *clip = dynamic_cast<const nodes::AudioClip *>(node);
+              clip && options.resourceResolver && scene.authoredScalarFields.contains(ownedNode, "url"))
+            audioClipFileLimits(options.resourceResolver, source->second, *clip, clip->getUrl(),
+                                assetBase(scene, ownedNode), out);
           addProfileValueIssue(out, textureImageProfileIssue(source->second, *node));
           visitProfileUrlLists(source->second, *node, [&](std::string issue) {
             addProfileValueIssue(out, std::move(issue));
@@ -2105,7 +2169,8 @@ void restrictedFaceListLimits(const Scene &scene, Profile profile,
 
 // Inspect authored values before PROTO expansion duplicates them or moves
 // them into a different profile. Inline documents are checked separately.
-void profileAuthoredLimits(const Scene &scene, Diagnostics &out) {
+void profileAuthoredLimits(const Scene &scene, const extract::ResourceResolver &resolver,
+                           Diagnostics &out, std::optional<Profile> apiProfile = {}) {
   const auto profileOf = [](const auto &source) -> std::optional<Profile> {
     if (source.sourceVersion == core::X3DVersion{4, 0}) return source.sourceProfile;
     return std::nullopt;
@@ -2165,7 +2230,7 @@ void profileAuthoredLimits(const Scene &scene, Diagnostics &out) {
   };
   std::unordered_set<const X3DNode *> visitedNodes;
   const auto visitNodes = [&](std::vector<core::SFNode> nodes, const DynamicFieldStore &fields,
-                              Profile profile, bool expandedScene) {
+                              Profile profile, bool expandedScene, const std::string &base = {}) {
     const auto child = [&](const auto &value) { nodes.push_back(value); };
     while (!nodes.empty()) {
       const auto node = std::move(nodes.back());
@@ -2183,6 +2248,8 @@ void profileAuthoredLimits(const Scene &scene, Diagnostics &out) {
           continue;
         }
       }
+      if (const auto *clip = dynamic_cast<const nodes::AudioClip *>(node.get()); clip && resolver)
+        audioClipFileLimits(resolver, profile, *clip, clip->getUrl(), assetBase(scene, node, base), out);
       check(profile, "DEF", node->getDEF());
       if (const auto *wrapper = dynamic_cast<const ProtoInstanceTemplate *>(node.get()))
         appendInstanceValues(wrapper->instance, profile, nodes);
@@ -2207,7 +2274,7 @@ void profileAuthoredLimits(const Scene &scene, Diagnostics &out) {
     }
   };
 
-  if (const auto profile = profileOf(scene)) {
+  if (const auto profile = scene.sourceVersion ? profileOf(scene) : apiProfile) {
     auto nodes = scene.rootNodes;
     for (const auto &[name, node] : scene.defs)
       if (node && name == node->getDEF()) check(*profile, "DEF", name);
@@ -2239,10 +2306,15 @@ void profileAuthoredLimits(const Scene &scene, Diagnostics &out) {
       std::string issue;
       if (isUrlListField(connection.nodeField)) {
         const auto *target = findField(*connection.node, connection.nodeField);
-        if (target && target->type == core::X3DFieldType::MFString)
-          if (const auto *urls = std::any_cast<core::MFString>(&field->value))
+        if (target && target->type == core::X3DFieldType::MFString) {
+          if (const auto *urls = std::any_cast<core::MFString>(&field->value)) {
             issue = urlListProfileIssue(profile, connection.node->nodeTypeName() + "." +
                 connection.nodeField, *urls);
+            if (connection.nodeField == "url" && dynamic_cast<const nodes::AudioClip *>(connection.node.get()))
+              audioClipFileLimits(resolver, profile, *connection.node, *urls,
+                                  decl->sourceBaseUrl.value_or(""), out);
+          }
+        }
       } else if (dynamic_cast<const nodes::PixelTexture3D *>(connection.node.get())) {
         if (const auto *image = std::any_cast<core::MFInt32>(&field->value))
           issue = pixelTexture3DProfileIssue(profile, *image);
@@ -2260,7 +2332,7 @@ void profileAuthoredLimits(const Scene &scene, Diagnostics &out) {
       if (statement.proto) enqueue(statement.proto, profile);
       if (statement.externProto) checkInterface(profile, *statement.externProto);
     });
-    visitNodes(std::move(nodes), *decl->authorFields, profile, false);
+    visitNodes(std::move(nodes), *decl->authorFields, profile, false, decl->sourceBaseUrl.value_or(""));
   }
   for (const auto &message : oversizedValues)
     addProfileValueIssue(out, message);
@@ -2269,7 +2341,8 @@ void profileAuthoredLimits(const Scene &scene, Diagnostics &out) {
         toString(profile) + " " + std::string(kind) + " '" + name + "' exceeds 50 UTF-8 octets");
 }
 
-void profileExceedances(const X3DDocument &doc, Diagnostics &out) {
+void profileExceedances(const X3DDocument &doc, const extract::ResourceResolver &resolver,
+                        Diagnostics &out) {
   const std::string declared = toString(doc.profile);
   for (const auto &s : profileShortfalls(doc.scene, doc.profile, doc.head.components,
                                          parseX3DVersion(doc.version))) {
@@ -2290,7 +2363,9 @@ void profileExceedances(const X3DDocument &doc, Diagnostics &out) {
     if (warning.resource.reason == extract::ResourceDiagnostic::Reason::CapabilityMismatch)
       add(out, Category::ProfileExceeded, Severity::Error, warning.detail, &warning.resource);
   restrictedFaceListLimits(doc.scene, doc.profile, doc.head.components, out);
-  profileAuthoredLimits(doc.scene, out);
+  const auto apiProfile = resolver && parseX3DVersion(doc.version) == core::X3DVersion{4, 0}
+      ? std::optional{doc.profile} : std::nullopt;
+  profileAuthoredLimits(doc.scene, resolver, out, apiProfile);
   // Each loaded document has its own profile. Accumulate Inline diagnostics
   // in message order because the source scene index is unordered.
   std::vector<const Scene *> inlineScopes;
@@ -2304,7 +2379,7 @@ void profileExceedances(const X3DDocument &doc, Diagnostics &out) {
     if (!checked.insert(scene).second) continue;
     if (scene->sourceProfile)
       restrictedFaceListLimits(*scene, *scene->sourceProfile, scene->sourceComponents, out);
-    profileAuthoredLimits(*scene, out);
+    profileAuthoredLimits(*scene, resolver, out);
     for (const auto &[_, child] : scene->expandedInlineScenes)
       if (child) inlineScopes.push_back(child.get());
   }
@@ -2336,10 +2411,10 @@ ValidationReport validate(const X3DDocument &doc, const ValidateOptions &options
   componentDeclarations(doc, out);
   duplicateMeta(doc, out);
   indexedGeometry(doc, out);
-  sceneStructure(doc.scene, options.profile, out);
+  sceneStructure(doc.scene, options, out);
   if (options.routes) routes(doc, out);
   if (options.hanim) humanoids(doc, out);
-  if (options.profile) profileExceedances(doc, out);
+  if (options.profile) profileExceedances(doc, options.resourceResolver, out);
   if (options.defNames) defNames(doc, out);
   report.profileFit = fittingProfile(doc.scene);
   report.versionFit = requiredVersion(doc.scene);

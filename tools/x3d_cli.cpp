@@ -5,7 +5,7 @@
 //   x3d --help / -h                 list subcommands
 //   x3d <cmd> --help                subcommand help
 //   x3d convert <in> [<out> | -o <out>] [-f xml|vrml|vrml97|json]
-//   x3d validate <in> [--json]
+//   x3d validate <in> [--json] [--assets]
 //   x3d extract <in> [-o <out.stl|out.glb>] [-f stl|glb]
 //   x3d import <model> -o <out.x3d>
 //   x3d canonicalize <in> [-o <out>]
@@ -21,6 +21,7 @@
 //   Convert output: .x3d→XML, .x3dv→ClassicVRML, .wrl→VRML97, .json→JSON.
 //                   Override with -f xml|vrml|vrml97|json.
 #include "x3d/sdk.hpp"
+#include "io/file/FileResolver.hpp"
 
 // STL writer (binary-STL export; core, not ext-gated).
 #include "stl_write.hpp"
@@ -449,11 +450,12 @@ std::string buildReport(const std::string &file, bool valid,
 // cmdValidate
 
 int cmdValidate(const std::vector<std::string> &args) {
-    // x3d validate <in> [--json]
+    // x3d validate <in> [--json] [--assets]
     static const char *kUsage =
-        "usage: x3d validate <input> [--json]\n"
+        "usage: x3d validate <input> [--json] [--assets]\n"
         "\n"
         "  Validate an X3D file, including its header, and report diagnostics.\n"
+        "  --assets checks local AudioClip files for the Immersive and Full profiles.\n"
         "\n"
         "  Diagnostic categories:\n"
         "    value     a malformed value the reader coerced (bad number, wrong\n"
@@ -500,6 +502,7 @@ int cmdValidate(const std::vector<std::string> &args) {
 
     std::string inPath;
     bool jsonMode = false;
+    bool checkAssets = false;
 
     for (int i = 0; i < static_cast<int>(args.size()); ++i) {
         const std::string &a = args[static_cast<size_t>(i)];
@@ -508,6 +511,8 @@ int cmdValidate(const std::vector<std::string> &args) {
             return 0;
         } else if (a == "--json") {
             jsonMode = true;
+        } else if (a == "--assets") {
+            checkAssets = true;
         } else if (!a.empty() && a[0] == '-') {
             std::cerr << "error: unknown option: " << a << "\n" << kUsage;
             return 1;
@@ -535,6 +540,9 @@ int cmdValidate(const std::vector<std::string> &args) {
 
     sdk::ValidateOptions options;
     options.fileHeader = true;
+    if (checkAssets)
+        options.resourceResolver = x3d::runtime::io::file::makeFileResourceResolver(
+            fs::absolute(inPath).parent_path().string());
     const sdk::ValidationReport report = sdk::validate(doc, options);
     const auto &diags = report.diagnostics;
     const std::string profileFitName =

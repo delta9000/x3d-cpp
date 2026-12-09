@@ -62,6 +62,9 @@ struct ValidateOptions {
   bool profile = true;  ///< components above the declared profile and components
   bool defNames = true; ///< DEF names that are not XML Names
   bool fileHeader = false; ///< require an authored file header and profile on parsed X3D inputs
+  /// Optional asset bytes for profile file limits that depend on resolved URLs.
+  /// Validation never opens files or fetches URLs on its own.
+  extract::ResourceResolver resourceResolver{};
 };
 
 struct ValidationReport {

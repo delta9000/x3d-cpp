@@ -4034,3 +4034,177 @@ TEST_CASE("Immersive, Full and MedicalInterchange limit IndexedFaceSet index fie
   }
   CHECK(only(mesh("Interchange", "coordIndex='" + atLimit + "'"), Category::Range).empty());
 }
+
+namespace {
+
+using x3d::runtime::extract::AssetKind;
+using x3d::runtime::extract::AssetResult;
+using x3d::runtime::extract::ResourceRequest;
+using ResourceReason = x3d::runtime::extract::ResourceDiagnostic::Reason;
+
+std::vector<std::uint8_t> profileWav(std::uint32_t frames, std::uint16_t tag = 1,
+                                     std::uint16_t channels = 1) {
+  constexpr std::uint32_t rate = 8000;
+  const std::uint16_t bits = tag == 3 ? 32 : 16;
+  const auto frameBytes = channels * (bits / 8);
+  const auto dataSize = frames * frameBytes;
+  std::vector<std::uint8_t> bytes(44 + dataSize, 0);
+  const auto write = [&](std::size_t at, std::uint32_t value, int width) {
+    for (int i = 0; i < width; ++i) bytes[at + i] = std::uint8_t(value >> (i * 8));
+  };
+  std::copy_n("RIFF", 4, bytes.begin());
+  std::copy_n("WAVEfmt ", 8, bytes.begin() + 8);
+  std::copy_n("data", 4, bytes.begin() + 36);
+  write(4, 36 + dataSize, 4);
+  write(16, 16, 4);
+  write(20, tag, 2);
+  write(22, channels, 2);
+  write(24, rate, 4);
+  write(28, rate * frameBytes, 4);
+  write(32, frameBytes, 2);
+  write(34, bits, 2);
+  write(40, dataSize, 4);
+  return bytes;
+}
+
+std::vector<sdk::Diagnostic> audioAssetIssues(const sdk::X3DDocument &doc,
+                                              const sdk::ValidateOptions &options) {
+  auto issues = sdk::validate(doc, options).diagnostics;
+  std::erase_if(issues, [](const auto &issue) {
+    return !issue.resource || issue.resource->nodeType != "AudioClip";
+  });
+  return issues;
+}
+
+} // namespace
+
+TEST_CASE("Profile validation checks resolved AudioClip WAV duration in every encoding") {
+  constexpr std::uint32_t limit = 30 * 8000;
+  sdk::ValidateOptions options;
+  std::uint32_t frames = limit;
+  std::uint16_t sampleFormat = 1;
+  options.resourceResolver = [&](const ResourceRequest &request) {
+    CHECK(request.kind == AssetKind::Audio);
+    CHECK(request.field == "url");
+    CHECK(request.baseUrl == "/world");
+    CHECK(request.url == "sound.asset");
+    CHECK(request.candidate == 0);
+    REQUIRE(request.source);
+    CHECK(request.source->getDEF() == "Clip");
+    return AssetResult::makeReady(profileWav(frames, sampleFormat, 2));
+  };
+  for (const std::string profile : {"Immersive", "Full"}) {
+    CAPTURE(profile);
+    const auto original = sdk::parseDocument(
+        "<X3D profile='" + profile + "' version='4.0'><Scene><Sound>"
+        "<AudioClip DEF='Clip' pitch='2' load='false' url='&quot;sound.asset&quot;'/>"
+        "</Sound></Scene></X3D>");
+    for (const auto &encoded : {sdk::XmlWriter().writeDocument(original),
+                                sdk::VrmlWriter().writeDocument(original),
+                                sdk::JsonWriter().writeDocument(original)}) {
+      const auto doc = sdk::parseDocument(encoded, sdk::Encoding::Unknown, "/world");
+      for (const auto accepted : {limit - 1, limit}) {
+        frames = accepted;
+        for (const std::uint16_t tag : {1, 3}) {
+          sampleFormat = tag;
+          CHECK(audioAssetIssues(doc, options).empty());
+        }
+      }
+      frames = limit + 1;
+      const auto rejected = audioAssetIssues(doc, options);
+      REQUIRE(rejected.size() == 1);
+      CHECK(rejected.front().category == Category::ProfileExceeded);
+      CHECK(rejected.front().severity == Severity::Error);
+      CHECK(rejected.front().resource->url == "sound.asset");
+      CHECK(rejected.front().message.ends_with("exceeds the 30-second PCM WAV file limit"));
+      CHECK(audioAssetIssues(doc, {}).empty());
+    }
+  }
+
+  auto newer = sdk::parseDocument(
+      R"(<X3D profile='Full' version='4.1'><Scene><AudioClip DEF='Clip' url='"sound.asset"'/></Scene></X3D>)",
+      sdk::Encoding::XML, "/world");
+  CHECK(audioAssetIssues(newer, options).empty());
+}
+
+TEST_CASE("Profile validation follows AudioClip candidate order and defers pending assets") {
+  const auto doc = parse(
+      R"(<X3D profile='Full' version='4.0'><Scene><Sound><AudioClip)"
+      R"( url='"" "missing.wav" "compressed.wav" "fallback.wav" "unused.wav"'/></Sound></Scene></X3D>)");
+  std::vector<std::string> requested;
+  auto fallback = AssetResult::makeReady(profileWav(4));
+  bool pending = false;
+  sdk::ValidateOptions options;
+  options.resourceResolver = [&](const ResourceRequest &request) {
+    requested.push_back(request.url);
+    CHECK(request.candidates == 5);
+    if (request.url == "missing.wav")
+      return pending ? AssetResult::makePending() : AssetResult::makeFailed();
+    if (request.url == "compressed.wav")
+      return AssetResult::makeReady(profileWav(4, 6));
+    if (request.url == "fallback.wav") return fallback;
+    FAIL("requested a candidate after the first supported PCM WAV");
+    return AssetResult::makeFailed();
+  };
+  CHECK(audioAssetIssues(doc, options).empty());
+  CHECK(requested == std::vector<std::string>{"missing.wav", "compressed.wav", "fallback.wav"});
+  requested.clear();
+  fallback = AssetResult::makeReady(profileWav(30 * 8000 + 1));
+  const auto overlong = audioAssetIssues(doc, options);
+  REQUIRE(overlong.size() == 1);
+  CHECK(overlong[0].resource->url == "fallback.wav");
+  CHECK(overlong[0].resource->reason == ResourceReason::CapabilityMismatch);
+  CHECK(requested == std::vector<std::string>{"missing.wav", "compressed.wav", "fallback.wav"});
+  requested.clear();
+  pending = true;
+  const auto issues = audioAssetIssues(doc, options);
+  REQUIRE(issues.size() == 1);
+  CHECK(issues[0].severity == Severity::Warning);
+  CHECK(issues[0].resource->reason == ResourceReason::Pending);
+  CHECK(requested == std::vector<std::string>{"missing.wav"});
+
+  options.resourceResolver = [](const ResourceRequest &) {
+    auto truncated = profileWav(4);
+    truncated.pop_back();
+    return AssetResult::makeReady(std::move(truncated));
+  };
+  const auto malformed = audioAssetIssues(doc, options);
+  REQUIRE(malformed.size() == 1);
+  CHECK(malformed[0].resource->reason == ResourceReason::Unsupported);
+}
+
+TEST_CASE("Profile validation uses Inline and PROTO AudioClip asset origins") {
+  const auto doc = sdk::parseDocument(
+      R"(<X3D profile='Full' version='4.0'><Scene><Inline url='"sub/child.x3d"'/></Scene></X3D>)",
+      sdk::Encoding::XML, "/parent", {},
+      [](const auto &, const auto &) {
+        auto child = sdk::parseDocument(
+            R"(<X3D profile='Immersive' version='4.0'><Scene>)"
+            R"(<ProtoDeclare name='Cue'><ProtoInterface>)"
+            R"(<field name='media' type='MFString' accessType='initializeOnly' value='"default.wav"'/>)"
+            R"(</ProtoInterface><ProtoBody><Sound><AudioClip><IS>)"
+            R"(<connect nodeField='url' protoField='media'/></IS></AudioClip></Sound></ProtoBody></ProtoDeclare>)"
+            R"(<ProtoInstance name='Cue'><fieldValue name='media' value='"override.wav"'/></ProtoInstance>)"
+            R"(</Scene></X3D>)",
+            sdk::Encoding::XML, "/parent/sub");
+        return std::make_shared<sdk::Scene>(std::move(child.scene));
+      });
+  REQUIRE(doc.scene.expandedInlineScenes.size() == 1);
+  std::vector<std::string> requested;
+  sdk::ValidateOptions options;
+  options.resourceResolver = [&](const ResourceRequest &request) {
+    CHECK(request.baseUrl == "/parent/sub");
+    requested.push_back(request.url);
+    return AssetResult::makeReady(profileWav(request.url == "override.wav" ? 30 * 8000 + 1 : 4));
+  };
+  const auto issues = audioAssetIssues(doc, options);
+  REQUIRE(issues.size() == 1);
+  CHECK(issues.front().resource->url == "override.wav");
+  CHECK(issues.front().message.starts_with("Immersive AudioClip.url"));
+  CHECK(std::ranges::find(requested, "default.wav") != requested.end());
+  CHECK(std::ranges::find(requested, "override.wav") != requested.end());
+  requested.clear();
+  options.profile = false;
+  CHECK(audioAssetIssues(doc, options).empty());
+  CHECK(requested.empty());
+}
