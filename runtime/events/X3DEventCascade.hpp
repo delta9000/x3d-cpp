@@ -130,7 +130,9 @@ public:
   // these occurrences without setting storage twice. A setter that throws after
   // the check can still leave earlier inputs stored; callers must retire or
   // fault that execution. Returns one outcome per input, in batch order.
-  std::vector<IngressOutcome> stageRetained(const std::vector<RetainedInput> &batch) {
+  template <class Admit, class TrackPlacement>
+  std::vector<IngressOutcome> stageRetained(const std::vector<RetainedInput> &batch,
+                                           Admit admit, TrackPlacement trackPlacement) {
     for (std::size_t i = 0; i < batch.size(); ++i)
       if (auto why = checkRetained(batch[i]); !why.empty())
         throw std::invalid_argument("retained ingress input " + std::to_string(i) + ": " + why);
@@ -139,16 +141,18 @@ public:
     std::deque<Delivery> staged;
     for (const auto &input : batch) {
       const auto &a = input.target;
-      if (!acceptsInput(a, input.value)) {
+      if (!admit(a, input.value) || !acceptsInput(a, input.value)) {
         outcomes.push_back(IngressOutcome::Filtered);
         continue;
       }
       const FieldInfo *f = findField(*a.node, a.field);
+      std::any previousNodes = f->isNode() && f->get ? f->get(*a.node) : std::any{};
       if (const auto *tokens = std::any_cast<std::string>(&input.value); tokens && f->isEnum())
         f->setEnumString(*a.node, *tokens);
       else
         f->set(*a.node, input.value);
-      staged.push_back({a, input.value, Origin::Staged});
+      if (f->isNode()) trackPlacement(a, input.value);
+      staged.push_back({a, input.value, Origin::Staged, std::move(previousNodes)});
       outcomes.push_back(IngressOutcome::Applied);
     }
     pending_.insert(pending_.begin(), staged.begin(), staged.end());
@@ -268,10 +272,10 @@ public:
       for (const auto &tap : deliveryTaps_) tap(norm, d.value, firstProduction);
 
       if (d.origin == Origin::Staged) {
-        // Staged storage is already set; the value doubles as the retained
-        // copy so node values stay alive through the callbacks.
+        // Staged storage is already set. Keep the previous node slots alive
+        // and supply them to the topology observer to account for removals.
         if (observer_)
-          observer_(norm, d.value, d.value);
+          observer_(norm, std::move(d.previousNodes), d.value);
       } else if (enumField) {
         enumField->setEnumString(*norm.node, *tokens);
         if (observer_) observer_(norm, {}, d.value);
@@ -349,6 +353,7 @@ private:
     FieldAddress target;
     std::any value;
     Origin origin;
+    std::any previousNodes{};
   };
 
   struct RouteEdge {

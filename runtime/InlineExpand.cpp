@@ -335,6 +335,8 @@ void expandInlines(Scene &scene, const InlineResolver &resolver,
       scene.expandedInlineScenes[nestedInline] = nestedScene;
     for (const auto &peer : child->protoPeerNodes)
       scene.protoPeerNodes.push_back(peer);
+    scene.protoPeerPlacements.insert(scene.protoPeerPlacements.end(),
+        child->protoPeerPlacements.begin(), child->protoPeerPlacements.end());
     scene.expandedInlines[group.get()] = inl; // preserve for writer round-trip
     // Retain the child scene so a parent <IMPORT...> can resolve an imported
     // DEF/EXPORT against it (§9.2). Keyed by the original Inline node.

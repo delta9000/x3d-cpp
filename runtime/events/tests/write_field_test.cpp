@@ -129,6 +129,44 @@ TEST_CASE("StaticGroup freezes newly placed descendants and rejects cross-bounda
   CHECK(ctx.writeField(frozen.get(), "translation", std::any(SFVec3f{3, 0, 0})) == FieldWriteResult::DetachedNode);
 }
 
+TEST_CASE("StaticGroup enforces placement order in retained input batches") {
+  auto live = createX3DNode("Group");
+  auto holder = createX3DNode("Group");
+  auto fixed = createX3DNode("StaticGroup");
+  auto child = createX3DNode("Transform");
+  auto later = createX3DNode("Group");
+  auto outside = createX3DNode("Transform");
+  auto crossing = createX3DNode("StaticGroup");
+  addChild(fixed, child);
+  addChild(crossing, outside);
+  addChild(live, later);
+  Scene scene;
+  scene.addRootNode(live);
+  X3DExecutionContext ctx;
+  ctx.buildSceneGraph(scene);
+  std::vector<X3DExecutionContext::IngressOutcome> outcomes;
+  using Outcome = X3DExecutionContext::IngressOutcome;
+  unsigned childEvents = 0;
+  ctx.observe(child.get(), "translation", [&](const auto &) { ++childEvents; });
+  ctx.tick(1.0, nullptr,
+           {{{child.get(), "translation"}, SFVec3f{1, 0, 0}},
+            {{live.get(), "children"}, MFNode{holder, later}},
+            {{holder.get(), "children"}, MFNode{fixed, outside}},
+            {{child.get(), "translation"}, SFVec3f{2, 0, 0}},
+            {{later.get(), "children"}, MFNode{child}},
+            {{later.get(), "children"}, MFNode{crossing}}}, &outcomes);
+  CHECK(outcomes == std::vector{Outcome::Applied, Outcome::Applied, Outcome::Applied,
+                                Outcome::Filtered, Outcome::Filtered, Outcome::Filtered});
+  CHECK(getField<SFVec3f>(*child, "translation") == SFVec3f{1, 0, 0});
+  CHECK(ctx.isStaticDescendant(child.get()));
+  CHECK_FALSE(ctx.isStaticDescendant(outside.get()));
+  CHECK(getField<MFNode>(*later, "children").empty());
+  CHECK(childEvents == 0);
+
+  ctx.tick(2.0, {{{live.get(), "children"}, MFNode{later}}});
+  CHECK(ctx.writeField(child.get(), "translation", std::any(SFVec3f{3, 0, 0})) == FieldWriteResult::DetachedNode);
+}
+
 // test 1: writeField on a Transform's translation (from a System::update)
 // marks DirtyLocalTransform + DirtyWorldTransform and updates the
 // world transform — parity with the cascade path.

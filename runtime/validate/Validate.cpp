@@ -434,6 +434,12 @@ void sceneStructure(const Scene &rootScene, Diagnostics &out) {
     std::vector<Placement> children;
     std::unordered_map<const X3DNode *, const X3DNode *> staticScope;
     std::unordered_set<const X3DNode *> crossedStaticScope;
+    std::unordered_multimap<const X3DNode *, std::shared_ptr<X3DNode>> prototypePeers;
+    for (const auto &placement : scene.protoPeerPlacements) {
+      const auto primary = placement.primary.lock();
+      const auto peer = placement.peer.lock();
+      if (primary && peer) prototypePeers.emplace(primary.get(), peer);
+    }
     const bool x3d40 = scene.sourceVersion == core::X3DVersion{4, 0};
     if (x3d40) {
       for (const auto &entry : scene.exports)
@@ -443,6 +449,8 @@ void sceneStructure(const Scene &rootScene, Diagnostics &out) {
     }
     const auto scan = [&](const std::shared_ptr<X3DNode> &ownedNode, const X3DNode *scope) {
       X3DNode *node = ownedNode.get();
+      if (const auto found = scene.expandedInlines.find(node); found != scene.expandedInlines.end())
+        node = found->second.get();
       const auto [first, fresh] = staticScope.try_emplace(node, scope);
       if (!fresh) {
         if (first->second != scope && crossedStaticScope.insert(node).second)
@@ -451,8 +459,9 @@ void sceneStructure(const Scene &rootScene, Diagnostics &out) {
               " crosses a StaticGroup boundary");
         return;
       }
-      if (const auto found = scene.expandedInlines.find(node); found != scene.expandedInlines.end())
-        node = found->second.get();
+      const auto [peerFirst, peerLast] = prototypePeers.equal_range(node);
+      for (auto peer = peerFirst; peer != peerLast; ++peer)
+        children.emplace_back(peer->second, scope);
       if (const auto *metadata = dynamic_cast<const nodes::X3DMetadataObject *>(node);
           metadata && metadata->getName().empty())
         add(out, Category::Value, Severity::Error, node->nodeTypeName() + ".name must be nonempty");
@@ -664,14 +673,22 @@ void sceneStructure(const Scene &rootScene, Diagnostics &out) {
             root->nodeTypeName() + " cannot be a root node in X3D 4.0");
       scan(root, nullptr);
     }
-    for (const auto &peer : scene.protoPeerNodes)
-      if (peer) scan(peer, nullptr);
-    while (!children.empty()) {
-      auto [node, scope] = std::move(children.back());
-      children.pop_back();
-      if (layering::isLayerSet(node.get()) && misplacedLayerSets.insert(node.get()).second)
-        add(out, Category::Syntax, Severity::Error, "LayerSet must be a root node");
-      scan(node, scope);
+    const auto scanChildren = [&] {
+      while (!children.empty()) {
+        auto [node, scope] = std::move(children.back());
+        children.pop_back();
+        if (layering::isLayerSet(node.get()) && misplacedLayerSets.insert(node.get()).second)
+          add(out, Category::Syntax, Severity::Error, "LayerSet must be a root node");
+        scan(node, scope);
+      }
+    };
+    scanChildren();
+    for (const auto &peer : scene.protoPeerNodes) {
+      if (!peer) continue;
+      const auto found = scene.expandedInlines.find(peer.get());
+      const auto *authored = found == scene.expandedInlines.end() ? peer.get() : found->second.get();
+      if (!staticScope.contains(authored)) scan(peer, nullptr);
+      scanChildren();
     }
   }
 }

@@ -44,6 +44,7 @@ public:
   ~InlineRuntimeSystem() override { retireCallbacksBeforeDestruction(); }
 
   void attach(X3DNode *node, X3DExecutionContext &ctx) override {
+    if (ctx.isStaticDescendant(node)) return;
     if (inline_detail::isInlineLike(node) && seen_.insert(node).second) {
       inlines_.push_back(node);
       // §9.4.2: a url set while loaded replaces the content, even when the
@@ -461,6 +462,11 @@ private:
           return p.get() != old.group.get() && nodes.count(p.get());
         }),
         scene_.protoPeerNodes.end());
+    std::erase_if(scene_.protoPeerPlacements, [&](const Scene::ProtoPeerPlacement &placement) {
+      const auto primary = placement.primary.lock();
+      const auto peer = placement.peer.lock();
+      return !primary || !peer || nodes.contains(primary.get()) || nodes.contains(peer.get());
+    });
     for (auto def = scene_.defs.begin(); def != scene_.defs.end();) {
       bool imported = false;
       for (const Import &imp : scene_.imports)
