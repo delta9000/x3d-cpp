@@ -2,10 +2,9 @@
 // An Anchor's children are pointer-sensitive: a click (button press and release
 // over the same Anchor's geometry) activates it. Its url is tried in order:
 //   * "#Name"  — bind the Viewpoint DEF'd Name in this scene (the in-scene case);
-//   * anything else — handed to the embedder's activation handler, which loads a
-//     replacement world, opens a separate window (§9.4.1 cases b/c, steered by
-//     `parameter`, e.g. "target=_blank"), or ignores it. The runtime is headless,
-//     so with no handler installed a non-fragment url does nothing.
+//   * non-empty external targets — offered to the embedder, which can replace
+//     the world or open a separate window (§9.4.1 cases b/c, steered by
+//     `parameter`, e.g. "target=_blank"). Unhandled targets fall through.
 // A pointing-device sensor that grabbed the pointer this tick wins (§20.2.1);
 // while a press on an Anchor is held the Anchor owns the pointer, so navigation
 // does not also drag or `LOOKAT` on the same click.
@@ -19,6 +18,7 @@
 #include "x3d/nodes/Anchor.hpp"
 #include <cstddef>
 #include <functional>
+#include <optional>
 #include <string>
 #include <utility>
 #include <vector>
@@ -49,6 +49,12 @@ struct AnchorActivation {
 
 using AnchorActivationHandler = std::function<void(const AnchorActivation &)>;
 
+/// Offer one external URL. Ready accepts it and ends traversal, Failed
+/// advances to the next entry, and Pending retries this entry on a later tick.
+/// The activation and request are borrowed for the duration of the call.
+using AnchorCandidateHandler = std::function<extract::AssetStatus(
+    const AnchorActivation &, const extract::ResourceRequest &)>;
+
 class AnchorSystem : public System {
 public:
   /// Legacy callback for an external activation (§9.4.1).
@@ -69,6 +75,11 @@ public:
     handler_ = std::move(handler);
   }
 
+  void setAnchorCandidateHandler(AnchorCandidateHandler handler) {
+    pending_.reset();
+    candidateHandler_ = std::move(handler);
+  }
+
   /// Look up the source directory for an Anchor when it activates.
   void setBaseUrlResolver(std::function<std::string(const X3DNode &)> resolver) {
     baseUrlResolver_ = std::move(resolver);
@@ -87,6 +98,7 @@ public:
   void detach(X3DNode *node, X3DExecutionContext &) override {
     if (dynamic_cast<x3d::nodes::Anchor *>(node) && anchors_) --anchors_;
     if (pressed_ == node) pressed_ = nullptr;
+    if (pending_ && pending_->activation.anchor == node) pending_.reset();
   }
 
   void update(double /*now*/, X3DExecutionContext &ctx) override {
@@ -106,42 +118,76 @@ public:
     if (releaseEdge && pressed_) {
       X3DNode *a = pressed_;
       pressed_ = nullptr;
-      if (ps.present && resolveAnchor(ctx.pickPointer()) == a) activate(a, ctx);
+      if (ps.present && resolveAnchor(ctx.pickPointer()) == a) {
+        pending_.reset();
+        activate(a, ctx);
+        return;
+      }
+    }
+    if (pending_) {
+      auto pending = std::move(*pending_);
+      pending_.reset();
+      if (const auto anchor = ctx.sceneNodeRef(pending.activation.anchor))
+        tryCandidates(std::move(pending.activation), pending.index, ctx);
     }
   }
 
 private:
+  struct PendingActivation {
+    AnchorActivation activation;
+    std::size_t index;
+  };
+
   void activate(X3DNode *node, X3DExecutionContext &ctx) {
-    auto *a = dynamic_cast<x3d::nodes::Anchor *>(node);
-    if (!a) return;
-    const std::string baseUrl =
-        baseUrlResolver_ ? baseUrlResolver_(*node) : std::string{};
-    const MFString &urls = a->getUrl();
-    for (const std::string &url : urls) {
+    const auto *anchor = dynamic_cast<const x3d::nodes::Anchor *>(node);
+    if (!anchor) return;
+    AnchorActivation activation{
+        node, anchor->getUrl(), anchor->getParameter(),
+        baseUrlResolver_ ? baseUrlResolver_(*node) : std::string{},
+        anchor->getDescription(), {}};
+    activation.requests.reserve(activation.url.size());
+    for (std::size_t i = 0; i < activation.url.size(); ++i) {
+      activation.requests.push_back(
+          {activation.url[i], activation.baseUrl, extract::AssetKind::Anchor,
+           node, "url", i, activation.url.size()});
+    }
+    tryCandidates(std::move(activation), 0, ctx);
+  }
+
+  void tryCandidates(AnchorActivation activation, std::size_t start,
+                     X3DExecutionContext &ctx) {
+    X3DNode *node = activation.anchor;
+    // Keep the source alive if a host callback removes it from the scene.
+    const auto anchor = ctx.sceneNodeRef(node);
+    for (std::size_t i = start; i < activation.requests.size(); ++i) {
+      const auto &request = activation.requests[i];
+      const auto &url = activation.url[i];
       if (url.size() > 1 && url[0] == '#') {
         if (ctx.bindViewpointFragment(node, url)) return;
         resourceDiagnostics_.push_back(
-            {extract::ResourceDiagnostic::Reason::Unresolved, baseUrl, url,
+            {extract::ResourceDiagnostic::Reason::Unresolved, activation.baseUrl, url,
              "Anchor", node->getDEF(), "url"});
         continue;
       }
       if (url.empty()) continue;
-      if (handler_) {
-        AnchorActivation activation{node, urls, a->getParameter(), baseUrl,
-                                    a->getDescription(), {}};
-        activation.requests.reserve(urls.size());
-        for (std::size_t i = 0; i < urls.size(); ++i) {
-          activation.requests.push_back(
-              {urls[i], baseUrl, extract::AssetKind::Anchor, node, "url", i,
-               urls.size()});
+      if (candidateHandler_) {
+        const auto status = candidateHandler_(activation, request);
+        if (status == extract::AssetStatus::Ready) return;
+        if (anchor && !ctx.sceneNodeRef(node)) return;
+        if (status == extract::AssetStatus::Pending) {
+          if (anchor) pending_ = PendingActivation{std::move(activation), i};
+          return;
         }
+      } else if (handler_) {
         handler_(activation);
+        return;
       }
-      return;
     }
   }
 
   AnchorActivationHandler handler_;
+  AnchorCandidateHandler candidateHandler_;
+  std::optional<PendingActivation> pending_;
   std::function<std::string(const X3DNode &)> baseUrlResolver_;
   std::vector<extract::ResourceDiagnostic> resourceDiagnostics_;
   std::size_t anchors_ = 0;

@@ -1623,7 +1623,7 @@
    ]
   },
   "x3d_session_options": {
-   "size": 136,
+   "size": 152,
    "align": 8,
    "members": [
     [
@@ -1697,6 +1697,14 @@
     [
      "shader_stage_user",
      128
+    ],
+    [
+     "anchor_candidate_handler",
+     136
+    ],
+    [
+     "anchor_candidate_user",
+     144
     ]
    ]
   },

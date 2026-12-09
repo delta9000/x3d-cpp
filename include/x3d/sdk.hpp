@@ -199,6 +199,7 @@ using x3d::runtime::InteractionOptions;
 using x3d::runtime::InteractionTargets;
 using x3d::runtime::AnchorActivation;
 using x3d::runtime::AnchorActivationHandler;
+using x3d::runtime::AnchorCandidateHandler;
 using x3d::runtime::NodeId;       ///< generation-checked node identity (idOf/nodeById)
 using x3d::runtime::NodePath;     ///< a node's name or position (pathOf/findByPath)
 using x3d::runtime::NodePathStep;

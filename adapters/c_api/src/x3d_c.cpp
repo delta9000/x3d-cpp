@@ -419,8 +419,9 @@ const x3d_node *handleFor(const x3d_session &session, const sdk::X3DNode *node) 
   return handleFor(session, session.runtime->idOf(node), node);
 }
 
-void notifyAnchor(x3d_session &session, const sdk::AnchorActivation &activation) {
-  if (!session.anchorHandler) return;
+template<class Callback>
+auto withAnchorActivation(x3d_session &session, const sdk::AnchorActivation &activation,
+                          Callback callback) {
   std::vector<x3d_string> urls, parameters;
   for (const auto &url : activation.url) urls.push_back({url.data(), url.size()});
   for (const auto &p : activation.parameter) parameters.push_back({p.data(), p.size()});
@@ -432,7 +433,7 @@ void notifyAnchor(x3d_session &session, const sdk::AnchorActivation &activation)
   const x3d_anchor_activation view{anchor, urls.data(), urls.size(), parameters.data(),
                                    parameters.size(), activation.baseUrl.c_str(),
                                    activation.description.c_str()};
-  session.anchorHandler(session.anchorUser, &view);
+  return callback(&view);
 }
 
 void notifyBrowserRequest(x3d_session &session, const runtime::BrowserRequest &request) {
@@ -1555,9 +1556,26 @@ x3d_status x3d_session_create_with_options(x3d_doc **doc, const x3d_session_opti
       session->anchorUser = opts->anchor_user;
       if (opts->anchor_handler)
         options.anchorActivationHandler = [state = session.get()](const sdk::AnchorActivation &a) {
-          notifyAnchor(*state, a);
+          withAnchorActivation(*state, a, [&](const auto *view) {
+            state->anchorHandler(state->anchorUser, view);
+          });
         };
     }
+    if (has(offsetof(x3d_session_options, anchor_candidate_user), sizeof(void *)) &&
+        opts->anchor_candidate_handler)
+      options.anchorCandidateHandler =
+          [state = session.get(), handler = opts->anchor_candidate_handler,
+           user = opts->anchor_candidate_user](const sdk::AnchorActivation &activation,
+                                               const auto &request) {
+            const auto status = withAnchorActivation(*state, activation, [&](const auto *view) {
+              return handler(user, view, request.candidate);
+            });
+            switch (status) {
+            case X3D_RESOURCE_READY: return sdk::AssetStatus::Ready;
+            case X3D_RESOURCE_PENDING: return sdk::AssetStatus::Pending;
+            default: return sdk::AssetStatus::Failed;
+            }
+          };
     if (has(offsetof(x3d_session_options, cancel), sizeof(const x3d_cancel *)) && opts->cancel) {
       session->cancel = opts->cancel;
       options.budget.cancel = &opts->cancel->requested;
