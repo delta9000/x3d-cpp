@@ -178,31 +178,39 @@ public:
     return it == enrolled_.end() ? kNone : it->second;
   }
 
-  // §7.2.2 r9 / §23.3.1 r9: a deleted bound node behaves as set_bind FALSE
-  // pop it from its stack so the next entry becomes bound (isBound/bindTime).
-  void removeNode(X3DNode *node) {
-    if (!node || !poster_) return;
-    const std::string cat = category(node);
-    if (auto *b = dynamic_cast<X3DBindableNode *>(node))
-      b->setOnSet_bindHandler({});
-    for (auto &[key, nodes] : enrolled_)
-      if (key.second == cat) nodes.erase(std::remove(nodes.begin(), nodes.end(), node), nodes.end());
-    BindingStack::Emit emit = [this, node](X3DNode *t, bool bound) {
-      if (t == node) {
-        setIsBound(t, false);
-        setBindTime(t, clock_());
+  void removeNode(X3DNode *node) { removeNodes({node}); }
+
+  // §7.2.2 r9 / §23.3.1 r9: a deleted bound node behaves as set_bind FALSE.
+  // Publish while its outgoing ROUTEs are live during ordinary scene edits.
+  // Other teardown paths may already have suspended the departing nodes.
+  void removeNodes(const std::unordered_set<const X3DNode *> &nodes,
+                   bool publishDeparture = false) {
+    if (nodes.empty() || !poster_) return;
+    const auto removed = [&](const X3DNode *node) { return nodes.contains(node); };
+    for (const auto *node : nodes)
+      if (auto *bindable = dynamic_cast<X3DBindableNode *>(const_cast<X3DNode *>(node)))
+        bindable->setOnSet_bindHandler({});
+    for (auto &[_, entries] : enrolled_) std::erase_if(entries, removed);
+    std::erase_if(initialFirst_, [&](const auto &entry) { return removed(entry.second); });
+
+    const BindingStack::Emit emit = [&](X3DNode *node, bool bound) {
+      if (!publishDeparture && removed(node)) {
+        setIsBound(node, false);
+        setBindTime(node, clock_());
       } else {
-        poster_(t, "isBound", std::any(SFBool(bound)));
-        poster_(t, "bindTime", std::any(SFTime(clock_())));
+        poster_(node, "isBound", std::any(SFBool(bound)));
+        poster_(node, "bindTime", std::any(SFTime(clock_())));
       }
-      followNavigationInfo(t, bound);
+      if (auto *nav = navigationInfoOf(node); nav && !removed(nav))
+        poster_(nav, "set_bind", std::any(SFBool(bound)));
     };
     for (auto &[key, stack] : stacks_) {
-      if (key.second != cat) continue;
-      // signal Pop before unbinding (after, the top has changed).
-      if (sink_ && cat == "Viewpoint" && stack.top() == node && key.first == activeLayer())
+      stack.removeBuriedIf(removed);
+      auto *top = stack.top();
+      if (!top || !removed(top)) continue;
+      if (sink_ && key.second == "Viewpoint" && key.first == activeLayer())
         sink_(viewpointPop(stack));
-      stack.unbind(node, emit);
+      stack.unbind(top, emit);
     }
   }
 

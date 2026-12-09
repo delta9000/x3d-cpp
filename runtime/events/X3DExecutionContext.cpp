@@ -436,6 +436,7 @@ void X3DExecutionContext::detachNodes(const std::unordered_set<const X3DNode *> 
   cascade_.forgetDispatchHistory(unrouted);
   dirty_.removeNodes(nodes);
   pendingDirty_.removeNodes(nodes);
+  bindings_.removeNodes(nodes);
   for (const X3DNode *n : nodes) {
     auto *node = const_cast<X3DNode *>(n);
     for (const auto &s : systems_) s->detach(node, *this);
@@ -448,7 +449,6 @@ void X3DExecutionContext::detachNodes(const std::unordered_set<const X3DNode *> 
     // shared_ptr (e.g. InlineRuntimeSystem tile retirement).
     removeFieldWriteListeners(n);
     identity_.release(n);
-    bindings_.removeNode(node);
     if (eraseAuthorFields) authorFields_->erase(*node);
     sceneNodes_.erase(n);
     cascade_.frozen_.erase(n);
@@ -1925,6 +1925,7 @@ void X3DExecutionContext::synchronizeSceneNodesOnce() {
   // their ROUTEs are still live; the events drain in this timestamp.
   if (!removed.empty()) {
     pick_.invalidateMeshes();
+    bindings_.removeNodes(removed, /*publishDeparture=*/true);
     for (const X3DNode *n : removed)
       for (const auto &s : systems_) s->beforeDetach(const_cast<X3DNode *>(n), *this);
     cascade_.process(/*freshTimestamp=*/!ticking_);

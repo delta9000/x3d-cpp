@@ -6,6 +6,7 @@
 
 #include <algorithm>
 #include <functional>
+#include <iterator>
 #include <vector>
 
 namespace x3d::nodes { class X3DNode; }
@@ -61,6 +62,14 @@ public:
     } else {
       remove(node); // non-top removal: no bound transition
     }
+  }
+
+  // Remove entries that will leave the scene before choosing the next top.
+  template <typename Predicate>
+  void removeBuriedIf(Predicate removed) {
+    if (stack_.size() < 2) return;
+    const auto topEntry = std::prev(stack_.end());
+    stack_.erase(std::remove_if(stack_.begin(), topEntry, removed), topEntry);
   }
 
   // Startup default-bind: push + announce bound (no previous-top semantics).
