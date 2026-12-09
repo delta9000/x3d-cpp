@@ -29,6 +29,7 @@
 #include "x3d/nodes/LineSet.hpp"
 #include "x3d/nodes/LoadSensor.hpp"
 #include "x3d/nodes/LOD.hpp"
+#include "x3d/nodes/NavigationInfo.hpp"
 #include "x3d/nodes/NormalInterpolator.hpp"
 #include "x3d/nodes/OrientationInterpolator.hpp"
 #include "x3d/nodes/PixelTexture.hpp"
@@ -51,6 +52,7 @@
 #include "x3d/nodes/X3DGroupingNode.hpp"
 #include "x3d/nodes/X3DMetadataObject.hpp"
 #include "x3d/nodes/X3DUrlObject.hpp"
+#include "x3d/nodes/X3DViewpointNode.hpp"
 
 #include <algorithm>
 #include <any>
@@ -550,6 +552,20 @@ void sceneStructure(const Scene &rootScene, Diagnostics &out) {
             points && points->getPointSizeMinValue() > points->getPointSizeMaxValue())
           add(out, Category::Range, Severity::Error,
               "PointProperties.pointSizeMinValue must not exceed pointSizeMaxValue");
+        if (const auto *viewpoint = dynamic_cast<const nodes::X3DViewpointNode *>(node)) {
+          const float near = viewpoint->getNearDistance();
+          const float far = viewpoint->getFarDistance();
+          if (near > 0.0f && far > 0.0f && std::isfinite(near) && std::isfinite(far) && near >= far)
+            add(out, Category::Range, Severity::Error,
+                node->nodeTypeName() + ".nearDistance must be less than farDistance");
+          if (near > 0.0f && std::isfinite(near) && far == -1.0f) {
+            const auto *nav =
+                dynamic_cast<const nodes::NavigationInfo *>(viewpoint->getNavigationInfo().get());
+            if (nav && nav->getVisibilityLimit() > 0.0f && near >= nav->getVisibilityLimit())
+              add(out, Category::Range, Severity::Error,
+                  node->nodeTypeName() + ".nearDistance must be less than its NavigationInfo.visibilityLimit");
+          }
+        }
         if (const auto *lod = dynamic_cast<const nodes::LOD *>(node); lod && !lod->getRange().empty()) {
           const auto &ranges = lod->getRange();
           if (std::ranges::any_of(ranges, [](float distance) { return !(distance > 0); }) ||

@@ -4665,6 +4665,23 @@
     X3DExecutionContext::cameraOf copies positive nearDistance and farDistance into CameraDesc nearPlane and
     farPlane. Tests: tests/scenes/Navigation/active-rebind-preserves-offset.
 
+- id: NAV-VIEWPOINT-CLIP-RECOVERY
+  nodes: [Viewpoint, OrthoViewpoint, GeoViewpoint, NavigationInfo]
+  component: Navigation
+  clause: "23.3.1, 23.4.4"
+  severity: low
+  status: closed
+  kind: interpretation
+  fields: [Viewpoint.nearDistance, Viewpoint.farDistance, NavigationInfo.visibilityLimit]
+  summary: The camera feed keeps an ordered projection when tolerant loading or a runtime edit produces incompatible clipping distances.
+  note: >-
+    On a finite far limit, the SDK reduces an incompatible near plane to
+    half the far distance when representable. With unlimited visibility, it
+    extends the projection far plane past the authored near distance when
+    representable and keeps farLimited false. Validation diagnoses
+    incompatible explicit pairs and an explicit near distance at or beyond
+    the finite visibility limit of a dedicated NavigationInfo.
+
 - id: LOADSENSOR-INLINE-URL-RELOAD
   nodes: [LoadSensor, Inline]
   component: Networking

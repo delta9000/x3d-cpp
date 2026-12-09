@@ -15990,19 +15990,31 @@
   source: 23.3.1/prose/26
   legacy: ["23.3.1@3c20bfeee3bc", "23.3.1@387b316fe2e1", "23.3.1@0957a6cd0f80", "23.4.6@3c20bfeee3bc", "23.4.6@0957a6cd0f80"]
   surface: host
-  status: partial
-  summary: "Perspective fieldOfView is greater than zero and below pi, on the smaller display dimension under normal aspect constraints. The ratio of half-angle tangents matches the aspect ratio and the larger angle cannot exceed pi."
-  evidence: ["model:LitFace.projection"]
-  remaining: "Verify exact invalid bounds and extreme rectangular aspects."
+  status: verified
+  summary: "Perspective fieldOfView is greater than zero and below pi. It gives the shorter display dimension's angle. The half-angle tangents follow the aspect ratio and the larger angle stays at or below pi."
+  evidence:
+    - "model:LitFace.projection"
+    - "native:validate checks open perspective field of view bounds at zero and pi"
+    - "native:validate compares authored perspective fields in the declared angle unit"
+    - "native:camera feed: perspective preserves the shorter angle at extreme aspects"
+    - "native:camera feed: declared angle units produce the same perspective projection"
+  sdk:
+    disposition: sdk
 
 - id: navigation-prose-clip-distances
   source: 23.3.1/prose/35
   legacy: ["23.3.1@105022e68110", "23.3.1@7854bf8880fb"]
   surface: host
-  status: partial
-  summary: "Positive authored near and far distances override NavigationInfo equivalents. The effective near distance precedes the far distance."
-  evidence: ["native:camera feed: clip planes from the Viewpoint, else the NavigationInfo"]
-  remaining: "Validate invalid authored pairs and fallback combinations, including layer-specific NavigationInfo."
+  status: verified
+  summary: "Positive authored clip distances override the corresponding value from the layer's bound NavigationInfo. Validation diagnoses invalid authored distances and statically known incompatible clip pairs. The camera feed handles runtime edits and provides ordered projection planes."
+  evidence:
+    - "native:camera feed: clip planes from the Viewpoint, else the NavigationInfo"
+    - "native:camera feed: clip overrides and fallback follow the layer's binding"
+    - "native:camera feed: an unlimited far plane stays beyond the authored near clip"
+    - "native:validate diagnoses unordered authored viewpoint clipping distances"
+    - "native:validate permits only the viewpoint clip sentinel or positive finite distances"
+  sdk:
+    disposition: sdk
 
 - id: navigation-prose-billboard
   source: 23.4.1/prose/3
