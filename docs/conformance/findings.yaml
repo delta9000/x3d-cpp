@@ -7279,15 +7279,22 @@
 
 - id: SOUND-COMPRESSOR-INPUT-DOMAINS
   nodes: [DynamicsCompressor]
+  component: Sound
   clause: "16.4.11"
   severity: minor
-  status: open
-  summary: Part 1's threshold and ratio ranges conflict with their defaults or the UOM.
+  status: closed
+  kind: interpretation
+  summary: The SDK uses the Web Audio and X3D UOM threshold and ratio domains.
   note: >-
-    The table gives threshold a nonnegative range and a negative default.
-    It includes zero in ratio, where the input-to-output slope is
-    undefined. The vendored UOM follows Web Audio for those inputs,
-    constraining threshold to -100 through 0 and ratio to 1 through 20.
+    The Part 1 table lists a nonnegative threshold range alongside its
+    negative default. It also allows a zero ratio, for which the curve
+    slope is undefined. For these two fields the SDK follows the X3D
+    4.0 UOM and section 1.19.2 of the dated Web Audio Recommendation
+    (17 June 2021), which agree on inclusive bounds of -100 to 0 dB
+    for threshold and 1 to 20 for ratio. The interpretation preserves
+    the authored defaults and fields' units. Native tests exercise
+    boundary acceptance, typed setter rejection, document range
+    diagnostics, and audible behavior at the boundaries.
 
 
 - id: SOUND-CONVOLVER-NORMALIZE-LATCH

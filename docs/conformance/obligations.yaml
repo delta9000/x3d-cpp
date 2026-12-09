@@ -19366,10 +19366,9 @@
 - id: sound-prose-compressor
   source: 16.4.11/prose/2
   surface: runtime
-  status: partial
-  summary: DynamicsCompressor follows the decibel threshold, soft-knee and ratio curve, applies the stated 10 dB attack and release times, and reports the amount of reduction.
-  evidence: ["native:a steady above-threshold signal settles at the ratio law", "native:DynamicsCompressor soft knee starts at threshold and joins the ratio slope", "native:DynamicsCompressor attack and release move ten decibels in their stated times", "native:DynamicsCompressor publishes the applied reduction after a stereo render"]
-  remaining: Resolve the Part 1 threshold and ratio ranges with the negative threshold default, the ratio formula, and the UOM field constraints.
+  status: verified
+  summary: DynamicsCompressor uses inclusive threshold bounds of -100 to 0 dB and ratio bounds of 1 to 20 under the documented interpretation. It applies the soft-knee and ratio curve, the 10 dB attack and release times, and reports the amount of reduction.
+  evidence: ["native:a steady above-threshold signal settles at the ratio law", "native:DynamicsCompressor soft knee starts at threshold and joins the ratio slope", "native:DynamicsCompressor attack and release move ten decibels in their stated times", "native:DynamicsCompressor publishes the applied reduction after a stereo render", "native:DynamicsCompressor enforces the documented threshold and ratio domains", "native:DynamicsCompressor uses boundary values in live PCM processing"]
   finding: SOUND-COMPRESSOR-INPUT-DOMAINS
   sdk:
     disposition: sdk
