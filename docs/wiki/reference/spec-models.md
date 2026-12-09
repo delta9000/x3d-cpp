@@ -66,6 +66,8 @@ per-corner values a host receives for one geometry node.
 | `tests/spec_models/statements.py` | EXTERNPROTO, UNIT and Anchor fragment models |
 | `tests/spec_models/text.py` | Text bounds and redraws, clause 15 |
 | `tests/spec_models/dis.py` | DIS network role states and local EspduTransform geometry, clause 28 |
+| `tests/spec_models/volume.py` | Volume, isosurface and segment placement bounds and visibility |
+| `tests/spec_models/volume_pixels.py` | Opacity, segment, contour and normal texture pixel models, clause 41 |
 | `scripts/spec_oracle.py` | The commands below |
 | `tests/spec_models/sound.py` | AudioClip playback and sound graph activation, clauses 8 and 16 |
 | `tests/test_spec_models.py`, `tests/test_spec_geometry.py` | Checks of the models and the comparison that need no build |
@@ -584,6 +586,25 @@ network messages, so the sensor stays inactive.
 after a local write to a standalone `EspduTransform.translation`
 (§28.3.3). Incoming PDU state, timestamps and dead-reckoning trajectories
 are exercised by the DIS C++ suite using a simulated transport.
+
+### Volume placement and rendering
+
+`VolumePlacement`, `IsoSurfacePlacement` and `SegmentedPlacement`
+compare the local box centred on the origin with the world bounds under a
+scaled and translated parent. They repeat the observation after resizing,
+hiding and restoring the node (§10.3.1, §41.2.2.1, §41.3.2).
+
+`VolumeOpacity` compares the endpoints of a two-texel transfer function,
+a transparent transfer function, and disabled top-level styles
+(§41.3.3, §41.4.7). `VolumeSegments` exercises the render style selected
+by the voxel's segment and checks default and explicit segment masks
+(§41.4.9). `IsoContour` checks a single isovalue crossing a ramp and the
+absence of a surface outside the data range or below the configured
+gradient tolerance (§41.4.6). `VolumeNormals` uses a directional light
+with the tone mapping equation to check the RGB to XYZ mapping, ignored
+alpha and fallback on insufficient components. The signed encoding is
+a stated reading (§41.2.2.2.2, §41.4.12). The software OpenGL smoke test
+is `x3d_poc_spec_volume_pixels_gl`.
 
 | Module | Nodes | Clauses |
 |---|---|---|

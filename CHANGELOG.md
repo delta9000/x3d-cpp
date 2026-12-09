@@ -32,6 +32,9 @@ versioning is [SemVer](https://semver.org) with the 0.x caveats in
 - **DIS mode and transform spec models.** Check network role flags on
   EspduTransform, ReceiverPdu, SignalPdu and TransmitterPdu, plus local
   EspduTransform geometry after a translation update.
+- **Volume rendering spec models.** Check local and transformed volume bounds,
+  opacity transfer and segment selection, isosurface presence, and normal
+  textures used for tone mapping.
 
 - **Layered transparency pixel model.** `LayeredTransparency` checks
   `Appearance.alphaMode`, MASK coverage at `alphaCutoff`, and the alpha
@@ -1131,6 +1134,8 @@ versioning is [SemVer](https://semver.org) with the 0.x caveats in
 - **ECMAScript direct field writes.** Duktape forwards vector component
   assignments and MF field index assignments on another node. Multiple
   writes in one callback merge and emit the complete field on return.
+- **Volume rendering.** A disabled top-level VolumeData style now suppresses
+  drawing. One- and two-component vector textures use implicit gradients.
 
 - **PhysicalMaterial light and occlusion (§12.4.6, §17.2.2.6).** The CPU and
   GL reference renderers apply the metal fraction once to diffuse reflection

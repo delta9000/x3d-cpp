@@ -1519,3 +1519,15 @@ def test_dis_mode_transition_flips_only_the_old_and_new_roles() -> None:
     assert events["isNetworkReader"].want.values == (True,)
     assert events["isNetworkWriter"].presence == fw.MAY
     assert prediction.stored[3]["isActive"][0].values == (False,)
+
+
+def test_volume_placement_models_scaled_and_translated_bounds() -> None:
+    from tests.spec_models.volume import VolumePlacement
+
+    model = instance(VolumePlacement)
+    model.centre, model.scale, model.initial = (3, 2, -1), (2, 0.5, 1), (2, 4, 6)
+    local, world = model.predict([]).frames[0]
+    sample = {"boundsMin": [-1, -2, -3], "boundsMax": [1, 2, 3],
+              "worldMin": [1, 1, -4], "worldMax": [5, 3, 2]}
+    assert local.check(sample) and world.check(sample)
+    assert model.predict(model.sends).frames[3][0].check({})

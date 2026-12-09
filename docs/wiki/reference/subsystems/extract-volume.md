@@ -103,7 +103,9 @@ fit, and the opacity correction uses the widened step.
 | ToneMapped | `Cg = Σ (cc warmColor + (1 − cc) coolColor)`, `cc = (1 + L·n) / 2`; opacity kept |
 | Blended | `Cg = clamp(Cv w1 + Cb w2)`, `Og = clamp(Ov w1 + Ob w2)` with (Cb, Ob) the second `voxels` through `renderStyle` (the default OpacityMap when NULL). Weights: CONSTANT, ALPHA1 (Ov), ALPHA2 (Ob), ONE_MINUS_ALPHA1, ONE_MINUS_ALPHA2, TABLE (the transfer function's first component at (Ov, Ob); Ov when NULL) |
 
-A disabled style is treated as absent.
+A disabled top-level `VolumeData` style suppresses the volume contribution.
+Within a composed style, disabled stages are skipped. Normal and gradient
+textures with fewer than three components use the implicit voxel gradient.
 
 | Choice the spec leaves open | Behaviour |
 |---|---|
