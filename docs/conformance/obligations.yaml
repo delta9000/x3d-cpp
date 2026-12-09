@@ -3368,7 +3368,7 @@
   summary: Runtime removal of an enabled active ProximitySensor reports exit and both pose outputs.
   evidence:
     - "native:view dependent: pose sensors deliver all four events on removal and reinsertion"
-  remaining: Stable-pose removal delivers both poses through ROUTEs. Verify removal concurrent with viewer or ancestor motion and removal of only the occupied placement of a shared sensor.
+  remaining: Stable-pose whole-node removal delivers both poses through ROUTEs. With an occupied placement at the origin and a surviving USE translated 10 m on X, removing only the occupied placement emits position -10 0 0 from the surviving frame and omits orientation. Verify the occupied frame and both outputs, including concurrent viewer or ancestor motion.
 
 - id: environmental-transform-nonnegative-size
   source: 22.4.2@bbc437e8f5e1
