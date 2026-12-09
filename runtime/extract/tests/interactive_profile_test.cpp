@@ -402,7 +402,7 @@ TEST_CASE("Interactive: viewpoint transitions animate, and jump FALSE keeps the 
 }
 
 TEST_CASE("Interactive: EXAMINE orbits about centerOfRotation") {
-  Host host(R"(<NavigationInfo type='"EXAMINE"'/>
+  Host host(R"(<NavigationInfo type='"EXAMINE" "LOOKAT"'/>
 <Viewpoint position='1 0 10' centerOfRotation='1 0 0'/>)");
   auto &ctx = host.ctx();
   ctx.setPointerPresent(true);

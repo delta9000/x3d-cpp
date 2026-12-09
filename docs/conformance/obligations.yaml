@@ -15890,19 +15890,30 @@
   source: 23.3.1/prose/2
   legacy: ["23.3.1@08051bf940db"]
   surface: host
-  status: partial
-  summary: "Navigation changes a viewer offset, preserving authored viewpoint position and orientation. It remains relative to the active viewpoint and its ancestors even when they animate."
-  evidence: ["native:viewpoint offset: navigation preserves authored"]
-  remaining: "Verify user input during animated viewpoints and ancestor motion across the supported modes."
+  status: verified
+  finding: NAV-LIVE-STEERING-ORIENTATION
+  summary: "Navigation changes the viewer offset while preserving authored pose. Steering and pivot gestures follow the active Viewpoint and its animated ancestors."
+  evidence:
+    - "native:viewpoint offset: navigation preserves authored"
+    - "native:Session navigation: steering follows a live viewpoint orientation in WALK and FLY"
+    - "native:Session navigation: pivot gestures compose with authored motion and animated ancestors"
+    - "native:collision: ancestor motion is clipped until its blocking geometry moves away"
+  sdk:
+    disposition: sdk
 
 - id: navigation-prose-navigation-up-down
   source: 23.3.1/prose/8
   legacy: ["23.3.1@619b7180256a", "23.3.1@314d3fe64676", "23.4.4@c875b6f1e3e2"]
   surface: host
-  status: partial
-  summary: "Up and down use positive and negative Y in the bound viewpoint coordinate frame. Terrain down follows the accumulated ancestor transforms without the viewpoint orientation."
-  evidence: ["model:WalkTerrain.step", "native:collision: WALK gravity, terrain following and step height"]
-  remaining: "Exercise rotating and nonuniformly scaled ancestors with terrain following."
+  status: verified
+  summary: "FLY up and WALK terrain down follow the accumulated ancestor transforms independently of viewpoint orientation. The terrain-height check uses uniform scale. Clause 23.4.4 leaves non-uniform scale results undefined."
+  evidence:
+    - "model:WalkTerrain.step"
+    - "native:Session navigation: FLY rises along the viewpoint's +Y, not the view's"
+    - "native:Session navigation: switching WALK and FLY uses the rotated Viewpoint frame"
+    - "native:Session navigation: WALK follows an animating parent's down axis while the eye pitches"
+  sdk:
+    disposition: sdk
 
 - id: navigation-prose-stack
   source: 23.3.1/prose/10
@@ -15989,10 +16000,15 @@
   source: 23.3.1/prose/30
   legacy: ["23.3.1@f421630f54b5"]
   surface: host
-  status: partial
-  summary: "centerOfRotation is expressed in the viewpoint local frame and controls supported orbit behavior, subject to the stated EXAMINE and LOOKAT allowances."
-  evidence: ["native:navigation: EXAMINE drag orbits about centerOfRotation"]
-  remaining: "Verify reorientation, unsupported-mode behavior and point-of-rotation interaction."
+  status: verified
+  summary: "EXAMINE uses the viewpoint-local authored center when LOOKAT is available. Otherwise the SDK uses its default center or a point chosen through a browser operation, such as EXPLORE Shift-click."
+  evidence:
+    - "native:Interactive: EXAMINE orbits about centerOfRotation"
+    - "native:Session navigation: authored orbit center is used only with LOOKAT available"
+    - "native:Session navigation: LOOKAT supplies the EXAMINE pivot for collision and proximity"
+    - "native:navigation gestures: EXPLORE Shift click sets the point of rotation over a TouchSensor"
+  sdk:
+    disposition: sdk
 
 - id: navigation-prose-perspective-fov
   source: 23.3.1/prose/26

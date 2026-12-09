@@ -404,7 +404,7 @@ TEST_CASE("navigation_geoviewpoint_examine") {
   setF(gvp, "position", std::any(SFVec3d{0,0,10}));          // double-precision
   setF(gvp, "centerOfRotation", std::any(SFVec3d{0,0,0}));
   auto nav = createX3DNode("NavigationInfo");
-  dynamic_cast<NavigationInfo &>(*nav).setType({"EXAMINE"});
+  dynamic_cast<NavigationInfo &>(*nav).setType({"EXAMINE", "LOOKAT"});
 
   Scene scene;
   scene.addRootNode(shape);
