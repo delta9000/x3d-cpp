@@ -16184,10 +16184,12 @@
   source: 23.4.5/prose/3
   legacy: ["23.4.5@185537d9ac80", "23.4.5@e4966d8dd59b", "23.4.5@81858679209d"]
   surface: host
-  status: partial
+  status: verified
   summary: "OrthoViewpoint uses parallel rays with minimum extents below maximum extents in both axes. The projection centers and fits uniformly to the display rectangle."
-  evidence: ["native:scene extractor snapshot: camera() reports an OrthoViewpoint as ortho"]
-  remaining: "Verify reversed field values, offset centering and non-square viewport behavior."
+  evidence:
+    - "native:range warnings: OrthoViewpoint fieldOfView arity and extent order"
+    - "native:camera feed: off-center orthographic projection and picking agree in non-square viewports"
+    - "native:CPU renderer centers off-axis orthographic geometry with uniform pixel scale"
 
 - id: navigation-prose-view-all
   source: 23.4.6/prose/6
