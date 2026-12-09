@@ -95,7 +95,7 @@ RuntimeSession::RuntimeSession(X3DDocument doc, SessionOptions options)
       options.scripts.resolver ? nullptr : options.assetResolverWithBase;
   const std::string scriptBase = options.baseUrl;
   budget_.check("RuntimeSession::create");
-  ctx_.buildSceneGraph(doc_.scene);
+  ctx_.buildSceneGraph(doc_.scene, options.scripts.worldUrl);
   budget_.check("RuntimeSession::create");
   bridge_ = ctx_.buildFrom(doc_.scene);
   budget_.check("RuntimeSession::create");

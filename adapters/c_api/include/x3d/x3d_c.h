@@ -1110,10 +1110,10 @@ typedef struct x3d_anchor_activation {
 } x3d_anchor_activation;
 typedef void (*x3d_anchor_handler)(void *user, const x3d_anchor_activation *activation);
 
-/* A Script's Browser.loadURL or Browser.replaceWorld (ISO/IEC 19777-1
- * clause 6). The runtime acts on neither: the host loads the url or makes the
- * next session after the tick returns. Every view is valid only during the
- * callback, which runs inside x3d_session_tick, once per call in call order. */
+/* A Script's external Browser.loadURL or Browser.replaceWorld request.
+ * The host loads the URL or makes the next session after the tick returns.
+ * Every view is valid only during the callback, which runs inside
+ * x3d_session_tick in call order. */
 typedef uint32_t x3d_browser_request_kind;
 enum { X3D_BROWSER_LOAD_URL = 1, X3D_BROWSER_REPLACE_WORLD = 2 };
 typedef struct x3d_world x3d_world;
@@ -1193,11 +1193,13 @@ typedef struct x3d_session_options {
    * resource_handler (X3D_RESOURCE_SCRIPT), else from the document's directory.
    * Without an engine the session fails with X3D_ERR_UNSUPPORTED. */
   uint8_t scripts;
-  /* Receives Script Browser.loadURL and replaceWorld calls. NULL: those calls
-   * throw in script code. */
+  /* Receives external Browser.loadURL and replaceWorld requests. NULL: those
+   * requests throw in script code. Local Viewpoint fragments bind in the SDK. */
   x3d_browser_handler browser_handler;
   void *browser_user;
-  /* Browser.getWorldURL and currentScene.worldURL. NULL: empty. Copied. */
+  /* URL of the loaded world. A matching #DEF selects the initial Viewpoint,
+   * even with scripts disabled. Also reports Browser.getWorldURL and
+   * currentScene.worldURL. NULL: empty. Copied. */
   const char *world_url;
   /* Stops x3d_session_create, and is checked before each tick (the tick then
    * changes nothing, queued events included) and during snapshot and delta

@@ -1595,6 +1595,8 @@ x3d_status x3d_session_create_with_options(x3d_doc **doc, const x3d_session_opti
                 valid, valid ? std::string() : std::string(error ? error : "rejected by the host")};
           };
     }
+    if (has(offsetof(x3d_session_options, world_url), sizeof(const char *)) && opts->world_url)
+      options.scripts.worldUrl = opts->world_url;
     if (has(offsetof(x3d_session_options, scripts), sizeof(uint8_t)) && opts->scripts) {
       auto engine = makeScriptEngine();
       require(engine != nullptr, X3D_ERR_UNSUPPORTED, "this library was built without a Script engine");
@@ -1602,9 +1604,6 @@ x3d_status x3d_session_create_with_options(x3d_doc **doc, const x3d_session_opti
       options.scripts.sceneFactory = x3d::codec::makeStringSceneFactory();
       if (!options.assetResolverWithBase)
         options.scripts.resolver = runtime::io::file::makeFileResolver(options.baseUrl);
-      if (has(offsetof(x3d_session_options, world_url), sizeof(const char *)) &&
-          opts->world_url)
-        options.scripts.worldUrl = opts->world_url;
       if (has(offsetof(x3d_session_options, browser_user), sizeof(void *)) &&
           opts->browser_handler) {
         session->browserHandler = opts->browser_handler;

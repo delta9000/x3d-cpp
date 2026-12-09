@@ -6231,9 +6231,9 @@
 - id: networking-anchor-world-fragment
   source: 9.4.1/prose/9
   surface: host
-  status: gap
+  status: verified
   summary: "Loading a replacement world selects its named Viewpoint or uses default binding when that name is absent."
-  remaining: "Exercise both cases through a host that replaces the running world."
+  evidence: ["native:C API: replacement world URL selects its startup camera without scripts"]
 
 - id: networking-anchor-fragment
   source: 9.4.1@7b7418e8790e
@@ -15899,13 +15899,14 @@
 - id: navigation-prose-stack
   source: 23.3.1/prose/10
   surface: host
-  status: partial
+  status: verified
   summary: "Initial selection binds the first or URL-named viewpoint. TRUE pushes or replaces the top, FALSE removes, and deletion acts as unbind. Top replacements publish old and new isBound at the same timestamp."
   evidence:
     - "native:Interactive: Viewpoint bind stack, orientation and bind outputs"
     - "native:viewpoint bind: delete detach"
     - "native:Session viewpoint bind: eager Inline bindables are excluded from startup stacks"
-  remaining: "Verify URL-named initial selection and stack transitions caused by deletion during an event cascade."
+    - "native:Session viewpoint bind: the world URL selects the initial Viewpoint"
+    - "native:Session viewpoint bind: routed Inline unload interrupts an in-flight transition"
   sdk:
     disposition: sdk
 
@@ -15913,13 +15914,13 @@
   source: 23.3.1/prose/9
   legacy: ["23.3.1@e268c11e821b", "23.3.1@84539521cd21"]
   surface: host
-  status: partial
+  status: verified
   summary: "A discontinuous jump skips collision and sends proximity exit and enter at the bind timestamp for the old and new volumes. jump FALSE preserves the viewer pose."
   evidence:
     - "model:ViewpointTransition.jump-enter"
     - "model:ViewpointTransition.no-jump"
     - "native:Interactive: Anchor overrides jump without writing the authored Viewpoint"
-  remaining: "Exercise simultaneous routes, multiple sensors and deletion while a jump is pending."
+    - "native:Session viewpoint bind: routed Inline unload interrupts an in-flight transition"
   sdk:
     disposition: sdk
 
@@ -15936,10 +15937,13 @@
   source: 23.3.1/prose/31
   legacy: ["23.3.1@0fe610907626", "23.4.4@baab42ade934"]
   surface: host
-  status: partial
+  status: verified
   summary: "A URL fragment selects the named viewpoint on load, with first viewpoint fallback for a missing name. Local Anchor or loadURL binding treats jump as TRUE. Restrictions on navigation modes suppress intervening collision and other events during such jumps."
-  evidence: ["native:Interactive: Anchor binds in-scene viewpoints and hands other urls to the host"]
-  remaining: "Select a named initial Viewpoint from a world URL and verify fallback for a missing name through the SDK loading boundary."
+  evidence:
+    - "native:Interactive: Anchor binds in-scene viewpoints and hands other urls to the host"
+    - "native:Interactive: Anchor overrides jump without writing the authored Viewpoint"
+    - "native:Session viewpoint bind: the world URL selects the initial Viewpoint"
+    - "native:C API: replacement world URL selects its startup camera without scripts"
   sdk:
     disposition: sdk
 

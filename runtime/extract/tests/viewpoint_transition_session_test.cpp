@@ -97,6 +97,7 @@ TEST_CASE("Session viewpoint bind: eager Inline bindables are excluded from star
   </Scene></X3D>)", x3d::codec::Encoding::XML, "", x3d::codec::localFileProtoResolver, resolver);
   sdk::SessionOptions options;
   options.inlineResolver = resolver;
+  options.scripts.worldUrl = "https://example.test/main.x3d#InlineView";
   auto s = sdk::RuntimeSession::create(std::move(doc), options);
   const auto local = s->scene().resolve("LocalView");
   const auto nav = s->scene().resolve("LocalNav");
@@ -122,4 +123,101 @@ TEST_CASE("Session viewpoint bind: eager Inline bindables are excluded from star
   s->context().postEvent(inl.get(), "load", SFBool{false});
   s->tick(2);
   CHECK(s->context().boundViewpoint() == local.get());
+}
+
+TEST_CASE("Session viewpoint bind: the world URL selects the initial Viewpoint") {
+  for (const std::string fragment : {"#Named", "#N%61med", "#Absent", "#NotAViewpoint", "#N%zzmed", "#"}) {
+    CAPTURE(fragment);
+    sdk::SessionOptions options;
+    options.scripts.worldUrl = "https://example.test/world.x3d?version=2" + fragment;
+    auto s = sdk::RuntimeSession::create(sdk::parseDocument(R"(
+<X3D profile='Full' version='4.0'><Scene>
+  <NavigationInfo DEF='DefaultNav'/>
+  <Viewpoint DEF='First' position='0 0 10'/>
+  <Viewpoint DEF='Named' position='0 0 30' jump='false'>
+    <NavigationInfo DEF='NamedNav' containerField='navigationInfo' type='"NONE"'/>
+  </Viewpoint>
+  <Group DEF='NotAViewpoint'/>
+</Scene></X3D>)"), options);
+    const bool named = fragment == "#Named" || fragment == "#N%61med";
+    const auto first = s->scene().resolve("First");
+    const auto chosen = s->scene().resolve(named ? "Named" : "First");
+    const auto nav = s->scene().resolve(named ? "NamedNav" : "DefaultNav");
+    REQUIRE(first);
+    REQUIRE(chosen);
+    REQUIRE(nav);
+    CHECK(s->context().boundViewpoint() == chosen.get());
+    CHECK(s->context().boundNavigationInfo() == nav.get());
+    CHECK(s->context().cameraWorldPosition().z == doctest::Approx(named ? 30 : 10));
+    CHECK(x3d::runtime::geombounds::getField<bool>(*first, "isBound", false) == !named);
+    CHECK(x3d::runtime::geombounds::getField<bool>(*chosen, "isBound", false));
+    if (named) {
+      s->context().postEvent(chosen.get(), "set_bind", SFBool{false});
+      s->tick(1);
+      CHECK(s->context().boundViewpoint() == nullptr);
+    }
+  }
+}
+
+TEST_CASE("Session viewpoint bind: routed Inline unload interrupts an in-flight transition") {
+  x3d::runtime::InlineResolver resolver = [](const x3d::core::MFString &, const std::string &) {
+    auto child = sdk::parseDocument(R"(<X3D profile='Full' version='4.0'><Scene>
+      <Viewpoint DEF='Away' position='0 0 50'/><EXPORT localDEF='Away'/>
+    </Scene></X3D>)");
+    return std::make_shared<x3d::runtime::Scene>(std::move(child.scene));
+  };
+  auto doc = x3d::codec::parseDocument(R"(<X3D profile='Full' version='4.0'><Scene>
+    <NavigationInfo DEF='Nav' transitionTime='4'/>
+    <Viewpoint DEF='Home' position='0 0 10'/>
+    <Inline DEF='Library' url='"library.x3d"'/><IMPORT inlineDEF='Library' importedDEF='Away'/>
+    <BooleanFilter DEF='Control'/>
+    <ROUTE fromNode='Control' fromField='inputNegate' toNode='Library' toField='load'/>
+    <ProximitySensor DEF='HomeVolume' center='0 0 10' size='4 4 4'/>
+    <ProximitySensor DEF='AwayVolume' center='0 0 50' size='4 4 4'/>
+  </Scene></X3D>)", x3d::codec::Encoding::XML, "", x3d::codec::localFileProtoResolver, resolver);
+  sdk::SessionOptions options;
+  options.inlineResolver = resolver;
+  auto s = sdk::RuntimeSession::create(std::move(doc), options);
+  auto &ctx = s->context();
+  const auto home = s->scene().resolve("Home");
+  const auto away = s->scene().resolve("Away");
+  const auto control = s->scene().resolve("Control");
+  const auto nav = s->scene().resolve("Nav");
+  const auto awayVolume = s->scene().resolve("AwayVolume");
+  REQUIRE(home);
+  REQUIRE(away);
+  REQUIRE(control);
+  REQUIRE(nav);
+  REQUIRE(awayVolume);
+  std::vector<double> completed;
+  std::vector<double> homeBindings;
+  std::vector<double> awayBindings;
+  ctx.observe(nav.get(), "transitionComplete", [&](const auto &event) { completed.push_back(event.time); });
+  ctx.observe(home.get(), "isBound", [&](const auto &event) {
+    if (!std::any_cast<SFBool>(event.value)) homeBindings.push_back(event.time);
+  });
+  ctx.observe(away.get(), "isBound", [&](const auto &event) {
+    if (std::any_cast<SFBool>(event.value)) awayBindings.push_back(event.time);
+  });
+  int awayEntries = 0;
+  ctx.observe(awayVolume.get(), "enterTime", [&](const auto &) { ++awayEntries; });
+  s->tick(0);
+  ctx.postEvent(away.get(), "set_bind", SFBool{true});
+  s->tick(1);
+  CHECK(homeBindings == std::vector<double>{1});
+  CHECK(awayBindings == homeBindings);
+  s->tick(2);
+  CHECK(ctx.cameraWorldPosition().z == doctest::Approx(20));
+
+  ctx.postEvent(control.get(), "set_boolean", SFBool{true});
+  s->tick(2.25);
+  CHECK(ctx.boundViewpoint() == home.get());
+  CHECK_FALSE(x3d::runtime::geombounds::getField<bool>(*away, "isBound", true));
+  CHECK(x3d::runtime::geombounds::getField<double>(*away, "bindTime", -1) == doctest::Approx(2.25));
+  s->tick(5);
+  CHECK(completed.empty());
+  s->tick(6.25);
+  CHECK(ctx.cameraWorldPosition().z == doctest::Approx(10));
+  CHECK(completed == std::vector<double>{6.25});
+  CHECK(awayEntries == 0);
 }

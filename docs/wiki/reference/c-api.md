@@ -392,7 +392,7 @@ Script world requests reach the host through two more options:
 
 | Option | Effect |
 |---|---|
-| `world_url` | Copied; answers `Browser.getWorldURL()`. NULL: empty |
+| `world_url` | Copied. A matching `#DEF` selects the startup Viewpoint even with scripts disabled. A missing or ineligible name uses the normal default. Also supplies `Browser.getWorldURL()`. NULL means empty. |
 | `browser_handler`, `browser_user` | Called inside `x3d_session_tick`, once per `Browser.loadURL` or `replaceWorld`, in call order, after the tick's cascade. NULL: those calls throw in script code |
 
 | `x3d_browser_request` member | Meaning |
