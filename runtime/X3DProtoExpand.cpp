@@ -9,6 +9,29 @@
 #include <span>
 
 namespace x3d::runtime::proto_detail {
+
+void collectDefinitionDepthIssues(const ProtoDeclaration &root, Profile profile,
+                                  std::set<std::string> &issues) {
+  if (profile != Profile::Full && profile != Profile::Immersive) return;
+  std::unordered_map<const ProtoDeclaration *, unsigned> checkedDepths;
+  const auto walk = [&](auto &&self, const ProtoDeclaration &decl, unsigned depth) -> void {
+    auto &deepest = checkedDepths[&decl];
+    if (depth <= deepest) return;
+    deepest = depth;
+    if (depth > 5) {
+      issues.insert("PROTO '" + decl.name + "' exceeds 5 definition levels in " +
+                    toString(profile));
+      return;
+    }
+    // A PROTO instance can reach another definition scope. Only declarations
+    // authored under this declaration increase its lexical depth.
+    forEachAuthoredStatement(decl.body, [&](const ProtoBodyStatement &statement) {
+      if (statement.proto) self(self, *statement.proto, depth + 1);
+    });
+  };
+  walk(walk, root, 1);
+}
+
 static void bindProgrammaticProto(ProtoInstance &instance, const Scene &scene) {
   if (!instance.declarationUnavailableAtRead && !instance.declaration && !instance.externDeclaration)
     instance.declaration = scene.findProto(instance.name);
@@ -532,6 +555,9 @@ static std::shared_ptr<X3DNode> expandInstanceWithPendingBody(
     // Retain the selected external source on the expanded ProtoInstance. The
     // instance is copied into Scene::expandedSources after this call.
     checkExternInterface(inst, *decl, baseUrl, warnings);
+    if (decl->sourceProfile && decl->sourceVersion == core::X3DVersion{4, 0})
+      proto_detail::collectDefinitionDepthIssues(*decl, *decl->sourceProfile,
+                                                scene.externalProtoDefinitionDepthIssues);
     // Each instance resolves (and may re-fetch) its declaration; the fetched
     // document's warnings are reported once per collection, not per instance.
     for (const auto &w : decl->sourceWarnings)

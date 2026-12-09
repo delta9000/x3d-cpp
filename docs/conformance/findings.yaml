@@ -6875,6 +6875,21 @@
     are sent to the receiver. Java's stream service submits text through
     the same path.
 
+- id: PROFILE-PROTO-LEXICAL-DEPTH
+  nodes: [ProtoInstance, Inline, Group]
+  clause: "4.4.4.3–4.4.4.4, E.6 Table E.4, F.6 Table F.4"
+  severity: minor
+  status: fixed
+  summary: Strict Immersive and Full validation counts five lexical PROTO definition levels per X3D 4.0 source.
+  note: >-
+    Count the outer definition as level one and count each definition
+    authored in its scope, including definitions placed inside body nodes.
+    A reference to a sibling or loaded EXTERNPROTO does not add to that
+    depth. Inline and selected EXTERNPROTO sources are checked against
+    their own edition and profile. An external depth diagnostic survives
+    expansion when a local wrapper and an external instance share a
+    primary node.
+
 - id: PROFILE-FULL-NURBS-CAPACITIES
   nodes: [ContourPolyline2D, NurbsCurve, NurbsCurve2D, NurbsPatchSurface, NurbsSweptSurface, NurbsSwungSurface, NurbsTextureCoordinate, NurbsTrimmedSurface]
   clause: "F.5 Table F.3, F.6 Table F.4, 27.2.3, 27.3.2, 27.4.2, 27.4.10–27.4.13"

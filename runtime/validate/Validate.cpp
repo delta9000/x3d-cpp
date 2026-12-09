@@ -902,16 +902,12 @@ ProtoUse inspectProtoDeclarations(const Scene &scene, Diagnostics *statements,
     }
     for (const auto &instance : declaration->body.nestedInstances)
       nestedIsReferences(*declaration, instance, sourceDocument, interfaceNames);
-    const auto inspectStatement = [&](const ProtoBodyStatement &statement) {
+    proto_detail::forEachAuthoredStatement(declaration->body, [&](const ProtoBodyStatement &statement) {
       if (statement.kind == ProtoBodyStatement::Kind::Proto && statement.proto)
         pending.push_back({statement.proto.get(), externalRoot});
       else if (statement.kind == ProtoBodyStatement::Kind::ExternProto)
         inspectExtern(statement.externProto);
-    };
-    for (const auto &statement : declaration->body.statements) inspectStatement(statement);
-    for (const auto &[parent, localStatements] : declaration->body.nodeStatements)
-      if (!parent.expired())
-        for (const auto &statement : localStatements) inspectStatement(statement);
+    });
 
     // Walk template nodes in either source, using the declaration's own
     // scope. Imported definitions retain their own edition and profile.
@@ -2108,7 +2104,7 @@ void profileAuthoredLimits(const Scene &scene, Diagnostics &out) {
   };
   // Expanded instances can expose a second copy of a fieldValue already
   // present in their authored placement. Emit each diagnostic once per scene.
-  std::set<std::string> oversizedValues;
+  std::set<std::string> oversizedValues = scene.externalProtoDefinitionDepthIssues;
   const auto checkInterfaceCapacity = [&](Profile profile, std::string_view nodeType,
                                           const auto &fields, std::size_t limit) {
     if (profile != Profile::Full && profile != Profile::Immersive) return;
@@ -2202,7 +2198,10 @@ void profileAuthoredLimits(const Scene &scene, Diagnostics &out) {
     auto nodes = scene.rootNodes;
     for (const auto &[name, node] : scene.defs)
       if (node && name == node->getDEF()) check(*profile, "DEF", name);
-    for (const auto &decl : scene.protoDeclarations) enqueue(decl, *profile);
+    for (const auto &decl : scene.protoDeclarations) {
+      if (decl) proto_detail::collectDefinitionDepthIssues(*decl, *profile, oversizedValues);
+      enqueue(decl, *profile);
+    }
     for (const auto &external : scene.externProtoDeclarations)
       if (external) checkInterface(*profile, *external);
     for (const auto &instance : scene.protoInstances) appendInstanceValues(instance, *profile, nodes);
@@ -2244,15 +2243,10 @@ void profileAuthoredLimits(const Scene &scene, Diagnostics &out) {
     for (const auto &field : decl->interface)
       nodes.insert(nodes.end(), field.nodeDefault.begin(), field.nodeDefault.end());
     for (const auto &instance : decl->body.nestedInstances) appendInstanceValues(instance, profile, nodes);
-    const auto inspectStatements = [&](const auto &statements) {
-      for (const auto &statement : statements) {
-        if (statement.proto) enqueue(statement.proto, profile);
-        if (statement.externProto) checkInterface(profile, *statement.externProto);
-      }
-    };
-    inspectStatements(decl->body.statements);
-    for (const auto &[parent, statements] : decl->body.nodeStatements)
-      if (!parent.expired()) inspectStatements(statements);
+    proto_detail::forEachAuthoredStatement(decl->body, [&](const ProtoBodyStatement &statement) {
+      if (statement.proto) enqueue(statement.proto, profile);
+      if (statement.externProto) checkInterface(profile, *statement.externProto);
+    });
     visitNodes(std::move(nodes), *decl->authorFields, profile, false);
   }
   for (const auto &message : oversizedValues)
