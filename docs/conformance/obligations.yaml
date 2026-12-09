@@ -15660,12 +15660,15 @@
 - id: shape-prose-texture-transform-selection
   source: 12.2.4.2/prose/6
   legacy: ["12.2.4.2@2ca1a03e681a", "12.2.4.2@e020309eca61"]
-  surface: host
-  status: gap
-  summary: "A material mapping uses the matching single transform or a named child of MultiTextureTransform. A sole child is equivalent to its standalone form. An empty mapping uses the first transform when present."
-  remaining: "Verify independent 2D coordinate and transform selection, including a named transform when the corresponding named coordinate stream is absent. Verify the chosen cross-dimensional behavior."
-  sdk:
-    disposition: sdk
+  surface: runtime
+  status: verified
+  summary: "A material mapping selects the transform independently of the coordinates. Empty and unmatched names use the first transform. Generated coordinates receive the same transform selection through the descriptor. A mapping edit updates both the descriptor and any changed baked UVs."
+  evidence:
+    - "native:2D material textures independently select a coordinate set and a transform"
+    - "native:2D material generators use the transform selected by material mapping"
+    - "native:2D Appearance stages preserve positional transforms and identity for gaps"
+    - "native:texture extract: texture transform params list of"
+    - "native:x3d_cpuraster_texture_3d_test"
 
 - id: shape-prose-texture-transform-selection-3d
   source: 12.2.4.2/prose/6
@@ -16034,13 +16037,14 @@
 - id: texturing-prose-multitransforms
   source: 18.4.5/prose/2
   legacy: ["18.4.5@81f7d3b9c675", "18.4.5@1441c8d58f64", "18.4.5@0f01abb4728b", "18.4.5@3a71986fac07"]
-  surface: host
-  status: partial
-  summary: "MultiTextureTransform stage order is positional for Appearance and named for material slots. Each child is a single transform or NULL. A sole child equals standalone and a missing stage transform is identity."
-  evidence: ["model:MultiTextureStages.stage-order"]
-  remaining: "Verify 2D named and positional transform paths with sole, short and sparse lists. Verify rendered samples with mixed-dimensional stages."
-  sdk:
-    disposition: sdk
+  surface: runtime
+  status: verified
+  summary: "MultiTextureTransform uses positional order for Appearance and names for material slots. A sole child acts as a standalone transform. Null and absent positions in a multi-child list use identity. A mixed 2D and 3D Appearance uses the transform assigned to each stage."
+  evidence:
+    - "native:2D Appearance stages preserve positional transforms and identity for gaps"
+    - "native:2D material textures independently select a coordinate set and a transform"
+    - "native:Appearance volume stages use identity for empty or missing transform positions"
+    - "native:x3d_cpuraster_texture_3d_test"
 
 - id: texturing-prose-multitransforms-3d
   source: 18.4.5/prose/2

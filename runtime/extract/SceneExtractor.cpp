@@ -407,6 +407,8 @@ RenderDelta SceneExtractor::deltaWalk() {
   appendTextInvalidation(dirtyGeometry);
   for (const auto &[geom, change] : dirtyGeometry)
     refreshGeometry(geom, change, delta, localXf);
+  std::unordered_set<RenderItemId> geometrySeen(delta.updatedGeometry.begin(),
+                                                delta.updatedGeometry.end());
 
   for (const X3DNode *n : dirty.changedNodes()) {
     const unsigned f = dirty.flags(n);
@@ -431,7 +433,7 @@ RenderDelta SceneExtractor::deltaWalk() {
       const auto &dependentItems = depsOf(materialDeps_, n);
       for (RenderItemId id : dependentItems) {
         if (!materialSeen.insert(id).second) continue;
-        refreshMaterial(id);
+        refreshMaterial(id, delta, geometrySeen);
         delta.updatedMaterial.push_back(id);
       }
     }
@@ -440,7 +442,7 @@ RenderDelta SceneExtractor::deltaWalk() {
   const auto pendingMaterials = pendingMaterials_;
   for (RenderItemId id : pendingMaterials) {
     if (!liveIds_.count(id) || !materialSeen.insert(id).second) continue;
-    refreshMaterial(id);
+    refreshMaterial(id, delta, geometrySeen);
     delta.updatedMaterial.push_back(id);
   }
 
@@ -1924,7 +1926,17 @@ void SceneExtractor::refreshGeometry(const X3DNode *geom, const GeometryChange &
       continue;
     }
     MeshRef mesh = cachedRawMesh(geom, nullptr, displacingCoordOwner(geom, rec.path));
-    rec.mesh = bakedMesh(geom, mesh, ttParamsOfItem(id));
+    auto appearance = geombounds::getNode(*rec.path.back(), "appearance");
+    if (appearance && geombounds::getNode(*appearance, "textureTransform")) {
+      // Recompute the plan from the authored stage and mapping fields. The
+      // published material's channels already address the previous bake.
+      auto material = materialOf(appearance.get());
+      for (auto *side = &material; side; side = side->backMaterial.get())
+        enrichTextureRefs(side->textures, geom, appearance.get());
+      rec.mesh = bakedMesh(geom, mesh, planTextureCoordinateBake(*mesh, material, appearance.get()));
+    } else {
+      rec.mesh = mesh;
+    }
     rec.geometry.contentVersion = meshContentVersion(geom, rec.mesh);
     if (rec.skin) {
       const auto *humanoid = rec.skin->binding->humanoid;
@@ -2022,7 +2034,8 @@ void SceneExtractor::rememberPendingMaterial(RenderItemId id) {
   else pendingMaterials_.erase(id);
 }
 
-void SceneExtractor::refreshMaterial(RenderItemId id) {
+void SceneExtractor::refreshMaterial(RenderItemId id, RenderDelta &delta,
+                                      std::unordered_set<RenderItemId> &geometrySeen) {
   RenderItem &rec = items_[id];
   if (rec.path.empty()) return;
   const X3DNode *shape = rec.path.back();
@@ -2041,7 +2054,18 @@ void SceneExtractor::refreshMaterial(RenderItemId id) {
   // re-runs the resolver and re-derives the §18.4.8/9 descriptor surface. The
   // Authored UV transforms update the mesh; generated UV transforms update
   // the material descriptor. Both dependency channels are registered below.
-  prepareMaterialTextures(rec.material, rec.geometry.node, appearance.get());
+  const auto *geom = rec.geometry.node;
+  prepareMaterialTextures(rec.material, geom, appearance.get());
+  if (geom && !rec.geometry_ext.is_packed() && appearance &&
+      geombounds::getNode(*appearance, "textureTransform")) {
+    auto raw = cachedRawMesh(geom, nullptr, displacingCoordOwner(geom, rec.path));
+    auto mesh = bakedMesh(geom, raw, planTextureCoordinateBake(*raw, rec.material, appearance.get()));
+    if (rec.mesh != mesh) {
+      rec.mesh = std::move(mesh);
+      rec.geometry.contentVersion = meshContentVersion(geom, rec.mesh);
+      if (geometrySeen.insert(id).second) delta.updatedGeometry.push_back(id);
+    }
+  }
   if (rec.volume) rec.volume = volumeFor(*shape);
   rememberPendingMaterial(id);
 }
@@ -2369,9 +2393,9 @@ void SceneExtractor::emit(const X3DNode &shape, const PathKey &path, const Mat4 
   // (geometry content, TextureTransform params), so it is cached on that pair
   // and shared by every placement that agrees on both (ADR-0045). One geometry
   // USE'd under two different TextureTransforms legitimately yields two meshes.
-  mesh = bakedMesh(geom, std::move(mesh),
-                   textureTransformsForGeometry(appearance.get(), geom));
   prepareMaterialTextures(material, geom, appearance.get());
+  auto textureBake = planTextureCoordinateBake(*mesh, material, appearance.get());
+  mesh = bakedMesh(geom, std::move(mesh), textureBake);
 
   const bool beyond = isBeyondVisibilityLimit(worldM, visibility_, path);
 
@@ -2612,15 +2636,14 @@ const X3DNode * SceneExtractor::displacingCoordOwner(const X3DNode *geom, const 
   return nullptr;
 }
 
-std::string SceneExtractor::ttParamsKey(const std::vector<TextureTransform2DParams> &ps) {
+std::string SceneExtractor::textureBakeKey(const std::vector<TextureCoordinateBake> &plan) {
   std::string k;
-  k.reserve(ps.size() * (7 * sizeof(float) + 1));
-  auto put = [&k](float v) {
-    char b[sizeof(float)];
-    std::memcpy(b, &v, sizeof(float));
-    k.append(b, sizeof(float));
+  k.reserve(plan.size() * (sizeof(std::size_t) + 7 * sizeof(float) + 1));
+  const auto put = [&k](const auto &value) {
+    k.append(reinterpret_cast<const char *>(&value), sizeof(value));
   };
-  for (const auto &p : ps) {
+  for (const auto &[source, p] : plan) {
+    put(source);
     for (float v : {p.centerS, p.centerT, p.rotation, p.scaleS, p.scaleT,
                     p.translationS, p.translationT})
       put(v);
@@ -2676,14 +2699,14 @@ MeshRef SceneExtractor::cachedRawMesh(const X3DNode *geom, bool *recognized,
 }
 
 MeshRef SceneExtractor::bakedMesh(const X3DNode *geom, MeshRef raw,
-                                  const std::vector<TextureTransform2DParams> &params) {
-  if (params.empty() || (raw->isGlyphMesh && raw->texcoordSets.empty())) return raw;
+                                  const std::vector<TextureCoordinateBake> &plan) {
+  if (plan.empty()) return raw;
   auto &variants = bakedMeshCache_[geom][raw.get()];
-  auto key = ttParamsKey(params);
+  auto key = textureBakeKey(plan);
   auto it = variants.find(key);
   if (it == variants.end()) {
     MeshData baked = *raw; // the one deliberate copy: one per distinct bake.
-    applyTextureTransformsToMesh(baked, params);
+    bakeTextureCoordinates(baked, plan);
     it = variants.emplace(std::move(key),
                           std::make_shared<const MeshData>(std::move(baked))).first;
   }
@@ -2723,13 +2746,6 @@ std::uint32_t SceneExtractor::meshContentVersion(const X3DNode *geom, const Mesh
                                         : advanceGeometryVersion(geom);
   versions.emplace(mesh.get(), version);
   return version;
-}
-
-std::vector<TextureTransform2DParams> SceneExtractor::ttParamsOfItem(RenderItemId id) const {
-  const RenderItem &rec = items_[id];
-  if (rec.path.empty() || !rec.path.back()) return {};
-  auto appearance = geombounds::getNode(*rec.path.back(), "appearance");
-  return textureTransformsForGeometry(appearance.get(), rec.geometry.node);
 }
 
 void SceneExtractor::setTextureBase(TextureRef &ref) const {
