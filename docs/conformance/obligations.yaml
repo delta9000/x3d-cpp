@@ -10446,3 +10446,1147 @@
   status: partial
   summary: "Table H.4 requires full support for SFBool, SFColor, SFColorRGBA, SFFloat, SFInt32, SFNode, SFRotation, SFTime, MFImage without an extra file limit."
   remaining: "Verify the field and event semantics in this profile's supported nodes."
+
+- id: immersive-prose-component-levels
+  source: E.3/table-E.2/Immersive
+  surface: document
+  status: partial
+  summary: "The generated Immersive profile maps the component levels in the annex."
+  remaining: "Verify required component behavior and browser capacity separately from profile selection."
+
+- id: immersive-prose-component-conformance
+  source: E.4/prose/1
+  surface: host
+  status: gap
+  summary: "The Immersive profile inherits the requirements of the stated component levels."
+  remaining: "Complete component behavior checks in the configured browser."
+
+- id: immersive-prose-file-and-host-scope
+  source: E.4/prose/2
+  surface: host
+  status: gap
+  summary: "File maxima and browser minima have distinct roles. Specific restrictions take precedence over general restrictions."
+  remaining: "Exercise the profile at both boundaries and verify override precedence."
+
+- id: immersive-prose-ignored-field-events
+  source: E.4/prose/2
+  surface: host
+  status: gap
+  summary: "An ignored inputOutput field still emits the corresponding changed event when written."
+  remaining: "Exercise ignored fields with ROUTEs and verify event propagation in a browser using that allowance."
+
+- id: immersive-prose-appearance
+  source: E.5/table-E.3/3
+  surface: host
+  status: gap
+  summary: "Appearance has no extra file restriction. Browser requirement: fillProperties not supported."
+  remaining: "Verify authored limits and the stated behavior or capacity in the configured browser."
+
+- id: immersive-prose-audioclip
+  source: E.5/table-E.3/4
+  surface: host
+  status: gap
+  summary: "AudioClip has the same file limit and browser capacity: 30 second uncompressed PCM WAV."
+  remaining: "Test ingest and playback of a 30-second uncompressed PCM WAV."
+
+- id: immersive-prose-background
+  source: E.5/table-E.3/5
+  surface: host
+  status: gap
+  summary: "Background has no extra file restriction. Browser requirement: One skyColor, one groundColor, panorama images as per ImageTexture."
+  remaining: "Exercise the profile-specific sky, ground and panorama requirements in the host."
+
+- id: immersive-prose-billboard
+  source: E.5/table-E.3/6
+  surface: host
+  status: gap
+  summary: "Billboard file rule: Restrictions as for all groups. Browser requirement: Full support except as for all groups."
+  remaining: "Verify authored limits and the stated behavior or capacity in the configured browser."
+
+- id: immersive-prose-collision
+  source: E.5/table-E.3/12
+  surface: host
+  status: gap
+  summary: "Collision file rule: Restrictions as for all groups. Browser requirement: Full support except as for all groups. Any navigation behaviour acceptable when collision occurs."
+  remaining: "Verify authored limits and the stated behavior or capacity in the configured browser."
+
+- id: immersive-prose-color
+  source: E.5/table-E.3/13
+  surface: host
+  status: gap
+  summary: "Color has the same file limit and browser capacity: 15,000 colours."
+  remaining: "Verify authored limits and the stated behavior or capacity in the configured browser."
+
+- id: immersive-prose-colorinterpolator
+  source: E.5/table-E.3/14
+  surface: host
+  status: gap
+  summary: "ColorInterpolator file rule: Restrictions as for all interpolators. Browser requirement: Full support except as for all interpolators."
+  remaining: "Verify authored limits and the stated behavior or capacity in the configured browser."
+
+- id: immersive-prose-colorrgba
+  source: E.5/table-E.3/15
+  surface: host
+  status: gap
+  summary: "ColorRGBA file rule: 15,000 colours. Browser requirement: 15,000 colours. Alpha component optionally supported."
+  remaining: "Verify authored limits and the stated behavior or capacity in the configured browser."
+
+- id: immersive-prose-coordinate
+  source: E.5/table-E.3/17
+  surface: host
+  status: gap
+  summary: "Coordinate has the same file limit and browser capacity: 15,000 points."
+  remaining: "Verify authored limits and the stated behavior or capacity in the configured browser."
+
+- id: immersive-prose-coordinateinterpolator
+  source: E.5/table-E.3/18
+  surface: host
+  status: gap
+  summary: "CoordinateInterpolator file rule: 15,000 coordinates per keyValue. Restrictions as for all interpolators. Browser requirement: 15,000 coordinates per keyValue. Support as for all interpolators."
+  remaining: "Verify authored limits and the stated behavior or capacity in the configured browser."
+
+- id: immersive-prose-directionallight
+  source: E.5/table-E.3/21
+  surface: host
+  status: gap
+  summary: "DirectionalLight has no extra file restriction. Browser requirement: Not scoped by parent Group or Transform."
+  remaining: "Verify authored limits and the stated behavior or capacity in the configured browser."
+
+- id: immersive-prose-elevationgrid
+  source: E.5/table-E.3/22
+  surface: host
+  status: gap
+  summary: "ElevationGrid has the same file limit and browser capacity: 16,000 heights."
+  remaining: "Verify authored limits and the stated behavior or capacity in the configured browser."
+
+- id: immersive-prose-extrusion
+  source: E.5/table-E.3/23
+  surface: host
+  status: gap
+  summary: "Extrusion has the same file limit and browser capacity: (# crossSection points) \u00d7 (# spine points) \u2264 2,500."
+  remaining: "Verify authored limits and the stated behavior or capacity in the configured browser."
+
+- id: immersive-prose-fontstyle
+  source: E.5/table-E.3/25
+  surface: host
+  status: gap
+  summary: "FontStyle has no extra file restriction. Browser requirement: If the values of the text aspects character set, family, style cannot be simultaneously supported, the order of precedence shall be: 1) character set 2) family 3) style. X3D browser shall display all characters in Table 2 (Basic Latin) and Table 3 (Latin-1 Supplement) of ISO/IEC 10646-1 (see [I10646-1])."
+  remaining: "Verify Basic Latin and Latin-1 glyph coverage and the required character-set, family, style fallback order."
+
+- id: immersive-prose-group
+  source: E.5/table-E.3/26
+  surface: host
+  status: gap
+  summary: "Group file rule: Restrictions as for all groups. Browser requirement: Full support except as for all groups."
+  remaining: "Verify authored limits and the stated behavior or capacity in the configured browser."
+
+- id: immersive-prose-imagetexture
+  source: E.5/table-E.3/27
+  surface: host
+  status: partial
+  summary: "ImageTexture file rule: JPEG ([JPEG]) and PNG ([I15948]) format. Restrictions as for PixelTexture. Browser requirement: JPEG ([JPEG]) and PNG ([I15948]) format. Support as for PixelTexture."
+  evidence: ["native:glb: readImage embeds PNG and JPEG files and falls back to the url"]
+  remaining: "Verify authored limits and the stated behavior or capacity in the configured browser."
+
+- id: immersive-prose-indexed-face-file
+  source: E.5/table-E.3/28
+  surface: document
+  status: partial
+  summary: "Validation checks 10 vertices per face, 5,000 faces and fewer than 15,000 entries per authored index field."
+  evidence: ["native:Immersive and MedicalInterchange limit IndexedFaceSet index fields"]
+  remaining: "Exercise the file restriction for mesh data in prototype bodies. The index cap is applied to each field independently."
+
+- id: immersive-prose-indexed-face-host
+  source: E.5/table-E.3/28
+  surface: host
+  status: gap
+  summary: "The browser must present faces with up to 10 vertices and support 5,000 faces and 15,000 entries in each index field."
+  remaining: "Measure maximum mesh capacity and render representative boundary cases."
+
+- id: immersive-prose-indexedlineset
+  source: E.5/table-E.3/29
+  surface: host
+  status: gap
+  summary: "IndexedLineSet has the same file limit and browser capacity: 15,000 total vertices. 15,000 indices in any index field."
+  remaining: "Verify authored limits and the stated behavior or capacity in the configured browser."
+
+- id: immersive-prose-indexedtrianglefanset
+  source: E.5/table-E.3/30
+  surface: host
+  status: gap
+  summary: "IndexedTriangleFanSet has the same file limit and browser capacity: 15,000 total vertices. 15,000 indices in any index field."
+  remaining: "Verify authored limits and the stated behavior or capacity in the configured browser."
+
+- id: immersive-prose-indexedtriangleset
+  source: E.5/table-E.3/31
+  surface: host
+  status: gap
+  summary: "IndexedTriangleSet has the same file limit and browser capacity: 15,000 total vertices. 15,000 indices in any index field."
+  remaining: "Verify authored limits and the stated behavior or capacity in the configured browser."
+
+- id: immersive-prose-indexedtrianglestripset
+  source: E.5/table-E.3/32
+  surface: host
+  status: gap
+  summary: "IndexedTriangleStripSet has the same file limit and browser capacity: 15,000 total vertices. 15,000 indices in any index field."
+  remaining: "Verify authored limits and the stated behavior or capacity in the configured browser."
+
+- id: immersive-prose-inline
+  source: E.5/table-E.3/33
+  surface: host
+  status: partial
+  summary: "Inline has no extra file restriction. Browser requirement: Full support."
+  evidence: ["native:inline_load_unload_reload_detaches_content_and_reports_removal"]
+  remaining: "Verify the host profile boundary on Inline loading and the fields required in this annex."
+
+- id: immersive-prose-lineset
+  source: E.5/table-E.3/38
+  surface: host
+  status: gap
+  summary: "LineSet has the same file limit and browser capacity: 15,000 total vertices."
+  remaining: "Verify authored limits and the stated behavior or capacity in the configured browser."
+
+- id: immersive-prose-lod
+  source: E.5/table-E.3/40
+  surface: host
+  status: gap
+  summary: "LOD file rule: Restrictions as for all groups. Browser requirement: At least first 4 level/ range combinations interpreted, and support as for all groups."
+  remaining: "Verify authored limits and the stated behavior or capacity in the configured browser."
+
+- id: immersive-prose-movietexture
+  source: E.5/table-E.3/48
+  surface: host
+  status: gap
+  summary: "MovieTexture file rule: MPEG1-Systems and MPEG1-Video formats (see [I14496-1]). Browser requirement: MPEG1-Systems and MPEG1-Video formats (see [I14496-1]). Display one active movie texture."
+  remaining: "Exercise one active movie with both MPEG-1 Systems and MPEG-1 Video sources."
+
+- id: immersive-prose-multitexture
+  source: E.5/table-E.3/49
+  surface: host
+  status: partial
+  summary: "MultiTexture has no extra file restriction. Browser requirement: At least two textures displayed per node with any number specified. Full support."
+  evidence: ["model:MultiTextureStages.stage-order"]
+  remaining: "Exercise the stated number of visible textures, including when more stages are authored."
+
+- id: immersive-prose-multitexturecoordinate
+  source: E.5/table-E.3/50
+  surface: host
+  status: gap
+  summary: "MultiTextureCoordinate has the same file limit and browser capacity: 15,000 coordinates."
+  remaining: "Check how the coordinate capacity applies to the wrapped texture coordinate lists and verify rendering at the boundary."
+
+- id: immersive-prose-multitexturetransform
+  source: E.5/table-E.3/51
+  surface: host
+  status: gap
+  summary: "MultiTextureTransform file rule: Restrictions as for all groups. Browser requirement: addChildren optionally supported. removeChildren optionally supported. Otherwise, full support except as for all groups."
+  remaining: "Verify authored limits and the stated behavior or capacity in the configured browser."
+
+- id: immersive-prose-normal
+  source: E.5/table-E.3/53
+  surface: host
+  status: gap
+  summary: "Normal has the same file limit and browser capacity: 15,000 normals."
+  remaining: "Verify authored limits and the stated behavior or capacity in the configured browser."
+
+- id: immersive-prose-normalinterpolator
+  source: E.5/table-E.3/54
+  surface: host
+  status: gap
+  summary: "NormalInterpolator file rule: 15,000 normals per keyValue. Restrictions as for all interpolators. Browser requirement: 15,000 normals per keyValue. Support as for all interpolators."
+  remaining: "Verify authored limits and the stated behavior or capacity in the configured browser."
+
+- id: immersive-prose-orientationinterpolator
+  source: E.5/table-E.3/55
+  surface: host
+  status: gap
+  summary: "OrientationInterpolator file rule: Restrictions as for all interpolators. Browser requirement: Full support except as for all interpolators."
+  remaining: "Verify authored limits and the stated behavior or capacity in the configured browser."
+
+- id: immersive-prose-pixeltexture
+  source: E.5/table-E.3/56
+  surface: host
+  status: gap
+  summary: "PixelTexture file rule: 512 width. 512 height. Browser requirement: 512 width. 512 height. Display fully transparent and fully opaque pixels."
+  remaining: "Verify both dimension boundaries and both alpha endpoints when sampling the image."
+
+- id: immersive-prose-pointlight
+  source: E.5/table-E.3/58
+  surface: host
+  status: gap
+  summary: "PointLight has no extra file restriction. Browser requirement: radius optionally supported. Linear attenuation."
+  remaining: "Verify authored limits and the stated behavior or capacity in the configured browser."
+
+- id: immersive-prose-pointset
+  source: E.5/table-E.3/59
+  surface: host
+  status: gap
+  summary: "PointSet has the same file limit and browser capacity: 5000 points."
+  remaining: "Verify authored limits and the stated behavior or capacity in the configured browser."
+
+- id: immersive-prose-polyline2d
+  source: E.5/table-E.3/60
+  surface: host
+  status: gap
+  summary: "Polyline2D has the same file limit and browser capacity: 5000 vertices."
+  remaining: "Verify authored limits and the stated behavior or capacity in the configured browser."
+
+- id: immersive-prose-polypoint2d
+  source: E.5/table-E.3/61
+  surface: host
+  status: gap
+  summary: "Polypoint2D has the same file limit and browser capacity: 5000 points."
+  remaining: "Verify authored limits and the stated behavior or capacity in the configured browser."
+
+- id: immersive-prose-positioninterpolator
+  source: E.5/table-E.3/62
+  surface: host
+  status: gap
+  summary: "PositionInterpolator file rule: Restrictions as for all interpolators. Browser requirement: Full support except as for all interpolators."
+  remaining: "Verify authored limits and the stated behavior or capacity in the configured browser."
+
+- id: immersive-prose-scalarinterpolator
+  source: E.5/table-E.3/65
+  surface: host
+  status: gap
+  summary: "ScalarInterpolator file rule: Restrictions as for all interpolators. Browser requirement: Full support except as for all interpolators."
+  remaining: "Verify authored limits and the stated behavior or capacity in the configured browser."
+
+- id: immersive-prose-script
+  source: E.5/table-E.3/66
+  surface: host
+  status: gap
+  summary: "Script file rule: 25 fields of each access type. Browser requirement: 25 fields of each access type. No scripting language support required."
+  remaining: "Verify the declaration boundary independently for each access type and the profile allowance for scripting language support."
+
+- id: immersive-prose-sound
+  source: E.5/table-E.3/68
+  surface: host
+  status: gap
+  summary: "Sound has no extra file restriction. Browser requirement: 2 active sounds."
+  remaining: "Verify authored limits and the stated behavior or capacity in the configured browser."
+
+- id: immersive-prose-spotlight
+  source: E.5/table-E.3/71
+  surface: host
+  status: gap
+  summary: "SpotLight has no extra file restriction. Browser requirement: beamWidth optionally supported. radius optionally supported. Linear attenuation."
+  remaining: "Verify authored limits and the stated behavior or capacity in the configured browser."
+
+- id: immersive-prose-stringsensor
+  source: E.5/table-E.3/72
+  surface: host
+  status: partial
+  summary: "StringSensor file rule: 100 characters per string. 100 strings. Browser requirement: Full support. 100 characters per string. 100 strings."
+  evidence: ["native:Interactive: KeySensor and StringSensor follow keyboard input"]
+  remaining: "Verify authored limits and the stated behavior or capacity in the configured browser."
+
+- id: immersive-prose-switch
+  source: E.5/table-E.3/73
+  surface: host
+  status: gap
+  summary: "Switch file rule: Restrictions as for all groups. Browser requirement: Full support except as for all groups."
+  remaining: "Verify authored limits and the stated behavior or capacity in the configured browser."
+
+- id: immersive-prose-text
+  source: E.5/table-E.3/74
+  surface: host
+  status: gap
+  summary: "Text has the same file limit and browser capacity: 100 characters per string. 100 strings."
+  remaining: "Verify the character and string-count overrides of the general MFString limit, then render the supported text."
+
+- id: immersive-prose-texturecoordinate
+  source: E.5/table-E.3/75
+  surface: host
+  status: gap
+  summary: "TextureCoordinate has the same file limit and browser capacity: 15,000 coordinates."
+  remaining: "Verify authored limits and the stated behavior or capacity in the configured browser."
+
+- id: immersive-prose-timesensor
+  source: E.5/table-E.3/78
+  surface: host
+  status: gap
+  summary: "TimeSensor has no extra file restriction. Browser requirement: pause optionally supported. isPaused optionally supported. resumeTime optionally supported."
+  remaining: "Verify event behavior under the optional pause and resume coverage in this annex."
+
+- id: immersive-prose-transform
+  source: E.5/table-E.3/81
+  surface: host
+  status: gap
+  summary: "Transform file rule: Restrictions as for all groups. Browser requirement: Full support except as for all groups."
+  remaining: "Verify authored limits and the stated behavior or capacity in the configured browser."
+
+- id: immersive-prose-trianglefanset
+  source: E.5/table-E.3/82
+  surface: host
+  status: gap
+  summary: "TriangleFanSet file rule: 15,000 coordinates. Browser requirement: Full support."
+  remaining: "Verify authored limits and the stated behavior or capacity in the configured browser."
+
+- id: immersive-prose-triangleset
+  source: E.5/table-E.3/83
+  surface: host
+  status: gap
+  summary: "TriangleSet file rule: 15,000 coordinates. Browser requirement: Full support."
+  remaining: "Verify authored limits and the stated behavior or capacity in the configured browser."
+
+- id: immersive-prose-triangleset2d
+  source: E.5/table-E.3/84
+  surface: host
+  status: gap
+  summary: "TriangleSet2D file rule: 15,000 coordinates. Browser requirement: Full support."
+  remaining: "Verify authored limits and the stated behavior or capacity in the configured browser."
+
+- id: immersive-prose-trianglestripset
+  source: E.5/table-E.3/85
+  surface: host
+  status: gap
+  summary: "TriangleStripSet file rule: 15,000 coordinates. Browser requirement: Full support."
+  remaining: "Verify authored limits and the stated behavior or capacity in the configured browser."
+
+- id: immersive-prose-visibilitysensor
+  source: E.5/table-E.3/87
+  surface: host
+  status: partial
+  summary: "VisibilitySensor has no extra file restriction. Browser requirement: Always visible."
+  evidence: ["native:Interactive: VisibilitySensor reports a region in view"]
+  remaining: "Verify the profile\u2019s always-visible allowance and the associated outputs in a configured browser."
+
+- id: immersive-prose-required-nodes
+  source: E.5/table-E.3/2
+  surface: host
+  status: partial
+  summary: "The profile requires full support without a separate file limit for Anchor, BooleanFilter, BooleanSequencer, BooleanToggle, BooleanTrigger, Box, Cone, Cylinder, CylinderSensor, Fog, IntegerSequencer, IntegerTrigger, KeySensor, LineProperties, LoadSensor, Material, MetadataBoolean, MetadataDouble, MetadataFloat, MetadataInteger, MetadataSet, MetadataString, NavigationInfo, PlaneSensor, ProximitySensor, Rectangle2D, Shape, Sphere, SphereSensor, TextureCoordinateGenerator, TextureTransform, TimeTrigger, TouchSensor, Viewpoint, WorldInfo."
+  remaining: "Verify the applicable fields and behavior in the configured browser."
+
+- id: immersive-prose-all-groups
+  source: E.6/table-E.4/2
+  surface: host
+  status: gap
+  summary: "All groups file rule: 500 children. Browser requirement: 500 children. Ignore bboxCenter and bboxSize."
+  remaining: "Verify the authored children limit and minimum host capacity, including the permitted treatment of bounding hints."
+
+- id: immersive-prose-all-interpolators
+  source: E.6/table-E.4/3
+  surface: host
+  status: gap
+  summary: "All interpolators has the same file limit and browser capacity: 1000 key-value pairs."
+  remaining: "Exercise the 1,000-pair limit and verify node-specific overrides."
+
+- id: immersive-prose-all-lights
+  source: E.6/table-E.4/4
+  surface: host
+  status: gap
+  summary: "All lights has the same file limit and browser capacity: 8 simultaneous lights."
+  remaining: "Measure the eight-light boundary with simultaneous lighting across the applicable nodes."
+
+- id: immersive-prose-names-for-def-proto-field
+  source: E.6/table-E.4/5
+  surface: host
+  status: gap
+  summary: "Names for DEF/PROTO/field has the same file limit and browser capacity: 50 utf8 octets."
+  remaining: "Check UTF-8 octets at the three declaration boundaries."
+
+- id: immersive-prose-all-url-fields
+  source: E.6/table-E.4/6
+  surface: host
+  status: gap
+  summary: "All url fields file rule: 10 URLs. Browser requirement: 10 URLs. URN's ignored. Support 'http', 'file', and 'ftp' protocols. Support relative URLs where relevant."
+  remaining: "Verify candidate counts and the applicable URL protocol, relative resolution and URN handling in this profile."
+
+- id: immersive-prose-proto-externproto
+  source: E.6/table-E.4/7
+  surface: host
+  status: gap
+  summary: "PROTO/ EXTERNPROTO has the same file limit and browser capacity: 30 fields of each access type."
+  remaining: "Exercise the per-access-type counts for local and external prototypes."
+
+- id: immersive-prose-externproto
+  source: E.6/table-E.4/8
+  surface: host
+  status: gap
+  summary: "EXTERNPROTO file rule: n/a Browser requirement: URL references X3D files conforming to the current X3D profile/component configuration"
+  remaining: "Verify URL loading enforces the current profile and component configuration."
+
+- id: immersive-prose-proto-definition-nesting-depth
+  source: E.6/table-E.4/9
+  surface: host
+  status: gap
+  summary: "PROTO definition nesting depth has the same file limit and browser capacity: 5 levels."
+  remaining: "Exercise minimum and excessive nesting, including nested declarations within external sources."
+
+- id: immersive-prose-sfdouble
+  source: E.6/table-E.4/13
+  surface: host
+  status: gap
+  summary: "SFDouble has no extra file restriction. Browser requirement: Full support. Range \u00b11e\u00b112. Precision 1e\u22127."
+  remaining: "Verify numeric precision and resolve the exponent notation in the stated range."
+
+- id: immersive-prose-sfimage
+  source: E.6/table-E.4/15
+  surface: host
+  status: gap
+  summary: "SFImage has the same file limit and browser capacity: 512 width. 512 height."
+  remaining: "Verify authored limits and the stated behavior or capacity in the configured browser."
+
+- id: immersive-prose-sfstring
+  source: E.6/table-E.4/19
+  surface: host
+  status: gap
+  summary: "SFString has the same file limit and browser capacity: 30,000 utf8 octets."
+  remaining: "Run an exact UTF-8 octet boundary test through parsing and field exchange."
+
+- id: immersive-prose-sfvec2d
+  source: E.6/table-E.4/21
+  surface: host
+  status: gap
+  summary: "SFVec2d has the same file limit and browser capacity: 15,000 values."
+  remaining: "Verify authored limits and the stated behavior or capacity in the configured browser."
+
+- id: immersive-prose-sfvec2f
+  source: E.6/table-E.4/22
+  surface: host
+  status: gap
+  summary: "SFVec2f has the same file limit and browser capacity: 15,000 values."
+  remaining: "Verify authored limits and the stated behavior or capacity in the configured browser."
+
+- id: immersive-prose-sfvec3d
+  source: E.6/table-E.4/23
+  surface: host
+  status: gap
+  summary: "SFVec3d has the same file limit and browser capacity: 15,000 values."
+  remaining: "Verify authored limits and the stated behavior or capacity in the configured browser."
+
+- id: immersive-prose-sfvec3f
+  source: E.6/table-E.4/24
+  surface: host
+  status: gap
+  summary: "SFVec3f has the same file limit and browser capacity: 15,000 values."
+  remaining: "Verify authored limits and the stated behavior or capacity in the configured browser."
+
+- id: immersive-prose-mfcolor
+  source: E.6/table-E.4/25
+  surface: host
+  status: gap
+  summary: "MFColor has the same file limit and browser capacity: 15,000 values."
+  remaining: "Verify authored limits and the stated behavior or capacity in the configured browser."
+
+- id: immersive-prose-mfcolorrgba
+  source: E.6/table-E.4/26
+  surface: host
+  status: gap
+  summary: "MFColorRGBA has the same file limit and browser capacity: 15,000 values."
+  remaining: "Verify authored limits and the stated behavior or capacity in the configured browser."
+
+- id: immersive-prose-mfdouble
+  source: E.6/table-E.4/27
+  surface: host
+  status: gap
+  summary: "MFDouble has the same file limit and browser capacity: 1000 values."
+  remaining: "Verify authored limits and the stated behavior or capacity in the configured browser."
+
+- id: immersive-prose-mffloat
+  source: E.6/table-E.4/28
+  surface: host
+  status: gap
+  summary: "MFFloat has the same file limit and browser capacity: 1,000 values."
+  remaining: "Verify authored limits and the stated behavior or capacity in the configured browser."
+
+- id: immersive-prose-mfint32
+  source: E.6/table-E.4/30
+  surface: host
+  status: gap
+  summary: "MFInt32 has the same file limit and browser capacity: 20,000 values."
+  remaining: "Verify authored limits and the stated behavior or capacity in the configured browser."
+
+- id: immersive-prose-mfnode
+  source: E.6/table-E.4/31
+  surface: host
+  status: gap
+  summary: "MFNode has the same file limit and browser capacity: 500 values."
+  remaining: "Verify authored limits and the stated behavior or capacity in the configured browser."
+
+- id: immersive-prose-mfrotation
+  source: E.6/table-E.4/32
+  surface: host
+  status: gap
+  summary: "MFRotation has the same file limit and browser capacity: 1,000 values."
+  remaining: "Verify authored limits and the stated behavior or capacity in the configured browser."
+
+- id: immersive-prose-mfstring
+  source: E.6/table-E.4/33
+  surface: host
+  status: gap
+  summary: "MFString has the same file limit and browser capacity: 30,000 utf8 octets per string, 10 strings."
+  remaining: "Exercise the entry count and UTF-8 octet limits, honoring the node-specific overrides."
+
+- id: immersive-prose-mftime
+  source: E.6/table-E.4/34
+  surface: host
+  status: gap
+  summary: "MFTime has the same file limit and browser capacity: 1,000 values."
+  remaining: "Verify authored limits and the stated behavior or capacity in the configured browser."
+
+- id: immersive-prose-mfvec2d
+  source: E.6/table-E.4/35
+  surface: host
+  status: gap
+  summary: "MFVec2d has the same file limit and browser capacity: 15,000 values."
+  remaining: "Verify authored limits and the stated behavior or capacity in the configured browser."
+
+- id: immersive-prose-mfvec2f
+  source: E.6/table-E.4/36
+  surface: host
+  status: gap
+  summary: "MFVec2f has the same file limit and browser capacity: 15,000 values."
+  remaining: "Verify authored limits and the stated behavior or capacity in the configured browser."
+
+- id: immersive-prose-mfvec3d
+  source: E.6/table-E.4/37
+  surface: host
+  status: gap
+  summary: "MFVec3d has the same file limit and browser capacity: 15,000 values."
+  remaining: "Verify authored limits and the stated behavior or capacity in the configured browser."
+
+- id: immersive-prose-mfvec3f
+  source: E.6/table-E.4/38
+  surface: host
+  status: gap
+  summary: "MFVec3f has the same file limit and browser capacity: 15,000 values."
+  remaining: "Verify authored limits and the stated behavior or capacity in the configured browser."
+
+- id: immersive-prose-standard-fields
+  source: E.6/table-E.4/10
+  surface: host
+  status: partial
+  summary: "The profile requires full support without a separate file limit for SFBool, SFColor, SFColorRGBA, SFFloat, SFInt32, SFNode, SFRotation, SFTime, MFImage."
+  remaining: "Verify the applicable fields and behavior in the configured browser."
+
+- id: medicalinterchange-prose-component-levels
+  source: M.3/table-M.2/MedicalInterchange
+  surface: document
+  status: partial
+  summary: "The generated MedicalInterchange profile maps the component levels in the annex."
+  remaining: "Verify required component behavior and browser capacity separately from profile selection."
+
+- id: medicalinterchange-prose-component-conformance
+  source: M.4/prose/1
+  surface: host
+  status: gap
+  summary: "The MedicalInterchange profile inherits the requirements of the stated component levels."
+  remaining: "Complete component behavior checks in the configured browser."
+
+- id: medicalinterchange-prose-file-and-host-scope
+  source: M.4/prose/2
+  surface: host
+  status: gap
+  summary: "File maxima and browser minima have distinct roles. Specific restrictions take precedence over general restrictions. The browser may also implement fields marked unsupported."
+  remaining: "Exercise the profile at both boundaries and verify override precedence."
+
+- id: medicalinterchange-prose-ignored-field-events
+  source: M.4/prose/2
+  surface: host
+  status: gap
+  summary: "An ignored inputOutput field still emits the corresponding changed event when written."
+  remaining: "Exercise ignored fields with ROUTEs and verify event propagation in a browser using that allowance."
+
+- id: medicalinterchange-prose-general-node-scope
+  source: M.6/prose/1
+  surface: host
+  status: gap
+  summary: "General limitation rows apply to the nodes listed in the profile node table."
+  remaining: "Verify application of the limits with component extensions."
+
+- id: medicalinterchange-prose-background
+  source: M.5/table-M.3/6
+  surface: host
+  status: gap
+  summary: "Background has no extra file restriction. Browser requirement: groundAngle and groundColor optionally supported. backURL, frontURL, leftURL, rightURL, topURL optionally supported. skyAngle optionally supported. At least one skyColor supported."
+  remaining: "Exercise the profile-specific sky, ground and panorama requirements in the host."
+
+- id: medicalinterchange-prose-billboard
+  source: M.5/table-M.3/7
+  surface: host
+  status: gap
+  summary: "Billboard file rule: Restrictions as for all groups. Browser requirement: Full support except as for all groups."
+  remaining: "Verify authored limits and the stated behavior or capacity in the configured browser."
+
+- id: medicalinterchange-prose-collision
+  source: M.5/table-M.3/18
+  surface: host
+  status: gap
+  summary: "Collision file rule: Restrictions as for all groups. Browser requirement: Full support except as for all groups. Any navigation behaviour acceptable when collision occurs."
+  remaining: "Verify authored limits and the stated behavior or capacity in the configured browser."
+
+- id: medicalinterchange-prose-color
+  source: M.5/table-M.3/19
+  surface: host
+  status: gap
+  summary: "Color has the same file limit and browser capacity: 15,000 colours."
+  remaining: "Verify authored limits and the stated behavior or capacity in the configured browser."
+
+- id: medicalinterchange-prose-colorrgba
+  source: M.5/table-M.3/21
+  surface: host
+  status: gap
+  summary: "ColorRGBA has the same file limit and browser capacity: 15,000 colours."
+  remaining: "Verify authored limits and the stated behavior or capacity in the configured browser."
+
+- id: medicalinterchange-prose-compositetexture3d
+  source: M.5/table-M.3/23
+  surface: host
+  status: gap
+  summary: "CompositeTexture3D file rule: Minimum 512 textures. Browser requirement: Full support."
+  remaining: "Verify rendering with 512 texture slices and resolve the file column\u2019s minimum-capacity wording."
+
+- id: medicalinterchange-prose-coordinate
+  source: M.5/table-M.3/25
+  surface: host
+  status: gap
+  summary: "Coordinate has the same file limit and browser capacity: 65,535 points."
+  remaining: "Verify authored limits and the stated behavior or capacity in the configured browser."
+
+- id: medicalinterchange-prose-coordinatedouble
+  source: M.5/table-M.3/26
+  surface: host
+  status: gap
+  summary: "CoordinateDouble has the same file limit and browser capacity: 65,535 points."
+  remaining: "Verify authored limits and the stated behavior or capacity in the configured browser."
+
+- id: medicalinterchange-prose-directionallight
+  source: M.5/table-M.3/29
+  surface: host
+  status: gap
+  summary: "DirectionalLight has no extra file restriction. Browser requirement: Not scoped by parent Group or Transform."
+  remaining: "Verify authored limits and the stated behavior or capacity in the configured browser."
+
+- id: medicalinterchange-prose-fontstyle
+  source: M.5/table-M.3/33
+  surface: host
+  status: gap
+  summary: "FontStyle has no extra file restriction. Browser requirement: If the values of the text aspects character set, family, style cannot be simultaneously supported, the order of precedence shall be: 1) character set 2) family 3) style. The X3D browser shall display all characters in Table 2 (Basic Latin) and Table 3 (Latin-1 Supplement) of ISO/IEC 10646 (see ISO/IEC 10646)."
+  remaining: "Verify Basic Latin and Latin-1 glyph coverage and the required character-set, family, style fallback order."
+
+- id: medicalinterchange-prose-group
+  source: M.5/table-M.3/34
+  surface: host
+  status: gap
+  summary: "Group file rule: Restrictions as for all groups. Browser requirement: addChildren optionally supported. removeChildren optionally supported. Otherwise as for all groups."
+  remaining: "Verify authored limits and the stated behavior or capacity in the configured browser."
+
+- id: medicalinterchange-prose-imagetexture
+  source: M.5/table-M.3/35
+  surface: host
+  status: partial
+  summary: "ImageTexture has the same file limit and browser capacity: JPEG ([JPEG]) and PNG (ISO/IEC 15948) format."
+  evidence: ["native:glb: readImage embeds PNG and JPEG files and falls back to the url"]
+  remaining: "Verify authored limits and the stated behavior or capacity in the configured browser."
+
+- id: medicalinterchange-prose-imagetexture3d
+  source: M.5/table-M.3/36
+  surface: host
+  status: gap
+  summary: "ImageTexture3D file rule: DICOM, JPEG ([JPEG]) and PNG (ISO/IEC 15948) format. Browser requirement: Full support. Minimum texture size of 256x256x256 pixels"
+  remaining: "Exercise DICOM, JPEG and PNG ingest and sample a 256 by 256 by 256 texture in the volume renderer."
+
+- id: medicalinterchange-prose-indexed-face-file
+  source: M.5/table-M.3/37
+  surface: document
+  status: partial
+  summary: "Validation checks 10 vertices per face, 5,000 faces and fewer than 15,000 entries per authored index field."
+  evidence: ["native:Immersive and MedicalInterchange limit IndexedFaceSet index fields"]
+  remaining: "Exercise the file restriction for mesh data in prototype bodies. The index cap is applied to each field independently."
+
+- id: medicalinterchange-prose-indexed-face-host
+  source: M.5/table-M.3/37
+  surface: host
+  status: gap
+  summary: "The browser must present faces with up to 10 vertices and support 5,000 faces and 15,000 entries in each index field."
+  remaining: "Measure maximum mesh capacity and render representative boundary cases."
+
+- id: medicalinterchange-prose-indexedlineset
+  source: M.5/table-M.3/38
+  surface: host
+  status: gap
+  summary: "IndexedLineSet has the same file limit and browser capacity: 15,000 total vertices. 15,000 indices in any index field."
+  remaining: "Verify authored limits and the stated behavior or capacity in the configured browser."
+
+- id: medicalinterchange-prose-indexedtrianglefanset
+  source: M.5/table-M.3/39
+  surface: host
+  status: gap
+  summary: "IndexedTriangleFanSet has the same file limit and browser capacity: 5,000 total faces. 15,000 indices in any index field."
+  remaining: "Verify authored limits and the stated behavior or capacity in the configured browser."
+
+- id: medicalinterchange-prose-indexedtriangleset
+  source: M.5/table-M.3/40
+  surface: host
+  status: gap
+  summary: "IndexedTriangleSet has the same file limit and browser capacity: 5,000 total faces. 15,000 indices in any index field."
+  remaining: "Verify authored limits and the stated behavior or capacity in the configured browser."
+
+- id: medicalinterchange-prose-indexedtrianglestripset
+  source: M.5/table-M.3/41
+  surface: host
+  status: gap
+  summary: "IndexedTriangleStripSet has the same file limit and browser capacity: 5,000 total faces. 15,000 indices in any index field."
+  remaining: "Verify authored limits and the stated behavior or capacity in the configured browser."
+
+- id: medicalinterchange-prose-inline
+  source: M.5/table-M.3/42
+  surface: host
+  status: partial
+  summary: "Inline has no extra file restriction. Browser requirement: All fields except load which is optionally supported."
+  evidence: ["native:inline_load_unload_reload_detaches_content_and_reports_removal"]
+  remaining: "Verify the host profile boundary on Inline loading and the fields required in this annex."
+
+- id: medicalinterchange-prose-isosurfacevolumedata
+  source: M.5/table-M.3/45
+  surface: host
+  status: gap
+  summary: "IsoSurfaceVolumeData file rule: Minimum dimensions: 512 width, 512 height, 512 depth. Browser requirement: Full support."
+  remaining: "Verify capacity and rendering of isosurfaces with the stated dimensions."
+
+- id: medicalinterchange-prose-lineset
+  source: M.5/table-M.3/47
+  surface: host
+  status: gap
+  summary: "LineSet has the same file limit and browser capacity: 15,000 total vertices."
+  remaining: "Verify authored limits and the stated behavior or capacity in the configured browser."
+
+- id: medicalinterchange-prose-lod
+  source: M.5/table-M.3/48
+  surface: host
+  status: gap
+  summary: "LOD file rule: Restrictions as for all groups. Browser requirement: At least first 4 level/ range combinations interpreted, and support as for all groups."
+  remaining: "Verify authored limits and the stated behavior or capacity in the configured browser."
+
+- id: medicalinterchange-prose-multitexture
+  source: M.5/table-M.3/56
+  surface: host
+  status: partial
+  summary: "MultiTexture has no extra file restriction. Browser requirement: At least one texture displayed per node with any number specified.Full support."
+  evidence: ["model:MultiTextureStages.stage-order"]
+  remaining: "Exercise the stated number of visible textures, including when more stages are authored."
+
+- id: medicalinterchange-prose-multitexturecoordinate
+  source: M.5/table-M.3/57
+  surface: host
+  status: gap
+  summary: "MultiTextureCoordinate has the same file limit and browser capacity: 15,000 coordinates."
+  remaining: "Check how the coordinate capacity applies to the wrapped texture coordinate lists and verify rendering at the boundary."
+
+- id: medicalinterchange-prose-multitexturetransform
+  source: M.5/table-M.3/58
+  surface: host
+  status: gap
+  summary: "MultiTextureTransform file rule: Restrictions as for all groups. Browser requirement: Full support."
+  remaining: "Verify authored limits and the stated behavior or capacity in the configured browser."
+
+- id: medicalinterchange-prose-navigationinfo
+  source: M.5/table-M.3/59
+  surface: host
+  status: gap
+  summary: "NavigationInfo has no extra file restriction. Browser requirement: avatarSize optionally supported. speed optionally supported. type optionally supported. visibilityLimit optionally supported."
+  remaining: "Verify authored limits and the stated behavior or capacity in the configured browser."
+
+- id: medicalinterchange-prose-normal
+  source: M.5/table-M.3/60
+  surface: host
+  status: gap
+  summary: "Normal has the same file limit and browser capacity: 15,000 normals."
+  remaining: "Verify authored limits and the stated behavior or capacity in the configured browser."
+
+- id: medicalinterchange-prose-opacitymapvolumestyle
+  source: M.5/table-M.3/63
+  surface: host
+  status: gap
+  summary: "OpacityMapVolumeStyle has no extra file restriction. Browser requirement: Full support. 3D transfer functions shall be supported."
+  remaining: "Render a 3D transfer function with independently varying channels and verify compositing."
+
+- id: medicalinterchange-prose-pixeltexture
+  source: M.5/table-M.3/66
+  surface: host
+  status: gap
+  summary: "PixelTexture file rule: 512 width. 512 height. Browser requirement: 512 width. 512 height. Display fully transparent and fully opaque pixels."
+  remaining: "Verify both dimension boundaries and both alpha endpoints when sampling the image."
+
+- id: medicalinterchange-prose-pixeltexture3d
+  source: M.5/table-M.3/67
+  surface: host
+  status: gap
+  summary: "PixelTexture3D file rule: 256 width. 256 height. 256 depth. Browser requirement: 256 width. 256 height. 256 depth. Display fully transparent and fully opaque pixels."
+  remaining: "Verify the three count boundaries and both alpha endpoints when sampling the volume."
+
+- id: medicalinterchange-prose-pointset
+  source: M.5/table-M.3/68
+  surface: host
+  status: gap
+  summary: "PointSet has the same file limit and browser capacity: 5,000 points."
+  remaining: "Verify authored limits and the stated behavior or capacity in the configured browser."
+
+- id: medicalinterchange-prose-polyline2d
+  source: M.5/table-M.3/69
+  surface: host
+  status: gap
+  summary: "Polyline2D has the same file limit and browser capacity: 5,000 points."
+  remaining: "Verify authored limits and the stated behavior or capacity in the configured browser."
+
+- id: medicalinterchange-prose-polypoint2d
+  source: M.5/table-M.3/70
+  surface: host
+  status: gap
+  summary: "Polypoint2D has the same file limit and browser capacity: 5,000 points."
+  remaining: "Verify authored limits and the stated behavior or capacity in the configured browser."
+
+- id: medicalinterchange-prose-segmentedvolumedata
+  source: M.5/table-M.3/75
+  surface: host
+  status: gap
+  summary: "SegmentedVolumeData file rule: Minimum dimensions: 512 width, 512 height, 512 depth. Browser requirement: Full support."
+  remaining: "Verify capacity and rendering of segmented volumes with the stated dimensions."
+
+- id: medicalinterchange-prose-shadedvolumestyle
+  source: M.5/table-M.3/76
+  surface: host
+  status: gap
+  summary: "ShadedVolumeStyle has no extra file restriction. Browser requirement: A fields fully supported except shadows. Shadows supported with at least Phong shading. Henyey-Greenstein phase function not required."
+  remaining: "Verify shadows with Phong shading and the permitted omission of the Henyey-Greenstein phase function."
+
+- id: medicalinterchange-prose-text
+  source: M.5/table-M.3/82
+  surface: host
+  status: gap
+  summary: "Text has the same file limit and browser capacity: 100 characters per string. 100 strings."
+  remaining: "Verify the character and string-count overrides of the general MFString limit, then render the supported text."
+
+- id: medicalinterchange-prose-texturecoordinate
+  source: M.5/table-M.3/83
+  surface: host
+  status: gap
+  summary: "TextureCoordinate has the same file limit and browser capacity: 65,535 coordinates."
+  remaining: "Verify authored limits and the stated behavior or capacity in the configured browser."
+
+- id: medicalinterchange-prose-texturecoordinate3d
+  source: M.5/table-M.3/84
+  surface: host
+  status: gap
+  summary: "TextureCoordinate3D has the same file limit and browser capacity: 65,535 coordinates."
+  remaining: "Verify authored limits and the stated behavior or capacity in the configured browser."
+
+- id: medicalinterchange-prose-texturecoordinate4d
+  source: M.5/table-M.3/85
+  surface: host
+  status: gap
+  summary: "TextureCoordinate4D has the same file limit and browser capacity: 65,535 coordinates."
+  remaining: "Verify authored limits and the stated behavior or capacity in the configured browser."
+
+- id: medicalinterchange-prose-timesensor
+  source: M.5/table-M.3/91
+  surface: host
+  status: gap
+  summary: "TimeSensor has no extra file restriction. Browser requirement: pause, isPaused, resumeTime optionally supported."
+  remaining: "Verify event behavior under the optional pause and resume coverage in this annex."
+
+- id: medicalinterchange-prose-transform
+  source: M.5/table-M.3/94
+  surface: host
+  status: gap
+  summary: "Transform file rule: Restrictions as for all groups. Browser requirement: addChildren optionally supported. removeChildren optionally supported. Otherwise, full support except as for all groups."
+  remaining: "Verify authored limits and the stated behavior or capacity in the configured browser."
+
+- id: medicalinterchange-prose-trianglefanset
+  source: M.5/table-M.3/95
+  surface: host
+  status: gap
+  summary: "TriangleFanSet has the same file limit and browser capacity: 5,000 triangles per fan. 15,000 total triangles."
+  remaining: "Verify authored limits and the stated behavior or capacity in the configured browser."
+
+- id: medicalinterchange-prose-triangleset
+  source: M.5/table-M.3/96
+  surface: host
+  status: gap
+  summary: "TriangleSet has the same file limit and browser capacity: 15,000 triangles."
+  remaining: "Verify authored limits and the stated behavior or capacity in the configured browser."
+
+- id: medicalinterchange-prose-trianglestripset
+  source: M.5/table-M.3/97
+  surface: host
+  status: gap
+  summary: "TriangleStripSet has the same file limit and browser capacity: 5,000 triangles per strip. 15,000 total triangles."
+  remaining: "Verify authored limits and the stated behavior or capacity in the configured browser."
+
+- id: medicalinterchange-prose-volumedata
+  source: M.5/table-M.3/100
+  surface: host
+  status: gap
+  summary: "VolumeData file rule: Minimum dimensions: 512 width, 512 height, 512 depth. Browser requirement: Full support."
+  remaining: "Verify capacity and rendering of a volume with the stated dimensions."
+
+- id: medicalinterchange-prose-required-nodes
+  source: M.5/table-M.3/2
+  surface: host
+  status: partial
+  summary: "The profile requires full support without a separate file limit for Anchor, Arc2D, ArcClose2D, Appearance, BlendedVolumeStyle, BooleanFilter, BooleanSequencer, BooleanToggle, BooleanTrigger, BoundaryEnhancementVolumeStyle, Box, CartoonVolumeStyle, Circle2D, ClipPlane, ColorInterpolator, ComposedVolumeStyle, Cone, CoordinateInterpolator, Cylinder, Disk2D, EdgeEnhancementVolumeStyle, FillProperties, IntegerSequencer, IntegerTrigger, LineProperties, Material, MetadataBoolean, MetadataDouble, MetadataFloat, MetadataInteger, MetadataSet, MetadataString, NormalInterpolator, OctTree, OrientationInterpolator, OrthoViewpoint, PositionInterpolator, ProjectionVolumeStyle, Rectangle2D, ScalarInterpolator, Shape, SilhouetteEnhancementVolumeStyle, Sphere, StaticGroup, Switch, TextureCoordinateGenerator, TextureTransformMatrix3D, TextureProperties, TextureTransform, TextureTransform3D, TimeTrigger, ToneMappedVolumeStyle, Viewpoint, ViewpointGroup, WorldInfo."
+  remaining: "Verify the applicable fields and behavior in the configured browser."
+
+- id: medicalinterchange-prose-all-groups
+  source: M.6/table-M.4/2
+  surface: host
+  status: gap
+  summary: "All groups file rule: 500 children. Browser requirement: 500 children. Optionally ignore bboxCenter and bboxSize."
+  remaining: "Verify the authored children limit and minimum host capacity, including the permitted treatment of bounding hints."
+
+- id: medicalinterchange-prose-all-lights
+  source: M.6/table-M.4/3
+  surface: host
+  status: gap
+  summary: "All lights has the same file limit and browser capacity: 8 simultaneous lights."
+  remaining: "Measure the eight-light boundary with simultaneous lighting across the applicable nodes."
+
+- id: medicalinterchange-prose-names-for-def-field
+  source: M.6/table-M.4/4
+  surface: host
+  status: gap
+  summary: "Names for DEF/field has the same file limit and browser capacity: 50 utf8 octets."
+  remaining: "Check UTF-8 octets at both declaration boundaries in this profile."
+
+- id: medicalinterchange-prose-all-url-fields
+  source: M.6/table-M.4/5
+  surface: host
+  status: gap
+  summary: "All url fields file rule: 10 URLs. Browser requirement: 10 URLs. URN's ignored."
+  remaining: "Verify candidate counts and the applicable URL protocol, relative resolution and URN handling in this profile."
+
+- id: medicalinterchange-prose-sfdouble
+  source: M.6/table-M.4/9
+  surface: host
+  status: gap
+  summary: "SFDouble has no extra file restriction. Browser requirement: Full support. Range \u00b11e\u00b112. Precision 1e-7."
+  remaining: "Verify numeric precision and resolve the exponent notation in the stated range."
+
+- id: medicalinterchange-prose-sfimage
+  source: M.6/table-M.4/11
+  surface: host
+  status: gap
+  summary: "SFImage has the same file limit and browser capacity: 512 width. 512 height."
+  remaining: "Verify authored limits and the stated behavior or capacity in the configured browser."
+
+- id: medicalinterchange-prose-sfstring
+  source: M.6/table-M.4/17
+  surface: host
+  status: gap
+  summary: "SFString has the same file limit and browser capacity: 30,000 utf8 octets."
+  remaining: "Run an exact UTF-8 octet boundary test through parsing and field exchange."
+
+- id: medicalinterchange-prose-mfcolor
+  source: M.6/table-M.4/25
+  surface: host
+  status: gap
+  summary: "MFColor has the same file limit and browser capacity: 15,000 values."
+  remaining: "Verify authored limits and the stated behavior or capacity in the configured browser."
+
+- id: medicalinterchange-prose-mfcolorrgba
+  source: M.6/table-M.4/26
+  surface: host
+  status: gap
+  summary: "MFColorRGBA has the same file limit and browser capacity: 15,000 values."
+  remaining: "Verify authored limits and the stated behavior or capacity in the configured browser."
+
+- id: medicalinterchange-prose-mfdouble
+  source: M.6/table-M.4/27
+  surface: host
+  status: gap
+  summary: "MFDouble has the same file limit and browser capacity: 1000 values."
+  remaining: "Verify authored limits and the stated behavior or capacity in the configured browser."
+
+- id: medicalinterchange-prose-mffloat
+  source: M.6/table-M.4/28
+  surface: host
+  status: gap
+  summary: "MFFloat has the same file limit and browser capacity: 1,000 values."
+  remaining: "Verify authored limits and the stated behavior or capacity in the configured browser."
+
+- id: medicalinterchange-prose-mfint32
+  source: M.6/table-M.4/30
+  surface: host
+  status: gap
+  summary: "MFInt32 has the same file limit and browser capacity: 20,000 values."
+  remaining: "Verify authored limits and the stated behavior or capacity in the configured browser."
+
+- id: medicalinterchange-prose-mfnode
+  source: M.6/table-M.4/31
+  surface: host
+  status: gap
+  summary: "MFNode has the same file limit and browser capacity: 500 values."
+  remaining: "Verify authored limits and the stated behavior or capacity in the configured browser."
+
+- id: medicalinterchange-prose-mfrotation
+  source: M.6/table-M.4/32
+  surface: host
+  status: gap
+  summary: "MFRotation has the same file limit and browser capacity: 1,000 values."
+  remaining: "Verify authored limits and the stated behavior or capacity in the configured browser."
+
+- id: medicalinterchange-prose-mfstring
+  source: M.6/table-M.4/33
+  surface: host
+  status: gap
+  summary: "MFString has the same file limit and browser capacity: 30,000 utf8 octets per string, 10 strings."
+  remaining: "Exercise the entry count and UTF-8 octet limits, honoring the node-specific overrides."
+
+- id: medicalinterchange-prose-mftime
+  source: M.6/table-M.4/34
+  surface: host
+  status: gap
+  summary: "MFTime has the same file limit and browser capacity: 1,000 values."
+  remaining: "Verify authored limits and the stated behavior or capacity in the configured browser."
+
+- id: medicalinterchange-prose-mfvec2d
+  source: M.6/table-M.4/35
+  surface: host
+  status: gap
+  summary: "MFVec2d has the same file limit and browser capacity: 15,000 values."
+  remaining: "Verify authored limits and the stated behavior or capacity in the configured browser."
+
+- id: medicalinterchange-prose-mfvec2f
+  source: M.6/table-M.4/36
+  surface: host
+  status: gap
+  summary: "MFVec2f has the same file limit and browser capacity: 15,000 values."
+  remaining: "Verify authored limits and the stated behavior or capacity in the configured browser."
+
+- id: medicalinterchange-prose-mfvec3d
+  source: M.6/table-M.4/37
+  surface: host
+  status: gap
+  summary: "MFVec3d has the same file limit and browser capacity: 15,000 values."
+  remaining: "Verify authored limits and the stated behavior or capacity in the configured browser."
+
+- id: medicalinterchange-prose-mfvec3f
+  source: M.6/table-M.4/38
+  surface: host
+  status: gap
+  summary: "MFVec3f has the same file limit and browser capacity: 15,000 values."
+  remaining: "Verify authored limits and the stated behavior or capacity in the configured browser."
+
+- id: medicalinterchange-prose-mfvec4d
+  source: M.6/table-M.4/39
+  surface: host
+  status: gap
+  summary: "MFVec4d has the same file limit and browser capacity: 15,000 values."
+  remaining: "Verify authored limits and the stated behavior or capacity in the configured browser."
+
+- id: medicalinterchange-prose-mfvec4f
+  source: M.6/table-M.4/40
+  surface: host
+  status: gap
+  summary: "MFVec4f has the same file limit and browser capacity: 15,000 values."
+  remaining: "Verify authored limits and the stated behavior or capacity in the configured browser."
+
+- id: medicalinterchange-prose-standard-fields
+  source: M.6/table-M.4/6
+  surface: host
+  status: partial
+  summary: "The profile requires full support without a separate file limit for SFBool, SFColor, SFColorRGBA, SFFloat, SFInt32, SFMatrix4d, SFMatrix4f, SFNode, SFRotation, SFTime, SFVec2d, SFVec2f, SFVec3d, SFVec3f, SFVec4d, SFVec4f, MFImage."
+  remaining: "Verify the applicable fields and behavior in the configured browser."

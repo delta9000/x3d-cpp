@@ -110,3 +110,9 @@ C:
 H:
   sha256: 1d25b7346d69b8fd0042c8e0c0b9c680fbd7bae708b6c3fff7e9fc288896baa2
   summary: Reviewed the CADInterchange profile declaration, node and field restrictions, file maxima and minimum browser support.
+E:
+  sha256: 51ef48249577e47099105b29a8424e1506842f1e1d35aec3c1cda4ec8c5f016a
+  summary: Reviewed the Immersive component levels, node coverage and exceptions, file and browser limits, and changed events for ignored fields.
+M:
+  sha256: 49cf2fd882daca3a8403acfeb9b39f2c09bd8e1be18256294f90b4b01f7f96d1
+  summary: Reviewed the MedicalInterchange component levels, node coverage and exceptions, file and browser limits, and changed events for ignored fields.

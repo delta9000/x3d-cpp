@@ -907,3 +907,31 @@ TEST_CASE("Interchange-family profiles validate IndexedFaceSet file limits") {
   REQUIRE(tooManyIndices.size() == 2);
   CHECK(tooManyIndices.front().message.ends_with("fewer than 65,535 coordIndex entries"));
 }
+
+TEST_CASE("Immersive and MedicalInterchange limit IndexedFaceSet index fields") {
+  const auto mesh = [](const std::string &profile, const std::string &attributes) {
+    const std::string xml = "<X3D version='4.0' profile='" + profile + "'><Scene>"
+        "<Shape><IndexedFaceSet " + attributes + "/></Shape></Scene></X3D>";
+    return parse(xml.c_str());
+  };
+
+  std::string faces;
+  for (int i = 0; i < 3748; ++i) faces += "0 1 2 -1 ";
+  const std::string belowLimit = faces + "0 1 2 3 4 5 -1";
+  const std::string atLimit = faces + "0 1 2 3 4 5 6 -1";
+  for (const std::string profile : {"Immersive", "MedicalInterchange"}) {
+    CAPTURE(profile);
+    for (const std::string field : {"coordIndex", "colorIndex", "normalIndex", "texCoordIndex"}) {
+      CAPTURE(field);
+      CHECK(only(mesh(profile, field + "='" + belowLimit + "'"), Category::Range).empty());
+      const auto oversized = only(mesh(profile, field + "='" + atLimit + "'"), Category::Range);
+      REQUIRE(oversized.size() == 1);
+      CHECK(oversized.front().message.ends_with("fewer than 15,000 " + field + " entries"));
+    }
+    const auto longFace = only(mesh(profile, "coordIndex='0 1 2 3 4 5 6 7 8 9 10 -1'"), Category::Range);
+    REQUIRE(longFace.size() == 1);
+    CHECK(longFace.front().message.ends_with("at most 10 vertices per face"));
+  }
+  for (const std::string profile : {"Full", "Interchange"})
+    CHECK(only(mesh(profile, "coordIndex='" + atLimit + "'"), Category::Range).empty());
+}
