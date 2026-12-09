@@ -1108,6 +1108,33 @@ TEST_CASE("Text font style interfaces expose their fields and accept only font n
   CHECK(value.front().message == "Text.fontStyle requires X3DFontStyleNode, got Group");
 }
 
+TEST_CASE("validate checks X3D 4.0 font language tag syntax") {
+  const auto valid = parse(R"(<X3D version='4.0' profile='Full'><Scene>
+    <Shape><Text><FontStyle language='en-US'/></Text></Shape>
+    <Shape><Text><FontStyle language=''/></Text></Shape>
+    <Shape><Text><FontStyle language='x-private'/></Text></Shape>
+    <Shape><Text><ScreenFontStyle language='zh-Hant'/></Text></Shape>
+    <Shape><Text><ScreenFontStyle language='es-419'/></Text></Shape>
+    </Scene></X3D>)");
+  CHECK(only(valid, Category::Value).empty());
+  const auto invalid = parse(R"(<X3D version='4.0' profile='Full'><Scene>
+    <Shape><Text><FontStyle language='en_US'/></Text></Shape>
+    <Shape><Text><FontStyle language='419'/></Text></Shape>
+    <Shape><Text><FontStyle language='a-123456789'/></Text></Shape>
+    <Shape><Text><ScreenFontStyle language='en--GB'/></Text></Shape>
+    <Shape><Text><ScreenFontStyle language='en-'/></Text></Shape>
+    <Shape><Text><ScreenFontStyle language='é'/></Text></Shape>
+    </Scene></X3D>)");
+  const auto value = only(invalid, Category::Value);
+  REQUIRE(value.size() == 6);
+  CHECK(std::ranges::count_if(value, [](const auto &issue) {
+    return issue.message == "FontStyle.language requires an RFC 3066 language tag";
+  }) == 3);
+  CHECK(std::ranges::count_if(value, [](const auto &issue) {
+    return issue.message == "ScreenFontStyle.language requires an RFC 3066 language tag";
+  }) == 3);
+}
+
 TEST_CASE("validate checks ScreenFontStyle point size, spacing and justification") {
   const auto doc = parse(R"(<X3D version='4.0' profile='Full'><Scene>
     <Shape><Text><ScreenFontStyle pointSize='0' spacing='-1'

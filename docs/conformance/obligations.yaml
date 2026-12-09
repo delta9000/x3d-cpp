@@ -3790,13 +3790,13 @@
 - id: field-types-string-utf8-values
   source: 5.3.14/prose/1
   surface: document
-  status: partial
+  status: verified
   summary: The readers recognize malformed UTF-8 and the codec retains valid string values through round trips.
   evidence:
     - "native:malformed UTF-8 input is a Value reader warning"
     - "native:writers replace malformed UTF-8 with U+FFFD"
     - "native:fval extended: MFString round trip"
-  remaining: Build a non-ASCII string round trip covering one through four byte sequences across all document encodings.
+    - "native:SFString and MFString keep UTF-8 scalars through every X3D 4.0 encoding"
 
 - id: field-types-string-linefeeds-and-hash
   source: 5.3.14/prose/2
@@ -8101,10 +8101,24 @@
 - id: text-prose-language
   source: 15.2.2.4/prose/1
   surface: runtime
+  status: verified
+  summary: "The validator checks authored RFC 3066 subtag syntax. The SDK passes the language tag to family selection, line metrics and glyph lookup."
+  evidence:
+    - "native:validate checks X3D 4.0 font language tag syntax"
+    - "native:text extract: FontStyle language reaches font metrics"
+
+- id: text-prose-language-font-backend
+  source: 15.2.2.4/prose/1
+  split_from: text-prose-language
+  surface: host
   status: partial
-  summary: "FontStyle passes its language tag through family selection, line metrics and glyph lookup."
-  evidence: ["native:text extract: FontStyle language reaches font metrics"]
-  remaining: "Check the normative language tag syntax and demonstrate shaping or font selection affected by it on a host."
+  summary: "The configured host can select language-specific glyphs or font faces from the supplied language tag."
+  remaining: "Exercise language-dependent glyph selection with real fonts."
+  sdk:
+    disposition: host
+    owner: Renderer font backend
+    configuration: CPU raster or OpenGL host using a language-aware font backend
+    acceptance: "Render the same character and font preference list with two language tags whose configured faces yield different glyphs."
 
 - id: text-prose-font-interface
   source: 15.3.1/grammar/1
@@ -8152,10 +8166,23 @@
 - id: text-prose-utf8-strings
   source: 15.4.2/prose/1
   surface: runtime
-  status: partial
-  summary: "Text accepts ordered UTF-8 strings and uses the selected font to generate glyphs."
-  evidence: ["native:x3d_cpuraster_text_render_test"]
-  remaining: "Verify complete multibyte decoding and combining sequences through real font and text shaping paths."
+  status: verified
+  summary: "The SDK decodes ordered UTF-8 strings to Unicode scalars for glyph lookup, preflight and measurement. It preserves supplied bearings and advances for combining glyphs."
+  evidence:
+    - "native:SFString and MFString keep UTF-8 scalars through every X3D 4.0 encoding"
+    - "native:Text decodes UTF-8 in order and preserves combining glyph metrics"
+    - "native:Text replaces malformed UTF-8 without passing invalid scalars to glyph lookup"
+    - "native:glyph_atlas_utf8_text_geometry"
+
+- id: text-prose-utf8-contextual-shaping
+  source: 15.4.2/prose/1
+  split_from: text-prose-utf8-strings
+  surface: runtime
+  status: gap
+  summary: "Text layout can consume context-shaped glyphs and their advances and offsets for complete lines."
+  remaining: "FontMetrics accepts one scalar per lookup. Provide an SDK path for a font backend to shape a line and use the same resulting positions for the glyph mesh and text measurement. Verify a contextual combining sequence with a configured backend."
+  sdk:
+    disposition: sdk
 
 - id: text-prose-font-reference
   source: 15.4.2/prose/2

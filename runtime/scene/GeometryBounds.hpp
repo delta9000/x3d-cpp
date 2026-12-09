@@ -3,6 +3,7 @@
 #ifndef X3D_RUNTIME_GEOMETRY_BOUNDS_HPP
 #define X3D_RUNTIME_GEOMETRY_BOUNDS_HPP
 
+#include "Utf8.hpp"
 #include "Aabb.hpp"
 #include "GeoNodes.hpp"
 #include "FieldRead.hpp"     // enumToken — FontStyle enum fields (justify/family/style)
@@ -217,33 +218,8 @@ inline std::vector<std::string> splitTokens(const std::string &s) {
   return out;
 }
 
-// UTF-8 -> UTF-32; malformed bytes degrade to U+FFFD so a glyph is still
-// requested (the FontMetrics seam decides what to do with it).
-inline std::vector<std::uint32_t> utf8ToCodepoints(const std::string &s) {
-  std::vector<std::uint32_t> cps;
-  std::size_t i = 0;
-  const std::size_t n = s.size();
-  while (i < n) {
-    const auto b0 = static_cast<unsigned char>(s[i]);
-    std::uint32_t cp;
-    std::size_t len;
-    if (b0 < 0x80) { cp = b0; len = 1; }
-    else if ((b0 >> 5) == 0x6) { cp = b0 & 0x1F; len = 2; }
-    else if ((b0 >> 4) == 0xE) { cp = b0 & 0x0F; len = 3; }
-    else if ((b0 >> 3) == 0x1E) { cp = b0 & 0x07; len = 4; }
-    else { cps.push_back(0xFFFD); ++i; continue; }
-    if (i + len > n) { cps.push_back(0xFFFD); break; }
-    bool ok = true;
-    for (std::size_t k = 1; k < len; ++k) {
-      const auto bk = static_cast<unsigned char>(s[i + k]);
-      if ((bk >> 6) != 0x2) { ok = false; break; }
-      cp = (cp << 6) | (bk & 0x3F);
-    }
-    if (!ok) { cps.push_back(0xFFFD); ++i; continue; }
-    cps.push_back(cp);
-    i += len;
-  }
-  return cps;
+inline std::vector<std::uint32_t> utf8ToCodepoints(const std::string &text) {
+  return x3d::codec::utf8::codepoints(text);
 }
 
 // FontStyleParams + the resolved (family, style) FontKey triple off the Text
@@ -590,7 +566,8 @@ inline Aabb localGeometryBoundsImpl(const X3DNode *geom,
       }
       // With no laid-out glyphs, fall back to the conservative estimate.
     }
-    // Without font metrics, estimate width as longest-string * size * 0.6, capped by maxExtent;
+    // Without font metrics, estimate width from the longest scalar count
+    // times size * 0.6, capped by maxExtent;
     // height ~ lineCount * size * spacing. Centered box (justification-agnostic).
     auto strs = getField<std::vector<std::string>>(*geom, "string", {});
     float size = 1.0f, spacing = 1.0f;
@@ -599,7 +576,7 @@ inline Aabb localGeometryBoundsImpl(const X3DNode *geom,
       spacing = getField<float>(*fs, "spacing", 1.0f);
     }
     std::size_t maxLen = 0;
-    for (const auto &s : strs) maxLen = std::max(maxLen, s.size());
+    for (const auto &s : strs) maxLen = std::max(maxLen, x3d::codec::utf8::codepointCount(s));
     float width = static_cast<float>(maxLen) * size * 0.6f;
     float maxExtent = getField<float>(*geom, "maxExtent", 0.0f);
     if (maxExtent > 0.0f) width = std::min(width, maxExtent);

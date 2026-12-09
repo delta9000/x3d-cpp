@@ -160,6 +160,35 @@ void layoutValues(const nodes::Layout &layout, Diagnostics &out) {
     add(out, Category::Range, Severity::Error, "Layout.size requires positive finite values");
 }
 
+// X3D 4.0 §15.2.2.4 references the RFC 3066 §2.1 subtag grammar.
+bool fontLanguageSyntax(std::string_view tag) {
+  if (tag.empty()) return true; // Unspecified language is the field default.
+  bool primary = true;
+  for (;;) {
+    const auto separator = tag.find('-');
+    const auto part = tag.substr(0, separator);
+    if (part.empty() || part.size() > 8) return false;
+    if (!std::ranges::all_of(part, [primary](char c) {
+          return (c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z') ||
+                 (!primary && c >= '0' && c <= '9');
+        }))
+      return false;
+    if (separator == std::string_view::npos) return true;
+    tag.remove_prefix(separator + 1);
+    primary = false;
+  }
+}
+
+template <class Font>
+void fontStyleValues(const Font &font, Diagnostics &out) {
+  if (font.getJustify().size() > 2)
+    add(out, Category::Value, Severity::Error,
+        font.nodeTypeName() + ".justify accepts at most two values");
+  if (!fontLanguageSyntax(font.getLanguage()))
+    add(out, Category::Value, Severity::Error,
+        font.nodeTypeName() + ".language requires an RFC 3066 language tag");
+}
+
 // --- reader diagnostics ------------------------------------------------------
 
 void readerDiagnostics(const X3DDocument &doc, Diagnostics &out) {
@@ -544,14 +573,10 @@ void sceneStructure(const Scene &rootScene, Diagnostics &out) {
             texture && !texture->getTexture().empty() && !std::has_single_bit(texture->getTexture().size()))
           add(out, Category::Value, Severity::Error,
               "ComposedTexture3D.texture requires a power-of-two number of slices");
-        if (const auto *font = dynamic_cast<const nodes::FontStyle *>(node);
-            font && font->getJustify().size() > 2)
-          add(out, Category::Value, Severity::Error,
-              "FontStyle.justify accepts at most two values");
-        if (const auto *font = dynamic_cast<const nodes::ScreenFontStyle *>(node);
-            font && font->getJustify().size() > 2)
-          add(out, Category::Value, Severity::Error,
-              "ScreenFontStyle.justify accepts at most two values");
+        if (const auto *font = dynamic_cast<const nodes::FontStyle *>(node))
+          fontStyleValues(*font, out);
+        if (const auto *font = dynamic_cast<const nodes::ScreenFontStyle *>(node))
+          fontStyleValues(*font, out);
         if (const auto *disk = dynamic_cast<const nodes::Disk2D *>(node);
             disk && disk->getInnerRadius() > disk->getOuterRadius())
           add(out, Category::Range, Severity::Error,
