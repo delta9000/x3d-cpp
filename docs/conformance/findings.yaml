@@ -7699,3 +7699,20 @@
     interval and pads the rest of the output block with silence. The
     stereo regression observes the same 375-frame tail in a single
     oversized pull and across two uneven pulls.
+
+
+- id: SOUND-TAIL-AFTER-INPUT
+  nodes: [BiquadFilter, Convolver, Delay, DynamicsCompressor, WaveShaper]
+  clause: "16.3.4"
+  severity: major
+  status: fixed
+  kind: interpretation
+  summary: An active processor uses its authored tailTime when its last input stops supplying frames.
+  note: >-
+    The Sound processor tail applies when its input stream ends. Active
+    sources can supply zero samples as ordinary PCM, consistent with
+    the Web Audio graph lifetime distinction between silence and an
+    inactive source. A finite buffer can end within a render block.
+    Mixing propagates the longest available input through the bus so
+    the tail starts after the last input frame. A downstream processor
+    can still receive the frames of an upstream processor's tail.

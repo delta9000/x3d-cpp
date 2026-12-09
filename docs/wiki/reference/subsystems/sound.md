@@ -75,9 +75,11 @@ snapshot reads on each built-in backend instance.
 Disabled processors pass the mixed input through. A bypassed analyser keeps
 its last snapshot.
 
-A processor that stops keeps rendering for `tailTime` seconds with silent
-input. The first sample at or after the tail duration is silent, including
-when the tail ends within a render block. Gain and Analyser always have a
+A processor can keep rendering for `tailTime` seconds after its last input
+stops supplying frames or its own clock stops. Zero samples from a running
+source are ordinary PCM. A finite buffer can end within a render block, and
+one processor's tail can feed another processor. The first sample at or
+after the tail duration is silent. Gain and Analyser always have a
 zero tail (§16.4.12, §16.4.1). A stopped Gain emits silence, and a stopped
 Analyser continues passing PCM through with measurement suspended. A negative
 or non-finite `tailTime` is zero. Starting again ends the tail. Pausing

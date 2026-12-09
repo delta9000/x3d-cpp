@@ -19187,10 +19187,10 @@
 - id: sound-prose-audio-graph-enabled
   source: 16.3.4/prose/4
   surface: host
-  status: partial
-  summary: "Sound sources and graph nodes use the time-dependent fields. Disabled channel and processing nodes bypass and disabled destinations block the signal. Processing tailTime can continue output beyond input silence."
-  evidence: ["model:AudioGraphActivation.source-clock", "native:Timed sound processors gate their signal and bypass when disabled", "native:A stopped processor rings out for its tailTime"]
-  remaining: "Determine and verify how tailTime applies when upstream input ends while the receiving processor remains active, including the distinction between a stopped source and an active source supplying silent PCM."
+  status: verified
+  summary: "The built-in graph applies source and processor lifecycle gating, disabled-node bypass or muting, and processing tailTime after input ends or the processor stops."
+  evidence: ["model:AudioGraphActivation.source-clock", "native:Timed sound processors gate their signal and bypass when disabled", "native:A stopped processor rings out for its tailTime", "native:An active processor rings out when its input ends", "native:A downstream processor can ring out after an upstream tail"]
+  finding: SOUND-TAIL-AFTER-INPUT
   sdk:
     disposition: sdk
 
@@ -19742,7 +19742,7 @@
   status: partial
   summary: "The SDK recognizes all Sound level 2 node types, admits the level 2 declarations and optional Doppler fields, and independently audits Core 1 and Time 1."
   evidence: ["native:X3D 4.0 Sound levels use Table 16.3 nodes and prerequisites", "native:Sound mixes media and graph inputs without losing stereo identity", "native:Live audio adapter follows stream width and scene attachment"]
-  remaining: "Close sound-prose-audio-graph-enabled, sound-prose-channel-merger and sound-prose-convolver to verify the full level 2 graph. Apply the level 1 prerequisites and require Sound.children."
+  remaining: "Resolve sound-prose-channel-merger and sound-prose-convolver to verify the full level 2 graph. Level 2 inherits the level 1 prerequisites and requires Sound.children."
   finding: SOUND-TABLE-SUPPORT-LEVELS
   sdk:
     disposition: sdk

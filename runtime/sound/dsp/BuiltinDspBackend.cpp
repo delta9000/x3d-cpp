@@ -41,10 +41,12 @@ inline double detuned(double freqHz, double detuneCents) {
 
 struct AudioBlock {
   int channels = 1;
+  int providedFrames = 0; // source or processor still supplies PCM, including zeros
   std::vector<float> samples;
 
   void clear(int frames, int width) {
     channels = width;
+    providedFrames = 0;
     samples.assign(static_cast<std::size_t>(frames) * channels, 0.0f);
   }
 };
@@ -89,6 +91,7 @@ void mixSpeakerFrame(float *out, int b, const float *in, int a) {
 
 void mixInto(AudioBlock &out, const AudioBlock &in,
              ChannelInterpretation interpretation) {
+  out.providedFrames = std::max(out.providedFrames, in.providedFrames);
   if (out.channels == in.channels) {
     for (std::size_t i = 0; i < out.samples.size(); ++i)
       out.samples[i] += in.samples[i];
@@ -207,7 +210,16 @@ struct Voice {
   OversampleState oversample;
   double tailFrames = 0.0; // remaining ring-out at tailRate
   double tailRate = 0.0;
+  bool upstreamEnded = false;
   std::uint64_t stopEpoch = 0; // the node stop this voice's tail belongs to
+
+  void clearProcessorHistory() {
+    biquad.clear();
+    history = {};
+    convolver = {};
+    oversample = {};
+    gainDb = 0.0;
+  }
 };
 
 struct PeriodicHarmonic {
@@ -733,6 +745,7 @@ struct BuiltinDspBackend::Impl {
     AudioBlock mono;
     for (int port = 0; port < ports; ++port) {
       if (const auto *in = renderNode(n.inputs[port], pull)) {
+        out.providedFrames = std::max(out.providedFrames, in->providedFrames);
         mono.clear(pull.frames, 1);
         mixInto(mono, *in, n.params.channelInterpretation);
         for (std::size_t frame = 0; frame < mono.samples.size(); ++frame)
@@ -798,6 +811,15 @@ struct BuiltinDspBackend::Impl {
     if (binaural) {
       voice.block.clear(pull.frames, 2);
       renderHrtf(voice, in, np, sx, sy, sz, distGain, pull.sampleRate);
+      // Binaural delay and filter history can still contribute after EOF.
+      voice.block.providedFrames = in.providedFrames;
+      for (int frame = pull.frames; frame > in.providedFrames; --frame) {
+        const auto sample = std::size_t(frame - 1) * 2;
+        if (voice.block.samples[sample] != 0.0f || voice.block.samples[sample + 1] != 0.0f) {
+          voice.block.providedFrames = frame;
+          break;
+        }
+      }
       return;
     }
     voice.hrtf.primed = false;
@@ -834,6 +856,7 @@ struct BuiltinDspBackend::Impl {
     }
 
     voice.block.clear(pull.frames, 2);
+    voice.block.providedFrames = in.providedFrames;
     for (std::size_t i = 0; i < in.samples.size(); ++i) {
       const double sample = in.samples[i] * distGain;
       voice.block.samples[2 * i] = static_cast<float>(sample * gL);
@@ -1006,6 +1029,7 @@ struct BuiltinDspBackend::Impl {
       if (!p.enabled || n.timeState != 1) return;
       const double inc = kTwoPi * detuned(p.frequency, p.detune) * pull.pitch / pull.sampleRate;
       if (!std::isfinite(inc)) return;
+      out.providedFrames = pull.frames;
       const bool custom = p.waveform == Waveform::Custom;
       const bool sine = p.waveform == Waveform::Sine;
       const double phaseStep = std::abs(inc);
@@ -1067,6 +1091,7 @@ struct BuiltinDspBackend::Impl {
         voice.cursor = step < 0.0 ? std::max(lo, hi - 1.0) : lo;
       for (std::size_t frame = 0; frame < out.samples.size(); frame += channels) {
         if (oneShot && (voice.cursor < 0.0 || voice.cursor >= length)) break;
+        ++out.providedFrames;
         const auto i = std::min(static_cast<std::size_t>(voice.cursor), sourceFrames - 1);
         const auto next = (loopAtEnd || oneShot) && i == sourceFrames - 1 ? i : (i + 1) % sourceFrames;
         const double frac = voice.cursor - static_cast<double>(i);
@@ -1107,6 +1132,7 @@ struct BuiltinDspBackend::Impl {
         n.live.resize(static_cast<std::size_t>(pull.frames) * n.liveChannels, 0.0f);
       }
       out.clear(pull.frames, n.liveChannels);
+      out.providedFrames = pull.frames;
       for (std::size_t i = 0; i < out.samples.size(); ++i)
         out.samples[i] = std::isfinite(n.live[i]) ? n.live[i] * p.gain : 0.0f;
       return;
@@ -1122,7 +1148,7 @@ struct BuiltinDspBackend::Impl {
         return;
       }
       mergeChannels(n, out, pull, p.gain);
-      if (n.timeState != 1) std::fill(out.samples.begin(), out.samples.end(), 0.0f);
+      if (n.timeState != 1) out.clear(pull.frames, out.channels);
       return;
     case NodeKind::Destination:
       if (p.maxChannelCount == 0) {
@@ -1144,43 +1170,80 @@ struct BuiltinDspBackend::Impl {
       return;
     }
 
-    if (n.timeState == 0 && voice.stopEpoch != n.stopEpoch) {
-      voice.stopEpoch = n.stopEpoch;
-      voice.tailFrames = n.stopTail * pull.sampleRate;
-      voice.tailRate = pull.sampleRate;
-    }
-    if (n.kind == NodeKind::Compressor &&
-        (!p.enabled || (n.timeState != 1 && !(voice.tailFrames > 0.0)))) {
-      n.measurements.reduction = 0.0f;
-      voice.gainDb = 0.0;
-    }
     if (!p.enabled) {
       // A disabled destination renders silence; a disabled processor passes
       // its input through.
-      if (n.kind == NodeKind::Destination) std::fill(out.samples.begin(), out.samples.end(), 0.0f);
+      if (n.kind == NodeKind::Destination) out.clear(pull.frames, out.channels);
+      if (n.kind == NodeKind::Compressor) {
+        n.measurements.reduction = 0.0f;
+        voice.gainDb = 0.0;
+      }
       return;
     }
-    if (n.timeState == 1) {
+    if (hasProcessingTail(n.kind)) {
+      renderWithTail(n, voice, pull);
+    } else if (n.timeState == 1) {
       processBlock(n, voice, pull);
+    } else {
+      out.clear(pull.frames, out.channels);
+    }
+  }
+
+  static bool hasProcessingTail(NodeKind kind) {
+    return kind == NodeKind::Biquad || kind == NodeKind::Delay ||
+           kind == NodeKind::Compressor || kind == NodeKind::WaveShaper ||
+           kind == NodeKind::Convolver;
+  }
+
+  static double tailDuration(float seconds) {
+    return std::isfinite(seconds) && seconds > 0.0f ? double(seconds) : 0.0;
+  }
+
+  void renderWithTail(Node &n, Voice &voice, const Pull &pull) {
+    AudioBlock &out = voice.block;
+    if (n.timeState == 2) {
+      out.clear(pull.frames, out.channels);
+      if (n.kind == NodeKind::Compressor) n.measurements.reduction = 0.0f;
       return;
     }
 
-    // Ring out on silent input, ending at the first sample at or after
-    // tailTime even when it falls inside the caller's block.
-    std::fill(out.samples.begin(), out.samples.end(), 0.0f);
-    if (n.timeState != 0 || !(voice.tailFrames > 0.0)) return;
     if (voice.tailRate != pull.sampleRate) {
-      voice.tailFrames *= pull.sampleRate / voice.tailRate;
+      if (voice.tailRate > 0.0) voice.tailFrames *= pull.sampleRate / voice.tailRate;
       voice.tailRate = pull.sampleRate;
     }
-    Pull tailPull = pull;
-    tailPull.frames = static_cast<int>(std::min(double(pull.frames), std::ceil(voice.tailFrames)));
-    const auto outputSize = out.samples.size();
-    out.samples.resize(static_cast<std::size_t>(tailPull.frames) * out.channels);
-    processBlock(n, voice, tailPull);
-    out.samples.resize(outputSize, 0.0f);
-    voice.tailFrames = std::max(0.0, voice.tailFrames - tailPull.frames);
-    if (voice.tailFrames == 0.0) voice.convolver = {};
+    if (n.timeState == 0) {
+      out.clear(pull.frames, out.channels);
+      if (voice.stopEpoch != n.stopEpoch) {
+        voice.stopEpoch = n.stopEpoch;
+        const double stopFrames = n.stopTail * pull.sampleRate;
+        voice.tailFrames = voice.upstreamEnded ? std::min(voice.tailFrames, stopFrames) : stopFrames;
+      }
+    } else {
+      if (out.providedFrames > 0)
+        voice.tailFrames = tailDuration(n.params.tailTime) * pull.sampleRate;
+      voice.upstreamEnded = out.providedFrames < pull.frames;
+    }
+
+    // The tail follows the last input frame, even when a finite source
+    // finishes partway through this pull.
+    const int inputFrames = out.providedFrames;
+    const int tailFrames = static_cast<int>(
+        std::min(double(pull.frames - inputFrames), std::ceil(voice.tailFrames)));
+    Pull processing = pull;
+    processing.frames = inputFrames + tailFrames;
+    if (processing.frames > 0) {
+      const auto outputSize = out.samples.size();
+      out.samples.resize(std::size_t(processing.frames) * out.channels);
+      processBlock(n, voice, processing);
+      out.samples.resize(outputSize, 0.0f);
+    }
+    out.providedFrames = processing.frames;
+    voice.tailFrames = std::max(0.0, voice.tailFrames - tailFrames);
+    if (inputFrames < pull.frames && voice.tailFrames == 0.0) {
+      voice.clearProcessorHistory();
+      if (n.kind == NodeKind::Compressor && processing.frames == 0)
+        n.measurements.reduction = 0.0f;
+    }
   }
 
   void processBlock(Node &n, Voice &voice, const Pull &pull) {
@@ -1497,20 +1560,17 @@ void BuiltinDspBackend::setParam(NodeHandle node, Param param, float value) {
   }
   case Param::PlaybackState: {
     const int st = value == 1.0f ? 1 : value == 2.0f ? 2 : 0;
-    const float tail = it->second.params.tailTime;
-    const bool rings = std::isfinite(tail) && tail > 0.0f;
     Node &n = it->second;
     if (st == 0 && n.timeState != 0) {
-      // The stop edge: ring out for tailTime, or clear the convolution history.
       ++n.stopEpoch;
-      n.stopTail = rings ? double(tail) : 0.0;
-      if (!rings)
-        for (auto &[path, voice] : n.voices) voice.convolver = {};
+      n.stopTail = Impl::tailDuration(n.params.tailTime);
     }
-    if (st != 0)
+    if (st != 0 && n.timeState == 0)
       for (auto &[path, voice] : n.voices) {
         voice.tailFrames = 0.0;
+        voice.upstreamEnded = false;
         voice.stopEpoch = n.stopEpoch;
+        if (Impl::hasProcessingTail(n.kind)) voice.clearProcessorHistory();
       }
     if (st == 0 && n.kind == NodeKind::Buffer) {
       n.params.bufferStartFrame = 0.0;
