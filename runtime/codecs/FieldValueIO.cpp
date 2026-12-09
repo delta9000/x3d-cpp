@@ -14,6 +14,7 @@
 #include <sstream>
 #include <stdexcept>
 #include <string_view>
+#include <utility>
 
 namespace x3d::codec {
 
@@ -157,60 +158,76 @@ void appendRoundedNumber(std::string &out, std::string_view text, int digits) {
 
 std::string fmtBool(bool b) { return b ? "true" : "false"; }
 
-std::vector<std::string> tokenize(const std::string &s) {
-  std::vector<std::string> out;
-  std::size_t i = 0;
-  while (i < s.size()) {
-    while (i < s.size() && (s[i] == ' ' || s[i] == '\t' || s[i] == '\n' ||
-                            s[i] == '\r' || s[i] == ','))
-      ++i;
-    std::size_t j = i;
-    while (j < s.size() && s[j] != ' ' && s[j] != '\t' && s[j] != '\n' &&
-           s[j] != '\r' && s[j] != ',')
-      ++j;
-    if (j > i)
-      out.push_back(s.substr(i, j - i));
-    i = j;
-  }
-  return out;
-}
+namespace {
 
-float parseFloat(const std::string &s) {
-  const char *begin = s.c_str();
-  const char *end = begin + s.size();
-  // Skip leading whitespace (from_chars rejects it).
+class FieldTokens {
+public:
+  explicit FieldTokens(std::string_view text) : rest_(text) {}
+
+  std::string_view next() {
+    while (!rest_.empty() && separator(rest_.front())) rest_.remove_prefix(1);
+    std::size_t length = 0;
+    while (length < rest_.size() && !separator(rest_[length])) ++length;
+    const auto token = rest_.substr(0, length);
+    rest_.remove_prefix(length);
+    return token;
+  }
+
+private:
+  static bool separator(char c) {
+    return c == ' ' || c == '\t' || c == '\n' || c == '\r' || c == ',';
+  }
+  std::string_view rest_;
+};
+
+template <typename T> T parseReal(std::string_view text) {
+  if (text.empty()) return 0;
+  const char *begin = text.data();
+  const char *end = begin + text.size();
   while (begin < end &&
          (*begin == ' ' || *begin == '\t' || *begin == '\n' || *begin == '\r'))
     ++begin;
   // ISO/IEC 19776-2 A.4 permits an optional leading plus sign.
   if (begin < end && *begin == '+') {
     ++begin;
-    if (begin < end && *begin == '-') return 0.0f;
+    if (begin < end && *begin == '-') return 0;
   }
-  float v = 0.0f;
-  auto [ptr, ec] = std::from_chars(begin, end, v);
-  // inf/nan tokens are not X3D numbers; checkValueSyntax reports them.
-  if (ec != std::errc{} || !std::isfinite(v))
-    return 0.0f;
-  return v;
+  T value{};
+  const auto [ptr, error] = std::from_chars(begin, end, value);
+  // Syntax diagnostics report non-finite values separately.
+  return error == std::errc{} && std::isfinite(value) ? value : T{};
 }
 
-double parseDouble(const std::string &s) {
-  const char *begin = s.c_str();
-  const char *end = begin + s.size();
-  while (begin < end &&
-         (*begin == ' ' || *begin == '\t' || *begin == '\n' || *begin == '\r'))
-    ++begin;
-  if (begin < end && *begin == '+') {
-    ++begin;
-    if (begin < end && *begin == '-') return 0.0;
+// Decode flat arrays without making a string object for each component. The
+// permissive reader drops a partial final tuple and reports it separately.
+template <typename Tuple, typename Number, std::size_t... I>
+std::any readRealTuples(std::string_view wire, std::index_sequence<I...>) {
+  FieldTokens tokens(wire);
+  std::vector<Tuple> values;
+  std::array<Number, sizeof...(I)> components{};
+  while (true) {
+    for (auto &component : components) {
+      const auto token = tokens.next();
+      if (token.empty()) return std::any(std::move(values));
+      component = parseReal<Number>(token);
+    }
+    values.push_back(Tuple{components[I]...});
   }
-  double v = 0.0;
-  auto [ptr, ec] = std::from_chars(begin, end, v);
-  if (ec != std::errc{} || !std::isfinite(v))
-    return 0.0;
-  return v;
 }
+
+} // namespace
+
+std::vector<std::string> tokenize(const std::string &s) {
+  FieldTokens cursor(s);
+  std::vector<std::string> out;
+  for (auto token = cursor.next(); !token.empty(); token = cursor.next())
+    out.emplace_back(token);
+  return out;
+}
+
+float parseFloat(const std::string &s) { return parseReal<float>(s); }
+
+double parseDouble(const std::string &s) { return parseReal<double>(s); }
 
 double parseUnitConversionFactor(const std::string &s) {
   const char *begin = s.data();
@@ -898,68 +915,22 @@ std::any parseValue(X3DFieldType type, const std::string &s) {
   }
   case X3DFieldType::MFString:
     return std::any(parseMFString(s));
-  case X3DFieldType::MFColor: {
-    auto t = tokenize(s);
-    std::vector<SFColor> vec;
-    for (std::size_t i = 0; i + 2 < t.size() + 1 && i + 3 <= t.size(); i += 3)
-      vec.push_back(
-          {parseFloat(t[i]), parseFloat(t[i + 1]), parseFloat(t[i + 2])});
-    return std::any(vec);
-  }
-  case X3DFieldType::MFColorRGBA: {
-    auto t = tokenize(s);
-    std::vector<SFColorRGBA> vec;
-    for (std::size_t i = 0; i + 4 <= t.size(); i += 4)
-      vec.push_back({parseFloat(t[i]), parseFloat(t[i + 1]),
-                     parseFloat(t[i + 2]), parseFloat(t[i + 3])});
-    return std::any(vec);
-  }
-  case X3DFieldType::MFVec2f: {
-    auto t = tokenize(s);
-    std::vector<SFVec2f> vec;
-    for (std::size_t i = 0; i + 2 <= t.size(); i += 2)
-      vec.push_back({parseFloat(t[i]), parseFloat(t[i + 1])});
-    return std::any(vec);
-  }
-  case X3DFieldType::MFVec2d: {
-    auto t = tokenize(s);
-    std::vector<SFVec2d> vec;
-    for (std::size_t i = 0; i + 2 <= t.size(); i += 2)
-      vec.push_back({parseDouble(t[i]), parseDouble(t[i + 1])});
-    return std::any(vec);
-  }
-  case X3DFieldType::MFVec3f: {
-    auto t = tokenize(s);
-    std::vector<SFVec3f> vec;
-    for (std::size_t i = 0; i + 3 <= t.size(); i += 3)
-      vec.push_back(
-          {parseFloat(t[i]), parseFloat(t[i + 1]), parseFloat(t[i + 2])});
-    return std::any(vec);
-  }
-  case X3DFieldType::MFVec3d: {
-    auto t = tokenize(s);
-    std::vector<SFVec3d> vec;
-    for (std::size_t i = 0; i + 3 <= t.size(); i += 3)
-      vec.push_back(
-          {parseDouble(t[i]), parseDouble(t[i + 1]), parseDouble(t[i + 2])});
-    return std::any(vec);
-  }
-  case X3DFieldType::MFVec4f: {
-    auto t = tokenize(s);
-    std::vector<SFVec4f> vec;
-    for (std::size_t i = 0; i + 4 <= t.size(); i += 4)
-      vec.push_back({parseFloat(t[i]), parseFloat(t[i + 1]),
-                     parseFloat(t[i + 2]), parseFloat(t[i + 3])});
-    return std::any(vec);
-  }
-  case X3DFieldType::MFVec4d: {
-    auto t = tokenize(s);
-    std::vector<SFVec4d> vec;
-    for (std::size_t i = 0; i + 4 <= t.size(); i += 4)
-      vec.push_back({parseDouble(t[i]), parseDouble(t[i + 1]),
-                     parseDouble(t[i + 2]), parseDouble(t[i + 3])});
-    return std::any(vec);
-  }
+  case X3DFieldType::MFColor:
+    return readRealTuples<SFColor, float>(s, std::make_index_sequence<3>{});
+  case X3DFieldType::MFColorRGBA:
+    return readRealTuples<SFColorRGBA, float>(s, std::make_index_sequence<4>{});
+  case X3DFieldType::MFVec2f:
+    return readRealTuples<SFVec2f, float>(s, std::make_index_sequence<2>{});
+  case X3DFieldType::MFVec2d:
+    return readRealTuples<SFVec2d, double>(s, std::make_index_sequence<2>{});
+  case X3DFieldType::MFVec3f:
+    return readRealTuples<SFVec3f, float>(s, std::make_index_sequence<3>{});
+  case X3DFieldType::MFVec3d:
+    return readRealTuples<SFVec3d, double>(s, std::make_index_sequence<3>{});
+  case X3DFieldType::MFVec4f:
+    return readRealTuples<SFVec4f, float>(s, std::make_index_sequence<4>{});
+  case X3DFieldType::MFVec4d:
+    return readRealTuples<SFVec4d, double>(s, std::make_index_sequence<4>{});
   case X3DFieldType::MFQuaternion: {
     auto t = tokenize(s);
     std::vector<SFQuaternion> vec;
@@ -1150,8 +1121,9 @@ std::optional<std::string> checkValueSyntax(X3DFieldType type,
                                             const std::string &s) {
   const Shape shape = shapeOf(type);
   if (shape.width == 0) return std::nullopt;
-  const auto tokens = tokenize(s);
-  for (const auto &token : tokens) {
+  FieldTokens tokens(s);
+  std::size_t n = 0;
+  for (auto token = tokens.next(); !token.empty(); token = tokens.next(), ++n) {
     const std::string_view t = trimSpace(token);
     const bool ok = shape.kind == TokenKind::Int    ? isIntToken(t)
                     : shape.kind == TokenKind::Bool ? isBoolToken(t)
@@ -1159,10 +1131,9 @@ std::optional<std::string> checkValueSyntax(X3DFieldType type,
     if (!ok)
       return "'" + std::string(t) + "' is not " + kindName(shape.kind);
     if (isFloatType(type) &&
-        std::fabs(parseDouble(std::string(t))) > double(std::numeric_limits<float>::max()))
+        std::fabs(parseReal<double>(t)) > double(std::numeric_limits<float>::max()))
       return "'" + std::string(t) + "' is outside float range";
   }
-  const std::size_t n = tokens.size();
   if (!shape.multiple && n != shape.width)
     return "expected " + std::to_string(shape.width) +
            (shape.width == 1 ? " value" : " values") + ", got " +
@@ -1262,26 +1233,27 @@ std::string componentWord(std::size_t index, std::size_t width) {
 }
 
 // Numeric and boolean types: token syntax, range and arity.
-std::optional<std::string> strictTokens(X3DFieldType type, const std::vector<std::string> &tokens) {
+std::optional<std::string> strictTokens(X3DFieldType type, std::string_view wire) {
   const Shape shape = shapeOf(type);
-  for (std::size_t i = 0; i < tokens.size(); ++i) {
-    const std::string_view t = trimSpace(tokens[i]);
+  FieldTokens tokens(wire);
+  std::size_t n = 0;
+  for (auto token = tokens.next(); !token.empty(); token = tokens.next(), ++n) {
+    const std::string_view t = trimSpace(token);
     const bool ok = shape.kind == TokenKind::Int    ? isIntToken(t)
                     : shape.kind == TokenKind::Bool ? isBoolToken(t)
                                                     : isFloatToken(t);
     if (!ok)
-      return componentWord(i, shape.width) + ": '" + std::string(t) + "' is not " +
+      return componentWord(n, shape.width) + ": '" + std::string(t) + "' is not " +
              kindName(shape.kind);
     if (shape.kind == TokenKind::Int) {
       const long long v = std::strtoll(std::string(t).c_str(), nullptr, 0);
       if (v > std::numeric_limits<int>::max() || v < std::numeric_limits<int>::min())
-        return componentWord(i, shape.width) + ": '" + std::string(t) + "' is outside SFInt32";
+        return componentWord(n, shape.width) + ": '" + std::string(t) + "' is outside SFInt32";
     }
     if (isFloatType(type) &&
-        std::fabs(parseDouble(std::string(t))) > double(std::numeric_limits<float>::max()))
-      return componentWord(i, shape.width) + ": '" + std::string(t) + "' is outside float range";
+        std::fabs(parseReal<double>(t)) > double(std::numeric_limits<float>::max()))
+      return componentWord(n, shape.width) + ": '" + std::string(t) + "' is outside float range";
   }
-  const std::size_t n = tokens.size();
   if (!shape.multiple && n < shape.width)
     return componentWord(n, shape.width) + " is missing (expected " + std::to_string(shape.width) +
            ", got " + std::to_string(n) + ")";
@@ -1447,7 +1419,7 @@ FieldValueParse parseFieldValue(X3DFieldType type, std::string_view text) {
   }
   default: break;
   }
-  if (auto why = strictTokens(type, tokenize(s))) return fail(*why);
+  if (auto why = strictTokens(type, s)) return fail(*why);
   auto value = FieldValue::fromAny(type, parseValue(type, s));
   if (!value) return fail("unsupported field type");
   return {std::move(value), {}};
