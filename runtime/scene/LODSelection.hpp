@@ -32,6 +32,15 @@ inline double lodDistance(const x3d::core::SFVec3f &eyeLocal, const x3d::core::S
   return std::sqrt(dx * dx + dy * dy + dz * dz);
 }
 
+inline int lodChildIndex(const x3d::nodes::LOD &lod, const Mat4 &world,
+                         const x3d::core::SFVec3f &eyeWorld) {
+  const auto &children = lod.getChildren();
+  if (children.empty()) return -1;
+  const auto eye = world.inverse().transformPoint(eyeWorld);
+  const int level = lodSelectLevel(lod, lodDistance(eye, lod.getCenter()));
+  return std::min(level, static_cast<int>(children.size()) - 1);
+}
+
 // §10.4.3 / §23.4.3: rendering traverses only the selected Switch child or
 // LOD level (world = the node's world matrix; eyeWorld = viewer position).
 inline std::shared_ptr<x3d::nodes::X3DNode> traversedChild(const x3d::nodes::X3DNode &node,
@@ -43,11 +52,8 @@ inline std::shared_ptr<x3d::nodes::X3DNode> traversedChild(const x3d::nodes::X3D
   int choice = -1;
   if (dynamic_cast<const x3d::nodes::Switch *>(&node) != nullptr) {
     choice = geombounds::getField<int>(node, "whichChoice", -1);
-  } else if (dynamic_cast<const x3d::nodes::LOD *>(&node) != nullptr) {
-    const auto center = geombounds::getField<x3d::core::SFVec3f>(node, "center", {0, 0, 0});
-    const auto eye = world.inverse().transformPoint(eyeWorld);
-    choice = std::min(lodSelectLevel(node, lodDistance(eye, center)),
-                      static_cast<int>(kids.size()) - 1);
+  } else if (const auto *lod = dynamic_cast<const x3d::nodes::LOD *>(&node)) {
+    choice = lodChildIndex(*lod, world, eyeWorld);
   }
   return choice >= 0 && choice < static_cast<int>(kids.size()) ? kids[choice] : nullptr;
 }

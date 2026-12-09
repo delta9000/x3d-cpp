@@ -674,11 +674,7 @@ private:
             kids[static_cast<std::size_t>(selected)].get() != path[i + 1]) return false;
       } else if (const auto *lod = dynamic_cast<const x3d::nodes::LOD *>(n)) {
         const MFNode &kids = lod->getChildren();
-        if (kids.empty()) return false;
-        const SFVec3f eye = world.inverse().transformPoint(cameraPos);
-        const SFVec3f center = lod->getCenter();
-        int selected = lodSelectLevel(*n, lodDistance(eye, center));
-        selected = std::min(selected, static_cast<int>(kids.size()) - 1);
+        const int selected = lodChildIndex(*lod, world, cameraPos);
         if (selected < 0 || kids[static_cast<std::size_t>(selected)].get() != path[i + 1])
           return false;
       }

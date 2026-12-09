@@ -2204,8 +2204,9 @@
   clause: "22.4, 22.4.3"
   severity: major
   status: closed
-  summary: "Environmental sensors in non-selected Switch children / inactive LOD levels are still ticked (active) instead of treated as removed from the transformation hierarchy."
-  note: "view_dependent_test.cpp: Sensors under unselected Switch and LOD branches remain inactive."
+  kind: interpretation
+  summary: "The SDK treats deselected Switch and LOD placements as removed from the active transformation hierarchy for environmental sensor activation. ROUTEs and time-dependent nodes continue participating."
+  note: "ADR-0034 reconciles §22.4 with §10.4.3 and §23.4.3. Covered by view dependent: sensor LOD level gating and selection delta: nested LOD keeps ROUTEs live in inactive and hidden levels."
 
 - id: VIEWPORT-CLIP
   nodes: [Viewport]
@@ -5186,10 +5187,11 @@
   nodes: [LOD]
   clause: "23.4.3"
   severity: low
-  status: closed
+  status: open
   kind: interpretation
   fields: [LOD.forceTransitions]
-  summary: "LOD.forceTransitions is not read: ViewDependentSystem selects the level from the distance on every tick and never skips a transition, which is the behaviour forceTransitions TRUE asks for."
+  summary: "LOD selects the authored distance bin at each sampled pose. A single update that crosses multiple range thresholds activates the destination directly, including when forceTransitions is TRUE."
+  note: "X_ITE advances by one child per display traversal in forced mode (https://github.com/create3000/x_ite/blob/main/src/x_ite/Components/Navigation/LOD.js#L108-L138). Verify the corresponding sequence through SDK ticks, including fast travel and discontinuous viewpoint jumps, with rendering, picking and level_changed in agreement."
 
 - id: URL-AUTOREFRESH-LINKS
   nodes: [Anchor, DISEntityTypeMapping, GeoMetadata]

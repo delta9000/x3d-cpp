@@ -35,16 +35,6 @@
 
 namespace x3d::runtime {
 
-// Number of nodes in a node's `children` MFNode slot (0 if absent).
-inline std::size_t lodChildCount(const X3DNode &n) {
-  for (const auto &f : n.fields())
-    if (f.x3dName == "children" && f.type == X3DFieldType::MFNode) {
-      FieldRef<std::vector<std::shared_ptr<X3DNode>>> c(n, f);
-      return c ? c->size() : 0;
-    }
-  return 0;
-}
-
 class ViewDependentSystem : public System {
 public:
   void attach(X3DNode *node, X3DExecutionContext &ctx) override {
@@ -116,21 +106,17 @@ public:
         }
         continue;
       }
-      // Per-node convenience level via primary-path world transform (documented
-      // per-node-event / per-path-render split). worldTransform(node) is
-      // the first-path world matrix; identity if unknown.
-      // Under a §36 layout the LOD's frame is the screen-relative one.
-      const Mat4 w = ctx.layerIndex().hasScreenNodes() ? ctx.frameOf(node) : ctx.worldTransform(node);
-      const SFVec3f center = geombounds::getField<SFVec3f>(*node, "center", {0, 0, 0});
-      // §35: the LOD measures distance to its own layer's viewer.
-      const SFVec3f eyeLocal = w.inverse().transformPoint(ctx.cameraWorldPosition(ctx.layerOf(node)));
-      int lvl = lodSelectLevel(*node, lodDistance(eyeLocal, center));
-      // §23.4.3: when there are fewer children than range bins, the last
-      // child is used for all further ranges; level_changed reports the index of
-      // the child actually rendered (matches the extractor's render-time clamp).
-      const std::size_t childCount = lodChildCount(*node);
-      if (childCount > 0 && lvl >= static_cast<int>(childCount))
-        lvl = static_cast<int>(childCount) - 1;
+      const auto *lod = dynamic_cast<const x3d::nodes::LOD *>(node);
+      if (!lod) continue;
+      // The node announces its primary placement. Read the current ancestor
+      // fields during the cascade, before the cached world matrices propagate.
+      const Mat4 world = ctx.layerIndex().hasScreenNodes() ? ctx.frameOf(node)
+                                                         : ctx.worldTransformAny(node);
+      const int lvl = lodChildIndex(*lod, world, ctx.cameraWorldPosition(ctx.layerOf(node)));
+      if (lvl < 0) {
+        last = -1; // No child is activated.
+        continue;
+      }
       if (lvl != last) {
         last = lvl;
         ctx.postEvent(node, "level_changed", std::any(static_cast<SFInt32>(lvl)));
@@ -287,15 +273,13 @@ private:
       const auto &kids = childrenOf(*n);
       if (which >= 0 && which < static_cast<int>(kids.size()) && kids[which])
         collectActiveFrom(kids[which].get(), ctx, world, seen, budget);
-    } else if (t == "LOD") {
-      const auto &kids = childrenOf(*n);
-      if (!kids.empty()) {
-        const SFVec3f center = geombounds::getField<SFVec3f>(*n, "center", {0, 0, 0});
-        const SFVec3f eyeLocal = world.inverse().transformPoint(ctx.cameraWorldPosition(ctx.layerOf(n)));
-        int lvl = lodSelectLevel(*n, lodDistance(eyeLocal, center));
-        if (lvl >= static_cast<int>(kids.size())) lvl = static_cast<int>(kids.size()) - 1;
-        if (kids[lvl]) collectActiveFrom(kids[lvl].get(), ctx, world, seen, budget);
-      }
+    } else if (const auto *lod = dynamic_cast<const x3d::nodes::LOD *>(n)) {
+      const X3DNode *layer = layering::layerOfPath(walkPath_);
+      const Mat4 frame = layoutDepth_ > 0 ? ctx.layoutPathFrame(walkPath_, n) : world;
+      const int level = lodChildIndex(*lod, frame, ctx.cameraWorldPosition(layer));
+      if (level >= 0)
+        collectActiveFrom(lod->getChildren()[static_cast<std::size_t>(level)].get(),
+                          ctx, world, seen, budget);
     } else if (t == "GeoLOD") {
       auto kids = childrenOf(*n);
       if (kids.empty()) kids = geombounds::getField<MFNode>(*n, "rootNode", {});
