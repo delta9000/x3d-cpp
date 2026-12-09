@@ -8301,9 +8301,11 @@
 - id: scripting-prose-field-identifiers
   source: 29.4.1@48aee2eedc80
   surface: document
-  status: gap
-  summary: "Script interface names are valid identifiers and unique within the owning Script namespace."
-  remaining: "Preserve declaration diagnostics before the dynamic store merges repeated fields. Check built-in names and XML, JSON, and Classic encodings."
+  status: verified
+  summary: "The XML, JSON and Classic readers diagnose invalid Script field identifiers and collisions with built-in fields, event aliases or earlier declarations before admitting them to the owning Script interface."
+  evidence:
+    - "native:front door diagnoses Script interface names before merging declarations"
+    - "native:asset document loading preserves duplicate DEF diagnostics and source scopes"
 
 - id: scripting-prose-output-declarations
   source: 29.4.1@b5b60a3dbdf7
@@ -8323,10 +8325,15 @@
 - id: scripting-prose-must-evaluate-authored
   source: 29.4.1@3e1d1d78f4fa
   surface: document
-  status: partial
-  summary: "Authors reserve mustEvaluate TRUE for effects outside a browser's ability to observe demand for outputs."
+  status: external
+  summary: "Authors reserve mustEvaluate TRUE for effects the X3D browser cannot observe."
   evidence: ["native:must evaluate eager vs lazy"]
-  remaining: "This is a semantic authoring criterion. Runtime phasing proves delivery behavior, while ordinary validation cannot infer arbitrary program side effects."
+  remaining: "Inspect the authored program and its dependencies for external effects. The separate runtime obligation covers eager and deferred event delivery."
+  sdk:
+    disposition: external
+    owner: Scene and Script authors
+    configuration: Authored Script with mustEvaluate TRUE
+    acceptance: Identify a program effect outside the X3D browser's knowledge that must occur even when no X3D consumer needs the Script outputs.
 
 - id: scripting-prose-direct-route-edits
   source: 29.4.1/prose/12

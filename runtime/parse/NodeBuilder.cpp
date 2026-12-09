@@ -1,7 +1,9 @@
 #include "NodeBuilder.hpp"
 #include "../ResourceBudget.hpp"
 
+#include "Encoding.hpp"
 #include "FieldValueIO.hpp"
+#include "Utf8.hpp"
 #include "OpenNodeScope.hpp"
 #include "VrmlTokenizer.hpp"
 #include "X3DRuntime.hpp"
@@ -74,6 +76,77 @@ void AuthoredNames::checkAliases(std::span<runtime::Import> imports,
                           imported.contains(alias) || !exported.insert(alias).second;
     if (entry.aliasConflict) report("EXPORT", alias);
   }
+}
+
+namespace {
+bool xmlNameChar(std::uint32_t cp) {
+  // XML 1.0 NameChar, used by the X3D XML schema's NMTOKEN type.
+  return (cp >= 'A' && cp <= 'Z') || (cp >= 'a' && cp <= 'z') ||
+         (cp >= '0' && cp <= '9') || cp == ':' || cp == '_' ||
+         cp == '-' || cp == '.' || cp == 0xB7 ||
+         (cp >= 0xC0 && cp <= 0xD6) || (cp >= 0xD8 && cp <= 0xF6) ||
+         (cp >= 0xF8 && cp <= 0x37D) || (cp >= 0x37F && cp <= 0x1FFF) ||
+         (cp >= 0x200C && cp <= 0x200D) || (cp >= 0x203F && cp <= 0x2040) ||
+         (cp >= 0x2070 && cp <= 0x218F) || (cp >= 0x2C00 && cp <= 0x2FEF) ||
+         (cp >= 0x3001 && cp <= 0xD7FF) || (cp >= 0xF900 && cp <= 0xFDCF) ||
+         (cp >= 0xFDF0 && cp <= 0xFFFD) || (cp >= 0x10000 && cp <= 0xEFFFF);
+}
+
+bool isScriptIdentifier(std::string_view name, Encoding encoding, bool quoted) {
+  if (name.empty() || utf8::firstInvalid(name) != std::string_view::npos)
+    return false;
+  if (encoding == Encoding::ClassicVRML || encoding == Encoding::VRML97) {
+    // ISO/IEC 19776-2 Annex A IdFirstChar and IdRestChars. The byte-level
+    // checks are sufficient after UTF-8 validation because all exclusions are ASCII.
+    const char first = name.front();
+    if (quoted || (first >= '0' && first <= '9') || first == '+' || first == '-')
+      return false;
+    return std::ranges::none_of(name, [](unsigned char ch) {
+      constexpr std::string_view excluded = "\"#',.:[]\\{}";
+      return ch <= 0x20 || ch == 0x7F || excluded.find(ch) != std::string_view::npos;
+    });
+  }
+  return std::ranges::all_of(utf8::codepoints(name), xmlNameChar);
+}
+
+void addFieldNames(std::unordered_set<std::string> &names, const std::string &name,
+                   AccessType access) {
+  names.insert(name);
+  if (access == AccessType::InputOutput) {
+    names.insert("set_" + name);
+    names.insert(name + "_changed");
+  }
+}
+} // namespace
+
+ScriptFieldNames::ScriptFieldNames(const x3d::nodes::X3DNode &node) : node_(node) {
+  if (node_.nodeTypeName() == "Script")
+    for (const auto &field : node_.fields())
+      addFieldNames(names_, field.x3dName, field.access);
+}
+
+bool ScriptFieldNames::accept(const std::string &name, AccessType access, Encoding encoding,
+                              std::vector<runtime::ReaderWarning> &warnings, bool quoted) {
+  if (node_.nodeTypeName() != "Script") return true;
+
+  const char *problem = nullptr;
+  if (!isScriptIdentifier(name, encoding, quoted))
+    problem = "is not a valid identifier";
+  else if (names_.contains(name) ||
+           (access == AccessType::InputOutput &&
+            (names_.contains("set_" + name) || names_.contains(name + "_changed"))))
+    problem = "conflicts with another field or event name on this node";
+
+  if (problem) {
+    warnings.push_back({runtime::ReaderWarning::Kind::Syntax,
+        "Script interface field '" + name + "' " + problem, false,
+        {runtime::extract::ResourceDiagnostic::Reason::Malformed, {}, {}, "Script",
+         node_.getDEF(), "name"}});
+    return false;
+  }
+
+  addFieldNames(names_, name, access);
+  return true;
 }
 
 void rejectProtoExports(const std::vector<runtime::Export> &exports,

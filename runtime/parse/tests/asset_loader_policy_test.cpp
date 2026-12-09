@@ -105,7 +105,9 @@ TEST_CASE("asset document loading preserves duplicate DEF diagnostics and source
                                  "<Inline DEF='Later' load='false'/>");
   const std::string library = scene(proto("P", "<Group DEF='Shared'><Group DEF='ProtoDuplicate'/>"
                                                 "<Transform DEF='ProtoDuplicate'/>"
-                                                "<EXPORT localDEF='Shared'/></Group>"));
+                                                "<Script DEF='LibraryScript'>"
+                                                "<field name='url' type='SFString' accessType='inputOnly'/>"
+                                                "</Script><EXPORT localDEF='Shared'/></Group>"));
 
   Fixtures files;
   files.write("root.x3d", root);
@@ -144,6 +146,7 @@ TEST_CASE("asset document loading preserves duplicate DEF diagnostics and source
     };
     checkPlacement("IMPORT", "child.x3d");
     checkPlacement("EXPORT", "library.x3d");
+    checkPlacement("Script", "library.x3d");
     REQUIRE(doc.scene.resolve("Shared"));
     CHECK(doc.scene.resolve("Shared")->nodeTypeName() == "Group");
   }

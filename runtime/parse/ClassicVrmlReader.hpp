@@ -218,7 +218,8 @@ private:
   void consumeInterfaceDeclaration(VrmlTokenizer &tok,
                                    runtime::Scene &scene,
                                    const std::shared_ptr<X3DNode> &nodeShared,
-                                   runtime::ProtoBody *currentProtoBody);
+                                   runtime::ProtoBody *currentProtoBody,
+                                   build::ScriptFieldNames *names = nullptr);
 
   // Register one author field declaration on `node` in the author-field store. Empty
   // initialValue for input/outputOnly (they carry no persistent value) is the

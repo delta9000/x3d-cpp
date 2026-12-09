@@ -444,7 +444,8 @@ bool JsonReader::tryReadStatement(const json::Value &wrapper,
 
 void JsonReader::readJsonInterfaceFields(const json::Value &iface,
                                          std::vector<runtime::ProtoField> &out,
-                                         runtime::Scene &scene, runtime::ProtoBody *body) {
+                                         runtime::Scene &scene, runtime::ProtoBody *body,
+                                         build::ScriptFieldNames *names) {
   const json::Value *fields = iface.member("field");
   if (!fields)
     return;
@@ -458,6 +459,8 @@ void JsonReader::readJsonInterfaceFields(const json::Value &iface,
     pf.type = fieldTypeFromName(strMember(f, "@type"));
     pf.access =
         accessTypeFromName(strMemberOr(f, "@accessType", "inputOutput"));
+    if (names && !names->accept(pf.name, pf.access, Encoding::JSON, readerWarnings_))
+      return;
     if (pf.type == X3DFieldType::SFNode || pf.type == X3DFieldType::MFNode) {
       if (const json::Value *kids = f.member("-children");
           kids && kids->isArray()) {
@@ -614,7 +617,8 @@ void JsonReader::captureAuthorInterface(const json::Value &body,
   // 1) Author field declarations.
   std::vector<runtime::AuthorFieldDecl> decls;
   std::vector<runtime::ProtoField> fields;
-  readJsonInterfaceFields(body, fields, scene, currentProtoBody);
+  build::ScriptFieldNames names(*node);
+  readJsonInterfaceFields(body, fields, scene, currentProtoBody, &names);
   for (auto &f : fields) {
     if (f.name.empty())
       continue;

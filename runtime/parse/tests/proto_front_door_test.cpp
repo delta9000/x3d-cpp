@@ -446,6 +446,76 @@ TEST_CASE("front door rejects duplicate DEFs while keeping USE and prototype sco
   }
 }
 
+TEST_CASE("front door diagnoses Script interface names before merging declarations") {
+  using x3d::codec::Encoding;
+  const struct {
+    Encoding encoding;
+    const char *source;
+  } cases[] = {
+      {Encoding::XML, R"(<X3D profile='Full' version='4.0'><Scene>
+        <Script DEF='Main'>
+          <field accessType='inputOutput' type='SFFloat' name='value' value='3'/>
+          <field accessType='inputOnly' type='SFInt32' name='value'/>
+          <field accessType='outputOnly' type='SFFloat' name='value_changed'/>
+          <field accessType='inputOnly' type='SFString' name='url'/>
+          <field accessType='inputOnly' type='SFFloat' name='set_metadata'/>
+          <field accessType='inputOnly' type='SFFloat' name='bad name'/>
+          <field accessType='outputOnly' type='SFFloat' name='résultat'/>
+        </Script>
+        <Script DEF='Other'><field accessType='inputOnly' type='SFFloat' name='value'/></Script>
+      </Scene></X3D>)"},
+      {Encoding::JSON, R"({"X3D":{"@profile":"Full","@version":"4.0","Scene":{"-children":[
+        {"Script":{"@DEF":"Main","field":[
+          {"@accessType":"inputOutput","@type":"SFFloat","@name":"value","@value":3},
+          {"@accessType":"inputOnly","@type":"SFInt32","@name":"value"},
+          {"@accessType":"outputOnly","@type":"SFFloat","@name":"value_changed"},
+          {"@accessType":"inputOnly","@type":"SFString","@name":"url"},
+          {"@accessType":"inputOnly","@type":"SFFloat","@name":"set_metadata"},
+          {"@accessType":"inputOnly","@type":"SFFloat","@name":"bad name"},
+          {"@accessType":"outputOnly","@type":"SFFloat","@name":"résultat"}
+        ]}},
+        {"Script":{"@DEF":"Other","field":[{"@accessType":"inputOnly","@type":"SFFloat","@name":"value"}]}}
+      ]}}})"},
+      {Encoding::ClassicVRML, R"(#X3D V4.0 utf8
+        PROFILE Full
+        DEF Main Script {
+          inputOutput SFFloat value 3
+          inputOnly SFInt32 value
+          outputOnly SFFloat value_changed
+          inputOnly SFString url
+          inputOnly SFFloat set_metadata
+          inputOnly SFFloat "bad name"
+          outputOnly SFFloat résultat
+        }
+        DEF Other Script { inputOnly SFFloat value }
+      )"},
+  };
+  for (const auto &entry : cases) {
+    CAPTURE(static_cast<int>(entry.encoding));
+    const auto doc = x3d::codec::parseDocument(entry.source, entry.encoding);
+    const auto main = doc.scene.resolve("Main");
+    const auto other = doc.scene.resolve("Other");
+    REQUIRE(main);
+    REQUIRE(other);
+    const auto fields = doc.scene.authorFields->authorFields(*main);
+    REQUIRE(fields.size() == 2);
+    CHECK(fields[0].x3dName == "value");
+    CHECK(fields[0].access == x3d::core::AccessType::InputOutput);
+    CHECK(std::any_cast<float>(fields[0].get(*main)) == 3.0f);
+    CHECK(fields[1].x3dName == "résultat");
+    REQUIRE(doc.scene.authorFields->authorFields(*other).size() == 1);
+
+    const auto report = x3d::runtime::validate(doc);
+    for (const char *name : {"'value'", "'value_changed'", "'url'", "'set_metadata'", "'bad name'"})
+      CHECK(std::ranges::count_if(report.diagnostics, [&](const auto &diagnostic) {
+        return diagnostic.category == x3d::runtime::DiagnosticCategory::Syntax &&
+               diagnostic.severity == x3d::runtime::DiagnosticSeverity::Error &&
+               diagnostic.resource && diagnostic.resource->nodeDEF == "Main" &&
+               diagnostic.message.find(name) != std::string::npos;
+      }) == 1);
+  }
+}
+
 TEST_CASE("VRML97 allows repeated DEFs and USE selects the closest declaration") {
   const auto doc = x3d::codec::parseDocument(R"(#VRML V2.0 utf8
     DEF Main Group { children [

@@ -81,7 +81,8 @@ private:
   /// and ExternProtoDeclare). `field` may be a single object or an array.
   void readJsonInterfaceFields(const json::Value &iface,
                                std::vector<runtime::ProtoField> &out,
-                               runtime::Scene &scene, runtime::ProtoBody *body = nullptr);
+                               runtime::Scene &scene, runtime::ProtoBody *body = nullptr,
+                               build::ScriptFieldNames *names = nullptr);
 
   std::shared_ptr<runtime::ProtoDeclaration>
   readJsonProtoDeclare(const json::Value &obj, runtime::Scene &scene);
