@@ -2050,6 +2050,93 @@ TEST_CASE("X3D 4.0 identifier limits follow loaded Inline and EXTERNPROTO source
   }
 }
 
+TEST_CASE("validate distinguishes X3D 4.0 SFImage and PixelTexture profile dimensions") {
+  const auto image = [](int width, int height) {
+    std::string result = std::to_string(width) + " " + std::to_string(height) + " 1";
+    for (int i = 0; i < width * height; ++i) result += " 0";
+    return result;
+  };
+  const auto document = [](const std::string &profile, const std::string &body) {
+    return sdk::parseDocument("<X3D version='4.0' profile='" + profile +
+        "'><head><component name='Core' level='2'/><component name='Scripting' level='1'/>"
+        "</head><Scene>" + body + "</Scene></X3D>", sdk::Encoding::XML);
+  };
+  const auto authored = [](const std::string &value) {
+    return "<Script><field name='scriptImage' type='SFImage' accessType='initializeOnly' value='" +
+        value + "'/></Script>"
+        "<ProtoDeclare name='Picture'><ProtoInterface><field name='defaultImage' type='SFImage'"
+        " accessType='initializeOnly' value='" + value +
+        "'/><field name='overrideImage' type='SFImage' accessType='initializeOnly'/>"
+        "</ProtoInterface><ProtoBody><Group/></ProtoBody></ProtoDeclare>"
+        "<ProtoInstance name='Picture'><fieldValue name='overrideImage' value='" + value +
+        "'/></ProtoInstance>";
+  };
+  const auto pixelTexture = [](const std::string &value) {
+    return "<Shape><Appearance><PixelTexture image='" + value + "'/></Appearance></Shape>";
+  };
+  for (const std::string profile : {"Core", "Interchange", "Interactive", "MPEG4Interactive",
+                                    "Immersive", "CADInterchange", "MedicalInterchange", "Full"}) {
+    CAPTURE(profile);
+    const int generalLimit = profile == "MPEG4Interactive" || profile == "Core" ? 256 : 512;
+    const int pixelLimit = profile == "Core" ? generalLimit : 512;
+    CHECK(only(document(profile, authored(image(generalLimit, 1))), Category::Range).empty());
+    CHECK(only(document(profile, authored(image(1, generalLimit))), Category::Range).empty());
+    for (const auto &value : {image(generalLimit + 1, 1), image(1, generalLimit + 1)}) {
+      const auto diagnostics = only(document(profile, authored(value)), Category::Range);
+      REQUIRE(diagnostics.size() == 3);
+      for (const auto *field : {"scriptImage", "defaultImage", "overrideImage"})
+        CHECK(std::ranges::any_of(diagnostics, [&](const auto &issue) {
+          return issue.message == profile + " " + field +
+              " requires SFImage dimensions no greater than " + std::to_string(generalLimit) + " per axis";
+        }));
+    }
+    CHECK(only(document(profile, pixelTexture(image(pixelLimit, 1))), Category::Range).empty());
+    CHECK(only(document(profile, pixelTexture(image(1, pixelLimit))), Category::Range).empty());
+    CHECK(only(document(profile, pixelTexture(image(pixelLimit + 1, 1))), Category::Range).size() == 1);
+    CHECK(only(document(profile, pixelTexture(image(1, pixelLimit + 1))), Category::Range).size() == 1);
+  }
+
+  const auto proto = "<ProtoDeclare name='Tex'><ProtoBody>" + pixelTexture(image(513, 1)) +
+      "</ProtoBody></ProtoDeclare>";
+  CHECK(only(document("MPEG4Interactive", proto), Category::Range).size() == 1);
+  const auto root = sdk::parseDocument(
+      R"(<X3D version='4.0' profile='Full'><Scene><Inline url='&quot;tex.x3d&quot;'/></Scene></X3D>)",
+      sdk::Encoding::XML, "", {}, [&](const auto &, const auto &) {
+        auto child = document("MPEG4Interactive", authored(image(257, 1)));
+        return std::make_shared<sdk::Scene>(std::move(child.scene));
+      });
+  const auto issues = only(root, Category::Range);
+  REQUIRE(issues.size() == 3);
+  CHECK(std::ranges::all_of(issues, [](const auto &issue) {
+    return issue.message.starts_with("MPEG4Interactive ");
+  }));
+}
+
+TEST_CASE("validate applies MedicalInterchange PixelTexture3D capacity on each axis") {
+  const auto image = [](int width, int height, int depth) {
+    std::string result = "1 " + std::to_string(width) + " " + std::to_string(height) +
+        " " + std::to_string(depth);
+    for (int i = 0; i < width * height * depth; ++i) result += " 0";
+    return result;
+  };
+  const auto document = [](const std::string &profile, const std::string &value) {
+    return sdk::parseDocument("<X3D version='4.0' profile='" + profile +
+        "'><Scene><VolumeData><PixelTexture3D containerField='voxels' image='" + value +
+        "'/></VolumeData></Scene></X3D>", sdk::Encoding::XML);
+  };
+  for (const auto &value : {image(256, 1, 1), image(1, 256, 1), image(1, 1, 256)})
+    CHECK(only(document("MedicalInterchange", value), Category::Range).empty());
+  // Clause 33 also requires powers of two. Use the next power so this
+  // exercises only the profile maximum.
+  for (const auto &value : {image(512, 1, 1), image(1, 512, 1), image(1, 1, 512)}) {
+    const auto issues = only(document("MedicalInterchange", value), Category::Range);
+    REQUIRE(issues.size() == 1);
+    CHECK(issues.front().message ==
+        "MedicalInterchange PixelTexture3D.image requires dimensions no greater than 256 per axis");
+    CHECK(only(document("Full", value), Category::Range).empty());
+  }
+}
+
 TEST_CASE("validate enforces geometry index and primitive limits by profile") {
   const auto repeat = [](std::string_view value, int count) {
     std::string list;

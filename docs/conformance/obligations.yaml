@@ -862,10 +862,11 @@
 - id: full-field-sfimage
   source: F.6/table-F.4/17
   surface: host
-  status: partial
+  status: verified
   summary: Support an SFImage of 512 by 512 pixels.
-  evidence: ["native:x3d_cpuraster_interchange_test"]
-  remaining: The fixture uses a 512 by 512 RGBA image and checks texture sampling. Exercise the boundary through the claimed scene encodings.
+  evidence:
+    - "native:validate distinguishes X3D 4.0 SFImage and PixelTexture profile dimensions"
+    - "native:x3d_cpuraster_interchange_test"
 
 - id: full-field-sfint32
   source: F.6/table-F.4/18
@@ -4698,11 +4699,11 @@
 - id: core-profile-image-width-height
   source: A.6/table-A.4/11
   surface: host
-  status: partial
-  summary: The table lists a 256 by 256 minimum supported SFImage size.
+  status: verified
+  summary: Core specifies a 256-by-256 SFImage capacity. A Core document with explicit component declarations reads this size through a PROTO interface and supplies it to a texture.
   evidence:
+    - "native:validate distinguishes X3D 4.0 SFImage and PixelTexture profile dimensions"
     - "native:x3d_cpuraster_interchange_test"
-  remaining: The existing fixture exercises the image boundary in a richer scene. Verify how this row applies to the Core profile's advertised field API.
 
 - id: core-profile-sfstring-octets
   source: A.6/table-A.4/15
@@ -9413,8 +9414,11 @@
   surface: document
   status: partial
   summary: "File maxima and browser minima are separate obligations, and specific rows override general limits."
-  evidence: ["native:X3D 4.0 profiles count UTF-8 octets in authored DEF names"]
-  remaining: "Test both sides of each listed boundary and verify overrides such as the larger PixelTexture allowance."
+  evidence:
+    - "native:X3D 4.0 profiles count UTF-8 octets in authored DEF names"
+    - "native:validate distinguishes X3D 4.0 SFImage and PixelTexture profile dimensions"
+    - "native:x3d_cpuraster_interchange_test"
+  remaining: "Audit the remaining Table D.3 overrides and Table D.4 boundaries."
 
 - id: mpeg4-prose-ignored-events
   source: D.4/prose/2
@@ -9617,9 +9621,11 @@
 - id: mpeg4-prose-pixel-texture
   source: D.5/table-D.3/32
   surface: host
-  status: gap
+  status: verified
   summary: "PixelTexture has a specific 512-by-512 allowance and supports opaque and fully transparent pixels."
-  remaining: "Verify the override of the general SFImage limit and alpha at the stated size."
+  evidence:
+    - "native:validate distinguishes X3D 4.0 SFImage and PixelTexture profile dimensions"
+    - "native:x3d_cpuraster_interchange_test"
 
 - id: mpeg4-prose-point-and-spot-light
   source: D.5/table-D.3/34
@@ -9743,9 +9749,11 @@
 - id: mpeg4-prose-sfimage-capacity
   source: D.6/table-D.4/12
   surface: host
-  status: gap
+  status: verified
   summary: "General SFImage dimensions are 256 by 256, with PixelTexture's specific larger limit in Table D.3."
-  remaining: "Check the scoped file limit and measured support in an Annex D host."
+  evidence:
+    - "native:validate distinguishes X3D 4.0 SFImage and PixelTexture profile dimensions"
+    - "native:x3d_cpuraster_interchange_test"
 
 - id: mpeg4-prose-sfstring-capacity
   source: D.6/table-D.4/16
@@ -9899,9 +9907,11 @@
 - id: interchange-prose-pixel-texture
   source: B.5/table-B.3/35
   surface: host
-  status: gap
+  status: verified
   summary: "PixelTexture permits 512 by 512 pixels and supports fully transparent and fully opaque texels."
-  remaining: "Verify maximum dimensions and both alpha cases in a configured host."
+  evidence:
+    - "native:validate distinguishes X3D 4.0 SFImage and PixelTexture profile dimensions"
+    - "native:x3d_cpuraster_interchange_test"
 
 - id: interchange-prose-group-edits
   source: B.5/table-B.3/13
@@ -10159,9 +10169,11 @@
 - id: interchange-prose-image-capacity
   source: B.6/table-B.4/12
   surface: host
-  status: gap
+  status: verified
   summary: "The file limit and browser minimum for SFImage are 512 by 512."
-  remaining: "Verify the dimensions and maximum image acceptance."
+  evidence:
+    - "native:validate distinguishes X3D 4.0 SFImage and PixelTexture profile dimensions"
+    - "native:x3d_cpuraster_interchange_test"
 
 - id: interchange-prose-string-limits
   source: B.6/table-B.4/16
@@ -10273,9 +10285,11 @@
 - id: interactive-prose-pixel-texture
   source: C.5/table-C.3/46
   surface: host
-  status: gap
+  status: verified
   summary: "PixelTexture permits 512 by 512 pixels and supports fully transparent and fully opaque texels."
-  remaining: "Verify maximum dimensions and both alpha cases in a configured host."
+  evidence:
+    - "native:validate distinguishes X3D 4.0 SFImage and PixelTexture profile dimensions"
+    - "native:x3d_cpuraster_interchange_test"
 
 - id: interactive-prose-group-edits
   source: C.5/table-C.3/20
@@ -10562,9 +10576,11 @@
 - id: interactive-prose-image-capacity
   source: C.6/table-C.4/12
   surface: host
-  status: gap
+  status: verified
   summary: "The file limit and browser minimum for SFImage are 512 by 512."
-  remaining: "Verify the dimensions and maximum image acceptance."
+  evidence:
+    - "native:validate distinguishes X3D 4.0 SFImage and PixelTexture profile dimensions"
+    - "native:x3d_cpuraster_interchange_test"
 
 - id: interactive-prose-string-limits
   source: C.6/table-C.4/16
@@ -10676,9 +10692,11 @@
 - id: cadinterchange-prose-pixel-texture
   source: H.5/table-H.3/41
   surface: host
-  status: gap
+  status: verified
   summary: "PixelTexture permits 512 by 512 pixels and supports fully transparent and fully opaque texels."
-  remaining: "Verify maximum dimensions and both alpha cases in a configured host."
+  evidence:
+    - "native:validate distinguishes X3D 4.0 SFImage and PixelTexture profile dimensions"
+    - "native:x3d_cpuraster_interchange_test"
 
 - id: cadinterchange-prose-group-edits
   source: H.5/table-H.3/16
@@ -10829,9 +10847,11 @@
 - id: cadinterchange-prose-image-capacity
   source: H.6/table-H.4/11
   surface: host
-  status: gap
+  status: verified
   summary: "The file limit and browser minimum for SFImage are 512 by 512."
-  remaining: "Verify the dimensions and maximum image acceptance."
+  evidence:
+    - "native:validate distinguishes X3D 4.0 SFImage and PixelTexture profile dimensions"
+    - "native:x3d_cpuraster_interchange_test"
 
 - id: cadinterchange-prose-string-limits
   source: H.6/table-H.4/15
@@ -11171,9 +11191,11 @@
 - id: immersive-prose-pixeltexture
   source: E.5/table-E.3/56
   surface: host
-  status: gap
+  status: verified
   summary: "PixelTexture file rule: 512 width. 512 height. Browser requirement: 512 width. 512 height. Display fully transparent and fully opaque pixels."
-  remaining: "Verify both dimension boundaries and both alpha endpoints when sampling the image."
+  evidence:
+    - "native:validate distinguishes X3D 4.0 SFImage and PixelTexture profile dimensions"
+    - "native:x3d_cpuraster_interchange_test"
 
 - id: immersive-prose-pointlight
   source: E.5/table-E.3/58
@@ -11414,9 +11436,11 @@
 - id: immersive-prose-sfimage
   source: E.6/table-E.4/15
   surface: host
-  status: gap
+  status: verified
   summary: "SFImage has the same file limit and browser capacity: 512 width. 512 height."
-  remaining: "Verify authored limits and the stated behavior or capacity in the configured browser."
+  evidence:
+    - "native:validate distinguishes X3D 4.0 SFImage and PixelTexture profile dimensions"
+    - "native:x3d_cpuraster_interchange_test"
 
 - id: immersive-prose-sfstring
   source: E.6/table-E.4/19
@@ -11826,16 +11850,23 @@
 - id: medicalinterchange-prose-pixeltexture
   source: M.5/table-M.3/66
   surface: host
-  status: gap
+  status: verified
   summary: "PixelTexture file rule: 512 width. 512 height. Browser requirement: 512 width. 512 height. Display fully transparent and fully opaque pixels."
-  remaining: "Verify both dimension boundaries and both alpha endpoints when sampling the image."
+  evidence:
+    - "native:validate distinguishes X3D 4.0 SFImage and PixelTexture profile dimensions"
+    - "native:x3d_cpuraster_interchange_test"
 
 - id: medicalinterchange-prose-pixeltexture3d
   source: M.5/table-M.3/67
   surface: host
-  status: gap
+  status: partial
   summary: "PixelTexture3D file rule: 256 width. 256 height. 256 depth. Browser requirement: 256 width. 256 height. 256 depth. Display fully transparent and fully opaque pixels."
-  remaining: "Verify the three count boundaries and both alpha endpoints when sampling the volume."
+  evidence:
+    - "native:validate applies MedicalInterchange PixelTexture3D capacity on each axis"
+    - "native:x3d_cpuraster_texture_3d_test"
+  remaining: "Directly authored images enforce the limit and the CPU host samples a complete 256-cubed image. A PROTO with an MFInt32 default for a 512-by-1-by-1 image still bypasses the limit when IS connects the field to PixelTexture3D.image. Validate the initialized field in its source-profile scope."
+  sdk:
+    disposition: sdk
 
 - id: medicalinterchange-prose-pointset
   source: M.5/table-M.3/68
@@ -12008,9 +12039,11 @@
 - id: medicalinterchange-prose-sfimage
   source: M.6/table-M.4/11
   surface: host
-  status: gap
+  status: verified
   summary: "SFImage has the same file limit and browser capacity: 512 width. 512 height."
-  remaining: "Verify authored limits and the stated behavior or capacity in the configured browser."
+  evidence:
+    - "native:validate distinguishes X3D 4.0 SFImage and PixelTexture profile dimensions"
+    - "native:x3d_cpuraster_interchange_test"
 
 - id: medicalinterchange-prose-sfstring
   source: M.6/table-M.4/17
@@ -13085,9 +13118,11 @@
 - id: full-prose-pixeltexture
   source: F.5/table-F.3/148
   surface: host
-  status: gap
+  status: verified
   summary: "PixelTexture file rule: 512 width. 512 height. Browser requirement: 512 width. 512 height. Display fully transparent and fully opaque pixels."
-  remaining: "Verify both dimension boundaries and both alpha endpoints when sampling the image."
+  evidence:
+    - "native:validate distinguishes X3D 4.0 SFImage and PixelTexture profile dimensions"
+    - "native:x3d_cpuraster_interchange_test"
 
 - id: full-prose-pointset
   source: F.5/table-F.3/154
@@ -13360,9 +13395,11 @@
 - id: full-prose-sfimage
   source: F.6/table-F.4/17
   surface: host
-  status: gap
+  status: verified
   summary: "SFImage has the same file limit and browser capacity: 512 width. 512 height."
-  remaining: "Verify authored limits and the stated behavior or capacity in the configured browser."
+  evidence:
+    - "native:validate distinguishes X3D 4.0 SFImage and PixelTexture profile dimensions"
+    - "native:x3d_cpuraster_interchange_test"
 
 - id: full-prose-sfstring
   source: F.6/table-F.4/25

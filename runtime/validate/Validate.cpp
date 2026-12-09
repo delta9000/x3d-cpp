@@ -1590,36 +1590,57 @@ void restrictedFaceListLimits(const Scene &scene, Profile profile,
   }
 }
 
-// The X3D 4.0 profile annexes count bytes in authored identifiers. ROUTE
-// endpoint aliases (set_ and _changed) are derived from the declared name.
-void profileNameLimits(const Scene &scene, Diagnostics &out) {
+// Inspect authored values before PROTO expansion duplicates them or moves
+// them into a different profile. Inline documents are checked separately.
+void profileAuthoredLimits(const Scene &scene, Diagnostics &out) {
   const auto profileOf = [](const auto &source) -> std::optional<Profile> {
     if (source.sourceVersion == core::X3DVersion{4, 0}) return source.sourceProfile;
     return std::nullopt;
   };
   std::set<std::tuple<Profile, std::string_view, std::string>> oversized;
+  // ROUTE aliases (set_ and _changed) derive from the declared field name.
   const auto check = [&](Profile profile, std::string_view kind, const std::string &name) {
     if (name.size() > 50) oversized.emplace(profile, kind, name);
+  };
+  // Expanded instances can expose a second copy of a fieldValue already
+  // present in their authored placement. Emit each diagnostic once per scene.
+  std::set<std::string> oversizedImages;
+  const auto checkImage = [&](Profile profile, std::string_view field, const core::SFImage &image,
+                              bool pixelTexture = false) {
+    const int limit = profile == Profile::Core ||
+        (profile == Profile::MPEG4Interactive && !pixelTexture) ? 256 : 512;
+    if (image.width > limit || image.height > limit)
+      oversizedImages.insert(toString(profile) + " " + std::string(field) +
+          " requires SFImage dimensions no greater than " + std::to_string(limit) + " per axis");
+  };
+  const auto checkImageValue = [&](Profile profile, const std::string &field, const std::any &value) {
+    if (const auto *image = std::any_cast<core::SFImage>(&value)) checkImage(profile, field, *image);
   };
   const auto checkInterface = [&](Profile profile, const auto &declaration) {
     if (profile == Profile::Full || profile == Profile::Immersive)
       check(profile, "PROTO", declaration.name);
-    for (const auto &field : declaration.interface) check(profile, "field", field.name);
+    for (const auto &field : declaration.interface) {
+      check(profile, "field", field.name);
+      checkImageValue(profile, field.name, field.value);
+    }
   };
 
   std::vector<std::pair<const ProtoDeclaration *, Profile>> declarations;
   const auto enqueue = [&](const std::shared_ptr<ProtoDeclaration> &decl, Profile profile) {
     if (decl) declarations.emplace_back(decl.get(), profile);
   };
+  const auto appendInstanceValues = [&](const ProtoInstance &instance, Profile profile,
+                                        std::vector<core::SFNode> &nodes) {
+    check(profile, "DEF", instance.DEF);
+    if (!instance.externDeclaration) enqueue(instance.declaration, profile);
+    for (const auto &value : instance.fieldValues) {
+      checkImageValue(profile, value.name, value.value);
+      nodes.insert(nodes.end(), value.nodeValue.begin(), value.nodeValue.end());
+    }
+  };
   std::unordered_set<const X3DNode *> visitedNodes;
   const auto visitNodes = [&](std::vector<core::SFNode> nodes, const DynamicFieldStore &fields,
                               Profile profile, bool expandedScene) {
-    const auto pushValues = [&](const ProtoInstance &instance) {
-      check(profile, "DEF", instance.DEF);
-      if (!instance.externDeclaration) enqueue(instance.declaration, profile);
-      for (const auto &value : instance.fieldValues)
-        nodes.insert(nodes.end(), value.nodeValue.begin(), value.nodeValue.end());
-    };
     const auto child = [&](const auto &value) { nodes.push_back(value); };
     while (!nodes.empty()) {
       const auto node = std::move(nodes.back());
@@ -1628,7 +1649,7 @@ void profileNameLimits(const Scene &scene, Diagnostics &out) {
       if (expandedScene) {
         if (auto expanded = scene.expandedSources.find(node.get());
             expanded != scene.expandedSources.end()) {
-          pushValues(expanded->second);
+          appendInstanceValues(expanded->second, profile, nodes);
           continue;
         }
         if (auto inlined = scene.expandedInlines.find(node.get());
@@ -1639,10 +1660,22 @@ void profileNameLimits(const Scene &scene, Diagnostics &out) {
       }
       check(profile, "DEF", node->getDEF());
       if (const auto *wrapper = dynamic_cast<const ProtoInstanceTemplate *>(node.get()))
-        pushValues(wrapper->instance);
+        appendInstanceValues(wrapper->instance, profile, nodes);
+      if (const auto *texture = dynamic_cast<const nodes::PixelTexture *>(node.get())) {
+        checkImage(profile, "PixelTexture.image", texture->getImage(), true);
+      } else if (profile == Profile::MedicalInterchange) {
+        if (const auto *volume = dynamic_cast<const nodes::PixelTexture3D *>(node.get())) {
+          const auto &image = volume->getImage();
+          if (image.size() >= 4 && std::max({image[1], image[2], image[3]}) > 256)
+            oversizedImages.insert(
+                "MedicalInterchange PixelTexture3D.image requires dimensions no greater than 256 per axis");
+        }
+      }
       forEachChild(*node, child);
       for (const auto &field : fields.authorFields(*node)) {
         check(profile, "field", field.x3dName);
+        if (field.type == core::X3DFieldType::SFImage && field.isReadable() && field.get)
+          checkImageValue(profile, field.x3dName, field.get(*node));
         visitNodeField(*node, field, child);
       }
     }
@@ -1655,12 +1688,7 @@ void profileNameLimits(const Scene &scene, Diagnostics &out) {
     for (const auto &decl : scene.protoDeclarations) enqueue(decl, *profile);
     for (const auto &external : scene.externProtoDeclarations)
       if (external) checkInterface(*profile, *external);
-    for (const auto &instance : scene.protoInstances) {
-      check(*profile, "DEF", instance.DEF);
-      if (!instance.externDeclaration) enqueue(instance.declaration, *profile);
-      for (const auto &value : instance.fieldValues)
-        nodes.insert(nodes.end(), value.nodeValue.begin(), value.nodeValue.end());
-    }
+    for (const auto &instance : scene.protoInstances) appendInstanceValues(instance, *profile, nodes);
     visitNodes(std::move(nodes), *scene.authorFields, *profile, true);
   }
   // Expanded external implementations can have a different edition or profile.
@@ -1677,12 +1705,7 @@ void profileNameLimits(const Scene &scene, Diagnostics &out) {
     auto nodes = decl->body.nodes;
     for (const auto &field : decl->interface)
       nodes.insert(nodes.end(), field.nodeDefault.begin(), field.nodeDefault.end());
-    for (const auto &instance : decl->body.nestedInstances) {
-      check(profile, "DEF", instance.DEF);
-      if (!instance.externDeclaration) enqueue(instance.declaration, profile);
-      for (const auto &field : instance.fieldValues)
-        nodes.insert(nodes.end(), field.nodeValue.begin(), field.nodeValue.end());
-    }
+    for (const auto &instance : decl->body.nestedInstances) appendInstanceValues(instance, profile, nodes);
     const auto inspectStatements = [&](const auto &statements) {
       for (const auto &statement : statements) {
         if (statement.proto) enqueue(statement.proto, profile);
@@ -1694,6 +1717,8 @@ void profileNameLimits(const Scene &scene, Diagnostics &out) {
       if (!parent.expired()) inspectStatements(statements);
     visitNodes(std::move(nodes), *decl->authorFields, profile, false);
   }
+  for (const auto &message : oversizedImages)
+    add(out, Category::Range, Severity::Error, message);
   for (const auto &[profile, kind, name] : oversized)
     add(out, Category::Range, Severity::Error,
         toString(profile) + " " + std::string(kind) + " '" + name + "' exceeds 50 UTF-8 octets");
@@ -1714,7 +1739,7 @@ void profileExceedances(const X3DDocument &doc, Diagnostics &out) {
   }
   inlineProfileExceedances(doc, out);
   restrictedFaceListLimits(doc.scene, doc.profile, doc.head.components, out);
-  profileNameLimits(doc.scene, out);
+  profileAuthoredLimits(doc.scene, out);
   // Each loaded document has its own profile. Accumulate Inline diagnostics
   // in message order because the source scene index is unordered.
   std::vector<const Scene *> inlineScopes;
@@ -1728,7 +1753,7 @@ void profileExceedances(const X3DDocument &doc, Diagnostics &out) {
     if (!checked.insert(scene).second) continue;
     if (scene->sourceProfile)
       restrictedFaceListLimits(*scene, *scene->sourceProfile, scene->sourceComponents, out);
-    profileNameLimits(*scene, out);
+    profileAuthoredLimits(*scene, out);
     for (const auto &[_, child] : scene->expandedInlineScenes)
       if (child) inlineScopes.push_back(child.get());
   }
