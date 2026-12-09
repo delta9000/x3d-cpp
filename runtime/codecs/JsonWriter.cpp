@@ -1,5 +1,5 @@
 #include "UnitSerialization.hpp"
-#include "HAnimMotionEndFrame.hpp"
+#include "HAnimMotionFieldPresence.hpp"
 #include "BodyStatementOrder.hpp"
 #include "JsonWriter.hpp"
 #include "JsonString.hpp"
@@ -652,8 +652,8 @@ void JsonWriter::writeNode(std::ostringstream &os,
       std::string val = jsonValue(*node, f);
       if (val.empty())
         continue;
-      if (const auto explicitEnd = runtime::hanim::explicitMotionEndFrame(*node, f.x3dName);
-          explicitEnd ? !*explicitEnd : defaults && val == jsonValue(*defaults, f) &&
+      if (const auto explicitField = runtime::hanim::explicitMotionField(*node, f.x3dName);
+          explicitField ? !*explicitField : defaults && val == jsonValue(*defaults, f) &&
               !(unitDefaults_ && unitDefaults_->contains(node, f.x3dName)))
         continue; // equals the type default -> omit
       if (const auto authored = authoringValue(scene_, units_, *node, f))

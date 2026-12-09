@@ -126,9 +126,11 @@ TEST_CASE("HAnimMotion preserves omitted and explicit zero endFrame across encod
     automatic->emitFrameCount(3);
     CHECK(zero->getEndFrame() == 0);
     CHECK(automatic->getEndFrame() == 2);
+    CHECK(zero->hasExplicitFrameIndex());
+    CHECK_FALSE(automatic->hasExplicitFrameIndex());
   };
   const auto xml = codec::XmlReader{}.readDocument(R"(<X3D profile="Full" version="4.0"><Scene>
-    <HAnimMotion DEF="Zero" name="zero" endFrame="0"/>
+    <HAnimMotion DEF="Zero" name="zero" endFrame="0" frameIndex="0"/>
     <HAnimMotion DEF="Automatic" name="automatic"/>
   </Scene></X3D>)");
   check(xml);
@@ -143,5 +145,6 @@ TEST_CASE("HAnimMotion preserves omitted and explicit zero endFrame across encod
     REQUIRE(clone);
     clone->emitFrameCount(4);
     CHECK(clone->getEndFrame() == (original->hasExplicitEndFrame() ? 0 : 3));
+    CHECK(clone->hasExplicitFrameIndex() == original->hasExplicitFrameIndex());
   }
 }

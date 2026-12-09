@@ -456,6 +456,49 @@ TEST_CASE("HAnimMotion steps through a descending authored frame interval") {
   CHECK(f.motion->getFrameIndex() == 0);
 }
 
+TEST_CASE("HAnimMotion starts descending playback at startFrame unless an index was selected") {
+  Fixture f;
+  f.motion->setStartFrame(2);
+  f.motion->setEndFrame(0);
+  f.motion->setFrameIncrement(-1);
+  SUBCASE("An explicit zero remains the initial selection") {
+    f.motion->setFrameIndex(0);
+    f.tick(1);
+    CHECK(f.motion->getFrameIndex() == 0);
+    CHECK(f.root->getTranslation().x == 1);
+  }
+  SUBCASE("The omitted selection follows the start of the interval") {
+    f.tick(1);
+    CHECK(f.motion->getFrameIndex() == 2);
+    CHECK(f.root->getTranslation().x == 7);
+    f.tick(1.1);
+    CHECK(f.motion->getFrameIndex() == 1);
+    CHECK(f.root->getTranslation().x == 3);
+    f.tick(1.2);
+    CHECK(f.motion->getFrameIndex() == 0);
+    CHECK(f.root->getTranslation().x == 1);
+    f.tick(1.4);
+    CHECK(f.motion->getFrameIndex() == 0);
+    CHECK(f.motion->getCycleTime() == 1);
+  }
+}
+
+TEST_CASE("HAnimMotion bounds live endpoints on input and when samples shrink") {
+  Fixture f;
+  f.motion->setFrameIncrement(0);
+  REQUIRE(f.ctx.writeField(f.motion.get(), "set_startFrame", SFInt32{9}) == FieldWriteResult::Ok);
+  REQUIRE(f.ctx.writeField(f.motion.get(), "set_endFrame", SFInt32{9}) == FieldWriteResult::Ok);
+  CHECK(f.motion->getStartFrame() == 2);
+  CHECK(f.motion->getEndFrame() == 2);
+  f.tick(0);
+  REQUIRE(f.ctx.postEvent(f.motion.get(), "set_values", MFFloat{1, 2, 90, 90, 5, 45}) == FieldWriteResult::Ok);
+  f.tick(1);
+  CHECK(f.motion->getFrameCount() == 1);
+  CHECK(f.motion->getStartFrame() == 0);
+  CHECK(f.motion->getEndFrame() == 0);
+  CHECK(f.motion->getFrameIndex() == 0);
+}
+
 TEST_CASE("HAnimMotion samples the current pose and latest wrap on a late tick") {
   Fixture f;
   const double duration = std::ldexp(1.0, -60);

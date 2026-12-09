@@ -1465,6 +1465,23 @@ TEST_CASE("glb: an explicit endFrame zero exports only the first motion frame") 
   CHECK(positions.at(1).at(0) == 4);
 }
 
+TEST_CASE("glb: descending motion starts at the authored startFrame") {
+  const Glb g = exportScene(std::string(kHumanoid) +
+      "<HAnimMotion containerField='motions' joints='knee' channels='1 Xposition' "
+      "values='0 10 20' startFrame='2' endFrame='0' frameIncrement='-1' frameDuration='0.5'/>"
+      "</HAnimHumanoid>");
+  const auto doc = x3d::json::parseComplete(g.json);
+  REQUIRE(g.report.animations == 1);
+  const auto &samplers = doc->member("animations")->at(0).member("samplers")->array();
+  REQUIRE(samplers.size() == 1);
+  const auto positions = accessorRows(g, samplers.front().member("output")->number);
+  REQUIRE(positions.size() == 4);
+  CHECK(positions.at(0).at(0) == 20);
+  CHECK(positions.at(1).at(0) == 10);
+  CHECK(positions.at(2).at(0) == 0);
+  CHECK(positions.at(3).at(0) == 0);
+}
+
 TEST_CASE("glb: a nonlooping motion with a large stride reaches the boundary pose") {
   const Glb g = exportScene(std::string(kHumanoid) +
       "<HAnimMotion containerField='motions' joints='knee' channels='1 Xposition' "

@@ -163,6 +163,13 @@ public:
     return std::minmax({start, end});
   }
 
+  static int initialFrame(const HAnimMotion &motion, int count) {
+    const auto [start, end] = frameEndpoints(motion, count);
+    return motion.hasExplicitFrameIndex()
+        ? std::clamp(int(motion.getFrameIndex()), std::min(start, end), std::max(start, end))
+        : start;
+  }
+
   /// Whether the motion in `humanoid`'s motions slot `slot` plays: its own
   /// `enabled` and the humanoid's motionsEnabled flag for the slot.
   static bool motionEnabled(const HAnimHumanoid &humanoid, const HAnimMotion &motion,
@@ -193,6 +200,7 @@ private:
     std::uint64_t tick = 0;
     std::uint64_t topology = 0, jointNames = 0;
     bool active = false, stopped = false;
+    bool selectedFrame = false;
   };
   struct MotionFields {
     std::string channels, joints;
@@ -227,6 +235,16 @@ private:
     const int index = std::clamp(int(motion.getFrameIndex()), 0, last);
     if (index != motion.getFrameIndex())
       ctx.postPhysicalEvent(&motion, "frameIndex", SFInt32{index});
+    if (count) {
+      const int start = std::clamp(int(motion.getStartFrame()), 0, last);
+      if (start != motion.getStartFrame())
+        ctx.postPhysicalEvent(&motion, "startFrame", SFInt32{start});
+      if (motion.hasExplicitEndFrame()) {
+        const int end = std::clamp(int(motion.getEndFrame()), 0, last);
+        if (end != motion.getEndFrame())
+          ctx.postPhysicalEvent(&motion, "endFrame", SFInt32{end});
+      }
+    }
     if (count != fields.count) {
       fields.count = count;
       ctx.postPhysicalEvent(&motion, "frameCount", SFInt32{count});
@@ -257,6 +275,7 @@ private:
   }
   static void setIndex(Playback &p, int index, X3DExecutionContext &ctx) {
     p.index = index;
+    p.selectedFrame = true;
     ctx.postPhysicalEvent(p.motion, "frameIndex", std::any(SFInt32{index}));
     apply(p, ctx);
   }
@@ -275,7 +294,8 @@ private:
       const auto [lo, hi] = std::minmax({start, end});
       // Honor selections already delivered in this timestamp. Until a queued
       // manual step reaches storage, the playback still owns its new index.
-      const int current = std::clamp(frameWritten ? int(motion->getFrameIndex()) : p.index, lo, hi);
+      const int current = frameWritten || !p.selectedFrame
+          ? initialFrame(*motion, p.count) : std::clamp(p.index, lo, hi);
       // ISO/IEC 19774-2 §6.3: next wraps endFrame to startFrame.
       int next = current + (start <= end ? direction : -direction);
       if (next < lo || next > hi) next = direction > 0 ? start : end;
@@ -370,8 +390,10 @@ public:
       if (fields == motionFields_.end()) continue;
       const int count = p.count = fields->second.count;
       if (!count) { p.active = false; continue; }
-      // Draft 2.1 §6.3: frameIndex is bounded even when this motion is disabled.
-      const int authored = std::clamp(static_cast<int>(p.motion->getFrameIndex()), 0, count - 1);
+      // Read an explicit selection even while disabled. Otherwise the first
+      // cycle starts at the authored startFrame, including descending ranges.
+      const int authored = p.active ? std::clamp(int(p.motion->getFrameIndex()), 0, count - 1)
+                                    : initialFrame(*p.motion, count);
       if (!allowed(p)) { p.index = authored; p.active = false; continue; }
       const auto [lo, hi] = range(p);
       const bool selected = authored != p.index;

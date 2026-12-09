@@ -276,9 +276,12 @@ Frame control.
 - `frameDuration` sets the frame interval.
 - `frameIncrement` sets direction and stride; zero pauses automatic advance.
 - Live `frameIndex` writes clamp to the available frames before field readback
-  and ROUTE delivery. Negative selections become zero.
+  and ROUTE delivery. Negative selections become zero. Motion with an omitted
+  `frameIndex` begins at `startFrame`.
 - `startFrame` and `endFrame` bound playback. An omitted `endFrame` tracks
   the last frame. An explicit zero sets the boundary at the first frame.
+  With samples available, live endpoint writes and changes to the sample count
+  keep both endpoints in range.
 - A true `next` steps toward `endFrame`, and a true `previous` steps toward
   `startFrame`. Each wraps at its destination, including on descending ranges.
 - Automatic playback stops at the boundary unless `loop` is true.

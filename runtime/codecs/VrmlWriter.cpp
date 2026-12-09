@@ -1,5 +1,5 @@
 #include "UnitSerialization.hpp"
-#include "HAnimMotionEndFrame.hpp"
+#include "HAnimMotionFieldPresence.hpp"
 #include "BodyStatementOrder.hpp"
 #include "VrmlWriter.hpp"
 #include "Vrml97WriteScope.hpp"
@@ -650,8 +650,8 @@ bool VrmlWriter::writeNode(std::ostringstream &os,
       }
     }
     const auto spelling = wireField(type, f.x3dName);
-    if (const auto explicitEnd = runtime::hanim::explicitMotionEndFrame(*node, f.x3dName);
-        explicitEnd ? !*explicitEnd : defaults && text == defText &&
+    if (const auto explicitField = runtime::hanim::explicitMotionField(*node, f.x3dName);
+        explicitField ? !*explicitField : defaults && text == defText &&
             !(unitDefaults_ && unitDefaults_->contains(node, f.x3dName)))
       continue;
     if (skipNodeField(*node, f.x3dName))

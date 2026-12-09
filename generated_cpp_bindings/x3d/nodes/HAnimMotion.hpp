@@ -40,6 +40,8 @@ public:
   /// An omitted endFrame follows the last available frame (ISO/IEC 19774-2
   /// §6.3).
   bool hasExplicitEndFrame() const { return _hasExplicitEndFrame; }
+  /// Playback begins at startFrame if no frameIndex value has been supplied.
+  bool hasExplicitFrameIndex() const { return _hasExplicitFrameIndex; }
 
   static SFBool getDefaultEnabled() { return true; }
 
@@ -271,13 +273,19 @@ public:
     validateFrameIndex(value);
 
     _frameIndex = value;
+
+    _hasExplicitFrameIndex = true;
   }
 
   /**
    * Preserves out-of-range authored values during reader ingest.
    * Programmatic callers use setFrameIndex() for range validation.
    */
-  void setFrameIndexUnchecked(const SFInt32 &value) { _frameIndex = value; }
+  void setFrameIndexUnchecked(const SFInt32 &value) {
+    _frameIndex = value;
+
+    _hasExplicitFrameIndex = true;
+  }
 
   /**
    * SFString; access: inputOutput. Borrows the stored value.
@@ -493,6 +501,7 @@ protected:
 
 private:
   bool _hasExplicitEndFrame{false};
+  bool _hasExplicitFrameIndex{false};
 
   static void validateEndFrame(const SFInt32 &value) {
 

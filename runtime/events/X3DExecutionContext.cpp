@@ -543,12 +543,19 @@ bool acceptsHAnimJointArrayInput(const X3DExecutionContext &ctx, const Scene *sc
 
 // ISO/IEC 19774-2 §6.3. Field setters, observers and ROUTEs must see the
 // bounded selection, even before a playback publishes its first frameCount.
-void normalizeFrameSelection(const FieldAddress &address, std::any &value) {
-  if (address.field != "frameIndex") return;
+void normalizeMotionFrame(const FieldAddress &address, std::any &value) {
+  const auto &field = address.field;
+  if (field != "frameIndex" && field != "startFrame" && field != "endFrame") return;
   auto *index = std::any_cast<SFInt32>(&value);
   const auto *motion = dynamic_cast<const nodes::HAnimMotion *>(address.node);
   if (!index || !motion) return;
-  *index = *index <= 0 ? 0 : std::min(*index, std::max(0, hanim::motionFrameCount(*motion) - 1));
+  if (*index <= 0) {
+    if (field == "frameIndex") *index = 0;
+    return;
+  }
+  const int count = hanim::motionFrameCount(*motion);
+  if (count || field == "frameIndex")
+    *index = std::min(*index, std::max(0, count - 1));
 }
 
 bool acceptsHAnimMotionInput(const X3DExecutionContext &ctx, const Scene *scene,
@@ -998,7 +1005,7 @@ FieldWriteResult X3DExecutionContext::writePhysicalField(
     if (info->access == AccessType::OutputOnly || !info->set)
       return FieldWriteResult::NotWritable;
     if (!cascade_.acceptsInput(address, value)) return FieldWriteResult::Filtered;
-    normalizeFrameSelection(address, value);
+    normalizeMotionFrame(address, value);
     std::any retained = info->get && info->isNode() ? info->get(*node) : std::any{};
     // add/remove MFNode inputs edit the stored list; retain what they drop.
     if (info->access == AccessType::InputOnly && info->type == X3DFieldType::MFNode)
@@ -1367,7 +1374,7 @@ auto X3DExecutionContext::addNodeDetachListener(NodeDetachListener fn) -> Listen
 }
 
 void X3DExecutionContext::installFieldWriteObserver() {
-  cascade_.normalizeInput_ = normalizeFrameSelection;
+  cascade_.normalizeInput_ = normalizeMotionFrame;
   cascade_.observer_ = [this](const FieldAddress &a, std::any retained, const std::any &value) {
     onFieldWritten(a, std::move(retained), value);
   };
