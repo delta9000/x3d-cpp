@@ -241,6 +241,88 @@ TEST_CASE("ListenerPointSource feeds independent spatial mixes to stream destina
   read(0.3, 0, 0, 0, 0);
 }
 
+TEST_CASE("Listener recordings share one live input block per stream render") {
+  std::shared_ptr<X3DSoundSourceNode> input;
+  AudioStreamRequest::Kind kind = AudioStreamRequest::Kind::Stream;
+  SUBCASE("incoming stream") {
+    input = std::make_shared<StreamAudioSource>();
+  }
+  SUBCASE("microphone") {
+    input = std::make_shared<MicrophoneSource>();
+    kind = AudioStreamRequest::Kind::Microphone;
+  }
+
+  auto emitter = std::make_shared<SpatialSound>();
+  emitter->setRolloffFactor(0);
+  emitter->setChildren({input});
+  auto left = std::make_shared<ListenerPointSource>();
+  left->setPosition({-2, 0, 0});
+  auto right = std::make_shared<ListenerPointSource>();
+  right->setPosition({2, 0, 0});
+  auto leftOut = std::make_shared<StreamAudioDestination>();
+  leftOut->setChildren({left});
+  auto rightOut = std::make_shared<StreamAudioDestination>();
+  rightOut->setChildren({right});
+  auto leftCopy = std::make_shared<StreamAudioDestination>();
+  leftCopy->setChildren({left});
+
+  Scene scene;
+  scene.rootNodes = {emitter, leftOut, rightOut, leftCopy};
+  LiveScene s;
+  s.ctx.buildSceneGraph(scene);
+  int pulls = 0;
+  s.sound->setAudioInputOpener([&](const AudioStreamRequest &request) -> AudioInputCallback {
+    CHECK(request.kind == kind);
+    return [&](int frames, float, MFFloat &out) {
+      REQUIRE(frames == 2);
+      const float block = static_cast<float>(++pulls) / 8;
+      out = {block, -block};
+      return 1;
+    };
+  });
+  s.clock->attach(input.get(), s.ctx);
+  s.clock->attach(left.get(), s.ctx);
+  s.clock->attach(right.get(), s.ctx);
+  for (const auto &root : scene.rootNodes) s.sound->attach(root.get(), s.ctx);
+  s.step(0);
+
+  std::vector<const X3DNode *> delivered;
+  MFFloat leftPcm, rightPcm, copyPcm;
+  std::vector<int> callbackSequence;
+  s.sound->setAudioOutputSink([&, sequence = 0](const AudioStreamOutput &block) mutable {
+    callbackSequence.push_back(++sequence);
+    delivered.push_back(block.node);
+    if (block.node == leftOut.get()) leftPcm = *block.samples;
+    if (block.node == rightOut.get()) rightPcm = *block.samples;
+    if (block.node == leftCopy.get()) copyPcm = *block.samples;
+  });
+
+  for (int number : {1, 2}) {
+    delivered.clear();
+    std::vector<MFFloat> audible;
+    if (number == 1)
+      s.sound->renderStreams(2, kRate);
+    else
+      s.sound->renderAllDestinations(2, kRate, 2, audible);
+    CHECK(pulls == number);
+    CHECK(delivered == std::vector<const X3DNode *>{leftOut.get(), rightOut.get(), leftCopy.get()});
+    const float block = static_cast<float>(number) / 8;
+    REQUIRE(leftPcm.size() == 4);
+    REQUIRE(rightPcm.size() == 4);
+    CHECK(leftPcm[0] == doctest::Approx(0));
+    CHECK(leftPcm[1] == doctest::Approx(block));
+    CHECK(leftPcm[2] == doctest::Approx(0));
+    CHECK(leftPcm[3] == doctest::Approx(-block));
+    CHECK(rightPcm == MFFloat{block, 0, -block, 0});
+    CHECK(copyPcm == leftPcm);
+    if (number == 2) {
+      REQUIRE(audible.size() == 1);
+      CHECK(audible.front() == leftPcm);
+    }
+  }
+  CHECK(callbackSequence == std::vector<int>{1, 2, 3, 4, 5, 6});
+}
+
 TEST_CASE("ListenerPointSource pulls classic Sound without advancing the audible PCM cursor") {
   auto pcm = std::make_shared<BufferAudioSource>();
   pcm->setBuffer({0.25f, 0.5f, 0.75f, 1.0f});

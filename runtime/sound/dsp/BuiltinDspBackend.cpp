@@ -1335,13 +1335,23 @@ struct BuiltinDspBackend::Impl {
     return &voice.block;
   }
 
+  bool startRenderBlock(int frames, float sampleRate) {
+    if (frames <= 0 || !std::isfinite(sampleRate) || sampleRate <= 0.0f) return false;
+    ++renderPass;
+    return true;
+  }
+
   void render(NodeHandle destination, int frames, float sampleRate, int channels,
               std::vector<float> &out) {
-    frames = std::max(0, frames);
+    const bool started = startRenderBlock(frames, sampleRate);
+    renderDestination(destination, frames, sampleRate, channels, started, out);
+  }
+
+  void renderDestination(NodeHandle destination, int frames, float sampleRate, int channels,
+                         bool started, std::vector<float> &out) {
     AudioBlock output;
-    output.clear(frames, channels);
-    if (frames > 0 && std::isfinite(sampleRate) && sampleRate > 0.0f) {
-      ++renderPass;
+    output.clear(std::max(0, frames), channels);
+    if (started) {
       if (const auto *block = renderNode(destination, {frames, sampleRate})) {
         const Node &node = nodes.at(destination);
         const int capacity = node.kind == NodeKind::Destination ? node.params.maxChannelCount : channels;
@@ -1647,6 +1657,17 @@ void BuiltinDspBackend::renderStereo(NodeHandle destination, int frames,
 void BuiltinDspBackend::renderChannels(NodeHandle destination, int frames, float sampleRate,
                                        int channels, std::vector<float> &out) {
   impl_->render(destination, frames, sampleRate, clampChannels(channels), out);
+}
+
+void BuiltinDspBackend::renderChannelsBatch(std::span<const NodeHandle> destinations,
+                                            int frames, float sampleRate, int channels,
+                                            std::vector<std::vector<float>> &out) {
+  out.resize(destinations.size());
+  if (destinations.empty()) return;
+  const bool started = impl_->startRenderBlock(frames, sampleRate);
+  channels = clampChannels(channels);
+  for (std::size_t i = 0; i < destinations.size(); ++i)
+    impl_->renderDestination(destinations[i], frames, sampleRate, channels, started, out[i]);
 }
 
 } // namespace x3d::runtime
