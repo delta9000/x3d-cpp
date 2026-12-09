@@ -10633,9 +10633,24 @@
 - id: mpeg4-prose-directional-light
   source: D.5/table-D.3/14
   surface: host
-  status: gap
-  summary: "The profile omits parent Group or Transform scoping for DirectionalLight."
-  remaining: "Verify the profile-specific lighting behavior with a nested light and exterior geometry."
+  status: external
+  summary: "The MPEG4Interactive minimum browser support column describes DirectionalLight without parent Group or Transform scoping."
+  remaining: "Verify the configured renderer's advertised profile behavior."
+  sdk:
+    disposition: host
+    owner: X3D application integration maintainers
+    configuration: "An application advertising X3D 4.0 MPEG4Interactive and using the table's unscoped presentation behavior"
+    acceptance: "Render a nested DirectionalLight with geometry inside and outside its parent Group, then repeat with a Transform. Verify both shapes receive the directional contribution in that configuration."
+
+- id: mpeg4-prose-directional-light-sdk
+  source: D.5/table-D.3/14
+  split_from: mpeg4-prose-directional-light
+  surface: runtime
+  status: verified
+  summary: "The SDK accepts nested authored DirectionalLight nodes and publishes their authored placement scope in MPEG4Interactive. The renderer receives the light descriptor and can apply the configured profile presentation behavior."
+  evidence: ["native:RuntimeSession hands off eight simultaneous authored lights for each lighting profile", "native:scene extractor light scope: a scoped light tags shapes inside its group only"]
+  sdk:
+    disposition: sdk
 
 - id: mpeg4-prose-elevation-grid
   source: D.5/table-D.3/15
@@ -10842,10 +10857,37 @@
 
 - id: mpeg4-prose-light-capacity
   source: D.6/table-D.4/4
+  surface: document
+  status: partial
+  summary: "The MPEG4Interactive file limit is eight simultaneous authored lights. The SDK accepts a scene at the limit with a ninth light switched off."
+  evidence: ["native:RuntimeSession hands off eight simultaneous authored lights for each lighting profile"]
+  finding: LIGHT-PROFILE-AUTHORED-CAPACITY
+  remaining: "Define and enforce the authored simultaneous limit. The validator currently accepts nine enabled directional lights in one group with a shared lit shape. Include disjoint scopes, disabled lights, selected branches, and supported positional lights in the decision and tests."
+  sdk:
+    disposition: sdk
+
+- id: mpeg4-prose-light-capacity-extraction
+  source: D.6/table-D.4/4
+  split_from: mpeg4-prose-light-capacity
+  surface: runtime
+  status: verified
+  summary: "The SDK supplies all eight enabled authored lights to the lit placement and updates the set when one is switched off and another enabled. The exterior placement receives no scoped lights."
+  evidence: ["native:RuntimeSession hands off eight simultaneous authored lights for each lighting profile"]
+  sdk:
+    disposition: sdk
+
+- id: mpeg4-prose-light-capacity-presentation
+  source: D.6/table-D.4/4
+  split_from: mpeg4-prose-light-capacity
   surface: host
-  status: gap
-  summary: "The file limit and minimum simultaneous light capacity are eight."
-  remaining: "Check the scoped file limit and measured support in an Annex D host."
+  status: external
+  summary: "The configured MPEG4Interactive browser presents a shape illuminated by eight simultaneous authored lights."
+  remaining: "Verify the advertised application's lighting through presentation."
+  sdk:
+    disposition: host
+    owner: X3D application integration maintainers
+    configuration: "An application advertising X3D 4.0 MPEG4Interactive, with its configured renderer and allowed light types"
+    acceptance: "Render a lit shape under eight eligible authored lights. Give each light a measurable contribution and verify it by disabling it individually, using a target that avoids saturation. Repeat with a browser-added headlight where applicable."
 
 - id: mpeg4-prose-name-bytes
   source: D.6/table-D.4/5
@@ -11255,9 +11297,24 @@
 - id: interchange-prose-directional-light
   source: B.5/table-B.3/12
   surface: host
-  status: gap
-  summary: "Parent Group and Transform scoping is omitted for DirectionalLight under the profile's lighting policy."
-  remaining: "Verify the profile-specific effect on geometry outside the enclosing group."
+  status: external
+  summary: "The Interchange minimum browser support column describes DirectionalLight without parent Group or Transform scoping."
+  remaining: "Verify the configured renderer's advertised profile behavior."
+  sdk:
+    disposition: host
+    owner: X3D application integration maintainers
+    configuration: "An application advertising X3D 4.0 Interchange and using the table's unscoped presentation behavior"
+    acceptance: "Render a nested DirectionalLight with geometry inside and outside its parent Group, then repeat with a Transform. Verify both shapes receive the directional contribution in that configuration."
+
+- id: interchange-prose-directional-light-sdk
+  source: B.5/table-B.3/12
+  split_from: interchange-prose-directional-light
+  surface: runtime
+  status: verified
+  summary: "The SDK accepts nested authored DirectionalLight nodes and publishes their authored placement scope in Interchange. The renderer receives the light descriptor and can apply the configured profile presentation behavior."
+  evidence: ["native:RuntimeSession hands off eight simultaneous authored lights for each lighting profile", "native:scene extractor light scope: a scoped light tags shapes inside its group only"]
+  sdk:
+    disposition: sdk
 
 - id: interchange-prose-material
   source: B.5/table-B.3/21
@@ -11371,10 +11428,37 @@
 
 - id: interchange-prose-light-capacity
   source: B.6/table-B.4/4
+  surface: document
+  status: partial
+  summary: "The Interchange file limit is eight simultaneous authored lights. The SDK accepts a scene at the limit with a ninth light switched off."
+  evidence: ["native:RuntimeSession hands off eight simultaneous authored lights for each lighting profile"]
+  finding: LIGHT-PROFILE-AUTHORED-CAPACITY
+  remaining: "Define and enforce the authored simultaneous limit. The validator currently accepts nine enabled directional lights in one group with a shared lit shape. Include disjoint scopes, disabled lights, selected branches, and supported positional lights in the decision and tests."
+  sdk:
+    disposition: sdk
+
+- id: interchange-prose-light-capacity-extraction
+  source: B.6/table-B.4/4
+  split_from: interchange-prose-light-capacity
+  surface: runtime
+  status: verified
+  summary: "The SDK supplies all eight enabled authored lights to the lit placement and updates the set when one is switched off and another enabled. The exterior placement receives no scoped lights."
+  evidence: ["native:RuntimeSession hands off eight simultaneous authored lights for each lighting profile"]
+  sdk:
+    disposition: sdk
+
+- id: interchange-prose-light-capacity-presentation
+  source: B.6/table-B.4/4
+  split_from: interchange-prose-light-capacity
   surface: host
-  status: gap
-  summary: "The profile requires and allows eight simultaneous lights."
-  remaining: "Test this boundary with the relevant lighting node set."
+  status: external
+  summary: "The configured Interchange browser presents a shape illuminated by eight simultaneous authored lights."
+  remaining: "Verify the advertised application's lighting through presentation."
+  sdk:
+    disposition: host
+    owner: X3D application integration maintainers
+    configuration: "An application advertising X3D 4.0 Interchange, with its configured renderer and allowed light types"
+    acceptance: "Render a lit shape under eight eligible authored lights. Give each light a measurable contribution and verify it by disabling it individually, using a target that avoids saturation. Repeat with a browser-added headlight where applicable."
 
 - id: interchange-prose-name-capacity
   source: B.6/table-B.4/5
@@ -11723,9 +11807,24 @@
 - id: interactive-prose-directional-light
   source: C.5/table-C.3/18
   surface: host
-  status: gap
-  summary: "Parent Group and Transform scoping is omitted for DirectionalLight under the profile's lighting policy."
-  remaining: "Verify the profile-specific effect on geometry outside the enclosing group."
+  status: external
+  summary: "The Interactive minimum browser support column describes DirectionalLight without parent Group or Transform scoping."
+  remaining: "Verify the configured renderer's advertised profile behavior."
+  sdk:
+    disposition: host
+    owner: X3D application integration maintainers
+    configuration: "An application advertising X3D 4.0 Interactive and using the table's unscoped presentation behavior"
+    acceptance: "Render a nested DirectionalLight with geometry inside and outside its parent Group, then repeat with a Transform. Verify both shapes receive the directional contribution in that configuration."
+
+- id: interactive-prose-directional-light-sdk
+  source: C.5/table-C.3/18
+  split_from: interactive-prose-directional-light
+  surface: runtime
+  status: verified
+  summary: "The SDK accepts nested authored DirectionalLight nodes and publishes their authored placement scope in Interactive. The renderer receives the light descriptor and can apply the configured profile presentation behavior."
+  evidence: ["native:RuntimeSession hands off eight simultaneous authored lights for each lighting profile", "native:scene extractor light scope: a scoped light tags shapes inside its group only"]
+  sdk:
+    disposition: sdk
 
 - id: interactive-prose-material
   source: C.5/table-C.3/32
@@ -11868,10 +11967,37 @@
 
 - id: interactive-prose-light-capacity
   source: C.6/table-C.4/4
+  surface: document
+  status: partial
+  summary: "The Interactive file limit is eight simultaneous authored lights. The SDK accepts a scene at the limit with a ninth light switched off."
+  evidence: ["native:RuntimeSession hands off eight simultaneous authored lights for each lighting profile"]
+  finding: LIGHT-PROFILE-AUTHORED-CAPACITY
+  remaining: "Define and enforce the authored simultaneous limit. The validator currently accepts nine enabled directional lights in one group with a shared lit shape. Include disjoint scopes, disabled lights, selected branches, and supported positional lights in the decision and tests."
+  sdk:
+    disposition: sdk
+
+- id: interactive-prose-light-capacity-extraction
+  source: C.6/table-C.4/4
+  split_from: interactive-prose-light-capacity
+  surface: runtime
+  status: verified
+  summary: "The SDK supplies all eight enabled authored lights to the lit placement and updates the set when one is switched off and another enabled. The exterior placement receives no scoped lights."
+  evidence: ["native:RuntimeSession hands off eight simultaneous authored lights for each lighting profile"]
+  sdk:
+    disposition: sdk
+
+- id: interactive-prose-light-capacity-presentation
+  source: C.6/table-C.4/4
+  split_from: interactive-prose-light-capacity
   surface: host
-  status: gap
-  summary: "The profile requires and allows eight simultaneous lights."
-  remaining: "Test this boundary with the relevant lighting node set."
+  status: external
+  summary: "The configured Interactive browser presents a shape illuminated by eight simultaneous authored lights."
+  remaining: "Verify the advertised application's lighting through presentation."
+  sdk:
+    disposition: host
+    owner: X3D application integration maintainers
+    configuration: "An application advertising X3D 4.0 Interactive, with its configured renderer and allowed light types"
+    acceptance: "Render a lit shape under eight eligible authored lights. Give each light a measurable contribution and verify it by disabling it individually, using a target that avoids saturation. Repeat with a browser-added headlight where applicable."
 
 - id: interactive-prose-name-capacity
   source: C.6/table-C.4/5
@@ -12230,10 +12356,37 @@
 
 - id: cadinterchange-prose-light-capacity
   source: H.6/table-H.4/3
+  surface: document
+  status: partial
+  summary: "The CADInterchange file limit is eight simultaneous authored lights. The SDK accepts a scene at the limit with a ninth light switched off."
+  evidence: ["native:RuntimeSession hands off eight simultaneous authored lights for each lighting profile"]
+  finding: LIGHT-PROFILE-AUTHORED-CAPACITY
+  remaining: "Define and enforce the authored simultaneous limit. The validator currently accepts nine enabled directional lights in one group with a shared lit shape. Include disjoint scopes, disabled lights, selected branches, and supported positional lights in the decision and tests."
+  sdk:
+    disposition: sdk
+
+- id: cadinterchange-prose-light-capacity-extraction
+  source: H.6/table-H.4/3
+  split_from: cadinterchange-prose-light-capacity
+  surface: runtime
+  status: verified
+  summary: "The SDK supplies all eight enabled authored lights to the lit placement and updates the set when one is switched off and another enabled. The exterior placement receives no scoped lights."
+  evidence: ["native:RuntimeSession hands off eight simultaneous authored lights for each lighting profile"]
+  sdk:
+    disposition: sdk
+
+- id: cadinterchange-prose-light-capacity-presentation
+  source: H.6/table-H.4/3
+  split_from: cadinterchange-prose-light-capacity
   surface: host
-  status: gap
-  summary: "The profile requires and allows eight simultaneous lights."
-  remaining: "Test this boundary with the relevant lighting node set."
+  status: external
+  summary: "The configured CADInterchange browser presents a shape illuminated by eight simultaneous authored lights."
+  remaining: "Verify the advertised application's lighting through presentation."
+  sdk:
+    disposition: host
+    owner: X3D application integration maintainers
+    configuration: "An application advertising X3D 4.0 CADInterchange, with its configured renderer and allowed light types"
+    acceptance: "Render a lit shape under eight eligible authored lights. Give each light a measurable contribution and verify it by disabling it individually, using a target that avoids saturation. Repeat with a browser-added headlight where applicable."
 
 - id: cadinterchange-prose-name-capacity
   source: H.6/table-H.4/4
@@ -12521,9 +12674,24 @@
 - id: immersive-prose-directionallight
   source: E.5/table-E.3/21
   surface: host
-  status: gap
-  summary: "DirectionalLight has no extra file restriction. Browser requirement: Not scoped by parent Group or Transform."
-  remaining: "Verify authored limits and the stated behavior or capacity in the configured browser."
+  status: external
+  summary: "The Immersive minimum browser support column describes DirectionalLight without parent Group or Transform scoping."
+  remaining: "Verify the configured renderer's advertised profile behavior."
+  sdk:
+    disposition: host
+    owner: X3D application integration maintainers
+    configuration: "An application advertising X3D 4.0 Immersive and using the table's unscoped presentation behavior"
+    acceptance: "Render a nested DirectionalLight with geometry inside and outside its parent Group, then repeat with a Transform. Verify both shapes receive the directional contribution in that configuration."
+
+- id: immersive-prose-directionallight-sdk
+  source: E.5/table-E.3/21
+  split_from: immersive-prose-directionallight
+  surface: runtime
+  status: verified
+  summary: "The SDK accepts nested authored DirectionalLight nodes and publishes their authored placement scope in Immersive. The renderer receives the light descriptor and can apply the configured profile presentation behavior."
+  evidence: ["native:RuntimeSession hands off eight simultaneous authored lights for each lighting profile", "native:scene extractor light scope: a scoped light tags shapes inside its group only"]
+  sdk:
+    disposition: sdk
 
 - id: immersive-prose-elevationgrid
   source: E.5/table-E.3/22
@@ -12929,10 +13097,37 @@
 
 - id: immersive-prose-all-lights
   source: E.6/table-E.4/4
+  surface: document
+  status: partial
+  summary: "The Immersive file limit is eight simultaneous authored lights. The SDK accepts a scene at the limit with a ninth light switched off."
+  evidence: ["native:RuntimeSession hands off eight simultaneous authored lights for each lighting profile"]
+  finding: LIGHT-PROFILE-AUTHORED-CAPACITY
+  remaining: "Define and enforce the authored simultaneous limit. The validator currently accepts nine enabled directional lights in one group with a shared lit shape. Include disjoint scopes, disabled lights, selected branches, and supported positional lights in the decision and tests."
+  sdk:
+    disposition: sdk
+
+- id: immersive-prose-all-lights-extraction
+  source: E.6/table-E.4/4
+  split_from: immersive-prose-all-lights
+  surface: runtime
+  status: verified
+  summary: "The SDK supplies all eight enabled authored lights to the lit placement and updates the set when one is switched off and another enabled. The exterior placement receives no scoped lights."
+  evidence: ["native:RuntimeSession hands off eight simultaneous authored lights for each lighting profile"]
+  sdk:
+    disposition: sdk
+
+- id: immersive-prose-all-lights-presentation
+  source: E.6/table-E.4/4
+  split_from: immersive-prose-all-lights
   surface: host
-  status: gap
-  summary: "All lights has the same file limit and browser capacity: 8 simultaneous lights."
-  remaining: "Measure the eight-light boundary with simultaneous lighting across the applicable nodes."
+  status: external
+  summary: "The configured Immersive browser presents a shape illuminated by eight simultaneous authored lights."
+  remaining: "Verify the advertised application's lighting through presentation."
+  sdk:
+    disposition: host
+    owner: X3D application integration maintainers
+    configuration: "An application advertising X3D 4.0 Immersive, with its configured renderer and allowed light types"
+    acceptance: "Render a lit shape under eight eligible authored lights. Give each light a measurable contribution and verify it by disabling it individually, using a target that avoids saturation. Repeat with a browser-added headlight where applicable."
 
 - id: immersive-prose-names-for-def-proto-field
   source: E.6/table-E.4/5
@@ -13348,9 +13543,24 @@
 - id: medicalinterchange-prose-directionallight
   source: M.5/table-M.3/29
   surface: host
-  status: gap
-  summary: "DirectionalLight has no extra file restriction. Browser requirement: Not scoped by parent Group or Transform."
-  remaining: "Verify authored limits and the stated behavior or capacity in the configured browser."
+  status: external
+  summary: "The MedicalInterchange minimum browser support column describes DirectionalLight without parent Group or Transform scoping."
+  remaining: "Verify the configured renderer's advertised profile behavior."
+  sdk:
+    disposition: host
+    owner: X3D application integration maintainers
+    configuration: "An application advertising X3D 4.0 MedicalInterchange and using the table's unscoped presentation behavior"
+    acceptance: "Render a nested DirectionalLight with geometry inside and outside its parent Group, then repeat with a Transform. Verify both shapes receive the directional contribution in that configuration."
+
+- id: medicalinterchange-prose-directionallight-sdk
+  source: M.5/table-M.3/29
+  split_from: medicalinterchange-prose-directionallight
+  surface: runtime
+  status: verified
+  summary: "The SDK accepts nested authored DirectionalLight nodes and publishes their authored placement scope in MedicalInterchange. The renderer receives the light descriptor and can apply the configured profile presentation behavior."
+  evidence: ["native:RuntimeSession hands off eight simultaneous authored lights for each lighting profile", "native:scene extractor light scope: a scoped light tags shapes inside its group only"]
+  sdk:
+    disposition: sdk
 
 - id: medicalinterchange-prose-fontstyle
   source: M.5/table-M.3/33
@@ -13690,10 +13900,37 @@
 
 - id: medicalinterchange-prose-all-lights
   source: M.6/table-M.4/3
+  surface: document
+  status: partial
+  summary: "The MedicalInterchange file limit is eight simultaneous authored lights. The SDK accepts a scene at the limit with a ninth light switched off."
+  evidence: ["native:RuntimeSession hands off eight simultaneous authored lights for each lighting profile"]
+  finding: LIGHT-PROFILE-AUTHORED-CAPACITY
+  remaining: "Define and enforce the authored simultaneous limit. The validator currently accepts nine enabled directional lights in one group with a shared lit shape. Include disjoint scopes, disabled lights, selected branches, and supported positional lights in the decision and tests."
+  sdk:
+    disposition: sdk
+
+- id: medicalinterchange-prose-all-lights-extraction
+  source: M.6/table-M.4/3
+  split_from: medicalinterchange-prose-all-lights
+  surface: runtime
+  status: verified
+  summary: "The SDK supplies all eight enabled authored lights to the lit placement and updates the set when one is switched off and another enabled. The exterior placement receives no scoped lights."
+  evidence: ["native:RuntimeSession hands off eight simultaneous authored lights for each lighting profile"]
+  sdk:
+    disposition: sdk
+
+- id: medicalinterchange-prose-all-lights-presentation
+  source: M.6/table-M.4/3
+  split_from: medicalinterchange-prose-all-lights
   surface: host
-  status: gap
-  summary: "All lights has the same file limit and browser capacity: 8 simultaneous lights."
-  remaining: "Measure the eight-light boundary with simultaneous lighting across the applicable nodes."
+  status: external
+  summary: "The configured MedicalInterchange browser presents a shape illuminated by eight simultaneous authored lights."
+  remaining: "Verify the advertised application's lighting through presentation."
+  sdk:
+    disposition: host
+    owner: X3D application integration maintainers
+    configuration: "An application advertising X3D 4.0 MedicalInterchange, with its configured renderer and allowed light types"
+    acceptance: "Render a lit shape under eight eligible authored lights. Give each light a measurable contribution and verify it by disabling it individually, using a target that avoids saturation. Repeat with a browser-added headlight where applicable."
 
 - id: medicalinterchange-prose-names-for-def-field
   source: M.6/table-M.4/4
@@ -15170,10 +15407,37 @@
 
 - id: full-prose-all-lights
   source: F.6/table-F.4/4
+  surface: document
+  status: partial
+  summary: "The Full file limit is eight simultaneous authored lights. The SDK accepts a scene at the limit with a ninth light switched off."
+  evidence: ["native:RuntimeSession hands off eight simultaneous authored lights for each lighting profile"]
+  finding: LIGHT-PROFILE-AUTHORED-CAPACITY
+  remaining: "Define and enforce the authored simultaneous limit. The validator currently accepts nine enabled directional lights in one group with a shared lit shape. Include disjoint scopes, disabled lights, selected branches, and supported positional lights in the decision and tests."
+  sdk:
+    disposition: sdk
+
+- id: full-prose-all-lights-extraction
+  source: F.6/table-F.4/4
+  split_from: full-prose-all-lights
+  surface: runtime
+  status: verified
+  summary: "The SDK supplies all eight enabled authored lights to the lit placement and updates the set when one is switched off and another enabled. The exterior placement receives no scoped lights."
+  evidence: ["native:RuntimeSession hands off eight simultaneous authored lights for each lighting profile"]
+  sdk:
+    disposition: sdk
+
+- id: full-prose-all-lights-presentation
+  source: F.6/table-F.4/4
+  split_from: full-prose-all-lights
   surface: host
-  status: gap
-  summary: "All lights has the same file limit and browser capacity: 8 simultaneous lights."
-  remaining: "Measure the eight-light boundary with simultaneous lighting across the applicable nodes."
+  status: external
+  summary: "The configured Full browser presents a shape illuminated by eight simultaneous authored lights."
+  remaining: "Verify the advertised application's lighting through presentation."
+  sdk:
+    disposition: host
+    owner: X3D application integration maintainers
+    configuration: "An application advertising X3D 4.0 Full, with its configured renderer and allowed light types"
+    acceptance: "Render a lit shape under eight eligible authored lights. Give each light a measurable contribution and verify it by disabling it individually, using a target that avoids saturation. Repeat with a browser-added headlight where applicable."
 
 - id: full-prose-names-for-def-proto-field
   source: F.6/table-F.4/5
@@ -17141,10 +17405,10 @@
 - id: lighting-prose-scope
   source: 17.2.1.2/prose/1
   surface: host
-  status: partial
+  status: verified
   summary: "Global lights reach all shapes within their influence, while scoped lights reach only descendants of their parent group. Point and spot are global by default."
-  evidence: ["model:LitFace.scope", "model:LitFace.scope-descendants", "model:LitFace.global"]
-  remaining: "Verify the scene-root scope reading and profile-specific scoping exceptions."
+  evidence: ["model:LitFace.scope", "model:LitFace.scope-descendants", "model:LitFace.global", "model:LitFace.scope-root", "native:lightApplies: scope follows the light's parent group"]
+  finding: LIGHT-SCOPE-ROOT
   sdk:
     disposition: sdk
 
@@ -17512,33 +17776,99 @@
   surface: host
   status: partial
   summary: "Spot radii and attenuation components are nonnegative. Both cone angles exceed zero through pi over two inclusive; a wider beam is clamped to cutoff. Location and direction are local and follow ancestor transforms."
-  evidence: ["native:range warnings: SpotLight beamWidth compares against float32 bounds", "model:LitFace.spot-wide-beam", "native:spot_light_radius_scales_with_parent_transform"]
-  remaining: "Verify zero and negative authored values, the upper boundary on both angles and ancestor scale across the cone."
+  evidence: ["model:LitFace.spot-wide-beam", "native:spot_light_radius_scales_with_parent_transform"]
+  remaining: "Verify zero and negative radius and attenuation values, exact angle limits in generated typed setters and PROTO-authored values, and the effect of ancestor scale across the cone."
+  sdk:
+    disposition: sdk
+
+- id: lighting-prose-spot-bounds-document-angles
+  source: 17.4.3/prose/8
+  split_from: lighting-prose-spot-bounds
+  surface: document
+  status: verified
+  summary: "For directly authored SpotLight nodes, document range validation checks both cone angles in the declared unit against the open zero and inclusive half-pi bounds."
+  evidence: ["native:range warnings: SpotLight cone angles use the declared unit and exact half-pi limit", "native:UNIT runtime: Interactive-profile bounds, sensor and light fields"]
+  finding: LIGHT-SPOT-AUTHORED-ANGLE
   sdk:
     disposition: sdk
 
 - id: lighting-prose-level-one
   source: 17.5/table-17.6/4
   surface: host
-  status: gap
-  summary: "Lighting level 1 requires Core and Shape 1, unscoped DirectionalLight behavior as stated in the table, and Gouraud and Phong shading."
-  remaining: "Verify the profile exception and both shading paths at the claimed level."
+  status: external
+  summary: "Table 17.6 requires the stated DirectionalLight presentation and Gouraud and Phong shading."
+  remaining: "Verify presentation in the configured renderer."
+  sdk:
+    disposition: host
+    owner: X3D application integration maintainers
+    configuration: "An application advertising X3D 4.0 Lighting level 1 with its configured renderer"
+    acceptance: "Render directional illumination inside and outside the enclosing group or transform. Verify each required shading path with distinct vertex and fragment shading samples."
+
+- id: lighting-prose-level-one-sdk
+  source: 17.5/table-17.6/4
+  split_from: lighting-prose-level-one
+  surface: document
+  status: verified
+  summary: "The authored DirectionalLight is admitted at Lighting 1, and the SDK checks Core 1 and Shape 1 prerequisites."
+  evidence: ["native:X3D 4.0 Lighting admission follows Table 17.6 node levels and prerequisites", "native:host prerequisites audit covers the published X3D 4.0 support levels"]
+  sdk:
+    disposition: sdk
 
 - id: lighting-prose-level-two
   source: 17.5/table-17.6/8
   surface: host
-  status: gap
-  summary: "Lighting level 2 adds PointLight and SpotLight with linear attenuation, optional radii and optional spot beam width."
-  remaining: "Verify the level-specific field set, permitted omissions and inherited behavior."
+  status: external
+  summary: "Table 17.6 adds PointLight and SpotLight with linear attenuation and permits omissions of radius and spot beam width."
+  remaining: "Verify presentation in the configured renderer."
+  sdk:
+    disposition: host
+    owner: X3D application integration maintainers
+    configuration: "An application advertising X3D 4.0 Lighting level 2 with its configured renderer"
+    acceptance: "Render both positional light types at several distances and verify linear attenuation. Check inherited Level 1 behavior and the presentation of radius and beam width where supported."
+
+- id: lighting-prose-level-two-sdk
+  source: 17.5/table-17.6/8
+  split_from: lighting-prose-level-two
+  surface: document
+  status: verified
+  summary: "PointLight and SpotLight are admitted at Lighting 2, including authored radius and beam width. The SDK checks the inherited Core 1 and Shape 1 prerequisites."
+  evidence: ["native:X3D 4.0 Lighting admission follows Table 17.6 node levels and prerequisites", "native:host prerequisites audit covers the published X3D 4.0 support levels"]
+  sdk:
+    disposition: sdk
 
 - id: lighting-prose-level-three
   source: 17.5/table-17.6/12
-  surface: host
-  status: gap
-  summary: "The level 3 table adds full fields, Physical and Unlit models and an EnvironmentLight row. The pinned 4.0 chapter lacks a concrete definition for that last row."
-  remaining: "Resolve EnvironmentLight against the versioned node definitions and verify the required configured host."
+  surface: reference
+  status: partial
+  summary: "The X3D 4.0 Level 3 table names EnvironmentLight, while the X3D 4.0 concrete node clauses and UOM omit its definition."
+  evidence: ["native:node types and fields carry the version that introduced them", "native:X3D 4.0 Lighting admission follows Table 17.6 node levels and prerequisites"]
+  finding: LIGHT-ENVIRONMENT-EDITION
+  remaining: "Resolve the effect of the table's EnvironmentLight row on a strict X3D 4.0 Level 3 claim. The SDK currently admits the defined Level 3 lights and recognizes the 4.1 definition in 4.1 documents."
   sdk:
     disposition: sdk
+
+- id: lighting-prose-level-three-admission
+  source: 17.5/table-17.6/12
+  split_from: lighting-prose-level-three
+  surface: document
+  status: verified
+  summary: "The SDK checks Core 1 and Shape 2 prerequisites for Lighting 3, admits the defined lower-level node set, and reports the version boundary for the concrete 4.1 EnvironmentLight definition."
+  evidence: ["native:X3D 4.0 Lighting admission follows Table 17.6 node levels and prerequisites", "native:host prerequisites audit covers the published X3D 4.0 support levels"]
+  sdk:
+    disposition: sdk
+
+- id: lighting-prose-level-three-presentation
+  source: 17.5/table-17.6/12
+  split_from: lighting-prose-level-three
+  surface: host
+  status: external
+  summary: "The Level 3 browser presents all fields of the lower-level lights and supports Physical and Unlit shading."
+  remaining: "Verify presentation in the configured renderer. EnvironmentLight applicability is tracked in the source row."
+  sdk:
+    disposition: host
+    owner: X3D application integration maintainers
+    configuration: "An application advertising X3D 4.0 Lighting level 3 with its configured renderer"
+    acceptance: "Render paired Phong, Physical and Unlit materials under the supported directional and positional lights. Vary every lower-level light field and measure the expected shading or shadow change while unlit geometry keeps its unlit response."
 
 - id: physics-prose-frame-sync
   source: 37.2.2.1/prose/7

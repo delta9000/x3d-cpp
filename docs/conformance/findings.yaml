@@ -7801,3 +7801,52 @@
     accepts that tree and reports a range error after one more
     distinct child is authored. The configured browser's rendering
     and presentation capacity remains with the application.
+
+- id: LIGHT-PROFILE-AUTHORED-CAPACITY
+  nodes: [DirectionalLight, PointLight, SpotLight]
+  component: Lighting
+  clause: "B.6, C.6, D.6, E.6, F.6, H.6, M.6"
+  severity: major
+  status: open
+  summary: The validator accepts an authored scene above the annex simultaneous-light file limit.
+  note: >-
+    With PROFILE Interchange and one Group containing nine enabled
+    DirectionalLight nodes and a lit Box shape, x3d validate reports
+    valid and emits no diagnostics. The annex tables list eight
+    simultaneous lights in their file-limit and minimum-browser columns.
+    The positive runtime test covers all seven lighting profiles,
+    distinguishes an authored but disabled ninth light, and checks
+    each active light at the extraction boundary. A document check
+    still needs a source-backed definition of simultaneous that handles
+    authored placement, scope, activation, and positional influence.
+
+- id: LIGHT-ENVIRONMENT-EDITION
+  nodes: [EnvironmentLight]
+  component: Lighting
+  clause: "17.4, 17.5 Table 17.6"
+  severity: major
+  status: open
+  summary: X3D 4.0 Lighting Level 3 lists EnvironmentLight without a matching node definition.
+  note: >-
+    Table 17.6 lists EnvironmentLight at Level 3. Section 17.4 defines
+    DirectionalLight, PointLight and SpotLight, and the X3D 4.0 UOM has
+    no concrete EnvironmentLight. The 4.1 UOM supplies the concrete
+    node definition and the reader detects its use as 4.1 content.
+    The Level 3 claim for a strict 4.0 configuration remains unresolved.
+
+- id: LIGHT-SPOT-AUTHORED-ANGLE
+  nodes: [SpotLight]
+  fields: [SpotLight.beamWidth, SpotLight.cutOffAngle]
+  component: Lighting
+  clause: "4.3.6, 17.4.3"
+  severity: major
+  status: fixed
+  summary: SpotLight document validation uses the declared angle unit and includes the half-pi boundary.
+  note: >-
+    The generated range checks compared authored cone angles directly
+    to the rounded UOM bound 1.570796. This reported a valid 45-degree
+    beam and 90-degree cutoff as out of range, and rejected the
+    float32 representation of pi/2 even in radians. The reader's
+    range collector checks both authored fields in radians, retains
+    the open lower bound, and leaves omitted defaults in radians.
+    The generated typed setter bounds remain tracked separately.

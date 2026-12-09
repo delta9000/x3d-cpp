@@ -8,6 +8,7 @@
 
 #include "x3d/nodes/X3DNode.hpp"
 #include "x3d/nodes/OrthoViewpoint.hpp"
+#include "x3d/nodes/SpotLight.hpp"
 #include "x3d/nodes/X3DBackgroundNode.hpp"
 #include "x3d/nodes/TextureProjector.hpp"
 #include "x3d/nodes/TextureProjectorParallel.hpp"
@@ -50,7 +51,7 @@ inline void add(const x3d::nodes::X3DNode &node, const std::string &field,
 
 inline void validateSpecial(const x3d::nodes::X3DNode &node,
                             std::vector<x3d::core::RangeDiagnostic> &out,
-                            std::size_t firstWarning, double viewpointAngleScale) {
+                            std::size_t firstWarning, const auto &angleScaleOf) {
   namespace core = x3d::core;
   namespace nodes = x3d::nodes;
   namespace runtime = x3d::runtime;
@@ -76,6 +77,7 @@ inline void validateSpecial(const x3d::nodes::X3DNode &node,
     };
     checkDistance("nearDistance", viewpoint->getNearDistance());
     checkDistance("farDistance", viewpoint->getFarDistance());
+    const double viewpointAngleScale = angleScaleOf("fieldOfView");
     for (const auto &field : node.fields()) {
       if (field.x3dName != "fieldOfView" || field.type != core::X3DFieldType::SFFloat) continue;
       const float authored = std::any_cast<float>(field.get(node));
@@ -94,6 +96,23 @@ inline void validateSpecial(const x3d::nodes::X3DNode &node,
         add(node, "fieldOfView", "VIEWPOINT_FIELD_OF_VIEW", "expected an angle between zero and pi", out);
       break;
     }
+  }
+  if (const auto *spot = dynamic_cast<const nodes::SpotLight *>(&node)) {
+    // §17.4.3 uses an exact half-pi bound in the initial angle unit. Generated
+    // UOM checks use a truncated bound and see the raw authored values.
+    const auto spotAngle = [](const auto &warning) {
+      return warning.fieldName == "beamWidth" || warning.fieldName == "cutOffAngle";
+    };
+    const auto first = out.begin() + firstWarning;
+    out.erase(std::remove_if(first, out.end(), spotAngle), out.end());
+    const auto check = [&](const char *field, float authoredValue) {
+      const auto radians = static_cast<float>(authoredValue * angleScaleOf(field));
+      if (!(radians > 0.0f && radians <= std::numbers::pi_v<float> / 2.0f))
+        out.push_back({node.nodeTypeName(), node.getDEF(), field,
+                       "SPOT_LIGHT_ANGLE: expected an angle above zero and at most pi/2"});
+    };
+    check("beamWidth", spot->getBeamWidth());
+    check("cutOffAngle", spot->getCutOffAngle());
   }
   if (const auto *projector = dynamic_cast<const nodes::X3DTextureProjectorNode *>(&node)) {
     // §42.3.1 allows the -1 sentinel or a positive distance. The generated
@@ -198,9 +217,10 @@ inline void collect(const x3d::nodes::X3DNode &root, std::vector<x3d::core::Rang
   const auto visit = [&](const x3d::nodes::X3DNode &node, const NodePtr &owner) {
     const auto firstWarning = out.size();
     node.validateRanges(out);
-    const double scale = angleScale != 1.0 && authored && authored->contains(owner, "fieldOfView")
-                             ? angleScale : 1.0;
-    validateSpecial(node, out, firstWarning, scale);
+    const auto angleScaleOf = [&](const char *field) {
+      return angleScale != 1.0 && authored && authored->contains(owner, field) ? angleScale : 1.0;
+    };
+    validateSpecial(node, out, firstWarning, angleScaleOf);
     children.clear();
     for (const x3d::core::FieldInfo &f : node.fields()) {
       if (!f.isNode() || !f.isReadable())
