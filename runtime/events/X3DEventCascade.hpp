@@ -169,16 +169,18 @@ public:
         continue;
       }
       const auto f = findEffectiveField(*a.node, *authorFields_, a.field);
+      auto value = input.value;
+      if (normalizeInput_) normalizeInput_(a, value);
       std::any previousNodes = f->isNode() && f->get ? f->get(*a.node) : std::any{};
-      if (f->isEnum() && carriesEnumTokens(input.value)) {
-        auto normalized = input.value;
+      if (f->isEnum() && carriesEnumTokens(value)) {
+        auto normalized = value;
         if (!normalizeEnumList(*a.node, *f, normalized))
           throw std::logic_error("validated retained enum input could not be normalized");
         setEnumInput(*a.node, *f, std::any_cast<const std::string &>(normalized));
       } else
-        f->set(*a.node, input.value);
-      if (f->isNode()) trackPlacement(a, input.value);
-      staged.push_back({a, input.value, Origin::Staged, std::move(previousNodes)});
+        f->set(*a.node, value);
+      if (f->isNode()) trackPlacement(a, value);
+      staged.push_back({a, std::move(value), Origin::Staged, std::move(previousNodes)});
       outcomes.push_back(IngressOutcome::Applied);
     }
     pending_.insert(pending_.begin(), staged.begin(), staged.end());
@@ -262,6 +264,9 @@ public:
       if (d.origin != Origin::Output && d.origin != Origin::Staged &&
           !acceptsInput(norm, d.value))
         continue;
+
+      if (normalizeInput_ && d.origin != Origin::Output && d.origin != Origin::Staged)
+        normalizeInput_(norm, d.value);
 
       // Normalize an incoming MFString only for an MFEnum setter. Plain
       // MFString fields and handlers receive the original list.
@@ -643,6 +648,7 @@ private:
   using FieldObserver = std::function<void(const FieldAddress &, std::any, const std::any &)>;
   FieldObserver observer_;
   std::vector<std::function<bool(const FieldAddress &, const std::any &)>> inputFilters_;
+  void (*normalizeInput_)(const FieldAddress &, std::any &) = nullptr;
   std::vector<AuthorInputListener> authorInputListeners_;
   std::vector<DeliveryTap> deliveryTaps_;
   // Per-timestamp guards (reset by beginTimestamp). They persist across the

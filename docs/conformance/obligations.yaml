@@ -9617,7 +9617,21 @@
   surface: runtime
   status: verified
   summary: "HAnimMotion applies frame/channel data and produces frame outputs and scene events."
-  evidence: ["native:HAnimMotion frames, ordered Euler degrees and context events", "native:HAnimMotion pause, reverse, loops and manual steps"]
+  evidence:
+    - "native:HAnimMotion frames, ordered Euler degrees and context events"
+    - "native:HAnimMotion pause, reverse, loops and manual steps"
+    - "native:HAnimMotion steps from the frame selected earlier in the timestamp"
+
+- id: hanim-motion-frame-selection
+  source: 26.3.4/grammar/1
+  surface: runtime
+  status: verified
+  summary: Live frameIndex inputs resolve to the available frame range before readback and ROUTEs. Manual stepping uses the current selection.
+  finding: HANIM-MOTION-FRAME-SELECTION
+  evidence:
+    - "scene:HAnim/hanim-motion:Walk.frameIndex"
+    - "native:HAnimMotion normalizes frame selections before observers and ROUTEs"
+    - "native:HAnimMotion steps from the frame selected earlier in the timestamp"
 
 - id: hanim-prose-motion-signature
   source: 26.3.4/grammar/1
@@ -9705,7 +9719,7 @@
     - "native:X3D 4.0 HAnim support levels use the Table 26.2 prerequisites"
     - "native:HAnimMotion frames, ordered Euler degrees and context events"
     - "native:HAnimMotion delivers frame and timing outputs to ECMAScript SAI"
-  remaining: "Review ISO/IEC 19774-2:2019 §6.3 frame normalization and cycle boundaries. In particular, a negative frameIndex input must reset the index to zero, while the current X3D 4.0 filter rejects it."
+  remaining: "Verify ISO/IEC 19774-2:2019 §6.3 cycle boundaries, including the computed default endFrame after frame-count changes and explicitly authored endFrame zero."
 
 - id: geometry2d-prose-plane
   source: 14.2.1/prose/2

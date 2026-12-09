@@ -5,19 +5,19 @@
 #include "X3DExecutionContext.hpp"
 #include "X3DSystem.hpp"
 #include "FieldRead.hpp"
+#include "HAnimMotionLayout.hpp"
 #include "x3d/nodes/HAnimHumanoid.hpp"
 #include "x3d/nodes/HAnimJoint.hpp"
 #include "x3d/nodes/HAnimMotion.hpp"
 
 #include <algorithm>
 #include <any>
-#include <charconv>
 #include <cmath>
 #include <cstdint>
-#include <sstream>
 #include <string>
 #include <unordered_map>
 #include <unordered_set>
+#include <utility>
 #include <vector>
 #include "CoreTypes.hpp"
 
@@ -52,13 +52,6 @@ class HAnimMotionSystem : public System {
     return {static_cast<float>(q.x/v), static_cast<float>(q.y/v),
             static_cast<float>(q.z/v), static_cast<float>(2*std::atan2(v, q.w))};
   }
-  static std::vector<std::string> tokens(std::string s) {
-    std::replace(s.begin(), s.end(), ',', ' ');
-    std::istringstream in(s);
-    std::vector<std::string> result;
-    for (std::string t; in >> t;) result.push_back(std::move(t));
-    return result;
-  }
 public:
   /// One joint group of a motion's `joints`/`channels` layout (draft 2.1
   /// §6.3); `joint` is null for IGNORED, unknown names or duplicate names.
@@ -80,35 +73,19 @@ public:
   static std::vector<Group> decode(HAnimHumanoid &humanoid, const HAnimMotion &motion,
                                    std::size_t &width) {
     std::vector<Group> groups;
-    width = 0;
-    auto names = tokens(motion.getJoints());
-    auto words = tokens(motion.getChannels());
     const auto joints = jointsByName(humanoid);
-    std::size_t at = 0;
-    for (const auto &name : names) {
-      if (at >= words.size()) break;
-      std::size_t n = 0;
-      const auto &word = words[at++];
-      const auto end = word.data() + word.size();
-      const auto begin = word.front() == '+' ? word.data() + 1 : word.data();
-      const auto parsed = std::from_chars(begin, end, n);
-      if (parsed.ec != std::errc{} || parsed.ptr != end) break;
-      if (n > words.size() - at) break;
-      Group group;
+    const auto layout = visitMotionLayout(motion, [&](std::string_view name) {
+      auto &group = groups.emplace_back();
       if (name != "IGNORED") {
-        auto it = joints.find(name);
+        auto it = joints.find(std::string(name));
         if (it != joints.end()) {
           group.joint = it->second;
           if (!group.joint) group.ambiguousJointName = name;
         }
       }
-      for (std::size_t i = 0; i < n; ++i) group.channels.push_back(words[at++]);
-      width += group.channels.size();
-      groups.push_back(std::move(group));
-    }
-    if (groups.size() != names.size() || at != words.size()) {
-      groups.clear(); width = 0;
-    }
+    }, [&](std::string_view channel) { groups.back().channels.emplace_back(channel); });
+    width = layout.value_or(0);
+    if (!layout) groups.clear();
     return groups;
   }
 
@@ -213,9 +190,10 @@ private:
     bool active = false, stopped = false;
   };
   std::vector<Playback> playbacks_;
+  std::unordered_map<const HAnimMotion *, bool> frameWrites_;
   std::unordered_map<HAnimHumanoid *, std::vector<std::shared_ptr<X3DNode>>> motionLists_;
   std::uint64_t jointNameRevision_ = 0;
-  bool watchingJointNames_ = false;
+  bool watchingFields_ = false;
 
   void parse(Playback &p, const X3DExecutionContext &ctx) {
     if (p.channelText == p.motion->getChannels() && p.jointText == p.motion->getJoints() &&
@@ -245,17 +223,22 @@ private:
     apply(p, ctx);
   }
   void step(HAnimMotion *motion, int direction, X3DExecutionContext &ctx) {
+    const auto written = frameWrites_.find(motion);
+    const bool frameWritten = written != frameWrites_.end() && std::exchange(written->second, false);
     for (Playback &p : playbacks_) {
       if (p.motion != motion || !allowed(p)) continue;
       parse(p, ctx);
-      const int count = p.width ? static_cast<int>(p.motion->getValues().size() / p.width) : 0;
+      const int count = motionFrameCount(*motion, p.width);
       if (count != p.count) {
         p.count = count;
         ctx.postPhysicalEvent(p.motion, "frameCount", std::any(SFInt32{count}));
       }
       if (!p.count) continue;
       const auto [lo, hi] = range(p);
-      int next = p.index + direction;
+      // Honor selections already delivered in this timestamp. Until a queued
+      // manual step reaches storage, the playback still owns its new index.
+      const int current = std::clamp(frameWritten ? int(motion->getFrameIndex()) : p.index, lo, hi);
+      int next = current + direction;
       if (next > hi) next = lo;
       if (next < lo) next = hi;
       setIndex(p, next, ctx);
@@ -287,6 +270,7 @@ private:
       playback.motion = motion;
       playback.motionSlot = i;
       kept.push_back(std::move(playback));
+      frameWrites_.try_emplace(motion, false);
       // Draft 2.1 §6.3: TRUE steps once and wraps; FALSE is inert.
       motion->setOnNextHandler(ctx.guardCallback(*this, [this, motion, &ctx](const SFBool &v) {
         if (v) step(motion, 1, ctx);
@@ -306,16 +290,21 @@ public:
   void attach(X3DNode *node, X3DExecutionContext &ctx) override {
     auto *humanoid = dynamic_cast<HAnimHumanoid *>(node);
     if (!humanoid) return;
-    if (!watchingJointNames_) {
+    if (!watchingFields_) {
       ctx.addFieldWriteListener(ctx.guardCallback(*this, [this](const FieldAddress &a) {
         if (a.field == "name" && dynamic_cast<const HAnimJoint *>(a.node)) ++jointNameRevision_;
+        if (a.field == "frameIndex") {
+          const auto entry = frameWrites_.find(dynamic_cast<const HAnimMotion *>(a.node));
+          if (entry != frameWrites_.end()) entry->second = true;
+        }
       }));
-      watchingJointNames_ = true;
+      watchingFields_ = true;
     }
     sync(humanoid, ctx);
   }
   void detach(X3DNode *node, X3DExecutionContext &) override {
     if (auto *motion = dynamic_cast<HAnimMotion *>(node)) {
+      frameWrites_.erase(motion);
       motion->setOnNextHandler({});
       motion->setOnPreviousHandler({});
       return;
@@ -332,7 +321,7 @@ public:
       if (p.tick == ctx.tickGeneration()) continue; // tick's cascade may re-evaluate systems
       p.tick = ctx.tickGeneration();
       parse(p, ctx);
-      const int count = p.width ? static_cast<int>(p.motion->getValues().size() / p.width) : 0;
+      const int count = motionFrameCount(*p.motion, p.width);
       if (count != p.count) {
         p.count = count;
         ctx.postPhysicalEvent(p.motion, "frameCount", std::any(SFInt32{count}));

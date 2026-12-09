@@ -305,7 +305,7 @@ TEST_CASE("X3D 4.0 HAnimMotion field access and live ranges match the node signa
   X3DExecutionContext ctx;
   ctx.buildSceneGraph(doc.scene);
   REQUIRE(ctx.buildFrom(doc.scene).routesAdded == 1);
-  for (const auto *name : {"startFrame", "endFrame", "frameIndex"}) {
+  for (const auto *name : {"startFrame", "endFrame"}) {
     CHECK(ctx.writeField(motion.get(), name, SFInt32{0}) == FieldWriteResult::Ok);
     CHECK(ctx.writeField(motion.get(), name, SFInt32{-1}) == FieldWriteResult::Filtered);
   }
@@ -325,6 +325,80 @@ TEST_CASE("X3D 4.0 HAnimMotion field access and live ranges match the node signa
   CHECK(motion->getFrameDuration() == 0.25);
   CHECK(motion->getLoa() == 4);
   CHECK(motion->getValues().empty());
+}
+
+TEST_CASE("HAnimMotion normalizes frame selections before observers and ROUTEs") {
+  auto doc = x3d::codec::parseDocument(R"(<X3D version="4.0" profile="Full"><Scene>
+    <HAnimHumanoid name="human">
+      <HAnimJoint DEF="Root" name="humanoid_root" containerField="skeleton"/>
+      <HAnimMotion DEF="Motion" name="walk" joints="humanoid_root" channels="1 Xposition"
+                   values="1 2 3" frameIncrement="0"/>
+    </HAnimHumanoid>
+    <Script DEF="Source"><field name="index" type="SFInt32" accessType="inputOutput"/></Script>
+    <IntegerTrigger DEF="Sink"/>
+    <ROUTE fromNode="Source" fromField="index_changed" toNode="Motion" toField="set_frameIndex"/>
+    <ROUTE fromNode="Motion" fromField="frameIndex_changed" toNode="Sink" toField="set_integerKey"/>
+  </Scene></X3D>)");
+  const auto motion = std::dynamic_pointer_cast<HAnimMotion>(doc.scene.resolve("Motion"));
+  const auto root = std::dynamic_pointer_cast<HAnimJoint>(doc.scene.resolve("Root"));
+  const auto sink = doc.scene.resolve("Sink");
+  const auto source = doc.scene.resolve("Source");
+  REQUIRE(motion);
+  REQUIRE(root);
+  REQUIRE(sink);
+  REQUIRE(source);
+
+  X3DExecutionContext ctx;
+  ctx.buildSceneGraph(doc.scene);
+  REQUIRE(ctx.buildFrom(doc.scene).routesAdded == 2);
+  attachStandardRuntime(doc.scene, ctx);
+  const auto routedIndex = [&]() { return std::any_cast<SFInt32>(findField(*sink, "integerKey")->get(*sink)); };
+  std::vector<SFInt32> observed;
+  ctx.observe(motion.get(), "frameIndex_changed", [&](const auto &event) {
+    observed.push_back(std::any_cast<SFInt32>(event.value));
+  });
+  REQUIRE(ctx.writeField(motion.get(), "set_frameIndex", SFInt32{99}) == FieldWriteResult::Ok);
+  CHECK(motion->getFrameIndex() == 2); // before frameCount has been published
+  REQUIRE(ctx.writeField(motion.get(), "frameIndex", SFInt32{-7}) == FieldWriteResult::Ok);
+  CHECK(motion->getFrameIndex() == 0);
+  CHECK(observed == std::vector<SFInt32>{2, 0});
+  ctx.tick(1);
+  CHECK(root->getTranslation().x == 1);
+
+  REQUIRE(ctx.postEvent(motion.get(), "set_frameIndex", SFInt32{99}) == FieldWriteResult::Ok);
+  ctx.tick(2);
+  CHECK(routedIndex() == 2);
+  CHECK(root->getTranslation().x == 3);
+  REQUIRE(ctx.postEvent(source.get(), "set_index", SFInt32{-9}) == FieldWriteResult::Ok);
+  ctx.tick(3);
+  CHECK(routedIndex() == 0);
+  CHECK(root->getTranslation().x == 1);
+
+  using Outcome = X3DExecutionContext::IngressOutcome;
+  std::vector<Outcome> outcomes;
+  ctx.tick(4, nullptr, {{{motion.get(), "values"}, MFFloat{4, 5}},
+                        {{motion.get(), "frameIndex"}, SFInt32{99}}}, &outcomes);
+  CHECK(outcomes == std::vector{Outcome::Applied, Outcome::Applied});
+  CHECK(routedIndex() == 1);
+  CHECK(motion->getFrameIndex() == 1);
+  CHECK(root->getTranslation().x == 5);
+  CHECK(std::ranges::all_of(observed, [](SFInt32 index) { return index >= 0 && index <= 2; }));
+}
+
+TEST_CASE("HAnimMotion steps from the frame selected earlier in the timestamp") {
+  Fixture f;
+  f.motion->setFrameIncrement(0);
+  f.tick(0);
+  REQUIRE(f.ctx.postEvent(f.motion.get(), "frameIndex", SFInt32{2}) == FieldWriteResult::Ok);
+  REQUIRE(f.ctx.postEvent(f.motion.get(), "next", SFBool{true}) == FieldWriteResult::Ok);
+  f.tick(1);
+  CHECK(f.motion->getFrameIndex() == 0);
+  CHECK(f.root->getTranslation().x == 1);
+  REQUIRE(f.ctx.postEvent(f.motion.get(), "next", SFBool{true}) == FieldWriteResult::Ok);
+  REQUIRE(f.ctx.postEvent(f.motion.get(), "next", SFBool{true}) == FieldWriteResult::Ok);
+  f.tick(2);
+  CHECK(f.motion->getFrameIndex() == 2);
+  CHECK(f.root->getTranslation().x == 7);
 }
 
 TEST_CASE("HAnimMotion samples the current pose and latest wrap on a late tick") {
