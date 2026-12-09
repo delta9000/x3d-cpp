@@ -28,6 +28,34 @@ std::size_t sequenceLength(std::string_view s, std::size_t i) {
   return len;
 }
 
+std::vector<std::uint32_t> codepoints(std::string_view s) {
+  std::vector<std::uint32_t> decoded;
+  constexpr unsigned leadMask[] = {0, 0x7F, 0x1F, 0x0F, 0x07};
+  for (std::size_t i = 0; i < s.size();) {
+    const auto len = sequenceLength(s, i);
+    if (len == 0) {
+      decoded.push_back(0xFFFD);
+      ++i;
+      continue;
+    }
+    std::uint32_t scalar = static_cast<unsigned char>(s[i]) & leadMask[len];
+    for (std::size_t k = 1; k < len; ++k)
+      scalar = (scalar << 6) | (static_cast<unsigned char>(s[i + k]) & 0x3F);
+    decoded.push_back(scalar);
+    i += len;
+  }
+  return decoded;
+}
+
+std::size_t codepointCount(std::string_view s) {
+  std::size_t count = 0;
+  for (std::size_t i = 0; i < s.size(); ++count) {
+    const auto len = sequenceLength(s, i);
+    i += len == 0 ? 1 : len;
+  }
+  return count;
+}
+
 std::size_t firstInvalid(std::string_view s) {
   for (std::size_t i = 0; i < s.size();) {
     const std::size_t len = sequenceLength(s, i);
