@@ -39,6 +39,7 @@ per-corner values a host receives for one geometry node.
 | `tests/spec_models/pointing.py` | Clause 20 models, with the ray and Box arithmetic they share |
 | `tests/spec_models/pixels.py` | Pixel models: images, the pixel comparison, shrinking |
 | `tests/spec_models/lighting.py` | The LitFace pixel model, clause 17 |
+| `tests/spec_models/transparency.py` | The LayeredTransparency pixel model, clauses 12 and 17 |
 | `tests/spec_models/nurbs.py` | Clause 27 interpolator models, with the knot and basis arithmetic they share |
 | `tests/spec_models/geometry.py` | Mesh predictions, the mesh comparison and its self-check |
 | `tests/spec_models/rendering.py` | Clause 11 triangle, line and point set models |
@@ -212,6 +213,8 @@ PPM. The [CPU rasterizer](examples/cpu-raster.md) is the reference renderer
 the gate runs against it. The [GL renderer](examples/poc-renderer.md) is
 checked with the same cases under software GL and gives the same counts:
 LitFace and LayoutRectangles at the same tolerance, TexturedFace with `--tolerance 1.52`.
+LayeredTransparency uses `--tolerance 2.02` to allow rounding across two
+successive blends in an 8-bit framebuffer.
 
 A pixel differs when it is more than 1.02 8-bit steps from the predicted
 colour: the rounding to 8 bits plus single-precision arithmetic. `--tolerance
@@ -229,7 +232,7 @@ ok   LayoutRectangles: 39684 pixels checked (2104 under a stated reading), 791 l
 
 | Step | Rule |
 |---|---|
-| Case | One scene per case, drawn from `Random("<Model>:<seed>:<i>")`; up to 24 sampled pixels of a 64 x 64 image |
+| Case | One scene per case, drawn from `Random("<Model>:<seed>:<i>")`; sampled pixels of a 64 x 64 image |
 | Prediction | A colour per sampled pixel, or none where the clause gives no single colour |
 | Comparison | In 8-bit steps per channel after saturating at 1. A pixel differs when a channel is more than 1.02 steps from the prediction (quantisation and single-precision rounding) |
 | Rule credit | A pixel checks a rule when the model with that rule falsified predicts a colour more than 2.5 steps away |
@@ -314,6 +317,21 @@ the default coordinates, a TextureTransform, Color and ColorRGBA nodes,
 |---|---|
 | No predicted colour | A filter the scene does not name, or DEFAULT, FASTEST or NICEST, unless the nearest pixel and the average of its neighbours agree and the texture is clearly enlarged; a texture neither clearly enlarged nor clearly reduced under two different filters; a nearest sample within 0.05 screen pixels of a texture pixel's edge; `alphaMode` AUTO with alpha from a texture, a border colour or a ColorRGBA node; a MASK alpha at the cutoff; a blended colour above 1; a pixel near the face's edge |
 | Not generated | ImageTexture and MovieTexture, mipmap filters and `generateMipMaps`, anisotropy, `borderWidth`, MultiTexture and MultiTextureCoordinate, `xxxTextureMapping` names, TextureCoordinateGenerator, normal textures, PhysicalMaterial, texture colour spaces, 3D and cube map textures, more than one face |
+
+### LayeredTransparency
+
+Five partially overlapping planar quads sit at distinct view depths. The
+scene shuffles their declaration order and varies opacity, diffuse texture
+alpha, constant vertex RGBA and MASK cutoff. The quads have constant lit
+colour under a facing DirectionalLight.
+
+| Rules | Clauses | Decide |
+|---|---|---|
+| `material-opacity`, `vertex-alpha`, `texture-alpha` | §12.4.5, §17.2.2.3 | The alpha supplied by Material or ColorRGBA, multiplied by diffuse texture alpha |
+| `opaque-alpha`, `mask-cutoff`, `mask-equality`, `mask-opaque`, `blend-alpha` | §12.4.2 | OPAQUE coverage, MASK coverage below and at cutoff, and BLEND source weights |
+| `blend-depth`, `blend-occlusion` | §12.4.2 | The reading recorded in finding `ALPHA-BLEND-LAYER-ORDER`. Visible BLEND quads compose from farthest to nearest and an opaque fragment occludes BLEND fragments behind it. |
+
+The generated cases use explicit alpha modes and distinct depths.
 
 ### LayoutRectangles
 
