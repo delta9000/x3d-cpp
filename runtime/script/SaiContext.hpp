@@ -450,6 +450,8 @@ private:
     if (!fromNode || !toNode)
       throw std::invalid_argument(
           "SaiContext::addRoute: INVALID_NODE (null or disposed node)");
+    if (ctx_.isStaticDescendant(fromNode) || ctx_.isStaticDescendant(toNode))
+      throw std::invalid_argument("SaiContext::addRoute: StaticGroup descendants cannot send or receive events");
     std::optional<FieldInfo> from =
         findField(*fromNode, resolveFieldAlias(fromNode, fromField));
     if (!from)

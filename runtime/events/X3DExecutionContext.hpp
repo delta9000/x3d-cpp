@@ -229,6 +229,7 @@ public:
   bool removeRootNode(Scene &scene, const X3DNode *node);
 
   void attachNewSubtree(X3DNode *root);
+  bool isStaticDescendant(const X3DNode *node) const { return cascade_.frozen_.contains(node); }
 
   void collectSubtreeNodes(const X3DNode *root,
                            std::unordered_set<const X3DNode *> &nodes,
@@ -740,6 +741,7 @@ private:
   // True when `value` (an SFNode or MFNode) reaches `node` through
   // containment fields, so writing it into `node` would close a cycle.
   static bool wouldContain(const X3DNode &node, const std::any &value);
+  bool wouldCrossStaticGroup(const std::any &value) const;
 
 public:
   void setPointerConsumedBySensor(bool v) { pointerConsumedBySensor_ = v; }
@@ -968,6 +970,9 @@ private:
   void attachNode(X3DNode *node);
 
   void captureSceneNodes(const Scene &scene);
+  void freezeStaticChildren(const X3DNode *node);
+  void rebuildStaticMembership(const std::unordered_set<const X3DNode *> &nodes);
+  friend BridgeResult buildRoutes(Scene &scene, X3DExecutionContext &ctx);
 
   void rootNodesChanged(Scene &scene);
 

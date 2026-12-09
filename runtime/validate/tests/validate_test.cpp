@@ -36,6 +36,57 @@ bool has(const std::vector<sdk::Diagnostic> &diags, const std::string &needle) {
 
 } // namespace
 
+TEST_CASE("validate distinguishes local USE from a reference crossing a StaticGroup boundary") {
+  const auto valid = parse(R"(<X3D version="4.0" profile="Full"><Scene><StaticGroup>)"
+                           R"(<Transform DEF="Local"/><Group><Transform USE="Local"/></Group>)"
+                           R"(</StaticGroup></Scene></X3D>)");
+  CHECK(only(valid, Category::Syntax).empty());
+
+  for (const auto &doc : {
+           parse(R"(<X3D version="4.0" profile="Full"><Scene><Transform DEF="Outer"/>)"
+                 R"(<StaticGroup><Transform USE="Outer"/></StaticGroup></Scene></X3D>)"),
+           sdk::parseDocument("#X3D V4.0 utf8\nPROFILE Full\nStaticGroup { children [ DEF Inner Transform {} ] }\nUSE Inner\n",
+                              sdk::Encoding::ClassicVRML),
+           sdk::parseDocument(R"({"X3D":{"@version":"4.0","@profile":"Full","Scene":{"-children":[)"
+                              R"({"StaticGroup":{"-children":[{"Transform":{"@DEF":"Outer"}},)"
+                              R"({"StaticGroup":{"-children":[{"Transform":{"@USE":"Outer"}}]}}]}}]}}})",
+                              sdk::Encoding::JSON),
+       }) {
+    const auto diagnostics = only(doc, Category::Syntax);
+    REQUIRE(diagnostics.size() == 1);
+    CHECK(diagnostics.front().severity == Severity::Error);
+    CHECK(diagnostics.front().message.find("crosses a StaticGroup boundary") != std::string::npos);
+  }
+}
+
+TEST_CASE("validate reports ROUTEs to or from StaticGroup descendants") {
+  const auto issues = routeDiags(R"(<X3D version="4.0" profile="Full"><Scene>)"
+      R"(<Transform DEF="Live"/><StaticGroup>)"
+      R"(<Transform DEF="A"/><Transform DEF="B"/></StaticGroup>)"
+      R"(<ROUTE fromNode="Live" fromField="translation_changed" toNode="A" toField="set_translation"/>)"
+      R"(<ROUTE fromNode="A" fromField="translation_changed" toNode="Live" toField="set_translation"/>)"
+      R"(<ROUTE fromNode="A" fromField="translation_changed" toNode="B" toField="set_translation"/>)"
+      R"(</Scene></X3D>)");
+  REQUIRE(issues.size() == 3);
+  for (const auto &diagnostic : issues)
+    CHECK(diagnostic.message.ends_with("StaticGroup descendants cannot send or receive events"));
+}
+
+TEST_CASE("validate rejects ROUTEs through a StaticGroup descendant's PROTO interface") {
+  const auto issues = routeDiags(R"(<X3D version="4.0" profile="Full"><Scene>)"
+      R"(<ProtoDeclare name="Clock"><ProtoInterface>)"
+      R"(<field name="time" type="SFTime" accessType="outputOnly"/>)"
+      R"(</ProtoInterface><ProtoBody><WorldInfo/><TimeSensor>)"
+      R"(<IS><connect nodeField="time" protoField="time"/></IS>)"
+      R"(</TimeSensor></ProtoBody></ProtoDeclare>)"
+      R"(<StaticGroup><ProtoInstance name="Clock" DEF="PrivateClock"/></StaticGroup>)"
+      R"(<TimeSensor DEF="Live"/>)"
+      R"(<ROUTE fromNode="PrivateClock" fromField="time" toNode="Live" toField="set_startTime"/>)"
+      R"(</Scene></X3D>)");
+  REQUIRE(issues.size() == 1);
+  CHECK(issues.front().message.ends_with("StaticGroup descendants cannot send or receive events"));
+}
+
 TEST_CASE("validate checks authored interpolator cardinality in X3D 4.0") {
   struct Example {
     const char *node;

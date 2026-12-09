@@ -5739,16 +5739,33 @@
 - id: grouping-static-group-frozen-descendants
   source: 10.4.2@2d4b6ad3c4aa
   surface: runtime
-  status: gap
+  status: partial
   summary: Browser access cannot modify StaticGroup's authored children or their descendants.
-  remaining: Verify and enforce descendant write protection, including references reached by DEF, SAI and ROUTE. Checking the children field's own access alone is insufficient.
+  evidence:
+    - "native:StaticGroup protects descendants through SDK writes and events"
+    - "native:StaticGroup freezes newly placed descendants and rejects cross-boundary inserts"
+  remaining: A retained input batch placing a StaticGroup and then editing its descendant applies the second write before the membership index is updated. Freeze the new placement during batch admission while preserving initialization before placement.
 
 - id: grouping-static-group-boundary-references
   source: 10.4.2/prose/1
   surface: runtime
-  status: gap
+  status: partial
   summary: StaticGroup descendants neither exchange events nor contain USE references across the static boundary.
-  remaining: Verify document scope and runtime ingress at the static boundary, including nested static groups.
+  evidence:
+    - "native:StaticGroup protects descendants through SDK writes and events"
+    - "native:StaticGroup freezes newly placed descendants and rejects cross-boundary inserts"
+  remaining: A TimeSensor that is a private body peer of a frozen ProtoInstance still emits time events because its placement is tracked separately from the primary node. Preserve instance ownership for private peers and verify boundary handling of Inline IMPORT and EXPORT names.
+
+- id: grouping-static-group-document-boundaries
+  source: 10.4.2/prose/1
+  split_from: grouping-static-group-boundary-references
+  surface: document
+  status: verified
+  summary: Scene validation distinguishes local USE from sharing across StaticGroup placements and reports ROUTEs through static DEF names and PROTO interfaces.
+  evidence:
+    - "native:validate distinguishes local USE from a reference crossing a StaticGroup boundary"
+    - "native:validate reports ROUTEs to or from StaticGroup descendants"
+    - "native:validate rejects ROUTEs through a StaticGroup descendant's PROTO interface"
 
 - id: grouping-static-group-optimization
   source: 10.4.2/prose/3

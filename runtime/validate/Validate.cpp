@@ -429,8 +429,11 @@ void sceneStructure(const Scene &rootScene, Diagnostics &out) {
         }) > 1)
       add(out, Category::Syntax, Severity::Error, "a scene can have at most one root LayerSet");
 
-    std::unordered_set<const X3DNode *> seen, misplacedLayerSets;
-    std::vector<std::shared_ptr<X3DNode>> children;
+    std::unordered_set<const X3DNode *> misplacedLayerSets;
+    using Placement = std::pair<std::shared_ptr<X3DNode>, const X3DNode *>;
+    std::vector<Placement> children;
+    std::unordered_map<const X3DNode *, const X3DNode *> staticScope;
+    std::unordered_set<const X3DNode *> crossedStaticScope;
     const bool x3d40 = scene.sourceVersion == core::X3DVersion{4, 0};
     if (x3d40) {
       for (const auto &entry : scene.exports)
@@ -438,9 +441,16 @@ void sceneStructure(const Scene &rootScene, Diagnostics &out) {
           add(out, Category::Syntax, Severity::Error,
               "EXPORT cannot re-export imported name '" + entry.localDEF + "'");
     }
-    const auto scan = [&](const std::shared_ptr<X3DNode> &ownedNode) {
+    const auto scan = [&](const std::shared_ptr<X3DNode> &ownedNode, const X3DNode *scope) {
       X3DNode *node = ownedNode.get();
-      if (!seen.insert(node).second) return;
+      const auto [first, fresh] = staticScope.try_emplace(node, scope);
+      if (!fresh) {
+        if (first->second != scope && crossedStaticScope.insert(node).second)
+          add(out, Category::Syntax, Severity::Error, node->nodeTypeName() +
+              (node->getDEF().empty() ? "" : " '" + node->getDEF() + "'") +
+              " crosses a StaticGroup boundary");
+        return;
+      }
       if (const auto found = scene.expandedInlines.find(node); found != scene.expandedInlines.end())
         node = found->second.get();
       if (const auto *metadata = dynamic_cast<const nodes::X3DMetadataObject *>(node);
@@ -582,8 +592,8 @@ void sceneStructure(const Scene &rootScene, Diagnostics &out) {
                 node->nodeTypeName() + ".groundColor requires one more value than groundAngle");
         }
       }
-      const bool grouping = x3d40 && (dynamic_cast<const nodes::X3DGroupingNode *>(node) ||
-                                     dynamic_cast<const nodes::StaticGroup *>(node));
+      const bool staticGroup = x3d40 && dynamic_cast<const nodes::StaticGroup *>(node);
+      const bool grouping = x3d40 && (dynamic_cast<const nodes::X3DGroupingNode *>(node) || staticGroup);
       const bool loadSensor = x3d40 && dynamic_cast<const nodes::LoadSensor *>(node);
       std::unordered_set<const X3DNode *> childPlacements;
       forEachChildNode(*node, [&](const auto &field, const auto &child) {
@@ -631,7 +641,7 @@ void sceneStructure(const Scene &rootScene, Diagnostics &out) {
             add(out, Category::Value, Severity::Error,
                 "LoadSensor.children requires X3DUrlObject, got " + watched->nodeTypeName());
         }
-        children.push_back(child);
+        children.emplace_back(child, staticGroup && field.x3dName == "children" ? node : scope);
       });
     };
     for (const auto &root : scene.rootNodes) {
@@ -652,16 +662,16 @@ void sceneStructure(const Scene &rootScene, Diagnostics &out) {
           !layering::isLayerSet(root.get()) && root->nodeTypeName() != "GeoOrigin")
         add(out, Category::Syntax, Severity::Error,
             root->nodeTypeName() + " cannot be a root node in X3D 4.0");
-      scan(root);
+      scan(root, nullptr);
     }
     for (const auto &peer : scene.protoPeerNodes)
-      if (peer) scan(peer);
+      if (peer) scan(peer, nullptr);
     while (!children.empty()) {
-      auto node = std::move(children.back());
+      auto [node, scope] = std::move(children.back());
       children.pop_back();
       if (layering::isLayerSet(node.get()) && misplacedLayerSets.insert(node.get()).second)
         add(out, Category::Syntax, Severity::Error, "LayerSet must be a root node");
-      scan(node);
+      scan(node, scope);
     }
   }
 }
