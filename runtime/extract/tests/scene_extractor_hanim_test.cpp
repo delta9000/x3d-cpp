@@ -171,7 +171,7 @@ TEST_CASE("HAnim joint references do not introduce a second spatial placement on
 TEST_CASE("X3D 4.0 HAnimHumanoid keeps typed references and informational fields") {
   auto doc = x3d::codec::parseDocument(R"(<X3D version="4.0" profile="Full"><Scene>
     <HAnimHumanoid DEF="Human" name="human" description="A small rig" info='"author=Example"'
-                   translation="1 0 0" version="2.0" skeletalConfiguration="CUSTOM">
+                   translation="1 0 0" version="2.0" skeletalConfiguration="CUSTOM" jointBindingPositions="0 0 0">
       <HAnimJoint DEF="Root" name="humanoid_root" containerField="skeleton">
         <HAnimSegment DEF="Segment" name="sacrum">
           <HAnimSite DEF="Site" name="eye_view"><Viewpoint/></HAnimSite>
@@ -217,6 +217,63 @@ TEST_CASE("X3D 4.0 HAnimHumanoid keeps typed references and informational fields
   CHECK(ctx.writeField(human.get(), "loa", SFInt32{5}) == FieldWriteResult::Filtered);
   CHECK(human->getVersion() == HanimVersionChoices::_2_0);
   CHECK(human->getLoa() == -1);
+}
+
+TEST_CASE("HAnim partial bind pose supplies independent coordinates and normals to skin consumers") {
+  auto doc = x3d::codec::parseDocument(R"(<X3D version="4.0" profile="Full"><Scene>
+    <HAnimHumanoid DEF="Human" name="human" translation="10 0 0"
+                   skeletalConfiguration="CUSTOM" jointBindingPositions="1 0 0">
+      <HAnimJoint DEF="Root" name="humanoid_root" containerField="skeleton" translation="1 0 0">
+        <HAnimJoint DEF="Hip" name="l_hip" translation="3 0 0" skinCoordIndex="0 1 2" skinCoordWeight="1 1 1"/>
+      </HAnimJoint>
+      <HAnimJoint USE="Root" containerField="joints"/>
+      <HAnimJoint USE="Hip" containerField="joints"/>
+      <Coordinate DEF="Source" containerField="skinCoord" point="0 0 0 1 0 0 0 1 0"/>
+      <CoordinateDouble DEF="Bind" containerField="skinBindingCoords" point="2 0 0 3 0 0 2 1 0"/>
+      <Normal DEF="SourceNormal" containerField="skinNormal" vector="0 0 1"/>
+      <Normal DEF="BindNormal" containerField="skinBindingNormals" vector="1 0 0"/>
+      <Shape containerField="skin"><IndexedFaceSet coordIndex="0 1 2 -1" normalIndex="0 0 0 -1">
+        <Coordinate USE="Source"/><Normal USE="SourceNormal"/>
+      </IndexedFaceSet></Shape>
+    </HAnimHumanoid>
+  </Scene></X3D>)");
+  doc = x3d::codec::parseDocument(x3d::codec::XmlWriter{}.writeDocument(doc));
+  const auto human = std::dynamic_pointer_cast<HAnimHumanoid>(doc.scene.resolve("Human"));
+  const auto bind = doc.scene.resolve("Bind");
+  REQUIRE(human);
+  REQUIRE(bind);
+  CHECK(human->getJointBindingPositions() == MFVec3f{{1, 0, 0}});
+  CHECK(human->getJointBindingRotations().empty());
+  CHECK(human->getJointBindingScales().empty());
+  CHECK(human->getSkinBindingCoords() == bind);
+  CHECK(human->getSkinBindingNormals() == doc.scene.resolve("BindNormal"));
+
+  X3DExecutionContext ctx;
+  ctx.buildSceneGraph(doc.scene);
+  SceneExtractor extractor(ctx, doc.scene);
+  const auto initial = extractor.fullSnapshot();
+  REQUIRE(initial.added.size() == 1);
+  const auto id = initial.added.front();
+  REQUIRE(extractor.item(id).skin);
+  const auto binding = extractor.item(id).skin->binding;
+  CHECK(binding->diagnostics.empty());
+  CHECK(binding->bindPositions.front() == SFVec3f{2, 0, 0});
+  CHECK(binding->bindNormals == MFVec3f{{1, 0, 0}});
+  const auto pose = hanim::evaluatePose(*binding, ctx.geoProjection());
+  REQUIRE(pose.palette.size() == 2);
+  CHECK(pose.palette[1].transformPoint(binding->bindPositions.front()) == SFVec3f{4, 0, 0});
+  CHECK(extractor.deformedMesh(id).positions.front() == SFVec3f{4, 0, 0});
+  CHECK(extractor.deformedMesh(id).normals.front() == SFVec3f{1, 0, 0});
+  CHECK(extractor.item(id).worldTransform.transformPoint({}) == SFVec3f{10, 0, 0});
+
+  CHECK(ctx.writeField(human.get(), "skinBindingNormals", SFNode{bind}) == FieldWriteResult::Filtered);
+  CHECK(ctx.writeField(human.get(), "jointBindingScales", MFVec3f{{1, 0, 1}}) == FieldWriteResult::Filtered);
+  CHECK(ctx.writeField(human.get(), "skin", MFNode{bind}) == FieldWriteResult::Filtered);
+  REQUIRE(ctx.writeField(bind.get(), "point", MFVec3d{{3, 0, 0}, {4, 0, 0}, {3, 1, 0}}) ==
+          FieldWriteResult::Ok);
+  ctx.tick(1);
+  CHECK(extractor.delta().updatedSkinPose == std::vector{id});
+  CHECK(extractor.deformedMesh(id).positions.front() == SFVec3f{5, 0, 0});
 }
 
 TEST_CASE("HAnim joint hints leave the applied transform and skin pose authored") {

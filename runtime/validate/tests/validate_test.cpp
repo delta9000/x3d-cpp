@@ -1495,6 +1495,27 @@ TEST_CASE("host prerequisites audit covers the published X3D 4.0 support levels"
   CHECK(levels == 94);
 }
 
+TEST_CASE("X3D 4.0 HAnim support levels use the Table 26.2 prerequisites") {
+  const std::vector<sdk::Component> required{{"Core", 1}, {"Geometry3D", 2},
+      {"Grouping", 1}, {"Navigation", 2}, {"Shape", 1}, {"Texturing", 1}};
+  for (int level = 1; level <= 3; ++level) {
+    CAPTURE(level);
+    sdk::HostCapabilities host{{{"HAnim", level}}, {}};
+    const auto missing = sdk::hostPrerequisiteShortfalls(host, {4, 0});
+    REQUIRE(missing);
+    REQUIRE(missing->size() == required.size());
+    for (std::size_t i = 0; i < required.size(); ++i) {
+      CHECK((*missing)[i].prerequisite.name == required[i].name);
+      CHECK((*missing)[i].prerequisite.level == required[i].level);
+      CHECK((*missing)[i].prerequisiteDefined);
+    }
+    host.components.insert(host.components.end(), required.begin(), required.end());
+    const auto complete = sdk::hostPrerequisiteShortfalls(host, {4, 0});
+    REQUIRE(complete);
+    CHECK(std::ranges::none_of(*complete, [](const auto &entry) { return entry.claim.name == "HAnim"; }));
+  }
+}
+
 TEST_CASE("host prerequisite audit compares levels and reports undefined published requirements") {
   const sdk::HostCapabilities incomplete{{{"Sound", 3}, {"Core", 2}}, {}};
   const auto missing = sdk::hostPrerequisiteShortfalls(incomplete, {4, 0});
@@ -2308,6 +2329,39 @@ TEST_CASE("validate checks X3D 4.0 HAnimHumanoid reference types and edition") {
     CHECK(std::ranges::any_of(issues, [&](const auto &issue) {
       return issue.message == std::string("HAnimHumanoid.") + field + " cannot reference Group";
     }));
+}
+
+TEST_CASE("validate checks X3D 4.0 HAnim bind-pose configuration and field types") {
+  const auto doc = parse(R"(<X3D version='4.0' profile='Full'><Scene>
+    <HAnimHumanoid name='basic' jointBindingPositions='1 0 0'/>
+    <HAnimHumanoid name='customWithoutBind' skeletalConfiguration='CUSTOM'/>
+    <HAnimHumanoid name='customWithBind' skeletalConfiguration='CUSTOM'
+                   jointBindingPositions='1 0 0 2 0 0' jointBindingScales='1 0 1'>
+      <CoordinateDouble containerField='skinBindingCoords' point='0 0 0'/>
+      <Coordinate containerField='skinBindingNormals' point='0 1 0'/>
+      <Normal containerField='skinCoord' vector='0 1 0'/>
+      <WorldInfo containerField='skin'/>
+    </HAnimHumanoid>
+    <HAnimHumanoid name='valid' skeletalConfiguration='CUSTOM' jointBindingScales='2 1 1'>
+      <CoordinateDouble containerField='skinBindingCoords' point='1 0 0'/>
+      <Normal containerField='skinBindingNormals' vector='0 1 0'/>
+      <Coordinate containerField='skinCoord' point='0 0 0'/>
+      <IndexedTriangleFanSet containerField='skin'/>
+    </HAnimHumanoid>
+  </Scene></X3D>)");
+  const auto issues = only(doc, Category::Value);
+  for (const auto *message : {
+           "HAnimHumanoid with BASIC skeletalConfiguration cannot specify bind-pose fields",
+           "HAnimHumanoid with a custom skeletalConfiguration requires a bind-pose field",
+           "HAnimHumanoid.jointBindingPositions requires one value or one per joint",
+           "HAnimHumanoid.skinBindingNormals cannot reference Coordinate",
+           "HAnimHumanoid.skinCoord cannot reference Normal",
+           "HAnimHumanoid.skin cannot reference WorldInfo"})
+    CHECK(std::ranges::any_of(issues, [&](const auto &issue) { return issue.message == message; }));
+  const auto ranges = only(doc, Category::Range);
+  CHECK(std::ranges::any_of(ranges, [](const auto &issue) {
+    return issue.message == "HAnimHumanoid.jointBindingScales requires positive finite scale components";
+  }));
 }
 
 TEST_CASE("validate checks HAnimSegment inertia cardinality and preserves authored metadata") {
