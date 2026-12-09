@@ -140,8 +140,8 @@ typedef struct x3d_load_options {
   uint64_t max_proto_instances;
   uint64_t max_inline_loads;
   uint64_t max_field_elements; /* MF tokens or string characters in one field value. */
-  /* Memory loads only. Accept a document with pending EXTERNPROTO instances
-   * in its scene graph. A session created from it retries through the load
+  /* Memory loads only. Accept pending EXTERNPROTO instances placed in the
+   * document or its Inline scenes. A session retries them through the load
    * handler. Keep resource_handler and resource_user valid until the document
    * is freed or its session is destroyed. Zero retains the X3D_PENDING path. */
   uint8_t defer_extern_protos;

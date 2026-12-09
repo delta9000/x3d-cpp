@@ -123,6 +123,10 @@ struct ExternProtoSplice {
   std::shared_ptr<X3DNode> primary;
 };
 
+/// Replace placeholders in a scene that shares the instance's placements
+/// or IMPORT aliases. A mounted Inline and its source scene hold both.
+void spliceExternPlacements(Scene &scene, const std::vector<ExternProtoSplice> &splices);
+
 /// Retry pending external instances that still belong to the running scene.
 std::vector<ExternProtoSplice> retryPendingExterns(
     Scene &scene, const x3d::codec::ProtoDeclarationResolver &resolver,

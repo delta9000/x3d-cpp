@@ -20,16 +20,45 @@ public:
   void attach(X3DNode *, X3DExecutionContext &) override {}
 
   void update(double, X3DExecutionContext &ctx) override {
-    auto &scene = document_.scene;
-    if (scene.pendingExternInstances.empty() || generation_ == ctx.tickGeneration()) return;
+    if (generation_ == ctx.tickGeneration()) return;
     generation_ = ctx.tickGeneration();
-    const auto firstBodyRoute = scene.resolvedProtoRoutes.size();
-    auto splices = retryPendingExterns(scene, resolver_, base_, document_.protoWarnings,
-                                      [&](const auto *node) { return ctx.sceneNodes().contains(node); });
-    ctx.attachResolvedExterns(scene, splices, firstBodyRoute);
+    auto &root = document_.scene;
+    if (resolver_ && !root.pendingExternInstances.empty()) retry(root, resolver_, ctx);
+    std::vector<std::shared_ptr<Scene>> pending;
+    for (const auto &[_, child] : root.expandedInlineScenes)
+      if (child && child->pendingProtoResolver && !child->pendingExternInstances.empty())
+        pending.push_back(child);
+    for (const auto &child : pending)
+      if (!child->pendingExternInstances.empty()) retry(*child, child->pendingProtoResolver, ctx);
   }
 
 private:
+  void retry(Scene &scope, const x3d::codec::ProtoDeclarationResolver &resolver,
+             X3DExecutionContext &ctx) {
+    auto &root = document_.scene;
+    const auto firstBodyRoute = root.resolvedProtoRoutes.size();
+    const auto scopeRoutes = scope.resolvedProtoRoutes.size();
+    const auto scopePeers = scope.protoPeerNodes.size();
+    const auto scopePlacements = scope.protoPeerPlacements.size();
+    auto splices = retryPendingExterns(scope, resolver, base_, document_.protoWarnings,
+                                      [&](const auto *node) { return ctx.sceneNodes().contains(node); });
+    if (splices.empty()) return;
+    if (&scope != &root) {
+      root.authorFields->importFrom(*scope.authorFields);
+      root.nodeBaseUrls.insert(scope.nodeBaseUrls.begin(), scope.nodeBaseUrls.end());
+      root.protoPeerNodes.insert(root.protoPeerNodes.end(), scope.protoPeerNodes.begin() + scopePeers,
+                                 scope.protoPeerNodes.end());
+      root.protoPeerPlacements.insert(root.protoPeerPlacements.end(),
+          scope.protoPeerPlacements.begin() + scopePlacements, scope.protoPeerPlacements.end());
+      root.resolvedProtoRoutes.insert(root.resolvedProtoRoutes.end(),
+          scope.resolvedProtoRoutes.begin() + scopeRoutes, scope.resolvedProtoRoutes.end());
+      spliceExternPlacements(root, splices);
+    }
+    for (const auto &[_, child] : root.expandedInlineScenes)
+      if (child && child.get() != &scope) spliceExternPlacements(*child, splices);
+    ctx.attachResolvedExterns(root, splices, firstBodyRoute);
+  }
+
   X3DDocument &document_;
   x3d::codec::ProtoDeclarationResolver resolver_;
   std::string base_;
@@ -131,18 +160,14 @@ RuntimeSession::RuntimeSession(X3DDocument doc, SessionOptions options)
   budget_.check("RuntimeSession::create");
   bridge_ = ctx_.buildFrom(doc_.scene);
   budget_.check("RuntimeSession::create");
-  if (options.standardRuntime && !doc_.scene.pendingExternInstances.empty()) {
-    auto resolver = std::move(options.protoResolver);
-    if (!resolver && options.assetResolver)
-      resolver = x3d::codec::assetResolversFrom(options.assetResolver).proto;
-    if (resolver)
-      ctx_.addSystem(std::make_shared<PendingExternSystem>(doc_, std::move(resolver), options.baseUrl));
-  }
   // Systems are attached after both builds and before any tick(), which is the
   // one ordering here that is real: attachStandardRuntime walks the scene the
   // buildSceneGraph pass just sanitized, and a System added after the first
   // tick() misses that tick's update.
-  if (options.standardRuntime)
+  if (options.standardRuntime) {
+    auto resolver = std::move(options.protoResolver);
+    if (!resolver && options.assetResolver)
+      resolver = x3d::codec::assetResolversFrom(options.assetResolver).proto;
     attachStandardRuntime(doc_.scene, ctx_, std::move(options.assetResolver),
                           std::move(options.inlineResolver),
                           options.baseUrl,
@@ -150,6 +175,9 @@ RuntimeSession::RuntimeSession(X3DDocument doc, SessionOptions options)
                           // §31 events and extraction.
                           options.meshOptions.shaders,
                           std::move(options.assetResolverWithBase));
+    // Inline updates may remove or mount a source before it is polled.
+    ctx_.addSystem(std::make_shared<PendingExternSystem>(doc_, std::move(resolver), options.baseUrl));
+  }
   if (options.standardRuntime)
     if (auto text = ctx_.findSystem<TextSystem>())
       text->setFontMetrics(options.meshOptions.fontMetrics, options.meshOptions.fontShaper);
