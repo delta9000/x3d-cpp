@@ -1,6 +1,6 @@
 // The level a §16 Panner gives a source at the listener, from the geometry in
-// NodeParams. The built-in DSP backend renders with it; SoundSystem ranks
-// voices by it (§16.2.2).
+// NodeParams. The built-in DSP backend renders with it. SoundSystem also uses
+// the distance attenuation to rank classic Sound voices (§16.2.2).
 #ifndef X3D_RUNTIME_SOUND_ATTENUATION_HPP
 #define X3D_RUNTIME_SOUND_ATTENUATION_HPP
 
@@ -12,7 +12,7 @@
 namespace x3d::runtime {
 
 /**
- * @brief §16.4.17 Sound attenuation, times intensity.
+ * @brief §16.4.17 Sound distance attenuation.
  * @details Two ellipsoids with one focus at the source, oriented along
  *          `direction`. Along the line from the source to the listener at
  *          angle theta from the direction, an ellipsoid of front/back extents
@@ -20,7 +20,7 @@ namespace x3d::runtime {
  *          inner ellipsoid, a linear-in-dB fall to -20 dB at the outer,
  *          silence beyond.
  */
-inline double ellipsoidGain(const NodeParams &np) {
+inline double ellipsoidAttenuation(const NodeParams &np) {
   double d = np.ellipsoidLocalDistance;
   double cosT = std::clamp(double(np.ellipsoidLocalCosine), -1.0, 1.0);
   if (d < 0) {
@@ -41,13 +41,15 @@ inline double ellipsoidGain(const NodeParams &np) {
   };
   const double rMin = reach(np.minFront, np.minBack);
   const double rMax = reach(np.maxFront, np.maxBack);
-  double g;
-  if (d <= rMin) g = 1.0;
-  else if (d > rMax) g = 0.0;
-  else g = std::pow(10.0, -(d - rMin) / (rMax - rMin));
+  if (d <= rMin) return 1.0;
+  if (d > rMax) return 0.0;
+  return std::pow(10.0, -(d - rMin) / (rMax - rMin));
+}
+
+inline double ellipsoidGain(const NodeParams &np) {
   // Zero mutes. Positive intensities interpolate in dB from -20 to 0.
   const double intensityGain = np.intensity > 0.0f ? std::pow(10.0, double(np.intensity) - 1.0) : 0.0;
-  return g * intensityGain;
+  return ellipsoidAttenuation(np) * intensityGain;
 }
 
 /**

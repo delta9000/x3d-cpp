@@ -209,11 +209,18 @@ heard straight ahead. Distance, cone, gain, and Doppler apply as for panning.
 
 ### Sound node
 
-The classic `Sound` node uses its
-layer's viewer pose and the directional inner/outer ellipsoids defined by
-`minFront`, `minBack`, `maxFront`, and `maxBack`, read each tick so routes can
-animate them. It applies `intensity` and centers the signal when `spatialize`
-is false.
+Classic `Sound` uses its layer's viewer pose and the transformed ellipsoids
+defined by `minFront`, `minBack`, `maxFront`, and `maxBack`. The runtime
+reads those fields each tick so routes can animate them. At zero `intensity`
+the output is silent, and positive values follow the recommended decibel
+ramp. When `spatialize` is true, §16.2.3's squared pan factors apply to the
+left and right channels using the listener's horizontal azimuth. With
+`spatialize` false, a mono signal is centred and stereo channels keep their
+original balance.
+
+Only a traversed `Sound` placement is audible. During rendering, a hidden
+destination still pulls its input graph so playback resumes in phase when
+a Switch, LOD, or group makes it visible again.
 
 A `Sound` or `SpatialSound` with `enabled` FALSE renders silence and is never
 an active voice.
@@ -227,13 +234,14 @@ Each update ranks every enrolled `Sound` and `SpatialSound` as a
 |---|---|
 | 1 | Active voices first: a source feeding the node, through any processing nodes, is active and not paused |
 | 2 | Decreasing `priority` (clamped to [0, 1]) |
-| 3 | For priority above 0.5, increasing time since the latest `startTime` of its active sources |
-| 4 | Decreasing level at the listener: the ellipsoid model and `intensity` for Sound; distance model, cone, `intensity` and `gain` for SpatialSound (`runtime/sound/Attenuation.hpp`, the formulas the built-in panner renders with) |
+| 3 | For priority above 0.5, decreasing `startTime` of `Sound.source`, or the latest active graph source when there is no assigned media source |
+| 4 | Decreasing level at the listener: authored `intensity` times ellipsoid attenuation for Sound. SpatialSound uses the distance model, cone, `intensity` and `gain` |
 
 | `SoundVoice` field | Meaning |
 |---|---|
 | `node`, `destination` | The Sound or SpatialSound and its render index |
-| `enabled` | Its `enabled` field; a disabled voice is never active |
+| `enabled` | Its `enabled` field. A disabled voice is never active. |
+| `traversed` | Whether a classic Sound has a traversed scene placement. A hidden Sound is never active. |
 | `priority`, `active`, `startTime`, `level` | The ranking keys |
 | `playing` | Within `maxVoices()` (every active voice when there is no limit) |
 
