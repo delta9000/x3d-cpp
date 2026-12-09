@@ -396,6 +396,8 @@ struct TextureRef {
   // is never called for them and resolvedPixels remains makeFailed() for inline
   // sources — consumers must check source == Source::Inline first.
   TexturePixelResult resolvedPixels;
+  // URL of this successful decode, empty while recycling a previous surface.
+  std::string resolvedUrl;
   // A refresh can still be waiting for new pixels while the last surface is
   // available for drawing. The extractor retries it on later frames.
   bool refreshPending = false;
@@ -642,7 +644,7 @@ inline bool TextureRef::operator==(const TextureRef &o) const {
          texture3DMatrix == o.texture3DMatrix &&
          resolvedPixels.status == o.resolvedPixels.status &&
          resolvedPixels.pixels == o.resolvedPixels.pixels &&
-         refreshPending == o.refreshPending && extSampler == o.extSampler && hasTexCoordGen == o.hasTexCoordGen &&
+         resolvedUrl == o.resolvedUrl && refreshPending == o.refreshPending && extSampler == o.extSampler && hasTexCoordGen == o.hasTexCoordGen &&
          texCoordGen == o.texCoordGen && generatedTransform == o.generatedTransform &&
          baseUrl == o.baseUrl && refreshGeneration == o.refreshGeneration;
 }

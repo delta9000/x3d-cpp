@@ -6132,8 +6132,12 @@
   surface: runtime
   status: partial
   summary: "Refresh waits for a successful load, prefers the current candidate and tries others if it fails."
-  evidence: ["native:Inline autoRefresh unloads the content and loads the url again", "native:autoRefresh 0, load FALSE and a url change do not refresh"]
-  remaining: "Verify preferred-candidate ordering after a fallback succeeds, retry on refresh failure and every concrete URL-object family."
+  evidence:
+    - "native:Inline autoRefresh unloads the content and loads the url again"
+    - "native:autoRefresh 0, load FALSE and a url change do not refresh"
+    - "native:Decoded textures open the refresh window on success and reload the active URL first"
+    - "native:ImageTexture3D pending refresh republishes voxels before the next refresh interval"
+  remaining: "Verify the same successful-load gating and candidate selection for the other URL-object loaders. For host-decoded textures, verify completion and candidate selection in each claiming host."
 
 - id: networking-refresh-limit
   source: 9.3.2/prose/4
@@ -8498,15 +8502,29 @@
 - id: tex3d-prose-level-2
   source: 33.5/table-33.2/10
   surface: reference
-  status: partial
-  summary: "Level 2 adds full ImageTexture3D support."
+  status: verified
+  summary: "The validator requires Texturing3D Level 2 for ImageTexture3D. The SDK honors deferred load, URL fallback and refresh timing and selection for decoded volumes."
   evidence:
-    - "native:texture extract: ImageTexture3D resolves a volume"
+    - "native:X3D 4.0 profiles require Texturing3D level 2 for ImageTexture3D"
     - "native:ImageTexture3D skips incompatible data and disables the volume when URLs are cleared"
     - "native:ImageTexture3D pending refresh republishes voxels before the next refresh interval"
-  remaining: "Complete networking-refresh-selection for this node. Start the refresh window after a successful decode and try the currently loaded candidate first on refresh. Whole-host level acceptance is tracked in the format and sampler rows."
+    - "native:Decoded textures open the refresh window on success and reload the active URL first"
   sdk:
     disposition: sdk
+
+- id: tex3d-prose-level-2-host
+  source: 33.5/table-33.2/10
+  split_from: tex3d-prose-level-2
+  surface: host
+  status: partial
+  summary: "A renderer that claims Texturing3D Level 2 must display ImageTexture3D in its supported resource configurations."
+  evidence: ["native:Host-decoded ImageTexture3D keeps URL refresh notifications", "native:x3d_cpuraster_texture_3d_test"]
+  remaining: "Verify the configured decoder, sampling and refresh behavior together for each claiming host."
+  sdk:
+    disposition: host
+    owner: Renderer volume decoder and sampler
+    configuration: CPU raster and OpenGL example with their configured volume decoders
+    acceptance: "Select a supported volume after an unsupported URL, verify the samples, and confirm that reload begins with the selected URL. Verify load false withholds the texture."
 
 - id: hanim-prose-bindings
   source: 26.2/prose/1

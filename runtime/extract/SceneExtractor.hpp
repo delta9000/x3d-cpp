@@ -74,6 +74,8 @@
 #include <vector>
 #include "CoreTypes.hpp"
 
+namespace x3d::runtime { class RuntimeSession; }
+
 namespace x3d::runtime::extract {
 
 
@@ -591,6 +593,8 @@ public:
   std::vector<LayerDesc> layers() const;
 
 private:
+  friend class x3d::runtime::RuntimeSession;
+  void configureTextureRefresh() const;
   void updateLiveGeometry(const RenderDelta &delta);
 
   // The scene's LayerSet (§35.4.2: a root node), or null.

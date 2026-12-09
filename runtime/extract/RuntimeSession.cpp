@@ -134,6 +134,7 @@ RuntimeSession::RuntimeSession(X3DDocument doc, SessionOptions options)
     detail::forEachLiveNode(doc_.scene, ctx_, [&](X3DNode *n) { system->attach(n, ctx_); });
     ctx_.addSystem(std::move(system));
   }
+  extractor_.configureTextureRefresh();
   if (!options.scripts.engines.empty()) {
     auto &so = options.scripts;
     scripts_ = std::make_shared<ScriptSystem>(

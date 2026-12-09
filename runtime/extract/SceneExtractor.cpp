@@ -54,6 +54,7 @@ SceneExtractor::SceneExtractor(const X3DExecutionContext &ctx, const Scene &scen
       resourceResolver_(resourceResolver
                             ? std::make_shared<ResourceResolver>(std::move(resourceResolver))
                             : nullptr) {
+  configureTextureRefresh();
   // §15.4.2 outputs come from the layout this extractor draws.
   if (auto *text = ctx_.findSystem<TextSystem>())
     text->setFontMetrics(meshOptions_.fontMetrics, meshOptions_.fontShaper);
@@ -775,9 +776,10 @@ BackgroundDesc SceneExtractor::backgroundOf(const X3DNode *b, Mat4 world) const 
     // Faces already carry their base: a Background's own provenance, or a
     // TextureBackground child's. Skip resolveTextures(), which would
     // overwrite the Background base with its face nodes' (none).
+    configureTextureRefresh();
     applyTextureRefresh(refs);
     resolveTextureRefs(refs, textureResolver_, &textureMemo_, textureResolverWithBase_,
-                       &staleTextures_);
+                       &staleTextures_, ctx_.findSystem<UrlRefreshSystem>());
     recordTextureLoads(refs);
     for (int i = 0; i < 6; ++i) *faces[i] = std::move(refs[i]);
   }
@@ -1563,6 +1565,7 @@ void SceneExtractor::pruneDeadNodeKeys() {
   prune(handedCameras_);
   prune(handedFogs_);
   prune(handedBackgrounds_);
+  prune(textureRefreshSeen_);
 }
 
 std::shared_ptr<const hanim::SkinBinding> SceneExtractor::skinBinding(const X3DNode *humanoid) {
@@ -2746,11 +2749,20 @@ void SceneExtractor::setTextureBase(TextureRef &ref) const {
 }
 
 void SceneExtractor::resolveTextures(std::vector<TextureRef> &refs) {
+  if (refs.empty()) return;
+  configureTextureRefresh();
   for (auto &ref : refs) setTextureBase(ref);
   applyTextureRefresh(refs);
   resolveTextureRefs(refs, textureResolver_, &textureMemo_, textureResolverWithBase_,
-                     &staleTextures_);
+                     &staleTextures_, ctx_.findSystem<UrlRefreshSystem>());
   recordTextureLoads(refs);
+}
+
+void SceneExtractor::configureTextureRefresh() const {
+  if (textureResolverWithBase_ ||
+      (textureResolver_ && !textureResolver_.target<NullTextureDecoder>()))
+    if (auto *refresh = ctx_.findSystem<UrlRefreshSystem>())
+      refresh->enableTextureDecodeFeedback();
 }
 
 void SceneExtractor::applyTextureRefresh(std::vector<TextureRef> &refs) const {
@@ -2761,8 +2773,12 @@ void SceneExtractor::applyTextureRefresh(std::vector<TextureRef> &refs) const {
     applyTextureRefresh(ref.cubeFaces);
     applyTextureRefresh(ref.tex3dSlices);
     const auto node = ref.sourceNode.lock();
-    ref.refreshGeneration = node ? refresh->generation(node.get()) : 0;
-    if (ref.refreshGeneration == 0) continue;
+    if (!node) continue;
+    ref.refreshGeneration = refresh->generation(node.get());
+    if (ref.refreshGeneration == 0) {
+      textureRefreshSeen_.erase(node.get());
+      continue;
+    }
     auto &seen = textureRefreshSeen_[node.get()];
     if (seen == ref.refreshGeneration) continue;
     seen = ref.refreshGeneration;
@@ -2781,9 +2797,14 @@ void SceneExtractor::recordTextureLoads(const std::vector<TextureRef> &refs) con
     recordTextureLoads(ref.multiStages);
     recordTextureLoads(ref.cubeFaces);
     recordTextureLoads(ref.tex3dSlices);
-    if (!ref.resolvedPixels.ready()) continue;
     auto node = ref.sourceNode.lock();
-    if (!node || (!dynamic_cast<const x3d::nodes::ImageTexture *>(node.get()) &&
+    if (node)
+      if (auto *refresh = ctx_.findSystem<UrlRefreshSystem>())
+        refresh->reportTextureDecode(node.get(), ref.resolvedUrl,
+                                     ref.resolvedPixels.pending() || ref.refreshPending,
+                                     ctx_.now());
+    if (!ref.resolvedPixels.ready() || !node ||
+        (!dynamic_cast<const x3d::nodes::ImageTexture *>(node.get()) &&
                   !dynamic_cast<const x3d::nodes::ImageTexture3D *>(node.get())))
       continue;
     ReportedLoad &last = reportedLoads_[node.get()];

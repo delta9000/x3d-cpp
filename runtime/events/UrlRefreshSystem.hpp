@@ -20,9 +20,9 @@
 //     re-selects the shaders of the Appearances using the node (their part urls
 //     are fetched again), and stamps FontLibraryDesc::refreshGeneration so the
 //     font backend fetches the file again.
-// The window opens when the node is first seen with load TRUE and a url: the
-// render-time loaders fetch on demand, so a refresh of content that failed is a
-// retry, never a second copy.
+// With SDK texture decoding enabled, the window opens on a successful decode
+// and the clock waits for pending refreshes. Other loaders currently use URL
+// field state to schedule refresh notifications.
 #ifndef X3D_RUNTIME_URL_REFRESH_SYSTEM_HPP
 #define X3D_RUNTIME_URL_REFRESH_SYSTEM_HPP
 
@@ -30,6 +30,7 @@
 #include "X3DSystem.hpp"
 
 #include <cstdint>
+#include <string>
 #include <unordered_map>
 
 namespace x3d::runtime {
@@ -102,6 +103,12 @@ public:
   /// Refreshes of all nodes so far; a cheap "anything refreshed?" check.
   std::uint64_t revision() const { return revision_; }
 
+  /// The extraction resolver reports decode outcomes for image textures.
+  void enableTextureDecodeFeedback();
+  void reportTextureDecode(const X3DNode *node, const std::string &selectedUrl,
+                           bool pending, double now);
+  std::string currentTextureUrl(const X3DNode *node) const;
+
   /// True for the url node types this system refreshes.
   static bool refreshable(const X3DNode *node);
 
@@ -109,10 +116,13 @@ private:
   struct Entry {
     UrlRefreshTimer timer;
     MFString url;
+    std::string selectedTextureUrl;
+    bool texturePending = false;
     std::uint64_t generation = 0;
   };
   std::unordered_map<const X3DNode *, Entry> nodes_;
   std::uint64_t revision_ = 0;
+  bool textureDecodeFeedback_ = false;
 };
 
 } // namespace x3d::runtime

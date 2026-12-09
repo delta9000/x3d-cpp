@@ -229,6 +229,100 @@ TEST_CASE("ImageTexture3D pending refresh republishes voxels before the next ref
   CHECK(shade(*s) == 75);
 }
 
+TEST_CASE("Decoded textures open the refresh window on success and reload the active URL first") {
+  using enum TextureResolveStatus;
+  for (const std::string type : {"ImageTexture", "ImageTexture3D", "ImageCubeMapTexture"}) {
+    CAPTURE(type);
+    std::vector<std::string> requests;
+    TextureResolveStatus primary = Failed;
+    TextureResolveStatus current = Pending;
+    SessionOptions opts;
+    opts.textureResolver = [&](const std::string &url) {
+      requests.push_back(url);
+      const auto status = url == "primary" ? primary : url == "current" ? current : Failed;
+      if (status == Failed) return TexturePixelResult::makeFailed();
+      if (status == Pending) return TexturePixelResult::makePending();
+      auto pixels = grey(url == "primary" ? 40 : 80);
+      if (type == "ImageTexture3D") pixels.depth = 2;
+      if (type == "ImageCubeMapTexture") pixels.layers = 6;
+      pixels.rgba.resize(pixels.depth * pixels.layers * 4, 255);
+      return TexturePixelResult::makeReady(std::move(pixels));
+    };
+    auto s = session("<Shape><Appearance><" + type +
+                     " DEF='T' url='\"primary\" \"current\" \"last\"' autoRefresh='2'/>"
+                     "</Appearance><Box/></Shape>", std::move(opts));
+    const auto node = s->scene().resolve("T");
+    REQUIRE(node);
+    const auto *scheduler = s->context().findSystem<UrlRefreshSystem>();
+    REQUIRE(scheduler);
+    s->tick(0);
+    s->tick(3);
+    CHECK(scheduler->generation(node.get()) == 0);
+    CHECK(requests.empty());
+    s->fullSnapshot();
+    CHECK(requests == MFString{"primary", "current"});
+    CHECK(texture(*s).resolvedPixels.pending());
+
+    requests.clear();
+    current = Ready;
+    s->tick(6);
+    REQUIRE(updatedMaterial(s->delta()));
+    CHECK(requests == MFString{"primary", "current"});
+    CHECK(texture(*s).refreshGeneration == 0);
+    CHECK(shade(*s) == 80);
+
+    requests.clear();
+    primary = Ready;
+    current = Pending;
+    s->tick(7.75);
+    CHECK_FALSE(updatedMaterial(s->delta()));
+    CHECK(requests.empty());
+    s->tick(8);
+    REQUIRE(updatedMaterial(s->delta()));
+    CHECK(requests == MFString{"current"});
+    CHECK(texture(*s).refreshGeneration == 1);
+    CHECK(shade(*s) == 80);
+
+    requests.clear();
+    s->tick(10);
+    REQUIRE(updatedMaterial(s->delta()));
+    CHECK(requests == MFString{"current"});
+    CHECK(texture(*s).refreshGeneration == 1);
+
+    requests.clear();
+    current = Failed;
+    s->tick(11);
+    REQUIRE(updatedMaterial(s->delta()));
+    CHECK(requests == MFString{"current", "primary"});
+    CHECK(texture(*s).refreshGeneration == 1);
+    CHECK(shade(*s) == 40);
+
+    requests.clear();
+    primary = Failed;
+    s->tick(13);
+    REQUIRE(updatedMaterial(s->delta()));
+    CHECK(requests == MFString{"primary", "current", "last"});
+    CHECK(texture(*s).refreshGeneration == 2);
+    requests.clear();
+    s->tick(15);
+    CHECK_FALSE(updatedMaterial(s->delta()));
+    CHECK(requests.empty());
+  }
+}
+
+TEST_CASE("Host-decoded ImageTexture3D keeps URL refresh notifications") {
+  auto s = session("<Shape><Appearance><ImageTexture3D url='\"volume.nrrd\"' autoRefresh='1'/>"
+                   "</Appearance><Box/></Shape>");
+  s->tick(0);
+  s->fullSnapshot();
+  CHECK(texture(*s).resolvedPixels.failed());
+  CHECK(texture(*s).refreshGeneration == 0);
+  s->tick(1);
+  CHECK(updatedMaterial(s->delta()));
+  CHECK(texture(*s).refreshGeneration == 1);
+  CHECK(texture(*s).url == MFString{"volume.nrrd"});
+}
+
 TEST_CASE("autoRefresh 0, load FALSE and a url change do not refresh") {
   auto calls = std::make_shared<int>(0);
   SessionOptions opts;
@@ -246,8 +340,10 @@ TEST_CASE("autoRefresh 0, load FALSE and a url change do not refresh") {
   s->tick(0.0);
   s->fullSnapshot();
   // A url change seen at 0.8 restarts the window: no refresh at 1.0.
-  tex->setUrl(MFString{"c.png"});
+  REQUIRE(s->context().writeField(tex, "url", MFString{"c.png"}) == FieldWriteResult::Ok);
   s->tick(0.8);
+  REQUIRE(updatedMaterial(s->delta()));
+  CHECK(s->extractor().item(0).material.textures.at(0).resolvedUrl == "c.png");
   s->tick(1.0);
   CHECK(refresh->generation(tex) == 0);
   s->tick(1.8);
