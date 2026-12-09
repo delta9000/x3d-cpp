@@ -1153,25 +1153,140 @@ std::size_t annexGroupChildLimit(Profile profile, const X3DNode &node, std::stri
   return profile == Profile::CADInterchange ? 16'777'216 : 500;
 }
 
+struct AnnexArrayLimit {
+  std::size_t count = 0;
+  std::string_view unit = "values";
+};
+
+AnnexArrayLimit annexArrayLimit(Profile profile, const X3DNode &node,
+                                std::string_view field, core::X3DFieldType kind,
+                                bool authorField) {
+  using enum core::X3DFieldType;
+  const auto type = node.nodeTypeName();
+  const bool full = profile == Profile::Full;
+  const bool cad = profile == Profile::CADInterchange;
+
+  if (!authorField) {
+    // Node tables override field-type counts for structured rows, geometry
+    // payloads, and fields with their own capacity rules.
+    const bool splineOrSquad = type == "SplinePositionInterpolator" ||
+        type == "SplinePositionInterpolator2D" || type == "SplineScalarInterpolator" ||
+        type == "SquadOrientationInterpolator";
+    if ((field == "key" && hasInterpolatorProfileLimits(profile) &&
+         dynamic_cast<const nodes::X3DInterpolatorNode *>(&node)) ||
+        (splineOrSquad && (field == "keyValue" || field == "keyVelocity")) ||
+        (type == "EaseInEaseOut" && (field == "key" || field == "easeInEaseOut")) ||
+        (field == "keyValue" && hasInterpolatorProfileLimits(profile) &&
+         (type == "CoordinateInterpolator" || type == "CoordinateInterpolator2D" ||
+          (type == "NormalInterpolator" && profile != Profile::MPEG4Interactive))))
+      return {};
+
+    // Geometry payloads and index/face rows are checked by profileFieldLimits.
+    if ((field == "point" && (type == "Coordinate" || type == "CoordinateDouble" ||
+          type == "GeoCoordinate" || type == "TextureCoordinate" ||
+          type == "TextureCoordinate3D" || type == "TextureCoordinate4D")) ||
+        (field == "color" && (type == "Color" || type == "ColorRGBA")) ||
+        (field == "vector" && type == "Normal") ||
+        (field == "depth" && type == "FogCoordinate") ||
+        (field == "vertices" && type == "TriangleSet2D"))
+      return {};
+    if (kind == MFInt32 &&
+        ((field == "index" && (type == "IndexedTriangleSet" ||
+           type == "IndexedTriangleFanSet" || type == "IndexedTriangleStripSet" ||
+           type == "IndexedQuadSet")) ||
+         (field.ends_with("Index") && (type == "IndexedFaceSet" || type == "IndexedLineSet")) ||
+         (cad && ((field == "vertexCount" && type == "LineSet") ||
+                  (field == "fanCount" && type == "TriangleFanSet") ||
+                  (field == "stripCount" && type == "TriangleStripSet")))))
+      return {};
+    if (profile == Profile::MedicalInterchange &&
+        ((kind == MFNode && field == "texture" && type == "ComposedTexture3D") ||
+         (kind == MFInt32 && field == "image" && type == "PixelTexture3D")))
+      return {}; // Table M.3 supplies separate texture and voxel dimensions.
+    if (kind == MFNode)
+      if (const auto limit = annexGroupChildLimit(profile, node, field))
+        return {limit};
+    if (kind == MFFloat && field == "height" && type == "ElevationGrid" &&
+        (full || profile == Profile::Immersive))
+      return {16'000};
+    if (kind == MFDouble && field == "height" && type == "GeoElevationGrid" && full)
+      return {16'000};
+    if (kind == MFVec2f &&
+        ((field == "point" && type == "Polypoint2D") ||
+         (field == "lineSegments" && type == "Polyline2D" &&
+          (profile == Profile::Immersive || profile == Profile::MedicalInterchange))))
+      return {5'000};
+    if (type == "NurbsTrimmedSurface" && kind == MFNode && field == "trimmingContour")
+      return {10};
+    if (kind == MFDouble && (type == "NurbsCurve" || type == "NurbsCurve2D" ||
+        type == "NurbsPatchSurface" || type == "NurbsTrimmedSurface" || type == "NurbsTextureCoordinate")) {
+      if (field == "weight") return {1'500};
+      if (field == "knot" || field == "uKnot" || field == "vKnot")
+        return {}; // The concrete node supplies the net dimensions and order.
+    }
+    if ((kind == MFVec2f || kind == MFVec2d) && field == "controlPoint" &&
+        (type == "NurbsCurve2D" || type == "NurbsTextureCoordinate" || type == "ContourPolyline2D"))
+      return {1'500, "points"};
+  }
+
+  switch (kind) {
+  case MFDouble:
+  case MFFloat:
+  case MFRotation:
+  case MFTime: return {1'000};
+  case MFInt32: return {20'000};
+  case MFNode: return {500};
+  case MFColor:
+  case MFColorRGBA:
+  case MFVec2d:
+  case MFVec2f:
+  case MFVec3d:
+  case MFVec3f: return {15'000};
+  case MFVec4d:
+  case MFVec4f: return {full || profile == Profile::MedicalInterchange ? 15'000u : 0u};
+  case MFMatrix3d:
+  case MFMatrix3f:
+  case MFMatrix4d:
+  case MFMatrix4f: return {full ? 256u : 0u};
+  default: return {};
+  }
+}
+
+std::size_t annexArraySize(core::X3DFieldType kind, const std::any &value) {
+  const auto count = [&]<class Array>() -> std::size_t {
+    if (const auto *array = std::any_cast<Array>(&value)) return array->size();
+    return 0;
+  };
+  using enum core::X3DFieldType;
+  switch (kind) {
+  case MFDouble: return count.template operator()<core::MFDouble>();
+  case MFFloat: return count.template operator()<core::MFFloat>();
+  case MFInt32: return count.template operator()<core::MFInt32>();
+  case MFNode: return count.template operator()<core::MFNode>();
+  case MFColor: return count.template operator()<core::MFColor>();
+  case MFColorRGBA: return count.template operator()<core::MFColorRGBA>();
+  case MFMatrix3d: return count.template operator()<core::MFMatrix3d>();
+  case MFMatrix3f: return count.template operator()<core::MFMatrix3f>();
+  case MFMatrix4d: return count.template operator()<core::MFMatrix4d>();
+  case MFMatrix4f: return count.template operator()<core::MFMatrix4f>();
+  case MFRotation: return count.template operator()<core::MFRotation>();
+  case MFTime: return count.template operator()<core::MFTime>();
+  case MFVec2d: return count.template operator()<core::MFVec2d>();
+  case MFVec2f: return count.template operator()<core::MFVec2f>();
+  case MFVec3d: return count.template operator()<core::MFVec3d>();
+  case MFVec3f: return count.template operator()<core::MFVec3f>();
+  case MFVec4d: return count.template operator()<core::MFVec4d>();
+  case MFVec4f: return count.template operator()<core::MFVec4f>();
+  default: return 0;
+  }
+}
+
 template <class Report>
 void visitAnnexAuthoredFieldLimits(Profile profile, const X3DNode &node,
                                   const DynamicFieldStore &fields, Report &&report) {
   const auto type = node.nodeTypeName();
   if (!listedAnnexNode(profile, type)) return;
 
-  // Annex F.6 applies to Table F.3 nodes. geometryPropertyLimits and
-  // interpolatorProfileLimits handle the geometry properties and key rows
-  // with their own counts, including the per-key coordinate and normal limits.
-  constexpr std::array<std::string_view, 24> builtInNodes{
-      "Background", "ColorInterpolator", "ContourPolyline2D", "CoordinateChaser",
-      "CoordinateDamper", "EaseInEaseOut", "Extrusion", "GeoPositionInterpolator",
-      "HAnimDisplacer", "HAnimHumanoid", "Matrix3VertexAttribute", "Matrix4VertexAttribute",
-      "NurbsCurve2D", "NurbsTextureCoordinate", "OrientationInterpolator", "PositionInterpolator",
-      "PositionInterpolator2D", "RigidBody", "SplinePositionInterpolator",
-      "SplinePositionInterpolator2D", "SquadOrientationInterpolator", "TexCoordChaser2D",
-      "TexCoordDamper2D", "TextureBackground",
-  };
-  const bool builtInArray = std::ranges::find(builtInNodes, type) != builtInNodes.end();
   constexpr std::size_t nurbsPointLimit = 1'500;
   const bool nurbsCurve = type == "NurbsCurve" || type == "NurbsCurve2D";
   const bool nurbsSurface = type == "NurbsPatchSurface" || type == "NurbsTrimmedSurface" ||
@@ -1186,115 +1301,45 @@ void visitAnnexAuthoredFieldLimits(Profile profile, const X3DNode &node,
   const auto nurbsGridSize = [&] {
     return nurbsSize("uDimension") * nurbsSize("vDimension");
   };
-  const bool splineOrSquad = type == "SplinePositionInterpolator" ||
-      type == "SplinePositionInterpolator2D" || type == "SplineScalarInterpolator" ||
-      type == "SquadOrientationInterpolator";
   const auto check = [&](const core::FieldInfo &field, bool authorField) {
-    if (field.access != core::AccessType::InitializeOnly &&
-        field.access != core::AccessType::InputOutput)
+    if (!field.get || (field.access != core::AccessType::InitializeOnly &&
+                       field.access != core::AccessType::InputOutput))
       return;
-    // The interpolator checks own the key limit. Keep the complete paired
-    // arrays eligible when Table F.3 exempts a node from that limit.
-    if (!authorField && ((field.x3dName == "key" &&
-                         dynamic_cast<const nodes::X3DInterpolatorNode *>(&node)) ||
-        (splineOrSquad && (field.x3dName == "keyValue" || field.x3dName == "keyVelocity")) ||
-        (type == "EaseInEaseOut" && (field.x3dName == "key" || field.x3dName == "easeInEaseOut"))))
-      return;
-    const auto checkSize = [&](std::size_t actual, std::size_t limit, std::string_view item) {
-      if (actual > limit)
-        report(profileArrayLimitMessage(node, profile, field.x3dName, limit, item));
+    const auto name = field.x3dName;
+    const auto checkSize = [&](std::size_t actual, AnnexArrayLimit limit) {
+      if (limit.count && actual > limit.count)
+        report(profileArrayLimitMessage(node, profile, name, limit.count, limit.unit));
     };
     using enum core::X3DFieldType;
     if (field.type == SFString || field.type == MFString) {
-      if (field.get)
-        visitAnnexStringLimits(profile, node, field.x3dName, field.get(node), authorField, report);
+      visitAnnexStringLimits(profile, node, name, field.get(node), authorField, report);
       return;
     }
-    if (!authorField && field.type == MFNode) {
-      if (const auto limit = annexGroupChildLimit(profile, node, field.x3dName)) {
-        if (const FieldRef<core::MFNode> group(node, field); group)
-          checkSize(group->size(), limit, "values");
-        return;
-      }
-    }
-    if (profile != Profile::Full) return;
-    const auto reportCount = [&]<class Array>(std::size_t limit) {
-      const FieldRef<Array> array(node, field);
-      if (array) checkSize(array->size(), limit, "values");
-    };
-    if (!authorField && nurbsControlPointLimit && field.x3dName == "controlPoint") {
+    if (!authorField && nurbsControlPointLimit && name == "controlPoint") {
       std::size_t count = 0;
       if (field.type == SFNode) {
         if (const FieldRef<core::SFNode> points(node, field); points)
           count = coordinatePointCount(points->get());
-      } else if (field.type == MFVec2f) {
-        if (const FieldRef<core::MFVec2f> points(node, field); points)
-          count = points->size();
-      } else if (const FieldRef<core::MFVec2d> points(node, field); points) {
-        count = points->size();
+      } else {
+        count = annexArraySize(field.type, field.get(node));
       }
       if (nurbsSurface) count = std::max(count, nurbsGridSize());
-      checkSize(count, nurbsPointLimit, "points");
+      checkSize(count, {nurbsPointLimit, "points"});
       return;
     }
-    switch (field.type) {
-    case MFDouble: {
-      std::size_t limit = type == "GeoElevationGrid" && field.x3dName == "height" ? 16'000 : 1'000;
-      // The specific control-point limit also accommodates the dependent
-      // arrays sized by clause 27.2.3. Order 30 is a browser minimum.
-      if (!authorField && (nurbsCurve || nurbsSurface)) {
-        if (field.x3dName == "weight") {
-          limit = nurbsPointLimit;
-        } else if (field.x3dName == "knot") {
-          limit = nurbsPointLimit + std::min(nurbsSize("order"), nurbsPointLimit);
-        } else if (field.x3dName == "uKnot" || field.x3dName == "vKnot") {
-          const bool u = field.x3dName == "uKnot";
-          const auto axis = std::min(nurbsSize(u ? "uDimension" : "vDimension"), nurbsPointLimit);
-          const auto order = std::min(nurbsSize(u ? "uOrder" : "vOrder"), axis);
-          limit = std::max(limit, axis + order);
-        }
+    auto limit = annexArrayLimit(profile, node, name, field.type, authorField);
+    if (!authorField && field.type == MFDouble && (nurbsCurve || nurbsSurface)) {
+      // Dependent NURBS arrays follow the control net and its orders.
+      if (name == "knot")
+        limit = {nurbsPointLimit + std::min(nurbsSize("order"), nurbsPointLimit)};
+      else if (name == "uKnot" || name == "vKnot") {
+        const bool u = name == "uKnot";
+        const auto axis = std::min(nurbsSize(u ? "uDimension" : "vDimension"), nurbsPointLimit);
+        limit = {std::max<std::size_t>(1'000, axis + std::min(nurbsSize(u ? "uOrder" : "vOrder"), axis))};
       }
-      reportCount.template operator()<core::MFDouble>(limit);
-      return;
     }
-    case MFFloat:
-      // FogCoordinate.depth retains the node-specific geometry property check.
-      if (type != "FogCoordinate" || field.x3dName != "depth")
-        reportCount.template operator()<core::MFFloat>(
-            type == "ElevationGrid" && field.x3dName == "height" ? 16'000 : 1'000);
-      return;
-    case MFInt32:
-      // These index buffers have separate, tighter file limits in F.3.
-      if (authorField || (type != "IndexedFaceSet" && type != "IndexedLineSet" &&
-          type != "IndexedTriangleSet" && type != "IndexedTriangleFanSet" &&
-          type != "IndexedTriangleStripSet"))
-        reportCount.template operator()<core::MFInt32>(20'000);
-      return;
-    case MFNode:
-      reportCount.template operator()<core::MFNode>(
-          type == "NurbsTrimmedSurface" && field.x3dName == "trimmingContour" ? 10 : 500);
-      return;
-    default: break;
-    }
-
-    if (!authorField && !builtInArray) return;
-    switch (field.type) {
-    case MFColor: reportCount.template operator()<core::MFColor>(15'000); break;
-    case MFColorRGBA: reportCount.template operator()<core::MFColorRGBA>(15'000); break;
-    case MFMatrix3d: reportCount.template operator()<core::MFMatrix3d>(256); break;
-    case MFMatrix3f: reportCount.template operator()<core::MFMatrix3f>(256); break;
-    case MFMatrix4d: reportCount.template operator()<core::MFMatrix4d>(256); break;
-    case MFMatrix4f: reportCount.template operator()<core::MFMatrix4f>(256); break;
-    case MFRotation: reportCount.template operator()<core::MFRotation>(1'000); break;
-    case MFTime: reportCount.template operator()<core::MFTime>(1'000); break;
-    case MFVec2d: reportCount.template operator()<core::MFVec2d>(15'000); break;
-    case MFVec2f: reportCount.template operator()<core::MFVec2f>(15'000); break;
-    case MFVec3d: reportCount.template operator()<core::MFVec3d>(15'000); break;
-    case MFVec3f: reportCount.template operator()<core::MFVec3f>(15'000); break;
-    case MFVec4d: reportCount.template operator()<core::MFVec4d>(15'000); break;
-    case MFVec4f: reportCount.template operator()<core::MFVec4f>(15'000); break;
-    default: break;
-    }
+    if (limit.count)
+      checkSize(annexArraySize(field.type, field.get(node)), limit);
   };
   for (const auto &field : node.fields()) check(field, false);
   for (const auto &field : fields.authorFields(node)) check(field, true);
@@ -1396,7 +1441,8 @@ void validateHumanoidBinding(const nodes::HAnimHumanoid &human, Diagnostics &out
 
 // A loaded Inline has its own scene roots, which are also exposed
 // through a synthetic Group in the caller. Check those roots in their scope.
-void sceneStructure(const Scene &rootScene, const ValidateOptions &options, Diagnostics &out) {
+void sceneStructure(const Scene &rootScene, const ValidateOptions &options,
+                    std::optional<Profile> apiProfile, Diagnostics &out) {
   const bool checkProfile = options.profile;
   std::vector<const Scene *> scopes{&rootScene};
   std::unordered_set<const Scene *> checked;
@@ -1423,7 +1469,9 @@ void sceneStructure(const Scene &rootScene, const ValidateOptions &options, Diag
       if (primary && peer) prototypePeers.emplace(primary.get(), peer);
     }
     const bool x3d40 = scene.sourceVersion == core::X3DVersion{4, 0};
-    const bool profileLimits = checkProfile && x3d40 && scene.sourceProfile;
+    const auto profile = x3d40 ? scene.sourceProfile :
+        (&scene == &rootScene && !scene.sourceVersion ? apiProfile : std::nullopt);
+    const bool profileLimits = checkProfile && profile.has_value();
     if (&scene == &rootScene)
       unusedProtos(scene, profileLimits, out);
     else
@@ -1452,6 +1500,7 @@ void sceneStructure(const Scene &rootScene, const ValidateOptions &options, Diag
       if (const auto *metadata = dynamic_cast<const nodes::X3DMetadataObject *>(node);
           metadata && metadata->getName().empty())
         add(out, Category::Value, Severity::Error, node->nodeTypeName() + ".name must be nonempty");
+      if (profileLimits) profileFieldLimits(*node, *profile, out);
       if (checkProfile && !scene.protoInitialValueProfiles.empty()) {
         const auto source = scene.protoInitialValueProfiles.find(ownedNode);
         if (source != scene.protoInitialValueProfiles.end()) {
@@ -1478,7 +1527,6 @@ void sceneStructure(const Scene &rootScene, const ValidateOptions &options, Diag
             !validPeriodicWaveLengths(wave->getOptionsReal().size(), wave->getOptionsImag().size()))
           add(out, Category::Range, Severity::Error,
               "PeriodicWave CUSTOM requires equally sized supplied coefficient arrays of at least two entries");
-        if (profileLimits) profileFieldLimits(*node, *scene.sourceProfile, out);
         interpolatorValues(ownedNode, scene.authoredScalarFields, [&](std::string_view field) {
           return hasInterpolatorArrayInput(scene, ownedNode.get(), field);
         }, out);
@@ -2328,11 +2376,14 @@ void profileAuthoredLimits(const Scene &scene, const extract::ResourceResolver &
         if (field->type == core::X3DFieldType::SFString || field->type == core::X3DFieldType::MFString)
           visitAnnexStringLimits(profile, *connection.node, connection.nodeField, field->value, false,
                                 [&](std::string issue) { oversizedValues.insert(std::move(issue)); });
-        if (field->type == core::X3DFieldType::MFNode) {
-          const auto limit = annexGroupChildLimit(profile, *connection.node, connection.nodeField);
-          if (limit && field->nodeDefault.size() > limit)
+        const auto limit = annexArrayLimit(profile, *connection.node, connection.nodeField,
+                                           field->type, false);
+        if (limit.count) {
+          const auto count = field->type == core::X3DFieldType::MFNode
+              ? field->nodeDefault.size() : annexArraySize(field->type, field->value);
+          if (count > limit.count)
             oversizedValues.insert(profileArrayLimitMessage(
-                *connection.node, profile, connection.nodeField, limit, "values"));
+                *connection.node, profile, connection.nodeField, limit.count, limit.unit));
         }
       }
       if (connection.nodeField != "image" && !isUrlListField(connection.nodeField)) continue;
@@ -2375,7 +2426,7 @@ void profileAuthoredLimits(const Scene &scene, const extract::ResourceResolver &
 }
 
 void profileExceedances(const X3DDocument &doc, const extract::ResourceResolver &resolver,
-                        Diagnostics &out) {
+                        std::optional<Profile> apiProfile, Diagnostics &out) {
   const std::string declared = toString(doc.profile);
   for (const auto &s : profileShortfalls(doc.scene, doc.profile, doc.head.components,
                                          parseX3DVersion(doc.version))) {
@@ -2396,8 +2447,6 @@ void profileExceedances(const X3DDocument &doc, const extract::ResourceResolver 
     if (warning.resource.reason == extract::ResourceDiagnostic::Reason::CapabilityMismatch)
       add(out, Category::ProfileExceeded, Severity::Error, warning.detail, &warning.resource);
   restrictedFaceListLimits(doc.scene, doc.profile, doc.head.components, out);
-  const auto apiProfile = resolver && parseX3DVersion(doc.version) == core::X3DVersion{4, 0}
-      ? std::optional{doc.profile} : std::nullopt;
   profileAuthoredLimits(doc.scene, resolver, out, apiProfile);
   // Each loaded document has its own profile. Accumulate Inline diagnostics
   // in message order because the source scene index is unordered.
@@ -2444,10 +2493,12 @@ ValidationReport validate(const X3DDocument &doc, const ValidateOptions &options
   componentDeclarations(doc, out);
   duplicateMeta(doc, out);
   indexedGeometry(doc, out);
-  sceneStructure(doc.scene, options, out);
+  const auto apiProfile = parseX3DVersion(doc.version) == core::X3DVersion{4, 0}
+      ? std::optional{doc.profile} : std::nullopt;
+  sceneStructure(doc.scene, options, apiProfile, out);
   if (options.routes) routes(doc, out);
   if (options.hanim) humanoids(doc, out);
-  if (options.profile) profileExceedances(doc, options.resourceResolver, out);
+  if (options.profile) profileExceedances(doc, options.resourceResolver, apiProfile, out);
   if (options.defNames) defNames(doc, out);
   report.profileFit = fittingProfile(doc.scene);
   report.versionFit = requiredVersion(doc.scene);

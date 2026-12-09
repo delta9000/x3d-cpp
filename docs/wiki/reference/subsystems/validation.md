@@ -87,7 +87,9 @@ Strict X3D 4.0 validation applies the string and grouping file limits to
 nodes listed in Annexes B–F, H and M. General string limits count UTF-8
 octets and MFString entries. The `Text` limits count characters. Listed
 grouping nodes use a 500-child ceiling except in CADInterchange, which
-allows 16,777,216 children.
+allows 16,777,216 children. Numeric, node, color, rotation, and vector
+arrays use their annex field-type counts. Node-specific rules take
+precedence for geometry buffers, interpolator rows, and texture payloads.
 
 ## Profile tables
 

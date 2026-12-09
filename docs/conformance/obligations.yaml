@@ -10883,54 +10883,60 @@
 - id: mpeg4-prose-mfcolor-capacity
   source: D.6/table-D.4/22
   surface: host
-  status: gap
+  status: verified
   summary: "MFColor and MFColorRGBA require 15,000 values."
-  remaining: "Check the scoped file limit and measured support in an Annex D host."
+  evidence: ["native:Annex profile arrays count typed tuples and times across encodings", "native:validate checks interpolator row widths and profile-specific normal totals"]
+  finding: PROFILE-ANNEX-ARRAY-CAPACITIES
   sdk:
     disposition: sdk
 
 - id: mpeg4-prose-mfdouble-capacity
   source: D.6/table-D.4/24
   surface: host
-  status: gap
+  status: verified
   summary: "MFDouble requires 1,000 values."
-  remaining: "Check the scoped file limit and measured support in an Annex D host."
+  evidence: ["native:Annex profiles enforce numeric and node array capacities on listed nodes"]
+  finding: PROFILE-ANNEX-ARRAY-CAPACITIES
   sdk:
     disposition: sdk
 
 - id: mpeg4-prose-mffloat-capacity
   source: D.6/table-D.4/25
   surface: host
-  status: gap
+  status: verified
   summary: "MFFloat requires 1,000 values."
-  remaining: "Check the scoped file limit and measured support in an Annex D host."
+  evidence: ["native:Annex profiles enforce numeric and node array capacities on listed nodes"]
+  finding: PROFILE-ANNEX-ARRAY-CAPACITIES
   sdk:
     disposition: sdk
 
 - id: mpeg4-prose-mfint32-capacity
   source: D.6/table-D.4/27
   surface: host
-  status: gap
+  status: verified
   summary: "MFInt32 has a 20,000-value general limit and capacity, subject to specific node limits."
-  remaining: "Check the scoped file limit and measured support in an Annex D host."
+  evidence: ["native:Annex profiles enforce numeric and node array capacities on listed nodes"]
+  finding: PROFILE-ANNEX-ARRAY-CAPACITIES
   sdk:
     disposition: sdk
 
 - id: mpeg4-prose-mfnode-capacity
   source: D.6/table-D.4/28
   surface: host
-  status: gap
+  status: verified
   summary: "MFNode requires 500 values."
-  remaining: "Check the scoped file limit and measured support in an Annex D host."
+  evidence: ["native:Annex profiles enforce numeric and node array capacities on listed nodes"]
+  finding: PROFILE-ANNEX-ARRAY-CAPACITIES
   sdk:
     disposition: sdk
 
 - id: mpeg4-prose-mfrotation-capacity
   source: D.6/table-D.4/29
   surface: host
-  status: gap
+  status: verified
   summary: "MFRotation requires 1,000 values."
-  remaining: "Check the scoped file limit and measured support in an Annex D host."
+  evidence: ["native:Annex profile arrays count typed tuples and times across encodings", "native:validate checks interpolator row widths and profile-specific normal totals"]
+  finding: PROFILE-ANNEX-ARRAY-CAPACITIES
   sdk:
     disposition: sdk
 
@@ -10947,18 +10953,20 @@
 - id: mpeg4-prose-mftime-capacity
   source: D.6/table-D.4/31
   surface: host
-  status: gap
+  status: verified
   summary: "MFTime requires 1,000 values."
-  remaining: "Check the scoped file limit and measured support in an Annex D host."
+  evidence: ["native:Annex profile arrays count typed tuples and times across encodings", "native:validate checks interpolator row widths and profile-specific normal totals"]
+  finding: PROFILE-ANNEX-ARRAY-CAPACITIES
   sdk:
     disposition: sdk
 
 - id: mpeg4-prose-multi-vector-capacity
   source: D.6/table-D.4/32
   surface: host
-  status: gap
+  status: verified
   summary: "MFVec2d, MFVec2f, MFVec3d and MFVec3f list 15,000 values each."
-  remaining: "Check the scoped file limit and measured support in an Annex D host."
+  evidence: ["native:Annex profile arrays count typed tuples and times across encodings", "native:validate checks interpolator row widths and profile-specific normal totals"]
+  finding: PROFILE-ANNEX-ARRAY-CAPACITIES
   sdk:
     disposition: sdk
 
@@ -11373,27 +11381,30 @@
 - id: interchange-prose-vector-color-capacities
   source: B.6/table-B.4/22
   surface: host
-  status: gap
+  status: verified
   summary: "The multi-vector and multi-color field types listed here support 15,000 values, subject to specific node overrides."
-  remaining: "Verify each authored and host limit independently of the expanded node-specific limits."
+  evidence: ["native:Annex profile arrays count typed tuples and times across encodings", "native:Annex array capacities preserve larger geometry and texture overrides", "native:validate checks interpolator row widths and profile-specific normal totals"]
+  finding: PROFILE-ANNEX-ARRAY-CAPACITIES
   sdk:
     disposition: sdk
 
 - id: interchange-prose-numeric-array-capacities
   source: B.6/table-B.4/24
   surface: host
-  status: gap
+  status: verified
   summary: "MFDouble, MFFloat, MFRotation and MFTime have a general 1,000-value limit and minimum capacity."
-  remaining: "Verify all field types at the file and host limits."
+  evidence: ["native:Annex profiles enforce numeric and node array capacities on listed nodes", "native:Annex profile arrays count typed tuples and times across encodings"]
+  finding: PROFILE-ANNEX-ARRAY-CAPACITIES
   sdk:
     disposition: sdk
 
 - id: interchange-prose-index-node-array-capacities
   source: B.6/table-B.4/27
   surface: host
-  status: gap
+  status: verified
   summary: "MFInt32 allows 20,000 values and MFNode allows 500, except where the profile supplies a more specific rule."
-  remaining: "Exercise stated minima and author maxima and reconcile the different general and group-specific limits."
+  evidence: ["native:Annex profiles enforce numeric and node array capacities on listed nodes", "native:validate enforces geometry index and primitive limits by profile", "native:Annex grouping limits count authored placements and keep 500 shared shapes"]
+  finding: PROFILE-ANNEX-ARRAY-CAPACITIES
   sdk:
     disposition: sdk
 
@@ -11837,27 +11848,30 @@
 - id: interactive-prose-vector-color-capacities
   source: C.6/table-C.4/22
   surface: host
-  status: gap
+  status: verified
   summary: "The multi-vector and multi-color field types listed here support 15,000 values, subject to specific node overrides."
-  remaining: "Verify each authored and host limit independently of the expanded node-specific limits."
+  evidence: ["native:Annex profile arrays count typed tuples and times across encodings", "native:Annex array capacities preserve larger geometry and texture overrides", "native:validate checks interpolator row widths and profile-specific normal totals"]
+  finding: PROFILE-ANNEX-ARRAY-CAPACITIES
   sdk:
     disposition: sdk
 
 - id: interactive-prose-numeric-array-capacities
   source: C.6/table-C.4/24
   surface: host
-  status: gap
+  status: verified
   summary: "MFDouble, MFFloat, MFRotation and MFTime have a general 1,000-value limit and minimum capacity."
-  remaining: "Verify all field types at the file and host limits."
+  evidence: ["native:Annex profiles enforce numeric and node array capacities on listed nodes", "native:Annex profile arrays count typed tuples and times across encodings"]
+  finding: PROFILE-ANNEX-ARRAY-CAPACITIES
   sdk:
     disposition: sdk
 
 - id: interactive-prose-index-node-array-capacities
   source: C.6/table-C.4/27
   surface: host
-  status: gap
+  status: verified
   summary: "MFInt32 allows 20,000 values and MFNode allows 500, except where the profile supplies a more specific rule."
-  remaining: "Exercise stated minima and author maxima and reconcile the different general and group-specific limits."
+  evidence: ["native:Annex profiles enforce numeric and node array capacities on listed nodes", "native:validate enforces geometry index and primitive limits by profile", "native:Annex grouping limits count authored placements and keep 500 shared shapes"]
+  finding: PROFILE-ANNEX-ARRAY-CAPACITIES
   sdk:
     disposition: sdk
 
@@ -12167,27 +12181,32 @@
 - id: cadinterchange-prose-vector-color-capacities
   source: H.6/table-H.4/21
   surface: host
-  status: gap
+  status: partial
   summary: "The multi-vector and multi-color field types listed here support 15,000 values, subject to specific node overrides."
-  remaining: "Verify each authored and host limit independently of the expanded node-specific limits."
+  evidence: ["native:Annex profile arrays count typed tuples and times across encodings", "native:Annex array capacities preserve larger geometry and texture overrides", "native:validate checks interpolator row widths and profile-specific normal totals"]
+  finding: PROFILE-ANNEX-ARRAY-CAPACITIES
+  remaining: "The general SDK cap is covered and the validator preserves larger CAD geometry overrides. Verify the specific large CAD geometry buffers at their own limits."
   sdk:
     disposition: sdk
 
 - id: cadinterchange-prose-numeric-array-capacities
   source: H.6/table-H.4/23
   surface: host
-  status: gap
+  status: verified
   summary: "MFDouble, MFFloat, MFRotation and MFTime have a general 1,000-value limit and minimum capacity."
-  remaining: "Verify all field types at the file and host limits."
+  evidence: ["native:Annex profiles enforce numeric and node array capacities on listed nodes", "native:Annex profile arrays count typed tuples and times across encodings"]
+  finding: PROFILE-ANNEX-ARRAY-CAPACITIES
   sdk:
     disposition: sdk
 
 - id: cadinterchange-prose-index-node-array-capacities
   source: H.6/table-H.4/26
   surface: host
-  status: gap
+  status: partial
   summary: "MFInt32 allows 20,000 values and MFNode allows 500, except where the profile supplies a more specific rule."
-  remaining: "Exercise stated minima and author maxima and reconcile the different general and group-specific limits."
+  evidence: ["native:Annex profiles enforce numeric and node array capacities on listed nodes", "native:validate enforces geometry index and primitive limits by profile", "native:Annex grouping limits count authored placements and keep 500 shared shapes"]
+  finding: PROFILE-ANNEX-ARRAY-CAPACITIES
+  remaining: "The SDK checks the general index and node array limits. Verify CAD-specific larger index buffers and the 16,777,216-child grouping capacity through the configured resource budgets."
   sdk:
     disposition: sdk
 
@@ -12895,63 +12914,70 @@
 - id: immersive-prose-mfcolor
   source: E.6/table-E.4/25
   surface: host
-  status: gap
+  status: verified
   summary: "MFColor has the same file limit and browser capacity: 15,000 values."
-  remaining: "Verify authored limits and the stated behavior or capacity in the configured browser."
+  evidence: ["native:Annex profile arrays count typed tuples and times across encodings", "native:Annex array capacities preserve larger geometry and texture overrides"]
+  finding: PROFILE-ANNEX-ARRAY-CAPACITIES
   sdk:
     disposition: sdk
 
 - id: immersive-prose-mfcolorrgba
   source: E.6/table-E.4/26
   surface: host
-  status: gap
+  status: verified
   summary: "MFColorRGBA has the same file limit and browser capacity: 15,000 values."
-  remaining: "Verify authored limits and the stated behavior or capacity in the configured browser."
+  evidence: ["native:Annex profile arrays count typed tuples and times across encodings", "native:Annex array capacities preserve larger geometry and texture overrides"]
+  finding: PROFILE-ANNEX-ARRAY-CAPACITIES
   sdk:
     disposition: sdk
 
 - id: immersive-prose-mfdouble
   source: E.6/table-E.4/27
   surface: host
-  status: gap
+  status: verified
   summary: "MFDouble has the same file limit and browser capacity: 1000 values."
-  remaining: "Verify authored limits and the stated behavior or capacity in the configured browser."
+  evidence: ["native:Annex profiles enforce numeric and node array capacities on listed nodes", "native:Annex array capacities preserve larger geometry and texture overrides"]
+  finding: PROFILE-ANNEX-ARRAY-CAPACITIES
   sdk:
     disposition: sdk
 
 - id: immersive-prose-mffloat
   source: E.6/table-E.4/28
   surface: host
-  status: gap
+  status: verified
   summary: "MFFloat has the same file limit and browser capacity: 1,000 values."
-  remaining: "Verify authored limits and the stated behavior or capacity in the configured browser."
+  evidence: ["native:Annex profiles enforce numeric and node array capacities on listed nodes", "native:Annex array capacities preserve larger geometry and texture overrides"]
+  finding: PROFILE-ANNEX-ARRAY-CAPACITIES
   sdk:
     disposition: sdk
 
 - id: immersive-prose-mfint32
   source: E.6/table-E.4/30
   surface: host
-  status: gap
+  status: verified
   summary: "MFInt32 has the same file limit and browser capacity: 20,000 values."
-  remaining: "Verify authored limits and the stated behavior or capacity in the configured browser."
+  evidence: ["native:Annex profiles enforce numeric and node array capacities on listed nodes", "native:Annex array capacities preserve larger geometry and texture overrides"]
+  finding: PROFILE-ANNEX-ARRAY-CAPACITIES
   sdk:
     disposition: sdk
 
 - id: immersive-prose-mfnode
   source: E.6/table-E.4/31
   surface: host
-  status: gap
+  status: verified
   summary: "MFNode has the same file limit and browser capacity: 500 values."
-  remaining: "Verify authored limits and the stated behavior or capacity in the configured browser."
+  evidence: ["native:Annex profiles enforce numeric and node array capacities on listed nodes", "native:Annex array capacities preserve larger geometry and texture overrides"]
+  finding: PROFILE-ANNEX-ARRAY-CAPACITIES
   sdk:
     disposition: sdk
 
 - id: immersive-prose-mfrotation
   source: E.6/table-E.4/32
   surface: host
-  status: gap
+  status: verified
   summary: "MFRotation has the same file limit and browser capacity: 1,000 values."
-  remaining: "Verify authored limits and the stated behavior or capacity in the configured browser."
+  evidence: ["native:Annex profile arrays count typed tuples and times across encodings", "native:Annex array capacities preserve larger geometry and texture overrides"]
+  finding: PROFILE-ANNEX-ARRAY-CAPACITIES
   sdk:
     disposition: sdk
 
@@ -12968,45 +12994,50 @@
 - id: immersive-prose-mftime
   source: E.6/table-E.4/34
   surface: host
-  status: gap
+  status: verified
   summary: "MFTime has the same file limit and browser capacity: 1,000 values."
-  remaining: "Verify authored limits and the stated behavior or capacity in the configured browser."
+  evidence: ["native:Annex profile arrays count typed tuples and times across encodings", "native:Annex array capacities preserve larger geometry and texture overrides"]
+  finding: PROFILE-ANNEX-ARRAY-CAPACITIES
   sdk:
     disposition: sdk
 
 - id: immersive-prose-mfvec2d
   source: E.6/table-E.4/35
   surface: host
-  status: gap
+  status: verified
   summary: "MFVec2d has the same file limit and browser capacity: 15,000 values."
-  remaining: "Verify authored limits and the stated behavior or capacity in the configured browser."
+  evidence: ["native:Annex profile arrays count typed tuples and times across encodings", "native:Annex array capacities preserve larger geometry and texture overrides"]
+  finding: PROFILE-ANNEX-ARRAY-CAPACITIES
   sdk:
     disposition: sdk
 
 - id: immersive-prose-mfvec2f
   source: E.6/table-E.4/36
   surface: host
-  status: gap
+  status: verified
   summary: "MFVec2f has the same file limit and browser capacity: 15,000 values."
-  remaining: "Verify authored limits and the stated behavior or capacity in the configured browser."
+  evidence: ["native:Annex profile arrays count typed tuples and times across encodings", "native:Annex array capacities preserve larger geometry and texture overrides"]
+  finding: PROFILE-ANNEX-ARRAY-CAPACITIES
   sdk:
     disposition: sdk
 
 - id: immersive-prose-mfvec3d
   source: E.6/table-E.4/37
   surface: host
-  status: gap
+  status: verified
   summary: "MFVec3d has the same file limit and browser capacity: 15,000 values."
-  remaining: "Verify authored limits and the stated behavior or capacity in the configured browser."
+  evidence: ["native:Annex profile arrays count typed tuples and times across encodings", "native:Annex array capacities preserve larger geometry and texture overrides"]
+  finding: PROFILE-ANNEX-ARRAY-CAPACITIES
   sdk:
     disposition: sdk
 
 - id: immersive-prose-mfvec3f
   source: E.6/table-E.4/38
   surface: host
-  status: gap
+  status: verified
   summary: "MFVec3f has the same file limit and browser capacity: 15,000 values."
-  remaining: "Verify authored limits and the stated behavior or capacity in the configured browser."
+  evidence: ["native:Annex profile arrays count typed tuples and times across encodings", "native:Annex array capacities preserve larger geometry and texture overrides"]
+  finding: PROFILE-ANNEX-ARRAY-CAPACITIES
   sdk:
     disposition: sdk
 
@@ -13539,63 +13570,70 @@
 - id: medicalinterchange-prose-mfcolor
   source: M.6/table-M.4/25
   surface: host
-  status: gap
+  status: verified
   summary: "MFColor has the same file limit and browser capacity: 15,000 values."
-  remaining: "Verify authored limits and the stated behavior or capacity in the configured browser."
+  evidence: ["native:Annex profile arrays count typed tuples and times across encodings", "native:Annex array capacities preserve larger geometry and texture overrides"]
+  finding: PROFILE-ANNEX-ARRAY-CAPACITIES
   sdk:
     disposition: sdk
 
 - id: medicalinterchange-prose-mfcolorrgba
   source: M.6/table-M.4/26
   surface: host
-  status: gap
+  status: verified
   summary: "MFColorRGBA has the same file limit and browser capacity: 15,000 values."
-  remaining: "Verify authored limits and the stated behavior or capacity in the configured browser."
+  evidence: ["native:Annex profile arrays count typed tuples and times across encodings", "native:Annex array capacities preserve larger geometry and texture overrides"]
+  finding: PROFILE-ANNEX-ARRAY-CAPACITIES
   sdk:
     disposition: sdk
 
 - id: medicalinterchange-prose-mfdouble
   source: M.6/table-M.4/27
   surface: host
-  status: gap
+  status: verified
   summary: "MFDouble has the same file limit and browser capacity: 1000 values."
-  remaining: "Verify authored limits and the stated behavior or capacity in the configured browser."
+  evidence: ["native:Annex profiles enforce numeric and node array capacities on listed nodes", "native:Annex array capacities preserve larger geometry and texture overrides"]
+  finding: PROFILE-ANNEX-ARRAY-CAPACITIES
   sdk:
     disposition: sdk
 
 - id: medicalinterchange-prose-mffloat
   source: M.6/table-M.4/28
   surface: host
-  status: gap
+  status: verified
   summary: "MFFloat has the same file limit and browser capacity: 1,000 values."
-  remaining: "Verify authored limits and the stated behavior or capacity in the configured browser."
+  evidence: ["native:Annex profiles enforce numeric and node array capacities on listed nodes", "native:Annex array capacities preserve larger geometry and texture overrides"]
+  finding: PROFILE-ANNEX-ARRAY-CAPACITIES
   sdk:
     disposition: sdk
 
 - id: medicalinterchange-prose-mfint32
   source: M.6/table-M.4/30
   surface: host
-  status: gap
+  status: verified
   summary: "MFInt32 has the same file limit and browser capacity: 20,000 values."
-  remaining: "Verify authored limits and the stated behavior or capacity in the configured browser."
+  evidence: ["native:Annex profiles enforce numeric and node array capacities on listed nodes", "native:Annex array capacities preserve larger geometry and texture overrides"]
+  finding: PROFILE-ANNEX-ARRAY-CAPACITIES
   sdk:
     disposition: sdk
 
 - id: medicalinterchange-prose-mfnode
   source: M.6/table-M.4/31
   surface: host
-  status: gap
+  status: verified
   summary: "MFNode has the same file limit and browser capacity: 500 values."
-  remaining: "Verify authored limits and the stated behavior or capacity in the configured browser."
+  evidence: ["native:Annex profiles enforce numeric and node array capacities on listed nodes", "native:Annex array capacities preserve larger geometry and texture overrides"]
+  finding: PROFILE-ANNEX-ARRAY-CAPACITIES
   sdk:
     disposition: sdk
 
 - id: medicalinterchange-prose-mfrotation
   source: M.6/table-M.4/32
   surface: host
-  status: gap
+  status: verified
   summary: "MFRotation has the same file limit and browser capacity: 1,000 values."
-  remaining: "Verify authored limits and the stated behavior or capacity in the configured browser."
+  evidence: ["native:Annex profile arrays count typed tuples and times across encodings", "native:Annex array capacities preserve larger geometry and texture overrides"]
+  finding: PROFILE-ANNEX-ARRAY-CAPACITIES
   sdk:
     disposition: sdk
 
@@ -13612,63 +13650,70 @@
 - id: medicalinterchange-prose-mftime
   source: M.6/table-M.4/34
   surface: host
-  status: gap
+  status: verified
   summary: "MFTime has the same file limit and browser capacity: 1,000 values."
-  remaining: "Verify authored limits and the stated behavior or capacity in the configured browser."
+  evidence: ["native:Annex profile arrays count typed tuples and times across encodings", "native:Annex array capacities preserve larger geometry and texture overrides"]
+  finding: PROFILE-ANNEX-ARRAY-CAPACITIES
   sdk:
     disposition: sdk
 
 - id: medicalinterchange-prose-mfvec2d
   source: M.6/table-M.4/35
   surface: host
-  status: gap
+  status: verified
   summary: "MFVec2d has the same file limit and browser capacity: 15,000 values."
-  remaining: "Verify authored limits and the stated behavior or capacity in the configured browser."
+  evidence: ["native:Annex profile arrays count typed tuples and times across encodings", "native:Annex array capacities preserve larger geometry and texture overrides"]
+  finding: PROFILE-ANNEX-ARRAY-CAPACITIES
   sdk:
     disposition: sdk
 
 - id: medicalinterchange-prose-mfvec2f
   source: M.6/table-M.4/36
   surface: host
-  status: gap
+  status: verified
   summary: "MFVec2f has the same file limit and browser capacity: 15,000 values."
-  remaining: "Verify authored limits and the stated behavior or capacity in the configured browser."
+  evidence: ["native:Annex profile arrays count typed tuples and times across encodings", "native:Annex array capacities preserve larger geometry and texture overrides"]
+  finding: PROFILE-ANNEX-ARRAY-CAPACITIES
   sdk:
     disposition: sdk
 
 - id: medicalinterchange-prose-mfvec3d
   source: M.6/table-M.4/37
   surface: host
-  status: gap
+  status: verified
   summary: "MFVec3d has the same file limit and browser capacity: 15,000 values."
-  remaining: "Verify authored limits and the stated behavior or capacity in the configured browser."
+  evidence: ["native:Annex profile arrays count typed tuples and times across encodings", "native:Annex array capacities preserve larger geometry and texture overrides"]
+  finding: PROFILE-ANNEX-ARRAY-CAPACITIES
   sdk:
     disposition: sdk
 
 - id: medicalinterchange-prose-mfvec3f
   source: M.6/table-M.4/38
   surface: host
-  status: gap
+  status: verified
   summary: "MFVec3f has the same file limit and browser capacity: 15,000 values."
-  remaining: "Verify authored limits and the stated behavior or capacity in the configured browser."
+  evidence: ["native:Annex profile arrays count typed tuples and times across encodings", "native:Annex array capacities preserve larger geometry and texture overrides"]
+  finding: PROFILE-ANNEX-ARRAY-CAPACITIES
   sdk:
     disposition: sdk
 
 - id: medicalinterchange-prose-mfvec4d
   source: M.6/table-M.4/39
   surface: host
-  status: gap
+  status: verified
   summary: "MFVec4d has the same file limit and browser capacity: 15,000 values."
-  remaining: "Verify authored limits and the stated behavior or capacity in the configured browser."
+  evidence: ["native:Full profile validates color, vector and rotation array file limits", "native:Annex array capacities preserve larger geometry and texture overrides"]
+  finding: PROFILE-ANNEX-ARRAY-CAPACITIES
   sdk:
     disposition: sdk
 
 - id: medicalinterchange-prose-mfvec4f
   source: M.6/table-M.4/40
   surface: host
-  status: gap
+  status: verified
   summary: "MFVec4f has the same file limit and browser capacity: 15,000 values."
-  remaining: "Verify authored limits and the stated behavior or capacity in the configured browser."
+  evidence: ["native:Full profile validates color, vector and rotation array file limits", "native:Annex array capacities preserve larger geometry and texture overrides"]
+  finding: PROFILE-ANNEX-ARRAY-CAPACITIES
   sdk:
     disposition: sdk
 

@@ -7766,3 +7766,23 @@
     with that limit. CADInterchange's separate ceiling is 16,777,216
     children. The native tests verify 501 is accepted there and leave
     the exact CADInterchange capacity open in the ledger.
+
+
+- id: PROFILE-ANNEX-ARRAY-CAPACITIES
+  nodes: [MetadataDouble, MetadataFloat, MetadataInteger, MetadataSet, Script, ElevationGrid, NormalInterpolator, TextureCoordinate4D, PixelTexture3D]
+  clause: "B.6, C.6, D.6, E.6, F.6, H.6, M.6"
+  severity: major
+  status: fixed
+  summary: Strict X3D 4.0 validation checks general array capacities using typed values and node-specific limits.
+  note: >-
+    The annex array counts apply to the authored values of the nodes
+    listed by each profile. The typed reader counts complete tuples
+    and the same limits apply to declared IS defaults and initialized
+    values. Specific limits retain larger coordinate and geometry
+    buffers, Immersive grid heights, and MedicalInterchange volume
+    and texture payloads. Where the node table gives no per-key
+    exception, interpolator arrays use their general field capacities.
+    Some profiles have no listed standard field of a particular type.
+    Tests exercise those shared type rules through a listed Script
+    where available. The large CADInterchange node-specific
+    capacities remain tracked separately.
