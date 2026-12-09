@@ -99,6 +99,52 @@ def test_obligation_audit_accepts_only_known_legacy_sentences() -> None:
     ]
 
 
+def test_sdk_closure_requires_triage_and_keeps_sdk_splits_open() -> None:
+    baseline = [
+        {"id": "format", "source": "7.2/prose/1", "surface": "document", "status": "gap"},
+        {"id": "clipping", "source": "11.2/prose/1", "surface": "host", "status": "partial"},
+        {"id": "cg", "source": "K.1/prose/1", "surface": "binding", "status": "gap"},
+    ]
+    queue = reg.sdk_closure_queue(baseline, baseline)
+    assert queue == {
+        "baseline": [],
+        "ownership": ["clipping: SDK applicability has not been reviewed", "cg: SDK applicability has not been reviewed"],
+        "SDK work": ["format: gap"],
+    }
+    sdk = dict(baseline[1], id="clipping-planes", split_from="clipping", sdk={"disposition": "sdk"})
+    rows = [
+        dict(baseline[0], status="verified"),
+        dict(baseline[1], sdk={"disposition": "host", "owner": "CPU raster renderer",
+                               "configuration": "ClipPlane", "acceptance": "Compare clipped triangles"}),
+        dict(baseline[2], sdk={"disposition": "optional", "owner": "Cg shader host"}),
+        sdk,
+    ]
+    queue = reg.sdk_closure_queue(rows, baseline)
+    assert queue["baseline"] == []
+    assert queue["ownership"] == ["cg: SDK disposition needs owner, configuration, and acceptance"]
+    assert queue["SDK work"] == ["clipping-planes: partial"]
+    rows[2]["sdk"].update(configuration="Annex K claimed", acceptance="Exercise Cg binding")
+    sdk["status"] = "verified"
+    assert not any(reg.sdk_closure_queue(rows, baseline).values())
+
+
+def test_sdk_closure_preserves_baseline_and_agreed_layer_exception() -> None:
+    source = "35.4.2/prose/1"
+    baseline = [
+        {"id": "missing", "source": "7.2/prose/1"},
+        {"id": "moved", "source": "8.2/prose/1", "legacy": ["8.2@123"]},
+        {"id": "layer-first-explicit-ordinal", "source": source},
+    ]
+    rows = [
+        {"id": "moved", "source": "8.2/prose/1", "status": "verified"},
+        {"id": "gone-split", "source": source, "split_from": "missing", "status": "verified"},
+        {"id": "layer-first-explicit-ordinal", "source": source, "status": "verified"},
+    ]
+    queue = reg.sdk_closure_queue(rows, baseline)
+    assert len(queue["baseline"]) == 4
+    assert not queue["ownership"] and not queue["SDK work"]
+
+
 def test_official_inventory_covers_every_part_one_chapter_and_annex() -> None:
     from scripts import requirements_inventory as inventory
 

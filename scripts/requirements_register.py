@@ -22,6 +22,7 @@ import collections
 import hashlib
 import json
 import re
+import subprocess
 import sys
 from pathlib import Path
 
@@ -35,6 +36,8 @@ REVIEWS = REGISTER.with_name("obligation-reviews.yaml")
 CLAUSES = REPO / "tests" / "scenes" / "spec-clauses.json"
 SCENES = REPO / "tests" / "scenes"
 FINDINGS = REPO / "docs" / "conformance" / "findings.yaml"
+SDK_BASELINE = "47d51ec5a905007ea9f45ed11c9f632aaf73c090"
+SDK_APPROVED_DEVIATIONS = {"layer-first-explicit-ordinal": "LAY-ORDINAL-BASE"}
 
 STANDARD = "ISO/IEC 19775-1:2023 (X3D 4.0)"
 # The chapters of Part 1 that hold numbered clauses with normative text.
@@ -312,6 +315,74 @@ def reviewed_sources(inventory: dict, reviews: dict) -> tuple[set[str], list[str
     return set(expected) - reviewed, errors
 
 
+def sdk_closure_queue(rows: list[dict], baseline: list[dict]) -> dict[str, list[str]]:
+    """Reconcile original duties and identify what still prevents SDK closure."""
+    original = {row["id"]: row for row in baseline}
+    current = {row["id"]: row for row in rows}
+    queues: dict[str, list[str]] = {"baseline": [], "ownership": [], "SDK work": []}
+    for ident, before in original.items():
+        after = current.get(ident)
+        if after is None:
+            queues["baseline"].append(f"{ident}: original obligation missing")
+        elif (after["source"] != before["source"] or
+              not set(before.get("legacy", [])) <= set(after.get("legacy", []))):
+            queues["baseline"].append(f"{ident}: original source or legacy locator lost")
+
+    for ident, row in current.items():
+        status = row["status"]
+        split = row.get("split_from")
+        if split is not None and (ident in original or not isinstance(split, str) or
+                                  split not in original or row["source"] != original[split]["source"]):
+            queues["baseline"].append(f"{ident}: a split must retain the source of its original obligation")
+        approved = SDK_APPROVED_DEVIATIONS.get(ident)
+        if approved and (status != "deviation" or row.get("finding") != approved):
+            queues["baseline"].append(f"{ident}: approved compatibility deviation must remain linked to {approved}")
+            continue
+        if status == "deviation":
+            if not approved:
+                queues["SDK work"].append(f"{ident}: deviation lacks an approved SDK exception")
+            continue
+
+        decision = row.get("sdk")
+        if decision is not None:
+            disposition = decision.get("disposition") if isinstance(decision, dict) else None
+            if disposition not in ("sdk", "host", "optional", "external"):
+                queues["ownership"].append(f"{ident}: invalid SDK applicability decision")
+                continue
+            if disposition != "sdk":
+                if not all(isinstance(decision.get(key), str) and decision[key].strip()
+                           for key in ("owner", "configuration", "acceptance")):
+                    queues["ownership"].append(f"{ident}: SDK disposition needs owner, configuration, and acceptance")
+                continue
+        elif status == "verified" or (status == "informative" and
+                                     original.get(ident, {}).get("status") == "informative"):
+            continue
+        elif row["surface"] not in ("document", "runtime") or status in ("external", "informative"):
+            queues["ownership"].append(f"{ident}: SDK applicability has not been reviewed")
+            continue
+
+        if status != "verified":
+            queues["SDK work"].append(f"{ident}: {status}")
+    return queues
+
+
+def audit_sdk_closure(rows: list[dict], verbose: bool) -> int:
+    loaded = subprocess.run(["git", "show", f"{SDK_BASELINE}:docs/conformance/obligations.yaml"],
+                            cwd=REPO, capture_output=True, text=True)
+    if loaded.returncode:
+        print(f"Unable to read SDK baseline {SDK_BASELINE}: {loaded.stderr.strip()}", file=sys.stderr)
+        return 1
+    baseline = yaml.safe_load(loaded.stdout)
+    queues = sdk_closure_queue(rows, baseline)
+    print(f"SDK closure against {SDK_BASELINE[:8]} ({len(baseline)} baseline obligations): " +
+          ", ".join(f"{len(entries)} {name}" for name, entries in queues.items()))
+    if verbose:
+        for name, entries in queues.items():
+            for entry in entries:
+                print(f"{name}: {entry}")
+    return int(any(queues.values()))
+
+
 def cmd_audit(args) -> int:
     rows = yaml.safe_load(OBLIGATIONS.read_text())
     register = json.loads(REGISTER.read_text())["clauses"]
@@ -347,10 +418,11 @@ def cmd_audit(args) -> int:
         print("Clauses differing from the historical count: " + (", ".join(changed) or "none"))
     if args.unmapped:
         print("\n".join(remaining))
-    if getattr(args, "complete", False) and (remaining or unreviewed):
+    sdk_closure = getattr(args, "sdk_closure", False)
+    if (getattr(args, "complete", False) or sdk_closure) and (remaining or unreviewed):
         print("Full prose review is incomplete.", file=sys.stderr)
         return 1
-    return 0
+    return audit_sdk_closure(rows, getattr(args, "verbose_sdk", False)) if sdk_closure else 0
 
 
 def main() -> int:
@@ -366,6 +438,8 @@ def main() -> int:
     audit.add_argument("--spec", help="compare an optional local Part01 Markdown copy")
     audit.add_argument("--complete", action="store_true", help="require all sources and legacy candidates to be reviewed")
     audit.add_argument("--unmapped", action="store_true", help="list unlinked legacy sentence hashes")
+    audit.add_argument("--sdk-closure", action="store_true", help="also require full SDK closure against the pinned baseline")
+    audit.add_argument("--verbose-sdk", action="store_true", help="list outstanding obligation IDs in the SDK audit")
     audit.set_defaults(fn=cmd_audit)
     args = ap.parse_args()
     return args.fn(args)
