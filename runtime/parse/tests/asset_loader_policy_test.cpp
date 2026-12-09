@@ -94,6 +94,43 @@ struct Fixtures {
 };
 }
 
+TEST_CASE("asset document loading reaches the tenth authored URL in order") {
+  const std::string base = "http://fixtures.invalid/models";
+  const std::string last = base + "/library.x3d";
+  const auto library = scene("<WorldInfo DEF='InlineTail'/>" + proto("Prototype", "<WorldInfo/>"));
+  for (const auto kind : {AssetKind::Inline, AssetKind::ExternProto}) {
+    CAPTURE(static_cast<int>(kind));
+    Calls calls, expected;
+    std::string candidates;
+    for (int i = 0; i < 9; ++i) {
+      const auto filename = "missing-" + std::to_string(i) + ".x3d";
+      candidates += "&quot;./" + filename + "&quot; ";
+      expected.emplace_back(base + "/" + filename, kind);
+    }
+    candidates += "&quot;./library.x3d" +
+        std::string(kind == AssetKind::ExternProto ? "#Prototype" : "") + "&quot;";
+    expected.emplace_back(last, kind);
+    const auto resolvers = assetResolversFrom(memory({{last, library}}, calls));
+    const auto body = kind == AssetKind::Inline
+        ? "<Inline DEF='Loaded' url='" + candidates + "'/>"
+        : "<ExternProtoDeclare name='Remote' url='" + candidates + "'/>"
+          "<ProtoInstance name='Remote' DEF='Loaded'/>";
+    const auto doc = parseDocument(
+        "<X3D version='4.0' profile='Full'><Scene>" + body + "</Scene></X3D>",
+        Encoding::XML, base, resolvers.proto, resolvers.inlineScene);
+    CHECK(calls == expected);
+    CHECK(doc.protoWarnings.empty());
+    CHECK(doc.inlineWarnings.empty());
+    if (kind == AssetKind::Inline) {
+      REQUIRE(doc.scene.expandedInlineScenes.size() == 1);
+      CHECK(doc.scene.expandedInlineScenes.begin()->second->resolve("InlineTail"));
+    } else {
+      REQUIRE(doc.scene.resolve("Loaded"));
+      CHECK(doc.scene.resolve("Loaded")->nodeTypeName() == "WorldInfo");
+    }
+  }
+}
+
 TEST_CASE("asset policy: legacy proto helper never reads a nested local Inline") {
   Fixtures files;
   files.write("forbidden-inline.x3d", scene("<Box/>"));
@@ -307,6 +344,26 @@ TEST_CASE("asset policy: local Inline confinement rejects escape and preserves a
   CHECK(allowed.inlineWarnings.empty());
   CHECK(allowed.scene.expandedInlines.size() == 1);
   positiveControl.expectRead(); // the file-event audit detects a permitted read
+}
+
+TEST_CASE("default document resolvers load confined file URIs") {
+  Fixtures files;
+  files.write("library.x3d", scene("<WorldInfo DEF='FromInline'/>" +
+                                  proto("FromExtern", "<WorldInfo/>")));
+  auto path = files.path("library.x3d");
+  if (!path.starts_with('/')) path.insert(path.begin(), '/');
+  const auto url = "file://" + path;
+  const auto main = scene("<Inline DEF='Included' url='&quot;" + url + "&quot;'/>" +
+                          external("Library", url + "#FromExtern"));
+  const auto allowed = parseDocument(main, Encoding::XML, files.path());
+  CHECK(allowed.inlineWarnings.empty());
+  CHECK(allowed.protoWarnings.empty());
+  REQUIRE(allowed.scene.expandedInlineScenes.size() == 1);
+  CHECK(allowed.scene.expandedInlineScenes.begin()->second->resolve("FromInline"));
+
+  const auto denied = parseDocument(main, Encoding::XML, files.path("nested"));
+  CHECK(denied.inlineWarnings.size() == 1);
+  CHECK(denied.protoWarnings.size() == 1);
 }
 
 TEST_CASE("asset policy: URL resolution retains authority query and significant path segments") {

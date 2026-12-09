@@ -1,6 +1,6 @@
 ---
 title: "ADR-0038: Default Local Resolver Confines Includes to the Source Subtree"
-summary: The default Inline/EXTERNPROTO file resolvers canonicalize a file-like url and confine it to a configurable root — defaulting to the parsed file's own directory (secure for untrusted input), widenable to a trusted content tree so legitimate `../` cross-directory refs resolve. Absolute urls and escapes above the root are rejected (SEC-3); the canonical path doubles as the cycle-guard key so spelling aliases cannot defeat it (SEC-4).
+summary: The default Inline/EXTERNPROTO file resolvers canonicalize a file-like url and confine it to a configurable root — defaulting to the parsed file's own directory (secure for untrusted input), widenable to a trusted content tree so legitimate `../` cross-directory refs resolve. Bare absolute paths and escapes above the root are rejected (SEC-3); the canonical path doubles as the cycle-guard key so spelling aliases cannot defeat it (SEC-4).
 tags: [adr, security, path-traversal, ssrf, inline, externproto, resolver, dos]
 updated: 2026-06-27
 related:
@@ -46,10 +46,12 @@ Both default resolvers route the url through one helper,
 (`runtime/parse/PathConfine.hpp`), and use its result as **both** the file path
 **and** the cycle-guard key:
 
-1. **Reject absolute urls** outright — the default local resolver never reads by
-   absolute path.
-2. **Canonicalize** `baseDir / url` with `std::filesystem::weakly_canonical`
-   (resolves `.`/`..` and symlinks even when the target does not yet exist).
+1. Accept a relative path or an explicit `file:` URI with an empty authority
+   or `localhost`. Decode the URI path before checking it. Reject bare absolute
+   paths and other file authorities.
+2. Resolve relative paths against `baseDir` and canonicalize the result with
+   `std::filesystem::weakly_canonical`. This resolves `.`, `..`, and symlinks
+   even when the target does not yet exist.
 3. **Confine** the result to `confineRoot`'s subtree: if the canonical path is
    not `confineRoot` itself or strictly under it (`lexically_relative` begins
    with `..`), reject it.
@@ -69,11 +71,12 @@ own dir) blocks that legitimate pattern, so the root is a parameter:
 - **Default — the top-level file's own directory.** `parseFile(path)` (and a
   direct `parseDocument` with only a `baseUrl`) root confinement at the source
   file's directory: a tight, secure default for **untrusted** standalone content
-  — `../` cross-directory reads and absolute reads are both rejected.
+  — any relative path or explicit file URI whose target escapes that directory
+  is rejected.
 - **Trusted content tree — a widened root.** `parseFile(path, confineRoot)` /
   `parseDocument(…, confineRoot)` let a tool or embedder that is parsing a known
   content tree pass the tree root, so `../` references that stay **within** the
-  tree resolve, while absolute paths and escapes **above** the root stay blocked.
+  tree resolve. The same confinement check applies to explicit file URIs.
   The conformance CLI gate uses this (root = the corpus root) to validate the
   Savage-style content it is given.
 
@@ -105,9 +108,8 @@ seam's job; an embedder needing them supplies its own resolver.
   cross-directory references does not resolve — by design, for untrusted input.
   Callers that trust the content pass a wider `confineRoot`; embedders needing
   non-filesystem access inject a resolver (the seam was already that path).
-- A url previously read by absolute path now returns nothing. Absolute
-  inter-file references are non-portable anyway; authored content uses relative
-  urls.
+- Relative URLs keep a scene portable across directories. An explicit file URI
+  ties the reference to its absolute path on disk.
 - The root is carried in a `thread_local`, so a resolver that itself spawns
   parsing on another thread would not inherit it (the default resolvers do not).
 - Confinement is lexical-after-canonicalization, not a sandbox: it bounds the
