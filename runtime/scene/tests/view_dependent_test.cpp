@@ -795,6 +795,50 @@ TEST_CASE("view dependent: transform sensor box scales with parent") {
   CHECK(active);
 }
 
+TEST_CASE("view dependent: transform sensor uses the union of active instances") {
+  auto target = createX3DNode("Transform");
+  setF(target, "translation", std::any(SFVec3f{11, 0, 0}));
+  auto sensor = createX3DNode("TransformSensor");
+  setF(sensor, "size", std::any(SFVec3f{4, 4, 4}));
+  setF(sensor, "targetObject", std::any(target));
+  auto first = createX3DNode("Transform");
+  setF(first, "children", std::any(MFNode{sensor}));
+  auto second = createX3DNode("Transform");
+  setF(second, "translation", std::any(SFVec3f{10, 0, 0}));
+  setF(second, "rotation", std::any(SFRotation{0, 0, 1, 1.57079632679f}));
+  setF(second, "children", std::any(MFNode{sensor}));
+  auto choice = createX3DNode("Switch");
+  setF(choice, "whichChoice", std::any(SFInt32{0}));
+  setF(choice, "children", std::any(MFNode{second}));
+  Scene scene;
+  scene.addRootNode(first);
+  scene.addRootNode(choice);
+  scene.addRootNode(target);
+  X3DExecutionContext ctx;
+  ctx.buildSceneGraph(scene);
+  attachViewDependent(scene, ctx);
+
+  ctx.tick(1.0);
+  CHECK(getF<SFBool>(sensor, "isActive"));
+  CHECK(getF<SFTime>(sensor, "enterTime") == 1.0);
+  const auto position = getF<SFVec3f>(sensor, "position_changed");
+  CHECK(feq(position.x, 0.0f));
+  CHECK(feq(position.y, -1.0f));
+  const auto orientation = getF<SFRotation>(sensor, "orientation_changed");
+  CHECK(feq(orientation.z * orientation.angle, -1.57079632679f));
+
+  ctx.postEvent(choice.get(), "whichChoice", std::any(SFInt32{-1}));
+  ctx.tick(2.0);
+  CHECK_FALSE(getF<SFBool>(sensor, "isActive"));
+  CHECK(getF<SFTime>(sensor, "exitTime") == 2.0);
+
+  ctx.postEvent(target.get(), "translation", std::any(SFVec3f{1, 0, 0}));
+  ctx.tick(3.0);
+  CHECK(getF<SFBool>(sensor, "isActive"));
+  CHECK(getF<SFTime>(sensor, "enterTime") == 3.0);
+  CHECK(feq(getF<SFVec3f>(sensor, "position_changed").x, 1.0f));
+}
+
 TEST_CASE("view dependent: transform sensor scale rotation") {
   const SFRotation rx{1, 0, 0, 1.57079632679f};
   const auto uniform = transformSensorRotation({3, 3, 3}, rx);

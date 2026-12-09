@@ -3247,9 +3247,10 @@
 - id: environmental-transform-union
   source: 22.4.2/prose/6
   surface: runtime
-  status: gap
+  status: verified
   summary: An instanced TransformSensor uses all its disjoint boxes and reports the pose in the active box's frame.
-  remaining: The runtime's TransformSensor update resolves one sensor transform. Verify and implement active-path union behavior as required.
+  evidence:
+    - "native:view dependent: transform sensor uses the union of active instances"
 
 - id: environmental-visibility-conservative
   source: 22.4.3@37185fa4e6f1

@@ -160,7 +160,7 @@ public:
       collectActive(ctx);
     }
     else for (const auto &[node, active] : sensorActive_)
-      sensorPaths_[node].push_back(ctx.worldTransformAny(node));
+      sensorPaths_[node].push_back({ctx.worldTransformAny(node), {}});
     for (auto &[node, active] : sensorActive_) {
       if (gate && !sensorPaths_.count(node)) {
         deactivateIfActive(node, active, now, ctx);
@@ -256,7 +256,10 @@ private:
     if (layoutHere) ++layoutDepth_;
     if (sensorActive_.count(const_cast<X3DNode *>(n))) {
       auto &paths = sensorPaths_[n];
-      if (paths.empty() || paths.back().m != world.m) paths.push_back(world);
+      if (dynamic_cast<const x3d::nodes::TransformSensor *>(n) != nullptr)
+        paths.push_back({world, walkPath_});
+      else if (paths.empty() || paths.back().world.m != world.m)
+        paths.push_back({world, {}});
     }
     const std::string t = n->nodeTypeName();
     if (t == "Switch") {
@@ -438,7 +441,7 @@ private:
     Mat4 w = pst.world;
     const auto &paths = sensorPaths_[node];
     for (std::size_t i = 0; i < paths.size(); ++i) {
-      const Mat4 path = geographic ? paths[i] * tangent : paths[i];
+      const Mat4 path = geographic ? paths[i].world * tangent : paths[i].world;
       if (insideBox(path.inverse().transformPoint(eyeWorld), center, size)) {
         w = path;
         pst.pathIndex = i;
@@ -447,7 +450,7 @@ private:
       }
     }
     if (!inside && !paths.empty()) {
-      w = paths[std::min(pst.pathIndex, paths.size() - 1)];
+      w = paths[std::min(pst.pathIndex, paths.size() - 1)].world;
       if (geographic) w = w * tangent;
     }
     const Mat4 inv = w.inverse();
@@ -533,8 +536,8 @@ private:
     if (size.x > 0 && size.y > 0 && size.z > 0) {
       const SFVec3f center = geombounds::getField<SFVec3f>(*node, "center", {0, 0, 0});
       // §22.4.3: visibility is the union of active DEF/USE instances.
-      for (const Mat4 &w : sensorPaths_[node])
-        if (boxInFrustum(w, center, size, ctx, ctx.layerOf(node))) { visible = true; break; }
+      for (const auto &path : sensorPaths_[node])
+        if (boxInFrustum(path.world, center, size, ctx, ctx.layerOf(node))) { visible = true; break; }
     }
     if (visible != last) {
       last = visible;
@@ -544,10 +547,7 @@ private:
     }
   }
 
-  // §22.4.2 TransformSensor: tracks targetObject's world AABB against a
-  // sensor-local box (center + size); fires isActive/enterTime/exitTime on
-  // boundary transitions; while inside, fires position_changed /
-  // orientation_changed relative to center in the sensor's local frame.
+  // §22.4.2: test the union of active boxes and report pose in the matching box's frame.
   void updateTransform(X3DNode *node, bool &last, double now, X3DExecutionContext &ctx) {
     if (!geombounds::getField<bool>(*node, "enabled", true)) {
       deactivateIfActive(node, last, now, ctx);
@@ -564,9 +564,6 @@ private:
       deactivateIfActive(node, last, now, ctx); // zero-volume box -> inert
       return;
     }
-    // Both frames are read live, so a transform written earlier in this
-    // timestamp moves the sensor or the target in this tick's report.
-    const Mat4 sw = ctx.worldTransformAny(node);
     // worldTransformAny walks up via TransformSystem's parent index, so a target
     // shared between targetObject (non-Transform path) and a Transform ancestor
     // (Transform-children path) still resolves through the Transform ancestor.
@@ -574,22 +571,39 @@ private:
     // The target in the sensor's coordinate system, where the region is an
     // axis-aligned box: its bounds there, or the point at its own origin when
     // it has no geometry yet (an empty Transform).
-    const Mat4 rel = sw.inverse() * tw;
-    Aabb tb = ctx.localBounds(target.get()).transformed(rel);
-    if (tb.empty) tb.expand(rel.transformPoint({0, 0, 0}));
-    // Active iff the target's bounds meet the region (§22.4.2 "enters ... a
-    // region in space").
-    const bool inside =
-        tb.min.x <= center.x + size.x * 0.5f && tb.max.x >= center.x - size.x * 0.5f &&
-        tb.min.y <= center.y + size.y * 0.5f && tb.max.y >= center.y - size.y * 0.5f &&
-        tb.min.z <= center.z + size.z * 0.5f && tb.max.z >= center.z - size.z * 0.5f;
     auto &st = trSensorState_[node];
+    const Aabb targetBounds = ctx.localBounds(target.get());
+    auto boundsInSensor = [&](const Mat4 &relative) {
+      Aabb bounds = targetBounds.transformed(relative);
+      if (bounds.empty) bounds.expand(relative.transformPoint({0, 0, 0}));
+      return bounds;
+    };
+    Mat4 rel = st.world.inverse() * tw;
+    Aabb tb;
+    bool inside = false;
+    for (const auto &path : sensorPaths_[node]) {
+      const Mat4 relative = path.world.inverse() * tw;
+      const Aabb bounds = boundsInSensor(relative);
+      // On exit, sample the previously occupied placement if it is still present.
+      if (path.nodes == st.path) rel = relative;
+      if (bounds.min.x <= center.x + size.x * 0.5f && bounds.max.x >= center.x - size.x * 0.5f &&
+          bounds.min.y <= center.y + size.y * 0.5f && bounds.max.y >= center.y - size.y * 0.5f &&
+          bounds.min.z <= center.z + size.z * 0.5f && bounds.max.z >= center.z - size.z * 0.5f) {
+        rel = relative;
+        tb = bounds;
+        st.world = path.world;
+        st.path = path.nodes;
+        inside = true;
+        break;
+      }
+    }
     if (inside || last) {
       // §22.4.2: pose outputs are in the sensor's coordinate system, at enter
       // and exit times too. Every entry sends both; between entry and exit
       // each is sent when it changes (ENV-04); the exit sends the ones that
       // changed.
       if (inside && !last) st.has = false;
+      if (!inside) tb = boundsInSensor(rel);
       // Position: the centre of the target's bounds.
       const SFVec3f posLocal = tb.center();
       // The relative basis can contain scale and shear from either hierarchy.
@@ -627,7 +641,19 @@ private:
   struct MotionState { bool has = false; SFVec3f eyeWorld{}; double t = 0.0; };
 
   // Last emitted TransformSensor pose, for change-gating.
-  struct TransformSensorState { bool has = false; SFVec3f pos{}; SFRotation ori{}; };
+  struct TransformSensorState {
+    bool has = false;
+    SFVec3f pos{};
+    SFRotation ori{};
+    Mat4 world = Mat4::identity();
+    extract::PathKey path;
+  };
+
+  struct SensorPath {
+    Mat4 world;
+    // TransformSensor follows the occupied placement across motion and branch selection.
+    extract::PathKey nodes;
+  };
 
   ViewVolume viewVolume_{};
   std::unordered_map<X3DNode *, int> lodLevel_;      // last announced level
@@ -635,7 +661,7 @@ private:
   std::unordered_map<X3DNode *, ProxState> proxState_;
   std::unordered_map<X3DNode *, TransformSensorState> trSensorState_;
   std::unordered_map<X3DNode *, MotionState> motion_;
-  std::unordered_map<const X3DNode *, std::vector<Mat4>> sensorPaths_;
+  std::unordered_map<const X3DNode *, std::vector<SensorPath>> sensorPaths_;
   std::unordered_set<const X3DNode *> sensorBelow_;
   // The collectActive walk's current path and how many §36 layout frames it is under.
   extract::PathKey walkPath_;
