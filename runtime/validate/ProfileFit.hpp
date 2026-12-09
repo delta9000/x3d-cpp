@@ -41,6 +41,15 @@ std::vector<Component> profileComponents(Profile profile, std::optional<core::X3
 
 /// X3D 4.x §9.3.2: declarations the referenced model makes above its source
 /// document's capabilities. The comparison includes implicit profile levels.
+struct ModelCapabilities {
+  std::optional<Profile> profile;
+  std::optional<core::X3DVersion> version;
+  std::span<const Component> components;
+
+  bool limitsReferences() const { return version && version->major >= 4 && profile; }
+};
+
+std::vector<Component> modelComponentShortfalls(ModelCapabilities source, ModelCapabilities model);
 std::vector<Component> modelComponentShortfalls(const Scene &source, const Scene &model);
 
 std::optional<Profile> fittingProfile(const Scene &scene,

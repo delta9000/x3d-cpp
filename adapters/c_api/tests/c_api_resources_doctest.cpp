@@ -110,6 +110,47 @@ TEST_CASE("C API: a watched GeoMetadata link uses the metadata resource kind") {
   CHECK(x3d_session_destroy(session) == X3D_OK);
 }
 
+TEST_CASE("C API: incompatible EXTERNPROTO produces a profile error and loads the fallback") {
+  Host host;
+  host.delivered["memory://world/high.x3d"] = R"(
+    <X3D profile='Interchange' version='4.0'>
+      <head><component name='Scripting' level='1'/></head>
+      <Scene><ProtoDeclare name='Item'><ProtoBody><WorldInfo/></ProtoBody></ProtoDeclare></Scene>
+    </X3D>)";
+  host.delivered["memory://world/fit.x3d"] = R"(
+    <X3D profile='Interchange' version='4.0'><Scene>
+      <ProtoDeclare name='Item'><ProtoBody><Shape><Box/></Shape></ProtoBody></ProtoDeclare>
+    </Scene></X3D>)";
+  const std::string source = R"(<X3D profile='Interchange' version='4.0'>
+    <head><component name='Networking' level='3'/></head><Scene>
+      <ExternProtoDeclare name='External' url='"high.x3d#Item" "fit.x3d#Item"'/>
+      <ProtoInstance name='External'/>
+    </Scene></X3D>)";
+  x3d_doc *doc = nullptr;
+  REQUIRE(x3d_doc_load_memory_with_resources(source.data(), source.size(), X3D_ENCODING_XML,
+              "memory://world", fetch, &host, &doc) == X3D_OK);
+  CHECK(host.asked["memory://world/high.x3d"] == 1);
+  CHECK(host.asked["memory://world/fit.x3d"] == 1);
+  x3d_diagnostics *diagnostics = nullptr;
+  REQUIRE(x3d_doc_validate(doc, &diagnostics) == X3D_OK);
+  size_t count = 0;
+  REQUIRE(x3d_diagnostics_count(diagnostics, &count) == X3D_OK);
+  unsigned capabilityErrors = 0;
+  for (size_t i = 0; i < count; ++i) {
+    x3d_diagnostic entry{};
+    REQUIRE(x3d_diagnostics_get(diagnostics, i, &entry) == X3D_OK);
+    if (entry.category == X3D_DIAGNOSTIC_PROFILE && entry.severity == X3D_DIAGNOSTIC_ERROR &&
+        std::string_view(entry.message).find("Scripting:1") != std::string_view::npos)
+      ++capabilityErrors;
+  }
+  CHECK(capabilityErrors == 1);
+  x3d_diagnostics_free(diagnostics);
+  x3d_session *session = nullptr;
+  REQUIRE(x3d_session_create(&doc, &session) == X3D_OK);
+  CHECK(itemCount(session) == 1);
+  REQUIRE(x3d_session_destroy(session) == X3D_OK);
+}
+
 TEST_CASE("C API: a pending EXTERNPROTO returns X3D_PENDING until its bytes arrive") {
   Host host;
   const std::string xml =

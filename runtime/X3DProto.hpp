@@ -96,7 +96,7 @@ struct DeferredProtoRoute {
 struct ProtoWarning {
   enum class Kind {
     UnresolvedExtern, MissingDeclaration, InterfaceMismatch,
-    RecursionLimit, UnknownField, BuiltinShadow, SourceWarning
+    RecursionLimit, UnknownField, BuiltinShadow, SourceWarning, CapabilityMismatch
   };
   Kind kind;
   std::string instanceName;
@@ -293,6 +293,7 @@ struct ProtoDeclaration {
   std::optional<std::string> sourceBaseUrl;
   // Diagnostics of the fetched source document, hoisted on EXTERN expansion.
   std::vector<ProtoWarning> sourceWarnings;
+  std::vector<Component> sourceComponents{};
 };
 
 /**
@@ -308,6 +309,10 @@ struct ExternProtoDeclaration {
   std::string appinfo;
   std::string documentation;
   std::optional<std::string> sourceBaseUrl;
+  // A declaration in a library body can be expanded in another world.
+  std::optional<Profile> sourceProfile{};
+  std::optional<core::X3DVersion> sourceVersion{};
+  std::vector<Component> sourceComponents{};
 };
 
 /**

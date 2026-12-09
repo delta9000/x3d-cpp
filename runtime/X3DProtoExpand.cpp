@@ -2,6 +2,7 @@
 // PROTO instance expansion.
 
 #include "X3DProtoExpand.hpp"
+#include "validate/ProfileFit.hpp"
 
 namespace x3d::runtime::proto_detail {
 std::optional<FieldInfo> findIsBodyField(const X3DNode &n,
@@ -198,6 +199,42 @@ ProtoPeersByPrimary protoPeersInSceneOrder(const Scene &scene) {
   return peers;
 }
 
+static std::shared_ptr<ProtoDeclaration> resolveCompatibleExtern(
+    const ProtoInstance &instance, const Scene &scene,
+    const x3d::codec::ProtoDeclarationResolver &resolve, const std::string &base,
+    std::vector<ProtoWarning> &warnings) {
+  const auto &external = *instance.externDeclaration;
+  const auto sourceBase = external.sourceBaseUrl.value_or(base);
+  const ModelCapabilities source = (external.sourceBaseUrl || external.sourceVersion)
+      ? ModelCapabilities{external.sourceProfile, external.sourceVersion, external.sourceComponents}
+      : ModelCapabilities{scene.sourceProfile, scene.sourceVersion, scene.sourceComponents};
+  if (!source.limitsReferences()) return resolve(external.url, sourceBase);
+
+  for (const auto &url : external.url) {
+    if (url.empty()) continue;
+    auto candidate = resolve({url}, sourceBase);
+    if (!candidate) continue;
+    const ModelCapabilities model{candidate->sourceProfile, candidate->sourceVersion,
+                                  candidate->sourceComponents};
+    const auto shortfalls = modelComponentShortfalls(source, model);
+    if (shortfalls.empty()) return candidate;
+    for (const auto &[component, level] : shortfalls) {
+      const std::string detail = "external PROTO requires component " + component + ":" +
+          std::to_string(level) + " above the declaring document's capabilities";
+      if (std::any_of(warnings.begin(), warnings.end(), [&](const ProtoWarning &warning) {
+            return warning.kind == ProtoWarning::Kind::CapabilityMismatch &&
+                   warning.resource.sourceUrl == sourceBase && warning.resource.url == url &&
+                   warning.resource.nodeDEF == external.name && warning.detail == detail;
+          }))
+        continue;
+      warnings.push_back({ProtoWarning::Kind::CapabilityMismatch, instance.name, detail,
+                          {extract::ResourceDiagnostic::Reason::CapabilityMismatch, sourceBase,
+                           url, "ExternProtoDeclare", external.name, "url"}});
+    }
+  }
+  return nullptr;
+}
+
 std::shared_ptr<X3DNode> expandInstance(ProtoInstance &inst, Scene &scene,
                                         const x3d::codec::ProtoDeclarationResolver &resolver,
                                         const std::string &baseUrl,
@@ -220,8 +257,7 @@ std::shared_ptr<X3DNode> expandInstance(ProtoInstance &inst, Scene &scene,
     // attempt, even when a prior attempt retained its selected declaration.
     inst.declaration.reset();
     try {
-      decl = resolver(inst.externDeclaration->url,
-                      inst.externDeclaration->sourceBaseUrl.value_or(baseUrl));
+      decl = resolveCompatibleExtern(inst, scene, resolver, baseUrl, warnings);
     } catch (const x3d::codec::ProtoPendingError &pending) {
       // Not yet, not failed: the instance stays unexpanded with no warning.
       auto &urls = scene.pendingExternProtos;

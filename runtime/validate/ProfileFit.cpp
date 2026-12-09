@@ -182,15 +182,14 @@ std::vector<Component> profileComponents(Profile profile, std::optional<core::X3
   return out;
 }
 
-std::vector<Component> modelComponentShortfalls(const Scene &source, const Scene &model) {
-  if (!source.sourceVersion || source.sourceVersion->major < 4 || !source.sourceProfile)
-    return {};
-  const auto declaredLevels = [](const Scene &scene) {
+std::vector<Component> modelComponentShortfalls(ModelCapabilities source, ModelCapabilities model) {
+  if (!source.limitsReferences()) return {};
+  const auto declaredLevels = [](ModelCapabilities document) {
     std::map<std::string, int> levels;
-    if (scene.sourceProfile)
-      for (const auto &component : profileComponents(*scene.sourceProfile, scene.sourceVersion))
+    if (document.profile)
+      for (const auto &component : profileComponents(*document.profile, document.version))
         levels.emplace(component.name, component.level);
-    for (const auto &component : scene.sourceComponents) {
+    for (const auto &component : document.components) {
       auto &level = levels[component.name];
       level = std::max(level, component.level);
     }
@@ -204,6 +203,11 @@ std::vector<Component> modelComponentShortfalls(const Scene &source, const Scene
       out.push_back({component, level});
   }
   return out;
+}
+
+std::vector<Component> modelComponentShortfalls(const Scene &source, const Scene &model) {
+  return modelComponentShortfalls({source.sourceProfile, source.sourceVersion, source.sourceComponents},
+                                  {model.sourceProfile, model.sourceVersion, model.sourceComponents});
 }
 
 std::optional<Profile> fittingProfile(const Scene &scene, std::span<const Profile> candidates) {

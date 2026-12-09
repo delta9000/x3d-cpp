@@ -234,9 +234,10 @@ void fontStyleValues(const Font &font, Diagnostics &out) {
 void readerDiagnostics(const X3DDocument &doc, Diagnostics &out) {
   for (const auto &w : doc.rangeWarnings) add(out, Category::Range, Severity::Warning, w.message());
   for (const auto &w : doc.protoWarnings)
-    add(out, Category::Proto, Severity::Warning, w.instanceName + ": " + w.detail, &w.resource);
+    if (w.resource.reason != extract::ResourceDiagnostic::Reason::CapabilityMismatch)
+      add(out, Category::Proto, Severity::Warning, w.instanceName + ": " + w.detail, &w.resource);
   for (const auto &w : doc.inlineWarnings) {
-    if (w.kind == InlineWarning::Kind::CapabilityMismatch) continue;
+    if (w.resource.reason == extract::ResourceDiagnostic::Reason::CapabilityMismatch) continue;
     std::string message = w.detail;
     if (!w.inlineDEF.empty()) message = "Inline DEF=" + w.inlineDEF + ": " + message;
     add(out, Category::Inline, Severity::Warning, std::move(message), &w.resource);
@@ -1844,9 +1845,12 @@ void profileExceedances(const X3DDocument &doc, Diagnostics &out) {
     add(out, Category::ProfileExceeded, Severity::Error, std::move(message));
   }
   for (const auto &warning : doc.inlineWarnings) {
-    if (warning.kind == InlineWarning::Kind::CapabilityMismatch)
+    if (warning.resource.reason == extract::ResourceDiagnostic::Reason::CapabilityMismatch)
       add(out, Category::ProfileExceeded, Severity::Error, warning.detail, &warning.resource);
   }
+  for (const auto &warning : doc.protoWarnings)
+    if (warning.resource.reason == extract::ResourceDiagnostic::Reason::CapabilityMismatch)
+      add(out, Category::ProfileExceeded, Severity::Error, warning.detail, &warning.resource);
   restrictedFaceListLimits(doc.scene, doc.profile, doc.head.components, out);
   profileAuthoredLimits(doc.scene, out);
   // Each loaded document has its own profile. Accumulate Inline diagnostics

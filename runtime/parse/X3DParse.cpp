@@ -159,6 +159,14 @@ void snapshotSourceProvenance(runtime::X3DDocument &doc,
   doc.scene.sourceVersion = runtime::parseX3DVersion(doc.version);
   doc.scene.sourceComponents = doc.head.components;
   doc.scene.sourceUnits = doc.head.units;
+  std::unordered_set<runtime::ExternProtoDeclaration *> visitedExterns;
+  const auto visitExtern = [&](const std::shared_ptr<runtime::ExternProtoDeclaration> &decl) {
+    if (!decl || !visitedExterns.insert(decl.get()).second) return;
+    decl->sourceBaseUrl = baseUrl;
+    decl->sourceProfile = doc.scene.sourceProfile;
+    decl->sourceVersion = doc.scene.sourceVersion;
+    decl->sourceComponents = doc.scene.sourceComponents;
+  };
   std::unordered_set<runtime::ProtoDeclaration *> visited;
   std::unordered_set<const x3d::nodes::X3DNode *> visitedNodes;
   auto visitNode = [&](auto &&self,
@@ -169,8 +177,7 @@ void snapshotSourceProvenance(runtime::X3DDocument &doc,
     if (auto wrapper =
             std::dynamic_pointer_cast<runtime::ProtoInstanceTemplate>(node)) {
       visitDecl(wrapper->instance.declaration);
-      if (wrapper->instance.externDeclaration)
-        wrapper->instance.externDeclaration->sourceBaseUrl = baseUrl;
+      visitExtern(wrapper->instance.externDeclaration);
       for (auto &value : wrapper->instance.fieldValues) {
         value.sourceUnits = doc.head.units;
         value.sourceBaseUrl = baseUrl;
@@ -198,6 +205,7 @@ void snapshotSourceProvenance(runtime::X3DDocument &doc,
     decl->sourceUnits = doc.head.units;
     decl->sourceProfile = doc.scene.sourceProfile;
     decl->sourceVersion = doc.scene.sourceVersion;
+    decl->sourceComponents = doc.scene.sourceComponents;
     decl->sourceBaseUrl = baseUrl;
     auto visitDecl = [&](const auto &nested) { self(self, nested); };
     for (const auto &field : decl->interface)
@@ -208,21 +216,20 @@ void snapshotSourceProvenance(runtime::X3DDocument &doc,
     for (const auto &statement : decl->body.statements)
       if (statement.kind == runtime::ProtoBodyStatement::Kind::Proto)
         self(self, statement.proto);
-      else if (statement.externProto)
-        statement.externProto->sourceBaseUrl = baseUrl;
+      else
+        visitExtern(statement.externProto);
     for (const auto &[parent, statements] : decl->body.nodeStatements) {
       if (parent.expired()) continue;
       for (const auto &statement : statements) {
         if (statement.kind == runtime::ProtoBodyStatement::Kind::Proto)
           self(self, statement.proto);
-        else if (statement.externProto)
-          statement.externProto->sourceBaseUrl = baseUrl;
+        else
+          visitExtern(statement.externProto);
       }
     }
     for (auto &nested : decl->body.nestedInstances) {
       self(self, nested.declaration);
-      if (nested.externDeclaration)
-        nested.externDeclaration->sourceBaseUrl = baseUrl;
+      visitExtern(nested.externDeclaration);
       for (auto &value : nested.fieldValues) {
         value.sourceUnits = doc.head.units;
         value.sourceBaseUrl = baseUrl;
@@ -234,10 +241,10 @@ void snapshotSourceProvenance(runtime::X3DDocument &doc,
   for (const auto &decl : doc.scene.protoDeclarations)
     visit(visit, decl);
   for (const auto &decl : doc.scene.externProtoDeclarations)
-    if (decl) decl->sourceBaseUrl = baseUrl;
+    visitExtern(decl);
   for (auto &inst : doc.scene.protoInstances) {
     visit(visit, inst.declaration);
-    if (inst.externDeclaration) inst.externDeclaration->sourceBaseUrl = baseUrl;
+    visitExtern(inst.externDeclaration);
     auto visitDecl = [&](const auto &nested) { visit(visit, nested); };
     for (auto &value : inst.fieldValues) {
       value.sourceUnits = doc.head.units;
@@ -579,8 +586,13 @@ loadLocalInline(const std::vector<std::string> &urls, const std::string &baseUrl
       runtime::X3DDocument sub =
           parseFile(path, confineRoot); // recurses (expands sub-Inlines)
       for (auto &warning : sub.inlineWarnings)
-        if (warning.kind == runtime::InlineWarning::Kind::CapabilityMismatch)
+        if (warning.resource.reason == runtime::extract::ResourceDiagnostic::Reason::CapabilityMismatch)
           sub.scene.pendingInlineWarnings.push_back(std::move(warning));
+      for (auto &warning : sub.protoWarnings)
+        if (warning.resource.reason == runtime::extract::ResourceDiagnostic::Reason::CapabilityMismatch)
+          sub.scene.pendingInlineWarnings.push_back(
+              {runtime::InlineWarning::Kind::CapabilityMismatch, {}, std::move(warning.detail),
+               std::move(warning.resource)});
       result = std::make_shared<runtime::Scene>(std::move(sub.scene));
     } catch (const ParseResourceLimitError &) {
       throw;
