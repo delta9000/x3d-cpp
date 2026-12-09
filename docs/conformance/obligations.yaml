@@ -797,7 +797,7 @@
   split_from: full-url-fallback-capacity
   surface: runtime
   status: verified
-  summary: "GeoLOD tries ten ordered candidates for the root and all four child tiles using the containing document's base. A pending candidate holds its place before the next is attempted."
+  summary: "GeoLOD tries ten ordered candidates for the root and all four child tiles using the containing document's base. A pending candidate holds its place without refetching earlier candidates."
   evidence: ["native:Session: GeoLOD loads the tenth URL of every tile from its document base"]
 
 - id: full-url-fallback-capacity-dis
@@ -6300,7 +6300,7 @@
   status: partial
   summary: "A loaded child document requests only components available to its parent."
   evidence: ["native:local Inline rejects incompatible capabilities and imports the fallback", "native:Session: nested deferred Inline uses its containing profile through fallback"]
-  remaining: "Trace capability acceptance for other model URL consumers, including GeoLOD and EXTERNPROTO."
+  remaining: "Trace capability acceptance for other model URL consumers, including EXTERNPROTO."
 
 - id: networking-url-component-subset-inline
   source: 9.3.2@c43bbcc02d2d
@@ -6317,6 +6317,14 @@
   status: verified
   summary: "Ordered Anchor dispatch checks a parsed X3D candidate against the Anchor's authoring document, including when the Anchor originates in an Inline. An absent component rejects the candidate."
   evidence: ["native:resolver base: Anchor rejects worlds outside the Inline's declared capabilities"]
+
+- id: networking-url-component-subset-geolod
+  source: 9.3.2@c43bbcc02d2d
+  split_from: networking-url-component-subset
+  surface: runtime
+  status: verified
+  summary: "GeoLOD rejects a tile model declaring components absent from the GeoLOD's containing document, including a GeoLOD loaded by Inline."
+  evidence: ["native:Session: GeoLOD loads the tenth URL of every tile from its document base"]
 
 - id: networking-url-component-level
   source: 9.3.2@005b495ba7d0
@@ -6341,6 +6349,14 @@
   status: verified
   summary: "Anchor checks use effective PROFILE and COMPONENT levels. A candidate requesting a higher level is rejected even if its scene is empty. An explicitly declared level allows a candidate requesting that level."
   evidence: ["native:resolver base: Anchor rejects worlds outside the Inline's declared capabilities"]
+
+- id: networking-url-component-level-geolod
+  source: 9.3.2@005b495ba7d0
+  split_from: networking-url-component-level
+  surface: runtime
+  status: verified
+  summary: "GeoLOD checks every root and child tile Scene against the effective PROFILE and COMPONENT levels in its source. A higher requested level rejects that candidate."
+  evidence: ["native:Session: GeoLOD loads the tenth URL of every tile from its document base"]
 
 - id: networking-url-component-fallback
   source: 9.3.2@a63fdcdffb92
@@ -6367,6 +6383,14 @@
   evidence:
     - "native:resolver base: Anchor rejects worlds outside the Inline's declared capabilities"
     - "native:C API: replacement world URL selects its startup camera without scripts"
+
+- id: networking-url-component-fallback-geolod
+  source: 9.3.2@a63fdcdffb92
+  split_from: networking-url-component-fallback
+  surface: runtime
+  status: verified
+  summary: "GeoLOD reports the rejected candidate with its authoring base and tile field, resumes a pending fallback without refetching earlier entries, and keeps showing the root until all specified child tiles load."
+  evidence: ["native:Session: GeoLOD loads the tenth URL of every tile from its document base"]
 
 - id: networking-anchor-host-navigation
   source: 9.4.1@0b3d78d9a772
@@ -15246,21 +15270,22 @@
   source: 25.3.4/prose/7
   legacy: ["25.3.4@2323dd5ce5df"]
   surface: runtime
-  status: partial
+  status: verified
   summary: "GeoLOD presents a root source until every specified near tile is loaded, unloads near tiles when outside range, and permits a shared recent-tile cache. Root URL and inline root are alternative sources. The tile order follows Figure 25.1. Visibility affects only display."
   evidence:
+    - "native:view dependent: geo LOD levels"
     - "native:GeoLOD URL tiles wait, switch, unload, and recurse"
     - "native:Session: GeoLOD loads the tenth URL of every tile from its document base"
-  remaining: "Verify the illustrated four-slot ordering, partial child sets, visible FALSE events and optional cache behavior."
 
 - id: geospatial-prose-lod-events
   source: 25.3.4/prose/10
   legacy: ["25.3.4@7e32f64c9981", "25.3.4@fa71577799a4"]
   surface: runtime
-  status: partial
+  status: verified
   summary: "Changes to the selected children publish the children set and level_changed, with 0 for the root tile and 1 for selected near tiles."
-  evidence: ["native:GeoLOD URL tiles wait, switch, unload, and recurse"]
-  remaining: "Verify the paired event on load and unload, including failed or delayed candidates."
+  evidence:
+    - "native:GeoLOD URL tiles wait, switch, unload, and recurse"
+    - "native:Session: GeoLOD loads the tenth URL of every tile from its document base"
 
 - id: geospatial-prose-metadata-references
   source: 25.3.5/prose/3

@@ -244,7 +244,8 @@ void expandInlines(Scene &scene, const InlineResolver &resolver,
                    std::vector<InlineWarning> &warnings,
                    const std::function<void(X3DNode *,
                               const std::shared_ptr<X3DNode> &)> &onExpanded,
-                   const std::function<bool(const X3DNode *)> &select) {
+                   const std::function<bool(const X3DNode *)> &select,
+                   const extract::ResourceDiagnostic *requestOrigin) {
   using namespace inline_detail;
 
   // Collect (parent, inlineNode) pairs first, so we don't mutate fields mid-walk.
@@ -303,9 +304,9 @@ void expandInlines(Scene &scene, const InlineResolver &resolver,
       d.reason = reason;
       d.sourceUrl = sourceBase;
       d.url = std::move(url);
-      d.nodeType = "Inline";
+      d.nodeType = requestOrigin ? requestOrigin->nodeType : "Inline";
       d.nodeDEF = inl->getDEF();
-      d.field = "url";
+      d.field = requestOrigin ? requestOrigin->field : "url";
       return d;
     };
     parse_meter::chargeInlineLoad();
@@ -318,7 +319,7 @@ void expandInlines(Scene &scene, const InlineResolver &resolver,
     if (auto saved = scene.pendingInlineFallbacks.extract(inl.get());
         !saved.empty() && saved.mapped().urls == urls) {
       candidate = saved.mapped().candidate;
-      rejected = true;
+      rejected = saved.mapped().rejectedCapabilities;
     }
     try {
       if (!checkCapabilities) {
@@ -339,7 +340,7 @@ void expandInlines(Scene &scene, const InlineResolver &resolver,
           for (const auto &[component, level] : shortfalls) {
             const auto resource = typed(extract::ResourceDiagnostic::Reason::CapabilityMismatch,
                                         url);
-            std::string detail = "Inline declarations require component " + component + ":" +
+            std::string detail = resource.nodeType + " declarations require component " + component + ":" +
                                  std::to_string(level) + " above the containing profile " +
                                  toString(*parent.sourceProfile) + " and its component declarations";
             warnings.push_back({InlineWarning::Kind::CapabilityMismatch, inl->getDEF(),
@@ -350,9 +351,11 @@ void expandInlines(Scene &scene, const InlineResolver &resolver,
         }
       }
     } catch (const InlinePendingError &) {
-      if (rejected)
+      // This cursor skips previous entries, including a detected cycle.
+      if (cycle) warnings.push_back(std::move(*cycle));
+      if (candidate > 0)
         scene.pendingInlineFallbacks.emplace(inl.get(),
-                                             Scene::InlineFallbackCursor{std::move(urls), candidate});
+            Scene::InlineFallbackCursor{std::move(urls), candidate, rejected});
       scene.pendingInlines.insert(inl.get());
       return;
     } catch (const InlineCycleError &error) {
@@ -383,9 +386,9 @@ void expandInlines(Scene &scene, const InlineResolver &resolver,
     for (InlineWarning &w : child->pendingInlineWarnings) {
       if (w.resource.reason != extract::ResourceDiagnostic::Reason::Source ||
           !w.resource.nodeType.empty()) continue;
-      w.resource.nodeType = "Inline";
+      w.resource.nodeType = requestOrigin ? requestOrigin->nodeType : "Inline";
       w.resource.nodeDEF = inl->getDEF();
-      w.resource.field = "url";
+      w.resource.field = requestOrigin ? requestOrigin->field : "url";
     }
     warnings.insert(warnings.end(), child->pendingInlineWarnings.begin(),
                     child->pendingInlineWarnings.end());

@@ -16,6 +16,8 @@
 #include <algorithm>
 #include <cstdint>
 #include <memory>
+#include <optional>
+#include <set>
 #include <string>
 #include <unordered_map>
 #include <unordered_set>
@@ -198,6 +200,9 @@ private:
   struct Tile {
     std::shared_ptr<Scene> scene;
     std::shared_ptr<X3DNode> group;
+    std::optional<Scene::InlineFallbackCursor> fallback;
+    std::set<std::pair<std::string, std::string>> reportedRejections;
+    std::uint64_t lastAttempt = 0;
     bool everAttached = false;
   };
   struct GeoLodState {
@@ -210,21 +215,43 @@ private:
     int displayed = -1;
   };
 
-  Tile loadTile(const MFString &urls, const std::string &base) {
-    if (urls.empty()) return {};
+  void loadTile(Tile &state, const MFString &urls, const char *field,
+                const x3d::nodes::GeoLOD &lod, const Scene &source,
+                const std::string &base, std::uint64_t generation) {
+    if (urls.empty() || state.group || state.lastAttempt == generation) return;
+    state.lastAttempt = generation;
     auto inl = std::make_shared<x3d::nodes::Inline>();
     inl->setUrl(urls);
+    inl->setDEF(lod.getDEF());
     Scene tile;
+    tile.sourceProfile = source.sourceProfile;
+    tile.sourceVersion = source.sourceVersion;
+    tile.sourceComponents = source.sourceComponents;
     tile.rootNodes.push_back(inl);
-    std::vector<InlineWarning> tileWarnings;
-    expandInlines(tile, resolver_, base, tileWarnings);
+    if (state.fallback)
+      tile.pendingInlineFallbacks.emplace(inl.get(), *state.fallback);
+    extract::ResourceDiagnostic origin;
+    origin.nodeType = "GeoLOD";
+    origin.field = field;
+    std::vector<InlineWarning> warnings;
+    expandInlines(tile, resolver_, base, warnings, {}, {}, &origin);
+    for (auto &warning : warnings) {
+      const auto &resource = warning.resource;
+      if (resource.reason == extract::ResourceDiagnostic::Reason::CapabilityMismatch &&
+          (resource.nodeType != "GeoLOD" ||
+           state.reportedRejections.emplace(resource.url, warning.detail).second))
+        scene_.pendingInlineWarnings.push_back(std::move(warning));
+    }
+    auto cursor = tile.pendingInlineFallbacks.extract(inl.get());
+    if (!cursor.empty()) state.fallback = std::move(cursor.mapped());
+    else state.fallback.reset();
     auto child = tile.expandedInlineScenes.find(inl.get());
-    if (child == tile.expandedInlineScenes.end()) return {};
-    return {child->second, tile.rootNodes.front()};
+    if (child == tile.expandedInlineScenes.end()) return;
+    state.scene = std::move(child->second);
+    state.group = std::move(tile.rootNodes.front());
   }
 
   void retireTile(Tile &tile, X3DExecutionContext &ctx) {
-    if (!tile.group) return;
     if (!tile.everAttached) { tile = {}; return; }
     std::unordered_set<const X3DNode *> nodes;
     auto collect = [&](X3DNode *n) { ctx.collectSubtreeNodes(n, nodes); };
@@ -334,19 +361,23 @@ private:
     const SFVec3f eye = ctx.worldTransform(lod).inverse().transformPoint(ctx.cameraWorldPosition(ctx.layerOf(lod)));
     const bool near = vec3::length(vec3::sub(eye, center)) < lod->getRange();
     const int wasDisplayed = state.displayed;
+    const auto author = ctx.sceneNodeRef(node);
+    const auto &source = inline_detail::containingScene(scene_, author);
+    const auto generation = ctx.tickGeneration();
     const bool rootPending = lod->getRootNode().empty() && !state.root.group;
     if (rootPending)
-      state.root = loadTile(lod->getRootUrl(), state.baseUrl);
+      loadTile(state.root, lod->getRootUrl(), "rootUrl", *lod, source, state.baseUrl, generation);
     bool childrenReady = false;
     if (near) {
       const MFString urls[4] = {lod->getChild1Url(), lod->getChild2Url(),
                                 lod->getChild3Url(), lod->getChild4Url()};
+      constexpr const char *fields[] = {"child1Url", "child2Url", "child3Url", "child4Url"};
       bool ready = true;
       bool requested = false;
       for (int i = 0; i < 4; ++i) {
         if (urls[i].empty()) continue;
         requested = true;
-        if (!state.children[i].group) state.children[i] = loadTile(urls[i], state.baseUrl);
+        loadTile(state.children[i], urls[i], fields[i], *lod, source, state.baseUrl, generation);
         ready &= static_cast<bool>(state.children[i].group);
       }
       childrenReady = requested && ready;
