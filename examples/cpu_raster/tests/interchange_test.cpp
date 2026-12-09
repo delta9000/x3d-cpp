@@ -2,6 +2,7 @@
 // minima and presentation, independently of descriptor/schema coverage.
 #include "FieldValueIO.hpp"
 #include "JsonWriter.hpp"
+#include "ProtoNameMaps.hpp"
 #include "RuntimeSession.hpp"
 #include "StbTextureResolver.hpp"
 #include "Validate.hpp"
@@ -10,11 +11,13 @@
 #include "X3DParse.hpp"
 #include "cpuraster/ProceduralTexture.hpp"
 #include "cpuraster/SceneRender.hpp"
+#include "x3d/nodes/Group.hpp"
 #include <cmath>
 #include <cstdio>
 #include <fstream>
 #include <sstream>
 #include <string_view>
+#include <type_traits>
 using namespace x3d::cpuraster;
 using namespace x3d::core;
 namespace ex = x3d::runtime::extract;
@@ -29,6 +32,34 @@ static int failures = 0;
     }                                                                          \
   } while (0)
 static bool near(float a, float b) { return std::fabs(a - b) < 0.01f; }
+
+static void nodeArrayCapacity() {
+  std::string world = "<X3D profile='Full' version='4.0'><Scene><Group DEF='Source'>";
+  for (int i = 0; i < 500; ++i) world += "<Transform/>";
+  world += "</Group><Group DEF='Sink'/><ROUTE fromNode='Source' fromField='children_changed' "
+           "toNode='Sink' toField='set_children'/></Scene></X3D>";
+  auto session = rt::RuntimeSession::create(x3d::codec::parseDocument(world));
+  const auto source = std::dynamic_pointer_cast<x3d::nodes::Group>(session->scene().resolve("Source"));
+  const auto sink = std::dynamic_pointer_cast<x3d::nodes::Group>(session->scene().resolve("Sink"));
+  CHECK(source && sink);
+  if (!source || !sink) return;
+
+  const auto children = source->getChildren();
+  CHECK(children.size() == 500);
+  CHECK(sink->getChildren().empty());
+  auto &ctx = session->context();
+  int deliveries = 0;
+  ctx.observe(sink.get(), "children", [&](const auto &event) {
+    ++deliveries;
+    CHECK(event.time == 1 && event.type() == X3DFieldType::MFNode);
+    const auto *delivered = std::any_cast<MFNode>(&event.value);
+    CHECK(delivered && *delivered == children);
+  });
+  CHECK(ctx.postEvent(source.get(), "set_children", children) == rt::FieldWriteResult::Ok);
+  session->tick(1);
+  CHECK(deliveries == 1);
+  CHECK(sink->getChildren() == children);
+}
 
 static float shadowPixel(bool shadows, float intensity, bool casts,
                          bool visible, float scale = 1) {
@@ -547,14 +578,52 @@ int main() {
     CHECK(sample.y > 0.5f && sample.x < 0.05f && sample.z < 0.05f);
   }
 
-  // Field storage minima use the shared codec conversion path.
+  // Annex F.6: exercise the same payload in the document and the live cascade.
   auto arrayCapacity = [](X3DFieldType type, auto value, std::size_t count) {
     using T = decltype(value);
     std::vector<T> values(count, value);
+    if constexpr (std::is_same_v<T, SFString>) {
+      values.back().replace(0, 2, "ab");
+    } else {
+      values.back() = T{};
+    }
     const auto wire = x3d::codec::formatValue(type, std::any(values));
-    const auto parsed = x3d::codec::parseValue(type, wire);
-    CHECK(std::any_cast<const std::vector<T> &>(parsed).size() == count);
-    CHECK(x3d::codec::formatValue(type, parsed) == wire);
+    const auto world = std::string(
+        "<X3D profile='Full' version='4.0'><Scene>"
+        "<ProtoDeclare name='Array'><ProtoInterface>"
+        "<field name='values' accessType='inputOutput' type='") +
+        x3d::codec::fieldTypeName(type) +
+        "' value='" + x3d::codec::formatValue(type, std::vector<T>{value}) +
+        "'/></ProtoInterface><ProtoBody><Group/></ProtoBody></ProtoDeclare>"
+        "<ProtoInstance DEF='Source' name='Array'><fieldValue name='values' value='" +
+        wire + "'/></ProtoInstance><ProtoInstance DEF='Sink' name='Array'/>"
+        "<ROUTE fromNode='Source' fromField='values_changed' "
+        "toNode='Sink' toField='set_values'/></Scene></X3D>";
+    auto session = rt::RuntimeSession::create(x3d::codec::parseDocument(world));
+    const auto source = session->scene().resolve("Source");
+    const auto sink = session->scene().resolve("Sink");
+    CHECK(source && sink);
+    if (!source || !sink) return;
+
+    auto &ctx = session->context();
+    const auto authored = ctx.authorFields().getValue(*source, "values");
+    const auto *authoredValues = std::any_cast<std::vector<T>>(&authored);
+    CHECK(authoredValues && authoredValues->size() == count);
+    if (!authoredValues) return;
+    CHECK(x3d::codec::formatValue(type, authored) == wire);
+    const auto initialSink = ctx.authorFields().getValue(*sink, "values");
+    const auto *initialValues = std::any_cast<std::vector<T>>(&initialSink);
+    CHECK(initialValues && initialValues->size() == 1);
+    int deliveries = 0;
+    ctx.observe(sink.get(), "values", [&](const auto &event) {
+      ++deliveries;
+      CHECK(event.time == 1 && event.type() == type);
+      CHECK(x3d::codec::formatValue(type, event.value) == wire);
+    });
+    CHECK(ctx.postEvent(source.get(), "set_values", authored) == rt::FieldWriteResult::Ok);
+    session->tick(1);
+    CHECK(deliveries == 1);
+    CHECK(x3d::codec::formatValue(type, ctx.authorFields().getValue(*sink, "values")) == wire);
   };
   arrayCapacity(X3DFieldType::MFColor, SFColor{0.25f, 0.5f, 0.75f}, 15000);
   arrayCapacity(X3DFieldType::MFColorRGBA, SFColorRGBA{0.25f, 0.5f, 0.75f, 1},
@@ -581,14 +650,18 @@ int main() {
   const std::string longString(30000, 's');
   CHECK(std::any_cast<SFString>(x3d::codec::parseValue(
             X3DFieldType::SFString, longString)) == longString);
-  arrayCapacity(X3DFieldType::MFString, longString, 10);
+  std::string unicodeString;
+  unicodeString.reserve(30000);
+  for (int i = 0; i < 15000; ++i) unicodeString += "\xc3\xa9";
+  arrayCapacity(X3DFieldType::MFString, unicodeString, 10);
+  nodeArrayCapacity();
   const std::string defName(50, 'N');
   auto namedDocument = x3d::codec::parseDocument(
       "<X3D profile='Interchange' version='4.0'><Scene><WorldInfo DEF='" +
-      defName + "' title='" + longString + "'/></Scene></X3D>");
+      defName + "' title='" + unicodeString + "'/></Scene></X3D>");
   CHECK(namedDocument.scene.defs.count(defName) == 1);
   CHECK(rt::geombounds::getField<SFString>(
-            *namedDocument.scene.defs.at(defName), "title", {}) == longString);
+            *namedDocument.scene.defs.at(defName), "title", {}) == unicodeString);
 
   // Named material mapping also selects its transform when children are
   // reordered.
