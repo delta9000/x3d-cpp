@@ -2,10 +2,12 @@
 // Scene-to-RenderItem extraction.
 
 #include "SceneExtractor.hpp"
+#include "GeoMetadataSummary.hpp"
 #include "ShaderSystem.hpp"
 #include "TextSystem.hpp"
 #include "UrlRefreshSystem.hpp"
 #include "X3DSceneBridge.hpp"
+#include "x3d/nodes/GeoMetadata.hpp"
 
 namespace x3d::runtime::extract {
 bool projectorApplies(const ProjectorDesc &p, const RenderItem &item) {
@@ -902,6 +904,37 @@ std::vector<FontLibraryDesc> SceneExtractor::fontLibraries() const {
     out.push_back(std::move(d));
   }
   return out;
+}
+
+std::vector<GeoMetadataDesc> SceneExtractor::geoMetadata() const {
+  std::vector<GeoMetadataDesc> result;
+  x3d::runtime::detail::forEachNode(scene_, [&](X3DNode *node) {
+    const auto *metadata = dynamic_cast<const nodes::GeoMetadata *>(node);
+    if (!metadata) return;
+    GeoMetadataDesc entry;
+    entry.node = metadata;
+    entry.description = metadata->getDescription();
+    entry.urls = metadata->getUrl();
+    entry.load = metadata->getLoad();
+    entry.baseUrl = baseUrlOf(metadata);
+    for (const auto &target : metadata->getData())
+      if (target) entry.data.push_back(target.get());
+
+    entry.summary = geo::metadataSummary(*metadata);
+    result.push_back(std::move(entry));
+  });
+  return result;
+}
+
+AssetResult SceneExtractor::resolveGeoMetadata(const nodes::GeoMetadata &metadata,
+                                               std::size_t *chosen) const {
+  const auto &urls = metadata.getUrl();
+  if (chosen) *chosen = urls.size();
+  if (urls.empty()) return AssetResult::makeFailed();
+  if (!metadata.getLoad() || !resourceResolver_) return AssetResult::makePending();
+  return resolveCandidates(*resourceResolver_, urls,
+                           {{}, baseUrlOf(&metadata), AssetKind::Metadata, &metadata, "url"},
+                           chosen);
 }
 
 std::string SceneExtractor::numberedUrl(const std::string &url, int frame) {

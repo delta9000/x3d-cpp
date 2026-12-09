@@ -34,7 +34,7 @@ bool decodedTexture(const X3DNode *node) {
 bool UrlRefreshSystem::refreshable(const X3DNode *node) {
   using namespace x3d::nodes;
   // Anchor's url is a link, not content; Script refreshes in ScriptSystem;
-  // DISEntityTypeMapping and GeoMetadata reference documents nothing loads.
+  // DIS mappings supply an Inline URL, and hosts open GeoMetadata links on request.
   return dynamic_cast<const AudioClip *>(node) ||
          dynamic_cast<const BufferAudioSource *>(node) ||
          dynamic_cast<const FontLibrary *>(node) ||

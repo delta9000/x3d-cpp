@@ -74,10 +74,25 @@
 #include <vector>
 #include "CoreTypes.hpp"
 
+namespace x3d::nodes { class GeoMetadata; }
 namespace x3d::runtime { class RuntimeSession; }
 
 namespace x3d::runtime::extract {
 
+
+/// The SDK view of an authored GeoMetadata node (§25.3.5).
+/// Node references are borrowed from the current scene.
+struct GeoMetadataDesc {
+  const nodes::GeoMetadata *node = nullptr;
+  std::string description;
+  std::vector<const X3DNode *> data;
+  std::vector<std::pair<std::string, std::string>> summary;
+  std::vector<std::string> urls;
+  std::string baseUrl;
+  bool load = true;
+
+  bool appliesToScene() const { return data.empty(); }
+};
 
 // RenderItem — the per-path stored record. identity is the PathKey; geometry and
 // material are content/node-keyed and legitimately shared across placements.
@@ -478,6 +493,14 @@ public:
   // consumer's font backend loads them; call invalidateText() when the fonts it
   // serves change.
   std::vector<FontLibraryDesc> fontLibraries() const;
+
+  /// Discover GeoMetadata independently of the rendered placements.
+  std::vector<GeoMetadataDesc> geoMetadata() const;
+
+  /// Resolve a hypertext link on request. Pending holds its place in URL order.
+  /// The host resolver decides whether the external document is interpretable.
+  AssetResult resolveGeoMetadata(const nodes::GeoMetadata &metadata,
+                                 std::size_t *chosen = nullptr) const;
 
   // invalidateText — lay out every Text again on the next delta(), even
   // within the same scene tick, for a consumer whose set of fonts changed

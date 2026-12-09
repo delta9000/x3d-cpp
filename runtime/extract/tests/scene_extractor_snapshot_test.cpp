@@ -1,3 +1,6 @@
+#include "AssetDocumentResolvers.hpp"
+#include "JsonWriter.hpp"
+#include "VrmlWriter.hpp"
 #include "SceneExtractor.hpp"
 
 #include "X3DDocument.hpp"
@@ -5,6 +8,7 @@
 #include "x3d/nodes/X3DNodeFactory.hpp"
 #include "X3DScene.hpp"
 #include "x3d/nodes/GeoLOD.hpp"
+#include "x3d/nodes/GeoMetadata.hpp"
 
 #include <any>
 #include "doctest/doctest.h"
@@ -39,6 +43,142 @@ TEST_CASE("GeoMetadata data references do not create render items") {
   X3DExecutionContext ctx; ctx.buildSceneGraph(scene);
   extract::SceneExtractor ex(ctx, scene);
   CHECK(ex.fullSnapshot().added.empty());
+}
+
+TEST_CASE("GeoMetadata conveys summary pairs, equivalent MetadataSet values and scope") {
+  auto doc = x3d::codec::parseDocument(R"(<X3D version="4.0" profile="Full"><Scene>
+    <Shape DEF="Terrain"><Box/></Shape>
+    <GeoMetadata DEF="ForTerrain" summary='"title" "Estuary" "description" "Historical survey"
+      "coordinateSystem" "GD" "horizontalDatum" "W84" "verticalDatum" "WGS84"
+      "ellipsoid" "WE" "extent" "180 -90 -180 90" "resolution" "30"
+      "originator" "Survey office" "copyright" "Public domain"
+      "date" "-44 01 01 - 99 12 31 23:59" "metadataFormat" "OGC"
+      "dataUrl" "first.dem" "dataUrl" "second.dem" "dataFormat" "DEM"
+      "unknown" "kept for round-trip"'>
+      <Shape USE="Terrain" containerField="data"/>
+    </GeoMetadata>
+    <GeoMetadata DEF="ForScene">
+      <MetadataSet name="summary">
+        <MetadataString name="title" value='"Estuary"'/>
+        <MetadataString name="description" value='"Historical survey"'/>
+        <MetadataString name="coordinateSystem" value='"GD"'/>
+        <MetadataString name="horizontalDatum" value='"W84"'/>
+        <MetadataString name="verticalDatum" value='"WGS84"'/>
+        <MetadataString name="ellipsoid" value='"WE"'/>
+        <MetadataDouble name="extent" value="180 -90 -180 90"/>
+        <MetadataInteger name="resolution" value="30"/>
+        <MetadataString name="originator" value='"Survey office"'/>
+        <MetadataString name="copyright" value='"Public domain"'/>
+        <MetadataString name="date" value='"-44 01 01 - 99 12 31 23:59"'/>
+        <MetadataString name="metadataFormat" value='"OGC"'/>
+        <MetadataString name="dataUrl" value='"first.dem" "second.dem"'/>
+        <MetadataString name="dataFormat" value='"DEM"'/>
+        <MetadataString name="unknown" value='"also kept"'/>
+      </MetadataSet>
+    </GeoMetadata>
+    </Scene></X3D>)");
+  X3DExecutionContext ctx;
+  ctx.buildSceneGraph(doc.scene);
+  extract::SceneExtractor extractor(ctx, doc.scene);
+  CHECK(extractor.fullSnapshot().added.size() == 1);
+  const auto metadata = extractor.geoMetadata();
+  REQUIRE(metadata.size() == 2);
+  CHECK(metadata[0].node->getDEF() == "ForTerrain");
+  CHECK(metadata[0].data == std::vector<const X3DNode *>{doc.scene.resolve("Terrain").get()});
+  CHECK_FALSE(metadata[0].appliesToScene());
+  CHECK(metadata[1].node->getDEF() == "ForScene");
+  CHECK(metadata[1].appliesToScene());
+  CHECK(metadata[0].summary == metadata[1].summary);
+  REQUIRE(metadata[0].summary.size() == 15);
+  CHECK(metadata[0].summary[6] == std::pair<std::string, std::string>{"extent", "180 -90 -180 90"});
+  CHECK(metadata[0].summary[10] == std::pair<std::string, std::string>{"date", "-44 01 01 - 99 12 31 23:59"});
+  CHECK(metadata[0].summary[12] == std::pair<std::string, std::string>{"dataUrl", "first.dem"});
+  CHECK(metadata[0].summary[13] == std::pair<std::string, std::string>{"dataUrl", "second.dem"});
+  CHECK(metadata[0].node->getSummary().back() == "kept for round-trip");
+
+  namespace codec = x3d::codec;
+  for (const auto &encoded : {codec::JsonWriter().writeDocument(doc),
+                              codec::VrmlWriter().writeDocument(doc)}) {
+    auto roundTrip = codec::parseDocument(encoded);
+    X3DExecutionContext roundTripContext;
+    roundTripContext.buildSceneGraph(roundTrip.scene);
+    extract::SceneExtractor view(roundTripContext, roundTrip.scene);
+    const auto restored = view.geoMetadata();
+    REQUIRE(restored.size() == 2);
+    CHECK(restored[0].summary == metadata[0].summary);
+    CHECK(restored[1].summary == metadata[1].summary);
+    CHECK(restored[0].node->getSummary() == metadata[0].node->getSummary());
+    CHECK(restored[0].data == std::vector<const X3DNode *>{roundTrip.scene.resolve("Terrain").get()});
+  }
+}
+
+TEST_CASE("GeoMetadata resolves the tenth alternate link from its Inline document base") {
+  namespace codec = x3d::codec;
+  using extract::AssetKind;
+  using extract::AssetResult;
+  std::vector<std::string> urls;
+  std::string authored;
+  for (int i = 1; i <= 10; ++i) {
+    urls.push_back("metadata-" + std::to_string(i) + ".xml");
+    authored += " &quot;" + urls.back() + "&quot;";
+  }
+  const std::string root = "memory://terrain";
+  const auto loaders = codec::assetResolversFrom([&](const std::string &url, AssetKind kind) {
+    CHECK(kind == AssetKind::Inline);
+    CHECK(url == root + "/survey/world.x3d");
+    const auto child = "<X3D version='4.0' profile='Full'><Scene>"
+        "<GeoMetadata DEF='Survey' load='false' url='" + authored +
+        "' summary='&quot;metadataFormat&quot; &quot;OGC&quot;'/></Scene></X3D>";
+    return AssetResult::makeReady({child.begin(), child.end()});
+  });
+  auto doc = codec::parseDocument(
+      R"(<X3D version="4.0" profile="Full"><Scene><Inline url='"survey/world.x3d"'/></Scene></X3D>)",
+      codec::Encoding::XML, root, loaders.proto, loaders.inlineScene);
+  X3DExecutionContext ctx;
+  ctx.buildSceneGraph(doc.scene);
+  std::vector<std::string> queried;
+  bool pending = true;
+  extract::SceneExtractor extractor(ctx, doc.scene, {}, {}, {}, root,
+      [&](const extract::ResourceRequest &request) {
+        CHECK(request.kind == AssetKind::Metadata);
+        CHECK(request.baseUrl == root + "/survey");
+        REQUIRE(request.source);
+        CHECK(request.source->getDEF() == "Survey");
+        CHECK(request.field == "url");
+        CHECK(request.candidates == urls.size());
+        CHECK(request.candidate == queried.size());
+        queried.push_back(request.url);
+        if (pending && request.candidate == 8) return AssetResult::makePending();
+        if (request.candidate == 9) return AssetResult::makeReady({'x', 'm', 'l'});
+        return AssetResult::makeFailed();
+      });
+  const auto entries = extractor.geoMetadata();
+  REQUIRE(entries.size() == 1);
+  CHECK(entries.front().baseUrl == root + "/survey");
+  CHECK(entries.front().urls == urls);
+  CHECK(entries.front().summary ==
+        std::vector<std::pair<std::string, std::string>>{{"metadataFormat", "OGC"}});
+  CHECK(queried.empty()); // Discovery creates no request.
+  REQUIRE(entries.front().node);
+  auto &metadata = *entries.front().node;
+  std::size_t chosen = 0;
+  CHECK(extractor.resolveGeoMetadata(metadata, &chosen).pending());
+  CHECK(chosen == urls.size());
+  CHECK(queried.empty());
+
+  REQUIRE(doc.scene.expandedInlineScenes.size() == 1);
+  auto source = doc.scene.expandedInlineScenes.begin()->second->resolve("Survey");
+  REQUIRE(ctx.writeField(source.get(), "load", SFBool{true}) == FieldWriteResult::Ok);
+  CHECK(extractor.resolveGeoMetadata(metadata, &chosen).pending());
+  CHECK(chosen == 8);
+  CHECK(queried == std::vector<std::string>(urls.begin(), urls.end() - 1));
+  pending = false;
+  queried.clear();
+  const auto ready = extractor.resolveGeoMetadata(metadata, &chosen);
+  REQUIRE(ready.ready());
+  CHECK(ready.bytes == std::vector<std::uint8_t>{'x', 'm', 'l'});
+  CHECK(chosen == 9);
+  CHECK(queried == urls);
 }
 
 TEST_CASE("scene extractor: Appearance transforms preserve glyph atlas coordinates") {

@@ -1203,6 +1203,7 @@ runtime::extract::AssetResolver assetResolverFor(x3d_resource_handler handler, v
     case K::Font: k = X3D_RESOURCE_FONT; break;
     case K::ExternalGeometry: k = X3D_RESOURCE_EXTERNAL_GEOMETRY; break;
     case K::Script: k = X3D_RESOURCE_SCRIPT; break;
+    case K::Metadata: k = X3D_RESOURCE_METADATA; break;
     case K::Anchor: return runtime::extract::AssetResult::makeFailed(); // never fetched
     }
     const uint8_t *data = nullptr;

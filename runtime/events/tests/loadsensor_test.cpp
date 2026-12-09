@@ -9,6 +9,7 @@
 #include "X3DParse.hpp"
 #include "X3DSceneBridge.hpp"
 #include "X3DScene.hpp"
+#include "x3d/nodes/GeoMetadata.hpp"
 #include "x3d/nodes/Anchor.hpp"
 #include "x3d/nodes/ImageTexture.hpp"
 #include "x3d/nodes/Inline.hpp"
@@ -181,6 +182,33 @@ TEST_CASE("LoadSensor: MFString fallback — first candidate fails, second loads
   CHECK_FALSE(ls->getIsActive());
   CHECK(ls->getIsLoaded());
   CHECK(ls->getProgress() == 1.0f);
+}
+
+TEST_CASE("LoadSensor uses the metadata asset kind for GeoMetadata links") {
+  Scene scene;
+  X3DExecutionContext ctx;
+  auto metadata = std::make_shared<x3d::nodes::GeoMetadata>();
+  metadata->setUrl({"survey.xml"});
+  auto sensor = std::make_shared<x3d::nodes::LoadSensor>();
+  sensor->setChildren(MFNode{metadata});
+  scene.addRootNode(sensor);
+  bool waiting = true;
+  int calls = 0;
+  auto system = wire(scene, ctx, sensor.get(), [&](const std::string &url, AssetKind kind) {
+    ++calls;
+    CHECK(kind == AssetKind::Metadata);
+    CHECK(url == "survey.xml");
+    return waiting ? pending() : ready();
+  });
+  ctx.tick(1);
+  CHECK(sensor->getIsActive());
+  CHECK_FALSE(sensor->getIsLoaded());
+  waiting = false;
+  ctx.tick(2);
+  CHECK_FALSE(sensor->getIsActive());
+  CHECK(sensor->getIsLoaded());
+  CHECK(sensor->getProgress() == 1.0f);
+  CHECK(calls == 2);
 }
 
 TEST_CASE("LoadSensor: parse-time expanded Inline is pre-seeded Ready (NSN-9)") {
