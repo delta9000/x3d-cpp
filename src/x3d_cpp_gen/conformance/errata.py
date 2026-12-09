@@ -605,6 +605,27 @@ FIELD_ADDITIONS: List[Dict[str, Any]] = [
         ),
         "corrected_in": "unresolved (UOM 2026-11-08)",
     },
+    *(
+        {
+            "version": version,
+            "nodes": ["StreamAudioSource"],
+            "field": "channelCount",
+            "type": "SFInt32",
+            "accessType": "outputOnly",
+            "default": None,
+            "minInclusive": "0",
+            "description": "The number of channels supplied by the current audio stream.",
+            "source": f"ISO/IEC 19775-1 (X3D v{version}) §16.4.20 StreamAudioSource: SFInt32 [out] channelCount",
+            "source_url": source_url,
+            "reason": "The UOM omits the output field declared in the node's field table.",
+            "evidence": f"X3dUnifiedObjectModel-{version}.xml ConcreteNode StreamAudioSource lacks channelCount.",
+            "corrected_in": "unresolved (UOM 2026-11-08)",
+        }
+        for version, source_url in (
+            ("4.0", "https://www.web3d.org/specifications/X3Dv4/ISO-IEC19775-1v4-IS/Part01/components/sound.html#StreamAudioSource"),
+            ("4.1", "https://www.web3d.org/specifications/X3Dv4Draft/ISO-IEC19775-1v4.1-CD/Part01/components/sound.html#StreamAudioSource"),
+        )
+    ),
 ]
 
 
@@ -711,8 +732,8 @@ def apply_field_additions_manifest(version: str, nodes: Dict[str, Any]) -> List[
                 "acceptableNodeTypes": a.get("acceptableNodeTypes"),
                 "accessType": a["accessType"],
                 "default": a["default"],
-                "maxInclusive": None,
-                "minInclusive": None,
+                "maxInclusive": a.get("maxInclusive"),
+                "minInclusive": a.get("minInclusive"),
                 "simpleType": None,
                 "type": a["type"],
             }
@@ -751,6 +772,8 @@ def apply_field_additions_model(version: str, nodes: Dict[str, Any]) -> List[Dic
                 accessType=a["accessType"],
                 default=a["default"],
                 description=a["description"],
+                min_inclusive=a.get("minInclusive"),
+                max_inclusive=a.get("maxInclusive"),
                 acceptable_node_types=a.get("acceptableNodeTypes"),
             )
             at = next((i for i, f in enumerate(node.fields)

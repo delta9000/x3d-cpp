@@ -777,6 +777,12 @@ private:
   }
 
   template <class ChannelNode>
+  static void publishChannelCount(ChannelNode &node, int count, X3DExecutionContext &ctx) {
+    if (count >= 0 && node.getChannelCount() != count)
+      ctx.postOutputEvent(&node, "channelCount", std::any(SFInt32{count}));
+  }
+
+  template <class ChannelNode>
   AudioMeasurements pushChannelParams(ChannelNode &node, NodeHandle handle, X3DExecutionContext &ctx) {
     backend_->setParam(handle, Param::Gain, node.getGain());
     backend_->setParam(handle, Param::ChannelCountMode,
@@ -784,8 +790,7 @@ private:
     backend_->setParam(handle, Param::ChannelInterpretation,
                        static_cast<float>(channelInterpretation(node.getChannelInterpretation())));
     const auto meters = backend_->measurements(handle);
-    if (meters.channelCount >= 0 && node.getChannelCount() != meters.channelCount)
-      ctx.postOutputEvent(&node, "channelCount", std::any(SFInt32{meters.channelCount}));
+    publishChannelCount(node, meters.channelCount, ctx);
     return meters;
   }
 
@@ -984,6 +989,7 @@ private:
       backend_->setParam(handle, Param::LoopEnd, bas->getLoopEnd());
     } else if (auto *sas = dynamic_cast<x3d::nodes::StreamAudioSource *>(node)) {
       pushStream(*sas, handle);
+      publishChannelCount(*sas, backend_->measurements(handle).channelCount, ctx);
     } else if (auto *mic = dynamic_cast<x3d::nodes::MicrophoneSource *>(node)) {
       pushStream(*mic, handle);
     } else if (auto *dest = dynamic_cast<x3d::nodes::X3DSoundDestinationNode *>(node)) {

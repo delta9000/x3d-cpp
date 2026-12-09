@@ -1048,7 +1048,11 @@ struct BuiltinDspBackend::Impl {
     }
     case NodeKind::Stream: {
       out.clear(pull.frames, 1);
-      if (!p.enabled || n.timeState != 1 || !p.input) return;
+      if (!p.input) {
+        n.measurements.channelCount = 0;
+        return;
+      }
+      if (!p.enabled || n.timeState != 1) return;
       // A live input cannot be read ahead, so a panner's Doppler pitch does
       // not apply to it.
       if (n.liveAt != renderPass) {
@@ -1056,6 +1060,7 @@ struct BuiltinDspBackend::Impl {
         n.live.clear();
         const int channels = p.input(pull.frames, pull.sampleRate, n.live);
         n.liveChannels = clampChannels(channels);
+        n.measurements.channelCount = n.liveChannels;
         n.live.resize(static_cast<std::size_t>(pull.frames) * n.liveChannels, 0.0f);
       }
       out.clear(pull.frames, n.liveChannels);
@@ -1511,6 +1516,7 @@ void BuiltinDspBackend::setAudioInput(NodeHandle node, AudioInputCallback input)
   const auto it = impl_->nodes.find(node);
   if (it == impl_->nodes.end() || it->second.kind != NodeKind::Stream) return;
   it->second.params.input = std::move(input);
+  it->second.measurements.channelCount = 0;
   it->second.live.clear();
   it->second.liveAt = 0;
 }

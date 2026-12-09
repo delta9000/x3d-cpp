@@ -122,14 +122,26 @@ def test_waveshaper_curve_added_to_the_generator_model_and_only_there():
                                FIELD_TYPE_MAPPING, XS_TYPES)
     assert not any(f.name == "curve" for f in nodes["WaveShaper"].fields)   # pure parse
     applied = apply_field_additions_model("4.0", nodes)
-    assert [(a["node"], a["field"]) for a in applied] == [("WaveShaper", "curve"),
-                                                          ("BufferAudioSource", "bufferLength")]
+    assert [(a["node"], a["field"]) for a in applied] == [
+        ("WaveShaper", "curve"),
+        ("BufferAudioSource", "bufferLength"),
+        ("StreamAudioSource", "channelCount"),
+    ]
     curve = next(f for f in nodes["WaveShaper"].fields if f.name == "curve")
     assert (curve.type, curve.accessType, curve.x3d_name) == ("MFFloat", "inputOutput", "curve")
     assert curve.inherited_from is None
     assert apply_field_additions_model("4.0", nodes) == []                  # second pass: no-op
     # another version's records never touch WaveShaper
     assert all(a["node"] != "WaveShaper" for a in apply_field_additions_model("4.1", nodes))
+
+
+def test_stream_audio_source_channel_count_is_an_output_in_both_editions():
+    for version in ("4.0", "4.1"):
+        fields = load_manifest(version).nodes["StreamAudioSource"]["fields"]
+        field = fields["channelCount"]
+        assert (field["type"], field["accessType"], field["minInclusive"]) == (
+            "SFInt32", "outputOnly", "0",
+        )
 
 
 def test_4_1_nurbsset_bboxdisplay_default_follows_27_4_8():

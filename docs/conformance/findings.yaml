@@ -518,7 +518,7 @@
   severity: minor
   status: closed
   kind: uom
-  fields: [Sound.children, StreamAudioDestination.isActive, ChannelSplitter.children, ListenerPointSource.gain]
+  fields: [Sound.children, StreamAudioDestination.isActive, StreamAudioSource.channelCount, ChannelSplitter.children, ListenerPointSource.gain]
   summary: "The UOM and the 4.1 draft Sound field tables differ on a few nodes; each difference is settled below."
   note: >-
     Checked against the ISO/IEC 19775-1 v4.1 CD Sound field tables. Added to the bindings through
@@ -527,8 +527,8 @@
     on Sound.spatialize, Delay.tailTime and MFString streamIdentifier. Kept from the UOM, as
     interpretations: StreamAudioDestination.isActive (an extra output the draft table lacks);
     ChannelSplitter.children as MFNode (the draft says SFNode; MFNode accepts every SFNode scene);
-    ListenerPointSource.gain as SFFloat (the draft's SFInt32 is a typo for a gain factor). Not added:
-    StreamAudioSource.channelCount, which 16.2.5 says has no effect on a node without inputs.
+    ListenerPointSource.gain as SFFloat (the draft's SFInt32 is a typo for a gain factor).
+    StreamAudioSource.channelCount is added as the output for the width of the current stream.
     BufferAudioSource.bufferLength is added beside the UOM's bufferlength (16.4.5 spells it with a
     capital L), and both are sent.
 - id: UOM-PICKABLEGROUP-OBJECTTYPE
@@ -7450,3 +7450,22 @@
     distance interval has unity gain. SpatialSound shares Sound's
     intensity mapping. PCM evidence covers both cone boundaries and
     the gain between them.
+
+
+
+- id: SOUND-LIVE-MEDIA-BRIDGE
+  nodes: [MicrophoneSource, StreamAudioSource, StreamAudioDestination]
+  clause: "16.4.14, 16.4.19, 16.4.20"
+  severity: major
+  status: fixed
+  summary: The SDK exposes the live stream channel count and delivers PCM through the application media hooks.
+  note: >-
+    The 4.0 and 4.1 field tables declare StreamAudioSource.channelCount.
+    The generator adds that output to both models and the runtime
+    publishes the latest width measured by the built-in backend.
+    A replaced or unavailable input resets its width until new PCM
+    is available. Native checks exercise a route from the output,
+    source and sink identifier updates, scene removal, reattachment,
+    and a microphone opener that declines capture. The application
+    owns device permission and MediaStream track selection and
+    publication.

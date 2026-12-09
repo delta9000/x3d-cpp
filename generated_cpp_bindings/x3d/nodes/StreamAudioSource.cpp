@@ -18,6 +18,30 @@ const FieldTable &StreamAudioSource::fields() const {
     FieldTable t;
 
     t.push_back(FieldInfo{
+        "channelCount", X3DFieldType::SFInt32, AccessType::OutputOnly, "",
+
+        [](const X3DNode &n) -> std::any {
+          return std::any(
+              dynamic_cast<const StreamAudioSource &>(n).getChannelCount());
+        },
+
+        [](X3DNode &n, const std::any &v) {
+          dynamic_cast<StreamAudioSource &>(n).emitChannelCount(
+              std::any_cast<SFInt32>(v));
+        },
+
+        nullptr, nullptr
+
+        ,
+
+        [](const X3DNode &n) -> FieldView {
+          return {&dynamic_cast<const StreamAudioSource &>(n).getChannelCount(),
+                  &typeid(SFInt32)};
+        },
+
+        X3DVersion{4, 0}});
+
+    t.push_back(FieldInfo{
         "channelCountMode", X3DFieldType::SFEnum, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {

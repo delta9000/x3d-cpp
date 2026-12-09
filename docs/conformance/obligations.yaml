@@ -19425,10 +19425,25 @@
 - id: sound-prose-microphone
   source: 16.4.14/prose/1
   surface: host
-  status: partial
-  summary: "MicrophoneSource captures a selected input device subject to the host privacy and permission requirements."
+  status: verified
+  summary: "The SDK passes the selected microphone device to its input opener and renders the returned PCM. A declined request supplies silence."
   evidence: ["native:MicrophoneSource opens its device and keeps stereo input"]
-  remaining: "Exercise host device selection and denial without recording unrelated input."
+  finding: SOUND-LIVE-MEDIA-BRIDGE
+  sdk:
+    disposition: sdk
+
+- id: sound-prose-microphone-host-permission
+  source: 16.4.14/prose/1
+  split_from: sound-prose-microphone
+  surface: host
+  status: external
+  summary: "The application grants microphone access and captures only the selected device."
+  remaining: "Verify device selection and permission handling on the application's capture platform."
+  sdk:
+    disposition: host
+    owner: X3D application audio integration maintainers
+    configuration: An application with microphone capture, at least two selectable devices, and a permission broker
+    acceptance: "Allow the selected device and verify its identifiable signal reaches MicrophoneSource. Deny permission and verify that no device is captured and the scene remains silent."
 
 - id: sound-prose-oscillator
   source: 16.4.15/prose/2
@@ -19543,18 +19558,48 @@
 - id: sound-prose-stream-destination
   source: 16.4.19/prose/1
   surface: host
-  status: partial
-  summary: "StreamAudioDestination exposes a single audio track through its stream identifier."
-  evidence: ["native:StreamAudioDestination renders to the host sink"]
-  remaining: "Verify the track and identifier at an actual interoperable media destination."
+  status: verified
+  summary: "The SDK supplies one interleaved audio feed per StreamAudioDestination, with its current stream identifier, device and sample format, and stops the feed when the node leaves the scene."
+  evidence: ["native:StreamAudioDestination renders to the host sink", "native:Live audio adapter follows stream width and scene attachment"]
+  finding: SOUND-LIVE-MEDIA-BRIDGE
+  sdk:
+    disposition: sdk
+
+- id: sound-prose-stream-destination-media-track
+  source: 16.4.19/prose/1
+  split_from: sound-prose-stream-destination
+  surface: host
+  status: external
+  summary: "The application publishes the SDK audio feed as a MediaStream containing a single audio track."
+  remaining: "Verify the actual outgoing MediaStream track and identifier against a configured media consumer."
+  sdk:
+    disposition: host
+    owner: X3D application media integration maintainers
+    configuration: A Media Capture and Streams adapter supplying the StreamAudioDestination output sink
+    acceptance: "Render a known PCM signal and verify the named MediaStream exposes exactly one track with kind audio and carries the signal. Remove the destination and verify that the adapter ends its feed."
 
 - id: sound-prose-stream-source
   source: 16.4.20/prose/1
   surface: host
-  status: partial
-  summary: "StreamAudioSource feeds the graph from a WebRTC or Media Capture stream, including a local or remotely supplied media stream."
-  evidence: ["native:StreamAudioSource plays the host input through the graph"]
-  remaining: "Verify actual stream attach and detach at that binding boundary."
+  status: verified
+  summary: "The SDK requests host PCM by the authored stream identifiers, releases the input on replacement or scene removal, and reports the current channel width as an output."
+  evidence: ["native:StreamAudioSource plays the host input through the graph", "native:Live audio adapter follows stream width and scene attachment"]
+  finding: SOUND-LIVE-MEDIA-BRIDGE
+  sdk:
+    disposition: sdk
+
+- id: sound-prose-stream-source-media-track
+  source: 16.4.20/prose/1
+  split_from: sound-prose-stream-source
+  surface: host
+  status: external
+  summary: "The application resolves stream identifiers to local Media Capture or remote WebRTC audio tracks."
+  remaining: "Verify actual local and remote track selection, delivery and release through the configured media adapter."
+  sdk:
+    disposition: host
+    owner: X3D application media integration maintainers
+    configuration: An application with a local MediaStream and a remote WebRTC audio track exposed through the input opener
+    acceptance: "Select each input by identifier and verify that its identifiable PCM reaches the scene. Replace or remove the source and verify that the adapter releases the previous track."
 
 - id: sound-prose-waveshaper
   source: 16.4.21/prose/3
