@@ -6914,3 +6914,16 @@
     X3D root and a supported version, and ClassicVRML requires the versioned
     X3D descriptor with utf8. The readers retain the scenes they can recover
     and the Browser can still parse headerless scene fragments.
+
+- id: HANIM-BVH-END-SITE-PARENT
+  nodes: [HAnimHumanoid, HAnimJoint, HAnimSegment, HAnimSite]
+  component: HAnim
+  clause: "26.3.2, 26.3.3, 26.3.5, 26.3.6"
+  severity: major
+  status: fixed
+  summary: The BVH importer places end sites inside segments attached to their joints.
+  note: >-
+    The imported humanoid's segment and site lists reference the same nodes
+    placed in its skeleton. Each segment carries its joint's end sites in
+    their original coordinate frame. The XML round-trip test validates the
+    emitted file and checks that motion still reaches the joints and sites.

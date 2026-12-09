@@ -988,7 +988,11 @@ if [[ -n "$REPO_ROOT" ]]; then
         exout=$("$CLI" extract "$scene" -o "$TD/gallery_scene.stl" 2>&1)
         tris=$(printf '%s\n' "$exout" \
             | sed -n 's/.*extract: \([0-9][0-9]*\) triangle(s).*/\1/p' | tail -1)
-        if [[ -n "$tris" && "$tris" -gt 0 ]]; then
+        if [[ "$rel" == */lion_head/lion_head*.x3d && "$tris" != 47214 ]]; then
+            echo "FAIL: extract $rel yielded ${tris:-no} triangle(s) (expected 47214)"
+            echo "$exout" | sed 's/^/      /'
+            failures=$(( failures + 1 ))
+        elif [[ -n "$tris" && "$tris" -gt 0 ]]; then
             echo "ok:   extract $rel yields $tris triangle(s)"
         else
             echo "FAIL: extract $rel yielded ${tris:-no} triangle(s) (expected > 0) — scene is empty/unrenderable"

@@ -627,15 +627,19 @@
   surface: document
   status: partial
   summary: Generated files satisfy the file conformance criteria.
-  evidence: ["native:roundtrip: a node attached twice without a DEF is shared in every encoding"]
+  evidence:
+    - "native:roundtrip: a node attached twice without a DEF is shared in every encoding"
+    - "native:BVH: mixed Euler orders and scaled positions play after XML round trip"
+    - native:x3d_cli_test
   remaining: Validate representative generated documents against the declared encoding, edition and profile, including cases where serialization can lose data.
 
 - id: profile-generator-output
   source: 6.2.2/prose/2
   surface: document
-  status: gap
+  status: partial
   summary: A generator that claims a profile has a configuration that emits only files conforming to it.
-  remaining: Define the claimed authoring configurations and validate their output against the applicable profile.
+  evidence: [native:x3d_cli_test]
+  remaining: Extend the verified BVH and Immersive gallery examples to the complete set of claimed authoring configurations and input boundaries.
 
 - id: browser-readable-documents
   source: 6.2.3/prose/2
@@ -9531,7 +9535,10 @@
   surface: runtime
   status: partial
   summary: "An authored HAnimJoint children field accepts joints and segments."
-  evidence: ["native:validate checks X3D 4.0 HAnim joint placement and hint lengths", "native:HAnim grouping nodes apply addChildren and removeChildren"]
+  evidence:
+    - "native:validate checks X3D 4.0 HAnim joint placement and hint lengths"
+    - "native:HAnim grouping nodes apply addChildren and removeChildren"
+    - "native:BVH: mixed Euler orders and scaled positions play after XML round trip"
   remaining: "Verify dynamic addChildren and removeChildren constraints and round trips in every input encoding."
 
 - id: hanim-prose-joint-names
@@ -12136,6 +12143,7 @@
   evidence:
     - "native:Immersive, Full and MedicalInterchange limit IndexedFaceSet index fields"
     - "native:profile index limits apply to every IndexedFaceSet array and each source scope"
+    - native:x3d_cli_test
 
 - id: immersive-prose-indexed-face-host
   source: E.5/table-E.3/28
