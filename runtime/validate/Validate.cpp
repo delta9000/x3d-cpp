@@ -13,6 +13,7 @@
 #include "x3d/nodes/Coordinate.hpp"
 #include "x3d/nodes/CoordinateDamper.hpp"
 #include "x3d/nodes/Disk2D.hpp"
+#include "x3d/nodes/ElevationGrid.hpp"
 #include "x3d/nodes/FloatVertexAttribute.hpp"
 #include "x3d/nodes/FontStyle.hpp"
 #include "x3d/nodes/HAnimHumanoid.hpp"
@@ -37,6 +38,7 @@
 #include <any>
 #include <array>
 #include <bit>
+#include <cstdint>
 #include <map>
 #include <memory>
 #include <set>
@@ -403,6 +405,14 @@ void sceneStructure(const Scene &rootScene, Diagnostics &out) {
             disk && disk->getInnerRadius() > disk->getOuterRadius())
           add(out, Category::Range, Severity::Error,
               "Disk2D.innerRadius must not exceed outerRadius");
+        if (const auto *grid = dynamic_cast<const nodes::ElevationGrid *>(node)) {
+          const int x = grid->getXDimension();
+          const int z = grid->getZDimension();
+          if (x >= 0 && z >= 0 &&
+              grid->getHeight().size() != static_cast<std::uint64_t>(x) * z)
+            add(out, Category::Value, Severity::Error,
+                "ElevationGrid.height requires xDimension × zDimension values");
+        }
         if (const auto *attribute = dynamic_cast<const nodes::FloatVertexAttribute *>(node)) {
           const int components = attribute->getNumComponents();
           if (components >= 1 && components <= 4 && attribute->getValue().size() % components != 0)

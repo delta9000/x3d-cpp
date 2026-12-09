@@ -864,6 +864,22 @@ TEST_CASE("validate checks FloatVertexAttribute tuple lengths") {
   CHECK(issues.front().message == "FloatVertexAttribute.value length must be a multiple of numComponents");
 }
 
+TEST_CASE("validate checks ElevationGrid height cardinality") {
+  const auto doc = parse(
+      R"(<X3D version='4.0' profile='Full'><Scene><Shape><ElevationGrid/></Shape>)"
+      R"(<Shape><ElevationGrid xDimension='1' zDimension='2' height='2 3'/></Shape>)"
+      R"(<Shape><ElevationGrid xDimension='2' zDimension='2' height='0 1 2'/></Shape>)"
+      R"(<Shape><ElevationGrid xDimension='2' zDimension='2' height='0 1 2 3 4'/></Shape>)"
+      R"(<Shape><ElevationGrid xDimension='2147483647' zDimension='2147483647'/></Shape>)"
+      R"(</Scene></X3D>)");
+  const auto issues = only(doc, Category::Value);
+  REQUIRE(issues.size() == 3);
+  for (const auto &issue : issues) {
+    CHECK(issue.severity == Severity::Error);
+    CHECK(issue.message == "ElevationGrid.height requires xDimension × zDimension values");
+  }
+}
+
 TEST_CASE("validate checks nonzero cone and wind particle directions") {
   const auto doc = parse(
       R"(<X3D version='4.0' profile='Full'><Scene>)"
