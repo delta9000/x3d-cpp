@@ -79,6 +79,8 @@ inline extract::AssetKind kindForNode(X3DNode *c) {
     return extract::AssetKind::Movie; // streamed-media first-frame rule
   if (t == "Inline")
     return extract::AssetKind::Inline;
+  if (t == "GeoMetadata")
+    return extract::AssetKind::Metadata;
   if (t.find("Texture") != std::string::npos)
     return extract::AssetKind::Texture;
   return extract::AssetKind::Inline; // generic bytes

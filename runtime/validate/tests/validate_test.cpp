@@ -688,6 +688,38 @@ TEST_CASE("validate reports duplicate and reserved prototype interface fields") 
   CHECK(diags[1].message == "ProtoDeclare 'Inner' may not redeclare inherited metadata");
 }
 
+TEST_CASE("validate diagnoses an unpaired GeoMetadata summary keyword") {
+  const auto document = parse(R"(<X3D version="4.0" profile="Full"><Scene>
+    <GeoMetadata DEF="Good" summary='"unknown" "preserved" "title" "Terrain"'/>
+    <GeoMetadata DEF="Bad" summary='"title" "Wetlands" "resolution"'/>
+    </Scene></X3D>)");
+  const auto diagnostics = only(document, Category::Value);
+  REQUIRE(diagnostics.size() == 1);
+  CHECK(diagnostics.front().message == "GeoMetadata.summary requires keyword/value pairs");
+}
+
+TEST_CASE("validate checks GeoMetadata extent and GMT date formats in both representations") {
+  const auto good = parse(R"(<X3D version="4.0" profile="Full"><Scene>
+    <GeoMetadata summary='"date" "-44 03 15 - 1200 04 05 23:59" "extent" "+180 -90 -1.8e2 90"'/>
+    <GeoMetadata summary='"date" "2026 12 08 00:00" "unknown" "anything"'/>
+    </Scene></X3D>)");
+  CHECK(only(good, Category::Value).empty());
+  const auto malformed = parse(R"(<X3D version="4.0" profile="Full"><Scene>
+    <GeoMetadata summary='"extent" "0 1 2" "date" "2026 12 08 24:00"'/>
+    <GeoMetadata><MetadataSet name="summary">
+      <MetadataDouble name="extent" value="0 1 2 3 4"/>
+      <MetadataString name="date" value='"2026 12 08 - -42 13 12"'/>
+    </MetadataSet></GeoMetadata></Scene></X3D>)");
+  const auto diagnostics = only(malformed, Category::Value);
+  REQUIRE(diagnostics.size() == 4);
+  CHECK(std::ranges::count_if(diagnostics, [](const auto &entry) {
+    return entry.message.starts_with("GeoMetadata extent");
+  }) == 2);
+  CHECK(std::ranges::count_if(diagnostics, [](const auto &entry) {
+    return entry.message.starts_with("GeoMetadata date");
+  }) == 2);
+}
+
 TEST_CASE("validate requires a unique LayerSet at the root of each scene") {
   const auto duplicate = parse(R"(<X3D version="4.0" profile="Full"><Scene>)"
                                R"(<LayerSet DEF="Layers"/><LayerSet USE="Layers"/>)"

@@ -238,6 +238,22 @@ struct RenderDelta {
   changed), and live items are re-tagged against it.
 - `snapshotLocalFogs()` refreshes on full snapshots and selection walks.
 
+### Geospatial metadata
+
+`SceneExtractor::geoMetadata()` returns each GeoMetadata node in the current
+scene with its description, document base, alternate URLs, associated nodes,
+and recognized Table 25.5 entries. An empty association means the entire scene.
+The summary keeps authored order and repeated `dataUrl` values. Values from an
+attached MetadataSet are included using their named metadata fields. Unknown
+keys remain in the scene for round-tripping.
+
+Discovery performs no I/O. A host can call
+`SceneExtractor::resolveGeoMetadata(node, &chosen)` to consult its configured
+resolver for an external description. Requests use `AssetKind::Metadata` and
+carry the authored URL, base directory, and candidate index. A failed candidate
+advances the list. A pending candidate holds its place for that attempt.
+The host interprets the returned bytes in the indicated metadata format.
+
 ### Camera data
 
 `CameraDesc` carries the view matrix, the min-dimension `fieldOfView` (or the

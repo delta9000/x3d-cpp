@@ -2,6 +2,8 @@
 
 #include "AppearanceFieldTypes.hpp"
 #include "FieldRead.hpp"
+#include "FieldValueIO.hpp"
+#include "GeoMetadataSummary.hpp"
 #include "GeoNodes.hpp"
 #include "HAnimNames.hpp"
 #include "Layering.hpp"
@@ -29,6 +31,7 @@
 #include "x3d/nodes/FontStyle.hpp"
 #include "x3d/nodes/GeoCoordinate.hpp"
 #include "x3d/nodes/GeoElevationGrid.hpp"
+#include "x3d/nodes/GeoMetadata.hpp"
 #include "x3d/nodes/GeoPositionInterpolator.hpp"
 #include "x3d/nodes/HAnimHumanoid.hpp"
 #include "x3d/nodes/HAnimJoint.hpp"
@@ -92,6 +95,7 @@
 #include <any>
 #include <array>
 #include <bit>
+#include <charconv>
 #include <cmath>
 #include <cstdint>
 #include <functional>
@@ -601,6 +605,56 @@ void profileFieldLimits(const X3DNode &node, Profile profile, Diagnostics &out) 
     check("point", texture->getPoint().size(), limits.texture3D, "coordinates");
 }
 
+bool decimalInRange(std::string_view text, int low, int high) {
+  if (text.empty() || text.find_first_not_of("0123456789") != std::string_view::npos) return false;
+  int value = 0;
+  const auto [end, error] = std::from_chars(text.data(), text.data() + text.size(), value);
+  return error == std::errc{} && end == text.data() + text.size() && value >= low && value <= high;
+}
+
+bool geoMetadataDate(std::span<const std::string> parts) {
+  if (parts.size() != 3 && parts.size() != 4) return false;
+  std::string_view year = parts[0];
+  if (year.starts_with('-')) year.remove_prefix(1);
+  if (year.empty() || year.find_first_not_of("0123456789") != std::string_view::npos ||
+      !decimalInRange(parts[1], 1, 12) || !decimalInRange(parts[2], 1, 31))
+    return false;
+  if (parts.size() == 3) return true;
+  const std::string_view time = parts[3];
+  return time.size() == 5 && time[2] == ':' && decimalInRange(time.substr(0, 2), 0, 23) &&
+         decimalInRange(time.substr(3), 0, 59);
+}
+
+void geoMetadataValues(const X3DNode &node, Diagnostics &out) {
+  const auto *metadata = dynamic_cast<const nodes::GeoMetadata *>(&node);
+  if (!metadata) return;
+  if (metadata->getSummary().size() % 2 != 0)
+    add(out, Category::Value, Severity::Error, "GeoMetadata.summary requires keyword/value pairs");
+  for (const auto &[key, value] : geo::metadataSummary(*metadata)) {
+    if (key == "extent") {
+      const auto parts = codec::tokenize(value);
+      const auto finite = [](std::string_view part) {
+        if (part.starts_with('+')) part.remove_prefix(1);
+        double coordinate = 0.0;
+        const auto [end, error] = std::from_chars(part.data(), part.data() + part.size(), coordinate);
+        return error == std::errc{} && end == part.data() + part.size() && std::isfinite(coordinate);
+      };
+      if (parts.size() != 4 || !std::ranges::all_of(parts, finite))
+        add(out, Category::Value, Severity::Error,
+            "GeoMetadata extent requires four finite coordinates in east, south, west, north order");
+    } else if (key == "date") {
+      const auto tokens = codec::tokenize(value);
+      const std::span parts(tokens);
+      const auto separator = std::ranges::find(parts, "-");
+      const auto first = parts.first(static_cast<std::size_t>(separator - parts.begin()));
+      if (value.find(',') != std::string::npos || !geoMetadataDate(first) ||
+          (separator != parts.end() && !geoMetadataDate(parts.subspan(first.size() + 1))))
+        add(out, Category::Value, Severity::Error,
+            "GeoMetadata date requires YYYY MM DD with optional 24-hour GMT time or a range of two dates");
+    }
+  }
+}
+
 struct ProtoUse {
   std::unordered_set<const ProtoDeclaration *> local;
   std::unordered_set<const ExternProtoDeclaration *> external;
@@ -629,6 +683,7 @@ ProtoUse inspectProtoDeclarations(const Scene &scene, Diagnostics *statements,
                              const ProtoDeclaration *declaration) -> void {
     if (!node || !visitedNodes.insert(node.get()).second) return;
     if (profileLimits) profileFieldLimits(*node, *scene.sourceProfile, *profileLimits);
+    if (statements && x3d40) geoMetadataValues(*node, *statements);
     if (statements && x3d40 && declaration) {
       const auto hasInput = [&](std::string_view field) {
         const std::string setter = "set_" + std::string(field);
@@ -955,6 +1010,7 @@ void sceneStructure(const Scene &rootScene, bool checkProfile, Diagnostics &out)
         }
       }
       if (x3d40) {
+        geoMetadataValues(*node, out);
         if (profileLimits) profileFieldLimits(*node, *scene.sourceProfile, out);
         interpolatorValues(ownedNode, scene.authoredScalarFields, [&](std::string_view field) {
           return hasInterpolatorArrayInput(scene, ownedNode.get(), field);

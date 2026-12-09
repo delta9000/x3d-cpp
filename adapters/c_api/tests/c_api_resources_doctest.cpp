@@ -14,13 +14,15 @@ namespace {
 struct Host {
   std::map<std::string, std::string> delivered;
   std::map<std::string, int> asked;
+  std::map<std::string, x3d_resource_kind> kinds;
 };
 
 x3d_resource_status fetch(void *user, const char *url, x3d_resource_kind kind,
                           const uint8_t **data, size_t *size) {
   auto &host = *static_cast<Host *>(user);
   CHECK((kind == X3D_RESOURCE_INLINE || kind == X3D_RESOURCE_EXTERNPROTO ||
-         kind == X3D_RESOURCE_SCRIPT));
+         kind == X3D_RESOURCE_SCRIPT || kind == X3D_RESOURCE_METADATA));
+  host.kinds[url] = kind;
   ++host.asked[url];
   const auto it = host.delivered.find(url);
   if (it == host.delivered.end()) return X3D_RESOURCE_PENDING;
@@ -75,6 +77,36 @@ TEST_CASE("C API: a host-fetched Inline loads when its bytes arrive") {
       "<X3D profile='Full' version='4.0'><Scene><Shape><Box/></Shape></Scene></X3D>";
   REQUIRE(x3d_session_tick(session, 0.1) == X3D_OK);
   CHECK(itemCount(session) == 1);
+  CHECK(x3d_session_destroy(session) == X3D_OK);
+}
+
+TEST_CASE("C API: a watched GeoMetadata link uses the metadata resource kind") {
+  Host host;
+  const std::string url = "memory://terrain/survey.xml";
+  const std::string xml = R"(<X3D version="4.0" profile="Full"><Scene>
+    <LoadSensor DEF="Watch"><GeoMetadata containerField="children" url='"survey.xml"'/></LoadSensor>
+    </Scene></X3D>)";
+  x3d_doc *doc = nullptr;
+  REQUIRE(x3d_doc_load_memory(xml.data(), xml.size(), X3D_ENCODING_XML,
+                              "memory://terrain", &doc) == X3D_OK);
+  x3d_session_options options{};
+  options.struct_size = sizeof options;
+  options.resource_handler = fetch;
+  options.resource_user = &host;
+  x3d_session *session = nullptr;
+  REQUIRE(x3d_session_create_with_options(&doc, &options, &session) == X3D_OK);
+  REQUIRE(x3d_session_tick(session, 0) == X3D_OK);
+  CHECK(host.kinds.at(url) == X3D_RESOURCE_METADATA);
+  host.delivered[url] = "<survey/>";
+  REQUIRE(x3d_session_tick(session, 1) == X3D_OK);
+  const x3d_node *sensor = nullptr;
+  REQUIRE(x3d_session_find_def(session, "Watch", &sensor) == X3D_OK);
+  x3d_field_value *field = nullptr;
+  REQUIRE(x3d_session_get_field(session, sensor, "isLoaded", &field) == X3D_OK);
+  x3d_value view{};
+  REQUIRE(x3d_field_value_view(field, &view) == X3D_OK);
+  CHECK(*static_cast<const uint8_t *>(view.data) != 0);
+  x3d_field_value_free(field);
   CHECK(x3d_session_destroy(session) == X3D_OK);
 }
 

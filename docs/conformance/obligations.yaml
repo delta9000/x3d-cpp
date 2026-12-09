@@ -776,7 +776,8 @@
     - "native:Session: GeoLOD loads the tenth URL of every tile from its document base"
     - "native:DIS: a mapped Inline loads the tenth URL in its authoring scope"
     - "native:x3d_poc_movie_fallback_gl"
-  remaining: "Trace the remaining SDK candidate paths, including GeoMetadata links. Verify Anchor navigation and any claimed PackagedShader format in a configured host."
+    - "native:GeoMetadata resolves the tenth alternate link from its Inline document base"
+  remaining: "Verify the SDK Anchor candidate handoff, actual Anchor navigation, and any claimed PackagedShader format in a configured host."
   sdk:
     disposition: sdk
 
@@ -816,6 +817,17 @@
   evidence:
     - "native:MovieDecoder advances past rejected frames and stops at pending URLs"
     - "native:x3d_poc_movie_fallback_gl"
+
+- id: full-url-fallback-capacity-geometa
+  source: F.6/table-F.4/6/fallback
+  split_from: full-url-fallback-capacity
+  surface: runtime
+  status: verified
+  summary: "The GeoMetadata resolver reaches the tenth alternate link from the source document's base and honors pending candidates and the load field."
+  evidence:
+    - "native:GeoMetadata resolves the tenth alternate link from its Inline document base"
+    - "native:LoadSensor uses the metadata asset kind for GeoMetadata links"
+    - "native:C API: a watched GeoMetadata link uses the metadata resource kind"
 
 - id: full-url-file-http-ftp
   source: F.6/table-F.4/6/protocols
@@ -15200,17 +15212,22 @@
 - id: geospatial-prose-metadata-references
   source: 25.3.5/prose/3
   surface: runtime
-  status: partial
-  summary: "GeoMetadata can link alternate descriptions, and its data field lists scene nodes through DEF or USE without rendering them by that reference. Empty data applies to the scene. Summary values can also be expressed as MetadataSet."
-  evidence: ["native:GeoMetadata data references do not create render items"]
-  remaining: "Exercise URL fallback, whole-scene metadata and equivalent MetadataSet encoding."
+  status: verified
+  summary: "GeoMetadata lists alternative descriptions and associates nodes through DEF and USE without adding render placements. Empty data applies to the scene. Named MetadataSet values can express the same report."
+  evidence:
+    - "native:GeoMetadata data references do not create render items"
+    - "native:GeoMetadata conveys summary pairs, equivalent MetadataSet values and scope"
+    - "native:GeoMetadata resolves the tenth alternate link from its Inline document base"
 
 - id: geospatial-prose-metadata-keywords
   source: 25.3.5/prose/4
   surface: runtime
-  status: gap
+  status: verified
   summary: "Summary consists of keyword-value pairs with unknown keys ignored. Table 25.5 covers title, description, frame, horizontal and vertical datums, ellipsoid, extent, resolution, originator, copyright, date, format and data URLs."
-  remaining: "Verify recognized and unknown keys, odd counts, extent order, dates and repeated data URLs."
+  evidence:
+    - "native:GeoMetadata conveys summary pairs, equivalent MetadataSet values and scope"
+    - "native:validate diagnoses an unpaired GeoMetadata summary keyword"
+    - "native:validate checks GeoMetadata extent and GMT date formats in both representations"
 
 - id: geospatial-prose-origin
   source: 25.3.6/prose/5

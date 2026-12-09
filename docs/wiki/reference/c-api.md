@@ -82,7 +82,8 @@ textures and Anchor activations, not a local directory.
 URL the runtime needs. `url` is fragment-free and resolved against the
 requesting document's base, which may be a URL. `kind` is
 `X3D_RESOURCE_INLINE`, `_EXTERNPROTO`, `_TEXTURE`, `_MOVIE`, `_AUDIO`,
-`_SHADER`, `_FONT`, `_EXTERNAL_GEOMETRY` or `_SCRIPT`.
+`_SHADER`, `_FONT`, `_EXTERNAL_GEOMETRY`, `_SCRIPT`, or `_METADATA`.
+A LoadSensor watching a GeoMetadata node uses `X3D_RESOURCE_METADATA`.
 
 | Return | Effect |
 |---|---|
