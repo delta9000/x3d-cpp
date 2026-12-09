@@ -109,12 +109,15 @@ void inheritInlineSource(Scene &scene, const std::shared_ptr<X3DNode> &node,
 /// Lenient: failures become warnings. A loader that throws InlinePendingError
 /// leaves its node unexpanded and listed in Scene::pendingInlines, with no
 /// warning; a later call loads it.
+/// A synthetic Inline used for one GeoLOD tile supplies the original field and
+/// node type in `requestOrigin` for diagnostics about that request.
 void expandInlines(Scene &scene, const InlineResolver &resolver,
                    const std::string &baseUrl,
                    std::vector<InlineWarning> &warnings,
                    const std::function<void(X3DNode *,
                        const std::shared_ptr<X3DNode> &)> &onExpanded = {},
-                   const std::function<bool(const X3DNode *)> &select = {});
+                   const std::function<bool(const X3DNode *)> &select = {},
+                   const extract::ResourceDiagnostic *requestOrigin = nullptr);
 
 /// Wire <IMPORT inlineDEF=... importedDEF=... AS=...> statements to the named
 /// Inline's exported node (§9.2 / §4.4.6 — the sanctioned cross-Inline escape

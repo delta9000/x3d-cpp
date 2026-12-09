@@ -6,6 +6,8 @@
 #include "Validate.hpp"
 #include "XmlWriter.hpp"
 #include "../../physics/PhysicsSystem.hpp"
+#include "x3d/nodes/GeoLOD.hpp"
+#include "x3d/nodes/Group.hpp"
 #include "x3d/nodes/LoadSensor.hpp"
 #include "x3d/nodes/TextureTransform.hpp"
 #include "doctest/doctest.h"
@@ -1399,7 +1401,8 @@ TEST_CASE("Session: GeoLOD loads the tenth URL of every tile from its document b
   const std::string base = "memory://terrain";
   const std::string directory = base + "/country";
   const std::string tileScene =
-      "<X3D version='4.0' profile='Full'><Scene><Shape><Box/></Shape></Scene></X3D>";
+      "<X3D version='4.0' profile='Interchange'><head>"
+      "<component name='Navigation' level='2'/></head><Scene>";
   std::vector<std::string> requests;
   std::vector<std::string> expected;
   std::string lod = "<GeoLOD DEF='Terrain' geoSystem='&quot;GC&quot;' range='10'";
@@ -1416,18 +1419,37 @@ TEST_CASE("Session: GeoLOD loads the tenth URL of every tile from its document b
     lod += "'";
   }
   lod += "/>";
-  bool pending = true;
+  bool rootPending = true;
+  bool childPending = true;
   const auto resolvers = x3d::codec::assetResolversFrom(
       [&](const std::string &url, AssetKind kind) {
         CHECK(kind == AssetKind::Inline);
         if (url == directory + "/terrain.x3d") {
-          const auto document = "<X3D version='4.0' profile='Full'><Scene>" + lod + "</Scene></X3D>";
+          const auto document = "<X3D version='4.0' profile='Interchange'><head>"
+              "<component name='Geospatial' level='1'/><component name='Navigation' level='2'/>"
+              "</head><Scene>" + lod + "</Scene></X3D>";
           return AssetResult::makeReady({document.begin(), document.end()});
         }
         requests.push_back(url);
         if (!url.starts_with(directory + "/")) return AssetResult::makeFailed();
-        if (pending && url.ends_with("root-9.x3d")) return AssetResult::makePending();
-        if (url.ends_with("-10.x3d")) return AssetResult::makeReady({tileScene.begin(), tileScene.end()});
+        if ((rootPending && url.ends_with("root-9.x3d")) ||
+            (childPending && url.ends_with("top-right-9.x3d")))
+          return AssetResult::makePending();
+        if (url.ends_with("-1.x3d") || url.ends_with("-2.x3d")) {
+          const std::string extra = url.ends_with("-1.x3d")
+              ? "<component name='Scripting' level='1'/>"
+              : "<component name='Navigation' level='3'/>";
+          const auto document = "<X3D version='4.0' profile='Interchange'><head>" +
+              extra + "</head><Scene><Shape><Sphere/></Shape></Scene></X3D>";
+          return AssetResult::makeReady({document.begin(), document.end()});
+        }
+        if (url.ends_with("-10.x3d")) {
+          const auto nameStart = directory.size() + 1;
+          const auto name = url.substr(nameStart, url.rfind("-10.x3d") - nameStart);
+          const auto document = tileScene + "<Shape DEF='" + name +
+              "'><Box/></Shape></Scene></X3D>";
+          return AssetResult::makeReady({document.begin(), document.end()});
+        }
         if (url.ends_with("-8.x3d")) return AssetResult::makeReady({'<'});
         return AssetResult::makeFailed();
       });
@@ -1441,22 +1463,101 @@ TEST_CASE("Session: GeoLOD loads the tenth URL of every tile from its document b
   options.inlineResolver = resolvers.inlineScene;
   options.baseUrl = base;
   auto session = RuntimeSession::create(std::move(doc), options);
+  struct TileEvent {
+    std::string field;
+    double time;
+    std::size_t value;
+    bool operator==(const TileEvent &) const = default;
+  };
+  std::vector<TileEvent> events;
+  const auto listener = session->context().addNodeFieldWriteListener(
+      terrain.get(), [&](const X3DExecutionContext::FieldEvent &event) {
+        if (event.field == "children")
+          events.push_back({"children", event.time, std::any_cast<const MFNode &>(event.value).size()});
+        if (event.field == "level_changed")
+          events.push_back({"level_changed", event.time,
+                            static_cast<std::size_t>(std::any_cast<SFInt32>(event.value))});
+      });
+  const auto visibleTiles = [&] {
+    std::vector<std::string> names;
+    const auto *lodNode = dynamic_cast<const x3d::nodes::GeoLOD *>(terrain.get());
+    REQUIRE(lodNode);
+    for (const auto &group : lodNode->getChildren()) {
+      const auto *tile = dynamic_cast<const x3d::nodes::Group *>(group.get());
+      REQUIRE(tile);
+      REQUIRE(tile->getChildren().size() == 1);
+      names.push_back(tile->getChildren().front()->getDEF());
+    }
+    return names;
+  };
   session->tick(0);
   CHECK(session->fullSnapshot().added.empty());
-  REQUIRE(requests.size() >= 9);
-  CHECK(std::equal(expected.begin(), expected.begin() + 9, requests.begin()));
-  CHECK(std::ranges::find(requests, expected[9]) == requests.end());
+  std::string initialRequests;
+  for (const auto &request : requests) initialRequests += request + " ";
+  CAPTURE(initialRequests);
+  CHECK(requests == std::vector<std::string>(expected.begin(), expected.begin() + 9));
+  const auto &warnings = session->document().inlineWarnings;
+  REQUIRE(warnings.size() == 2);
+  for (const auto &warning : warnings) {
+    CHECK(warning.resource.reason == ResourceDiagnostic::Reason::CapabilityMismatch);
+    CHECK(warning.resource.nodeType == "GeoLOD");
+    CHECK(warning.resource.nodeDEF == "Terrain");
+    CHECK(warning.resource.sourceUrl == directory);
+    CHECK(warning.resource.field == "rootUrl");
+  }
 
-  pending = false;
+  rootPending = false;
   requests.clear();
+  events.clear();
   session->tick(1);
-  CHECK(requests == std::vector<std::string>(expected.begin(), expected.begin() + 10));
+  CHECK(requests == std::vector<std::string>{expected[8], expected[9]});
   CHECK(session->fullSnapshot().added.size() == 1);
+  CHECK(events == std::vector<TileEvent>{{"children", 1, 1}, {"level_changed", 1, 0}});
   REQUIRE(session->context().writeField(session->scene().resolve("Eye").get(), "position",
                                        SFVec3f{0, 0, 0}) == FieldWriteResult::Ok);
+  requests.clear();
+  events.clear();
   session->tick(2);
-  CHECK(requests == expected);
+  CHECK(requests == std::vector<std::string>(expected.begin() + 10, expected.end() - 1));
+  CHECK(session->fullSnapshot().added.size() == 1);
+  REQUIRE(warnings.size() == 10);
+  for (std::size_t i = 0; i < std::size(fields); ++i) {
+    CHECK(warnings[i * 2].resource.field == fields[i].first);
+    CHECK(warnings[i * 2].resource.url == std::string(fields[i].second) + "-1.x3d");
+    CHECK(warnings[i * 2 + 1].resource.field == fields[i].first);
+    CHECK(warnings[i * 2 + 1].resource.url == std::string(fields[i].second) + "-2.x3d");
+  }
+  requests.clear();
+  session->tick(3);
+  CHECK(requests == std::vector<std::string>{expected[48]});
+  CHECK(warnings.size() == 10);
+  CHECK(events.empty());
+  childPending = false;
+  requests.clear();
+  session->tick(4);
+  CHECK(requests == std::vector<std::string>{expected[48], expected[49]});
   CHECK(session->fullSnapshot().added.size() == 4);
+  CHECK(events == std::vector<TileEvent>{{"children", 4, 4}, {"level_changed", 4, 1}});
+  const std::vector<std::string> nearTiles{"bottom-left", "bottom-right", "top-left", "top-right"};
+  CHECK(visibleTiles() == nearTiles);
+  REQUIRE(session->context().writeField(session->scene().resolve("Eye").get(), "position",
+                                       SFVec3f{0, 0, 30}) == FieldWriteResult::Ok);
+  events.clear();
+  requests.clear();
+  session->tick(5);
+  CHECK(events == std::vector<TileEvent>{{"children", 5, 1}, {"level_changed", 5, 0}});
+  CHECK(requests.empty());
+  CHECK(session->fullSnapshot().added.size() == 1);
+  REQUIRE(session->context().writeField(terrain.get(), "visible", false) == FieldWriteResult::Ok);
+  REQUIRE(session->context().writeField(session->scene().resolve("Eye").get(), "position",
+                                       SFVec3f{0, 0, 0}) == FieldWriteResult::Ok);
+  events.clear();
+  session->tick(6);
+  CHECK(requests == std::vector<std::string>(expected.begin() + 10, expected.end()));
+  CHECK(events == std::vector<TileEvent>{{"children", 6, 4}, {"level_changed", 6, 1}});
+  CHECK(visibleTiles() == nearTiles);
+  CHECK(session->fullSnapshot().added.empty());
+  session->context().removeListener(listener);
 }
 
 TEST_CASE("Session: nested deferred Inline uses its containing profile through fallback") {
