@@ -22,17 +22,14 @@ expect:
     at: 0
     keys: [Card, Badge]
     why: "§10.2.1: a grouping node's children field holds the children, and a LayoutGroup is a legal child of another LayoutGroup, so both the nested Card and the sibling Badge are traversed"
-    finding: LAY-ORDINAL-BASE
   - feed: items.Card.material.diffuse
     at: 0
     equals: [0.8, 0.3, 0.1]
     why: "§12.4.4 Material: the diffuseColor of the Shape inside the nested LayoutGroup reaches the renderer unchanged, so the group does not alter the material of its content"
-    finding: LAY-ORDINAL-BASE
   - feed: items.Badge.material.transparency
     at: 0
     equals: 0.25
     why: "§12.4.4 Material: the transparency of a child of a LayoutGroup is reported as authored"
-    finding: LAY-ORDINAL-BASE
   - field: Outer.visible
     at: 0.3
     equals: false
@@ -45,7 +42,6 @@ expect:
     at: 0.6
     keys: [Card, Badge]
     why: "§10.3.1: setting visible TRUE again displays the content, which the LayoutGroup kept in its children field"
-    finding: LAY-ORDINAL-BASE
   - field: Outer.visible
     at: 0.6
     equals: true

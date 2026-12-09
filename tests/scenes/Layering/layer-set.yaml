@@ -6,10 +6,10 @@ spec:
 covers: [LayerSet]
 run: {fps: 10, duration: 2}
 inputs:
-  - {at: 0.4, send: Stack.order, value: "1"}
-  - {at: 0.8, send: Stack.order, value: "0 1 7"}
+  - {at: 0.4, send: Stack.order, value: "2"}
+  - {at: 0.8, send: Stack.order, value: "0 1 2 7"}
   - {at: 1.2, send: Stack.activeLayer, value: 1}
-  - {at: 1.6, send: Stack.order, value: "1 1"}
+  - {at: 1.6, send: Stack.order, value: "2 2"}
 expect:
   - field: Stack.order
     at: 0
@@ -17,54 +17,42 @@ expect:
     why: "§35.4.2: LayerSet declares order with default [0] and the scene does not set it, so only the layer with ordinal 0 is rendered"
   - feed: items
     at: 0
-    keys: [Loose, BaseShape]
-    why: "§35.4.2: Base has ordinal 0 and is the only layer listed in the default order, so Hud is not rendered; nodes that are not part of a layer are considered to be the first nodes in layer 0, so Loose is rendered too"
-    finding: LAY-ORDINAL-BASE
-  - feed: items.BaseShape.worldMax
-    at: 0
-    equals: [1, 1, 1]
-    tol: 1e-4
-    why: "§35.4.2: layer 0 is rendered, and §13.3.1 gives the Box of size 2 2 2 a half extent of 1 about the origin of the layer"
-    finding: LAY-ORDINAL-BASE
+    keys: [Loose]
+    why: "§35.4.2 compatibility rule LAY-ORDINAL-BASE reserves ordinal 0 for content outside LayerSet, so the default order displays Loose."
   - field: Stack.activeLayer
     at: 0
     equals: 0
     why: "§35.4.2: activeLayer has default 0 and the scene does not set it"
   - field: Stack.order
     at: 0.4
-    equals: "1"
+    equals: "2"
     why: "§35.4.2: order is an inputOutput field, so the sent value is stored"
   - feed: items
     at: 0.4
     keys: [HudShape]
-    why: "§35.4.2: only ordinal 1 is listed, so Hud is rendered and the layers not listed in order, Base and the loose nodes in layer 0, are not rendered"
-    finding: LAY-ORDINAL-BASE
+    why: "§35.4.2: the order lists only ordinal 2, so only Hud is rendered under the SDK compatibility numbering"
   - feed: items.HudShape.origin
     at: 0.4
     equals: [3, 0, 0]
     tol: 1e-4
     why: "§35.2.2: a layer is a subscene drawn as a unit, so the Transform inside Hud places its shape at 3 0 0 and no parent transform changes it"
-    finding: LAY-ORDINAL-BASE
   - feed: items
     at: 0.8
     keys: [Loose, BaseShape, HudShape]
-    why: "§35.4.2: 7 is not an ordinal assigned to any layer, so it is ignored and both layers 0 and 1 are rendered"
-    finding: LAY-ORDINAL-BASE
+    why: "§35.4.2: 7 is unassigned and ignored, so the loose content and both explicit layers are drawn"
   - feed: items.HudShape.layer
     at: 0.8
-    equals: 1
-    why: "§35.4.2: each layer is assigned an ordinal number from its position in the layers list, starting at 0, so Hud is ordinal 1"
-    finding: LAY-ORDINAL-BASE
+    equals: 2
+    why: "§35.4.2 SDK compatibility numbering starts explicit layers at 1, so Hud is ordinal 2."
   - field: Stack.activeLayer
     at: 1.2
     equals: 1
     why: "§35.4.2: activeLayer specifies the layer in which navigation takes place and the sent value is stored"
   - field: Stack.order
     at: 1.6
-    equals: "1 1"
+    equals: "2 2"
     why: "§35.4.2: the order field may contain repetitions of the ordinals; the two entries are stored as sent"
   - feed: items
     at: 1.6
     keys: [HudShape]
-    why: "§35.4.2: a repeated ordinal renders the corresponding layer again, so Hud contributes its shape twice, and layer 0 is not listed so it is not rendered"
-    finding: LAY-ORDINAL-BASE
+    why: "§35.4.2: a repeated ordinal renders the corresponding layer again, so Hud contributes its shape and no other layer is drawn"

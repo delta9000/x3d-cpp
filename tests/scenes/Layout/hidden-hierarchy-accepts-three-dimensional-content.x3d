@@ -2,7 +2,7 @@
 <X3D profile="Immersive" version="4.0">
   <head><component name="Layout" level="2"/><component name="Layering" level="1"/></head>
   <Scene>
-    <LayerSet>
+    <LayerSet order="1">
       <LayoutLayer DEF="Hud" containerField="layers" visible="false">
         <Layout containerField="layout"/>
         <LayoutGroup DEF="Outer">

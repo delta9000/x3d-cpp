@@ -2,10 +2,10 @@
   "routes": {"bound": 0, "rejected": 0},
   "ticks": [
     {"t": 0.0, "changes": [], "delta": [1, 0, 0, 0, 0, 0]},
-    {"t": 0.4, "changes": [["Stack.order", "1"]], "delta": [1, 1, 0, 0, 0, 0]},
-    {"t": 0.8, "changes": [["Stack.order", "0 1 7"]], "delta": [2, 1, 0, 0, 0, 0]},
+    {"t": 0.4, "changes": [["Stack.order", "2"]], "delta": [1, 1, 0, 0, 0, 0]},
+    {"t": 0.8, "changes": [["Stack.order", "0 1 2 7"]], "delta": [3, 1, 0, 0, 0, 0]},
     {"t": 1.2, "changes": [["Stack.activeLayer", "1"]], "delta": [0, 0, 0, 0, 0, 0]},
-    {"t": 1.6, "changes": [["Stack.order", "1 1"]], "delta": [1, 2, 0, 0, 0, 0]}
+    {"t": 1.6, "changes": [["Stack.order", "2 2"]], "delta": [1, 3, 0, 0, 0, 0]}
   ],
   "feeds": [
     {
@@ -151,9 +151,9 @@
       "t": 0.4,
       "feed": {
         "items": {
-          "BaseShape": {
+          "HudShape": {
             "origin": [
-              0,
+              3,
               0,
               0
             ],
@@ -170,18 +170,18 @@
               0,
               1,
               0,
-              0,
+              3,
               0,
               0,
               1
             ],
-            "layer": 1,
+            "layer": 2,
             "topology": "TRIANGLES",
-            "vertices": 36,
-            "indices": 36,
+            "vertices": 1440,
+            "indices": 1440,
             "hasNormals": true,
             "hasColors": false,
-            "texcoords": 36,
+            "texcoords": 1440,
             "texcoordSets": 1,
             "solid": true,
             "ccw": true,
@@ -196,12 +196,12 @@
               1
             ],
             "worldMin": [
-              -1,
+              2,
               -1,
               -1
             ],
             "worldMax": [
-              1,
+              4,
               1,
               1
             ],
@@ -214,9 +214,9 @@
               ],
               "transparency": 0,
               "diffuse": [
+                0.2,
                 0.9,
-                0.9,
-                0.2
+                0.9
               ],
               "specular": [
                 0,
@@ -377,6 +377,94 @@
             "shader": false,
             "volume": false
           },
+          "HudShape": {
+            "origin": [
+              3,
+              0,
+              0
+            ],
+            "world": [
+              1,
+              0,
+              0,
+              0,
+              0,
+              1,
+              0,
+              0,
+              0,
+              0,
+              1,
+              0,
+              3,
+              0,
+              0,
+              1
+            ],
+            "layer": 2,
+            "topology": "TRIANGLES",
+            "vertices": 1440,
+            "indices": 1440,
+            "hasNormals": true,
+            "hasColors": false,
+            "texcoords": 1440,
+            "texcoordSets": 1,
+            "solid": true,
+            "ccw": true,
+            "boundsMin": [
+              -1,
+              -1,
+              -1
+            ],
+            "boundsMax": [
+              1,
+              1,
+              1
+            ],
+            "worldMin": [
+              2,
+              -1,
+              -1
+            ],
+            "worldMax": [
+              4,
+              1,
+              1
+            ],
+            "material": {
+              "model": "PHONG",
+              "emissive": [
+                0,
+                0,
+                0
+              ],
+              "transparency": 0,
+              "diffuse": [
+                0.2,
+                0.9,
+                0.9
+              ],
+              "specular": [
+                0,
+                0,
+                0
+              ],
+              "ambientIntensity": 0.2,
+              "shininess": 0.2,
+              "baseColor": [
+                1,
+                1,
+                1
+              ],
+              "metallic": 1,
+              "roughness": 1,
+              "textures": 0
+            },
+            "lights": 0,
+            "castShadow": true,
+            "shader": false,
+            "volume": false
+          },
           "Loose": {
             "origin": [
               0,
@@ -507,7 +595,7 @@
           "type": "LINEAR",
           "visibilityRange": 0
         },
-        "layers": 2
+        "layers": 3
       }
     },
     {
@@ -515,9 +603,9 @@
       "t": 1.6,
       "feed": {
         "items": {
-          "BaseShape": {
+          "HudShape": {
             "origin": [
-              0,
+              3,
               0,
               0
             ],
@@ -534,18 +622,18 @@
               0,
               1,
               0,
-              0,
+              3,
               0,
               0,
               1
             ],
-            "layer": 1,
+            "layer": 2,
             "topology": "TRIANGLES",
-            "vertices": 36,
-            "indices": 36,
+            "vertices": 1440,
+            "indices": 1440,
             "hasNormals": true,
             "hasColors": false,
-            "texcoords": 36,
+            "texcoords": 1440,
             "texcoordSets": 1,
             "solid": true,
             "ccw": true,
@@ -560,12 +648,12 @@
               1
             ],
             "worldMin": [
-              -1,
+              2,
               -1,
               -1
             ],
             "worldMax": [
-              1,
+              4,
               1,
               1
             ],
@@ -578,9 +666,9 @@
               ],
               "transparency": 0,
               "diffuse": [
+                0.2,
                 0.9,
-                0.9,
-                0.2
+                0.9
               ],
               "specular": [
                 0,
