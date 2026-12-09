@@ -7562,3 +7562,23 @@
     The native regression observes inversion, mute, and return to unity
     on a known PCM sample while editing the source, channel selector,
     delay, gain processor, and destination independently.
+
+
+- id: SOUND-CHANNEL-MIXING-INTERPRETATION
+  nodes: [Gain, ChannelSelector]
+  component: Sound
+  clause: "16.2.5"
+  severity: low
+  status: closed
+  kind: interpretation
+  summary: Channel count mode selects the bus width and channel interpretation controls sample mapping.
+  note: >-
+    The Part 1 list describes discrete channel placement under EXPLICIT
+    and refers to an exact channel count under DISCRETE. Read the width
+    and mapping settings independently, consistent with the dated
+    Web Audio Recommendation of 17 June 2021, sections 1.5.1 and 4.
+    EXPLICIT with SPEAKERS uses the speaker equations at the selected
+    width. DISCRETE copies matching lanes for each of the three width
+    modes. Unrecognized speaker layouts use the same discrete mapping.
+    The native checks read each lane after mixing and cover every
+    directed conversion between mono, stereo, quad and 5.1.

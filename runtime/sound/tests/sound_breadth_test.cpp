@@ -664,6 +664,88 @@ TEST_CASE("Convolver isolates stereo histories and clears the tail on IR replace
   }
 }
 
+TEST_CASE("Channel mixing follows every speaker layout and count mode") {
+  constexpr float h = 0.7071067811865476f;
+  const MFFloat mono{0.125f};
+  const MFFloat stereo{0.125f, 0.25f};
+  const MFFloat quad{0.125f, 0.25f, 0.375f, 0.5f};
+  const MFFloat surround{0.125f, 0.25f, 0.375f, 0.5f, 0.625f, 0.75f};
+  struct Conversion {
+    MFFloat input;
+    MFFloat expected;
+  };
+  // Web Audio 1.0 sections 4.4 and 4.5. Values identify each input channel,
+  // including the LFE channel, which must disappear on down-mix.
+  const std::vector<Conversion> conversions{
+      {mono, {mono[0], mono[0]}},
+      {mono, {mono[0], mono[0], 0, 0}},
+      {mono, {0, 0, mono[0], 0, 0, 0}},
+      {stereo, {stereo[0], stereo[1], 0, 0}},
+      {stereo, {stereo[0], stereo[1], 0, 0, 0, 0}},
+      {quad, {quad[0], quad[1], 0, 0, quad[2], quad[3]}},
+      {stereo, {0.5f * (stereo[0] + stereo[1])}},
+      {quad, {0.25f * (quad[0] + quad[1] + quad[2] + quad[3])}},
+      {surround, {h * (surround[0] + surround[1]) + surround[2] +
+                  0.5f * (surround[4] + surround[5])}},
+      {quad, {0.5f * (quad[0] + quad[2]), 0.5f * (quad[1] + quad[3])}},
+      {surround, {surround[0] + h * (surround[2] + surround[4]),
+                  surround[1] + h * (surround[2] + surround[5])}},
+      {surround, {surround[0] + h * surround[2], surround[1] + h * surround[2],
+                  surround[4], surround[5]}},
+      {quad, {quad[0], quad[1], quad[2]}},
+      {{quad[0], quad[1], quad[2]}, {quad[0], quad[1], quad[2], 0}},
+  };
+
+  for (const auto &[input, expected] : conversions) {
+    const int inputWidth = static_cast<int>(input.size());
+    const int targetWidth = static_cast<int>(expected.size());
+    CAPTURE(inputWidth);
+    CAPTURE(targetWidth);
+    BuiltinDspBackend dsp;
+    NodeParams source;
+    source.samples = input;
+    source.sampleChannels = inputWidth;
+    source.sampleRate = kRate;
+    const auto sourceHandle = dsp.createNode(NodeKind::Buffer, source);
+    dsp.setParam(sourceHandle, Param::PlaybackState, 1);
+    NodeParams mixer;
+    mixer.channelCount = targetWidth;
+    const auto mix = dsp.createNode(NodeKind::Gain, mixer);
+    dsp.connect(mix, sourceHandle);
+    const auto probe = dsp.createNode(NodeKind::ChannelSelector, {});
+    dsp.connect(probe, mix);
+
+    auto verify = [&](ChannelCountMode mode, ChannelInterpretation interpretation,
+                      const MFFloat &samples) {
+      CAPTURE(static_cast<int>(mode));
+      CAPTURE(static_cast<int>(interpretation));
+      dsp.setParam(mix, Param::ChannelCountMode, static_cast<float>(mode));
+      dsp.setParam(mix, Param::ChannelInterpretation, static_cast<float>(interpretation));
+      // Read each lane through a selector so the final render's own conversion
+      // cannot stand in for mixing at the Gain node.
+      for (std::size_t i = 0; i <= samples.size(); ++i) {
+        CAPTURE(i);
+        dsp.setParam(probe, Param::ChannelSelection, static_cast<float>(i));
+        MFFloat out;
+        dsp.render(probe, 1, kRate, out);
+        REQUIRE(out.size() == 1);
+        CHECK(out[0] == doctest::Approx(i < samples.size() ? samples[i] : 0.0f));
+      }
+    };
+
+    verify(ChannelCountMode::Max, ChannelInterpretation::Speakers, input);
+    verify(ChannelCountMode::ClampedMax, ChannelInterpretation::Speakers,
+           targetWidth < inputWidth ? expected : input);
+    verify(ChannelCountMode::Explicit, ChannelInterpretation::Speakers, expected);
+    verify(ChannelCountMode::Max, ChannelInterpretation::Discrete, input);
+    MFFloat discrete = input;
+    discrete.resize(std::min(input.size(), expected.size()));
+    verify(ChannelCountMode::ClampedMax, ChannelInterpretation::Discrete, discrete);
+    discrete.resize(expected.size());
+    verify(ChannelCountMode::Explicit, ChannelInterpretation::Discrete, discrete);
+  }
+}
+
 TEST_CASE("The backend's configured count controls clamped stereo downmix") {
   BuiltinDspBackend dsp;
   NodeParams constant;
