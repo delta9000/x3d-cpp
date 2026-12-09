@@ -1,65 +1,104 @@
-# X3D 4.0 SDK conformance closure plan
-
-Complete the SDK implementation and verification work in the [Part 1 obligation register](obligations.yaml). Start from commit 47d51ec5 on `feat/codex-conformance`. At that revision all 56 source reviews and 700 historical sentence links are complete. The register contains 38 document gaps, 63 document partials, 42 runtime gaps, and 328 runtime partials. Of the runtime partials, 322 already cite executable evidence. Use the register to find work and the implementation and tests to estimate it.
+# X3D 4.0 Part 1 SDK conformance closure plan
 
 ## Goal text
 
-> Execute docs/conformance/sdk-closure-plan.md on feat/codex-conformance. Close every applicable X3D 4.0 Part 1 SDK obligation, including SDK work identified in host and binding rows. Reuse existing evidence, fix reproduced failures, and finish when the plan's closure checks pass and every baseline obligation has an accounted-for outcome.
+> Execute docs/conformance/sdk-closure-plan.md on feat/codex-conformance. Close every applicable X3D 4.0 Part 1 SDK obligation, including SDK work identified in host and binding rows. Reuse existing evidence, fix reproduced failures, and finish when the plan’s closure checks pass and every baseline obligation has an accounted-for outcome.
+
+Use [obligations.yaml](obligations.yaml) as the live ledger. The wave descriptions below assign work by shared implementation and observable behavior. The strict audit supplies the complete list of open IDs, including rows that span work packages.
+
+## Starting point
+
+The strict audit pins the 2,062 original obligations at `47d51ec5`. At working-branch checkpoint `8feeac4c`, the register has 2,137 rows, all 56 chapter and annex reviews are complete, and all 700 historical sentence candidates have links. This completes the prose inventory. Behavior and evidence closure are measured separately.
+
+| Strict audit queue at `8feeac4c` | Count | What to do |
+| --- | ---: | --- |
+| Baseline reconciliation | 0 | Preserve the original IDs, source locators, and historical sentence links. |
+| Pending SDK ownership | 520 | Review 486 host, 29 reference, and 5 binding rows for SDK prerequisites. Assign the remaining duties to a named owner with an acceptance criterion. |
+| Known SDK work | 582 | Review 53 document, 314 runtime, 193 host, 21 binding, and 1 reference row. The surface describes where the requirement appears. The disposition assigns the work. |
+
+Of the 582 SDK rows, 398 already cite evidence. Review those assertions first. The other 184 need their evidence located, a focused check added, or their applicability resolved. Count implementation work after grouping reproduced mismatches by shared cause. A new test, a missing reference link, and a missing feature are different kinds of work.
 
 ## Scope and ownership
 
-Include the supported XML, Classic, and JSON readers and writers, document validation, the shared scene graph and event runtime, existing SDK and script services, mesh and state extraction, and renderer-facing resource, event, and capability contracts. Include the SDK portion of profile limits, such as authored-file restrictions, shared capacity limits, and checks against the capabilities supplied by a named host.
+- **SDK.** Include supported XML, Classic, and JSON document entry points, generated types and reference tables, validators and writers, scene ownership and field access, runtime events and node behavior, existing script and binding entry points, resource lifecycle, and geometry and state extraction. Include document-side profile checks, SDK-owned limits, and the SDK’s use of the capabilities supplied by a named host.
+- **Runtime consumers.** The SDK owns resource and capability descriptors, placement transforms, clip planes, bounds, and extracted state. CPU raster owns the pixel operations that consume them. Use the same boundary for graphics, audio, input, and network consumers. A black-box CPU raster or scene-runner case can prove an SDK contract when its inputs and observations isolate that contract.
+- **Configurations and bindings.** Record the edition, component level, supported profile or capability set, and relevant backend for conditional work. Where a claimed configuration requires a service, codec, or operating mode, keep its SDK prerequisite in scope even when an adapter supplies the final operation. Record implementation of additional bindings and companion encoding or SAI specifications under their own owners and scope. Part 1 behavior exposed through existing bindings belongs here.
+- **Standards decisions.** Keep the agreed one-based LayerSet behavior linked to `LAY-ORDINAL-BASE` in [findings.yaml](findings.yaml). Use the applicable edition and component level when deciding other rows. Record a source-backed interpretation when the prose admits several readings and exercise that reading. Leave unresolved SDK decisions open. Any additional deviation requires an explicit decision and approval in the strict audit.
+- **Conformance claims.** Report the SDK outcome, the configurations tested, and outstanding host acceptance by ID. Full-profile application acceptance requires the complete named application and its host capabilities.
 
-Use the CPU raster renderer as an integration host when its input or output proves an SDK contract. The SDK owns the clip planes, transforms, and bounds it supplies. The renderer owns the pixel operations that consume them. An integration failure can require work on both sides. Give the SDK and host portions of mixed obligations separate, testable dispositions and preserve the source references. Record renderer work in the existing register with its owner and reproducible case.
+## Process for every work package
 
-Review conditional language and profile requirements against the configurations actually claimed. HLSL and Cg are optional when a Shaders configuration supports another listed language. A required binding or decoder missing from a claimed configuration is a capability gap with an owner. Whole-host Full profile acceptance, implementation of additional language bindings, and comprehensive audits of companion encoding and SAI standards have their own scope. Include the Part 1 behavior exposed through existing SDK binding entry points. Keep the agreed one-based LayerSet behavior recorded as the compatibility deviation `LAY-ORDINAL-BASE` in [findings.yaml](findings.yaml).
+1. Refresh the strict queue and select related obligation IDs. Read the source scope, clause conditions, and current `remaining` text. Include nearby host, binding, and reference rows that depend on the same API or behavior.
+2. Trace the public entry point to the relevant assertion and implementation. Record which profile, input, boundary, event, or state the test actually exercises. Reuse a test or reference check when it covers the full duty. Add the smallest focused case for any missing condition. Keep separate assertions when a row covers several observable outcomes.
+3. Reproduce suspected defects through the supported entry point. Keep the failing result, fix the shared cause, rerun the reproduction, and run the affected integration paths. For an executable oracle, derive the expected behavior from the clause and record any interpretation or explicit omission. For a changed recorded baseline, review the exact observable differences against the clause before rerecording it.
+4. Update the register in the same change. Mark a row `verified` when its cited evidence proves the scoped result. Keep `partial` with a precise `remaining` entry for anything still open. Link findings for defect fixes, interpretations, and deviations. Use the existing evidence types and the [requirement audit guide](../wiki/how-to/audit-a-requirement.md).
+5. For a mixed obligation, retain the baseline row and its source and legacy locators. Give the newly split row a new ID, the same `source`, and `split_from` pointing to the original ID. Assign any SDK portions `sdk.disposition: sdk`, including those with a host, binding, or reference surface. For each external part, use `host`, `optional`, or `external` and fill `owner`, `configuration`, and `acceptance`. Acceptance must specify an input or condition and an observable outcome. Verify the SDK boundary before handing off its downstream obligation.
+6. Commit coherent behavior, evidence, and register changes on the working branch. Record the revision, IDs closed or split, IDs still open and why, the changed queue counts, and the exact output summaries from the checks run. If a configuration cannot be exercised, name it and the affected IDs and leave any SDK closure it would prove open.
 
-## Wave 1 — Establish the SDK queue
+## Wave 1 — Ownership, applicability, and reuse of evidence
 
-1. Run the strict audit at the branch tip and record the revision, configurations and counts. Identify the available SDK runner and native CPU raster, physics, sound and scripting targets.
-2. Review the unresolved rows, starting with the runtime partials that already cite evidence. Check the assertion, input conditions and implementation before estimating a code change. Review host and binding rows for SDK dependencies such as loader policy, file limits, capability negotiation, or missing data in a renderer descriptor.
-3. Verify rows using existing executable evidence wherever it covers the requirement. Add focused cases for missing boundaries or interactions. For known defects, reproduce the behavior through the public entry point before changing it.
-4. Track ownership, applicability and remaining work by obligation ID in [obligations.yaml](obligations.yaml) and linked findings. Preserve the source locator when splitting a broad row. Group related rows around shared fixes or tests when estimating.
+Start with the open rows that cite evidence and with capability requirements that affect several components. Batch profile-annex rows by the same profile matrix, component level, or capacity rule. Batch host rows by graphics, media, input, platform, or network boundary. Treat reference values that feed the SDK as checkable data, and assign publication-only requirements to the appropriate external owner.
 
-**Exit criterion.** Every unresolved baseline row has an owner or an applicability decision. The SDK queue identifies which rows need test coverage, which have a failing reproducer, and which need a standards decision. Re-estimate from those groups.
+Continue the implementation waves while the corresponding ownership batches are resolved. Re-run the queue after each batch, since splitting a mixed row can expose additional SDK work. Use the register to track individual IDs and group fixes by shared mechanism when estimating the rest.
 
-## Wave 2 — Document validation and authoring
+**Exit criterion.** The ownership queue reaches zero. Each remaining SDK row has existing evidence to review, a defined missing assertion, a failing reproduction, or a named standards decision. The effort forecast is based on those work groups.
 
-- **Names and statements.** Preserve the authored information needed to diagnose duplicate DEF names, import/export alias collisions, and repeated Script declarations. Test distinct scopes, ROUTE definition order, and statement placement where the encoding imposes an order.
-- **Geometry and numeric constraints.** Finish level-aware IndexedFaceSet checks for repeated indices, coincident positions, planarity and self-intersection. Close interpolator cardinality, including row widths and event-populated values. Resolve conflicting spline velocity and easing wording before enforcing a rule. Cover unit normals, rotation axes, and the distinction between durations and absolute timestamps.
-- **Edition, profile and authored limits.** Check required headers, version-specific fields and declarations, authoring output, and applicable string, index and geometry limits. Test exact limits and one value beyond them. Preserve ordinary parser recovery where the strict validation entry point can diagnose the error separately.
+## Wave 2 — Document, types, and authored conformance
 
-**Exit criterion.** Relevant reader, validator and writer entry points have valid and invalid examples across applicable encodings and editions. Verified rows cite the diagnostic, round-trip assertion, or other scoped evidence.
+| Work package | Closure checks |
+| --- | --- |
+| Names, statements, and scopes | Validate duplicate DEF, Script, and PROTO declarations, import/export aliases, ROUTE definition order, IS field endpoints, and external prototype library references across applicable encodings. Exercise distinct scopes and reference the already-landed validation tests first. |
+| Field and geometry constraints | Check field type, units, ranges, cardinality, interpolation row widths, rotation axes and normals, and level-sensitive geometry rules. Cover IndexedFaceSet indexing, coincident positions, planarity, and crossings. Resolve contradictory spline and easing wording before enforcing an interpretation. Test valid boundaries and the first invalid value. |
+| Edition, profiles, and limits | Verify header/version restrictions, fields and statements by edition, authored string/index/field/geometry limits, component and profile declarations, prerequisites, and the profile union required by Inline content. Cover disabled, deferred, and failed loads where they change the applicable requirement. |
+| Writers and reference tables | Check the applicable readers, strict validation entry point, writer output, and round trips. Verify UOM and profile/reference data by field, node, level, and edition against the right source. Preserve existing parser recovery while making strict diagnostics observable. |
 
-## Wave 3 — Shared runtime behavior
+**Exit criterion.** Each authored requirement has evidence through the applicable encoding and edition. Diagnostics distinguish invalid authored content from capability rejection by the running host.
 
-- **Sensors and navigation.** Reproduce the active-placement union and local output frame for instanced TransformSensor nodes. Exercise insertion into occupied regions, removal events and overlapping sensors. Check avatar collision while stationary, viewpoint binding and transition timing, and layer and viewport interactions.
-- **Scene and event lifecycle.** Enforce StaticGroup descendant write protection through the applicable DEF, SAI and ROUTE paths. Verify PROTO/IS initialization and fan-in, delayed EXTERNPROTO output and replacement, bind-stack defaults and exclusions, Switch and LOD placement and bounds, and runtime name removal.
-- **Networking and resources.** Verify relative URLs under Inline and external prototypes, candidate rejection and ordered fallback on capability mismatch, imports and exports across loaded children, and the SDK portion of LoadSensor readiness. Exercise detach, reload and late completion through normal runtime entry points.
-- **Component behavior.** Group the remaining edge cases by shared code. Cover particle cohorts after geometry or size changes, geographic touch coordinates and frame handling, derived UNIT conversions, and supported physics and audio graph behavior where evidence is missing.
+## Wave 3 — Scene and event semantics
 
-**Exit criterion.** Each reproduced SDK mismatch has a fix and regression evidence or a source-backed decision. Tests observe the relevant output field, event timestamp, scene state, or published descriptor.
+| Work package | Closure checks |
+| --- | --- |
+| Event admission and ROUTEs | Resume at `event-model-output-admission-limit` and `event-model-per-route-limit`. Cover generated and Script outputs, repeated input delivery, dynamic and aliased ROUTEs, and detach/reattach during a cascade. Exercise native scripts, active script engines, and binding pathways where they share the dispatcher. Verify bind-stack state when multiple bind requests arrive in one timestamp and check TimeSensor boundaries before accepting any changed fixture. |
+| Scene lifecycle and access | Cover their public paths for StaticGroup descendant protection, DEF lifetime, PROTO/IS initialization and fan-in, EXTERNPROTO replacement, instance containment, and cross-scene access. Exercise add/remove/reload, local and shared placements, and the retained node/field handles exposed by existing services. |
+| Sensors, navigation, and layers | Exercise active-placement unions, transformed sensor output, insertion into occupied regions, removal events, overlapping sensors, viewer focus input, idle avatar collision, bind/transition timing, layers, and viewports. Include half-open timing or boundary conditions where the clause distinguishes them. |
+| Runtime component behavior | Group by implementation for interpolation and followers, particle cohorts, geographic coordinates and reference frames, picking, physical joints and contact, audio graphs, HAnim motion, and DIS state. Confirm optional backend applicability before adding core behavior. Cover enable/disable, reconfiguration, transitions, and multiple placements where applicable. |
+| Resources and networking | Verify URL resolution from containing Inline and EXTERNPROTO documents, ordered capability and decoder fallback, imports and exports across loads, and LoadSensor terminal and completion state. Exercise detach, reload, cancellation, late completion, and shared references through the normal resolver API. |
 
-## Wave 4 — SDK and renderer integration
+**Exit criterion.** Each SDK row has evidence for its effect on fields, event order and timestamps, scene state, or resource lifecycle. Binding, input, or backend differences are accounted for where they change the outcome.
 
-- **Extracted state.** Check geometry, materials, lights, clipping and volume descriptors, bounds, and per-placement transforms. Verify initial extraction and incremental updates after scene edits, resource replacement, and detach. Use pixel, audio, or host acceptance tests where the consumer provides the relevant observable result.
-- **Shaders and script services.** Test shared GLSL source staging, explicit relink, validity and selection events through a compatible host seam. Verify that URL edits preserve the current executable until explicit relinking where Annex I applies. Cover Part 1 script semantics and link the [SAI service evidence](sai-services.yaml) for requirements reached through existing SDK services.
-- **Capabilities and resources.** Verify that the SDK handles the capabilities enabled in a named configuration, including prerequisites, rejection paths and resource fallback. Test authored limits separately from shared capacity and host presentation. Exercise supported resolver and decoder callbacks at their SDK boundaries.
+## Wave 4 — Extraction, adapters, and capability contracts
 
-**Exit criterion.** All SDK failures found in integration have regression coverage and fixes. Remaining renderer or application cases have named owners, a configuration, and an observable acceptance criterion.
+| Work package | Closure checks |
+| --- | --- |
+| Geometry and placement extraction | Verify primitive and composed topology, winding and normals, per-vertex attributes, text and NURBS results, bounds, instancing, level selection, and incremental replacement. Assert on the SDK-transferred geometry or layout, with reference-host output when it can isolate the handoff. |
+| Rendering state and resources | Test material and alpha state, light/fog scope, clip planes, texture and projector transforms, background, layer/view clipping, and volume descriptors. Exercise initial extraction, changes, detach, and resource replacement. Leave downstream pixel acceptance with its consumer when the descriptor is correct and sufficient. |
+| Shader and Script integration | Verify supported backend selection and rejection, shader source staging, explicit relink and validity/selection events, and executable retention across URL edits where Annex I applies. Exercise existing Script services through the compatible runtime and bindings and cite the [SAI service evidence](sai-services.yaml) where relevant. |
+| Advertised support, capacities, and adapters | Compare required capabilities to SDK enumeration, profile limits, resource failure handling, and the host-reported set. Test positive and negative configurations, exact capacity boundaries, and callbacks used by existing graphics, sound, physics, and network adapters. Record which duty remains with the application and the precise host acceptance case. |
 
-## Wave 5 — Verify closure
+**Exit criterion.** The SDK side has evidence at each published boundary. Each remaining consumer duty has a named owner, configuration, and acceptance criterion. Optional configurations claimed by the SDK have scoped evidence for the claimed behavior.
 
-Run `mise run conformance-gate` and the scene suite using the `scenes` task or its constituent commands in [mise.toml](../../mise.toml). Rebuild and run affected native suites, including enabled optional configurations touched by the work. Run affected behavior, geometry and pixel oracles with the relevant runner or renderer. Use oracle self-checks for new or changed models and report checked results, stated readings, comparisons left open and differences separately. Run `mise run sai-services` when service coverage changes.
+## Wave 5 — Verify and reconcile closure
 
-The strict prose gate validates the inventory and checks that its evidence references resolve. Run `uv run python scripts/requirements_register.py audit --sdk-closure` to check the final dispositions against the pinned baseline. Add `--verbose-sdk` to list open IDs. Keep the baseline ID and source locator on the original row. For each new split, reuse that source locator and set `split_from` to the baseline ID. Use `sdk.disposition: sdk` for SDK work disclosed by a host, binding or reference row. For each remaining duty assigned outside SDK scope, set `sdk.disposition` to `host`, `optional` or `external` and record `owner`, `configuration` and `acceptance` in the same mapping. Confirm that each verified row cites evidence that actually exercised the scoped behavior. Record interpretations in findings and keep approved deviations linked to their decisions. A pending SDK standards decision remains open work.
+Run the register gates from the branch tip.
 
-Completion requires all of the following.
+```sh
+mise run conformance-gate
+uv run python scripts/requirements_register.py audit --sdk-closure --verbose-sdk
+```
 
-- Zero applicable SDK-owned `gap` or `partial` rows, including the SDK portions of mixed obligations.
-- Every baseline obligation has an accounted-for outcome. Verified SDK rows have executable evidence or an applicable reference-data check. Other outcomes name the owner, conditional configuration, or approved exception.
-- The strict audit, affected native tests, scene checks, and affected oracles pass. The closeout gives the branch revision, exact verification summaries, and remaining renderer or optional-configuration work by obligation ID.
+Then run the applicable behavior gates. Use the task definitions in [mise.toml](../../mise.toml) with binaries built from the closing revision.
 
-## Delivery and estimate
+| Evidence | Closing run |
+| --- | --- |
+| Native binaries | Rebuild affected configurations and run the relevant CTest suites, including affected script engines, C API, Java host, physics, or example consumers. Use `mise run build-ci` and the applicable optional build tasks, or run the corresponding commands in the configuration that enables those features. |
+| Scene corpus | Run `mise run scenes` or the integrated equivalent: `scene_suite.py check`, `scene_suite.py mutate`, and `scene_relations.py check`. Include the affected enabled backends. |
+| Behavior, geometry, and pixel models | Run `spec_oracle.py run` for the affected models with their required runner or renderer, and `selfcheck` for new or changed models. Record comparisons checked, stated readings, silent samples, open comparisons, and differences separately. |
+| Script service, generated output, and validation changes | Run `mise run sai-services` when service coverage changes. Run generator drift, validator/canonical corpus, or other existing gates relevant to changes in tables, generated bindings, validation, or encoding. |
 
-The working estimate is **5–10 engineer-weeks** for SDK closure. The main uncertainty is how many missing edge-case tests expose code defects. Re-estimate after Wave 1 from reproduced failures and shared fixes. Commit by coherent behavior and evidence on the working branch. At each wave boundary, record what closed, what still needs evidence or a fix, and any decision that affects the scope.
+The default dev runner and the integrated configuration can yield different coverage. Record the settings for each run, including enabled engines, backends, decoders, or host seams that the results rely on. Inspect the assertions behind the cited references at closeout. The prose audit checks the inventory and that evidence references resolve, while the runtime suites exercise the behavior.
+
+### Definition of done
+
+- The strict command reports **0 baseline, 0 ownership, 0 SDK work** against `47d51ec5`. Every baseline ID survives with its source locator and historical links, and every split and applicability decision is accounted for.
+- Every applicable SDK obligation has evidence for its full scoped requirement. Each approved incompatibility is linked to its decision. All remaining host, optional, and external acceptance cases have an owner, configuration, and observable criterion.
+- The relevant register, native, scene, and oracle runs pass in their recorded configurations. The final report gives the closing revision, commands and exact summaries, and the remaining non-SDK cases by obligation ID.
