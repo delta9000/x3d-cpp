@@ -18,6 +18,7 @@
 #include "x3d/nodes/PixelTexture.hpp"
 #include "x3d/nodes/StaticGroup.hpp"
 #include "x3d/nodes/TexCoordDamper2D.hpp"
+#include "x3d/nodes/X3DBackgroundNode.hpp"
 #include "x3d/nodes/X3DChildNode.hpp"
 #include "x3d/nodes/X3DGroupingNode.hpp"
 #include "x3d/nodes/X3DMetadataObject.hpp"
@@ -349,6 +350,16 @@ void sceneStructure(const Scene &rootScene, Diagnostics &out) {
         checkDamperLengths(dynamic_cast<const nodes::TexCoordDamper2D *>(node));
         if (const auto *cube = dynamic_cast<const nodes::ComposedCubeMapTexture *>(node))
           cubePixelDimensions(*cube, out);
+        if (const auto *background = dynamic_cast<const nodes::X3DBackgroundNode *>(node)) {
+          if (background->getSkyColor().size() != background->getSkyAngle().size() + 1)
+            add(out, Category::Value, Severity::Error,
+                node->nodeTypeName() + ".skyColor requires one more value than skyAngle");
+          const auto &ground = background->getGroundColor();
+          const auto &angles = background->getGroundAngle();
+          if ((!ground.empty() || !angles.empty()) && ground.size() != angles.size() + 1)
+            add(out, Category::Value, Severity::Error,
+                node->nodeTypeName() + ".groundColor requires one more value than groundAngle");
+        }
       }
       const bool grouping = x3d40 && (dynamic_cast<const nodes::X3DGroupingNode *>(node) ||
                                      dynamic_cast<const nodes::StaticGroup *>(node));

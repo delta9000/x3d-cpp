@@ -269,13 +269,8 @@ public:
 
   /** @brief §29.2.5 prepareEvents() for each loaded script. */
   void runPrepareEvents(double now, X3DExecutionContext &ctx) {
-    // §29.2.5: prepareEvents() is called exactly once per timestamp, before any
-    // ROUTE processing. The context re-invokes update() on every cascade
-    // do-while iteration, so guard the phase to fire only on the first
-    // invocation of a tick; otherwise prepareEvents (and the
-    // receivedEventThisTick reset below) would run N times per tick. The guard
-    // is the tick generation, not the time value: two ticks may carry equal
-    // times, and each is its own timestamp.
+    // Reset receivers once per host tick, even across repeated cascade passes.
+    // §29.2.5 independently limits prepareEvents to once per timestamp.
     const std::uint64_t gen = ctx.tickGeneration();
     if (havePrepared_ && gen == preparedGen_) return;
     havePrepared_ = true;
@@ -285,6 +280,8 @@ public:
       Entry &e = *scripts_[i];
       if (e.handle == kInvalidScriptHandle) continue;
       e.receivedEventThisTick = false;  // clear the per-tick receiver flag
+      if (e.lastPrepareTime == now) continue;
+      e.lastPrepareTime = now;
       runScript(e, [&] { e.engine->prepareEvents(e.handle, now); });
     }
   }
@@ -516,6 +513,7 @@ private:
     ScriptEngine *engine = nullptr; ///< the engine that minted `handle`
     bool receivedEventThisTick = false;
     double lastEventTimestamp = 0.0;
+    std::optional<double> lastPrepareTime;
     std::vector<DeferredEvent> deferred;
     bool detached = false;  ///< detached during a walk; erased when it ends
     int running = 0;        ///< engine calls in progress (load or a function)
@@ -756,10 +754,13 @@ private:
    *          whole refresh period, not an individual interval.
    */
   void refresh(Entry &e, X3DExecutionContext &ctx) {
-    if (e.handle != kInvalidScriptHandle) {
-      runScript(e, [&] { e.engine->shutdown(e.handle); });
-      e.handle = kInvalidScriptHandle;
-    }
+    const auto reloadGen = e.reloadGen;
+    const int reloads = e.reloads;
+    if (e.handle != kInvalidScriptHandle)
+      runScript(e, [&] { e.engine->retire(std::exchange(e.handle, kInvalidScriptHandle)); });
+    // The retiring program can remove itself or select a replacement URL.
+    if (e.detached || e.urlPending || e.reloadGen != reloadGen || e.reloads != reloads) return;
+    ctx.authorFields().resetValues(*e.script); // §29.3.1, before the new program starts
     e.urlCandidate = 0; // re-run the url preference list from the top
     e.pendingFetch = false;
     loadAndInitialize(e, ctx);

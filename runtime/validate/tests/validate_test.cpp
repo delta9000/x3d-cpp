@@ -763,3 +763,18 @@ TEST_CASE("validate checks composed cube map pixel face dimensions") {
   CHECK(issues[1].message.ends_with("must be square and power-of-two"));
   CHECK(issues[2].message.ends_with("must be square and power-of-two"));
 }
+
+TEST_CASE("validate checks background gradient cardinality") {
+  const auto valid = parse(R"(<X3D version='4.0'><Scene><Background/>)"
+                           R"(<TextureBackground skyAngle='1' skyColor='0 0 0 1 1 1')"
+                           R"( groundAngle='1' groundColor='0 0 0 1 1 1'/></Scene></X3D>)");
+  CHECK(only(valid, Category::Value).empty());
+
+  const auto invalid = parse(R"(<X3D version='4.0'><Scene><Background skyAngle='1'/>)"
+                             R"(<TextureBackground groundAngle='1' groundColor='0 0 0'/>)"
+                             R"(</Scene></X3D>)");
+  const auto issues = only(invalid, Category::Value);
+  REQUIRE(issues.size() == 2);
+  CHECK(issues[0].message == "Background.skyColor requires one more value than skyAngle");
+  CHECK(issues[1].message == "TextureBackground.groundColor requires one more value than groundAngle");
+}
