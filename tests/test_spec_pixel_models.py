@@ -30,6 +30,7 @@ from tests.spec_models.texture_descriptors import (
     MultiTextureStages,
     ProjectedTexture,
 )
+from tests.spec_models.texture_formats import PngTextureFormats, Source
 from tests.spec_models.texturing import CoordinateTransform, Properties, Texture, TexturedFace
 from tests.spec_models.transparency import AlphaQuad, LayeredTransparency
 
@@ -215,6 +216,27 @@ def test_render_reads_the_image_a_renderer_writes(tmp_path: Path) -> None:
     image = px.render(fake_renderer(tmp_path, BLACK), "<X3D/>", tmp_path, "case")
     assert image == bytes(px.SIZE * px.SIZE * 3)
     assert (tmp_path / "case.x3d").read_text() == "<X3D/>"
+
+
+def test_pixel_model_resources_are_written_beside_the_scene(tmp_path: Path) -> None:
+    renderer = fake_renderer(tmp_path, "from pathlib import Path\n"
+                             "assert Path(args[0]).with_name('sample.png').read_bytes().startswith(bytes((137,)) + b'PNG')\n"
+                             + BLACK)
+    model = PngTextureFormats(random.Random(0))
+    found, _ = px.check_case(renderer, model, tmp_path, "with-image")
+    assert len(found.mismatches) == 2
+    assert list(tmp_path.iterdir()) == [Path(renderer)]
+
+
+def test_png_key_and_palette_alpha_supply_opacity_to_both_texture_paths() -> None:
+    model = PngTextureFormats(random.Random(0))
+    model.sky = (0.0, 0.0, 1.0)
+    for x, y in model.pixels():
+        model.source = Source("gray", "key", (96, 96, 96), 0)
+        assert model.colour(x, y) == approx(model.sky)
+        assert model.colour(x, y, "png-key") == approx((96 / 255,) * 3)
+        model.source = Source("rgb-palette", "table", (255, 0, 0), 64)
+        assert model.colour(x, y) == approx((64 / 255, 0.0, 191 / 255))
 
 
 @pytest.mark.parametrize("body, message", [

@@ -38,6 +38,7 @@ SOURCES = ("concepts.md", "conformance.md", "fieldTypes.md", "components/*.md")
 HEADING = re.compile(r"^#{1,6}\s+(\d+(?:\.\d+)+)\s+\S")
 NUMBER = re.compile(r"\d+(?:\.\d+)+")
 SHALL = re.compile(r"\bshall\b", re.IGNORECASE)
+SCENE_CITATION = re.compile(r"§\s*(\d+(?:\.\d+)+)")
 
 
 # ---------------------------------------------------------------- counting
@@ -127,8 +128,11 @@ def scene_citations() -> dict[str, set[str]]:
     out: dict[str, set[str]] = collections.defaultdict(set)
     for path in sorted(SCENES.glob("*/*.yaml")):
         name = str(path.relative_to(SCENES).with_suffix(""))
-        for clause in re.findall(r"§\s*(\d+(?:\.\d+)+)", path.read_text()):
-            out[clause].add(name)
+        doc = yaml.safe_load(path.read_text())
+        citations = [*doc["spec"], *(expect["why"] for expect in doc["expect"])]
+        for text in citations:
+            for clause in SCENE_CITATION.findall(text):
+                out[clause].add(name)
     return out
 
 

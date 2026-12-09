@@ -40,3 +40,18 @@ def test_the_report_runs_on_the_committed_register(capsys) -> None:
     assert reg.cmd_report(type("Args", (), {"verbose": False})()) == 0
     out = capsys.readouterr().out
     assert "normative sentences" in out and "nothing cites the clause" in out
+
+
+def test_scene_citations_decode_yaml_and_only_use_spec_and_expectation_rationales(tmp_path, monkeypatch):
+    folder = tmp_path / "Shaders"
+    folder.mkdir()
+    (folder / "example.yaml").write_text(json.dumps({
+        "title": "Ignore §99.1 in this title",
+        "spec": ["§31.4.6 ProgramShader"],
+        "expect": [{"why": "The declared stage follows §31.4.8."}],
+    }))
+    monkeypatch.setattr(reg, "SCENES", tmp_path)
+    assert reg.scene_citations() == {
+        "31.4.6": {"Shaders/example"},
+        "31.4.8": {"Shaders/example"},
+    }

@@ -42,10 +42,11 @@ from `tests/scenes/spec-clauses.json`.
 | `requirements_register.py report -v` | The same, listing every such clause | Nothing |
 
 A clause counts as cited when a citation names it or one of its subclauses: a
-spec model rule's `clause`, a `§` number anywhere in a scene's expectation file,
-or a finding's `clause`. `tests/test_requirements_register.py` checks that every
-clause in the register is a clause of the standard and that the counting rules
-hold, without a copy of the standard.
+spec model rule's `clause`, a `§` number in a scene's `spec` list or an
+expectation's `why`, or a finding's `clause`. Scene YAML is parsed before
+matching, including JSON-form YAML and escaped section signs.
+`tests/test_requirements_register.py` checks that every clause in the register
+is a clause of the standard and that the counting rules hold.
 
 ## Reading the report
 
@@ -59,3 +60,52 @@ hold, without a copy of the standard.
 A citation is evidence that a test looks at the clause, not that it covers
 every sentence of it. Counting sentences per clause makes the shares
 comparable: a clause with six requirements weighs six times one with one.
+
+
+## Coverage sweep
+
+The sweep used the integration snapshot at `9762c420` and the unchanged
+register of 700 sentences in 304 clauses. Each sentence in the table is
+weighted by whether its **clause** has a model or scene citation.
+
+| Report | Clauses cited | Sentences in those clauses |
+|---|---:|---:|
+| Before the sweep | 222 | 582 |
+| Existing evidence with YAML citations decoded | 228 | 591 |
+| With the new models and scene | 235 | 609 |
+
+Decoding scene YAML recovers existing shader assertions, including the
+Matrix3VertexAttribute, Matrix4VertexAttribute, ProgramShader and ShaderProgram
+scenes. Their assertions include defaults, value readback and field events.
+The new [pixel models](spec-models.md#pngtextureformats) add rendering evidence
+for PNG texture channels and opacity (§18.2.2, §34.2.3), shader sources and
+fallback (§31.4.6, §31.4.8, §31.2.2.6), and shader uniform, lighting and
+texture binding (§31.2.2.5, §31.2.3.2, §18.2.5). The inline language protocols
+scene asserts that ECMAScript source preserves a line terminator after
+either supported prefix (§9.2.3).
+
+### Residual clauses
+
+The final `report -v` lists 69 clauses with 91 sentences that lack a model or
+scene citation. Four clauses with nine sentences have findings. The remainder
+below includes those finding-only clauses.
+
+| Clause family | Clauses | Sentences | Scope |
+|---|---:|---:|---|
+| Component names | 36 | 36 | Component name clauses specify the identifier used in COMPONENT statements. |
+| Standards structure and registration | 4 | 10 | §§4.5.1, 4.5.2 and 4.10 define component construction and registration. §27.3.3 leaves control-point interpretation to each concrete node definition. |
+| Documents and validation | 8 | 18 | PROTO type-name uniqueness, data encodings, file conformance, the profile/component union and header statements (§§4.4.4.1, 4.6.3, 4.8, 6.2.1 and 7.2.5.1–4). |
+| Runtime, language bindings and host capabilities | 21 | 27 | Object and SAI contracts, component and profile support, sensor and geometry semantics, resources, asynchronous scripts, shaders, particles and volume interaction. |
+
+The 45 sentences in the document and behaviour groups remain candidates
+for validator checks, runtime tests or host acceptance tests. Examples
+include profile/component union semantics (§4.6.3), terrain following
+(§23.2.4), array-field operations (§5.2.2), audio encoding formats (§16.2.6),
+asynchronous scripts (§29.2.7) and shader capability handling (§31.2.4).
+Some have unit or host tests outside the register's scene and model inputs.
+
+Cited clauses can still contain uncovered requirements. The texture evidence
+here exercises PNG, and the shader cases check invalid-program fallback in
+the selected renderers. Profile claims require the applicable media formats,
+capabilities and language bindings. The findings also retain recorded
+compatibility deviations, including `LAY-ORDINAL-BASE`.
