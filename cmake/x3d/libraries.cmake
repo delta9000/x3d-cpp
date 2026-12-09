@@ -79,6 +79,7 @@ add_library(x3d_cpp_runtime ${_x3d_node_library_type}
     "${CMAKE_CURRENT_SOURCE_DIR}/runtime/extract/SceneExtractor.cpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/runtime/extract/RuntimeSession.cpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/runtime/events/X3DExecutionContext.cpp"
+    "${CMAKE_CURRENT_SOURCE_DIR}/runtime/scene/AvatarSweep.cpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/runtime/events/X3DSceneBridge.cpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/runtime/events/UrlRefreshSystem.cpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/runtime/physics/BodyShape.cpp"

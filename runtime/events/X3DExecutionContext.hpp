@@ -841,6 +841,11 @@ public:
   PickResult collide(const Ray &worldRay, float maxDist,
                      std::vector<X3DNode *> *groups = nullptr) const;
 
+  /// Sweep a spherical avatar through the active layer. With zero travel
+  /// query existing surface contact, independent of the centre path direction.
+  PickResult collideAvatar(const AvatarSweep &sweep,
+                           std::vector<X3DNode *> *groups = nullptr) const;
+
   /// §36.4.3: a LayoutLayer without a bound Viewpoint is seen through a default
   /// OrthoViewpoint (position 0 0 10, fieldOfView -1 -1 1 1), as X_ITE does.
   bool isUnboundLayoutLayer(const X3DNode *layer) const {

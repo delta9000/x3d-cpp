@@ -965,6 +965,12 @@ PickResult X3DExecutionContext::collide(const Ray &worldRay, float maxDist,
   return pick_.castCollidable(worldRay, maxDist, groups, kMaxGraphWalkVisits, activeLayer());
 }
 
+PickResult X3DExecutionContext::collideAvatar(const AvatarSweep &sweep,
+                                              std::vector<X3DNode *> *groups) const {
+  return pick_.castCollidable(sweep.centerPath, sweep.travel, groups, kMaxGraphWalkVisits,
+                              activeLayer(), &sweep);
+}
+
 extract::CameraDesc X3DExecutionContext::cameraOf(const X3DNode *layer) const {
   extract::CameraDesc cam;
   cam.viewMatrix = viewMatrix(layer);
@@ -1507,6 +1513,7 @@ void X3DExecutionContext::synchronizeSceneNodesOnce() {
   // Systems report what the removal ends (§22.4.3) while the nodes and
   // their ROUTEs are still live; the events drain in this timestamp.
   if (!removed.empty()) {
+    pick_.invalidateMeshes();
     for (const X3DNode *n : removed)
       for (const auto &s : systems_) s->beforeDetach(const_cast<X3DNode *>(n), *this);
     cascade_.process(/*freshTimestamp=*/!ticking_);

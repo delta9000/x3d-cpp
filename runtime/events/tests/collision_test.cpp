@@ -105,6 +105,82 @@ TEST_CASE("collision: WALK and FLY stop at geometry without a Collision node") {
   }
 }
 
+TEST_CASE("collision: a swept avatar stops at a bare box edge missed by the eye ray") {
+  auto wall = boxAt({2, 2, 2}, {1.1f, 0, 0});
+  auto world = makeWorld("FLY", {0, 0, 5}, {wall});
+  auto &ctx = world->ctx;
+  CHECK_FALSE(ctx.collide(Ray{{0, 0, 5}, {0, 0, -1}}, 10).hit);
+  ctx.setKey(NavigationSystem::kKeyForward, true);
+  run(ctx, 0, 1);
+  const float cornerClearance = std::sqrt(0.25f * 0.25f - 0.1f * 0.1f);
+  CHECK(cam(ctx).z == doctest::Approx(1.0f + cornerClearance));
+  ctx.setKey(NavigationSystem::kKeyForward, false);
+  ctx.setKey(NavigationSystem::kKeyBack, true);
+  run(ctx, 1.05, 1.1);
+  CHECK(cam(ctx).z == doctest::Approx(2.0f + cornerClearance));
+}
+
+TEST_CASE("collision: a transformed box's slanted face clips at its normal clearance") {
+  auto wall = boxAt({4, 4, 0.2f}, {0, 0, 0});
+  constexpr float angle = 0.785398163f;
+  setF(wall, "rotation", std::any(SFRotation{0, 1, 0, angle}));
+  auto world = makeWorld("FLY", {0, 0, 5}, {wall});
+  auto &ctx = world->ctx;
+  ctx.setKey(NavigationSystem::kKeyForward, true);
+  run(ctx, 0, 1);
+  CHECK(cam(ctx).z == doctest::Approx((0.1f + 0.25f) / std::cos(angle)));
+}
+
+TEST_CASE("collision: a triangle mesh uses its surface for swept clearance") {
+  auto coordinates = createX3DNode("Coordinate");
+  setF(coordinates, "point", std::any(MFVec3f{{0.1f, -2, 1}, {2, 0, 1}, {0.1f, 2, 1}}));
+  auto triangle = createX3DNode("TriangleSet");
+  setF(triangle, "coord", std::any(NodeP(coordinates)));
+  auto shape = createX3DNode("Shape");
+  setF(shape, "geometry", std::any(NodeP(triangle)));
+  for (const float x : {0.0f, -0.2f}) {
+    CAPTURE(x);
+    auto world = makeWorld("FLY", {x, 0, 5}, {shape});
+    auto &ctx = world->ctx;
+    ctx.setKey(NavigationSystem::kKeyForward, true);
+    run(ctx, 0, 1);
+    const float edgeStop = 1.0f + std::sqrt(0.25f * 0.25f - 0.1f * 0.1f);
+    CHECK(cam(ctx).z == doctest::Approx(x == 0.0f ? edgeStop : -5.0f));
+  }
+}
+
+TEST_CASE("collision: a stationary avatar detects a corner and reports departure") {
+  auto group = createX3DNode("Collision");
+  auto corner = boxAt({2, 2, 2}, {1.1f, 0, 0});
+  addChild(group, corner);
+  auto world = makeWorld("NONE", {0, 0, 1.1f}, {group});
+  auto &ctx = world->ctx;
+  ctx.tick(0);
+  CHECK(activeOf(group));
+  ctx.tick(0.5);
+  CHECK(activeOf(group));
+  ctx.postEvent(corner.get(), "translation", SFVec3f{2, 0, 0});
+  ctx.tick(1);
+  CHECK_FALSE(activeOf(group));
+}
+
+TEST_CASE("collision: a geometry edit can bring a corner into stationary contact") {
+  auto group = createX3DNode("Collision");
+  auto shape = createX3DNode("Shape");
+  auto box = createX3DNode("Box");
+  setF(box, "size", std::any(SFVec3f{1, 1, 1}));
+  setF(shape, "geometry", std::any(NodeP(box)));
+  addChild(group, shape);
+  auto world = makeWorld("NONE", {1.1f, 0, 1.1f}, {group});
+  auto &ctx = world->ctx;
+  ctx.tick(0);
+  CHECK_FALSE(activeOf(group));
+  ctx.postEvent(box.get(), "size", SFVec3f{2, 2, 2});
+  ctx.tick(1);
+  CHECK(activeOf(group));
+  CHECK(collideTimeOf(group) == 1.0);
+}
+
 TEST_CASE("collision: scene-driven viewpoints cannot enter bare geometry during ordinary execution") {
   for (const std::string mode : {"NONE", "EXAMINE", "ANY", "WALK", "FLY"}) {
     CAPTURE(mode);
