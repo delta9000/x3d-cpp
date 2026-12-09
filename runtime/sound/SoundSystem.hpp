@@ -8,7 +8,7 @@
 // positions. AudioClip bytes are resolved and decoded into mono PCM once at
 // Buffer creation; Pending fetches retry each tick. See ADR-0050.
 // Playback follows the AudioClip lifecycle and pitch through MediaTimeSystem.
-// BufferAudioSource (§16.4.5) averages extra channels to mono, honors looping,
+// BufferAudioSource (§16.4.5) preserves planar PCM channels, honors looping,
 // and captures playbackRate x detune at activation. MovieTexture uses an
 // injected movie-audio decoder and the same Buffer lifecycle path.
 // StreamAudioSource and MicrophoneSource pull live PCM from a host opener;
@@ -524,8 +524,8 @@ private:
         const auto load = attachMedia(bas, parent, handle, pendingBuffers_, &SoundSystem::loadBufferUrl);
         if (load != ClipLoad::Ready) return kInvalidNodeHandle;
       } else {
-        const float rate = bas->getSampleRate() > 0.0f ? bas->getSampleRate() : 44100.0f;
-        handle = createBuffer(bas, bufferAudioSamples(bas), rate);
+        handle = createBuffer(bas, bas->getBuffer(), bas->getSampleRate(),
+                              std::max(1, bas->getNumberOfChannels()));
       }
     } else if (auto *sas = dynamic_cast<x3d::nodes::StreamAudioSource *>(node)) {
       // §16.4.20: live PCM from the host. channelCountMode and
@@ -1291,47 +1291,30 @@ private:
     return bas->getPlaybackRate() * std::pow(2.0f, bas->getDetune() / 1200.0f);
   }
 
-  // The Buffer node's contract is mono PCM (ADR-0050): a buffer authored with
-  // numberOfChannels > 1 holds interleaved frames, so the channels are averaged
-  // down (the WAV decoder's downmix policy); channelCountMode/channelInterpretation
-  // govern input mixing, and a source has no inputs.
-  static std::vector<float> bufferAudioSamples(x3d::nodes::BufferAudioSource *bas) {
-    const MFFloat &buf = bas->getBuffer();
-    std::vector<float> mono;
-    const int channels = bas->getNumberOfChannels();
-    if (channels > 1) {
-      mono.reserve(buf.size() / static_cast<std::size_t>(channels));
-      for (std::size_t frame = 0; frame + static_cast<std::size_t>(channels) <= buf.size();
-           frame += static_cast<std::size_t>(channels)) {
-        float sum = 0.0f;
-        for (int c = 0; c < channels; ++c) sum += buf[frame + static_cast<std::size_t>(c)];
-        mono.push_back(sum / static_cast<float>(channels));
-      }
-    } else {
-      mono = buf;
-    }
-    if (bas->getSampleRate() > 0.0f) limitDuration(mono, bas->getBufferDuration(), bas->getSampleRate());
-    return mono;
-  }
-
-  // bufferDuration limits the used portion in seconds (0 = all).
-  static void limitDuration(std::vector<float> &mono, double seconds, float rate) {
-    if (!(seconds > 0.0) || !(rate > 0.0f)) return;
-    const double frames = seconds * rate;
-    if (frames < static_cast<double>(mono.size())) mono.resize(static_cast<std::size_t>(frames));
-  }
-
-  // The Buffer node for a BufferAudioSource; posts length, bufferlength and bufferLength
-  // (both in sample-frames) when they change.
-  NodeHandle createBuffer(x3d::nodes::BufferAudioSource *bas, std::vector<float> samples, float rate) {
+  // Compact the same frame prefix of every plane when bufferDuration is set.
+  // URL decoders currently deliver a single plane through the decoder seam.
+  NodeHandle createBuffer(x3d::nodes::BufferAudioSource *bas, std::vector<float> samples,
+                          float rate, int sourceChannels = 1) {
     NodeParams bp;
+    bp.sampleChannels = std::min(sourceChannels, kMaxAudioChannels);
+    const std::size_t sourceFrames = samples.size() / sourceChannels;
+    auto usedFrames = sourceFrames;
+    const double seconds = bas->getBufferDuration();
+    if (seconds > 0.0 && rate > 0.0f && seconds * rate < static_cast<double>(sourceFrames))
+      usedFrames = static_cast<std::size_t>(seconds * rate);
+    if (usedFrames < sourceFrames)
+      for (int channel = 1; channel < bp.sampleChannels; ++channel) {
+        const auto plane = samples.begin() + channel * sourceFrames;
+        std::move(plane, plane + usedFrames, samples.begin() + channel * usedFrames);
+      }
+    samples.resize(usedFrames * bp.sampleChannels);
     bp.samples = std::move(samples);
-    bp.sampleRate = rate;
+    bp.sampleRate = rate > 0.0f ? rate : 44100.0f;
     bp.gain = bas->getGain();
     bp.loop = bas->getLoop();
     bp.loopStart = bas->getLoopStart();
     bp.loopEnd = bas->getLoopEnd();
-    const auto frames = static_cast<SFInt32>(bp.samples.size());
+    const auto frames = static_cast<SFInt32>(usedFrames);
     const NodeHandle handle = backend_->createNode(NodeKind::Buffer, bp);
     if (handle != kInvalidNodeHandle && ctx_) {
       if (bas->getLength() != frames) ctx_->postOutputEvent(bas, "length", std::any(SFInt32{frames}));
@@ -1340,6 +1323,8 @@ private:
       // §16.4.5 spells it bufferLength; the UOM's bufferlength is kept for old scenes.
       if (bas->getBufferLength() != frames)
         ctx_->postOutputEvent(bas, "bufferLength", std::any(SFInt32{frames}));
+      if (bas->getChannelCount() != bp.sampleChannels)
+        ctx_->postOutputEvent(bas, "channelCount", std::any(SFInt32{bp.sampleChannels}));
     }
     return handle;
   }
@@ -1377,7 +1362,6 @@ private:
     if (status != ClipLoad::Ready) return status;
     if (ctx_ && !(bas->getSampleRate() > 0.0f))
       ctx_->postEvent(bas, "sampleRate", std::any(SFFloat{audio.sampleRate}));
-    limitDuration(audio.samples, bas->getBufferDuration(), audio.sampleRate);
     out = createBuffer(bas, std::move(audio.samples), audio.sampleRate);
     return out == kInvalidNodeHandle ? ClipLoad::Failed : ClipLoad::Ready;
   }

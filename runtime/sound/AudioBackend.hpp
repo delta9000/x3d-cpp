@@ -200,7 +200,7 @@ struct NodeParams {
   bool spatialize = true;
 
   // Buffer source fields (NodeKind::Buffer). The samples cross once, here. ─
-  /** @brief Decoded mono PCM in [-1, 1]. */
+  /** @brief PCM in consecutive channel planes with the same frame count. */
   std::vector<float> samples;
   /** @brief The samples' own rate in hertz. */
   float sampleRate = 44100.0f;
@@ -261,6 +261,9 @@ struct NodeParams {
 
   /** @brief WaveShaper oversampling factor: 1 (NONE), 2 or 4. */
   int oversample = 1;
+
+  /** @brief Number of channel planes in a Buffer's samples. */
+  int sampleChannels = 1;
 };
 
 /**

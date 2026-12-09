@@ -888,12 +888,15 @@ struct BuiltinDspBackend::Impl {
       return;
     }
     case NodeKind::Buffer: {
-      out.clear(pull.frames, 1);
+      const int sourceChannels = std::max(1, p.sampleChannels);
+      const int channels = clampChannels(sourceChannels);
+      out.clear(pull.frames, channels);
       const auto &src = p.samples;
-      if (n.playState != 1 || src.empty() || p.sampleRate <= 0.0f) return;
+      const std::size_t sourceFrames = src.size() / sourceChannels;
+      if (n.playState != 1 || sourceFrames == 0 || p.sampleRate <= 0.0f) return;
       const double step = n.rate * p.sampleRate * pull.pitch / pull.sampleRate;
       if (!std::isfinite(step)) return;
-      const double length = static_cast<double>(src.size());
+      const double length = static_cast<double>(sourceFrames);
       // The loop region in frames; anything degenerate loops the whole buffer.
       double lo = 0.0, hi = length;
       if (p.loop) {
@@ -904,11 +907,16 @@ struct BuiltinDspBackend::Impl {
           hi = std::min(end, length);
         }
       }
-      for (float &sample : out.samples) {
-        const auto i = std::min(static_cast<std::size_t>(voice.cursor), src.size() - 1);
-        const auto next = (i + 1) % src.size();
+      for (std::size_t frame = 0; frame < out.samples.size(); frame += channels) {
+        const auto i = std::min(static_cast<std::size_t>(voice.cursor), sourceFrames - 1);
+        const auto next = (i + 1) % sourceFrames;
         const double frac = voice.cursor - static_cast<double>(i);
-        sample = static_cast<float>(p.gain * (src[i] + (src[next] - src[i]) * frac));
+        for (int channel = 0; channel < channels; ++channel) {
+          const auto plane = channel * sourceFrames;
+          const auto a = src[plane + i];
+          const auto b = src[plane + next];
+          out.samples[frame + channel] = static_cast<float>(p.gain * (a + (b - a) * frac));
+        }
         voice.cursor += step;
         // Crossing an edge carries at most one step past it, so a playhead
         // that starts outside the region enters it at the far edge.

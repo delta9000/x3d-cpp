@@ -39,20 +39,30 @@ using x3d::test::goertzel;
 using x3d::test::rms;
 using x3d::test::rmsStereo;
 
-// A RIFF/WAVE file: `channels` interleaved 16-bit PCM of a 1 kHz sine at `rate`.
-static std::vector<std::uint8_t> makeWav16(int rate, int channels, int frames) {
+static std::vector<std::uint8_t> pcmHeader(int rate, int channels, int bytesPerSample, int frames) {
   std::vector<std::uint8_t> b;
   auto u32 = [&](std::uint32_t v) { for (int i = 0; i < 4; ++i) b.push_back(std::uint8_t(v >> (8 * i))); };
   auto u16 = [&](std::uint16_t v) { b.push_back(std::uint8_t(v)); b.push_back(std::uint8_t(v >> 8)); };
-  const std::uint32_t data = std::uint32_t(frames * channels * 2);
-  b.insert(b.end(), {'R', 'I', 'F', 'F'}); u32(36 + data);
+  const int frameBytes = channels * bytesPerSample;
+  const auto data = std::uint32_t(frames * frameBytes);
+  b.insert(b.end(), {'R', 'I', 'F', 'F'}); u32(36 + data + (data & 1u));
   b.insert(b.end(), {'W', 'A', 'V', 'E', 'f', 'm', 't', ' '}); u32(16);
   u16(1); u16(std::uint16_t(channels)); u32(std::uint32_t(rate));
-  u32(std::uint32_t(rate * channels * 2)); u16(std::uint16_t(channels * 2)); u16(16);
+  u32(std::uint32_t(rate * frameBytes)); u16(std::uint16_t(frameBytes)); u16(bytesPerSample * 8);
   b.insert(b.end(), {'d', 'a', 't', 'a'}); u32(data);
+  return b;
+}
+
+// A RIFF/WAVE file: `channels` interleaved 16-bit PCM of a 1 kHz sine at `rate`.
+static std::vector<std::uint8_t> makeWav16(int rate, int channels, int frames) {
+  auto b = pcmHeader(rate, channels, 2, frames);
   for (int i = 0; i < frames; ++i) {
-    const auto s = std::int16_t(std::lround(16384.0 * std::sin(2.0 * 3.14159265358979 * 1000.0 * i / rate)));
-    for (int c = 0; c < channels; ++c) u16(std::uint16_t(s));
+    const auto sample = std::uint16_t(std::int16_t(std::lround(
+        16384.0 * std::sin(2.0 * 3.14159265358979 * 1000.0 * i / rate))));
+    for (int c = 0; c < channels; ++c) {
+      b.push_back(std::uint8_t(sample));
+      b.push_back(std::uint8_t(sample >> 8));
+    }
   }
   return b;
 }
@@ -69,6 +79,24 @@ TEST_CASE("wav") {
   std::vector<std::uint8_t> trunc = makeWav16(8000, 1, 100);
   trunc.resize(30);
   CHECK_MESSAGE((!io::wav::decodeWav(trunc).ok), "wav: a truncated header is rejected");
+}
+
+TEST_CASE("reference WAV decoder preserves samples at four integer PCM widths") {
+  for (int bytes : {1, 2, 3, 4}) {
+    CAPTURE(bytes);
+    auto wav = pcmHeader(24000, 1, bytes, 3);
+    const auto midpoint = std::uint32_t{1} << (bytes * 8 - 1);
+    for (const auto sample : {std::uint32_t{0} - midpoint / 2, std::uint32_t{0}, midpoint / 2}) {
+      const auto encoded = bytes == 1 ? sample + midpoint : sample;
+      for (int byte = 0; byte < bytes; ++byte) wav.push_back(std::uint8_t(encoded >> (byte * 8)));
+    }
+    if (wav.size() % 2) wav.push_back(0);
+    const auto decoded = io::wav::decodeWav(wav);
+    REQUIRE(decoded.ok);
+    CHECK(decoded.samples == std::vector<float>{-0.5f, 0.0f, 0.5f});
+    CHECK(decoded.sampleRate == 24000.0f);
+    CHECK(decoded.duration() == doctest::Approx(3.0 / 24000));
+  }
 }
 
 TEST_CASE("sound clip scene") {
@@ -452,8 +480,6 @@ TEST_CASE("buffer audio source scene") {
   }
 }
 
-// as modeled: numberOfChannels > 1 is interleaved and averaged down to
-// the Buffer node's mono contract; bufferDuration limits the seconds used.
 TEST_CASE("buffer audio source channels and duration") {
   {
     auto src = std::make_shared<BufferAudioSource>();
@@ -472,16 +498,17 @@ TEST_CASE("buffer audio source channels and duration") {
     std::vector<float> out;
     ctx.tick(1.0);
     sound.update(1.0, ctx);
-    sound.render(x3d::test::kImmFrames, x3d::test::kImmSR, out);
-    CHECK_MESSAGE((std::fabs(out[0] - 0.75f) < 1e-6f && std::fabs(out[1] - 0.375f) < 1e-6f &&
-              std::fabs(out[2] - 0.75f) < 1e-6f), "buffer source: a stereo buffer is averaged to the mono Buffer node");
+    sound.renderStereo(3, x3d::test::kImmSR, out);
+    CHECK(out == std::vector<float>{0.5f, 0.25f, 1.0f, 0.5f, 0.5f, 0.25f});
+    CHECK(src->getBufferLength() == 2);
+    CHECK(src->getChannelCount() == 2);
   }
   {
     auto src = std::make_shared<BufferAudioSource>();
-    const MFFloat ramp = makeRamp(8);
-    src->setBuffer(ramp);
+    src->setBuffer(MFFloat{0.125f, 0.25f, 0.375f, 0.5f, -0.125f, -0.25f, -0.375f, -0.5f});
+    src->setNumberOfChannels(2);
     src->setSampleRate(48000.0f);
-    src->setBufferDuration(4.0 / 48000.0);  // seconds to use: the first 4 samples
+    src->setBufferDuration(2.0 / 48000.0);
     src->setStartTime(1.0);
     auto dest = std::make_shared<AudioDestination>();
     dest->setChildren(MFNode{std::static_pointer_cast<X3DNode>(src)});
@@ -494,11 +521,9 @@ TEST_CASE("buffer audio source channels and duration") {
     std::vector<float> out;
     ctx.tick(1.0);
     sound.update(1.0, ctx);
-    sound.render(x3d::test::kImmFrames, x3d::test::kImmSR, out);
-    const bool truncated = std::fabs(out[0] - ramp[0]) < 1e-6f &&
-                           std::fabs(out[3] - ramp[3]) < 1e-6f &&
-                           std::fabs(out[4] - ramp[0]) < 1e-6f;
-    CHECK_MESSAGE((truncated), "buffer source: bufferDuration truncates the used portion");
+    sound.renderStereo(3, x3d::test::kImmSR, out);
+    CHECK(out == std::vector<float>{0.125f, -0.125f, 0.25f, -0.25f, 0.125f, -0.125f});
+    CHECK(src->getBufferLength() == 2);
   }
 }
 
