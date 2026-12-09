@@ -37,6 +37,7 @@ namespace x3d::nodes { class X3DNode; }
 
 namespace x3d::runtime {
 
+enum class Profile;
 class ProtoInstance; // defined below; ProtoBody holds a vector of these
 struct ProtoDeclaration;
 struct ExternProtoDeclaration;
@@ -277,6 +278,10 @@ struct ProtoDeclaration {
   // Empty means that source declared no UNIT; Head remains the serializable
   // authority for its document.
   std::vector<Unit> sourceUnits;
+  // Validation uses the declaration's source edition and profile after an
+  // EXTERNPROTO instance brings it into a different document.
+  std::optional<Profile> sourceProfile;
+  std::optional<core::X3DVersion> sourceVersion;
   // Body nodes may outlive their reader's temporary Scene (including an
   // EXTERN resolver's document). Carry their field-presence marks here.
   AuthoredScalarFields authoredScalarFields;

@@ -196,6 +196,8 @@ void snapshotSourceProvenance(runtime::X3DDocument &doc,
                    const std::shared_ptr<runtime::ProtoDeclaration> &decl) -> void {
     if (!decl || !visited.insert(decl.get()).second) return;
     decl->sourceUnits = doc.head.units;
+    decl->sourceProfile = doc.scene.sourceProfile;
+    decl->sourceVersion = doc.scene.sourceVersion;
     decl->sourceBaseUrl = baseUrl;
     auto visitDecl = [&](const auto &nested) { self(self, nested); };
     for (const auto &field : decl->interface)

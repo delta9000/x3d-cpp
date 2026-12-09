@@ -24,6 +24,38 @@ using namespace x3d::runtime;
 using namespace x3d::runtime::extract;
 using namespace x3d::core;
 
+TEST_CASE("RuntimeSession: X3D 4.0 profiles resolve 50-byte authored identifiers") {
+  std::string name;
+  for (int i = 0; i < 25; ++i) name += "\xC3\xA9";
+  for (const std::string profile : {"Core", "Interchange", "Interactive", "MPEG4Interactive",
+                                    "Immersive", "CADInterchange", "MedicalInterchange", "Full"}) {
+    CAPTURE(profile);
+    auto doc = x3d::codec::parseDocument(
+        "<X3D version='4.0' profile='" + profile + "'><head><component name='Core' level='2'/>"
+        "<component name='Grouping' level='1'/><component name='Interpolation' level='1'/></head><Scene>"
+        "<ProtoDeclare name='" + name + "'><ProtoInterface><field name='" + name +
+        "' type='SFVec3f' accessType='inputOutput' value='0 0 0'/></ProtoInterface>"
+        "<ProtoBody><Transform><IS><connect nodeField='translation' protoField='" + name +
+        "'/></IS></Transform></ProtoBody></ProtoDeclare>"
+        "<PositionInterpolator DEF='Source' key='0 1' keyValue='0 0 0 1 2 3'/>"
+        "<ProtoInstance name='" + name + "' DEF='" + name +
+        "'/><ROUTE fromNode='Source' fromField='value_changed' toNode='" + name +
+        "' toField='set_" + name + "'/></Scene></X3D>");
+    REQUIRE(validate(doc).valid());
+    auto session = RuntimeSession::create(std::move(doc));
+    REQUIRE(session->routes().routesAdded == 1);
+    const auto instance = session->scene().resolve(name);
+    REQUIRE(instance);
+    const auto *translation = findField(*instance, "translation");
+    REQUIRE(translation);
+    const auto source = session->scene().resolve("Source");
+    REQUIRE(source);
+    session->context().postEvent(source.get(), "set_fraction", SFFloat{1});
+    session->tick(1);
+    CHECK(std::any_cast<SFVec3f>(translation->get(*instance)) == SFVec3f{1, 2, 3});
+  }
+}
+
 TEST_CASE("StaticGroup suppresses private PROTO peer events only for frozen instances") {
   auto doc = x3d::codec::parseDocument(R"(<X3D version="4.0" profile="Full"><Scene>
     <ProtoDeclare name="Clock">
