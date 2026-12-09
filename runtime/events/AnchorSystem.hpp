@@ -26,6 +26,8 @@
 
 namespace x3d::runtime {
 
+struct Scene;
+
 /// The innermost Anchor on the pick path. Returns null if the pick has none.
 inline X3DNode *resolveAnchor(const PickResult &pick) {
   if (!pick.hit) return nullptr;
@@ -45,6 +47,10 @@ struct AnchorActivation {
   std::string description;
   // One descriptor per authored entry, including empty entries and fragments.
   std::vector<extract::ResourceRequest> requests;
+  // In the candidate callback, check a parsed X3D world before scheduling
+  // navigation. A rejected world makes the SDK try the next candidate.
+  // Borrowed for this callback only. The whole-list legacy callback omits it.
+  std::function<bool(const Scene &)> checkWorld;
 };
 
 using AnchorActivationHandler = std::function<void(const AnchorActivation &)>;
@@ -85,7 +91,12 @@ public:
     baseUrlResolver_ = std::move(resolver);
   }
 
-  /// In-scene fragment misses recorded during activation, in occurrence order.
+  void setWorldCompatibility(std::function<bool(const std::shared_ptr<X3DNode> &,
+                                               const Scene &)> check) {
+    worldCompatible_ = std::move(check);
+  }
+
+  /// In-scene fragment misses and incompatible worlds, in occurrence order.
   const std::vector<extract::ResourceDiagnostic> &resourceDiagnostics() const {
     return resourceDiagnostics_;
   }
@@ -144,7 +155,7 @@ private:
     AnchorActivation activation{
         node, anchor->getUrl(), anchor->getParameter(),
         baseUrlResolver_ ? baseUrlResolver_(*node) : std::string{},
-        anchor->getDescription(), {}};
+        anchor->getDescription(), {}, {}};
     activation.requests.reserve(activation.url.size());
     for (std::size_t i = 0; i < activation.url.size(); ++i) {
       activation.requests.push_back(
@@ -171,10 +182,21 @@ private:
       }
       if (url.empty()) continue;
       if (candidateHandler_) {
+        bool compatible = true;
+        activation.checkWorld = [&](const Scene &model) {
+          if (compatible && worldCompatible_ && !worldCompatible_(anchor, model)) {
+            compatible = false;
+            resourceDiagnostics_.push_back(
+                {extract::ResourceDiagnostic::Reason::CapabilityMismatch,
+                 activation.baseUrl, url, "Anchor", node->getDEF(), "url"});
+          }
+          return compatible;
+        };
         const auto status = candidateHandler_(activation, request);
-        if (status == extract::AssetStatus::Ready) return;
+        activation.checkWorld = {};
+        if (compatible && status == extract::AssetStatus::Ready) return;
         if (anchor && !ctx.sceneNodeRef(node)) return;
-        if (status == extract::AssetStatus::Pending) {
+        if (compatible && status == extract::AssetStatus::Pending) {
           if (anchor) pending_ = PendingActivation{std::move(activation), i};
           return;
         }
@@ -189,6 +211,7 @@ private:
   AnchorCandidateHandler candidateHandler_;
   std::optional<PendingActivation> pending_;
   std::function<std::string(const X3DNode &)> baseUrlResolver_;
+  std::function<bool(const std::shared_ptr<X3DNode> &, const Scene &)> worldCompatible_;
   std::vector<extract::ResourceDiagnostic> resourceDiagnostics_;
   std::size_t anchors_ = 0;
   X3DNode *pressed_ = nullptr;

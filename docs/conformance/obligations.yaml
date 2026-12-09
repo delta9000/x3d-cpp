@@ -6300,7 +6300,7 @@
   status: partial
   summary: "A loaded child document requests only components available to its parent."
   evidence: ["native:local Inline rejects incompatible capabilities and imports the fallback", "native:Session: nested deferred Inline uses its containing profile through fallback"]
-  remaining: "Trace capability acceptance for other model URL consumers, including the host-facing Anchor request."
+  remaining: "Trace capability acceptance for other model URL consumers, including GeoLOD and EXTERNPROTO."
 
 - id: networking-url-component-subset-inline
   source: 9.3.2@c43bbcc02d2d
@@ -6309,6 +6309,14 @@
   status: verified
   summary: "An Inline rejects a component absent from the containing world's effective declarations before attaching the child."
   evidence: ["native:local Inline rejects incompatible capabilities and imports the fallback", "native:Session: nested deferred Inline uses its containing profile through fallback"]
+
+- id: networking-url-component-subset-anchor
+  source: 9.3.2@c43bbcc02d2d
+  split_from: networking-url-component-subset
+  surface: runtime
+  status: verified
+  summary: "Ordered Anchor dispatch checks a parsed X3D candidate against the Anchor's authoring document, including when the Anchor originates in an Inline. An absent component rejects the candidate."
+  evidence: ["native:resolver base: Anchor rejects worlds outside the Inline's declared capabilities"]
 
 - id: networking-url-component-level
   source: 9.3.2@005b495ba7d0
@@ -6326,6 +6334,14 @@
   summary: "Inline compares each candidate's declared component levels with its containing world's effective PROFILE and COMPONENT levels, including candidates with empty scenes."
   evidence: ["native:local Inline rejects incompatible capabilities and imports the fallback", "native:Inline profile requirements apply to an empty child scene", "native:Full profile uses the published levels for the source edition"]
 
+- id: networking-url-component-level-anchor
+  source: 9.3.2@005b495ba7d0
+  split_from: networking-url-component-level
+  surface: runtime
+  status: verified
+  summary: "Anchor checks use effective PROFILE and COMPONENT levels. A candidate requesting a higher level is rejected even if its scene is empty. An explicitly declared level allows a candidate requesting that level."
+  evidence: ["native:resolver base: Anchor rejects worlds outside the Inline's declared capabilities"]
+
 - id: networking-url-component-fallback
   source: 9.3.2@a63fdcdffb92
   surface: runtime
@@ -6341,6 +6357,16 @@
   status: verified
   summary: "Inline reports rejected candidates, follows authored URL order and resumes a pending fallback without fetching earlier rejected candidates again."
   evidence: ["native:local Inline rejects incompatible capabilities and imports the fallback", "native:Session: nested deferred Inline uses its containing profile through fallback"]
+
+- id: networking-url-component-fallback-anchor
+  source: 9.3.2@a63fdcdffb92
+  split_from: networking-url-component-fallback
+  surface: runtime
+  status: verified
+  summary: "Once an Anchor world check detects a capability mismatch, the SDK reports it and advances in authored order. The C binding reports the rejection to its ordered candidate handler and checks a compatible world before replacement."
+  evidence:
+    - "native:resolver base: Anchor rejects worlds outside the Inline's declared capabilities"
+    - "native:C API: replacement world URL selects its startup camera without scripts"
 
 - id: networking-anchor-host-navigation
   source: 9.4.1@0b3d78d9a772

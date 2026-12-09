@@ -6,13 +6,12 @@
 #include "SceneNames.hpp"
 #include "validate/ProfileFit.hpp"
 
-#include <map>
 #include <optional>
 
 namespace x3d::runtime::inline_detail {
 // Expansion flattens nested Inline indices for routing. A deferred Inline
 // still uses the declarations of the document that owns the node.
-static Scene &containingScene(Scene &scene, const std::shared_ptr<X3DNode> &node) {
+Scene &containingScene(Scene &scene, const std::shared_ptr<X3DNode> &node) {
   for (const auto &[_, child] : scene.expandedInlineScenes)
     if (child && child->nodeBaseUrls.contains(node))
       return containingScene(*child, node);
@@ -34,18 +33,6 @@ void inheritInlineSource(Scene &scene, const std::shared_ptr<X3DNode> &node,
   const auto loader = scene.deferredInlineResolvers.find(source);
   if (loader != scene.deferredInlineResolvers.end())
     scene.deferredInlineResolvers.emplace(node, loader->second);
-}
-
-static std::map<std::string, int> declaredLevels(const Scene &scene) {
-  std::map<std::string, int> levels;
-  if (scene.sourceProfile)
-    for (const auto &component : profileComponents(*scene.sourceProfile, scene.sourceVersion))
-      levels.emplace(component.name, component.level);
-  for (const auto &component : scene.sourceComponents) {
-    auto &level = levels[component.name];
-    level = std::max(level, component.level);
-  }
-  return levels;
 }
 
 std::vector<std::string> readUrl(const X3DNode &inl) {
@@ -337,7 +324,6 @@ void expandInlines(Scene &scene, const InlineResolver &resolver,
       if (!checkCapabilities) {
         child = load(urls, sourceBase);
       } else {
-        const auto provided = declaredLevels(parent);
         for (; candidate < urls.size(); ++candidate) {
           const auto &url = urls[candidate];
           try {
@@ -348,11 +334,9 @@ void expandInlines(Scene &scene, const InlineResolver &resolver,
             continue;
           }
           if (!child) continue;
-          bool exceeds = false;
-          for (const auto &[component, level] : declaredLevels(*child)) {
-            const auto available = provided.find(component);
-            if (level <= (available == provided.end() ? 0 : available->second)) continue;
-            exceeds = true;
+          const auto shortfalls = modelComponentShortfalls(parent, *child);
+          if (shortfalls.empty()) break;
+          for (const auto &[component, level] : shortfalls) {
             const auto resource = typed(extract::ResourceDiagnostic::Reason::CapabilityMismatch,
                                         url);
             std::string detail = "Inline declarations require component " + component + ":" +
@@ -361,7 +345,6 @@ void expandInlines(Scene &scene, const InlineResolver &resolver,
             warnings.push_back({InlineWarning::Kind::CapabilityMismatch, inl->getDEF(),
                                 std::move(detail), resource});
           }
-          if (!exceeds) break;
           rejected = true;
           child.reset();
         }

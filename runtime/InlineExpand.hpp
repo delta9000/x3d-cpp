@@ -35,6 +35,9 @@ using x3d::nodes::X3DNodeFactory;
 
 namespace inline_detail {
 
+// Find the source document even when nested Inline nodes are indexed in the root.
+Scene &containingScene(Scene &scene, const std::shared_ptr<X3DNode> &node);
+
 // Read an Inline's `url` (MFString) via reflection; empty if absent.
 std::vector<std::string> readUrl(const X3DNode &inl);
 

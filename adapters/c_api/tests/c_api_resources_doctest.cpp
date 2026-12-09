@@ -305,14 +305,15 @@ TEST_CASE("C API: without a browser handler loadURL throws in script code") {
 }
 
 TEST_CASE("C API: replacement world URL selects its startup camera without scripts") {
-  const std::string xml = R"(<X3D profile='Full' version='4.0'><Scene>
+  const std::string xml = R"(<X3D profile='Interactive' version='4.0'><Scene>
     <Viewpoint DEF='First' position='0 0 10'/>
     <Viewpoint DEF='Named' position='0 0 30' jump='false'/>
   </Scene></X3D>)";
+  const std::string incompatible = "<X3D profile='Full' version='4.0'><Scene/></X3D>";
   for (const char *fragment : {"#Named", "#Missing"}) {
     const std::string url = std::string("https://example.test/worlds/replacement.x3d") + fragment;
     CAPTURE(url);
-    const std::string link = R"(<X3D profile='Full' version='4.0'><Scene>
+    const std::string link = R"(<X3D profile='Interactive' version='4.0'><Scene>
       <Viewpoint position='0 0 10'/>
       <Anchor DEF='Link' parameter='"target=_self"'
           url='"a.x3d" "b.x3d" "c.x3d" "d.x3d" "e.x3d" "f.x3d" "g.x3d" "h.x3d"
@@ -325,7 +326,14 @@ TEST_CASE("C API: replacement world URL selects its startup camera without scrip
       std::vector<size_t> attempts;
       std::string accepted;
       bool pending = true;
+      x3d_session *source = nullptr;
+      x3d_doc *rejected = nullptr;
+      x3d_doc *replacement = nullptr;
     } navigation;
+    REQUIRE(x3d_doc_load_memory(incompatible.data(), incompatible.size(), X3D_ENCODING_XML,
+                                nullptr, &navigation.rejected) == X3D_OK);
+    REQUIRE(x3d_doc_load_memory(xml.data(), xml.size(), X3D_ENCODING_XML, nullptr,
+                                &navigation.replacement) == X3D_OK);
     x3d_session_options opening{};
     opening.struct_size = sizeof opening;
     opening.interactive = 1;
@@ -343,13 +351,20 @@ TEST_CASE("C API: replacement world URL selects its startup camera without scrip
       CHECK(std::string_view(activation->parameters[0].data,
                              activation->parameters[0].size) == "target=_self");
       state.attempts.push_back(candidate);
+      if (candidate == 0) {
+        CHECK(x3d_session_check_anchor_world(state.source, state.rejected) == X3D_ERR_UNSUPPORTED);
+        return X3D_RESOURCE_READY; // The SDK still rejects a candidate it found incompatible.
+      }
       if (candidate == 8 && state.pending) return X3D_RESOURCE_PENDING;
       if (candidate != 9) return X3D_RESOURCE_FAILED;
+      REQUIRE(x3d_session_check_anchor_world(state.source, state.replacement) == X3D_OK);
       state.accepted.assign(activation->urls[candidate].data, activation->urls[candidate].size);
       return X3D_RESOURCE_READY;
     };
     x3d_session *old = nullptr;
     REQUIRE(x3d_session_create_with_options(&origin, &opening, &old) == X3D_OK);
+    navigation.source = old;
+    CHECK(x3d_session_check_anchor_world(old, navigation.replacement) == X3D_ERR_ARGUMENT);
     REQUIRE(x3d_session_tick(old, 0) == X3D_OK);
     x3d_pointer pointer{};
     pointer.ray_origin[2] = 10;
@@ -368,14 +383,13 @@ TEST_CASE("C API: replacement world URL selects its startup camera without scrip
     CHECK(navigation.attempts == std::vector<size_t>{0, 1, 2, 3, 4, 5, 6, 7, 8, 8, 9});
     CHECK(navigation.accepted == url);
     REQUIRE(x3d_session_destroy(old) == X3D_OK);
+    x3d_doc_free(navigation.rejected);
 
-    x3d_doc *document = nullptr;
-    REQUIRE(x3d_doc_load_memory(xml.data(), xml.size(), X3D_ENCODING_XML, nullptr, &document) == X3D_OK);
     x3d_session_options options{};
     options.struct_size = sizeof options;
     options.world_url = navigation.accepted.c_str();
     x3d_session *session = nullptr;
-    REQUIRE(x3d_session_create_with_options(&document, &options, &session) == X3D_OK);
+    REQUIRE(x3d_session_create_with_options(&navigation.replacement, &options, &session) == X3D_OK);
     x3d_camera_data camera{};
     REQUIRE(x3d_session_camera(session, &camera) == X3D_OK);
     CHECK(camera.view[14] == doctest::Approx(std::string_view(fragment) == "#Named" ? -30 : -10));

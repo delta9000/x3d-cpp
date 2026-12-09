@@ -275,6 +275,58 @@ TEST_CASE("resolver base: Anchor retries the ordered list through its tenth URL"
   }
 }
 
+TEST_CASE("resolver base: Anchor rejects worlds outside the Inline's declared capabilities") {
+  const std::string child = R"(<X3D profile='Interchange' version='4.0'>
+    <head><component name='Navigation' level='2'/></head><Scene>
+    <Anchor DEF='Link' url='"missing-component.x3d" "higher-level.x3d" "compatible.x3d"'>
+      <Shape><Box/></Shape>
+    </Anchor></Scene></X3D>)";
+  const auto loaders = x3d::codec::assetResolversFrom([&](const auto &url, auto kind) {
+    CHECK(kind == sdk::AssetKind::Inline);
+    CHECK(url == "/scene/child/child.x3d");
+    return AssetResult::makeReady({child.begin(), child.end()});
+  });
+  auto doc = sdk::parseDocument(document(R"(<Inline url='"child/child.x3d"'/>)"),
+      sdk::Encoding::XML, "/scene", loaders.proto, loaders.inlineScene);
+  REQUIRE(doc.inlineWarnings.empty());
+  sdk::SessionOptions options;
+  options.interaction.anchors = true;
+  std::vector<std::string> seen;
+  const std::vector<std::string> declarations{
+      "<component name='Scripting' level='1'/>",
+      "<component name='Navigation' level='3'/>",
+      "<component name='Navigation' level='2'/>"};
+  options.anchorCandidateHandler = [&](const auto &activation, const auto &request) {
+    seen.push_back(request.url);
+    const auto &extra = declarations.at(request.candidate);
+    auto model = sdk::parseDocument(
+        "<X3D profile='Interchange' version='4.0'><head>" + extra + "</head><Scene/></X3D>");
+    REQUIRE(activation.checkWorld);
+    CHECK(activation.checkWorld(model.scene) == (request.candidate == 2));
+    // A host cannot accept a candidate after the capability check rejected it.
+    return sdk::AssetStatus::Ready;
+  };
+  auto session = sdk::RuntimeSession::create(std::move(doc), options);
+  auto &ctx = session->context();
+  session->tick(0);
+  ctx.setPointerPresent(true);
+  ctx.setPointer({{0, 0, 10}, {0, 0, -1}});
+  ctx.setPointerButton(true);
+  session->tick(1);
+  ctx.setPointerButton(false);
+  session->tick(2);
+  CHECK(seen == std::vector<std::string>{"missing-component.x3d", "higher-level.x3d",
+                                         "compatible.x3d"});
+  REQUIRE(session->anchorDiagnostics().size() == 2);
+  for (std::size_t i = 0; i < 2; ++i) {
+    const auto &diagnostic = session->anchorDiagnostics()[i];
+    CHECK(diagnostic.reason == ResourceDiagnostic::Reason::CapabilityMismatch);
+    CHECK(diagnostic.sourceUrl == "/scene/child");
+    CHECK(diagnostic.url == seen.at(i));
+    CHECK(diagnostic.nodeDEF == "Link");
+  }
+}
+
 TEST_CASE("resolver base: recursive refs, movie descriptors and legacy callbacks") {
   auto doc = sdk::parseDocument(document(R"(
     <Shape><Appearance><MultiTexture>

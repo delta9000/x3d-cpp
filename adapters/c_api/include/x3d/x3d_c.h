@@ -1125,9 +1125,16 @@ typedef void (*x3d_anchor_handler)(void *user, const x3d_anchor_activation *acti
 /* An ordered external candidate, indexed from zero in activation->urls.
  * READY accepts the target for dispatch after the tick, PENDING retries this
  * entry on a later tick, and FAILED tries the next authored URL. Use the
- * activation's base_url to resolve relative targets. Views are borrowed. */
+ * activation's base_url to resolve relative targets. For parsed X3D worlds,
+ * call x3d_session_check_anchor_world before scheduling replacement.
+ * Views are borrowed. */
 typedef x3d_resource_status (*x3d_anchor_candidate_handler)(
     void *user, const x3d_anchor_activation *activation, size_t candidate);
+/* Call within the session's Anchor candidate handler. The document is borrowed.
+ * X3D_ERR_UNSUPPORTED rejects this candidate and continues the URL list.
+ * X3D_ERR_ARGUMENT indicates a call outside that handler or a NULL document. */
+X3D_C_API x3d_status x3d_session_check_anchor_world(const x3d_session *session,
+                                                   const x3d_doc *world);
 
 /* A Script's external Browser.loadURL or Browser.replaceWorld request.
  * The host loads the URL or makes the next session after the tick returns.

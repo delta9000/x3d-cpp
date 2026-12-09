@@ -12,6 +12,7 @@
 #include "GeneratedCubeMapSystem.hpp"
 #include "RenderedTextureSystem.hpp"
 #include "InlineRuntimeSystem.hpp"
+#include "validate/ProfileFit.hpp"
 #include "InterpolatorRegistration.hpp"
 #include "KeyDeviceSensorSystem.hpp"
 #include "LoadSensorSystem.hpp"
@@ -558,6 +559,10 @@ attachInteraction(Scene &scene, X3DExecutionContext &ctx, InteractionOptions opt
             if (owner.lock().get() == &node) return base;
           return baseUrl;
         });
+    system->setWorldCompatibility([&scene](const auto &anchor, const Scene &model) {
+      const auto &source = inline_detail::containingScene(scene, anchor);
+      return modelComponentShortfalls(source, model).empty();
+    });
     detail::forEachLiveNode(scene, ctx, [&](X3DNode *n) { system->attach(n, ctx); });
     systems.insert(positionOf(nav ? static_cast<System *>(nav) : viewReaders), std::move(system));
   }
