@@ -968,80 +968,122 @@ extract::CameraDesc X3DExecutionContext::cameraOf(const X3DNode *layer) const {
 
 namespace {
 
-// The ViewpointGroups above every viewpoint in the scene, outermost first, at
-// the viewpoint's first place in document order (§23.2.5 lists viewpoints in
-// scene graph order).
-using GroupChains = std::unordered_map<const X3DNode *, std::vector<const X3DNode *>>;
-
-void collectGroupChains(const X3DNode *n, std::vector<const X3DNode *> &groups,
-                        std::vector<const X3DNode *> &path, std::size_t &visits,
-                        GroupChains &out) {
-  constexpr std::size_t kMaxVisits = std::size_t{1} << 20;
-  if (!n || ++visits > kMaxVisits || path.size() >= kMaxNestingDepth) return;
-  if (std::find(path.begin(), path.end(), n) != path.end()) return; // cycle
-  if (dynamic_cast<const x3d::nodes::X3DViewpointNode *>(n)) out.try_emplace(n, groups);
-  const bool group = n->nodeTypeName() == "ViewpointGroup";
-  if (group) groups.push_back(n);
-  path.push_back(n);
-  forEachChildNode(*n, [&](const FieldInfo &, const std::shared_ptr<X3DNode> &c) {
-    collectGroupChains(c.get(), groups, path, visits, out);
-  });
-  path.pop_back();
-  if (group) groups.pop_back();
+ViewpointGroupDesc describeViewpointGroup(X3DExecutionContext &ctx, const X3DNode &group,
+                                          const Mat4 &world, const SFVec3f &eye) {
+  ViewpointGroupDesc desc;
+  desc.id = ctx.idOf(&group);
+  desc.node = &group;
+  desc.description = geombounds::getField<std::string>(group, "description", {});
+  desc.displayed = geombounds::getField<bool>(group, "displayed", true);
+  desc.retainUserOffsets = geombounds::getField<bool>(group, "retainUserOffsets", false);
+  // §23.4.7 uses the ProximitySensor box in the group's placement frame,
+  // with an explicit always-usable exception for an all-zero size.
+  const SFVec3f size = geombounds::getField<SFVec3f>(group, "size", {0, 0, 0});
+  if (size == SFVec3f{0, 0, 0}) return desc;
+  desc.inRange = false;
+  if (!(size.x > 0 && size.y > 0 && size.z > 0)) return desc;
+  if (const auto inv = world.tryInverse()) {
+    const SFVec3f local = inv->transformPoint(eye);
+    const auto center = geombounds::getField<SFVec3f>(group, "center", {0, 0, 0});
+    desc.inRange = std::fabs(local.x - center.x) <= size.x * 0.5f &&
+                   std::fabs(local.y - center.y) <= size.y * 0.5f &&
+                   std::fabs(local.z - center.z) <= size.z * 0.5f;
+  }
+  return desc;
 }
 
-GroupChains groupChains(const std::vector<const X3DNode *> &roots) {
+enum class GroupEligibility { Outside, Hidden, Listed };
+
+struct GroupPlacement {
+  std::vector<ViewpointGroupDesc> groups;
+  GroupEligibility eligibility;
+  std::size_t documentOrder;
+};
+
+using GroupChains = std::unordered_map<const X3DNode *, GroupPlacement>;
+
+GroupChains groupChains(X3DExecutionContext &ctx, const X3DNode *layer,
+                        const X3DNode *viewpoint = nullptr) {
   GroupChains out;
-  std::vector<const X3DNode *> groups, path;
-  std::size_t visits = 0;
-  for (const X3DNode *root : roots) collectGroupChains(root, groups, path, visits, out);
+  std::vector<ViewpointGroupDesc> groups;
+  extract::PathKey path;
+  WalkBudget budget(kMaxGraphWalkVisits);
+  const auto eye = ctx.cameraWorldPosition(layer);
+  const auto walk = [&](auto &self, const X3DNode *node, Mat4 world,
+                        GroupEligibility eligibility, bool inLayout) -> void {
+    if (!node || !budget.spend() || path.size() >= kMaxNestingDepth ||
+        std::find(path.begin(), path.end(), node) != path.end())
+      return;
+    if (dynamic_cast<const x3d::nodes::X3DViewpointNode *>(node) &&
+        (!viewpoint || viewpoint == node)) {
+      const auto found = out.find(node);
+      if (found == out.end()) {
+        out.emplace(node, GroupPlacement{groups, eligibility, out.size()});
+      } else if (found->second.eligibility < eligibility) {
+        found->second.groups = groups;
+        found->second.eligibility = eligibility;
+      }
+    }
+
+    path.push_back(node);
+    inLayout = inLayout || layout::isLayoutFrame(node);
+    if (inLayout) world = ctx.layoutPathFrame(path, node);
+    else if (TransformSystem::isTransform(node))
+      world = world * TransformSystem::localMatrix(node, ctx.geoProjection());
+
+    const bool isGroup = node->nodeTypeName() == "ViewpointGroup";
+    if (isGroup) {
+      groups.push_back(describeViewpointGroup(ctx, *node, world, eye));
+      const auto &desc = groups.back();
+      const auto own = !desc.inRange ? GroupEligibility::Outside
+                    : desc.displayed ? GroupEligibility::Listed : GroupEligibility::Hidden;
+      eligibility = std::min(eligibility, own);
+    }
+    forEachChildNode(*node, [&](const FieldInfo &f, const std::shared_ptr<X3DNode> &child) {
+      if (f.x3dName != "metadata" && !reportsOnly(f))
+        self(self, child.get(), world, eligibility, inLayout);
+    });
+    if (isGroup) groups.pop_back();
+    path.pop_back();
+  };
+
+  // Each layer has its own viewpoint list and its own viewer. Begin at the
+  // explicit layer node or at the roots belonging to layer zero.
+  if (layer) {
+    if (const auto *set = ctx.layerIndex().layerSet()) path.push_back(set);
+    walk(walk, layer, Mat4::identity(), GroupEligibility::Listed, false);
+  } else {
+    for (const X3DNode *root : ctx.sceneRoots())
+      if (!layering::isLayerSet(root)) walk(walk, root, Mat4::identity(), GroupEligibility::Listed, false);
+  }
   return out;
 }
 
 } // namespace
 
-std::vector<ViewpointGroupDesc> X3DExecutionContext::describeGroups(
-    const std::vector<const X3DNode *> &chain) {
-  std::vector<ViewpointGroupDesc> out;
-  out.reserve(chain.size());
-  for (const X3DNode *g : chain) {
-    ViewpointGroupDesc d;
-    d.id = idOf(g);
-    d.node = g;
-    d.description = geombounds::getField<std::string>(*g, "description", {});
-    d.displayed = geombounds::getField<bool>(*g, "displayed", true);
-    d.retainUserOffsets = geombounds::getField<bool>(*g, "retainUserOffsets", false);
-    // §23.4.7: center and size are defined as ProximitySensor's; 0 0 0 means
-    // always usable and displayable.
-    const SFVec3f size = geombounds::getField<SFVec3f>(*g, "size", {0, 0, 0});
-    if (size.x != 0.0f || size.y != 0.0f || size.z != 0.0f) {
-      const SFVec3f center = geombounds::getField<SFVec3f>(*g, "center", {0, 0, 0});
-      const auto inv = pick_.worldOf(g).tryInverse();
-      const SFVec3f eye = inv ? inv->transformPoint(cameraWorldPosition(layerOf(g)))
-                              : SFVec3f{0, 0, 0};
-      d.inRange = inv && size.x > 0.0f && size.y > 0.0f && size.z > 0.0f &&
-                  std::fabs(eye.x - center.x) <= size.x * 0.5f &&
-                  std::fabs(eye.y - center.y) <= size.y * 0.5f &&
-                  std::fabs(eye.z - center.z) <= size.z * 0.5f;
-    }
-    out.push_back(std::move(d));
-  }
-  return out;
-}
-
 std::vector<ViewpointGroupDesc> X3DExecutionContext::viewpointGroupsOf(const X3DNode *vp) {
   if (!vp) return {};
-  const GroupChains chains = groupChains(sceneRoots());
+  auto chains = groupChains(*this, layerOf(vp), vp);
   const auto it = chains.find(vp);
-  return it == chains.end() ? std::vector<ViewpointGroupDesc>{} : describeGroups(it->second);
+  return it == chains.end() ? std::vector<ViewpointGroupDesc>{} : std::move(it->second.groups);
 }
 
 std::vector<ViewpointDesc> X3DExecutionContext::viewpoints(const X3DNode *layer) {
   std::vector<ViewpointDesc> out;
   const X3DNode *nav = boundNavigationInfo(layer);
   const X3DNode *bound = boundViewpoint(layer);
-  const GroupChains chains = groupChains(sceneRoots());
-  for (X3DNode *vp : bindings_.enrolled("Viewpoint", layer)) {
+  auto chains = groupChains(*this, layer);
+  auto viewpoints = bindings_.enrolled("Viewpoint", layer);
+  // The bind stack tracks enrollment. The optional list tracks scene order
+  // (§23.2.5), including when an earlier Inline finishes loading later.
+  const auto orderOf = [&](const X3DNode *vp) {
+    const auto found = chains.find(vp);
+    return found == chains.end() ? chains.size() : found->second.documentOrder;
+  };
+  std::stable_sort(viewpoints.begin(), viewpoints.end(), [&](const X3DNode *a, const X3DNode *b) {
+    return orderOf(a) < orderOf(b);
+  });
+  for (X3DNode *vp : viewpoints) {
     ViewpointDesc d;
     d.id = idOf(vp);
     d.node = vp;
@@ -1050,10 +1092,10 @@ std::vector<ViewpointDesc> X3DExecutionContext::viewpoints(const X3DNode *layer)
     d.camera.viewMatrix = d.worldPose.inverse();
     applyViewpointProjection(d.camera, vp, nav);
     d.bound = vp == bound;
-    if (const auto it = chains.find(vp); it != chains.end()) d.groups = describeGroups(it->second);
-    for (const ViewpointGroupDesc &g : d.groups) {
-      d.usable = d.usable && g.inRange;
-      d.listed = d.listed && g.inRange && g.displayed;
+    if (const auto it = chains.find(vp); it != chains.end()) {
+      d.groups = std::move(it->second.groups);
+      d.usable = it->second.eligibility != GroupEligibility::Outside;
+      d.listed = it->second.eligibility == GroupEligibility::Listed;
     }
     out.push_back(std::move(d));
   }
