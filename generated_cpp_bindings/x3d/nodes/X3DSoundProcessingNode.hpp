@@ -42,6 +42,9 @@ public:
 
   virtual ~X3DSoundProcessingNode() = default;
 
+  /// X3D Part 1 §§16.4.1 and 16.4.12 fix the tail time for some processors.
+  bool hasFixedZeroTailTime() const noexcept;
+
   static ChannelCountModeChoices getDefaultChannelCountMode() {
     return ChannelCountModeChoices::MAX;
   }
@@ -196,11 +199,7 @@ protected:
                                   std::vector<RangeDiagnostic> &out);
 
 private:
-  static void validateTailTime(const SFTime &value) {
-
-    if (value < 0)
-      throw std::out_of_range("tailTime below minimum of 0");
-  }
+  void validateTailTime(const SFTime &value) const;
 
   SFInt32 _channelCount{};
 

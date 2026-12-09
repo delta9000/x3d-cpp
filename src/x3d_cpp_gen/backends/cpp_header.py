@@ -206,6 +206,7 @@ class CppHeaderBackend:
                 is_root=is_root,
                 emit_reflection=emit_reflection,
                 is_abstract=node.is_abstract,
+                fixed_zero_tail_nodes=[name for name in ("Analyser", "Gain") if name in nodes],
                 since=since,
             )
             source_file = os.path.join(nodes_dir, f"{node.name}.cpp")

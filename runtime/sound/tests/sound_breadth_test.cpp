@@ -569,6 +569,28 @@ TEST_CASE("Gain applies linear amplification at activation without a tail") {
   CHECK(gain->getTailTime() == 0);
 }
 
+TEST_CASE("Typed sound processor setters enforce the concrete zero tail") {
+  Gain gain;
+  Analyser analyser;
+  X3DSoundProcessingNode &gainBase = gain;
+  X3DSoundProcessingNode &analyserBase = analyser;
+  const SFTime nonzero = 0.5;
+  CHECK_THROWS_AS(gain.setTailTime(nonzero), std::out_of_range);
+  CHECK_THROWS_AS(gainBase.setTailTime(SFTime{0.25}), std::out_of_range);
+  CHECK_THROWS_AS(analyser.setTailTime(nonzero), std::out_of_range);
+  CHECK_THROWS_AS(analyserBase.setTailTime(SFTime{0.25}), std::out_of_range);
+  CHECK_NOTHROW(gainBase.setTailTime(SFTime{0}));
+  CHECK_NOTHROW(analyserBase.setTailTime(SFTime{0}));
+  CHECK(gain.getTailTime() == 0);
+  CHECK(analyser.getTailTime() == 0);
+
+  Convolver convolver;
+  X3DSoundProcessingNode &convolverBase = convolver;
+  CHECK_NOTHROW(convolverBase.setTailTime(nonzero));
+  CHECK(convolverBase.getTailTime() == nonzero);
+  CHECK_THROWS_AS(convolverBase.setTailTime(SFTime{-1}), std::out_of_range);
+}
+
 TEST_CASE("Convolver isolates stereo histories and clears the tail on IR replacement or stop") {
   auto merger = std::make_shared<ChannelMerger>();
   merger->setChildren({buffer({1, 0, 0}), buffer({0, 1, 0})});

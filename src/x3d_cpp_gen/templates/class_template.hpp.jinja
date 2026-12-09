@@ -43,6 +43,10 @@ public:
     ~{{ class_name }}() = default;
     {% endif %}
 
+    {% if class_name == "X3DSoundProcessingNode" %}
+    /// X3D Part 1 §§16.4.1 and 16.4.12 fix the tail time for some processors.
+    bool hasFixedZeroTailTime() const noexcept;
+    {% endif %}
     {% if class_name == "HAnimMotion" %}
     /// An omitted endFrame follows the last available frame (ISO/IEC 19774-2 §6.3).
     bool hasExplicitEndFrame() const { return _hasExplicitEndFrame; }
@@ -274,10 +278,14 @@ private:
     {#- Shared validation helpers (used by both copy and move setters). -#}
     {% for field in fields %}
     {% if field.is_settable and field.has_constraints %}
+    {% if class_name == "X3DSoundProcessingNode" and field.x3d_name == "tailTime" %}
+    void {{ field.validator_name }}(const {{ field.cpp_type }}& value) const;
+    {% else %}
     static void {{ field.validator_name }}(const {{ field.cpp_type }}& value) {
 
         {{ field.constraint_checks }}
     }
+    {% endif %}
     {% endif %}
     {% endfor %}
 

@@ -213,7 +213,8 @@ TEST_CASE("A stopped processor rings out for its tailTime") {
     delay->setStopTime(1);
     auto gain = std::make_shared<Gain>();
     gain->setChildren({buffer({1})});
-    gain->setTailTime(1);
+    // Permissive document ingest may retain an invalid authored tail.
+    gain->setTailTimeUnchecked(1);
     gain->setStopTime(1);
     SoundScene rig({destination({delay, gain})});
     rig.mono(960);
