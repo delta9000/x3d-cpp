@@ -149,7 +149,7 @@ public:
       rootDest_[snd] = destHandle;
       auxiliary_[snd] = {destHandle, panner};
       backend_->connect(destHandle, panner);
-      sounds_.push_back({snd, panner});
+      audibleEmitters_.push_back({snd, panner, {}, {}});
       wireInputs(snd, panner);
       return;
     }
@@ -187,10 +187,12 @@ public:
       NodeParams dp;
       NodeHandle destHandle = backend_->createNode(NodeKind::Destination, dp);
       if (destHandle == kInvalidNodeHandle) return;
-      if (buildChild(ss, destHandle) == kInvalidNodeHandle) {
+      const NodeHandle panner = buildChild(ss, destHandle);
+      if (panner == kInvalidNodeHandle) {
         backend_->removeNode(destHandle);
         return;
       }
+      audibleEmitters_.push_back({ss, panner, {}, {}});
       destinations_.push_back(destHandle);
       rootDest_[ss] = destHandle;
       auxiliary_[ss].push_back(destHandle);
@@ -214,13 +216,24 @@ public:
       std::erase_if(voices, [&](const auto &entry) {
         if (listener != node &&
             std::find(entry.first.begin(), entry.first.end(), node) == entry.first.end()) return false;
-        releaseListenerPanner(entry.second.handle);
+        releasePlacementPanner(entry.second.handle);
         return true;
       });
     }
     listenerMixes_.erase(node);
-    sounds_.erase(std::remove_if(sounds_.begin(), sounds_.end(),
-        [node](const SoundEntry &e) { return e.node == node; }), sounds_.end());
+    for (auto &emitter : audibleEmitters_) {
+      std::erase_if(emitter.additional, [&](const auto &entry) {
+        if (emitter.node != node &&
+            std::find(entry.first.begin(), entry.first.end(), node) == entry.first.end()) return false;
+        releasePlacementPanner(entry.second.handle);
+        return true;
+      });
+      if (std::find(emitter.path.begin(), emitter.path.end(), node) != emitter.path.end()) {
+        emitter.path.clear();
+        spatialMotion_.erase(emitter.panner);
+      }
+    }
+    std::erase_if(audibleEmitters_, [node](const auto &emitter) { return emitter.node == node; });
     const auto removed = [node](const auto &entry) { return entry.source == node; };
     std::erase_if(pendingMovies_, removed);
     fallbackPitch_.erase(dynamic_cast<x3d::nodes::AudioClip *>(node));
@@ -383,8 +396,10 @@ public:
     refreshBufferSources();
     rewireChanged();
     for (X3DNode *node : nodeOrder_) pushParams(node, map_.at(node), now, ctx);
-    rankVoices(ctx);
-    updateListenerMixes(now, ctx);
+    std::optional<std::vector<X3DExecutionContext::SoundInstance>> instances;
+    if (!audibleEmitters_.empty() || !listenerMixes_.empty()) instances = ctx.visibleSoundInstances();
+    rankVoices(now, ctx, instances);
+    updateListenerMixes(now, ctx, instances);
     // §16.4.3, §16.4.19: a destination is active while enabled and rendered
     // since the previous update.
     for (X3DNode *node : nodeOrder_) {
@@ -774,10 +789,10 @@ private:
 
   /** @brief The handle a node's inputs connect to: a Sound's panner, or its own. */
   NodeHandle inputHandle(X3DNode *node) const {
-    for (const SoundEntry &se : sounds_)
-      if (se.node == node) return se.panner;
-    const auto it = map_.find(node);
-    return it == map_.end() ? kInvalidNodeHandle : it->second;
+    if (const auto it = map_.find(node); it != map_.end()) return it->second;
+    for (const auto &emitter : audibleEmitters_)
+      if (emitter.node == node) return emitter.panner;
+    return kInvalidNodeHandle;
   }
 
   template <class ChannelNode>
@@ -1003,7 +1018,8 @@ private:
         backend_->setParam(handle, Param::ChannelSelection,
                            static_cast<float>(selector->getChannelSelection()));
     } else if (auto *ss = dynamic_cast<x3d::nodes::SpatialSound *>(node)) {
-      pushSpatialSound(*ss, handle, now, ctx, listenerFor(*ss, ctx));
+      if (!rootDest_.contains(ss))
+        pushSpatialSound(*ss, handle, now, ctx, listenerFor(*ss, ctx));
     } else if (auto *clip = dynamic_cast<x3d::nodes::AudioClip *>(node)) {
       // Playback follows the §8.2.4 lifecycle outputs (MediaTimeSystem).
       const bool active = clip->X3DTimeDependentNode::getIsActive();
@@ -1176,7 +1192,7 @@ private:
     p.interauralDistance = listener ? listener->getInterauralDistance() : 0.0f;
 
     const Mat4 pose = listener ? listenerPose(*listener, ctx)
-                               : ctx.viewMatrix(ctx.layerOf(ss)).inverse();
+                               : ctx.viewMatrix(placement ? placement->layer : ctx.layerOf(ss)).inverse();
     applyListenerPose(p, pose);
     return p;
   }
@@ -1225,9 +1241,11 @@ private:
 
   void pushListenerPanner(const X3DNode &emitter, NodeHandle handle,
                           double now, const X3DExecutionContext &ctx,
-                          const x3d::nodes::ListenerPointSource *listener, const NodeParams &p) {
-    const auto *view = listener && !listener->getTrackCurrentView() ? nullptr
-        : ctx.boundViewpoint(ctx.layerOf(listener ? static_cast<const X3DNode *>(listener) : &emitter));
+                          const x3d::nodes::ListenerPointSource *listener, const NodeParams &p,
+                          const X3DExecutionContext::SoundPlacement *placement = nullptr) {
+    const auto *layer = listener ? ctx.layerOf(listener)
+        : placement ? placement->layer : ctx.layerOf(&emitter);
+    const auto *view = listener && !listener->getTrackCurrentView() ? nullptr : ctx.boundViewpoint(layer);
     const PoseSample sample{now, ctx.tickGeneration(),
                             {p.sourcePosition[0], p.sourcePosition[1], p.sourcePosition[2]},
                             {p.listenerPosition[0], p.listenerPosition[1], p.listenerPosition[2]},
@@ -1278,21 +1296,41 @@ private:
     backend_->setParam(handle, Param::ListenerVelocityZ, listenerVelocity.z);
   }
 
-  struct ListenerVoice {
+  struct PlacementVoice {
     NodeHandle handle;
     std::vector<NodeHandle> inputs;
   };
 
-  void releaseListenerPanner(NodeHandle handle) {
+  void releasePlacementPanner(NodeHandle handle) {
     spatialMotion_.erase(handle);
     releaseHandle(handle);
   }
 
+  void updatePlacementInputs(X3DNode &emitter, PlacementVoice &placement) {
+    std::vector<NodeHandle> inputs;
+    for (X3DNode *input : routingOf(&emitter).inputs) {
+      const auto mapped = map_.find(input);
+      if (mapped != map_.end()) inputs.push_back(mapped->second);
+    }
+    if (const auto taps = tapInputs_.find(inputHandle(&emitter)); taps != tapInputs_.end())
+      inputs.insert(inputs.end(), taps->second.begin(), taps->second.end());
+    if (placement.inputs == inputs) return;
+    backend_->clearInputs(placement.handle);
+    for (NodeHandle input : inputs) backend_->connect(placement.handle, input);
+    placement.inputs = std::move(inputs);
+  }
+
+  void mutePlacement(NodeHandle handle) {
+    backend_->setParam(handle, Param::Gain, 0.0f);
+    backend_->setParam(handle, Param::DopplerEnabled, 0.0f);
+    spatialMotion_.erase(handle);
+  }
+
   // Mix scene emitters from this listener's own pose. The panners share
   // authored audio nodes with the audible graph but keep independent DSP paths.
-  void updateListenerMixes(double now, X3DExecutionContext &ctx) {
+  void updateListenerMixes(double now, X3DExecutionContext &ctx,
+                           const std::optional<std::vector<X3DExecutionContext::SoundInstance>> &instances) {
     if (listenerMixes_.empty()) return;
-    const auto instances = ctx.visibleSoundInstances();
     const auto topology = ctx.sceneTopologyRevision();
     const bool topologyChanged = topology != listenerMixTopology_;
     listenerMixTopology_ = topology;
@@ -1331,22 +1369,11 @@ private:
           p.independentPannerPath = true;
           const NodeHandle handle = backend_->createNode(NodeKind::Panner, p);
           if (handle == kInvalidNodeHandle) return;
-          entry = mix->second.emplace(path, ListenerVoice{handle, {}}).first;
+          entry = mix->second.emplace(path, PlacementVoice{handle, {}}).first;
           backend_->connect(output, handle);
         }
-        ListenerVoice &capture = entry->second;
-        std::vector<NodeHandle> inputs;
-        for (X3DNode *input : routingOf(emitter).inputs) {
-          const auto mapped = map_.find(input);
-          if (mapped != map_.end()) inputs.push_back(mapped->second);
-        }
-        if (const auto taps = tapInputs_.find(inputHandle(emitter)); taps != tapInputs_.end())
-          inputs.insert(inputs.end(), taps->second.begin(), taps->second.end());
-        if (capture.inputs != inputs) {
-          backend_->clearInputs(capture.handle);
-          for (NodeHandle input : inputs) backend_->connect(capture.handle, input);
-          capture.inputs = std::move(inputs);
-        }
+        PlacementVoice &capture = entry->second;
+        updatePlacementInputs(*emitter, capture);
         pushListenerPanner(*emitter, capture.handle, now, ctx, listener, p);
       };
       if (instances) {
@@ -1358,12 +1385,10 @@ private:
         if (current.contains(entry.first)) return false;
         if (!topologyChanged) {
           // A Switch or LOD can temporarily hide a placement without detaching it.
-          backend_->setParam(entry.second.handle, Param::Gain, 0.0f);
-          backend_->setParam(entry.second.handle, Param::DopplerEnabled, 0.0f);
-          spatialMotion_.erase(entry.second.handle);
+          mutePlacement(entry.second.handle);
           return false;
         }
-        releaseListenerPanner(entry.second.handle);
+        releasePlacementPanner(entry.second.handle);
         return true;
       });
     }
@@ -1392,9 +1417,82 @@ private:
   /// Deepest audio graph followed when looking for a voice's sources.
   static constexpr std::size_t kMaxVoiceDepth = 64;
 
+  using PlacementPanners = std::unordered_map<extract::PathKey, PlacementVoice, extract::PathKeyHash>;
+
+  struct AudibleEmitter {
+    X3DNode *node;
+    NodeHandle panner;
+    extract::PathKey path;
+    PlacementPanners additional;
+  };
+
+  double updateAudiblePanners(AudibleEmitter &emitter, NodeHandle destination, double now,
+                              X3DExecutionContext &ctx,
+                              const std::vector<const X3DExecutionContext::SoundInstance *> &instances,
+                              bool topologyChanged) {
+    auto *classic = dynamic_cast<x3d::nodes::Sound *>(emitter.node);
+    auto *spatial = dynamic_cast<x3d::nodes::SpatialSound *>(emitter.node);
+
+    std::unordered_set<extract::PathKey, extract::PathKeyHash> current;
+    for (const auto *instance : instances)
+      if (instance) current.insert(instance->path);
+    if (topologyChanged && !current.contains(emitter.path)) {
+      emitter.path.clear();
+      spatialMotion_.erase(emitter.panner);
+    }
+    std::erase_if(emitter.additional, [&](const auto &entry) {
+      if (current.contains(entry.first)) return false;
+      if (!topologyChanged) {
+        mutePlacement(entry.second.handle);
+        return false;
+      }
+      releasePlacementPanner(entry.second.handle);
+      return true;
+    });
+
+    double level = 0.0;
+    bool primaryTraversed = false;
+    for (const auto *instance : instances) {
+      const auto *placement = instance ? &instance->placement : nullptr;
+      const auto *layer = placement ? placement->layer : ctx.layerOf(emitter.node);
+      auto *listener = spatial ? (hostListener_ ? hostListener_ : sceneListenerForLayer(layer, ctx)) : nullptr;
+      const NodeParams p = classic ? soundPannerParams(classic, ctx, placement)
+                                   : buildPannerParams(spatial, listener, ctx, placement);
+
+      NodeHandle handle = emitter.panner;
+      if (instance) {
+        const auto &path = instance->path;
+        auto proxy = emitter.additional.find(path);
+        if (proxy == emitter.additional.end() && emitter.path.empty()) emitter.path = path;
+        if (emitter.path != path) {
+          if (proxy == emitter.additional.end()) {
+            const NodeHandle extra = backend_->createNode(NodeKind::Panner, p);
+            if (extra == kInvalidNodeHandle) continue;
+            proxy = emitter.additional.emplace(path, PlacementVoice{extra, {}}).first;
+            backend_->connect(destination, extra);
+          }
+          updatePlacementInputs(*emitter.node, proxy->second);
+          handle = proxy->second.handle;
+        }
+      }
+      primaryTraversed |= handle == emitter.panner;
+      if (classic) {
+        pushPannerPose(handle, p);
+        backend_->setParam(handle, Param::Gain, p.gain);
+        level = std::max(level, p.intensity * ellipsoidAttenuation(p));
+      } else {
+        pushListenerPanner(*spatial, handle, now, ctx, listener, p, placement);
+        level = std::max(level, listenerLevel(p));
+      }
+    }
+    if (!primaryTraversed) mutePlacement(emitter.panner);
+    return level;
+  }
+
   // §16.2.2: rank the Sound and SpatialSound voices and enable the
   // destinations of those that fit under maxVoices_.
-  void rankVoices(X3DExecutionContext &ctx) {
+  void rankVoices(double now, X3DExecutionContext &ctx,
+                  const std::optional<std::vector<X3DExecutionContext::SoundInstance>> &instances) {
     voices_.clear();
     auto add = [&](X3DNode *node, bool enabled, float priority, double level, bool traversed = true) {
       const auto dest = rootDest_.find(node);
@@ -1422,27 +1520,26 @@ private:
       v.traversed = traversed;
       voices_.push_back(v);
     };
-    if (!sounds_.empty()) {
-      const auto placements = ctx.visibleSoundPlacements();
-      for (const SoundEntry &se : sounds_) {
-        const X3DExecutionContext::SoundPlacement *placement = nullptr;
-        if (placements) {
-          const auto found = placements->find(se.node);
-          if (found == placements->end()) {
-            add(se.node, se.node->getEnabled(), se.node->getPriority(), 0.0, false);
-            continue;
-          }
-          placement = &found->second;
-        }
-        const auto params = soundPannerParams(se.node, ctx, placement);
-        pushPannerPose(se.panner, params);
-        const double level = params.intensity * ellipsoidAttenuation(params);
-        add(se.node, se.node->getEnabled(), se.node->getPriority(), level);
-      }
+    std::unordered_map<const X3DNode *, std::vector<const X3DExecutionContext::SoundInstance *>> byEmitter;
+    if (instances)
+      for (const auto &instance : *instances)
+        byEmitter[instance.path.back()].push_back(&instance);
+    const auto topology = ctx.sceneTopologyRevision();
+    const bool topologyChanged = topology != audibleMixTopology_;
+    audibleMixTopology_ = topology;
+    for (auto &emitter : audibleEmitters_) {
+      auto &placements = byEmitter[emitter.node];
+      auto *classic = dynamic_cast<x3d::nodes::Sound *>(emitter.node);
+      if (!instances || (!classic && !ctx.sceneNodes().contains(emitter.node)))
+        placements.push_back(nullptr);
+      const double level = updateAudiblePanners(emitter, rootDest_.at(emitter.node), now, ctx,
+                                                placements, topologyChanged);
+      const bool traversed = !placements.empty();
+      if (classic)
+        add(classic, classic->getEnabled(), classic->getPriority(), level, traversed);
+      else if (auto *spatial = dynamic_cast<x3d::nodes::SpatialSound *>(emitter.node))
+        add(spatial, spatial->getEnabled(), spatial->getPriority(), level, traversed);
     }
-    for (const auto &[node, handle] : rootDest_)
-      if (auto *ss = dynamic_cast<x3d::nodes::SpatialSound *>(node))
-        add(ss, ss->getEnabled(), ss->getPriority(), listenerLevel(buildPannerParams(ss, listenerFor(*ss, ctx), ctx)));
     // rootDest_ is unordered: start from destination order so ties stay put.
     std::sort(voices_.begin(), voices_.end(),
               [](const SoundVoice &a, const SoundVoice &b) { return a.destination < b.destination; });
@@ -1466,11 +1563,6 @@ private:
     }
   }
 
-  // classic Sound + AudioClip plumbing (positions and bytes only)
-  struct SoundEntry {
-    x3d::nodes::Sound *node;
-    NodeHandle panner;
-  };
   template<class Media>
   struct PendingSource {
     Media *source;
@@ -1803,7 +1895,8 @@ private:
     backend_->setParam(h, Param::ListenerUpZ, p.listenerUp[2]);
   }
 
-  std::vector<SoundEntry> sounds_;
+  std::vector<AudibleEmitter> audibleEmitters_;
+  std::uint64_t audibleMixTopology_ = 0;
   std::size_t maxVoices_ = 0;
   std::vector<SoundVoice> voices_;
   std::vector<PendingSource<x3d::nodes::MovieTexture>> pendingMovies_;
@@ -1859,8 +1952,7 @@ private:
   std::unordered_map<X3DNode *, Routing> routing_;
   std::vector<NodeHandle> destinations_;
   // Listener graph node -> its separately positioned scene emitters.
-  using ListenerPanners = std::unordered_map<extract::PathKey, ListenerVoice, extract::PathKeyHash>;
-  std::unordered_map<X3DNode *, ListenerPanners> listenerMixes_;
+  std::unordered_map<X3DNode *, PlacementPanners> listenerMixes_;
   std::uint64_t listenerMixTopology_ = 0;
   // Listener nodes attach() saw, in scene order.
   std::vector<x3d::nodes::ListenerPointSource *> sceneListeners_;

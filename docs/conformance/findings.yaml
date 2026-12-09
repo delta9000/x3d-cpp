@@ -7670,3 +7670,18 @@
     attenuation model. The tests check live gating with continuous PCM
     phase, independent layer recordings, tracked motion, and Doppler
     reset across a viewpoint bind.
+
+
+- id: SOUND-AUDIBLE-SHARED-PLACEMENTS
+  nodes: [Sound, SpatialSound]
+  clause: "4.4.3, 16.4.17, 16.4.18, 35.4.2"
+  severity: major
+  status: fixed
+  summary: Audible playback mixes all traversed placements of a shared scene emitter.
+  note: >-
+    Each traversed path uses its own transform and layer listener pose.
+    Playback mixes the paths into the existing destination for that
+    emitter. Each emitter counts once against the voice budget and is
+    ranked by its strongest audible placement. Hiding an existing path
+    through Switch, LOD, or layer traversal gates its output and keeps
+    the source advancing so it can resume in phase.

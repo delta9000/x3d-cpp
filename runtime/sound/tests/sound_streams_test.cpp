@@ -485,6 +485,71 @@ TEST_CASE("Listener capture mixes each traversed placement of a shared emitter")
   render(2, 0.1875f, 0.1875f);
 }
 
+TEST_CASE("Audible output mixes each traversed placement of a shared emitter") {
+  auto pcm = std::make_shared<BufferAudioSource>();
+  pcm->setBuffer({0.125f, 0.25f, 0.375f, 0.5f});
+  pcm->setSampleRate(kRate);
+  pcm->setLoop(true);
+  SFNode emitter;
+  SUBCASE("classic Sound") {
+    auto classic = std::make_shared<Sound>();
+    classic->setMinBack(5);
+    classic->setMinFront(5);
+    classic->setChildren({pcm});
+    emitter = classic;
+  }
+  SUBCASE("SpatialSound") {
+    auto spatial = std::make_shared<SpatialSound>();
+    spatial->setRolloffFactor(0);
+    spatial->setChildren({pcm});
+    emitter = spatial;
+  }
+  auto left = std::make_shared<Transform>();
+  left->setTranslation({-4, 0, 0});
+  left->setChildren({emitter});
+  auto right = std::make_shared<Transform>();
+  right->setTranslation({4, 0, 0});
+  right->setChildren({emitter});
+  auto gate = std::make_shared<Switch>();
+  gate->setChildren({right});
+  gate->setWhichChoice(0);
+  auto leftGate = std::make_shared<Switch>();
+  leftGate->setChildren({left});
+  leftGate->setWhichChoice(0);
+  Scene scene;
+  scene.rootNodes = {leftGate, gate};
+  LiveScene s;
+  s.ctx.buildSceneGraph(scene);
+  s.ctx.setViewerWorldPose(Mat4::identity());
+  auto mediaClock = std::make_shared<MediaTimeSystem>();
+  mediaClock->attach(pcm.get(), s.ctx);
+  s.ctx.addSystem(mediaClock);
+  s.sound->attach(emitter.get(), s.ctx);
+  s.sound->setMaxVoices(1);
+  REQUIRE(s.sound->destinationCount() == 1);
+
+  MFFloat captured;
+  auto render = [&](double now, float leftLevel, float rightLevel) {
+    s.step(now);
+    REQUIRE(s.sound->voices().size() == 1);
+    CHECK(s.sound->voices().front().playing);
+    s.sound->renderStereo(1, kRate, captured);
+    REQUIRE(captured.size() == 2);
+    CHECK(captured[0] == doctest::Approx(leftLevel));
+    CHECK(captured[1] == doctest::Approx(rightLevel));
+  };
+
+  render(0, 0.125f, 0.125f);
+  REQUIRE(s.ctx.postEvent(gate.get(), "whichChoice", SFInt32{-1}) == FieldWriteResult::Ok);
+  render(1, 0.25f, 0);
+  REQUIRE(s.ctx.postEvent(gate.get(), "whichChoice", SFInt32{0}) == FieldWriteResult::Ok);
+  render(2, 0.375f, 0.375f);
+  REQUIRE(s.ctx.postEvent(leftGate.get(), "whichChoice", SFInt32{-1}) == FieldWriteResult::Ok);
+  render(3, 0, 0.5f);
+  REQUIRE(s.ctx.postEvent(leftGate.get(), "whichChoice", SFInt32{0}) == FieldWriteResult::Ok);
+  render(4, 0.125f, 0.125f);
+}
+
 TEST_CASE("Listener recordings isolate placements of one SpatialSound across layers") {
   auto pcm = std::make_shared<BufferAudioSource>();
   pcm->setBuffer({0.25f});
@@ -527,7 +592,8 @@ TEST_CASE("Listener recordings isolate placements of one SpatialSound across lay
   std::vector<MFFloat> captured;
   s.sound->setAudioOutputSink([&](const AudioStreamOutput &out) { captured.push_back(*out.samples); });
   s.step(0);
-  s.sound->renderStreams(1, kRate);
+  std::vector<MFFloat> audible;
+  s.sound->renderAllDestinations(1, kRate, 2, audible);
   REQUIRE(captured.size() == 2);
   REQUIRE(captured[0].size() == 2);
   REQUIRE(captured[1].size() == 2);
@@ -535,6 +601,23 @@ TEST_CASE("Listener recordings isolate placements of one SpatialSound across lay
   CHECK(captured[0][1] == doctest::Approx(0));
   CHECK(captured[1][0] == doctest::Approx(0));
   CHECK(captured[1][1] == doctest::Approx(0.25f));
+  REQUIRE(audible.size() == 1);
+  REQUIRE(audible[0].size() == 2);
+  CHECK(audible[0][0] == doctest::Approx(0.25f));
+  CHECK(audible[0][1] == doctest::Approx(0.25f));
+
+  listeners[1]->setPosition({8, 0, 0});
+  captured.clear();
+  s.step(1);
+  s.sound->renderAllDestinations(1, kRate, 2, audible);
+  REQUIRE(captured.size() == 2);
+  REQUIRE(captured[1].size() == 2);
+  CHECK(captured[1][0] == doctest::Approx(0.25f));
+  CHECK(captured[1][1] == doctest::Approx(0));
+  REQUIRE(audible.size() == 1);
+  REQUIRE(audible[0].size() == 2);
+  CHECK(audible[0][0] == doctest::Approx(0.5f));
+  CHECK(audible[0][1] == doctest::Approx(0));
 }
 
 TEST_CASE("Listener capture includes a SpatialSound enrolled through an audio destination") {

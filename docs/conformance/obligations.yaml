@@ -19577,10 +19577,10 @@
   source: 16.4.17/prose/7
   split_from: sound-prose-sound-traversal
   surface: runtime
-  status: partial
-  summary: "Audible playback should account for each traversed placement of a shared scene Sound and use that placement's transform and layer."
-  evidence: ["native:Sound resumes at continuous PCM phase after scene traversal changes", "native:Listener capture mixes each traversed placement of a shared emitter"]
-  remaining: "Apply and verify per-placement mixing on the audible output. Listener recordings now enumerate the placements, while the audible classic Sound path selects the first traversed placement of a shared node. Exercise the corresponding SpatialSound placements as well."
+  status: verified
+  summary: "Audible playback mixes each traversed placement of a shared Sound or SpatialSound with its own transform and listener pose, while retaining one destination and voice per authored emitter."
+  evidence: ["native:Audible output mixes each traversed placement of a shared emitter", "native:Listener recordings isolate placements of one SpatialSound across layers", "native:SpatialSound destinations hear simultaneous listeners in their own layers", "native:Sound resumes at continuous PCM phase after scene traversal changes"]
+  finding: SOUND-AUDIBLE-SHARED-PLACEMENTS
   sdk:
     disposition: sdk
 
@@ -19703,10 +19703,9 @@
   source: 16.5/table-16.3/8
   split_from: sound-prose-level-one
   surface: runtime
-  status: partial
+  status: verified
   summary: "The SDK checks Sound level 1 component membership and prerequisites, supplies the AudioClip and Sound runtime behavior, and accepts Sound.children when present."
-  evidence: ["native:X3D 4.0 Sound levels use Table 16.3 nodes and prerequisites", "native:Full profile: a 30-second PCM WAV clip plays through its final second", "native:Sound mixes media and graph inputs without losing stereo identity", "model:AudioClipTimeline.cycle"]
-  remaining: "Close sound-prose-audible-shared-placements to complete classic Sound playback when one node is used at multiple placements."
+  evidence: ["native:X3D 4.0 Sound levels use Table 16.3 nodes and prerequisites", "native:Full profile: a 30-second PCM WAV clip plays through its final second", "native:Sound mixes media and graph inputs without losing stereo identity", "model:AudioClipTimeline.cycle", "native:Audible output mixes each traversed placement of a shared emitter"]
   finding: SOUND-TABLE-SUPPORT-LEVELS
   sdk:
     disposition: sdk
@@ -19730,7 +19729,7 @@
   status: partial
   summary: "The SDK recognizes all Sound level 2 node types, admits the level 2 declarations and optional Doppler fields, and independently audits Core 1 and Time 1."
   evidence: ["native:X3D 4.0 Sound levels use Table 16.3 nodes and prerequisites", "native:Sound mixes media and graph inputs without losing stereo identity", "native:Live audio adapter follows stream width and scene attachment"]
-  remaining: "Close sound-prose-level-one-sdk, sound-prose-audio-graph-enabled, sound-prose-channel-merger and sound-prose-convolver to verify the full level 2 graph. Apply the level 1 prerequisites and require Sound.children."
+  remaining: "Close sound-prose-audio-graph-enabled, sound-prose-channel-merger and sound-prose-convolver to verify the full level 2 graph. Apply the level 1 prerequisites and require Sound.children."
   finding: SOUND-TABLE-SUPPORT-LEVELS
   sdk:
     disposition: sdk
