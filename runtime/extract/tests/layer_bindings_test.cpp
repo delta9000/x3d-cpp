@@ -9,6 +9,7 @@
 
 #include "doctest/doctest.h"
 
+#include <algorithm>
 #include <cmath>
 #include <fstream>
 #include <sstream>
@@ -488,4 +489,100 @@ TEST_CASE("cameraRay: perspective and orthographic rays through a region") {
   CHECK(ortho.direction.z == doctest::Approx(-1));
   CHECK(ortho.origin.x == doctest::Approx(2)); // widened to the 2:1 region
   CHECK(ortho.origin.y == doctest::Approx(1));
+}
+
+TEST_CASE("Session binding: buried removal is silent and skips that entry on pop") {
+  auto s = session(R"(
+    <Background DEF='First'/><Background DEF='Middle'/><Background DEF='Last'/>
+    <BooleanFilter DEF='FirstEvents'/><BooleanFilter DEF='MiddleEvents'/><BooleanFilter DEF='LastEvents'/>
+    <ROUTE fromNode='First' fromField='isBound' toNode='FirstEvents' toField='set_boolean'/>
+    <ROUTE fromNode='Middle' fromField='isBound' toNode='MiddleEvents' toField='set_boolean'/>
+    <ROUTE fromNode='Last' fromField='isBound' toNode='LastEvents' toField='set_boolean'/>
+  )");
+  auto &ctx = s->context();
+  const auto first = s->scene().resolve("First");
+  const auto middle = s->scene().resolve("Middle");
+  const auto last = s->scene().resolve("Last");
+  const auto firstEvents = s->scene().resolve("FirstEvents");
+  const auto middleEvents = s->scene().resolve("MiddleEvents");
+  const auto lastEvents = s->scene().resolve("LastEvents");
+  std::vector<std::pair<const X3DNode *, bool>> routed;
+  ctx.addDeliveryTap([&](const auto &addr, const std::any &value, bool) {
+    if (addr.field == "set_boolean")
+      routed.emplace_back(addr.node, std::any_cast<SFBool>(value));
+  });
+  s->tick(0);
+  ctx.postEvent(middle.get(), "set_bind", SFBool{true});
+  s->tick(1);
+  ctx.postEvent(last.get(), "set_bind", SFBool{true});
+  s->tick(2);
+  REQUIRE(ctx.boundBackground() == last.get());
+  CHECK(std::ranges::count(routed, std::pair<const X3DNode *, bool>{middleEvents.get(), false}) == 1);
+
+  routed.clear();
+  ctx.postEvent(middle.get(), "set_bind", SFBool{false});
+  s->tick(3);
+  CHECK(routed.empty());
+  CHECK(ctx.boundBackground() == last.get());
+
+  ctx.postEvent(last.get(), "set_bind", SFBool{false});
+  s->tick(4);
+  CHECK(ctx.boundBackground() == first.get());
+  CHECK(routed.size() == 2);
+  CHECK(std::ranges::count(routed, std::pair<const X3DNode *, bool>{firstEvents.get(), true}) == 1);
+  CHECK(std::ranges::count(routed, std::pair<const X3DNode *, bool>{lastEvents.get(), false}) == 1);
+}
+
+TEST_CASE("Session binding: graph removal routes unbind and restores the surviving entry") {
+  auto s = session(R"(
+    <Viewpoint DEF='First'/>
+    <Group DEF='Removed'><Viewpoint DEF='Middle'/><Viewpoint DEF='Last'/></Group>
+    <BooleanFilter DEF='Observer'/>
+    <ROUTE fromNode='First' fromField='isBound' toNode='Observer' toField='set_boolean'/>
+    <ROUTE fromNode='Middle' fromField='isBound' toNode='Observer' toField='set_boolean'/>
+    <ROUTE fromNode='Last' fromField='isBound' toNode='Observer' toField='set_boolean'/>
+  )");
+  auto &ctx = s->context();
+  const auto first = s->scene().resolve("First");
+  auto middle = s->scene().resolve("Middle");
+  auto last = s->scene().resolve("Last");
+  const auto observer = s->scene().resolve("Observer");
+  s->tick(0);
+  ctx.postEvent(middle.get(), "set_bind", SFBool{true});
+  s->tick(1);
+  ctx.postEvent(last.get(), "set_bind", SFBool{true});
+  s->tick(2);
+  REQUIRE(ctx.boundViewpoint() == last.get());
+  std::vector<bool> routed;
+  std::vector<double> deliveryTimes;
+  ctx.addNodeFieldWriteListener(observer.get(), [&](const auto &event) {
+    if (event.field == "set_boolean") {
+      routed.push_back(std::any_cast<SFBool>(event.value));
+      deliveryTimes.push_back(event.time);
+    }
+  });
+
+  auto root = s->scene().resolve("Removed");
+  REQUIRE(ctx.removeRootNode(s->scene(), root.get()));
+  s->tick(3);
+  CHECK(ctx.boundViewpoint() == first.get());
+  CHECK(isBound(first.get()));
+  CHECK_FALSE(isBound(last.get()));
+  CHECK_FALSE(isBound(middle.get()));
+  CHECK(routed.size() == 2);
+  CHECK(std::ranges::count(routed, false) == 1);
+  CHECK(std::ranges::count(routed, true) == 1);
+  CHECK(deliveryTimes == std::vector<double>{2, 2});
+
+  const std::weak_ptr<X3DNode> removedTop = last;
+  s->scene().defs.erase("Removed");
+  s->scene().defs.erase("Last");
+  s->scene().defs.erase("Middle");
+  root.reset();
+  last.reset();
+  middle.reset();
+  CHECK(removedTop.expired());
+  s->tick(4);
+  CHECK(ctx.graph().routeCount() == 1);
+  CHECK(routed.size() == 2);
 }

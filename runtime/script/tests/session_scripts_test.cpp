@@ -242,3 +242,37 @@ TEST_CASE("session scripts: a directOutput write is an input event to the "
   // Another Script's input handler runs.
   is("Relayed", 7, 8, 9);
 }
+
+TEST_CASE("session scripts: an SFNode USE reference can bind a viewpoint") {
+  SessionOptions options;
+  options.scripts = ecmascript();
+  auto session = RuntimeSession::create(codec::parseDocument(scene(R"(
+    <Viewpoint DEF='First'/><Viewpoint DEF='Target' position='1 2 3'/>
+    <BooleanFilter DEF='Observer'/>
+    <Script DEF='S' directOutput='true'>
+      <field name='target' type='SFNode' accessType='initializeOnly'><Viewpoint USE='Target'/></field>
+      <field name='bindTarget' type='SFBool' accessType='inputOnly'/>
+      <![CDATA[ecmascript: function bindTarget(value) { target.set_bind = value; }]]>
+    </Script>
+    <ROUTE fromNode='Target' fromField='isBound' toNode='Observer' toField='set_boolean'/>
+  )")), options);
+  auto &ctx = session->context();
+  const auto script = session->scene().resolve("S");
+  const auto first = session->scene().resolve("First");
+  const auto target = session->scene().resolve("Target");
+  const auto observer = session->scene().resolve("Observer");
+  std::vector<bool> routed;
+  ctx.addDeliveryTap([&](const auto &addr, const std::any &value, bool) {
+    if (addr.node == observer.get() && addr.field == "set_boolean")
+      routed.push_back(std::any_cast<core::SFBool>(value));
+  });
+  session->tick(0);
+  REQUIRE(ctx.boundViewpoint() == first.get());
+  ctx.postEvent(script.get(), "bindTarget", core::SFBool{true});
+  session->tick(1);
+  CHECK(ctx.boundViewpoint() == target.get());
+  ctx.postEvent(script.get(), "bindTarget", core::SFBool{false});
+  session->tick(2);
+  CHECK(ctx.boundViewpoint() == first.get());
+  CHECK(routed == std::vector<bool>{true, false});
+}

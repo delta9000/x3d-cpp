@@ -101,7 +101,7 @@ public:
   void setForcedMode(std::optional<Mode> m) { forcedMode_ = m; }
 
   /// The mode the last update used (forced or scene-driven); None before the
-  /// first update with a bound viewpoint.
+  /// first update.
   Mode activeMode() const { return lastMode_; }
   /// Resolve the pending host override and live scene value for this tick.
   Mode effectiveMode(const NavigationInfo *nav) const {
@@ -147,7 +147,9 @@ private:
     // any bound X3DViewpointNode (Viewpoint/Ortho/Geo) — boundViewpoint()
     // returns whichever is bound; read its pose via reflection, never a typed cast.
     X3DNode *vp = ctx.boundViewpoint();
+    NavigationInfo *nav = dynamic_cast<NavigationInfo *>(ctx.boundNavigationInfo());
     if (!vp) {
+      lastMode_ = effectiveMode(nav);
       if (geoNav_ && geoScaled_) {
         geoNav_->setAvatarSize(baseAvatar_);
         geoNav_->setVisibilityLimit(baseVisibility_);
@@ -158,7 +160,6 @@ private:
       zoom_ = panX_ = panY_ = 0.0f;
       lastNow_ = now; haveTime_ = true; return;
     }
-    NavigationInfo *nav = dynamic_cast<NavigationInfo *>(ctx.boundNavigationInfo());
     scaleGeoNavigation(vp, nav, ctx);
 
     const double dt = haveTime_ ? (now - lastNow_) : 0.0;

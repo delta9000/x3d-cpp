@@ -767,3 +767,45 @@ TEST_CASE("Session navigation: scaled avatar defaults and short arrays govern WA
     CHECK(ctx.cameraWorldPosition().z == doctest::Approx(4.0f + test.radius));
   }
 }
+
+TEST_CASE("Session binding: empty stacks use the same world state as unauthored bindables") {
+  const auto makeSession = [](const std::string &body) {
+    sdk::SessionOptions options;
+    options.interaction.navigation = true;
+    return sdk::RuntimeSession::create(sdk::parseDocument(
+        "<X3D profile='Full' version='4.0'><Scene>" + body + "</Scene></X3D>"), options);
+  };
+  auto authored = makeSession(R"(
+    <Viewpoint DEF='VP' position='3 2 5' fieldOfView='1'/>
+    <NavigationInfo DEF='Nav' type='"FLY"' visibilityLimit='80' headlight='false' transitionType='"TELEPORT"'/>
+    <Background DEF='BG' skyColor='1 0 0'/>
+    <Fog DEF='F' color='0 0 1' visibilityRange='50'/>
+  )");
+  auto defaults = makeSession("");
+  defaults->tick(0);
+  authored->tick(0);
+  auto &ex = authored->extractor();
+  auto &defaultEx = defaults->extractor();
+  CHECK_FALSE(ex.camera().sameValue(defaultEx.camera()));
+  CHECK_FALSE(ex.background().sameValue(defaultEx.background()));
+  CHECK_FALSE(ex.fog().sameValue(defaultEx.fog()));
+  CHECK_FALSE(ex.layers().front().headlight);
+  CHECK(authored->navigation()->activeMode() == x3d::runtime::NavigationMode::Fly);
+
+  auto &ctx = authored->context();
+  for (const char *name : {"VP", "Nav", "BG", "F"})
+    ctx.postEvent(authored->scene().resolve(name).get(), "set_bind", x3d::core::SFBool{false});
+  authored->tick(1);
+  defaults->tick(1);
+  CHECK(ctx.boundViewpoint() == nullptr);
+  CHECK(ctx.boundNavigationInfo() == nullptr);
+  CHECK(ctx.boundBackground() == nullptr);
+  CHECK(ctx.boundFog() == nullptr);
+  CHECK(ex.camera().sameValue(defaultEx.camera()));
+  CHECK(ex.background().sameValue(defaultEx.background()));
+  CHECK(ex.fog().sameValue(defaultEx.fog()));
+  CHECK(ex.layers().front().headlight);
+  CHECK(defaultEx.layers().front().headlight);
+  CHECK(defaults->navigation()->activeMode() == x3d::runtime::NavigationMode::Examine);
+  CHECK(authored->navigation()->activeMode() == defaults->navigation()->activeMode());
+}

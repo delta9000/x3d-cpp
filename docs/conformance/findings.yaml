@@ -6795,3 +6795,27 @@
     atlas test checks all 128 orientation, direction, and justification pairs,
     including the logical cross-hair anchors, asymmetric ink boxes, and UV
     orientation. See [Tables 15.6 and 15.7 of X3D 4.0](https://www.web3d.org/documents/specifications/19775-1/V4.0/Part01/components/text.html#t-horizontalTRUE).
+
+- id: CORE-BIND-REMOVAL-OUTPUT
+  nodes: [Viewpoint]
+  component: Core
+  clause: "7.2.2, 23.3.1"
+  severity: minor
+  status: fixed
+  summary: Ordinary scene graph removal routes the active viewpoint's unbind output before detaching the node.
+  note: >-
+    The scene synchronization step formerly cleared isBound silently for the
+    departing node. It now publishes the unbind while the node and its ROUTEs
+    are alive. Removing a subtree also removes buried entries in that subtree
+    before restoring the surviving top. The finding covers scene graph edits.
+
+- id: CORE-BIND-EMPTY-NAVIGATION-MODE
+  nodes: [NavigationInfo, Viewpoint]
+  component: Core
+  clause: "7.2.2"
+  severity: minor
+  status: fixed
+  summary: Emptying the viewpoint stack refreshes the reported navigation mode.
+  note: >-
+    The SDK uses the currently bound NavigationInfo or the default Examine mode
+    when reporting the effective mode for a stack with no bound viewpoint.
