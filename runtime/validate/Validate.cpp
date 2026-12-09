@@ -8,12 +8,14 @@
 #include "X3DVersionFit.hpp"
 #include "x3d/nodes/Anchor.hpp"
 #include "x3d/nodes/Coordinate.hpp"
+#include "x3d/nodes/CoordinateDamper.hpp"
 #include "x3d/nodes/HAnimHumanoid.hpp"
 #include "x3d/nodes/IndexedFaceSet.hpp"
 #include "x3d/nodes/IndexedLineSet.hpp"
 #include "x3d/nodes/Layout.hpp"
 #include "x3d/nodes/LoadSensor.hpp"
 #include "x3d/nodes/StaticGroup.hpp"
+#include "x3d/nodes/TexCoordDamper2D.hpp"
 #include "x3d/nodes/X3DChildNode.hpp"
 #include "x3d/nodes/X3DGroupingNode.hpp"
 #include "x3d/nodes/X3DMetadataObject.hpp"
@@ -308,6 +310,17 @@ void sceneStructure(const Scene &rootScene, Diagnostics &out) {
             layout->getAlign().front() != core::LayoutAlignChoices::CENTER)
           add(out, Category::Value, Severity::Error,
               "Layout.align requires CENTER when a single value is supplied");
+        const auto checkDamperLengths = [&]<class Damper>(const Damper *damper) {
+          if (!damper) return;
+          const auto &value = damper->getInitialValue();
+          const auto &destination = damper->getInitialDestination();
+          if (!value.empty() && !destination.empty() && value.size() != destination.size())
+            add(out, Category::Value, Severity::Error,
+                node->nodeTypeName() +
+                    " initialValue and initialDestination must have equal lengths when both are nonempty");
+        };
+        checkDamperLengths(dynamic_cast<const nodes::CoordinateDamper *>(node));
+        checkDamperLengths(dynamic_cast<const nodes::TexCoordDamper2D *>(node));
       }
       const bool grouping = x3d40 && (dynamic_cast<const nodes::X3DGroupingNode *>(node) ||
                                      dynamic_cast<const nodes::StaticGroup *>(node));

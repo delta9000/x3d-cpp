@@ -728,3 +728,16 @@ TEST_CASE("validate checks Layout alignment and LayoutGroup placement") {
   for (const auto &issue : syntax)
     CHECK(issue.message == "LayoutGroup must be a child of LayoutLayer or LayoutGroup");
 }
+
+TEST_CASE("validate checks authored array lengths on dampers") {
+  const auto doc = parse(R"(<X3D version='4.0'><Scene>)"
+                         R"(<CoordinateDamper initialValue='0 0 0 1 1 1' initialDestination='0 0 0'/>)"
+                         R"(<TexCoordDamper2D initialValue='0 0' initialDestination='0 0 1 1'/>)"
+                         R"(<CoordinateDamper initialValue='' initialDestination='0 0 0 1 1 1'/>)"
+                         R"(<TexCoordDamper2D initialValue='0 0 1 1' initialDestination='2 2 3 3'/>)"
+                         R"(</Scene></X3D>)");
+  const auto issues = only(doc, Category::Value);
+  REQUIRE(issues.size() == 2);
+  CHECK(issues[0].message.starts_with("CoordinateDamper initialValue"));
+  CHECK(issues[1].message.starts_with("TexCoordDamper2D initialValue"));
+}

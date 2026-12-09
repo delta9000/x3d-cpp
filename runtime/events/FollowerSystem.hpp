@@ -8,6 +8,7 @@
 #include <cmath>
 #include <memory>
 #include <numbers>
+#include <optional>
 #include <vector>
 namespace x3d::runtime {
 
@@ -225,7 +226,8 @@ class ChaserSystem : public System {
     bool active = false;
     bool restart = false; // set_value stopped a transition; the next one starts on a later tick
     double lastTick = -1.0; // the current timestamp once the tick began
-    double settled = -1.0;  // timestamp whose output a set_value already sent
+    std::optional<double> settled; // timestamp whose output a set_value already sent
+    bool stoppedAtReset = false;
   };
   std::vector<std::unique_ptr<Entry>> entries_;
   static constexpr double kUnstarted = -1.0; // tap queued before the first tick
@@ -280,12 +282,20 @@ public:
 
     // Keep each event's delta; transitions inside duration add independently.
     c->setOnSet_destinationHandler(ctx.guardCallback(*this, [ep, c, &ctx](const ValueT &v) {
-      ValueT previous = Arith::reshapeLike(ep->destination, v);
-      ValueT next = FollowerArith<ValueT>::reshapeLike(v, v);
-      Delta delta = Arith::delta(previous, next);
-      pushTap(*ep, {delta, next, (ep->lastTick < 0) ? kUnstarted : ep->lastTick});
+      const bool resetNow = ep->settled == ep->lastTick;
+      // §39.3.3: a destination in the same timestamp as set_value replaces
+      // the reset's provisional tap. Composing two scaled rotation deltas
+      // would retain the old destination in the resulting motion.
+      ValueT previous = Arith::reshapeLike(resetNow ? ep->baseline : ep->destination, v);
+      const bool moves = !resetNow || Arith::dist(previous, v) > 0.0f;
+      if (resetNow) {
+        ep->taps.clear();
+        ep->restart = moves && ep->stoppedAtReset;
+      }
+      if (moves)
+        pushTap(*ep, {Arith::delta(previous, v), v, (ep->lastTick < 0) ? kUnstarted : ep->lastTick});
       ep->destination = v;
-      if (!ep->active && !ep->restart) {
+      if (moves && !ep->active && !ep->restart) {
         ep->active = true;
         c->emitIsActive(SFBool{true});
         ctx.postEvent(c, "isActive", std::any(SFBool{true}));
@@ -304,6 +314,7 @@ public:
       c->emitValue_changed(v);
       ctx.postEvent(c, "value_changed", std::any(v));
       const bool wasActive = ep->active;
+      ep->stoppedAtReset = wasActive;
       ValueT start = Arith::reshapeLike(v, ep->destination);
       const bool moves = Arith::dist(start, ep->destination) > 0.0f;
       if (moves)
