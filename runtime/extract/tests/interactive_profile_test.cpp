@@ -558,7 +558,7 @@ TEST_CASE("Interactive: Anchor uses the configured LINEAR transition with ANY") 
 TEST_CASE("Interactive: an Inline Anchor uses its own document's Viewpoint names") {
   SessionOptions options;
   options.inlineResolver = [](const MFString &, const std::string &) {
-    auto child = x3d::codec::parseDocument(R"(<X3D profile='Full' version='4.0'><Scene>
+    auto child = x3d::codec::parseDocument(R"(<X3D profile='Interactive' version='4.0'><Scene>
       <Viewpoint DEF='Shared' position='0 0 40' jump='false'/>
       <Anchor url='"#Outside" "#Shared"'><Shape><Box/></Shape></Anchor>
     </Scene></X3D>)");

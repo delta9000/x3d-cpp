@@ -108,7 +108,7 @@ struct ProtoWarning {
 
 /// Non-fatal Inline diagnostic, collected into X3DDocument.inlineWarnings.
 struct InlineWarning {
-  enum class Kind { UnresolvedUrl, LoadError, Cycle, SourceWarning };
+  enum class Kind { UnresolvedUrl, LoadError, Cycle, SourceWarning, CapabilityMismatch };
   Kind kind;
   std::string inlineDEF; // DEF of the Inline node, or "" if anonymous
   std::string detail;    // e.g. the url that failed to resolve

@@ -68,6 +68,7 @@ public:
     attempted_.erase(node);
     urlWrites_.erase(node);
     scene_.pendingInlines.erase(node);
+    scene_.pendingInlineFallbacks.erase(node);
   }
 
   void update(double, X3DExecutionContext &ctx) override {
@@ -113,6 +114,7 @@ public:
       if (!inline_detail::readLoad(*n)) {
         attempted_.erase(n);
         scene_.pendingInlines.erase(n);
+        scene_.pendingInlineFallbacks.erase(n);
         continue;
       }
       const auto url = inline_detail::readUrl(*n);

@@ -21,9 +21,14 @@ The Inline Expansion subsystem resolves `<Inline url='…'/>` nodes at parse tim
 
 ## Behavior
 
-The subsystem owns four responsibilities:
+The subsystem handles the following operations.
 
-- URL resolution — try each candidate URL in order; first resolvable wins.
+- URL resolution — try each candidate URL in order. For a declared X3D 4.x
+  profile, the SDK calls the resolver with one candidate at a time and checks
+  its effective component declarations against the containing document's
+  profile and component levels before attachment. A mismatch emits a typed
+  diagnostic and advances to the next URL. If that URL is pending, the SDK
+  resumes there when it polls again.
 - DEF isolation — the child scene's name scope never leaks into the parent (ISO 19775-1 §9.4.2). The sanctioned escape hatch — an explicit `<IMPORT inlineDEF='…' importedDEF='…' AS='…'/>` — is wired by `wireInlineImports()` (see below), which is the only way a child DEF becomes visible in the parent.
 - Route hoisting — the child's internal ROUTEs are pre-resolved against the child's own DEF scope and registered as concrete `resolvedInlineRoutes` so self-animating assets tick correctly.
 - Bounded-object fields — the synthetic `Group` takes the Inline's `visible`, `bboxDisplay`, `bboxCenter` and `bboxSize` at expansion, and `InlineRuntimeSystem` forwards later writes to it, so a hidden Inline's content leaves the render feed (§9.4.2).
@@ -82,6 +87,7 @@ units. Parsing retains authored units; runtime entry normalizes mapped authored 
     |---|---|---|---|
     | `UnresolvedUrl` | `Unresolved` | empty (whole list failed) | `Inline`, its DEF, `url` |
     | `Cycle` | `Cycle` | the rejected document | `Inline`, its DEF, `url` |
+    | `CapabilityMismatch` | `CapabilityMismatch` | the rejected candidate | `Inline`, its DEF, `url` |
     | `SourceWarning` from a child document | `Source` | the fetched document | the fetching Inline |
     | `SourceWarning` wrapping a nested typed failure | the nested reason | the nested URL | the nested node |
     | `UnresolvedExtern` (PROTO) | `Unresolved` | empty | `ExternProtoDeclare`, its name, `url` |

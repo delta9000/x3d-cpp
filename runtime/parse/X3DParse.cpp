@@ -578,6 +578,9 @@ loadLocalInline(const std::vector<std::string> &urls, const std::string &baseUrl
     try {
       runtime::X3DDocument sub =
           parseFile(path, confineRoot); // recurses (expands sub-Inlines)
+      for (auto &warning : sub.inlineWarnings)
+        if (warning.kind == runtime::InlineWarning::Kind::CapabilityMismatch)
+          sub.scene.pendingInlineWarnings.push_back(std::move(warning));
       result = std::make_shared<runtime::Scene>(std::move(sub.scene));
     } catch (const ParseResourceLimitError &) {
       throw;

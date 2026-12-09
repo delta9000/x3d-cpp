@@ -194,7 +194,7 @@ inline AssetDocumentResolvers makeResolvers(Policy policy,
 // fetched URL, or the nested warning's own typed reason when it has one.
 template <class Emit>
 void sourceWarnings(const runtime::X3DDocument &doc, const std::string &url,
-                    const std::string &baseDir, Emit emit) {
+                    const std::string &baseDir, bool skipInlineCapabilityErrors, Emit emit) {
   using Diagnostic = runtime::extract::ResourceDiagnostic;
   const auto source = [&] {
     Diagnostic d;
@@ -213,9 +213,12 @@ void sourceWarnings(const runtime::X3DDocument &doc, const std::string &url,
   for (const auto &warning : doc.protoWarnings)
     emit(url + ": " + warning.instanceName + ": " + warning.detail,
          nested(warning.resource));
-  for (const auto &warning : doc.inlineWarnings)
+  for (const auto &warning : doc.inlineWarnings) {
+    if (skipInlineCapabilityErrors &&
+        warning.kind == runtime::InlineWarning::Kind::CapabilityMismatch) continue;
     emit(url + ": " + warning.inlineDEF + ": " + warning.detail,
          nested(warning.resource));
+  }
 }
 
 template <typename Result, typename Select>
@@ -281,7 +284,11 @@ std::shared_ptr<Result> resolveDocument(Context &context,
       // EXTERNPROTO: only the selected declaration carries the document's
       // warnings (attached after selection below); its siblings are unused.
       std::vector<runtime::ProtoWarning> protoSource;
-      sourceWarnings(doc, url, baseDir, [&](const std::string &detail,
+      if (isInline)
+        for (auto &warning : doc.inlineWarnings)
+          if (warning.kind == runtime::InlineWarning::Kind::CapabilityMismatch)
+            doc.scene.pendingInlineWarnings.push_back(std::move(warning));
+      sourceWarnings(doc, url, baseDir, isInline, [&](const std::string &detail,
                                             runtime::extract::ResourceDiagnostic typed) {
         if (kind == runtime::extract::AssetKind::Inline)
           doc.scene.pendingInlineWarnings.push_back(

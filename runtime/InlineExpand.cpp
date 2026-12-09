@@ -4,8 +4,34 @@
 #include "InlineExpand.hpp"
 #include "ResourceBudget.hpp"
 #include "SceneNames.hpp"
+#include "validate/ProfileFit.hpp"
+
+#include <map>
+#include <optional>
 
 namespace x3d::runtime::inline_detail {
+// Expansion flattens nested Inline indices for routing. A deferred Inline
+// still uses the declarations of the document that owns the node.
+static const Scene &containingScene(const Scene &scene,
+                                    const std::shared_ptr<X3DNode> &node) {
+  for (const auto &[_, child] : scene.expandedInlineScenes)
+    if (child && child->nodeBaseUrls.contains(node))
+      return containingScene(*child, node);
+  return scene;
+}
+
+static std::map<std::string, int> declaredLevels(const Scene &scene) {
+  std::map<std::string, int> levels;
+  if (scene.sourceProfile)
+    for (const auto &component : profileComponents(*scene.sourceProfile, scene.sourceVersion))
+      levels.emplace(component.name, component.level);
+  for (const auto &component : scene.sourceComponents) {
+    auto &level = levels[component.name];
+    level = std::max(level, component.level);
+  }
+  return levels;
+}
+
 std::vector<std::string> readUrl(const X3DNode &inl) {
   const FieldInfo *u = findField(inl, "url");
   if (!u || !u->get) return {};
@@ -256,6 +282,7 @@ void expandInlines(Scene &scene, const InlineResolver &resolver,
     if (select && !select(inl.get())) return;
     if (!readLoad(*inl)) { // load=FALSE: leave node un-expanded (Tier 3)
       scene.pendingInlines.erase(inl.get());
+      scene.pendingInlineFallbacks.erase(inl.get());
       return;
     }
     std::vector<std::string> urls = readUrl(*inl);
@@ -279,9 +306,54 @@ void expandInlines(Scene &scene, const InlineResolver &resolver,
       return d;
     };
     parse_meter::chargeInlineLoad();
+    const auto &parent = select ? containingScene(scene, inl) : scene;
+    const bool checkCapabilities = parent.sourceVersion && parent.sourceVersion->major >= 4 &&
+                                   parent.sourceProfile.has_value();
+    std::optional<InlineWarning> cycle;
+    bool rejected = false;
+    std::size_t candidate = 0;
+    if (auto saved = scene.pendingInlineFallbacks.extract(inl.get());
+        !saved.empty() && saved.mapped().urls == urls) {
+      candidate = saved.mapped().candidate;
+      rejected = true;
+    }
     try {
-      child = load(urls, sourceBase);
+      if (!checkCapabilities) {
+        child = load(urls, sourceBase);
+      } else {
+        const auto provided = declaredLevels(parent);
+        for (; candidate < urls.size(); ++candidate) {
+          const auto &url = urls[candidate];
+          try {
+            child = load({url}, sourceBase);
+          } catch (const InlineCycleError &error) {
+            cycle = InlineWarning{InlineWarning::Kind::Cycle, inl->getDEF(), error.what(),
+                                  typed(extract::ResourceDiagnostic::Reason::Cycle, error.url())};
+            continue;
+          }
+          if (!child) continue;
+          bool exceeds = false;
+          for (const auto &[component, level] : declaredLevels(*child)) {
+            const auto available = provided.find(component);
+            if (level <= (available == provided.end() ? 0 : available->second)) continue;
+            exceeds = true;
+            const auto resource = typed(extract::ResourceDiagnostic::Reason::CapabilityMismatch,
+                                        url);
+            std::string detail = "Inline declarations require component " + component + ":" +
+                                 std::to_string(level) + " above the containing profile " +
+                                 toString(*parent.sourceProfile) + " and its component declarations";
+            warnings.push_back({InlineWarning::Kind::CapabilityMismatch, inl->getDEF(),
+                                std::move(detail), resource});
+          }
+          if (!exceeds) break;
+          rejected = true;
+          child.reset();
+        }
+      }
     } catch (const InlinePendingError &) {
+      if (rejected)
+        scene.pendingInlineFallbacks.emplace(inl.get(),
+                                             Scene::InlineFallbackCursor{std::move(urls), candidate});
       scene.pendingInlines.insert(inl.get());
       return;
     } catch (const InlineCycleError &error) {
@@ -300,6 +372,8 @@ void expandInlines(Scene &scene, const InlineResolver &resolver,
     }
     scene.pendingInlines.erase(inl.get());
     if (!child) {
+      if (cycle) warnings.push_back(std::move(*cycle));
+      if (cycle || rejected) return;
       warnings.push_back({InlineWarning::Kind::UnresolvedUrl, inl->getDEF(),
                           urls.empty() ? "no url" : urls.front(),
                           typed(extract::ResourceDiagnostic::Reason::Unresolved, "")});
@@ -329,6 +403,8 @@ void expandInlines(Scene &scene, const InlineResolver &resolver,
     scene.deferredInlineResolvers.insert(child->deferredInlineResolvers.begin(),
                                         child->deferredInlineResolvers.end());
     scene.pendingInlines.insert(child->pendingInlines.begin(), child->pendingInlines.end());
+    scene.pendingInlineFallbacks.insert(child->pendingInlineFallbacks.begin(),
+                                        child->pendingInlineFallbacks.end());
     for (const auto &[nestedGroup, nestedInline] : child->expandedInlines)
       scene.expandedInlines[nestedGroup] = nestedInline;
     for (const auto &[nestedInline, nestedScene] : child->expandedInlineScenes)
@@ -455,8 +531,13 @@ void expandInlines(Scene &scene, const InlineResolver &resolver,
       for (const auto &[nestedGroup, original] : child->expandedInlines)
         if (original.get() == nestedInline && subtree.count(nestedGroup))
           scene.expandedInlineScenes[nestedInline] = nestedScene;
-    for (const X3DNode *pending : child->pendingInlines)
-      if (subtree.count(pending)) scene.pendingInlines.insert(pending);
+    for (const X3DNode *pending : child->pendingInlines) {
+      if (!subtree.count(pending)) continue;
+      scene.pendingInlines.insert(pending);
+      if (const auto cursor = child->pendingInlineFallbacks.find(pending);
+          cursor != child->pendingInlineFallbacks.end())
+        scene.pendingInlineFallbacks.insert(*cursor);
+    }
     for (const auto &[weak, nestedResolver] : child->deferredInlineResolvers)
       if (auto n = weak.lock(); n && subtree.count(n.get()))
         scene.deferredInlineResolvers.emplace(weak, nestedResolver);

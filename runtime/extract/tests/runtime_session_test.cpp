@@ -1395,6 +1395,52 @@ struct PendingFetches {
 };
 } // namespace
 
+TEST_CASE("Session: nested deferred Inline uses its containing profile through fallback") {
+  PendingFetches host;
+  const std::string base = "memory://w/";
+  host.delivered[base + "parent.x3d"] = R"(<X3D profile="Interchange" version="4.0">
+    <head><component name="Networking" level="3"/></head><Scene><Inline DEF="Deferred" load="false" url='"high.x3d" "allowed.x3d" "surplus.x3d"'/></Scene>
+    </X3D>)";
+  host.delivered[base + "high.x3d"] =
+      R"(<X3D profile="Interactive" version="4.0"><Scene><Shape><Sphere/></Shape></Scene></X3D>)";
+  const auto resolvers = x3d::codec::assetResolversFrom(host.resolver());
+  auto doc = x3d::codec::parseDocument(R"(<X3D profile="Full" version="4.0"><Scene>
+      <Inline DEF="Parent" url='"parent.x3d"'/></Scene></X3D>)",
+      x3d::codec::Encoding::XML, "memory://w", resolvers.proto, resolvers.inlineScene);
+  CHECK(host.asked[base + "high.x3d"] == 0);
+  SessionOptions options;
+  options.inlineResolver = resolvers.inlineScene;
+  options.baseUrl = "memory://w";
+  auto session = RuntimeSession::create(std::move(doc), options);
+  REQUIRE(session->scene().expandedInlineScenes.size() == 1);
+  const auto &parent = *session->scene().expandedInlineScenes.begin()->second;
+  const auto deferred = parent.resolve("Deferred");
+  REQUIRE(deferred);
+  REQUIRE(session->context().writeField(deferred.get(), "load", true) == FieldWriteResult::Ok);
+  session->tick(0);
+  REQUIRE(session->scene().pendingInlines.size() == 1);
+  CHECK(session->fullSnapshot().added.empty());
+  const auto &warnings = session->document().inlineWarnings;
+  REQUIRE_FALSE(warnings.empty());
+  CHECK(std::ranges::all_of(warnings, [](const auto &warning) {
+    return warning.resource.reason == ResourceDiagnostic::Reason::CapabilityMismatch &&
+           warning.resource.url == "high.x3d" && warning.inlineDEF == "Deferred";
+  }));
+  const auto warningCount = warnings.size();
+  session->tick(1);
+  CHECK(warnings.size() == warningCount);
+  CHECK(host.asked[base + "high.x3d"] == 1);
+  CHECK(host.asked[base + "allowed.x3d"] >= 2);
+  CHECK(host.asked[base + "surplus.x3d"] == 0);
+  host.delivered[base + "allowed.x3d"] =
+      R"(<X3D profile="Interchange" version="4.0"><Scene><Shape><Box/></Shape></Scene></X3D>)";
+  session->tick(2);
+  CHECK(session->scene().pendingInlines.empty());
+  CHECK(session->fullSnapshot().added.size() == 1);
+  CHECK(warnings.size() == warningCount);
+  CHECK(host.asked[base + "surplus.x3d"] == 0);
+}
+
 TEST_CASE("Session: a pending Inline loads on the tick its bytes arrive") {
   PendingFetches host;
   const auto resolvers = x3d::codec::assetResolversFrom(host.resolver());

@@ -6219,34 +6219,61 @@
 
 - id: networking-url-model-document
   source: 9.3.2@8356bd09a5ae
-  surface: runtime
-  status: partial
-  summary: "An X3D model URL identifies a document containing legal root children, prototype declarations and ROUTEs."
-  evidence: ["native:Inline ROUTEs are hoisted and animate the inlined Transform"]
-  remaining: "Verify that strict model loaders reject invalid top-level content and try the next URL."
+  surface: document
+  status: verified
+  summary: "An authored X3D model URL identifies a valid X3D document whose top level can contain legal child nodes, prototype declarations and ROUTEs. The standard leaves results for invalid content undefined."
+  evidence:
+    - "native:validate checks the interfaces allowed at the X3D 4.0 scene root"
+    - "native:asset policy: paired loaders preserve fetched body and nested source bases"
+    - "native:Inline ROUTEs are hoisted and animate the inlined Transform"
 
 - id: networking-url-component-subset
   source: 9.3.2@c43bbcc02d2d
   surface: runtime
   status: partial
   summary: "A loaded child document requests only components available to its parent."
-  evidence: ["native:Inline declarations extend the root's required component levels"]
-  remaining: "Apply the check to each candidate before accepting it on eager, deferred and host-backed paths."
+  evidence: ["native:local Inline rejects incompatible capabilities and imports the fallback", "native:Session: nested deferred Inline uses its containing profile through fallback"]
+  remaining: "Trace capability acceptance for other model URL consumers, including the host-facing Anchor request."
+
+- id: networking-url-component-subset-inline
+  source: 9.3.2@c43bbcc02d2d
+  split_from: networking-url-component-subset
+  surface: runtime
+  status: verified
+  summary: "An Inline rejects a component absent from the containing world's effective declarations before attaching the child."
+  evidence: ["native:local Inline rejects incompatible capabilities and imports the fallback", "native:Session: nested deferred Inline uses its containing profile through fallback"]
 
 - id: networking-url-component-level
   source: 9.3.2@005b495ba7d0
   surface: runtime
   status: partial
   summary: "A loaded child document constrains component levels to the effective profile and COMPONENT levels of its parent."
-  evidence: ["native:Inline profile requirements apply to an empty child scene"]
-  remaining: "Enforce declared levels for empty and nonempty children at runtime as well as in document validation."
+  evidence: ["native:Inline profile requirements apply to an empty child scene", "native:local Inline rejects incompatible capabilities and imports the fallback"]
+  remaining: "Trace component-level acceptance for other model URL consumers."
+
+- id: networking-url-component-level-inline
+  source: 9.3.2@005b495ba7d0
+  split_from: networking-url-component-level
+  surface: runtime
+  status: verified
+  summary: "Inline compares each candidate's declared component levels with its containing world's effective PROFILE and COMPONENT levels, including candidates with empty scenes."
+  evidence: ["native:local Inline rejects incompatible capabilities and imports the fallback", "native:Inline profile requirements apply to an empty child scene", "native:Full profile uses the published levels for the source edition"]
 
 - id: networking-url-component-fallback
   source: 9.3.2@a63fdcdffb92
   surface: runtime
-  status: gap
+  status: partial
   summary: "A capability mismatch emits an error and advances to the next URL candidate."
-  remaining: "Perform rejection and ordered fallback in the loader before attaching the child."
+  evidence: ["native:local Inline rejects incompatible capabilities and imports the fallback", "native:Session: nested deferred Inline uses its containing profile through fallback"]
+  remaining: "Verify diagnostic and fallback behavior for other applicable model URL consumers."
+
+- id: networking-url-component-fallback-inline
+  source: 9.3.2@a63fdcdffb92
+  split_from: networking-url-component-fallback
+  surface: runtime
+  status: verified
+  summary: "Inline reports rejected candidates, follows authored URL order and resumes a pending fallback without fetching earlier rejected candidates again."
+  evidence: ["native:local Inline rejects incompatible capabilities and imports the fallback", "native:Session: nested deferred Inline uses its containing profile through fallback"]
 
 - id: networking-anchor-host-navigation
   source: 9.4.1@0b3d78d9a772

@@ -1056,25 +1056,26 @@ TEST_CASE("a lower component declaration preserves the profile's support level")
 TEST_CASE("Inline declarations extend the root's required component levels") {
   const x3d::runtime::InlineResolver resolver = [&](const auto &urls, const auto &) {
     const char *xml = urls.front() == "child.x3d"
-        ? R"(<X3D version="4.0" profile="Interchange"><Scene><Inline url='"leaf.x3d"'/></Scene></X3D>)"
+        ? R"(<X3D version="4.0" profile="Interchange"><head><component name="Networking" level="2"/><component name="Sound" level="3"/></head><Scene><Inline url='"leaf.x3d"'/></Scene></X3D>)"
         : R"(<X3D version="4.0" profile="Interchange"><head><component name="Sound" level="3"/></head><Scene/></X3D>)";
     auto doc = sdk::parseDocument(xml, sdk::Encoding::XML, "", {}, resolver);
     return std::make_shared<x3d::runtime::Scene>(std::move(doc.scene));
   };
   const auto root = [&](int level) {
     return sdk::parseDocument(
-        R"(<X3D version="4.0" profile="Interchange"><head><component name="Sound" level=")" +
+        R"(<X3D version="4.0" profile="Interchange"><head><component name="Networking" level="2"/><component name="Sound" level=")" +
         std::to_string(level) +
         R"("/></head><Scene><Inline url='"child.x3d"'/></Scene></X3D>)",
         sdk::Encoding::XML, "", {}, resolver);
   };
 
   const auto low = root(1);
+  CHECK(low.scene.expandedInlineScenes.empty());
   const auto diags = only(low, Category::ProfileExceeded);
   REQUIRE(diags.size() == 1);
   CHECK(diags.front().severity == Severity::Error);
   CHECK(diags.front().message ==
-        "Inline declarations require component Sound:3 above the root profile "
+        "Inline declarations require component Sound:3 above the containing profile "
         "Interchange and its component declarations");
   sdk::ValidateOptions options;
   options.profile = false;
@@ -1090,7 +1091,7 @@ TEST_CASE("Inline profile requirements apply to an empty child scene") {
   const auto root = [&](const std::string &profile) {
     return sdk::parseDocument(
         R"(<X3D version="4.0" profile=")" + profile +
-        R"("><Scene><Inline url='"child.x3d"'/></Scene></X3D>)",
+        R"("><head><component name="Networking" level="2"/></head><Scene><Inline url='"child.x3d"'/></Scene></X3D>)",
         sdk::Encoding::XML, "", {}, resolver);
   };
   const auto diags = only(root("Interchange"), Category::ProfileExceeded);
