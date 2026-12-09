@@ -7482,3 +7482,22 @@
     An empty curve skips shaping and applies gain while enabled.
     Entering or leaving empty-curve bypass clears oversampling history.
     Disabled playback passes graph inputs through unmodified.
+
+
+
+- id: SOUND-AUDIOCLIP-PCM-LIFECYCLE
+  nodes: [AudioClip, Sound]
+  clause: "16.4.2"
+  severity: major
+  status: fixed
+  summary: AudioClip reloads changed URLs and enters newly decoded PCM at the current playback phase.
+  note: >-
+    The SDK replaces the selected buffer when the authored URL or load
+    field changes and publishes the unpitched duration, or minus one
+    while that resource is unavailable. An auto-refresh can retain
+    the last decoded PCM while it retries. A newly available buffer
+    uses the current elapsed time and captured pitch for its initial
+    sample. Non-looping PCM ends after a single pass even when a render
+    block extends past the end. Native tests cover fallback, delayed
+    availability, replacement, exact PCM cycle endpoints, and positive
+    pitch.

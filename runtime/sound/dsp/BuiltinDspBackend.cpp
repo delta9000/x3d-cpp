@@ -1019,7 +1019,7 @@ struct BuiltinDspBackend::Impl {
       }
       const bool oneShot = p.stopAtEnd && !p.loop;
       if (std::isnan(voice.cursor))
-        voice.cursor = oneShot && step < 0.0 ? length - 1.0 : 0.0;
+        voice.cursor = oneShot && step < 0.0 ? length - 1.0 : p.bufferStartFrame;
       if (!oneShot && !(voice.cursor >= 0.0 && voice.cursor < length))
         voice.cursor = step < 0.0 ? std::max(lo, hi - 1.0) : lo;
       for (std::size_t frame = 0; frame < out.samples.size(); frame += channels) {
@@ -1418,8 +1418,10 @@ void BuiltinDspBackend::setParam(NodeHandle node, Param param, float value) {
         voice.tail = 0.0;
         voice.stopEpoch = n.stopEpoch;
       }
-    if (st == 0 && n.kind == NodeKind::Buffer)
+    if (st == 0 && n.kind == NodeKind::Buffer) {
+      n.params.bufferStartFrame = 0.0;
       for (auto &[path, voice] : n.voices) voice.cursor = std::numeric_limits<double>::quiet_NaN();
+    }
     if (st == 0 && n.kind == NodeKind::Oscillator)
       for (auto &[path, voice] : n.voices) voice.phase = 0.0;
     it->second.playState = st;

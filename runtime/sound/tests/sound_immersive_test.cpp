@@ -241,6 +241,104 @@ TEST_CASE("AudioClip load FALSE defers reading the url") {
   CHECK_MESSAGE((rmsStereo(lr) > 0.05), "load TRUE: the active clip plays");
 }
 
+TEST_CASE("AudioClip loads replacement URLs and enters decoded PCM at its current phase") {
+  auto clip = std::make_shared<AudioClip>();
+  clip->setUrl(MFString{"broken", "first"});
+  clip->setPitch(2.0f);
+  clip->setLoop(true);
+  auto dest = std::make_shared<AudioDestination>();
+  dest->setChildren(MFNode{clip});
+  X3DExecutionContext ctx;
+  auto media = std::make_shared<MediaTimeSystem>();
+  media->attach(clip.get(), ctx);
+  ctx.addSystem(media);
+  SoundSystem sound(std::make_shared<BuiltinDspBackend>());
+  std::vector<SFTime> durations;
+  ctx.addFieldWriteListener([&](const FieldAddress &field) {
+    if (field.node == clip.get() && field.field == "duration_changed")
+      durations.push_back(clip->getDuration_changed());
+  });
+  bool ready = false;
+  MFString requested;
+  sound.setAssetResolver([&](const std::string &url, extract::AssetKind) {
+    requested.push_back(url);
+    if (url == "broken") return extract::AssetResult::makeFailed();
+    if (!ready) return extract::AssetResult::makePending();
+    return extract::AssetResult::makeReady({static_cast<std::uint8_t>(url == "first" ? 1 : 2)});
+  });
+  sound.setAudioDecoder([](const std::vector<std::uint8_t> &bytes) {
+    if (bytes.front() == 1)
+      return DecodedAudio{true, {0, .125f, .25f, .375f, .5f, .625f, .75f, .875f}, 8};
+    return DecodedAudio{true, {0, 0, 0, 0, 0, 0, 0, 0, -.5f, 0, -.75f, 0, 0, 0, 0, 0}, 8};
+  });
+  sound.attach(dest.get(), ctx);
+  auto blockAt = [&](double now, int frames) {
+    ctx.tick(now);
+    sound.update(now, ctx);
+    ctx.process();
+    std::vector<float> out;
+    sound.render(frames, 8, out);
+    return out;
+  };
+  CHECK(blockAt(0.0, 1) == MFFloat{0.0f});
+  CHECK(clip->getDuration_changed() == -1.0);
+  CHECK(requested == MFString{"broken", "first", "broken", "first"});
+
+  ready = true;
+  CHECK(blockAt(0.25, 3) == MFFloat{0.5f, 0.75f, 0.0f});
+  CHECK(clip->getDuration_changed() == 1.0);
+  CHECK(ctx.writeField(clip.get(), "pitch", SFFloat{3}) == FieldWriteResult::Filtered);
+  CHECK(clip->getPitch() == 2.0f);
+  REQUIRE(ctx.writeField(clip.get(), "url", clip->getUrl()) == FieldWriteResult::Ok);
+  ctx.process();
+  CHECK(clip->getDuration_changed() == 1.0);
+
+  ready = false;
+  REQUIRE(ctx.writeField(clip.get(), "url", MFString{"second"}) == FieldWriteResult::Ok);
+  CHECK(blockAt(0.625, 1) == MFFloat{0.0f});
+  CHECK(clip->getDuration_changed() == -1.0);
+  ready = true;
+  CHECK(blockAt(1.5, 2) == MFFloat{-.5f, -.75f});
+  CHECK(clip->getDuration_changed() == 2.0);
+
+  REQUIRE(ctx.writeField(clip.get(), "load", SFBool{false}) == FieldWriteResult::Ok);
+  CHECK(blockAt(1.75, 1) == MFFloat{0.0f});
+  CHECK(clip->getDuration_changed() == -1.0);
+  CHECK(durations == std::vector<SFTime>{-1.0, 1.0, -1.0, 2.0, -1.0});
+}
+
+TEST_CASE("A pitched non-looping AudioClip renders exactly one PCM cycle") {
+  auto clip = std::make_shared<AudioClip>();
+  clip->setUrl(MFString{"tone"});
+  clip->setPitch(2.0f);
+  auto dest = std::make_shared<AudioDestination>();
+  dest->setChildren(MFNode{clip});
+  X3DExecutionContext ctx;
+  auto media = std::make_shared<MediaTimeSystem>();
+  media->attach(clip.get(), ctx);
+  ctx.addSystem(media);
+  SoundSystem sound(std::make_shared<BuiltinDspBackend>());
+  sound.setAssetResolver([](const std::string &, extract::AssetKind) {
+    return extract::AssetResult::makeReady({1});
+  });
+  sound.setAudioDecoder([](const std::vector<std::uint8_t> &) {
+    const float diagonal = std::sqrt(0.5f);
+    return DecodedAudio{true, {0, diagonal, 1, diagonal, 0, -diagonal, -1, -diagonal}, 8};
+  });
+  sound.attach(dest.get(), ctx);
+  CHECK(ctx.writeField(clip.get(), "pitch", SFFloat{0}) == FieldWriteResult::Filtered);
+  CHECK(ctx.writeField(clip.get(), "pitch", SFFloat{-1}) == FieldWriteResult::Filtered);
+  ctx.tick(0.0);
+  sound.update(0.0, ctx);
+  REQUIRE(clip->getIsActive());
+  CHECK(clip->getDuration_changed() == 1.0);
+  std::vector<float> out;
+  sound.render(5, 8, out);
+  CHECK(out == MFFloat{0.0f, 1.0f, 0.0f, -1.0f, 0.0f});
+  ctx.tick(0.5);
+  CHECK_FALSE(clip->getIsActive());
+}
+
 TEST_CASE("autoRefresh decodes the media again and swaps the new Buffer in") {
   // §9.3.2: a refreshed AudioClip, BufferAudioSource url or MovieTexture audio
   // track is fetched again; the Sound's panner is rewired to the new Buffer.
