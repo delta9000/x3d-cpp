@@ -86,7 +86,10 @@ private:
   std::uint32_t size_ = 0; // text bytes or element count (here to pack to 24)
 
 public:
-  double number = 0.0;
+  union {
+    double number = 0.0;
+    std::size_t objectOffset; // opening brace offset for Object values
+  };
 
   bool isObject() const { return type == Type::Object; }
   bool isArray() const { return type == Type::Array; }
@@ -382,6 +385,7 @@ private:
     const std::uint32_t n = nextContainer(true);
     Member *members = takeNodes<Member>(n);
     out.type = Type::Object;
+    out.objectOffset = i_;
     out.data_ = members;
     ++i_; // '{'
     skipWs();

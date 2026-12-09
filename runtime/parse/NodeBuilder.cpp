@@ -12,6 +12,7 @@
 #include <algorithm>
 #include <any>
 #include <cstdlib>
+#include <limits>
 #include <utility>
 
 namespace x3d::codec::build {
@@ -31,17 +32,37 @@ void AuthoredNames::recordPrototype(const std::string &name, const char *nodeTyp
       {runtime::extract::ResourceDiagnostic::Reason::Malformed, {}, {}, nodeType, name, "name"}});
 }
 
-void AuthoredNames::recordDef(const std::string &name,
+void AuthoredNames::recordDef(const std::string &name, std::size_t offset,
                               std::vector<runtime::ReaderWarning> &warnings) {
-  if (name.empty() || names_.defs.insert(name).second) return;
+  if (name.empty()) return;
+  const auto [entry, inserted] = names_.defs.try_emplace(name, offset);
+  if (inserted) return;
+  entry->second = std::min(entry->second, offset);
   warnings.push_back({runtime::ReaderWarning::Kind::NameConflict,
       "duplicate DEF '" + name + "' in the same scope", true,
       {runtime::extract::ResourceDiagnostic::Reason::Malformed, {}, {}, {}, name, "DEF"}});
 }
 
-void AuthoredNames::captureImport(runtime::Import statement,
+std::size_t AuthoredNames::firstDeclaration(const std::string &name) const {
+  constexpr auto missing = std::numeric_limits<std::size_t>::max();
+  const auto def = names_.defs.find(name);
+  const auto alias = names_.imports.find(name);
+  return std::min(def == names_.defs.end() ? missing : def->second,
+                  alias == names_.imports.end() ? missing : alias->second);
+}
+
+void AuthoredNames::recordRoute(const runtime::Route &route, std::size_t offset) {
+  const auto check = [&](const std::string &name, const char *field) {
+    if (!name.empty() && firstDeclaration(name) >= offset)
+      names_.pendingRouteEndpoints.push_back({name, field, offset});
+  };
+  check(route.fromNode, "fromNode");
+  check(route.toNode, "toNode");
+}
+
+void AuthoredNames::captureImport(runtime::Import statement, std::size_t offset,
                                   std::vector<runtime::Import> &imports,
-                                  std::vector<runtime::ReaderWarning> &warnings) const {
+                                  std::vector<runtime::ReaderWarning> &warnings) {
   if (!statement.inlineDEF.empty() && !statement.importedDEF.empty() &&
       !names_.defs.contains(statement.inlineDEF)) {
     warnings.push_back({runtime::ReaderWarning::Kind::Syntax,
@@ -51,10 +72,14 @@ void AuthoredNames::captureImport(runtime::Import statement,
                 statement.inlineDEF, "inlineDEF"}});
     return;
   }
+  if (!statement.inlineDEF.empty() && !statement.importedDEF.empty()) {
+    const auto [entry, inserted] = names_.imports.try_emplace(statement.alias(), offset);
+    if (!inserted) entry->second = std::min(entry->second, offset);
+  }
   imports.push_back(std::move(statement));
 }
 
-void AuthoredNames::checkAliases(std::span<runtime::Import> imports,
+void AuthoredNames::checkScope(std::span<runtime::Import> imports,
                                 std::span<runtime::Export> exports,
                                 std::vector<runtime::ReaderWarning> &warnings) const {
   const auto report = [&](const char *statement, const std::string &name) {
@@ -75,6 +100,18 @@ void AuthoredNames::checkAliases(std::span<runtime::Import> imports,
     entry.aliasConflict = (alias != entry.localDEF && names_.defs.contains(alias)) ||
                           imported.contains(alias) || !exported.insert(alias).second;
     if (entry.aliasConflict) report("EXPORT", alias);
+  }
+  // Check after the scope is read. XML and JSON can build nodes in field
+  // defaults before visiting an earlier statement. Unresolved names have
+  // their own ROUTE diagnostics.
+  for (const auto &[name, field, offset] : names_.pendingRouteEndpoints) {
+    const auto declaration = firstDeclaration(name);
+    if (declaration != std::numeric_limits<std::size_t>::max() && declaration >= offset)
+      warnings.push_back({runtime::ReaderWarning::Kind::Syntax,
+          std::string("ROUTE ") + field + " '" + name +
+              "' must follow its DEF or IMPORT in the same scope",
+          true, {runtime::extract::ResourceDiagnostic::Reason::Malformed, {}, {},
+                 "ROUTE", name, field}});
   }
 }
 

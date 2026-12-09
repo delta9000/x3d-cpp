@@ -63,7 +63,7 @@ runtime::X3DDocument ClassicVrmlReader::readDocument(const std::string &text) {
   parseHeaderStatements(tok, doc);
   parseSceneBody(tok, doc.scene, /*inProto=*/false);
 
-  authoredNames_.checkAliases(doc.scene.imports, doc.scene.exports, readerWarnings_);
+  authoredNames_.checkScope(doc.scene.imports, doc.scene.exports, readerWarnings_);
   mapRouteFields(doc.scene);
   doc.scene.resolveRoutes();
   doc.readerWarnings.insert(doc.readerWarnings.end(), readerWarnings_.begin(),
@@ -243,6 +243,7 @@ ClassicVrmlReader::parseNode(VrmlTokenizer &tok, runtime::Scene &scene,
                              const std::string &parentField) {
   NestingGuard guard(depth_,
                      "ClassicVRML"); // bound recursive node nesting.
+  const auto offset = tok.peek().sourceOffset;
   std::string def;
   if (tok.peek().isWord("USE")) {
     tok.next();
@@ -258,7 +259,7 @@ ClassicVrmlReader::parseNode(VrmlTokenizer &tok, runtime::Scene &scene,
   std::string rawTypeName = expectWord(tok, "node type name");
   // VRML97 permits repeated DEFs and resolves USE to the closest prior declaration.
   if (!vrml97Dialect_ && tok.peek().isPunct('{'))
-    authoredNames_.recordDef(def, readerWarnings_);
+    authoredNames_.recordDef(def, offset, readerWarnings_);
 
   // Proto-vs-node: a declared (or extern) proto instantiates a ProtoInstance,
   // not a factory node. Check the proto table before the factory (under the
@@ -784,27 +785,31 @@ bool ClassicVrmlReader::applyEnumField(VrmlTokenizer &tok, X3DNode &node,
 }
 
 void ClassicVrmlReader::parseRoute(VrmlTokenizer &tok, runtime::Scene &scene) {
-  tok.next(); // ROUTE
-  std::string from = expectWord(tok, "ROUTE source endpoint");
+  const auto offset = tok.next().sourceOffset; // ROUTE
+  // The encoding permits whitespace on either side of the period. The
+  // tokenizer also accepts an entire endpoint as one bare token.
+  const auto endpoint = [&](const char *what) {
+    std::string text = expectWord(tok, what);
+    auto dot = text.find('.');
+    if (dot == std::string::npos && !tok.peek().isString && tok.peek().text.starts_with('.')) {
+      dot = text.size();
+      text += tok.next().text;
+    }
+    if (dot == std::string::npos)
+      return std::pair{std::move(text), std::string{}};
+    if (dot + 1 == text.size() && tok.peek().kind == VrmlToken::Kind::Identifier &&
+        !tok.peek().isWord("TO"))
+      text += tok.next().text;
+    return std::pair{text.substr(0, dot), text.substr(dot + 1)};
+  };
+  auto [fromNode, fromField] = endpoint("ROUTE source endpoint");
   if (!tok.peek().isWord("TO"))
     throw error(tok.peek(), "ROUTE: expected 'TO'");
   tok.next(); // TO
-  std::string to = expectWord(tok, "ROUTE target endpoint");
-
-  auto split = [](const std::string &ep, std::string &n, std::string &fld) {
-    std::size_t dot = ep.find('.');
-    if (dot == std::string::npos) {
-      n = ep;
-      fld.clear();
-    } else {
-      n = ep.substr(0, dot);
-      fld = ep.substr(dot + 1);
-    }
-  };
-  std::string fromNode, fromField, toNode, toField;
-  split(from, fromNode, fromField);
-  split(to, toNode, toField);
-  scene.routes.emplace_back(fromNode, fromField, toNode, toField);
+  auto [toNode, toField] = endpoint("ROUTE target endpoint");
+  scene.routes.emplace_back(std::move(fromNode), std::move(fromField),
+                            std::move(toNode), std::move(toField));
+  if (!vrml97Dialect_) authoredNames_.recordRoute(scene.routes.back(), offset);
 }
 
 void ClassicVrmlReader::mapRouteFields(runtime::Scene &scene) const {
@@ -817,7 +822,7 @@ void ClassicVrmlReader::mapRouteFields(runtime::Scene &scene) const {
 }
 
 void ClassicVrmlReader::parseImport(VrmlTokenizer &tok, runtime::Scene &scene) {
-  tok.next(); // IMPORT
+  const auto offset = tok.next().sourceOffset; // IMPORT
   runtime::Import imp;
   if (tok.peek().isPunct('{')) {
     // Block form: `IMPORT { key value ... }`, keys in any order.
@@ -831,7 +836,7 @@ void ClassicVrmlReader::parseImport(VrmlTokenizer &tok, runtime::Scene &scene) {
             imp.as = value;
           // unknown key: ignore the value (already consumed)
         });
-    authoredNames_.captureImport(std::move(imp), scene.imports, readerWarnings_);
+    authoredNames_.captureImport(std::move(imp), offset, scene.imports, readerWarnings_);
     return;
   }
   std::string spec = expectWord(tok, "IMPORT inlineDEF.importedDEF");
@@ -854,7 +859,7 @@ void ClassicVrmlReader::parseImport(VrmlTokenizer &tok, runtime::Scene &scene) {
          std::to_string(tok.peek().line) + " (skipped)");
     skipBalancedBraceBlock(tok);
   }
-  authoredNames_.captureImport(std::move(imp), scene.imports, readerWarnings_);
+  authoredNames_.captureImport(std::move(imp), offset, scene.imports, readerWarnings_);
 }
 
 void ClassicVrmlReader::parseExport(VrmlTokenizer &tok, runtime::Scene &scene) {
@@ -919,7 +924,7 @@ ClassicVrmlReader::parseProto(VrmlTokenizer &tok, runtime::Scene &scene) {
   mapRouteFields(local);
   decl->body.nodes = std::move(local.rootNodes);
   decl->body.routes = std::move(local.routes);
-  authoredNames_.checkAliases(local.imports, {}, readerWarnings_);
+  authoredNames_.checkScope(local.imports, {}, readerWarnings_);
   build::rejectProtoExports(local.exports, readerWarnings_);
   decl->body.imports = std::move(local.imports);
   decl->authorFields = std::move(local.authorFields);

@@ -242,7 +242,9 @@ void readerDiagnostics(const X3DDocument &doc, Diagnostics &out) {
   using Reason = extract::ResourceDiagnostic::Reason;
   const auto authoredError = [&](const auto &warning) {
     if (!warning.resource.isAuthoredDocumentError()) return false;
-    const auto category = warning.resource.isAuthoredNameConflict() ? Category::DefName : Category::Syntax;
+    const auto category = warning.resource.isAuthoredNameConflict() ? Category::DefName
+                        : warning.resource.isAuthoredRouteOrderError() ? Category::Route
+                        : Category::Syntax;
     add(out, category, Severity::Error, warning.detail, &warning.resource);
     return true;
   };

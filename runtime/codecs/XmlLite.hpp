@@ -46,6 +46,7 @@ struct Element {
   std::vector<std::pair<std::string, std::string>> attributes;
   std::vector<std::unique_ptr<Element>> children;
   std::string text; // concatenated character data directly inside this element
+  std::size_t sourceOffset = 0; // opening tag offset for parsed elements
 
   /// Look up an attribute by name; returns the value or `fallback` if absent.
   const std::string *attr(const std::string &key) const {
@@ -347,8 +348,8 @@ private:
   std::unique_ptr<Element> parseElement() {
     // Precondition: src_[pos_] == '<' and not a comment/PI/decl.
     NestingGuard guard(depth_, "XML"); // bound parseElement<->parseContent.
-    ++pos_; // consume '<'
     auto el = std::make_unique<Element>();
+    el->sourceOffset = pos_++; // consume '<'
     el->name = parseName();
     if (el->name.empty()) {
       throw std::runtime_error("XML: empty element name");

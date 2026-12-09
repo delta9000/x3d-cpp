@@ -166,8 +166,12 @@ struct ResourceDiagnostic {
     return reason == Reason::Malformed && ((nodeType == "IMPORT" && field == "inlineDEF") ||
            (nodeType == "EXPORT" && field == "localDEF"));
   }
+  bool isAuthoredRouteOrderError() const {
+    return reason == Reason::Malformed && nodeType == "ROUTE" &&
+           (field == "fromNode" || field == "toNode");
+  }
   bool isAuthoredDocumentError() const {
-    return isAuthoredNameConflict() || isAuthoredStatementError() ||
+    return isAuthoredNameConflict() || isAuthoredStatementError() || isAuthoredRouteOrderError() ||
            (reason == Reason::Malformed && nodeType == "Script" && field == "name");
   }
 };

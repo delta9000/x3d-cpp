@@ -446,6 +446,101 @@ TEST_CASE("front door rejects duplicate DEFs while keeping USE and prototype sco
   }
 }
 
+TEST_CASE("front door reports forward ROUTE endpoints in each authored scope") {
+  using x3d::codec::Encoding;
+  const struct {
+    Encoding encoding;
+    const char *source;
+  } cases[] = {
+      {Encoding::XML, R"(<X3D profile='Full' version='4.0'><Scene>
+        <Transform DEF='Inner'/>
+        <ROUTE fromNode='Source' fromField='translation_changed' toNode='Sink' toField='set_translation'/>
+        <Transform DEF='Source'/><Transform DEF='Sink'/>
+        <Inline DEF='Child' load='false'/>
+        <ROUTE fromNode='Remote' fromField='translation_changed' toNode='Sink' toField='set_translation'/>
+        <IMPORT inlineDEF='Child' importedDEF='Exported' AS='Remote'/>
+        <ROUTE fromNode='Remote' fromField='translation_changed' toNode='Sink' toField='set_translation'/>
+        <Script DEF='Owner'>
+          <ROUTE fromNode='DefaultNode' fromField='translation_changed' toNode='Sink' toField='set_translation'/>
+          <field accessType='initializeOnly' type='SFNode' name='embedded'>
+            <Transform DEF='DefaultNode'/>
+          </field>
+        </Script>
+        <ProtoDeclare name='Local'><ProtoBody><Group>
+          <Transform DEF='Target'/>
+          <ROUTE fromNode='Inner' fromField='translation_changed' toNode='Target' toField='set_translation'/>
+          <Transform DEF='Inner'/>
+        </Group></ProtoBody></ProtoDeclare>
+      </Scene></X3D>)"},
+      {Encoding::JSON, R"({"X3D":{"@profile":"Full","@version":"4.0","Scene":{"-children":[
+        {"Transform":{"@DEF":"Inner"}},
+        {"ROUTE":{"@fromNode":"Source","@fromField":"translation_changed","@toNode":"Sink","@toField":"set_translation"}},
+        {"Transform":{"@DEF":"Source"}},{"Transform":{"@DEF":"Sink"}},
+        {"Inline":{"@DEF":"Child","@load":false}},
+        {"ROUTE":{"@fromNode":"Remote","@fromField":"translation_changed","@toNode":"Sink","@toField":"set_translation"}},
+        {"IMPORT":{"@inlineDEF":"Child","@importedDEF":"Exported","@AS":"Remote"}},
+        {"ROUTE":{"@fromNode":"Remote","@fromField":"translation_changed","@toNode":"Sink","@toField":"set_translation"}},
+        {"Script":{"@DEF":"Owner","-children":[
+          {"ROUTE":{"@fromNode":"DefaultNode","@fromField":"translation_changed","@toNode":"Sink","@toField":"set_translation"}}
+        ],"field":[{"@accessType":"initializeOnly","@type":"SFNode","@name":"embedded",
+                     "-children":[{"Transform":{"@DEF":"DefaultNode"}}]}]}},
+        {"ProtoDeclare":{"@name":"Local","ProtoBody":{"-children":[{"Group":{"-children":[
+          {"Transform":{"@DEF":"Target"}},
+          {"ROUTE":{"@fromNode":"Inner","@fromField":"translation_changed","@toNode":"Target","@toField":"set_translation"}},
+          {"Transform":{"@DEF":"Inner"}}
+        ]}}]}}}
+      ]}}})"},
+      {Encoding::ClassicVRML, R"(#X3D V4.0 utf8
+        PROFILE Full
+        DEF Inner Transform {}
+        ROUTE Source . translation_changed TO Sink. set_translation
+        DEF Source Transform {} DEF Sink Transform {}
+        DEF Child Inline { load FALSE }
+        ROUTE Remote .translation_changed TO Sink.set_translation
+        IMPORT Child.Exported AS Remote
+        ROUTE Remote.translation_changed TO Sink.set_translation
+        DEF Owner Script {
+          ROUTE DefaultNode.translation_changed TO Sink.set_translation
+          initializeOnly SFNode embedded DEF DefaultNode Transform {}
+        }
+        PROTO Local [] { Group { children [
+          DEF Target Transform {}
+          ROUTE Inner.translation_changed TO Target.set_translation
+          DEF Inner Transform {}
+        ] } }
+      )"},
+  };
+  for (const auto &entry : cases) {
+    CAPTURE(static_cast<int>(entry.encoding));
+    const auto doc = x3d::codec::parseDocument(entry.source, entry.encoding);
+    CHECK(doc.scene.routes.size() == 4);
+    const auto report = x3d::runtime::validate(doc);
+    const auto isOrderError = [](const auto &d) {
+      return d.category == x3d::runtime::DiagnosticCategory::Route &&
+             d.severity == x3d::runtime::DiagnosticSeverity::Error &&
+             d.resource && d.resource->nodeType == "ROUTE";
+    };
+    CHECK(std::ranges::count_if(report.diagnostics, isOrderError) == 5);
+    for (const auto *name : {"Source", "Sink", "Remote", "DefaultNode", "Inner"})
+      CHECK(std::ranges::count_if(report.diagnostics, [&](const auto &d) {
+        return isOrderError(d) && d.resource->nodeDEF == name;
+      }) == 1);
+  }
+}
+
+TEST_CASE("JSON grouped ROUTEs follow child nodes and grouped imports") {
+  const auto doc = x3d::codec::parseDocument(R"({"X3D":{"@profile":"Full","@version":"4.0","Scene":{
+    "ROUTE":{"@fromNode":"Remote","@fromField":"translation_changed","@toNode":"Sink","@toField":"set_translation"},
+    "IMPORT":{"@inlineDEF":"Child","@importedDEF":"Exported","@AS":"Remote"},
+    "-children":[{"Inline":{"@DEF":"Child","@load":false}},{"Transform":{"@DEF":"Sink"}}]
+  }}})", x3d::codec::Encoding::JSON);
+  REQUIRE(doc.scene.routes.size() == 1);
+  REQUIRE(doc.scene.imports.size() == 1);
+  CHECK(std::ranges::none_of(doc.readerWarnings, [](const auto &warning) {
+    return warning.resource.isAuthoredRouteOrderError();
+  }));
+}
+
 TEST_CASE("front door diagnoses Script interface names before merging declarations") {
   using x3d::codec::Encoding;
   const struct {

@@ -107,7 +107,10 @@ TEST_CASE("asset document loading preserves duplicate DEF diagnostics and source
                                                 "<Transform DEF='ProtoDuplicate'/>"
                                                 "<Script DEF='LibraryScript'>"
                                                 "<field name='url' type='SFString' accessType='inputOnly'/>"
-                                                "</Script><EXPORT localDEF='Shared'/></Group>"));
+                                                "</Script><EXPORT localDEF='Shared'/>"
+                                                "<ROUTE fromNode='ProtoDuplicate' fromField='translation_changed'"
+                                                " toNode='RouteSink' toField='set_translation'/>"
+                                                "<Transform DEF='RouteSink'/></Group>"));
 
   Fixtures files;
   files.write("root.x3d", root);
@@ -147,6 +150,13 @@ TEST_CASE("asset document loading preserves duplicate DEF diagnostics and source
     checkPlacement("IMPORT", "child.x3d");
     checkPlacement("EXPORT", "library.x3d");
     checkPlacement("Script", "library.x3d");
+    const auto routeOrder = std::ranges::find_if(report.diagnostics, [](const auto &entry) {
+      return entry.category == DiagnosticCategory::Route && entry.severity == DiagnosticSeverity::Error &&
+             entry.resource && entry.resource->isAuthoredRouteOrderError();
+    });
+    REQUIRE(routeOrder != report.diagnostics.end());
+    CHECK(routeOrder->resource->nodeDEF == "RouteSink");
+    CHECK(routeOrder->resource->url == (useFiles ? files.path("library.x3d") : base + "/library.x3d"));
     REQUIRE(doc.scene.resolve("Shared"));
     CHECK(doc.scene.resolve("Shared")->nodeTypeName() == "Group");
   }
