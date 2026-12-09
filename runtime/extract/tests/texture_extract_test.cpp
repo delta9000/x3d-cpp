@@ -823,8 +823,8 @@ TEST_CASE("texture extract: TextureTransform3D and TextureTransformMatrix3D") {
     setF(app, "textureTransform", std::any(std::shared_ptr<X3DNode>(multi)));
     auto refs = texturesOf(app.get());
     enrichTextureRefs(refs, nullptr, app.get());
-    // Channel 0 holds a 2D transform, so the first 3D child applies.
-    CHECK(feq(applyTexture3DMatrix(refs[0], {0, 0, 0}).z, 0.25f));
+    // Channel 0 holds a 2D transform. It supplies no 3D matrix.
+    CHECK(feq(applyTexture3DMatrix(refs[0], {0, 0, 0}).z, 0.0f));
     CHECK(feq(texture3DMatrixForAppearance(app.get(), 1).matrix[2][3], 0.25f));
     CHECK(feq(texture3DMatrixForAppearance(nullptr, 0).matrix[2][3], 0.0f));
   }

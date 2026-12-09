@@ -2011,6 +2011,8 @@ void SceneExtractor::rememberPendingMaterial(RenderItemId id) {
     });
   };
   bool unresolved = pending(pending, rec.material.textures);
+  if (rec.material.backMaterial)
+    unresolved = unresolved || pending(pending, rec.material.backMaterial->textures);
   if (rec.volume)
     unresolved = unresolved || pending(pending, rec.volume->textures);
   if (rec.shaderProgram)
@@ -2039,11 +2041,7 @@ void SceneExtractor::refreshMaterial(RenderItemId id) {
   // re-runs the resolver and re-derives the §18.4.8/9 descriptor surface. The
   // Authored UV transforms update the mesh; generated UV transforms update
   // the material descriptor. Both dependency channels are registered below.
-  enrichTextureRefs(rec.material.textures, rec.geometry.node,
-                    appearance.get());
-  // Shared appearances resolve once per URL; a changed URL is a cache miss.
-  // Same-URL external edits do not dirty nodes. See ADR-0045.
-  resolveTextures(rec.material.textures);
+  prepareMaterialTextures(rec.material, rec.geometry.node, appearance.get());
   if (rec.volume) rec.volume = volumeFor(*shape);
   rememberPendingMaterial(id);
 }
@@ -2373,10 +2371,7 @@ void SceneExtractor::emit(const X3DNode &shape, const PathKey &path, const Mat4 
   // USE'd under two different TextureTransforms legitimately yields two meshes.
   mesh = bakedMesh(geom, std::move(mesh),
                    textureTransformsForGeometry(appearance.get(), geom));
-  enrichTextureRefs(material.textures, geom,
-                    appearance.get());
-  // Decode once per URL across shared placements; see ADR-0045.
-  resolveTextures(material.textures);
+  prepareMaterialTextures(material, geom, appearance.get());
 
   const bool beyond = isBeyondVisibilityLimit(worldM, visibility_, path);
 
@@ -2451,10 +2446,7 @@ RenderItemId SceneExtractor::emitPacked(const X3DNode &shape, const PathKey &pat
   auto appearance = geombounds::getNode(shape, "appearance");
   MaterialDesc material = materialOf(appearance ? appearance.get() : nullptr);
   const bool castShadow = geombounds::getField<bool>(shape, "castShadow", true);
-  enrichTextureRefs(material.textures, geom,
-                    appearance.get());
-  // Decode once per URL across shared placements; see ADR-0045.
-  resolveTextures(material.textures);
+  prepareMaterialTextures(material, geom, appearance.get());
 
   auto it = index_.find(path);
   RenderItemId id;
@@ -2746,6 +2738,14 @@ void SceneExtractor::setTextureBase(TextureRef &ref) const {
   for (auto &stage : ref.multiStages) setTextureBase(stage);
   for (auto &face : ref.cubeFaces) setTextureBase(face);
   for (auto &slice : ref.tex3dSlices) setTextureBase(slice);
+}
+
+void SceneExtractor::prepareMaterialTextures(MaterialDesc &material, const X3DNode *geom,
+                                             const X3DNode *appearance) {
+  for (auto *side = &material; side; side = side->backMaterial.get()) {
+    enrichTextureRefs(side->textures, geom, appearance);
+    resolveTextures(side->textures);
+  }
 }
 
 void SceneExtractor::resolveTextures(std::vector<TextureRef> &refs) {

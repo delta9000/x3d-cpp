@@ -20,6 +20,7 @@
 #include <cstdint>
 #include <memory>
 #include <string>
+#include <string_view>
 #include <vector>
 #include "CoreTypes.hpp"
 
@@ -476,11 +477,10 @@ inline void resolveTextureRefs(
   }
 }
 
-// §33.4.4 TextureTransform3D / §33.4.5 TextureTransformMatrix3D as the matrix
-// applied to the column vector (s, t, r, 1). TextureTransform3D follows the 2D
-// order (§18.4.10): Tc' = -C x S x R x C x T x Tc, so the translation applies
-// first, then the rotation and scale about the centre. Identity for other
-// node types.
+// §33.4.6/§33.4.7: transform the column vector (s, t, r, 1).
+// TextureTransform3D follows the numbered order in §33.4.6 and extends the
+// §18.4.10 equation, Tc' = -C x S x R x C x T x Tc, to three dimensions.
+// TextureTransformMatrix3D supplies the matrix directly.
 inline SFMatrix4f texture3DMatrixOf(const x3d::nodes::X3DNode &tt) {
   SFMatrix4f m{{{1, 0, 0, 0}, {0, 1, 0, 0}, {0, 0, 1, 0}, {0, 0, 0, 1}}};
   const std::string t = tt.nodeTypeName();
@@ -533,29 +533,30 @@ inline SFMatrix4f texture3DMatrixOf(const x3d::nodes::X3DNode &tt) {
   return m;
 }
 
-/// The 3D texture transform of `appearance` for texture channel `channel`: its
-/// textureTransform when that is a TextureTransform3D or
-/// TextureTransformMatrix3D, or the MultiTextureTransform child at `channel`
-/// (else its first 3D child).
-inline SFMatrix4f texture3DMatrixForAppearance(const x3d::nodes::X3DNode *appearance,
-                                               int channel) {
-  SFMatrix4f identity{{{1, 0, 0, 0}, {0, 1, 0, 0}, {0, 0, 1, 0}, {0, 0, 0, 1}}};
+// Select a named material transform (§12.2.4.2) or a positional Appearance
+// stage (§18.4.5). A sole child acts like a standalone transform.
+inline SFMatrix4f texture3DMatrixForAppearance(const X3DNode *appearance,
+                                               int stage,
+                                               std::string_view mapping = {}) {
+  const SFMatrix4f identity{{{1, 0, 0, 0}, {0, 1, 0, 0},
+                            {0, 0, 1, 0}, {0, 0, 0, 1}}};
   if (!appearance) return identity;
-  auto tt = geombounds::getNode(*appearance, "textureTransform");
-  if (!tt) return identity;
-  auto is3D = [](const x3d::nodes::X3DNode &n) {
-    const std::string t = n.nodeTypeName();
-    return t == "TextureTransform3D" || t == "TextureTransformMatrix3D";
-  };
-  if (tt->nodeTypeName() != "MultiTextureTransform")
-    return is3D(*tt) ? texture3DMatrixOf(*tt) : identity;
-  const auto kids = geombounds::getField<MFNode>(*tt, "textureTransform", {});
-  if (channel >= 0 && static_cast<std::size_t>(channel) < kids.size() && kids[channel] &&
-      is3D(*kids[channel]))
-    return texture3DMatrixOf(*kids[channel]);
-  for (const auto &k : kids)
-    if (k && is3D(*k)) return texture3DMatrixOf(*k);
-  return identity;
+  const auto transform = geombounds::getNode(*appearance, "textureTransform");
+  if (!transform) return identity;
+  if (transform->nodeTypeName() != "MultiTextureTransform")
+    return texture3DMatrixOf(*transform);
+
+  const auto transforms = geombounds::getField<MFNode>(*transform, "textureTransform", {});
+  if (transforms.empty()) return identity;
+  if (!mapping.empty()) {
+    const auto match = std::find_if(transforms.begin(), transforms.end(), [&](const auto &node) {
+      return node && geombounds::getField<SFString>(*node, "mapping", {}) == mapping;
+    });
+    if (match != transforms.end()) return texture3DMatrixOf(**match);
+  }
+  const auto index = transforms.size() == 1 ? 0u : static_cast<std::size_t>(stage);
+  return index < transforms.size() && transforms[index]
+             ? texture3DMatrixOf(*transforms[index]) : identity;
 }
 
 // Attach coordinate mapping, generators, and their transforms to material refs.
@@ -580,16 +581,17 @@ inline void enrichTextureRefs(
           }
       }
     }
-    // §33.4.4 / §33.4.5 transform (s, t, r): 3D textures and §34 cube maps.
-    const auto threeD = [](const TextureRef &r) {
-      return r.source == TextureRef::Source::Tex3D || r.source == TextureRef::Source::Cube;
+    // §33.4.6/§33.4.7 transform (s, t, r) for 3D textures and §34 cube maps.
+    const auto enrich3DTransform = [&](TextureRef &texture, bool positional) {
+      if (texture.source != TextureRef::Source::Tex3D &&
+          texture.source != TextureRef::Source::Cube) return;
+      texture.texture3DMatrix = positional
+          ? texture3DMatrixForAppearance(appearance, std::max(0, texture.channel))
+          : texture3DMatrixForAppearance(appearance, 0, texture.texCoordMapping);
     };
-    if (threeD(refs[i]))
-      refs[i].texture3DMatrix =
-          texture3DMatrixForAppearance(appearance, std::max(0, refs[i].channel));
+    enrich3DTransform(refs[i], refs[i].appearanceTexture);
     for (TextureRef &stage : refs[i].multiStages)
-      if (threeD(stage))
-        stage.texture3DMatrix = texture3DMatrixForAppearance(appearance, std::max(0, stage.channel));
+      enrich3DTransform(stage, refs[i].appearanceTexture);
     auto gen = texCoordGenOf(geom, &hasGen, refs[i].channel);
     if (hasGen) {
       refs[i].hasTexCoordGen = true;

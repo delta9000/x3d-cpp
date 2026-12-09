@@ -1,4 +1,6 @@
 #include "MaterialSystem.hpp"
+#include "RuntimeSession.hpp"
+#include "X3DParse.hpp"
 #include "x3d/nodes/X3DNodeFactory.hpp"
 #include <any>
 #include "doctest/doctest.h"
@@ -37,4 +39,83 @@ TEST_CASE("texture mapping: empty texCoordMapping uses UV set 0") {
   MaterialDesc m = materialOf(app.get());
   CHECK((!m.textures.empty()));
   CHECK((m.textures[0].texCoordMapping.empty()));
+}
+
+TEST_CASE("Volume materials select transforms independently from their coordinate channels") {
+  auto session = RuntimeSession::create(x3d::codec::parseDocument(R"(
+    <X3D version='4.0' profile='Full'><Scene>
+      <Shape><Appearance>
+        <UnlitMaterial DEF='Ink' emissiveTextureMapping='volume'>
+          <PixelTexture3D containerField='emissiveTexture' image='1 1 1 1 255'/>
+        </UnlitMaterial>
+        <UnlitMaterial containerField='backMaterial' emissiveTextureMapping='other'>
+          <PixelTexture3D containerField='emissiveTexture' image='1 1 1 1 255'/>
+        </UnlitMaterial>
+        <MultiTextureTransform>
+          <TextureTransform3D mapping='other' translation='0 0 0.25'/>
+          <TextureTransformMatrix3D mapping='volume'
+            matrix='1 0 0 0.5  0 1 0 0  0 0 1 0  0 0 0 1'/>
+        </MultiTextureTransform>
+      </Appearance>
+        <IndexedFaceSet coordIndex='0 1 2 -1'>
+          <Coordinate point='0 0 0  1 0 0  0 1 0'/>
+          <MultiTextureCoordinate>
+            <TextureCoordinate3D mapping='volume' point='0 0 0  1 0 0  0 1 0'/>
+            <TextureCoordinate3D mapping='other' point='0 0 1  1 0 1  0 1 1'/>
+          </MultiTextureCoordinate>
+        </IndexedFaceSet>
+      </Shape>
+    </Scene></X3D>)"));
+  const auto snapshot = session->fullSnapshot();
+  REQUIRE(snapshot.added.size() == 1);
+  const auto id = snapshot.added.front();
+  const auto &refs = session->extractor().item(id).material.textures;
+  REQUIRE(refs.size() == 1);
+  CHECK(refs[0].channel == 0);
+  CHECK(applyTexture3DMatrix(refs[0], {0, 0, 0}) == SFVec3f{0.5f, 0, 0});
+  const auto &back = session->extractor().item(id).material.backMaterial;
+  REQUIRE(back);
+  REQUIRE(back->textures.size() == 1);
+  CHECK(back->textures[0].channel == 1);
+  CHECK(applyTexture3DMatrix(back->textures[0], {0, 0, 0}) == SFVec3f{0, 0, 0.25f});
+
+  const auto material = session->scene().resolve("Ink");
+  REQUIRE(material);
+  for (const char *label : {"unmatched", ""}) {
+    CAPTURE(label);
+    REQUIRE(session->context().writeField(material.get(), "emissiveTextureMapping",
+                                          SFString{label}) == FieldWriteResult::Ok);
+    session->tick(session->context().now() + 1.0);
+    const auto delta = session->delta();
+    CHECK(delta.updatedMaterial == std::vector<RenderItemId>{id});
+    const auto &fallback = session->extractor().item(id).material.textures.at(0);
+    CHECK(fallback.channel == 0);
+    CHECK(applyTexture3DMatrix(fallback, {0, 0, 0}) == SFVec3f{0, 0, 0.25f});
+  }
+}
+
+TEST_CASE("Appearance volume stages use identity for empty or missing transform positions") {
+  auto app = createX3DNode("Appearance");
+  auto multi = createX3DNode("MultiTexture");
+  const auto volume = createX3DNode("PixelTexture3D");
+  setF(volume, "image", std::any(MFInt32{1, 1, 1, 1, 255}));
+  setF(multi, "texture", std::any(MFNode{volume, volume, volume}));
+  setF(app, "texture", std::any(SFNode{multi}));
+  auto transforms = createX3DNode("MultiTextureTransform");
+  auto second = createX3DNode("TextureTransform3D");
+  setF(second, "translation", std::any(SFVec3f{0, 0, 0.5f}));
+  setF(transforms, "textureTransform", std::any(MFNode{nullptr, second}));
+  setF(app, "textureTransform", std::any(SFNode{transforms}));
+
+  auto textures = texturesOf(app.get());
+  REQUIRE(textures.size() == 3);
+  enrichTextureRefs(textures, nullptr, app.get());
+  CHECK(applyTexture3DMatrix(textures[0], {}) == SFVec3f{});
+  CHECK(applyTexture3DMatrix(textures[1], {}) == SFVec3f{0, 0, 0.5f});
+  CHECK(applyTexture3DMatrix(textures[2], {}) == SFVec3f{});
+
+  setF(transforms, "textureTransform", std::any(MFNode{second}));
+  enrichTextureRefs(textures, nullptr, app.get());
+  for (const auto &texture : textures)
+    CHECK(applyTexture3DMatrix(texture, {}) == SFVec3f{0, 0, 0.5f});
 }

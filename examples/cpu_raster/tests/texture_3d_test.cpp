@@ -89,6 +89,20 @@ int main() {
     CHECK(texel(fb, right, mid) == 'r');
   }
   {
+    // (0.125, 0.25, 0.25) maps to (-0.125, 0.875, 0.25) in the
+    // translation, rotation, scale order. Scaling first would wrap T
+    // to 0.25 and select the red texel.
+    auto fb = render(
+        "<PixelTexture3D image='3 1 2 1 0xFF0000 0x0000FF'>"
+        "<TextureProperties boundaryModeS='CLAMP_TO_EDGE' boundaryModeT='REPEAT'"
+        " magnificationFilter='NEAREST_PIXEL'/></PixelTexture3D>"
+        "<TextureTransform3D translation='0.125 -0.125 0' center='0.125 -0.125 0'"
+        " rotation='0 0 1 1.57079632679' scale='3 2 1'/>",
+        "<TextureCoordinate3D point='0.125 0.25 0.25, 0.125 0.25 0.25,"
+        " 0.125 0.25 0.25, 0.125 0.25 0.25'/>");
+    CHECK(texel(fb, mid, mid) == 'b');
+  }
+  {
     auto fb = render("<ComposedTexture3D>"
                      "<PixelTexture image='2 1 3 0x0000FF 0xFFFF00'/>"
                      "<PixelTexture image='2 1 3 0xFF0000 0x00FF00'/>"

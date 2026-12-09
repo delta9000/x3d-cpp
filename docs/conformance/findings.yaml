@@ -6147,11 +6147,21 @@
     and scale fields are applied", and one sentence rotates after the scale; the matrix and the
     numbered list agree with each other against both sentences. TXF-1 had read the matrix with the
     two centre translations exchanged. applyTextureTransform and makeTextureTransform3x3 now follow
-    the matrix, as texture3DMatrixOf already did for TextureTransform3D (33.4.7), so the 2D and 3D
+    the matrix, as texture3DMatrixOf already did for TextureTransform3D (33.4.6), so the 2D and 3D
     nodes agree. Content that sets center to rotate a texture about that point of the image moves:
     under the matrix it must give the negated point. Tests: texture_extract_test.cpp texture
     transform order; pixel model rules transform-order, transform-sense and readings
     transform-centre and transform-scale-last.
+
+- id: TEX3D-TRANSFORM-ORDER
+  nodes: [TextureTransform3D]
+  component: Texturing3D
+  clause: "33.4.6, 18.4.10"
+  severity: minor
+  status: closed
+  kind: interpretation
+  summary: "TextureTransform3D follows the numbered sequence of translation, rotation and non-uniform scaling."
+  note: "The later rotation-field paragraph in §33.4.6 places rotation after scaling. The numbered sequence agrees with the explicit 2D matrix in §18.4.10, including the signs of the two centre offsets, and with the TextureTransform3D order documented by X_ITE. The SDK retains that reading. The C render feed regression checks a matrix with a nonzero centre, translation and rotation about S combined with unequal scale factors. The CPU reference case samples a blue texel that would be red if scaling preceded rotation."
 
 - id: TEX-SAMPLING-READINGS
   nodes: [TextureProperties, PixelTexture, ImageTexture, Appearance, Material]
