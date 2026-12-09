@@ -15610,19 +15610,39 @@
 - id: shape-prose-back-material-pair
   source: 12.2.3/prose/10
   legacy: ["12.2.3@f41dc3375b3d", "12.4.2@3a760e850430", "12.4.2@98aeb975d9bc"]
-  surface: host
-  status: partial
-  summary: "backMaterial requires front material of the same one-sided class. Both share all mappings and texture fields. TwoSidedMaterial cannot have a separate backMaterial."
-  evidence: ["native:material system: backMaterialConstraintMet also compares the texture set"]
-  remaining: "Issue document diagnostics for invalid pairs and verify runtime fallback. The extraction descriptor checks matching model and textures."
+  surface: runtime
+  status: verified
+  finding: MAT-010
+  summary: "The validator and runtime require matching one-sided classes, texture node references and mapping values. A valid pair shares the effective Appearance texture fallback. The CPU host uses the front material for both faces when the pair fails the SDK constraint."
+  evidence:
+    - "native:validate checks front and back material class, textures and mappings"
+    - "native:material system: back materials require identical texture references and mappings"
+    - "native:material system: a valid back material shares the Appearance texture fallback"
+    - "native:x3d_cpuraster_tier1_features_test"
 
 - id: shape-prose-back-face-output
   source: 12.2.3/prose/4
   surface: host
   status: partial
   summary: "Non-solid geometry lights the back using the inverted normal and can use different numeric material properties. Missing backMaterial reuses the front material and two absent materials give unlit white."
-  evidence: ["native:material system: Appearance.backMaterial", "model:LitFace.two-sided"]
-  remaining: "Verify each material model from both sides, including both missing and culling cases."
+  evidence: ["native:x3d_cpuraster_tier1_features_test", "model:LitFace.two-sided"]
+  remaining: "Verify each material model from both sides, including both missing and culling cases. The OpenGL example still uses front material values for back faces."
+  sdk:
+    disposition: host
+    owner: Reference renderer consumers
+    configuration: CPU raster and OpenGL examples rendering one-sided and two-sided geometry
+    acceptance: "Render both faces of Phong, Physical and Unlit materials with and without a back material. Verify culling for solid geometry and inverted back-face lighting normals for non-solid geometry."
+
+- id: shape-prose-back-face-output-sdk
+  source: 12.2.3/prose/4
+  split_from: shape-prose-back-face-output
+  surface: runtime
+  status: verified
+  summary: "The SDK supplies distinct numeric values for valid front and back materials, a default unlit material when both are absent, and solid geometry with its original front values after back-material edits."
+  evidence:
+    - "native:material system: Appearance.backMaterial"
+    - "native:material system: with no material, Appearance.texture is the emissive texture"
+    - "scene:Shape/solid-ignores-back-material:items.Surface.material.emissive"
 
 - id: shape-prose-texture-coordinate-selection
   source: 12.2.4.1/prose/9
@@ -15685,11 +15705,31 @@
 
 - id: shape-prose-appearance-texture
   source: 12.2.5/prose/3
+  surface: runtime
+  status: verified
+  summary: "Appearance.texture supplies a null main slot on Material, PhysicalMaterial or UnlitMaterial, ignoring that slot's mapping. A null material acts as default unlit. MultiTexture fallback retains stage order. A disabled texture in the main slot keeps that slot occupied."
+  evidence:
+    - "native:material system: texturesOf: Appearance.texture stands in for a NULL mixed texture"
+    - "native:material system: with no material, Appearance.texture is the emissive texture"
+    - "native:2D Appearance stages preserve positional transforms and identity for gaps"
+    - "model:PhysicallyLitFace.base-fallback"
+    - "model:MultiTextureStages.stage-order"
+
+- id: shape-prose-appearance-texture-opengl
+  source: 12.2.5/prose/3
+  split_from: shape-prose-appearance-texture
   surface: host
   status: partial
-  summary: "Appearance.texture replaces a missing main texture for Material, PhysicalMaterial or UnlitMaterial. The absent slot\u2019s mapping is ignored. Null material acts as default unlit and MultiTexture can provide the fallback."
-  evidence: ["model:PhysicallyLitFace.base-fallback", "model:MultiTextureStages.stage-order"]
-  remaining: "Verify mapped UV and transform precedence in all models across the renderers."
+  summary: "The OpenGL example consumes the resolved fallback stages for each material model."
+  remaining: "Compare OpenGL output with the SDK's resolved inputs and CPU reference for each supported material class."
+  evidence:
+    - "model:PhysicallyLitFace.base-fallback"
+    - "model:MultiTextureStages.stage-order"
+  sdk:
+    disposition: host
+    owner: OpenGL example renderer
+    configuration: OpenGL example with mapped Phong, Physical and Unlit materials and a MultiTexture fallback
+    acceptance: "Verify that each null main slot uses the positional Appearance texture and that a populated slot uses its own texture and named transform."
 
 - id: shape-prose-one-sided-classes
   source: 12.3.3/prose/4

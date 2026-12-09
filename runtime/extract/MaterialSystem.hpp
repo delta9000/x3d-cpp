@@ -268,23 +268,29 @@ inline bool materialSlotTextures(const X3DNode &material,
   return any;
 }
 
-// §12.2.3 backMaterial texture-set match: same (slot, channel) multiset. The
-// channel distinguishes MultiTexture stages, so a front MultiTexture of 2 stages
-// does not match a back single texture.
-inline bool sameTextureSlotSet(const std::vector<TextureRef> &a,
-                               const std::vector<TextureRef> &b) {
-  if (a.size() != b.size()) return false;
-  auto key = [](const TextureRef &t) {
-    return static_cast<int>(t.slot) * 64 + t.channel;
-  };
-  std::vector<int> ka, kb;
-  ka.reserve(a.size());
-  kb.reserve(b.size());
-  for (const auto &t : a) ka.push_back(key(t));
-  for (const auto &t : b) kb.push_back(key(t));
-  std::sort(ka.begin(), ka.end());
-  std::sort(kb.begin(), kb.end());
-  return ka == kb;
+// §12.2.3 compares the authored texture node references and mapping values.
+// The effective texture list can include an Appearance fallback or omit a
+// disabled texture, so it cannot determine whether the authored pair is valid.
+inline std::string backMaterialIssue(const X3DNode *front, const X3DNode *back) {
+  if (!back) return {};
+  if (!front) return "requires a front material";
+  const auto type = front->nodeTypeName();
+  if (type == "TwoSidedMaterial")
+    return "cannot be used with TwoSidedMaterial";
+  if (type != back->nodeTypeName() ||
+      (type != "Material" && type != "PhysicalMaterial" && type != "UnlitMaterial"))
+    return "requires the same one-sided material class as the front";
+  for (const auto &field : front->fields()) {
+    const std::string_view name = field.x3dName;
+    if (name.ends_with("Texture") && field.type == X3DFieldType::SFNode &&
+        geombounds::getNode(*front, field.x3dName.c_str()) != geombounds::getNode(*back, field.x3dName.c_str()))
+      return "must share the front material's " + std::string(name);
+    if (name.ends_with("TextureMapping") && field.type == X3DFieldType::SFString &&
+        geombounds::getField<SFString>(*front, field.x3dName.c_str(), {}) !=
+            geombounds::getField<SFString>(*back, field.x3dName.c_str(), {}))
+      return "must share the front material's " + std::string(name);
+  }
+  return {};
 }
 
 } // namespace matsys
@@ -304,7 +310,6 @@ inline std::vector<TextureRef> texturesOf(const X3DNode *appearance);
 inline MaterialDesc materialOf(const X3DNode *appearance) {
   using matsys::alphaModeFromToken;
   using matsys::materialSlotTextures;
-  using matsys::sameTextureSlotSet;
   MaterialDesc m;
 
   if (!appearance) {
@@ -362,6 +367,8 @@ inline MaterialDesc materialOf(const X3DNode *appearance) {
   }
 
   auto material = geombounds::getNode(*appearance, "material");
+  auto backNode = geombounds::getNode(*appearance, "backMaterial");
+  m.backMaterialConstraintMet = matsys::backMaterialIssue(material.get(), backNode.get()).empty();
   if (!material) {
     // Present Appearance, material=NULL => equivalent to a default UnlitMaterial:
     // lighting off, unlit object colour white (1,1,1), and Appearance.texture acts
@@ -422,19 +429,17 @@ inline MaterialDesc materialOf(const X3DNode *appearance) {
   m.textures = texturesOf(appearance);
 
   // X3D v4 Appearance.backMaterial.
-  if (auto backNode = geombounds::getNode(*appearance, "backMaterial")) {
+  if (backNode) {
     MaterialDesc bm;
     decodeMaterial(*backNode, bm);
     bm.alphaMode = m.alphaMode; // Appearance fields: both sides share them
     bm.alphaCutoff = m.alphaCutoff;
-    // §12.2.3: the back MaterialDesc carries ITS own texture set (from the back
-    // material node's slots), so the constraint can compare both the model type
-    // and the texture set against the front.
-    materialSlotTextures(*backNode, bm.textures);
-    // Constraint (design §2): backMaterial must be the same model type and the
-    // same texture-slot set as the front. Surfaced as a diagnostic; not enforced.
-    m.backMaterialConstraintMet =
-        (bm.model == m.model) && sameTextureSlotSet(m.textures, bm.textures);
+    // A valid back material sees the same effective texture inputs, including
+    // any Appearance.texture that supplies a missing main slot.
+    if (m.backMaterialConstraintMet)
+      bm.textures = m.textures;
+    else
+      materialSlotTextures(*backNode, bm.textures);
     m.backMaterial = std::make_unique<MaterialDesc>(std::move(bm));
     m.doubleSided = true;
   } else if (material->nodeTypeName() == "TwoSidedMaterial") {
@@ -490,11 +495,12 @@ inline std::vector<TextureRef> texturesOf(const X3DNode *appearance) {
   if (auto material = geombounds::getNode(*appearance, "material")) {
     materialSlotTextures(*material, out);
     const std::string t = material->nodeTypeName();
-    const TextureRef::Slot mixed = t == "PhysicalMaterial" ? TextureRef::Slot::BaseColor
-                                   : t == "UnlitMaterial"  ? TextureRef::Slot::Emissive
-                                                           : TextureRef::Slot::Diffuse;
-    for (const TextureRef &r : out)
-      mixedSlot = mixedSlot || r.slot == mixed;
+    const char *mixedField = t == "PhysicalMaterial" ? "baseTexture"
+                             : t == "UnlitMaterial"  ? "emissiveTexture"
+                                                     : "diffuseTexture";
+    // A disabled texture still occupies the authored slot. A fallback is
+    // selected only when that field is NULL (§12.2.5).
+    mixedSlot = static_cast<bool>(geombounds::getNode(*material, mixedField));
   }
 
   if (!mixedSlot)

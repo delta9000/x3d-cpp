@@ -1206,6 +1206,40 @@ TEST_CASE("validate checks background gradient cardinality") {
   CHECK(issues[1].message == "TextureBackground.groundColor requires one more value than groundAngle");
 }
 
+TEST_CASE("validate checks front and back material class, textures and mappings") {
+  const auto check = [](const std::string &materials, const std::string &issue) {
+    const auto text = "<X3D profile='Full' version='4.0'><Scene><Shape><Appearance>" +
+                      materials + "</Appearance><Box solid='false'/></Shape></Scene></X3D>";
+    const auto values = only(parse(text.c_str()), Category::Value);
+    if (issue.empty()) {
+      CHECK(values.empty());
+    } else {
+      REQUIRE(values.size() == 1);
+      CHECK(values.front().severity == Severity::Error);
+      CHECK(values.front().message == "Appearance.backMaterial " + issue);
+    }
+  };
+  check("<Material containerField='backMaterial'/>", "requires a front material");
+  check("<Material/><PhysicalMaterial containerField='backMaterial'/>",
+        "requires the same one-sided material class as the front");
+  check("<TwoSidedMaterial/><Material containerField='backMaterial'/>",
+        "cannot be used with TwoSidedMaterial");
+
+  const std::string front =
+      "<UnlitMaterial emissiveTextureMapping='ink'>"
+      "<PixelTexture DEF='Ink' containerField='emissiveTexture' image='1 1 3 0xffffff'/>"
+      "</UnlitMaterial>";
+  check(front + "<UnlitMaterial containerField='backMaterial' emissiveTextureMapping='ink'>"
+        "<PixelTexture containerField='emissiveTexture' image='1 1 3 0xffffff'/>"
+        "</UnlitMaterial>", "must share the front material's emissiveTexture");
+  check(front + "<UnlitMaterial containerField='backMaterial' emissiveTextureMapping='paper'>"
+        "<PixelTexture USE='Ink' containerField='emissiveTexture'/>"
+        "</UnlitMaterial>", "must share the front material's emissiveTextureMapping");
+  check(front + "<UnlitMaterial containerField='backMaterial' emissiveTextureMapping='ink'"
+        " emissiveColor='0 1 0'><PixelTexture USE='Ink' containerField='emissiveTexture'/>"
+        "</UnlitMaterial>", "");
+}
+
 TEST_CASE("validate checks mapping names within each MultiTextureCoordinate") {
   const auto doc = parse(R"(<X3D profile='Full' version='4.0'><Scene>
     <Shape><IndexedFaceSet coordIndex='0 1 2 -1'>

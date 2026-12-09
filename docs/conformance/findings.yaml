@@ -1373,7 +1373,7 @@
   severity: minor
   status: closed
   summary: "Appearance.backMaterial constraint checks material-model type only — texture-set match between front and back materials is not validated."
-  note: "backMaterial textures are now populated from the BACK material node's own slots (matsys::materialSlotTextures, the same dispatch texturesOf uses for the front), and backMaterialConstraintMet compares both model type AND the (slot, channel) multisets (matsys::sameTextureSlotSet) per §12.2.3. Regression: material_system_test (front+back both diffuse → met; front textured/back not → not met). (2026-06-27)"
+  note: "The validator and runtime compare the authored class, texture node references and mapping values under §12.2.3. A valid pair shares the effective texture inputs, including Appearance.texture when it supplies the main slot. The CPU host draws both sides with the front material for an invalid pair."
 - id: MAT-011
   nodes: [PhysicalMaterial]
   component: Shape

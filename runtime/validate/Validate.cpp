@@ -3,10 +3,12 @@
 #include "FieldRead.hpp"
 #include "HAnimNames.hpp"
 #include "Layering.hpp"
+#include "MaterialSystem.hpp"
 #include "RouteDiagnostics.hpp"
 #include "SceneNames.hpp"
 #include "X3DVersionFit.hpp"
 #include "x3d/nodes/Anchor.hpp"
+#include "x3d/nodes/Appearance.hpp"
 #include "x3d/nodes/ConeEmitter.hpp"
 #include "x3d/nodes/ColorInterpolator.hpp"
 #include "x3d/nodes/ComposedCubeMapTexture.hpp"
@@ -568,6 +570,12 @@ void sceneStructure(const Scene &rootScene, Diagnostics &out) {
               add(out, Category::Value, Severity::Error,
                   "Anchor.parameter requires keyword=value pairs");
           }
+        if (const auto *appearance = dynamic_cast<const nodes::Appearance *>(node)) {
+          const auto issue = extract::matsys::backMaterialIssue(
+              appearance->getMaterial().get(), appearance->getBackMaterial().get());
+          if (!issue.empty())
+            add(out, Category::Value, Severity::Error, "Appearance.backMaterial " + issue);
+        }
         if (const auto *multi = dynamic_cast<const nodes::MultiTextureCoordinate *>(node))
           textureCoordinateMappings(*multi, out);
         if (const auto *layout = dynamic_cast<const nodes::Layout *>(node))

@@ -557,9 +557,8 @@ struct MaterialDesc {
   // backMaterial: X3D v4 Appearance.backMaterial. Uses unique_ptr to
   // avoid incomplete-type issue with self-referential optional<MaterialDesc>.
   std::unique_ptr<MaterialDesc> backMaterial;
-  // backMaterialConstraintMet: true iff backMaterial is the same model type and
-  // the same texture slot set as the front (design §2 diagnostic — enforcement
-  // is the consumer's call). Default true = no back material (trivially met).
+  // An explicit backMaterial is valid when both sides use the same one-sided
+  // material class and each authored texture reference and mapping agrees.
   bool backMaterialConstraintMet = true;
 
   // §12.4.6 / §12.4.8 line + point styling, read from the
