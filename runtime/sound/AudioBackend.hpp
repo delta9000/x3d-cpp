@@ -205,8 +205,9 @@ struct NodeParams {
   /** @brief The samples' own rate in hertz. */
   float sampleRate = 44100.0f;
   /** @brief Loop region (BufferAudioSource): with `loop`, playback wraps from
-   *         loopEnd back to loopStart, in seconds. loopEnd 0 means the end; an
-   *         empty or out-of-range region loops the whole buffer. Without
+   *         loopEnd back to loopStart, in seconds. A zero or oversized end
+   *         means the buffer end. A start at or beyond that point repeats
+   *         the final frame, and inverted in-range bounds loop the whole buffer. Without
    *         `loop` the source wraps the whole buffer and the lifecycle stops it. */
   bool loop = false;
   float loopStart = 0.0f, loopEnd = 0.0f;

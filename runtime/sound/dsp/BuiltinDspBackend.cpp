@@ -897,8 +897,9 @@ struct BuiltinDspBackend::Impl {
       const double step = n.rate * p.sampleRate * pull.pitch / pull.sampleRate;
       if (!std::isfinite(step)) return;
       const double length = static_cast<double>(sourceFrames);
-      // The loop region in frames; anything degenerate loops the whole buffer.
-      double lo = 0.0, hi = length;
+      // A start at or past the buffer end loops the final playable sample.
+      const bool loopAtEnd = p.loop && double(p.loopStart) * p.sampleRate >= length;
+      double lo = loopAtEnd ? length - 1.0 : 0.0, hi = length;
       if (p.loop) {
         const double start = std::max(0.0, double(p.loopStart)) * p.sampleRate;
         const double end = p.loopEnd > 0.0f ? double(p.loopEnd) * p.sampleRate : length;
@@ -909,7 +910,7 @@ struct BuiltinDspBackend::Impl {
       }
       for (std::size_t frame = 0; frame < out.samples.size(); frame += channels) {
         const auto i = std::min(static_cast<std::size_t>(voice.cursor), sourceFrames - 1);
-        const auto next = (i + 1) % sourceFrames;
+        const auto next = loopAtEnd && i == sourceFrames - 1 ? i : (i + 1) % sourceFrames;
         const double frac = voice.cursor - static_cast<double>(i);
         for (int channel = 0; channel < channels; ++channel) {
           const auto plane = channel * sourceFrames;

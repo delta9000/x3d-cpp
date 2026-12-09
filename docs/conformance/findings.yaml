@@ -6883,10 +6883,20 @@
   summary: Authored BufferAudioSource PCM keeps its separate channels through the SDK and built-in DSP.
   note: >-
     Consecutive channel planes share a frame count and playback cursor.
-    A duration limit selects the same frame prefix from every plane.
-    The buffer reports frames and channel count. The existing WAV decoder
-    supplies mono PCM through its decoder interface. The authored buffer
-    and decoder-backed source paths retain their respective layouts.
+    The buffer reports frames and channel count. The WAV decoder converts
+    interleaved file data into the same planar layout.
+
+- id: SOUND-BUFFER-TIMING
+  nodes: [BufferAudioSource]
+  clause: "16.4.5"
+  severity: major
+  status: fixed
+  summary: BufferAudioSource computes the PCM duration and clamps out-of-range loop endpoints.
+  note: >-
+    Frame count and the PCM sample rate determine the reported duration
+    for authored and decoded samples. An oversized loop end stops at the
+    buffer end. An oversized loop start begins at the final playable
+    frame, which repeats when the interval collapses there.
 
 - id: PROFILE-PROTO-LEXICAL-DEPTH
   nodes: [ProtoInstance, Inline, Group]

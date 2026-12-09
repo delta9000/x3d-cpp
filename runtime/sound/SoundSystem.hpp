@@ -1291,31 +1291,27 @@ private:
     return bas->getPlaybackRate() * std::pow(2.0f, bas->getDetune() / 1200.0f);
   }
 
-  // Compact the same frame prefix of every plane when bufferDuration is set.
+  // Publish duration from the PCM frame count and effective sample rate.
   NodeHandle createBuffer(x3d::nodes::BufferAudioSource *bas, std::vector<float> samples,
                           float rate, int sourceChannels) {
     NodeParams bp;
     bp.sampleChannels = std::min(sourceChannels, kMaxAudioChannels);
     const std::size_t sourceFrames = samples.size() / sourceChannels;
-    auto usedFrames = sourceFrames;
-    const double seconds = bas->getBufferDuration();
-    if (seconds > 0.0 && rate > 0.0f && seconds * rate < static_cast<double>(sourceFrames))
-      usedFrames = static_cast<std::size_t>(seconds * rate);
-    if (usedFrames < sourceFrames)
-      for (int channel = 1; channel < bp.sampleChannels; ++channel) {
-        const auto plane = samples.begin() + channel * sourceFrames;
-        std::move(plane, plane + usedFrames, samples.begin() + channel * usedFrames);
-      }
-    samples.resize(usedFrames * bp.sampleChannels);
+    samples.resize(sourceFrames * bp.sampleChannels);
     bp.samples = std::move(samples);
     bp.sampleRate = rate > 0.0f ? rate : 44100.0f;
     bp.gain = bas->getGain();
     bp.loop = bas->getLoop();
     bp.loopStart = bas->getLoopStart();
     bp.loopEnd = bas->getLoopEnd();
-    const auto frames = static_cast<SFInt32>(usedFrames);
+    const auto frames = static_cast<SFInt32>(sourceFrames);
     const NodeHandle handle = backend_->createNode(NodeKind::Buffer, bp);
     if (handle != kInvalidNodeHandle && ctx_) {
+      if (bas->getBuffer().empty() && bas->getSampleRate() != rate)
+        ctx_->postEvent(bas, "sampleRate", std::any(SFFloat{rate}));
+      const SFTime duration = rate > 0.0f ? static_cast<double>(sourceFrames) / rate : 0.0;
+      if (bas->getBufferDuration() != duration)
+        ctx_->postEvent(bas, "bufferDuration", std::any(duration));
       if (bas->getLength() != frames) ctx_->postOutputEvent(bas, "length", std::any(SFInt32{frames}));
       if (bas->getBufferlength() != frames)
         ctx_->postOutputEvent(bas, "bufferlength", std::any(SFInt32{frames}));
@@ -1351,16 +1347,12 @@ private:
     return ClipLoad::Failed;
   }
 
-  // An empty buffer loads the url asset through the AudioClip path. The
-  // decoded rate is posted as sampleRate when none is authored, so the
-  // lifecycle knows the duration.
+  // An empty buffer loads the URL asset through the AudioClip fetch path.
   ClipLoad loadBufferUrl(x3d::nodes::BufferAudioSource *bas, NodeHandle &out) {
     if (!bas->getLoad()) return ClipLoad::Pending;
     DecodedAudio audio;
     const auto status = decodeAudioUrls(bas->getUrl(), extract::AssetKind::Audio, decoder_, audio);
     if (status != ClipLoad::Ready) return status;
-    if (ctx_ && !(bas->getSampleRate() > 0.0f))
-      ctx_->postEvent(bas, "sampleRate", std::any(SFFloat{audio.sampleRate}));
     out = createBuffer(bas, std::move(audio.samples), audio.sampleRate, audio.channels);
     return out == kInvalidNodeHandle ? ClipLoad::Failed : ClipLoad::Ready;
   }

@@ -284,6 +284,10 @@ TEST_CASE("Buffer loop region and reverse playback") {
   // loopEnd 0 runs to the end; without loop the region is ignored.
   CHECK(renderRamp(1.0f, true, 0.5f, 0.0f, 10) == std::vector<float>{0, 1, 2, 3, 4, 5, 6, 7, 4, 5});
   CHECK(renderRamp(1.0f, false, 0.25f, 0.75f, 10) == std::vector<float>{0, 1, 2, 3, 4, 5, 6, 7, 0, 1});
+  // An oversized end is clamped to the buffer end.
+  CHECK(renderRamp(1.0f, true, 0.5f, 3.0f, 10) == std::vector<float>{0, 1, 2, 3, 4, 5, 6, 7, 4, 5});
+  // A start beyond the end repeats the final playable sample.
+  CHECK(renderRamp(1.0f, true, 2.0f, 0.0f, 10) == std::vector<float>{0, 1, 2, 3, 4, 5, 6, 7, 7, 7});
   // An empty region loops the whole buffer.
   CHECK(renderRamp(1.0f, true, 0.75f, 0.25f, 10) == std::vector<float>{0, 1, 2, 3, 4, 5, 6, 7, 0, 1});
   // A negative rate plays backwards and wraps to the end.
@@ -316,6 +320,7 @@ TEST_CASE("BufferAudioSource reports length and loads its url") {
     src->setLoad(false);
     src->setStartTime(1.0);
     src->setBufferDuration(0.5);
+    src->setSampleRate(2000.0f); // URL playback uses the actual decoded rate.
     auto dest = std::make_shared<AudioDestination>();
     dest->setChildren(MFNode{asNode(src)});
     X3DExecutionContext ctx;
@@ -350,13 +355,18 @@ TEST_CASE("BufferAudioSource reports length and loads its url") {
     ctx.process();
     CHECK(fetched == candidates);
     CHECK(src->getSampleRate() == 1000.0f);
-    CHECK(src->getLength() == 500);
-    CHECK(src->getBufferLength() == 500);
+    CHECK(src->getLength() == 1000);
+    CHECK(src->getBufferLength() == 1000);
+    CHECK(src->getBufferDuration() == doctest::Approx(1.0));
     ctx.tick(1.1);
     sound.update(1.1, ctx);
     CHECK(src->getIsActive());
     std::vector<float> out;
     sound.render(64, 1000.0f, out);
     CHECK(mean(out) == doctest::Approx(0.5f));
+    ctx.tick(1.75);
+    CHECK(src->getIsActive());
+    ctx.tick(2.0);
+    CHECK_FALSE(src->getIsActive());
   }
 }
