@@ -708,3 +708,23 @@ TEST_CASE("a doubling USE DAG is validated once per node") {
   REQUIRE(report.profileFit);
   CHECK((*report.profileFit == sdk::Profile::Interchange));
 }
+
+TEST_CASE("validate checks Layout alignment and LayoutGroup placement") {
+  const auto valid = parse(R"(<X3D version='4.0'><Scene><LayerSet><LayoutLayer>)"
+                           R"(<LayoutGroup><Layout align='"CENTER"'/><LayoutGroup>)"
+                           R"(<Layout align='"RIGHT" "TOP"'/></LayoutGroup></LayoutGroup>)"
+                           R"(</LayoutLayer></LayerSet></Scene></X3D>)");
+  CHECK(only(valid, Category::Value).empty());
+  CHECK(only(valid, Category::Syntax).empty());
+
+  const auto invalid = parse(R"(<X3D version='4.0'><Scene>)"
+                             R"(<LayoutGroup><Layout align='"LEFT"'/></LayoutGroup>)"
+                             R"(<Group><LayoutGroup/></Group></Scene></X3D>)");
+  const auto values = only(invalid, Category::Value);
+  REQUIRE(values.size() == 1);
+  CHECK(values[0].message == "Layout.align requires CENTER when a single value is supplied");
+  const auto syntax = only(invalid, Category::Syntax);
+  REQUIRE(syntax.size() == 2);
+  for (const auto &issue : syntax)
+    CHECK(issue.message == "LayoutGroup must be a child of LayoutLayer or LayoutGroup");
+}
