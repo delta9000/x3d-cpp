@@ -151,7 +151,9 @@ where appropriate. Use a short paraphrase and record the evidence scope.
 | `external` | The obligation applies to a standards publisher or another party outside the implementation claim. |
 
 Evidence uses `model:Name.rule`, `native:Test name`,
-`scene:Component/scene:observed-target` or `reference:component:clause:name`.
+`scene:Component/scene:observed-target`, `reference:component:clause:name`,
+or `reference:profile:Name`. Profile evidence compares the published annex
+component levels with the generated X3D 4.0 definitions used in validation.
 Component evidence checks the published name against the Full profile table
 and the generated runtime node-component table. `audit` checks that the references
 exist. Record a verified disposition after reviewing and running its evidence

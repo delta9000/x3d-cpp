@@ -218,7 +218,7 @@ ANNEXES = set("ABCDEFGHIJKLMZ")
 
 
 def audit_evidence() -> set[str]:
-    """Evidence identifiers resolve to tests, model rules, or scene assertions."""
+    """Resolve test, model, scene, and reference-table evidence identifiers."""
     rules = {f"model:{name}.{rule}" for group in model_groups()
              for name, model in group.items() for rule in model.rules}
     from scripts.check_sai_services import collect_evidence
@@ -241,15 +241,30 @@ def audit_evidence() -> set[str]:
                         scenes.add(f"scene:{name}:{target}")
     # Component spelling is a reference-data check against the official name
     # clauses, the profile declarations, and generated runtime component names.
-    component_names = json.loads(SOURCE_INVENTORY.read_text())["component_names"]
-    full_profile = yaml.safe_load(REGISTER.with_name("profiles.yaml").read_text())["profiles"]["Full"]
+    published = json.loads(SOURCE_INVENTORY.read_text())
+    profile_config = yaml.safe_load(REGISTER.with_name("profiles.yaml").read_text())
+    full_profile = profile_config["profiles"]["Full"]
     node_components = set(re.findall(
         r'\{"[^"]+", \{"([^"]+)",',
         (REPO / "runtime/validate/node_component_table.gen.inc").read_text(),
     ))
-    components = {f"reference:component:{clause}:{name}" for clause, name in component_names.items()
+    components = {f"reference:component:{clause}:{name}"
+                  for clause, name in published["component_names"].items()
                   if name in full_profile and name in node_components}
-    return rules | native | scenes | components
+
+    # Compare the component levels extracted from the annexes to the actual
+    # generated definitions used by ProfileFit. Full has a separate 4.0 table.
+    from scripts.gen_profile_tables import profile_line
+    runtime_tables = REPO / "runtime/validate"
+    shared_profiles = set((runtime_tables / "profile_defs.gen.inc").read_text().splitlines())
+    full40 = (runtime_tables / "profile_full_4_0.gen.inc").read_text().splitlines()
+    node_inclusions = profile_config.get("node_inclusions", {})
+    profiles = {f"reference:profile:{name}"
+                for name, levels in published["profiles"].items() if name != "Full"
+                and profile_line(name, levels, node_inclusions.get(name, ())) + "," in shared_profiles}
+    if profile_line("Full", published["profiles"]["Full"], ()) in full40:
+        profiles.add("reference:profile:Full")
+    return rules | native | scenes | components | profiles
 
 
 def audit_errors(rows: list[dict], candidates: set[str], references: set[str],

@@ -260,7 +260,9 @@
   surface: document
   status: verified
   summary: Explicit MPEG4Interactive documents use the Annex D component levels and accept its ElevationGrid exception.
-  evidence: ["native:MPEG4Interactive uses Annex D component levels and named node exceptions"]
+  evidence:
+    - "reference:profile:MPEG4Interactive"
+    - "native:MPEG4Interactive uses Annex D component levels and named node exceptions"
 
 - id: mpeg4-interactive-host-limits
   source: D.6/table-D.4/browser
@@ -4442,6 +4444,7 @@
   status: partial
   summary: Core is the sole component required by the Core profile, at level 1.
   evidence:
+    - "reference:profile:Core"
     - "native:component declarations cover only their own component"
     - "native:Core profile retains metadata and names at the Annex A limits"
   remaining: Test the Core profile negotiation and capability report on the configured host.
@@ -9826,9 +9829,9 @@
 - id: interchange-prose-component-levels
   source: B.3/table-B.2/Interchange
   surface: document
-  status: partial
+  status: verified
   summary: "The Interchange profile's generated component and level mapping follows Table B.2."
-  remaining: "The generated mapping describes document negotiation. Host conformance requires the fields, capacities and behaviors in this annex and the referenced components."
+  evidence: ["reference:profile:Interchange"]
 
 - id: interchange-prose-component-conformance
   source: B.4/prose/1
@@ -10197,9 +10200,9 @@
 - id: interactive-prose-component-levels
   source: C.3/table-C.2/Interactive
   surface: document
-  status: partial
+  status: verified
   summary: "The Interactive profile's generated component and level mapping follows Table C.2."
-  remaining: "The generated mapping describes document negotiation. Host conformance requires the fields, capacities and behaviors in this annex and the referenced components."
+  evidence: ["reference:profile:Interactive"]
 
 - id: interactive-prose-component-conformance
   source: C.4/prose/1
@@ -10597,9 +10600,9 @@
 - id: cadinterchange-prose-component-levels
   source: H.3/table-H.2/CADInterchange
   surface: document
-  status: partial
+  status: verified
   summary: "The CADInterchange profile's generated component and level mapping follows Table H.2."
-  remaining: "The generated mapping describes document negotiation. Host conformance requires the fields, capacities and behaviors in this annex and the referenced components."
+  evidence: ["reference:profile:CADInterchange"]
 
 - id: cadinterchange-prose-component-conformance
   source: H.4/prose/1
@@ -10861,9 +10864,9 @@
 - id: immersive-prose-component-levels
   source: E.3/table-E.2/Immersive
   surface: document
-  status: partial
+  status: verified
   summary: "The generated Immersive profile maps the component levels in the annex."
-  remaining: "Verify required component behavior and browser capacity separately from profile selection."
+  evidence: ["reference:profile:Immersive"]
 
 - id: immersive-prose-component-conformance
   source: E.4/prose/1
@@ -11533,9 +11536,9 @@
 - id: medicalinterchange-prose-component-levels
   source: M.3/table-M.2/MedicalInterchange
   surface: document
-  status: partial
+  status: verified
   summary: "The generated MedicalInterchange profile maps the component levels in the annex."
-  remaining: "Verify required component behavior and browser capacity separately from profile selection."
+  evidence: ["reference:profile:MedicalInterchange"]
 
 - id: medicalinterchange-prose-component-conformance
   source: M.4/prose/1
@@ -12656,9 +12659,9 @@
 - id: full-prose-component-levels
   source: F.3/table-F.2/Full
   surface: document
-  status: partial
-  summary: "The generated Full profile maps the component levels in the annex."
-  remaining: "Verify required component behavior and browser capacity separately from profile selection."
+  status: verified
+  summary: "X3D 4.0 Full documents use the component levels in Table F.2."
+  evidence: ["reference:profile:Full"]
 
 - id: full-prose-component-conformance
   source: F.4/prose/1
