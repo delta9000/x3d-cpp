@@ -120,7 +120,7 @@ TEST_CASE("IMPORTed names are not flagged") {
 
 TEST_CASE("the route check leaves the caller's scene as it was") {
   const auto doc = parse(
-      R"(<X3D version="4.0"><Scene><Transform DEF="T"/><TimeSensor DEF="C"/>)"
+      R"(<X3D version="4.0" profile="Interchange"><Scene><Transform DEF="T"/><TimeSensor DEF="C"/>)"
       R"(<PositionInterpolator DEF="P"/>)"
       R"(<ROUTE fromNode="P" fromField="value_changed" toNode="T" toField="set_translation"/>)"
       R"(</Scene></X3D>)");
@@ -295,6 +295,102 @@ TEST_CASE("validate checks component names and positive levels across encodings"
                                R"(<component name="VendorExtension" level="1"/>)"
                                R"(</head><Scene/></X3D>)");
   CHECK(only(extension, Category::Syntax).empty());
+}
+
+TEST_CASE("validate reports a missing X3D 4.0 profile after a lenient read") {
+  for (const auto &doc : {
+           parse(R"(<X3D version="4.0"><Scene><Group/></Scene></X3D>)"),
+           sdk::parseDocument("#X3D V4.0 utf8\nGroup {}\n", sdk::Encoding::ClassicVRML),
+           sdk::parseDocument(R"({"X3D":{"@version":"4.0","Scene":{"-children":[{"Group":{}}]}}})",
+                              sdk::Encoding::JSON),
+       }) {
+    REQUIRE(doc.scene.rootNodes.size() == 1);
+    const auto diags = only(doc, Category::ProfileToken);
+    REQUIRE(diags.size() == 1);
+    CHECK(diags[0].severity == Severity::Error);
+    CHECK(diags[0].message == "X3D document requires a PROFILE declaration");
+  }
+  CHECK(only(parse(R"(<X3D version="4.0" profile="Core"><Scene/></X3D>)"),
+             Category::ProfileToken).empty());
+  CHECK(only(sdk::X3DDocument{}, Category::ProfileToken).empty());
+}
+
+TEST_CASE("validate checks metadata names and node field types") {
+  const auto unnamed = parse(R"(<X3D version="4.0" profile="Full"><Scene>)"
+                             R"(<MetadataString DEF="M"/><Group><MetadataString USE="M" containerField="metadata"/></Group>)"
+                             R"(</Scene></X3D>)");
+  const auto nameDiags = only(unnamed, Category::Value);
+  REQUIRE(nameDiags.size() == 1);
+  CHECK(nameDiags[0].message == "MetadataString.name must be nonempty");
+
+  const auto mistyped = parse(R"(<X3D version="4.0" profile="Full"><Scene>)"
+                              R"(<WorldInfo><Group containerField="metadata"/></WorldInfo>)"
+                              R"(<MetadataSet name="set"><Group containerField="value"/></MetadataSet>)"
+                              R"(</Scene></X3D>)");
+  const auto typeDiags = only(mistyped, Category::Value);
+  REQUIRE(typeDiags.size() == 2);
+  CHECK(typeDiags[0].message == "WorldInfo.metadata requires X3DMetadataObject");
+  CHECK(typeDiags[1].message == "MetadataSet.value requires X3DMetadataObject");
+
+  const auto valid = parse(R"(<X3D version="4.0" profile="Full"><Scene><WorldInfo>)"
+                           R"(<MetadataSet name="set" containerField="metadata">)"
+                           R"(<MetadataString name="label" containerField="value"/>)"
+                           R"(</MetadataSet></WorldInfo></Scene></X3D>)");
+  CHECK(sdk::validate(valid).valid());
+}
+
+TEST_CASE("Core profile retains metadata and names at the Annex A limits") {
+  std::string longestName;
+  for (int i = 0; i < 25; ++i) longestName += "\xC3\xA9";
+  std::string longestText;
+  for (int i = 0; i < 7500; ++i) longestText += "\xF0\x9F\x8C\x90";
+  REQUIRE(longestName.size() == 50);
+  REQUIRE(longestText.size() == 30000);
+
+  std::string xml = R"(<X3D version="4.0" profile="Core"><Scene>)";
+  xml += R"(<MetadataSet DEF=")" + longestName + R"(" name="set">)";
+  xml += R"(<MetadataDouble DEF="D" name="d" value=")";
+  for (int i = 0; i < 1000; ++i) xml += "1.0000000000001 ";
+  xml += R"("/><MetadataFloat DEF="F" name="f" value=")";
+  for (int i = 0; i < 1000; ++i) xml += "0.25 ";
+  xml += R"("/><MetadataInteger DEF="I" name="i" value=")";
+  for (int i = 0; i < 20000; ++i) xml += "-7 ";
+  xml += R"("/><MetadataString DEF="S" name="s" reference=")" + longestText + R"(" value=')";
+  for (int i = 0; i < 10; ++i) xml += "\"" + longestText + "\" ";
+  xml += R"('/>)";
+  for (int i = 4; i < 500; ++i) xml += R"(<MetadataBoolean name="flag" value="true"/>)";
+  xml += R"(</MetadataSet><MetadataString DEF="Copy" name="copy"/>)"
+         R"(<ROUTE fromNode="S" fromField="value_changed" toNode="Copy" toField="set_value"/>)"
+         R"(</Scene></X3D>)";
+
+  auto doc = parse(xml.c_str());
+  CHECK(sdk::validate(doc).valid());
+  auto session = sdk::RuntimeSession::create(std::move(doc));
+  const auto valueOf = [&](const std::string &def, const std::string &name = "value") {
+    const auto node = session->scene().resolve(def);
+    REQUIRE(node);
+    const auto *field = sdk::findField(*node, name);
+    REQUIRE(field);
+    const auto value = sdk::readFieldValue(*node, *field);
+    REQUIRE(value);
+    return *value;
+  };
+  using namespace x3d::core;
+  CHECK(*valueOf("D").get<MFDouble>() == MFDouble(1000, 1.0000000000001));
+  CHECK(*valueOf("F").get<MFFloat>() == MFFloat(1000, 0.25f));
+  CHECK(*valueOf("I").get<MFInt32>() == MFInt32(20000, -7));
+  CHECK(*valueOf("S").get<MFString>() == MFString(10, longestText));
+  CHECK(*valueOf("S", "reference").get<SFString>() == longestText);
+  CHECK(valueOf(longestName).get<MFNode>()->size() == 500);
+
+  auto edited = MFString(10, longestText);
+  edited.back().replace(0, 4, "\xF0\x9F\x98\x80");
+  const auto source = session->scene().resolve("S");
+  REQUIRE(source);
+  CHECK(session->context().postEvent(source.get(), "set_value",
+            sdk::FieldValue::of(X3DFieldType::MFString, edited)) == sdk::FieldWriteResult::Ok);
+  session->tick(1.0);
+  CHECK(*valueOf("Copy").get<MFString>() == edited);
 }
 
 TEST_CASE("a lower component declaration preserves the profile's support level") {

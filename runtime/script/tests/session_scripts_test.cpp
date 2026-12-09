@@ -110,6 +110,29 @@ TEST_CASE(
   CHECK(translation(*session, "T").x == 2);
 }
 
+TEST_CASE("session scripts: omitted time and homogeneous vectors use X3D defaults") {
+  const std::string body = R"(
+    <Transform DEF='T'/>
+    <Script DEF='S'>
+      <field name='start' type='SFTime' accessType='initializeOnly'/>
+      <field name='pointFloat' type='SFVec4f' accessType='initializeOnly'/>
+      <field name='pointDouble' type='SFVec4d' accessType='initializeOnly'/>
+      <field name='out' type='SFVec3f' accessType='outputOnly'/>
+      <![CDATA[ecmascript:
+        function initialize() {
+          out = new SFVec3f(start, pointFloat.w, pointDouble.w);
+        }
+      ]]>
+    </Script>
+    <ROUTE fromNode='S' fromField='out' toNode='T' toField='translation'/>
+  )";
+  SessionOptions options;
+  options.scripts = ecmascript();
+  auto session = RuntimeSession::create(codec::parseDocument(scene(body)), options);
+  session->tick(0);
+  CHECK(translation(*session, "T") == core::SFVec3f{-1, 1, 1});
+}
+
 TEST_CASE("session scripts: a Script url fetched Pending runs once its bytes "
           "arrive") {
   Host host;

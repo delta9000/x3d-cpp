@@ -38,3 +38,12 @@ Z:
 '22':
   sha256: 4424f2c94a67aeae1d3bd22d59da9876e656b0945b78bc84928ae5aee4381237
   summary: Reviewed local sensor volumes, lifecycle notifications, intersections and timestamps, shared placements and the three levels in Table 22.2.
+'5':
+  sha256: 9d0a67e184c2e5181cfe87c5f1846660fdbe5383f1b58ad6e71d3a5ea8bdd2be
+  summary: Reviewed field cardinality, the field defaults, representations and precision, image packing, strings and typed time values.
+'7':
+  sha256: af3797776b77e43fe6c1336e91e4bec2162b524c47439f91346da92d09d0e226
+  summary: Reviewed binding stacks, sensor ordering, metadata, scene statements and abstract types, and both Core support levels.
+A:
+  sha256: 2deaa25d7b8e72bbd3c99d660be1ff14c9b2f0c70486f6ace74d4b8d472b771d
+  summary: Reviewed the Core profile's component level, metadata node set and each file limit and browser minimum in Table A.4.

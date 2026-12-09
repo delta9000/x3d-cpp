@@ -1201,9 +1201,11 @@
 - id: core-declared-profile-required
   source: 7.2.5.3@3887a860eecc
   surface: document
-  status: gap
-  summary: The application declares the required profile at the beginning of the document.
-  remaining: Give strict validation a way to diagnose a missing profile while preserving lenient parse behavior.
+  status: partial
+  summary: Validation diagnoses a missing profile after a lenient read of a versioned X3D 4.0 XML, Classic or JSON document.
+  evidence:
+    - "native:validate reports a missing X3D 4.0 profile after a lenient read"
+  remaining: Check placement immediately after Header in Classic, validation of bare documents and the corresponding runtime rejection on a strict host.
 
 - id: core-reject-unsupported-profile
   source: 7.2.5.3@3a04f7a0c22a
@@ -3349,3 +3351,1564 @@
   evidence:
     - "model:TransformSensor.load"
   remaining: Verify the advertised level and all TransformSensor fields and close the union and event gaps.
+
+- id: field-types-ordered-multiple-values
+  source: 5.2.1/prose/1
+  surface: binding
+  status: verified
+  summary: The typed codec retains the order and cardinality of MF values. An empty list has a distinct typed representation.
+  evidence:
+    - "native:FieldValue: the strict codec round-trips a sample of every text type"
+    - "native:JSON retains an explicitly empty numeric MF field"
+
+- id: field-types-homogeneous-multiple-values
+  source: 5.2.2@25ca7e80f083
+  surface: binding
+  status: partial
+  summary: The typed field codec rejects nonmatching elements and incomplete MF tuples.
+  evidence:
+    - "native:FieldValue: the strict codec names what is wrong; the lenient one still pads"
+  remaining: Test mixed types in each on-disk encoding and exercise numeric, string and node fields at the actual document validation entry point.
+
+- id: field-types-single-value
+  source: 5.2.3/prose/1
+  surface: binding
+  status: verified
+  summary: The typed text API requires one complete value for every SF field that uses scalar or tuple text.
+  evidence:
+    - "native:FieldValue: the strict codec names what is wrong; the lenient one still pads"
+    - "native:FieldValue: the strict codec round-trips a sample of every text type"
+
+- id: field-types-bool-defaults
+  source: 5.3.1/prose/2
+  surface: binding
+  status: verified
+  summary: The generic field and omitted readable author-field defaults are FALSE for the single value and an empty list for its MF counterpart.
+  evidence:
+    - "native:FieldValue: X3D 4.0 type defaults agree with omitted author fields"
+
+- id: field-types-color-defaults
+  source: 5.3.2/prose/2
+  surface: binding
+  status: verified
+  summary: The generic field and omitted readable author-field defaults are (0 0 0) for the single value and an empty list for its MF counterpart.
+  evidence:
+    - "native:FieldValue: X3D 4.0 type defaults agree with omitted author fields"
+
+- id: field-types-color-rgba-defaults
+  source: 5.3.3/prose/2
+  surface: binding
+  status: verified
+  summary: The generic field and omitted readable author-field defaults are (0 0 0 0) for the single value and an empty list for its MF counterpart.
+  evidence:
+    - "native:FieldValue: X3D 4.0 type defaults agree with omitted author fields"
+
+- id: field-types-double-defaults
+  source: 5.3.4/prose/3
+  surface: binding
+  status: verified
+  summary: The generic field and omitted readable author-field defaults are zero for the single value and an empty list for its MF counterpart.
+  evidence:
+    - "native:FieldValue: X3D 4.0 type defaults agree with omitted author fields"
+
+- id: field-types-float-defaults
+  source: 5.3.5/prose/3
+  surface: binding
+  status: verified
+  summary: The generic field and omitted readable author-field defaults are zero for the single value and an empty list for its MF counterpart.
+  evidence:
+    - "native:FieldValue: X3D 4.0 type defaults agree with omitted author fields"
+
+- id: field-types-image-defaults
+  source: 5.3.6/prose/4
+  surface: binding
+  status: verified
+  summary: The generic field and omitted readable author-field defaults are an image with zero width, height and components for the single value and an empty list for its MF counterpart.
+  evidence:
+    - "native:FieldValue: X3D 4.0 type defaults agree with omitted author fields"
+
+- id: field-types-int32-defaults
+  source: 5.3.7/prose/2
+  surface: binding
+  status: verified
+  summary: The generic field and omitted readable author-field defaults are zero for the single value and an empty list for its MF counterpart.
+  evidence:
+    - "native:FieldValue: X3D 4.0 type defaults agree with omitted author fields"
+
+- id: field-types-matrix-3d-defaults
+  source: 5.3.8/prose/3
+  surface: binding
+  status: verified
+  summary: The generic field and omitted readable author-field defaults are the 3-by-3 identity matrix for the single value and an empty list for its MF counterpart.
+  evidence:
+    - "native:FieldValue: X3D 4.0 type defaults agree with omitted author fields"
+
+- id: field-types-matrix-3f-defaults
+  source: 5.3.9/prose/3
+  surface: binding
+  status: verified
+  summary: The generic field and omitted readable author-field defaults are the 3-by-3 identity matrix for the single value and an empty list for its MF counterpart.
+  evidence:
+    - "native:FieldValue: X3D 4.0 type defaults agree with omitted author fields"
+
+- id: field-types-matrix-4d-defaults
+  source: 5.3.10/prose/3
+  surface: binding
+  status: verified
+  summary: The generic field and omitted readable author-field defaults are the 4-by-4 identity matrix for the single value and an empty list for its MF counterpart.
+  evidence:
+    - "native:FieldValue: X3D 4.0 type defaults agree with omitted author fields"
+
+- id: field-types-matrix-4f-defaults
+  source: 5.3.11/prose/3
+  surface: binding
+  status: verified
+  summary: The generic field and omitted readable author-field defaults are the 4-by-4 identity matrix for the single value and an empty list for its MF counterpart.
+  evidence:
+    - "native:FieldValue: X3D 4.0 type defaults agree with omitted author fields"
+
+- id: field-types-node-defaults
+  source: 5.3.12/prose/2
+  surface: binding
+  status: verified
+  summary: The generic field and omitted readable author-field defaults are NULL for the single value and an empty list for its MF counterpart.
+  evidence:
+    - "native:FieldValue: X3D 4.0 type defaults agree with omitted author fields"
+
+- id: field-types-rotation-defaults
+  source: 5.3.13/prose/5
+  surface: binding
+  status: verified
+  summary: The generic field and omitted readable author-field defaults are axis (0 0 1) and angle zero for the single value and an empty list for its MF counterpart.
+  evidence:
+    - "native:FieldValue: X3D 4.0 type defaults agree with omitted author fields"
+
+- id: field-types-string-defaults
+  source: 5.3.14/prose/3
+  surface: binding
+  status: partial
+  summary: The generic field and omitted readable author-field defaults are an empty string for the single value and an empty list for its MF counterpart.
+  evidence:
+    - "native:FieldValue: X3D 4.0 type defaults agree with omitted author fields"
+  remaining: The test confirms the type default and readable author fields. Check outputOnly SFString before the first emitted event in each binding.
+
+- id: field-types-time-defaults
+  source: 5.3.15/prose/3
+  surface: binding
+  status: verified
+  summary: The generic field and omitted readable author-field defaults are minus one for the single value and an empty list for its MF counterpart.
+  evidence:
+    - "native:FieldValue: X3D 4.0 type defaults agree with omitted author fields"
+    - "native:session scripts: omitted time and homogeneous vectors use X3D defaults"
+
+- id: field-types-vec-2d-defaults
+  source: 5.3.16/prose/2
+  surface: binding
+  status: verified
+  summary: The generic field and omitted readable author-field defaults are (0 0) for the single value and an empty list for its MF counterpart.
+  evidence:
+    - "native:FieldValue: X3D 4.0 type defaults agree with omitted author fields"
+
+- id: field-types-vec-2f-defaults
+  source: 5.3.17/prose/2
+  surface: binding
+  status: verified
+  summary: The generic field and omitted readable author-field defaults are (0 0) for the single value and an empty list for its MF counterpart.
+  evidence:
+    - "native:FieldValue: X3D 4.0 type defaults agree with omitted author fields"
+
+- id: field-types-vec-3d-defaults
+  source: 5.3.18/prose/2
+  surface: binding
+  status: verified
+  summary: The generic field and omitted readable author-field defaults are (0 0 0) for the single value and an empty list for its MF counterpart.
+  evidence:
+    - "native:FieldValue: X3D 4.0 type defaults agree with omitted author fields"
+
+- id: field-types-vec-3f-defaults
+  source: 5.3.19/prose/2
+  surface: binding
+  status: verified
+  summary: The generic field and omitted readable author-field defaults are (0 0 0) for the single value and an empty list for its MF counterpart.
+  evidence:
+    - "native:FieldValue: X3D 4.0 type defaults agree with omitted author fields"
+
+- id: field-types-vec-4d-defaults
+  source: 5.3.20/prose/2
+  surface: binding
+  status: verified
+  summary: The generic field and omitted readable author-field defaults are (0 0 0 1) for the single value and an empty list for its MF counterpart.
+  evidence:
+    - "native:FieldValue: X3D 4.0 type defaults agree with omitted author fields"
+    - "native:session scripts: omitted time and homogeneous vectors use X3D defaults"
+
+- id: field-types-vec-4f-defaults
+  source: 5.3.21/prose/2
+  surface: binding
+  status: verified
+  summary: The generic field and omitted readable author-field defaults are (0 0 0 1) for the single value and an empty list for its MF counterpart.
+  evidence:
+    - "native:FieldValue: X3D 4.0 type defaults agree with omitted author fields"
+    - "native:session scripts: omitted time and homogeneous vectors use X3D defaults"
+
+- id: field-types-boolean-values
+  source: 5.3.1/prose/1
+  surface: binding
+  status: verified
+  summary: The typed field codec round-trips both Boolean states, including inside lists.
+  evidence:
+    - "native:FieldValue: the strict codec round-trips a sample of every text type"
+
+- id: field-types-rgb-values
+  source: 5.3.2/prose/1
+  surface: document
+  status: partial
+  summary: RGB colors have three components and out-of-range components in generated node fields are diagnosed.
+  evidence:
+    - "native:fval extended: color RGBA distinct from color"
+    - "native:range validate audit: MFColor reports per element and per component"
+  remaining: Exercise range diagnostics for dynamically declared SFColor and MFColor fields.
+
+- id: field-types-rgba-values
+  source: 5.3.3/prose/1
+  surface: document
+  status: partial
+  summary: RGBA colors have four components and alpha shares the zero-to-one component range.
+  evidence:
+    - "native:fval extended: color RGBA round trip"
+    - "native:range validate audit: SFColorRGBA validates all four components"
+  remaining: Exercise all four component ranges on dynamically declared fields and alpha endpoints in the renderers.
+
+- id: field-types-double-representation
+  source: 5.3.4/prose/1
+  surface: binding
+  status: verified
+  summary: The typed double codec preserves values beyond the range of a single-precision float.
+  evidence:
+    - "native:FieldValue: the strict codec names what is wrong; the lenient one still pads"
+    - "native:fval extended: shortest round trip formatting"
+
+- id: field-types-double-precision
+  source: 5.3.4/prose/2
+  surface: binding
+  status: partial
+  summary: The runtime represents SFDouble and MFDouble components as double-precision floating-point values.
+  evidence:
+    - "native:fval extended: shortest round trip formatting"
+    - "native:FieldValue: the strict codec round-trips a sample of every text type"
+  remaining: Verify the supported precision and exponent range together across the exposed bindings and document encodings.
+
+- id: field-types-float-representation
+  source: 5.3.5/prose/1
+  surface: binding
+  status: verified
+  summary: The typed float codec accepts in-range values and diagnoses input above the single-precision range.
+  evidence:
+    - "native:FieldValue: the strict codec names what is wrong; the lenient one still pads"
+    - "native:fval extended: shortest round trip formatting"
+
+- id: field-types-float-precision
+  source: 5.3.5/prose/2
+  surface: binding
+  status: partial
+  summary: The runtime represents SFFloat and MFFloat components as single-precision floating-point values.
+  evidence:
+    - "native:fval extended: shortest round trip formatting"
+    - "native:FieldValue: the strict codec round-trips a sample of every text type"
+  remaining: Verify the precision and exponent bounds together across the exposed bindings and document encodings.
+
+- id: field-types-image-dimensions-and-array
+  source: 5.3.6/prose/1
+  surface: binding
+  status: verified
+  summary: Packed images carry a dimension and channel header with one token per pixel. MFImage can store different dimensions and channel counts in each image.
+  evidence:
+    - "native:fval extended: image two by two"
+    - "native:fval extended: MFImage"
+
+- id: field-types-image-channel-order
+  source: 5.3.6/prose/2
+  surface: binding
+  status: partial
+  summary: Packed pixels carry full-width channel bytes, with alpha the low byte in intensity-alpha and RGBA images.
+  evidence:
+    - "native:fval extended: image one component"
+    - "native:fval extended: image three component packing"
+    - "native:fval extended: image four component"
+    - "native:FieldValue: the strict codec round-trips a sample of every text type"
+  remaining: Assert the two-component byte sequence and rendered intensity and alpha independently.
+
+- id: field-types-image-pixel-order
+  source: 5.3.6/prose/3
+  surface: binding
+  status: partial
+  summary: Unsigned packed pixels admit hexadecimal and decimal input and enumerate positions from bottom left across each row.
+  evidence:
+    - "native:fval extended: image hex pixel"
+    - "native:x3d_cpuraster_texture_projector_test"
+  remaining: Verify unsigned decimal values above the signed 32-bit boundary on each document reader.
+
+- id: field-types-signed-int32
+  source: 5.3.7/prose/1
+  surface: binding
+  status: verified
+  summary: The typed codec preserves negative integers and rejects values above the signed 32-bit range.
+  evidence:
+    - "native:FieldValue: the strict codec round-trips a sample of every text type"
+    - "native:FieldValue: the strict codec names what is wrong; the lenient one still pads"
+
+- id: field-types-matrix-3d-arity
+  source: 5.3.8/prose/1
+  surface: binding
+  status: verified
+  summary: The typed codec round-trips single and multiple 3-by-3 double-precision matrices.
+  evidence:
+    - "native:FieldValue: the strict codec round-trips a sample of every text type"
+    - "native:fval extended: Matrix3d round trip"
+
+- id: field-types-matrix-3d-row-major
+  source: 5.3.8/prose/2
+  surface: binding
+  status: partial
+  summary: The 3-by-3 double-precision matrix orders components by rows and stores translation in the last row.
+  evidence:
+    - "native:fval extended: Matrix3d round trip"
+  remaining: Verify independently applied translation and representative asymmetric entries across encoding and binding surfaces.
+
+- id: field-types-matrix-3f-arity
+  source: 5.3.9/prose/1
+  surface: binding
+  status: verified
+  summary: The typed codec round-trips single and multiple 3-by-3 single-precision matrices.
+  evidence:
+    - "native:FieldValue: the strict codec round-trips a sample of every text type"
+    - "native:fval extended: Matrix3f round trip"
+
+- id: field-types-matrix-3f-row-major
+  source: 5.3.9/prose/2
+  surface: binding
+  status: partial
+  summary: The 3-by-3 single-precision matrix orders components by rows and stores translation in the last row.
+  evidence:
+    - "native:fval extended: Matrix3f round trip"
+  remaining: Verify independently applied translation and representative asymmetric entries across encoding and binding surfaces.
+
+- id: field-types-matrix-4d-arity
+  source: 5.3.10/prose/1
+  surface: binding
+  status: verified
+  summary: The typed codec round-trips single and multiple 4-by-4 double-precision matrices.
+  evidence:
+    - "native:FieldValue: the strict codec round-trips a sample of every text type"
+    - "native:fval extended: Matrix4d row major"
+
+- id: field-types-matrix-4d-row-major
+  source: 5.3.10/prose/2
+  surface: binding
+  status: partial
+  summary: The 4-by-4 double-precision matrix orders components by rows and stores translation in the last row.
+  evidence:
+    - "native:fval extended: Matrix4d row major"
+  remaining: Verify independently applied translation and representative asymmetric entries across encoding and binding surfaces.
+
+- id: field-types-matrix-4f-arity
+  source: 5.3.11/prose/1
+  surface: binding
+  status: verified
+  summary: The typed codec round-trips single and multiple 4-by-4 single-precision matrices.
+  evidence:
+    - "native:FieldValue: the strict codec round-trips a sample of every text type"
+    - "native:fval extended: Matrix4f translation"
+
+- id: field-types-matrix-4f-row-major
+  source: 5.3.11/prose/2
+  surface: binding
+  status: verified
+  summary: The 4-by-4 single-precision matrix orders components by rows and stores translation in the last row.
+  evidence:
+    - "native:fval extended: Matrix4f translation"
+
+- id: field-types-node-single-and-list
+  source: 5.3.12/prose/1
+  surface: binding
+  status: verified
+  summary: SFNode and MFNode store a single node and an ordered node list respectively.
+  evidence:
+    - "native:FieldValue: every field type round-trips read -> write -> read through reflection"
+    - "native:roundtrip_test: USE + ROUTE survive XML->JSON->VRML->XML"
+
+- id: field-types-axis-angle-representation
+  source: 5.3.13/prose/1
+  surface: binding
+  status: verified
+  summary: Rotations round-trip a three-component axis and one angle. An MF field stores a list of such rotations.
+  evidence:
+    - "native:fval extended: rotation custom round trip"
+    - "native:fval extended: MFRotation round trip"
+
+- id: field-types-normalized-rotation-axis
+  source: 5.3.13/prose/1
+  surface: document
+  status: gap
+  summary: The authored vector part of an axis-angle rotation is normalized.
+  remaining: Validate the axis length with a practical tolerance and settle degenerate rotations before rejecting them in the document validator.
+
+- id: field-types-rotation-matrix
+  source: 5.3.13/prose/3
+  surface: binding
+  status: gap
+  summary: The axis-angle rotation determines a right-handed matrix with the published coefficient order.
+  remaining: Verify the matrix independently for an oblique unit axis and declared angle units.
+
+- id: field-types-string-utf8-values
+  source: 5.3.14/prose/1
+  surface: document
+  status: partial
+  summary: The readers recognize malformed UTF-8 and the codec retains valid string values through round trips.
+  evidence:
+    - "native:malformed UTF-8 input is a Value reader warning"
+    - "native:writers replace malformed UTF-8 with U+FFFD"
+    - "native:fval extended: MFString round trip"
+  remaining: Build a non-ASCII string round trip covering one through four byte sequences across all document encodings.
+
+- id: field-types-string-linefeeds-and-hash
+  source: 5.3.14/prose/2
+  surface: document
+  status: partial
+  summary: A field string can include linefeeds and hash characters.
+  evidence:
+    - "native:codec string hardening: VRML string escaping"
+    - "native:codec string hardening: JSON control chars"
+  remaining: Verify the same value containing both characters survives all supported document encodings.
+
+- id: field-types-utf-reference-history
+  source: 5.3.14/prose/9
+  surface: reference
+  status: informative
+  summary: The historical description includes five and six octet forms in its explanatory UTF diagram.
+  remaining: Use the referenced character standard for valid UTF-8 input. The project flags malformed byte sequences.
+
+- id: field-types-time-precision-and-epoch
+  source: 5.3.15/prose/1
+  surface: binding
+  status: partial
+  summary: Time values are double-precision seconds relative to the host time origin.
+  evidence:
+    - "native:FieldValue: the strict codec round-trips a sample of every text type"
+    - "scene:Time/negative-epoch-clocks-share-phase:First.time"
+  remaining: Verify the host time origin and precision at large epoch timestamps.
+
+- id: field-types-nonnegative-durations
+  source: 5.3.15/prose/2
+  surface: document
+  status: gap
+  summary: Negative durations are invalid while negative absolute timestamps can be represented.
+  remaining: Audit semantic duration fields for validation coverage. The primitive SFTime type permits signed values.
+
+- id: field-types-vec-2d-arity
+  source: 5.3.16/prose/1
+  surface: binding
+  status: verified
+  summary: The typed codec round-trips 2-component double-precision vectors as a single tuple or a list of tuples.
+  evidence:
+    - "native:FieldValue: the strict codec round-trips a sample of every text type"
+
+- id: field-types-vec-2f-arity
+  source: 5.3.17/prose/1
+  surface: binding
+  status: verified
+  summary: The typed codec round-trips 2-component single-precision vectors as a single tuple or a list of tuples.
+  evidence:
+    - "native:FieldValue: the strict codec round-trips a sample of every text type"
+
+- id: field-types-vec-3d-arity
+  source: 5.3.18/prose/1
+  surface: binding
+  status: verified
+  summary: The typed codec round-trips 3-component double-precision vectors as a single tuple or a list of tuples.
+  evidence:
+    - "native:FieldValue: the strict codec round-trips a sample of every text type"
+
+- id: field-types-vec-3f-arity
+  source: 5.3.19/prose/1
+  surface: binding
+  status: verified
+  summary: The typed codec round-trips 3-component single-precision vectors as a single tuple or a list of tuples.
+  evidence:
+    - "native:FieldValue: the strict codec round-trips a sample of every text type"
+
+- id: field-types-vec-4d-arity
+  source: 5.3.20/prose/1
+  surface: binding
+  status: verified
+  summary: The typed codec round-trips 4-component double-precision vectors as a single tuple or a list of tuples.
+  evidence:
+    - "native:FieldValue: the strict codec round-trips a sample of every text type"
+
+- id: field-types-vec-4f-arity
+  source: 5.3.21/prose/1
+  surface: binding
+  status: verified
+  summary: The typed codec round-trips 4-component single-precision vectors as a single tuple or a list of tuples.
+  evidence:
+    - "native:FieldValue: the strict codec round-trips a sample of every text type"
+
+- id: core-review-core-prerequisite
+  source: 7.2.1/prose/9
+  surface: host
+  status: gap
+  summary: Core is the prerequisite underlying the other components.
+  remaining: Verify the configured host reports the Core capabilities required by every component it advertises.
+
+- id: core-review-bindable-per-layer
+  source: 7.2.2@64ab7f1d113a
+  surface: runtime
+  status: partial
+  summary: Independent layer stacks bind Viewpoints and NavigationInfo and accept layer-local changes.
+  evidence:
+    - "native:HUD fixture: each layer binds its own Viewpoint and NavigationInfo"
+    - "native:set_bind binds within the node's own layer"
+  remaining: Verify distinct Fog and Background stacks across the same layers and each category's transition outputs.
+
+- id: core-review-bindable-single-scene-stacks
+  source: 7.2.2@6016df627baa
+  surface: runtime
+  status: verified
+  summary: Without LayerSet a single scene has different binding categories in one set of stacks.
+  evidence:
+    - "native:binding system: defaults bind per category and set_bind switches Viewpoints"
+
+- id: core-review-bind-stack-empty-default
+  source: 7.2.2/prose/5
+  surface: host
+  status: gap
+  summary: Default bindable field values supply world state when a stack is empty.
+  remaining: Pop the final binding in every category and compare world state to a scene with no authored node of that category.
+
+- id: core-review-bind-first-at-load
+  source: 7.2.2/prose/8
+  surface: runtime
+  status: partial
+  summary: The first encountered Viewpoint can be the primary node of a local prototype instance.
+  evidence:
+    - "native:first proto viewpoint binds test"
+    - "native:binding system: defaults bind per category and set_bind switches Viewpoints"
+  remaining: Exercise first bind isBound for every category, including an instance before nodes that will be excluded.
+
+- id: core-review-bind-excluded-sources
+  source: 7.2.2/prose/8
+  surface: runtime
+  status: gap
+  summary: Nodes from loaded Inlines and browser-created documents are excluded from initial binding.
+  remaining: Compare initial binding against an earlier Inline node and against both string and URL browser insertion.
+
+- id: core-review-bind-push-and-pop
+  source: 7.2.2/prose/10
+  surface: runtime
+  status: verified
+  summary: TRUE pushes a new active Background and FALSE pops it, restoring the previous one.
+  evidence:
+    - "scene:Core/ignored-bind-requests-and-stack-pop:First.isBound"
+    - "scene:Core/ignored-bind-requests-and-stack-pop:Second.isBound"
+
+- id: core-review-bind-idempotent
+  source: 7.2.2/prose/11
+  surface: runtime
+  status: verified
+  summary: TRUE sent to an already active Background emits no duplicate binding event.
+  evidence:
+    - "scene:Core/ignored-bind-requests-and-stack-pop:Second.isBound"
+
+- id: core-review-bind-absent-false
+  source: 7.2.2/prose/15
+  surface: runtime
+  status: verified
+  summary: FALSE sent to a Background absent from the stack leaves it unchanged and sends no binding event.
+  evidence:
+    - "scene:Core/ignored-bind-requests-and-stack-pop:First.isBound"
+    - "scene:Core/ignored-bind-requests-and-stack-pop:Second.isBound"
+
+- id: core-review-bind-removed-middle
+  source: 7.2.2/prose/12
+  surface: runtime
+  status: partial
+  summary: Unbinding a down-stack node removes it without an isBound event.
+  evidence:
+    - "native:binding stack audit: rapid bind and unbind transitions"
+  remaining: Verify the routed effect of removing a buried node when later restoring the stack.
+
+- id: core-review-bind-simultaneous-outputs
+  source: 7.2.2/prose/16
+  surface: runtime
+  status: verified
+  summary: The departing and arriving Background nodes emit isBound at the same timestamp.
+  evidence:
+    - "scene:Core/ignored-bind-requests-and-stack-pop:First.isBound"
+    - "scene:Core/ignored-bind-requests-and-stack-pop:Second.isBound"
+
+- id: core-review-bind-deletion
+  source: 7.2.2/prose/17
+  surface: runtime
+  status: partial
+  summary: Deleting a bound node follows the same behavior as set_bind FALSE.
+  evidence:
+    - "native:bindable tick: set_bind through tick switches and restores the bound Viewpoint"
+  remaining: Exercise full graph removal and deletion at the boundary, including an existing ROUTE from the removed node.
+
+- id: core-review-bind-script-reference
+  source: 7.2.2/prose/18
+  surface: binding
+  status: gap
+  summary: A Script can use its reference to a bindable node to send a binding request.
+  remaining: Exercise an SFNode USE reference and a direct binding request from the configured SAI implementation.
+
+- id: core-review-bind-collision-adjustment
+  source: 7.2.2@f632230cb417
+  surface: host
+  status: gap
+  summary: Navigation resolves geometry collisions caused by binding a new pose as it would for interactive motion.
+  remaining: Bind a Viewpoint whose initial pose intersects an obstacle and compare to a navigation move that reaches the same point.
+
+- id: core-review-bind-undefined-placements
+  source: 7.2.2/prose/19
+  surface: reference
+  status: informative
+  summary: The binding clause leaves multiply placed bindables and bindables under child-disabling nodes with undefined results.
+  remaining: No particular bound state is required by these undefined cases.
+
+- id: core-review-sensors-ordered-inputs
+  source: 7.2.3@a74820a776d7
+  surface: runtime
+  status: partial
+  summary: Sensor events at distinct timestamps leave the world in the state reached by processing them in time order.
+  evidence:
+    - "scene:EnvironmentalSensor/visible-removal-and-reinsertion-timestamps:Stamp.triggerTime"
+  remaining: Add an independent mixed-sensor case with different timestamps and multiple routes that write the same field.
+
+- id: core-review-sensor-hierarchy
+  source: 7.2.3/prose/8
+  surface: runtime
+  status: verified
+  summary: Sensors can be children of grouping nodes and drive routed effects.
+  evidence:
+    - "scene:EnvironmentalSensor/visible-removal-and-reinsertion-timestamps:Visible.isActive"
+    - "scene:KeyDeviceSensor/key-sensor:Keys.keyPress"
+
+- id: core-review-sensor-abstract-fields
+  source: 7.3.7/grammar/1
+  surface: runtime
+  status: partial
+  summary: Concrete sensors expose enabled, description, metadata and activity for their particular detection condition.
+  evidence:
+    - "model:KeySensor.disabled"
+    - "model:ProximitySensor.enter"
+    - "model:VisibilitySensor.visible"
+  remaining: Verify inherited signatures and defaults across the sensor families. Description presentation is browser-defined.
+
+- id: core-review-metadata-field-type
+  source: 7.2.4.3/prose/1
+  surface: document
+  status: verified
+  summary: Document validation requires X3DMetadataObject children in an authored metadata field.
+  evidence:
+    - "native:validate checks metadata names and node field types"
+
+- id: core-review-metadata-name
+  source: 7.3.4/prose/2
+  surface: document
+  status: verified
+  summary: Document validation diagnoses empty metadata names, including one shared through USE, while allowing an omitted reference.
+  evidence:
+    - "native:validate checks metadata names and node field types"
+
+- id: core-review-metadata-mixed-set
+  source: 7.4.5/grammar/1
+  surface: document
+  status: verified
+  summary: A MetadataSet can hold heterogeneous metadata subclasses and its value field rejects ordinary child nodes during document validation.
+  evidence:
+    - "native:validate checks metadata names and node field types"
+    - "scene:Core/metadata-set:Set.value"
+
+- id: core-review-metadata-not-rendered
+  source: 7.2.4.3/prose/2
+  surface: runtime
+  status: verified
+  summary: Metadata can be addressed by DEF and edited without changing the rendered material.
+  evidence:
+    - "scene:Core/opaque-rendering-metadata:Hint.value"
+    - "scene:Core/opaque-rendering-metadata:items.Surface.material.transparency"
+
+- id: core-review-metadata-no-value-interpretation
+  source: 7.2.4.3/prose/3
+  surface: runtime
+  status: verified
+  summary: Metadata value and reference text do not become visual instructions on the parent.
+  evidence:
+    - "scene:Core/opaque-rendering-metadata:Hint.reference"
+    - "scene:Core/opaque-rendering-metadata:items.Surface.material.transparency"
+
+- id: core-review-metadata-world-routing
+  source: 7.2.4.4/prose/1
+  surface: runtime
+  status: verified
+  summary: A root WorldInfo can carry nested metadata accessible through events.
+  evidence:
+    - "scene:Core/world-metadata-routing:World.metadata"
+    - "scene:Core/world-metadata-routing:Description.value"
+    - "scene:Core/world-metadata-routing:World.info"
+
+- id: core-review-meta-statements
+  source: 7.2.5.6/prose/1
+  surface: binding
+  status: partial
+  summary: META stores document-level key and data strings separate from scene nodes.
+  evidence:
+    - "native:metadata_worldinfo_xml_roundtrip"
+  remaining: Verify META query and editing through each advertised host binding and check syntax order separately.
+
+- id: core-review-header-and-statement-order
+  source: 7.2.5.1/prose/1
+  surface: document
+  status: gap
+  summary: Header and PROFILE precede any COMPONENT, UNIT or META declarations, followed by scene content.
+  remaining: Assert authored header placement and statement ordering in each concrete encoding. Scope ordering rules to encodings that express ordered statements.
+
+- id: core-review-profile-token-spellings
+  source: 7.2.5.3/prose/5
+  surface: document
+  status: verified
+  summary: An unrecognized profile token remains available for repair and emits a diagnostic.
+  evidence:
+    - "native:profile_coerce_diagnosed_and_preserved_xml"
+    - "native:profile_coerce_classicvrml_and_json"
+
+- id: core-review-profile-component-equivalence
+  source: 7.2.5.3/prose/2
+  surface: document
+  status: partial
+  summary: A recognized profile expands to the version-specific component levels declared in its annex.
+  evidence:
+    - "native:Full profile uses the published levels for the source edition"
+  remaining: Verify every annex and all profile-specific restrictions in addition to component levels.
+
+- id: core-review-unit-unique-category
+  source: 7.2.5.5@72a21c8f5110
+  surface: document
+  status: verified
+  summary: A document with duplicate UNIT entries for the same category is rejected.
+  evidence:
+    - "native:unit_header_validation_all_encodings"
+
+- id: core-review-unit-default-bases
+  source: 7.2.5.5@baa46a157023
+  surface: runtime
+  status: partial
+  summary: Absent UNIT specifications leave standard base units in use.
+  evidence:
+    - "native:source unit provenance test"
+  remaining: Verify a file with every category omitted and check a length-, angle-, force- and mass-dependent runtime result.
+
+- id: core-review-unit-external-normalization
+  source: 7.2.5.5@edfa78482e2d
+  surface: runtime
+  status: partial
+  summary: Loaded externs and Inlines retain source units and are normalized without changing the root units.
+  evidence:
+    - "native:source unit provenance test"
+    - "native:Document writers write normalized UNIT values back in authoring units"
+  remaining: Compare independently measured authored scales for all base categories across both loading paths.
+
+- id: core-review-unit-minimum-edition
+  source: 7.2.5.5@0b3d8d704b40
+  surface: document
+  status: verified
+  summary: X3D 3.2 rejects UNIT declarations and 3.3 admits them in XML, Classic and JSON.
+  evidence:
+    - "native:unit_header_validation_all_encodings"
+
+- id: core-review-unit-category-and-factor
+  source: 7.2.5.5/prose/6
+  surface: document
+  status: verified
+  summary: UNIT validates a base-unit category, a nonempty name without whitespace and a positive numeric conversion factor.
+  evidence:
+    - "native:unit_header_validation_all_encodings"
+
+- id: core-review-unit-derived-quantities
+  source: 7.2.5.5/prose/8
+  surface: document
+  status: verified
+  summary: Direct declaration of a derived unit such as speed is rejected.
+  evidence:
+    - "native:unit_header_validation_all_encodings"
+
+- id: core-review-comments
+  source: 7.2.5.1/prose/24
+  surface: document
+  status: partial
+  summary: Comments do not become scene elements or change scene execution.
+  evidence:
+    - "native:Classic prototype metadata comments attach only to their next token"
+  remaining: Use equivalent files with and without ordinary comments in each claimed encoding and compare the entire observable scene.
+
+- id: core-review-route-statement
+  source: 7.2.5.7/prose/4
+  surface: document
+  status: partial
+  summary: A ROUTE identifies four endpoints and passes the source value across encoding round trips.
+  evidence:
+    - "native:roundtrip_test: USE + ROUTE survive XML->JSON->VRML->XML"
+    - "native:nested_route_xml_is_kept"
+  remaining: Verify a required type match and every supported statement placement without relying on the codec's preservation alone.
+
+- id: core-review-proto-statements
+  source: 7.2.5.8/prose/5
+  surface: document
+  status: partial
+  summary: A PROTO names a type, declares its typed interface and expands its body at instantiation.
+  evidence:
+    - "native:front door local expand test"
+    - "native:Full profile: PROTO and EXTERNPROTO retain 30 fields per access type"
+  remaining: Audit complete placement, access declarations and field defaults against 4.4.4 and the claimed encodings.
+
+- id: core-review-externproto-statements
+  source: 7.2.5.9/prose/5
+  surface: document
+  status: partial
+  summary: An EXTERNPROTO resolves a URL and exposes the referenced prototype through its declared interface.
+  evidence:
+    - "native:front door extern resolve test"
+    - "native:Full profile: PROTO and EXTERNPROTO retain 30 fields per access type"
+  remaining: Audit required interface matches, URL resolution behavior and all allowed statement placements along with 4.4.5.
+
+- id: core-review-proto-instance-placement
+  source: 7.3.6/prose/1
+  surface: document
+  status: partial
+  summary: A prototype instance can occupy a slot that accepts the primary node's type.
+  evidence:
+    - "native:direct default instance test"
+    - "native:scene child proto order test"
+  remaining: Exercise an Appearance prototype inside Shape and diagnose primaries that cannot occupy a selected field.
+
+- id: core-review-child-node-interface
+  source: 7.3.2/grammar/1
+  surface: runtime
+  status: partial
+  summary: Grouped X3DChildNode instances are eligible for children, addChildren and removeChildren.
+  evidence:
+    - "scene:EnvironmentalSensor/visible-removal-and-reinsertion-timestamps:Visible.isActive"
+  remaining: Verify inherited metadata and allowed child type constraints when those fields are edited.
+
+- id: core-review-boolean-metadata-values
+  source: 7.4.1/prose/1
+  surface: runtime
+  status: verified
+  summary: The metadata node stores its Booleans in value and exposes updates.
+  evidence:
+    - "scene:Core/metadata-boolean:Flag.value"
+
+- id: core-review-boolean-level-one
+  source: 7.5/table-7.2/11
+  surface: host
+  status: partial
+  summary: The Core level 1 node supports the full boolean metadata interface.
+  evidence:
+    - "scene:Core/metadata-boolean:Flag.value"
+    - "native:validate checks metadata names and node field types"
+  remaining: Verify each declared field and access signature on a named host along with the capability declaration.
+
+- id: core-review-double-metadata-values
+  source: 7.4.2/prose/1
+  surface: runtime
+  status: verified
+  summary: The metadata node stores its double-precision floats in value and exposes updates.
+  evidence:
+    - "scene:Core/metadata-double:Measure.value"
+
+- id: core-review-double-level-one
+  source: 7.5/table-7.2/12
+  surface: host
+  status: partial
+  summary: The Core level 1 node supports the full double metadata interface.
+  evidence:
+    - "scene:Core/metadata-double:Measure.value"
+    - "native:validate checks metadata names and node field types"
+  remaining: Verify each declared field and access signature on a named host along with the capability declaration.
+
+- id: core-review-float-metadata-values
+  source: 7.4.3/prose/1
+  surface: runtime
+  status: verified
+  summary: The metadata node stores its single-precision floats in value and exposes updates.
+  evidence:
+    - "scene:Core/metadata-float:Measure.value"
+
+- id: core-review-float-level-one
+  source: 7.5/table-7.2/13
+  surface: host
+  status: partial
+  summary: The Core level 1 node supports the full float metadata interface.
+  evidence:
+    - "scene:Core/metadata-float:Measure.value"
+    - "native:validate checks metadata names and node field types"
+  remaining: Verify each declared field and access signature on a named host along with the capability declaration.
+
+- id: core-review-integer-metadata-values
+  source: 7.4.4/prose/1
+  surface: runtime
+  status: verified
+  summary: The metadata node stores its integers in value and exposes updates.
+  evidence:
+    - "scene:Core/metadata-integer:Count.value"
+
+- id: core-review-integer-level-one
+  source: 7.5/table-7.2/14
+  surface: host
+  status: partial
+  summary: The Core level 1 node supports the full integer metadata interface.
+  evidence:
+    - "scene:Core/metadata-integer:Count.value"
+    - "native:validate checks metadata names and node field types"
+  remaining: Verify each declared field and access signature on a named host along with the capability declaration.
+
+- id: core-review-set-metadata-values
+  source: 7.4.5/prose/1
+  surface: runtime
+  status: verified
+  summary: The metadata node stores its metadata children in value and exposes updates.
+  evidence:
+    - "scene:Core/metadata-set:Set.value"
+
+- id: core-review-set-level-one
+  source: 7.5/table-7.2/15
+  surface: host
+  status: partial
+  summary: The Core level 1 node supports the full set metadata interface.
+  evidence:
+    - "scene:Core/metadata-set:Set.value"
+    - "native:validate checks metadata names and node field types"
+  remaining: Verify each declared field and access signature on a named host along with the capability declaration.
+
+- id: core-review-string-metadata-values
+  source: 7.4.6/prose/1
+  surface: runtime
+  status: verified
+  summary: The metadata node stores its strings in value and exposes updates.
+  evidence:
+    - "scene:Core/metadata-string:Text.value"
+
+- id: core-review-string-level-one
+  source: 7.5/table-7.2/16
+  surface: host
+  status: partial
+  summary: The Core level 1 node supports the full string metadata interface.
+  evidence:
+    - "scene:Core/metadata-string:Text.value"
+    - "native:validate checks metadata names and node field types"
+  remaining: Verify each declared field and access signature on a named host along with the capability declaration.
+
+- id: core-review-worldinfo-data-only
+  source: 7.4.7/prose/1
+  surface: runtime
+  status: verified
+  summary: WorldInfo holds title and info without creating render items.
+  evidence:
+    - "scene:Core/world-info:Info.title"
+    - "scene:Core/world-info:Info.info"
+    - "scene:Core/world-info:items"
+
+- id: core-review-worldinfo-parent-title
+  source: 7.4.7/prose/2
+  surface: host
+  status: gap
+  summary: The display title uses the first WorldInfo encountered in the parent scene ahead of any Inline title.
+  remaining: Verify title selection and display in a host when the scene contains several WorldInfo nodes and a loaded child.
+
+- id: core-review-level-one-world-info
+  source: 7.5/table-7.2/17
+  surface: host
+  status: partial
+  summary: Core level 1 supports the WorldInfo interface.
+  evidence:
+    - "scene:Core/world-info:Info.title"
+    - "scene:Core/world-info:Info.info"
+    - "scene:Core/world-metadata-routing:World.metadata"
+  remaining: Verify every field's access signature and host title selection.
+
+- id: core-review-level-one-statements
+  source: 7.5/table-7.2/18
+  surface: host
+  status: partial
+  summary: Core level 1 supports Header, PROFILE, COMPONENT, UNIT and META.
+  evidence:
+    - "native:unit_header_validation_all_encodings"
+    - "native:metadata_worldinfo_xml_roundtrip"
+  remaining: Verify all supported header forms and required ordering in the configured host.
+
+- id: core-review-level-one-fields
+  source: 7.5/table-7.2/19
+  surface: host
+  status: partial
+  summary: Core level 1 supports the field types defined in clause 5.
+  evidence:
+    - "native:FieldValue: X3D 4.0 type defaults agree with omitted author fields"
+    - "native:FieldValue: the strict codec round-trips a sample of every text type"
+  remaining: Check complete on-disk and runtime access to every type and the limits in Annex A.
+
+- id: core-review-level-one-events-and-routes
+  source: 7.5/table-7.2/20
+  surface: host
+  status: partial
+  summary: Core level 1 supports the event model and routing.
+  evidence:
+    - "native:cascade conformance: rtc5 cyclic redrive broken"
+    - "native:cascade conformance: rtc6 reeval within one tick"
+  remaining: Complete the clause 4 event-model audit and verify the host capability report.
+
+- id: core-review-levels-and-prerequisites
+  source: 7.5/table-7.2/2
+  surface: host
+  status: gap
+  summary: Both Core levels have no component prerequisites.
+  remaining: Exercise a Core-only configured host without depending on any other X3D component.
+
+- id: core-review-level-one-optional-prototyping
+  source: 7.5/table-7.2/22
+  surface: reference
+  status: informative
+  summary: Prototyping is permitted at Core level 1.
+  remaining: Core level 1 does not require prototyping. Full prototype behavior is required by level 2.
+
+- id: core-review-level-two-prototyping
+  source: 7.5/table-7.2/26
+  surface: host
+  status: partial
+  summary: Core level 2 supports local and external prototyping in addition to all level 1 features.
+  evidence:
+    - "native:Full profile: five nested PROTO definitions expand through the front door"
+    - "native:Full profile: PROTO and EXTERNPROTO retain 30 fields per access type"
+  remaining: Verify the complete prototype semantics and capabilities on a named host.
+
+- id: core-profile-level
+  source: A.3/table-A.2/2
+  surface: host
+  status: partial
+  summary: Core is the sole component required by the Core profile, at level 1.
+  evidence:
+    - "native:component declarations cover only their own component"
+    - "native:Core profile retains metadata and names at the Annex A limits"
+  remaining: Test the Core profile negotiation and capability report on the configured host.
+
+- id: core-profile-conformance-criteria
+  source: A.4/prose/1
+  surface: host
+  status: partial
+  summary: The Core profile inherits the conformance criteria of Core level 1.
+  evidence:
+    - "native:Core profile retains metadata and names at the Annex A limits"
+  remaining: Coverage for all required statements, routing and the event model is tracked under clause 7.
+
+- id: core-profile-ignored-fields-events
+  source: A.4/prose/2
+  surface: host
+  status: partial
+  summary: A display-ignored inputOutput field still propagates the corresponding changed event.
+  evidence:
+    - "scene:Core/opaque-rendering-metadata:Hint.value"
+  remaining: Verify an explicitly profile-ignored field through a named host; the existing evidence exercises metadata that has no visual effect.
+
+- id: core-profile-file-limits-and-host-minima
+  source: A.4/prose/2
+  surface: document
+  status: partial
+  summary: The file limit and the minimum browser support columns specify distinct requirements.
+  evidence:
+    - "native:Core profile retains metadata and names at the Annex A limits"
+  remaining: The positive limit fixture proves acceptance at the boundary. Check strict file diagnostics beyond each applicable limit.
+
+- id: core-profile-metadata-boolean
+  source: A.5/table-A.3/2
+  surface: host
+  status: partial
+  summary: The Core profile requires full support of the listed metadata boolean node.
+  evidence:
+    - "scene:Core/metadata-boolean:Flag.value"
+    - "native:validate checks metadata names and node field types"
+  remaining: Verify all field signatures and routed updates on a host advertising Core. Table A.3 supplies no additional field restrictions.
+
+- id: core-profile-metadata-double
+  source: A.5/table-A.3/3
+  surface: host
+  status: partial
+  summary: The Core profile requires full support of the listed metadata double node.
+  evidence:
+    - "scene:Core/metadata-double:Measure.value"
+    - "native:validate checks metadata names and node field types"
+  remaining: Verify all field signatures and routed updates on a host advertising Core. Table A.3 supplies no additional field restrictions.
+
+- id: core-profile-metadata-float
+  source: A.5/table-A.3/4
+  surface: host
+  status: partial
+  summary: The Core profile requires full support of the listed metadata float node.
+  evidence:
+    - "scene:Core/metadata-float:Measure.value"
+    - "native:validate checks metadata names and node field types"
+  remaining: Verify all field signatures and routed updates on a host advertising Core. Table A.3 supplies no additional field restrictions.
+
+- id: core-profile-metadata-integer
+  source: A.5/table-A.3/5
+  surface: host
+  status: partial
+  summary: The Core profile requires full support of the listed metadata integer node.
+  evidence:
+    - "scene:Core/metadata-integer:Count.value"
+    - "native:validate checks metadata names and node field types"
+  remaining: Verify all field signatures and routed updates on a host advertising Core. Table A.3 supplies no additional field restrictions.
+
+- id: core-profile-metadata-set
+  source: A.5/table-A.3/6
+  surface: host
+  status: partial
+  summary: The Core profile requires full support of the listed metadata set node.
+  evidence:
+    - "scene:Core/metadata-set:Set.value"
+    - "native:validate checks metadata names and node field types"
+  remaining: Verify all field signatures and routed updates on a host advertising Core. Table A.3 supplies no additional field restrictions.
+
+- id: core-profile-metadata-string
+  source: A.5/table-A.3/7
+  surface: host
+  status: partial
+  summary: The Core profile requires full support of the listed metadata string node.
+  evidence:
+    - "scene:Core/metadata-string:Text.value"
+    - "native:validate checks metadata names and node field types"
+  remaining: Verify all field signatures and routed updates on a host advertising Core. Table A.3 supplies no additional field restrictions.
+
+- id: core-profile-groups
+  source: A.6/table-A.4/2
+  surface: reference
+  status: informative
+  summary: The table lists 500 children and optional group bounds.
+  remaining: A.6 applies the general rows only to the metadata node set in A.5. That set has no such node or field. Added component requirements are tracked in their own clauses.
+
+- id: core-profile-interpolators
+  source: A.6/table-A.4/3
+  surface: reference
+  status: informative
+  summary: The table lists 1,000 key-value pairs.
+  remaining: A.6 applies the general rows only to the metadata node set in A.5. That set has no such node or field. Added component requirements are tracked in their own clauses.
+
+- id: core-profile-lights
+  source: A.6/table-A.4/4
+  surface: reference
+  status: informative
+  summary: The table lists eight simultaneous lights.
+  remaining: A.6 applies the general rows only to the metadata node set in A.5. That set has no such node or field. Added component requirements are tracked in their own clauses.
+
+- id: core-profile-sfvec2d
+  source: A.6/table-A.4/17
+  surface: reference
+  status: informative
+  summary: The table lists 15,000 values for SFVec2d.
+  remaining: A.6 applies the general rows only to the metadata node set in A.5. That set has no such node or field. Added component requirements are tracked in their own clauses.
+
+- id: core-profile-sfvec2f
+  source: A.6/table-A.4/18
+  surface: reference
+  status: informative
+  summary: The table lists 15,000 values for SFVec2f.
+  remaining: A.6 applies the general rows only to the metadata node set in A.5. That set has no such node or field. Added component requirements are tracked in their own clauses.
+
+- id: core-profile-sfvec3d
+  source: A.6/table-A.4/19
+  surface: reference
+  status: informative
+  summary: The table lists 15,000 values for SFVec3d.
+  remaining: A.6 applies the general rows only to the metadata node set in A.5. That set has no such node or field. Added component requirements are tracked in their own clauses.
+
+- id: core-profile-sfvec3f
+  source: A.6/table-A.4/20
+  surface: reference
+  status: informative
+  summary: The table lists 15,000 values for SFVec3f.
+  remaining: A.6 applies the general rows only to the metadata node set in A.5. That set has no such node or field. Added component requirements are tracked in their own clauses.
+
+- id: core-profile-name-utf8-boundary
+  source: A.6/table-A.4/5
+  surface: document
+  status: partial
+  summary: An authored metadata DEF containing 50 UTF-8 octets is retained and resolves successfully.
+  evidence:
+    - "native:Core profile retains metadata and names at the Annex A limits"
+  remaining: Verify field names at the same boundary and diagnose names over 50 octets where this restriction applies.
+
+- id: core-profile-sfbool
+  source: A.6/table-A.4/6
+  surface: host
+  status: partial
+  summary: The table states full SFBool support without additional field-size restrictions.
+  evidence:
+    - "native:FieldValue: X3D 4.0 type defaults agree with omitted author fields"
+    - "native:FieldValue: the strict codec round-trips a sample of every text type"
+  remaining: Verify field acceptance and behavior for each applicable concrete metadata property and the advertised runtime field API.
+
+- id: core-profile-sfcolor
+  source: A.6/table-A.4/7
+  surface: host
+  status: partial
+  summary: The table states full SFColor support without additional field-size restrictions.
+  evidence:
+    - "native:FieldValue: X3D 4.0 type defaults agree with omitted author fields"
+    - "native:FieldValue: the strict codec round-trips a sample of every text type"
+  remaining: Verify field acceptance and behavior for each applicable concrete metadata property and the advertised runtime field API.
+
+- id: core-profile-sfcolorrgba
+  source: A.6/table-A.4/8
+  surface: host
+  status: partial
+  summary: The table states full SFColorRGBA support without additional field-size restrictions.
+  evidence:
+    - "native:FieldValue: X3D 4.0 type defaults agree with omitted author fields"
+    - "native:FieldValue: the strict codec round-trips a sample of every text type"
+  remaining: Verify field acceptance and behavior for each applicable concrete metadata property and the advertised runtime field API.
+
+- id: core-profile-sffloat
+  source: A.6/table-A.4/10
+  surface: host
+  status: partial
+  summary: The table states full SFFloat support without additional field-size restrictions.
+  evidence:
+    - "native:FieldValue: X3D 4.0 type defaults agree with omitted author fields"
+    - "native:FieldValue: the strict codec round-trips a sample of every text type"
+  remaining: Verify field acceptance and behavior for each applicable concrete metadata property and the advertised runtime field API.
+
+- id: core-profile-sfint32
+  source: A.6/table-A.4/12
+  surface: host
+  status: partial
+  summary: The table states full SFInt32 support without additional field-size restrictions.
+  evidence:
+    - "native:FieldValue: X3D 4.0 type defaults agree with omitted author fields"
+    - "native:FieldValue: the strict codec round-trips a sample of every text type"
+  remaining: Verify field acceptance and behavior for each applicable concrete metadata property and the advertised runtime field API.
+
+- id: core-profile-sfnode
+  source: A.6/table-A.4/13
+  surface: host
+  status: partial
+  summary: The table states full SFNode support without additional field-size restrictions.
+  evidence:
+    - "native:FieldValue: X3D 4.0 type defaults agree with omitted author fields"
+    - "native:FieldValue: the strict codec round-trips a sample of every text type"
+  remaining: Verify field acceptance and behavior for each applicable concrete metadata property and the advertised runtime field API.
+
+- id: core-profile-sfrotation
+  source: A.6/table-A.4/14
+  surface: host
+  status: partial
+  summary: The table states full SFRotation support without additional field-size restrictions.
+  evidence:
+    - "native:FieldValue: X3D 4.0 type defaults agree with omitted author fields"
+    - "native:FieldValue: the strict codec round-trips a sample of every text type"
+  remaining: Verify field acceptance and behavior for each applicable concrete metadata property and the advertised runtime field API.
+
+- id: core-profile-sftime
+  source: A.6/table-A.4/16
+  surface: host
+  status: partial
+  summary: The table states full SFTime support without additional field-size restrictions.
+  evidence:
+    - "native:FieldValue: X3D 4.0 type defaults agree with omitted author fields"
+    - "native:FieldValue: the strict codec round-trips a sample of every text type"
+  remaining: Verify field acceptance and behavior for each applicable concrete metadata property and the advertised runtime field API.
+
+- id: core-profile-mfimage
+  source: A.6/table-A.4/25
+  surface: host
+  status: partial
+  summary: The table states full MFImage support without additional field-size restrictions.
+  evidence:
+    - "native:FieldValue: X3D 4.0 type defaults agree with omitted author fields"
+    - "native:FieldValue: the strict codec round-trips a sample of every text type"
+  remaining: Verify field acceptance and behavior for each applicable concrete metadata property and the advertised runtime field API.
+
+- id: core-profile-sfdouble-precision
+  source: A.6/table-A.4/9
+  surface: host
+  status: partial
+  summary: The Core table gives a minimum double range and precision.
+  evidence:
+    - "native:fval extended: shortest round trip formatting"
+  remaining: Verify the table's minimum numeric coverage across applicable host storage and codecs with extreme positive and negative values.
+
+- id: core-profile-image-width-height
+  source: A.6/table-A.4/11
+  surface: host
+  status: partial
+  summary: The table lists a 256 by 256 minimum supported SFImage size.
+  evidence:
+    - "native:x3d_cpuraster_interchange_test"
+  remaining: The existing fixture exercises the image boundary in a richer scene. Verify how this row applies to the Core profile's advertised field API.
+
+- id: core-profile-sfstring-octets
+  source: A.6/table-A.4/15
+  surface: host
+  status: verified
+  summary: The C++ session retains a MetadataString reference containing 30,000 UTF-8 octets.
+  evidence:
+    - "native:Core profile retains metadata and names at the Annex A limits"
+
+- id: core-profile-mfcolor
+  source: A.6/table-A.4/21
+  surface: host
+  status: partial
+  summary: The Core table lists a minimum capacity of 15,000 MFColor values.
+  evidence:
+    - "native:x3d_cpuraster_interchange_test"
+  remaining: The native boundary test uses a richer profile. Check any applicable Core metadata property and the configured host's field API.
+
+- id: core-profile-mfcolorrgba
+  source: A.6/table-A.4/22
+  surface: host
+  status: partial
+  summary: The Core table lists a minimum capacity of 15,000 MFColorRGBA values.
+  evidence:
+    - "native:x3d_cpuraster_interchange_test"
+  remaining: The native boundary test uses a richer profile. Check any applicable Core metadata property and the configured host's field API.
+
+- id: core-profile-mfdouble
+  source: A.6/table-A.4/23
+  surface: host
+  status: partial
+  summary: The Core table lists a minimum capacity of 1,000 MFDouble values.
+  evidence:
+    - "native:Core profile retains metadata and names at the Annex A limits"
+  remaining: The Core fixture checks field values at the boundary. Verify routed delivery of the full array and strict file-limit validation.
+
+- id: core-profile-mffloat
+  source: A.6/table-A.4/24
+  surface: host
+  status: partial
+  summary: The Core table lists a minimum capacity of 1,000 MFFloat values.
+  evidence:
+    - "native:Core profile retains metadata and names at the Annex A limits"
+  remaining: The Core fixture checks field values at the boundary. Verify routed delivery of the full array and strict file-limit validation.
+
+- id: core-profile-mfint32
+  source: A.6/table-A.4/26
+  surface: host
+  status: partial
+  summary: The Core table lists a minimum capacity of 20,000 MFInt32 values.
+  evidence:
+    - "native:Core profile retains metadata and names at the Annex A limits"
+  remaining: The Core fixture checks field values at the boundary. Verify routed delivery of the full array and strict file-limit validation.
+
+- id: core-profile-mfnode
+  source: A.6/table-A.4/27
+  surface: host
+  status: partial
+  summary: The Core table lists a minimum capacity of 500 MFNode values.
+  evidence:
+    - "native:Core profile retains metadata and names at the Annex A limits"
+  remaining: The Core fixture checks field values at the boundary. Verify routed delivery of the full array and strict file-limit validation.
+
+- id: core-profile-mfrotation
+  source: A.6/table-A.4/28
+  surface: host
+  status: partial
+  summary: The Core table lists a minimum capacity of 1,000 MFRotation values.
+  evidence:
+    - "native:x3d_cpuraster_interchange_test"
+  remaining: The native boundary test uses a richer profile. Check any applicable Core metadata property and the configured host's field API.
+
+- id: core-profile-mftime
+  source: A.6/table-A.4/30
+  surface: host
+  status: partial
+  summary: The Core table lists a minimum capacity of 1,000 MFTime values.
+  evidence:
+    - "native:x3d_cpuraster_interchange_test"
+  remaining: The native boundary test uses a richer profile. Check any applicable Core metadata property and the configured host's field API.
+
+- id: core-profile-mfvec2d
+  source: A.6/table-A.4/31
+  surface: host
+  status: partial
+  summary: The Core table lists a minimum capacity of 15,000 MFVec2d values.
+  evidence:
+    - "native:x3d_cpuraster_interchange_test"
+  remaining: The native boundary test uses a richer profile. Check any applicable Core metadata property and the configured host's field API.
+
+- id: core-profile-mfvec2f
+  source: A.6/table-A.4/32
+  surface: host
+  status: partial
+  summary: The Core table lists a minimum capacity of 15,000 MFVec2f values.
+  evidence:
+    - "native:x3d_cpuraster_interchange_test"
+  remaining: The native boundary test uses a richer profile. Check any applicable Core metadata property and the configured host's field API.
+
+- id: core-profile-mfvec3d
+  source: A.6/table-A.4/33
+  surface: host
+  status: partial
+  summary: The Core table lists a minimum capacity of 15,000 MFVec3d values.
+  evidence:
+    - "native:x3d_cpuraster_interchange_test"
+  remaining: The native boundary test uses a richer profile. Check any applicable Core metadata property and the configured host's field API.
+
+- id: core-profile-mfvec3f
+  source: A.6/table-A.4/34
+  surface: host
+  status: partial
+  summary: The Core table lists a minimum capacity of 15,000 MFVec3f values.
+  evidence:
+    - "native:x3d_cpuraster_interchange_test"
+  remaining: The native boundary test uses a richer profile. Check any applicable Core metadata property and the configured host's field API.
+
+- id: core-profile-mfstring-octets-and-count
+  source: A.6/table-A.4/29
+  surface: host
+  status: verified
+  summary: The C++ session retains ten strings of 30,000 UTF-8 octets each and routes a change to the full list.
+  evidence:
+    - "native:Core profile retains metadata and names at the Annex A limits"
+
+- id: core-profile-string-file-limits
+  source: A.6/table-A.4/29
+  surface: document
+  status: gap
+  summary: Applicable SFString and MFString properties stay within the Core profile's UTF-8 octet and list limits.
+  remaining: Diagnose over-limit fields in strict validation and add cases for every applicable metadata property.
+
+- id: event-model-output-and-input-access
+  source: 4.4.8.1/prose/2
+  surface: runtime
+  status: verified
+  summary: Output admission checks whether a field can act as an event source, and the route delivers it to a field with input access.
+  evidence:
+    - "native:output admission validates endpoints and never pre-mutates storage"
+    - "native:cascade alias audit: both aliases"
+
+- id: event-model-route-construction
+  source: 4.4.8.2/prose/1
+  surface: runtime
+  status: verified
+  summary: Authored routes and routes added at runtime establish event delivery paths.
+  evidence:
+    - "scene:TextureProjection/position-cascade-ignores-duplicate-route:Tail.set_location"
+    - "native:cascade dynamic route: mid cascade addroute no crash"
+
+- id: event-model-route-definition-order
+  source: 4.4.8.2@a0579dee6edc
+  surface: document
+  status: gap
+  summary: A ROUTE statement follows the definitions of its source and destination nodes.
+  remaining: Validate source order with independent lexical positions for XML, Classic and JSON, including Inline aliases and prototype scopes.
+
+- id: event-model-route-type-agreement
+  source: 4.4.8.2@9514bda52000
+  surface: document
+  status: partial
+  summary: Document validation diagnoses field type mismatches between endpoints.
+  evidence:
+    - "native:an unknown field is reported"
+    - "native:a type mismatch is reported"
+  remaining: Verify legal profile-specific exceptions and restrictions in each binding.
+
+- id: event-model-redundant-paths
+  source: 4.4.8.2/prose/4
+  surface: runtime
+  status: partial
+  summary: Repeating an authored route does not repeat delivery.
+  evidence:
+    - "scene:TextureProjection/position-cascade-ignores-duplicate-route:Follower.set_location"
+  remaining: Check repeated dynamic route creation through supported SAI paths, including endpoint name aliases.
+
+- id: event-model-proto-interface-routing
+  source: 4.4.8.2/prose/5
+  surface: runtime
+  status: partial
+  summary: A prototype can route events through its interface and between internal nodes.
+  evidence:
+    - "native:front door local expand test"
+    - "scene:Core/unrendered-prototype-peer-events:Receiver.startTime"
+  remaining: Verify interface-to-interface and Script-mediated paths for each supported access mode.
+
+- id: event-model-common-timestamp
+  source: 4.4.8.3/prose/1
+  surface: runtime
+  status: verified
+  summary: Insertion and its downstream trigger run at one timestamp, including a Script observation after post-processing.
+  evidence:
+    - "scene:EnvironmentalSensor/visible-removal-and-reinsertion-timestamps:Stamp.triggerTime"
+    - "scene:Scripting/post-processing-retains-event-time:Stamp.observe"
+
+- id: event-model-arbitrary-simultaneous-order
+  source: 4.4.8.3@1e71d7366e7e
+  surface: reference
+  status: informative
+  summary: Authors must tolerate arbitrary order among simultaneous deliveries.
+  remaining: Runtime tests should permit equivalent simultaneous orders and compare the cases whose state is defined.
+
+- id: event-model-camera-and-phase-order
+  source: 4.4.8.3@987f6f62e8d9
+  surface: runtime
+  status: partial
+  summary: Sensor updates and route drains repeat until the tick settles.
+  evidence:
+    - "native:cascade conformance: rtc6 reeval within one tick"
+    - "native:tick audit: multi pass chain"
+  remaining: Exercise the initial cascade, camera update, sensor passes, Particles and Physics in one integrated scene and confirm the prescribed order.
+
+- id: event-model-output-admission-limit
+  source: 4.4.8.3@2b1608b74d8a
+  surface: runtime
+  status: partial
+  summary: The tested generated outputs admit only one occurrence across system re-evaluation and nested drains in a tick.
+  evidence:
+    - "native:output admission guard spans system re-evaluation within a tick"
+    - "native:output admission covers the multi-value interpolator family"
+    - "native:output admission survives post-cascade process within a tick"
+  remaining: Audit runtime producers still using legacy event ingress and add coverage for each concrete output family.
+
+- id: event-model-per-route-limit
+  source: 4.4.8.3@f51ecc6352be
+  surface: runtime
+  status: partial
+  summary: Tested routes carry one output production across the same timestamp even when a producer is called repeatedly.
+  evidence:
+    - "native:cascade alias audit: alias per field cap"
+    - "scene:Core/cyclic-route-quiescence:B.value"
+  remaining: Verify the route guard across dynamic route edits, repeated inputOutput changes and every remaining legacy output path.
+
+- id: event-model-cyclic-sensor-dependencies
+  source: 4.4.8.4@4e45ee017b37
+  surface: runtime
+  status: partial
+  summary: Cyclic route delivery terminates without redriving a field that already emitted in the same timestamp.
+  evidence:
+    - "native:cascade conformance: rtc5 cyclic redrive broken"
+    - "scene:Core/cyclic-route-quiescence:B.value"
+  remaining: Exercise a cyclic dependency between different concrete sensor families.
+
+- id: event-model-fan-in
+  source: 4.4.8.5/prose/1
+  surface: runtime
+  status: verified
+  summary: Events from different sources reach the same inputOnly destination as separate simultaneous arrivals.
+  evidence:
+    - "native:output admission does not suppress inputOnly fan-in or loop arrivals"
+    - "native:output admission routes fan-in through the owning author-field store"
+
+- id: event-model-fan-out
+  source: 4.4.8.5/prose/2
+  surface: runtime
+  status: verified
+  summary: An output event reaches all destinations routed from that field in the same cascade.
+  evidence:
+    - "native:cascade: fanout"

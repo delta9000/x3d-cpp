@@ -25,10 +25,10 @@ enum class DiagnosticCategory : std::uint8_t {
   Proto,          ///< "proto": unresolved EXTERNPROTO, missing declaration, ...
   Inline,         ///< "inline": an Inline that did not load
   UnknownNode,    ///< "node": an unknown node element
-  Value,          ///< "value": a malformed value the reader coerced
+  Value,          ///< "value": a malformed value or one that violates a field constraint
   CyclicUse,      ///< "use": a USE inside the node it names
   Version,        ///< "version": content newer than the declared version
-  ProfileToken,   ///< "profile": an unknown profile token coerced to Interchange
+  ProfileToken,   ///< "profile": a missing or unknown profile declaration
   ProfileExceeded,///< "profile": a component above the declared profile
   Route,          ///< "route": a ROUTE that does not resolve or bind
   DuplicateMeta,  ///< "dup-meta": the same <meta> pair twice
