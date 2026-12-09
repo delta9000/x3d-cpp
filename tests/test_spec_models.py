@@ -74,7 +74,7 @@ def model_field(cls: type[fw.Model], node_fields, fname: str) -> tuple[str, str]
 
 
 # A model of the event model itself tests a statement, not a node.
-STATEMENTS = {"ROUTE"}
+STATEMENTS = {"ROUTE", "ExternProtoDeclare"}
 
 
 @pytest.mark.parametrize("name", sorted(MODELS))
@@ -1259,3 +1259,42 @@ def test_pick_object_type_and_geometry_38() -> None:
     vol.sensor_obj, vol.pg_obj, vol.criterion = ("ALL",), ("ALL",), "MATCH_ANY"
     assert vol.hits([(0.0, 0.0, 0.0), (10.0, 0.0, 0.0)], True) is True
     assert vol.hits([(3.0, 0.0, 0.0), (10.0, 0.0, 0.0)], True) is False
+
+
+def test_external_prototype_selects_and_initializes_its_implementation() -> None:
+    from tests.spec_models.statements import ExternalPrototype
+
+    model = instance(ExternalPrototype)
+    model.keys = [19, 37, 41]
+    model.named, model.missing_first, model.initial = True, True, None
+    event, = model.predict(model.sends).events[3]
+    assert event.want.values == (37,)
+    assert event.rule == "named-definition"
+    assert "url-fallback" in event.also
+    model.named = False
+    event, = model.predict(model.sends).events[3]
+    assert event.want.values == (19,)
+    model.initial = 100
+    event, = model.predict(model.sends).events[3]
+    assert event.want.values == (100,)
+
+
+def test_inline_length_unit_shows_enter_and_leave() -> None:
+    from tests.spec_models.statements import InlineLengthUnit
+
+    model = instance(InlineLengthUnit)
+    events = model.predict(model.sends).events
+    assert events[2][0].want.values == (False,)
+    assert events[3][0].want.values == (True,)
+
+
+def test_anchor_fragment_stays_unbound_without_activation() -> None:
+    from tests.spec_models.statements import AnchorFragment
+
+    model = instance(AnchorFragment)
+    model.empty, model.shadow = False, True
+    want, rule = model.predict(model.sends).stored[5]["V.isBound"]
+    assert want.values == (True,)
+    assert rule == "proto-hidden"
+    want, _ = model.predict([]).stored[5]["V.isBound"]
+    assert want.values == (False,)
