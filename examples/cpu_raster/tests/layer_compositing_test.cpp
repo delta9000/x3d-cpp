@@ -349,6 +349,31 @@ TEST_CASE("CPU renderer centers off-axis orthographic geometry with uniform pixe
   }
 }
 
+TEST_CASE("CPU renderer headlight follows viewer rotation and honors NavigationInfo across profiles") {
+  for (const std::string profile : {"Interchange", "Interactive", "Immersive", "MPEG4Interactive",
+                                    "CADInterchange", "MedicalInterchange", "Full"}) {
+    for (const bool rotated : {false, true}) {
+      for (const bool enabled : {false, true}) {
+        CAPTURE(profile);
+        CAPTURE(rotated);
+        CAPTURE(enabled);
+        const std::string view = rotated
+            ? "<Viewpoint position='10 0 0' orientation='0 1 0 1.57079633'/>"
+            : "<Viewpoint position='0 0 10'/>";
+        const std::string nav = enabled ? "<NavigationInfo/>" : "<NavigationInfo headlight='false'/>";
+        const auto frame = render("<X3D version='4.0' profile='" + profile + "'><Scene>" +
+            view + nav + R"(
+  <Shape><Appearance><Material diffuseColor='0.2 0.5 0.8' ambientIntensity='1'/></Appearance>
+    <Box/>
+  </Shape>
+</Scene></X3D>)");
+        checkPixel(frame, frame.width() / 2, frame.height() / 2,
+                   enabled ? cr::glsl::vec3{0.2f, 0.5f, 0.8f} : cr::glsl::vec3{0, 0, 0});
+      }
+    }
+  }
+}
+
 TEST_CASE("regional clears intersect each framebuffer row") {
   cr::Framebuffer frame(3, 2);
   frame.clear({0, 0, 0});
