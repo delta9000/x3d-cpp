@@ -8,6 +8,7 @@
 #include "x3d/nodes/HAnimHumanoid.hpp"
 #include "x3d/nodes/IndexedFaceSet.hpp"
 #include "x3d/nodes/IndexedLineSet.hpp"
+#include "x3d/nodes/X3DMetadataObject.hpp"
 
 #include <algorithm>
 #include <any>
@@ -234,9 +235,9 @@ void indexedGeometry(const X3DDocument &doc, Diagnostics &out) {
     if (peer) walkCoordIndex(*peer, out, seen);
 }
 
-// §35.2.2. A loaded Inline has its own scene roots, which are also exposed
+// A loaded Inline has its own scene roots, which are also exposed
 // through a synthetic Group in the caller. Check those roots in their scope.
-void layerSets(const Scene &rootScene, Diagnostics &out) {
+void sceneStructure(const Scene &rootScene, Diagnostics &out) {
   std::vector<const Scene *> scopes{&rootScene};
   std::unordered_set<const Scene *> checked;
   for (std::size_t i = 0; i < scopes.size(); ++i) {
@@ -250,23 +251,33 @@ void layerSets(const Scene &rootScene, Diagnostics &out) {
         }) > 1)
       add(out, Category::Syntax, Severity::Error, "a scene can have at most one root LayerSet");
 
-    std::unordered_set<const X3DNode *> seen;
+    std::unordered_set<const X3DNode *> seen, misplacedLayerSets;
     std::vector<X3DNode *> children;
-    const auto appendChildren = [&](X3DNode &node) {
-      if (scene.expandedInlines.contains(&node)) return;
-      forEachChildNode(node, [&](const auto &field, const auto &child) {
-        if (field.access != core::AccessType::OutputOnly) children.push_back(child.get());
+    const auto scan = [&](X3DNode *node) {
+      if (!seen.insert(node).second) return;
+      if (const auto found = scene.expandedInlines.find(node); found != scene.expandedInlines.end())
+        node = found->second.get();
+      if (const auto *metadata = dynamic_cast<const nodes::X3DMetadataObject *>(node);
+          metadata && metadata->getName().empty())
+        add(out, Category::Value, Severity::Error, node->nodeTypeName() + ".name must be nonempty");
+      forEachChildNode(*node, [&](const auto &field, const auto &child) {
+        if (field.access == core::AccessType::OutputOnly) return;
+        if ((field.x3dName == "metadata" ||
+             (field.x3dName == "value" && node->nodeTypeName() == "MetadataSet")) &&
+            !dynamic_cast<const nodes::X3DMetadataObject *>(child.get()))
+          add(out, Category::Value, Severity::Error,
+              node->nodeTypeName() + "." + field.x3dName + " requires X3DMetadataObject");
+        children.push_back(child.get());
       });
     };
     for (const auto &root : scene.rootNodes)
-      if (root) appendChildren(*root);
+      if (root) scan(root.get());
     while (!children.empty()) {
       X3DNode *node = children.back();
       children.pop_back();
-      if (!seen.insert(node).second) continue;
-      if (layering::isLayerSet(node))
+      if (layering::isLayerSet(node) && misplacedLayerSets.insert(node).second)
         add(out, Category::Syntax, Severity::Error, "LayerSet must be a root node");
-      appendChildren(*node);
+      scan(node);
     }
   }
 }
@@ -360,6 +371,18 @@ void componentDeclarations(const X3DDocument &doc, Diagnostics &out) {
   }
 }
 
+// §7.2.5.3. The reader preserves an absent profile and still builds the scene
+// with its fallback. Hand-built documents and unversioned fragments can use
+// the authoring defaults.
+void profileDeclaration(const X3DDocument &doc, Diagnostics &out) {
+  const auto edition = doc.scene.sourceVersion;
+  if (!doc.versionDeclared || !edition || edition->major < 4 || !doc.profileRaw.empty()) return;
+  if (std::ranges::none_of(doc.readerWarnings, [](const auto &warning) {
+        return warning.kind == ReaderWarning::Kind::ProfileCoerced;
+      }))
+    add(out, Category::ProfileToken, Severity::Error, "X3D document requires a PROFILE declaration");
+}
+
 void profileExceedances(const X3DDocument &doc, Diagnostics &out) {
   const std::string declared = toString(doc.profile);
   for (const auto &s : profileShortfalls(doc.scene, doc.profile, doc.head.components,
@@ -395,11 +418,12 @@ ValidationReport validate(const X3DDocument &doc, const ValidateOptions &options
   ValidationReport report;
   auto &out = report.diagnostics;
   readerDiagnostics(doc, out);
+  profileDeclaration(doc, out);
   componentDeclarations(doc, out);
   duplicateMeta(doc, out);
   unusedProtos(doc, out);
   indexedGeometry(doc, out);
-  layerSets(doc.scene, out);
+  sceneStructure(doc.scene, out);
   if (options.routes) routes(doc, out);
   if (options.hanim) humanoids(doc, out);
   if (options.profile) profileExceedances(doc, out);

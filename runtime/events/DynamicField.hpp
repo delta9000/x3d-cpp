@@ -109,8 +109,8 @@ inline std::any fieldTypeDefault(X3DFieldType type) {
   case X3DFieldType::SFVec2f:      return SFVec2f{0, 0};
   case X3DFieldType::SFVec3d:      return SFVec3d{0, 0, 0};
   case X3DFieldType::SFVec3f:      return SFVec3f{0, 0, 0};
-  case X3DFieldType::SFVec4d:      return SFVec4d{0, 0, 0, 0};
-  case X3DFieldType::SFVec4f:      return SFVec4f{0, 0, 0, 0};
+  case X3DFieldType::SFVec4d:      return SFVec4d{0, 0, 0, 1};
+  case X3DFieldType::SFVec4f:      return SFVec4f{0, 0, 0, 1};
   case X3DFieldType::SFQuaternion: return SFQuaternion{0, 0, 0, 0};
   case X3DFieldType::MFBool:       return MFBool{};
   case X3DFieldType::MFColor:      return MFColor{};

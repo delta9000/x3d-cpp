@@ -129,6 +129,56 @@ TEST_CASE("FieldValue: the strict codec round-trips a sample of every text type"
   }
 }
 
+TEST_CASE("FieldValue: X3D 4.0 type defaults agree with omitted author fields") {
+  using Type = X3DFieldType;
+  const std::string identity3 = "1 0 0 0 1 0 0 0 1";
+  const std::string identity4 = "1 0 0 0 0 1 0 0 0 0 1 0 0 0 0 1";
+  const std::map<Type, std::string> singleDefaults = {
+      {Type::SFBool, "false"}, {Type::SFColor, "0 0 0"},
+      {Type::SFColorRGBA, "0 0 0 0"}, {Type::SFDouble, "0"},
+      {Type::SFFloat, "0"}, {Type::SFImage, "0 0 0"}, {Type::SFInt32, "0"},
+      {Type::SFMatrix3d, identity3}, {Type::SFMatrix3f, identity3},
+      {Type::SFMatrix4d, identity4}, {Type::SFMatrix4f, identity4},
+      {Type::SFRotation, "0 0 1 0"}, {Type::SFString, ""}, {Type::SFTime, "-1"},
+      {Type::SFVec2d, "0 0"}, {Type::SFVec2f, "0 0"},
+      {Type::SFVec3d, "0 0 0"}, {Type::SFVec3f, "0 0 0"},
+      {Type::SFVec4d, "0 0 0 1"}, {Type::SFVec4f, "0 0 0 1"},
+  };
+  std::string fields;
+  std::map<std::string, FieldValue> expected;
+  for (auto type : kAllTypes) {
+    if (type == Type::SFEnum || type == Type::MFEnum ||
+        type == Type::SFQuaternion || type == Type::MFQuaternion)
+      continue;
+    const std::string name(x3d::codec::fieldTypeName(type));
+    FieldValue value(type);
+    if (type == Type::SFNode) {
+      REQUIRE(value.get<SFNode>());
+      CHECK_FALSE(*value.get<SFNode>());
+    } else if (type == Type::MFNode) {
+      REQUIRE(value.get<MFNode>());
+      CHECK(value.get<MFNode>()->empty());
+    } else {
+      const auto parsed = parseFieldValue(type, value.isMF() ? "" : singleDefaults.at(type));
+      REQUIRE_MESSAGE(parsed, name << ": " << parsed.error);
+      CHECK_MESSAGE(value == *parsed.value, name);
+      value = *parsed.value;
+    }
+    const auto scriptDefault = FieldValue::fromAny(type, fieldTypeDefault(type));
+    CHECK_MESSAGE(scriptDefault == value, name);
+    expected.emplace("field" + name, value);
+    fields += "<field name='field" + name + "' type='" + name + "' accessType='inputOutput'/>";
+  }
+  auto session = RuntimeSession::create(x3d::codec::parseDocument(
+      "<X3D profile='Full' version='4.0'><Scene><Script DEF='S'>" + fields +
+          "</Script></Scene></X3D>", x3d::codec::Encoding::XML));
+  const X3DNode &script = *session->scene().defs.at("S");
+  const auto actual = session->context().authorFields().authorFields(script);
+  REQUIRE(actual.size() == expected.size());
+  for (const auto &field : actual)
+    CHECK_MESSAGE(readFieldValue(script, field) == expected.at(field.x3dName), field.x3dName);
+}
+
 TEST_CASE("FieldValue: the strict codec names what is wrong; the lenient one still pads") {
   auto short3 = parseFieldValue(X3DFieldType::SFVec3f, "1 2");
   CHECK_FALSE(short3);
