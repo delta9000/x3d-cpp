@@ -93,6 +93,10 @@ TEST_CASE("bounds_geometry_replacement_and_removal") {
 
 TEST_CASE("bounds_shared_geometry_updates_every_parent") {
   auto root = createX3DNode("Group");
+  auto frame = createX3DNode("Transform");
+  setF(frame, "translation", SFVec3f{100, 20, 0});
+  setF(frame, "scale", SFVec3f{2, 3, 1});
+  addChild(frame, root);
   auto left = createX3DNode("Transform");
   auto right = createX3DNode("Transform");
   setF(left, "translation", SFVec3f{-10, 0, 0});
@@ -103,7 +107,7 @@ TEST_CASE("bounds_shared_geometry_updates_every_parent") {
   setF(a, "geometry", box); setF(b, "geometry", box);
   addChild(left, a); addChild(right, b);
   addChild(root, left); addChild(root, right);
-  Scene scene; scene.addRootNode(root);
+  Scene scene; scene.addRootNode(frame);
   TransformSystem ts; ts.buildIndex(scene);
   BoundsSystem bs; bs.buildBounds(scene, ts);
   DirtyTracker dirty;
@@ -115,6 +119,8 @@ TEST_CASE("bounds_shared_geometry_updates_every_parent") {
   CHECK(feq(bs.localBounds(b.get()).size().x, 4));
   CHECK(feq(bs.localBounds(root.get()).min.x, -12));
   CHECK(feq(bs.localBounds(root.get()).max.x, 12));
+  CHECK(feq(bs.worldBounds(root.get(), ts).min.x, 76));
+  CHECK(feq(bs.worldBounds(root.get(), ts).max.y, 26));
   CHECK((dirty.flags(left.get()) & DirtyBounds));
   CHECK((dirty.flags(right.get()) & DirtyBounds));
 
@@ -126,6 +132,16 @@ TEST_CASE("bounds_shared_geometry_updates_every_parent") {
   ts.propagate(dirty); bs.propagate(dirty, ts);
   CHECK(feq(bs.localBounds(left.get()).min.x, -2));
   CHECK(feq(bs.localBounds(root.get()).min.x, -22));
+  CHECK(feq(bs.localBounds(root.get()).max.x, 12));
+  CHECK(feq(bs.worldBounds(root.get(), ts).min.x, 56));
+  CHECK(feq(bs.worldBounds(root.get(), ts).max.x, 124));
+
+  dirty.clear();
+  setF(frame, "translation", SFVec3f{200, 20, 0});
+  dirty.markDirty(frame.get(), DirtyLocalTransform);
+  ts.propagate(dirty); bs.propagate(dirty, ts);
+  CHECK(feq(bs.localBounds(root.get()).min.x, -22));
+  CHECK(feq(bs.worldBounds(root.get(), ts).min.x, 156));
 
   // Removing one shared edge must remove its union, not the surviving instance.
   dirty.clear();

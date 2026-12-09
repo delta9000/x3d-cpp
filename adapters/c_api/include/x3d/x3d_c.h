@@ -835,12 +835,12 @@ typedef struct x3d_bbox_display_data {
   float world[16];             /* Column-major; maps the box to world space. */
   float center[3];             /* In the node's coordinate system. */
   float size[3];
-  uint8_t authored;            /* 1: from bboxSize; 0: covers the emitted meshes below. */
+  uint8_t authored;            /* 1: from bboxSize; 0: computed from associated geometry. */
   int32_t layer;               /* x3d_layer_data.ordinal of the layer it is drawn in. */
   uint64_t target;             /* x3d_session_item_render_target of the placements below. */
 } x3d_bbox_display_data;
-/* §10.3.1: one entry per placement of a node with bboxDisplay TRUE that has
- * emitted geometry below it, as of the last extraction. */
+/* §10.3.1: authored or computed boxes for selected placements with
+ * bboxDisplay TRUE, including hidden content. */
 X3D_C_API x3d_status x3d_session_bbox_display_count(const x3d_session *session, size_t *out);
 X3D_C_API x3d_status x3d_session_bbox_display(const x3d_session *session, size_t index,
                                              x3d_bbox_display_data *out);

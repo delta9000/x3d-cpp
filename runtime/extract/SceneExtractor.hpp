@@ -177,7 +177,7 @@ bool projectorApplies(const ProjectorDesc &p, const RenderItem &item);
 // Shape) whose bboxDisplay is TRUE. The box is in the node's own coordinate
 // system (inside a Transform's transform); `world` maps it to world space.
 // `authored` is TRUE when bboxSize gives the box, FALSE when it is computed
-// from the emitted geometry below the placement. Drawing it is a hint.
+// from the associated geometry below the placement, including hidden geometry.
 struct BoundingBoxDisplayDesc {
   const X3DNode *node = nullptr;
   PathKey path;                      // root..node placement
@@ -545,10 +545,8 @@ public:
   // USE placement.
   Aabb sceneWorldBounds() const;
 
-  // §10.3.1: every placement of a node with bboxDisplay TRUE that has emitted
-  // geometry below it in the current snapshot, ordered by the first emitted
-  // item under each placement. A host that
-  // honours the hint draws each box as an outline.
+  // §10.3.1: authored or computed boxes for selected placements with
+  // bboxDisplay TRUE, in scene walk order, including hidden content.
   std::vector<BoundingBoxDisplayDesc> boundingBoxDisplays() const;
 
   // §28.4.4-28.4.6: the displayed radio PDU placements to visualize, in walk
@@ -607,6 +605,7 @@ private:
   // slot (X3DLayerNode, LayoutGroup) and each Viewport grouping node on the
   // path nests its clipBoundary inside the region so far. The viewport nodes
   // become item-state dependencies: a clipBoundary edit replaces the baseline.
+  static int layerOrdinalOf(const PathKey &path);
   void assignLayerScope(RenderItem &rec, const PathKey &path);
 
   void refreshSelection(RenderDelta &delta);
@@ -731,9 +730,9 @@ private:
 
   bool visibilityHintsChanged(const VisibilityInputs &inputs, LocalXfCache &cache);
 
-  const LocalXf &localXfOf(const X3DNode *n, LocalXfCache &cache);
+  const LocalXf &localXfOf(const X3DNode *n, LocalXfCache &cache) const;
 
-  Mat4 worldAlongPath(const PathKey &path, LocalXfCache &cache);
+  Mat4 worldAlongPath(const PathKey &path, LocalXfCache &cache) const;
 
   void reaccumulateWorld(RenderItemId id, LocalXfCache &cache) {
     items_[id].worldTransform = worldAlongPath(items_[id].path, cache);
@@ -780,6 +779,14 @@ private:
   // §10.4.4 Transform (and the nodes sharing its scale field): "A value of zero
   // indicates that any child geometry shall not be displayed."
   static bool zeroScale(const X3DNode *n);
+
+  Mat4 placementFrame(const X3DNode *n, const Mat4 &world, const PathKey &path,
+                      Mat4 &local) const;
+
+  enum class PlacementBranch { Child, Ordered, Selection, Skin };
+  void visitPlacementChildren(
+      const X3DNode &n, const Mat4 &world, const PathKey &path,
+      const std::function<void(const X3DNode *, PlacementBranch)> &visit) const;
 
   // visibility-aware recursion. worldM is the matrix accumulated above `n`;
   // `here` folds in n's own local matrix when n is a Transform. The entry matrix
