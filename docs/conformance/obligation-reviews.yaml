@@ -32,3 +32,9 @@ Z:
 '21':
   sha256: 6da412ce718a3c28ae909b7f8f16e8762661cafe55ba993318c004d09e5d9c8c
   summary: Reviewed keyboard focus and ownership, action codes, character and modifier events, text editing and both support levels.
+'42':
+  sha256: a6e4ca490278a5c310926a2d91ac88f5d4e5817bf15ef43536c32f4ce93bb380
+  summary: Reviewed projection volumes and images, scoped lighting, the node signatures and Table 42.2 prerequisites.
+'22':
+  sha256: 4424f2c94a67aeae1d3bd22d59da9876e656b0945b78bc84928ae5aee4381237
+  summary: Reviewed local sensor volumes, lifecycle notifications, intersections and timestamps, shared placements and the three levels in Table 22.2.

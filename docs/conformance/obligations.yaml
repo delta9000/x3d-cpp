@@ -2739,3 +2739,613 @@
     - "scene:KeyDeviceSensor/string-sensor:Words.finalText"
     - "model:StringSensor.store"
   remaining: Verify every field signature and default and exercise the local editing keys on the same named host.
+
+- id: projector-image-formats
+  source: 42.2.3/prose/1
+  surface: host
+  status: partial
+  summary: Projector images can use one through four components, with the channel meanings assigned in the Texturing component.
+  evidence:
+    - "scene:TextureProjection/image-channel-count-does-not-change-aspect:Perspective.aspectRatio"
+    - "scene:TextureProjection/image-channel-count-does-not-change-aspect:Parallel.aspectRatio"
+    - "native:x3d_cpuraster_texture_projector_test"
+  remaining: Verify projected color and alpha for each component count. The aspect scene tests all channel counts and the CPU pixel test projects RGB.
+
+- id: projector-image-type
+  source: 42.3.1/grammar/1
+  surface: binding
+  status: partial
+  summary: The projector texture field is limited to X3DTexture2DNode.
+  evidence:
+    - "native:Texture projectors: aspect ratio of a url image and the aspectRatio output"
+  finding: UOM-PROJECTOR-TEXTURE
+  remaining: Check rejection of outside node types and observe a MovieTexture frame in a projector.
+
+- id: projector-aspect-ratio
+  source: 42.3.1/prose/2
+  surface: runtime
+  status: verified
+  summary: Projectors derive aspectRatio from the width divided by height and update it after a shared image resizes.
+  evidence:
+    - "native:Texture projectors: aspect ratio of a url image and the aspectRatio output"
+    - "scene:TextureProjection/shared-image-resizes-both-projections:Perspective.aspectRatio"
+    - "scene:TextureProjection/shared-image-resizes-both-projections:Parallel.aspectRatio"
+
+- id: projector-transform
+  source: 42.3.1/prose/4
+  surface: runtime
+  status: verified
+  summary: The projection frame follows the projector's position and heading in the scene.
+  evidence:
+    - "native:TextureProjector: perspective volume, texture coordinates and range"
+    - "model:ProjectedTexture.perspective"
+
+- id: projector-description
+  source: 42.3.1/prose/3
+  surface: binding
+  status: gap
+  summary: A projector exposes its description as the author-supplied label.
+  remaining: Check a labeled projector and a description edit on the supported authoring surfaces.
+
+- id: projector-scope
+  source: 42.3.1/prose/5
+  surface: host
+  status: verified
+  summary: The CPU and OpenGL renderers restrict a nonglobal projector to the descendants of its enclosing group.
+  evidence:
+    - "native:x3d_cpuraster_texture_projector_test"
+    - "native:x3d_poc_texture_projector_gl"
+    - "native:Texture projectors: on, scope and the default up vector"
+
+- id: projector-disabled
+  source: 42.3.1/prose/8
+  surface: runtime
+  status: verified
+  summary: A projector contributes no projection when on is FALSE.
+  evidence:
+    - "native:Texture projectors: on, scope and the default up vector"
+    - "model:ProjectedTexture.on"
+
+- id: projector-distances
+  source: 42.3.1/prose/7
+  surface: host
+  status: verified
+  summary: The CPU projector clips against positive near and far distances, with minus one disabling the associated limit.
+  evidence:
+    - "native:TextureProjector: perspective volume, texture coordinates and range"
+    - "native:TextureProjectorParallel: extents scale with the local frame"
+    - "model:ProjectedTexture.near"
+    - "model:ProjectedTexture.far"
+
+- id: projector-distance-domain
+  source: 42.3.1/grammar/1
+  surface: document
+  status: verified
+  summary: Document validation accepts positive distances and the minus-one sentinel and diagnoses zero and the negative values between them.
+  evidence:
+    - "native:validate checks projector distance sentinels and open field of view bounds"
+
+- id: projector-perspective-angle
+  source: 42.4.1/grammar/1
+  surface: document
+  status: verified
+  summary: Perspective fieldOfView excludes zero and pi.
+  evidence:
+    - "native:validate checks projector distance sentinels and open field of view bounds"
+
+- id: projector-perspective-volume
+  source: 42.4.1/prose/1
+  surface: host
+  status: verified
+  summary: A perspective projector paints geometry inside its view frustum and leaves pixels outside it unlit by the projector.
+  evidence:
+    - "native:x3d_cpuraster_texture_projector_test"
+    - "native:x3d_poc_texture_projector_gl"
+    - "model:ProjectedTexture.perspective"
+
+- id: projector-parallel-volume
+  source: 42.4.2/prose/1
+  surface: host
+  status: verified
+  summary: A parallel projector illuminates geometry inside its box with a footprint that is independent of distance.
+  evidence:
+    - "native:x3d_cpuraster_texture_projector_test"
+    - "native:x3d_poc_texture_projector_gl"
+    - "native:TextureProjectorParallel: extents scale with the local frame"
+
+- id: projector-parallel-bounds-reading
+  source: 42.4.2/prose/7
+  surface: runtime
+  status: partial
+  summary: The implementation reads the four fieldOfView entries as minimum X and Y followed by maximum X and Y.
+  evidence:
+    - "model:ProjectedTexture.parallel"
+    - "scene:TextureProjection/texture-projector-parallel:Projector.fieldOfView"
+  finding: TEX-PARALLEL-PROJECTOR-BOUNDS
+  remaining: The published text gives the default vector and extent with no component ordering. The model uses the recorded reading.
+
+- id: projector-field-of-view-defaults
+  source: 42.4.1/prose/7
+  surface: runtime
+  status: verified
+  summary: Perspective and parallel fieldOfView default to pi over four and the extent from minus one to plus one on each axis, respectively.
+  evidence:
+    - "scene:TextureProjection/texture-projector:Projector.fieldOfView"
+    - "scene:TextureProjection/texture-projector-parallel:Projector.fieldOfView"
+
+- id: projector-roll
+  source: 42.4.1/prose/10
+  surface: host
+  status: verified
+  summary: Perspective upVector controls image roll and defaults to positive Z in a 4.0 document.
+  evidence:
+    - "native:TextureProjector: a 4.0 file keeps the 4.0 default upVector"
+    - "model:ProjectedTexture.roll"
+
+- id: projector-inherited-lighting
+  source: 42.3.1/prose/9
+  surface: host
+  status: partial
+  summary: CPU projectors contribute light filtered by the projected texture, with light color, intensity and shadow controls.
+  evidence:
+    - "native:x3d_cpuraster_texture_projector_test"
+    - "native:TextureProjector: perspective volume, texture coordinates and range"
+    - "scene:TextureProjection/distance-sentinels-and-lighting-endpoints:Perspective.intensity"
+  finding: REQ-PROJECTION
+  remaining: Verify ambient contribution, color and intensity at rendered pixels and document the light combination reading. The parallel node table prints shadowsIntensity while the abstract field is shadowIntensity.
+
+- id: projector-overlap
+  source: 42.2.2/prose/3
+  surface: host
+  status: gap
+  summary: Multiple projectors can cover the same geometry.
+  remaining: Compare overlapping projected pixels and verify the projector capacity of each advertised rendering host.
+
+- id: projector-oblique-concepts
+  source: 42.2.2/prose/2
+  surface: reference
+  status: informative
+  summary: The parallel projection overview defines orthographic and oblique geometries.
+  remaining: The concrete parallel node supplies no separate projection-plane angle or oblique mode. The implemented rectangular projector is tracked at the node clause.
+
+- id: projector-level-prerequisites
+  source: 42.5/table-42.2/2
+  surface: host
+  status: gap
+  summary: Both TextureProjection support levels require Core, Grouping, Shape, Rendering and Texturing at level 1.
+  remaining: Check the prerequisite capabilities together with TextureProjection on a named host.
+
+- id: projector-level-one
+  source: 42.5/table-42.2/4
+  surface: host
+  status: partial
+  summary: TextureProjection level 1 supports all TextureProjector fields.
+  evidence:
+    - "native:x3d_cpuraster_texture_projector_test"
+    - "scene:TextureProjection/texture-projector:Projector.location"
+  remaining: Verify every signature and field on each host that advertises level 1.
+
+- id: projector-level-two
+  source: 42.5/table-42.2/6
+  surface: host
+  status: partial
+  summary: TextureProjection level 2 supports all TextureProjectorParallel fields.
+  evidence:
+    - "native:x3d_cpuraster_texture_projector_test"
+    - "scene:TextureProjection/texture-projector-parallel:Projector.location"
+  remaining: Verify the complete parallel signature and field support on each host that advertises level 2.
+
+- id: environmental-insertion-before-presentation
+  source: 22.2@976b57e280ff
+  surface: runtime
+  status: verified
+  summary: An inserted visible sensor evaluates its box and routes the entry notification in the same cascade as the insertion.
+  evidence:
+    - "scene:EnvironmentalSensor/visible-removal-and-reinsertion-timestamps:Stamp.triggerTime"
+
+- id: environmental-inherited-volume
+  source: 22.3.1/grammar/1
+  surface: runtime
+  status: partial
+  summary: The three sensors expose the center and size of their local region and start with an inert zero-sized volume.
+  evidence:
+    - "model:ProximitySensor.store"
+    - "model:TransformSensor.store"
+    - "model:VisibilitySensor.store"
+  remaining: Verify all inherited defaults and access signatures, including metadata and description.
+
+- id: environmental-collision-independence
+  source: 22.2/prose/7
+  surface: runtime
+  status: gap
+  summary: Proximity, collision and visibility detections operate independently when their regions overlap.
+  remaining: Exercise all three kinds in the same scene and compare their event streams while toggling each of the others.
+
+- id: environmental-proximity-crossing
+  source: 22.4.1@28704852266e
+  surface: runtime
+  status: partial
+  summary: The ProximitySensor calculates straight-line boundary crossing times for enterTime and exitTime.
+  evidence:
+    - "model:ProximitySensor.enter-time"
+    - "model:ProximitySensor.exit-time"
+    - "native:view dependent: proximity interpolated edge time"
+  remaining: The isActive event itself is queued at the tick that discovers the crossing. Verify the strict routed timestamp separately from the SFTime payload and sensor hook.
+
+- id: environmental-transform-crossing
+  source: 22.4.2@7d3c79f6957e
+  surface: runtime
+  status: partial
+  summary: For discrete target edits, the TransformSensor reports entry and exit at the edit tick.
+  evidence:
+    - "model:TransformSensor.event-time"
+  remaining: The model assumes discrete target changes and compares the SFTime values. Verify routed timestamps and continuously moving targets against the first intersection.
+
+- id: environmental-proximity-nonnegative-size
+  source: 22.4.1@bbc437e8f5e1
+  surface: document
+  status: verified
+  summary: ProximitySensor diagnoses negative authored size components without rejecting zero.
+  evidence:
+    - "native:validate reports negative size components for all environmental sensors"
+
+- id: environmental-proximity-file-entry
+  source: 22.4.1@f9432af80e9a
+  surface: runtime
+  status: verified
+  summary: On the first tick, ProximitySensor reports activity, entry time and local pose when its condition is already met.
+  evidence:
+    - "model:ProximitySensor.load"
+
+- id: environmental-proximity-disabled
+  source: 22.4.1/prose/1
+  surface: runtime
+  status: verified
+  summary: ProximitySensor suppresses further detection events after deactivation.
+  evidence:
+    - "model:ProximitySensor.disabled"
+
+- id: environmental-proximity-zero-volume
+  source: 22.4.1/prose/8
+  surface: runtime
+  status: verified
+  summary: ProximitySensor does not detect a target in a flat or zero-sized box.
+  evidence:
+    - "model:ProximitySensor.zero-volume"
+
+- id: environmental-proximity-edge-payloads
+  source: 22.4.1/prose/3
+  surface: runtime
+  status: verified
+  summary: ProximitySensor pairs activation and deactivation with enterTime and exitTime.
+  evidence:
+    - "model:ProximitySensor.enter"
+    - "model:ProximitySensor.exit"
+
+- id: environmental-proximity-pose
+  source: 22.4.1/prose/5
+  surface: runtime
+  status: verified
+  summary: ProximitySensor reports current pose relative to the sensor frame at entry and when it changes inside the region.
+  evidence:
+    - "model:ProximitySensor.enter-pose"
+    - "model:ProximitySensor.pose"
+
+- id: environmental-proximity-exit-pose
+  source: 22.4.1/prose/5
+  surface: runtime
+  status: partial
+  summary: ProximitySensor reports changes to the pose during exit.
+  evidence:
+    - "model:ProximitySensor.exit-pose"
+  remaining: Verify the reported pose when the target or viewer reaches the boundary and both outputs remain unchanged.
+
+- id: environmental-proximity-inserted
+  source: 22.4.1@f5449a0fd965
+  surface: runtime
+  status: gap
+  summary: Runtime insertion of ProximitySensor into an already occupied region reports isActive, entry time and both pose fields.
+  remaining: Add a structural insertion test with independent checks for all four output events.
+
+- id: environmental-proximity-removed
+  source: 22.4.1@5ed246965527
+  surface: runtime
+  status: partial
+  summary: Runtime removal of an enabled active ProximitySensor reports exit and both pose outputs.
+  evidence:
+    - "native:view dependent: sensor removed from children"
+  remaining: Exercise actual removal and both pose output events. The common activity deactivation path posts the exit without a pose.
+
+- id: environmental-transform-nonnegative-size
+  source: 22.4.2@bbc437e8f5e1
+  surface: document
+  status: verified
+  summary: TransformSensor diagnoses negative authored size components without rejecting zero.
+  evidence:
+    - "native:validate reports negative size components for all environmental sensors"
+
+- id: environmental-transform-file-entry
+  source: 22.4.2@eeca0ac6d013
+  surface: runtime
+  status: verified
+  summary: On the first tick, TransformSensor reports activity, entry time and local pose when its condition is already met.
+  evidence:
+    - "model:TransformSensor.load"
+
+- id: environmental-transform-disabled
+  source: 22.4.2/prose/1
+  surface: runtime
+  status: verified
+  summary: TransformSensor suppresses further detection events after deactivation.
+  evidence:
+    - "model:TransformSensor.disabled"
+
+- id: environmental-transform-zero-volume
+  source: 22.4.2/prose/7
+  surface: runtime
+  status: verified
+  summary: TransformSensor does not detect a target in a flat or zero-sized box.
+  evidence:
+    - "model:TransformSensor.zero-volume"
+
+- id: environmental-transform-edge-payloads
+  source: 22.4.2/prose/3
+  surface: runtime
+  status: verified
+  summary: TransformSensor pairs activation and deactivation with enterTime and exitTime.
+  evidence:
+    - "model:TransformSensor.enter"
+    - "model:TransformSensor.exit"
+
+- id: environmental-transform-pose
+  source: 22.4.2/prose/4
+  surface: runtime
+  status: verified
+  summary: TransformSensor reports current pose relative to the sensor frame at entry and when it changes inside the region.
+  evidence:
+    - "model:TransformSensor.enter-pose"
+    - "model:TransformSensor.pose"
+
+- id: environmental-transform-exit-pose
+  source: 22.4.2/prose/4
+  surface: runtime
+  status: partial
+  summary: TransformSensor reports changes to the pose during exit.
+  evidence:
+    - "model:TransformSensor.exit-pose"
+  remaining: Verify the reported pose when the target or viewer reaches the boundary and both outputs remain unchanged.
+
+- id: environmental-transform-inserted
+  source: 22.4.2@6a99b79320f1
+  surface: runtime
+  status: gap
+  summary: Runtime insertion of TransformSensor into an already occupied region reports isActive, entry time and both pose fields.
+  remaining: Add a structural insertion test with independent checks for all four output events.
+
+- id: environmental-transform-removed
+  source: 22.4.2@cadc639295ca
+  surface: runtime
+  status: gap
+  summary: Runtime removal of an enabled active TransformSensor reports exit and both pose outputs.
+  evidence:
+    - "model:TransformSensor.exit"
+  remaining: Exercise actual removal and both pose output events. The common activity deactivation path posts the exit without a pose.
+
+- id: environmental-visibility-nonnegative-size
+  source: 22.4.3@bbc437e8f5e1
+  surface: document
+  status: verified
+  summary: VisibilitySensor diagnoses negative authored size components without rejecting zero.
+  evidence:
+    - "native:validate reports negative size components for all environmental sensors"
+
+- id: environmental-visibility-file-entry
+  source: 22.4.3@3e79b9028c8a
+  surface: runtime
+  status: verified
+  summary: On the first tick, VisibilitySensor reports activity and entry time when its condition is already met.
+  evidence:
+    - "model:VisibilitySensor.load"
+
+- id: environmental-visibility-disabled
+  source: 22.4.3/prose/2
+  surface: runtime
+  status: verified
+  summary: VisibilitySensor suppresses further detection events after deactivation.
+  evidence:
+    - "model:VisibilitySensor.disabled"
+
+- id: environmental-proximity-container-frame
+  source: 22.4.1/prose/2
+  surface: runtime
+  status: partial
+  summary: Viewer detection uses a box in the ProximitySensor's own frame.
+  evidence:
+    - "scene:EnvironmentalSensor/rotated-region-holds-only-its-own-box:Sensor.isActive"
+  remaining: Extend the rotated case to a noncentral authored center and nonuniform ancestor scale.
+
+- id: environmental-proximity-rotation-center
+  source: 22.4.1/prose/4
+  surface: runtime
+  status: verified
+  summary: The ProximitySensor reports changes to the viewer rotation center in LOOKAT and suppresses those events outside LOOKAT.
+  evidence:
+    - "scene:EnvironmentalSensor/lookat-gates-rotation-center:Region.centerOfRotation_changed"
+
+- id: environmental-proximity-independence
+  source: 22.4.1/prose/6
+  surface: runtime
+  status: verified
+  summary: Distinct active ProximitySensors with overlapping boxes receive movement events independently.
+  evidence:
+    - "scene:EnvironmentalSensor/overlapping-regions-remain-independent:Outer.position_changed"
+    - "scene:EnvironmentalSensor/overlapping-regions-remain-independent:Inner.position_changed"
+
+- id: environmental-proximity-union
+  source: 22.4.1/prose/7
+  surface: runtime
+  status: verified
+  summary: A shared ProximitySensor checks the union of its disjoint placements and reports poses in the containing instance's local frame.
+  evidence:
+    - "scene:EnvironmentalSensor/instanced-regions-form-a-union:Union.position_changed"
+    - "native:proximity_sensor_uses_union_of_active_instances"
+
+- id: environmental-proximity-world-entry
+  source: 22.4.1/prose/8
+  surface: runtime
+  status: partial
+  summary: A whole-world ProximitySensor enters on the first simulation tick.
+  evidence:
+    - "native:view dependent: proximity load time"
+    - "model:ProximitySensor.load"
+  remaining: Check the host's world-entry clock separately and exercise enabling a whole-world region after load.
+
+- id: environmental-proximity-enable-while-inside
+  source: 22.4.1/prose/9
+  surface: runtime
+  status: verified
+  summary: Enabling a ProximitySensor while the viewer is inside emits activity, enterTime and both pose values.
+  evidence:
+    - "model:ProximitySensor.enable-enter"
+
+- id: environmental-transform-target-types
+  source: 22.4.2/grammar/1
+  surface: runtime
+  status: partial
+  summary: The TransformSensor target is a supported shape or grouping node.
+  evidence:
+    - "native:view dependent: transform sensor enter"
+  remaining: Exercise each target interface and reject invalid target node types in document and binding checks.
+
+- id: environmental-transform-box-frame
+  source: 22.4.2/prose/2
+  surface: runtime
+  status: verified
+  summary: Ancestor scale affects the extent of the sensor's local region.
+  evidence:
+    - "native:view dependent: transform sensor box scales with parent"
+
+- id: environmental-transform-target-bounds
+  source: 22.4.2/prose/4
+  surface: runtime
+  status: partial
+  summary: A moving frame can cause pose changes for a stationary target, using that target's coordinates relative to the sensor.
+  evidence:
+    - "model:TransformSensor.pose"
+  remaining: Check asymmetric target geometry and settle whether pose position is its origin or bounds center. The model uses symmetric geometry or point targets.
+
+- id: environmental-transform-independence
+  source: 22.4.2/prose/5
+  surface: runtime
+  status: gap
+  summary: Co-located TransformSensors independently report the motion of a shared target.
+  remaining: Exercise two nested sensors observing the same target in overlapping regions.
+
+- id: environmental-transform-union
+  source: 22.4.2/prose/6
+  surface: runtime
+  status: gap
+  summary: An instanced TransformSensor uses all its disjoint boxes and reports the pose in the active box's frame.
+  remaining: The runtime's TransformSensor update resolves one sensor transform. Verify and implement active-path union behavior as required.
+
+- id: environmental-visibility-conservative
+  source: 22.4.3@37185fa4e6f1
+  surface: runtime
+  status: partial
+  summary: VisibilitySensor must exclude any box that could affect the rendered view from its FALSE result.
+  evidence:
+    - "model:VisibilitySensor.visible"
+    - "native:view dependent: visibility sensor frustum seam"
+  remaining: These checks cover sampled frustum cases. Check conservative clipping across layers, viewports, orthographic cameras and other supported projections.
+
+- id: environmental-visibility-occlusion
+  source: 22.4.3/prose/1
+  surface: runtime
+  status: gap
+  summary: Occluding geometry does not suppress detection of a box in the field of view.
+  remaining: Compare the events for an in-frustum volume with and without an opaque occluder.
+
+- id: environmental-visibility-world-region
+  source: 22.4.3/prose/3
+  surface: runtime
+  status: verified
+  summary: VisibilitySensor uses the scale of its ancestor frame to test the box.
+  evidence:
+    - "native:view dependent: visibility world extent scale"
+
+- id: environmental-visibility-edges
+  source: 22.4.3/prose/4
+  surface: runtime
+  status: verified
+  summary: Visible transitions pair isActive with the corresponding time and follow the conservative reading of the frustum rule.
+  evidence:
+    - "model:VisibilitySensor.visible"
+    - "model:VisibilitySensor.behind"
+
+- id: environmental-visibility-inserted
+  source: 22.4.3@d994e003c053
+  surface: runtime
+  status: verified
+  summary: Reinsertion while the box is visible emits isActive TRUE and enterTime.
+  evidence:
+    - "scene:EnvironmentalSensor/visible-removal-and-reinsertion-timestamps:Visible.isActive"
+    - "scene:EnvironmentalSensor/visible-removal-and-reinsertion-timestamps:Visible.enterTime"
+
+- id: environmental-visibility-removed
+  source: 22.4.3@1308f4321634
+  surface: runtime
+  status: verified
+  summary: Removing an enabled visible sensor emits isActive FALSE and exitTime.
+  evidence:
+    - "scene:EnvironmentalSensor/visible-removal-and-reinsertion-timestamps:Visible.isActive"
+    - "scene:EnvironmentalSensor/visible-removal-and-reinsertion-timestamps:Visible.exitTime"
+
+- id: environmental-visibility-union
+  source: 22.4.3@2a5052e6698d
+  surface: runtime
+  status: verified
+  summary: A shared VisibilitySensor stays active while any active placement intersects the view volume.
+  evidence:
+    - "native:visibility_sensor_uses_union_of_active_instances"
+
+- id: environmental-visibility-independence
+  source: 22.4.3/prose/5
+  surface: runtime
+  status: gap
+  summary: Distinct VisibilitySensors report their own visibility, even when the same camera motion changes several at once.
+  remaining: Exercise nested independently toggled sensors with overlapping boxes in the same camera movement.
+
+- id: environmental-level-prerequisites
+  source: 22.5/table-22.2/2
+  surface: host
+  status: gap
+  summary: All three table levels require Core, Time, Grouping and Navigation at level 1.
+  remaining: Verify prerequisite levels against the named host's reported component capabilities.
+
+- id: environmental-level-one
+  source: 22.5/table-22.2/4
+  surface: runtime
+  status: partial
+  summary: Level 1 supports ProximitySensor with optional position and orientation outputs.
+  evidence:
+    - "model:ProximitySensor.load"
+  remaining: Exercise the supported Level 1 fields on a named host and check the distinction from Level 2.
+
+- id: environmental-level-two
+  source: 22.5/table-22.2/7
+  surface: runtime
+  status: partial
+  summary: Level 2 adds complete ProximitySensor and VisibilitySensor support.
+  evidence:
+    - "model:ProximitySensor.pose"
+    - "model:VisibilitySensor.load"
+  remaining: Verify all fields and the host level declaration. The table also lists Level 3 despite the introductory prose naming two levels.
+
+- id: environmental-level-three
+  source: 22.5/table-22.2/11
+  surface: runtime
+  status: partial
+  summary: Level 3 adds complete TransformSensor support and retains Level 2 behavior.
+  evidence:
+    - "model:TransformSensor.load"
+  remaining: Verify the advertised level and all TransformSensor fields and close the union and event gaps.

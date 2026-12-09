@@ -9,6 +9,7 @@
 #include "x3d/nodes/X3DNode.hpp"
 #include "x3d/nodes/OrthoViewpoint.hpp"
 #include "x3d/nodes/X3DBackgroundNode.hpp"
+#include "x3d/nodes/TextureProjector.hpp"
 #include "x3d/nodes/TextureProjectorParallel.hpp"
 #include "x3d/nodes/TimeSensor.hpp"
 #include "x3d/nodes/X3DInterpolatorNode.hpp"
@@ -20,6 +21,7 @@
 #include <cctype>
 #include <charconv>
 #include <memory>
+#include <numbers>
 #include <optional>
 #include <string>
 #include <unordered_set>
@@ -62,6 +64,21 @@ inline void validateSpecial(const x3d::nodes::X3DNode &node,
     const auto &keys = interpolator->getKey();
     if (!std::is_sorted(keys.begin(), keys.end()))
       add(node, "key", "INTERPOLATOR_KEY_ORDER", "keys must be nondecreasing", out);
+  }
+  if (const auto *projector = dynamic_cast<const nodes::X3DTextureProjectorNode *>(&node)) {
+    // §42.3.1 allows the -1 sentinel or a positive distance. The generated
+    // lower bound already handles values below -1.
+    if (projector->getNearDistance() > -1.0f && projector->getNearDistance() <= 0.0f)
+      add(node, "nearDistance", "PROJECTOR_DISTANCE", "expected -1 or a positive distance", out);
+    if (projector->getFarDistance() > -1.0f && projector->getFarDistance() <= 0.0f)
+      add(node, "farDistance", "PROJECTOR_DISTANCE", "expected -1 or a positive distance", out);
+  }
+  if (const auto *projector = dynamic_cast<const nodes::TextureProjector *>(&node)) {
+    const float angle = projector->getFieldOfView();
+    // §42.4.1 specifies an open interval. The generated bounds include zero
+    // and round the upper limit up to 3.1416.
+    if (angle == 0.0f || (angle >= std::numbers::pi_v<float> && angle <= 3.1416f))
+      add(node, "fieldOfView", "PROJECTOR_FIELD_OF_VIEW", "expected an angle between zero and pi", out);
   }
   if (const auto *bg = dynamic_cast<const nodes::X3DBackgroundNode *>(&node)) {
     // §24.2.1: sky and ground angles must be non-decreasing.
