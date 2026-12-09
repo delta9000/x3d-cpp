@@ -340,6 +340,8 @@ public:
   std::optional<ProtoInterfaceField> protoInterfaceField(const X3DNode *node,
                                                          const std::string &field,
                                                          bool asSource = false) const;
+  /// Readable descriptor for an IS-connected outputOnly PROTO field.
+  std::optional<FieldInfo> protoOutputField(const X3DNode &node, const std::string &field) const;
 
   /// writeField with a typed value, checked against the declared type as
   /// postEvent(FieldValue) is.
@@ -672,6 +674,11 @@ public:
     FieldEvent(const FieldAddress &a, const std::any &v, double t, std::uint64_t n,
                const DynamicFieldStore *author)
         : address(a), node(a.node), field(a.field), value(v), time(t), turn(n), author_(author) {}
+
+    FieldEvent(const FieldAddress &a, const std::any &v, double t, std::uint64_t n,
+               X3DFieldType type)
+        : address(a), node(a.node), field(a.field), value(v), time(t), turn(n), author_(nullptr),
+          resolved_(true), type_(type), access_(AccessType::OutputOnly) {}
 
   private:
     void resolve() const;
@@ -1023,6 +1030,8 @@ private:
   // A field was written (cascade delivery or writeField): feed dirty tracking,
   // then the Systems that react to inputOutput writes.
   void onFieldWritten(const FieldAddress &a, std::any retained, const std::any &value);
+  void indexProtoOutputs(const Scene &scene);
+  std::any readProtoOutputSource(const FieldAddress &source, X3DFieldType type) const;
 
   // X3D 4.1 load reports (TextureOutputs.hpp): they describe the loaded
   // image and change nothing that is drawn, so they do not dirty the texture
@@ -1110,7 +1119,16 @@ private:
     ListenerId id;
     std::string field; // canonical
     FieldListener fn;
+    bool protoOutput = false;
   };
+  struct ProtoOutput {
+    X3DFieldType type;
+    std::vector<FieldAddress> sources;
+    std::optional<double> time;
+    std::any value;
+  };
+  std::unordered_map<FieldAddress, ProtoOutput> protoOutputs_;
+  std::unordered_map<FieldAddress, std::vector<FieldAddress>> protoOutputsBySource_;
   struct DetachListener {
     ListenerId id;
     NodeDetachListener fn;

@@ -120,7 +120,8 @@ public:
   std::any getField(X3DNode *node, const std::string &fieldName) const {
     requireActive();
     if (!node) return {};
-    std::optional<FieldInfo> info = findField(*node, fieldName);
+    auto info = ctx_.isStaticDescendant(node) ? std::nullopt : ctx_.protoOutputField(*node, fieldName);
+    if (!info) info = findField(*node, fieldName);
     if (!info || !info->get) return {};
     auto value = info->get(*node);
     // Fields on ordinary nodes can also carry a reference to static content.
@@ -252,6 +253,8 @@ public:
   std::optional<FieldInfo> fieldInfo(const X3DNode &node,
                                      const std::string &fieldName) const {
     requireActive();
+    if (!ctx_.isStaticDescendant(&node))
+      if (auto output = ctx_.protoOutputField(node, fieldName)) return output;
     return findField(node, resolveFieldAlias(&node, fieldName));
   }
 

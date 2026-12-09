@@ -364,6 +364,98 @@ TEST_CASE("C API: a PROTO output reads the connected body's initial value") {
   CHECK(x3d_session_destroy(session) == X3D_OK);
 }
 
+TEST_CASE("C API: a PROTO output follows the latest of multiple IS sources") {
+  const std::string open = "<X3D profile='Full' version='4.0'><Scene>";
+  const std::string close = "</Scene></X3D>";
+  const std::string implementation = R"(
+    <ProtoDeclare name='Combined'><ProtoInterface>
+      <field name='firstFraction' type='SFFloat' accessType='inputOnly'/>
+      <field name='secondFraction' type='SFFloat' accessType='inputOnly'/>
+      <field name='reported' type='SFFloat' accessType='outputOnly'/>
+    </ProtoInterface><ProtoBody>
+      <Group/>
+      <ScalarInterpolator key='0 1' keyValue='0.125 0.375'><IS>
+        <connect nodeField='set_fraction' protoField='firstFraction'/>
+        <connect nodeField='value_changed' protoField='reported'/>
+      </IS></ScalarInterpolator>
+      <ScalarInterpolator key='0 1' keyValue='0.5 1'><IS>
+        <connect nodeField='set_fraction' protoField='secondFraction'/>
+        <connect nodeField='value_changed' protoField='reported'/>
+      </IS></ScalarInterpolator>
+    </ProtoBody></ProtoDeclare>)";
+  const std::string instances = R"(
+    <ProtoInstance DEF='Source' name='Combined'/>
+    <Shape><Appearance><Material DEF='Sink'/></Appearance><Box/></Shape>
+    <ROUTE fromNode='Source' fromField='reported' toNode='Sink' toField='set_shininess'/>
+  )";
+  bool deferred = false;
+  SUBCASE("declared in the scene") {}
+  SUBCASE("attached after the listener is registered") { deferred = true; }
+  const std::string external = R"(<ExternProtoDeclare name='Combined' url='"item.x3d#Combined"'>
+    <field name='firstFraction' type='SFFloat' accessType='inputOnly'/>
+    <field name='secondFraction' type='SFFloat' accessType='inputOnly'/>
+    <field name='reported' type='SFFloat' accessType='outputOnly'/>
+  </ExternProtoDeclare>)";
+  const std::string xml = open + (deferred ? external : implementation) + instances + close;
+  Host host;
+  x3d_load_options options{};
+  options.struct_size = sizeof options;
+  options.encoding = X3D_ENCODING_XML;
+  options.base_dir = "memory://project";
+  options.resource_handler = fetch;
+  options.resource_user = &host;
+  options.defer_extern_protos = 1;
+  x3d_doc *doc = nullptr;
+  REQUIRE(x3d_doc_load_memory_with_options(xml.data(), xml.size(), &options, &doc) == X3D_OK);
+  x3d_session *session = nullptr;
+  REQUIRE(x3d_session_create(&doc, &session) == X3D_OK);
+  const x3d_node *source = nullptr;
+  const x3d_node *sink = nullptr;
+  REQUIRE(x3d_session_find_def(session, "Source", &source) == X3D_OK);
+  REQUIRE(x3d_session_find_def(session, "Sink", &sink) == X3D_OK);
+  const auto readFloat = [&](const x3d_node *node, const char *field) {
+    x3d_field_value *value = nullptr;
+    REQUIRE(x3d_session_get_field(session, node, field, &value) == X3D_OK);
+    x3d_value view{};
+    REQUIRE(x3d_field_value_view(value, &view) == X3D_OK);
+    REQUIRE(view.type == X3D_SFFLOAT);
+    const auto result = *static_cast<const float *>(view.data);
+    x3d_field_value_free(value);
+    return result;
+  };
+  std::vector<float> observed;
+  x3d_listener_id listener = 0;
+  REQUIRE(x3d_session_add_field_listener(session, source, "reported",
+      [](void *user, const x3d_node *, const char *field, const x3d_value *value) {
+        CHECK(std::string_view(field) == "reported");
+        REQUIRE(value->type == X3D_SFFLOAT);
+        static_cast<std::vector<float> *>(user)->push_back(*static_cast<const float *>(value->data));
+      }, &observed, &listener) == X3D_OK);
+  if (deferred) {
+    CHECK(readFloat(source, "reported") == 0);
+    host.delivered["memory://project/item.x3d"] = open + implementation + close;
+    REQUIRE(x3d_session_tick(session, 0) == X3D_OK);
+    CHECK(observed.empty());
+  }
+  const auto drive = [&](const char *field, float fraction, double time) {
+    const x3d_value input{X3D_SFFLOAT, 1, &fraction};
+    REQUIRE(x3d_session_post_event(session, source, field, &input) == X3D_OK);
+    REQUIRE(x3d_session_tick(session, time) == X3D_OK);
+  };
+  drive("firstFraction", 0.5f, 1);
+  CHECK(readFloat(source, "reported") == 0.25f);
+  CHECK(readFloat(sink, "shininess") == 0.25f);
+  drive("secondFraction", 0.5f, 2);
+  CHECK(readFloat(source, "reported") == 0.75f);
+  CHECK(readFloat(sink, "shininess") == 0.75f);
+  drive("firstFraction", 0.75f, 3);
+  CHECK(readFloat(source, "reported") == 0.3125f);
+  CHECK(readFloat(sink, "shininess") == 0.3125f);
+  CHECK(observed == std::vector<float>{0.25f, 0.75f, 0.3125f});
+  CHECK(x3d_session_remove_field_listener(session, listener) == X3D_OK);
+  CHECK(x3d_session_destroy(session) == X3D_OK);
+}
+
 TEST_CASE("C API: an opted-in Inline displays ready content while its EXTERNPROTO waits") {
   Host host;
   const std::string base = "memory://project";

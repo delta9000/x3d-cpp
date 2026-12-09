@@ -25,6 +25,19 @@
 # status semantics: open = actionable now; deferred = blocked on a missing
 # subsystem/seam/design; fixed/closed = done (kept for history + closed-rate).
 
+- id: PROTO-IS-INITIALIZE-ACCESS
+  nodes: [PointLight, Sphere, ScalarInterpolator]
+  clause: "4.4.4.3, Table 4.4"
+  severity: low
+  status: closed
+  kind: interpretation
+  summary: An initializeOnly PROTO interface field can initialize an inputOutput body field through IS.
+  note: >-
+    The prose list of interface modes for an inputOutput body field omits
+    initializeOnly. The same clause designates Table 4.4 as the mapping rules,
+    and the table explicitly allows this combination. The SDK applies the
+    initial value without creating an event redirect.
+
 - id: LIFE-STRUCTURAL-DETACH
   interfaces: [X3DNode, X3DGroupingNode]
   nodes: [IntegerTrigger, TimeSensor, ScalarInterpolator, Script]

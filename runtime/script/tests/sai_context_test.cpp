@@ -6,6 +6,8 @@
 
 #include "DynamicField.hpp"
 #include "X3DExecutionContext.hpp"
+#include "X3DParse.hpp"
+#include "X3DSceneBridge.hpp"
 
 #include "x3d/nodes/Script.hpp"
 #include "x3d/nodes/Transform.hpp"
@@ -69,6 +71,45 @@ TEST_CASE("author field owner isolation") {
   SaiContext explicitSai(explicitOwner, script, "b", "v");
   CHECK_MESSAGE((&explicitOwner.authorFields() == declaredFields.get() &&
             std::any_cast<SFFloat>(explicitSai.getField(&script, "level")) == 4), "explicit context owner retains fields declared before construction");
+}
+
+TEST_CASE("SAI: a PROTO array output retains the latest body value across topology refresh") {
+  auto doc = x3d::codec::parseDocument(R"(<X3D profile='Full' version='4.0'><Scene>
+    <ProtoDeclare name='Merged'><ProtoInterface>
+      <field name='points' type='MFVec3f' accessType='outputOnly'/>
+    </ProtoInterface><ProtoBody><Group>
+      <CoordinateInterpolator><IS><connect nodeField='value_changed' protoField='points'/></IS></CoordinateInterpolator>
+      <CoordinateInterpolator><IS><connect nodeField='value_changed' protoField='points'/></IS></CoordinateInterpolator>
+    </Group></ProtoBody></ProtoDeclare>
+    <ProtoInstance DEF='Combined' name='Merged'/>
+  </Scene></X3D>)");
+  X3DExecutionContext ctx;
+  ctx.buildSceneGraph(doc.scene);
+  ctx.buildFrom(doc.scene);
+  const auto primary = doc.scene.resolve("Combined");
+  REQUIRE(primary);
+  const auto iface = ctx.protoInterfaceField(primary.get(), "points", true);
+  REQUIRE(iface);
+  REQUIRE(iface->targets.size() == 2);
+  Script script;
+  SaiContext sai(ctx, script, "b", "v");
+  const auto info = sai.fieldInfo(*primary, "points");
+  REQUIRE(info);
+  CHECK(info->access == AccessType::OutputOnly);
+  const MFVec3f first{{1, 2, 3}};
+  const MFVec3f latest{{4, 5, 6}, {7, 8, 9}};
+  const MFVec3f earlier{{1, 1, 1}};
+  ctx.postOutputEvent(iface->targets[0].node, iface->targets[0].field, first);
+  ctx.tick(1);
+  CHECK(std::any_cast<MFVec3f>(sai.getField(primary.get(), "points")) == first);
+  ctx.postOutputEvent(iface->targets[1].node, iface->targets[1].field, latest);
+  ctx.tick(3);
+  CHECK(std::any_cast<MFVec3f>(sai.getField(primary.get(), "points")) == latest);
+  ctx.refreshSceneTopology(doc.scene);
+  CHECK(std::any_cast<MFVec3f>(info->get(*primary)) == latest);
+  ctx.postOutputEvent(iface->targets[0].node, iface->targets[0].field, earlier);
+  ctx.tick(2);
+  CHECK(std::any_cast<MFVec3f>(sai.getField(primary.get(), "points")) == latest);
 }
 
 // field get/set round-trip, on the owning script's own node
