@@ -18,15 +18,18 @@
 #include "tests/dsp_metrics.hpp"
 
 #include "X3DExecutionContext.hpp"
+#include "X3DParse.hpp"
 #include "X3DScene.hpp"
 
 #include "x3d/nodes/AudioDestination.hpp"
 #include "x3d/nodes/DynamicsCompressor.hpp"
 #include "x3d/nodes/OscillatorSource.hpp"
 
+#include <algorithm>
 #include <cmath>
 #include <cstdio>
 #include <memory>
+#include <stdexcept>
 #include <vector>
 
 using namespace x3d::runtime;
@@ -85,6 +88,77 @@ static std::vector<float> renderDirect(float oscAmp, float threshold,
   std::vector<float> buf;
   dsp.render(hDst, kFrames, kSR, buf);
   return buf;
+}
+
+TEST_CASE("DynamicsCompressor enforces the documented threshold and ratio domains") {
+  DynamicsCompressor node;
+  CHECK(node.getThreshold() == -24.0f);
+  CHECK(node.getRatio() == 12.0f);
+  CHECK_NOTHROW(node.setThreshold(-100.0f));
+  CHECK_NOTHROW(node.setRatio(1.0f));
+  CHECK_NOTHROW(node.setThreshold(0.0f));
+  CHECK_NOTHROW(node.setRatio(20.0f));
+  CHECK_THROWS_AS(node.setThreshold(-101.0f), std::out_of_range);
+  CHECK_THROWS_AS(node.setThreshold(1.0f), std::out_of_range);
+  CHECK_THROWS_AS(node.setRatio(0.0f), std::out_of_range);
+  CHECK_THROWS_AS(node.setRatio(21.0f), std::out_of_range);
+  CHECK(node.getThreshold() == 0.0f);
+  CHECK(node.getRatio() == 20.0f);
+
+  const auto doc = x3d::codec::parseDocument(
+      "<X3D profile='Full' version='4.0'><Scene>"
+      "<DynamicsCompressor threshold='-100' ratio='1'/>"
+      "<DynamicsCompressor threshold='0' ratio='20'/>"
+      "<DynamicsCompressor DEF='Below' threshold='-101' ratio='0'/>"
+      "<DynamicsCompressor DEF='Above' threshold='1' ratio='21'/>"
+      "</Scene></X3D>");
+  REQUIRE(doc.rangeWarnings.size() == 4);
+  for (const auto &warning : doc.rangeWarnings) {
+    CHECK(warning.nodeType == "DynamicsCompressor");
+  }
+  for (const auto *name : {"Below", "Above"}) {
+    for (const auto *field : {"threshold", "ratio"}) {
+      CHECK(std::count_if(doc.rangeWarnings.begin(), doc.rangeWarnings.end(),
+                          [&](const auto &d) { return d.defName == name && d.fieldName == field; }) == 1);
+    }
+  }
+}
+
+TEST_CASE("DynamicsCompressor uses boundary values in live PCM processing") {
+  CompChain c = buildCompChain(1.0f, -100.0f, 0.0f, 20.0f);
+  c.osc->setFrequency(kSR / 4.0f);
+  c.comp->setAttack(0.0);
+  c.comp->setRelease(0.0);
+
+  auto sound = std::make_shared<SoundSystem>(std::make_shared<BuiltinDspBackend>());
+  auto clock = std::make_shared<SoundTimeSystem>();
+  Scene scene;
+  scene.rootNodes.push_back(c.dest);
+  X3DExecutionContext ctx;
+  ctx.buildSceneGraph(scene);
+  sound->attach(c.dest.get(), ctx);
+  clock->attach(c.osc.get(), ctx);
+  clock->attach(c.comp.get(), ctx);
+  ctx.addSystem(clock);
+  ctx.addSystem(sound);
+  ctx.tick(0.0);
+
+  auto peakDb = [&] {
+    std::vector<float> out;
+    sound->render(4, kSR, out);
+    REQUIRE(out.size() == 4);
+    return 20.0 * std::log10(std::abs(out[1]));
+  };
+  CHECK(peakDb() == doctest::Approx(-95.0));
+
+  REQUIRE(ctx.postEvent(c.comp.get(), "set_ratio", SFFloat{1}) == FieldWriteResult::Ok);
+  ctx.tick(1.0);
+  CHECK(peakDb() == doctest::Approx(0.0));
+
+  REQUIRE(ctx.postEvent(c.comp.get(), "set_ratio", SFFloat{20}) == FieldWriteResult::Ok);
+  REQUIRE(ctx.postEvent(c.comp.get(), "set_threshold", SFFloat{0}) == FieldWriteResult::Ok);
+  ctx.tick(2.0);
+  CHECK(peakDb() == doctest::Approx(0.0));
 }
 
 TEST_CASE("the compressor subtree is recorded") {
