@@ -11,6 +11,7 @@
 #include "Layering.hpp"
 #include "MaterialSystem.hpp"
 #include "NodeBuilder.hpp"
+#include "PeriodicWaveCoefficients.hpp"
 #include "ProtoNameMaps.hpp"
 #include "RouteDiagnostics.hpp"
 #include "SceneNames.hpp"
@@ -22,6 +23,7 @@
 #include "x3d/core/X3Denums.hpp"
 #include "x3d/nodes/Anchor.hpp"
 #include "x3d/nodes/Appearance.hpp"
+#include "x3d/nodes/PeriodicWave.hpp"
 #include "x3d/nodes/ConeEmitter.hpp"
 #include "x3d/nodes/Color.hpp"
 #include "x3d/nodes/ColorInterpolator.hpp"
@@ -1385,6 +1387,11 @@ void sceneStructure(const Scene &rootScene, bool checkProfile, Diagnostics &out)
         if (const auto *processor = fixedZeroTailProcessor(*node);
             processor && processor->getTailTime() != 0)
           add(out, Category::Range, Severity::Error, node->nodeTypeName() + ".tailTime must be zero");
+        if (const auto *wave = dynamic_cast<const nodes::PeriodicWave *>(node);
+            wave && wave->getType() == core::PeriodicWaveTypeChoices::CUSTOM &&
+            !validPeriodicWaveLengths(wave->getOptionsReal().size(), wave->getOptionsImag().size()))
+          add(out, Category::Range, Severity::Error,
+              "PeriodicWave CUSTOM requires equally sized supplied coefficient arrays of at least two entries");
         if (profileLimits) profileFieldLimits(*node, *scene.sourceProfile, out);
         interpolatorValues(ownedNode, scene.authoredScalarFields, [&](std::string_view field) {
           return hasInterpolatorArrayInput(scene, ownedNode.get(), field);

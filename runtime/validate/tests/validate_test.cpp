@@ -2514,6 +2514,20 @@ TEST_CASE("Text font style interfaces expose their fields and accept only font n
   CHECK(value.front().message == "Text.fontStyle requires X3DFontStyleNode, got Group");
 }
 
+TEST_CASE("validate diagnoses invalid custom PeriodicWave coefficient lengths") {
+  const auto scene = parse(R"(<X3D version='4.0' profile='Full'><Scene>
+    <OscillatorSource><PeriodicWave type='CUSTOM' optionsReal='0 1' optionsImag='0 0 1'/></OscillatorSource>
+    <OscillatorSource><PeriodicWave type='CUSTOM' optionsReal='1'/></OscillatorSource>
+    <OscillatorSource><PeriodicWave type='CUSTOM' optionsImag='0 1'/></OscillatorSource>
+    <OscillatorSource><PeriodicWave type='CUSTOM'/></OscillatorSource>
+    <OscillatorSource><PeriodicWave type='SINE' optionsReal='1'/></OscillatorSource>
+    </Scene></X3D>)");
+  const auto ranges = only(scene, Category::Range);
+  REQUIRE(ranges.size() == 2);
+  for (const auto &issue : ranges)
+    CHECK(issue.message == "PeriodicWave CUSTOM requires equally sized supplied coefficient arrays of at least two entries");
+}
+
 TEST_CASE("validate requires a zero tail on X3D 4.0 Gain and Analyser") {
   const auto scene = parse(R"(<X3D version='4.0' profile='Full'><Scene>
     <AudioDestination><Gain tailTime='1'/><Analyser tailTime='2'/></AudioDestination>

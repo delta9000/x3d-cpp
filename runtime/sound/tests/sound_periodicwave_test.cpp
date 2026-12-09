@@ -117,6 +117,62 @@ TEST_CASE("PeriodicWave normalizes a high authored harmonic without sampling it 
   }
 }
 
+TEST_CASE("Built-in waves follow the Fourier phase and suppress aliased harmonics") {
+  constexpr float rate = 48000.0f;
+  for (const auto shape : {Waveform::Sine, Waveform::Square, Waveform::Sawtooth, Waveform::Triangle}) {
+    CAPTURE(static_cast<int>(shape));
+    BuiltinDspBackend dsp;
+    NodeParams p;
+    p.waveform = shape;
+    p.frequency = 10000.0f;
+    const auto oscillator = dsp.createNode(NodeKind::Oscillator, p);
+    std::vector<float> out;
+    dsp.render(oscillator, 4800, rate, out);
+    REQUIRE(out.size() == 4800);
+    CHECK(std::abs(out.front()) < 1e-7f);
+    const auto fundamental = goertzel(out, 10000.0, rate);
+    CHECK(fundamental > 0.4);
+    CHECK(goertzel(out, 18000.0, rate) < 1e-4); // The third harmonic would fold here.
+    CHECK(goertzel(out, 20000.0, rate) == doctest::Approx(
+        shape == Waveform::Sawtooth ? fundamental * 0.5 : 0.0).epsilon(1e-4));
+
+    dsp.setParam(oscillator, Param::Frequency, 28000.0f);
+    dsp.render(oscillator, 16, rate, out);
+    CHECK(out == MFFloat(16, 0.0f));
+  }
+}
+
+TEST_CASE("PeriodicWave resumes its custom waveform after paired array updates") {
+  auto wave = std::make_shared<PeriodicWave>();
+  wave->setType(PeriodicWaveTypeChoices::CUSTOM);
+  wave->setOptionsReal({0.0f, 1.0f, 0.0f});
+  wave->setOptionsImag({0.0f, 0.0f, 0.0f});
+  auto osc = std::make_shared<OscillatorSource>();
+  osc->setPeriodicWave(wave);
+  osc->setFrequency(100.0f);
+  auto dest = std::make_shared<AudioDestination>();
+  dest->setChildren({osc});
+  X3DExecutionContext ctx;
+  SoundSystem sound(std::make_shared<BuiltinDspBackend>());
+  sound.attach(dest.get(), ctx);
+  osc->emitIsActive(true);
+  std::vector<float> out;
+  sound.render(480, 48000.0f, out);
+  CHECK(out.front() == doctest::Approx(1.0));
+
+  ctx.postEvent(wave.get(), "optionsReal", MFFloat{0.0f, 1.0f});
+  ctx.tick(1.0);
+  sound.update(1.0, ctx);
+  sound.render(480, 48000.0f, out);
+  CHECK(out == MFFloat(480, 0.0f));
+
+  ctx.postEvent(wave.get(), "optionsImag", MFFloat{0.0f, 0.0f});
+  ctx.tick(2.0);
+  sound.update(2.0, ctx);
+  sound.render(480, 48000.0f, out);
+  CHECK(out.front() == doctest::Approx(1.0));
+}
+
 TEST_CASE("PeriodicWave") {
   constexpr float kSR = 48000.0f;
   constexpr int kFrames = 4096;

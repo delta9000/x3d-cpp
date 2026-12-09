@@ -3,15 +3,9 @@
 // (a) recording tier: a §16 Oscillator -> DynamicsCompressor -> AudioDestination
 //       scene -> SoundSystem.attach(RecordingBackend) -> assert the compressor
 //       subtree is built (3 nodes, 2 child->parent connections), not skipped.
-//   (b) DSP tier (BuiltinDspBackend, direct NodeParams graph — the waveform
-//       seam carries Square, which SoundSystem's §16 OscillatorSource mapping
-//       does not): a SQUARE wave has a constant |x| level, so the gain computer
-//       settles to an exactly predictable value:
-//       gain_dB = (1/ratio - 1) * (level_dB - threshold)  (hard knee, knee = 0).
-//       - a level below the threshold passes ~unchanged (unity gain);
-//       - a level well above the threshold settles at
-//         threshold + (level - threshold)/ratio once the attack ramps in;
-//       - enabled=false passes the input through unchanged.
+//   (b) DSP tier: a constant PCM input gives an exact settled gain based on
+//       gain_dB = (1/ratio - 1) * (level_dB - threshold) at a hard knee.
+//
 //   (c) SoundSystem end-to-end: a sine (the §16 mapping's only waveform) through
 //       the same compressor is compressed to roughly the peak-level ratio law.
 
@@ -69,15 +63,15 @@ static CompChain buildCompChain(float oscAmp, float threshold, float knee,
   return c;
 }
 
-// Render Oscillator(Square) -> Compressor -> Destination directly on the
-// built-in backend. The square's constant |x| makes the settled gain exact.
+// Render constant PCM -> Compressor -> Destination directly on the backend.
 static std::vector<float> renderDirect(float oscAmp, float threshold,
                                        bool enabled) {
   BuiltinDspBackend dsp;
   NodeParams op;
-  op.waveform = Waveform::Square;
-  op.gain = oscAmp;
-  const NodeHandle hOsc = dsp.createNode(NodeKind::Oscillator, op);
+  op.samples = {oscAmp};
+  op.sampleRate = kSR;
+  const NodeHandle source = dsp.createNode(NodeKind::Buffer, op);
+  dsp.setParam(source, Param::PlaybackState, 1.0f);
   NodeParams cp;
   cp.threshold = threshold;
   cp.knee = 0.0f;
@@ -85,7 +79,7 @@ static std::vector<float> renderDirect(float oscAmp, float threshold,
   cp.enabled = enabled;
   const NodeHandle hCmp = dsp.createNode(NodeKind::Compressor, cp);
   const NodeHandle hDst = dsp.createNode(NodeKind::Destination, NodeParams{});
-  dsp.connect(hCmp, hOsc);
+  dsp.connect(hCmp, source);
   dsp.connect(hDst, hCmp);
 
   std::vector<float> buf;
@@ -110,7 +104,7 @@ TEST_CASE("the compressor subtree is recorded") {
 
 TEST_CASE("a below-threshold signal passes unchanged") {
   // (b) DSP: a below-threshold signal passes ~unchanged.
-  // A square of amplitude 0.1 sits at -20 dB, below the -12 dB threshold:
+  // A constant sample of 0.1 sits at -20 dB, below the -12 dB threshold:
   // the gain computer stays at unity, so the RMS is untouched.
   const std::vector<float> buf = renderDirect(0.1f, -12.0f, true);
   CHECK_MESSAGE((buf.size() == static_cast<std::size_t>(kFrames)), "rendered kFrames");
