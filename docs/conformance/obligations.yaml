@@ -715,10 +715,25 @@
 - id: browser-ignored-fields-still-event
   source: 6.3.2@c0d5bd710394
   surface: host
-  status: partial
+  status: external
   summary: A browser emits changed events from optional inputOutput fields it ignores for presentation.
   evidence: [scene:Shaders/ignored-shaders-deliver-routed-inputs-once:Sender.pulse]
-  remaining: Exercise this behavior across the optional fields of the claimed profile, including fields outside Shaders.
+  remaining: "Verify presentation and downstream event delivery in the application for each optional field it actually omits."
+  sdk:
+    disposition: host
+    owner: X3D application integration maintainers
+    configuration: "An application using the application's advertised X3D 4.0 profile with an inputOutput field whose presentation effect it is permitted to omit"
+    acceptance: "Write distinct values and verify the expected display behavior with the omission enabled. Observe the matching changed values at a downstream ROUTE in the same event cascades."
+
+- id: browser-ignored-fields-still-event-sdk
+  source: 6.3.2@c0d5bd710394
+  split_from: browser-ignored-fields-still-event
+  surface: runtime
+  status: verified
+  summary: "The shared SDK dispatcher propagates inputOutput changes through ROUTEs without a presentation consumer. This includes scalar changes, clearing an SFNode, and restoring a node reference."
+  evidence: ["native:RuntimeSession routes optional presentation fields without a rendering consumer", "scene:Shaders/ignored-shaders-deliver-routed-inputs-once:Sender.pulse"]
+  sdk:
+    disposition: sdk
 
 - id: browser-latitude-is-field-specific
   source: 6.3.2/prose/1
@@ -10464,10 +10479,24 @@
 - id: mpeg4-prose-general
   source: D.4/prose/1
   surface: host
-  status: partial
+  status: external
   summary: "The profile inherits the required component behavior at the levels in Table D.2."
-  evidence: ["native:MPEG4Interactive uses Annex D component levels and named node exceptions"]
-  remaining: "Verify runtime and host capability claims for the complete Annex D profile."
+  remaining: "Verify the configured application's component behavior at its claimed profile and levels."
+  sdk:
+    disposition: host
+    owner: X3D application integration maintainers
+    configuration: "An application advertising X3D 4.0 MPEG4Interactive with its configured runtime consumers and adapters"
+    acceptance: "Run the applicable component acceptance scenes at the Table D.2 levels in that application. Observe the required output or events for each component and compare the supplied levels against the advertised profile."
+
+- id: mpeg4-prose-general-sdk
+  source: D.4/prose/1
+  split_from: mpeg4-prose-general
+  surface: runtime
+  status: verified
+  summary: "The SDK includes the published Table D.2 component levels in MPEG4Interactive admission. A host declaration below any inherited level is reported as a shortfall."
+  evidence: ["reference:profile:MPEG4Interactive", "native:Host admission requires every inherited X3D 4.0 profile component level", "native:RuntimeSession: host capability admission checks profile and component declarations", "native:RuntimeSession: host capability admission includes profile exceptions and edition"]
+  sdk:
+    disposition: sdk
 
 - id: mpeg4-prose-file-and-host
   source: D.4/prose/2
@@ -10483,9 +10512,24 @@
 - id: mpeg4-prose-ignored-events
   source: D.4/prose/2
   surface: host
-  status: partial
+  status: external
   summary: "Fields ignored for display continue to emit the corresponding changed events."
-  remaining: "Run an Annex D host configuration with an ignored inputOutput field and confirm its event and visual behavior."
+  remaining: "Verify presentation and downstream event delivery in the application for each optional field it actually omits."
+  sdk:
+    disposition: host
+    owner: X3D application integration maintainers
+    configuration: "An application using MPEG4Interactive with an inputOutput field whose presentation effect it is permitted to omit"
+    acceptance: "Write distinct values and verify the expected display behavior with the omission enabled. Observe the matching changed values at a downstream ROUTE in the same event cascades."
+
+- id: mpeg4-prose-ignored-events-sdk
+  source: D.4/prose/2
+  split_from: mpeg4-prose-ignored-events
+  surface: runtime
+  status: verified
+  summary: "The shared SDK dispatcher propagates inputOutput changes through ROUTEs without a presentation consumer. This includes scalar changes, clearing an SFNode, and restoring a node reference."
+  evidence: ["native:RuntimeSession routes optional presentation fields without a rendering consumer", "scene:Shaders/ignored-shaders-deliver-routed-inputs-once:Sender.pulse"]
+  sdk:
+    disposition: sdk
 
 - id: mpeg4-prose-node-set
   source: D.5/prose/1
@@ -10989,9 +11033,24 @@
 - id: interchange-prose-component-conformance
   source: B.4/prose/1
   surface: host
-  status: partial
+  status: external
   summary: "The Interchange profile inherits the component requirements in Table B.2."
-  remaining: "Complete component checks and profile-specific acceptance for the supported host."
+  remaining: "Verify the configured application's component behavior at its claimed profile and levels."
+  sdk:
+    disposition: host
+    owner: X3D application integration maintainers
+    configuration: "An application advertising X3D 4.0 Interchange with its configured runtime consumers and adapters"
+    acceptance: "Run the applicable component acceptance scenes at the Table B.2 levels in that application. Observe the required output or events for each component and compare the supplied levels against the advertised profile."
+
+- id: interchange-prose-component-conformance-sdk
+  source: B.4/prose/1
+  split_from: interchange-prose-component-conformance
+  surface: runtime
+  status: verified
+  summary: "The SDK includes the published Table B.2 component levels in Interchange admission. A host declaration below any inherited level is reported as a shortfall."
+  evidence: ["reference:profile:Interchange", "native:Host admission requires every inherited X3D 4.0 profile component level", "native:RuntimeSession: host capability admission checks profile and component declarations", "native:RuntimeSession: host capability admission includes profile exceptions and edition"]
+  sdk:
+    disposition: sdk
 
 - id: interchange-prose-file-and-host-scope
   source: B.4/prose/2
@@ -11003,9 +11062,24 @@
 - id: interchange-prose-ignored-field-events
   source: B.4/prose/2
   surface: host
-  status: partial
+  status: external
   summary: "Ignoring an inputOutput field for display preserves its corresponding changed events."
-  remaining: "Exercise the ignored fields with ROUTEs and a display assertion in a host using that latitude."
+  remaining: "Verify presentation and downstream event delivery in the application for each optional field it actually omits."
+  sdk:
+    disposition: host
+    owner: X3D application integration maintainers
+    configuration: "An application using Interchange with an inputOutput field whose presentation effect it is permitted to omit"
+    acceptance: "Write distinct values and verify the expected display behavior with the omission enabled. Observe the matching changed values at a downstream ROUTE in the same event cascades."
+
+- id: interchange-prose-ignored-field-events-sdk
+  source: B.4/prose/2
+  split_from: interchange-prose-ignored-field-events
+  surface: runtime
+  status: verified
+  summary: "The shared SDK dispatcher propagates inputOutput changes through ROUTEs without a presentation consumer. This includes scalar changes, clearing an SFNode, and restoring a node reference."
+  evidence: ["native:RuntimeSession routes optional presentation fields without a rendering consumer", "scene:Shaders/ignored-shaders-deliver-routed-inputs-once:Sender.pulse"]
+  sdk:
+    disposition: sdk
 
 - id: interchange-prose-general-node-scope
   source: B.6/prose/1
@@ -11427,9 +11501,24 @@
 - id: interactive-prose-component-conformance
   source: C.4/prose/1
   surface: host
-  status: partial
+  status: external
   summary: "The Interactive profile inherits the component requirements in Table C.2."
-  remaining: "Complete component checks and profile-specific acceptance for the supported host."
+  remaining: "Verify the configured application's component behavior at its claimed profile and levels."
+  sdk:
+    disposition: host
+    owner: X3D application integration maintainers
+    configuration: "An application advertising X3D 4.0 Interactive with its configured runtime consumers and adapters"
+    acceptance: "Run the applicable component acceptance scenes at the Table C.2 levels in that application. Observe the required output or events for each component and compare the supplied levels against the advertised profile."
+
+- id: interactive-prose-component-conformance-sdk
+  source: C.4/prose/1
+  split_from: interactive-prose-component-conformance
+  surface: runtime
+  status: verified
+  summary: "The SDK includes the published Table C.2 component levels in Interactive admission. A host declaration below any inherited level is reported as a shortfall."
+  evidence: ["reference:profile:Interactive", "native:Host admission requires every inherited X3D 4.0 profile component level", "native:RuntimeSession: host capability admission checks profile and component declarations", "native:RuntimeSession: host capability admission includes profile exceptions and edition"]
+  sdk:
+    disposition: sdk
 
 - id: interactive-prose-file-and-host-scope
   source: C.4/prose/2
@@ -11441,9 +11530,24 @@
 - id: interactive-prose-ignored-field-events
   source: C.4/prose/2
   surface: host
-  status: partial
+  status: external
   summary: "Ignoring an inputOutput field for display preserves its corresponding changed events."
-  remaining: "Exercise the ignored fields with ROUTEs and a display assertion in a host using that latitude."
+  remaining: "Verify presentation and downstream event delivery in the application for each optional field it actually omits."
+  sdk:
+    disposition: host
+    owner: X3D application integration maintainers
+    configuration: "An application using Interactive with an inputOutput field whose presentation effect it is permitted to omit"
+    acceptance: "Write distinct values and verify the expected display behavior with the omission enabled. Observe the matching changed values at a downstream ROUTE in the same event cascades."
+
+- id: interactive-prose-ignored-field-events-sdk
+  source: C.4/prose/2
+  split_from: interactive-prose-ignored-field-events
+  surface: runtime
+  status: verified
+  summary: "The shared SDK dispatcher propagates inputOutput changes through ROUTEs without a presentation consumer. This includes scalar changes, clearing an SFNode, and restoring a node reference."
+  evidence: ["native:RuntimeSession routes optional presentation fields without a rendering consumer", "scene:Shaders/ignored-shaders-deliver-routed-inputs-once:Sender.pulse"]
+  sdk:
+    disposition: sdk
 
 - id: interactive-prose-general-node-scope
   source: C.6/prose/1
@@ -11894,9 +11998,24 @@
 - id: cadinterchange-prose-component-conformance
   source: H.4/prose/1
   surface: host
-  status: partial
+  status: external
   summary: "The CADInterchange profile inherits the component requirements in Table H.2."
-  remaining: "Complete component checks and profile-specific acceptance for the supported host."
+  remaining: "Verify the configured application's component behavior at its claimed profile and levels."
+  sdk:
+    disposition: host
+    owner: X3D application integration maintainers
+    configuration: "An application advertising X3D 4.0 CADInterchange with its configured runtime consumers and adapters"
+    acceptance: "Run the applicable component acceptance scenes at the Table H.2 levels in that application. Observe the required output or events for each component and compare the supplied levels against the advertised profile."
+
+- id: cadinterchange-prose-component-conformance-sdk
+  source: H.4/prose/1
+  split_from: cadinterchange-prose-component-conformance
+  surface: runtime
+  status: verified
+  summary: "The SDK includes the published Table H.2 component levels in CADInterchange admission. A host declaration below any inherited level is reported as a shortfall."
+  evidence: ["reference:profile:CADInterchange", "native:Host admission requires every inherited X3D 4.0 profile component level", "native:RuntimeSession: host capability admission checks profile and component declarations", "native:RuntimeSession: host capability admission includes profile exceptions and edition"]
+  sdk:
+    disposition: sdk
 
 - id: cadinterchange-prose-file-and-host-scope
   source: H.4/prose/2
@@ -11908,9 +12027,24 @@
 - id: cadinterchange-prose-ignored-field-events
   source: H.4/prose/2
   surface: host
-  status: partial
+  status: external
   summary: "Ignoring an inputOutput field for display preserves its corresponding changed events."
-  remaining: "Exercise the ignored fields with ROUTEs and a display assertion in a host using that latitude."
+  remaining: "Verify presentation and downstream event delivery in the application for each optional field it actually omits."
+  sdk:
+    disposition: host
+    owner: X3D application integration maintainers
+    configuration: "An application using CADInterchange with an inputOutput field whose presentation effect it is permitted to omit"
+    acceptance: "Write distinct values and verify the expected display behavior with the omission enabled. Observe the matching changed values at a downstream ROUTE in the same event cascades."
+
+- id: cadinterchange-prose-ignored-field-events-sdk
+  source: H.4/prose/2
+  split_from: cadinterchange-prose-ignored-field-events
+  surface: runtime
+  status: verified
+  summary: "The shared SDK dispatcher propagates inputOutput changes through ROUTEs without a presentation consumer. This includes scalar changes, clearing an SFNode, and restoring a node reference."
+  evidence: ["native:RuntimeSession routes optional presentation fields without a rendering consumer", "scene:Shaders/ignored-shaders-deliver-routed-inputs-once:Sender.pulse"]
+  sdk:
+    disposition: sdk
 
 - id: cadinterchange-prose-general-node-scope
   source: H.6/prose/1
@@ -11995,7 +12129,7 @@
   source: H.5/table-H.3/10
   surface: host
   status: verified
-  summary: "The validator enforces 5,592,405 colors, 4,194,304 RGBA colors and 16,777,216 coordinates. Authored XML boundary probes and native extraction exercise the terminal tuple and the first out-of-limit count."
+  summary: "The validator enforces 5,592,405 colors, 4,194,304 RGBA colors and 16,777,216 coordinates. Typed array authoring and native extraction exercise the terminal tuple and the first out-of-limit count."
   evidence:
     - "native:CADInterchange accepts the geometric property limits and extracts the last indexed tuple"
 
@@ -12075,7 +12209,7 @@
   surface: host
   status: external
   summary: "The published CAD group file limit and minimum browser capacity are 16,777,216 children."
-  evidence: ["native:Annex grouping limits count authored placements and keep 500 shared shapes"]
+  evidence: ["native:CADInterchange validates the exact group child capacity"]
   remaining: "Verify the browser renders the required group capacity using the profile's bounding hint policy."
   sdk:
     disposition: host
@@ -12087,11 +12221,10 @@
   source: H.6/table-H.4/2
   split_from: cadinterchange-prose-group-capacity
   surface: runtime
-  status: partial
-  summary: "Strict CADInterchange validation uses the Annex H child limit and accepts 501 authored Group children."
-  remaining: "Exercise the exact CADInterchange boundary and the first excess placement through supported resource budgets."
-  evidence: ["native:Annex grouping limits count authored placements and keep 500 shared shapes"]
-  finding: PROFILE-ANNEX-STRINGS-AND-GROUPS
+  status: verified
+  summary: "The SDK accepts and retains 16,777,216 distinct authored Group children with a suitable parse budget, and strict validation rejects the next child."
+  evidence: ["native:CADInterchange validates the exact group child capacity"]
+  finding: CAD-GROUP-CHILD-BOUNDARY
   sdk:
     disposition: sdk
 
@@ -12181,11 +12314,10 @@
 - id: cadinterchange-prose-vector-color-capacities
   source: H.6/table-H.4/21
   surface: host
-  status: partial
-  summary: "The multi-vector and multi-color field types listed here support 15,000 values, subject to specific node overrides."
-  evidence: ["native:Annex profile arrays count typed tuples and times across encodings", "native:Annex array capacities preserve larger geometry and texture overrides", "native:validate checks interpolator row widths and profile-specific normal totals"]
+  status: verified
+  summary: "The SDK checks the general 15,000-tuple limit and the larger CADInterchange geometry overrides. Extraction retains the last coordinate, normal, RGB, RGBA and texture-coordinate tuple at each named node limit."
+  evidence: ["native:Annex profile arrays count typed tuples and times across encodings", "native:Annex array capacities preserve larger geometry and texture overrides", "native:CADInterchange accepts the geometric property limits and extracts the last indexed tuple"]
   finding: PROFILE-ANNEX-ARRAY-CAPACITIES
-  remaining: "The general SDK cap is covered and the validator preserves larger CAD geometry overrides. Verify the specific large CAD geometry buffers at their own limits."
   sdk:
     disposition: sdk
 
@@ -12202,11 +12334,10 @@
 - id: cadinterchange-prose-index-node-array-capacities
   source: H.6/table-H.4/26
   surface: host
-  status: partial
-  summary: "MFInt32 allows 20,000 values and MFNode allows 500, except where the profile supplies a more specific rule."
-  evidence: ["native:Annex profiles enforce numeric and node array capacities on listed nodes", "native:validate enforces geometry index and primitive limits by profile", "native:Annex grouping limits count authored placements and keep 500 shared shapes"]
-  finding: PROFILE-ANNEX-ARRAY-CAPACITIES
-  remaining: "The SDK checks the general index and node array limits. Verify CAD-specific larger index buffers and the 16,777,216-child grouping capacity through the configured resource budgets."
+  status: verified
+  summary: "The SDK verifies the general 20,000 MFInt32 and 500 MFNode limits, the larger CADInterchange index limits, and the separate capacity of 16,777,216 group children."
+  evidence: ["native:Annex profiles enforce numeric and node array capacities on listed nodes", "native:RuntimeSession: CADInterchange exercises geometry limits with full-sized arrays", "native:CADInterchange validates the exact group child capacity"]
+  finding: CAD-GROUP-CHILD-BOUNDARY
   sdk:
     disposition: sdk
 
@@ -12229,9 +12360,24 @@
 - id: immersive-prose-component-conformance
   source: E.4/prose/1
   surface: host
-  status: gap
+  status: external
   summary: "The Immersive profile inherits the requirements of the stated component levels."
-  remaining: "Complete component behavior checks in the configured browser."
+  remaining: "Verify the configured application's component behavior at its claimed profile and levels."
+  sdk:
+    disposition: host
+    owner: X3D application integration maintainers
+    configuration: "An application advertising X3D 4.0 Immersive with its configured runtime consumers and adapters"
+    acceptance: "Run the applicable component acceptance scenes at the Table E.2 levels in that application. Observe the required output or events for each component and compare the supplied levels against the advertised profile."
+
+- id: immersive-prose-component-conformance-sdk
+  source: E.4/prose/1
+  split_from: immersive-prose-component-conformance
+  surface: runtime
+  status: verified
+  summary: "The SDK includes the published Table E.2 component levels in Immersive admission. A host declaration below any inherited level is reported as a shortfall."
+  evidence: ["reference:profile:Immersive", "native:Host admission requires every inherited X3D 4.0 profile component level", "native:RuntimeSession: host capability admission checks profile and component declarations", "native:RuntimeSession: host capability admission includes profile exceptions and edition"]
+  sdk:
+    disposition: sdk
 
 - id: immersive-prose-file-and-host-scope
   source: E.4/prose/2
@@ -12243,9 +12389,24 @@
 - id: immersive-prose-ignored-field-events
   source: E.4/prose/2
   surface: host
-  status: gap
+  status: external
   summary: "An ignored inputOutput field still emits the corresponding changed event when written."
-  remaining: "Exercise ignored fields with ROUTEs and verify event propagation in a browser using that allowance."
+  remaining: "Verify presentation and downstream event delivery in the application for each optional field it actually omits."
+  sdk:
+    disposition: host
+    owner: X3D application integration maintainers
+    configuration: "An application using Immersive with an inputOutput field whose presentation effect it is permitted to omit"
+    acceptance: "Write distinct values and verify the expected display behavior with the omission enabled. Observe the matching changed values at a downstream ROUTE in the same event cascades."
+
+- id: immersive-prose-ignored-field-events-sdk
+  source: E.4/prose/2
+  split_from: immersive-prose-ignored-field-events
+  surface: runtime
+  status: verified
+  summary: "The shared SDK dispatcher propagates inputOutput changes through ROUTEs without a presentation consumer. This includes scalar changes, clearing an SFNode, and restoring a node reference."
+  evidence: ["native:RuntimeSession routes optional presentation fields without a rendering consumer", "scene:Shaders/ignored-shaders-deliver-routed-inputs-once:Sender.pulse"]
+  sdk:
+    disposition: sdk
 
 - id: immersive-prose-appearance
   source: E.5/table-E.3/3
@@ -13060,9 +13221,24 @@
 - id: medicalinterchange-prose-component-conformance
   source: M.4/prose/1
   surface: host
-  status: gap
+  status: external
   summary: "The MedicalInterchange profile inherits the requirements of the stated component levels."
-  remaining: "Complete component behavior checks in the configured browser."
+  remaining: "Verify the configured application's component behavior at its claimed profile and levels."
+  sdk:
+    disposition: host
+    owner: X3D application integration maintainers
+    configuration: "An application advertising X3D 4.0 MedicalInterchange with its configured runtime consumers and adapters"
+    acceptance: "Run the applicable component acceptance scenes at the Table M.2 levels in that application. Observe the required output or events for each component and compare the supplied levels against the advertised profile."
+
+- id: medicalinterchange-prose-component-conformance-sdk
+  source: M.4/prose/1
+  split_from: medicalinterchange-prose-component-conformance
+  surface: runtime
+  status: verified
+  summary: "The SDK includes the published Table M.2 component levels in MedicalInterchange admission. A host declaration below any inherited level is reported as a shortfall."
+  evidence: ["reference:profile:MedicalInterchange", "native:Host admission requires every inherited X3D 4.0 profile component level", "native:RuntimeSession: host capability admission checks profile and component declarations", "native:RuntimeSession: host capability admission includes profile exceptions and edition"]
+  sdk:
+    disposition: sdk
 
 - id: medicalinterchange-prose-file-and-host-scope
   source: M.4/prose/2
@@ -13074,9 +13250,24 @@
 - id: medicalinterchange-prose-ignored-field-events
   source: M.4/prose/2
   surface: host
-  status: gap
+  status: external
   summary: "An ignored inputOutput field still emits the corresponding changed event when written."
-  remaining: "Exercise ignored fields with ROUTEs and verify event propagation in a browser using that allowance."
+  remaining: "Verify presentation and downstream event delivery in the application for each optional field it actually omits."
+  sdk:
+    disposition: host
+    owner: X3D application integration maintainers
+    configuration: "An application using MedicalInterchange with an inputOutput field whose presentation effect it is permitted to omit"
+    acceptance: "Write distinct values and verify the expected display behavior with the omission enabled. Observe the matching changed values at a downstream ROUTE in the same event cascades."
+
+- id: medicalinterchange-prose-ignored-field-events-sdk
+  source: M.4/prose/2
+  split_from: medicalinterchange-prose-ignored-field-events
+  surface: runtime
+  status: verified
+  summary: "The shared SDK dispatcher propagates inputOutput changes through ROUTEs without a presentation consumer. This includes scalar changes, clearing an SFNode, and restoring a node reference."
+  evidence: ["native:RuntimeSession routes optional presentation fields without a rendering consumer", "scene:Shaders/ignored-shaders-deliver-routed-inputs-once:Sender.pulse"]
+  sdk:
+    disposition: sdk
 
 - id: medicalinterchange-prose-general-node-scope
   source: M.6/prose/1
@@ -14282,9 +14473,24 @@
 - id: full-prose-component-conformance
   source: F.4/prose/1
   surface: host
-  status: gap
+  status: external
   summary: "The Full profile inherits the requirements of the stated component levels."
-  remaining: "Complete component behavior checks in the configured browser."
+  remaining: "Verify the configured application's component behavior at its claimed profile and levels."
+  sdk:
+    disposition: host
+    owner: X3D application integration maintainers
+    configuration: "An application advertising X3D 4.0 Full with its configured runtime consumers and adapters"
+    acceptance: "Run the applicable component acceptance scenes at the Table F.2 levels in that application. Observe the required output or events for each component and compare the supplied levels against the advertised profile."
+
+- id: full-prose-component-conformance-sdk
+  source: F.4/prose/1
+  split_from: full-prose-component-conformance
+  surface: runtime
+  status: verified
+  summary: "The SDK includes the published Table F.2 component levels in Full admission. A host declaration below any inherited level is reported as a shortfall."
+  evidence: ["reference:profile:Full", "native:Host admission requires every inherited X3D 4.0 profile component level", "native:RuntimeSession: host capability admission checks profile and component declarations", "native:RuntimeSession: host capability admission includes profile exceptions and edition"]
+  sdk:
+    disposition: sdk
 
 - id: full-prose-file-and-host-scope
   source: F.4/prose/2
@@ -14296,9 +14502,24 @@
 - id: full-prose-ignored-field-events
   source: F.4/prose/2
   surface: host
-  status: gap
+  status: external
   summary: "An ignored inputOutput field still emits the corresponding changed event when written."
-  remaining: "Exercise ignored fields with ROUTEs and verify event propagation in a browser using that allowance."
+  remaining: "Verify presentation and downstream event delivery in the application for each optional field it actually omits."
+  sdk:
+    disposition: host
+    owner: X3D application integration maintainers
+    configuration: "An application using Full with an inputOutput field whose presentation effect it is permitted to omit"
+    acceptance: "Write distinct values and verify the expected display behavior with the omission enabled. Observe the matching changed values at a downstream ROUTE in the same event cascades."
+
+- id: full-prose-ignored-field-events-sdk
+  source: F.4/prose/2
+  split_from: full-prose-ignored-field-events
+  surface: runtime
+  status: verified
+  summary: "The shared SDK dispatcher propagates inputOutput changes through ROUTEs without a presentation consumer. This includes scalar changes, clearing an SFNode, and restoring a node reference."
+  evidence: ["native:RuntimeSession routes optional presentation fields without a rendering consumer", "scene:Shaders/ignored-shaders-deliver-routed-inputs-once:Sender.pulse"]
+  sdk:
+    disposition: sdk
 
 - id: full-prose-general-node-scope
   source: F.6/prose/1

@@ -91,6 +91,15 @@ allows 16,777,216 children. Numeric, node, color, rotation, and vector
 arrays use their annex field-type counts. Node-specific rules take
 precedence for geometry buffers, interpolator rows, and texture payloads.
 
+The exact CADInterchange group boundary is an opt-in native test because
+the fixture builds sixteen million distinct nodes. It raises the SDK
+`ParseLimits.maxNodes` for that document. The default parse budget is a
+separate resource policy.
+
+```sh
+x3d_extract_tests --no-skip --test-case='CADInterchange validates the exact group child capacity'
+```
+
 ## Profile tables
 
 `runtime/validate/profile_defs.gen.inc`, `node_component_table.gen.inc`, and
