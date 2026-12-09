@@ -7535,3 +7535,18 @@
     and gain. Table 16.2 leaves the shelf slope unspecified and excludes
     qualityFactor for shelves. The backend uses the monotonic S = 1
     shelf from the W3C Audio EQ Cookbook.
+
+
+- id: SOUND-AUDIODESTINATION-CAPACITY
+  nodes: [AudioDestination]
+  clause: "16.4.3"
+  severity: major
+  status: fixed
+  summary: The audio graph applies the live destination channel capacity and reports the resulting channel count.
+  note: >-
+    The authored field defaults to two and can change through the event cascade.
+    The DSP clamps the destination mix to its capacity, fills lanes beyond
+    that limit with silence for fixed-width host pulls, and clears activity
+    at zero capacity. Tests exercise stereo and quad output, a mono limit,
+    zero capacity, reopening, and a change to the selected device ID. OS
+    or browser endpoint selection and playback are application duties.

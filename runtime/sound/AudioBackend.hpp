@@ -153,8 +153,8 @@ struct NodeParams {
   std::vector<float> optionsImag;
   /** @brief Filter algorithm (Biquad nodes). */
   FilterType filterType = FilterType::Lowpass;
-  /** @brief Max channel count (Destination nodes). */
-  int maxChannelCount = 2;
+  /** @brief Destination capacity. AudioDestination supplies its authored limit. */
+  int maxChannelCount = kMaxAudioChannels;
   /** @brief Delay duration in seconds (Delay nodes). Clamped to [0, maxDelayTime]. */
   float delayTime = 0.0f;
   /** @brief Maximum delay in seconds (Delay nodes) — bounds the ring buffer. */
@@ -317,7 +317,8 @@ enum class Param {
   // Processing-node tail in seconds; WaveShaper oversampling factor (1, 2, 4).
   TailTime, Oversample,
   EllipsoidLocalDistance, EllipsoidLocalCosine,
-  BiquadFilterType // a FilterType value
+  BiquadFilterType, // a FilterType value
+  MaxChannelCount // Destination capacity, including zero
 };
 
 /**
@@ -431,8 +432,9 @@ public:
    *        kMaxAudioChannels) from `destination` into `out`.
    * @details The destination's bus is mixed to the requested width with the
    *          speaker rules (mono, stereo, quad, 5.1) or, for other widths,
-   *          discretely. The default renders stereo into the first two
-   *          channels and leaves the rest silent.
+   *          discretely. A destination capacity below the requested width
+   *          leaves the excess lanes silent. The default renders stereo into
+   *          the first two channels and leaves the rest silent.
    */
   virtual void renderChannels(NodeHandle destination, int frames, float sampleRate,
                               int channels, std::vector<float> &out) {

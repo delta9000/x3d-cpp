@@ -19217,10 +19217,25 @@
 - id: sound-prose-destination
   source: 16.4.3/prose/1
   surface: host
-  status: partial
-  summary: "AudioDestination is the hardware or browser output and exposes maximum supported channels, device selection and inherited time and gain controls."
-  evidence: ["native:AudioDestination reports enabled, isActive and its device"]
-  remaining: "Exercise actual device selection, channel capacity and hardware timing."
+  status: verified
+  summary: "The SDK exposes the current destination device ID, limits PCM mixing to the live maxChannelCount, and applies the destination's gain and enabled state."
+  evidence: ["native:AudioDestination reports enabled, isActive and its device", "native:enabled semantics and destination gain", "native:AudioDestination enforces its live output channel capacity"]
+  finding: SOUND-AUDIODESTINATION-CAPACITY
+  sdk:
+    disposition: sdk
+
+- id: sound-prose-destination-device-playback
+  source: 16.4.3/prose/1
+  split_from: sound-prose-destination
+  surface: host
+  status: external
+  summary: "The application selects the OS or browser audio endpoint and schedules playback using its channel and sample format."
+  remaining: "Exercise device switching, negotiated capacity, and physical playback through a configured output adapter."
+  sdk:
+    disposition: host
+    owner: X3D application audio output integration maintainers
+    configuration: An audio output adapter with stereo and multichannel playback endpoints
+    acceptance: "Switch between named stereo and quad output devices while playing distinct test tones on four channels. Verify that the named endpoint receives the negotiated channel layout and sample rate and keeps playing across the switch. Disable the destination and verify that the physical output goes silent."
 
 - id: sound-prose-biquad
   source: 16.4.4/table-16.2/2

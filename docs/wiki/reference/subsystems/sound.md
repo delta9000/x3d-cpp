@@ -31,7 +31,7 @@ related:
 | `detach(node, ctx)` | Removes the node and its connections from the built-in graph, including any splitter taps. |
 | `render(frames, sampleRate, out, destIndex)` | Pulls mono PCM from the indexed destination, starting with index 0. |
 | `renderStereo(frames, sampleRate, outLR, destIndex)` | Pulls stereo PCM in interleaved left/right order from the indexed destination. |
-| `renderChannels(frames, sampleRate, channels, out, destIndex)` | Pulls 1 to 32 interleaved channels from the indexed destination. |
+| `renderChannels(frames, sampleRate, channels, out, destIndex)` | Pulls 1 to 32 interleaved channels from the indexed destination. Lanes beyond an `AudioDestination`'s live capacity carry silence. |
 | `setAudioInputOpener(opener)` | Opens live input for `StreamAudioSource` and `MicrophoneSource` (see [Live audio](#live-audio)). Setting it reopens every attached source. |
 | `setAudioOutputSink(sink)` | Receives each `StreamAudioDestination` block. |
 | `renderStreams(frames, sampleRate, channels)` | Renders every stream destination at 1 to 32 interleaved channels and passes each block to the sink. |
@@ -283,7 +283,7 @@ program streams.
 |---|---|
 | `AudioClip.description`, `BufferAudioSource.description` | Unused. |
 | `AcousticProperties` | Carried to the host on the render material (`MaterialDesc::acoustic`, [Extract](extract.md)); the built-in panner has no reflection or absorption model. |
-| `AudioDestination.maxChannelCount` | The render call determines the output width. |
+| `AudioDestination.maxChannelCount` | Limits the destination mix, including zero for silence. Fixed-width render calls keep their requested layout. The host supplies the endpoint and chooses its format. |
 | `StreamAudioSource.channelCountMode`, `channelInterpretation` | These govern input mixing, and a source has no inputs. |
 
 ## Live audio
