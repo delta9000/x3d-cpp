@@ -52,6 +52,33 @@ TEST_CASE("key device sensor: keysensor character") {
   CHECK_MESSAGE((n->getIsActive() == false), ("KeySensor key up -> isActive=FALSE"));
 }
 
+TEST_CASE("KeySensor reports isActive once when enabled and pressed in the same tick") {
+  KeySensor key;
+  TimeSensor target;
+  key.setEnabled(false);
+  target.setEnabled(false);
+  X3DExecutionContext ctx;
+  wire(ctx, &key);
+  ctx.addRoute({&key, "isActive"}, {&target, "set_enabled"});
+  std::vector<bool> reports;
+  ctx.observe(&key, "isActive", [&](const auto &event) {
+    reports.push_back(std::any_cast<bool>(event.value));
+  });
+
+  REQUIRE(ctx.postEvent(&key, "set_enabled", true) == FieldWriteResult::Ok);
+  ctx.pushKeyCharacter("a", true);
+  ctx.tick(1.0);
+  CHECK(reports == std::vector<bool>{true});
+  CHECK(key.getIsActive());
+  CHECK(target.getEnabled());
+
+  ctx.pushKeyCharacter("a", false);
+  ctx.tick(2.0);
+  CHECK(reports == std::vector<bool>{true, false});
+  CHECK_FALSE(key.getIsActive());
+  CHECK_FALSE(target.getEnabled());
+}
+
 // action keys (Table 21.2)
 TEST_CASE("key device sensor: keysensor action key") {
   auto n = std::make_shared<KeySensor>();

@@ -6722,6 +6722,22 @@
     the resulting vector before applying the warm and cool colour equation.
 
 
+- id: BINDABLE-SAME-TIMESTAMP-STATE
+  nodes: [Viewpoint, OrthoViewpoint, NavigationInfo, Background, TextureBackground, Fog]
+  component: Core
+  clause: "4.4.8.3, 7.2.2"
+  severity: low
+  status: closed
+  kind: interpretation
+  summary: A bindable publishes its membership at the first delivery of isBound in a timestamp.
+  note: >-
+    Clause 7.2.2 describes each stack transition, and 4.4.8.3 limits each field
+    to one output per timestamp. When several requests move the same node before
+    its first notification drains, it reports the membership reached by those
+    requests. Further requests in that timestamp still change stack state.
+    The viewpoint-bound-and-unbound-in-one-timestamp scene checks both the
+    notifications and the final membership.
+
 - id: TEXT-JUSTIFICATION-BEARINGS
   nodes: [FontStyle, ScreenFontStyle, Text]
   component: Text

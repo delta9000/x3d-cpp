@@ -147,6 +147,7 @@ void X3DExecutionContext::clearDeadLoose(const X3DNode *node) {
   if (cascade_.loose_.empty()) return;
   if (auto loose = cascade_.loose_.find(node); loose != cascade_.loose_.end() && loose->second.expired()) {
     graph_.removeNodes({node});
+    cascade_.forgetDispatchHistory({node});
     cascade_.loose_.erase(loose);
   }
 }
@@ -182,7 +183,17 @@ void X3DExecutionContext::buildSceneGraph(Scene &scene, std::string_view worldUr
   const auto name = viewpointFragment(worldUrl);
   const auto initialViewpoint = name.empty() ? nullptr : scene.resolve(name);
   bindings_.enrollScene(scene,
-      [this](X3DNode *n, const std::string &f, std::any v) { postPhysicalEvent(n, f, std::move(v)); },
+      [this](X3DNode *n, const std::string &f, std::any v) {
+        if (f != "isBound") {
+          postPhysicalEvent(n, f, std::move(v));
+          return;
+        }
+        // A stack can move twice before its first output drains. Keep
+        // stack membership current and publish its value at delivery, once
+        // per timestamp. Any later stack transition still updates readback.
+        if (postPhysicalEvent(n, f, {}) == FieldWriteResult::Ok)
+          findField(*n, f)->set(*n, v);
+      },
       [this] { return now(); },
       [this](BindTransition transition) {
         if (transition == BindTransition::Push && cascade_.deliveringViewpointUrlBind()) {
@@ -419,7 +430,8 @@ void X3DExecutionContext::detachNodes(const std::unordered_set<const X3DNode *> 
       parkedRoutes_.erase(n);
     }
   graph_.removeNodes(unrouted);
-  cascade_.removeNodes(nodes);
+  cascade_.suspendNodes(nodes);
+  cascade_.forgetDispatchHistory(unrouted);
   dirty_.removeNodes(nodes);
   pendingDirty_.removeNodes(nodes);
   for (const X3DNode *n : nodes) {
@@ -441,7 +453,7 @@ void X3DExecutionContext::detachNodes(const std::unordered_set<const X3DNode *> 
     pendingDetach_.erase(n);
     offsets_.erase(node);
   }
-  cascade_.removeNodes(nodes); // discard unbind events addressed to removed nodes
+  cascade_.suspendNodes(nodes); // discard unbind events addressed to removed nodes
 }
 
 namespace {
@@ -1716,6 +1728,7 @@ bool X3DExecutionContext::removedNode(const X3DNode *node) {
   if (auto parked = parkedRoutes_.find(node);
       parked != parkedRoutes_.end() && parked->second.expired()) {
     graph_.removeNodes({node});
+    cascade_.forgetDispatchHistory({node});
     parkedRoutes_.erase(parked);
     cascade_.removed_.erase(node);
     return false;
@@ -1732,7 +1745,10 @@ void X3DExecutionContext::purgeParkedRoutes() {
     std::unordered_set<const X3DNode *> deadLoose;
     for (const auto &[node, ref] : cascade_.loose_)
       if (ref.expired()) deadLoose.insert(node);
-    if (!deadLoose.empty()) graph_.removeNodes(deadLoose);
+    if (!deadLoose.empty()) {
+      graph_.removeNodes(deadLoose);
+      cascade_.forgetDispatchHistory(deadLoose);
+    }
     for (const X3DNode *n : deadLoose) cascade_.loose_.erase(n);
     loosePurgeAt_ = std::max<std::size_t>(kParkedPurgeMin, 2 * cascade_.loose_.size());
   }
@@ -1745,6 +1761,7 @@ void X3DExecutionContext::purgeParkedRoutes() {
     return;
   }
   graph_.removeNodes(dead);
+  cascade_.forgetDispatchHistory(dead);
   for (const X3DNode *n : dead) {
     parkedRoutes_.erase(n);
     cascade_.removed_.erase(n);
@@ -1757,7 +1774,10 @@ void X3DExecutionContext::attachNode(X3DNode *node) {
   cascade_.loose_.erase(node); // now tracked as a scene node
   if (auto parked = parkedRoutes_.find(node); parked != parkedRoutes_.end()) {
     // A new node at a destroyed node's address must not inherit its ROUTEs.
-    if (parked->second.expired()) graph_.removeNodes({node});
+    if (parked->second.expired()) {
+      graph_.removeNodes({node});
+      cascade_.forgetDispatchHistory({node});
+    }
     parkedRoutes_.erase(parked);
   }
   cascade_.removed_.erase(node);
@@ -1909,7 +1929,7 @@ void X3DExecutionContext::synchronizeSceneNodesOnce() {
       if (auto known = previousRefs.find(n); known != previousRefs.end())
         if (auto owner = known->second.lock()) retainedNodeValues_.emplace_back(std::move(owner));
     pendingDetach_.insert(removed.begin(), removed.end());
-    cascade_.removeNodes(removed);
+    cascade_.suspendNodes(removed);
   } else {
     detachNodes(removed, false);
   }

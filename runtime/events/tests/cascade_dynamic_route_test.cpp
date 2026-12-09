@@ -7,6 +7,9 @@
 
 #include "X3DEventCascade.hpp"
 #include "X3DEventGraph.hpp"
+#include "X3DExecutionContext.hpp"
+#include "X3DScene.hpp"
+#include "x3d/nodes/ScalarInterpolator.hpp"
 
 #include "x3d/nodes/Transform.hpp"
 
@@ -75,6 +78,68 @@ TEST_CASE("cascade dynamic route: mid cascade addroute no crash") {
   next.postEvent(b.get(), "translation", std::any(SFVec3f{4, 5, 6}));
   next.process();
   CHECK_MESSAGE((veq(tr(c), 4, 5, 6)), ("dynamically-added route honored on next cascade"));
+}
+
+TEST_CASE("a new ROUTE cannot forward a second inputOutput value in the same timestamp") {
+  Transform source, original, added;
+  EventGraph graph;
+  const FieldAddress output{&source, "translation"};
+  const FieldAddress firstSink{&original, "translation"};
+  const FieldAddress secondSink{&added, "translation"};
+  graph.addRoute(output, firstSink);
+  EventCascade cascade(graph);
+  bool rewired = false;
+  cascade.setFieldObserver([&](const FieldAddress &addr) {
+    if (rewired || addr != firstSink) return;
+    rewired = true;
+    graph.removeRoute(output, firstSink);
+    graph.addRoute(output, firstSink);
+    graph.addRoute(output, secondSink);
+    cascade.postEvent(&source, "set_translation", SFVec3f{2, 0, 0});
+    // Nested drains still belong to the original timestamp.
+    cascade.process();
+  });
+
+  cascade.postEvent(&source, "translation_changed", SFVec3f{1, 0, 0});
+  cascade.process();
+  CHECK(source.getTranslation() == SFVec3f{2, 0, 0});
+  CHECK(original.getTranslation() == SFVec3f{1, 0, 0});
+  CHECK(added.getTranslation() == SFVec3f{0, 0, 0});
+
+  cascade.postEvent(&source, "translation", SFVec3f{3, 0, 0});
+  cascade.process();
+  CHECK(original.getTranslation() == SFVec3f{3, 0, 0});
+  CHECK(added.getTranslation() == SFVec3f{3, 0, 0});
+}
+
+TEST_CASE("removing and reattaching a live ROUTE source keeps its timestamp guard") {
+  auto source = std::make_shared<ScalarInterpolator>();
+  auto sink = std::make_shared<ScalarInterpolator>();
+  Scene scene;
+  scene.addRootNode(source);
+  scene.addRootNode(sink);
+  X3DExecutionContext ctx;
+  ctx.buildSceneGraph(scene);
+  ctx.addRoute({source.get(), "value_changed"}, {sink.get(), "set_fraction"});
+  std::vector<float> inputs;
+  sink->setOnSet_fractionHandler([&](const SFFloat &value) {
+    inputs.push_back(value);
+    if (inputs.size() != 1) return;
+    REQUIRE(ctx.removeRootNode(scene, source.get()));
+    REQUIRE(ctx.addRootNode(scene, source));
+    REQUIRE(ctx.postEvent(source.get(), "value_changed", .5f) == FieldWriteResult::Ok);
+    ctx.process();
+  });
+
+  REQUIRE(ctx.postEvent(source.get(), "value_changed", .25f) == FieldWriteResult::Ok);
+  ctx.tick(1.0);
+  CHECK(inputs == std::vector<float>{.25f});
+  CHECK(source->getValue_changed() == .25f);
+
+  REQUIRE(ctx.postEvent(source.get(), "value_changed", .75f) == FieldWriteResult::Ok);
+  ctx.tick(2.0);
+  CHECK(inputs == std::vector<float>{.25f, .75f});
+  CHECK(source->getValue_changed() == .75f);
 }
 
 // removeRoute stops delivery along that edge.

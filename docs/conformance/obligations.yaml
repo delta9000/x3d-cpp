@@ -2800,8 +2800,13 @@
   source: 21.2@ef1434381c1b
   surface: host
   status: gap
-  summary: A browser with key device support supplies a physical or emulated keyboard and delivers the device's input only when the X3D world has focus and the sensor is active.
-  remaining: Exercise focus gain, focus loss and held keys with a named windowed host. The native input queue receives already translated keyboard input from the host.
+  summary: A windowed browser provides a physical or emulated keyboard and gates its input on X3D world focus.
+  remaining: The SDK receives translated input. Sensor ownership is tracked by key-device-exclusive-enable, key-sensor-disabled and string-sensor-disabled.
+  sdk:
+    disposition: host
+    owner: Windowed X3D application input integration
+    configuration: PoC GLFW renderer with a scene keyboard adapter and KeyDeviceSensor level 1 or 2 enabled
+    acceptance: Deliver a press while the scene has focus, move focus to the overlay with a key held, then regain focus and press again. Observe the two focused press events, no new press while unfocused, and no stuck key after the handoff.
 
 - id: key-device-exclusive-enable
   source: 21.2/prose/10
@@ -2858,7 +2863,12 @@
   surface: host
   status: gap
   summary: Host physical and emulated action keys map to the Table 21.2 values.
-  remaining: Verify every F1 through F12 and Home through Right mapping from a named host's keyboard callbacks through the node's two outputs.
+  remaining: The SDK mapping from translated codes to both outputs is tracked by key-sensor-action-codes.
+  sdk:
+    disposition: host
+    owner: Windowed X3D application keyboard adapter
+    configuration: PoC GLFW renderer with a scene keyboard adapter and KeyDeviceSensor level 1 or 2 enabled
+    acceptance: Press and release F1 through F12, Home, End, Page Up, Page Down and all four arrows. Observe the corresponding Table 21.2 code in both actionKeyPress and actionKeyRelease for every key.
 
 - id: key-sensor-modifiers
   source: 21.4.1/prose/5
@@ -2958,11 +2968,16 @@
   source: 21.4.2/prose/4
   surface: host
   status: partial
-  summary: The C session API provides keyboard termination and deletion of an entered string.
+  summary: The windowed host maps its recognized deletion and termination keys to the SDK text-edit operations.
   evidence:
     - "native:C API key and pointer input rejects malformed values and ends StringSensor text"
   finding: C-ABI-STRINGSENSOR-KEYS
-  remaining: Check the browser-recognized editing and termination keys on the named interactive host.
+  remaining: The C session API supplies both operations. The interactive keyboard mapping still needs coverage.
+  sdk:
+    disposition: host
+    owner: Windowed X3D application keyboard adapter
+    configuration: PoC GLFW renderer with a scene keyboard adapter and KeyDeviceSensor level 2 enabled
+    acceptance: Type two characters, use the recognized deletion key, then the termination key. Observe finalText with the retained character and cleared enteredText without an empty enteredText event.
 
 - id: key-device-level-prerequisites
   source: 21.5/table-21.3/2
@@ -5286,17 +5301,22 @@
     - "native:output admission guard spans system re-evaluation within a tick"
     - "native:output admission covers the multi-value interpolator family"
     - "native:output admission survives post-cascade process within a tick"
-  remaining: Audit runtime producers still using legacy event ingress and add coverage for each concrete output family.
+    - "native:KeySensor reports isActive once when enabled and pressed in the same tick"
+    - "scene:Navigation/viewpoint-bound-and-unbound-in-one-timestamp:Home.isBound"
+    - "scene:Time/run-over-before-read-sends-nothing:Looping.cycleTime"
+  finding: BINDABLE-SAME-TIMESTAMP-STATE
+  remaining: A Script input handler and eventsProcessed writing the same output in one tick can leave 18 in the field while its ROUTE delivered 17. Check admission and readback across Duktape, QuickJS and Java. Check producer-side writes in followers and GeoLOD and audit the remaining output families.
 
 - id: event-model-per-route-limit
   source: 4.4.8.3@f51ecc6352be
   surface: runtime
-  status: partial
-  summary: Tested routes carry one output production across the same timestamp even when a producer is called repeatedly.
+  status: verified
+  summary: An individual canonical ROUTE forwards at most one event per timestamp, including across graph edits and temporary detachment.
   evidence:
     - "native:cascade alias audit: alias per field cap"
+    - "native:a new ROUTE cannot forward a second inputOutput value in the same timestamp"
+    - "native:removing and reattaching a live ROUTE source keeps its timestamp guard"
     - "scene:Core/cyclic-route-quiescence:B.value"
-  remaining: Verify the route guard across dynamic route edits, repeated inputOutput changes and every remaining legacy output path.
 
 - id: event-model-cyclic-sensor-dependencies
   source: 4.4.8.4@4e45ee017b37

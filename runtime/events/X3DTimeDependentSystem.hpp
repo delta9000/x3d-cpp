@@ -327,7 +327,7 @@ private:
           st.completedStartTime = startTime;
           return;
         }
-        activate(node, st, startTime, now, ctx);
+        activate(node, st, startTime, now, cycle, ctx);
         // fall through to emit this tick's outputs
       } else {
         return; // still idle
@@ -397,22 +397,28 @@ private:
   }
 
   void activate(x3d::nodes::X3DTimeDependentNode *node, State &st, double startTime,
-                double now, X3DExecutionContext &ctx) {
+                double now, double cycle, X3DExecutionContext &ctx) {
     st.active = true;
     st.paused = false;
     st.timeBase = startTime;
     st.cycleBase = startTime;
-    st.cycleInterval = guardCycle(readCycleInterval(node));
+    st.cycleInterval = guardCycle(cycle);
     st.lastCycleTick = now;
     st.activeStartTime = startTime;
     st.completed = false;
     st.restartAllowed = false;
     st.stopInputInPast = false;
     st.lastCycleAnnounced = 0;
-    emit<SFBool>(ctx, node, "isActive", true);
-    emitCycleComplete(node, std::nan(""), 0, ctx);
-    // The first cycle begins at startTime: announce it with the cycle-start
-    // time (== startTime), not the activation tick's `now`.
+    const double elapsed = now - startTime;
+    const bool loop = readLoop(node);
+    // If the single shot completes at its first sample, announce its
+    // completion once. A pause at this sample can keep the run active.
+    const bool completes = !loop && elapsed >= std::max(0.0, cycle) && !pauseDue(node, now);
+    if (!completes) emit<SFBool>(ctx, node, "isActive", true);
+    // A late first sample of a looping run announces the current cycle
+    // below. Earlier cycles have already elapsed before this timestamp.
+    if (loop && cycleIndexAt(elapsed, st.cycleInterval) > 0) return;
+    if (!completes) emitCycleComplete(node, std::nan(""), 0, ctx);
     emitCycleTime(node, startTime, ctx);
   }
 
@@ -429,6 +435,11 @@ private:
     emit<SFBool>(ctx, node, "isActive", false);
   }
 
+  static bool pauseDue(const x3d::nodes::X3DTimeDependentNode *node, double now) {
+    const double pauseTime = node->getPauseTime();
+    return pauseTime > node->getResumeTime() && pauseTime <= now;
+  }
+
   void handlePauseResume(x3d::nodes::X3DTimeDependentNode *node, State &st, double now,
                          X3DExecutionContext &ctx) {
     const double pauseTime = node->getPauseTime();
@@ -437,7 +448,7 @@ private:
     if (!st.paused) {
       // Pause when pauseTime is in (resumeTime, now]. (pauseTime > resumeTime
       // disambiguates a stale pauseTime that has since been superseded.)
-      if (pauseTime > resumeTime && pauseTime <= now) {
+      if (pauseDue(node, now)) {
         st.paused = true;
         st.pausedAt = now;
         st.lastCycleTick = now;

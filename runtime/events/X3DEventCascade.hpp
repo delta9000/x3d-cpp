@@ -52,10 +52,9 @@ inline std::string resolveFieldAlias(const X3DNode *node, const DynamicFieldStor
  *          their handlers. First-admitted is our selection policy, not a
  *          uniquely required ISO ordering of simultaneous events.
  *
- *          postEvent remains a legacy direct-seed API: every seed delivers.
- *          Unmigrated Systems using it for output are not output-capped. Routed
- *          non-inputOnly destinations retain their legacy per-field cap. This
- *          is intentionally not a claim of complete event-model conformance.
+ *          postEvent also admits the first generated outputOnly seed. Repeated
+ *          input seeds can still update their fields, but a field that already
+ *          produced an output cannot send another value to a newly added ROUTE.
  *
  *          Guards span every process(false) drain in one timestamp. A fresh
  *          process() or beginTimestamp() opens a new logical timestamp.
@@ -70,8 +69,8 @@ public:
 
   DynamicFieldStore &authorFields() const { return *authorFields_; }
 
-  /// Queue external input or a legacy direct seed. Every accepted occurrence
-  /// delivers; generated outputOnly producers should use postOutputEvent.
+  /// Queue external input or a legacy direct seed. Repeated input
+  /// occurrences deliver; generated outputs should use postOutputEvent.
   /// Returns false when a generated enum field rejects its input tokens.
   bool postEvent(X3DNode *node, const std::string &field, std::any value) {
     if (node && carriesEnumTokens(value)) {
@@ -220,15 +219,8 @@ public:
   }
 
   void removeNodes(const std::unordered_set<const X3DNode *> &nodes) {
-    removed_.insert(nodes.begin(), nodes.end());
-    pending_.erase(std::remove_if(pending_.begin(), pending_.end(), [&](const Delivery &d) {
-      return nodes.count(d.target.node) != 0;
-    }), pending_.end());
-    for (auto it = produced_.begin(); it != produced_.end();)
-      if (nodes.count(it->node)) it = produced_.erase(it); else ++it;
-    for (auto it = fired_.begin(); it != fired_.end();)
-      if (nodes.count(it->from.node) || nodes.count(it->to.node)) it = fired_.erase(it);
-      else ++it;
+    suspendNodes(nodes);
+    forgetDispatchHistory(nodes);
   }
 
   /**
@@ -289,15 +281,19 @@ public:
       // A suppressed value must never leak into readback or observers. Keep
       // the legacy cap for routed value-bearing destinations, but an inputOnly
       // arrival is an occurrence, not production of an output field (§4.4.8.5).
-      if (!firstProduction &&
-          (d.origin == Origin::Output ||
-           (d.origin == Origin::Route && !isInputOnly(norm)))) {
-        continue;
+      if (!firstProduction) {
+        const auto *field = d.origin == Origin::Seed && norm.node
+            ? findField(*norm.node, norm.field) : nullptr;
+        if (d.origin == Origin::Output || (field && field->access == AccessType::OutputOnly) ||
+            (d.origin == Origin::Route && !isInputOnly(norm)))
+          continue;
       }
 
-      // §4.3.7: snapshot sinks before callbacks can mutate the graph.
-      // Routes added during delivery take effect in the next cascade.
-      const std::vector<FieldAddress> sinks = graph_.sinks(norm);
+      // Snapshot sinks before callbacks can mutate the graph. A later input
+      // can change an inputOutput value, but it cannot produce a second output
+      // for an edge added after the first production of this timestamp.
+      const std::vector<FieldAddress> sinks = firstProduction || isInputOnly(norm)
+          ? graph_.sinks(norm) : std::vector<FieldAddress>{};
 
       for (const auto &tap : deliveryTaps_) tap(norm, d.value, firstProduction);
 
@@ -602,6 +598,24 @@ private:
       return std::any(std::move(retained));
     }
     return {};
+  }
+
+  // A node temporarily out of the scene cannot receive pending events. Its
+  // timestamp guards survive if the same live instance is put back.
+  void suspendNodes(const std::unordered_set<const X3DNode *> &nodes) {
+    removed_.insert(nodes.begin(), nodes.end());
+    pending_.erase(std::remove_if(pending_.begin(), pending_.end(), [&](const Delivery &d) {
+      return nodes.count(d.target.node) != 0;
+    }), pending_.end());
+  }
+
+  void forgetDispatchHistory(const std::unordered_set<const X3DNode *> &nodes) {
+    if (nodes.empty()) return;
+    for (auto it = produced_.begin(); it != produced_.end();)
+      if (nodes.count(it->node)) it = produced_.erase(it); else ++it;
+    for (auto it = fired_.begin(); it != fired_.end();)
+      if (nodes.count(it->from.node) || nodes.count(it->to.node)) it = fired_.erase(it);
+      else ++it;
   }
 
   friend class X3DExecutionContext;

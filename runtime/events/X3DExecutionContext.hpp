@@ -346,8 +346,8 @@ public:
 
   /// Queue an outputOnly production for first-admitted, per-timestamp delivery.
   /// Producers must not call a node emitter/setter before this: the cascade
-  /// owns admission and storage mutation together. Legacy postEvent producers
-  /// are unchanged and are outside this scoped generated-output guarantee.
+  /// owns admission and storage mutation together. Generated outputOnly
+  /// fields also get this cap when a producer queues them through postEvent.
   void postOutputEvent(X3DNode *node, const std::string &field, std::any value);
 
   void addInputFilter(std::function<bool(const FieldAddress &, const std::any &)> filter) {

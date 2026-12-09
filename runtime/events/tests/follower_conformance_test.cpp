@@ -81,6 +81,7 @@ TEST_CASE("Followers activate before animating unequal initial values") {
     ctx.tick(0.0);
     REQUIRE(events == std::vector<std::string>{"isActive"});
     step(system, 0.0, ctx); // the transition starts at the first update
+    ctx.process(); // drain the first sample before advancing to the next timestamp
     step(system, 0.1, ctx);
     ctx.tick(0.1);
     REQUIRE(events.size() >= 2);

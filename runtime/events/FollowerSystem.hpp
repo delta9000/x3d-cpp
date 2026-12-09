@@ -55,11 +55,13 @@ public:
     // isActive to go `TRUE` when a transition begins).
     if (initiallyActive) {
       d->emitIsActive(SFBool{true});
-      ctx.postPhysicalEvent(d, "isActive", std::any(SFBool{true}));
+      ctx.postPhysicalEvent(d, "isActive", {});
     } else {
       // ISO/IEC 19775-1 39.3.3: equal initial values produce one event.
+      // Read the value when that event drains. A native set_value before
+      // the first drain can already have replaced the initialized sample.
       d->emitValue_changed(d->getInitialValue());
-      ctx.postPhysicalEvent(d, "value_changed", std::any(d->getInitialValue()));
+      ctx.postPhysicalEvent(d, "value_changed", {});
     }
     // set_destination: update target, activate if not already active.
     d->setOnSet_destinationHandler(ctx.guardCallback(*this, [ep, d, &ctx](const ValueT &v) {
@@ -274,10 +276,10 @@ public:
 
     if (initiallyActive) {
       c->emitIsActive(SFBool{true});
-      ctx.postPhysicalEvent(c, "isActive", std::any(SFBool{true}));
+      ctx.postPhysicalEvent(c, "isActive", {});
     } else {
       c->emitValue_changed(c->getInitialValue());
-      ctx.postPhysicalEvent(c, "value_changed", std::any(c->getInitialValue()));
+      ctx.postPhysicalEvent(c, "value_changed", {});
     }
 
     // Keep each event's delta; transitions inside duration add independently.
