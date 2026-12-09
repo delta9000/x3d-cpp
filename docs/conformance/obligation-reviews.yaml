@@ -1,17 +1,25 @@
 # A source review is complete when all applicable obligations in that source
 # have a disposition. A reviewed source can still contain implementation gaps.
-'6':
-  sha256: 59c848a918e276d710b1ed9c5b634ecbd275c5f90785c534093d2697ac43483b
-  summary: Reviewed file, generator and browser criteria and the profile minimum-support rules.
 '1':
   sha256: bf58522c66f49cdb405af1eca1f56d58144b478feda9ee610119b6e23591a958
   summary: Reviewed the scope and its links to the normative profile declarations, scene coordinates and behavior criteria.
-'G':
+'6':
+  sha256: 59c848a918e276d710b1ed9c5b634ecbd275c5f90785c534093d2697ac43483b
+  summary: Reviewed file, generator and browser criteria and the profile minimum-support rules.
+'8':
+  sha256: 5b5759c029c6968530dd96b5b386ea016189bce690caaf121b2cfbc8aa7d3c69
+  summary: Reviewed the clock, time-dependent lifecycle, TimeSensor signature and output rules, and Time support levels.
+G:
   sha256: cf91828e5fd3e1e31d7d6a47e79d38150b444c7f878f53a40b5e1786532b424c
   summary: Reviewed the recommended keyboard navigation and pointing-device mappings as informative guidance.
-'L':
+L:
   sha256: c5f14e398ea9702e753a84a8806c820da2c7971f1d049950dd620311c9136a88
-  summary: Reviewed the informative HTML and DOM guidance. Independent X3D event and naming obligations remain tracked at their normative clauses.
-'Z':
+  summary: Reviewed the informative HTML and DOM guidance. Independent X3D event and naming obligations remain tracked at
+    their normative clauses.
+Z:
   sha256: d5cf179462d52ff8129bee064a1a17b43dbf910d1a900424c8ecf38c7b891ba5
-  summary: Reviewed the informative version inventory. The edition and entity constraints that refer to it are tracked under Clause 6.
+  summary: Reviewed the informative version inventory. The edition and entity constraints that refer to it are tracked under
+    Clause 6.
+'30':
+  sha256: 86dab48f0999884bafa657a36639bbc0b3ac351f1888be9adc5dc6ae163cbf62
+  summary: Reviewed EventUtilities node signatures, trigger and sequencer behavior, key constraints and level prerequisites.

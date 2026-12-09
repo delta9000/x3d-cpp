@@ -1249,3 +1249,552 @@
     - "native:a component above the declared profile is an error naming its nodes"
     - "native:a component statement extends the declared profile"
   remaining: Add field-specific support levels, profile table restrictions and runtime-created content to the validation scope.
+
+- id: time-sampling-clock
+  source: 8.2.1/prose/1
+  surface: runtime
+  status: verified
+  summary: The simulation clock feeds TimeSensor, whose sampled outputs follow increasing host ticks.
+  evidence:
+    - "model:TimeSensor.time"
+
+- id: time-epoch-and-negative-values
+  source: 8.2.2/prose/1
+  surface: runtime
+  status: partial
+  summary: Absolute SFTime and MFTime represent double-precision seconds relative to the Unix epoch.
+  evidence:
+    - "scene:Time/negative-epoch-clocks-share-phase:First.time"
+  remaining: The runtime preserves negative timestamps and accepts the host clock. A strict host claim must supply an epoch-based clock.
+
+- id: time-negative-duration-rejection
+  source: 8.2.2/prose/2
+  surface: runtime
+  status: gap
+  summary: Negative SFTime durations are invalid, while negative absolute times remain valid.
+  remaining: Review every SFTime interval field and distinguish interval values from absolute timestamps.
+
+- id: time-cascade-timestamp-causality
+  source: 8.2.2/prose/3
+  surface: runtime
+  status: partial
+  summary: Events triggered by an input use its timestamp or a later one.
+  evidence:
+    - "scene:Scripting/post-processing-retains-event-time:Stamp.observe"
+  remaining: Audit timestamp causality for inputs from all registered systems, including deferred loads.
+
+- id: time-continuous-before-discrete
+  source: 8.2.3@47233f9bda48
+  surface: runtime
+  status: partial
+  summary: Continuous state is advanced to a discrete event's timestamp before the discrete event is delivered.
+  evidence:
+    - "scene:Time/disable-final-output-order:Clock.time"
+  remaining: The disable case samples the clock at the event timestamp. Add a cross-node assertion with an independent discrete source.
+
+- id: time-configurable-sampling
+  source: 8.2.3/prose/3
+  surface: runtime
+  status: informative
+  summary: The standard leaves the continuous sampling rate to the implementation subject to its timestamp requirements.
+  remaining: The minimum TimeSensor tick cadence and causal ordering are tracked separately.
+
+- id: time-dependent-default-dormancy
+  source: 8.2.4.3/prose/1
+  surface: runtime
+  status: partial
+  summary: Default timing nodes are inactive and unpaused when read.
+  evidence:
+    - "scene:Time/run-over-before-read-sends-nothing:Finished.isActive"
+  remaining: The fixture covers completed TimeSensors at document read time. Exercise default behavior at epoch zero and across the shared concrete types.
+
+- id: time-dependent-activation-events
+  source: 8.2.4.3/prose/2
+  surface: runtime
+  status: verified
+  summary: The TimeSensor reports isActive on activation and deactivation without resending it on steady ticks.
+  evidence:
+    - "model:TimeSensor.activate"
+    - "model:TimeSensor.active-state"
+
+- id: time-dependent-early-start-and-load
+  source: 8.2.4.3/prose/3
+  surface: runtime
+  status: verified
+  summary: A TimeSensor starts when its start condition is reached, and a sensor already past its lifetime emits nothing when read.
+  evidence:
+    - "model:TimeSensor.activate"
+    - "model:TimeSensor.dead-at-load"
+
+- id: time-dependent-loop-boundary
+  source: 8.2.4.2/prose/1
+  surface: runtime
+  status: verified
+  summary: The loop field controls continuation into the next cycle and the last cycle supplies final events.
+  evidence:
+    - "model:TimeSensor.loop"
+    - "model:TimeSensor.cycle-end"
+
+- id: time-dependent-elapsed-excludes-pause
+  source: 8.2.4.2/prose/2
+  surface: runtime
+  status: verified
+  summary: Elapsed time excludes paused intervals.
+  evidence:
+    - "scene:Time/timesensor-pause-resume:Clock.elapsedTime"
+
+- id: time-dependent-stop-and-loop-priority
+  source: 8.2.4.3/prose/4
+  surface: runtime
+  status: verified
+  summary: A valid stopTime and the end of a nonlooping cycle compete to stop the sensor at the earlier boundary.
+  evidence:
+    - "scene:Time/cycle-end-before-stop-time-in-one-tick:Timer.time"
+    - "model:TimeSensor.ignore-stop"
+
+- id: time-dependent-restore-loop
+  source: 8.2.4.3/prose/4
+  surface: runtime
+  status: verified
+  summary: A true loop event before the cycle boundary cancels a pending end-of-cycle stop.
+  evidence:
+    - "scene:Time/cancel-cycle-end-stop:Clock.isActive"
+
+- id: time-dependent-active-timing-edits
+  source: 8.2.4.3/prose/5
+  surface: runtime
+  status: verified
+  summary: An active time-dependent node ignores changes to startTime and invalid stopTime values.
+  evidence:
+    - "model:TimeSensor.ignore-start"
+    - "model:TimeSensor.ignore-stop"
+    - "native:time_dependent_nodes_ignore_active_timing_inputs"
+
+- id: time-dependent-late-stop-input
+  source: 8.2.4.3/prose/5
+  surface: runtime
+  status: verified
+  summary: A late valid stop edit terminates the current cycle and reports the requested stop field with current final outputs.
+  evidence:
+    - "model:TimeSensor.stop-now"
+    - "native:timesensor_past_stop_event_uses_receiving_time"
+
+- id: time-dependent-restart-order
+  source: 8.2.4.3/prose/6
+  surface: runtime
+  status: verified
+  summary: Ordered stop and start writes at the same timestamp can restart a running TimeSensor.
+  evidence:
+    - "scene:Time/stop-before-same-timestamp-restart:Clock.startTime_changed"
+
+- id: time-dependent-frozen-outputs
+  source: 8.2.4.4/prose/1
+  surface: runtime
+  status: verified
+  summary: A paused TimeSensor freezes its fraction and elapsed time and stops continuous time output.
+  evidence:
+    - "scene:Time/timesensor-pause-resume:Clock.fraction_changed"
+    - "scene:Time/timesensor-pause-resume:Clock.time"
+
+- id: time-dependent-pause-event
+  source: 8.2.4.4@a2a603e74577
+  surface: runtime
+  status: verified
+  summary: Pausing sets isPaused and emits the simulation timestamp through pauseTime_changed.
+  evidence:
+    - "native:timesensor: pause resume changed events"
+
+- id: time-dependent-resume-event
+  source: 8.2.4.4@5e77e4579a8d
+  surface: runtime
+  status: verified
+  summary: A paused sensor resumes on the first eligible tick with a resume time strictly after its pause time.
+  evidence:
+    - "native:timesensor_late_resume_keeps_fraction_frozen"
+    - "native:timesensor: resume requires strict greater"
+
+- id: time-dependent-resume-phase
+  source: 8.2.4.4/prose/3
+  surface: runtime
+  status: verified
+  summary: Resuming continues the frozen phase and reports the simulation resume timestamp.
+  evidence:
+    - "native:timesensor_late_resume_keeps_fraction_frozen"
+    - "native:timesensor: pause resume changed events"
+
+- id: time-dependent-abstract-fields
+  source: 8.3.1/grammar/1
+  surface: runtime
+  status: partial
+  summary: Time-dependent nodes inherit the declared time fields and the enabled field controls operation for each concrete node.
+  evidence:
+    - "model:TimeSensor.disable"
+    - "model:AudioClipTimeline.pause"
+  remaining: Verify the signature and execution behavior of every concrete type deriving from X3DTimeDependentNode.
+
+- id: timesensor-fields-and-defaults
+  source: 8.4.1/grammar/1
+  surface: runtime
+  status: partial
+  summary: TimeSensor exposes the specified types, access and defaults throughout its interface.
+  evidence:
+    - "model:TimeSensor.store"
+    - "model:TimeSensor.fraction"
+  remaining: Compare every TimeSensor signature entry to the 4.0 generated bindings and test the defaults through the reader.
+
+- id: timesensor-discrete-cycle-events
+  source: 8.4.1/prose/15
+  surface: runtime
+  status: verified
+  summary: The cycle time reports the exact start of each cycle even if simulation ticks overshoot it.
+  evidence:
+    - "model:TimeSensor.cycle-time"
+
+- id: timesensor-fraction-function
+  source: 8.4.1/prose/17
+  surface: runtime
+  status: verified
+  summary: The fraction begins at zero, progresses through the unit interval and reaches one at a completed cycle.
+  evidence:
+    - "model:TimeSensor.fraction"
+
+- id: timesensor-disable-order
+  source: 8.4.1/prose/6
+  surface: runtime
+  status: verified
+  summary: Disabling a running TimeSensor evaluates its current outputs before the inactive event and suppresses subsequent output.
+  evidence:
+    - "model:TimeSensor.disable"
+    - "scene:Time/disable-final-output-order:Clock.fraction_changed"
+
+- id: timesensor-disabled-field-edits
+  source: 8.4.1/prose/10
+  surface: runtime
+  status: verified
+  summary: Disabled TimeSensors still accept field edits and report the corresponding changed events.
+  evidence:
+    - "scene:Time/disable-final-output-order:Clock.startTime_changed"
+    - "scene:Time/disable-final-output-order:Clock.cycleInterval_changed"
+
+- id: timesensor-positive-interval
+  source: 8.4.1@2ef27077e1c1
+  surface: runtime
+  status: verified
+  summary: Validation diagnoses zero cycleInterval while the lenient runtime retains its safe behavior.
+  evidence:
+    - "native:validate reports zero TimeSensor cycle intervals"
+    - "native:timesensor: zero cycle interval guard"
+
+- id: timesensor-change-active-interval
+  source: 8.4.1/prose/14
+  surface: runtime
+  status: verified
+  summary: Changing a running interval preserves fraction continuity unless the new interval has already elapsed.
+  evidence:
+    - "native:timesensor_cycle_interval_change_keeps_fraction_continuous"
+    - "native:timesensor_shorter_interval_completes_current_cycle"
+
+- id: timesensor-first-time-event
+  source: 8.4.1@eeb8b61914f3
+  surface: runtime
+  status: verified
+  summary: The ordinary time event stream begins on the first active tick.
+  evidence:
+    - "model:TimeSensor.activate"
+    - "model:TimeSensor.time"
+
+- id: timesensor-stop-first-eligible-tick
+  source: 8.4.1@c2ced1afa5f1
+  surface: runtime
+  status: verified
+  summary: The first tick that reaches a valid stopTime ends the sensor, with final values evaluated at that stopTime.
+  evidence:
+    - "model:TimeSensor.stop"
+    - "scene:Time/between-tick-termination-keeps-exact-end-time:Stopped.time"
+
+- id: timesensor-active-tick-cadence
+  source: 8.4.1@3bf1c5ef0a83
+  surface: runtime
+  status: verified
+  summary: A running unpaused sensor emits time on each active simulation tick.
+  evidence:
+    - "model:TimeSensor.time"
+
+- id: timesensor-final-values
+  source: 8.4.1/prose/21
+  surface: runtime
+  status: verified
+  summary: Final time and fraction reflect the exact terminating sample even when it falls between ticks.
+  evidence:
+    - "scene:Time/between-tick-termination-keeps-exact-end-time:Completed.fraction_changed"
+    - "model:TimeSensor.cycle-end"
+
+- id: timesensor-runtime-loading-start
+  source: 8.4.1@063b9baecebd
+  surface: runtime
+  status: partial
+  summary: An eligible enabled TimeSensor loaded during execution immediately supplies its initial active, time and fraction events.
+  evidence:
+    - "scene:Time/run-over-before-read-sends-nothing:Looping.isActive"
+  remaining: The read-time fixture covers a live looping clock. Exercise the actual late-loading Inline path with all three initial outputs.
+
+- id: time-level-one-support
+  source: 8.5/table-8.2/4
+  surface: runtime
+  status: partial
+  summary: Time level 1 supports the TimeSensor and allows display latitude for the three listed pause fields.
+  evidence:
+    - "model:TimeSensor.time"
+    - "model:TimeSensor.fraction"
+  remaining: Cross-check the rest of the TimeSensor node against the level 1 support conditions.
+
+- id: time-level-two-support
+  source: 8.5/table-8.2/7
+  surface: runtime
+  status: partial
+  summary: Time level 2 includes full TimeSensor field support.
+  evidence:
+    - "model:TimeSensor.time"
+    - "scene:Time/timesensor-pause-resume:Clock.isPaused"
+  remaining: Confirm all inherited fields and the complete profile acceptance environment.
+
+- id: time-core-prerequisite
+  source: 8.5/table-8.2/2/Core
+  surface: host
+  status: gap
+  summary: Both Time levels require Core level 1.
+  remaining: Confirm the host capability report reflects independently verified Core and Time support.
+
+- id: event-utilities-transform-independent
+  source: 30.2.1/prose/6
+  surface: runtime
+  status: verified
+  summary: Event utilities remain active under an unselected Switch child.
+  evidence:
+    - "scene:EventUtilities/events-under-inactive-switch:HiddenSeq.value_changed"
+
+- id: sequencer-same-timestamp
+  source: 30.2.4/prose/2
+  surface: runtime
+  status: verified
+  summary: A fraction-triggered sequencer event retains the input timestamp.
+  evidence:
+    - "scene:EventUtilities/one-event-per-key-interval:Discrete.value_changed"
+
+- id: sequencer-one-event-per-interval
+  source: 30.2.4/prose/2
+  surface: runtime
+  status: verified
+  summary: Repeated samples in the same key interval produce at most one output.
+  evidence:
+    - "model:BooleanSequencer.once-per-interval"
+    - "model:IntegerSequencer.once-per-interval"
+
+- id: sequencer-length-mismatch
+  source: 30.2.4/prose/3
+  surface: runtime
+  status: informative
+  summary: A mismatched key and keyValue count is outside the defined sequencing behavior.
+  remaining: A validator can diagnose invalid authored data independently of any recovery behavior.
+
+- id: sequencer-key-order
+  source: 30.2.4@1f80639906e2
+  surface: document
+  status: verified
+  summary: Validation diagnoses descending keys in both sequencer types and permits adjacent duplicates.
+  evidence: ["native:validate detects descending keys in both sequencer types"]
+
+- id: sequencer-order-matches-values
+  source: 30.2.4/prose/3
+  surface: runtime
+  status: verified
+  summary: Key values are paired by position with their keys.
+  evidence:
+    - "model:BooleanSequencer.interval"
+    - "model:IntegerSequencer.interval"
+
+- id: sequencer-choose-interval
+  source: 30.2.4/prose/6
+  surface: runtime
+  status: verified
+  summary: Both sequencers select discrete values by interval and handle fractions outside the key span.
+  evidence:
+    - "model:BooleanSequencer.interval"
+    - "scene:EventUtilities/fraction-outside-keys-and-duplicate-keys:Seq.value_changed"
+
+- id: sequencer-duplicate-keys
+  source: 30.2.4/prose/7
+  surface: runtime
+  status: verified
+  summary: A fraction equal to a repeated key selects the first value given for that key.
+  evidence:
+    - "model:IntegerSequencer.repeated-key"
+    - "scene:EventUtilities/fraction-past-repeated-last-key:Seq.value_changed"
+
+- id: sequencer-initial-fraction
+  source: 30.3.1/prose/2
+  surface: runtime
+  status: partial
+  summary: The internal fraction starts at the first key, or zero with an empty key array.
+  evidence:
+    - "model:BooleanSequencer.next"
+    - "model:IntegerSequencer.next"
+  remaining: Initial next behavior exercises the first-key origin. The internal fraction has no direct readback for the empty case.
+
+- id: sequencer-step-next
+  source: 30.3.1/prose/3
+  surface: runtime
+  status: verified
+  summary: A TRUE next event selects the following key value and wraps after the final value.
+  evidence:
+    - "model:BooleanSequencer.next"
+    - "model:IntegerSequencer.next"
+
+- id: sequencer-step-previous
+  source: 30.3.1/prose/3
+  surface: runtime
+  status: verified
+  summary: A TRUE previous event selects the preceding key value and wraps at the lower boundary.
+  evidence:
+    - "model:BooleanSequencer.previous"
+    - "model:IntegerSequencer.previous"
+
+- id: sequencer-step-false
+  source: 30.3.1/prose/4
+  surface: runtime
+  status: verified
+  summary: FALSE next and previous inputs leave the selection and output unchanged.
+  evidence:
+    - "model:BooleanSequencer.ignore-false"
+    - "model:IntegerSequencer.ignore-false"
+
+- id: boolean-filter-selected-output
+  source: 30.4.1/prose/2
+  surface: runtime
+  status: verified
+  summary: The filter sends only inputTrue or inputFalse according to the input value.
+  evidence:
+    - "model:BooleanFilter.true"
+    - "model:BooleanFilter.false"
+
+- id: boolean-filter-negated-output
+  source: 30.4.1/prose/2
+  surface: runtime
+  status: verified
+  summary: The filter sends inputNegate with the negated value on either input.
+  evidence:
+    - "model:BooleanFilter.negate"
+
+- id: boolean-sequencer-instance-per-target
+  source: 30.4.2@fa39c8ff226c
+  surface: document
+  status: gap
+  summary: The authoring clause specifies a BooleanSequencer instance for each node enabled or bound.
+  remaining: Reconcile this authoring statement with the event model's general fan-out rule before requiring a diagnostic.
+
+- id: boolean-toggle-default
+  source: 30.4.3/grammar/1
+  surface: runtime
+  status: verified
+  summary: BooleanToggle starts FALSE when no toggle value is authored.
+  evidence:
+    - "model:BooleanToggle.default"
+
+- id: boolean-toggle-input
+  source: 30.4.3/prose/1
+  surface: runtime
+  status: verified
+  summary: TRUE toggles the BooleanToggle value and FALSE is ignored.
+  evidence:
+    - "model:BooleanToggle.flip"
+    - "model:BooleanToggle.ignore-false"
+
+- id: boolean-toggle-explicit-reset
+  source: 30.4.3/prose/2
+  surface: runtime
+  status: verified
+  summary: An explicit toggle edit sets the value and emits it.
+  evidence:
+    - "model:BooleanToggle.reset"
+
+- id: boolean-trigger-time-input
+  source: 30.4.4@1ee73808adc9
+  surface: runtime
+  status: verified
+  summary: BooleanTrigger emits TRUE for time inputs independently of the input time value.
+  evidence:
+    - "model:BooleanTrigger.trigger"
+
+- id: integer-trigger-default
+  source: 30.4.6/grammar/1
+  surface: runtime
+  status: verified
+  summary: IntegerTrigger defaults integerKey to minus one.
+  evidence:
+    - "model:IntegerTrigger.default"
+
+- id: integer-trigger-key-edits
+  source: 30.4.6/prose/2
+  surface: runtime
+  status: verified
+  summary: A change to integerKey reports the new key and the trigger value.
+  evidence:
+    - "model:IntegerTrigger.rekey"
+
+- id: integer-trigger-true-only
+  source: 30.4.6@a292719ac9dc
+  surface: runtime
+  status: verified
+  summary: IntegerTrigger emits the current key for TRUE and ignores FALSE.
+  evidence:
+    - "model:IntegerTrigger.trigger"
+    - "model:IntegerTrigger.ignore-false"
+
+- id: time-trigger-received-time
+  source: 30.4.7@cf52167c99cf
+  surface: runtime
+  status: verified
+  summary: TimeTrigger uses the receiving timestamp for triggerTime.
+  evidence:
+    - "model:TimeTrigger.trigger"
+
+- id: time-trigger-ignores-input-value
+  source: 30.4.7@4deeb71d2a64
+  surface: runtime
+  status: verified
+  summary: TimeTrigger responds to both Boolean values.
+  evidence:
+    - "model:TimeTrigger.trigger"
+
+- id: event-utilities-trigger-interface
+  source: 30.3.2/grammar/1
+  surface: runtime
+  status: partial
+  summary: Trigger nodes inherit the X3DTriggerNode interface.
+  evidence:
+    - "model:BooleanTrigger.trigger"
+    - "model:IntegerTrigger.trigger"
+    - "model:TimeTrigger.trigger"
+  remaining: The concrete behavior is exercised. Verify the inherited metadata field signature.
+
+- id: event-utilities-complete-level
+  source: 30.5/prose/1
+  surface: runtime
+  status: partial
+  summary: EventUtilities level 1 supports every listed node and its fields.
+  evidence:
+    - "model:BooleanFilter.negate"
+    - "model:BooleanSequencer.interval"
+    - "model:BooleanToggle.flip"
+    - "model:BooleanTrigger.trigger"
+    - "model:IntegerSequencer.interval"
+    - "model:IntegerTrigger.trigger"
+    - "model:TimeTrigger.trigger"
+  remaining: The named models support behavior evidence. Verify the scope of metadata, signatures and every field outside their assertions.
+
+- id: event-utilities-component-prerequisites
+  source: 30.5/table-30.2/2
+  surface: runtime
+  status: gap
+  summary: EventUtilities requires Core and Grouping at level 1.
+  remaining: Verify the named host's component capability report includes those prerequisites.

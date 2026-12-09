@@ -169,6 +169,30 @@ TEST_CASE("component declarations cover only their own component") {
   CHECK(sdk::validate(declared).valid());
 }
 
+TEST_CASE("validate reports zero TimeSensor cycle intervals") {
+  const auto doc = parse(R"(<X3D version="4.0" profile="Full"><Scene>)"
+                         R"(<TimeSensor cycleInterval="0"/><TimeSensor cycleInterval="0.25"/>)"
+                         R"(</Scene></X3D>)");
+  const auto diags = only(doc, Category::Range);
+  REQUIRE(diags.size() == 1);
+  CHECK(diags.front().message.find("cycleInterval") != std::string::npos);
+  CHECK(diags.front().message.find("cycle interval must be greater than zero") != std::string::npos);
+}
+
+TEST_CASE("validate detects descending keys in both sequencer types") {
+  const auto doc = parse(R"(<X3D version="4.0" profile="Full"><Scene>)"
+                         R"(<BooleanSequencer key="0 2 1" keyValue="true false true"/>)"
+                         R"(<IntegerSequencer key="1 0" keyValue="4 5"/>)"
+                         R"(<IntegerSequencer key="-1 0 0 1" keyValue="0 1 2 3"/>)"
+                         R"(</Scene></X3D>)");
+  const auto diags = only(doc, Category::Range);
+  REQUIRE(diags.size() == 2);
+  CHECK(diags[0].message.find("BooleanSequencer") != std::string::npos);
+  CHECK(diags[1].message.find("IntegerSequencer") != std::string::npos);
+  for (const auto &diag : diags)
+    CHECK(diag.message.find("keys must be nondecreasing") != std::string::npos);
+}
+
 TEST_CASE("validate checks component names and positive levels across encodings") {
   const auto xml = parse(R"(<X3D version="4.0" profile="Full"><head>)"
                          R"(<component name="Fog Effects" level="1"/>)"
