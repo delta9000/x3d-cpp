@@ -56,6 +56,7 @@
 #include <algorithm>
 #include <cmath>
 #include <exception>
+#include <limits>
 #include <new>
 #include <cstdint>
 #include <memory>
@@ -1522,22 +1523,19 @@ private:
   }
 
   // The Sound's world location / direction and the viewer pose, as geometry.
-  // Ellipsoid lengths are in the Sound's frame: scale them to world.
+  // Pass the attenuation ray in the Sound's frame so it sees the authored ellipsoids.
   static NodeParams soundPannerParams(x3d::nodes::Sound *snd, X3DExecutionContext &ctx) {
     NodeParams p;
     p.distanceModel = DistanceModel::Ellipsoid;
     const Mat4 w = ctx.worldTransformAny(snd);
     const SFVec3f loc = w.transformPoint(snd->getLocation());
     const SFVec3f dir = w.transformDirection(snd->getDirection());
-    const SFVec3f unitX = w.transformDirection(SFVec3f{1, 0, 0});
-    const float scale = std::sqrt(unitX.x * unitX.x + unitX.y * unitX.y + unitX.z * unitX.z);
-    const float s = scale > 0.0f ? scale : 1.0f;
     p.sourcePosition[0] = loc.x; p.sourcePosition[1] = loc.y; p.sourcePosition[2] = loc.z;
     p.direction[0] = dir.x; p.direction[1] = dir.y; p.direction[2] = dir.z;
-    p.minFront = snd->getMinFront() * s;
-    p.minBack = snd->getMinBack() * s;
-    p.maxFront = snd->getMaxFront() * s;
-    p.maxBack = snd->getMaxBack() * s;
+    p.minFront = snd->getMinFront();
+    p.minBack = snd->getMinBack();
+    p.maxFront = snd->getMaxFront();
+    p.maxBack = snd->getMaxBack();
     p.intensity = snd->getIntensity();
     p.spatialize = snd->getSpatialize();
     // §35: a Sound is heard from the viewer of its own layer.
@@ -1548,6 +1546,20 @@ private:
     p.listenerPosition[0] = eye.x; p.listenerPosition[1] = eye.y; p.listenerPosition[2] = eye.z;
     p.listenerForward[0] = fwd.x; p.listenerForward[1] = fwd.y; p.listenerForward[2] = fwd.z;
     p.listenerUp[0] = up.x; p.listenerUp[1] = up.y; p.listenerUp[2] = up.z;
+    // An affine transform scales every segment on this ray by the same amount.
+    // The ratio between the two boundaries is therefore the same in local space.
+    p.ellipsoidLocalDistance = std::numeric_limits<float>::infinity();
+    if (const auto inverse = w.tryInverse()) {
+      const SFVec3f ray = inverse->transformDirection(SFVec3f{eye.x - loc.x, eye.y - loc.y, eye.z - loc.z});
+      const auto &axis = snd->getDirection();
+      const double distance = std::hypot(double(ray.x), double(ray.y), double(ray.z));
+      const double axisLength = std::hypot(double(axis.x), double(axis.y), double(axis.z));
+      p.ellipsoidLocalDistance = static_cast<float>(distance);
+      if (distance > 0 && axisLength > 0) {
+        const double dot = double(ray.x) * axis.x + double(ray.y) * axis.y + double(ray.z) * axis.z;
+        p.ellipsoidLocalCosine = static_cast<float>(dot / (distance * axisLength));
+      }
+    }
     return p;
   }
 
@@ -1556,11 +1568,15 @@ private:
     backend_->setParam(h, Param::DirectionY, p.direction[1]);
     backend_->setParam(h, Param::DirectionZ, p.direction[2]);
     backend_->setParam(h, Param::Intensity, p.intensity);
-    // §16.4.17: minFront..maxBack are inputOutput, so routes may animate them.
-    backend_->setParam(h, Param::MinFront, p.minFront);
-    backend_->setParam(h, Param::MinBack, p.minBack);
-    backend_->setParam(h, Param::MaxFront, p.maxFront);
-    backend_->setParam(h, Param::MaxBack, p.maxBack);
+    if (p.distanceModel == DistanceModel::Ellipsoid) {
+      // §16.4.17: minFront..maxBack are inputOutput, so routes may animate them.
+      backend_->setParam(h, Param::MinFront, p.minFront);
+      backend_->setParam(h, Param::MinBack, p.minBack);
+      backend_->setParam(h, Param::MaxFront, p.maxFront);
+      backend_->setParam(h, Param::MaxBack, p.maxBack);
+      backend_->setParam(h, Param::EllipsoidLocalDistance, p.ellipsoidLocalDistance);
+      backend_->setParam(h, Param::EllipsoidLocalCosine, p.ellipsoidLocalCosine);
+    }
     backend_->setParam(h, Param::PositionX, p.sourcePosition[0]);
     backend_->setParam(h, Param::PositionY, p.sourcePosition[1]);
     backend_->setParam(h, Param::PositionZ, p.sourcePosition[2]);

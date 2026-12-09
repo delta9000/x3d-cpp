@@ -21,26 +21,30 @@ namespace x3d::runtime {
  *          silence beyond.
  */
 inline double ellipsoidGain(const NodeParams &np) {
-  const double vx = double(np.listenerPosition[0]) - np.sourcePosition[0];
-  const double vy = double(np.listenerPosition[1]) - np.sourcePosition[1];
-  const double vz = double(np.listenerPosition[2]) - np.sourcePosition[2];
-  const double d = std::sqrt(vx * vx + vy * vy + vz * vz);
-  const double dl = std::sqrt(double(np.direction[0]) * np.direction[0] +
-                              double(np.direction[1]) * np.direction[1] +
-                              double(np.direction[2]) * np.direction[2]);
-  double cosT = 1.0;
-  if (d > 1e-12 && dl > 1e-12)
-    cosT = (vx * np.direction[0] + vy * np.direction[1] + vz * np.direction[2]) / (d * dl);
+  double d = np.ellipsoidLocalDistance;
+  double cosT = std::clamp(double(np.ellipsoidLocalCosine), -1.0, 1.0);
+  if (d < 0) {
+    const double vx = double(np.listenerPosition[0]) - np.sourcePosition[0];
+    const double vy = double(np.listenerPosition[1]) - np.sourcePosition[1];
+    const double vz = double(np.listenerPosition[2]) - np.sourcePosition[2];
+    d = std::hypot(vx, vy, vz);
+    const double dl = std::hypot(double(np.direction[0]), double(np.direction[1]), double(np.direction[2]));
+    cosT = d > 0 && dl > 0
+        ? std::clamp((vx * np.direction[0] + vy * np.direction[1] + vz * np.direction[2]) / (d * dl), -1.0, 1.0)
+        : 1.0;
+  }
   auto reach = [cosT](double front, double back) {
-    const double denom = (front + back) - (front - back) * cosT;
-    return denom > 1e-12 ? 2.0 * front * back / denom : 0.0;
+    if (cosT == 1.0) return front;
+    if (cosT == -1.0) return back;
+    const double denom = front * (1.0 - cosT) + back * (1.0 + cosT);
+    return denom > 0.0 ? 2.0 * front * back / denom : 0.0;
   };
   const double rMin = reach(np.minFront, np.minBack);
   const double rMax = reach(np.maxFront, np.maxBack);
   double g;
   if (d <= rMin) g = 1.0;
-  else if (d >= rMax || rMax <= rMin) g = 0.0;
-  else g = std::pow(10.0, (-20.0 * (d - rMin) / (rMax - rMin)) / 20.0);
+  else if (d > rMax) g = 0.0;
+  else g = std::pow(10.0, -(d - rMin) / (rMax - rMin));
   // Zero mutes. Positive intensities interpolate in dB from -20 to 0.
   const double intensityGain = np.intensity > 0.0f ? std::pow(10.0, double(np.intensity) - 1.0) : 0.0;
   return g * intensityGain;
