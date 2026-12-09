@@ -541,6 +541,99 @@ TEST_CASE("JSON grouped ROUTEs follow child nodes and grouped imports") {
   }));
 }
 
+TEST_CASE("ISO 19775-1 IS references are validated in unused declarations across encodings") {
+  using x3d::codec::Encoding;
+  const struct {
+    Encoding encoding;
+    const char *source;
+  } cases[] = {
+      {Encoding::XML, R"(<X3D profile='Full' version='4.0'><Scene>
+        <ProtoDeclare name='Leaf'><ProtoInterface>
+          <field name='move' type='SFVec3f' accessType='inputOutput' value='0 0 0'/>
+        </ProtoInterface><ProtoBody><Transform><IS><connect nodeField='translation' protoField='move'/></IS>
+        </Transform></ProtoBody></ProtoDeclare>
+        <ProtoDeclare name='Outer'><ProtoInterface>
+          <field name='tint' type='SFColor' accessType='inputOutput' value='0 0 0'/>
+          <field name='start' type='SFTime' accessType='inputOnly'/>
+        </ProtoInterface><ProtoBody><Group>
+          <Transform DEF='Missing'><IS><connect nodeField='translation' protoField='absent'/></IS></Transform>
+          <Transform DEF='Wrong'><IS><connect nodeField='translation' protoField='tint'/></IS></Transform>
+          <TimeSensor><IS><connect nodeField='set_startTime' protoField='start'/></IS></TimeSensor>
+          <ProtoInstance name='Leaf'><IS><connect nodeField='move' protoField='tint'/></IS></ProtoInstance>
+        </Group></ProtoBody></ProtoDeclare>
+      </Scene></X3D>)"},
+      {Encoding::JSON, R"({"X3D":{"@profile":"Full","@version":"4.0","Scene":{"-children":[
+        {"ProtoDeclare":{"@name":"Leaf","ProtoInterface":{"field":[
+          {"@name":"move","@type":"SFVec3f","@accessType":"inputOutput","@value":[0,0,0]}
+        ]},"ProtoBody":{"-children":[{"Transform":{"IS":{"connect":[{"@nodeField":"translation","@protoField":"move"}]}}}]}}},
+        {"ProtoDeclare":{"@name":"Outer","ProtoInterface":{"field":[
+          {"@name":"tint","@type":"SFColor","@accessType":"inputOutput","@value":[0,0,0]},
+          {"@name":"start","@type":"SFTime","@accessType":"inputOnly"}
+        ]},"ProtoBody":{"-children":[{"Group":{"-children":[
+          {"Transform":{"@DEF":"Missing","IS":{"connect":[{"@nodeField":"translation","@protoField":"absent"}]}}},
+          {"Transform":{"@DEF":"Wrong","IS":{"connect":[{"@nodeField":"translation","@protoField":"tint"}]}}},
+          {"TimeSensor":{"IS":{"connect":[{"@nodeField":"set_startTime","@protoField":"start"}]}}},
+          {"ProtoInstance":{"@name":"Leaf","IS":{"connect":[{"@nodeField":"move","@protoField":"tint"}]}}}
+        ]}}]}}}
+      ]}}})"},
+      {Encoding::ClassicVRML, R"(#X3D V4.0 utf8
+        PROFILE Full
+        PROTO Leaf [inputOutput SFVec3f move 0 0 0] { Transform { translation IS move } }
+        PROTO Outer [inputOutput SFColor tint 0 0 0 inputOnly SFTime start] {
+          Group { children [
+            DEF Missing Transform { translation IS absent }
+            DEF Wrong Transform { translation IS tint }
+            TimeSensor { set_startTime IS start }
+            Leaf { move IS tint }
+          ] }
+        }
+      )"},
+  };
+  for (const auto &entry : cases) {
+    CAPTURE(static_cast<int>(entry.encoding));
+    const auto doc = x3d::codec::parseDocument(entry.source, entry.encoding);
+    REQUIRE(doc.scene.findProto("Outer"));
+    CHECK(doc.scene.expandedSources.empty());
+    const auto report = x3d::runtime::validate(doc);
+    REQUIRE(std::ranges::count_if(report.diagnostics, [](const auto &diagnostic) {
+      return diagnostic.category == x3d::runtime::DiagnosticCategory::Proto &&
+             diagnostic.severity == x3d::runtime::DiagnosticSeverity::Error;
+    }) == 3);
+    for (const char *binding : {"translation IS absent", "translation IS tint", "move IS tint"})
+      CHECK(std::ranges::count_if(report.diagnostics, [&](const auto &diagnostic) {
+        return diagnostic.category == x3d::runtime::DiagnosticCategory::Proto &&
+               diagnostic.severity == x3d::runtime::DiagnosticSeverity::Error &&
+               diagnostic.message.find(binding) != std::string::npos;
+      }) == 1);
+  }
+}
+
+TEST_CASE("IS accepts MFString for a body field stored as an enum list") {
+  const auto doc = x3d::codec::parseDocument(R"(<X3D profile='Full' version='4.0'><Scene>
+    <ProtoDeclare name='Panel'><ProtoInterface>
+      <field name='alignment' type='MFString' accessType='inputOutput' value='"LEFT" "TOP"'/>
+    </ProtoInterface><ProtoBody><LayoutGroup>
+      <Layout><IS><connect nodeField='align' protoField='alignment'/></IS></Layout>
+    </LayoutGroup></ProtoBody></ProtoDeclare>
+    <ProtoInstance DEF='PanelInstance' name='Panel'/>
+  </Scene></X3D>)");
+  const auto panel = doc.scene.resolve("PanelInstance");
+  REQUIRE(panel);
+  const auto *layoutField = x3d::runtime::findField(*panel, "layout");
+  REQUIRE(layoutField);
+  const auto layout = std::any_cast<x3d::core::SFNode>(layoutField->get(*panel));
+  REQUIRE(layout);
+  const auto *align = x3d::runtime::findField(*layout, "align");
+  REQUIRE(align);
+  CHECK(align->getEnumString(*layout) == "LEFT TOP");
+  CHECK(doc.protoWarnings.empty());
+  const auto report = x3d::runtime::validate(doc);
+  CHECK(std::ranges::none_of(report.diagnostics, [](const auto &diagnostic) {
+    return diagnostic.category == x3d::runtime::DiagnosticCategory::Proto &&
+           diagnostic.severity == x3d::runtime::DiagnosticSeverity::Error;
+  }));
+}
+
 TEST_CASE("prototype interface names are checked in XML JSON and Classic") {
   using x3d::codec::Encoding;
   const struct {

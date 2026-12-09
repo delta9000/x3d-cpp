@@ -5754,12 +5754,14 @@
 - id: concepts-proto-is-interface-reference
   source: 4.4.4.3@57c3f4902f4e
   surface: document
-  status: partial
-  summary: An IS reference must name a declared type-compatible prototype field.
+  status: verified
+  summary: XML, JSON and Classic validate missing and type-incompatible IS endpoints in authored prototype declarations, including unused declarations, nested instances and fetched implementations. Generated enum fields use their X3D string types.
   evidence:
+    - "native:ISO 19775-1 IS references are validated in unused declarations across encodings"
+    - "native:invalid IS references in an external declaration report the library URL once"
+    - "native:IS accepts MFString for a body field stored as an enum list"
     - "native:one bad inputOutput IS mapping gives one InterfaceMismatch"
     - "native:proto expand audit: a redirect rejects mismatched field types"
-  remaining: Verify missing interface names and mismatched field types in every supported encoding.
 
 - id: concepts-proto-is-access-matrix
   source: 4.4.4.3/table-4.4/2
