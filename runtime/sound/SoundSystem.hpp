@@ -210,6 +210,14 @@ public:
     }
     std::erase_if(streamDestinations_,
                   [node](const StreamDestination &d) { return d.node == node; });
+    for (auto &[listener, voices] : listenerMixes_) {
+      std::erase_if(voices, [&](const auto &entry) {
+        if (listener != node && entry.first != node) return false;
+        releaseListenerPanner(entry.second.handle);
+        return true;
+      });
+    }
+    listenerMixes_.erase(node);
     sounds_.erase(std::remove_if(sounds_.begin(), sounds_.end(),
         [node](const SoundEntry &e) { return e.node == node; }), sounds_.end());
     const auto removed = [node](const auto &entry) { return entry.source == node; };
@@ -377,6 +385,7 @@ public:
     rewireChanged();
     for (X3DNode *node : nodeOrder_) pushParams(node, map_.at(node), now, ctx);
     rankVoices(ctx);
+    updateListenerMixes(now, ctx);
     // §16.4.3, §16.4.19: a destination is active while enabled and rendered
     // since the previous update.
     for (X3DNode *node : nodeOrder_) {
@@ -523,6 +532,12 @@ private:
       // buffer loads the url asset instead.
       fallbackRate_[bas] = bufferAudioRate(bas);
       handle = loadsFromUrl(*bas) ? updateUrlBuffer(bas) : createAuthoredBuffer(bas);
+    } else if (auto *listener = dynamic_cast<x3d::nodes::ListenerPointSource *>(node)) {
+      attach(listener, *ctx_);
+      NodeParams p;
+      p.enabled = listener->getEnabled() && listener->getIsActive() && !listener->getIsPaused();
+      handle = backend_->createNode(NodeKind::Destination, p);
+      if (handle != kInvalidNodeHandle) listenerMixes_.try_emplace(listener);
     } else if (auto *sas = dynamic_cast<x3d::nodes::StreamAudioSource *>(node)) {
       // §16.4.20: live PCM from the host. channelCountMode and
       // channelInterpretation govern input mixing, and a source has no inputs.
@@ -948,7 +963,7 @@ private:
         backend_->setParam(handle, Param::ChannelSelection,
                            static_cast<float>(selector->getChannelSelection()));
     } else if (auto *ss = dynamic_cast<x3d::nodes::SpatialSound *>(node)) {
-      pushSpatialSound(*ss, handle, now, ctx);
+      pushSpatialSound(*ss, handle, now, ctx, listenerFor(*ss, ctx));
     } else if (auto *clip = dynamic_cast<x3d::nodes::AudioClip *>(node)) {
       // Playback follows the §8.2.4 lifecycle outputs (MediaTimeSystem).
       const bool active = clip->X3DTimeDependentNode::getIsActive();
@@ -1119,28 +1134,29 @@ private:
     p.hrtf = ss->getEnableHRTF();
     p.interauralDistance = listener ? listener->getInterauralDistance() : 0.0f;
 
-    // §16.4.13: without a ListenerPointSource the listener is the current view.
-    {
-      Mat4 pose = ctx.viewMatrix(ctx.layerOf(ss)).inverse();
-      if (listener) {
-        const auto orientation = listener->getOrientation();
-        const auto rotation = std::hypot(orientation.x, orientation.y, orientation.z) > 1e-12
-            ? Mat4::rotation(orientation) : Mat4::identity();
-        pose = listener->getTrackCurrentView()
-            ? ctx.viewMatrix(ctx.layerOf(listener)).inverse()
-            : ctx.worldTransformAny(listener) * Mat4::translation(listener->getPosition()) * rotation;
-      }
-      const auto lpos = pose.transformPoint({0, 0, 0});
-      p.listenerPosition[0] = lpos.x;
-      p.listenerPosition[1] = lpos.y;
-      p.listenerPosition[2] = lpos.z;
-      const auto forward = pose.transformDirection({0, 0, -1});
-      const auto up = pose.transformDirection({0, 1, 0});
-      p.listenerForward[0] = forward.x; p.listenerForward[1] = forward.y; p.listenerForward[2] = forward.z;
-      p.listenerUp[0] = up.x; p.listenerUp[1] = up.y; p.listenerUp[2] = up.z;
-    }
-
+    const Mat4 pose = listener ? listenerPose(*listener, ctx)
+                               : ctx.viewMatrix(ctx.layerOf(ss)).inverse();
+    applyListenerPose(p, pose);
     return p;
+  }
+
+  static Mat4 listenerPose(const x3d::nodes::ListenerPointSource &listener,
+                           const X3DExecutionContext &ctx) {
+    if (listener.getTrackCurrentView())
+      return ctx.viewMatrix(ctx.layerOf(&listener)).inverse();
+    const auto orientation = listener.getOrientation();
+    const auto rotation = std::hypot(orientation.x, orientation.y, orientation.z) > 1e-12
+        ? Mat4::rotation(orientation) : Mat4::identity();
+    return ctx.worldTransformAny(&listener) * Mat4::translation(listener.getPosition()) * rotation;
+  }
+
+  static void applyListenerPose(NodeParams &p, const Mat4 &pose) {
+    const auto eye = pose.transformPoint({0, 0, 0});
+    const auto forward = pose.transformDirection({0, 0, -1});
+    const auto up = pose.transformDirection({0, 1, 0});
+    p.listenerPosition[0] = eye.x; p.listenerPosition[1] = eye.y; p.listenerPosition[2] = eye.z;
+    p.listenerForward[0] = forward.x; p.listenerForward[1] = forward.y; p.listenerForward[2] = forward.z;
+    p.listenerUp[0] = up.x; p.listenerUp[1] = up.y; p.listenerUp[2] = up.z;
   }
 
   /// Speed of sound in m/s; a per-tick step at or above it is a jump.
@@ -1160,14 +1176,17 @@ private:
   };
 
   void pushSpatialSound(x3d::nodes::SpatialSound &node, NodeHandle handle,
-                        double now, X3DExecutionContext &ctx) {
-    auto *listener = listenerFor(node, ctx);
+                        double now, X3DExecutionContext &ctx,
+                        x3d::nodes::ListenerPointSource *listener) {
     const NodeParams p = buildPannerParams(&node, listener, ctx);
-    // The view a tracking listener (or the default listener) follows.
-    const x3d::nodes::X3DNode *view =
-        !listener ? ctx.boundViewpoint(ctx.layerOf(&node))
-        : listener->getTrackCurrentView() ? ctx.boundViewpoint(ctx.layerOf(listener))
-                                           : nullptr;
+    pushListenerPanner(node, handle, now, ctx, listener, p);
+  }
+
+  void pushListenerPanner(const X3DNode &emitter, NodeHandle handle,
+                          double now, const X3DExecutionContext &ctx,
+                          const x3d::nodes::ListenerPointSource *listener, const NodeParams &p) {
+    const auto *view = listener && !listener->getTrackCurrentView() ? nullptr
+        : ctx.boundViewpoint(ctx.layerOf(listener ? static_cast<const X3DNode *>(listener) : &emitter));
     const PoseSample sample{now, ctx.tickGeneration(),
                             {p.sourcePosition[0], p.sourcePosition[1], p.sourcePosition[2]},
                             {p.listenerPosition[0], p.listenerPosition[1], p.listenerPosition[2]},
@@ -1216,6 +1235,85 @@ private:
     backend_->setParam(handle, Param::ListenerVelocityX, listenerVelocity.x);
     backend_->setParam(handle, Param::ListenerVelocityY, listenerVelocity.y);
     backend_->setParam(handle, Param::ListenerVelocityZ, listenerVelocity.z);
+  }
+
+  struct ListenerVoice {
+    NodeHandle handle;
+    std::vector<NodeHandle> inputs;
+  };
+
+  void releaseListenerPanner(NodeHandle handle) {
+    spatialMotion_.erase(handle);
+    releaseHandle(handle);
+  }
+
+  // Mix scene emitters from this listener's own pose. The panners share
+  // authored audio nodes with the audible graph but keep independent DSP paths.
+  void updateListenerMixes(double now, X3DExecutionContext &ctx) {
+    if (listenerMixes_.empty()) return;
+    const auto placements = ctx.visibleSoundPlacements();
+    for (X3DNode *node : nodeOrder_) {
+      const auto mix = listenerMixes_.find(node);
+      if (mix == listenerMixes_.end()) continue;
+      auto *listener = dynamic_cast<x3d::nodes::ListenerPointSource *>(node);
+      if (!listener) continue;
+      const NodeHandle output = map_.at(node);
+      const auto *layer = ctx.layerOf(listener);
+      backend_->setParam(output, Param::Enabled,
+                         listener->getEnabled() && listener->getIsActive() &&
+                             !listener->getIsPaused() ? 1.0f : 0.0f);
+
+      std::unordered_set<X3DNode *> current;
+      for (const SoundVoice &voice : voices_) {
+        auto *emitter = const_cast<X3DNode *>(voice.node);
+        if (ctx.layerOf(emitter) != layer) continue;
+        auto *classic = dynamic_cast<x3d::nodes::Sound *>(emitter);
+        NodeParams p;
+        if (classic) {
+          const X3DExecutionContext::SoundPlacement *placement = nullptr;
+          if (placements) {
+            const auto found = placements->find(classic);
+            if (found != placements->end()) placement = &found->second;
+          }
+          p = soundPannerParams(classic, ctx, placement, listener);
+          p.gain = listener->getGain();
+          p.dopplerEnabled = listener->getDopplerEnabled();
+        } else if (auto *spatial = dynamic_cast<x3d::nodes::SpatialSound *>(emitter)) {
+          p = buildPannerParams(spatial, listener, ctx);
+        } else {
+          continue;
+        }
+        if (!voice.enabled || !voice.traversed) p.gain = 0.0f;
+        current.insert(emitter);
+        auto entry = mix->second.find(emitter);
+        if (entry == mix->second.end()) {
+          p.independentPannerPath = true;
+          const NodeHandle handle = backend_->createNode(NodeKind::Panner, p);
+          if (handle == kInvalidNodeHandle) continue;
+          entry = mix->second.emplace(emitter, ListenerVoice{handle, {}}).first;
+          backend_->connect(output, handle);
+        }
+        ListenerVoice &capture = entry->second;
+        std::vector<NodeHandle> inputs;
+        for (X3DNode *input : routingOf(emitter).inputs) {
+          const auto mapped = map_.find(input);
+          if (mapped != map_.end()) inputs.push_back(mapped->second);
+        }
+        if (const auto taps = tapInputs_.find(inputHandle(emitter)); taps != tapInputs_.end())
+          inputs.insert(inputs.end(), taps->second.begin(), taps->second.end());
+        if (capture.inputs != inputs) {
+          backend_->clearInputs(capture.handle);
+          for (NodeHandle input : inputs) backend_->connect(capture.handle, input);
+          capture.inputs = std::move(inputs);
+        }
+        pushListenerPanner(*emitter, capture.handle, now, ctx, listener, p);
+      }
+      std::erase_if(mix->second, [&](const auto &entry) {
+        if (current.contains(entry.first)) return false;
+        releaseListenerPanner(entry.second.handle);
+        return true;
+      });
+    }
   }
 
   // The active sources feeding `node`, through processing nodes: whether any
@@ -1587,7 +1685,8 @@ private:
   // The Sound's world location / direction and the viewer pose, as geometry.
   // Pass the attenuation ray in the Sound's frame so it sees the authored ellipsoids.
   static NodeParams soundPannerParams(x3d::nodes::Sound *snd, X3DExecutionContext &ctx,
-                                     const X3DExecutionContext::SoundPlacement *placement = nullptr) {
+                                     const X3DExecutionContext::SoundPlacement *placement = nullptr,
+                                     const x3d::nodes::ListenerPointSource *listener = nullptr) {
     NodeParams p;
     p.distanceModel = DistanceModel::Ellipsoid;
     const Mat4 w = placement ? placement->world : ctx.worldTransformAny(snd);
@@ -1603,13 +1702,9 @@ private:
     p.spatialize = snd->getSpatialize();
     // §35: a Sound is heard from the viewer of its own layer.
     const auto *layer = placement ? placement->layer : ctx.layerOf(snd);
-    const Mat4 camToWorld = ctx.viewMatrix(layer).inverse();
-    const SFVec3f eye = camToWorld.transformPoint(SFVec3f{0, 0, 0});
-    const SFVec3f fwd = camToWorld.transformDirection(SFVec3f{0, 0, -1});
-    const SFVec3f up = camToWorld.transformDirection(SFVec3f{0, 1, 0});
-    p.listenerPosition[0] = eye.x; p.listenerPosition[1] = eye.y; p.listenerPosition[2] = eye.z;
-    p.listenerForward[0] = fwd.x; p.listenerForward[1] = fwd.y; p.listenerForward[2] = fwd.z;
-    p.listenerUp[0] = up.x; p.listenerUp[1] = up.y; p.listenerUp[2] = up.z;
+    const Mat4 pose = listener ? listenerPose(*listener, ctx) : ctx.viewMatrix(layer).inverse();
+    applyListenerPose(p, pose);
+    const SFVec3f eye{p.listenerPosition[0], p.listenerPosition[1], p.listenerPosition[2]};
     // An affine transform scales every segment on this ray by the same amount.
     // The ratio between the two boundaries is therefore the same in local space.
     p.ellipsoidLocalDistance = std::numeric_limits<float>::infinity();
@@ -1710,6 +1805,8 @@ private:
   // The routing lists each node was last wired from.
   std::unordered_map<X3DNode *, Routing> routing_;
   std::vector<NodeHandle> destinations_;
+  // Listener graph node -> its separately positioned scene emitters.
+  std::unordered_map<X3DNode *, std::unordered_map<X3DNode *, ListenerVoice>> listenerMixes_;
   // Listener nodes attach() saw, in scene order.
   std::vector<x3d::nodes::ListenerPointSource *> sceneListeners_;
   // setListener's override, ahead of the scene's listeners.

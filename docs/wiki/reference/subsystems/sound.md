@@ -174,11 +174,17 @@ inner and outer angles. `intensity` uses the same decibel mapping as
 | Scene | The first enrolled `ListenerPointSource` in the SpatialSound's layer that is `enabled` and `isActive`. Its start and stop lifecycle runs in `SoundTimeSystem`. |
 | None | The current view of the SpatialSound's layer (§16.4.13), as for `Sound`. |
 
-Separate layers can use separate listeners at the same time. A
-`ListenerPointSource` in an audio graph's `children` currently serves as a pose
-provider. A listener change resets Doppler history for its panner. Classic
-`Sound` listens from the view. `SoundSystem::listener()` reports the default
-layer's listener or the global host override.
+Separate layers can use separate listeners at the same time. A listener
+change resets Doppler history for its panner. Classic `Sound` plays to the
+view. `SoundSystem::listener()` reports the default layer's listener or the
+global host override.
+
+A `ListenerPointSource` connected as an audio graph input produces a mix of
+its layer's scene `Sound` and `SpatialSound` emitters from its own pose. A
+processing node or destination can consume this signal. Connected listeners
+share the authored sources and keep separate spatialization and PCM cursors.
+The listener's gain applies to its own mix. Its mix is silent while it is
+disabled or inactive.
 
 The application supplies and drives the `AudioOutputSink` for stream
 destinations. The host controls whether streams from external scenes or

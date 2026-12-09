@@ -6,6 +6,7 @@
 #include "AudioStreams.hpp"
 #include "MediaTimeSystem.hpp"
 #include "SoundSystem.hpp"
+#include "MediaTimeSystem.hpp"
 #include "SoundTimeSystem.hpp"
 #include "dsp/BuiltinDspBackend.hpp"
 
@@ -181,6 +182,108 @@ TEST_CASE("MicrophoneSource opens its device and keeps stereo input") {
   });
   s.sound->renderStereo(kFrames, kRate, lr);
   CHECK(lr == std::vector<float>(2 * kFrames, 0.0f));
+}
+
+TEST_CASE("ListenerPointSource feeds independent spatial mixes to stream destinations") {
+  auto pcm = std::make_shared<BufferAudioSource>();
+  pcm->setBuffer({0.5f});
+  pcm->setSampleRate(kRate);
+  pcm->setLoop(true);
+  auto spatial = std::make_shared<SpatialSound>();
+  spatial->setRolloffFactor(0);
+  spatial->setChildren({pcm});
+  auto left = std::make_shared<ListenerPointSource>();
+  left->setPosition({-2, 0, 0});
+  auto right = std::make_shared<ListenerPointSource>();
+  right->setPosition({2, 0, 0});
+  right->setGain(0.5f);
+  auto leftStream = std::make_shared<StreamAudioDestination>();
+  leftStream->setChildren({left});
+  auto rightStream = std::make_shared<StreamAudioDestination>();
+  auto processor = std::make_shared<Gain>();
+  processor->setChildren({right});
+  rightStream->setChildren({processor});
+
+  Scene scene;
+  scene.rootNodes = {spatial, leftStream, rightStream};
+  LiveScene s;
+  s.ctx.buildSceneGraph(scene);
+  auto mediaClock = std::make_shared<MediaTimeSystem>();
+  mediaClock->attach(pcm.get(), s.ctx);
+  s.ctx.addSystem(mediaClock);
+  s.clock->attach(left.get(), s.ctx);
+  s.clock->attach(right.get(), s.ctx);
+  s.clock->attach(processor.get(), s.ctx);
+  for (const auto &root : scene.rootNodes) s.sound->attach(root.get(), s.ctx);
+  MFFloat leftPcm, rightPcm;
+  s.sound->setAudioOutputSink([&](const AudioStreamOutput &block) {
+    if (block.node == leftStream.get()) leftPcm = *block.samples;
+    if (block.node == rightStream.get()) rightPcm = *block.samples;
+  });
+  const auto read = [&](double now, float leftL, float leftR, float rightL, float rightR) {
+    s.step(now);
+    s.sound->renderStreams(1, kRate);
+    REQUIRE(leftPcm.size() == 2);
+    REQUIRE(rightPcm.size() == 2);
+    CHECK(leftPcm[0] == doctest::Approx(leftL));
+    CHECK(leftPcm[1] == doctest::Approx(leftR));
+    CHECK(rightPcm[0] == doctest::Approx(rightL));
+    CHECK(rightPcm[1] == doctest::Approx(rightR));
+  };
+
+  read(0.0, 0, 0.5f, 0.25f, 0);
+  left->setEnabled(false);
+  read(0.1, 0, 0, 0.25f, 0);
+  left->setEnabled(true);
+  right->setPosition({-2, 0, 0});
+  read(0.2, 0, 0.5f, 0, 0.25f);
+  s.sound->detach(spatial.get(), s.ctx);
+  read(0.3, 0, 0, 0, 0);
+}
+
+TEST_CASE("ListenerPointSource pulls classic Sound without advancing the audible PCM cursor") {
+  auto pcm = std::make_shared<BufferAudioSource>();
+  pcm->setBuffer({0.25f, 0.5f, 0.75f, 1.0f});
+  pcm->setSampleRate(kRate);
+  pcm->setLoop(true);
+  pcm->setStartTime(1.0);
+  auto emitter = std::make_shared<Sound>();
+  emitter->setSpatializeUnchecked(false);
+  emitter->setMinBack(20);
+  emitter->setMinFront(20);
+  emitter->setMaxBack(20);
+  emitter->setMaxFront(20);
+  emitter->setChildren({pcm});
+  auto listener = std::make_shared<ListenerPointSource>();
+  listener->setStartTime(1);
+  auto stream = std::make_shared<StreamAudioDestination>();
+  stream->setChildren({listener});
+  Scene scene;
+  scene.rootNodes = {emitter, stream};
+  LiveScene s;
+  s.ctx.buildSceneGraph(scene);
+  auto mediaClock = std::make_shared<MediaTimeSystem>();
+  mediaClock->attach(pcm.get(), s.ctx);
+  s.ctx.addSystem(mediaClock);
+  s.clock->attach(listener.get(), s.ctx);
+  s.sound->attach(emitter.get(), s.ctx);
+  s.sound->attach(stream.get(), s.ctx);
+  MFFloat captured;
+  s.sound->setAudioOutputSink([&](const AudioStreamOutput &block) { captured = *block.samples; });
+  s.step(0.0);
+  s.sound->renderStreams(1, kRate, 1);
+  CHECK(captured == MFFloat{0});
+
+  s.step(1.0);
+  for (float sample : {0.25f, 0.5f, 0.75f}) {
+    MFFloat audible;
+    s.sound->render(1, kRate, audible);
+    s.sound->renderStreams(1, kRate, 1);
+    REQUIRE(audible.size() == 1);
+    // The classic mono panner places equal power in the two output channels.
+    CHECK(audible.front() == doctest::Approx(sample * std::sqrt(0.5f)));
+    CHECK(captured == audible);
+  }
 }
 
 TEST_CASE("StreamAudioDestination renders to the host sink") {

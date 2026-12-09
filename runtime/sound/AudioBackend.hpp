@@ -250,6 +250,8 @@ struct NodeParams {
   int channelSelection = 0;
 
   // SpatialSound Panner motion, in metres per second.
+  /** @brief Keep a separate upstream playback cursor for a listener's panner. */
+  bool independentPannerPath = false;
   bool dopplerEnabled = false;
   float sourceVelocity[3] = {};
   float listenerVelocity[3] = {};
