@@ -1208,6 +1208,27 @@ TEST_CASE("validate checks background gradient cardinality") {
   CHECK(issues[1].message == "TextureBackground.groundColor requires one more value than groundAngle");
 }
 
+TEST_CASE("validate diagnoses out-of-range acoustic coefficients") {
+  const auto valid = parse(R"(<X3D version='4.0' profile='Full'><Scene>
+    <Shape><Appearance><AcousticProperties enabled='false' absorption='0'
+      diffuse='1' refraction='0' specular='1'/></Appearance><Box/></Shape>
+  </Scene></X3D>)");
+  CHECK(sdk::validate(valid).valid());
+
+  const auto invalid = parse(R"(<X3D version='4.0' profile='Full'><Scene>
+    <Shape><Appearance><AcousticProperties absorption='-0.25'
+      diffuse='1.25' refraction='-0.5' specular='1.5'/></Appearance><Box/></Shape>
+  </Scene></X3D>)");
+  const auto issues = only(invalid, Category::Range);
+  REQUIRE(issues.size() == 4);
+  for (const std::string field : {"absorption", "diffuse", "refraction", "specular"}) {
+    CAPTURE(field);
+    CHECK(std::ranges::any_of(issues, [&](const auto &issue) {
+      return issue.message.starts_with("AcousticProperties." + field + ":");
+    }));
+  }
+}
+
 TEST_CASE("Appearance accepts its specified material classes and optional properties") {
   namespace nodes = x3d::nodes;
   using nodes::InterfaceId;

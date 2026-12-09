@@ -128,21 +128,31 @@ int main() {
       o = f.hatch ? g::vec4{1, 0, 0, 1} : g::vec4{0, 0, 1, 1};
       return true;
     };
-    for (bool filled : {false, true}) for (bool hatched : {false, true}) {
-      Framebuffer fb(32, 32); fb.clear({0, 0, 0});
-      Rasterizer r(fb);
-      x3d::runtime::extract::FillPropertiesDesc fill;
-      fill.filled = filled; fill.hatched = hatched;
-      r.drawTriangles(quad(0), quadIdx(), I, I, I, I3, true, true,
-                      BlendMode::Opaque, blue, fill);
-      // (4,8) lies on a horizontal hatch; (4,9) lies between lines.
-      CHECK(near(fb.colorAt(4, 8).x, hatched ? 1.0f : 0.0f));
-      CHECK(near(fb.colorAt(4, 8).z, !hatched && filled ? 1.0f : 0.0f));
-      CHECK(near(fb.colorAt(4, 9).z, filled ? 1.0f : 0.0f));
-      CHECK(std::isinf(fb.depth(4, 9)) == !filled);
-      CHECK(std::isinf(fb.depth(4, 8)) == !(filled || hatched));
+    for (const float opacity : {1.0f, 0.5f}) {
+      auto baseFill = [opacity](const FragmentInput &, g::vec4 &out) {
+        out = {0, 0, 1, opacity};
+        return true;
+      };
+      for (const bool filled : {false, true}) for (const bool hatched : {false, true}) {
+        Framebuffer fb(32, 32); fb.clear({0, 0, 0});
+        Rasterizer r(fb);
+        x3d::runtime::extract::FillPropertiesDesc fill;
+        fill.filled = filled;
+        fill.hatched = hatched;
+        fill.hatchColor = {1, 0, 0};
+        const bool opaque = opacity == 1.0f;
+        r.drawTriangles(quad(0), quadIdx(), I, I, I, I3, true, true,
+                        opaque ? BlendMode::Opaque : BlendMode::Blend,
+                        withFillProperties(baseFill, fill, {}), fill);
+        // (4,8) lies on a horizontal hatch; (4,9) lies between lines.
+        CHECK(near(fb.colorAt(4, 8).x, hatched ? opacity : 0.0f));
+        CHECK(near(fb.colorAt(4, 8).z, !hatched && filled ? opacity : 0.0f));
+        CHECK(near(fb.colorAt(4, 9).z, filled ? opacity : 0.0f));
+        CHECK(std::isinf(fb.depth(4, 9)) == !(opaque && filled));
+        CHECK(std::isinf(fb.depth(4, 8)) == !(opaque && (filled || hatched)));
+      }
     }
-    for (int style : {1, 2, 3, 4, 5, 6, 99}) {
+    for (int style : {0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 99}) {
       Framebuffer fb(32, 32); fb.clear({0, 0, 0});
       Rasterizer r(fb);
       x3d::runtime::extract::FillPropertiesDesc fill;

@@ -587,6 +587,40 @@ TEST_CASE("Appearance rejects incompatible node children on live field inputs") 
   CHECK_FALSE(getField<SFNode>(*appearance, "texture"));
 }
 
+TEST_CASE("AcousticProperties coefficients reject out-of-range live inputs") {
+  auto surface = createX3DNode("AcousticProperties");
+  X3DExecutionContext ctx;
+  for (const std::string field : {"absorption", "diffuse", "refraction", "specular"}) {
+    CAPTURE(field);
+    CHECK(getField<SFFloat>(*surface, field.c_str()) == 0.0f);
+    REQUIRE(ctx.writeField(surface.get(), field, SFFloat{1}) == FieldWriteResult::Ok);
+    CHECK(ctx.writeField(surface.get(), field, SFFloat{-0.25f}) == FieldWriteResult::Filtered);
+    CHECK(ctx.writeField(surface.get(), field, std::numeric_limits<SFFloat>::quiet_NaN()) ==
+          FieldWriteResult::Filtered);
+    CHECK(ctx.postEvent(surface.get(), "set_" + field, SFFloat{1.25f}) ==
+          FieldWriteResult::Filtered);
+    CHECK(getField<SFFloat>(*surface, field.c_str()) == 1.0f);
+  }
+
+  Script source;
+  ctx.authorFields().addAuthorField(source, {"coefficient", X3DFieldType::SFFloat,
+                                             AccessType::InputOutput, SFFloat{}});
+  ctx.addRoute({&source, "coefficient"}, {surface.get(), "set_specular"});
+  REQUIRE(ctx.postEvent(&source, "coefficient", SFFloat{-1}) == FieldWriteResult::Ok);
+  std::vector<X3DExecutionContext::IngressOutcome> outcomes;
+  ctx.tick(1, nullptr, {{{surface.get(), "absorption"}, SFFloat{2}},
+                        {{surface.get(), "diffuse"}, SFFloat{0}}}, &outcomes);
+  using Outcome = X3DExecutionContext::IngressOutcome;
+  CHECK(outcomes == std::vector{Outcome::Filtered, Outcome::Applied});
+  CHECK(getField<SFFloat>(*surface, "specular") == 1.0f);
+  CHECK(getField<SFFloat>(*surface, "absorption") == 1.0f);
+  CHECK(getField<SFFloat>(*surface, "diffuse") == 0.0f);
+
+  REQUIRE(ctx.postEvent(&source, "coefficient", SFFloat{0.25f}) == FieldWriteResult::Ok);
+  ctx.tick(2);
+  CHECK(getField<SFFloat>(*surface, "specular") == 0.25f);
+}
+
 TEST_CASE("writeField: fieldWriteResultName round-trips every result for diagnostics") {
   CHECK(std::string(fieldWriteResultName(FieldWriteResult::Ok)) == "Ok");
   CHECK(std::string(fieldWriteResultName(FieldWriteResult::NullNode)) == "NullNode");
