@@ -237,6 +237,16 @@ inline MeshData buildTextMesh(const X3DNode &textNode, const FontMetrics &fm,
     }
   }
 
+  if (!mesh.positions.empty()) {
+    // §15.2.1.2: the first justified string sets the origin, and one em
+    // is one texture unit along both local axes.
+    const auto [originX, originY] = layout.lineBaselineOrigins.front();
+    auto &appearance = mesh.texcoordSets.emplace_back();
+    appearance.reserve(mesh.positions.size());
+    for (const auto &position : mesh.positions)
+      appearance.push_back({(position.x - originX) / size,
+                            (position.y - originY) / size});
+  }
   publishLayout();
   mesh.hasNormals = !mesh.normals.empty();
   mesh.hasColors = false;

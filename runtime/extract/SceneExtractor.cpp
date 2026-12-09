@@ -2588,7 +2588,7 @@ void SceneExtractor::collectMaterialSubtree(const X3DNode *n, RenderItemId id,
     return;
   appendDep(materialDeps_, n, id);
   const auto type = n->nodeTypeName();
-  if (!items_[id].mesh->isGlyphMesh &&
+  if ((!items_[id].mesh->isGlyphMesh || !items_[id].mesh->texcoordSets.empty()) &&
       (type == "TextureTransform" || type == "MultiTextureTransform" ||
        type == "TextureTransform2D" || type == "TextureTransformMatrix3D"))
     appendDep(geomDeps_, n, id);
@@ -2683,7 +2683,7 @@ MeshRef SceneExtractor::cachedRawMesh(const X3DNode *geom, bool *recognized,
 
 MeshRef SceneExtractor::bakedMesh(const X3DNode *geom, MeshRef raw,
                                   const std::vector<TextureTransform2DParams> &params) {
-  if (raw->isGlyphMesh || params.empty()) return raw;
+  if (params.empty() || (raw->isGlyphMesh && raw->texcoordSets.empty())) return raw;
   auto &variants = bakedMeshCache_[geom][raw.get()];
   auto key = ttParamsKey(params);
   auto it = variants.find(key);

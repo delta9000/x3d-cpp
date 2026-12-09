@@ -111,7 +111,9 @@ struct MeshData {
   // when the geometry's tangent node resolved for every corner; empty
   // otherwise (never generated).
   std::vector<SFVec4f> tangents;
+  // Primary surface coordinates, or atlas coordinates for Text glyphs.
   std::vector<SFVec2f> texcoords;
+  // Appearance texture coordinates, including the independent Text mapping.
   std::vector<std::vector<SFVec2f>> texcoordSets;
   // §33 TextureCoordinate3D / TextureCoordinate4D (divided by w): the authored
   // 3D texture coordinate of each emitted position, parallel to `positions`;

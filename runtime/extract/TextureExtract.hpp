@@ -161,8 +161,8 @@ textureTransformParamsListOf(const x3d::nodes::X3DNode *appearance) {
 // rectangles in a host atlas and must survive the bake verbatim.
 inline void applyTextureTransformsToMesh(
     MeshData &mesh, const std::vector<TextureTransform2DParams> &params) {
-  if (mesh.isGlyphMesh || params.empty()) return;
-  if (mesh.texcoordSets.empty() && !mesh.texcoords.empty())
+  if (params.empty()) return;
+  if (!mesh.isGlyphMesh && mesh.texcoordSets.empty() && !mesh.texcoords.empty())
     mesh.texcoordSets.push_back(mesh.texcoords);
   if (!mesh.texcoordSets.empty() && mesh.texcoordSets.size() < params.size()) {
     // A stage without its own UV set samples the last authored/default set.
@@ -183,7 +183,7 @@ inline void applyTextureTransformsToMesh(
       uv.y = r[1];
     }
   }
-  if (!mesh.texcoordSets.empty())
+  if (!mesh.isGlyphMesh && !mesh.texcoordSets.empty())
     mesh.texcoords = mesh.texcoordSets[0];
 }
 

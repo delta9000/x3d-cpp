@@ -78,14 +78,22 @@ TEST_CASE("scene extractor: Appearance transforms preserve glyph atlas coordinat
   CHECK(mesh->texcoords[0].y == 0.25f);
   CHECK(mesh->texcoords[2].x == 0.375f);
   CHECK(mesh->texcoords[2].y == 0.75f);
-  CHECK(mesh->texcoordSets.empty());
+  REQUIRE(mesh->texcoordSets.size() == 1);
+  REQUIRE(mesh->texcoordSets[0].size() == 4);
+  CHECK(mesh->texcoordSets[0][0].x == doctest::Approx(0.5f));
+  CHECK(mesh->texcoordSets[0][0].y == doctest::Approx(0.05f));
 
-  ctx.tick(1.0);
   REQUIRE(ctx.writeField(textureTransform.get(), "translation",
                          std::any(SFVec2f{0.75f, 0.125f})) ==
           FieldWriteResult::Ok);
-  CHECK(ex.delta().updatedGeometry.empty());
-  CHECK(ex.item(id).mesh == mesh);
+  ctx.tick(1.0);
+  CHECK(ex.delta().updatedGeometry == std::vector<extract::RenderItemId>{id});
+  const auto updated = ex.item(id).mesh;
+  CHECK(updated->texcoords == mesh->texcoords);
+  REQUIRE(updated->texcoordSets.size() == 1);
+  REQUIRE(updated->texcoordSets[0].size() == 4);
+  CHECK(updated->texcoordSets[0][0].x == doctest::Approx(0.75f));
+  CHECK(updated->texcoordSets[0][0].y == doctest::Approx(-0.075f));
 }
 
 TEST_CASE("FillProperties field edits and replacement update render material") {
