@@ -309,6 +309,18 @@ void inlineProfileExceedances(const X3DDocument &doc, Diagnostics &out) {
   }
 }
 
+// §7.2.5.4. Readers retain these declarations for repair and round-tripping.
+void componentDeclarations(const X3DDocument &doc, Diagnostics &out) {
+  for (const auto &component : doc.head.components) {
+    if (component.name.empty() || component.name.find_first_of(" \t\r\n\v\f") != std::string::npos) {
+      add(out, Category::Syntax, Severity::Error, "COMPONENT requires a nonempty name without whitespace");
+    }
+    if (component.level < 1)
+      add(out, Category::Syntax, Severity::Error,
+          "COMPONENT '" + component.name + "' requires a positive level");
+  }
+}
+
 void profileExceedances(const X3DDocument &doc, Diagnostics &out) {
   const std::string declared = toString(doc.profile);
   for (const auto &s : profileShortfalls(doc.scene, doc.profile, doc.head.components)) {
@@ -343,6 +355,7 @@ ValidationReport validate(const X3DDocument &doc, const ValidateOptions &options
   ValidationReport report;
   auto &out = report.diagnostics;
   readerDiagnostics(doc, out);
+  componentDeclarations(doc, out);
   duplicateMeta(doc, out);
   unusedProtos(doc, out);
   indexedGeometry(doc, out);

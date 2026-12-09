@@ -169,6 +169,36 @@ TEST_CASE("component declarations cover only their own component") {
   CHECK(sdk::validate(declared).valid());
 }
 
+TEST_CASE("validate checks component names and positive levels across encodings") {
+  const auto xml = parse(R"(<X3D version="4.0" profile="Full"><head>)"
+                         R"(<component name="Fog Effects" level="1"/>)"
+                         R"(<component name="" level="-1"/>)"
+                         R"(</head><Scene/></X3D>)");
+  const auto xmlDiags = only(xml, Category::Syntax);
+  REQUIRE(xmlDiags.size() == 3);
+  CHECK(xmlDiags[0].message == "COMPONENT requires a nonempty name without whitespace");
+  CHECK(xmlDiags[1].message == xmlDiags[0].message);
+  CHECK(xmlDiags[2].message == "COMPONENT '' requires a positive level");
+
+  const auto classic = sdk::parseDocument(
+      "#X3D V4.0 utf8\nPROFILE Full\nCOMPONENT Sound:0\n", sdk::Encoding::ClassicVRML);
+  const auto classicDiags = only(classic, Category::Syntax);
+  REQUIRE(classicDiags.size() == 1);
+  CHECK(classicDiags[0].message == "COMPONENT 'Sound' requires a positive level");
+
+  const auto json = sdk::parseDocument(
+      R"({"X3D":{"@version":"4.0","@profile":"Full","head":{"component":[)"
+      R"({"@name":"Sound","@level":-2}]},"Scene":{}}})", sdk::Encoding::JSON);
+  const auto jsonDiags = only(json, Category::Syntax);
+  REQUIRE(jsonDiags.size() == 1);
+  CHECK(jsonDiags[0].message == classicDiags[0].message);
+
+  const auto extension = parse(R"(<X3D version="4.0" profile="Core"><head>)"
+                               R"(<component name="VendorExtension" level="1"/>)"
+                               R"(</head><Scene/></X3D>)");
+  CHECK(only(extension, Category::Syntax).empty());
+}
+
 TEST_CASE("a lower component declaration preserves the profile's support level") {
   const auto doc = parse(
       R"(<X3D version="4.0" profile="Immersive"><head><component name="Lighting" level="1"/>)"
