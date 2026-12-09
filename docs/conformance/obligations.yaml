@@ -19484,9 +19484,12 @@
   source: 16.4.17/prose/11
   legacy: ["16.2.3@1ecadcf1c376", "16.4.17@f1c72e8a57e1", "16.4.17@ea1330c7ec51"]
   surface: host
-  status: gap
+  status: verified
   summary: "The nonnegative local radii are transformed by ancestors. Audio is at zero decibel attenuation inside, decreases linearly in decibels to -20 at the outer ellipsoid and is silent outside."
-  remaining: "Measure transformed asymmetric ellipsoids and boundary PCM gain."
+  evidence: ["native:Sound measures asymmetric attenuation in its transformed ellipsoids", "native:Sound handles zero and coincident ellipsoid radii", "native:validate checks nested sound attenuation regions"]
+  finding: SOUND-TRANSFORMED-ATTENUATION
+  sdk:
+    disposition: sdk
 
 - id: sound-prose-sound-channel-separation
   source: 16.4.17/prose/14

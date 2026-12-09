@@ -7371,3 +7371,19 @@
     intensity to every channel and spatial panning adjusts the existing
     left and right channels without mixing them. Zero intensity mutes
     and positive values follow the recommended decibel ramp.
+
+
+
+- id: SOUND-TRANSFORMED-ATTENUATION
+  nodes: [Sound]
+  clause: "16.2.3, 16.4.17"
+  severity: major
+  status: fixed
+  summary: Classic Sound evaluates its asymmetric attenuation ellipsoids through ancestor transforms.
+  note: >-
+    The scene runtime supplies local listener geometry. The backend evaluates
+    the distance ratio in that frame and uses world coordinates for panning.
+    PCM checks cover unequal scale, nested rotation, live changes to scale
+    and radii, and front, back and oblique listener rays. The outer boundary
+    reaches minus 20 decibels. When the two boundaries coincide, the inner
+    full-level rule applies at the shared boundary.

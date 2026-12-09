@@ -191,10 +191,16 @@ struct NodeParams {
 
   // Ellipsoid Panner fields (DistanceModel::Ellipsoid, the §16.4.17 Sound
   // node). Geometry only: the backend computes the attenuation.
-  /** @brief Sound direction (unit-less; the ellipsoids' axis), world space. */
+  /** @brief Sound direction in world space. */
   float direction[3] = {0.0f, 0.0f, 1.0f};
   float minFront = 1.0f, minBack = 1.0f, maxFront = 10.0f, maxBack = 10.0f;
-  /** @brief Sound.intensity: a linear level scale in [0, 1]. */
+  /** @brief Listener distance from Sound.location in the ellipsoid's local frame.
+   * A negative value uses the world-space ray and extents. Infinity mutes a
+   * collapsed frame. When set, extents are in local units and the following
+   * cosine gives the angle between the local listener ray and Sound.direction. */
+  float ellipsoidLocalDistance = -1.0f;
+  float ellipsoidLocalCosine = 1.0f;
+  /** @brief Authored Sound or SpatialSound intensity in [0, 1]. */
   float intensity = 1.0f;
   /** @brief Sound.spatialize: pan by direction to the listener, else centred. */
   bool spatialize = true;
@@ -302,12 +308,13 @@ enum class Param {
   DopplerEnabled, SourceVelocityX, SourceVelocityY, SourceVelocityZ,
   ListenerVelocityX, ListenerVelocityY, ListenerVelocityZ, DistanceModel,
   ReferenceDistance, MaxDistance, RolloffFactor, ConeInnerAngle, ConeOuterAngle, ConeOuterGain,
-  // Ellipsoid Panner extents (§16.4.17 Sound minFront..maxBack), in world units.
+  // Ellipsoid Panner extents (§16.4.17 Sound minFront..maxBack).
   MinFront, MinBack, MaxFront, MaxBack,
   // SpatialSound HRTF (0/1) and the listener's ear spacing in metres.
   Hrtf, InterauralDistance,
   // Processing-node tail in seconds; WaveShaper oversampling factor (1, 2, 4).
-  TailTime, Oversample
+  TailTime, Oversample,
+  EllipsoidLocalDistance, EllipsoidLocalCosine
 };
 
 /**

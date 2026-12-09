@@ -1366,6 +1366,8 @@ void BuiltinDspBackend::setParam(NodeHandle node, Param param, float value) {
   case Param::MinBack:           it->second.params.minBack             = value; break;
   case Param::MaxFront:          it->second.params.maxFront            = value; break;
   case Param::MaxBack:           it->second.params.maxBack             = value; break;
+  case Param::EllipsoidLocalDistance: it->second.params.ellipsoidLocalDistance = value; break;
+  case Param::EllipsoidLocalCosine:   it->second.params.ellipsoidLocalCosine   = value; break;
   case Param::Hrtf:              it->second.params.hrtf = value != 0.0f; break;
   case Param::InterauralDistance: it->second.params.interauralDistance = value; break;
   case Param::TailTime:          it->second.params.tailTime            = value; break;

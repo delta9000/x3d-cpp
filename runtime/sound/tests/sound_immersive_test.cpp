@@ -17,12 +17,14 @@
 #include "tests/immersive_fixtures.hpp"
 
 #include "X3DExecutionContext.hpp"
+#include "X3DScene.hpp"
 
 #include "x3d/nodes/AudioClip.hpp"
 #include "x3d/nodes/AudioDestination.hpp"
 #include "x3d/nodes/BufferAudioSource.hpp"
 #include "x3d/nodes/MovieTexture.hpp"
 #include "x3d/nodes/Sound.hpp"
+#include "x3d/nodes/Transform.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -689,6 +691,92 @@ TEST_CASE("Sound keeps channels wider than stereo through distance attenuation")
   CHECK(out[1] == doctest::Approx(0.5 * gain));
   CHECK(out[2] == doctest::Approx(-0.25 * gain));
   CHECK(out[3] == doctest::Approx(-0.5 * gain));
+}
+
+TEST_CASE("Sound measures asymmetric attenuation in its transformed ellipsoids") {
+  auto source = std::make_shared<BufferAudioSource>();
+  source->setBuffer(MFFloat{0.5f});
+  source->setSampleRate(8000.0f);
+  source->setLoop(true);
+  auto emitter = std::make_shared<Sound>();
+  emitter->setChildren(MFNode{source});
+  emitter->setSpatializeUnchecked(false);
+  emitter->setLocation(SFVec3f{1, 0, 0});
+  emitter->setMinFront(2);
+  emitter->setMinBack(1);
+  emitter->setMaxFront(8);
+  emitter->setMaxBack(4);
+  auto rotated = std::make_shared<Transform>();
+  rotated->setChildren(MFNode{emitter});
+  auto parent = std::make_shared<Transform>();
+  parent->setScale(SFVec3f{2, 1, 4});
+  parent->setChildren(MFNode{rotated});
+  Scene scene;
+  scene.rootNodes = {parent};
+
+  X3DExecutionContext ctx;
+  ctx.buildSceneGraph(scene);
+  SoundSystem sound(std::make_shared<BuiltinDspBackend>());
+  sound.attach(emitter.get(), ctx);
+  source->emitIsActive(true);
+
+  auto levelAt = [&](SFVec3f worldPosition) {
+    ctx.setViewerWorldPose(Mat4::translation(worldPosition));
+    sound.update(0.0, ctx);
+    std::vector<float> out;
+    sound.render(1, 8000.0f, out);
+    REQUIRE(out.size() == 1);
+    return out.front();
+  };
+
+  const float inside = levelAt({2, 0, 0});
+  REQUIRE(inside > 0);
+  const auto midpointGain = std::sqrt(0.1);
+  CHECK(levelAt({2, 0, 8}) / inside == doctest::Approx(1.0));
+  CHECK(levelAt({2, 0, 20}) / inside == doctest::Approx(midpointGain));
+  CHECK(levelAt({2, 0, 32}) / inside == doctest::Approx(0.1));
+  CHECK(levelAt({2, 0, 32.01f}) == 0);
+  CHECK(levelAt({2, 0, -4}) / inside == doctest::Approx(1.0));
+  CHECK(levelAt({2, 0, -16}) / inside == doctest::Approx(0.1));
+  CHECK(levelAt({2, 0, -16.01f}) == 0);
+
+  // The local ray (4, 0, 3) has distance 5 and cosine 0.6.
+  // Its two ellipsoid reaches are 5/3 and 20/3 local units.
+  CHECK(levelAt({10, 0, 12}) / inside == doctest::Approx(std::pow(10.0, -2.0 / 3.0)));
+
+  // Exercise a second transformed frame and routed ellipsoid extents after attach.
+  CHECK(ctx.writeField(parent.get(), "scale", SFVec3f{2, 1, 8}) == FieldWriteResult::Ok);
+  CHECK(ctx.writeField(emitter.get(), "maxFront", SFFloat{4}) == FieldWriteResult::Ok);
+  CHECK(levelAt({2, 0, 32}) / inside == doctest::Approx(0.1));
+  CHECK(levelAt({2, 0, 32.01f}) == 0);
+
+  const auto rotationAngle = static_cast<float>(std::acos(-1.0) / 4);
+  CHECK(ctx.writeField(rotated.get(), "rotation", SFRotation{0, 1, 0, rotationAngle}) == FieldWriteResult::Ok);
+  // Local position (1, 0, 3), rotated by pi/4 then scaled by (2, 1, 8).
+  const float diagonal = std::sqrt(0.5f);
+  CHECK(levelAt({8 * diagonal, 0, 16 * diagonal}) / inside == doctest::Approx(midpointGain));
+  CHECK(ctx.writeField(parent.get(), "scale", SFVec3f{2, 0, 8}) == FieldWriteResult::Ok);
+  CHECK(levelAt({8 * diagonal, 0, 16 * diagonal}) == 0);
+}
+
+TEST_CASE("Sound handles zero and coincident ellipsoid radii") {
+  auto p = x3d::test::ellipsoidParams(0.0f, false);
+  p.minFront = p.minBack = p.maxBack = 0;
+  p.maxFront = 8;
+  CHECK(x3d::runtime::ellipsoidGain(p) == 1.0);
+  p.listenerPosition[2] = 8;
+  CHECK(x3d::runtime::ellipsoidGain(p) == doctest::Approx(0.1));
+  p.listenerPosition[2] = 8.01f;
+  CHECK(x3d::runtime::ellipsoidGain(p) == 0.0);
+  p.listenerPosition[2] = -1;
+  CHECK(x3d::runtime::ellipsoidGain(p) == 0.0);
+  p.listenerPosition[0] = 1;
+  p.listenerPosition[2] = 4;
+  CHECK(x3d::runtime::ellipsoidGain(p) == 0.0);
+  p.minFront = p.maxFront;
+  p.listenerPosition[0] = 0;
+  p.listenerPosition[2] = 8;
+  CHECK(x3d::runtime::ellipsoidGain(p) == 1.0);
 }
 
 // the computed playback rate (playbackRate x detune in cents) is
