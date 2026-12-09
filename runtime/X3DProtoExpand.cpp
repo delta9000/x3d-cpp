@@ -3,6 +3,7 @@
 
 #include "X3DProtoExpand.hpp"
 #include "ProtoNameMaps.hpp"
+#include "parse/AssetDocumentResolvers.hpp"
 #include "validate/ProfileFit.hpp"
 
 #include <span>
@@ -279,15 +280,20 @@ static void checkExternInterface(const ProtoInstance &instance, const ProtoDecla
   }
 }
 
+static ModelCapabilities declaringCapabilities(const ProtoInstance &instance, const Scene &scene) {
+  const auto &external = *instance.externDeclaration;
+  return (external.sourceBaseUrl || external.sourceVersion)
+      ? ModelCapabilities{external.sourceProfile, external.sourceVersion, external.sourceComponents}
+      : ModelCapabilities{scene.sourceProfile, scene.sourceVersion, scene.sourceComponents};
+}
+
 static std::shared_ptr<ProtoDeclaration> resolveCompatibleExtern(
     const ProtoInstance &instance, const Scene &scene,
     const x3d::codec::ProtoDeclarationResolver &resolve, const std::string &base,
     std::vector<ProtoWarning> &warnings, std::size_t &candidateIndex) {
   const auto &external = *instance.externDeclaration;
   const auto sourceBase = external.sourceBaseUrl.value_or(base);
-  const ModelCapabilities source = (external.sourceBaseUrl || external.sourceVersion)
-      ? ModelCapabilities{external.sourceProfile, external.sourceVersion, external.sourceComponents}
-      : ModelCapabilities{scene.sourceProfile, scene.sourceVersion, scene.sourceComponents};
+  const auto source = declaringCapabilities(instance, scene);
   if (!source.limitsReferences()) return resolve(external.url, sourceBase);
 
   for (; candidateIndex < external.url.size(); ++candidateIndex) {
@@ -317,8 +323,39 @@ static std::shared_ptr<ProtoDeclaration> resolveCompatibleExtern(
 }
 
 struct PreparedPrototype {
-  std::shared_ptr<ProtoDeclaration> declaration;
+  Scene::ProtoExpansionFrame frame;
   std::vector<ProtoBodyStatement> body;
+};
+
+static const std::string &declarationOrigin(const Scene::ProtoExpansionFrame &frame) {
+  const auto &source = frame.declaration->sourceDocumentUrl;
+  return source.empty() ? frame.candidateDocument : source;
+}
+
+static bool sameDeclaration(const Scene::ProtoExpansionFrame &left,
+                            const Scene::ProtoExpansionFrame &right) {
+  if (left.declaration == right.declaration) return true;
+  if (left.declaration->name != right.declaration->name) return false;
+  const auto &leftSource = declarationOrigin(left);
+  return !leftSource.empty() && leftSource == declarationOrigin(right);
+}
+
+static void warnRecursiveDeclaration(const ProtoInstance &instance,
+                                     const Scene::ProtoExpansionFrame &frame,
+                                     const std::string &base, std::vector<ProtoWarning> &warnings) {
+  const bool external = bool(instance.externDeclaration);
+  warnings.push_back({ProtoWarning::Kind::RecursionLimit, instance.name,
+      "recursive prototype declaration '" + frame.declaration->name + "'",
+      {extract::ResourceDiagnostic::Reason::Cycle, base, declarationOrigin(frame),
+       external ? "ExternProtoDeclare" : "ProtoDeclare", instance.name, external ? "url" : ""}});
+}
+
+struct ActiveDeclaration {
+  ExpandGuard &guard;
+  ActiveDeclaration(ExpandGuard &guard, const Scene::ProtoExpansionFrame &frame) : guard(guard) {
+    guard.activeDeclarations.push_back(frame);
+  }
+  ~ActiveDeclaration() { guard.activeDeclarations.pop_back(); }
 };
 
 static auto firstBodyNode(const std::vector<ProtoBodyStatement> &body) {
@@ -333,26 +370,60 @@ static auto firstBodyNode(const std::vector<ProtoBodyStatement> &body) {
 // The resulting declarations are consumed by their matching primary calls.
 static std::optional<Scene::PendingExternInstance> preparePrimaryChain(
     ProtoInstance instance, const Scene &scene, const x3d::codec::ProtoDeclarationResolver &resolver,
-    std::string base, std::vector<ProtoWarning> &warnings, int remainingDepth,
+    std::string base, std::vector<ProtoWarning> &warnings, const ExpandGuard &guard,
     std::optional<Scene::ExternCandidate> &resume, std::vector<PreparedPrototype> &prepared) {
+  const auto repeats = [&](const Scene::ProtoExpansionFrame &frame) {
+    if (!frame.declaration) return false;
+    const auto matches = [&](const auto &ancestor) { return sameDeclaration(frame, ancestor); };
+    return std::ranges::any_of(guard.activeDeclarations, matches) ||
+           std::ranges::any_of(prepared, [&](const auto &earlier) { return matches(earlier.frame); });
+  };
+  int remainingDepth = guard.maxDepth - guard.depth;
   while (remainingDepth-- > 0 && !instance.builtinFallback) {
     if (!prepared.empty()) parse_meter::chargeProtoInstance();
-    auto declaration = instance.declaration;
+    Scene::ProtoExpansionFrame frame{instance.declaration, {}};
+    auto &declaration = frame.declaration;
     if (const auto &external = instance.externDeclaration) {
       Scene::ExternCandidate candidate{external, external->sourceBaseUrl.value_or(base)};
+      const bool separateCandidates = declaringCapabilities(instance, scene).limitsReferences();
       if (resume && resume->base == candidate.base && resume->declaration->name == external->name &&
           resume->declaration->url == external->url) {
         candidate.index = resume->index;
         resume.reset();
       }
-      try {
-        declaration = resolveCompatibleExtern(instance, scene, resolver, base, warnings, candidate.index);
-      } catch (const x3d::codec::ProtoPendingError &pending) {
-        return Scene::PendingExternInstance{{}, pending.url(), std::move(candidate)};
+      bool rejectedRecursion = false;
+      for (;;) {
+        try {
+          declaration = resolveCompatibleExtern(instance, scene, resolver, base, warnings, candidate.index);
+        } catch (const x3d::codec::ProtoPendingError &pending) {
+          return Scene::PendingExternInstance{{}, pending.url(), std::move(candidate),
+                                               guard.activeDeclarations, guard.depth};
+        }
+        frame.candidateDocument.clear();
+        if (declaration && declaration->sourceDocumentUrl.empty() &&
+            (separateCandidates || external->url.size() == 1)) {
+          const auto &raw = external->url[candidate.index];
+          const auto url = raw.substr(0, raw.find('#'));
+          if (!url.empty())
+            frame.candidateDocument = x3d::codec::asset_document_detail::resolveUrl(url, candidate.base);
+        }
+        if (!repeats(frame)) break;
+        warnRecursiveDeclaration(instance, frame, candidate.base, warnings);
+        rejectedRecursion = true;
+        declaration.reset();
+        if (!separateCandidates || ++candidate.index >= external->url.size()) break;
       }
+      if (!declaration && rejectedRecursion) {
+        prepared.clear();
+        return std::nullopt;
+      }
+    } else if (repeats(frame)) {
+      warnRecursiveDeclaration(instance, frame, base, warnings);
+      prepared.clear();
+      return std::nullopt;
     }
-    prepared.push_back({declaration, declaration ? declaration->body.orderedStatements()
-                                                 : std::vector<ProtoBodyStatement>{}});
+    prepared.push_back({frame, declaration ? declaration->body.orderedStatements()
+                                           : std::vector<ProtoBodyStatement>{}});
     if (!declaration) break;
     const auto &body = prepared.back().body;
     const auto first = firstBodyNode(body);
@@ -393,7 +464,7 @@ static std::shared_ptr<X3DNode> expandInstanceWithPendingBody(
     auto resume = std::exchange(context->resumeExtern, std::nullopt);
     const bool retrying = resume.has_value();
     if (auto pending = preparePrimaryChain(inst, scene, resolver, baseUrl, warnings,
-                                           guard.maxDepth - guard.depth, resume, prepared)) {
+                                           guard, resume, prepared)) {
       if (inst.externDeclaration) inst.declaration.reset();
       if (pendingBodyPlacement) {
         parse_meter::chargeNode();
@@ -410,9 +481,10 @@ static std::shared_ptr<X3DNode> expandInstanceWithPendingBody(
       }
       return nullptr;
     }
+    if (prepared.empty()) return nullptr;
     primaryChain = prepared;
   }
-  const auto &decl = primaryChain.front().declaration;
+  const auto &decl = primaryChain.front().frame.declaration;
   if (inst.externDeclaration) {
     inst.declaration = decl;
     if (!decl) {
@@ -460,6 +532,7 @@ static std::shared_ptr<X3DNode> expandInstanceWithPendingBody(
     for (auto &node : value.nodeValue)
       node = proto_detail::materializeCallerNode(
           node, scene, resolver, baseUrl, guard, warnings, *context);
+  ActiveDeclaration active(guard, primaryChain.front().frame);
 
   // Validate an IS access-type mapping per ISO/IEC 19775-1 Table 4.4.
   // inputOutput body fields may map to any interface type; all other body
@@ -1325,6 +1398,8 @@ std::vector<ExternProtoSplice> retryPendingExterns(
     std::shared_ptr<X3DNode> primary;
     try {
       ExpandGuard guard;
+      guard.activeDeclarations = std::move(entry.activeDeclarations);
+      guard.depth = entry.depth;
       context.resumeExtern = std::move(entry.candidate);
       primary = expandInstance(instance, scene, resolver, baseUrl, guard, warnings, &context);
     } catch (const std::bad_alloc &) {

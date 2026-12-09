@@ -294,6 +294,9 @@ struct ProtoDeclaration {
   // Diagnostics of the fetched source document, hoisted on EXTERN expansion.
   std::vector<ProtoWarning> sourceWarnings;
   std::vector<Component> sourceComponents{};
+  // Identity of a top-level declaration across parses of the same library.
+  // Nested declarations use their scoped object identity.
+  std::string sourceDocumentUrl;
 };
 
 /**

@@ -429,7 +429,7 @@ parseDocumentImpl(const std::string &text, Encoding hint,
               const std::string &baseUrl,
               const ProtoDeclarationResolver &resolver,
               const runtime::InlineResolver &inlineResolver,
-              const std::string &confineRoot) {
+              const std::string &confineRoot, const std::string &documentUrl = {}) {
   // Establish the  confinement root (ADR-0038) for the default resolvers
   // on the outermost entry; nested re-parses inherit it. When reached via
   // parseFile the root is already set (so this is a no-op); a direct
@@ -475,6 +475,9 @@ parseDocumentImpl(const std::string &text, Encoding hint,
              "); writers replace each malformed byte with U+FFFD"});
   validateUnits(doc);
   snapshotSourceProvenance(doc, baseUrl);
+  if (!documentUrl.empty())
+    for (const auto &declaration : doc.scene.protoDeclarations)
+      declaration->sourceDocumentUrl = documentUrl;
   // ADR-0033: drop any PROTO/EXTERNPROTO that reuses a built-in node name (the
   // built-in keeps precedence) before instances are expanded against it.
   quarantineBuiltinShadowingProtos(doc);
@@ -515,6 +518,15 @@ runtime::X3DDocument parseDocument(
   activeSession->spend(text.size());
   return scope.finish(
       parseDocumentImpl(text, hint, baseUrl, resolver, inlineResolver, confineRoot));
+}
+
+runtime::X3DDocument detail::parseFetchedDocument(
+    const std::string &text, Encoding hint, const std::string &baseUrl,
+    const std::string &documentUrl, const ProtoDeclarationResolver &resolver,
+    const runtime::InlineResolver &inlineResolver) {
+  ParseScope scope({});
+  activeSession->spend(text.size());
+  return scope.finish(parseDocumentImpl(text, hint, baseUrl, resolver, inlineResolver, {}, documentUrl));
 }
 
 std::shared_ptr<runtime::ProtoDeclaration>
@@ -689,7 +701,10 @@ runtime::X3DDocument parseFile(const std::string &path, const std::string &confi
     detail::activeConfineRoot() =
         !confineRoot.empty() ? confineRoot
                              : (base.empty() ? std::string(".") : base);
-  return scope.finish(parseDocumentImpl(bytes, enc, base, resolver, inlineResolver, ""));
+  std::error_code canonicalError;
+  const auto canonical = std::filesystem::weakly_canonical(path, canonicalError);
+  const auto &documentUrl = canonicalError ? path : canonical.string();
+  return scope.finish(parseDocumentImpl(bytes, enc, base, resolver, inlineResolver, {}, documentUrl));
 }
 
 namespace {

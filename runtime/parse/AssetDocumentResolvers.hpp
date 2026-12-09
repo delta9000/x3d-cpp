@@ -287,8 +287,8 @@ std::shared_ptr<Result> resolveDocument(Context &context,
       const bool defer = isInline && context.policy.inlineExternProtos == InlineExternProtos::Defer;
       auto nested = nestedResolvers(context, defer ? makeResolvers(context.policy, context.active).proto
                                                    : ProtoDeclarationResolver{});
-      auto doc = parseDocument(body, enc, documentBaseDir(url),
-                               nested.proto, nested.inlineScene);
+      auto doc = detail::parseFetchedDocument(body, enc, documentBaseDir(url), url,
+                                              nested.proto, nested.inlineScene);
       if (context.pending) return pending(url);
       if (defer && !doc.scene.pendingExternProtos.empty()) {
         if (!doc.scene.canResumeExternProtos()) return pending(url);

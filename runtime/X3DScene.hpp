@@ -117,10 +117,18 @@ public:
     std::string base;
     std::size_t index = 0;
   };
+  struct ProtoExpansionFrame {
+    std::shared_ptr<ProtoDeclaration> declaration;
+    // Origin for a declaration returned without provenance by a custom
+    // resolver when the chosen candidate is known.
+    std::string candidateDocument;
+  };
   struct PendingExternInstance {
     ProtoInstance instance;
     std::string pendingUrl;
     ExternCandidate candidate;
+    std::vector<ProtoExpansionFrame> activeDeclarations;
+    int depth = 0;
   };
   std::vector<PendingExternInstance> pendingExternInstances;
   // A mounted Inline retains its own loader and ancestry for deferred PROTOs.

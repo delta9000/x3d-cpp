@@ -193,6 +193,38 @@ TEST_CASE("local EXTERNPROTO skips a higher-profile library and selects the name
   }));
 }
 
+TEST_CASE("local EXTERNPROTO applies the Immersive document's effective component level") {
+  Fixtures files;
+  const std::string immersive = "<X3D profile='Immersive' version='4.0'>";
+  const std::string extra = "<head><component name='Grouping' level='3'/></head>";
+  files.write("extended.x3d", immersive + extra + "<Scene>" +
+      proto("Item", "<StaticGroup/>") + "</Scene></X3D>");
+  files.write("fit.x3d", immersive + "<Scene>" + proto("Item", "<Transform/>") +
+      "</Scene></X3D>");
+  const std::string instances = R"(<Scene>
+    <ExternProtoDeclare name='Remote' url='"extended.x3d#Item" "fit.x3d#Item"'/>
+    <ProtoInstance name='Remote' DEF='Selected'/>
+  </Scene></X3D>)";
+  files.write("standard.x3d", immersive + instances);
+  files.write("enhanced.x3d", immersive + extra + instances);
+
+  const auto standard = parseFile(files.path("standard.x3d"));
+  const auto fallback = standard.scene.resolve("Selected");
+  REQUIRE(fallback);
+  CHECK(fallback->nodeTypeName() == "Transform");
+  REQUIRE(standard.protoWarnings.size() == 1);
+  CHECK(standard.protoWarnings.front().resource.reason ==
+        x3d::runtime::extract::ResourceDiagnostic::Reason::CapabilityMismatch);
+  CHECK(standard.protoWarnings.front().resource.url == "extended.x3d#Item");
+  CHECK(standard.protoWarnings.front().detail.find("Grouping:3") != std::string::npos);
+
+  const auto enhanced = parseFile(files.path("enhanced.x3d"));
+  const auto accepted = enhanced.scene.resolve("Selected");
+  REQUIRE(accepted);
+  CHECK(accepted->nodeTypeName() == "StaticGroup");
+  CHECK(enhanced.protoWarnings.empty());
+}
+
 TEST_CASE("asset policy: legacy proto helper never reads a nested local Inline") {
   Fixtures files;
   files.write("forbidden-inline.x3d", scene("<Box/>"));
