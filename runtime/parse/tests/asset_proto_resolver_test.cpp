@@ -5,9 +5,13 @@
 // the Pending/Failed parse-time contract and the url-list order.
 #include "AssetProtoResolver.hpp"
 #include "SchemeRouter.hpp"
+#include "Validate.hpp"
 #include "X3DParse.hpp"
+#include "x3d/nodes/Shape.hpp"
+#include "x3d/nodes/Transform.hpp"
 
 #include "doctest/doctest.h"
+#include <algorithm>
 #include <cstdint>
 #include <map>
 #include <memory>
@@ -44,6 +48,79 @@ static AssetResolver inMemory(const std::map<std::string, std::string> &docs,
     return AssetResult::makeReady(
         std::vector<std::uint8_t>(b.begin(), b.end()));
   };
+}
+
+TEST_CASE("asset proto resolver: nested EXTERNPROTO checks its own document capabilities") {
+  const std::string base = "memory://project";
+  const std::string library = base + "/library/";
+  const std::string source = R"(<X3D profile='Full' version='4.0'><Scene>
+    <ExternProtoDeclare name='Wrapper' url='"library/wrapper.x3d#Outer"'/>
+    <ProtoInstance name='Wrapper' DEF='Instance'/>
+  </Scene></X3D>)";
+  const std::map<std::string, std::string> documents{
+      {library + "wrapper.x3d", R"(<X3D profile='Interchange' version='4.0'>
+        <head><component name='Networking' level='3'/><component name='Navigation' level='2'/></head>
+        <Scene><ProtoDeclare name='Outer'><ProtoBody>
+          <ExternProtoDeclare name='Model' url='"extra.x3d#Item" "high.x3d#Item" "pending.x3d#Item" "fit.x3d#Item"'/>
+          <Transform><ProtoInstance name='Model'/></Transform>
+        </ProtoBody></ProtoDeclare></Scene></X3D>)"},
+      {library + "extra.x3d", R"(<X3D profile='Interchange' version='4.0'>
+        <head><component name='Scripting' level='1'/></head>
+        <Scene><ProtoDeclare name='Item'><ProtoBody><Shape><Sphere/></Shape></ProtoBody></ProtoDeclare></Scene>
+        </X3D>)"},
+      {library + "high.x3d", R"(<X3D profile='Interchange' version='4.0'>
+        <head><component name='Navigation' level='3'/></head>
+        <Scene><ProtoDeclare name='Item'><ProtoBody><Shape><Cylinder/></Shape></ProtoBody></ProtoDeclare></Scene>
+        </X3D>)"},
+      {library + "fit.x3d", R"(<X3D profile='Interchange' version='4.0'>
+        <head><component name='Navigation' level='2'/></head>
+        <Scene><ProtoDeclare name='Item'><ProtoBody><Shape><Box/></Shape></ProtoBody></ProtoDeclare></Scene>
+        </X3D>)"}};
+  const std::vector<std::string> beforePending{
+      library + "wrapper.x3d", library + "extra.x3d", library + "high.x3d", library + "pending.x3d"};
+  std::vector<std::string> calls;
+  auto loaders = assetResolversFrom(inMemory(documents, {library + "pending.x3d"}, &calls));
+  auto result = loadDocument(source, Encoding::XML, base, loaders.proto, loaders.inlineScene);
+  CHECK(result.status == LoadResult::Status::Pending);
+  CHECK(calls == beforePending);
+  CHECK(result.document.scene.pendingExternProtos ==
+        std::vector<std::string>{library + "pending.x3d"});
+
+  calls.clear();
+  loaders = assetResolversFrom(inMemory(documents, {}, &calls));
+  result = loadDocument(source, Encoding::XML, base, loaders.proto, loaders.inlineScene);
+  REQUIRE(result.ok());
+  auto expected = beforePending;
+  expected.push_back(library + "fit.x3d");
+  CHECK(calls == expected);
+  const auto &warnings = result.document.protoWarnings;
+  REQUIRE(warnings.size() == 2);
+  for (const auto &warning : warnings) {
+    CHECK(warning.resource.reason == x3d::runtime::extract::ResourceDiagnostic::Reason::CapabilityMismatch);
+    CHECK(warning.resource.sourceUrl == base + "/library");
+    CHECK(warning.resource.nodeType == "ExternProtoDeclare");
+    CHECK(warning.resource.nodeDEF == "Model");
+    CHECK(warning.resource.field == "url");
+  }
+  CHECK(warnings[0].resource.url == "extra.x3d#Item");
+  CHECK(warnings[1].resource.url == "high.x3d#Item");
+  const auto instance = result.document.scene.resolve("Instance");
+  const auto *transform = dynamic_cast<const x3d::nodes::Transform *>(instance.get());
+  REQUIRE(transform);
+  REQUIRE(transform->getChildren().size() == 1);
+  const auto *shape = dynamic_cast<const x3d::nodes::Shape *>(transform->getChildren().front().get());
+  REQUIRE(shape);
+  REQUIRE(shape->getGeometry());
+  CHECK(shape->getGeometry()->nodeTypeName() == "Box");
+  const auto report = x3d::runtime::validate(result.document);
+  const auto errors = std::count_if(report.diagnostics.begin(), report.diagnostics.end(),
+      [](const auto &diagnostic) {
+        return diagnostic.category == x3d::runtime::DiagnosticCategory::ProfileExceeded &&
+               diagnostic.severity == x3d::runtime::DiagnosticSeverity::Error &&
+               diagnostic.resource &&
+               diagnostic.resource->nodeDEF == "Model";
+      });
+  CHECK(errors == 2);
 }
 
 TEST_CASE("asset proto resolver: protoResolverFrom") {

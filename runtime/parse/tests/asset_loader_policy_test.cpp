@@ -162,6 +162,37 @@ TEST_CASE("local Inline rejects incompatible capabilities and imports the fallba
   CHECK(doc.inlineWarnings[1].detail.find("Sound:2") != std::string::npos);
 }
 
+TEST_CASE("local EXTERNPROTO skips a higher-profile library and selects the named fallback") {
+  Fixtures files;
+  files.write("root.x3d", R"(<X3D version='4.0' profile='Interchange'>
+    <head><component name='Networking' level='3'/></head><Scene>
+      <ExternProtoDeclare name='Remote' url='"high.x3d#Item" "fit.x3d#Item"'/>
+      <ProtoInstance name='Remote' DEF='Selected'/>
+    </Scene></X3D>)");
+  files.write("high.x3d", "<X3D version='4.0' profile='Full'><Scene>" +
+      proto("Item", "<Shape><Sphere/></Shape>") + "</Scene></X3D>");
+  files.write("fit.x3d", "<X3D version='4.0' profile='Interchange'><Scene>" +
+      proto("First", "<Shape><Cylinder/></Shape>") + proto("Item", "<Transform/>") +
+      "</Scene></X3D>");
+  const auto doc = parseFile(files.path("root.x3d"));
+  REQUIRE(doc.scene.resolve("Selected"));
+  CHECK(doc.scene.resolve("Selected")->nodeTypeName() == "Transform");
+  REQUIRE_FALSE(doc.protoWarnings.empty());
+  CHECK(std::ranges::all_of(doc.protoWarnings, [](const auto &warning) {
+    return warning.resource.reason == x3d::runtime::extract::ResourceDiagnostic::Reason::CapabilityMismatch &&
+           warning.resource.url == "high.x3d#Item";
+  }));
+  files.write("outer.x3d", R"(<X3D version='4.0' profile='Full'>
+    <Scene><Inline url='"root.x3d"'/></Scene></X3D>)");
+  const auto outer = parseFile(files.path("outer.x3d"));
+  REQUIRE(outer.inlineWarnings.size() == doc.protoWarnings.size());
+  CHECK(std::ranges::all_of(outer.inlineWarnings, [](const auto &warning) {
+    return warning.resource.nodeType == "ExternProtoDeclare" &&
+           warning.resource.reason == x3d::runtime::extract::ResourceDiagnostic::Reason::CapabilityMismatch &&
+           warning.resource.url == "high.x3d#Item";
+  }));
+}
+
 TEST_CASE("asset policy: legacy proto helper never reads a nested local Inline") {
   Fixtures files;
   files.write("forbidden-inline.x3d", scene("<Box/>"));

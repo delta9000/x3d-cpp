@@ -6297,10 +6297,14 @@
 - id: networking-url-component-subset
   source: 9.3.2@c43bbcc02d2d
   surface: runtime
-  status: partial
+  status: verified
   summary: "A loaded child document requests only components available to its parent."
-  evidence: ["native:local Inline rejects incompatible capabilities and imports the fallback", "native:Session: nested deferred Inline uses its containing profile through fallback"]
-  remaining: "Trace capability acceptance for other model URL consumers, including EXTERNPROTO."
+  evidence:
+    - "native:local Inline rejects incompatible capabilities and imports the fallback"
+    - "native:resolver base: Anchor rejects worlds outside the Inline's declared capabilities"
+    - "native:Session: GeoLOD loads the tenth URL of every tile from its document base"
+    - "native:DIS: a mapped Inline loads the tenth URL in its authoring scope"
+    - "native:asset proto resolver: nested EXTERNPROTO checks its own document capabilities"
 
 - id: networking-url-component-subset-inline
   source: 9.3.2@c43bbcc02d2d
@@ -6329,10 +6333,15 @@
 - id: networking-url-component-level
   source: 9.3.2@005b495ba7d0
   surface: runtime
-  status: partial
+  status: verified
   summary: "A loaded child document constrains component levels to the effective profile and COMPONENT levels of its parent."
-  evidence: ["native:Inline profile requirements apply to an empty child scene", "native:local Inline rejects incompatible capabilities and imports the fallback"]
-  remaining: "Trace component-level acceptance for other model URL consumers."
+  evidence:
+    - "native:Inline profile requirements apply to an empty child scene"
+    - "native:local Inline rejects incompatible capabilities and imports the fallback"
+    - "native:resolver base: Anchor rejects worlds outside the Inline's declared capabilities"
+    - "native:Session: GeoLOD loads the tenth URL of every tile from its document base"
+    - "native:DIS: a mapped Inline loads the tenth URL in its authoring scope"
+    - "native:asset proto resolver: nested EXTERNPROTO checks its own document capabilities"
 
 - id: networking-url-component-level-inline
   source: 9.3.2@005b495ba7d0
@@ -6361,10 +6370,15 @@
 - id: networking-url-component-fallback
   source: 9.3.2@a63fdcdffb92
   surface: runtime
-  status: partial
+  status: verified
   summary: "A capability mismatch emits an error and advances to the next URL candidate."
-  evidence: ["native:local Inline rejects incompatible capabilities and imports the fallback", "native:Session: nested deferred Inline uses its containing profile through fallback"]
-  remaining: "Verify diagnostic and fallback behavior for other applicable model URL consumers."
+  evidence:
+    - "native:Session: nested deferred Inline uses its containing profile through fallback"
+    - "native:C API: replacement world URL selects its startup camera without scripts"
+    - "native:Session: GeoLOD loads the tenth URL of every tile from its document base"
+    - "native:DIS: a mapped Inline loads the tenth URL in its authoring scope"
+    - "native:local EXTERNPROTO skips a higher-profile library and selects the named fallback"
+    - "native:C API: incompatible EXTERNPROTO produces a profile error and loads the fallback"
 
 - id: networking-url-component-fallback-inline
   source: 9.3.2@a63fdcdffb92
