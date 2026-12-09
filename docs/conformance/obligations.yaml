@@ -763,16 +763,29 @@
   surface: host
   status: partial
   summary: URL fields support ten ordered candidates.
-  evidence: [native:x3d_cpuraster_interchange_test]
-  remaining: The texture resolver reaches the tenth candidate. Check this limit for other resource classes and for scene replacement.
+  evidence:
+    - "native:x3d_cpuraster_interchange_test"
+    - "native:asset document loading reaches the tenth authored URL in order"
+  remaining: "The SDK reaches the tenth candidate for textures, Inline and EXTERNPROTO. Verify ten candidates in the remaining resource families and scene replacement."
+  sdk:
+    disposition: sdk
 
 - id: full-url-file-http-ftp
   source: F.6/table-F.4/6/protocols
   surface: host
   status: partial
   summary: The Full profile includes local file, HTTP and FTP resource access.
-  evidence: ["native:libcurl asset resolver", native:x3d_cpuraster_interchange_test]
-  remaining: The curl adapter retrieves HTTP and FTP bytes on loopback and the CPU fixture checks fetch/decode composition. Exercise actual media loading through one configured host for each required protocol.
+  evidence:
+    - "native:libcurl asset resolver"
+    - "native:FileResolver: explicit local file URIs stay inside the confinement root"
+    - "native:default document resolvers load confined file URIs"
+    - "native:x3d_cpuraster_interchange_test"
+  remaining: "Exercise actual scene and media loading through each required protocol in one configured Full-profile browser."
+  sdk:
+    disposition: host
+    owner: Browser integrator
+    configuration: "A Full-profile browser with the confined file and libcurl backends"
+    acceptance: "Load a scene and a media resource through each of file, HTTP and FTP, then verify the resulting content."
 
 - id: full-url-relative-resolution
   source: F.6/table-F.4/6/relative
@@ -9735,9 +9748,31 @@
 - id: mpeg4-prose-url-capacity-protocols
   source: D.6/table-D.4/6
   surface: host
-  status: gap
-  summary: "URL fields allow ten candidates, require HTTP, file and FTP plus relative resolution where applicable, and may ignore URNs."
-  remaining: "Verify FTP alongside the host's other transports and exercise ten URL candidates and the relative URL rules."
+  status: partial
+  summary: "The browser supports ten ordered URL candidates, relative resolution, and file, HTTP, and FTP transport. It may ignore URNs."
+  evidence:
+    - "native:asset document loading reaches the tenth authored URL in order"
+    - "native:x3d_cpuraster_interchange_test"
+    - "native:default document resolvers load confined file URIs"
+    - "native:FileResolver: explicit local file URIs stay inside the confinement root"
+    - "native:libcurl asset resolver"
+    - "native:scheme router: dispatches each url to the backend for its scheme"
+    - "native:resolver base: Inline and PROTO origins reach texture and asset callbacks"
+  remaining: "Exercise the profile’s URL-backed resource families end to end through the required transports in a browser claiming this profile."
+  sdk:
+    disposition: host
+    owner: Browser integrator
+    configuration: "A browser claiming this X3D 4.0 profile with the confined file and libcurl backends"
+    acceptance: "Load the profile’s required URL-backed resource families via file, HTTP, and FTP, including relative references and an ordered list reaching its tenth candidate."
+
+- id: mpeg4-prose-url-capacity-protocols-file-limit
+  source: D.6/table-D.4/6
+  split_from: mpeg4-prose-url-capacity-protocols
+  surface: document
+  status: verified
+  summary: "Strict X3D 4.0 validation reports more than ten candidates in an authored URL field."
+  evidence:
+    - "native:validate checks the ten-URL file limit at authored and initialized fields"
 
 - id: mpeg4-prose-sfdouble-precision
   source: D.6/table-D.4/10
@@ -10155,9 +10190,31 @@
 - id: interchange-prose-resource-limits
   source: B.6/table-B.4/6
   surface: host
-  status: gap
-  summary: "URL fields require ten candidates, HTTP, file and FTP protocol support and relative resolution where relevant. URNs may be ignored."
-  remaining: "Verify host candidate capacity and actual protocol dispatch, including FTP."
+  status: partial
+  summary: "The browser supports ten ordered URL candidates, relative resolution, and file, HTTP, and FTP transport. It may ignore URNs."
+  evidence:
+    - "native:asset document loading reaches the tenth authored URL in order"
+    - "native:x3d_cpuraster_interchange_test"
+    - "native:default document resolvers load confined file URIs"
+    - "native:FileResolver: explicit local file URIs stay inside the confinement root"
+    - "native:libcurl asset resolver"
+    - "native:scheme router: dispatches each url to the backend for its scheme"
+    - "native:resolver base: Inline and PROTO origins reach texture and asset callbacks"
+  remaining: "Exercise the profile’s URL-backed resource families end to end through the required transports in a browser claiming this profile."
+  sdk:
+    disposition: host
+    owner: Browser integrator
+    configuration: "A browser claiming this X3D 4.0 profile with the confined file and libcurl backends"
+    acceptance: "Load the profile’s required URL-backed resource families via file, HTTP, and FTP, including relative references and an ordered list reaching its tenth candidate."
+
+- id: interchange-prose-resource-limits-file-limit
+  source: B.6/table-B.4/6
+  split_from: interchange-prose-resource-limits
+  surface: document
+  status: verified
+  summary: "Strict X3D 4.0 validation reports more than ten candidates in an authored URL field."
+  evidence:
+    - "native:validate checks the ten-URL file limit at authored and initialized fields"
 
 - id: interchange-prose-precision
   source: B.6/table-B.4/10
@@ -10562,9 +10619,31 @@
 - id: interactive-prose-resource-limits
   source: C.6/table-C.4/6
   surface: host
-  status: gap
-  summary: "URL fields require ten candidates, HTTP, file and FTP protocol support and relative resolution where relevant. URNs may be ignored."
-  remaining: "Verify host candidate capacity and actual protocol dispatch, including FTP."
+  status: partial
+  summary: "The browser supports ten ordered URL candidates, relative resolution, and file, HTTP, and FTP transport. It may ignore URNs."
+  evidence:
+    - "native:asset document loading reaches the tenth authored URL in order"
+    - "native:x3d_cpuraster_interchange_test"
+    - "native:default document resolvers load confined file URIs"
+    - "native:FileResolver: explicit local file URIs stay inside the confinement root"
+    - "native:libcurl asset resolver"
+    - "native:scheme router: dispatches each url to the backend for its scheme"
+    - "native:resolver base: Inline and PROTO origins reach texture and asset callbacks"
+  remaining: "Exercise the profile’s URL-backed resource families end to end through the required transports in a browser claiming this profile."
+  sdk:
+    disposition: host
+    owner: Browser integrator
+    configuration: "A browser claiming this X3D 4.0 profile with the confined file and libcurl backends"
+    acceptance: "Load the profile’s required URL-backed resource families via file, HTTP, and FTP, including relative references and an ordered list reaching its tenth candidate."
+
+- id: interactive-prose-resource-limits-file-limit
+  source: C.6/table-C.4/6
+  split_from: interactive-prose-resource-limits
+  surface: document
+  status: verified
+  summary: "Strict X3D 4.0 validation reports more than ten candidates in an authored URL field."
+  evidence:
+    - "native:validate checks the ten-URL file limit at authored and initialized fields"
 
 - id: interactive-prose-precision
   source: C.6/table-C.4/10
@@ -10833,9 +10912,31 @@
 - id: cadinterchange-prose-resource-limits
   source: H.6/table-H.4/5
   surface: host
-  status: gap
-  summary: "URL fields require ten candidates, HTTP, file and FTP protocol support and relative resolution where relevant. URNs may be ignored."
-  remaining: "Verify host candidate capacity and actual protocol dispatch, including FTP."
+  status: partial
+  summary: "The browser supports ten ordered URL candidates, relative resolution, and file, HTTP, and FTP transport. It may ignore URNs."
+  evidence:
+    - "native:asset document loading reaches the tenth authored URL in order"
+    - "native:x3d_cpuraster_interchange_test"
+    - "native:default document resolvers load confined file URIs"
+    - "native:FileResolver: explicit local file URIs stay inside the confinement root"
+    - "native:libcurl asset resolver"
+    - "native:scheme router: dispatches each url to the backend for its scheme"
+    - "native:resolver base: Inline and PROTO origins reach texture and asset callbacks"
+  remaining: "Exercise the profile’s URL-backed resource families end to end through the required transports in a browser claiming this profile."
+  sdk:
+    disposition: host
+    owner: Browser integrator
+    configuration: "A browser claiming this X3D 4.0 profile with the confined file and libcurl backends"
+    acceptance: "Load the profile’s required URL-backed resource families via file, HTTP, and FTP, including relative references and an ordered list reaching its tenth candidate."
+
+- id: cadinterchange-prose-resource-limits-file-limit
+  source: H.6/table-H.4/5
+  split_from: cadinterchange-prose-resource-limits
+  surface: document
+  status: verified
+  summary: "Strict X3D 4.0 validation reports more than ten candidates in an authored URL field."
+  evidence:
+    - "native:validate checks the ten-URL file limit at authored and initialized fields"
 
 - id: cadinterchange-prose-precision
   source: H.6/table-H.4/9
@@ -11401,9 +11502,31 @@
 - id: immersive-prose-all-url-fields
   source: E.6/table-E.4/6
   surface: host
-  status: gap
-  summary: "All url fields file rule: 10 URLs. Browser requirement: 10 URLs. URN's ignored. Support 'http', 'file', and 'ftp' protocols. Support relative URLs where relevant."
-  remaining: "Verify candidate counts and the applicable URL protocol, relative resolution and URN handling in this profile."
+  status: partial
+  summary: "The browser supports ten ordered URL candidates, relative resolution, and file, HTTP, and FTP transport. It may ignore URNs."
+  evidence:
+    - "native:asset document loading reaches the tenth authored URL in order"
+    - "native:x3d_cpuraster_interchange_test"
+    - "native:default document resolvers load confined file URIs"
+    - "native:FileResolver: explicit local file URIs stay inside the confinement root"
+    - "native:libcurl asset resolver"
+    - "native:scheme router: dispatches each url to the backend for its scheme"
+    - "native:resolver base: Inline and PROTO origins reach texture and asset callbacks"
+  remaining: "Exercise the profile’s URL-backed resource families end to end through the required transports in a browser claiming this profile."
+  sdk:
+    disposition: host
+    owner: Browser integrator
+    configuration: "A browser claiming this X3D 4.0 profile with the confined file and libcurl backends"
+    acceptance: "Load the profile’s required URL-backed resource families via file, HTTP, and FTP, including relative references and an ordered list reaching its tenth candidate."
+
+- id: immersive-prose-all-url-fields-file-limit
+  source: E.6/table-E.4/6
+  split_from: immersive-prose-all-url-fields
+  surface: document
+  status: verified
+  summary: "Strict X3D 4.0 validation reports more than ten candidates in an authored URL field."
+  evidence:
+    - "native:validate checks the ten-URL file limit at authored and initialized fields"
 
 - id: immersive-prose-proto-externproto
   source: E.6/table-E.4/7
@@ -12023,9 +12146,27 @@
 - id: medicalinterchange-prose-all-url-fields
   source: M.6/table-M.4/5
   surface: host
-  status: gap
-  summary: "All url fields file rule: 10 URLs. Browser requirement: 10 URLs. URN's ignored."
-  remaining: "Verify candidate counts and the applicable URL protocol, relative resolution and URN handling in this profile."
+  status: partial
+  summary: "The browser supports ten ordered URL candidates and may ignore URNs."
+  evidence:
+    - "native:asset document loading reaches the tenth authored URL in order"
+    - "native:x3d_cpuraster_interchange_test"
+    - "native:scheme router: dispatches each url to the backend for its scheme"
+  remaining: "Exercise ten candidates through each enabled resource family in a host claiming MedicalInterchange."
+  sdk:
+    disposition: host
+    owner: Browser integrator
+    configuration: "A browser claiming the X3D 4.0 MedicalInterchange profile"
+    acceptance: "Verify that the host reaches the tenth candidate for each required URL-backed resource family."
+
+- id: medicalinterchange-prose-all-url-fields-file-limit
+  source: M.6/table-M.4/5
+  split_from: medicalinterchange-prose-all-url-fields
+  surface: document
+  status: verified
+  summary: "Strict X3D 4.0 validation reports more than ten candidates in an authored URL field."
+  evidence:
+    - "native:validate checks the ten-URL file limit at authored and initialized fields"
 
 - id: medicalinterchange-prose-sfdouble
   source: M.6/table-M.4/9
@@ -13344,9 +13485,31 @@
 - id: full-prose-all-url-fields
   source: F.6/table-F.4/6
   surface: host
-  status: gap
-  summary: "All url fields file rule: 10 URLs Browser requirement: 10 URLs. URN's ignored. Support `http', `file', and `ftp' protocols. Support relative URLs where relevant."
-  remaining: "Verify candidate counts and the applicable URL protocol, relative resolution and URN handling in this profile."
+  status: partial
+  summary: "The browser supports ten ordered URL candidates, relative resolution, and file, HTTP, and FTP transport. It may ignore URNs."
+  evidence:
+    - "native:asset document loading reaches the tenth authored URL in order"
+    - "native:x3d_cpuraster_interchange_test"
+    - "native:default document resolvers load confined file URIs"
+    - "native:FileResolver: explicit local file URIs stay inside the confinement root"
+    - "native:libcurl asset resolver"
+    - "native:scheme router: dispatches each url to the backend for its scheme"
+    - "native:resolver base: Inline and PROTO origins reach texture and asset callbacks"
+  remaining: "Exercise the profile’s URL-backed resource families end to end through the required transports in a browser claiming this profile."
+  sdk:
+    disposition: host
+    owner: Browser integrator
+    configuration: "A browser claiming this X3D 4.0 profile with the confined file and libcurl backends"
+    acceptance: "Load the profile’s required URL-backed resource families via file, HTTP, and FTP, including relative references and an ordered list reaching its tenth candidate."
+
+- id: full-prose-all-url-fields-file-limit
+  source: F.6/table-F.4/6
+  split_from: full-prose-all-url-fields
+  surface: document
+  status: verified
+  summary: "Strict X3D 4.0 validation reports more than ten candidates in an authored URL field."
+  evidence:
+    - "native:validate checks the ten-URL file limit at authored and initialized fields"
 
 - id: full-prose-top-level-fields
   source: F.6/table-F.4/7

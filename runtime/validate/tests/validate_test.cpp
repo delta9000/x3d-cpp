@@ -2214,6 +2214,77 @@ TEST_CASE("validate uses the texture source profile for images initialized throu
   diagnose(loaded);
 }
 
+TEST_CASE("validate checks the ten-URL file limit at authored and initialized fields") {
+  const auto urls = [](int count) {
+    std::string result;
+    for (int i = 0; i < count; ++i) result += "&quot;candidate" + std::to_string(i) + "&quot; ";
+    return result;
+  };
+  const auto document = [](std::string_view profile, const std::string &body,
+                           std::string_view version = "4.0") {
+    return "<X3D version='" + std::string(version) + "' profile='" + std::string(profile) +
+        "'><head><component name='Core' level='2'/></head><Scene>" + body + "</Scene></X3D>";
+  };
+  const auto nodes = [&](int count) {
+    const auto values = urls(count);
+    return "<Shape><Appearance><ImageTexture url='" + values + "'/></Appearance><Box/></Shape>"
+        "<Background frontUrl='" + values + "' backUrl='" + values +
+        "'/><GeoLOD child4Url='" + values + "'/><ExternProtoDeclare name='Library' url='" +
+        values + "'/>";
+  };
+  const auto limitIssues = [](const auto &doc) {
+    auto issues = only(doc, Category::Range);
+    std::erase_if(issues, [](const auto &d) { return !d.message.ends_with("10 URL candidates"); });
+    return issues;
+  };
+  for (const std::string profile : {"Interchange", "Interactive", "MPEG4Interactive",
+                                    "Immersive", "CADInterchange", "MedicalInterchange", "Full"}) {
+    CAPTURE(profile);
+    CHECK(limitIssues(sdk::parseDocument(document(profile, nodes(10)))).empty());
+    const auto invalid = sdk::parseDocument(document(profile, nodes(11)));
+    const auto issues = limitIssues(invalid);
+    REQUIRE(issues.size() == 5);
+    for (const auto *field : {"ImageTexture.url", "Background.frontUrl", "Background.backUrl",
+                              "GeoLOD.child4Url", "ExternProtoDeclare.url"})
+      CHECK(std::ranges::any_of(issues, [&](const auto &issue) {
+        return issue.message == profile + " " + field + " allows at most 10 URL candidates";
+      }));
+    if (profile == "Full")
+      for (const auto &wire : {sdk::XmlWriter().writeDocument(invalid),
+                               sdk::VrmlWriter().writeDocument(invalid),
+                               sdk::JsonWriter().writeDocument(invalid)})
+        CHECK(limitIssues(sdk::parseDocument(wire)).size() == 5);
+  }
+  CHECK(limitIssues(sdk::parseDocument(document("Core", nodes(11)))).empty());
+  CHECK(limitIssues(sdk::parseDocument(document("Full", nodes(11), "4.1"))).empty());
+
+  const auto proto = [&](const std::string &initial, const std::string &body) {
+    return "<ProtoDeclare name='Tex'><ProtoInterface>"
+        "<field name='images' type='MFString' accessType='initializeOnly' value='" + initial +
+        "'/></ProtoInterface><ProtoBody><ImageTexture>"
+        "<IS><connect nodeField='url' protoField='images'/></IS>"
+        "</ImageTexture></ProtoBody></ProtoDeclare>" + body;
+  };
+  CHECK(limitIssues(sdk::parseDocument(document("MPEG4Interactive", proto(urls(11), "")))).size() == 1);
+  const auto override = "<Shape><Appearance><ProtoInstance name='Tex' containerField='texture'>"
+      "<fieldValue name='images' value='" + urls(11) +
+      "'/></ProtoInstance></Appearance><Box/></Shape>";
+  CHECK(limitIssues(sdk::parseDocument(document("MPEG4Interactive", proto(urls(10), override)))).size() == 1);
+
+  const auto inlined = sdk::parseDocument(
+      document("Full", "<Inline url='&quot;child.x3d&quot;'/>"), sdk::Encoding::XML, "", {},
+      [&](const auto &, const auto &) {
+        auto child = sdk::parseDocument(document("MPEG4Interactive", nodes(11)));
+        return std::make_shared<sdk::Scene>(std::move(child.scene));
+      });
+  REQUIRE(inlined.scene.expandedInlineScenes.size() == 1);
+  const auto issues = limitIssues(inlined);
+  REQUIRE(issues.size() == 5);
+  CHECK(std::ranges::all_of(issues, [](const auto &issue) {
+    return issue.message.starts_with("MPEG4Interactive ");
+  }));
+}
+
 TEST_CASE("validate enforces geometry index and primitive limits by profile") {
   const auto repeat = [](std::string_view value, int count) {
     std::string list;

@@ -192,10 +192,10 @@ public:
            std::unordered_map<std::string, std::vector<Unit>>,
            std::owner_less<std::weak_ptr<X3DNode>>> unitFieldSources;
 
-  // Image fields initialized through IS keep the node declaration's 4.0
-  // profile, even if the instance lives in a document with a different profile.
+  // Values initialized through IS keep the node declaration's 4.0 profile,
+  // even if the instance lives in a document with a different profile.
   std::map<std::weak_ptr<X3DNode>, Profile,
-           std::owner_less<std::weak_ptr<X3DNode>>> protoInitialImageProfiles;
+           std::owner_less<std::weak_ptr<X3DNode>>> protoInitialValueProfiles;
 
   /**
    * @brief Register a node under a DEF name (overwrites any prior binding).

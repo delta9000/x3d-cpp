@@ -81,7 +81,7 @@ localFileProtoResolver(const std::vector<std::string> &urls,
 
 /// Default Inline resolver: resolve file-like urls relative to `baseUrl`, parse
 /// the target, return its Scene. Like localFileProtoResolver above, resolved
-/// paths are confined to the SEC-3 confinement root (absolute urls and `../`
+/// paths are confined to the SEC-3 confinement root (bare absolute paths and
 /// escapes above the root are rejected, and the canonical path doubles as the
 /// cycle-guard key). http/https/urn skipped (embedder territory). A
 /// thread_local active-file stack makes self-referential / indirect Inline
