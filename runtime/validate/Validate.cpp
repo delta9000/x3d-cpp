@@ -8,10 +8,13 @@
 #include "X3DVersionFit.hpp"
 #include "x3d/nodes/Anchor.hpp"
 #include "x3d/nodes/ConeEmitter.hpp"
+#include "x3d/nodes/ColorInterpolator.hpp"
 #include "x3d/nodes/ComposedCubeMapTexture.hpp"
 #include "x3d/nodes/ComposedTexture3D.hpp"
 #include "x3d/nodes/Coordinate.hpp"
 #include "x3d/nodes/CoordinateDamper.hpp"
+#include "x3d/nodes/CoordinateInterpolator.hpp"
+#include "x3d/nodes/CoordinateInterpolator2D.hpp"
 #include "x3d/nodes/Disk2D.hpp"
 #include "x3d/nodes/ElevationGrid.hpp"
 #include "x3d/nodes/FloatVertexAttribute.hpp"
@@ -26,12 +29,18 @@
 #include "x3d/nodes/LineSet.hpp"
 #include "x3d/nodes/LoadSensor.hpp"
 #include "x3d/nodes/LOD.hpp"
+#include "x3d/nodes/NormalInterpolator.hpp"
+#include "x3d/nodes/OrientationInterpolator.hpp"
 #include "x3d/nodes/PixelTexture.hpp"
 #include "x3d/nodes/PixelTexture3D.hpp"
 #include "x3d/nodes/PointProperties.hpp"
+#include "x3d/nodes/PositionInterpolator.hpp"
+#include "x3d/nodes/PositionInterpolator2D.hpp"
+#include "x3d/nodes/ScalarInterpolator.hpp"
 #include "x3d/nodes/SliderJoint.hpp"
 #include "x3d/nodes/Sound.hpp"
 #include "x3d/nodes/SpatialSound.hpp"
+#include "x3d/nodes/SquadOrientationInterpolator.hpp"
 #include "x3d/nodes/StaticGroup.hpp"
 #include "x3d/nodes/TexCoordDamper2D.hpp"
 #include "x3d/nodes/TriangleFanSet.hpp"
@@ -47,6 +56,7 @@
 #include <any>
 #include <array>
 #include <bit>
+#include <cmath>
 #include <cstdint>
 #include <functional>
 #include <map>
@@ -153,6 +163,48 @@ void duplicateMeta(const X3DDocument &doc, Diagnostics &out) {
 
 // --- unused PROTO declarations -----------------------------------------------
 
+// §19.3.1 and §19.4: single-value nodes store one value per key. Coordinate
+// and normal nodes store rows of equal, positive width.
+void interpolatorValues(const std::shared_ptr<X3DNode> &node, const AuthoredScalarFields &authored,
+                        const auto &hasInput, Diagnostics &out) {
+  if (!dynamic_cast<const nodes::X3DInterpolatorNode *>(node.get())) return;
+  const auto waitsForInput = [&](const char *field) {
+    return !authored.contains(node, field) || hasInput(field);
+  };
+  const auto check = [&](const auto *interpolator, bool rows = false) {
+    if (!interpolator) return;
+    const auto keys = interpolator->getKey().size();
+    const auto values = interpolator->getKeyValue().size();
+    if (keys == 0 && values == 0) return;
+    // An omitted array or an empty array with an incoming route can be
+    // initialized before evaluation. Two populated arrays must agree now.
+    if ((keys == 0 && waitsForInput("key")) || (values == 0 && waitsForInput("keyValue"))) return;
+    const bool match = rows ? keys != 0 && values != 0 && values % keys == 0 : values == keys;
+    if (!match)
+      add(out, Category::Value, Severity::Error, node->nodeTypeName() +
+          (rows ? ".keyValue requires an equal positive number of values per key"
+                : ".keyValue requires exactly one value per key"));
+  };
+  check(dynamic_cast<const nodes::ColorInterpolator *>(node.get()));
+  check(dynamic_cast<const nodes::CoordinateInterpolator *>(node.get()), true);
+  check(dynamic_cast<const nodes::CoordinateInterpolator2D *>(node.get()), true);
+  check(dynamic_cast<const nodes::OrientationInterpolator *>(node.get()));
+  check(dynamic_cast<const nodes::PositionInterpolator *>(node.get()));
+  check(dynamic_cast<const nodes::PositionInterpolator2D *>(node.get()));
+  check(dynamic_cast<const nodes::ScalarInterpolator *>(node.get()));
+  check(dynamic_cast<const nodes::SquadOrientationInterpolator *>(node.get()));
+  if (const auto *normals = dynamic_cast<const nodes::NormalInterpolator *>(node.get())) {
+    check(normals, true);
+    // A tolerance on length allows for rounding of decimal unit vectors.
+    constexpr double tolerance = 1e-5;
+    if (std::ranges::any_of(normals->getKeyValue(), [&](const core::SFVec3f &normal) {
+          const double length = std::hypot(double(normal.x), double(normal.y), double(normal.z));
+          return !(std::abs(length - 1.0) <= tolerance);
+        }))
+      add(out, Category::Value, Severity::Error, "NormalInterpolator.keyValue requires unit-length normals");
+  }
+}
+
 struct ProtoUse {
   std::unordered_set<const ProtoDeclaration *> local;
   std::unordered_set<const ExternProtoDeclaration *> external;
@@ -163,6 +215,7 @@ struct ProtoUse {
 // declaration is the one this document uses.
 ProtoUse inspectProtoDeclarations(const Scene &scene, Diagnostics &out) {
   ProtoUse used;
+  const bool x3d40 = scene.sourceVersion == core::X3DVersion{4, 0};
   std::vector<const ProtoDeclaration *> pending;
   const auto recordInstance = [&](const ProtoInstance &instance) {
     if (instance.externDeclaration) {
@@ -175,18 +228,30 @@ ProtoUse inspectProtoDeclarations(const Scene &scene, Diagnostics &out) {
   for (const auto &instance : scene.protoInstances) recordInstance(instance);
 
   std::unordered_set<const X3DNode *> visitedNodes;
-  const auto visitNode = [&](auto &&self, const std::shared_ptr<X3DNode> &node) -> void {
+  const auto visitNode = [&](auto &&self, const std::shared_ptr<X3DNode> &node,
+                             const ProtoDeclaration *declaration) -> void {
     if (!node || !visitedNodes.insert(node.get()).second) return;
+    if (x3d40 && declaration) {
+      const auto hasInput = [&](std::string_view field) {
+        const std::string setter = "set_" + std::string(field);
+        return std::ranges::any_of(declaration->body.isConnections, [&](const auto &connection) {
+          return connection.node == node && connection.nodeField == field;
+        }) || (!node->getDEF().empty() && std::ranges::any_of(declaration->body.routes, [&](const Route &route) {
+          return route.toNode == node->getDEF() && (route.toField == field || route.toField == setter);
+        }));
+      };
+      interpolatorValues(node, declaration->authoredScalarFields, hasInput, out);
+    }
     if (auto wrapper = std::dynamic_pointer_cast<ProtoInstanceTemplate>(node)) {
       recordInstance(wrapper->instance);
       for (const auto &value : wrapper->instance.fieldValues)
-        for (const auto &child : value.nodeValue) self(self, child);
+        for (const auto &child : value.nodeValue) self(self, child, declaration);
     }
-    forEachChild(*node, [&](const auto &child) { self(self, child); });
+    forEachChild(*node, [&](const auto &child) { self(self, child, declaration); });
   };
   for (const auto &instance : scene.protoInstances)
     for (const auto &value : instance.fieldValues)
-      for (const auto &node : value.nodeValue) visitNode(visitNode, node);
+      for (const auto &node : value.nodeValue) visitNode(visitNode, node, nullptr);
 
   std::unordered_set<const ProtoDeclaration *> visited;
   for (const auto &declaration : scene.protoDeclarations)
@@ -203,13 +268,13 @@ ProtoUse inspectProtoDeclarations(const Scene &scene, Diagnostics &out) {
       else if (field.name == "metadata")
         add(out, Category::Proto, Severity::Error,
             "ProtoDeclare '" + declaration->name + "' may not redeclare inherited metadata");
-      for (const auto &node : field.nodeDefault) visitNode(visitNode, node);
+      for (const auto &node : field.nodeDefault) visitNode(visitNode, node, declaration);
     }
-    for (const auto &node : declaration->body.nodes) visitNode(visitNode, node);
+    for (const auto &node : declaration->body.nodes) visitNode(visitNode, node, declaration);
     for (const auto &instance : declaration->body.nestedInstances) {
       recordInstance(instance);
       for (const auto &value : instance.fieldValues)
-        for (const auto &node : value.nodeValue) visitNode(visitNode, node);
+        for (const auto &node : value.nodeValue) visitNode(visitNode, node, declaration);
     }
     for (const auto &statement : declaration->body.statements)
       if (statement.kind == ProtoBodyStatement::Kind::Proto && statement.proto)
@@ -332,6 +397,22 @@ void pixelTexture3DImage(const nodes::PixelTexture3D &texture, Diagnostics &out)
         "PixelTexture3D.image has fewer pixels than its dimensions require");
 }
 
+bool hasInterpolatorArrayInput(const Scene &scene, const X3DNode *node, std::string_view field) {
+  const std::string setter = "set_" + std::string(field);
+  const auto accepts = [&](const auto &route) {
+    return route.toField == field || route.toField == setter;
+  };
+  const auto targets = [&](const ResolvedProtoRoute &route) {
+    return route.to.get() == node && accepts(route);
+  };
+  return std::ranges::any_of(scene.routes, [&](const Route &route) {
+    if (!accepts(route)) return false;
+    const auto to = route.binding == Route::Binding::DirectNodes ? route.to.lock() : scene.resolve(route.toNode);
+    return to.get() == node;
+  }) || std::ranges::any_of(scene.resolvedProtoRoutes, targets) ||
+      std::ranges::any_of(scene.resolvedInlineRoutes, targets);
+}
+
 // A loaded Inline has its own scene roots, which are also exposed
 // through a synthetic Group in the caller. Check those roots in their scope.
 void sceneStructure(const Scene &rootScene, Diagnostics &out) {
@@ -349,7 +430,7 @@ void sceneStructure(const Scene &rootScene, Diagnostics &out) {
       add(out, Category::Syntax, Severity::Error, "a scene can have at most one root LayerSet");
 
     std::unordered_set<const X3DNode *> seen, misplacedLayerSets;
-    std::vector<X3DNode *> children;
+    std::vector<std::shared_ptr<X3DNode>> children;
     const bool x3d40 = scene.sourceVersion == core::X3DVersion{4, 0};
     if (x3d40) {
       for (const auto &entry : scene.exports)
@@ -357,7 +438,8 @@ void sceneStructure(const Scene &rootScene, Diagnostics &out) {
           add(out, Category::Syntax, Severity::Error,
               "EXPORT cannot re-export imported name '" + entry.localDEF + "'");
     }
-    const auto scan = [&](X3DNode *node) {
+    const auto scan = [&](const std::shared_ptr<X3DNode> &ownedNode) {
+      X3DNode *node = ownedNode.get();
       if (!seen.insert(node).second) return;
       if (const auto found = scene.expandedInlines.find(node); found != scene.expandedInlines.end())
         node = found->second.get();
@@ -365,6 +447,9 @@ void sceneStructure(const Scene &rootScene, Diagnostics &out) {
           metadata && metadata->getName().empty())
         add(out, Category::Value, Severity::Error, node->nodeTypeName() + ".name must be nonempty");
       if (x3d40) {
+        interpolatorValues(ownedNode, scene.authoredScalarFields, [&](std::string_view field) {
+          return hasInterpolatorArrayInput(scene, ownedNode.get(), field);
+        }, out);
         // A concrete node may store bboxSize separately from its abstract
         // interfaces. Read the same field that the document reader writes.
         const auto *field = findField(*node, "bboxSize");
@@ -546,7 +631,7 @@ void sceneStructure(const Scene &rootScene, Diagnostics &out) {
             add(out, Category::Value, Severity::Error,
                 "LoadSensor.children requires X3DUrlObject, got " + watched->nodeTypeName());
         }
-        children.push_back(child.get());
+        children.push_back(child);
       });
     };
     for (const auto &root : scene.rootNodes) {
@@ -567,12 +652,14 @@ void sceneStructure(const Scene &rootScene, Diagnostics &out) {
           !layering::isLayerSet(root.get()) && root->nodeTypeName() != "GeoOrigin")
         add(out, Category::Syntax, Severity::Error,
             root->nodeTypeName() + " cannot be a root node in X3D 4.0");
-      scan(root.get());
+      scan(root);
     }
+    for (const auto &peer : scene.protoPeerNodes)
+      if (peer) scan(peer);
     while (!children.empty()) {
-      X3DNode *node = children.back();
+      auto node = std::move(children.back());
       children.pop_back();
-      if (layering::isLayerSet(node) && misplacedLayerSets.insert(node).second)
+      if (layering::isLayerSet(node.get()) && misplacedLayerSets.insert(node.get()).second)
         add(out, Category::Syntax, Severity::Error, "LayerSet must be a root node");
       scan(node);
     }
