@@ -8,7 +8,8 @@
 //     A candidate whose part url is still Pending emits nothing until it
 //     resolves (the System retries each tick).
 //   * isSelected: `TRUE` when a shader becomes the selection of at least one
-//     Appearance, `FALSE` when it stops being selected anywhere.
+//     Appearance, `FALSE` when it stops being selected anywhere or is first
+//     skipped because its language is unsupported (§31.2.2.3).
 //   * Re-evaluation happens after any write to Appearance.shaders, a shader's
 //     parts/programs, or a part's url/load/sourceCode/type, and on activate
 //     `TRUE`. Edits take effect immediately; activate re-resolves urls and
@@ -68,7 +69,8 @@ public:
     if (auto *shader = dynamic_cast<x3d::nodes::X3DShaderNode *>(node))
       shader->setOnActivateHandler({});
     if (appearances_.erase(node)) dirty_ = true;
-    if (lastSelected_.erase(node) | lastValid_.erase(node)) dirty_ = true;
+    if (lastSelected_.erase(node) | lastValid_.erase(node) | lastUnsupported_.erase(node))
+      dirty_ = true;
     forced_.erase(node);
     ctx.removeFieldWriteListeners(node);
   }
@@ -89,6 +91,7 @@ private:
   std::unordered_set<X3DNode *> appearances_;
   std::unordered_map<const X3DNode *, bool> lastSelected_;
   std::unordered_map<const X3DNode *, bool> lastValid_;
+  std::unordered_set<const X3DNode *> lastUnsupported_;
   std::unordered_set<const X3DNode *> forced_; // activate `TRUE` since last update
   bool dirty_ = true;
   bool retry_ = false; // a candidate's url was Pending
@@ -106,11 +109,12 @@ inline void ShaderSystem::update(double, X3DExecutionContext &ctx) {
   retry_ = false;
 
   std::unordered_map<const X3DNode *, bool> valid;
-  std::unordered_set<const X3DNode *> selected;
+  std::unordered_set<const X3DNode *> selected, unsupported;
   for (X3DNode *app : appearances_) {
     const extract::ShaderSelection sel =
         extract::selectShader(app, &ctx.authorFields(), options_);
     for (const auto &c : sel.candidates) {
+      if (!c.languageSupported) unsupported.insert(c.node);
       if (!c.supported) continue;
       if (c.pending) {
         retry_ = true;
@@ -135,8 +139,12 @@ inline void ShaderSystem::update(double, X3DExecutionContext &ctx) {
     if (was && !selected.count(node)) {
       was = false;
       post(node, "isSelected", false);
+      if (unsupported.contains(node)) lastUnsupported_.insert(node);
     }
   }
+  for (const X3DNode *node : unsupported)
+    if (!lastUnsupported_.contains(node)) post(node, "isSelected", false);
+  lastUnsupported_ = std::move(unsupported);
   for (const X3DNode *node : selected) {
     bool &was = lastSelected_[node];
     if (!was) {
