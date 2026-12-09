@@ -26,7 +26,9 @@
 
 #include <algorithm>
 #include <array>
+#include <cmath>
 #include <functional>
+#include <optional>
 #include <string>
 #include <tuple>
 #include <vector>
@@ -125,28 +127,34 @@ struct TextExtent2D {
     }
 };
 
-// Union of the lines' advance cells. The major span is the effective advance
-// after length/maxExtent. The minor span runs from descent to ascent.
-inline TextExtent2D textLayoutExtent(const FontStyleParams& fs,
-                                     const TextLayoutResult& layout) {
+// The major span is the effective advance after length/maxExtent.
+inline TextExtent2D textLineExtent(const FontStyleParams &fs, const TextLayoutResult &layout,
+                                    std::size_t i) {
     TextExtent2D extent;
     const float size = (fs.size > 0.0f) ? fs.size : 1.0f;
+    const auto [bx, by] = layout.lineBaselineOrigins[i];
+    const auto [ascent, descent] = i < layout.lineExtents.size()
+        ? layout.lineExtents[i]
+        : FontLineExtents{kMonospaceAscentEm * size, kMonospaceDescentEm * size};
+    const auto bounds = i < layout.lineBounds.size() ? layout.lineBounds[i] : LineBounds{};
+    if (fs.horizontal) {
+        const float endX = bx + (fs.leftToRight ? bounds.width : -bounds.width);
+        extent.include(std::min(bx, endX), by + descent);
+        extent.include(std::max(bx, endX), by + ascent);
+    } else {
+        const float endY = by + (fs.topToBottom ? -bounds.height : bounds.height);
+        extent.include(bx + descent, std::min(by, endY));
+        extent.include(bx + ascent, std::max(by, endY));
+    }
+    return extent;
+}
+
+inline TextExtent2D textLayoutExtent(const FontStyleParams &fs, const TextLayoutResult &layout) {
+    TextExtent2D extent;
     for (std::size_t i = 0; i < layout.lineBaselineOrigins.size(); ++i) {
-        const auto [bx, by] = layout.lineBaselineOrigins[i];
-        const auto [ascent, descent] = i < layout.lineExtents.size()
-            ? layout.lineExtents[i]
-            : FontLineExtents{kMonospaceAscentEm * size, kMonospaceDescentEm * size};
-        const auto bounds = i < layout.lineBounds.size()
-            ? layout.lineBounds[i] : LineBounds{};
-        if (fs.horizontal) {
-            const float endX = bx + (fs.leftToRight ? bounds.width : -bounds.width);
-            extent.include(std::min(bx, endX), by + descent);
-            extent.include(std::max(bx, endX), by + ascent);
-        } else {
-            const float endY = by + (fs.topToBottom ? -bounds.height : bounds.height);
-            extent.include(bx + descent, std::min(by, endY));
-            extent.include(bx + ascent, std::max(by, endY));
-        }
+        const auto line = textLineExtent(fs, layout, i);
+        extent.include(line.minX, line.minY);
+        extent.include(line.maxX, line.maxY);
     }
     return extent;
 }
@@ -235,6 +243,83 @@ inline TextLayoutResult computeTextLayout(
     result.originX = extent.minX;
     result.originY = extent.maxY;
     return result;
+}
+
+using ShapedTextLines = std::vector<std::optional<ShapedTextLine>>;
+
+inline TextLayoutResult layoutTextLines(const FontStyleParams &fs, const TextParams &text,
+                                        FontMetricsCallback fallback,
+                                        const ShapedTextLines &shaped) {
+    std::size_t index = 0;
+    return computeTextLayout(fs, text, [&](const std::string &line, float size) {
+        const auto i = index++;
+        if (i < shaped.size() && shaped[i]) {
+            const auto &run = *shaped[i];
+            return std::tuple{run.advanceEm * size, run.ascentEm * size, run.descentEm * size};
+        }
+        return fallback(line, size);
+    });
+}
+
+struct ShapedGlyphPlacement {
+    float x, y, sx, sy;
+};
+
+inline ShapedGlyphPlacement shapedGlyphPlacement(const FontStyleParams &fs,
+                                                  const TextLayoutResult &layout,
+                                                  std::size_t i, float advanceEm) {
+    const auto [x, y] = layout.lineBaselineOrigins[i];
+    const float size = fs.size > 0 ? fs.size : 1.0f;
+    const float advance = advanceEm * size;
+    const auto &bounds = layout.lineBounds[i];
+    const float target = fs.horizontal ? bounds.width : bounds.height;
+    const float scale = advance > 1e-9f ? target / advance : 1.0f;
+    return {x, y, size * (fs.horizontal ? scale : 1.0f), size * (fs.horizontal ? 1.0f : scale)};
+}
+
+inline TextExtent2D shapedGlyphExtent(const ShapedGlyph &positioned,
+                                      const ShapedGlyphPlacement &p) {
+    TextExtent2D ink;
+    const auto &g = positioned.glyph.metrics;
+    if (!positioned.glyph.ready() || !g.hasGlyphBox || !(g.sizeX > 0 && g.sizeY > 0))
+        return ink;
+    const float left = p.x + (positioned.xEm + g.bearingX) * p.sx;
+    const float top = p.y + (positioned.yEm + g.top) * p.sy;
+    const float right = left + g.sizeX * p.sx;
+    const float bottom = top - g.sizeY * p.sy;
+    if (std::isfinite(left) && std::isfinite(right) && std::isfinite(top) && std::isfinite(bottom) &&
+        left < right && bottom < top) {
+        ink.include(left, bottom);
+        ink.include(right, top);
+    }
+    return ink;
+}
+
+// Preserve advance-based anchors, then include each positioned ink box in
+// lineBounds and textBounds. The geometry path uses the same placement.
+inline void includeShapedInk(const FontStyleParams &fs, TextLayoutResult &layout,
+                             const ShapedTextLines &shaped) {
+    if (shaped.empty()) return;
+    TextExtent2D block;
+    for (std::size_t i = 0; i < shaped.size(); ++i) {
+        auto line = textLineExtent(fs, layout, i);
+        if (shaped[i]) {
+            const auto placement = shapedGlyphPlacement(fs, layout, i, shaped[i]->advanceEm);
+            for (const auto &glyph : shaped[i]->glyphs) {
+                const auto ink = shapedGlyphExtent(glyph, placement);
+                if (ink.empty) continue;
+                line.include(ink.minX, ink.minY);
+                line.include(ink.maxX, ink.maxY);
+            }
+            layout.lineBounds[i] = {line.maxX - line.minX, line.maxY - line.minY};
+        }
+        block.include(line.minX, line.minY);
+        block.include(line.maxX, line.maxY);
+    }
+    layout.originX = block.minX;
+    layout.originY = block.maxY;
+    layout.textBoundsX = block.maxX - block.minX;
+    layout.textBoundsY = block.maxY - block.minY;
 }
 
 } // namespace x3d::runtime::extract
