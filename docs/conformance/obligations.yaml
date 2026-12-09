@@ -61,7 +61,27 @@
   evidence:
     - model:AudioClipTimeline.pcm-wave
     - scene:Sound/ellipsoid-attenuation:audio.rms
-  remaining: The offline runner exercises generated PCM and measures decoded audio. Complete-host playback acceptance remains open.
+    - "native:Full profile: a 30-second PCM WAV clip plays through its final second"
+  remaining: Verify the configured application supplies a PCM WAV decoder and plays the SDK audio through its output device.
+  sdk:
+    disposition: host
+    owner: X3D application audio integration maintainers
+    configuration: A browser claiming the Sound component with a PCM WAV decoder and a configured audio output device
+    acceptance: Load mono and stereo uncompressed PCM WAV assets, activate their AudioClips, and verify playback through the selected device for their decoded durations.
+
+- id: pcm-wave-decoding-sdk
+  source: 16.2.6@8e5c3a7e9998
+  surface: runtime
+  status: verified
+  split_from: pcm-wave-decoding
+  summary: The SDK loads PCM from an injected decoder and renders it through the built-in DSP. The reference decoder preserves samples and duration for 8-, 16-, 24-, and 32-bit integer PCM WAV.
+  evidence:
+    - model:AudioClipTimeline.pcm-wave
+    - "native:reference WAV decoder preserves samples at four integer PCM widths"
+    - "native:sound clip scene"
+    - "native:Full profile: a 30-second PCM WAV clip plays through its final second"
+  sdk:
+    disposition: sdk
 
 - id: walk-avatar-collision
   source: 23.2.4@090cb1e62a2b
@@ -19118,7 +19138,12 @@
   status: partial
   summary: "Uncompressed PCM WAV is required. MIDI type 1 with General MIDI, MIDI 2, MP3 and AAC in MP4 are recommended formats."
   evidence: ["model:AudioClipTimeline.pcm-wave", "native:Full profile: a 30-second PCM WAV clip plays through its final second"]
-  remaining: "Verify the advertised optional formats under the configured decoder."
+  remaining: PCM WAV playback is covered by pcm-wave-decoding and pcm-wave-decoding-sdk. The recommended formats depend on the decoders the application selects.
+  sdk:
+    disposition: optional
+    owner: X3D application audio integration maintainers
+    configuration: An application that advertises one or more recommended audio formats
+    acceptance: Load and play a representative asset for each advertised recommended format and verify that an unavailable format permits the next URL candidate.
 
 - id: sound-prose-audio-graph-enabled
   source: 16.3.4/prose/4
@@ -19184,8 +19209,21 @@
   surface: host
   status: partial
   summary: "BufferAudioSource provides non-interleaved floating PCM or URL data. Length is frames, duration is frames divided by sample rate, and playback rate and detune combine. Loop bounds select a region with the documented fallback and clamping."
-  evidence: ["native:buffer audio source channels and duration", "native:Buffer loop region and reverse playback", "native:BufferAudioSource reports length and loads its url"]
-  remaining: "Exercise all loop endpoints, detune and channel layout across buffer and URL sources."
+  evidence: ["native:buffer audio source channels and duration", "native:Buffer loop region and reverse playback", "native:BufferAudioSource reports length and loads its url", "native:buffer audio source rate capture"]
+  remaining: Verify the remaining loop endpoints, duration reporting, and channel preservation for decoded URL data. The current decoder interface supplies mono PCM.
+  sdk:
+    disposition: sdk
+
+- id: sound-prose-buffer-audio-pcm-planes
+  source: 16.4.5/prose/2
+  surface: runtime
+  status: verified
+  split_from: sound-prose-buffer-audio
+  summary: Authored non-interleaved PCM reaches the DSP as separate channel planes. Truncation uses the same frame count per channel, and the field readback reports length in frames and the channel count.
+  evidence: ["native:buffer audio source channels and duration"]
+  finding: SOUND-BUFFER-PCM-CHANNEL-PLANES
+  sdk:
+    disposition: sdk
 
 - id: sound-prose-channel-merger
   source: 16.4.6/prose/1

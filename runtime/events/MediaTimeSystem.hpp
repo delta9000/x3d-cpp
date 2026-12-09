@@ -157,7 +157,7 @@ protected:
       // §16.4.5: bufferDuration is the seconds to use (0 = the whole buffer);
       // the whole buffer's seconds are knowable only with a sampleRate — a 0
       // sampleRate means the context rate, unknown here. The buffer holds
-      // interleaved frames; a url asset reports its frames through length.
+      // channel planes; a url asset reports its frames through length.
       const auto channels = static_cast<std::size_t>(std::max(1, b->getNumberOfChannels()));
       const double frames = b->getBuffer().empty() ? double(std::max(0, b->getLength()))
                                                    : double(b->getBuffer().size() / channels);
