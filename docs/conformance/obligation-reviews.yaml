@@ -74,3 +74,9 @@ A:
 '34':
   sha256: 746502033aa7f31f4229be74ca723c6d9283f052ffce328edccdda19aa13dd03
   summary: Reviewed cube source formats and dimensions, directional sampling and face orientation, capture and update events, image-backed cubes and Table 34.2.
+'29':
+  sha256: 828cd04682ac695a8138a679c6cb96c0234ae29d1fdae25c95da950e55b5dc55
+  summary: Reviewed Script interfaces, program selection and refresh, event ordering, execution phases, direct outputs and the Scripting support level.
+'24':
+  sha256: 700db9e8742290fbb8f02edd180bbf69024a74222fec945b6a805a8811a852be
+  summary: Reviewed sky and ground colors, panorama placement and compositing, binding stacks, local and global fog, explicit depths, and all rows of Table 24.2.

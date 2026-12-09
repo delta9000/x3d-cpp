@@ -297,6 +297,14 @@ public:
     writeValue(*entry, *drops_, name, std::move(value));
   }
 
+  /// Restore authored defaults and discard previous input and output events.
+  void resetValues(const X3DNode &node) {
+    std::shared_ptr<NodeEntry> entry = find(&node);
+    if (!entry) return;
+    std::lock_guard<std::mutex> lock(entry->mutex);
+    entry->values = entry->initialValues;
+  }
+
   /** @brief Drop this owner's view of `node`. Copies become inert when the
    *         final owner drops the entry, or the tracked node expires. */
   void erase(const X3DNode &node) {
@@ -348,8 +356,9 @@ private:
     const X3DNode *identity = nullptr; ///< immutable identity, never dereferenced
     std::weak_ptr<const X3DNode> owner; ///< set for lifetime-tracked entries
     bool tracked = false;
-    mutable std::mutex mutex;           ///< guards the three members below
+    mutable std::mutex mutex;           ///< guards the fields below
     std::unordered_map<std::string, std::any> values;  ///< live boxed values
+    std::unordered_map<std::string, std::any> initialValues; ///< authored defaults for reload
     std::unordered_map<std::string, std::size_t> declared; ///< name -> infos idx
     std::vector<FieldInfo> infos;                      ///< synthesized reflection
   };
@@ -472,8 +481,10 @@ private:
     if (decl.access == AccessType::InitializeOnly ||
         decl.access == AccessType::InputOutput) {
       entry->values[decl.x3dName] = decl.initialValue;
+      entry->initialValues[decl.x3dName] = decl.initialValue;
     } else {
       entry->values[decl.x3dName] = std::any{};
+      entry->initialValues.erase(decl.x3dName);
     }
     auto dIt = entry->declared.find(decl.x3dName);
     if (dIt != entry->declared.end()) {

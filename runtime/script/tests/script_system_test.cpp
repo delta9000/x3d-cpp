@@ -534,6 +534,28 @@ TEST_CASE("auto refresh") {
   }
 }
 
+TEST_CASE("auto refresh restores Script author fields before initialize") {
+  X3DExecutionContext ctx;
+  Script script = makeScript();
+  script.setAutoRefresh(1.0);
+  auto &fields = ctx.authorFields();
+  fields.addAuthorFields(script, {
+      {"level", X3DFieldType::SFInt32, AccessType::InputOutput, SFInt32{4}},
+      {"result", X3DFieldType::SFInt32, AccessType::OutputOnly, {}},
+  });
+  auto engine = std::make_shared<MockScriptEngine>();
+  auto sys = std::make_shared<ScriptSystem>(engine, "b", "v");
+  ctx.addScriptSystem(sys);
+  sys->attach(&script, ctx);
+  fields.setValue(script, "level", SFInt32{9});
+  fields.setValue(script, "result", SFInt32{12});
+
+  ctx.tick(1.0);
+  CHECK(engine->count("initialize") == 2);
+  CHECK(std::any_cast<SFInt32>(fields.getValue(script, "level")) == 4);
+  CHECK_FALSE(fields.getValue(script, "result").has_value());
+}
+
 } // namespace
 
 // a ROUTE into a Script eventIn runs its handler
@@ -607,8 +629,7 @@ TEST_CASE("resource limits are applied before script enrollment") {
                 "changing system quotas after enrollment rejected explicitly");
 }
 
-// Two ticks at the same time are two timestamps: each gets prepareEvents.
-TEST_CASE("prepare events runs on every tick, even at an equal time") {
+TEST_CASE("prepare events runs once for repeated ticks at the same timestamp") {
   X3DExecutionContext ctx;
   Script script = makeScript();
   auto engine = std::make_shared<MockScriptEngine>();
@@ -617,6 +638,8 @@ TEST_CASE("prepare events runs on every tick, even at an equal time") {
   sys->attach(&script, ctx);
   ctx.tick(1.0);
   ctx.tick(1.0);
+  CHECK(engine->count("prepareEvents") == 1);
+  ctx.tick(2.0);
   CHECK(engine->count("prepareEvents") == 2);
 }
 
