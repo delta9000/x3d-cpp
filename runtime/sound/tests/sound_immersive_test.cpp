@@ -70,7 +70,9 @@ static std::vector<std::uint8_t> makeWav16(int rate, int channels, int frames) {
 TEST_CASE("wav") {
   const DecodedAudio a = io::wav::decodeWav(makeWav16(8000, 2, 4000));
   CHECK_MESSAGE((a.ok), "wav: 16-bit stereo decodes");
-  CHECK_MESSAGE((a.samples.size() == 4000), "wav: stereo downmixed to one sample per frame");
+  CHECK(a.channels == 2);
+  REQUIRE(a.samples.size() == 8000);
+  CHECK(a.samples[4002] == a.samples[2]);
   CHECK_MESSAGE((a.sampleRate == 8000.0f), "wav: sample rate read from fmt");
   CHECK_MESSAGE((std::fabs(a.duration() - 0.5) < 1e-9), "wav: duration = frames / rate");
   CHECK_MESSAGE((std::fabs(a.samples[2] - 16384.0f / 32768.0f) < 1e-3f),
@@ -108,7 +110,7 @@ TEST_CASE("sound clip scene") {
   auto snd = std::make_shared<Sound>();
   snd->setSource(clip);
 
-  const std::vector<std::uint8_t> wav = makeWav16(8000, 1, 8000);
+  const std::vector<std::uint8_t> wav = makeWav16(8000, 2, 8000);
   MFString fetched;
   SoundSystem sys(std::make_shared<BuiltinDspBackend>());
   sys.setAssetResolver([&](const std::string &url, extract::AssetKind kind) {
@@ -126,6 +128,8 @@ TEST_CASE("sound clip scene") {
   CHECK_MESSAGE((sys.destinationCount() == 1), "scene: Sound owns a stereo destination");
 
   std::vector<float> lr;
+  ctx.process();
+  CHECK(clip->getDuration_changed() == doctest::Approx(1.0));
   sys.update(0.0, ctx);
   sys.renderStereo(x3d::test::kImmFrames, x3d::test::kImmSR, lr);
   CHECK_MESSAGE((rmsStereo(lr) < 1e-6), "scene: an inactive AudioClip is silent");
@@ -525,6 +529,34 @@ TEST_CASE("buffer audio source channels and duration") {
     CHECK(out == std::vector<float>{0.125f, -0.125f, 0.25f, -0.25f, 0.125f, -0.125f});
     CHECK(src->getBufferLength() == 2);
   }
+}
+
+TEST_CASE("BufferAudioSource URL playback preserves WAV channel identity") {
+  auto wav = pcmHeader(8000, 2, 2, 2);
+  wav.insert(wav.end(), {0x00, 0x40, 0x00, 0xE0, 0x00, 0x20, 0x00, 0xC0});
+  auto src = std::make_shared<BufferAudioSource>();
+  src->setUrl(MFString{"stereo.wav"});
+  src->setStartTime(1.0);
+  auto dest = std::make_shared<AudioDestination>();
+  dest->setChildren(MFNode{src});
+  X3DExecutionContext ctx;
+  auto media = std::make_shared<MediaTimeSystem>();
+  media->attach(src.get(), ctx);
+  ctx.addSystem(media);
+  SoundSystem sound(std::make_shared<BuiltinDspBackend>());
+  sound.setAssetResolver([&](const std::string &, extract::AssetKind) {
+    return extract::AssetResult::makeReady(wav);
+  });
+  sound.setAudioDecoder(io::wav::makeWavDecoder());
+  sound.attach(dest.get(), ctx);
+  ctx.tick(1.0);
+  sound.update(1.0, ctx);
+  std::vector<float> out;
+  sound.renderStereo(2, 8000, out);
+  CHECK(out == std::vector<float>{0.5f, -0.25f, 0.25f, -0.5f});
+  CHECK(src->getSampleRate() == 8000.0f);
+  CHECK(src->getBufferLength() == 2);
+  CHECK(src->getChannelCount() == 2);
 }
 
 // the computed playback rate (playbackRate x detune in cents) is

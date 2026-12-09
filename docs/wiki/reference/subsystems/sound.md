@@ -244,7 +244,7 @@ that destination and is not a voice.
 |---|---|
 | `OscillatorSource` | Uses `frequency`, `detune`, and `gain`. `periodicWave` selects a built-in waveform or custom real and imaginary harmonic terms. Custom waves ignore the DC bin and normalize the peak to 1. A disabled `PeriodicWave` is ignored, leaving a sine. Waveform changes preserve phase. |
 | `AudioClip` | Tries `url` entries through `setAssetResolver` and decodes bytes through `setAudioDecoder`, once `load` is TRUE (§9.3.2). Pending loads retry each tick. A successful load emits `duration_changed`. Playback uses `gain` and the `pitch` captured at activation. |
-| `BufferAudioSource` | Reads authored `buffer` PCM as consecutive channel planes and keeps the channels separate. An empty `buffer` loads mono decoded PCM from `url`, honours `load`, and posts the decoded `sampleRate` when none is authored. `bufferDuration` limits the frames used in each plane. A zero authored rate uses 44100 Hz for DSP and leaves the duration unknown to the lifecycle. `length`, `bufferlength` and `bufferLength` report frames, and `channelCount` reports the output width. Playback uses `gain` and the `playbackRate` × detune value captured at activation. A negative rate plays in reverse. With `loop`, playback wraps from `loopEnd` to `loopStart` in seconds. An end of zero means the end of the buffer. An empty region loops the whole buffer. |
+| `BufferAudioSource` | Reads authored `buffer` PCM as consecutive channel planes and keeps the channels separate. An empty `buffer` loads decoded PCM channel planes from `url`, honours `load`, and posts the decoded `sampleRate` when none is authored. `bufferDuration` limits the frames used in each plane. A zero authored rate uses 44100 Hz for DSP and leaves the duration unknown to the lifecycle. `length`, `bufferlength` and `bufferLength` report frames, and `channelCount` reports the output width. Playback uses `gain` and the `playbackRate` × detune value captured at activation. A negative rate plays in reverse. With `loop`, playback wraps from `loopEnd` to `loopStart` in seconds. An end of zero means the end of the buffer. An empty region loops the whole buffer. |
 | `StreamAudioSource` | Plays the host input opened for `streamIdentifier`, scaled by `gain`, while enabled and active. |
 | `MicrophoneSource` | Plays the host input opened for `mediaDeviceID`, scaled by `gain`, while enabled and active. |
 | `MovieTexture` | Resolves a movie when `load` is true and passes its bytes to `setMovieAudioDecoder`. Successful audio decode emits `hasSound`. Playback uses `gain` and plays at `speed` × `pitch`, both captured at activation. The host supplies the movie duration separately through `reportMovieDuration`. |
@@ -254,8 +254,8 @@ and pending: they load once the host sets them. An
 [autoRefresh](system-asset-io.md#autorefresh) of an AudioClip, a url
 BufferAudioSource or a MovieTexture decodes the media again and swaps the new
 Buffer in once it is Ready.
-`io::wav::makeWavDecoder()` decodes WAV PCM or float samples and downmixes to
-mono. `io::plmpeg::makePlMpegMovieAudioDecoder()` decodes MP2 audio from MPEG
+`io::wav::makeWavDecoder()` decodes WAV integer PCM or float samples into separate
+channel planes. `io::plmpeg::makePlMpegMovieAudioDecoder()` decodes MP2 audio from MPEG
 program streams.
 
 | Other field or node | Limit |
@@ -286,7 +286,7 @@ since the previous update.
 | `runtime/sound/SoundSystem.hpp` | Scene attachment, scalar updates, voice ranking, and host render and analysis calls. |
 | `runtime/sound/Attenuation.hpp` | Ellipsoid, distance and cone level at the listener. |
 | `runtime/sound/dsp/BuiltinDspBackend.cpp` | Graph pull, channel mixing, and DSP. |
-| `runtime/sound/AudioDecoder.hpp` | Injected decoder from bytes to mono PCM. |
+| `runtime/sound/AudioDecoder.hpp` | Injected decoder from bytes to planar PCM. |
 | `runtime/sound/AudioStreams.hpp` | Live input requests and opener, stream destination blocks and sink. |
 | `x3d_sound_system`, `x3d_sound_immersive` | Graph construction, parameters, spatial rendering, and PCM playback. |
 | `x3d_sound_priority` | Voice ranking and `setMaxVoices`. |

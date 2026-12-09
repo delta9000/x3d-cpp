@@ -19210,7 +19210,7 @@
   status: partial
   summary: "BufferAudioSource provides non-interleaved floating PCM or URL data. Length is frames, duration is frames divided by sample rate, and playback rate and detune combine. Loop bounds select a region with the documented fallback and clamping."
   evidence: ["native:buffer audio source channels and duration", "native:Buffer loop region and reverse playback", "native:BufferAudioSource reports length and loads its url", "native:buffer audio source rate capture"]
-  remaining: Verify the remaining loop endpoints, duration reporting, and channel preservation for decoded URL data. The current decoder interface supplies mono PCM.
+  remaining: Verify the remaining loop endpoints and duration reporting.
   sdk:
     disposition: sdk
 
@@ -19222,6 +19222,16 @@
   summary: Authored non-interleaved PCM reaches the DSP as separate channel planes. Truncation uses the same frame count per channel, and the field readback reports length in frames and the channel count.
   evidence: ["native:buffer audio source channels and duration"]
   finding: SOUND-BUFFER-PCM-CHANNEL-PLANES
+  sdk:
+    disposition: sdk
+
+- id: sound-prose-buffer-audio-url-pcm-planes
+  source: 16.4.5/prose/2
+  surface: runtime
+  status: verified
+  split_from: sound-prose-buffer-audio
+  summary: Stereo PCM WAV loaded through the asset resolver and decoder retains its channel identity, native sample rate and frame count through DSP playback.
+  evidence: ["native:BufferAudioSource URL playback preserves WAV channel identity"]
   sdk:
     disposition: sdk
 
