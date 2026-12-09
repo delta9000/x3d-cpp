@@ -72,7 +72,7 @@ static constexpr int NavigationSystem::kKeyRight   = 4; // RIGHT arrow / D
 The arrow keys travel in FLY and WALK, zoom (forward/back) and orbit
 (left/right) in EXAMINE and EXPLORE, and do nothing in LOOKAT and NONE.
 
-Gesture calls on the system accumulate until the next `update` consumes them; gestures that arrive while no viewpoint is bound are dropped:
+Gesture calls accumulate until the next `update`. When the active layer has an empty viewpoint stack, navigation uses that layer's private default camera. Its navigation pose is kept per layer, and a continuous bind preserves the eye when switching between the default camera and an authored viewpoint. The default camera contributes no nodes to the viewpoint list. The default camera in a LayoutLayer is orthographic.
 
 | Call | EXAMINE, EXPLORE, LOOKAT | FLY | WALK |
 |---|---|---|---|

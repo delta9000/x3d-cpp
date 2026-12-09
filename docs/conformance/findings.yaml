@@ -6821,3 +6821,19 @@
   note: >-
     The SDK uses the currently bound NavigationInfo or the default Examine mode
     when reporting the effective mode for a stack with no bound viewpoint.
+
+- id: NAV-UNBOUND-CAMERA
+  nodes: [Viewpoint, OrthoViewpoint, NavigationInfo, LayoutLayer]
+  component: Navigation
+  clause: "7.2.2, 23.3.1, 36.4.3"
+  severity: major
+  status: fixed
+  summary: The SDK navigation system moves the default camera when a layer has an empty viewpoint stack.
+  note: >-
+    Navigation formerly dropped gestures when no authored viewpoint was
+    bound. Each layer now has its own process-local navigation pose based on
+    the default Viewpoint or LayoutLayer OrthoViewpoint fields. Viewpoint
+    queries still report the authored stack. Extraction and sensors use
+    the same effective camera with head tracking, and continuous binds
+    preserve the viewing pose across changes between the default camera
+    and authored viewpoints.

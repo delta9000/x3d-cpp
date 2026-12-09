@@ -48,12 +48,10 @@ public:
       if (ctx.viewpointFramed(ctx.activeLayer())) anim_.active = false;
       else advance(ctx);
     }
-    if (cur) {
-      lastBase_ = ctx.viewerBasePose();
-      lastHead_ = headTransform(ctx);
-      lastCam_ = lastBase_ * lastHead_;
-      haveCam_ = true;
-    }
+    lastBase_ = ctx.viewerBasePose();
+    lastHead_ = headTransform(ctx);
+    lastCam_ = lastBase_ * lastHead_;
+    haveCam_ = true;
   }
 
 private:
@@ -88,6 +86,17 @@ private:
     ctx.setViewpointOffset(vp, off);
   }
 
+  void preserveCamera(X3DExecutionContext &ctx, X3DNode *vp, const Mat4 &authored) {
+    if (const auto inverse = authored.tryInverse()) {
+      const Mat4 head = headTransform(ctx);
+      const Mat4 eye = head.m == lastHead_.m ? lastBase_ : lastCam_ * head.inverse();
+      ctx.setViewpointOffset(vp, ViewpointOffset{
+          *inverse * eye, ViewpointOffset::ContinuousBind{authored, eye}});
+    } else {
+      driveCameraTo(ctx, vp, lastCam_);
+    }
+  }
+
   // Rigid interpolation of two camera matrices: lerp position, slerp rotation.
   static Mat4 rigidLerp(const Mat4 &a, const Mat4 &b, float t) {
     const SFVec3f pa = a.transformPoint(SFVec3f{0,0,0}), pb = b.transformPoint(SFVec3f{0,0,0});
@@ -109,7 +118,16 @@ private:
   }
 
   void onBind(X3DExecutionContext &ctx, X3DNode *vp, BindTransition kind) {
-    if (!vp) return;
+    if (!vp) {
+      if (kind == BindTransition::PopContinuous && haveCam_) {
+        auto *fallback = ctx.navigationViewpoint();
+        preserveCamera(ctx, fallback, ctx.viewpointLocalPose(*fallback));
+      } else if (kind == BindTransition::Pop) {
+        ctx.markViewpointLanding();
+        if (haveCam_ && camsDiffer(lastCam_, relativeCamera(ctx))) ctx.markViewpointJump();
+      }
+      return;
+    }
     const bool urlJump = kind == BindTransition::UrlJump;
     const bool jump = urlJump || kind == BindTransition::UrlPush || kind == BindTransition::Reselect ||
                       geombounds::getField<bool>(*vp, "jump", true);
@@ -118,17 +136,7 @@ private:
     // §23.3.1: a continuous bind preserves the current pose. An un-jump
     // uses the resumed viewpoint's stored offset regardless of retention.
     if (kind == BindTransition::PopContinuous || (!pop && !jump)) {
-      if (haveCam_) {
-        const Mat4 authored = ctx.boundViewpointWorldPose();
-        if (const auto inverse = authored.tryInverse()) {
-          const Mat4 head = headTransform(ctx);
-          const Mat4 eye = head.m == lastHead_.m ? lastBase_ : lastCam_ * head.inverse();
-          ctx.setViewpointOffset(vp, ViewpointOffset{
-              *inverse * eye, ViewpointOffset::ContinuousBind{authored, eye}});
-        } else {
-          driveCameraTo(ctx, vp, lastCam_);
-        }
-      }
+      if (haveCam_) preserveCamera(ctx, vp, ctx.boundViewpointWorldPose());
       return;
     }
     if (!pop && !ctx.viewpointRetainsOffsets(vp)) {
