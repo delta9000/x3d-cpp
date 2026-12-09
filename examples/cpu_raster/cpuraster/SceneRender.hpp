@@ -297,7 +297,7 @@ inline std::vector<Vertex> toVertices(const rt::extract::MeshData &m,
   for (std::size_t i = 0; i < m.positions.size(); ++i) {
     v[i].pos = m.positions[i];
     if (i < str.size()) v[i].texcoord3 = glsl::vec3(str[i]);
-    if (m.texcoordSets.size() > 1)
+    if (m.isGlyphMesh || m.texcoordSets.size() > 1)
       for (const auto &set : m.texcoordSets)
         v[i].texcoordSets.push_back(i < set.size() ? glsl::vec2(set[i])
                                                    : glsl::vec2{});
@@ -620,18 +620,20 @@ inline void renderView(Framebuffer &fb, rt::extract::SceneExtractor &extractor,
       clipEye.push_back(glsl::vec4{q.x, q.y, q.z, q.w});
     }
 
-    // Text glyph quads: sample the glyph atlas (alpha-tested) so letters render
-    // as shapes, not solid cells. Unlit, double-sided (text reads from both
-    // sides), in the material's color. Falls through to the normal path when no
-    // atlas is wired (cells fill flat — the SDK-stub behavior).
-    if (mesh.isGlyphMesh && opt.glyphAtlas) {
+    // Glyph coverage uses atlas UVs. The material shader samples the
+    // independent Text appearance coordinates from the surface UV sets.
+    if (mesh.isGlyphMesh && mesh.atlas && opt.glyphAtlas) {
       const Texture *atlas = opt.glyphAtlas;
-      const glsl::vec4 ink = baseColor;
-      FragmentShader glyphFs = [atlas, ink](const FragmentInput &f,
-                                            glsl::vec4 &out) -> bool {
-        glsl::vec4 t = atlas->sample(f.texcoord);
-        if (t.w < 0.5f) return false; // transparent background -> discard.
-        out = glsl::vec4(ink.xyz(), ink.w);
+      const bool textured = !it.material.textures.empty() ||
+                            (it.material.backMaterial && !it.material.backMaterial->textures.empty());
+      FragmentShader surface;
+      if (textured)
+        surface = makeMaterialShader(it.material, itemLights, VertexColors::of(mesh), false, fog);
+      FragmentShader glyphFs = [atlas, ink = baseColor, surface = std::move(surface)](
+                                   const FragmentInput &f, glsl::vec4 &out) {
+        if (atlas->sample(f.texcoord).w < 0.5f) return false;
+        if (surface) return surface(f, out);
+        out = ink;
         return true;
       };
       raster.drawTriangles(verts, mesh.indices, modelG, viewG, projG, normalMat,

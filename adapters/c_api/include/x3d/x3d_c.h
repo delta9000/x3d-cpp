@@ -302,8 +302,9 @@ typedef struct x3d_mesh_data {
   size_t vertex_count, index_count;
   x3d_topology topology;
   uint8_t ccw, solid;
-  /* Texture coordinate set 0, 2 floats per vertex, or NULL. Further sets are
-   * read with x3d_mesh_texcoord_set; a texture's texcoord_set selects one. */
+  /* Texture coordinate set 0, or glyph-atlas coordinates when glyph_mesh is 1.
+   * 2 floats per vertex, or NULL. Use x3d_mesh_texcoord_set to read appearance
+   * coordinate sets, including set 0 on a glyph mesh. */
   const float *texcoords;
   size_t texcoord_set_count;
   /* 4 floats (RGBA) per vertex, or NULL. Per-vertex colour replaces the

@@ -122,6 +122,7 @@ struct x3d_mesh {
   std::vector<float> positions;
   std::vector<float> normals;
   std::vector<std::vector<float>> texcoordSets;
+  std::vector<float> glyphTexcoords;
   std::vector<float> colors;
   std::vector<float> tangents;
   std::vector<float> texcoords3;
@@ -606,7 +607,8 @@ std::vector<float> flattenN(const std::vector<V> &source, float (*get)(const V &
 /// The texture coordinate sets copyMesh keeps for `m`.
 std::size_t texcoordSetCount(const runtime::extract::MeshData &m) {
   const std::size_t n = m.positions.size();
-  if (m.texcoordSets.empty()) return m.texcoords.size() == n && n ? 1 : 0;
+  if (m.texcoordSets.empty())
+    return !m.isGlyphMesh && m.texcoords.size() == n && n ? 1 : 0;
   return static_cast<std::size_t>(std::count_if(m.texcoordSets.begin(), m.texcoordSets.end(),
                                                 [n](const auto &set) { return set.size() == n; }));
 }
@@ -631,10 +633,12 @@ std::unique_ptr<x3d_mesh> copyMesh(runtime::extract::MeshRef source) {
   mesh->positions = flatten(m.positions);
   if (m.hasNormals && m.normals.size() == n) mesh->normals = flatten(m.normals);
   const auto uv = [](const SFVec2f &v, std::size_t i) { return i == 0 ? v.x : v.y; };
+  if (m.isGlyphMesh && m.texcoords.size() == n && n)
+    mesh->glyphTexcoords = flattenN<SFVec2f, 2>(m.texcoords, uv);
   if (!m.texcoordSets.empty()) {
     for (const auto &set : m.texcoordSets)
       if (set.size() == n) mesh->texcoordSets.push_back(flattenN<SFVec2f, 2>(set, uv));
-  } else if (m.texcoords.size() == n && n) {
+  } else if (!m.isGlyphMesh && m.texcoords.size() == n && n) {
     mesh->texcoordSets.push_back(flattenN<SFVec2f, 2>(m.texcoords, uv));
   }
   if (m.hasColors && m.colors.size() == n)
@@ -1892,7 +1896,9 @@ x3d_status x3d_mesh_view(const x3d_mesh *pointer, x3d_mesh_data *out) {
     result.topology = topology(source.topology);
     result.ccw = source.ccw;
     result.solid = source.solid;
-    result.texcoords = mesh.texcoordSets.empty() ? nullptr : mesh.texcoordSets.front().data();
+    const auto *primary = source.isGlyphMesh ? &mesh.glyphTexcoords
+                        : mesh.texcoordSets.empty() ? nullptr : &mesh.texcoordSets.front();
+    result.texcoords = primary && !primary->empty() ? primary->data() : nullptr;
     result.texcoord_set_count = mesh.texcoordSets.size();
     result.colors = mesh.colors.empty() ? nullptr : mesh.colors.data();
     result.tangents = mesh.tangents.empty() ? nullptr : mesh.tangents.data();

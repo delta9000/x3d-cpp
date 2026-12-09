@@ -75,6 +75,41 @@ TEST_CASE("text extract: single line quads") {
   CHECK_MESSAGE((feq(layout.lineBounds[0].width, 1.8f)), "single: lineBounds width");
 }
 
+TEST_CASE("Text appearance UVs use the first justified origin and font height") {
+  auto style = createX3DNode("FontStyle");
+  setF(style, "size", std::any(2.0f));
+  setF(style, "justify", std::any(std::vector<JustifyChoices>{JustifyChoices::END, JustifyChoices::BEGIN}));
+  const auto text = makeText({"AB", "C"}, style);
+  const FontMetrics metrics = [](const FontKey &) {
+    GlyphMetrics glyph;
+    glyph.advanceEm = 0.5f;
+    glyph.hasAtlasUv = true;
+    glyph.u0 = 0.125f;
+    glyph.v0 = 0.25f;
+    glyph.u1 = 0.375f;
+    glyph.v1 = 0.5f;
+    return GlyphResult::makeReady(glyph);
+  };
+
+  TextLayoutResult layout;
+  const auto mesh = buildTextMesh(*text, metrics, &layout);
+  REQUIRE(mesh.positions.size() == 12);
+  REQUIRE(mesh.texcoordSets.size() == 1);
+  const auto &appearance = mesh.texcoordSets.front();
+  REQUIRE(appearance.size() == mesh.positions.size());
+  const auto [originX, originY] = layout.lineBaselineOrigins.front();
+  CHECK(originX == doctest::Approx(-2.0f));
+  CHECK(originY == doctest::Approx(-1.6f));
+  for (std::size_t i = 0; i < mesh.positions.size(); ++i) {
+    CHECK(appearance[i].x == doctest::Approx((mesh.positions[i].x - originX) / 2.0f));
+    CHECK(appearance[i].y == doctest::Approx((mesh.positions[i].y - originY) / 2.0f));
+  }
+  CHECK(appearance[8].x == doctest::Approx(0.5f));
+  CHECK(appearance[8].y == doctest::Approx(-1.2f));
+  CHECK(mesh.texcoords[0].x == 0.125f);
+  CHECK(mesh.texcoords[2].y == 0.5f);
+}
+
 // TextSystem sends the outputs of several Text nodes in the order of the nodes
 // in the scene, wherever the nodes happen to be in memory.
 TEST_CASE("Text decodes UTF-8 in order and preserves combining glyph metrics") {

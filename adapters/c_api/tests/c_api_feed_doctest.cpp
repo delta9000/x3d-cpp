@@ -1349,6 +1349,14 @@ TEST_CASE("C feed: a host glyph handler gives Text metrics and atlas texcoords")
   }
   CHECK(maxX == doctest::Approx(1.0f)); // two 0.5 em advances at size 1
   CHECK(maxU == doctest::Approx(3.0f / 16)); // 'B' is U+0042, cell 2
+  REQUIRE(m.texcoord_set_count == 1);
+  const float *appearance = nullptr;
+  REQUIRE(x3d_mesh_texcoord_set(mesh, 0, &appearance) == X3D_OK);
+  REQUIRE(appearance != nullptr);
+  for (size_t i = 0; i < m.vertex_count; ++i) {
+    CHECK(appearance[2 * i] == doctest::Approx(m.positions[3 * i]));
+    CHECK(appearance[2 * i + 1] == doctest::Approx(m.positions[3 * i + 1]));
+  }
   uint64_t atlas = 0, revision = 9;
   REQUIRE(x3d_mesh_glyph_atlas(mesh, &atlas, &revision) == X3D_OK);
   CHECK(atlas == 7);

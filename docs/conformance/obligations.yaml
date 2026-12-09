@@ -7975,10 +7975,28 @@
 
 - id: text-prose-texture-coordinates
   source: 15.2.1.2/prose/1
+  surface: runtime
+  status: verified
+  summary: "Text appearance texture coordinates start at the first justified string origin, increase right and up, and use font height as the unit on both axes. The SDK applies appearance transforms to those coordinates and keeps glyph coverage coordinates separate."
+  evidence:
+    - "native:Text appearance UVs use the first justified origin and font height"
+    - "native:C feed: a host glyph handler gives Text metrics and atlas texcoords"
+    - "native:CPU Text samples appearance and glyph coverage independently after a texture transform"
+  sdk:
+    disposition: sdk
+
+- id: text-prose-texture-coordinates-opengl
+  source: 15.2.1.2/prose/1
+  split_from: text-prose-texture-coordinates
   surface: host
   status: gap
-  summary: "Text appearance texture coordinates start at the first justified string origin, increase right and up, and use font height as the unit on both axes."
-  remaining: "The render mesh uses atlas coordinates for glyph coverage. Verify a distinct appearance texture coordinate path and host sampling at the justified origin."
+  summary: "The OpenGL example samples authored Text appearance textures with the SDK surface coordinates and applies the host glyph atlas for coverage."
+  remaining: "Bind and sample the separate appearance and glyph coordinates in the OpenGL Text draw."
+  sdk:
+    disposition: host
+    owner: OpenGL example renderer
+    configuration: OpenGL example using a glyph atlas and an authored Text appearance texture
+    acceptance: "Render a justified glyph over a two-colour texture and verify that changing TextureTransform moves the sampled colours while the glyph silhouette remains fixed."
 
 - id: text-prose-font-resolution
   source: 15.2.2.2@2afd7d740140

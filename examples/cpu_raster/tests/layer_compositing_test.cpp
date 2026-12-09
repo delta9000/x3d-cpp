@@ -383,6 +383,74 @@ TEST_CASE("CPU renderer centers off-axis orthographic geometry with uniform pixe
   }
 }
 
+TEST_CASE("CPU Text samples appearance and glyph coverage independently after a texture transform") {
+  const std::string scene = R"(<X3D profile='Full' version='4.0'><Scene>
+    <Background skyColor='0 0 1'/>
+    <OrthoViewpoint fieldOfView='-1 -1 1 1'/>
+    <Shape>
+      <Appearance>
+        <UnlitMaterial emissiveColor='1 1 1'/>
+        <PixelTexture image='2 1 3 0xff0000 0x00ff00'>
+          <TextureProperties boundaryModeS='CLAMP_TO_EDGE'
+            magnificationFilter='NEAREST_PIXEL' minificationFilter='NEAREST_PIXEL'/>
+        </PixelTexture>
+        <TextureTransform DEF='Map'/>
+      </Appearance>
+      <Text string='"X"'><FontStyle justify='"END" "FIRST"'/></Text>
+    </Shape>
+  </Scene></X3D>)";
+  rt::SessionOptions sessionOptions;
+  sessionOptions.meshOptions.fontMetrics = [](const rt::extract::FontKey &) {
+    rt::extract::GlyphMetrics glyph;
+    glyph.advanceEm = 1.0f;
+    glyph.hasAtlasUv = true;
+    glyph.u0 = 0.125f;
+    glyph.u1 = 0.875f;
+    glyph.v1 = 1.0f;
+    return rt::extract::GlyphResult::makeReady(glyph);
+  };
+  auto session = rt::RuntimeSession::create(x3d::codec::parseDocument(scene),
+                                             std::move(sessionOptions));
+  session->context().setSurface({64, 64});
+  const auto initial = session->fullSnapshot();
+  REQUIRE(initial.added.size() == 1);
+  const auto id = initial.added.front();
+  const auto initialMesh = session->extractor().item(id).mesh;
+
+  cr::RenderOptions options;
+  options.width = options.height = 64;
+  auto draw = [&] {
+    return cr::renderScene(session->context(), session->extractor(), options);
+  };
+  const auto cells = draw();
+  checkPixel(cells, 8, 32, {1, 0, 0});
+  checkPixel(cells, 24, 32, {0, 1, 0});
+
+  const std::uint8_t coverage[] = {255, 255, 255, 255, 255, 255, 255, 0};
+  const auto atlas = cr::Texture::fromRGBA8(coverage, 2, 1, false, false, false);
+  options.glyphAtlas = &atlas;
+  const auto glyph = draw();
+  checkPixel(glyph, 8, 32, {1, 0, 0});
+  checkPixel(glyph, 24, 32, {0, 0, 1});
+
+  const auto transform = session->scene().resolve("Map");
+  REQUIRE(transform);
+  REQUIRE(session->context().writeField(transform.get(), "translation",
+                                        x3d::core::SFVec2f{0.5f, 0}) ==
+          rt::FieldWriteResult::Ok);
+  session->tick(1);
+  const auto delta = session->delta();
+  REQUIRE(delta.updatedGeometry.size() == 1);
+  CHECK(delta.updatedGeometry.front() == id);
+  const auto updatedMesh = session->extractor().item(id).mesh;
+  CHECK(updatedMesh->texcoords == initialMesh->texcoords);
+  CHECK(updatedMesh->texcoordSets.at(0).at(0).x == doctest::Approx(0.5f));
+
+  const auto transformed = draw();
+  checkPixel(transformed, 8, 32, {0, 1, 0});
+  checkPixel(transformed, 24, 32, {0, 0, 1});
+}
+
 TEST_CASE("CPU renderer headlight follows viewer rotation and honors NavigationInfo across profiles") {
   for (const std::string profile : {"Interchange", "Interactive", "Immersive", "MPEG4Interactive",
                                     "CADInterchange", "MedicalInterchange", "Full"}) {
