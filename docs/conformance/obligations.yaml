@@ -17839,11 +17839,10 @@
 - id: lighting-prose-level-three
   source: 17.5/table-17.6/12
   surface: reference
-  status: partial
-  summary: "The X3D 4.0 Level 3 table names EnvironmentLight, while the X3D 4.0 concrete node clauses and UOM omit its definition."
+  status: verified
+  summary: "The X3D 4.1 editors identify EnvironmentLight in the X3D 4.0 Level 3 table as an incorrect listing. The SDK follows the concrete node definition and applies the 4.1 version boundary."
   evidence: ["native:node types and fields carry the version that introduced them", "native:X3D 4.0 Lighting admission follows Table 17.6 node levels and prerequisites"]
   finding: LIGHT-ENVIRONMENT-EDITION
-  remaining: "Resolve the effect of the table's EnvironmentLight row on a strict X3D 4.0 Level 3 claim. The SDK currently admits the defined Level 3 lights and recognizes the 4.1 definition in 4.1 documents."
   sdk:
     disposition: sdk
 
@@ -17863,7 +17862,7 @@
   surface: host
   status: external
   summary: "The Level 3 browser presents all fields of the lower-level lights and supports Physical and Unlit shading."
-  remaining: "Verify presentation in the configured renderer. EnvironmentLight applicability is tracked in the source row."
+  remaining: "Verify the defined X3D 4.0 lights and the required shading models in the configured renderer."
   sdk:
     disposition: host
     owner: X3D application integration maintainers
