@@ -183,6 +183,10 @@ void noteLayoutEnumSyntax(const FieldInfo &field, const std::string &wire);
 void noteValueSyntax(const std::string &node, const std::string &field,
                      X3DFieldType type, const std::string &wire);
 
+// §33.4.3: the first four words are signed MFInt32 header values. Texels
+// also accept unsigned packed pixels from §5.3.6 and preserve their 32 bits.
+x3d::core::MFInt32 parsePixelTexture3DImage(const std::string &wire);
+
 // Strict text codec over FieldValue (runtime/FieldValue.hpp), for input that
 // must be rejected rather than repaired: a wire protocol or a tool argument.
 // The lenient parseValue above stays the reader's path.

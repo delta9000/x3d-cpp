@@ -3,6 +3,7 @@
 #include "doctest/doctest.h"
 #include "x3d/sdk.hpp"
 #include "x3d/nodes/FontStyle.hpp"
+#include "x3d/nodes/PixelTexture3D.hpp"
 #include "x3d/nodes/ScreenFontStyle.hpp"
 #include "x3d/nodes/Text.hpp"
 
@@ -1230,6 +1231,54 @@ TEST_CASE("validate checks authored 3D texture volumes") {
   REQUIRE(ranges.size() == 2);
   CHECK(ranges[0].message.ends_with("requires positive power-of-two dimensions"));
   CHECK(ranges[1].message.ends_with("component count must be between 0 and 4"));
+}
+
+TEST_CASE("PixelTexture3D packed RGBA words survive X3D readers and writers") {
+  const sdk::X3DDocument inputs[] = {
+      parse(R"(<X3D version='4.0' profile='Full'><Scene><Shape><Appearance>
+        <PixelTexture3D DEF='Voxels' image='4 1 1 4 0x80000000 0xff102080 0xFFFFFFFF -1'/>
+      </Appearance></Shape></Scene></X3D>)"),
+      sdk::parseDocument(R"(#X3D V4.0 utf8
+PROFILE Full
+Shape { appearance Appearance { texture DEF Voxels PixelTexture3D {
+  image [4 1 1 4 0x80000000 0xff102080 0xFFFFFFFF -1]
+} } }
+)", sdk::Encoding::ClassicVRML),
+      sdk::parseDocument(R"({"X3D":{"@version":"4.0","@profile":"Full","Scene":{"-children":[
+        {"Shape":{"-appearance":{"Appearance":{"-texture":{"PixelTexture3D":{
+          "@DEF":"Voxels","@image":[4,1,1,4,2147483648,4279246976,4294967295,-1]}}}}}}
+      ]}}})", sdk::Encoding::JSON),
+  };
+
+  const x3d::core::MFInt32 expected{4, 1, 1, 4, -2147483647 - 1, -15720320, -1, -1};
+  const auto checkImage = [&](const sdk::X3DDocument &doc) {
+    const auto texture = std::dynamic_pointer_cast<x3d::nodes::PixelTexture3D>(doc.scene.resolve("Voxels"));
+    REQUIRE(texture);
+    CHECK(texture->getImage() == expected);
+    CHECK(only(doc, Category::Value).empty());
+    CHECK(only(doc, Category::Range).empty());
+  };
+
+  for (const auto &doc : inputs) {
+    checkImage(doc);
+    for (const auto &encoded : {sdk::XmlWriter().writeDocument(doc),
+                                sdk::VrmlWriter().writeDocument(doc),
+                                sdk::JsonWriter().writeDocument(doc)})
+      checkImage(sdk::parseDocument(encoded));
+  }
+}
+
+TEST_CASE("validate diagnoses malformed or overflowing PixelTexture3D words") {
+  for (const std::string image : {"4 0x80000000 1 1 0", "4 1 1 1 0x100000000",
+                                  "4 1 1 1 4294967296", "4 1 1 1 -2147483649",
+                                  "4 1 1 1 0xffZ"}) {
+    CAPTURE(image);
+    const std::string xml = "<X3D version='4.0' profile='Full'><Scene><Shape><Appearance>"
+        "<PixelTexture3D image='" + image + "'/></Appearance></Shape></Scene></X3D>";
+    const auto diagnostics = only(parse(xml.c_str()), Category::Value);
+    REQUIRE(diagnostics.size() == 1);
+    CHECK(diagnostics.front().message.starts_with("PixelTexture3D.image="));
+  }
 }
 
 TEST_CASE("validate allows at most two FontStyle justification axes") {

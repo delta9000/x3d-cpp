@@ -1189,14 +1189,20 @@ ValueDiagnosticScope::ValueDiagnosticScope(std::vector<ValueDiagnostic> &sink)
 
 ValueDiagnosticScope::~ValueDiagnosticScope() { activeValueSink = previous_; }
 
+static void recordValueDiagnostic(const std::string &node, const std::string &field,
+                                  const std::string &wire, std::string problem) {
+  if (!activeValueSink) return;
+  std::string shown = wire.size() > 64 ? wire.substr(0, 61) + "..." : wire;
+  activeValueSink->push_back({node, field, std::move(shown), std::move(problem)});
+}
+
 void noteLayoutEnumSyntax(const FieldInfo &field, const std::string &wire) {
   if (!activeValueSink) return;
   for (const auto &token : parseMFString(wire)) {
     if (std::ranges::find(field.enumTokens, std::string_view(token)) != field.enumTokens.end())
       continue;
-    std::string shown = wire.size() > 64 ? wire.substr(0, 61) + "..." : wire;
-    activeValueSink->push_back({"Layout", field.x3dName, std::move(shown),
-                                "contains a value outside the declared vocabulary"});
+    recordValueDiagnostic("Layout", field.x3dName, wire,
+                          "contains a value outside the declared vocabulary");
     return;
   }
 }
@@ -1204,10 +1210,43 @@ void noteLayoutEnumSyntax(const FieldInfo &field, const std::string &wire) {
 void noteValueSyntax(const std::string &node, const std::string &field,
                      X3DFieldType type, const std::string &wire) {
   if (!activeValueSink) return;
-  auto problem = checkValueSyntax(type, wire);
-  if (!problem) return;
-  std::string shown = wire.size() > 64 ? wire.substr(0, 61) + "..." : wire;
-  activeValueSink->push_back({node, field, std::move(shown), std::move(*problem)});
+  if (auto problem = checkValueSyntax(type, wire))
+    recordValueDiagnostic(node, field, wire, std::move(*problem));
+}
+
+MFInt32 parsePixelTexture3DImage(const std::string &wire) {
+  MFInt32 image;
+  const auto tokens = tokenize(wire);
+  image.reserve(tokens.size());
+  bool reported = false;
+  for (const auto &token : tokens) {
+    std::string_view digits(token);
+    const bool negative = digits.starts_with("-");
+    if (negative || digits.starts_with("+")) digits.remove_prefix(1);
+    const bool hex = digits.starts_with("0x") || digits.starts_with("0X");
+    if (hex) digits.remove_prefix(2);
+    std::uint32_t magnitude = 0;
+    const auto end = digits.data() + digits.size();
+    const auto [parsed, error] = std::from_chars(digits.data(), end, magnitude,
+                                                hex ? 16 : 10);
+    const std::int64_t value = negative ? -static_cast<std::int64_t>(magnitude)
+                                        : magnitude;
+    const bool header = image.size() < 4;
+    if (error != std::errc{} || parsed != end ||
+        value < std::numeric_limits<std::int32_t>::min() ||
+        (header && value > std::numeric_limits<std::int32_t>::max())) {
+      if (!reported) {
+        recordValueDiagnostic("PixelTexture3D", "image", wire,
+                              "'" + token + (header ? "' is not a signed 32-bit header value"
+                                                     : "' is not a packed 32-bit texel"));
+        reported = true;
+      }
+      image.push_back(0);
+    } else {
+      image.push_back(static_cast<std::int32_t>(value));
+    }
+  }
+  return image;
 }
 
 namespace {
