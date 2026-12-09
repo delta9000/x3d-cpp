@@ -262,6 +262,8 @@ TEST_CASE("material system: texturesOf: Appearance.texture stands in for a NULL 
     setF(shared, "url", std::any(MFString{"shared.png"}));
     auto mat = createX3DNode(c.material);
     setF(mat, c.otherField, std::any(std::shared_ptr<X3DNode>(other)));
+    const std::string mapping = std::string(c.mixedField) + "Mapping";
+    setF(mat, mapping.c_str(), std::any(SFString{"detail"}));
     auto app = createX3DNode("Appearance");
     setF(app, "material", std::any(std::shared_ptr<X3DNode>(mat)));
     setF(app, "texture", std::any(std::shared_ptr<X3DNode>(shared)));
@@ -272,6 +274,8 @@ TEST_CASE("material system: texturesOf: Appearance.texture stands in for a NULL 
     CHECK((texs[0].url[0] == "other.png"));
     CHECK((texs[1].slot == TextureRef::Slot::BaseColor));
     CHECK((texs[1].url[0] == "shared.png"));
+    CHECK(texs[1].appearanceTexture);
+    CHECK(texs[1].texCoordMapping.empty());
 
     // The material's own mixed texture displaces it.
     auto own = createX3DNode("ImageTexture");
@@ -283,8 +287,17 @@ TEST_CASE("material system: texturesOf: Appearance.texture stands in for a NULL 
       CHECK((r.url[0] != "shared.png"));
     bool hasMixed = false;
     for (const TextureRef &r : texs)
-      hasMixed = hasMixed || (r.slot == c.mixedSlot && r.url[0] == "own.png");
+      hasMixed = hasMixed || (r.slot == c.mixedSlot && r.url[0] == "own.png" &&
+                             !r.appearanceTexture && r.texCoordMapping == "detail");
     CHECK(hasMixed);
+
+    // Empty URL disables the authored volume without exposing the fallback.
+    auto disabled = createX3DNode("ImageTexture3D");
+    setF(mat, c.mixedField, std::any(SFNode{disabled}));
+    texs = texturesOf(app.get());
+    REQUIRE(texs.size() == 1);
+    CHECK(texs[0].slot == c.otherSlot);
+    CHECK_FALSE(texs[0].appearanceTexture);
   }
 }
 
@@ -505,10 +518,7 @@ TEST_CASE("material system: mismatched front and back models fail the constraint
   CHECK((m.backMaterialConstraintMet == false));
 }
 
-// backMaterialConstraintMet also compares the texture set.
-// Front and back each bind a diffuseTexture => same model + same slot set
-// => met. Back textures come from the back material node.
-TEST_CASE("material system: backMaterialConstraintMet also compares the texture set") {
+TEST_CASE("material system: back materials require identical texture references and mappings") {
   auto frontTex = createX3DNode("ImageTexture");
   auto backTex = createX3DNode("ImageTexture");
   auto frontMat = createX3DNode("Material");
@@ -523,7 +533,13 @@ TEST_CASE("material system: backMaterialConstraintMet also compares the texture 
   CHECK((m.backMaterial != nullptr));
   CHECK((m.backMaterial->textures.size() == 1));
   CHECK((m.backMaterial->textures[0].slot == TextureRef::Slot::Diffuse));
-  CHECK((m.backMaterialConstraintMet == true));
+  CHECK_FALSE(m.backMaterialConstraintMet);
+
+  // Sharing the actual texture node is equivalent to DEF/USE.
+  setF(backMat, "diffuseTexture", std::any(std::shared_ptr<X3DNode>(frontTex)));
+  CHECK(materialOf(app.get()).backMaterialConstraintMet);
+  setF(backMat, "diffuseTextureMapping", std::any(SFString{"other"}));
+  CHECK_FALSE(materialOf(app.get()).backMaterialConstraintMet);
 }
 
 // front has a texture, back has none => slot set differs => not
@@ -541,6 +557,23 @@ TEST_CASE("material system: differing texture slots fail the constraint") {
   CHECK((m.backMaterial != nullptr));
   CHECK((m.backMaterial->textures.empty()));
   CHECK((m.backMaterialConstraintMet == false));
+}
+
+TEST_CASE("material system: a valid back material shares the Appearance texture fallback") {
+  auto front = createX3DNode("PhysicalMaterial");
+  auto back = createX3DNode("PhysicalMaterial");
+  auto texture = createX3DNode("PixelTexture");
+  auto appearance = createX3DNode("Appearance");
+  setF(appearance, "material", std::any(SFNode{front}));
+  setF(appearance, "backMaterial", std::any(SFNode{back}));
+  setF(appearance, "texture", std::any(SFNode{texture}));
+  const auto m = materialOf(appearance.get());
+  CHECK(m.backMaterialConstraintMet);
+  REQUIRE(m.backMaterial);
+  REQUIRE(m.textures.size() == 1);
+  REQUIRE(m.backMaterial->textures.size() == 1);
+  CHECK(m.backMaterial->textures.front().sourceNode.lock() == texture);
+  CHECK(m.backMaterial->textures.front().appearanceTexture);
 }
 
 TEST_CASE("material system: no backMaterial meets the constraint") {

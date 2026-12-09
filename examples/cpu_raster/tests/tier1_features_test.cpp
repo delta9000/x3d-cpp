@@ -3,11 +3,14 @@
 // Appearance.backMaterial, and (C) TextureCoordinateGenerator (Sphere) UVs.
 // Behavioural assertions through the public render/shader API.
 #include "RenderItem.hpp"
+#include "RuntimeSession.hpp"
+#include "X3DParse.hpp"
 #include "cpuraster/MaterialShader.hpp"
 #include "cpuraster/SceneRender.hpp"
 
 #include <cstdio>
 #include <memory>
+#include <string>
 #include <vector>
 
 using namespace x3d::cpuraster;
@@ -93,6 +96,33 @@ int main() {
     fs(frag({0, 0, -3}, {0, 0, 1}, /*front=*/false), ob);
     CHECK(of.x > of.z + 0.1f); // front red-dominant
     CHECK(ob.z > ob.x + 0.1f); // back blue-dominant
+  }
+
+  {
+    // A clockwise face points away from the camera. Matching mappings use
+    // the green back material. A mismatch recovers with the red front.
+    for (const bool matching : {true, false}) {
+      const std::string scene =
+          "<X3D profile='Full' version='4.0'><Scene>"
+          "<Viewpoint position='0 0 5'/><Shape><Appearance>"
+          "<UnlitMaterial emissiveColor='1 0 0' emissiveTextureMapping='ink'>"
+          "<PixelTexture DEF='Ink' containerField='emissiveTexture' image='1 1 3 0xffffff'/>"
+          "</UnlitMaterial><UnlitMaterial containerField='backMaterial' emissiveColor='0 1 0'"
+          " emissiveTextureMapping='" + std::string(matching ? "ink" : "other") + "'>"
+          "<PixelTexture USE='Ink' containerField='emissiveTexture'/>"
+          "</UnlitMaterial></Appearance>"
+          "<IndexedFaceSet solid='false' coordIndex='0 1 2 -1'>"
+          "<Coordinate point='-2 -2 0  0 2 0  2 -2 0'/>"
+          "</IndexedFaceSet></Shape></Scene></X3D>";
+      auto session = x3d::runtime::RuntimeSession::create(x3d::codec::parseDocument(scene));
+      session->fullSnapshot();
+      RenderOptions options;
+      options.width = options.height = 32;
+      const auto fb = renderScene(session->context(), session->extractor(), options);
+      const auto color = fb.colorAt(16, 16);
+      CHECK(matching ? color.y > 0.9f && color.x < 0.1f
+                     : color.x > 0.9f && color.y < 0.1f);
+    }
   }
 
   // C) ==

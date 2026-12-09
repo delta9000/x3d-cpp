@@ -415,8 +415,9 @@ typedef struct x3d_material_data {
   uint8_t filled, hatched;
   float hatch_color[3];
   int32_t hatch_style;
-  /* §12.2.3: the back material has the front's model and texture slots. A
-   * host may draw both faces with the front when it is 0. 1 without one. */
+  /* §12.2.3: an authored back material shares the front's one-sided class,
+   * texture node references and mappings. A host may draw both faces with
+   * the front when this is 0. */
   uint8_t back_material_constraint_met;
 } x3d_material_data;
 
