@@ -157,9 +157,15 @@ host's requested width using the speaker rules and applies
 
 ## Spatial sound
 
-`SpatialSound` uses equal-power panning, or [HRTF](#hrtf) when enabled, and the Linear, Inverse, or
-Exponential distance model. The panner takes the source's world `location`
-and the listener's world `position` and `orientation`.
+`SpatialSound` mixes graph inputs before panning. Its equal-power path mixes
+to at most two channels and pans by horizontal azimuth. `enableHRTF` selects
+the [HRTF path](#hrtf) when spatialization is enabled. The panner takes the
+source's world `location` and the listener's world `position` and `orientation`.
+
+The Linear, Inverse, and Exponential distance models hold the gain reached at
+`maxDistance` for more distant sources. Cone gain interpolates between the
+inner and outer angles. `intensity` uses the same decibel mapping as
+[classic Sound](#sound-node).
 
 | Listener source | Rule |
 |---|---|

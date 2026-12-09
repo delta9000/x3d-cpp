@@ -114,6 +114,95 @@ struct HrtfRig {
 };
 } // namespace
 
+TEST_CASE("SpatialSound pans mixed stereo with the Web Audio equal-power law") {
+  auto stereo = buffer({0.5f, -0.25f});
+  stereo->setNumberOfChannels(2);
+  auto emitter = std::make_shared<SpatialSound>();
+  emitter->setReferenceDistance(4);
+  emitter->setChildren(MFNode{stereo, buffer({0.125f})});
+  bool spatialize = true;
+  SUBCASE("spatialize TRUE pans the stereo mix") {}
+  SUBCASE("spatialize FALSE keeps each channel") { spatialize = false; }
+  emitter->setSpatializeUnchecked(spatialize);
+  SoundScene scene({emitter});
+  double now = 0;
+  const auto check = [&](SFVec3f location, double left, double right) {
+    emitter->setLocation(location);
+    scene.ctx.tick(++now);
+    const auto out = scene.stereo(1);
+    REQUIRE(out.size() == 2);
+    CHECK(out[0] == doctest::Approx(left).epsilon(1e-5));
+    CHECK(out[1] == doctest::Approx(right).epsilon(1e-5));
+  };
+  check({0, 0, -2}, 0.625, -0.125);
+  if (spatialize) {
+    const double half = std::sqrt(0.5);
+    check({1, 2, -1}, 0.625 * half, -0.125 + 0.625 * half);
+    check({-1, 2, 1}, 0.625 - 0.125 * half, -0.125 * half);
+    check({2, 0, 0}, 0.0, 0.5);
+    check({-2, 0, 0}, 0.5, 0.0);
+  } else {
+    check({2, 0, 0}, 0.625, -0.125);
+  }
+}
+
+TEST_CASE("SpatialSound obeys distance caps and cone boundaries") {
+  auto emitter = std::make_shared<SpatialSound>();
+  emitter->setChildren(MFNode{buffer({0.5f})});
+  emitter->setReferenceDistance(2.0f);
+  emitter->setMaxDistance(10.0f);
+  emitter->setRolloffFactor(0.5f);
+  emitter->setSpatializeUnchecked(false);
+  SoundScene scene({emitter});
+  double now = 0;
+  const auto levelAt = [&](SFVec3f viewer) {
+    scene.ctx.setViewerWorldPose(Mat4::translation(viewer));
+    scene.ctx.tick(++now);
+    return rmsStereo(scene.stereo(1)) / (0.5 / std::sqrt(2.0));
+  };
+  using Model = x3d::core::DistanceModelChoices;
+  struct DistanceCase {
+    Model model;
+    double atLimit;
+  };
+  for (const auto &test : {DistanceCase{Model::LINEAR, 0.5},
+                           DistanceCase{Model::INVERSE, 1.0 / 3.0},
+                           DistanceCase{Model::EXPONENTIAL, std::sqrt(0.2)}}) {
+    CAPTURE(static_cast<int>(test.model));
+    emitter->setDistanceModel(test.model);
+    CHECK(levelAt({0, 0, 1}) == doctest::Approx(1.0));
+    CHECK(levelAt({0, 0, 2}) == doctest::Approx(1.0));
+    CHECK(levelAt({0, 0, 10}) == doctest::Approx(test.atLimit));
+    CHECK(levelAt({0, 0, 20}) == doctest::Approx(test.atLimit));
+  }
+
+  emitter->setReferenceDistance(0.0f);
+  for (const auto model : {Model::INVERSE, Model::EXPONENTIAL}) {
+    emitter->setDistanceModel(model);
+    CHECK(levelAt({0, 0, 0}) == 0.0);
+    CHECK(levelAt({0, 0, 10}) == 0.0);
+  }
+  emitter->setDistanceModel(Model::LINEAR);
+  CHECK(levelAt({0, 0, 0}) == doctest::Approx(1.0));
+
+  emitter->setReferenceDistance(10.0f);
+  CHECK(levelAt({0, 0, 9}) == doctest::Approx(1.0));
+  CHECK(levelAt({0, 0, 10}) == doctest::Approx(0.5));
+  emitter->setReferenceDistance(2.0f);
+  emitter->setRolloffFactor(0.0f);
+  emitter->setConeInnerAngle(float(std::acos(-1.0) / 3));
+  emitter->setConeOuterAngle(float(2 * std::acos(-1.0) / 3));
+  emitter->setConeOuterGain(0.25f);
+  CHECK(levelAt({1, 0, std::sqrt(3.0f)}) == doctest::Approx(1.0)); // 30 degrees.
+  CHECK(levelAt({1, 0, 1}) == doctest::Approx(0.625));             // 45 degrees.
+  CHECK(levelAt({std::sqrt(3.0f), 0, 1}) == doctest::Approx(0.25)); // 60 degrees.
+  CHECK(levelAt({2, 0, 0}) == doctest::Approx(0.25));
+  emitter->setIntensity(0.5f);
+  CHECK(levelAt({0, 0, 1}) == doctest::Approx(std::sqrt(0.1)));
+  emitter->setIntensity(0.0f);
+  CHECK(levelAt({0, 0, 1}) == 0.0);
+}
+
 TEST_CASE("SpatialSound HRTF delays and shadows the far ear") {
   SUBCASE("a source on the right reaches the right ear first") {
     HrtfRig rig({2, 0, 0}, buffer(impulse(4800)));

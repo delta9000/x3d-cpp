@@ -19533,10 +19533,12 @@
 - id: sound-prose-spatial-panner
   source: 16.4.18/prose/8
   surface: host
-  status: partial
-  summary: "SpatialSound applies cone gain interpolation and LINEAR, INVERSE or EXPONENTIAL distance models with reference distance, rolloff and maximum distance. HRTF is conditional on availability. Graph children mix before evaluation."
-  evidence: ["native:SpatialSound uses the selected listener pose, cone and distance parameters", "native:SpatialSound HRTF delays and shadows the far ear"]
-  remaining: "Verify each distance law, exact cone boundaries and HRTF selection in a configured backend."
+  status: verified
+  summary: "SpatialSound mixes graph inputs before applying cone gain, the selected distance law, and equal-power stereo panning or the available HRTF path."
+  evidence: ["scene:Sound/spatial-distance-models:audio.rms", "native:SpatialSound obeys distance caps and cone boundaries", "native:SpatialSound pans mixed stereo with the Web Audio equal-power law", "native:SpatialSound uses the selected listener pose, cone and distance parameters", "native:SpatialSound HRTF delays and shadows the far ear"]
+  finding: SOUND-SPATIAL-PANNER
+  sdk:
+    disposition: sdk
 
 - id: sound-prose-stream-destination
   source: 16.4.19/prose/1

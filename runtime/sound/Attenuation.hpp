@@ -46,44 +46,39 @@ inline double ellipsoidAttenuation(const NodeParams &np) {
   return std::pow(10.0, -(d - rMin) / (rMax - rMin));
 }
 
+// §16.4.18 uses the same intensity field definition as classic Sound.
+inline double soundIntensityGain(float intensity) {
+  return intensity > 0.0f ? std::pow(10.0, double(intensity) - 1.0) : 0.0;
+}
+
 inline double ellipsoidGain(const NodeParams &np) {
-  // Zero mutes. Positive intensities interpolate in dB from -20 to 0.
-  const double intensityGain = np.intensity > 0.0f ? std::pow(10.0, double(np.intensity) - 1.0) : 0.0;
-  return ellipsoidAttenuation(np) * intensityGain;
+  return ellipsoidAttenuation(np) * soundIntensityGain(np.intensity);
 }
 
 /**
- * @brief The Web Audio distance gain of DistanceModel Linear, Inverse or
- *        Exponential at distance `d` (1 for Ellipsoid).
- * @details A referenceDistance <= 0 is clamped to a small positive floor so
- *          the inverse and exponential formulae stay defined.
+ * @brief §16.4.18 SpatialSound distance gain.
+ * @details X3D caps the distance used for attenuation at maxDistance.
  */
 inline double distanceGain(const NodeParams &np, double d) {
-  double ref = static_cast<double>(np.referenceDistance);
-  if (ref <= 0.0) ref = 1e-6;
-  const double maxD = static_cast<double>(np.maxDistance);
-  const double rolloff = static_cast<double>(np.rolloffFactor);
+  if (np.distanceModel == DistanceModel::Ellipsoid) return 1.0;
+  const double ref = np.referenceDistance;
+  const double maxD = np.maxDistance;
+  const double rolloff = np.rolloffFactor;
+  if (d < ref || maxD < ref) return 1.0;
+
+  const double distance = std::min(d, maxD);
   switch (np.distanceModel) {
+  case DistanceModel::Linear: {
+    const double span = maxD - ref;
+    const double fraction = span > 0 ? (distance - ref) / span : 1.0;
+    return std::max(0.0, 1.0 - rolloff * fraction);
+  }
+  case DistanceModel::Inverse:
+    return ref > 0 ? ref / (ref + rolloff * (distance - ref)) : 0.0;
+  case DistanceModel::Exponential:
+    return ref > 0 ? std::pow(distance / ref, -rolloff) : 0.0;
   case DistanceModel::Ellipsoid:
     return 1.0;
-  case DistanceModel::Linear: {
-    // gain = 1 - rolloff * (clamp(d, ref, max) - ref) / (max - ref), in [0, 1].
-    const double dClamped = d < ref ? ref : (d > maxD ? maxD : d);
-    const double denom = maxD - ref;
-    const double g = denom > 1e-12 ? 1.0 - rolloff * (dClamped - ref) / denom : 1.0;
-    return g < 0.0 ? 0.0 : g;
-  }
-  case DistanceModel::Inverse: {
-    // gain = ref / (ref + rolloff * (max(d, ref) - ref))
-    const double dEffective = d < ref ? ref : d;
-    const double denom = ref + rolloff * (dEffective - ref);
-    return denom > 1e-12 ? ref / denom : 1.0;
-  }
-  case DistanceModel::Exponential: {
-    // gain = (max(d, ref) / ref) ^ (-rolloff)
-    const double dEffective = d < ref ? ref : d;
-    return std::pow(dEffective / ref, -rolloff);
-  }
   }
   return 1.0;
 }
@@ -112,7 +107,7 @@ inline double listenerLevel(const NodeParams &np) {
       level *= angle >= outer ? np.coneOuterGain
                               : std::lerp(1.0, double(np.coneOuterGain), (angle - inner) / (outer - inner));
   }
-  return level * double(np.intensity) * np.gain;
+  return level * soundIntensityGain(np.intensity) * np.gain;
 }
 
 } // namespace x3d::runtime

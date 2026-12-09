@@ -677,7 +677,7 @@ struct BuiltinDspBackend::Impl {
     return widest;
   }
 
-  AudioBlock sumInputs(Node &n, const Pull &pull, int width = 0) {
+  AudioBlock sumInputs(Node &n, const Pull &pull, int width = 0, int maxWidth = kMaxAudioChannels) {
     int widest = 0;
     std::vector<const AudioBlock *> inputs;
     inputs.reserve(n.inputs.size());
@@ -689,7 +689,8 @@ struct BuiltinDspBackend::Impl {
     }
     AudioBlock out;
     n.measurements.channelCount = widest;
-    out.clear(pull.frames, width == 0 ? mixWidth(n.params, std::max(1, widest)) : width);
+    const int mixChannels = width == 0 ? mixWidth(n.params, std::max(1, widest)) : width;
+    out.clear(pull.frames, std::min(mixChannels, maxWidth));
     for (const auto *input : inputs) mixInto(out, *input, n.params.channelInterpretation);
     return out;
   }
@@ -730,7 +731,8 @@ struct BuiltinDspBackend::Impl {
       pull.path = voice.pannerPath;
       pull.pitch *= dopplerRatio(np, dx, dy, dz, d);
     }
-    AudioBlock in = sumInputs(n, pull, classicSound ? 0 : 1);
+    const bool binaural = np.hrtf && np.spatialize;
+    AudioBlock in = sumInputs(n, pull, binaural ? 1 : 0, classicSound ? kMaxAudioChannels : 2);
 
     // 2. Distance (or ellipsoid), cone, intensity and gain (Attenuation.hpp).
     const double distGain = listenerLevel(np);
@@ -764,43 +766,45 @@ struct BuiltinDspBackend::Impl {
       sz = std::clamp(fX * srcX + fY * srcY + fZ * srcZ, -1.0, 1.0);
     }
 
-    double gL;
-    double gR;
-    if (classicSound && np.spatialize) {
-      // §16.2.3 and Figure 16.1: centre front and rear, and pan from the
-      // angle in the listener's horizontal plane to either side.
-      const double azimuth = std::hypot(sx, sz) > 1e-12 ? std::atan2(sx, std::abs(sz)) : 0.0;
-      const double pan = 0.5 + azimuth / kPi;
-      gL = 1.0 - pan * pan;
-      gR = 1.0 - (1.0 - pan) * (1.0 - pan);
-    } else {
-      // Equal-power panning for SpatialSound, or a centred mono signal.
-      const double azNorm = np.spatialize ? sx : 0.0;
-      const double theta = (azNorm * 0.5 + 0.5) * (kPi / 2.0);
-      gL = std::cos(theta);
-      gR = std::sin(theta);
-    }
-
-    if (classicSound && in.channels > 1) {
-      voice.hrtf.primed = false;
-      applyGain(in, static_cast<float>(distGain));
-      if (np.spatialize) {
-        for (std::size_t i = 0; i < in.samples.size(); i += in.channels) {
-          in.samples[i] *= static_cast<float>(gL);
-          in.samples[i + 1] *= static_cast<float>(gR);
-        }
-      }
-      voice.block = std::move(in);
-      return;
-    }
-
-    voice.block.clear(pull.frames, 2);
-    if (np.hrtf && np.spatialize) {
+    if (binaural) {
+      voice.block.clear(pull.frames, 2);
       renderHrtf(voice, in, np, sx, sy, sz, distGain, pull.sampleRate);
       return;
     }
     voice.hrtf.primed = false;
 
+    // Fold the rear hemisphere onto the front for both stereo pan laws.
+    const double azimuth = np.spatialize && std::hypot(sx, sz) > 1e-12
+        ? std::atan2(sx, std::abs(sz)) : 0.0;
+    const double pan = 0.5 + azimuth / kPi;
+    const bool squaredPan = classicSound && np.spatialize;
+    const double gL = squaredPan ? 1.0 - pan * pan : std::cos(pan * (kPi / 2.0));
+    const double gR = squaredPan ? 1.0 - (1.0 - pan) * (1.0 - pan) : std::sin(pan * (kPi / 2.0));
+
+    if (in.channels > 1) {
+      if (squaredPan) {
+        for (std::size_t i = 0; i < in.samples.size(); i += in.channels) {
+          in.samples[i] *= static_cast<float>(gL);
+          in.samples[i + 1] *= static_cast<float>(gR);
+        }
+      } else if (!classicSound && azimuth != 0.0) {
+        // Web Audio equal-power stereo panning keeps the near channel and
+        // distributes the far channel to both speakers.
+        const int nearChannel = azimuth > 0 ? 1 : 0;
+        const int farChannel = 1 - nearChannel;
+        const float crossGain = static_cast<float>(std::sin(std::abs(azimuth)));
+        const float farGain = static_cast<float>(std::cos(azimuth));
+        for (std::size_t i = 0; i < in.samples.size(); i += 2) {
+          in.samples[i + nearChannel] += in.samples[i + farChannel] * crossGain;
+          in.samples[i + farChannel] *= farGain;
+        }
+      }
+      applyGain(in, static_cast<float>(distGain));
+      voice.block = std::move(in);
+      return;
+    }
+
+    voice.block.clear(pull.frames, 2);
     for (std::size_t i = 0; i < in.samples.size(); ++i) {
       const double sample = in.samples[i] * distGain;
       voice.block.samples[2 * i] = static_cast<float>(sample * gL);

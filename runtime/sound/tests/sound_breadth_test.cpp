@@ -854,17 +854,19 @@ TEST_CASE("SpatialSound uses the selected listener pose, cone and distance param
     rig.ctx.postEvent(source.get(), "intensity", SFFloat{0.5});
     rig.ctx.postEvent(listener.get(), "gain", SFFloat{0.5});
     rig.ctx.tick(1);
-    CHECK(rmsR(rig.stereo(1)) == doctest::Approx(0.75 * 0.125));
+    // Linear distance gain, the two authored linear gains, and -10 dB intensity.
+    const double expected = 0.75 * 0.5 * 0.5 * std::sqrt(0.1);
+    CHECK(rmsR(rig.stereo(1)) == doctest::Approx(expected));
     rig.ctx.postEvent(source.get(), "direction", SFVec3f{1, 0, 0});
     rig.ctx.tick(2);
-    CHECK(rmsR(rig.stereo(1)) == doctest::Approx(0.75 * 0.125 * 0.2));
+    CHECK(rmsR(rig.stereo(1)) == doctest::Approx(expected * 0.2));
     rig.ctx.postEvent(source.get(), "direction", SFVec3f{-1, 1, 0});
     rig.ctx.tick(3);
-    CHECK(rmsR(rig.stereo(1)) == doctest::Approx(0.75 * 0.125 * 0.6));
+    CHECK(rmsR(rig.stereo(1)) == doctest::Approx(expected * 0.6));
     rig.ctx.postEvent(source.get(), "coneInnerAngle", SFFloat{3});
     rig.ctx.postEvent(source.get(), "coneOuterAngle", SFFloat{6});
     rig.ctx.tick(4);
-    CHECK(rmsR(rig.stereo(1)) == doctest::Approx(0.75 * 0.125));
+    CHECK(rmsR(rig.stereo(1)) == doctest::Approx(expected));
   }
   SUBCASE("view tracking replaces the authored pose") {
     listener->setOrientation({0, 1, 0, static_cast<float>(std::acos(-1.0))});
