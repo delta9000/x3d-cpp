@@ -23,6 +23,7 @@ enum DirtyFlags : unsigned {
   DirtyField          = 1u << 3, // any other field changed
   DirtyBounds         = 1u << 4, // a node's local/world AABB needs recompute
   DirtyActiveChild    = 1u << 5, // selection changed; node references stay valid
+  DirtyHint           = 1u << 6, // application hint changed; scene state was unaffected
 };
 
 class DirtyTracker {

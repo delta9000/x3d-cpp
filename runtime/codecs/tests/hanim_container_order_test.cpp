@@ -6,6 +6,9 @@
 #include "X3DRuntime.hpp"
 #include "parse/ClassicVrmlReader.hpp"
 #include "parse/JsonReader.hpp"
+#include "x3d/nodes/HAnimHumanoid.hpp"
+#include "x3d/nodes/MetadataSet.hpp"
+#include "x3d/nodes/MetadataString.hpp"
 
 #include <string>
 
@@ -72,4 +75,38 @@ TEST_CASE("hanim_container_order: survives XML -> JSON -> VRML -> XML") {
   std::string xml = xw.writeDocument(vr.readDocument(vrml));
 
   assertAuthoredPlacement(xml);
+}
+
+TEST_CASE("HAnimHumanoid preserves info and equivalent metadata across encodings") {
+  const auto check = [](const runtime::X3DDocument &doc) {
+    const auto info = std::dynamic_pointer_cast<nodes::HAnimHumanoid>(doc.scene.resolve("AsInfo"));
+    const auto metadata = std::dynamic_pointer_cast<nodes::HAnimHumanoid>(doc.scene.resolve("AsMetadata"));
+    REQUIRE(info);
+    REQUIRE(metadata);
+    const core::MFString expected{"Author: Jane Doe", "Copyright: Example & Co."};
+    CHECK(info->getInfo() == expected);
+    const auto set = std::dynamic_pointer_cast<nodes::MetadataSet>(metadata->getMetadata());
+    REQUIRE(set);
+    CHECK(set->getName() == "credits");
+    REQUIRE(set->getValue().size() == 1);
+    const auto credits = std::dynamic_pointer_cast<nodes::MetadataString>(set->getValue().front());
+    REQUIRE(credits);
+    CHECK(credits->getName() == "text");
+    CHECK(credits->getValue() == expected);
+  };
+
+  const auto xml = codec::XmlReader{}.readDocument(R"(<X3D profile="Full" version="4.0"><Scene>
+    <HAnimHumanoid DEF="AsInfo" name="asInfo" info='"Author: Jane Doe" "Copyright: Example &amp; Co."'/>
+    <HAnimHumanoid DEF="AsMetadata" name="asMetadata">
+      <MetadataSet name="credits">
+        <MetadataString containerField="value" name="text" value='"Author: Jane Doe" "Copyright: Example &amp; Co."'/>
+      </MetadataSet>
+    </HAnimHumanoid>
+  </Scene></X3D>)");
+  check(xml);
+  const auto json = codec::JsonReader{}.readDocument(codec::JsonWriter{}.writeDocument(xml));
+  check(json);
+  const auto classic = codec::ClassicVrmlReader{}.readDocument(codec::VrmlWriter{}.writeDocument(json));
+  check(classic);
+  check(codec::XmlReader{}.readDocument(codec::XmlWriter{}.writeDocument(classic)));
 }

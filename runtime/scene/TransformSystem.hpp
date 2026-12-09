@@ -7,7 +7,6 @@
 #include "FieldRead.hpp"
 #include "GeoNodes.hpp"
 #include "DirtyTracker.hpp"
-#include "HAnimJointLimits.hpp"
 #include "Mat4.hpp"
 #include "RecursionLimits.hpp"
 #include "x3d/nodes/X3DNode.hpp"
@@ -223,9 +222,8 @@ public:
       // §37.3.1: translation and rotation place the collidable; no scale.
       return transformMatrix(getVec(n, "translation"), getRot(n, "rotation"), {1, 1, 1},
                              {0, 0, 0}, {0, 0, 1, 0});
-    const auto rotation = getRot(n, "rotation");
-    return transformMatrix(getVec(n, "translation"),
-                           type == "HAnimJoint" ? hanim::limitedJointRotation(*n, rotation) : rotation,
+    // HAnim joint limits are application hints (§26.3.3).
+    return transformMatrix(getVec(n, "translation"), getRot(n, "rotation"),
                            getVec(n, "scale"), getVec(n, "center"),
                            getRot(n, "scaleOrientation"));
   }
