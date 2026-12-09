@@ -5864,6 +5864,20 @@
     examples/cpu_raster/tests/material_shader_test.cpp unlit MASK; pixel model rules opaque, mask,
     mask-cutoff and blend.
 
+- id: ALPHA-BLEND-LAYER-ORDER
+  nodes: [Appearance]
+  clause: "12.4.2"
+  severity: low
+  status: closed
+  kind: interpretation
+  fields: [Appearance.alphaMode]
+  summary: "The ideal BLEND result implies back-to-front source-over for parallel faces at distinct depths."
+  note: >-
+    LayeredTransparency (tests/spec_models/transparency.py) reads the ideal BLEND
+    description as compositing the visible fragments from farthest to nearest
+    for its planar quads. An opaque fragment occludes BLEND fragments behind
+    it. The scene shuffles declarations independently of depth.
+
 - id: COLOR-RGBA-ALPHA
   nodes: [Color, ColorRGBA, Material]
   component: Rendering

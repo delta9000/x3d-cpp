@@ -240,8 +240,12 @@ add_test(NAME x3d_poc_spec_texture_pixels_gl
 add_test(NAME x3d_poc_spec_layout_pixels_gl
     COMMAND python3 "${CMAKE_CURRENT_SOURCE_DIR}/tests/spec_pixels_gl_test.py"
             $<TARGET_FILE:x3d_poc_renderer> --models LayoutRectangles)
+add_test(NAME x3d_poc_spec_transparency_pixels_gl
+    COMMAND python3 "${CMAKE_CURRENT_SOURCE_DIR}/tests/spec_pixels_gl_test.py"
+            $<TARGET_FILE:x3d_poc_renderer> --models LayeredTransparency --seeds 1 --tolerance 2.02)
 set_tests_properties(
     x3d_poc_spec_pixels_gl
     x3d_poc_spec_texture_pixels_gl
     x3d_poc_spec_layout_pixels_gl
+    x3d_poc_spec_transparency_pixels_gl
     PROPERTIES LABELS "gl_pixel_models")

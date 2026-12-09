@@ -8,6 +8,12 @@ versioning is [SemVer](https://semver.org) with the 0.x caveats in
 
 ### Added
 
+- **Layered transparency pixel model.** `LayeredTransparency` checks
+  `Appearance.alphaMode`, MASK coverage at `alphaCutoff`, and the alpha
+  from Material, ColorRGBA and diffuse textures on overlapping faces. It
+  checks the depth-order reading `ALPHA-BLEND-LAYER-ORDER` on the CPU and
+  GL renderers.
+
 - **Follower spec models (`Orientation*`, `Coordinate*`, `TexCoord*2D`) and `FOL-ORIENTATION-DIST-ZERO`.**
   `tests/spec_models/followers.py` now covers all 14 Clause 39 follower nodes,
   adding `OrientationDamper`, `CoordinateDamper`, `TexCoordDamper2D`,

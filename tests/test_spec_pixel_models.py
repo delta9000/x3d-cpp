@@ -20,6 +20,7 @@ from tests.spec_models import pixels as px
 from tests.spec_models import texturing
 from tests.spec_models.lighting import Fog, Frame, Light, LitFace
 from tests.spec_models.texturing import CoordinateTransform, Properties, Texture, TexturedFace
+from tests.spec_models.transparency import AlphaQuad, LayeredTransparency
 
 REPO = Path(__file__).resolve().parent.parent
 UOM = REPO / "src" / "x3d_cpp_gen" / "data" / "X3dUnifiedObjectModel-4.1.xml"
@@ -753,3 +754,47 @@ def test_layout_units_and_placement_follow_clause_36() -> None:
     assert not screen.covers(28.0, 52.5, None)
 
 
+
+
+# -------------------------------------------- layer compositing, worked out by hand
+
+
+def test_visible_blend_layers_compose_by_depth() -> None:
+    model = LayeredTransparency(random.Random(0))
+    model.sky = (0.0, 0.0, 1.0)
+    box = (-16, 16, -16, 16)
+    far = AlphaQuad(box, -1, (1.0, 0.0, 0.0), "BLEND", transparency=0.5)
+    near = AlphaQuad(box, 1, (0.0, 1.0, 0.0), "BLEND", transparency=0.5)
+    model.quads = [near, far]
+    # Half red over blue gives (0.5, 0, 0.5), then half green goes over that.
+    assert model.colour(32, 32) == approx((0.25, 0.5, 0.25))
+    assert model.colour(32, 32, "blend-depth") == approx((0.5, 0.25, 0.25))
+    model.quads = [far, near]
+    assert model.colour(32, 32) == approx((0.25, 0.5, 0.25))
+
+
+def test_mask_at_cutoff_occludes_and_opaque_ignores_alpha() -> None:
+    model = LayeredTransparency(random.Random(0))
+    model.sky = (0.0, 0.0, 1.0)
+    box = (-16, 16, -16, 16)
+    far = AlphaQuad(box, -1, (1.0, 0.0, 0.0), "BLEND", transparency=0.5)
+    equal = AlphaQuad(box, 0, (0.0, 1.0, 0.0), "MASK", transparency=0.5, cutoff=0.5)
+    below = AlphaQuad(box, 0, (0.0, 1.0, 0.0), "MASK", transparency=0.5, cutoff=0.75)
+    opaque = AlphaQuad(box, 0, (0.0, 1.0, 0.0), "OPAQUE", texture_alpha=0)
+    for blocker in (equal, opaque):
+        model.quads = [blocker, far]
+        assert model.colour(32, 32) == approx((0.0, 1.0, 0.0))
+        assert model.colour(32, 32, "blend-occlusion") == approx((0.5, 0.5, 0.0))
+    model.quads = [below, far]
+    assert model.colour(32, 32) == approx((0.5, 0.0, 0.5))
+
+
+def test_layer_vertex_alpha_replaces_material_alpha_before_texture_multiplication() -> None:
+    model = LayeredTransparency(random.Random(0))
+    model.sky = (0.0, 0.0, 1.0)
+    model.quads = [
+        AlphaQuad((-16, 16, -16, 16), 0, (1.0, 0.0, 0.0), "BLEND",
+                  transparency=0.875, rgba=(0.0, 1.0, 0.0, 0.5), texture_alpha=128),
+    ]
+    # Half from the vertex, times 128/255 from the texture.
+    assert model.colour(32, 32) == approx((0.0, 64 / 255, 191 / 255))
