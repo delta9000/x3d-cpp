@@ -112,6 +112,8 @@
   status: gap
   summary: A host without Shaders support rejects a document requiring it at the profile or component declaration.
   remaining: Exercise both kinds of declaration with shader support unavailable.
+  sdk:
+    disposition: sdk
 
 - id: shader-level-node-support
   source: 31.2.4.2@b9b3daf13410
@@ -169,6 +171,8 @@
   status: gap
   summary: A vertex shader can use explicit bounds or the original geometry as its scene-graph representation.
   remaining: Alter vertex positions and check the selected bounds through an observable scene-graph operation.
+  sdk:
+    disposition: sdk
 
 - id: layer-first-explicit-ordinal
   source: 35.4.2/layers/first-ordinal
@@ -221,8 +225,25 @@
   source: 41.5/table-41.7/OpacityMapVolumeStyle/3D-transfer-function
   surface: host
   status: gap
-  summary: Level 2 requires 3D texture transfer functions.
-  remaining: Exercise a 3D transfer texture with independent variation along all three axes and check the rendered result.
+  summary: A VolumeRendering level 2 renderer uses a three-dimensional texture as a transfer function.
+  remaining: Compare the rendered result with independently varied channels along each axis.
+  sdk:
+    disposition: host
+    owner: Volume renderer maintainers
+    configuration: Volume renderer claiming VolumeRendering level 2 with a three-dimensional transfer texture
+    acceptance: Sample a transfer texture with a distinguishable ramp on each axis and compare color and alpha along
+      a traced volume ray.
+
+- id: volume-three-dimensional-transfer-function-sdk
+  source: 41.5/table-41.7/OpacityMapVolumeStyle/3D-transfer-function
+  surface: runtime
+  status: gap
+  summary: The SDK accepts a three-dimensional transfer texture and publishes it with its dimensions and channels.
+  remaining: Use an asymmetric Texture3D transfer function and verify the volume descriptor keeps the complete texture
+    and its axes after a routed replacement.
+  split_from: volume-three-dimensional-transfer-function
+  sdk:
+    disposition: sdk
 
 - id: full-audio-clip-duration
   source: F.5/table-F.3/AudioClip/browser
@@ -877,6 +898,8 @@
   status: gap
   summary: Support 20 top-level fields in the applicable script configuration.
   remaining: Check field availability and event handling at the 20-field boundary.
+  sdk:
+    disposition: sdk
 
 - id: full-script-top-level-functions
   source: F.6/table-F.4/8
@@ -884,6 +907,8 @@
   status: gap
   summary: Support 20 top-level functions in the applicable script configuration.
   remaining: Check dispatch or invocation at the 20-function boundary.
+  sdk:
+    disposition: sdk
 
 - id: full-prototype-access-type-capacity
   source: F.6/table-F.4/9
@@ -915,6 +940,8 @@
   status: gap
   summary: Provide full support for SFBool.
   remaining: Map the type's storage, codec and event semantics to the Full-profile configuration and its bindings.
+  sdk:
+    disposition: sdk
 
 - id: full-field-sfcolor
   source: F.6/table-F.4/13
@@ -922,6 +949,8 @@
   status: gap
   summary: Provide full support for SFColor.
   remaining: Map the type's storage, codec and event semantics to the Full-profile configuration and its bindings.
+  sdk:
+    disposition: sdk
 
 - id: full-field-sfcolorrgba
   source: F.6/table-F.4/14
@@ -929,6 +958,8 @@
   status: gap
   summary: Provide full support for SFColorRGBA.
   remaining: Map the type's storage, codec and event semantics to the Full-profile configuration and its bindings.
+  sdk:
+    disposition: sdk
 
 - id: full-field-sfdouble
   source: F.6/table-F.4/15
@@ -936,6 +967,8 @@
   status: gap
   summary: Support the Annex F range and precision for SFDouble.
   remaining: Pin an interpretation of the published signed range notation, then test the boundary through the claimed encodings and bindings.
+  sdk:
+    disposition: sdk
 
 - id: full-field-sffloat
   source: F.6/table-F.4/16
@@ -943,6 +976,8 @@
   status: gap
   summary: Provide full support for SFFloat.
   remaining: Map the type's storage, codec and event semantics to the Full-profile configuration and its bindings.
+  sdk:
+    disposition: sdk
 
 - id: full-field-sfimage
   source: F.6/table-F.4/17
@@ -959,6 +994,8 @@
   status: gap
   summary: Provide full support for SFInt32.
   remaining: Map the type's storage, codec and event semantics to the Full-profile configuration and its bindings.
+  sdk:
+    disposition: sdk
 
 - id: full-field-sfmatrix3d
   source: F.6/table-F.4/19
@@ -966,6 +1003,8 @@
   status: gap
   summary: Provide full support for SFMatrix3d.
   remaining: Map the type's storage, codec and event semantics to the Full-profile configuration and its bindings.
+  sdk:
+    disposition: sdk
 
 - id: full-field-sfmatrix3f
   source: F.6/table-F.4/20
@@ -974,6 +1013,8 @@
   summary: Provide full support for SFMatrix3f.
   evidence: ["native:codec conformance: Matrix3f"]
   remaining: The codec case exercises representation. Verify the host and binding behavior of fields of this type.
+  sdk:
+    disposition: sdk
 
 - id: full-field-sfmatrix4d
   source: F.6/table-F.4/21
@@ -982,6 +1023,8 @@
   summary: Provide full support for SFMatrix4d.
   evidence: ["native:codec conformance: Matrix4d"]
   remaining: The codec case exercises representation. Verify the host and binding behavior of fields of this type.
+  sdk:
+    disposition: sdk
 
 - id: full-field-sfmatrix4f
   source: F.6/table-F.4/22
@@ -989,6 +1032,8 @@
   status: gap
   summary: Provide full support for SFMatrix4f.
   remaining: Map the type's storage, codec and event semantics to the Full-profile configuration and its bindings.
+  sdk:
+    disposition: sdk
 
 - id: full-field-sfnode
   source: F.6/table-F.4/23
@@ -996,6 +1041,8 @@
   status: gap
   summary: Provide full support for SFNode.
   remaining: Map the type's storage, codec and event semantics to the Full-profile configuration and its bindings.
+  sdk:
+    disposition: sdk
 
 - id: full-field-sfrotation
   source: F.6/table-F.4/24
@@ -1003,6 +1050,8 @@
   status: gap
   summary: Provide full support for SFRotation.
   remaining: Map the type's storage, codec and event semantics to the Full-profile configuration and its bindings.
+  sdk:
+    disposition: sdk
 
 - id: full-field-sfstring
   source: F.6/table-F.4/25
@@ -1011,6 +1060,8 @@
   summary: Support SFString values of 30,000 UTF-8 octets.
   evidence: ["native:x3d_cpuraster_interchange_test"]
   remaining: The fixture covers ASCII size and field storage. Verify non-ASCII values and bound Script delivery.
+  sdk:
+    disposition: sdk
 
 - id: full-field-sftime
   source: F.6/table-F.4/26
@@ -1018,6 +1069,8 @@
   status: gap
   summary: Provide full support for SFTime.
   remaining: Map the type's storage, codec and event semantics to the Full-profile configuration and its bindings.
+  sdk:
+    disposition: sdk
 
 - id: full-field-sfvec2d
   source: F.6/table-F.4/27
@@ -1025,6 +1078,8 @@
   status: gap
   summary: Apply the Annex F size limit to SFVec2d consistently with its fixed-size definition.
   remaining: Resolve the published 15,000-value row against the scalar vector definition in Clause 5 before assigning a capacity test.
+  sdk:
+    disposition: sdk
 
 - id: full-field-sfvec2f
   source: F.6/table-F.4/28
@@ -1032,6 +1087,8 @@
   status: gap
   summary: Apply the Annex F size limit to SFVec2f consistently with its fixed-size definition.
   remaining: Resolve the published 15,000-value row against the scalar vector definition in Clause 5 before assigning a capacity test.
+  sdk:
+    disposition: sdk
 
 - id: full-field-sfvec3d
   source: F.6/table-F.4/29
@@ -1039,6 +1096,8 @@
   status: gap
   summary: Apply the Annex F size limit to SFVec3d consistently with its fixed-size definition.
   remaining: Resolve the published 15,000-value row against the scalar vector definition in Clause 5 before assigning a capacity test.
+  sdk:
+    disposition: sdk
 
 - id: full-field-sfvec3f
   source: F.6/table-F.4/30
@@ -1046,6 +1105,8 @@
   status: gap
   summary: Apply the Annex F size limit to SFVec3f consistently with its fixed-size definition.
   remaining: Resolve the published 15,000-value row against the scalar vector definition in Clause 5 before assigning a capacity test.
+  sdk:
+    disposition: sdk
 
 - id: full-field-sfvec4d
   source: F.6/table-F.4/31
@@ -1053,6 +1114,8 @@
   status: gap
   summary: Apply the Annex F size limit to SFVec4d consistently with its fixed-size definition.
   remaining: Resolve the published 15,000-value row against the scalar vector definition in Clause 5 before assigning a capacity test.
+  sdk:
+    disposition: sdk
 
 - id: full-field-sfvec4f
   source: F.6/table-F.4/32
@@ -1060,6 +1123,8 @@
   status: gap
   summary: Apply the Annex F size limit to SFVec4f consistently with its fixed-size definition.
   remaining: Resolve the published 15,000-value row against the scalar vector definition in Clause 5 before assigning a capacity test.
+  sdk:
+    disposition: sdk
 
 - id: full-field-mfcolor
   source: F.6/table-F.4/33
@@ -1068,6 +1133,8 @@
   summary: Support 15,000 values in a MFColor field.
   evidence: ["native:x3d_cpuraster_interchange_test"]
   remaining: The codec fixture preserves this array length and encoding. Verify delivery and readback through the configured host.
+  sdk:
+    disposition: sdk
 
 - id: full-field-mfcolorrgba
   source: F.6/table-F.4/34
@@ -1076,6 +1143,8 @@
   summary: Support 15,000 values in a MFColorRGBA field.
   evidence: ["native:x3d_cpuraster_interchange_test"]
   remaining: The codec fixture preserves this array length and encoding. Verify delivery and readback through the configured host.
+  sdk:
+    disposition: sdk
 
 - id: full-field-mfdouble
   source: F.6/table-F.4/35
@@ -1084,6 +1153,8 @@
   summary: Support 1,000 values in a MFDouble field.
   evidence: ["native:x3d_cpuraster_interchange_test"]
   remaining: The codec fixture preserves this array length and encoding. Verify delivery and readback through the configured host.
+  sdk:
+    disposition: sdk
 
 - id: full-field-mffloat
   source: F.6/table-F.4/36
@@ -1092,6 +1163,8 @@
   summary: Support 1,000 values in a MFFloat field.
   evidence: ["native:x3d_cpuraster_interchange_test"]
   remaining: The codec fixture preserves this array length and encoding. Verify delivery and readback through the configured host.
+  sdk:
+    disposition: sdk
 
 - id: full-field-mfimage
   source: F.6/table-F.4/37
@@ -1099,6 +1172,8 @@
   status: gap
   summary: Provide full support for MFImage.
   remaining: Map the type's storage, codec and event semantics to the Full-profile configuration and its bindings.
+  sdk:
+    disposition: sdk
 
 - id: full-field-mfint32
   source: F.6/table-F.4/38
@@ -1107,6 +1182,8 @@
   summary: Support 20,000 values in a MFInt32 field.
   evidence: ["native:x3d_cpuraster_interchange_test"]
   remaining: The codec fixture preserves this array length and encoding. Verify delivery and readback through the configured host.
+  sdk:
+    disposition: sdk
 
 - id: full-field-mfmatrix3d
   source: F.6/table-F.4/39
@@ -1115,6 +1192,8 @@
   summary: Support 256 values in a MFMatrix3d field.
   evidence: ["native:x3d_cpuraster_interchange_test"]
   remaining: The codec fixture preserves this array length and encoding. Verify delivery and readback through the configured host.
+  sdk:
+    disposition: sdk
 
 - id: full-field-mfmatrix3f
   source: F.6/table-F.4/40
@@ -1123,6 +1202,8 @@
   summary: Support 256 values in a MFMatrix3f field.
   evidence: ["native:x3d_cpuraster_interchange_test"]
   remaining: The codec fixture preserves this array length and encoding. Verify delivery and readback through the configured host.
+  sdk:
+    disposition: sdk
 
 - id: full-field-mfmatrix4d
   source: F.6/table-F.4/41
@@ -1131,6 +1212,8 @@
   summary: Support 256 values in a MFMatrix4d field.
   evidence: ["native:x3d_cpuraster_interchange_test"]
   remaining: The codec fixture preserves this array length and encoding. Verify delivery and readback through the configured host.
+  sdk:
+    disposition: sdk
 
 - id: full-field-mfmatrix4f
   source: F.6/table-F.4/42
@@ -1139,6 +1222,8 @@
   summary: Support 256 values in a MFMatrix4f field.
   evidence: ["native:x3d_cpuraster_interchange_test"]
   remaining: The codec fixture preserves this array length and encoding. Verify delivery and readback through the configured host.
+  sdk:
+    disposition: sdk
 
 - id: full-field-mfnode
   source: F.6/table-F.4/43
@@ -1147,6 +1232,8 @@
   summary: Support an MFNode field with 500 values.
   evidence: ["native:x3d_cpuraster_interchange_test"]
   remaining: The Group fixture exercises 500 children. Verify field access and event delivery of an MFNode of this size.
+  sdk:
+    disposition: sdk
 
 - id: full-field-mfrotation
   source: F.6/table-F.4/44
@@ -1155,6 +1242,8 @@
   summary: Support 1,000 values in a MFRotation field.
   evidence: ["native:x3d_cpuraster_interchange_test"]
   remaining: The codec fixture preserves this array length and encoding. Verify delivery and readback through the configured host.
+  sdk:
+    disposition: sdk
 
 - id: full-field-mfstring
   source: F.6/table-F.4/45
@@ -1163,6 +1252,8 @@
   summary: Support ten MFString values of 30,000 UTF-8 octets each.
   evidence: ["native:x3d_cpuraster_interchange_test"]
   remaining: The fixture covers the codec boundary with ASCII. Verify non-ASCII strings and bound Script delivery.
+  sdk:
+    disposition: sdk
 
 - id: full-field-mftime
   source: F.6/table-F.4/46
@@ -1171,6 +1262,8 @@
   summary: Support 1,000 values in a MFTime field.
   evidence: ["native:x3d_cpuraster_interchange_test"]
   remaining: The codec fixture preserves this array length and encoding. Verify delivery and readback through the configured host.
+  sdk:
+    disposition: sdk
 
 - id: full-field-mfvec2d
   source: F.6/table-F.4/47
@@ -1179,6 +1272,8 @@
   summary: Support 15,000 values in a MFVec2d field.
   evidence: ["native:x3d_cpuraster_interchange_test"]
   remaining: The codec fixture preserves this array length and encoding. Verify delivery and readback through the configured host.
+  sdk:
+    disposition: sdk
 
 - id: full-field-mfvec2f
   source: F.6/table-F.4/48
@@ -1187,6 +1282,8 @@
   summary: Support 15,000 values in a MFVec2f field.
   evidence: ["native:x3d_cpuraster_interchange_test"]
   remaining: The codec fixture preserves this array length and encoding. Verify delivery and readback through the configured host.
+  sdk:
+    disposition: sdk
 
 - id: full-field-mfvec3d
   source: F.6/table-F.4/49
@@ -1195,6 +1292,8 @@
   summary: Support 15,000 values in a MFVec3d field.
   evidence: ["native:x3d_cpuraster_interchange_test"]
   remaining: The codec fixture preserves this array length and encoding. Verify delivery and readback through the configured host.
+  sdk:
+    disposition: sdk
 
 - id: full-field-mfvec3f
   source: F.6/table-F.4/50
@@ -1203,6 +1302,8 @@
   summary: Support 15,000 values in a MFVec3f field.
   evidence: ["native:x3d_cpuraster_interchange_test"]
   remaining: The codec fixture preserves this array length and encoding. Verify delivery and readback through the configured host.
+  sdk:
+    disposition: sdk
 
 - id: full-field-mfvec4d
   source: F.6/table-F.4/51
@@ -1211,6 +1312,8 @@
   summary: Support 15,000 values in a MFVec4d field.
   evidence: ["native:x3d_cpuraster_interchange_test"]
   remaining: The codec fixture preserves this array length and encoding. Verify delivery and readback through the configured host.
+  sdk:
+    disposition: sdk
 
 - id: full-field-mfvec4f
   source: F.6/table-F.4/52
@@ -1219,6 +1322,8 @@
   summary: Support 15,000 values in a MFVec4f field.
   evidence: ["native:x3d_cpuraster_interchange_test"]
   remaining: The codec fixture preserves this array length and encoding. Verify delivery and readback through the configured host.
+  sdk:
+    disposition: sdk
 
 - id: full-script-ecmascript-execution
   source: F.5/table-F.3/178/ecmascript
@@ -1273,6 +1378,11 @@
   status: external
   summary: New component specifications use the prescribed support-level table format.
   remaining: This duty applies to authors of amendments and additional parts of the standard.
+  sdk:
+    disposition: external
+    owner: Specification authors and the ISO registration authority
+    configuration: A proposed X3D amendment or registration
+    acceptance: Check each proposed support-level table against the prescribed columns and row structure.
 
 - id: concrete-encoding-abstract-equivalence
   source: 4.8@e81f18e31d1b
@@ -2356,6 +2466,8 @@
   status: gap
   summary: The general nonlinear-node text describes a closed field while the Squad node signature omits it.
   remaining: Resolve the conflict before extending the concrete Squad interface.
+  sdk:
+    disposition: sdk
 
 - id: interpolation-ease-equations
   source: 19.4.4/prose/8
@@ -2893,6 +3005,8 @@
     - "native:Texture projectors: aspect ratio of a url image and the aspectRatio output"
   finding: UOM-PROJECTOR-TEXTURE
   remaining: Check rejection of outside node types and observe a MovieTexture frame in a projector.
+  sdk:
+    disposition: sdk
 
 - id: projector-aspect-ratio
   source: 42.3.1/prose/2
@@ -2919,6 +3033,8 @@
   status: gap
   summary: A projector exposes its description as the author-supplied label.
   remaining: Check a labeled projector and a description edit on the supported authoring surfaces.
+  sdk:
+    disposition: sdk
 
 - id: projector-scope
   source: 42.3.1/prose/5
@@ -3019,20 +3135,59 @@
   source: 42.3.1/prose/9
   surface: host
   status: partial
-  summary: CPU projectors contribute light filtered by the projected texture, with light color, intensity and shadow controls.
+  summary: The renderer combines filtered projector light with ambient and direct lighting using the supplied shadow
+    controls.
   evidence:
-    - "native:x3d_cpuraster_texture_projector_test"
-    - "native:TextureProjector: perspective volume, texture coordinates and range"
-    - "scene:TextureProjection/distance-sentinels-and-lighting-endpoints:Perspective.intensity"
+  - native:x3d_cpuraster_texture_projector_test
+  - 'native:TextureProjector: perspective volume, texture coordinates and range'
+  - scene:TextureProjection/distance-sentinels-and-lighting-endpoints:Perspective.intensity
   finding: REQ-PROJECTION
-  remaining: Verify ambient contribution, color and intensity at rendered pixels and document the light combination reading. The parallel node table prints shadowsIntensity while the abstract field is shadowIntensity.
+  remaining: Verify ambient, projector color and intensity at pixels and record the light-combination reading.
+  sdk:
+    disposition: host
+    owner: CPU raster renderer maintainers
+    configuration: CPU raster reference renderer with perspective and parallel projectors and a fixed framebuffer
+    acceptance: Render each projector type with intensity and ambient varied independently and one caster toggled.
+      Compare projected pixels against the filtered RGB and alpha.
+
+- id: projector-inherited-lighting-sdk
+  source: 42.3.1/prose/9
+  surface: runtime
+  status: partial
+  summary: The SDK exposes inherited projector light color, intensity, ambient intensity, shadows, and shadowIntensity.
+  remaining: Check both projector node types through extraction with distinct values and after a routed edit. Preserve
+    the source table's shadow field spelling discrepancy in the audit.
+  split_from: projector-inherited-lighting
+  sdk:
+    disposition: sdk
+  evidence:
+  - scene:TextureProjection/distance-sentinels-and-lighting-endpoints:Perspective.intensity
 
 - id: projector-overlap
   source: 42.2.2/prose/3
   surface: host
   status: gap
-  summary: Multiple projectors can cover the same geometry.
-  remaining: Compare overlapping projected pixels and verify the projector capacity of each advertised rendering host.
+  summary: The renderer combines contributions from multiple projectors covering the same surface.
+  remaining: Compare overlapping projected pixels up to the configured rendering capacity.
+  sdk:
+    disposition: host
+    owner: CPU raster renderer maintainers
+    configuration: CPU raster reference renderer with overlapping TextureProjector placements
+    acceptance: Render separately and together with two overlapping projectors and measure pixels up to the advertised
+      limit.
+
+- id: projector-overlap-sdk
+  source: 42.2.2/prose/3
+  surface: runtime
+  status: partial
+  summary: The SDK retains distinct overlapping projector placements and provides all their descriptors to the renderer.
+  remaining: Extract overlapping placements with distinct matrices, colors and textures and verify all descriptors
+    remain visible after changing one placement.
+  split_from: projector-overlap
+  sdk:
+    disposition: sdk
+  evidence:
+  - native:local lights and projectors retain their USE placement scope
 
 - id: projector-oblique-concepts
   source: 42.2.2/prose/2
@@ -3047,6 +3202,8 @@
   status: gap
   summary: Both TextureProjection support levels require Core, Grouping, Shape, Rendering and Texturing at level 1.
   remaining: Check the prerequisite capabilities together with TextureProjection on a named host.
+  sdk:
+    disposition: sdk
 
 - id: projector-level-one
   source: 42.5/table-42.2/4
@@ -3504,6 +3661,8 @@
   evidence:
     - "native:FieldValue: the strict codec names what is wrong; the lenient one still pads"
   remaining: Test mixed types in each on-disk encoding and exercise numeric, string and node fields at the actual document validation entry point.
+  sdk:
+    disposition: sdk
 
 - id: field-types-single-value
   source: 5.2.3/prose/1
@@ -3626,6 +3785,8 @@
   evidence:
     - "native:FieldValue: X3D 4.0 type defaults agree with omitted author fields"
   remaining: The test confirms the type default and readable author fields. Check outputOnly SFString before the first emitted event in each binding.
+  sdk:
+    disposition: sdk
 
 - id: field-types-time-defaults
   source: 5.3.15/prose/3
@@ -3732,6 +3893,8 @@
     - "native:fval extended: shortest round trip formatting"
     - "native:FieldValue: the strict codec round-trips a sample of every text type"
   remaining: Verify the supported precision and exponent range together across the exposed bindings and document encodings.
+  sdk:
+    disposition: sdk
 
 - id: field-types-float-representation
   source: 5.3.5/prose/1
@@ -3751,6 +3914,8 @@
     - "native:fval extended: shortest round trip formatting"
     - "native:FieldValue: the strict codec round-trips a sample of every text type"
   remaining: Verify the precision and exponent bounds together across the exposed bindings and document encodings.
+  sdk:
+    disposition: sdk
 
 - id: field-types-image-dimensions-and-array
   source: 5.3.6/prose/1
@@ -3772,6 +3937,8 @@
     - "native:fval extended: image four component"
     - "native:FieldValue: the strict codec round-trips a sample of every text type"
   remaining: Assert the two-component byte sequence and rendered intensity and alpha independently.
+  sdk:
+    disposition: sdk
 
 - id: field-types-image-pixel-order
   source: 5.3.6/prose/3
@@ -3782,6 +3949,8 @@
     - "native:fval extended: image hex pixel"
     - "native:x3d_cpuraster_texture_projector_test"
   remaining: Verify unsigned decimal values above the signed 32-bit boundary on each document reader.
+  sdk:
+    disposition: sdk
 
 - id: field-types-signed-int32
   source: 5.3.7/prose/1
@@ -3809,6 +3978,8 @@
   evidence:
     - "native:fval extended: Matrix3d round trip"
   remaining: Verify independently applied translation and representative asymmetric entries across encoding and binding surfaces.
+  sdk:
+    disposition: sdk
 
 - id: field-types-matrix-3f-arity
   source: 5.3.9/prose/1
@@ -3827,6 +3998,8 @@
   evidence:
     - "native:fval extended: Matrix3f round trip"
   remaining: Verify independently applied translation and representative asymmetric entries across encoding and binding surfaces.
+  sdk:
+    disposition: sdk
 
 - id: field-types-matrix-4d-arity
   source: 5.3.10/prose/1
@@ -3845,6 +4018,8 @@
   evidence:
     - "native:fval extended: Matrix4d row major"
   remaining: Verify independently applied translation and representative asymmetric entries across encoding and binding surfaces.
+  sdk:
+    disposition: sdk
 
 - id: field-types-matrix-4f-arity
   source: 5.3.11/prose/1
@@ -3894,6 +4069,8 @@
   status: gap
   summary: The axis-angle rotation determines a right-handed matrix with the published coefficient order.
   remaining: Verify the matrix independently for an oblique unit axis and declared angle units.
+  sdk:
+    disposition: sdk
 
 - id: field-types-string-utf8-values
   source: 5.3.14/prose/1
@@ -3932,6 +4109,8 @@
     - "native:FieldValue: the strict codec round-trips a sample of every text type"
     - "scene:Time/negative-epoch-clocks-share-phase:First.time"
   remaining: Verify the host time origin and precision at large epoch timestamps.
+  sdk:
+    disposition: sdk
 
 - id: field-types-nonnegative-durations
   source: 5.3.15/prose/2
@@ -4098,6 +4277,8 @@
   status: gap
   summary: A Script can use its reference to a bindable node to send a binding request.
   remaining: Exercise an SFNode USE reference and a direct binding request from the configured SAI implementation.
+  sdk:
+    disposition: sdk
 
 - id: core-review-bind-collision-adjustment
   source: 7.2.2@f632230cb417
@@ -4203,6 +4384,8 @@
   evidence:
     - "native:metadata_worldinfo_xml_roundtrip"
   remaining: Verify META query and editing through each advertised host binding and check syntax order separately.
+  sdk:
+    disposition: sdk
 
 - id: core-review-header-and-statement-order
   source: 7.2.5.1/prose/1
@@ -4697,6 +4880,8 @@
     - "native:FieldValue: X3D 4.0 type defaults agree with omitted author fields"
     - "native:FieldValue: the strict codec round-trips a sample of every text type"
   remaining: Verify field acceptance and behavior for each applicable concrete metadata property and the advertised runtime field API.
+  sdk:
+    disposition: sdk
 
 - id: core-profile-sfcolor
   source: A.6/table-A.4/7
@@ -4707,6 +4892,8 @@
     - "native:FieldValue: X3D 4.0 type defaults agree with omitted author fields"
     - "native:FieldValue: the strict codec round-trips a sample of every text type"
   remaining: Verify field acceptance and behavior for each applicable concrete metadata property and the advertised runtime field API.
+  sdk:
+    disposition: sdk
 
 - id: core-profile-sfcolorrgba
   source: A.6/table-A.4/8
@@ -4717,6 +4904,8 @@
     - "native:FieldValue: X3D 4.0 type defaults agree with omitted author fields"
     - "native:FieldValue: the strict codec round-trips a sample of every text type"
   remaining: Verify field acceptance and behavior for each applicable concrete metadata property and the advertised runtime field API.
+  sdk:
+    disposition: sdk
 
 - id: core-profile-sffloat
   source: A.6/table-A.4/10
@@ -4727,6 +4916,8 @@
     - "native:FieldValue: X3D 4.0 type defaults agree with omitted author fields"
     - "native:FieldValue: the strict codec round-trips a sample of every text type"
   remaining: Verify field acceptance and behavior for each applicable concrete metadata property and the advertised runtime field API.
+  sdk:
+    disposition: sdk
 
 - id: core-profile-sfint32
   source: A.6/table-A.4/12
@@ -4737,6 +4928,8 @@
     - "native:FieldValue: X3D 4.0 type defaults agree with omitted author fields"
     - "native:FieldValue: the strict codec round-trips a sample of every text type"
   remaining: Verify field acceptance and behavior for each applicable concrete metadata property and the advertised runtime field API.
+  sdk:
+    disposition: sdk
 
 - id: core-profile-sfnode
   source: A.6/table-A.4/13
@@ -4747,6 +4940,8 @@
     - "native:FieldValue: X3D 4.0 type defaults agree with omitted author fields"
     - "native:FieldValue: the strict codec round-trips a sample of every text type"
   remaining: Verify field acceptance and behavior for each applicable concrete metadata property and the advertised runtime field API.
+  sdk:
+    disposition: sdk
 
 - id: core-profile-sfrotation
   source: A.6/table-A.4/14
@@ -4757,6 +4952,8 @@
     - "native:FieldValue: X3D 4.0 type defaults agree with omitted author fields"
     - "native:FieldValue: the strict codec round-trips a sample of every text type"
   remaining: Verify field acceptance and behavior for each applicable concrete metadata property and the advertised runtime field API.
+  sdk:
+    disposition: sdk
 
 - id: core-profile-sftime
   source: A.6/table-A.4/16
@@ -4767,6 +4964,8 @@
     - "native:FieldValue: X3D 4.0 type defaults agree with omitted author fields"
     - "native:FieldValue: the strict codec round-trips a sample of every text type"
   remaining: Verify field acceptance and behavior for each applicable concrete metadata property and the advertised runtime field API.
+  sdk:
+    disposition: sdk
 
 - id: core-profile-mfimage
   source: A.6/table-A.4/25
@@ -4777,6 +4976,8 @@
     - "native:FieldValue: X3D 4.0 type defaults agree with omitted author fields"
     - "native:FieldValue: the strict codec round-trips a sample of every text type"
   remaining: Verify field acceptance and behavior for each applicable concrete metadata property and the advertised runtime field API.
+  sdk:
+    disposition: sdk
 
 - id: core-profile-sfdouble-precision
   source: A.6/table-A.4/9
@@ -4786,6 +4987,8 @@
   evidence:
     - "native:fval extended: shortest round trip formatting"
   remaining: Verify the table's minimum numeric coverage across applicable host storage and codecs with extreme positive and negative values.
+  sdk:
+    disposition: sdk
 
 - id: core-profile-image-width-height
   source: A.6/table-A.4/11
@@ -4812,6 +5015,8 @@
   evidence:
     - "native:x3d_cpuraster_interchange_test"
   remaining: The native boundary test uses a richer profile. Check any applicable Core metadata property and the configured host's field API.
+  sdk:
+    disposition: sdk
 
 - id: core-profile-mfcolorrgba
   source: A.6/table-A.4/22
@@ -4821,6 +5026,8 @@
   evidence:
     - "native:x3d_cpuraster_interchange_test"
   remaining: The native boundary test uses a richer profile. Check any applicable Core metadata property and the configured host's field API.
+  sdk:
+    disposition: sdk
 
 - id: core-profile-mfdouble
   source: A.6/table-A.4/23
@@ -4830,6 +5037,8 @@
   evidence:
     - "native:Core profile retains metadata and names at the Annex A limits"
   remaining: The Core fixture checks field values at the boundary. Verify routed delivery of the full array and strict file-limit validation.
+  sdk:
+    disposition: sdk
 
 - id: core-profile-mffloat
   source: A.6/table-A.4/24
@@ -4839,6 +5048,8 @@
   evidence:
     - "native:Core profile retains metadata and names at the Annex A limits"
   remaining: The Core fixture checks field values at the boundary. Verify routed delivery of the full array and strict file-limit validation.
+  sdk:
+    disposition: sdk
 
 - id: core-profile-mfint32
   source: A.6/table-A.4/26
@@ -4848,6 +5059,8 @@
   evidence:
     - "native:Core profile retains metadata and names at the Annex A limits"
   remaining: The Core fixture checks field values at the boundary. Verify routed delivery of the full array and strict file-limit validation.
+  sdk:
+    disposition: sdk
 
 - id: core-profile-mfnode
   source: A.6/table-A.4/27
@@ -4857,6 +5070,8 @@
   evidence:
     - "native:Core profile retains metadata and names at the Annex A limits"
   remaining: The Core fixture checks field values at the boundary. Verify routed delivery of the full array and strict file-limit validation.
+  sdk:
+    disposition: sdk
 
 - id: core-profile-mfrotation
   source: A.6/table-A.4/28
@@ -4866,6 +5081,8 @@
   evidence:
     - "native:x3d_cpuraster_interchange_test"
   remaining: The native boundary test uses a richer profile. Check any applicable Core metadata property and the configured host's field API.
+  sdk:
+    disposition: sdk
 
 - id: core-profile-mftime
   source: A.6/table-A.4/30
@@ -4875,6 +5092,8 @@
   evidence:
     - "native:x3d_cpuraster_interchange_test"
   remaining: The native boundary test uses a richer profile. Check any applicable Core metadata property and the configured host's field API.
+  sdk:
+    disposition: sdk
 
 - id: core-profile-mfvec2d
   source: A.6/table-A.4/31
@@ -4884,6 +5103,8 @@
   evidence:
     - "native:x3d_cpuraster_interchange_test"
   remaining: The native boundary test uses a richer profile. Check any applicable Core metadata property and the configured host's field API.
+  sdk:
+    disposition: sdk
 
 - id: core-profile-mfvec2f
   source: A.6/table-A.4/32
@@ -4893,6 +5114,8 @@
   evidence:
     - "native:x3d_cpuraster_interchange_test"
   remaining: The native boundary test uses a richer profile. Check any applicable Core metadata property and the configured host's field API.
+  sdk:
+    disposition: sdk
 
 - id: core-profile-mfvec3d
   source: A.6/table-A.4/33
@@ -4902,6 +5125,8 @@
   evidence:
     - "native:x3d_cpuraster_interchange_test"
   remaining: The native boundary test uses a richer profile. Check any applicable Core metadata property and the configured host's field API.
+  sdk:
+    disposition: sdk
 
 - id: core-profile-mfvec3f
   source: A.6/table-A.4/34
@@ -4911,6 +5136,8 @@
   evidence:
     - "native:x3d_cpuraster_interchange_test"
   remaining: The native boundary test uses a richer profile. Check any applicable Core metadata property and the configured host's field API.
+  sdk:
+    disposition: sdk
 
 - id: core-profile-mfstring-octets-and-count
   source: A.6/table-A.4/29
@@ -5339,6 +5566,8 @@
   evidence:
     - "native:browser services: currentScene names, reads and writes nodes"
   remaining: Use the separate SAI service ledger for exact binding and per-service dispositions. This evidence covers one browser access path.
+  sdk:
+    disposition: sdk
 
 - id: concepts-liveness-node-reference
   source: 4.4.2.5/prose/3
@@ -5368,6 +5597,8 @@
   evidence:
     - "native:browser services: createNode, addRootNode and removeRootNode change the "
   remaining: Observe each lifecycle transition through the documented internal and external bindings.
+  sdk:
+    disposition: sdk
 
 - id: concepts-def-use-shares-identity
   source: 4.4.3/prose/2
@@ -5691,6 +5922,8 @@
   status: gap
   summary: Removing a scene node removes its name from the containing scene's lookup scope.
   remaining: Check names and visibility across multiple parents, dynamic descendants, several owning scopes and successive remove operations.
+  sdk:
+    disposition: sdk
 
 - id: concepts-component-definition
   source: 4.5.1@9549bf83bd17
@@ -5698,6 +5931,12 @@
   status: external
   summary: Component definitions satisfy the standard's requirements for interfaces, names, prerequisites and support levels.
   remaining: This duty applies when authoring an amendment or proposing a registered component or level.
+  sdk:
+    disposition: external
+    owner: Specification authors and the ISO registration authority
+    configuration: A proposed X3D amendment or registration
+    acceptance: Review the proposed object interfaces, field names, prerequisite levels, and published conformance
+      criteria.
 
 - id: concepts-component-augment-with-level
   source: 4.5.1@4c486d56b2f2
@@ -5705,6 +5944,11 @@
   status: external
   summary: Registered additions to a component extend functionality with a new support level.
   remaining: This duty applies when authoring an amendment or proposing a registered component or level.
+  sdk:
+    disposition: external
+    owner: Specification authors and the ISO registration authority
+    configuration: A proposed X3D amendment or registration
+    acceptance: Verify that the submission extends the existing component with a registered support level.
 
 - id: concepts-component-no-level-subdivision
   source: 4.5.1@b5ff05c35d8b
@@ -5712,6 +5956,11 @@
   status: external
   summary: Registered additions do not subdivide previously defined levels.
   remaining: This duty applies when authoring an amendment or proposing a registered component or level.
+  sdk:
+    disposition: external
+    owner: Specification authors and the ISO registration authority
+    configuration: A proposed X3D amendment or registration
+    acceptance: Verify that the registration leaves every existing level intact and does not subdivide one.
 
 - id: concepts-component-addition-rules
   source: 4.5.1@ee5f56de47b0
@@ -5719,6 +5968,11 @@
   status: external
   summary: Each proposed addition meets the component-definition requirements.
   remaining: This duty applies when authoring an amendment or proposing a registered component or level.
+  sdk:
+    disposition: external
+    owner: Specification authors and the ISO registration authority
+    configuration: A proposed X3D amendment or registration
+    acceptance: Review the proposed level against the component definition and support criteria before registration.
 
 - id: concepts-component-node-base
   source: 4.5.2@b75e1d6085ac
@@ -5736,6 +5990,8 @@
   evidence:
     - "native:FieldValue: the strict codec round-trips a sample of every text type"
   remaining: Verify abstract object type exposure in the bindings whose API includes the field hierarchy.
+  sdk:
+    disposition: sdk
 
 - id: concepts-component-scoped-identifiers
   source: 4.5.2@3bcf6a491cfb
@@ -5774,6 +6030,12 @@
   status: external
   summary: The SAI services and language bindings are specified separately from this chapter.
   remaining: The implementation's binding evidence is tracked in the separate SAI service register.
+  sdk:
+    disposition: external
+    owner: ISO/IEC 19775-2 and ISO/IEC 19777 auditors
+    configuration: A claimed programmatic interface or script binding
+    acceptance: Check the complete companion-standard service and binding requirements. Record service evidence in
+      sai-services.yaml.
 
 - id: concepts-registration-preserves-definitions
   source: 4.10@23f3a1c43a94
@@ -5781,6 +6043,12 @@
   status: external
   summary: Registration cannot change the definition of an existing component, level or profile.
   remaining: Applies to submitting registered specifications.
+  sdk:
+    disposition: external
+    owner: Specification authors and the ISO registration authority
+    configuration: A proposed X3D amendment or registration
+    acceptance: Compare the proposal with published records and confirm all existing component, level, and profile
+      definitions remain intact.
 
 - id: concepts-registration-procedure
   source: 4.10@d65962cfdd61
@@ -5788,6 +6056,12 @@
   status: external
   summary: Registration follows the ISO process and level numbers are assigned by the registration authority.
   remaining: The procedure is an obligation of the registration proposer and authority.
+  sdk:
+    disposition: external
+    owner: Specification authors and the ISO registration authority
+    configuration: A proposed X3D amendment or registration
+    acceptance: Verify the ISO/IEC 9973 submission record and the registration authority's assignment of any required
+      level number.
 
 - id: grouping-relative-coordinate-space
   source: 10.2.1/prose/1
@@ -6132,6 +6406,12 @@
   status: external
   summary: Use the cited edition of each dated reference and the applicable edition of each undated reference.
   remaining: Evaluate each referenced requirement where Part 1 invokes it. A citation in this chapter alone supplies no executable evidence.
+  sdk:
+    disposition: external
+    owner: Normative reference reviewers
+    configuration: A Part 1 clause invoking a dated or undated reference
+    acceptance: Record the cited edition for dated references and the applicable edition for undated references in
+      each invoking clause's audit.
 
 - id: references-companion-x3d-standards
   source: 2/table/18
@@ -6139,6 +6419,12 @@
   status: external
   summary: X3D scene access, encodings and language bindings are specified in ISO/IEC 19775-2, 19776 and 19777.
   remaining: Track SAI in the service register and verify each claimed encoding and binding against its applicable companion standard.
+  sdk:
+    disposition: external
+    owner: X3D encoding and binding maintainers
+    configuration: Each claimed ISO/IEC 19775-2, 19776, or 19777 implementation
+    acceptance: Audit each companion implementation against its own part and record the tested services, encodings,
+      and bindings.
 
 - id: references-media-and-import-formats
   source: 2/table/14
@@ -6146,6 +6432,12 @@
   status: external
   summary: The referenced image, audio, video, model and scientific-data standards govern the formats invoked by the corresponding X3D components.
   remaining: Verify format-specific minimum support where Sound, Texturing, Volume Rendering and other component clauses invoke these references.
+  sdk:
+    disposition: external
+    owner: Media and model-format backend maintainers
+    configuration: A backend claiming a format referenced by Part 1
+    acceptance: Validate the backend against independent format fixtures. Track the SDK's use of those formats at
+      the invoking node or component.
 
 - id: references-network-protocols
   source: 2/table/30
@@ -6153,6 +6445,12 @@
   status: external
   summary: The referenced transport, URI and DIS specifications govern the applicable networking and simulation pathways.
   remaining: Verify those requirements in the Networking and Distributed Interactive Simulation clauses and through their named host configurations.
+  sdk:
+    disposition: external
+    owner: Transport and simulation backend maintainers
+    configuration: A configured URL transport or IEEE 1278 endpoint
+    acceptance: Verify referenced protocol interoperability with an independent peer and track its Part 1 integration
+      in Networking or DIS.
 
 - id: glossary-definition-scope
   source: 3.1/prose/1
@@ -7918,6 +8216,11 @@
   status: external
   summary: "The recommended conventions for Script field names are specified in the Part 2 SAI."
   remaining: "Review the SAI naming rules in the separate standard."
+  sdk:
+    disposition: external
+    owner: SAI standards reviewers
+    configuration: An authoring tool exposing Part 2 Script field naming guidance
+    acceptance: Verify its author-facing guidance against the field naming recommendations in ISO/IEC 19775-2.
 
 - id: scripting-prose-script-interface
   source: 29.3.1/grammar/1
@@ -7948,6 +8251,12 @@
   status: external
   summary: "A supported language with an ISO/IEC 19777 binding follows that binding's language-specific rules."
   remaining: "Complete language conformance against its separate binding standard as well as Part 2 SAI."
+  sdk:
+    disposition: external
+    owner: Script language binding maintainers
+    configuration: Each claimed ISO/IEC 19777 language binding
+    acceptance: Run binding-level conformance checks against the corresponding ISO/IEC 19777 part and its Part 2 service
+      contracts.
 
 - id: scripting-prose-initialize-before-input
   source: 29.4.1@b77f225ab8f0
@@ -8007,6 +8316,12 @@
   status: external
   summary: "The browser and current-scene services used by scripts follow the SAI and their language-specific bindings."
   remaining: "Continue the separate Part 2 and ISO/IEC 19777 audit. The repository tracks native service evidence in sai-services.yaml."
+  sdk:
+    disposition: external
+    owner: SAI and language binding maintainers
+    configuration: Each claimed companion-standard Script browser or current-scene binding
+    acceptance: Audit service availability, signatures, and exceptions against Part 2 and the applicable language
+      binding using sai-services.yaml.
 
 - id: scripting-prose-placement-independence
   source: 29.4.1/prose/14
@@ -8865,6 +9180,12 @@
   status: external
   summary: "The X3D node semantics are mapped to ISO/IEC 19774 Humanoid Animation."
   remaining: "Audit the imported HAnim semantics in the referenced standard as well as the X3D signatures and scope below."
+  sdk:
+    disposition: external
+    owner: HAnim format and reference-standard reviewers
+    configuration: A claimed ISO/IEC 19774 implementation supplying HAnim assets
+    acceptance: Check ISO/IEC 19774 mapping and interoperability with an independent HAnim asset. Track X3D node behavior
+      in the HAnim component rows.
 
 - id: hanim-prose-displacer-interface
   source: 26.3.1/grammar/1
@@ -10000,6 +10321,8 @@
   status: partial
   summary: "General field and capacity rows apply to the nodes enumerated in Table D.3."
   remaining: "Verify the scope when COMPONENT adds requirements beyond those listed nodes."
+  sdk:
+    disposition: sdk
 
 - id: mpeg4-prose-groups-capacity
   source: D.6/table-D.4/2
@@ -10200,6 +10523,8 @@
   status: partial
   summary: "The general rows apply to the nodes listed in Table B.3."
   remaining: "Verify the boundary between the profile node set and declared component extensions."
+  sdk:
+    disposition: sdk
 
 - id: interchange-prose-unrestricted-nodes
   source: B.5/table-B.3/4
@@ -10514,6 +10839,8 @@
   status: gap
   summary: "The profile specifies numeric support and precision for SFDouble, with ambiguous exponent notation for the required range."
   remaining: "Verify numeric conversion and precision at the authoring and SAI boundaries. Resolve the published range spelling."
+  sdk:
+    disposition: sdk
 
 - id: interchange-prose-image-capacity
   source: B.6/table-B.4/12
@@ -10530,6 +10857,8 @@
   status: gap
   summary: "An SFString allows 30,000 UTF-8 octets. MFString allows ten entries and accepts 30,000 octets per entry."
   remaining: "Test UTF-8 limits including a multibyte boundary through file ingest and host presentation."
+  sdk:
+    disposition: sdk
 
 - id: interchange-prose-single-vector-capacities
   source: B.6/table-B.4/18
@@ -10537,6 +10866,8 @@
   status: gap
   summary: "Each SFVec entry lists a 15,000-value limit and browser capacity, although these are single-value field types."
   remaining: "Resolve the counting unit and verify the applicable buffer boundary."
+  sdk:
+    disposition: sdk
 
 - id: interchange-prose-vector-color-capacities
   source: B.6/table-B.4/22
@@ -10544,6 +10875,8 @@
   status: gap
   summary: "The multi-vector and multi-color field types listed here support 15,000 values, subject to specific node overrides."
   remaining: "Verify each authored and host limit independently of the expanded node-specific limits."
+  sdk:
+    disposition: sdk
 
 - id: interchange-prose-numeric-array-capacities
   source: B.6/table-B.4/24
@@ -10551,6 +10884,8 @@
   status: gap
   summary: "MFDouble, MFFloat, MFRotation and MFTime have a general 1,000-value limit and minimum capacity."
   remaining: "Verify all field types at the file and host limits."
+  sdk:
+    disposition: sdk
 
 - id: interchange-prose-index-node-array-capacities
   source: B.6/table-B.4/27
@@ -10558,6 +10893,8 @@
   status: gap
   summary: "MFInt32 allows 20,000 values and MFNode allows 500, except where the profile supplies a more specific rule."
   remaining: "Exercise stated minima and author maxima and reconcile the different general and group-specific limits."
+  sdk:
+    disposition: sdk
 
 - id: interchange-prose-ordinary-fields
   source: B.6/table-B.4/7
@@ -10565,6 +10902,8 @@
   status: partial
   summary: "Table B.4 requires full support for SFBool, SFColor, SFColorRGBA, SFFloat, SFInt32, SFNode, SFRotation, SFTime, MFImage without an extra file limit."
   remaining: "Verify the field and event semantics in this profile's supported nodes."
+  sdk:
+    disposition: sdk
 
 - id: interactive-prose-component-levels
   source: C.3/table-C.2/Interactive
@@ -10600,6 +10939,8 @@
   status: partial
   summary: "The general rows apply to the nodes listed in Table C.3."
   remaining: "Verify the boundary between the profile node set and declared component extensions."
+  sdk:
+    disposition: sdk
 
 - id: interactive-prose-unrestricted-nodes
   source: C.5/table-C.3/2
@@ -10943,6 +11284,8 @@
   status: gap
   summary: "The profile specifies numeric support and precision for SFDouble, with ambiguous exponent notation for the required range."
   remaining: "Verify numeric conversion and precision at the authoring and SAI boundaries. Resolve the published range spelling."
+  sdk:
+    disposition: sdk
 
 - id: interactive-prose-image-capacity
   source: C.6/table-C.4/12
@@ -10959,6 +11302,8 @@
   status: gap
   summary: "An SFString allows 30,000 UTF-8 octets. MFString allows ten entries and accepts 30,000 octets per entry."
   remaining: "Test UTF-8 limits including a multibyte boundary through file ingest and host presentation."
+  sdk:
+    disposition: sdk
 
 - id: interactive-prose-single-vector-capacities
   source: C.6/table-C.4/18
@@ -10966,6 +11311,8 @@
   status: gap
   summary: "Each SFVec entry lists a 15,000-value limit and browser capacity, although these are single-value field types."
   remaining: "Resolve the counting unit and verify the applicable buffer boundary."
+  sdk:
+    disposition: sdk
 
 - id: interactive-prose-vector-color-capacities
   source: C.6/table-C.4/22
@@ -10973,6 +11320,8 @@
   status: gap
   summary: "The multi-vector and multi-color field types listed here support 15,000 values, subject to specific node overrides."
   remaining: "Verify each authored and host limit independently of the expanded node-specific limits."
+  sdk:
+    disposition: sdk
 
 - id: interactive-prose-numeric-array-capacities
   source: C.6/table-C.4/24
@@ -10980,6 +11329,8 @@
   status: gap
   summary: "MFDouble, MFFloat, MFRotation and MFTime have a general 1,000-value limit and minimum capacity."
   remaining: "Verify all field types at the file and host limits."
+  sdk:
+    disposition: sdk
 
 - id: interactive-prose-index-node-array-capacities
   source: C.6/table-C.4/27
@@ -10987,6 +11338,8 @@
   status: gap
   summary: "MFInt32 allows 20,000 values and MFNode allows 500, except where the profile supplies a more specific rule."
   remaining: "Exercise stated minima and author maxima and reconcile the different general and group-specific limits."
+  sdk:
+    disposition: sdk
 
 - id: interactive-prose-ordinary-fields
   source: C.6/table-C.4/7
@@ -10994,6 +11347,8 @@
   status: partial
   summary: "Table C.4 requires full support for SFBool, SFColor, SFColorRGBA, SFFloat, SFInt32, SFNode, SFRotation, SFTime, MFImage without an extra file limit."
   remaining: "Verify the field and event semantics in this profile's supported nodes."
+  sdk:
+    disposition: sdk
 
 - id: cadinterchange-prose-component-levels
   source: H.3/table-H.2/CADInterchange
@@ -11029,6 +11384,8 @@
   status: partial
   summary: "The general rows apply to the nodes listed in Table H.3."
   remaining: "Verify the boundary between the profile node set and declared component extensions."
+  sdk:
+    disposition: sdk
 
 - id: cadinterchange-prose-unrestricted-nodes
   source: H.5/table-H.3/2
@@ -11236,6 +11593,8 @@
   status: gap
   summary: "The profile specifies numeric support and precision for SFDouble, with ambiguous exponent notation for the required range."
   remaining: "Verify numeric conversion and precision at the authoring and SAI boundaries. Resolve the published range spelling."
+  sdk:
+    disposition: sdk
 
 - id: cadinterchange-prose-image-capacity
   source: H.6/table-H.4/11
@@ -11252,6 +11611,8 @@
   status: gap
   summary: "An SFString allows 30,000 UTF-8 octets. MFString allows ten entries and accepts 30,000 octets per entry."
   remaining: "Test UTF-8 limits including a multibyte boundary through file ingest and host presentation."
+  sdk:
+    disposition: sdk
 
 - id: cadinterchange-prose-single-vector-capacities
   source: H.6/table-H.4/17
@@ -11259,6 +11620,8 @@
   status: gap
   summary: "Each SFVec entry lists a 15,000-value limit and browser capacity, although these are single-value field types."
   remaining: "Resolve the counting unit and verify the applicable buffer boundary."
+  sdk:
+    disposition: sdk
 
 - id: cadinterchange-prose-vector-color-capacities
   source: H.6/table-H.4/21
@@ -11266,6 +11629,8 @@
   status: gap
   summary: "The multi-vector and multi-color field types listed here support 15,000 values, subject to specific node overrides."
   remaining: "Verify each authored and host limit independently of the expanded node-specific limits."
+  sdk:
+    disposition: sdk
 
 - id: cadinterchange-prose-numeric-array-capacities
   source: H.6/table-H.4/23
@@ -11273,6 +11638,8 @@
   status: gap
   summary: "MFDouble, MFFloat, MFRotation and MFTime have a general 1,000-value limit and minimum capacity."
   remaining: "Verify all field types at the file and host limits."
+  sdk:
+    disposition: sdk
 
 - id: cadinterchange-prose-index-node-array-capacities
   source: H.6/table-H.4/26
@@ -11280,6 +11647,8 @@
   status: gap
   summary: "MFInt32 allows 20,000 values and MFNode allows 500, except where the profile supplies a more specific rule."
   remaining: "Exercise stated minima and author maxima and reconcile the different general and group-specific limits."
+  sdk:
+    disposition: sdk
 
 - id: cadinterchange-prose-ordinary-fields
   source: H.6/table-H.4/6
@@ -11287,6 +11656,8 @@
   status: partial
   summary: "Table H.4 requires full support for SFBool, SFColor, SFColorRGBA, SFFloat, SFInt32, SFNode, SFRotation, SFTime, MFImage without an extra file limit."
   remaining: "Verify the field and event semantics in this profile's supported nodes."
+  sdk:
+    disposition: sdk
 
 - id: immersive-prose-component-levels
   source: E.3/table-E.2/Immersive
@@ -11826,6 +12197,8 @@
   status: gap
   summary: "PROTO/ EXTERNPROTO has the same file limit and browser capacity: 30 fields of each access type."
   remaining: "Exercise the per-access-type counts for local and external prototypes."
+  sdk:
+    disposition: sdk
 
 - id: immersive-prose-externproto
   source: E.6/table-E.4/8
@@ -11844,6 +12217,8 @@
   status: gap
   summary: "PROTO definition nesting depth has the same file limit and browser capacity: 5 levels."
   remaining: "Exercise minimum and excessive nesting, including nested declarations within external sources."
+  sdk:
+    disposition: sdk
 
 - id: immersive-prose-sfdouble
   source: E.6/table-E.4/13
@@ -11851,6 +12226,8 @@
   status: gap
   summary: "SFDouble has no extra file restriction. Browser requirement: Full support. Range \u00b11e\u00b112. Precision 1e\u22127."
   remaining: "Verify numeric precision and resolve the exponent notation in the stated range."
+  sdk:
+    disposition: sdk
 
 - id: immersive-prose-sfimage
   source: E.6/table-E.4/15
@@ -11867,6 +12244,8 @@
   status: gap
   summary: "SFString has the same file limit and browser capacity: 30,000 utf8 octets."
   remaining: "Run an exact UTF-8 octet boundary test through parsing and field exchange."
+  sdk:
+    disposition: sdk
 
 - id: immersive-prose-sfvec2d
   source: E.6/table-E.4/21
@@ -11874,6 +12253,8 @@
   status: gap
   summary: "SFVec2d has the same file limit and browser capacity: 15,000 values."
   remaining: "Verify authored limits and the stated behavior or capacity in the configured browser."
+  sdk:
+    disposition: sdk
 
 - id: immersive-prose-sfvec2f
   source: E.6/table-E.4/22
@@ -11881,6 +12262,8 @@
   status: gap
   summary: "SFVec2f has the same file limit and browser capacity: 15,000 values."
   remaining: "Verify authored limits and the stated behavior or capacity in the configured browser."
+  sdk:
+    disposition: sdk
 
 - id: immersive-prose-sfvec3d
   source: E.6/table-E.4/23
@@ -11888,6 +12271,8 @@
   status: gap
   summary: "SFVec3d has the same file limit and browser capacity: 15,000 values."
   remaining: "Verify authored limits and the stated behavior or capacity in the configured browser."
+  sdk:
+    disposition: sdk
 
 - id: immersive-prose-sfvec3f
   source: E.6/table-E.4/24
@@ -11895,6 +12280,8 @@
   status: gap
   summary: "SFVec3f has the same file limit and browser capacity: 15,000 values."
   remaining: "Verify authored limits and the stated behavior or capacity in the configured browser."
+  sdk:
+    disposition: sdk
 
 - id: immersive-prose-mfcolor
   source: E.6/table-E.4/25
@@ -11902,6 +12289,8 @@
   status: gap
   summary: "MFColor has the same file limit and browser capacity: 15,000 values."
   remaining: "Verify authored limits and the stated behavior or capacity in the configured browser."
+  sdk:
+    disposition: sdk
 
 - id: immersive-prose-mfcolorrgba
   source: E.6/table-E.4/26
@@ -11909,6 +12298,8 @@
   status: gap
   summary: "MFColorRGBA has the same file limit and browser capacity: 15,000 values."
   remaining: "Verify authored limits and the stated behavior or capacity in the configured browser."
+  sdk:
+    disposition: sdk
 
 - id: immersive-prose-mfdouble
   source: E.6/table-E.4/27
@@ -11916,6 +12307,8 @@
   status: gap
   summary: "MFDouble has the same file limit and browser capacity: 1000 values."
   remaining: "Verify authored limits and the stated behavior or capacity in the configured browser."
+  sdk:
+    disposition: sdk
 
 - id: immersive-prose-mffloat
   source: E.6/table-E.4/28
@@ -11923,6 +12316,8 @@
   status: gap
   summary: "MFFloat has the same file limit and browser capacity: 1,000 values."
   remaining: "Verify authored limits and the stated behavior or capacity in the configured browser."
+  sdk:
+    disposition: sdk
 
 - id: immersive-prose-mfint32
   source: E.6/table-E.4/30
@@ -11930,6 +12325,8 @@
   status: gap
   summary: "MFInt32 has the same file limit and browser capacity: 20,000 values."
   remaining: "Verify authored limits and the stated behavior or capacity in the configured browser."
+  sdk:
+    disposition: sdk
 
 - id: immersive-prose-mfnode
   source: E.6/table-E.4/31
@@ -11937,6 +12334,8 @@
   status: gap
   summary: "MFNode has the same file limit and browser capacity: 500 values."
   remaining: "Verify authored limits and the stated behavior or capacity in the configured browser."
+  sdk:
+    disposition: sdk
 
 - id: immersive-prose-mfrotation
   source: E.6/table-E.4/32
@@ -11944,6 +12343,8 @@
   status: gap
   summary: "MFRotation has the same file limit and browser capacity: 1,000 values."
   remaining: "Verify authored limits and the stated behavior or capacity in the configured browser."
+  sdk:
+    disposition: sdk
 
 - id: immersive-prose-mfstring
   source: E.6/table-E.4/33
@@ -11951,6 +12352,8 @@
   status: gap
   summary: "MFString has the same file limit and browser capacity: 30,000 utf8 octets per string, 10 strings."
   remaining: "Exercise the entry count and UTF-8 octet limits, honoring the node-specific overrides."
+  sdk:
+    disposition: sdk
 
 - id: immersive-prose-mftime
   source: E.6/table-E.4/34
@@ -11958,6 +12361,8 @@
   status: gap
   summary: "MFTime has the same file limit and browser capacity: 1,000 values."
   remaining: "Verify authored limits and the stated behavior or capacity in the configured browser."
+  sdk:
+    disposition: sdk
 
 - id: immersive-prose-mfvec2d
   source: E.6/table-E.4/35
@@ -11965,6 +12370,8 @@
   status: gap
   summary: "MFVec2d has the same file limit and browser capacity: 15,000 values."
   remaining: "Verify authored limits and the stated behavior or capacity in the configured browser."
+  sdk:
+    disposition: sdk
 
 - id: immersive-prose-mfvec2f
   source: E.6/table-E.4/36
@@ -11972,6 +12379,8 @@
   status: gap
   summary: "MFVec2f has the same file limit and browser capacity: 15,000 values."
   remaining: "Verify authored limits and the stated behavior or capacity in the configured browser."
+  sdk:
+    disposition: sdk
 
 - id: immersive-prose-mfvec3d
   source: E.6/table-E.4/37
@@ -11979,6 +12388,8 @@
   status: gap
   summary: "MFVec3d has the same file limit and browser capacity: 15,000 values."
   remaining: "Verify authored limits and the stated behavior or capacity in the configured browser."
+  sdk:
+    disposition: sdk
 
 - id: immersive-prose-mfvec3f
   source: E.6/table-E.4/38
@@ -11986,6 +12397,8 @@
   status: gap
   summary: "MFVec3f has the same file limit and browser capacity: 15,000 values."
   remaining: "Verify authored limits and the stated behavior or capacity in the configured browser."
+  sdk:
+    disposition: sdk
 
 - id: immersive-prose-standard-fields
   source: E.6/table-E.4/10
@@ -11993,6 +12406,8 @@
   status: partial
   summary: "The profile requires full support without a separate file limit for SFBool, SFColor, SFColorRGBA, SFFloat, SFInt32, SFNode, SFRotation, SFTime, MFImage."
   remaining: "Verify the applicable fields and behavior in the configured browser."
+  sdk:
+    disposition: sdk
 
 - id: medicalinterchange-prose-component-levels
   source: M.3/table-M.2/MedicalInterchange
@@ -12028,6 +12443,8 @@
   status: gap
   summary: "General limitation rows apply to the nodes listed in the profile node table."
   remaining: "Verify application of the limits with component extensions."
+  sdk:
+    disposition: sdk
 
 - id: medicalinterchange-prose-background
   source: M.5/table-M.3/6
@@ -12470,6 +12887,8 @@
   status: gap
   summary: "SFDouble has no extra file restriction. Browser requirement: Full support. Range \u00b11e\u00b112. Precision 1e-7."
   remaining: "Verify numeric precision and resolve the exponent notation in the stated range."
+  sdk:
+    disposition: sdk
 
 - id: medicalinterchange-prose-sfimage
   source: M.6/table-M.4/11
@@ -12486,6 +12905,8 @@
   status: gap
   summary: "SFString has the same file limit and browser capacity: 30,000 utf8 octets."
   remaining: "Run an exact UTF-8 octet boundary test through parsing and field exchange."
+  sdk:
+    disposition: sdk
 
 - id: medicalinterchange-prose-mfcolor
   source: M.6/table-M.4/25
@@ -12493,6 +12914,8 @@
   status: gap
   summary: "MFColor has the same file limit and browser capacity: 15,000 values."
   remaining: "Verify authored limits and the stated behavior or capacity in the configured browser."
+  sdk:
+    disposition: sdk
 
 - id: medicalinterchange-prose-mfcolorrgba
   source: M.6/table-M.4/26
@@ -12500,6 +12923,8 @@
   status: gap
   summary: "MFColorRGBA has the same file limit and browser capacity: 15,000 values."
   remaining: "Verify authored limits and the stated behavior or capacity in the configured browser."
+  sdk:
+    disposition: sdk
 
 - id: medicalinterchange-prose-mfdouble
   source: M.6/table-M.4/27
@@ -12507,6 +12932,8 @@
   status: gap
   summary: "MFDouble has the same file limit and browser capacity: 1000 values."
   remaining: "Verify authored limits and the stated behavior or capacity in the configured browser."
+  sdk:
+    disposition: sdk
 
 - id: medicalinterchange-prose-mffloat
   source: M.6/table-M.4/28
@@ -12514,6 +12941,8 @@
   status: gap
   summary: "MFFloat has the same file limit and browser capacity: 1,000 values."
   remaining: "Verify authored limits and the stated behavior or capacity in the configured browser."
+  sdk:
+    disposition: sdk
 
 - id: medicalinterchange-prose-mfint32
   source: M.6/table-M.4/30
@@ -12521,6 +12950,8 @@
   status: gap
   summary: "MFInt32 has the same file limit and browser capacity: 20,000 values."
   remaining: "Verify authored limits and the stated behavior or capacity in the configured browser."
+  sdk:
+    disposition: sdk
 
 - id: medicalinterchange-prose-mfnode
   source: M.6/table-M.4/31
@@ -12528,6 +12959,8 @@
   status: gap
   summary: "MFNode has the same file limit and browser capacity: 500 values."
   remaining: "Verify authored limits and the stated behavior or capacity in the configured browser."
+  sdk:
+    disposition: sdk
 
 - id: medicalinterchange-prose-mfrotation
   source: M.6/table-M.4/32
@@ -12535,6 +12968,8 @@
   status: gap
   summary: "MFRotation has the same file limit and browser capacity: 1,000 values."
   remaining: "Verify authored limits and the stated behavior or capacity in the configured browser."
+  sdk:
+    disposition: sdk
 
 - id: medicalinterchange-prose-mfstring
   source: M.6/table-M.4/33
@@ -12542,6 +12977,8 @@
   status: gap
   summary: "MFString has the same file limit and browser capacity: 30,000 utf8 octets per string, 10 strings."
   remaining: "Exercise the entry count and UTF-8 octet limits, honoring the node-specific overrides."
+  sdk:
+    disposition: sdk
 
 - id: medicalinterchange-prose-mftime
   source: M.6/table-M.4/34
@@ -12549,6 +12986,8 @@
   status: gap
   summary: "MFTime has the same file limit and browser capacity: 1,000 values."
   remaining: "Verify authored limits and the stated behavior or capacity in the configured browser."
+  sdk:
+    disposition: sdk
 
 - id: medicalinterchange-prose-mfvec2d
   source: M.6/table-M.4/35
@@ -12556,6 +12995,8 @@
   status: gap
   summary: "MFVec2d has the same file limit and browser capacity: 15,000 values."
   remaining: "Verify authored limits and the stated behavior or capacity in the configured browser."
+  sdk:
+    disposition: sdk
 
 - id: medicalinterchange-prose-mfvec2f
   source: M.6/table-M.4/36
@@ -12563,6 +13004,8 @@
   status: gap
   summary: "MFVec2f has the same file limit and browser capacity: 15,000 values."
   remaining: "Verify authored limits and the stated behavior or capacity in the configured browser."
+  sdk:
+    disposition: sdk
 
 - id: medicalinterchange-prose-mfvec3d
   source: M.6/table-M.4/37
@@ -12570,6 +13013,8 @@
   status: gap
   summary: "MFVec3d has the same file limit and browser capacity: 15,000 values."
   remaining: "Verify authored limits and the stated behavior or capacity in the configured browser."
+  sdk:
+    disposition: sdk
 
 - id: medicalinterchange-prose-mfvec3f
   source: M.6/table-M.4/38
@@ -12577,6 +13022,8 @@
   status: gap
   summary: "MFVec3f has the same file limit and browser capacity: 15,000 values."
   remaining: "Verify authored limits and the stated behavior or capacity in the configured browser."
+  sdk:
+    disposition: sdk
 
 - id: medicalinterchange-prose-mfvec4d
   source: M.6/table-M.4/39
@@ -12584,6 +13031,8 @@
   status: gap
   summary: "MFVec4d has the same file limit and browser capacity: 15,000 values."
   remaining: "Verify authored limits and the stated behavior or capacity in the configured browser."
+  sdk:
+    disposition: sdk
 
 - id: medicalinterchange-prose-mfvec4f
   source: M.6/table-M.4/40
@@ -12591,6 +13040,8 @@
   status: gap
   summary: "MFVec4f has the same file limit and browser capacity: 15,000 values."
   remaining: "Verify authored limits and the stated behavior or capacity in the configured browser."
+  sdk:
+    disposition: sdk
 
 - id: medicalinterchange-prose-standard-fields
   source: M.6/table-M.4/6
@@ -12598,6 +13049,8 @@
   status: partial
   summary: "The profile requires full support without a separate file limit for SFBool, SFColor, SFColorRGBA, SFFloat, SFInt32, SFMatrix4d, SFMatrix4f, SFNode, SFRotation, SFTime, SFVec2d, SFVec2f, SFVec3d, SFVec3f, SFVec4d, SFVec4f, MFImage."
   remaining: "Verify the applicable fields and behavior in the configured browser."
+  sdk:
+    disposition: sdk
 
 - id: glsl-prose-scope
   source: I.1/prose/1
@@ -13179,6 +13632,8 @@
   status: gap
   summary: "General limitation rows apply to the nodes listed in the profile node table."
   remaining: "Verify application of the limits with component extensions."
+  sdk:
+    disposition: sdk
 
 - id: full-prose-audio-clip-file
   source: F.5/table-F.3/6
@@ -15510,9 +15965,32 @@
   source: 17.2.1.1/prose/6
   surface: host
   status: partial
-  summary: "The direct and ambient contributions from enabled applicable lights add. Light color modulates both and intensity is nonnegative, with one the usual compositing scale."
-  evidence: ["model:LitFace.light-colour", "model:LitFace.off"]
-  remaining: "Exercise multiple direct and ambient sources at intensities above one."
+  summary: The renderer adds direct and ambient contributions from all applicable lights and modulates them by light
+    color.
+  evidence:
+  - model:LitFace.light-colour
+  - model:LitFace.off
+  remaining: Compare independent and combined RGB contributions, including intensity above one.
+  sdk:
+    disposition: host
+    owner: CPU raster renderer maintainers
+    configuration: CPU raster reference renderer with authored lighting and a fixed linear-RGBA framebuffer
+    acceptance: Render independent and combined ambient and direct lights, varying RGB and using intensity above
+      one. Compare unclamped channel contributions.
+
+- id: lighting-prose-light-components-sdk
+  source: 17.2.1.1/prose/6
+  surface: runtime
+  status: partial
+  summary: The SDK supplies enabled applicable lights with color, nonnegative intensity and ambient intensity.
+  remaining: Verify an intensity above one is retained and the field constraints, authored colors, disabled lights
+    and scoped contributions reach LightFrame correctly.
+  split_from: lighting-prose-light-components
+  sdk:
+    disposition: sdk
+  evidence:
+  - 'native:light system: generic field reads: color/intensity/radius/attenuation'
+  - 'native:light system: on==false lights are skipped'
 
 - id: lighting-prose-physical-units
   source: 17.2.1.1/prose/9
@@ -15520,6 +15998,12 @@
   status: gap
   summary: "The physical model uses candela for point and spot intensity and lux for directional intensity. Ambient intensity is unused in this model."
   remaining: "Verify light intensity calibration and ambient independence on all three physical light types."
+  sdk:
+    disposition: host
+    owner: CPU raster renderer maintainers
+    configuration: CPU raster reference renderer with authored lighting and a fixed linear-RGBA framebuffer
+    acceptance: Render one light at a time with fixed material and geometry. Compare candela and lux calibration across
+      point, spot, and directional lights and confirm ambient does not affect the physical pass.
 
 - id: lighting-prose-scope
   source: 17.2.1.2/prose/1
@@ -15528,6 +16012,8 @@
   summary: "Global lights reach all shapes within their influence, while scoped lights reach only descendants of their parent group. Point and spot are global by default."
   evidence: ["model:LitFace.scope", "model:LitFace.scope-descendants", "model:LitFace.global"]
   remaining: "Verify the scene-root scope reading and profile-specific scoping exceptions."
+  sdk:
+    disposition: sdk
 
 - id: lighting-prose-shader-replacement
   source: 17.2.2.1/prose/2
@@ -15537,13 +16023,40 @@
   summary: "A programmable shader supplies the lighting functionality for its Appearance."
   evidence: ["native:x3d_poc_author_shader_gl"]
   remaining: "Exercise a bright conventional light alongside the selected author fragment shader and verify shader-controlled pixels."
+  sdk:
+    disposition: host
+    owner: CPU raster renderer maintainers
+    configuration: CPU raster reference renderer with its author fragment-program interpreter accepting the scene's
+      selected program
+    acceptance: Render a selected fragment program against the same scene with and without a bright conventional light.
+      Verify the program's pixels are unchanged.
 
 - id: lighting-prose-texture-components
   source: 17.2.2.2/prose/1
   surface: host
   status: gap
-  summary: "Grayscale texture samples expand to equal RGB and an absent alpha channel is opaque. Texture sampling uses transformed coordinates."
-  remaining: "Compare grayscale to RGB and absent alpha to full alpha through each lighting model."
+  summary: The renderer treats grayscale samples as equal RGB and missing alpha as opaque.
+  remaining: Compare equivalent grayscale and RGB inputs and absent versus full alpha in the three lighting paths.
+  sdk:
+    disposition: host
+    owner: CPU raster renderer maintainers
+    configuration: CPU raster reference renderer with authored lighting and a fixed linear-RGBA framebuffer
+    acceptance: Feed resolved grayscale and RGB samples at the same transformed coordinates and compare equivalent
+      outputs in unlit, Phong, and physical paths.
+
+- id: lighting-prose-texture-components-sdk
+  source: 17.2.2.2/prose/1
+  surface: runtime
+  status: partial
+  summary: The SDK supplies the texture's channel layout and authored texture transform to the renderer.
+  remaining: Assert grayscale and alpha layouts and distinct transformed coordinates through the UV set and the
+    material texture reference.
+  split_from: lighting-prose-texture-components
+  sdk:
+    disposition: sdk
+  evidence:
+  - native:2D material textures independently select a coordinate set and a transform
+  - 'native:colorDepthOf: the decoder''s channel count, else inferred from RGBA8'
 
 - id: lighting-prose-texture-modulation
   source: 17.2.2.3/prose/8
@@ -15552,22 +16065,68 @@
   summary: "A regular texture multiplies RGB and alpha of the input. Appearance MultiTexture follows the node mode semantics instead."
   evidence: ["model:PhysicallyLitFace.base-alpha", "model:MultiTextureStages.stage-order"]
   remaining: "Exercise all alpha endpoints and both texture paths across the lighting models."
+  sdk:
+    disposition: host
+    owner: CPU raster renderer maintainers
+    configuration: CPU raster reference renderer with authored lighting and a fixed linear-RGBA framebuffer
+    acceptance: Render independent RGB and alpha ramps through single-texture and MultiTexture paths and compare each
+      output channel.
 
 - id: lighting-prose-vertex-colors
   source: 17.2.2.3/prose/27
   surface: host
   status: partial
-  summary: "Per-vertex or per-face Color replaces RGB but preserves input alpha. ColorRGBA replaces all channels. The operation applies to emissive, diffuse or base color as selected by the lighting model."
-  evidence: ["model:LitFace.vertex-colour"]
-  remaining: "Verify ColorRGBA alpha replacement and both vertex and face attributes across the three models."
+  summary: The renderer substitutes vertex or face Color RGB while retaining alpha. ColorRGBA also supplies alpha.
+  evidence:
+  - model:LitFace.vertex-colour
+  remaining: Compare Color and ColorRGBA with independent material and texture alpha in all three lighting paths.
+  sdk:
+    disposition: host
+    owner: CPU raster renderer maintainers
+    configuration: CPU raster reference renderer with authored lighting and a fixed linear-RGBA framebuffer
+    acceptance: Render an identical mesh with Color and ColorRGBA at the same RGB. Compare emissive, diffuse, and
+      base-color paths with independent material alpha.
+
+- id: lighting-prose-vertex-colors-sdk
+  source: 17.2.2.3/prose/27
+  surface: runtime
+  status: gap
+  summary: Extraction provides the correct per-vertex and per-face color streams, including RGBA alpha.
+  remaining: Check the exported attributes on shared indexed vertices with distinct face colors and different alpha
+    values.
+  split_from: lighting-prose-vertex-colors
+  sdk:
+    disposition: sdk
 
 - id: lighting-prose-lighting-vectors
   source: 17.2.2.3/prose/36
   surface: host
   status: partial
-  summary: "Lighting normalizes N, the viewing direction and the light directions, and evaluates the nonnegative dot product. A normal texture changes N in tangent space."
-  evidence: ["model:LitFace.light-transform", "model:PhysicallyLitFace.normal", "model:PhysicallyLitFace.normal-scale"]
-  remaining: "Verify rotated lights and normal perturbations together in each lit model."
+  summary: The renderer normalizes lighting vectors, applies tangent-space normal perturbations, and clamps the
+    light dot product.
+  evidence:
+  - model:LitFace.light-transform
+  - model:PhysicallyLitFace.normal
+  - model:PhysicallyLitFace.normal-scale
+  remaining: Compare rotated lights and perturbed normals in each lit model.
+  sdk:
+    disposition: host
+    owner: CPU raster renderer maintainers
+    configuration: CPU raster reference renderer with authored lighting and a fixed linear-RGBA framebuffer
+    acceptance: Render oblique lights and viewer directions with a tangent-space normal texture alternately enabled
+      and absent. Check normalized terms and the clamped dot product.
+
+- id: lighting-prose-lighting-vectors-sdk
+  source: 17.2.2.3/prose/36
+  surface: runtime
+  status: gap
+  summary: The SDK supplies normals, tangent handedness, texture coordinates, and the light and view frames that
+    determine the lighting vectors.
+  remaining: Inspect the exported tangent frame and lights under asymmetric transforms and on mirrored UVs, then
+    verify inputs remain synchronized after scene edits.
+  split_from: lighting-prose-lighting-vectors
+  sdk:
+    disposition: sdk
 
 - id: lighting-prose-shared-attenuation
   source: 17.2.2.3/prose/42
@@ -15576,6 +16135,8 @@
   summary: "Positional light attenuation divides by the quadratic falloff clamped to at least one, using distance in the light frame. Outside radius, scope or an enabled state the contribution is zero."
   evidence: ["model:LitFace.attenuation", "model:LitFace.attenuation-floor", "model:LitFace.distance-scale", "model:LitFace.radius"]
   remaining: "Exercise point and spot positions under all nonuniform ancestor scales."
+  sdk:
+    disposition: sdk
 
 - id: lighting-prose-spot-factors
   source: 17.2.2.3/table-17.4/3
@@ -15584,22 +16145,68 @@
   summary: "Point and directional lights use a factor of one. Spots use zero at and outside cutoff, one inside the beam, and linear angular interpolation in between."
   evidence: ["model:LitFace.spot-cone", "model:LitFace.spot-falloff"]
   remaining: "Verify the exact cutoff and beam boundaries against a host spotlight."
+  sdk:
+    disposition: sdk
 
 - id: lighting-prose-shadows
   source: 17.2.2.3/prose/51
   surface: host
   status: partial
-  summary: "A visible caster with castShadow reduces each enabled shadow-casting light independently by one minus shadowIntensity. Directional rays are parallel. Unobscured or disabled shadow factors are one. Soft effects are optional."
-  evidence: ["native:light system: X3D 4.0 \u00a717.3.1 shadow controls: defaults + authored (all types)"]
-  remaining: "Render independent lights, visible and hidden casters, and endpoints of shadowIntensity."
+  summary: The renderer applies per-light shadow visibility and shadowIntensity to each contribution.
+  evidence:
+  - 'native:light system: X3D 4.0 §17.3.1 shadow controls: defaults + authored (all types)'
+  remaining: Exercise parallel directional rays, independent lights, and hidden and visible casters at both shadowIntensity
+    endpoints.
+  sdk:
+    disposition: host
+    owner: CPU raster renderer maintainers
+    configuration: CPU raster reference renderer with authored lighting and a fixed linear-RGBA framebuffer
+    acceptance: Render independent lights with a visible and a hidden caster at shadowIntensity zero and one. Check
+      parallel directional rays and unchanged unoccluded pixels.
+
+- id: lighting-prose-shadows-sdk
+  source: 17.2.2.3/prose/51
+  surface: runtime
+  status: partial
+  summary: The SDK publishes per-placement caster visibility and castShadow with each light's shadow settings.
+  remaining: Observe initial extraction and changes to caster visibility, castShadow, light shadows and shadowIntensity
+    for independently placed nodes.
+  split_from: lighting-prose-shadows
+  sdk:
+    disposition: sdk
+  evidence:
+  - 'native:light system: X3D 4.0 §17.3.1 shadow controls: defaults + authored (all types)'
 
 - id: lighting-prose-fog
   source: 17.2.2.3/table-17.5/2
   surface: host
   status: partial
-  summary: "Fog is the last pass. The active fog node supplies color, distance frame and visibility range. No fog leaves the color intact. Linear and exponential attenuation reach full fog at the range."
-  evidence: ["model:LitFace.fog-linear", "model:LitFace.fog-exponential"]
-  remaining: "Verify all fog sources through unlit, Phong and physical models."
+  summary: The renderer applies linear or exponential fog after lighting using the supplied color, range, and coordinate
+    frame.
+  evidence:
+  - model:LitFace.fog-linear
+  - model:LitFace.fog-exponential
+  remaining: Check local, global, and explicit depth fog in unlit, Phong, and physical output.
+  sdk:
+    disposition: host
+    owner: CPU raster renderer maintainers
+    configuration: CPU raster reference renderer with authored lighting and a fixed linear-RGBA framebuffer
+    acceptance: Sample before, at, and past visibilityRange for both fog functions through each material path and
+      compare the unchanged no-fog control.
+
+- id: lighting-prose-fog-sdk
+  source: 17.2.2.3/table-17.5/2
+  surface: runtime
+  status: partial
+  summary: The SDK supplies the active fog color, visibility range, coordinate frame, and explicit depth input.
+  remaining: Compare a transformed LocalFog, a bound global Fog, and FogCoordinate using the per-item descriptor
+    and changes after detach.
+  split_from: lighting-prose-fog
+  sdk:
+    disposition: sdk
+  evidence:
+  - 'native:scene extractor fog: a bound Fog is surfaced verbatim'
+  - 'native:local fog placement: a shared enclosing group preserves each world range'
 
 - id: lighting-prose-occlusion
   source: 17.2.2.3/prose/25
@@ -15608,22 +16215,70 @@
   summary: "Occlusion uses the red sample to scale incoming light contributions. Strength interpolates between original and occluded values. A missing texture leaves color unchanged."
   evidence: ["model:PhysicallyLitFace.occlusion-strength", "model:PhysicallyLitFace.occlusion-red"]
   remaining: "Verify these rules for both Phong and physical lighting in each supported host."
+  sdk:
+    disposition: host
+    owner: CPU raster renderer maintainers
+    configuration: CPU raster reference renderer with authored lighting and a fixed linear-RGBA framebuffer
+    acceptance: Use distinct red and green texture values. Sweep strength through zero, intermediate, and one in Phong
+      and physical shading and verify the no-texture path.
 
 - id: lighting-prose-unlit
   source: 17.2.2.4/prose/8
   surface: host
   status: partial
-  summary: "Default Appearance or absent material selects white unlit shading. UnlitMaterial uses emissive color and one minus transparency, with authored vertex colors and emissive or fallback appearance textures, followed by fog."
-  evidence: ["model:LitFace.unlit"]
-  remaining: "Verify every unlit texture fallback and the color and transparency interaction."
+  summary: The renderer applies unlit RGB and alpha from the active material, vertex color, and selected texture
+    before fog.
+  evidence:
+  - model:LitFace.unlit
+  remaining: Measure the default white surface, fallback texture, opacity endpoints, and fog in the unlit render
+    path.
+  sdk:
+    disposition: host
+    owner: CPU raster renderer maintainers
+    configuration: CPU raster reference renderer with authored lighting and a fixed linear-RGBA framebuffer
+    acceptance: Compare white default Appearance with an explicit UnlitMaterial and independent emissive, vertex,
+      texture, transparency, and fog inputs.
+
+- id: lighting-prose-unlit-sdk
+  source: 17.2.2.4/prose/8
+  surface: runtime
+  status: gap
+  summary: The SDK exposes default unlit material and the authored UnlitMaterial inputs, including emissive texture
+    and Appearance fallback.
+  remaining: Check descriptor identity and selected texture with absent Appearance, absent material, distinct emissive
+    and fallback textures, and vertex alpha.
+  split_from: lighting-prose-unlit
+  sdk:
+    disposition: sdk
 
 - id: lighting-prose-phong-material-terms
   source: 17.2.2.5/prose/19
   surface: host
   status: partial
-  summary: "Phong derives diffuse color and opacity from Material, vertex color and material or fallback texture. Ambient, emissive and specular are modulated by their RGB samples, and shininess uses texture alpha times 128. Missing textures sample opaque white."
-  evidence: ["model:LitFace.vertex-colour", "model:LitFace.specular", "model:LitFace.emissive"]
-  remaining: "Exercise each separate texture channel with multiple simultaneous lights."
+  summary: Phong fragment shading combines diffuse and alpha, RGB ambient, emissive and specular samples, and shininess
+    sampled from alpha.
+  evidence:
+  - model:LitFace.vertex-colour
+  - model:LitFace.specular
+  - model:LitFace.emissive
+  remaining: Check separate texture channels with multiple simultaneous lights and an absent-texture control.
+  sdk:
+    disposition: host
+    owner: CPU raster renderer maintainers
+    configuration: CPU raster reference renderer with authored lighting and a fixed linear-RGBA framebuffer
+    acceptance: Render separate parameter textures with different channel patterns, and verify RGB modulation, opacity,
+      shininess from alpha, and default samples.
+
+- id: lighting-prose-phong-material-terms-sdk
+  source: 17.2.2.5/prose/19
+  surface: runtime
+  status: gap
+  summary: The SDK supplies independent Phong material values, texture roles, vertex color and alpha to the renderer.
+  remaining: Observe all Phong texture roles on one material with distinct textures, fallback Appearance texture,
+    and a vertex-color substitution case.
+  split_from: lighting-prose-phong-material-terms
+  sdk:
+    disposition: sdk
 
 - id: lighting-prose-phong-light-sum
   source: 17.2.2.5/prose/26
@@ -15632,14 +16287,43 @@
   summary: "Phong computes per-light ambient, diffuse and half-vector specular scaled by common light factors. Emissive sits outside the occluded light sum and fog follows the sum."
   evidence: ["model:LitFace.ambient", "model:LitFace.diffuse", "model:LitFace.specular-ungated", "model:LitFace.spot-ambient"]
   remaining: "Verify occlusion of the summed contribution and record the specular and spotlight readings."
+  sdk:
+    disposition: host
+    owner: CPU raster renderer maintainers
+    configuration: CPU raster reference renderer with authored lighting and a fixed linear-RGBA framebuffer
+    acceptance: Render at least two lights with independent ambient, diffuse, and specular terms. Compare the linear
+      sum with occlusion enabled and verify emissive remains outside the occluded sum before fog.
 
 - id: lighting-prose-physical-textures
   source: 17.2.2.6/prose/6
   surface: host
   status: partial
-  summary: "PhysicalMaterial base color and opacity combine with vertex colors and the base or fallback texture. Metallic multiplies the blue sample and roughness the green sample. Without the texture they use authored scalar values."
-  evidence: ["model:PhysicallyLitFace.base-fallback", "model:PhysicallyLitFace.metallic-blue", "model:PhysicallyLitFace.roughness-green"]
-  remaining: "Verify all input channels through each renderer and the case with no texture."
+  summary: The physical renderer samples base and opacity, blue for metallic, and green for roughness.
+  evidence:
+  - model:PhysicallyLitFace.base-fallback
+  - model:PhysicallyLitFace.metallic-blue
+  - model:PhysicallyLitFace.roughness-green
+  remaining: Verify all input channels and the values with no metallic-roughness texture.
+  sdk:
+    disposition: host
+    owner: CPU raster renderer maintainers
+    configuration: CPU raster reference renderer with authored lighting and a fixed linear-RGBA framebuffer
+    acceptance: Render a surface with independent variation in green and blue and compare roughness and metallic
+      against separate scalar-only test renders.
+
+- id: lighting-prose-physical-textures-sdk
+  source: 17.2.2.6/prose/6
+  surface: runtime
+  status: partial
+  summary: The SDK publishes PhysicalMaterial scalar parameters and texture roles, including base texture fallback
+    and vertex color.
+  remaining: Assert the initial material descriptor and updates after replacing each texture while retaining independent
+    metallic and roughness.
+  split_from: lighting-prose-physical-textures
+  sdk:
+    disposition: sdk
+  evidence:
+  - 'native:texture mapping: PhysicalMaterial baseTextureMapping selects a named UV set'
 
 - id: lighting-prose-physical-light-sum
   source: 17.2.2.6/prose/16
@@ -15648,6 +16332,12 @@
   summary: "The physical model uses the referenced glTF metallic-roughness BRDF, the per-light scope, shadow and attenuation factors, and the same fog, emissive and occlusion structure."
   evidence: ["model:PhysicallyLitFace.brdf", "model:PhysicallyLitFace.occlusion-scope"]
   remaining: "Verify multi-light and fog cases across hosts and preserve the exact BRDF reading."
+  sdk:
+    disposition: host
+    owner: CPU raster renderer maintainers
+    configuration: CPU raster reference renderer with authored lighting and a fixed linear-RGBA framebuffer
+    acceptance: Render the same surface under multiple separately measured lights. Compare the summed metallic-roughness
+      BRDF, shadows, attenuation, occlusion, emissive, and final fog against an independent pixel oracle.
 
 - id: lighting-prose-gouraud
   source: 17.2.2.7/prose/3
@@ -15655,6 +16345,12 @@
   status: gap
   summary: "The recommended Gouraud path evaluates untextured lighting per vertex and multiplies interpolated RGBA by the primary or fallback texture. An optional physical-to-Phong fallback uses base color and base texture."
   remaining: "Verify a claimed Gouraud host path and primary texture choice for every material model."
+  sdk:
+    disposition: optional
+    owner: Maintainers of each renderer offering Gouraud shading
+    configuration: A claimed Gouraud render path, including any advertised physical-to-Phong fallback
+    acceptance: Use a scene with differing per-vertex light intensities and separate material and Appearance textures.
+      Compare interpolated RGBA, primary texture selection, and any claimed fallback.
 
 - id: lighting-prose-directional-light
   source: 17.4.1/prose/2
@@ -15663,6 +16359,8 @@
   summary: "DirectionalLight transforms its local direction through its ancestors, uses parallel rays and has no distance attenuation."
   evidence: ["model:LitFace.light-defaults", "model:LitFace.light-transform"]
   remaining: "Verify absence of attenuation under scaled and rotated placements and the level-specific scoping rule."
+  sdk:
+    disposition: sdk
 
 - id: lighting-prose-point-bounds
   source: 17.4.2/prose/3
@@ -15672,6 +16370,8 @@
   summary: "Point radii and attenuation components are nonnegative. The light emits in all directions, and ancestor transforms affect its position and radius."
   evidence: ["native:point_light_radius_scales_with_parent_transform", "model:LitFace.attenuation-floor"]
   remaining: "Verify authored numeric bounds and fixture coverage across all three axes."
+  sdk:
+    disposition: sdk
 
 - id: lighting-prose-spot-bounds
   source: 17.4.3/prose/8
@@ -15681,6 +16381,8 @@
   summary: "Spot radii and attenuation components are nonnegative. Both cone angles exceed zero through pi over two inclusive; a wider beam is clamped to cutoff. Location and direction are local and follow ancestor transforms."
   evidence: ["native:range warnings: SpotLight beamWidth compares against float32 bounds", "model:LitFace.spot-wide-beam", "native:spot_light_radius_scales_with_parent_transform"]
   remaining: "Verify zero and negative authored values, the upper boundary on both angles and ancestor scale across the cone."
+  sdk:
+    disposition: sdk
 
 - id: lighting-prose-level-one
   source: 17.5/table-17.6/4
@@ -15702,6 +16404,8 @@
   status: gap
   summary: "The level 3 table adds full fields, Physical and Unlit models and an EnvironmentLight row. The pinned 4.0 chapter lacks a concrete definition for that last row."
   remaining: "Resolve EnvironmentLight against the versioned node definitions and verify the required configured host."
+  sdk:
+    disposition: sdk
 
 - id: physics-prose-frame-sync
   source: 37.2.2.1/prose/7
