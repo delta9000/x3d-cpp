@@ -310,9 +310,11 @@ def cmd_audit(args) -> int:
     register = json.loads(REGISTER.read_text())["clauses"]
     candidates = [f"{clause}@{digest}" for clause, hashes in register.items() for digest in hashes]
     findings = {row["id"]: row for row in yaml.safe_load(FINDINGS.read_text())}
-    unreviewed, errors = reviewed_sources(json.loads(SOURCE_INVENTORY.read_text()),
-                                          yaml.safe_load(REVIEWS.read_text()))
-    errors += audit_errors(rows, set(candidates), set(json.loads(CLAUSES.read_text())),
+    inventory = json.loads(SOURCE_INVENTORY.read_text())
+    unreviewed, errors = reviewed_sources(inventory, yaml.safe_load(REVIEWS.read_text()))
+    references = set(json.loads(CLAUSES.read_text()))
+    references.update(source["scope"] for source in inventory["sources"] if source["scope"])
+    errors += audit_errors(rows, set(candidates), references,
                            findings, audit_evidence())
     for error in errors:
         print(f"error: {error}", file=sys.stderr)

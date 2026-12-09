@@ -4912,3 +4912,1013 @@
   summary: An output event reaches all destinations routed from that field in the same cascade.
   evidence:
     - "native:cascade: fanout"
+
+- id: concepts-spec-conventions
+  source: 4.1.3/prose/1
+  surface: reference
+  status: informative
+  summary: The introductory clauses explain how the standard names fields, refers to sources and presents examples.
+  remaining: These are conventions for reading the standard.
+
+- id: concepts-browser-playback
+  source: 4.2.1/prose/1
+  surface: host
+  status: partial
+  summary: A browser presents a running virtual world from the viewer's position and orientation.
+  evidence:
+    - "native:HUD fixture: the render feed has two layers with their own cameras"
+    - "native:Full profile: a 30-second PCM WAV clip plays through its final second"
+  remaining: Verify complete scene presentation, media and navigation on the exact configuration claimed by each host.
+
+- id: concepts-generator-document-and-assets
+  source: 4.2.2/prose/1
+  surface: document
+  status: partial
+  summary: Generated documents use declarations that describe their actual functionality and resolve their supporting assets.
+  evidence:
+    - "native:roundtrip: sample document"
+    - "native:a component above the declared profile is an error naming its nodes"
+  remaining: Check export entry points for declared component fit and availability of every referenced asset.
+
+- id: concepts-loader-time-zero
+  source: 4.2.3/prose/1
+  surface: host
+  status: partial
+  summary: Parse-only loading builds a scene before runtime effects are evaluated.
+  evidence:
+    - "native:session scripts: no engine leaves Scripts inert"
+  remaining: Compare the geometry and assets from a parse-only loader against a runtime host that advances a timed scene.
+
+- id: concepts-external-host-embedding
+  source: 4.2.3/prose/2
+  surface: host
+  status: partial
+  summary: An embedded runtime accepts time and input from the application and publishes the resulting scene.
+  evidence:
+    - "native:x3d_native_host_contract"
+  remaining: Verify the embedding contracts of the documented adapters as configured in their consumers.
+
+- id: concepts-scene-both-hierarchies
+  source: 4.3.1/prose/1
+  surface: runtime
+  status: verified
+  summary: An authored scene contains both spatial node placements and connections for behavior.
+  evidence:
+    - "native:roundtrip_test: USE + ROUTE survive XML->JSON->VRML->XML"
+    - "native:transform system: world transforms build and propagate incrementally"
+
+- id: concepts-scene-root-placement
+  source: 4.3.2/prose/1
+  surface: document
+  status: verified
+  summary: Root status is relative to the scene and excludes nodes contained by a field or a prototype definition.
+  evidence:
+    - "native:scene root proto order test"
+    - "native:validate checks the interfaces allowed at the X3D 4.0 scene root"
+
+- id: concepts-scene-root-interfaces
+  source: 4.3.2/prose/2
+  surface: document
+  status: verified
+  summary: The 4.0 document validator checks known root types against X3DChildNode, X3DMetadataObject, GeoOrigin and LayerSet. It checks the primary type of resolved prototype instances.
+  evidence:
+    - "native:validate checks the interfaces allowed at the X3D 4.0 scene root"
+
+- id: concepts-scene-graph-ancestry
+  source: 4.3.4/prose/1
+  surface: runtime
+  status: partial
+  summary: The parent and descendant relationships follow node-valued fields, transitively and across shared placement.
+  evidence:
+    - "native:transform system: world transforms build and propagate incrementally"
+    - "native:node lifecycle audit: def use identity"
+  remaining: Verify multi-parent ancestry for structural fields beyond the transform paths in these tests.
+
+- id: concepts-nonrendered-transforms
+  source: 4.3.5/prose/4
+  surface: runtime
+  status: gap
+  summary: The world transform remains defined for unselected Switch and LOD children.
+  remaining: Compare a bound Viewpoint pose and other geometry's world transform under both selected and unselected branches while keeping render selection separate.
+
+- id: concepts-nonspatial-scene-nodes
+  source: 4.3.5/prose/3
+  surface: runtime
+  status: partial
+  summary: A hidden interpolator or key sensor can still participate in the behavior graph.
+  evidence:
+    - "scene:Interpolation/scalar-interpolator:Ramp.value_changed"
+    - "scene:KeyDeviceSensor/key-sensor:Keys.keyPress"
+  remaining: Similarly check Script, TimeSensor and WorldInfo under an unselected branch and under an ancestor transform.
+
+- id: concepts-no-transform-cycles
+  source: 4.3.5@da72df8d6d84
+  surface: runtime
+  status: verified
+  summary: The XML, Classic and JSON readers drop ancestor USE edges and retain shared noncyclic placements. A host field edit that would add such a cycle is refused.
+  evidence:
+    - "native:XML reader drops a USE of an enclosing node"
+    - "native:JSON reader drops a USE of an enclosing node"
+    - "native:ClassicVRML reader drops a USE of an enclosing node"
+    - "native:USE of a closed node is still shared"
+    - "native:write field: a write that would make a node its own ancestor is refused"
+
+- id: concepts-initial-units
+  source: 4.3.6/table-4.2/2
+  surface: runtime
+  status: partial
+  summary: The initial angles, forces, lengths and masses use radians, newtons, metres and kilograms respectively.
+  evidence:
+    - "model:InlineLengthUnit.default-length"
+  remaining: Use independently measured baseline outputs for all four categories and compare scenes whose declared unit names differ.
+
+- id: concepts-base-conversion
+  source: 4.3.6@26766e707d77
+  surface: runtime
+  status: partial
+  summary: Authored length is normalized before runtime evaluation, including length in a loaded Inline.
+  evidence:
+    - "model:InlineLengthUnit.inline-length"
+    - "native:Document writers write normalized UNIT values back in authoring units"
+  remaining: Check all four categories and verify that the published range limits use equivalent bounds after conversion.
+
+- id: concepts-time-unit-unchanged
+  source: 4.3.6/prose/5
+  surface: runtime
+  status: partial
+  summary: Elapsed time is in seconds and cannot be redefined with UNIT.
+  evidence:
+    - "model:TimeSensor.time"
+  remaining: Include an attempted UNIT time override in the document test and verify a positive timing sample under non-default spatial units.
+
+- id: concepts-derived-acceleration
+  source: 4.3.6/table-4.3/2
+  surface: runtime
+  status: gap
+  summary: Derived acceleration uses length divided by seconds squared.
+  remaining: Verify a non-default base declaration through an applicable runtime field and observe its physical effect.
+
+- id: concepts-derived-angular-velocity
+  source: 4.3.6/table-4.3/3
+  surface: runtime
+  status: gap
+  summary: Derived angular velocity uses angle divided by seconds.
+  remaining: Verify a non-default base declaration through an applicable runtime field and observe its physical effect.
+
+- id: concepts-derived-area
+  source: 4.3.6/table-4.3/4
+  surface: runtime
+  status: gap
+  summary: Derived area uses length squared.
+  remaining: Verify a non-default base declaration through an applicable runtime field and observe its physical effect.
+
+- id: concepts-derived-speed
+  source: 4.3.6/table-4.3/5
+  surface: runtime
+  status: gap
+  summary: Derived speed uses length divided by seconds.
+  remaining: Verify a non-default base declaration through an applicable runtime field and observe its physical effect.
+
+- id: concepts-derived-volume
+  source: 4.3.6/table-4.3/6
+  surface: runtime
+  status: gap
+  summary: Derived volume uses length cubed.
+  remaining: Verify a non-default base declaration through an applicable runtime field and observe its physical effect.
+
+- id: concepts-rgb-reference
+  source: 4.3.6/prose/8
+  surface: document
+  status: partial
+  summary: The standard's color components are RGB with values in the inclusive zero-to-one range.
+  evidence:
+    - "native:range validate audit: MFColor reports per element and per component"
+  remaining: Verify direct authored-field color values and the named host's RGB interpretation separately from shading color-space conversions.
+
+- id: concepts-world-coordinate-convention
+  source: 4.3.6/prose/9
+  surface: host
+  status: partial
+  summary: The standard uses a right-handed Cartesian system and a default viewer looking down negative Z.
+  evidence:
+    - "native:view dependent: camera pose"
+    - "native:transform system: world transforms build and propagate incrementally"
+  remaining: Check the host's display axes and handedness with a scene that distinguishes all three axes.
+
+- id: concepts-behavior-graph-edits
+  source: 4.3.7/prose/1
+  surface: runtime
+  status: verified
+  summary: Adding and removing routes changes future event delivery.
+  evidence:
+    - "native:cascade dynamic route: mid cascade addroute no crash"
+    - "native:cascade dynamic route: remove route stops delivery"
+
+- id: concepts-object-functional-criteria
+  source: 4.4.2.1@bb1106b8d54a
+  surface: runtime
+  status: gap
+  summary: An instantiated object implements the semantics of its declared fields and node type.
+  remaining: This umbrella obligation depends on the individual component, field and binding audits.
+
+- id: concepts-abstract-types
+  source: 4.4.2.3/prose/5
+  surface: runtime
+  status: partial
+  summary: The scene uses concrete node instances that acquire behavior through their abstract interfaces.
+  evidence:
+    - "native:FieldValue: every field type round-trips read -> write -> read through reflection"
+  remaining: Match generated class and field signatures to the published hierarchy and check rejection of abstract node instantiation.
+
+- id: concepts-strong-node-field-types
+  source: 4.4.2.3/prose/9
+  surface: document
+  status: partial
+  summary: Node-valued fields accept the interfaces specified by their declarations.
+  evidence:
+    - "native:validate checks metadata names and node field types"
+    - "native:validate checks the interfaces allowed at the X3D 4.0 scene root"
+  remaining: Extend validation across node-valued fields and runtime edits, including a Box in Group.children and a Group in Shape.geometry.
+
+- id: concepts-field-initialize-only-access
+  source: 4.4.2.2/prose/2
+  surface: runtime
+  status: partial
+  summary: An initializeOnly field is unavailable as an event sink.
+  evidence:
+    - "native:initialize only not routable sink"
+    - "native:proto expand audit: a clone keeps initializeOnly fields constant"
+  remaining: Verify the semantics of browser-created versus realized nodes through each binding. Native direct writes have their own access policy.
+
+- id: concepts-field-input-only-access
+  source: 4.4.2.2/prose/3
+  surface: runtime
+  status: verified
+  summary: A cloned inputOnly field remains an event input and has no readable value.
+  evidence:
+    - "native:proto expand audit: a clone keeps inputOnly fields event-only"
+
+- id: concepts-field-output-only-access
+  source: 4.4.2.2/prose/4
+  surface: runtime
+  status: verified
+  summary: OutputOnly fields can publish values and reject writes made as ordinary inputs.
+  evidence:
+    - "native:writeField: every failure mode has its own answer"
+    - "native:output admission validates endpoints and never pre-mutates storage"
+
+- id: concepts-field-inputoutput-echo
+  source: 4.4.2.2@96c0961ddb4b
+  surface: runtime
+  status: partial
+  summary: An inputOutput field stores and echoes the value it receives through its aliases during the same cascade.
+  evidence:
+    - "native:cascade alias audit: both aliases"
+    - "native:a ROUTE names an author inputOutput field by its set_ and _changed aliases"
+    - "scene:EnvironmentalSensor/visible-removal-and-reinsertion-timestamps:Stamp.triggerTime"
+  remaining: Check aliased echoes and timestamps for the remaining typed field and platform surfaces.
+
+- id: concepts-field-initial-value-precedence
+  source: 4.4.2.2@5b0d602595de
+  surface: runtime
+  status: verified
+  summary: A prototype instance value takes precedence over its declaration default.
+  evidence:
+    - "native:proto expand: local value forward"
+    - "native:proto expand: local default forward"
+    - "model:ExternalPrototype.instance-field"
+    - "model:ExternalPrototype.field-default"
+
+- id: concepts-programmatic-service-criteria
+  source: 4.4.2.4.2@f715d2ef4364
+  surface: binding
+  status: partial
+  summary: Programmatic object interfaces follow the applicable SAI services and bindings.
+  evidence:
+    - "native:browser services: currentScene names, reads and writes nodes"
+  remaining: Use the separate SAI service ledger for exact binding and per-service dispositions. This evidence covers one browser access path.
+
+- id: concepts-liveness-node-reference
+  source: 4.4.2.5/prose/3
+  surface: runtime
+  status: partial
+  summary: A shared node stays live while an owning scene or field reference remains.
+  evidence:
+    - "native:node lifecycle audit: def use identity"
+    - "native:a removed node keeps its ROUTEs until it is destroyed"
+  remaining: Verify retained references originating from a live Script and each exposed external binding separately.
+
+- id: concepts-liveness-route-reference
+  source: 4.4.2.5/prose/5
+  surface: runtime
+  status: partial
+  summary: Removing the final owning reference lets the runtime retire stale routes.
+  evidence:
+    - "native:node lifecycle audit: event graph stale routes"
+    - "native:many retained removed nodes: a destroyed one's ROUTEs still do not pass on"
+  remaining: Verify the complete lifecycle while a script or external host takes and releases the final reference.
+
+- id: concepts-node-declarative-and-programmatic
+  source: 4.4.2.5/prose/7
+  surface: binding
+  status: partial
+  summary: Both file parsing and the SAI create nodes that can be added to a live scene.
+  evidence:
+    - "native:browser services: createNode, addRootNode and removeRootNode change the "
+  remaining: Observe each lifecycle transition through the documented internal and external bindings.
+
+- id: concepts-def-use-shares-identity
+  source: 4.4.3/prose/2
+  surface: runtime
+  status: verified
+  summary: USE references share the original object across placements.
+  evidence:
+    - "native:USE of a closed node is still shared"
+    - "native:roundtrip: a node attached twice without a DEF is shared in every encoding"
+
+- id: concepts-def-name-scope
+  source: 4.4.3/prose/1
+  surface: runtime
+  status: partial
+  summary: The parent document and prototype definitions maintain separate name scopes.
+  evidence:
+    - "native:declaration def scope test"
+    - "native:proto expand audit: a USE in the ProtoBody shares identity and stays proto-local"
+    - "model:AnchorFragment.proto-hidden"
+  remaining: Verify that independent browser loads, including string, stream and URL forms, isolate their DEF tables.
+
+- id: concepts-def-uniqueness
+  source: 4.4.3@08e118de7a84
+  surface: document
+  status: gap
+  summary: Two distinct nodes in the same scope cannot declare the same DEF.
+  remaining: Preserve duplicate DEF provenance and diagnose same-scope duplicates across the readers without rejecting reuse of a name in another scope.
+
+- id: concepts-proto-interface-types-and-defaults
+  source: 4.4.4.2/prose/1
+  surface: runtime
+  status: partial
+  summary: The declaration supplies prototype interface fields, their access modes and defaults.
+  evidence:
+    - "native:Full profile: PROTO and EXTERNPROTO retain 30 fields per access type"
+    - "native:proto interface state: unconnected keeps default"
+  remaining: Verify access signatures and all published defaults across each supported encoding and binding.
+
+- id: concepts-proto-inputoutput-aliases
+  source: 4.4.4.2/prose/2
+  surface: runtime
+  status: verified
+  summary: A nested prototype's inputOutput fields expose the input and output aliases and accept an initial value.
+  evidence:
+    - "native:nested first primary and event is aliases"
+    - "native:proto expand audit: an initializeOnly IS override lands on the cloned body field"
+
+- id: concepts-proto-per-instance-copy
+  source: 4.4.4.2/prose/3
+  surface: runtime
+  status: verified
+  summary: Each instance gets independent node defaults while an explicit caller-supplied override retains the caller's identity.
+  evidence:
+    - "native:PROTO node defaults belong to each instance"
+    - "native:PROTO explicit node overrides retain caller identity and empty values"
+
+- id: concepts-proto-unique-field-identifier
+  source: 4.4.4.2@fa8dcabb9acd
+  surface: document
+  status: partial
+  summary: The validator diagnoses a duplicated declaration field, even inside an unused nested prototype.
+  evidence:
+    - "native:validate reports duplicate and reserved prototype interface fields"
+  remaining: Validate field-name lexical identifiers for each claimed encoding and run the check when a declaration comes from an external source.
+
+- id: concepts-proto-inherited-metadata
+  source: 4.4.4.2@03cfbfde6706
+  surface: document
+  status: verified
+  summary: The document validator diagnoses a local prototype that redeclares its inherited metadata field.
+  evidence:
+    - "native:validate reports duplicate and reserved prototype interface fields"
+    - "native:inherited proto metadata routes"
+
+- id: concepts-proto-output-initial-value
+  source: 4.4.4.2@8f6c740ba71a
+  surface: binding
+  status: gap
+  summary: One connected inputOutput body field supplies the initial value of an associated outputOnly prototype field.
+  remaining: Read the interface output before any body event, then verify its later update and propagation.
+
+- id: concepts-proto-documentation
+  source: 4.4.4.2/prose/7
+  surface: runtime
+  status: verified
+  summary: Prototype and interface documentation survives supported writer round trips.
+  evidence:
+    - "native:PROTO field documentation survives canonical XML and JSON hops"
+    - "native:PROTO metadata survives ClassicVRML comments"
+
+- id: concepts-proto-primary-and-peers
+  source: 4.4.4.3/prose/1
+  surface: runtime
+  status: verified
+  summary: The first body node determines placement and only its graph is rendered. Peer nodes can continue sending events.
+  evidence:
+    - "native:parsed PROTO body selects the first direct node or instance"
+    - "scene:Core/unrendered-prototype-peer-events:items"
+    - "scene:Core/unrendered-prototype-peer-events:Receiver.startTime"
+
+- id: concepts-proto-is-delivery
+  source: 4.4.4.3/prose/3
+  surface: runtime
+  status: partial
+  summary: An IS connection forwards an authored override or input to the body, and body output reaches the instance's route.
+  evidence:
+    - "native:proto expand audit: an inputOutput IS redirects both directions"
+    - "native:proto expand audit: an inputOnly redirect bridges an external ROUTE to the body"
+    - "native:proto expand audit: an initializeOnly IS override lands on the cloned body field"
+  remaining: Exercise branching when one interface field connects to several body fields, both for initialization and later events.
+
+- id: concepts-proto-is-interface-reference
+  source: 4.4.4.3@57c3f4902f4e
+  surface: document
+  status: partial
+  summary: An IS reference must name a declared type-compatible prototype field.
+  evidence:
+    - "native:one bad inputOutput IS mapping gives one InterfaceMismatch"
+    - "native:proto expand audit: a redirect rejects mismatched field types"
+  remaining: Verify missing interface names and mismatched field types in every supported encoding.
+
+- id: concepts-proto-is-access-matrix
+  source: 4.4.4.3/table-4.4/2
+  surface: document
+  status: partial
+  summary: IS permits and rejects combinations of body and declaration access modes according to Table 4.4.
+  evidence:
+    - "native:proto expand audit: an inputOutput IS redirects both directions"
+    - "native:proto expand audit: an IS from an initializeOnly body field to an inputOnly interface warns"
+    - "native:proto expand audit: an IS from an inputOnly body field to an initializeOnly interface warns"
+    - "native:proto expand audit: an IS from an outputOnly body field to an inputOnly interface warns"
+  remaining: Check all sixteen cells and both explicit alias forms. The prose and the matrix differ on the initializeOnly interface to inputOutput body mapping.
+
+- id: concepts-proto-is-competing-bindings
+  source: 4.4.4.3/prose/11
+  surface: reference
+  status: informative
+  summary: The standard leaves multiple independent IS declarations for a single body field, or a body field with both an IS binding and a literal value, undefined.
+  remaining: The valid case of one interface field associated with multiple different body fields is tracked under IS delivery.
+
+- id: concepts-proto-is-output-fan-in
+  source: 4.4.4.3/prose/12
+  surface: runtime
+  status: gap
+  summary: A prototype output connected to multiple outputs tracks the value with the latest event timestamp.
+  remaining: Send different values at separate timestamps from two body output fields and observe the interface output and downstream ROUTE.
+
+- id: concepts-proto-recursion
+  source: 4.4.4.3@669f0290a98d
+  surface: runtime
+  status: partial
+  summary: The current reader bounds recursive expansion and detects a cycle in the external resolution path.
+  evidence:
+    - "native:proto expand audit: a self-recursive PROTO stops at the depth guard"
+    - "native:front door extern cycle test"
+  remaining: Check explicit refusal at the first repeated declaration for direct and indirect recursion before instantiating any repeated body.
+
+- id: concepts-proto-nested-scope
+  source: 4.4.4.4/prose/1
+  surface: runtime
+  status: partial
+  summary: Nested declarations use the enclosing local scope and may shadow a declaration at an outer scope.
+  evidence:
+    - "native:nested declaration shadowing test"
+    - "native:declaration def scope test"
+  remaining: Verify rejection of use before a declaration is complete in each reader.
+
+- id: concepts-proto-name-isolation
+  source: 4.4.4.4/prose/2
+  surface: runtime
+  status: verified
+  summary: A PROTO body keeps its DEF and USE resolution separate from the containing file.
+  evidence:
+    - "native:declaration def scope test"
+    - "native:proto expand audit: a USE in the ProtoBody shares identity and stays proto-local"
+
+- id: concepts-extern-interface-subset
+  source: 4.4.5.2@eeca1eb8f115
+  surface: document
+  status: gap
+  summary: The external declaration's field names and types are a subset of the loaded implementation.
+  remaining: Check valid subsets and separate missing-name and wrong-type diagnostics in the external source loading path.
+
+- id: concepts-extern-pending-defaults
+  source: 4.4.5.2@f41394cf7541
+  surface: runtime
+  status: partial
+  summary: Before an external implementation loads, instance inputOutput fields use an explicit instance value or the field type's default.
+  evidence:
+    - "native:asset policy: a pending top-level EXTERNPROTO makes the load pending"
+  remaining: Read both cases during a pending load and verify they remain accessible before the definition attaches.
+
+- id: concepts-extern-initial-output
+  source: 4.4.5.2/prose/5
+  surface: runtime
+  status: gap
+  summary: A pending external prototype's output starts at its type default and accepts the resolved initial value without an output event.
+  remaining: Observe the output before and after late load and confirm the change is silent.
+
+- id: concepts-extern-preferred-url
+  source: 4.4.5.3/prose/1
+  surface: runtime
+  status: verified
+  summary: External prototype resolution uses the first available URL and falls back after an unavailable candidate.
+  evidence:
+    - "model:ExternalPrototype.url-preference"
+    - "model:ExternalPrototype.url-fallback"
+
+- id: concepts-extern-first-proto
+  source: 4.4.5.3/prose/2
+  surface: runtime
+  status: verified
+  summary: An EXTERNPROTO URL with no fragment selects the first local PROTO definition in the referenced document.
+  evidence:
+    - "model:ExternalPrototype.first-definition"
+
+- id: concepts-extern-named-fragment
+  source: 4.4.5.3@1d3d4bc9dca0
+  surface: runtime
+  status: verified
+  summary: A fragment on the URL selects the named local PROTO definition.
+  evidence:
+    - "model:ExternalPrototype.named-definition"
+
+- id: concepts-inline-import-namespace
+  source: 4.4.7@50a730023013
+  surface: runtime
+  status: partial
+  summary: An Inline export can be imported under an alias and routed through the containing scene.
+  evidence:
+    - "native:import_export_wire_route_to_imported_as_name"
+    - "native:inline_late_load_wires_import_route"
+  remaining: Verify rejection of an unexported target and exercise read and write through the same alias in each exposed SAI binding.
+
+- id: concepts-inline-export-in-proto
+  source: 4.4.6/prose/2
+  surface: document
+  status: gap
+  summary: EXPORT is disallowed inside a prototype declaration.
+  remaining: Diagnose this placement while retaining valid local IMPORT statements and root exports.
+
+- id: concepts-runtime-scope-removal
+  source: 4.4.7@f9cbcfe4a9e3
+  surface: binding
+  status: gap
+  summary: Removing a scene node removes its name from the containing scene's lookup scope.
+  remaining: Check names and visibility across multiple parents, dynamic descendants, several owning scopes and successive remove operations.
+
+- id: concepts-component-definition
+  source: 4.5.1@9549bf83bd17
+  surface: reference
+  status: external
+  summary: Component definitions satisfy the standard's requirements for interfaces, names, prerequisites and support levels.
+  remaining: This duty applies when authoring an amendment or proposing a registered component or level.
+
+- id: concepts-component-augment-with-level
+  source: 4.5.1@4c486d56b2f2
+  surface: reference
+  status: external
+  summary: Registered additions to a component extend functionality with a new support level.
+  remaining: This duty applies when authoring an amendment or proposing a registered component or level.
+
+- id: concepts-component-no-level-subdivision
+  source: 4.5.1@b5ff05c35d8b
+  surface: reference
+  status: external
+  summary: Registered additions do not subdivide previously defined levels.
+  remaining: This duty applies when authoring an amendment or proposing a registered component or level.
+
+- id: concepts-component-addition-rules
+  source: 4.5.1@ee5f56de47b0
+  surface: reference
+  status: external
+  summary: Each proposed addition meets the component-definition requirements.
+  remaining: This duty applies when authoring an amendment or proposing a registered component or level.
+
+- id: concepts-component-node-base
+  source: 4.5.2@b75e1d6085ac
+  surface: runtime
+  status: verified
+  summary: Generated concrete node factories expose descendants of the X3DNode base.
+  evidence:
+    - "native:FieldValue: every field type round-trips read -> write -> read through reflection"
+
+- id: concepts-component-field-bases
+  source: 4.5.2@255ca5bb426b
+  surface: binding
+  status: partial
+  summary: Field implementations honor the observable single-value and ordered-list interfaces.
+  evidence:
+    - "native:FieldValue: the strict codec round-trips a sample of every text type"
+  remaining: Verify abstract object type exposure in the bindings whose API includes the field hierarchy.
+
+- id: concepts-component-scoped-identifiers
+  source: 4.5.2@3bcf6a491cfb
+  surface: document
+  status: partial
+  summary: Node and field identifiers follow the standard's naming and scoping rules.
+  evidence:
+    - "native:DEF names must be XML Names"
+    - "native:validate reports duplicate and reserved prototype interface fields"
+  remaining: Complete lexical checks across encodings, prototype lexical scope and otherwise imported aliases.
+
+- id: concepts-component-table-latitude
+  source: 4.5.3/prose/6
+  surface: reference
+  status: informative
+  summary: The support table distinguishes optional features from full field support.
+  remaining: Apply this rule to each level reviewed in the component ledgers.
+
+- id: concepts-profile-complete-host
+  source: 4.6.1@fb2fc8f681e4
+  surface: host
+  status: gap
+  summary: A claimed profile is the complete set of required components, levels and minimum object support.
+  remaining: Select concrete host configurations and substantiate each advertised capability against its annex and component table.
+
+- id: concepts-profile-level-interoperation
+  source: 4.7/prose/6
+  surface: host
+  status: gap
+  summary: A profile's different component levels interoperate within the declared minimum behaviors.
+  remaining: Run representative mixed-component cases at the boundaries required by the profile and complete the level audit.
+
+- id: concepts-scene-access-service-boundary
+  source: 4.9/prose/2
+  surface: reference
+  status: external
+  summary: The SAI services and language bindings are specified separately from this chapter.
+  remaining: The implementation's binding evidence is tracked in the separate SAI service register.
+
+- id: concepts-registration-preserves-definitions
+  source: 4.10@23f3a1c43a94
+  surface: reference
+  status: external
+  summary: Registration cannot change the definition of an existing component, level or profile.
+  remaining: Applies to submitting registered specifications.
+
+- id: concepts-registration-procedure
+  source: 4.10@d65962cfdd61
+  surface: reference
+  status: external
+  summary: Registration follows the ISO process and level numbers are assigned by the registration authority.
+  remaining: The procedure is an obligation of the registration proposer and authority.
+
+- id: grouping-relative-coordinate-space
+  source: 10.2.1/prose/1
+  surface: runtime
+  status: verified
+  summary: Children inherit and accumulate parent coordinate transforms.
+  evidence:
+    - "native:transform system: world transforms build and propagate incrementally"
+    - "scene:Grouping/shared-child-membership-is-parent-local:items.Token.origin"
+    - "scene:Grouping/shared-child-membership-is-parent-local:items.Token@2.origin"
+
+- id: grouping-add-children
+  source: 10.2.1/prose/14
+  surface: runtime
+  status: verified
+  summary: Adding children appends new identities in order and preserves the existing placement of duplicate inputs.
+  evidence:
+    - "scene:Grouping/child-list-idempotence:List.children"
+    - "native:addChildren and removeChildren edit children and emit children_changed"
+
+- id: grouping-remove-children
+  source: 10.2.1/prose/15
+  surface: runtime
+  status: verified
+  summary: Removing children drops listed identities, keeps the remaining order and ignores missing nodes.
+  evidence:
+    - "scene:Grouping/child-list-idempotence:List.children"
+
+- id: grouping-children-mfnode
+  source: 10.2.1@74e43a088951
+  surface: runtime
+  status: partial
+  summary: The standard grouping interface exposes a list of children.
+  evidence:
+    - "scene:Grouping/child-list-cascade-finishes-within-tick:Sink.children"
+    - "native:addChildren and removeChildren edit children and emit children_changed"
+  remaining: Verify the declared field signature in all grouping-derived nodes, including grouping nodes owned by another component.
+
+- id: grouping-duplicate-child-placement
+  source: 10.2.1/prose/17
+  surface: document
+  status: verified
+  summary: Document validation diagnoses a repeated child within a parent while allowing the same object under a different parent.
+  evidence:
+    - "native:validate checks authored grouping children and bounding box dimensions"
+
+- id: grouping-children-acyclic
+  source: 10.2.1/prose/17
+  surface: runtime
+  status: verified
+  summary: An attempted child graft that would make a node its own ancestor is refused.
+  evidence:
+    - "native:write field: a write that would make a node its own ancestor is refused"
+    - "native:XML reader drops a USE of an enclosing node"
+
+- id: grouping-children-interface
+  source: 10.2.1@ec9b8748f92d
+  surface: document
+  status: partial
+  summary: The validator diagnoses authored Group children lacking the X3DChildNode interface.
+  evidence:
+    - "native:validate checks authored grouping children and bounding box dimensions"
+  remaining: Test negative values through routed structural edits and all component-specific grouping interfaces.
+
+- id: grouping-proto-children-placement
+  source: 10.2.1/prose/19
+  surface: document
+  status: partial
+  summary: A prototype instance's primary node type determines whether it can occupy a given field.
+  evidence:
+    - "native:parsed PROTO body selects the first direct node or instance"
+    - "native:scene child proto order test"
+  remaining: Test typed positive and negative child grafts for both local and loaded external instances.
+
+- id: grouping-box-size-sentinel
+  source: 10.2.2@59eed8c68869
+  surface: runtime
+  status: partial
+  summary: The all-minus-one value leaves the bounding hint unspecified.
+  evidence:
+    - "native:validate checks authored grouping children and bounding box dimensions"
+    - "scene:Grouping/bounds-hints-stay-in-child-coordinates:items.UnboundedHint.worldMin"
+  remaining: Compare culling against an unbounded host hint and distinguish it from the actual computed geometry bounds.
+
+- id: grouping-box-size-constraints
+  source: 10.2.2@317be0a9e542
+  surface: document
+  status: verified
+  summary: Document validation accepts the all-minus-one sentinel and zero dimensions and diagnoses an invalid mixture of negative and positive components.
+  evidence:
+    - "native:validate checks authored grouping children and bounding box dimensions"
+
+- id: grouping-bound-encloses-child-union
+  source: 10.2.2@e743e7240cc5
+  surface: runtime
+  status: partial
+  summary: The bounding hint describes the union of child bounds in the group's local coordinates.
+  evidence:
+    - "native:bounds system: an explicit Group bboxSize overrides its children"
+    - "scene:Grouping/bounds-hints-stay-in-child-coordinates:items.Bounded.worldMin"
+  remaining: Verify computed bounds of a moving aggregate with multiple children and an ancestor transform. The specification leaves undersized authored hints undefined.
+
+- id: grouping-computed-bounds
+  source: 10.3.1/prose/2
+  surface: runtime
+  status: verified
+  summary: When required, the runtime derives bounds from geometry if there is no authored size.
+  evidence:
+    - "native:bounds system: local and world bounds grow incrementally"
+    - "native:bboxDisplay: one box per flagged placement, computed or authored"
+
+- id: grouping-bbox-display
+  source: 10.3.1/prose/3
+  surface: host
+  status: partial
+  summary: The render feed publishes authored or computed bounding boxes for flagged placements.
+  evidence:
+    - "native:bboxDisplay: one box per flagged placement, computed or authored"
+  remaining: Verify the bounding overlay pixel output, world orientation and rendering of the overlay when its content is hidden.
+
+- id: grouping-visibility-shared-behavior
+  source: 10.3.1/prose/4
+  surface: runtime
+  status: partial
+  summary: Visibility affects displayed content while authored behavior and event delivery continue.
+  evidence:
+    - "scene:Grouping/group:Container.visible"
+    - "scene:Layering/layer:Mover.translation"
+  remaining: Exercise hidden collision geometry and nonvisual effects in actual grouping nodes.
+
+- id: grouping-group-identity-transform
+  source: 10.4.1/prose/1
+  surface: runtime
+  status: verified
+  summary: Group preserves the coordinate space inherited from its enclosing transform.
+  evidence:
+    - "scene:Grouping/shared-child-membership-is-parent-local:items.Token.origin"
+    - "scene:Grouping/shared-child-membership-is-parent-local:items.Token@2.origin"
+
+- id: grouping-static-group-initial-content
+  source: 10.4.2/grammar/1
+  surface: runtime
+  status: verified
+  summary: The render feed contains geometry initialized inside StaticGroup and respects its visible field.
+  evidence:
+    - "scene:Grouping/static-group:items.StaticBox.origin"
+    - "scene:Grouping/static-group:Static.visible"
+    - "scene:Grouping/static-group:items"
+
+- id: grouping-static-group-frozen-descendants
+  source: 10.4.2@2d4b6ad3c4aa
+  surface: runtime
+  status: gap
+  summary: Browser access cannot modify StaticGroup's authored children or their descendants.
+  remaining: Verify and enforce descendant write protection, including references reached by DEF, SAI and ROUTE. Checking the children field's own access alone is insufficient.
+
+- id: grouping-static-group-boundary-references
+  source: 10.4.2/prose/1
+  surface: runtime
+  status: gap
+  summary: StaticGroup descendants neither exchange events nor contain USE references across the static boundary.
+  remaining: Verify document scope and runtime ingress at the static boundary, including nested static groups.
+
+- id: grouping-static-group-optimization
+  source: 10.4.2/prose/3
+  surface: reference
+  status: informative
+  summary: A permitted static-render optimization must preserve the visible result.
+  remaining: The standard permits transformations of the representation when the visible result is equivalent.
+
+- id: grouping-switch-choice
+  source: 10.4.3/prose/3
+  surface: runtime
+  status: verified
+  summary: Switch traverses the zero-based selected placement, and a negative or past-end index traverses none.
+  evidence:
+    - "model:SwitchChoice.chosen"
+    - "model:SwitchChoice.none"
+    - "scene:Grouping/selection-follows-index-after-list-edits:Choice.whichChoice"
+
+- id: grouping-switch-unselected-events
+  source: 10.4.3/prose/4
+  surface: runtime
+  status: verified
+  summary: An unselected Switch branch can continue to receive and generate events.
+  evidence:
+    - "model:SwitchChoice.events"
+    - "scene:Grouping/unselected-branch-event-cascade:Follower.translation"
+
+- id: grouping-switch-bound-largest-child
+  source: 10.4.3/prose/5
+  surface: runtime
+  status: gap
+  summary: The Switch bounding hint is sufficient for its largest child, independent of the current index.
+  remaining: Check bounding queries under selection changes with differently sized child boxes.
+
+- id: grouping-transform-defaults-and-fields
+  source: 10.4.4/grammar/1
+  surface: runtime
+  status: partial
+  summary: Transform defines center, rotation, scale, scaleOrientation and translation in its local coordinate space.
+  evidence:
+    - "scene:Grouping/oriented-scale-about-pivot:items.Probe.origin"
+  remaining: Verify defaults, field access signatures and all combinations in a host render.
+
+- id: grouping-transform-derived-bound
+  source: 10.4.4@1206544f1e9a
+  surface: runtime
+  status: verified
+  summary: When a size hint is unspecified and a bound is needed, the runtime calculates it from the descendants.
+  evidence:
+    - "scene:Grouping/bounds-hints-stay-in-child-coordinates:items.UnboundedHint.worldMin"
+    - "scene:Grouping/bounds-hints-stay-in-child-coordinates:items.UnboundedHint.worldMax"
+    - "native:bounds system: local and world bounds grow incrementally"
+
+- id: grouping-transform-bound-local-space
+  source: 10.4.4@e743e7240cc5
+  surface: runtime
+  status: partial
+  summary: A Transform's authored box describes the local child content before applying its enclosing transform.
+  evidence:
+    - "scene:Grouping/bounds-hints-stay-in-child-coordinates:Hinted.bboxCenter"
+    - "scene:Grouping/bounds-hints-stay-in-child-coordinates:items.Bounded.worldMax"
+  remaining: Verify a bounded aggregate through the public bounds query, including multiple children and nested transforms.
+
+- id: grouping-transform-order
+  source: 10.4.4/grammar/2
+  surface: runtime
+  status: verified
+  summary: Oriented scaling and rotation about a pivot precede the final translation.
+  evidence:
+    - "scene:Grouping/oriented-scale-about-pivot:items.Probe.origin"
+
+- id: grouping-transform-equivalent-nesting
+  source: 10.4.4/grammar/4
+  surface: runtime
+  status: verified
+  summary: A combined Transform with nonuniform scale and nonparallel rotation axes produces the same origin and world bounds as the specified nested factors.
+  evidence:
+    - "scene:Grouping/combined-transform-matches-nested-factors:items.Combined.origin"
+    - "scene:Grouping/combined-transform-matches-nested-factors:items.Nested.origin"
+    - "scene:Grouping/combined-transform-matches-nested-factors:items.Combined.worldMin"
+    - "scene:Grouping/combined-transform-matches-nested-factors:items.Nested.worldMax"
+
+- id: grouping-transform-zero-scale
+  source: 10.4.4@a29beeddf71d
+  surface: runtime
+  status: verified
+  summary: Zero scale suppresses the affected geometry and restoring a nonzero scale makes it visible again.
+  evidence:
+    - "scene:Grouping/zero-scale-recovery:items"
+
+- id: grouping-transform-negative-scale
+  source: 10.4.4/prose/8
+  surface: runtime
+  status: partial
+  summary: Negative scale can reflect and place a child on the opposite side of the parent origin.
+  evidence:
+    - "scene:Grouping/zero-scale-recovery:items.Reflected.origin"
+  remaining: Verify handling of front-facing surfaces, normals and picking under a reflected transform.
+
+- id: grouping-level-table-count
+  source: 10.5/prose/1
+  surface: reference
+  status: informative
+  summary: The published table contains three numbered levels while the surrounding text says four.
+  remaining: Use the enumerated table rows to track support. There is no level 4 definition in Table 10.2.
+
+- id: grouping-level-prerequisites
+  source: 10.5/table-10.2/2
+  surface: host
+  status: gap
+  summary: Every listed Grouping level requires Core 1.
+  remaining: Compare Core and Grouping levels in the named host's advertised capabilities.
+
+- id: grouping-level-one
+  source: 10.5/table-10.2/5
+  surface: host
+  status: partial
+  summary: Grouping level 1 supports Group and Transform with optional child-edit events.
+  evidence:
+    - "scene:Grouping/group:Container.visible"
+    - "scene:Grouping/transform-and-switch:items.Cube.origin"
+  remaining: Verify the complete field restrictions and declaration on the named host.
+
+- id: grouping-level-two
+  source: 10.5/table-10.2/9
+  surface: host
+  status: partial
+  summary: Grouping level 2 adds Switch and supports all fields of Group and Transform.
+  evidence:
+    - "model:SwitchChoice.chosen"
+    - "scene:Grouping/child-list-cascade-finishes-within-tick:Sink.children"
+  remaining: Verify each inherited field and the named host's level declaration.
+
+- id: grouping-level-three
+  source: 10.5/table-10.2/12
+  surface: host
+  status: partial
+  summary: Grouping level 3 adds StaticGroup in addition to all level 2 features.
+  evidence:
+    - "scene:Grouping/static-group:items.StaticBox.origin"
+  remaining: Verify the full StaticGroup contract, including boundary restrictions, with the named host.
+
+- id: references-edition-selection
+  source: 2/prose/3
+  surface: reference
+  status: external
+  summary: Use the cited edition of each dated reference and the applicable edition of each undated reference.
+  remaining: Evaluate each referenced requirement where Part 1 invokes it. A citation in this chapter alone supplies no executable evidence.
+
+- id: references-companion-x3d-standards
+  source: 2/table/18
+  surface: binding
+  status: external
+  summary: X3D scene access, encodings and language bindings are specified in ISO/IEC 19775-2, 19776 and 19777.
+  remaining: Track SAI in the service register and verify each claimed encoding and binding against its applicable companion standard.
+
+- id: references-media-and-import-formats
+  source: 2/table/14
+  surface: reference
+  status: external
+  summary: The referenced image, audio, video, model and scientific-data standards govern the formats invoked by the corresponding X3D components.
+  remaining: Verify format-specific minimum support where Sound, Texturing, Volume Rendering and other component clauses invoke these references.
+
+- id: references-network-protocols
+  source: 2/table/30
+  surface: reference
+  status: external
+  summary: The referenced transport, URI and DIS specifications govern the applicable networking and simulation pathways.
+  remaining: Verify those requirements in the Networking and Distributed Interactive Simulation clauses and through their named host configurations.
+
+- id: glossary-definition-scope
+  source: 3.1/prose/1
+  surface: reference
+  status: informative
+  summary: The glossary supplies definitions for interpreting the operative clauses, including identity, hierarchy, viewpoints and profile terms.
+  remaining: Verify the underlying behavior at the clauses that invoke these terms.
+
+- id: glossary-event-time
+  source: 3.1/3.1.78/prose/1
+  surface: reference
+  status: informative
+  summary: A timestamp is part of an event and identifies its occurrence time.
+  remaining: The event model and time component carry the executable timing rules. A field payload that carries a time is also checked against its specific node clause.
+
+- id: glossary-acronyms
+  source: 3.2/prose/1
+  surface: reference
+  status: informative
+  summary: Acronym and abbreviated term expansions refer back to the associated sections and external standards.
+  remaining: Check the actual format, field or service at its operative clause.

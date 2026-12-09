@@ -206,6 +206,39 @@ TEST_CASE("validate detects descending interpolator keys and accepts duplicate k
   CHECK(diags.front().message.find("INTERPOLATOR_KEY_ORDER") != std::string::npos);
 }
 
+TEST_CASE("validate checks the interfaces allowed at the X3D 4.0 scene root") {
+  const auto doc = parse(R"(<X3D version="4.0" profile="Full"><Scene>)"
+                         R"(<WorldInfo/><MetadataString name="label"/><GeoOrigin/><LayerSet/>)"
+                         R"(<Shape><Box DEF="Geometry"/></Shape><Box USE="Geometry"/>)"
+                         R"(<ProtoDeclare name="AppearancePrototype"><ProtoBody><Appearance/></ProtoBody></ProtoDeclare>)"
+                         R"(<ProtoInstance name="AppearancePrototype"/>)"
+                         R"(</Scene></X3D>)");
+  const auto diags = only(doc, Category::Syntax);
+  REQUIRE(diags.size() == 2);
+  CHECK(diags[0].message == "Box cannot be a root node in X3D 4.0");
+  CHECK(diags[1].message == "Appearance cannot be a root node in X3D 4.0");
+}
+
+TEST_CASE("validate reports duplicate and reserved prototype interface fields") {
+  const auto doc = parse(R"(<X3D version="4.0" profile="Full"><Scene>)"
+                         R"(<ProtoDeclare name="Outer"><ProtoInterface>)"
+                         R"(<field name="flag" type="SFBool" accessType="initializeOnly" value="true"/>)"
+                         R"(</ProtoInterface><ProtoBody><Group/>)"
+                         R"(<ProtoDeclare name="Inner"><ProtoInterface>)"
+                         R"(<field name="flag" type="SFBool" accessType="inputOutput" value="true"/>)"
+                         R"(<field name="flag" type="SFBool" accessType="inputOnly"/>)"
+                         R"(<field name="metadata" type="SFNode" accessType="inputOutput"/>)"
+                         R"(</ProtoInterface><ProtoBody><Group/></ProtoBody></ProtoDeclare>)"
+                         R"(</ProtoBody></ProtoDeclare><ProtoInstance name="Outer"/>)"
+                         R"(</Scene></X3D>)");
+  const auto diags = only(doc, Category::Proto);
+  REQUIRE(diags.size() == 2);
+  CHECK(diags[0].severity == Severity::Error);
+  CHECK(diags[0].message == "ProtoDeclare 'Inner' repeats interface field 'flag'");
+  CHECK(diags[1].severity == Severity::Error);
+  CHECK(diags[1].message == "ProtoDeclare 'Inner' may not redeclare inherited metadata");
+}
+
 TEST_CASE("validate requires a unique LayerSet at the root of each scene") {
   const auto duplicate = parse(R"(<X3D version="4.0" profile="Full"><Scene>)"
                                R"(<LayerSet DEF="Layers"/><LayerSet USE="Layers"/>)"
@@ -265,6 +298,22 @@ TEST_CASE("validate reports negative size components for all environmental senso
   CHECK(diagnostics[0].message.starts_with("ProximitySensor.size"));
   CHECK(diagnostics[1].message.starts_with("TransformSensor.size"));
   CHECK(diagnostics[2].message.starts_with("VisibilitySensor.size"));
+}
+
+TEST_CASE("validate checks authored grouping children and bounding box dimensions") {
+  const auto doc = parse(R"(<X3D version="4.0" profile="Full"><Scene>)"
+                         R"(<Group bboxSize="-1 2 3"><Shape DEF="Shared"/><Shape USE="Shared"/>)"
+                         R"(<Appearance containerField="children"/></Group>)"
+                         R"(<Transform bboxSize="0 0 0"><Shape USE="Shared"/></Transform>)"
+                         R"(<StaticGroup bboxSize="-1 -1 -1"><Shape/></StaticGroup>)"
+                         R"(</Scene></X3D>)");
+  const auto childDiags = only(doc, Category::Value);
+  REQUIRE(childDiags.size() == 2);
+  CHECK(childDiags[0].message == "Group.children repeats the same node");
+  CHECK(childDiags[1].message == "Group.children requires X3DChildNode, got Appearance");
+  const auto boundsDiags = only(doc, Category::Range);
+  REQUIRE(boundsDiags.size() == 1);
+  CHECK(boundsDiags[0].message == "Group.bboxSize requires nonnegative dimensions or -1 -1 -1");
 }
 
 TEST_CASE("validate checks component names and positive levels across encodings") {

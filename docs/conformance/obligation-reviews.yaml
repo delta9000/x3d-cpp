@@ -47,3 +47,15 @@ Z:
 A:
   sha256: 2deaa25d7b8e72bbd3c99d660be1ff14c9b2f0c70486f6ace74d4b8d472b771d
   summary: Reviewed the Core profile's component level, metadata node set and each file limit and browser minimum in Table A.4.
+'4':
+  sha256: e1332d459801fa526186838d2738bdd421d43f24c70dff5280d4426942436ac7
+  summary: Reviewed authoring roles, graph structure and units, object life cycle, prototype and naming semantics, event rules and profile and component definitions.
+'10':
+  sha256: 3efdd797f80635ff51a9d1dfd639ef7adf464a858b3c9ba851def889111d3dab
+  summary: Reviewed child sets and edits, bounds, static groups, switch behavior, transform equations and the three enumerated Grouping levels.
+'2':
+  sha256: 2c1d7e851143fd2bbc87b08eec2c211f9ab750ab827f7916a7cc492affee6331
+  summary: Reviewed edition selection and the reference list. The operative clauses and separate binding and encoding standards carry the referenced requirements.
+'3':
+  sha256: fd56503ba00dd4af166abfcd9e0f9ae6700deba187347182209a26e714074377
+  summary: Reviewed definitions and abbreviations. The operative clauses carry the graph, field, timestamp, format and host behaviors associated with these terms.
