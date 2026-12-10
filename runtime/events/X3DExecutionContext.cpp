@@ -1480,7 +1480,9 @@ bool X3DExecutionContext::wouldCrossStaticGroup(const std::any &value,
   };
   std::unordered_map<const X3DNode *, const X3DNode *> placements;
   while (!pending.empty()) {
-    const auto [node, scope] = pending.back();
+    // Not bound: clang 14 cannot capture structured bindings in the lambdas below.
+    const X3DNode *const node = pending.back().first;
+    const X3DNode *const scope = pending.back().second;
     pending.pop_back();
     const auto [first, fresh] = placements.try_emplace(node, scope);
     if (!fresh) {

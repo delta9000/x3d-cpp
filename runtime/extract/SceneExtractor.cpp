@@ -2883,8 +2883,9 @@ void SceneExtractor::retireReverseIndices(RenderItemId id) {
 void SceneExtractor::applyDepRetire() {
   if (!depRetire_) return;
   for (auto &[map, byNode] : *depRetire_)
-    for (const auto &[node, ids] : byNode) {
-      auto it = map->find(node);
+    for (const auto &entry : byNode) { // not bound: clang 14 lambda capture
+      const auto &ids = entry.second;
+      auto it = map->find(entry.first);
       if (it == map->end()) continue;
       std::erase_if(it->second, [&](RenderItemId id) { return ids.count(id) != 0; });
       if (it->second.empty()) map->erase(it);
