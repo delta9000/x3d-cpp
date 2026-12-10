@@ -393,6 +393,49 @@ jobs:
           cmake --build build-poc --target x3d_poc_renderer
           ctest --test-dir build-poc -L gl_pixel_models --output-on-failure --no-tests=error -j1
 
+  # The WebGPU renderer (examples/web) against the pixel models in headless
+  # Chromium on SwiftShader, on main, nightly and dispatch. `mise run web` and
+  # `mise run web-webgpu` locally.
+  examples-webgpu-pixels:
+    name: WebGPU pixel models (main + nightly)
+    needs: changes
+    if: github.event_name != 'pull_request' && needs.changes.outputs.examples == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 75
+    env:
+      EMSDK_VERSION: "7.0.4"
+      PLAYWRIGHT_VERSION: "1.63.0"
+      X3D_WEBGPU_SEEDS: "4"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+      - uses: jdx/mise-action@7e2b3c3d1450331892809a84e22e30e3f52c1e92  # v5.5.0
+        with:
+          install_args: uv
+      - name: Install build tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y cmake ninja-build
+      - name: emsdk and Emscripten cache
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6.1.0
+        with:
+          path: ~/emsdk
+          key: emsdk-${{ env.EMSDK_VERSION }}
+      - name: Install emsdk
+        run: |
+          [ -d ~/emsdk ] || git clone --depth 1 https://github.com/emscripten-core/emsdk.git ~/emsdk
+          ~/emsdk/emsdk install "$EMSDK_VERSION"
+          ~/emsdk/emsdk activate "$EMSDK_VERSION"
+      - name: Install Playwright and Chromium
+        run: |
+          npm install --no-save --no-package-lock "playwright@$PLAYWRIGHT_VERSION"
+          npx playwright install --with-deps chromium
+      - name: Build the wasm viewer and run the WebGPU pixel models
+        run: |
+          source ~/emsdk/emsdk_env.sh
+          uv sync
+          mise run web
+          mise run web-webgpu
+
   # Exploratory macOS/MSVC smoke after each merge to main, nightly and on
   # dispatch; failures do not block merges.
   cross-platform-smoke:
