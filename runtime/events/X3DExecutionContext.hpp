@@ -503,6 +503,13 @@ public:
   Mat4 worldTransformAny(const X3DNode *n) const {
     return transforms_.worldTransformAny(n);
   }
+  /// worldTransformAny for per-tick hot loops: a Transform written through
+  /// this context since the last propagate is read live, any other reuses its
+  /// cached local matrix. A field set directly on a node, bypassing the
+  /// context, is not seen until that node is next written or re-indexed.
+  Mat4 worldTransformTracked(const X3DNode *n) const {
+    return transforms_.worldTransformAny(n, &dirty_);
+  }
   /// Pull surface: world transform of a Transform node through one parent edge
   /// (a DEF/USE node under two parents has a world per parent; computed live).
   Mat4 worldTransformUnder(const X3DNode *parent, const X3DNode *n) const {

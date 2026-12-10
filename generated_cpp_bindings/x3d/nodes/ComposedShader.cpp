@@ -28,7 +28,7 @@ const FieldTable &ComposedShader::fields() const {
                   nullptr,
 
                   [](X3DNode &n, const std::any &v) {
-                    dynamic_cast<ComposedShader &>(n).X3DShaderNode::onActivate(
+                    nodeCast<ComposedShader>(n).X3DShaderNode::onActivate(
                         std::any_cast<SFBool>(v));
                   },
 
@@ -44,11 +44,11 @@ const FieldTable &ComposedShader::fields() const {
         "field", X3DFieldType::MFNode, AccessType::InputOutput, "field",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const ComposedShader &>(n).getField());
+          return std::any(nodeCast<const ComposedShader>(n).getField());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<ComposedShader &>(n).setField(std::any_cast<MFNode>(v));
+          nodeCast<ComposedShader>(n).setField(std::any_cast<MFNode>(v));
         },
 
         nullptr, nullptr
@@ -56,7 +56,7 @@ const FieldTable &ComposedShader::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const ComposedShader &>(n).getField(),
+          return {&nodeCast<const ComposedShader>(n).getField(),
                   &typeid(MFNode)};
         },
 
@@ -66,11 +66,11 @@ const FieldTable &ComposedShader::fields() const {
         "IS", X3DFieldType::SFNode, AccessType::InputOutput, "IS",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const ComposedShader &>(n).getIS());
+          return std::any(nodeCast<const ComposedShader>(n).getIS());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<ComposedShader &>(n).setIS(std::any_cast<SFNode>(v));
+          nodeCast<ComposedShader>(n).setIS(std::any_cast<SFNode>(v));
         },
 
         nullptr, nullptr
@@ -78,8 +78,7 @@ const FieldTable &ComposedShader::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const ComposedShader &>(n).getIS(),
-                  &typeid(SFNode)};
+          return {&nodeCast<const ComposedShader>(n).getIS(), &typeid(SFNode)};
         },
 
         X3DVersion{3, 1}});
@@ -88,12 +87,12 @@ const FieldTable &ComposedShader::fields() const {
         "isSelected", X3DFieldType::SFBool, AccessType::OutputOnly, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const ComposedShader &>(n)
-                              .X3DShaderNode::getIsSelected());
+          return std::any(
+              nodeCast<const ComposedShader>(n).X3DShaderNode::getIsSelected());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<ComposedShader &>(n).X3DShaderNode::emitIsSelected(
+          nodeCast<ComposedShader>(n).X3DShaderNode::emitIsSelected(
               std::any_cast<SFBool>(v));
         },
 
@@ -102,9 +101,9 @@ const FieldTable &ComposedShader::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const ComposedShader &>(n)
-                       .X3DShaderNode::getIsSelected(),
-                  &typeid(SFBool)};
+          return {
+              &nodeCast<const ComposedShader>(n).X3DShaderNode::getIsSelected(),
+              &typeid(SFBool)};
         },
 
         X3DVersion{3, 1}});
@@ -113,12 +112,12 @@ const FieldTable &ComposedShader::fields() const {
         "isValid", X3DFieldType::SFBool, AccessType::OutputOnly, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const ComposedShader &>(n)
-                              .X3DShaderNode::getIsValid());
+          return std::any(
+              nodeCast<const ComposedShader>(n).X3DShaderNode::getIsValid());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<ComposedShader &>(n).X3DShaderNode::emitIsValid(
+          nodeCast<ComposedShader>(n).X3DShaderNode::emitIsValid(
               std::any_cast<SFBool>(v));
         },
 
@@ -127,9 +126,9 @@ const FieldTable &ComposedShader::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const ComposedShader &>(n)
-                       .X3DShaderNode::getIsValid(),
-                  &typeid(SFBool)};
+          return {
+              &nodeCast<const ComposedShader>(n).X3DShaderNode::getIsValid(),
+              &typeid(SFBool)};
         },
 
         X3DVersion{3, 1}});
@@ -138,12 +137,12 @@ const FieldTable &ComposedShader::fields() const {
         "language", X3DFieldType::SFString, AccessType::InitializeOnly, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const ComposedShader &>(n)
-                              .X3DShaderNode::getLanguage());
+          return std::any(
+              nodeCast<const ComposedShader>(n).X3DShaderNode::getLanguage());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<ComposedShader &>(n).X3DShaderNode::setLanguageUnchecked(
+          nodeCast<ComposedShader>(n).X3DShaderNode::setLanguageUnchecked(
               std::any_cast<SFString>(v));
         },
 
@@ -152,9 +151,9 @@ const FieldTable &ComposedShader::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const ComposedShader &>(n)
-                       .X3DShaderNode::getLanguage(),
-                  &typeid(SFString)};
+          return {
+              &nodeCast<const ComposedShader>(n).X3DShaderNode::getLanguage(),
+              &typeid(SFString)};
         },
 
         X3DVersion{3, 1}});
@@ -163,13 +162,11 @@ const FieldTable &ComposedShader::fields() const {
         "metadata", X3DFieldType::SFNode, AccessType::InputOutput, "metadata",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(
-              dynamic_cast<const ComposedShader &>(n).getMetadata());
+          return std::any(nodeCast<const ComposedShader>(n).getMetadata());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<ComposedShader &>(n).setMetadata(
-              std::any_cast<SFNode>(v));
+          nodeCast<ComposedShader>(n).setMetadata(std::any_cast<SFNode>(v));
         },
 
         nullptr, nullptr
@@ -177,7 +174,7 @@ const FieldTable &ComposedShader::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const ComposedShader &>(n).getMetadata(),
+          return {&nodeCast<const ComposedShader>(n).getMetadata(),
                   &typeid(SFNode)};
         },
 
@@ -187,11 +184,11 @@ const FieldTable &ComposedShader::fields() const {
         "parts", X3DFieldType::MFNode, AccessType::InputOutput, "parts",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const ComposedShader &>(n).getParts());
+          return std::any(nodeCast<const ComposedShader>(n).getParts());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<ComposedShader &>(n).setParts(std::any_cast<MFNode>(v));
+          nodeCast<ComposedShader>(n).setParts(std::any_cast<MFNode>(v));
         },
 
         nullptr, nullptr
@@ -199,7 +196,7 @@ const FieldTable &ComposedShader::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const ComposedShader &>(n).getParts(),
+          return {&nodeCast<const ComposedShader>(n).getParts(),
                   &typeid(MFNode)};
         },
 
@@ -209,12 +206,11 @@ const FieldTable &ComposedShader::fields() const {
         "DEF", X3DFieldType::SFString, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(
-              dynamic_cast<const ComposedShader &>(n).X3DNode::getDEF());
+          return std::any(nodeCast<const ComposedShader>(n).X3DNode::getDEF());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<ComposedShader &>(n).X3DNode::setDEF(
+          nodeCast<ComposedShader>(n).X3DNode::setDEF(
               std::any_cast<SFString>(v));
         },
 
@@ -223,7 +219,7 @@ const FieldTable &ComposedShader::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const ComposedShader &>(n).X3DNode::getDEF(),
+          return {&nodeCast<const ComposedShader>(n).X3DNode::getDEF(),
                   &typeid(SFString)};
         },
 
@@ -233,12 +229,11 @@ const FieldTable &ComposedShader::fields() const {
         "USE", X3DFieldType::SFString, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(
-              dynamic_cast<const ComposedShader &>(n).X3DNode::getUSE());
+          return std::any(nodeCast<const ComposedShader>(n).X3DNode::getUSE());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<ComposedShader &>(n).X3DNode::setUSE(
+          nodeCast<ComposedShader>(n).X3DNode::setUSE(
               std::any_cast<SFString>(v));
         },
 
@@ -247,7 +242,7 @@ const FieldTable &ComposedShader::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const ComposedShader &>(n).X3DNode::getUSE(),
+          return {&nodeCast<const ComposedShader>(n).X3DNode::getUSE(),
                   &typeid(SFString)};
         },
 
@@ -258,11 +253,11 @@ const FieldTable &ComposedShader::fields() const {
 
         [](const X3DNode &n) -> std::any {
           return std::any(
-              dynamic_cast<const ComposedShader &>(n).X3DNode::getClass_());
+              nodeCast<const ComposedShader>(n).X3DNode::getClass_());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<ComposedShader &>(n).X3DNode::setClass_(
+          nodeCast<ComposedShader>(n).X3DNode::setClass_(
               std::any_cast<SFString>(v));
         },
 
@@ -271,7 +266,7 @@ const FieldTable &ComposedShader::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const ComposedShader &>(n).X3DNode::getClass_(),
+          return {&nodeCast<const ComposedShader>(n).X3DNode::getClass_(),
                   &typeid(SFString)};
         },
 
@@ -281,12 +276,11 @@ const FieldTable &ComposedShader::fields() const {
         "id", X3DFieldType::SFString, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(
-              dynamic_cast<const ComposedShader &>(n).X3DNode::getId());
+          return std::any(nodeCast<const ComposedShader>(n).X3DNode::getId());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<ComposedShader &>(n).X3DNode::setId(
+          nodeCast<ComposedShader>(n).X3DNode::setId(
               std::any_cast<SFString>(v));
         },
 
@@ -295,7 +289,7 @@ const FieldTable &ComposedShader::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const ComposedShader &>(n).X3DNode::getId(),
+          return {&nodeCast<const ComposedShader>(n).X3DNode::getId(),
                   &typeid(SFString)};
         },
 
@@ -306,11 +300,11 @@ const FieldTable &ComposedShader::fields() const {
 
         [](const X3DNode &n) -> std::any {
           return std::any(
-              dynamic_cast<const ComposedShader &>(n).X3DNode::getStyle());
+              nodeCast<const ComposedShader>(n).X3DNode::getStyle());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<ComposedShader &>(n).X3DNode::setStyle(
+          nodeCast<ComposedShader>(n).X3DNode::setStyle(
               std::any_cast<SFString>(v));
         },
 
@@ -319,7 +313,7 @@ const FieldTable &ComposedShader::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const ComposedShader &>(n).X3DNode::getStyle(),
+          return {&nodeCast<const ComposedShader>(n).X3DNode::getStyle(),
                   &typeid(SFString)};
         },
 

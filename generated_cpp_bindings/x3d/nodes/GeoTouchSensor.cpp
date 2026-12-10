@@ -21,12 +21,12 @@ const FieldTable &GeoTouchSensor::fields() const {
         "description", X3DFieldType::SFString, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const GeoTouchSensor &>(n)
+          return std::any(nodeCast<const GeoTouchSensor>(n)
                               .X3DSensorNode::getDescription());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<GeoTouchSensor &>(n).X3DSensorNode::setDescription(
+          nodeCast<GeoTouchSensor>(n).X3DSensorNode::setDescription(
               std::any_cast<SFString>(v));
         },
 
@@ -35,49 +35,48 @@ const FieldTable &GeoTouchSensor::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const GeoTouchSensor &>(n)
+          return {&nodeCast<const GeoTouchSensor>(n)
                        .X3DSensorNode::getDescription(),
                   &typeid(SFString)};
         },
 
         X3DVersion{3, 0}});
 
-    t.push_back(
-        FieldInfo{"enabled", X3DFieldType::SFBool, AccessType::InputOutput, "",
+    t.push_back(FieldInfo{
+        "enabled", X3DFieldType::SFBool, AccessType::InputOutput, "",
 
-                  [](const X3DNode &n) -> std::any {
-                    return std::any(dynamic_cast<const GeoTouchSensor &>(n)
-                                        .X3DSensorNode::getEnabled());
-                  },
+        [](const X3DNode &n) -> std::any {
+          return std::any(
+              nodeCast<const GeoTouchSensor>(n).X3DSensorNode::getEnabled());
+        },
 
-                  [](X3DNode &n, const std::any &v) {
-                    dynamic_cast<GeoTouchSensor &>(n).X3DSensorNode::setEnabled(
-                        std::any_cast<SFBool>(v));
-                  },
+        [](X3DNode &n, const std::any &v) {
+          nodeCast<GeoTouchSensor>(n).X3DSensorNode::setEnabled(
+              std::any_cast<SFBool>(v));
+        },
 
-                  nullptr, nullptr
+        nullptr, nullptr
 
-                  ,
+        ,
 
-                  [](const X3DNode &n) -> FieldView {
-                    return {&dynamic_cast<const GeoTouchSensor &>(n)
-                                 .X3DSensorNode::getEnabled(),
-                            &typeid(SFBool)};
-                  },
+        [](const X3DNode &n) -> FieldView {
+          return {
+              &nodeCast<const GeoTouchSensor>(n).X3DSensorNode::getEnabled(),
+              &typeid(SFBool)};
+        },
 
-                  X3DVersion{3, 0}});
+        X3DVersion{3, 0}});
 
     t.push_back(FieldInfo{
         "geoOrigin", X3DFieldType::SFNode, AccessType::InitializeOnly,
         "geoOrigin",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(
-              dynamic_cast<const GeoTouchSensor &>(n).getGeoOrigin());
+          return std::any(nodeCast<const GeoTouchSensor>(n).getGeoOrigin());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<GeoTouchSensor &>(n).setGeoOriginUnchecked(
+          nodeCast<GeoTouchSensor>(n).setGeoOriginUnchecked(
               std::any_cast<SFNode>(v));
         },
 
@@ -86,7 +85,7 @@ const FieldTable &GeoTouchSensor::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const GeoTouchSensor &>(n).getGeoOrigin(),
+          return {&nodeCast<const GeoTouchSensor>(n).getGeoOrigin(),
                   &typeid(SFNode)};
         },
 
@@ -96,12 +95,11 @@ const FieldTable &GeoTouchSensor::fields() const {
         "geoSystem", X3DFieldType::MFString, AccessType::InitializeOnly, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(
-              dynamic_cast<const GeoTouchSensor &>(n).getGeoSystem());
+          return std::any(nodeCast<const GeoTouchSensor>(n).getGeoSystem());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<GeoTouchSensor &>(n).setGeoSystemUnchecked(
+          nodeCast<GeoTouchSensor>(n).setGeoSystemUnchecked(
               std::any_cast<MFString>(v));
         },
 
@@ -110,7 +108,7 @@ const FieldTable &GeoTouchSensor::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const GeoTouchSensor &>(n).getGeoSystem(),
+          return {&nodeCast<const GeoTouchSensor>(n).getGeoSystem(),
                   &typeid(MFString)};
         },
 
@@ -122,11 +120,11 @@ const FieldTable &GeoTouchSensor::fields() const {
 
         [](const X3DNode &n) -> std::any {
           return std::any(
-              dynamic_cast<const GeoTouchSensor &>(n).getHitGeoCoord_changed());
+              nodeCast<const GeoTouchSensor>(n).getHitGeoCoord_changed());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<GeoTouchSensor &>(n).emitHitGeoCoord_changed(
+          nodeCast<GeoTouchSensor>(n).emitHitGeoCoord_changed(
               std::any_cast<SFVec3d>(v));
         },
 
@@ -135,9 +133,8 @@ const FieldTable &GeoTouchSensor::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {
-              &dynamic_cast<const GeoTouchSensor &>(n).getHitGeoCoord_changed(),
-              &typeid(SFVec3d)};
+          return {&nodeCast<const GeoTouchSensor>(n).getHitGeoCoord_changed(),
+                  &typeid(SFVec3d)};
         },
 
         X3DVersion{3, 0}});
@@ -147,11 +144,11 @@ const FieldTable &GeoTouchSensor::fields() const {
 
         [](const X3DNode &n) -> std::any {
           return std::any(
-              dynamic_cast<const GeoTouchSensor &>(n).getHitNormal_changed());
+              nodeCast<const GeoTouchSensor>(n).getHitNormal_changed());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<GeoTouchSensor &>(n).emitHitNormal_changed(
+          nodeCast<GeoTouchSensor>(n).emitHitNormal_changed(
               std::any_cast<SFVec3f>(v));
         },
 
@@ -160,9 +157,8 @@ const FieldTable &GeoTouchSensor::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {
-              &dynamic_cast<const GeoTouchSensor &>(n).getHitNormal_changed(),
-              &typeid(SFVec3f)};
+          return {&nodeCast<const GeoTouchSensor>(n).getHitNormal_changed(),
+                  &typeid(SFVec3f)};
         },
 
         X3DVersion{3, 0}});
@@ -172,11 +168,11 @@ const FieldTable &GeoTouchSensor::fields() const {
 
         [](const X3DNode &n) -> std::any {
           return std::any(
-              dynamic_cast<const GeoTouchSensor &>(n).getHitPoint_changed());
+              nodeCast<const GeoTouchSensor>(n).getHitPoint_changed());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<GeoTouchSensor &>(n).emitHitPoint_changed(
+          nodeCast<GeoTouchSensor>(n).emitHitPoint_changed(
               std::any_cast<SFVec3f>(v));
         },
 
@@ -185,9 +181,8 @@ const FieldTable &GeoTouchSensor::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {
-              &dynamic_cast<const GeoTouchSensor &>(n).getHitPoint_changed(),
-              &typeid(SFVec3f)};
+          return {&nodeCast<const GeoTouchSensor>(n).getHitPoint_changed(),
+                  &typeid(SFVec3f)};
         },
 
         X3DVersion{3, 0}});
@@ -198,11 +193,11 @@ const FieldTable &GeoTouchSensor::fields() const {
 
         [](const X3DNode &n) -> std::any {
           return std::any(
-              dynamic_cast<const GeoTouchSensor &>(n).getHitTexCoord_changed());
+              nodeCast<const GeoTouchSensor>(n).getHitTexCoord_changed());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<GeoTouchSensor &>(n).emitHitTexCoord_changed(
+          nodeCast<GeoTouchSensor>(n).emitHitTexCoord_changed(
               std::any_cast<SFVec2f>(v));
         },
 
@@ -211,9 +206,8 @@ const FieldTable &GeoTouchSensor::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {
-              &dynamic_cast<const GeoTouchSensor &>(n).getHitTexCoord_changed(),
-              &typeid(SFVec2f)};
+          return {&nodeCast<const GeoTouchSensor>(n).getHitTexCoord_changed(),
+                  &typeid(SFVec2f)};
         },
 
         X3DVersion{3, 0}});
@@ -222,13 +216,11 @@ const FieldTable &GeoTouchSensor::fields() const {
         "IS", X3DFieldType::SFNode, AccessType::InputOutput, "IS",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(
-              dynamic_cast<const GeoTouchSensor &>(n).X3DNode::getIS());
+          return std::any(nodeCast<const GeoTouchSensor>(n).X3DNode::getIS());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<GeoTouchSensor &>(n).X3DNode::setIS(
-              std::any_cast<SFNode>(v));
+          nodeCast<GeoTouchSensor>(n).X3DNode::setIS(std::any_cast<SFNode>(v));
         },
 
         nullptr, nullptr
@@ -236,7 +228,7 @@ const FieldTable &GeoTouchSensor::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const GeoTouchSensor &>(n).X3DNode::getIS(),
+          return {&nodeCast<const GeoTouchSensor>(n).X3DNode::getIS(),
                   &typeid(SFNode)};
         },
 
@@ -246,12 +238,12 @@ const FieldTable &GeoTouchSensor::fields() const {
         "isActive", X3DFieldType::SFBool, AccessType::OutputOnly, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const GeoTouchSensor &>(n)
-                              .X3DSensorNode::getIsActive());
+          return std::any(
+              nodeCast<const GeoTouchSensor>(n).X3DSensorNode::getIsActive());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<GeoTouchSensor &>(n).X3DSensorNode::emitIsActive(
+          nodeCast<GeoTouchSensor>(n).X3DSensorNode::emitIsActive(
               std::any_cast<SFBool>(v));
         },
 
@@ -260,9 +252,9 @@ const FieldTable &GeoTouchSensor::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const GeoTouchSensor &>(n)
-                       .X3DSensorNode::getIsActive(),
-                  &typeid(SFBool)};
+          return {
+              &nodeCast<const GeoTouchSensor>(n).X3DSensorNode::getIsActive(),
+              &typeid(SFBool)};
         },
 
         X3DVersion{3, 0}});
@@ -271,14 +263,13 @@ const FieldTable &GeoTouchSensor::fields() const {
         "isOver", X3DFieldType::SFBool, AccessType::OutputOnly, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const GeoTouchSensor &>(n)
+          return std::any(nodeCast<const GeoTouchSensor>(n)
                               .X3DPointingDeviceSensorNode::getIsOver());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<GeoTouchSensor &>(n)
-              .X3DPointingDeviceSensorNode::emitIsOver(
-                  std::any_cast<SFBool>(v));
+          nodeCast<GeoTouchSensor>(n).X3DPointingDeviceSensorNode::emitIsOver(
+              std::any_cast<SFBool>(v));
         },
 
         nullptr, nullptr
@@ -286,7 +277,7 @@ const FieldTable &GeoTouchSensor::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const GeoTouchSensor &>(n)
+          return {&nodeCast<const GeoTouchSensor>(n)
                        .X3DPointingDeviceSensorNode::getIsOver(),
                   &typeid(SFBool)};
         },
@@ -298,11 +289,11 @@ const FieldTable &GeoTouchSensor::fields() const {
 
         [](const X3DNode &n) -> std::any {
           return std::any(
-              dynamic_cast<const GeoTouchSensor &>(n).X3DNode::getMetadata());
+              nodeCast<const GeoTouchSensor>(n).X3DNode::getMetadata());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<GeoTouchSensor &>(n).X3DNode::setMetadata(
+          nodeCast<GeoTouchSensor>(n).X3DNode::setMetadata(
               std::any_cast<SFNode>(v));
         },
 
@@ -311,9 +302,8 @@ const FieldTable &GeoTouchSensor::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {
-              &dynamic_cast<const GeoTouchSensor &>(n).X3DNode::getMetadata(),
-              &typeid(SFNode)};
+          return {&nodeCast<const GeoTouchSensor>(n).X3DNode::getMetadata(),
+                  &typeid(SFNode)};
         },
 
         X3DVersion{3, 0}});
@@ -322,12 +312,12 @@ const FieldTable &GeoTouchSensor::fields() const {
         "touchTime", X3DFieldType::SFTime, AccessType::OutputOnly, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const GeoTouchSensor &>(n)
+          return std::any(nodeCast<const GeoTouchSensor>(n)
                               .X3DTouchSensorNode::getTouchTime());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<GeoTouchSensor &>(n).X3DTouchSensorNode::emitTouchTime(
+          nodeCast<GeoTouchSensor>(n).X3DTouchSensorNode::emitTouchTime(
               std::any_cast<SFTime>(v));
         },
 
@@ -336,7 +326,7 @@ const FieldTable &GeoTouchSensor::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const GeoTouchSensor &>(n)
+          return {&nodeCast<const GeoTouchSensor>(n)
                        .X3DTouchSensorNode::getTouchTime(),
                   &typeid(SFTime)};
         },
@@ -347,12 +337,11 @@ const FieldTable &GeoTouchSensor::fields() const {
         "DEF", X3DFieldType::SFString, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(
-              dynamic_cast<const GeoTouchSensor &>(n).X3DNode::getDEF());
+          return std::any(nodeCast<const GeoTouchSensor>(n).X3DNode::getDEF());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<GeoTouchSensor &>(n).X3DNode::setDEF(
+          nodeCast<GeoTouchSensor>(n).X3DNode::setDEF(
               std::any_cast<SFString>(v));
         },
 
@@ -361,7 +350,7 @@ const FieldTable &GeoTouchSensor::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const GeoTouchSensor &>(n).X3DNode::getDEF(),
+          return {&nodeCast<const GeoTouchSensor>(n).X3DNode::getDEF(),
                   &typeid(SFString)};
         },
 
@@ -371,12 +360,11 @@ const FieldTable &GeoTouchSensor::fields() const {
         "USE", X3DFieldType::SFString, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(
-              dynamic_cast<const GeoTouchSensor &>(n).X3DNode::getUSE());
+          return std::any(nodeCast<const GeoTouchSensor>(n).X3DNode::getUSE());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<GeoTouchSensor &>(n).X3DNode::setUSE(
+          nodeCast<GeoTouchSensor>(n).X3DNode::setUSE(
               std::any_cast<SFString>(v));
         },
 
@@ -385,7 +373,7 @@ const FieldTable &GeoTouchSensor::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const GeoTouchSensor &>(n).X3DNode::getUSE(),
+          return {&nodeCast<const GeoTouchSensor>(n).X3DNode::getUSE(),
                   &typeid(SFString)};
         },
 
@@ -396,11 +384,11 @@ const FieldTable &GeoTouchSensor::fields() const {
 
         [](const X3DNode &n) -> std::any {
           return std::any(
-              dynamic_cast<const GeoTouchSensor &>(n).X3DNode::getClass_());
+              nodeCast<const GeoTouchSensor>(n).X3DNode::getClass_());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<GeoTouchSensor &>(n).X3DNode::setClass_(
+          nodeCast<GeoTouchSensor>(n).X3DNode::setClass_(
               std::any_cast<SFString>(v));
         },
 
@@ -409,7 +397,7 @@ const FieldTable &GeoTouchSensor::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const GeoTouchSensor &>(n).X3DNode::getClass_(),
+          return {&nodeCast<const GeoTouchSensor>(n).X3DNode::getClass_(),
                   &typeid(SFString)};
         },
 
@@ -419,12 +407,11 @@ const FieldTable &GeoTouchSensor::fields() const {
         "id", X3DFieldType::SFString, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(
-              dynamic_cast<const GeoTouchSensor &>(n).X3DNode::getId());
+          return std::any(nodeCast<const GeoTouchSensor>(n).X3DNode::getId());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<GeoTouchSensor &>(n).X3DNode::setId(
+          nodeCast<GeoTouchSensor>(n).X3DNode::setId(
               std::any_cast<SFString>(v));
         },
 
@@ -433,7 +420,7 @@ const FieldTable &GeoTouchSensor::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const GeoTouchSensor &>(n).X3DNode::getId(),
+          return {&nodeCast<const GeoTouchSensor>(n).X3DNode::getId(),
                   &typeid(SFString)};
         },
 
@@ -444,11 +431,11 @@ const FieldTable &GeoTouchSensor::fields() const {
 
         [](const X3DNode &n) -> std::any {
           return std::any(
-              dynamic_cast<const GeoTouchSensor &>(n).X3DNode::getStyle());
+              nodeCast<const GeoTouchSensor>(n).X3DNode::getStyle());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<GeoTouchSensor &>(n).X3DNode::setStyle(
+          nodeCast<GeoTouchSensor>(n).X3DNode::setStyle(
               std::any_cast<SFString>(v));
         },
 
@@ -457,7 +444,7 @@ const FieldTable &GeoTouchSensor::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const GeoTouchSensor &>(n).X3DNode::getStyle(),
+          return {&nodeCast<const GeoTouchSensor>(n).X3DNode::getStyle(),
                   &typeid(SFString)};
         },
 

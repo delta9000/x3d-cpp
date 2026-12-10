@@ -17,37 +17,36 @@ const FieldTable &GeoTransform::fields() const {
   static const FieldTable table = [] {
     FieldTable t;
 
-    t.push_back(FieldInfo{
-        "addChildren", X3DFieldType::MFNode, AccessType::InputOnly,
-        "addChildren",
+    t.push_back(
+        FieldInfo{"addChildren", X3DFieldType::MFNode, AccessType::InputOnly,
+                  "addChildren",
 
-        nullptr,
+                  nullptr,
 
-        [](X3DNode &n, const std::any &v) {
-          dynamic_cast<GeoTransform &>(n).X3DGroupingNode::onAddChildren(
-              std::any_cast<MFNode>(v));
-        },
+                  [](X3DNode &n, const std::any &v) {
+                    nodeCast<GeoTransform>(n).X3DGroupingNode::onAddChildren(
+                        std::any_cast<MFNode>(v));
+                  },
 
-        nullptr, nullptr
+                  nullptr, nullptr
 
-        ,
+                  ,
 
-        nullptr,
+                  nullptr,
 
-        X3DVersion{3, 2}});
+                  X3DVersion{3, 2}});
 
     t.push_back(FieldInfo{
         "bboxCenter", X3DFieldType::SFVec3f, AccessType::InitializeOnly, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const GeoTransform &>(n)
-                              .X3DGroupingNode::getBboxCenter());
+          return std::any(
+              nodeCast<const GeoTransform>(n).X3DGroupingNode::getBboxCenter());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<GeoTransform &>(n)
-              .X3DGroupingNode::setBboxCenterUnchecked(
-                  std::any_cast<SFVec3f>(v));
+          nodeCast<GeoTransform>(n).X3DGroupingNode::setBboxCenterUnchecked(
+              std::any_cast<SFVec3f>(v));
         },
 
         nullptr, nullptr
@@ -55,9 +54,9 @@ const FieldTable &GeoTransform::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const GeoTransform &>(n)
-                       .X3DGroupingNode::getBboxCenter(),
-                  &typeid(SFVec3f)};
+          return {
+              &nodeCast<const GeoTransform>(n).X3DGroupingNode::getBboxCenter(),
+              &typeid(SFVec3f)};
         },
 
         X3DVersion{3, 2}});
@@ -66,12 +65,12 @@ const FieldTable &GeoTransform::fields() const {
         "bboxDisplay", X3DFieldType::SFBool, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const GeoTransform &>(n)
+          return std::any(nodeCast<const GeoTransform>(n)
                               .X3DGroupingNode::getBboxDisplay());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<GeoTransform &>(n).X3DGroupingNode::setBboxDisplay(
+          nodeCast<GeoTransform>(n).X3DGroupingNode::setBboxDisplay(
               std::any_cast<SFBool>(v));
         },
 
@@ -80,7 +79,7 @@ const FieldTable &GeoTransform::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const GeoTransform &>(n)
+          return {&nodeCast<const GeoTransform>(n)
                        .X3DGroupingNode::getBboxDisplay(),
                   &typeid(SFBool)};
         },
@@ -91,12 +90,12 @@ const FieldTable &GeoTransform::fields() const {
         "bboxSize", X3DFieldType::SFVec3f, AccessType::InitializeOnly, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const GeoTransform &>(n)
-                              .X3DGroupingNode::getBboxSize());
+          return std::any(
+              nodeCast<const GeoTransform>(n).X3DGroupingNode::getBboxSize());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<GeoTransform &>(n).X3DGroupingNode::setBboxSizeUnchecked(
+          nodeCast<GeoTransform>(n).X3DGroupingNode::setBboxSizeUnchecked(
               std::any_cast<SFVec3f>(v));
         },
 
@@ -105,9 +104,9 @@ const FieldTable &GeoTransform::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const GeoTransform &>(n)
-                       .X3DGroupingNode::getBboxSize(),
-                  &typeid(SFVec3f)};
+          return {
+              &nodeCast<const GeoTransform>(n).X3DGroupingNode::getBboxSize(),
+              &typeid(SFVec3f)};
         },
 
         X3DVersion{3, 2}});
@@ -116,12 +115,12 @@ const FieldTable &GeoTransform::fields() const {
         "children", X3DFieldType::MFNode, AccessType::InputOutput, "children",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const GeoTransform &>(n)
-                              .X3DGroupingNode::getChildren());
+          return std::any(
+              nodeCast<const GeoTransform>(n).X3DGroupingNode::getChildren());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<GeoTransform &>(n).X3DGroupingNode::setChildren(
+          nodeCast<GeoTransform>(n).X3DGroupingNode::setChildren(
               std::any_cast<MFNode>(v));
         },
 
@@ -130,9 +129,9 @@ const FieldTable &GeoTransform::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const GeoTransform &>(n)
-                       .X3DGroupingNode::getChildren(),
-                  &typeid(MFNode)};
+          return {
+              &nodeCast<const GeoTransform>(n).X3DGroupingNode::getChildren(),
+              &typeid(MFNode)};
         },
 
         X3DVersion{3, 2}});
@@ -141,12 +140,11 @@ const FieldTable &GeoTransform::fields() const {
         "geoCenter", X3DFieldType::SFVec3d, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const GeoTransform &>(n).getGeoCenter());
+          return std::any(nodeCast<const GeoTransform>(n).getGeoCenter());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<GeoTransform &>(n).setGeoCenter(
-              std::any_cast<SFVec3d>(v));
+          nodeCast<GeoTransform>(n).setGeoCenter(std::any_cast<SFVec3d>(v));
         },
 
         nullptr, nullptr
@@ -154,7 +152,7 @@ const FieldTable &GeoTransform::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const GeoTransform &>(n).getGeoCenter(),
+          return {&nodeCast<const GeoTransform>(n).getGeoCenter(),
                   &typeid(SFVec3d)};
         },
 
@@ -165,11 +163,11 @@ const FieldTable &GeoTransform::fields() const {
         "geoOrigin",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const GeoTransform &>(n).getGeoOrigin());
+          return std::any(nodeCast<const GeoTransform>(n).getGeoOrigin());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<GeoTransform &>(n).setGeoOriginUnchecked(
+          nodeCast<GeoTransform>(n).setGeoOriginUnchecked(
               std::any_cast<SFNode>(v));
         },
 
@@ -178,7 +176,7 @@ const FieldTable &GeoTransform::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const GeoTransform &>(n).getGeoOrigin(),
+          return {&nodeCast<const GeoTransform>(n).getGeoOrigin(),
                   &typeid(SFNode)};
         },
 
@@ -188,11 +186,11 @@ const FieldTable &GeoTransform::fields() const {
         "geoSystem", X3DFieldType::MFString, AccessType::InitializeOnly, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const GeoTransform &>(n).getGeoSystem());
+          return std::any(nodeCast<const GeoTransform>(n).getGeoSystem());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<GeoTransform &>(n).setGeoSystemUnchecked(
+          nodeCast<GeoTransform>(n).setGeoSystemUnchecked(
               std::any_cast<MFString>(v));
         },
 
@@ -201,7 +199,7 @@ const FieldTable &GeoTransform::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const GeoTransform &>(n).getGeoSystem(),
+          return {&nodeCast<const GeoTransform>(n).getGeoSystem(),
                   &typeid(MFString)};
         },
 
@@ -211,13 +209,11 @@ const FieldTable &GeoTransform::fields() const {
         "IS", X3DFieldType::SFNode, AccessType::InputOutput, "IS",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(
-              dynamic_cast<const GeoTransform &>(n).X3DNode::getIS());
+          return std::any(nodeCast<const GeoTransform>(n).X3DNode::getIS());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<GeoTransform &>(n).X3DNode::setIS(
-              std::any_cast<SFNode>(v));
+          nodeCast<GeoTransform>(n).X3DNode::setIS(std::any_cast<SFNode>(v));
         },
 
         nullptr, nullptr
@@ -225,7 +221,7 @@ const FieldTable &GeoTransform::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const GeoTransform &>(n).X3DNode::getIS(),
+          return {&nodeCast<const GeoTransform>(n).X3DNode::getIS(),
                   &typeid(SFNode)};
         },
 
@@ -236,11 +232,11 @@ const FieldTable &GeoTransform::fields() const {
 
         [](const X3DNode &n) -> std::any {
           return std::any(
-              dynamic_cast<const GeoTransform &>(n).X3DNode::getMetadata());
+              nodeCast<const GeoTransform>(n).X3DNode::getMetadata());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<GeoTransform &>(n).X3DNode::setMetadata(
+          nodeCast<GeoTransform>(n).X3DNode::setMetadata(
               std::any_cast<SFNode>(v));
         },
 
@@ -249,41 +245,40 @@ const FieldTable &GeoTransform::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const GeoTransform &>(n).X3DNode::getMetadata(),
+          return {&nodeCast<const GeoTransform>(n).X3DNode::getMetadata(),
                   &typeid(SFNode)};
         },
 
         X3DVersion{3, 2}});
 
-    t.push_back(FieldInfo{
-        "removeChildren", X3DFieldType::MFNode, AccessType::InputOnly,
-        "removeChildren",
+    t.push_back(
+        FieldInfo{"removeChildren", X3DFieldType::MFNode, AccessType::InputOnly,
+                  "removeChildren",
 
-        nullptr,
+                  nullptr,
 
-        [](X3DNode &n, const std::any &v) {
-          dynamic_cast<GeoTransform &>(n).X3DGroupingNode::onRemoveChildren(
-              std::any_cast<MFNode>(v));
-        },
+                  [](X3DNode &n, const std::any &v) {
+                    nodeCast<GeoTransform>(n).X3DGroupingNode::onRemoveChildren(
+                        std::any_cast<MFNode>(v));
+                  },
 
-        nullptr, nullptr
+                  nullptr, nullptr
 
-        ,
+                  ,
 
-        nullptr,
+                  nullptr,
 
-        X3DVersion{3, 2}});
+                  X3DVersion{3, 2}});
 
     t.push_back(FieldInfo{
         "rotation", X3DFieldType::SFRotation, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const GeoTransform &>(n).getRotation());
+          return std::any(nodeCast<const GeoTransform>(n).getRotation());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<GeoTransform &>(n).setRotation(
-              std::any_cast<SFRotation>(v));
+          nodeCast<GeoTransform>(n).setRotation(std::any_cast<SFRotation>(v));
         },
 
         nullptr, nullptr
@@ -291,7 +286,7 @@ const FieldTable &GeoTransform::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const GeoTransform &>(n).getRotation(),
+          return {&nodeCast<const GeoTransform>(n).getRotation(),
                   &typeid(SFRotation)};
         },
 
@@ -301,11 +296,11 @@ const FieldTable &GeoTransform::fields() const {
         "scale", X3DFieldType::SFVec3f, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const GeoTransform &>(n).getScale());
+          return std::any(nodeCast<const GeoTransform>(n).getScale());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<GeoTransform &>(n).setScale(std::any_cast<SFVec3f>(v));
+          nodeCast<GeoTransform>(n).setScale(std::any_cast<SFVec3f>(v));
         },
 
         nullptr, nullptr
@@ -313,7 +308,7 @@ const FieldTable &GeoTransform::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const GeoTransform &>(n).getScale(),
+          return {&nodeCast<const GeoTransform>(n).getScale(),
                   &typeid(SFVec3f)};
         },
 
@@ -325,11 +320,11 @@ const FieldTable &GeoTransform::fields() const {
 
         [](const X3DNode &n) -> std::any {
           return std::any(
-              dynamic_cast<const GeoTransform &>(n).getScaleOrientation());
+              nodeCast<const GeoTransform>(n).getScaleOrientation());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<GeoTransform &>(n).setScaleOrientation(
+          nodeCast<GeoTransform>(n).setScaleOrientation(
               std::any_cast<SFRotation>(v));
         },
 
@@ -338,7 +333,7 @@ const FieldTable &GeoTransform::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const GeoTransform &>(n).getScaleOrientation(),
+          return {&nodeCast<const GeoTransform>(n).getScaleOrientation(),
                   &typeid(SFRotation)};
         },
 
@@ -348,13 +343,11 @@ const FieldTable &GeoTransform::fields() const {
         "translation", X3DFieldType::SFVec3f, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(
-              dynamic_cast<const GeoTransform &>(n).getTranslation());
+          return std::any(nodeCast<const GeoTransform>(n).getTranslation());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<GeoTransform &>(n).setTranslation(
-              std::any_cast<SFVec3f>(v));
+          nodeCast<GeoTransform>(n).setTranslation(std::any_cast<SFVec3f>(v));
         },
 
         nullptr, nullptr
@@ -362,48 +355,23 @@ const FieldTable &GeoTransform::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const GeoTransform &>(n).getTranslation(),
+          return {&nodeCast<const GeoTransform>(n).getTranslation(),
                   &typeid(SFVec3f)};
         },
 
         X3DVersion{3, 2}});
 
-    t.push_back(
-        FieldInfo{"visible", X3DFieldType::SFBool, AccessType::InputOutput, "",
-
-                  [](const X3DNode &n) -> std::any {
-                    return std::any(dynamic_cast<const GeoTransform &>(n)
-                                        .X3DGroupingNode::getVisible());
-                  },
-
-                  [](X3DNode &n, const std::any &v) {
-                    dynamic_cast<GeoTransform &>(n).X3DGroupingNode::setVisible(
-                        std::any_cast<SFBool>(v));
-                  },
-
-                  nullptr, nullptr
-
-                  ,
-
-                  [](const X3DNode &n) -> FieldView {
-                    return {&dynamic_cast<const GeoTransform &>(n)
-                                 .X3DGroupingNode::getVisible(),
-                            &typeid(SFBool)};
-                  },
-
-                  X3DVersion{4, 0}});
-
     t.push_back(FieldInfo{
-        "DEF", X3DFieldType::SFString, AccessType::InputOutput, "",
+        "visible", X3DFieldType::SFBool, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
           return std::any(
-              dynamic_cast<const GeoTransform &>(n).X3DNode::getDEF());
+              nodeCast<const GeoTransform>(n).X3DGroupingNode::getVisible());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<GeoTransform &>(n).X3DNode::setDEF(
-              std::any_cast<SFString>(v));
+          nodeCast<GeoTransform>(n).X3DGroupingNode::setVisible(
+              std::any_cast<SFBool>(v));
         },
 
         nullptr, nullptr
@@ -411,7 +379,30 @@ const FieldTable &GeoTransform::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const GeoTransform &>(n).X3DNode::getDEF(),
+          return {
+              &nodeCast<const GeoTransform>(n).X3DGroupingNode::getVisible(),
+              &typeid(SFBool)};
+        },
+
+        X3DVersion{4, 0}});
+
+    t.push_back(FieldInfo{
+        "DEF", X3DFieldType::SFString, AccessType::InputOutput, "",
+
+        [](const X3DNode &n) -> std::any {
+          return std::any(nodeCast<const GeoTransform>(n).X3DNode::getDEF());
+        },
+
+        [](X3DNode &n, const std::any &v) {
+          nodeCast<GeoTransform>(n).X3DNode::setDEF(std::any_cast<SFString>(v));
+        },
+
+        nullptr, nullptr
+
+        ,
+
+        [](const X3DNode &n) -> FieldView {
+          return {&nodeCast<const GeoTransform>(n).X3DNode::getDEF(),
                   &typeid(SFString)};
         },
 
@@ -421,13 +412,11 @@ const FieldTable &GeoTransform::fields() const {
         "USE", X3DFieldType::SFString, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(
-              dynamic_cast<const GeoTransform &>(n).X3DNode::getUSE());
+          return std::any(nodeCast<const GeoTransform>(n).X3DNode::getUSE());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<GeoTransform &>(n).X3DNode::setUSE(
-              std::any_cast<SFString>(v));
+          nodeCast<GeoTransform>(n).X3DNode::setUSE(std::any_cast<SFString>(v));
         },
 
         nullptr, nullptr
@@ -435,7 +424,7 @@ const FieldTable &GeoTransform::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const GeoTransform &>(n).X3DNode::getUSE(),
+          return {&nodeCast<const GeoTransform>(n).X3DNode::getUSE(),
                   &typeid(SFString)};
         },
 
@@ -445,12 +434,11 @@ const FieldTable &GeoTransform::fields() const {
         "class", X3DFieldType::SFString, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(
-              dynamic_cast<const GeoTransform &>(n).X3DNode::getClass_());
+          return std::any(nodeCast<const GeoTransform>(n).X3DNode::getClass_());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<GeoTransform &>(n).X3DNode::setClass_(
+          nodeCast<GeoTransform>(n).X3DNode::setClass_(
               std::any_cast<SFString>(v));
         },
 
@@ -459,7 +447,7 @@ const FieldTable &GeoTransform::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const GeoTransform &>(n).X3DNode::getClass_(),
+          return {&nodeCast<const GeoTransform>(n).X3DNode::getClass_(),
                   &typeid(SFString)};
         },
 
@@ -469,13 +457,11 @@ const FieldTable &GeoTransform::fields() const {
         "id", X3DFieldType::SFString, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(
-              dynamic_cast<const GeoTransform &>(n).X3DNode::getId());
+          return std::any(nodeCast<const GeoTransform>(n).X3DNode::getId());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<GeoTransform &>(n).X3DNode::setId(
-              std::any_cast<SFString>(v));
+          nodeCast<GeoTransform>(n).X3DNode::setId(std::any_cast<SFString>(v));
         },
 
         nullptr, nullptr
@@ -483,7 +469,7 @@ const FieldTable &GeoTransform::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const GeoTransform &>(n).X3DNode::getId(),
+          return {&nodeCast<const GeoTransform>(n).X3DNode::getId(),
                   &typeid(SFString)};
         },
 
@@ -493,12 +479,11 @@ const FieldTable &GeoTransform::fields() const {
         "style", X3DFieldType::SFString, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(
-              dynamic_cast<const GeoTransform &>(n).X3DNode::getStyle());
+          return std::any(nodeCast<const GeoTransform>(n).X3DNode::getStyle());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<GeoTransform &>(n).X3DNode::setStyle(
+          nodeCast<GeoTransform>(n).X3DNode::setStyle(
               std::any_cast<SFString>(v));
         },
 
@@ -507,7 +492,7 @@ const FieldTable &GeoTransform::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const GeoTransform &>(n).X3DNode::getStyle(),
+          return {&nodeCast<const GeoTransform>(n).X3DNode::getStyle(),
                   &typeid(SFString)};
         },
 

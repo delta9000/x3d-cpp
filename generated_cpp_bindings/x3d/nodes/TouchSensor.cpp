@@ -19,12 +19,12 @@ const FieldTable &TouchSensor::fields() const {
         "description", X3DFieldType::SFString, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const TouchSensor &>(n)
-                              .X3DSensorNode::getDescription());
+          return std::any(
+              nodeCast<const TouchSensor>(n).X3DSensorNode::getDescription());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<TouchSensor &>(n).X3DSensorNode::setDescription(
+          nodeCast<TouchSensor>(n).X3DSensorNode::setDescription(
               std::any_cast<SFString>(v));
         },
 
@@ -33,9 +33,9 @@ const FieldTable &TouchSensor::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const TouchSensor &>(n)
-                       .X3DSensorNode::getDescription(),
-                  &typeid(SFString)};
+          return {
+              &nodeCast<const TouchSensor>(n).X3DSensorNode::getDescription(),
+              &typeid(SFString)};
         },
 
         X3DVersion{3, 0}});
@@ -45,11 +45,11 @@ const FieldTable &TouchSensor::fields() const {
 
         [](const X3DNode &n) -> std::any {
           return std::any(
-              dynamic_cast<const TouchSensor &>(n).X3DSensorNode::getEnabled());
+              nodeCast<const TouchSensor>(n).X3DSensorNode::getEnabled());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<TouchSensor &>(n).X3DSensorNode::setEnabled(
+          nodeCast<TouchSensor>(n).X3DSensorNode::setEnabled(
               std::any_cast<SFBool>(v));
         },
 
@@ -58,9 +58,8 @@ const FieldTable &TouchSensor::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {
-              &dynamic_cast<const TouchSensor &>(n).X3DSensorNode::getEnabled(),
-              &typeid(SFBool)};
+          return {&nodeCast<const TouchSensor>(n).X3DSensorNode::getEnabled(),
+                  &typeid(SFBool)};
         },
 
         X3DVersion{3, 0}});
@@ -70,11 +69,11 @@ const FieldTable &TouchSensor::fields() const {
 
         [](const X3DNode &n) -> std::any {
           return std::any(
-              dynamic_cast<const TouchSensor &>(n).getHitNormal_changed());
+              nodeCast<const TouchSensor>(n).getHitNormal_changed());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<TouchSensor &>(n).emitHitNormal_changed(
+          nodeCast<TouchSensor>(n).emitHitNormal_changed(
               std::any_cast<SFVec3f>(v));
         },
 
@@ -83,7 +82,7 @@ const FieldTable &TouchSensor::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const TouchSensor &>(n).getHitNormal_changed(),
+          return {&nodeCast<const TouchSensor>(n).getHitNormal_changed(),
                   &typeid(SFVec3f)};
         },
 
@@ -93,12 +92,11 @@ const FieldTable &TouchSensor::fields() const {
         "hitPoint_changed", X3DFieldType::SFVec3f, AccessType::OutputOnly, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(
-              dynamic_cast<const TouchSensor &>(n).getHitPoint_changed());
+          return std::any(nodeCast<const TouchSensor>(n).getHitPoint_changed());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<TouchSensor &>(n).emitHitPoint_changed(
+          nodeCast<TouchSensor>(n).emitHitPoint_changed(
               std::any_cast<SFVec3f>(v));
         },
 
@@ -107,7 +105,7 @@ const FieldTable &TouchSensor::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const TouchSensor &>(n).getHitPoint_changed(),
+          return {&nodeCast<const TouchSensor>(n).getHitPoint_changed(),
                   &typeid(SFVec3f)};
         },
 
@@ -119,11 +117,11 @@ const FieldTable &TouchSensor::fields() const {
 
         [](const X3DNode &n) -> std::any {
           return std::any(
-              dynamic_cast<const TouchSensor &>(n).getHitTexCoord_changed());
+              nodeCast<const TouchSensor>(n).getHitTexCoord_changed());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<TouchSensor &>(n).emitHitTexCoord_changed(
+          nodeCast<TouchSensor>(n).emitHitTexCoord_changed(
               std::any_cast<SFVec2f>(v));
         },
 
@@ -132,9 +130,8 @@ const FieldTable &TouchSensor::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {
-              &dynamic_cast<const TouchSensor &>(n).getHitTexCoord_changed(),
-              &typeid(SFVec2f)};
+          return {&nodeCast<const TouchSensor>(n).getHitTexCoord_changed(),
+                  &typeid(SFVec2f)};
         },
 
         X3DVersion{3, 0}});
@@ -143,13 +140,11 @@ const FieldTable &TouchSensor::fields() const {
         "IS", X3DFieldType::SFNode, AccessType::InputOutput, "IS",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(
-              dynamic_cast<const TouchSensor &>(n).X3DNode::getIS());
+          return std::any(nodeCast<const TouchSensor>(n).X3DNode::getIS());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<TouchSensor &>(n).X3DNode::setIS(
-              std::any_cast<SFNode>(v));
+          nodeCast<TouchSensor>(n).X3DNode::setIS(std::any_cast<SFNode>(v));
         },
 
         nullptr, nullptr
@@ -157,49 +152,23 @@ const FieldTable &TouchSensor::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const TouchSensor &>(n).X3DNode::getIS(),
+          return {&nodeCast<const TouchSensor>(n).X3DNode::getIS(),
                   &typeid(SFNode)};
         },
 
         X3DVersion{3, 0}});
 
-    t.push_back(
-        FieldInfo{"isActive", X3DFieldType::SFBool, AccessType::OutputOnly, "",
-
-                  [](const X3DNode &n) -> std::any {
-                    return std::any(dynamic_cast<const TouchSensor &>(n)
-                                        .X3DSensorNode::getIsActive());
-                  },
-
-                  [](X3DNode &n, const std::any &v) {
-                    dynamic_cast<TouchSensor &>(n).X3DSensorNode::emitIsActive(
-                        std::any_cast<SFBool>(v));
-                  },
-
-                  nullptr, nullptr
-
-                  ,
-
-                  [](const X3DNode &n) -> FieldView {
-                    return {&dynamic_cast<const TouchSensor &>(n)
-                                 .X3DSensorNode::getIsActive(),
-                            &typeid(SFBool)};
-                  },
-
-                  X3DVersion{3, 0}});
-
     t.push_back(FieldInfo{
-        "isOver", X3DFieldType::SFBool, AccessType::OutputOnly, "",
+        "isActive", X3DFieldType::SFBool, AccessType::OutputOnly, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const TouchSensor &>(n)
-                              .X3DPointingDeviceSensorNode::getIsOver());
+          return std::any(
+              nodeCast<const TouchSensor>(n).X3DSensorNode::getIsActive());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<TouchSensor &>(n)
-              .X3DPointingDeviceSensorNode::emitIsOver(
-                  std::any_cast<SFBool>(v));
+          nodeCast<TouchSensor>(n).X3DSensorNode::emitIsActive(
+              std::any_cast<SFBool>(v));
         },
 
         nullptr, nullptr
@@ -207,7 +176,31 @@ const FieldTable &TouchSensor::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const TouchSensor &>(n)
+          return {&nodeCast<const TouchSensor>(n).X3DSensorNode::getIsActive(),
+                  &typeid(SFBool)};
+        },
+
+        X3DVersion{3, 0}});
+
+    t.push_back(FieldInfo{
+        "isOver", X3DFieldType::SFBool, AccessType::OutputOnly, "",
+
+        [](const X3DNode &n) -> std::any {
+          return std::any(nodeCast<const TouchSensor>(n)
+                              .X3DPointingDeviceSensorNode::getIsOver());
+        },
+
+        [](X3DNode &n, const std::any &v) {
+          nodeCast<TouchSensor>(n).X3DPointingDeviceSensorNode::emitIsOver(
+              std::any_cast<SFBool>(v));
+        },
+
+        nullptr, nullptr
+
+        ,
+
+        [](const X3DNode &n) -> FieldView {
+          return {&nodeCast<const TouchSensor>(n)
                        .X3DPointingDeviceSensorNode::getIsOver(),
                   &typeid(SFBool)};
         },
@@ -219,11 +212,11 @@ const FieldTable &TouchSensor::fields() const {
 
         [](const X3DNode &n) -> std::any {
           return std::any(
-              dynamic_cast<const TouchSensor &>(n).X3DNode::getMetadata());
+              nodeCast<const TouchSensor>(n).X3DNode::getMetadata());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<TouchSensor &>(n).X3DNode::setMetadata(
+          nodeCast<TouchSensor>(n).X3DNode::setMetadata(
               std::any_cast<SFNode>(v));
         },
 
@@ -232,48 +225,46 @@ const FieldTable &TouchSensor::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const TouchSensor &>(n).X3DNode::getMetadata(),
+          return {&nodeCast<const TouchSensor>(n).X3DNode::getMetadata(),
                   &typeid(SFNode)};
         },
 
         X3DVersion{3, 0}});
 
-    t.push_back(FieldInfo{
-        "touchTime", X3DFieldType::SFTime, AccessType::OutputOnly, "",
+    t.push_back(
+        FieldInfo{"touchTime", X3DFieldType::SFTime, AccessType::OutputOnly, "",
 
-        [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const TouchSensor &>(n)
-                              .X3DTouchSensorNode::getTouchTime());
-        },
+                  [](const X3DNode &n) -> std::any {
+                    return std::any(nodeCast<const TouchSensor>(n)
+                                        .X3DTouchSensorNode::getTouchTime());
+                  },
 
-        [](X3DNode &n, const std::any &v) {
-          dynamic_cast<TouchSensor &>(n).X3DTouchSensorNode::emitTouchTime(
-              std::any_cast<SFTime>(v));
-        },
+                  [](X3DNode &n, const std::any &v) {
+                    nodeCast<TouchSensor>(n).X3DTouchSensorNode::emitTouchTime(
+                        std::any_cast<SFTime>(v));
+                  },
 
-        nullptr, nullptr
+                  nullptr, nullptr
 
-        ,
+                  ,
 
-        [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const TouchSensor &>(n)
-                       .X3DTouchSensorNode::getTouchTime(),
-                  &typeid(SFTime)};
-        },
+                  [](const X3DNode &n) -> FieldView {
+                    return {&nodeCast<const TouchSensor>(n)
+                                 .X3DTouchSensorNode::getTouchTime(),
+                            &typeid(SFTime)};
+                  },
 
-        X3DVersion{3, 0}});
+                  X3DVersion{3, 0}});
 
     t.push_back(FieldInfo{
         "DEF", X3DFieldType::SFString, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(
-              dynamic_cast<const TouchSensor &>(n).X3DNode::getDEF());
+          return std::any(nodeCast<const TouchSensor>(n).X3DNode::getDEF());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<TouchSensor &>(n).X3DNode::setDEF(
-              std::any_cast<SFString>(v));
+          nodeCast<TouchSensor>(n).X3DNode::setDEF(std::any_cast<SFString>(v));
         },
 
         nullptr, nullptr
@@ -281,7 +272,7 @@ const FieldTable &TouchSensor::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const TouchSensor &>(n).X3DNode::getDEF(),
+          return {&nodeCast<const TouchSensor>(n).X3DNode::getDEF(),
                   &typeid(SFString)};
         },
 
@@ -291,13 +282,11 @@ const FieldTable &TouchSensor::fields() const {
         "USE", X3DFieldType::SFString, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(
-              dynamic_cast<const TouchSensor &>(n).X3DNode::getUSE());
+          return std::any(nodeCast<const TouchSensor>(n).X3DNode::getUSE());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<TouchSensor &>(n).X3DNode::setUSE(
-              std::any_cast<SFString>(v));
+          nodeCast<TouchSensor>(n).X3DNode::setUSE(std::any_cast<SFString>(v));
         },
 
         nullptr, nullptr
@@ -305,7 +294,7 @@ const FieldTable &TouchSensor::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const TouchSensor &>(n).X3DNode::getUSE(),
+          return {&nodeCast<const TouchSensor>(n).X3DNode::getUSE(),
                   &typeid(SFString)};
         },
 
@@ -315,12 +304,11 @@ const FieldTable &TouchSensor::fields() const {
         "class", X3DFieldType::SFString, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(
-              dynamic_cast<const TouchSensor &>(n).X3DNode::getClass_());
+          return std::any(nodeCast<const TouchSensor>(n).X3DNode::getClass_());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<TouchSensor &>(n).X3DNode::setClass_(
+          nodeCast<TouchSensor>(n).X3DNode::setClass_(
               std::any_cast<SFString>(v));
         },
 
@@ -329,7 +317,7 @@ const FieldTable &TouchSensor::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const TouchSensor &>(n).X3DNode::getClass_(),
+          return {&nodeCast<const TouchSensor>(n).X3DNode::getClass_(),
                   &typeid(SFString)};
         },
 
@@ -339,13 +327,11 @@ const FieldTable &TouchSensor::fields() const {
         "id", X3DFieldType::SFString, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(
-              dynamic_cast<const TouchSensor &>(n).X3DNode::getId());
+          return std::any(nodeCast<const TouchSensor>(n).X3DNode::getId());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<TouchSensor &>(n).X3DNode::setId(
-              std::any_cast<SFString>(v));
+          nodeCast<TouchSensor>(n).X3DNode::setId(std::any_cast<SFString>(v));
         },
 
         nullptr, nullptr
@@ -353,7 +339,7 @@ const FieldTable &TouchSensor::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const TouchSensor &>(n).X3DNode::getId(),
+          return {&nodeCast<const TouchSensor>(n).X3DNode::getId(),
                   &typeid(SFString)};
         },
 
@@ -363,12 +349,11 @@ const FieldTable &TouchSensor::fields() const {
         "style", X3DFieldType::SFString, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(
-              dynamic_cast<const TouchSensor &>(n).X3DNode::getStyle());
+          return std::any(nodeCast<const TouchSensor>(n).X3DNode::getStyle());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<TouchSensor &>(n).X3DNode::setStyle(
+          nodeCast<TouchSensor>(n).X3DNode::setStyle(
               std::any_cast<SFString>(v));
         },
 
@@ -377,7 +362,7 @@ const FieldTable &TouchSensor::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const TouchSensor &>(n).X3DNode::getStyle(),
+          return {&nodeCast<const TouchSensor>(n).X3DNode::getStyle(),
                   &typeid(SFString)};
         },
 

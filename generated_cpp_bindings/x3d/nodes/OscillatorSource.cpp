@@ -23,13 +23,13 @@ const FieldTable &OscillatorSource::fields() const {
         "description", X3DFieldType::SFString, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const OscillatorSource &>(n)
+          return std::any(nodeCast<const OscillatorSource>(n)
                               .X3DTimeDependentNode::getDescription());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<OscillatorSource &>(n)
-              .X3DTimeDependentNode::setDescription(std::any_cast<SFString>(v));
+          nodeCast<OscillatorSource>(n).X3DTimeDependentNode::setDescription(
+              std::any_cast<SFString>(v));
         },
 
         nullptr, nullptr
@@ -37,7 +37,7 @@ const FieldTable &OscillatorSource::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const OscillatorSource &>(n)
+          return {&nodeCast<const OscillatorSource>(n)
                        .X3DTimeDependentNode::getDescription(),
                   &typeid(SFString)};
         },
@@ -48,13 +48,11 @@ const FieldTable &OscillatorSource::fields() const {
         "detune", X3DFieldType::SFFloat, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(
-              dynamic_cast<const OscillatorSource &>(n).getDetune());
+          return std::any(nodeCast<const OscillatorSource>(n).getDetune());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<OscillatorSource &>(n).setDetune(
-              std::any_cast<SFFloat>(v));
+          nodeCast<OscillatorSource>(n).setDetune(std::any_cast<SFFloat>(v));
         },
 
         nullptr, nullptr
@@ -62,7 +60,7 @@ const FieldTable &OscillatorSource::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const OscillatorSource &>(n).getDetune(),
+          return {&nodeCast<const OscillatorSource>(n).getDetune(),
                   &typeid(SFFloat)};
         },
 
@@ -72,13 +70,13 @@ const FieldTable &OscillatorSource::fields() const {
         "elapsedTime", X3DFieldType::SFTime, AccessType::OutputOnly, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const OscillatorSource &>(n)
+          return std::any(nodeCast<const OscillatorSource>(n)
                               .X3DTimeDependentNode::getElapsedTime());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<OscillatorSource &>(n)
-              .X3DTimeDependentNode::emitElapsedTime(std::any_cast<SFTime>(v));
+          nodeCast<OscillatorSource>(n).X3DTimeDependentNode::emitElapsedTime(
+              std::any_cast<SFTime>(v));
         },
 
         nullptr, nullptr
@@ -86,7 +84,7 @@ const FieldTable &OscillatorSource::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const OscillatorSource &>(n)
+          return {&nodeCast<const OscillatorSource>(n)
                        .X3DTimeDependentNode::getElapsedTime(),
                   &typeid(SFTime)};
         },
@@ -97,12 +95,12 @@ const FieldTable &OscillatorSource::fields() const {
         "enabled", X3DFieldType::SFBool, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const OscillatorSource &>(n)
+          return std::any(nodeCast<const OscillatorSource>(n)
                               .X3DSoundSourceNode::getEnabled());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<OscillatorSource &>(n).X3DSoundSourceNode::setEnabled(
+          nodeCast<OscillatorSource>(n).X3DSoundSourceNode::setEnabled(
               std::any_cast<SFBool>(v));
         },
 
@@ -111,7 +109,7 @@ const FieldTable &OscillatorSource::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const OscillatorSource &>(n)
+          return {&nodeCast<const OscillatorSource>(n)
                        .X3DSoundSourceNode::getEnabled(),
                   &typeid(SFBool)};
         },
@@ -122,12 +120,11 @@ const FieldTable &OscillatorSource::fields() const {
         "frequency", X3DFieldType::SFFloat, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(
-              dynamic_cast<const OscillatorSource &>(n).getFrequency());
+          return std::any(nodeCast<const OscillatorSource>(n).getFrequency());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<OscillatorSource &>(n).setFrequencyUnchecked(
+          nodeCast<OscillatorSource>(n).setFrequencyUnchecked(
               std::any_cast<SFFloat>(v));
         },
 
@@ -136,47 +133,46 @@ const FieldTable &OscillatorSource::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const OscillatorSource &>(n).getFrequency(),
+          return {&nodeCast<const OscillatorSource>(n).getFrequency(),
                   &typeid(SFFloat)};
         },
 
         X3DVersion{4, 0}});
 
-    t.push_back(FieldInfo{
-        "gain", X3DFieldType::SFFloat, AccessType::InputOutput, "",
+    t.push_back(
+        FieldInfo{"gain", X3DFieldType::SFFloat, AccessType::InputOutput, "",
 
-        [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const OscillatorSource &>(n)
-                              .X3DSoundSourceNode::getGain());
-        },
+                  [](const X3DNode &n) -> std::any {
+                    return std::any(nodeCast<const OscillatorSource>(n)
+                                        .X3DSoundSourceNode::getGain());
+                  },
 
-        [](X3DNode &n, const std::any &v) {
-          dynamic_cast<OscillatorSource &>(n).X3DSoundSourceNode::setGain(
-              std::any_cast<SFFloat>(v));
-        },
+                  [](X3DNode &n, const std::any &v) {
+                    nodeCast<OscillatorSource>(n).X3DSoundSourceNode::setGain(
+                        std::any_cast<SFFloat>(v));
+                  },
 
-        nullptr, nullptr
+                  nullptr, nullptr
 
-        ,
+                  ,
 
-        [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const OscillatorSource &>(n)
-                       .X3DSoundSourceNode::getGain(),
-                  &typeid(SFFloat)};
-        },
+                  [](const X3DNode &n) -> FieldView {
+                    return {&nodeCast<const OscillatorSource>(n)
+                                 .X3DSoundSourceNode::getGain(),
+                            &typeid(SFFloat)};
+                  },
 
-        X3DVersion{4, 0}});
+                  X3DVersion{4, 0}});
 
     t.push_back(FieldInfo{
         "IS", X3DFieldType::SFNode, AccessType::InputOutput, "IS",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(
-              dynamic_cast<const OscillatorSource &>(n).X3DNode::getIS());
+          return std::any(nodeCast<const OscillatorSource>(n).X3DNode::getIS());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<OscillatorSource &>(n).X3DNode::setIS(
+          nodeCast<OscillatorSource>(n).X3DNode::setIS(
               std::any_cast<SFNode>(v));
         },
 
@@ -185,7 +181,7 @@ const FieldTable &OscillatorSource::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const OscillatorSource &>(n).X3DNode::getIS(),
+          return {&nodeCast<const OscillatorSource>(n).X3DNode::getIS(),
                   &typeid(SFNode)};
         },
 
@@ -195,13 +191,13 @@ const FieldTable &OscillatorSource::fields() const {
         "isActive", X3DFieldType::SFBool, AccessType::OutputOnly, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const OscillatorSource &>(n)
+          return std::any(nodeCast<const OscillatorSource>(n)
                               .X3DTimeDependentNode::getIsActive());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<OscillatorSource &>(n)
-              .X3DTimeDependentNode::emitIsActive(std::any_cast<SFBool>(v));
+          nodeCast<OscillatorSource>(n).X3DTimeDependentNode::emitIsActive(
+              std::any_cast<SFBool>(v));
         },
 
         nullptr, nullptr
@@ -209,7 +205,7 @@ const FieldTable &OscillatorSource::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const OscillatorSource &>(n)
+          return {&nodeCast<const OscillatorSource>(n)
                        .X3DTimeDependentNode::getIsActive(),
                   &typeid(SFBool)};
         },
@@ -220,13 +216,13 @@ const FieldTable &OscillatorSource::fields() const {
         "isPaused", X3DFieldType::SFBool, AccessType::OutputOnly, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const OscillatorSource &>(n)
+          return std::any(nodeCast<const OscillatorSource>(n)
                               .X3DTimeDependentNode::getIsPaused());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<OscillatorSource &>(n)
-              .X3DTimeDependentNode::emitIsPaused(std::any_cast<SFBool>(v));
+          nodeCast<OscillatorSource>(n).X3DTimeDependentNode::emitIsPaused(
+              std::any_cast<SFBool>(v));
         },
 
         nullptr, nullptr
@@ -234,7 +230,7 @@ const FieldTable &OscillatorSource::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const OscillatorSource &>(n)
+          return {&nodeCast<const OscillatorSource>(n)
                        .X3DTimeDependentNode::getIsPaused(),
                   &typeid(SFBool)};
         },
@@ -246,11 +242,11 @@ const FieldTable &OscillatorSource::fields() const {
 
         [](const X3DNode &n) -> std::any {
           return std::any(
-              dynamic_cast<const OscillatorSource &>(n).X3DNode::getMetadata());
+              nodeCast<const OscillatorSource>(n).X3DNode::getMetadata());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<OscillatorSource &>(n).X3DNode::setMetadata(
+          nodeCast<OscillatorSource>(n).X3DNode::setMetadata(
               std::any_cast<SFNode>(v));
         },
 
@@ -259,9 +255,8 @@ const FieldTable &OscillatorSource::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {
-              &dynamic_cast<const OscillatorSource &>(n).X3DNode::getMetadata(),
-              &typeid(SFNode)};
+          return {&nodeCast<const OscillatorSource>(n).X3DNode::getMetadata(),
+                  &typeid(SFNode)};
         },
 
         X3DVersion{4, 0}});
@@ -270,13 +265,13 @@ const FieldTable &OscillatorSource::fields() const {
         "pauseTime", X3DFieldType::SFTime, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const OscillatorSource &>(n)
+          return std::any(nodeCast<const OscillatorSource>(n)
                               .X3DTimeDependentNode::getPauseTime());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<OscillatorSource &>(n)
-              .X3DTimeDependentNode::setPauseTime(std::any_cast<SFTime>(v));
+          nodeCast<OscillatorSource>(n).X3DTimeDependentNode::setPauseTime(
+              std::any_cast<SFTime>(v));
         },
 
         nullptr, nullptr
@@ -284,7 +279,7 @@ const FieldTable &OscillatorSource::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const OscillatorSource &>(n)
+          return {&nodeCast<const OscillatorSource>(n)
                        .X3DTimeDependentNode::getPauseTime(),
                   &typeid(SFTime)};
         },
@@ -297,11 +292,11 @@ const FieldTable &OscillatorSource::fields() const {
 
         [](const X3DNode &n) -> std::any {
           return std::any(
-              dynamic_cast<const OscillatorSource &>(n).getPeriodicWave());
+              nodeCast<const OscillatorSource>(n).getPeriodicWave());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<OscillatorSource &>(n).setPeriodicWave(
+          nodeCast<OscillatorSource>(n).setPeriodicWave(
               std::any_cast<SFNode>(v));
         },
 
@@ -310,7 +305,7 @@ const FieldTable &OscillatorSource::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const OscillatorSource &>(n).getPeriodicWave(),
+          return {&nodeCast<const OscillatorSource>(n).getPeriodicWave(),
                   &typeid(SFNode)};
         },
 
@@ -320,13 +315,13 @@ const FieldTable &OscillatorSource::fields() const {
         "resumeTime", X3DFieldType::SFTime, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const OscillatorSource &>(n)
+          return std::any(nodeCast<const OscillatorSource>(n)
                               .X3DTimeDependentNode::getResumeTime());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<OscillatorSource &>(n)
-              .X3DTimeDependentNode::setResumeTime(std::any_cast<SFTime>(v));
+          nodeCast<OscillatorSource>(n).X3DTimeDependentNode::setResumeTime(
+              std::any_cast<SFTime>(v));
         },
 
         nullptr, nullptr
@@ -334,7 +329,7 @@ const FieldTable &OscillatorSource::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const OscillatorSource &>(n)
+          return {&nodeCast<const OscillatorSource>(n)
                        .X3DTimeDependentNode::getResumeTime(),
                   &typeid(SFTime)};
         },
@@ -345,13 +340,13 @@ const FieldTable &OscillatorSource::fields() const {
         "startTime", X3DFieldType::SFTime, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const OscillatorSource &>(n)
+          return std::any(nodeCast<const OscillatorSource>(n)
                               .X3DTimeDependentNode::getStartTime());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<OscillatorSource &>(n)
-              .X3DTimeDependentNode::setStartTime(std::any_cast<SFTime>(v));
+          nodeCast<OscillatorSource>(n).X3DTimeDependentNode::setStartTime(
+              std::any_cast<SFTime>(v));
         },
 
         nullptr, nullptr
@@ -359,7 +354,7 @@ const FieldTable &OscillatorSource::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const OscillatorSource &>(n)
+          return {&nodeCast<const OscillatorSource>(n)
                        .X3DTimeDependentNode::getStartTime(),
                   &typeid(SFTime)};
         },
@@ -370,12 +365,12 @@ const FieldTable &OscillatorSource::fields() const {
         "stopTime", X3DFieldType::SFTime, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const OscillatorSource &>(n)
+          return std::any(nodeCast<const OscillatorSource>(n)
                               .X3DTimeDependentNode::getStopTime());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<OscillatorSource &>(n).X3DTimeDependentNode::setStopTime(
+          nodeCast<OscillatorSource>(n).X3DTimeDependentNode::setStopTime(
               std::any_cast<SFTime>(v));
         },
 
@@ -384,7 +379,7 @@ const FieldTable &OscillatorSource::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const OscillatorSource &>(n)
+          return {&nodeCast<const OscillatorSource>(n)
                        .X3DTimeDependentNode::getStopTime(),
                   &typeid(SFTime)};
         },
@@ -396,11 +391,11 @@ const FieldTable &OscillatorSource::fields() const {
 
         [](const X3DNode &n) -> std::any {
           return std::any(
-              dynamic_cast<const OscillatorSource &>(n).X3DNode::getDEF());
+              nodeCast<const OscillatorSource>(n).X3DNode::getDEF());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<OscillatorSource &>(n).X3DNode::setDEF(
+          nodeCast<OscillatorSource>(n).X3DNode::setDEF(
               std::any_cast<SFString>(v));
         },
 
@@ -409,7 +404,7 @@ const FieldTable &OscillatorSource::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const OscillatorSource &>(n).X3DNode::getDEF(),
+          return {&nodeCast<const OscillatorSource>(n).X3DNode::getDEF(),
                   &typeid(SFString)};
         },
 
@@ -420,11 +415,11 @@ const FieldTable &OscillatorSource::fields() const {
 
         [](const X3DNode &n) -> std::any {
           return std::any(
-              dynamic_cast<const OscillatorSource &>(n).X3DNode::getUSE());
+              nodeCast<const OscillatorSource>(n).X3DNode::getUSE());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<OscillatorSource &>(n).X3DNode::setUSE(
+          nodeCast<OscillatorSource>(n).X3DNode::setUSE(
               std::any_cast<SFString>(v));
         },
 
@@ -433,7 +428,7 @@ const FieldTable &OscillatorSource::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const OscillatorSource &>(n).X3DNode::getUSE(),
+          return {&nodeCast<const OscillatorSource>(n).X3DNode::getUSE(),
                   &typeid(SFString)};
         },
 
@@ -444,11 +439,11 @@ const FieldTable &OscillatorSource::fields() const {
 
         [](const X3DNode &n) -> std::any {
           return std::any(
-              dynamic_cast<const OscillatorSource &>(n).X3DNode::getClass_());
+              nodeCast<const OscillatorSource>(n).X3DNode::getClass_());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<OscillatorSource &>(n).X3DNode::setClass_(
+          nodeCast<OscillatorSource>(n).X3DNode::setClass_(
               std::any_cast<SFString>(v));
         },
 
@@ -457,9 +452,8 @@ const FieldTable &OscillatorSource::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {
-              &dynamic_cast<const OscillatorSource &>(n).X3DNode::getClass_(),
-              &typeid(SFString)};
+          return {&nodeCast<const OscillatorSource>(n).X3DNode::getClass_(),
+                  &typeid(SFString)};
         },
 
         X3DVersion{4, 0}});
@@ -468,12 +462,11 @@ const FieldTable &OscillatorSource::fields() const {
         "id", X3DFieldType::SFString, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(
-              dynamic_cast<const OscillatorSource &>(n).X3DNode::getId());
+          return std::any(nodeCast<const OscillatorSource>(n).X3DNode::getId());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<OscillatorSource &>(n).X3DNode::setId(
+          nodeCast<OscillatorSource>(n).X3DNode::setId(
               std::any_cast<SFString>(v));
         },
 
@@ -482,7 +475,7 @@ const FieldTable &OscillatorSource::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const OscillatorSource &>(n).X3DNode::getId(),
+          return {&nodeCast<const OscillatorSource>(n).X3DNode::getId(),
                   &typeid(SFString)};
         },
 
@@ -493,11 +486,11 @@ const FieldTable &OscillatorSource::fields() const {
 
         [](const X3DNode &n) -> std::any {
           return std::any(
-              dynamic_cast<const OscillatorSource &>(n).X3DNode::getStyle());
+              nodeCast<const OscillatorSource>(n).X3DNode::getStyle());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<OscillatorSource &>(n).X3DNode::setStyle(
+          nodeCast<OscillatorSource>(n).X3DNode::setStyle(
               std::any_cast<SFString>(v));
         },
 
@@ -506,9 +499,8 @@ const FieldTable &OscillatorSource::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {
-              &dynamic_cast<const OscillatorSource &>(n).X3DNode::getStyle(),
-              &typeid(SFString)};
+          return {&nodeCast<const OscillatorSource>(n).X3DNode::getStyle(),
+                  &typeid(SFString)};
         },
 
         X3DVersion{4, 0}});

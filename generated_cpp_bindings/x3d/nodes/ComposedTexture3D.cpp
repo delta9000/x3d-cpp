@@ -23,12 +23,12 @@ const FieldTable &ComposedTexture3D::fields() const {
         "description", X3DFieldType::SFString, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const ComposedTexture3D &>(n)
+          return std::any(nodeCast<const ComposedTexture3D>(n)
                               .X3DTextureNode::getDescription());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<ComposedTexture3D &>(n).X3DTextureNode::setDescription(
+          nodeCast<ComposedTexture3D>(n).X3DTextureNode::setDescription(
               std::any_cast<SFString>(v));
         },
 
@@ -37,7 +37,7 @@ const FieldTable &ComposedTexture3D::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const ComposedTexture3D &>(n)
+          return {&nodeCast<const ComposedTexture3D>(n)
                        .X3DTextureNode::getDescription(),
                   &typeid(SFString)};
         },
@@ -49,11 +49,11 @@ const FieldTable &ComposedTexture3D::fields() const {
 
         [](const X3DNode &n) -> std::any {
           return std::any(
-              dynamic_cast<const ComposedTexture3D &>(n).X3DNode::getIS());
+              nodeCast<const ComposedTexture3D>(n).X3DNode::getIS());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<ComposedTexture3D &>(n).X3DNode::setIS(
+          nodeCast<ComposedTexture3D>(n).X3DNode::setIS(
               std::any_cast<SFNode>(v));
         },
 
@@ -62,7 +62,7 @@ const FieldTable &ComposedTexture3D::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const ComposedTexture3D &>(n).X3DNode::getIS(),
+          return {&nodeCast<const ComposedTexture3D>(n).X3DNode::getIS(),
                   &typeid(SFNode)};
         },
 
@@ -72,12 +72,12 @@ const FieldTable &ComposedTexture3D::fields() const {
         "metadata", X3DFieldType::SFNode, AccessType::InputOutput, "metadata",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const ComposedTexture3D &>(n)
-                              .X3DNode::getMetadata());
+          return std::any(
+              nodeCast<const ComposedTexture3D>(n).X3DNode::getMetadata());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<ComposedTexture3D &>(n).X3DNode::setMetadata(
+          nodeCast<ComposedTexture3D>(n).X3DNode::setMetadata(
               std::any_cast<SFNode>(v));
         },
 
@@ -86,8 +86,7 @@ const FieldTable &ComposedTexture3D::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const ComposedTexture3D &>(n)
-                       .X3DNode::getMetadata(),
+          return {&nodeCast<const ComposedTexture3D>(n).X3DNode::getMetadata(),
                   &typeid(SFNode)};
         },
 
@@ -97,13 +96,13 @@ const FieldTable &ComposedTexture3D::fields() const {
         "repeatR", X3DFieldType::SFBool, AccessType::InitializeOnly, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const ComposedTexture3D &>(n)
+          return std::any(nodeCast<const ComposedTexture3D>(n)
                               .X3DTexture3DNode::getRepeatR());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<ComposedTexture3D &>(n)
-              .X3DTexture3DNode::setRepeatRUnchecked(std::any_cast<SFBool>(v));
+          nodeCast<ComposedTexture3D>(n).X3DTexture3DNode::setRepeatRUnchecked(
+              std::any_cast<SFBool>(v));
         },
 
         nullptr, nullptr
@@ -111,7 +110,7 @@ const FieldTable &ComposedTexture3D::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const ComposedTexture3D &>(n)
+          return {&nodeCast<const ComposedTexture3D>(n)
                        .X3DTexture3DNode::getRepeatR(),
                   &typeid(SFBool)};
         },
@@ -122,13 +121,13 @@ const FieldTable &ComposedTexture3D::fields() const {
         "repeatS", X3DFieldType::SFBool, AccessType::InitializeOnly, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const ComposedTexture3D &>(n)
+          return std::any(nodeCast<const ComposedTexture3D>(n)
                               .X3DTexture3DNode::getRepeatS());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<ComposedTexture3D &>(n)
-              .X3DTexture3DNode::setRepeatSUnchecked(std::any_cast<SFBool>(v));
+          nodeCast<ComposedTexture3D>(n).X3DTexture3DNode::setRepeatSUnchecked(
+              std::any_cast<SFBool>(v));
         },
 
         nullptr, nullptr
@@ -136,7 +135,7 @@ const FieldTable &ComposedTexture3D::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const ComposedTexture3D &>(n)
+          return {&nodeCast<const ComposedTexture3D>(n)
                        .X3DTexture3DNode::getRepeatS(),
                   &typeid(SFBool)};
         },
@@ -147,13 +146,13 @@ const FieldTable &ComposedTexture3D::fields() const {
         "repeatT", X3DFieldType::SFBool, AccessType::InitializeOnly, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const ComposedTexture3D &>(n)
+          return std::any(nodeCast<const ComposedTexture3D>(n)
                               .X3DTexture3DNode::getRepeatT());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<ComposedTexture3D &>(n)
-              .X3DTexture3DNode::setRepeatTUnchecked(std::any_cast<SFBool>(v));
+          nodeCast<ComposedTexture3D>(n).X3DTexture3DNode::setRepeatTUnchecked(
+              std::any_cast<SFBool>(v));
         },
 
         nullptr, nullptr
@@ -161,7 +160,7 @@ const FieldTable &ComposedTexture3D::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const ComposedTexture3D &>(n)
+          return {&nodeCast<const ComposedTexture3D>(n)
                        .X3DTexture3DNode::getRepeatT(),
                   &typeid(SFBool)};
         },
@@ -172,13 +171,11 @@ const FieldTable &ComposedTexture3D::fields() const {
         "texture", X3DFieldType::MFNode, AccessType::InputOutput, "texture",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(
-              dynamic_cast<const ComposedTexture3D &>(n).getTexture());
+          return std::any(nodeCast<const ComposedTexture3D>(n).getTexture());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<ComposedTexture3D &>(n).setTexture(
-              std::any_cast<MFNode>(v));
+          nodeCast<ComposedTexture3D>(n).setTexture(std::any_cast<MFNode>(v));
         },
 
         nullptr, nullptr
@@ -186,7 +183,7 @@ const FieldTable &ComposedTexture3D::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const ComposedTexture3D &>(n).getTexture(),
+          return {&nodeCast<const ComposedTexture3D>(n).getTexture(),
                   &typeid(MFNode)};
         },
 
@@ -197,12 +194,12 @@ const FieldTable &ComposedTexture3D::fields() const {
         "textureProperties",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const ComposedTexture3D &>(n)
+          return std::any(nodeCast<const ComposedTexture3D>(n)
                               .X3DTexture3DNode::getTextureProperties());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<ComposedTexture3D &>(n)
+          nodeCast<ComposedTexture3D>(n)
               .X3DTexture3DNode::setTexturePropertiesUnchecked(
                   std::any_cast<SFNode>(v));
         },
@@ -212,7 +209,7 @@ const FieldTable &ComposedTexture3D::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const ComposedTexture3D &>(n)
+          return {&nodeCast<const ComposedTexture3D>(n)
                        .X3DTexture3DNode::getTextureProperties(),
                   &typeid(SFNode)};
         },
@@ -224,11 +221,11 @@ const FieldTable &ComposedTexture3D::fields() const {
 
         [](const X3DNode &n) -> std::any {
           return std::any(
-              dynamic_cast<const ComposedTexture3D &>(n).X3DNode::getDEF());
+              nodeCast<const ComposedTexture3D>(n).X3DNode::getDEF());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<ComposedTexture3D &>(n).X3DNode::setDEF(
+          nodeCast<ComposedTexture3D>(n).X3DNode::setDEF(
               std::any_cast<SFString>(v));
         },
 
@@ -237,7 +234,7 @@ const FieldTable &ComposedTexture3D::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const ComposedTexture3D &>(n).X3DNode::getDEF(),
+          return {&nodeCast<const ComposedTexture3D>(n).X3DNode::getDEF(),
                   &typeid(SFString)};
         },
 
@@ -248,11 +245,11 @@ const FieldTable &ComposedTexture3D::fields() const {
 
         [](const X3DNode &n) -> std::any {
           return std::any(
-              dynamic_cast<const ComposedTexture3D &>(n).X3DNode::getUSE());
+              nodeCast<const ComposedTexture3D>(n).X3DNode::getUSE());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<ComposedTexture3D &>(n).X3DNode::setUSE(
+          nodeCast<ComposedTexture3D>(n).X3DNode::setUSE(
               std::any_cast<SFString>(v));
         },
 
@@ -261,7 +258,7 @@ const FieldTable &ComposedTexture3D::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const ComposedTexture3D &>(n).X3DNode::getUSE(),
+          return {&nodeCast<const ComposedTexture3D>(n).X3DNode::getUSE(),
                   &typeid(SFString)};
         },
 
@@ -272,11 +269,11 @@ const FieldTable &ComposedTexture3D::fields() const {
 
         [](const X3DNode &n) -> std::any {
           return std::any(
-              dynamic_cast<const ComposedTexture3D &>(n).X3DNode::getClass_());
+              nodeCast<const ComposedTexture3D>(n).X3DNode::getClass_());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<ComposedTexture3D &>(n).X3DNode::setClass_(
+          nodeCast<ComposedTexture3D>(n).X3DNode::setClass_(
               std::any_cast<SFString>(v));
         },
 
@@ -285,9 +282,8 @@ const FieldTable &ComposedTexture3D::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {
-              &dynamic_cast<const ComposedTexture3D &>(n).X3DNode::getClass_(),
-              &typeid(SFString)};
+          return {&nodeCast<const ComposedTexture3D>(n).X3DNode::getClass_(),
+                  &typeid(SFString)};
         },
 
         X3DVersion{3, 1}});
@@ -297,11 +293,11 @@ const FieldTable &ComposedTexture3D::fields() const {
 
         [](const X3DNode &n) -> std::any {
           return std::any(
-              dynamic_cast<const ComposedTexture3D &>(n).X3DNode::getId());
+              nodeCast<const ComposedTexture3D>(n).X3DNode::getId());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<ComposedTexture3D &>(n).X3DNode::setId(
+          nodeCast<ComposedTexture3D>(n).X3DNode::setId(
               std::any_cast<SFString>(v));
         },
 
@@ -310,7 +306,7 @@ const FieldTable &ComposedTexture3D::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const ComposedTexture3D &>(n).X3DNode::getId(),
+          return {&nodeCast<const ComposedTexture3D>(n).X3DNode::getId(),
                   &typeid(SFString)};
         },
 
@@ -321,11 +317,11 @@ const FieldTable &ComposedTexture3D::fields() const {
 
         [](const X3DNode &n) -> std::any {
           return std::any(
-              dynamic_cast<const ComposedTexture3D &>(n).X3DNode::getStyle());
+              nodeCast<const ComposedTexture3D>(n).X3DNode::getStyle());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<ComposedTexture3D &>(n).X3DNode::setStyle(
+          nodeCast<ComposedTexture3D>(n).X3DNode::setStyle(
               std::any_cast<SFString>(v));
         },
 
@@ -334,9 +330,8 @@ const FieldTable &ComposedTexture3D::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {
-              &dynamic_cast<const ComposedTexture3D &>(n).X3DNode::getStyle(),
-              &typeid(SFString)};
+          return {&nodeCast<const ComposedTexture3D>(n).X3DNode::getStyle(),
+                  &typeid(SFString)};
         },
 
         X3DVersion{4, 0}});

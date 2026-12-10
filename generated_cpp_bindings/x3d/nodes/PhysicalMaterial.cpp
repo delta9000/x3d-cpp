@@ -29,12 +29,11 @@ const FieldTable &PhysicalMaterial::fields() const {
         "baseColor", X3DFieldType::SFColor, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(
-              dynamic_cast<const PhysicalMaterial &>(n).getBaseColor());
+          return std::any(nodeCast<const PhysicalMaterial>(n).getBaseColor());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<PhysicalMaterial &>(n).setBaseColorUnchecked(
+          nodeCast<PhysicalMaterial>(n).setBaseColorUnchecked(
               std::any_cast<SFColor>(v));
         },
 
@@ -43,7 +42,7 @@ const FieldTable &PhysicalMaterial::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const PhysicalMaterial &>(n).getBaseColor(),
+          return {&nodeCast<const PhysicalMaterial>(n).getBaseColor(),
                   &typeid(SFColor)};
         },
 
@@ -54,12 +53,11 @@ const FieldTable &PhysicalMaterial::fields() const {
         "baseTexture",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(
-              dynamic_cast<const PhysicalMaterial &>(n).getBaseTexture());
+          return std::any(nodeCast<const PhysicalMaterial>(n).getBaseTexture());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<PhysicalMaterial &>(n).setBaseTexture(
+          nodeCast<PhysicalMaterial>(n).setBaseTexture(
               std::any_cast<SFNode>(v));
         },
 
@@ -68,48 +66,47 @@ const FieldTable &PhysicalMaterial::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const PhysicalMaterial &>(n).getBaseTexture(),
+          return {&nodeCast<const PhysicalMaterial>(n).getBaseTexture(),
                   &typeid(SFNode)};
         },
 
         X3DVersion{4, 0}});
 
-    t.push_back(
-        FieldInfo{"baseTextureMapping", X3DFieldType::SFString,
-                  AccessType::InputOutput, "",
+    t.push_back(FieldInfo{
+        "baseTextureMapping", X3DFieldType::SFString, AccessType::InputOutput,
+        "",
 
-                  [](const X3DNode &n) -> std::any {
-                    return std::any(dynamic_cast<const PhysicalMaterial &>(n)
-                                        .getBaseTextureMapping());
-                  },
+        [](const X3DNode &n) -> std::any {
+          return std::any(
+              nodeCast<const PhysicalMaterial>(n).getBaseTextureMapping());
+        },
 
-                  [](X3DNode &n, const std::any &v) {
-                    dynamic_cast<PhysicalMaterial &>(n).setBaseTextureMapping(
-                        std::any_cast<SFString>(v));
-                  },
+        [](X3DNode &n, const std::any &v) {
+          nodeCast<PhysicalMaterial>(n).setBaseTextureMapping(
+              std::any_cast<SFString>(v));
+        },
 
-                  nullptr, nullptr
+        nullptr, nullptr
 
-                  ,
+        ,
 
-                  [](const X3DNode &n) -> FieldView {
-                    return {&dynamic_cast<const PhysicalMaterial &>(n)
-                                 .getBaseTextureMapping(),
-                            &typeid(SFString)};
-                  },
+        [](const X3DNode &n) -> FieldView {
+          return {&nodeCast<const PhysicalMaterial>(n).getBaseTextureMapping(),
+                  &typeid(SFString)};
+        },
 
-                  X3DVersion{4, 0}});
+        X3DVersion{4, 0}});
 
     t.push_back(FieldInfo{
         "emissiveColor", X3DFieldType::SFColor, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
           return std::any(
-              dynamic_cast<const PhysicalMaterial &>(n).getEmissiveColor());
+              nodeCast<const PhysicalMaterial>(n).getEmissiveColor());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<PhysicalMaterial &>(n).setEmissiveColorUnchecked(
+          nodeCast<PhysicalMaterial>(n).setEmissiveColorUnchecked(
               std::any_cast<SFColor>(v));
         },
 
@@ -118,7 +115,7 @@ const FieldTable &PhysicalMaterial::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const PhysicalMaterial &>(n).getEmissiveColor(),
+          return {&nodeCast<const PhysicalMaterial>(n).getEmissiveColor(),
                   &typeid(SFColor)};
         },
 
@@ -130,11 +127,11 @@ const FieldTable &PhysicalMaterial::fields() const {
 
         [](const X3DNode &n) -> std::any {
           return std::any(
-              dynamic_cast<const PhysicalMaterial &>(n).getEmissiveTexture());
+              nodeCast<const PhysicalMaterial>(n).getEmissiveTexture());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<PhysicalMaterial &>(n).setEmissiveTexture(
+          nodeCast<PhysicalMaterial>(n).setEmissiveTexture(
               std::any_cast<SFNode>(v));
         },
 
@@ -143,9 +140,8 @@ const FieldTable &PhysicalMaterial::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {
-              &dynamic_cast<const PhysicalMaterial &>(n).getEmissiveTexture(),
-              &typeid(SFNode)};
+          return {&nodeCast<const PhysicalMaterial>(n).getEmissiveTexture(),
+                  &typeid(SFNode)};
         },
 
         X3DVersion{4, 0}});
@@ -156,12 +152,12 @@ const FieldTable &PhysicalMaterial::fields() const {
 
         [](const X3DNode &n) -> std::any {
           return std::any(
-              dynamic_cast<const PhysicalMaterial &>(n)
+              nodeCast<const PhysicalMaterial>(n)
                   .X3DOneSidedMaterialNode::getEmissiveTextureMapping());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<PhysicalMaterial &>(n)
+          nodeCast<PhysicalMaterial>(n)
               .X3DOneSidedMaterialNode::setEmissiveTextureMapping(
                   std::any_cast<SFString>(v));
         },
@@ -171,7 +167,7 @@ const FieldTable &PhysicalMaterial::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const PhysicalMaterial &>(n)
+          return {&nodeCast<const PhysicalMaterial>(n)
                        .X3DOneSidedMaterialNode::getEmissiveTextureMapping(),
                   &typeid(SFString)};
         },
@@ -182,12 +178,11 @@ const FieldTable &PhysicalMaterial::fields() const {
         "IS", X3DFieldType::SFNode, AccessType::InputOutput, "IS",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(
-              dynamic_cast<const PhysicalMaterial &>(n).X3DNode::getIS());
+          return std::any(nodeCast<const PhysicalMaterial>(n).X3DNode::getIS());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<PhysicalMaterial &>(n).X3DNode::setIS(
+          nodeCast<PhysicalMaterial>(n).X3DNode::setIS(
               std::any_cast<SFNode>(v));
         },
 
@@ -196,7 +191,7 @@ const FieldTable &PhysicalMaterial::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const PhysicalMaterial &>(n).X3DNode::getIS(),
+          return {&nodeCast<const PhysicalMaterial>(n).X3DNode::getIS(),
                   &typeid(SFNode)};
         },
 
@@ -207,11 +202,11 @@ const FieldTable &PhysicalMaterial::fields() const {
 
         [](const X3DNode &n) -> std::any {
           return std::any(
-              dynamic_cast<const PhysicalMaterial &>(n).X3DNode::getMetadata());
+              nodeCast<const PhysicalMaterial>(n).X3DNode::getMetadata());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<PhysicalMaterial &>(n).X3DNode::setMetadata(
+          nodeCast<PhysicalMaterial>(n).X3DNode::setMetadata(
               std::any_cast<SFNode>(v));
         },
 
@@ -220,9 +215,8 @@ const FieldTable &PhysicalMaterial::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {
-              &dynamic_cast<const PhysicalMaterial &>(n).X3DNode::getMetadata(),
-              &typeid(SFNode)};
+          return {&nodeCast<const PhysicalMaterial>(n).X3DNode::getMetadata(),
+                  &typeid(SFNode)};
         },
 
         X3DVersion{4, 0}});
@@ -231,12 +225,11 @@ const FieldTable &PhysicalMaterial::fields() const {
         "metallic", X3DFieldType::SFFloat, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(
-              dynamic_cast<const PhysicalMaterial &>(n).getMetallic());
+          return std::any(nodeCast<const PhysicalMaterial>(n).getMetallic());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<PhysicalMaterial &>(n).setMetallicUnchecked(
+          nodeCast<PhysicalMaterial>(n).setMetallicUnchecked(
               std::any_cast<SFFloat>(v));
         },
 
@@ -245,50 +238,50 @@ const FieldTable &PhysicalMaterial::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const PhysicalMaterial &>(n).getMetallic(),
+          return {&nodeCast<const PhysicalMaterial>(n).getMetallic(),
                   &typeid(SFFloat)};
         },
 
         X3DVersion{4, 0}});
 
-    t.push_back(FieldInfo{
-        "metallicRoughnessTexture", X3DFieldType::SFNode,
-        AccessType::InputOutput, "metallicRoughnessTexture",
+    t.push_back(
+        FieldInfo{"metallicRoughnessTexture", X3DFieldType::SFNode,
+                  AccessType::InputOutput, "metallicRoughnessTexture",
 
-        [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const PhysicalMaterial &>(n)
-                              .getMetallicRoughnessTexture());
-        },
+                  [](const X3DNode &n) -> std::any {
+                    return std::any(nodeCast<const PhysicalMaterial>(n)
+                                        .getMetallicRoughnessTexture());
+                  },
 
-        [](X3DNode &n, const std::any &v) {
-          dynamic_cast<PhysicalMaterial &>(n).setMetallicRoughnessTexture(
-              std::any_cast<SFNode>(v));
-        },
+                  [](X3DNode &n, const std::any &v) {
+                    nodeCast<PhysicalMaterial>(n).setMetallicRoughnessTexture(
+                        std::any_cast<SFNode>(v));
+                  },
 
-        nullptr, nullptr
+                  nullptr, nullptr
 
-        ,
+                  ,
 
-        [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const PhysicalMaterial &>(n)
-                       .getMetallicRoughnessTexture(),
-                  &typeid(SFNode)};
-        },
+                  [](const X3DNode &n) -> FieldView {
+                    return {&nodeCast<const PhysicalMaterial>(n)
+                                 .getMetallicRoughnessTexture(),
+                            &typeid(SFNode)};
+                  },
 
-        X3DVersion{4, 0}});
+                  X3DVersion{4, 0}});
 
     t.push_back(FieldInfo{
         "metallicRoughnessTextureMapping", X3DFieldType::SFString,
         AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const PhysicalMaterial &>(n)
+          return std::any(nodeCast<const PhysicalMaterial>(n)
                               .getMetallicRoughnessTextureMapping());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<PhysicalMaterial &>(n)
-              .setMetallicRoughnessTextureMapping(std::any_cast<SFString>(v));
+          nodeCast<PhysicalMaterial>(n).setMetallicRoughnessTextureMapping(
+              std::any_cast<SFString>(v));
         },
 
         nullptr, nullptr
@@ -296,7 +289,7 @@ const FieldTable &PhysicalMaterial::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const PhysicalMaterial &>(n)
+          return {&nodeCast<const PhysicalMaterial>(n)
                        .getMetallicRoughnessTextureMapping(),
                   &typeid(SFString)};
         },
@@ -307,12 +300,12 @@ const FieldTable &PhysicalMaterial::fields() const {
         "normalScale", X3DFieldType::SFFloat, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const PhysicalMaterial &>(n)
+          return std::any(nodeCast<const PhysicalMaterial>(n)
                               .X3DOneSidedMaterialNode::getNormalScale());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<PhysicalMaterial &>(n)
+          nodeCast<PhysicalMaterial>(n)
               .X3DOneSidedMaterialNode::setNormalScaleUnchecked(
                   std::any_cast<SFFloat>(v));
         },
@@ -322,7 +315,7 @@ const FieldTable &PhysicalMaterial::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const PhysicalMaterial &>(n)
+          return {&nodeCast<const PhysicalMaterial>(n)
                        .X3DOneSidedMaterialNode::getNormalScale(),
                   &typeid(SFFloat)};
         },
@@ -335,11 +328,11 @@ const FieldTable &PhysicalMaterial::fields() const {
 
         [](const X3DNode &n) -> std::any {
           return std::any(
-              dynamic_cast<const PhysicalMaterial &>(n).getNormalTexture());
+              nodeCast<const PhysicalMaterial>(n).getNormalTexture());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<PhysicalMaterial &>(n).setNormalTexture(
+          nodeCast<PhysicalMaterial>(n).setNormalTexture(
               std::any_cast<SFNode>(v));
         },
 
@@ -348,7 +341,7 @@ const FieldTable &PhysicalMaterial::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const PhysicalMaterial &>(n).getNormalTexture(),
+          return {&nodeCast<const PhysicalMaterial>(n).getNormalTexture(),
                   &typeid(SFNode)};
         },
 
@@ -360,12 +353,12 @@ const FieldTable &PhysicalMaterial::fields() const {
 
         [](const X3DNode &n) -> std::any {
           return std::any(
-              dynamic_cast<const PhysicalMaterial &>(n)
+              nodeCast<const PhysicalMaterial>(n)
                   .X3DOneSidedMaterialNode::getNormalTextureMapping());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<PhysicalMaterial &>(n)
+          nodeCast<PhysicalMaterial>(n)
               .X3DOneSidedMaterialNode::setNormalTextureMapping(
                   std::any_cast<SFString>(v));
         },
@@ -375,7 +368,7 @@ const FieldTable &PhysicalMaterial::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const PhysicalMaterial &>(n)
+          return {&nodeCast<const PhysicalMaterial>(n)
                        .X3DOneSidedMaterialNode::getNormalTextureMapping(),
                   &typeid(SFString)};
         },
@@ -387,11 +380,11 @@ const FieldTable &PhysicalMaterial::fields() const {
 
         [](const X3DNode &n) -> std::any {
           return std::any(
-              dynamic_cast<const PhysicalMaterial &>(n).getOcclusionStrength());
+              nodeCast<const PhysicalMaterial>(n).getOcclusionStrength());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<PhysicalMaterial &>(n).setOcclusionStrengthUnchecked(
+          nodeCast<PhysicalMaterial>(n).setOcclusionStrengthUnchecked(
               std::any_cast<SFFloat>(v));
         },
 
@@ -400,9 +393,8 @@ const FieldTable &PhysicalMaterial::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {
-              &dynamic_cast<const PhysicalMaterial &>(n).getOcclusionStrength(),
-              &typeid(SFFloat)};
+          return {&nodeCast<const PhysicalMaterial>(n).getOcclusionStrength(),
+                  &typeid(SFFloat)};
         },
 
         X3DVersion{4, 0}});
@@ -413,11 +405,11 @@ const FieldTable &PhysicalMaterial::fields() const {
 
         [](const X3DNode &n) -> std::any {
           return std::any(
-              dynamic_cast<const PhysicalMaterial &>(n).getOcclusionTexture());
+              nodeCast<const PhysicalMaterial>(n).getOcclusionTexture());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<PhysicalMaterial &>(n).setOcclusionTexture(
+          nodeCast<PhysicalMaterial>(n).setOcclusionTexture(
               std::any_cast<SFNode>(v));
         },
 
@@ -426,9 +418,8 @@ const FieldTable &PhysicalMaterial::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {
-              &dynamic_cast<const PhysicalMaterial &>(n).getOcclusionTexture(),
-              &typeid(SFNode)};
+          return {&nodeCast<const PhysicalMaterial>(n).getOcclusionTexture(),
+                  &typeid(SFNode)};
         },
 
         X3DVersion{4, 0}});
@@ -438,12 +429,12 @@ const FieldTable &PhysicalMaterial::fields() const {
         AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const PhysicalMaterial &>(n)
-                              .getOcclusionTextureMapping());
+          return std::any(
+              nodeCast<const PhysicalMaterial>(n).getOcclusionTextureMapping());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<PhysicalMaterial &>(n).setOcclusionTextureMapping(
+          nodeCast<PhysicalMaterial>(n).setOcclusionTextureMapping(
               std::any_cast<SFString>(v));
         },
 
@@ -452,9 +443,9 @@ const FieldTable &PhysicalMaterial::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const PhysicalMaterial &>(n)
-                       .getOcclusionTextureMapping(),
-                  &typeid(SFString)};
+          return {
+              &nodeCast<const PhysicalMaterial>(n).getOcclusionTextureMapping(),
+              &typeid(SFString)};
         },
 
         X3DVersion{4, 0}});
@@ -463,12 +454,11 @@ const FieldTable &PhysicalMaterial::fields() const {
         "roughness", X3DFieldType::SFFloat, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(
-              dynamic_cast<const PhysicalMaterial &>(n).getRoughness());
+          return std::any(nodeCast<const PhysicalMaterial>(n).getRoughness());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<PhysicalMaterial &>(n).setRoughnessUnchecked(
+          nodeCast<PhysicalMaterial>(n).setRoughnessUnchecked(
               std::any_cast<SFFloat>(v));
         },
 
@@ -477,7 +467,7 @@ const FieldTable &PhysicalMaterial::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const PhysicalMaterial &>(n).getRoughness(),
+          return {&nodeCast<const PhysicalMaterial>(n).getRoughness(),
                   &typeid(SFFloat)};
         },
 
@@ -488,11 +478,11 @@ const FieldTable &PhysicalMaterial::fields() const {
 
         [](const X3DNode &n) -> std::any {
           return std::any(
-              dynamic_cast<const PhysicalMaterial &>(n).getTransparency());
+              nodeCast<const PhysicalMaterial>(n).getTransparency());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<PhysicalMaterial &>(n).setTransparencyUnchecked(
+          nodeCast<PhysicalMaterial>(n).setTransparencyUnchecked(
               std::any_cast<SFFloat>(v));
         },
 
@@ -501,7 +491,7 @@ const FieldTable &PhysicalMaterial::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const PhysicalMaterial &>(n).getTransparency(),
+          return {&nodeCast<const PhysicalMaterial>(n).getTransparency(),
                   &typeid(SFFloat)};
         },
 
@@ -512,11 +502,11 @@ const FieldTable &PhysicalMaterial::fields() const {
 
         [](const X3DNode &n) -> std::any {
           return std::any(
-              dynamic_cast<const PhysicalMaterial &>(n).X3DNode::getDEF());
+              nodeCast<const PhysicalMaterial>(n).X3DNode::getDEF());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<PhysicalMaterial &>(n).X3DNode::setDEF(
+          nodeCast<PhysicalMaterial>(n).X3DNode::setDEF(
               std::any_cast<SFString>(v));
         },
 
@@ -525,7 +515,7 @@ const FieldTable &PhysicalMaterial::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const PhysicalMaterial &>(n).X3DNode::getDEF(),
+          return {&nodeCast<const PhysicalMaterial>(n).X3DNode::getDEF(),
                   &typeid(SFString)};
         },
 
@@ -536,11 +526,11 @@ const FieldTable &PhysicalMaterial::fields() const {
 
         [](const X3DNode &n) -> std::any {
           return std::any(
-              dynamic_cast<const PhysicalMaterial &>(n).X3DNode::getUSE());
+              nodeCast<const PhysicalMaterial>(n).X3DNode::getUSE());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<PhysicalMaterial &>(n).X3DNode::setUSE(
+          nodeCast<PhysicalMaterial>(n).X3DNode::setUSE(
               std::any_cast<SFString>(v));
         },
 
@@ -549,7 +539,7 @@ const FieldTable &PhysicalMaterial::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const PhysicalMaterial &>(n).X3DNode::getUSE(),
+          return {&nodeCast<const PhysicalMaterial>(n).X3DNode::getUSE(),
                   &typeid(SFString)};
         },
 
@@ -560,11 +550,11 @@ const FieldTable &PhysicalMaterial::fields() const {
 
         [](const X3DNode &n) -> std::any {
           return std::any(
-              dynamic_cast<const PhysicalMaterial &>(n).X3DNode::getClass_());
+              nodeCast<const PhysicalMaterial>(n).X3DNode::getClass_());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<PhysicalMaterial &>(n).X3DNode::setClass_(
+          nodeCast<PhysicalMaterial>(n).X3DNode::setClass_(
               std::any_cast<SFString>(v));
         },
 
@@ -573,9 +563,8 @@ const FieldTable &PhysicalMaterial::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {
-              &dynamic_cast<const PhysicalMaterial &>(n).X3DNode::getClass_(),
-              &typeid(SFString)};
+          return {&nodeCast<const PhysicalMaterial>(n).X3DNode::getClass_(),
+                  &typeid(SFString)};
         },
 
         X3DVersion{4, 0}});
@@ -584,12 +573,11 @@ const FieldTable &PhysicalMaterial::fields() const {
         "id", X3DFieldType::SFString, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(
-              dynamic_cast<const PhysicalMaterial &>(n).X3DNode::getId());
+          return std::any(nodeCast<const PhysicalMaterial>(n).X3DNode::getId());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<PhysicalMaterial &>(n).X3DNode::setId(
+          nodeCast<PhysicalMaterial>(n).X3DNode::setId(
               std::any_cast<SFString>(v));
         },
 
@@ -598,7 +586,7 @@ const FieldTable &PhysicalMaterial::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const PhysicalMaterial &>(n).X3DNode::getId(),
+          return {&nodeCast<const PhysicalMaterial>(n).X3DNode::getId(),
                   &typeid(SFString)};
         },
 
@@ -609,11 +597,11 @@ const FieldTable &PhysicalMaterial::fields() const {
 
         [](const X3DNode &n) -> std::any {
           return std::any(
-              dynamic_cast<const PhysicalMaterial &>(n).X3DNode::getStyle());
+              nodeCast<const PhysicalMaterial>(n).X3DNode::getStyle());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<PhysicalMaterial &>(n).X3DNode::setStyle(
+          nodeCast<PhysicalMaterial>(n).X3DNode::setStyle(
               std::any_cast<SFString>(v));
         },
 
@@ -622,9 +610,8 @@ const FieldTable &PhysicalMaterial::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {
-              &dynamic_cast<const PhysicalMaterial &>(n).X3DNode::getStyle(),
-              &typeid(SFString)};
+          return {&nodeCast<const PhysicalMaterial>(n).X3DNode::getStyle(),
+                  &typeid(SFString)};
         },
 
         X3DVersion{4, 0}});

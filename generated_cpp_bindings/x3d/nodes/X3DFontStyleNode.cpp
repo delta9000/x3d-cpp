@@ -26,13 +26,11 @@ const FieldTable &X3DFontStyleNode::fields() const {
         "class", X3DFieldType::SFString, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(
-              dynamic_cast<const X3DFontStyleNode &>(n).getClass_());
+          return std::any(nodeCast<const X3DFontStyleNode>(n).getClass_());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<X3DFontStyleNode &>(n).setClass_(
-              std::any_cast<SFString>(v));
+          nodeCast<X3DFontStyleNode>(n).setClass_(std::any_cast<SFString>(v));
         },
 
         nullptr, nullptr
@@ -40,7 +38,7 @@ const FieldTable &X3DFontStyleNode::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const X3DFontStyleNode &>(n).getClass_(),
+          return {&nodeCast<const X3DFontStyleNode>(n).getClass_(),
                   &typeid(SFString)};
         },
 
@@ -50,11 +48,11 @@ const FieldTable &X3DFontStyleNode::fields() const {
         "id", X3DFieldType::SFString, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const X3DFontStyleNode &>(n).getId());
+          return std::any(nodeCast<const X3DFontStyleNode>(n).getId());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<X3DFontStyleNode &>(n).setId(std::any_cast<SFString>(v));
+          nodeCast<X3DFontStyleNode>(n).setId(std::any_cast<SFString>(v));
         },
 
         nullptr, nullptr
@@ -62,7 +60,7 @@ const FieldTable &X3DFontStyleNode::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const X3DFontStyleNode &>(n).getId(),
+          return {&nodeCast<const X3DFontStyleNode>(n).getId(),
                   &typeid(SFString)};
         },
 
@@ -72,11 +70,11 @@ const FieldTable &X3DFontStyleNode::fields() const {
         "IS", X3DFieldType::SFNode, AccessType::InputOutput, "IS",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const X3DFontStyleNode &>(n).getIS());
+          return std::any(nodeCast<const X3DFontStyleNode>(n).getIS());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<X3DFontStyleNode &>(n).setIS(std::any_cast<SFNode>(v));
+          nodeCast<X3DFontStyleNode>(n).setIS(std::any_cast<SFNode>(v));
         },
 
         nullptr, nullptr
@@ -84,7 +82,7 @@ const FieldTable &X3DFontStyleNode::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const X3DFontStyleNode &>(n).getIS(),
+          return {&nodeCast<const X3DFontStyleNode>(n).getIS(),
                   &typeid(SFNode)};
         },
 
@@ -94,13 +92,11 @@ const FieldTable &X3DFontStyleNode::fields() const {
         "metadata", X3DFieldType::SFNode, AccessType::InputOutput, "metadata",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(
-              dynamic_cast<const X3DFontStyleNode &>(n).getMetadata());
+          return std::any(nodeCast<const X3DFontStyleNode>(n).getMetadata());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<X3DFontStyleNode &>(n).setMetadata(
-              std::any_cast<SFNode>(v));
+          nodeCast<X3DFontStyleNode>(n).setMetadata(std::any_cast<SFNode>(v));
         },
 
         nullptr, nullptr
@@ -108,7 +104,7 @@ const FieldTable &X3DFontStyleNode::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const X3DFontStyleNode &>(n).getMetadata(),
+          return {&nodeCast<const X3DFontStyleNode>(n).getMetadata(),
                   &typeid(SFNode)};
         },
 
@@ -119,11 +115,11 @@ const FieldTable &X3DFontStyleNode::fields() const {
 
         [](const X3DNode &n) -> std::any {
           return std::any(
-              dynamic_cast<const X3DFontStyleNode &>(n).X3DNode::getDEF());
+              nodeCast<const X3DFontStyleNode>(n).X3DNode::getDEF());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<X3DFontStyleNode &>(n).X3DNode::setDEF(
+          nodeCast<X3DFontStyleNode>(n).X3DNode::setDEF(
               std::any_cast<SFString>(v));
         },
 
@@ -132,7 +128,7 @@ const FieldTable &X3DFontStyleNode::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const X3DFontStyleNode &>(n).X3DNode::getDEF(),
+          return {&nodeCast<const X3DFontStyleNode>(n).X3DNode::getDEF(),
                   &typeid(SFString)};
         },
 
@@ -143,11 +139,11 @@ const FieldTable &X3DFontStyleNode::fields() const {
 
         [](const X3DNode &n) -> std::any {
           return std::any(
-              dynamic_cast<const X3DFontStyleNode &>(n).X3DNode::getUSE());
+              nodeCast<const X3DFontStyleNode>(n).X3DNode::getUSE());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<X3DFontStyleNode &>(n).X3DNode::setUSE(
+          nodeCast<X3DFontStyleNode>(n).X3DNode::setUSE(
               std::any_cast<SFString>(v));
         },
 
@@ -156,7 +152,7 @@ const FieldTable &X3DFontStyleNode::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const X3DFontStyleNode &>(n).X3DNode::getUSE(),
+          return {&nodeCast<const X3DFontStyleNode>(n).X3DNode::getUSE(),
                   &typeid(SFString)};
         },
 

@@ -21,12 +21,11 @@ const FieldTable &TransformSensor::fields() const {
         "center", X3DFieldType::SFVec3f, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const TransformSensor &>(n).getCenter());
+          return std::any(nodeCast<const TransformSensor>(n).getCenter());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<TransformSensor &>(n).setCenter(
-              std::any_cast<SFVec3f>(v));
+          nodeCast<TransformSensor>(n).setCenter(std::any_cast<SFVec3f>(v));
         },
 
         nullptr, nullptr
@@ -34,7 +33,7 @@ const FieldTable &TransformSensor::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const TransformSensor &>(n).getCenter(),
+          return {&nodeCast<const TransformSensor>(n).getCenter(),
                   &typeid(SFVec3f)};
         },
 
@@ -44,12 +43,12 @@ const FieldTable &TransformSensor::fields() const {
         "description", X3DFieldType::SFString, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const TransformSensor &>(n)
+          return std::any(nodeCast<const TransformSensor>(n)
                               .X3DSensorNode::getDescription());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<TransformSensor &>(n).X3DSensorNode::setDescription(
+          nodeCast<TransformSensor>(n).X3DSensorNode::setDescription(
               std::any_cast<SFString>(v));
         },
 
@@ -58,7 +57,7 @@ const FieldTable &TransformSensor::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const TransformSensor &>(n)
+          return {&nodeCast<const TransformSensor>(n)
                        .X3DSensorNode::getDescription(),
                   &typeid(SFString)};
         },
@@ -69,12 +68,12 @@ const FieldTable &TransformSensor::fields() const {
         "enabled", X3DFieldType::SFBool, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const TransformSensor &>(n)
-                              .X3DSensorNode::getEnabled());
+          return std::any(
+              nodeCast<const TransformSensor>(n).X3DSensorNode::getEnabled());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<TransformSensor &>(n).X3DSensorNode::setEnabled(
+          nodeCast<TransformSensor>(n).X3DSensorNode::setEnabled(
               std::any_cast<SFBool>(v));
         },
 
@@ -83,9 +82,9 @@ const FieldTable &TransformSensor::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const TransformSensor &>(n)
-                       .X3DSensorNode::getEnabled(),
-                  &typeid(SFBool)};
+          return {
+              &nodeCast<const TransformSensor>(n).X3DSensorNode::getEnabled(),
+              &typeid(SFBool)};
         },
 
         X3DVersion{3, 2}});
@@ -94,13 +93,11 @@ const FieldTable &TransformSensor::fields() const {
         "enterTime", X3DFieldType::SFTime, AccessType::OutputOnly, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(
-              dynamic_cast<const TransformSensor &>(n).getEnterTime());
+          return std::any(nodeCast<const TransformSensor>(n).getEnterTime());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<TransformSensor &>(n).emitEnterTime(
-              std::any_cast<SFTime>(v));
+          nodeCast<TransformSensor>(n).emitEnterTime(std::any_cast<SFTime>(v));
         },
 
         nullptr, nullptr
@@ -108,7 +105,7 @@ const FieldTable &TransformSensor::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const TransformSensor &>(n).getEnterTime(),
+          return {&nodeCast<const TransformSensor>(n).getEnterTime(),
                   &typeid(SFTime)};
         },
 
@@ -118,13 +115,11 @@ const FieldTable &TransformSensor::fields() const {
         "exitTime", X3DFieldType::SFTime, AccessType::OutputOnly, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(
-              dynamic_cast<const TransformSensor &>(n).getExitTime());
+          return std::any(nodeCast<const TransformSensor>(n).getExitTime());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<TransformSensor &>(n).emitExitTime(
-              std::any_cast<SFTime>(v));
+          nodeCast<TransformSensor>(n).emitExitTime(std::any_cast<SFTime>(v));
         },
 
         nullptr, nullptr
@@ -132,7 +127,7 @@ const FieldTable &TransformSensor::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const TransformSensor &>(n).getExitTime(),
+          return {&nodeCast<const TransformSensor>(n).getExitTime(),
                   &typeid(SFTime)};
         },
 
@@ -142,13 +137,11 @@ const FieldTable &TransformSensor::fields() const {
         "IS", X3DFieldType::SFNode, AccessType::InputOutput, "IS",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(
-              dynamic_cast<const TransformSensor &>(n).X3DNode::getIS());
+          return std::any(nodeCast<const TransformSensor>(n).X3DNode::getIS());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<TransformSensor &>(n).X3DNode::setIS(
-              std::any_cast<SFNode>(v));
+          nodeCast<TransformSensor>(n).X3DNode::setIS(std::any_cast<SFNode>(v));
         },
 
         nullptr, nullptr
@@ -156,7 +149,7 @@ const FieldTable &TransformSensor::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const TransformSensor &>(n).X3DNode::getIS(),
+          return {&nodeCast<const TransformSensor>(n).X3DNode::getIS(),
                   &typeid(SFNode)};
         },
 
@@ -166,12 +159,12 @@ const FieldTable &TransformSensor::fields() const {
         "isActive", X3DFieldType::SFBool, AccessType::OutputOnly, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const TransformSensor &>(n)
-                              .X3DSensorNode::getIsActive());
+          return std::any(
+              nodeCast<const TransformSensor>(n).X3DSensorNode::getIsActive());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<TransformSensor &>(n).X3DSensorNode::emitIsActive(
+          nodeCast<TransformSensor>(n).X3DSensorNode::emitIsActive(
               std::any_cast<SFBool>(v));
         },
 
@@ -180,9 +173,9 @@ const FieldTable &TransformSensor::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const TransformSensor &>(n)
-                       .X3DSensorNode::getIsActive(),
-                  &typeid(SFBool)};
+          return {
+              &nodeCast<const TransformSensor>(n).X3DSensorNode::getIsActive(),
+              &typeid(SFBool)};
         },
 
         X3DVersion{3, 2}});
@@ -192,11 +185,11 @@ const FieldTable &TransformSensor::fields() const {
 
         [](const X3DNode &n) -> std::any {
           return std::any(
-              dynamic_cast<const TransformSensor &>(n).X3DNode::getMetadata());
+              nodeCast<const TransformSensor>(n).X3DNode::getMetadata());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<TransformSensor &>(n).X3DNode::setMetadata(
+          nodeCast<TransformSensor>(n).X3DNode::setMetadata(
               std::any_cast<SFNode>(v));
         },
 
@@ -205,49 +198,47 @@ const FieldTable &TransformSensor::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {
-              &dynamic_cast<const TransformSensor &>(n).X3DNode::getMetadata(),
-              &typeid(SFNode)};
+          return {&nodeCast<const TransformSensor>(n).X3DNode::getMetadata(),
+                  &typeid(SFNode)};
         },
 
         X3DVersion{3, 2}});
 
-    t.push_back(
-        FieldInfo{"orientation_changed", X3DFieldType::SFRotation,
-                  AccessType::OutputOnly, "",
+    t.push_back(FieldInfo{
+        "orientation_changed", X3DFieldType::SFRotation, AccessType::OutputOnly,
+        "",
 
-                  [](const X3DNode &n) -> std::any {
-                    return std::any(dynamic_cast<const TransformSensor &>(n)
-                                        .getOrientation_changed());
-                  },
+        [](const X3DNode &n) -> std::any {
+          return std::any(
+              nodeCast<const TransformSensor>(n).getOrientation_changed());
+        },
 
-                  [](X3DNode &n, const std::any &v) {
-                    dynamic_cast<TransformSensor &>(n).emitOrientation_changed(
-                        std::any_cast<SFRotation>(v));
-                  },
+        [](X3DNode &n, const std::any &v) {
+          nodeCast<TransformSensor>(n).emitOrientation_changed(
+              std::any_cast<SFRotation>(v));
+        },
 
-                  nullptr, nullptr
+        nullptr, nullptr
 
-                  ,
+        ,
 
-                  [](const X3DNode &n) -> FieldView {
-                    return {&dynamic_cast<const TransformSensor &>(n)
-                                 .getOrientation_changed(),
-                            &typeid(SFRotation)};
-                  },
+        [](const X3DNode &n) -> FieldView {
+          return {&nodeCast<const TransformSensor>(n).getOrientation_changed(),
+                  &typeid(SFRotation)};
+        },
 
-                  X3DVersion{3, 2}});
+        X3DVersion{3, 2}});
 
     t.push_back(FieldInfo{
         "position_changed", X3DFieldType::SFVec3f, AccessType::OutputOnly, "",
 
         [](const X3DNode &n) -> std::any {
           return std::any(
-              dynamic_cast<const TransformSensor &>(n).getPosition_changed());
+              nodeCast<const TransformSensor>(n).getPosition_changed());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<TransformSensor &>(n).emitPosition_changed(
+          nodeCast<TransformSensor>(n).emitPosition_changed(
               std::any_cast<SFVec3f>(v));
         },
 
@@ -256,9 +247,8 @@ const FieldTable &TransformSensor::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {
-              &dynamic_cast<const TransformSensor &>(n).getPosition_changed(),
-              &typeid(SFVec3f)};
+          return {&nodeCast<const TransformSensor>(n).getPosition_changed(),
+                  &typeid(SFVec3f)};
         },
 
         X3DVersion{3, 2}});
@@ -267,12 +257,12 @@ const FieldTable &TransformSensor::fields() const {
         FieldInfo{"size", X3DFieldType::SFVec3f, AccessType::InputOutput, "",
 
                   [](const X3DNode &n) -> std::any {
-                    return std::any(dynamic_cast<const TransformSensor &>(n)
+                    return std::any(nodeCast<const TransformSensor>(n)
                                         .X3DEnvironmentalSensorNode::getSize());
                   },
 
                   [](X3DNode &n, const std::any &v) {
-                    dynamic_cast<TransformSensor &>(n)
+                    nodeCast<TransformSensor>(n)
                         .X3DEnvironmentalSensorNode::setSizeUnchecked(
                             std::any_cast<SFVec3f>(v));
                   },
@@ -282,7 +272,7 @@ const FieldTable &TransformSensor::fields() const {
                   ,
 
                   [](const X3DNode &n) -> FieldView {
-                    return {&dynamic_cast<const TransformSensor &>(n)
+                    return {&nodeCast<const TransformSensor>(n)
                                  .X3DEnvironmentalSensorNode::getSize(),
                             &typeid(SFVec3f)};
                   },
@@ -294,12 +284,11 @@ const FieldTable &TransformSensor::fields() const {
         "targetObject",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(
-              dynamic_cast<const TransformSensor &>(n).getTargetObject());
+          return std::any(nodeCast<const TransformSensor>(n).getTargetObject());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<TransformSensor &>(n).setTargetObject(
+          nodeCast<TransformSensor>(n).setTargetObject(
               std::any_cast<SFNode>(v));
         },
 
@@ -308,7 +297,7 @@ const FieldTable &TransformSensor::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const TransformSensor &>(n).getTargetObject(),
+          return {&nodeCast<const TransformSensor>(n).getTargetObject(),
                   &typeid(SFNode)};
         },
 
@@ -318,12 +307,11 @@ const FieldTable &TransformSensor::fields() const {
         "DEF", X3DFieldType::SFString, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(
-              dynamic_cast<const TransformSensor &>(n).X3DNode::getDEF());
+          return std::any(nodeCast<const TransformSensor>(n).X3DNode::getDEF());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<TransformSensor &>(n).X3DNode::setDEF(
+          nodeCast<TransformSensor>(n).X3DNode::setDEF(
               std::any_cast<SFString>(v));
         },
 
@@ -332,7 +320,7 @@ const FieldTable &TransformSensor::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const TransformSensor &>(n).X3DNode::getDEF(),
+          return {&nodeCast<const TransformSensor>(n).X3DNode::getDEF(),
                   &typeid(SFString)};
         },
 
@@ -342,12 +330,11 @@ const FieldTable &TransformSensor::fields() const {
         "USE", X3DFieldType::SFString, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(
-              dynamic_cast<const TransformSensor &>(n).X3DNode::getUSE());
+          return std::any(nodeCast<const TransformSensor>(n).X3DNode::getUSE());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<TransformSensor &>(n).X3DNode::setUSE(
+          nodeCast<TransformSensor>(n).X3DNode::setUSE(
               std::any_cast<SFString>(v));
         },
 
@@ -356,7 +343,7 @@ const FieldTable &TransformSensor::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const TransformSensor &>(n).X3DNode::getUSE(),
+          return {&nodeCast<const TransformSensor>(n).X3DNode::getUSE(),
                   &typeid(SFString)};
         },
 
@@ -367,11 +354,11 @@ const FieldTable &TransformSensor::fields() const {
 
         [](const X3DNode &n) -> std::any {
           return std::any(
-              dynamic_cast<const TransformSensor &>(n).X3DNode::getClass_());
+              nodeCast<const TransformSensor>(n).X3DNode::getClass_());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<TransformSensor &>(n).X3DNode::setClass_(
+          nodeCast<TransformSensor>(n).X3DNode::setClass_(
               std::any_cast<SFString>(v));
         },
 
@@ -380,9 +367,8 @@ const FieldTable &TransformSensor::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {
-              &dynamic_cast<const TransformSensor &>(n).X3DNode::getClass_(),
-              &typeid(SFString)};
+          return {&nodeCast<const TransformSensor>(n).X3DNode::getClass_(),
+                  &typeid(SFString)};
         },
 
         X3DVersion{3, 2}});
@@ -391,12 +377,11 @@ const FieldTable &TransformSensor::fields() const {
         "id", X3DFieldType::SFString, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(
-              dynamic_cast<const TransformSensor &>(n).X3DNode::getId());
+          return std::any(nodeCast<const TransformSensor>(n).X3DNode::getId());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<TransformSensor &>(n).X3DNode::setId(
+          nodeCast<TransformSensor>(n).X3DNode::setId(
               std::any_cast<SFString>(v));
         },
 
@@ -405,7 +390,7 @@ const FieldTable &TransformSensor::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const TransformSensor &>(n).X3DNode::getId(),
+          return {&nodeCast<const TransformSensor>(n).X3DNode::getId(),
                   &typeid(SFString)};
         },
 
@@ -416,11 +401,11 @@ const FieldTable &TransformSensor::fields() const {
 
         [](const X3DNode &n) -> std::any {
           return std::any(
-              dynamic_cast<const TransformSensor &>(n).X3DNode::getStyle());
+              nodeCast<const TransformSensor>(n).X3DNode::getStyle());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<TransformSensor &>(n).X3DNode::setStyle(
+          nodeCast<TransformSensor>(n).X3DNode::setStyle(
               std::any_cast<SFString>(v));
         },
 
@@ -429,7 +414,7 @@ const FieldTable &TransformSensor::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const TransformSensor &>(n).X3DNode::getStyle(),
+          return {&nodeCast<const TransformSensor>(n).X3DNode::getStyle(),
                   &typeid(SFString)};
         },
 

@@ -2,7 +2,7 @@
 title: "ADR-0069: Selection deltas and cheap ticks"
 summary: Retain placement identity across LOD/Switch selection, separate local bounds from world motion, and notify actual light changes.
 tags: [adr, runtime, extraction, performance]
-updated: 2026-12-02
+updated: 2026-12-10
 related:
   - ../../reference/native-host-contract.md
   - ../../reference/subsystems/extract.md
@@ -30,11 +30,22 @@ scene topology revisions, and existing descriptor invalidation rules keep the
 conservative replacement path. Those edits take precedence within a mixed tick.
 Consumers must still apply removals before additions and consume every tick.
 
-Reuse the bounded active-scene traversal, retaining its path index and immutable
-mesh caches while rebuilding active reverse dependencies. This handles nested
-selections and shared nodes under different parents without the old subtree
-helper's single cached entry frame. It costs O(visited active scene paths) on a
-selection tick; subtree-only CPU work is not promised. Mesh
+Re-walk only the switched placements. Each Switch or LOD path whose choice
+changed is walked from its current world frame; a switched path below another
+one is covered by the outer walk. Records below it leave the published set and
+their transform, geometry and material reverse-index entries are removed by
+repeating the index construction for their stored paths. Path IDs and immutable
+mesh caches are retained, so nested selections and DEF/USE placements stay
+independent. This costs O(switched subtrees) on a selection tick. A scene with
+state that crosses subtrees falls back to the bounded active-scene traversal
+(O(visited active scene paths)): any light, LocalFog, RenderedTexture,
+ClipPlane, layout node (ScreenGroup, ScreenFontStyle, Layout, LayoutGroup,
+LayoutLayer), H-Anim node or DIS PDU visual in the scene, an exhausted walk
+budget, or a geometry dropped for size. `MeshBuildOptions::scopedSelectionRefresh
+= false` forces that traversal; `scene_extractor_scoped_selection_test.cpp`
+checks both against fresh full snapshots on random viewer walks with transform,
+shared-material, shared-coordinate and Switch edits. The full traversal's
+re-comparison of surviving records (below) applies to it alone. Mesh
 caches that lose their active dependencies stay cached as dormant under their own
 source index; a field edit on a dormant geometry or its direct source evicts it
 and advances its content identity, so inactive edits cannot revive stale bytes
@@ -43,7 +54,7 @@ mesh, so an LOD boundary crossing does not rebuild meshes. Evicting on every
 deselection instead would rebuild and re-version the mesh on each crossing. HAnimSegment-displaced variants are
 still evicted on deselection.
 
-The walk re-emits each surviving record's material, textures, shader and skin
+The full traversal re-emits each surviving record's material, textures, shader and skin
 binding. Compare them with the published values and list changed records in
 `updatedMaterial` (`updatedSkinPose` for a skin binding), so a texture that
 resolved during a selection tick is not changed silently.

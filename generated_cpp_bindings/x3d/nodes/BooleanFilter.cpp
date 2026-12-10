@@ -19,13 +19,11 @@ const FieldTable &BooleanFilter::fields() const {
         "inputFalse", X3DFieldType::SFBool, AccessType::OutputOnly, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(
-              dynamic_cast<const BooleanFilter &>(n).getInputFalse());
+          return std::any(nodeCast<const BooleanFilter>(n).getInputFalse());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<BooleanFilter &>(n).emitInputFalse(
-              std::any_cast<SFBool>(v));
+          nodeCast<BooleanFilter>(n).emitInputFalse(std::any_cast<SFBool>(v));
         },
 
         nullptr, nullptr
@@ -33,7 +31,7 @@ const FieldTable &BooleanFilter::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const BooleanFilter &>(n).getInputFalse(),
+          return {&nodeCast<const BooleanFilter>(n).getInputFalse(),
                   &typeid(SFBool)};
         },
 
@@ -43,13 +41,11 @@ const FieldTable &BooleanFilter::fields() const {
         "inputNegate", X3DFieldType::SFBool, AccessType::OutputOnly, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(
-              dynamic_cast<const BooleanFilter &>(n).getInputNegate());
+          return std::any(nodeCast<const BooleanFilter>(n).getInputNegate());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<BooleanFilter &>(n).emitInputNegate(
-              std::any_cast<SFBool>(v));
+          nodeCast<BooleanFilter>(n).emitInputNegate(std::any_cast<SFBool>(v));
         },
 
         nullptr, nullptr
@@ -57,7 +53,7 @@ const FieldTable &BooleanFilter::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const BooleanFilter &>(n).getInputNegate(),
+          return {&nodeCast<const BooleanFilter>(n).getInputNegate(),
                   &typeid(SFBool)};
         },
 
@@ -67,13 +63,11 @@ const FieldTable &BooleanFilter::fields() const {
         "inputTrue", X3DFieldType::SFBool, AccessType::OutputOnly, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(
-              dynamic_cast<const BooleanFilter &>(n).getInputTrue());
+          return std::any(nodeCast<const BooleanFilter>(n).getInputTrue());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<BooleanFilter &>(n).emitInputTrue(
-              std::any_cast<SFBool>(v));
+          nodeCast<BooleanFilter>(n).emitInputTrue(std::any_cast<SFBool>(v));
         },
 
         nullptr, nullptr
@@ -81,7 +75,7 @@ const FieldTable &BooleanFilter::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const BooleanFilter &>(n).getInputTrue(),
+          return {&nodeCast<const BooleanFilter>(n).getInputTrue(),
                   &typeid(SFBool)};
         },
 
@@ -91,13 +85,11 @@ const FieldTable &BooleanFilter::fields() const {
         "IS", X3DFieldType::SFNode, AccessType::InputOutput, "IS",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(
-              dynamic_cast<const BooleanFilter &>(n).X3DNode::getIS());
+          return std::any(nodeCast<const BooleanFilter>(n).X3DNode::getIS());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<BooleanFilter &>(n).X3DNode::setIS(
-              std::any_cast<SFNode>(v));
+          nodeCast<BooleanFilter>(n).X3DNode::setIS(std::any_cast<SFNode>(v));
         },
 
         nullptr, nullptr
@@ -105,7 +97,7 @@ const FieldTable &BooleanFilter::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const BooleanFilter &>(n).X3DNode::getIS(),
+          return {&nodeCast<const BooleanFilter>(n).X3DNode::getIS(),
                   &typeid(SFNode)};
         },
 
@@ -116,11 +108,11 @@ const FieldTable &BooleanFilter::fields() const {
 
         [](const X3DNode &n) -> std::any {
           return std::any(
-              dynamic_cast<const BooleanFilter &>(n).X3DNode::getMetadata());
+              nodeCast<const BooleanFilter>(n).X3DNode::getMetadata());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<BooleanFilter &>(n).X3DNode::setMetadata(
+          nodeCast<BooleanFilter>(n).X3DNode::setMetadata(
               std::any_cast<SFNode>(v));
         },
 
@@ -129,41 +121,38 @@ const FieldTable &BooleanFilter::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {
-              &dynamic_cast<const BooleanFilter &>(n).X3DNode::getMetadata(),
-              &typeid(SFNode)};
+          return {&nodeCast<const BooleanFilter>(n).X3DNode::getMetadata(),
+                  &typeid(SFNode)};
         },
 
         X3DVersion{3, 0}});
 
-    t.push_back(FieldInfo{"set_boolean", X3DFieldType::SFBool,
-                          AccessType::InputOnly, "",
+    t.push_back(FieldInfo{
+        "set_boolean", X3DFieldType::SFBool, AccessType::InputOnly, "",
 
-                          nullptr,
+        nullptr,
 
-                          [](X3DNode &n, const std::any &v) {
-                            dynamic_cast<BooleanFilter &>(n).onSet_boolean(
-                                std::any_cast<SFBool>(v));
-                          },
+        [](X3DNode &n, const std::any &v) {
+          nodeCast<BooleanFilter>(n).onSet_boolean(std::any_cast<SFBool>(v));
+        },
 
-                          nullptr, nullptr
+        nullptr, nullptr
 
-                          ,
+        ,
 
-                          nullptr,
+        nullptr,
 
-                          X3DVersion{3, 0}});
+        X3DVersion{3, 0}});
 
     t.push_back(FieldInfo{
         "DEF", X3DFieldType::SFString, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(
-              dynamic_cast<const BooleanFilter &>(n).X3DNode::getDEF());
+          return std::any(nodeCast<const BooleanFilter>(n).X3DNode::getDEF());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<BooleanFilter &>(n).X3DNode::setDEF(
+          nodeCast<BooleanFilter>(n).X3DNode::setDEF(
               std::any_cast<SFString>(v));
         },
 
@@ -172,7 +161,7 @@ const FieldTable &BooleanFilter::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const BooleanFilter &>(n).X3DNode::getDEF(),
+          return {&nodeCast<const BooleanFilter>(n).X3DNode::getDEF(),
                   &typeid(SFString)};
         },
 
@@ -182,12 +171,11 @@ const FieldTable &BooleanFilter::fields() const {
         "USE", X3DFieldType::SFString, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(
-              dynamic_cast<const BooleanFilter &>(n).X3DNode::getUSE());
+          return std::any(nodeCast<const BooleanFilter>(n).X3DNode::getUSE());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<BooleanFilter &>(n).X3DNode::setUSE(
+          nodeCast<BooleanFilter>(n).X3DNode::setUSE(
               std::any_cast<SFString>(v));
         },
 
@@ -196,7 +184,7 @@ const FieldTable &BooleanFilter::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const BooleanFilter &>(n).X3DNode::getUSE(),
+          return {&nodeCast<const BooleanFilter>(n).X3DNode::getUSE(),
                   &typeid(SFString)};
         },
 
@@ -207,11 +195,11 @@ const FieldTable &BooleanFilter::fields() const {
 
         [](const X3DNode &n) -> std::any {
           return std::any(
-              dynamic_cast<const BooleanFilter &>(n).X3DNode::getClass_());
+              nodeCast<const BooleanFilter>(n).X3DNode::getClass_());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<BooleanFilter &>(n).X3DNode::setClass_(
+          nodeCast<BooleanFilter>(n).X3DNode::setClass_(
               std::any_cast<SFString>(v));
         },
 
@@ -220,7 +208,7 @@ const FieldTable &BooleanFilter::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const BooleanFilter &>(n).X3DNode::getClass_(),
+          return {&nodeCast<const BooleanFilter>(n).X3DNode::getClass_(),
                   &typeid(SFString)};
         },
 
@@ -230,13 +218,11 @@ const FieldTable &BooleanFilter::fields() const {
         "id", X3DFieldType::SFString, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(
-              dynamic_cast<const BooleanFilter &>(n).X3DNode::getId());
+          return std::any(nodeCast<const BooleanFilter>(n).X3DNode::getId());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<BooleanFilter &>(n).X3DNode::setId(
-              std::any_cast<SFString>(v));
+          nodeCast<BooleanFilter>(n).X3DNode::setId(std::any_cast<SFString>(v));
         },
 
         nullptr, nullptr
@@ -244,7 +230,7 @@ const FieldTable &BooleanFilter::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const BooleanFilter &>(n).X3DNode::getId(),
+          return {&nodeCast<const BooleanFilter>(n).X3DNode::getId(),
                   &typeid(SFString)};
         },
 
@@ -254,12 +240,11 @@ const FieldTable &BooleanFilter::fields() const {
         "style", X3DFieldType::SFString, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(
-              dynamic_cast<const BooleanFilter &>(n).X3DNode::getStyle());
+          return std::any(nodeCast<const BooleanFilter>(n).X3DNode::getStyle());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<BooleanFilter &>(n).X3DNode::setStyle(
+          nodeCast<BooleanFilter>(n).X3DNode::setStyle(
               std::any_cast<SFString>(v));
         },
 
@@ -268,7 +253,7 @@ const FieldTable &BooleanFilter::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const BooleanFilter &>(n).X3DNode::getStyle(),
+          return {&nodeCast<const BooleanFilter>(n).X3DNode::getStyle(),
                   &typeid(SFString)};
         },
 

@@ -19,13 +19,13 @@ const FieldTable &ImageTexture3D::fields() const {
         "autoRefresh", X3DFieldType::SFTime, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const ImageTexture3D &>(n)
-                              .X3DUrlObject::getAutoRefresh());
+          return std::any(
+              nodeCast<const ImageTexture3D>(n).X3DUrlObject::getAutoRefresh());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<ImageTexture3D &>(n)
-              .X3DUrlObject::setAutoRefreshUnchecked(std::any_cast<SFTime>(v));
+          nodeCast<ImageTexture3D>(n).X3DUrlObject::setAutoRefreshUnchecked(
+              std::any_cast<SFTime>(v));
         },
 
         nullptr, nullptr
@@ -33,9 +33,9 @@ const FieldTable &ImageTexture3D::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const ImageTexture3D &>(n)
-                       .X3DUrlObject::getAutoRefresh(),
-                  &typeid(SFTime)};
+          return {
+              &nodeCast<const ImageTexture3D>(n).X3DUrlObject::getAutoRefresh(),
+              &typeid(SFTime)};
         },
 
         X3DVersion{4, 0}});
@@ -45,12 +45,12 @@ const FieldTable &ImageTexture3D::fields() const {
         "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const ImageTexture3D &>(n)
+          return std::any(nodeCast<const ImageTexture3D>(n)
                               .X3DUrlObject::getAutoRefreshTimeLimit());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<ImageTexture3D &>(n)
+          nodeCast<ImageTexture3D>(n)
               .X3DUrlObject::setAutoRefreshTimeLimitUnchecked(
                   std::any_cast<SFTime>(v));
         },
@@ -60,7 +60,7 @@ const FieldTable &ImageTexture3D::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const ImageTexture3D &>(n)
+          return {&nodeCast<const ImageTexture3D>(n)
                        .X3DUrlObject::getAutoRefreshTimeLimit(),
                   &typeid(SFTime)};
         },
@@ -71,13 +71,11 @@ const FieldTable &ImageTexture3D::fields() const {
         "colorDepth", X3DFieldType::SFInt32, AccessType::OutputOnly, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(
-              dynamic_cast<const ImageTexture3D &>(n).getColorDepth());
+          return std::any(nodeCast<const ImageTexture3D>(n).getColorDepth());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<ImageTexture3D &>(n).emitColorDepth(
-              std::any_cast<SFInt32>(v));
+          nodeCast<ImageTexture3D>(n).emitColorDepth(std::any_cast<SFInt32>(v));
         },
 
         nullptr, nullptr
@@ -85,7 +83,7 @@ const FieldTable &ImageTexture3D::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const ImageTexture3D &>(n).getColorDepth(),
+          return {&nodeCast<const ImageTexture3D>(n).getColorDepth(),
                   &typeid(SFInt32)};
         },
 
@@ -95,12 +93,11 @@ const FieldTable &ImageTexture3D::fields() const {
         "depth", X3DFieldType::SFInt32, AccessType::OutputOnly, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const ImageTexture3D &>(n).getDepth());
+          return std::any(nodeCast<const ImageTexture3D>(n).getDepth());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<ImageTexture3D &>(n).emitDepth(
-              std::any_cast<SFInt32>(v));
+          nodeCast<ImageTexture3D>(n).emitDepth(std::any_cast<SFInt32>(v));
         },
 
         nullptr, nullptr
@@ -108,7 +105,7 @@ const FieldTable &ImageTexture3D::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const ImageTexture3D &>(n).getDepth(),
+          return {&nodeCast<const ImageTexture3D>(n).getDepth(),
                   &typeid(SFInt32)};
         },
 
@@ -118,12 +115,12 @@ const FieldTable &ImageTexture3D::fields() const {
         "description", X3DFieldType::SFString, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const ImageTexture3D &>(n)
-                              .X3DUrlObject::getDescription());
+          return std::any(
+              nodeCast<const ImageTexture3D>(n).X3DUrlObject::getDescription());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<ImageTexture3D &>(n).X3DUrlObject::setDescription(
+          nodeCast<ImageTexture3D>(n).X3DUrlObject::setDescription(
               std::any_cast<SFString>(v));
         },
 
@@ -132,9 +129,9 @@ const FieldTable &ImageTexture3D::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const ImageTexture3D &>(n)
-                       .X3DUrlObject::getDescription(),
-                  &typeid(SFString)};
+          return {
+              &nodeCast<const ImageTexture3D>(n).X3DUrlObject::getDescription(),
+              &typeid(SFString)};
         },
 
         X3DVersion{4, 0}});
@@ -143,12 +140,11 @@ const FieldTable &ImageTexture3D::fields() const {
         "height", X3DFieldType::SFInt32, AccessType::OutputOnly, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const ImageTexture3D &>(n).getHeight());
+          return std::any(nodeCast<const ImageTexture3D>(n).getHeight());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<ImageTexture3D &>(n).emitHeight(
-              std::any_cast<SFInt32>(v));
+          nodeCast<ImageTexture3D>(n).emitHeight(std::any_cast<SFInt32>(v));
         },
 
         nullptr, nullptr
@@ -156,7 +152,7 @@ const FieldTable &ImageTexture3D::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const ImageTexture3D &>(n).getHeight(),
+          return {&nodeCast<const ImageTexture3D>(n).getHeight(),
                   &typeid(SFInt32)};
         },
 
@@ -166,13 +162,11 @@ const FieldTable &ImageTexture3D::fields() const {
         "IS", X3DFieldType::SFNode, AccessType::InputOutput, "IS",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(
-              dynamic_cast<const ImageTexture3D &>(n).X3DNode::getIS());
+          return std::any(nodeCast<const ImageTexture3D>(n).X3DNode::getIS());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<ImageTexture3D &>(n).X3DNode::setIS(
-              std::any_cast<SFNode>(v));
+          nodeCast<ImageTexture3D>(n).X3DNode::setIS(std::any_cast<SFNode>(v));
         },
 
         nullptr, nullptr
@@ -180,7 +174,7 @@ const FieldTable &ImageTexture3D::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const ImageTexture3D &>(n).X3DNode::getIS(),
+          return {&nodeCast<const ImageTexture3D>(n).X3DNode::getIS(),
                   &typeid(SFNode)};
         },
 
@@ -191,11 +185,11 @@ const FieldTable &ImageTexture3D::fields() const {
 
         [](const X3DNode &n) -> std::any {
           return std::any(
-              dynamic_cast<const ImageTexture3D &>(n).X3DUrlObject::getLoad());
+              nodeCast<const ImageTexture3D>(n).X3DUrlObject::getLoad());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<ImageTexture3D &>(n).X3DUrlObject::setLoad(
+          nodeCast<ImageTexture3D>(n).X3DUrlObject::setLoad(
               std::any_cast<SFBool>(v));
         },
 
@@ -204,9 +198,8 @@ const FieldTable &ImageTexture3D::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {
-              &dynamic_cast<const ImageTexture3D &>(n).X3DUrlObject::getLoad(),
-              &typeid(SFBool)};
+          return {&nodeCast<const ImageTexture3D>(n).X3DUrlObject::getLoad(),
+                  &typeid(SFBool)};
         },
 
         X3DVersion{4, 0}});
@@ -216,11 +209,11 @@ const FieldTable &ImageTexture3D::fields() const {
 
         [](const X3DNode &n) -> std::any {
           return std::any(
-              dynamic_cast<const ImageTexture3D &>(n).X3DNode::getMetadata());
+              nodeCast<const ImageTexture3D>(n).X3DNode::getMetadata());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<ImageTexture3D &>(n).X3DNode::setMetadata(
+          nodeCast<ImageTexture3D>(n).X3DNode::setMetadata(
               std::any_cast<SFNode>(v));
         },
 
@@ -229,9 +222,8 @@ const FieldTable &ImageTexture3D::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {
-              &dynamic_cast<const ImageTexture3D &>(n).X3DNode::getMetadata(),
-              &typeid(SFNode)};
+          return {&nodeCast<const ImageTexture3D>(n).X3DNode::getMetadata(),
+                  &typeid(SFNode)};
         },
 
         X3DVersion{3, 1}});
@@ -240,13 +232,13 @@ const FieldTable &ImageTexture3D::fields() const {
         "repeatR", X3DFieldType::SFBool, AccessType::InitializeOnly, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const ImageTexture3D &>(n)
-                              .X3DTexture3DNode::getRepeatR());
+          return std::any(
+              nodeCast<const ImageTexture3D>(n).X3DTexture3DNode::getRepeatR());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<ImageTexture3D &>(n)
-              .X3DTexture3DNode::setRepeatRUnchecked(std::any_cast<SFBool>(v));
+          nodeCast<ImageTexture3D>(n).X3DTexture3DNode::setRepeatRUnchecked(
+              std::any_cast<SFBool>(v));
         },
 
         nullptr, nullptr
@@ -254,9 +246,9 @@ const FieldTable &ImageTexture3D::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const ImageTexture3D &>(n)
-                       .X3DTexture3DNode::getRepeatR(),
-                  &typeid(SFBool)};
+          return {
+              &nodeCast<const ImageTexture3D>(n).X3DTexture3DNode::getRepeatR(),
+              &typeid(SFBool)};
         },
 
         X3DVersion{3, 1}});
@@ -265,13 +257,13 @@ const FieldTable &ImageTexture3D::fields() const {
         "repeatS", X3DFieldType::SFBool, AccessType::InitializeOnly, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const ImageTexture3D &>(n)
-                              .X3DTexture3DNode::getRepeatS());
+          return std::any(
+              nodeCast<const ImageTexture3D>(n).X3DTexture3DNode::getRepeatS());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<ImageTexture3D &>(n)
-              .X3DTexture3DNode::setRepeatSUnchecked(std::any_cast<SFBool>(v));
+          nodeCast<ImageTexture3D>(n).X3DTexture3DNode::setRepeatSUnchecked(
+              std::any_cast<SFBool>(v));
         },
 
         nullptr, nullptr
@@ -279,9 +271,9 @@ const FieldTable &ImageTexture3D::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const ImageTexture3D &>(n)
-                       .X3DTexture3DNode::getRepeatS(),
-                  &typeid(SFBool)};
+          return {
+              &nodeCast<const ImageTexture3D>(n).X3DTexture3DNode::getRepeatS(),
+              &typeid(SFBool)};
         },
 
         X3DVersion{3, 1}});
@@ -290,13 +282,13 @@ const FieldTable &ImageTexture3D::fields() const {
         "repeatT", X3DFieldType::SFBool, AccessType::InitializeOnly, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const ImageTexture3D &>(n)
-                              .X3DTexture3DNode::getRepeatT());
+          return std::any(
+              nodeCast<const ImageTexture3D>(n).X3DTexture3DNode::getRepeatT());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<ImageTexture3D &>(n)
-              .X3DTexture3DNode::setRepeatTUnchecked(std::any_cast<SFBool>(v));
+          nodeCast<ImageTexture3D>(n).X3DTexture3DNode::setRepeatTUnchecked(
+              std::any_cast<SFBool>(v));
         },
 
         nullptr, nullptr
@@ -304,9 +296,9 @@ const FieldTable &ImageTexture3D::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const ImageTexture3D &>(n)
-                       .X3DTexture3DNode::getRepeatT(),
-                  &typeid(SFBool)};
+          return {
+              &nodeCast<const ImageTexture3D>(n).X3DTexture3DNode::getRepeatT(),
+              &typeid(SFBool)};
         },
 
         X3DVersion{3, 1}});
@@ -316,12 +308,12 @@ const FieldTable &ImageTexture3D::fields() const {
         "textureProperties",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const ImageTexture3D &>(n)
+          return std::any(nodeCast<const ImageTexture3D>(n)
                               .X3DTexture3DNode::getTextureProperties());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<ImageTexture3D &>(n)
+          nodeCast<ImageTexture3D>(n)
               .X3DTexture3DNode::setTexturePropertiesUnchecked(
                   std::any_cast<SFNode>(v));
         },
@@ -331,7 +323,7 @@ const FieldTable &ImageTexture3D::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const ImageTexture3D &>(n)
+          return {&nodeCast<const ImageTexture3D>(n)
                        .X3DTexture3DNode::getTextureProperties(),
                   &typeid(SFNode)};
         },
@@ -343,11 +335,11 @@ const FieldTable &ImageTexture3D::fields() const {
 
         [](const X3DNode &n) -> std::any {
           return std::any(
-              dynamic_cast<const ImageTexture3D &>(n).X3DUrlObject::getUrl());
+              nodeCast<const ImageTexture3D>(n).X3DUrlObject::getUrl());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<ImageTexture3D &>(n).X3DUrlObject::setUrl(
+          nodeCast<ImageTexture3D>(n).X3DUrlObject::setUrl(
               std::any_cast<MFString>(v));
         },
 
@@ -356,9 +348,8 @@ const FieldTable &ImageTexture3D::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {
-              &dynamic_cast<const ImageTexture3D &>(n).X3DUrlObject::getUrl(),
-              &typeid(MFString)};
+          return {&nodeCast<const ImageTexture3D>(n).X3DUrlObject::getUrl(),
+                  &typeid(MFString)};
         },
 
         X3DVersion{3, 1}});
@@ -367,12 +358,11 @@ const FieldTable &ImageTexture3D::fields() const {
         "width", X3DFieldType::SFInt32, AccessType::OutputOnly, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const ImageTexture3D &>(n).getWidth());
+          return std::any(nodeCast<const ImageTexture3D>(n).getWidth());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<ImageTexture3D &>(n).emitWidth(
-              std::any_cast<SFInt32>(v));
+          nodeCast<ImageTexture3D>(n).emitWidth(std::any_cast<SFInt32>(v));
         },
 
         nullptr, nullptr
@@ -380,7 +370,7 @@ const FieldTable &ImageTexture3D::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const ImageTexture3D &>(n).getWidth(),
+          return {&nodeCast<const ImageTexture3D>(n).getWidth(),
                   &typeid(SFInt32)};
         },
 
@@ -390,12 +380,11 @@ const FieldTable &ImageTexture3D::fields() const {
         "DEF", X3DFieldType::SFString, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(
-              dynamic_cast<const ImageTexture3D &>(n).X3DNode::getDEF());
+          return std::any(nodeCast<const ImageTexture3D>(n).X3DNode::getDEF());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<ImageTexture3D &>(n).X3DNode::setDEF(
+          nodeCast<ImageTexture3D>(n).X3DNode::setDEF(
               std::any_cast<SFString>(v));
         },
 
@@ -404,7 +393,7 @@ const FieldTable &ImageTexture3D::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const ImageTexture3D &>(n).X3DNode::getDEF(),
+          return {&nodeCast<const ImageTexture3D>(n).X3DNode::getDEF(),
                   &typeid(SFString)};
         },
 
@@ -414,12 +403,11 @@ const FieldTable &ImageTexture3D::fields() const {
         "USE", X3DFieldType::SFString, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(
-              dynamic_cast<const ImageTexture3D &>(n).X3DNode::getUSE());
+          return std::any(nodeCast<const ImageTexture3D>(n).X3DNode::getUSE());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<ImageTexture3D &>(n).X3DNode::setUSE(
+          nodeCast<ImageTexture3D>(n).X3DNode::setUSE(
               std::any_cast<SFString>(v));
         },
 
@@ -428,7 +416,7 @@ const FieldTable &ImageTexture3D::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const ImageTexture3D &>(n).X3DNode::getUSE(),
+          return {&nodeCast<const ImageTexture3D>(n).X3DNode::getUSE(),
                   &typeid(SFString)};
         },
 
@@ -439,11 +427,11 @@ const FieldTable &ImageTexture3D::fields() const {
 
         [](const X3DNode &n) -> std::any {
           return std::any(
-              dynamic_cast<const ImageTexture3D &>(n).X3DNode::getClass_());
+              nodeCast<const ImageTexture3D>(n).X3DNode::getClass_());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<ImageTexture3D &>(n).X3DNode::setClass_(
+          nodeCast<ImageTexture3D>(n).X3DNode::setClass_(
               std::any_cast<SFString>(v));
         },
 
@@ -452,7 +440,7 @@ const FieldTable &ImageTexture3D::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const ImageTexture3D &>(n).X3DNode::getClass_(),
+          return {&nodeCast<const ImageTexture3D>(n).X3DNode::getClass_(),
                   &typeid(SFString)};
         },
 
@@ -462,12 +450,11 @@ const FieldTable &ImageTexture3D::fields() const {
         "id", X3DFieldType::SFString, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(
-              dynamic_cast<const ImageTexture3D &>(n).X3DNode::getId());
+          return std::any(nodeCast<const ImageTexture3D>(n).X3DNode::getId());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<ImageTexture3D &>(n).X3DNode::setId(
+          nodeCast<ImageTexture3D>(n).X3DNode::setId(
               std::any_cast<SFString>(v));
         },
 
@@ -476,7 +463,7 @@ const FieldTable &ImageTexture3D::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const ImageTexture3D &>(n).X3DNode::getId(),
+          return {&nodeCast<const ImageTexture3D>(n).X3DNode::getId(),
                   &typeid(SFString)};
         },
 
@@ -487,11 +474,11 @@ const FieldTable &ImageTexture3D::fields() const {
 
         [](const X3DNode &n) -> std::any {
           return std::any(
-              dynamic_cast<const ImageTexture3D &>(n).X3DNode::getStyle());
+              nodeCast<const ImageTexture3D>(n).X3DNode::getStyle());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<ImageTexture3D &>(n).X3DNode::setStyle(
+          nodeCast<ImageTexture3D>(n).X3DNode::setStyle(
               std::any_cast<SFString>(v));
         },
 
@@ -500,7 +487,7 @@ const FieldTable &ImageTexture3D::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const ImageTexture3D &>(n).X3DNode::getStyle(),
+          return {&nodeCast<const ImageTexture3D>(n).X3DNode::getStyle(),
                   &typeid(SFString)};
         },
 

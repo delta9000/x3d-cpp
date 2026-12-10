@@ -21,12 +21,11 @@ const FieldTable &X3DVolumeDataNode::fields() const {
         "bboxCenter", X3DFieldType::SFVec3f, AccessType::InitializeOnly, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(
-              dynamic_cast<const X3DVolumeDataNode &>(n).getBboxCenter());
+          return std::any(nodeCast<const X3DVolumeDataNode>(n).getBboxCenter());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<X3DVolumeDataNode &>(n).setBboxCenterUnchecked(
+          nodeCast<X3DVolumeDataNode>(n).setBboxCenterUnchecked(
               std::any_cast<SFVec3f>(v));
         },
 
@@ -35,7 +34,7 @@ const FieldTable &X3DVolumeDataNode::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const X3DVolumeDataNode &>(n).getBboxCenter(),
+          return {&nodeCast<const X3DVolumeDataNode>(n).getBboxCenter(),
                   &typeid(SFVec3f)};
         },
 
@@ -46,11 +45,11 @@ const FieldTable &X3DVolumeDataNode::fields() const {
 
         [](const X3DNode &n) -> std::any {
           return std::any(
-              dynamic_cast<const X3DVolumeDataNode &>(n).getBboxDisplay());
+              nodeCast<const X3DVolumeDataNode>(n).getBboxDisplay());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<X3DVolumeDataNode &>(n).setBboxDisplay(
+          nodeCast<X3DVolumeDataNode>(n).setBboxDisplay(
               std::any_cast<SFBool>(v));
         },
 
@@ -59,7 +58,7 @@ const FieldTable &X3DVolumeDataNode::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const X3DVolumeDataNode &>(n).getBboxDisplay(),
+          return {&nodeCast<const X3DVolumeDataNode>(n).getBboxDisplay(),
                   &typeid(SFBool)};
         },
 
@@ -69,12 +68,11 @@ const FieldTable &X3DVolumeDataNode::fields() const {
         "bboxSize", X3DFieldType::SFVec3f, AccessType::InitializeOnly, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(
-              dynamic_cast<const X3DVolumeDataNode &>(n).getBboxSize());
+          return std::any(nodeCast<const X3DVolumeDataNode>(n).getBboxSize());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<X3DVolumeDataNode &>(n).setBboxSizeUnchecked(
+          nodeCast<X3DVolumeDataNode>(n).setBboxSizeUnchecked(
               std::any_cast<SFVec3f>(v));
         },
 
@@ -83,7 +81,7 @@ const FieldTable &X3DVolumeDataNode::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const X3DVolumeDataNode &>(n).getBboxSize(),
+          return {&nodeCast<const X3DVolumeDataNode>(n).getBboxSize(),
                   &typeid(SFVec3f)};
         },
 
@@ -93,12 +91,11 @@ const FieldTable &X3DVolumeDataNode::fields() const {
         "dimensions", X3DFieldType::SFVec3f, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(
-              dynamic_cast<const X3DVolumeDataNode &>(n).getDimensions());
+          return std::any(nodeCast<const X3DVolumeDataNode>(n).getDimensions());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<X3DVolumeDataNode &>(n).setDimensionsUnchecked(
+          nodeCast<X3DVolumeDataNode>(n).setDimensionsUnchecked(
               std::any_cast<SFVec3f>(v));
         },
 
@@ -107,7 +104,7 @@ const FieldTable &X3DVolumeDataNode::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const X3DVolumeDataNode &>(n).getDimensions(),
+          return {&nodeCast<const X3DVolumeDataNode>(n).getDimensions(),
                   &typeid(SFVec3f)};
         },
 
@@ -118,11 +115,11 @@ const FieldTable &X3DVolumeDataNode::fields() const {
 
         [](const X3DNode &n) -> std::any {
           return std::any(
-              dynamic_cast<const X3DVolumeDataNode &>(n).X3DNode::getIS());
+              nodeCast<const X3DVolumeDataNode>(n).X3DNode::getIS());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<X3DVolumeDataNode &>(n).X3DNode::setIS(
+          nodeCast<X3DVolumeDataNode>(n).X3DNode::setIS(
               std::any_cast<SFNode>(v));
         },
 
@@ -131,7 +128,7 @@ const FieldTable &X3DVolumeDataNode::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const X3DVolumeDataNode &>(n).X3DNode::getIS(),
+          return {&nodeCast<const X3DVolumeDataNode>(n).X3DNode::getIS(),
                   &typeid(SFNode)};
         },
 
@@ -141,12 +138,12 @@ const FieldTable &X3DVolumeDataNode::fields() const {
         "metadata", X3DFieldType::SFNode, AccessType::InputOutput, "metadata",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const X3DVolumeDataNode &>(n)
-                              .X3DNode::getMetadata());
+          return std::any(
+              nodeCast<const X3DVolumeDataNode>(n).X3DNode::getMetadata());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<X3DVolumeDataNode &>(n).X3DNode::setMetadata(
+          nodeCast<X3DVolumeDataNode>(n).X3DNode::setMetadata(
               std::any_cast<SFNode>(v));
         },
 
@@ -155,8 +152,7 @@ const FieldTable &X3DVolumeDataNode::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const X3DVolumeDataNode &>(n)
-                       .X3DNode::getMetadata(),
+          return {&nodeCast<const X3DVolumeDataNode>(n).X3DNode::getMetadata(),
                   &typeid(SFNode)};
         },
 
@@ -166,13 +162,11 @@ const FieldTable &X3DVolumeDataNode::fields() const {
         "visible", X3DFieldType::SFBool, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(
-              dynamic_cast<const X3DVolumeDataNode &>(n).getVisible());
+          return std::any(nodeCast<const X3DVolumeDataNode>(n).getVisible());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<X3DVolumeDataNode &>(n).setVisible(
-              std::any_cast<SFBool>(v));
+          nodeCast<X3DVolumeDataNode>(n).setVisible(std::any_cast<SFBool>(v));
         },
 
         nullptr, nullptr
@@ -180,7 +174,7 @@ const FieldTable &X3DVolumeDataNode::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const X3DVolumeDataNode &>(n).getVisible(),
+          return {&nodeCast<const X3DVolumeDataNode>(n).getVisible(),
                   &typeid(SFBool)};
         },
 
@@ -191,11 +185,11 @@ const FieldTable &X3DVolumeDataNode::fields() const {
 
         [](const X3DNode &n) -> std::any {
           return std::any(
-              dynamic_cast<const X3DVolumeDataNode &>(n).X3DNode::getDEF());
+              nodeCast<const X3DVolumeDataNode>(n).X3DNode::getDEF());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<X3DVolumeDataNode &>(n).X3DNode::setDEF(
+          nodeCast<X3DVolumeDataNode>(n).X3DNode::setDEF(
               std::any_cast<SFString>(v));
         },
 
@@ -204,7 +198,7 @@ const FieldTable &X3DVolumeDataNode::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const X3DVolumeDataNode &>(n).X3DNode::getDEF(),
+          return {&nodeCast<const X3DVolumeDataNode>(n).X3DNode::getDEF(),
                   &typeid(SFString)};
         },
 
@@ -215,11 +209,11 @@ const FieldTable &X3DVolumeDataNode::fields() const {
 
         [](const X3DNode &n) -> std::any {
           return std::any(
-              dynamic_cast<const X3DVolumeDataNode &>(n).X3DNode::getUSE());
+              nodeCast<const X3DVolumeDataNode>(n).X3DNode::getUSE());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<X3DVolumeDataNode &>(n).X3DNode::setUSE(
+          nodeCast<X3DVolumeDataNode>(n).X3DNode::setUSE(
               std::any_cast<SFString>(v));
         },
 
@@ -228,7 +222,7 @@ const FieldTable &X3DVolumeDataNode::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const X3DVolumeDataNode &>(n).X3DNode::getUSE(),
+          return {&nodeCast<const X3DVolumeDataNode>(n).X3DNode::getUSE(),
                   &typeid(SFString)};
         },
 
@@ -239,11 +233,11 @@ const FieldTable &X3DVolumeDataNode::fields() const {
 
         [](const X3DNode &n) -> std::any {
           return std::any(
-              dynamic_cast<const X3DVolumeDataNode &>(n).X3DNode::getClass_());
+              nodeCast<const X3DVolumeDataNode>(n).X3DNode::getClass_());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<X3DVolumeDataNode &>(n).X3DNode::setClass_(
+          nodeCast<X3DVolumeDataNode>(n).X3DNode::setClass_(
               std::any_cast<SFString>(v));
         },
 
@@ -252,9 +246,8 @@ const FieldTable &X3DVolumeDataNode::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {
-              &dynamic_cast<const X3DVolumeDataNode &>(n).X3DNode::getClass_(),
-              &typeid(SFString)};
+          return {&nodeCast<const X3DVolumeDataNode>(n).X3DNode::getClass_(),
+                  &typeid(SFString)};
         },
 
         X3DVersion{3, 3}});
@@ -264,11 +257,11 @@ const FieldTable &X3DVolumeDataNode::fields() const {
 
         [](const X3DNode &n) -> std::any {
           return std::any(
-              dynamic_cast<const X3DVolumeDataNode &>(n).X3DNode::getId());
+              nodeCast<const X3DVolumeDataNode>(n).X3DNode::getId());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<X3DVolumeDataNode &>(n).X3DNode::setId(
+          nodeCast<X3DVolumeDataNode>(n).X3DNode::setId(
               std::any_cast<SFString>(v));
         },
 
@@ -277,7 +270,7 @@ const FieldTable &X3DVolumeDataNode::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const X3DVolumeDataNode &>(n).X3DNode::getId(),
+          return {&nodeCast<const X3DVolumeDataNode>(n).X3DNode::getId(),
                   &typeid(SFString)};
         },
 
@@ -288,11 +281,11 @@ const FieldTable &X3DVolumeDataNode::fields() const {
 
         [](const X3DNode &n) -> std::any {
           return std::any(
-              dynamic_cast<const X3DVolumeDataNode &>(n).X3DNode::getStyle());
+              nodeCast<const X3DVolumeDataNode>(n).X3DNode::getStyle());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<X3DVolumeDataNode &>(n).X3DNode::setStyle(
+          nodeCast<X3DVolumeDataNode>(n).X3DNode::setStyle(
               std::any_cast<SFString>(v));
         },
 
@@ -301,9 +294,8 @@ const FieldTable &X3DVolumeDataNode::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {
-              &dynamic_cast<const X3DVolumeDataNode &>(n).X3DNode::getStyle(),
-              &typeid(SFString)};
+          return {&nodeCast<const X3DVolumeDataNode>(n).X3DNode::getStyle(),
+                  &typeid(SFString)};
         },
 
         X3DVersion{4, 0}});

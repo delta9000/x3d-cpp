@@ -21,13 +21,13 @@ const FieldTable &ChannelMerger::fields() const {
         "channelCount", X3DFieldType::SFInt32, AccessType::OutputOnly, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const ChannelMerger &>(n)
+          return std::any(nodeCast<const ChannelMerger>(n)
                               .X3DSoundChannelNode::getChannelCount());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<ChannelMerger &>(n)
-              .X3DSoundChannelNode::emitChannelCount(std::any_cast<SFInt32>(v));
+          nodeCast<ChannelMerger>(n).X3DSoundChannelNode::emitChannelCount(
+              std::any_cast<SFInt32>(v));
         },
 
         nullptr, nullptr
@@ -35,7 +35,7 @@ const FieldTable &ChannelMerger::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const ChannelMerger &>(n)
+          return {&nodeCast<const ChannelMerger>(n)
                        .X3DSoundChannelNode::getChannelCount(),
                   &typeid(SFInt32)};
         },
@@ -46,32 +46,31 @@ const FieldTable &ChannelMerger::fields() const {
         "channelCountMode", X3DFieldType::SFEnum, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const ChannelMerger &>(n)
+          return std::any(nodeCast<const ChannelMerger>(n)
                               .X3DSoundChannelNode::getChannelCountMode());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<ChannelMerger &>(n)
-              .X3DSoundChannelNode::setChannelCountMode(
-                  std::any_cast<ChannelCountModeChoices>(v));
+          nodeCast<ChannelMerger>(n).X3DSoundChannelNode::setChannelCountMode(
+              std::any_cast<ChannelCountModeChoices>(v));
         },
 
         [](const X3DNode &n) -> std::string {
-          return to_string(dynamic_cast<const ChannelMerger &>(n)
+          return to_string(nodeCast<const ChannelMerger>(n)
                                .X3DSoundChannelNode::getChannelCountMode());
         },
 
         [](X3DNode &n, const std::string &s) {
           ChannelCountModeChoices ev;
           if (from_string(s, ev))
-            dynamic_cast<ChannelMerger &>(n)
-                .X3DSoundChannelNode::setChannelCountMode(ev);
+            nodeCast<ChannelMerger>(n).X3DSoundChannelNode::setChannelCountMode(
+                ev);
         }
 
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const ChannelMerger &>(n)
+          return {&nodeCast<const ChannelMerger>(n)
                        .X3DSoundChannelNode::getChannelCountMode(),
                   &typeid(ChannelCountModeChoices)};
         },
@@ -85,33 +84,33 @@ const FieldTable &ChannelMerger::fields() const {
         "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const ChannelMerger &>(n)
+          return std::any(nodeCast<const ChannelMerger>(n)
                               .X3DSoundChannelNode::getChannelInterpretation());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<ChannelMerger &>(n)
+          nodeCast<ChannelMerger>(n)
               .X3DSoundChannelNode::setChannelInterpretation(
                   std::any_cast<ChannelInterpretationChoices>(v));
         },
 
         [](const X3DNode &n) -> std::string {
           return to_string(
-              dynamic_cast<const ChannelMerger &>(n)
+              nodeCast<const ChannelMerger>(n)
                   .X3DSoundChannelNode::getChannelInterpretation());
         },
 
         [](X3DNode &n, const std::string &s) {
           ChannelInterpretationChoices ev;
           if (from_string(s, ev))
-            dynamic_cast<ChannelMerger &>(n)
+            nodeCast<ChannelMerger>(n)
                 .X3DSoundChannelNode::setChannelInterpretation(ev);
         }
 
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const ChannelMerger &>(n)
+          return {&nodeCast<const ChannelMerger>(n)
                        .X3DSoundChannelNode::getChannelInterpretation(),
                   &typeid(ChannelInterpretationChoices)};
         },
@@ -124,12 +123,11 @@ const FieldTable &ChannelMerger::fields() const {
         "children", X3DFieldType::MFNode, AccessType::InputOutput, "children",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const ChannelMerger &>(n).getChildren());
+          return std::any(nodeCast<const ChannelMerger>(n).getChildren());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<ChannelMerger &>(n).setChildren(
-              std::any_cast<MFNode>(v));
+          nodeCast<ChannelMerger>(n).setChildren(std::any_cast<MFNode>(v));
         },
 
         nullptr, nullptr
@@ -137,7 +135,7 @@ const FieldTable &ChannelMerger::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const ChannelMerger &>(n).getChildren(),
+          return {&nodeCast<const ChannelMerger>(n).getChildren(),
                   &typeid(MFNode)};
         },
 
@@ -147,12 +145,12 @@ const FieldTable &ChannelMerger::fields() const {
         "description", X3DFieldType::SFString, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const ChannelMerger &>(n)
-                              .X3DSoundNode::getDescription());
+          return std::any(
+              nodeCast<const ChannelMerger>(n).X3DSoundNode::getDescription());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<ChannelMerger &>(n).X3DSoundNode::setDescription(
+          nodeCast<ChannelMerger>(n).X3DSoundNode::setDescription(
               std::any_cast<SFString>(v));
         },
 
@@ -161,48 +159,47 @@ const FieldTable &ChannelMerger::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const ChannelMerger &>(n)
-                       .X3DSoundNode::getDescription(),
-                  &typeid(SFString)};
+          return {
+              &nodeCast<const ChannelMerger>(n).X3DSoundNode::getDescription(),
+              &typeid(SFString)};
         },
 
         X3DVersion{4, 0}});
 
-    t.push_back(
-        FieldInfo{"enabled", X3DFieldType::SFBool, AccessType::InputOutput, "",
+    t.push_back(FieldInfo{
+        "enabled", X3DFieldType::SFBool, AccessType::InputOutput, "",
 
-                  [](const X3DNode &n) -> std::any {
-                    return std::any(dynamic_cast<const ChannelMerger &>(n)
-                                        .X3DSoundNode::getEnabled());
-                  },
+        [](const X3DNode &n) -> std::any {
+          return std::any(
+              nodeCast<const ChannelMerger>(n).X3DSoundNode::getEnabled());
+        },
 
-                  [](X3DNode &n, const std::any &v) {
-                    dynamic_cast<ChannelMerger &>(n).X3DSoundNode::setEnabled(
-                        std::any_cast<SFBool>(v));
-                  },
+        [](X3DNode &n, const std::any &v) {
+          nodeCast<ChannelMerger>(n).X3DSoundNode::setEnabled(
+              std::any_cast<SFBool>(v));
+        },
 
-                  nullptr, nullptr
+        nullptr, nullptr
 
-                  ,
+        ,
 
-                  [](const X3DNode &n) -> FieldView {
-                    return {&dynamic_cast<const ChannelMerger &>(n)
-                                 .X3DSoundNode::getEnabled(),
-                            &typeid(SFBool)};
-                  },
+        [](const X3DNode &n) -> FieldView {
+          return {&nodeCast<const ChannelMerger>(n).X3DSoundNode::getEnabled(),
+                  &typeid(SFBool)};
+        },
 
-                  X3DVersion{4, 0}});
+        X3DVersion{4, 0}});
 
     t.push_back(FieldInfo{
         "gain", X3DFieldType::SFFloat, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const ChannelMerger &>(n)
-                              .X3DSoundChannelNode::getGain());
+          return std::any(
+              nodeCast<const ChannelMerger>(n).X3DSoundChannelNode::getGain());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<ChannelMerger &>(n).X3DSoundChannelNode::setGain(
+          nodeCast<ChannelMerger>(n).X3DSoundChannelNode::setGain(
               std::any_cast<SFFloat>(v));
         },
 
@@ -211,9 +208,9 @@ const FieldTable &ChannelMerger::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const ChannelMerger &>(n)
-                       .X3DSoundChannelNode::getGain(),
-                  &typeid(SFFloat)};
+          return {
+              &nodeCast<const ChannelMerger>(n).X3DSoundChannelNode::getGain(),
+              &typeid(SFFloat)};
         },
 
         X3DVersion{4, 0}});
@@ -222,13 +219,11 @@ const FieldTable &ChannelMerger::fields() const {
         "IS", X3DFieldType::SFNode, AccessType::InputOutput, "IS",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(
-              dynamic_cast<const ChannelMerger &>(n).X3DNode::getIS());
+          return std::any(nodeCast<const ChannelMerger>(n).X3DNode::getIS());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<ChannelMerger &>(n).X3DNode::setIS(
-              std::any_cast<SFNode>(v));
+          nodeCast<ChannelMerger>(n).X3DNode::setIS(std::any_cast<SFNode>(v));
         },
 
         nullptr, nullptr
@@ -236,7 +231,7 @@ const FieldTable &ChannelMerger::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const ChannelMerger &>(n).X3DNode::getIS(),
+          return {&nodeCast<const ChannelMerger>(n).X3DNode::getIS(),
                   &typeid(SFNode)};
         },
 
@@ -247,11 +242,11 @@ const FieldTable &ChannelMerger::fields() const {
 
         [](const X3DNode &n) -> std::any {
           return std::any(
-              dynamic_cast<const ChannelMerger &>(n).X3DNode::getMetadata());
+              nodeCast<const ChannelMerger>(n).X3DNode::getMetadata());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<ChannelMerger &>(n).X3DNode::setMetadata(
+          nodeCast<ChannelMerger>(n).X3DNode::setMetadata(
               std::any_cast<SFNode>(v));
         },
 
@@ -260,9 +255,8 @@ const FieldTable &ChannelMerger::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {
-              &dynamic_cast<const ChannelMerger &>(n).X3DNode::getMetadata(),
-              &typeid(SFNode)};
+          return {&nodeCast<const ChannelMerger>(n).X3DNode::getMetadata(),
+                  &typeid(SFNode)};
         },
 
         X3DVersion{4, 0}});
@@ -271,12 +265,11 @@ const FieldTable &ChannelMerger::fields() const {
         "DEF", X3DFieldType::SFString, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(
-              dynamic_cast<const ChannelMerger &>(n).X3DNode::getDEF());
+          return std::any(nodeCast<const ChannelMerger>(n).X3DNode::getDEF());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<ChannelMerger &>(n).X3DNode::setDEF(
+          nodeCast<ChannelMerger>(n).X3DNode::setDEF(
               std::any_cast<SFString>(v));
         },
 
@@ -285,7 +278,7 @@ const FieldTable &ChannelMerger::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const ChannelMerger &>(n).X3DNode::getDEF(),
+          return {&nodeCast<const ChannelMerger>(n).X3DNode::getDEF(),
                   &typeid(SFString)};
         },
 
@@ -295,12 +288,11 @@ const FieldTable &ChannelMerger::fields() const {
         "USE", X3DFieldType::SFString, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(
-              dynamic_cast<const ChannelMerger &>(n).X3DNode::getUSE());
+          return std::any(nodeCast<const ChannelMerger>(n).X3DNode::getUSE());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<ChannelMerger &>(n).X3DNode::setUSE(
+          nodeCast<ChannelMerger>(n).X3DNode::setUSE(
               std::any_cast<SFString>(v));
         },
 
@@ -309,7 +301,7 @@ const FieldTable &ChannelMerger::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const ChannelMerger &>(n).X3DNode::getUSE(),
+          return {&nodeCast<const ChannelMerger>(n).X3DNode::getUSE(),
                   &typeid(SFString)};
         },
 
@@ -320,11 +312,11 @@ const FieldTable &ChannelMerger::fields() const {
 
         [](const X3DNode &n) -> std::any {
           return std::any(
-              dynamic_cast<const ChannelMerger &>(n).X3DNode::getClass_());
+              nodeCast<const ChannelMerger>(n).X3DNode::getClass_());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<ChannelMerger &>(n).X3DNode::setClass_(
+          nodeCast<ChannelMerger>(n).X3DNode::setClass_(
               std::any_cast<SFString>(v));
         },
 
@@ -333,7 +325,7 @@ const FieldTable &ChannelMerger::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const ChannelMerger &>(n).X3DNode::getClass_(),
+          return {&nodeCast<const ChannelMerger>(n).X3DNode::getClass_(),
                   &typeid(SFString)};
         },
 
@@ -343,13 +335,11 @@ const FieldTable &ChannelMerger::fields() const {
         "id", X3DFieldType::SFString, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(
-              dynamic_cast<const ChannelMerger &>(n).X3DNode::getId());
+          return std::any(nodeCast<const ChannelMerger>(n).X3DNode::getId());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<ChannelMerger &>(n).X3DNode::setId(
-              std::any_cast<SFString>(v));
+          nodeCast<ChannelMerger>(n).X3DNode::setId(std::any_cast<SFString>(v));
         },
 
         nullptr, nullptr
@@ -357,7 +347,7 @@ const FieldTable &ChannelMerger::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const ChannelMerger &>(n).X3DNode::getId(),
+          return {&nodeCast<const ChannelMerger>(n).X3DNode::getId(),
                   &typeid(SFString)};
         },
 
@@ -367,12 +357,11 @@ const FieldTable &ChannelMerger::fields() const {
         "style", X3DFieldType::SFString, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(
-              dynamic_cast<const ChannelMerger &>(n).X3DNode::getStyle());
+          return std::any(nodeCast<const ChannelMerger>(n).X3DNode::getStyle());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<ChannelMerger &>(n).X3DNode::setStyle(
+          nodeCast<ChannelMerger>(n).X3DNode::setStyle(
               std::any_cast<SFString>(v));
         },
 
@@ -381,7 +370,7 @@ const FieldTable &ChannelMerger::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const ChannelMerger &>(n).X3DNode::getStyle(),
+          return {&nodeCast<const ChannelMerger>(n).X3DNode::getStyle(),
                   &typeid(SFString)};
         },
 

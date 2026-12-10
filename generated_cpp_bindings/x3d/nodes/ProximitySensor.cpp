@@ -19,12 +19,11 @@ const FieldTable &ProximitySensor::fields() const {
         "center", X3DFieldType::SFVec3f, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const ProximitySensor &>(n).getCenter());
+          return std::any(nodeCast<const ProximitySensor>(n).getCenter());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<ProximitySensor &>(n).setCenter(
-              std::any_cast<SFVec3f>(v));
+          nodeCast<ProximitySensor>(n).setCenter(std::any_cast<SFVec3f>(v));
         },
 
         nullptr, nullptr
@@ -32,7 +31,7 @@ const FieldTable &ProximitySensor::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const ProximitySensor &>(n).getCenter(),
+          return {&nodeCast<const ProximitySensor>(n).getCenter(),
                   &typeid(SFVec3f)};
         },
 
@@ -43,12 +42,12 @@ const FieldTable &ProximitySensor::fields() const {
         AccessType::OutputOnly, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const ProximitySensor &>(n)
-                              .getCenterOfRotation_changed());
+          return std::any(
+              nodeCast<const ProximitySensor>(n).getCenterOfRotation_changed());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<ProximitySensor &>(n).emitCenterOfRotation_changed(
+          nodeCast<ProximitySensor>(n).emitCenterOfRotation_changed(
               std::any_cast<SFVec3f>(v));
         },
 
@@ -57,9 +56,9 @@ const FieldTable &ProximitySensor::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const ProximitySensor &>(n)
-                       .getCenterOfRotation_changed(),
-                  &typeid(SFVec3f)};
+          return {
+              &nodeCast<const ProximitySensor>(n).getCenterOfRotation_changed(),
+              &typeid(SFVec3f)};
         },
 
         X3DVersion{3, 0}});
@@ -68,12 +67,12 @@ const FieldTable &ProximitySensor::fields() const {
         "description", X3DFieldType::SFString, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const ProximitySensor &>(n)
+          return std::any(nodeCast<const ProximitySensor>(n)
                               .X3DSensorNode::getDescription());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<ProximitySensor &>(n).X3DSensorNode::setDescription(
+          nodeCast<ProximitySensor>(n).X3DSensorNode::setDescription(
               std::any_cast<SFString>(v));
         },
 
@@ -82,7 +81,7 @@ const FieldTable &ProximitySensor::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const ProximitySensor &>(n)
+          return {&nodeCast<const ProximitySensor>(n)
                        .X3DSensorNode::getDescription(),
                   &typeid(SFString)};
         },
@@ -93,12 +92,12 @@ const FieldTable &ProximitySensor::fields() const {
         "enabled", X3DFieldType::SFBool, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const ProximitySensor &>(n)
-                              .X3DSensorNode::getEnabled());
+          return std::any(
+              nodeCast<const ProximitySensor>(n).X3DSensorNode::getEnabled());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<ProximitySensor &>(n).X3DSensorNode::setEnabled(
+          nodeCast<ProximitySensor>(n).X3DSensorNode::setEnabled(
               std::any_cast<SFBool>(v));
         },
 
@@ -107,9 +106,9 @@ const FieldTable &ProximitySensor::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const ProximitySensor &>(n)
-                       .X3DSensorNode::getEnabled(),
-                  &typeid(SFBool)};
+          return {
+              &nodeCast<const ProximitySensor>(n).X3DSensorNode::getEnabled(),
+              &typeid(SFBool)};
         },
 
         X3DVersion{3, 0}});
@@ -118,13 +117,11 @@ const FieldTable &ProximitySensor::fields() const {
         "enterTime", X3DFieldType::SFTime, AccessType::OutputOnly, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(
-              dynamic_cast<const ProximitySensor &>(n).getEnterTime());
+          return std::any(nodeCast<const ProximitySensor>(n).getEnterTime());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<ProximitySensor &>(n).emitEnterTime(
-              std::any_cast<SFTime>(v));
+          nodeCast<ProximitySensor>(n).emitEnterTime(std::any_cast<SFTime>(v));
         },
 
         nullptr, nullptr
@@ -132,7 +129,7 @@ const FieldTable &ProximitySensor::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const ProximitySensor &>(n).getEnterTime(),
+          return {&nodeCast<const ProximitySensor>(n).getEnterTime(),
                   &typeid(SFTime)};
         },
 
@@ -142,13 +139,11 @@ const FieldTable &ProximitySensor::fields() const {
         "exitTime", X3DFieldType::SFTime, AccessType::OutputOnly, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(
-              dynamic_cast<const ProximitySensor &>(n).getExitTime());
+          return std::any(nodeCast<const ProximitySensor>(n).getExitTime());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<ProximitySensor &>(n).emitExitTime(
-              std::any_cast<SFTime>(v));
+          nodeCast<ProximitySensor>(n).emitExitTime(std::any_cast<SFTime>(v));
         },
 
         nullptr, nullptr
@@ -156,7 +151,7 @@ const FieldTable &ProximitySensor::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const ProximitySensor &>(n).getExitTime(),
+          return {&nodeCast<const ProximitySensor>(n).getExitTime(),
                   &typeid(SFTime)};
         },
 
@@ -166,13 +161,11 @@ const FieldTable &ProximitySensor::fields() const {
         "IS", X3DFieldType::SFNode, AccessType::InputOutput, "IS",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(
-              dynamic_cast<const ProximitySensor &>(n).X3DNode::getIS());
+          return std::any(nodeCast<const ProximitySensor>(n).X3DNode::getIS());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<ProximitySensor &>(n).X3DNode::setIS(
-              std::any_cast<SFNode>(v));
+          nodeCast<ProximitySensor>(n).X3DNode::setIS(std::any_cast<SFNode>(v));
         },
 
         nullptr, nullptr
@@ -180,7 +173,7 @@ const FieldTable &ProximitySensor::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const ProximitySensor &>(n).X3DNode::getIS(),
+          return {&nodeCast<const ProximitySensor>(n).X3DNode::getIS(),
                   &typeid(SFNode)};
         },
 
@@ -190,12 +183,12 @@ const FieldTable &ProximitySensor::fields() const {
         "isActive", X3DFieldType::SFBool, AccessType::OutputOnly, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const ProximitySensor &>(n)
-                              .X3DSensorNode::getIsActive());
+          return std::any(
+              nodeCast<const ProximitySensor>(n).X3DSensorNode::getIsActive());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<ProximitySensor &>(n).X3DSensorNode::emitIsActive(
+          nodeCast<ProximitySensor>(n).X3DSensorNode::emitIsActive(
               std::any_cast<SFBool>(v));
         },
 
@@ -204,9 +197,9 @@ const FieldTable &ProximitySensor::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const ProximitySensor &>(n)
-                       .X3DSensorNode::getIsActive(),
-                  &typeid(SFBool)};
+          return {
+              &nodeCast<const ProximitySensor>(n).X3DSensorNode::getIsActive(),
+              &typeid(SFBool)};
         },
 
         X3DVersion{3, 0}});
@@ -216,11 +209,11 @@ const FieldTable &ProximitySensor::fields() const {
 
         [](const X3DNode &n) -> std::any {
           return std::any(
-              dynamic_cast<const ProximitySensor &>(n).X3DNode::getMetadata());
+              nodeCast<const ProximitySensor>(n).X3DNode::getMetadata());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<ProximitySensor &>(n).X3DNode::setMetadata(
+          nodeCast<ProximitySensor>(n).X3DNode::setMetadata(
               std::any_cast<SFNode>(v));
         },
 
@@ -229,49 +222,47 @@ const FieldTable &ProximitySensor::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {
-              &dynamic_cast<const ProximitySensor &>(n).X3DNode::getMetadata(),
-              &typeid(SFNode)};
+          return {&nodeCast<const ProximitySensor>(n).X3DNode::getMetadata(),
+                  &typeid(SFNode)};
         },
 
         X3DVersion{3, 0}});
 
-    t.push_back(
-        FieldInfo{"orientation_changed", X3DFieldType::SFRotation,
-                  AccessType::OutputOnly, "",
+    t.push_back(FieldInfo{
+        "orientation_changed", X3DFieldType::SFRotation, AccessType::OutputOnly,
+        "",
 
-                  [](const X3DNode &n) -> std::any {
-                    return std::any(dynamic_cast<const ProximitySensor &>(n)
-                                        .getOrientation_changed());
-                  },
+        [](const X3DNode &n) -> std::any {
+          return std::any(
+              nodeCast<const ProximitySensor>(n).getOrientation_changed());
+        },
 
-                  [](X3DNode &n, const std::any &v) {
-                    dynamic_cast<ProximitySensor &>(n).emitOrientation_changed(
-                        std::any_cast<SFRotation>(v));
-                  },
+        [](X3DNode &n, const std::any &v) {
+          nodeCast<ProximitySensor>(n).emitOrientation_changed(
+              std::any_cast<SFRotation>(v));
+        },
 
-                  nullptr, nullptr
+        nullptr, nullptr
 
-                  ,
+        ,
 
-                  [](const X3DNode &n) -> FieldView {
-                    return {&dynamic_cast<const ProximitySensor &>(n)
-                                 .getOrientation_changed(),
-                            &typeid(SFRotation)};
-                  },
+        [](const X3DNode &n) -> FieldView {
+          return {&nodeCast<const ProximitySensor>(n).getOrientation_changed(),
+                  &typeid(SFRotation)};
+        },
 
-                  X3DVersion{3, 0}});
+        X3DVersion{3, 0}});
 
     t.push_back(FieldInfo{
         "position_changed", X3DFieldType::SFVec3f, AccessType::OutputOnly, "",
 
         [](const X3DNode &n) -> std::any {
           return std::any(
-              dynamic_cast<const ProximitySensor &>(n).getPosition_changed());
+              nodeCast<const ProximitySensor>(n).getPosition_changed());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<ProximitySensor &>(n).emitPosition_changed(
+          nodeCast<ProximitySensor>(n).emitPosition_changed(
               std::any_cast<SFVec3f>(v));
         },
 
@@ -280,9 +271,8 @@ const FieldTable &ProximitySensor::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {
-              &dynamic_cast<const ProximitySensor &>(n).getPosition_changed(),
-              &typeid(SFVec3f)};
+          return {&nodeCast<const ProximitySensor>(n).getPosition_changed(),
+                  &typeid(SFVec3f)};
         },
 
         X3DVersion{3, 0}});
@@ -291,12 +281,12 @@ const FieldTable &ProximitySensor::fields() const {
         FieldInfo{"size", X3DFieldType::SFVec3f, AccessType::InputOutput, "",
 
                   [](const X3DNode &n) -> std::any {
-                    return std::any(dynamic_cast<const ProximitySensor &>(n)
+                    return std::any(nodeCast<const ProximitySensor>(n)
                                         .X3DEnvironmentalSensorNode::getSize());
                   },
 
                   [](X3DNode &n, const std::any &v) {
-                    dynamic_cast<ProximitySensor &>(n)
+                    nodeCast<ProximitySensor>(n)
                         .X3DEnvironmentalSensorNode::setSizeUnchecked(
                             std::any_cast<SFVec3f>(v));
                   },
@@ -306,7 +296,7 @@ const FieldTable &ProximitySensor::fields() const {
                   ,
 
                   [](const X3DNode &n) -> FieldView {
-                    return {&dynamic_cast<const ProximitySensor &>(n)
+                    return {&nodeCast<const ProximitySensor>(n)
                                  .X3DEnvironmentalSensorNode::getSize(),
                             &typeid(SFVec3f)};
                   },
@@ -317,12 +307,11 @@ const FieldTable &ProximitySensor::fields() const {
         "DEF", X3DFieldType::SFString, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(
-              dynamic_cast<const ProximitySensor &>(n).X3DNode::getDEF());
+          return std::any(nodeCast<const ProximitySensor>(n).X3DNode::getDEF());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<ProximitySensor &>(n).X3DNode::setDEF(
+          nodeCast<ProximitySensor>(n).X3DNode::setDEF(
               std::any_cast<SFString>(v));
         },
 
@@ -331,7 +320,7 @@ const FieldTable &ProximitySensor::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const ProximitySensor &>(n).X3DNode::getDEF(),
+          return {&nodeCast<const ProximitySensor>(n).X3DNode::getDEF(),
                   &typeid(SFString)};
         },
 
@@ -341,12 +330,11 @@ const FieldTable &ProximitySensor::fields() const {
         "USE", X3DFieldType::SFString, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(
-              dynamic_cast<const ProximitySensor &>(n).X3DNode::getUSE());
+          return std::any(nodeCast<const ProximitySensor>(n).X3DNode::getUSE());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<ProximitySensor &>(n).X3DNode::setUSE(
+          nodeCast<ProximitySensor>(n).X3DNode::setUSE(
               std::any_cast<SFString>(v));
         },
 
@@ -355,7 +343,7 @@ const FieldTable &ProximitySensor::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const ProximitySensor &>(n).X3DNode::getUSE(),
+          return {&nodeCast<const ProximitySensor>(n).X3DNode::getUSE(),
                   &typeid(SFString)};
         },
 
@@ -366,11 +354,11 @@ const FieldTable &ProximitySensor::fields() const {
 
         [](const X3DNode &n) -> std::any {
           return std::any(
-              dynamic_cast<const ProximitySensor &>(n).X3DNode::getClass_());
+              nodeCast<const ProximitySensor>(n).X3DNode::getClass_());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<ProximitySensor &>(n).X3DNode::setClass_(
+          nodeCast<ProximitySensor>(n).X3DNode::setClass_(
               std::any_cast<SFString>(v));
         },
 
@@ -379,9 +367,8 @@ const FieldTable &ProximitySensor::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {
-              &dynamic_cast<const ProximitySensor &>(n).X3DNode::getClass_(),
-              &typeid(SFString)};
+          return {&nodeCast<const ProximitySensor>(n).X3DNode::getClass_(),
+                  &typeid(SFString)};
         },
 
         X3DVersion{3, 0}});
@@ -390,12 +377,11 @@ const FieldTable &ProximitySensor::fields() const {
         "id", X3DFieldType::SFString, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(
-              dynamic_cast<const ProximitySensor &>(n).X3DNode::getId());
+          return std::any(nodeCast<const ProximitySensor>(n).X3DNode::getId());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<ProximitySensor &>(n).X3DNode::setId(
+          nodeCast<ProximitySensor>(n).X3DNode::setId(
               std::any_cast<SFString>(v));
         },
 
@@ -404,7 +390,7 @@ const FieldTable &ProximitySensor::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const ProximitySensor &>(n).X3DNode::getId(),
+          return {&nodeCast<const ProximitySensor>(n).X3DNode::getId(),
                   &typeid(SFString)};
         },
 
@@ -415,11 +401,11 @@ const FieldTable &ProximitySensor::fields() const {
 
         [](const X3DNode &n) -> std::any {
           return std::any(
-              dynamic_cast<const ProximitySensor &>(n).X3DNode::getStyle());
+              nodeCast<const ProximitySensor>(n).X3DNode::getStyle());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<ProximitySensor &>(n).X3DNode::setStyle(
+          nodeCast<ProximitySensor>(n).X3DNode::setStyle(
               std::any_cast<SFString>(v));
         },
 
@@ -428,7 +414,7 @@ const FieldTable &ProximitySensor::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const ProximitySensor &>(n).X3DNode::getStyle(),
+          return {&nodeCast<const ProximitySensor>(n).X3DNode::getStyle(),
                   &typeid(SFString)};
         },
 

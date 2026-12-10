@@ -26,7 +26,7 @@
 
 namespace x3d::runtime {
 
-struct Scene;
+class Scene;
 
 /// The innermost Anchor on the pick path. Returns null if the pick has none.
 inline X3DNode *resolveAnchor(const PickResult &pick) {

@@ -19,12 +19,12 @@ const FieldTable &OrthoViewpoint::fields() const {
         "bindTime", X3DFieldType::SFTime, AccessType::OutputOnly, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const OrthoViewpoint &>(n)
-                              .X3DBindableNode::getBindTime());
+          return std::any(
+              nodeCast<const OrthoViewpoint>(n).X3DBindableNode::getBindTime());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<OrthoViewpoint &>(n).X3DBindableNode::emitBindTime(
+          nodeCast<OrthoViewpoint>(n).X3DBindableNode::emitBindTime(
               std::any_cast<SFTime>(v));
         },
 
@@ -33,9 +33,9 @@ const FieldTable &OrthoViewpoint::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const OrthoViewpoint &>(n)
-                       .X3DBindableNode::getBindTime(),
-                  &typeid(SFTime)};
+          return {
+              &nodeCast<const OrthoViewpoint>(n).X3DBindableNode::getBindTime(),
+              &typeid(SFTime)};
         },
 
         X3DVersion{3, 2}});
@@ -45,11 +45,11 @@ const FieldTable &OrthoViewpoint::fields() const {
 
         [](const X3DNode &n) -> std::any {
           return std::any(
-              dynamic_cast<const OrthoViewpoint &>(n).getCenterOfRotation());
+              nodeCast<const OrthoViewpoint>(n).getCenterOfRotation());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<OrthoViewpoint &>(n).setCenterOfRotation(
+          nodeCast<OrthoViewpoint>(n).setCenterOfRotation(
               std::any_cast<SFVec3f>(v));
         },
 
@@ -58,9 +58,8 @@ const FieldTable &OrthoViewpoint::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {
-              &dynamic_cast<const OrthoViewpoint &>(n).getCenterOfRotation(),
-              &typeid(SFVec3f)};
+          return {&nodeCast<const OrthoViewpoint>(n).getCenterOfRotation(),
+                  &typeid(SFVec3f)};
         },
 
         X3DVersion{3, 2}});
@@ -69,12 +68,12 @@ const FieldTable &OrthoViewpoint::fields() const {
         "description", X3DFieldType::SFString, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const OrthoViewpoint &>(n)
+          return std::any(nodeCast<const OrthoViewpoint>(n)
                               .X3DViewpointNode::getDescription());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<OrthoViewpoint &>(n).X3DViewpointNode::setDescription(
+          nodeCast<OrthoViewpoint>(n).X3DViewpointNode::setDescription(
               std::any_cast<SFString>(v));
         },
 
@@ -83,7 +82,7 @@ const FieldTable &OrthoViewpoint::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const OrthoViewpoint &>(n)
+          return {&nodeCast<const OrthoViewpoint>(n)
                        .X3DViewpointNode::getDescription(),
                   &typeid(SFString)};
         },
@@ -94,12 +93,12 @@ const FieldTable &OrthoViewpoint::fields() const {
         "farDistance", X3DFieldType::SFFloat, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const OrthoViewpoint &>(n)
+          return std::any(nodeCast<const OrthoViewpoint>(n)
                               .X3DViewpointNode::getFarDistance());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<OrthoViewpoint &>(n).X3DViewpointNode::setFarDistance(
+          nodeCast<OrthoViewpoint>(n).X3DViewpointNode::setFarDistance(
               std::any_cast<SFFloat>(v));
         },
 
@@ -108,7 +107,7 @@ const FieldTable &OrthoViewpoint::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const OrthoViewpoint &>(n)
+          return {&nodeCast<const OrthoViewpoint>(n)
                        .X3DViewpointNode::getFarDistance(),
                   &typeid(SFFloat)};
         },
@@ -119,13 +118,11 @@ const FieldTable &OrthoViewpoint::fields() const {
         "fieldOfView", X3DFieldType::MFFloat, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(
-              dynamic_cast<const OrthoViewpoint &>(n).getFieldOfView());
+          return std::any(nodeCast<const OrthoViewpoint>(n).getFieldOfView());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<OrthoViewpoint &>(n).setFieldOfView(
-              std::any_cast<MFFloat>(v));
+          nodeCast<OrthoViewpoint>(n).setFieldOfView(std::any_cast<MFFloat>(v));
         },
 
         nullptr, nullptr
@@ -133,7 +130,7 @@ const FieldTable &OrthoViewpoint::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const OrthoViewpoint &>(n).getFieldOfView(),
+          return {&nodeCast<const OrthoViewpoint>(n).getFieldOfView(),
                   &typeid(MFFloat)};
         },
 
@@ -143,13 +140,11 @@ const FieldTable &OrthoViewpoint::fields() const {
         "IS", X3DFieldType::SFNode, AccessType::InputOutput, "IS",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(
-              dynamic_cast<const OrthoViewpoint &>(n).X3DNode::getIS());
+          return std::any(nodeCast<const OrthoViewpoint>(n).X3DNode::getIS());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<OrthoViewpoint &>(n).X3DNode::setIS(
-              std::any_cast<SFNode>(v));
+          nodeCast<OrthoViewpoint>(n).X3DNode::setIS(std::any_cast<SFNode>(v));
         },
 
         nullptr, nullptr
@@ -157,7 +152,7 @@ const FieldTable &OrthoViewpoint::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const OrthoViewpoint &>(n).X3DNode::getIS(),
+          return {&nodeCast<const OrthoViewpoint>(n).X3DNode::getIS(),
                   &typeid(SFNode)};
         },
 
@@ -167,12 +162,12 @@ const FieldTable &OrthoViewpoint::fields() const {
         "isBound", X3DFieldType::SFBool, AccessType::OutputOnly, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const OrthoViewpoint &>(n)
-                              .X3DBindableNode::getIsBound());
+          return std::any(
+              nodeCast<const OrthoViewpoint>(n).X3DBindableNode::getIsBound());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<OrthoViewpoint &>(n).X3DBindableNode::emitIsBound(
+          nodeCast<OrthoViewpoint>(n).X3DBindableNode::emitIsBound(
               std::any_cast<SFBool>(v));
         },
 
@@ -181,49 +176,24 @@ const FieldTable &OrthoViewpoint::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const OrthoViewpoint &>(n)
-                       .X3DBindableNode::getIsBound(),
-                  &typeid(SFBool)};
+          return {
+              &nodeCast<const OrthoViewpoint>(n).X3DBindableNode::getIsBound(),
+              &typeid(SFBool)};
         },
 
         X3DVersion{3, 2}});
 
-    t.push_back(
-        FieldInfo{"jump", X3DFieldType::SFBool, AccessType::InputOutput, "",
-
-                  [](const X3DNode &n) -> std::any {
-                    return std::any(dynamic_cast<const OrthoViewpoint &>(n)
-                                        .X3DViewpointNode::getJump());
-                  },
-
-                  [](X3DNode &n, const std::any &v) {
-                    dynamic_cast<OrthoViewpoint &>(n).X3DViewpointNode::setJump(
-                        std::any_cast<SFBool>(v));
-                  },
-
-                  nullptr, nullptr
-
-                  ,
-
-                  [](const X3DNode &n) -> FieldView {
-                    return {&dynamic_cast<const OrthoViewpoint &>(n)
-                                 .X3DViewpointNode::getJump(),
-                            &typeid(SFBool)};
-                  },
-
-                  X3DVersion{3, 2}});
-
     t.push_back(FieldInfo{
-        "metadata", X3DFieldType::SFNode, AccessType::InputOutput, "metadata",
+        "jump", X3DFieldType::SFBool, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
           return std::any(
-              dynamic_cast<const OrthoViewpoint &>(n).X3DNode::getMetadata());
+              nodeCast<const OrthoViewpoint>(n).X3DViewpointNode::getJump());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<OrthoViewpoint &>(n).X3DNode::setMetadata(
-              std::any_cast<SFNode>(v));
+          nodeCast<OrthoViewpoint>(n).X3DViewpointNode::setJump(
+              std::any_cast<SFBool>(v));
         },
 
         nullptr, nullptr
@@ -232,8 +202,32 @@ const FieldTable &OrthoViewpoint::fields() const {
 
         [](const X3DNode &n) -> FieldView {
           return {
-              &dynamic_cast<const OrthoViewpoint &>(n).X3DNode::getMetadata(),
-              &typeid(SFNode)};
+              &nodeCast<const OrthoViewpoint>(n).X3DViewpointNode::getJump(),
+              &typeid(SFBool)};
+        },
+
+        X3DVersion{3, 2}});
+
+    t.push_back(FieldInfo{
+        "metadata", X3DFieldType::SFNode, AccessType::InputOutput, "metadata",
+
+        [](const X3DNode &n) -> std::any {
+          return std::any(
+              nodeCast<const OrthoViewpoint>(n).X3DNode::getMetadata());
+        },
+
+        [](X3DNode &n, const std::any &v) {
+          nodeCast<OrthoViewpoint>(n).X3DNode::setMetadata(
+              std::any_cast<SFNode>(v));
+        },
+
+        nullptr, nullptr
+
+        ,
+
+        [](const X3DNode &n) -> FieldView {
+          return {&nodeCast<const OrthoViewpoint>(n).X3DNode::getMetadata(),
+                  &typeid(SFNode)};
         },
 
         X3DVersion{3, 2}});
@@ -243,12 +237,12 @@ const FieldTable &OrthoViewpoint::fields() const {
         "navigationInfo",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const OrthoViewpoint &>(n)
+          return std::any(nodeCast<const OrthoViewpoint>(n)
                               .X3DViewpointNode::getNavigationInfo());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<OrthoViewpoint &>(n).X3DViewpointNode::setNavigationInfo(
+          nodeCast<OrthoViewpoint>(n).X3DViewpointNode::setNavigationInfo(
               std::any_cast<SFNode>(v));
         },
 
@@ -257,7 +251,7 @@ const FieldTable &OrthoViewpoint::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const OrthoViewpoint &>(n)
+          return {&nodeCast<const OrthoViewpoint>(n)
                        .X3DViewpointNode::getNavigationInfo(),
                   &typeid(SFNode)};
         },
@@ -268,12 +262,12 @@ const FieldTable &OrthoViewpoint::fields() const {
         "nearDistance", X3DFieldType::SFFloat, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const OrthoViewpoint &>(n)
+          return std::any(nodeCast<const OrthoViewpoint>(n)
                               .X3DViewpointNode::getNearDistance());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<OrthoViewpoint &>(n).X3DViewpointNode::setNearDistance(
+          nodeCast<OrthoViewpoint>(n).X3DViewpointNode::setNearDistance(
               std::any_cast<SFFloat>(v));
         },
 
@@ -282,7 +276,7 @@ const FieldTable &OrthoViewpoint::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const OrthoViewpoint &>(n)
+          return {&nodeCast<const OrthoViewpoint>(n)
                        .X3DViewpointNode::getNearDistance(),
                   &typeid(SFFloat)};
         },
@@ -293,12 +287,12 @@ const FieldTable &OrthoViewpoint::fields() const {
         "orientation", X3DFieldType::SFRotation, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const OrthoViewpoint &>(n)
+          return std::any(nodeCast<const OrthoViewpoint>(n)
                               .X3DViewpointNode::getOrientation());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<OrthoViewpoint &>(n).X3DViewpointNode::setOrientation(
+          nodeCast<OrthoViewpoint>(n).X3DViewpointNode::setOrientation(
               std::any_cast<SFRotation>(v));
         },
 
@@ -307,7 +301,7 @@ const FieldTable &OrthoViewpoint::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const OrthoViewpoint &>(n)
+          return {&nodeCast<const OrthoViewpoint>(n)
                        .X3DViewpointNode::getOrientation(),
                   &typeid(SFRotation)};
         },
@@ -318,13 +312,11 @@ const FieldTable &OrthoViewpoint::fields() const {
         "position", X3DFieldType::SFVec3f, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(
-              dynamic_cast<const OrthoViewpoint &>(n).getPosition());
+          return std::any(nodeCast<const OrthoViewpoint>(n).getPosition());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<OrthoViewpoint &>(n).setPosition(
-              std::any_cast<SFVec3f>(v));
+          nodeCast<OrthoViewpoint>(n).setPosition(std::any_cast<SFVec3f>(v));
         },
 
         nullptr, nullptr
@@ -332,7 +324,7 @@ const FieldTable &OrthoViewpoint::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const OrthoViewpoint &>(n).getPosition(),
+          return {&nodeCast<const OrthoViewpoint>(n).getPosition(),
                   &typeid(SFVec3f)};
         },
 
@@ -342,13 +334,13 @@ const FieldTable &OrthoViewpoint::fields() const {
         "retainUserOffsets", X3DFieldType::SFBool, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const OrthoViewpoint &>(n)
+          return std::any(nodeCast<const OrthoViewpoint>(n)
                               .X3DViewpointNode::getRetainUserOffsets());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<OrthoViewpoint &>(n)
-              .X3DViewpointNode::setRetainUserOffsets(std::any_cast<SFBool>(v));
+          nodeCast<OrthoViewpoint>(n).X3DViewpointNode::setRetainUserOffsets(
+              std::any_cast<SFBool>(v));
         },
 
         nullptr, nullptr
@@ -356,41 +348,41 @@ const FieldTable &OrthoViewpoint::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const OrthoViewpoint &>(n)
+          return {&nodeCast<const OrthoViewpoint>(n)
                        .X3DViewpointNode::getRetainUserOffsets(),
                   &typeid(SFBool)};
         },
 
         X3DVersion{3, 2}});
 
-    t.push_back(FieldInfo{
-        "set_bind", X3DFieldType::SFBool, AccessType::InputOnly, "",
+    t.push_back(
+        FieldInfo{"set_bind", X3DFieldType::SFBool, AccessType::InputOnly, "",
 
-        nullptr,
+                  nullptr,
 
-        [](X3DNode &n, const std::any &v) {
-          dynamic_cast<OrthoViewpoint &>(n).X3DBindableNode::onSet_bind(
-              std::any_cast<SFBool>(v));
-        },
+                  [](X3DNode &n, const std::any &v) {
+                    nodeCast<OrthoViewpoint>(n).X3DBindableNode::onSet_bind(
+                        std::any_cast<SFBool>(v));
+                  },
 
-        nullptr, nullptr
+                  nullptr, nullptr
 
-        ,
+                  ,
 
-        nullptr,
+                  nullptr,
 
-        X3DVersion{3, 2}});
+                  X3DVersion{3, 2}});
 
     t.push_back(FieldInfo{
         "viewAll", X3DFieldType::SFBool, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const OrthoViewpoint &>(n)
-                              .X3DViewpointNode::getViewAll());
+          return std::any(
+              nodeCast<const OrthoViewpoint>(n).X3DViewpointNode::getViewAll());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<OrthoViewpoint &>(n).X3DViewpointNode::setViewAll(
+          nodeCast<OrthoViewpoint>(n).X3DViewpointNode::setViewAll(
               std::any_cast<SFBool>(v));
         },
 
@@ -399,9 +391,9 @@ const FieldTable &OrthoViewpoint::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const OrthoViewpoint &>(n)
-                       .X3DViewpointNode::getViewAll(),
-                  &typeid(SFBool)};
+          return {
+              &nodeCast<const OrthoViewpoint>(n).X3DViewpointNode::getViewAll(),
+              &typeid(SFBool)};
         },
 
         X3DVersion{4, 0}});
@@ -410,12 +402,11 @@ const FieldTable &OrthoViewpoint::fields() const {
         "DEF", X3DFieldType::SFString, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(
-              dynamic_cast<const OrthoViewpoint &>(n).X3DNode::getDEF());
+          return std::any(nodeCast<const OrthoViewpoint>(n).X3DNode::getDEF());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<OrthoViewpoint &>(n).X3DNode::setDEF(
+          nodeCast<OrthoViewpoint>(n).X3DNode::setDEF(
               std::any_cast<SFString>(v));
         },
 
@@ -424,7 +415,7 @@ const FieldTable &OrthoViewpoint::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const OrthoViewpoint &>(n).X3DNode::getDEF(),
+          return {&nodeCast<const OrthoViewpoint>(n).X3DNode::getDEF(),
                   &typeid(SFString)};
         },
 
@@ -434,12 +425,11 @@ const FieldTable &OrthoViewpoint::fields() const {
         "USE", X3DFieldType::SFString, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(
-              dynamic_cast<const OrthoViewpoint &>(n).X3DNode::getUSE());
+          return std::any(nodeCast<const OrthoViewpoint>(n).X3DNode::getUSE());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<OrthoViewpoint &>(n).X3DNode::setUSE(
+          nodeCast<OrthoViewpoint>(n).X3DNode::setUSE(
               std::any_cast<SFString>(v));
         },
 
@@ -448,7 +438,7 @@ const FieldTable &OrthoViewpoint::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const OrthoViewpoint &>(n).X3DNode::getUSE(),
+          return {&nodeCast<const OrthoViewpoint>(n).X3DNode::getUSE(),
                   &typeid(SFString)};
         },
 
@@ -459,11 +449,11 @@ const FieldTable &OrthoViewpoint::fields() const {
 
         [](const X3DNode &n) -> std::any {
           return std::any(
-              dynamic_cast<const OrthoViewpoint &>(n).X3DNode::getClass_());
+              nodeCast<const OrthoViewpoint>(n).X3DNode::getClass_());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<OrthoViewpoint &>(n).X3DNode::setClass_(
+          nodeCast<OrthoViewpoint>(n).X3DNode::setClass_(
               std::any_cast<SFString>(v));
         },
 
@@ -472,7 +462,7 @@ const FieldTable &OrthoViewpoint::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const OrthoViewpoint &>(n).X3DNode::getClass_(),
+          return {&nodeCast<const OrthoViewpoint>(n).X3DNode::getClass_(),
                   &typeid(SFString)};
         },
 
@@ -482,12 +472,11 @@ const FieldTable &OrthoViewpoint::fields() const {
         "id", X3DFieldType::SFString, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(
-              dynamic_cast<const OrthoViewpoint &>(n).X3DNode::getId());
+          return std::any(nodeCast<const OrthoViewpoint>(n).X3DNode::getId());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<OrthoViewpoint &>(n).X3DNode::setId(
+          nodeCast<OrthoViewpoint>(n).X3DNode::setId(
               std::any_cast<SFString>(v));
         },
 
@@ -496,7 +485,7 @@ const FieldTable &OrthoViewpoint::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const OrthoViewpoint &>(n).X3DNode::getId(),
+          return {&nodeCast<const OrthoViewpoint>(n).X3DNode::getId(),
                   &typeid(SFString)};
         },
 
@@ -507,11 +496,11 @@ const FieldTable &OrthoViewpoint::fields() const {
 
         [](const X3DNode &n) -> std::any {
           return std::any(
-              dynamic_cast<const OrthoViewpoint &>(n).X3DNode::getStyle());
+              nodeCast<const OrthoViewpoint>(n).X3DNode::getStyle());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<OrthoViewpoint &>(n).X3DNode::setStyle(
+          nodeCast<OrthoViewpoint>(n).X3DNode::setStyle(
               std::any_cast<SFString>(v));
         },
 
@@ -520,7 +509,7 @@ const FieldTable &OrthoViewpoint::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const OrthoViewpoint &>(n).X3DNode::getStyle(),
+          return {&nodeCast<const OrthoViewpoint>(n).X3DNode::getStyle(),
                   &typeid(SFString)};
         },
 

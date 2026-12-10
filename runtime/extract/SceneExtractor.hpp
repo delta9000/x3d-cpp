@@ -648,6 +648,12 @@ private:
   void assignLayerScope(RenderItem &rec, const PathKey &path);
 
   void refreshSelection(RenderDelta &delta);
+  // Re-walk only the subtrees below the selection placements in `changed`
+  // (paths whose Switch/LOD choice moved this tick). Returns false, having
+  // changed nothing, when the scene holds state a subtree walk cannot keep
+  // exact (census_.scopedSelection) or the options ask for the full walk;
+  // the caller then runs refreshSelection.
+  bool refreshSelectionScoped(RenderDelta &delta, std::vector<PathKey> changed);
 
   // The base URL recorded for `n` (Scene::nodeBaseUrls), else the configured
   // base. nodeBaseUrls is keyed by ownership, so a raw pointer needs a scan;
@@ -658,6 +664,8 @@ private:
   // Re-collect the rendered light list and the dependencies that decide when
   // to collect it again; snapshotLights() indices are left as they are.
   std::vector<LightDesc> collectTrackedLights();
+  // Retake census_ when forced or when the scene topology revision moved.
+  void refreshCensus(bool force);
 
   // An LOD the geometry walk also selects is compared by selectionPlacements_.
   void dropCoveredLightSelections();
@@ -711,6 +719,9 @@ private:
     Mat4 local;
   };
   using LocalXfCache = std::unordered_map<const X3DNode *, LocalXf>;
+  // delta()'s local frames, kept across deltas: each delta drops the nodes its
+  // tick changed, and every snapshot clears it (node addresses can be reused).
+  LocalXfCache deltaLocalXf_;
 
   // The eye and up vectors are fixed for one extraction pass, but every
   // context query recomputes the bound viewpoint's world pose with a scene
@@ -917,6 +928,13 @@ private:
                            const X3DNode *geom, const X3DNode *appearance);
 
   static void appendDep(DepMap &m, const X3DNode *n, RenderItemId id);
+  // appendDep, or, while depRetire_ is set, queue the entry for removal.
+  void recordDep(DepMap &m, const X3DNode *n, RenderItemId id);
+  // Remove one item's transform/geometry/material entries, found by
+  // repeating buildReverseIndices for its stored path. Queued in depRetire_
+  // and applied by applyDepRetire(), one pass per dependency list.
+  void retireReverseIndices(RenderItemId id);
+  void applyDepRetire();
 
   // Recurse the appearance subtree via SFNode/MFNode slots, recording each node
   // -> id in materialDeps_. Bounded by `seen` against a USE cycle.
@@ -965,6 +983,24 @@ private:
   // §27.4.8: each NURBS surface held by a NurbsSet -> that set (the first in
   // scene order when several hold it). Rebuilt by every snapshot.
   std::unordered_map<const X3DNode *, const X3DNode *> nurbsSetOf_;
+  // Which whole-scene collections can find anything (one node pass per
+  // topology revision): a scene without lights, LocalFogs, RenderedTextures
+  // or FontLibraries skips those walks on every snapshot and selection refresh.
+  struct Census {
+    bool valid = false;
+    std::uint64_t revision = 0;
+    bool lights = false, localFogs = false, renderedTextures = false, fontLibraries = false;
+    // Some node keeps per-path state a subtree re-walk cannot rebuild alone
+    // (ClipPlane scopes, layout frames and clips, HAnim skin and displacers,
+    // DIS PDU visuals in walk order): selection changes re-walk the scene.
+    bool scopedSelectionBlocked = false;
+    std::vector<const X3DNode *> nurbsSets; // forEachNode order
+  };
+  Census census_;
+  // Dependency entries queued by retireReverseIndices.
+  using DepRetire = std::unordered_map<DepMap *,
+      std::unordered_map<const X3DNode *, std::unordered_set<RenderItemId>>>;
+  std::optional<DepRetire> depRetire_;
   // Paths of the ReceiverPdu/SignalPdu/TransmitterPdu placements walked by
   // the last snapshot (disPduVisuals).
   std::vector<PathKey> disPduPaths_;

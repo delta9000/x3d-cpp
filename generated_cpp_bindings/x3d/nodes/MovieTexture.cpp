@@ -21,12 +21,12 @@ const FieldTable &MovieTexture::fields() const {
         "autoRefresh", X3DFieldType::SFTime, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const MovieTexture &>(n)
-                              .X3DUrlObject::getAutoRefresh());
+          return std::any(
+              nodeCast<const MovieTexture>(n).X3DUrlObject::getAutoRefresh());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<MovieTexture &>(n).X3DUrlObject::setAutoRefreshUnchecked(
+          nodeCast<MovieTexture>(n).X3DUrlObject::setAutoRefreshUnchecked(
               std::any_cast<SFTime>(v));
         },
 
@@ -35,9 +35,9 @@ const FieldTable &MovieTexture::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const MovieTexture &>(n)
-                       .X3DUrlObject::getAutoRefresh(),
-                  &typeid(SFTime)};
+          return {
+              &nodeCast<const MovieTexture>(n).X3DUrlObject::getAutoRefresh(),
+              &typeid(SFTime)};
         },
 
         X3DVersion{4, 0}});
@@ -47,12 +47,12 @@ const FieldTable &MovieTexture::fields() const {
         "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const MovieTexture &>(n)
+          return std::any(nodeCast<const MovieTexture>(n)
                               .X3DUrlObject::getAutoRefreshTimeLimit());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<MovieTexture &>(n)
+          nodeCast<MovieTexture>(n)
               .X3DUrlObject::setAutoRefreshTimeLimitUnchecked(
                   std::any_cast<SFTime>(v));
         },
@@ -62,7 +62,7 @@ const FieldTable &MovieTexture::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const MovieTexture &>(n)
+          return {&nodeCast<const MovieTexture>(n)
                        .X3DUrlObject::getAutoRefreshTimeLimit(),
                   &typeid(SFTime)};
         },
@@ -73,13 +73,11 @@ const FieldTable &MovieTexture::fields() const {
         "colorDepth", X3DFieldType::SFInt32, AccessType::OutputOnly, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(
-              dynamic_cast<const MovieTexture &>(n).getColorDepth());
+          return std::any(nodeCast<const MovieTexture>(n).getColorDepth());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<MovieTexture &>(n).emitColorDepth(
-              std::any_cast<SFInt32>(v));
+          nodeCast<MovieTexture>(n).emitColorDepth(std::any_cast<SFInt32>(v));
         },
 
         nullptr, nullptr
@@ -87,7 +85,7 @@ const FieldTable &MovieTexture::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const MovieTexture &>(n).getColorDepth(),
+          return {&nodeCast<const MovieTexture>(n).getColorDepth(),
                   &typeid(SFInt32)};
         },
 
@@ -97,12 +95,12 @@ const FieldTable &MovieTexture::fields() const {
         "description", X3DFieldType::SFString, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const MovieTexture &>(n)
-                              .X3DUrlObject::getDescription());
+          return std::any(
+              nodeCast<const MovieTexture>(n).X3DUrlObject::getDescription());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<MovieTexture &>(n).X3DUrlObject::setDescription(
+          nodeCast<MovieTexture>(n).X3DUrlObject::setDescription(
               std::any_cast<SFString>(v));
         },
 
@@ -111,9 +109,9 @@ const FieldTable &MovieTexture::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const MovieTexture &>(n)
-                       .X3DUrlObject::getDescription(),
-                  &typeid(SFString)};
+          return {
+              &nodeCast<const MovieTexture>(n).X3DUrlObject::getDescription(),
+              &typeid(SFString)};
         },
 
         X3DVersion{3, 0}});
@@ -123,11 +121,11 @@ const FieldTable &MovieTexture::fields() const {
 
         [](const X3DNode &n) -> std::any {
           return std::any(
-              dynamic_cast<const MovieTexture &>(n).getDuration_changed());
+              nodeCast<const MovieTexture>(n).getDuration_changed());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<MovieTexture &>(n).emitDuration_changed(
+          nodeCast<MovieTexture>(n).emitDuration_changed(
               std::any_cast<SFTime>(v));
         },
 
@@ -136,7 +134,7 @@ const FieldTable &MovieTexture::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const MovieTexture &>(n).getDuration_changed(),
+          return {&nodeCast<const MovieTexture>(n).getDuration_changed(),
                   &typeid(SFTime)};
         },
 
@@ -146,12 +144,12 @@ const FieldTable &MovieTexture::fields() const {
         "elapsedTime", X3DFieldType::SFTime, AccessType::OutputOnly, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const MovieTexture &>(n)
+          return std::any(nodeCast<const MovieTexture>(n)
                               .X3DTimeDependentNode::getElapsedTime());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<MovieTexture &>(n).X3DTimeDependentNode::emitElapsedTime(
+          nodeCast<MovieTexture>(n).X3DTimeDependentNode::emitElapsedTime(
               std::any_cast<SFTime>(v));
         },
 
@@ -160,7 +158,7 @@ const FieldTable &MovieTexture::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const MovieTexture &>(n)
+          return {&nodeCast<const MovieTexture>(n)
                        .X3DTimeDependentNode::getElapsedTime(),
                   &typeid(SFTime)};
         },
@@ -171,12 +169,12 @@ const FieldTable &MovieTexture::fields() const {
         "enabled", X3DFieldType::SFBool, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const MovieTexture &>(n)
-                              .X3DSoundSourceNode::getEnabled());
+          return std::any(
+              nodeCast<const MovieTexture>(n).X3DSoundSourceNode::getEnabled());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<MovieTexture &>(n).X3DSoundSourceNode::setEnabled(
+          nodeCast<MovieTexture>(n).X3DSoundSourceNode::setEnabled(
               std::any_cast<SFBool>(v));
         },
 
@@ -185,48 +183,47 @@ const FieldTable &MovieTexture::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const MovieTexture &>(n)
-                       .X3DSoundSourceNode::getEnabled(),
-                  &typeid(SFBool)};
+          return {
+              &nodeCast<const MovieTexture>(n).X3DSoundSourceNode::getEnabled(),
+              &typeid(SFBool)};
         },
 
         X3DVersion{4, 0}});
 
-    t.push_back(
-        FieldInfo{"gain", X3DFieldType::SFFloat, AccessType::InputOutput, "",
+    t.push_back(FieldInfo{
+        "gain", X3DFieldType::SFFloat, AccessType::InputOutput, "",
 
-                  [](const X3DNode &n) -> std::any {
-                    return std::any(dynamic_cast<const MovieTexture &>(n)
-                                        .X3DSoundSourceNode::getGain());
-                  },
+        [](const X3DNode &n) -> std::any {
+          return std::any(
+              nodeCast<const MovieTexture>(n).X3DSoundSourceNode::getGain());
+        },
 
-                  [](X3DNode &n, const std::any &v) {
-                    dynamic_cast<MovieTexture &>(n).X3DSoundSourceNode::setGain(
-                        std::any_cast<SFFloat>(v));
-                  },
+        [](X3DNode &n, const std::any &v) {
+          nodeCast<MovieTexture>(n).X3DSoundSourceNode::setGain(
+              std::any_cast<SFFloat>(v));
+        },
 
-                  nullptr, nullptr
+        nullptr, nullptr
 
-                  ,
+        ,
 
-                  [](const X3DNode &n) -> FieldView {
-                    return {&dynamic_cast<const MovieTexture &>(n)
-                                 .X3DSoundSourceNode::getGain(),
-                            &typeid(SFFloat)};
-                  },
+        [](const X3DNode &n) -> FieldView {
+          return {
+              &nodeCast<const MovieTexture>(n).X3DSoundSourceNode::getGain(),
+              &typeid(SFFloat)};
+        },
 
-                  X3DVersion{4, 0}});
+        X3DVersion{4, 0}});
 
     t.push_back(FieldInfo{
         "hasSound", X3DFieldType::SFBool, AccessType::OutputOnly, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const MovieTexture &>(n).getHasSound());
+          return std::any(nodeCast<const MovieTexture>(n).getHasSound());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<MovieTexture &>(n).emitHasSound(
-              std::any_cast<SFBool>(v));
+          nodeCast<MovieTexture>(n).emitHasSound(std::any_cast<SFBool>(v));
         },
 
         nullptr, nullptr
@@ -234,7 +231,7 @@ const FieldTable &MovieTexture::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const MovieTexture &>(n).getHasSound(),
+          return {&nodeCast<const MovieTexture>(n).getHasSound(),
                   &typeid(SFBool)};
         },
 
@@ -244,11 +241,11 @@ const FieldTable &MovieTexture::fields() const {
         "height", X3DFieldType::SFInt32, AccessType::OutputOnly, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const MovieTexture &>(n).getHeight());
+          return std::any(nodeCast<const MovieTexture>(n).getHeight());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<MovieTexture &>(n).emitHeight(std::any_cast<SFInt32>(v));
+          nodeCast<MovieTexture>(n).emitHeight(std::any_cast<SFInt32>(v));
         },
 
         nullptr, nullptr
@@ -256,7 +253,7 @@ const FieldTable &MovieTexture::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const MovieTexture &>(n).getHeight(),
+          return {&nodeCast<const MovieTexture>(n).getHeight(),
                   &typeid(SFInt32)};
         },
 
@@ -266,13 +263,11 @@ const FieldTable &MovieTexture::fields() const {
         "IS", X3DFieldType::SFNode, AccessType::InputOutput, "IS",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(
-              dynamic_cast<const MovieTexture &>(n).X3DNode::getIS());
+          return std::any(nodeCast<const MovieTexture>(n).X3DNode::getIS());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<MovieTexture &>(n).X3DNode::setIS(
-              std::any_cast<SFNode>(v));
+          nodeCast<MovieTexture>(n).X3DNode::setIS(std::any_cast<SFNode>(v));
         },
 
         nullptr, nullptr
@@ -280,7 +275,7 @@ const FieldTable &MovieTexture::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const MovieTexture &>(n).X3DNode::getIS(),
+          return {&nodeCast<const MovieTexture>(n).X3DNode::getIS(),
                   &typeid(SFNode)};
         },
 
@@ -290,12 +285,12 @@ const FieldTable &MovieTexture::fields() const {
         "isActive", X3DFieldType::SFBool, AccessType::OutputOnly, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const MovieTexture &>(n)
+          return std::any(nodeCast<const MovieTexture>(n)
                               .X3DTimeDependentNode::getIsActive());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<MovieTexture &>(n).X3DTimeDependentNode::emitIsActive(
+          nodeCast<MovieTexture>(n).X3DTimeDependentNode::emitIsActive(
               std::any_cast<SFBool>(v));
         },
 
@@ -304,7 +299,7 @@ const FieldTable &MovieTexture::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const MovieTexture &>(n)
+          return {&nodeCast<const MovieTexture>(n)
                        .X3DTimeDependentNode::getIsActive(),
                   &typeid(SFBool)};
         },
@@ -315,12 +310,12 @@ const FieldTable &MovieTexture::fields() const {
         "isPaused", X3DFieldType::SFBool, AccessType::OutputOnly, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const MovieTexture &>(n)
+          return std::any(nodeCast<const MovieTexture>(n)
                               .X3DTimeDependentNode::getIsPaused());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<MovieTexture &>(n).X3DTimeDependentNode::emitIsPaused(
+          nodeCast<MovieTexture>(n).X3DTimeDependentNode::emitIsPaused(
               std::any_cast<SFBool>(v));
         },
 
@@ -329,7 +324,7 @@ const FieldTable &MovieTexture::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const MovieTexture &>(n)
+          return {&nodeCast<const MovieTexture>(n)
                        .X3DTimeDependentNode::getIsPaused(),
                   &typeid(SFBool)};
         },
@@ -341,11 +336,11 @@ const FieldTable &MovieTexture::fields() const {
 
         [](const X3DNode &n) -> std::any {
           return std::any(
-              dynamic_cast<const MovieTexture &>(n).X3DUrlObject::getLoad());
+              nodeCast<const MovieTexture>(n).X3DUrlObject::getLoad());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<MovieTexture &>(n).X3DUrlObject::setLoad(
+          nodeCast<MovieTexture>(n).X3DUrlObject::setLoad(
               std::any_cast<SFBool>(v));
         },
 
@@ -354,9 +349,8 @@ const FieldTable &MovieTexture::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {
-              &dynamic_cast<const MovieTexture &>(n).X3DUrlObject::getLoad(),
-              &typeid(SFBool)};
+          return {&nodeCast<const MovieTexture>(n).X3DUrlObject::getLoad(),
+                  &typeid(SFBool)};
         },
 
         X3DVersion{4, 0}});
@@ -365,11 +359,11 @@ const FieldTable &MovieTexture::fields() const {
         "loop", X3DFieldType::SFBool, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const MovieTexture &>(n).getLoop());
+          return std::any(nodeCast<const MovieTexture>(n).getLoop());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<MovieTexture &>(n).setLoop(std::any_cast<SFBool>(v));
+          nodeCast<MovieTexture>(n).setLoop(std::any_cast<SFBool>(v));
         },
 
         nullptr, nullptr
@@ -377,8 +371,7 @@ const FieldTable &MovieTexture::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const MovieTexture &>(n).getLoop(),
-                  &typeid(SFBool)};
+          return {&nodeCast<const MovieTexture>(n).getLoop(), &typeid(SFBool)};
         },
 
         X3DVersion{3, 0}});
@@ -388,11 +381,11 @@ const FieldTable &MovieTexture::fields() const {
 
         [](const X3DNode &n) -> std::any {
           return std::any(
-              dynamic_cast<const MovieTexture &>(n).X3DNode::getMetadata());
+              nodeCast<const MovieTexture>(n).X3DNode::getMetadata());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<MovieTexture &>(n).X3DNode::setMetadata(
+          nodeCast<MovieTexture>(n).X3DNode::setMetadata(
               std::any_cast<SFNode>(v));
         },
 
@@ -401,7 +394,7 @@ const FieldTable &MovieTexture::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const MovieTexture &>(n).X3DNode::getMetadata(),
+          return {&nodeCast<const MovieTexture>(n).X3DNode::getMetadata(),
                   &typeid(SFNode)};
         },
 
@@ -411,12 +404,12 @@ const FieldTable &MovieTexture::fields() const {
         "pauseTime", X3DFieldType::SFTime, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const MovieTexture &>(n)
+          return std::any(nodeCast<const MovieTexture>(n)
                               .X3DTimeDependentNode::getPauseTime());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<MovieTexture &>(n).X3DTimeDependentNode::setPauseTime(
+          nodeCast<MovieTexture>(n).X3DTimeDependentNode::setPauseTime(
               std::any_cast<SFTime>(v));
         },
 
@@ -425,46 +418,46 @@ const FieldTable &MovieTexture::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const MovieTexture &>(n)
+          return {&nodeCast<const MovieTexture>(n)
                        .X3DTimeDependentNode::getPauseTime(),
                   &typeid(SFTime)};
         },
 
         X3DVersion{3, 0}});
 
-    t.push_back(FieldInfo{
-        "pitch", X3DFieldType::SFFloat, AccessType::InputOutput, "",
+    t.push_back(
+        FieldInfo{"pitch", X3DFieldType::SFFloat, AccessType::InputOutput, "",
 
-        [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const MovieTexture &>(n).getPitch());
-        },
+                  [](const X3DNode &n) -> std::any {
+                    return std::any(nodeCast<const MovieTexture>(n).getPitch());
+                  },
 
-        [](X3DNode &n, const std::any &v) {
-          dynamic_cast<MovieTexture &>(n).setPitchUnchecked(
-              std::any_cast<SFFloat>(v));
-        },
+                  [](X3DNode &n, const std::any &v) {
+                    nodeCast<MovieTexture>(n).setPitchUnchecked(
+                        std::any_cast<SFFloat>(v));
+                  },
 
-        nullptr, nullptr
+                  nullptr, nullptr
 
-        ,
+                  ,
 
-        [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const MovieTexture &>(n).getPitch(),
-                  &typeid(SFFloat)};
-        },
+                  [](const X3DNode &n) -> FieldView {
+                    return {&nodeCast<const MovieTexture>(n).getPitch(),
+                            &typeid(SFFloat)};
+                  },
 
-        X3DVersion{3, 0}});
+                  X3DVersion{3, 0}});
 
     t.push_back(FieldInfo{
         "repeatS", X3DFieldType::SFBool, AccessType::InitializeOnly, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const MovieTexture &>(n)
-                              .X3DTexture2DNode::getRepeatS());
+          return std::any(
+              nodeCast<const MovieTexture>(n).X3DTexture2DNode::getRepeatS());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<MovieTexture &>(n).X3DTexture2DNode::setRepeatSUnchecked(
+          nodeCast<MovieTexture>(n).X3DTexture2DNode::setRepeatSUnchecked(
               std::any_cast<SFBool>(v));
         },
 
@@ -473,9 +466,9 @@ const FieldTable &MovieTexture::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const MovieTexture &>(n)
-                       .X3DTexture2DNode::getRepeatS(),
-                  &typeid(SFBool)};
+          return {
+              &nodeCast<const MovieTexture>(n).X3DTexture2DNode::getRepeatS(),
+              &typeid(SFBool)};
         },
 
         X3DVersion{3, 0}});
@@ -484,12 +477,12 @@ const FieldTable &MovieTexture::fields() const {
         "repeatT", X3DFieldType::SFBool, AccessType::InitializeOnly, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const MovieTexture &>(n)
-                              .X3DTexture2DNode::getRepeatT());
+          return std::any(
+              nodeCast<const MovieTexture>(n).X3DTexture2DNode::getRepeatT());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<MovieTexture &>(n).X3DTexture2DNode::setRepeatTUnchecked(
+          nodeCast<MovieTexture>(n).X3DTexture2DNode::setRepeatTUnchecked(
               std::any_cast<SFBool>(v));
         },
 
@@ -498,9 +491,9 @@ const FieldTable &MovieTexture::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const MovieTexture &>(n)
-                       .X3DTexture2DNode::getRepeatT(),
-                  &typeid(SFBool)};
+          return {
+              &nodeCast<const MovieTexture>(n).X3DTexture2DNode::getRepeatT(),
+              &typeid(SFBool)};
         },
 
         X3DVersion{3, 0}});
@@ -509,12 +502,12 @@ const FieldTable &MovieTexture::fields() const {
         "resumeTime", X3DFieldType::SFTime, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const MovieTexture &>(n)
+          return std::any(nodeCast<const MovieTexture>(n)
                               .X3DTimeDependentNode::getResumeTime());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<MovieTexture &>(n).X3DTimeDependentNode::setResumeTime(
+          nodeCast<MovieTexture>(n).X3DTimeDependentNode::setResumeTime(
               std::any_cast<SFTime>(v));
         },
 
@@ -523,7 +516,7 @@ const FieldTable &MovieTexture::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const MovieTexture &>(n)
+          return {&nodeCast<const MovieTexture>(n)
                        .X3DTimeDependentNode::getResumeTime(),
                   &typeid(SFTime)};
         },
@@ -534,11 +527,11 @@ const FieldTable &MovieTexture::fields() const {
         "speed", X3DFieldType::SFFloat, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const MovieTexture &>(n).getSpeed());
+          return std::any(nodeCast<const MovieTexture>(n).getSpeed());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<MovieTexture &>(n).setSpeed(std::any_cast<SFFloat>(v));
+          nodeCast<MovieTexture>(n).setSpeed(std::any_cast<SFFloat>(v));
         },
 
         nullptr, nullptr
@@ -546,7 +539,7 @@ const FieldTable &MovieTexture::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const MovieTexture &>(n).getSpeed(),
+          return {&nodeCast<const MovieTexture>(n).getSpeed(),
                   &typeid(SFFloat)};
         },
 
@@ -556,12 +549,12 @@ const FieldTable &MovieTexture::fields() const {
         "startTime", X3DFieldType::SFTime, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const MovieTexture &>(n)
+          return std::any(nodeCast<const MovieTexture>(n)
                               .X3DTimeDependentNode::getStartTime());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<MovieTexture &>(n).X3DTimeDependentNode::setStartTime(
+          nodeCast<MovieTexture>(n).X3DTimeDependentNode::setStartTime(
               std::any_cast<SFTime>(v));
         },
 
@@ -570,37 +563,37 @@ const FieldTable &MovieTexture::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const MovieTexture &>(n)
+          return {&nodeCast<const MovieTexture>(n)
                        .X3DTimeDependentNode::getStartTime(),
                   &typeid(SFTime)};
         },
 
         X3DVersion{3, 0}});
 
-    t.push_back(FieldInfo{
-        "stopTime", X3DFieldType::SFTime, AccessType::InputOutput, "",
+    t.push_back(
+        FieldInfo{"stopTime", X3DFieldType::SFTime, AccessType::InputOutput, "",
 
-        [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const MovieTexture &>(n)
-                              .X3DTimeDependentNode::getStopTime());
-        },
+                  [](const X3DNode &n) -> std::any {
+                    return std::any(nodeCast<const MovieTexture>(n)
+                                        .X3DTimeDependentNode::getStopTime());
+                  },
 
-        [](X3DNode &n, const std::any &v) {
-          dynamic_cast<MovieTexture &>(n).X3DTimeDependentNode::setStopTime(
-              std::any_cast<SFTime>(v));
-        },
+                  [](X3DNode &n, const std::any &v) {
+                    nodeCast<MovieTexture>(n).X3DTimeDependentNode::setStopTime(
+                        std::any_cast<SFTime>(v));
+                  },
 
-        nullptr, nullptr
+                  nullptr, nullptr
 
-        ,
+                  ,
 
-        [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const MovieTexture &>(n)
-                       .X3DTimeDependentNode::getStopTime(),
-                  &typeid(SFTime)};
-        },
+                  [](const X3DNode &n) -> FieldView {
+                    return {&nodeCast<const MovieTexture>(n)
+                                 .X3DTimeDependentNode::getStopTime(),
+                            &typeid(SFTime)};
+                  },
 
-        X3DVersion{3, 0}});
+                  X3DVersion{3, 0}});
 
     t.push_back(FieldInfo{
         "textureProperties", X3DFieldType::SFNode, AccessType::InitializeOnly,
@@ -608,11 +601,11 @@ const FieldTable &MovieTexture::fields() const {
 
         [](const X3DNode &n) -> std::any {
           return std::any(
-              dynamic_cast<const MovieTexture &>(n).getTextureProperties());
+              nodeCast<const MovieTexture>(n).getTextureProperties());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<MovieTexture &>(n).setTexturePropertiesUnchecked(
+          nodeCast<MovieTexture>(n).setTexturePropertiesUnchecked(
               std::any_cast<SFNode>(v));
         },
 
@@ -621,7 +614,7 @@ const FieldTable &MovieTexture::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const MovieTexture &>(n).getTextureProperties(),
+          return {&nodeCast<const MovieTexture>(n).getTextureProperties(),
                   &typeid(SFNode)};
         },
 
@@ -632,11 +625,11 @@ const FieldTable &MovieTexture::fields() const {
 
         [](const X3DNode &n) -> std::any {
           return std::any(
-              dynamic_cast<const MovieTexture &>(n).X3DUrlObject::getUrl());
+              nodeCast<const MovieTexture>(n).X3DUrlObject::getUrl());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<MovieTexture &>(n).X3DUrlObject::setUrl(
+          nodeCast<MovieTexture>(n).X3DUrlObject::setUrl(
               std::any_cast<MFString>(v));
         },
 
@@ -645,7 +638,7 @@ const FieldTable &MovieTexture::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const MovieTexture &>(n).X3DUrlObject::getUrl(),
+          return {&nodeCast<const MovieTexture>(n).X3DUrlObject::getUrl(),
                   &typeid(MFString)};
         },
 
@@ -655,11 +648,11 @@ const FieldTable &MovieTexture::fields() const {
         "width", X3DFieldType::SFInt32, AccessType::OutputOnly, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const MovieTexture &>(n).getWidth());
+          return std::any(nodeCast<const MovieTexture>(n).getWidth());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<MovieTexture &>(n).emitWidth(std::any_cast<SFInt32>(v));
+          nodeCast<MovieTexture>(n).emitWidth(std::any_cast<SFInt32>(v));
         },
 
         nullptr, nullptr
@@ -667,7 +660,7 @@ const FieldTable &MovieTexture::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const MovieTexture &>(n).getWidth(),
+          return {&nodeCast<const MovieTexture>(n).getWidth(),
                   &typeid(SFInt32)};
         },
 
@@ -677,13 +670,11 @@ const FieldTable &MovieTexture::fields() const {
         "DEF", X3DFieldType::SFString, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(
-              dynamic_cast<const MovieTexture &>(n).X3DNode::getDEF());
+          return std::any(nodeCast<const MovieTexture>(n).X3DNode::getDEF());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<MovieTexture &>(n).X3DNode::setDEF(
-              std::any_cast<SFString>(v));
+          nodeCast<MovieTexture>(n).X3DNode::setDEF(std::any_cast<SFString>(v));
         },
 
         nullptr, nullptr
@@ -691,7 +682,7 @@ const FieldTable &MovieTexture::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const MovieTexture &>(n).X3DNode::getDEF(),
+          return {&nodeCast<const MovieTexture>(n).X3DNode::getDEF(),
                   &typeid(SFString)};
         },
 
@@ -701,13 +692,11 @@ const FieldTable &MovieTexture::fields() const {
         "USE", X3DFieldType::SFString, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(
-              dynamic_cast<const MovieTexture &>(n).X3DNode::getUSE());
+          return std::any(nodeCast<const MovieTexture>(n).X3DNode::getUSE());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<MovieTexture &>(n).X3DNode::setUSE(
-              std::any_cast<SFString>(v));
+          nodeCast<MovieTexture>(n).X3DNode::setUSE(std::any_cast<SFString>(v));
         },
 
         nullptr, nullptr
@@ -715,7 +704,7 @@ const FieldTable &MovieTexture::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const MovieTexture &>(n).X3DNode::getUSE(),
+          return {&nodeCast<const MovieTexture>(n).X3DNode::getUSE(),
                   &typeid(SFString)};
         },
 
@@ -725,12 +714,11 @@ const FieldTable &MovieTexture::fields() const {
         "class", X3DFieldType::SFString, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(
-              dynamic_cast<const MovieTexture &>(n).X3DNode::getClass_());
+          return std::any(nodeCast<const MovieTexture>(n).X3DNode::getClass_());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<MovieTexture &>(n).X3DNode::setClass_(
+          nodeCast<MovieTexture>(n).X3DNode::setClass_(
               std::any_cast<SFString>(v));
         },
 
@@ -739,7 +727,7 @@ const FieldTable &MovieTexture::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const MovieTexture &>(n).X3DNode::getClass_(),
+          return {&nodeCast<const MovieTexture>(n).X3DNode::getClass_(),
                   &typeid(SFString)};
         },
 
@@ -749,13 +737,11 @@ const FieldTable &MovieTexture::fields() const {
         "id", X3DFieldType::SFString, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(
-              dynamic_cast<const MovieTexture &>(n).X3DNode::getId());
+          return std::any(nodeCast<const MovieTexture>(n).X3DNode::getId());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<MovieTexture &>(n).X3DNode::setId(
-              std::any_cast<SFString>(v));
+          nodeCast<MovieTexture>(n).X3DNode::setId(std::any_cast<SFString>(v));
         },
 
         nullptr, nullptr
@@ -763,7 +749,7 @@ const FieldTable &MovieTexture::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const MovieTexture &>(n).X3DNode::getId(),
+          return {&nodeCast<const MovieTexture>(n).X3DNode::getId(),
                   &typeid(SFString)};
         },
 
@@ -773,12 +759,11 @@ const FieldTable &MovieTexture::fields() const {
         "style", X3DFieldType::SFString, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(
-              dynamic_cast<const MovieTexture &>(n).X3DNode::getStyle());
+          return std::any(nodeCast<const MovieTexture>(n).X3DNode::getStyle());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<MovieTexture &>(n).X3DNode::setStyle(
+          nodeCast<MovieTexture>(n).X3DNode::setStyle(
               std::any_cast<SFString>(v));
         },
 
@@ -787,7 +772,7 @@ const FieldTable &MovieTexture::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const MovieTexture &>(n).X3DNode::getStyle(),
+          return {&nodeCast<const MovieTexture>(n).X3DNode::getStyle(),
                   &typeid(SFString)};
         },
 

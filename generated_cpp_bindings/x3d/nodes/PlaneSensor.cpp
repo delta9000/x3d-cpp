@@ -19,12 +19,12 @@ const FieldTable &PlaneSensor::fields() const {
         "autoOffset", X3DFieldType::SFBool, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const PlaneSensor &>(n)
+          return std::any(nodeCast<const PlaneSensor>(n)
                               .X3DDragSensorNode::getAutoOffset());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<PlaneSensor &>(n).X3DDragSensorNode::setAutoOffset(
+          nodeCast<PlaneSensor>(n).X3DDragSensorNode::setAutoOffset(
               std::any_cast<SFBool>(v));
         },
 
@@ -33,7 +33,7 @@ const FieldTable &PlaneSensor::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const PlaneSensor &>(n)
+          return {&nodeCast<const PlaneSensor>(n)
                        .X3DDragSensorNode::getAutoOffset(),
                   &typeid(SFBool)};
         },
@@ -44,12 +44,11 @@ const FieldTable &PlaneSensor::fields() const {
         "axisRotation", X3DFieldType::SFRotation, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(
-              dynamic_cast<const PlaneSensor &>(n).getAxisRotation());
+          return std::any(nodeCast<const PlaneSensor>(n).getAxisRotation());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<PlaneSensor &>(n).setAxisRotation(
+          nodeCast<PlaneSensor>(n).setAxisRotation(
               std::any_cast<SFRotation>(v));
         },
 
@@ -58,7 +57,7 @@ const FieldTable &PlaneSensor::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const PlaneSensor &>(n).getAxisRotation(),
+          return {&nodeCast<const PlaneSensor>(n).getAxisRotation(),
                   &typeid(SFRotation)};
         },
 
@@ -68,12 +67,12 @@ const FieldTable &PlaneSensor::fields() const {
         "description", X3DFieldType::SFString, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const PlaneSensor &>(n)
-                              .X3DSensorNode::getDescription());
+          return std::any(
+              nodeCast<const PlaneSensor>(n).X3DSensorNode::getDescription());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<PlaneSensor &>(n).X3DSensorNode::setDescription(
+          nodeCast<PlaneSensor>(n).X3DSensorNode::setDescription(
               std::any_cast<SFString>(v));
         },
 
@@ -82,9 +81,9 @@ const FieldTable &PlaneSensor::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const PlaneSensor &>(n)
-                       .X3DSensorNode::getDescription(),
-                  &typeid(SFString)};
+          return {
+              &nodeCast<const PlaneSensor>(n).X3DSensorNode::getDescription(),
+              &typeid(SFString)};
         },
 
         X3DVersion{3, 0}});
@@ -94,11 +93,11 @@ const FieldTable &PlaneSensor::fields() const {
 
         [](const X3DNode &n) -> std::any {
           return std::any(
-              dynamic_cast<const PlaneSensor &>(n).X3DSensorNode::getEnabled());
+              nodeCast<const PlaneSensor>(n).X3DSensorNode::getEnabled());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<PlaneSensor &>(n).X3DSensorNode::setEnabled(
+          nodeCast<PlaneSensor>(n).X3DSensorNode::setEnabled(
               std::any_cast<SFBool>(v));
         },
 
@@ -107,9 +106,8 @@ const FieldTable &PlaneSensor::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {
-              &dynamic_cast<const PlaneSensor &>(n).X3DSensorNode::getEnabled(),
-              &typeid(SFBool)};
+          return {&nodeCast<const PlaneSensor>(n).X3DSensorNode::getEnabled(),
+                  &typeid(SFBool)};
         },
 
         X3DVersion{3, 0}});
@@ -118,13 +116,11 @@ const FieldTable &PlaneSensor::fields() const {
         "IS", X3DFieldType::SFNode, AccessType::InputOutput, "IS",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(
-              dynamic_cast<const PlaneSensor &>(n).X3DNode::getIS());
+          return std::any(nodeCast<const PlaneSensor>(n).X3DNode::getIS());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<PlaneSensor &>(n).X3DNode::setIS(
-              std::any_cast<SFNode>(v));
+          nodeCast<PlaneSensor>(n).X3DNode::setIS(std::any_cast<SFNode>(v));
         },
 
         nullptr, nullptr
@@ -132,49 +128,23 @@ const FieldTable &PlaneSensor::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const PlaneSensor &>(n).X3DNode::getIS(),
+          return {&nodeCast<const PlaneSensor>(n).X3DNode::getIS(),
                   &typeid(SFNode)};
         },
 
         X3DVersion{3, 0}});
 
-    t.push_back(
-        FieldInfo{"isActive", X3DFieldType::SFBool, AccessType::OutputOnly, "",
-
-                  [](const X3DNode &n) -> std::any {
-                    return std::any(dynamic_cast<const PlaneSensor &>(n)
-                                        .X3DSensorNode::getIsActive());
-                  },
-
-                  [](X3DNode &n, const std::any &v) {
-                    dynamic_cast<PlaneSensor &>(n).X3DSensorNode::emitIsActive(
-                        std::any_cast<SFBool>(v));
-                  },
-
-                  nullptr, nullptr
-
-                  ,
-
-                  [](const X3DNode &n) -> FieldView {
-                    return {&dynamic_cast<const PlaneSensor &>(n)
-                                 .X3DSensorNode::getIsActive(),
-                            &typeid(SFBool)};
-                  },
-
-                  X3DVersion{3, 0}});
-
     t.push_back(FieldInfo{
-        "isOver", X3DFieldType::SFBool, AccessType::OutputOnly, "",
+        "isActive", X3DFieldType::SFBool, AccessType::OutputOnly, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const PlaneSensor &>(n)
-                              .X3DPointingDeviceSensorNode::getIsOver());
+          return std::any(
+              nodeCast<const PlaneSensor>(n).X3DSensorNode::getIsActive());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<PlaneSensor &>(n)
-              .X3DPointingDeviceSensorNode::emitIsOver(
-                  std::any_cast<SFBool>(v));
+          nodeCast<PlaneSensor>(n).X3DSensorNode::emitIsActive(
+              std::any_cast<SFBool>(v));
         },
 
         nullptr, nullptr
@@ -182,7 +152,31 @@ const FieldTable &PlaneSensor::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const PlaneSensor &>(n)
+          return {&nodeCast<const PlaneSensor>(n).X3DSensorNode::getIsActive(),
+                  &typeid(SFBool)};
+        },
+
+        X3DVersion{3, 0}});
+
+    t.push_back(FieldInfo{
+        "isOver", X3DFieldType::SFBool, AccessType::OutputOnly, "",
+
+        [](const X3DNode &n) -> std::any {
+          return std::any(nodeCast<const PlaneSensor>(n)
+                              .X3DPointingDeviceSensorNode::getIsOver());
+        },
+
+        [](X3DNode &n, const std::any &v) {
+          nodeCast<PlaneSensor>(n).X3DPointingDeviceSensorNode::emitIsOver(
+              std::any_cast<SFBool>(v));
+        },
+
+        nullptr, nullptr
+
+        ,
+
+        [](const X3DNode &n) -> FieldView {
+          return {&nodeCast<const PlaneSensor>(n)
                        .X3DPointingDeviceSensorNode::getIsOver(),
                   &typeid(SFBool)};
         },
@@ -193,13 +187,11 @@ const FieldTable &PlaneSensor::fields() const {
         "maxPosition", X3DFieldType::SFVec2f, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(
-              dynamic_cast<const PlaneSensor &>(n).getMaxPosition());
+          return std::any(nodeCast<const PlaneSensor>(n).getMaxPosition());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<PlaneSensor &>(n).setMaxPosition(
-              std::any_cast<SFVec2f>(v));
+          nodeCast<PlaneSensor>(n).setMaxPosition(std::any_cast<SFVec2f>(v));
         },
 
         nullptr, nullptr
@@ -207,7 +199,7 @@ const FieldTable &PlaneSensor::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const PlaneSensor &>(n).getMaxPosition(),
+          return {&nodeCast<const PlaneSensor>(n).getMaxPosition(),
                   &typeid(SFVec2f)};
         },
 
@@ -218,11 +210,11 @@ const FieldTable &PlaneSensor::fields() const {
 
         [](const X3DNode &n) -> std::any {
           return std::any(
-              dynamic_cast<const PlaneSensor &>(n).X3DNode::getMetadata());
+              nodeCast<const PlaneSensor>(n).X3DNode::getMetadata());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<PlaneSensor &>(n).X3DNode::setMetadata(
+          nodeCast<PlaneSensor>(n).X3DNode::setMetadata(
               std::any_cast<SFNode>(v));
         },
 
@@ -231,7 +223,7 @@ const FieldTable &PlaneSensor::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const PlaneSensor &>(n).X3DNode::getMetadata(),
+          return {&nodeCast<const PlaneSensor>(n).X3DNode::getMetadata(),
                   &typeid(SFNode)};
         },
 
@@ -241,13 +233,11 @@ const FieldTable &PlaneSensor::fields() const {
         "minPosition", X3DFieldType::SFVec2f, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(
-              dynamic_cast<const PlaneSensor &>(n).getMinPosition());
+          return std::any(nodeCast<const PlaneSensor>(n).getMinPosition());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<PlaneSensor &>(n).setMinPosition(
-              std::any_cast<SFVec2f>(v));
+          nodeCast<PlaneSensor>(n).setMinPosition(std::any_cast<SFVec2f>(v));
         },
 
         nullptr, nullptr
@@ -255,7 +245,7 @@ const FieldTable &PlaneSensor::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const PlaneSensor &>(n).getMinPosition(),
+          return {&nodeCast<const PlaneSensor>(n).getMinPosition(),
                   &typeid(SFVec2f)};
         },
 
@@ -265,11 +255,11 @@ const FieldTable &PlaneSensor::fields() const {
         "offset", X3DFieldType::SFVec3f, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const PlaneSensor &>(n).getOffset());
+          return std::any(nodeCast<const PlaneSensor>(n).getOffset());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<PlaneSensor &>(n).setOffset(std::any_cast<SFVec3f>(v));
+          nodeCast<PlaneSensor>(n).setOffset(std::any_cast<SFVec3f>(v));
         },
 
         nullptr, nullptr
@@ -277,7 +267,7 @@ const FieldTable &PlaneSensor::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const PlaneSensor &>(n).getOffset(),
+          return {&nodeCast<const PlaneSensor>(n).getOffset(),
                   &typeid(SFVec3f)};
         },
 
@@ -287,14 +277,13 @@ const FieldTable &PlaneSensor::fields() const {
         "trackPoint_changed", X3DFieldType::SFVec3f, AccessType::OutputOnly, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const PlaneSensor &>(n)
+          return std::any(nodeCast<const PlaneSensor>(n)
                               .X3DDragSensorNode::getTrackPoint_changed());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<PlaneSensor &>(n)
-              .X3DDragSensorNode::emitTrackPoint_changed(
-                  std::any_cast<SFVec3f>(v));
+          nodeCast<PlaneSensor>(n).X3DDragSensorNode::emitTrackPoint_changed(
+              std::any_cast<SFVec3f>(v));
         },
 
         nullptr, nullptr
@@ -302,7 +291,7 @@ const FieldTable &PlaneSensor::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const PlaneSensor &>(n)
+          return {&nodeCast<const PlaneSensor>(n)
                        .X3DDragSensorNode::getTrackPoint_changed(),
                   &typeid(SFVec3f)};
         },
@@ -315,11 +304,11 @@ const FieldTable &PlaneSensor::fields() const {
 
         [](const X3DNode &n) -> std::any {
           return std::any(
-              dynamic_cast<const PlaneSensor &>(n).getTranslation_changed());
+              nodeCast<const PlaneSensor>(n).getTranslation_changed());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<PlaneSensor &>(n).emitTranslation_changed(
+          nodeCast<PlaneSensor>(n).emitTranslation_changed(
               std::any_cast<SFVec3f>(v));
         },
 
@@ -328,9 +317,8 @@ const FieldTable &PlaneSensor::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {
-              &dynamic_cast<const PlaneSensor &>(n).getTranslation_changed(),
-              &typeid(SFVec3f)};
+          return {&nodeCast<const PlaneSensor>(n).getTranslation_changed(),
+                  &typeid(SFVec3f)};
         },
 
         X3DVersion{3, 0}});
@@ -339,13 +327,11 @@ const FieldTable &PlaneSensor::fields() const {
         "DEF", X3DFieldType::SFString, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(
-              dynamic_cast<const PlaneSensor &>(n).X3DNode::getDEF());
+          return std::any(nodeCast<const PlaneSensor>(n).X3DNode::getDEF());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<PlaneSensor &>(n).X3DNode::setDEF(
-              std::any_cast<SFString>(v));
+          nodeCast<PlaneSensor>(n).X3DNode::setDEF(std::any_cast<SFString>(v));
         },
 
         nullptr, nullptr
@@ -353,7 +339,7 @@ const FieldTable &PlaneSensor::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const PlaneSensor &>(n).X3DNode::getDEF(),
+          return {&nodeCast<const PlaneSensor>(n).X3DNode::getDEF(),
                   &typeid(SFString)};
         },
 
@@ -363,13 +349,11 @@ const FieldTable &PlaneSensor::fields() const {
         "USE", X3DFieldType::SFString, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(
-              dynamic_cast<const PlaneSensor &>(n).X3DNode::getUSE());
+          return std::any(nodeCast<const PlaneSensor>(n).X3DNode::getUSE());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<PlaneSensor &>(n).X3DNode::setUSE(
-              std::any_cast<SFString>(v));
+          nodeCast<PlaneSensor>(n).X3DNode::setUSE(std::any_cast<SFString>(v));
         },
 
         nullptr, nullptr
@@ -377,7 +361,7 @@ const FieldTable &PlaneSensor::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const PlaneSensor &>(n).X3DNode::getUSE(),
+          return {&nodeCast<const PlaneSensor>(n).X3DNode::getUSE(),
                   &typeid(SFString)};
         },
 
@@ -387,12 +371,11 @@ const FieldTable &PlaneSensor::fields() const {
         "class", X3DFieldType::SFString, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(
-              dynamic_cast<const PlaneSensor &>(n).X3DNode::getClass_());
+          return std::any(nodeCast<const PlaneSensor>(n).X3DNode::getClass_());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<PlaneSensor &>(n).X3DNode::setClass_(
+          nodeCast<PlaneSensor>(n).X3DNode::setClass_(
               std::any_cast<SFString>(v));
         },
 
@@ -401,7 +384,7 @@ const FieldTable &PlaneSensor::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const PlaneSensor &>(n).X3DNode::getClass_(),
+          return {&nodeCast<const PlaneSensor>(n).X3DNode::getClass_(),
                   &typeid(SFString)};
         },
 
@@ -411,13 +394,11 @@ const FieldTable &PlaneSensor::fields() const {
         "id", X3DFieldType::SFString, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(
-              dynamic_cast<const PlaneSensor &>(n).X3DNode::getId());
+          return std::any(nodeCast<const PlaneSensor>(n).X3DNode::getId());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<PlaneSensor &>(n).X3DNode::setId(
-              std::any_cast<SFString>(v));
+          nodeCast<PlaneSensor>(n).X3DNode::setId(std::any_cast<SFString>(v));
         },
 
         nullptr, nullptr
@@ -425,7 +406,7 @@ const FieldTable &PlaneSensor::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const PlaneSensor &>(n).X3DNode::getId(),
+          return {&nodeCast<const PlaneSensor>(n).X3DNode::getId(),
                   &typeid(SFString)};
         },
 
@@ -435,12 +416,11 @@ const FieldTable &PlaneSensor::fields() const {
         "style", X3DFieldType::SFString, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(
-              dynamic_cast<const PlaneSensor &>(n).X3DNode::getStyle());
+          return std::any(nodeCast<const PlaneSensor>(n).X3DNode::getStyle());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<PlaneSensor &>(n).X3DNode::setStyle(
+          nodeCast<PlaneSensor>(n).X3DNode::setStyle(
               std::any_cast<SFString>(v));
         },
 
@@ -449,7 +429,7 @@ const FieldTable &PlaneSensor::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const PlaneSensor &>(n).X3DNode::getStyle(),
+          return {&nodeCast<const PlaneSensor>(n).X3DNode::getStyle(),
                   &typeid(SFString)};
         },
 

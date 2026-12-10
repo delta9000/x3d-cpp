@@ -19,12 +19,12 @@ const FieldTable &FontLibrary::fields() const {
         "autoRefresh", X3DFieldType::SFTime, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const FontLibrary &>(n)
-                              .X3DUrlObject::getAutoRefresh());
+          return std::any(
+              nodeCast<const FontLibrary>(n).X3DUrlObject::getAutoRefresh());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<FontLibrary &>(n).X3DUrlObject::setAutoRefreshUnchecked(
+          nodeCast<FontLibrary>(n).X3DUrlObject::setAutoRefreshUnchecked(
               std::any_cast<SFTime>(v));
         },
 
@@ -33,9 +33,9 @@ const FieldTable &FontLibrary::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const FontLibrary &>(n)
-                       .X3DUrlObject::getAutoRefresh(),
-                  &typeid(SFTime)};
+          return {
+              &nodeCast<const FontLibrary>(n).X3DUrlObject::getAutoRefresh(),
+              &typeid(SFTime)};
         },
 
         X3DVersion{4, 1}});
@@ -45,12 +45,12 @@ const FieldTable &FontLibrary::fields() const {
         "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const FontLibrary &>(n)
+          return std::any(nodeCast<const FontLibrary>(n)
                               .X3DUrlObject::getAutoRefreshTimeLimit());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<FontLibrary &>(n)
+          nodeCast<FontLibrary>(n)
               .X3DUrlObject::setAutoRefreshTimeLimitUnchecked(
                   std::any_cast<SFTime>(v));
         },
@@ -60,7 +60,7 @@ const FieldTable &FontLibrary::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const FontLibrary &>(n)
+          return {&nodeCast<const FontLibrary>(n)
                        .X3DUrlObject::getAutoRefreshTimeLimit(),
                   &typeid(SFTime)};
         },
@@ -71,12 +71,12 @@ const FieldTable &FontLibrary::fields() const {
         "description", X3DFieldType::SFString, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const FontLibrary &>(n)
-                              .X3DUrlObject::getDescription());
+          return std::any(
+              nodeCast<const FontLibrary>(n).X3DUrlObject::getDescription());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<FontLibrary &>(n).X3DUrlObject::setDescription(
+          nodeCast<FontLibrary>(n).X3DUrlObject::setDescription(
               std::any_cast<SFString>(v));
         },
 
@@ -85,9 +85,9 @@ const FieldTable &FontLibrary::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const FontLibrary &>(n)
-                       .X3DUrlObject::getDescription(),
-                  &typeid(SFString)};
+          return {
+              &nodeCast<const FontLibrary>(n).X3DUrlObject::getDescription(),
+              &typeid(SFString)};
         },
 
         X3DVersion{4, 1}});
@@ -96,11 +96,11 @@ const FieldTable &FontLibrary::fields() const {
         "family", X3DFieldType::SFString, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const FontLibrary &>(n).getFamily());
+          return std::any(nodeCast<const FontLibrary>(n).getFamily());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<FontLibrary &>(n).setFamily(std::any_cast<SFString>(v));
+          nodeCast<FontLibrary>(n).setFamily(std::any_cast<SFString>(v));
         },
 
         nullptr, nullptr
@@ -108,7 +108,7 @@ const FieldTable &FontLibrary::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const FontLibrary &>(n).getFamily(),
+          return {&nodeCast<const FontLibrary>(n).getFamily(),
                   &typeid(SFString)};
         },
 
@@ -118,13 +118,11 @@ const FieldTable &FontLibrary::fields() const {
         "IS", X3DFieldType::SFNode, AccessType::InputOutput, "IS",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(
-              dynamic_cast<const FontLibrary &>(n).X3DNode::getIS());
+          return std::any(nodeCast<const FontLibrary>(n).X3DNode::getIS());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<FontLibrary &>(n).X3DNode::setIS(
-              std::any_cast<SFNode>(v));
+          nodeCast<FontLibrary>(n).X3DNode::setIS(std::any_cast<SFNode>(v));
         },
 
         nullptr, nullptr
@@ -132,7 +130,7 @@ const FieldTable &FontLibrary::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const FontLibrary &>(n).X3DNode::getIS(),
+          return {&nodeCast<const FontLibrary>(n).X3DNode::getIS(),
                   &typeid(SFNode)};
         },
 
@@ -143,11 +141,11 @@ const FieldTable &FontLibrary::fields() const {
 
         [](const X3DNode &n) -> std::any {
           return std::any(
-              dynamic_cast<const FontLibrary &>(n).X3DUrlObject::getLoad());
+              nodeCast<const FontLibrary>(n).X3DUrlObject::getLoad());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<FontLibrary &>(n).X3DUrlObject::setLoad(
+          nodeCast<FontLibrary>(n).X3DUrlObject::setLoad(
               std::any_cast<SFBool>(v));
         },
 
@@ -156,7 +154,7 @@ const FieldTable &FontLibrary::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const FontLibrary &>(n).X3DUrlObject::getLoad(),
+          return {&nodeCast<const FontLibrary>(n).X3DUrlObject::getLoad(),
                   &typeid(SFBool)};
         },
 
@@ -167,11 +165,11 @@ const FieldTable &FontLibrary::fields() const {
 
         [](const X3DNode &n) -> std::any {
           return std::any(
-              dynamic_cast<const FontLibrary &>(n).X3DNode::getMetadata());
+              nodeCast<const FontLibrary>(n).X3DNode::getMetadata());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<FontLibrary &>(n).X3DNode::setMetadata(
+          nodeCast<FontLibrary>(n).X3DNode::setMetadata(
               std::any_cast<SFNode>(v));
         },
 
@@ -180,7 +178,7 @@ const FieldTable &FontLibrary::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const FontLibrary &>(n).X3DNode::getMetadata(),
+          return {&nodeCast<const FontLibrary>(n).X3DNode::getMetadata(),
                   &typeid(SFNode)};
         },
 
@@ -191,11 +189,11 @@ const FieldTable &FontLibrary::fields() const {
 
         [](const X3DNode &n) -> std::any {
           return std::any(
-              dynamic_cast<const FontLibrary &>(n).X3DUrlObject::getUrl());
+              nodeCast<const FontLibrary>(n).X3DUrlObject::getUrl());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<FontLibrary &>(n).X3DUrlObject::setUrl(
+          nodeCast<FontLibrary>(n).X3DUrlObject::setUrl(
               std::any_cast<MFString>(v));
         },
 
@@ -204,7 +202,7 @@ const FieldTable &FontLibrary::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const FontLibrary &>(n).X3DUrlObject::getUrl(),
+          return {&nodeCast<const FontLibrary>(n).X3DUrlObject::getUrl(),
                   &typeid(MFString)};
         },
 
@@ -214,13 +212,11 @@ const FieldTable &FontLibrary::fields() const {
         "DEF", X3DFieldType::SFString, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(
-              dynamic_cast<const FontLibrary &>(n).X3DNode::getDEF());
+          return std::any(nodeCast<const FontLibrary>(n).X3DNode::getDEF());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<FontLibrary &>(n).X3DNode::setDEF(
-              std::any_cast<SFString>(v));
+          nodeCast<FontLibrary>(n).X3DNode::setDEF(std::any_cast<SFString>(v));
         },
 
         nullptr, nullptr
@@ -228,7 +224,7 @@ const FieldTable &FontLibrary::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const FontLibrary &>(n).X3DNode::getDEF(),
+          return {&nodeCast<const FontLibrary>(n).X3DNode::getDEF(),
                   &typeid(SFString)};
         },
 
@@ -238,13 +234,11 @@ const FieldTable &FontLibrary::fields() const {
         "USE", X3DFieldType::SFString, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(
-              dynamic_cast<const FontLibrary &>(n).X3DNode::getUSE());
+          return std::any(nodeCast<const FontLibrary>(n).X3DNode::getUSE());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<FontLibrary &>(n).X3DNode::setUSE(
-              std::any_cast<SFString>(v));
+          nodeCast<FontLibrary>(n).X3DNode::setUSE(std::any_cast<SFString>(v));
         },
 
         nullptr, nullptr
@@ -252,7 +246,7 @@ const FieldTable &FontLibrary::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const FontLibrary &>(n).X3DNode::getUSE(),
+          return {&nodeCast<const FontLibrary>(n).X3DNode::getUSE(),
                   &typeid(SFString)};
         },
 
@@ -262,12 +256,11 @@ const FieldTable &FontLibrary::fields() const {
         "class", X3DFieldType::SFString, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(
-              dynamic_cast<const FontLibrary &>(n).X3DNode::getClass_());
+          return std::any(nodeCast<const FontLibrary>(n).X3DNode::getClass_());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<FontLibrary &>(n).X3DNode::setClass_(
+          nodeCast<FontLibrary>(n).X3DNode::setClass_(
               std::any_cast<SFString>(v));
         },
 
@@ -276,7 +269,7 @@ const FieldTable &FontLibrary::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const FontLibrary &>(n).X3DNode::getClass_(),
+          return {&nodeCast<const FontLibrary>(n).X3DNode::getClass_(),
                   &typeid(SFString)};
         },
 
@@ -286,13 +279,11 @@ const FieldTable &FontLibrary::fields() const {
         "id", X3DFieldType::SFString, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(
-              dynamic_cast<const FontLibrary &>(n).X3DNode::getId());
+          return std::any(nodeCast<const FontLibrary>(n).X3DNode::getId());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<FontLibrary &>(n).X3DNode::setId(
-              std::any_cast<SFString>(v));
+          nodeCast<FontLibrary>(n).X3DNode::setId(std::any_cast<SFString>(v));
         },
 
         nullptr, nullptr
@@ -300,7 +291,7 @@ const FieldTable &FontLibrary::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const FontLibrary &>(n).X3DNode::getId(),
+          return {&nodeCast<const FontLibrary>(n).X3DNode::getId(),
                   &typeid(SFString)};
         },
 
@@ -310,12 +301,11 @@ const FieldTable &FontLibrary::fields() const {
         "style", X3DFieldType::SFString, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(
-              dynamic_cast<const FontLibrary &>(n).X3DNode::getStyle());
+          return std::any(nodeCast<const FontLibrary>(n).X3DNode::getStyle());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<FontLibrary &>(n).X3DNode::setStyle(
+          nodeCast<FontLibrary>(n).X3DNode::setStyle(
               std::any_cast<SFString>(v));
         },
 
@@ -324,7 +314,7 @@ const FieldTable &FontLibrary::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const FontLibrary &>(n).X3DNode::getStyle(),
+          return {&nodeCast<const FontLibrary>(n).X3DNode::getStyle(),
                   &typeid(SFString)};
         },
 

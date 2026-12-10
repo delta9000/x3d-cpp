@@ -23,7 +23,7 @@ const FieldTable &CADPart::fields() const {
                           nullptr,
 
                           [](X3DNode &n, const std::any &v) {
-                            dynamic_cast<CADPart &>(n).onAddChildren(
+                            nodeCast<CADPart>(n).onAddChildren(
                                 std::any_cast<MFNode>(v));
                           },
 
@@ -39,12 +39,12 @@ const FieldTable &CADPart::fields() const {
         "bboxCenter", X3DFieldType::SFVec3f, AccessType::InitializeOnly, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const CADPart &>(n)
-                              .X3DGroupingNode::getBboxCenter());
+          return std::any(
+              nodeCast<const CADPart>(n).X3DGroupingNode::getBboxCenter());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<CADPart &>(n).X3DGroupingNode::setBboxCenterUnchecked(
+          nodeCast<CADPart>(n).X3DGroupingNode::setBboxCenterUnchecked(
               std::any_cast<SFVec3f>(v));
         },
 
@@ -53,8 +53,7 @@ const FieldTable &CADPart::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const CADPart &>(n)
-                       .X3DGroupingNode::getBboxCenter(),
+          return {&nodeCast<const CADPart>(n).X3DGroupingNode::getBboxCenter(),
                   &typeid(SFVec3f)};
         },
 
@@ -64,12 +63,12 @@ const FieldTable &CADPart::fields() const {
         "bboxDisplay", X3DFieldType::SFBool, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const CADPart &>(n)
-                              .X3DGroupingNode::getBboxDisplay());
+          return std::any(
+              nodeCast<const CADPart>(n).X3DGroupingNode::getBboxDisplay());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<CADPart &>(n).X3DGroupingNode::setBboxDisplay(
+          nodeCast<CADPart>(n).X3DGroupingNode::setBboxDisplay(
               std::any_cast<SFBool>(v));
         },
 
@@ -78,8 +77,7 @@ const FieldTable &CADPart::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const CADPart &>(n)
-                       .X3DGroupingNode::getBboxDisplay(),
+          return {&nodeCast<const CADPart>(n).X3DGroupingNode::getBboxDisplay(),
                   &typeid(SFBool)};
         },
 
@@ -90,11 +88,11 @@ const FieldTable &CADPart::fields() const {
 
         [](const X3DNode &n) -> std::any {
           return std::any(
-              dynamic_cast<const CADPart &>(n).X3DGroupingNode::getBboxSize());
+              nodeCast<const CADPart>(n).X3DGroupingNode::getBboxSize());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<CADPart &>(n).X3DGroupingNode::setBboxSizeUnchecked(
+          nodeCast<CADPart>(n).X3DGroupingNode::setBboxSizeUnchecked(
               std::any_cast<SFVec3f>(v));
         },
 
@@ -103,9 +101,8 @@ const FieldTable &CADPart::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {
-              &dynamic_cast<const CADPart &>(n).X3DGroupingNode::getBboxSize(),
-              &typeid(SFVec3f)};
+          return {&nodeCast<const CADPart>(n).X3DGroupingNode::getBboxSize(),
+                  &typeid(SFVec3f)};
         },
 
         X3DVersion{3, 1}});
@@ -114,11 +111,11 @@ const FieldTable &CADPart::fields() const {
         "center", X3DFieldType::SFVec3f, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const CADPart &>(n).getCenter());
+          return std::any(nodeCast<const CADPart>(n).getCenter());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<CADPart &>(n).setCenter(std::any_cast<SFVec3f>(v));
+          nodeCast<CADPart>(n).setCenter(std::any_cast<SFVec3f>(v));
         },
 
         nullptr, nullptr
@@ -126,8 +123,7 @@ const FieldTable &CADPart::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const CADPart &>(n).getCenter(),
-                  &typeid(SFVec3f)};
+          return {&nodeCast<const CADPart>(n).getCenter(), &typeid(SFVec3f)};
         },
 
         X3DVersion{3, 1}});
@@ -136,11 +132,11 @@ const FieldTable &CADPart::fields() const {
         "children", X3DFieldType::MFNode, AccessType::InputOutput, "children",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const CADPart &>(n).getChildren());
+          return std::any(nodeCast<const CADPart>(n).getChildren());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<CADPart &>(n).setChildren(std::any_cast<MFNode>(v));
+          nodeCast<CADPart>(n).setChildren(std::any_cast<MFNode>(v));
         },
 
         nullptr, nullptr
@@ -148,8 +144,7 @@ const FieldTable &CADPart::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const CADPart &>(n).getChildren(),
-                  &typeid(MFNode)};
+          return {&nodeCast<const CADPart>(n).getChildren(), &typeid(MFNode)};
         },
 
         X3DVersion{3, 1}});
@@ -158,11 +153,11 @@ const FieldTable &CADPart::fields() const {
         "IS", X3DFieldType::SFNode, AccessType::InputOutput, "IS",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const CADPart &>(n).X3DNode::getIS());
+          return std::any(nodeCast<const CADPart>(n).X3DNode::getIS());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<CADPart &>(n).X3DNode::setIS(std::any_cast<SFNode>(v));
+          nodeCast<CADPart>(n).X3DNode::setIS(std::any_cast<SFNode>(v));
         },
 
         nullptr, nullptr
@@ -170,7 +165,7 @@ const FieldTable &CADPart::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const CADPart &>(n).X3DNode::getIS(),
+          return {&nodeCast<const CADPart>(n).X3DNode::getIS(),
                   &typeid(SFNode)};
         },
 
@@ -180,13 +175,11 @@ const FieldTable &CADPart::fields() const {
         "metadata", X3DFieldType::SFNode, AccessType::InputOutput, "metadata",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(
-              dynamic_cast<const CADPart &>(n).X3DNode::getMetadata());
+          return std::any(nodeCast<const CADPart>(n).X3DNode::getMetadata());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<CADPart &>(n).X3DNode::setMetadata(
-              std::any_cast<SFNode>(v));
+          nodeCast<CADPart>(n).X3DNode::setMetadata(std::any_cast<SFNode>(v));
         },
 
         nullptr, nullptr
@@ -194,7 +187,7 @@ const FieldTable &CADPart::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const CADPart &>(n).X3DNode::getMetadata(),
+          return {&nodeCast<const CADPart>(n).X3DNode::getMetadata(),
                   &typeid(SFNode)};
         },
 
@@ -204,12 +197,12 @@ const FieldTable &CADPart::fields() const {
         "name", X3DFieldType::SFString, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const CADPart &>(n)
+          return std::any(nodeCast<const CADPart>(n)
                               .X3DProductStructureChildNode::getName());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<CADPart &>(n).X3DProductStructureChildNode::setName(
+          nodeCast<CADPart>(n).X3DProductStructureChildNode::setName(
               std::any_cast<SFString>(v));
         },
 
@@ -218,7 +211,7 @@ const FieldTable &CADPart::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const CADPart &>(n)
+          return {&nodeCast<const CADPart>(n)
                        .X3DProductStructureChildNode::getName(),
                   &typeid(SFString)};
         },
@@ -231,7 +224,7 @@ const FieldTable &CADPart::fields() const {
                           nullptr,
 
                           [](X3DNode &n, const std::any &v) {
-                            dynamic_cast<CADPart &>(n).onRemoveChildren(
+                            nodeCast<CADPart>(n).onRemoveChildren(
                                 std::any_cast<MFNode>(v));
                           },
 
@@ -247,11 +240,11 @@ const FieldTable &CADPart::fields() const {
         "rotation", X3DFieldType::SFRotation, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const CADPart &>(n).getRotation());
+          return std::any(nodeCast<const CADPart>(n).getRotation());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<CADPart &>(n).setRotation(std::any_cast<SFRotation>(v));
+          nodeCast<CADPart>(n).setRotation(std::any_cast<SFRotation>(v));
         },
 
         nullptr, nullptr
@@ -259,7 +252,7 @@ const FieldTable &CADPart::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const CADPart &>(n).getRotation(),
+          return {&nodeCast<const CADPart>(n).getRotation(),
                   &typeid(SFRotation)};
         },
 
@@ -269,11 +262,11 @@ const FieldTable &CADPart::fields() const {
         "scale", X3DFieldType::SFVec3f, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const CADPart &>(n).getScale());
+          return std::any(nodeCast<const CADPart>(n).getScale());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<CADPart &>(n).setScale(std::any_cast<SFVec3f>(v));
+          nodeCast<CADPart>(n).setScale(std::any_cast<SFVec3f>(v));
         },
 
         nullptr, nullptr
@@ -281,8 +274,7 @@ const FieldTable &CADPart::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const CADPart &>(n).getScale(),
-                  &typeid(SFVec3f)};
+          return {&nodeCast<const CADPart>(n).getScale(), &typeid(SFVec3f)};
         },
 
         X3DVersion{3, 1}});
@@ -292,12 +284,11 @@ const FieldTable &CADPart::fields() const {
         "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(
-              dynamic_cast<const CADPart &>(n).getScaleOrientation());
+          return std::any(nodeCast<const CADPart>(n).getScaleOrientation());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<CADPart &>(n).setScaleOrientation(
+          nodeCast<CADPart>(n).setScaleOrientation(
               std::any_cast<SFRotation>(v));
         },
 
@@ -306,7 +297,7 @@ const FieldTable &CADPart::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const CADPart &>(n).getScaleOrientation(),
+          return {&nodeCast<const CADPart>(n).getScaleOrientation(),
                   &typeid(SFRotation)};
         },
 
@@ -316,11 +307,11 @@ const FieldTable &CADPart::fields() const {
         "translation", X3DFieldType::SFVec3f, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const CADPart &>(n).getTranslation());
+          return std::any(nodeCast<const CADPart>(n).getTranslation());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<CADPart &>(n).setTranslation(std::any_cast<SFVec3f>(v));
+          nodeCast<CADPart>(n).setTranslation(std::any_cast<SFVec3f>(v));
         },
 
         nullptr, nullptr
@@ -328,7 +319,7 @@ const FieldTable &CADPart::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const CADPart &>(n).getTranslation(),
+          return {&nodeCast<const CADPart>(n).getTranslation(),
                   &typeid(SFVec3f)};
         },
 
@@ -339,11 +330,11 @@ const FieldTable &CADPart::fields() const {
 
         [](const X3DNode &n) -> std::any {
           return std::any(
-              dynamic_cast<const CADPart &>(n).X3DGroupingNode::getVisible());
+              nodeCast<const CADPart>(n).X3DGroupingNode::getVisible());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<CADPart &>(n).X3DGroupingNode::setVisible(
+          nodeCast<CADPart>(n).X3DGroupingNode::setVisible(
               std::any_cast<SFBool>(v));
         },
 
@@ -352,9 +343,8 @@ const FieldTable &CADPart::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {
-              &dynamic_cast<const CADPart &>(n).X3DGroupingNode::getVisible(),
-              &typeid(SFBool)};
+          return {&nodeCast<const CADPart>(n).X3DGroupingNode::getVisible(),
+                  &typeid(SFBool)};
         },
 
         X3DVersion{4, 0}});
@@ -363,12 +353,11 @@ const FieldTable &CADPart::fields() const {
         "DEF", X3DFieldType::SFString, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const CADPart &>(n).X3DNode::getDEF());
+          return std::any(nodeCast<const CADPart>(n).X3DNode::getDEF());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<CADPart &>(n).X3DNode::setDEF(
-              std::any_cast<SFString>(v));
+          nodeCast<CADPart>(n).X3DNode::setDEF(std::any_cast<SFString>(v));
         },
 
         nullptr, nullptr
@@ -376,7 +365,7 @@ const FieldTable &CADPart::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const CADPart &>(n).X3DNode::getDEF(),
+          return {&nodeCast<const CADPart>(n).X3DNode::getDEF(),
                   &typeid(SFString)};
         },
 
@@ -386,12 +375,11 @@ const FieldTable &CADPart::fields() const {
         "USE", X3DFieldType::SFString, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const CADPart &>(n).X3DNode::getUSE());
+          return std::any(nodeCast<const CADPart>(n).X3DNode::getUSE());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<CADPart &>(n).X3DNode::setUSE(
-              std::any_cast<SFString>(v));
+          nodeCast<CADPart>(n).X3DNode::setUSE(std::any_cast<SFString>(v));
         },
 
         nullptr, nullptr
@@ -399,7 +387,7 @@ const FieldTable &CADPart::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const CADPart &>(n).X3DNode::getUSE(),
+          return {&nodeCast<const CADPart>(n).X3DNode::getUSE(),
                   &typeid(SFString)};
         },
 
@@ -409,13 +397,11 @@ const FieldTable &CADPart::fields() const {
         "class", X3DFieldType::SFString, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(
-              dynamic_cast<const CADPart &>(n).X3DNode::getClass_());
+          return std::any(nodeCast<const CADPart>(n).X3DNode::getClass_());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<CADPart &>(n).X3DNode::setClass_(
-              std::any_cast<SFString>(v));
+          nodeCast<CADPart>(n).X3DNode::setClass_(std::any_cast<SFString>(v));
         },
 
         nullptr, nullptr
@@ -423,7 +409,7 @@ const FieldTable &CADPart::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const CADPart &>(n).X3DNode::getClass_(),
+          return {&nodeCast<const CADPart>(n).X3DNode::getClass_(),
                   &typeid(SFString)};
         },
 
@@ -433,11 +419,11 @@ const FieldTable &CADPart::fields() const {
         "id", X3DFieldType::SFString, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const CADPart &>(n).X3DNode::getId());
+          return std::any(nodeCast<const CADPart>(n).X3DNode::getId());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<CADPart &>(n).X3DNode::setId(std::any_cast<SFString>(v));
+          nodeCast<CADPart>(n).X3DNode::setId(std::any_cast<SFString>(v));
         },
 
         nullptr, nullptr
@@ -445,7 +431,7 @@ const FieldTable &CADPart::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const CADPart &>(n).X3DNode::getId(),
+          return {&nodeCast<const CADPart>(n).X3DNode::getId(),
                   &typeid(SFString)};
         },
 
@@ -455,12 +441,11 @@ const FieldTable &CADPart::fields() const {
         "style", X3DFieldType::SFString, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const CADPart &>(n).X3DNode::getStyle());
+          return std::any(nodeCast<const CADPart>(n).X3DNode::getStyle());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<CADPart &>(n).X3DNode::setStyle(
-              std::any_cast<SFString>(v));
+          nodeCast<CADPart>(n).X3DNode::setStyle(std::any_cast<SFString>(v));
         },
 
         nullptr, nullptr
@@ -468,7 +453,7 @@ const FieldTable &CADPart::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const CADPart &>(n).X3DNode::getStyle(),
+          return {&nodeCast<const CADPart>(n).X3DNode::getStyle(),
                   &typeid(SFString)};
         },
 

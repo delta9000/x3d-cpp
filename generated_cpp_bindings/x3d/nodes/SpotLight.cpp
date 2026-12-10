@@ -19,14 +19,13 @@ const FieldTable &SpotLight::fields() const {
         "ambientIntensity", X3DFieldType::SFFloat, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const SpotLight &>(n)
-                              .X3DLightNode::getAmbientIntensity());
+          return std::any(
+              nodeCast<const SpotLight>(n).X3DLightNode::getAmbientIntensity());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<SpotLight &>(n)
-              .X3DLightNode::setAmbientIntensityUnchecked(
-                  std::any_cast<SFFloat>(v));
+          nodeCast<SpotLight>(n).X3DLightNode::setAmbientIntensityUnchecked(
+              std::any_cast<SFFloat>(v));
         },
 
         nullptr, nullptr
@@ -34,9 +33,9 @@ const FieldTable &SpotLight::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const SpotLight &>(n)
-                       .X3DLightNode::getAmbientIntensity(),
-                  &typeid(SFFloat)};
+          return {
+              &nodeCast<const SpotLight>(n).X3DLightNode::getAmbientIntensity(),
+              &typeid(SFFloat)};
         },
 
         X3DVersion{3, 0}});
@@ -45,11 +44,11 @@ const FieldTable &SpotLight::fields() const {
         "attenuation", X3DFieldType::SFVec3f, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const SpotLight &>(n).getAttenuation());
+          return std::any(nodeCast<const SpotLight>(n).getAttenuation());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<SpotLight &>(n).setAttenuationUnchecked(
+          nodeCast<SpotLight>(n).setAttenuationUnchecked(
               std::any_cast<SFVec3f>(v));
         },
 
@@ -58,7 +57,7 @@ const FieldTable &SpotLight::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const SpotLight &>(n).getAttenuation(),
+          return {&nodeCast<const SpotLight>(n).getAttenuation(),
                   &typeid(SFVec3f)};
         },
 
@@ -68,11 +67,11 @@ const FieldTable &SpotLight::fields() const {
         "beamWidth", X3DFieldType::SFFloat, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const SpotLight &>(n).getBeamWidth());
+          return std::any(nodeCast<const SpotLight>(n).getBeamWidth());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<SpotLight &>(n).setBeamWidthUnchecked(
+          nodeCast<SpotLight>(n).setBeamWidthUnchecked(
               std::any_cast<SFFloat>(v));
         },
 
@@ -81,7 +80,7 @@ const FieldTable &SpotLight::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const SpotLight &>(n).getBeamWidth(),
+          return {&nodeCast<const SpotLight>(n).getBeamWidth(),
                   &typeid(SFFloat)};
         },
 
@@ -92,11 +91,11 @@ const FieldTable &SpotLight::fields() const {
 
         [](const X3DNode &n) -> std::any {
           return std::any(
-              dynamic_cast<const SpotLight &>(n).X3DLightNode::getColor());
+              nodeCast<const SpotLight>(n).X3DLightNode::getColor());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<SpotLight &>(n).X3DLightNode::setColorUnchecked(
+          nodeCast<SpotLight>(n).X3DLightNode::setColorUnchecked(
               std::any_cast<SFColor>(v));
         },
 
@@ -105,7 +104,7 @@ const FieldTable &SpotLight::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const SpotLight &>(n).X3DLightNode::getColor(),
+          return {&nodeCast<const SpotLight>(n).X3DLightNode::getColor(),
                   &typeid(SFColor)};
         },
 
@@ -115,11 +114,11 @@ const FieldTable &SpotLight::fields() const {
         "cutOffAngle", X3DFieldType::SFFloat, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const SpotLight &>(n).getCutOffAngle());
+          return std::any(nodeCast<const SpotLight>(n).getCutOffAngle());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<SpotLight &>(n).setCutOffAngleUnchecked(
+          nodeCast<SpotLight>(n).setCutOffAngleUnchecked(
               std::any_cast<SFFloat>(v));
         },
 
@@ -128,7 +127,7 @@ const FieldTable &SpotLight::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const SpotLight &>(n).getCutOffAngle(),
+          return {&nodeCast<const SpotLight>(n).getCutOffAngle(),
                   &typeid(SFFloat)};
         },
 
@@ -138,11 +137,11 @@ const FieldTable &SpotLight::fields() const {
         "direction", X3DFieldType::SFVec3f, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const SpotLight &>(n).getDirection());
+          return std::any(nodeCast<const SpotLight>(n).getDirection());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<SpotLight &>(n).setDirection(std::any_cast<SFVec3f>(v));
+          nodeCast<SpotLight>(n).setDirection(std::any_cast<SFVec3f>(v));
         },
 
         nullptr, nullptr
@@ -150,7 +149,7 @@ const FieldTable &SpotLight::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const SpotLight &>(n).getDirection(),
+          return {&nodeCast<const SpotLight>(n).getDirection(),
                   &typeid(SFVec3f)};
         },
 
@@ -160,11 +159,11 @@ const FieldTable &SpotLight::fields() const {
         "global", X3DFieldType::SFBool, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const SpotLight &>(n).getGlobal());
+          return std::any(nodeCast<const SpotLight>(n).getGlobal());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<SpotLight &>(n).setGlobal(std::any_cast<SFBool>(v));
+          nodeCast<SpotLight>(n).setGlobal(std::any_cast<SFBool>(v));
         },
 
         nullptr, nullptr
@@ -172,8 +171,7 @@ const FieldTable &SpotLight::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const SpotLight &>(n).getGlobal(),
-                  &typeid(SFBool)};
+          return {&nodeCast<const SpotLight>(n).getGlobal(), &typeid(SFBool)};
         },
 
         X3DVersion{3, 1}});
@@ -183,11 +181,11 @@ const FieldTable &SpotLight::fields() const {
 
         [](const X3DNode &n) -> std::any {
           return std::any(
-              dynamic_cast<const SpotLight &>(n).X3DLightNode::getIntensity());
+              nodeCast<const SpotLight>(n).X3DLightNode::getIntensity());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<SpotLight &>(n).X3DLightNode::setIntensityUnchecked(
+          nodeCast<SpotLight>(n).X3DLightNode::setIntensityUnchecked(
               std::any_cast<SFFloat>(v));
         },
 
@@ -196,9 +194,8 @@ const FieldTable &SpotLight::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {
-              &dynamic_cast<const SpotLight &>(n).X3DLightNode::getIntensity(),
-              &typeid(SFFloat)};
+          return {&nodeCast<const SpotLight>(n).X3DLightNode::getIntensity(),
+                  &typeid(SFFloat)};
         },
 
         X3DVersion{3, 0}});
@@ -207,11 +204,11 @@ const FieldTable &SpotLight::fields() const {
         "IS", X3DFieldType::SFNode, AccessType::InputOutput, "IS",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const SpotLight &>(n).X3DNode::getIS());
+          return std::any(nodeCast<const SpotLight>(n).X3DNode::getIS());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<SpotLight &>(n).X3DNode::setIS(std::any_cast<SFNode>(v));
+          nodeCast<SpotLight>(n).X3DNode::setIS(std::any_cast<SFNode>(v));
         },
 
         nullptr, nullptr
@@ -219,7 +216,7 @@ const FieldTable &SpotLight::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const SpotLight &>(n).X3DNode::getIS(),
+          return {&nodeCast<const SpotLight>(n).X3DNode::getIS(),
                   &typeid(SFNode)};
         },
 
@@ -229,11 +226,11 @@ const FieldTable &SpotLight::fields() const {
         "location", X3DFieldType::SFVec3f, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const SpotLight &>(n).getLocation());
+          return std::any(nodeCast<const SpotLight>(n).getLocation());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<SpotLight &>(n).setLocation(std::any_cast<SFVec3f>(v));
+          nodeCast<SpotLight>(n).setLocation(std::any_cast<SFVec3f>(v));
         },
 
         nullptr, nullptr
@@ -241,7 +238,7 @@ const FieldTable &SpotLight::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const SpotLight &>(n).getLocation(),
+          return {&nodeCast<const SpotLight>(n).getLocation(),
                   &typeid(SFVec3f)};
         },
 
@@ -251,13 +248,11 @@ const FieldTable &SpotLight::fields() const {
         "metadata", X3DFieldType::SFNode, AccessType::InputOutput, "metadata",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(
-              dynamic_cast<const SpotLight &>(n).X3DNode::getMetadata());
+          return std::any(nodeCast<const SpotLight>(n).X3DNode::getMetadata());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<SpotLight &>(n).X3DNode::setMetadata(
-              std::any_cast<SFNode>(v));
+          nodeCast<SpotLight>(n).X3DNode::setMetadata(std::any_cast<SFNode>(v));
         },
 
         nullptr, nullptr
@@ -265,7 +260,7 @@ const FieldTable &SpotLight::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const SpotLight &>(n).X3DNode::getMetadata(),
+          return {&nodeCast<const SpotLight>(n).X3DNode::getMetadata(),
                   &typeid(SFNode)};
         },
 
@@ -275,13 +270,11 @@ const FieldTable &SpotLight::fields() const {
         "on", X3DFieldType::SFBool, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(
-              dynamic_cast<const SpotLight &>(n).X3DLightNode::getOn());
+          return std::any(nodeCast<const SpotLight>(n).X3DLightNode::getOn());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<SpotLight &>(n).X3DLightNode::setOn(
-              std::any_cast<SFBool>(v));
+          nodeCast<SpotLight>(n).X3DLightNode::setOn(std::any_cast<SFBool>(v));
         },
 
         nullptr, nullptr
@@ -289,7 +282,7 @@ const FieldTable &SpotLight::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const SpotLight &>(n).X3DLightNode::getOn(),
+          return {&nodeCast<const SpotLight>(n).X3DLightNode::getOn(),
                   &typeid(SFBool)};
         },
 
@@ -299,12 +292,11 @@ const FieldTable &SpotLight::fields() const {
         "radius", X3DFieldType::SFFloat, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const SpotLight &>(n).getRadius());
+          return std::any(nodeCast<const SpotLight>(n).getRadius());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<SpotLight &>(n).setRadiusUnchecked(
-              std::any_cast<SFFloat>(v));
+          nodeCast<SpotLight>(n).setRadiusUnchecked(std::any_cast<SFFloat>(v));
         },
 
         nullptr, nullptr
@@ -312,8 +304,7 @@ const FieldTable &SpotLight::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const SpotLight &>(n).getRadius(),
-                  &typeid(SFFloat)};
+          return {&nodeCast<const SpotLight>(n).getRadius(), &typeid(SFFloat)};
         },
 
         X3DVersion{3, 0}});
@@ -322,14 +313,13 @@ const FieldTable &SpotLight::fields() const {
         "shadowIntensity", X3DFieldType::SFFloat, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const SpotLight &>(n)
-                              .X3DLightNode::getShadowIntensity());
+          return std::any(
+              nodeCast<const SpotLight>(n).X3DLightNode::getShadowIntensity());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<SpotLight &>(n)
-              .X3DLightNode::setShadowIntensityUnchecked(
-                  std::any_cast<SFFloat>(v));
+          nodeCast<SpotLight>(n).X3DLightNode::setShadowIntensityUnchecked(
+              std::any_cast<SFFloat>(v));
         },
 
         nullptr, nullptr
@@ -337,9 +327,9 @@ const FieldTable &SpotLight::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const SpotLight &>(n)
-                       .X3DLightNode::getShadowIntensity(),
-                  &typeid(SFFloat)};
+          return {
+              &nodeCast<const SpotLight>(n).X3DLightNode::getShadowIntensity(),
+              &typeid(SFFloat)};
         },
 
         X3DVersion{4, 0}});
@@ -349,11 +339,11 @@ const FieldTable &SpotLight::fields() const {
 
         [](const X3DNode &n) -> std::any {
           return std::any(
-              dynamic_cast<const SpotLight &>(n).X3DLightNode::getShadows());
+              nodeCast<const SpotLight>(n).X3DLightNode::getShadows());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<SpotLight &>(n).X3DLightNode::setShadows(
+          nodeCast<SpotLight>(n).X3DLightNode::setShadows(
               std::any_cast<SFBool>(v));
         },
 
@@ -362,9 +352,8 @@ const FieldTable &SpotLight::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {
-              &dynamic_cast<const SpotLight &>(n).X3DLightNode::getShadows(),
-              &typeid(SFBool)};
+          return {&nodeCast<const SpotLight>(n).X3DLightNode::getShadows(),
+                  &typeid(SFBool)};
         },
 
         X3DVersion{4, 0}});
@@ -373,12 +362,11 @@ const FieldTable &SpotLight::fields() const {
         "DEF", X3DFieldType::SFString, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const SpotLight &>(n).X3DNode::getDEF());
+          return std::any(nodeCast<const SpotLight>(n).X3DNode::getDEF());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<SpotLight &>(n).X3DNode::setDEF(
-              std::any_cast<SFString>(v));
+          nodeCast<SpotLight>(n).X3DNode::setDEF(std::any_cast<SFString>(v));
         },
 
         nullptr, nullptr
@@ -386,7 +374,7 @@ const FieldTable &SpotLight::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const SpotLight &>(n).X3DNode::getDEF(),
+          return {&nodeCast<const SpotLight>(n).X3DNode::getDEF(),
                   &typeid(SFString)};
         },
 
@@ -396,12 +384,11 @@ const FieldTable &SpotLight::fields() const {
         "USE", X3DFieldType::SFString, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const SpotLight &>(n).X3DNode::getUSE());
+          return std::any(nodeCast<const SpotLight>(n).X3DNode::getUSE());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<SpotLight &>(n).X3DNode::setUSE(
-              std::any_cast<SFString>(v));
+          nodeCast<SpotLight>(n).X3DNode::setUSE(std::any_cast<SFString>(v));
         },
 
         nullptr, nullptr
@@ -409,7 +396,7 @@ const FieldTable &SpotLight::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const SpotLight &>(n).X3DNode::getUSE(),
+          return {&nodeCast<const SpotLight>(n).X3DNode::getUSE(),
                   &typeid(SFString)};
         },
 
@@ -419,13 +406,11 @@ const FieldTable &SpotLight::fields() const {
         "class", X3DFieldType::SFString, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(
-              dynamic_cast<const SpotLight &>(n).X3DNode::getClass_());
+          return std::any(nodeCast<const SpotLight>(n).X3DNode::getClass_());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<SpotLight &>(n).X3DNode::setClass_(
-              std::any_cast<SFString>(v));
+          nodeCast<SpotLight>(n).X3DNode::setClass_(std::any_cast<SFString>(v));
         },
 
         nullptr, nullptr
@@ -433,7 +418,7 @@ const FieldTable &SpotLight::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const SpotLight &>(n).X3DNode::getClass_(),
+          return {&nodeCast<const SpotLight>(n).X3DNode::getClass_(),
                   &typeid(SFString)};
         },
 
@@ -443,12 +428,11 @@ const FieldTable &SpotLight::fields() const {
         "id", X3DFieldType::SFString, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const SpotLight &>(n).X3DNode::getId());
+          return std::any(nodeCast<const SpotLight>(n).X3DNode::getId());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<SpotLight &>(n).X3DNode::setId(
-              std::any_cast<SFString>(v));
+          nodeCast<SpotLight>(n).X3DNode::setId(std::any_cast<SFString>(v));
         },
 
         nullptr, nullptr
@@ -456,7 +440,7 @@ const FieldTable &SpotLight::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const SpotLight &>(n).X3DNode::getId(),
+          return {&nodeCast<const SpotLight>(n).X3DNode::getId(),
                   &typeid(SFString)};
         },
 
@@ -466,13 +450,11 @@ const FieldTable &SpotLight::fields() const {
         "style", X3DFieldType::SFString, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(
-              dynamic_cast<const SpotLight &>(n).X3DNode::getStyle());
+          return std::any(nodeCast<const SpotLight>(n).X3DNode::getStyle());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<SpotLight &>(n).X3DNode::setStyle(
-              std::any_cast<SFString>(v));
+          nodeCast<SpotLight>(n).X3DNode::setStyle(std::any_cast<SFString>(v));
         },
 
         nullptr, nullptr
@@ -480,7 +462,7 @@ const FieldTable &SpotLight::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const SpotLight &>(n).X3DNode::getStyle(),
+          return {&nodeCast<const SpotLight>(n).X3DNode::getStyle(),
                   &typeid(SFString)};
         },
 

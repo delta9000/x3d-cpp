@@ -23,12 +23,12 @@ const FieldTable &DISEntityTypeMapping::fields() const {
         "autoRefresh", X3DFieldType::SFTime, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const DISEntityTypeMapping &>(n)
+          return std::any(nodeCast<const DISEntityTypeMapping>(n)
                               .X3DUrlObject::getAutoRefresh());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<DISEntityTypeMapping &>(n)
+          nodeCast<DISEntityTypeMapping>(n)
               .X3DUrlObject::setAutoRefreshUnchecked(std::any_cast<SFTime>(v));
         },
 
@@ -37,7 +37,7 @@ const FieldTable &DISEntityTypeMapping::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const DISEntityTypeMapping &>(n)
+          return {&nodeCast<const DISEntityTypeMapping>(n)
                        .X3DUrlObject::getAutoRefresh(),
                   &typeid(SFTime)};
         },
@@ -49,12 +49,12 @@ const FieldTable &DISEntityTypeMapping::fields() const {
         "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const DISEntityTypeMapping &>(n)
+          return std::any(nodeCast<const DISEntityTypeMapping>(n)
                               .X3DUrlObject::getAutoRefreshTimeLimit());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<DISEntityTypeMapping &>(n)
+          nodeCast<DISEntityTypeMapping>(n)
               .X3DUrlObject::setAutoRefreshTimeLimitUnchecked(
                   std::any_cast<SFTime>(v));
         },
@@ -64,7 +64,7 @@ const FieldTable &DISEntityTypeMapping::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const DISEntityTypeMapping &>(n)
+          return {&nodeCast<const DISEntityTypeMapping>(n)
                        .X3DUrlObject::getAutoRefreshTimeLimit(),
                   &typeid(SFTime)};
         },
@@ -76,11 +76,11 @@ const FieldTable &DISEntityTypeMapping::fields() const {
 
         [](const X3DNode &n) -> std::any {
           return std::any(
-              dynamic_cast<const DISEntityTypeMapping &>(n).getCategory());
+              nodeCast<const DISEntityTypeMapping>(n).getCategory());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<DISEntityTypeMapping &>(n).setCategoryUnchecked(
+          nodeCast<DISEntityTypeMapping>(n).setCategoryUnchecked(
               std::any_cast<SFInt32>(v));
         },
 
@@ -89,7 +89,7 @@ const FieldTable &DISEntityTypeMapping::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const DISEntityTypeMapping &>(n).getCategory(),
+          return {&nodeCast<const DISEntityTypeMapping>(n).getCategory(),
                   &typeid(SFInt32)};
         },
 
@@ -99,12 +99,11 @@ const FieldTable &DISEntityTypeMapping::fields() const {
         "country", X3DFieldType::SFInt32, AccessType::InitializeOnly, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(
-              dynamic_cast<const DISEntityTypeMapping &>(n).getCountry());
+          return std::any(nodeCast<const DISEntityTypeMapping>(n).getCountry());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<DISEntityTypeMapping &>(n).setCountryUnchecked(
+          nodeCast<DISEntityTypeMapping>(n).setCountryUnchecked(
               std::any_cast<SFInt32>(v));
         },
 
@@ -113,7 +112,7 @@ const FieldTable &DISEntityTypeMapping::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const DISEntityTypeMapping &>(n).getCountry(),
+          return {&nodeCast<const DISEntityTypeMapping>(n).getCountry(),
                   &typeid(SFInt32)};
         },
 
@@ -123,12 +122,12 @@ const FieldTable &DISEntityTypeMapping::fields() const {
         "description", X3DFieldType::SFString, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const DISEntityTypeMapping &>(n)
+          return std::any(nodeCast<const DISEntityTypeMapping>(n)
                               .X3DUrlObject::getDescription());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<DISEntityTypeMapping &>(n).X3DUrlObject::setDescription(
+          nodeCast<DISEntityTypeMapping>(n).X3DUrlObject::setDescription(
               std::any_cast<SFString>(v));
         },
 
@@ -137,7 +136,7 @@ const FieldTable &DISEntityTypeMapping::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const DISEntityTypeMapping &>(n)
+          return {&nodeCast<const DISEntityTypeMapping>(n)
                        .X3DUrlObject::getDescription(),
                   &typeid(SFString)};
         },
@@ -148,12 +147,11 @@ const FieldTable &DISEntityTypeMapping::fields() const {
         "domain", X3DFieldType::SFInt32, AccessType::InitializeOnly, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(
-              dynamic_cast<const DISEntityTypeMapping &>(n).getDomain());
+          return std::any(nodeCast<const DISEntityTypeMapping>(n).getDomain());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<DISEntityTypeMapping &>(n).setDomainUnchecked(
+          nodeCast<DISEntityTypeMapping>(n).setDomainUnchecked(
               std::any_cast<SFInt32>(v));
         },
 
@@ -162,7 +160,7 @@ const FieldTable &DISEntityTypeMapping::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const DISEntityTypeMapping &>(n).getDomain(),
+          return {&nodeCast<const DISEntityTypeMapping>(n).getDomain(),
                   &typeid(SFInt32)};
         },
 
@@ -172,12 +170,11 @@ const FieldTable &DISEntityTypeMapping::fields() const {
         "extra", X3DFieldType::SFInt32, AccessType::InitializeOnly, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(
-              dynamic_cast<const DISEntityTypeMapping &>(n).getExtra());
+          return std::any(nodeCast<const DISEntityTypeMapping>(n).getExtra());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<DISEntityTypeMapping &>(n).setExtraUnchecked(
+          nodeCast<DISEntityTypeMapping>(n).setExtraUnchecked(
               std::any_cast<SFInt32>(v));
         },
 
@@ -186,7 +183,7 @@ const FieldTable &DISEntityTypeMapping::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const DISEntityTypeMapping &>(n).getExtra(),
+          return {&nodeCast<const DISEntityTypeMapping>(n).getExtra(),
                   &typeid(SFInt32)};
         },
 
@@ -197,11 +194,11 @@ const FieldTable &DISEntityTypeMapping::fields() const {
 
         [](const X3DNode &n) -> std::any {
           return std::any(
-              dynamic_cast<const DISEntityTypeMapping &>(n).X3DNode::getIS());
+              nodeCast<const DISEntityTypeMapping>(n).X3DNode::getIS());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<DISEntityTypeMapping &>(n).X3DNode::setIS(
+          nodeCast<DISEntityTypeMapping>(n).X3DNode::setIS(
               std::any_cast<SFNode>(v));
         },
 
@@ -210,9 +207,8 @@ const FieldTable &DISEntityTypeMapping::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {
-              &dynamic_cast<const DISEntityTypeMapping &>(n).X3DNode::getIS(),
-              &typeid(SFNode)};
+          return {&nodeCast<const DISEntityTypeMapping>(n).X3DNode::getIS(),
+                  &typeid(SFNode)};
         },
 
         X3DVersion{3, 2}});
@@ -221,12 +217,11 @@ const FieldTable &DISEntityTypeMapping::fields() const {
         "kind", X3DFieldType::SFInt32, AccessType::InitializeOnly, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(
-              dynamic_cast<const DISEntityTypeMapping &>(n).getKind());
+          return std::any(nodeCast<const DISEntityTypeMapping>(n).getKind());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<DISEntityTypeMapping &>(n).setKindUnchecked(
+          nodeCast<DISEntityTypeMapping>(n).setKindUnchecked(
               std::any_cast<SFInt32>(v));
         },
 
@@ -235,7 +230,7 @@ const FieldTable &DISEntityTypeMapping::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const DISEntityTypeMapping &>(n).getKind(),
+          return {&nodeCast<const DISEntityTypeMapping>(n).getKind(),
                   &typeid(SFInt32)};
         },
 
@@ -245,12 +240,12 @@ const FieldTable &DISEntityTypeMapping::fields() const {
         "load", X3DFieldType::SFBool, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const DISEntityTypeMapping &>(n)
-                              .X3DUrlObject::getLoad());
+          return std::any(
+              nodeCast<const DISEntityTypeMapping>(n).X3DUrlObject::getLoad());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<DISEntityTypeMapping &>(n).X3DUrlObject::setLoad(
+          nodeCast<DISEntityTypeMapping>(n).X3DUrlObject::setLoad(
               std::any_cast<SFBool>(v));
         },
 
@@ -259,9 +254,9 @@ const FieldTable &DISEntityTypeMapping::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const DISEntityTypeMapping &>(n)
-                       .X3DUrlObject::getLoad(),
-                  &typeid(SFBool)};
+          return {
+              &nodeCast<const DISEntityTypeMapping>(n).X3DUrlObject::getLoad(),
+              &typeid(SFBool)};
         },
 
         X3DVersion{4, 0}});
@@ -270,12 +265,12 @@ const FieldTable &DISEntityTypeMapping::fields() const {
         "metadata", X3DFieldType::SFNode, AccessType::InputOutput, "metadata",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const DISEntityTypeMapping &>(n)
-                              .X3DNode::getMetadata());
+          return std::any(
+              nodeCast<const DISEntityTypeMapping>(n).X3DNode::getMetadata());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<DISEntityTypeMapping &>(n).X3DNode::setMetadata(
+          nodeCast<DISEntityTypeMapping>(n).X3DNode::setMetadata(
               std::any_cast<SFNode>(v));
         },
 
@@ -284,9 +279,9 @@ const FieldTable &DISEntityTypeMapping::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const DISEntityTypeMapping &>(n)
-                       .X3DNode::getMetadata(),
-                  &typeid(SFNode)};
+          return {
+              &nodeCast<const DISEntityTypeMapping>(n).X3DNode::getMetadata(),
+              &typeid(SFNode)};
         },
 
         X3DVersion{3, 2}});
@@ -296,11 +291,11 @@ const FieldTable &DISEntityTypeMapping::fields() const {
 
         [](const X3DNode &n) -> std::any {
           return std::any(
-              dynamic_cast<const DISEntityTypeMapping &>(n).getSpecific());
+              nodeCast<const DISEntityTypeMapping>(n).getSpecific());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<DISEntityTypeMapping &>(n).setSpecificUnchecked(
+          nodeCast<DISEntityTypeMapping>(n).setSpecificUnchecked(
               std::any_cast<SFInt32>(v));
         },
 
@@ -309,7 +304,7 @@ const FieldTable &DISEntityTypeMapping::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const DISEntityTypeMapping &>(n).getSpecific(),
+          return {&nodeCast<const DISEntityTypeMapping>(n).getSpecific(),
                   &typeid(SFInt32)};
         },
 
@@ -320,11 +315,11 @@ const FieldTable &DISEntityTypeMapping::fields() const {
 
         [](const X3DNode &n) -> std::any {
           return std::any(
-              dynamic_cast<const DISEntityTypeMapping &>(n).getSubcategory());
+              nodeCast<const DISEntityTypeMapping>(n).getSubcategory());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<DISEntityTypeMapping &>(n).setSubcategoryUnchecked(
+          nodeCast<DISEntityTypeMapping>(n).setSubcategoryUnchecked(
               std::any_cast<SFInt32>(v));
         },
 
@@ -333,9 +328,8 @@ const FieldTable &DISEntityTypeMapping::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {
-              &dynamic_cast<const DISEntityTypeMapping &>(n).getSubcategory(),
-              &typeid(SFInt32)};
+          return {&nodeCast<const DISEntityTypeMapping>(n).getSubcategory(),
+                  &typeid(SFInt32)};
         },
 
         X3DVersion{3, 2}});
@@ -344,12 +338,12 @@ const FieldTable &DISEntityTypeMapping::fields() const {
         "url", X3DFieldType::MFString, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const DISEntityTypeMapping &>(n)
-                              .X3DUrlObject::getUrl());
+          return std::any(
+              nodeCast<const DISEntityTypeMapping>(n).X3DUrlObject::getUrl());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<DISEntityTypeMapping &>(n).X3DUrlObject::setUrl(
+          nodeCast<DISEntityTypeMapping>(n).X3DUrlObject::setUrl(
               std::any_cast<MFString>(v));
         },
 
@@ -358,9 +352,9 @@ const FieldTable &DISEntityTypeMapping::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const DISEntityTypeMapping &>(n)
-                       .X3DUrlObject::getUrl(),
-                  &typeid(MFString)};
+          return {
+              &nodeCast<const DISEntityTypeMapping>(n).X3DUrlObject::getUrl(),
+              &typeid(MFString)};
         },
 
         X3DVersion{3, 2}});
@@ -370,11 +364,11 @@ const FieldTable &DISEntityTypeMapping::fields() const {
 
         [](const X3DNode &n) -> std::any {
           return std::any(
-              dynamic_cast<const DISEntityTypeMapping &>(n).X3DNode::getDEF());
+              nodeCast<const DISEntityTypeMapping>(n).X3DNode::getDEF());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<DISEntityTypeMapping &>(n).X3DNode::setDEF(
+          nodeCast<DISEntityTypeMapping>(n).X3DNode::setDEF(
               std::any_cast<SFString>(v));
         },
 
@@ -383,9 +377,8 @@ const FieldTable &DISEntityTypeMapping::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {
-              &dynamic_cast<const DISEntityTypeMapping &>(n).X3DNode::getDEF(),
-              &typeid(SFString)};
+          return {&nodeCast<const DISEntityTypeMapping>(n).X3DNode::getDEF(),
+                  &typeid(SFString)};
         },
 
         X3DVersion{3, 2}});
@@ -395,11 +388,11 @@ const FieldTable &DISEntityTypeMapping::fields() const {
 
         [](const X3DNode &n) -> std::any {
           return std::any(
-              dynamic_cast<const DISEntityTypeMapping &>(n).X3DNode::getUSE());
+              nodeCast<const DISEntityTypeMapping>(n).X3DNode::getUSE());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<DISEntityTypeMapping &>(n).X3DNode::setUSE(
+          nodeCast<DISEntityTypeMapping>(n).X3DNode::setUSE(
               std::any_cast<SFString>(v));
         },
 
@@ -408,9 +401,8 @@ const FieldTable &DISEntityTypeMapping::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {
-              &dynamic_cast<const DISEntityTypeMapping &>(n).X3DNode::getUSE(),
-              &typeid(SFString)};
+          return {&nodeCast<const DISEntityTypeMapping>(n).X3DNode::getUSE(),
+                  &typeid(SFString)};
         },
 
         X3DVersion{3, 2}});
@@ -419,12 +411,12 @@ const FieldTable &DISEntityTypeMapping::fields() const {
         "class", X3DFieldType::SFString, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const DISEntityTypeMapping &>(n)
-                              .X3DNode::getClass_());
+          return std::any(
+              nodeCast<const DISEntityTypeMapping>(n).X3DNode::getClass_());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<DISEntityTypeMapping &>(n).X3DNode::setClass_(
+          nodeCast<DISEntityTypeMapping>(n).X3DNode::setClass_(
               std::any_cast<SFString>(v));
         },
 
@@ -433,8 +425,7 @@ const FieldTable &DISEntityTypeMapping::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const DISEntityTypeMapping &>(n)
-                       .X3DNode::getClass_(),
+          return {&nodeCast<const DISEntityTypeMapping>(n).X3DNode::getClass_(),
                   &typeid(SFString)};
         },
 
@@ -445,11 +436,11 @@ const FieldTable &DISEntityTypeMapping::fields() const {
 
         [](const X3DNode &n) -> std::any {
           return std::any(
-              dynamic_cast<const DISEntityTypeMapping &>(n).X3DNode::getId());
+              nodeCast<const DISEntityTypeMapping>(n).X3DNode::getId());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<DISEntityTypeMapping &>(n).X3DNode::setId(
+          nodeCast<DISEntityTypeMapping>(n).X3DNode::setId(
               std::any_cast<SFString>(v));
         },
 
@@ -458,9 +449,8 @@ const FieldTable &DISEntityTypeMapping::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {
-              &dynamic_cast<const DISEntityTypeMapping &>(n).X3DNode::getId(),
-              &typeid(SFString)};
+          return {&nodeCast<const DISEntityTypeMapping>(n).X3DNode::getId(),
+                  &typeid(SFString)};
         },
 
         X3DVersion{4, 0}});
@@ -469,12 +459,12 @@ const FieldTable &DISEntityTypeMapping::fields() const {
         "style", X3DFieldType::SFString, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const DISEntityTypeMapping &>(n)
-                              .X3DNode::getStyle());
+          return std::any(
+              nodeCast<const DISEntityTypeMapping>(n).X3DNode::getStyle());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<DISEntityTypeMapping &>(n).X3DNode::setStyle(
+          nodeCast<DISEntityTypeMapping>(n).X3DNode::setStyle(
               std::any_cast<SFString>(v));
         },
 
@@ -483,8 +473,7 @@ const FieldTable &DISEntityTypeMapping::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const DISEntityTypeMapping &>(n)
-                       .X3DNode::getStyle(),
+          return {&nodeCast<const DISEntityTypeMapping>(n).X3DNode::getStyle(),
                   &typeid(SFString)};
         },
 

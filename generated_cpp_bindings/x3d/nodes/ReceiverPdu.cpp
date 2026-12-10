@@ -19,11 +19,11 @@ const FieldTable &ReceiverPdu::fields() const {
         "address", X3DFieldType::SFString, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const ReceiverPdu &>(n).getAddress());
+          return std::any(nodeCast<const ReceiverPdu>(n).getAddress());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<ReceiverPdu &>(n).setAddress(std::any_cast<SFString>(v));
+          nodeCast<ReceiverPdu>(n).setAddress(std::any_cast<SFString>(v));
         },
 
         nullptr, nullptr
@@ -31,7 +31,7 @@ const FieldTable &ReceiverPdu::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const ReceiverPdu &>(n).getAddress(),
+          return {&nodeCast<const ReceiverPdu>(n).getAddress(),
                   &typeid(SFString)};
         },
 
@@ -41,13 +41,11 @@ const FieldTable &ReceiverPdu::fields() const {
         "applicationID", X3DFieldType::SFInt32, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(
-              dynamic_cast<const ReceiverPdu &>(n).getApplicationID());
+          return std::any(nodeCast<const ReceiverPdu>(n).getApplicationID());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<ReceiverPdu &>(n).setApplicationID(
-              std::any_cast<SFInt32>(v));
+          nodeCast<ReceiverPdu>(n).setApplicationID(std::any_cast<SFInt32>(v));
         },
 
         nullptr, nullptr
@@ -55,7 +53,7 @@ const FieldTable &ReceiverPdu::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const ReceiverPdu &>(n).getApplicationID(),
+          return {&nodeCast<const ReceiverPdu>(n).getApplicationID(),
                   &typeid(SFInt32)};
         },
 
@@ -65,14 +63,13 @@ const FieldTable &ReceiverPdu::fields() const {
         "bboxCenter", X3DFieldType::SFVec3f, AccessType::InitializeOnly, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const ReceiverPdu &>(n)
-                              .X3DBoundedObject::getBboxCenter());
+          return std::any(
+              nodeCast<const ReceiverPdu>(n).X3DBoundedObject::getBboxCenter());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<ReceiverPdu &>(n)
-              .X3DBoundedObject::setBboxCenterUnchecked(
-                  std::any_cast<SFVec3f>(v));
+          nodeCast<ReceiverPdu>(n).X3DBoundedObject::setBboxCenterUnchecked(
+              std::any_cast<SFVec3f>(v));
         },
 
         nullptr, nullptr
@@ -80,9 +77,9 @@ const FieldTable &ReceiverPdu::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const ReceiverPdu &>(n)
-                       .X3DBoundedObject::getBboxCenter(),
-                  &typeid(SFVec3f)};
+          return {
+              &nodeCast<const ReceiverPdu>(n).X3DBoundedObject::getBboxCenter(),
+              &typeid(SFVec3f)};
         },
 
         X3DVersion{3, 0}});
@@ -91,12 +88,12 @@ const FieldTable &ReceiverPdu::fields() const {
         "bboxDisplay", X3DFieldType::SFBool, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const ReceiverPdu &>(n)
+          return std::any(nodeCast<const ReceiverPdu>(n)
                               .X3DBoundedObject::getBboxDisplay());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<ReceiverPdu &>(n).X3DBoundedObject::setBboxDisplay(
+          nodeCast<ReceiverPdu>(n).X3DBoundedObject::setBboxDisplay(
               std::any_cast<SFBool>(v));
         },
 
@@ -105,7 +102,7 @@ const FieldTable &ReceiverPdu::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const ReceiverPdu &>(n)
+          return {&nodeCast<const ReceiverPdu>(n)
                        .X3DBoundedObject::getBboxDisplay(),
                   &typeid(SFBool)};
         },
@@ -116,12 +113,12 @@ const FieldTable &ReceiverPdu::fields() const {
         "bboxSize", X3DFieldType::SFVec3f, AccessType::InitializeOnly, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const ReceiverPdu &>(n)
-                              .X3DBoundedObject::getBboxSize());
+          return std::any(
+              nodeCast<const ReceiverPdu>(n).X3DBoundedObject::getBboxSize());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<ReceiverPdu &>(n).X3DBoundedObject::setBboxSizeUnchecked(
+          nodeCast<ReceiverPdu>(n).X3DBoundedObject::setBboxSizeUnchecked(
               std::any_cast<SFVec3f>(v));
         },
 
@@ -130,9 +127,9 @@ const FieldTable &ReceiverPdu::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const ReceiverPdu &>(n)
-                       .X3DBoundedObject::getBboxSize(),
-                  &typeid(SFVec3f)};
+          return {
+              &nodeCast<const ReceiverPdu>(n).X3DBoundedObject::getBboxSize(),
+              &typeid(SFVec3f)};
         },
 
         X3DVersion{3, 0}});
@@ -141,12 +138,12 @@ const FieldTable &ReceiverPdu::fields() const {
         "description", X3DFieldType::SFString, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const ReceiverPdu &>(n)
-                              .X3DSensorNode::getDescription());
+          return std::any(
+              nodeCast<const ReceiverPdu>(n).X3DSensorNode::getDescription());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<ReceiverPdu &>(n).X3DSensorNode::setDescription(
+          nodeCast<ReceiverPdu>(n).X3DSensorNode::setDescription(
               std::any_cast<SFString>(v));
         },
 
@@ -155,9 +152,9 @@ const FieldTable &ReceiverPdu::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const ReceiverPdu &>(n)
-                       .X3DSensorNode::getDescription(),
-                  &typeid(SFString)};
+          return {
+              &nodeCast<const ReceiverPdu>(n).X3DSensorNode::getDescription(),
+              &typeid(SFString)};
         },
 
         X3DVersion{4, 0}});
@@ -167,11 +164,11 @@ const FieldTable &ReceiverPdu::fields() const {
 
         [](const X3DNode &n) -> std::any {
           return std::any(
-              dynamic_cast<const ReceiverPdu &>(n).X3DSensorNode::getEnabled());
+              nodeCast<const ReceiverPdu>(n).X3DSensorNode::getEnabled());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<ReceiverPdu &>(n).X3DSensorNode::setEnabled(
+          nodeCast<ReceiverPdu>(n).X3DSensorNode::setEnabled(
               std::any_cast<SFBool>(v));
         },
 
@@ -180,9 +177,8 @@ const FieldTable &ReceiverPdu::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {
-              &dynamic_cast<const ReceiverPdu &>(n).X3DSensorNode::getEnabled(),
-              &typeid(SFBool)};
+          return {&nodeCast<const ReceiverPdu>(n).X3DSensorNode::getEnabled(),
+                  &typeid(SFBool)};
         },
 
         X3DVersion{3, 0}});
@@ -191,11 +187,11 @@ const FieldTable &ReceiverPdu::fields() const {
         "entityID", X3DFieldType::SFInt32, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const ReceiverPdu &>(n).getEntityID());
+          return std::any(nodeCast<const ReceiverPdu>(n).getEntityID());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<ReceiverPdu &>(n).setEntityID(std::any_cast<SFInt32>(v));
+          nodeCast<ReceiverPdu>(n).setEntityID(std::any_cast<SFInt32>(v));
         },
 
         nullptr, nullptr
@@ -203,7 +199,7 @@ const FieldTable &ReceiverPdu::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const ReceiverPdu &>(n).getEntityID(),
+          return {&nodeCast<const ReceiverPdu>(n).getEntityID(),
                   &typeid(SFInt32)};
         },
 
@@ -213,12 +209,11 @@ const FieldTable &ReceiverPdu::fields() const {
         "geoCoords", X3DFieldType::SFVec3d, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const ReceiverPdu &>(n).getGeoCoords());
+          return std::any(nodeCast<const ReceiverPdu>(n).getGeoCoords());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<ReceiverPdu &>(n).setGeoCoords(
-              std::any_cast<SFVec3d>(v));
+          nodeCast<ReceiverPdu>(n).setGeoCoords(std::any_cast<SFVec3d>(v));
         },
 
         nullptr, nullptr
@@ -226,7 +221,7 @@ const FieldTable &ReceiverPdu::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const ReceiverPdu &>(n).getGeoCoords(),
+          return {&nodeCast<const ReceiverPdu>(n).getGeoCoords(),
                   &typeid(SFVec3d)};
         },
 
@@ -236,11 +231,11 @@ const FieldTable &ReceiverPdu::fields() const {
         "geoSystem", X3DFieldType::MFString, AccessType::InitializeOnly, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const ReceiverPdu &>(n).getGeoSystem());
+          return std::any(nodeCast<const ReceiverPdu>(n).getGeoSystem());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<ReceiverPdu &>(n).setGeoSystemUnchecked(
+          nodeCast<ReceiverPdu>(n).setGeoSystemUnchecked(
               std::any_cast<MFString>(v));
         },
 
@@ -249,7 +244,7 @@ const FieldTable &ReceiverPdu::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const ReceiverPdu &>(n).getGeoSystem(),
+          return {&nodeCast<const ReceiverPdu>(n).getGeoSystem(),
                   &typeid(MFString)};
         },
 
@@ -259,13 +254,11 @@ const FieldTable &ReceiverPdu::fields() const {
         "IS", X3DFieldType::SFNode, AccessType::InputOutput, "IS",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(
-              dynamic_cast<const ReceiverPdu &>(n).X3DNode::getIS());
+          return std::any(nodeCast<const ReceiverPdu>(n).X3DNode::getIS());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<ReceiverPdu &>(n).X3DNode::setIS(
-              std::any_cast<SFNode>(v));
+          nodeCast<ReceiverPdu>(n).X3DNode::setIS(std::any_cast<SFNode>(v));
         },
 
         nullptr, nullptr
@@ -273,47 +266,22 @@ const FieldTable &ReceiverPdu::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const ReceiverPdu &>(n).X3DNode::getIS(),
+          return {&nodeCast<const ReceiverPdu>(n).X3DNode::getIS(),
                   &typeid(SFNode)};
         },
 
         X3DVersion{3, 0}});
 
-    t.push_back(
-        FieldInfo{"isActive", X3DFieldType::SFBool, AccessType::OutputOnly, "",
-
-                  [](const X3DNode &n) -> std::any {
-                    return std::any(dynamic_cast<const ReceiverPdu &>(n)
-                                        .X3DSensorNode::getIsActive());
-                  },
-
-                  [](X3DNode &n, const std::any &v) {
-                    dynamic_cast<ReceiverPdu &>(n).X3DSensorNode::emitIsActive(
-                        std::any_cast<SFBool>(v));
-                  },
-
-                  nullptr, nullptr
-
-                  ,
-
-                  [](const X3DNode &n) -> FieldView {
-                    return {&dynamic_cast<const ReceiverPdu &>(n)
-                                 .X3DSensorNode::getIsActive(),
-                            &typeid(SFBool)};
-                  },
-
-                  X3DVersion{3, 0}});
-
     t.push_back(FieldInfo{
-        "isNetworkReader", X3DFieldType::SFBool, AccessType::OutputOnly, "",
+        "isActive", X3DFieldType::SFBool, AccessType::OutputOnly, "",
 
         [](const X3DNode &n) -> std::any {
           return std::any(
-              dynamic_cast<const ReceiverPdu &>(n).getIsNetworkReader());
+              nodeCast<const ReceiverPdu>(n).X3DSensorNode::getIsActive());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<ReceiverPdu &>(n).emitIsNetworkReader(
+          nodeCast<ReceiverPdu>(n).X3DSensorNode::emitIsActive(
               std::any_cast<SFBool>(v));
         },
 
@@ -322,7 +290,30 @@ const FieldTable &ReceiverPdu::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const ReceiverPdu &>(n).getIsNetworkReader(),
+          return {&nodeCast<const ReceiverPdu>(n).X3DSensorNode::getIsActive(),
+                  &typeid(SFBool)};
+        },
+
+        X3DVersion{3, 0}});
+
+    t.push_back(FieldInfo{
+        "isNetworkReader", X3DFieldType::SFBool, AccessType::OutputOnly, "",
+
+        [](const X3DNode &n) -> std::any {
+          return std::any(nodeCast<const ReceiverPdu>(n).getIsNetworkReader());
+        },
+
+        [](X3DNode &n, const std::any &v) {
+          nodeCast<ReceiverPdu>(n).emitIsNetworkReader(
+              std::any_cast<SFBool>(v));
+        },
+
+        nullptr, nullptr
+
+        ,
+
+        [](const X3DNode &n) -> FieldView {
+          return {&nodeCast<const ReceiverPdu>(n).getIsNetworkReader(),
                   &typeid(SFBool)};
         },
 
@@ -332,12 +323,11 @@ const FieldTable &ReceiverPdu::fields() const {
         "isNetworkWriter", X3DFieldType::SFBool, AccessType::OutputOnly, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(
-              dynamic_cast<const ReceiverPdu &>(n).getIsNetworkWriter());
+          return std::any(nodeCast<const ReceiverPdu>(n).getIsNetworkWriter());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<ReceiverPdu &>(n).emitIsNetworkWriter(
+          nodeCast<ReceiverPdu>(n).emitIsNetworkWriter(
               std::any_cast<SFBool>(v));
         },
 
@@ -346,7 +336,7 @@ const FieldTable &ReceiverPdu::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const ReceiverPdu &>(n).getIsNetworkWriter(),
+          return {&nodeCast<const ReceiverPdu>(n).getIsNetworkWriter(),
                   &typeid(SFBool)};
         },
 
@@ -356,12 +346,11 @@ const FieldTable &ReceiverPdu::fields() const {
         "isRtpHeaderHeard", X3DFieldType::SFBool, AccessType::OutputOnly, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(
-              dynamic_cast<const ReceiverPdu &>(n).getIsRtpHeaderHeard());
+          return std::any(nodeCast<const ReceiverPdu>(n).getIsRtpHeaderHeard());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<ReceiverPdu &>(n).emitIsRtpHeaderHeard(
+          nodeCast<ReceiverPdu>(n).emitIsRtpHeaderHeard(
               std::any_cast<SFBool>(v));
         },
 
@@ -370,7 +359,7 @@ const FieldTable &ReceiverPdu::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const ReceiverPdu &>(n).getIsRtpHeaderHeard(),
+          return {&nodeCast<const ReceiverPdu>(n).getIsRtpHeaderHeard(),
                   &typeid(SFBool)};
         },
 
@@ -380,13 +369,11 @@ const FieldTable &ReceiverPdu::fields() const {
         "isStandAlone", X3DFieldType::SFBool, AccessType::OutputOnly, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(
-              dynamic_cast<const ReceiverPdu &>(n).getIsStandAlone());
+          return std::any(nodeCast<const ReceiverPdu>(n).getIsStandAlone());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<ReceiverPdu &>(n).emitIsStandAlone(
-              std::any_cast<SFBool>(v));
+          nodeCast<ReceiverPdu>(n).emitIsStandAlone(std::any_cast<SFBool>(v));
         },
 
         nullptr, nullptr
@@ -394,7 +381,7 @@ const FieldTable &ReceiverPdu::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const ReceiverPdu &>(n).getIsStandAlone(),
+          return {&nodeCast<const ReceiverPdu>(n).getIsStandAlone(),
                   &typeid(SFBool)};
         },
 
@@ -405,11 +392,11 @@ const FieldTable &ReceiverPdu::fields() const {
 
         [](const X3DNode &n) -> std::any {
           return std::any(
-              dynamic_cast<const ReceiverPdu &>(n).X3DNode::getMetadata());
+              nodeCast<const ReceiverPdu>(n).X3DNode::getMetadata());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<ReceiverPdu &>(n).X3DNode::setMetadata(
+          nodeCast<ReceiverPdu>(n).X3DNode::setMetadata(
               std::any_cast<SFNode>(v));
         },
 
@@ -418,7 +405,7 @@ const FieldTable &ReceiverPdu::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const ReceiverPdu &>(n).X3DNode::getMetadata(),
+          return {&nodeCast<const ReceiverPdu>(n).X3DNode::getMetadata(),
                   &typeid(SFNode)};
         },
 
@@ -430,11 +417,11 @@ const FieldTable &ReceiverPdu::fields() const {
 
         [](const X3DNode &n) -> std::any {
           return std::any(
-              dynamic_cast<const ReceiverPdu &>(n).getMulticastRelayHost());
+              nodeCast<const ReceiverPdu>(n).getMulticastRelayHost());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<ReceiverPdu &>(n).setMulticastRelayHost(
+          nodeCast<ReceiverPdu>(n).setMulticastRelayHost(
               std::any_cast<SFString>(v));
         },
 
@@ -443,7 +430,7 @@ const FieldTable &ReceiverPdu::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const ReceiverPdu &>(n).getMulticastRelayHost(),
+          return {&nodeCast<const ReceiverPdu>(n).getMulticastRelayHost(),
                   &typeid(SFString)};
         },
 
@@ -455,11 +442,11 @@ const FieldTable &ReceiverPdu::fields() const {
 
         [](const X3DNode &n) -> std::any {
           return std::any(
-              dynamic_cast<const ReceiverPdu &>(n).getMulticastRelayPort());
+              nodeCast<const ReceiverPdu>(n).getMulticastRelayPort());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<ReceiverPdu &>(n).setMulticastRelayPort(
+          nodeCast<ReceiverPdu>(n).setMulticastRelayPort(
               std::any_cast<SFInt32>(v));
         },
 
@@ -468,7 +455,7 @@ const FieldTable &ReceiverPdu::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const ReceiverPdu &>(n).getMulticastRelayPort(),
+          return {&nodeCast<const ReceiverPdu>(n).getMulticastRelayPort(),
                   &typeid(SFInt32)};
         },
 
@@ -478,30 +465,28 @@ const FieldTable &ReceiverPdu::fields() const {
         "networkMode", X3DFieldType::SFEnum, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(
-              dynamic_cast<const ReceiverPdu &>(n).getNetworkMode());
+          return std::any(nodeCast<const ReceiverPdu>(n).getNetworkMode());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<ReceiverPdu &>(n).setNetworkMode(
+          nodeCast<ReceiverPdu>(n).setNetworkMode(
               std::any_cast<NetworkModeChoices>(v));
         },
 
         [](const X3DNode &n) -> std::string {
-          return to_string(
-              dynamic_cast<const ReceiverPdu &>(n).getNetworkMode());
+          return to_string(nodeCast<const ReceiverPdu>(n).getNetworkMode());
         },
 
         [](X3DNode &n, const std::string &s) {
           NetworkModeChoices ev;
           if (from_string(s, ev))
-            dynamic_cast<ReceiverPdu &>(n).setNetworkMode(ev);
+            nodeCast<ReceiverPdu>(n).setNetworkMode(ev);
         }
 
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const ReceiverPdu &>(n).getNetworkMode(),
+          return {&nodeCast<const ReceiverPdu>(n).getNetworkMode(),
                   &typeid(NetworkModeChoices)};
         },
 
@@ -512,11 +497,11 @@ const FieldTable &ReceiverPdu::fields() const {
         "port", X3DFieldType::SFInt32, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const ReceiverPdu &>(n).getPort());
+          return std::any(nodeCast<const ReceiverPdu>(n).getPort());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<ReceiverPdu &>(n).setPort(std::any_cast<SFInt32>(v));
+          nodeCast<ReceiverPdu>(n).setPort(std::any_cast<SFInt32>(v));
         },
 
         nullptr, nullptr
@@ -524,8 +509,7 @@ const FieldTable &ReceiverPdu::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const ReceiverPdu &>(n).getPort(),
-                  &typeid(SFInt32)};
+          return {&nodeCast<const ReceiverPdu>(n).getPort(), &typeid(SFInt32)};
         },
 
         X3DVersion{3, 0}});
@@ -534,11 +518,11 @@ const FieldTable &ReceiverPdu::fields() const {
         "radioID", X3DFieldType::SFInt32, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const ReceiverPdu &>(n).getRadioID());
+          return std::any(nodeCast<const ReceiverPdu>(n).getRadioID());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<ReceiverPdu &>(n).setRadioID(std::any_cast<SFInt32>(v));
+          nodeCast<ReceiverPdu>(n).setRadioID(std::any_cast<SFInt32>(v));
         },
 
         nullptr, nullptr
@@ -546,7 +530,7 @@ const FieldTable &ReceiverPdu::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const ReceiverPdu &>(n).getRadioID(),
+          return {&nodeCast<const ReceiverPdu>(n).getRadioID(),
                   &typeid(SFInt32)};
         },
 
@@ -556,12 +540,11 @@ const FieldTable &ReceiverPdu::fields() const {
         "readInterval", X3DFieldType::SFTime, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(
-              dynamic_cast<const ReceiverPdu &>(n).getReadInterval());
+          return std::any(nodeCast<const ReceiverPdu>(n).getReadInterval());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<ReceiverPdu &>(n).setReadIntervalUnchecked(
+          nodeCast<ReceiverPdu>(n).setReadIntervalUnchecked(
               std::any_cast<SFTime>(v));
         },
 
@@ -570,7 +553,7 @@ const FieldTable &ReceiverPdu::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const ReceiverPdu &>(n).getReadInterval(),
+          return {&nodeCast<const ReceiverPdu>(n).getReadInterval(),
                   &typeid(SFTime)};
         },
 
@@ -580,13 +563,11 @@ const FieldTable &ReceiverPdu::fields() const {
         "receivedPower", X3DFieldType::SFFloat, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(
-              dynamic_cast<const ReceiverPdu &>(n).getReceivedPower());
+          return std::any(nodeCast<const ReceiverPdu>(n).getReceivedPower());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<ReceiverPdu &>(n).setReceivedPower(
-              std::any_cast<SFFloat>(v));
+          nodeCast<ReceiverPdu>(n).setReceivedPower(std::any_cast<SFFloat>(v));
         },
 
         nullptr, nullptr
@@ -594,7 +575,7 @@ const FieldTable &ReceiverPdu::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const ReceiverPdu &>(n).getReceivedPower(),
+          return {&nodeCast<const ReceiverPdu>(n).getReceivedPower(),
                   &typeid(SFFloat)};
         },
 
@@ -604,13 +585,11 @@ const FieldTable &ReceiverPdu::fields() const {
         "receiverState", X3DFieldType::SFInt32, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(
-              dynamic_cast<const ReceiverPdu &>(n).getReceiverState());
+          return std::any(nodeCast<const ReceiverPdu>(n).getReceiverState());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<ReceiverPdu &>(n).setReceiverState(
-              std::any_cast<SFInt32>(v));
+          nodeCast<ReceiverPdu>(n).setReceiverState(std::any_cast<SFInt32>(v));
         },
 
         nullptr, nullptr
@@ -618,7 +597,7 @@ const FieldTable &ReceiverPdu::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const ReceiverPdu &>(n).getReceiverState(),
+          return {&nodeCast<const ReceiverPdu>(n).getReceiverState(),
                   &typeid(SFInt32)};
         },
 
@@ -629,11 +608,11 @@ const FieldTable &ReceiverPdu::fields() const {
 
         [](const X3DNode &n) -> std::any {
           return std::any(
-              dynamic_cast<const ReceiverPdu &>(n).getRtpHeaderExpected());
+              nodeCast<const ReceiverPdu>(n).getRtpHeaderExpected());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<ReceiverPdu &>(n).setRtpHeaderExpected(
+          nodeCast<ReceiverPdu>(n).setRtpHeaderExpected(
               std::any_cast<SFBool>(v));
         },
 
@@ -642,7 +621,7 @@ const FieldTable &ReceiverPdu::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const ReceiverPdu &>(n).getRtpHeaderExpected(),
+          return {&nodeCast<const ReceiverPdu>(n).getRtpHeaderExpected(),
                   &typeid(SFBool)};
         },
 
@@ -652,11 +631,11 @@ const FieldTable &ReceiverPdu::fields() const {
         "siteID", X3DFieldType::SFInt32, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const ReceiverPdu &>(n).getSiteID());
+          return std::any(nodeCast<const ReceiverPdu>(n).getSiteID());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<ReceiverPdu &>(n).setSiteID(std::any_cast<SFInt32>(v));
+          nodeCast<ReceiverPdu>(n).setSiteID(std::any_cast<SFInt32>(v));
         },
 
         nullptr, nullptr
@@ -664,7 +643,7 @@ const FieldTable &ReceiverPdu::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const ReceiverPdu &>(n).getSiteID(),
+          return {&nodeCast<const ReceiverPdu>(n).getSiteID(),
                   &typeid(SFInt32)};
         },
 
@@ -674,12 +653,11 @@ const FieldTable &ReceiverPdu::fields() const {
         "timestamp", X3DFieldType::SFTime, AccessType::OutputOnly, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const ReceiverPdu &>(n).getTimestamp());
+          return std::any(nodeCast<const ReceiverPdu>(n).getTimestamp());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<ReceiverPdu &>(n).emitTimestamp(
-              std::any_cast<SFTime>(v));
+          nodeCast<ReceiverPdu>(n).emitTimestamp(std::any_cast<SFTime>(v));
         },
 
         nullptr, nullptr
@@ -687,49 +665,23 @@ const FieldTable &ReceiverPdu::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const ReceiverPdu &>(n).getTimestamp(),
+          return {&nodeCast<const ReceiverPdu>(n).getTimestamp(),
                   &typeid(SFTime)};
         },
 
         X3DVersion{3, 0}});
 
-    t.push_back(
-        FieldInfo{"transmitterApplicationID", X3DFieldType::SFInt32,
-                  AccessType::InputOutput, "",
-
-                  [](const X3DNode &n) -> std::any {
-                    return std::any(dynamic_cast<const ReceiverPdu &>(n)
-                                        .getTransmitterApplicationID());
-                  },
-
-                  [](X3DNode &n, const std::any &v) {
-                    dynamic_cast<ReceiverPdu &>(n).setTransmitterApplicationID(
-                        std::any_cast<SFInt32>(v));
-                  },
-
-                  nullptr, nullptr
-
-                  ,
-
-                  [](const X3DNode &n) -> FieldView {
-                    return {&dynamic_cast<const ReceiverPdu &>(n)
-                                 .getTransmitterApplicationID(),
-                            &typeid(SFInt32)};
-                  },
-
-                  X3DVersion{3, 0}});
-
     t.push_back(FieldInfo{
-        "transmitterEntityID", X3DFieldType::SFInt32, AccessType::InputOutput,
-        "",
+        "transmitterApplicationID", X3DFieldType::SFInt32,
+        AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
           return std::any(
-              dynamic_cast<const ReceiverPdu &>(n).getTransmitterEntityID());
+              nodeCast<const ReceiverPdu>(n).getTransmitterApplicationID());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<ReceiverPdu &>(n).setTransmitterEntityID(
+          nodeCast<ReceiverPdu>(n).setTransmitterApplicationID(
               std::any_cast<SFInt32>(v));
         },
 
@@ -738,9 +690,33 @@ const FieldTable &ReceiverPdu::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {
-              &dynamic_cast<const ReceiverPdu &>(n).getTransmitterEntityID(),
-              &typeid(SFInt32)};
+          return {&nodeCast<const ReceiverPdu>(n).getTransmitterApplicationID(),
+                  &typeid(SFInt32)};
+        },
+
+        X3DVersion{3, 0}});
+
+    t.push_back(FieldInfo{
+        "transmitterEntityID", X3DFieldType::SFInt32, AccessType::InputOutput,
+        "",
+
+        [](const X3DNode &n) -> std::any {
+          return std::any(
+              nodeCast<const ReceiverPdu>(n).getTransmitterEntityID());
+        },
+
+        [](X3DNode &n, const std::any &v) {
+          nodeCast<ReceiverPdu>(n).setTransmitterEntityID(
+              std::any_cast<SFInt32>(v));
+        },
+
+        nullptr, nullptr
+
+        ,
+
+        [](const X3DNode &n) -> FieldView {
+          return {&nodeCast<const ReceiverPdu>(n).getTransmitterEntityID(),
+                  &typeid(SFInt32)};
         },
 
         X3DVersion{3, 0}});
@@ -751,11 +727,11 @@ const FieldTable &ReceiverPdu::fields() const {
 
         [](const X3DNode &n) -> std::any {
           return std::any(
-              dynamic_cast<const ReceiverPdu &>(n).getTransmitterRadioID());
+              nodeCast<const ReceiverPdu>(n).getTransmitterRadioID());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<ReceiverPdu &>(n).setTransmitterRadioID(
+          nodeCast<ReceiverPdu>(n).setTransmitterRadioID(
               std::any_cast<SFInt32>(v));
         },
 
@@ -764,7 +740,7 @@ const FieldTable &ReceiverPdu::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const ReceiverPdu &>(n).getTransmitterRadioID(),
+          return {&nodeCast<const ReceiverPdu>(n).getTransmitterRadioID(),
                   &typeid(SFInt32)};
         },
 
@@ -775,11 +751,11 @@ const FieldTable &ReceiverPdu::fields() const {
 
         [](const X3DNode &n) -> std::any {
           return std::any(
-              dynamic_cast<const ReceiverPdu &>(n).getTransmitterSiteID());
+              nodeCast<const ReceiverPdu>(n).getTransmitterSiteID());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<ReceiverPdu &>(n).setTransmitterSiteID(
+          nodeCast<ReceiverPdu>(n).setTransmitterSiteID(
               std::any_cast<SFInt32>(v));
         },
 
@@ -788,48 +764,23 @@ const FieldTable &ReceiverPdu::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const ReceiverPdu &>(n).getTransmitterSiteID(),
+          return {&nodeCast<const ReceiverPdu>(n).getTransmitterSiteID(),
                   &typeid(SFInt32)};
         },
 
         X3DVersion{3, 0}});
 
-    t.push_back(
-        FieldInfo{"visible", X3DFieldType::SFBool, AccessType::InputOutput, "",
-
-                  [](const X3DNode &n) -> std::any {
-                    return std::any(dynamic_cast<const ReceiverPdu &>(n)
-                                        .X3DBoundedObject::getVisible());
-                  },
-
-                  [](X3DNode &n, const std::any &v) {
-                    dynamic_cast<ReceiverPdu &>(n).X3DBoundedObject::setVisible(
-                        std::any_cast<SFBool>(v));
-                  },
-
-                  nullptr, nullptr
-
-                  ,
-
-                  [](const X3DNode &n) -> FieldView {
-                    return {&dynamic_cast<const ReceiverPdu &>(n)
-                                 .X3DBoundedObject::getVisible(),
-                            &typeid(SFBool)};
-                  },
-
-                  X3DVersion{4, 0}});
-
     t.push_back(FieldInfo{
-        "whichGeometry", X3DFieldType::SFInt32, AccessType::InputOutput, "",
+        "visible", X3DFieldType::SFBool, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
           return std::any(
-              dynamic_cast<const ReceiverPdu &>(n).getWhichGeometry());
+              nodeCast<const ReceiverPdu>(n).X3DBoundedObject::getVisible());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<ReceiverPdu &>(n).setWhichGeometry(
-              std::any_cast<SFInt32>(v));
+          nodeCast<ReceiverPdu>(n).X3DBoundedObject::setVisible(
+              std::any_cast<SFBool>(v));
         },
 
         nullptr, nullptr
@@ -837,7 +788,30 @@ const FieldTable &ReceiverPdu::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const ReceiverPdu &>(n).getWhichGeometry(),
+          return {
+              &nodeCast<const ReceiverPdu>(n).X3DBoundedObject::getVisible(),
+              &typeid(SFBool)};
+        },
+
+        X3DVersion{4, 0}});
+
+    t.push_back(FieldInfo{
+        "whichGeometry", X3DFieldType::SFInt32, AccessType::InputOutput, "",
+
+        [](const X3DNode &n) -> std::any {
+          return std::any(nodeCast<const ReceiverPdu>(n).getWhichGeometry());
+        },
+
+        [](X3DNode &n, const std::any &v) {
+          nodeCast<ReceiverPdu>(n).setWhichGeometry(std::any_cast<SFInt32>(v));
+        },
+
+        nullptr, nullptr
+
+        ,
+
+        [](const X3DNode &n) -> FieldView {
+          return {&nodeCast<const ReceiverPdu>(n).getWhichGeometry(),
                   &typeid(SFInt32)};
         },
 
@@ -847,12 +821,11 @@ const FieldTable &ReceiverPdu::fields() const {
         "writeInterval", X3DFieldType::SFTime, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(
-              dynamic_cast<const ReceiverPdu &>(n).getWriteInterval());
+          return std::any(nodeCast<const ReceiverPdu>(n).getWriteInterval());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<ReceiverPdu &>(n).setWriteIntervalUnchecked(
+          nodeCast<ReceiverPdu>(n).setWriteIntervalUnchecked(
               std::any_cast<SFTime>(v));
         },
 
@@ -861,7 +834,7 @@ const FieldTable &ReceiverPdu::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const ReceiverPdu &>(n).getWriteInterval(),
+          return {&nodeCast<const ReceiverPdu>(n).getWriteInterval(),
                   &typeid(SFTime)};
         },
 
@@ -871,13 +844,11 @@ const FieldTable &ReceiverPdu::fields() const {
         "DEF", X3DFieldType::SFString, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(
-              dynamic_cast<const ReceiverPdu &>(n).X3DNode::getDEF());
+          return std::any(nodeCast<const ReceiverPdu>(n).X3DNode::getDEF());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<ReceiverPdu &>(n).X3DNode::setDEF(
-              std::any_cast<SFString>(v));
+          nodeCast<ReceiverPdu>(n).X3DNode::setDEF(std::any_cast<SFString>(v));
         },
 
         nullptr, nullptr
@@ -885,7 +856,7 @@ const FieldTable &ReceiverPdu::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const ReceiverPdu &>(n).X3DNode::getDEF(),
+          return {&nodeCast<const ReceiverPdu>(n).X3DNode::getDEF(),
                   &typeid(SFString)};
         },
 
@@ -895,13 +866,11 @@ const FieldTable &ReceiverPdu::fields() const {
         "USE", X3DFieldType::SFString, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(
-              dynamic_cast<const ReceiverPdu &>(n).X3DNode::getUSE());
+          return std::any(nodeCast<const ReceiverPdu>(n).X3DNode::getUSE());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<ReceiverPdu &>(n).X3DNode::setUSE(
-              std::any_cast<SFString>(v));
+          nodeCast<ReceiverPdu>(n).X3DNode::setUSE(std::any_cast<SFString>(v));
         },
 
         nullptr, nullptr
@@ -909,7 +878,7 @@ const FieldTable &ReceiverPdu::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const ReceiverPdu &>(n).X3DNode::getUSE(),
+          return {&nodeCast<const ReceiverPdu>(n).X3DNode::getUSE(),
                   &typeid(SFString)};
         },
 
@@ -919,12 +888,11 @@ const FieldTable &ReceiverPdu::fields() const {
         "class", X3DFieldType::SFString, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(
-              dynamic_cast<const ReceiverPdu &>(n).X3DNode::getClass_());
+          return std::any(nodeCast<const ReceiverPdu>(n).X3DNode::getClass_());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<ReceiverPdu &>(n).X3DNode::setClass_(
+          nodeCast<ReceiverPdu>(n).X3DNode::setClass_(
               std::any_cast<SFString>(v));
         },
 
@@ -933,7 +901,7 @@ const FieldTable &ReceiverPdu::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const ReceiverPdu &>(n).X3DNode::getClass_(),
+          return {&nodeCast<const ReceiverPdu>(n).X3DNode::getClass_(),
                   &typeid(SFString)};
         },
 
@@ -943,13 +911,11 @@ const FieldTable &ReceiverPdu::fields() const {
         "id", X3DFieldType::SFString, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(
-              dynamic_cast<const ReceiverPdu &>(n).X3DNode::getId());
+          return std::any(nodeCast<const ReceiverPdu>(n).X3DNode::getId());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<ReceiverPdu &>(n).X3DNode::setId(
-              std::any_cast<SFString>(v));
+          nodeCast<ReceiverPdu>(n).X3DNode::setId(std::any_cast<SFString>(v));
         },
 
         nullptr, nullptr
@@ -957,7 +923,7 @@ const FieldTable &ReceiverPdu::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const ReceiverPdu &>(n).X3DNode::getId(),
+          return {&nodeCast<const ReceiverPdu>(n).X3DNode::getId(),
                   &typeid(SFString)};
         },
 
@@ -967,12 +933,11 @@ const FieldTable &ReceiverPdu::fields() const {
         "style", X3DFieldType::SFString, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(
-              dynamic_cast<const ReceiverPdu &>(n).X3DNode::getStyle());
+          return std::any(nodeCast<const ReceiverPdu>(n).X3DNode::getStyle());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<ReceiverPdu &>(n).X3DNode::setStyle(
+          nodeCast<ReceiverPdu>(n).X3DNode::setStyle(
               std::any_cast<SFString>(v));
         },
 
@@ -981,7 +946,7 @@ const FieldTable &ReceiverPdu::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const ReceiverPdu &>(n).X3DNode::getStyle(),
+          return {&nodeCast<const ReceiverPdu>(n).X3DNode::getStyle(),
                   &typeid(SFString)};
         },
 

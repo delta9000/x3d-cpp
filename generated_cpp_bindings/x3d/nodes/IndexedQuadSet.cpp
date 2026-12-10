@@ -19,12 +19,12 @@ const FieldTable &IndexedQuadSet::fields() const {
         "attrib", X3DFieldType::MFNode, AccessType::InputOutput, "attrib",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const IndexedQuadSet &>(n)
+          return std::any(nodeCast<const IndexedQuadSet>(n)
                               .X3DComposedGeometryNode::getAttrib());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<IndexedQuadSet &>(n).X3DComposedGeometryNode::setAttrib(
+          nodeCast<IndexedQuadSet>(n).X3DComposedGeometryNode::setAttrib(
               std::any_cast<MFNode>(v));
         },
 
@@ -33,49 +33,48 @@ const FieldTable &IndexedQuadSet::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const IndexedQuadSet &>(n)
+          return {&nodeCast<const IndexedQuadSet>(n)
                        .X3DComposedGeometryNode::getAttrib(),
                   &typeid(MFNode)};
         },
 
         X3DVersion{3, 1}});
 
-    t.push_back(
-        FieldInfo{"ccw", X3DFieldType::SFBool, AccessType::InitializeOnly, "",
+    t.push_back(FieldInfo{
+        "ccw", X3DFieldType::SFBool, AccessType::InitializeOnly, "",
 
-                  [](const X3DNode &n) -> std::any {
-                    return std::any(dynamic_cast<const IndexedQuadSet &>(n)
-                                        .X3DComposedGeometryNode::getCcw());
-                  },
+        [](const X3DNode &n) -> std::any {
+          return std::any(nodeCast<const IndexedQuadSet>(n)
+                              .X3DComposedGeometryNode::getCcw());
+        },
 
-                  [](X3DNode &n, const std::any &v) {
-                    dynamic_cast<IndexedQuadSet &>(n)
-                        .X3DComposedGeometryNode::setCcwUnchecked(
-                            std::any_cast<SFBool>(v));
-                  },
+        [](X3DNode &n, const std::any &v) {
+          nodeCast<IndexedQuadSet>(n).X3DComposedGeometryNode::setCcwUnchecked(
+              std::any_cast<SFBool>(v));
+        },
 
-                  nullptr, nullptr
+        nullptr, nullptr
 
-                  ,
+        ,
 
-                  [](const X3DNode &n) -> FieldView {
-                    return {&dynamic_cast<const IndexedQuadSet &>(n)
-                                 .X3DComposedGeometryNode::getCcw(),
-                            &typeid(SFBool)};
-                  },
+        [](const X3DNode &n) -> FieldView {
+          return {&nodeCast<const IndexedQuadSet>(n)
+                       .X3DComposedGeometryNode::getCcw(),
+                  &typeid(SFBool)};
+        },
 
-                  X3DVersion{3, 1}});
+        X3DVersion{3, 1}});
 
     t.push_back(FieldInfo{
         "color", X3DFieldType::SFNode, AccessType::InputOutput, "color",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const IndexedQuadSet &>(n)
+          return std::any(nodeCast<const IndexedQuadSet>(n)
                               .X3DComposedGeometryNode::getColor());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<IndexedQuadSet &>(n).X3DComposedGeometryNode::setColor(
+          nodeCast<IndexedQuadSet>(n).X3DComposedGeometryNode::setColor(
               std::any_cast<SFNode>(v));
         },
 
@@ -84,7 +83,7 @@ const FieldTable &IndexedQuadSet::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const IndexedQuadSet &>(n)
+          return {&nodeCast<const IndexedQuadSet>(n)
                        .X3DComposedGeometryNode::getColor(),
                   &typeid(SFNode)};
         },
@@ -95,12 +94,12 @@ const FieldTable &IndexedQuadSet::fields() const {
         "colorPerVertex", X3DFieldType::SFBool, AccessType::InitializeOnly, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const IndexedQuadSet &>(n)
+          return std::any(nodeCast<const IndexedQuadSet>(n)
                               .X3DComposedGeometryNode::getColorPerVertex());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<IndexedQuadSet &>(n)
+          nodeCast<IndexedQuadSet>(n)
               .X3DComposedGeometryNode::setColorPerVertexUnchecked(
                   std::any_cast<SFBool>(v));
         },
@@ -110,7 +109,7 @@ const FieldTable &IndexedQuadSet::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const IndexedQuadSet &>(n)
+          return {&nodeCast<const IndexedQuadSet>(n)
                        .X3DComposedGeometryNode::getColorPerVertex(),
                   &typeid(SFBool)};
         },
@@ -121,12 +120,12 @@ const FieldTable &IndexedQuadSet::fields() const {
         "coord", X3DFieldType::SFNode, AccessType::InputOutput, "coord",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const IndexedQuadSet &>(n)
+          return std::any(nodeCast<const IndexedQuadSet>(n)
                               .X3DComposedGeometryNode::getCoord());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<IndexedQuadSet &>(n).X3DComposedGeometryNode::setCoord(
+          nodeCast<IndexedQuadSet>(n).X3DComposedGeometryNode::setCoord(
               std::any_cast<SFNode>(v));
         },
 
@@ -135,7 +134,7 @@ const FieldTable &IndexedQuadSet::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const IndexedQuadSet &>(n)
+          return {&nodeCast<const IndexedQuadSet>(n)
                        .X3DComposedGeometryNode::getCoord(),
                   &typeid(SFNode)};
         },
@@ -146,13 +145,13 @@ const FieldTable &IndexedQuadSet::fields() const {
         "fogCoord", X3DFieldType::SFNode, AccessType::InputOutput, "fogCoord",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const IndexedQuadSet &>(n)
+          return std::any(nodeCast<const IndexedQuadSet>(n)
                               .X3DComposedGeometryNode::getFogCoord());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<IndexedQuadSet &>(n)
-              .X3DComposedGeometryNode::setFogCoord(std::any_cast<SFNode>(v));
+          nodeCast<IndexedQuadSet>(n).X3DComposedGeometryNode::setFogCoord(
+              std::any_cast<SFNode>(v));
         },
 
         nullptr, nullptr
@@ -160,7 +159,7 @@ const FieldTable &IndexedQuadSet::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const IndexedQuadSet &>(n)
+          return {&nodeCast<const IndexedQuadSet>(n)
                        .X3DComposedGeometryNode::getFogCoord(),
                   &typeid(SFNode)};
         },
@@ -171,11 +170,11 @@ const FieldTable &IndexedQuadSet::fields() const {
         "index", X3DFieldType::MFInt32, AccessType::InitializeOnly, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const IndexedQuadSet &>(n).getIndex());
+          return std::any(nodeCast<const IndexedQuadSet>(n).getIndex());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<IndexedQuadSet &>(n).setIndexUnchecked(
+          nodeCast<IndexedQuadSet>(n).setIndexUnchecked(
               std::any_cast<MFInt32>(v));
         },
 
@@ -184,7 +183,7 @@ const FieldTable &IndexedQuadSet::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const IndexedQuadSet &>(n).getIndex(),
+          return {&nodeCast<const IndexedQuadSet>(n).getIndex(),
                   &typeid(MFInt32)};
         },
 
@@ -194,13 +193,11 @@ const FieldTable &IndexedQuadSet::fields() const {
         "IS", X3DFieldType::SFNode, AccessType::InputOutput, "IS",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(
-              dynamic_cast<const IndexedQuadSet &>(n).X3DNode::getIS());
+          return std::any(nodeCast<const IndexedQuadSet>(n).X3DNode::getIS());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<IndexedQuadSet &>(n).X3DNode::setIS(
-              std::any_cast<SFNode>(v));
+          nodeCast<IndexedQuadSet>(n).X3DNode::setIS(std::any_cast<SFNode>(v));
         },
 
         nullptr, nullptr
@@ -208,7 +205,7 @@ const FieldTable &IndexedQuadSet::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const IndexedQuadSet &>(n).X3DNode::getIS(),
+          return {&nodeCast<const IndexedQuadSet>(n).X3DNode::getIS(),
                   &typeid(SFNode)};
         },
 
@@ -219,11 +216,11 @@ const FieldTable &IndexedQuadSet::fields() const {
 
         [](const X3DNode &n) -> std::any {
           return std::any(
-              dynamic_cast<const IndexedQuadSet &>(n).X3DNode::getMetadata());
+              nodeCast<const IndexedQuadSet>(n).X3DNode::getMetadata());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<IndexedQuadSet &>(n).X3DNode::setMetadata(
+          nodeCast<IndexedQuadSet>(n).X3DNode::setMetadata(
               std::any_cast<SFNode>(v));
         },
 
@@ -232,9 +229,8 @@ const FieldTable &IndexedQuadSet::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {
-              &dynamic_cast<const IndexedQuadSet &>(n).X3DNode::getMetadata(),
-              &typeid(SFNode)};
+          return {&nodeCast<const IndexedQuadSet>(n).X3DNode::getMetadata(),
+                  &typeid(SFNode)};
         },
 
         X3DVersion{3, 1}});
@@ -243,12 +239,12 @@ const FieldTable &IndexedQuadSet::fields() const {
         "normal", X3DFieldType::SFNode, AccessType::InputOutput, "normal",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const IndexedQuadSet &>(n)
+          return std::any(nodeCast<const IndexedQuadSet>(n)
                               .X3DComposedGeometryNode::getNormal());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<IndexedQuadSet &>(n).X3DComposedGeometryNode::setNormal(
+          nodeCast<IndexedQuadSet>(n).X3DComposedGeometryNode::setNormal(
               std::any_cast<SFNode>(v));
         },
 
@@ -257,7 +253,7 @@ const FieldTable &IndexedQuadSet::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const IndexedQuadSet &>(n)
+          return {&nodeCast<const IndexedQuadSet>(n)
                        .X3DComposedGeometryNode::getNormal(),
                   &typeid(SFNode)};
         },
@@ -268,12 +264,12 @@ const FieldTable &IndexedQuadSet::fields() const {
         "normalPerVertex", X3DFieldType::SFBool, AccessType::InitializeOnly, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const IndexedQuadSet &>(n)
+          return std::any(nodeCast<const IndexedQuadSet>(n)
                               .X3DComposedGeometryNode::getNormalPerVertex());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<IndexedQuadSet &>(n)
+          nodeCast<IndexedQuadSet>(n)
               .X3DComposedGeometryNode::setNormalPerVertexUnchecked(
                   std::any_cast<SFBool>(v));
         },
@@ -283,41 +279,40 @@ const FieldTable &IndexedQuadSet::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const IndexedQuadSet &>(n)
+          return {&nodeCast<const IndexedQuadSet>(n)
                        .X3DComposedGeometryNode::getNormalPerVertex(),
                   &typeid(SFBool)};
         },
 
         X3DVersion{3, 1}});
 
-    t.push_back(FieldInfo{"set_index", X3DFieldType::MFInt32,
-                          AccessType::InputOnly, "",
+    t.push_back(FieldInfo{
+        "set_index", X3DFieldType::MFInt32, AccessType::InputOnly, "",
 
-                          nullptr,
+        nullptr,
 
-                          [](X3DNode &n, const std::any &v) {
-                            dynamic_cast<IndexedQuadSet &>(n).onSet_index(
-                                std::any_cast<MFInt32>(v));
-                          },
+        [](X3DNode &n, const std::any &v) {
+          nodeCast<IndexedQuadSet>(n).onSet_index(std::any_cast<MFInt32>(v));
+        },
 
-                          nullptr, nullptr
+        nullptr, nullptr
 
-                          ,
+        ,
 
-                          nullptr,
+        nullptr,
 
-                          X3DVersion{3, 1}});
+        X3DVersion{3, 1}});
 
     t.push_back(
         FieldInfo{"solid", X3DFieldType::SFBool, AccessType::InitializeOnly, "",
 
                   [](const X3DNode &n) -> std::any {
-                    return std::any(dynamic_cast<const IndexedQuadSet &>(n)
+                    return std::any(nodeCast<const IndexedQuadSet>(n)
                                         .X3DComposedGeometryNode::getSolid());
                   },
 
                   [](X3DNode &n, const std::any &v) {
-                    dynamic_cast<IndexedQuadSet &>(n)
+                    nodeCast<IndexedQuadSet>(n)
                         .X3DComposedGeometryNode::setSolidUnchecked(
                             std::any_cast<SFBool>(v));
                   },
@@ -327,7 +322,7 @@ const FieldTable &IndexedQuadSet::fields() const {
                   ,
 
                   [](const X3DNode &n) -> FieldView {
-                    return {&dynamic_cast<const IndexedQuadSet &>(n)
+                    return {&nodeCast<const IndexedQuadSet>(n)
                                  .X3DComposedGeometryNode::getSolid(),
                             &typeid(SFBool)};
                   },
@@ -338,12 +333,12 @@ const FieldTable &IndexedQuadSet::fields() const {
         "tangent", X3DFieldType::SFNode, AccessType::InputOutput, "tangent",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const IndexedQuadSet &>(n)
+          return std::any(nodeCast<const IndexedQuadSet>(n)
                               .X3DComposedGeometryNode::getTangent());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<IndexedQuadSet &>(n).X3DComposedGeometryNode::setTangent(
+          nodeCast<IndexedQuadSet>(n).X3DComposedGeometryNode::setTangent(
               std::any_cast<SFNode>(v));
         },
 
@@ -352,7 +347,7 @@ const FieldTable &IndexedQuadSet::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const IndexedQuadSet &>(n)
+          return {&nodeCast<const IndexedQuadSet>(n)
                        .X3DComposedGeometryNode::getTangent(),
                   &typeid(SFNode)};
         },
@@ -363,13 +358,13 @@ const FieldTable &IndexedQuadSet::fields() const {
         "texCoord", X3DFieldType::SFNode, AccessType::InputOutput, "texCoord",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const IndexedQuadSet &>(n)
+          return std::any(nodeCast<const IndexedQuadSet>(n)
                               .X3DComposedGeometryNode::getTexCoord());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<IndexedQuadSet &>(n)
-              .X3DComposedGeometryNode::setTexCoord(std::any_cast<SFNode>(v));
+          nodeCast<IndexedQuadSet>(n).X3DComposedGeometryNode::setTexCoord(
+              std::any_cast<SFNode>(v));
         },
 
         nullptr, nullptr
@@ -377,7 +372,7 @@ const FieldTable &IndexedQuadSet::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const IndexedQuadSet &>(n)
+          return {&nodeCast<const IndexedQuadSet>(n)
                        .X3DComposedGeometryNode::getTexCoord(),
                   &typeid(SFNode)};
         },
@@ -388,12 +383,11 @@ const FieldTable &IndexedQuadSet::fields() const {
         "DEF", X3DFieldType::SFString, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(
-              dynamic_cast<const IndexedQuadSet &>(n).X3DNode::getDEF());
+          return std::any(nodeCast<const IndexedQuadSet>(n).X3DNode::getDEF());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<IndexedQuadSet &>(n).X3DNode::setDEF(
+          nodeCast<IndexedQuadSet>(n).X3DNode::setDEF(
               std::any_cast<SFString>(v));
         },
 
@@ -402,7 +396,7 @@ const FieldTable &IndexedQuadSet::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const IndexedQuadSet &>(n).X3DNode::getDEF(),
+          return {&nodeCast<const IndexedQuadSet>(n).X3DNode::getDEF(),
                   &typeid(SFString)};
         },
 
@@ -412,12 +406,11 @@ const FieldTable &IndexedQuadSet::fields() const {
         "USE", X3DFieldType::SFString, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(
-              dynamic_cast<const IndexedQuadSet &>(n).X3DNode::getUSE());
+          return std::any(nodeCast<const IndexedQuadSet>(n).X3DNode::getUSE());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<IndexedQuadSet &>(n).X3DNode::setUSE(
+          nodeCast<IndexedQuadSet>(n).X3DNode::setUSE(
               std::any_cast<SFString>(v));
         },
 
@@ -426,7 +419,7 @@ const FieldTable &IndexedQuadSet::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const IndexedQuadSet &>(n).X3DNode::getUSE(),
+          return {&nodeCast<const IndexedQuadSet>(n).X3DNode::getUSE(),
                   &typeid(SFString)};
         },
 
@@ -437,11 +430,11 @@ const FieldTable &IndexedQuadSet::fields() const {
 
         [](const X3DNode &n) -> std::any {
           return std::any(
-              dynamic_cast<const IndexedQuadSet &>(n).X3DNode::getClass_());
+              nodeCast<const IndexedQuadSet>(n).X3DNode::getClass_());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<IndexedQuadSet &>(n).X3DNode::setClass_(
+          nodeCast<IndexedQuadSet>(n).X3DNode::setClass_(
               std::any_cast<SFString>(v));
         },
 
@@ -450,7 +443,7 @@ const FieldTable &IndexedQuadSet::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const IndexedQuadSet &>(n).X3DNode::getClass_(),
+          return {&nodeCast<const IndexedQuadSet>(n).X3DNode::getClass_(),
                   &typeid(SFString)};
         },
 
@@ -460,12 +453,11 @@ const FieldTable &IndexedQuadSet::fields() const {
         "id", X3DFieldType::SFString, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(
-              dynamic_cast<const IndexedQuadSet &>(n).X3DNode::getId());
+          return std::any(nodeCast<const IndexedQuadSet>(n).X3DNode::getId());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<IndexedQuadSet &>(n).X3DNode::setId(
+          nodeCast<IndexedQuadSet>(n).X3DNode::setId(
               std::any_cast<SFString>(v));
         },
 
@@ -474,7 +466,7 @@ const FieldTable &IndexedQuadSet::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const IndexedQuadSet &>(n).X3DNode::getId(),
+          return {&nodeCast<const IndexedQuadSet>(n).X3DNode::getId(),
                   &typeid(SFString)};
         },
 
@@ -485,11 +477,11 @@ const FieldTable &IndexedQuadSet::fields() const {
 
         [](const X3DNode &n) -> std::any {
           return std::any(
-              dynamic_cast<const IndexedQuadSet &>(n).X3DNode::getStyle());
+              nodeCast<const IndexedQuadSet>(n).X3DNode::getStyle());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<IndexedQuadSet &>(n).X3DNode::setStyle(
+          nodeCast<IndexedQuadSet>(n).X3DNode::setStyle(
               std::any_cast<SFString>(v));
         },
 
@@ -498,7 +490,7 @@ const FieldTable &IndexedQuadSet::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const IndexedQuadSet &>(n).X3DNode::getStyle(),
+          return {&nodeCast<const IndexedQuadSet>(n).X3DNode::getStyle(),
                   &typeid(SFString)};
         },
 

@@ -24,11 +24,11 @@ const FieldTable &DoubleAxisHingeJoint::fields() const {
 
         [](const X3DNode &n) -> std::any {
           return std::any(
-              dynamic_cast<const DoubleAxisHingeJoint &>(n).getAnchorPoint());
+              nodeCast<const DoubleAxisHingeJoint>(n).getAnchorPoint());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<DoubleAxisHingeJoint &>(n).setAnchorPoint(
+          nodeCast<DoubleAxisHingeJoint>(n).setAnchorPoint(
               std::any_cast<SFVec3f>(v));
         },
 
@@ -37,9 +37,8 @@ const FieldTable &DoubleAxisHingeJoint::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {
-              &dynamic_cast<const DoubleAxisHingeJoint &>(n).getAnchorPoint(),
-              &typeid(SFVec3f)};
+          return {&nodeCast<const DoubleAxisHingeJoint>(n).getAnchorPoint(),
+                  &typeid(SFVec3f)};
         },
 
         X3DVersion{3, 2}});
@@ -48,13 +47,11 @@ const FieldTable &DoubleAxisHingeJoint::fields() const {
         "axis1", X3DFieldType::SFVec3f, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(
-              dynamic_cast<const DoubleAxisHingeJoint &>(n).getAxis1());
+          return std::any(nodeCast<const DoubleAxisHingeJoint>(n).getAxis1());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<DoubleAxisHingeJoint &>(n).setAxis1(
-              std::any_cast<SFVec3f>(v));
+          nodeCast<DoubleAxisHingeJoint>(n).setAxis1(std::any_cast<SFVec3f>(v));
         },
 
         nullptr, nullptr
@@ -62,7 +59,7 @@ const FieldTable &DoubleAxisHingeJoint::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const DoubleAxisHingeJoint &>(n).getAxis1(),
+          return {&nodeCast<const DoubleAxisHingeJoint>(n).getAxis1(),
                   &typeid(SFVec3f)};
         },
 
@@ -72,13 +69,11 @@ const FieldTable &DoubleAxisHingeJoint::fields() const {
         "axis2", X3DFieldType::SFVec3f, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(
-              dynamic_cast<const DoubleAxisHingeJoint &>(n).getAxis2());
+          return std::any(nodeCast<const DoubleAxisHingeJoint>(n).getAxis2());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<DoubleAxisHingeJoint &>(n).setAxis2(
-              std::any_cast<SFVec3f>(v));
+          nodeCast<DoubleAxisHingeJoint>(n).setAxis2(std::any_cast<SFVec3f>(v));
         },
 
         nullptr, nullptr
@@ -86,7 +81,7 @@ const FieldTable &DoubleAxisHingeJoint::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const DoubleAxisHingeJoint &>(n).getAxis2(),
+          return {&nodeCast<const DoubleAxisHingeJoint>(n).getAxis2(),
                   &typeid(SFVec3f)};
         },
 
@@ -96,12 +91,12 @@ const FieldTable &DoubleAxisHingeJoint::fields() const {
         "body1", X3DFieldType::SFNode, AccessType::InputOutput, "body1",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const DoubleAxisHingeJoint &>(n)
+          return std::any(nodeCast<const DoubleAxisHingeJoint>(n)
                               .X3DRigidJointNode::getBody1());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<DoubleAxisHingeJoint &>(n).X3DRigidJointNode::setBody1(
+          nodeCast<DoubleAxisHingeJoint>(n).X3DRigidJointNode::setBody1(
               std::any_cast<SFNode>(v));
         },
 
@@ -110,7 +105,7 @@ const FieldTable &DoubleAxisHingeJoint::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const DoubleAxisHingeJoint &>(n)
+          return {&nodeCast<const DoubleAxisHingeJoint>(n)
                        .X3DRigidJointNode::getBody1(),
                   &typeid(SFNode)};
         },
@@ -121,12 +116,12 @@ const FieldTable &DoubleAxisHingeJoint::fields() const {
         "body1AnchorPoint", X3DFieldType::SFVec3f, AccessType::OutputOnly, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const DoubleAxisHingeJoint &>(n)
-                              .getBody1AnchorPoint());
+          return std::any(
+              nodeCast<const DoubleAxisHingeJoint>(n).getBody1AnchorPoint());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<DoubleAxisHingeJoint &>(n).emitBody1AnchorPoint(
+          nodeCast<DoubleAxisHingeJoint>(n).emitBody1AnchorPoint(
               std::any_cast<SFVec3f>(v));
         },
 
@@ -135,9 +130,9 @@ const FieldTable &DoubleAxisHingeJoint::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const DoubleAxisHingeJoint &>(n)
-                       .getBody1AnchorPoint(),
-                  &typeid(SFVec3f)};
+          return {
+              &nodeCast<const DoubleAxisHingeJoint>(n).getBody1AnchorPoint(),
+              &typeid(SFVec3f)};
         },
 
         X3DVersion{3, 2}});
@@ -147,11 +142,11 @@ const FieldTable &DoubleAxisHingeJoint::fields() const {
 
         [](const X3DNode &n) -> std::any {
           return std::any(
-              dynamic_cast<const DoubleAxisHingeJoint &>(n).getBody1Axis());
+              nodeCast<const DoubleAxisHingeJoint>(n).getBody1Axis());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<DoubleAxisHingeJoint &>(n).emitBody1Axis(
+          nodeCast<DoubleAxisHingeJoint>(n).emitBody1Axis(
               std::any_cast<SFVec3f>(v));
         },
 
@@ -160,7 +155,7 @@ const FieldTable &DoubleAxisHingeJoint::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const DoubleAxisHingeJoint &>(n).getBody1Axis(),
+          return {&nodeCast<const DoubleAxisHingeJoint>(n).getBody1Axis(),
                   &typeid(SFVec3f)};
         },
 
@@ -170,12 +165,12 @@ const FieldTable &DoubleAxisHingeJoint::fields() const {
         "body2", X3DFieldType::SFNode, AccessType::InputOutput, "body2",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const DoubleAxisHingeJoint &>(n)
+          return std::any(nodeCast<const DoubleAxisHingeJoint>(n)
                               .X3DRigidJointNode::getBody2());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<DoubleAxisHingeJoint &>(n).X3DRigidJointNode::setBody2(
+          nodeCast<DoubleAxisHingeJoint>(n).X3DRigidJointNode::setBody2(
               std::any_cast<SFNode>(v));
         },
 
@@ -184,7 +179,7 @@ const FieldTable &DoubleAxisHingeJoint::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const DoubleAxisHingeJoint &>(n)
+          return {&nodeCast<const DoubleAxisHingeJoint>(n)
                        .X3DRigidJointNode::getBody2(),
                   &typeid(SFNode)};
         },
@@ -195,12 +190,12 @@ const FieldTable &DoubleAxisHingeJoint::fields() const {
         "body2AnchorPoint", X3DFieldType::SFVec3f, AccessType::OutputOnly, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const DoubleAxisHingeJoint &>(n)
-                              .getBody2AnchorPoint());
+          return std::any(
+              nodeCast<const DoubleAxisHingeJoint>(n).getBody2AnchorPoint());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<DoubleAxisHingeJoint &>(n).emitBody2AnchorPoint(
+          nodeCast<DoubleAxisHingeJoint>(n).emitBody2AnchorPoint(
               std::any_cast<SFVec3f>(v));
         },
 
@@ -209,9 +204,9 @@ const FieldTable &DoubleAxisHingeJoint::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const DoubleAxisHingeJoint &>(n)
-                       .getBody2AnchorPoint(),
-                  &typeid(SFVec3f)};
+          return {
+              &nodeCast<const DoubleAxisHingeJoint>(n).getBody2AnchorPoint(),
+              &typeid(SFVec3f)};
         },
 
         X3DVersion{3, 2}});
@@ -221,11 +216,11 @@ const FieldTable &DoubleAxisHingeJoint::fields() const {
 
         [](const X3DNode &n) -> std::any {
           return std::any(
-              dynamic_cast<const DoubleAxisHingeJoint &>(n).getBody2Axis());
+              nodeCast<const DoubleAxisHingeJoint>(n).getBody2Axis());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<DoubleAxisHingeJoint &>(n).emitBody2Axis(
+          nodeCast<DoubleAxisHingeJoint>(n).emitBody2Axis(
               std::any_cast<SFVec3f>(v));
         },
 
@@ -234,7 +229,7 @@ const FieldTable &DoubleAxisHingeJoint::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const DoubleAxisHingeJoint &>(n).getBody2Axis(),
+          return {&nodeCast<const DoubleAxisHingeJoint>(n).getBody2Axis(),
                   &typeid(SFVec3f)};
         },
 
@@ -245,12 +240,12 @@ const FieldTable &DoubleAxisHingeJoint::fields() const {
         AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const DoubleAxisHingeJoint &>(n)
+          return std::any(nodeCast<const DoubleAxisHingeJoint>(n)
                               .getDesiredAngularVelocity1());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<DoubleAxisHingeJoint &>(n).setDesiredAngularVelocity1(
+          nodeCast<DoubleAxisHingeJoint>(n).setDesiredAngularVelocity1(
               std::any_cast<SFFloat>(v));
         },
 
@@ -259,7 +254,7 @@ const FieldTable &DoubleAxisHingeJoint::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const DoubleAxisHingeJoint &>(n)
+          return {&nodeCast<const DoubleAxisHingeJoint>(n)
                        .getDesiredAngularVelocity1(),
                   &typeid(SFFloat)};
         },
@@ -271,12 +266,12 @@ const FieldTable &DoubleAxisHingeJoint::fields() const {
         AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const DoubleAxisHingeJoint &>(n)
+          return std::any(nodeCast<const DoubleAxisHingeJoint>(n)
                               .getDesiredAngularVelocity2());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<DoubleAxisHingeJoint &>(n).setDesiredAngularVelocity2(
+          nodeCast<DoubleAxisHingeJoint>(n).setDesiredAngularVelocity2(
               std::any_cast<SFFloat>(v));
         },
 
@@ -285,7 +280,7 @@ const FieldTable &DoubleAxisHingeJoint::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const DoubleAxisHingeJoint &>(n)
+          return {&nodeCast<const DoubleAxisHingeJoint>(n)
                        .getDesiredAngularVelocity2(),
                   &typeid(SFFloat)};
         },
@@ -296,13 +291,13 @@ const FieldTable &DoubleAxisHingeJoint::fields() const {
         "forceOutput", X3DFieldType::MFString, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const DoubleAxisHingeJoint &>(n)
+          return std::any(nodeCast<const DoubleAxisHingeJoint>(n)
                               .X3DRigidJointNode::getForceOutput());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<DoubleAxisHingeJoint &>(n)
-              .X3DRigidJointNode::setForceOutput(std::any_cast<MFString>(v));
+          nodeCast<DoubleAxisHingeJoint>(n).X3DRigidJointNode::setForceOutput(
+              std::any_cast<MFString>(v));
         },
 
         nullptr, nullptr
@@ -310,7 +305,7 @@ const FieldTable &DoubleAxisHingeJoint::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const DoubleAxisHingeJoint &>(n)
+          return {&nodeCast<const DoubleAxisHingeJoint>(n)
                        .X3DRigidJointNode::getForceOutput(),
                   &typeid(MFString)};
         },
@@ -322,11 +317,11 @@ const FieldTable &DoubleAxisHingeJoint::fields() const {
 
         [](const X3DNode &n) -> std::any {
           return std::any(
-              dynamic_cast<const DoubleAxisHingeJoint &>(n).getHinge1Angle());
+              nodeCast<const DoubleAxisHingeJoint>(n).getHinge1Angle());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<DoubleAxisHingeJoint &>(n).emitHinge1Angle(
+          nodeCast<DoubleAxisHingeJoint>(n).emitHinge1Angle(
               std::any_cast<SFFloat>(v));
         },
 
@@ -335,9 +330,8 @@ const FieldTable &DoubleAxisHingeJoint::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {
-              &dynamic_cast<const DoubleAxisHingeJoint &>(n).getHinge1Angle(),
-              &typeid(SFFloat)};
+          return {&nodeCast<const DoubleAxisHingeJoint>(n).getHinge1Angle(),
+                  &typeid(SFFloat)};
         },
 
         X3DVersion{3, 2}});
@@ -346,12 +340,12 @@ const FieldTable &DoubleAxisHingeJoint::fields() const {
         "hinge1AngleRate", X3DFieldType::SFFloat, AccessType::OutputOnly, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const DoubleAxisHingeJoint &>(n)
-                              .getHinge1AngleRate());
+          return std::any(
+              nodeCast<const DoubleAxisHingeJoint>(n).getHinge1AngleRate());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<DoubleAxisHingeJoint &>(n).emitHinge1AngleRate(
+          nodeCast<DoubleAxisHingeJoint>(n).emitHinge1AngleRate(
               std::any_cast<SFFloat>(v));
         },
 
@@ -360,8 +354,7 @@ const FieldTable &DoubleAxisHingeJoint::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const DoubleAxisHingeJoint &>(n)
-                       .getHinge1AngleRate(),
+          return {&nodeCast<const DoubleAxisHingeJoint>(n).getHinge1AngleRate(),
                   &typeid(SFFloat)};
         },
 
@@ -372,11 +365,11 @@ const FieldTable &DoubleAxisHingeJoint::fields() const {
 
         [](const X3DNode &n) -> std::any {
           return std::any(
-              dynamic_cast<const DoubleAxisHingeJoint &>(n).getHinge2Angle());
+              nodeCast<const DoubleAxisHingeJoint>(n).getHinge2Angle());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<DoubleAxisHingeJoint &>(n).emitHinge2Angle(
+          nodeCast<DoubleAxisHingeJoint>(n).emitHinge2Angle(
               std::any_cast<SFFloat>(v));
         },
 
@@ -385,9 +378,8 @@ const FieldTable &DoubleAxisHingeJoint::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {
-              &dynamic_cast<const DoubleAxisHingeJoint &>(n).getHinge2Angle(),
-              &typeid(SFFloat)};
+          return {&nodeCast<const DoubleAxisHingeJoint>(n).getHinge2Angle(),
+                  &typeid(SFFloat)};
         },
 
         X3DVersion{3, 2}});
@@ -396,12 +388,12 @@ const FieldTable &DoubleAxisHingeJoint::fields() const {
         "hinge2AngleRate", X3DFieldType::SFFloat, AccessType::OutputOnly, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const DoubleAxisHingeJoint &>(n)
-                              .getHinge2AngleRate());
+          return std::any(
+              nodeCast<const DoubleAxisHingeJoint>(n).getHinge2AngleRate());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<DoubleAxisHingeJoint &>(n).emitHinge2AngleRate(
+          nodeCast<DoubleAxisHingeJoint>(n).emitHinge2AngleRate(
               std::any_cast<SFFloat>(v));
         },
 
@@ -410,8 +402,7 @@ const FieldTable &DoubleAxisHingeJoint::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const DoubleAxisHingeJoint &>(n)
-                       .getHinge2AngleRate(),
+          return {&nodeCast<const DoubleAxisHingeJoint>(n).getHinge2AngleRate(),
                   &typeid(SFFloat)};
         },
 
@@ -422,11 +413,11 @@ const FieldTable &DoubleAxisHingeJoint::fields() const {
 
         [](const X3DNode &n) -> std::any {
           return std::any(
-              dynamic_cast<const DoubleAxisHingeJoint &>(n).X3DNode::getIS());
+              nodeCast<const DoubleAxisHingeJoint>(n).X3DNode::getIS());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<DoubleAxisHingeJoint &>(n).X3DNode::setIS(
+          nodeCast<DoubleAxisHingeJoint>(n).X3DNode::setIS(
               std::any_cast<SFNode>(v));
         },
 
@@ -435,9 +426,8 @@ const FieldTable &DoubleAxisHingeJoint::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {
-              &dynamic_cast<const DoubleAxisHingeJoint &>(n).X3DNode::getIS(),
-              &typeid(SFNode)};
+          return {&nodeCast<const DoubleAxisHingeJoint>(n).X3DNode::getIS(),
+                  &typeid(SFNode)};
         },
 
         X3DVersion{3, 2}});
@@ -447,11 +437,11 @@ const FieldTable &DoubleAxisHingeJoint::fields() const {
 
         [](const X3DNode &n) -> std::any {
           return std::any(
-              dynamic_cast<const DoubleAxisHingeJoint &>(n).getMaxAngle1());
+              nodeCast<const DoubleAxisHingeJoint>(n).getMaxAngle1());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<DoubleAxisHingeJoint &>(n).setMaxAngle1(
+          nodeCast<DoubleAxisHingeJoint>(n).setMaxAngle1(
               std::any_cast<SFFloat>(v));
         },
 
@@ -460,7 +450,7 @@ const FieldTable &DoubleAxisHingeJoint::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const DoubleAxisHingeJoint &>(n).getMaxAngle1(),
+          return {&nodeCast<const DoubleAxisHingeJoint>(n).getMaxAngle1(),
                   &typeid(SFFloat)};
         },
 
@@ -471,11 +461,11 @@ const FieldTable &DoubleAxisHingeJoint::fields() const {
 
         [](const X3DNode &n) -> std::any {
           return std::any(
-              dynamic_cast<const DoubleAxisHingeJoint &>(n).getMaxTorque1());
+              nodeCast<const DoubleAxisHingeJoint>(n).getMaxTorque1());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<DoubleAxisHingeJoint &>(n).setMaxTorque1(
+          nodeCast<DoubleAxisHingeJoint>(n).setMaxTorque1(
               std::any_cast<SFFloat>(v));
         },
 
@@ -484,9 +474,8 @@ const FieldTable &DoubleAxisHingeJoint::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {
-              &dynamic_cast<const DoubleAxisHingeJoint &>(n).getMaxTorque1(),
-              &typeid(SFFloat)};
+          return {&nodeCast<const DoubleAxisHingeJoint>(n).getMaxTorque1(),
+                  &typeid(SFFloat)};
         },
 
         X3DVersion{3, 2}});
@@ -496,11 +485,11 @@ const FieldTable &DoubleAxisHingeJoint::fields() const {
 
         [](const X3DNode &n) -> std::any {
           return std::any(
-              dynamic_cast<const DoubleAxisHingeJoint &>(n).getMaxTorque2());
+              nodeCast<const DoubleAxisHingeJoint>(n).getMaxTorque2());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<DoubleAxisHingeJoint &>(n).setMaxTorque2(
+          nodeCast<DoubleAxisHingeJoint>(n).setMaxTorque2(
               std::any_cast<SFFloat>(v));
         },
 
@@ -509,9 +498,8 @@ const FieldTable &DoubleAxisHingeJoint::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {
-              &dynamic_cast<const DoubleAxisHingeJoint &>(n).getMaxTorque2(),
-              &typeid(SFFloat)};
+          return {&nodeCast<const DoubleAxisHingeJoint>(n).getMaxTorque2(),
+                  &typeid(SFFloat)};
         },
 
         X3DVersion{3, 2}});
@@ -520,12 +508,12 @@ const FieldTable &DoubleAxisHingeJoint::fields() const {
         "metadata", X3DFieldType::SFNode, AccessType::InputOutput, "metadata",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const DoubleAxisHingeJoint &>(n)
-                              .X3DNode::getMetadata());
+          return std::any(
+              nodeCast<const DoubleAxisHingeJoint>(n).X3DNode::getMetadata());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<DoubleAxisHingeJoint &>(n).X3DNode::setMetadata(
+          nodeCast<DoubleAxisHingeJoint>(n).X3DNode::setMetadata(
               std::any_cast<SFNode>(v));
         },
 
@@ -534,9 +522,9 @@ const FieldTable &DoubleAxisHingeJoint::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const DoubleAxisHingeJoint &>(n)
-                       .X3DNode::getMetadata(),
-                  &typeid(SFNode)};
+          return {
+              &nodeCast<const DoubleAxisHingeJoint>(n).X3DNode::getMetadata(),
+              &typeid(SFNode)};
         },
 
         X3DVersion{3, 2}});
@@ -546,11 +534,11 @@ const FieldTable &DoubleAxisHingeJoint::fields() const {
 
         [](const X3DNode &n) -> std::any {
           return std::any(
-              dynamic_cast<const DoubleAxisHingeJoint &>(n).getMinAngle1());
+              nodeCast<const DoubleAxisHingeJoint>(n).getMinAngle1());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<DoubleAxisHingeJoint &>(n).setMinAngle1(
+          nodeCast<DoubleAxisHingeJoint>(n).setMinAngle1(
               std::any_cast<SFFloat>(v));
         },
 
@@ -559,7 +547,7 @@ const FieldTable &DoubleAxisHingeJoint::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const DoubleAxisHingeJoint &>(n).getMinAngle1(),
+          return {&nodeCast<const DoubleAxisHingeJoint>(n).getMinAngle1(),
                   &typeid(SFFloat)};
         },
 
@@ -570,11 +558,11 @@ const FieldTable &DoubleAxisHingeJoint::fields() const {
 
         [](const X3DNode &n) -> std::any {
           return std::any(
-              dynamic_cast<const DoubleAxisHingeJoint &>(n).getStop1Bounce());
+              nodeCast<const DoubleAxisHingeJoint>(n).getStop1Bounce());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<DoubleAxisHingeJoint &>(n).setStop1Bounce(
+          nodeCast<DoubleAxisHingeJoint>(n).setStop1Bounce(
               std::any_cast<SFFloat>(v));
         },
 
@@ -583,76 +571,75 @@ const FieldTable &DoubleAxisHingeJoint::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {
-              &dynamic_cast<const DoubleAxisHingeJoint &>(n).getStop1Bounce(),
-              &typeid(SFFloat)};
-        },
-
-        X3DVersion{3, 2}});
-
-    t.push_back(FieldInfo{
-        "stop1ConstantForceMix", X3DFieldType::SFFloat, AccessType::InputOutput,
-        "",
-
-        [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const DoubleAxisHingeJoint &>(n)
-                              .getStop1ConstantForceMix());
-        },
-
-        [](X3DNode &n, const std::any &v) {
-          dynamic_cast<DoubleAxisHingeJoint &>(n).setStop1ConstantForceMix(
-              std::any_cast<SFFloat>(v));
-        },
-
-        nullptr, nullptr
-
-        ,
-
-        [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const DoubleAxisHingeJoint &>(n)
-                       .getStop1ConstantForceMix(),
+          return {&nodeCast<const DoubleAxisHingeJoint>(n).getStop1Bounce(),
                   &typeid(SFFloat)};
         },
 
         X3DVersion{3, 2}});
 
-    t.push_back(FieldInfo{
-        "stop1ErrorCorrection", X3DFieldType::SFFloat, AccessType::InputOutput,
-        "",
+    t.push_back(
+        FieldInfo{"stop1ConstantForceMix", X3DFieldType::SFFloat,
+                  AccessType::InputOutput, "",
 
-        [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const DoubleAxisHingeJoint &>(n)
-                              .getStop1ErrorCorrection());
-        },
+                  [](const X3DNode &n) -> std::any {
+                    return std::any(nodeCast<const DoubleAxisHingeJoint>(n)
+                                        .getStop1ConstantForceMix());
+                  },
 
-        [](X3DNode &n, const std::any &v) {
-          dynamic_cast<DoubleAxisHingeJoint &>(n).setStop1ErrorCorrection(
-              std::any_cast<SFFloat>(v));
-        },
+                  [](X3DNode &n, const std::any &v) {
+                    nodeCast<DoubleAxisHingeJoint>(n).setStop1ConstantForceMix(
+                        std::any_cast<SFFloat>(v));
+                  },
 
-        nullptr, nullptr
+                  nullptr, nullptr
 
-        ,
+                  ,
 
-        [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const DoubleAxisHingeJoint &>(n)
-                       .getStop1ErrorCorrection(),
-                  &typeid(SFFloat)};
-        },
+                  [](const X3DNode &n) -> FieldView {
+                    return {&nodeCast<const DoubleAxisHingeJoint>(n)
+                                 .getStop1ConstantForceMix(),
+                            &typeid(SFFloat)};
+                  },
 
-        X3DVersion{3, 2}});
+                  X3DVersion{3, 2}});
+
+    t.push_back(
+        FieldInfo{"stop1ErrorCorrection", X3DFieldType::SFFloat,
+                  AccessType::InputOutput, "",
+
+                  [](const X3DNode &n) -> std::any {
+                    return std::any(nodeCast<const DoubleAxisHingeJoint>(n)
+                                        .getStop1ErrorCorrection());
+                  },
+
+                  [](X3DNode &n, const std::any &v) {
+                    nodeCast<DoubleAxisHingeJoint>(n).setStop1ErrorCorrection(
+                        std::any_cast<SFFloat>(v));
+                  },
+
+                  nullptr, nullptr
+
+                  ,
+
+                  [](const X3DNode &n) -> FieldView {
+                    return {&nodeCast<const DoubleAxisHingeJoint>(n)
+                                 .getStop1ErrorCorrection(),
+                            &typeid(SFFloat)};
+                  },
+
+                  X3DVersion{3, 2}});
 
     t.push_back(FieldInfo{
         "suspensionErrorCorrection", X3DFieldType::SFFloat,
         AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const DoubleAxisHingeJoint &>(n)
+          return std::any(nodeCast<const DoubleAxisHingeJoint>(n)
                               .getSuspensionErrorCorrection());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<DoubleAxisHingeJoint &>(n).setSuspensionErrorCorrection(
+          nodeCast<DoubleAxisHingeJoint>(n).setSuspensionErrorCorrection(
               std::any_cast<SFFloat>(v));
         },
 
@@ -661,7 +648,7 @@ const FieldTable &DoubleAxisHingeJoint::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const DoubleAxisHingeJoint &>(n)
+          return {&nodeCast<const DoubleAxisHingeJoint>(n)
                        .getSuspensionErrorCorrection(),
                   &typeid(SFFloat)};
         },
@@ -672,12 +659,12 @@ const FieldTable &DoubleAxisHingeJoint::fields() const {
         "suspensionForce", X3DFieldType::SFFloat, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const DoubleAxisHingeJoint &>(n)
-                              .getSuspensionForce());
+          return std::any(
+              nodeCast<const DoubleAxisHingeJoint>(n).getSuspensionForce());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<DoubleAxisHingeJoint &>(n).setSuspensionForce(
+          nodeCast<DoubleAxisHingeJoint>(n).setSuspensionForce(
               std::any_cast<SFFloat>(v));
         },
 
@@ -686,8 +673,7 @@ const FieldTable &DoubleAxisHingeJoint::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const DoubleAxisHingeJoint &>(n)
-                       .getSuspensionForce(),
+          return {&nodeCast<const DoubleAxisHingeJoint>(n).getSuspensionForce(),
                   &typeid(SFFloat)};
         },
 
@@ -698,11 +684,11 @@ const FieldTable &DoubleAxisHingeJoint::fields() const {
 
         [](const X3DNode &n) -> std::any {
           return std::any(
-              dynamic_cast<const DoubleAxisHingeJoint &>(n).X3DNode::getDEF());
+              nodeCast<const DoubleAxisHingeJoint>(n).X3DNode::getDEF());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<DoubleAxisHingeJoint &>(n).X3DNode::setDEF(
+          nodeCast<DoubleAxisHingeJoint>(n).X3DNode::setDEF(
               std::any_cast<SFString>(v));
         },
 
@@ -711,9 +697,8 @@ const FieldTable &DoubleAxisHingeJoint::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {
-              &dynamic_cast<const DoubleAxisHingeJoint &>(n).X3DNode::getDEF(),
-              &typeid(SFString)};
+          return {&nodeCast<const DoubleAxisHingeJoint>(n).X3DNode::getDEF(),
+                  &typeid(SFString)};
         },
 
         X3DVersion{3, 2}});
@@ -723,11 +708,11 @@ const FieldTable &DoubleAxisHingeJoint::fields() const {
 
         [](const X3DNode &n) -> std::any {
           return std::any(
-              dynamic_cast<const DoubleAxisHingeJoint &>(n).X3DNode::getUSE());
+              nodeCast<const DoubleAxisHingeJoint>(n).X3DNode::getUSE());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<DoubleAxisHingeJoint &>(n).X3DNode::setUSE(
+          nodeCast<DoubleAxisHingeJoint>(n).X3DNode::setUSE(
               std::any_cast<SFString>(v));
         },
 
@@ -736,9 +721,8 @@ const FieldTable &DoubleAxisHingeJoint::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {
-              &dynamic_cast<const DoubleAxisHingeJoint &>(n).X3DNode::getUSE(),
-              &typeid(SFString)};
+          return {&nodeCast<const DoubleAxisHingeJoint>(n).X3DNode::getUSE(),
+                  &typeid(SFString)};
         },
 
         X3DVersion{3, 2}});
@@ -747,12 +731,12 @@ const FieldTable &DoubleAxisHingeJoint::fields() const {
         "class", X3DFieldType::SFString, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const DoubleAxisHingeJoint &>(n)
-                              .X3DNode::getClass_());
+          return std::any(
+              nodeCast<const DoubleAxisHingeJoint>(n).X3DNode::getClass_());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<DoubleAxisHingeJoint &>(n).X3DNode::setClass_(
+          nodeCast<DoubleAxisHingeJoint>(n).X3DNode::setClass_(
               std::any_cast<SFString>(v));
         },
 
@@ -761,8 +745,7 @@ const FieldTable &DoubleAxisHingeJoint::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const DoubleAxisHingeJoint &>(n)
-                       .X3DNode::getClass_(),
+          return {&nodeCast<const DoubleAxisHingeJoint>(n).X3DNode::getClass_(),
                   &typeid(SFString)};
         },
 
@@ -773,11 +756,11 @@ const FieldTable &DoubleAxisHingeJoint::fields() const {
 
         [](const X3DNode &n) -> std::any {
           return std::any(
-              dynamic_cast<const DoubleAxisHingeJoint &>(n).X3DNode::getId());
+              nodeCast<const DoubleAxisHingeJoint>(n).X3DNode::getId());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<DoubleAxisHingeJoint &>(n).X3DNode::setId(
+          nodeCast<DoubleAxisHingeJoint>(n).X3DNode::setId(
               std::any_cast<SFString>(v));
         },
 
@@ -786,9 +769,8 @@ const FieldTable &DoubleAxisHingeJoint::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {
-              &dynamic_cast<const DoubleAxisHingeJoint &>(n).X3DNode::getId(),
-              &typeid(SFString)};
+          return {&nodeCast<const DoubleAxisHingeJoint>(n).X3DNode::getId(),
+                  &typeid(SFString)};
         },
 
         X3DVersion{4, 0}});
@@ -797,12 +779,12 @@ const FieldTable &DoubleAxisHingeJoint::fields() const {
         "style", X3DFieldType::SFString, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const DoubleAxisHingeJoint &>(n)
-                              .X3DNode::getStyle());
+          return std::any(
+              nodeCast<const DoubleAxisHingeJoint>(n).X3DNode::getStyle());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<DoubleAxisHingeJoint &>(n).X3DNode::setStyle(
+          nodeCast<DoubleAxisHingeJoint>(n).X3DNode::setStyle(
               std::any_cast<SFString>(v));
         },
 
@@ -811,8 +793,7 @@ const FieldTable &DoubleAxisHingeJoint::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const DoubleAxisHingeJoint &>(n)
-                       .X3DNode::getStyle(),
+          return {&nodeCast<const DoubleAxisHingeJoint>(n).X3DNode::getStyle(),
                   &typeid(SFString)};
         },
 

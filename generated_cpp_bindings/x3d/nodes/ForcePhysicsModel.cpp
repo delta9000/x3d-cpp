@@ -21,12 +21,12 @@ const FieldTable &ForcePhysicsModel::fields() const {
         "enabled", X3DFieldType::SFBool, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const ForcePhysicsModel &>(n)
+          return std::any(nodeCast<const ForcePhysicsModel>(n)
                               .X3DParticlePhysicsModelNode::getEnabled());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<ForcePhysicsModel &>(n)
+          nodeCast<ForcePhysicsModel>(n)
               .X3DParticlePhysicsModelNode::setEnabled(
                   std::any_cast<SFBool>(v));
         },
@@ -36,7 +36,7 @@ const FieldTable &ForcePhysicsModel::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const ForcePhysicsModel &>(n)
+          return {&nodeCast<const ForcePhysicsModel>(n)
                        .X3DParticlePhysicsModelNode::getEnabled(),
                   &typeid(SFBool)};
         },
@@ -47,13 +47,11 @@ const FieldTable &ForcePhysicsModel::fields() const {
         "force", X3DFieldType::SFVec3f, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(
-              dynamic_cast<const ForcePhysicsModel &>(n).getForce());
+          return std::any(nodeCast<const ForcePhysicsModel>(n).getForce());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<ForcePhysicsModel &>(n).setForce(
-              std::any_cast<SFVec3f>(v));
+          nodeCast<ForcePhysicsModel>(n).setForce(std::any_cast<SFVec3f>(v));
         },
 
         nullptr, nullptr
@@ -61,7 +59,7 @@ const FieldTable &ForcePhysicsModel::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const ForcePhysicsModel &>(n).getForce(),
+          return {&nodeCast<const ForcePhysicsModel>(n).getForce(),
                   &typeid(SFVec3f)};
         },
 
@@ -72,11 +70,11 @@ const FieldTable &ForcePhysicsModel::fields() const {
 
         [](const X3DNode &n) -> std::any {
           return std::any(
-              dynamic_cast<const ForcePhysicsModel &>(n).X3DNode::getIS());
+              nodeCast<const ForcePhysicsModel>(n).X3DNode::getIS());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<ForcePhysicsModel &>(n).X3DNode::setIS(
+          nodeCast<ForcePhysicsModel>(n).X3DNode::setIS(
               std::any_cast<SFNode>(v));
         },
 
@@ -85,7 +83,7 @@ const FieldTable &ForcePhysicsModel::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const ForcePhysicsModel &>(n).X3DNode::getIS(),
+          return {&nodeCast<const ForcePhysicsModel>(n).X3DNode::getIS(),
                   &typeid(SFNode)};
         },
 
@@ -95,12 +93,12 @@ const FieldTable &ForcePhysicsModel::fields() const {
         "metadata", X3DFieldType::SFNode, AccessType::InputOutput, "metadata",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const ForcePhysicsModel &>(n)
-                              .X3DNode::getMetadata());
+          return std::any(
+              nodeCast<const ForcePhysicsModel>(n).X3DNode::getMetadata());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<ForcePhysicsModel &>(n).X3DNode::setMetadata(
+          nodeCast<ForcePhysicsModel>(n).X3DNode::setMetadata(
               std::any_cast<SFNode>(v));
         },
 
@@ -109,8 +107,7 @@ const FieldTable &ForcePhysicsModel::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const ForcePhysicsModel &>(n)
-                       .X3DNode::getMetadata(),
+          return {&nodeCast<const ForcePhysicsModel>(n).X3DNode::getMetadata(),
                   &typeid(SFNode)};
         },
 
@@ -121,11 +118,11 @@ const FieldTable &ForcePhysicsModel::fields() const {
 
         [](const X3DNode &n) -> std::any {
           return std::any(
-              dynamic_cast<const ForcePhysicsModel &>(n).X3DNode::getDEF());
+              nodeCast<const ForcePhysicsModel>(n).X3DNode::getDEF());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<ForcePhysicsModel &>(n).X3DNode::setDEF(
+          nodeCast<ForcePhysicsModel>(n).X3DNode::setDEF(
               std::any_cast<SFString>(v));
         },
 
@@ -134,7 +131,7 @@ const FieldTable &ForcePhysicsModel::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const ForcePhysicsModel &>(n).X3DNode::getDEF(),
+          return {&nodeCast<const ForcePhysicsModel>(n).X3DNode::getDEF(),
                   &typeid(SFString)};
         },
 
@@ -145,11 +142,11 @@ const FieldTable &ForcePhysicsModel::fields() const {
 
         [](const X3DNode &n) -> std::any {
           return std::any(
-              dynamic_cast<const ForcePhysicsModel &>(n).X3DNode::getUSE());
+              nodeCast<const ForcePhysicsModel>(n).X3DNode::getUSE());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<ForcePhysicsModel &>(n).X3DNode::setUSE(
+          nodeCast<ForcePhysicsModel>(n).X3DNode::setUSE(
               std::any_cast<SFString>(v));
         },
 
@@ -158,7 +155,7 @@ const FieldTable &ForcePhysicsModel::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const ForcePhysicsModel &>(n).X3DNode::getUSE(),
+          return {&nodeCast<const ForcePhysicsModel>(n).X3DNode::getUSE(),
                   &typeid(SFString)};
         },
 
@@ -169,11 +166,11 @@ const FieldTable &ForcePhysicsModel::fields() const {
 
         [](const X3DNode &n) -> std::any {
           return std::any(
-              dynamic_cast<const ForcePhysicsModel &>(n).X3DNode::getClass_());
+              nodeCast<const ForcePhysicsModel>(n).X3DNode::getClass_());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<ForcePhysicsModel &>(n).X3DNode::setClass_(
+          nodeCast<ForcePhysicsModel>(n).X3DNode::setClass_(
               std::any_cast<SFString>(v));
         },
 
@@ -182,9 +179,8 @@ const FieldTable &ForcePhysicsModel::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {
-              &dynamic_cast<const ForcePhysicsModel &>(n).X3DNode::getClass_(),
-              &typeid(SFString)};
+          return {&nodeCast<const ForcePhysicsModel>(n).X3DNode::getClass_(),
+                  &typeid(SFString)};
         },
 
         X3DVersion{3, 2}});
@@ -194,11 +190,11 @@ const FieldTable &ForcePhysicsModel::fields() const {
 
         [](const X3DNode &n) -> std::any {
           return std::any(
-              dynamic_cast<const ForcePhysicsModel &>(n).X3DNode::getId());
+              nodeCast<const ForcePhysicsModel>(n).X3DNode::getId());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<ForcePhysicsModel &>(n).X3DNode::setId(
+          nodeCast<ForcePhysicsModel>(n).X3DNode::setId(
               std::any_cast<SFString>(v));
         },
 
@@ -207,7 +203,7 @@ const FieldTable &ForcePhysicsModel::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const ForcePhysicsModel &>(n).X3DNode::getId(),
+          return {&nodeCast<const ForcePhysicsModel>(n).X3DNode::getId(),
                   &typeid(SFString)};
         },
 
@@ -218,11 +214,11 @@ const FieldTable &ForcePhysicsModel::fields() const {
 
         [](const X3DNode &n) -> std::any {
           return std::any(
-              dynamic_cast<const ForcePhysicsModel &>(n).X3DNode::getStyle());
+              nodeCast<const ForcePhysicsModel>(n).X3DNode::getStyle());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<ForcePhysicsModel &>(n).X3DNode::setStyle(
+          nodeCast<ForcePhysicsModel>(n).X3DNode::setStyle(
               std::any_cast<SFString>(v));
         },
 
@@ -231,9 +227,8 @@ const FieldTable &ForcePhysicsModel::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {
-              &dynamic_cast<const ForcePhysicsModel &>(n).X3DNode::getStyle(),
-              &typeid(SFString)};
+          return {&nodeCast<const ForcePhysicsModel>(n).X3DNode::getStyle(),
+                  &typeid(SFString)};
         },
 
         X3DVersion{4, 0}});

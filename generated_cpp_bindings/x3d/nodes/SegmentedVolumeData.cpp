@@ -29,12 +29,12 @@ const FieldTable &SegmentedVolumeData::fields() const {
         "bboxCenter", X3DFieldType::SFVec3f, AccessType::InitializeOnly, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const SegmentedVolumeData &>(n)
+          return std::any(nodeCast<const SegmentedVolumeData>(n)
                               .X3DVolumeDataNode::getBboxCenter());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<SegmentedVolumeData &>(n)
+          nodeCast<SegmentedVolumeData>(n)
               .X3DVolumeDataNode::setBboxCenterUnchecked(
                   std::any_cast<SFVec3f>(v));
         },
@@ -44,7 +44,7 @@ const FieldTable &SegmentedVolumeData::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const SegmentedVolumeData &>(n)
+          return {&nodeCast<const SegmentedVolumeData>(n)
                        .X3DVolumeDataNode::getBboxCenter(),
                   &typeid(SFVec3f)};
         },
@@ -55,13 +55,13 @@ const FieldTable &SegmentedVolumeData::fields() const {
         "bboxDisplay", X3DFieldType::SFBool, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const SegmentedVolumeData &>(n)
+          return std::any(nodeCast<const SegmentedVolumeData>(n)
                               .X3DVolumeDataNode::getBboxDisplay());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<SegmentedVolumeData &>(n)
-              .X3DVolumeDataNode::setBboxDisplay(std::any_cast<SFBool>(v));
+          nodeCast<SegmentedVolumeData>(n).X3DVolumeDataNode::setBboxDisplay(
+              std::any_cast<SFBool>(v));
         },
 
         nullptr, nullptr
@@ -69,7 +69,7 @@ const FieldTable &SegmentedVolumeData::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const SegmentedVolumeData &>(n)
+          return {&nodeCast<const SegmentedVolumeData>(n)
                        .X3DVolumeDataNode::getBboxDisplay(),
                   &typeid(SFBool)};
         },
@@ -80,12 +80,12 @@ const FieldTable &SegmentedVolumeData::fields() const {
         "bboxSize", X3DFieldType::SFVec3f, AccessType::InitializeOnly, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const SegmentedVolumeData &>(n)
+          return std::any(nodeCast<const SegmentedVolumeData>(n)
                               .X3DVolumeDataNode::getBboxSize());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<SegmentedVolumeData &>(n)
+          nodeCast<SegmentedVolumeData>(n)
               .X3DVolumeDataNode::setBboxSizeUnchecked(
                   std::any_cast<SFVec3f>(v));
         },
@@ -95,7 +95,7 @@ const FieldTable &SegmentedVolumeData::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const SegmentedVolumeData &>(n)
+          return {&nodeCast<const SegmentedVolumeData>(n)
                        .X3DVolumeDataNode::getBboxSize(),
                   &typeid(SFVec3f)};
         },
@@ -106,12 +106,12 @@ const FieldTable &SegmentedVolumeData::fields() const {
         "dimensions", X3DFieldType::SFVec3f, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const SegmentedVolumeData &>(n)
+          return std::any(nodeCast<const SegmentedVolumeData>(n)
                               .X3DVolumeDataNode::getDimensions());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<SegmentedVolumeData &>(n)
+          nodeCast<SegmentedVolumeData>(n)
               .X3DVolumeDataNode::setDimensionsUnchecked(
                   std::any_cast<SFVec3f>(v));
         },
@@ -121,7 +121,7 @@ const FieldTable &SegmentedVolumeData::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const SegmentedVolumeData &>(n)
+          return {&nodeCast<const SegmentedVolumeData>(n)
                        .X3DVolumeDataNode::getDimensions(),
                   &typeid(SFVec3f)};
         },
@@ -133,11 +133,35 @@ const FieldTable &SegmentedVolumeData::fields() const {
 
         [](const X3DNode &n) -> std::any {
           return std::any(
-              dynamic_cast<const SegmentedVolumeData &>(n).X3DNode::getIS());
+              nodeCast<const SegmentedVolumeData>(n).X3DNode::getIS());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<SegmentedVolumeData &>(n).X3DNode::setIS(
+          nodeCast<SegmentedVolumeData>(n).X3DNode::setIS(
+              std::any_cast<SFNode>(v));
+        },
+
+        nullptr, nullptr
+
+        ,
+
+        [](const X3DNode &n) -> FieldView {
+          return {&nodeCast<const SegmentedVolumeData>(n).X3DNode::getIS(),
+                  &typeid(SFNode)};
+        },
+
+        X3DVersion{3, 3}});
+
+    t.push_back(FieldInfo{
+        "metadata", X3DFieldType::SFNode, AccessType::InputOutput, "metadata",
+
+        [](const X3DNode &n) -> std::any {
+          return std::any(
+              nodeCast<const SegmentedVolumeData>(n).X3DNode::getMetadata());
+        },
+
+        [](X3DNode &n, const std::any &v) {
+          nodeCast<SegmentedVolumeData>(n).X3DNode::setMetadata(
               std::any_cast<SFNode>(v));
         },
 
@@ -147,33 +171,8 @@ const FieldTable &SegmentedVolumeData::fields() const {
 
         [](const X3DNode &n) -> FieldView {
           return {
-              &dynamic_cast<const SegmentedVolumeData &>(n).X3DNode::getIS(),
+              &nodeCast<const SegmentedVolumeData>(n).X3DNode::getMetadata(),
               &typeid(SFNode)};
-        },
-
-        X3DVersion{3, 3}});
-
-    t.push_back(FieldInfo{
-        "metadata", X3DFieldType::SFNode, AccessType::InputOutput, "metadata",
-
-        [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const SegmentedVolumeData &>(n)
-                              .X3DNode::getMetadata());
-        },
-
-        [](X3DNode &n, const std::any &v) {
-          dynamic_cast<SegmentedVolumeData &>(n).X3DNode::setMetadata(
-              std::any_cast<SFNode>(v));
-        },
-
-        nullptr, nullptr
-
-        ,
-
-        [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const SegmentedVolumeData &>(n)
-                       .X3DNode::getMetadata(),
-                  &typeid(SFNode)};
         },
 
         X3DVersion{3, 3}});
@@ -184,11 +183,11 @@ const FieldTable &SegmentedVolumeData::fields() const {
 
         [](const X3DNode &n) -> std::any {
           return std::any(
-              dynamic_cast<const SegmentedVolumeData &>(n).getRenderStyle());
+              nodeCast<const SegmentedVolumeData>(n).getRenderStyle());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<SegmentedVolumeData &>(n).setRenderStyle(
+          nodeCast<SegmentedVolumeData>(n).setRenderStyle(
               std::any_cast<MFNode>(v));
         },
 
@@ -197,9 +196,8 @@ const FieldTable &SegmentedVolumeData::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {
-              &dynamic_cast<const SegmentedVolumeData &>(n).getRenderStyle(),
-              &typeid(MFNode)};
+          return {&nodeCast<const SegmentedVolumeData>(n).getRenderStyle(),
+                  &typeid(MFNode)};
         },
 
         X3DVersion{3, 3}});
@@ -209,11 +207,11 @@ const FieldTable &SegmentedVolumeData::fields() const {
 
         [](const X3DNode &n) -> std::any {
           return std::any(
-              dynamic_cast<const SegmentedVolumeData &>(n).getSegmentEnabled());
+              nodeCast<const SegmentedVolumeData>(n).getSegmentEnabled());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<SegmentedVolumeData &>(n).setSegmentEnabled(
+          nodeCast<SegmentedVolumeData>(n).setSegmentEnabled(
               std::any_cast<MFBool>(v));
         },
 
@@ -222,9 +220,8 @@ const FieldTable &SegmentedVolumeData::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {
-              &dynamic_cast<const SegmentedVolumeData &>(n).getSegmentEnabled(),
-              &typeid(MFBool)};
+          return {&nodeCast<const SegmentedVolumeData>(n).getSegmentEnabled(),
+                  &typeid(MFBool)};
         },
 
         X3DVersion{3, 3}});
@@ -234,12 +231,12 @@ const FieldTable &SegmentedVolumeData::fields() const {
         "segmentIdentifiers",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const SegmentedVolumeData &>(n)
-                              .getSegmentIdentifiers());
+          return std::any(
+              nodeCast<const SegmentedVolumeData>(n).getSegmentIdentifiers());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<SegmentedVolumeData &>(n).setSegmentIdentifiers(
+          nodeCast<SegmentedVolumeData>(n).setSegmentIdentifiers(
               std::any_cast<SFNode>(v));
         },
 
@@ -248,9 +245,9 @@ const FieldTable &SegmentedVolumeData::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const SegmentedVolumeData &>(n)
-                       .getSegmentIdentifiers(),
-                  &typeid(SFNode)};
+          return {
+              &nodeCast<const SegmentedVolumeData>(n).getSegmentIdentifiers(),
+              &typeid(SFNode)};
         },
 
         X3DVersion{3, 3}});
@@ -259,12 +256,12 @@ const FieldTable &SegmentedVolumeData::fields() const {
         "visible", X3DFieldType::SFBool, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const SegmentedVolumeData &>(n)
+          return std::any(nodeCast<const SegmentedVolumeData>(n)
                               .X3DVolumeDataNode::getVisible());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<SegmentedVolumeData &>(n).X3DVolumeDataNode::setVisible(
+          nodeCast<SegmentedVolumeData>(n).X3DVolumeDataNode::setVisible(
               std::any_cast<SFBool>(v));
         },
 
@@ -273,7 +270,7 @@ const FieldTable &SegmentedVolumeData::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const SegmentedVolumeData &>(n)
+          return {&nodeCast<const SegmentedVolumeData>(n)
                        .X3DVolumeDataNode::getVisible(),
                   &typeid(SFBool)};
         },
@@ -284,13 +281,11 @@ const FieldTable &SegmentedVolumeData::fields() const {
         "voxels", X3DFieldType::SFNode, AccessType::InputOutput, "voxels",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(
-              dynamic_cast<const SegmentedVolumeData &>(n).getVoxels());
+          return std::any(nodeCast<const SegmentedVolumeData>(n).getVoxels());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<SegmentedVolumeData &>(n).setVoxels(
-              std::any_cast<SFNode>(v));
+          nodeCast<SegmentedVolumeData>(n).setVoxels(std::any_cast<SFNode>(v));
         },
 
         nullptr, nullptr
@@ -298,7 +293,7 @@ const FieldTable &SegmentedVolumeData::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const SegmentedVolumeData &>(n).getVoxels(),
+          return {&nodeCast<const SegmentedVolumeData>(n).getVoxels(),
                   &typeid(SFNode)};
         },
 
@@ -309,11 +304,11 @@ const FieldTable &SegmentedVolumeData::fields() const {
 
         [](const X3DNode &n) -> std::any {
           return std::any(
-              dynamic_cast<const SegmentedVolumeData &>(n).X3DNode::getDEF());
+              nodeCast<const SegmentedVolumeData>(n).X3DNode::getDEF());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<SegmentedVolumeData &>(n).X3DNode::setDEF(
+          nodeCast<SegmentedVolumeData>(n).X3DNode::setDEF(
               std::any_cast<SFString>(v));
         },
 
@@ -322,9 +317,8 @@ const FieldTable &SegmentedVolumeData::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {
-              &dynamic_cast<const SegmentedVolumeData &>(n).X3DNode::getDEF(),
-              &typeid(SFString)};
+          return {&nodeCast<const SegmentedVolumeData>(n).X3DNode::getDEF(),
+                  &typeid(SFString)};
         },
 
         X3DVersion{3, 3}});
@@ -334,11 +328,11 @@ const FieldTable &SegmentedVolumeData::fields() const {
 
         [](const X3DNode &n) -> std::any {
           return std::any(
-              dynamic_cast<const SegmentedVolumeData &>(n).X3DNode::getUSE());
+              nodeCast<const SegmentedVolumeData>(n).X3DNode::getUSE());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<SegmentedVolumeData &>(n).X3DNode::setUSE(
+          nodeCast<SegmentedVolumeData>(n).X3DNode::setUSE(
               std::any_cast<SFString>(v));
         },
 
@@ -347,48 +341,46 @@ const FieldTable &SegmentedVolumeData::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {
-              &dynamic_cast<const SegmentedVolumeData &>(n).X3DNode::getUSE(),
-              &typeid(SFString)};
+          return {&nodeCast<const SegmentedVolumeData>(n).X3DNode::getUSE(),
+                  &typeid(SFString)};
         },
 
         X3DVersion{3, 3}});
 
-    t.push_back(
-        FieldInfo{"class", X3DFieldType::SFString, AccessType::InputOutput, "",
+    t.push_back(FieldInfo{
+        "class", X3DFieldType::SFString, AccessType::InputOutput, "",
 
-                  [](const X3DNode &n) -> std::any {
-                    return std::any(dynamic_cast<const SegmentedVolumeData &>(n)
-                                        .X3DNode::getClass_());
-                  },
+        [](const X3DNode &n) -> std::any {
+          return std::any(
+              nodeCast<const SegmentedVolumeData>(n).X3DNode::getClass_());
+        },
 
-                  [](X3DNode &n, const std::any &v) {
-                    dynamic_cast<SegmentedVolumeData &>(n).X3DNode::setClass_(
-                        std::any_cast<SFString>(v));
-                  },
+        [](X3DNode &n, const std::any &v) {
+          nodeCast<SegmentedVolumeData>(n).X3DNode::setClass_(
+              std::any_cast<SFString>(v));
+        },
 
-                  nullptr, nullptr
+        nullptr, nullptr
 
-                  ,
+        ,
 
-                  [](const X3DNode &n) -> FieldView {
-                    return {&dynamic_cast<const SegmentedVolumeData &>(n)
-                                 .X3DNode::getClass_(),
-                            &typeid(SFString)};
-                  },
+        [](const X3DNode &n) -> FieldView {
+          return {&nodeCast<const SegmentedVolumeData>(n).X3DNode::getClass_(),
+                  &typeid(SFString)};
+        },
 
-                  X3DVersion{3, 3}});
+        X3DVersion{3, 3}});
 
     t.push_back(FieldInfo{
         "id", X3DFieldType::SFString, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
           return std::any(
-              dynamic_cast<const SegmentedVolumeData &>(n).X3DNode::getId());
+              nodeCast<const SegmentedVolumeData>(n).X3DNode::getId());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<SegmentedVolumeData &>(n).X3DNode::setId(
+          nodeCast<SegmentedVolumeData>(n).X3DNode::setId(
               std::any_cast<SFString>(v));
         },
 
@@ -397,9 +389,8 @@ const FieldTable &SegmentedVolumeData::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {
-              &dynamic_cast<const SegmentedVolumeData &>(n).X3DNode::getId(),
-              &typeid(SFString)};
+          return {&nodeCast<const SegmentedVolumeData>(n).X3DNode::getId(),
+                  &typeid(SFString)};
         },
 
         X3DVersion{4, 0}});
@@ -409,11 +400,11 @@ const FieldTable &SegmentedVolumeData::fields() const {
 
         [](const X3DNode &n) -> std::any {
           return std::any(
-              dynamic_cast<const SegmentedVolumeData &>(n).X3DNode::getStyle());
+              nodeCast<const SegmentedVolumeData>(n).X3DNode::getStyle());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<SegmentedVolumeData &>(n).X3DNode::setStyle(
+          nodeCast<SegmentedVolumeData>(n).X3DNode::setStyle(
               std::any_cast<SFString>(v));
         },
 
@@ -422,9 +413,8 @@ const FieldTable &SegmentedVolumeData::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {
-              &dynamic_cast<const SegmentedVolumeData &>(n).X3DNode::getStyle(),
-              &typeid(SFString)};
+          return {&nodeCast<const SegmentedVolumeData>(n).X3DNode::getStyle(),
+                  &typeid(SFString)};
         },
 
         X3DVersion{4, 0}});

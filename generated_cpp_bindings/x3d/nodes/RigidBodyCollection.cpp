@@ -30,11 +30,11 @@ const FieldTable &RigidBodyCollection::fields() const {
 
         [](const X3DNode &n) -> std::any {
           return std::any(
-              dynamic_cast<const RigidBodyCollection &>(n).getAutoDisable());
+              nodeCast<const RigidBodyCollection>(n).getAutoDisable());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<RigidBodyCollection &>(n).setAutoDisable(
+          nodeCast<RigidBodyCollection>(n).setAutoDisable(
               std::any_cast<SFBool>(v));
         },
 
@@ -43,9 +43,8 @@ const FieldTable &RigidBodyCollection::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {
-              &dynamic_cast<const RigidBodyCollection &>(n).getAutoDisable(),
-              &typeid(SFBool)};
+          return {&nodeCast<const RigidBodyCollection>(n).getAutoDisable(),
+                  &typeid(SFBool)};
         },
 
         X3DVersion{3, 2}});
@@ -54,12 +53,12 @@ const FieldTable &RigidBodyCollection::fields() const {
         "bboxCenter", X3DFieldType::SFVec3f, AccessType::InitializeOnly, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const RigidBodyCollection &>(n)
+          return std::any(nodeCast<const RigidBodyCollection>(n)
                               .X3DBoundedObject::getBboxCenter());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<RigidBodyCollection &>(n)
+          nodeCast<RigidBodyCollection>(n)
               .X3DBoundedObject::setBboxCenterUnchecked(
                   std::any_cast<SFVec3f>(v));
         },
@@ -69,7 +68,7 @@ const FieldTable &RigidBodyCollection::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const RigidBodyCollection &>(n)
+          return {&nodeCast<const RigidBodyCollection>(n)
                        .X3DBoundedObject::getBboxCenter(),
                   &typeid(SFVec3f)};
         },
@@ -80,13 +79,13 @@ const FieldTable &RigidBodyCollection::fields() const {
         "bboxDisplay", X3DFieldType::SFBool, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const RigidBodyCollection &>(n)
+          return std::any(nodeCast<const RigidBodyCollection>(n)
                               .X3DBoundedObject::getBboxDisplay());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<RigidBodyCollection &>(n)
-              .X3DBoundedObject::setBboxDisplay(std::any_cast<SFBool>(v));
+          nodeCast<RigidBodyCollection>(n).X3DBoundedObject::setBboxDisplay(
+              std::any_cast<SFBool>(v));
         },
 
         nullptr, nullptr
@@ -94,7 +93,7 @@ const FieldTable &RigidBodyCollection::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const RigidBodyCollection &>(n)
+          return {&nodeCast<const RigidBodyCollection>(n)
                        .X3DBoundedObject::getBboxDisplay(),
                   &typeid(SFBool)};
         },
@@ -105,12 +104,12 @@ const FieldTable &RigidBodyCollection::fields() const {
         "bboxSize", X3DFieldType::SFVec3f, AccessType::InitializeOnly, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const RigidBodyCollection &>(n)
+          return std::any(nodeCast<const RigidBodyCollection>(n)
                               .X3DBoundedObject::getBboxSize());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<RigidBodyCollection &>(n)
+          nodeCast<RigidBodyCollection>(n)
               .X3DBoundedObject::setBboxSizeUnchecked(
                   std::any_cast<SFVec3f>(v));
         },
@@ -120,7 +119,7 @@ const FieldTable &RigidBodyCollection::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const RigidBodyCollection &>(n)
+          return {&nodeCast<const RigidBodyCollection>(n)
                        .X3DBoundedObject::getBboxSize(),
                   &typeid(SFVec3f)};
         },
@@ -131,13 +130,11 @@ const FieldTable &RigidBodyCollection::fields() const {
         "bodies", X3DFieldType::MFNode, AccessType::InputOutput, "bodies",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(
-              dynamic_cast<const RigidBodyCollection &>(n).getBodies());
+          return std::any(nodeCast<const RigidBodyCollection>(n).getBodies());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<RigidBodyCollection &>(n).setBodies(
-              std::any_cast<MFNode>(v));
+          nodeCast<RigidBodyCollection>(n).setBodies(std::any_cast<MFNode>(v));
         },
 
         nullptr, nullptr
@@ -145,7 +142,7 @@ const FieldTable &RigidBodyCollection::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const RigidBodyCollection &>(n).getBodies(),
+          return {&nodeCast<const RigidBodyCollection>(n).getBodies(),
                   &typeid(MFNode)};
         },
 
@@ -156,12 +153,11 @@ const FieldTable &RigidBodyCollection::fields() const {
         "collider",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(
-              dynamic_cast<const RigidBodyCollection &>(n).getCollider());
+          return std::any(nodeCast<const RigidBodyCollection>(n).getCollider());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<RigidBodyCollection &>(n).setColliderUnchecked(
+          nodeCast<RigidBodyCollection>(n).setColliderUnchecked(
               std::any_cast<SFNode>(v));
         },
 
@@ -170,7 +166,7 @@ const FieldTable &RigidBodyCollection::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const RigidBodyCollection &>(n).getCollider(),
+          return {&nodeCast<const RigidBodyCollection>(n).getCollider(),
                   &typeid(SFNode)};
         },
 
@@ -180,12 +176,12 @@ const FieldTable &RigidBodyCollection::fields() const {
         "constantForceMix", X3DFieldType::SFFloat, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const RigidBodyCollection &>(n)
-                              .getConstantForceMix());
+          return std::any(
+              nodeCast<const RigidBodyCollection>(n).getConstantForceMix());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<RigidBodyCollection &>(n).setConstantForceMix(
+          nodeCast<RigidBodyCollection>(n).setConstantForceMix(
               std::any_cast<SFFloat>(v));
         },
 
@@ -194,50 +190,49 @@ const FieldTable &RigidBodyCollection::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const RigidBodyCollection &>(n)
-                       .getConstantForceMix(),
+          return {&nodeCast<const RigidBodyCollection>(n).getConstantForceMix(),
                   &typeid(SFFloat)};
         },
 
         X3DVersion{3, 2}});
 
-    t.push_back(FieldInfo{
-        "contactSurfaceThickness", X3DFieldType::SFFloat,
-        AccessType::InputOutput, "",
+    t.push_back(
+        FieldInfo{"contactSurfaceThickness", X3DFieldType::SFFloat,
+                  AccessType::InputOutput, "",
 
-        [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const RigidBodyCollection &>(n)
-                              .getContactSurfaceThickness());
-        },
+                  [](const X3DNode &n) -> std::any {
+                    return std::any(nodeCast<const RigidBodyCollection>(n)
+                                        .getContactSurfaceThickness());
+                  },
 
-        [](X3DNode &n, const std::any &v) {
-          dynamic_cast<RigidBodyCollection &>(n).setContactSurfaceThickness(
-              std::any_cast<SFFloat>(v));
-        },
+                  [](X3DNode &n, const std::any &v) {
+                    nodeCast<RigidBodyCollection>(n).setContactSurfaceThickness(
+                        std::any_cast<SFFloat>(v));
+                  },
 
-        nullptr, nullptr
+                  nullptr, nullptr
 
-        ,
+                  ,
 
-        [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const RigidBodyCollection &>(n)
-                       .getContactSurfaceThickness(),
-                  &typeid(SFFloat)};
-        },
+                  [](const X3DNode &n) -> FieldView {
+                    return {&nodeCast<const RigidBodyCollection>(n)
+                                 .getContactSurfaceThickness(),
+                            &typeid(SFFloat)};
+                  },
 
-        X3DVersion{3, 2}});
+                  X3DVersion{3, 2}});
 
     t.push_back(FieldInfo{
         "disableAngularSpeed", X3DFieldType::SFFloat, AccessType::InputOutput,
         "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const RigidBodyCollection &>(n)
-                              .getDisableAngularSpeed());
+          return std::any(
+              nodeCast<const RigidBodyCollection>(n).getDisableAngularSpeed());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<RigidBodyCollection &>(n).setDisableAngularSpeed(
+          nodeCast<RigidBodyCollection>(n).setDisableAngularSpeed(
               std::any_cast<SFFloat>(v));
         },
 
@@ -246,9 +241,9 @@ const FieldTable &RigidBodyCollection::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const RigidBodyCollection &>(n)
-                       .getDisableAngularSpeed(),
-                  &typeid(SFFloat)};
+          return {
+              &nodeCast<const RigidBodyCollection>(n).getDisableAngularSpeed(),
+              &typeid(SFFloat)};
         },
 
         X3DVersion{3, 2}});
@@ -258,12 +253,12 @@ const FieldTable &RigidBodyCollection::fields() const {
         "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const RigidBodyCollection &>(n)
-                              .getDisableLinearSpeed());
+          return std::any(
+              nodeCast<const RigidBodyCollection>(n).getDisableLinearSpeed());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<RigidBodyCollection &>(n).setDisableLinearSpeed(
+          nodeCast<RigidBodyCollection>(n).setDisableLinearSpeed(
               std::any_cast<SFFloat>(v));
         },
 
@@ -272,9 +267,9 @@ const FieldTable &RigidBodyCollection::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const RigidBodyCollection &>(n)
-                       .getDisableLinearSpeed(),
-                  &typeid(SFFloat)};
+          return {
+              &nodeCast<const RigidBodyCollection>(n).getDisableLinearSpeed(),
+              &typeid(SFFloat)};
         },
 
         X3DVersion{3, 2}});
@@ -284,11 +279,11 @@ const FieldTable &RigidBodyCollection::fields() const {
 
         [](const X3DNode &n) -> std::any {
           return std::any(
-              dynamic_cast<const RigidBodyCollection &>(n).getDisableTime());
+              nodeCast<const RigidBodyCollection>(n).getDisableTime());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<RigidBodyCollection &>(n).setDisableTimeUnchecked(
+          nodeCast<RigidBodyCollection>(n).setDisableTimeUnchecked(
               std::any_cast<SFTime>(v));
         },
 
@@ -297,9 +292,8 @@ const FieldTable &RigidBodyCollection::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {
-              &dynamic_cast<const RigidBodyCollection &>(n).getDisableTime(),
-              &typeid(SFTime)};
+          return {&nodeCast<const RigidBodyCollection>(n).getDisableTime(),
+                  &typeid(SFTime)};
         },
 
         X3DVersion{3, 2}});
@@ -308,13 +302,11 @@ const FieldTable &RigidBodyCollection::fields() const {
         "enabled", X3DFieldType::SFBool, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(
-              dynamic_cast<const RigidBodyCollection &>(n).getEnabled());
+          return std::any(nodeCast<const RigidBodyCollection>(n).getEnabled());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<RigidBodyCollection &>(n).setEnabled(
-              std::any_cast<SFBool>(v));
+          nodeCast<RigidBodyCollection>(n).setEnabled(std::any_cast<SFBool>(v));
         },
 
         nullptr, nullptr
@@ -322,7 +314,7 @@ const FieldTable &RigidBodyCollection::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const RigidBodyCollection &>(n).getEnabled(),
+          return {&nodeCast<const RigidBodyCollection>(n).getEnabled(),
                   &typeid(SFBool)};
         },
 
@@ -332,12 +324,12 @@ const FieldTable &RigidBodyCollection::fields() const {
         "errorCorrection", X3DFieldType::SFFloat, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const RigidBodyCollection &>(n)
-                              .getErrorCorrection());
+          return std::any(
+              nodeCast<const RigidBodyCollection>(n).getErrorCorrection());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<RigidBodyCollection &>(n).setErrorCorrection(
+          nodeCast<RigidBodyCollection>(n).setErrorCorrection(
               std::any_cast<SFFloat>(v));
         },
 
@@ -346,8 +338,7 @@ const FieldTable &RigidBodyCollection::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const RigidBodyCollection &>(n)
-                       .getErrorCorrection(),
+          return {&nodeCast<const RigidBodyCollection>(n).getErrorCorrection(),
                   &typeid(SFFloat)};
         },
 
@@ -357,12 +348,11 @@ const FieldTable &RigidBodyCollection::fields() const {
         "gravity", X3DFieldType::SFVec3f, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(
-              dynamic_cast<const RigidBodyCollection &>(n).getGravity());
+          return std::any(nodeCast<const RigidBodyCollection>(n).getGravity());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<RigidBodyCollection &>(n).setGravity(
+          nodeCast<RigidBodyCollection>(n).setGravity(
               std::any_cast<SFVec3f>(v));
         },
 
@@ -371,7 +361,7 @@ const FieldTable &RigidBodyCollection::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const RigidBodyCollection &>(n).getGravity(),
+          return {&nodeCast<const RigidBodyCollection>(n).getGravity(),
                   &typeid(SFVec3f)};
         },
 
@@ -382,11 +372,11 @@ const FieldTable &RigidBodyCollection::fields() const {
 
         [](const X3DNode &n) -> std::any {
           return std::any(
-              dynamic_cast<const RigidBodyCollection &>(n).X3DNode::getIS());
+              nodeCast<const RigidBodyCollection>(n).X3DNode::getIS());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<RigidBodyCollection &>(n).X3DNode::setIS(
+          nodeCast<RigidBodyCollection>(n).X3DNode::setIS(
               std::any_cast<SFNode>(v));
         },
 
@@ -395,9 +385,8 @@ const FieldTable &RigidBodyCollection::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {
-              &dynamic_cast<const RigidBodyCollection &>(n).X3DNode::getIS(),
-              &typeid(SFNode)};
+          return {&nodeCast<const RigidBodyCollection>(n).X3DNode::getIS(),
+                  &typeid(SFNode)};
         },
 
         X3DVersion{3, 2}});
@@ -407,11 +396,11 @@ const FieldTable &RigidBodyCollection::fields() const {
 
         [](const X3DNode &n) -> std::any {
           return std::any(
-              dynamic_cast<const RigidBodyCollection &>(n).getIterations());
+              nodeCast<const RigidBodyCollection>(n).getIterations());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<RigidBodyCollection &>(n).setIterations(
+          nodeCast<RigidBodyCollection>(n).setIterations(
               std::any_cast<SFInt32>(v));
         },
 
@@ -420,7 +409,7 @@ const FieldTable &RigidBodyCollection::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const RigidBodyCollection &>(n).getIterations(),
+          return {&nodeCast<const RigidBodyCollection>(n).getIterations(),
                   &typeid(SFInt32)};
         },
 
@@ -430,13 +419,11 @@ const FieldTable &RigidBodyCollection::fields() const {
         "joints", X3DFieldType::MFNode, AccessType::InputOutput, "joints",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(
-              dynamic_cast<const RigidBodyCollection &>(n).getJoints());
+          return std::any(nodeCast<const RigidBodyCollection>(n).getJoints());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<RigidBodyCollection &>(n).setJoints(
-              std::any_cast<MFNode>(v));
+          nodeCast<RigidBodyCollection>(n).setJoints(std::any_cast<MFNode>(v));
         },
 
         nullptr, nullptr
@@ -444,7 +431,7 @@ const FieldTable &RigidBodyCollection::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const RigidBodyCollection &>(n).getJoints(),
+          return {&nodeCast<const RigidBodyCollection>(n).getJoints(),
                   &typeid(MFNode)};
         },
 
@@ -455,12 +442,12 @@ const FieldTable &RigidBodyCollection::fields() const {
         "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const RigidBodyCollection &>(n)
-                              .getMaxCorrectionSpeed());
+          return std::any(
+              nodeCast<const RigidBodyCollection>(n).getMaxCorrectionSpeed());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<RigidBodyCollection &>(n).setMaxCorrectionSpeed(
+          nodeCast<RigidBodyCollection>(n).setMaxCorrectionSpeed(
               std::any_cast<SFFloat>(v));
         },
 
@@ -469,9 +456,9 @@ const FieldTable &RigidBodyCollection::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const RigidBodyCollection &>(n)
-                       .getMaxCorrectionSpeed(),
-                  &typeid(SFFloat)};
+          return {
+              &nodeCast<const RigidBodyCollection>(n).getMaxCorrectionSpeed(),
+              &typeid(SFFloat)};
         },
 
         X3DVersion{3, 2}});
@@ -480,12 +467,12 @@ const FieldTable &RigidBodyCollection::fields() const {
         "metadata", X3DFieldType::SFNode, AccessType::InputOutput, "metadata",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const RigidBodyCollection &>(n)
-                              .X3DNode::getMetadata());
+          return std::any(
+              nodeCast<const RigidBodyCollection>(n).X3DNode::getMetadata());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<RigidBodyCollection &>(n).X3DNode::setMetadata(
+          nodeCast<RigidBodyCollection>(n).X3DNode::setMetadata(
               std::any_cast<SFNode>(v));
         },
 
@@ -494,9 +481,9 @@ const FieldTable &RigidBodyCollection::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const RigidBodyCollection &>(n)
-                       .X3DNode::getMetadata(),
-                  &typeid(SFNode)};
+          return {
+              &nodeCast<const RigidBodyCollection>(n).X3DNode::getMetadata(),
+              &typeid(SFNode)};
         },
 
         X3DVersion{3, 2}});
@@ -506,11 +493,11 @@ const FieldTable &RigidBodyCollection::fields() const {
 
         [](const X3DNode &n) -> std::any {
           return std::any(
-              dynamic_cast<const RigidBodyCollection &>(n).getPreferAccuracy());
+              nodeCast<const RigidBodyCollection>(n).getPreferAccuracy());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<RigidBodyCollection &>(n).setPreferAccuracy(
+          nodeCast<RigidBodyCollection>(n).setPreferAccuracy(
               std::any_cast<SFBool>(v));
         },
 
@@ -519,42 +506,40 @@ const FieldTable &RigidBodyCollection::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {
-              &dynamic_cast<const RigidBodyCollection &>(n).getPreferAccuracy(),
-              &typeid(SFBool)};
+          return {&nodeCast<const RigidBodyCollection>(n).getPreferAccuracy(),
+                  &typeid(SFBool)};
         },
 
         X3DVersion{3, 2}});
 
-    t.push_back(
-        FieldInfo{"set_contacts", X3DFieldType::MFNode, AccessType::InputOnly,
-                  "set_contacts",
+    t.push_back(FieldInfo{"set_contacts", X3DFieldType::MFNode,
+                          AccessType::InputOnly, "set_contacts",
 
-                  nullptr,
+                          nullptr,
 
-                  [](X3DNode &n, const std::any &v) {
-                    dynamic_cast<RigidBodyCollection &>(n).onSet_contacts(
-                        std::any_cast<MFNode>(v));
-                  },
+                          [](X3DNode &n, const std::any &v) {
+                            nodeCast<RigidBodyCollection>(n).onSet_contacts(
+                                std::any_cast<MFNode>(v));
+                          },
 
-                  nullptr, nullptr
+                          nullptr, nullptr
 
-                  ,
+                          ,
 
-                  nullptr,
+                          nullptr,
 
-                  X3DVersion{3, 2}});
+                          X3DVersion{3, 2}});
 
     t.push_back(FieldInfo{
         "visible", X3DFieldType::SFBool, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const RigidBodyCollection &>(n)
+          return std::any(nodeCast<const RigidBodyCollection>(n)
                               .X3DBoundedObject::getVisible());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<RigidBodyCollection &>(n).X3DBoundedObject::setVisible(
+          nodeCast<RigidBodyCollection>(n).X3DBoundedObject::setVisible(
               std::any_cast<SFBool>(v));
         },
 
@@ -563,7 +548,7 @@ const FieldTable &RigidBodyCollection::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const RigidBodyCollection &>(n)
+          return {&nodeCast<const RigidBodyCollection>(n)
                        .X3DBoundedObject::getVisible(),
                   &typeid(SFBool)};
         },
@@ -575,11 +560,11 @@ const FieldTable &RigidBodyCollection::fields() const {
 
         [](const X3DNode &n) -> std::any {
           return std::any(
-              dynamic_cast<const RigidBodyCollection &>(n).X3DNode::getDEF());
+              nodeCast<const RigidBodyCollection>(n).X3DNode::getDEF());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<RigidBodyCollection &>(n).X3DNode::setDEF(
+          nodeCast<RigidBodyCollection>(n).X3DNode::setDEF(
               std::any_cast<SFString>(v));
         },
 
@@ -588,9 +573,8 @@ const FieldTable &RigidBodyCollection::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {
-              &dynamic_cast<const RigidBodyCollection &>(n).X3DNode::getDEF(),
-              &typeid(SFString)};
+          return {&nodeCast<const RigidBodyCollection>(n).X3DNode::getDEF(),
+                  &typeid(SFString)};
         },
 
         X3DVersion{3, 2}});
@@ -600,11 +584,11 @@ const FieldTable &RigidBodyCollection::fields() const {
 
         [](const X3DNode &n) -> std::any {
           return std::any(
-              dynamic_cast<const RigidBodyCollection &>(n).X3DNode::getUSE());
+              nodeCast<const RigidBodyCollection>(n).X3DNode::getUSE());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<RigidBodyCollection &>(n).X3DNode::setUSE(
+          nodeCast<RigidBodyCollection>(n).X3DNode::setUSE(
               std::any_cast<SFString>(v));
         },
 
@@ -613,48 +597,46 @@ const FieldTable &RigidBodyCollection::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {
-              &dynamic_cast<const RigidBodyCollection &>(n).X3DNode::getUSE(),
-              &typeid(SFString)};
+          return {&nodeCast<const RigidBodyCollection>(n).X3DNode::getUSE(),
+                  &typeid(SFString)};
         },
 
         X3DVersion{3, 2}});
 
-    t.push_back(
-        FieldInfo{"class", X3DFieldType::SFString, AccessType::InputOutput, "",
+    t.push_back(FieldInfo{
+        "class", X3DFieldType::SFString, AccessType::InputOutput, "",
 
-                  [](const X3DNode &n) -> std::any {
-                    return std::any(dynamic_cast<const RigidBodyCollection &>(n)
-                                        .X3DNode::getClass_());
-                  },
+        [](const X3DNode &n) -> std::any {
+          return std::any(
+              nodeCast<const RigidBodyCollection>(n).X3DNode::getClass_());
+        },
 
-                  [](X3DNode &n, const std::any &v) {
-                    dynamic_cast<RigidBodyCollection &>(n).X3DNode::setClass_(
-                        std::any_cast<SFString>(v));
-                  },
+        [](X3DNode &n, const std::any &v) {
+          nodeCast<RigidBodyCollection>(n).X3DNode::setClass_(
+              std::any_cast<SFString>(v));
+        },
 
-                  nullptr, nullptr
+        nullptr, nullptr
 
-                  ,
+        ,
 
-                  [](const X3DNode &n) -> FieldView {
-                    return {&dynamic_cast<const RigidBodyCollection &>(n)
-                                 .X3DNode::getClass_(),
-                            &typeid(SFString)};
-                  },
+        [](const X3DNode &n) -> FieldView {
+          return {&nodeCast<const RigidBodyCollection>(n).X3DNode::getClass_(),
+                  &typeid(SFString)};
+        },
 
-                  X3DVersion{3, 2}});
+        X3DVersion{3, 2}});
 
     t.push_back(FieldInfo{
         "id", X3DFieldType::SFString, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
           return std::any(
-              dynamic_cast<const RigidBodyCollection &>(n).X3DNode::getId());
+              nodeCast<const RigidBodyCollection>(n).X3DNode::getId());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<RigidBodyCollection &>(n).X3DNode::setId(
+          nodeCast<RigidBodyCollection>(n).X3DNode::setId(
               std::any_cast<SFString>(v));
         },
 
@@ -663,9 +645,8 @@ const FieldTable &RigidBodyCollection::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {
-              &dynamic_cast<const RigidBodyCollection &>(n).X3DNode::getId(),
-              &typeid(SFString)};
+          return {&nodeCast<const RigidBodyCollection>(n).X3DNode::getId(),
+                  &typeid(SFString)};
         },
 
         X3DVersion{4, 0}});
@@ -675,11 +656,11 @@ const FieldTable &RigidBodyCollection::fields() const {
 
         [](const X3DNode &n) -> std::any {
           return std::any(
-              dynamic_cast<const RigidBodyCollection &>(n).X3DNode::getStyle());
+              nodeCast<const RigidBodyCollection>(n).X3DNode::getStyle());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<RigidBodyCollection &>(n).X3DNode::setStyle(
+          nodeCast<RigidBodyCollection>(n).X3DNode::setStyle(
               std::any_cast<SFString>(v));
         },
 
@@ -688,9 +669,8 @@ const FieldTable &RigidBodyCollection::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {
-              &dynamic_cast<const RigidBodyCollection &>(n).X3DNode::getStyle(),
-              &typeid(SFString)};
+          return {&nodeCast<const RigidBodyCollection>(n).X3DNode::getStyle(),
+                  &typeid(SFString)};
         },
 
         X3DVersion{4, 0}});
