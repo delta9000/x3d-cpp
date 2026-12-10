@@ -40,8 +40,19 @@ with tempfile.TemporaryDirectory() as directory:
                          '<SpotLight global="true" location="0 0 4" direction="0.3 0 -1" beamWidth="0.2" cutOffAngle="0.4"/>', material)
         away = render(tmp, f'away_{index}',
                       '<SpotLight global="true" location="0 0 4" direction="1 0 0" beamWidth="0.2" cutOffAngle="0.4"/>', material)
+        scaled_point = render(
+            tmp, f'scaled_point_{index}',
+            '<Transform scale="4 3 1"><PointLight location="0 0 4" radius="2"/></Transform>',
+            material)
+        scaled_spot = render(
+            tmp, f'scaled_spot_{index}',
+            '<Transform scale="4 3 1"><SpotLight location="0.75 0 4" '
+            'beamWidth="0.25" cutOffAngle="0.4"/></Transform>',
+            material)
+        assert scaled_point <= cutoff + 2, (index, scaled_point, cutoff)
+        assert scaled_spot > away + 30, (index, scaled_spot, away)
         assert point > cutoff + 80, (index, point, cutoff)
         assert point > attenuated + 30, (index, point, attenuated)
         assert spot > feather + 30, (index, spot, feather)
         assert feather > away + 30, (index, feather, away)
-    print('positional GL lighting: Phong and PBR point, radius, attenuation, spot OK')
+    print('positional GL lighting: Phong and PBR point, radius, attenuation, spot and nonuniform transforms OK')

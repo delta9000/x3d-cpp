@@ -10,6 +10,7 @@
 #include "cpuraster/SceneRender.hpp"
 
 #include <cstdio>
+#include <numbers>
 #include <vector>
 
 using namespace x3d::cpuraster;
@@ -135,6 +136,28 @@ int main() {
     CHECK(lights.size() == 1);
     float lit = litLuma(lights, frag({0, 0, -3}, {0, 0, 1})); // N·L = 1
     CHECK(lit > 0.1f);
+  }
+
+  // A nonuniform ancestor changes the cone in world space. Evaluate the
+  // exact beam/cutoff samples through the eye-space shader input.
+  {
+    auto spot = pointLight({2, 1, -5});
+    spot.type = ex::LightDesc::Type::Spot;
+    spot.worldToFalloff = rt::Mat4::scale({0.5f, 1, 1});
+    spot.beamWidth = std::numbers::pi_v<float> / 4;
+    spot.cutOffAngle = std::numbers::pi_v<float> / 2;
+    const auto camera = rt::Mat4::translation({1, 4, 2});
+    const auto lights = render_detail::buildEyeLights({spot}, camera, false);
+    g::vec3 toLight;
+    float attenuation = 0;
+    const auto sample = [&](const SFVec3f &point) {
+      return detail::resolveLight(lights.front(), camera.transformPoint(point), toLight, attenuation);
+    };
+    CHECK(sample({4, 1, -6})); // local displacement (1, 0, -1), at beamWidth
+    CHECK(std::abs(attenuation - 1) < 1e-6f);
+    CHECK(sample({4, 1, -5.5f}));
+    CHECK(attenuation > 0 && attenuation < 1);
+    CHECK(!sample({4, 1, -5})); // local displacement (1, 0, 0), at cutOffAngle
   }
 
   if (failures) {

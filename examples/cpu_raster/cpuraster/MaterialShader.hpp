@@ -69,6 +69,7 @@ struct EyeLight {
   float ambientIntensity = 0.0f;
   bool positional = false;
   glsl::vec3 posEye{0, 0, 0};
+  x3d::runtime::Mat4 eyeToFalloff = x3d::runtime::Mat4::identity();
   glsl::vec3 attenuation{1, 0, 0}; // X3D (c0,c1,c2)
   float radius = 100.0f;
   bool isSpot = false;
@@ -135,21 +136,12 @@ inline bool resolveLight(const EyeLight &Lt, const glsl::vec3 &posEye,
   }
   const glsl::vec3 toLight = Lt.posEye - posEye;
   const float dist = glsl::length(toLight);
-  if (dist > Lt.radius) return false;
   L = (dist > 1e-6f) ? toLight * (1.0f / dist) : glsl::vec3{0, 0, 1};
-  const float denom = Lt.attenuation.x + Lt.attenuation.y * dist +
-                      Lt.attenuation.z * dist * dist;
-  atten = 1.0f / glsl::maxf(denom, 1.0f);
-  if (Lt.isSpot) {
-    // Angle between the beam axis (direction of travel) and the light→fragment
-    // direction (-L).
-    const float cosAng =
-        glsl::dot(glsl::normalize(Lt.spotDirEye), -L);
-    const float ang = std::acos(glsl::clampf(cosAng, -1.0f, 1.0f));
-    if (ang >= Lt.cutOffAngle) return false;
-    if (ang > Lt.beamWidth && Lt.cutOffAngle > Lt.beamWidth)
-      atten *= (Lt.cutOffAngle - ang) / (Lt.cutOffAngle - Lt.beamWidth);
-  }
+  const auto fromLight = Lt.eyeToFalloff.transformDirection((-toLight).toSF());
+  const auto axis = Lt.eyeToFalloff.transformDirection(Lt.spotDirEye.toSF());
+  atten = ex::positionalLightFalloff(fromLight, Lt.radius, Lt.attenuation.toSF(),
+                                   Lt.isSpot ? &axis : nullptr, Lt.beamWidth, Lt.cutOffAngle);
+  if (atten <= 0.0f) return false;
   if (Lt.shadowVisibility)
     atten *= Lt.shadowVisibility(posEye);
   return true;

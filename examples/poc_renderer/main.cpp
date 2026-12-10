@@ -595,6 +595,7 @@ struct EyeLight {
   float ambientIntensity = 0.0f; // §17.2.2.5: scales the ambient term alone.
   bool positional = false;
   SFVec3f posEye{0.0f, 0.0f, 0.0f};
+  Mat4 eyeToFalloff = Mat4::identity();
   SFVec3f attenuation{1.0f, 0.0f, 0.0f};
   float radius = 100.0f;
   bool spot = false;
@@ -645,6 +646,7 @@ inline constexpr int kMaxBgBands = 8;
 // masks the ones out of its scope (§17.2.1.2, uLightMask).
 std::vector<EyeLight> buildEyeLights(const std::vector<ex::LightDesc> &lights,
                                      const Mat4 &view, bool headlightOn) {
+  const Mat4 eyeToWorld = view.inverse();
   std::vector<EyeLight> out;
   // Reserve a slot for the headlight so it is never dropped by the cap.
   const std::size_t cap = headlightOn ? static_cast<std::size_t>(kMaxLights - 1)
@@ -656,6 +658,7 @@ std::vector<EyeLight> buildEyeLights(const std::vector<ex::LightDesc> &lights,
     if (L.type != ex::LightDesc::Type::Directional) {
       e.positional = true;
       e.posEye = view.transformPoint(L.worldLocation);
+      e.eyeToFalloff = L.worldToFalloff * eyeToWorld;
       e.attenuation = L.attenuation;
       e.radius = L.radius;
       e.spot = L.type == ex::LightDesc::Type::Spot;
@@ -2841,6 +2844,7 @@ int main(int argc, char **argv) {
         int lightType[kMaxLights] = {0}; // 0 directional, 1 point, 2 spot.
         float lightPos[kMaxLights * 3] = {0};
         float lightAtt[kMaxLights * 3] = {0};
+        float lightEyeToFalloff[kMaxLights * 9] = {0};
         float lightRadius[kMaxLights] = {0};
         float lightCone[kMaxLights * 2] = {0};
         for (int i = 0; i < numLights && i < kMaxLights; ++i) {
@@ -2861,6 +2865,9 @@ int main(int argc, char **argv) {
           lightAtt[i * 3 + 0] = eyeLights[i].attenuation.x;
           lightAtt[i * 3 + 1] = eyeLights[i].attenuation.y;
           lightAtt[i * 3 + 2] = eyeLights[i].attenuation.z;
+          for (int col = 0; col < 3; ++col)
+            for (int row = 0; row < 3; ++row)
+              lightEyeToFalloff[9 * i + 3 * col + row] = eyeLights[i].eyeToFalloff.m[4 * col + row];
           lightRadius[i] = eyeLights[i].radius;
           lightCone[i * 2 + 0] = eyeLights[i].beamWidth;
           lightCone[i * 2 + 1] = eyeLights[i].cutOffAngle;
@@ -3202,6 +3209,8 @@ int main(int argc, char **argv) {
             glUniform3fv(glGetUniformLocation(program, "uLightPosEye"), numLights, lightPos);
             glUniform3fv(glGetUniformLocation(program, "uLightAttenuation"), numLights, lightAtt);
             glUniform1fv(glGetUniformLocation(program, "uLightRadius"), numLights, lightRadius);
+            glUniformMatrix3fv(glGetUniformLocation(program, "uLightEyeToFalloff"),
+                               numLights, GL_FALSE, lightEyeToFalloff);
             glUniform2fv(glGetUniformLocation(program, "uLightCone"), numLights, lightCone);
           }
           // projector.glsl: every slot is written, so ordinary lights read 0.

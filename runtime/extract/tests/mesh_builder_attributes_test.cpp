@@ -356,3 +356,23 @@ TEST_CASE("X3D 4.1 Tangent rides the mesh, indexed like normals") {
     CHECK(tanEq(m.tangents[1], 0, 1, 0, -1));
   }
 }
+
+TEST_CASE("IndexedFaceSet expands independent ColorRGBA indices at shared corners") {
+  auto geometry = createX3DNode("IndexedFaceSet");
+  attachCoord(geometry, {{0, 0, 0}, {1, 0, 0}, {1, 1, 0}, {0, 1, 0}});
+  setF(geometry, "coordIndex", std::vector<int>{0, 1, 2, -1, 0, 2, 3, -1});
+  const SFColorRGBA red{1, 0, 0, 0.25f}, blue{0, 0, 1, 0.75f};
+  attachColorRGBA(geometry, {red, blue});
+
+  setF(geometry, "colorPerVertex", false);
+  setF(geometry, "colorIndex", std::vector<int>{1, 0});
+  const auto byFace = buildLocalMesh(geometry.get(), geo::builtinProjection());
+  CHECK(byFace.colorsHaveAlpha);
+  CHECK(byFace.colors == std::vector<SFColorRGBA>{blue, blue, blue, red, red, red});
+
+  setF(geometry, "colorPerVertex", true);
+  setF(geometry, "colorIndex", std::vector<int>{1, 0, 1, -1, 0, 0, 1, -1});
+  const auto byCorner = buildLocalMesh(geometry.get(), geo::builtinProjection());
+  CHECK(byCorner.colorsHaveAlpha);
+  CHECK(byCorner.colors == std::vector<SFColorRGBA>{blue, red, blue, red, red, blue});
+}

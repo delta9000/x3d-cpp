@@ -2,6 +2,7 @@
 #include "RuntimeSession.hpp"
 #include "X3DParse.hpp"
 #include "x3d/nodes/X3DNodeFactory.hpp"
+#include <algorithm>
 #include <any>
 #include "doctest/doctest.h"
 #include "scene_test_helpers.hpp"
@@ -161,8 +162,8 @@ TEST_CASE("2D material textures independently select a coordinate set and a tran
     <X3D version='4.0' profile='Full'><Scene>
       <Shape><Appearance>
         <PhysicalMaterial DEF='Ink' baseTextureMapping='ink' emissiveTextureMapping='light'>
-          <PixelTexture containerField='baseTexture' image='1 1 3 0xffffff'/>
-          <PixelTexture containerField='emissiveTexture' image='1 1 3 0xffffff'/>
+          <PixelTexture containerField='baseTexture' image='1 1 1 0x48'/>
+          <PixelTexture containerField='emissiveTexture' image='1 1 2 0x489c'/>
         </PhysicalMaterial>
         <MultiTextureTransform>
           <TextureTransform DEF='First' mapping='ink' translation='0.25 0'/>
@@ -182,8 +183,14 @@ TEST_CASE("2D material textures independently select a coordinate set and a tran
   const auto mappedS = [&](TextureRef::Slot slot) {
     const auto &item = session->extractor().item(id);
     for (const auto &ref : item.material.textures)
-      if (ref.slot == slot)
+      if (ref.slot == slot) {
+        CHECK(ref.source == TextureRef::Source::Inline);
+        if (slot == TextureRef::Slot::BaseColor)
+          CHECK(ref.inlinePixels == SFImage{1, 1, 1, {0x48}});
+        else
+          CHECK(ref.inlinePixels == SFImage{1, 1, 2, {0x48, 0x9c}});
         return item.mesh->texcoordSets.at(static_cast<std::size_t>(ref.channel)).front().x;
+      }
     FAIL("texture slot is missing");
     return 0.0f;
   };
@@ -284,4 +291,107 @@ TEST_CASE("2D material generators use the transform selected by material mapping
   REQUIRE(refs.size() == 1);
   CHECK(refs[0].hasTexCoordGen);
   CHECK(refs[0].generatedTransform.translationS == 0.5f);
+}
+
+TEST_CASE("X3D 4.0 material textures keep independent roles and the primary Appearance fallback") {
+  using Slot = TextureRef::Slot;
+  using Role = std::pair<const char *, Slot>;
+  const std::vector<std::pair<const char *, std::vector<Role>>> models{
+      {"Material", {{"diffuseTexture", Slot::Diffuse}, {"emissiveTexture", Slot::Emissive},
+                    {"normalTexture", Slot::Normal}, {"specularTexture", Slot::Specular},
+                    {"occlusionTexture", Slot::Occlusion}, {"shininessTexture", Slot::Shininess},
+                    {"ambientTexture", Slot::Ambient}}},
+      {"PhysicalMaterial", {{"baseTexture", Slot::BaseColor}, {"normalTexture", Slot::Normal},
+                            {"metallicRoughnessTexture", Slot::MetallicRoughness},
+                            {"emissiveTexture", Slot::Emissive}, {"occlusionTexture", Slot::Occlusion}}},
+      {"UnlitMaterial", {{"emissiveTexture", Slot::Emissive}}},
+  };
+  for (const auto &[kind, roles] : models) {
+    CAPTURE(kind);
+    std::string body = "<" + std::string(kind) + " DEF='Material' transparency='0.375'";
+    if (kind == std::string_view("Material"))
+      body += " diffuseColor='0.125 0.25 0.5' specularColor='0.5 0.25 0.125'"
+              " emissiveColor='0.25 0.5 0.125' ambientIntensity='0.25' shininess='0.75'";
+    else if (kind == std::string_view("PhysicalMaterial"))
+      body += " metallic='0.25' roughness='0.75'";
+    else
+      body += " emissiveColor='0.25 0.5 0.125'";
+    body += ">";
+    for (std::size_t i = 0; i < roles.size(); ++i)
+      body += "<PixelTexture DEF='Texture" + std::to_string(i) + "' containerField='" +
+              roles[i].first + "' image='1 1 1 " + std::to_string(i + 1) + "'/>";
+    body += "</" + std::string(kind) + ">";
+    auto session = RuntimeSession::create(x3d::codec::parseDocument(
+        "<X3D version='4.0' profile='Full'><Scene><Shape><Appearance>" + body +
+        "<PixelTexture DEF='Fallback' image='1 1 1 255'/></Appearance>"
+        "<IndexedFaceSet coordIndex='0 1 2 -1'>"
+        "<Coordinate point='0 0 0 1 0 0 0 1 0'/>"
+        "<ColorRGBA color='0 1 0 0.25  1 0 0 0.5  0 0 1 0.75'/>"
+        "</IndexedFaceSet></Shape></Scene></X3D>"));
+    const auto initial = session->fullSnapshot();
+    REQUIRE(initial.added.size() == 1);
+    auto id = initial.added.front();
+    const auto material = session->scene().resolve("Material");
+    REQUIRE(material);
+    const auto &item = session->extractor().item(id);
+    CHECK(item.mesh->colorsHaveAlpha);
+    REQUIRE(item.mesh->colors.size() == 3);
+    CHECK(item.mesh->colors.front() == SFColorRGBA{0, 1, 0, 0.25f});
+    CHECK(item.material.transparency == 0.375f);
+    REQUIRE(item.material.textures.size() == roles.size());
+    if (kind == std::string_view("Material")) {
+      CHECK(item.material.model == MaterialModel::Phong);
+      CHECK(item.material.phong.diffuse == SFColor{0.125f, 0.25f, 0.5f});
+      CHECK(item.material.phong.specular == SFColor{0.5f, 0.25f, 0.125f});
+      CHECK(item.material.emissive == SFColor{0.25f, 0.5f, 0.125f});
+      CHECK(item.material.phong.ambientIntensity == 0.25f);
+      CHECK(item.material.phong.shininess == 0.75f);
+    } else if (kind == std::string_view("PhysicalMaterial")) {
+      CHECK(item.material.model == MaterialModel::Physical);
+      CHECK(item.material.physical.metallic == 0.25f);
+      CHECK(item.material.physical.roughness == 0.75f);
+    } else {
+      CHECK(item.material.model == MaterialModel::Unlit);
+      CHECK(item.material.emissive == SFColor{0.25f, 0.5f, 0.125f});
+    }
+    for (std::size_t i = 0; i < roles.size(); ++i) {
+      const auto &[field, slot] = roles[i];
+      const auto &refs = session->extractor().item(id).material.textures;
+      const auto bySlot = [slot](const TextureRef &ref) { return ref.slot == slot; };
+      const auto original = std::ranges::find_if(refs, bySlot);
+      REQUIRE(original != refs.end());
+      CHECK(original->inlinePixels.data == std::vector<unsigned char>{static_cast<unsigned char>(i + 1)});
+
+      const auto replacement = session->scene().resolve("Fallback");
+      REQUIRE(session->context().writeField(material.get(), field, SFNode{replacement}) == FieldWriteResult::Ok);
+      session->tick(static_cast<double>(i + 1));
+      const auto delta = session->delta();
+      if (!delta.added.empty()) {
+        CHECK(delta.removed == std::vector<RenderItemId>{id});
+        REQUIRE(delta.added.size() == 1);
+        id = delta.added.front();
+      } else {
+        CHECK(delta.updatedMaterial == std::vector<RenderItemId>{id});
+      }
+      const auto &edited = session->extractor().item(id).material;
+      const auto current = std::ranges::find_if(edited.textures, bySlot);
+      REQUIRE(current != edited.textures.end());
+      CHECK(current->sourceNode.lock() == replacement);
+      if (edited.model == MaterialModel::Physical) {
+        CHECK(edited.physical.metallic == 0.25f);
+        CHECK(edited.physical.roughness == 0.75f);
+      }
+    }
+    REQUIRE(session->context().writeField(material.get(), roles.front().first, SFNode{}) == FieldWriteResult::Ok);
+    session->tick(static_cast<double>(roles.size() + 1));
+    const auto changed = session->delta();
+    if (!changed.added.empty()) {
+      REQUIRE(changed.added.size() == 1);
+      id = changed.added.front();
+    }
+    const auto &fallback = session->extractor().item(id).material.textures;
+    CHECK(std::ranges::any_of(fallback, [&](const TextureRef &ref) {
+      return ref.appearanceTexture && ref.sourceNode.lock() == session->scene().resolve("Fallback");
+    }));
+  }
 }

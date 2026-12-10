@@ -73,6 +73,46 @@ TEST_CASE("validate distinguishes local USE from a reference crossing a StaticGr
   }
 }
 
+TEST_CASE("validate checks X3D 4.0 light bounds and unused SpotLight bodies") {
+  const auto authored = [](const std::string &body) {
+    return only(sdk::parseDocument("<X3D profile='Full' version='4.0'><Scene>" + body +
+                                  "</Scene></X3D>"), Category::Range);
+  };
+  for (const std::string node : {"PointLight", "SpotLight"}) {
+    CAPTURE(node);
+    CHECK(authored("<" + node + " radius='0' attenuation='0 0 0'/>").empty());
+    CHECK(authored("<" + node + " radius='-1'/>").size() == 1);
+    for (const std::string coefficients : {"-1 0 0", "0 -1 0", "0 0 -1"}) {
+      CAPTURE(coefficients);
+      CHECK(authored("<" + node + " attenuation='" + coefficients + "'/>").size() == 1);
+    }
+  }
+  CHECK(authored("<DirectionalLight intensity='3' ambientIntensity='1' color='0 1 0'/>").empty());
+  CHECK(authored("<DirectionalLight intensity='-0.5' ambientIntensity='1.1' color='1.1 0 0'/>").size() == 3);
+  const auto declaration = [&](const std::string &beam, const std::string &cutoff) {
+    return authored("<ProtoDeclare name='UnusedSpot'><ProtoBody><SpotLight beamWidth='" +
+                    beam + "' cutOffAngle='" + cutoff + "'/></ProtoBody></ProtoDeclare>");
+  };
+  CHECK(declaration("1.57079632679", "1.57079632679").empty());
+  CHECK(declaration("0", "0.5").size() == 1);
+  CHECK(declaration("0.5", "1.6").size() == 1);
+  const auto angleDefault = [](const char *cutoff) {
+    return sdk::parseDocument(
+        "<X3D profile='Full' version='4.0'><head>"
+        "<unit category='angle' name='degree' conversionFactor='0.017453292519943295'/>"
+        "</head><Scene><ProtoDeclare name='Lamp'><ProtoInterface>"
+        "<field name='aperture' type='SFFloat' accessType='inputOutput' value='" +
+        std::string(cutoff) + "'/></ProtoInterface><ProtoBody><SpotLight beamWidth='45'>"
+        "<IS><connect nodeField='cutOffAngle' protoField='aperture'/></IS>"
+        "</SpotLight></ProtoBody></ProtoDeclare></Scene></X3D>");
+  };
+  CHECK(only(angleDefault("90"), Category::Range).empty());
+  const auto badDefault = only(angleDefault("91"), Category::Range);
+  REQUIRE(badDefault.size() == 1);
+  CHECK(badDefault.front().message.find("cutOffAngle") != std::string::npos);
+
+}
+
 TEST_CASE("validate checks expanded SpotLight literals and IS values in their source angle units") {
   const auto withSpot = [](std::string_view beam, std::string_view defaultCutoff,
                            std::string_view cutoffOverride) {
