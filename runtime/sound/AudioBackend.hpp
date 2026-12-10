@@ -9,6 +9,7 @@
 #include <cstdint>
 #include <functional>
 #include <optional>
+#include <span>
 #include <vector>
 
 namespace x3d::runtime {
@@ -35,7 +36,7 @@ enum class NodeKind { Oscillator, Biquad, Gain, Destination, Panner, Buffer,
 
 /**
  * @brief Host-supplied live PCM input for a NodeKind::Stream source.
- * @details Called once per render call while the source plays. Write `frames`
+ * @details Called once per render block while the source plays. Write `frames`
  *          sample-frames at `sampleRate` Hz into `out` (interleaved when
  *          multichannel) and return the channel count, 1 to kMaxAudioChannels.
  *          Missing frames are silent. A null callback is a silent source.
@@ -132,7 +133,7 @@ struct NodeParams {
   float detune = 0.0f;
   /** @brief Quality factor (Q) for the biquad. */
   float q = 1.0f;
-  /** @brief Linear gain multiplier (Gain node, or a source/processing gain). */
+  /** @brief Gain in dB for Biquad nodes. Linear multiplier for other nodes. */
   float gain = 1.0f;
   /** @brief Whether this source or processing node is enabled. */
   bool enabled = true;
@@ -153,8 +154,8 @@ struct NodeParams {
   std::vector<float> optionsImag;
   /** @brief Filter algorithm (Biquad nodes). */
   FilterType filterType = FilterType::Lowpass;
-  /** @brief Max channel count (Destination nodes). */
-  int maxChannelCount = 2;
+  /** @brief Destination capacity. AudioDestination supplies its authored limit. */
+  int maxChannelCount = kMaxAudioChannels;
   /** @brief Delay duration in seconds (Delay nodes). Clamped to [0, maxDelayTime]. */
   float delayTime = 0.0f;
   /** @brief Maximum delay in seconds (Delay nodes) — bounds the ring buffer. */
@@ -191,23 +192,29 @@ struct NodeParams {
 
   // Ellipsoid Panner fields (DistanceModel::Ellipsoid, the §16.4.17 Sound
   // node). Geometry only: the backend computes the attenuation.
-  /** @brief Sound direction (unit-less; the ellipsoids' axis), world space. */
+  /** @brief Sound direction in world space. */
   float direction[3] = {0.0f, 0.0f, 1.0f};
   float minFront = 1.0f, minBack = 1.0f, maxFront = 10.0f, maxBack = 10.0f;
-  /** @brief Sound.intensity: a linear level scale in [0, 1]. */
+  /** @brief Listener distance from Sound.location in the ellipsoid's local frame.
+   * A negative value uses the world-space ray and extents. Infinity mutes a
+   * collapsed frame. When set, extents are in local units and the following
+   * cosine gives the angle between the local listener ray and Sound.direction. */
+  float ellipsoidLocalDistance = -1.0f;
+  float ellipsoidLocalCosine = 1.0f;
+  /** @brief Authored Sound or SpatialSound intensity in [0, 1]. */
   float intensity = 1.0f;
   /** @brief Sound.spatialize: pan by direction to the listener, else centred. */
   bool spatialize = true;
 
   // Buffer source fields (NodeKind::Buffer). The samples cross once, here. ─
-  /** @brief Decoded mono PCM in [-1, 1]. */
+  /** @brief PCM in consecutive channel planes with the same frame count. */
   std::vector<float> samples;
   /** @brief The samples' own rate in hertz. */
   float sampleRate = 44100.0f;
   /** @brief Loop region (BufferAudioSource): with `loop`, playback wraps from
-   *         loopEnd back to loopStart, in seconds. loopEnd 0 means the end; an
-   *         empty or out-of-range region loops the whole buffer. Without
-   *         `loop` the source wraps the whole buffer and the lifecycle stops it. */
+   *         loopEnd back to loopStart, in seconds. A zero or oversized end
+   *         means the buffer end. A start at or beyond that point repeats
+   *         the final frame, and inverted in-range bounds loop the whole buffer. */
   bool loop = false;
   float loopStart = 0.0f, loopEnd = 0.0f;
 
@@ -244,6 +251,8 @@ struct NodeParams {
   int channelSelection = 0;
 
   // SpatialSound Panner motion, in metres per second.
+  /** @brief Keep a separate upstream playback cursor for a listener's panner. */
+  bool independentPannerPath = false;
   bool dopplerEnabled = false;
   float sourceVelocity[3] = {};
   float listenerVelocity[3] = {};
@@ -261,6 +270,14 @@ struct NodeParams {
 
   /** @brief WaveShaper oversampling factor: 1 (NONE), 2 or 4. */
   int oversample = 1;
+
+  /** @brief Number of channel planes in a Buffer's samples. */
+  int sampleChannels = 1;
+
+  /** @brief A non-looping Buffer outputs silence after the last playable frame. */
+  bool stopAtEnd = false;
+  /** @brief Initial position in PCM frames, for a clip decoded while active. */
+  double bufferStartFrame = 0.0;
 };
 
 /**
@@ -296,12 +313,15 @@ enum class Param {
   DopplerEnabled, SourceVelocityX, SourceVelocityY, SourceVelocityZ,
   ListenerVelocityX, ListenerVelocityY, ListenerVelocityZ, DistanceModel,
   ReferenceDistance, MaxDistance, RolloffFactor, ConeInnerAngle, ConeOuterAngle, ConeOuterGain,
-  // Ellipsoid Panner extents (§16.4.17 Sound minFront..maxBack), in world units.
+  // Ellipsoid Panner extents (§16.4.17 Sound minFront..maxBack).
   MinFront, MinBack, MaxFront, MaxBack,
   // SpatialSound HRTF (0/1) and the listener's ear spacing in metres.
   Hrtf, InterauralDistance,
   // Processing-node tail in seconds; WaveShaper oversampling factor (1, 2, 4).
-  TailTime, Oversample
+  TailTime, Oversample,
+  EllipsoidLocalDistance, EllipsoidLocalCosine,
+  BiquadFilterType, // a FilterType value
+  MaxChannelCount // Destination capacity, including zero
 };
 
 /**
@@ -372,6 +392,14 @@ public:
    */
   virtual void setImpulseResponse(NodeHandle, const std::vector<float> &) {}
 
+  /** @brief Set a WaveShaper's transfer curve. An empty curve bypasses shaping. */
+  virtual void setWaveShaperCurve(NodeHandle, const std::vector<float> &) {}
+
+  /** @brief Supply the current elapsed scene time of an active decoded clip.
+   * @details A backend can align the next block to this clock after skipped
+   *          pulls. Repeating the same scene time leaves continuous pulls alone. */
+  virtual void setBufferClock(NodeHandle, double) {}
+
   /** @brief Replace a Stream source's live input (null = silent). */
   virtual void setAudioInput(NodeHandle, AudioInputCallback) {}
 
@@ -407,8 +435,9 @@ public:
    *        kMaxAudioChannels) from `destination` into `out`.
    * @details The destination's bus is mixed to the requested width with the
    *          speaker rules (mono, stereo, quad, 5.1) or, for other widths,
-   *          discretely. The default renders stereo into the first two
-   *          channels and leaves the rest silent.
+   *          discretely. A destination capacity below the requested width
+   *          leaves the excess lanes silent. The default renders stereo into
+   *          the first two channels and leaves the rest silent.
    */
   virtual void renderChannels(NodeHandle destination, int frames, float sampleRate,
                               int channels, std::vector<float> &out) {
@@ -422,6 +451,20 @@ public:
       out[i * channels] = lr[2 * i];
       out[i * channels + 1] = lr[2 * i + 1];
     }
+  }
+
+  /**
+   * @brief Render one block for a set of destinations in the given order.
+   * @details A backend with shared graph state should sample each live input
+   *          once per block while retaining separate spatial processing paths.
+   *          The default delegates to existing backends one destination at a time.
+   */
+  virtual void renderChannelsBatch(std::span<const NodeHandle> destinations,
+                                   int frames, float sampleRate, int channels,
+                                   std::vector<std::vector<float>> &out) {
+    out.resize(destinations.size());
+    for (std::size_t i = 0; i < destinations.size(); ++i)
+      renderChannels(destinations[i], frames, sampleRate, channels, out[i]);
   }
 };
 

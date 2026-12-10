@@ -1,9 +1,10 @@
 {
   "routes": {"bound": 0, "rejected": 0},
   "ticks": [
-    {"t": 0.0, "changes": [], "delta": [1, 0, 0, 0, 0, 0]},
+    {"t": 0.0, "changes": [["Walk.endFrame", "2"], ["Walk.frameCount", "3"]], "delta": [1, 0, 0, 0, 0, 0]},
     {"t": 0.3, "changes": [["Walk.frameDuration", "0.25"]], "delta": [0, 0, 0, 0, 0, 0]},
-    {"t": 0.5, "changes": [["Walk.frameIndex", "5"]], "delta": [0, 0, 0, 0, 0, 0]},
+    {"t": 0.5, "changes": [["Walk.frameIndex", "2"]], "delta": [0, 0, 0, 0, 0, 0]},
+    {"t": 0.6, "changes": [["Walk.endFrame", "1"], ["Walk.frameCount", "2"], ["Walk.frameIndex", "1"], ["Walk.values", "0 0 0.1 0"]], "delta": [0, 0, 0, 0, 0, 0]},
     {"t": 0.7, "changes": [["Walk.enabled", "false"]], "delta": [0, 0, 0, 0, 0, 0]}
   ],
   "feeds": [

@@ -199,6 +199,18 @@ check "validate --help exits 0" "$ec" "0"
 ec=$("$CLI" validate "$FIXTURE_CLEAN" >/dev/null 2>&1; echo $?)
 check "validate clean scene exits 0" "$ec" "0"
 
+printf '%s\n' '<X3D profile="Core"><Scene><WorldInfo/></Scene></X3D>' > "$TD/missing-version.x3d"
+printf '%s\n' 'PROFILE Core' 'WorldInfo {}' > "$TD/missing-header.x3dv"
+printf '%s\n' '{"X3D":{"@profile":"Core","Scene":{}}}' > "$TD/missing-version.json"
+for missing_header in "$TD/missing-version.x3d" "$TD/missing-header.x3dv" "$TD/missing-version.json"; do
+    out=$("$CLI" validate "$missing_header" 2>&1); ec=$?
+    check "validate rejects $(basename "$missing_header")" "$ec" "3"
+    check "validate reports a header or version error for $(basename "$missing_header")" \
+        "$(grep -cE '^  error: .*(version|header)' <<< "$out")" "1"
+    check "validate labels the fallback for $(basename "$missing_header")" \
+        "$(grep -cE '^parsed as: +Core 3\.0$' <<< "$out")" "1"
+done
+
 out=$("$CLI" validate "$FIXTURE_RANGE" 2>&1 || true)
 ec=$("$CLI" validate "$FIXTURE_RANGE" >/dev/null 2>&1; echo $?)
 check "validate range-violation exits 3" "$ec" "3"
@@ -976,7 +988,11 @@ if [[ -n "$REPO_ROOT" ]]; then
         exout=$("$CLI" extract "$scene" -o "$TD/gallery_scene.stl" 2>&1)
         tris=$(printf '%s\n' "$exout" \
             | sed -n 's/.*extract: \([0-9][0-9]*\) triangle(s).*/\1/p' | tail -1)
-        if [[ -n "$tris" && "$tris" -gt 0 ]]; then
+        if [[ "$rel" == */lion_head/lion_head*.x3d && "$tris" != 47214 ]]; then
+            echo "FAIL: extract $rel yielded ${tris:-no} triangle(s) (expected 47214)"
+            echo "$exout" | sed 's/^/      /'
+            failures=$(( failures + 1 ))
+        elif [[ -n "$tris" && "$tris" -gt 0 ]]; then
             echo "ok:   extract $rel yields $tris triangle(s)"
         else
             echo "FAIL: extract $rel yielded ${tris:-no} triangle(s) (expected > 0) — scene is empty/unrenderable"

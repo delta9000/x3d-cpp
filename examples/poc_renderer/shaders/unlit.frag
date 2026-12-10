@@ -49,21 +49,23 @@ bool hatchPixel() {
 }
 
 // Fog (§24.4.2 / §17 Table 17.5)
-// visibilityRange is already world-scaled by the extractor; 0 disables fog.
+// Fragment distance and visibility range use the same scaled fog frame.
 uniform vec3  uFogColor;
 uniform int   uFogType;            // 0 = LINEAR, 1 = EXPONENTIAL.
 uniform float uFogVisibilityRange;
+uniform mat3 uEyeToFogDistance;
 
 in float vFogDepth; // §24.4.3 FogCoordinate depth; < 0 = none.
 
-// §17 fog: d = eye-space distance, V = visibilityRange. LINEAR f = (V-d)/V
+// §17 fog: d = fog-frame distance, V = visibilityRange. LINEAR f = (V-d)/V
 // (d<V else 0); EXPONENTIAL f = exp(-d/(V-d)) (d<V else 0).
-vec3 applyFog(vec3 color, float d) {
+vec3 applyFog(vec3 color, vec3 posEye) {
     float V = uFogVisibilityRange;
     if (V <= 0.0) return color;       // fog disabled.
     // §24.4.3 FogCoordinate: the authored depth (interpolated, in [0,1])
     // replaces the distance-derived one, whatever the fog type.
     if (vFogDepth >= 0.0) return mix(color, uFogColor, min(vFogDepth, 1.0));
+    float d = length(uEyeToFogDistance * posEye);
     float f = 0.0;                    // d >= V => fully fogged.
     if (d < V)
         f = (uFogType == 1) ? exp(-d / (V - d)) : (V - d) / V;
@@ -89,6 +91,6 @@ void main() {
     }
     if (uAlphaMode == 1 && a < uAlphaCutoff) discard; // MASK (§12.4.2).
     // §17: fog applies to the unlit equation too, as the final step.
-    rgb = applyFog(hatch ? uHatchColor : rgb, length(vPosEye));
+    rgb = applyFog(hatch ? uHatchColor : rgb, vPosEye);
     FragColor = vec4(rgb, a);
 }

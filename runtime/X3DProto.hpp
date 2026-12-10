@@ -37,9 +37,13 @@ namespace x3d::nodes { class X3DNode; }
 
 namespace x3d::runtime {
 
+enum class Profile;
 class ProtoInstance; // defined below; ProtoBody holds a vector of these
 struct ProtoDeclaration;
 struct ExternProtoDeclaration;
+using ProtoDeclarationResolver =
+    std::function<std::shared_ptr<ProtoDeclaration>(
+        const std::vector<std::string> &urls, const std::string &baseUrl)>;
 
 // Direct children of a ProtoBody in authored order. Existing body vectors
 // remain the authority for nodes and instances; declarations are owned here.
@@ -95,7 +99,8 @@ struct DeferredProtoRoute {
 struct ProtoWarning {
   enum class Kind {
     UnresolvedExtern, MissingDeclaration, InterfaceMismatch,
-    RecursionLimit, UnknownField, BuiltinShadow, SourceWarning
+    RecursionLimit, UnknownField, BuiltinShadow, SourceWarning, CapabilityMismatch,
+    DuplicateDeclaration
   };
   Kind kind;
   std::string instanceName;
@@ -107,7 +112,7 @@ struct ProtoWarning {
 
 /// Non-fatal Inline diagnostic, collected into X3DDocument.inlineWarnings.
 struct InlineWarning {
-  enum class Kind { UnresolvedUrl, LoadError, Cycle, SourceWarning };
+  enum class Kind { UnresolvedUrl, LoadError, Cycle, SourceWarning, CapabilityMismatch };
   Kind kind;
   std::string inlineDEF; // DEF of the Inline node, or "" if anonymous
   std::string detail;    // e.g. the url that failed to resolve
@@ -137,7 +142,9 @@ struct ReaderWarning {
   // Syntax: a ClassicVRML/VRML97 reader recovery (a stray token, a missing
   // '}', a header the reader had to assume); `preserved` says whether content
   // was kept.
-  enum class Kind { UnknownNode, ProfileCoerced, Value, CyclicUse, Version, UnknownField, Syntax };
+  enum class Kind {
+    UnknownNode, ProfileCoerced, Value, CyclicUse, Version, UnknownField, Syntax, NameConflict
+  };
   Kind kind;
   std::string detail;
   // Unknown-node content kept as runtime::UnknownNode, which the XML,
@@ -145,6 +152,7 @@ struct ReaderWarning {
   // Syntax note that discarded nothing. Other recovery may discard data;
   // consumers such as convert must not mistake it for lossless IO.
   bool preserved = false;
+  extract::ResourceDiagnostic resource{};
 };
 
 /**
@@ -277,6 +285,10 @@ struct ProtoDeclaration {
   // Empty means that source declared no UNIT; Head remains the serializable
   // authority for its document.
   std::vector<Unit> sourceUnits;
+  // Validation uses the declaration's source edition and profile after an
+  // EXTERNPROTO instance brings it into a different document.
+  std::optional<Profile> sourceProfile;
+  std::optional<core::X3DVersion> sourceVersion;
   // Body nodes may outlive their reader's temporary Scene (including an
   // EXTERN resolver's document). Carry their field-presence marks here.
   AuthoredScalarFields authoredScalarFields;
@@ -288,6 +300,10 @@ struct ProtoDeclaration {
   std::optional<std::string> sourceBaseUrl;
   // Diagnostics of the fetched source document, hoisted on EXTERN expansion.
   std::vector<ProtoWarning> sourceWarnings;
+  std::vector<Component> sourceComponents{};
+  // Identity of a top-level declaration across parses of the same library.
+  // Nested declarations use their scoped object identity.
+  std::string sourceDocumentUrl;
 };
 
 /**
@@ -303,6 +319,10 @@ struct ExternProtoDeclaration {
   std::string appinfo;
   std::string documentation;
   std::optional<std::string> sourceBaseUrl;
+  // A declaration in a library body can be expanded in another world.
+  std::optional<Profile> sourceProfile{};
+  std::optional<core::X3DVersion> sourceVersion{};
+  std::vector<Component> sourceComponents{};
 };
 
 /**
@@ -357,8 +377,7 @@ public:
   std::weak_ptr<X3DNode> parent;
   std::string parentField;          // containerField slot on `parent`
 
-  // Resolved declaration this instance refers to (optional; set by the model
-  // after PROTO declarations are collected). Either a local or extern decl.
+  // Readers bind in authored order, within the current lexical scope.
   std::shared_ptr<ProtoDeclaration> declaration;
   std::shared_ptr<ExternProtoDeclaration> externDeclaration;
 
@@ -382,6 +401,9 @@ public:
   // shadowing a built-in node type. Expansion creates the built-in instead and
   // applies the fieldValues to its fields by name.
   bool builtinFallback = false;
+  // The reader already diagnosed this reference. Expansion must not bind it
+  // against the completed scene's declarations.
+  bool declarationUnavailableAtRead = false;
 
   /**
    * @brief Expand this instance into a concrete node tree. STUB.

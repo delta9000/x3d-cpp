@@ -6,8 +6,10 @@
 
 #include "GeometryBounds.hpp"
 #include "RenderItem.hpp"
+#include "Texture3D.hpp"
 #include "TextureResolver.hpp"
 #include "TextureTransform2D.hpp"
+#include "UrlRefreshSystem.hpp"
 #include "FieldRead.hpp"
 #include "x3d/nodes/X3DNode.hpp"
 #include "x3d/nodes/MultiTextureCoordinate.hpp"
@@ -16,8 +18,11 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdint>
+#include <map>
 #include <memory>
 #include <string>
+#include <string_view>
+#include <utility>
 #include <vector>
 #include "CoreTypes.hpp"
 
@@ -161,8 +166,8 @@ textureTransformParamsListOf(const x3d::nodes::X3DNode *appearance) {
 // rectangles in a host atlas and must survive the bake verbatim.
 inline void applyTextureTransformsToMesh(
     MeshData &mesh, const std::vector<TextureTransform2DParams> &params) {
-  if (mesh.isGlyphMesh || params.empty()) return;
-  if (mesh.texcoordSets.empty() && !mesh.texcoords.empty())
+  if (params.empty()) return;
+  if (!mesh.isGlyphMesh && mesh.texcoordSets.empty() && !mesh.texcoords.empty())
     mesh.texcoordSets.push_back(mesh.texcoords);
   if (!mesh.texcoordSets.empty() && mesh.texcoordSets.size() < params.size()) {
     // A stage without its own UV set samples the last authored/default set.
@@ -183,44 +188,125 @@ inline void applyTextureTransformsToMesh(
       uv.y = r[1];
     }
   }
-  if (!mesh.texcoordSets.empty())
+  if (!mesh.isGlyphMesh && !mesh.texcoordSets.empty())
     mesh.texcoords = mesh.texcoordSets[0];
 }
 
-// X3D 4 material mapping labels select coordinates and transforms separately.
-// Align named transforms with the geometry's UV-set order before baking.
-inline std::vector<TextureTransform2DParams>
-textureTransformsForGeometry(const X3DNode *appearance, const X3DNode *geom) {
-  auto params = textureTransformParamsListOf(appearance);
-  if (!appearance || !geom)
-    return params;
-  auto tt = geombounds::getNode(*appearance, "textureTransform");
-  auto tc = geombounds::getNode(*geom, "texCoord");
-  if (!tt || !tc || tt->nodeTypeName() != "MultiTextureTransform")
-    return params;
-  auto transforms = geombounds::getField<MFNode>(*tt, "textureTransform", {});
-  bool named =
-      std::any_of(transforms.begin(), transforms.end(), [](const auto &n) {
-        return n && !geombounds::getField<SFString>(*n, "mapping", {}).empty();
-      });
-  if (!named)
-    return params;
-  MFNode coordinates = dynamic_cast<const x3d::nodes::MultiTextureCoordinate *>(tc.get()) != nullptr
-                           ? geombounds::getField<MFNode>(*tc, "texCoord", {})
-                           : MFNode{tc};
-  std::vector<TextureTransform2DParams> out(coordinates.size());
-  for (std::size_t i = 0; i < coordinates.size(); ++i) {
-    if (!coordinates[i])
-      continue;
-    auto label = geombounds::getField<SFString>(*coordinates[i], "mapping", {});
-    for (std::size_t j = 0; j < transforms.size(); ++j)
-      if (transforms[j] && geombounds::getField<SFString>(
-                               *transforms[j], "mapping", {}) == label) {
-        out[i] = params[j];
-        break;
-      }
+// Each row identifies the authored coordinate set and its transform. The
+// first rows retain positional channels; a named material slot can reuse one
+// or select an additional row when its coordinate and transform differ.
+struct TextureCoordinateBake {
+  std::size_t source;
+  TextureTransform2DParams transform;
+};
+
+inline MFNode textureTransformNodes(const X3DNode *appearance) {
+  if (!appearance) return {};
+  auto transform = geombounds::getNode(*appearance, "textureTransform");
+  if (!transform) return {};
+  if (transform->nodeTypeName() == "MultiTextureTransform")
+    return geombounds::getField<MFNode>(*transform, "textureTransform", {});
+  return {std::move(transform)};
+}
+
+inline std::size_t textureTransformIndex(const MFNode &transforms, bool positional,
+                                         int channel, std::string_view mapping) {
+  if (positional)
+    return transforms.size() == 1 ? 0u : static_cast<std::size_t>(std::max(0, channel));
+  if (!mapping.empty())
+    for (std::size_t i = 0; i < transforms.size(); ++i)
+      if (transforms[i] &&
+          geombounds::getField<SFString>(*transforms[i], "mapping", {}) == mapping)
+        return i;
+  return 0;
+}
+
+inline std::vector<TextureCoordinateBake>
+planTextureCoordinateBake(const MeshData &mesh, MaterialDesc &material,
+                          const X3DNode *appearance) {
+  const auto transforms = textureTransformNodes(appearance);
+  if (transforms.empty()) return {};
+  const std::size_t count = mesh.texcoordSets.empty()
+      ? (!mesh.isGlyphMesh && !mesh.texcoords.empty() ? 1u : 0u)
+      : mesh.texcoordSets.size();
+  if (count == 0) return {};
+
+  // Pair indices before converting transforms to values so animation keeps
+  // separate streams even when their transforms temporarily have equal values.
+  using Binding = std::pair<std::size_t, std::size_t>;
+  std::vector<Binding> bindings;
+  std::map<Binding, std::size_t> channels;
+  std::size_t baseCount = std::max(count, transforms.size());
+  for (auto *side = &material; side; side = side->backMaterial.get())
+    for (const auto &texture : side->textures)
+      if (texture.appearanceTexture && texture.channel >= 0)
+        baseCount = std::max(baseCount, static_cast<std::size_t>(texture.channel) + 1);
+  for (std::size_t i = 0; i < baseCount; ++i) {
+    const auto slot = transforms.size() == 1 ? 0u : std::min(i, transforms.size());
+    bindings.emplace_back(std::min(i, count - 1), slot);
   }
-  return out;
+  for (auto *side = &material; side; side = side->backMaterial.get())
+    for (const auto &texture : side->textures)
+      if (texture.appearanceTexture && texture.channel >= 0 &&
+          texture.source == TextureRef::Source::Tex3D)
+        bindings[texture.channel].second = transforms.size();
+  for (std::size_t i = 0; i < bindings.size(); ++i)
+    channels.try_emplace(bindings[i], i);
+
+  for (auto *side = &material; side; side = side->backMaterial.get()) {
+    for (auto &texture : side->textures) {
+      if (texture.hasTexCoordGen || texture.appearanceTexture ||
+          texture.source == TextureRef::Source::Cube)
+        continue;
+      const auto source = std::min(static_cast<std::size_t>(std::max(0, texture.channel)),
+                                   count - 1);
+      const bool volume = texture.source == TextureRef::Source::Tex3D;
+      if (volume) {
+        const auto &str = mesh.texcoordSets3.empty()
+            ? mesh.texcoords3
+            : mesh.texcoordSets3[std::min(source, mesh.texcoordSets3.size() - 1)];
+        if (!str.empty()) continue;
+      }
+      // A volume's fallback uses the base (s,t,0); its 3D matrix belongs to
+      // the texture and must be applied once, after selecting coordinates.
+      const auto slot = volume ? transforms.size()
+          : textureTransformIndex(transforms, false, texture.channel, texture.texCoordMapping);
+      const Binding binding{source, slot};
+      auto [match, inserted] = channels.try_emplace(binding, bindings.size());
+      if (inserted) bindings.push_back(binding);
+      texture.channel = static_cast<int>(match->second);
+    }
+  }
+
+  std::vector<TextureCoordinateBake> plan;
+  plan.reserve(bindings.size());
+  for (const auto &[source, slot] : bindings) {
+    const auto node = slot < transforms.size() ? transforms[slot] : nullptr;
+    plan.push_back({source, node ? textureTransformParamsOfNode(*node)
+                                : TextureTransform2DParams{}});
+  }
+  return plan;
+}
+
+inline void bakeTextureCoordinates(MeshData &mesh,
+                                   const std::vector<TextureCoordinateBake> &plan) {
+  if (plan.empty()) return;
+  auto sets = std::move(mesh.texcoordSets);
+  if (sets.empty()) sets.push_back(mesh.texcoords);
+  auto sets3 = std::move(mesh.texcoordSets3);
+  mesh.texcoordSets.clear();
+  mesh.texcoordSets3.clear();
+  for (const auto &[source, transform] : plan) {
+    auto &uvs = mesh.texcoordSets.emplace_back(sets[source]);
+    if (!isIdentityTextureTransform(transform))
+      for (auto &uv : uvs) {
+        const auto st = applyTextureTransform(uv.x, uv.y, transform);
+        uv = {st[0], st[1]};
+      }
+    if (!sets3.empty())
+      mesh.texcoordSets3.push_back(sets3[std::min(source, sets3.size() - 1)]);
+  }
+  if (!mesh.isGlyphMesh) mesh.texcoords = mesh.texcoordSets.front();
 }
 
 // pixelTexture3DDesc — decode a PixelTexture3D.image MFInt32 (§33.4.3) into a
@@ -315,6 +401,8 @@ inline ExtendedSamplerParams extendedSamplerOf(const std::shared_ptr<x3d::nodes:
                s.boundaryModeS == BoundaryMode::MirroredRepeat);
   s.repeatT = (s.boundaryModeT == BoundaryMode::Repeat ||
                s.boundaryModeT == BoundaryMode::MirroredRepeat);
+  s.repeatR = (s.boundaryModeR == BoundaryMode::Repeat ||
+               s.boundaryModeR == BoundaryMode::MirroredRepeat);
   return s;
 }
 
@@ -373,30 +461,34 @@ inline TexCoordGenDesc texCoordGenOf(const x3d::nodes::X3DNode *geom, bool *has,
 // would never appear. Failed is likewise re-offered, so a resolver that recovers
 // (a late mount, a warmed cache) is not permanently written off. Neither carries
 // pixel payload, so re-offering them costs nothing that matters.
-// The memo key of one url: the url alone for the one-argument resolver, else
-// the length-prefixed base and the url, so embedded separators cannot collide.
-inline std::string textureMemoKey(const std::string &url, const std::string &baseUrl,
+// Volume refs require a single 3D payload. Separate their cache entries from
+// surface refs so both can interpret a resolver result for the same URL.
+inline std::string textureMemoKey(const std::string &url, const TextureRef &ref,
                                   bool withBase) {
-  return withBase ? std::to_string(baseUrl.size()) + ":" + baseUrl + url : url;
+  std::string key(1, ref.source == TextureRef::Source::Tex3D ? 'V' : 'S');
+  if (withBase)
+    key += std::to_string(ref.baseUrl.size()) + ":" + ref.baseUrl;
+  return key + url;
 }
 
 inline void resolveTextureRefs(
     std::vector<TextureRef> &refs, const TextureResolver &resolver,
     std::unordered_map<std::string, TexturePixelResult> *memo = nullptr,
     const TextureResolverWithBase &resolverWithBase = {},
-    std::unordered_map<std::string, TexturePixelResult> *stale = nullptr) {
+    std::unordered_map<std::string, TexturePixelResult> *stale = nullptr,
+    const UrlRefreshSystem *refresh = nullptr) {
   if (!resolver && !resolverWithBase) return; // defensive: never call a null std::function.
   for (TextureRef &ref : refs) {
     if (ref.source == TextureRef::Source::Multi) {
-      resolveTextureRefs(ref.multiStages, resolver, memo, resolverWithBase, stale);
+      resolveTextureRefs(ref.multiStages, resolver, memo, resolverWithBase, stale, refresh);
       continue;
     }
     if (ref.source == TextureRef::Source::Cube && !ref.cubeFaces.empty()) {
-      resolveTextureRefs(ref.cubeFaces, resolver, memo, resolverWithBase, stale); // Each cube face.
+      resolveTextureRefs(ref.cubeFaces, resolver, memo, resolverWithBase, stale, refresh); // Each cube face.
       continue;
     }
     if (ref.source == TextureRef::Source::Tex3D && !ref.tex3dSlices.empty()) {
-      resolveTextureRefs(ref.tex3dSlices, resolver, memo, resolverWithBase, stale); // Each slice.
+      resolveTextureRefs(ref.tex3dSlices, resolver, memo, resolverWithBase, stale, refresh); // Each slice.
       continue;
     }
     // Url, an ImageCubeMapTexture's single six-face image, or an
@@ -405,43 +497,73 @@ inline void resolveTextureRefs(
         ref.source != TextureRef::Source::Cube &&
         !(ref.source == TextureRef::Source::Tex3D && !ref.url.empty()))
       continue; // Inline/Movie/PixelTexture3D: skip.
-    TexturePixelResult result = TexturePixelResult::makeFailed();
-    for (const std::string &url : ref.url) {
-      if (url.empty()) continue;
-      const std::string key = textureMemoKey(url, ref.baseUrl, static_cast<bool>(resolverWithBase));
+    const auto usable = [&](const TexturePixelResult &result) {
+      return result.ready() &&
+             (ref.source != TextureRef::Source::Tex3D ||
+              (result.pixels && detail_texture3d::isDecodedVolume(*result.pixels)));
+    };
+    // The selected URL starts the next attempt. An initial load still uses
+    // the authored order, and a failed refresh tries the other entries.
+    const std::string preferred = refresh
+        ? refresh->currentTextureUrl(ref.sourceNode.lock().get())
+        : std::string{};
+    ref.resolvedUrl.clear();
+    ref.refreshPending = false;
+    const auto attempt = [&](const std::string &url) {
+      const auto key = textureMemoKey(url, ref, static_cast<bool>(resolverWithBase));
       if (memo) {
-        auto hit = memo->find(key);
-        if (hit != memo->end()) {
-          // Ready-only memo, so a hit always wins the MFString fallback race.
-          result = hit->second; // shares the pixel buffer, copies no bytes.
-          break;
+        const auto hit = memo->find(key);
+        if (hit != memo->end() && usable(hit->second)) {
+          ref.resolvedUrl = url;
+          return hit->second;
         }
       }
-      TexturePixelResult r = resolverWithBase
+      auto result = resolverWithBase
           ? resolverWithBase(url, ref.baseUrl) : resolver(url);
-      if (r.ready() || r.pending()) {
-        if (memo && r.ready()) memo->emplace(key, r);
-        if (stale && r.ready()) stale->erase(key);
-        result = std::move(r);
-        break; // first non-failed URL wins (MFString fallback order).
+      if (usable(result)) {
+        ref.resolvedUrl = url;
+        if (memo) memo->emplace(key, result);
+        if (stale) stale->erase(key);
+        return result;
+      }
+      return result.pending() ? result : TexturePixelResult::makeFailed();
+    };
+    TexturePixelResult result = TexturePixelResult::makeFailed();
+    if (!preferred.empty() &&
+        std::find(ref.url.begin(), ref.url.end(), preferred) != ref.url.end())
+      result = attempt(preferred);
+    if (result.failed()) {
+      for (const std::string &url : ref.url) {
+        if (url.empty() || url == preferred) continue;
+        result = attempt(url);
+        if (!result.failed()) break;
       }
     }
-    if (stale && !result.ready())
-      for (const std::string &url : ref.url) {
-        const auto old = stale->find(textureMemoKey(url, ref.baseUrl, static_cast<bool>(resolverWithBase)));
-        if (old == stale->end()) continue;
-        result = old->second; // the refresh is still loading: keep the previous surface.
-        break;
+    if (stale && !result.ready()) {
+      const auto keepStale = [&](const std::string &url) {
+        const auto key = textureMemoKey(url, ref, static_cast<bool>(resolverWithBase));
+        const auto old = stale->find(key);
+        if (old == stale->end() || !usable(old->second)) return false;
+        ref.refreshPending = result.pending();
+        result = old->second;
+        return true;
+      };
+      if (!preferred.empty()) {
+        keepStale(preferred);
+      } else if (!refresh) {
+        // Callers supplying their own refresh cache have no node selection.
+        for (const auto &url : ref.url)
+          if (keepStale(url)) break;
       }
+    }
     ref.resolvedPixels = std::move(result);
   }
 }
 
-// §33.4.4 TextureTransform3D / §33.4.5 TextureTransformMatrix3D as the matrix
-// applied to the column vector (s, t, r, 1). TextureTransform3D follows the 2D
-// order (§18.4.10): Tc' = -C x S x R x C x T x Tc, so the translation applies
-// first, then the rotation and scale about the centre. Identity for other
-// node types.
+// §33.4.6/§33.4.7: transform the column vector (s, t, r, 1).
+// TextureTransform3D follows the numbered order in §33.4.6 and extends the
+// §18.4.10 equation, Tc' = -C x S x R x C x T x Tc, to three dimensions.
+// TextureTransformMatrix3D supplies the matrix directly.
 inline SFMatrix4f texture3DMatrixOf(const x3d::nodes::X3DNode &tt) {
   SFMatrix4f m{{{1, 0, 0, 0}, {0, 1, 0, 0}, {0, 0, 1, 0}, {0, 0, 0, 1}}};
   const std::string t = tt.nodeTypeName();
@@ -494,38 +616,27 @@ inline SFMatrix4f texture3DMatrixOf(const x3d::nodes::X3DNode &tt) {
   return m;
 }
 
-/// The 3D texture transform of `appearance` for texture channel `channel`: its
-/// textureTransform when that is a TextureTransform3D or
-/// TextureTransformMatrix3D, or the MultiTextureTransform child at `channel`
-/// (else its first 3D child).
-inline SFMatrix4f texture3DMatrixForAppearance(const x3d::nodes::X3DNode *appearance,
-                                               int channel) {
-  SFMatrix4f identity{{{1, 0, 0, 0}, {0, 1, 0, 0}, {0, 0, 1, 0}, {0, 0, 0, 1}}};
-  if (!appearance) return identity;
-  auto tt = geombounds::getNode(*appearance, "textureTransform");
-  if (!tt) return identity;
-  auto is3D = [](const x3d::nodes::X3DNode &n) {
-    const std::string t = n.nodeTypeName();
-    return t == "TextureTransform3D" || t == "TextureTransformMatrix3D";
-  };
-  if (tt->nodeTypeName() != "MultiTextureTransform")
-    return is3D(*tt) ? texture3DMatrixOf(*tt) : identity;
-  const auto kids = geombounds::getField<MFNode>(*tt, "textureTransform", {});
-  if (channel >= 0 && static_cast<std::size_t>(channel) < kids.size() && kids[channel] &&
-      is3D(*kids[channel]))
-    return texture3DMatrixOf(*kids[channel]);
-  for (const auto &k : kids)
-    if (k && is3D(*k)) return texture3DMatrixOf(*k);
-  return identity;
+// Select a named material transform (§12.2.4.2) or a positional Appearance
+// stage (§18.4.5). A sole child acts like a standalone transform.
+inline SFMatrix4f texture3DMatrixForAppearance(const X3DNode *appearance,
+                                               int stage,
+                                               std::string_view mapping = {}) {
+  const SFMatrix4f identity{{{1, 0, 0, 0}, {0, 1, 0, 0},
+                            {0, 0, 1, 0}, {0, 0, 0, 1}}};
+  const auto transforms = textureTransformNodes(appearance);
+  const auto index = textureTransformIndex(transforms, mapping.empty() && stage != 0,
+                                            stage, mapping);
+  return index < transforms.size() && transforms[index]
+             ? texture3DMatrixOf(*transforms[index]) : identity;
 }
 
 // Attach coordinate mapping, generators, and their transforms to material refs.
 inline void enrichTextureRefs(
     std::vector<TextureRef> &refs,
     const x3d::nodes::X3DNode *geom,
-    const x3d::nodes::X3DNode *appearance = nullptr) {
+    const x3d::nodes::X3DNode *appearance = nullptr, bool pointSprite = false) {
   bool hasGen = false;
-  const auto transforms = textureTransformsForGeometry(appearance, geom);
+  const auto transforms = textureTransformNodes(appearance);
   for (std::size_t i = 0; i < refs.size(); ++i) {
     if (geom && !refs[i].texCoordMapping.empty()) {
       auto tc = geombounds::getNode(*geom, "texCoord");
@@ -541,25 +652,26 @@ inline void enrichTextureRefs(
           }
       }
     }
-    // §33.4.4 / §33.4.5 transform (s, t, r): 3D textures and §34 cube maps.
-    const auto threeD = [](const TextureRef &r) {
-      return r.source == TextureRef::Source::Tex3D || r.source == TextureRef::Source::Cube;
+    // §33.4.6/§33.4.7 transform (s, t, r) for 3D textures and §34 cube maps.
+    const auto enrich3DTransform = [&](TextureRef &texture, bool positional) {
+      if (texture.source != TextureRef::Source::Tex3D &&
+          texture.source != TextureRef::Source::Cube) return;
+      texture.texture3DMatrix = positional
+          ? texture3DMatrixForAppearance(appearance, std::max(0, texture.channel))
+          : texture3DMatrixForAppearance(appearance, 0, texture.texCoordMapping);
     };
-    if (threeD(refs[i]))
-      refs[i].texture3DMatrix =
-          texture3DMatrixForAppearance(appearance, std::max(0, refs[i].channel));
+    enrich3DTransform(refs[i], refs[i].appearanceTexture);
     for (TextureRef &stage : refs[i].multiStages)
-      if (threeD(stage))
-        stage.texture3DMatrix = texture3DMatrixForAppearance(appearance, std::max(0, stage.channel));
+      enrich3DTransform(stage, refs[i].appearanceTexture);
     auto gen = texCoordGenOf(geom, &hasGen, refs[i].channel);
-    if (hasGen) {
-      refs[i].hasTexCoordGen = true;
+    if (hasGen || pointSprite) {
+      refs[i].hasTexCoordGen = hasGen;
       refs[i].texCoordGen = gen;
-      if (transforms.size() == 1)
-        refs[i].generatedTransform = transforms[0];
-      else if (refs[i].channel >= 0 &&
-               static_cast<std::size_t>(refs[i].channel) < transforms.size())
-        refs[i].generatedTransform = transforms[refs[i].channel];
+      const auto index = textureTransformIndex(transforms, refs[i].appearanceTexture,
+                                                refs[i].channel, refs[i].texCoordMapping);
+      refs[i].generatedTransform = refs[i].source != TextureRef::Source::Tex3D &&
+                                            index < transforms.size() && transforms[index]
+          ? textureTransformParamsOfNode(*transforms[index]) : TextureTransform2DParams{};
     }
   }
 }

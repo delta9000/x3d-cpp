@@ -531,7 +531,7 @@ private:
     auto it = rec.last.find(field);
     if (it != rec.last.end() && std::any_cast<float>(it->second) == f) return;
     rec.last[field] = f;
-    ctx.postEvent(rec.node, field, std::any(x3d::core::SFFloat{f}));
+    ctx.postPhysicalEvent(rec.node, field, std::any(x3d::core::SFFloat{f}));
   }
   void emitVec(X3DExecutionContext &ctx, Rec &rec, const char *field,
                joint_math::V value) {
@@ -543,7 +543,7 @@ private:
       if (o.x == s.x && o.y == s.y && o.z == s.z) return;
     }
     rec.last[field] = s;
-    ctx.postEvent(rec.node, field, std::any(s));
+    ctx.postPhysicalEvent(rec.node, field, std::any(s));
   }
 
   PhysicsBackend &backend_;

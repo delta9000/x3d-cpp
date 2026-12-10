@@ -8,6 +8,7 @@ inputs:
   - {at: 0.4, send: Sender.set_pulse, value: 7}
 expect:
   - {field: Sender.language, at: 0, equals: HLSL, why: '§31.2.4.2 The runner retains the shader and its declared language.'}
+  - {event: Sender.isSelected, at: 0, equals: false, count: 1, why: '§31.2.2.3 An unsupported shading language reports FALSE when the candidate is skipped.'}
   - event: Receiver.receivePulse
     during: [0, 0.1]
     count: 0
@@ -17,6 +18,7 @@ expect:
     count: 1
     equals: 7
     why: '§4.4.8.2: redundant routing is ignored; §31.2.4.2 preserves the ignored shader event interface, including the §31.3.1 declared inputOnly field.'
+  - {event: Sender.pulse, at: 0.2, equals: 7, count: 1, why: '§6.3.2 and §31.2.4.2 An ignored shader still emits the inputOutput event.'}
   - order: [Sender.pulse, Receiver.receivePulse]
     at: 0.2
     why: '§4.4.8.2–§4.4.8.3: the destination receives the event caused by the source in the same cascade.'

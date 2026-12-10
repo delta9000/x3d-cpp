@@ -228,3 +228,48 @@ TEST_CASE("light_under_unselected_lod_level_does_not_illuminate") {
   CHECK(nearLights[0].type == extract::LightDesc::Type::Point);
   CHECK(farLights[0].type == extract::LightDesc::Type::Spot);
 }
+
+TEST_CASE("positional light falloff uses all axes of a nonuniform ancestor frame") {
+  auto parent = createX3DNode("Transform");
+  setF(parent, "scale", std::any(SFVec3f{2, 3, 4}));
+  setF(parent, "rotation", std::any(SFRotation{0, 0, 1, 1.57079632679f}));
+  setF(parent, "translation", std::any(SFVec3f{4, 6, 8}));
+  auto point = createX3DNode("PointLight");
+  auto spot = createX3DNode("SpotLight");
+  for (const auto &light : {point, spot}) {
+    setF(light, "location", std::any(SFVec3f{1, 2, 0}));
+    setF(light, "radius", std::any(3.0f));
+    setF(light, "attenuation", std::any(SFVec3f{0, 2, 1}));
+    addChild(parent, light);
+  }
+  setF(spot, "beamWidth", std::any(0.25f));
+  setF(spot, "cutOffAngle", std::any(0.75f));
+  Scene scene;
+  scene.addRootNode(parent);
+  const auto lights = extract::LightSystem{}.collect(scene, geo::builtinProjection());
+  REQUIRE(lights.size() == 2);
+  const auto &p = lights[0], &s = lights[1];
+  const auto toWorld = [](float x, float y, float z) -> SFVec3f {
+    return {-2 - 3 * y, 8 + 2 * x, 8 + 4 * z};
+  };
+  CHECK(p.worldLocation.x == doctest::Approx(-2));
+  CHECK(p.worldLocation.y == doctest::Approx(8));
+  CHECK(p.worldLocation.z == doctest::Approx(8));
+  for (const auto &world : {toWorld(2, 0, 0), toWorld(0, 2, 0), toWorld(0, 0, 2)}) {
+    CHECK(extract::lightFalloff(p, world) == doctest::Approx(0.125f));
+  }
+  for (const auto &world : {toWorld(3.5f, 0, 0), toWorld(0, 3.5f, 0), toWorld(0, 0, 3.5f)}) {
+    CHECK(extract::lightFalloff(p, world) == 0);
+  }
+  CHECK(extract::lightFalloff(s, toWorld(0, 0, -2)) == doctest::Approx(0.125f));
+  const float side = 2 * std::sin(0.5f), depth = -2 * std::cos(0.5f);
+  CHECK(extract::lightFalloff(s, toWorld(side, 0, depth)) == doctest::Approx(0.0625f));
+  CHECK(extract::lightFalloff(s, toWorld(0, side, depth)) == doctest::Approx(0.0625f));
+  CHECK(extract::lightFalloff(s, toWorld(2 * std::sin(0.8f), 0, -2 * std::cos(0.8f))) == 0);
+  CHECK(extract::lightFalloff(s, toWorld(0, 0, -3.5f)) == 0);
+
+  setF(spot, "beamWidth", std::any(1.0f));
+  const auto wide = extract::LightSystem{}.collect(scene, geo::builtinProjection()).back();
+  CHECK(wide.beamWidth == wide.cutOffAngle);
+  CHECK(extract::lightFalloff(wide, toWorld(side, 0, depth)) == doctest::Approx(0.125f));
+}

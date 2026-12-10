@@ -40,6 +40,8 @@ class LodLevels(Model):
                         "index.", "reading"),
         "first": Rule("23.4.3", "The level first shown is activated in the first frame, so "
                       "level_changed sends it then.", "reading"),
+        "forced": Rule("23.4.3", "After initial activation, forceTransitions TRUE "
+                       "visits each intervening level on successive SDK frames.", "reading"),
     }
     solo = True
     ticks = 24
@@ -51,6 +53,7 @@ class LodLevels(Model):
             r += rng.choice([0.5, 1.0, 2.0, 3.0, 4.0])
             ranges.append(r)
         self.ranges = ranges
+        self.forced = rng.random() < 0.75
         pick = rng.random()
         self.levels = n + 1 if pick < 0.7 else (rng.randint(1, n) if pick < 0.85
                                                  else n + 1 + rng.randint(1, 2))
@@ -83,7 +86,7 @@ class LodLevels(Model):
                 f'<Transform DEF="{name}_T" translation="{encode("SFVec3f", self.translation)}" '
                 f'rotation="{encode("SFRotation", self.rotation)}" '
                 f'scale="{encode("SFVec3f", self.scale)}">'
-                f'<LOD DEF="{name}_L" forceTransitions="true" '
+                f'<LOD DEF="{name}_L" forceTransitions="{str(self.forced).lower()}" '
                 f'center="{encode("SFVec3f", self.center)}" '
                 f'range="{encode("MFFloat", self.ranges)}">{kids}</LOD></Transform></Group>')
 
@@ -98,22 +101,26 @@ class LodLevels(Model):
         p = Prediction()
         shown = None
         scaled = self.scale != (1.0, 1.0, 1.0)
-        for s in sends:
-            k = s.tick
-            # Shrinking may drop a pose; the distance is the one drawn for its tick.
-            index, why = self.level(self.dists[k])
+        initial_eye = xm.rotate(xm.quat_conj(xm.quat(self.rotation)),
+                                tuple(-x for x in self.translation))
+        distance = math.dist(tuple(x / s for x, s in zip(initial_eye, self.scale)),
+                             self.center)
+        poses = {send.tick: self.dists[send.tick] for send in sends}
+        for k in range(self.clock.ticks):
+            distance = poses.get(k, distance)
+            destination, why = self.level(distance)
             notes = [r for r in (why, "scale" if scaled else None) if r]
+            for rule in notes:
+                p.note(rule)
+            index = destination
             if shown is None:
-                for r in notes:
-                    p.note(r)
                 p.emit(k, "L.level_changed", exact(index), "first")
+            elif self.forced and abs(destination - shown) > 1:
+                index = shown + (1 if destination > shown else -1)
+                p.emit(k, "L.level_changed", exact(index), "forced")
             elif index != shown:
-                for r in notes:
-                    p.note(r)
                 p.emit(k, "L.level_changed", exact(index), "level")
             else:
-                for r in notes:
-                    p.note(r)
                 p.emit(k, "L.level_changed", ANY, "steady", NEVER)
             shown = index
         return p

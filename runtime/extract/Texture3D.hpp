@@ -62,6 +62,14 @@ inline std::optional<std::size_t> texelCount(std::uint32_t width, std::uint32_t 
   return n;
 }
 
+// A complete volume has one layer and an exact RGBA8 payload for its depth.
+inline bool isDecodedVolume(const TexturePixels &p) {
+  if (p.layers != 1 || p.rgba.size() % 4 != 0) return false;
+  const std::size_t pixels = p.rgba.size() / 4;
+  const auto count = texelCount(p.width, p.height, p.depth, pixels);
+  return count && *count > 0 && *count == pixels;
+}
+
 /// One 2D slice of a ComposedTexture3D as RGBA8 (nullopt when not decoded).
 inline std::optional<TexturePixels> sliceOf(const TextureRef &slice) {
   if (slice.source == TextureRef::Source::Inline) {
@@ -143,14 +151,12 @@ inline std::optional<Volume3D> volumeOf(const TextureRef &ref) {
   }
   if (ref.resolvedPixels.ready()) { // ImageTexture3D
     const TexturePixels &p = *ref.resolvedPixels.pixels;
-    const auto count = detail_texture3d::texelCount(p.width, p.height, p.depth, p.rgba.size() / 4);
-    if (!count || *count == 0) return std::nullopt;
-    const std::size_t n = *count;
+    if (!detail_texture3d::isDecodedVolume(p)) return std::nullopt;
     v.width = p.width;
     v.height = p.height;
     v.depth = p.depth;
     v.components = p.components;
-    v.rgba.assign(p.rgba.begin(), p.rgba.begin() + static_cast<std::ptrdiff_t>(n * 4));
+    v.rgba = p.rgba;
     return v;
   }
   return std::nullopt;

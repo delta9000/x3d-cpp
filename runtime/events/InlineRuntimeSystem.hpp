@@ -16,6 +16,8 @@
 #include <algorithm>
 #include <cstdint>
 #include <memory>
+#include <optional>
+#include <set>
 #include <string>
 #include <unordered_map>
 #include <unordered_set>
@@ -43,7 +45,20 @@ public:
 
   ~InlineRuntimeSystem() override { retireCallbacksBeforeDestruction(); }
 
+  // Each active URL-loaded GeoLOD tile retains a separate authored scene.
+  void visitActiveGeoLodTiles(const auto &visit) const {
+    const auto emit = [&](const auto &tile) {
+      if (tile.group && tile.scene) visit(tile.group.get(), *tile.scene);
+    };
+    for (const auto &[node, state] : geoLods_) {
+      if (state.displayed == 0) emit(state.root);
+      else if (state.displayed == 1)
+        for (const auto &tile : state.children) emit(tile);
+    }
+  }
+
   void attach(X3DNode *node, X3DExecutionContext &ctx) override {
+    if (ctx.isStaticDescendant(node)) return;
     if (inline_detail::isInlineLike(node) && seen_.insert(node).second) {
       inlines_.push_back(node);
       // §9.4.2: a url set while loaded replaces the content, even when the
@@ -57,7 +72,14 @@ public:
         lod && (!lod->getRootUrl().empty() || !lod->getChild1Url().empty() ||
                 !lod->getChild2Url().empty() || !lod->getChild3Url().empty() ||
                 !lod->getChild4Url().empty()))
-      geoLods_.try_emplace(lod);
+      if (auto [state, inserted] = geoLods_.try_emplace(lod); inserted) {
+        state->second.baseUrl = baseUrl_;
+        for (const auto &[owner, base] : scene_.nodeBaseUrls) {
+          if (owner.lock().get() != lod) continue;
+          state->second.baseUrl = base;
+          break;
+        }
+      }
   }
 
   void detach(X3DNode *node, X3DExecutionContext &) override {
@@ -67,6 +89,7 @@ public:
     attempted_.erase(node);
     urlWrites_.erase(node);
     scene_.pendingInlines.erase(node);
+    scene_.pendingInlineFallbacks.erase(node);
   }
 
   void update(double, X3DExecutionContext &ctx) override {
@@ -99,7 +122,7 @@ public:
         if (!from || !from->get || !to || !to->get) continue;
         const std::any want = from->get(*node), have = to->get(*entry.group);
         const bool *w = fieldValueAs<bool>(want), *h = fieldValueAs<bool>(have);
-        if (w && h && *w != *h) ctx.postEvent(entry.group.get(), name, std::any(*w));
+        if (w && h && *w != *h) ctx.postPhysicalEvent(entry.group.get(), name, std::any(*w));
       }
 
     // Inlines to (re)load this pass: new or changed urls, and, once per tick,
@@ -112,6 +135,7 @@ public:
       if (!inline_detail::readLoad(*n)) {
         attempted_.erase(n);
         scene_.pendingInlines.erase(n);
+        scene_.pendingInlineFallbacks.erase(n);
         continue;
       }
       const auto url = inline_detail::readUrl(*n);
@@ -188,9 +212,13 @@ private:
   struct Tile {
     std::shared_ptr<Scene> scene;
     std::shared_ptr<X3DNode> group;
+    std::optional<Scene::InlineFallbackCursor> fallback;
+    std::set<std::pair<std::string, std::string>> reportedRejections;
+    std::uint64_t lastAttempt = 0;
     bool everAttached = false;
   };
   struct GeoLodState {
+    std::string baseUrl;
     // Authored rootNode content has no child Scene to retain its field entries.
     // Keep only that subgraph's entries while a URL tile is displayed.
     DynamicFieldStore authoredRootFields;
@@ -199,21 +227,45 @@ private:
     int displayed = -1;
   };
 
-  Tile loadTile(const MFString &urls) {
-    if (urls.empty()) return {};
+  void loadTile(Tile &state, const MFString &urls, const char *field,
+                const x3d::nodes::GeoLOD &lod, const Scene &source,
+                const std::string &base, std::uint64_t generation) {
+    if (urls.empty() || state.group || state.lastAttempt == generation) return;
+    state.lastAttempt = generation;
     auto inl = std::make_shared<x3d::nodes::Inline>();
     inl->setUrl(urls);
+    inl->setDEF(lod.getDEF());
     Scene tile;
+    tile.sourceProfile = source.sourceProfile;
+    tile.sourceVersion = source.sourceVersion;
+    tile.sourceComponents = source.sourceComponents;
     tile.rootNodes.push_back(inl);
-    std::vector<InlineWarning> tileWarnings;
-    expandInlines(tile, resolver_, baseUrl_, tileWarnings);
+    if (state.fallback)
+      tile.pendingInlineFallbacks.emplace(inl.get(), *state.fallback);
+    extract::ResourceDiagnostic origin;
+    origin.nodeType = "GeoLOD";
+    origin.field = field;
+    std::vector<InlineWarning> warnings;
+    expandInlines(tile, resolver_, base, warnings, {}, {}, &origin);
+    for (auto &warning : warnings) {
+      const auto &resource = warning.resource;
+      using Reason = extract::ResourceDiagnostic::Reason;
+      if (resource.reason == Reason::InterfaceMismatch ||
+          (resource.reason == Reason::CapabilityMismatch &&
+           (resource.nodeType != "GeoLOD" ||
+            state.reportedRejections.emplace(resource.url, warning.detail).second)))
+        scene_.pendingInlineWarnings.push_back(std::move(warning));
+    }
+    auto cursor = tile.pendingInlineFallbacks.extract(inl.get());
+    if (!cursor.empty()) state.fallback = std::move(cursor.mapped());
+    else state.fallback.reset();
     auto child = tile.expandedInlineScenes.find(inl.get());
-    if (child == tile.expandedInlineScenes.end()) return {};
-    return {child->second, tile.rootNodes.front()};
+    if (child == tile.expandedInlineScenes.end()) return;
+    state.scene = std::move(child->second);
+    state.group = std::move(tile.rootNodes.front());
   }
 
   void retireTile(Tile &tile, X3DExecutionContext &ctx) {
-    if (!tile.group) return;
     if (!tile.everAttached) { tile = {}; return; }
     std::unordered_set<const X3DNode *> nodes;
     auto collect = [&](X3DNode *n) { ctx.collectSubtreeNodes(n, nodes); };
@@ -228,12 +280,13 @@ private:
     nodes.clear();
     collect(tile.group.get());
     for (const auto &peer : tile.scene->protoPeerNodes) collect(peer.get());
-    ctx.detachNodes(nodes);
+    ctx.retireResourceNodes(nodes);
     scene_.resolvedInlineRoutes.erase(std::remove_if(scene_.resolvedInlineRoutes.begin(),
         scene_.resolvedInlineRoutes.end(), [&](const ResolvedProtoRoute &r) {
           return nodes.count(r.from.get()) || nodes.count(r.to.get());
         }), scene_.resolvedInlineRoutes.end());
     tile = {};
+    std::erase_if(scene_.nodeBaseUrls, [](const auto &origin) { return origin.first.expired(); });
   }
 
   void showGeoLod(x3d::nodes::GeoLOD *lod, GeoLodState &state, int level,
@@ -250,7 +303,7 @@ private:
       else for (const auto &tile : state.children) collectPeers(tile);
       if (state.displayed == 0 && !lod->getRootNode().empty())
         state.authoredRootFields.importFrom(*scene_.authorFields, &oldNodes);
-      ctx.detachNodes(oldNodes);
+      ctx.retireResourceNodes(oldNodes);
       scene_.resolvedInlineRoutes.erase(std::remove_if(scene_.resolvedInlineRoutes.begin(),
           scene_.resolvedInlineRoutes.end(), [&](const ResolvedProtoRoute &r) {
             return oldNodes.count(r.from.get()) || oldNodes.count(r.to.get());
@@ -268,14 +321,15 @@ private:
     }
     lod->emitChildren(displayed);
     lod->emitLevel_changed(level);
-    ctx.postEvent(lod, "children", std::any(displayed));
-    ctx.postEvent(lod, "level_changed", std::any(static_cast<SFInt32>(level)));
+    ctx.postPhysicalEvent(lod, "children", std::any(displayed));
+    ctx.postPhysicalEvent(lod, "level_changed", std::any(static_cast<SFInt32>(level)));
     ctx.markActiveChildChanged(lod);
     ctx.refreshSceneTopology(scene_);
     ctx.markSceneTopologyChanged();
     auto addRoutes = [&](Tile &tile) {
       if (!tile.scene) return;
       scene_.authorFields->importFrom(*tile.scene->authorFields);
+      scene_.nodeBaseUrls.insert(tile.scene->nodeBaseUrls.begin(), tile.scene->nodeBaseUrls.end());
       const auto first = scene_.resolvedInlineRoutes.size();
       inline_detail::hoistChildRoutes(*tile.scene, scene_.resolvedInlineRoutes);
       for (std::size_t i = first; i < scene_.resolvedInlineRoutes.size(); ++i) {
@@ -321,19 +375,23 @@ private:
     const SFVec3f eye = ctx.worldTransform(lod).inverse().transformPoint(ctx.cameraWorldPosition(ctx.layerOf(lod)));
     const bool near = vec3::length(vec3::sub(eye, center)) < lod->getRange();
     const int wasDisplayed = state.displayed;
+    const auto author = ctx.sceneNodeRef(node);
+    const auto &source = inline_detail::containingScene(scene_, author);
+    const auto generation = ctx.tickGeneration();
     const bool rootPending = lod->getRootNode().empty() && !state.root.group;
     if (rootPending)
-      state.root = loadTile(lod->getRootUrl());
+      loadTile(state.root, lod->getRootUrl(), "rootUrl", *lod, source, state.baseUrl, generation);
     bool childrenReady = false;
     if (near) {
       const MFString urls[4] = {lod->getChild1Url(), lod->getChild2Url(),
                                 lod->getChild3Url(), lod->getChild4Url()};
+      constexpr const char *fields[] = {"child1Url", "child2Url", "child3Url", "child4Url"};
       bool ready = true;
       bool requested = false;
       for (int i = 0; i < 4; ++i) {
         if (urls[i].empty()) continue;
         requested = true;
-        if (!state.children[i].group) state.children[i] = loadTile(urls[i]);
+        loadTile(state.children[i], urls[i], fields[i], *lod, source, state.baseUrl, generation);
         ready &= static_cast<bool>(state.children[i].group);
       }
       childrenReady = requested && ready;
@@ -442,7 +500,7 @@ private:
     collect(old.group.get());
     for (const auto &root : scopeRoots) collect(root.get());
 
-    ctx.detachNodes(nodes);
+    ctx.retireResourceNodes(nodes);
     auto touches = [&](const ResolvedProtoRoute &r) {
       return nodes.count(r.from.get()) || nodes.count(r.to.get());
     };
@@ -461,11 +519,16 @@ private:
           return p.get() != old.group.get() && nodes.count(p.get());
         }),
         scene_.protoPeerNodes.end());
+    std::erase_if(scene_.protoPeerPlacements, [&](const Scene::ProtoPeerPlacement &placement) {
+      const auto primary = placement.primary.lock();
+      const auto peer = placement.peer.lock();
+      return !primary || !peer || nodes.contains(primary.get()) || nodes.contains(peer.get());
+    });
     for (auto def = scene_.defs.begin(); def != scene_.defs.end();) {
       bool imported = false;
       for (const Import &imp : scene_.imports)
-        if (scene_.resolve(imp.inlineDEF).get() == inlineNode &&
-            def->first == (imp.as.empty() ? imp.importedDEF : imp.as)) imported = true;
+        if (!imp.aliasConflict && scene_.resolve(imp.inlineDEF).get() == inlineNode &&
+            def->first == imp.alias()) imported = true;
       if (imported && nodes.count(def->second.get())) def = scene_.defs.erase(def);
       else ++def;
     }
@@ -480,6 +543,7 @@ private:
       }
     };
     prune(scene_.nodeBaseUrls);
+    prune(scene_.protoInitialValueProfiles);
     prune(scene_.deferredInlineResolvers);
     prune(scene_.unitFieldSources);
     for (auto p = scene_.expandedSources.begin(); p != scene_.expandedSources.end();)

@@ -17,7 +17,7 @@
    ]
   },
   "x3d_load_options": {
-   "size": 96,
+   "size": 104,
    "align": 8,
    "members": [
     [
@@ -71,6 +71,10 @@
     [
      "max_field_elements",
      88
+    ],
+    [
+     "defer_extern_protos",
+     96
     ]
    ]
   },
@@ -1623,7 +1627,7 @@
    ]
   },
   "x3d_session_options": {
-   "size": 120,
+   "size": 152,
    "align": 8,
    "members": [
     [
@@ -1689,6 +1693,22 @@
     [
      "glyph_user",
      112
+    ],
+    [
+     "shader_stage_compiler",
+     120
+    ],
+    [
+     "shader_stage_user",
+     128
+    ],
+    [
+     "anchor_candidate_handler",
+     136
+    ],
+    [
+     "anchor_candidate_user",
+     144
     ]
    ]
   },

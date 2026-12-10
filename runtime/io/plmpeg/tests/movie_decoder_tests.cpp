@@ -11,6 +11,7 @@
 #include <functional>
 #include <map>
 #include <memory>
+#include <stdexcept>
 #include <string>
 #include <vector>
 
@@ -134,6 +135,23 @@ TEST_CASE("MovieDecoder contract: pl_mpeg / MPEG-1 (Backend A)") {
       readFixture(PLMPEG_FIXTURES_DIR, "redsquare.m1v"), 32, 32);
 }
 
+TEST_CASE("pl_mpeg reports the complete picture duration in MPEG-1 Video and Systems") {
+  namespace backend = x3d::runtime::io::plmpeg;
+  const std::pair<const char *, double> fixtures[] = {{"redsquare.m1v", 1.0}, {"red_tone.mpg", 0.4}};
+  for (const auto &[name, seconds] : fixtures) {
+    CAPTURE(name);
+    const auto decoder = backend::makePlMpegMovieDecoder(
+        readyResolver(readFixture(PLMPEG_FIXTURES_DIR, name)));
+    const auto first = decoder(name, 0.0);
+    REQUIRE(first.ready());
+    CHECK(first.durationSeconds == doctest::Approx(seconds));
+    const auto last = decoder(name, std::numeric_limits<double>::infinity());
+    REQUIRE(last.ready());
+    CHECK(last.durationSeconds == first.durationSeconds);
+    REQUIRE(decoder(name, 0.0).ready());
+  }
+}
+
 TEST_CASE("pl_mpeg decodes a movie MP2 track to mono PCM") {
   // Existing redsquare.m1v is video-only; red_tone.mpg is a generated 32x32 red/MPEG-1 + 1 kHz MP2 fixture.
   // Regenerate (one command):
@@ -200,6 +218,40 @@ TEST_CASE("MovieDecoder: truncated input fails without crashing") {
                                                                                0.0);
     CHECK((r.failed() || r.ready())); // defined result, never a crash/UB.
   }
+}
+
+TEST_CASE("MovieDecoder advances past rejected frames and stops at pending URLs") {
+  const std::vector<std::string> urls{"", "transport.mpg", "empty.mpg", "short.mpg",
+                                      "oversized.mpg", "missing-6.mpg", "missing-7.mpg",
+                                      "missing-8.mpg", "waiting.mpg", "playable.mpg"};
+  std::vector<std::string> tried;
+  bool pending = true;
+  const MovieDecoder decoder = [&](const std::string &url, double time) {
+    CHECK(time == 0.125);
+    tried.push_back(url);
+    if (url == "transport.mpg") throw std::runtime_error("transport failed");
+    if (url == "empty.mpg") return FrameResult::makeReady({0, 0, {}});
+    if (url == "short.mpg") return FrameResult::makeReady({2, 1, {255, 0, 0, 255}});
+    if (url == "oversized.mpg")
+      return FrameResult::makeReady({3, 1, std::vector<std::uint8_t>(12, 255)});
+    if (url == "waiting.mpg" && pending) return FrameResult::makePending();
+    if (url == "playable.mpg") return FrameResult::makeReady({1, 1, {255, 0, 0, 255}});
+    return FrameResult::makeFailed();
+  };
+  std::size_t chosen = 0;
+  CHECK(decodeMovieCandidates(decoder, urls, 0.125, &chosen, 2).pending());
+  CHECK(chosen == 8);
+  CHECK(tried == std::vector<std::string>(urls.begin() + 1, urls.end() - 1));
+  pending = false;
+  tried.clear();
+  const auto ready = decodeMovieCandidates(decoder, urls, 0.125, &chosen, 2);
+  REQUIRE(ready.ready());
+  CHECK(ready.frame.rgba == std::vector<std::uint8_t>{255, 0, 0, 255});
+  CHECK(chosen == 9);
+  CHECK(tried == std::vector<std::string>(urls.begin() + 1, urls.end()));
+
+  CHECK(decodeMovieCandidates(makeNullMovieDecoder(), urls, 0.125, &chosen).failed());
+  CHECK(chosen == urls.size());
 }
 
 TEST_CASE("MovieDecoder: the default null decoder always fails safe") {

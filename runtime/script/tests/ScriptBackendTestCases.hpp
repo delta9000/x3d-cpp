@@ -106,6 +106,7 @@ std::any roundTrip(ScriptEngine &backend, const std::any &v,
   if (h == kInvalidScriptHandle) return {};
   backend.initialize(h);
   backend.invoke(h, "set_echo", v, type, 0.0);
+  fix.ctx.process();
   std::any out = fix.ctx.authorFields().getValue(fix.script, "echo");
   backend.shutdown(h);
   fix.ctx.authorFields().erase(fix.script);
@@ -472,6 +473,7 @@ void runSharedCases(ScriptEngine &backend, const char *dateCase) {
         "function set_from(node, t) { fromN = node; }"
         "function set_to(node, t) {"
         "  Browser.addRoute(fromN, 'translation', node, 'translation');"
+        "  Browser.addRoute(fromN, 'translation_changed', node, 'set_translation');"
         "}", sai);
     CHECK_MESSAGE((h2 != kInvalidScriptHandle), "T15: load from/to wiring script");
     backend.initialize(h2);
@@ -479,7 +481,7 @@ void runSharedCases(ScriptEngine &backend, const char *dateCase) {
                    X3DFieldType::SFNode, 1.0);
     backend.invoke(h2, "set_to", std::any(SFNode(b)),
                    X3DFieldType::SFNode, 1.0);
-    CHECK_MESSAGE((ctx.graph().routeCount() == 1), "T15: script added a route via Browser.addRoute (SFNode marshalling)");
+    CHECK_MESSAGE((ctx.graph().routeCount() == 1), "T15: duplicate Browser.addRoute calls with aliases establish one edge");
 
     // Drive the source: a.translation -> (route) -> b.translation.
     ctx.postEvent(a.get(), "translation", std::any(SFVec3f{7, 8, 9}));
@@ -654,10 +656,12 @@ void runSharedCases(ScriptEngine &backend, const char *dateCase) {
       CHECK_MESSAGE((h != kInvalidScriptHandle), (std::string("T15f: load hostile script (") + c.what + ")"));
       backend.initialize(h);
       backend.invoke(h, "go", std::any(1.0), X3DFieldType::SFTime, 1.0);
+      ctx.process();
       CHECK_MESSAGE((ctx.authorFields().getValue(script, "out").has_value() ==
                 c.firstReadbackEmits), (std::string("T15f: ") + c.what +
                 " is contained (no crash; emits only a valid value)"));
       backend.invoke(h, "fine", std::any(1.0), X3DFieldType::SFTime, 2.0);
+      ctx.process();
       std::any ok = ctx.authorFields().getValue(script, "ok");
       CHECK_MESSAGE((ok.has_value() && std::any_cast<float>(ok) == 7.0f), (std::string("T15f: script still works after ") + c.what));
       backend.shutdown(h);
@@ -686,6 +690,7 @@ void runSharedCases(ScriptEngine &backend, const char *dateCase) {
     ctx.authorFields().setValue(script, "level", std::any(0.5f));
     backend.updateField(h, "level", std::any(0.5f), X3DFieldType::SFFloat);
     backend.invoke(h, "poke", std::any(1.0), X3DFieldType::SFTime, 1.0);
+    ctx.process();
     std::any seen = ctx.authorFields().getValue(script, "seen");
     CHECK_MESSAGE((seen.has_value() && std::any_cast<float>(seen) == 0.5f), "T15i: the script sees the updated inputOutput value");
     std::any level = ctx.authorFields().getValue(script, "level");
@@ -707,6 +712,7 @@ void runSharedCases(ScriptEngine &backend, const char *dateCase) {
     backend.initialize(h2);
     backend.updateField(h2, "level", std::any(0.5f), X3DFieldType::SFFloat);
     backend.invoke(h2, "fine", std::any(1.0), X3DFieldType::SFTime, 2.0);
+    ctx.process();
     std::any ok = ctx.authorFields().getValue(hostile, "ok");
     CHECK_MESSAGE((ok.has_value() && std::any_cast<float>(ok) == 7.0f), "T15i: a throwing setter on update is contained");
     backend.shutdown(h2);
@@ -951,6 +957,7 @@ void runSharedCases(ScriptEngine &backend, const char *dateCase) {
     CHECK_MESSAGE((h != kInvalidScriptHandle), (std::string(dateCase) + "load deterministic-Date script"));
     backend.initialize(h);
 
+    ctx.process();
     std::any now = ctx.authorFields().getValue(script, "now");
     std::any newGet = ctx.authorFields().getValue(script, "newGet");
     CHECK_MESSAGE((now.has_value() && std::any_cast<double>(now) == 12500.0), (std::string(dateCase) + "Date.now() == injected clock in ms"));
@@ -1048,6 +1055,7 @@ void runSharedCases(ScriptEngine &backend, const char *dateCase) {
     CHECK_MESSAGE((h != kInvalidScriptHandle), "field types: script using constructors loads");
     if (h != kInvalidScriptHandle) {
       backend.initialize(h);
+      fix.ctx.process();
       auto &store = fix.ctx.authorFields();
       auto vec = [&](const char *n) {
         std::any v = store.getValue(fix.script, n);
@@ -1097,6 +1105,7 @@ void runSharedCases(ScriptEngine &backend, const char *dateCase) {
 
       backend.invoke(h, "set_in", std::any(SFVec3f{1, 2, 3}),
                      X3DFieldType::SFVec3f, 0.0);
+      fix.ctx.process();
       std::any isVec = store.getValue(fix.script, "receivedIsVec");
       CHECK_MESSAGE((isVec.has_value() && std::any_cast<bool>(isVec)), "field types: a received SFVec3f has methods and index access");
       SFVec3f rc = vec("received");
@@ -1122,6 +1131,7 @@ void runSharedCases(ScriptEngine &backend, const char *dateCase) {
       backend.initialize(h);
       backend.invoke(h, "set_in", std::any(SFVec3f{1, 2, 3}),
                      X3DFieldType::SFVec3f, 0.0);
+      fix.ctx.process();
       std::any ok = fix.ctx.authorFields().getValue(fix.script, "ok");
       CHECK_MESSAGE((ok.has_value() && std::any_cast<bool>(ok)), "field types: pushed values keep the built-in prototype");
       backend.shutdown(h);
@@ -1167,6 +1177,7 @@ void runSharedCases(ScriptEngine &backend, const char *dateCase) {
       CHECK_MESSAGE((h != kInvalidScriptHandle), (tag + "script loads"));
       if (h == kInvalidScriptHandle) return;
       backend.initialize(h);
+      fix.ctx.process();
       std::any rb = store.getValue(fix.script, "readBack");
       CHECK_MESSAGE((rb.has_value() && nearly(std::any_cast<SFVec3f>(rb).x, 2) &&
                 nearly(std::any_cast<SFVec3f>(rb).z, 4)), (tag + "node.translation reads the field, with methods"));
@@ -1242,6 +1253,7 @@ void runSharedCases(ScriptEngine &backend, const char *dateCase) {
     CHECK_MESSAGE((h != kInvalidScriptHandle), "create: script loads");
     if (h != kInvalidScriptHandle) {
       backend.initialize(h);
+      fix.ctx.process();
       std::any c = store.getValue(fix.script, "count");
       CHECK_MESSAGE((c.has_value() && std::any_cast<SFInt32>(c) == 1), "create: createX3DFromString returns the created nodes");
       std::any same = store.getValue(fix.script, "sameViaRootNodes");
@@ -1289,7 +1301,10 @@ void runSharedCases(ScriptEngine &backend, const char *dateCase) {
     )JS", fix.sai);
     CHECK_MESSAGE((h != kInvalidScriptHandle), "quota: script loads");
     if (h != kInvalidScriptHandle) {
-      for (int i = 0; i < 8; ++i) backend.prepareEvents(h, i);
+      for (int i = 0; i < 8; ++i) {
+        backend.prepareEvents(h, i);
+        fix.ctx.process();
+      }
       CHECK_MESSAGE((calls == 2), "quota: retained roots bounded across callbacks");
       auto rejected = fix.ctx.authorFields().getValue(fix.script, "rejected");
       CHECK_MESSAGE((rejected.has_value() && std::any_cast<SFInt32>(rejected) == 6), "quota: creation errors are catchable on every subsequent callback");
@@ -1311,6 +1326,7 @@ void runSharedCases(ScriptEngine &backend, const char *dateCase) {
     CHECK_MESSAGE((h != kInvalidScriptHandle), "create: no-factory script loads");
     if (h != kInvalidScriptHandle) {
       backend.initialize(h);
+      fix.ctx.process();
       std::any t = fix.ctx.authorFields().getValue(fix.script, "threw");
       CHECK_MESSAGE((t.has_value() && std::any_cast<bool>(t)), "create: without a scene factory the call throws");
       backend.shutdown(h);
@@ -1346,9 +1362,11 @@ void runSharedCases(ScriptEngine &backend, const char *dateCase) {
     CHECK_MESSAGE((h != kInvalidScriptHandle), "create: limited-heap script loads");
     if (h != kInvalidScriptHandle) {
       backend.initialize(h);
+      fix.ctx.process();
       std::any caught = store.getValue(fix.script, "caught");
       CHECK_MESSAGE((caught.has_value() && std::any_cast<bool>(caught)), "create: exhausting memory while returning nodes throws");
       backend.invoke(h, "fine", std::any{}, X3DFieldType::SFBool, 0.0);
+      fix.ctx.process();
       std::any alive = store.getValue(fix.script, "alive");
       CHECK_MESSAGE((alive.has_value() && std::any_cast<bool>(alive)), "create: the script recovers after node conversion runs out of "
             "memory");
@@ -1395,6 +1413,7 @@ void runSharedCases(ScriptEngine &backend, const char *dateCase) {
     backend.shutdown(hog);
     CHECK_MESSAGE((backend.totalMemoryUsed() + (std::size_t{12} << 20) < full), "T15k: an unloaded script's heap leaves the total");
     backend.invoke(other, "go", std::any(1.0), X3DFieldType::SFTime, 2.0);
+    ctx.process();
     std::any ok = ctx.authorFields().getValue(otherScript, "ok");
     CHECK_MESSAGE((ok.has_value() && std::any_cast<float>(ok) == 10.0f), "T15k: with the room back, the script allocates");
     backend.shutdown(other);
@@ -1430,21 +1449,25 @@ void runSharedCases(ScriptEngine &backend, const char *dateCase) {
     backend.initialize(h);
     backend.invoke(h, "keep", std::any(SFNode(a)), X3DFieldType::SFNode, 1.0);
     backend.invoke(h, "swap", std::any(1.0), X3DFieldType::SFTime, 1.0);
+    fix.ctx.process();
     std::any t1 = store.getValue(fix.script, "target");
     REQUIRE(t1.has_value());
     CHECK(std::any_cast<SFNode>(t1).get() == a.get());
     backend.invoke(h, "keep", std::any(SFNode(b)), X3DFieldType::SFNode, 2.0);
     backend.invoke(h, "swap", std::any(2.0), X3DFieldType::SFTime, 2.0);
+    fix.ctx.process();
     std::any t2 = store.getValue(fix.script, "target");
     REQUIRE(t2.has_value());
     CHECK_MESSAGE(std::any_cast<SFNode>(t2).get() == b.get(),
                   "a different node is a change even though both stringify as {}");
 
     backend.invoke(h, "nan", std::any(3.0), X3DFieldType::SFTime, 3.0);
+    fix.ctx.process();
     std::any f1 = store.getValue(fix.script, "f");
     REQUIRE(f1.has_value());
     CHECK(std::isnan(std::any_cast<float>(f1)));
     backend.invoke(h, "inf", std::any(4.0), X3DFieldType::SFTime, 4.0);
+    fix.ctx.process();
     std::any f2 = store.getValue(fix.script, "f");
     REQUIRE(f2.has_value());
     CHECK_MESSAGE(std::isinf(std::any_cast<float>(f2)),
@@ -1470,6 +1493,7 @@ void runSharedCases(ScriptEngine &backend, const char *dateCase) {
     REQUIRE(h != kInvalidScriptHandle);
     backend.initialize(h);
     backend.invoke(h, "go", std::any(1.0), X3DFieldType::SFTime, 1.0);
+    fix.ctx.process();
     CHECK_MESSAGE(!store.getValue(fix.script, "imgs").has_value(),
                   "the over-budget MFImage is refused instead of converted");
     backend.shutdown(h);
@@ -1520,12 +1544,14 @@ void runSharedCases(ScriptEngine &backend, const char *dateCase) {
     REQUIRE(h != kInvalidScriptHandle);
     backend.initialize(h);
     CHECK(fix.sai.log() == "0|0|1,0|-1|true|0|0|0");
+    fix.ctx.process();
     CHECK_MESSAGE(!store.getValue(fix.script, "m").has_value(),
                   "an untouched outputOnly default emits nothing");
     CHECK_MESSAGE(!store.getValue(fix.script, "n").has_value(),
                   "an inputOutput default is not echoed back");
 
     backend.invoke(h, "go", std::any(1.0), X3DFieldType::SFTime, 1.0);
+    fix.ctx.process();
     std::any m = store.getValue(fix.script, "m");
     REQUIRE(m.has_value());
     CHECK(std::any_cast<MFString>(m) == MFString{"a"});

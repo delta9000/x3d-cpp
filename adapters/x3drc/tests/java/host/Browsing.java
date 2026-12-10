@@ -64,6 +64,16 @@ public class Browsing extends Base {
     check("selfFields", () -> names(self.getFieldDefinitions()).contains("set_in:19:1"));
     check("protos", () -> String.join(",", scene.getProtosNames()));
     check("protoFields", () -> names(scene.getProtoDeclaration("Thing").getFieldDefinitions()));
+    check("prototypeCollision", () -> {
+      X3DNode relay = scene.getNamedNode("Relay");
+      long namesakes = Arrays.stream(relay.getFieldDefinitions())
+          .filter(f -> f.getName().equals("translation")).count();
+      float[] color = new float[3];
+      SFColor field = (SFColor) relay.getField("translation");
+      field.getValue(color);
+      field.setValue(new float[] {1, 0, 0});
+      return namesakes + "|" + color[1];
+    });
     check("externs", () -> String.join(",", scene.getExternProtoNames()));
     check("externState", () -> scene.getExternProtoDeclaration("Far").getLoadState());
     check("externUrl", () -> scene.getExternProtoDeclaration("Far").getURLs()[0]);
@@ -105,6 +115,16 @@ public class Browsing extends Base {
     });
     check("fromStream", () -> browser.createX3DFromStream("",
         new ByteArrayInputStream("Group {}".getBytes(StandardCharsets.UTF_8))).getRootNodes()[0].getNodeName());
+    check("fromStreamCapabilities", () -> {
+      String tooHigh = "<X3D version='4.0' profile='Core'><head><component name='Sound' level='4'/>"
+          + "</head><Scene><WorldInfo/></Scene></X3D>";
+      try {
+        browser.createX3DFromStream("", new ByteArrayInputStream(tooHigh.getBytes(StandardCharsets.UTF_8)));
+        return "accepted";
+      } catch (RuntimeException rejected) {
+        return Boolean.toString(rejected.getMessage().contains("Sound:4"));
+      }
+    });
     check("importDocument", () -> {
       org.w3c.dom.Document d = DocumentBuilderFactory.newInstance().newDocumentBuilder().newDocument();
       d.appendChild(d.createElement("Shape"));
@@ -119,6 +139,34 @@ public class Browsing extends Base {
       s.updateNamedNode("G", g);
       s.updateExportedNode("G", "E");
       return s.getProfile().getName() + "|" + s.getRootNodes().length + "|" + s.getExportedNode("E").getNodeName();
+    });
+    check("redundantRoutes", () -> {
+      X3DScene detached = browser.createScene(browser.getProfile("Interchange"), new ComponentInfo[0]);
+      X3DNode source = detached.createNode("Transform");
+      X3DNode left = detached.createNode("Transform");
+      X3DNode right = detached.createNode("Transform");
+      X3DRoute first = detached.addRoute(source, "translation", left, "translation");
+      X3DRoute alias = detached.addRoute(source, "translation_changed", left, "set_translation");
+      if (first != alias) throw new AssertionError("a duplicate route returned a different route");
+      detached.addRoute(source, "translation", right, "translation");
+      int before = detached.getRoutes().length;
+      detached.removeRoute(alias);
+      int after = detached.getRoutes().length;
+      detached.addRoute(source, "translation_changed", left, "set_translation");
+      return before + "|" + after + "|" + detached.getRoutes().length;
+    });
+    check("selfRouteAliases", () -> {
+      X3DScene detached = browser.createScene(browser.getProfile("Interchange"), new ComponentInfo[0]);
+      int liveBefore = scene.getRoutes().length;
+      detached.addRoute(self, "m", self, "m");
+      X3DNode named = scene.getNamedNode("B");
+      detached.addRoute(named, "m_changed", named, "set_m");
+      X3DRoute alias = scene.addRoute(named, "m_changed", named, "set_m");
+      int before = detached.getRoutes().length;
+      int liveAdded = scene.getRoutes().length - liveBefore;
+      detached.removeRoute(alias);
+      return before + "|" + detached.getRoutes().length + "|" + liveAdded
+          + "|" + (scene.getRoutes().length - liveBefore);
     });
     check("image", () -> {
       SFImage img = (SFImage) scene.getNamedNode("Pix").getField("image");

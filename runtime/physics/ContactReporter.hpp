@@ -122,8 +122,8 @@ private:
       addUnique(intersections, seenGeom, c->geometry2);
     }
 
-    ctx.postEvent(sensor, "contacts", std::any(out));
-    ctx.postEvent(sensor, "intersections", std::any(intersections));
+    ctx.postPhysicalEvent(sensor, "contacts", std::any(out));
+    ctx.postPhysicalEvent(sensor, "intersections", std::any(intersections));
     setActive(sensor, true, ctx);
   }
 
@@ -186,7 +186,7 @@ private:
     bool &prev = active_[sensor];  // value-initialises to false on first lookup
     if (prev == active) return;
     prev = active;
-    ctx.postEvent(sensor, "isActive", std::any(SFBool(active)));
+    ctx.postPhysicalEvent(sensor, "isActive", std::any(SFBool(active)));
   }
 
   std::vector<x3d::nodes::CollisionSensor *> sensors_;

@@ -8,6 +8,7 @@
 
 #include "X3DExecutionContext.hpp"
 
+#include "x3d/nodes/AudioClip.hpp"
 #include "x3d/nodes/OscillatorSource.hpp"
 #include "x3d/nodes/Sound.hpp"
 #include "x3d/nodes/SpatialSound.hpp"
@@ -36,7 +37,7 @@ Voice voice(float priority, double startTime, SFVec3f location = {0, 0, 0}, bool
   v.osc->setStartTime(startTime);
   v.osc->emitIsActive(active);
   v.sound = std::make_shared<Sound>();
-  v.sound->setSource(v.osc);
+  v.sound->setChildren(MFNode{v.osc});
   v.sound->setPriorityUnchecked(priority);
   v.sound->setLocation(location);
   return v;
@@ -115,6 +116,41 @@ TEST_CASE("setMaxVoices silences the voices that rank out, until they rank in") 
   sys.update(3.0, ctx);
   CHECK(level(sys, voiceOf(sys, high.sound.get()).destination) > 0.05);
   CHECK(level(sys, voiceOf(sys, low.sound.get()).destination) > 0.05);
+}
+
+TEST_CASE("High-priority recency ties use attenuated intensity under a voice budget") {
+  SoundSystem sys(std::make_shared<BuiltinDspBackend>());
+  X3DExecutionContext ctx;
+  ctx.setViewerWorldPose(Mat4::identity());
+  Voice oldest = voice(0.9f, 0.0);
+  Voice far = voice(0.9f, 1.0, {0, 0, 5.5f});
+  Voice near = voice(0.9f, 1.0);
+  near.sound->setIntensity(0.4f);
+  for (Voice *v : {&oldest, &far, &near}) sys.attach(v->sound.get(), ctx);
+  sys.setMaxVoices(2);
+  // Subtracting startTime from this clock would round both cue ages to one number.
+  sys.update(0x1p54, ctx);
+
+  const auto &voices = sys.voices();
+  REQUIRE(voices.size() == 3);
+  CHECK(voices[0].node == near.sound.get());
+  CHECK(voices[0].level == doctest::Approx(0.4));
+  CHECK(voices[1].node == far.sound.get());
+  CHECK(voices[1].level == doctest::Approx(0.316227766));
+  CHECK(voices[2].node == oldest.sound.get());
+  CHECK(level(sys, voiceOf(sys, near.sound.get()).destination) > 0.05);
+  CHECK(level(sys, voiceOf(sys, far.sound.get()).destination) > 0.05);
+  CHECK(level(sys, voiceOf(sys, oldest.sound.get()).destination) == 0.0);
+
+  // A classic Sound's media source supplies the recency key even when a
+  // newer graph child is supplying its current audio.
+  near.sound->setSource(std::make_shared<AudioClip>());
+  sys.update(0x1p54, ctx);
+  CHECK(sys.voices()[0].node == far.sound.get());
+  CHECK(sys.voices()[1].node == oldest.sound.get());
+  CHECK(sys.voices()[2].node == near.sound.get());
+  CHECK(sys.voices()[2].startTime == 0.0);
+  CHECK(level(sys, voiceOf(sys, near.sound.get()).destination) == 0.0);
 }
 
 TEST_CASE("SpatialSound priority ranks with Sound priority") {

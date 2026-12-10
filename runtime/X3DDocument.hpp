@@ -33,6 +33,7 @@ enum class Profile {
   Immersive,
   MedicalInterchange,
   Full,
+  MPEG4Interactive,
 };
 
 /// Canonical spelling of a Profile for the X3D encodings.
@@ -45,6 +46,7 @@ inline std::string toString(Profile p) {
   case Profile::Immersive: return "Immersive";
   case Profile::MedicalInterchange: return "MedicalInterchange";
   case Profile::Full: return "Full";
+  case Profile::MPEG4Interactive: return "MPEG4Interactive";
   }
   return "Interchange";
 }
@@ -58,15 +60,16 @@ inline Profile profileFromString(const std::string &s) {
   if (s == "Immersive") return Profile::Immersive;
   if (s == "MedicalInterchange") return Profile::MedicalInterchange;
   if (s == "Full") return Profile::Full;
+  if (s == "MPEG4Interactive") return Profile::MPEG4Interactive;
   return Profile::Interchange;
 }
 
-/// True when `s` is one of the seven canonical profile names (so it does not get
+/// True when `s` is one of the canonical profile names (so it does not get
 /// coerced to Interchange by profileFromString).
 inline bool isKnownProfileToken(const std::string &s) {
   return s == "Core" || s == "Interchange" || s == "CADInterchange" ||
          s == "Interactive" || s == "Immersive" || s == "MedicalInterchange" ||
-         s == "Full";
+         s == "Full" || s == "MPEG4Interactive";
 }
 
 /**
@@ -96,6 +99,10 @@ public:
   // token is not silently rewritten to the coerced "Interchange". Readers that
   // see a non-canonical token also push a ReaderWarning{ProfileCoerced}.
   std::string profileRaw;
+
+  // Readers preserve a missing or malformed file header for strict validation.
+  // The default is clear for documents built by the authoring API.
+  std::string fileHeaderError;
 
   // Document sections.
   Head head;

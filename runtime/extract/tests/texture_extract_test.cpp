@@ -25,7 +25,10 @@
 #include "TextureExtract.hpp"
 #include "Texture3D.hpp"
 
+#include "x3d/nodes/X3DInterfaceRegistry.hpp"
 #include "x3d/nodes/X3DNodeFactory.hpp"
+#include "x3d/nodes/X3DSingleTextureNode.hpp"
+#include "x3d/nodes/X3DTexture3DNode.hpp"
 
 #include <any>
 #include <array>
@@ -373,9 +376,16 @@ TEST_CASE("texture extract: extended sampler") {
     auto tp = createX3DNode("TextureProperties");
     setEnum(tp, "boundaryModeR", "MIRRORED_REPEAT");
     auto tex = createX3DNode("ImageTexture3D");
+    setF(tex, "url", std::any(MFString{"voxels.nrrd"}));
     setF(tex, "textureProperties", std::any(std::shared_ptr<X3DNode>(tp)));
     ExtendedSamplerParams s = extendedSamplerOf(tex);
     CHECK((s.boundaryModeR == BoundaryMode::MirroredRepeat));
+    CHECK(s.repeatR);
+    auto app = createX3DNode("Appearance");
+    setF(app, "texture", std::any(SFNode{tex}));
+    const auto refs = texturesOf(app.get());
+    REQUIRE(refs.size() == 1);
+    CHECK(refs.front().repeatR);
   }
 }
 
@@ -572,6 +582,68 @@ TEST_CASE("texture extract: ImageTexture3D resolves a volume") {
   CHECK_FALSE(volumeOf(deferred[0]));
 }
 
+TEST_CASE("Empty ImageTexture3D stages preserve the remaining MultiTexture channels") {
+  auto disabled = createX3DNode("ImageTexture3D");
+  auto volume = createX3DNode("PixelTexture3D");
+  auto multi = createX3DNode("MultiTexture");
+  setF(multi, "texture", std::any(MFNode{disabled, volume}));
+  setF(multi, "mode", std::any(MFString{"ADD", "REPLACE"}));
+  auto app = createX3DNode("Appearance");
+  setF(app, "texture", std::any(SFNode{multi}));
+
+  const auto textures = texturesOf(app.get());
+  REQUIRE(textures.size() == 1);
+  CHECK(textures.front().source == TextureRef::Source::Tex3D);
+  CHECK(textures.front().channel == 1);
+  CHECK(textures.front().multiMode == "REPLACE");
+  CHECK_FALSE(texture3DBoxDefault(textures));
+}
+
+TEST_CASE("3D textures expose the single-texture interface and independent repeat defaults") {
+  constexpr std::array axes{"repeatS", "repeatT", "repeatR"};
+  for (const char *type : {"PixelTexture3D", "ComposedTexture3D", "ImageTexture3D"}) {
+    INFO(type);
+    auto node = createX3DNode(type);
+    auto texture = std::dynamic_pointer_cast<X3DTexture3DNode>(node);
+    REQUIRE(texture);
+    CHECK(std::dynamic_pointer_cast<X3DSingleTextureNode>(node) != nullptr);
+    CHECK(X3DInterfaceRegistry::nodeImplements(node.get(), InterfaceId::X3DSingleTextureNode));
+    CHECK(texture->getDescription().empty());
+    CHECK(texture->getMetadata() == nullptr);
+    CHECK(texture->getTextureProperties() == nullptr);
+    CHECK_FALSE(texture->getRepeatS());
+    CHECK_FALSE(texture->getRepeatT());
+    CHECK_FALSE(texture->getRepeatR());
+
+    for (const auto *field : {"description", "metadata", "textureProperties",
+                              "repeatS", "repeatT", "repeatR"}) {
+      CAPTURE(field);
+      const auto found = std::ranges::find(texture->fields(), field, &FieldInfo::x3dName);
+      REQUIRE(found != texture->fields().end());
+      using enum AccessType;
+      const std::string_view name{field};
+      CHECK(found->access == ((name == "description" || name == "metadata")
+                                  ? InputOutput : InitializeOnly));
+    }
+    const auto app = createX3DNode("Appearance");
+    setF(app, "texture", std::any(SFNode{node}));
+    if (std::string_view{type} == "ImageTexture3D")
+      setF(node, "url", std::any(MFString{"voxels.nrrd"}));
+    for (const char *axis : axes) {
+      CAPTURE(axis);
+      setF(node, axis, std::any(true));
+      const auto refs = texturesOf(app.get());
+      REQUIRE(refs.size() == 1);
+      REQUIRE(refs.front().source == TextureRef::Source::Tex3D);
+      const auto &sampler = refs.front().extSampler;
+      CHECK(sampler.repeatS == (axis == axes[0]));
+      CHECK(sampler.repeatT == (axis == axes[1]));
+      CHECK(sampler.repeatR == (axis == axes[2]));
+      setF(node, axis, std::any(false));
+    }
+  }
+}
+
 TEST_CASE("texture extract: volumeOf PixelTexture3D and ComposedTexture3D") {
   {
     auto tex = createX3DNode("PixelTexture3D");
@@ -751,8 +823,8 @@ TEST_CASE("texture extract: TextureTransform3D and TextureTransformMatrix3D") {
     setF(app, "textureTransform", std::any(std::shared_ptr<X3DNode>(multi)));
     auto refs = texturesOf(app.get());
     enrichTextureRefs(refs, nullptr, app.get());
-    // Channel 0 holds a 2D transform, so the first 3D child applies.
-    CHECK(feq(applyTexture3DMatrix(refs[0], {0, 0, 0}).z, 0.25f));
+    // Channel 0 holds a 2D transform. It supplies no 3D matrix.
+    CHECK(feq(applyTexture3DMatrix(refs[0], {0, 0, 0}).z, 0.0f));
     CHECK(feq(texture3DMatrixForAppearance(app.get(), 1).matrix[2][3], 0.25f));
     CHECK(feq(texture3DMatrixForAppearance(nullptr, 0).matrix[2][3], 0.0f));
   }

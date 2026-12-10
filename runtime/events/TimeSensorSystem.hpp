@@ -45,6 +45,10 @@ public:
     }
   }
 
+  void sampleContinuous(double now, X3DExecutionContext &ctx) override {
+    update(now, ctx);
+  }
+
 protected:
   bool readEnabled(x3d::nodes::X3DTimeDependentNode *node) const override {
     return sensor(node)->getEnabled();

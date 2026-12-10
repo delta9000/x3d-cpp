@@ -95,6 +95,87 @@ TEST_CASE("resolver base: Inline and PROTO origins reach texture and asset callb
       {"shared.png", sdk::AssetKind::Movie, "/scene/child"}});
 }
 
+TEST_CASE("resolver base: external PROTO sources keep their base across encodings and late attachment") {
+  const struct {
+    const char *filename;
+    const char *source;
+  } cases[]{
+      {"widget.x3d", R"(<X3D profile='Full' version='4.0'><Scene>
+        <ProtoDeclare name='Widget'><ProtoBody>
+          <Shape><Appearance><ImageTexture url='"missing" "tex.png"'/></Appearance><Box/></Shape>
+          <LoadSensor><ImageTexture containerField='children' url='"probe.png"'/></LoadSensor>
+        </ProtoBody></ProtoDeclare>
+      </Scene></X3D>)"},
+      {"widget.x3dj", R"({"X3D":{"@profile":"Full","@version":"4.0","Scene":{"-children":[
+        {"ProtoDeclare":{"@name":"Widget","ProtoBody":{"-children":[
+          {"Shape":{"-appearance":{"Appearance":{"-texture":{"ImageTexture":{"@url":["missing","tex.png"]}}}},
+                    "-geometry":{"Box":{}}}},
+          {"LoadSensor":{"-children":[{"ImageTexture":{"@url":["probe.png"]}}]}}
+        ]}}}
+      ]}}})"},
+      {"widget.x3dv", R"(#X3D V4.0 utf8
+        PROFILE Full
+        PROTO Widget [] {
+          Shape { appearance Appearance { texture ImageTexture { url ["missing" "tex.png"] } } geometry Box {} }
+          LoadSensor { children [ ImageTexture { url ["probe.png"] } ] }
+        }
+      )"},
+  };
+  const std::string worldBase = "memory://project/world";
+  const std::string libraryBase = "memory://project/library";
+  for (const auto &entry : cases) {
+    for (const bool defer : {false, true}) {
+      CAPTURE(entry.filename);
+      CAPTURE(defer);
+      bool arrived = !defer;
+      const std::string library = entry.source;
+      const auto loaders = x3d::codec::assetResolversFrom([&](const auto &url, auto kind) {
+        CHECK(url == libraryBase + "/" + entry.filename);
+        CHECK(kind == sdk::AssetKind::ExternProto);
+        if (!arrived) return AssetResult::makePending();
+        return AssetResult::makeReady({library.begin(), library.end()});
+      });
+      const std::string world = document(std::string("<ExternProtoDeclare name='Widget' url='&quot;../library/") +
+          entry.filename + "#Widget&quot;'/><ProtoInstance name='Widget'/>");
+      auto loaded = sdk::loadDocument(world, sdk::Encoding::XML, worldBase, loaders.proto, loaders.inlineScene);
+      REQUIRE(loaded.status == (defer ? sdk::LoadResult::Status::Pending : sdk::LoadResult::Status::Ok));
+      std::vector<std::pair<std::string, std::string>> textureCalls;
+      std::set<std::pair<std::string, std::string>> assetCalls;
+      sdk::SessionOptions options;
+      options.baseUrl = "memory://unused";
+      options.protoResolver = loaders.proto;
+      options.textureResolverWithBase = [&](const auto &url, const auto &base) {
+        textureCalls.emplace_back(url, base);
+        return url == "missing" ? TexturePixelResult::makeFailed() : pixel();
+      };
+      options.assetResolverWithBase = [&](const auto &url, auto kind, const auto &base) {
+        CHECK(kind == sdk::AssetKind::Texture);
+        assetCalls.emplace(url, base);
+        return AssetResult::makeReady({1});
+      };
+      auto session = sdk::RuntimeSession::create(std::move(loaded.document), options);
+      if (defer) {
+        session->tick(0);
+        CHECK(session->fullSnapshot().added.empty());
+        CHECK(textureCalls.empty());
+        CHECK(assetCalls.empty());
+      }
+      arrived = true;
+      session->tick(1);
+      session->tick(2);
+      const auto snapshot = session->fullSnapshot();
+      REQUIRE(snapshot.added.size() == 1);
+      const auto &textures = session->extractor().item(snapshot.added.front()).material.textures;
+      REQUIRE(textures.size() == 1);
+      const auto &image = textures.front();
+      CHECK(image.baseUrl == libraryBase);
+      CHECK(image.resolvedPixels.ready());
+      CHECK(textureCalls == decltype(textureCalls){{"missing", libraryBase}, {"tex.png", libraryBase}});
+      CHECK(assetCalls == decltype(assetCalls){{"probe.png", libraryBase}});
+    }
+  }
+}
+
 TEST_CASE("resolver base: runtime Inline additions retain their texture base") {
   auto loaders = x3d::codec::assetResolversFrom([](const auto &, auto) {
     const auto text = document(shape);
@@ -193,6 +274,137 @@ TEST_CASE("resolver base: Anchor activation retains eager and deferred Inline or
     CHECK(diagnostics.front().nodeType == "Anchor");
     CHECK(diagnostics.front().nodeDEF == "ChildLink");
     CHECK(diagnostics.front().field == "url");
+  }
+}
+
+TEST_CASE("resolver base: Anchor retries the ordered list through its tenth URL") {
+  const auto child = document(R"(
+    <Viewpoint DEF='Local'/>
+    <Anchor DEF='Link' load='false' autoRefresh='0.1' autoRefreshTimeLimit='20'
+        url='"#Missing" "" "a.x3d" "b.x3d" "c.x3d" "d.x3d" "e.x3d" "f.x3d"
+             "pending.x3d" "destination.x3d#Start" "#Local" "unused.x3d"'
+        parameter='"target=_blank"'>
+      <Shape><Box/></Shape>
+    </Anchor>
+    <Transform translation='5 0 0'><Anchor><Shape><Box/></Shape></Anchor></Transform>)");
+  const auto loaders = x3d::codec::assetResolversFrom([&](const auto &url, auto kind) {
+    CHECK(kind == sdk::AssetKind::Inline);
+    CHECK(url == "/scene/child/child.x3d");
+    return AssetResult::makeReady({child.begin(), child.end()});
+  });
+  for (const bool found : {true, false}) {
+    CAPTURE(found);
+    auto doc = sdk::parseDocument(document(R"(
+      <Viewpoint DEF='Root'/>
+      <Inline url='"child/child.x3d"'/>)"), sdk::Encoding::XML,
+        "/scene", loaders.proto, loaders.inlineScene);
+    sdk::SessionOptions options;
+    options.interaction.anchors = true;
+    options.anchorActivationHandler = [](const auto &) {
+      FAIL("the per-candidate handler takes precedence");
+    };
+    std::vector<std::size_t> requests;
+    bool completed = false;
+    options.anchorCandidateHandler = [&](const auto &activation, const auto &request) {
+      CHECK(activation.anchor->getDEF() == "Link");
+      CHECK(request.source == activation.anchor);
+      CHECK(request.baseUrl == "/scene/child");
+      CHECK(request.kind == sdk::AssetKind::Anchor);
+      CHECK(request.field == "url");
+      CHECK(request.candidates == 12);
+      CHECK(request.url == activation.url.at(request.candidate));
+      CHECK(activation.parameter == x3d::core::MFString{"target=_blank"});
+      requests.push_back(request.candidate);
+      if (request.candidate == 8 && !completed) return sdk::AssetStatus::Pending;
+      if (request.candidate == 9 && found) return sdk::AssetStatus::Ready;
+      return sdk::AssetStatus::Failed;
+    };
+    auto session = sdk::RuntimeSession::create(std::move(doc), options);
+    auto &ctx = session->context();
+    const auto *root = session->scene().resolve("Root").get();
+    session->tick(0);
+    session->tick(1);
+    CHECK(requests.empty());
+    ctx.setPointerPresent(true);
+    ctx.setPointer({{5, 0, 10}, {0, 0, -1}});
+    ctx.setPointerButton(true);
+    session->tick(2);
+    ctx.setPointerButton(false);
+    session->tick(3);
+    CHECK(requests.empty());
+    CHECK(ctx.boundViewpoint() == root);
+    CHECK(session->anchorDiagnostics().empty());
+    ctx.setPointer({{0, 0, 10}, {0, 0, -1}});
+    ctx.setPointerButton(true);
+    session->tick(4);
+    CHECK(requests.empty());
+    ctx.setPointerButton(false);
+    session->tick(5);
+    CHECK(requests == std::vector<std::size_t>{2, 3, 4, 5, 6, 7, 8});
+    session->tick(6);
+    CHECK(requests == std::vector<std::size_t>{2, 3, 4, 5, 6, 7, 8, 8});
+    CHECK(ctx.boundViewpoint() == root);
+    completed = true;
+    session->tick(7);
+    session->tick(19);
+    CHECK(requests == std::vector<std::size_t>{2, 3, 4, 5, 6, 7, 8, 8, 8, 9});
+    REQUIRE(session->anchorDiagnostics().size() == 1);
+    CHECK(session->anchorDiagnostics().front().url == "#Missing");
+    auto *bound = ctx.boundViewpoint();
+    REQUIRE(bound);
+    CHECK(bound->getDEF() == (found ? "Root" : "Local"));
+  }
+}
+
+TEST_CASE("resolver base: Anchor rejects worlds outside the Inline's declared capabilities") {
+  const std::string child = R"(<X3D profile='Interchange' version='4.0'>
+    <head><component name='Navigation' level='2'/></head><Scene>
+    <Anchor DEF='Link' url='"missing-component.x3d" "higher-level.x3d" "compatible.x3d"'>
+      <Shape><Box/></Shape>
+    </Anchor></Scene></X3D>)";
+  const auto loaders = x3d::codec::assetResolversFrom([&](const auto &url, auto kind) {
+    CHECK(kind == sdk::AssetKind::Inline);
+    CHECK(url == "/scene/child/child.x3d");
+    return AssetResult::makeReady({child.begin(), child.end()});
+  });
+  auto doc = sdk::parseDocument(document(R"(<Inline url='"child/child.x3d"'/>)"),
+      sdk::Encoding::XML, "/scene", loaders.proto, loaders.inlineScene);
+  REQUIRE(doc.inlineWarnings.empty());
+  sdk::SessionOptions options;
+  options.interaction.anchors = true;
+  std::vector<std::string> seen;
+  const std::vector<std::string> declarations{
+      "<component name='Scripting' level='1'/>",
+      "<component name='Navigation' level='3'/>",
+      "<component name='Navigation' level='2'/>"};
+  options.anchorCandidateHandler = [&](const auto &activation, const auto &request) {
+    seen.push_back(request.url);
+    const auto &extra = declarations.at(request.candidate);
+    auto model = sdk::parseDocument(
+        "<X3D profile='Interchange' version='4.0'><head>" + extra + "</head><Scene/></X3D>");
+    REQUIRE(activation.checkWorld);
+    CHECK(activation.checkWorld(model.scene) == (request.candidate == 2));
+    // A host cannot accept a candidate after the capability check rejected it.
+    return sdk::AssetStatus::Ready;
+  };
+  auto session = sdk::RuntimeSession::create(std::move(doc), options);
+  auto &ctx = session->context();
+  session->tick(0);
+  ctx.setPointerPresent(true);
+  ctx.setPointer({{0, 0, 10}, {0, 0, -1}});
+  ctx.setPointerButton(true);
+  session->tick(1);
+  ctx.setPointerButton(false);
+  session->tick(2);
+  CHECK(seen == std::vector<std::string>{"missing-component.x3d", "higher-level.x3d",
+                                         "compatible.x3d"});
+  REQUIRE(session->anchorDiagnostics().size() == 2);
+  for (std::size_t i = 0; i < 2; ++i) {
+    const auto &diagnostic = session->anchorDiagnostics()[i];
+    CHECK(diagnostic.reason == ResourceDiagnostic::Reason::CapabilityMismatch);
+    CHECK(diagnostic.sourceUrl == "/scene/child");
+    CHECK(diagnostic.url == seen.at(i));
+    CHECK(diagnostic.nodeDEF == "Link");
   }
 }
 

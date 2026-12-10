@@ -38,6 +38,12 @@ profile holds, sorted by name) are in `ProfileFit.cpp`, part of the
 authoring runtime library. `validate` is in `Validate.cpp`, part of the runtime
 library because the ROUTE check uses the scene bridge.
 
+The private implementation is split by responsibility. `ValidateProfile.cpp`
+checks profile capacities and authored field limits. `ValidateGeometry.cpp`
+checks indexed topology and attribute indices. `ValidateScene.cpp` checks
+scene hierarchy, PROTO scope and active lighting. `Validate.cpp` assembles
+diagnostics through the public `Validate.hpp` interface.
+
 ## Diagnostics
 
 Each `Diagnostic` has a category, a severity, a message and, for `proto` and
@@ -50,9 +56,11 @@ and DEF names.
 | `Range` (`range`) | warning | always | An out-of-range value (`collectRangeWarnings`) |
 | `Proto` (`proto`) | warning | always | Unresolved EXTERNPROTO, missing declaration, built-in name reused |
 | `Inline` (`inline`) | warning | always | An Inline that did not load |
-| `UnknownNode` (`node`), `UnknownField` (`field`), `Value` (`value`), `CyclicUse` (`use`), `Syntax` (`syntax`) | warning | always | Reader recovery ([parse readers](parse-readers.md)) |
+| `UnknownNode` (`node`), `UnknownField` (`field`), `Value` (`value`), `CyclicUse` (`use`) | warning | always | Reader recovery ([parse readers](parse-readers.md)) |
+| `Syntax` (`syntax`) | warning or error | always | Reader recovery and authored statement errors |
 | `Version` (`version`) | error | always | Content newer than the declared version (ADR-0077) |
-| `ProfileToken` (`profile`) | warning | always | An unknown `profile=` token coerced to Interchange |
+| `ProfileToken` (`profile`) | warning or error | always | An unknown profile token or a missing profile in a versioned X3D 4.x document |
+| `Syntax`, `Version`, `ProfileToken` | error | `fileHeader` | A missing or malformed file header, unsupported version, or missing profile in an X3D file |
 | `DuplicateMeta` (`dup-meta`) | warning | always | The same `<meta>` name and content twice |
 | `UnusedProto` (`unused-proto`) | warning | always | A ProtoDeclare or ExternProtoDeclare with no instance |
 | `IfsCoordIndex`, `IlsCoordIndex` (`ifs-coord-index`, `ils-coord-index`) | error | always | X3D 4.0+: indexed geometry with points but an empty `coordIndex` |
@@ -61,24 +69,66 @@ and DEF names.
 | `ProfileExceeded` (`profile`) | error | `profile` | A component above the declared profile and its `<component>` statements |
 | `DefName` (`def`) | warning | `defNames` | A DEF or IMPORT AS name that is not an XML Name |
 
-`ValidateOptions` turns the last four groups on (the default) or off. The
-cli-gate verdict uses none of them; the import verifier uses `routes` only.
+`ValidateOptions` enables the routes, HAnim, profile-level and DEF-name
+checks by default. The cli-gate verdict omits them, and the import verifier
+enables only `routes` among these four checks. The `x3d validate` command
+also enables `fileHeader`. Set this option when validating a complete file
+through the SDK. Regular scene validation accepts supported headerless
+fragments recovered by the parser.
+
+For X3D 4.0 Immersive and Full, supplying
+`ValidateOptions.resourceResolver` checks the resolved `AudioClip.url`
+against the profile's 30-second uncompressed PCM WAV limit. The check uses
+the stored frame count and sample rate before playback speed is applied.
+It follows URL order, falls back past unavailable or unsupported formats,
+and reports a pending result for an earlier unresolved request. Inline
+documents and PROTO values keep their authoring base. The CLI enables
+local asset checks with `x3d validate --assets input.x3d`.
 
 A DEF name is an XML Name: a letter, `_`, `:` or a non-ASCII byte, followed by
 those, digits, `.` or `-`. `Cube.001` is valid; `my cube`, `1abc`, `a#b` and `a,b`
 are not.
 
+Strict X3D 4.0 validation applies the string and grouping file limits to
+nodes listed in Annexes B–F, H and M. General string limits count UTF-8
+octets and MFString entries. The `Text` limits count characters. Listed
+grouping nodes use a 500-child ceiling except in CADInterchange, which
+allows 16,777,216 children. Numeric, node, color, rotation, and vector
+arrays use their annex field-type counts. Node-specific rules take
+precedence for geometry buffers, interpolator rows, and texture payloads.
+
+The X3D 4.0 eight-light file check uses the authored state. For viewer-
+dependent LODs it can diagnose an excess that occurs across all choices.
+After advancing a `RuntimeSession`, call `sdk::validateActiveLighting(session)`
+to check the currently selected presentation. It follows the viewer in each
+layer and checks loaded Inline documents and URL-loaded GeoLOD tiles at their
+own source profiles. An incomplete traversal produces a warning. The live
+check observes the state at the time of the call.
+
+The exact CADInterchange group boundary is an opt-in native test because
+the fixture builds sixteen million distinct nodes. It raises the SDK
+`ParseLimits.maxNodes` for that document. The default parse budget is a
+separate resource policy.
+
+```sh
+x3d_extract_tests --no-skip --test-case='CADInterchange validates the exact group child capacity'
+```
+
 ## Profile tables
 
-`runtime/validate/profile_defs.gen.inc` and `node_component_table.gen.inc` are
-generated by `scripts/gen_profile_tables.py` (`mise run gen`);
+`runtime/validate/profile_defs.gen.inc`, `node_component_table.gen.inc`, and
+`profile_nodes_4_0.gen.inc` are generated by `scripts/gen_profile_tables.py` (`mise run gen`);
 `tests/test_profile_tables_generated.py` fails when they are stale.
 
 | Table | Source |
 |---|---|
-| Profile -> component levels, all seven profiles | The annex "Components and levels" tables of ISO/IEC 19775-1 (A.2, B.2, C.2, E.2, F.2, H.2, L.2), recorded in `docs/conformance/profiles.yaml`. Full adds Text 2 and GaussianSplats 1, which the 4.1 CD defines and F.2 does not list yet |
+| Profile -> component levels, all eight document profiles | The annex "Components and levels" tables of ISO/IEC 19775-1 (A.2, B.2, C.2, D.2, E.2, F.2, H.2, and Annex M Table L.2), recorded in `docs/conformance/profiles.yaml`. Full validation for 4.0 uses the exact Table F.2 levels. The current 4.1 reference adds Text 2 and GaussianSplats 1 |
 | Profile node exceptions | Nodes an annex node table requires above the profile's component level (`node_inclusions` in `profiles.yaml`): MultiTexture in Interchange, CADInterchange, Interactive and MedicalInterchange; FillProperties and PointProperties in CADInterchange; StringSensor and VisibilitySensor in Interactive; MovieTexture in Immersive |
 | Node -> component level | UOM `<componentInfo>`, with the `COMPONENT_LEVELS` overlay of `src/x3d_cpp_gen/conformance/errata.py` where the UOM disagrees with the component's support-level table ([errata](../errata.md#component-levels)); the same levels as the bindings' `componentLevel()` |
+
+The validator recognizes an explicit `MPEG4Interactive` profile and its
+`ElevationGrid` exception from Annex D. The default profile fit still uses
+the original profile order. Annex D host acceptance is tracked independently.
 
 The generator fails when a profile names an unknown component, an exception names
 an unknown node, or a node's level is above Full. The fit compares node component

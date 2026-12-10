@@ -4,6 +4,7 @@
 #define X3D_RUNTIME_PICK_SYSTEM_HPP
 
 #include "FieldRead.hpp"
+#include "AvatarSweep.hpp"
 #include "Billboard.hpp"      // billboardLocalMatrix (§23.4.1)
 #include "BoundsSystem.hpp"
 #include "RecursionLimits.hpp" // kMaxNestingDepth (walk DoS guard)
@@ -89,12 +90,14 @@ public:
         nurbsWeightMode_(mode) {}
 
   NurbsWeightMode nurbsWeightMode() const { return nurbsWeightMode_; }
+  void setForcedLodLevels(const ForcedLodLevels *levels) { forcedLodLevels_ = levels; }
 
   const geo::GeoProjection &geoProjection() const { return *geoProjection_; }
 
   void build(const Scene &scene) {
     roots_.clear();
     for (const auto &r : scene.rootNodes) if (r) roots_.push_back(r.get());
+    meshCache_.clear();
     indexValid_ = false;
   }
 
@@ -266,18 +269,29 @@ public:
   /// contributes only its chosen child; an LOD collides with its first (most
   /// detailed) level. Billboards are treated as plain groups. When `groups` is
   /// given it receives the enabled Collision nodes enclosing the hit, outermost
-  /// first, so the caller can fire their isActive/collideTime.
+  /// first, so the caller can fire their isActive/collideTime. A supplied
+  /// layer restricts traversal, with nullptr selecting the implicit layer.
   PickResult castCollidable(const Ray &worldRay, float maxDist,
                             std::vector<X3DNode *> *groups = nullptr,
-                            std::size_t maxVisits = kMaxGraphWalkVisits) const {
+                            std::size_t maxVisits = kMaxGraphWalkVisits,
+                            std::optional<const X3DNode *> layer = std::nullopt,
+                            const AvatarSweep *sweep = nullptr) const {
     PickResult best;
     std::vector<X3DNode *> enclosing, bestGroups;
     std::vector<const X3DNode *> path;
     WalkBudget budget(maxVisits);
-    for (X3DNode *r : roots_)
-      collideWalk(r, Mat4::identity(), worldRay, maxDist, path, enclosing, budget,
-                  best, bestGroups);
+    const auto visit = [&](const X3DNode *root) {
+      collideWalk(root, Mat4::identity(), worldRay, maxDist, path, enclosing, budget,
+                  best, bestGroups, sweep);
+    };
+    if (layer && *layer) {
+      visit(*layer);
+    } else {
+      for (const X3DNode *root : roots_)
+        if (!layer || !layering::isLayerSet(root)) visit(root);
+    }
     best.budgetExceeded = budget.tripped;
+    if (best.hit && layer) best.layer = *layer;
     if (groups) *groups = best.hit ? bestGroups : std::vector<X3DNode *>{};
     return best;
   }
@@ -674,11 +688,10 @@ private:
             kids[static_cast<std::size_t>(selected)].get() != path[i + 1]) return false;
       } else if (const auto *lod = dynamic_cast<const x3d::nodes::LOD *>(n)) {
         const MFNode &kids = lod->getChildren();
-        if (kids.empty()) return false;
-        const SFVec3f eye = world.inverse().transformPoint(cameraPos);
-        const SFVec3f center = lod->getCenter();
-        int selected = lodSelectLevel(*n, lodDistance(eye, center));
-        selected = std::min(selected, static_cast<int>(kids.size()) - 1);
+        const int selected = forcedLodLevels_ && lod->getForceTransitions()
+            ? activeLodChildIndex(*lod, world, cameraPos, forcedLodLevels_,
+                                  extract::PathKey(path.begin(), path.begin() + i + 1))
+            : lodChildIndex(*lod, world, cameraPos);
         if (selected < 0 || kids[static_cast<std::size_t>(selected)].get() != path[i + 1])
           return false;
       }
@@ -740,7 +753,7 @@ private:
       best.hit = true; best.node = shape; best.point = wp; best.distance = d;
       best.path = path; // root→this geometry-bearing node chain.
       // World-space normal = normalize(inverse-transpose(worldM) · n).
-      best.normal = vec3::normalize(invTranspose(worldM).transformDirection(h->normal));
+      best.normal = vec3::normalize(transposeLinear(inv).transformDirection(h->normal));
       best.texCoord = h->texCoord; // surface attribute — not transformed.
     }
   }
@@ -784,10 +797,8 @@ private:
       p.aabb = bounds.localBounds(p.node).transformed(p.worldM);
   }
 
-  // Inverse-transpose of the upper-left 3x3 (carried in a Mat4) for transforming
-  // surface normals to world space. Translation is irrelevant for directions.
-  static Mat4 invTranspose(const Mat4 &m) {
-    Mat4 inv = m.inverse();
+  // Transpose the world-to-local linear transform for world-space normals.
+  static Mat4 transposeLinear(const Mat4 &inv) {
     Mat4 r = Mat4::identity();
     // transpose of inv's upper-left 3x3 (column-major: m[c*4+row]).
     for (int c = 0; c < 3; ++c)
@@ -842,10 +853,61 @@ private:
            t == "Polypoint2D" || t == "Arc2D" || t == "Circle2D" || t == "NurbsCurve";
   }
 
+  struct CollisionSurfaceHit {
+    SFVec3f point;
+    float distance;
+    SFVec3f normal{};
+    SFVec2f texCoord{};
+  };
+
+  std::optional<CollisionSurfaceHit> measureAvatarSurface(
+      const X3DNode &node, const Mat4 &world, const Ray &ray, const AvatarSweep *sweep) const {
+    const auto measureRay = [&](const NarrowHit &hit, const Ray &local, const Mat4 &inverse) {
+      const auto point = world.transformPoint(local.pointAt(hit.t));
+      return CollisionSurfaceHit{point, vec3::length(vec3::sub(point, ray.origin)),
+                                 vec3::normalize(transposeLinear(inverse).transformDirection(hit.normal)),
+                                 hit.texCoord};
+    };
+    const auto measureSweep = [](const std::optional<AvatarSurfaceHit> &hit)
+        -> std::optional<CollisionSurfaceHit> {
+      if (!hit) return std::nullopt;
+      return CollisionSurfaceHit{hit->point, hit->distance};
+    };
+    // §40.2.5: particles use their current triangles when they have a surface.
+    if (isParticles(&node)) {
+      const auto mesh = particleSource_ ? particleSource_(&node) : nullptr;
+      if (!mesh) return std::nullopt;
+      if (sweep) return measureSweep(sweepAvatar(*sweep, *mesh, world));
+      const auto inverse = world.tryInverse();
+      if (!inverse) return std::nullopt;
+      const Ray local{inverse->transformPoint(ray.origin), inverse->transformDirection(ray.direction)};
+      const auto hit = rayMesh(*mesh, local);
+      return hit && hit->t >= 0.0f ? std::optional{measureRay(*hit, local, *inverse)} : std::nullopt;
+    }
+
+    const auto geometry = geombounds::hasField(node, "geometry")
+                              ? geombounds::getNode(node, "geometry") : nullptr;
+    const auto *geom = geometry.get();
+    // A volume is placed directly and exposes its box for avatar collision.
+    if (!geom && dynamic_cast<const x3d::nodes::X3DVolumeDataNode *>(&node)) geom = &node;
+    if (!geom || isLineOrPointGeometry(geom->nodeTypeName())) return std::nullopt;
+    if (sweep) return measureSweep(sweepGeometry(*sweep, *geom, world));
+    const auto inverse = world.tryInverse();
+    if (!inverse) return std::nullopt;
+    const Ray local{inverse->transformPoint(ray.origin), inverse->transformDirection(ray.direction)};
+    const auto hit = narrowPhase(geom, geoProjection(), local, nurbsWeightMode_);
+    return hit && hit->t >= 0.0f ? std::optional{measureRay(*hit, local, *inverse)} : std::nullopt;
+  }
+
+  std::optional<AvatarSurfaceHit> sweepGeometry(const AvatarSweep &sweep,
+                                                const X3DNode &geometry,
+                                                const Mat4 &world) const;
+
   void collideWalk(const X3DNode *n, const Mat4 &worldM, const Ray &worldRay,
                    float maxDist, std::vector<const X3DNode *> &path,
                    std::vector<X3DNode *> &enclosing, WalkBudget &budget,
-                   PickResult &best, std::vector<X3DNode *> &bestGroups) const {
+                   PickResult &best, std::vector<X3DNode *> &bestGroups,
+                   const AvatarSweep *sweep) const {
     if (!budget.spend()) return;
     if (path.size() >= kMaxNestingDepth) return;
     for (const X3DNode *a : path)
@@ -859,52 +921,20 @@ private:
     const Mat4 childM =
         TransformSystem::isTransform(n) ? worldM * TransformSystem::localMatrix(n, geoProjection()) : worldM;
 
-    // §40.2.5: particles collide as their geometry type: QUAD, TRIANGLE and
-    // GEOMETRY particles by their current surface; POINT, SPRITE and LINE not.
-    if (isParticles(n)) {
-      if (const auto mesh = particleSource_ ? particleSource_(n) : nullptr) {
-        const Mat4 inv = worldM.inverse();
-        const Ray local{inv.transformPoint(worldRay.origin), inv.transformDirection(worldRay.direction)};
-        if (auto h = rayMesh(*mesh, local); h && h->t >= 0.0f) {
-          const SFVec3f wp = worldM.transformPoint(local.pointAt(h->t));
-          const float dx = wp.x - worldRay.origin.x, dy = wp.y - worldRay.origin.y,
-                      dz = wp.z - worldRay.origin.z;
-          const float d = std::sqrt(dx * dx + dy * dy + dz * dz);
-          if (d <= maxDist && (!best.hit || d < best.distance)) {
-            best.hit = true;
-            best.node = const_cast<X3DNode *>(n);
-            best.point = wp;
-            best.distance = d;
-            bestGroups = enclosing;
-          }
-        }
-      }
-    } else if (geombounds::hasField(*n, "geometry")) {
-      auto geom = geombounds::getNode(*n, "geometry");
-      // §23.4.2: all geometry collides "except IndexedLineSet and PointSet";
-      // the other line/point geometries have no surface to enter either.
-      if (geom && !isLineOrPointGeometry(geom->nodeTypeName())) {
-        Mat4 inv = worldM.inverse();
-        Ray local{inv.transformPoint(worldRay.origin),
-                  inv.transformDirection(worldRay.direction)};
-        if (auto t = intersectGeometry(geom.get(), geoProjection(), local, nurbsWeightMode_); t && *t >= 0.0f) {
-          SFVec3f wp = worldM.transformPoint(local.pointAt(*t));
-          float dx = wp.x - worldRay.origin.x, dy = wp.y - worldRay.origin.y,
-                dz = wp.z - worldRay.origin.z;
-          float d = std::sqrt(dx * dx + dy * dy + dz * dz);
-          if (d <= maxDist && (!best.hit || d < best.distance)) {
-            best.hit = true;
-            best.node = const_cast<X3DNode *>(n);
-            best.point = wp;
-            best.distance = d;
-            bestGroups = enclosing;
-          }
-        }
-      }
+    if (const auto hit = measureAvatarSurface(*n, worldM, worldRay, sweep);
+        hit && (sweep || hit->distance <= maxDist) && (!best.hit || hit->distance < best.distance)) {
+      best.hit = true;
+      best.node = const_cast<X3DNode *>(n);
+      best.point = hit->point;
+      best.distance = hit->distance;
+      best.path = path;
+      best.normal = hit->normal;
+      best.texCoord = hit->texCoord;
+      bestGroups = enclosing;
     }
 
     auto visit = [&](const X3DNode *c) {
-      collideWalk(c, childM, worldRay, maxDist, path, enclosing, budget, best, bestGroups);
+      collideWalk(c, childM, worldRay, maxDist, path, enclosing, budget, best, bestGroups, sweep);
     };
     if (isCollision) {
       if (auto proxy = geombounds::getNode(*n, "proxy")) {
@@ -948,6 +978,7 @@ private:
 
   const std::shared_ptr<const geo::GeoProjection> geoProjection_;
   const NurbsWeightMode nurbsWeightMode_;
+  const ForcedLodLevels *forcedLodLevels_ = nullptr;
   std::vector<X3DNode *> roots_;
 
   // Lazily-maintained pick index (see pickClosest). Mutable so the const pick can

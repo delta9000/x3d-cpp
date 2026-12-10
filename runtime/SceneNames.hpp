@@ -9,6 +9,7 @@
 
 #include <memory>
 #include <string>
+#include <string_view>
 #include <vector>
 
 namespace x3d::runtime::scene_names {
@@ -18,6 +19,7 @@ enum class Status {
   NoSuchName,     ///< no DEF, export or import by that name
   NotLoadedInline, ///< the node is not a loaded Inline with a DEF name
   NotExported,    ///< the Inline's scene exports no node by that name
+  NameConflict,   ///< the requested name is in use by a different kind of declaration
 };
 
 /// DEF names with a live node, sorted.
@@ -27,6 +29,8 @@ std::vector<std::string> exported(const Scene &scene);
 
 /// The node exported as `name`, or null.
 std::shared_ptr<x3d::nodes::X3DNode> exportedNode(const Scene &scene, const std::string &name);
+/// Whether a statement declares `name` as an import in this scope, even before load.
+bool isImportAlias(const Scene &scene, std::string_view name);
 /// The node imported as `alias` from a loaded Inline, or null (also while the
 /// Inline is unloaded).
 std::shared_ptr<x3d::nodes::X3DNode> importedNode(const Scene &scene, const std::string &alias);
@@ -34,7 +38,7 @@ std::shared_ptr<x3d::nodes::X3DNode> importedNode(const Scene &scene, const std:
 std::string defNameOf(const Scene &scene, const x3d::nodes::X3DNode *node);
 
 /// Name `node` `name`, replacing what the name held.
-void updateNamed(Scene &scene, const std::string &name, std::shared_ptr<x3d::nodes::X3DNode> node);
+Status updateNamed(Scene &scene, const std::string &name, std::shared_ptr<x3d::nodes::X3DNode> node);
 Status removeNamed(Scene &scene, const std::string &name);
 
 /// Export the node DEF'd `localDEF` as `as`, replacing an export of that name.

@@ -13,6 +13,13 @@ from x3d_cpp_gen.conformance.version_resolve import load_manifest
 _MANIFEST_DIR = Path("src/x3d_cpp_gen/conformance/manifests")
 
 
+def test_4_0_compressor_reduction_is_a_nonnegative_amount():
+    fields = load_manifest("4.0").nodes["DynamicsCompressor"]["fields"]
+    assert (fields["reduction"]["minInclusive"], fields["reduction"]["maxInclusive"]) == ("0", None)
+    raw = json.loads((_MANIFEST_DIR / "x3d-4.0.json").read_text())
+    assert raw["nodes"]["DynamicsCompressor"]["fields"]["reduction"]["maxInclusive"] == "0"
+
+
 def test_3_0_viewpoint_orientation_corrected_to_inputoutput():
     m = load_manifest("3.0")
     assert m.nodes["Viewpoint"]["fields"]["orientation"]["accessType"] == "inputOutput"
@@ -115,14 +122,26 @@ def test_waveshaper_curve_added_to_the_generator_model_and_only_there():
                                FIELD_TYPE_MAPPING, XS_TYPES)
     assert not any(f.name == "curve" for f in nodes["WaveShaper"].fields)   # pure parse
     applied = apply_field_additions_model("4.0", nodes)
-    assert [(a["node"], a["field"]) for a in applied] == [("WaveShaper", "curve"),
-                                                          ("BufferAudioSource", "bufferLength")]
+    assert [(a["node"], a["field"]) for a in applied] == [
+        ("WaveShaper", "curve"),
+        ("BufferAudioSource", "bufferLength"),
+        ("StreamAudioSource", "channelCount"),
+    ]
     curve = next(f for f in nodes["WaveShaper"].fields if f.name == "curve")
     assert (curve.type, curve.accessType, curve.x3d_name) == ("MFFloat", "inputOutput", "curve")
     assert curve.inherited_from is None
     assert apply_field_additions_model("4.0", nodes) == []                  # second pass: no-op
     # another version's records never touch WaveShaper
     assert all(a["node"] != "WaveShaper" for a in apply_field_additions_model("4.1", nodes))
+
+
+def test_stream_audio_source_channel_count_is_an_output_in_both_editions():
+    for version in ("4.0", "4.1"):
+        fields = load_manifest(version).nodes["StreamAudioSource"]["fields"]
+        field = fields["channelCount"]
+        assert (field["type"], field["accessType"], field["minInclusive"]) == (
+            "SFInt32", "outputOnly", "0",
+        )
 
 
 def test_4_1_nurbsset_bboxdisplay_default_follows_27_4_8():
@@ -141,6 +160,13 @@ def test_4_1_nurbsset_bboxdisplay_default_follows_27_4_8():
     assert field.default == "true"
     group = next(f for f in nodes["Group"].fields if f.x3d_name == "bboxDisplay")
     assert group.default == "false"
+
+
+def test_back_material_metadata_uses_the_one_sided_interface():
+    for version in ("4.0", "4.1"):
+        appearance = load_manifest(version).nodes["Appearance"]["fields"]
+        assert appearance["backMaterial"]["acceptableNodeTypes"] == ["X3DOneSidedMaterialNode"]
+        assert appearance["material"]["acceptableNodeTypes"] == ["X3DMaterialNode"]
 
 
 def test_generated_nurbsset_resets_the_inherited_bboxdisplay_default():

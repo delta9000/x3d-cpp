@@ -1,6 +1,6 @@
 // MediaTimeSystem.hpp — the X3DTimeDependentNode lifecycle for media nodes
 // (ISO/IEC 19775-1 §8.2.4, §16.4.2 AudioClip, §16.4.5 BufferAudioSource,
-// §18.4.6 MovieTexture).
+// §18.4.2 MovieTexture).
 // AudioClip, BufferAudioSource and MovieTexture are time-dependent:
 // startTime / stopTime / pauseTime / resumeTime / loop drive isActive, isPaused
 // and elapsedTime exactly as for a TimeSensor. This System reuses the shared
@@ -14,7 +14,7 @@
 //                 BufferAudioSource without an authored sampleRate has no
 //                 knowable seconds) the node plays until its stopTime.
 // Decoding and playback are separate (the AudioBackend / MovieDecoder seams);
-// this System only owns the timing outputs.
+// this System supplies timing outputs and the movie position for frame decoders.
 #ifndef X3D_RUNTIME_MEDIA_TIME_SYSTEM_HPP
 #define X3D_RUNTIME_MEDIA_TIME_SYSTEM_HPP
 
@@ -37,7 +37,7 @@ namespace x3d::runtime {
 // §18.4.2: the consumer reports duration after loading media; the SDK does not open it.
 inline void reportMovieDuration(X3DExecutionContext &ctx, x3d::nodes::MovieTexture &movie,
                                 SFTime seconds) {
-  ctx.postEvent(&movie, "duration_changed", std::any(seconds));
+  ctx.postOutputEvent(&movie, "duration_changed", std::any(seconds));
 }
 
 class MediaTimeSystem : public X3DTimeDependentSystem {
@@ -67,6 +67,17 @@ public:
       });
       filterContext_ = &ctx;
     }
+    if (auto *movie = dynamic_cast<x3d::nodes::MovieTexture *>(media);
+        movie && !rates_.contains(media)) {
+      const double duration = movie->getDuration_changed();
+      if (duration > 0.0 && std::isfinite(duration)) reportMovieDuration(ctx, *movie, duration);
+      else movie->emitDuration_changed(-1.0);
+      ctx.addNodeFieldWriteListener(movie, ctx.guardCallback(*this, [this, &ctx, movie](const FieldAddress &write) {
+        if (write.field != "url" && write.field != "load") return;
+        movieFrames_.erase(movie);
+        if (movie->getDuration_changed() != -1.0) reportMovieDuration(ctx, *movie, -1.0);
+      }));
+    }
     rates_[media] = authoredRate(media);
     X3DTimeDependentSystem::attach(node, ctx);
   }
@@ -79,6 +90,8 @@ public:
 
   void detach(X3DNode *node, X3DExecutionContext &ctx) override {
     rates_.erase(dynamic_cast<x3d::nodes::X3DTimeDependentNode *>(node));
+    if (auto *movie = dynamic_cast<x3d::nodes::MovieTexture *>(node))
+      movieFrames_.erase(movie);
     X3DTimeDependentSystem::detach(node, ctx);
   }
 
@@ -87,7 +100,41 @@ public:
     return it == rates_.end() ? authoredRate(node) : it->second;
   }
 
+  /// Source-media seconds for the current picture, including frozen states.
+  /// Positive infinity asks for the last frame when duration is still unknown.
+  double movieFrameTime(const x3d::nodes::MovieTexture &movie) const {
+    const double duration = movie.getDuration_changed();
+    const bool known = std::isfinite(duration) && duration > 0.0;
+    const auto found = movieFrames_.find(&movie);
+    if (found == movieFrames_.end())
+      return movie.getSpeed() < 0.0f
+          ? (known ? duration : std::numeric_limits<double>::infinity()) : 0.0;
+    const auto &sample = found->second;
+    if (sample.speed == 0.0) return 0.0;
+    if (!known)
+      return sample.speed < 0.0 ? std::numeric_limits<double>::infinity()
+                                : sample.elapsed * sample.speed;
+    double position;
+    if (sample.hadDuration) {
+      position = duration * sample.fraction;
+    } else {
+      const double elapsed = sample.elapsed * std::fabs(sample.speed);
+      position = sample.loop ? std::fmod(elapsed, duration) : std::min(elapsed, duration);
+    }
+    return sample.speed < 0.0 ? duration - position : position;
+  }
+
 protected:
+  void emitCycleOutputs(x3d::nodes::X3DTimeDependentNode *node, double fraction,
+                        double, double elapsed, X3DExecutionContext &) override {
+    saveMovieFrame(node, fraction, elapsed);
+  }
+
+  void samplePause(x3d::nodes::X3DTimeDependentNode *node, double fraction,
+                   double elapsed) override {
+    saveMovieFrame(node, fraction, elapsed);
+  }
+
   bool readEnabled(x3d::nodes::X3DTimeDependentNode *node) const override {
     if (auto *a = dynamic_cast<x3d::nodes::AudioClip *>(node)) return a->getEnabled();
     if (auto *m = dynamic_cast<x3d::nodes::MovieTexture *>(node)) return m->getEnabled();
@@ -107,15 +154,12 @@ protected:
     } else if (auto *m = dynamic_cast<x3d::nodes::MovieTexture *>(node)) {
       duration = m->getDuration_changed();
     } else if (auto *b = dynamic_cast<x3d::nodes::BufferAudioSource *>(node)) {
-      // §16.4.5: bufferDuration is the seconds to use (0 = the whole buffer);
-      // the whole buffer's seconds are knowable only with a sampleRate — a 0
-      // sampleRate means the context rate, unknown here. The buffer holds
-      // interleaved frames; a url asset reports its frames through length.
+      // §16.4.5: duration is the frame count divided by sample rate.
+      // For a URL asset the sound system publishes both after decoding.
       const auto channels = static_cast<std::size_t>(std::max(1, b->getNumberOfChannels()));
       const double frames = b->getBuffer().empty() ? double(std::max(0, b->getLength()))
                                                    : double(b->getBuffer().size() / channels);
-      if (b->getBufferDuration() > 0.0) duration = b->getBufferDuration();
-      else if (b->getSampleRate() > 0.0f && frames > 0.0)
+      if (b->getSampleRate() > 0.0f && frames > 0.0)
         duration = frames / b->getSampleRate();
     }
     const double rate = playbackRate(node);
@@ -126,8 +170,32 @@ protected:
   }
 
 private:
+  struct MovieFrameSample {
+    double elapsed;
+    double speed;
+    double fraction;
+    bool hadDuration;
+    bool loop;
+  };
+
+  void saveMovieFrame(x3d::nodes::X3DTimeDependentNode *node, double fraction,
+                      double elapsed) {
+    const auto *movie = dynamic_cast<x3d::nodes::MovieTexture *>(node);
+    if (!movie) return;
+    const double duration = movie->getDuration_changed();
+    const bool loop = movie->getLoop();
+    // TimeSensor emits 1 at a looping boundary. A movie starts its new cycle.
+    if (loop && fraction == 1.0) fraction = 0.0;
+    movieFrames_.insert_or_assign(movie, MovieFrameSample{
+        std::max(elapsed, 0.0), playbackRate(node), fraction,
+        std::isfinite(duration) && duration > 0.0, loop});
+  }
+
   static double authoredRate(const x3d::nodes::X3DTimeDependentNode *node) {
-    if (auto *a = dynamic_cast<const x3d::nodes::AudioClip *>(node)) return a->getPitch();
+    if (const auto *clip = dynamic_cast<const x3d::nodes::AudioClip *>(node)) {
+      const auto rate = clip->getPitch();
+      return std::isfinite(rate) && rate > 0.0f ? rate : 1.0f;
+    }
     if (auto *m = dynamic_cast<const x3d::nodes::MovieTexture *>(node)) return m->getSpeed();
     // §16.4.5: computedPlaybackRate = playbackRate * 2^(detune/1200).
     if (auto *b = dynamic_cast<const x3d::nodes::BufferAudioSource *>(node))
@@ -137,6 +205,7 @@ private:
 
   X3DExecutionContext *filterContext_ = nullptr;
   std::unordered_map<const x3d::nodes::X3DTimeDependentNode *, double> rates_;
+  std::unordered_map<const x3d::nodes::MovieTexture *, MovieFrameSample> movieFrames_;
 };
 
 } // namespace x3d::runtime

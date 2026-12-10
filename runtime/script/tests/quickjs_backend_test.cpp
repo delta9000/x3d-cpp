@@ -53,6 +53,7 @@ TEST_CASE("quickjs backend: the call budget stops a script that never returns") 
     backend.invoke(h, "go", std::any(1.0), X3DFieldType::SFTime, 1.0);
     CHECK_MESSAGE((Clock::now() - start < limit), (std::string("T15g: ") + c.what + " is interrupted"));
     backend.invoke(h, "fine", std::any(1.0), X3DFieldType::SFTime, 2.0);
+    ctx.process();
     std::any ok = ctx.authorFields().getValue(script, "ok");
     CHECK_MESSAGE((ok.has_value() && std::any_cast<float>(ok) == 7.0f), (std::string("T15g: script still works after ") + c.what));
     backend.shutdown(h);
@@ -101,6 +102,7 @@ TEST_CASE("quickjs backend: the memory limit stops unbounded allocation") {
   backend.invoke(h, "go", std::any(1.0), X3DFieldType::SFTime, 1.0);
   CHECK_MESSAGE((Clock::now() - start < budget / 2), "T15h: unbounded allocation is stopped by the memory limit");
   backend.invoke(h, "fine", std::any(1.0), X3DFieldType::SFTime, 2.0);
+  ctx.process();
   std::any ok = ctx.authorFields().getValue(script, "ok");
   CHECK_MESSAGE((ok.has_value() && std::any_cast<float>(ok) == 7.0f), "T15h: script still works after hitting the memory limit");
   backend.shutdown(h);
@@ -137,6 +139,7 @@ TEST_CASE("quickjs backend: one script at its memory cap leaves others their bud
   CHECK_MESSAGE((hog != kInvalidScriptHandle && other != kInvalidScriptHandle), "T15j: load two scripts");
   backend.invoke(hog, "go", std::any(1.0), X3DFieldType::SFTime, 1.0);
   backend.invoke(other, "go", std::any(1.0), X3DFieldType::SFTime, 1.0);
+  ctx.process();
   std::any ok = ctx.authorFields().getValue(otherScript, "ok");
   CHECK_MESSAGE((ok.has_value() && std::any_cast<float>(ok) == 8.0f), "T15j: a script at its memory cap leaves others their own budget");
   backend.shutdown(hog);
@@ -162,6 +165,7 @@ TEST_CASE("quickjs backend: ES2015 Date subclassing") {
       "}");
   CHECK_MESSAGE((h != kInvalidScriptHandle), "T18: load Date subclass script");
   backend.initialize(h);
+  fix.ctx.process();
   std::any sk = fix.ctx.authorFields().getValue(fix.script, "subclassOk");
   CHECK_MESSAGE((sk.has_value() && std::any_cast<bool>(sk)), "T18: class SubDate extends Date instanceof SubDate holds");
   backend.shutdown(h);

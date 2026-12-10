@@ -22,17 +22,23 @@ DISTANCE = 6.0
 FRONT = 1.0  # half the box size: the front faces sit at z = 1.
 
 
-def render(tmp, name, material, local_enabled):
+def render(tmp, name, material, local_enabled, scaled=False):
     scene = tmp / f'{name}.x3d'
     output = tmp / f'{name}.ppm'
     box = f'<Shape><Appearance>{material}</Appearance><Box size="2 2 2"/></Shape>'
+    global_fog = '<Fog color="0 0 1" visibilityRange="2"/>'
+    local_fog = f'<LocalFog color="0 1 0" visibilityRange="2" enabled="{local_enabled}"/>'
+    if scaled:
+        global_fog = f'<Transform translation="6 5 4" scale="4 4 1">{global_fog}</Transform>'
+        local_fog = (f'<Transform scale="4 4 1">{local_fog}'
+                     f'<Transform scale="0.25 0.25 1">{box}</Transform></Transform>')
+    else:
+        local_fog += box
     scene.write_text(f'''<X3D profile="Full" version="4.0"><Scene>
 <Background skyColor="0 0 0"/>
 <Viewpoint position="0 0 {DISTANCE}"/><NavigationInfo headlight="false"/>
-<Fog color="0 0 1" visibilityRange="2"/>
-<Transform translation="-1.5 0 0"><Group>
-<LocalFog color="0 1 0" visibilityRange="2" enabled="{local_enabled}"/>{box}
-</Group></Transform>
+{global_fog}
+<Transform translation="-1.5 0 0">{local_fog}</Transform>
 <Transform translation="1.5 0 0">{box}</Transform>
 </Scene></X3D>''')
     render_gl(renderer, scene, output)
@@ -83,6 +89,9 @@ with tempfile.TemporaryDirectory() as directory:
         scoped = render(tmp, f'{name}-local', material, 'true')
         assert near(scoped(-1.5), (0, 255, 0)), (name, scoped(-1.5))
         assert near(scoped(1.5), (0, 0, 255)), (name, scoped(1.5))
+        scaled = render(tmp, f'{name}-scaled', material, 'true', scaled=True)
+        assert near(scaled(-1.5), (0, 255, 0)), (name, 'local fog frame', scaled(-1.5))
+        assert near(scaled(1.5), (0, 0, 255)), (name, 'global fog frame', scaled(1.5))
         disabled = render(tmp, f'{name}-disabled', material, 'false')
         assert near(disabled(-1.5), (0, 0, 255)), (name, disabled(-1.5))
         assert near(disabled(1.5), (0, 0, 255)), (name, disabled(1.5))

@@ -2,6 +2,7 @@
 
 #include "FieldRead.hpp"
 #include "PathConfine.hpp"
+#include "Texture3D.hpp"
 #include "GeometryBounds.hpp"
 #include "NavigationSystem.hpp"
 #include "x3d/nodes/NavigationInfo.hpp"
@@ -15,6 +16,7 @@
 #include "EcmaScriptBackend.hpp"
 #endif
 
+#include "SceneInfo.hpp"
 #include <algorithm>
 #include <array>
 #include <atomic>
@@ -48,6 +50,8 @@ using x3d::core::FieldInfo;
 struct x3d_doc {
   sdk::X3DDocument document;
   std::string baseDir;
+  x3d::codec::ProtoDeclarationResolver pendingProtoResolver{};
+  runtime::InlineResolver deferredInlineResolver{};
 };
 
 struct x3d_cancel {
@@ -74,12 +78,13 @@ struct x3d_session {
     const x3d_node *node;
     std::string field;
     runtime::FieldValue value;
+    bool viewpointSelection = false;
   };
 
   const std::thread::id thread = std::this_thread::get_id();
   bool busy = false;
   bool failed = false;
-  bool inHook = false; // inside a host shader validator or glyph handler
+  bool inHook = false; // inside a shader or glyph callback
   const x3d_cancel *cancel = nullptr;
   bool needsSnapshot = false; // a snapshot or delta was cancelled
   std::optional<double> lastTick;
@@ -101,6 +106,7 @@ struct x3d_session {
   mutable std::vector<x3d_string> renderedTextureUrls;
   x3d_anchor_handler anchorHandler = nullptr;
   void *anchorUser = nullptr;
+  const sdk::AnchorActivation *anchorCandidate = nullptr;
   x3d_browser_handler browserHandler = nullptr;
   void *browserUser = nullptr;
   // How a replaceWorld document loads its Inline and EXTERNPROTO urls: the
@@ -121,9 +127,11 @@ struct x3d_mesh {
   std::vector<float> positions;
   std::vector<float> normals;
   std::vector<std::vector<float>> texcoordSets;
+  std::vector<float> glyphTexcoords;
   std::vector<float> colors;
   std::vector<float> tangents;
   std::vector<float> texcoords3;
+  std::vector<std::vector<float>> texcoordSets3;
   // §31.4.2 streams with one value per vertex, pointing into `source`.
   std::vector<const runtime::extract::MeshData::VertexAttribute *> attributes;
 };
@@ -158,6 +166,7 @@ struct TextureCopy {
 
 struct x3d_material {
   runtime::extract::MaterialDesc desc;
+  bool volumeBoxDefault = false;
   std::vector<x3d::c_api::TextureCopy> textures;
   std::unique_ptr<x3d_material> back;
 };
@@ -287,7 +296,7 @@ void checkThread(const x3d_session &session) {
 template <class Session> Session &checkedSession(Session *pointer) {
   auto &session = required(pointer);
   checkThread(session);
-  require(!session.inHook, X3D_ERR_BUSY, "no session calls from a shader validator or glyph handler");
+  require(!session.inHook, X3D_ERR_BUSY, "no session calls from a shader or glyph callback");
   require(!session.failed, X3D_ERR_SESSION_FAILED, "session failed and must be destroyed");
   return session;
 }
@@ -338,9 +347,10 @@ std::string serialize(const sdk::X3DDocument &doc, x3d_encoding encoding) {
 // Live while the node is in the scene and its DEF still names it.
 std::shared_ptr<sdk::X3DNode> resolve(const x3d_session &session, const x3d_node &handle) {
   // An anonymous handle (no DEF name) follows its node until it is detached.
-  if (handle.def.empty()) return session.runtime->context().lockById(handle.id);
-  auto node = session.runtime->scene().resolve(handle.def);
-  if (node && session.runtime->nodeById(handle.id) == node.get()) return node;
+  const auto &context = session.runtime->context();
+  auto node = handle.def.empty() ? context.lockById(handle.id) : session.runtime->scene().resolve(handle.def);
+  if (node && !context.isStaticDescendant(node.get()) && session.runtime->nodeById(handle.id) == node.get())
+    return node;
   return {};
 }
 
@@ -354,37 +364,9 @@ std::shared_ptr<sdk::X3DNode> checkedNode(const x3d_session &session, const x3d_
 
 FieldInfo findField(const x3d_session &session, const sdk::X3DNode &node, const char *name) {
   require(name && *name, X3D_ERR_ARGUMENT, "field name is empty");
-  if (const auto *field = runtime::findField(node, name)) return *field;
   auto &context = session.runtime->context();
-  for (auto &field : context.authorFields().authorFields(node))
-    if (field.x3dName == name) return std::move(field);
-  // An IS-connected PROTO interface field: named and accessed as declared,
-  // with the first body field's storage. Writes and listeners go through the
-  // context, which resolves the interface field the same way.
-  if (auto iface = context.protoInterfaceField(&node, name)) {
-    const auto target = iface->targets.front();
-    auto body = runtime::findEffectiveField(*target.node, context.authorFields(), target.field);
-    if (body) {
-      FieldInfo field = std::move(*body);
-      field.x3dName = iface->name;
-      field.access = iface->access;
-      field.view = nullptr; // a borrowed view would read `node`, not the body node
-      if (field.get)
-        field.get = [get = field.get, at = target.node](const sdk::X3DNode &) { return get(*at); };
-      if (field.getEnumString)
-        field.getEnumString = [get = field.getEnumString, at = target.node](const sdk::X3DNode &) {
-          return get(*at);
-        };
-      if (field.set)
-        field.set = [set = field.set, at = target.node](sdk::X3DNode &, const std::any &v) {
-          set(*at, v);
-        };
-      if (field.setEnumString)
-        field.setEnumString = [set = field.setEnumString, at = target.node](
-                                  sdk::X3DNode &, const std::string &v) { set(*at, v); };
-      return field;
-    }
-  }
+  if (auto iface = context.protoFieldInfo(node, name)) return std::move(*iface);
+  if (auto field = runtime::findEffectiveField(node, context.authorFields(), name)) return std::move(*field);
   throw Error{X3D_ERR_NOT_FOUND, "unknown field"};
 }
 
@@ -413,8 +395,9 @@ const x3d_node *handleFor(const x3d_session &session, const sdk::X3DNode *node) 
   return handleFor(session, session.runtime->idOf(node), node);
 }
 
-void notifyAnchor(x3d_session &session, const sdk::AnchorActivation &activation) {
-  if (!session.anchorHandler) return;
+template<class Callback>
+auto withAnchorActivation(x3d_session &session, const sdk::AnchorActivation &activation,
+                          Callback callback) {
   std::vector<x3d_string> urls, parameters;
   for (const auto &url : activation.url) urls.push_back({url.data(), url.size()});
   for (const auto &p : activation.parameter) parameters.push_back({p.data(), p.size()});
@@ -426,7 +409,13 @@ void notifyAnchor(x3d_session &session, const sdk::AnchorActivation &activation)
   const x3d_anchor_activation view{anchor, urls.data(), urls.size(), parameters.data(),
                                    parameters.size(), activation.baseUrl.c_str(),
                                    activation.description.c_str()};
-  session.anchorHandler(session.anchorUser, &view);
+  struct RestoreCandidate {
+    x3d_session &session;
+    const sdk::AnchorActivation *previous;
+    ~RestoreCandidate() { session.anchorCandidate = previous; }
+  } restore{session, std::exchange(session.anchorCandidate,
+                                  activation.checkWorld ? &activation : nullptr)};
+  return callback(&view);
 }
 
 void notifyBrowserRequest(x3d_session &session, const runtime::BrowserRequest &request) {
@@ -461,6 +450,9 @@ void requireInteractive(const x3d_session &session) { (void)navigationOf(session
 std::vector<std::shared_ptr<sdk::X3DNode>> viewpointsOf(const x3d_session &session) {
   std::vector<std::shared_ptr<sdk::X3DNode>> viewpoints;
   std::unordered_set<const sdk::X3DNode *> seen;
+  const auto &scene = session.runtime->scene();
+  const auto &context = session.runtime->context();
+  const auto peers = runtime::protoPeersInSceneOrder(scene);
   std::function<void(const std::shared_ptr<sdk::X3DNode> &, std::size_t)> walk =
       [&](const std::shared_ptr<sdk::X3DNode> &node, std::size_t depth) {
         if (!node || depth >= x3d::kMaxNestingDepth || !seen.insert(node.get()).second) return;
@@ -469,10 +461,16 @@ std::vector<std::shared_ptr<sdk::X3DNode>> viewpointsOf(const x3d_session &sessi
         runtime::forEachChildNode(*node, [&](const FieldInfo &, const std::shared_ptr<sdk::X3DNode> &c) {
           walk(c, depth + 1);
         });
+        const auto placement = peers.find(node.get());
+        if (placement != peers.end())
+          for (const auto *peer : placement->second) walk(context.sceneNodeRef(peer), depth + 1);
       };
-  const auto &scene = session.runtime->scene();
   for (const auto &root : scene.rootNodes) walk(root, 0);
-  for (const auto &peer : scene.protoPeerNodes) walk(peer, 0);
+  std::unordered_set<const sdk::X3DNode *> placed;
+  for (const auto &[primary, secondaries] : peers)
+    placed.insert(secondaries.begin(), secondaries.end());
+  for (const auto &peer : scene.protoPeerNodes)
+    if (!placed.contains(peer.get())) walk(peer, 0);
   return viewpoints;
 }
 
@@ -595,7 +593,8 @@ std::vector<float> flattenN(const std::vector<V> &source, float (*get)(const V &
 /// The texture coordinate sets copyMesh keeps for `m`.
 std::size_t texcoordSetCount(const runtime::extract::MeshData &m) {
   const std::size_t n = m.positions.size();
-  if (m.texcoordSets.empty()) return m.texcoords.size() == n && n ? 1 : 0;
+  if (m.texcoordSets.empty())
+    return !m.isGlyphMesh && m.texcoords.size() == n && n ? 1 : 0;
   return static_cast<std::size_t>(std::count_if(m.texcoordSets.begin(), m.texcoordSets.end(),
                                                 [n](const auto &set) { return set.size() == n; }));
 }
@@ -620,10 +619,23 @@ std::unique_ptr<x3d_mesh> copyMesh(runtime::extract::MeshRef source) {
   mesh->positions = flatten(m.positions);
   if (m.hasNormals && m.normals.size() == n) mesh->normals = flatten(m.normals);
   const auto uv = [](const SFVec2f &v, std::size_t i) { return i == 0 ? v.x : v.y; };
+  const auto str = [](const SFVec3f &v, std::size_t i) {
+    return i == 0 ? v.x : i == 1 ? v.y : v.z;
+  };
+  if (m.isGlyphMesh && m.texcoords.size() == n && n)
+    mesh->glyphTexcoords = flattenN<SFVec2f, 2>(m.texcoords, uv);
   if (!m.texcoordSets.empty()) {
-    for (const auto &set : m.texcoordSets)
-      if (set.size() == n) mesh->texcoordSets.push_back(flattenN<SFVec2f, 2>(set, uv));
-  } else if (m.texcoords.size() == n && n) {
+    for (std::size_t i = 0; i < m.texcoordSets.size(); ++i) {
+      const auto &set = m.texcoordSets[i];
+      if (set.size() != n) continue;
+      mesh->texcoordSets.push_back(flattenN<SFVec2f, 2>(set, uv));
+      if (!m.texcoordSets3.empty()) {
+        const auto &set3 = m.texcoordSets3[std::min(i, m.texcoordSets3.size() - 1)];
+        auto &dest = mesh->texcoordSets3.emplace_back();
+        if (set3.size() == n && n) dest = flattenN<SFVec3f, 3>(set3, str);
+      }
+    }
+  } else if (!m.isGlyphMesh && m.texcoords.size() == n && n) {
     mesh->texcoordSets.push_back(flattenN<SFVec2f, 2>(m.texcoords, uv));
   }
   if (m.hasColors && m.colors.size() == n)
@@ -635,9 +647,7 @@ std::unique_ptr<x3d_mesh> copyMesh(runtime::extract::MeshRef source) {
       return i == 0 ? t.x : i == 1 ? t.y : i == 2 ? t.z : t.w;
     });
   if (m.texcoords3.size() == n && n)
-    mesh->texcoords3 = flattenN<SFVec3f, 3>(m.texcoords3, [](const SFVec3f &v, std::size_t i) {
-      return i == 0 ? v.x : i == 1 ? v.y : v.z;
-    });
+    mesh->texcoords3 = flattenN<SFVec3f, 3>(m.texcoords3, str);
   for (const auto &attribute : m.vertexAttributes)
     if (attribute.components && attribute.values.size() / attribute.components == n &&
         attribute.values.size() % attribute.components == 0)
@@ -723,24 +733,13 @@ x3d::c_api::TextureCopy copyTexture(const runtime::extract::TextureRef &ref) {
     break;
   case Ref::Source::Tex3D: {
     t.source = X3D_TEXTURE_3D;
-    copyStages(ref.tex3dSlices);
-    const auto &v = ref.tex3d;
-    const uint32_t c = v.numComponents;
-    if (v.width && v.height && v.depth && c >= 1 && c <= 4 &&
-        v.texels.size() >= std::size_t(v.width) * v.height * v.depth * c) {
-      t.width = v.width;
-      t.height = v.height;
-      t.depth = v.depth;
-      const std::size_t n = std::size_t(v.width) * v.height * v.depth;
-      t.rgba.resize(n * 4);
-      for (std::size_t i = 0; i < n; ++i) {
-        const uint8_t *p = v.texels.data() + i * c;
-        uint8_t *q = t.rgba.data() + i * 4;
-        q[0] = p[0];
-        q[1] = c >= 3 ? p[1] : p[0];
-        q[2] = c >= 3 ? p[2] : p[0];
-        q[3] = c == 2 ? p[1] : c == 4 ? p[3] : 255;
-      }
+    if (!ref.tex3dSlices.empty()) {
+      copyStages(ref.tex3dSlices);
+    } else if (auto volume = runtime::extract::volumeOf(ref)) {
+      t.width = volume->width;
+      t.height = volume->height;
+      t.depth = volume->depth;
+      t.rgba = std::move(volume->rgba);
     }
     break;
   }
@@ -751,7 +750,8 @@ x3d::c_api::TextureCopy copyTexture(const runtime::extract::TextureRef &ref) {
     t.target = reinterpret_cast<std::uintptr_t>(ref.rendered.node);
     break;
   }
-  if (t.rgba.empty() && ref.resolvedPixels.ready() && ref.resolvedPixels.pixels) {
+  if (ref.source != Ref::Source::Tex3D && t.rgba.empty() &&
+      ref.resolvedPixels.ready() && ref.resolvedPixels.pixels) {
     const auto &px = *ref.resolvedPixels.pixels;
     const std::size_t layers = std::max<uint32_t>(1, px.layers);
     if (px.rgba.size() == std::size_t(px.width) * px.height * 4 * layers) {
@@ -766,12 +766,14 @@ x3d::c_api::TextureCopy copyTexture(const runtime::extract::TextureRef &ref) {
   return t;
 }
 
-std::unique_ptr<x3d_material> copyMaterial(const runtime::extract::MaterialDesc &desc) {
+std::unique_ptr<x3d_material> copyMaterial(const runtime::extract::MaterialDesc &desc,
+                                           bool volumeBoxDefault) {
   auto material = std::make_unique<x3d_material>();
   material->desc = desc;
+  material->volumeBoxDefault = volumeBoxDefault;
   material->desc.backMaterial.reset();
   for (const auto &ref : desc.textures) material->textures.push_back(copyTexture(ref));
-  if (desc.backMaterial) material->back = copyMaterial(*desc.backMaterial);
+  if (desc.backMaterial) material->back = copyMaterial(*desc.backMaterial, volumeBoxDefault);
   return material;
 }
 
@@ -876,6 +878,11 @@ std::unique_ptr<x3d_shader> copyShader(const runtime::extract::ShaderProgramDesc
 // x3d_shader_stage numbers the SDK stages in order, from 1.
 static_assert(int(runtime::extract::ShaderStageDesc::Stage::TessEval) + 1 ==
               X3D_SHADER_TESS_EVALUATION);
+
+x3d_shader_stage_data shaderStageView(const runtime::extract::ShaderStageDesc &stage) {
+  return {static_cast<x3d_shader_stage>(stage.stage) + 1,
+          {stage.source.data(), stage.source.size()}, stage.entryPoint.c_str()};
+}
 
 x3d_texture_data textureView(const x3d::c_api::TextureCopy &t) {
   x3d_texture_data out{};
@@ -1179,6 +1186,7 @@ runtime::extract::AssetResolver assetResolverFor(x3d_resource_handler handler, v
     case K::Font: k = X3D_RESOURCE_FONT; break;
     case K::ExternalGeometry: k = X3D_RESOURCE_EXTERNAL_GEOMETRY; break;
     case K::Script: k = X3D_RESOURCE_SCRIPT; break;
+    case K::Metadata: k = X3D_RESOURCE_METADATA; break;
     case K::Anchor: return runtime::extract::AssetResult::makeFailed(); // never fetched
     }
     const uint8_t *data = nullptr;
@@ -1306,6 +1314,7 @@ struct LoadSettings {
   const char *baseDir = nullptr;
   x3d_resource_handler handler = nullptr;
   void *user = nullptr;
+  bool deferExternProtos = false;
 };
 
 LoadSettings loadSettings(const x3d_load_options *opts) {
@@ -1317,6 +1326,7 @@ LoadSettings loadSettings(const x3d_load_options *opts) {
   settings.baseDir = X3D_LOAD_OPTION(opts, base_dir).value_or(nullptr);
   settings.handler = X3D_LOAD_OPTION(opts, resource_handler).value_or(nullptr);
   settings.user = X3D_LOAD_OPTION(opts, resource_user).value_or(nullptr);
+  settings.deferExternProtos = X3D_LOAD_OPTION(opts, defer_extern_protos).value_or(0) != 0;
   if (const auto *cancel = X3D_LOAD_OPTION(opts, cancel).value_or(nullptr))
     settings.limits.budget.cancel = &cancel->requested;
   const double timeout = X3D_LOAD_OPTION(opts, timeout_seconds).value_or(0.0);
@@ -1409,17 +1419,27 @@ x3d_status x3d_doc_load_memory_with_options(const char *data, size_t size,
             "document exceeds the input byte limit");
     auto base = baseDirectory(settings.baseDir);
     sdk::LoadResult loaded;
+    x3d::codec::ProtoDeclarationResolver pendingResolver;
+    runtime::InlineResolver deferredInline;
     if (settings.handler) {
-      const auto loaders =
-          x3d::codec::assetResolversFrom(assetResolverFor(settings.handler, settings.user));
+      const auto mode = settings.deferExternProtos ? x3d::codec::InlineExternProtos::Defer
+                                                  : x3d::codec::InlineExternProtos::Wait;
+      auto loaders = x3d::codec::assetResolversFrom(assetResolverFor(settings.handler, settings.user),
+                                                    sdk::Encoding::Unknown, {}, mode);
       loaded = sdk::loadDocument(std::string(data, size), settings.encoding, base, loaders.proto,
                                  loaders.inlineScene, settings.limits);
+      if (settings.deferExternProtos && loaded.status == sdk::LoadResult::Status::Pending) {
+        if (loaded.document.scene.canResumeExternProtos())
+          pendingResolver = std::move(loaders.proto);
+      }
+      if (settings.deferExternProtos) deferredInline = std::move(loaders.inlineScene);
     } else {
       loaded = sdk::loadDocument(std::string(data, size), settings.encoding, base,
                                  settings.limits);
     }
-    checkLoad(loaded);
-    result = new x3d_doc{std::move(loaded.document), std::move(base)};
+    if (!pendingResolver) checkLoad(loaded);
+    result = new x3d_doc{std::move(loaded.document), std::move(base), std::move(pendingResolver),
+                         std::move(deferredInline)};
   });
 }
 
@@ -1523,16 +1543,36 @@ x3d_status x3d_session_create_with_options(x3d_doc **doc, const x3d_session_opti
     auto session = std::make_unique<x3d_session>();
     sdk::SessionOptions options;
     options.baseUrl = std::move(consumed->baseDir);
-    options.inlineResolver = x3d::codec::makeLocalFileInlineResolver(options.baseUrl);
+    options.protoResolver = std::move(consumed->pendingProtoResolver);
+    const bool deferInlineExterns = bool(consumed->deferredInlineResolver);
+    options.inlineResolver = deferInlineExterns ? std::move(consumed->deferredInlineResolver)
+        : x3d::codec::makeLocalFileInlineResolver(options.baseUrl);
     if (opts) {
       options.interactive = opts->interactive != 0;
       session->anchorHandler = opts->anchor_handler;
       session->anchorUser = opts->anchor_user;
       if (opts->anchor_handler)
         options.anchorActivationHandler = [state = session.get()](const sdk::AnchorActivation &a) {
-          notifyAnchor(*state, a);
+          withAnchorActivation(*state, a, [&](const auto *view) {
+            state->anchorHandler(state->anchorUser, view);
+          });
         };
     }
+    if (has(offsetof(x3d_session_options, anchor_candidate_user), sizeof(void *)) &&
+        opts->anchor_candidate_handler)
+      options.anchorCandidateHandler =
+          [state = session.get(), handler = opts->anchor_candidate_handler,
+           user = opts->anchor_candidate_user](const sdk::AnchorActivation &activation,
+                                               const auto &request) {
+            const auto status = withAnchorActivation(*state, activation, [&](const auto *view) {
+              return handler(user, view, request.candidate);
+            });
+            switch (status) {
+            case X3D_RESOURCE_READY: return sdk::AssetStatus::Ready;
+            case X3D_RESOURCE_PENDING: return sdk::AssetStatus::Pending;
+            default: return sdk::AssetStatus::Failed;
+            }
+          };
     if (has(offsetof(x3d_session_options, cancel), sizeof(const x3d_cancel *)) && opts->cancel) {
       session->cancel = opts->cancel;
       options.budget.cancel = &opts->cancel->requested;
@@ -1542,7 +1582,10 @@ x3d_status x3d_session_create_with_options(x3d_doc **doc, const x3d_session_opti
     if (has(offsetof(x3d_session_options, resource_user), sizeof(void *)) &&
         opts->resource_handler) {
       options.assetResolver = assetResolverFor(opts->resource_handler, opts->resource_user);
-      options.inlineResolver = x3d::codec::assetResolversFrom(options.assetResolver).inlineScene;
+      const auto mode = deferInlineExterns ? x3d::codec::InlineExternProtos::Defer
+                                          : x3d::codec::InlineExternProtos::Wait;
+      options.inlineResolver = x3d::codec::assetResolversFrom(options.assetResolver,
+                                                              sdk::Encoding::Unknown, {}, mode).inlineScene;
       // The handler gets urls resolved against the requesting document's base.
       options.assetResolverWithBase = [resolver = options.assetResolver](
                                           const std::string &url, runtime::extract::AssetKind kind,
@@ -1575,6 +1618,22 @@ x3d_status x3d_session_create_with_options(x3d_doc **doc, const x3d_session_opti
           };
     if (has(offsetof(x3d_session_options, glyph_user), sizeof(void *)) && opts->glyph_handler)
       options.meshOptions.fontMetrics = glyphMetricsFor(opts->glyph_handler, opts->glyph_user, session.get());
+    if (has(offsetof(x3d_session_options, shader_stage_user), sizeof(void *)) &&
+        opts->shader_stage_compiler) {
+      options.meshOptions.shaders.compiler =
+          [compiler = opts->shader_stage_compiler, user = opts->shader_stage_user,
+           state = session.get()](const runtime::extract::ShaderStageDesc &stage) {
+            const auto view = shaderStageView(stage);
+            const char *error = nullptr;
+            const bool outer = std::exchange(state->inHook, true);
+            const bool valid = compiler(user, &view, &error) != 0;
+            state->inHook = outer;
+            return runtime::extract::ShaderValidation{
+                valid, valid ? std::string() : std::string(error ? error : "rejected by the host")};
+          };
+    }
+    if (has(offsetof(x3d_session_options, world_url), sizeof(const char *)) && opts->world_url)
+      options.scripts.worldUrl = opts->world_url;
     if (has(offsetof(x3d_session_options, scripts), sizeof(uint8_t)) && opts->scripts) {
       auto engine = makeScriptEngine();
       require(engine != nullptr, X3D_ERR_UNSUPPORTED, "this library was built without a Script engine");
@@ -1582,9 +1641,6 @@ x3d_status x3d_session_create_with_options(x3d_doc **doc, const x3d_session_opti
       options.scripts.sceneFactory = x3d::codec::makeStringSceneFactory();
       if (!options.assetResolverWithBase)
         options.scripts.resolver = runtime::io::file::makeFileResolver(options.baseUrl);
-      if (has(offsetof(x3d_session_options, world_url), sizeof(const char *)) &&
-          opts->world_url)
-        options.scripts.worldUrl = opts->world_url;
       if (has(offsetof(x3d_session_options, browser_user), sizeof(void *)) &&
           opts->browser_handler) {
         session->browserHandler = opts->browser_handler;
@@ -1629,6 +1685,16 @@ x3d_status x3d_world_document(const x3d_world *world, x3d_doc **out) {
   });
 }
 
+x3d_status x3d_session_check_anchor_world(const x3d_session *pointer, const x3d_doc *world) {
+  return boundary([&] {
+    const auto &session = checkedSession(pointer);
+    require(session.anchorCandidate, X3D_ERR_ARGUMENT,
+            "Anchor world checks require an active candidate callback");
+    require(session.anchorCandidate->checkWorld(required(world).document.scene),
+            X3D_ERR_UNSUPPORTED, "Anchor world exceeds its source document's component capabilities");
+  });
+}
+
 x3d_status x3d_session_tick(x3d_session *pointer, double now_seconds) {
   return boundary([&] {
     auto &session = checkedSession(pointer);
@@ -1645,7 +1711,9 @@ x3d_status x3d_session_tick(x3d_session *pointer, double now_seconds) {
     auto pending = std::exchange(session.pending, {});
     for (auto &entry : pending) {
       if (auto node = resolve(session, *entry.node)) {
-        (void)session.runtime->context().postEvent(node.get(), entry.field, entry.value);
+        auto &ctx = session.runtime->context();
+        if (entry.viewpointSelection) (void)ctx.postViewpointSelection(node.get());
+        else (void)ctx.postEvent(node.get(), entry.field, entry.value);
         keepAlive.push_back(std::move(node));
       }
     }
@@ -1680,7 +1748,8 @@ x3d_status x3d_session_find_def(const x3d_session *pointer, const char *def_name
     auto &session = checkedSession(pointer);
     require(def_name && *def_name, X3D_ERR_ARGUMENT, "DEF name is empty");
     auto node = session.runtime->scene().resolve(def_name);
-    require(bool(node), X3D_ERR_NOT_FOUND, "unknown DEF name");
+    require(node && !session.runtime->context().isStaticDescendant(node.get()),
+            X3D_ERR_NOT_FOUND, "unknown DEF name");
     const auto id = session.runtime->idOf(node);
     auto &handles = session.nodes[def_name];
     if (handles.empty() || handles.back()->id != id)
@@ -1730,23 +1799,19 @@ x3d_status x3d_session_add_field_listener(x3d_session *pointer, const x3d_node *
     require(info.access == AccessType::InputOutput || info.access == AccessType::OutputOnly,
             X3D_ERR_NOT_READABLE, "listeners require inputOutput or outputOnly fields");
     x3d::c_api::checkReadable(info);
-    // The listener follows the DEF binding: it stays quiet once the DEF names
-    // another node, and the runtime removes it when the node is detached.
-    // A PROTO interface field is observed at its body field; report it under
-    // the instance and the interface name.
-    const bool own = runtime::findEffectiveField(*node, session.runtime->context().authorFields(),
-                                                 info.x3dName).has_value();
+    // Follow the generation-checked handle so a pending EXTERNPROTO can
+    // acquire a body without losing its listener. Report the observed name
+    // even when the runtime delivers the event through an IS body field.
     result = session.runtime->context().observe(
         node.get(), info.x3dName,
-        [state = &session, handle, callback, user, bound = node.get(),
-         name = own ? std::string{} : info.x3dName](const sdk::X3DExecutionContext::FieldEvent &e) {
-          if (!state->busy || resolve(*state, *handle).get() != bound) return;
+        [state = &session, handle, callback, user,
+         name = info.x3dName](const sdk::X3DExecutionContext::FieldEvent &e) {
+          if (!state->busy || !resolve(*state, *handle)) return;
           const auto value = e.fieldValue();
           if (!value) return;
           const auto payload = x3d::c_api::wireValue(*value);
           const auto view = payload.view();
-          const std::string field = name.empty() ? std::string(e.field) : name;
-          callback(user, handle, field.c_str(), &view);
+          callback(user, handle, name.c_str(), &view);
         });
     session.listeners.insert(result);
   });
@@ -1860,7 +1925,9 @@ x3d_status x3d_mesh_view(const x3d_mesh *pointer, x3d_mesh_data *out) {
     result.topology = topology(source.topology);
     result.ccw = source.ccw;
     result.solid = source.solid;
-    result.texcoords = mesh.texcoordSets.empty() ? nullptr : mesh.texcoordSets.front().data();
+    const auto *primary = source.isGlyphMesh ? &mesh.glyphTexcoords
+                        : mesh.texcoordSets.empty() ? nullptr : &mesh.texcoordSets.front();
+    result.texcoords = primary && !primary->empty() ? primary->data() : nullptr;
     result.texcoord_set_count = mesh.texcoordSets.size();
     result.colors = mesh.colors.empty() ? nullptr : mesh.colors.data();
     result.tangents = mesh.tangents.empty() ? nullptr : mesh.tangents.data();
@@ -1915,6 +1982,17 @@ x3d_status x3d_mesh_texcoords3(const x3d_mesh *pointer, const float **out) {
   });
 }
 
+x3d_status x3d_mesh_texcoord_set3(const x3d_mesh *pointer, size_t set, const float **out) {
+  return boundary([&] {
+    auto &result = output(out);
+    const auto &mesh = required(pointer);
+    require(set < mesh.texcoordSets.size(), X3D_ERR_NOT_FOUND, "no such texture coordinate set");
+    const auto &coords = mesh.texcoordSets3.empty() ? mesh.texcoords3 : mesh.texcoordSets3[set];
+    require(!coords.empty(), X3D_ERR_NOT_FOUND, "no authored 3D coordinates for this set");
+    result = coords.data();
+  });
+}
+
 void x3d_mesh_free(x3d_mesh *mesh) { delete mesh; }
 
 x3d_status x3d_session_item_material(const x3d_session *pointer, uint32_t id,
@@ -1922,7 +2000,8 @@ x3d_status x3d_session_item_material(const x3d_session *pointer, uint32_t id,
   return boundary([&] {
     auto &result = output(out);
     const auto &item = checkedItem(checkedSession(pointer), id);
-    auto material = copyMaterial(item.material);
+    auto material = copyMaterial(item.material,
+                                 runtime::extract::texture3DBoxDefault(item.material.textures));
     clampTexcoordSets(*material, item.mesh ? texcoordSetCount(*item.mesh) : 0);
     result = material.release();
   });
@@ -1968,6 +2047,13 @@ x3d_status x3d_material_view(const x3d_material *pointer, x3d_material_data *out
     copy3(result.hatch_color, d.fill.hatchColor);
     result.hatch_style = d.fill.hatchStyle;
     result.back_material_constraint_met = d.backMaterialConstraintMet;
+  });
+}
+
+x3d_status x3d_material_volume_box_default(const x3d_material *pointer, uint8_t *out) {
+  return boundary([&] {
+    auto &result = output(out);
+    result = required(pointer).volumeBoxDefault;
   });
 }
 
@@ -2043,10 +2129,7 @@ x3d_status x3d_shader_stage_get(const x3d_shader *pointer, size_t index,
     auto &result = output(out);
     const auto &shader = required(pointer);
     require(index < shader.desc.stages.size(), X3D_ERR_NOT_FOUND, "no such shader stage");
-    const auto &stage = shader.desc.stages[index];
-    result.stage = static_cast<x3d_shader_stage>(stage.stage) + 1;
-    result.source = {stage.source.data(), stage.source.size()};
-    result.entry_point = stage.entryPoint.c_str();
+    result = shaderStageView(shader.desc.stages[index]);
   });
 }
 
@@ -2874,25 +2957,15 @@ x3d_status x3d_session_navigation(const x3d_session *pointer, x3d_navigation_dat
     result.avatar_size[0] = 0.25f;
     result.avatar_size[1] = 1.6f;
     result.avatar_size[2] = 0.75f;
-    const uint32_t all = (1u << X3D_NAV_NONE) | (1u << X3D_NAV_EXAMINE) | (1u << X3D_NAV_FLY) |
-                         (1u << X3D_NAV_WALK) | (1u << X3D_NAV_LOOKAT) | (1u << X3D_NAV_EXPLORE);
-    result.offered_modes = all;
-    if (const auto *info = dynamic_cast<const x3d::nodes::NavigationInfo *>(ctx.boundNavigationInfo())) {
+    const auto *info = dynamic_cast<const x3d::nodes::NavigationInfo *>(ctx.boundNavigationInfo());
+    const auto offered = runtime::offeredNavigationModes(info);
+    for (const auto mode : runtime::kNavigationModes)
+      if (offered & runtime::navigationModeBit(mode)) result.offered_modes |= 1u << navModeOf(mode);
+    if (info) {
       result.speed = info->getSpeed();
       const auto &avatar = info->getAvatarSize();
       for (std::size_t i = 0; i < 3 && i < avatar.size(); ++i) result.avatar_size[i] = avatar[i];
       result.visibility_limit = info->getVisibilityLimit();
-      uint32_t offered = 0;
-      for (const auto &type : info->getType()) {
-        if (type == "ANY") { offered = all; break; }
-        if (type == "NONE") offered |= 1u << X3D_NAV_NONE;
-        else if (type == "EXAMINE") offered |= 1u << X3D_NAV_EXAMINE;
-        else if (type == "FLY") offered |= 1u << X3D_NAV_FLY;
-        else if (type == "WALK") offered |= 1u << X3D_NAV_WALK;
-        else if (type == "LOOKAT") offered |= 1u << X3D_NAV_LOOKAT;
-        else if (type == "EXPLORE") offered |= 1u << X3D_NAV_EXPLORE;
-      }
-      result.offered_modes = offered ? offered : (1u << X3D_NAV_EXAMINE);
     }
     result.near_distance = result.far_distance = -1.0f;
     result.bound_viewpoint = -1;
@@ -2970,7 +3043,8 @@ x3d_status x3d_session_bind_viewpoint(x3d_session *pointer, size_t index) {
     for (const auto &group : session.runtime->context().viewpointGroupsOf(node.get()))
       require(group.inRange, X3D_ERR_ARGUMENT,
               "viewpoint is in a ViewpointGroup the viewer is outside of");
-    session.pending.push_back({handleFor(session, node), "set_bind", runtime::FieldValue::of(x3d::core::X3DFieldType::SFBool, true)});
+    session.pending.push_back({handleFor(session, node), "set_bind",
+                               runtime::FieldValue::of(x3d::core::X3DFieldType::SFBool, true), true});
   });
 }
 
@@ -3016,8 +3090,7 @@ x3d_status x3d_session_field_count(const x3d_session *pointer, const x3d_node *h
     auto &result = output(out);
     auto &session = checkedSession(pointer);
     const auto node = checkedNode(session, handle);
-    result = node->fields().size() +
-             session.runtime->context().authorFields().authorFields(*node).size();
+    result = runtime::scene_info::fields(session.runtime->context(), &session.runtime->scene(), *node).size();
   });
 }
 
@@ -3027,11 +3100,9 @@ x3d_status x3d_session_field_desc(const x3d_session *pointer, const x3d_node *ha
     auto &result = output(out);
     auto &session = checkedSession(pointer);
     const auto node = checkedNode(session, handle);
-    const auto &own = node->fields();
-    if (index < own.size()) { result = describe(session, own[index]); return; }
-    const auto author = session.runtime->context().authorFields().authorFields(*node);
-    require(index - own.size() < author.size(), X3D_ERR_NOT_FOUND, "field index is out of range");
-    result = describe(session, author[index - own.size()]);
+    const auto fields = runtime::scene_info::fields(session.runtime->context(), &session.runtime->scene(), *node);
+    require(index < fields.size(), X3D_ERR_NOT_FOUND, "field index is out of range");
+    result = describe(session, fields[index]);
   });
 }
 

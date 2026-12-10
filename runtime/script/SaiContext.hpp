@@ -10,7 +10,7 @@
 // x3d::sdk facade or the C ABI, and other processes use X3DRC.
 //
 // directOutput / addRoute / deleteRoute gates (spec-checked, §29.2.6 + §29.4.1):
-//   - getField(node, name)        : always permitted (read access is unconditional).
+//   - getField(node, name)        : independent of directOutput.
 //   - setField(self, name, value) : always permitted (a script may write its own
 //                                   fields — chiefly its outputOnly outputs).
 //   - setField(other, name, value): permitted only if directOutput==TRUE; else the
@@ -37,9 +37,11 @@
 #include "X3DFieldAddress.hpp"
 #include "FieldRead.hpp"
 #include "RecursionLimits.hpp"
+#include "SceneTextFactory.hpp"
 #include "x3d/core/X3DReflection.hpp"
 
 #include "x3d/nodes/Script.hpp"  // Script::getDirectOutput()
+#include "x3d/nodes/StaticGroup.hpp"
 
 #include <algorithm>
 #include <any>
@@ -119,9 +121,14 @@ public:
   std::any getField(X3DNode *node, const std::string &fieldName) const {
     requireActive();
     if (!node) return {};
-    std::optional<FieldInfo> info = findField(*node, fieldName);
+    const auto info = fieldInfo(*node, fieldName);
     if (!info || !info->get) return {};
-    return info->get(*node);
+    auto value = info->get(*node);
+    // Fields on ordinary nodes can also carry a reference to static content.
+    if (auto *ref = std::any_cast<SFNode>(&value); ref && ctx_.isStaticDescendant(ref->get())) ref->reset();
+    if (auto *list = std::any_cast<MFNode>(&value))
+      std::erase_if(*list, [&](const auto &ref) { return ctx_.isStaticDescendant(ref.get()); });
+    return value;
   }
 
   /**
@@ -152,7 +159,7 @@ public:
 private:
   void setField(X3DNode *node, SFNode owner, const std::string &fieldName, std::any value) {
     requireActive();
-    if (!node) return;
+    if (!node || ctx_.isStaticDescendant(node)) return;
     const bool self = node == static_cast<X3DNode *>(&script_);
     if (!self && !script_.getDirectOutput()) {
       // §29.4.1: directOutput FALSE + write to another node -> UNDEFINED.
@@ -173,27 +180,17 @@ private:
           selfPosts_[fieldName].push_back(SelfPost::of(info.type, value));
         break;
       }
-      ctx_.postEvent(node, fieldName, std::move(value));
+      ctx_.postPhysicalEvent(node, fieldName, std::move(value));
       return;
     }
     // directOutput cross-node write: an input event sent when the script
     // function completes (§29.2.6, ISO/IEC 19777-1 §4.3.5.2.2, ADR-0107).
     // An unknown, outputOnly or type-mismatched write sends nothing.
-    std::string field = fieldName;
-    bool tokens = false;  // an enum field also takes its token string
-    if (auto info = findField(*node, resolveFieldAlias(node, fieldName))) {
-      if (info->access == AccessType::OutputOnly) return;
-      field = info->x3dName;
-      tokens = info->isEnum() && std::any_cast<std::string>(&value);
-    } else if (auto iface = ctx_.protoInterfaceField(node, fieldName)) {
-      if (iface->access == AccessType::OutputOnly) return;
-      field = iface->name;
-    } else {
-      return;
-    }
-    const auto type = ctx_.fieldType(node, field);
-    if (!type) return;
-    if (!tokens && !anyMatchesFieldType(value, *type)) return;
+    const auto info = fieldInfo(*node, fieldName);
+    if (!info || info->access == AccessType::OutputOnly) return;
+    const std::string &field = info->x3dName;
+    const bool tokens = info->isEnum() && std::any_cast<std::string>(&value);
+    if (!tokens && !anyMatchesFieldType(value, info->type)) return;
     // The write is sent when the function returns, and the function may have
     // destroyed the node by then (removeRootNode, a field it cleared), so a
     // node whose owner is known (a scene node, one this script created) is
@@ -246,7 +243,9 @@ public:
   std::optional<FieldInfo> fieldInfo(const X3DNode &node,
                                      const std::string &fieldName) const {
     requireActive();
-    return findField(node, resolveFieldAlias(&node, fieldName));
+    if (!ctx_.isStaticDescendant(&node))
+      if (auto iface = ctx_.protoFieldInfo(node, fieldName)) return iface;
+    return findField(node, resolveFieldAlias(&node, ctx_.authorFields(), fieldName));
   }
 
   // Routing (§29.4.1: dynamic route add/remove only when directOutput==TRUE).
@@ -266,9 +265,13 @@ public:
   void addRoute(X3DNode *fromNode, const std::string &fromField,
                 X3DNode *toNode, const std::string &toField) {
     requireDirectOutput("addRoute");
-    validateRoute(fromNode, fromField, toNode, toField);
-    ctx_.addRoute(FieldAddress{fromNode, fromField}, FieldAddress{toNode, toField},
-                  ownerOf(fromNode), ownerOf(toNode));
+    const auto [from, to] = routeEndpoints(fromNode, fromField, toNode, toField);
+    if (!sameWireType(from.type, to.type))
+      throw std::invalid_argument("SaiContext::addRoute: type mismatch '" +
+                                  fromField + "' -> '" + toField + "'");
+    for (const auto &source : from.targets)
+      for (const auto &sink : to.targets)
+        ctx_.addRoute(source, sink, ownerOf(source.node), ownerOf(sink.node));
   }
 
   /**
@@ -283,8 +286,12 @@ public:
     if (!fromNode || !toNode)
       throw std::invalid_argument(
           "SaiContext::deleteRoute: INVALID_NODE (null or disposed node)");
-    ctx_.removeRoute(FieldAddress{fromNode, fromField},
-                     FieldAddress{toNode, toField});
+    const auto from = routeEndpoint(*fromNode, fromField, true);
+    const auto to = routeEndpoint(*toNode, toField, false);
+    if (!from || !to) return;
+    for (const auto &source : from->targets)
+      for (const auto &sink : to->targets)
+        ctx_.removeRoute(source, sink);
   }
 
   // Scene creation (SAI createX3DFromString / createVrmlFromString).
@@ -293,9 +300,12 @@ public:
   /// host injects it (ScriptSystem::setSceneFactory); the script layer itself
   /// has no parser.
   /// Parses scene text; stops (throwing) once `budget` is stopped.
-  using SceneFactory = std::function<MFNode(const std::string &text, const Budget &budget)>;
+  using SceneFactory = SceneTextFactory;
 
   void setSceneFactory(SceneFactory factory) { sceneFactory_ = std::move(factory); }
+  void setSceneCapabilities(std::function<ModelCapabilities()> containing) {
+    sceneCapabilities_ = std::move(containing);
+  }
 
   /**
    * @brief Parse `text` into new nodes (SAI Browser.createX3DFromString).
@@ -325,7 +335,7 @@ public:
     // the deadline of the script call that asked for it.
     Budget budget;
     budget.deadline = callDeadline_;
-    MFNode nodes = sceneFactory_(text, budget);
+    MFNode nodes = sceneFactory_(text, budget, sceneCapabilities_ ? sceneCapabilities_() : ModelCapabilities{});
     retainCreated(nodes);
     return nodes;
   }
@@ -445,19 +455,30 @@ private:
     }
   }
 
-  void validateRoute(X3DNode *fromNode, const std::string &fromField,
-                            X3DNode *toNode, const std::string &toField) {
+  using RouteEndpoint = X3DExecutionContext::ProtoInterfaceField;
+
+  std::optional<RouteEndpoint> routeEndpoint(X3DNode &node, const std::string &field,
+                                              bool asSource) const {
+    if (auto iface = ctx_.protoInterfaceField(&node, field, asSource)) return iface;
+    const auto canonical = resolveFieldAlias(&node, ctx_.authorFields(), field);
+    if (auto info = findField(node, canonical))
+      return RouteEndpoint{info->x3dName, info->type, info->access, {{&node, info->x3dName}}};
+    return std::nullopt;
+  }
+
+  std::pair<RouteEndpoint, RouteEndpoint> routeEndpoints(
+      X3DNode *fromNode, const std::string &fromField,
+      X3DNode *toNode, const std::string &toField) const {
     if (!fromNode || !toNode)
       throw std::invalid_argument(
           "SaiContext::addRoute: INVALID_NODE (null or disposed node)");
-    std::optional<FieldInfo> from =
-        findField(*fromNode, resolveFieldAlias(fromNode, fromField));
+    if (ctx_.isStaticDescendant(fromNode) || ctx_.isStaticDescendant(toNode))
+      throw std::invalid_argument("SaiContext::addRoute: StaticGroup descendants cannot send or receive events");
+    auto from = routeEndpoint(*fromNode, fromField, true);
     if (!from)
       throw std::invalid_argument("SaiContext::addRoute: INVALID_FIELD '" +
-                                  fromField + "' on " +
-                                  fromNode->nodeTypeName());
-    std::optional<FieldInfo> to =
-        findField(*toNode, resolveFieldAlias(toNode, toField));
+                                  fromField + "' on " + fromNode->nodeTypeName());
+    auto to = routeEndpoint(*toNode, toField, false);
     if (!to)
       throw std::invalid_argument("SaiContext::addRoute: INVALID_FIELD '" +
                                   toField + "' on " + toNode->nodeTypeName());
@@ -469,14 +490,15 @@ private:
         to->access != AccessType::InputOutput)
       throw std::invalid_argument("SaiContext::addRoute: sink field '" +
                                   toField + "' is not an input");
-    if (!sameWireType(from->type, to->type))
-      throw std::invalid_argument("SaiContext::addRoute: type mismatch '" +
-                                  fromField + "' -> '" + toField + "'");
+    return {std::move(*from), std::move(*to)};
   }
 
   // Include static and author fields. nullopt if absent.
   std::optional<FieldInfo> findField(const X3DNode &node,
                                             const std::string &name) const {
+    if (ctx_.isStaticDescendant(&node) ||
+        (name == "children" && dynamic_cast<const x3d::nodes::StaticGroup *>(&node)))
+      return std::nullopt;
     return findEffectiveField(node, ctx_.authorFields(), name);
   }
 
@@ -559,6 +581,7 @@ private:
   std::string log_;
   NodeHandleTable nodeHandles_;
   SceneFactory sceneFactory_;
+  std::function<ModelCapabilities()> sceneCapabilities_;
   std::optional<std::chrono::steady_clock::time_point> callDeadline_;
   BrowserHooks hooks_;
   MFNode createdNodes_;  // roots made by createX3DFromString (see there)

@@ -56,19 +56,19 @@ affects validation. [CLI diagnostic categories](cli-suite.md#validation)
 
 ## Joint rotation limits
 
-The runtime clamps on apply. Transform propagation and skin poses use the
-limited rotation. The `rotation` field, its ROUTE values, serialized values,
-and the skin's authored bind pose retain their original rotations.
+Joint limits and stiffness are application hints (§26.3.3). Transform
+propagation and skin poses apply the joint's `rotation` as written. A
+host can use the SDK inverse-kinematics solver below to compute a
+constrained rotation and write that result to the joint.
 
 | Field | Behaviour |
 |---|---|
-| `llimit`, `ulimit` | Lower and upper bounds in radians, ordered X, Y, Z. An empty bound list or two zero triplets (the X3D default) leave rotation unrestricted. Per axis, a `0`..`0` pair also leaves that axis free, so bounding only X does not lock Y and Z; an equal nonzero pair locks the axis at that angle. The runtime uses each other finite pair with lower ≤ upper and clamps to the nearest endpoint on the circle. |
-| `limitOrientation` | Maps the limit frame into the joint frame. The runtime decomposes the local rotation as `Rz · Ry · Rx`, applies the bounds, and converts back. A nonfinite frame leaves the authored rotation in effect. A pure Y rotation keeps its full signed angle. Other rotations use the principal Euler angles, with X set to zero at gimbal lock. |
-| `stiffness` | Weights inverse kinematics (below); it has no effect on the applied transform. |
+| `llimit`, `ulimit` | Lower and upper bounds in radians, ordered X, Y, Z. Each empty array means a zero triplet. The IK solver treats a `0`..`0` pair as a free axis. An equal nonzero pair locks the axis at that angle. For other finite pairs with lower ≤ upper, the solver clamps to the nearest endpoint on the circle. |
+| `limitOrientation` | Maps the limit frame into the joint frame. The IK solver decomposes the local rotation as `Rz · Ry · Rx`, applies the bounds, and converts back. A nonfinite frame leaves the authored rotation in effect. A pure Y rotation keeps its full signed angle. Other rotations use the principal Euler angles, with X set to zero at gimbal lock. |
+| `stiffness` | Weights inverse kinematics. An empty array means a zero triplet. |
 
-A runtime write to either bound or `limitOrientation` updates the joint
-transform and publishes a skin pose update. Authored angles use the
-document's angle unit. Runtime writes use radians.
+The next solver call reads changes to these fields. Authored angles use
+the document's angle unit. Runtime writes use radians.
 
 ## Mass properties
 
@@ -275,13 +275,19 @@ Frame control.
 
 - `frameDuration` sets the frame interval.
 - `frameIncrement` sets direction and stride; zero pauses automatic advance.
-- `frameIndex` is clamped to the available frames.
-- `startFrame` / `endFrame` bound playback; an `endFrame` of zero means the
-  last frame.
-- A true `next` / `previous` steps once and wraps.
+- Live `frameIndex` writes clamp to the available frames before field readback
+  and ROUTE delivery. Negative selections become zero. Motion with an omitted
+  `frameIndex` begins at `startFrame`.
+- `startFrame` and `endFrame` bound playback. An omitted `endFrame` tracks
+  the last frame. An explicit zero sets the boundary at the first frame.
+  With samples available, live endpoint writes and changes to the sample count
+  keep both endpoints in range.
+- A true `next` steps toward `endFrame`, and a true `previous` steps toward
+  `startFrame`. Each wraps at its destination, including on descending ranges.
 - Automatic playback stops at the boundary unless `loop` is true.
 
-The motion emits `frameCount`, `cycleTime`, and cumulative `elapsedTime`.
+The motion derives `frameCount` from complete channel groups, including
+when it is unattached. During playback it emits `cycleTime` and cumulative `elapsedTime`.
 Each joint holds its pose for one frame interval. If a tick spans several
 intervals, playback publishes the pose at that tick and the start time of
 the most recent cycle it crossed.

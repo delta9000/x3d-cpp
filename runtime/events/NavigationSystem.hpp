@@ -9,7 +9,8 @@
 // for its group's children), with isActive/collideTime fired on the enclosing
 // Collision nodes. `WALK` adds gravity and terrain following at avatarSize[1]
 // above the ground, stepping onto obstacles up to avatarSize[2] high. `EXAMINE`
-// and `LOOKAT` transitions are not collision-checked.
+// and `LOOKAT` transitions are not collision-checked. `NONE` and idle
+// pivot-based navigation still detect contact with geometry.
 // Spec grounding (ISO/IEC 19775-1:2023):
 //   §23.2.3  Navigation is performed relative to the viewpoint's location.
 //   §23.3.1  centerOfRotation in the same local frame as position/orientation;
@@ -43,6 +44,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <limits>
 #include <optional>
 #include <string>
 #include <tuple>
@@ -76,8 +78,16 @@ public:
   void detach(X3DNode *node, X3DExecutionContext &) override {
     touched_.erase(std::remove(touched_.begin(), touched_.end(), node), touched_.end());
     colliding_.erase(std::remove(colliding_.begin(), colliding_.end(), node), colliding_.end());
-    if (lastFlyVp_ == node) { lastFlyVp_ = nullptr; flyOrientValid_ = false; }
-    if (pivotVp_ == node) { pivotVp_ = nullptr; panPivot_ = {0, 0, 0}; }
+    if (pivotVp_ == node || pivotLayer_ == node) {
+      pivotVp_ = nullptr;
+      pivotLayer_ = nullptr;
+      panPivot_ = {0, 0, 0};
+      browserPivot_.reset();
+    }
+    if (previousEye_.viewpoint == node || previousEye_.layer == node) {
+      previousEye_ = {};
+      sceneMotionCorrection_.reset();
+    }
     if (geoNav_ == node) {
       if (geoScaled_) {
         geoNav_->setAvatarSize(baseAvatar_);
@@ -92,8 +102,12 @@ public:
   void setForcedMode(std::optional<Mode> m) { forcedMode_ = m; }
 
   /// The mode the last update used (forced or scene-driven); None before the
-  /// first update with a bound viewpoint.
+  /// first update.
   Mode activeMode() const { return lastMode_; }
+  /// Resolve the pending host override and live scene value for this tick.
+  Mode effectiveMode(const NavigationInfo *nav) const {
+    return forcedMode_ ? *forcedMode_ : resolveNavigationMode(nav);
+  }
 
   // Browser gestures (§23.2.1: the user interface is browser-defined). Each
   // accumulates until the next update consumes it.
@@ -118,21 +132,17 @@ public:
   void resetView() { resetRequested_ = true; }
 
   void update(double now, X3DExecutionContext &ctx) override {
-    // any bound X3DViewpointNode (Viewpoint/Ortho/Geo) — boundViewpoint()
-    // returns whichever is bound; read its pose via reflection, never a typed cast.
-    X3DNode *vp = ctx.boundViewpoint();
-    if (!vp) {
-      if (geoNav_ && geoScaled_) {
-        geoNav_->setAvatarSize(baseAvatar_);
-        geoNav_->setVisibilityLimit(baseVisibility_);
-        geoScaled_ = false;
-      }
-      geoAvatarFactor_ = 1.0f;
-      // Gestures with no viewpoint to move are dropped, not saved for the next bind.
-      zoom_ = panX_ = panY_ = 0.0f;
-      lastNow_ = now; haveTime_ = true; return;
-    }
-    NavigationInfo *nav = dynamic_cast<NavigationInfo *>(ctx.boundNavigationInfo());
+    auto *nav = dynamic_cast<NavigationInfo *>(ctx.boundNavigationInfo());
+    const auto *layer = ctx.activeLayer();
+    auto *vp = ctx.navigationViewpoint();
+    updateNavigation(now, ctx, vp, nav);
+    previousEye_ = {vp, layer, navigationWorldPose(ctx, vp),
+                    ctx.viewerBasePose().transformPoint(SFVec3f{0, 0, 0})};
+  }
+
+private:
+  void updateNavigation(double now, X3DExecutionContext &ctx, X3DNode *vp, NavigationInfo *nav) {
+    if (ctx.viewpointFramed(ctx.activeLayer())) return; // later passes at this timestamp
     scaleGeoNavigation(vp, nav, ctx);
 
     const double dt = haveTime_ ? (now - lastNow_) : 0.0;
@@ -148,7 +158,10 @@ public:
     const bool viewAllField = geombounds::getField<bool>(*vp, "viewAll", false);
     if (vp != pivotVp_) {
       pivotVp_ = vp;
+      pivotLayer_ = ctx.activeLayer();
+      lookat_.active = false;
       panPivot_ = {0, 0, 0};
+      browserPivot_.reset();
       if (viewAllField) viewAllRequested_ = true;
     } else if (viewAllField && !lastViewAllField_) {
       viewAllRequested_ = true;
@@ -156,26 +169,38 @@ public:
     lastViewAllField_ = viewAllField;
     if (resetRequested_) {
       resetRequested_ = false;
+      previousEye_ = {};
+      sceneMotionCorrection_.reset();
       ctx.setViewpointOffset(vp, ViewpointOffset{});
       lookat_.active = false;
       panPivot_ = {0, 0, 0};
-      flyOrientValid_ = false;
+      browserPivot_.reset();
       fallSpeed_ = 0.0;
     }
     if (viewAllRequested_) {
       viewAllRequested_ = false;
       lookat_.active = false;
-      frameScene(ctx, vp);
-      flyOrientValid_ = false;
+      if (frameScene(ctx, vp)) {
+        sceneMotionCorrection_.reset();
+        lastLandingRevision_ = ctx.viewpointLandingRevision();
+        ctx.markViewpointFramed();
+        havePlaceRevision_ = false;
+        fallSpeed_ = 0.0;
+        dragActive_ = false;
+        buttonWasDown_ = ctx.pointerState().buttonDown;
+        return;
+      }
     }
 
-    const Mode mode = forcedMode_ ? *forcedMode_ : resolveNavigationMode(nav);
-    // entering `FLY` (from another mode or a different vp) requires
-    // re-decomposing the current orientation into yaw/pitch scalars so `FLY` drag
-    // continues from the effective pose without carrying stale state.
-    if (mode != lastMode_ || vp != lastFlyVp_) flyOrientValid_ = false;
+    const Mode mode = effectiveMode(nav);
+    const auto landing = ctx.viewpointLandingRevision();
+    if (!previousEye_.viewpoint || landing != lastLandingRevision_) {
+      lastLandingRevision_ = landing;
+      adjustBindingDestination(ctx, vp, nav, mode == Mode::Walk);
+    }
+    const float speed = navigationSpeed(nav);
+    if (mode != lastMode_) havePlaceRevision_ = false;
     lastMode_ = mode;
-    lastFlyVp_ = vp;
 
     // Use screen deltas; camera-derived rays would feed camera motion back into navigation.
     const PointerState &ps = ctx.pointerState();
@@ -200,14 +225,19 @@ public:
       return;
     }
 
+    if (mode != Mode::Lookat && mode != Mode::Explore)
+      constrainSceneMotion(ctx, vp, nav, mode == Mode::Walk);
+    else
+      sceneMotionCorrection_.reset();
+
     switch (mode) {
     case Mode::None:
-      finishContacts(now, ctx);
+      updateRestingContacts(now, ctx, vp, nav, false);
       buttonWasDown_ = ps.buttonDown;
-      return; // §23.4.4: `NONE` produces no output.
+      return; // §23.4.4: NONE disables browser navigation controls.
     case Mode::Examine:
     case Mode::Explore: {
-      finishContacts(now, ctx);
+      const auto before = ctx.viewpointOffset(vp).local.m;
       // EXPLORE (§23.4.4): Shift-click sets the point of rotation and zooms
       // about twenty percent toward it.
       if (mode == Mode::Explore && (ps.modifiers & kModifierShift) && ps.present &&
@@ -217,11 +247,19 @@ public:
       // Ctrl drag zooms toward the point of rotation, Alt drag pans, any other
       // drag orbits. EXAMINE takes the same modifiers (browser-defined UI).
       if (dragging && (dx != 0.0f || dy != 0.0f)) {
-        if (ps.modifiers & kModifierCtrl) examineZoom(ctx, vp, dy * kDragZoom);
-        else if (ps.modifiers & kModifierAlt) examinePan(ctx, vp, dx, dy);
+        if (ps.modifiers & kModifierCtrl) examineZoom(ctx, vp, dy * kDragZoom * speed);
+        else if (ps.modifiers & kModifierAlt) examinePan(ctx, vp, dx * speed, dy * speed);
         else examineOrbit(ctx, vp, dx, dy);
       }
-      examineGestures(ctx, vp, zoomIn, panXIn, panYIn, dt);
+      examineGestures(ctx, vp, zoomIn, panXIn, panYIn, dt, speed);
+      // §23.2.4 permits suspension during navigation gestures. Refresh
+      // the stationary contact as soon as the camera stops moving.
+      if (before == ctx.viewpointOffset(vp).local.m) {
+        updateRestingContacts(now, ctx, vp, nav, false);
+      } else {
+        havePlaceRevision_ = false;
+        finishContacts(now, ctx);
+      }
       return;
     }
     case Mode::Fly:
@@ -232,15 +270,13 @@ public:
       const float right = -panXIn * kPanTravel;
       const float up = walk ? 0.0f : -panYIn * kPanTravel;
       flyUpdate(ctx, vp, nav, dx, dy, dragging, dt, walk, SFVec3f{right, up, fwd});
-      keepContact(ctx, vp, nav);
-      probeContact(ctx, vp, nav, walk);
-      finishContacts(now, ctx);
+      updateRestingContacts(now, ctx, vp, nav, walk);
       buttonWasDown_ = ps.buttonDown;
       return;
     }
     case Mode::Lookat:
       finishContacts(now, ctx);
-      examineGestures(ctx, vp, zoomIn, panXIn, panYIn, 0.0);
+      examineGestures(ctx, vp, zoomIn, panXIn, panYIn, 0.0, speed);
       // `LOOKAT` triggers on a button-down edge over a picked object.
       if (ps.present && ps.buttonDown && !buttonWasDown_ && !ctx.pointerConsumedBySensor())
         beginLookat(now, ctx, vp, nav, ps);
@@ -250,7 +286,6 @@ public:
     buttonWasDown_ = ps.buttonDown;
   }
 
-private:
   static constexpr float kPi = 3.14159265358979323846f;
   // Angular sensitivity: dragging a full normalized screen unit (the whole
   // viewport width/height) orbits kPi radians. Browser-defined; the spec only
@@ -277,11 +312,33 @@ private:
   // EXPLORE Shift-click moves the eye this fraction of the way to the new pivot.
   static constexpr float kExploreApproach = 0.2f;
 
+  static float navigationSpeed(const NavigationInfo *nav) {
+    const float speed = nav ? nav->getSpeed() : 1.0f;
+    return std::isfinite(speed) && speed > 0.0f ? speed : 0.0f;
+  }
 
+
+  // The private default viewpoint has no parent or ROUTEs.
+  static Mat4 navigationParentFrame(X3DExecutionContext &ctx, X3DNode *vp) {
+    return vp == ctx.boundViewpoint() ? ctx.worldOf(vp) : Mat4::identity();
+  }
+
+  static Mat4 navigationWorldPose(X3DExecutionContext &ctx, X3DNode *vp) {
+    return vp == ctx.boundViewpoint() ? ctx.boundViewpointWorldPose() : ctx.viewpointLocalPose(*vp);
+  }
+
+  static void writeViewpointField(X3DExecutionContext &ctx, X3DNode *vp,
+                                  const char *field, std::any value) {
+    if (vp == ctx.boundViewpoint()) {
+      (void)ctx.writePhysicalField(vp, field, std::move(value));
+    } else {
+      findField(*vp, field)->set(*vp, value);
+    }
+  }
 
   // user-offset I/O
-  // Navigation reads the effective local eye (authored pose ∘ offset) and writes
-  // a new offset — it never touches the authored position/orientation (§23.2.3).
+  // Navigation gestures read the effective eye (authored pose ∘ offset) and
+  // write a new offset. Authored viewAll can also change orientation (§23.4.5–6).
   static Mat4 poseOf(X3DNode *vp, const geo::GeoProjection &projection) {
     // GeoViewpoint.position is SFVec3d; read leniently so a bound GeoViewpoint
     // isn't pinned to the origin.
@@ -329,9 +386,8 @@ private:
 
   // decompose an orientation into yaw (about world up +Y) and
   // pitch (about the yawed camera-local right), such that Rpitch * Ryaw ≈ q.
-  // Roll-free by construction: Ryaw is about world-up; Rpitch is about the
-  // yawed right (horizontal, no y-component). Used to seed flyYaw_/flyPitch_
-  // when entering `FLY` mode or binding a new viewpoint.
+  // Roll-free by construction: Ryaw is about viewpoint-frame up; Rpitch is
+  // about the yawed right (horizontal, no y-component).
   static void decomposeLookRotation(const Quat &q, float &yaw, float &pitch) {
     SFVec3f f = vec3::normalize(rotateByQuat(q, SFVec3f{0,0,-1})); // camera forward
     yaw = std::atan2(-f.x, -f.z);                        // angle about world Y
@@ -382,9 +438,14 @@ private:
     commitEye(ctx, vp, Pnew, Onew); // accumulate into the offset (not the fields)
   }
 
-  // The point EXAMINE orbits: centerOfRotation plus the accumulated pan.
+  // §23.3.1: ignore the authored field when LOOKAT is unavailable. EXPLORE
+  // can still pick a point of rotation and viewAll can still frame the scene.
   SFVec3f pivot(X3DExecutionContext &ctx, X3DNode *vp) const {
-    return vec3::add(cor(vp, ctx.geoProjection()), panPivot_);
+    const auto *nav = dynamic_cast<const NavigationInfo *>(ctx.boundNavigationInfo());
+    const bool useAuthored = (offeredNavigationModes(nav) & navigationModeBit(Mode::Lookat)) != 0;
+    const auto center = useAuthored ? cor(vp, ctx.geoProjection())
+                                    : browserPivot_.value_or(SFVec3f{});
+    return vec3::add(center, panPivot_);
   }
 
   // Dolly toward (amount > 0) or away from the pivot; the distance scales by
@@ -425,15 +486,26 @@ private:
     const float span = viewSpanAtPivot(ctx, vp);
     const SFVec3f t = vec3::add(vec3::scale(rotateByQuat(q, SFVec3f{1, 0, 0}), -dx * span),
                                 vec3::scale(rotateByQuat(q, SFVec3f{0, 1, 0}), -dy * span));
-    panPivot_ = vec3::add(panPivot_, t);
-    commitEye(ctx, vp, vec3::add(effPos(ctx, vp), t), ori);
+    const SFVec3f eye = vec3::add(effPos(ctx, vp), t);
+    const SFVec3f pivotOffset = vec3::add(panPivot_, t);
+    if (!finitePosition(eye) || !finitePosition(pivotOffset)) return;
+    panPivot_ = pivotOffset;
+    commitEye(ctx, vp, eye, ori);
+  }
+
+  static bool finitePosition(const SFVec3f &v) {
+    return std::isfinite(v.x) && std::isfinite(v.y) && std::isfinite(v.z);
   }
 
   // Gestures and held movement for the pivot-based modes.
   void examineGestures(X3DExecutionContext &ctx, X3DNode *vp, float zoom, float panX,
-                       float panY, double dt) {
-    examineZoom(ctx, vp, zoom);
-    examinePan(ctx, vp, panX, panY);
+                       float panY, double dt, float speed) {
+    // The host passes a zoom factor and pointer displacement, not travel
+    // duration. Keep that mapping as long as translation is enabled.
+    if (speed > 0.0f) {
+      examineZoom(ctx, vp, zoom);
+      examinePan(ctx, vp, panX, panY);
+    }
     if (dt <= 0.0) return;
     const KeyState &ks = ctx.keyState();
     const float fwd = std::clamp((ks.isHeld(kKeyForward) ? 1.0f : 0.0f) -
@@ -442,7 +514,7 @@ private:
                                        (ks.isHeld(kKeyLeft) ? 1.0f : 0.0f) + moveR_, -1.0f, 1.0f);
     const float up = std::clamp(moveU_, -1.0f, 1.0f);
     const float t = static_cast<float>(dt);
-    if (fwd != 0.0f) examineZoom(ctx, vp, fwd * kKeyZoomRate * t);
+    if (fwd != 0.0f) examineZoom(ctx, vp, fwd * kKeyZoomRate * t * speed);
     // Orbit as a drag would: right turns the eye rightward around the pivot.
     if (right != 0.0f || up != 0.0f)
       examineOrbit(ctx, vp, -right * kKeyOrbitRate * t / kRotScale,
@@ -455,10 +527,11 @@ private:
     if (dynamic_cast<const x3d::nodes::GeoViewpoint *>(vp) != nullptr) {
       SFVec3d geoCenter;
       if (geo::fromWorld(*vp, centerLocal, geoCenter, ctx.geoProjection()))
-        (void)ctx.writeField(vp, "centerOfRotation", std::any(geoCenter));
+        writeViewpointField(ctx, vp, "centerOfRotation", std::any(geoCenter));
     } else {
-      (void)ctx.writeField(vp, "centerOfRotation", std::any(centerLocal));
+      writeViewpointField(ctx, vp, "centerOfRotation", std::any(centerLocal));
     }
+    browserPivot_ = centerLocal;
     panPivot_ = {0, 0, 0};
   }
 
@@ -474,7 +547,7 @@ private:
         if (bearing.layer == layer) { pick = ctx.pickPointerLayer(bearing); break; }
     }
     if (!pick.hit) return;
-    const Mat4 parentInv = ctx.worldOf(vp).inverse();
+    const Mat4 parentInv = navigationParentFrame(ctx, vp).inverse();
     const SFVec3f C = parentInv.transformPoint(pick.point);
     writeCenterOfRotation(ctx, vp, C);
     const SFVec3f P = effPos(ctx, vp);
@@ -490,16 +563,15 @@ private:
   // OrthoViewpoint keeps its distance outside the box and widens fieldOfView.
   // No collision is checked. Returns false when the scene has no bounds.
   bool frameScene(X3DExecutionContext &ctx, X3DNode *vp) {
-    Aabb box;
-    for (const X3DNode *root : ctx.sceneRoots())
-      if (root) box.unionWith(ctx.worldBounds(root));
+    const Aabb box = ctx.visibleSceneBounds();
     if (box.empty) return false;
-    const Frame frame = frameOf(ctx, vp);
-    const Mat4 parentInv = frame.world.inverse();
-    const SFVec3f centerWorld{(box.min.x + box.max.x) * 0.5f, (box.min.y + box.max.y) * 0.5f,
-                              (box.min.z + box.max.z) * 0.5f};
-    const SFVec3f C = parentInv.transformPoint(centerWorld);
-    float radius = 0.5f * vec3::length(vec3::sub(box.max, box.min)) / frame.scale;
+    const auto parentInv = navigationParentFrame(ctx, vp).tryInverse();
+    if (!parentInv) return false;
+    const Aabb local = box.transformed(*parentInv);
+    if (local.empty) return false;
+    const SFVec3f C = local.center();
+    const SFVec3f size = local.size();
+    float radius = 0.5f * std::hypot(size.x, size.y, size.z);
     if (radius < 1e-6f) radius = 1.0f;
     SFVec3f fwd = rotateByQuat(quatFromRotation(effOri(ctx, vp)), SFVec3f{0, 0, -1});
     // Keep the current heading; aim at the centre from straight overhead only
@@ -508,14 +580,31 @@ private:
     float distance;
     if (vp->nodeTypeName() == "OrthoViewpoint") {
       distance = 2.0f * radius;
-      (void)ctx.writeField(vp, "fieldOfView", std::any(MFFloat{-radius, -radius, radius, radius}));
+      writeViewpointField(ctx, vp, "fieldOfView", std::any(MFFloat{-radius, -radius, radius, radius}));
     } else {
       float fov = geombounds::getField<float>(*vp, "fieldOfView", kPi * 0.25f);
       if (fov <= 0.0f || fov >= kPi) fov = kPi * 0.25f;
       distance = radius / std::sin(fov * 0.5f);
     }
     writeCenterOfRotation(ctx, vp, C);
-    commitEye(ctx, vp, vec3::sub(C, vec3::scale(fwd, distance)), lookRotation(fwd, SFVec3f{0, 1, 0}));
+    const SFRotation orientation = lookRotation(fwd, SFVec3f{0, 1, 0});
+    if (geombounds::getField<bool>(*vp, "viewAll", false) &&
+        (vp->nodeTypeName() == "Viewpoint" || vp->nodeTypeName() == "OrthoViewpoint"))
+      writeViewpointField(ctx, vp, "orientation", std::any(orientation));
+    commitEye(ctx, vp, vec3::sub(C, vec3::scale(fwd, distance)), orientation);
+    const auto camera = ctx.cameraOf(ctx.activeLayer());
+    const Aabb viewBox = box.transformed(camera.viewMatrix);
+    if (!viewBox.empty) {
+      const float front = -viewBox.max.z;
+      const float back = -viewBox.min.z;
+      if (front > 0.0f && front <= camera.nearPlane)
+        writeViewpointField(ctx, vp, "nearDistance", std::any(front * 0.5f));
+      if (camera.farLimited && back >= camera.farPlane) {
+        const float padded = back * 1.01f;
+        const float far = std::isfinite(padded) ? padded : std::numeric_limits<float>::max();
+        writeViewpointField(ctx, vp, "farDistance", std::any(far));
+      }
+    }
     return true;
   }
 
@@ -533,34 +622,22 @@ private:
     SFVec3f P = effPos(ctx, vp);
     bool changed = false;
 
-    // hold orientation as yaw/pitch scalars and reconstruct
-    // q = Rpitch * Ryaw each step. Roll-free by construction (Ryaw is about
-    // world-up; Rpitch is about the yawed horizontal right). Re-decompose
-    // from the effective orientation when entering `FLY` or binding a new vp.
-    if (!flyOrientValid_) {
-      decomposeLookRotation(q, flyYaw_, flyPitch_);
-      flyOrientValid_ = true;
-    }
-
-    // Drag -> accumulate yaw about world-up, pitch about horizontal right.
     if (dragging && (dx != 0.0f || dy != 0.0f)) {
-      flyYaw_   += -dx * kRotScale;
-      flyPitch_ += -dy * kRotScale;
-      if (flyPitch_ >  kPitchLimit) flyPitch_ =  kPitchLimit;
-      if (flyPitch_ < -kPitchLimit) flyPitch_ = -kPitchLimit;
+      // Each drag increment starts from the live effective orientation.
+      // An authored rotation or another viewer control can change it between
+      // increments without a new Viewpoint binding.
+      float yaw, pitch;
+      decomposeLookRotation(q, yaw, pitch);
+      yaw -= dx * kRotScale;
+      pitch = std::clamp(pitch - dy * kRotScale, -kPitchLimit, kPitchLimit);
+      const Quat yawRotation = axisAngleQuat(up, yaw);
+      const auto right = vec3::normalize(rotateByQuat(yawRotation, SFVec3f{1, 0, 0}));
+      q = quatMul(axisAngleQuat(right, pitch), yawRotation);
       changed = true;
     }
 
-    // Reconstruct the roll-free orientation.
-    if (changed) {
-      Quat Ryaw = axisAngleQuat(up, flyYaw_);
-      SFVec3f right = vec3::normalize(rotateByQuat(Ryaw, SFVec3f{1,0,0}));
-      Quat Rpitch = axisAngleQuat(right, flyPitch_);
-      q = quatMul(Rpitch, Ryaw);
-    }
-
     // Keys -> translate along view dir / strafe, scaled by speed*dt (§23.4.4).
-    float speed = nav ? nav->getSpeed() : 1.0f;
+    float speed = navigationSpeed(nav);
     if (dynamic_cast<const x3d::nodes::GeoViewpoint *>(vp) != nullptr) {
       // §25.3.11: refresh elevation-based velocity as the eye moves.
       SFVec3d authored;
@@ -666,7 +743,7 @@ private:
   };
   static Frame frameOf(X3DExecutionContext &ctx, X3DNode *vp) {
     Frame f;
-    f.world = ctx.worldOf(vp);
+    f.world = navigationParentFrame(ctx, vp);
     f.scale = vec3::length(f.world.transformDirection(SFVec3f{1, 0, 0}));
     if (f.scale < 1e-12f) f.scale = 1.0f;
     f.up = vec3::normalize(f.world.transformDirection(SFVec3f{0, 1, 0}));
@@ -693,35 +770,117 @@ private:
         touched_.push_back(g);
   }
 
-  // Clamp a move so the avatar stops `radius` short of collidable geometry. It
-  // probes along the motion from the eye and, in `WALK`, from step height (the
-  // body below the eye) so an obstacle taller than avatarSize[2] blocks while a
-  // lower one is stepped onto by terrain following. Sideways clearance is not
-  // modelled: a wall parallel to the motion does not push the avatar away.
+  // Clamp travel at the first surface touched by the avatar's radius.
+  // WALK also tests the lower body above the climbable step height.
   SFVec3f resolveMove(X3DExecutionContext &ctx, X3DNode *vp, NavigationInfo *nav,
                       const SFVec3f &fromL, const SFVec3f &toL, bool walk) {
     const Frame f = frameOf(ctx, vp);
     const Avatar a = avatarOf(nav, f.scale, geoAvatarFactor_);
     const SFVec3f from = f.world.transformPoint(fromL);
     const SFVec3f to = f.world.transformPoint(toL);
+    const SFVec3f stop = stopAtCollision(ctx, f, a, from, to, walk);
+    return stop == to ? toL : f.world.inverse().transformPoint(stop);
+  }
+
+  SFVec3f stopAtCollision(X3DExecutionContext &ctx, const Frame &f, const Avatar &a,
+                          const SFVec3f &from, const SFVec3f &to, bool walk) {
     const SFVec3f mv = vec3::sub(to, from);
-    const float d = vec3::length(mv);
-    if (d < 1e-7f) return toL;
+    const float d = std::hypot(mv.x, mv.y, mv.z);
+    if (!std::isfinite(d)) return from;
+    if (d < 1e-7f) return to;
     const SFVec3f dir = vec3::scale(mv, 1.0f / d);
-    std::vector<SFVec3f> origins{from};
-    if (walk && a.height > a.step) origins.push_back(vec3::sub(from, vec3::scale(f.up, a.height - a.step)));
     float allowed = d;
-    for (const SFVec3f &o : origins) {
+    for (const auto &volume : avatarVolumes(f, a, from, dir, d, walk)) {
       std::vector<X3DNode *> groups;
-      PickResult h = ctx.collide(Ray{o, dir}, d + a.radius, &groups);
-      if (!h.hit) continue;
-      allowed = std::min(allowed, std::max(0.0f, h.distance - a.radius));
+      const auto hit = a.radius > 0.0f ? ctx.collideAvatar(volume, &groups)
+                                      : ctx.collide(volume.centerPath, d, &groups);
+      if (!hit.hit) continue;
+      allowed = std::min(allowed, hit.distance);
       touch(groups);
-      blockedDir_ = dir;
-      haveBlockedDir_ = true;
     }
-    if (allowed >= d) return toL;
-    return f.world.inverse().transformPoint(vec3::add(from, vec3::scale(dir, allowed)));
+    if (allowed >= d) return to;
+    return vec3::add(from, vec3::scale(dir, allowed));
+  }
+
+  // §7.2.2: resolve contact at the bound pose. These are resting queries
+  // around the endpoint, so obstacles traversed by a jump are skipped.
+  void adjustBindingDestination(X3DExecutionContext &ctx, X3DNode *vp,
+                                NavigationInfo *nav, bool walk) {
+    const Frame frame = frameOf(ctx, vp);
+    const Avatar avatar = avatarOf(nav, frame.scale, geoAvatarFactor_);
+    const Mat4 authored = navigationWorldPose(ctx, vp);
+    const auto inverse = authored.tryInverse();
+    if (!inverse) return;
+    auto offset = ctx.viewpointOffset(vp);
+    const auto destination = offset.worldEye(authored).transformPoint({0, 0, 0});
+    auto position = destination;
+    const auto preferred = previousEye_.viewpoint && previousEye_.position != destination
+        ? vec3::normalizeOrZero(vec3::sub(previousEye_.position, destination)) : frame.up;
+
+    // A correction against one surface can leave the avatar in contact with
+    // another. Recheck at the corrected position, with bounded work in tight gaps.
+    for (int pass = 0; pass < 8; ++pass) {
+      SFVec3f correction{};
+      float closest = std::numeric_limits<float>::infinity();
+      std::vector<X3DNode *> selectedGroups;
+      for (auto volume : avatarVolumes(frame, avatar, position, preferred, 0.0f, walk)) {
+        volume.landing = true;
+        std::vector<X3DNode *> groups;
+        const auto hit = ctx.collideAvatar(volume, &groups);
+        if (hit.hit && hit.distance < closest) {
+          closest = hit.distance;
+          correction = vec3::sub(hit.point, volume.centerPath.origin);
+          selectedGroups = std::move(groups);
+        }
+      }
+      const auto corrected = vec3::add(position, correction);
+      if (corrected == position) break;
+      touch(selectedGroups);
+      position = corrected;
+    }
+    if (position == destination) return;
+    const auto localEye = inverse->transformPoint(position);
+    offset.continuousBind.reset();
+    offset.local.m[12] = localEye.x;
+    offset.local.m[13] = localEye.y;
+    offset.local.m[14] = localEye.z;
+    ctx.setViewpointOffset(vp, offset);
+  }
+
+  // Sweep ordinary changes to the bound viewpoint's authored frame, even in
+  // NONE. EXAMINE gestures occur after this check and may suspend collision.
+  void constrainSceneMotion(X3DExecutionContext &ctx, X3DNode *vp, NavigationInfo *nav,
+                            bool walk) {
+    const auto *layer = ctx.activeLayer();
+    if (previousEye_.viewpoint != vp || previousEye_.layer != layer || ctx.viewpointJumped(layer)) {
+      sceneMotionCorrection_.reset();
+      havePlaceRevision_ = false;
+      return;
+    }
+    const Mat4 authored = navigationWorldPose(ctx, vp);
+    if (authored.m == previousEye_.authored.m && !sceneMotionCorrection_) return;
+    const ViewpointOffset current = ctx.viewpointOffset(vp);
+    const ViewpointOffset desired =
+        sceneMotionCorrection_ && current.local.m == sceneMotionCorrection_->applied.local.m
+            ? sceneMotionCorrection_->desired : current;
+    const SFVec3f target = desired.worldEye(authored).transformPoint(SFVec3f{0, 0, 0});
+    const Frame f = frameOf(ctx, vp);
+    const Avatar avatar = avatarOf(nav, f.scale, geoAvatarFactor_);
+    const SFVec3f stop = stopAtCollision(ctx, f, avatar, previousEye_.position, target, walk);
+    havePlaceRevision_ = false;
+    sceneMotionCorrection_.reset();
+    ViewpointOffset applied = desired;
+    if (stop != target) {
+      const auto inverse = authored.tryInverse();
+      if (!inverse) return;
+      const auto localEye = inverse->transformPoint(stop);
+      applied.continuousBind.reset();
+      applied.local.m[12] = localEye.x;
+      applied.local.m[13] = localEye.y;
+      applied.local.m[14] = localEye.z;
+      sceneMotionCorrection_ = SceneMotionCorrection{desired, applied};
+    }
+    if (applied.local.m != current.local.m) ctx.setViewpointOffset(vp, applied);
   }
 
   // `WALK`: keep the eye avatarSize[1] above the ground below it. Rising ground
@@ -752,52 +911,49 @@ private:
     return true;
   }
 
-  // A stationary avatar resting against geometry is still in collision: probe a
-  // hair beyond the radius along the last blocked direction.
-  void keepContact(X3DExecutionContext &ctx, X3DNode *vp, NavigationInfo *nav) {
-    if (!touched_.empty() || colliding_.empty() || !haveBlockedDir_) return;
-    const Frame f = frameOf(ctx, vp);
-    const Avatar a = avatarOf(nav, f.scale, geoAvatarFactor_);
-    const SFVec3f eye = f.world.transformPoint(effPos(ctx, vp));
-    std::vector<X3DNode *> groups;
-    PickResult h = ctx.collide(Ray{eye, blockedDir_}, a.radius * 1.01f + 1e-4f, &groups);
-    if (h.hit) touch(groups);
+  static auto avatarVolumes(const Frame &f, const Avatar &avatar, const SFVec3f &eye,
+                            const SFVec3f &direction, float travel, bool walk)
+      -> std::vector<AvatarSweep> {
+    std::vector<AvatarSweep> volumes{{Ray{eye, direction}, travel, avatar.radius, std::nullopt}};
+    if (walk && avatar.height > avatar.step) {
+      const auto lower = vec3::sub(eye, vec3::scale(f.up, avatar.height - avatar.step));
+      const AvatarStepPlane step{f.up, vec3::dot(lower, f.up)};
+      volumes.push_back({Ray{lower, direction}, travel, avatar.radius, step});
+    }
+    return volumes;
   }
 
-  // §23.4.2: a collideTime is due when the avatar already collides as a
-  // Collision is read or inserted, not only when a move runs into geometry. So
-  // when no move touched anything, probe avatarSize[0] around the eye along the
-  // viewpoint frame's axes: on the first tick here, and again whenever the
-  // scene's placements or structure change (so geometry moved into a still
-  // avatar collides too). `WALK` leaves out up and down, which are terrain.
-  void probeContact(X3DExecutionContext &ctx, X3DNode *vp, NavigationInfo *nav, bool walk) {
+  void updateRestingContacts(double now, X3DExecutionContext &ctx, X3DNode *vp,
+                             NavigationInfo *nav, bool walk) {
     const auto revision = std::make_tuple(vp, ctx.transformRevision(), ctx.sceneTopologyRevision());
-    if (havePlaceRevision_ && revision == placeRevision_) return;
-    placeRevision_ = revision;
-    havePlaceRevision_ = true;
-    if (!touched_.empty()) return;
-    const Frame f = frameOf(ctx, vp);
-    const Avatar a = avatarOf(nav, f.scale, geoAvatarFactor_);
-    if (a.radius <= 0.0f) return;
-    const SFVec3f eye = f.world.transformPoint(effPos(ctx, vp));
-    const Quat qv = quatFromRotation(effOri(ctx, vp));
-    const Mat4 &w = f.world;
-    float nearest = a.radius;
-    for (const SFVec3f &axis : {SFVec3f{1, 0, 0}, SFVec3f{0, 1, 0}, SFVec3f{0, 0, 1}}) {
-      const SFVec3f d = vec3::normalize(w.transformDirection(rotateByQuat(qv, axis)));
-      if (walk && std::fabs(vec3::dot(d, f.up)) > 0.5f) continue;
-      for (const SFVec3f &dir : {d, vec3::scale(d, -1.0f)}) {
-        std::vector<X3DNode *> groups;
-        PickResult h = ctx.collide(Ray{eye, dir}, a.radius, &groups);
-        if (!h.hit) continue;
-        touch(groups);
-        if (h.distance <= nearest) {
-          nearest = h.distance;
-          blockedDir_ = dir;
-          haveBlockedDir_ = true;
+    const auto &dirty = ctx.dirtyTracker();
+    const bool surfaceChanged = std::ranges::any_of(dirty.changedNodes(), [&](const auto *node) {
+      return (dirty.flags(node) & (DirtyBounds | DirtyActiveChild)) != 0 ||
+             node == nav || node->nodeTypeName() == "Collision";
+    });
+    // Once in contact, recheck each tick to clear the event on departure.
+    if (touched_.empty() && (!havePlaceRevision_ || revision != placeRevision_ ||
+                             surfaceChanged || !colliding_.empty())) {
+      const Frame frame = frameOf(ctx, vp);
+      auto avatar = avatarOf(nav, frame.scale, geoAvatarFactor_);
+      if (avatar.radius > 0.0f) {
+        const auto eye = frame.world.transformPoint(effPos(ctx, vp));
+        // World/local round trips can move the stopped eye slightly outward.
+        // Keep an existing contact through that roundoff, without changing
+        // the radius used to stop travel.
+        if (!colliding_.empty()) {
+          const float positionScale = std::max({1.0f, std::abs(eye.x), std::abs(eye.y), std::abs(eye.z)});
+          avatar.radius += 8.0f * std::numeric_limits<float>::epsilon() * positionScale;
+        }
+        for (const auto &volume : avatarVolumes(frame, avatar, eye, {0, 0, 0}, 0.0f, walk)) {
+          std::vector<X3DNode *> groups;
+          if (ctx.collideAvatar(volume, &groups).hit) touch(groups);
         }
       }
     }
+    placeRevision_ = revision;
+    havePlaceRevision_ = true;
+    finishContacts(now, ctx);
   }
 
   // §23.4.2: isActive `TRUE` + collideTime when a Collision group's collision
@@ -805,15 +961,14 @@ private:
   void finishContacts(double now, X3DExecutionContext &ctx) {
     for (X3DNode *g : touched_)
       if (std::find(colliding_.begin(), colliding_.end(), g) == colliding_.end()) {
-        ctx.postEvent(g, "isActive", std::any(SFBool{true}));
-        ctx.postEvent(g, "collideTime", std::any(SFTime{now}));
+        ctx.postPhysicalEvent(g, "isActive", std::any(SFBool{true}));
+        ctx.postPhysicalEvent(g, "collideTime", std::any(SFTime{now}));
       }
     for (X3DNode *g : colliding_)
       if (std::find(touched_.begin(), touched_.end(), g) == touched_.end())
-        ctx.postEvent(g, "isActive", std::any(SFBool{false}));
+        ctx.postPhysicalEvent(g, "isActive", std::any(SFBool{false}));
     colliding_ = touched_;
     touched_.clear();
-    if (colliding_.empty()) haveBlockedDir_ = false;
   }
 
   // `LOOKAT` (frame + animate to a picked object)
@@ -855,7 +1010,7 @@ private:
     SFVec3f targetWorld = vec3::sub(center, vec3::scale(dir, d));
 
     // World -> viewpoint-local (parent) frame.
-    Mat4 parentInv = ctx.worldOf(vp).inverse();
+    Mat4 parentInv = navigationParentFrame(ctx, vp).inverse();
     SFVec3f targetLocal = parentInv.transformPoint(targetWorld);
     SFVec3f centerLocal = parentInv.transformPoint(center);
     // Local look dir from the target toward the center, in local frame.
@@ -863,16 +1018,7 @@ private:
     SFVec3f upLocal = vec3::normalize(parentInv.transformDirection(SFVec3f{0,1,0}));
     SFRotation targetOri = lookRotation(dirLocal, upLocal);
 
-    // Set the pivot for subsequent `EXAMINE` in the bound viewpoint's own frame.
-    if (dynamic_cast<const x3d::nodes::GeoViewpoint *>(vp) != nullptr) {
-      SFVec3d geoCenter;
-      if (geo::fromWorld(*vp, centerLocal, geoCenter, ctx.geoProjection()))
-        (void)ctx.writeField(vp, "centerOfRotation", std::any(geoCenter));
-    } else {
-      (void)ctx.writeField(vp, "centerOfRotation", std::any(centerLocal));
-    }
-    // The new centre replaces any panned pivot.
-    panPivot_ = {0, 0, 0};
+    writeCenterOfRotation(ctx, vp, centerLocal);
 
     // Begin transition from the current effective eye (offset-aware).
     lookat_.start = effPos(ctx, vp);
@@ -906,7 +1052,7 @@ private:
 
     if (t >= 1.0f) {
       lookat_.active = false;
-      if (nav) ctx.postEvent(nav, "transitionComplete", std::any(SFBool{true}));
+      if (nav) ctx.postPhysicalEvent(nav, "transitionComplete", std::any(SFBool{true}));
     }
   }
 
@@ -944,30 +1090,36 @@ private:
   // Pan offset added to centerOfRotation for the bound viewpoint `pivotVp_`,
   // and the last seen viewAll field (a FALSE -> TRUE change frames the scene).
   SFVec3f panPivot_{0, 0, 0};
+  std::optional<SFVec3f> browserPivot_; // point chosen by navigation when the field is ignored
   X3DNode *pivotVp_ = nullptr;
+  const X3DNode *pivotLayer_ = nullptr;
   bool lastViewAllField_ = false;
 
   // Consumer mode override: when set, ignores NavigationInfo.type.
   std::optional<Mode> forcedMode_; // consumer mode override (dev mode-cycle key)
 
-  // `FLY` orientation held as yaw/pitch scalars (roll-free).
-  // Invalidated on mode switch or viewpoint bind change so the next flyUpdate
-  // re-decomposes from the effective orientation.
   Mode lastMode_ = Mode::None;
-  X3DNode *lastFlyVp_ = nullptr;
-  bool flyOrientValid_ = false;
-  float flyYaw_ = 0.0f, flyPitch_ = 0.0f;
 
-  // Collision (§23.4.2): Collision groups in contact this tick / last tick, the
-  // last blocked motion direction (for resting contact), `WALK` fall speed.
+  // Collision (§23.4.2): groups in contact this tick and the previous tick.
   std::vector<X3DNode *> touched_;
   std::vector<X3DNode *> colliding_;
-  SFVec3f blockedDir_{0, 0, -1};
-  bool haveBlockedDir_ = false;
-  // The viewpoint and scene revisions probeContact last looked at.
+  // Scene state at the last overlap test.
   std::tuple<X3DNode *, std::uint64_t, std::uint64_t> placeRevision_{};
   bool havePlaceRevision_ = false;
   double fallSpeed_ = 0.0;
+
+  struct PreviousEye {
+    const X3DNode *viewpoint = nullptr;
+    const X3DNode *layer = nullptr;
+    Mat4 authored = Mat4::identity();
+    SFVec3f position{0, 0, 0};
+  } previousEye_;
+  std::uint64_t lastLandingRevision_ = 0;
+  struct SceneMotionCorrection {
+    ViewpointOffset desired;
+    ViewpointOffset applied;
+  };
+  std::optional<SceneMotionCorrection> sceneMotionCorrection_;
 
   struct LookatState {
     bool active = false;

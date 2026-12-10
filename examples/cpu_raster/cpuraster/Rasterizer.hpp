@@ -28,6 +28,7 @@
 #include <cmath>
 #include <cstdint>
 #include <functional>
+#include <optional>
 #include <vector>
 
 namespace x3d::cpuraster {
@@ -48,6 +49,7 @@ struct FragmentInput {
   glsl::vec3 dPosEyeDx{0, 0, 0}, dPosEyeDy{0, 0, 0}; // dFdx/dFdy(vPosEye)
   glsl::vec2 dTexDx{0, 0}, dTexDy{0, 0};             // dFdx/dFdy(vTexCoord)
   bool frontFacing = true;       // gl_FrontFacing
+  bool pointSprite = false;      // texcoord addresses the point footprint
   bool hatch = false;            // FillProperties overlay at this window pixel
   // Eye-to-world direction transform of the draw: the rotation of the
   // inverse view matrix (§34 cube maps are fixed to the world axes, ADR-0108).
@@ -56,6 +58,8 @@ struct FragmentInput {
   // The mesh carries authored TextureCoordinate3D/4D coordinates in texcoord3
   // (a cube map without a generator is then indexed by them).
   bool texcoord3Authored = false;
+  bool texcoord3BoxDefault = true;
+  std::vector<std::optional<glsl::vec3>> texcoordSets3;
 };
 
 // Returns false to DISCARD the fragment; otherwise writes `out` (final color,
@@ -71,6 +75,7 @@ struct Vertex {
   glsl::vec3 texcoord3{0, 0, 0}; // §33 3D texture coordinate.
   std::vector<glsl::vec2> texcoordSets{};
   float fogDepth = -1.0f; // §24.4.3 FogCoordinate depth; < 0 = none.
+  std::vector<std::optional<glsl::vec3>> texcoordSets3{};
 };
 
 enum class BlendMode { Opaque, Blend };
@@ -90,6 +95,7 @@ public:
   // Whether the next draws' Vertex::texcoord3 are authored TextureCoordinate3D
   // or TextureCoordinate4D coordinates (FragmentInput::texcoord3Authored).
   void setTexcoords3Authored(bool authored) { texcoords3Authored_ = authored; }
+  void setTexcoords3BoxDefault(bool enabled) { texcoords3BoxDefault_ = enabled; }
 
   // Draw an indexed triangle list. `verts` are local-frame; matrices place them.
   // ccw/solid come from MeshData; blend selects the opaque (depth-write) or the
@@ -128,6 +134,7 @@ public:
         cv.texcoord = v.texcoord;
         cv.texcoord3 = v.texcoord3;
         cv.texcoordSets = v.texcoordSets;
+        cv.texcoordSets3 = v.texcoordSets3;
         tri[k] = cv;
       }
       // Near-plane clip -> 0,1, or 2 triangles (fan).
@@ -185,7 +192,7 @@ public:
   }
 
   // POINTS (GL_POINTS: one vertex each) — a depth-tested square splat.
-  // §12.4.8 PointProperties: size = (A + B·d + C·d²)·scale clamped to
+  // §12.4.7 PointProperties: size = scale / (A + B·d + C·d²) clamped to
   // [min,max], d = eye distance. Defaults (scale 1, atten (1,0,0), min=max=1)
   // give the historic single pixel.
   // Lines and points: Blend tests depth without writing it and blends their
@@ -198,33 +205,37 @@ public:
                   const glsl::mat4 &proj, glsl::vec4 baseColor, bool hasColors,
                   float pointSizeScale = 1.0f, glsl::vec3 attenuation = {1, 0, 0},
                   float pointSizeMin = 1.0f, float pointSizeMax = 1.0f,
-                  const FragmentShader &fs = {}) {
+                  const FragmentShader &fs = {}, bool sprite = false) {
     const glsl::mat4 mv = view * model;
     const glsl::mat4 mvp = proj * mv;
     const glsl::mat3 normalMat = fs ? glsl::normalMatrix(runtime::Mat4{mv.m})
                                     : glsl::mat3::identity();
     for (std::uint32_t idx : indices) {
       const Vertex &v = verts[idx];
-      glsl::vec4 c = mvp * glsl::vec4(v.pos, 1.0f);
+      const glsl::vec4 eye = mv * glsl::vec4(v.pos, 1.0f);
+      const glsl::vec4 c = mvp * glsl::vec4(v.pos, 1.0f);
       if (!(c.w > 0) || std::abs(c.x) > c.w || std::abs(c.y) > c.w) continue;
       float sx, sy, sz;
       toScreen(c, sx, sy, sz);
       if (sz < -1.0f || sz > 1.0f) continue;
-      const float d = glsl::length((mv * glsl::vec4(v.pos, 1.0f)).xyz());
-      float size = (attenuation.x + attenuation.y * d + attenuation.z * d * d) *
-                   pointSizeScale;
-      size = glsl::clampf(size, pointSizeMin, pointSizeMax);
+      const float d = glsl::length(eye.xyz());
+      const float denominator = attenuation.x + attenuation.y * d + attenuation.z * d * d;
+      const float size = denominator > 0.0f
+          ? glsl::clampf(pointSizeScale / denominator, pointSizeMin, pointSizeMax)
+          : pointSizeMax;
+      if (!(size > 0.0f)) continue;
       const int px0 = (int)std::lround(sx), py0 = (int)std::lround(sy);
       glsl::vec4 shaded = hasColors ? v.color : baseColor;
+      FragmentInput f;
       if (fs) {
-        FragmentInput f;
-        f.posEye = (mv * glsl::vec4(v.pos, 1.0f)).xyz();
+        f.posEye = eye.xyz();
         f.normalEye = normalMat * v.normal;
         f.color = v.color;
         f.fogDepth = v.fogDepth;
-        if (!fs(f, shaded)) continue;
+        f.pointSprite = sprite;
+        if (!sprite && !fs(f, shaded)) continue;
       }
-      stamp(px0, py0, size, sz, shaded);
+      stamp(px0, py0, size, sz, shaded, fs, sprite && fs ? &f : nullptr);
     }
   }
 
@@ -234,7 +245,8 @@ private:
            y >= scissor_.y && y < scissor_.y + scissor_.height;
   }
 
-  void stamp(int x, int y, float size, float depth, const glsl::vec4 &color) {
+  void stamp(int x, int y, float size, float depth, const glsl::vec4 &color,
+             const FragmentShader &shader = {}, FragmentInput *sprite = nullptr) {
     // A viewport-sized footprint may extend on either side of its center.
     // Bound the work before converting an authored size to an integer.
     const double limit = 2.0 * std::max(region_.width, region_.height) + 1;
@@ -244,15 +256,26 @@ private:
     const int x1 = std::min<long long>(left + side, scissor_.x + scissor_.width);
     const int y0 = std::max<long long>(bottom, scissor_.y);
     const int y1 = std::min<long long>(bottom + side, scissor_.y + scissor_.height);
+    const float uvStep = sprite ? 1.0f / static_cast<float>(side) : 0.0f;
+    if (sprite) {
+      sprite->dTexDx = {uvStep, 0};
+      sprite->dTexDy = {0, uvStep};
+    }
     for (int py = y0; py < y1; ++py)
       for (int px = x0; px < x1; ++px)
         if (depth < fb_.depth(px, py)) {
+          auto shaded = color;
+          if (sprite) {
+            sprite->texcoord = {(static_cast<float>(px - left) + 0.5f) * uvStep,
+                               (static_cast<float>(py - bottom) + 0.5f) * uvStep};
+            if (!shader(*sprite, shaded)) continue;
+          }
           if (primitiveBlend_ == BlendMode::Blend) {
-            fb_.blendColor(px, py, color); // as for triangles: no depth write
+            fb_.blendColor(px, py, shaded); // as for triangles: no depth write
             continue;
           }
           fb_.setDepth(px, py, depth);
-          fb_.setColor(px, py, color);
+          fb_.setColor(px, py, shaded);
         }
   }
 
@@ -265,6 +288,7 @@ private:
     glsl::vec3 normalEye{0, 0, 1};
     glsl::vec4 color{1, 1, 1, 1};
     std::vector<glsl::vec2> texcoordSets;
+    std::vector<std::optional<glsl::vec3>> texcoordSets3;
     glsl::vec2 texcoord{0, 0};
     glsl::vec3 texcoord3{0, 0, 0};
     float fogDepth = -1.0f;
@@ -287,6 +311,12 @@ private:
     for (std::size_t i = 0;
          i < std::min(a.texcoordSets.size(), b.texcoordSets.size()); ++i)
       r.texcoordSets.push_back(L2(a.texcoordSets[i], b.texcoordSets[i]));
+    for (std::size_t i = 0;
+         i < std::min(a.texcoordSets3.size(), b.texcoordSets3.size()); ++i) {
+      const auto &first = a.texcoordSets3[i], &second = b.texcoordSets3[i];
+      auto &set = r.texcoordSets3.emplace_back();
+      if (first && second) set = L3(*first, *second);
+    }
     return r;
   }
 
@@ -410,9 +440,19 @@ private:
                ++i)
             f.texcoordSets.push_back(
                 pc2(a.texcoordSets[i], b.texcoordSets[i], c.texcoordSets[i]));
+          for (std::size_t i = 0;
+               i < std::min({a.texcoordSets3.size(), b.texcoordSets3.size(),
+                             c.texcoordSets3.size()});
+               ++i) {
+            const auto &first = a.texcoordSets3[i], &second = b.texcoordSets3[i],
+                       &third = c.texcoordSets3[i];
+            auto &set = f.texcoordSets3.emplace_back();
+            if (first && second && third) set = pc3(*first, *second, *third);
+          }
           f.frontFacing = frontFacing;
           f.eyeToWorld = &eyeToWorld_;
           f.texcoord3Authored = texcoords3Authored_;
+          f.texcoord3BoxDefault = texcoords3BoxDefault_;
         }
 
         // Coarse screen-space derivatives (one pair per quad, as GL coarse mode):
@@ -519,6 +559,7 @@ private:
   runtime::extract::ViewportRegion scissor_; // region_ narrowed by any clip
   glsl::mat3 eyeToWorld_ = glsl::mat3::identity(); // of the current drawTriangles.
   bool texcoords3Authored_ = false;
+  bool texcoords3BoxDefault_ = true;
 };
 
 } // namespace x3d::cpuraster

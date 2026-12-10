@@ -404,7 +404,7 @@ TEST_CASE("navigation_geoviewpoint_examine") {
   setF(gvp, "position", std::any(SFVec3d{0,0,10}));          // double-precision
   setF(gvp, "centerOfRotation", std::any(SFVec3d{0,0,0}));
   auto nav = createX3DNode("NavigationInfo");
-  dynamic_cast<NavigationInfo &>(*nav).setType({"EXAMINE"});
+  dynamic_cast<NavigationInfo &>(*nav).setType({"EXAMINE", "LOOKAT"});
 
   Scene scene;
   scene.addRootNode(shape);
@@ -491,13 +491,23 @@ TEST_CASE("GeoViewpoint navigation speed follows elevation and speedFactor") {
   scene.addRootNode(nav);
   X3DExecutionContext ctx;
   ctx.buildSceneGraph(scene);
-  ctx.addSystem(std::make_shared<NavigationSystem>());
+  auto navigation = std::make_shared<NavigationSystem>();
+  ctx.addSystem(navigation);
   ctx.tick(0.0);
   SFVec3f before = ctx.cameraWorldPosition();
   ctx.setKey(NavigationSystem::kKeyForward, true);
   ctx.tick(1.0);
   SFVec3f after = ctx.cameraWorldPosition();
   CHECK(dist(before, after) == doctest::Approx(20.0f).epsilon(0.02));
+  ctx.setKey(NavigationSystem::kKeyForward, false);
+
+  navigation->setMove(0, 0, 1);
+  ctx.tick(2.0);
+  const SFVec3f climbed = ctx.cameraWorldPosition();
+  CHECK(dist(after, climbed) == doctest::Approx(20.0f).epsilon(0.02));
+  navigation->setMove(1, 0, 0);
+  ctx.tick(3.0);
+  CHECK(dist(climbed, ctx.cameraWorldPosition()) == doctest::Approx(24.0f).epsilon(0.02));
 }
 
 TEST_CASE("GeoViewpoint scales avatar and visibility with elevation") {

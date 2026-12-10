@@ -110,6 +110,29 @@ TEST_CASE(
   CHECK(translation(*session, "T").x == 2);
 }
 
+TEST_CASE("session scripts: omitted time and homogeneous vectors use X3D defaults") {
+  const std::string body = R"(
+    <Transform DEF='T'/>
+    <Script DEF='S'>
+      <field name='start' type='SFTime' accessType='initializeOnly'/>
+      <field name='pointFloat' type='SFVec4f' accessType='initializeOnly'/>
+      <field name='pointDouble' type='SFVec4d' accessType='initializeOnly'/>
+      <field name='out' type='SFVec3f' accessType='outputOnly'/>
+      <![CDATA[ecmascript:
+        function initialize() {
+          out = new SFVec3f(start, pointFloat.w, pointDouble.w);
+        }
+      ]]>
+    </Script>
+    <ROUTE fromNode='S' fromField='out' toNode='T' toField='translation'/>
+  )";
+  SessionOptions options;
+  options.scripts = ecmascript();
+  auto session = RuntimeSession::create(codec::parseDocument(scene(body)), options);
+  session->tick(0);
+  CHECK(translation(*session, "T") == core::SFVec3f{-1, 1, 1});
+}
+
 TEST_CASE("session scripts: a Script url fetched Pending runs once its bytes "
           "arrive") {
   Host host;
@@ -218,4 +241,38 @@ TEST_CASE("session scripts: a directOutput write is an input event to the "
   is("Moved", 5, 0, 0);
   // Another Script's input handler runs.
   is("Relayed", 7, 8, 9);
+}
+
+TEST_CASE("session scripts: an SFNode USE reference can bind a viewpoint") {
+  SessionOptions options;
+  options.scripts = ecmascript();
+  auto session = RuntimeSession::create(codec::parseDocument(scene(R"(
+    <Viewpoint DEF='First'/><Viewpoint DEF='Target' position='1 2 3'/>
+    <BooleanFilter DEF='Observer'/>
+    <Script DEF='S' directOutput='true'>
+      <field name='target' type='SFNode' accessType='initializeOnly'><Viewpoint USE='Target'/></field>
+      <field name='bindTarget' type='SFBool' accessType='inputOnly'/>
+      <![CDATA[ecmascript: function bindTarget(value) { target.set_bind = value; }]]>
+    </Script>
+    <ROUTE fromNode='Target' fromField='isBound' toNode='Observer' toField='set_boolean'/>
+  )")), options);
+  auto &ctx = session->context();
+  const auto script = session->scene().resolve("S");
+  const auto first = session->scene().resolve("First");
+  const auto target = session->scene().resolve("Target");
+  const auto observer = session->scene().resolve("Observer");
+  std::vector<bool> routed;
+  ctx.addDeliveryTap([&](const auto &addr, const std::any &value, bool) {
+    if (addr.node == observer.get() && addr.field == "set_boolean")
+      routed.push_back(std::any_cast<core::SFBool>(value));
+  });
+  session->tick(0);
+  REQUIRE(ctx.boundViewpoint() == first.get());
+  ctx.postEvent(script.get(), "bindTarget", core::SFBool{true});
+  session->tick(1);
+  CHECK(ctx.boundViewpoint() == target.get());
+  ctx.postEvent(script.get(), "bindTarget", core::SFBool{false});
+  session->tick(2);
+  CHECK(ctx.boundViewpoint() == first.get());
+  CHECK(routed == std::vector<bool>{true, false});
 }

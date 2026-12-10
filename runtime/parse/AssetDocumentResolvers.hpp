@@ -7,6 +7,7 @@
 #include "Inflate.hpp"
 #include "InlineExpand.hpp" // inline_detail::isInlineLike
 #include "x3d/nodes/Inline.hpp"
+#include "x3d/nodes/DISEntityTypeMapping.hpp"
 
 #include <algorithm>
 #include <cctype>
@@ -28,6 +29,8 @@ struct AssetDocumentResolvers {
   ProtoDeclarationResolver proto;
   runtime::InlineResolver inlineScene;
 };
+
+enum class InlineExternProtos { Wait, Defer };
 
 /// Wraps the asset-backed PROTO callback at every document boundary. The
 /// supplied base is synchronous; decorators must not retain it after a call.
@@ -143,6 +146,7 @@ struct Policy {
   ProtoDeclarationResolver protoOverride;
   runtime::InlineResolver inlineOverride;
   ProtoResolverDecorator decorateProto;
+  InlineExternProtos inlineExternProtos = InlineExternProtos::Wait;
 };
 
 struct Context {
@@ -170,9 +174,12 @@ resolveInline(Context &, const std::vector<std::string> &, const std::string &);
 // All nested callbacks have an explicitly bounded synchronous lifetime. They
 // refer to this invocation's context; no shared ownership cycle or hidden
 // thread-local/global loader policy is needed.
-inline AssetDocumentResolvers nestedResolvers(Context &context) {
+inline AssetDocumentResolvers nestedResolvers(Context &context,
+                                               ProtoDeclarationResolver independentProto = {}) {
+  const bool independent = bool(independentProto);
   AssetDocumentResolvers result{
-      context.policy.protoOverride ? context.policy.protoOverride
+      independent ? std::move(independentProto)
+          : context.policy.protoOverride ? context.policy.protoOverride
           : ProtoDeclarationResolver{[&context](const auto &urls, const auto &base) {
               return resolveProto(context, urls, base);
             }},
@@ -180,7 +187,7 @@ inline AssetDocumentResolvers nestedResolvers(Context &context) {
           : runtime::InlineResolver{[&context](const auto &urls, const auto &base) {
               return resolveInline(context, urls, base);
             }}};
-  if (context.policy.decorateProto)
+  if (!independent && context.policy.decorateProto)
     result.proto = context.policy.decorateProto(std::move(result.proto));
   return result;
 }
@@ -194,7 +201,7 @@ inline AssetDocumentResolvers makeResolvers(Policy policy,
 // fetched URL, or the nested warning's own typed reason when it has one.
 template <class Emit>
 void sourceWarnings(const runtime::X3DDocument &doc, const std::string &url,
-                    const std::string &baseDir, Emit emit) {
+                    const std::string &baseDir, bool skipInlineCapabilityErrors, Emit emit) {
   using Diagnostic = runtime::extract::ResourceDiagnostic;
   const auto source = [&] {
     Diagnostic d;
@@ -207,15 +214,18 @@ void sourceWarnings(const runtime::X3DDocument &doc, const std::string &url,
     return own.present() ? own : source();
   };
   for (const auto &warning : doc.readerWarnings)
-    emit(url + ": " + warning.detail, source());
+    emit(url + ": " + warning.detail, nested(warning.resource));
   for (const auto &warning : doc.rangeWarnings)
     emit(url + ": " + warning.message(), source());
   for (const auto &warning : doc.protoWarnings)
     emit(url + ": " + warning.instanceName + ": " + warning.detail,
          nested(warning.resource));
-  for (const auto &warning : doc.inlineWarnings)
+  for (const auto &warning : doc.inlineWarnings) {
+    if (skipInlineCapabilityErrors &&
+        warning.kind == runtime::InlineWarning::Kind::CapabilityMismatch) continue;
     emit(url + ": " + warning.inlineDEF + ": " + warning.detail,
          nested(warning.resource));
+  }
 }
 
 template <typename Result, typename Select>
@@ -274,14 +284,24 @@ std::shared_ptr<Result> resolveDocument(Context &context,
       const Encoding enc = context.policy.hint == Encoding::Unknown
           ? sniff(url, body) : context.policy.hint;
       if (enc == Encoding::Unknown) continue;
-      const auto nested = nestedResolvers(context);
-      auto doc = parseDocument(body, enc, documentBaseDir(url),
-                               nested.proto, nested.inlineScene);
+      const bool defer = isInline && context.policy.inlineExternProtos == InlineExternProtos::Defer;
+      auto nested = nestedResolvers(context, defer ? makeResolvers(context.policy, context.active).proto
+                                                   : ProtoDeclarationResolver{});
+      auto doc = detail::parseFetchedDocument(body, enc, documentBaseDir(url), url,
+                                              nested.proto, nested.inlineScene);
       if (context.pending) return pending(url);
+      if (defer && !doc.scene.pendingExternProtos.empty()) {
+        if (!doc.scene.canResumeExternProtos()) return pending(url);
+        doc.scene.pendingProtoResolver = std::move(nested.proto);
+      }
       // EXTERNPROTO: only the selected declaration carries the document's
       // warnings (attached after selection below); its siblings are unused.
       std::vector<runtime::ProtoWarning> protoSource;
-      sourceWarnings(doc, url, baseDir, [&](const std::string &detail,
+      if (isInline)
+        for (auto &warning : doc.inlineWarnings)
+          if (warning.kind == runtime::InlineWarning::Kind::CapabilityMismatch)
+            doc.scene.pendingInlineWarnings.push_back(std::move(warning));
+      sourceWarnings(doc, url, baseDir, isInline, [&](const std::string &detail,
                                             runtime::extract::ResourceDiagnostic typed) {
         if (kind == runtime::extract::AssetKind::Inline)
           doc.scene.pendingInlineWarnings.push_back(
@@ -294,7 +314,9 @@ std::shared_ptr<Result> resolveDocument(Context &context,
           ? context.policy.inlineOverride
           : makeResolvers(context.policy, context.active).inlineScene;
       for (const auto &[node, base] : doc.scene.nodeBaseUrls)
-        if (auto owned = node.lock(); owned && runtime::inline_detail::isInlineLike(owned.get()))
+        if (auto owned = node.lock(); owned &&
+            (runtime::inline_detail::isInlineLike(owned.get()) ||
+             dynamic_cast<nodes::DISEntityTypeMapping *>(owned.get())))
           doc.scene.deferredInlineResolvers.try_emplace(node, deferred);
       if (auto selected = select(std::move(doc), fragment)) {
         if constexpr (std::is_same_v<Result, runtime::ProtoDeclaration>)
@@ -365,12 +387,15 @@ inline AssetDocumentResolvers makeResolvers(Policy policy,
 /// (the Inline loads later). A Pending EXTERNPROTO makes the Inline that
 /// needs it pending; in the top-level document it throws ProtoPendingError
 /// (the load reports Status::Pending).
+/// Defer mounts Inline documents whose pending declarations have scene
+/// placements, with a retained loader that can resume them during ticks.
 /// The policy is used for every nested Inline/EXTERNPROTO, with no I/O fallback.
 inline AssetDocumentResolvers assetResolversFrom(
     runtime::extract::AssetResolver resolver, Encoding hint,
-    ProtoResolverDecorator decorateProto) {
+    ProtoResolverDecorator decorateProto,
+    InlineExternProtos inlineExternProtos = InlineExternProtos::Wait) {
   return asset_document_detail::makeResolvers(
-      {std::move(resolver), hint, {}, {}, std::move(decorateProto)});
+      {std::move(resolver), hint, {}, {}, std::move(decorateProto), inlineExternProtos});
 }
 
 /// Existing callers need no decorator.

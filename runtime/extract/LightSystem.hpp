@@ -22,6 +22,7 @@
 #include <algorithm>
 #include <any>
 #include <cmath>
+#include <numbers>
 #include <functional>
 #include <memory>
 #include <string>
@@ -116,6 +117,7 @@ public:
   // The viewer of a RenderedTexture's scene (its camera), for Billboard and
   // LOD choices there. Unset: the navigation layer's viewer.
   std::function<std::pair<SFVec3f, SFVec3f>(const X3DNode *)> renderedView;
+  const ForcedLodLevels *forcedLodLevels = nullptr;
 
   // §42 texture projectors (TextureProjector, TextureProjectorParallel): the
   // same walk, world resolution and scoping as lights; on==false skipped. The
@@ -304,15 +306,12 @@ private:
     const X3DNode *childScope = isGroupingNode(n) ? n : scopeRoot;
     const std::string typeName = n->nodeTypeName();
     if (typeName == "Switch" || typeName == "LOD") {
-      auto child = traversedChild(*n, here, eyeWorld);
       if (track) {
         record(); // a selection change can expose or hide a light
-        if (typeName == "LOD") {
-          deps->lodSelections.push_back({*path, child.get()});
-          deps->lodSelections.back().path.push_back(n);
-        }
       }
       path->push_back(n);
+      auto child = traversedChild(*n, here, eyeWorld, forcedLodLevels, *path);
+      if (track && typeName == "LOD") deps->lodSelections.push_back({*path, child.get()});
       if (child)
         walk(child.get(), here, childScope, leaf, budget, eyeWorld, projection,
              depth + 1, deps, path, upWorld);
@@ -388,19 +387,23 @@ private:
       const SFVec3f sz = worldM.transformDirection({0, 0, 1});
       const float scale = std::max({vec3::length(sx), vec3::length(sy), vec3::length(sz)});
       L.radius = radius * scale;
-      // §17.2.2.3: the attenuation distance is measured in the light's
-      // coordinate system. A world distance d is d / scale there, so the
-      // coefficients are resolved to world units like the radius:
-      // c1 + c2 (d / scale) + c3 (d / scale)^2.
+      // §17.2.2.3: evaluate distance and cone angle in the light's frame.
+      // Scaling the inverse preserves the units of the radius and coefficients
+      // exposed by older descriptors. Singular transforms retain that fallback.
       if (scale > 0.0f && std::isfinite(scale)) {
+        Mat4 frame = worldM;
+        frame.m[12] = frame.m[13] = frame.m[14] = 0;
+        if (const auto inverse = frame.tryInverse())
+          L.worldToFalloff = Mat4::scale({scale, scale, scale}) * *inverse;
         L.attenuation.y /= scale;
         L.attenuation.z /= scale * scale;
       }
     }
     // Spot-only beam parameters.
     if (type == LightDesc::Type::Spot) {
-      L.beamWidth = geombounds::getField<float>(n, "beamWidth", 1.5708f);
-      L.cutOffAngle = geombounds::getField<float>(n, "cutOffAngle", 0.7854f);
+      L.cutOffAngle = geombounds::getField<float>(n, "cutOffAngle", std::numbers::pi_v<float> / 2);
+      L.beamWidth = std::min(L.cutOffAngle,
+          geombounds::getField<float>(n, "beamWidth", 3 * std::numbers::pi_v<float> / 16));
     }
     return L;
   }
@@ -461,11 +464,20 @@ private:
     v.m[14] = f.x * o.x + f.y * o.y + f.z * o.z;
     P.view = v;
 
-    P.texture = matsys::refOf(geombounds::getNode(n, "texture"), TextureRef::Slot::BaseColor);
+    const auto texture = geombounds::getNode(n, "texture");
+    P.texture = matsys::refOf(texture, TextureRef::Slot::BaseColor);
     if (P.texture.source == TextureRef::Source::Inline &&
         P.texture.inlinePixels.width > 0 && P.texture.inlinePixels.height > 0)
       P.aspectRatio = static_cast<float>(P.texture.inlinePixels.width) /
                       static_cast<float>(P.texture.inlinePixels.height);
+    if (P.texture.source == TextureRef::Source::Movie && !P.texture.url.empty()) {
+      // The consumer decodes movie frames and reports their dimensions through
+      // reportTextureLoaded. Use that size for the perspective frustum too.
+      const auto width = geombounds::getField<int>(*texture, "width", 0);
+      const auto height = geombounds::getField<int>(*texture, "height", 0);
+      if (width > 0 && height > 0)
+        P.aspectRatio = static_cast<float>(width) / static_cast<float>(height);
+    }
 
     if (parallel) {
       // fieldOfView (minX, minY, maxX, maxY) in the projector's local frame.

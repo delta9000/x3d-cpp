@@ -736,6 +736,7 @@ is `x3d_poc_spec_volume_pixels_gl`.
 | ScriptEvents | `prepare` | prepareEvents() runs once in every timestamp, from the first frame on |
 | LodLevels | `first`, `steady` | The level first shown is sent in the first frame; no `level_changed` while the level stays |
 | LodLevels | `too-few` | With fewer levels than ranges plus one, the last level is shown for the lower levels and `level_changed` gives its index |
+| LodLevels | `forced` | After initial selection, forced LOD activates one intervening level per SDK tick until reaching the level for the current position. |
 | FlyNavigation | `fly-axes` | Forward travel is along the view direction, right along the view's +X, up along the viewpoint coordinate system's +Y; keys 1 to 4 travel forward, back, left and right |
 | FlyNavigation | `held` | Every tick at which a move is held travels one tick's worth; the tick that releases it does not |
 | FlyNavigation | `entry` | The ProximitySensor around the world reports the viewer's pose in the first tick |
@@ -836,7 +837,7 @@ is `x3d_poc_spec_volume_pixels_gl`.
 | Binding stacks | Two inputs in one tick whose orders give different events; whether a node removed from the scene graph, which the host still references, stays in its stack; `bindTime` at load; content outside the LayerSet (layer 0) beside layers; Inline and PROTO candidates for the first bind |
 | EventCascade | The value of an event whose orders differ (open, `order`); whether an input that comes after its node's outputs have sent their events changes the node's state (open, `drop-state`: the runtime's BooleanToggle flips and shows the new value, its ROUTEs keep the first); type-mismatched routes; routes added or deleted at run time; PROTO interface fields |
 | ScriptEvents | `mustEvaluate` FALSE; Script outputs routed back into the script; shutdown(); `url` changes; Java scripts; two inputs whose orders give different values (open) |
-| LodLevels | An empty `range`; `forceTransitions` FALSE; distances within 10% of a range; nested LODs; viewer poses from a Viewpoint other than one at the origin |
+| LodLevels | An empty `range`; distances within 10% of a range; nested LODs; viewer poses from a Viewpoint other than one at the origin |
 | FlyNavigation | What a move does under EXAMINE, LOOKAT, EXPLORE, WALK or ANY (open); two axes at once; drags (yaw and pitch); terrain following; transitions between viewpoints |
 | CollisionEvents | Whether an avatar resting against geometry still collides, and so when `isActive` FALSE comes (open); where the blocked avatar stops; contact within 0.15 of a step of the threshold; glancing contact at a box's edge; WALK; line and point geometry |
 | ViewpointTransition | ANIMATE (open: browser-specific); `transitionComplete` at load (open); when a small sensor is entered during a LINEAR transition (open); unbinding back (the un-jump); `retainUserOffsets`; transitions in a scaled frame; a bind during a transition |

@@ -27,13 +27,54 @@ struct ComponentShortfall {
 /// <component> statements allow, in component name order.
 std::vector<ComponentShortfall> profileShortfalls(const Scene &scene, Profile profile,
                                                   std::span<const Component> declared = {});
+std::vector<ComponentShortfall> profileShortfalls(const Scene &scene, Profile profile,
+                                                  std::span<const Component> declared,
+                                                  std::optional<core::X3DVersion> edition);
 
-/// The first of `candidates` that covers `scene`, or empty. With no candidates
-/// every profile is tried, smallest first (Core, Interchange, CADInterchange,
-/// Interactive, Immersive, MedicalInterchange, Full).
+/// The first of `candidates` that covers `scene`, or empty. The default order
+/// tries Core, Interchange, CADInterchange, Interactive, Immersive,
+/// MedicalInterchange and Full. Request MPEG4Interactive explicitly.
 /// The components and their highest levels that `profile` includes (§F),
 /// ordered by component name.
 std::vector<Component> profileComponents(Profile profile);
+std::vector<Component> profileComponents(Profile profile, std::optional<core::X3DVersion> edition);
+
+/// X3D 4.x §9.3.2: declarations the referenced model makes above its source
+/// document's capabilities. The comparison includes implicit profile levels.
+struct ModelCapabilities {
+  std::optional<Profile> profile;
+  std::optional<core::X3DVersion> version;
+  std::span<const Component> components;
+
+  bool limitsReferences() const { return version && version->major >= 4 && profile; }
+};
+
+std::vector<Component> modelComponentShortfalls(ModelCapabilities source, ModelCapabilities model);
+std::vector<Component> modelComponentShortfalls(const Scene &source, const Scene &model);
+
+/// Capabilities the host actually supplies for the editions it presents.
+struct HostCapabilities {
+  std::vector<Component> components;
+  std::vector<Profile> profiles;
+};
+
+/// Model declarations beyond the host's component levels and profile
+/// capabilities. A node name identifies a missing annex exception.
+std::vector<ComponentShortfall> hostComponentShortfalls(const HostCapabilities &supported,
+                                                        ModelCapabilities model);
+
+struct ComponentPrerequisiteShortfall {
+  Component claim;
+  Component prerequisite;
+  bool prerequisiteDefined;
+};
+
+/// Audit the advertised component levels, including those from named profiles,
+/// against the Part 1 support tables. Includes lower-level prerequisites.
+/// Reports an undefined prerequisite even if its number appears in the
+/// advertised inventory. Returns nullopt for editions without a table.
+std::optional<std::vector<ComponentPrerequisiteShortfall>>
+hostPrerequisiteShortfalls(const HostCapabilities &supported, core::X3DVersion edition);
 
 std::optional<Profile> fittingProfile(const Scene &scene,
                                       std::span<const Profile> candidates = {});

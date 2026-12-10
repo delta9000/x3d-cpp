@@ -1,6 +1,7 @@
 #include "AssetInlineResolver.hpp"
 #include "AssetProtoResolver.hpp"
 #include "PathConfine.hpp"
+#include "Validate.hpp"
 #include "doctest/doctest.h"
 
 #include <algorithm>
@@ -92,6 +93,273 @@ struct Fixtures {
     return name.empty() ? root.generic_string() : (root / name).generic_string();
   }
 };
+}
+
+TEST_CASE("asset document loading preserves duplicate DEF diagnostics and source scopes") {
+  using namespace x3d::runtime;
+  const std::string root = scene("<Group DEF='Shared'/>"
+      "<Inline url='&quot;child.x3d&quot;'/>" + external("P", "library.x3d#P"));
+  const std::string child = scene("<Group DEF='Shared'/><Group DEF='InlineDuplicate'/>"
+                                 "<Transform DEF='InlineDuplicate'/>"
+                                 "<IMPORT inlineDEF='Later' importedDEF='Node'/>"
+                                 "<Inline DEF='Later' load='false'/>"
+                                 "<meta name='title' content='misplaced'/>");
+  const std::string library = scene(proto("P", "<Group DEF='Shared'><Group DEF='ProtoDuplicate'/>"
+                                                "<Transform DEF='ProtoDuplicate'/>"
+                                                "<Script DEF='LibraryScript'>"
+                                                "<field name='url' type='SFString' accessType='inputOnly'/>"
+                                                "</Script><EXPORT localDEF='Shared'/>"
+                                                "<ROUTE fromNode='ProtoDuplicate' fromField='translation_changed'"
+                                                " toNode='RouteSink' toField='set_translation'/>"
+                                                "<Transform DEF='RouteSink'/></Group>"));
+
+  Fixtures files;
+  files.write("root.x3d", root);
+  files.write("child.x3d", child);
+  files.write("library.x3d", library);
+  const std::string base = "memory://fixtures";
+  Calls calls;
+  const auto loaders = assetResolversFrom(memory({
+      {base + "/child.x3d", child}, {base + "/library.x3d", library}}, calls));
+  for (bool useFiles : {false, true}) {
+    CAPTURE(useFiles);
+    const auto doc = useFiles ? parseFile(files.path("root.x3d"))
+        : parseDocument(root, Encoding::XML, base, loaders.proto, loaders.inlineScene);
+    const auto report = validate(doc);
+    std::vector<Diagnostic> errors;
+    std::ranges::copy_if(report.diagnostics, std::back_inserter(errors), [](const auto &entry) {
+      return entry.category == DiagnosticCategory::DefName && entry.severity == DiagnosticSeverity::Error;
+    });
+    REQUIRE(errors.size() == 2);
+    const auto checkSource = [&](const std::string &name, const std::string &file) {
+      const auto diagnostic = std::ranges::find_if(errors, [&](const auto &entry) {
+        return entry.resource && entry.resource->nodeDEF == name;
+      });
+      REQUIRE(diagnostic != errors.end());
+      CHECK(diagnostic->resource->url == (useFiles ? files.path(file) : base + "/" + file));
+    };
+    checkSource("InlineDuplicate", "child.x3d");
+    checkSource("ProtoDuplicate", "library.x3d");
+    const auto checkPlacement = [&](const std::string &type, const std::string &file) {
+      const auto diagnostic = std::ranges::find_if(report.diagnostics, [&](const auto &entry) {
+        return entry.category == DiagnosticCategory::Syntax && entry.severity == DiagnosticSeverity::Error &&
+               entry.resource && entry.resource->nodeType == type;
+      });
+      REQUIRE(diagnostic != report.diagnostics.end());
+      CHECK(diagnostic->resource->url == (useFiles ? files.path(file) : base + "/" + file));
+    };
+    checkPlacement("IMPORT", "child.x3d");
+    checkPlacement("EXPORT", "library.x3d");
+    checkPlacement("Script", "library.x3d");
+    checkPlacement("X3D", "child.x3d");
+    const auto routeOrder = std::ranges::find_if(report.diagnostics, [](const auto &entry) {
+      return entry.category == DiagnosticCategory::Route && entry.severity == DiagnosticSeverity::Error &&
+             entry.resource && entry.resource->isAuthoredRouteOrderError();
+    });
+    REQUIRE(routeOrder != report.diagnostics.end());
+    CHECK(routeOrder->resource->nodeDEF == "RouteSink");
+    CHECK(routeOrder->resource->url == (useFiles ? files.path("library.x3d") : base + "/library.x3d"));
+    REQUIRE(doc.scene.resolve("Shared"));
+    CHECK(doc.scene.resolve("Shared")->nodeTypeName() == "Group");
+  }
+}
+
+TEST_CASE("external prototype field name diagnostics retain their source") {
+  using namespace x3d::runtime;
+  const std::string root = scene(external("P", "library.x3d#P") + "<ProtoInstance name='P'/>");
+  const std::string library = scene(R"(<ProtoDeclare name='P'><ProtoInterface>
+    <field name='bad name' type='SFFloat' accessType='inputOnly'/>
+    <field name='duplicate' type='SFFloat' accessType='inputOnly'/>
+    <field name='duplicate' type='SFFloat' accessType='outputOnly'/>
+    </ProtoInterface><ProtoBody><Group/>
+      <ProtoDeclare name='Nested'><ProtoInterface>
+        <field name='metadata_changed' type='SFNode' accessType='outputOnly'/>
+      </ProtoInterface><ProtoBody><Group/></ProtoBody></ProtoDeclare>
+    </ProtoBody></ProtoDeclare>)");
+
+  Fixtures files;
+  files.write("root.x3d", root);
+  files.write("library.x3d", library);
+  const std::string base = "memory://fixtures";
+  Calls calls;
+  const auto loaders = assetResolversFrom(memory({{base + "/library.x3d", library}}, calls));
+  for (bool useFiles : {false, true}) {
+    CAPTURE(useFiles);
+    const auto doc = useFiles ? parseFile(files.path("root.x3d"))
+        : parseDocument(root, Encoding::XML, base, loaders.proto, loaders.inlineScene);
+    const auto report = validate(doc);
+    const auto url = useFiles ? files.path("library.x3d") : base + "/library.x3d";
+    for (const auto &[owner, field] : {std::pair{"P", "bad name"},
+                                     std::pair{"P", "duplicate"},
+                                     std::pair{"Nested", "metadata_changed"}}) {
+      CHECK(std::ranges::count_if(report.diagnostics, [&](const auto &d) {
+        return d.category == DiagnosticCategory::Proto && d.severity == DiagnosticSeverity::Error &&
+               d.resource && d.resource->isAuthoredProtoFieldNameError() &&
+               d.resource->nodeDEF == owner && d.resource->url == url &&
+               d.message.find("'" + std::string(field) + "'") != std::string::npos;
+      }) == 1);
+    }
+  }
+}
+
+TEST_CASE("invalid IS references in an external declaration report the library URL once") {
+  using namespace x3d::runtime;
+  const std::string root = scene(external("P", "library.x3d#P") + "<ProtoInstance name='P'/>");
+  const std::string library = scene(R"(<ProtoDeclare name='P'><ProtoInterface>
+    <field name='scalar' type='SFFloat' accessType='inputOutput' value='1'/>
+    </ProtoInterface><ProtoBody><Transform>
+      <IS><connect nodeField='translation' protoField='scalar'/></IS>
+    </Transform></ProtoBody></ProtoDeclare>)");
+  Fixtures files;
+  files.write("root.x3d", root);
+  files.write("library.x3d", library);
+  const std::string base = "memory://fixtures";
+  Calls calls;
+  const auto loaders = assetResolversFrom(memory({{base + "/library.x3d", library}}, calls));
+  for (bool useFiles : {false, true}) {
+    CAPTURE(useFiles);
+    const auto doc = useFiles ? parseFile(files.path("root.x3d"))
+        : parseDocument(root, Encoding::XML, base, loaders.proto, loaders.inlineScene);
+    REQUIRE(doc.scene.expandedSources.size() == 2);
+    const auto report = validate(doc);
+    const auto url = useFiles ? files.path("library.x3d") : base + "/library.x3d";
+    CHECK(std::ranges::count_if(report.diagnostics, [&](const auto &entry) {
+      return entry.category == DiagnosticCategory::Proto && entry.severity == DiagnosticSeverity::Error &&
+             entry.resource && entry.resource->nodeType == "IS" && entry.resource->nodeDEF == "P" &&
+             entry.resource->url == url && entry.message.find("translation IS scalar") != std::string::npos;
+    }) == 1);
+  }
+}
+
+TEST_CASE("asset document loading reaches the tenth authored URL in order") {
+  const std::string base = "http://fixtures.invalid/models";
+  const std::string last = base + "/library.x3d";
+  const auto library = scene("<WorldInfo DEF='InlineTail'/>" + proto("Prototype", "<WorldInfo/>"));
+  for (const auto kind : {AssetKind::Inline, AssetKind::ExternProto}) {
+    CAPTURE(static_cast<int>(kind));
+    Calls calls, expected;
+    std::string candidates;
+    for (int i = 0; i < 9; ++i) {
+      const auto filename = "missing-" + std::to_string(i) + ".x3d";
+      candidates += "&quot;./" + filename + "&quot; ";
+      expected.emplace_back(base + "/" + filename, kind);
+    }
+    candidates += "&quot;./library.x3d" +
+        std::string(kind == AssetKind::ExternProto ? "#Prototype" : "") + "&quot;";
+    expected.emplace_back(last, kind);
+    const auto resolvers = assetResolversFrom(memory({{last, library}}, calls));
+    const auto body = kind == AssetKind::Inline
+        ? "<Inline DEF='Loaded' url='" + candidates + "'/>"
+        : "<ExternProtoDeclare name='Remote' url='" + candidates + "'/>"
+          "<ProtoInstance name='Remote' DEF='Loaded'/>";
+    const auto doc = parseDocument(
+        "<X3D version='4.0' profile='Full'><Scene>" + body + "</Scene></X3D>",
+        Encoding::XML, base, resolvers.proto, resolvers.inlineScene);
+    CHECK(calls == expected);
+    CHECK(doc.protoWarnings.empty());
+    CHECK(doc.inlineWarnings.empty());
+    if (kind == AssetKind::Inline) {
+      REQUIRE(doc.scene.expandedInlineScenes.size() == 1);
+      CHECK(doc.scene.expandedInlineScenes.begin()->second->resolve("InlineTail"));
+    } else {
+      REQUIRE(doc.scene.resolve("Loaded"));
+      CHECK(doc.scene.resolve("Loaded")->nodeTypeName() == "WorldInfo");
+    }
+  }
+}
+
+TEST_CASE("local Inline rejects incompatible capabilities and imports the fallback") {
+  Fixtures files;
+  files.write("root.x3d", R"(<X3D version="4.0" profile="Interchange">
+    <head><component name="Networking" level="3"/><component name="Sound" level="1"/></head><Scene>
+      <Inline DEF="Remote" url='"subset.x3d" "level.x3d" "compatible.x3d"'/>
+      <IMPORT inlineDEF="Remote" importedDEF="RemoteTransform" AS="Imported"/>
+    </Scene></X3D>)");
+  files.write("subset.x3d", R"(<X3D version="4.0" profile="Interchange">
+    <head><component name="HAnim" level="1"/></head><Scene/></X3D>)");
+  files.write("level.x3d", R"(<X3D version="4.0" profile="Interchange">
+    <head><component name="Sound" level="2"/></head><Scene/></X3D>)");
+  files.write("compatible.x3d", R"(<X3D version="4.0" profile="Interchange">
+    <head><component name="Networking" level="3"/><component name="Sound" level="1"/></head><Scene>
+      <Transform DEF="RemoteTransform"/><EXPORT localDEF="RemoteTransform"/>
+    </Scene></X3D>)");
+
+  const auto doc = parseFile(files.path("root.x3d"));
+  REQUIRE(doc.scene.expandedInlineScenes.size() == 1);
+  const auto &child = *doc.scene.expandedInlineScenes.begin()->second;
+  REQUIRE(child.resolve("RemoteTransform"));
+  CHECK(doc.scene.resolve("Imported") == child.resolve("RemoteTransform"));
+  REQUIRE(doc.inlineWarnings.size() == 2);
+  using Reason = x3d::runtime::extract::ResourceDiagnostic::Reason;
+  CHECK(doc.inlineWarnings[0].resource.reason == Reason::CapabilityMismatch);
+  CHECK(doc.inlineWarnings[0].resource.url == "subset.x3d");
+  CHECK(doc.inlineWarnings[0].detail.find("HAnim:1") != std::string::npos);
+  CHECK(doc.inlineWarnings[1].resource.reason == Reason::CapabilityMismatch);
+  CHECK(doc.inlineWarnings[1].resource.url == "level.x3d");
+  CHECK(doc.inlineWarnings[1].detail.find("Sound:2") != std::string::npos);
+}
+
+TEST_CASE("local EXTERNPROTO skips a higher-profile library and selects the named fallback") {
+  Fixtures files;
+  files.write("root.x3d", R"(<X3D version='4.0' profile='Interchange'>
+    <head><component name='Networking' level='3'/></head><Scene>
+      <ExternProtoDeclare name='Remote' url='"high.x3d#Item" "fit.x3d#Item"'/>
+      <ProtoInstance name='Remote' DEF='Selected'/>
+    </Scene></X3D>)");
+  files.write("high.x3d", "<X3D version='4.0' profile='Full'><Scene>" +
+      proto("Item", "<Shape><Sphere/></Shape>") + "</Scene></X3D>");
+  files.write("fit.x3d", "<X3D version='4.0' profile='Interchange'><Scene>" +
+      proto("First", "<Shape><Cylinder/></Shape>") + proto("Item", "<Transform/>") +
+      "</Scene></X3D>");
+  const auto doc = parseFile(files.path("root.x3d"));
+  REQUIRE(doc.scene.resolve("Selected"));
+  CHECK(doc.scene.resolve("Selected")->nodeTypeName() == "Transform");
+  REQUIRE_FALSE(doc.protoWarnings.empty());
+  CHECK(std::ranges::all_of(doc.protoWarnings, [](const auto &warning) {
+    return warning.resource.reason == x3d::runtime::extract::ResourceDiagnostic::Reason::CapabilityMismatch &&
+           warning.resource.url == "high.x3d#Item";
+  }));
+  files.write("outer.x3d", R"(<X3D version='4.0' profile='Full'>
+    <Scene><Inline url='"root.x3d"'/></Scene></X3D>)");
+  const auto outer = parseFile(files.path("outer.x3d"));
+  REQUIRE(outer.inlineWarnings.size() == doc.protoWarnings.size());
+  CHECK(std::ranges::all_of(outer.inlineWarnings, [](const auto &warning) {
+    return warning.resource.nodeType == "ExternProtoDeclare" &&
+           warning.resource.reason == x3d::runtime::extract::ResourceDiagnostic::Reason::CapabilityMismatch &&
+           warning.resource.url == "high.x3d#Item";
+  }));
+}
+
+TEST_CASE("local EXTERNPROTO applies the Immersive document's effective component level") {
+  Fixtures files;
+  const std::string immersive = "<X3D profile='Immersive' version='4.0'>";
+  const std::string extra = "<head><component name='Grouping' level='3'/></head>";
+  files.write("extended.x3d", immersive + extra + "<Scene>" +
+      proto("Item", "<StaticGroup/>") + "</Scene></X3D>");
+  files.write("fit.x3d", immersive + "<Scene>" + proto("Item", "<Transform/>") +
+      "</Scene></X3D>");
+  const std::string instances = R"(<Scene>
+    <ExternProtoDeclare name='Remote' url='"extended.x3d#Item" "fit.x3d#Item"'/>
+    <ProtoInstance name='Remote' DEF='Selected'/>
+  </Scene></X3D>)";
+  files.write("standard.x3d", immersive + instances);
+  files.write("enhanced.x3d", immersive + extra + instances);
+
+  const auto standard = parseFile(files.path("standard.x3d"));
+  const auto fallback = standard.scene.resolve("Selected");
+  REQUIRE(fallback);
+  CHECK(fallback->nodeTypeName() == "Transform");
+  REQUIRE(standard.protoWarnings.size() == 1);
+  CHECK(standard.protoWarnings.front().resource.reason ==
+        x3d::runtime::extract::ResourceDiagnostic::Reason::CapabilityMismatch);
+  CHECK(standard.protoWarnings.front().resource.url == "extended.x3d#Item");
+  CHECK(standard.protoWarnings.front().detail.find("Grouping:3") != std::string::npos);
+
+  const auto enhanced = parseFile(files.path("enhanced.x3d"));
+  const auto accepted = enhanced.scene.resolve("Selected");
+  REQUIRE(accepted);
+  CHECK(accepted->nodeTypeName() == "StaticGroup");
+  CHECK(enhanced.protoWarnings.empty());
 }
 
 TEST_CASE("asset policy: legacy proto helper never reads a nested local Inline") {
@@ -307,6 +575,26 @@ TEST_CASE("asset policy: local Inline confinement rejects escape and preserves a
   CHECK(allowed.inlineWarnings.empty());
   CHECK(allowed.scene.expandedInlines.size() == 1);
   positiveControl.expectRead(); // the file-event audit detects a permitted read
+}
+
+TEST_CASE("default document resolvers load confined file URIs") {
+  Fixtures files;
+  files.write("library.x3d", scene("<WorldInfo DEF='FromInline'/>" +
+                                  proto("FromExtern", "<WorldInfo/>")));
+  auto path = files.path("library.x3d");
+  if (!path.starts_with('/')) path.insert(path.begin(), '/');
+  const auto url = "file://" + path;
+  const auto main = scene("<Inline DEF='Included' url='&quot;" + url + "&quot;'/>" +
+                          external("Library", url + "#FromExtern"));
+  const auto allowed = parseDocument(main, Encoding::XML, files.path());
+  CHECK(allowed.inlineWarnings.empty());
+  CHECK(allowed.protoWarnings.empty());
+  REQUIRE(allowed.scene.expandedInlineScenes.size() == 1);
+  CHECK(allowed.scene.expandedInlineScenes.begin()->second->resolve("FromInline"));
+
+  const auto denied = parseDocument(main, Encoding::XML, files.path("nested"));
+  CHECK(denied.inlineWarnings.size() == 1);
+  CHECK(denied.protoWarnings.size() == 1);
 }
 
 TEST_CASE("asset policy: URL resolution retains authority query and significant path segments") {

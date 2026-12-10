@@ -7,6 +7,7 @@
 #include "X3DProtoResolver.hpp"
 #include "X3DReader.hpp"
 #include "../ResourceBudget.hpp"
+#include "../SceneTextFactory.hpp"
 
 #include <cstdint>
 #include <functional>
@@ -54,6 +55,12 @@ namespace detail {
 /// "asset:" URL; null outside a parse. One top-level parse reads each source
 /// once and parses each use afresh (ADR-0099).
 std::unordered_map<std::string, std::string> *activeParseSources();
+/// Parse bytes fetched from a known URL, preserving the identity of each
+/// top-level declaration across independent resolutions of that source.
+runtime::X3DDocument parseFetchedDocument(
+    const std::string &text, Encoding hint, const std::string &baseUrl,
+    const std::string &documentUrl, const ProtoDeclarationResolver &resolver,
+    const runtime::InlineResolver &inlineResolver);
 } // namespace detail
 
 namespace detail {
@@ -81,7 +88,7 @@ localFileProtoResolver(const std::vector<std::string> &urls,
 
 /// Default Inline resolver: resolve file-like urls relative to `baseUrl`, parse
 /// the target, return its Scene. Like localFileProtoResolver above, resolved
-/// paths are confined to the SEC-3 confinement root (absolute urls and `../`
+/// paths are confined to the SEC-3 confinement root (bare absolute paths and
 /// escapes above the root are rejected, and the canonical path doubles as the
 /// cycle-guard key). http/https/urn skipped (embedder territory). A
 /// thread_local active-file stack makes self-referential / indirect Inline
@@ -114,14 +121,14 @@ runtime::X3DDocument parseDocument(
 /// Browser.createX3DFromString / createVrmlFromString services; pass it to
 /// ScriptSystem::setSceneFactory). Returns the root nodes of the parsed text.
 /// A fragment is accepted: XML without an <X3D> element is wrapped in one, and
-/// ClassicVRML without a header line gets `#X3D V4.1 utf8`. PROTOs declared in
+/// ClassicVRML without a header line receives a header. Fragments inherit the
+/// containing document's declarations when the caller supplies that context.
+/// PROTOs declared in
 /// the text are expanded; Inline and EXTERNPROTO urls are not fetched. The
 /// text's ROUTEs, IMPORT/EXPORT and Script author fields are not carried over.
 /// Throws std::runtime_error when the text yields no nodes, and
 /// OperationCancelled once `budget` (the calling Script's deadline) stops.
-std::function<std::vector<std::shared_ptr<x3d::nodes::X3DNode>>(const std::string &,
-                                                                 const Budget &)>
-makeStringSceneFactory();
+runtime::SceneTextFactory::Simple makeStringSceneFactory();
 
 /// The world SAI Browser.replaceWorld names (ISO/IEC 19777-1 clause 6):
 /// `roots` written as an XML document and read back, so the result shares no

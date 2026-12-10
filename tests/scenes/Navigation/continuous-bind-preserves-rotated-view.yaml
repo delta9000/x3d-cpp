@@ -1,0 +1,33 @@
+title: A continuous bind preserves the rotated view and follows subsequent parent motion
+component: Navigation
+spec: ["§23.3.1 X3DViewpointNode", "§22.4.1 ProximitySensor"]
+covers: [Viewpoint, NavigationInfo, ProximitySensor, Transform]
+run: {fps: 8, duration: 1.5}
+inputs:
+  - {at: 0.5, send: Target.set_bind, value: true}
+  - {at: 0.875, send: Parent.translation, value: "1.5 -2 -1"}
+expect:
+  - field: Target.isBound
+    at: 0.5
+    equals: true
+    why: "§23.3.1: the requested Viewpoint becomes bound"
+  - event: Probe.position_changed
+    during: [0.5, 0.75]
+    count: 0
+    why: "§23.3.1, §22.4.1: the continuous bind preserves the view and produces no viewer movement"
+  - event: Probe.orientation_changed
+    during: [0.5, 0.75]
+    count: 0
+    why: "§23.3.1, §22.4.1: the continuous bind preserves the viewer orientation"
+  - event: Probe.position_changed
+    at: 0.875
+    count: 1
+    equals: "-1.5 -1 4"
+    why: "§23.3.1: subsequent Viewpoint parent motion moves the view by the same world-space translation"
+  - event: Nav.transitionComplete
+    count: 0
+    why: "§23.3.1, §23.4.4: a continuous bind with unchanged pose starts no viewpoint animation"
+  - field: Parent.translation
+    at: 0.875
+    equals: "1.5 -2 -1"
+    why: "§23.3.1: the later parent transform edit is applied to the newly bound viewpoint"

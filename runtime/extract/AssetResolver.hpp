@@ -32,6 +32,7 @@ enum class AssetKind {
   Anchor,        // Anchor activation provenance. The SDK never fetches this kind.
   Font,          // FontLibrary url (X3D 4.1) — contract (A): Pending retries.
   Script,        // Script url entry (§29.4.1) — Pending retries on a later tick.
+  Metadata,      // GeoMetadata hypertext link (§25.3.5).
 };
 
 // The lifecycle state of a resolve. On the render-time paths (contract A)
@@ -146,6 +147,8 @@ struct ResourceDiagnostic {
     Unsupported, // the format or node type is not handled by the resolver
     Cycle,       // the load would recurse into a document already loading
     Source,      // a warning reported inside a fetched child document
+    CapabilityMismatch, // the candidate requires components beyond its containing world
+    InterfaceMismatch,  // the EXTERNPROTO declaration and resolved field disagree
   };
   Reason reason = Reason::None;
   std::string sourceUrl; // base of the document that authored the request
@@ -155,6 +158,28 @@ struct ResourceDiagnostic {
   std::string field;     // authoring field, e.g. "url"
 
   bool present() const { return reason != Reason::None; }
+  bool isAuthoredNameConflict() const {
+    return reason == Reason::Malformed && (field == "DEF" ||
+           (field == "AS" && (nodeType == "IMPORT" || nodeType == "EXPORT")));
+  }
+  bool isAuthoredStatementError() const {
+    return reason == Reason::Malformed && ((nodeType == "IMPORT" && field == "inlineDEF") ||
+           (nodeType == "EXPORT" && field == "localDEF") ||
+           (nodeType == "X3D" && field == "header"));
+  }
+  bool isAuthoredRouteOrderError() const {
+    return reason == Reason::Malformed && nodeType == "ROUTE" &&
+           (field == "fromNode" || field == "toNode");
+  }
+  bool isAuthoredProtoFieldNameError() const {
+    return reason == Reason::Malformed && field == "field" &&
+           (nodeType == "ProtoDeclare" || nodeType == "ExternProtoDeclare");
+  }
+  bool isAuthoredDocumentError() const {
+    return isAuthoredNameConflict() || isAuthoredStatementError() || isAuthoredRouteOrderError() ||
+           isAuthoredProtoFieldNameError() ||
+           (reason == Reason::Malformed && nodeType == "Script" && field == "name");
+  }
 };
 
 // default stub: makeNullAssetResolver() returns a callable that always answers

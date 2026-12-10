@@ -7,6 +7,7 @@
 #include "x3d/nodes/X3DNodeFactory.hpp"
 #include "X3DScene.hpp"
 
+#include "x3d/sdk.hpp"
 #include "x3d/nodes/Text.hpp"
 #include "x3d/nodes/FontStyle.hpp"
 
@@ -74,8 +75,209 @@ TEST_CASE("text extract: single line quads") {
   CHECK_MESSAGE((feq(layout.lineBounds[0].width, 1.8f)), "single: lineBounds width");
 }
 
+TEST_CASE("Text appearance UVs use the first justified origin and font height") {
+  auto style = createX3DNode("FontStyle");
+  setF(style, "size", std::any(2.0f));
+  setF(style, "justify", std::any(std::vector<JustifyChoices>{JustifyChoices::END, JustifyChoices::BEGIN}));
+  const auto text = makeText({"AB", "C"}, style);
+  const FontMetrics metrics = [](const FontKey &) {
+    GlyphMetrics glyph;
+    glyph.advanceEm = 0.5f;
+    glyph.hasAtlasUv = true;
+    glyph.u0 = 0.125f;
+    glyph.v0 = 0.25f;
+    glyph.u1 = 0.375f;
+    glyph.v1 = 0.5f;
+    return GlyphResult::makeReady(glyph);
+  };
+
+  TextLayoutResult layout;
+  const auto mesh = buildTextMesh(*text, metrics, &layout);
+  REQUIRE(mesh.positions.size() == 12);
+  REQUIRE(mesh.texcoordSets.size() == 1);
+  const auto &appearance = mesh.texcoordSets.front();
+  REQUIRE(appearance.size() == mesh.positions.size());
+  const auto [originX, originY] = layout.lineBaselineOrigins.front();
+  CHECK(originX == doctest::Approx(-2.0f));
+  CHECK(originY == doctest::Approx(-1.6f));
+  for (std::size_t i = 0; i < mesh.positions.size(); ++i) {
+    CHECK(appearance[i].x == doctest::Approx((mesh.positions[i].x - originX) / 2.0f));
+    CHECK(appearance[i].y == doctest::Approx((mesh.positions[i].y - originY) / 2.0f));
+  }
+  CHECK(appearance[8].x == doctest::Approx(0.5f));
+  CHECK(appearance[8].y == doctest::Approx(-1.2f));
+  CHECK(mesh.texcoords[0].x == 0.125f);
+  CHECK(mesh.texcoords[2].y == 0.5f);
+}
+
 // TextSystem sends the outputs of several Text nodes in the order of the nodes
 // in the scene, wherever the nodes happen to be in memory.
+TEST_CASE("Text decodes UTF-8 in order and preserves combining glyph metrics") {
+  const auto text = makeText({"é中😀", "e\xCC\x81" "Z"});
+  std::vector<std::uint32_t> requested;
+  FontMetrics fm = [&](const FontKey &key) {
+    if (key.codepoint != kFontFamilyProbe) requested.push_back(key.codepoint);
+    GlyphMetrics glyph;
+    glyph.advanceEm = 0.5f;
+    if (key.codepoint == 0x0301) {
+      glyph.advanceEm = 0;
+      glyph.hasGlyphBox = true;
+      glyph.bearingX = -0.4f;
+      glyph.sizeX = 0.25f;
+      glyph.sizeY = 0.25f;
+      glyph.top = 1.0f;
+    }
+    return GlyphResult::makeReady(glyph);
+  };
+  TextLayoutResult layout;
+  const auto mesh = buildTextMesh(*text, fm, &layout);
+  const std::vector<std::uint32_t> expected{U'é', U'中', U'😀', U'e', 0x0301, U'Z'};
+  CHECK(requested == expected);
+  const auto preflight = x3d::sdk::textGlyphRequest(*text);
+  REQUIRE(preflight);
+  CHECK(preflight->codepoints == expected);
+  REQUIRE(mesh.positions.size() == 24);
+  REQUIRE(layout.lineBounds.size() == 2);
+  CHECK(layout.lineBounds[0].width == doctest::Approx(1.5));
+  CHECK(layout.lineBounds[1].width == doctest::Approx(1.0));
+  CHECK(mesh.positions[16].x == doctest::Approx(0.1));
+  CHECK(mesh.positions[20].x == doctest::Approx(0.5));
+
+  // Without a font service, the conservative width has one cell per scalar
+  // rather than one per UTF-8 byte.
+  const auto ascii = makeText({"abc"});
+  const auto multi = makeText({"é中😀"});
+  const auto projection = x3d::runtime::geo::builtinProjectionOwner();
+  CHECK(localGeometryBounds(ascii.get(), *projection).max.x ==
+        localGeometryBounds(multi.get(), *projection).max.x);
+}
+
+TEST_CASE("Text replaces malformed UTF-8 without passing invalid scalars to glyph lookup") {
+  const auto bytes = std::string("\xC0\xAF") + 'B' + "\xED\xA0\x80" + 'C' +
+                     "\xF4\x90\x80\x80" + 'D' + "\xE2" + 'E';
+  const auto text = makeText({bytes});
+  std::vector<std::uint32_t> requested;
+  FontMetrics fm = [&](const FontKey &key) {
+    if (key.codepoint != kFontFamilyProbe) requested.push_back(key.codepoint);
+    GlyphMetrics glyph;
+    glyph.advanceEm = 1.0f;
+    return GlyphResult::makeReady(glyph);
+  };
+  TextLayoutResult layout;
+  const auto mesh = buildTextMesh(*text, fm, &layout);
+  const std::vector<std::uint32_t> expected{0xFFFD, U'B', U'C', U'D', U'E'};
+  CHECK(requested == expected);
+  const auto preflight = x3d::sdk::textGlyphRequest(*text);
+  REQUIRE(preflight);
+  CHECK(preflight->codepoints == expected);
+  REQUIRE(layout.lineBounds.size() == 1);
+  CHECK(layout.lineBounds[0].width == doctest::Approx(14.0));
+  CHECK(mesh.positions.size() == 56);
+}
+
+TEST_CASE("Positioned text runs drive mesh ink, bounds and Text outputs") {
+  constexpr std::string_view cluster = "e\xCC\x81" "Z";
+  auto doc = x3d::codec::parseDocument(
+      R"(<X3D profile='Full' version='4.0'><Scene><Shape><Text DEF='Label'
+        string='"éZ"' maxExtent='1'><FontStyle language='en-US'/></Text></Shape></Scene></X3D>)");
+  x3d::sdk::SessionOptions options;
+  options.meshOptions.fontShaper = [&](const TextShapingRequest &request) -> std::optional<ShapedTextLine> {
+    if (request.text != cluster) return std::nullopt;
+    CHECK(request.family == "SERIF");
+    CHECK(request.style == "PLAIN");
+    CHECK(request.language == "en-US");
+    CHECK(request.horizontal);
+    CHECK(request.leftToRight);
+    CHECK(request.topToBottom);
+    GlyphMetrics box;
+    box.hasGlyphBox = true;
+    box.sizeX = 0.5f;
+    box.sizeY = 1.0f;
+    box.top = 1.0f;
+    box.hasAtlasUv = true;
+    box.atlas = 42;
+    box.u1 = box.v1 = 0.5f;
+
+    ShapedTextLine line;
+    line.advanceEm = 2;
+    line.glyphs = {{-0.2f, 0.25f, GlyphResult::makeReady(box)},
+                   {1.2f, 0, GlyphResult::makeReady(box)}};
+    return line;
+  };
+  auto session = x3d::sdk::RuntimeSession::create(std::move(doc), std::move(options));
+  const auto text = std::dynamic_pointer_cast<Text>(session->scene().resolve("Label"));
+  REQUIRE(text);
+  auto &extractor = session->extractor();
+  session->tick(0);
+  const auto delta = session->fullSnapshot();
+  REQUIRE(delta.added.size() == 1);
+  const auto &mesh = *extractor.item(delta.added.front()).mesh;
+  REQUIRE(mesh.positions.size() == 8); // a cluster became one drawn glyph
+  REQUIRE(mesh.atlas);
+  CHECK(*mesh.atlas == 42);
+  CHECK(mesh.positions[0].x == doctest::Approx(-0.1));
+  CHECK(mesh.positions[2].y == doctest::Approx(1.25));
+  CHECK(mesh.positions[4].x == doctest::Approx(0.6));
+  CHECK(mesh.texcoords[2].y == doctest::Approx(0.5));
+  CHECK(text->getOrigin().x == doctest::Approx(-0.1));
+  CHECK(text->getOrigin().y == doctest::Approx(1.25));
+  CHECK(text->getTextBounds().x == doctest::Approx(1.1));
+  CHECK(text->getTextBounds().y == doctest::Approx(1.45));
+  REQUIRE(text->getLineBounds().size() == 1);
+  CHECK(text->getLineBounds().front() == text->getTextBounds());
+  const auto bounds = session->context().localBounds(text.get());
+  CHECK(bounds.min.x == doctest::Approx(text->getOrigin().x));
+  CHECK(bounds.max.y == doctest::Approx(text->getOrigin().y));
+
+  REQUIRE(session->context().writeField(text.get(), "string", MFString{"a", "b"}) == FieldWriteResult::Ok);
+  session->tick(1);
+  const auto fallback = session->delta();
+  REQUIRE(fallback.updatedGeometry.size() == 1);
+  const auto &scalarMesh = *extractor.item(fallback.updatedGeometry.front()).mesh;
+  CHECK(scalarMesh.positions.size() == 8);
+  CHECK_FALSE(scalarMesh.atlas);
+  REQUIRE(text->getLineBounds().size() == 2);
+  CHECK(text->getTextBounds().x == doctest::Approx(0.6));
+}
+
+TEST_CASE("Positioned glyph bearings follow vertical coordinates and pending atlas state") {
+  auto font = createX3DNode("FontStyle");
+  setF(font, "horizontal", std::any(false));
+  setF(font, "topToBottom", std::any(false));
+  const auto text = makeText({"A"}, font);
+  bool pending = true;
+  const FontShaper shaper = [&](const TextShapingRequest &request) {
+    CHECK_FALSE(request.horizontal);
+    CHECK_FALSE(request.topToBottom);
+    ShapedTextLine line;
+    line.advanceEm = 2.0f;
+    GlyphMetrics box;
+    box.hasGlyphBox = true;
+    box.bearingX = -0.15f;
+    box.sizeX = 0.3f;
+    box.sizeY = 0.25f;
+    box.top = 0.5f;
+    box.hasAtlasUv = true;
+    box.atlas = 17;
+    line.glyphs = {{0, 1.0f, pending ? GlyphResult::makePending() : GlyphResult::makeReady(box)}};
+    return std::optional{line};
+  };
+
+  text_detail::GlyphDependencies deps;
+  TextLayoutResult layout;
+  CHECK(buildTextMesh(*text, {}, &layout, &deps, shaper).positions.empty());
+  CHECK(deps.pending);
+  REQUIRE(layout.lineBounds.size() == 1);
+  CHECK(layout.lineBounds.front().height == doctest::Approx(2));
+  pending = false;
+  const auto mesh = buildTextMesh(*text, {}, &layout, &deps, shaper);
+  REQUIRE(mesh.positions.size() == 4);
+  CHECK_FALSE(deps.pending);
+  CHECK(deps.atlases.contains(17));
+  CHECK(mesh.positions[0].y == doctest::Approx(1.25));
+  CHECK(mesh.positions[2].y == doctest::Approx(1.5));
+}
+
 TEST_CASE("text extract: TextSystem sends outputs in scene order") {
   Scene scene;
   std::vector<std::shared_ptr<X3DNode>> texts;
@@ -597,21 +799,30 @@ TEST_CASE("text extract: FontStyle language reaches font metrics") {
     std::vector<std::string> languages;
     FontMetrics fm = [&languages](const FontKey &k) {
       languages.push_back(k.language);
-      GlyphResult g;
-      g.status = GlyphStatus::Ready;
-      g.metrics.advanceEm = 0.5f;
-      return g;
+      GlyphMetrics glyph;
+      glyph.advanceEm = k.language == "zh-Hant" ? 0.5f : 0.75f;
+      return GlyphResult::makeReady(glyph);
     };
     auto style = createX3DNode(styleType);
     setF(style, "language", std::any(std::string("zh-Hant")));
     auto text = makeText({"ab"}, style);
-    MeshData m = buildTextMesh(*text, fm);
+    TextLayoutResult layout;
+    MeshData m = buildTextMesh(*text, fm, &layout);
     CHECK(m.positions.size() == 8);
     REQUIRE_FALSE(languages.empty());
-    CHECK(std::all_of(languages.begin(), languages.end(),
-                      [](const std::string &l) { return l == "zh-Hant"; }));
+    CHECK(std::ranges::all_of(languages, [](const auto &l) { return l == "zh-Hant"; }));
     std::string family, fontStyle;
     CHECK(readFontStyleParams(*text, family, fontStyle).language == "zh-Hant");
+    const float hanWidth = layout.textBoundsX;
+
+    languages.clear();
+    setF(style, "language", std::any(std::string("ja-JP")));
+    m = buildTextMesh(*text, fm, &layout);
+    REQUIRE(m.positions.size() == 8);
+    REQUIRE_FALSE(languages.empty());
+    CHECK(std::ranges::all_of(languages, [](const auto &l) { return l == "ja-JP"; }));
+    CHECK(layout.textBoundsX == doctest::Approx(hanWidth * 1.5f));
+    CHECK(m.positions[6].x == doctest::Approx(layout.textBoundsX));
   }
 }
 

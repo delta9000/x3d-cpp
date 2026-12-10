@@ -14,6 +14,8 @@
 #include "LODSelection.hpp"
 #include "Mat4.hpp"
 #include "RecursionLimits.hpp"
+#include "RenderedTextureScope.hpp"
+#include "TransformSensorTarget.hpp"
 #include "X3DExecutionContext.hpp"
 #include "X3DSystem.hpp"
 #include "x3d/nodes/GeoLOD.hpp"
@@ -25,8 +27,8 @@
 
 #include <algorithm>
 #include <cmath>
-#include <algorithm>
 #include <functional>
+#include <list>
 #include <string>
 #include <unordered_map>
 #include <unordered_set>
@@ -35,38 +37,44 @@
 
 namespace x3d::runtime {
 
-// Number of nodes in a node's `children` MFNode slot (0 if absent).
-inline std::size_t lodChildCount(const X3DNode &n) {
-  for (const auto &f : n.fields())
-    if (f.x3dName == "children" && f.type == X3DFieldType::MFNode) {
-      FieldRef<std::vector<std::shared_ptr<X3DNode>>> c(n, f);
-      return c ? c->size() : 0;
-    }
-  return 0;
-}
-
 class ViewDependentSystem : public System {
 public:
   void attach(X3DNode *node, X3DExecutionContext &ctx) override {
     (void)ctx;
     const std::string t = node ? node->nodeTypeName() : "";
-    if (t == "LOD" || t == "GeoLOD") lodLevel_.emplace(node, -1);
+    if (t == "LOD" || t == "GeoLOD") {
+      const auto *lod = dynamic_cast<const x3d::nodes::LOD *>(node);
+      if (lodLevel_.emplace(node, -1).second && lod && lod->getForceTransitions())
+        ++forcedLodCount_;
+    }
     else if (t == "ProximitySensor" || t == "GeoProximitySensor" ||
              t == "VisibilitySensor" || t == "TransformSensor") {
-      sensorActive_.emplace(node, false);
-      sensorBelowValid_ = false;
+      auto [entry, inserted] = sensorIndex_.try_emplace(node, sensors_.end());
+      if (inserted) {
+        try {
+          entry->second = sensors_.emplace(sensors_.end(), node, false);
+        } catch (...) {
+          sensorIndex_.erase(entry);
+          throw;
+        }
+        sensorBelowValid_ = false;
+      }
     }
   }
 
-  // §22.4.1, §22.4.3: removing an active sensor ends its activity.
+  // §22.4.1–§22.4.3: removing an active sensor ends its activity.
   void beforeDetach(X3DNode *node, X3DExecutionContext &ctx) override {
-    if (auto it = sensorActive_.find(node); it != sensorActive_.end())
-      deactivateIfActive(node, it->second, ctx.now(), ctx);
+    if (auto it = sensorIndex_.find(node); it != sensorIndex_.end())
+      leaveHierarchy(node, it->second->active, ctx.now(), ctx);
   }
 
   void detach(X3DNode *node, X3DExecutionContext &) override {
-    lodLevel_.erase(node);
-    sensorActive_.erase(node);
+    const auto *lod = dynamic_cast<const x3d::nodes::LOD *>(node);
+    if (lodLevel_.erase(node) && lod && lod->getForceTransitions()) --forcedLodCount_;
+    if (auto it = sensorIndex_.find(node); it != sensorIndex_.end()) {
+      sensors_.erase(it->second);
+      sensorIndex_.erase(it);
+    }
     proxState_.erase(node);
     trSensorState_.erase(node);
     motion_.erase(node);
@@ -109,39 +117,27 @@ public:
           const auto root = geombounds::getField<std::vector<std::shared_ptr<X3DNode>>>(
               *node, "rootNode", {});
           const auto &children = root;
-          ctx.postEvent(node, "children", std::any(children));
-          ctx.postEvent(node, "level_changed", std::any(static_cast<SFInt32>(lvl)));
+          ctx.postPhysicalEvent(node, "children", std::any(children));
+          ctx.postPhysicalEvent(node, "level_changed", std::any(static_cast<SFInt32>(lvl)));
           ctx.markActiveChildChanged(node);
           if (levelHook_) levelHook_(node, lvl);
         }
         continue;
       }
-      // Per-node convenience level via primary-path world transform (documented
-      // per-node-event / per-path-render split). worldTransform(node) is
-      // the first-path world matrix; identity if unknown.
-      // Under a §36 layout the LOD's frame is the screen-relative one.
-      const Mat4 w = ctx.layerIndex().hasScreenNodes() ? ctx.frameOf(node) : ctx.worldTransform(node);
-      const SFVec3f center = geombounds::getField<SFVec3f>(*node, "center", {0, 0, 0});
-      // §35: the LOD measures distance to its own layer's viewer.
-      const SFVec3f eyeLocal = w.inverse().transformPoint(ctx.cameraWorldPosition(ctx.layerOf(node)));
-      int lvl = lodSelectLevel(*node, lodDistance(eyeLocal, center));
-      // §23.4.3: when there are fewer children than range bins, the last
-      // child is used for all further ranges; level_changed reports the index of
-      // the child actually rendered (matches the extractor's render-time clamp).
-      const std::size_t childCount = lodChildCount(*node);
-      if (childCount > 0 && lvl >= static_cast<int>(childCount))
-        lvl = static_cast<int>(childCount) - 1;
-      if (lvl != last) {
-        last = lvl;
-        ctx.postEvent(node, "level_changed", std::any(static_cast<SFInt32>(lvl)));
-        // The rendered LOD level is computed (camera distance), not a settable
-        // field, so it never reaches classifyDirty — mark the subtree dirty so
-        // incremental delta() re-walks the LOD and swaps the active child.
-        ctx.markActiveChildChanged(node);
-        if (levelHook_) levelHook_(node, lvl);
+      const auto *lod = dynamic_cast<const x3d::nodes::LOD *>(node);
+      if (!lod || lod->getForceTransitions()) continue;
+      // The node announces its primary placement. Read the current ancestor
+      // fields during the cascade, before the cached world matrices propagate.
+      const Mat4 world = ctx.layerIndex().hasScreenNodes() ? ctx.frameOf(node)
+                                                         : ctx.worldTransformAny(node);
+      const int lvl = lodChildIndex(*lod, world, ctx.cameraWorldPosition(ctx.layerOf(node)));
+      if (lvl < 0) {
+        last = -1; // No child is activated.
+        continue;
       }
+      announceLevel(node, lvl, last, ctx);
     }
-    if (sensorActive_.empty()) { budgetExceeded_ = false; return; }
+    if (sensors_.empty()) { budgetExceeded_ = false; return; }
     // ADR-0034: a sensor reachable only through a
     // non-selected Switch child or inactive LOD level is treated as removed from
     // the transformation hierarchy. Compute the active set once (roots -> active
@@ -159,11 +155,11 @@ public:
         rebuildSensorBelow(ctx);
       collectActive(ctx);
     }
-    else for (const auto &[node, active] : sensorActive_)
-      sensorPaths_[node].push_back(ctx.worldTransformAny(node));
-    for (auto &[node, active] : sensorActive_) {
+    else for (const auto &[node, active] : sensors_)
+      sensorPaths_[node].push_back({ctx.worldTransformAny(node), {}});
+    for (auto &[node, active] : sensors_) {
       if (gate && !sensorPaths_.count(node)) {
-        deactivateIfActive(node, active, now, ctx);
+        if (!budgetExceeded_) leaveHierarchy(node, active, now, ctx);
         continue;
       }
       if (dynamic_cast<const x3d::nodes::ProximitySensor *>(node) != nullptr ||
@@ -173,9 +169,112 @@ public:
     }
   }
 
+  void endTick(double, X3DExecutionContext &ctx) override {
+    if (forcedLodCount_ == 0) {
+      if (!ctx.forcedLodLevels().empty()) ctx.publishForcedLodLevels({});
+      return;
+    }
+    // One step per SDK tick. The event cascade can call update() several
+    // times at one timestamp, and consumers can read a frame repeatedly.
+    ForcedLodLevels next;
+    const auto &previous = ctx.forcedLodLevels();
+    std::unordered_set<const X3DNode *> announced;
+    std::unordered_map<const X3DNode *, std::pair<SFVec3f, SFVec3f>> viewers;
+    const auto viewOf = [&](const X3DNode *layer) -> const auto & {
+      auto [entry, inserted] = viewers.try_emplace(layer);
+      if (inserted) entry->second = {ctx.cameraWorldPosition(layer), ctx.cameraWorldUp(layer)};
+      return entry->second;
+    };
+    extract::PathKey path;
+    WalkBudget budget(kMaxGraphWalkVisits);
+    const X3DNode *layerSet = ctx.layerIndex().layerSet();
+    const auto visit = [&](auto &self, const X3DNode *node, Mat4 world,
+                           const X3DNode *layer, bool layoutAbove) -> void {
+      if (!node || !budget.spend() || path.size() >= kMaxNestingDepth ||
+          std::find(path.begin(), path.end(), node) != path.end())
+        return;
+      path.push_back(node);
+      const bool layoutHere = layoutAbove || layout::isLayoutFrame(node);
+      if (TransformSystem::isTransform(node))
+        world = world * TransformSystem::localMatrix(node, ctx.geoProjection());
+      if (layoutHere) {
+        world = ctx.layoutPathFrame(path, node);
+      } else if (dynamic_cast<const x3d::nodes::Billboard *>(node)) {
+        const auto &[eye, up] = viewOf(layer);
+        world = world * billboardLocalMatrix(world, eye, up,
+            geombounds::getField<SFVec3f>(*node, "axisOfRotation", {0, 1, 0}));
+      }
+      const auto descend = [&](const X3DNode *child) {
+        self(self, child, world, layer, layoutHere);
+      };
+
+      if (const auto *lod = dynamic_cast<const x3d::nodes::LOD *>(node)) {
+        int level = lodChildIndex(*lod, world, viewOf(layer).first);
+        if (level >= 0 && lod->getForceTransitions()) {
+          const auto last = previous.find(path);
+          if (last != previous.end()) {
+            const int prior = std::min(last->second, static_cast<int>(lod->getChildren().size()) - 1);
+            level = std::clamp(level, prior - 1, prior + 1);
+          }
+          if (next.try_emplace(path, level).second &&
+              (last == previous.end() || last->second != level))
+            ctx.markActiveChildChanged(const_cast<X3DNode *>(node));
+          auto *live = const_cast<X3DNode *>(node);
+          if (const auto state = lodLevel_.find(live);
+              state != lodLevel_.end() && announced.insert(node).second)
+            announceLevel(live, level, state->second, ctx);
+        }
+        if (level >= 0) descend(lod->getChildren()[static_cast<std::size_t>(level)].get());
+      } else if (const auto *sw = dynamic_cast<const x3d::nodes::Switch *>(node)) {
+        const int choice = sw->getWhichChoice();
+        if (choice >= 0 && static_cast<std::size_t>(choice) < sw->getChildren().size())
+          descend(sw->getChildren()[static_cast<std::size_t>(choice)].get());
+      } else if (node == layerSet) {
+        for (const auto &child : layering::read<MFNode>(*node, "layers", {}))
+          if (child && layering::listed(layerSet, child.get()))
+            self(self, child.get(), world, child.get(), layoutHere);
+      } else if (dynamic_cast<const x3d::nodes::GeoLOD *>(node)) {
+        auto children = childrenOf(*node);
+        if (children.empty()) children = geombounds::getField<MFNode>(*node, "rootNode", {});
+        for (const auto &child : children) descend(child.get());
+      } else {
+        const std::string type = node->nodeTypeName();
+        std::unordered_set<const X3DNode *> children;
+        forEachChildNode(*node, [&](const FieldInfo &field, const std::shared_ptr<X3DNode> &child) {
+          if (reportsOnly(field) || field.x3dName == "metadata" ||
+              rendered::isSceneField(*node, field) ||
+              (type == "Collision" && field.x3dName == "proxy") ||
+              (type == "TransformSensor" && field.x3dName == "targetObject") ||
+              (type.ends_with("PickSensor") && field.x3dName == "pickTarget") ||
+              (type == "LoadSensor" && field.x3dName == "children") ||
+              (type == "HAnimHumanoid" && field.x3dName != "skeleton" && field.x3dName != "skin"))
+            return;
+          if (children.insert(child.get()).second) descend(child.get());
+        });
+      }
+      path.pop_back();
+    };
+    for (const X3DNode *root : ctx.sceneRoots())
+      if (root == layerSet || layering::listed(layerSet, nullptr))
+        visit(visit, root, Mat4::identity(), nullptr, false);
+    for (auto &[node, level] : lodLevel_)
+      if (const auto *lod = dynamic_cast<const x3d::nodes::LOD *>(node);
+          lod && lod->getForceTransitions() && !announced.contains(node))
+        level = -1;
+    ctx.publishForcedLodLevels(std::move(next));
+  }
+
 private:
   std::function<void(X3DNode *, int)> levelHook_;
   std::function<void(X3DNode *, bool, double)> sensorHook_;
+
+  void announceLevel(X3DNode *node, int level, int &last, X3DExecutionContext &ctx) {
+    if (level == last) return;
+    last = level;
+    ctx.postPhysicalEvent(node, "level_changed", std::any(static_cast<SFInt32>(level)));
+    ctx.markActiveChildChanged(node);
+    if (levelHook_) levelHook_(node, level);
+  }
 
   // Cache potential sensor descendants across ticks. Include unselected children:
   // Switch/LOD selection is applied only by the active per-path walk.
@@ -194,7 +293,7 @@ private:
     }
     pending.clear();
     for (const X3DNode *n : seen)
-      if (sensorActive_.count(const_cast<X3DNode *>(n)) && sensorBelow_.insert(n).second)
+      if (sensorIndex_.contains(n) && sensorBelow_.insert(n).second)
         pending.push_back(n);
     while (!pending.empty()) {
       const X3DNode *n = pending.back(); pending.pop_back();
@@ -214,9 +313,29 @@ private:
     if (!last) return;
     last = false;
     motion_.erase(node); // stale viewer motion; next enter reports its own tick
-    ctx.postEvent(node, "isActive", std::any(false));
-    ctx.postEvent(node, "exitTime", std::any(static_cast<SFTime>(now)));
+    ctx.postPhysicalEvent(node, "isActive", std::any(false));
+    ctx.postPhysicalEvent(node, "exitTime", std::any(static_cast<SFTime>(now)));
     if (sensorHook_) sensorHook_(node, false, now);
+  }
+
+  void leaveHierarchy(X3DNode *node, bool &last, double now, X3DExecutionContext &ctx) {
+    if (!last) return;
+    if (geombounds::getField<bool>(*node, "enabled", true)) {
+      // The removal has already invalidated the hierarchy path. Use the pose
+      // from its last occupied frame and send both fields even when unchanged.
+      if (const auto prox = proxState_.find(node);
+          prox != proxState_.end() && prox->second.has &&
+          dynamic_cast<const x3d::nodes::ProximitySensor *>(node) != nullptr) {
+        ctx.postPhysicalEvent(node, "position_changed", std::any(prox->second.pos));
+        ctx.postPhysicalEvent(node, "orientation_changed", std::any(prox->second.ori));
+      }
+      if (const auto transform = trSensorState_.find(node);
+          transform != trSensorState_.end() && transform->second.has) {
+        ctx.postPhysicalEvent(node, "position_changed", std::any(transform->second.pos));
+        ctx.postPhysicalEvent(node, "orientation_changed", std::any(transform->second.ori));
+      }
+    }
+    deactivateIfActive(node, last, now, ctx);
   }
 
   // The `children` MFNode slot of a grouping node (empty if absent). Matches the
@@ -250,13 +369,17 @@ private:
     if (TransformSystem::isTransform(n)) world = world * TransformSystem::localMatrix(n, ctx.geoProjection());
     walkPath_.push_back(n);
     // Under a §36 layout the sensor box sits in the screen-relative frame.
-    if (layoutDepth_ > 0 && sensorActive_.count(const_cast<X3DNode *>(n)))
+    const bool sensor = sensorIndex_.contains(n);
+    if (layoutDepth_ > 0 && sensor)
       world = ctx.layoutPathFrame(walkPath_, n);
     const bool layoutHere = ctx.layerIndex().hasScreenNodes() && layout::isLayoutFrame(n);
     if (layoutHere) ++layoutDepth_;
-    if (sensorActive_.count(const_cast<X3DNode *>(n))) {
+    if (sensor) {
       auto &paths = sensorPaths_[n];
-      if (paths.empty() || paths.back().m != world.m) paths.push_back(world);
+      if (!dynamic_cast<const x3d::nodes::VisibilitySensor *>(n))
+        paths.push_back({world, walkPath_});
+      else if (paths.empty() || paths.back().world.m != world.m)
+        paths.push_back({world, {}});
     }
     const std::string t = n->nodeTypeName();
     if (t == "Switch") {
@@ -264,15 +387,14 @@ private:
       const auto &kids = childrenOf(*n);
       if (which >= 0 && which < static_cast<int>(kids.size()) && kids[which])
         collectActiveFrom(kids[which].get(), ctx, world, seen, budget);
-    } else if (t == "LOD") {
-      const auto &kids = childrenOf(*n);
-      if (!kids.empty()) {
-        const SFVec3f center = geombounds::getField<SFVec3f>(*n, "center", {0, 0, 0});
-        const SFVec3f eyeLocal = world.inverse().transformPoint(ctx.cameraWorldPosition(ctx.layerOf(n)));
-        int lvl = lodSelectLevel(*n, lodDistance(eyeLocal, center));
-        if (lvl >= static_cast<int>(kids.size())) lvl = static_cast<int>(kids.size()) - 1;
-        if (kids[lvl]) collectActiveFrom(kids[lvl].get(), ctx, world, seen, budget);
-      }
+    } else if (const auto *lod = dynamic_cast<const x3d::nodes::LOD *>(n)) {
+      const X3DNode *layer = layering::layerOfPath(walkPath_);
+      const Mat4 frame = layoutDepth_ > 0 ? ctx.layoutPathFrame(walkPath_, n) : world;
+      const int level = activeLodChildIndex(*lod, frame, ctx.cameraWorldPosition(layer),
+                                            &ctx.forcedLodLevels(), walkPath_);
+      if (level >= 0)
+        collectActiveFrom(lod->getChildren()[static_cast<std::size_t>(level)].get(),
+                          ctx, world, seen, budget);
     } else if (t == "GeoLOD") {
       auto kids = childrenOf(*n);
       if (kids.empty()) kids = geombounds::getField<MFNode>(*n, "rootNode", {});
@@ -414,6 +536,12 @@ private:
     }
     // §35: a ProximitySensor tracks the viewer of its own layer.
     const X3DNode *layer = ctx.layerOf(node);
+    if (ctx.viewpointFramed(layer)) {
+      // viewAll does not sense along its move. Resume from the new position
+      // at the next sensing tick without interpolating across the jump.
+      motion_.erase(node);
+      return;
+    }
     const SFVec3f eyeWorld = ctx.cameraWorldPosition(layer);
     const bool geographic = dynamic_cast<const x3d::nodes::GeoProximitySensor *>(node) != nullptr;
     Mat4 tangent = Mat4::identity();
@@ -435,20 +563,26 @@ private:
     auto &pst = proxState_[node];
     // §22.4.1: DEF/USE boxes form a union; ADR-0034 limits it to active paths.
     bool inside = false;
-    Mat4 w = pst.world;
-    const auto &paths = sensorPaths_[node];
-    for (std::size_t i = 0; i < paths.size(); ++i) {
-      const Mat4 path = geographic ? paths[i] * tangent : paths[i];
+    bool occupiedPathPresent = false;
+    Mat4 w = Mat4::identity();
+    for (const auto &placement : sensorPaths_[node]) {
+      const Mat4 path = geographic ? placement.world * tangent : placement.world;
+      if (last && placement.nodes == pst.path) {
+        w = path;
+        occupiedPathPresent = true;
+      }
       if (insideBox(path.inverse().transformPoint(eyeWorld), center, size)) {
         w = path;
-        pst.pathIndex = i;
+        pst.path = placement.nodes;
         inside = true;
         break;
       }
     }
-    if (!inside && !paths.empty()) {
-      w = paths[std::min(pst.pathIndex, paths.size() - 1)];
-      if (geographic) w = w * tangent;
+    if (!inside && last && !occupiedPathPresent) {
+      // Losing the occupied placement is a hierarchy exit even when
+      // another instance keeps the sensor node attached.
+      if (!budgetExceeded_) leaveHierarchy(node, last, now, ctx);
+      return;
     }
     const Mat4 inv = w.inverse();
     const SFVec3f eyeLocal = inv.transformPoint(eyeWorld);
@@ -463,7 +597,7 @@ private:
       const SFRotation ori = lookAtRotation(fwdLocal, upLocal);
       // Emit only when the viewer pose actually changes, not every tick.
       if (!pst.has || !vecEq(eyeLocal, pst.pos)) {
-        ctx.postEvent(node, "position_changed", std::any(eyeLocal));
+        ctx.postPhysicalEvent(node, "position_changed", std::any(eyeLocal));
         if (geographic) {
           // §25.3.8: pair each position_changed with its geoSystem coordinate.
           SFVec3d coords;
@@ -471,11 +605,11 @@ private:
           // ancestor transforms place the geo content, so undo them first.
           const Mat4 parent = w * tangent.inverse();
           if (geo::fromWorld(*node, parent.inverse().transformPoint(eyeWorld), coords, ctx.geoProjection()))
-            ctx.postEvent(node, "geoCoord_changed", std::any(coords));
+            ctx.postPhysicalEvent(node, "geoCoord_changed", std::any(coords));
         }
       }
       if (!pst.has || !rotEq(ori, pst.ori))
-        ctx.postEvent(node, "orientation_changed", std::any(ori));
+        ctx.postPhysicalEvent(node, "orientation_changed", std::any(ori));
       pst.has = true;
       pst.pos = eyeLocal;
       pst.ori = ori;
@@ -493,23 +627,22 @@ private:
         const SFVec3f corWorld = vp ? ctx.worldOf(vp).transformPoint(cor) : cor;
         const SFVec3f corLocal = inv.transformPoint(corWorld);
         if (!pst.corHas || !vecEq(corLocal, pst.cor))
-          ctx.postEvent(node, "centerOfRotation_changed", std::any(corLocal));
+          ctx.postPhysicalEvent(node, "centerOfRotation_changed", std::any(corLocal));
         pst.corHas = true;
         pst.cor = corLocal;
       } else pst.corHas = false;
-      pst.world = w;
     }
     // (§22.4.1): report the boundary-crossing time of the viewer's
     // straight-line motion between the two ticks, not merely the tick `now`.
     auto &ms = motion_[node];
     if (inside != last) {
       double edge = now;
-      if (ms.has && now > ms.t)
+      if (ms.has && now > ms.t && !ctx.viewpointJumped(layer))
         edge = ms.t + segmentBoxFraction(ms.eyeWorld, eyeWorld, inv, center, size, inside) *
                           (now - ms.t);
       last = inside;
-      ctx.postEvent(node, "isActive", std::any(inside));
-      ctx.postEvent(node, inside ? "enterTime" : "exitTime", std::any(static_cast<SFTime>(edge)));
+      ctx.postPhysicalEvent(node, "isActive", std::any(inside));
+      ctx.postPhysicalEvent(node, inside ? "enterTime" : "exitTime", std::any(static_cast<SFTime>(edge)));
       if (sensorHook_) sensorHook_(node, inside, edge);
     }
     ms.has = true;
@@ -533,29 +666,26 @@ private:
     if (size.x > 0 && size.y > 0 && size.z > 0) {
       const SFVec3f center = geombounds::getField<SFVec3f>(*node, "center", {0, 0, 0});
       // §22.4.3: visibility is the union of active DEF/USE instances.
-      for (const Mat4 &w : sensorPaths_[node])
-        if (boxInFrustum(w, center, size, ctx, ctx.layerOf(node))) { visible = true; break; }
+      for (const auto &path : sensorPaths_[node])
+        if (boxInFrustum(path.world, center, size, ctx, ctx.layerOf(node))) { visible = true; break; }
     }
     if (visible != last) {
       last = visible;
-      ctx.postEvent(node, "isActive", std::any(visible));
-      ctx.postEvent(node, visible ? "enterTime" : "exitTime", std::any(static_cast<SFTime>(now)));
+      ctx.postPhysicalEvent(node, "isActive", std::any(visible));
+      ctx.postPhysicalEvent(node, visible ? "enterTime" : "exitTime", std::any(static_cast<SFTime>(now)));
       if (sensorHook_) sensorHook_(node, visible, now);
     }
   }
 
-  // §22.4.2 TransformSensor: tracks targetObject's world AABB against a
-  // sensor-local box (center + size); fires isActive/enterTime/exitTime on
-  // boundary transitions; while inside, fires position_changed /
-  // orientation_changed relative to center in the sensor's local frame.
+  // §22.4.2: test the union of active boxes and report pose in the matching box's frame.
   void updateTransform(X3DNode *node, bool &last, double now, X3DExecutionContext &ctx) {
     if (!geombounds::getField<bool>(*node, "enabled", true)) {
       deactivateIfActive(node, last, now, ctx);
       return;
     }
     SFNode target = geombounds::getField<SFNode>(*node, "targetObject", nullptr);
-    if (!target) {
-      deactivateIfActive(node, last, now, ctx); // null target -> inert
+    if (!target || !isTransformSensorTarget(*target)) {
+      deactivateIfActive(node, last, now, ctx);
       return;
     }
     const SFVec3f center = geombounds::getField<SFVec3f>(*node, "center", {0, 0, 0});
@@ -564,9 +694,6 @@ private:
       deactivateIfActive(node, last, now, ctx); // zero-volume box -> inert
       return;
     }
-    // Both frames are read live, so a transform written earlier in this
-    // timestamp moves the sensor or the target in this tick's report.
-    const Mat4 sw = ctx.worldTransformAny(node);
     // worldTransformAny walks up via TransformSystem's parent index, so a target
     // shared between targetObject (non-Transform path) and a Transform ancestor
     // (Transform-children path) still resolves through the Transform ancestor.
@@ -574,22 +701,46 @@ private:
     // The target in the sensor's coordinate system, where the region is an
     // axis-aligned box: its bounds there, or the point at its own origin when
     // it has no geometry yet (an empty Transform).
-    const Mat4 rel = sw.inverse() * tw;
-    Aabb tb = ctx.localBounds(target.get()).transformed(rel);
-    if (tb.empty) tb.expand(rel.transformPoint({0, 0, 0}));
-    // Active iff the target's bounds meet the region (§22.4.2 "enters ... a
-    // region in space").
-    const bool inside =
-        tb.min.x <= center.x + size.x * 0.5f && tb.max.x >= center.x - size.x * 0.5f &&
-        tb.min.y <= center.y + size.y * 0.5f && tb.max.y >= center.y - size.y * 0.5f &&
-        tb.min.z <= center.z + size.z * 0.5f && tb.max.z >= center.z - size.z * 0.5f;
     auto &st = trSensorState_[node];
+    const Aabb targetBounds = ctx.localBounds(target.get());
+    auto boundsInSensor = [&](const Mat4 &relative) {
+      Aabb bounds = targetBounds.transformed(relative);
+      if (bounds.empty) bounds.expand(relative.transformPoint({0, 0, 0}));
+      return bounds;
+    };
+    Mat4 rel = Mat4::identity();
+    Aabb tb;
+    bool inside = false;
+    bool occupiedPathPresent = false;
+    for (const auto &path : sensorPaths_[node]) {
+      const Mat4 relative = path.world.inverse() * tw;
+      const Aabb bounds = boundsInSensor(relative);
+      // On exit, sample the previously occupied placement if it is still present.
+      if (last && path.nodes == st.path) {
+        rel = relative;
+        occupiedPathPresent = true;
+      }
+      if (bounds.min.x <= center.x + size.x * 0.5f && bounds.max.x >= center.x - size.x * 0.5f &&
+          bounds.min.y <= center.y + size.y * 0.5f && bounds.max.y >= center.y - size.y * 0.5f &&
+          bounds.min.z <= center.z + size.z * 0.5f && bounds.max.z >= center.z - size.z * 0.5f) {
+        rel = relative;
+        tb = bounds;
+        st.path = path.nodes;
+        inside = true;
+        break;
+      }
+    }
+    if (!inside && last && !occupiedPathPresent) {
+      if (!budgetExceeded_) leaveHierarchy(node, last, now, ctx);
+      return;
+    }
     if (inside || last) {
       // §22.4.2: pose outputs are in the sensor's coordinate system, at enter
       // and exit times too. Every entry sends both; between entry and exit
       // each is sent when it changes (ENV-04); the exit sends the ones that
       // changed.
       if (inside && !last) st.has = false;
+      if (!inside) tb = boundsInSensor(rel);
       // Position: the centre of the target's bounds.
       const SFVec3f posLocal = tb.center();
       // The relative basis can contain scale and shear from either hierarchy.
@@ -599,17 +750,17 @@ private:
       const SFRotation oriLocal = orthonormalizeRotation(basis)
           ? rotationFromMatrix(basis) : (st.has ? st.ori : SFRotation{});
       if (!st.has || !vecEq(posLocal, st.pos))
-        ctx.postEvent(node, "position_changed", std::any(posLocal));
+        ctx.postPhysicalEvent(node, "position_changed", std::any(posLocal));
       if (!st.has || !rotEq(oriLocal, st.ori))
-        ctx.postEvent(node, "orientation_changed", std::any(oriLocal));
+        ctx.postPhysicalEvent(node, "orientation_changed", std::any(oriLocal));
       st.has = true;
       st.pos = posLocal;
       st.ori = oriLocal;
     }
     if (inside != last) {
       last = inside;
-      ctx.postEvent(node, "isActive", std::any(inside));
-      ctx.postEvent(node, inside ? "enterTime" : "exitTime", std::any(static_cast<SFTime>(now)));
+      ctx.postPhysicalEvent(node, "isActive", std::any(inside));
+      ctx.postPhysicalEvent(node, inside ? "enterTime" : "exitTime", std::any(static_cast<SFTime>(now)));
       if (sensorHook_) sensorHook_(node, inside, now);
     }
   }
@@ -618,8 +769,7 @@ private:
   struct ProxState {
     bool has = false; SFVec3f pos{}; SFRotation ori{};
     bool corHas = false; SFVec3f cor{};
-    Mat4 world = Mat4::identity();
-    std::size_t pathIndex = 0;
+    extract::PathKey path;
   };
 
   // Previous tick's viewer world position + time, for interpolating the
@@ -627,15 +777,35 @@ private:
   struct MotionState { bool has = false; SFVec3f eyeWorld{}; double t = 0.0; };
 
   // Last emitted TransformSensor pose, for change-gating.
-  struct TransformSensorState { bool has = false; SFVec3f pos{}; SFRotation ori{}; };
+  struct TransformSensorState {
+    bool has = false;
+    SFVec3f pos{};
+    SFRotation ori{};
+    extract::PathKey path;
+  };
+
+  struct SensorPath {
+    Mat4 world;
+    // Pose sensors follow the occupied placement across motion and branch selection.
+    extract::PathKey nodes;
+  };
+
+  struct SensorState {
+    X3DNode *node;
+    bool active;
+  };
 
   ViewVolume viewVolume_{};
   std::unordered_map<X3DNode *, int> lodLevel_;      // last announced level
-  std::unordered_map<X3DNode *, bool> sensorActive_; // last isActive
+  std::size_t forcedLodCount_ = 0;
+  // Deliver simultaneous updates in attachment order so unrelated nodes
+  // cannot change the trace by changing a sensor's allocation address.
+  std::list<SensorState> sensors_;
+  std::unordered_map<const X3DNode *, std::list<SensorState>::iterator> sensorIndex_;
   std::unordered_map<X3DNode *, ProxState> proxState_;
   std::unordered_map<X3DNode *, TransformSensorState> trSensorState_;
   std::unordered_map<X3DNode *, MotionState> motion_;
-  std::unordered_map<const X3DNode *, std::vector<Mat4>> sensorPaths_;
+  std::unordered_map<const X3DNode *, std::vector<SensorPath>> sensorPaths_;
   std::unordered_set<const X3DNode *> sensorBelow_;
   // The collectActive walk's current path and how many §36 layout frames it is under.
   extract::PathKey walkPath_;

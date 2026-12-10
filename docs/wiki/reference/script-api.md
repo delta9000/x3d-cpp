@@ -61,10 +61,12 @@ for.
 
 ## World requests
 
-`loadURL` and `replaceWorld` never change the world in the middle of an event
-cascade. The call is queued and the host receives it after the tick, in call
-order (`ScriptOptions::browserHandler`, C ABI `browser_handler`). Without a
-handler both calls throw.
+`loadURL` resolves local `#Viewpoint` candidates in the script's document.
+A match queues a Viewpoint bind with the URL jump rules. When the URL list
+reaches an external candidate, the SDK hands the request to the host after
+the tick. `replaceWorld` also goes to the host after the tick. Both
+host-handled operations require a handler (`ScriptOptions::browserHandler`,
+C ABI `browser_handler`).
 
 | Call | The host receives |
 |---|---|
@@ -120,6 +122,12 @@ Not provided (SCRIPT-SFNODE-FIELD-ACCESS): the SFNode methods `getNodeName`,
 ## Scene creation
 
 `createX3DFromString(text)` and `createVrmlFromString(text)` behave the same.
+
+The SDK parser checks complete documents against the profile and components
+of the document containing the Script. Headerless XML and Classic fragments
+and VRML97 inherit those declarations. Java's `createX3DFromStream` uses the same check.
+The asynchronous URL service continues to the next candidate when a
+document exceeds the limit.
 
 | Aspect | Behavior |
 |---|---|

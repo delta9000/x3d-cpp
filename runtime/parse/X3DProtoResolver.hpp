@@ -18,9 +18,7 @@ namespace x3d::codec {
 /// not throw on a missing/unreachable url — return null and let the caller
 /// record a ProtoWarning (lenient-read policy). Bytes still on their way throw
 /// ProtoPendingError.
-using ProtoDeclarationResolver =
-    std::function<std::shared_ptr<x3d::runtime::ProtoDeclaration>(
-        const std::vector<std::string> &urls, const std::string &baseUrl)>;
+using x3d::runtime::ProtoDeclarationResolver;
 
 /// Thrown by a resolver whose declaration bytes are still on their way (an
 /// AssetResolver answered Pending). Expansion leaves the instance unexpanded,

@@ -14,7 +14,9 @@ namespace x3d::runtime {
 class Scene;
 
 /// Resolve an Inline's url list to a parsed sub-scene (null on failure).
-/// A loader may throw InlineCycleError to preserve a cycle rejection reason.
+/// Declared X3D 4.x worlds pass one candidate at a time so the SDK can
+/// check capabilities before accepting it. A loader may throw InlineCycleError
+/// to preserve a cycle rejection reason.
 using InlineResolver = std::function<std::shared_ptr<Scene>(
     const std::vector<std::string> &urls, const std::string &baseUrl)>;
 

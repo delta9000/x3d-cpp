@@ -15,7 +15,7 @@ expect:
   - event: Keys.keyPress
     at: 0.1
     equals: "a"
-    why: "§21.4.1: keyPress is generated as a key that produces a character is pressed; its value is a string of length 1 holding that character"
+    why: "§21.4.1: a KeySensor in an unselected Switch branch continues to emit one UTF-8 character per character key press"
   - event: Keys.keyPress
     count: 1
     why: "§21.4.1: keyPress is generated only for keys that produce characters, so the shift press and the action key press produce none"

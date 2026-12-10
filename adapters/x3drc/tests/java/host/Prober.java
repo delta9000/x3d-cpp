@@ -14,8 +14,13 @@ public class Prober extends Base {
       this.<SFVec3f>field("out").setValue(seen);
       status("writeStatus", () ->
           ((SFVec3f) ctx.getNamedNode("Target").getField("translation")).setValue(new float[] {7, 8, 9}));
-      status("routeStatus", () ->
-          ctx.addRoute(probe, "translation_changed", ctx.getNamedNode("Follower"), "set_translation"));
+      status("routeStatus", () -> {
+        X3DNode follower = ctx.getNamedNode("Follower");
+        ctx.addRoute(probe, "translation_changed", follower, "set_translation");
+        ctx.addRoute(probe, "translation", follower, "translation");
+      });
+      status("routeTypeStatus", () ->
+          ctx.addRoute(probe, "translation_changed", ctx.getNamedNode("Follower"), "set_rotation"));
       status("missingStatus", () -> ctx.getNamedNode("NoSuchNode"));
       status("escalateStatus", () -> ((SFBool) self.getField("directOutput")).setValue(true));
       browser.println("probed at " + e.getTime() + " in " + browser.getName());

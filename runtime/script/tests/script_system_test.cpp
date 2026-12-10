@@ -89,19 +89,29 @@ TEST_CASE("load false defers load") {
 TEST_CASE("prepare events phasing") {
   X3DExecutionContext ctx;
   Script script = makeScript();
+  Transform source;
 
   auto engine = std::make_shared<MockScriptEngine>();
   auto sys = std::make_shared<ScriptSystem>(engine, "b", "v");
   ctx.addScriptSystem(sys);   // makes tick() drive prepare/eventsProcessed
+  ctx.authorFields().addAuthorField(script,
+      AuthorFieldDecl{"changed", X3DFieldType::SFVec3f, AccessType::InputOnly, {}});
   sys->attach(&script, ctx);
+  ctx.addRoute({&source, "translation"}, {&script, "changed"});
 
-  ctx.tick(1.0);
+  ctx.tick(1.0, std::vector<X3DExecutionContext::RetainedInput>{
+      {{&source, "translation"}, SFVec3f{1, 2, 3}}});
   ctx.tick(2.0);
   CHECK_MESSAGE((engine->count("prepareEvents") == 2), "prepareEvents called once per tick");
   // prepareEvents carries the tick timestamp.
   int pi = indexOf(*engine, "prepareEvents");
   CHECK_MESSAGE((pi >= 0 && engine->calls[pi].timestamp == 1.0),
                 "prepareEvents carries the timestamp");
+  const int input = indexOf(*engine, "invoke");
+  REQUIRE(pi >= 0);
+  REQUIRE(input > pi);
+  CHECK(engine->calls[input].eventName == "changed");
+  CHECK(engine->calls[input].timestamp == 1.0);
 }
 
 // inputOnly -> invoke; outputOnly write -> cascade at trigger timestamp
@@ -353,27 +363,28 @@ TEST_CASE("external url fetch") {
                   "CONF-CRITIC-2: a Pending fetch is retried on a later tick");
   }
 
-  // 3. Failed advances to the next url in preference order.
+  // Failed and throwing fetches advance to the next authored candidate.
   {
     X3DExecutionContext ctx;
     Script script;
-    script.setUrl(MFString{"http://a/missing.js", "http://b/body.js"});
+    MFString urls;
+    for (int i = 0; i < 10; ++i) urls.push_back("http://fixture/body-" + std::to_string(i) + ".js");
+    script.setUrl(urls);
     script.setLoad(true);
     MappingResolver r;
-    r.fn = [](const std::string &u) {
-      if (u == "http://b/body.js") return readyWith("B");
+    r.fn = [&](const std::string &url) {
+      if (url == urls[1]) throw std::runtime_error("fixture fetch failed");
+      if (url == urls.back()) return readyWith("B");
       return extract::AssetResult::makeFailed();
     };
     auto engine = std::make_shared<MockScriptEngine>();
     auto sys = std::make_shared<ScriptSystem>(engine, "b", "v", r.seam());
     sys->attach(&script, ctx);
-    CHECK_MESSAGE((engine->count("load") == 1),
-                  "CONF-CRITIC-2: a Failed url advances to the next candidate");
-    int li = indexOf(*engine, "load");
-    CHECK_MESSAGE((li >= 0 && engine->calls[li].source == "B"),
-                  "CONF-CRITIC-2: the second (Ready) url is the one loaded");
-    CHECK_MESSAGE((r.calls.size() == 2 && r.calls[0] == "http://a/missing.js" &&
-              r.calls[1] == "http://b/body.js"), "CONF-CRITIC-2: urls are tried in preference order");
+    REQUIRE(engine->count("load") == 1);
+    const auto index = indexOf(*engine, "load");
+    REQUIRE(index >= 0);
+    CHECK(engine->calls[index].source == "B");
+    CHECK(r.calls == urls);
   }
 
   // 4. The default (no resolver) stays IO-free: an external url is inert.
@@ -534,6 +545,28 @@ TEST_CASE("auto refresh") {
   }
 }
 
+TEST_CASE("auto refresh restores Script author fields before initialize") {
+  X3DExecutionContext ctx;
+  Script script = makeScript();
+  script.setAutoRefresh(1.0);
+  auto &fields = ctx.authorFields();
+  fields.addAuthorFields(script, {
+      {"level", X3DFieldType::SFInt32, AccessType::InputOutput, SFInt32{4}},
+      {"result", X3DFieldType::SFInt32, AccessType::OutputOnly, {}},
+  });
+  auto engine = std::make_shared<MockScriptEngine>();
+  auto sys = std::make_shared<ScriptSystem>(engine, "b", "v");
+  ctx.addScriptSystem(sys);
+  sys->attach(&script, ctx);
+  fields.setValue(script, "level", SFInt32{9});
+  fields.setValue(script, "result", SFInt32{12});
+
+  ctx.tick(1.0);
+  CHECK(engine->count("initialize") == 2);
+  CHECK(std::any_cast<SFInt32>(fields.getValue(script, "level")) == 4);
+  CHECK_FALSE(fields.getValue(script, "result").has_value());
+}
+
 } // namespace
 
 // a ROUTE into a Script eventIn runs its handler
@@ -607,8 +640,7 @@ TEST_CASE("resource limits are applied before script enrollment") {
                 "changing system quotas after enrollment rejected explicitly");
 }
 
-// Two ticks at the same time are two timestamps: each gets prepareEvents.
-TEST_CASE("prepare events runs on every tick, even at an equal time") {
+TEST_CASE("prepare events runs once for repeated ticks at the same timestamp") {
   X3DExecutionContext ctx;
   Script script = makeScript();
   auto engine = std::make_shared<MockScriptEngine>();
@@ -617,6 +649,8 @@ TEST_CASE("prepare events runs on every tick, even at an equal time") {
   sys->attach(&script, ctx);
   ctx.tick(1.0);
   ctx.tick(1.0);
+  CHECK(engine->count("prepareEvents") == 1);
+  ctx.tick(2.0);
   CHECK(engine->count("prepareEvents") == 2);
 }
 

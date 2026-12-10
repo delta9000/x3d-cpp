@@ -85,8 +85,7 @@ struct World {
     return std::any_cast<SFVec3f>(runtime::findField(*node(def), "translation")->get(*node(def)));
   }
 
-  /// Script fields the tests read back are inputOutput: an outputOnly author
-  /// field keeps no value to read.
+  /// Read a Script field through the runtime SAI.
   template <class T> T scriptField(const std::string &def, const std::string &field) {
     auto *s = dynamic_cast<nodes::Script *>(node(def));
     return std::any_cast<T>(scripts->saiFor(s)->getField(s, field));
@@ -171,9 +170,65 @@ TEST_CASE("external Java Scripts chain inside one cascade at one timestamp") {
   }
 }
 
+TEST_CASE("Full profile runs Java and ECMAScript at 25 Script fields per access type") {
+  std::string interface;
+  for (const std::string access : {"initializeOnly", "inputOnly", "outputOnly", "inputOutput"})
+    for (int index = 1; index < 25; ++index)
+      interface += field(access + std::to_string(index), "SFVec3f", access);
+  interface += field("boundaryInitial", "SFVec3f", "initializeOnly", "2 0 0") +
+               field("boundaryInput", "SFVec3f", "inputOnly") +
+               field("boundaryOutput", "SFVec3f", "outputOnly") +
+               field("boundaryState", "SFVec3f", "inputOutput", "3 0 0");
+  const std::string ecma = "ecmascript:function boundaryInput(v) { boundaryOutput = "
+      "new SFVec3f(v.x + boundaryInitial.x + boundaryState.x, v.y, v.z); }";
+  World world("<Transform DEF='Driver'/><Transform DEF='StateInput'/>"
+              "<Transform DEF='FromJava'/><Transform DEF='FromEcma'/>" +
+              script("Java", "java:WideFields", interface) + script("Ecma", ecma, interface) +
+              route("Driver", "translation_changed", "Java", "boundaryInput") +
+              route("Driver", "translation_changed", "Ecma", "boundaryInput") +
+              route("StateInput", "translation_changed", "Java", "set_boundaryState") +
+              route("StateInput", "translation_changed", "Ecma", "set_boundaryState") +
+              route("Java", "boundaryOutput", "FromJava", "set_translation") +
+              route("Ecma", "boundaryOutput", "FromEcma", "set_translation"));
+  REQUIRE(world.engineOf("Java") == "java");
+  REQUIRE(world.engineOf("Ecma") == "ecmascript");
+  world.set("Driver", SFVec3f{1, 4, 5});
+  world.rt->tick(1.0);
+  CHECK(near(world.translation("FromJava"), 6, 4, 5));
+  CHECK(near(world.translation("FromEcma"), 6, 4, 5));
+  world.set("StateInput", SFVec3f{7, 0, 0});
+  world.rt->tick(2.0);
+  world.set("Driver", SFVec3f{2, 4, 5});
+  world.rt->tick(3.0);
+  CHECK(near(world.translation("FromJava"), 11, 4, 5));
+  CHECK(near(world.translation("FromEcma"), 11, 4, 5));
+}
+
+TEST_CASE("prototype interface events reach a Java Script and return to the scene") {
+  const std::string protoFields = field("input", "SFVec3f", "inputOnly") +
+                                  field("result", "SFVec3f", "outputOnly");
+  const std::string workerFields = kVecIO + field("stamp", "SFTime", "outputOnly") +
+      "<IS><connect nodeField='set_in' protoField='input'/>"
+      "<connect nodeField='out' protoField='result'/></IS>";
+  const std::string body = "<ProtoDeclare name='Processor'><ProtoInterface>" + protoFields +
+      "</ProtoInterface><ProtoBody><Group/>" + script("Worker", "java:Doubler", workerFields, false, true) +
+      "</ProtoBody></ProtoDeclare>"
+      "<Transform DEF='Source'/><ProtoInstance name='Processor' DEF='Process'/><Transform DEF='Sink'/>" +
+      route("Source", "translation_changed", "Process", "input") +
+      route("Process", "result", "Sink", "set_translation");
+  World world(body);
+  world.set("Source", SFVec3f{1, 2, -3});
+  world.rt->tick(1.0);
+  CHECK(near(world.translation("Sink"), 2, 4, -6));
+  world.set("Source", SFVec3f{-4, 0, 2});
+  world.rt->tick(2.0);
+  CHECK(near(world.translation("Sink"), -8, 0, 4));
+}
+
 TEST_CASE("nested calls read the live cascade and keep the directOutput gate") {
   const std::string fields = kVecIO + field("writeStatus", "SFString", "inputOutput", "-") +
                              field("routeStatus", "SFString", "inputOutput", "-") +
+                             field("routeTypeStatus", "SFString", "inputOutput", "-") +
                              field("missingStatus", "SFString", "inputOutput", "-") +
                              field("escalateStatus", "SFString", "inputOutput", "-");
   const std::string scene = "<Transform DEF='Probe'/><Transform DEF='Target'/><Transform DEF='Follower'/>"
@@ -206,6 +261,8 @@ TEST_CASE("nested calls read the live cascade and keep the directOutput gate") {
       w.rt->tick(1.0);
       CHECK(w.scriptField<SFString>("P", "writeStatus") == "ok");
       CHECK(w.scriptField<SFString>("P", "routeStatus") == "ok");
+      CHECK(w.scriptField<SFString>("P", "routeTypeStatus") == "InvalidRouteException");
+      CHECK(w.rt->context().graph().routeCount() == 3);
       CHECK(w.scriptField<SFString>("P", "escalateStatus") == "InvalidWritableFieldException");
       CHECK(near(w.translation("Target"), 7, 8, 9));
       w.set("Probe", SFVec3f{1, 1, 1});
@@ -240,11 +297,15 @@ TEST_CASE("the Java Browser, execution context and scene services reach the runn
                              field("pics", "MFImage", "inputOutput");
   const std::string scene =
       "<ProtoDeclare name='Thing'><ProtoInterface>"
-      "<field name='size' type='SFFloat' accessType='inputOutput' value='1'/></ProtoInterface>"
-      "<ProtoBody><Group/></ProtoBody></ProtoDeclare>"
+      "<field name='size' type='SFFloat' accessType='inputOutput' value='1'/>"
+      "<field name='translation' type='SFColor' accessType='inputOutput' value='0 1 0'/></ProtoInterface>"
+      "<ProtoBody><Transform translation='1 2 3'/></ProtoBody></ProtoDeclare>"
+      "<ProtoInstance name='Thing' DEF='Relay'/>"
       "<ExternProtoDeclare name='Far' url='\"far.x3d\"'>"
       "<field name='x' type='SFInt32' accessType='inputOutput'/></ExternProtoDeclare>"
       "<Viewpoint DEF='V1' description='one'/><Viewpoint DEF='V2' description='two'/>"
+      "<DirectionalLight DEF='ColorSink'/>"
+      "<ROUTE fromNode='Relay' fromField='translation_changed' toNode='ColorSink' toField='set_color'/>"
       "<Transform DEF='Source'/><Transform DEF='Probe' translation='4 0 0'/>"
       "<Shape><Appearance><PixelTexture DEF='Pix' image='2 1 3 0xFF0000 0x00FF00'/></Appearance><Box/></Shape>"
       "<Inline DEF='Inl' url='\"inlined.x3d\"'/>"
@@ -271,11 +332,16 @@ TEST_CASE("the Java Browser, execution context and scene services reach the runn
     CHECK(r["profile"] == "Full");
     CHECK(r["version"] == "4.0");
     CHECK(r["named"].find("Probe") != std::string::npos);
-    CHECK(r["routes"] == "Transform.translation->set_in"); // canonical field names
+    CHECK(r["routes"].find("Transform.translation->set_in") != std::string::npos);
+    CHECK(r["routes"].find("Transform.translation->color") != std::string::npos);
+    CHECK(r["routes"].find("@proto:") == std::string::npos);
     CHECK(r["probeFields"] == "true");
     CHECK(r["selfFields"] == "true");
     CHECK(r["protos"] == "Thing");
-    CHECK(r["protoFields"] == "size:7:3");
+    CHECK(r["protoFields"].starts_with("size:7:3 translation:"));
+    CHECK(r["prototypeCollision"] == "1|1.0");
+    const auto *colorSink = w.node("ColorSink");
+    CHECK(std::any_cast<SFColor>(runtime::findField(*colorSink, "color")->get(*colorSink)) == SFColor{1, 0, 0});
     CHECK(r["externs"] == "Far");
     CHECK(r["externState"] == "1"); // NOT_STARTED: no instance names it
     CHECK(r["externUrl"] == "far.x3d");
@@ -290,10 +356,13 @@ TEST_CASE("the Java Browser, execution context and scene services reach the runn
     CHECK(r["importUpdate"] == "Transform");
     CHECK(r["fromString"] == "Transform|1");
     CHECK(r["fromStream"] == "Group");
+    CHECK(r["fromStreamCapabilities"] == "true");
     CHECK(r["importDocument"] == "Shape");
     CHECK(r["fromUrlSync"] == "!NotSupportedException");
     CHECK(r["createNode"] == "Group");
     CHECK(r["createScene"] == "Interchange|1|Group");
+    CHECK(r["redundantRoutes"] == "2|1|2");
+    CHECK(r["selfRouteAliases"] == "1|0|1|0");
     CHECK(r["image"] == "2x1x3|ff00|ff00ff00");
     CHECK(r["matrix"] == "37");
     CHECK(r["vec4s"] == "2");
@@ -363,16 +432,23 @@ TEST_CASE("a listener on another node's field hears each event at its timestamp"
   CHECK(w.scriptField<SFInt32>("W", "seen") == 2);
 }
 
-TEST_CASE("one output per field, the last value; a non-finite value costs only that output") {
+TEST_CASE("Java output uses the last assignment in the first admitted callback") {
   World w("<Transform DEF='Source'/><Transform DEF='Sink'/><Transform DEF='Sink2'/>" +
           script("T", "java:Twice", kVecIO + field("bad", "SFFloat", "outputOnly")) +
           script("D", "java:Doubler", kVecIO + field("stamp", "SFTime", "inputOutput", "0")) +
           route("Source", "translation_changed", "T", "set_in") + route("T", "out", "Sink", "set_translation") +
           route("Source", "translation_changed", "D", "set_in") + route("D", "out", "Sink2", "set_translation"));
+  std::size_t outputs = 0;
+  auto *script = w.node("T");
+  w.rt->context().addFieldWriteListener([&](const runtime::FieldAddress &addr) {
+    if (addr.node == script && addr.field == "out") ++outputs;
+  });
   w.set("Source", SFVec3f{3, 0, 0});
   w.rt->tick(1.0);
-  // out = (1,0,0), read back, out = (2,0,0): one event carrying the last value.
+  // The input callback sends 2; eventsProcessed tries to send 3 in the same tick.
+  CHECK(outputs == 1);
   CHECK(near(w.translation("Sink"), 2, 0, 0));
+  CHECK(near(w.scriptField<SFVec3f>("T", "out"), 2, 0, 0));
   CHECK(w.logged("output bad"));
   CHECK(w.engine->hostAlive());
   CHECK(near(w.translation("Sink2"), 6, 0, 0));

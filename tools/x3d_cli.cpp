@@ -5,7 +5,7 @@
 //   x3d --help / -h                 list subcommands
 //   x3d <cmd> --help                subcommand help
 //   x3d convert <in> [<out> | -o <out>] [-f xml|vrml|vrml97|json]
-//   x3d validate <in> [--json]
+//   x3d validate <in> [--json] [--assets]
 //   x3d extract <in> [-o <out.stl|out.glb>] [-f stl|glb]
 //   x3d import <model> -o <out.x3d>
 //   x3d canonicalize <in> [-o <out>]
@@ -21,6 +21,7 @@
 //   Convert output: .x3d→XML, .x3dv→ClassicVRML, .wrl→VRML97, .json→JSON.
 //                   Override with -f xml|vrml|vrml97|json.
 #include "x3d/sdk.hpp"
+#include "io/file/FileResolver.hpp"
 
 // STL writer (binary-STL export; core, not ext-gated).
 #include "stl_write.hpp"
@@ -449,11 +450,12 @@ std::string buildReport(const std::string &file, bool valid,
 // cmdValidate
 
 int cmdValidate(const std::vector<std::string> &args) {
-    // x3d validate <in> [--json]
+    // x3d validate <in> [--json] [--assets]
     static const char *kUsage =
-        "usage: x3d validate <input> [--json]\n"
+        "usage: x3d validate <input> [--json] [--assets]\n"
         "\n"
-        "  Validate an X3D scene and report diagnostics.\n"
+        "  Validate an X3D file, including its header, and report diagnostics.\n"
+        "  --assets checks local AudioClip files for the Immersive and Full profiles.\n"
         "\n"
         "  Diagnostic categories:\n"
         "    value     a malformed value the reader coerced (bad number, wrong\n"
@@ -467,8 +469,7 @@ int cmdValidate(const std::vector<std::string> &args) {
         "    node      an unknown or misspelled node element (kept as opaque\n"
         "              content by the XML reader, discarded by the others)\n"
         "    field     an unknown or misspelled field name (discarded)\n"
-        "    syntax    a ClassicVRML/VRML97 syntax recovery (stray token, missing\n"
-        "              '}', assumed header)\n"
+        "    syntax    an authored statement error or reader syntax recovery\n"
         "    use       a USE inside the node it names, dropped by the reader\n"
         "    version   a node, field or ROUTE/IS endpoint newer than the declared\n"
         "              X3D version (error)\n"
@@ -481,7 +482,7 @@ int cmdValidate(const std::vector<std::string> &args) {
         "    hanim     an HAnimHumanoid with a nonstandard name (warning) or a\n"
         "              broken skeleton: duplicate joint, invalid LOA, missing\n"
         "              required joint, unexpected parent (error)\n"
-        "    def       a DEF name that is not an XML Name\n"
+        "    def       an invalid DEF name or a collision among DEF and alias names\n"
         "\n"
         "  The report also gives the profile fit (the smallest profile that covers\n"
         "  the scene) and the version fit (the lowest X3D version that does).\n"
@@ -501,6 +502,7 @@ int cmdValidate(const std::vector<std::string> &args) {
 
     std::string inPath;
     bool jsonMode = false;
+    bool checkAssets = false;
 
     for (int i = 0; i < static_cast<int>(args.size()); ++i) {
         const std::string &a = args[static_cast<size_t>(i)];
@@ -509,6 +511,8 @@ int cmdValidate(const std::vector<std::string> &args) {
             return 0;
         } else if (a == "--json") {
             jsonMode = true;
+        } else if (a == "--assets") {
+            checkAssets = true;
         } else if (!a.empty() && a[0] == '-') {
             std::cerr << "error: unknown option: " << a << "\n" << kUsage;
             return 1;
@@ -534,9 +538,13 @@ int cmdValidate(const std::vector<std::string> &args) {
         return 2;
     }
 
-    const sdk::ValidationReport report = sdk::validate(doc);
+    sdk::ValidateOptions options;
+    options.fileHeader = true;
+    if (checkAssets)
+        options.resourceResolver = x3d::runtime::io::file::makeFileResourceResolver(
+            fs::absolute(inPath).parent_path().string());
+    const sdk::ValidationReport report = sdk::validate(doc, options);
     const auto &diags = report.diagnostics;
-    const std::string declaredProfile = x3d::runtime::toString(doc.profile);
     const std::string profileFitName =
         report.profileFit ? x3d::runtime::toString(*report.profileFit) : "unknown (exceeds Full)";
     const std::string versionFitName = report.versionFit.str();
@@ -551,7 +559,10 @@ int cmdValidate(const std::vector<std::string> &args) {
     } else {
         // Human-readable. Scene-derived text goes through printable().
         std::cout << "file:          " << printable(inPath) << "\n";
-        std::cout << "declared:      " << declaredProfile << " " << printable(doc.version) << "\n";
+        if (doc.versionDeclared && !doc.profileRaw.empty())
+            std::cout << "declared:      " << printable(doc.profileRaw) << " " << printable(doc.version) << "\n";
+        else
+            std::cout << "parsed as:     " << doc.profileName() << " " << printable(doc.version) << "\n";
         std::cout << "profile fit:   " << profileFitName << "\n";
         std::cout << "version fit:   " << versionFitName << "\n";
         std::cout << "valid:         " << (valid ? "yes" : "no") << "\n";

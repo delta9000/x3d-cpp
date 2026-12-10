@@ -5,10 +5,10 @@
 //
 // Classic Sound (§16.4.17) uses a Destination <- ellipsoid Panner <- source
 // graph. Camera pose, source pose, and world-scaled ellipsoid sizes cross as
-// positions. AudioClip bytes are resolved and decoded into mono PCM once at
+// positions. AudioClip bytes are resolved and decoded into PCM once at
 // Buffer creation; Pending fetches retry each tick. See ADR-0050.
 // Playback follows the AudioClip lifecycle and pitch through MediaTimeSystem.
-// BufferAudioSource (§16.4.5) averages extra channels to mono, honors looping,
+// BufferAudioSource (§16.4.5) preserves planar PCM channels, honors looping,
 // and captures playbackRate x detune at activation. MovieTexture uses an
 // injected movie-audio decoder and the same Buffer lifecycle path.
 // StreamAudioSource and MicrophoneSource pull live PCM from a host opener;
@@ -16,6 +16,7 @@
 #ifndef X3D_RUNTIME_SOUND_SYSTEM_HPP
 #define X3D_RUNTIME_SOUND_SYSTEM_HPP
 
+#include "SoundFieldConstraints.hpp"
 #include "Attenuation.hpp"
 #include "AudioBackend.hpp"
 #include "AudioDecoder.hpp"
@@ -54,6 +55,9 @@
 
 #include <algorithm>
 #include <cmath>
+#include <exception>
+#include <limits>
+#include <new>
 #include <cstdint>
 #include <memory>
 #include <optional>
@@ -80,12 +84,14 @@ struct SoundVoice {
   float priority = 0.0f;
   /// Its `enabled` field. A disabled voice is silent and never active.
   bool enabled = true;
+  /// A classic Sound is audible only through a traversed scene placement.
+  bool traversed = true;
   /// A source feeding it (through any processing nodes) is active and not paused.
   bool active = false;
   /// The latest startTime of its active sources.
   double startTime = 0.0;
-  /// Its level at the listener: the §16.4.17 ellipsoid model for a Sound;
-  /// distance model, cone, intensity and gain for a SpatialSound.
+  /// Its ranking level at the listener: intensity times ellipsoid attenuation
+  /// for classic Sound. SpatialSound uses distance, cone, intensity and gain.
   double level = 0.0;
   /// Selected to play under maxVoices(); an unselected voice's destination
   /// is disabled and renders silence.
@@ -125,14 +131,13 @@ public:
       // §16.4.13: a scene listener is heard from without host registration.
       if (std::find(sceneListeners_.begin(), sceneListeners_.end(), lps) == sceneListeners_.end())
         sceneListeners_.push_back(lps);
-      selectListener();
+      defaultListener_ = sceneListenerForLayer(nullptr, ctx);
       return;
     }
 
     if (auto *snd = dynamic_cast<x3d::nodes::Sound *>(node)) {
       // Classic Sound: Destination <- Ellipsoid Panner <- source.
       NodeParams dp;
-      dp.maxChannelCount = 2;
       NodeHandle destHandle = backend_->createNode(NodeKind::Destination, dp);
       if (destHandle == kInvalidNodeHandle) return;
       NodeHandle panner = backend_->createNode(NodeKind::Panner, soundPannerParams(snd, ctx));
@@ -144,7 +149,7 @@ public:
       rootDest_[snd] = destHandle;
       auxiliary_[snd] = {destHandle, panner};
       backend_->connect(destHandle, panner);
-      sounds_.push_back({snd, panner});
+      audibleEmitters_.push_back({snd, panner, {}, {}});
       wireInputs(snd, panner);
       return;
     }
@@ -171,6 +176,7 @@ public:
       rememberNode(dest, destHandle);
       rootDest_[dest] = destHandle;
       destinations_.push_back(destHandle);
+      if (dp.maxChannelCount <= 0) zeroCapacity_.insert(destHandle);
       wireInputs(dest, destHandle);
       return;
     }
@@ -179,13 +185,14 @@ public:
       // SpatialSound: create a synthetic Destination + Panner, wire the
       // SpatialSound's audio children through the Panner.
       NodeParams dp;
-      dp.maxChannelCount = 2;
       NodeHandle destHandle = backend_->createNode(NodeKind::Destination, dp);
       if (destHandle == kInvalidNodeHandle) return;
-      if (buildChild(ss, destHandle) == kInvalidNodeHandle) {
+      const NodeHandle panner = buildChild(ss, destHandle);
+      if (panner == kInvalidNodeHandle) {
         backend_->removeNode(destHandle);
         return;
       }
+      audibleEmitters_.push_back({ss, panner, {}, {}});
       destinations_.push_back(destHandle);
       rootDest_[ss] = destHandle;
       auxiliary_[ss].push_back(destHandle);
@@ -196,32 +203,55 @@ public:
     }
   }
 
-  void detach(X3DNode *node, X3DExecutionContext &) override {
+  void detach(X3DNode *node, X3DExecutionContext &ctx) override {
     if (auto it = rootDest_.find(node); it != rootDest_.end()) {
+      zeroCapacity_.erase(it->second);
       destinations_.erase(std::remove(destinations_.begin(), destinations_.end(), it->second),
                           destinations_.end());
       rootDest_.erase(it);
     }
     std::erase_if(streamDestinations_,
                   [node](const StreamDestination &d) { return d.node == node; });
-    sounds_.erase(std::remove_if(sounds_.begin(), sounds_.end(),
-        [node](const SoundEntry &e) { return e.node == node; }), sounds_.end());
+    for (auto &[listener, voices] : listenerMixes_) {
+      std::erase_if(voices, [&](const auto &entry) {
+        if (listener != node &&
+            std::find(entry.first.begin(), entry.first.end(), node) == entry.first.end()) return false;
+        releasePlacementPanner(entry.second.handle);
+        return true;
+      });
+    }
+    listenerMixes_.erase(node);
+    for (auto &emitter : audibleEmitters_) {
+      std::erase_if(emitter.additional, [&](const auto &entry) {
+        if (emitter.node != node &&
+            std::find(entry.first.begin(), entry.first.end(), node) == entry.first.end()) return false;
+        releasePlacementPanner(entry.second.handle);
+        return true;
+      });
+      if (std::find(emitter.path.begin(), emitter.path.end(), node) != emitter.path.end()) {
+        emitter.path.clear();
+        spatialMotion_.erase(emitter.panner);
+      }
+    }
+    std::erase_if(audibleEmitters_, [node](const auto &emitter) { return emitter.node == node; });
     const auto removed = [node](const auto &entry) { return entry.source == node; };
-    std::erase_if(pendingClips_, removed);
     std::erase_if(pendingMovies_, removed);
-    std::erase_if(pendingBuffers_, removed);
     fallbackPitch_.erase(dynamic_cast<x3d::nodes::AudioClip *>(node));
     fallbackSpeed_.erase(dynamic_cast<x3d::nodes::MovieTexture *>(node));
-    fallbackRate_.erase(dynamic_cast<x3d::nodes::BufferAudioSource *>(node));
+    if (auto *bas = dynamic_cast<x3d::nodes::BufferAudioSource *>(node)) {
+      fallbackRate_.erase(bas);
+      authoredBuffers_.erase(bas);
+    }
+    urlBuffers_.erase(node);
     mediaGeneration_.erase(node);
     std::erase(sceneListeners_, node);
     if (hostListener_ == node) hostListener_ = nullptr;
-    selectListener();
+    defaultListener_ = sceneListenerForLayer(nullptr, ctx);
     releasePorts(node);
     routing_.erase(node);
     if (const auto m = map_.find(node); m != map_.end()) {
       waveforms_.erase(m->second);
-      impulseResponses_.erase(m->second);
+      impulseRevisions_.erase(m->second);
       spatialMotion_.erase(m->second);
       streamInputs_.erase(m->second);
       tapInputs_.erase(m->second);
@@ -236,19 +266,17 @@ public:
   }
 
   /**
-   * @brief Override the listener SpatialSound is heard from.
-   * @details Without an override the listener is the first enabled, active
-   *          ListenerPointSource attach() saw, in scene order, and without one
-   *          the current view (§16.4.13). Null drops the override. SoundSystem
-   *          does not take ownership: the node must outlive the override.
+   * @brief Override the listener for SpatialSound in every layer.
+   * @details Without an override each layer uses its first enabled, active
+   *          scene listener, or its viewer when it has none. Null drops the
+   *          override. The node must outlive the override.
    */
-  void setListener(x3d::nodes::ListenerPointSource *listener) {
-    hostListener_ = listener;
-    selectListener();
-  }
+  void setListener(x3d::nodes::ListenerPointSource *listener) { hostListener_ = listener; }
 
-  /** @brief The listener SpatialSound is heard from now; null means the view. */
-  [[nodiscard]] x3d::nodes::ListenerPointSource *listener() const noexcept { return listener_; }
+  /** @brief Listener for the default layer. Null means its current view. */
+  [[nodiscard]] x3d::nodes::ListenerPointSource *listener() const noexcept {
+    return hostListener_ ? hostListener_ : defaultListener_;
+  }
 
   /** @brief Byte oracle for AudioClip urls (null -> no clip loads). */
   void setAssetResolver(extract::AssetResolver r) { resolver_ = std::move(r); }
@@ -269,7 +297,9 @@ public:
   }
 
   /** @brief Receiver for StreamAudioDestination blocks (null -> none render). */
-  void setAudioOutputSink(AudioOutputSink sink) { outputSink_ = std::move(sink); }
+  void setAudioOutputSink(AudioOutputSink sink) {
+    outputSink_ = sink ? std::make_shared<AudioOutputSink>(std::move(sink)) : nullptr;
+  }
 
   /**
    * @brief Render every StreamAudioDestination and pass each block to the sink.
@@ -279,22 +309,18 @@ public:
    *          update while it is enabled. No-op without a backend or sink.
    */
   void renderStreams(int frames, float sampleRate, int channels = 2) {
-    if (!backend_ || !outputSink_) return;
-    channels = std::clamp(channels, 1, kMaxAudioChannels);
-    std::vector<float> block;
-    for (const StreamDestination &d : streamDestinations_) {
-      backend_->renderChannels(d.handle, frames, sampleRate, channels, block);
-      rendered_.insert(d.handle);
-      AudioStreamOutput out;
-      out.node = d.node;
-      out.streamIdentifier = &d.node->getStreamIdentifier();
-      out.mediaDeviceID = &d.node->getMediaDeviceID();
-      out.frames = std::max(0, frames);
-      out.channels = channels;
-      out.sampleRate = sampleRate;
-      out.samples = &block;
-      outputSink_(out);
-    }
+    renderDestinationBatch(frames, sampleRate, channels, nullptr);
+  }
+
+  /**
+   * @brief Render all audible destinations and any stream sinks in one block.
+   * @details Audible buffers follow the same destination index order as
+   *          renderChannels. Stream destinations are delivered to the current
+   *          sink. Use this entry point to play and record the same block.
+   */
+  void renderAllDestinations(int frames, float sampleRate, int channels,
+                             std::vector<std::vector<float>> &audible) {
+    renderDestinationBatch(frames, sampleRate, channels, &audible);
   }
 
   /** @brief Number of attached StreamAudioDestination nodes. */
@@ -326,7 +352,7 @@ public:
       return;
     }
     backend_->renderStereo(destinations_[destIndex], frames, sampleRate, outLR);
-    rendered_.insert(destinations_[destIndex]);
+    if (!zeroCapacity_.contains(destinations_[destIndex])) rendered_.insert(destinations_[destIndex]);
   }
 
   /**
@@ -334,6 +360,7 @@ public:
    *        (1 to kMaxAudioChannels), mixed by the speaker rules for mono,
    *        stereo, quad and 5.1 and discretely otherwise.
    * @details Renders the i-th enrolled destination (default the first).
+   *          Lanes beyond the destination capacity are silent.
    *          Inert (clears `out`) without a backend or destination.
    */
   void renderChannels(int frames, float sampleRate, int channels, std::vector<float> &out,
@@ -344,7 +371,7 @@ public:
     }
     backend_->renderChannels(destinations_[destIndex], frames, sampleRate,
                              std::clamp(channels, 1, kMaxAudioChannels), out);
-    rendered_.insert(destinations_[destIndex]);
+    if (!zeroCapacity_.contains(destinations_[destIndex])) rendered_.insert(destinations_[destIndex]);
   }
 
   /** @brief Copy the Analyser data from the most recent render of this node. */
@@ -363,22 +390,23 @@ public:
   void update(double now, X3DExecutionContext &ctx) override {
     if (!backend_) return;
     ctx_ = &ctx;
-    selectListener();
-    retryPending(pendingClips_, &SoundSystem::loadClip);
+    defaultListener_ = sceneListenerForLayer(nullptr, ctx);
     retryPending(pendingMovies_, &SoundSystem::loadMovieAudio);
-    retryPending(pendingBuffers_, &SoundSystem::loadBufferUrl);
     refreshMedia();
+    refreshBufferSources();
     rewireChanged();
     for (X3DNode *node : nodeOrder_) pushParams(node, map_.at(node), now, ctx);
-    for (const SoundEntry &se : sounds_)
-      pushPannerPose(se.panner, soundPannerParams(se.node, ctx));
-    rankVoices(now, ctx);
+    std::optional<std::vector<X3DExecutionContext::SoundInstance>> instances;
+    if (!audibleEmitters_.empty() || !listenerMixes_.empty()) instances = ctx.visibleSoundInstances();
+    rankVoices(now, ctx, instances);
+    updateListenerMixes(now, ctx, instances);
     // §16.4.3, §16.4.19: a destination is active while enabled and rendered
     // since the previous update.
     for (X3DNode *node : nodeOrder_) {
       auto *dest = dynamic_cast<x3d::nodes::X3DSoundDestinationNode *>(node);
       if (!dest) continue;
-      const bool active = dest->getEnabled() && rendered_.contains(rootDest_.at(node));
+      const NodeHandle handle = rootDest_.at(node);
+      const bool active = dest->getEnabled() && !zeroCapacity_.contains(handle) && rendered_.contains(handle);
       if (dest->getIsActive() != active)
         ctx.postOutputEvent(dest, "isActive", std::any(SFBool{active}));
     }
@@ -397,7 +425,7 @@ public:
       return;
     }
     backend_->render(destinations_[destIndex], frames, sampleRate, out);
-    rendered_.insert(destinations_[destIndex]);
+    if (!zeroCapacity_.contains(destinations_[destIndex])) rendered_.insert(destinations_[destIndex]);
   }
 
   std::size_t nodeCount() const { return map_.size(); }
@@ -421,6 +449,47 @@ public:
   std::size_t destinationCount() const { return destinations_.size(); }
 
 private:
+  void renderDestinationBatch(int frames, float sampleRate, int channels,
+                              std::vector<std::vector<float>> *audible) {
+    if (audible) audible->clear();
+    if (!backend_ || (!audible && !outputSink_)) return;
+
+    channels = std::clamp(channels, 1, kMaxAudioChannels);
+    const auto sink = outputSink_;
+    const auto streams = sink ? streamDestinations_ : std::vector<StreamDestination>{};
+    std::vector<NodeHandle> handles;
+    if (audible) handles = destinations_;
+    const std::size_t audibleCount = handles.size();
+    handles.reserve(audibleCount + streams.size());
+    for (const auto &stream : streams) handles.push_back(stream.handle);
+
+    std::vector<std::vector<float>> blocks;
+    backend_->renderChannelsBatch(handles, frames, sampleRate, channels, blocks);
+    if (audible) {
+      audible->reserve(audibleCount);
+      for (std::size_t i = 0; i < audibleCount; ++i) {
+        if (!zeroCapacity_.contains(handles[i])) rendered_.insert(handles[i]);
+        audible->push_back(std::move(blocks[i]));
+      }
+    }
+    for (std::size_t i = 0; i < streams.size(); ++i) {
+      const auto &stream = streams[i];
+      // An earlier sink callback can detach a destination in this batch.
+      const auto active = rootDest_.find(stream.node);
+      if (active == rootDest_.end() || active->second != stream.handle) continue;
+      rendered_.insert(stream.handle);
+      AudioStreamOutput out;
+      out.node = stream.node;
+      out.streamIdentifier = &stream.node->getStreamIdentifier();
+      out.mediaDeviceID = &stream.node->getMediaDeviceID();
+      out.frames = std::max(0, frames);
+      out.channels = channels;
+      out.sampleRate = sampleRate;
+      out.samples = &blocks[audibleCount + i];
+      (*sink)(out);
+    }
+  }
+
   /**
    * @brief Create the backend node for one §16 node, recurse its children, and
    *        connect this node -> its parent.
@@ -474,7 +543,7 @@ private:
       p.enabled = cmp->getEnabled();
       handle = backend_->createNode(NodeKind::Compressor, p);
     } else if (auto *ws = dynamic_cast<x3d::nodes::WaveShaper *>(node)) {
-      // The transfer curve crosses once, like a Buffer's samples.
+      // Seed the backend with the authored transfer curve.
       auto p = channelParams(*ws);
       p.curve = ws->getCurve();
       p.oversample = oversampleFactor(ws->getOversample());
@@ -495,7 +564,7 @@ private:
       p.enabled = convolver->getEnabled();
       handle = backend_->createNode(NodeKind::Convolver, p);
       if (handle != kInvalidNodeHandle)
-        impulseResponses_.emplace(handle, std::move(p.impulseResponse));
+        impulseRevisions_.emplace(handle, convolver->bufferRevision());
     } else if (auto *merger = dynamic_cast<x3d::nodes::ChannelMerger *>(node)) {
       handle = backend_->createNode(NodeKind::ChannelMerger, channelParams(*merger));
     } else if (auto *splitter = dynamic_cast<x3d::nodes::ChannelSplitter *>(node)) {
@@ -505,10 +574,9 @@ private:
       p.channelSelection = selector->getChannelSelection();
       handle = backend_->createNode(NodeKind::ChannelSelector, p);
     } else if (auto *clip = dynamic_cast<x3d::nodes::AudioClip *>(node)) {
-      // AudioClip: a Buffer node once its bytes are fetched and decoded.
+      // Keep an enrolled silent Buffer while the selected clip is unavailable.
       fallbackPitch_[clip] = clip->getPitch();
-      const auto load = attachMedia(clip, parent, handle, pendingClips_, &SoundSystem::loadClip);
-      if (load != ClipLoad::Ready) return kInvalidNodeHandle;
+      handle = updateUrlBuffer(clip);
     } else if (auto *movie = dynamic_cast<x3d::nodes::MovieTexture *>(node)) {
       fallbackSpeed_[movie] = movie->getSpeed() * movie->getPitch();
       const auto load = attachMedia(movie, parent, handle, pendingMovies_, &SoundSystem::loadMovieAudio);
@@ -518,13 +586,13 @@ private:
       // PCM — feed the same Buffer node an AudioClip decodes into. An empty
       // buffer loads the url asset instead.
       fallbackRate_[bas] = bufferAudioRate(bas);
-      if (bas->getBuffer().empty() && !bas->getUrl().empty()) {
-        const auto load = attachMedia(bas, parent, handle, pendingBuffers_, &SoundSystem::loadBufferUrl);
-        if (load != ClipLoad::Ready) return kInvalidNodeHandle;
-      } else {
-        const float rate = bas->getSampleRate() > 0.0f ? bas->getSampleRate() : 44100.0f;
-        handle = createBuffer(bas, bufferAudioSamples(bas), rate);
-      }
+      handle = loadsFromUrl(*bas) ? updateUrlBuffer(bas) : createAuthoredBuffer(bas);
+    } else if (auto *listener = dynamic_cast<x3d::nodes::ListenerPointSource *>(node)) {
+      attach(listener, *ctx_);
+      NodeParams p;
+      p.enabled = listener->getEnabled() && listener->getIsActive() && !listener->getIsPaused();
+      handle = backend_->createNode(NodeKind::Destination, p);
+      if (handle != kInvalidNodeHandle) listenerMixes_.try_emplace(listener);
     } else if (auto *sas = dynamic_cast<x3d::nodes::StreamAudioSource *>(node)) {
       // §16.4.20: live PCM from the host. channelCountMode and
       // channelInterpretation govern input mixing, and a source has no inputs.
@@ -536,7 +604,7 @@ private:
       // Panner carrying the resolved positions. The SpatialSound's own
       // children (audio sources) feed into the Panner. positions cross the
       // seam; no gain is computed here (seam-purity contract).
-      NodeParams pp = buildPannerParams(ss, listener_, *ctx_);
+      NodeParams pp = buildPannerParams(ss, listenerFor(*ss, *ctx_), *ctx_);
       handle = backend_->createNode(NodeKind::Panner, pp);
     } else {
       // Unsupported audio nodes and their subtrees are skipped.
@@ -582,12 +650,12 @@ private:
 
   void wireSplitterOutputs(x3d::nodes::ChannelSplitter &splitter, NodeHandle handle) {
     const auto &outputs = splitter.getOutputs();
-    const auto count = std::min<std::size_t>(kMaxAudioChannels, outputs.size());
-    for (std::size_t i = 0; i < count; ++i) {
+    for (std::size_t i = 0; i < outputs.size(); ++i) {
       const NodeHandle receiver = buildChild(outputs[i].get(), kInvalidNodeHandle);
       if (receiver == kInvalidNodeHandle) continue;
       NodeParams p;
-      p.channelSelection = static_cast<int>(i);
+      // An output beyond the bus is silent while enabled but still bypasses.
+      p.channelSelection = i < kMaxAudioChannels ? static_cast<int>(i) : -1;
       p.enabled = splitter.getEnabled();
       const NodeHandle tap = backend_->createNode(NodeKind::ChannelSelector, p);
       if (tap == kInvalidNodeHandle) continue;
@@ -609,7 +677,8 @@ private:
     Routing r;
     if (auto *snd = dynamic_cast<x3d::nodes::Sound *>(node)) {
       // §16.4.17: `source` plus the additional audio-graph inputs in `children`.
-      if (auto src = snd->getSource()) r.inputs.push_back(src.get());
+      if (const auto &src = snd->getSource(); src && isClassicSoundSource(*src))
+        r.inputs.push_back(src.get());
       for (const auto &child : snd->getChildren())
         if (child) r.inputs.push_back(child.get());
       return r;
@@ -668,24 +737,18 @@ private:
     if (map_.emplace(node, handle).second) nodeOrder_.push_back(node);
   }
 
-  /// Media whose Buffer came from its url: AudioClip, MovieTexture audio and a
-  /// BufferAudioSource with no authored buffer.
-  static bool loadsFromUrl(const X3DNode *node) {
-    if (const auto *bas = dynamic_cast<const x3d::nodes::BufferAudioSource *>(node))
-      return bas->getBuffer().empty() && !bas->getUrl().empty();
-    return dynamic_cast<const x3d::nodes::AudioClip *>(node) ||
-           dynamic_cast<const x3d::nodes::MovieTexture *>(node);
+  static bool loadsFromUrl(const x3d::nodes::BufferAudioSource &node) {
+    return node.getBuffer().empty() && !node.getUrl().empty();
   }
 
-  /// A url-loaded Buffer was created for `node`: remember the refresh
-  /// generation its content is from.
+  /// Remember the refresh generation for a newly loaded AudioClip or MovieTexture.
   void noteLoaded(X3DNode *node) {
-    if (loadsFromUrl(node)) mediaGeneration_[node] = refreshGeneration(node);
+    mediaGeneration_[node] = refreshGeneration(node);
   }
 
   /**
    * @brief §9.3.2 autoRefresh (UrlRefreshSystem): decode a refreshed
-   *        AudioClip, BufferAudioSource url or MovieTexture audio track again
+   *        MovieTexture audio track again
    *        and swap the new Buffer in.
    * @details The url list is fetched from the top. A Pending fetch keeps the
    *          old Buffer and asks again next tick; a failed one keeps it. The
@@ -702,35 +765,34 @@ private:
     });
     for (X3DNode *node : due) {
       NodeHandle fresh = kInvalidNodeHandle;
-      ClipLoad result = ClipLoad::Failed;
-      if (auto *clip = dynamic_cast<x3d::nodes::AudioClip *>(node)) result = loadClip(clip, fresh);
-      else if (auto *movie = dynamic_cast<x3d::nodes::MovieTexture *>(node))
-        result = loadMovieAudio(movie, fresh);
-      else if (auto *bas = dynamic_cast<x3d::nodes::BufferAudioSource *>(node))
-        result = loadBufferUrl(bas, fresh);
+      const auto result = loadMovieAudio(dynamic_cast<x3d::nodes::MovieTexture *>(node), fresh);
       if (result == ClipLoad::Pending) continue;
       mediaGeneration_[node] = refreshGeneration(node);
       if (result != ClipLoad::Ready) continue;
-      const NodeHandle old = map_.at(node);
-      map_[node] = fresh;
-      std::vector<X3DNode *> receivers;
-      for (const auto &[receiver, routing] : routing_)
-        if (std::find(routing.inputs.begin(), routing.inputs.end(), node) != routing.inputs.end())
-          receivers.push_back(receiver);
-      std::sort(receivers.begin(), receivers.end(), [this](X3DNode *a, X3DNode *b) {
-        return inputHandle(a) < inputHandle(b);
-      });
-      for (X3DNode *receiver : receivers) rewire(receiver);
-      releaseHandle(old);
+      replaceMediaBuffer(node, fresh);
     }
+  }
+
+  void replaceMediaBuffer(X3DNode *node, NodeHandle fresh) {
+    const NodeHandle old = map_.at(node);
+    map_[node] = fresh;
+    std::vector<X3DNode *> receivers;
+    for (const auto &[receiver, routing] : routing_)
+      if (std::find(routing.inputs.begin(), routing.inputs.end(), node) != routing.inputs.end())
+        receivers.push_back(receiver);
+    std::sort(receivers.begin(), receivers.end(), [this](X3DNode *a, X3DNode *b) {
+      return inputHandle(a) < inputHandle(b);
+    });
+    for (X3DNode *receiver : receivers) rewire(receiver);
+    releaseHandle(old);
   }
 
   /** @brief The handle a node's inputs connect to: a Sound's panner, or its own. */
   NodeHandle inputHandle(X3DNode *node) const {
-    for (const SoundEntry &se : sounds_)
-      if (se.node == node) return se.panner;
-    const auto it = map_.find(node);
-    return it == map_.end() ? kInvalidNodeHandle : it->second;
+    if (const auto it = map_.find(node); it != map_.end()) return it->second;
+    for (const auto &emitter : audibleEmitters_)
+      if (emitter.node == node) return emitter.panner;
+    return kInvalidNodeHandle;
   }
 
   template <class ChannelNode>
@@ -781,6 +843,12 @@ private:
   }
 
   template <class ChannelNode>
+  static void publishChannelCount(ChannelNode &node, int count, X3DExecutionContext &ctx) {
+    if (count >= 0 && node.getChannelCount() != count)
+      ctx.postOutputEvent(&node, "channelCount", std::any(SFInt32{count}));
+  }
+
+  template <class ChannelNode>
   AudioMeasurements pushChannelParams(ChannelNode &node, NodeHandle handle, X3DExecutionContext &ctx) {
     backend_->setParam(handle, Param::Gain, node.getGain());
     backend_->setParam(handle, Param::ChannelCountMode,
@@ -788,8 +856,7 @@ private:
     backend_->setParam(handle, Param::ChannelInterpretation,
                        static_cast<float>(channelInterpretation(node.getChannelInterpretation())));
     const auto meters = backend_->measurements(handle);
-    if (meters.channelCount >= 0 && node.getChannelCount() != meters.channelCount)
-      ctx.postOutputEvent(&node, "channelCount", std::any(SFInt32{meters.channelCount}));
+    publishChannelCount(node, meters.channelCount, ctx);
     return meters;
   }
 
@@ -878,6 +945,8 @@ private:
     } else if (auto *biq = dynamic_cast<x3d::nodes::BiquadFilter *>(node)) {
       backend_->setParam(handle, Param::Frequency, biq->getFrequency());
       backend_->setParam(handle, Param::Q, biq->getQualityFactor());
+      backend_->setParam(handle, Param::BiquadFilterType,
+                         static_cast<float>(mapFilterType(biq->getType())));
       backend_->setParam(handle, Param::Detune, biq->getDetune());
       pushChannelParams(*biq, handle, ctx);
       backend_->setParam(handle, Param::Enabled, biq->getEnabled() ? 1.0f : 0.0f);
@@ -891,6 +960,7 @@ private:
                          static_cast<float>(delay->getDelayTime()));
       backend_->setParam(handle, Param::MaxDelayTime,
                          static_cast<float>(delay->getMaxDelayTime()));
+      pushChannelParams(*delay, handle, ctx);
       backend_->setParam(handle, Param::Enabled, delay->getEnabled() ? 1.0f : 0.0f);
       pushTimeState(delay, handle);
     } else if (auto *cmp = dynamic_cast<x3d::nodes::DynamicsCompressor *>(node)) {
@@ -900,14 +970,19 @@ private:
       backend_->setParam(handle, Param::Attack, static_cast<float>(cmp->getAttack()));
       backend_->setParam(handle, Param::Release, static_cast<float>(cmp->getRelease()));
       const auto meters = pushChannelParams(*cmp, handle, ctx);
-      if (meters.reduction && cmp->getReduction() != *meters.reduction)
-        ctx.postOutputEvent(cmp, "reduction", std::any(SFFloat{*meters.reduction}));
+      if (meters.reduction) {
+        // §16.4.11 publishes the nonnegative amount of attenuation.
+        const SFFloat reduction = std::abs(*meters.reduction);
+        if (cmp->getReduction() != reduction)
+          ctx.postOutputEvent(cmp, "reduction", std::any(reduction));
+      }
       backend_->setParam(handle, Param::Enabled, cmp->getEnabled() ? 1.0f : 0.0f);
       pushTimeState(cmp, handle);
     } else if (auto *ws = dynamic_cast<x3d::nodes::WaveShaper *>(node)) {
       pushChannelParams(*ws, handle, ctx);
       backend_->setParam(handle, Param::Oversample,
                          static_cast<float>(oversampleFactor(ws->getOversample())));
+      backend_->setWaveShaperCurve(handle, ws->getCurve());
       backend_->setParam(handle, Param::Enabled, ws->getEnabled() ? 1.0f : 0.0f);
       pushTimeState(ws, handle);
     } else if (auto *analyser = dynamic_cast<x3d::nodes::Analyser *>(node)) {
@@ -919,17 +994,15 @@ private:
       backend_->setParam(handle, Param::SmoothingTimeConstant, analyser->getSmoothingTimeConstant());
       pushTimeState(analyser, handle);
       if (meters.frequencyBinCount > 0 && analyser->getFrequencyBinCount() != meters.frequencyBinCount)
-        ctx.postEvent(analyser, "frequencyBinCount", std::any(SFInt32{meters.frequencyBinCount}));
+        ctx.postPhysicalEvent(analyser, "frequencyBinCount", std::any(SFInt32{meters.frequencyBinCount}));
     } else if (auto *convolver = dynamic_cast<x3d::nodes::Convolver *>(node)) {
       pushChannelParams(*convolver, handle, ctx);
       backend_->setParam(handle, Param::Enabled, convolver->getEnabled() ? 1.0f : 0.0f);
-      backend_->setParam(handle, Param::Normalize, convolver->getNormalize() ? 1.0f : 0.0f);
-      auto &sent = impulseResponses_.at(handle);
-      const auto &buffer = convolver->getBuffer();
-      const auto sameTap = [](float a, float b) { return a == b || (std::isnan(a) && std::isnan(b)); };
-      if (sent.size() != buffer.size() || !std::equal(sent.begin(), sent.end(), buffer.begin(), sameTap)) {
-        backend_->setImpulseResponse(handle, buffer);
-        sent = buffer;
+      auto &sentRevision = impulseRevisions_.at(handle);
+      if (const auto revision = convolver->bufferRevision(); sentRevision != revision) {
+        backend_->setParam(handle, Param::Normalize, convolver->bufferNormalization() ? 1.0f : 0.0f);
+        backend_->setImpulseResponse(handle, convolver->getBuffer());
+        sentRevision = revision;
       }
       pushTimeState(convolver, handle);
     } else if (auto *channel = dynamic_cast<x3d::nodes::X3DSoundChannelNode *>(node)) {
@@ -945,18 +1018,20 @@ private:
         backend_->setParam(handle, Param::ChannelSelection,
                            static_cast<float>(selector->getChannelSelection()));
     } else if (auto *ss = dynamic_cast<x3d::nodes::SpatialSound *>(node)) {
-      pushSpatialSound(*ss, handle, now, ctx);
+      if (!rootDest_.contains(ss))
+        pushSpatialSound(*ss, handle, now, ctx, listenerFor(*ss, ctx));
     } else if (auto *clip = dynamic_cast<x3d::nodes::AudioClip *>(node)) {
       // Playback follows the §8.2.4 lifecycle outputs (MediaTimeSystem).
       const bool active = clip->X3DTimeDependentNode::getIsActive();
       const bool paused = clip->X3DTimeDependentNode::getIsPaused();
       backend_->setParam(handle, Param::PlaybackState, !active ? 0.0f : paused ? 2.0f : 1.0f);
       // §16.4.2: retain the pitch captured at activation.
-      const auto *media = ctx_ ? ctx_->findSystem<MediaTimeSystem>() : nullptr;
       if (!active) fallbackPitch_[clip] = clip->getPitch();
-      backend_->setParam(handle, Param::PlaybackRate,
-                         media ? static_cast<float>(media->playbackRate(clip)) : fallbackPitch_[clip]);
+      backend_->setParam(handle, Param::PlaybackRate, audioClipRate(clip));
       backend_->setParam(handle, Param::Gain, clip->getGain());
+      backend_->setParam(handle, Param::Loop, clip->getLoop() ? 1.0f : 0.0f);
+      if (active && ctx.findSystem<MediaTimeSystem>())
+        backend_->setBufferClock(handle, clip->getElapsedTime());
     } else if (auto *movie = dynamic_cast<x3d::nodes::MovieTexture *>(node)) {
       // §16.4.17 / §18.4.2: movie audio follows its active/paused state, and
       // plays at speed x pitch, both captured at activation, scaled by gain.
@@ -986,9 +1061,18 @@ private:
       backend_->setParam(handle, Param::LoopEnd, bas->getLoopEnd());
     } else if (auto *sas = dynamic_cast<x3d::nodes::StreamAudioSource *>(node)) {
       pushStream(*sas, handle);
+      publishChannelCount(*sas, backend_->measurements(handle).channelCount, ctx);
     } else if (auto *mic = dynamic_cast<x3d::nodes::MicrophoneSource *>(node)) {
       pushStream(*mic, handle);
     } else if (auto *dest = dynamic_cast<x3d::nodes::X3DSoundDestinationNode *>(node)) {
+      if (auto *audible = dynamic_cast<x3d::nodes::AudioDestination *>(dest)) {
+        const int capacity = audible->getMaxChannelCount();
+        if (capacity <= 0)
+          zeroCapacity_.insert(handle);
+        else
+          zeroCapacity_.erase(handle);
+        backend_->setParam(handle, Param::MaxChannelCount, static_cast<float>(capacity));
+      }
       pushChannelParams(*dest, handle, ctx);
       backend_->setParam(handle, Param::Enabled, dest->getEnabled() ? 1.0f : 0.0f);
     }
@@ -1078,11 +1162,12 @@ private:
    */
   static NodeParams buildPannerParams(x3d::nodes::SpatialSound *ss,
                                       x3d::nodes::ListenerPointSource *listener,
-                                      const X3DExecutionContext &ctx) {
+                                      const X3DExecutionContext &ctx,
+                                      const X3DExecutionContext::SoundPlacement *placement = nullptr) {
     NodeParams p;
 
     // Source position: SpatialSound.location (SFVec3f).
-    const Mat4 sourceWorld = ctx.worldTransformAny(ss);
+    const Mat4 sourceWorld = placement ? placement->world : ctx.worldTransformAny(ss);
     const SFVec3f loc = sourceWorld.transformPoint(ss->getLocation());
     const auto direction = sourceWorld.transformDirection(ss->getDirection());
     p.direction[0] = direction.x; p.direction[1] = direction.y; p.direction[2] = direction.z;
@@ -1106,28 +1191,29 @@ private:
     p.hrtf = ss->getEnableHRTF();
     p.interauralDistance = listener ? listener->getInterauralDistance() : 0.0f;
 
-    // §16.4.13: without a ListenerPointSource the listener is the current view.
-    {
-      Mat4 pose = ctx.viewMatrix(ctx.layerOf(ss)).inverse();
-      if (listener) {
-        const auto orientation = listener->getOrientation();
-        const auto rotation = std::hypot(orientation.x, orientation.y, orientation.z) > 1e-12
-            ? Mat4::rotation(orientation) : Mat4::identity();
-        pose = listener->getTrackCurrentView()
-            ? ctx.viewMatrix(ctx.layerOf(listener)).inverse()
-            : ctx.worldTransformAny(listener) * Mat4::translation(listener->getPosition()) * rotation;
-      }
-      const auto lpos = pose.transformPoint({0, 0, 0});
-      p.listenerPosition[0] = lpos.x;
-      p.listenerPosition[1] = lpos.y;
-      p.listenerPosition[2] = lpos.z;
-      const auto forward = pose.transformDirection({0, 0, -1});
-      const auto up = pose.transformDirection({0, 1, 0});
-      p.listenerForward[0] = forward.x; p.listenerForward[1] = forward.y; p.listenerForward[2] = forward.z;
-      p.listenerUp[0] = up.x; p.listenerUp[1] = up.y; p.listenerUp[2] = up.z;
-    }
-
+    const Mat4 pose = listener ? listenerPose(*listener, ctx)
+                               : ctx.viewMatrix(placement ? placement->layer : ctx.layerOf(ss)).inverse();
+    applyListenerPose(p, pose);
     return p;
+  }
+
+  static Mat4 listenerPose(const x3d::nodes::ListenerPointSource &listener,
+                           const X3DExecutionContext &ctx) {
+    if (listener.getTrackCurrentView())
+      return ctx.viewMatrix(ctx.layerOf(&listener)).inverse();
+    const auto orientation = listener.getOrientation();
+    const auto rotation = std::hypot(orientation.x, orientation.y, orientation.z) > 1e-12
+        ? Mat4::rotation(orientation) : Mat4::identity();
+    return ctx.worldTransformAny(&listener) * Mat4::translation(listener.getPosition()) * rotation;
+  }
+
+  static void applyListenerPose(NodeParams &p, const Mat4 &pose) {
+    const auto eye = pose.transformPoint({0, 0, 0});
+    const auto forward = pose.transformDirection({0, 0, -1});
+    const auto up = pose.transformDirection({0, 1, 0});
+    p.listenerPosition[0] = eye.x; p.listenerPosition[1] = eye.y; p.listenerPosition[2] = eye.z;
+    p.listenerForward[0] = forward.x; p.listenerForward[1] = forward.y; p.listenerForward[2] = forward.z;
+    p.listenerUp[0] = up.x; p.listenerUp[1] = up.y; p.listenerUp[2] = up.z;
   }
 
   /// Speed of sound in m/s; a per-tick step at or above it is a jump.
@@ -1139,6 +1225,7 @@ private:
     SFVec3f source;
     SFVec3f listener;
     const x3d::nodes::X3DNode *view = nullptr; // bound viewpoint a tracking listener follows
+    const x3d::nodes::ListenerPointSource *listenerNode = nullptr;
   };
   struct Motion {
     std::optional<PoseSample> previous;
@@ -1146,24 +1233,31 @@ private:
   };
 
   void pushSpatialSound(x3d::nodes::SpatialSound &node, NodeHandle handle,
-                        double now, X3DExecutionContext &ctx) {
-    const NodeParams p = buildPannerParams(&node, listener_, ctx);
-    // The view a tracking listener (or the default listener) follows.
-    const x3d::nodes::X3DNode *view =
-        !listener_ ? ctx.boundViewpoint(ctx.layerOf(&node))
-        : listener_->getTrackCurrentView() ? ctx.boundViewpoint(ctx.layerOf(listener_))
-                                           : nullptr;
+                        double now, X3DExecutionContext &ctx,
+                        x3d::nodes::ListenerPointSource *listener) {
+    const NodeParams p = buildPannerParams(&node, listener, ctx);
+    pushListenerPanner(node, handle, now, ctx, listener, p);
+  }
+
+  void pushListenerPanner(const X3DNode &emitter, NodeHandle handle,
+                          double now, const X3DExecutionContext &ctx,
+                          const x3d::nodes::ListenerPointSource *listener, const NodeParams &p,
+                          const X3DExecutionContext::SoundPlacement *placement = nullptr) {
+    const auto *layer = listener ? ctx.layerOf(listener)
+        : placement ? placement->layer : ctx.layerOf(&emitter);
+    const auto *view = listener && !listener->getTrackCurrentView() ? nullptr : ctx.boundViewpoint(layer);
     const PoseSample sample{now, ctx.tickGeneration(),
                             {p.sourcePosition[0], p.sourcePosition[1], p.sourcePosition[2]},
                             {p.listenerPosition[0], p.listenerPosition[1], p.listenerPosition[2]},
-                            view};
+                            view, listener};
     auto &motion = spatialMotion_[handle];
     if (motion.current &&
         (motion.current->tick != sample.tick || motion.current->time != sample.time))
       motion.previous = motion.current;
-    // Binding another viewpoint moves a tracking listener without travel, so
-    // that tick has no listener or source velocity.
-    if (motion.previous && motion.previous->view != sample.view) motion.previous.reset();
+    // A listener or viewpoint switch is a jump for this panner.
+    if (motion.previous && (motion.previous->view != sample.view ||
+                            motion.previous->listenerNode != sample.listenerNode))
+      motion.previous.reset();
     motion.current = sample;
 
     SFVec3f sourceVelocity{}, listenerVelocity{};
@@ -1202,6 +1296,104 @@ private:
     backend_->setParam(handle, Param::ListenerVelocityZ, listenerVelocity.z);
   }
 
+  struct PlacementVoice {
+    NodeHandle handle;
+    std::vector<NodeHandle> inputs;
+  };
+
+  void releasePlacementPanner(NodeHandle handle) {
+    spatialMotion_.erase(handle);
+    releaseHandle(handle);
+  }
+
+  void updatePlacementInputs(X3DNode &emitter, PlacementVoice &placement) {
+    std::vector<NodeHandle> inputs;
+    for (X3DNode *input : routingOf(&emitter).inputs) {
+      const auto mapped = map_.find(input);
+      if (mapped != map_.end()) inputs.push_back(mapped->second);
+    }
+    if (const auto taps = tapInputs_.find(inputHandle(&emitter)); taps != tapInputs_.end())
+      inputs.insert(inputs.end(), taps->second.begin(), taps->second.end());
+    if (placement.inputs == inputs) return;
+    backend_->clearInputs(placement.handle);
+    for (NodeHandle input : inputs) backend_->connect(placement.handle, input);
+    placement.inputs = std::move(inputs);
+  }
+
+  void mutePlacement(NodeHandle handle) {
+    backend_->setParam(handle, Param::Gain, 0.0f);
+    backend_->setParam(handle, Param::DopplerEnabled, 0.0f);
+    spatialMotion_.erase(handle);
+  }
+
+  // Mix scene emitters from this listener's own pose. The panners share
+  // authored audio nodes with the audible graph but keep independent DSP paths.
+  void updateListenerMixes(double now, X3DExecutionContext &ctx,
+                           const std::optional<std::vector<X3DExecutionContext::SoundInstance>> &instances) {
+    if (listenerMixes_.empty()) return;
+    const auto topology = ctx.sceneTopologyRevision();
+    const bool topologyChanged = topology != listenerMixTopology_;
+    listenerMixTopology_ = topology;
+    for (X3DNode *node : nodeOrder_) {
+      const auto mix = listenerMixes_.find(node);
+      if (mix == listenerMixes_.end()) continue;
+      auto *listener = dynamic_cast<x3d::nodes::ListenerPointSource *>(node);
+      if (!listener) continue;
+      const NodeHandle output = map_.at(node);
+      const auto *layer = ctx.layerOf(listener);
+      backend_->setParam(output, Param::Enabled,
+                         listener->getEnabled() && listener->getIsActive() &&
+                             !listener->getIsPaused() ? 1.0f : 0.0f);
+
+      std::unordered_set<extract::PathKey, extract::PathKeyHash> current;
+      const auto mixInstance = [&](const extract::PathKey &path,
+                                   const X3DExecutionContext::SoundPlacement *placement) {
+        auto *emitter = const_cast<X3DNode *>(path.back());
+        if (!rootDest_.contains(emitter) && !map_.contains(emitter)) return;
+        const auto *emitterLayer = placement ? placement->layer : ctx.layerOf(emitter);
+        if (emitterLayer != layer) return;
+
+        NodeParams p;
+        if (auto *classic = dynamic_cast<x3d::nodes::Sound *>(emitter)) {
+          p = soundPannerParams(classic, ctx, placement, listener);
+          p.gain = classic->getEnabled() ? listener->getGain() : 0.0f;
+          p.dopplerEnabled = listener->getDopplerEnabled();
+        } else if (auto *spatial = dynamic_cast<x3d::nodes::SpatialSound *>(emitter)) {
+          p = buildPannerParams(spatial, listener, ctx, placement);
+        } else {
+          return;
+        }
+        current.insert(path);
+        auto entry = mix->second.find(path);
+        if (entry == mix->second.end()) {
+          p.independentPannerPath = true;
+          const NodeHandle handle = backend_->createNode(NodeKind::Panner, p);
+          if (handle == kInvalidNodeHandle) return;
+          entry = mix->second.emplace(path, PlacementVoice{handle, {}}).first;
+          backend_->connect(output, handle);
+        }
+        PlacementVoice &capture = entry->second;
+        updatePlacementInputs(*emitter, capture);
+        pushListenerPanner(*emitter, capture.handle, now, ctx, listener, p);
+      };
+      if (instances) {
+        for (const auto &instance : *instances) mixInstance(instance.path, &instance.placement);
+      } else {
+        for (const auto &voice : voices_) mixInstance({voice.node}, nullptr);
+      }
+      std::erase_if(mix->second, [&](const auto &entry) {
+        if (current.contains(entry.first)) return false;
+        if (!topologyChanged) {
+          // A Switch or LOD can temporarily hide a placement without detaching it.
+          mutePlacement(entry.second.handle);
+          return false;
+        }
+        releasePlacementPanner(entry.second.handle);
+        return true;
+      });
+    }
+  }
+
   // The active sources feeding `node`, through processing nodes: whether any
   // plays, and the latest startTime among them.
   static void activeSources(X3DNode *node, std::size_t depth,
@@ -1225,11 +1417,84 @@ private:
   /// Deepest audio graph followed when looking for a voice's sources.
   static constexpr std::size_t kMaxVoiceDepth = 64;
 
+  using PlacementPanners = std::unordered_map<extract::PathKey, PlacementVoice, extract::PathKeyHash>;
+
+  struct AudibleEmitter {
+    X3DNode *node;
+    NodeHandle panner;
+    extract::PathKey path;
+    PlacementPanners additional;
+  };
+
+  double updateAudiblePanners(AudibleEmitter &emitter, NodeHandle destination, double now,
+                              X3DExecutionContext &ctx,
+                              const std::vector<const X3DExecutionContext::SoundInstance *> &instances,
+                              bool topologyChanged) {
+    auto *classic = dynamic_cast<x3d::nodes::Sound *>(emitter.node);
+    auto *spatial = dynamic_cast<x3d::nodes::SpatialSound *>(emitter.node);
+
+    std::unordered_set<extract::PathKey, extract::PathKeyHash> current;
+    for (const auto *instance : instances)
+      if (instance) current.insert(instance->path);
+    if (topologyChanged && !current.contains(emitter.path)) {
+      emitter.path.clear();
+      spatialMotion_.erase(emitter.panner);
+    }
+    std::erase_if(emitter.additional, [&](const auto &entry) {
+      if (current.contains(entry.first)) return false;
+      if (!topologyChanged) {
+        mutePlacement(entry.second.handle);
+        return false;
+      }
+      releasePlacementPanner(entry.second.handle);
+      return true;
+    });
+
+    double level = 0.0;
+    bool primaryTraversed = false;
+    for (const auto *instance : instances) {
+      const auto *placement = instance ? &instance->placement : nullptr;
+      const auto *layer = placement ? placement->layer : ctx.layerOf(emitter.node);
+      auto *listener = spatial ? (hostListener_ ? hostListener_ : sceneListenerForLayer(layer, ctx)) : nullptr;
+      const NodeParams p = classic ? soundPannerParams(classic, ctx, placement)
+                                   : buildPannerParams(spatial, listener, ctx, placement);
+
+      NodeHandle handle = emitter.panner;
+      if (instance) {
+        const auto &path = instance->path;
+        auto proxy = emitter.additional.find(path);
+        if (proxy == emitter.additional.end() && emitter.path.empty()) emitter.path = path;
+        if (emitter.path != path) {
+          if (proxy == emitter.additional.end()) {
+            const NodeHandle extra = backend_->createNode(NodeKind::Panner, p);
+            if (extra == kInvalidNodeHandle) continue;
+            proxy = emitter.additional.emplace(path, PlacementVoice{extra, {}}).first;
+            backend_->connect(destination, extra);
+          }
+          updatePlacementInputs(*emitter.node, proxy->second);
+          handle = proxy->second.handle;
+        }
+      }
+      primaryTraversed |= handle == emitter.panner;
+      if (classic) {
+        pushPannerPose(handle, p);
+        backend_->setParam(handle, Param::Gain, p.gain);
+        level = std::max(level, p.intensity * ellipsoidAttenuation(p));
+      } else {
+        pushListenerPanner(*spatial, handle, now, ctx, listener, p, placement);
+        level = std::max(level, listenerLevel(p));
+      }
+    }
+    if (!primaryTraversed) mutePlacement(emitter.panner);
+    return level;
+  }
+
   // §16.2.2: rank the Sound and SpatialSound voices and enable the
   // destinations of those that fit under maxVoices_.
-  void rankVoices(double now, X3DExecutionContext &ctx) {
+  void rankVoices(double now, X3DExecutionContext &ctx,
+                  const std::optional<std::vector<X3DExecutionContext::SoundInstance>> &instances) {
     voices_.clear();
-    auto add = [&](X3DNode *node, bool enabled, float priority, double level) {
+    auto add = [&](X3DNode *node, bool enabled, float priority, double level, bool traversed = true) {
       const auto dest = rootDest_.find(node);
       if (dest == rootDest_.end()) return;
       const auto at = std::find(destinations_.begin(), destinations_.end(), dest->second);
@@ -1241,23 +1506,48 @@ private:
       v.level = level;
       std::unordered_set<const X3DNode *> seen;
       // §16.3.3: a disabled Sound or SpatialSound is silent and holds no voice.
-      if (enabled) activeSources(node, 0, seen, v.active, v.startTime);
+      if (enabled && traversed) {
+        activeSources(node, 0, seen, v.active, v.startTime);
+        // §16.2.2 names the media in Sound.source as the recency key.
+        if (const auto *classic = dynamic_cast<const x3d::nodes::Sound *>(node); v.active && classic) {
+          const auto &source = classic->getSource();
+          if (const auto *timed = dynamic_cast<const x3d::nodes::X3DTimeDependentNode *>(source.get());
+              timed && isClassicSoundSource(*source))
+            v.startTime = timed->getStartTime();
+        }
+      }
       v.enabled = enabled;
+      v.traversed = traversed;
       voices_.push_back(v);
     };
-    for (const SoundEntry &se : sounds_)
-      add(se.node, se.node->getEnabled(), se.node->getPriority(), listenerLevel(soundPannerParams(se.node, ctx)));
-    for (const auto &[node, handle] : rootDest_)
-      if (auto *ss = dynamic_cast<x3d::nodes::SpatialSound *>(node))
-        add(ss, ss->getEnabled(), ss->getPriority(), listenerLevel(buildPannerParams(ss, listener_, ctx)));
+    std::unordered_map<const X3DNode *, std::vector<const X3DExecutionContext::SoundInstance *>> byEmitter;
+    if (instances)
+      for (const auto &instance : *instances)
+        byEmitter[instance.path.back()].push_back(&instance);
+    const auto topology = ctx.sceneTopologyRevision();
+    const bool topologyChanged = topology != audibleMixTopology_;
+    audibleMixTopology_ = topology;
+    for (auto &emitter : audibleEmitters_) {
+      auto &placements = byEmitter[emitter.node];
+      auto *classic = dynamic_cast<x3d::nodes::Sound *>(emitter.node);
+      if (!instances || (!classic && !ctx.sceneNodes().contains(emitter.node)))
+        placements.push_back(nullptr);
+      const double level = updateAudiblePanners(emitter, rootDest_.at(emitter.node), now, ctx,
+                                                placements, topologyChanged);
+      const bool traversed = !placements.empty();
+      if (classic)
+        add(classic, classic->getEnabled(), classic->getPriority(), level, traversed);
+      else if (auto *spatial = dynamic_cast<x3d::nodes::SpatialSound *>(emitter.node))
+        add(spatial, spatial->getEnabled(), spatial->getPriority(), level, traversed);
+    }
     // rootDest_ is unordered: start from destination order so ties stay put.
     std::sort(voices_.begin(), voices_.end(),
               [](const SoundVoice &a, const SoundVoice &b) { return a.destination < b.destination; });
-    std::stable_sort(voices_.begin(), voices_.end(), [now](const SoundVoice &a, const SoundVoice &b) {
+    std::stable_sort(voices_.begin(), voices_.end(), [](const SoundVoice &a, const SoundVoice &b) {
       if (a.active != b.active) return a.active;
       if (a.priority != b.priority) return a.priority > b.priority;
       if (a.priority > 0.5f && a.startTime != b.startTime)
-        return now - a.startTime < now - b.startTime;
+        return a.startTime > b.startTime;
       return a.level > b.level;
     });
     std::size_t playing = 0;
@@ -1266,16 +1556,13 @@ private:
       if (v.playing) ++playing;
       // An inactive voice is silent anyway; keep it enabled so it starts
       // with its first block.
-      const bool enabled = v.enabled && (maxVoices_ == 0 || v.playing || !v.active);
+      // Disable only the destination output. It still pulls its inputs, so
+      // traversal changes do not reset or freeze the playback position.
+      const bool enabled = v.enabled && v.traversed && (maxVoices_ == 0 || v.playing || !v.active);
       backend_->setParam(destinations_[v.destination], Param::Enabled, enabled ? 1.0f : 0.0f);
     }
   }
 
-  // classic Sound + AudioClip plumbing (positions and bytes only)
-  struct SoundEntry {
-    x3d::nodes::Sound *node;
-    NodeHandle panner;
-  };
   template<class Media>
   struct PendingSource {
     Media *source;
@@ -1289,133 +1576,209 @@ private:
     return bas->getPlaybackRate() * std::pow(2.0f, bas->getDetune() / 1200.0f);
   }
 
-  // The Buffer node's contract is mono PCM (ADR-0050): a buffer authored with
-  // numberOfChannels > 1 holds interleaved frames, so the channels are averaged
-  // down (the WAV decoder's downmix policy); channelCountMode/channelInterpretation
-  // govern input mixing, and a source has no inputs.
-  static std::vector<float> bufferAudioSamples(x3d::nodes::BufferAudioSource *bas) {
-    const MFFloat &buf = bas->getBuffer();
-    std::vector<float> mono;
-    const int channels = bas->getNumberOfChannels();
-    if (channels > 1) {
-      mono.reserve(buf.size() / static_cast<std::size_t>(channels));
-      for (std::size_t frame = 0; frame + static_cast<std::size_t>(channels) <= buf.size();
-           frame += static_cast<std::size_t>(channels)) {
-        float sum = 0.0f;
-        for (int c = 0; c < channels; ++c) sum += buf[frame + static_cast<std::size_t>(c)];
-        mono.push_back(sum / static_cast<float>(channels));
+  struct AuthoredBuffer {
+    MFFloat samples;
+    float rate;
+    int channels;
+  };
+
+  NodeHandle createAuthoredBuffer(x3d::nodes::BufferAudioSource *bas) {
+    const float rate = bas->getSampleRate();
+    const int channels = std::max(1, bas->getNumberOfChannels());
+    const NodeHandle handle = createBuffer(bas, bas->getBuffer(), rate, channels);
+    if (handle != kInvalidNodeHandle)
+      authoredBuffers_.insert_or_assign(bas, AuthoredBuffer{bas->getBuffer(), rate, channels});
+    return handle;
+  }
+
+  void refreshBufferSources() {
+    std::vector<X3DNode *> sources;
+    for (X3DNode *node : nodeOrder_)
+      if (dynamic_cast<x3d::nodes::AudioClip *>(node) || dynamic_cast<x3d::nodes::BufferAudioSource *>(node))
+        sources.push_back(node);
+
+    const auto sameSample = [](float a, float b) { return a == b || (std::isnan(a) && std::isnan(b)); };
+    for (X3DNode *source : sources) {
+      if (auto *clip = dynamic_cast<x3d::nodes::AudioClip *>(source)) {
+        if (const auto fresh = updateUrlBuffer(clip); fresh != kInvalidNodeHandle)
+          replaceMediaBuffer(clip, fresh);
+        continue;
       }
-    } else {
-      mono = buf;
+      auto *bas = dynamic_cast<x3d::nodes::BufferAudioSource *>(source);
+      NodeHandle fresh = kInvalidNodeHandle;
+      if (loadsFromUrl(*bas)) {
+        fresh = updateUrlBuffer(bas);
+        if (fresh != kInvalidNodeHandle) authoredBuffers_.erase(bas);
+      } else {
+        const auto it = authoredBuffers_.find(bas);
+        if (it != authoredBuffers_.end() && sameSample(it->second.rate, bas->getSampleRate()) &&
+            it->second.channels == std::max(1, bas->getNumberOfChannels()) &&
+            std::equal(it->second.samples.begin(), it->second.samples.end(),
+                       bas->getBuffer().begin(), bas->getBuffer().end(), sameSample))
+          continue;
+        fresh = createAuthoredBuffer(bas);
+        if (fresh != kInvalidNodeHandle) urlBuffers_.erase(bas);
+      }
+      if (fresh != kInvalidNodeHandle) replaceMediaBuffer(bas, fresh);
     }
-    if (bas->getSampleRate() > 0.0f) limitDuration(mono, bas->getBufferDuration(), bas->getSampleRate());
-    return mono;
   }
 
-  // bufferDuration limits the used portion in seconds (0 = all).
-  static void limitDuration(std::vector<float> &mono, double seconds, float rate) {
-    if (!(seconds > 0.0) || !(rate > 0.0f)) return;
-    const double frames = seconds * rate;
-    if (frames < static_cast<double>(mono.size())) mono.resize(static_cast<std::size_t>(frames));
-  }
-
-  // The Buffer node for a BufferAudioSource; posts length, bufferlength and bufferLength
-  // (both in sample-frames) when they change.
-  NodeHandle createBuffer(x3d::nodes::BufferAudioSource *bas, std::vector<float> samples, float rate) {
+  // Publish duration from the PCM frame count and effective sample rate.
+  NodeHandle createBuffer(x3d::nodes::BufferAudioSource *bas, std::vector<float> samples,
+                          float rate, int sourceChannels) {
     NodeParams bp;
+    bp.sampleChannels = std::min(sourceChannels, kMaxAudioChannels);
+    const std::size_t sourceFrames = samples.size() / sourceChannels;
+    samples.resize(sourceFrames * bp.sampleChannels);
     bp.samples = std::move(samples);
-    bp.sampleRate = rate;
+    bp.sampleRate = rate > 0.0f ? rate : 44100.0f;
     bp.gain = bas->getGain();
     bp.loop = bas->getLoop();
+    bp.stopAtEnd = true;
     bp.loopStart = bas->getLoopStart();
     bp.loopEnd = bas->getLoopEnd();
-    const auto frames = static_cast<SFInt32>(bp.samples.size());
+    const auto frames = static_cast<SFInt32>(sourceFrames);
     const NodeHandle handle = backend_->createNode(NodeKind::Buffer, bp);
     if (handle != kInvalidNodeHandle && ctx_) {
+      if (sourceFrames != 0 && bas->getBuffer().empty() && bas->getSampleRate() != rate)
+        ctx_->postEvent(bas, "sampleRate", std::any(SFFloat{rate}));
+      const SFTime duration = rate > 0.0f ? static_cast<double>(sourceFrames) / rate : 0.0;
+      if (bas->getBufferDuration() != duration)
+        ctx_->postEvent(bas, "bufferDuration", std::any(duration));
       if (bas->getLength() != frames) ctx_->postOutputEvent(bas, "length", std::any(SFInt32{frames}));
       if (bas->getBufferlength() != frames)
         ctx_->postOutputEvent(bas, "bufferlength", std::any(SFInt32{frames}));
       // §16.4.5 spells it bufferLength; the UOM's bufferlength is kept for old scenes.
       if (bas->getBufferLength() != frames)
         ctx_->postOutputEvent(bas, "bufferLength", std::any(SFInt32{frames}));
+      const SFInt32 channels = sourceFrames != 0 ? bp.sampleChannels : 0;
+      if (bas->getChannelCount() != channels)
+        ctx_->postOutputEvent(bas, "channelCount", std::any(channels));
     }
     return handle;
   }
 
-  // An empty buffer loads the url asset through the AudioClip path. The
-  // decoded rate is posted as sampleRate when none is authored, so the
-  // lifecycle knows the duration.
-  ClipLoad loadBufferUrl(x3d::nodes::BufferAudioSource *bas, NodeHandle &out) {
-    // A host may wire the resolver or decoder after the scene loads: wait.
-    if (!resolver_ || !decoder_) return ClipLoad::Pending;
-    if (!bas->getLoad()) return ClipLoad::Pending;
-    bool pending = false;
-    for (const std::string &url : bas->getUrl()) {
-      const extract::AssetResult r = resolver_(url, extract::AssetKind::Audio);
-      if (r.pending()) { pending = true; break; }
-      if (!r.ready()) continue;
-      DecodedAudio audio = decoder_(r.bytes);
-      if (!audio.ok || audio.samples.empty() || audio.sampleRate <= 0.0f) continue;
-      if (ctx_ && !(bas->getSampleRate() > 0.0f))
-        ctx_->postEvent(bas, "sampleRate", std::any(SFFloat{audio.sampleRate}));
-      limitDuration(audio.samples, bas->getBufferDuration(), audio.sampleRate);
-      out = createBuffer(bas, std::move(audio.samples), audio.sampleRate);
-      return out == kInvalidNodeHandle ? ClipLoad::Failed : ClipLoad::Ready;
+  // A pending candidate keeps precedence. Fetch and decode failures make
+  // only that candidate uninterpretable and allow the remaining URLs.
+  ClipLoad decodeAudioUrls(const MFString &urls, extract::AssetKind kind,
+                           const AudioDecoder &decoder, DecodedAudio &audio,
+                           std::string *selected = nullptr) {
+    if (!resolver_ || !decoder) return ClipLoad::Pending;
+    for (const auto &url : urls) {
+      if (url.empty()) continue;
+      try {
+        const auto result = resolver_(url, kind);
+        if (result.pending()) return ClipLoad::Pending;
+        if (!result.ready()) continue;
+        audio = decoder(result.bytes);
+        if (audio.duration() > 0.0 && std::isfinite(audio.sampleRate)) {
+          if (selected) *selected = url;
+          return ClipLoad::Ready;
+        }
+      } catch (const std::bad_alloc &) {
+        throw;
+      } catch (const std::exception &) {
+        // A transport or decoder may report rejection by throwing.
+      }
     }
-    return pending ? ClipLoad::Pending : ClipLoad::Failed;
+    return ClipLoad::Failed;
   }
 
-  // Fetch the clip's urls in order and decode the first that loads. Ready
-  // creates the Buffer node (its PCM crosses the seam here, once) and posts
-  // duration_changed; Pending means retry next tick.
-  ClipLoad loadClip(x3d::nodes::AudioClip *clip, NodeHandle &out) {
-    // A host may wire the resolver or decoder after the scene loads: wait.
-    if (!resolver_ || !decoder_) return ClipLoad::Pending;
-    // §9.3.2: load FALSE defers reading the url until load becomes TRUE.
-    if (!clip->getLoad()) return ClipLoad::Pending;
-    bool pending = false;
-    for (const std::string &url : clip->getUrl()) {
-      const extract::AssetResult r = resolver_(url, extract::AssetKind::Audio);
-      if (r.pending()) { pending = true; break; }
-      if (!r.ready()) continue;
-      DecodedAudio audio = decoder_(r.bytes);
-      if (!audio.ok || audio.samples.empty() || audio.sampleRate <= 0.0f) continue;
-      NodeParams bp;
-      bp.samples = std::move(audio.samples);
-      bp.sampleRate = audio.sampleRate;
-      bp.gain = clip->getGain();
-      out = backend_->createNode(NodeKind::Buffer, bp);
-      if (out == kInvalidNodeHandle) return ClipLoad::Failed;
-      if (ctx_)
-        ctx_->postEvent(clip, "duration_changed",
-                        std::any(SFTime{static_cast<double>(bp.samples.size()) / bp.sampleRate}));
-      return ClipLoad::Ready;
+  struct UrlBuffer {
+    MFString urls;
+    std::uint64_t generation;
+    bool load;
+    bool pending;
+    std::string selected;
+  };
+
+  // An explicit URL or load change releases the old audio. Auto-refresh
+  // keeps the last PCM while retrying and starts with the selected URL.
+  template<class Source>
+  NodeHandle updateUrlBuffer(Source *source) {
+    const auto it = urlBuffers_.find(source);
+    const bool load = source->getLoad();
+    const auto &urls = source->getUrl();
+    const auto generation = refreshGeneration(source);
+    const bool changed = it == urlBuffers_.end() || it->second.urls != urls || it->second.load != load;
+    if (!changed) {
+      const bool refresh = !it->second.selected.empty() && it->second.generation != generation;
+      if (!load || (!it->second.pending && !refresh)) return kInvalidNodeHandle;
     }
-    return pending ? ClipLoad::Pending : ClipLoad::Failed;
+
+    auto requested = urls;
+    auto candidates = requested;
+    if (!changed && !it->second.selected.empty()) {
+      const auto selected = std::find(candidates.begin(), candidates.end(), it->second.selected);
+      if (selected != candidates.end()) std::rotate(candidates.begin(), selected, selected + 1);
+    }
+
+    DecodedAudio audio;
+    std::string selected;
+    const auto status = load ? decodeAudioUrls(candidates, extract::AssetKind::Audio, decoder_, audio, &selected)
+                             : ClipLoad::Failed;
+    const bool pending = status == ClipLoad::Pending;
+    NodeHandle fresh = kInvalidNodeHandle;
+    if (status == ClipLoad::Ready || changed) {
+      fresh = createUrlBuffer(source, status == ClipLoad::Ready ? std::move(audio) : DecodedAudio{});
+      if (fresh == kInvalidNodeHandle) return fresh;
+    }
+    if (pending && !changed) selected = it->second.selected;
+    urlBuffers_.insert_or_assign(source, UrlBuffer{std::move(requested), generation, load, pending, std::move(selected)});
+    return fresh;
+  }
+
+  NodeHandle createUrlBuffer(x3d::nodes::BufferAudioSource *source, DecodedAudio audio) {
+    return createBuffer(source, std::move(audio.samples), audio.sampleRate, audio.channels);
+  }
+
+  float audioClipRate(x3d::nodes::AudioClip *clip) const {
+    const auto *media = ctx_ ? ctx_->findSystem<MediaTimeSystem>() : nullptr;
+    const float rate = media ? static_cast<float>(media->playbackRate(clip)) : fallbackPitch_.at(clip);
+    return std::isfinite(rate) && rate > 0.0f ? rate : 1.0f;
+  }
+
+  NodeHandle createUrlBuffer(x3d::nodes::AudioClip *clip, DecodedAudio audio) {
+    const SFTime duration = audio.duration();
+    NodeParams bp;
+    bp.sampleChannels = audio.channels;
+    bp.samples = std::move(audio.samples);
+    bp.sampleRate = audio.sampleRate;
+    bp.gain = clip->getGain();
+    bp.loop = clip->getLoop();
+    bp.stopAtEnd = true;
+    if (duration > 0.0 && clip->getIsActive()) {
+      const double sourceTime = clip->getElapsedTime() * audioClipRate(clip);
+      if (std::isfinite(sourceTime) && sourceTime > 0.0) {
+        const double offset = bp.loop ? std::fmod(sourceTime, duration) : sourceTime;
+        bp.bufferStartFrame = offset * bp.sampleRate;
+      }
+    }
+    const auto handle = backend_->createNode(NodeKind::Buffer, bp);
+    if (handle != kInvalidNodeHandle && ctx_ &&
+        (clip->getDuration_changed() != duration || (duration > 0.0 && !urlBuffers_.contains(clip))))
+      ctx_->postOutputEvent(clip, "duration_changed", std::any(duration));
+    return handle;
   }
 
   ClipLoad loadMovieAudio(x3d::nodes::MovieTexture *movie, NodeHandle &out) {
-    if (!resolver_ || !movieAudioDecoder_) return ClipLoad::Pending;
     if (!movie->getLoad()) return ClipLoad::Pending;
-    for (const std::string &url : movie->getUrl()) {
-      const extract::AssetResult r = resolver_(url, extract::AssetKind::Movie);
-      if (r.pending()) return ClipLoad::Pending;
-      if (!r.ready()) continue;
-      DecodedAudio audio = movieAudioDecoder_(r.bytes);
-      if (!audio.ok || audio.samples.empty() || audio.sampleRate <= 0.0f) continue;
-      NodeParams bp;
-      bp.samples = std::move(audio.samples);
-      bp.sampleRate = audio.sampleRate;
-      bp.gain = movie->getGain();
-      out = backend_->createNode(NodeKind::Buffer, bp);
-      // X3D 4.1 MovieTexture.hasSound: an audio track decoded, so the file
-      // has one. FALSE is the host's to report (reportMovieHasSound): a decode
-      // failure does not prove the file has no audio.
-      if (ctx_ && !movie->getHasSound())
-        ctx_->postOutputEvent(movie, "hasSound", std::any(SFBool{true}));
-      return out == kInvalidNodeHandle ? ClipLoad::Failed : ClipLoad::Ready;
-    }
-    return ClipLoad::Failed;
+    DecodedAudio audio;
+    const auto status = decodeAudioUrls(movie->getUrl(), extract::AssetKind::Movie,
+                                        movieAudioDecoder_, audio);
+    if (status != ClipLoad::Ready) return status;
+    NodeParams bp;
+    bp.sampleChannels = audio.channels;
+    bp.samples = std::move(audio.samples);
+    bp.sampleRate = audio.sampleRate;
+    bp.gain = movie->getGain();
+    out = backend_->createNode(NodeKind::Buffer, bp);
+    // X3D 4.1 MovieTexture.hasSound: an audio track decoded, so the file
+    // has one. FALSE is the host's to report (reportMovieHasSound): a decode
+    // failure does not prove the file has no audio.
+    if (ctx_ && !movie->getHasSound())
+      ctx_->postOutputEvent(movie, "hasSound", std::any(SFBool{true}));
+    return out == kInvalidNodeHandle ? ClipLoad::Failed : ClipLoad::Ready;
   }
 
   template<class Media, class Load>
@@ -1445,9 +1808,7 @@ private:
       for (auto &entry : pending) std::erase(entry.parents, handle);
       std::erase_if(pending, [](const auto &entry) { return entry.parents.empty(); });
     };
-    forgetParent(pendingClips_);
     forgetParent(pendingMovies_);
-    forgetParent(pendingBuffers_);
   }
 
   template<class Media, class Load>
@@ -1467,32 +1828,42 @@ private:
   }
 
   // The Sound's world location / direction and the viewer pose, as geometry.
-  // Ellipsoid lengths are in the Sound's frame: scale them to world.
-  static NodeParams soundPannerParams(x3d::nodes::Sound *snd, X3DExecutionContext &ctx) {
+  // Pass the attenuation ray in the Sound's frame so it sees the authored ellipsoids.
+  static NodeParams soundPannerParams(x3d::nodes::Sound *snd, X3DExecutionContext &ctx,
+                                     const X3DExecutionContext::SoundPlacement *placement = nullptr,
+                                     const x3d::nodes::ListenerPointSource *listener = nullptr) {
     NodeParams p;
     p.distanceModel = DistanceModel::Ellipsoid;
-    const Mat4 w = ctx.worldTransformAny(snd);
+    const Mat4 w = placement ? placement->world : ctx.worldTransformAny(snd);
     const SFVec3f loc = w.transformPoint(snd->getLocation());
     const SFVec3f dir = w.transformDirection(snd->getDirection());
-    const SFVec3f unitX = w.transformDirection(SFVec3f{1, 0, 0});
-    const float scale = std::sqrt(unitX.x * unitX.x + unitX.y * unitX.y + unitX.z * unitX.z);
-    const float s = scale > 0.0f ? scale : 1.0f;
     p.sourcePosition[0] = loc.x; p.sourcePosition[1] = loc.y; p.sourcePosition[2] = loc.z;
     p.direction[0] = dir.x; p.direction[1] = dir.y; p.direction[2] = dir.z;
-    p.minFront = snd->getMinFront() * s;
-    p.minBack = snd->getMinBack() * s;
-    p.maxFront = snd->getMaxFront() * s;
-    p.maxBack = snd->getMaxBack() * s;
+    p.minFront = snd->getMinFront();
+    p.minBack = snd->getMinBack();
+    p.maxFront = snd->getMaxFront();
+    p.maxBack = snd->getMaxBack();
     p.intensity = snd->getIntensity();
     p.spatialize = snd->getSpatialize();
     // §35: a Sound is heard from the viewer of its own layer.
-    const Mat4 camToWorld = ctx.viewMatrix(ctx.layerOf(snd)).inverse();
-    const SFVec3f eye = camToWorld.transformPoint(SFVec3f{0, 0, 0});
-    const SFVec3f fwd = camToWorld.transformDirection(SFVec3f{0, 0, -1});
-    const SFVec3f up = camToWorld.transformDirection(SFVec3f{0, 1, 0});
-    p.listenerPosition[0] = eye.x; p.listenerPosition[1] = eye.y; p.listenerPosition[2] = eye.z;
-    p.listenerForward[0] = fwd.x; p.listenerForward[1] = fwd.y; p.listenerForward[2] = fwd.z;
-    p.listenerUp[0] = up.x; p.listenerUp[1] = up.y; p.listenerUp[2] = up.z;
+    const auto *layer = placement ? placement->layer : ctx.layerOf(snd);
+    const Mat4 pose = listener ? listenerPose(*listener, ctx) : ctx.viewMatrix(layer).inverse();
+    applyListenerPose(p, pose);
+    const SFVec3f eye{p.listenerPosition[0], p.listenerPosition[1], p.listenerPosition[2]};
+    // An affine transform scales every segment on this ray by the same amount.
+    // The ratio between the two boundaries is therefore the same in local space.
+    p.ellipsoidLocalDistance = std::numeric_limits<float>::infinity();
+    if (const auto inverse = w.tryInverse()) {
+      const SFVec3f ray = inverse->transformDirection(SFVec3f{eye.x - loc.x, eye.y - loc.y, eye.z - loc.z});
+      const auto &axis = snd->getDirection();
+      const double distance = std::hypot(double(ray.x), double(ray.y), double(ray.z));
+      const double axisLength = std::hypot(double(axis.x), double(axis.y), double(axis.z));
+      p.ellipsoidLocalDistance = static_cast<float>(distance);
+      if (distance > 0 && axisLength > 0) {
+        const double dot = double(ray.x) * axis.x + double(ray.y) * axis.y + double(ray.z) * axis.z;
+        p.ellipsoidLocalCosine = static_cast<float>(dot / (distance * axisLength));
+      }
+    }
     return p;
   }
 
@@ -1501,11 +1872,15 @@ private:
     backend_->setParam(h, Param::DirectionY, p.direction[1]);
     backend_->setParam(h, Param::DirectionZ, p.direction[2]);
     backend_->setParam(h, Param::Intensity, p.intensity);
-    // §16.4.17: minFront..maxBack are inputOutput, so routes may animate them.
-    backend_->setParam(h, Param::MinFront, p.minFront);
-    backend_->setParam(h, Param::MinBack, p.minBack);
-    backend_->setParam(h, Param::MaxFront, p.maxFront);
-    backend_->setParam(h, Param::MaxBack, p.maxBack);
+    if (p.distanceModel == DistanceModel::Ellipsoid) {
+      // §16.4.17: minFront..maxBack are inputOutput, so routes may animate them.
+      backend_->setParam(h, Param::MinFront, p.minFront);
+      backend_->setParam(h, Param::MinBack, p.minBack);
+      backend_->setParam(h, Param::MaxFront, p.maxFront);
+      backend_->setParam(h, Param::MaxBack, p.maxBack);
+      backend_->setParam(h, Param::EllipsoidLocalDistance, p.ellipsoidLocalDistance);
+      backend_->setParam(h, Param::EllipsoidLocalCosine, p.ellipsoidLocalCosine);
+    }
     backend_->setParam(h, Param::PositionX, p.sourcePosition[0]);
     backend_->setParam(h, Param::PositionY, p.sourcePosition[1]);
     backend_->setParam(h, Param::PositionZ, p.sourcePosition[2]);
@@ -1520,15 +1895,16 @@ private:
     backend_->setParam(h, Param::ListenerUpZ, p.listenerUp[2]);
   }
 
-  std::vector<SoundEntry> sounds_;
+  std::vector<AudibleEmitter> audibleEmitters_;
+  std::uint64_t audibleMixTopology_ = 0;
   std::size_t maxVoices_ = 0;
   std::vector<SoundVoice> voices_;
-  std::vector<PendingSource<x3d::nodes::AudioClip>> pendingClips_;
   std::vector<PendingSource<x3d::nodes::MovieTexture>> pendingMovies_;
-  std::vector<PendingSource<x3d::nodes::BufferAudioSource>> pendingBuffers_;
   std::unordered_map<x3d::nodes::AudioClip *, float> fallbackPitch_;
   std::unordered_map<x3d::nodes::MovieTexture *, float> fallbackSpeed_;
   std::unordered_map<x3d::nodes::BufferAudioSource *, float> fallbackRate_;
+  std::unordered_map<x3d::nodes::BufferAudioSource *, AuthoredBuffer> authoredBuffers_;
+  std::unordered_map<X3DNode *, UrlBuffer> urlBuffers_;
   // Oscillator handle -> the waveform last sent to the backend.
   struct WaveState {
     Waveform waveform = Waveform::Sine;
@@ -1536,13 +1912,13 @@ private:
     bool operator==(const WaveState &) const = default;
   };
   std::unordered_map<NodeHandle, WaveState> waveforms_;
-  std::unordered_map<NodeHandle, std::vector<float>> impulseResponses_;
+  std::unordered_map<NodeHandle, std::uint64_t> impulseRevisions_;
   std::unordered_map<NodeHandle, Motion> spatialMotion_;
   extract::AssetResolver resolver_;
-  AudioDecoder decoder_ = makeNullAudioDecoder();
+  AudioDecoder decoder_;
   AudioDecoder movieAudioDecoder_;
   AudioInputOpener inputOpener_;
-  AudioOutputSink outputSink_;
+  std::shared_ptr<AudioOutputSink> outputSink_;
   // Stream source handle -> the request its current input was opened for.
   std::unordered_map<NodeHandle, AudioStreamRequest> streamInputs_;
   struct StreamDestination {
@@ -1552,6 +1928,7 @@ private:
   std::vector<StreamDestination> streamDestinations_;
   // Destination handles rendered since the previous update (isActive).
   std::unordered_set<NodeHandle> rendered_;
+  std::unordered_set<NodeHandle> zeroCapacity_;
   X3DExecutionContext *ctx_ = nullptr;
 
   std::shared_ptr<AudioBackend> backend_;
@@ -1574,27 +1951,28 @@ private:
   // The routing lists each node was last wired from.
   std::unordered_map<X3DNode *, Routing> routing_;
   std::vector<NodeHandle> destinations_;
+  // Listener graph node -> its separately positioned scene emitters.
+  std::unordered_map<X3DNode *, PlacementPanners> listenerMixes_;
+  std::uint64_t listenerMixTopology_ = 0;
   // Listener nodes attach() saw, in scene order.
   std::vector<x3d::nodes::ListenerPointSource *> sceneListeners_;
   // setListener's override, ahead of the scene's listeners.
   x3d::nodes::ListenerPointSource *hostListener_ = nullptr;
-  // The listener in use (null -> the current view). Resolved to forward/up
-  // vectors in buildPannerParams (plumbing only — no spatial DSP here).
-  x3d::nodes::ListenerPointSource *listener_ = nullptr;
+  x3d::nodes::ListenerPointSource *defaultListener_ = nullptr;
 
-  /// The override, else the first enabled and active scene listener. A change
-  /// of listener is a jump, so no Doppler velocity carries across it.
-  void selectListener() {
-    x3d::nodes::ListenerPointSource *next = hostListener_;
-    if (!next)
-      for (auto *candidate : sceneListeners_)
-        if (candidate->getEnabled() && candidate->getIsActive()) {
-          next = candidate;
-          break;
-        }
-    if (next != listener_) spatialMotion_.clear();
-    listener_ = next;
+  x3d::nodes::ListenerPointSource *sceneListenerForLayer(
+      const X3DNode *layer, const X3DExecutionContext &ctx) const {
+    for (auto *candidate : sceneListeners_)
+      if (candidate->getEnabled() && candidate->getIsActive() && ctx.layerOf(candidate) == layer)
+        return candidate;
+    return nullptr;
   }
+
+  x3d::nodes::ListenerPointSource *listenerFor(
+      const X3DNode &source, const X3DExecutionContext &ctx) const {
+    return hostListener_ ? hostListener_ : sceneListenerForLayer(ctx.layerOf(&source), ctx);
+  }
+
 };
 
 } // namespace x3d::runtime

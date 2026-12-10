@@ -24,6 +24,7 @@ using x3d::core::ChannelInterpretationChoices;
 using x3d::core::FieldTable;
 using x3d::core::MFString;
 using x3d::core::NodeVisitor;
+using x3d::core::SFInt32;
 using x3d::core::X3DVersion;
 
 /**
@@ -57,6 +58,18 @@ public:
   static std::string componentName() { return "Sound"; }
 
   static int componentLevel() { return 2; }
+
+  /**
+   * SFInt32; access: outputOnly. Borrows the stored value.
+   * @details The number of channels supplied by the current audio stream.
+   */
+  const SFInt32 &getChannelCount() const { return _channelCount; }
+
+  /**
+   * Access: outputOnly. Runtime output write path.
+   * @details The number of channels supplied by the current audio stream.
+   */
+  void emitChannelCount(const SFInt32 &value) { _channelCount = value; }
 
   /**
    * ChannelCountModeChoices; access: inputOutput. Borrows the stored value.
@@ -136,6 +149,8 @@ public:
   void accept(NodeVisitor &visitor) const override;
 
 private:
+  SFInt32 _channelCount{};
+
   ChannelCountModeChoices _channelCountMode{ChannelCountModeChoices::MAX};
 
   ChannelInterpretationChoices _channelInterpretation{

@@ -7,10 +7,13 @@
 #include "x3d/nodes/X3DNodeFactory.hpp"
 #include "X3DScene.hpp"
 #include "X3DDocument.hpp" // out-of-line Scene::addRootNode
+#include "SaiContext.hpp"
+#include "x3d/nodes/Script.hpp"
 #include <any>
 #include "doctest/doctest.h"
 #include "scene_test_helpers.hpp"
 #include <cmath>
+#include <limits>
 #include <memory>
 #include <string>
 #include <vector>
@@ -49,6 +52,121 @@ struct WriteOnceSystem : System {
     }
   }
 };
+
+TEST_CASE("StaticGroup protects descendants through SDK writes and events") {
+  auto fixed = createX3DNode("StaticGroup");
+  auto inner = createX3DNode("StaticGroup");
+  auto child = createX3DNode("Transform");
+  child->setDEF("Child");
+  addChild(inner, child);
+  addChild(fixed, inner);
+  auto outside = createX3DNode("Transform");
+  auto clock = createX3DNode("TimeSensor");
+  addChild(fixed, clock);
+  Scene scene;
+  scene.addRootNode(fixed);
+  scene.addRootNode(outside);
+  scene.define("Child", child);
+  X3DExecutionContext ctx;
+  ctx.buildSceneGraph(scene);
+  unsigned events = 0;
+  ctx.observe(child.get(), "translation", [&](const auto &) { ++events; });
+  ctx.observe(clock.get(), "isActive", [&](const auto &) { ++events; });
+  const auto target = scene.resolve("Child");
+  REQUIRE(target == child);
+  const SFVec3f moved{2, 3, 4};
+
+  CHECK(ctx.writeField(target.get(), "translation", std::any(moved)) == FieldWriteResult::Filtered);
+  CHECK(ctx.postEvent(target.get(), "set_translation", std::any(moved)) == FieldWriteResult::Filtered);
+  CHECK(ctx.writeField(fixed.get(), "children", std::any(MFNode{})) == FieldWriteResult::Filtered);
+  CHECK(ctx.writeField(fixed.get(), "bboxCenter", std::any(moved)) == FieldWriteResult::Filtered);
+  CHECK(ctx.postEvent(fixed.get(), "bboxSize", std::any(moved)) == FieldWriteResult::Filtered);
+  CHECK(ctx.writeField(fixed.get(), "visible", std::any(SFBool{false})) == FieldWriteResult::Ok);
+  CHECK_FALSE(getField<SFBool>(*fixed, "visible"));
+
+  Script script;
+  script.setDirectOutputUnchecked(true);
+  SaiContext sai(ctx, script, "test", "1");
+  sai.setField(target, "translation", moved);
+  sai.commitDirectWrites();
+  CHECK_THROWS_AS(sai.addRoute(outside.get(), "translation_changed", target.get(), "set_translation"),
+                  std::invalid_argument);
+  ctx.addRoute({outside.get(), "translation"}, {target.get(), "translation"});
+  ctx.addRoute({target.get(), "translation"}, {outside.get(), "translation"});
+  CHECK(ctx.graph().routeCount() == 0);
+  ctx.postOutputEvent(clock.get(), "isActive", std::any(SFBool{true}));
+  std::vector<X3DExecutionContext::IngressOutcome> outcomes;
+  ctx.tick(1.0, nullptr, {{{target.get(), "translation"}, moved}}, &outcomes);
+  CHECK(outcomes == std::vector{X3DExecutionContext::IngressOutcome::Filtered});
+  CHECK(events == 0);
+  CHECK_FALSE(getField<SFBool>(*clock, "isActive"));
+  CHECK(getField<SFVec3f>(*target, "translation") == SFVec3f{});
+  CHECK(getField<MFNode>(*fixed, "children").size() == 2);
+}
+
+TEST_CASE("StaticGroup freezes newly placed descendants and rejects cross-boundary inserts") {
+  auto live = createX3DNode("Group");
+  auto existing = createX3DNode("Transform");
+  addChild(live, existing);
+  Scene scene;
+  scene.addRootNode(live);
+  X3DExecutionContext ctx;
+  ctx.buildSceneGraph(scene);
+
+  auto imported = createX3DNode("StaticGroup");
+  auto frozen = createX3DNode("Transform");
+  addChild(imported, frozen);
+  CHECK(ctx.writeField(live.get(), "addChildren", std::any(MFNode{imported})) == FieldWriteResult::Ok);
+  CHECK(ctx.writeField(frozen.get(), "translation", std::any(SFVec3f{1, 0, 0})) == FieldWriteResult::Filtered);
+  CHECK(ctx.writeField(live.get(), "addChildren", std::any(MFNode{frozen})) == FieldWriteResult::Filtered);
+  CHECK_FALSE(ctx.addRootNode(scene, frozen));
+
+  auto crossing = createX3DNode("StaticGroup");
+  addChild(crossing, existing);
+  CHECK(ctx.writeField(live.get(), "addChildren", std::any(MFNode{crossing})) == FieldWriteResult::Filtered);
+  CHECK(ctx.writeField(existing.get(), "translation", std::any(SFVec3f{2, 0, 0})) == FieldWriteResult::Ok);
+  CHECK(getField<MFNode>(*live, "children") == MFNode{existing, imported});
+  CHECK(ctx.writeField(live.get(), "removeChildren", std::any(MFNode{imported})) == FieldWriteResult::Ok);
+  CHECK(ctx.writeField(frozen.get(), "translation", std::any(SFVec3f{3, 0, 0})) == FieldWriteResult::DetachedNode);
+}
+
+TEST_CASE("StaticGroup enforces placement order in retained input batches") {
+  auto live = createX3DNode("Group");
+  auto holder = createX3DNode("Group");
+  auto fixed = createX3DNode("StaticGroup");
+  auto child = createX3DNode("Transform");
+  auto later = createX3DNode("Group");
+  auto outside = createX3DNode("Transform");
+  auto crossing = createX3DNode("StaticGroup");
+  addChild(fixed, child);
+  addChild(crossing, outside);
+  addChild(live, later);
+  Scene scene;
+  scene.addRootNode(live);
+  X3DExecutionContext ctx;
+  ctx.buildSceneGraph(scene);
+  std::vector<X3DExecutionContext::IngressOutcome> outcomes;
+  using Outcome = X3DExecutionContext::IngressOutcome;
+  unsigned childEvents = 0;
+  ctx.observe(child.get(), "translation", [&](const auto &) { ++childEvents; });
+  ctx.tick(1.0, nullptr,
+           {{{child.get(), "translation"}, SFVec3f{1, 0, 0}},
+            {{live.get(), "children"}, MFNode{holder, later}},
+            {{holder.get(), "children"}, MFNode{fixed, outside}},
+            {{child.get(), "translation"}, SFVec3f{2, 0, 0}},
+            {{later.get(), "children"}, MFNode{child}},
+            {{later.get(), "children"}, MFNode{crossing}}}, &outcomes);
+  CHECK(outcomes == std::vector{Outcome::Applied, Outcome::Applied, Outcome::Applied,
+                                Outcome::Filtered, Outcome::Filtered, Outcome::Filtered});
+  CHECK(getField<SFVec3f>(*child, "translation") == SFVec3f{1, 0, 0});
+  CHECK(ctx.isStaticDescendant(child.get()));
+  CHECK_FALSE(ctx.isStaticDescendant(outside.get()));
+  CHECK(getField<MFNode>(*later, "children").empty());
+  CHECK(childEvents == 0);
+
+  ctx.tick(2.0, {{{live.get(), "children"}, MFNode{later}}});
+  CHECK(ctx.writeField(child.get(), "translation", std::any(SFVec3f{3, 0, 0})) == FieldWriteResult::DetachedNode);
+}
 
 // test 1: writeField on a Transform's translation (from a System::update)
 // marks DirtyLocalTransform + DirtyWorldTransform and updates the
@@ -342,6 +460,165 @@ TEST_CASE("write field: postEvent rejects an MFEnum list containing an unknown t
   ctx.tick(2.0);
   CHECK(getField<std::vector<JustifyChoices>>(*style, "justify") == expected);
   CHECK(ctx.dirtyTracker().changedNodes().empty());
+}
+
+TEST_CASE("write field: font justification keeps empty axes through writes and ROUTEs") {
+  auto source = createX3DNode("ScreenFontStyle");
+  auto sink = createX3DNode("FontStyle");
+  X3DExecutionContext ctx;
+  ctx.addRoute({source.get(), "justify_changed"}, {sink.get(), "set_justify"});
+  using Choices = std::vector<JustifyChoices>;
+  CHECK(ctx.writeField(source.get(), "justify", std::string(R"("" "MIDDLE")")) == FieldWriteResult::Ok);
+  CHECK(getField<Choices>(*source, "justify") == Choices{JustifyChoices::BEGIN, JustifyChoices::MIDDLE});
+
+  CHECK(ctx.postEvent(source.get(), "set_justify", std::string(R"("END" "")")) == FieldWriteResult::Ok);
+  ctx.tick(1);
+  const Choices expected{JustifyChoices::END, JustifyChoices::FIRST};
+  CHECK(getField<Choices>(*source, "justify") == expected);
+  CHECK(getField<Choices>(*sink, "justify") == expected);
+
+  ctx.tick(2, std::vector<X3DExecutionContext::RetainedInput>{
+      {{source.get(), "justify"}, std::string(R"("" "MIDDLE")")}});
+  const Choices staged{JustifyChoices::BEGIN, JustifyChoices::MIDDLE};
+  CHECK(getField<Choices>(*source, "justify") == staged);
+  CHECK(getField<Choices>(*sink, "justify") == staged);
+}
+
+TEST_CASE("Text and font extents enforce ranges at live field boundaries") {
+  auto font = createX3DNode("FontStyle");
+  auto screenFont = createX3DNode("ScreenFontStyle");
+  auto text = createX3DNode("Text");
+  X3DExecutionContext ctx;
+
+  CHECK(ctx.writeField(font.get(), "size", 0.0f) == FieldWriteResult::Filtered);
+  CHECK(ctx.writeField(font.get(), "size", -2.0f) == FieldWriteResult::Filtered);
+  CHECK(ctx.writeField(font.get(), "spacing", -1.0f) == FieldWriteResult::Filtered);
+  CHECK(ctx.writeField(screenFont.get(), "pointSize", 0.0f) == FieldWriteResult::Filtered);
+  CHECK(ctx.writeField(screenFont.get(), "spacing", -1.0f) == FieldWriteResult::Filtered);
+  CHECK(ctx.writeField(text.get(), "maxExtent", -1.0f) == FieldWriteResult::Filtered);
+  CHECK(ctx.writeField(text.get(), "length", MFFloat{1, -1}) == FieldWriteResult::Filtered);
+  CHECK(ctx.writeField(font.get(), "size", std::numeric_limits<float>::infinity()) == FieldWriteResult::Filtered);
+  CHECK(ctx.writeField(text.get(), "maxExtent", std::numeric_limits<float>::quiet_NaN()) == FieldWriteResult::Filtered);
+  CHECK(ctx.dirtyTracker().changedNodes().empty());
+
+  CHECK(ctx.writeField(font.get(), "size", 2.0f) == FieldWriteResult::Ok);
+  CHECK(ctx.writeField(font.get(), "spacing", 0.0f) == FieldWriteResult::Ok);
+  CHECK(ctx.writeField(text.get(), "length", MFFloat{2, 0}) == FieldWriteResult::Ok);
+  CHECK(ctx.postEvent(text.get(), "set_maxExtent", -1.0f) == FieldWriteResult::Filtered);
+  CHECK(ctx.postEvent(screenFont.get(), "set_pointSize", -1.0f) == FieldWriteResult::Filtered);
+
+  Script script;
+  script.setDirectOutputUnchecked(true);
+  SaiContext sai(ctx, script, "test", "1");
+  sai.setField(font, "size", SFFloat{-3});
+  sai.commitDirectWrites();
+
+  ctx.authorFields().addAuthorField(script, {"lengths", X3DFieldType::MFFloat,
+                                             AccessType::InputOutput, MFFloat{}});
+  ctx.addRoute({&script, "lengths"}, {text.get(), "set_length"});
+  REQUIRE(ctx.postEvent(&script, "lengths", MFFloat{-3}) == FieldWriteResult::Ok);
+  std::vector<X3DExecutionContext::IngressOutcome> outcomes;
+  ctx.tick(1, nullptr, {{{font.get(), "spacing"}, SFFloat{-1}},
+                        {{text.get(), "maxExtent"}, SFFloat{0}}}, &outcomes);
+  using Outcome = X3DExecutionContext::IngressOutcome;
+  CHECK(outcomes == std::vector{Outcome::Filtered, Outcome::Applied});
+  CHECK(getField<SFFloat>(*font, "size") == 2.0f);
+  CHECK(getField<SFFloat>(*font, "spacing") == 0.0f);
+  CHECK(getField<SFFloat>(*screenFont, "pointSize") == 12.0f);
+  CHECK(getField<SFFloat>(*screenFont, "spacing") == 1.0f);
+  CHECK(getField<SFFloat>(*text, "maxExtent") == 0.0f);
+  CHECK(getField<MFFloat>(*text, "length") == MFFloat{2, 0});
+
+  REQUIRE(ctx.postEvent(&script, "lengths", MFFloat{0, 3}) == FieldWriteResult::Ok);
+  ctx.tick(2);
+  CHECK(getField<MFFloat>(*text, "length") == MFFloat{0, 3});
+}
+
+TEST_CASE("Text accepts concrete font styles and NULL at the live binding") {
+  const auto text = createX3DNode("Text");
+  const auto font = createX3DNode("FontStyle");
+  const auto screen = createX3DNode("ScreenFontStyle");
+  const auto wrong = createX3DNode("Group");
+  X3DExecutionContext ctx;
+  REQUIRE(ctx.writeField(text.get(), "fontStyle", font) == FieldWriteResult::Ok);
+  CHECK(ctx.writeField(text.get(), "set_fontStyle", wrong) == FieldWriteResult::Filtered);
+  CHECK(getField<SFNode>(*text, "fontStyle") == font);
+  REQUIRE(ctx.postEvent(text.get(), "set_fontStyle", screen) == FieldWriteResult::Ok);
+  ctx.tick(1);
+  CHECK(getField<SFNode>(*text, "fontStyle") == screen);
+  REQUIRE(ctx.postEvent(text.get(), "set_fontStyle", SFNode{}) == FieldWriteResult::Ok);
+  ctx.tick(2);
+  CHECK_FALSE(getField<SFNode>(*text, "fontStyle"));
+}
+
+TEST_CASE("Appearance rejects incompatible node children on live field inputs") {
+  const auto appearance = createX3DNode("Appearance");
+  const auto material = createX3DNode("Material");
+  const auto deprecated = createX3DNode("TwoSidedMaterial");
+  const auto shader = createX3DNode("ComposedShader");
+  const auto invalid = createX3DNode("Box");
+  const auto texture = createX3DNode("PixelTexture3D");
+  X3DExecutionContext ctx;
+  REQUIRE(ctx.writeField(appearance.get(), "material", deprecated) == FieldWriteResult::Ok);
+  CHECK(ctx.writeField(appearance.get(), "backMaterial", deprecated) == FieldWriteResult::Filtered);
+  CHECK(ctx.writeField(appearance.get(), "set_texture", invalid) == FieldWriteResult::Filtered);
+  CHECK(ctx.postEvent(appearance.get(), "set_shaders", MFNode{shader, invalid}) ==
+        FieldWriteResult::Filtered);
+  REQUIRE(ctx.postEvent(appearance.get(), "set_texture", texture) == FieldWriteResult::Ok);
+
+  Script script;
+  ctx.authorFields().addAuthorField(script, {"stage", X3DFieldType::MFNode,
+                                             AccessType::InputOutput, MFNode{}});
+  ctx.addRoute({&script, "stage"}, {appearance.get(), "set_shaders"});
+  REQUIRE(ctx.postEvent(&script, "stage", MFNode{invalid}) == FieldWriteResult::Ok);
+  std::vector<X3DExecutionContext::IngressOutcome> outcomes;
+  ctx.tick(1, nullptr, {{{appearance.get(), "material"}, SFNode{invalid}},
+                        {{appearance.get(), "material"}, SFNode{material}}}, &outcomes);
+  using Outcome = X3DExecutionContext::IngressOutcome;
+  CHECK(outcomes == std::vector{Outcome::Filtered, Outcome::Applied});
+  CHECK(getField<SFNode>(*appearance, "material") == material);
+  CHECK(getField<SFNode>(*appearance, "texture") == texture);
+  CHECK(getField<MFNode>(*appearance, "shaders").empty());
+
+  REQUIRE(ctx.postEvent(&script, "stage", MFNode{shader}) == FieldWriteResult::Ok);
+  ctx.tick(2);
+  CHECK(getField<MFNode>(*appearance, "shaders") == MFNode{shader});
+  CHECK(ctx.writeField(appearance.get(), "texture", SFNode{}) == FieldWriteResult::Ok);
+  CHECK_FALSE(getField<SFNode>(*appearance, "texture"));
+}
+
+TEST_CASE("AcousticProperties coefficients reject out-of-range live inputs") {
+  auto surface = createX3DNode("AcousticProperties");
+  X3DExecutionContext ctx;
+  for (const std::string field : {"absorption", "diffuse", "refraction", "specular"}) {
+    CAPTURE(field);
+    CHECK(getField<SFFloat>(*surface, field.c_str()) == 0.0f);
+    REQUIRE(ctx.writeField(surface.get(), field, SFFloat{1}) == FieldWriteResult::Ok);
+    CHECK(ctx.writeField(surface.get(), field, SFFloat{-0.25f}) == FieldWriteResult::Filtered);
+    CHECK(ctx.writeField(surface.get(), field, std::numeric_limits<SFFloat>::quiet_NaN()) ==
+          FieldWriteResult::Filtered);
+    CHECK(ctx.postEvent(surface.get(), "set_" + field, SFFloat{1.25f}) ==
+          FieldWriteResult::Filtered);
+    CHECK(getField<SFFloat>(*surface, field.c_str()) == 1.0f);
+  }
+
+  Script source;
+  ctx.authorFields().addAuthorField(source, {"coefficient", X3DFieldType::SFFloat,
+                                             AccessType::InputOutput, SFFloat{}});
+  ctx.addRoute({&source, "coefficient"}, {surface.get(), "set_specular"});
+  REQUIRE(ctx.postEvent(&source, "coefficient", SFFloat{-1}) == FieldWriteResult::Ok);
+  std::vector<X3DExecutionContext::IngressOutcome> outcomes;
+  ctx.tick(1, nullptr, {{{surface.get(), "absorption"}, SFFloat{2}},
+                        {{surface.get(), "diffuse"}, SFFloat{0}}}, &outcomes);
+  using Outcome = X3DExecutionContext::IngressOutcome;
+  CHECK(outcomes == std::vector{Outcome::Filtered, Outcome::Applied});
+  CHECK(getField<SFFloat>(*surface, "specular") == 1.0f);
+  CHECK(getField<SFFloat>(*surface, "absorption") == 1.0f);
+  CHECK(getField<SFFloat>(*surface, "diffuse") == 0.0f);
+
+  REQUIRE(ctx.postEvent(&source, "coefficient", SFFloat{0.25f}) == FieldWriteResult::Ok);
+  ctx.tick(2);
+  CHECK(getField<SFFloat>(*surface, "specular") == 0.25f);
 }
 
 TEST_CASE("writeField: fieldWriteResultName round-trips every result for diagnostics") {

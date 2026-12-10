@@ -70,6 +70,29 @@ after `create` does not reconfigure the session.
 The `runtime::` qualifications on this page mean `x3d::runtime`. See the
 [SDK facade](subsystems/sdk-facade.md) for the names exported by `x3d::sdk`.
 
+### Host capability admission
+
+Set `SessionOptions::hostCapabilities` to the profiles and additional
+component levels your configured browser supplies. For example, a host that
+supports Interchange and adds Networking level 3 can use
+`sdk::HostCapabilities{{{"Networking", 3}}, {sdk::Profile::Interchange}}`.
+
+Session creation checks the document's edition-qualified profile, annex
+exceptions, and explicit component levels. A shortfall throws
+`std::invalid_argument` before the session is created. An empty inventory
+advertises no capabilities. Leaving the option disengaged selects the
+generic SDK session for inspection and tolerant extraction. Document
+validation remains available through `sdk::validate`.
+
+Use `sdk::hostPrerequisiteShortfalls(capabilities, {4, 0})` to audit a
+browser's X3D 4.0 capability inventory. It audits explicitly advertised levels
+and the levels implied by named profiles, including prerequisites inherited
+from lower levels. Each result identifies the claim and the required component.
+`prerequisiteDefined` distinguishes a missing capability from an undefined
+level in the published standard. The optional result is empty for editions
+whose prerequisite tables are unavailable. Use the audit when preparing
+or checking an inventory for session admission.
+
 ### Behavior and input
 
 | Member and type | Default | Effect |
@@ -139,7 +162,7 @@ The `runtime::` qualifications on this page mean `x3d::runtime`. See the
 | `browserName`, `browserVersion` (`std::string`) | `"x3d-cpp"`, `"4.1"` | Answers to `Browser.getName()` and `getVersion()` |
 | `resolver` (`AssetResolver`) | Null | Fetches external Script url entries. Null uses `assetResolverWithBase` with each Script's source base, else `assetResolver`, else the IO-free null resolver |
 | `sceneFactory` (`SaiContext::SceneFactory`) | Empty | Parser behind `Browser.createX3DFromString` and `createX3DFromURL`; `codec::makeStringSceneFactory()` is the SDK's |
-| `worldUrl` (`std::string`) | Empty | Answers `Browser.getWorldURL()` |
+| `worldUrl` (`std::string`) | Empty | Supplies `Browser.getWorldURL()`. A matching `#DEF` selects the initial Viewpoint even without a Script engine. A missing or ineligible name uses the normal default. |
 | `browserHandler` (`std::function<void(BrowserRequest)>`) | Null | Receives each `Browser.loadURL` and `replaceWorld` at the end of the tick that made it, in call order. Null: those calls throw in script code |
 
 Script fetches use `AssetKind::Script`; `createX3DFromURL` documents use

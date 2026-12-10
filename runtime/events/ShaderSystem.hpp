@@ -1,19 +1,16 @@
 // ShaderSystem.hpp — §31 shader selection outputs (isSelected / isValid) and
 // activate handling. The program a renderer binds is assembled by the
-// extractor (SceneExtractor via ShaderExtract.hpp::selectShader); this System
-// runs the same selection over every Appearance so the scene sees the events
+// extractor uses the selection from this System so the scene sees the events
 // §31.3.2 defines, and so ROUTEs and Scripts can react to them:
 //   * isValid: emitted for each evaluated supported candidate when first
 //     evaluated, when its validity changes, and after every activate `TRUE`.
 //     A candidate whose part url is still Pending emits nothing until it
 //     resolves (the System retries each tick).
 //   * isSelected: `TRUE` when a shader becomes the selection of at least one
-//     Appearance, `FALSE` when it stops being selected anywhere.
-//   * Re-evaluation happens after any write to Appearance.shaders, a shader's
-//     parts/programs, or a part's url/load/sourceCode/type, and on activate
-//     `TRUE`. Edits take effect immediately; activate re-resolves urls and
-//     re-runs the validator (an interpretation recorded in the requirements
-//     audit: §31.3.2 leaves activation conditions to each language).
+//     Appearance, `FALSE` when it stops being selected anywhere or is first
+//     skipped because its language is unsupported (§31.2.2.3).
+//   * Annex I GLSL parts are staged after source or part-list edits. The
+//     executable is linked on initial availability and on activate TRUE.
 //   * A §9.3.2 autoRefresh of any url node (UrlRefreshSystem) re-evaluates,
 //     so a refreshed part's source is fetched and validated again.
 // Selection logic and its options live in runtime/extract/ShaderExtract.hpp.
@@ -31,9 +28,11 @@
 
 #include <any>
 #include <cstdint>
+#include <optional>
 #include <string>
 #include <unordered_map>
 #include <unordered_set>
+#include <utility>
 #include "CoreTypes.hpp"
 
 namespace x3d::runtime {
@@ -51,10 +50,21 @@ public:
       dirty_ = true;
       listen(node, ctx, {"shaders"});
     } else if (auto *shader = dynamic_cast<x3d::nodes::X3DShaderNode *>(node)) {
+      if (auto *composed = dynamic_cast<x3d::nodes::ComposedShader *>(node)) {
+        composed_.try_emplace(composed);
+        dirty_ = true;
+      }
       shader->setOnActivateHandler(
           ctx.guardCallback(*this, [this, node](const SFBool &v) {
             if (!v) return;
-            forced_.insert(node);
+            if (const auto *composed = dynamic_cast<const x3d::nodes::ComposedShader *>(node)) {
+              auto &state = composed_[composed];
+              state.linkRequested = true;
+              state.explicitLink = true;
+              for (const auto &part : composed->getParts()) stages_.erase(part.get());
+            } else {
+              forced_.insert(node);
+            }
             dirty_ = true;
           }));
       listen(node, ctx, {"parts", "programs", "url", "load"});
@@ -67,33 +77,159 @@ public:
   void detach(X3DNode *node, X3DExecutionContext &ctx) override {
     if (auto *shader = dynamic_cast<x3d::nodes::X3DShaderNode *>(node))
       shader->setOnActivateHandler({});
+    if (const auto *composed = dynamic_cast<const x3d::nodes::ComposedShader *>(node))
+      composed_.erase(composed);
+    stages_.erase(node);
     if (appearances_.erase(node)) dirty_ = true;
-    if (lastSelected_.erase(node) | lastValid_.erase(node)) dirty_ = true;
+    if (lastSelected_.erase(node) | lastValid_.erase(node) | lastUnsupported_.erase(node))
+      dirty_ = true;
     forced_.erase(node);
     ctx.removeFieldWriteListeners(node);
   }
 
   inline void update(double now, X3DExecutionContext &ctx) override;
+  inline extract::ShaderSelection select(const X3DNode *appearance,
+                                         const X3DExecutionContext &ctx);
+  struct PartLoad {
+    extract::shader_detail::SourceState source;
+    bool compiled;
+    std::uint64_t refreshGeneration;
+  };
+  std::optional<PartLoad> partLoad(const X3DNode *part) const {
+    if (!options_.compiler) return std::nullopt;
+    const auto entry = stages_.find(part);
+    if (entry == stages_.end()) return std::nullopt;
+    const auto &stage = entry->second;
+    return PartLoad{stage.sourceStatus, stage.status == extract::shader_detail::SourceState::Ready,
+                    stage.refreshGeneration};
+  }
 
 private:
   void listen(X3DNode *node, X3DExecutionContext &ctx,
               std::unordered_set<std::string> fields) {
     ctx.addNodeFieldWriteListener(
-        node, ctx.guardCallback(*this, [this, fields = std::move(fields)](
-                                           const FieldAddress &a) {
-          if (fields.count(a.field)) dirty_ = true;
+        node, ctx.guardCallback(*this, [this, fields = std::move(fields)](const FieldAddress &a) {
+          if (!fields.count(a.field)) return;
+          stages_.erase(a.node);
+          dirty_ = true;
         }));
   }
 
+  struct StagedPart {
+    extract::ShaderStageDesc stage;
+    extract::shader_detail::SourceState sourceStatus = extract::shader_detail::SourceState::Failed;
+    extract::shader_detail::SourceState status = extract::shader_detail::SourceState::Failed;
+    std::string error;
+    std::size_t nextUrl = 0;
+    std::uint64_t tick = 0;
+    std::uint64_t refreshGeneration = 0;
+  };
+
+  struct ComposedProgram {
+    std::optional<extract::ShaderProgramDesc> linked;
+    extract::ShaderValidation lastLink;
+    bool linkRequested = true;
+    bool explicitLink = false;
+    bool reportLink = false;
+  };
+
+  inline const StagedPart &stageFor(const x3d::nodes::ShaderPart &part, const X3DExecutionContext &ctx);
+  inline bool selectComposed(const x3d::nodes::ComposedShader &shader,
+                             const X3DExecutionContext &ctx,
+                             extract::ShaderCandidate &candidate, extract::ShaderProgramDesc &program);
+
   extract::ShaderOptions options_;
   std::unordered_set<X3DNode *> appearances_;
+  std::unordered_map<const x3d::nodes::ComposedShader *, ComposedProgram> composed_;
+  std::unordered_map<const X3DNode *, StagedPart> stages_;
   std::unordered_map<const X3DNode *, bool> lastSelected_;
   std::unordered_map<const X3DNode *, bool> lastValid_;
+  std::unordered_set<const X3DNode *> lastUnsupported_;
   std::unordered_set<const X3DNode *> forced_; // activate `TRUE` since last update
   bool dirty_ = true;
   bool retry_ = false; // a candidate's url was Pending
   std::uint64_t refreshRevision_ = 0; // UrlRefreshSystem::revision() last seen
 };
+
+inline const ShaderSystem::StagedPart &ShaderSystem::stageFor(const x3d::nodes::ShaderPart &part,
+                                                              const X3DExecutionContext &ctx) {
+  using extract::shader_detail::SourceState;
+  const auto tick = ctx.tickGeneration();
+  const auto *refresh = ctx.findSystem<UrlRefreshSystem>();
+  const auto refreshGeneration = refresh ? refresh->generation(&part) : 0;
+  auto [entry, inserted] = stages_.try_emplace(&part);
+  auto &stage = entry->second;
+  const bool restart = inserted || stage.refreshGeneration != refreshGeneration;
+  if (restart || (stage.status == SourceState::Pending && stage.tick != tick)) {
+    if (restart) stage = StagedPart{};
+    stage.tick = tick;
+    stage.refreshGeneration = refreshGeneration;
+    if (const auto type = extract::shader_detail::stageOf(part.getType())) {
+      stage.stage.stage = *type;
+      stage.status = extract::shader_detail::resolveStageSource(
+          part, part.getSourceCode(), options_, stage.stage, stage.nextUrl, stage.error);
+      stage.sourceStatus = stage.status == SourceState::Failed && !stage.error.empty()
+          ? SourceState::Ready : stage.status;
+    } else {
+      stage.error = "unknown part type '" + part.getType() + "'";
+    }
+  }
+  retry_ |= stage.status == SourceState::Pending;
+  return stage;
+}
+
+inline bool ShaderSystem::selectComposed(const x3d::nodes::ComposedShader &shader,
+                                         const X3DExecutionContext &ctx,
+                                         extract::ShaderCandidate &candidate,
+                                         extract::ShaderProgramDesc &program) {
+  using extract::shader_detail::SourceState;
+  auto &state = composed_[&shader];
+  if (state.linkRequested) {
+    extract::ShaderProgramDesc replacement;
+    replacement.language = "GLSL";
+    bool pending = false;
+    std::string failure;
+    for (const auto &object : shader.getParts()) {
+      const auto *part = dynamic_cast<const x3d::nodes::ShaderPart *>(object.get());
+      if (!part || !extract::shader_detail::hasStageSource(*part)) continue;
+      const auto &stage = stageFor(*part, ctx);
+      if (stage.status == SourceState::Ready) replacement.stages.push_back(stage.stage);
+      else if (stage.status == SourceState::Pending) pending = true;
+      else if (failure.empty()) failure = stage.error.empty() ? "part source unavailable" : stage.error;
+    }
+    if (pending && failure.empty()) {
+      candidate.pending = true;
+    } else {
+      state.linkRequested = false;
+      state.reportLink = std::exchange(state.explicitLink, false);
+      if (!failure.empty()) state.lastLink = {false, std::move(failure)};
+      else if (replacement.stages.empty()) state.lastLink = {false, "no parts"};
+      else {
+        extract::shader_detail::appendFields(shader, &ctx.authorFields(), replacement.fields);
+        state.lastLink = options_.validator ? options_.validator(replacement)
+                                           : extract::structuralShaderValidation(replacement);
+        if (state.lastLink.valid) {
+          replacement.fields.clear();  // values are live, independent of link lifetime
+          state.linked = std::move(replacement);
+        }
+      }
+    }
+  }
+  candidate.valid = state.lastLink.valid;
+  candidate.error = state.lastLink.error;
+  if (!state.linked) return false;
+  program = *state.linked;
+  extract::shader_detail::appendFields(shader, &ctx.authorFields(), program.fields);
+  return true;
+}
+
+inline extract::ShaderSelection ShaderSystem::select(const X3DNode *appearance,
+                                                       const X3DExecutionContext &ctx) {
+  return extract::selectShader(appearance, &ctx.authorFields(), options_,
+      [&](const auto &shader, auto &candidate, auto &program) {
+        return selectComposed(shader, ctx, candidate, program);
+      });
+}
 
 inline void ShaderSystem::update(double, X3DExecutionContext &ctx) {
   if (const auto *refresh = ctx.findSystem<UrlRefreshSystem>();
@@ -105,12 +241,21 @@ inline void ShaderSystem::update(double, X3DExecutionContext &ctx) {
   dirty_ = false;
   retry_ = false;
 
+  // Download and compile edits independently of link requests and selection.
+  for (const auto &[shader, state] : composed_) {
+    if (!extract::isSupportedShaderLanguage(shader->getLanguage())) continue;
+    for (const auto &object : shader->getParts())
+      if (const auto *part = dynamic_cast<const x3d::nodes::ShaderPart *>(object.get());
+          part && extract::shader_detail::hasStageSource(*part))
+        stageFor(*part, ctx);
+  }
+
   std::unordered_map<const X3DNode *, bool> valid;
-  std::unordered_set<const X3DNode *> selected;
+  std::unordered_set<const X3DNode *> selected, unsupported;
   for (X3DNode *app : appearances_) {
-    const extract::ShaderSelection sel =
-        extract::selectShader(app, &ctx.authorFields(), options_);
+    const extract::ShaderSelection sel = select(app, ctx);
     for (const auto &c : sel.candidates) {
+      if (!c.languageSupported) unsupported.insert(c.node);
       if (!c.supported) continue;
       if (c.pending) {
         retry_ = true;
@@ -126,7 +271,9 @@ inline void ShaderSystem::update(double, X3DExecutionContext &ctx) {
   };
   for (const auto &[node, v] : valid) {
     auto it = lastValid_.find(node);
-    if (it == lastValid_.end() || it->second != v || forced_.count(node)) {
+    auto state = composed_.find(dynamic_cast<const x3d::nodes::ComposedShader *>(node));
+    const bool explicitLink = state != composed_.end() && std::exchange(state->second.reportLink, false);
+    if (it == lastValid_.end() || it->second != v || explicitLink || forced_.count(node)) {
       lastValid_[node] = v;
       post(node, "isValid", v);
     }
@@ -135,8 +282,12 @@ inline void ShaderSystem::update(double, X3DExecutionContext &ctx) {
     if (was && !selected.count(node)) {
       was = false;
       post(node, "isSelected", false);
+      if (unsupported.contains(node)) lastUnsupported_.insert(node);
     }
   }
+  for (const X3DNode *node : unsupported)
+    if (!lastUnsupported_.contains(node)) post(node, "isSelected", false);
+  lastUnsupported_ = std::move(unsupported);
   for (const X3DNode *node : selected) {
     bool &was = lastSelected_[node];
     if (!was) {

@@ -88,15 +88,27 @@ public:
   // The viewer position of a RenderedTexture's scene, for LOD choices there.
   // Unset: the navigation layer's viewer.
   std::function<SFVec3f(const X3DNode *)> renderedEye;
+  const ForcedLodLevels *forcedLodLevels = nullptr;
 
-  // Mean of the upper-3x3 column norms: uniform scale is exact; non-uniform
-  // scale uses the documented isotropic approximation for global and local fog.
-  static float worldScale(const Mat4 &m) {
-    auto norm = [&](int c) {
-      const float x = m.m[c * 4 + 0], y = m.m[c * 4 + 1], z = m.m[c * 4 + 2];
-      return std::hypot(double(x), double(y), double(z));
-    };
-    return static_cast<float>((norm(0) + norm(1) + norm(2)) / 3.0);
+  // The legacy scalar distance is measured using the mean ancestor scale.
+  static float worldScale(const Mat4 &world) {
+    const auto norm = [](const SFVec3f &v) { return std::hypot(double(v.x), double(v.y), double(v.z)); };
+    return static_cast<float>((norm(world.transformDirection({1, 0, 0})) +
+                               norm(world.transformDirection({0, 1, 0})) +
+                               norm(world.transformDirection({0, 0, 1}))) / 3.0);
+  }
+
+  // §24.4.2 and §24.4.4 measure distance in the fog frame. Retain the
+  // scaled range for existing consumers and map into the same scaled units.
+  // For singular placements the existing isotropic approximation still applies.
+  static void resolveDistanceFrame(const Mat4 &world, float &range, Mat4 &worldToDistance) {
+    if (range <= 0.0f) return;
+    const float scale = worldScale(world);
+    range *= scale;
+    Mat4 frame = world;
+    frame.m[12] = frame.m[13] = frame.m[14] = 0.0f;
+    if (const auto inverse = frame.tryInverse())
+      worldToDistance = Mat4::scale({scale, scale, scale}) * *inverse;
   }
 
 private:
@@ -112,7 +124,7 @@ private:
     f.fogType = (tok == "EXPONENTIAL") ? FogDesc::Type::Exponential
                                        : FogDesc::Type::Linear;
     f.visibilityRange = geombounds::getField<float>(n, "visibilityRange", 0.0f);
-    f.visibilityRange *= worldScale(worldM);
+    resolveDistanceFrame(worldM, f.visibilityRange, f.worldToFogDistance);
     f.scopePath.assign(path.begin(), path.begin() + scopeDepth);
     f.scopeRoot = f.scopePath.empty() ? nullptr : f.scopePath.back();
     return f;
@@ -149,7 +161,7 @@ private:
     const std::size_t childScopeDepth = isGroupingNode(n) ? path.size() : scopeDepth;
     const std::string typeName = n->nodeTypeName();
     if (typeName == "Switch" || typeName == "LOD") {
-      if (auto child = traversedChild(*n, here, eyeWorld))
+      if (auto child = traversedChild(*n, here, eyeWorld, forcedLodLevels, path))
         walk(child.get(), here, path, childScopeDepth, out, budget, eyeWorld,
              projection, frames, dependencies);
     } else {

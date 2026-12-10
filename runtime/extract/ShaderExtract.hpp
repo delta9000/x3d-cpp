@@ -58,6 +58,7 @@ namespace x3d::runtime::extract {
 struct ShaderCandidate {
   const X3DNode *node = nullptr;
   bool supported = false; // node type + language this host runs
+  bool languageSupported = false;
   bool valid = false;     // meaningful only when supported
   bool pending = false;   // a url is still loading; retry later
   std::string error;
@@ -145,38 +146,47 @@ inline std::optional<std::string> decodeDataUrl(const std::string &url) {
 
 enum class SourceState { Ready, Pending, Failed };
 
-/// Resolve one ShaderPart/ShaderProgram's source text.
-inline SourceState resolveSource(const X3DNode &part, const SFString &inlineSource,
-                                 const ShaderOptions &opts, std::string &out) {
-  if (!inlineSource.empty()) {
-    out = inlineSource;
-    return SourceState::Ready;
-  }
-  const auto *uo = dynamic_cast<const x3d::nodes::X3DUrlObject *>(&part);
-  if (!uo || !uo->getLoad()) return SourceState::Failed;
-  bool pending = false;
-  for (const std::string &url : uo->getUrl()) {
-    if (url.size() >= 5 && upperAscii(url.substr(0, 5)) == "DATA:") {
-      if (auto text = decodeDataUrl(url)) {
-        out = std::move(*text);
-        return SourceState::Ready;
+template <class StageNode> bool hasStageSource(const StageNode &part) {
+  return !part.getSourceCode().empty() || !part.getUrl().empty();
+}
+
+/// Read and, when a stage compiler is supplied, compile candidates in URL
+/// order. A pending candidate keeps the cursor so the next tick resumes there.
+inline SourceState resolveStageSource(const x3d::nodes::X3DUrlObject &part, const SFString &inlineSource,
+                                      const ShaderOptions &opts, ShaderStageDesc &stage,
+                                      std::size_t &next, std::string &error) {
+  const auto accept = [&](std::string source) {
+    stage.source = std::move(source);
+    if (opts.compiler) {
+      auto result = opts.compiler(stage);
+      if (!result.valid) {
+        error = result.error.empty() ? "part compilation failed" : std::move(result.error);
+        stage.source.clear();
+        return false;
       }
+    }
+    error.clear();
+    return true;
+  };
+  if (!inlineSource.empty())
+    return accept(inlineSource) ? SourceState::Ready : SourceState::Failed;
+  if (!part.getLoad()) return SourceState::Failed;
+  const auto &urls = part.getUrl();
+  for (; next < urls.size(); ++next) {
+    const auto &url = urls[next];
+    if (url.empty()) continue;
+    if (url.size() >= 5 && upperAscii(url.substr(0, 5)) == "DATA:") {
+      if (auto text = decodeDataUrl(url); text && accept(std::move(*text)))
+        return SourceState::Ready;
       continue;
     }
     if (!opts.resolver) continue;
-    AssetResult r = opts.resolver(url, AssetKind::Shader);
-    if (r.ready()) {
-      out.assign(r.bytes.begin(), r.bytes.end());
+    const auto resource = opts.resolver(url, AssetKind::Shader);
+    if (resource.pending()) return SourceState::Pending;
+    if (resource.ready() && accept({resource.bytes.begin(), resource.bytes.end()}))
       return SourceState::Ready;
-    }
-    // §9.2.1-style fallback: a pending earlier entry blocks the later ones, so
-    // the preferred url wins once it arrives.
-    if (r.pending()) {
-      pending = true;
-      break;
-    }
   }
-  return pending ? SourceState::Pending : SourceState::Failed;
+  return SourceState::Failed;
 }
 
 inline X3DFieldValue fieldValueOf(X3DFieldType type, const std::any &v) {
@@ -350,27 +360,26 @@ inline void evaluate(const X3DNode &shader, const DynamicFieldStore *store,
                      const ShaderOptions &opts, ShaderCandidate &cand,
                      ShaderProgramDesc &desc) {
   desc.language = "GLSL";
-  auto addStage = [&](const X3DNode &part, const SFString &type,
-                      const SFString &inlineSource) -> bool {
-    const auto stage = stageOf(type);
+  auto addStage = [&](const auto &part) -> bool {
+    if (!hasStageSource(part)) return true;
+    const auto stage = stageOf(part.getType());
     if (!stage) {
-      cand.error = "unknown part type '" + type + "'";
+      cand.error = "unknown part type '" + part.getType() + "'";
       return false;
     }
-    std::string source;
-    switch (resolveSource(part, inlineSource, opts, source)) {
+    ShaderStageDesc s;
+    s.stage = *stage;
+    std::size_t next = 0;
+    switch (resolveStageSource(part, part.getSourceCode(), opts, s, next, cand.error)) {
       case SourceState::Ready: break;
       case SourceState::Pending:
         cand.pending = true;
         cand.error = "part source still loading";
         return false;
       case SourceState::Failed:
-        cand.error = "part source unavailable";
+        if (cand.error.empty()) cand.error = "part source unavailable";
         return false;
     }
-    ShaderStageDesc s;
-    s.stage = *stage;
-    s.source = std::move(source);
     desc.stages.push_back(std::move(s));
     return true;
   };
@@ -379,14 +388,14 @@ inline void evaluate(const X3DNode &shader, const DynamicFieldStore *store,
     for (const auto &p : cs->getParts()) {
       auto *part = dynamic_cast<const x3d::nodes::ShaderPart *>(p.get());
       if (!part) continue;
-      if (!addStage(*part, part->getType(), part->getSourceCode())) return;
+      if (!addStage(*part)) return;
     }
     appendFields(shader, store, desc.fields);
   } else if (auto *ps = dynamic_cast<const x3d::nodes::ProgramShader *>(&shader)) {
     for (const auto &p : ps->getPrograms()) {
       auto *prog = dynamic_cast<const x3d::nodes::ShaderProgram *>(p.get());
-      if (!prog) continue;
-      if (!addStage(*prog, prog->getType(), prog->getSourceCode())) return;
+      if (!prog || !hasStageSource(*prog)) continue;
+      if (!addStage(*prog)) return;
       appendFields(*prog, store, desc.fields);
     }
   }
@@ -408,9 +417,13 @@ inline bool isSupportedShaderLanguage(const std::string &language) {
 }
 
 /// §31.2.2.3: the first supported, valid shader in `appearance.shaders`.
+using ComposedShaderSelection = std::function<bool(const x3d::nodes::ComposedShader &,
+                                                    ShaderCandidate &, ShaderProgramDesc &)>;
+
 inline ShaderSelection selectShader(const X3DNode *appearance,
                                     const DynamicFieldStore *authorFields,
-                                    const ShaderOptions &opts) {
+                                    const ShaderOptions &opts,
+                                    const ComposedShaderSelection &composedSelection = {}) {
   ShaderSelection sel;
   auto *app = dynamic_cast<const x3d::nodes::Appearance *>(appearance);
   if (!app) return sel;
@@ -419,16 +432,23 @@ inline ShaderSelection selectShader(const X3DNode *appearance,
     if (!shader) continue;
     ShaderCandidate cand;
     cand.node = s.get();
-    cand.supported = (dynamic_cast<const x3d::nodes::ComposedShader *>(shader) ||
-                      dynamic_cast<const x3d::nodes::ProgramShader *>(shader)) &&
-                     isSupportedShaderLanguage(shader->getLanguage());
+    cand.languageSupported = isSupportedShaderLanguage(shader->getLanguage());
+    cand.supported = cand.languageSupported &&
+                     (dynamic_cast<const x3d::nodes::ComposedShader *>(shader) ||
+                      dynamic_cast<const x3d::nodes::ProgramShader *>(shader));
     if (!cand.supported) {
       sel.candidates.push_back(std::move(cand));
       continue;
     }
     ShaderProgramDesc desc;
-    shader_detail::evaluate(*s, authorFields, opts, cand, desc);
-    const bool chosen = cand.valid;
+    const auto *composed = dynamic_cast<const x3d::nodes::ComposedShader *>(shader);
+    bool chosen;
+    if (composed && composedSelection) {
+      chosen = composedSelection(*composed, cand, desc);
+    } else {
+      shader_detail::evaluate(*s, authorFields, opts, cand, desc);
+      chosen = cand.valid;
+    }
     sel.candidates.push_back(cand);
     if (chosen) {
       sel.selected = s.get();

@@ -15,7 +15,7 @@ related:
 
 ## Purpose
 
-The Key-Device Sensor System drives the ISO/IEC 19775-1 §21 keyboard sensor cluster — `KeySensor` (§21.4.1) and `StringSensor` (§21.4.2). Each tick it drains the discrete `KeyState::events` queue that the embedding consumer fills between ticks, coalesces multiple events targeting the same output field into a single last-wins event per the §4.4.8.3 one-event-per-field-per-timestamp rule, posts the spec-mandated outputs to every enabled sensor, and then clears the queue.
+The Key-Device Sensor System drives the ISO/IEC 19775-1 §21 keyboard sensor cluster — `KeySensor` (§21.4.1) and `StringSensor` (§21.4.2). Each tick it drains the discrete `KeyState::events` queue that the embedding consumer fills between ticks, coalesces multiple events targeting the same output field into a single last-wins event per the §4.4.8.3 one-event-per-field-per-timestamp rule, posts the outputs for the current keyboard owner, and then clears the queue.
 
 The same `KeyState` struct also exposes a `held` set and a monotonic `revision` counter that `NavigationSystem` reads for continuous key-held navigation — these are orthogonal to the discrete event queue and are not consumed or cleared by this system.
 
@@ -82,13 +82,12 @@ public:
 
 ### Focus arbitration (§21.2)
 
-"Only one key device sensor may be active at a time": when a KeySensor or
-StringSensor receives `enabled` TRUE, the system sends `enabled` FALSE to every
-other enabled key device sensor (KDS-6), through an
-`X3DExecutionContext::addFieldWriteListener` hook. The same hook sets `isActive`
-TRUE on the sensor that was enabled, before any key is typed, and FALSE on one
-that loses `enabled` while active. A StringSensor enabled this way is already
-active when typing begins, so its first character sends no second TRUE.
+The first enabled sensor in scene attachment order owns the initial keyboard
+input. The last explicit `enabled` TRUE accepted by the event cascade claims
+ownership. Reconciliation sends `enabled` FALSE to the other enabled sensors
+and deactivates a displaced owner. It activates an explicit claimant before
+processing keyboard input. A newly attached default-enabled sensor yields to
+the current owner, and removing an owner releases its claim.
 
 ### KeySensor outputs per tick
 

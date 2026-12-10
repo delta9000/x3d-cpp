@@ -31,7 +31,8 @@ related:
 | `detach(node, ctx)` | Removes the node and its connections from the built-in graph, including any splitter taps. |
 | `render(frames, sampleRate, out, destIndex)` | Pulls mono PCM from the indexed destination, starting with index 0. |
 | `renderStereo(frames, sampleRate, outLR, destIndex)` | Pulls stereo PCM in interleaved left/right order from the indexed destination. |
-| `renderChannels(frames, sampleRate, channels, out, destIndex)` | Pulls 1 to 32 interleaved channels from the indexed destination. |
+| `renderChannels(frames, sampleRate, channels, out, destIndex)` | Pulls 1 to 32 interleaved channels from the indexed destination. Lanes beyond an `AudioDestination`'s live capacity carry silence. |
+| `renderAllDestinations(frames, sampleRate, channels, audible)` | Renders the indexed audible destinations and delivers stream blocks in one call. The built-in backend shares each live input block across the outputs. |
 | `setAudioInputOpener(opener)` | Opens live input for `StreamAudioSource` and `MicrophoneSource` (see [Live audio](#live-audio)). Setting it reopens every attached source. |
 | `setAudioOutputSink(sink)` | Receives each `StreamAudioDestination` block. |
 | `renderStreams(frames, sampleRate, channels)` | Renders every stream destination at 1 to 32 interleaved channels and passes each block to the sink. |
@@ -64,21 +65,25 @@ snapshot reads on each built-in backend instance.
 | Node | Built-in behavior |
 |---|---|
 | `Gain` | Multiplies the input by `gain`. |
-| `BiquadFilter` | Applies low-pass, high-pass, band-pass, notch, or all-pass filtering. Lowshelf, highshelf, and peaking use a flat response: X3D has no dB gain field, and Web Audio's default 0 dB gain is flat too. Non-finite `frequency`, `detune` or `qualityFactor` pass the input through; a non-finite output sample renders as 0 and restarts the filter state. |
+| `BiquadFilter` | Renders all eight filter modes and updates frequency, detune, type, Q, and gain during playback. The shelf and peaking modes use `gain` in decibels. The shelf modes have a fixed monotonic slope and ignore `qualityFactor`. Invalid active parameters pass the input through. A non-finite output sample renders as 0 and restarts the filter state. |
 | `Delay` | Delays each channel by `delayTime` clamped to `[0, maxDelayTime]`, then applies `gain`. As in Web Audio, `maxDelayTime` is capped at 180 s. |
-| `DynamicsCompressor` | Applies soft-knee compression using `threshold`, `knee`, `ratio`, `attack`, `release`, and `gain`. The next tick publishes the last rendered gain reduction in dB. |
-| `WaveShaper` | Looks up each sample in `curve` by linear interpolation and applies `gain`. An empty curve passes through. `2X` and `4X` shape at that multiple of the render rate (see [Oversampling](#oversampling)). |
-| `Analyser` | Measures the input and passes it through with the processing `gain`. |
-| `Convolver` | Applies `buffer` as one mono impulse response at the render sample rate to each input channel and applies `gain`. The node has no field for the channel count of `buffer`, so it is read as one channel. |
+| `DynamicsCompressor` | Applies soft-knee compression using `threshold`, `knee`, `ratio`, `attack`, `release`, and `gain`. Threshold ranges from −100 to 0 dB and ratio from 1 to 20, following the X3D UOM and the cited Web Audio Recommendation. The knee starts at threshold. Attack and release set the time per 10 dB of gain change. The next tick publishes the nonnegative attenuation in dB, or zero after a silent block. |
+| `WaveShaper` | Looks up each sample in the current `curve` by linear interpolation and applies `gain`. An empty curve applies gain alone. `2X` and `4X` shape at that multiple of the render rate (see [Oversampling](#oversampling)). |
+| `Analyser` | Passes PCM through unchanged. The processing `gain` scales the analysis samples, and the timing fields control when measurements update. |
+| `Convolver` | Applies `buffer` as one mono impulse response at the render sample rate to each input channel and applies `gain`. The installed response uses the `normalize` value captured when the buffer is written. The flat Part 1 `buffer` field is read as one channel. For a stereo impulse-response matrix, split the input and route each input-to-output path through a separate mono `Convolver`, then merge the two output channels. |
 
 Disabled processors pass the mixed input through. A bypassed analyser keeps
 its last snapshot.
 
-A processor that stops keeps rendering for `tailTime` seconds with silent
-input, so a delay, filter, compressor, shaper, or convolver rings out; then it
-is silent. Gain and Analyser always have a zero tail (§16.4.12, §16.4.1), so
-they are silent from the stop. A negative or non-finite `tailTime` is zero.
-Starting again ends the tail. Pausing holds the node's state without a tail.
+A processor can keep rendering for `tailTime` seconds after its last input
+stops supplying frames or its own clock stops. Zero samples from a running
+source are ordinary PCM. A finite buffer can end within a render block, and
+one processor's tail can feed another processor. The first sample at or
+after the tail duration is silent. Gain and Analyser always have a
+zero tail (§16.4.12, §16.4.1). A stopped Gain emits silence, and a stopped
+Analyser continues passing PCM through with measurement suspended. A negative
+or non-finite `tailTime` is zero. Starting again ends the tail. Pausing
+suspends processing without a tail.
 
 ### Oversampling
 
@@ -87,7 +92,8 @@ Starting again ends the tail. Pausing holds the node's state without a tail.
 render Nyquist), apply the curve at the higher rate, filter again, and keep
 every second or fourth sample. Harmonics the curve creates above the render
 Nyquist are filtered instead of folding back. The filters delay the output by
-31.75 render samples. Changing `oversample` restarts the filter history.
+31.75 render samples. Changing `oversample` or switching into or out of an
+empty curve restarts the filter history.
 
 An active convolver with an empty `buffer` emits silence. Replacing `buffer`
 or stopping the convolver with a zero `tailTime` clears its history; with a
@@ -128,8 +134,8 @@ are Web Audio methods, not X3D fields, so the host reads them through
 
 | Node | Built-in behavior |
 |---|---|
-| `ChannelMerger` | Mixes each of the first 32 `children` to mono, applies `gain`, and places it in the corresponding channel. Empty child slots contribute silence. Disabled, it mixes its inputs as any node does, without `gain`. |
-| `ChannelSplitter` | Exposes the mixed channels separately. Each of the first 32 `outputs` receives the mono channel at its index. Wire those receiving nodes downstream to hear their output. A direct child connection can carry the mixed block to a `ChannelSelector`. Disabled, every output receives the whole input. |
+| `ChannelMerger` | Mixes each of the first 32 `children` to mono, applies `gain`, and places it in the corresponding channel of one output stream. Empty child slots contribute silence. Disabled, it mixes its inputs as any node does, without `gain`. |
+| `ChannelSplitter` | Exposes the mixed channels separately. Each `outputs` entry receives the mono channel at its index. Entries beyond the available bus width receive silence while enabled. Wire those receiving nodes downstream to hear their output. A direct child connection can carry the mixed block to a `ChannelSelector`. Disabled, every output receives the whole input. |
 | `ChannelSelector` | Emits the zero-based `channelSelection` as mono after mixing the inputs. A missing channel emits silence. Disabled, it passes every channel through without `gain`. |
 
 | `channelCountMode` | Mixing width |
@@ -157,20 +163,37 @@ host's requested width using the speaker rules and applies
 
 ## Spatial sound
 
-`SpatialSound` uses equal-power panning, or [HRTF](#hrtf) when enabled, and the Linear, Inverse, or
-Exponential distance model. The panner takes the source's world `location`
-and the listener's world `position` and `orientation`.
+`SpatialSound` mixes graph inputs before panning. Its equal-power path mixes
+to at most two channels and pans by horizontal azimuth. `enableHRTF` selects
+the [HRTF path](#hrtf) when spatialization is enabled. The panner takes the
+source's world `location` and the listener's world `position` and `orientation`.
+
+The Linear, Inverse, and Exponential distance models hold the gain reached at
+`maxDistance` for more distant sources. Cone gain interpolates between the
+inner and outer angles. `intensity` uses the same decibel mapping as
+[classic Sound](#sound-node).
 
 | Listener source | Rule |
 |---|---|
 | Host override | `setListener` wins over the scene. |
-| Scene | The first enrolled `ListenerPointSource`, in scene order, that is `enabled` and `isActive` (its start/stop lifecycle runs in `SoundTimeSystem`). Each update re-selects, so toggling `enabled` or stopping the node switches listener. |
+| Scene | The first enrolled `ListenerPointSource` in the SpatialSound's layer that is `enabled` and `isActive`. Its start and stop lifecycle runs in `SoundTimeSystem`. |
 | None | The current view of the SpatialSound's layer (§16.4.13), as for `Sound`. |
 
-One listener serves the whole scene, as one Web Audio `AudioListener` does: a
-`ListenerPointSource` placed among an audio graph's `children` adds no signal,
-and further enabled listeners wait their turn. Changing listener is a jump for
-Doppler. `Sound` always listens from the view.
+Separate layers can use separate listeners at the same time. A listener
+change resets Doppler history for its panner. Classic `Sound` plays to the
+view. `SoundSystem::listener()` reports the default layer's listener or the
+global host override.
+
+A `ListenerPointSource` connected as an audio graph input mixes each traversed
+`Sound` and `SpatialSound` placement in its layer from its own pose. A
+processing node or destination can consume this signal. Connected listeners
+share the authored sources and keep separate spatialization and PCM cursors.
+The listener's gain applies to its own mix. Its mix is silent while it is
+disabled or inactive.
+
+The application supplies and drives the `AudioOutputSink` for stream
+destinations. The host controls whether streams from external scenes or
+prototypes may be recorded or forwarded.
 
 With `trackCurrentView` enabled, the listener takes its pose from the viewer
 in its layer. The panner applies source `gain` and `intensity` and listener
@@ -204,11 +227,20 @@ heard straight ahead. Distance, cone, gain, and Doppler apply as for panning.
 
 ### Sound node
 
-The classic `Sound` node uses its
-layer's viewer pose and the directional inner/outer ellipsoids defined by
-`minFront`, `minBack`, `maxFront`, and `maxBack`, read each tick so routes can
-animate them. It applies `intensity` and centers the signal when `spatialize`
-is false.
+Classic `Sound` uses its layer's viewer pose and the transformed ellipsoids
+defined by `minFront`, `minBack`, `maxFront`, and `maxBack`. The runtime
+reads those fields each tick so routes can animate them. At zero `intensity`
+the output is silent, and positive values follow the recommended decibel
+ramp. When `spatialize` is true, §16.2.3's squared pan factors apply to the
+left and right channels using the listener's horizontal azimuth. With
+`spatialize` false, a mono signal is centred and stereo channels keep their
+original balance.
+
+Only traversed scene placements of `Sound` and `SpatialSound` are audible.
+The runtime pans each placement using its transform and layer listener pose,
+then mixes the placements of a shared emitter into its existing destination.
+During rendering, a hidden placement continues pulling its input graph so
+playback resumes in phase when a Switch, LOD, or layer makes it visible again.
 
 A `Sound` or `SpatialSound` with `enabled` FALSE renders silence and is never
 an active voice.
@@ -222,13 +254,14 @@ Each update ranks every enrolled `Sound` and `SpatialSound` as a
 |---|---|
 | 1 | Active voices first: a source feeding the node, through any processing nodes, is active and not paused |
 | 2 | Decreasing `priority` (clamped to [0, 1]) |
-| 3 | For priority above 0.5, increasing time since the latest `startTime` of its active sources |
-| 4 | Decreasing level at the listener: the ellipsoid model and `intensity` for Sound; distance model, cone, `intensity` and `gain` for SpatialSound (`runtime/sound/Attenuation.hpp`, the formulas the built-in panner renders with) |
+| 3 | For priority above 0.5, decreasing `startTime` of `Sound.source`, or the latest active graph source when there is no assigned media source |
+| 4 | Decreasing level at the listener: authored `intensity` times ellipsoid attenuation for Sound. SpatialSound uses the distance model, cone, `intensity` and `gain`. Shared nodes use the strongest audible placement. |
 
 | `SoundVoice` field | Meaning |
 |---|---|
 | `node`, `destination` | The Sound or SpatialSound and its render index |
-| `enabled` | Its `enabled` field; a disabled voice is never active |
+| `enabled` | Its `enabled` field. A disabled voice is never active. |
+| `traversed` | Whether the emitter has a traversed scene placement. An emitter hidden by scene traversal is never active. |
 | `priority`, `active`, `startTime`, `level` | The ranking keys |
 | `playing` | Within `maxVoices()` (every active voice when there is no limit) |
 
@@ -242,10 +275,10 @@ that destination and is not a voice.
 
 | Node | Input and playback |
 |---|---|
-| `OscillatorSource` | Uses `frequency`, `detune`, and `gain`. `periodicWave` selects a built-in waveform or custom real and imaginary harmonic terms. Custom waves ignore the DC bin and normalize the peak to 1. A disabled `PeriodicWave` is ignored, leaving a sine. Waveform changes preserve phase. |
-| `AudioClip` | Tries `url` entries through `setAssetResolver` and decodes bytes through `setAudioDecoder`, once `load` is TRUE (§9.3.2). Pending loads retry each tick. A successful load emits `duration_changed`. Playback uses `gain` and the `pitch` captured at activation. |
-| `BufferAudioSource` | Reads `buffer` as interleaved PCM and averages channels to mono. An empty `buffer` loads `url` like `AudioClip`, honouring `load`, and posts the decoded rate as `sampleRate` when none is authored. `bufferDuration` limits the frames used. A zero rate with an authored buffer uses 44100 Hz for DSP and leaves the duration unknown to the lifecycle. `length`, `bufferlength` (the UOM's name) and `bufferLength` (the standard's) report the frames used. Playback uses `gain` and `playbackRate` × detune captured at activation; a negative rate plays in reverse. With `loop`, playback wraps from `loopEnd` to `loopStart` (seconds); `loopEnd` 0 means the end, and an empty region loops the whole buffer. |
-| `StreamAudioSource` | Plays the host input opened for `streamIdentifier`, scaled by `gain`, while enabled and active. |
+| `OscillatorSource` | Uses `frequency`, `detune`, and `gain`. `periodicWave` selects a built-in waveform or custom real and imaginary harmonic terms. Built-in waveforms use the Web Audio Fourier phase and omit harmonics above Nyquist. Custom waves ignore the DC bin, use zero for an omitted array, and normalize the peak on an oversampled grid. Supplied custom arrays need at least two entries and must have equal length when both are present. An invalid pair renders silence until corrected. A disabled `PeriodicWave` is ignored, leaving a sine. Waveform and pitch changes preserve phase. A new run after stopping starts at zero phase. |
+| `AudioClip` | Tries `url` entries through `setAssetResolver` and decodes bytes through `setAudioDecoder`, once `load` is TRUE (§9.3.2). Pending loads retry each tick. A changed URL or `load` value invalidates the previous PCM, and `duration_changed` reports the unpitched duration or minus one while unavailable. PCM starts at the current clip phase after a late decode or missed audio pulls. Consecutive pulls at one scene timestamp advance continuously. Playback uses `gain` and the `pitch` captured at activation. A non-looping clip plays one pass. |
+| `BufferAudioSource` | Reads authored `buffer` PCM as consecutive channel planes and keeps the channels separate. Changes to authored PCM, channel count, or sample rate replace the buffer. An empty `buffer` loads decoded PCM channel planes from `url`, honours `load`, and posts the decoded `sampleRate`. Setting `load` to false or changing `url` releases the old URL audio. Authored PCM takes precedence over a URL. `bufferDuration` reports the frame count divided by the sample rate. A zero authored rate uses 44100 Hz for DSP and leaves the duration unknown to the lifecycle. `length`, `bufferlength` and `bufferLength` report frames, and `channelCount` reports the output width. Playback uses `gain` and the `playbackRate` × detune value captured at activation. A negative rate plays in reverse. A non-looping source is silent after the final frame. With `loop`, playback wraps from `loopEnd` to `loopStart` in seconds. A zero or oversized end means the end of the buffer. A start at or beyond the end repeats the final frame. An inverted region within the buffer loops the whole buffer. |
+| `StreamAudioSource` | Plays the host input opened for `streamIdentifier`, scaled by `gain`, while enabled and active. `channelCount` reports the latest measured width and resets to zero when the input changes or is unavailable. |
 | `MicrophoneSource` | Plays the host input opened for `mediaDeviceID`, scaled by `gain`, while enabled and active. |
 | `MovieTexture` | Resolves a movie when `load` is true and passes its bytes to `setMovieAudioDecoder`. Successful audio decode emits `hasSound`. Playback uses `gain` and plays at `speed` × `pitch`, both captured at activation. The host supplies the movie duration separately through `reportMovieDuration`. |
 
@@ -253,16 +286,17 @@ A missing resolver or audio decoder leaves the associated file sources silent
 and pending: they load once the host sets them. An
 [autoRefresh](system-asset-io.md#autorefresh) of an AudioClip, a url
 BufferAudioSource or a MovieTexture decodes the media again and swaps the new
-Buffer in once it is Ready.
-`io::wav::makeWavDecoder()` decodes WAV PCM or float samples and downmixes to
-mono. `io::plmpeg::makePlMpegMovieAudioDecoder()` decodes MP2 audio from MPEG
+Buffer in once it is Ready. A BufferAudioSource refresh tries its selected
+URL first, then falls back to the other entries in order.
+`io::wav::makeWavDecoder()` decodes WAV integer PCM or float samples into separate
+channel planes. `io::plmpeg::makePlMpegMovieAudioDecoder()` decodes MP2 audio from MPEG
 program streams.
 
 | Other field or node | Limit |
 |---|---|
 | `AudioClip.description`, `BufferAudioSource.description` | Unused. |
-| `AcousticProperties` | Carried to the host on the render material (`MaterialDesc::acoustic`, [Extract](extract.md)); the built-in panner has no reflection or absorption model. |
-| `AudioDestination.maxChannelCount` | The render call determines the output width. |
+| `AcousticProperties` | The SDK exposes surface coefficients on `MaterialDesc::acoustic` ([Extract](extract.md)). A C++ acoustic backend can use `X3DExecutionContext::collide` in the active navigation layer to locate a surface, including a `Collision.proxy`, then resolve its material. The built-in panner models distance and direction. |
+| `AudioDestination.maxChannelCount` | Limits the destination mix, including zero for silence. Fixed-width render calls keep their requested layout. The host supplies the endpoint and chooses its format. |
 | `StreamAudioSource.channelCountMode`, `channelInterpretation` | These govern input mixing, and a source has no inputs. |
 
 ## Live audio
@@ -270,8 +304,8 @@ program streams.
 | Hook | Contract |
 |---|---|
 | `AudioInputOpener` | Called with an `AudioStreamRequest` (kind `Stream` or `Microphone`, the node, `streamIdentifier`, `mediaDeviceID`) when the source is built and when either field changes. It returns an `AudioInputCallback`, or null when the stream is unavailable. |
-| `AudioInputCallback` | Called once per render call while the source is enabled and active. It writes the requested frames at the render rate, interleaved, and returns 1 to 32 channels. Missing frames are silent. A panner's Doppler pitch does not apply to live input. |
-| `AudioOutputSink` | Receives an `AudioStreamOutput` per stream destination per `renderStreams` call: the node, `streamIdentifier`, `mediaDeviceID`, frame count, channel count, rate and samples. |
+| `AudioInputCallback` | Called once per audio block in the built-in backend while the source is enabled and active. It writes the requested frames at the render rate, interleaved, and returns 1 to 32 channels. Missing frames are silent. A panner's Doppler pitch does not apply to live input. |
+| `AudioOutputSink` | Receives an `AudioStreamOutput` per stream destination for each `renderStreams` or `renderAllDestinations` call: the node, `streamIdentifier`, `mediaDeviceID`, frame count, channel count, rate and samples. |
 
 `SoundTimeSystem` runs the start, stop, pause and resume lifecycle for stream
 and microphone sources and for `ListenerPointSource`. A disabled destination renders silence. Each update
@@ -286,7 +320,7 @@ since the previous update.
 | `runtime/sound/SoundSystem.hpp` | Scene attachment, scalar updates, voice ranking, and host render and analysis calls. |
 | `runtime/sound/Attenuation.hpp` | Ellipsoid, distance and cone level at the listener. |
 | `runtime/sound/dsp/BuiltinDspBackend.cpp` | Graph pull, channel mixing, and DSP. |
-| `runtime/sound/AudioDecoder.hpp` | Injected decoder from bytes to mono PCM. |
+| `runtime/sound/AudioDecoder.hpp` | Injected decoder from bytes to planar PCM. |
 | `runtime/sound/AudioStreams.hpp` | Live input requests and opener, stream destination blocks and sink. |
 | `x3d_sound_system`, `x3d_sound_immersive` | Graph construction, parameters, spatial rendering, and PCM playback. |
 | `x3d_sound_priority` | Voice ranking and `setMaxVoices`. |

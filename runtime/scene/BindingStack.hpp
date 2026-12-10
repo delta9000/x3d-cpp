@@ -6,6 +6,7 @@
 
 #include <algorithm>
 #include <functional>
+#include <iterator>
 #include <vector>
 
 namespace x3d::nodes { class X3DNode; }
@@ -17,7 +18,7 @@ using x3d::nodes::X3DNode;
 // when a viewpoint stack mutation emits a bound/unbound transition; read by
 // ViewpointBindSystem to distinguish §23.3.1 r5.1 (push: apply jump/retain)
 // from r6.3 (pop: restore stored offset). Reset to None after each post-cascade.
-enum class BindTransition { None, Push, Pop };
+enum class BindTransition { None, Push, Pop, UrlPush, UrlJump, PopContinuous, Reselect };
 
 class BindingStack {
 public:
@@ -27,6 +28,7 @@ public:
   using Emit = std::function<void(X3DNode *, bool)>;
 
   X3DNode *top() const { return stack_.empty() ? nullptr : stack_.back(); }
+  X3DNode *belowTop() const { return stack_.size() < 2 ? nullptr : stack_[stack_.size() - 2]; }
 
   // set_bind TRUE: move/push node to top.
   void bind(X3DNode *node, const Emit &emit) {
@@ -35,6 +37,18 @@ public:
     remove(node);
     stack_.push_back(node);
     if (prev) emit(prev, false);
+    emit(node, true);
+  }
+
+  // §23.2.5 menu selection removes the current entry. Avoid publishing a
+  // temporary bind of the entry below it when replacing the top.
+  void select(X3DNode *node, const Emit &emit) {
+    X3DNode *previous = top();
+    if (previous == node) return;
+    if (previous) stack_.pop_back();
+    remove(node);
+    stack_.push_back(node);
+    if (previous) emit(previous, false);
     emit(node, true);
   }
 
@@ -48,6 +62,14 @@ public:
     } else {
       remove(node); // non-top removal: no bound transition
     }
+  }
+
+  // Remove entries that will leave the scene before choosing the next top.
+  template <typename Predicate>
+  void removeBuriedIf(Predicate removed) {
+    if (stack_.size() < 2) return;
+    const auto topEntry = std::prev(stack_.end());
+    stack_.erase(std::remove_if(stack_.begin(), topEntry, removed), topEntry);
   }
 
   // Startup default-bind: push + announce bound (no previous-top semantics).

@@ -3,8 +3,43 @@
 
 #include "InlineExpand.hpp"
 #include "ResourceBudget.hpp"
+#include "SceneNames.hpp"
+#include "validate/ProfileFit.hpp"
+
+#include <optional>
+#include <utility>
 
 namespace x3d::runtime::inline_detail {
+// Expansion flattens nested Inline indices for routing. A deferred Inline
+// still uses the declarations of the document that owns the node.
+const Scene &containingScene(const Scene &scene, const std::shared_ptr<X3DNode> &node) {
+  for (const auto &[_, child] : scene.expandedInlineScenes)
+    if (child && child->nodeBaseUrls.contains(node))
+      return containingScene(std::as_const(*child), node);
+  return scene;
+}
+
+Scene &containingScene(Scene &scene, const std::shared_ptr<X3DNode> &node) {
+  return const_cast<Scene &>(containingScene(std::as_const(scene), node));
+}
+
+void inheritInlineSource(Scene &scene, const std::shared_ptr<X3DNode> &node,
+                         const std::shared_ptr<X3DNode> &source) {
+  auto &owner = containingScene(scene, source);
+  // Generated models come and go independently of their source document.
+  const auto expired = [](const auto &entry) { return entry.first.expired(); };
+  std::erase_if(scene.nodeBaseUrls, expired);
+  std::erase_if(scene.deferredInlineResolvers, expired);
+  if (&owner != &scene) std::erase_if(owner.nodeBaseUrls, expired);
+  if (const auto origin = scene.nodeBaseUrls.find(source); origin != scene.nodeBaseUrls.end()) {
+    scene.nodeBaseUrls.emplace(node, origin->second);
+    if (&owner != &scene) owner.nodeBaseUrls.emplace(node, origin->second);
+  }
+  const auto loader = scene.deferredInlineResolvers.find(source);
+  if (loader != scene.deferredInlineResolvers.end())
+    scene.deferredInlineResolvers.emplace(node, loader->second);
+}
+
 std::vector<std::string> readUrl(const X3DNode &inl) {
   const FieldInfo *u = findField(inl, "url");
   if (!u || !u->get) return {};
@@ -113,13 +148,6 @@ bool replaceInParent(X3DNode &parent, const X3DNode *target,
   return false;
 }
 
-std::shared_ptr<X3DNode> exportedNode(Scene &child, const std::string &name) {
-  for (const auto &exp : child.exports)
-    if ((exp.as.empty() ? exp.localDEF : exp.as) == name && !exp.localDEF.empty())
-      return child.resolve(exp.localDEF);
-  return {};
-}
-
 void wireProtoImports(Scene &scene) {
   if (scene.deferredProtoRoutes.empty()) return;
   struct Endpoint {
@@ -138,7 +166,7 @@ void wireProtoImports(Scene &scene) {
     const auto found = scene.expandedInlineScenes.find(inl.get());
     if (found == scene.expandedInlineScenes.end() || !found->second) return {};
     auto &child = *found->second;
-    auto node = exportedNode(child, input.exportedName);
+    auto node = scene_names::exportedNode(child, input.exportedName);
     if (!node) return {};
     auto instance = child.expandedSources.find(node.get());
     if (instance != child.expandedSources.end() &&
@@ -221,7 +249,8 @@ void expandInlines(Scene &scene, const InlineResolver &resolver,
                    std::vector<InlineWarning> &warnings,
                    const std::function<void(X3DNode *,
                               const std::shared_ptr<X3DNode> &)> &onExpanded,
-                   const std::function<bool(const X3DNode *)> &select) {
+                   const std::function<bool(const X3DNode *)> &select,
+                   const extract::ResourceDiagnostic *requestOrigin) {
   using namespace inline_detail;
 
   // Collect (parent, inlineNode) pairs first, so we don't mutate fields mid-walk.
@@ -262,6 +291,7 @@ void expandInlines(Scene &scene, const InlineResolver &resolver,
     if (select && !select(inl.get())) return;
     if (!readLoad(*inl)) { // load=FALSE: leave node un-expanded (Tier 3)
       scene.pendingInlines.erase(inl.get());
+      scene.pendingInlineFallbacks.erase(inl.get());
       return;
     }
     std::vector<std::string> urls = readUrl(*inl);
@@ -279,15 +309,58 @@ void expandInlines(Scene &scene, const InlineResolver &resolver,
       d.reason = reason;
       d.sourceUrl = sourceBase;
       d.url = std::move(url);
-      d.nodeType = "Inline";
+      d.nodeType = requestOrigin ? requestOrigin->nodeType : "Inline";
       d.nodeDEF = inl->getDEF();
-      d.field = "url";
+      d.field = requestOrigin ? requestOrigin->field : "url";
       return d;
     };
     parse_meter::chargeInlineLoad();
+    const auto &parent = select ? containingScene(scene, inl) : scene;
+    const bool checkCapabilities = parent.sourceVersion && parent.sourceVersion->major >= 4 &&
+                                   parent.sourceProfile.has_value();
+    std::optional<InlineWarning> cycle;
+    bool rejected = false;
+    std::size_t candidate = 0;
+    if (auto saved = scene.pendingInlineFallbacks.extract(inl.get());
+        !saved.empty() && saved.mapped().urls == urls) {
+      candidate = saved.mapped().candidate;
+      rejected = saved.mapped().rejectedCapabilities;
+    }
     try {
-      child = load(urls, sourceBase);
+      if (!checkCapabilities) {
+        child = load(urls, sourceBase);
+      } else {
+        for (; candidate < urls.size(); ++candidate) {
+          const auto &url = urls[candidate];
+          try {
+            child = load({url}, sourceBase);
+          } catch (const InlineCycleError &error) {
+            cycle = InlineWarning{InlineWarning::Kind::Cycle, inl->getDEF(), error.what(),
+                                  typed(extract::ResourceDiagnostic::Reason::Cycle, error.url())};
+            continue;
+          }
+          if (!child) continue;
+          const auto shortfalls = modelComponentShortfalls(parent, *child);
+          if (shortfalls.empty()) break;
+          for (const auto &[component, level] : shortfalls) {
+            const auto resource = typed(extract::ResourceDiagnostic::Reason::CapabilityMismatch,
+                                        url);
+            std::string detail = resource.nodeType + " declarations require component " + component + ":" +
+                                 std::to_string(level) + " above the containing profile " +
+                                 toString(*parent.sourceProfile) + " and its component declarations";
+            warnings.push_back({InlineWarning::Kind::CapabilityMismatch, inl->getDEF(),
+                                std::move(detail), resource});
+          }
+          rejected = true;
+          child.reset();
+        }
+      }
     } catch (const InlinePendingError &) {
+      // This cursor skips previous entries, including a detected cycle.
+      if (cycle) warnings.push_back(std::move(*cycle));
+      if (candidate > 0)
+        scene.pendingInlineFallbacks.emplace(inl.get(),
+            Scene::InlineFallbackCursor{std::move(urls), candidate, rejected});
       scene.pendingInlines.insert(inl.get());
       return;
     } catch (const InlineCycleError &error) {
@@ -306,6 +379,8 @@ void expandInlines(Scene &scene, const InlineResolver &resolver,
     }
     scene.pendingInlines.erase(inl.get());
     if (!child) {
+      if (cycle) warnings.push_back(std::move(*cycle));
+      if (cycle || rejected) return;
       warnings.push_back({InlineWarning::Kind::UnresolvedUrl, inl->getDEF(),
                           urls.empty() ? "no url" : urls.front(),
                           typed(extract::ResourceDiagnostic::Reason::Unresolved, "")});
@@ -316,9 +391,9 @@ void expandInlines(Scene &scene, const InlineResolver &resolver,
     for (InlineWarning &w : child->pendingInlineWarnings) {
       if (w.resource.reason != extract::ResourceDiagnostic::Reason::Source ||
           !w.resource.nodeType.empty()) continue;
-      w.resource.nodeType = "Inline";
+      w.resource.nodeType = requestOrigin ? requestOrigin->nodeType : "Inline";
       w.resource.nodeDEF = inl->getDEF();
-      w.resource.field = "url";
+      w.resource.field = requestOrigin ? requestOrigin->field : "url";
     }
     warnings.insert(warnings.end(), child->pendingInlineWarnings.begin(),
                     child->pendingInlineWarnings.end());
@@ -335,12 +410,16 @@ void expandInlines(Scene &scene, const InlineResolver &resolver,
     scene.deferredInlineResolvers.insert(child->deferredInlineResolvers.begin(),
                                         child->deferredInlineResolvers.end());
     scene.pendingInlines.insert(child->pendingInlines.begin(), child->pendingInlines.end());
+    scene.pendingInlineFallbacks.insert(child->pendingInlineFallbacks.begin(),
+                                        child->pendingInlineFallbacks.end());
     for (const auto &[nestedGroup, nestedInline] : child->expandedInlines)
       scene.expandedInlines[nestedGroup] = nestedInline;
     for (const auto &[nestedInline, nestedScene] : child->expandedInlineScenes)
       scene.expandedInlineScenes[nestedInline] = nestedScene;
     for (const auto &peer : child->protoPeerNodes)
       scene.protoPeerNodes.push_back(peer);
+    scene.protoPeerPlacements.insert(scene.protoPeerPlacements.end(),
+        child->protoPeerPlacements.begin(), child->protoPeerPlacements.end());
     scene.expandedInlines[group.get()] = inl; // preserve for writer round-trip
     // Retain the child scene so a parent <IMPORT...> can resolve an imported
     // DEF/EXPORT against it (§9.2). Keyed by the original Inline node.
@@ -459,8 +538,13 @@ void expandInlines(Scene &scene, const InlineResolver &resolver,
       for (const auto &[nestedGroup, original] : child->expandedInlines)
         if (original.get() == nestedInline && subtree.count(nestedGroup))
           scene.expandedInlineScenes[nestedInline] = nestedScene;
-    for (const X3DNode *pending : child->pendingInlines)
-      if (subtree.count(pending)) scene.pendingInlines.insert(pending);
+    for (const X3DNode *pending : child->pendingInlines) {
+      if (!subtree.count(pending)) continue;
+      scene.pendingInlines.insert(pending);
+      if (const auto cursor = child->pendingInlineFallbacks.find(pending);
+          cursor != child->pendingInlineFallbacks.end())
+        scene.pendingInlineFallbacks.insert(*cursor);
+    }
     for (const auto &[weak, nestedResolver] : child->deferredInlineResolvers)
       if (auto n = weak.lock(); n && subtree.count(n.get()))
         scene.deferredInlineResolvers.emplace(weak, nestedResolver);
@@ -485,8 +569,10 @@ void expandInlines(Scene &scene, const InlineResolver &resolver,
 }
 
 void wireInlineImports(Scene &scene) {
+  std::unordered_set<std::string_view> aliases;
   for (const Import &imp : scene.imports) {
-    if (imp.inlineDEF.empty() || imp.importedDEF.empty())
+    if (imp.aliasConflict || imp.inlineDEF.empty() || imp.importedDEF.empty() ||
+        !aliases.insert(imp.alias()).second || scene.defs.contains(imp.alias()))
       continue;
     auto inlineIt = scene.defs.find(imp.inlineDEF);
     if (inlineIt == scene.defs.end() || !inlineIt->second)
@@ -495,11 +581,10 @@ void wireInlineImports(Scene &scene) {
     if (childIt == scene.expandedInlineScenes.end() || !childIt->second)
       continue;
     Scene &child = *childIt->second;
-    auto node = inline_detail::exportedNode(child, imp.importedDEF);
+    auto node = scene_names::exportedNode(child, imp.importedDEF);
     if (!node)
       continue;
-    const std::string alias = imp.as.empty() ? imp.importedDEF : imp.as;
-    scene.defs[alias] = node;
+    scene.defs.try_emplace(imp.alias(), std::move(node));
   }
   inline_detail::wireProtoImports(scene);
 }

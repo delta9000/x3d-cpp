@@ -74,8 +74,25 @@
 #include <vector>
 #include "CoreTypes.hpp"
 
+namespace x3d::nodes { class GeoMetadata; }
+namespace x3d::runtime { class RuntimeSession; }
+
 namespace x3d::runtime::extract {
 
+
+/// The SDK view of an authored GeoMetadata node (§25.3.5).
+/// Node references are borrowed from the current scene.
+struct GeoMetadataDesc {
+  const nodes::GeoMetadata *node = nullptr;
+  std::string description;
+  std::vector<const X3DNode *> data;
+  std::vector<std::pair<std::string, std::string>> summary;
+  std::vector<std::string> urls;
+  std::string baseUrl;
+  bool load = true;
+
+  bool appliesToScene() const { return data.empty(); }
+};
 
 // RenderItem — the per-path stored record. identity is the PathKey; geometry and
 // material are content/node-keyed and legitimately shared across placements.
@@ -177,7 +194,7 @@ bool projectorApplies(const ProjectorDesc &p, const RenderItem &item);
 // Shape) whose bboxDisplay is TRUE. The box is in the node's own coordinate
 // system (inside a Transform's transform); `world` maps it to world space.
 // `authored` is TRUE when bboxSize gives the box, FALSE when it is computed
-// from the emitted geometry below the placement. Drawing it is a hint.
+// from the associated geometry below the placement, including hidden geometry.
 struct BoundingBoxDisplayDesc {
   const X3DNode *node = nullptr;
   PathKey path;                      // root..node placement
@@ -364,6 +381,12 @@ public:
   // publishes index changes as remove-before-add records.
   const std::vector<LightDesc> &snapshotLights() const { return lights_; }
 
+  /// Visit current presentation placements without building meshes or advancing
+  /// extraction. Return false if the configured traversal budget was exhausted.
+  using VisiblePlacementVisitor =
+      std::function<bool(const PathKey &, const Mat4 &, const X3DNode *, bool)>;
+  bool visitVisiblePlacements(const VisiblePlacementVisitor &visit) const;
+
   // lightFrame — the lights and per-placement light sets as one immutable,
   // revisioned value (see LightFrame). Built on demand after fullSnapshot()
   // or delta(); a call that finds nothing changed returns the same object.
@@ -477,6 +500,14 @@ public:
   // serves change.
   std::vector<FontLibraryDesc> fontLibraries() const;
 
+  /// Discover GeoMetadata independently of the rendered placements.
+  std::vector<GeoMetadataDesc> geoMetadata() const;
+
+  /// Resolve a hypertext link on request. Pending holds its place in URL order.
+  /// The host resolver decides whether the external document is interpretable.
+  AssetResult resolveGeoMetadata(const nodes::GeoMetadata &metadata,
+                                 std::size_t *chosen = nullptr) const;
+
   // invalidateText — lay out every Text again on the next delta(), even
   // within the same scene tick, for a consumer whose set of fonts changed
   // (FontLibrary fonts arrived or were replaced): family resolution can change,
@@ -545,10 +576,14 @@ public:
   // USE placement.
   Aabb sceneWorldBounds() const;
 
-  // §10.3.1: every placement of a node with bboxDisplay TRUE that has emitted
-  // geometry below it in the current snapshot, ordered by the first emitted
-  // item under each placement. A host that
-  // honours the hint draws each box as an outline.
+  // Bounds of live visual placements for viewAll, before clipping to the
+  // current camera. Works before the first extraction and after same-tick edits.
+  static Aabb visibleGeometryBounds(const X3DExecutionContext &ctx);
+  static X3DExecutionContext::SoundPlacements visibleSoundPlacements(const X3DExecutionContext &ctx);
+  static std::vector<X3DExecutionContext::SoundInstance> visibleSoundInstances(const X3DExecutionContext &ctx);
+
+  // §10.3.1: authored or computed boxes for selected placements with
+  // bboxDisplay TRUE, in scene walk order, including hidden content.
   std::vector<BoundingBoxDisplayDesc> boundingBoxDisplays() const;
 
   // §28.4.4-28.4.6: the displayed radio PDU placements to visualize, in walk
@@ -589,6 +624,8 @@ public:
   std::vector<LayerDesc> layers() const;
 
 private:
+  friend class x3d::runtime::RuntimeSession;
+  void configureTextureRefresh() const;
   void updateLiveGeometry(const RenderDelta &delta);
 
   // The scene's LayerSet (§35.4.2: a root node), or null.
@@ -607,6 +644,7 @@ private:
   // slot (X3DLayerNode, LayoutGroup) and each Viewport grouping node on the
   // path nests its clipBoundary inside the region so far. The viewport nodes
   // become item-state dependencies: a clipBoundary edit replaces the baseline.
+  static int layerOrdinalOf(const PathKey &path);
   void assignLayerScope(RenderItem &rec, const PathKey &path);
 
   void refreshSelection(RenderDelta &delta);
@@ -731,9 +769,9 @@ private:
 
   bool visibilityHintsChanged(const VisibilityInputs &inputs, LocalXfCache &cache);
 
-  const LocalXf &localXfOf(const X3DNode *n, LocalXfCache &cache);
+  const LocalXf &localXfOf(const X3DNode *n, LocalXfCache &cache) const;
 
-  Mat4 worldAlongPath(const PathKey &path, LocalXfCache &cache);
+  Mat4 worldAlongPath(const PathKey &path, LocalXfCache &cache) const;
 
   void reaccumulateWorld(RenderItemId id, LocalXfCache &cache) {
     items_[id].worldTransform = worldAlongPath(items_[id].path, cache);
@@ -758,7 +796,8 @@ private:
 
   // Re-read the MaterialDesc for an item from its Shape's Appearance. The Shape
   // is the LAST node on the stored PathKey (emission is anchored on the Shape).
-  void refreshMaterial(RenderItemId id);
+  void refreshMaterial(RenderItemId id, RenderDelta &delta,
+                       std::unordered_set<RenderItemId> &geometrySeen);
 
   // map an authored local plane through a world frame as a plane
   // (x3d::runtime::transformPlane). Uses the parent grouping node's world frame
@@ -780,6 +819,23 @@ private:
   // §10.4.4 Transform (and the nodes sharing its scale field): "A value of zero
   // indicates that any child geometry shall not be displayed."
   static bool zeroScale(const X3DNode *n);
+
+  Mat4 placementFrame(const X3DNode *n, const Mat4 &world, const PathKey &path,
+                      Mat4 &local) const;
+
+  static bool visitVisiblePlacements(const X3DExecutionContext &ctx,
+                                     const VisiblePlacementVisitor &visit,
+                                     const Scene *scene = nullptr,
+                                     WalkBudget budget = WalkBudget(kMaxGraphWalkVisits));
+
+  enum class PlacementBranch { Child, Ordered, Selection, Skin };
+  using PlacementVisitor = std::function<void(const X3DNode *, PlacementBranch)>;
+  void visitPlacementChildren(
+      const X3DNode &n, const Mat4 &world, const PathKey &path,
+      const PlacementVisitor &visit) const;
+  static void visitPlacementChildren(const X3DNode &n, const Mat4 &world, const PathKey &path,
+                                     const SFVec3f &eye, const ForcedLodLevels &levels,
+                                     bool emitCollisionProxies, const PlacementVisitor &visit);
 
   // visibility-aware recursion. worldM is the matrix accumulated above `n`;
   // `here` folds in n's own local matrix when n is a Transform. The entry matrix
@@ -944,7 +1000,7 @@ private:
   // Serialize a params list into a cache key. Field-by-field (not a memcpy of the
   // struct) — TextureTransform2DParams has padding after `hasMatrix`, and hashing
   // indeterminate padding bytes would make cache hits nondeterministic.
-  static std::string ttParamsKey(const std::vector<TextureTransform2DParams> &ps);
+  static std::string textureBakeKey(const std::vector<TextureCoordinateBake> &plan);
 
   // The one place buildLocalMesh() is called. `recognized` may be null.
   // `segment` is the HAnimSegment or HAnimSite whose displacers deform this
@@ -954,12 +1010,9 @@ private:
   MeshRef cachedRawMesh(const X3DNode *geom, bool *recognized,
                         const X3DNode *segment = nullptr);
 
-  // Bake `params` into `raw`, sharing the result across every caller that agrees
-  // on (geom, raw payload, params). An empty params list means no TextureTransform is authored
-  // and applyTextureTransformsToMesh() is a documented no-op — return the raw
-  // mesh untouched so the common case costs nothing.
+  // Share baked streams for placements with the same raw mesh and bake plan.
   MeshRef bakedMesh(const X3DNode *geom, MeshRef raw,
-                    const std::vector<TextureTransform2DParams> &params);
+                    const std::vector<TextureCoordinateBake> &plan);
 
   // Drop every cached mesh derived from `geom` (the raw build + all its baked
   // variants) so the next lookup rebuilds from current field state.
@@ -976,11 +1029,6 @@ private:
 
   std::uint32_t meshContentVersion(const X3DNode *geom, const MeshRef &mesh);
 
-  // The TextureTransform params governing an already-emitted item, read back from
-  // the Shape at the leaf of its stored path (delta()'s geometry-rebuild arm has
-  // the item, not the appearance).
-  std::vector<TextureTransform2DParams> ttParamsOfItem(RenderItemId id) const;
-
   const X3DExecutionContext &ctx_;
   const Scene &scene_;
 
@@ -993,6 +1041,8 @@ private:
   // Read provenance live: runtime Inline expansion can add entries after build.
   void setTextureBase(TextureRef &ref) const;
 
+  void prepareMaterialTextures(MaterialDesc &material, const X3DNode *geom,
+                               const X3DNode *appearance);
   void resolveTextures(std::vector<TextureRef> &refs);
 
   // §9.3.2 autoRefresh: stamp each ref's refreshGeneration from the

@@ -7,9 +7,51 @@ namespace x3d::runtime::scene_info {
 
 std::vector<std::pair<FieldAddress, FieldAddress>> routes(X3DExecutionContext &ctx) {
   std::vector<std::pair<FieldAddress, FieldAddress>> out;
+  const auto publicEndpoint = [&](const FieldAddress &address, bool asSource)
+      -> std::optional<FieldAddress> {
+    if (!ctx.idOf(address.node)) return std::nullopt;
+    if (!address.field.starts_with("@proto:")) return address;
+    const auto separator = address.field.find(':', std::string_view("@proto:").size());
+    if (separator == std::string::npos) return std::nullopt;
+    const auto name = address.field.substr(separator + 1);
+    const auto iface = ctx.protoInterfaceField(address.node, name, asSource);
+    if (iface && std::ranges::find(iface->targets, address) != iface->targets.end())
+      return FieldAddress{address.node, iface->name};
+    return std::nullopt;
+  };
   ctx.graph().forEachRoute([&](const FieldAddress &from, const FieldAddress &to) {
-    if (ctx.idOf(from.node) && ctx.idOf(to.node)) out.emplace_back(from, to);
+    auto source = publicEndpoint(from, true);
+    auto sink = publicEndpoint(to, false);
+    if (source && sink) out.emplace_back(std::move(*source), std::move(*sink));
   });
+  return out;
+}
+
+FieldTable fields(const X3DExecutionContext &ctx, const Scene *scene, const X3DNode &node) {
+  auto *key = const_cast<X3DNode *>(&node);
+  const auto declaration = [key](const Scene &scope) -> const std::vector<ProtoField> * {
+    const auto found = scope.expandedSources.find(key);
+    if (found == scope.expandedSources.end()) return nullptr;
+    const auto &instance = found->second;
+    if (instance.externDeclaration) return &instance.externDeclaration->interface;
+    return instance.declaration ? &instance.declaration->interface : nullptr;
+  };
+  const auto *interface = scene ? declaration(*scene) : nullptr;
+  if (scene && !interface)
+    for (const auto &[_, child] : scene->expandedInlineScenes)
+      if (child && (interface = declaration(*child))) break;
+  if (!interface) return effectiveFields(node, ctx.authorFields());
+
+  FieldTable out;
+  if (const auto *metadata = findField(node, "metadata")) out.push_back(*metadata);
+  for (const auto &field : *interface) {
+    if (field.name == "metadata") continue;
+    FieldInfo descriptor{};
+    descriptor.x3dName = field.name;
+    descriptor.type = field.type;
+    descriptor.access = field.access;
+    out.push_back(std::move(descriptor));
+  }
   return out;
 }
 

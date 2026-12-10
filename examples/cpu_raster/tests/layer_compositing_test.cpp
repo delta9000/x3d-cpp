@@ -50,6 +50,40 @@ void checkPixel(const cr::Framebuffer &frame, int x, int y,
 
 } // namespace
 
+TEST_CASE("CPU renderer depth-tests off-axis Billboard ScreenGroup pixels") {
+  std::string scene = R"(<X3D profile='Full' version='4.0'><Scene>
+    <Viewpoint position='0 0 10' fieldOfView='1.5707963'/>
+    <Transform translation='0 0 -2'><Shape>
+      <Appearance><UnlitMaterial emissiveColor='0 0 1'/></Appearance>
+      <Box size='20 20 0.01'/>
+    </Shape></Transform>
+    <Transform translation='4 0 0'><Billboard axisOfRotation='0 0 0'><ScreenGroup>
+      <Shape><Appearance><UnlitMaterial emissiveColor='1 0 0'/></Appearance>
+        <Box size='20 12 0.01'/>
+      </Shape>
+    </ScreenGroup></Billboard></Transform>
+    <Transform translation='2.08 0 2'><Shape>
+      <Appearance><UnlitMaterial emissiveColor='0 1 0'/></Appearance>
+      <Box size='0.96 2 0.01'/>
+    </Shape></Transform>
+  </Scene></X3D>)";
+  const auto frame = render(scene, 100, 100);
+  checkPixel(frame, 58, 50, {0, 0, 1}); // outside the label
+  checkPixel(frame, 62, 50, {0, 1, 0}); // foreground geometry occludes the label
+  checkPixel(frame, 70, 50, {1, 0, 0}); // label occludes background geometry
+  checkPixel(frame, 79, 50, {1, 0, 0}); // last column of the twenty-pixel label
+  checkPixel(frame, 80, 50, {0, 0, 1});
+  checkPixel(frame, 70, 55, {1, 0, 0});
+  checkPixel(frame, 70, 56, {0, 0, 1});
+
+  replace(scene, "position='0 0 10'", "position='0 0 20'");
+  const auto distant = render(scene, 100, 100);
+  checkPixel(distant, 49, 53, {0, 0, 1});
+  checkPixel(distant, 50, 53, {1, 0, 0});
+  checkPixel(distant, 69, 53, {1, 0, 0});
+  checkPixel(distant, 70, 53, {0, 0, 1});
+}
+
 TEST_CASE("CPU renderer composites LayerSet backgrounds and geometry in "
           "viewport order") {
   const std::string dir = X3D_CPURASTER_TEST_DIR;
@@ -325,6 +359,182 @@ TEST_CASE("camera projection preserves small displaced ortho extents and large c
   CHECK(portrait.m[14] == doctest::Approx(-4e20));
 }
 
+TEST_CASE("CPU renderer centers off-axis orthographic geometry with uniform pixel scale") {
+  const std::string scene = R"(<X3D profile='Full' version='4.0'><Scene>
+    <Background skyColor='0 0 1'/>
+    <OrthoViewpoint fieldOfView='2 -3 6 -1'/>
+    <Transform translation='4 -2 0'>
+      <Shape><Appearance><UnlitMaterial emissiveColor='1 0 0'/></Appearance>
+        <Box size='1 1 1'/>
+      </Shape>
+    </Transform>
+  </Scene></X3D>)";
+  const auto wide = render(scene, 120, 60);
+  const auto tall = render(scene, 60, 120);
+  for (const auto *image : {&wide, &tall}) {
+    const int cx = image->width() / 2, cy = image->height() / 2;
+    const int inside = image->width() > image->height() ? 14 : 6;
+    const int outside = inside + 3;
+    checkPixel(*image, cx, cy, {1, 0, 0});
+    checkPixel(*image, cx - inside, cy, {1, 0, 0});
+    checkPixel(*image, cx, cy + inside, {1, 0, 0});
+    checkPixel(*image, cx + outside, cy, {0, 0, 1});
+    checkPixel(*image, cx, cy - outside, {0, 0, 1});
+  }
+}
+
+TEST_CASE("CPU Text samples appearance and glyph coverage independently after a texture transform") {
+  const std::string scene = R"(<X3D profile='Full' version='4.0'><Scene>
+    <Background skyColor='0 0 1'/>
+    <OrthoViewpoint fieldOfView='-1 -1 1 1'/>
+    <Shape>
+      <Appearance>
+        <UnlitMaterial emissiveColor='1 1 1'/>
+        <PixelTexture image='2 1 3 0xff0000 0x00ff00'>
+          <TextureProperties boundaryModeS='CLAMP_TO_EDGE'
+            magnificationFilter='NEAREST_PIXEL' minificationFilter='NEAREST_PIXEL'/>
+        </PixelTexture>
+        <TextureTransform DEF='Map'/>
+      </Appearance>
+      <Text string='"X"'><FontStyle justify='"END" "FIRST"'/></Text>
+    </Shape>
+  </Scene></X3D>)";
+  rt::SessionOptions sessionOptions;
+  sessionOptions.meshOptions.fontMetrics = [](const rt::extract::FontKey &) {
+    rt::extract::GlyphMetrics glyph;
+    glyph.advanceEm = 1.0f;
+    glyph.hasAtlasUv = true;
+    glyph.u0 = 0.125f;
+    glyph.u1 = 0.875f;
+    glyph.v1 = 1.0f;
+    return rt::extract::GlyphResult::makeReady(glyph);
+  };
+  auto session = rt::RuntimeSession::create(x3d::codec::parseDocument(scene),
+                                             std::move(sessionOptions));
+  session->context().setSurface({64, 64});
+  const auto initial = session->fullSnapshot();
+  REQUIRE(initial.added.size() == 1);
+  const auto id = initial.added.front();
+  const auto initialMesh = session->extractor().item(id).mesh;
+
+  cr::RenderOptions options;
+  options.width = options.height = 64;
+  auto draw = [&] {
+    return cr::renderScene(session->context(), session->extractor(), options);
+  };
+  const auto cells = draw();
+  checkPixel(cells, 8, 32, {1, 0, 0});
+  checkPixel(cells, 24, 32, {0, 1, 0});
+
+  const std::uint8_t coverage[] = {255, 255, 255, 255, 255, 255, 255, 0};
+  const auto atlas = cr::Texture::fromRGBA8(coverage, 2, 1, false, false, false);
+  options.glyphAtlas = &atlas;
+  const auto glyph = draw();
+  checkPixel(glyph, 8, 32, {1, 0, 0});
+  checkPixel(glyph, 24, 32, {0, 0, 1});
+
+  const auto transform = session->scene().resolve("Map");
+  REQUIRE(transform);
+  REQUIRE(session->context().writeField(transform.get(), "translation",
+                                        x3d::core::SFVec2f{0.5f, 0}) ==
+          rt::FieldWriteResult::Ok);
+  session->tick(1);
+  const auto delta = session->delta();
+  REQUIRE(delta.updatedGeometry.size() == 1);
+  CHECK(delta.updatedGeometry.front() == id);
+  const auto updatedMesh = session->extractor().item(id).mesh;
+  CHECK(updatedMesh->texcoords == initialMesh->texcoords);
+  CHECK(updatedMesh->texcoordSets.at(0).at(0).x == doctest::Approx(0.5f));
+
+  const auto transformed = draw();
+  checkPixel(transformed, 8, 32, {0, 1, 0});
+  checkPixel(transformed, 24, 32, {0, 0, 1});
+}
+
+TEST_CASE("CPU raster composites intensity-alpha and RGBA volume texels") {
+  struct TexelCase {
+    const char *image;
+    cr::glsl::vec3 expected;
+  };
+  const TexelCase cases[] = {
+      {"1 1 1 1 0x40", {64.0f / 255, 64.0f / 255, 64.0f / 255}},
+      {"2 1 1 1 0xff80", {128.0f / 255, 128.0f / 255, 1}},
+      {"3 1 1 1 0xff4000", {1, 64.0f / 255, 0}},
+      {"4 1 1 1 0xff000080", {128.0f / 255, 0, 127.0f / 255}},
+  };
+  for (const auto &test : cases) {
+    CAPTURE(test.image);
+    const auto scene = std::string{R"(<X3D profile='Full' version='4.0'><Scene>
+      <Background skyColor='0 0 1'/>
+      <OrthoViewpoint fieldOfView='-1 -1 1 1'/>
+      <Shape>
+        <Appearance alphaMode='BLEND'>
+          <UnlitMaterial emissiveColor='1 1 1'/>
+          <PixelTexture3D image=')"} + test.image + R"('/>
+        </Appearance>
+        <TriangleSet><Coordinate point='-1 -1 0, 1 -1 0, 0 1 0'/></TriangleSet>
+      </Shape>
+    </Scene></X3D>)";
+    checkPixel(render(scene, 64, 64), 32, 32, test.expected);
+  }
+}
+
+TEST_CASE("CPU renderer headlight follows viewer rotation and honors NavigationInfo across profiles") {
+  for (const std::string profile : {"Interchange", "Interactive", "Immersive", "MPEG4Interactive",
+                                    "CADInterchange", "MedicalInterchange", "Full"}) {
+    for (const bool rotated : {false, true}) {
+      for (const bool enabled : {false, true}) {
+        CAPTURE(profile);
+        CAPTURE(rotated);
+        CAPTURE(enabled);
+        const std::string view = rotated
+            ? "<Viewpoint position='10 0 0' orientation='0 1 0 1.57079633'/>"
+            : "<Viewpoint position='0 0 10'/>";
+        const std::string nav = enabled ? "<NavigationInfo/>" : "<NavigationInfo headlight='false'/>";
+        const auto frame = render("<X3D version='4.0' profile='" + profile + "'><Scene>" +
+            view + nav + R"(
+  <Shape><Appearance><Material diffuseColor='0.2 0.5 0.8' ambientIntensity='1'/></Appearance>
+    <Box/>
+  </Shape>
+</Scene></X3D>)");
+        checkPixel(frame, frame.width() / 2, frame.height() / 2,
+                   enabled ? cr::glsl::vec3{0.2f, 0.5f, 0.8f} : cr::glsl::vec3{0, 0, 0});
+      }
+    }
+  }
+}
+
+TEST_CASE("CPU renderer applies scaled NavigationInfo near and far planes to the collision volume") {
+  for (const bool limited : {false, true}) {
+    CAPTURE(limited);
+    const auto scene = std::string(R"(<X3D profile='Full' version='4.0'><Scene>
+  <Background skyColor='0 0 0'/>
+  <Transform scale='2 2 2'><Viewpoint position='0 0 0'/></Transform>
+  <NavigationInfo avatarSize='1 1.6 0.75' visibilityLimit=')") + (limited ? "4" : "0") + R"('/>
+  <Transform translation='0 0 -0.5'>
+    <Shape><Appearance><UnlitMaterial emissiveColor='1 1 0'/></Appearance><Box size='0.2 0.2 0.1'/></Shape>
+  </Transform>
+  <Transform translation='0 0 -1.5'>
+    <Shape><Appearance><UnlitMaterial emissiveColor='0 1 0'/></Appearance><Box size='0.2 0.4 0.1'/></Shape>
+  </Transform>
+  <Collision><Transform translation='0 0 -3'>
+    <Shape><Appearance><UnlitMaterial emissiveColor='1 0 0'/></Appearance><Box size='1 1 0.1'/></Shape>
+  </Transform></Collision>
+  <Transform translation='1.25 0 -6'>
+    <Shape><Appearance><UnlitMaterial emissiveColor='1 1 1'/></Appearance><Box size='0.5 0.5 0.1'/></Shape>
+  </Transform>
+  <Transform translation='3 0 -10'>
+    <Shape><Appearance><UnlitMaterial emissiveColor='0 0 1'/></Appearance><Box size='0.7 0.7 0.1'/></Shape>
+  </Transform>
+</Scene></X3D>)";
+    const auto frame = render(scene, 72, 72);
+    checkPixel(frame, 36, 36, {0, 1, 0}); // inside the avatar, past the near plane
+    checkPixel(frame, 24, 36, {1, 0, 0}); // outside the collision radius
+    checkPixel(frame, 54, 36, {1, 1, 1}); // six world units is inside the scaled limit
+    checkPixel(frame, 62, 36, limited ? cr::glsl::vec3{0, 0, 0} : cr::glsl::vec3{0, 0, 1});
+  }
+}
+
 TEST_CASE("regional clears intersect each framebuffer row") {
   cr::Framebuffer frame(3, 2);
   frame.clear({0, 0, 0});
@@ -406,5 +616,29 @@ TEST_CASE("a LayoutLayer's content is drawn only inside its rectangle (36.4.3)")
     CAPTURE(x);
     CAPTURE(y);
     CHECK(frame.colorAt(x, y).x < 0.5f);
+  }
+}
+
+TEST_CASE("CPU renderer keeps a Layout rectangle at fixed viewport pixels across projections") {
+  const std::string scene = R"(<X3D profile='Full' version='4.0'><Scene>
+    <LayerSet order='1'><LayoutLayer>
+      <Viewport containerField='viewport' clipBoundary='0.25 0.75 0.25 0.75'/>
+      <Layout align='"LEFT" "TOP"' sizeUnits='"PIXEL"' size='12 8' scaleMode='"PIXEL"'/>
+      <Background skyColor='0 0 1'/>
+      <Shape><Appearance><UnlitMaterial emissiveColor='1 0 0'/></Appearance>
+        <Rectangle2D size='12 8'/>
+      </Shape>
+    </LayoutLayer></LayerSet>
+  </Scene></X3D>)";
+  for (const auto *view : {"", "<OrthoViewpoint position='4 3 12' orientation='0 0 1 0.6' fieldOfView='1 2 5 8'/>",
+                          "<Viewpoint position='0 0 -5' orientation='0 1 0 1' fieldOfView='0.48'/>"}) {
+    CAPTURE(view);
+    auto authored = scene;
+    replace(authored, "<Background", std::string(view) + "<Background");
+    const auto frame = render(authored, 80, 64);
+    checkPixel(frame, 20, 40, {1, 0, 0});
+    checkPixel(frame, 31, 47, {1, 0, 0});
+    checkPixel(frame, 32, 43, {0, 0, 1});
+    checkPixel(frame, 24, 39, {0, 0, 1});
   }
 }

@@ -208,6 +208,9 @@ public:
     if (!e) {
       scripts_.push_back(std::make_unique<Entry>(ctx, *script, name_, version_));
       scripts_.back()->sai.setSceneFactory(sceneFactory_);
+      scripts_.back()->sai.setSceneCapabilities([this, script, &ctx] {
+        return sceneCapabilitiesFor(script, ctx);
+      });
       scripts_.back()->sai.setResourceLimits(resourceLimits_);
       scripts_.back()->sai.setBrowserHooks(hooksFor(script));
       e = scripts_.back().get();
@@ -247,7 +250,7 @@ public:
    * @brief Run prepareEvents for every loaded script (once per timestamp).
    * @details Runs before the cascade drain (§29.2.5). Implemented as update() so
    *          the context's per-tick System pass invokes it ahead of route
-   *          processing — register the ScriptSystem first among systems.
+   *          processing when registered with X3DExecutionContext::addScriptSystem.
    *          Before that, two URL-driven phases run once per tick: a retry of any
    *          fetch that came back Pending, then the autoRefresh
    *          interval check.
@@ -269,13 +272,8 @@ public:
 
   /** @brief §29.2.5 prepareEvents() for each loaded script. */
   void runPrepareEvents(double now, X3DExecutionContext &ctx) {
-    // §29.2.5: prepareEvents() is called exactly once per timestamp, before any
-    // ROUTE processing. The context re-invokes update() on every cascade
-    // do-while iteration, so guard the phase to fire only on the first
-    // invocation of a tick; otherwise prepareEvents (and the
-    // receivedEventThisTick reset below) would run N times per tick. The guard
-    // is the tick generation, not the time value: two ticks may carry equal
-    // times, and each is its own timestamp.
+    // Reset receivers once per host tick, even across repeated cascade passes.
+    // §29.2.5 independently limits prepareEvents to once per timestamp.
     const std::uint64_t gen = ctx.tickGeneration();
     if (havePrepared_ && gen == preparedGen_) return;
     havePrepared_ = true;
@@ -285,6 +283,8 @@ public:
       Entry &e = *scripts_[i];
       if (e.handle == kInvalidScriptHandle) continue;
       e.receivedEventThisTick = false;  // clear the per-tick receiver flag
+      if (e.lastPrepareTime == now) continue;
+      e.lastPrepareTime = now;
       runScript(e, [&] { e.engine->prepareEvents(e.handle, now); });
     }
   }
@@ -516,6 +516,7 @@ private:
     ScriptEngine *engine = nullptr; ///< the engine that minted `handle`
     bool receivedEventThisTick = false;
     double lastEventTimestamp = 0.0;
+    std::optional<double> lastPrepareTime;
     std::vector<DeferredEvent> deferred;
     bool detached = false;  ///< detached during a walk; erased when it ends
     int running = 0;        ///< engine calls in progress (load or a function)
@@ -671,12 +672,20 @@ private:
         }
         if (!fetchTried) {
           fetchTried = true;
-          const extract::AssetResult r = fetch(e.script, u);
-          if (r.pending()) {
-            e.pendingFetch = true;
-            return false; // retry this same candidate on a later tick
+          try {
+            const auto r = fetchResource(e.script, u, extract::AssetKind::Script);
+            if (r.pending()) {
+              e.pendingFetch = true;
+              return false; // retry this same candidate on a later tick
+            }
+            if (r.ready()) fetched.emplace(r.bytes.begin(), r.bytes.end());
+          } catch (const std::bad_alloc &) {
+            throw;
+          } catch (const ParseResourceLimitError &) {
+            throw;
+          } catch (const std::exception &ex) {
+            e.sai.print("Script.url: " + u + ": " + ex.what() + "\n");
           }
-          if (r.ready()) fetched.emplace(r.bytes.begin(), r.bytes.end());
         }
         if (fetched && tryLoad(e, *engine, *fetched, u)) break;
         if (e.detached) break;
@@ -756,10 +765,13 @@ private:
    *          whole refresh period, not an individual interval.
    */
   void refresh(Entry &e, X3DExecutionContext &ctx) {
-    if (e.handle != kInvalidScriptHandle) {
-      runScript(e, [&] { e.engine->shutdown(e.handle); });
-      e.handle = kInvalidScriptHandle;
-    }
+    const auto reloadGen = e.reloadGen;
+    const int reloads = e.reloads;
+    if (e.handle != kInvalidScriptHandle)
+      runScript(e, [&] { e.engine->retire(std::exchange(e.handle, kInvalidScriptHandle)); });
+    // The retiring program can remove itself or select a replacement URL.
+    if (e.detached || e.urlPending || e.reloadGen != reloadGen || e.reloads != reloads) return;
+    ctx.authorFields().resetValues(*e.script); // §29.3.1, before the new program starts
     e.urlCandidate = 0; // re-run the url preference list from the top
     e.pendingFetch = false;
     loadAndInitialize(e, ctx);
@@ -795,6 +807,8 @@ private:
   double lastFrameTime_ = 0.0;
   SFVec3f lastEye_{};
   double speed_ = 0.0;
+
+  ModelCapabilities sceneCapabilitiesFor(const X3DNode *script, const X3DExecutionContext &ctx) const;
 
   BrowserHooks hooksFor(x3d::nodes::Script *script) {
     BrowserHooks h;
@@ -848,10 +862,12 @@ private:
       std::optional<Running> parsing; // bounds parsing by one call budget
       if (e->engine) parsing.emplace(*e, *e->engine);
       for (; c.next < c.url.size() && !done && !pending; ++c.next) {
-        const auto r = fetchDocument(c.script, c.url[c.next]);
-        if (r.pending()) { pending = true; break; }
-        if (!r.ready()) continue;
+        const auto &url = c.url[c.next];
+        if (url.empty()) continue;
         try {
+          const auto r = fetchResource(c.script, url, extract::AssetKind::Inline);
+          if (r.pending()) { pending = true; break; }
+          if (!r.ready()) continue;
           MFNode nodes = e->sai.createX3DFromString(std::string(r.bytes.begin(), r.bytes.end()));
           e->sai.setField(node, c.field, std::move(nodes));
           done = true;
@@ -873,12 +889,6 @@ private:
     creations_ = std::move(keep);
   }
 
-  extract::AssetResult fetchDocument(const X3DNode *script, const std::string &url) {
-    if (resolverWithBase_)
-      return resolverWithBase_(url, extract::AssetKind::Inline, baseFor(script));
-    return resolver_(url, extract::AssetKind::Inline);
-  }
-
   // The Script's own document directory: a non-empty Scene::nodeBaseUrls entry
   // (a Script an Inline brought in), else the fallback base.
   std::string baseFor(const X3DNode *script) const {
@@ -889,11 +899,10 @@ private:
     return baseUrl_;
   }
 
-  extract::AssetResult fetch(const X3DNode *script, const std::string &url) {
-    if (resolverWithBase_)
-      return resolverWithBase_(url, extract::AssetKind::Script,
-                               baseFor(script));
-    return resolver_(url, extract::AssetKind::Script);
+  extract::AssetResult fetchResource(const X3DNode *script, const std::string &url,
+                                     extract::AssetKind kind) {
+    if (resolverWithBase_) return resolverWithBase_(url, kind, baseFor(script));
+    return resolver_(url, kind);
   }
   SaiContext::SceneFactory sceneFactory_;
   SaiContext::ResourceLimits resourceLimits_;

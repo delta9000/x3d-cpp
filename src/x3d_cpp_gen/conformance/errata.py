@@ -23,6 +23,59 @@ from typing import Any, Dict, List
 # Each record: which version's manifest, which (node, field, attr) to correct, the
 # guarded `from`→`to` change, an optional `type` guard, and full provenance.
 ERRATA: List[Dict[str, Any]] = [
+    *(
+        {
+            "version": version,
+            "nodes": ["SpotLight"],
+            "field": field,
+            "type": "SFFloat",
+            "attr": "maxInclusive",
+            "from": "1.570796",
+            "to": "1.5707963267948966",
+            "reason": "The truncated UOM value is below the float32 representation of pi/2.",
+            "corrected_in": "unresolved (vendored UOM)",
+            "evidence": "The X3D 4.0 and 4.1 SpotLight clauses specify an inclusive maximum of pi/2.",
+        }
+        for version in ("4.0", "4.1")
+        for field in ("beamWidth", "cutOffAngle")
+    ),
+    *(
+        {
+            "version": "4.0",
+            "nodes": ["DynamicsCompressor"],
+            "field": "reduction",
+            "type": "SFFloat",
+            "attr": attribute,
+            "from": old,
+            "to": new,
+            "reason": "Part 1 reports gain reduction as a nonnegative attenuation amount.",
+            "corrected_in": "unresolved (vendored UOM)",
+            "evidence": (
+                "ISO/IEC 19775-1:2023 §16.4.11 specifies [0,∞) for reduction. "
+                "The X3D 4.0 UOM instead specifies maxInclusive=0."
+            ),
+        }
+        for attribute, old, new in (("minInclusive", None, "0"), ("maxInclusive", "0", None))
+    ),
+    *(
+        {
+            "version": version,
+            "nodes": ["Appearance"],
+            "field": "backMaterial",
+            "attr": "acceptableNodeTypes",
+            "from": ["X3DMaterialNode"],
+            "to": ["X3DOneSidedMaterialNode"],
+            "type": "SFNode",
+            "reason": "Only one-sided material nodes are permitted on the back face.",
+            "corrected_in": "unresolved (vendored UOM)",
+            "evidence": (
+                f"ISO/IEC 19775-1 X3D {version} §12.4.2 Appearance declares "
+                "backMaterial as X3DOneSidedMaterialNode, while the vendored "
+                "UOM lists X3DMaterialNode."
+            ),
+        }
+        for version in ("4.0", "4.1")
+    ),
     {
         "version": "3.0",
         "nodes": ["Viewpoint", "GeoViewpoint"],  # both flatten X3DViewpointNode.orientation
@@ -568,6 +621,27 @@ FIELD_ADDITIONS: List[Dict[str, Any]] = [
         ),
         "corrected_in": "unresolved (UOM 2026-11-08)",
     },
+    *(
+        {
+            "version": version,
+            "nodes": ["StreamAudioSource"],
+            "field": "channelCount",
+            "type": "SFInt32",
+            "accessType": "outputOnly",
+            "default": None,
+            "minInclusive": "0",
+            "description": "The number of channels supplied by the current audio stream.",
+            "source": f"ISO/IEC 19775-1 (X3D v{version}) §16.4.20 StreamAudioSource: SFInt32 [out] channelCount",
+            "source_url": source_url,
+            "reason": "The UOM omits the output field declared in the node's field table.",
+            "evidence": f"X3dUnifiedObjectModel-{version}.xml ConcreteNode StreamAudioSource lacks channelCount.",
+            "corrected_in": "unresolved (UOM 2026-11-08)",
+        }
+        for version, source_url in (
+            ("4.0", "https://www.web3d.org/specifications/X3Dv4/ISO-IEC19775-1v4-IS/Part01/components/sound.html#StreamAudioSource"),
+            ("4.1", "https://www.web3d.org/specifications/X3Dv4Draft/ISO-IEC19775-1v4.1-CD/Part01/components/sound.html#StreamAudioSource"),
+        )
+    ),
 ]
 
 
@@ -639,6 +713,21 @@ def apply_component_levels_model(version: str, nodes: Dict[str, Any]) -> List[Di
     return applied
 
 
+def apply_texture3d_inheritance_model(version: str, nodes: Dict[str, Any]) -> bool:
+    """Apply the §33.3.1 base type from the X3D 4.0 standard and 4.1 CD.
+
+    Both vendored UOM editions bypass X3DSingleTextureNode. Preserve the source
+    XML and correct the generated interface graph when it contains that error.
+    """
+    texture = nodes.get("X3DTexture3DNode")
+    if (version not in {"4.0", "4.1"} or texture is None
+            or texture.base_type != "X3DTextureNode"
+            or "X3DSingleTextureNode" not in nodes):
+        return False
+    texture.base_type = "X3DSingleTextureNode"
+    return True
+
+
 def additions_for(version: str) -> List[Dict[str, Any]]:
     """The field-addition records targeting this version (unfiltered by guard)."""
     return [a for a in FIELD_ADDITIONS if a["version"] == version]
@@ -659,8 +748,8 @@ def apply_field_additions_manifest(version: str, nodes: Dict[str, Any]) -> List[
                 "acceptableNodeTypes": a.get("acceptableNodeTypes"),
                 "accessType": a["accessType"],
                 "default": a["default"],
-                "maxInclusive": None,
-                "minInclusive": None,
+                "maxInclusive": a.get("maxInclusive"),
+                "minInclusive": a.get("minInclusive"),
                 "simpleType": None,
                 "type": a["type"],
             }
@@ -699,6 +788,8 @@ def apply_field_additions_model(version: str, nodes: Dict[str, Any]) -> List[Dic
                 accessType=a["accessType"],
                 default=a["default"],
                 description=a["description"],
+                min_inclusive=a.get("minInclusive"),
+                max_inclusive=a.get("maxInclusive"),
                 acceptable_node_types=a.get("acceptableNodeTypes"),
             )
             at = next((i for i, f in enumerate(node.fields)
@@ -710,15 +801,24 @@ def apply_field_additions_model(version: str, nodes: Dict[str, Any]) -> List[Dic
 
 
 def apply_errata_model(version: str, nodes: Dict[str, Any]) -> List[Dict[str, Any]]:
-    """Apply this version's `type` / `accessType` / `default` errata to the
-    generator's parsed model (name -> X3DNode) IN PLACE, with the same guards as
+    """Apply this version's field errata to the generator's parsed model
+    (name -> X3DNode) IN PLACE, with the same guards as
     apply_errata.
 
     The bindings then carry the corrected field while the vendored XML stays
     byte-faithful. Returns the corrections applied."""
     applied: List[Dict[str, Any]] = []
+    model_attrs = {
+        "type": "type",
+        "accessType": "accessType",
+        "default": "default",
+        "acceptableNodeTypes": "acceptable_node_types",
+        "minInclusive": "min_inclusive",
+        "maxInclusive": "max_inclusive",
+    }
     for e in errata_for(version):
-        if e["attr"] not in ("type", "accessType", "default"):
+        attr = model_attrs.get(e["attr"])
+        if attr is None:
             continue
         for node_name in e["nodes"]:
             node = nodes.get(node_name)
@@ -729,9 +829,9 @@ def apply_errata_model(version: str, nodes: Dict[str, Any]) -> List[Dict[str, An
                     continue
                 if "type" in e and e["attr"] != "type" and f.type != e["type"]:
                     continue
-                if getattr(f, e["attr"]) != e["from"]:
+                if getattr(f, attr) != e["from"]:
                     continue  # guard miss: self-disabling no-op
-                setattr(f, e["attr"], e["to"])
+                setattr(f, attr, e["to"])
                 applied.append({**e, "node": node_name})
     return applied
 

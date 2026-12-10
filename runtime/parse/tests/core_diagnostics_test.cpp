@@ -9,6 +9,9 @@
 #include "X3DExecutionContext.hpp"
 #include "X3DSceneBridge.hpp"
 #include "SceneExtractor.hpp"
+#include "SceneNames.hpp"
+#include "Validate.hpp"
+#include "x3d/nodes/Group.hpp"
 #include "x3d/nodes/Script.hpp"
 #include "x3d/nodes/TimeSensor.hpp"
 #include "x3d/nodes/Transform.hpp"
@@ -27,6 +30,15 @@ using namespace x3d;
 using x3d::runtime::ReaderWarning;
 
 namespace {
+std::shared_ptr<runtime::Scene> aliasFixture(const std::vector<std::string> &urls,
+                                            const std::string &) {
+  const std::string &name = urls.front();
+  auto child = codec::parseDocument("<X3D profile='Immersive' version='4.0'><Scene>"
+      "<Transform DEF='" + name + "'/><EXPORT localDEF='" + name + "' AS='Remote'/>"
+      "</Scene></X3D>");
+  return std::make_shared<runtime::Scene>(std::move(child.scene));
+}
+
 // Depth-first walk over every SFNode/MFNode child of `n`, returning true if any
 // node's type name equals `typeName`.
 bool subtreeHasType(const std::shared_ptr<nodes::X3DNode> &n,
@@ -378,29 +390,247 @@ TEST_CASE("import_export_wire_route_to_imported_as_name") {
   CHECK(wired);
 }
 
-// §9.2.5, §9.2.6: IMPORT and EXPORT stand wherever a ROUTE may, which includes
-// a node's children (§4.4.8.2), in the XML and the ClassicVRML encodings.
+TEST_CASE("an exported and imported node can receive a ROUTE but cannot be instanced by USE") {
+  const char *child = R"(<X3D profile="Immersive" version="4.0"><Scene>
+    <Transform DEF="Implementation"/><EXPORT localDEF="Implementation" AS="Public"/>
+  </Scene></X3D>)";
+  const struct {
+    codec::Encoding encoding;
+    const char *text;
+  } parents[] = {
+      {codec::Encoding::XML, R"(<X3D profile="Immersive" version="4.0"><Scene>
+        <Inline DEF="Content" url='"child.x3d"'/>
+        <IMPORT inlineDEF="Content" importedDEF="Public" AS="Alias"/>
+        <PositionInterpolator DEF="Source" key="0 1" keyValue="0 0 0 1 2 3"/>
+        <Group DEF="UseSite"><Transform USE="Alias"/><Transform USE="Public"/><Group DEF="Marker"/></Group>
+        <ROUTE fromNode="Source" fromField="value_changed" toNode="Alias" toField="set_translation"/>
+      </Scene></X3D>)"},
+      {codec::Encoding::JSON, R"({"X3D":{"@profile":"Immersive","@version":"4.0","Scene":{"-children":[
+        {"Inline":{"@DEF":"Content","@url":["child.x3d"]}},
+        {"IMPORT":{"@inlineDEF":"Content","@importedDEF":"Public","@AS":"Alias"}},
+        {"PositionInterpolator":{"@DEF":"Source","@key":[0,1],"@keyValue":[0,0,0,1,2,3]}},
+        {"Group":{"@DEF":"UseSite","-children":[
+          {"Transform":{"@USE":"Alias"}},{"Transform":{"@USE":"Public"}},{"Group":{"@DEF":"Marker"}}
+        ]}},
+        {"ROUTE":{"@fromNode":"Source","@fromField":"value_changed","@toNode":"Alias","@toField":"set_translation"}}
+      ]}}})"},
+      {codec::Encoding::ClassicVRML, R"(#X3D V4.0 utf8
+        PROFILE Immersive
+        DEF Content Inline { url ["child.x3d"] }
+        IMPORT Content.Public AS Alias
+        DEF Source PositionInterpolator { key [0 1] keyValue [0 0 0, 1 2 3] }
+        DEF UseSite Group { children [ USE Alias USE Public DEF Marker Group {} ] }
+        ROUTE Source.value_changed TO Alias.set_translation
+      )"},
+  };
+  const auto resolver = [&](const std::vector<std::string> &, const std::string &) {
+    auto doc = codec::parseDocument(child, codec::Encoding::XML);
+    return std::make_shared<runtime::Scene>(std::move(doc.scene));
+  };
+  for (const auto &parent : parents) {
+    CAPTURE(static_cast<int>(parent.encoding));
+    auto doc = codec::parseDocument(parent.text, parent.encoding, {}, {}, resolver);
+    auto imported = std::dynamic_pointer_cast<nodes::Transform>(doc.scene.resolve("Alias"));
+    REQUIRE(imported);
+    CHECK(imported->getDEF() == "Implementation");
+    CHECK_FALSE(doc.scene.resolve("Public"));
+    const auto useSite = std::dynamic_pointer_cast<nodes::Group>(doc.scene.resolve("UseSite"));
+    REQUIRE(useSite);
+    REQUIRE(useSite->getChildren().size() == 1);
+    CHECK(useSite->getChildren().front() == doc.scene.resolve("Marker"));
+    REQUIRE(doc.scene.routes.size() == 1);
+    CHECK(doc.scene.routes.front().to.lock() == imported);
+    auto source = doc.scene.resolve("Source");
+    REQUIRE(source);
+    runtime::X3DExecutionContext context;
+    context.buildSceneGraph(doc.scene);
+    context.buildFrom(doc.scene);
+    runtime::attachStandardRuntime(doc.scene, context, nullptr, resolver);
+    const core::SFVec3f translation{1, 2, 3};
+    context.postEvent(source.get(), "set_fraction", std::any(core::SFFloat{1}));
+    context.tick(1.0);
+    CHECK(imported->getTranslation() == translation);
+  }
+}
+
+TEST_CASE("conflicting IMPORT and EXPORT aliases preserve the first legal binding") {
+  const char *xml = R"(<X3D profile="Immersive" version="4.0"><Scene>
+    <Inline DEF="First" url='"first"'/><Inline DEF="Second" url='"second"'/>
+    <IMPORT inlineDEF="First" importedDEF="Remote" AS="Local"/>
+    <IMPORT inlineDEF="First" importedDEF="Remote" AS="Alias"/>
+    <IMPORT inlineDEF="Second" importedDEF="Remote" AS="Alias"/>
+    <EXPORT localDEF="Another" AS="Local"/>
+    <EXPORT localDEF="Local" AS="Public"/>
+    <EXPORT localDEF="Another" AS="Public"/>
+    <Transform DEF="Local"/><Transform DEF="Another"/>
+  </Scene></X3D>)";
+  const char *classic = R"(#X3D V4.0 utf8
+    PROFILE Immersive
+    DEF First Inline {url ["first"]} DEF Second Inline {url ["second"]}
+    IMPORT First.Remote AS Local
+    IMPORT First.Remote AS Alias
+    IMPORT Second.Remote AS Alias
+    EXPORT Another AS Local
+    EXPORT Local AS Public
+    EXPORT Another AS Public
+    DEF Local Transform {} DEF Another Transform {}
+  )";
+  const char *json = R"({"X3D":{"@profile":"Immersive","@version":"4.0","Scene":{"-children":[
+    {"Inline":{"@DEF":"First","@url":["first"]}},{"Inline":{"@DEF":"Second","@url":["second"]}},
+    {"IMPORT":{"@inlineDEF":"First","@importedDEF":"Remote","@AS":"Local"}},
+    {"IMPORT":{"@inlineDEF":"First","@importedDEF":"Remote","@AS":"Alias"}},
+    {"IMPORT":{"@inlineDEF":"Second","@importedDEF":"Remote","@AS":"Alias"}},
+    {"EXPORT":{"@localDEF":"Another","@AS":"Local"}},
+    {"EXPORT":{"@localDEF":"Local","@AS":"Public"}},
+    {"EXPORT":{"@localDEF":"Another","@AS":"Public"}},
+    {"Transform":{"@DEF":"Local"}},{"Transform":{"@DEF":"Another"}}
+  ]}}})";
+  for (const char *source : {xml, classic, json}) {
+    CAPTURE(source[0]);
+    const auto doc = codec::parseDocument(source, codec::Encoding::Unknown, {}, {}, aliasFixture);
+    const auto local = doc.scene.resolve("Local");
+    REQUIRE(local);
+    CHECK(local->getDEF() == "Local");
+    CHECK_FALSE(runtime::scene_names::importedNode(doc.scene, "Local"));
+    const auto imported = runtime::scene_names::importedNode(doc.scene, "Alias");
+    REQUIRE(imported);
+    CHECK(imported->getDEF() == "first");
+    CHECK_FALSE(runtime::scene_names::exportedNode(doc.scene, "Local"));
+    CHECK(runtime::scene_names::exportedNode(doc.scene, "Public") == local);
+    const auto report = runtime::validate(doc);
+    CHECK(std::ranges::count_if(report.diagnostics, [](const auto &entry) {
+      return entry.severity == runtime::DiagnosticSeverity::Error &&
+             entry.message.find("alias '") != std::string::npos;
+    }) == 4);
+    codec::XmlWriter writer;
+    const auto copy = codec::parseDocument(writer.writeDocument(doc), codec::Encoding::XML,
+                                            {}, {}, aliasFixture);
+    CHECK(copy.scene.imports.size() == 3);
+    CHECK(copy.scene.exports.size() == 3);
+    CHECK(std::ranges::count_if(copy.scene.imports, &runtime::Import::aliasConflict) == 2);
+    CHECK(std::ranges::count_if(copy.scene.exports, &runtime::Export::aliasConflict) == 2);
+  }
+}
+
+TEST_CASE("an IMPORT alias remains reserved across Inline load and reload") {
+  using namespace runtime::scene_names;
+  auto doc = codec::parseDocument(R"(<X3D profile="Immersive" version="4.0"><Scene>
+    <Inline DEF="First" load="false" url='"first"'/>
+    <Inline DEF="Second" url='"second"'/>
+    <IMPORT inlineDEF="First" importedDEF="Remote" AS="Alias"/>
+    <IMPORT inlineDEF="Second" importedDEF="Remote" AS="Alias"/>
+    <IMPORT inlineDEF="First" importedDEF="Remote" AS="Local"/>
+    <Transform DEF="Local"/><Transform DEF="Another"/>
+    <EXPORT localDEF="Local" AS="Public"/>
+  </Scene></X3D>)", codec::Encoding::XML, {}, {}, aliasFixture);
+  auto &scene = doc.scene;
+  const auto first = scene.resolve("First");
+  const auto second = scene.resolve("Second");
+  const auto local = scene.resolve("Local");
+  const auto another = scene.resolve("Another");
+  REQUIRE(first);
+  REQUIRE(second);
+  REQUIRE(local);
+  REQUIRE(another);
+  CHECK_FALSE(importedNode(scene, "Alias"));
+  CHECK(updateNamed(scene, "Alias", local) == Status::NameConflict);
+  CHECK(updateNamed(scene, "Public", another) == Status::NameConflict);
+  CHECK(updateImported(scene, second.get(), "Remote", "Local") == Status::NameConflict);
+  CHECK(updateImported(scene, second.get(), "Remote", "Public") == Status::NameConflict);
+  CHECK(removeImported(scene, "Local") == Status::NoSuchName);
+  CHECK(scene.resolve("Local") == local);
+  CHECK(updateExported(scene, "Local", "Another") == Status::NameConflict);
+  CHECK(updateExported(scene, "Local", "Alias") == Status::NameConflict);
+  CHECK(updateExported(scene, "Another", "Public") == Status::Ok);
+  CHECK(exportedNode(scene, "Public") == another);
+
+  runtime::X3DExecutionContext context;
+  context.buildSceneGraph(scene);
+  context.buildFrom(scene);
+  runtime::attachStandardRuntime(scene, context, nullptr, aliasFixture);
+  const auto load = [&](bool enabled, double time) {
+    context.postEvent(first.get(), "load", std::any(enabled));
+    context.tick(time);
+    CHECK(scene.resolve("Local") == local);
+  };
+  load(true, 1.0);
+  const auto original = importedNode(scene, "Alias");
+  REQUIRE(original);
+  CHECK(original->getDEF() == "first");
+  load(false, 2.0);
+  CHECK_FALSE(importedNode(scene, "Alias"));
+  load(true, 3.0);
+  const auto reloaded = importedNode(scene, "Alias");
+  REQUIRE(reloaded);
+  CHECK(reloaded != original);
+  CHECK(reloaded->getDEF() == "first");
+  CHECK(updateImported(scene, second.get(), "Remote", "Alias") == Status::Ok);
+  const auto replacement = importedNode(scene, "Alias");
+  REQUIRE(replacement);
+  CHECK(replacement->getDEF() == "second");
+  load(false, 4.0);
+  CHECK(importedNode(scene, "Alias") == replacement);
+}
+
+TEST_CASE("prototype IMPORT alias conflicts are local to their declaration") {
+  const auto doc = codec::parseDocument(R"(<X3D profile="Immersive" version="4.0"><Scene>
+    <Transform DEF="Alias"/>
+    <ProtoDeclare name="Container"><ProtoBody><Group>
+      <Inline DEF="One" url='"one"'/><Inline DEF="Two" url='"two"'/>
+      <Transform DEF="Source"/><Transform DEF="Local"/>
+      <IMPORT inlineDEF="One" importedDEF="Remote" AS="Alias"/>
+      <IMPORT inlineDEF="Two" importedDEF="Remote" AS="Alias"/>
+      <IMPORT inlineDEF="Two" importedDEF="Remote" AS="Local"/>
+      <ROUTE fromNode="Source" fromField="translation_changed" toNode="Alias" toField="set_translation"/>
+      <ROUTE fromNode="Source" fromField="translation_changed" toNode="Local" toField="set_translation"/>
+    </Group></ProtoBody></ProtoDeclare>
+    <ProtoInstance name="Container"/>
+  </Scene></X3D>)", codec::Encoding::XML, {}, {}, aliasFixture);
+  const auto report = runtime::validate(doc);
+  CHECK(std::ranges::count_if(report.diagnostics, [](const auto &entry) {
+    return entry.severity == runtime::DiagnosticSeverity::Error &&
+           entry.message.find("IMPORT alias") != std::string::npos;
+  }) == 2);
+  REQUIRE(doc.scene.resolvedProtoRoutes.size() == 1);
+  CHECK(doc.scene.resolvedProtoRoutes.front().to->getDEF() == "Local");
+  REQUIRE(doc.scene.resolvedInlineRoutes.size() == 1);
+  CHECK(doc.scene.resolvedInlineRoutes.front().to->getDEF() == "one");
+}
+
+// §9.2.5, §9.2.6: IMPORT and EXPORT stand wherever a ROUTE may, including
+// among a node's children (§4.4.8.2).
 TEST_CASE("import_export_nested_inside_nodes") {
   const char *xmlChild =
       "<X3D version='4.0'><Scene><Group>"
-      "<Transform DEF='Mover'/><EXPORT localDEF='Mover' AS='MoverOut'/>"
+      "<EXPORT localDEF='Mover' AS='MoverOut'/><Transform DEF='Mover'/>"
       "</Group></Scene></X3D>";
   const char *vrmlChild =
-      "#X3D V4.0 utf8\nGroup { children [ DEF Mover Transform { } ]\n"
-      "  EXPORT Mover AS MoverOut }\n";
+      "#X3D V4.0 utf8\nGroup { EXPORT Mover AS MoverOut\n"
+      "  children [ DEF Mover Transform { } ] }\n";
+  const char *jsonChild = R"({"X3D":{"@version":"4.0","Scene":{"-children":[
+    {"Group":{"-children":[{"EXPORT":{"@localDEF":"Mover","@AS":"MoverOut"}},{"Transform":{"@DEF":"Mover"}}]}}
+  ]}}})";
   const char *xmlParent =
       "<X3D version='4.0'><Scene><Group>"
-      "<Inline DEF='Inl' url='\"child\"'/>"
+      "<Inline DEF='Inl' url='\"child\"'/><Transform DEF='Mover'/><Transform DEF='T'/>"
       "<IMPORT inlineDEF='Inl' importedDEF='MoverOut' AS='M'/>"
-      "<TimeSensor DEF='T'/>"
-      "<ROUTE fromNode='T' fromField='fraction_changed' toNode='M' toField='set_translation'/>"
+      "<ROUTE fromNode='T' fromField='translation_changed' toNode='M' toField='set_translation'/>"
       "</Group></Scene></X3D>";
   const char *vrmlParent =
-      "#X3D V4.0 utf8\nGroup { children [ DEF Inl Inline { url \"child\" } DEF T TimeSensor { } ]\n"
+      "#X3D V4.0 utf8\nGroup { children [ DEF Inl Inline { url \"child\" } "
+      "DEF Mover Transform {} DEF T Transform {} ]\n"
       "  IMPORT Inl.MoverOut AS M\n"
-      "  ROUTE T.fraction_changed TO M.set_translation }\n";
-  for (const char *child : {xmlChild, vrmlChild})
-    for (const char *parent : {xmlParent, vrmlParent}) {
+      "  ROUTE T.translation_changed TO M.set_translation }\n";
+  const char *jsonParent = R"({"X3D":{"@version":"4.0","Scene":{"-children":[
+    {"Group":{"-children":[
+      {"Inline":{"@DEF":"Inl","@url":["child"]}},{"Transform":{"@DEF":"Mover"}},
+      {"IMPORT":{"@inlineDEF":"Inl","@importedDEF":"MoverOut","@AS":"M"}},
+      {"Transform":{"@DEF":"T"}},
+      {"ROUTE":{"@fromNode":"T","@fromField":"translation_changed","@toNode":"M","@toField":"set_translation"}}
+    ]}}
+  ]}}})";
+  for (const char *child : {xmlChild, vrmlChild, jsonChild})
+    for (const char *parent : {xmlParent, vrmlParent, jsonParent}) {
       CAPTURE(parent);
       CAPTURE(child);
       auto resolver = [&](const std::vector<std::string> &,
@@ -411,14 +641,24 @@ TEST_CASE("import_export_nested_inside_nodes") {
       auto doc = codec::parseDocument(parent, codec::Encoding::Unknown, "",
                                       codec::localFileProtoResolver, resolver);
       REQUIRE(doc.scene.imports.size() == 1);
-      auto alias = doc.scene.defs.find("M");
-      REQUIRE(alias != doc.scene.defs.end());
-      REQUIRE(alias->second != nullptr);
-      CHECK(alias->second->getDEF() == "Mover");
-      bool wired = false;
-      for (const auto &r : doc.scene.routes)
-        if (r.toNode == "M") wired = !r.to.expired();
-      CHECK(wired);
+      auto imported = std::dynamic_pointer_cast<nodes::Transform>(doc.scene.resolve("M"));
+      auto local = std::dynamic_pointer_cast<nodes::Transform>(doc.scene.resolve("Mover"));
+      REQUIRE(imported);
+      REQUIRE(local);
+      CHECK(imported->getDEF() == "Mover");
+      CHECK(imported != local);
+      REQUIRE(doc.scene.routes.size() == 1);
+      CHECK(doc.scene.routes.front().to.lock() == imported);
+      const auto driver = doc.scene.resolve("T");
+      REQUIRE(driver);
+      runtime::X3DExecutionContext context;
+      context.buildSceneGraph(doc.scene);
+      context.buildFrom(doc.scene);
+      const core::SFVec3f value{1, 2, 3};
+      context.postEvent(driver.get(), "translation", std::any(value));
+      context.tick(1);
+      CHECK(imported->getTranslation() == value);
+      CHECK(local->getTranslation() == core::SFVec3f{});
     }
 }
 
@@ -456,6 +696,112 @@ TEST_CASE("import_requires_explicit_export") {
   auto doc = codec::parseDocument(parent, codec::Encoding::Unknown, "",
                                   codec::localFileProtoResolver, resolver);
   CHECK(doc.scene.defs.count("Leak") == 0);
+}
+
+TEST_CASE("IMPORT follows its Inline in its own declaration and PROTO cannot EXPORT") {
+  const char *xml = R"(<X3D profile="Immersive" version="4.0"><Scene>
+    <IMPORT inlineDEF="Outer" importedDEF="Remote" AS="Early"/>
+    <Inline DEF="Outer" url='"outer"'/>
+    <IMPORT inlineDEF="Outer" importedDEF="Remote" AS="Ready"/>
+    <ProtoDeclare name="Wrapper"><ProtoBody><Group>
+      <Inline DEF="Local" url='"local"'/>
+      <IMPORT inlineDEF="Local" importedDEF="Remote" AS="Here"/>
+      <Transform DEF="Source"/>
+      <ROUTE fromNode="Source" fromField="translation_changed" toNode="Here" toField="set_translation"/>
+      <EXPORT localDEF="Local" AS="Leak"/>
+      <ProtoDeclare name="Inner"><ProtoBody><Group>
+        <IMPORT inlineDEF="Local" importedDEF="Remote" AS="ParentAlias"/>
+        <Inline DEF="Local" url='"inner"'/>
+        <IMPORT inlineDEF="Local" importedDEF="Remote" AS="InnerAlias"/>
+        <Transform DEF="Source"/>
+        <ROUTE fromNode="Source" fromField="translation_changed" toNode="ParentAlias" toField="set_translation"/>
+        <ROUTE fromNode="Source" fromField="translation_changed" toNode="InnerAlias" toField="set_translation"/>
+        <EXPORT localDEF="Local" AS="InnerLeak"/>
+      </Group></ProtoBody></ProtoDeclare>
+      <ProtoInstance name="Inner"/>
+    </Group></ProtoBody></ProtoDeclare>
+    <ProtoInstance name="Wrapper"/>
+    <Transform DEF="Published"/><EXPORT localDEF="Published"/>
+  </Scene></X3D>)";
+  const char *classic = R"(#X3D V4.0 utf8
+    PROFILE Immersive
+    IMPORT Outer.Remote AS Early
+    DEF Outer Inline { url ["outer"] }
+    IMPORT Outer.Remote AS Ready
+    PROTO Wrapper [] { Group {
+      children [ DEF Local Inline { url ["local"] } DEF Source Transform {} ]
+      IMPORT Local.Remote AS Here
+      ROUTE Source.translation_changed TO Here.set_translation
+      EXPORT Local AS Leak
+    }
+      PROTO Inner [] { Group {
+        IMPORT Local.Remote AS ParentAlias
+        children [ DEF Local Inline { url ["inner"] } DEF Source Transform {} ]
+        IMPORT Local.Remote AS InnerAlias
+        ROUTE Source.translation_changed TO ParentAlias.set_translation
+        ROUTE Source.translation_changed TO InnerAlias.set_translation
+        EXPORT Local AS InnerLeak
+      } }
+      Inner {}
+    }
+    Wrapper {}
+    DEF Published Transform {} EXPORT Published
+  )";
+  const char *json = R"({"X3D":{"@profile":"Immersive","@version":"4.0","Scene":{"-children":[
+    {"IMPORT":{"@inlineDEF":"Outer","@importedDEF":"Remote","@AS":"Early"}},
+    {"Inline":{"@DEF":"Outer","@url":["outer"]}},
+    {"IMPORT":{"@inlineDEF":"Outer","@importedDEF":"Remote","@AS":"Ready"}},
+    {"ProtoDeclare":{"@name":"Wrapper","ProtoBody":{"-children":[
+      {"Group":{"-children":[
+        {"Inline":{"@DEF":"Local","@url":["local"]}},
+        {"IMPORT":{"@inlineDEF":"Local","@importedDEF":"Remote","@AS":"Here"}},
+        {"Transform":{"@DEF":"Source"}},
+        {"ROUTE":{"@fromNode":"Source","@fromField":"translation_changed","@toNode":"Here","@toField":"set_translation"}},
+        {"EXPORT":{"@localDEF":"Local","@AS":"Leak"}},
+        {"ProtoDeclare":{"@name":"Inner","ProtoBody":{
+          "EXPORT":{"@localDEF":"Local","@AS":"InnerLeak"},
+          "-children":[{"Group":{"-children":[
+            {"IMPORT":{"@inlineDEF":"Local","@importedDEF":"Remote","@AS":"ParentAlias"}},
+            {"Inline":{"@DEF":"Local","@url":["inner"]}},
+            {"IMPORT":{"@inlineDEF":"Local","@importedDEF":"Remote","@AS":"InnerAlias"}},
+            {"Transform":{"@DEF":"Source"}},
+            {"ROUTE":{"@fromNode":"Source","@fromField":"translation_changed","@toNode":"ParentAlias","@toField":"set_translation"}},
+            {"ROUTE":{"@fromNode":"Source","@fromField":"translation_changed","@toNode":"InnerAlias","@toField":"set_translation"}}
+          ]}}]
+        }}},
+        {"ProtoInstance":{"@name":"Inner"}}
+      ]}}
+    ]}}},
+    {"ProtoInstance":{"@name":"Wrapper"}},
+    {"Transform":{"@DEF":"Published"}},{"EXPORT":{"@localDEF":"Published"}}
+  ]}}})";
+  for (const char *source : {xml, classic, json}) {
+    CAPTURE(source[0]);
+    const auto doc = codec::parseDocument(source, codec::Encoding::Unknown, {}, {}, aliasFixture);
+    CHECK_FALSE(doc.scene.resolve("Early"));
+    const auto ready = doc.scene.resolve("Ready");
+    REQUIRE(ready);
+    CHECK(ready->getDEF() == "outer");
+    REQUIRE(doc.scene.exports.size() == 1);
+    CHECK(runtime::scene_names::exportedNode(doc.scene, "Published") == doc.scene.resolve("Published"));
+    CHECK_FALSE(runtime::scene_names::exportedNode(doc.scene, "Leak"));
+    CHECK_FALSE(runtime::scene_names::exportedNode(doc.scene, "InnerLeak"));
+    std::vector<std::string> destinations;
+    for (const auto &route : doc.scene.resolvedInlineRoutes) destinations.push_back(route.to->getDEF());
+    std::ranges::sort(destinations);
+    const std::vector<std::string> expected{"inner", "local"};
+    CHECK(destinations == expected);
+    const auto report = runtime::validate(doc);
+    const auto errors = [&](std::string_view phrase) {
+      return std::ranges::count_if(report.diagnostics, [&](const auto &entry) {
+        return entry.category == runtime::DiagnosticCategory::Syntax &&
+               entry.severity == runtime::DiagnosticSeverity::Error &&
+               entry.message.find(phrase) != std::string::npos;
+      });
+    };
+    CHECK(errors("IMPORT must follow the Inline") == 2);
+    CHECK(errors("EXPORT inside a PROTO body") == 2);
+  }
 }
 
 TEST_CASE("inline_load_true_event_expands_content") {

@@ -12,6 +12,7 @@
 #include <functional>
 #include <memory>
 #include <optional>
+#include <set>
 #include <string>
 #include <unordered_map>
 #include <unordered_set>
@@ -76,6 +77,14 @@ public:
 
   // Non-rendered peers of expanded PROTO bodies stay live (§4.4.4.3).
   std::vector<std::shared_ptr<X3DNode>> protoPeerNodes;
+  // Peers participate in the primary node's StaticGroup scope even though
+  // they are absent from the render hierarchy. Inline expansion may replace
+  // either endpoint with a synthetic Group and keeps the original alive.
+  struct ProtoPeerPlacement {
+    std::weak_ptr<X3DNode> primary;
+    std::weak_ptr<X3DNode> peer;
+  };
+  std::vector<ProtoPeerPlacement> protoPeerPlacements;
 
   // Fetched-source diagnostics waiting for the parent expansion/session to
   // append them to X3DDocument::inlineWarnings. Drained after each session tick.
@@ -90,9 +99,47 @@ public:
   // (InlinePendingError): still loading, not failed. InlineRuntimeSystem asks
   // again each tick and LoadSensor reports them as loading.
   std::unordered_set<const X3DNode *> pendingInlines;
+  // Resume the pending candidate without reloading earlier entries.
+  // The cursor is tied to the authored list.
+  struct InlineFallbackCursor {
+    std::vector<std::string> urls;
+    std::size_t candidate = 0;
+    bool rejectedCapabilities = false;
+  };
+  std::unordered_map<const X3DNode *, InlineFallbackCursor> pendingInlineFallbacks;
   /// EXTERNPROTO candidate URLs whose bytes were pending during expansion, in
   /// first-seen order. Their instances stay unexpanded; see ProtoPendingError.
   std::vector<std::string> pendingExternProtos;
+  // Reader-authored instances that still have a live placeholder. The
+  // placementTemplate in each copy is weak so removal can cancel the fetch.
+  struct ExternCandidate {
+    std::shared_ptr<ExternProtoDeclaration> declaration;
+    std::string base;
+    std::size_t index = 0;
+  };
+  struct ProtoExpansionFrame {
+    std::shared_ptr<ProtoDeclaration> declaration;
+    // Origin for a declaration returned without provenance by a custom
+    // resolver when the chosen candidate is known.
+    std::string candidateDocument;
+  };
+  struct PendingExternInstance {
+    ProtoInstance instance;
+    std::string pendingUrl;
+    ExternCandidate candidate;
+    std::vector<ProtoExpansionFrame> activeDeclarations;
+    int depth = 0;
+  };
+  std::vector<PendingExternInstance> pendingExternInstances;
+  // A mounted Inline retains its own loader and ancestry for deferred PROTOs.
+  ProtoDeclarationResolver pendingProtoResolver;
+
+  bool canResumeExternProtos() const {
+    std::unordered_set<std::string_view> resumable;
+    for (const auto &entry : pendingExternInstances) resumable.insert(entry.pendingUrl);
+    return !resumable.empty() && std::ranges::all_of(pendingExternProtos,
+        [&](const auto &url) { return resumable.contains(url); });
+  }
 
   // Internal ROUTEs of expanded Inlines, pre-resolved against the child scene's
   // own DEF scope (never registered in this scene's `defs`). The bridge
@@ -115,6 +162,10 @@ public:
   // Expanded primary node -> its source ProtoInstance, for <ProtoInstance>
   // round-trip on write. Scene-side so the generated X3DNode is untouched.
   std::unordered_map<X3DNode *, ProtoInstance> expandedSources;
+  // Profile diagnostics retained from selected external definitions. A local
+  // wrapper can replace the external instance in expandedSources when both
+  // instances use the same concrete primary.
+  std::set<std::string> externalProtoDefinitionDepthIssues;
 
   // Authored child-field order (round-trip fidelity): per parent node, the order
   // its node-child fields were first populated during read. Round-trip writers
@@ -146,6 +197,7 @@ public:
   // Source declarations remain available when an Inline resolver returns only
   // its Scene. A scene built through the API may have no source declarations.
   std::optional<Profile> sourceProfile;
+  std::optional<core::X3DVersion> sourceVersion;
   std::vector<Component> sourceComponents;
 
   // Snapshot of UNIT declarations in this Scene's source document. Empty means
@@ -182,6 +234,11 @@ public:
   std::map<std::weak_ptr<X3DNode>,
            std::unordered_map<std::string, std::vector<Unit>>,
            std::owner_less<std::weak_ptr<X3DNode>>> unitFieldSources;
+
+  // Values initialized through IS keep the node declaration's 4.0 profile,
+  // even if the instance lives in a document with a different profile.
+  std::map<std::weak_ptr<X3DNode>, Profile,
+           std::owner_less<std::weak_ptr<X3DNode>>> protoInitialValueProfiles;
 
   /**
    * @brief Register a node under a DEF name (overwrites any prior binding).
@@ -266,6 +323,12 @@ public:
     }
   }
 };
+
+// Secondary PROTO roots in body order, keyed by the primary's scene placement.
+using ProtoPeersByPrimary =
+    std::unordered_map<const X3DNode *, std::vector<const X3DNode *>>;
+
+ProtoPeersByPrimary protoPeersInSceneOrder(const Scene &scene);
 
 } // namespace x3d::runtime
 

@@ -1,4 +1,4 @@
-// §21.4.1/§21.4.2: drain discrete KeyState events for enabled keyboard sensors,
+// §21.2/§21.4: drain discrete KeyState events for the keyboard owner,
 // then clear the queue. Navigation uses the separate held-key set.
 #ifndef X3D_RUNTIME_KEY_DEVICE_SENSOR_SYSTEM_HPP
 #define X3D_RUNTIME_KEY_DEVICE_SENSOR_SYSTEM_HPP
@@ -24,75 +24,73 @@ public:
   ~KeyDeviceSensorSystem() override { retireCallbacksBeforeDestruction(); }
 
   void attach(X3DNode *node, X3DExecutionContext &ctx) override {
-    // attach can run twice for a node (a context re-attach); enroll it once.
-    const auto enroll = [](auto &list, auto *sensor) {
-      if (std::find(list.begin(), list.end(), sensor) == list.end()) list.push_back(sensor);
-    };
-    if (auto *k = dynamic_cast<x3d::nodes::KeySensor *>(node)) enroll(keySensors_, k);
-    else if (auto *s = dynamic_cast<x3d::nodes::StringSensor *>(node)) enroll(stringSensors_, s);
-    else return;
-    // §21.2: "Only one key device sensor may be active at a time"; when one is
-    // enabled, "any other key device sensor which may be active will be sent
-    // an enabled event with value `FALSE`".
+    auto *device = dynamic_cast<Device *>(node);
+    if (!device || std::find(devices_.begin(), devices_.end(), device) != devices_.end()) return;
+    devices_.push_back(device);
     if (!focusListener_) {
       focusListener_ = true;
       ctx.addFieldWriteListener(ctx.guardCallback(*this, [this, &ctx](const FieldAddress &a) {
         if (a.field != "enabled" && a.field != "set_enabled") return;
-        if (!isKeyDevice(a.node)) return;
-        const bool enabled = enabledOf(a.node);
-        // §21.2: enabling "causes the isActive field of the key device sensor
-        // to be set to TRUE", before any key is typed; a sensor that loses
-        // enabled is no longer the active one.
-        if (enabled != isActiveOf(a.node))
-          ctx.postEvent(a.node, "isActive", std::any(SFBool{enabled}));
-        if (auto *s = dynamic_cast<x3d::nodes::StringSensor *>(a.node))
-          strings_[s].active = enabled;
-        if (!enabled) return;
-        for (X3DNode *other : devices())
-          if (other != a.node && enabledOf(other))
-            ctx.postEvent(other, "enabled", std::any(SFBool{false}));
+        auto *device = dynamic_cast<Device *>(a.node);
+        if (!device || std::find(devices_.begin(), devices_.end(), device) == devices_.end()) return;
+        if (device->getEnabled()) {
+          owner_ = device;
+          activateOwner_ = true;
+          return;
+        }
+        if (owner_ == device) {
+          owner_ = nullptr;
+          activateOwner_ = false;
+        }
+        if (device->getIsActive()) ctx.postPhysicalEvent(device, "isActive", std::any(SFBool{false}));
+        if (auto *text = dynamic_cast<x3d::nodes::StringSensor *>(device)) strings_[text].active = false;
       }));
     }
   }
 
   void detach(X3DNode *node, X3DExecutionContext &) override {
-    keySensors_.erase(std::remove(keySensors_.begin(), keySensors_.end(), node), keySensors_.end());
-    stringSensors_.erase(std::remove(stringSensors_.begin(), stringSensors_.end(), node), stringSensors_.end());
+    auto *device = dynamic_cast<Device *>(node);
+    if (!device) return;
+    std::erase(devices_, device);
+    if (owner_ == device) {
+      owner_ = nullptr;
+      activateOwner_ = false;
+    }
     strings_.erase(dynamic_cast<x3d::nodes::StringSensor *>(node));
   }
 
-  void update(double now, X3DExecutionContext &ctx) override {
-    (void)now;
+  void update(double, X3DExecutionContext &ctx) override {
+    // §21.2 allows one active sensor. After the initial cascade, use its last
+    // explicit enable or resolve multiple authored enabled defaults in scene
+    // attachment order.
+    if (!owner_ || !owner_->getEnabled()) {
+      const auto first = std::find_if(devices_.begin(), devices_.end(),
+                                     [](const auto *device) { return device->getEnabled(); });
+      owner_ = first == devices_.end() ? nullptr : *first;
+      activateOwner_ = false;
+    }
+    for (auto *device : devices_) {
+      if (device == owner_ || !device->getEnabled()) continue;
+      ctx.postPhysicalEvent(device, "enabled", std::any(SFBool{false}));
+      if (device->getIsActive()) ctx.postPhysicalEvent(device, "isActive", std::any(SFBool{false}));
+    }
+    if (activateOwner_) {
+      activateOwner_ = false;
+      if (!owner_->getIsActive()) ctx.postPhysicalEvent(owner_, "isActive", std::any(SFBool{true}));
+      if (auto *text = dynamic_cast<x3d::nodes::StringSensor *>(owner_)) strings_[text].active = true;
+    }
     const auto &events = ctx.keyState().events;
     if (events.empty()) return;
-    for (auto *k : keySensors_)
-      if (k->getEnabled()) driveKeySensor(k, events, ctx);
-    for (auto *s : stringSensors_)
-      if (s->getEnabled()) driveStringSensor(s, events, ctx);
+    if (auto *key = dynamic_cast<x3d::nodes::KeySensor *>(owner_)) driveKeySensor(key, events, ctx);
+    else if (auto *text = dynamic_cast<x3d::nodes::StringSensor *>(owner_)) driveStringSensor(text, events, ctx);
     ctx.clearKeyEvents();
   }
 
 private:
+  using Device = x3d::nodes::X3DKeyDeviceSensorNode;
   bool focusListener_ = false;
-  std::vector<X3DNode *> devices() const {
-    std::vector<X3DNode *> all(keySensors_.begin(), keySensors_.end());
-    all.insert(all.end(), stringSensors_.begin(), stringSensors_.end());
-    return all;
-  }
-  bool isKeyDevice(const X3DNode *n) const {
-    for (X3DNode *d : devices()) if (d == n) return true;
-    return false;
-  }
-  static bool isActiveOf(const X3DNode *n) {
-    if (auto *k = dynamic_cast<const x3d::nodes::KeySensor *>(n)) return k->getIsActive();
-    if (auto *s = dynamic_cast<const x3d::nodes::StringSensor *>(n)) return s->getIsActive();
-    return false;
-  }
-  static bool enabledOf(const X3DNode *n) {
-    if (auto *k = dynamic_cast<const x3d::nodes::KeySensor *>(n)) return k->getEnabled();
-    if (auto *s = dynamic_cast<const x3d::nodes::StringSensor *>(n)) return s->getEnabled();
-    return false;
-  }
+  Device *owner_ = nullptr;
+  bool activateOwner_ = false;
 
   static void driveKeySensor(x3d::nodes::KeySensor *k,
                              const std::vector<KeyState::KeyEvent> &events,
@@ -112,14 +110,14 @@ private:
       else if (e.modifier == 2) control = e.down;
       else if (e.modifier == 3) alt = e.down;
     }
-    if (keyPress) ctx.postEvent(k, "keyPress", std::any(SFString{*keyPress}));
-    if (keyRelease) ctx.postEvent(k, "keyRelease", std::any(SFString{*keyRelease}));
-    if (actionPress) ctx.postEvent(k, "actionKeyPress", std::any(SFInt32{*actionPress}));
-    if (actionRelease) ctx.postEvent(k, "actionKeyRelease", std::any(SFInt32{*actionRelease}));
-    if (shift) ctx.postEvent(k, "shiftKey", std::any(SFBool{*shift}));
-    if (control) ctx.postEvent(k, "controlKey", std::any(SFBool{*control}));
-    if (alt) ctx.postEvent(k, "altKey", std::any(SFBool{*alt}));
-    if (isActive) ctx.postEvent(k, "isActive", std::any(SFBool{*isActive}));
+    if (keyPress) ctx.postPhysicalEvent(k, "keyPress", std::any(SFString{*keyPress}));
+    if (keyRelease) ctx.postPhysicalEvent(k, "keyRelease", std::any(SFString{*keyRelease}));
+    if (actionPress) ctx.postPhysicalEvent(k, "actionKeyPress", std::any(SFInt32{*actionPress}));
+    if (actionRelease) ctx.postPhysicalEvent(k, "actionKeyRelease", std::any(SFInt32{*actionRelease}));
+    if (shift) ctx.postPhysicalEvent(k, "shiftKey", std::any(SFBool{*shift}));
+    if (control) ctx.postPhysicalEvent(k, "controlKey", std::any(SFBool{*control}));
+    if (alt) ctx.postPhysicalEvent(k, "altKey", std::any(SFBool{*alt}));
+    if (isActive) ctx.postPhysicalEvent(k, "isActive", std::any(SFBool{*isActive}));
   }
 
   void driveStringSensor(x3d::nodes::StringSensor *s,
@@ -163,12 +161,12 @@ private:
       textChanged = true;
     }
     if (finalText) {
-      ctx.postEvent(s, "finalText", std::any(SFString{*finalText}));
+      ctx.postPhysicalEvent(s, "finalText", std::any(SFString{*finalText}));
       // §21.4.2 resets the stored output field without an enteredText event.
       s->emitEnteredText(SFString{});
     }
-    if (isActive) ctx.postEvent(s, "isActive", std::any(SFBool{*isActive}));
-    if (textChanged) ctx.postEvent(s, "enteredText", std::any(SFString{st.text}));
+    if (isActive) ctx.postPhysicalEvent(s, "isActive", std::any(SFBool{*isActive}));
+    if (textChanged) ctx.postPhysicalEvent(s, "enteredText", std::any(SFString{st.text}));
   }
 
   struct StringState {
@@ -176,8 +174,7 @@ private:
     bool active = false;
   };
 
-  std::vector<x3d::nodes::KeySensor *> keySensors_;
-  std::vector<x3d::nodes::StringSensor *> stringSensors_;
+  std::vector<Device *> devices_;
   std::unordered_map<x3d::nodes::StringSensor *, StringState> strings_;
 };
 

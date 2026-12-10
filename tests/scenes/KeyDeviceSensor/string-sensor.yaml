@@ -18,7 +18,7 @@ expect:
   - field: Words.enteredText
     at: 0.1
     equals: "h"
-    why: "§21.4.2: enteredText is the UTF-8 string entered including the latest character struck"
+    why: "§21.4.2: a StringSensor in an unselected Switch branch continues to append the latest character to enteredText"
   - field: Words.enteredText
     at: 0.2
     equals: "hi"

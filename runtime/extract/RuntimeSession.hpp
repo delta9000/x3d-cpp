@@ -15,9 +15,11 @@
 #include "MeshBuilder.hpp"
 #include "NodePath.hpp"
 #include "PhysicsSystem.hpp"
+#include "ProfileFit.hpp"
 #include "SceneExtractor.hpp"
 #include "ScriptSystem.hpp"
 #include "TextureResolver.hpp"
+#include "X3DProtoResolver.hpp"
 #include "X3DDocument.hpp"
 #include "X3DExecutionContext.hpp"
 #include "X3DSceneBridge.hpp"
@@ -52,7 +54,7 @@ struct ScriptOptions {
   /// codec::makeStringSceneFactory(). Null: those calls throw.
   SaiContext::SceneFactory sceneFactory;
   /// Browser.getWorldURL and currentScene.worldURL.
-  std::string worldUrl;
+  std::string worldUrl; ///< Loaded world URL. Its #DEF can select the initial Viewpoint even without a Script engine.
   /// Receives each Browser.loadURL and replaceWorld after the tick that made
   /// it, in call order. The runtime acts on neither; a host replaces the world
   /// by building a new session (codec::documentFromNodes for replaceWorld).
@@ -136,11 +138,28 @@ struct SessionOptions {
 
   /// §29 Script execution. No engine: Scripts stay inert (scripts() is null).
   ScriptOptions scripts;
+
+  /// Ordered external Anchor dispatch, preferred over both legacy handlers.
+  /// Pending retries the same authored entry on a later tick until the host
+  /// responds, the source detaches, or another Anchor click supersedes it.
+  AnchorCandidateHandler anchorCandidateHandler;
+
+  /// Resume pending EXTERNPROTO declarations during ticks. When empty, a
+  /// session with an assetResolver uses it for the pending declarations.
+  x3d::codec::ProtoDeclarationResolver protoResolver;
+
+  /// Capabilities supplied by this configuration. When set, create() checks
+  /// the document's edition-qualified profile and component declarations.
+  /// An empty inventory advertises no capabilities. Disengaged selects the
+  /// generic SDK session used for inspection and tolerant extraction.
+  std::optional<HostCapabilities> hostCapabilities;
 };
 
 class RuntimeSession {
 public:
   /// Take ownership of `doc`, wire the runtime, and return a ready session.
+  /// Throws std::invalid_argument when a configured component inventory
+  /// cannot present the declared profile or a requested component level.
   /// The extractor borrows the context and scene stored in this object, so the
   /// session is heap-pinned and cannot move after construction.
   static std::unique_ptr<RuntimeSession> create(X3DDocument doc,

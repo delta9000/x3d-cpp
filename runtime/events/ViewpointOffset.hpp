@@ -9,11 +9,27 @@
 
 #include "Mat4.hpp"
 
+#include <optional>
+
 namespace x3d::runtime {
 
 /// A viewpoint's user offset: effectiveLocalEye = T(pos)·R(ori) · local.
 struct ViewpointOffset {
   Mat4 local = Mat4::identity();
+
+  struct ContinuousBind {
+    Mat4 authored;
+    Mat4 eye;
+  };
+  std::optional<ContinuousBind> continuousBind{};
+
+  Mat4 worldEye(const Mat4 &authored) const {
+    // Reparenting leaves the world eye unchanged. Preserve it exactly while
+    // the new frame is unchanged, then let that frame carry the local offset.
+    if (continuousBind && authored.m == continuousBind->authored.m)
+      return continuousBind->eye;
+    return authored * local;
+  }
 };
 
 } // namespace x3d::runtime

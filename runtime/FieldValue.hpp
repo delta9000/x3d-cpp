@@ -74,8 +74,8 @@ public:
       std::vector<core::SFMatrix3d>, std::vector<core::SFMatrix4d>,
       std::vector<core::SFImage>, core::MFNode>;
 
-  /// The default value of `type` (false, 0, "", empty list, null node, the
-  /// identity rotation (0 0 1 0) and identity matrices).
+  /// The X3D field default, including -1 for SFTime, identity matrices and
+  /// (0 0 0 1) for homogeneous vectors.
   explicit FieldValue(core::X3DFieldType type = core::X3DFieldType::SFBool);
 
   /// A value of `type` holding `v`. Throws std::invalid_argument when `T` is
@@ -189,14 +189,15 @@ inline FieldValue::FieldValue(core::X3DFieldType type) : type_(type) {
   case T::SFBool: storage_ = false; break;
   case T::SFInt32: storage_ = 0; break;
   case T::SFFloat: storage_ = 0.0f; break;
-  case T::SFDouble: case T::SFTime: storage_ = 0.0; break;
+  case T::SFDouble: storage_ = 0.0; break;
+  case T::SFTime: storage_ = -1.0; break;
   case T::SFString: case T::SFEnum: storage_ = std::string(); break;
   case T::SFVec2f: storage_ = SFVec2f{}; break;
   case T::SFVec3f: storage_ = SFVec3f{}; break;
-  case T::SFVec4f: storage_ = SFVec4f{}; break;
+  case T::SFVec4f: storage_ = SFVec4f{0, 0, 0, 1}; break;
   case T::SFVec2d: storage_ = SFVec2d{}; break;
   case T::SFVec3d: storage_ = SFVec3d{}; break;
-  case T::SFVec4d: storage_ = SFVec4d{}; break;
+  case T::SFVec4d: storage_ = SFVec4d{0, 0, 0, 1}; break;
   case T::SFColor: storage_ = SFColor{}; break;
   case T::SFColorRGBA: storage_ = SFColorRGBA{}; break;
   case T::SFRotation: storage_ = SFRotation{0, 0, 1, 0}; break;

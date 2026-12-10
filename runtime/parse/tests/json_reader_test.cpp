@@ -297,7 +297,8 @@ TEST_CASE("hand authored snippets") {
       "Scene":{
         "-children":[
           { "TimeSensor": { "@DEF":"T", "@loop": true } },
-          { "Transform": { "@DEF":"X" } } ],
+          { "Transform": { "@DEF":"X" } },
+          { "Inline": { "@DEF":"I", "@load":false } } ],
         "ROUTE":[ { "@fromNode":"T", "@fromField":"fraction_changed",
                     "@toNode":"X", "@toField":"rotation" } ],
         "IMPORT":[ { "@inlineDEF":"I", "@importedDEF":"Foo", "@AS":"Bar" } ],

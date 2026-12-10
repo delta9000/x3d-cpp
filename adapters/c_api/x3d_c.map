@@ -46,10 +46,12 @@ X3D_C_3 {
     x3d_material_texture;
     x3d_material_texture_stage;
     x3d_material_view;
+    x3d_material_volume_box_default;
     x3d_mesh_free;
     x3d_mesh_glyph_atlas;
     x3d_mesh_texcoord_set;
     x3d_mesh_texcoords3;
+    x3d_mesh_texcoord_set3;
     x3d_mesh_vertex_attribute;
     x3d_mesh_view;
     x3d_particles_free;
@@ -66,6 +68,7 @@ X3D_C_3 {
     x3d_session_bbox_display_count;
     x3d_session_bind_viewpoint;
     x3d_session_camera;
+    x3d_session_check_anchor_world;
     x3d_session_create;
     x3d_session_create_with_options;
     x3d_session_delta;

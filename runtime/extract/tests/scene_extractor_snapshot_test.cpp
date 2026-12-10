@@ -1,3 +1,6 @@
+#include "AssetDocumentResolvers.hpp"
+#include "JsonWriter.hpp"
+#include "VrmlWriter.hpp"
 #include "SceneExtractor.hpp"
 
 #include "X3DDocument.hpp"
@@ -5,6 +8,7 @@
 #include "x3d/nodes/X3DNodeFactory.hpp"
 #include "X3DScene.hpp"
 #include "x3d/nodes/GeoLOD.hpp"
+#include "x3d/nodes/GeoMetadata.hpp"
 
 #include <any>
 #include "doctest/doctest.h"
@@ -39,6 +43,142 @@ TEST_CASE("GeoMetadata data references do not create render items") {
   X3DExecutionContext ctx; ctx.buildSceneGraph(scene);
   extract::SceneExtractor ex(ctx, scene);
   CHECK(ex.fullSnapshot().added.empty());
+}
+
+TEST_CASE("GeoMetadata conveys summary pairs, equivalent MetadataSet values and scope") {
+  auto doc = x3d::codec::parseDocument(R"(<X3D version="4.0" profile="Full"><Scene>
+    <Shape DEF="Terrain"><Box/></Shape>
+    <GeoMetadata DEF="ForTerrain" summary='"title" "Estuary" "description" "Historical survey"
+      "coordinateSystem" "GD" "horizontalDatum" "W84" "verticalDatum" "WGS84"
+      "ellipsoid" "WE" "extent" "180 -90 -180 90" "resolution" "30"
+      "originator" "Survey office" "copyright" "Public domain"
+      "date" "-44 01 01 - 99 12 31 23:59" "metadataFormat" "OGC"
+      "dataUrl" "first.dem" "dataUrl" "second.dem" "dataFormat" "DEM"
+      "unknown" "kept for round-trip"'>
+      <Shape USE="Terrain" containerField="data"/>
+    </GeoMetadata>
+    <GeoMetadata DEF="ForScene">
+      <MetadataSet name="summary">
+        <MetadataString name="title" value='"Estuary"'/>
+        <MetadataString name="description" value='"Historical survey"'/>
+        <MetadataString name="coordinateSystem" value='"GD"'/>
+        <MetadataString name="horizontalDatum" value='"W84"'/>
+        <MetadataString name="verticalDatum" value='"WGS84"'/>
+        <MetadataString name="ellipsoid" value='"WE"'/>
+        <MetadataDouble name="extent" value="180 -90 -180 90"/>
+        <MetadataInteger name="resolution" value="30"/>
+        <MetadataString name="originator" value='"Survey office"'/>
+        <MetadataString name="copyright" value='"Public domain"'/>
+        <MetadataString name="date" value='"-44 01 01 - 99 12 31 23:59"'/>
+        <MetadataString name="metadataFormat" value='"OGC"'/>
+        <MetadataString name="dataUrl" value='"first.dem" "second.dem"'/>
+        <MetadataString name="dataFormat" value='"DEM"'/>
+        <MetadataString name="unknown" value='"also kept"'/>
+      </MetadataSet>
+    </GeoMetadata>
+    </Scene></X3D>)");
+  X3DExecutionContext ctx;
+  ctx.buildSceneGraph(doc.scene);
+  extract::SceneExtractor extractor(ctx, doc.scene);
+  CHECK(extractor.fullSnapshot().added.size() == 1);
+  const auto metadata = extractor.geoMetadata();
+  REQUIRE(metadata.size() == 2);
+  CHECK(metadata[0].node->getDEF() == "ForTerrain");
+  CHECK(metadata[0].data == std::vector<const X3DNode *>{doc.scene.resolve("Terrain").get()});
+  CHECK_FALSE(metadata[0].appliesToScene());
+  CHECK(metadata[1].node->getDEF() == "ForScene");
+  CHECK(metadata[1].appliesToScene());
+  CHECK(metadata[0].summary == metadata[1].summary);
+  REQUIRE(metadata[0].summary.size() == 15);
+  CHECK(metadata[0].summary[6] == std::pair<std::string, std::string>{"extent", "180 -90 -180 90"});
+  CHECK(metadata[0].summary[10] == std::pair<std::string, std::string>{"date", "-44 01 01 - 99 12 31 23:59"});
+  CHECK(metadata[0].summary[12] == std::pair<std::string, std::string>{"dataUrl", "first.dem"});
+  CHECK(metadata[0].summary[13] == std::pair<std::string, std::string>{"dataUrl", "second.dem"});
+  CHECK(metadata[0].node->getSummary().back() == "kept for round-trip");
+
+  namespace codec = x3d::codec;
+  for (const auto &encoded : {codec::JsonWriter().writeDocument(doc),
+                              codec::VrmlWriter().writeDocument(doc)}) {
+    auto roundTrip = codec::parseDocument(encoded);
+    X3DExecutionContext roundTripContext;
+    roundTripContext.buildSceneGraph(roundTrip.scene);
+    extract::SceneExtractor view(roundTripContext, roundTrip.scene);
+    const auto restored = view.geoMetadata();
+    REQUIRE(restored.size() == 2);
+    CHECK(restored[0].summary == metadata[0].summary);
+    CHECK(restored[1].summary == metadata[1].summary);
+    CHECK(restored[0].node->getSummary() == metadata[0].node->getSummary());
+    CHECK(restored[0].data == std::vector<const X3DNode *>{roundTrip.scene.resolve("Terrain").get()});
+  }
+}
+
+TEST_CASE("GeoMetadata resolves the tenth alternate link from its Inline document base") {
+  namespace codec = x3d::codec;
+  using extract::AssetKind;
+  using extract::AssetResult;
+  std::vector<std::string> urls;
+  std::string authored;
+  for (int i = 1; i <= 10; ++i) {
+    urls.push_back("metadata-" + std::to_string(i) + ".xml");
+    authored += " &quot;" + urls.back() + "&quot;";
+  }
+  const std::string root = "memory://terrain";
+  const auto loaders = codec::assetResolversFrom([&](const std::string &url, AssetKind kind) {
+    CHECK(kind == AssetKind::Inline);
+    CHECK(url == root + "/survey/world.x3d");
+    const auto child = "<X3D version='4.0' profile='Full'><Scene>"
+        "<GeoMetadata DEF='Survey' load='false' url='" + authored +
+        "' summary='&quot;metadataFormat&quot; &quot;OGC&quot;'/></Scene></X3D>";
+    return AssetResult::makeReady({child.begin(), child.end()});
+  });
+  auto doc = codec::parseDocument(
+      R"(<X3D version="4.0" profile="Full"><Scene><Inline url='"survey/world.x3d"'/></Scene></X3D>)",
+      codec::Encoding::XML, root, loaders.proto, loaders.inlineScene);
+  X3DExecutionContext ctx;
+  ctx.buildSceneGraph(doc.scene);
+  std::vector<std::string> queried;
+  bool pending = true;
+  extract::SceneExtractor extractor(ctx, doc.scene, {}, {}, {}, root,
+      [&](const extract::ResourceRequest &request) {
+        CHECK(request.kind == AssetKind::Metadata);
+        CHECK(request.baseUrl == root + "/survey");
+        REQUIRE(request.source);
+        CHECK(request.source->getDEF() == "Survey");
+        CHECK(request.field == "url");
+        CHECK(request.candidates == urls.size());
+        CHECK(request.candidate == queried.size());
+        queried.push_back(request.url);
+        if (pending && request.candidate == 8) return AssetResult::makePending();
+        if (request.candidate == 9) return AssetResult::makeReady({'x', 'm', 'l'});
+        return AssetResult::makeFailed();
+      });
+  const auto entries = extractor.geoMetadata();
+  REQUIRE(entries.size() == 1);
+  CHECK(entries.front().baseUrl == root + "/survey");
+  CHECK(entries.front().urls == urls);
+  CHECK(entries.front().summary ==
+        std::vector<std::pair<std::string, std::string>>{{"metadataFormat", "OGC"}});
+  CHECK(queried.empty()); // Discovery creates no request.
+  REQUIRE(entries.front().node);
+  auto &metadata = *entries.front().node;
+  std::size_t chosen = 0;
+  CHECK(extractor.resolveGeoMetadata(metadata, &chosen).pending());
+  CHECK(chosen == urls.size());
+  CHECK(queried.empty());
+
+  REQUIRE(doc.scene.expandedInlineScenes.size() == 1);
+  auto source = doc.scene.expandedInlineScenes.begin()->second->resolve("Survey");
+  REQUIRE(ctx.writeField(source.get(), "load", SFBool{true}) == FieldWriteResult::Ok);
+  CHECK(extractor.resolveGeoMetadata(metadata, &chosen).pending());
+  CHECK(chosen == 8);
+  CHECK(queried == std::vector<std::string>(urls.begin(), urls.end() - 1));
+  pending = false;
+  queried.clear();
+  const auto ready = extractor.resolveGeoMetadata(metadata, &chosen);
+  REQUIRE(ready.ready());
+  CHECK(ready.bytes == std::vector<std::uint8_t>{'x', 'm', 'l'});
+  CHECK(chosen == 9);
+  CHECK(queried == urls);
 }
 
 TEST_CASE("scene extractor: Appearance transforms preserve glyph atlas coordinates") {
@@ -78,14 +218,22 @@ TEST_CASE("scene extractor: Appearance transforms preserve glyph atlas coordinat
   CHECK(mesh->texcoords[0].y == 0.25f);
   CHECK(mesh->texcoords[2].x == 0.375f);
   CHECK(mesh->texcoords[2].y == 0.75f);
-  CHECK(mesh->texcoordSets.empty());
+  REQUIRE(mesh->texcoordSets.size() == 1);
+  REQUIRE(mesh->texcoordSets[0].size() == 4);
+  CHECK(mesh->texcoordSets[0][0].x == doctest::Approx(0.5f));
+  CHECK(mesh->texcoordSets[0][0].y == doctest::Approx(0.05f));
 
-  ctx.tick(1.0);
   REQUIRE(ctx.writeField(textureTransform.get(), "translation",
                          std::any(SFVec2f{0.75f, 0.125f})) ==
           FieldWriteResult::Ok);
-  CHECK(ex.delta().updatedGeometry.empty());
-  CHECK(ex.item(id).mesh == mesh);
+  ctx.tick(1.0);
+  CHECK(ex.delta().updatedGeometry == std::vector<extract::RenderItemId>{id});
+  const auto updated = ex.item(id).mesh;
+  CHECK(updated->texcoords == mesh->texcoords);
+  REQUIRE(updated->texcoordSets.size() == 1);
+  REQUIRE(updated->texcoordSets[0].size() == 4);
+  CHECK(updated->texcoordSets[0][0].x == doctest::Approx(0.75f));
+  CHECK(updated->texcoordSets[0][0].y == doctest::Approx(-0.075f));
 }
 
 TEST_CASE("FillProperties field edits and replacement update render material") {
@@ -139,6 +287,39 @@ TEST_CASE("FillProperties field edits and replacement update render material") {
   CHECK(ex.item(id).material.fill.hatchStyle == 6);
 }
 
+TEST_CASE("LineProperties publishes applied state, raw styles and width edits") {
+  auto shape = makeTriShape();
+  auto appearance = createX3DNode("Appearance");
+  auto line = createX3DNode("LineProperties");
+  setF(shape, "appearance", std::any(SFNode{appearance}));
+  setF(appearance, "lineProperties", std::any(SFNode{line}));
+  Scene scene;
+  scene.addRootNode(shape);
+  X3DExecutionContext ctx;
+  ctx.buildSceneGraph(scene);
+  extract::SceneExtractor ex(ctx, scene);
+  const auto snapshot = ex.fullSnapshot();
+  REQUIRE(snapshot.added.size() == 1);
+  const auto id = snapshot.added[0];
+  CHECK(ex.item(id).material.line == extract::LinePropertiesDesc{true, 1, 0.0f});
+
+  CHECK(ctx.writeField(line.get(), "linetype", SFInt32{0}) == FieldWriteResult::Filtered);
+  CHECK(ctx.postEvent(line.get(), "set_linetype", SFInt32{-5}) == FieldWriteResult::Filtered);
+  REQUIRE(ctx.writeField(line.get(), "linetype", SFInt32{23}) == FieldWriteResult::Ok);
+  REQUIRE(ctx.writeField(line.get(), "linewidthScaleFactor", SFFloat{-2}) == FieldWriteResult::Ok);
+  REQUIRE(ctx.writeField(line.get(), "applied", SFBool{false}) == FieldWriteResult::Ok);
+  ctx.tick(1.0);
+  CHECK(ex.delta().updatedMaterial == std::vector<extract::RenderItemId>{id});
+  CHECK(ex.item(id).material.line == extract::LinePropertiesDesc{false, 23, -2.0f});
+
+  REQUIRE(ctx.postEvent(line.get(), "set_linetype", SFInt32{5}) == FieldWriteResult::Ok);
+  REQUIRE(ctx.writeField(line.get(), "linewidthScaleFactor", SFFloat{2.5f}) == FieldWriteResult::Ok);
+  REQUIRE(ctx.writeField(line.get(), "applied", SFBool{true}) == FieldWriteResult::Ok);
+  ctx.tick(2.0);
+  CHECK(ex.delta().updatedMaterial == std::vector<extract::RenderItemId>{id});
+  CHECK(ex.item(id).material.line == extract::LinePropertiesDesc{true, 5, 2.5f});
+}
+
 TEST_CASE("AcousticProperties reach the render material and follow field edits") {
   auto shape = makeTriShape();
   auto app = createX3DNode("Appearance");
@@ -164,16 +345,31 @@ TEST_CASE("AcousticProperties reach the render material and follow field edits")
   CHECK(ex.item(again).material.acoustic->absorption == doctest::Approx(0.4f));
   CHECK(ex.item(again).material.acoustic->description == "carpet");
   CHECK(ex.item(again).material.acoustic->enabled);
+  CHECK(ex.item(again).material.acoustic->diffuse == 0.0f);
+  CHECK(ex.item(again).material.acoustic->refraction == 0.0f);
+  CHECK(ex.item(again).material.acoustic->specular == 0.0f);
 
   REQUIRE(ctx.writeField(acoustic.get(), "specular", std::any(SFFloat{0.9f})) ==
           FieldWriteResult::Ok);
   REQUIRE(ctx.writeField(acoustic.get(), "enabled", std::any(SFBool{false})) ==
           FieldWriteResult::Ok);
+  REQUIRE(ctx.writeField(acoustic.get(), "diffuse", SFFloat{0.5f}) == FieldWriteResult::Ok);
+  REQUIRE(ctx.writeField(acoustic.get(), "refraction", SFFloat{0.125f}) == FieldWriteResult::Ok);
+  REQUIRE(ctx.writeField(acoustic.get(), "absorption", SFFloat{1.25f}) == FieldWriteResult::Filtered);
   ctx.tick(2.0);
   delta = ex.delta();
   CHECK(delta.updatedMaterial == std::vector<extract::RenderItemId>{again});
   CHECK(ex.item(again).material.acoustic->specular == doctest::Approx(0.9f));
   CHECK_FALSE(ex.item(again).material.acoustic->enabled);
+  CHECK(ex.item(again).material.acoustic->diffuse == 0.5f);
+  CHECK(ex.item(again).material.acoustic->refraction == 0.125f);
+  CHECK(ex.item(again).material.acoustic->absorption == 0.4f);
+
+  REQUIRE(ctx.writeField(app.get(), "acousticProperties", SFNode{}) == FieldWriteResult::Ok);
+  ctx.tick(3.0);
+  delta = ex.delta();
+  REQUIRE(delta.added.size() == 1);
+  CHECK_FALSE(ex.item(delta.added.front()).material.acoustic.has_value());
 }
 
 TEST_CASE("scene extractor snapshot: Switch whichChoice -1 draws nothing") {

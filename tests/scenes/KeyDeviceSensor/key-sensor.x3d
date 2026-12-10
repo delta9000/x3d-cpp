@@ -5,6 +5,8 @@
     <meta name="description" content="KeySensor: character keys, action keys, modifier state and isActive."/>
   </head>
   <Scene>
-    <KeySensor DEF="Keys"/>
+    <Switch whichChoice="-1">
+      <KeySensor DEF="Keys"/>
+    </Switch>
   </Scene>
 </X3D>

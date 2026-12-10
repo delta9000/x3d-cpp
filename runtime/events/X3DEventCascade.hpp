@@ -8,6 +8,7 @@
 #include "X3DFieldAddress.hpp"
 #include "DynamicField.hpp"   // author-field (Script) delivery fallback
 #include "FieldRead.hpp"
+#include "FieldValueIO.hpp"
 #include "x3d/nodes/X3DNode.hpp"
 #include "x3d/nodes/X3DNodeFactory.hpp"
 
@@ -51,10 +52,9 @@ inline std::string resolveFieldAlias(const X3DNode *node, const DynamicFieldStor
  *          their handlers. First-admitted is our selection policy, not a
  *          uniquely required ISO ordering of simultaneous events.
  *
- *          postEvent remains a legacy direct-seed API: every seed delivers.
- *          Unmigrated Systems using it for output are not output-capped. Routed
- *          non-inputOnly destinations retain their legacy per-field cap. This
- *          is intentionally not a claim of complete event-model conformance.
+ *          postEvent also admits the first generated outputOnly seed. Repeated
+ *          input seeds can still update their fields, but a field that already
+ *          produced an output cannot send another value to a newly added ROUTE.
  *
  *          Guards span every process(false) drain in one timestamp. A fresh
  *          process() or beginTimestamp() opens a new logical timestamp.
@@ -69,19 +69,33 @@ public:
 
   DynamicFieldStore &authorFields() const { return *authorFields_; }
 
-  /// Queue external input or a legacy direct seed. Every accepted occurrence
-  /// delivers; generated outputOnly producers should use postOutputEvent.
-  /// Returns false when a generated enum field rejects a token string.
+  /// Queue external input or a legacy direct seed. Repeated input
+  /// occurrences deliver; generated outputs should use postOutputEvent.
+  /// Returns false when a generated enum field rejects its input tokens.
   bool postEvent(X3DNode *node, const std::string &field, std::any value) {
-    if (const auto *tokens = std::any_cast<std::string>(&value); node && tokens) {
-      const auto *info = findField(*node, resolveFieldAlias(node, field));
-      if (info && info->isEnum() && !acceptsEnumString(*node, *info, *tokens))
-        return false;
+    if (node && carriesEnumTokens(value)) {
+      if (const auto *info = findField(*node, resolveFieldAlias(node, field)); info && info->isEnum()) {
+        if (!normalizeEnumList(*node, *info, value)) return false;
+        if (const auto *tokens = std::any_cast<std::string>(&value);
+            tokens && !acceptsEnumString(*node, *info, *tokens))
+          return false;
+      }
     }
     pending_.push_back(
         Delivery{FieldAddress{node, field}, std::move(value), Origin::Seed});
     return true;
   }
+
+  void postViewpointUrlBind(X3DNode *node) {
+    pending_.push_back({FieldAddress{node, "set_bind"}, SFBool{true}, Origin::ViewpointUrl});
+  }
+
+  void postViewpointSelection(X3DNode *node) {
+    pending_.push_back({FieldAddress{node, "set_bind"}, SFBool{true}, Origin::ViewpointSelection});
+  }
+
+  bool deliveringViewpointUrlBind() const { return deliveryOrigin_ == Origin::ViewpointUrl; }
+  bool deliveringViewpointSelection() const { return deliveryOrigin_ == Origin::ViewpointSelection; }
 
   struct RetainedInput {
     FieldAddress target;
@@ -96,22 +110,31 @@ public:
 
   /// Check a retained input without touching storage. Returns an empty string
   /// when it can be staged, otherwise the reason it cannot. The target must be
-  /// a static inputOutput field named canonically (no set_/_changed alias) with
+  /// an inputOutput field named canonically (no set_/_changed alias) with
   /// a setter, and the value must hold the field's C++ type. An enum field also
   /// takes its X3D token string(s), which must all be known tokens.
-  static std::string checkRetained(const RetainedInput &input) {
+  static std::string checkRetained(const RetainedInput &input, const DynamicFieldStore *fields = nullptr) {
     const auto &a = input.target;
     if (!a.node) return "null retained ingress node";
+    std::optional<FieldInfo> authored;
     const FieldInfo *f = findField(*a.node, a.field);
+    if (!f && fields) {
+      authored = findEffectiveField(*a.node, *fields, a.field);
+      if (authored) f = &*authored;
+    }
     if (!f) return "unknown field " + a.field;
     if (f->access != AccessType::InputOutput)
       return "retained ingress requires an inputOutput field: " + a.field;
     if (f->isEnum()) {
-      const auto *tokens = std::any_cast<std::string>(&input.value);
-      if (tokens) {
-        if (!acceptsEnumString(*a.node, *f, *tokens))
-          return "unknown enum token for " + a.field;
-        return {};
+      if (carriesEnumTokens(input.value)) {
+        auto normalized = input.value;
+        if (!normalizeEnumList(*a.node, *f, normalized))
+          return "invalid enum token list for " + a.field;
+        if (const auto *tokens = std::any_cast<std::string>(&normalized)) {
+          if (!acceptsEnumString(*a.node, *f, *tokens))
+            return "unknown enum token for " + a.field;
+          return {};
+        }
       }
       if (!f->set || !f->get || f->get(*a.node).type() != input.value.type())
         return "value type does not match " + a.field;
@@ -130,25 +153,34 @@ public:
   // these occurrences without setting storage twice. A setter that throws after
   // the check can still leave earlier inputs stored; callers must retire or
   // fault that execution. Returns one outcome per input, in batch order.
-  std::vector<IngressOutcome> stageRetained(const std::vector<RetainedInput> &batch) {
+  template <class Admit, class TrackPlacement>
+  std::vector<IngressOutcome> stageRetained(const std::vector<RetainedInput> &batch,
+                                           Admit admit, TrackPlacement trackPlacement) {
     for (std::size_t i = 0; i < batch.size(); ++i)
-      if (auto why = checkRetained(batch[i]); !why.empty())
+      if (auto why = checkRetained(batch[i], authorFields_.get()); !why.empty())
         throw std::invalid_argument("retained ingress input " + std::to_string(i) + ": " + why);
     std::vector<IngressOutcome> outcomes;
     outcomes.reserve(batch.size());
     std::deque<Delivery> staged;
     for (const auto &input : batch) {
       const auto &a = input.target;
-      if (!acceptsInput(a, input.value)) {
+      if (!admit(a, input.value) || !acceptsInput(a, input.value)) {
         outcomes.push_back(IngressOutcome::Filtered);
         continue;
       }
-      const FieldInfo *f = findField(*a.node, a.field);
-      if (const auto *tokens = std::any_cast<std::string>(&input.value); tokens && f->isEnum())
-        f->setEnumString(*a.node, *tokens);
-      else
-        f->set(*a.node, input.value);
-      staged.push_back({a, input.value, Origin::Staged});
+      const auto f = findEffectiveField(*a.node, *authorFields_, a.field);
+      auto value = input.value;
+      if (normalizeInput_) normalizeInput_(a, value);
+      std::any previousNodes = f->isNode() && f->get ? f->get(*a.node) : std::any{};
+      if (f->isEnum() && carriesEnumTokens(value)) {
+        auto normalized = value;
+        if (!normalizeEnumList(*a.node, *f, normalized))
+          throw std::logic_error("validated retained enum input could not be normalized");
+        setEnumInput(*a.node, *f, std::any_cast<const std::string &>(normalized));
+      } else
+        f->set(*a.node, value);
+      if (f->isNode()) trackPlacement(a, value);
+      staged.push_back({a, std::move(value), Origin::Staged, std::move(previousNodes)});
       outcomes.push_back(IngressOutcome::Applied);
     }
     pending_.insert(pending_.begin(), staged.begin(), staged.end());
@@ -189,15 +221,8 @@ public:
   }
 
   void removeNodes(const std::unordered_set<const X3DNode *> &nodes) {
-    removed_.insert(nodes.begin(), nodes.end());
-    pending_.erase(std::remove_if(pending_.begin(), pending_.end(), [&](const Delivery &d) {
-      return nodes.count(d.target.node) != 0;
-    }), pending_.end());
-    for (auto it = produced_.begin(); it != produced_.end();)
-      if (nodes.count(it->node)) it = produced_.erase(it); else ++it;
-    for (auto it = fired_.begin(); it != fired_.end();)
-      if (nodes.count(it->from.node) || nodes.count(it->to.node)) it = fired_.erase(it);
-      else ++it;
+    suspendNodes(nodes);
+    forgetDispatchHistory(nodes);
   }
 
   /**
@@ -221,7 +246,7 @@ public:
     while (!pending_.empty()) {
       Delivery d = std::move(pending_.front());
       pending_.pop_front();
-      if (removed_.count(d.target.node) || destroyed(d.target.node)) continue;
+      if (removed_.count(d.target.node) || frozen_.count(d.target.node) || destroyed(d.target.node)) continue;
       // An empty value is a re-read request (editNodeList): deliver the
       // field's value as it stands now.
       if (!d.value.has_value() && d.target.node) {
@@ -240,11 +265,17 @@ public:
           !acceptsInput(norm, d.value))
         continue;
 
-      // Token strings travel through ROUTEs intact so each enum endpoint
-      // uses its own choice table. Seeds were checked when they were queued.
-      const auto *tokens = std::any_cast<std::string>(&d.value);
-      const auto *enumField = tokens && norm.node ? findField(*norm.node, norm.field) : nullptr;
+      if (normalizeInput_ && d.origin != Origin::Output && d.origin != Origin::Staged)
+        normalizeInput_(norm, d.value);
+
+      // Normalize an incoming MFString only for an MFEnum setter. Plain
+      // MFString fields and handlers receive the original list.
+      const auto *enumField = norm.node && carriesEnumTokens(d.value)
+          ? findField(*norm.node, norm.field) : nullptr;
       if (enumField && !enumField->isEnum()) enumField = nullptr;
+      if (enumField && !normalizeEnumList(*norm.node, *enumField, d.value)) continue;
+      const auto *tokens = std::any_cast<std::string>(&d.value);
+      if (!tokens) enumField = nullptr;
       if (enumField && d.origin != Origin::Seed &&
           !acceptsEnumString(*norm.node, *enumField, *tokens))
         continue;
@@ -255,40 +286,60 @@ public:
       // A suppressed value must never leak into readback or observers. Keep
       // the legacy cap for routed value-bearing destinations, but an inputOnly
       // arrival is an occurrence, not production of an output field (§4.4.8.5).
-      if (!firstProduction &&
-          (d.origin == Origin::Output ||
-           (d.origin == Origin::Route && !isInputOnly(norm)))) {
-        continue;
+      if (!firstProduction) {
+        const auto field = d.origin == Origin::Seed && norm.node
+            ? findEffectiveField(*norm.node, *authorFields_, norm.field) : std::nullopt;
+        if (d.origin == Origin::Output || (field && field->access == AccessType::OutputOnly) ||
+            (d.origin == Origin::Route && !isInputOnly(norm)))
+          continue;
       }
 
-      // §4.3.7: snapshot sinks before callbacks can mutate the graph.
-      // Routes added during delivery take effect in the next cascade.
-      const std::vector<FieldAddress> sinks = graph_.sinks(norm);
+      // Snapshot sinks before callbacks can mutate the graph. A later input
+      // can change an inputOutput value, but it cannot produce a second output
+      // for an edge added after the first production of this timestamp.
+      const std::vector<FieldAddress> sinks = firstProduction || isInputOnly(norm)
+          ? graph_.sinks(norm) : std::vector<FieldAddress>{};
 
       for (const auto &tap : deliveryTaps_) tap(norm, d.value, firstProduction);
 
       if (d.origin == Origin::Staged) {
-        // Staged storage is already set; the value doubles as the retained
-        // copy so node values stay alive through the callbacks.
+        // Staged storage is already set. Keep the previous node slots alive
+        // and supply them to the topology observer to account for removals.
         if (observer_)
-          observer_(norm, d.value, d.value);
+          observer_(norm, std::move(d.previousNodes), d.value);
+        if (norm.node && !authorInputListeners_.empty() && !findField(*norm.node, norm.field))
+          if (auto info = findEffectiveField(*norm.node, *authorFields_, norm.field))
+            for (const auto &listener : authorInputListeners_)
+              listener(norm, *info, d.value);
       } else if (enumField) {
-        enumField->setEnumString(*norm.node, *tokens);
+        setEnumInput(*norm.node, *enumField, *tokens);
         if (observer_) observer_(norm, {}, d.value);
       } else {
+        struct OriginGuard {
+          Origin &slot;
+          Origin previous;
+          ~OriginGuard() { slot = previous; }
+        } guard{deliveryOrigin_, deliveryOrigin_};
+        deliveryOrigin_ = d.origin;
         deliver(norm, d.value);
       }
       if (firstProduction) {
         ++newProductions; // only first-time productions count toward quiescence
       }
 
-      // An enum field set from its typed value travels on as its token
-      // string, which is what every SFString/MFString or enum sink accepts.
+      // A generated enum uses its X3D field type on the wire, including
+      // multiple distinct SFString elements for MFEnum.
       std::any forwarded = d.value;
-      if (!tokens && !sinks.empty() && norm.node && d.value.has_value())
-        if (const auto *info = findField(*norm.node, norm.field);
-            info && info->isEnum() && info->getEnumString)
-          forwarded = std::any(std::string(info->getEnumString(*norm.node)));
+      if (!sinks.empty() && norm.node && d.value.has_value()) {
+        const auto *info = enumField ? enumField : findField(*norm.node, norm.field);
+        if (info && info->getEnumString && info->type == X3DFieldType::MFEnum) {
+          std::string normalized;
+          forwarded = tokens ? parseEnumTokens(normalizedEnumInput(*norm.node, *info, *tokens, normalized))
+                             : parseEnumTokens(info->getEnumString(*norm.node));
+        } else if (info && info->getEnumString && info->type == X3DFieldType::SFEnum && !tokens) {
+          forwarded = info->getEnumString(*norm.node);
+        }
+      }
 
       for (const auto &sink : sinks) {
         RouteEdge edge{norm, sink};
@@ -322,6 +373,7 @@ public:
   void addDeliveryTap(DeliveryTap tap) { deliveryTaps_.push_back(std::move(tap)); }
 
   bool acceptsInput(const FieldAddress &addr, const std::any &value) const {
+    if (frozen_.count(addr.node)) return false;
     for (const auto &filter : inputFilters_)
       if (!filter(addr, value)) return false;
     return true;
@@ -342,12 +394,13 @@ public:
   }
 
 private:
-  enum class Origin { Seed, Output, Route, Staged };
+  enum class Origin { Seed, Output, Route, Staged, ViewpointUrl, ViewpointSelection };
 
   struct Delivery {
     FieldAddress target;
     std::any value;
     Origin origin;
+    std::any previousNodes{};
   };
 
   struct RouteEdge {
@@ -366,6 +419,32 @@ private:
     }
   };
 
+  static bool carriesEnumTokens(const std::any &value) {
+    return value.type() == typeid(std::string) || value.type() == typeid(MFString);
+  }
+
+  static bool normalizeEnumList(const X3DNode &node, const FieldInfo &field, std::any &value) {
+    const auto *list = std::any_cast<MFString>(&value);
+    if (!list || field.type != X3DFieldType::MFEnum) return true;
+    auto wire = x3d::codec::enumInputTokens(x3d::codec::formatValue(X3DFieldType::MFString, value),
+                                          node.nodeTypeName(), field.x3dName);
+    // The token setter accepts several separators, but one X3D MFString
+    // element must stay one token. Only codec field defaults may replace an
+    // empty element, such as FontStyle.justify's two default axes.
+    if (!std::ranges::equal(*list, parseEnumTokens(wire), [](const auto &item, const auto &token) {
+          return item.empty() || item == token;
+        }))
+      return false;
+    value = std::move(wire);
+    return true;
+  }
+
+  static void setEnumInput(X3DNode &node, const FieldInfo &field,
+                           const std::string &tokens) {
+    std::string normalized;
+    field.setEnumString(node, normalizedEnumInput(node, field, tokens, normalized));
+  }
+
   static bool acceptsEnumString(const X3DNode &node, const FieldInfo &field,
                                 const std::string &tokens) {
     if (!field.setEnumString || !field.getEnumString) return false;
@@ -383,11 +462,22 @@ private:
     if (!scratchField || scratchField->type != field.type ||
         !scratchField->setEnumString || !scratchField->getEnumString)
       return false;
-    scratchField->setEnumString(*scratch, tokens);
+    std::string normalized;
+    const auto &input = normalizedEnumInput(node, field, tokens, normalized);
+    scratchField->setEnumString(*scratch, input);
     const auto parsed = scratchField->getEnumString(*scratch);
     return field.type == X3DFieldType::SFEnum
-        ? !tokens.empty() && parsed == tokens
-        : parseEnumTokens(parsed) == parseEnumTokens(tokens);
+        ? !input.empty() && parsed == input
+        : parseEnumTokens(parsed) == parseEnumTokens(input);
+  }
+
+  static const std::string &normalizedEnumInput(const X3DNode &node, const FieldInfo &field,
+                                                 const std::string &tokens,
+                                                 std::string &normalized) {
+    if (field.x3dName != "justify" || tokens.find("\"\"") == std::string::npos)
+      return tokens;
+    normalized = x3d::codec::enumInputTokens(tokens, node.nodeTypeName(), field.x3dName);
+    return normalized;
   }
 
   bool isInputOnly(const FieldAddress &addr) const {
@@ -456,10 +546,12 @@ private:
               info.access == AccessType::InputOutput)
             for (const auto &listener : authorInputListeners_)
               listener(addr, info, value);
-        } else if (info.access == AccessType::OutputOnly && observer_) {
-          // A Script output: the engine stored the value before posting it
-          // (outputOnly author fields have no setter), so only announce it.
-          observer_(addr, std::any{}, value);
+        } else if (info.access == AccessType::OutputOnly) {
+          // Script outputs have no input setter. Publish the admitted value
+          // here so readback and observers see the same value as the ROUTEs.
+          std::any retained = info.get && info.isNode() ? info.get(*addr.node) : std::any{};
+          authorFields_->setValue(*addr.node, addr.field, value);
+          if (observer_) observer_(addr, std::move(retained), value);
         }
         return;
       }
@@ -515,6 +607,24 @@ private:
     return {};
   }
 
+  // A node temporarily out of the scene cannot receive pending events. Its
+  // timestamp guards survive if the same live instance is put back.
+  void suspendNodes(const std::unordered_set<const X3DNode *> &nodes) {
+    removed_.insert(nodes.begin(), nodes.end());
+    pending_.erase(std::remove_if(pending_.begin(), pending_.end(), [&](const Delivery &d) {
+      return nodes.count(d.target.node) != 0;
+    }), pending_.end());
+  }
+
+  void forgetDispatchHistory(const std::unordered_set<const X3DNode *> &nodes) {
+    if (nodes.empty()) return;
+    for (auto it = produced_.begin(); it != produced_.end();)
+      if (nodes.count(it->node)) it = produced_.erase(it); else ++it;
+    for (auto it = fired_.begin(); it != fired_.end();)
+      if (nodes.count(it->from.node) || nodes.count(it->to.node)) it = fired_.erase(it);
+      else ++it;
+  }
+
   friend class X3DExecutionContext;
   void bindAuthorFields(const std::shared_ptr<DynamicFieldStore> &fields) {
     authorFields_ = fields;
@@ -522,7 +632,9 @@ private:
   const EventGraph &graph_;
   std::shared_ptr<DynamicFieldStore> authorFields_;
   std::deque<Delivery> pending_;
+  Origin deliveryOrigin_ = Origin::Seed;
   std::unordered_set<const X3DNode *> removed_;
+  std::unordered_set<const X3DNode *> frozen_; // §10.4.2 StaticGroup descendants
   // Routed nodes outside the scene, by owner (X3DExecutionContext::addRoute):
   // a delivery to one that has been destroyed is dropped.
   std::unordered_map<const X3DNode *, std::weak_ptr<X3DNode>> loose_;
@@ -536,6 +648,7 @@ private:
   using FieldObserver = std::function<void(const FieldAddress &, std::any, const std::any &)>;
   FieldObserver observer_;
   std::vector<std::function<bool(const FieldAddress &, const std::any &)>> inputFilters_;
+  void (*normalizeInput_)(const FieldAddress &, std::any &) = nullptr;
   std::vector<AuthorInputListener> authorInputListeners_;
   std::vector<DeliveryTap> deliveryTaps_;
   // Per-timestamp guards (reset by beginTimestamp). They persist across the

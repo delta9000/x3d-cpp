@@ -48,7 +48,7 @@ public:
       if (drawnAfter == kUnarmed || ctx.tickGeneration() <= drawnAfter) continue;
       drawnAfter = kUnarmed;
       if (cube->getUpdate() == Update::NEXT_FRAME_ONLY)
-        ctx.postEvent(cube, "update", std::any(Update::NONE));
+        ctx.postPhysicalEvent(cube, "update", std::any(Update::NONE));
     }
   }
 

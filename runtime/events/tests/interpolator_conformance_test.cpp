@@ -24,9 +24,12 @@
 #include "x3d/nodes/X3DNodeFactory.hpp"
 
 #include <any>
+#include <array>
 #include <cmath>
 #include <memory>
 #include <string>
+#include <utility>
+#include <vector>
 
 using namespace x3d::core;
 using namespace x3d::nodes;
@@ -53,15 +56,51 @@ TEST_CASE("interpolator conformance: empty key no event") {
   InterpolatorSystem<ScalarInterpolator, float> sys(
       [](const float &a, const float &b, float t) { return lerpf(a, b, t); });
   sys.attach(interp.get(), ctx);
-  interp->emitValue_changed(SFFloat{99.0f}); // sentinel after initial readback
+  std::vector<double> outputTimes;
+  ctx.addFieldWriteListener([&](const FieldAddress &address) {
+    if (address.node == interp.get() && address.field == "value_changed")
+      outputTimes.push_back(ctx.now());
+  });
 
-  post(ctx, interp.get(), 0.5f);
-  CHECK_MESSAGE((feq(interp->getValue_changed(), 99.0f)), ("INTERP-02 empty key: set_fraction emits no value_changed (sentinel kept)"));
+  ctx.postEvent(interp.get(), "set_fraction", SFFloat{0.5f});
+  ctx.tick(3.0);
+  CHECK(outputTimes.empty());
 
-  // A later non-empty key re-enables emission on the next set_fraction.
-  interp->setKey(MFFloat{0.0f, 1.0f});
-  post(ctx, interp.get(), 0.5f);
-  CHECK_MESSAGE((feq(interp->getValue_changed(), 1.5f)), ("INTERP-02 non-empty key after empty: emission re-enabled (->1.5)"));
+  ctx.postEvent(interp.get(), "set_key", MFFloat{0.0f, 1.0f});
+  ctx.tick(4.0);
+  REQUIRE(interp->getKey().size() == 2);
+  CHECK(outputTimes.empty());
+
+  ctx.postEvent(interp.get(), "set_fraction", SFFloat{0.5f});
+  ctx.tick(5.0);
+  CHECK(outputTimes == std::vector<double>{5.0});
+  CHECK(feq(interp->getValue_changed(), 1.5f));
+}
+
+TEST_CASE("interpolator conformance: repeated keys have the specified one-sided limits") {
+  ScalarInterpolator node;
+  node.setKey({0, 0, 1, 1, 1, 2, 2});
+  node.setKeyValue({0, 1, 4, 8, 12, 16, 25});
+  X3DExecutionContext ctx;
+  InterpolatorSystem<ScalarInterpolator, float> sys(lerpf);
+  sys.attach(&node, ctx);
+  constexpr float delta = 1.0f / 1024;
+  for (const auto &[fraction, expected] : {
+      std::pair{-delta, 0.0f}, std::pair{delta, 1 + 3 * delta},
+      std::pair{1 - delta, 4 - 3 * delta}, std::pair{1 + delta, 12 + 4 * delta},
+      std::pair{2 - delta, 16 - 4 * delta}, std::pair{2 + delta, 25.0f},
+  }) {
+    CAPTURE(fraction);
+    post(ctx, &node, fraction);
+    CHECK(node.getValue_changed() == doctest::Approx(expected));
+  }
+  for (const auto &[key, left, right] : {std::array{0.0f, 0.0f, 1.0f},
+      std::array{1.0f, 4.0f, 12.0f}, std::array{2.0f, 16.0f, 25.0f}}) {
+    CAPTURE(key);
+    post(ctx, &node, key);
+    const auto value = node.getValue_changed();
+    CHECK((value == left || value == right));
+  }
 }
 
 // SplineScalarInterpolator (Hermite)
@@ -243,6 +282,20 @@ TEST_CASE("interpolator conformance: ease in ease out scaled") {
 }
 
 // attachInterpolators production wiring
+TEST_CASE("ease out with zero ease in stays finite next to the end key") {
+  EaseInEaseOut ease;
+  ease.setKey(MFFloat{-1.0f, 1.0f});
+  ease.setEaseInEaseOut(MFVec2f{{0.0f, 0.25f}, {0.0f, 0.0f}});
+  X3DExecutionContext ctx;
+  EaseInEaseOutSystem sys;
+  sys.attach(&ease, ctx);
+
+  // The normalized local fraction rounds to 1 even though the input is
+  // strictly below the last key.
+  post(ctx, &ease, std::nextafter(1.0f, 0.0f));
+  CHECK(feq(ease.getModifiedFraction_changed(), 1.0f));
+}
+
 TEST_CASE("interpolator conformance: attach interpolators production") {
   // Build a scene with a core interpolator and a spline interpolator, wire only
   // through attachInterpolators (no manual per-node attach), and assert both emit.

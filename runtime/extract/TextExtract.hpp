@@ -58,7 +58,8 @@ using geombounds::makeLayoutMetricsAdapter;
 // retry dependencies of the content glyphs.
 inline MeshData buildTextMesh(const X3DNode &textNode, const FontMetrics &fm,
                               TextLayoutResult *outLayout = nullptr,
-                              text_detail::GlyphDependencies *outGlyphs = nullptr) {
+                              text_detail::GlyphDependencies *outGlyphs = nullptr,
+                              const FontShaper &shaper = {}) {
   MeshData mesh;
   mesh.isGlyphMesh = true;
   mesh.topology = Topology::Triangles;
@@ -85,8 +86,8 @@ inline MeshData buildTextMesh(const X3DNode &textNode, const FontMetrics &fm,
   };
   const FontMetricsCallback lineMetrics =
       makeLayoutMetricsAdapter(metrics, family, style, fs.language);
-  const TextLayoutResult layout = computeTextLayout(fs, t, lineMetrics);
-  if (outLayout) *outLayout = layout;
+  const auto shaped = geombounds::shapeTextLines(t, fs, family, style, shaper);
+  auto layout = layoutTextLines(fs, t, lineMetrics, shaped);
 
   // Keep font-support and line-extents probes out of mesh dependencies.
   const float size = (fs.size > 0.0f) ? fs.size : 1.0f;
@@ -97,14 +98,23 @@ inline MeshData buildTextMesh(const X3DNode &textNode, const FontMetrics &fm,
   std::vector<GlyphLine> lines;
   lines.reserve(t.strings.size());
   text_detail::GlyphDependencies dependencies;
-  for (const auto &string : t.strings) {
-    auto &line = lines.emplace_back(GlyphLine{text_detail::utf8ToCodepoints(string)});
+  const auto addDependency = [&](const GlyphResult &glyph) {
+    dependencies.pending = dependencies.pending || glyph.pending();
+    if (glyph.ready() && glyph.metrics.hasAtlasUv)
+      dependencies.atlases.insert(glyph.metrics.atlas);
+  };
+  for (std::size_t i = 0; i < t.strings.size(); ++i) {
+    if (i < shaped.size() && shaped[i]) {
+      lines.emplace_back();
+      dependencies.pending = dependencies.pending || shaped[i]->pending;
+      for (const auto &glyph : shaped[i]->glyphs) addDependency(glyph.glyph);
+      continue;
+    }
+    auto &line = lines.emplace_back(GlyphLine{text_detail::utf8ToCodepoints(t.strings[i])});
     for (std::uint32_t cp : line.codepoints) {
       const GlyphResult &g = glyphs.at(cp);
-      dependencies.pending = dependencies.pending || g.pending();
-      if (!g.ready()) continue;
-      line.naturalAdvance += g.metrics.advanceEm * size;
-      if (g.metrics.hasAtlasUv) dependencies.atlases.insert(g.metrics.atlas);
+      addDependency(g);
+      if (g.ready()) line.naturalAdvance += g.metrics.advanceEm * size;
     }
   }
   // A Text item exposes one atlas binding. Keep its layout outputs even when
@@ -112,7 +122,15 @@ inline MeshData buildTextMesh(const X3DNode &textNode, const FontMetrics &fm,
   const bool mixedAtlases = dependencies.atlases.size() > 1;
   if (dependencies.atlases.size() == 1) mesh.atlas = *dependencies.atlases.begin();
   if (outGlyphs) *outGlyphs = std::move(dependencies);
-  if (mixedAtlases) return mesh;
+  const auto publishLayout = [&] {
+    if (!outLayout) return;
+    includeShapedInk(fs, layout, shaped);
+    *outLayout = std::move(layout);
+  };
+  if (mixedAtlases) {
+    publishLayout();
+    return mesh;
+  }
 
   // Emit one CCW quad (two triangles) in the Z=0 plane.
   //   corners listed (x0,y0)=bottom-left, (x1,y0)=bottom-right,
@@ -142,6 +160,16 @@ inline MeshData buildTextMesh(const X3DNode &textNode, const FontMetrics &fm,
 
   const std::size_t N = t.strings.size();
   for (std::size_t i = 0; i < N; ++i) {
+    if (i < shaped.size() && shaped[i]) {
+      const auto placement = shapedGlyphPlacement(fs, layout, i, shaped[i]->advanceEm);
+      for (const auto &glyph : shaped[i]->glyphs) {
+        const auto ink = shapedGlyphExtent(glyph, placement);
+        if (ink.empty) continue;
+        const auto &m = glyph.glyph.metrics;
+        emitQuad(ink.minX, ink.minY, ink.maxX, ink.maxY, m.u0, m.v0, m.u1, m.v1);
+      }
+      continue;
+    }
     const float baseX = layout.lineBaselineOrigins[i][0];
     const float baseY = layout.lineBaselineOrigins[i][1];
     const auto [ascent, descent] = layout.lineExtents[i];
@@ -181,11 +209,13 @@ inline MeshData buildTextMesh(const X3DNode &textNode, const FontMetrics &fm,
 
       if (fs.horizontal) {
         if (g.metrics.hasGlyphBox) {
-          const float x0 = pen + dir * g.metrics.bearingX * size * glyphScale;
-          const float x1 = x0 + dir * g.metrics.sizeX * size * glyphScale;
+          // The direction sets the cell order. The bearing is measured from
+          // the physical left edge, in the same orientation as the glyph UVs.
+          const float x0 = m0 + g.metrics.bearingX * size * glyphScale;
+          const float x1 = x0 + g.metrics.sizeX * size * glyphScale;
           const float y0 = baseY + (g.metrics.top - g.metrics.sizeY) * size;
           const float y1 = baseY + g.metrics.top * size;
-          emitQuad(std::min(x0, x1), y0, std::max(x0, x1), y1, u0, v0, u1, v1);
+          emitQuad(x0, y0, x1, y1, u0, v0, u1, v1);
         } else {
           emitQuad(m0, baseY + descent, m1, baseY + ascent,
                    u0, v0, u1, v1);
@@ -194,10 +224,10 @@ inline MeshData buildTextMesh(const X3DNode &textNode, const FontMetrics &fm,
         if (g.metrics.hasGlyphBox) {
           const float x0 = baseX + g.metrics.bearingX * size;
           const float x1 = x0 + g.metrics.sizeX * size;
-          const float y0 = pen + dir * g.metrics.top * size * glyphScale;
-          const float y1 = y0 - dir * g.metrics.sizeY * size * glyphScale;
-          emitQuad(std::min(x0, x1), std::min(y0, y1), std::max(x0, x1),
-                   std::max(y0, y1), u0, v0, u1, v1);
+          // A reversed column still uses the physical top of each cell.
+          const float y0 = m1 - g.metrics.top * size * glyphScale;
+          const float y1 = y0 + g.metrics.sizeY * size * glyphScale;
+          emitQuad(x0, y0, x1, y1, u0, v0, u1, v1);
         } else {
           emitQuad(baseX + descent, m0, baseX + ascent, m1,
                    u0, v0, u1, v1);
@@ -207,6 +237,17 @@ inline MeshData buildTextMesh(const X3DNode &textNode, const FontMetrics &fm,
     }
   }
 
+  if (!mesh.positions.empty()) {
+    // §15.2.1.2: the first justified string sets the origin, and one em
+    // is one texture unit along both local axes.
+    const auto [originX, originY] = layout.lineBaselineOrigins.front();
+    auto &appearance = mesh.texcoordSets.emplace_back();
+    appearance.reserve(mesh.positions.size());
+    for (const auto &position : mesh.positions)
+      appearance.push_back({(position.x - originX) / size,
+                            (position.y - originY) / size});
+  }
+  publishLayout();
   mesh.hasNormals = !mesh.normals.empty();
   mesh.hasColors = false;
   return mesh;

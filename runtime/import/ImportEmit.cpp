@@ -542,7 +542,7 @@ private:
     humanoid->setName(bvh.name);
     define(humanoid, names_.make(bvh.name, "Humanoid"));
 
-    MFNode joints, skeleton, sites;
+    MFNode joints, skeleton, segments, sites;
     std::vector<MFNode> children(bvh.joints.size());
     std::string channels;
     for (std::size_t i = 0; i < bvh.joints.size(); ++i) {
@@ -557,14 +557,26 @@ private:
         children[static_cast<std::size_t>(source.parent)].push_back(joint);
       else
         skeleton.push_back(joint);
+      MFNode endpoints;
       for (Vec3 center : source.endSites) {
         auto site = std::make_shared<HAnimSite>();
         const std::string def = names_.make(source.name + "_end", "EndSite");
         site->setName(def);
         site->setTranslation(vec3(center));
         define(site, def);
-        children[i].push_back(site);
+        endpoints.push_back(site);
         sites.push_back(site);
+      }
+      if (!endpoints.empty()) {
+        // A segment carries the end sites without changing their joint-space
+        // placement. HAnimJoint only accepts joints and segments as children.
+        auto segment = std::make_shared<HAnimSegment>();
+        const auto name = names_.make(source.name + "_segment", "EndSegment");
+        segment->setName(name);
+        segment->setChildren(std::move(endpoints));
+        define(segment, name);
+        children[i].push_back(segment);
+        segments.push_back(segment);
       }
       if (i) channels += ' ';
       channels += std::to_string(source.channels.size());
@@ -574,6 +586,7 @@ private:
       dynamic_cast<HAnimJoint &>(*joints[i]).setChildren(std::move(children[i]));
     humanoid->setSkeleton(skeleton);
     humanoid->setJoints(joints);
+    humanoid->setSegments(std::move(segments));
     if (o_.hanim) mapJoints(*humanoid, joints);
     // The motion addresses joints by their emitted (possibly mapped) names.
     std::string jointNames;

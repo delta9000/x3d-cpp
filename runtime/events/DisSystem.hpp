@@ -36,6 +36,7 @@
 #include "DisPdu.hpp"
 #include "FieldRead.hpp"
 #include "GeoNodes.hpp"
+#include "InlineExpand.hpp"
 #include "X3DExecutionContext.hpp"
 #include "X3DSystem.hpp"
 
@@ -73,8 +74,9 @@ class DisSystem : public System {
 public:
   using Options = DisOptions;
 
-  explicit DisSystem(std::shared_ptr<dis::Network> network = nullptr, Options options = {})
-      : network_(std::move(network)), options_(options) {}
+  explicit DisSystem(std::shared_ptr<dis::Network> network = nullptr, Options options = {},
+                     Scene *scene = nullptr)
+      : network_(std::move(network)), options_(options), scene_(scene) {}
   ~DisSystem() override { retireCallbacksBeforeDestruction(); }
 
   /** @brief Replace the network; endpoints reopen on the next update. */
@@ -282,7 +284,7 @@ private:
     const auto *info = findField(*n, field);
     if (!info) return;
     if (info->access == x3d::core::AccessType::OutputOnly) ctx.postOutputEvent(n, field, std::move(value));
-    else (void)ctx.postEvent(n, field, std::move(value));
+    else (void)ctx.postPhysicalEvent(n, field, std::move(value));
   }
 
   // ── Network plumbing ────────────────────────────────────────────────────
@@ -880,12 +882,12 @@ private:
   // ── DISEntityManager ────────────────────────────────────────────────────
 
   /// §28.3.1: the most specific mapping; a 0 is a wildcard for it and the rest.
-  static const x3d::nodes::DISEntityTypeMapping *mappingFor(const x3d::nodes::DISEntityManager &m,
-                                                           const dis::EntityType &t) {
-    const x3d::nodes::DISEntityTypeMapping *best = nullptr;
+  static std::shared_ptr<nodes::DISEntityTypeMapping>
+  mappingFor(const nodes::DISEntityManager &m, const dis::EntityType &t) {
+    std::shared_ptr<nodes::DISEntityTypeMapping> best;
     int bestScore = -1;
     for (const auto &c : m.getChildren()) {
-      const auto *map = dynamic_cast<const x3d::nodes::DISEntityTypeMapping *>(c.get());
+      const auto map = std::dynamic_pointer_cast<nodes::DISEntityTypeMapping>(c);
       if (!map) continue;
       const int want[7] = {map->getKind(), map->getDomain(), map->getCountry(), map->getCategory(),
                            map->getSubcategory(), map->getSpecific(), map->getExtra()};
@@ -990,10 +992,11 @@ private:
     e->setEntitySpecific(state.type.specific);
     e->setEntityExtra(state.type.extra);
     e->setMarking(state.marking);
-    if (const auto *map = mappingFor(m, state.type)) {
-      auto in = x3d::nodes::X3DNodeFactory::create("Inline");
-      if (auto *inl = dynamic_cast<x3d::nodes::Inline *>(in.get())) inl->setUrl(map->getUrl());
-      e->setChildren(MFNode{in});
+    if (const auto map = mappingFor(m, state.type)) {
+      auto model = std::make_shared<nodes::Inline>();
+      model->setUrl(map->getUrl());
+      if (scene_) inline_detail::inheritInlineSource(*scene_, model, map);
+      e->setChildren(MFNode{model});
     }
     // The entity is heard and dead-reckoned from its first PDU once attached.
     NodeState s;
@@ -1012,6 +1015,7 @@ private:
 
   std::shared_ptr<dis::Network> network_;
   Options options_;
+  Scene *scene_;
   std::map<dis::Endpoint, EndpointState> endpoints_;
   std::unordered_map<X3DNode *, NodeState> nodes_;
   std::vector<std::pair<X3DNode *, NodeState>> born_;

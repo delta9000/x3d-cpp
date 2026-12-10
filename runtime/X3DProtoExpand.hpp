@@ -33,6 +33,7 @@ namespace x3d::runtime {
 struct ExpandGuard {
   int depth = 0;
   int maxDepth = 32;
+  std::vector<Scene::ProtoExpansionFrame> activeDeclarations;
 };
 
 namespace proto_detail {
@@ -48,6 +49,8 @@ struct DepthScope {
 // targets alive and prevent address reuse while multiple outer instances share
 // the same caller fieldValue graph.
 struct ExpandContext {
+  std::optional<Scene::ExternCandidate> resumeExtern;
+  bool replaceOnly = false;
   std::map<std::shared_ptr<X3DNode>, std::shared_ptr<X3DNode>,
            std::owner_less<std::shared_ptr<X3DNode>>> callerResults;
   std::set<std::shared_ptr<X3DNode>,
@@ -59,6 +62,17 @@ struct ExpandContext {
 
 namespace proto_detail {
 
+template <class Visit>
+void forEachAuthoredStatement(const ProtoBody &body, Visit &&visit) {
+  for (const auto &statement : body.statements) visit(statement);
+  for (const auto &[parent, statements] : body.nodeStatements)
+    if (!parent.expired())
+      for (const auto &statement : statements) visit(statement);
+}
+
+void collectDefinitionDepthIssues(const ProtoDeclaration &decl, Profile profile,
+                                  std::set<std::string> &issues);
+
 std::optional<FieldInfo> findIsBodyField(const X3DNode &n,
                                  const std::string &name,
                                  AccessType interfaceAccess,
@@ -66,6 +80,10 @@ std::optional<FieldInfo> findIsBodyField(const X3DNode &n,
 
 const ProtoField *interfaceField(const ProtoDeclaration &d,
                                  const std::string &name);
+
+/// Resolve the body endpoint of an IS connection on a nested PROTO instance.
+const ProtoField *findNestedIsField(const std::vector<ProtoField> &fields,
+                                    const std::string &name, AccessType outerAccess);
 
 const ProtoFieldValue *instanceValue(const ProtoInstance &inst,
                                       const std::string &name);
@@ -115,6 +133,21 @@ void expandScene(Scene &scene,
                  const x3d::codec::ProtoDeclarationResolver &resolver,
                  const std::string &baseUrl,
                  std::vector<ProtoWarning> &warnings);
+
+struct ExternProtoSplice {
+  std::shared_ptr<X3DNode> placeholder;
+  std::shared_ptr<X3DNode> primary;
+};
+
+/// Replace placeholders in a scene that shares the instance's placements
+/// or IMPORT aliases. A mounted Inline and its source scene hold both.
+void spliceExternPlacements(Scene &scene, const std::vector<ExternProtoSplice> &splices);
+
+/// Retry pending external instances that still belong to the running scene.
+std::vector<ExternProtoSplice> retryPendingExterns(
+    Scene &scene, const x3d::codec::ProtoDeclarationResolver &resolver,
+    const std::string &baseUrl, std::vector<ProtoWarning> &warnings,
+    const std::function<bool(const X3DNode *)> &isLive);
 
 } // namespace x3d::runtime
 

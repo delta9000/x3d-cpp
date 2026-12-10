@@ -1,3 +1,4 @@
+#include "HAnimJointLimits.hpp"
 #include "SceneExtractor.hpp"
 #include "X3DExecutionContext.hpp"
 #include "X3DParse.hpp"
@@ -167,7 +168,115 @@ TEST_CASE("HAnim joint references do not introduce a second spatial placement on
   CHECK(ctx.worldTransformAny(child.get()).transformPoint({}).x == 0);
 }
 
-TEST_CASE("HAnim joint limits clamp the applied transform and skin pose in the limit frame") {
+TEST_CASE("X3D 4.0 HAnimHumanoid keeps typed references and informational fields") {
+  auto doc = x3d::codec::parseDocument(R"(<X3D version="4.0" profile="Full"><Scene>
+    <HAnimHumanoid DEF="Human" name="human" description="A small rig" info='"author=Example"'
+                   translation="1 0 0" version="2.0" skeletalConfiguration="CUSTOM" jointBindingPositions="0 0 0">
+      <HAnimJoint DEF="Root" name="humanoid_root" containerField="skeleton">
+        <HAnimSegment DEF="Segment" name="sacrum">
+          <HAnimSite DEF="Site" name="eye_view"><Viewpoint/></HAnimSite>
+        </HAnimSegment>
+      </HAnimJoint>
+      <HAnimJoint USE="Root" containerField="joints"/>
+      <HAnimSegment USE="Segment" containerField="segments"/>
+      <HAnimSite USE="Site" containerField="sites"/>
+      <HAnimSite USE="Site" containerField="viewpoints"/>
+      <HAnimMotion DEF="Motion" name="walk" enabled="false"/>
+    </HAnimHumanoid>
+    <Group DEF="Wrong"/>
+  </Scene></X3D>)");
+  doc = x3d::codec::parseDocument(x3d::codec::XmlWriter{}.writeDocument(doc));
+  const auto human = std::dynamic_pointer_cast<HAnimHumanoid>(doc.scene.resolve("Human"));
+  const auto wrong = doc.scene.resolve("Wrong");
+  REQUIRE(human);
+  REQUIRE(wrong);
+  CHECK(human->getName() == "human");
+  CHECK(human->getDescription() == "A small rig");
+  CHECK(human->getInfo() == MFString{"author=Example"});
+  CHECK(human->getSkeletalConfiguration() == "CUSTOM");
+  CHECK(human->getVersion() == HanimVersionChoices::_2_0);
+  CHECK(human->getTranslation() == SFVec3f{1, 0, 0});
+
+  X3DExecutionContext ctx;
+  ctx.buildSceneGraph(doc.scene);
+  const auto checkReference = [&](std::string_view field, const char *def, const MFNode &nodes) {
+    const auto target = doc.scene.resolve(def);
+    REQUIRE(target);
+    CHECK(nodes == MFNode{target});
+    CHECK(ctx.writeField(human.get(), std::string(field), MFNode{wrong}) == FieldWriteResult::Filtered);
+    CHECK(nodes == MFNode{target});
+  };
+  checkReference("skeleton", "Root", human->getSkeleton());
+  checkReference("joints", "Root", human->getJoints());
+  checkReference("segments", "Segment", human->getSegments());
+  checkReference("sites", "Site", human->getSites());
+  checkReference("viewpoints", "Site", human->getViewpoints());
+  checkReference("motions", "Motion", human->getMotions());
+  CHECK(ctx.writeField(human.get(), "version", HanimVersionChoices::_2_1) == FieldWriteResult::Filtered);
+  CHECK(ctx.postEvent(human.get(), "set_version", SFString{"2.1"}) == FieldWriteResult::Filtered);
+  CHECK(ctx.writeField(human.get(), "loa", SFInt32{5}) == FieldWriteResult::Filtered);
+  CHECK(human->getVersion() == HanimVersionChoices::_2_0);
+  CHECK(human->getLoa() == -1);
+}
+
+TEST_CASE("HAnim partial bind pose supplies independent coordinates and normals to skin consumers") {
+  auto doc = x3d::codec::parseDocument(R"(<X3D version="4.0" profile="Full"><Scene>
+    <HAnimHumanoid DEF="Human" name="human" translation="10 0 0"
+                   skeletalConfiguration="CUSTOM" jointBindingPositions="1 0 0">
+      <HAnimJoint DEF="Root" name="humanoid_root" containerField="skeleton" translation="1 0 0">
+        <HAnimJoint DEF="Hip" name="l_hip" translation="3 0 0" skinCoordIndex="0 1 2" skinCoordWeight="1 1 1"/>
+      </HAnimJoint>
+      <HAnimJoint USE="Root" containerField="joints"/>
+      <HAnimJoint USE="Hip" containerField="joints"/>
+      <Coordinate DEF="Source" containerField="skinCoord" point="0 0 0 1 0 0 0 1 0"/>
+      <CoordinateDouble DEF="Bind" containerField="skinBindingCoords" point="2 0 0 3 0 0 2 1 0"/>
+      <Normal DEF="SourceNormal" containerField="skinNormal" vector="0 0 1"/>
+      <Normal DEF="BindNormal" containerField="skinBindingNormals" vector="1 0 0"/>
+      <Shape containerField="skin"><IndexedFaceSet coordIndex="0 1 2 -1" normalIndex="0 0 0 -1">
+        <Coordinate USE="Source"/><Normal USE="SourceNormal"/>
+      </IndexedFaceSet></Shape>
+    </HAnimHumanoid>
+  </Scene></X3D>)");
+  doc = x3d::codec::parseDocument(x3d::codec::XmlWriter{}.writeDocument(doc));
+  const auto human = std::dynamic_pointer_cast<HAnimHumanoid>(doc.scene.resolve("Human"));
+  const auto bind = doc.scene.resolve("Bind");
+  REQUIRE(human);
+  REQUIRE(bind);
+  CHECK(human->getJointBindingPositions() == MFVec3f{{1, 0, 0}});
+  CHECK(human->getJointBindingRotations().empty());
+  CHECK(human->getJointBindingScales().empty());
+  CHECK(human->getSkinBindingCoords() == bind);
+  CHECK(human->getSkinBindingNormals() == doc.scene.resolve("BindNormal"));
+
+  X3DExecutionContext ctx;
+  ctx.buildSceneGraph(doc.scene);
+  SceneExtractor extractor(ctx, doc.scene);
+  const auto initial = extractor.fullSnapshot();
+  REQUIRE(initial.added.size() == 1);
+  const auto id = initial.added.front();
+  REQUIRE(extractor.item(id).skin);
+  const auto binding = extractor.item(id).skin->binding;
+  CHECK(binding->diagnostics.empty());
+  CHECK(binding->bindPositions.front() == SFVec3f{2, 0, 0});
+  CHECK(binding->bindNormals == MFVec3f{{1, 0, 0}});
+  const auto pose = hanim::evaluatePose(*binding, ctx.geoProjection());
+  REQUIRE(pose.palette.size() == 2);
+  CHECK(pose.palette[1].transformPoint(binding->bindPositions.front()) == SFVec3f{4, 0, 0});
+  CHECK(extractor.deformedMesh(id).positions.front() == SFVec3f{4, 0, 0});
+  CHECK(extractor.deformedMesh(id).normals.front() == SFVec3f{1, 0, 0});
+  CHECK(extractor.item(id).worldTransform.transformPoint({}) == SFVec3f{10, 0, 0});
+
+  CHECK(ctx.writeField(human.get(), "skinBindingNormals", SFNode{bind}) == FieldWriteResult::Filtered);
+  CHECK(ctx.writeField(human.get(), "jointBindingScales", MFVec3f{{1, 0, 1}}) == FieldWriteResult::Filtered);
+  CHECK(ctx.writeField(human.get(), "skin", MFNode{bind}) == FieldWriteResult::Filtered);
+  REQUIRE(ctx.writeField(bind.get(), "point", MFVec3d{{3, 0, 0}, {4, 0, 0}, {3, 1, 0}}) ==
+          FieldWriteResult::Ok);
+  ctx.tick(1);
+  CHECK(extractor.delta().updatedSkinPose == std::vector{id});
+  CHECK(extractor.deformedMesh(id).positions.front() == SFVec3f{5, 0, 0});
+}
+
+TEST_CASE("HAnim joint hints leave the applied transform and skin pose authored") {
   auto coord = std::make_shared<Coordinate>();
   coord->setPoint({{0, 0, 0}, {1, 0, 0}, {1, 1, 0}, {0, 1, 0}});
   auto joint = std::make_shared<HAnimJoint>();
@@ -192,6 +301,7 @@ TEST_CASE("HAnim joint limits clamp the applied transform and skin pose in the l
   human->setSkin({shapeWith(coord)});
   auto receiver = std::make_shared<Transform>();
   Scene scene;
+  scene.sourceVersion = X3DVersion{4, 0};
   scene.addRootNode(human);
   scene.addRootNode(receiver);
   X3DExecutionContext ctx;
@@ -218,36 +328,40 @@ TEST_CASE("HAnim joint limits clamp the applied transform and skin pose in the l
     CHECK(extractor.item(id).skin->binding == binding);
   };
 
-  checkPose(0.5f);
+  checkPose(2);
   CHECK(joint->getRotation().angle == 2);
-  ctx.postEvent(joint.get(), "ulimit", MFFloat{0.2f, 2, 2});
+  REQUIRE(ctx.postEvent(joint.get(), "ulimit", MFFloat{0.2f, 2, 2}) == FieldWriteResult::Ok);
   ctx.tick(1);
-  CHECK(extractor.delta().updatedSkinPose == std::vector<RenderItemId>{id});
-  checkPose(0.2f);
+  CHECK(joint->getUlimit() == MFFloat{0.2f, 2, 2});
+  CHECK(ctx.dirtyTracker().flags(joint.get()) == DirtyHint);
+  CHECK(extractor.delta().updatedSkinPose.empty());
+  checkPose(2);
   ctx.postEvent(joint.get(), "rotation", SFRotation{0, 0, 1, -1});
   ctx.tick(2);
   CHECK(extractor.delta().updatedSkinPose == std::vector<RenderItemId>{id});
-  checkPose(-0.3f);
+  checkPose(-1);
   CHECK(joint->getRotation().angle == -1);
   CHECK(receiver->getRotation() == SFRotation{0, 0, 1, -1});
   ctx.postEvent(joint.get(), "limitOrientation", SFRotation{0, 0, 1, 0});
   ctx.tick(3);
-  CHECK(extractor.delta().updatedSkinPose == std::vector<RenderItemId>{id});
+  CHECK(extractor.delta().updatedSkinPose.empty());
   checkPose(-1);
   ctx.postEvent(joint.get(), "limitOrientation", SFRotation{0, 1, 0, -1.57079632679f});
   ctx.postEvent(joint.get(), "llimit", MFFloat{});
+  ctx.postEvent(joint.get(), "stiffness", MFFloat{});
   ctx.tick(4);
-  CHECK(extractor.delta().updatedSkinPose == std::vector<RenderItemId>{id});
+  CHECK(extractor.delta().updatedSkinPose.empty());
   checkPose(-1);
 }
 
-TEST_CASE("HAnim joint limits handle hinge angles through a half turn") {
+TEST_CASE("HAnim application joint limits handle hinge angles through a half turn") {
   HAnimJoint joint;
   constexpr float pi = std::numbers::pi_v<float>;
   SFVec3f probe{1, 0, 0}, expected{};
   SUBCASE("Y hinge above a quarter turn") {
     joint.setRotation({0, 1, 0, 2.5f});
-    joint.setLlimit({0, 0, 0});
+    SUBCASE("zero lower bound") { joint.setLlimit({0, 0, 0}); }
+    SUBCASE("empty lower bound is equivalent") { joint.setLlimit({}); }
     joint.setUlimit({0, 2.0f, 0});
     expected = {std::cos(2.0f), 0, -std::sin(2.0f)};
   }
@@ -307,11 +421,19 @@ TEST_CASE("HAnim joint limits handle hinge angles through a half turn") {
     joint.setUlimit({0, 0.3f, 0});
     expected = {std::cos(0.3f), 0, -std::sin(0.3f)};
   }
+  SUBCASE("empty upper bound is equivalent to zero") {
+    joint.setRotation({0, 0, 1, 1.0f});
+    joint.setLlimit({0, 0, -0.5f});
+    SUBCASE("zero upper bound") { joint.setUlimit({0, 0, 0}); }
+    SUBCASE("empty upper bound") { joint.setUlimit({}); }
+    expected = {1, 0, 0};
+  }
   SUBCASE("factory defaults allow motion") {
     joint.setRotation({0, 0, 1, 1.0f});
     expected = {std::cos(1.0f), std::sin(1.0f), 0};
   }
-  const auto applied = TransformSystem::localMatrix(&joint, geo::builtinProjection()).transformDirection(probe);
+  const auto rotation = hanim::limitedJointRotation(joint, joint.getRotation());
+  const auto applied = Mat4::rotation(rotation).transformDirection(probe);
   CHECK(applied.x == doctest::Approx(expected.x));
   CHECK(applied.y == doctest::Approx(expected.y));
   CHECK(applied.z == doctest::Approx(expected.z));
@@ -334,9 +456,12 @@ TEST_CASE("HAnim authored joint limits follow the document angle unit") {
   const auto joint = std::dynamic_pointer_cast<HAnimJoint>(human->getSkeleton().front());
   REQUIRE(joint);
   const auto actual = ctx.worldTransformAny(joint.get()).transformDirection({1, 0, 0});
-  CHECK(actual.x == doctest::Approx(0.5));
+  CHECK(actual.x == doctest::Approx(-0.5));
   CHECK(actual.y == doctest::Approx(0.8660254));
   CHECK(joint->getRotation().angle == doctest::Approx(2 * std::numbers::pi / 3));
+  CHECK(joint->getLlimit()[0] == doctest::Approx(-std::numbers::pi / 6));
+  CHECK(joint->getUlimit()[0] == doctest::Approx(std::numbers::pi / 3));
+  CHECK(joint->getLimitOrientation().angle == doctest::Approx(-std::numbers::pi / 2));
   CHECK(joint->getStiffness() == MFFloat{0.25f, 0.5f, 0.75f});
 }
 
@@ -391,11 +516,19 @@ TEST_CASE("HAnim skin normalIndex follows each corner's coordinate influences") 
 }
 
 TEST_CASE("Segment-shared geometry keeps per-Segment displacement in snapshot and delta") {
-  auto coord = createX3DNode("Coordinate");
-  set(coord, "point", std::vector<SFVec3f>{{0,0,0}, {1,0,0}, {0,1,0}, {1,1,0}});
+  bool useDouble = false;
+  bool bakeTexture = false;
+  SUBCASE("Coordinate shared by both segments") {}
+  SUBCASE("CoordinateDouble shared by both segments") { useDouble = true; }
+  SUBCASE("identical texture bake preserves each Segment deformation") { bakeTexture = true; }
+  auto coord = createX3DNode(useDouble ? "CoordinateDouble" : "Coordinate");
+  const auto points = [&](float height) -> std::any {
+    if (useDouble) return MFVec3d{{0,0,height}, {1,0,0}, {0,1,0}, {1,1,0}};
+    return MFVec3f{{0,0,height}, {1,0,0}, {0,1,0}, {1,1,0}};
+  };
+  set(coord, "point", points(0));
   auto sharedShape = shapeWith(coord);
-  SUBCASE("raw Segment meshes") {}
-  SUBCASE("identical texture bake preserves each Segment deformation") {
+  if (bakeTexture) {
     auto appearance = createX3DNode("Appearance");
     set(appearance, "textureTransform", createX3DNode("TextureTransform"));
     set(sharedShape, "appearance", appearance);
@@ -441,9 +574,16 @@ TEST_CASE("Segment-shared geometry keeps per-Segment displacement in snapshot an
   CHECK(extractor.item(initial.added[1]).geometry != secondIdentity);
   auto deltaFirst=extractor.item(initial.added[0]).mesh->positions[0].z;
   auto deltaSecond=extractor.item(initial.added[1]).mesh->positions[0].z;
+  CHECK(deltaFirst == doctest::Approx(1));
+  CHECK(deltaSecond == doctest::Approx(6));
   extractor.fullSnapshot();
   CHECK(deltaFirst==doctest::Approx(extractor.item(initial.added[0]).mesh->positions[0].z));
   CHECK(deltaSecond==doctest::Approx(extractor.item(initial.added[1]).mesh->positions[0].z));
+  REQUIRE(ctx.writeField(coord.get(), "point", points(0.25f)) == FieldWriteResult::Ok);
+  ctx.tick(2);
+  CHECK(extractor.delta().updatedGeometry.size() == 2);
+  CHECK(extractor.item(initial.added[0]).mesh->positions[0].z == doctest::Approx(1.25));
+  CHECK(extractor.item(initial.added[1]).mesh->positions[0].z == doctest::Approx(6.25));
 }
 
 TEST_CASE("HAnimSite transforms its child geometry") {

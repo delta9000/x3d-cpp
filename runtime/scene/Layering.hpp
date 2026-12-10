@@ -105,7 +105,7 @@ inline const X3DNode *activeLayer(const X3DNode *set) {
 // topology change (the execution context does this lazily).
 class LayerIndex {
 public:
-  template <class Roots> void build(const Roots &roots) {
+  template <class Roots> void build(const Roots &roots, const ProtoPeersByPrimary &peers = {}) {
     layerOf_.clear();
     screenNodes_ = false;
     layerSet_ = rootLayerSet(roots);
@@ -113,10 +113,10 @@ public:
     // layer, then everything else as layer 0.
     if (layerSet_) {
       for (const auto &layer : read<NodeList>(*layerSet_, "layers", {}))
-        if (layer) walk(layer.get(), layer.get(), 0);
+        if (layer) walk(layer.get(), layer.get(), 0, peers);
     }
     for (const auto &r : roots)
-      if (&*r != layerSet_) walk(&*r, nullptr, 0);
+      if (&*r != layerSet_) walk(&*r, nullptr, 0, peers);
     if (layerSet_) layerOf_.emplace(layerSet_, nullptr);
   }
 
@@ -141,7 +141,8 @@ public:
   }
 
 private:
-  void walk(const X3DNode *n, const X3DNode *layer, std::size_t depth) {
+  void walk(const X3DNode *n, const X3DNode *layer, std::size_t depth,
+            const ProtoPeersByPrimary &peers) {
     if (!n || depth >= kMaxNestingDepth) return;
     if (!layerOf_.emplace(n, layer).second) return;
     const auto type = n->nodeTypeName();
@@ -149,8 +150,11 @@ private:
         type == "ScreenFontStyle")
       screenNodes_ = true;
     forEachChildNode(*n, [&](const x3d::core::FieldInfo &, const std::shared_ptr<X3DNode> &c) {
-      walk(c.get(), layer, depth + 1);
+      walk(c.get(), layer, depth + 1, peers);
     });
+    const auto placement = peers.find(n);
+    if (placement != peers.end())
+      for (const auto *peer : placement->second) walk(peer, layer, depth + 1, peers);
   }
 
   const X3DNode *layerSet_ = nullptr;

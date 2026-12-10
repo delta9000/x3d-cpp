@@ -7,16 +7,21 @@
 #include <array>
 #include <cmath>
 #include <numbers>
+#include <span>
 
 namespace x3d::runtime::hanim {
 
 SFRotation limitedJointRotation(const x3d::nodes::X3DNode &node, const SFRotation &authored) {
   const auto *joint = dynamic_cast<const x3d::nodes::HAnimJoint *>(&node);
   if (!joint) return authored;
-  const auto &lower = joint->getLlimit();
-  const auto &upper = joint->getUlimit();
-  if (lower.empty() || upper.empty()) return authored;
-  auto defaultLimit = [](const MFFloat &values) {
+  // §26.3.3 defines each empty array as its own zero triplet.
+  constexpr std::array<float, 3> zeros{};
+  const auto defaultIfEmpty = [&](const MFFloat &values) -> std::span<const float> {
+    return values.empty() ? std::span<const float>{zeros} : std::span<const float>{values};
+  };
+  const auto lower = defaultIfEmpty(joint->getLlimit());
+  const auto upper = defaultIfEmpty(joint->getUlimit());
+  const auto defaultLimit = [](std::span<const float> values) {
     return values.size() == 3 && std::ranges::all_of(values, [](float v) { return v == 0; });
   };
   // X3D 4.x defaults both bounds to 0 0 0, which means unrestricted. The same

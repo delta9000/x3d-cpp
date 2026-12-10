@@ -35,6 +35,10 @@ using x3d::nodes::X3DNodeFactory;
 
 namespace inline_detail {
 
+// Find the source document even when nested Inline nodes are indexed in the root.
+Scene &containingScene(Scene &scene, const std::shared_ptr<X3DNode> &node);
+const Scene &containingScene(const Scene &scene, const std::shared_ptr<X3DNode> &node);
+
 // Read an Inline's `url` (MFString) via reflection; empty if absent.
 std::vector<std::string> readUrl(const X3DNode &inl);
 
@@ -89,12 +93,13 @@ void hoistChildRoutes(Scene &child,
 bool replaceInParent(X3DNode &parent, const X3DNode *target,
                      const std::shared_ptr<X3DNode> &replacement);
 
-// IMPORT only exposes explicit EXPORT names, never arbitrary child DEFs.
-std::shared_ptr<X3DNode> exportedNode(Scene &child, const std::string &name);
-
 // Rebind after each Inline load. Concrete routes removed by unload are recreated;
 // already-live routes are left alone, so repeated calls do not duplicate edges.
 void wireProtoImports(Scene &scene);
+
+/// Give a generated Inline the source document and loader of its authored URL.
+void inheritInlineSource(Scene &scene, const std::shared_ptr<X3DNode> &node,
+                         const std::shared_ptr<X3DNode> &source);
 
 } // namespace inline_detail
 
@@ -105,12 +110,15 @@ void wireProtoImports(Scene &scene);
 /// Lenient: failures become warnings. A loader that throws InlinePendingError
 /// leaves its node unexpanded and listed in Scene::pendingInlines, with no
 /// warning; a later call loads it.
+/// A synthetic Inline used for one GeoLOD tile supplies the original field and
+/// node type in `requestOrigin` for diagnostics about that request.
 void expandInlines(Scene &scene, const InlineResolver &resolver,
                    const std::string &baseUrl,
                    std::vector<InlineWarning> &warnings,
                    const std::function<void(X3DNode *,
                        const std::shared_ptr<X3DNode> &)> &onExpanded = {},
-                   const std::function<bool(const X3DNode *)> &select = {});
+                   const std::function<bool(const X3DNode *)> &select = {},
+                   const extract::ResourceDiagnostic *requestOrigin = nullptr);
 
 /// Wire <IMPORT inlineDEF=... importedDEF=... AS=...> statements to the named
 /// Inline's exported node (§9.2 / §4.4.6 — the sanctioned cross-Inline escape

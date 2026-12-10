@@ -51,6 +51,11 @@ A family that a FontLibrary adds resolves once the host's backend serves it
 ([Font metrics](system-font-metrics.md#fontlibrary-x3d-41)); the host then
 calls `SceneExtractor::invalidateText()` so Text is laid out in it.
 
+The glyph path accepts shaped runs and validates Unicode input. It applies
+glyph bearings in the writing direction and emits shape texture coordinates
+separately from glyph-atlas coordinates. Live Text and FontStyle updates use
+range checks.
+
 ## Key files
 
 | File | Role |

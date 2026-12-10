@@ -5,7 +5,8 @@
 #include "x3d/core/X3DReflection.hpp"
 #include <algorithm>
 #include <any>
-#include <functional>
+{% if class_name == "Convolver" %}#include <cstdint>
+{% endif %}#include <functional>
 #include <stdexcept>
 {% for dep in dependencies %}
 #include "x3d/nodes/{{ dep }}.hpp"
@@ -41,6 +42,22 @@ public:
     virtual ~{{ class_name }}() = default;
     {% else %}
     ~{{ class_name }}() = default;
+    {% endif %}
+
+    {% if class_name == "X3DSoundProcessingNode" %}
+    /// X3D Part 1 §§16.4.1 and 16.4.12 fix the tail time for some processors.
+    bool hasFixedZeroTailTime() const noexcept;
+    {% endif %}
+    {% if class_name == "Convolver" %}
+    /// §16.4.9 applies normalization when the impulse response is written.
+    std::uint64_t bufferRevision() const noexcept { return _bufferRevision; }
+    bool bufferNormalization() const noexcept { return _bufferNormalization; }
+    {% endif %}
+    {% if class_name == "HAnimMotion" %}
+    /// An omitted endFrame follows the last available frame (ISO/IEC 19774-2 §6.3).
+    bool hasExplicitEndFrame() const { return _hasExplicitEndFrame; }
+    /// Playback begins at startFrame if no frameIndex value has been supplied.
+    bool hasExplicitFrameIndex() const { return _hasExplicitFrameIndex; }
     {% endif %}
 
     {% for field in fields %}
@@ -115,6 +132,9 @@ public:
      */
     void {{ field.emitter_name }}(const {{ field.cpp_type }}& value) {
         {{ field.cpp_ident }} = value;
+        {% if class_name == "HAnimMotion" and field.x3d_name == "frameCount" %}
+        if (!_hasExplicitEndFrame) _endFrame = value > 0 ? value - 1 : 0;
+        {% endif %}
     }
     {% endif %}
 
@@ -162,6 +182,11 @@ public:
         {{ field.validator_name }}(value);
         {% endif %}
         {{ field.cpp_ident }} = value;
+        {% if class_name == "HAnimMotion" and field.x3d_name in ["endFrame", "frameIndex"] %}
+        _hasExplicit{{ field.name_pascal }} = true;
+        {% elif class_name == "Convolver" and field.x3d_name == "buffer" %}
+        recordBufferWrite();
+        {% endif %}
     }
 
     {% if field.needs_move_overload %}
@@ -170,6 +195,9 @@ public:
         {{ field.validator_name }}(value);
         {% endif %}
         {{ field.cpp_ident }} = std::move(value);
+        {% if class_name == "Convolver" and field.x3d_name == "buffer" %}
+        recordBufferWrite();
+        {% endif %}
     }
     {% endif %}
 
@@ -181,6 +209,11 @@ public:
      */
     void {{ field.setter_unchecked_name }}(const {{ field.cpp_type }}& value) {
         {{ field.cpp_ident }} = value;
+        {% if class_name == "HAnimMotion" and field.x3d_name in ["endFrame", "frameIndex"] %}
+        _hasExplicit{{ field.name_pascal }} = true;
+        {% elif class_name == "Convolver" and field.x3d_name == "buffer" %}
+        recordBufferWrite();
+        {% endif %}
     }
     {% endif %}
     {% elif field.access_type == "initializeOnly" %}
@@ -251,13 +284,29 @@ protected:
     {% endif %}
 
 private:
+    {% if class_name == "HAnimMotion" %}
+    bool _hasExplicitEndFrame{false};
+    bool _hasExplicitFrameIndex{false};
+    {% endif %}
+    {% if class_name == "Convolver" %}
+    void recordBufferWrite() noexcept {
+        ++_bufferRevision;
+        _bufferNormalization = _normalize;
+    }
+    std::uint64_t _bufferRevision{0};
+    bool _bufferNormalization{false};
+    {% endif %}
     {#- Shared validation helpers (used by both copy and move setters). -#}
     {% for field in fields %}
     {% if field.is_settable and field.has_constraints %}
+    {% if class_name == "X3DSoundProcessingNode" and field.x3d_name == "tailTime" %}
+    void {{ field.validator_name }}(const {{ field.cpp_type }}& value) const;
+    {% else %}
     static void {{ field.validator_name }}(const {{ field.cpp_type }}& value) {
 
         {{ field.constraint_checks }}
     }
+    {% endif %}
     {% endif %}
     {% endfor %}
 

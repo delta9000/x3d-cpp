@@ -18,6 +18,7 @@
 #include <cmath>
 #include <functional>
 #include <memory>
+#include <numeric>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -110,7 +111,7 @@ struct LayoutParams {
     if (s == "STRETCH") return Scale::Stretch;
     return Scale::None;
   }
-  // An MFEnum field's tokens (the generated default of these fields is empty).
+  // The reflected tokens of a generated MFEnum field.
   static std::vector<std::string> tokens(const X3DNode &n, const char *name) {
     std::vector<std::string> out;
     std::string cur;
@@ -171,8 +172,8 @@ inline extract::ViewportFractions outermostRectangle(const LayoutParams &p, floa
 
 // Composes layout frames along one path. Construct it with the camera of the
 // path's layer and the surface, then call enter() for each node from the root.
-// Frames are formed in eye space: the node's eye-space origin and orientation
-// are kept, and its scale and offset are replaced by the layout's (§36.2.2).
+// Layout rectangles use viewport axes and a plane in eye space (§36.2.1).
+// ScreenGroup and screen text use the scene placement at their own depth.
 class FrameWalker {
 public:
   FrameWalker(const extract::CameraDesc &camera, const Surface &surface)
@@ -197,7 +198,15 @@ public:
       rects_.clear();
     }
 
-    if (n.nodeTypeName() == "ScreenGroup") return screenFrame(above, 1.0f);
+    const bool screenAligned = screenAlignedChild_ == &n;
+    const auto type = n.nodeTypeName();
+    // §36.4.5: the immediate ScreenGroup child of a zero-axis Billboard
+    // uses the screen axes even when the Billboard is off the optical axis.
+    screenAlignedChild_ =
+        type == "Billboard" && next && next->nodeTypeName() == "ScreenGroup" &&
+        detail::read<SFVec3f>(n, "axisOfRotation", {0, 1, 0}) == SFVec3f{}
+        ? next : nullptr;
+    if (type == "ScreenGroup") return screenFrame(above, 1.0f, screenAligned);
     if (auto l = layoutOf(n)) return layoutFrame(*l, above);
     if (isScreenText(n)) return screenFrame(above, surface_.pixelsPerPoint);
     return above;
@@ -244,6 +253,21 @@ private:
     }
     return f;
   }
+  Eye viewportFrame() const {
+    // Match the default LayoutLayer camera's eye-to-plane distance. Authored
+    // clip distances can narrow the visible range around a different depth.
+    constexpr float defaultDepth = 10.0f;
+    const float depth = camera_.nearPlane < defaultDepth && defaultDepth < camera_.farPlane
+        ? defaultDepth : std::midpoint(camera_.nearPlane, camera_.farPlane);
+    Eye f{{0, 0, -depth}, {{1, 0, 0}, {0, 1, 0}, {0, 0, 1}}, {1, 1, 1}};
+    if (camera_.ortho && pixelWidth() > 0 && pixelHeight() > 0) {
+      const auto size = extract::orthoExtents(camera_, pixelWidth() / pixelHeight());
+      f.origin.x = static_cast<float>(size.centerX);
+      f.origin.y = static_cast<float>(size.centerY);
+    }
+    return f;
+  }
+
   // Back to world: view^-1 * (T(origin + R·shift) R S(scale)).
   Mat4 world(const Eye &f, const SFVec3f &shift, const float scale[3]) const {
     Mat4 e = Mat4::identity();
@@ -260,9 +284,15 @@ private:
   float depthOf(const Eye &f) const { return camera_.ortho ? 1.0f : -f.origin.z; }
 
   // ScreenGroup (§36.4.4): one unit is one pixel (or one point for screen text)
-  // at the group's depth; the origin and orientation are kept.
-  Mat4 screenFrame(const Mat4 &above, float unitsInPixels) const {
-    const Eye f = eyeFrame(above);
+  // at the group's depth. Screen-aligned children retain the origin and use
+  // an identity basis in eye space so their extent is measured in pixels.
+  Mat4 screenFrame(const Mat4 &above, float unitsInPixels, bool screenAligned = false) const {
+    Eye f = eyeFrame(above);
+    if (screenAligned) {
+      f.axis[0] = {1, 0, 0};
+      f.axis[1] = {0, 1, 0};
+      f.axis[2] = {0, 0, 1};
+    }
     const float s = metersPerPixel(depthOf(f)) * unitsInPixels;
     const float scale[3] = {s, s, s};
     return world(f, SFVec3f{0, 0, 0}, scale);
@@ -292,7 +322,7 @@ private:
   // viewport region for the outermost layout), aligned, offset and scaled.
   Mat4 layoutFrame(const X3DNode &layoutNode, const Mat4 &above) {
     const LayoutParams p = LayoutParams::of(layoutNode);
-    const Eye f = eyeFrame(above);
+    const Eye f = rects_.empty() ? viewportFrame() : eyeFrame(above);
     const float mpp = metersPerPixel(depthOf(f));
     float parent[2];
     if (rects_.empty()) {
@@ -337,6 +367,7 @@ private:
   Mat4 view_;
   Surface surface_;
   extract::ViewportFractions viewport_;
+  const X3DNode *screenAlignedChild_ = nullptr;
   std::vector<Rect> rects_;
 };
 

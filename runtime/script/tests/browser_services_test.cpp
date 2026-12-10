@@ -1,8 +1,13 @@
 // Script Browser services (ISO/IEC 19777-1 clause 6) under every linked
 // engine: the name/version/currentSpeed properties, currentScene,
 // createX3DFromURL, and loadURL/replaceWorld handed to the host.
+#include "AssetDocumentResolvers.hpp"
 #include "EcmaScriptBackend.hpp"
+#include "FieldValueIO.hpp"
+#include "JsonWriter.hpp"
+#include "ProtoNameMaps.hpp"
 #include "RuntimeSession.hpp"
+#include "VrmlWriter.hpp"
 #include "X3DParse.hpp"
 #include "doctest/doctest.h"
 #ifdef X3D_TEST_HAVE_QUICKJS
@@ -16,10 +21,12 @@
 #include "x3d/nodes/Viewpoint.hpp"
 #include "x3d/nodes/WorldInfo.hpp"
 
+#include <algorithm>
 #include <chrono>
 #include <functional>
 #include <map>
 #include <memory>
+#include <stdexcept>
 #include <string>
 #include <utility>
 #include <vector>
@@ -67,7 +74,9 @@ std::string probe(const std::string &code, const std::string &extra = "",
 struct Host {
   std::map<std::string, std::string> files;
   std::vector<BrowserRequest> requests;
+  extract::AssetResolverWithBase resolver;
   extract::AssetResolverWithBase withBase() {
+    if (resolver) return resolver;
     return [this](const std::string &url, extract::AssetKind, const std::string &base) {
       const auto it = files.find(base + "/" + url);
       if (it == files.end()) return extract::AssetResult::makePending();
@@ -107,6 +116,327 @@ core::SFVec3f translation(RuntimeSession &session, const std::string &def = "T")
 }
 
 } // namespace
+
+TEST_CASE("Full profile: ECMAScript routes 30000-octet SFString and MFString values") {
+  std::string text;
+  text.reserve(30000);
+  for (int i = 0; i < 15000; ++i) text += "\xc3\xa9";
+  core::MFString input(10, text);
+  input.back().replace(0, 2, "ab");
+
+  for (const auto &engine : engines()) {
+    CAPTURE(engine.name);
+    auto session = start(engine, R"(<WorldInfo DEF='Sink'/>
+      <Script DEF='Echo'>
+        <field name='send' type='MFString' accessType='inputOnly'/>
+        <field name='out' type='MFString' accessType='outputOnly'/>
+        <field name='sendTitle' type='SFString' accessType='inputOnly'/>
+        <field name='outTitle' type='SFString' accessType='outputOnly'/>
+        <![CDATA[ecmascript:
+          function send(values) { out = values; }
+          function sendTitle(value) { outTitle = value; }
+        ]]>
+      </Script>
+      <ROUTE fromNode='Echo' fromField='out' toNode='Sink' toField='set_info'/>
+      <ROUTE fromNode='Echo' fromField='outTitle' toNode='Sink' toField='set_title'/>)");
+    const auto echo = session->scene().resolve("Echo");
+    const auto sink = std::dynamic_pointer_cast<nodes::WorldInfo>(session->scene().resolve("Sink"));
+    REQUIRE(echo);
+    REQUIRE(sink);
+    session->tick(0);
+    CHECK(sink->getInfo().empty());
+    CHECK(sink->getTitle().empty());
+    REQUIRE(session->context().postEvent(echo.get(), "send", input) == FieldWriteResult::Ok);
+    REQUIRE(session->context().postEvent(echo.get(), "sendTitle", text) == FieldWriteResult::Ok);
+    session->tick(1);
+    const auto result = sink->getInfo();
+    REQUIRE(result.size() == input.size());
+    CHECK(std::equal(result.begin(), result.end(), input.begin()));
+    CHECK(sink->getTitle() == text);
+  }
+}
+
+TEST_CASE("Full profile: scalar and image fields survive codecs and ECMAScript ROUTEs") {
+  using enum core::X3DFieldType;
+  const struct {
+    core::X3DFieldType type;
+    const char *value;
+  } cases[] = {
+      {SFBool, "true"},
+      {SFBool, "false"},
+      {SFColor, "0.125 1 0"},
+      {SFColorRGBA, "1 0 0.125 0.5"},
+      {SFDouble, "1000000000000"},
+      {SFDouble, "-1000000000000"},
+      {SFDouble, "1e-12"},
+      {SFDouble, "-1e-12"},
+      {SFDouble, "1.0000001"},
+      {SFFloat, "-3.4028235e38"},
+      {SFFloat, "1.17549435e-38"},
+      {SFInt32, "2147483647"},
+      {SFInt32, "-2147483648"},
+      {SFMatrix3d, "1e-12 2 -3 4 5 6 7 8 9"},
+      {SFMatrix3f, "1.25 2 -3 4 5 6 7 8 9"},
+      {SFMatrix4d, "1e-12 2 -3 4 5 6 7 8 9 10 11 12 13 14 15 16"},
+      {SFMatrix4f, "1.25 2 -3 4 5 6 7 8 9 10 11 12 13 14 15 16"},
+      {SFRotation, "0 1 0 1.25"},
+      {SFTime, "-0.125"},
+      {SFTime, "1700000000.125"},
+      {SFVec2d, "1e-12 -2"},
+      {SFVec2f, "1.25 -2"},
+      {SFVec3d, "1e-12 -2 3"},
+      {SFVec3f, "1.25 -2 3"},
+      {SFVec4d, "1e-12 -2 3 4"},
+      {SFVec4f, "1.25 -2 3 4"},
+      {MFImage, "1 1 3 16711680 2 1 4 4278255360 255"},
+  };
+  for (const auto &example : cases) {
+    const auto type = example.type;
+    const std::string name = codec::fieldTypeName(type);
+    CAPTURE(name);
+    CAPTURE(example.value);
+    const auto source = scene(
+        "<ProtoDeclare name='Receiver'><ProtoInterface>"
+        "<field name='sample' accessType='inputOutput' type='" + name +
+        "'/></ProtoInterface><ProtoBody><Group/></ProtoBody></ProtoDeclare>"
+        "<ProtoInstance DEF='Sink' name='Receiver'/>"
+        "<Script DEF='Echo'>"
+        "<field name='authored' accessType='initializeOnly' type='" + name +
+        "' value='" + example.value + "'/>"
+        "<field name='send' accessType='inputOnly' type='" + name + "'/>"
+        "<field name='out' accessType='outputOnly' type='" + name + "'/>"
+        "<![CDATA[ecmascript: function send(value) { out = value; }]]>"
+        "</Script><ROUTE fromNode='Echo' fromField='out' toNode='Sink' toField='set_sample'/>");
+    const auto authoredDoc = codec::parseDocument(source, codec::Encoding::XML);
+    const std::pair<codec::Encoding, std::string> documents[] = {
+        {codec::Encoding::XML, source},
+        {codec::Encoding::ClassicVRML, codec::VrmlWriter().writeDocument(authoredDoc)},
+        {codec::Encoding::JSON, codec::JsonWriter().writeDocument(authoredDoc)},
+    };
+    const auto expected = codec::formatValue(type, codec::parseValue(type, example.value));
+    REQUIRE_FALSE(expected.empty());
+
+    for (const auto &encoded : documents) {
+      CAPTURE(static_cast<int>(encoded.first));
+      for (const auto &engine : engines()) {
+        CAPTURE(engine.name);
+        SessionOptions options;
+        options.scripts.engines.push_back(engine.make());
+        auto session = RuntimeSession::create(codec::parseDocument(encoded.second, encoded.first), options);
+        const auto script = session->scene().resolve("Echo");
+        const auto sink = session->scene().resolve("Sink");
+        REQUIRE(script);
+        REQUIRE(sink);
+        auto &ctx = session->context();
+        const auto input = ctx.authorFields().getValue(*script, "authored");
+        REQUIRE(input.has_value());
+        CHECK(codec::formatValue(type, input) == expected);
+        if (type == SFDouble)
+          CHECK(std::any_cast<double>(input) == std::stod(example.value));
+        session->tick(0);
+        int deliveries = 0;
+        ctx.observe(sink.get(), "sample", [&](const auto &event) {
+          ++deliveries;
+          CHECK(event.time == 1);
+          CHECK(event.type() == type);
+          CHECK(codec::formatValue(type, event.value) == expected);
+        });
+        REQUIRE(ctx.postEvent(script.get(), "send", input) == FieldWriteResult::Ok);
+        session->tick(1);
+        CHECK(deliveries == 1);
+        const auto sampled = ctx.authorFields().getValue(*sink, "sample");
+        REQUIRE(sampled.has_value());
+        CHECK(codec::formatValue(type, sampled) == expected);
+      }
+    }
+  }
+}
+
+TEST_CASE("Full profile: ECMAScript routes SFNode references and NULL") {
+  for (const auto &engine : engines()) {
+    CAPTURE(engine.name);
+    auto session = start(engine, R"(<Script DEF='Echo'>
+      <field name='target' type='SFNode' accessType='initializeOnly'>
+        <MetadataString DEF='Value' name='sample'/>
+      </field>
+      <field name='send' type='SFNode' accessType='inputOnly'/>
+      <field name='out' type='SFNode' accessType='outputOnly'/>
+      <![CDATA[ecmascript: function send(value) { out = value; }]]>
+    </Script>
+    <Group DEF='Sink'/>
+    <ROUTE fromNode='Echo' fromField='out' toNode='Sink' toField='set_metadata'/>)");
+    const auto script = session->scene().resolve("Echo");
+    const auto sink = std::dynamic_pointer_cast<nodes::Group>(session->scene().resolve("Sink"));
+    REQUIRE(script);
+    REQUIRE(sink);
+    auto &ctx = session->context();
+    const auto target = std::any_cast<core::SFNode>(ctx.authorFields().getValue(*script, "target"));
+    REQUIRE(target);
+    CHECK(target == session->scene().resolve("Value"));
+    session->tick(0);
+    CHECK_FALSE(sink->getMetadata());
+
+    std::vector<core::SFNode> delivered;
+    ctx.observe(sink.get(), "metadata", [&](const auto &event) {
+      CHECK(event.type() == core::X3DFieldType::SFNode);
+      delivered.push_back(std::any_cast<core::SFNode>(event.value));
+    });
+    REQUIRE(ctx.postEvent(script.get(), "send", target) == FieldWriteResult::Ok);
+    session->tick(1);
+    CHECK(sink->getMetadata() == target);
+    REQUIRE(ctx.postEvent(script.get(), "send", core::SFNode{}) == FieldWriteResult::Ok);
+    session->tick(2);
+    CHECK_FALSE(sink->getMetadata());
+    CHECK(delivered == std::vector<core::SFNode>{target, nullptr});
+  }
+}
+
+TEST_CASE("script output readback matches its single delivered value in a timestamp") {
+  for (const auto &engine : engines()) {
+    CAPTURE(engine.name);
+    auto session = start(engine,
+        "<Script DEF='S'>"
+        "<field name='send' type='SFInt32' accessType='inputOnly'/>"
+        "<field name='out' type='SFInt32' accessType='outputOnly'/>"
+        "<![CDATA[ecmascript: function send(value) { out = value; }"
+        " function eventsProcessed() { out += 1; }]]></Script>"
+        "<IntegerTrigger DEF='T'/>"
+        "<ROUTE fromNode='S' fromField='out' toNode='T' toField='integerKey'/>");
+    const auto script = session->scene().resolve("S");
+    const auto sink = std::dynamic_pointer_cast<nodes::IntegerTrigger>(session->scene().resolve("T"));
+    REQUIRE(script);
+    REQUIRE(sink);
+    std::size_t outputs = 0;
+    auto &ctx = session->context();
+    ctx.addFieldWriteListener([&](const FieldAddress &addr) {
+      if (addr.node == script.get() && addr.field == "out") ++outputs;
+    });
+    ctx.postEvent(script.get(), "send", core::SFInt32{17});
+    session->tick(0.2);
+    CHECK(outputs == 1);
+    CHECK(sink->getIntegerKey() == 17);
+    CHECK(std::any_cast<core::SFInt32>(ctx.authorFields().getValue(*script, "out")) == 17);
+  }
+}
+
+TEST_CASE("HAnimMotion delivers frame and timing outputs to ECMAScript SAI") {
+  for (const auto &engine : engines()) {
+    CAPTURE(engine.name);
+    auto session = start(engine, R"(
+      <HAnimHumanoid name="human">
+        <HAnimJoint containerField="skeleton" name="humanoid_root"/>
+        <HAnimMotion DEF="Motion" name="walk" joints="humanoid_root"
+                     channels="1 Xposition" values="1 2 3" frameDuration="0.25" loop="true"/>
+      </HAnimHumanoid>
+      <WorldInfo DEF="Count"/><WorldInfo DEF="Cycle"/><WorldInfo DEF="Elapsed"/>
+      <Script DEF="S" directOutput="true">
+        <field name="count" type="SFInt32" accessType="inputOnly"/>
+        <field name="cycle" type="SFTime" accessType="inputOnly"/>
+        <field name="elapsed" type="SFTime" accessType="inputOnly"/>
+        <![CDATA[ecmascript:
+          function record(name, value, time) {
+            Browser.currentScene.getNamedNode(name).title = value + "@" + time;
+          }
+          function count(value, time) { record("Count", value, time); }
+          function cycle(value, time) { record("Cycle", value, time); }
+          function elapsed(value, time) { record("Elapsed", value, time); }
+        ]]>
+      </Script>
+      <ROUTE fromNode="Motion" fromField="frameCount" toNode="S" toField="count"/>
+      <ROUTE fromNode="Motion" fromField="cycleTime" toNode="S" toField="cycle"/>
+      <ROUTE fromNode="Motion" fromField="elapsedTime" toNode="S" toField="elapsed"/>
+    )");
+    REQUIRE(session);
+    const auto count = std::dynamic_pointer_cast<nodes::WorldInfo>(session->scene().resolve("Count"));
+    const auto cycle = std::dynamic_pointer_cast<nodes::WorldInfo>(session->scene().resolve("Cycle"));
+    const auto elapsed = std::dynamic_pointer_cast<nodes::WorldInfo>(session->scene().resolve("Elapsed"));
+    const auto motion = session->scene().resolve("Motion");
+    REQUIRE(count);
+    REQUIRE(cycle);
+    REQUIRE(elapsed);
+    REQUIRE(motion);
+
+    auto &ctx = session->context();
+    session->tick(1);
+    CHECK(count->getTitle() == "3@1");
+    CHECK(cycle->getTitle() == "1@1");
+    CHECK(elapsed->getTitle() == "0@1");
+
+    session->tick(2.125);
+    CHECK(count->getTitle() == "3@1");
+    CHECK(cycle->getTitle() == "1.75@2.125");
+    CHECK(elapsed->getTitle() == "1@2.125");
+
+    REQUIRE(ctx.postEvent(motion.get(), "frameIncrement", core::SFInt32{0}) == FieldWriteResult::Ok);
+    session->tick(2.25);
+    CHECK(elapsed->getTitle() == "1@2.125");
+    REQUIRE(ctx.postEvent(motion.get(), "frameIncrement", core::SFInt32{-1}) == FieldWriteResult::Ok);
+    session->tick(2.375);
+    CHECK(elapsed->getTitle() == "1.25@2.375");
+    CHECK(cycle->getTitle() == "1.75@2.125");
+
+    REQUIRE(ctx.postEvent(motion.get(), "enabled", core::SFBool{false}) == FieldWriteResult::Ok);
+    session->tick(2.5);
+    CHECK(elapsed->getTitle() == "1.25@2.375");
+    REQUIRE(ctx.postEvent(motion.get(), "enabled", core::SFBool{true}) == FieldWriteResult::Ok);
+    session->tick(2.75);
+    CHECK(cycle->getTitle() == "2.75@2.75");
+    CHECK(elapsed->getTitle() == "0@2.75");
+
+    REQUIRE(ctx.postEvent(motion.get(), "values", core::MFFloat{9}) == FieldWriteResult::Ok);
+    REQUIRE(ctx.postEvent(motion.get(), "loop", core::SFBool{false}) == FieldWriteResult::Ok);
+    REQUIRE(ctx.postEvent(motion.get(), "frameIncrement", core::SFInt32{1}) == FieldWriteResult::Ok);
+    session->tick(3);
+    CHECK(count->getTitle() == "1@3");
+    CHECK(elapsed->getTitle() == "0.25@3");
+    session->tick(3.25);
+    CHECK(elapsed->getTitle() == "0.25@3");
+    CHECK(cycle->getTitle() == "2.75@2.75");
+  }
+}
+
+TEST_CASE("browser services: loadURL binds a local Viewpoint without a host request") {
+  for (const auto &engine : engines()) {
+    CAPTURE(engine.name);
+    auto s = start(engine, probe(
+        "function initialize() { Browser.loadURL(['#Missing', '#Target']); }",
+        "<NavigationInfo type='\"NONE\"'/><Viewpoint position='0 0 10'/>"
+        "<Viewpoint DEF='Target' position='0 0 40' jump='false'/>", false));
+    s->tick(0.5);
+    const auto target = s->scene().resolve("Target");
+    REQUIRE(target);
+    CHECK(s->context().boundViewpoint() == target.get());
+    CHECK(s->context().cameraWorldPosition().z == doctest::Approx(40));
+    CHECK_FALSE(geombounds::getField<bool>(*target, "jump", true));
+  }
+}
+
+TEST_CASE("browser services: inserted bindables do not become startup defaults") {
+  for (const auto &engine : engines()) {
+    CAPTURE(engine.name);
+    Host host;
+    host.files["http://example.test/views.x3d"] = scene("<Viewpoint position='0 0 30'/>");
+    auto s = start(engine, probe(
+        "function initialize() {"
+        R"( var made = Browser.createX3DFromString('<Viewpoint position="0 0 20"/>');)"
+        " Browser.currentScene.addRootNode(made.rootNodes[0]);"
+        " Browser.createX3DFromURL('views.x3d', Browser.currentScene.getNamedNode('G'), 'children');"
+        "}", "<Group DEF='G'/>"), &host);
+    s->tick(0);
+    s->tick(1);
+    const auto group = s->scene().resolve("G");
+    REQUIRE(group);
+    auto inserted = geombounds::getField<MFNode>(*group, "children", {});
+    REQUIRE(inserted.size() == 1);
+    CHECK(inserted.front()->nodeTypeName() == "Viewpoint");
+    CHECK(std::count_if(s->scene().rootNodes.begin(), s->scene().rootNodes.end(),
+                       [](const auto &node) { return node->nodeTypeName() == "Viewpoint"; }) == 1);
+    CHECK(s->context().boundViewpoint() == nullptr);
+    s->context().postEvent(inserted.front().get(), "set_bind", SFBool{true});
+    s->tick(2);
+    CHECK(s->context().boundViewpoint() == inserted.front().get());
+  }
+}
 
 TEST_CASE("browser services: name, version, worldURL and currentSpeed") {
   for (const auto &engine : engines()) {
@@ -161,6 +491,42 @@ TEST_CASE("browser services: currentScene names, reads and writes nodes") {
   }
 }
 
+TEST_CASE("browser services: StaticGroup descendants are hidden from SAI names and fields") {
+  for (const auto &engine : engines()) {
+    CAPTURE(engine.name);
+    SessionOptions options;
+    options.scripts.engines.push_back(engine.make());
+    options.inlineResolver = [](const std::vector<std::string> &,
+                                const std::string &) -> std::shared_ptr<Scene> {
+      auto child = codec::parseDocument(scene(
+          "<StaticGroup><Transform DEF='Private'/></StaticGroup><Group DEF='Public'/>"
+          "<EXPORT localDEF='Private' AS='HiddenOut'/><EXPORT localDEF='Public' AS='VisibleOut'/>"));
+      return std::make_shared<Scene>(std::move(child.scene));
+    };
+    const auto body = probe(
+        "var n = 0;"
+        "function hidden(f) { try { f(); return 'exposed'; } catch (e) { return 'hidden'; } }"
+        "function prepareEvents() { if (++n !== 2) return;"
+        " var s = Browser.currentScene, fixed = s.getNamedNode('Fixed');"
+        " out = [typeof fixed.children, fixed.visible,"
+        " hidden(function () { return s.getNamedNode('Private'); }),"
+        " hidden(function () { return s.getExportedNode('HiddenLocal'); }),"
+        " hidden(function () { return s.getImportedNode('HiddenIn'); }),"
+        " hidden(function () { return s.getNamedNode('HiddenIn'); }),"
+        " hidden(function () { s.updateImportedNode(s.getNamedNode('I'), 'HiddenOut', 'Another'); }),"
+        " s.getImportedNode('VisibleIn') ? 'visible' : 'missing'].join(','); }",
+        "<StaticGroup DEF='Fixed'><Transform DEF='Private'/></StaticGroup>"
+        "<EXPORT localDEF='Private' AS='HiddenLocal'/>"
+        "<Inline DEF='I' url='&quot;child.x3d&quot;'/><IMPORT inlineDEF='I' importedDEF='HiddenOut' AS='HiddenIn'/>"
+        "<IMPORT inlineDEF='I' importedDEF='VisibleOut' AS='VisibleIn'/>");
+    auto session = RuntimeSession::create(codec::parseDocument(scene(body)), options);
+    session->tick(0);
+    session->tick(1);
+    CHECK(title(*session) == "undefined,true,hidden,hidden,hidden,hidden,hidden,visible");
+    CHECK_FALSE(session->scene().resolve("Another"));
+  }
+}
+
 TEST_CASE("browser services: createNode, addRootNode and removeRootNode change the "
           "rendered scene") {
   for (const auto &engine : engines()) {
@@ -208,6 +574,66 @@ TEST_CASE("browser services: directOutput FALSE forbids scene changes") {
   }
 }
 
+TEST_CASE("Script URL fetches use their Inline and EXTERNPROTO document bases") {
+  using extract::AssetKind;
+  using extract::AssetResult;
+  const std::string base = "memory://scripts";
+  const std::string childBase = base + "/worlds";
+  const std::string protoBase = base + "/library";
+  const auto authoredScript = [](const std::string &name) {
+    return "<Script DEF='" + name + "' url='&quot;entry.js&quot;'/>";
+  };
+  const std::map<std::string, std::string> documents{
+      {childBase + "/child.x3d", scene(authoredScript("InlineScript") +
+          "<ExternProtoDeclare name='Worker' url='&quot;../library/worker.x3d#Worker&quot;'/>"
+          "<ProtoInstance name='Worker'/>")},
+      {protoBase + "/worker.x3d", scene("<ProtoDeclare name='Worker'><ProtoBody><Group>" +
+          authoredScript("PrototypeScript") + "</Group></ProtoBody></ProtoDeclare>")}};
+  const std::map<std::string, std::string> expected{
+      {"InlineScript", childBase}, {"PrototypeScript", protoBase}, {"RootScript", base}};
+  for (const auto &engine : engines()) {
+    CAPTURE(engine.name);
+    auto loaders = codec::assetResolversFrom([&](const std::string &url, AssetKind) {
+      const auto found = documents.find(url);
+      if (found == documents.end()) return AssetResult::makeFailed();
+      const auto &body = found->second;
+      return AssetResult::makeReady({body.begin(), body.end()});
+    });
+    auto doc = codec::parseDocument(scene(authoredScript("RootScript") +
+        "<Inline url='&quot;worlds/child.x3d&quot;'/>"), codec::Encoding::XML, base,
+        loaders.proto, loaders.inlineScene);
+    CHECK(doc.inlineWarnings.empty());
+    SessionOptions options;
+    options.baseUrl = base;
+    options.scripts.engines.push_back(engine.make());
+    std::vector<std::string> fetched;
+    options.assetResolverWithBase = [&](const std::string &url, AssetKind kind,
+                                        const std::string &sourceBase) {
+      CHECK(kind == AssetKind::Script);
+      CHECK(url == "entry.js");
+      fetched.push_back(sourceBase);
+      const std::string source = "function initialize() { Browser.print('" + sourceBase + "'); }";
+      return AssetResult::makeReady({source.begin(), source.end()});
+    };
+    auto session = RuntimeSession::create(std::move(doc), options);
+    session->tick(0);
+    std::sort(fetched.begin(), fetched.end());
+    CHECK(fetched == std::vector<std::string>{base, protoBase, childBase});
+    std::size_t scripts = 0;
+    detail::forEachNode(session->scene(), [&](nodes::X3DNode *node) {
+      auto *script = dynamic_cast<nodes::Script *>(node);
+      if (!script) return;
+      ++scripts;
+      const auto origin = expected.find(script->getDEF());
+      REQUIRE(origin != expected.end());
+      const auto *context = session->scripts()->saiFor(script);
+      REQUIRE(context);
+      CHECK(context->log() == origin->second);
+    });
+    CHECK(scripts == expected.size());
+  }
+}
+
 TEST_CASE("browser services: createX3DFromURL sends the roots once the fetch is ready") {
   for (const auto &engine : engines()) {
     CAPTURE(engine.name);
@@ -234,6 +660,132 @@ TEST_CASE("browser services: createX3DFromURL sends the roots once the fetch is 
   }
 }
 
+TEST_CASE("browser services: scene creation uses the containing profile and falls back on URL mismatch") {
+  for (const auto &engine : engines()) {
+    CAPTURE(engine.name);
+    Host host;
+    host.files["http://example.test/high.x3d"] =
+        "<X3D version='4.0' profile='Interchange'><head><component name='Sound' level='2'/>"
+        "</head><Scene><Transform translation='99 0 0'/></Scene></X3D>";
+    host.files["http://example.test/fit.x3d"] =
+        "<X3D version='4.0' profile='Core'><Scene><WorldInfo title='allowed'/></Scene></X3D>";
+    const auto body = probe(R"JS(
+      function initialize() {
+        var result = [];
+        try { Browser.createX3DFromString("<X3D version='4.0' profile='Full'><Scene><WorldInfo/></Scene></X3D>"); }
+        catch (e) { result.push(String(e).indexOf("exceeds containing X3D capabilities") >= 0); }
+        try { Browser.createX3DFromString("<RigidBodyCollection/>"); }
+        catch (e) { result.push(String(e).indexOf("RigidBodyPhysics:2") >= 0); }
+        result.push(Browser.createX3DFromString("<Group/>").length);
+        result.push(Browser.createX3DFromString("Group {}").length);
+        result.push(Browser.createX3DFromString("<Sound/>").length);
+        result.push(Browser.createVrmlFromString("#VRML V2.0 utf8\nGroup {}").length);
+        out = result.join(",");
+        Browser.createX3DFromURL(["high.x3d", "fit.x3d"], Browser.currentScene.getNamedNode("G"), "children");
+      })JS", "<Group DEF='G'/>");
+    SessionOptions options;
+    options.scripts.engines.push_back(engine.make());
+    options.scripts.sceneFactory = codec::makeStringSceneFactory();
+    options.assetResolverWithBase = host.withBase();
+    options.baseUrl = "http://example.test";
+    auto doc = codec::parseDocument("<X3D version='4.0' profile='Interchange'><head>"
+        "<component name='Scripting' level='1'/><component name='Sound' level='1'/>"
+        "</head><Scene>" + body + "</Scene></X3D>");
+    auto session = RuntimeSession::create(std::move(doc), options);
+    session->tick(0);
+    const auto world = std::dynamic_pointer_cast<nodes::WorldInfo>(session->scene().resolve("W"));
+    REQUIRE(world);
+    CHECK(world->getTitle() == "true,true,1,1,1,1");
+    const auto group = std::dynamic_pointer_cast<nodes::Group>(session->scene().resolve("G"));
+    REQUIRE(group);
+    REQUIRE(group->getChildren().size() == 1);
+    const auto allowed = std::dynamic_pointer_cast<nodes::WorldInfo>(group->getChildren().front());
+    REQUIRE(allowed);
+    CHECK(allowed->getTitle() == "allowed");
+    auto *script = dynamic_cast<nodes::Script *>(session->scene().resolve("S").get());
+    REQUIRE(script);
+    CHECK(session->scripts()->saiFor(script)->log().find("Sound:2") != std::string::npos);
+  }
+}
+
+TEST_CASE("browser services: Inline scripts use their own document capabilities") {
+  for (const auto &engine : engines()) {
+    CAPTURE(engine.name);
+    const auto childText = "<X3D version='4.0' profile='Interchange'><head>"
+        "<component name='Scripting' level='1'/></head><Scene>" +
+        probe(R"JS(
+          function initialize() {
+            try {
+              Browser.createX3DFromString("<X3D version='4.0' profile='Full'><Scene><WorldInfo/></Scene></X3D>");
+              out = "accepted";
+            } catch (error) {
+              out = String(error).indexOf("exceeds containing X3D capabilities") >= 0 ? "rejected" : "error";
+            }
+          })JS") + "<EXPORT localDEF='W'/></Scene></X3D>";
+    const InlineResolver child = [&](const auto &, const auto &) {
+      auto doc = codec::parseDocument(childText, codec::Encoding::XML, "http://example.test/library");
+      return std::make_shared<Scene>(std::move(doc.scene));
+    };
+    auto doc = codec::parseDocument(scene("<Inline DEF='I' url='&quot;child.x3d&quot;'/>"
+        "<IMPORT inlineDEF='I' importedDEF='W' AS='Result'/>"),
+        codec::Encoding::XML, "http://example.test", {}, child);
+    SessionOptions options;
+    options.scripts.engines.push_back(engine.make());
+    options.scripts.sceneFactory = codec::makeStringSceneFactory();
+    auto session = RuntimeSession::create(std::move(doc), options);
+    session->tick(0);
+    const auto result = std::dynamic_pointer_cast<nodes::WorldInfo>(session->scene().resolve("Result"));
+    REQUIRE(result);
+    CHECK(result->getTitle() == "rejected");
+  }
+}
+
+TEST_CASE("browser services: a failed fetch gives way to the tenth URL without losing order") {
+  for (const auto &engine : engines()) {
+    CAPTURE(engine.name);
+    Host host;
+    std::vector<std::string> urls, fetched;
+    std::string list;
+    for (int i = 0; i < 10; ++i) {
+      urls.push_back("candidate-" + std::to_string(i) + ".x3d");
+      if (i) list += ", ";
+      list += "'" + urls.back() + "'";
+    }
+    bool available = false;
+    host.resolver = [&](const std::string &url, extract::AssetKind kind, const std::string &base) {
+      CHECK(kind == extract::AssetKind::Inline);
+      CHECK(base == "http://example.test");
+      fetched.push_back(url);
+      if (url == urls[1]) throw std::runtime_error("fixture resolver rejected the request");
+      if (url == urls[8] && !available) return extract::AssetResult::makePending();
+      if (url != urls[9]) return extract::AssetResult::makeFailed();
+      const auto world = scene("<Transform translation='10 0 0'/>");
+      return extract::AssetResult::makeReady({world.begin(), world.end()});
+    };
+    auto session = start(engine, probe("function initialize() {"
+            " Browser.createX3DFromURL([" + list + "],"
+            " Browser.currentScene.getNamedNode('G'), 'children'); }", "<Group DEF='G'/>"), &host);
+    REQUIRE_NOTHROW(session->tick(0));
+    REQUIRE_NOTHROW(session->tick(0.1));
+    REQUIRE(fetched.size() >= urls.size() - 1);
+    CHECK(std::equal(urls.begin(), urls.end() - 1, fetched.begin()));
+    CHECK(std::all_of(fetched.begin() + 9, fetched.end(), [&](const auto &url) { return url == urls[8]; }));
+    const auto beforeReady = fetched.size();
+    const auto group = std::dynamic_pointer_cast<nodes::Group>(session->scene().resolve("G"));
+    REQUIRE(group);
+    CHECK(group->getChildren().empty());
+
+    available = true;
+    REQUIRE_NOTHROW(session->tick(0.2));
+    CHECK(std::vector<std::string>(fetched.begin() + beforeReady, fetched.end()) ==
+          std::vector<std::string>{urls[8], urls[9]});
+    REQUIRE(group->getChildren().size() == 1);
+    const auto transform = std::dynamic_pointer_cast<nodes::Transform>(group->getChildren().front());
+    REQUIRE(transform);
+    CHECK(transform->getTranslation().x == 10);
+  }
+}
+
 TEST_CASE("browser services: createX3DFromURL rejects a field that is not an MFNode input") {
   for (const auto &engine : engines()) {
     CAPTURE(engine.name);
@@ -253,9 +805,16 @@ TEST_CASE("browser services: loadURL and replaceWorld reach the host after the t
   for (const auto &engine : engines()) {
     CAPTURE(engine.name);
     Host host;
+    core::MFString urls;
+    std::string candidates;
+    for (int i = 0; i < 10; ++i) {
+      urls.push_back("world-" + std::to_string(i) + ".x3d");
+      if (i) candidates += ", ";
+      candidates += "'" + urls.back() + "'";
+    }
     auto session = start(engine,
                          probe("function initialize() {"
-                               " Browser.loadURL('next.x3d', 'target=_self');"
+                               " Browser.loadURL([" + candidates + "], 'target=_self');"
                                " var g = Browser.currentScene.createNode('Group');"
                                " g.children = new MFNode(Browser.currentScene.getNamedNode('T'));"
                                " Browser.replaceWorld(new MFNode(g)); }"),
@@ -264,7 +823,7 @@ TEST_CASE("browser services: loadURL and replaceWorld reach the host after the t
     REQUIRE(host.requests.size() == 2);
     const auto &load = host.requests[0];
     CHECK(load.kind == BrowserRequest::Kind::LoadUrl);
-    CHECK(load.url == std::vector<std::string>{"next.x3d"});
+    CHECK(load.url == urls);
     CHECK(load.parameter == std::vector<std::string>{"target=_self"});
     CHECK(load.baseUrl == "http://example.test");
     CHECK(load.script == session->scene().resolve("S").get());
@@ -626,6 +1185,11 @@ TEST_CASE("browser services: currentScene reads and changes named, imported and 
         "function prepareEvents() { if (++ticks != 2) return;"
         // IMPORT as authored, then re-imported under another name.
         " log.push(s.getImportedNode('In').translation.x);"
+        " log.push(tryIt(function () { s.updateExportedNode('Leak', s.getImportedNode('In')); }));"
+        " log.push(tryIt(function () { s.updateImportedNode(s.getNamedNode('I'), 'Out', 'T'); }));"
+        " log.push(tryIt(function () { s.updateExportedNode('W', s.getNamedNode('T')); }));"
+        " log.push(tryIt(function () { s.updateNamedNode('In', s.getNamedNode('T')); }));"
+        " log.push(s.getNamedNode('T').translation.y);"
         " s.updateImportedNode(s.getNamedNode('I'), 'Other', 'O2');"
         " log.push(s.getImportedNode('O2') ? 'node' : 'none');"
         " log.push(tryIt(function () { s.updateImportedNode(s.getNamedNode('I'), 'Nope'); }));"
@@ -657,7 +1221,7 @@ TEST_CASE("browser services: currentScene reads and changes named, imported and 
         options);
     session->tick(0);
     session->tick(1);
-    CHECK(title(*session) == "1,node,threw,threw,5,5,threw,threw,5,threw");
+    CHECK(title(*session) == "1,threw,threw,threw,threw,5,node,threw,threw,5,5,threw,threw,5,threw");
     CHECK(session->scene().exports.size() == 1);
   }
 }

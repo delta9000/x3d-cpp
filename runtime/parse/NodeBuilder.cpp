@@ -2,16 +2,255 @@
 #include "../ResourceBudget.hpp"
 
 #include "FieldValueIO.hpp"
+#include "Utf8.hpp"
 #include "OpenNodeScope.hpp"
 #include "VrmlTokenizer.hpp"
 #include "X3DRuntime.hpp"
+#include "X3DVersionFit.hpp"
 #include "x3d/nodes/X3DNodeFactory.hpp"
 
 #include <algorithm>
 #include <any>
 #include <cstdlib>
+#include <limits>
+#include <utility>
 
 namespace x3d::codec::build {
+
+AuthoredNames::LocalScope::LocalScope(AuthoredNames &owner)
+    : owner_(owner), parent_(std::exchange(owner.names_, {})) {}
+
+AuthoredNames::LocalScope::~LocalScope() {
+  owner_.names_ = std::move(parent_);
+}
+
+void AuthoredNames::recordPrototype(const std::string &name, const char *nodeType,
+                                    std::vector<runtime::ProtoWarning> &warnings) {
+  if (name.empty() || names_.prototypes.insert(name).second) return;
+  warnings.push_back({runtime::ProtoWarning::Kind::DuplicateDeclaration, name,
+      "duplicate prototype declaration in the same scope",
+      {runtime::extract::ResourceDiagnostic::Reason::Malformed, {}, {}, nodeType, name, "name"}});
+}
+
+void AuthoredNames::recordDef(const std::string &name, std::size_t offset,
+                              std::vector<runtime::ReaderWarning> &warnings) {
+  if (name.empty()) return;
+  const auto [entry, inserted] = names_.defs.try_emplace(name, offset);
+  if (inserted) return;
+  entry->second = std::min(entry->second, offset);
+  warnings.push_back({runtime::ReaderWarning::Kind::NameConflict,
+      "duplicate DEF '" + name + "' in the same scope", true,
+      {runtime::extract::ResourceDiagnostic::Reason::Malformed, {}, {}, {}, name, "DEF"}});
+}
+
+std::size_t AuthoredNames::firstDeclaration(const std::string &name) const {
+  constexpr auto missing = std::numeric_limits<std::size_t>::max();
+  const auto def = names_.defs.find(name);
+  const auto alias = names_.imports.find(name);
+  return std::min(def == names_.defs.end() ? missing : def->second,
+                  alias == names_.imports.end() ? missing : alias->second);
+}
+
+void AuthoredNames::recordRoute(const runtime::Route &route, std::size_t offset) {
+  const auto check = [&](const std::string &name, const char *field) {
+    if (!name.empty() && firstDeclaration(name) >= offset)
+      names_.pendingRouteEndpoints.push_back({name, field, offset});
+  };
+  check(route.fromNode, "fromNode");
+  check(route.toNode, "toNode");
+}
+
+void AuthoredNames::captureImport(runtime::Import statement, std::size_t offset,
+                                  std::vector<runtime::Import> &imports,
+                                  std::vector<runtime::ReaderWarning> &warnings) {
+  if (!statement.inlineDEF.empty() && !statement.importedDEF.empty() &&
+      !names_.defs.contains(statement.inlineDEF)) {
+    warnings.push_back({runtime::ReaderWarning::Kind::Syntax,
+        "IMPORT must follow the Inline DEF '" + statement.inlineDEF +
+            "' in the same scope (alias '" + statement.alias() + "' discarded)",
+        false, {runtime::extract::ResourceDiagnostic::Reason::Malformed, {}, {}, "IMPORT",
+                statement.inlineDEF, "inlineDEF"}});
+    return;
+  }
+  if (!statement.inlineDEF.empty() && !statement.importedDEF.empty()) {
+    const auto [entry, inserted] = names_.imports.try_emplace(statement.alias(), offset);
+    if (!inserted) entry->second = std::min(entry->second, offset);
+  }
+  imports.push_back(std::move(statement));
+}
+
+void AuthoredNames::checkScope(std::span<runtime::Import> imports,
+                                std::span<runtime::Export> exports,
+                                std::vector<runtime::ReaderWarning> &warnings) const {
+  const auto report = [&](const char *statement, const std::string &name) {
+    warnings.push_back({runtime::ReaderWarning::Kind::NameConflict,
+        std::string(statement) + " alias '" + name + "' conflicts in the same scope", true,
+        {runtime::extract::ResourceDiagnostic::Reason::Malformed, {}, {}, statement, name, "AS"}});
+  };
+  std::unordered_set<std::string> imported, exported;
+  for (auto &entry : imports) {
+    const auto &alias = entry.alias();
+    if (alias.empty()) continue;
+    entry.aliasConflict = names_.defs.contains(alias) || !imported.insert(alias).second;
+    if (entry.aliasConflict) report("IMPORT", alias);
+  }
+  for (auto &entry : exports) {
+    const auto &alias = entry.alias();
+    if (alias.empty()) continue;
+    entry.aliasConflict = (alias != entry.localDEF && names_.defs.contains(alias)) ||
+                          imported.contains(alias) || !exported.insert(alias).second;
+    if (entry.aliasConflict) report("EXPORT", alias);
+  }
+  // Check after the scope is read. XML and JSON can build nodes in field
+  // defaults before visiting an earlier statement. Unresolved names have
+  // their own ROUTE diagnostics.
+  for (const auto &[name, field, offset] : names_.pendingRouteEndpoints) {
+    const auto declaration = firstDeclaration(name);
+    if (declaration != std::numeric_limits<std::size_t>::max() && declaration >= offset)
+      warnings.push_back({runtime::ReaderWarning::Kind::Syntax,
+          std::string("ROUTE ") + field + " '" + name +
+              "' must follow its DEF or IMPORT in the same scope",
+          true, {runtime::extract::ResourceDiagnostic::Reason::Malformed, {}, {},
+                 "ROUTE", name, field}});
+  }
+}
+
+namespace {
+bool xmlNameChar(std::uint32_t cp) {
+  // XML 1.0 NameChar, used by the X3D XML schema's NMTOKEN type.
+  return (cp >= 'A' && cp <= 'Z') || (cp >= 'a' && cp <= 'z') ||
+         (cp >= '0' && cp <= '9') || cp == ':' || cp == '_' ||
+         cp == '-' || cp == '.' || cp == 0xB7 ||
+         (cp >= 0xC0 && cp <= 0xD6) || (cp >= 0xD8 && cp <= 0xF6) ||
+         (cp >= 0xF8 && cp <= 0x37D) || (cp >= 0x37F && cp <= 0x1FFF) ||
+         (cp >= 0x200C && cp <= 0x200D) || (cp >= 0x203F && cp <= 0x2040) ||
+         (cp >= 0x2070 && cp <= 0x218F) || (cp >= 0x2C00 && cp <= 0x2FEF) ||
+         (cp >= 0x3001 && cp <= 0xD7FF) || (cp >= 0xF900 && cp <= 0xFDCF) ||
+         (cp >= 0xFDF0 && cp <= 0xFFFD) || (cp >= 0x10000 && cp <= 0xEFFFF);
+}
+
+bool isFieldIdentifier(std::string_view name, InterfaceIdentifierSyntax syntax, bool quoted) {
+  if (name.empty() || utf8::firstInvalid(name) != std::string_view::npos)
+    return false;
+  if (syntax != InterfaceIdentifierSyntax::XmlNameToken) {
+    // ISO/IEC 19776-2 Annex A IdFirstChar and IdRestChars. The byte-level
+    // checks are sufficient after UTF-8 validation because all exclusions are ASCII.
+    const char first = name.front();
+    if (quoted || (first >= '0' && first <= '9') || first == '+' || first == '-')
+      return false;
+    // Classic VRML §4.3.1 added keywords for the X3D 4.0 encoding draft.
+    // Keep identifiers from earlier documents valid under their own edition.
+    constexpr std::string_view classicKeywords[] = {
+        "AS", "COMPONENT", "DEF", "EXPORT", "EXTERNPROTO", "FALSE", "false", "head",
+        "IMPORT", "initializeOnly", "inputOnly", "inputOutput", "IS", "META", "NULL",
+        "outputOnly", "PROFILE", "PROTO", "ROUTE", "Scene", "TO", "TRUE", "true",
+        "UNIT", "USE", "X3D"};
+    constexpr std::string_view classic4Keywords[] = {
+        "class", "component", "ExternProtoDeclare", "id", "meta", "profile",
+        "ProtoDeclare", "style", "unit"};
+    if (syntax != InterfaceIdentifierSyntax::Vrml97 &&
+        std::ranges::find(classicKeywords, name) != std::end(classicKeywords))
+      return false;
+    if (syntax == InterfaceIdentifierSyntax::Classic4 &&
+        std::ranges::find(classic4Keywords, name) != std::end(classic4Keywords))
+      return false;
+    return std::ranges::none_of(name, [](unsigned char ch) {
+      constexpr std::string_view excluded = "\"#',.:[]\\{}";
+      return ch <= 0x20 || ch == 0x7F || excluded.find(ch) != std::string_view::npos;
+    });
+  }
+  return std::ranges::all_of(utf8::codepoints(name), xmlNameChar);
+}
+
+void addFieldNames(std::unordered_set<std::string> &names, const std::string &name,
+                   AccessType access) {
+  names.insert(name);
+  if (access == AccessType::InputOutput) {
+    names.insert("set_" + name);
+    names.insert(name + "_changed");
+  }
+}
+} // namespace
+
+bool claimInterfaceFieldName(std::unordered_set<std::string> &names,
+                             const std::string &name, AccessType access) {
+  if (names.contains(name) || (access == AccessType::InputOutput &&
+      (names.contains("set_" + name) || names.contains(name + "_changed"))))
+    return false;
+  addFieldNames(names, name, access);
+  return true;
+}
+
+void checkPrototypeFieldName(const std::string &name, const std::string &prototype,
+                             const char *nodeType, InterfaceIdentifierSyntax syntax,
+                             std::vector<runtime::ReaderWarning> &warnings, bool quoted) {
+  if (isFieldIdentifier(name, syntax, quoted)) return;
+  warnings.push_back({runtime::ReaderWarning::Kind::Syntax,
+      std::string(nodeType) + " '" + prototype + "' has invalid interface field identifier '" + name + "'",
+      true, {runtime::extract::ResourceDiagnostic::Reason::Malformed, {}, {}, nodeType, prototype, "field"}});
+}
+
+void checkPrototypeFieldNames(std::span<const runtime::ProtoField> fields,
+                              const std::string &prototype, const char *nodeType,
+                              InterfaceIdentifierSyntax syntax, std::vector<runtime::ReaderWarning> &warnings) {
+  for (const auto &field : fields)
+    checkPrototypeFieldName(field.name, prototype, nodeType, syntax, warnings);
+}
+
+ScriptFieldNames::ScriptFieldNames(const x3d::nodes::X3DNode &node, const std::string &version)
+    : node_(node) {
+  if (node_.nodeTypeName() != "Script") return;
+  const auto edition = runtime::parseX3DVersion(version);
+  for (const auto &field : node_.fields())
+    if (!edition || field.since <= *edition)
+      addFieldNames(names_, field.x3dName, field.access);
+}
+
+bool ScriptFieldNames::accept(const std::string &name, AccessType access, InterfaceIdentifierSyntax syntax,
+                              std::vector<runtime::ReaderWarning> &warnings, bool quoted) {
+  if (node_.nodeTypeName() != "Script") return true;
+
+  const char *problem = nullptr;
+  if (!isFieldIdentifier(name, syntax, quoted))
+    problem = "is not a valid identifier";
+  else if (!claimInterfaceFieldName(names_, name, access))
+    problem = "conflicts with another field or event name on this node";
+
+  if (problem) {
+    warnings.push_back({runtime::ReaderWarning::Kind::Syntax,
+        "Script interface field '" + name + "' " + problem, false,
+        {runtime::extract::ResourceDiagnostic::Reason::Malformed, {}, {}, "Script",
+         node_.getDEF(), "name"}});
+    return false;
+  }
+
+  return true;
+}
+
+void rejectProtoExports(const std::vector<runtime::Export> &exports,
+                        std::vector<runtime::ReaderWarning> &warnings) {
+  for (const auto &statement : exports)
+    warnings.push_back({runtime::ReaderWarning::Kind::Syntax,
+        "EXPORT inside a PROTO body discarded (§9.2.6): '" + statement.localDEF + "'",
+        false, {runtime::extract::ResourceDiagnostic::Reason::Malformed, {}, {}, "EXPORT",
+                statement.localDEF, "localDEF"}});
+}
+
+void bindAuthoredProto(runtime::ProtoInstance &instance, const runtime::Scene &scope,
+                       std::vector<runtime::ProtoWarning> &warnings) {
+  instance.declaration = scope.findProto(instance.name);
+  if (instance.declaration) return;
+  for (const auto &declaration : scope.externProtoDeclarations)
+    if (declaration && declaration->name == instance.name) {
+      instance.externDeclaration = declaration;
+      return;
+    }
+  instance.declarationUnavailableAtRead = true;
+  warnings.push_back({runtime::ProtoWarning::Kind::MissingDeclaration, instance.name,
+      "no completed declaration in scope",
+      {runtime::extract::ResourceDiagnostic::Reason::Unresolved, {}, {},
+       "ProtoInstance", instance.DEF, "name"}});
+}
 
 const FieldInfo *findField(const FieldTable &table, std::string_view name) {
   for (const FieldInfo &f : table) {
@@ -34,6 +273,7 @@ bool applyField(x3d::nodes::X3DNode &node, std::string_view x3dName,
     return false; // unknown field: ignore
   if (f->isEnum()) {
     if (!f->isWritable() || !f->setEnumString) return false;
+    if (node.nodeTypeName() == "Layout") noteLayoutEnumSyntax(*f, wire);
     const std::string token = enumInputTokens(wire, node.nodeTypeName(), x3dName);
     f->setEnumString(node, token);
     // Generated enum setters silently reject unknown tokens. A read-back
@@ -44,7 +284,12 @@ bool applyField(x3d::nodes::X3DNode &node, std::string_view x3dName,
   }
   if (!f->isWritable())
     return false; // Skip outputOnly/inputOnly; initializeOnly has a reflection setter.
-  noteValueSyntax(node.nodeTypeName(), f->x3dName, f->type, wire);
+  const std::string type = node.nodeTypeName();
+  if (f->type == X3DFieldType::MFInt32 && x3dName == "image" && type == "PixelTexture3D") {
+    f->set(node, std::any(parsePixelTexture3DImage(wire)));
+    return true;
+  }
+  noteValueSyntax(type, f->x3dName, f->type, wire);
   std::any v = parseValue(f->type, wire);
   if (!v.has_value()) return false;
   f->set(node, v);

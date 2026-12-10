@@ -5,10 +5,12 @@
 #include "x3d/x3d_c.h"
 
 #include <algorithm>
+#include <array>
 #include <cstddef>
 #include <cstdint>
 #include <cstring>
 #include <map>
+#include <memory>
 #include <string>
 #include <vector>
 
@@ -497,6 +499,44 @@ TEST_CASE("C feed: collision proxies are opt-in") {
   CHECK(legacy.items.size() == 1);
 }
 
+TEST_CASE("C feed: bboxDisplay includes hidden boxes in the selected layer") {
+  Session s(R"(<X3D profile='Full' version='4.0'><Scene>
+    <LayerSet order='2'>
+      <Layer><Shape bboxDisplay='true'><Box/></Shape></Layer>
+      <Layer>
+        <Transform DEF='Bounded' visible='false' bboxDisplay='true'
+                   translation='5 0 0' rotation='0 0 1 1.57079632679'>
+          <Shape><Box size='2 4 6'/></Shape>
+        </Transform>
+        <Group visible='false' bboxDisplay='true' bboxSize='8 10 12' bboxCenter='1 2 3'/>
+      </Layer>
+    </LayerSet>
+    <Shape bboxDisplay='true'><Box/></Shape>
+  </Scene></X3D>)");
+  CHECK(s.items.empty());
+  const x3d_node *bounded = nullptr;
+  REQUIRE(x3d_session_find_def(s.session, "Bounded", &bounded) == X3D_OK);
+  size_t boxes = 0;
+  REQUIRE(x3d_session_bbox_display_count(s.session, &boxes) == X3D_OK);
+  REQUIRE(boxes == 2);
+
+  x3d_bbox_display_data box{};
+  REQUIRE(x3d_session_bbox_display(s.session, 0, &box) == X3D_OK);
+  CHECK(box.node == bounded);
+  CHECK(box.layer == 2);
+  CHECK(box.authored == 0);
+  CHECK(box.world[1] == doctest::Approx(1));
+  CHECK(box.world[12] == doctest::Approx(5));
+  CHECK(box.size[0] == doctest::Approx(2));
+  CHECK(box.size[1] == doctest::Approx(4));
+
+  REQUIRE(x3d_session_bbox_display(s.session, 1, &box) == X3D_OK);
+  CHECK(box.layer == 2);
+  CHECK(box.authored == 1);
+  CHECK(box.center[1] == doctest::Approx(2));
+  CHECK(box.size[2] == doctest::Approx(12));
+}
+
 TEST_CASE("C feed: bboxDisplay boxes and radio PDU visuals") {
   Session s(R"(<X3D profile='Full' version='4.1'><Scene>
     <Transform DEF='T' translation='5 0 0' bboxDisplay='true'>
@@ -553,7 +593,8 @@ TEST_CASE("C feed: texture sampling, generated coordinates and 3D texture transf
     </IndexedFaceSet></Shape>
     <Transform translation='3 0 0'><Shape><Appearance>
       <PixelTexture3D image='1 1 1 1 255'/>
-      <TextureTransform3D translation='0.5 0 0'/>
+      <TextureTransform3D translation='1 -2 3' center='2 1 -1'
+                          rotation='1 0 0 1.57079632679' scale='2 3 0.5'/>
     </Appearance><Box/></Shape></Transform>
   </Scene></X3D>)");
   REQUIRE(s.items.size() == 2);
@@ -585,13 +626,56 @@ TEST_CASE("C feed: texture sampling, generated coordinates and 3D texture transf
       CHECK(t.boundary_mode[0] == X3D_BOUNDARY_CLAMP_TO_EDGE);
       CHECK(t.mag_filter == X3D_MAG_DEFAULT);
       CHECK(t.repeat_r == 0);
-      CHECK(t.texture3d_matrix[3] == doctest::Approx(0.5)); // row 0, column 3
-      CHECK(t.texture3d_matrix[15] == 1);
+      // Translation, then rotation, then non-uniform scale. These rows map
+      // (1, 4, 2, 1) to (6, -13, 2.5, 1).
+      constexpr std::array<float, 16> matrix{
+          2, 0, 0, 4,  0, 0, -3, -7,  0, 0.5f, 0, 0.5f,  0, 0, 0, 1};
+      for (std::size_t i = 0; i < matrix.size(); ++i)
+        CHECK(t.texture3d_matrix[i] == doctest::Approx(matrix[i]));
       ++checked;
     }
     x3d_material_free(material);
   }
   CHECK(checked == 2);
+}
+
+TEST_CASE("C feed: 3D textures expose every texel format and the resolved sampler axes") {
+  struct TexelCase {
+    const char *image;
+    std::array<uint8_t, 8> rgba;
+  };
+  const TexelCase cases[] = {
+      {"1 1 1 2 0x20 0x70", {0x20, 0x20, 0x20, 0xff, 0x70, 0x70, 0x70, 0xff}},
+      {"2 1 1 2 0x2040 0x7090", {0x20, 0x20, 0x20, 0x40, 0x70, 0x70, 0x70, 0x90}},
+      {"3 1 1 2 0x102030 0x405060", {0x10, 0x20, 0x30, 0xff, 0x40, 0x50, 0x60, 0xff}},
+      {"4 1 1 2 0x10203040 0xff000080", {0x10, 0x20, 0x30, 0x40, 0xff, 0x00, 0x00, 0x80}},
+  };
+  for (const auto &test : cases) {
+    CAPTURE(test.image);
+    Session s(std::string{R"(<X3D profile='Full' version='4.0'><Scene>
+      <Shape><Appearance><PixelTexture3D repeatS='true' image=')"} + test.image + R"('>
+        <TextureProperties boundaryModeS='CLAMP_TO_EDGE' boundaryModeT='CLAMP_TO_EDGE'
+          boundaryModeR='MIRRORED_REPEAT'/>
+      </PixelTexture3D></Appearance><Box/></Shape>
+      </Scene></X3D>)");
+    REQUIRE(s.items.size() == 1);
+    x3d_material *raw = nullptr;
+    REQUIRE(x3d_session_item_material(s.session, s.items.front(), &raw) == X3D_OK);
+    const std::unique_ptr<x3d_material, decltype(&x3d_material_free)>
+        material{raw, x3d_material_free};
+    x3d_texture_data t{};
+    REQUIRE(x3d_material_texture(material.get(), 0, &t) == X3D_OK);
+    CHECK(t.source == X3D_TEXTURE_3D);
+    REQUIRE(t.width == 1);
+    REQUIRE(t.height == 1);
+    REQUIRE(t.depth == 2);
+    REQUIRE(t.rgba != nullptr);
+    CHECK(std::equal(test.rgba.begin(), test.rgba.end(), t.rgba));
+    CHECK(t.boundary_mode[0] == X3D_BOUNDARY_CLAMP_TO_EDGE);
+    CHECK(t.boundary_mode[1] == X3D_BOUNDARY_CLAMP_TO_EDGE);
+    CHECK(t.boundary_mode[2] == X3D_BOUNDARY_MIRRORED_REPEAT);
+    CHECK(t.repeat_r == 1);
+  }
 }
 
 TEST_CASE("C feed: generated cube maps, cube texture transforms and 3D coordinates") {
@@ -657,6 +741,99 @@ TEST_CASE("C feed: generated cube maps, cube texture transforms and 3D coordinat
     x3d_mesh_free(mesh);
   }
   CHECK(checked == 2);
+}
+
+TEST_CASE("C feed: material mapping selects indexed 3D texture coordinates") {
+  Session s(R"(<X3D profile='Full' version='4.0'><Scene>
+    <Shape><Appearance><UnlitMaterial emissiveTextureMapping='volume'>
+      <PixelTexture3D image='3 1 1 2 0xff0000 0x00ff00'/>
+    </UnlitMaterial></Appearance>
+    <IndexedFaceSet coordIndex='0 1 2 -1' texCoordIndex='2 0 1 -1'>
+      <Coordinate point='0 0 0  1 0 0  0 1 0'/>
+      <MultiTextureCoordinate>
+        <TextureCoordinate mapping='surface' point='0 0  1 0  0 1'/>
+        <TextureCoordinate4D mapping='volume' point='0 0 0 2  2 0 1 2  0 2 2 2'/>
+        <TextureCoordinate3D mapping='other' point='0 0 0.25  1 0 0.25  0 1 0.25'/>
+      </MultiTextureCoordinate>
+    </IndexedFaceSet></Shape>
+  </Scene></X3D>)");
+  REQUIRE(s.items.size() == 1);
+  x3d_material *material = nullptr;
+  REQUIRE(x3d_session_item_material(s.session, s.items.front(), &material) == X3D_OK);
+  x3d_texture_data t{};
+  REQUIRE(x3d_material_texture(material, 0, &t) == X3D_OK);
+  CHECK(t.source == X3D_TEXTURE_3D);
+  CHECK(t.texcoord_set == 1);
+  x3d_material_free(material);
+
+  x3d_mesh *mesh = nullptr;
+  REQUIRE(x3d_session_item_mesh(s.session, s.items.front(), &mesh) == X3D_OK);
+  const float *coords = nullptr;
+  CHECK(x3d_mesh_texcoords3(mesh, &coords) == X3D_ERR_NOT_FOUND);
+  CHECK(x3d_mesh_texcoord_set3(mesh, 0, &coords) == X3D_ERR_NOT_FOUND);
+  REQUIRE(x3d_mesh_texcoord_set3(mesh, t.texcoord_set, &coords) == X3D_OK);
+  CHECK(coords[2] == 1.0f);
+  CHECK(coords[5] == 0.0f);
+  CHECK(coords[8] == 0.5f);
+  REQUIRE(x3d_mesh_texcoord_set3(mesh, 2, &coords) == X3D_OK);
+  CHECK(coords[2] == 0.25f);
+  CHECK(x3d_mesh_texcoord_set3(mesh, 3, &coords) == X3D_ERR_NOT_FOUND);
+  x3d_mesh_free(mesh);
+}
+
+TEST_CASE("C feed: volume defaults and selected 2D fallback coordinates") {
+  const std::string pixel = "<PixelTexture image='1 1 3 0xffffff'/>";
+  const std::string volume = "<PixelTexture3D image='3 1 1 2 0xff0000 0x00ff00'/>";
+  const auto boxDefault = [](const std::string &appearance) {
+    Session s(("<X3D profile='Full' version='4.0'><Scene><Shape><Appearance>" +
+        appearance + "</Appearance><Box/></Shape></Scene></X3D>").c_str());
+    REQUIRE(s.items.size() == 1);
+    x3d_material *material = nullptr;
+    REQUIRE(x3d_session_item_material(s.session, s.items.front(), &material) == X3D_OK);
+    uint8_t flag = 2;
+    REQUIRE(x3d_material_volume_box_default(material, &flag) == X3D_OK);
+    x3d_material_free(material);
+    return flag;
+  };
+  CHECK(boxDefault(volume) == 1);
+  CHECK(boxDefault("<MultiTexture>" + volume + pixel + "</MultiTexture>") == 1);
+  CHECK(boxDefault("<MultiTexture>" + pixel + volume + "</MultiTexture>") == 0);
+  CHECK(boxDefault("<UnlitMaterial>" + volume + "</UnlitMaterial>") == 0);
+
+  Session s(R"(<X3D profile='Full' version='4.0'><Scene>
+    <Shape><Appearance>
+      <PhysicalMaterial baseTextureMapping='later' emissiveTextureMapping='later'>
+        <PixelTexture containerField='baseTexture' image='1 1 3 0xffffff'/>
+        <PixelTexture3D containerField='emissiveTexture' image='3 1 1 2 0xff0000 0x00ff00'/>
+      </PhysicalMaterial>
+      <TextureTransform translation='0.5 0'/>
+    </Appearance><IndexedFaceSet coordIndex='0 1 2 -1'>
+      <Coordinate point='0 0 0  1 0 0  0 1 0'/>
+      <MultiTextureCoordinate>
+        <TextureCoordinate mapping='first' point='0.25 0  0.25 0  0.25 0'/>
+        <TextureCoordinate mapping='later' point='0.75 0  0.75 0  0.75 0'/>
+      </MultiTextureCoordinate>
+    </IndexedFaceSet></Shape>
+  </Scene></X3D>)");
+  REQUIRE(s.items.size() == 1);
+  x3d_material *material = nullptr;
+  x3d_mesh *mesh = nullptr;
+  REQUIRE(x3d_session_item_material(s.session, s.items.front(), &material) == X3D_OK);
+  REQUIRE(x3d_session_item_mesh(s.session, s.items.front(), &mesh) == X3D_OK);
+  x3d_material_data m{};
+  REQUIRE(x3d_material_view(material, &m) == X3D_OK);
+  REQUIRE(m.texture_count == 2);
+  for (size_t i = 0; i < m.texture_count; ++i) {
+    x3d_texture_data t{};
+    REQUIRE(x3d_material_texture(material, i, &t) == X3D_OK);
+    const float *coords = nullptr;
+    CHECK(x3d_mesh_texcoord_set3(mesh, t.texcoord_set, &coords) == X3D_ERR_NOT_FOUND);
+    REQUIRE(x3d_mesh_texcoord_set(mesh, t.texcoord_set, &coords) == X3D_OK);
+    CAPTURE(t.source);
+    CHECK(coords[0] == (t.source == X3D_TEXTURE_3D ? 0.75f : 1.25f));
+  }
+  x3d_mesh_free(mesh);
+  x3d_material_free(material);
 }
 
 TEST_CASE("C feed: MultiTexture stages in a material, multi_mode and texcoord_set") {
@@ -1006,11 +1183,19 @@ TEST_CASE("C feed: a host shader validator picks the next shader") {
   Session s(xml, &options);
   REQUIRE(s.items.size() == 1);
   CHECK(log.calls >= 2);
-  // A snapshot selects the shaders again; session calls from the validator are refused.
+  // Snapshots preserve linked programs. An explicit activate still calls the
+  // host validator, and any session call from inside it is refused.
   log.session = s.session;
   const int before = log.calls;
   s.snapshot();
-  REQUIRE(log.calls > before);
+  CHECK(log.calls == before);
+  const x3d_node *good = nullptr;
+  REQUIRE(x3d_session_find_def(s.session, "Good", &good) == X3D_OK);
+  const uint8_t activate = 1;
+  const x3d_value request{X3D_SFBOOL, 1, &activate};
+  REQUIRE(x3d_session_post_event(s.session, good, "activate", &request) == X3D_OK);
+  REQUIRE(x3d_session_tick(s.session, 0.1) == X3D_OK);
+  REQUIRE(log.calls == before + 1);
   CHECK(log.reentry == X3D_ERR_BUSY);
   log.session = nullptr;
   x3d_shader *shader = nullptr;
@@ -1029,6 +1214,108 @@ TEST_CASE("C feed: a host shader validator picks the next shader") {
   REQUIRE(x3d_field_value_view(value, &v) == X3D_OK);
   CHECK(*static_cast<const uint8_t *>(v.data) == 0);
   x3d_field_value_free(value);
+}
+
+TEST_CASE("C feed: GLSL stage compilation precedes explicit relinking") {
+  struct Trace {
+    std::vector<std::string> fragments;
+    size_t links = 0;
+    const x3d_session *session = nullptr;
+    x3d_status reentry = X3D_OK;
+  } trace;
+  x3d_session_options options{};
+  options.struct_size = sizeof options;
+  options.shader_stage_user = &trace;
+  options.shader_user = &trace;
+  options.shader_stage_compiler = [](void *user, const x3d_shader_stage_data *stage,
+                                       const char **error) -> uint8_t {
+    auto &log = *static_cast<Trace *>(user);
+    if (log.session) {
+      size_t count = 0;
+      log.reentry = x3d_session_item_count(log.session, &count);
+    }
+    if (stage->stage != X3D_SHADER_FRAGMENT) return 1;
+    log.fragments.emplace_back(stage->source.data, stage->source.size);
+    if (log.fragments.back() != "broken") return 1;
+    *error = "fragment compilation failed";
+    return 0;
+  };
+  options.shader_validator = [](void *user, const x3d_shader *, const char **) -> uint8_t {
+    ++static_cast<Trace *>(user)->links;
+    return 1;
+  };
+  const std::string xml = R"(<X3D profile='Full' version='4.0'><Scene>
+    <Shape><Appearance><ComposedShader DEF='Program' language='GLSL'>
+      <ShaderPart type='VERTEX' url='"data:,vertex"'/>
+      <ShaderPart DEF='Fragment' type='FRAGMENT' url='"data:,original"'/>
+    </ComposedShader></Appearance><Box/></Shape>
+    <LoadSensor DEF='Load'><ShaderPart USE='Fragment' containerField='children'/></LoadSensor>
+  </Scene></X3D>)";
+  Session s(xml, &options);
+  trace.session = s.session;
+  REQUIRE(trace.fragments == std::vector<std::string>{"original"});
+  REQUIRE(trace.links == 1);
+  REQUIRE(x3d_session_tick(s.session, 0.05) == X3D_OK);
+  const x3d_node *fragment = nullptr, *program = nullptr, *load = nullptr;
+  REQUIRE(x3d_session_find_def(s.session, "Fragment", &fragment) == X3D_OK);
+  REQUIRE(x3d_session_find_def(s.session, "Program", &program) == X3D_OK);
+  REQUIRE(x3d_session_find_def(s.session, "Load", &load) == X3D_OK);
+  const auto edit = [&](std::string_view url, double time) {
+    const x3d_string source{url.data(), url.size()};
+    const x3d_value field{X3D_MFSTRING, 1, &source};
+    REQUIRE(x3d_session_set_field(s.session, fragment, "url", &field) == X3D_OK);
+    REQUIRE(x3d_session_tick(s.session, time) == X3D_OK);
+  };
+  const auto flag = [&](const char *name) {
+    x3d_field_value *field = nullptr;
+    REQUIRE(x3d_session_get_field(s.session, load, name, &field) == X3D_OK);
+    x3d_value view{};
+    REQUIRE(x3d_field_value_view(field, &view) == X3D_OK);
+    const bool value = *static_cast<const uint8_t *>(view.data) != 0;
+    x3d_field_value_free(field);
+    return value;
+  };
+  const auto source = [&] {
+    s.snapshot();
+    REQUIRE(s.items.size() == 1);
+    x3d_shader *shader = nullptr;
+    REQUIRE(x3d_session_item_shader(s.session, s.items.front(), &shader) == X3D_OK);
+    x3d_shader_stage_data stage{};
+    REQUIRE(x3d_shader_stage_get(shader, 1, &stage) == X3D_OK);
+    const std::string result(stage.source.data, stage.source.size);
+    x3d_shader_free(shader);
+    return result;
+  };
+
+  edit("data:,broken", 0.1);
+  CHECK(trace.fragments.back() == "broken");
+  CHECK(trace.links == 1);
+  CHECK(trace.reentry == X3D_ERR_BUSY);
+  CHECK_FALSE(flag("isActive"));
+  CHECK(flag("isLoaded"));
+  CHECK(source() == "original");
+
+  edit("data:,replacement", 0.2);
+  CHECK(trace.fragments.back() == "replacement");
+  CHECK(trace.links == 1);
+  CHECK(flag("isActive"));
+  CHECK(source() == "original");
+
+  const uint8_t activate = 1;
+  const x3d_value request{X3D_SFBOOL, 1, &activate};
+  REQUIRE(x3d_session_post_event(s.session, program, "activate", &request) == X3D_OK);
+  REQUIRE(x3d_session_tick(s.session, 0.3) == X3D_OK);
+  CHECK(trace.links == 2);
+  CHECK_FALSE(flag("isActive"));
+  CHECK(source() == "replacement");
+
+  Trace legacyTrace;
+  options.struct_size = offsetof(x3d_session_options, shader_stage_compiler);
+  options.shader_user = &legacyTrace;
+  options.shader_stage_user = &legacyTrace;
+  Session legacy(xml, &options);
+  CHECK(legacyTrace.fragments.empty());
+  CHECK(legacyTrace.links == 1);
 }
 
 TEST_CASE("C feed: vertex attributes and FogCoordinate depths on the mesh") {
@@ -1201,6 +1488,14 @@ TEST_CASE("C feed: a host glyph handler gives Text metrics and atlas texcoords")
   }
   CHECK(maxX == doctest::Approx(1.0f)); // two 0.5 em advances at size 1
   CHECK(maxU == doctest::Approx(3.0f / 16)); // 'B' is U+0042, cell 2
+  REQUIRE(m.texcoord_set_count == 1);
+  const float *appearance = nullptr;
+  REQUIRE(x3d_mesh_texcoord_set(mesh, 0, &appearance) == X3D_OK);
+  REQUIRE(appearance != nullptr);
+  for (size_t i = 0; i < m.vertex_count; ++i) {
+    CHECK(appearance[2 * i] == doctest::Approx(m.positions[3 * i]));
+    CHECK(appearance[2 * i + 1] == doctest::Approx(m.positions[3 * i + 1]));
+  }
   uint64_t atlas = 0, revision = 9;
   REQUIRE(x3d_mesh_glyph_atlas(mesh, &atlas, &revision) == X3D_OK);
   CHECK(atlas == 7);

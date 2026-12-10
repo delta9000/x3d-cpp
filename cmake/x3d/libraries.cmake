@@ -79,6 +79,7 @@ add_library(x3d_cpp_runtime ${_x3d_node_library_type}
     "${CMAKE_CURRENT_SOURCE_DIR}/runtime/extract/SceneExtractor.cpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/runtime/extract/RuntimeSession.cpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/runtime/events/X3DExecutionContext.cpp"
+    "${CMAKE_CURRENT_SOURCE_DIR}/runtime/scene/AvatarSweep.cpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/runtime/events/X3DSceneBridge.cpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/runtime/events/UrlRefreshSystem.cpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/runtime/physics/BodyShape.cpp"
@@ -87,10 +88,14 @@ add_library(x3d_cpp_runtime ${_x3d_node_library_type}
     "${CMAKE_CURRENT_SOURCE_DIR}/runtime/InlineExpand.cpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/runtime/SceneNames.cpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/runtime/SceneInfo.cpp"
+    "${CMAKE_CURRENT_SOURCE_DIR}/runtime/scene/GeoMetadataSummary.cpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/runtime/hanim/HAnimJointLimits.cpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/runtime/hanim/HAnimIK.cpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/runtime/hanim/HAnimMass.cpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/runtime/validate/Validate.cpp"
+    "${CMAKE_CURRENT_SOURCE_DIR}/runtime/validate/ValidateGeometry.cpp"
+    "${CMAKE_CURRENT_SOURCE_DIR}/runtime/validate/ValidateProfile.cpp"
+    "${CMAKE_CURRENT_SOURCE_DIR}/runtime/validate/ValidateScene.cpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/runtime/extract/GltfWriter.cpp")
 add_library(x3d_cpp::runtime ALIAS x3d_cpp_runtime)
 set_target_properties(x3d_cpp_runtime PROPERTIES EXPORT_NAME runtime)
@@ -99,6 +104,24 @@ target_compile_features(x3d_cpp_runtime PUBLIC cxx_std_20)
 if(MSVC)
   # X3DSceneBridge.cpp instantiates enough templates to pass the COFF section limit.
   target_compile_options(x3d_cpp_runtime PRIVATE /bigobj)
+endif()
+
+if(NOT CMAKE_BUILD_TYPE AND NOT CMAKE_CONFIGURATION_TYPES
+   AND NOT X3D_CPP_SAN AND NOT X3D_CPP_FUZZ AND NOT X3D_CPP_WERROR
+   AND NOT MSVC)
+    set_source_files_properties(
+        "${CMAKE_CURRENT_SOURCE_DIR}/runtime/codecs/FieldValueIO.cpp"
+        "${CMAKE_CURRENT_SOURCE_DIR}/runtime/extract/MeshBuilder.cpp"
+        "${CMAKE_CURRENT_SOURCE_DIR}/runtime/extract/RuntimeSession.cpp"
+        "${CMAKE_CURRENT_SOURCE_DIR}/runtime/extract/SceneExtractor.cpp"
+        "${CMAKE_CURRENT_SOURCE_DIR}/runtime/parse/NodeBuilder.cpp"
+        "${CMAKE_CURRENT_SOURCE_DIR}/runtime/parse/X3DParse.cpp"
+        "${CMAKE_CURRENT_SOURCE_DIR}/runtime/parse/XmlReaderAdapter.cpp"
+        "${CMAKE_CURRENT_SOURCE_DIR}/runtime/validate/Validate.cpp"
+        "${CMAKE_CURRENT_SOURCE_DIR}/runtime/validate/ValidateGeometry.cpp"
+        "${CMAKE_CURRENT_SOURCE_DIR}/runtime/validate/ValidateProfile.cpp"
+        "${CMAKE_CURRENT_SOURCE_DIR}/runtime/validate/ValidateScene.cpp"
+        PROPERTIES COMPILE_OPTIONS "-O2")
 endif()
 
 # Mesh import: the ImportScene IR, emit, texture plan, material GLSL and the

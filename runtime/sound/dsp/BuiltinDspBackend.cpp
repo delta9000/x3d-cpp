@@ -14,12 +14,15 @@
 
 #include "BuiltinDspBackend.hpp"
 #include "Attenuation.hpp"
+#include "PeriodicWaveCoefficients.hpp"
 
 #include <algorithm>
+#include <array>
 #include <bit>
 #include <cmath>
 #include <complex>
 #include <cstdint>
+#include <span>
 #include <unordered_map>
 #include <utility>
 #include <vector>
@@ -38,10 +41,12 @@ inline double detuned(double freqHz, double detuneCents) {
 
 struct AudioBlock {
   int channels = 1;
+  int providedFrames = 0; // source or processor still supplies PCM, including zeros
   std::vector<float> samples;
 
   void clear(int frames, int width) {
     channels = width;
+    providedFrames = 0;
     samples.assign(static_cast<std::size_t>(frames) * channels, 0.0f);
   }
 };
@@ -86,6 +91,7 @@ void mixSpeakerFrame(float *out, int b, const float *in, int a) {
 
 void mixInto(AudioBlock &out, const AudioBlock &in,
              ChannelInterpretation interpretation) {
+  out.providedFrames = std::max(out.providedFrames, in.providedFrames);
   if (out.channels == in.channels) {
     for (std::size_t i = 0; i < out.samples.size(); ++i)
       out.samples[i] += in.samples[i];
@@ -178,6 +184,12 @@ struct OversampleState {
   int channels = 0;
 };
 
+struct OscillatorTable {
+  Waveform waveform = Waveform::Sine;
+  std::size_t terms = 0;
+  std::vector<float> samples;
+};
+
 // A panner pulls its sources at its own pitch. State is per pull path so
 // another panner or a dry connection to the same source can play independently.
 struct Voice {
@@ -185,7 +197,10 @@ struct Voice {
   std::uint64_t renderedAt = 0;
   std::uint64_t pannerPath = 0;
   double phase = 0.0;
-  double cursor = 0.0;
+  OscillatorTable oscillatorTable;
+  double cursor = std::numeric_limits<double>::quiet_NaN();
+  std::optional<double> observedBufferClock;
+  double renderedTo = 0.0; // clip timeline seconds at the end of the last pull
   std::vector<BiquadHistory> biquad; // one per channel
   SampleHistory history; // Delay
   ConvolverState convolver;
@@ -193,8 +208,24 @@ struct Voice {
   AnalyserHistory analyser;
   HrtfState hrtf;
   OversampleState oversample;
-  double tail = 0.0; // seconds of ring-out left after a stop
+  double tailFrames = 0.0; // remaining ring-out at tailRate
+  double tailRate = 0.0;
+  bool upstreamEnded = false;
   std::uint64_t stopEpoch = 0; // the node stop this voice's tail belongs to
+
+  void clearProcessorHistory() {
+    biquad.clear();
+    history = {};
+    convolver = {};
+    oversample = {};
+    gainDb = 0.0;
+  }
+};
+
+struct PeriodicHarmonic {
+  std::size_t index;
+  double cosine;
+  double sine;
 };
 
 struct Node {
@@ -202,11 +233,13 @@ struct Node {
   NodeParams params;
   std::vector<NodeHandle> inputs;
   std::unordered_map<std::uint64_t, Voice> voices;
-  double customGain = 0.0;
+  std::vector<PeriodicHarmonic> harmonics;
   double impulseScale = 1.0;
+  bool normalizeImpulse = false;
   std::size_t partition = 0; // convolution block size B
   std::vector<std::vector<std::complex<double>>> irSpectra; // tail partitions
   int playState = 0;
+  std::optional<double> bufferClock; // AudioClip elapsed time, when scene-driven
   int timeState = 1;
   double rate = 1.0;
   bool pulling = false;
@@ -223,62 +256,13 @@ struct Node {
   std::optional<AnalyserData> analyserData;
 };
 
-// Band-unlimited waveforms can alias above the Nyquist frequency.
-inline double oscSample(Waveform w, double phase) {
-  // phase in [0, 2pi).
-  switch (w) {
-  case Waveform::Sine:
-    return std::sin(phase);
-  case Waveform::Square:
-    return phase < kPi ? 1.0 : -1.0;
-  case Waveform::Sawtooth:
-    return 2.0 * (phase / kTwoPi) - 1.0;  // -1..+1 ramp
-  case Waveform::Triangle: {
-    double t = phase / kTwoPi;  // 0..1
-    return 4.0 * std::fabs(t - 0.5) - 1.0;  // \/ shape, -1..+1 (+1 at phase 0)
+inline double customSample(std::span<const PeriodicHarmonic> harmonics, double phase) {
+  double sample = 0.0;
+  for (const auto &harmonic : harmonics) {
+    const double angle = static_cast<double>(harmonic.index) * phase;
+    sample += harmonic.cosine * std::cos(angle) + harmonic.sine * std::sin(angle);
   }
-  case Waveform::Custom:
-    return 0.0;  // never routed here: the caller sums customSample() instead
-  }
-  return 0.0;
-}
-
-// §16.4.18 PeriodicWave (Web Audio semantics): harmonic k contributes
-// real[k]*cos(k*phase) + imag[k]*sin(k*phase) for k = 1..N-1 (index 0 is the
-// DC term, ignored), normalized so the wave's peak absolute value is 1 —
-// Web Audio's default; X3D 4.0's PeriodicWave exposes no disableNormalization
-// toggle. Extra elements of the longer array are ignored. The normalization
-// gain is computed once at createNode by scanning one period.
-constexpr int kPeakScanPoints = 4096;
-
-double periodicWaveGain(const NodeParams &np) {
-  const std::size_t nTerms =
-      std::min(np.optionsReal.size(), np.optionsImag.size());
-  if (nTerms <= 1) return 0.0;  // no harmonics (DC only) -> silence
-  double peak = 0.0;
-  for (int i = 0; i < kPeakScanPoints; ++i) {
-    const double t = kTwoPi * double(i) / double(kPeakScanPoints);
-    double x = 0.0;
-    for (std::size_t k = 1; k < nTerms; ++k) {
-      const double kw = double(k) * t;
-      x += double(np.optionsReal[k]) * std::cos(kw) +
-           double(np.optionsImag[k]) * std::sin(kw);
-    }
-    peak = std::max(peak, std::fabs(x));
-  }
-  return peak > 1e-12 ? 1.0 / peak : 0.0;  // an all-zero wave is silent
-}
-
-inline double customSample(const NodeParams &np, double gain, double phase) {
-  double x = 0.0;
-  const std::size_t nTerms =
-      std::min(np.optionsReal.size(), np.optionsImag.size());
-  for (std::size_t k = 1; k < nTerms; ++k) {
-    const double kw = double(k) * phase;
-    x += double(np.optionsReal[k]) * std::cos(kw) +
-         double(np.optionsImag[k]) * std::sin(kw);
-  }
-  return x * gain;
+  return sample;
 }
 
 // RBJ "Audio EQ Cookbook" biquad coefficients (normalized by a0). Implemented
@@ -290,22 +274,28 @@ struct BiquadCoeffs {
 };
 
 BiquadCoeffs computeBiquad(FilterType type, double freqHz, double q,
-                           double detuneCents, double sampleRate) {
+                           double detuneCents, double gainDb, double sampleRate) {
   BiquadCoeffs c;
   if (!(sampleRate > 0.0)) return c;
   // Non-finite parameters pass the signal through rather than poison the state.
-  if (!std::isfinite(freqHz) || !std::isfinite(detuneCents) || !std::isfinite(q)) return c;
+  const bool shelf = type == FilterType::Lowshelf || type == FilterType::Highshelf;
+  const bool equalizer = shelf || type == FilterType::Peaking;
+  if (!std::isfinite(freqHz) || !std::isfinite(detuneCents) ||
+      (!shelf && !std::isfinite(q))) return c;
+  if (equalizer && (!std::isfinite(gainDb) || gainDb == 0.0)) return c;
+  // W3C Audio EQ Cookbook amplitude term. Shelves use the monotonic S = 1 slope.
+  const double amplitude = equalizer ? std::pow(10.0, gainDb / 40.0) : 1.0;
+  if (!std::isfinite(amplitude) || amplitude == 0.0) return c;
   double f0 = detuned(freqHz, detuneCents);
   // Clamp the cutoff into a sane open interval below Nyquist.
   double nyq = sampleRate * 0.5;
   if (!(f0 >= 1.0)) f0 = 1.0; // also 0 Hz times an infinite detune factor (NaN)
   if (f0 > nyq * 0.999) f0 = nyq * 0.999;
-  if (q < 1e-4) q = 1e-4;
 
   double w0 = kTwoPi * f0 / sampleRate;
   double cosw0 = std::cos(w0);
   double sinw0 = std::sin(w0);
-  double alpha = sinw0 / (2.0 * q);
+  double alpha = shelf ? 0.0 : sinw0 / (2.0 * std::max(q, 1e-4));
 
   double a0 = 1.0 + alpha;
   double b0 = 0, b1 = 0, b2 = 0, a1 = 0, a2 = 0;
@@ -346,11 +336,28 @@ BiquadCoeffs computeBiquad(FilterType type, double freqHz, double q,
     a1 = -2.0 * cosw0;
     a2 = 1.0 - alpha;
     break;
-  case FilterType::Lowshelf:
-  case FilterType::Highshelf:
   case FilterType::Peaking:
-    // Need a dB gain parameter the seam does not yet carry -> pass-through.
-    return BiquadCoeffs{1, 0, 0, 0, 0};
+    b0 = 1.0 + alpha * amplitude;
+    b1 = a1 = -2.0 * cosw0;
+    b2 = 1.0 - alpha * amplitude;
+    a0 = 1.0 + alpha / amplitude;
+    a2 = 1.0 - alpha / amplitude;
+    break;
+  case FilterType::Lowshelf:
+  case FilterType::Highshelf: {
+    const double sum = amplitude + 1.0;
+    const double difference = amplitude - 1.0;
+    const double slopeTerm = sinw0 * std::sqrt(2.0 * amplitude);
+    const double signedCos = type == FilterType::Lowshelf ? cosw0 : -cosw0;
+    const double sign = type == FilterType::Lowshelf ? 1.0 : -1.0;
+    b0 = amplitude * (sum - difference * signedCos + slopeTerm);
+    b1 = sign * 2.0 * amplitude * (difference - sum * signedCos);
+    b2 = amplitude * (sum - difference * signedCos - slopeTerm);
+    a0 = sum + difference * signedCos + slopeTerm;
+    a1 = -sign * 2.0 * (difference + sum * signedCos);
+    a2 = sum + difference * signedCos - slopeTerm;
+    break;
+  }
   }
 
   c.b0 = b0 / a0;
@@ -358,6 +365,8 @@ BiquadCoeffs computeBiquad(FilterType type, double freqHz, double q,
   c.b2 = b2 / a0;
   c.a1 = a1 / a0;
   c.a2 = a2 / a0;
+  if (!std::isfinite(c.b0) || !std::isfinite(c.b1) || !std::isfinite(c.b2) ||
+      !std::isfinite(c.a1) || !std::isfinite(c.a2)) return {};
   return c;
 }
 
@@ -399,6 +408,108 @@ void fft(std::vector<std::complex<double>> &values) {
   }
 }
 
+std::vector<std::complex<double>> periodicGrid(std::span<const PeriodicHarmonic> harmonics) {
+  // An oversampled grid resolves the highest harmonic when finding the peak
+  // or playing a table. The forward FFT uses a negative phase.
+  const auto gridSize = std::max<std::size_t>(4096, 8 * std::bit_ceil(harmonics.back().index + 1));
+  std::vector<std::complex<double>> grid(gridSize);
+  for (const auto &harmonic : harmonics) {
+    const std::complex<double> coefficient{0.5 * harmonic.cosine, 0.5 * harmonic.sine};
+    grid[harmonic.index] = coefficient;
+    grid[gridSize - harmonic.index] = std::conj(coefficient);
+  }
+  fft(grid);
+  return grid;
+}
+
+double periodicPeak(std::span<const PeriodicHarmonic> harmonics) {
+  double peak = 0.0;
+  for (const auto &sample : periodicGrid(harmonics)) peak = std::max(peak, std::abs(sample.real()));
+  return peak;
+}
+
+std::span<const PeriodicHarmonic> audibleHarmonics(
+    std::span<const PeriodicHarmonic> harmonics, double phaseStep) {
+  const auto end = std::upper_bound(harmonics.begin(), harmonics.end(), kPi,
+      [phaseStep](double nyquist, const PeriodicHarmonic &harmonic) {
+        return nyquist < harmonic.index * phaseStep;
+      });
+  return {harmonics.begin(), end};
+}
+
+// §16.4.16: positive harmonic indices carry cosine and sine coefficients.
+// A missing array contributes zeros; the DC term is ignored.
+void preparePeriodicWave(Node &node) {
+  auto &harmonics = node.harmonics;
+  harmonics.clear();
+  if (node.params.waveform != Waveform::Custom) return;
+  const auto &real = node.params.optionsReal;
+  const auto &imag = node.params.optionsImag;
+  if (!validPeriodicWaveLengths(real.size(), imag.size())) return;
+  const auto terms = std::max(real.size(), imag.size());
+  for (std::size_t k = 1; k < terms; ++k) {
+    const double cosine = k < real.size() && std::isfinite(real[k]) ? real[k] : 0.0;
+    const double sine = k < imag.size() && std::isfinite(imag[k]) ? imag[k] : 0.0;
+    if (cosine != 0.0 || sine != 0.0) harmonics.push_back({k, cosine, sine});
+  }
+  if (harmonics.empty()) return;
+  const double peak = periodicPeak(harmonics);
+  for (auto &harmonic : harmonics) {
+    harmonic.cosine /= peak;
+    harmonic.sine /= peak;
+  }
+}
+
+struct BuiltinPeriodicWave {
+  std::vector<PeriodicHarmonic> harmonics;
+  double peak;
+};
+
+BuiltinPeriodicWave buildBuiltinWave(Waveform waveform) {
+  std::vector<PeriodicHarmonic> harmonics;
+  // Web Audio §1.28.6 defines odd functions using sine coefficients.
+  constexpr std::size_t coefficientCount = 8192;
+  for (std::size_t k = 1; k < coefficientCount; ++k) {
+    const bool odd = k % 2 != 0;
+    const double angle = kPi * static_cast<double>(k);
+    double coefficient = 0.0;
+    if (waveform == Waveform::Sawtooth) coefficient = (odd ? 2.0 : -2.0) / angle;
+    else if (odd && waveform == Waveform::Square) coefficient = 4.0 / angle;
+    else if (odd) coefficient = (k % 4 == 1 ? 8.0 : -8.0) / (angle * angle);
+    if (coefficient != 0.0) harmonics.push_back({k, 0.0, coefficient});
+  }
+  const double peak = periodicPeak(harmonics);
+  return {std::move(harmonics), peak};
+}
+
+const std::vector<float> &builtinWaveSamples(Voice &voice, Waveform waveform, double phaseStep) {
+  static const std::array waves{buildBuiltinWave(Waveform::Square), buildBuiltinWave(Waveform::Sawtooth),
+                                buildBuiltinWave(Waveform::Triangle)};
+  const auto &wave = waves[waveform == Waveform::Square ? 0 : waveform == Waveform::Sawtooth ? 1 : 2];
+  const auto audible = audibleHarmonics(wave.harmonics, phaseStep);
+  auto &table = voice.oscillatorTable;
+  if (table.waveform == waveform && table.terms == audible.size()) return table.samples;
+
+  table.waveform = waveform;
+  table.terms = audible.size();
+  table.samples.clear();
+  if (!audible.empty()) {
+    const auto grid = periodicGrid(audible);
+    table.samples.reserve(grid.size());
+    for (const auto &sample : grid) table.samples.push_back(static_cast<float>(sample.real() / wave.peak));
+  }
+  return table.samples;
+}
+
+double tableSample(const std::vector<float> &table, double phase) {
+  if (table.empty()) return 0.0;
+  const double position = phase * (static_cast<double>(table.size()) / kTwoPi);
+  const auto left = static_cast<std::size_t>(position);
+  const auto mask = table.size() - 1;
+  return std::lerp(double(table[left & mask]), double(table[(left + 1) & mask]),
+                   position - static_cast<double>(left));
+}
+
 void inverseFft(std::vector<std::complex<double>> &values) {
   for (auto &v : values) v = std::conj(v);
   fft(values);
@@ -423,7 +534,7 @@ void analyse(Node &node, Voice &voice) {
     float mono = 0.0f;
     for (int c = 0; c < block.channels; ++c) mono += block.samples[i + c];
     mono /= static_cast<float>(block.channels);
-    history.pcm[history.write] = mono;
+    history.pcm[history.write] = mono * p.gain;
     history.write = (history.write + 1) % history.pcm.size();
   }
 
@@ -468,6 +579,7 @@ void analyse(Node &node, Voice &voice) {
 // 1..P-1 once, so rendering costs O(B + L/B) per sample instead of O(L).
 void prepareImpulse(Node &node) {
   auto &ir = node.params.impulseResponse;
+  node.normalizeImpulse = node.params.normalize;
   node.irSpectra.clear();
   node.partition = 0;
   if (ir.empty()) return;
@@ -540,7 +652,7 @@ void convolve(Voice &voice, const Node &node, double sampleRate) {
     }
   }
   const std::size_t headTaps = std::min(b, ir.size());
-  const double gain = p.normalize ? p.gain * node.impulseScale / sampleRate : p.gain;
+  const double gain = node.normalizeImpulse ? p.gain * node.impulseScale / sampleRate : p.gain;
   std::vector<std::complex<double>> work(partitions ? 2 * b : 0);
   for (std::size_t frame = 0; frame < block.samples.size(); frame += channels) {
     for (std::size_t channel = 0; channel < channels; ++channel) {
@@ -606,7 +718,7 @@ struct BuiltinDspBackend::Impl {
     return widest;
   }
 
-  AudioBlock sumInputs(Node &n, const Pull &pull, int width = 0) {
+  AudioBlock sumInputs(Node &n, const Pull &pull, int width = 0, int maxWidth = kMaxAudioChannels) {
     int widest = 0;
     std::vector<const AudioBlock *> inputs;
     inputs.reserve(n.inputs.size());
@@ -618,7 +730,8 @@ struct BuiltinDspBackend::Impl {
     }
     AudioBlock out;
     n.measurements.channelCount = widest;
-    out.clear(pull.frames, width == 0 ? mixWidth(n.params, std::max(1, widest)) : width);
+    const int mixChannels = width == 0 ? mixWidth(n.params, std::max(1, widest)) : width;
+    out.clear(pull.frames, std::min(mixChannels, maxWidth));
     for (const auto *input : inputs) mixInto(out, *input, n.params.channelInterpretation);
     return out;
   }
@@ -632,6 +745,7 @@ struct BuiltinDspBackend::Impl {
     AudioBlock mono;
     for (int port = 0; port < ports; ++port) {
       if (const auto *in = renderNode(n.inputs[port], pull)) {
+        out.providedFrames = std::max(out.providedFrames, in->providedFrames);
         mono.clear(pull.frames, 1);
         mixInto(mono, *in, n.params.channelInterpretation);
         for (std::size_t frame = 0; frame < mono.samples.size(); ++frame)
@@ -652,13 +766,15 @@ struct BuiltinDspBackend::Impl {
     const double dz = double(np.sourcePosition[2]) - np.listenerPosition[2];
     const double d = std::sqrt(dx * dx + dy * dy + dz * dz);
 
-    if (np.distanceModel != DistanceModel::Ellipsoid) {
+    const bool classicSound = np.distanceModel == DistanceModel::Ellipsoid;
+    if (!classicSound || np.independentPannerPath) {
       // Keep the same pull path when Doppler toggles so phase is continuous.
       if (voice.pannerPath == 0) voice.pannerPath = ++lastPannerPath;
       pull.path = voice.pannerPath;
       pull.pitch *= dopplerRatio(np, dx, dy, dz, d);
     }
-    const AudioBlock in = sumInputs(n, pull, 1);
+    const bool binaural = np.hrtf && np.spatialize;
+    AudioBlock in = sumInputs(n, pull, binaural ? 1 : 0, classicSound ? kMaxAudioChannels : 2);
 
     // 2. Distance (or ellipsoid), cone, intensity and gain (Attenuation.hpp).
     const double distGain = listenerLevel(np);
@@ -692,20 +808,55 @@ struct BuiltinDspBackend::Impl {
       sz = std::clamp(fX * srcX + fY * srcY + fZ * srcZ, -1.0, 1.0);
     }
 
-    voice.block.clear(pull.frames, 2);
-    if (np.hrtf && np.spatialize) {
+    if (binaural) {
+      voice.block.clear(pull.frames, 2);
       renderHrtf(voice, in, np, sx, sy, sz, distGain, pull.sampleRate);
+      // Binaural delay and filter history can still contribute after EOF.
+      voice.block.providedFrames = in.providedFrames;
+      for (int frame = pull.frames; frame > in.providedFrames; --frame) {
+        const auto sample = std::size_t(frame - 1) * 2;
+        if (voice.block.samples[sample] != 0.0f || voice.block.samples[sample + 1] != 0.0f) {
+          voice.block.providedFrames = frame;
+          break;
+        }
+      }
       return;
     }
     voice.hrtf.primed = false;
 
-    // 4. Equal-power pan on the azimuth: 0 = full left, pi/4 = centre,
-    //    pi/2 = full right.
-    const double azNorm = np.spatialize && located ? sx : 0.0;
-    double theta = (azNorm * 0.5 + 0.5) * (kPi / 2.0);
-    double gL = std::cos(theta);
-    double gR = std::sin(theta);
+    // Fold the rear hemisphere onto the front for both stereo pan laws.
+    const double azimuth = np.spatialize && std::hypot(sx, sz) > 1e-12
+        ? std::atan2(sx, std::abs(sz)) : 0.0;
+    const double pan = 0.5 + azimuth / kPi;
+    const bool squaredPan = classicSound && np.spatialize;
+    const double gL = squaredPan ? 1.0 - pan * pan : std::cos(pan * (kPi / 2.0));
+    const double gR = squaredPan ? 1.0 - (1.0 - pan) * (1.0 - pan) : std::sin(pan * (kPi / 2.0));
 
+    if (in.channels > 1) {
+      if (squaredPan) {
+        for (std::size_t i = 0; i < in.samples.size(); i += in.channels) {
+          in.samples[i] *= static_cast<float>(gL);
+          in.samples[i + 1] *= static_cast<float>(gR);
+        }
+      } else if (!classicSound && azimuth != 0.0) {
+        // Web Audio equal-power stereo panning keeps the near channel and
+        // distributes the far channel to both speakers.
+        const int nearChannel = azimuth > 0 ? 1 : 0;
+        const int farChannel = 1 - nearChannel;
+        const float crossGain = static_cast<float>(std::sin(std::abs(azimuth)));
+        const float farGain = static_cast<float>(std::cos(azimuth));
+        for (std::size_t i = 0; i < in.samples.size(); i += 2) {
+          in.samples[i + nearChannel] += in.samples[i + farChannel] * crossGain;
+          in.samples[i + farChannel] *= farGain;
+        }
+      }
+      applyGain(in, static_cast<float>(distGain));
+      voice.block = std::move(in);
+      return;
+    }
+
+    voice.block.clear(pull.frames, 2);
+    voice.block.providedFrames = in.providedFrames;
     for (std::size_t i = 0; i < in.samples.size(); ++i) {
       const double sample = in.samples[i] * distGain;
       voice.block.samples[2 * i] = static_cast<float>(sample * gL);
@@ -832,33 +983,37 @@ struct BuiltinDspBackend::Impl {
     }
   }
 
-  static void renderCompressor(Voice &voice, const NodeParams &p, double sampleRate) {
+  static float renderCompressor(Voice &voice, const NodeParams &p, double sampleRate) {
     const double knee = std::max(0.0, double(p.knee));
     const double slope = 1.0 / std::max(1.0, double(p.ratio)) - 1.0;
-    const double attack = std::exp(-1.0 / (std::max(0.0, double(p.attack)) * sampleRate));
-    const double release = std::exp(-1.0 / (std::max(0.0, double(p.release)) * sampleRate));
+    // §16.4.11 defines these times for a ten-decibel change in gain.
+    const auto dbPerFrame = [sampleRate](float seconds) {
+      return seconds > 0.0f ? 10.0 / (seconds * sampleRate)
+                            : std::numeric_limits<double>::infinity();
+    };
+    const double attack = dbPerFrame(p.attack);
+    const double release = dbPerFrame(p.release);
     auto &out = voice.block;
     const std::size_t channels = out.channels;
+    bool hasSignal = false;
     for (std::size_t i = 0; i < out.samples.size(); i += channels) {
       double level = 0.0;
       for (std::size_t c = 0; c < channels; ++c)
         level = std::max(level, std::abs(double(out.samples[i + c])));
       double targetDb = 0.0;
-      if (level > 1e-12) {
-        const double over = 20.0 * std::log10(level) - p.threshold;
-        if (2.0 * over >= knee) {
-          targetDb = slope * over;
-        } else if (2.0 * over > -knee) {
-          const double shifted = over + 0.5 * knee;
-          targetDb = slope * shifted * shifted / (2.0 * knee);
-        }
+      if (level > 0.0) {
+        hasSignal = true;
+        const double over = std::max(0.0, 20.0 * std::log10(level) - p.threshold);
+        // A quadratic knee begins at threshold and meets the ratio line
+        // with the same slope at threshold + knee.
+        targetDb = slope * (over < knee ? over * over / (2.0 * knee) : over - 0.5 * knee);
       }
-      const double a = targetDb < voice.gainDb ? attack : release;
-      voice.gainDb += (1.0 - a) * (targetDb - voice.gainDb);
+      voice.gainDb += std::clamp(targetDb - voice.gainDb, -attack, release);
       const double gain = p.gain * std::pow(10.0, voice.gainDb / 20.0);
       for (std::size_t c = 0; c < channels; ++c)
         out.samples[i + c] = static_cast<float>(out.samples[i + c] * gain);
     }
+    return hasSignal ? static_cast<float>(voice.gainDb) : 0.0f;
   }
 
   static void applyGain(AudioBlock &out, float gain) {
@@ -874,28 +1029,39 @@ struct BuiltinDspBackend::Impl {
       if (!p.enabled || n.timeState != 1) return;
       const double inc = kTwoPi * detuned(p.frequency, p.detune) * pull.pitch / pull.sampleRate;
       if (!std::isfinite(inc)) return;
+      out.providedFrames = pull.frames;
       const bool custom = p.waveform == Waveform::Custom;
+      const bool sine = p.waveform == Waveform::Sine;
+      const double phaseStep = std::abs(inc);
+      const auto audible = audibleHarmonics(n.harmonics, phaseStep);
+      const auto *table = custom || sine ? nullptr : &builtinWaveSamples(voice, p.waveform, phaseStep);
       for (float &sample : out.samples) {
-        const double s = custom ? customSample(p, n.customGain, voice.phase)
-                                : oscSample(p.waveform, voice.phase);
-        sample = static_cast<float>(s * p.gain);
+        double value = 0.0;
+        if (custom) value = customSample(audible, voice.phase);
+        else if (table) value = tableSample(*table, voice.phase);
+        else if (phaseStep <= kPi) value = std::sin(voice.phase);
+        sample = static_cast<float>(value * p.gain);
         voice.phase += inc;
-        if (voice.phase >= kTwoPi) {
-          voice.phase -= kTwoPi;
-          if (voice.phase >= kTwoPi) voice.phase = std::fmod(voice.phase, kTwoPi);
+        if (voice.phase >= kTwoPi || voice.phase < 0.0) {
+          voice.phase = std::fmod(voice.phase, kTwoPi);
+          if (voice.phase < 0.0) voice.phase += kTwoPi;
         }
       }
       return;
     }
     case NodeKind::Buffer: {
-      out.clear(pull.frames, 1);
+      const int sourceChannels = std::max(1, p.sampleChannels);
+      const int channels = clampChannels(sourceChannels);
+      out.clear(pull.frames, channels);
       const auto &src = p.samples;
-      if (n.playState != 1 || src.empty() || p.sampleRate <= 0.0f) return;
+      const std::size_t sourceFrames = src.size() / sourceChannels;
+      if (n.playState != 1 || sourceFrames == 0 || p.sampleRate <= 0.0f) return;
       const double step = n.rate * p.sampleRate * pull.pitch / pull.sampleRate;
       if (!std::isfinite(step)) return;
-      const double length = static_cast<double>(src.size());
-      // The loop region in frames; anything degenerate loops the whole buffer.
-      double lo = 0.0, hi = length;
+      const double length = static_cast<double>(sourceFrames);
+      // A start at or past the buffer end loops the final playable sample.
+      const bool loopAtEnd = p.loop && double(p.loopStart) * p.sampleRate >= length;
+      double lo = loopAtEnd ? length - 1.0 : 0.0, hi = length;
       if (p.loop) {
         const double start = std::max(0.0, double(p.loopStart)) * p.sampleRate;
         const double end = p.loopEnd > 0.0f ? double(p.loopEnd) * p.sampleRate : length;
@@ -904,12 +1070,39 @@ struct BuiltinDspBackend::Impl {
           hi = std::min(end, length);
         }
       }
-      for (float &sample : out.samples) {
-        const auto i = std::min(static_cast<std::size_t>(voice.cursor), src.size() - 1);
-        const auto next = (i + 1) % src.size();
+      const bool oneShot = p.stopAtEnd && !p.loop;
+      if (n.bufferClock && n.bufferClock != voice.observedBufferClock) {
+        const double elapsed = *n.bufferClock;
+        // Keep the cursor (including Doppler phase) when the audio and scene
+        // clocks agree to the nearest output sample.
+        if (!voice.observedBufferClock || std::abs(elapsed - voice.renderedTo) > 0.5 / pull.sampleRate) {
+          const double frame = elapsed * n.rate * p.sampleRate;
+          voice.cursor = oneShot ? std::min(frame, length)
+                                 : std::isfinite(frame) ? std::fmod(frame, length) : 0.0;
+        }
+        voice.observedBufferClock = n.bufferClock;
+        voice.renderedTo = elapsed;
+      }
+      if (voice.observedBufferClock)
+        voice.renderedTo += double(pull.frames) / pull.sampleRate;
+      if (std::isnan(voice.cursor))
+        voice.cursor = oneShot && step < 0.0 ? length - 1.0 : p.bufferStartFrame;
+      if (!oneShot && !(voice.cursor >= 0.0 && voice.cursor < length))
+        voice.cursor = step < 0.0 ? std::max(lo, hi - 1.0) : lo;
+      for (std::size_t frame = 0; frame < out.samples.size(); frame += channels) {
+        if (oneShot && (voice.cursor < 0.0 || voice.cursor >= length)) break;
+        ++out.providedFrames;
+        const auto i = std::min(static_cast<std::size_t>(voice.cursor), sourceFrames - 1);
+        const auto next = (loopAtEnd || oneShot) && i == sourceFrames - 1 ? i : (i + 1) % sourceFrames;
         const double frac = voice.cursor - static_cast<double>(i);
-        sample = static_cast<float>(p.gain * (src[i] + (src[next] - src[i]) * frac));
+        for (int channel = 0; channel < channels; ++channel) {
+          const auto plane = channel * sourceFrames;
+          const auto a = src[plane + i];
+          const auto b = src[plane + next];
+          out.samples[frame + channel] = static_cast<float>(p.gain * (a + (b - a) * frac));
+        }
         voice.cursor += step;
+        if (oneShot) continue;
         // Crossing an edge carries at most one step past it, so a playhead
         // that starts outside the region enters it at the far edge.
         const double span = hi - lo;
@@ -923,7 +1116,11 @@ struct BuiltinDspBackend::Impl {
     }
     case NodeKind::Stream: {
       out.clear(pull.frames, 1);
-      if (!p.enabled || n.timeState != 1 || !p.input) return;
+      if (!p.input) {
+        n.measurements.channelCount = 0;
+        return;
+      }
+      if (!p.enabled || n.timeState != 1) return;
       // A live input cannot be read ahead, so a panner's Doppler pitch does
       // not apply to it.
       if (n.liveAt != renderPass) {
@@ -931,9 +1128,11 @@ struct BuiltinDspBackend::Impl {
         n.live.clear();
         const int channels = p.input(pull.frames, pull.sampleRate, n.live);
         n.liveChannels = clampChannels(channels);
+        n.measurements.channelCount = n.liveChannels;
         n.live.resize(static_cast<std::size_t>(pull.frames) * n.liveChannels, 0.0f);
       }
       out.clear(pull.frames, n.liveChannels);
+      out.providedFrames = pull.frames;
       for (std::size_t i = 0; i < out.samples.size(); ++i)
         out.samples[i] = std::isfinite(n.live[i]) ? n.live[i] * p.gain : 0.0f;
       return;
@@ -949,43 +1148,101 @@ struct BuiltinDspBackend::Impl {
         return;
       }
       mergeChannels(n, out, pull, p.gain);
-      if (n.timeState != 1) std::fill(out.samples.begin(), out.samples.end(), 0.0f);
+      if (n.timeState != 1) out.clear(pull.frames, out.channels);
       return;
+    case NodeKind::Destination:
+      if (p.maxChannelCount == 0) {
+        n.measurements.channelCount = 0;
+        out.clear(pull.frames, 1);
+        return;
+      }
+      out = sumInputs(n, pull, 0, p.maxChannelCount);
+      n.measurements.channelCount = std::min(n.measurements.channelCount, out.channels);
+      break;
     default:
       out = sumInputs(n, pull);
       break;
     }
 
-    if (n.timeState == 0 && voice.stopEpoch != n.stopEpoch) {
-      voice.stopEpoch = n.stopEpoch;
-      voice.tail = n.stopTail;
+    // §16.4.1: timing and gain apply to analysis. The bus passes through.
+    if (n.kind == NodeKind::Analyser) {
+      if (p.enabled && n.timeState == 1) analyse(n, voice);
+      return;
     }
-    if (n.kind == NodeKind::Compressor &&
-        (!p.enabled || (n.timeState != 1 && !(voice.tail > 0.0)))) {
-      n.measurements.reduction = 0.0f;
-      voice.gainDb = 0.0;
-    }
+
     if (!p.enabled) {
       // A disabled destination renders silence; a disabled processor passes
       // its input through.
-      if (n.kind == NodeKind::Destination) std::fill(out.samples.begin(), out.samples.end(), 0.0f);
+      if (n.kind == NodeKind::Destination) out.clear(pull.frames, out.channels);
+      if (n.kind == NodeKind::Compressor) {
+        n.measurements.reduction = 0.0f;
+        voice.gainDb = 0.0;
+      }
       return;
     }
-    // A stopped processor rings out for tailTime with silent input.
-    bool ringing = false;
-    if (n.timeState != 1) {
-      std::fill(out.samples.begin(), out.samples.end(), 0.0f);
-      if (n.timeState != 0 || !(voice.tail > 0.0)) return;
-      ringing = true;
+    if (hasProcessingTail(n.kind)) {
+      renderWithTail(n, voice, pull);
+    } else if (n.timeState == 1) {
+      processBlock(n, voice, pull);
+    } else {
+      out.clear(pull.frames, out.channels);
+    }
+  }
+
+  static bool hasProcessingTail(NodeKind kind) {
+    return kind == NodeKind::Biquad || kind == NodeKind::Delay ||
+           kind == NodeKind::Compressor || kind == NodeKind::WaveShaper ||
+           kind == NodeKind::Convolver;
+  }
+
+  static double tailDuration(float seconds) {
+    return std::isfinite(seconds) && seconds > 0.0f ? double(seconds) : 0.0;
+  }
+
+  void renderWithTail(Node &n, Voice &voice, const Pull &pull) {
+    AudioBlock &out = voice.block;
+    if (n.timeState == 2) {
+      out.clear(pull.frames, out.channels);
+      if (n.kind == NodeKind::Compressor) n.measurements.reduction = 0.0f;
+      return;
     }
 
-    processBlock(n, voice, pull);
-    if (ringing) {
-      voice.tail -= pull.frames / pull.sampleRate;
-      if (!(voice.tail > 0.0)) {
-        voice.tail = 0.0;
-        voice.convolver = {};
+    if (voice.tailRate != pull.sampleRate) {
+      if (voice.tailRate > 0.0) voice.tailFrames *= pull.sampleRate / voice.tailRate;
+      voice.tailRate = pull.sampleRate;
+    }
+    if (n.timeState == 0) {
+      out.clear(pull.frames, out.channels);
+      if (voice.stopEpoch != n.stopEpoch) {
+        voice.stopEpoch = n.stopEpoch;
+        const double stopFrames = n.stopTail * pull.sampleRate;
+        voice.tailFrames = voice.upstreamEnded ? std::min(voice.tailFrames, stopFrames) : stopFrames;
       }
+    } else {
+      if (out.providedFrames > 0)
+        voice.tailFrames = tailDuration(n.params.tailTime) * pull.sampleRate;
+      voice.upstreamEnded = out.providedFrames < pull.frames;
+    }
+
+    // The tail follows the last input frame, even when a finite source
+    // finishes partway through this pull.
+    const int inputFrames = out.providedFrames;
+    const int tailFrames = static_cast<int>(
+        std::min(double(pull.frames - inputFrames), std::ceil(voice.tailFrames)));
+    Pull processing = pull;
+    processing.frames = inputFrames + tailFrames;
+    if (processing.frames > 0) {
+      const auto outputSize = out.samples.size();
+      out.samples.resize(std::size_t(processing.frames) * out.channels);
+      processBlock(n, voice, processing);
+      out.samples.resize(outputSize, 0.0f);
+    }
+    out.providedFrames = processing.frames;
+    voice.tailFrames = std::max(0.0, voice.tailFrames - tailFrames);
+    if (inputFrames < pull.frames && voice.tailFrames == 0.0) {
+      voice.clearProcessorHistory();
+      if (n.kind == NodeKind::Compressor && processing.frames == 0)
+        n.measurements.reduction = 0.0f;
     }
   }
 
@@ -1009,11 +1266,6 @@ struct BuiltinDspBackend::Impl {
       out.samples.resize(pull.frames);
       break;
     }
-    case NodeKind::Analyser:
-      // The meter sees the input, and the processing gain scales the output.
-      analyse(n, voice);
-      applyGain(out, p.gain);
-      break;
     case NodeKind::Convolver:
       if (p.impulseResponse.empty())
         std::fill(out.samples.begin(), out.samples.end(), 0.0f);
@@ -1021,14 +1273,14 @@ struct BuiltinDspBackend::Impl {
         convolve(voice, n, pull.sampleRate);
       break;
     case NodeKind::Biquad: {
-      const auto c = computeBiquad(p.filterType, p.frequency, p.q, p.detune, pull.sampleRate);
+      const auto c = computeBiquad(p.filterType, p.frequency, p.q, p.detune, p.gain, pull.sampleRate);
       if (voice.biquad.size() != static_cast<std::size_t>(out.channels))
         voice.biquad.assign(out.channels, BiquadHistory{});
       for (std::size_t i = 0; i < out.samples.size(); ++i) {
         auto &h = voice.biquad[i % out.channels];
         const double x = out.samples[i];
         double y = c.b0 * x + c.b1 * h.x1 + c.b2 * h.x2 - c.a1 * h.y1 - c.a2 * h.y2;
-        if (!std::isfinite(y)) {
+        if (!std::isfinite(y) || std::abs(y) > std::numeric_limits<float>::max()) {
           // One non-finite sample would otherwise stay in the feedback state
           // forever: drop it and restart the filter from silence.
           h = BiquadHistory{};
@@ -1039,7 +1291,7 @@ struct BuiltinDspBackend::Impl {
         h.x1 = x;
         h.y2 = h.y1;
         h.y1 = y;
-        out.samples[i] = static_cast<float>(y * p.gain);
+        out.samples[i] = static_cast<float>(y);
       }
       break;
     }
@@ -1048,11 +1300,13 @@ struct BuiltinDspBackend::Impl {
       applyGain(out, p.gain);
       break;
     case NodeKind::Compressor:
-      renderCompressor(voice, p, pull.sampleRate);
-      n.measurements.reduction = static_cast<float>(voice.gainDb);
+      n.measurements.reduction = renderCompressor(voice, p, pull.sampleRate);
       break;
     case NodeKind::WaveShaper: {
-      if (p.curve.empty()) break;
+      if (p.curve.empty()) {
+        applyGain(out, p.gain);
+        break;
+      }
       if (p.oversample > 1 && !n.oversampleFilter.empty()) {
         oversampleShape(n, voice);
         break;
@@ -1151,15 +1405,35 @@ struct BuiltinDspBackend::Impl {
     return &voice.block;
   }
 
+  bool startRenderBlock(int frames, float sampleRate) {
+    if (frames <= 0 || !std::isfinite(sampleRate) || sampleRate <= 0.0f) return false;
+    ++renderPass;
+    return true;
+  }
+
   void render(NodeHandle destination, int frames, float sampleRate, int channels,
               std::vector<float> &out) {
-    frames = std::max(0, frames);
+    const bool started = startRenderBlock(frames, sampleRate);
+    renderDestination(destination, frames, sampleRate, channels, started, out);
+  }
+
+  void renderDestination(NodeHandle destination, int frames, float sampleRate, int channels,
+                         bool started, std::vector<float> &out) {
     AudioBlock output;
-    output.clear(frames, channels);
-    if (frames > 0 && std::isfinite(sampleRate) && sampleRate > 0.0f) {
-      ++renderPass;
-      if (const auto *block = renderNode(destination, {frames, sampleRate}))
-        mixInto(output, *block, ChannelInterpretation::Speakers);
+    output.clear(std::max(0, frames), channels);
+    if (started) {
+      if (const auto *block = renderNode(destination, {frames, sampleRate})) {
+        const Node &node = nodes.at(destination);
+        const int capacity = node.kind == NodeKind::Destination ? node.params.maxChannelCount : channels;
+        if (channels <= capacity) {
+          mixInto(output, *block, ChannelInterpretation::Speakers);
+        } else if (capacity > 0) {
+          AudioBlock device;
+          device.clear(frames, capacity);
+          mixInto(device, *block, ChannelInterpretation::Speakers);
+          mixInto(output, device, ChannelInterpretation::Discrete);
+        }
+      }
     }
     out = std::move(output.samples);
   }
@@ -1174,13 +1448,15 @@ NodeHandle BuiltinDspBackend::createNode(NodeKind kind,
   Node n;
   n.kind = kind;
   n.params = params;
+  if (kind == NodeKind::Destination)
+    n.params.maxChannelCount = std::clamp(params.maxChannelCount, 0, kMaxAudioChannels);
   if (kind == NodeKind::Convolver) prepareImpulse(n);
   if (kind == NodeKind::WaveShaper) {
     n.params.oversample = params.oversample == 4 ? 4 : params.oversample == 2 ? 2 : 1;
     prepareOversample(n);
   }
   if (kind == NodeKind::Oscillator && params.waveform == Waveform::Custom)
-    n.customGain = periodicWaveGain(params);
+    preparePeriodicWave(n);
   impl_->nodes.emplace(h, std::move(n));
   return h;
 }
@@ -1230,6 +1506,20 @@ void BuiltinDspBackend::setParam(NodeHandle node, Param param, float value) {
   case Param::Detune:     it->second.params.detune             = value; break;
   case Param::Q:          it->second.params.q                  = value; break;
   case Param::Gain:       it->second.params.gain               = value; break;
+  case Param::MaxChannelCount:
+    if (it->second.kind == NodeKind::Destination && std::isfinite(value)) {
+      const int capacity = static_cast<int>(std::clamp(value, 0.0f, float(kMaxAudioChannels)));
+      it->second.params.maxChannelCount = capacity;
+      auto &reported = it->second.measurements.channelCount;
+      if (reported >= 0 || capacity == 0) reported = std::clamp(reported, 0, capacity);
+    }
+    break;
+  case Param::BiquadFilterType:
+    if (it->second.kind == NodeKind::Biquad &&
+        value >= static_cast<float>(FilterType::Lowpass) &&
+        value <= static_cast<float>(FilterType::Allpass))
+      it->second.params.filterType = static_cast<FilterType>(value);
+    break;
   case Param::Enabled:
     if (it->second.kind == NodeKind::Convolver && it->second.params.enabled && value == 0)
       for (auto &[path, voice] : it->second.voices) voice.convolver = {};
@@ -1255,6 +1545,8 @@ void BuiltinDspBackend::setParam(NodeHandle node, Param param, float value) {
   case Param::MinBack:           it->second.params.minBack             = value; break;
   case Param::MaxFront:          it->second.params.maxFront            = value; break;
   case Param::MaxBack:           it->second.params.maxBack             = value; break;
+  case Param::EllipsoidLocalDistance: it->second.params.ellipsoidLocalDistance = value; break;
+  case Param::EllipsoidLocalCosine:   it->second.params.ellipsoidLocalCosine   = value; break;
   case Param::Hrtf:              it->second.params.hrtf = value != 0.0f; break;
   case Param::InterauralDistance: it->second.params.interauralDistance = value; break;
   case Param::TailTime:          it->second.params.tailTime            = value; break;
@@ -1268,23 +1560,28 @@ void BuiltinDspBackend::setParam(NodeHandle node, Param param, float value) {
   }
   case Param::PlaybackState: {
     const int st = value == 1.0f ? 1 : value == 2.0f ? 2 : 0;
-    const float tail = it->second.params.tailTime;
-    const bool rings = std::isfinite(tail) && tail > 0.0f;
     Node &n = it->second;
     if (st == 0 && n.timeState != 0) {
-      // The stop edge: ring out for tailTime, or clear the convolution history.
       ++n.stopEpoch;
-      n.stopTail = rings ? double(tail) : 0.0;
-      if (!rings)
-        for (auto &[path, voice] : n.voices) voice.convolver = {};
+      n.stopTail = Impl::tailDuration(n.params.tailTime);
     }
-    if (st != 0)
+    if (st != 0 && n.timeState == 0)
       for (auto &[path, voice] : n.voices) {
-        voice.tail = 0.0;
+        voice.tailFrames = 0.0;
+        voice.upstreamEnded = false;
         voice.stopEpoch = n.stopEpoch;
+        if (Impl::hasProcessingTail(n.kind)) voice.clearProcessorHistory();
       }
-    if (st == 0 && it->second.kind == NodeKind::Buffer)
-      for (auto &[path, voice] : it->second.voices) voice.cursor = 0.0;
+    if (st == 0 && n.kind == NodeKind::Buffer) {
+      n.params.bufferStartFrame = 0.0;
+      n.bufferClock.reset();
+      for (auto &[path, voice] : n.voices) {
+        voice.cursor = std::numeric_limits<double>::quiet_NaN();
+        voice.observedBufferClock.reset();
+      }
+    }
+    if (st == 0 && n.kind == NodeKind::Oscillator)
+      for (auto &[path, voice] : n.voices) voice.phase = 0.0;
     it->second.playState = st;
     it->second.timeState = st;
     break;
@@ -1339,6 +1636,8 @@ void BuiltinDspBackend::setParam(NodeHandle node, Param param, float value) {
       it->second.params.distanceModel = DistanceModel::Linear;
     else if (value == static_cast<float>(DistanceModel::Exponential))
       it->second.params.distanceModel = DistanceModel::Exponential;
+    else if (value == static_cast<float>(DistanceModel::Ellipsoid))
+      it->second.params.distanceModel = DistanceModel::Ellipsoid;
     else
       it->second.params.distanceModel = DistanceModel::Inverse;
     break;
@@ -1365,8 +1664,7 @@ void BuiltinDspBackend::setWaveform(NodeHandle node, const NodeParams &params) {
   n.params.waveform = params.waveform;
   n.params.optionsReal = params.optionsReal;
   n.params.optionsImag = params.optionsImag;
-  n.customGain =
-      params.waveform == Waveform::Custom ? periodicWaveGain(n.params) : 0.0;
+  preparePeriodicWave(n);
 }
 
 void BuiltinDspBackend::setImpulseResponse(NodeHandle node,
@@ -1379,10 +1677,28 @@ void BuiltinDspBackend::setImpulseResponse(NodeHandle node,
   for (auto &[path, voice] : n.voices) voice.convolver = {};
 }
 
+void BuiltinDspBackend::setWaveShaperCurve(NodeHandle node, const std::vector<float> &curve) {
+  const auto it = impl_->nodes.find(node);
+  if (it == impl_->nodes.end() || it->second.kind != NodeKind::WaveShaper) return;
+  Node &n = it->second;
+  if (n.params.curve == curve) return;
+  const bool bypassChanged = n.params.curve.empty() != curve.empty();
+  n.params.curve = curve;
+  if (bypassChanged)
+    for (auto &[path, voice] : n.voices) voice.oversample = {};
+}
+
+void BuiltinDspBackend::setBufferClock(NodeHandle node, double elapsed) {
+  const auto it = impl_->nodes.find(node);
+  if (it == impl_->nodes.end() || it->second.kind != NodeKind::Buffer) return;
+  if (std::isfinite(elapsed) && elapsed >= 0.0) it->second.bufferClock = elapsed;
+}
+
 void BuiltinDspBackend::setAudioInput(NodeHandle node, AudioInputCallback input) {
   const auto it = impl_->nodes.find(node);
   if (it == impl_->nodes.end() || it->second.kind != NodeKind::Stream) return;
   it->second.params.input = std::move(input);
+  it->second.measurements.channelCount = 0;
   it->second.live.clear();
   it->second.liveAt = 0;
 }
@@ -1410,6 +1726,17 @@ void BuiltinDspBackend::renderStereo(NodeHandle destination, int frames,
 void BuiltinDspBackend::renderChannels(NodeHandle destination, int frames, float sampleRate,
                                        int channels, std::vector<float> &out) {
   impl_->render(destination, frames, sampleRate, clampChannels(channels), out);
+}
+
+void BuiltinDspBackend::renderChannelsBatch(std::span<const NodeHandle> destinations,
+                                            int frames, float sampleRate, int channels,
+                                            std::vector<std::vector<float>> &out) {
+  out.resize(destinations.size());
+  if (destinations.empty()) return;
+  const bool started = impl_->startRenderBlock(frames, sampleRate);
+  channels = clampChannels(channels);
+  for (std::size_t i = 0; i < destinations.size(); ++i)
+    impl_->renderDestination(destinations[i], frames, sampleRate, channels, started, out[i]);
 }
 
 } // namespace x3d::runtime

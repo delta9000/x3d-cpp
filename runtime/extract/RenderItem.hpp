@@ -12,6 +12,7 @@
 #include "TextureResolver.hpp"
 #include "TextureTransform2D.hpp"
 #include "Topology.hpp"
+#include "Vec3.hpp"
 #include "x3d/core/X3Dtypes.hpp"
 #include "X3DFieldValue.hpp"
 #include <algorithm>
@@ -111,13 +112,18 @@ struct MeshData {
   // when the geometry's tangent node resolved for every corner; empty
   // otherwise (never generated).
   std::vector<SFVec4f> tangents;
+  // Primary surface coordinates, or atlas coordinates for Text glyphs.
   std::vector<SFVec2f> texcoords;
+  // Appearance texture coordinates, including the independent Text mapping.
   std::vector<std::vector<SFVec2f>> texcoordSets;
   // §33 TextureCoordinate3D / TextureCoordinate4D (divided by w): the authored
   // 3D texture coordinate of each emitted position, parallel to `positions`;
   // empty when the geometry has none. texCoords3Of() (Texture3D.hpp) supplies
   // the §33.2.4 default otherwise. `texcoords` keeps their (s, t).
   std::vector<SFVec3f> texcoords3;
+  // Authored 3D channels in MultiTextureCoordinate order. Empty entries
+  // preserve the positions of 2D and generated channels.
+  std::vector<std::vector<SFVec3f>> texcoordSets3;
   std::vector<SFColorRGBA> colors;
   // §24.4.3 FogCoordinate: the authored fog depth of each emitted position, in
   // [0,1] (0 = unfogged, 1 = the fog colour), replacing the depth derived from
@@ -394,6 +400,11 @@ struct TextureRef {
   // is never called for them and resolvedPixels remains makeFailed() for inline
   // sources — consumers must check source == Source::Inline first.
   TexturePixelResult resolvedPixels;
+  // URL of this successful decode, empty while recycling a previous surface.
+  std::string resolvedUrl;
+  // A refresh can still be waiting for new pixels while the last surface is
+  // available for drawing. The extractor retries it on later frames.
+  bool refreshPending = false;
 
   // the full §18.4.9 sampler descriptor. Populated by
   // MaterialSystem::refOf() from the source texture node's
@@ -408,11 +419,12 @@ struct TextureRef {
   // geometry's texCoord field was a TextureCoordinateGenerator (rather than an
   // explicit TextureCoordinate), hasTexCoordGen is true and texCoordGen carries
   // the mode+parameter so the renderer computes per-vertex UVs from view state.
-  // When false, the consumer uses MeshData::texcoords (authored or default).
+  // Otherwise ordinary draws use MeshData::texcoords. Point sprites supply
+  // their own footprint UVs.
   bool hasTexCoordGen = false;
   TexCoordGenDesc texCoordGen;
-  TextureTransform2DParams
-      generatedTransform; // applied by consumer after generation
+  // Applied by the consumer to generated coordinates and point sprite UVs.
+  TextureTransform2DParams generatedTransform;
 
   // URL provenance. SceneExtractor fills baseUrl from the originating node,
   // falling back to its configured base. Movie consumers use it too. Neither
@@ -476,12 +488,8 @@ struct PhysicalParams {
   bool operator==(const PhysicalParams &) const = default;
 };
 
-// §12.4.6 LineProperties / §12.4.8 PointProperties. These are
-// Appearance children carrying renderer styling
-// had nowhere to put — so every IndexedLineSet drew 1px and every PointSet a
-// single pixel. Surfaced here (per-Appearance, alongside the material) and
-// honoured by the reference consumers (cpu_raster line/point raster; PoC
-// glLineWidth/gl_PointSize). Additive: defaults are the identity (no scaling).
+// §12.4.4 LineProperties and §12.4.7 PointProperties are Appearance
+// children. The reference renderers use the defaults for one-pixel primitives.
 struct LinePropertiesDesc {
   bool applied = true;              // LineProperties.applied
   int linetype = 1;                 // LineProperties.linetype (unused: only solid)
@@ -490,10 +498,11 @@ struct LinePropertiesDesc {
 };
 
 struct PointPropertiesDesc {
-  SFVec3f attenuation{1.0f, 0.0f, 0.0f}; // (A, B, C): size = A + B*d + C*d^2 after scale
+  SFVec3f attenuation{1.0f, 0.0f, 0.0f}; // (A, B, C): nominal size / (A + B*d + C*d^2)
   float pointSizeScaleFactor = 1.0f;
   float pointSizeMinValue = 1.0f;
   float pointSizeMaxValue = 1.0f;
+  bool sprite = false; // PointSet with PointProperties and an Appearance texture.
   bool operator==(const PointPropertiesDesc &) const = default;
 };
 
@@ -547,9 +556,8 @@ struct MaterialDesc {
   // backMaterial: X3D v4 Appearance.backMaterial. Uses unique_ptr to
   // avoid incomplete-type issue with self-referential optional<MaterialDesc>.
   std::unique_ptr<MaterialDesc> backMaterial;
-  // backMaterialConstraintMet: true iff backMaterial is the same model type and
-  // the same texture slot set as the front (design §2 diagnostic — enforcement
-  // is the consumer's call). Default true = no back material (trivially met).
+  // An explicit backMaterial is valid when both sides use the same one-sided
+  // material class and each authored texture reference and mapping agrees.
   bool backMaterialConstraintMet = true;
 
   // §12.4.6 / §12.4.8 line + point styling, read from the
@@ -637,7 +645,7 @@ inline bool TextureRef::operator==(const TextureRef &o) const {
          texture3DMatrix == o.texture3DMatrix &&
          resolvedPixels.status == o.resolvedPixels.status &&
          resolvedPixels.pixels == o.resolvedPixels.pixels &&
-         extSampler == o.extSampler && hasTexCoordGen == o.hasTexCoordGen &&
+         resolvedUrl == o.resolvedUrl && refreshPending == o.refreshPending && extSampler == o.extSampler && hasTexCoordGen == o.hasTexCoordGen &&
          texCoordGen == o.texCoordGen && generatedTransform == o.generatedTransform &&
          baseUrl == o.baseUrl && refreshGeneration == o.refreshGeneration;
 }
@@ -719,9 +727,11 @@ struct LightDesc {
 
   SFVec3f worldDirection{0.0f, 0.0f, -1.0f}; // normalized, world frame.
   SFVec3f worldLocation{0.0f, 0.0f, 0.0f};   // world frame (Point/Spot).
-  // Point/Spot, for world distance d: 1 / max(c1 + c2 d + c3 d^2, 1). §17.2.2.3
-  // measures the distance in the light's coordinate system, so under an
-  // ancestor scale s the authored c2 and c3 arrive as c2 / s and c3 / s^2.
+  // Point/Spot: map world displacements into the light's frame scaled by
+  // the largest axis scale s. The radius is in these scaled units and the
+  // authored linear and quadratic coefficients arrive divided by s and s².
+  // Use worldLocation and worldDirection for the shading vectors.
+  Mat4 worldToFalloff = Mat4::identity();
   SFVec3f attenuation{1.0f, 0.0f, 0.0f};
 
   float radius = 100.0f;     // Point/Spot, world units (authored radius x s).
@@ -744,37 +754,34 @@ struct LightDesc {
   bool operator==(const LightDesc &) const = default;
 };
 
-// lightFalloff — the ISO/IEC 19775-1 §17.2.2.3 per-light factor
-// on_i x attenuation_i x spot_i at a world point, for checking a shader
-// against the CPU. It multiplies the light's ambient, diffuse and specular
-// terms alike. Directional lights return 1. Point and spot lights return 0
-// beyond `radius` and otherwise 1 / max(a0 + a1 d + a2 d^2, 1) for world
-// distance d (radius and coefficients are already resolved to world units
-// by the light's ancestor scale, so this equals the clause's distance in the
-// light's coordinate system); spot lights then multiply 0 at or beyond
-// cutOffAngle, 1 within beamWidth, and
-// (angle - cutOffAngle) / (beamWidth - cutOffAngle) between them. Scope is
-// not checked here: that is LightFrame's set membership (lightApplies).
-inline float lightFalloff(const LightDesc &L, const SFVec3f &pointWorld) {
-  if (L.type == LightDesc::Type::Directional) return 1.0f;
-  const float dx = pointWorld.x - L.worldLocation.x;
-  const float dy = pointWorld.y - L.worldLocation.y;
-  const float dz = pointWorld.z - L.worldLocation.z;
-  const float d = std::sqrt(dx * dx + dy * dy + dz * dz);
-  if (d > L.radius) return 0.0f;
-  const float denom = L.attenuation.x + L.attenuation.y * d + L.attenuation.z * d * d;
+// §17.2.2.3: radius, distance attenuation and spot angle use the same
+// light frame. The caller supplies the spot axis only for a spotlight.
+inline float positionalLightFalloff(const SFVec3f &fromLight, float radius,
+                                    const SFVec3f &attenuation, const SFVec3f *spotAxis,
+                                    float beamWidth, float cutOffAngle) {
+  const float d = vec3::length(fromLight);
+  if (d > radius) return 0.0f;
+  const float denom = attenuation.x + attenuation.y * d + attenuation.z * d * d;
   float factor = 1.0f / std::max(denom, 1.0f);
-  if (L.type == LightDesc::Type::Spot) {
-    if (d <= 0.0f) return factor; // at the apex every direction is on-axis
-    const float cosAngle = (dx * L.worldDirection.x + dy * L.worldDirection.y +
-                            dz * L.worldDirection.z) / d;
+  if (spotAxis && d > 0.0f) {
+    const float cosAngle = vec3::dot(fromLight, vec3::normalize(*spotAxis)) / d;
     const float angle = std::acos(std::clamp(cosAngle, -1.0f, 1.0f));
-    const float cutOff = L.cutOffAngle;
-    const float beam = L.beamWidth;
-    if (angle >= cutOff) return 0.0f;
-    if (angle > beam && cutOff > beam) factor *= (angle - cutOff) / (beam - cutOff);
+    if (angle >= cutOffAngle) return 0.0f;
+    if (angle > beamWidth && cutOffAngle > beamWidth)
+      factor *= (angle - cutOffAngle) / (beamWidth - cutOffAngle);
   }
   return factor;
+}
+
+// Scope is applied separately by LightFrame set membership.
+inline float lightFalloff(const LightDesc &light, const SFVec3f &pointWorld) {
+  if (light.type == LightDesc::Type::Directional) return 1.0f;
+  const SFVec3f fromLight = light.worldToFalloff.transformDirection(
+      vec3::sub(pointWorld, light.worldLocation));
+  const SFVec3f axis = light.worldToFalloff.transformDirection(light.worldDirection);
+  return positionalLightFalloff(fromLight, light.radius, light.attenuation,
+                                light.type == LightDesc::Type::Spot ? &axis : nullptr,
+                                light.beamWidth, light.cutOffAngle);
 }
 
 // LightFrame — one coherent, immutable view of the lights and which of them
@@ -1153,8 +1160,8 @@ struct BackgroundDesc {
 // FogDesc — the bound Fog's colour/type/range (§24.4.2), read reflection-
 // generic. `visibilityRange` is surfaced already scaled into world units: the
 // spec defines it in the Fog node's local frame, so the extractor multiplies it
-// by the Fog's world scale (uniform scale exact; non-uniform uses the mean
-// upper-3x3 column norm). visibilityRange 0 disables fog.
+// by the mean ancestor scale. Apply worldToFogDistance to the displacement
+// from viewer to fragment before comparing with this scaled range.
 struct FogDesc {
   // §24.4.2 fogType: LINEAR=0, EXPONENTIAL=1 (matches ShaderUniformVocabulary
   // "FogDesc.fogType enum (LINEAR=0, EXPONENTIAL=1)").
@@ -1167,10 +1174,12 @@ struct FogDesc {
   // True when the fog differs from the previous one handed out for the same
   // layer (fog(layer), or the previous delta() for RenderDelta).
   bool fogChanged = false;
+  Mat4 worldToFogDistance = Mat4::identity();
 
-  // Value equality over everything above except fogChanged.
+  // Value equality omits the change notification flag.
   bool sameValue(const FogDesc &o) const {
-    return color == o.color && fogType == o.fogType && visibilityRange == o.visibilityRange;
+    return color == o.color && fogType == o.fogType && visibilityRange == o.visibilityRange &&
+           worldToFogDistance == o.worldToFogDistance;
   }
 };
 
@@ -1284,6 +1293,9 @@ struct LocalFogDesc {
   float visibilityRange = 0.0f; // world units; 0 disables fog.
   const X3DNode *scopeRoot = nullptr; // enclosing grouping node; not placement identity.
   PathKey scopePath{}; // full root..enclosing-group chain; empty = scene-wide.
+  Mat4 worldToFogDistance = Mat4::identity(); // same distance units as FogDesc
+
+  bool operator==(const LocalFogDesc &) const = default;
 };
 
 // ClipPlaneDesc / ClipPlaneList — the enabled ClipPlanes in scope for a

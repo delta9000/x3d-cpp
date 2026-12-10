@@ -14,6 +14,7 @@
 #include "AssetResolver.hpp"
 #include "GeometryBounds.hpp"
 #include "Mat4.hpp"
+#include "MediaTimeSystem.hpp"
 #include "MovieDecoder.hpp"         // MovieTexture frame-decode seam (ADR-0041)
 #include "PlMpegMovieDecoder.hpp"
 #include "RenderItem.hpp"
@@ -314,6 +315,21 @@ x3d::runtime::extract::ShaderValidator makeGlShaderValidator(std::shared_ptr<boo
   };
 }
 
+x3d::runtime::extract::ShaderValidation compileAuthorStage(
+    const x3d::runtime::extract::ShaderStageDesc &stage) {
+  const GLenum type = glStageOf(stage.stage);
+  if (!type) return {false, "unsupported shader stage"};
+  if ((type == GL_TESS_CONTROL_SHADER || type == GL_TESS_EVALUATION_SHADER) &&
+      !GLAD_GL_ARB_tessellation_shader)
+    return {false, "tessellation stages need OpenGL 4.0 or ARB_tessellation_shader"};
+  std::string error;
+  if (const GLuint shader = compileShader(type, stage.source, "author", &error)) {
+    glDeleteShader(shader);
+    return {true, {}};
+  }
+  return {false, std::move(error)};
+}
+
 GLuint linkProgram(GLuint vs, GLuint fs) {
   GLuint p = glCreateProgram();
   glAttachShader(p, vs);
@@ -579,6 +595,7 @@ struct EyeLight {
   float ambientIntensity = 0.0f; // §17.2.2.5: scales the ambient term alone.
   bool positional = false;
   SFVec3f posEye{0.0f, 0.0f, 0.0f};
+  Mat4 eyeToFalloff = Mat4::identity();
   SFVec3f attenuation{1.0f, 0.0f, 0.0f};
   float radius = 100.0f;
   bool spot = false;
@@ -629,6 +646,7 @@ inline constexpr int kMaxBgBands = 8;
 // masks the ones out of its scope (§17.2.1.2, uLightMask).
 std::vector<EyeLight> buildEyeLights(const std::vector<ex::LightDesc> &lights,
                                      const Mat4 &view, bool headlightOn) {
+  const Mat4 eyeToWorld = view.inverse();
   std::vector<EyeLight> out;
   // Reserve a slot for the headlight so it is never dropped by the cap.
   const std::size_t cap = headlightOn ? static_cast<std::size_t>(kMaxLights - 1)
@@ -640,6 +658,7 @@ std::vector<EyeLight> buildEyeLights(const std::vector<ex::LightDesc> &lights,
     if (L.type != ex::LightDesc::Type::Directional) {
       e.positional = true;
       e.posEye = view.transformPoint(L.worldLocation);
+      e.eyeToFalloff = L.worldToFalloff * eyeToWorld;
       e.attenuation = L.attenuation;
       e.radius = L.radius;
       e.spot = L.type == ex::LightDesc::Type::Spot;
@@ -996,14 +1015,17 @@ int multiTextureModeCode(std::string token) {
   return 0; // MODULATE, the default (and any unknown token).
 }
 
-// MovieTexture decode state (ADR-0041). The MovieDecoder owns per-URL codec
-// contexts; here we own one persistent GL texture per movie URL that we re-upload
-// each frame — unlike a still image, a movie frame changes every tick, so the
-// upload-once Url cache does not apply.
+// Keep decoder and GL texture caches separate for each document directory.
 struct MovieState {
-  ex::MovieDecoder decoder;
-  double mediaTime = 0.0;                            // seconds into the clip, this frame.
-  std::unordered_map<std::string, GLuint> texByUrl;  // 0 = not yet created.
+  struct Directory {
+    ex::MovieDecoder decoder;
+    std::unordered_map<std::string, std::array<GLuint, 2>> textures;
+  };
+  static constexpr std::uint32_t kMaxSide = 16384;
+  std::string rootBase;
+  x3d::runtime::X3DExecutionContext *context = nullptr;
+  const x3d::runtime::MediaTimeSystem *timing = nullptr;
+  std::unordered_map<std::string, Directory> directories;
 };
 
 // Create-or-update a GL texture from a decoded movie frame (bottom-left RGBA8 per
@@ -1012,8 +1034,8 @@ struct MovieState {
 // width x height RGBA8 texels, or whose size is out of range, is not uploaded.
 GLuint uploadMovieFrame(GLuint tex, const ex::VideoFrame &f, bool repeatS,
                         bool repeatT, bool srgb) {
-  constexpr std::uint32_t kMaxSide = 16384;
-  if (f.width == 0 || f.height == 0 || f.width > kMaxSide || f.height > kMaxSide ||
+  if (f.width == 0 || f.height == 0 ||
+      f.width > MovieState::kMaxSide || f.height > MovieState::kMaxSide ||
       f.rgba.size() / 4 / f.width < f.height)
     return tex;
   const GLint internalFmt = srgb ? GL_SRGB8_ALPHA8 : GL_RGBA;
@@ -1080,20 +1102,31 @@ GLuint resolveTexRef(const ex::TextureRef *pick, TextureCache &caches,
   // and upload it. Pending holds the cached frame; Failed falls
   // through the url fallback list (and ultimately to the white fallback).
   if (pick->source == ex::TextureRef::Source::Movie) {
-    if (!movie || !movie->decoder) return 0;
-    for (const std::string &url : pick->url) {
-      if (url.empty()) continue;
-      ex::FrameResult fr = movie->decoder(url, movie->mediaTime);
-      if (fr.pending()) {
-        auto it = movie->texByUrl.find(url);
-        return it != movie->texByUrl.end() ? it->second : 0;
-      }
-      if (fr.failed()) continue;
-      GLuint &tex = movie->texByUrl[url];
-      tex = uploadMovieFrame(tex, fr.frame, pick->repeatS, pick->repeatT, srgb);
-      return tex;
+    if (!movie || pick->url.empty()) return 0;
+    const auto &base = pick->baseUrl.empty() ? movie->rootBase : pick->baseUrl;
+    auto [entry, inserted] = movie->directories.try_emplace(base);
+    auto &directory = entry->second;
+    if (inserted)
+      directory.decoder = x3d::runtime::io::plmpeg::makePlMpegMovieDecoder(makeLocalFileResolver(base));
+    const auto owner = pick->sourceNode.lock();
+    auto *node = dynamic_cast<x3d::nodes::MovieTexture *>(owner.get());
+    const double time = node && movie->timing ? movie->timing->movieFrameTime(*node) : 0.0;
+    std::size_t chosen;
+    const auto result = ex::decodeMovieCandidates(directory.decoder, pick->url, time,
+                                                   &chosen, MovieState::kMaxSide);
+    if (result.failed()) return 0;
+    const auto &url = pick->url[chosen];
+    const std::size_t format = srgb ? 1 : 0;
+    if (result.pending()) {
+      const auto cached = directory.textures.find(url);
+      return cached == directory.textures.end() ? 0 : cached->second[format];
     }
-    return 0;
+    if (node && movie->context && std::isfinite(result.durationSeconds) &&
+        result.durationSeconds > 0.0 && result.durationSeconds != node->getDuration_changed())
+      x3d::runtime::reportMovieDuration(*movie->context, *node, result.durationSeconds);
+    GLuint &texture = directory.textures[url][format];
+    texture = uploadMovieFrame(texture, result.frame, pick->repeatS, pick->repeatT, srgb);
+    return texture;
   }
 
   if (pick->source == ex::TextureRef::Source::Inline) {
@@ -1876,6 +1909,7 @@ int main(int argc, char **argv) {
   // Light up the full behavior runtime (TimeSensor clock, interpolators,
   // followers, event utilities, view-dependent, key sensors, viewpoint bind) so
   // authored animation/sensors actually run — then add the interactive systems.
+  meshOptions.shaders.compiler = compileAuthorStage;
   x3d::runtime::attachStandardRuntime(scene, ctx, nullptr, {}, {}, meshOptions.shaders);
   auto navSys = x3d::runtime::attachInteractive(scene, ctx);
   InputBridge input(ctx, win, navSys);
@@ -1974,6 +2008,7 @@ int main(int argc, char **argv) {
   const GLint uFogColor       = phongProg ? glGetUniformLocation(phongProg, "uFogColor") : -1;
   const GLint uFogType        = phongProg ? glGetUniformLocation(phongProg, "uFogType") : -1;
   const GLint uFogRange       = phongProg ? glGetUniformLocation(phongProg, "uFogVisibilityRange") : -1;
+  const GLint uFogFrame = phongProg ? glGetUniformLocation(phongProg, "uEyeToFogDistance") : -1;
 
   // X3D 4.1 GaussianSplats: instanced screen quads (splat.vert / splat.frag)
   // fed with the SDK's sorted screen-space splats each frame.
@@ -2107,11 +2142,8 @@ int main(int argc, char **argv) {
   const GLint uUnlitFogColor = unlitProg ? glGetUniformLocation(unlitProg, "uFogColor") : -1;
   const GLint uUnlitFogType  = unlitProg ? glGetUniformLocation(unlitProg, "uFogType") : -1;
   const GLint uUnlitFogRange = unlitProg ? glGetUniformLocation(unlitProg, "uFogVisibilityRange") : -1;
+  const GLint uUnlitFogFrame = unlitProg ? glGetUniformLocation(unlitProg, "uEyeToFogDistance") : -1;
   // §12.4.8 PointProperties → gl_PointSize (unlit.vert).
-  const GLint uUnlitPointScale = unlitProg ? glGetUniformLocation(unlitProg, "uPointSizeScale") : -1;
-  const GLint uUnlitPointAtten = unlitProg ? glGetUniformLocation(unlitProg, "uPointAttenuation") : -1;
-  const GLint uUnlitPointMin   = unlitProg ? glGetUniformLocation(unlitProg, "uPointSizeMin") : -1;
-  const GLint uUnlitPointMax   = unlitProg ? glGetUniformLocation(unlitProg, "uPointSizeMax") : -1;
 
   // PBR program (lit.vert / pbr.frag)
   // Swap-test seam: --pbr-shader / X3D_POC_PBR_SHADER selects an alternate
@@ -2208,6 +2240,7 @@ int main(int argc, char **argv) {
   const GLint uPbrFogColor     = pbrProg ? glGetUniformLocation(pbrProg, "uFogColor") : -1;
   const GLint uPbrFogType      = pbrProg ? glGetUniformLocation(pbrProg, "uFogType") : -1;
   const GLint uPbrFogRange     = pbrProg ? glGetUniformLocation(pbrProg, "uFogVisibilityRange") : -1;
+  const GLint uPbrFogFrame = pbrProg ? glGetUniformLocation(pbrProg, "uEyeToFogDistance") : -1;
   // PBR texture slots (unit 0=baseColor, 1=normal, 2=emissive, 3=metallicRoughness, 4=occlusion).
   const GLint uPbrBaseColorTex = pbrProg ? glGetUniformLocation(pbrProg, "uBaseColorTex") : -1;
   const GLint uPbrNormalTex    = pbrProg ? glGetUniformLocation(pbrProg, "uNormalTex") : -1;
@@ -2400,10 +2433,10 @@ int main(int argc, char **argv) {
   // a resolver that returns Pending without blocking the frame.
   ex::AssetResolver assetResolver = makeLocalFileResolver(dirOf(scenePath));
   TextureCache texCache;
-  // MovieTexture decode (ADR-0041): Backend A (pl_mpeg) wired to the same
-  // local-file resolver. mediaTime is set each frame from the render clock below.
   MovieState movieState;
-  movieState.decoder = x3d::runtime::io::plmpeg::makePlMpegMovieDecoder(assetResolver);
+  movieState.rootBase = sceneDir;
+  movieState.context = &ctx;
+  movieState.timing = ctx.findSystem<x3d::runtime::MediaTimeSystem>();
 
   // 5. Render loop.
   double t0 = glfwGetTime();
@@ -2810,6 +2843,7 @@ int main(int argc, char **argv) {
         int lightType[kMaxLights] = {0}; // 0 directional, 1 point, 2 spot.
         float lightPos[kMaxLights * 3] = {0};
         float lightAtt[kMaxLights * 3] = {0};
+        float lightEyeToFalloff[kMaxLights * 9] = {0};
         float lightRadius[kMaxLights] = {0};
         float lightCone[kMaxLights * 2] = {0};
         for (int i = 0; i < numLights && i < kMaxLights; ++i) {
@@ -2830,6 +2864,9 @@ int main(int argc, char **argv) {
           lightAtt[i * 3 + 0] = eyeLights[i].attenuation.x;
           lightAtt[i * 3 + 1] = eyeLights[i].attenuation.y;
           lightAtt[i * 3 + 2] = eyeLights[i].attenuation.z;
+          for (int col = 0; col < 3; ++col)
+            for (int row = 0; row < 3; ++row)
+              lightEyeToFalloff[9 * i + 3 * col + row] = eyeLights[i].eyeToFalloff.m[4 * col + row];
           lightRadius[i] = eyeLights[i].radius;
           lightCone[i * 2 + 0] = eyeLights[i].beamWidth;
           lightCone[i * 2 + 1] = eyeLights[i].cutOffAngle;
@@ -3021,7 +3058,7 @@ int main(int argc, char **argv) {
         // §18.4.3/§18.4.8 (texgen.glsl): mapping k samples texture t's UV set
         // (its channel) or, when t carries a TextureCoordinateGenerator, the
         // generated coordinates with their TextureTransform. Null t is UV set 0.
-        auto uploadMapping = [&](GLuint program, int k, const ex::TextureRef *t) {
+        auto uploadMapping = [&](GLuint program, int k, const ex::TextureRef *t, bool pointSprite) {
           auto loc = [&](const char *name) {
             return glGetUniformLocation(
                 program, (std::string(name) + "[" + std::to_string(k) + "]").c_str());
@@ -3044,13 +3081,16 @@ int main(int argc, char **argv) {
               param ? static_cast<int>(std::min<std::size_t>(param->size(), 6)) : 0;
           glUniform3i(locInfo, t ? std::max(t->channel, 0) : 0,
                       generated ? static_cast<int>(t->texCoordGen.mode) + 1 : 0, count);
+          if (generated || pointSprite) {
+            const auto transform = t ? t->generatedTransform : ex::TextureTransform2DParams{};
+            const auto tt = ex::makeTextureTransform3x3(transform);
+            glUniformMatrix3fv(loc("uMapTransform"), 1, GL_TRUE, tt.data()); // row-major
+          }
           if (!generated) return;
           std::array<float, 6> p{};
           std::copy_n(param->begin(), count, p.begin());
           glUniform3f(loc("uMapParamA"), p[0], p[1], p[2]);
           glUniform3f(loc("uMapParamB"), p[3], p[4], p[5]);
-          const std::array<float, 9> tt = ex::makeTextureTransform3x3(t->generatedTransform);
-          glUniformMatrix3fv(loc("uMapTransform"), 1, GL_TRUE, tt.data()); // row-major
         };
 
         // §18.4.3 MultiTexture (multitexture.glsl): bind each base-colour stage
@@ -3069,7 +3109,7 @@ int main(int argc, char **argv) {
             return t->source == ex::TextureRef::Source::Cube ||
                    t->source == ex::TextureRef::Source::Tex3D;
           });
-          if ((!mesh.hasTexcoords && !anyCube) || mesh.isGlyphMesh ||
+          if ((!mesh.hasTexcoords && !m.point.sprite && !anyCube) || mesh.isGlyphMesh ||
               !needsStageCombiner(stages))
             stages.clear();
           // Stages past gMaxStages are ignored.
@@ -3125,7 +3165,7 @@ int main(int argc, char **argv) {
                                                                                       : 0);
             glUniform4f(loc("uStageFactor"), t.multiColor.r, t.multiColor.g,
                         t.multiColor.b, t.multiAlpha);
-            uploadMapping(program, kSlotMappings + i, &t);
+            uploadMapping(program, kSlotMappings + i, &t, m.point.sprite);
           }
           glActiveTexture(GL_TEXTURE0);
         };
@@ -3139,6 +3179,7 @@ int main(int argc, char **argv) {
         auto uploadTexGen = [&](GLuint program, const ex::RenderItem &item,
                                 const std::array<const ex::TextureRef *, kSlotMappings> &slots) {
           const ex::MaterialDesc &m = item.material;
+          glUniform1i(glGetUniformLocation(program, "uPointSprite"), m.point.sprite);
           const GLint locMode = glGetUniformLocation(program, "uTexCoordGenMode");
           if (locMode >= 0) glUniform1i(locMode, texCoordGenModeUniform(m));
           const std::array<float, 9> eyeToWorld = poc::eyeToWorld3(view);
@@ -3152,7 +3193,7 @@ int main(int argc, char **argv) {
           drawCubes.clear();
           int slotCube[5] = {0};
           for (int k = 0; k < kSlotMappings; ++k) {
-            uploadMapping(program, k, slots[k]);
+            uploadMapping(program, k, slots[k], m.point.sprite);
             if (k > 0 && k < 5 && slots[k] && slots[k]->source == ex::TextureRef::Source::Cube)
               slotCube[k] = cubeIndex(*slots[k], program == pbrProg && k == 2) + 1;
           }
@@ -3171,6 +3212,8 @@ int main(int argc, char **argv) {
             glUniform3fv(glGetUniformLocation(program, "uLightPosEye"), numLights, lightPos);
             glUniform3fv(glGetUniformLocation(program, "uLightAttenuation"), numLights, lightAtt);
             glUniform1fv(glGetUniformLocation(program, "uLightRadius"), numLights, lightRadius);
+            glUniformMatrix3fv(glGetUniformLocation(program, "uLightEyeToFalloff"),
+                               numLights, GL_FALSE, lightEyeToFalloff);
             glUniform2fv(glGetUniformLocation(program, "uLightCone"), numLights, lightCone);
           }
           // projector.glsl: every slot is written, so ordinary lights read 0.
@@ -3281,27 +3324,36 @@ int main(int argc, char **argv) {
                        specularLinear);
         };
 
-        // §24.4.2: the bound Fog, world-scaled by the extractor. visibilityRange
-        // 0 disables fog (the shaders no-op). §24.4.3: an item inside a
+        // §24.4.2: the selected range and fragment distance use the same fog
+        // frame. §24.4.4: an item inside a
         // LocalFog's grouping scope is fogged by that LocalFog instead (the
         // extractor tags the nearest enabled one), so fog is uploaded per draw.
         const ex::FogDesc &fogDesc = pass.layer.fog;
+        const Mat4 eyeToWorldForFog = view.inverse();
         auto uploadFog = [&](const ex::RenderItem &item, GLint locColor, GLint locType,
-                             GLint locRange) {
+                             GLint locRange, GLint locFrame) {
           SFColor color = fogDesc.color;
           ex::FogDesc::Type type = fogDesc.fogType;
           float range = fogDesc.visibilityRange;
+          const Mat4 *frame = &fogDesc.worldToFogDistance;
           const auto &locals = extractor.snapshotLocalFogs();
           if (item.localFog >= 0 && item.localFog < static_cast<int>(locals.size())) {
             const ex::LocalFogDesc &lf = locals[item.localFog];
             color = lf.color;
             type = lf.fogType;
             range = lf.visibilityRange;
+            frame = &lf.worldToFogDistance;
           }
           if (locColor >= 0) glUniform3f(locColor, color.r, color.g, color.b);
           if (locType >= 0)
             glUniform1i(locType, type == ex::FogDesc::Type::Exponential ? 1 : 0);
           if (locRange >= 0) glUniform1f(locRange, range);
+          if (locFrame >= 0) {
+            const Mat4 eyeToFog = *frame * eyeToWorldForFog;
+            const auto &m = eyeToFog.m;
+            const float linear[] = {m[0], m[1], m[2], m[4], m[5], m[6], m[8], m[9], m[10]};
+            glUniformMatrix3fv(locFrame, 1, GL_FALSE, linear);
+          }
         };
 
         // Helper: per-draw culling from mesh winding/solidity.
@@ -3384,8 +3436,10 @@ int main(int argc, char **argv) {
                                   && (mat.model == ex::MaterialModel::Physical)
                                   && pbrProg;
           const bool wantPhong = !forceUnlit && !hasAuthor && !wantPbr && phongProg;
-          const auto uploadLitPointSize = [&](GLuint program) {
-            if (g.topology != ex::Topology::Points) return;
+          const auto uploadPointSize = [&](GLuint program) {
+            const bool isPoint = g.topology == ex::Topology::Points;
+            glUniform1i(glGetUniformLocation(program, "uIsPoint"), isPoint);
+            if (!isPoint) return;
             const auto set1 = [&](const char *name, float value) {
               const GLint loc = glGetUniformLocation(program, name);
               if (loc >= 0) glUniform1f(loc, value);
@@ -3412,23 +3466,17 @@ int main(int argc, char **argv) {
               boundProg = unlitProg;
             }
             glUniformMatrix4fv(uUnlitModel, 1, GL_FALSE, it.worldTransform.m.data());
-            uploadFog(it, uUnlitFogColor, uUnlitFogType, uUnlitFogRange);
+            uploadFog(it, uUnlitFogColor, uUnlitFogType, uUnlitFogRange, uUnlitFogFrame);
             glUniform4f(uUnlitBaseColor, c.r, c.g, c.b, c.a);
             glUniform1i(uUnlitHasColors, vertexColorMode(g));
             if (uUnlitAlphaMode >= 0) glUniform1i(uUnlitAlphaMode, static_cast<int>(mat.alphaMode));
             if (uUnlitAlphaCutoff >= 0) glUniform1f(uUnlitAlphaCutoff, mat.alphaCutoff);
-            // §12.4.8 PointProperties → gl_PointSize (unlit.vert).
-            if (uUnlitPointScale >= 0) glUniform1f(uUnlitPointScale, mat.point.pointSizeScaleFactor);
-            if (uUnlitPointAtten >= 0)
-              glUniform3f(uUnlitPointAtten, mat.point.attenuation.x,
-                          mat.point.attenuation.y, mat.point.attenuation.z);
-            if (uUnlitPointMin >= 0) glUniform1f(uUnlitPointMin, mat.point.pointSizeMinValue);
-            if (uUnlitPointMax >= 0) glUniform1f(uUnlitPointMax, mat.point.pointSizeMaxValue);
+            uploadPointSize(unlitProg);
             // A textured Appearance with no Material is Unlit with the image on the
             // Emissive slot (§12.2.5); also covers UnlitMaterial.emissiveTexture and
             // any Diffuse/BaseColor texture that lands on the unlit path. srgb=false:
             // raw passthrough to match unlit's no-gamma direct color output.
-            if (g.hasTexcoords && !g.isGlyphMesh) {
+            if ((g.hasTexcoords || mat.point.sprite) && !g.isGlyphMesh) {
               GLuint ut = resolveTexRef(
                   findTexSlot(mat, {ex::TextureRef::Slot::Emissive,
                                     ex::TextureRef::Slot::BaseColor,
@@ -3463,12 +3511,12 @@ int main(int argc, char **argv) {
             }
             // Per-path model + eye-space normal matrix.
             glUniformMatrix4fv(uModel, 1, GL_FALSE, it.worldTransform.m.data());
-            uploadFog(it, uFogColor, uFogType, uFogRange);
+            uploadFog(it, uFogColor, uFogType, uFogRange, uFogFrame);
             uploadLightScope(phongProg, it);
             uploadEnvironment(phongProg, it);
             std::array<float, 9> nrm = poc::normalMatrix3(view, it.worldTransform);
             glUniformMatrix3fv(uNormalMat, 1, GL_FALSE, nrm.data());
-            uploadLitPointSize(phongProg);
+            uploadPointSize(phongProg);
 
             // Material: diffuse(rgb)+alpha, emissive, ambient.
             glUniform4f(uDiffuse, c.r, c.g, c.b, c.a);
@@ -3515,7 +3563,7 @@ int main(int argc, char **argv) {
               bindTex(3, uSpecularTex, uHasSpecularTex, 0);
               bindTex(4, uOcclusionTex, uHasOcclusionTex, 0);
               bindAmbientShininess(0, 0);
-            } else if (g.hasTexcoords) {
+            } else if (g.hasTexcoords || mat.point.sprite) {
               if (uGlyphAtlas >= 0) glUniform1i(uGlyphAtlas, 0);
               // Unit 0: diffuse/base color — display space for Phong (ADR-0027):
               // uploaded as GL_RGBA so the driver does not decode it.
@@ -3567,12 +3615,12 @@ int main(int argc, char **argv) {
               boundProg = pbrProg;
             }
             glUniformMatrix4fv(uPbrModel, 1, GL_FALSE, it.worldTransform.m.data());
-            uploadFog(it, uPbrFogColor, uPbrFogType, uPbrFogRange);
+            uploadFog(it, uPbrFogColor, uPbrFogType, uPbrFogRange, uPbrFogFrame);
             uploadLightScope(pbrProg, it);
             uploadEnvironment(pbrProg, it);
             std::array<float, 9> nrm = poc::normalMatrix3(view, it.worldTransform);
             glUniformMatrix3fv(uPbrNormalMat, 1, GL_FALSE, nrm.data());
-            uploadLitPointSize(pbrProg);
+            uploadPointSize(pbrProg);
 
             // PBR material params.
             const auto &ph = mat.physical;
@@ -3611,7 +3659,7 @@ int main(int argc, char **argv) {
             if (uUsdOpacityMode         >= 0) glUniform1i(uUsdOpacityMode, 0);
             if (uUsdOpacityThreshold    >= 0) glUniform1f(uUsdOpacityThreshold, mat.alphaCutoff);
 
-            if (g.hasTexcoords) {
+            if (g.hasTexcoords || mat.point.sprite) {
               // Unit 0: base color (sRGB; uploaded as GL_SRGB8_ALPHA8 so the
               // driver linearises on sample; pbr.frag reads the linearised value
               // directly — no double-decode).
@@ -4160,11 +4208,6 @@ int main(int argc, char **argv) {
     const double frameDt = animate ? (1.0 / static_cast<double>(animFps))
                                    : (frameClock - lastFrameClock);
     lastFrameClock = frameClock;
-    // MovieTexture media time: the PoC render clock drives decode (loop wrap / the
-    // X3DTimeDependentSystem lifecycle is a follow-up; the decoder clamps to the
-    // last frame at EOF so a non-looping clip holds, not blanks). --screenshot
-    // captures ~t=0 -> the clip's first frame.
-    movieState.mediaTime = now;
     // Use the previous frame's layers for input, then extract at the current size.
     input.feedPointerRays(passes, lastWidth, lastHeight);
     updateSurface();

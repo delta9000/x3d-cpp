@@ -79,6 +79,10 @@ node converts through it:
 Set `X3D_GEOID_GRID` to a local GTX or GTG grid to exercise the PROJ backend's
 geoid lookup in the swap-test; without it that case is skipped.
 
+GeoLOD checks scene capabilities while resolving its authored URL candidates.
+GeoMetadata exposes its summary, data targets and ordered link resolution
+through extraction.
+
 ## World ownership and migration
 
 - [ADR-0058](../../explanation/decisions/0058-context-owned-geo-projection.md)

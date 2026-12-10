@@ -1,0 +1,2077 @@
+{
+  "standard": "ISO/IEC 19775-1:2023 (X3D 4.0)",
+  "base_url": "https://www.web3d.org/specifications/X3Dv4/ISO-IEC19775-1v4-IS/Part01/",
+  "sources": [
+    {
+      "path": "Architecture.html",
+      "scope": "",
+      "sha256": "bd3be91b57c33f4a44810e3a76962d754dfeb5aca5c0fe637f7777f328d21420"
+    },
+    {
+      "path": "CADInterchange.html",
+      "scope": "H",
+      "sha256": "1d25b7346d69b8fd0042c8e0c0b9c680fbd7bae708b6c3fff7e9fc288896baa2",
+      "type": "normative",
+      "units": {
+        "prose": 18,
+        "table": 104
+      }
+    },
+    {
+      "path": "MPEG4interactive.html",
+      "scope": "D",
+      "sha256": "06ca68dc1a1e2fa77a3e31c6aebc01a7a8546651e4f981298942cd7d7ef0ce2d",
+      "type": "normative",
+      "units": {
+        "prose": 20,
+        "table": 101
+      }
+    },
+    {
+      "path": "MedicalInterchange.html",
+      "scope": "M",
+      "sha256": "49cf2fd882daca3a8403acfeb9b39f2c09bd8e1be18256294f90b4b01f7f96d1",
+      "type": "normative",
+      "units": {
+        "prose": 18,
+        "table": 160
+      }
+    },
+    {
+      "path": "behaviours.html",
+      "scope": "G",
+      "sha256": "cf91828e5fd3e1e31d7d6a47e79d38150b444c7f878f53a40b5e1786532b424c",
+      "type": "informative",
+      "units": {
+        "grammar": 4,
+        "prose": 22,
+        "table": 1
+      }
+    },
+    {
+      "path": "bibliography.html",
+      "scope": "",
+      "sha256": "a992e2393cb5c51ac65e58d72687f1053b300e09e0df5d139157581d5e76402c"
+    },
+    {
+      "path": "componentIndex.html",
+      "scope": "",
+      "sha256": "b21ae9d06ee5fc091e9d7f32129e10bc8ffb315fa42abca7abab258471a1854f"
+    },
+    {
+      "path": "components/CADGeometry.html",
+      "scope": "32",
+      "sha256": "8e66418ef54a2a785fcd84c16c398b9dafa80aaefe3107775f50415978117c26",
+      "type": "normative",
+      "units": {
+        "grammar": 10,
+        "prose": 52,
+        "table": 11
+      }
+    },
+    {
+      "path": "components/core.html",
+      "scope": "7",
+      "sha256": "af3797776b77e43fe6c1336e91e4bec2162b524c47439f91346da92d09d0e226",
+      "type": "normative",
+      "units": {
+        "grammar": 14,
+        "prose": 164,
+        "table": 27
+      }
+    },
+    {
+      "path": "components/dis.html",
+      "scope": "28",
+      "sha256": "e2df0c272073aa1474eea83eea7665aefd6edf38be4b1f6d5c257fb670ed9642",
+      "type": "normative",
+      "units": {
+        "grammar": 7,
+        "prose": 117,
+        "table": 11
+      }
+    },
+    {
+      "path": "components/environmentalEffects.html",
+      "scope": "24",
+      "sha256": "700db9e8742290fbb8f02edd180bbf69024a74222fec945b6a805a8811a852be",
+      "type": "normative",
+      "units": {
+        "grammar": 7,
+        "prose": 45,
+        "table": 16
+      }
+    },
+    {
+      "path": "components/environmentalSensor.html",
+      "scope": "22",
+      "sha256": "4424f2c94a67aeae1d3bd22d59da9876e656b0945b78bc84928ae5aee4381237",
+      "type": "normative",
+      "units": {
+        "grammar": 4,
+        "prose": 43,
+        "table": 12
+      }
+    },
+    {
+      "path": "components/environmentalTexturing.html",
+      "scope": "34",
+      "sha256": "746502033aa7f31f4229be74ca723c6d9283f052ffce328edccdda19aa13dd03",
+      "type": "normative",
+      "units": {
+        "grammar": 4,
+        "prose": 30,
+        "table": 9
+      }
+    },
+    {
+      "path": "components/eventUtilities.html",
+      "scope": "30",
+      "sha256": "86dab48f0999884bafa657a36639bbc0b3ac351f1888be9adc5dc6ae163cbf62",
+      "type": "normative",
+      "units": {
+        "grammar": 9,
+        "prose": 50,
+        "table": 12
+      }
+    },
+    {
+      "path": "components/followers.html",
+      "scope": "39",
+      "sha256": "707d84710abccb4cbf83d85f15aed5a3e227423a95f33b404cab38d4038a2938",
+      "type": "normative",
+      "units": {
+        "grammar": 17,
+        "prose": 91,
+        "table": 20
+      }
+    },
+    {
+      "path": "components/geometry2D.html",
+      "scope": "14",
+      "sha256": "2725cbc8e545c00be169325fea2789fd5dbf5ff824aeee94171e10c4c8837327",
+      "type": "normative",
+      "units": {
+        "grammar": 8,
+        "prose": 61,
+        "table": 13
+      }
+    },
+    {
+      "path": "components/geometry3D.html",
+      "scope": "13",
+      "sha256": "072cca99b16b1bffea67788bd13a3a2cac404d994eca7d9baceba845a4f9591c",
+      "type": "normative",
+      "units": {
+        "grammar": 16,
+        "prose": 125,
+        "table": 16
+      }
+    },
+    {
+      "path": "components/geospatial.html",
+      "scope": "25",
+      "sha256": "05a6d56851ef9396cb2ca6eb23cd3d6e804255571984b379160e9e35083370c1",
+      "type": "normative",
+      "units": {
+        "grammar": 11,
+        "prose": 116,
+        "table": 62
+      }
+    },
+    {
+      "path": "components/grouping.html",
+      "scope": "10",
+      "sha256": "3efdd797f80635ff51a9d1dfd639ef7adf464a858b3c9ba851def889111d3dab",
+      "type": "normative",
+      "units": {
+        "grammar": 9,
+        "prose": 57,
+        "table": 13
+      }
+    },
+    {
+      "path": "components/hanim.html",
+      "scope": "26",
+      "sha256": "d442477b96d7f13090d29f2e8adfd1808a7f429965937db7035af9b4932d189d",
+      "type": "normative",
+      "units": {
+        "grammar": 6,
+        "prose": 30,
+        "table": 21
+      }
+    },
+    {
+      "path": "components/interpolators.html",
+      "scope": "19",
+      "sha256": "bb79c0b0ce213d1e1debdad7bacc21f441d9bcb76ec8f8c0b159e9236cc6776c",
+      "type": "normative",
+      "units": {
+        "grammar": 16,
+        "prose": 129,
+        "table": 29
+      }
+    },
+    {
+      "path": "components/keyDeviceSensor.html",
+      "scope": "21",
+      "sha256": "6da412ce718a3c28ae909b7f8f16e8762661cafe55ba993318c004d09e5d9c8c",
+      "type": "normative",
+      "units": {
+        "grammar": 3,
+        "prose": 32,
+        "table": 12
+      }
+    },
+    {
+      "path": "components/layering.html",
+      "scope": "35",
+      "sha256": "01d9619a47c4f0fc42000194fb2eba7e2f5d63b262385e0f5abc7467854bc4b8",
+      "type": "normative",
+      "units": {
+        "grammar": 5,
+        "prose": 30,
+        "table": 8
+      }
+    },
+    {
+      "path": "components/layout.html",
+      "scope": "36",
+      "sha256": "7a343fcf5c519532177fad2aaa01d76ca6c7188988277748e09c632e789e794c",
+      "type": "normative",
+      "units": {
+        "grammar": 6,
+        "prose": 35,
+        "table": 11
+      }
+    },
+    {
+      "path": "components/lighting.html",
+      "scope": "17",
+      "sha256": "e7975eb8a722fc61df809b86b81b6259989d15006d1efd13b3224375151c6b12",
+      "type": "normative",
+      "units": {
+        "grammar": 5,
+        "prose": 195,
+        "table": 25
+      }
+    },
+    {
+      "path": "components/navigation.html",
+      "scope": "23",
+      "sha256": "d6e46f36dc52a14299357c91c3d2695fc2aefee1b74c64a8afa4314345bb15c8",
+      "type": "normative",
+      "units": {
+        "grammar": 8,
+        "prose": 149,
+        "table": 16
+      }
+    },
+    {
+      "path": "components/networking.html",
+      "scope": "9",
+      "sha256": "0e8ea2036b1b1f2fa9aec307d4059a7884bdb56d96e4e60f4d193a1e99523d80",
+      "type": "normative",
+      "units": {
+        "grammar": 12,
+        "prose": 116,
+        "table": 32
+      }
+    },
+    {
+      "path": "components/nurbs.html",
+      "scope": "27",
+      "sha256": "255f86b6a475d549de1d6f495d41fa9166f9bc88f797415163bb83d55d5a6933",
+      "type": "normative",
+      "units": {
+        "grammar": 18,
+        "prose": 107,
+        "table": 25
+      }
+    },
+    {
+      "path": "components/particleSystems.html",
+      "scope": "40",
+      "sha256": "f9a527c7cfc01abb57c4dd0c2c17e88a7856470a699939606bb6fefb5d27a164",
+      "type": "normative",
+      "units": {
+        "grammar": 12,
+        "prose": 86,
+        "table": 21
+      }
+    },
+    {
+      "path": "components/picking.html",
+      "scope": "38",
+      "sha256": "a1c763874c1e3ea9706a2129af4f42bbbdcd8e1288891f643d76ced4c7ec0a28",
+      "type": "normative",
+      "units": {
+        "grammar": 7,
+        "prose": 54,
+        "table": 15
+      }
+    },
+    {
+      "path": "components/pointingDeviceSensor.html",
+      "scope": "20",
+      "sha256": "ed151b8232edde7043fb70391a222fff77fd5ce2622baedce772b0469e1a43f7",
+      "type": "normative",
+      "units": {
+        "grammar": 7,
+        "prose": 65,
+        "table": 10
+      }
+    },
+    {
+      "path": "components/rendering.html",
+      "scope": "11",
+      "sha256": "38312379f6b60eb02e663ee146985be958c54a4f1002d6544927524e99728a1a",
+      "type": "normative",
+      "units": {
+        "grammar": 21,
+        "prose": 145,
+        "table": 33
+      }
+    },
+    {
+      "path": "components/rigidBodyPhysics.html",
+      "scope": "37",
+      "sha256": "55d7b73e58a9185b8e2ee91543f9f16580661b5ee462a58302b03d8876929417",
+      "type": "normative",
+      "units": {
+        "grammar": 17,
+        "prose": 163,
+        "table": 32
+      }
+    },
+    {
+      "path": "components/scripting.html",
+      "scope": "29",
+      "sha256": "828cd04682ac695a8138a679c6cb96c0234ae29d1fdae25c95da950e55b5dc55",
+      "type": "normative",
+      "units": {
+        "grammar": 5,
+        "prose": 47,
+        "table": 5
+      }
+    },
+    {
+      "path": "components/shaders.html",
+      "scope": "31",
+      "sha256": "c660d61554056c5ce8d52714a6fc95cf3a47dc85849788f567857bbe3ca59903",
+      "type": "normative",
+      "units": {
+        "grammar": 12,
+        "prose": 90,
+        "table": 18
+      }
+    },
+    {
+      "path": "components/shape.html",
+      "scope": "12",
+      "sha256": "600474c5424652262e88581ca39e70239ef7f5325949ce692945753b3dec0324",
+      "type": "normative",
+      "units": {
+        "grammar": 17,
+        "prose": 224,
+        "table": 60
+      }
+    },
+    {
+      "path": "components/sound.html",
+      "scope": "16",
+      "sha256": "a6c35ce84233abbfc0612001ccc83a84397f1bb175f2b017f2b15bd2d66e3b54",
+      "type": "normative",
+      "units": {
+        "grammar": 29,
+        "prose": 190,
+        "table": 44
+      }
+    },
+    {
+      "path": "components/text.html",
+      "scope": "15",
+      "sha256": "6e57a4a2cf8410d64afe286d3676135a387829f6f6808d65b3065ebd58331f3a",
+      "type": "normative",
+      "units": {
+        "grammar": 4,
+        "prose": 45,
+        "table": 26
+      }
+    },
+    {
+      "path": "components/texture3D.html",
+      "scope": "33",
+      "sha256": "2c3fa89f96666483d56f30260b808d2c57265b6ff3fc1f72d5afbf697c92ed4b",
+      "type": "normative",
+      "units": {
+        "grammar": 8,
+        "prose": 54,
+        "table": 12
+      }
+    },
+    {
+      "path": "components/textureProjection.html",
+      "scope": "42",
+      "sha256": "a6e4ca490278a5c310926a2d91ac88f5d4e5817bf15ef43536c32f4ce93bb380",
+      "type": "normative",
+      "units": {
+        "grammar": 4,
+        "prose": 47,
+        "table": 7
+      }
+    },
+    {
+      "path": "components/texturing.html",
+      "scope": "18",
+      "sha256": "b7bc084380259b22c5b8d6ec1b8060463bcaf43e7e8dd51dd29b1faed806c4f4",
+      "type": "normative",
+      "units": {
+        "grammar": 28,
+        "prose": 140,
+        "table": 100
+      }
+    },
+    {
+      "path": "components/time.html",
+      "scope": "8",
+      "sha256": "5b5759c029c6968530dd96b5b386ea016189bce690caaf121b2cfbc8aa7d3c69",
+      "type": "normative",
+      "units": {
+        "grammar": 3,
+        "prose": 55,
+        "table": 8
+      }
+    },
+    {
+      "path": "components/volume.html",
+      "scope": "41",
+      "sha256": "1b2f1c6106817d0cb36d0d7ec5d0d72ddb0faad81fc94a070e9658e91e19ec29",
+      "type": "normative",
+      "units": {
+        "grammar": 16,
+        "prose": 196,
+        "table": 55
+      }
+    },
+    {
+      "path": "concepts.html",
+      "scope": "4",
+      "sha256": "e1332d459801fa526186838d2738bdd421d43f24c70dff5280d4426942436ac7",
+      "type": "normative",
+      "units": {
+        "grammar": 8,
+        "prose": 238,
+        "table": 27
+      }
+    },
+    {
+      "path": "conformance.html",
+      "scope": "6",
+      "sha256": "59c848a918e276d710b1ed9c5b634ecbd275c5f90785c534093d2697ac43483b",
+      "type": "normative",
+      "units": {
+        "prose": 34,
+        "table": 1
+      }
+    },
+    {
+      "path": "coreprofile.html",
+      "scope": "A",
+      "sha256": "2deaa25d7b8e72bbd3c99d660be1ff14c9b2f0c70486f6ace74d4b8d472b771d",
+      "type": "normative",
+      "units": {
+        "prose": 19,
+        "table": 44
+      }
+    },
+    {
+      "path": "fieldTypes.html",
+      "scope": "5",
+      "sha256": "9d0a67e184c2e5181cfe87c5f1846660fdbe5383f1b58ad6e71d3a5ea8bdd2be",
+      "type": "normative",
+      "units": {
+        "grammar": 2,
+        "prose": 75,
+        "table": 1
+      }
+    },
+    {
+      "path": "foreword.html",
+      "scope": "",
+      "sha256": "1a3d5f6c0b4dd974fbcea0e7ff02ec7663b2594258bc6f63e96b15ed1a84f0ff"
+    },
+    {
+      "path": "fullProfile.html",
+      "scope": "F",
+      "sha256": "b0d84826b260a99f3cbd86603b44704a041e85ef5a4a5eb851e1d8fbf1e6794f",
+      "type": "normative",
+      "units": {
+        "prose": 16,
+        "table": 322
+      }
+    },
+    {
+      "path": "glossary.html",
+      "scope": "3",
+      "sha256": "fd56503ba00dd4af166abfcd9e0f9ae6700deba187347182209a26e714074377",
+      "type": "reference",
+      "units": {
+        "prose": 134
+      }
+    },
+    {
+      "path": "htmlGuidelines.html",
+      "scope": "L",
+      "sha256": "c5f14e398ea9702e753a84a8806c820da2c7971f1d049950dd620311c9136a88",
+      "type": "informative",
+      "units": {
+        "prose": 53,
+        "table": 1
+      }
+    },
+    {
+      "path": "immersive.html",
+      "scope": "E",
+      "sha256": "51ef48249577e47099105b29a8424e1506842f1e1d35aec3c1cda4ec8c5f016a",
+      "type": "normative",
+      "units": {
+        "prose": 18,
+        "table": 148
+      }
+    },
+    {
+      "path": "interactive.html",
+      "scope": "C",
+      "sha256": "dbc3b438332c94df389ed7d9f1e1ae376eee86c18ec1cb9063b1923578ffdb98",
+      "type": "normative",
+      "units": {
+        "prose": 19,
+        "table": 124
+      }
+    },
+    {
+      "path": "interchange.html",
+      "scope": "B",
+      "sha256": "b794d6e0901ad53268f1742c4dead1deb8fc2c90edc36fcfb38b0a39a411aa31",
+      "type": "normative",
+      "units": {
+        "prose": 20,
+        "table": 99
+      }
+    },
+    {
+      "path": "introduction.html",
+      "scope": "",
+      "sha256": "297ba8b8e65f46cd3ebc036c175d13e0353867137193f518e60fde48a75f5d34"
+    },
+    {
+      "path": "nodeIndex.html",
+      "scope": "",
+      "sha256": "f4ce5134cec1e73a86e6ecad5a0ed3820a520d18b6453b5ccf9e8703ab53ea45"
+    },
+    {
+      "path": "profileIndex.html",
+      "scope": "",
+      "sha256": "f8dbe617bb2d732c675d7aeb0e7c5431926229cf6cea045777c3ca471d690d71"
+    },
+    {
+      "path": "references.html",
+      "scope": "2",
+      "sha256": "2c1d7e851143fd2bbc87b08eec2c211f9ab750ab827f7916a7cc492affee6331",
+      "type": "reference",
+      "units": {
+        "prose": 4,
+        "table": 43
+      }
+    },
+    {
+      "path": "scope.html",
+      "scope": "1",
+      "sha256": "bf58522c66f49cdb405af1eca1f56d58144b478feda9ee610119b6e23591a958",
+      "type": "reference",
+      "units": {
+        "prose": 12
+      }
+    },
+    {
+      "path": "shaders_cg.html",
+      "scope": "K",
+      "sha256": "64f6a0d3504e17b7a70865dbd4efdd8221c0de877e4b27ddd3521247b958157f",
+      "type": "normative",
+      "units": {
+        "prose": 61,
+        "table": 65
+      }
+    },
+    {
+      "path": "shaders_glsl.html",
+      "scope": "I",
+      "sha256": "23bed38373e81ad30af818f458a9b6b0de35774f11b33c2db98383a67fea2e38",
+      "type": "normative",
+      "units": {
+        "prose": 40,
+        "table": 42
+      }
+    },
+    {
+      "path": "shaders_hlsl.html",
+      "scope": "J",
+      "sha256": "5abc40536e903d2e88d4ff67a72149bc894a0d4066e3ef90c68b6fbed56e4509",
+      "type": "normative",
+      "units": {
+        "prose": 40,
+        "table": 58
+      }
+    },
+    {
+      "path": "versionContent.html",
+      "scope": "Z",
+      "sha256": "d5cf179462d52ff8129bee064a1a17b43dbf910d1a900424c8ecf38c7b891ba5",
+      "type": "informative",
+      "units": {
+        "prose": 11,
+        "table": 3000
+      }
+    }
+  ],
+  "component_names": {
+    "7.1.1": "Core",
+    "8.1.1": "Time",
+    "9.1.1": "Networking",
+    "10.1.1": "Grouping",
+    "11.1.1": "Rendering",
+    "12.1.1": "Shape",
+    "13.1.1": "Geometry3D",
+    "14.1.1": "Geometry2D",
+    "15.1.1": "Text",
+    "16.1.1": "Sound",
+    "17.1.1": "Lighting",
+    "18.1.1": "Texturing",
+    "19.1.1": "Interpolation",
+    "20.1.1": "PointingDeviceSensor",
+    "21.1.1": "KeyDeviceSensor",
+    "22.1.1": "EnvironmentalSensor",
+    "23.1.1": "Navigation",
+    "24.1.1": "EnvironmentalEffects",
+    "25.1.1": "Geospatial",
+    "26.1.1": "HAnim",
+    "27.1.1": "NURBS",
+    "28.1.1": "DIS",
+    "29.1.1": "Scripting",
+    "30.1.1": "EventUtilities",
+    "31.1.1": "Shaders",
+    "32.1.1": "CADGeometry",
+    "33.1.1": "Texturing3D",
+    "34.1.1": "CubeMapTexturing",
+    "35.1.1": "Layering",
+    "36.1.1": "Layout",
+    "37.1.1": "RigidBodyPhysics",
+    "38.1.1": "Picking",
+    "39.1.1": "Followers",
+    "40.1.1": "ParticleSystems",
+    "41.1.1": "VolumeRendering",
+    "42.1.1": "TextureProjection"
+  },
+  "profiles": {
+    "CADInterchange": {
+      "CADGeometry": 2,
+      "Core": 1,
+      "Grouping": 1,
+      "Lighting": 1,
+      "Navigation": 3,
+      "Networking": 2,
+      "Rendering": 4,
+      "Shaders": 1,
+      "Shape": 2,
+      "Texturing": 2
+    },
+    "Core": {
+      "Core": 1
+    },
+    "Full": {
+      "CADGeometry": 2,
+      "Core": 2,
+      "CubeMapTexturing": 3,
+      "DIS": 2,
+      "EnvironmentalEffects": 4,
+      "EnvironmentalSensor": 3,
+      "EventUtilities": 1,
+      "Followers": 1,
+      "Geometry2D": 2,
+      "Geometry3D": 4,
+      "Geospatial": 2,
+      "Grouping": 3,
+      "HAnim": 3,
+      "Interpolation": 5,
+      "KeyDeviceSensor": 2,
+      "Layering": 1,
+      "Layout": 2,
+      "Lighting": 3,
+      "NURBS": 4,
+      "Navigation": 3,
+      "Networking": 4,
+      "ParticleSystems": 3,
+      "Picking": 3,
+      "PointingDeviceSensor": 1,
+      "Rendering": 5,
+      "RigidBodyPhysics": 2,
+      "Scripting": 1,
+      "Shaders": 1,
+      "Shape": 4,
+      "Sound": 3,
+      "Text": 1,
+      "TextureProjection": 2,
+      "Texturing": 4,
+      "Texturing3D": 2,
+      "Time": 2,
+      "VolumeRendering": 4
+    },
+    "Immersive": {
+      "Core": 2,
+      "EnvironmentalEffects": 2,
+      "EnvironmentalSensor": 2,
+      "EventUtilities": 1,
+      "Geometry2D": 1,
+      "Geometry3D": 4,
+      "Grouping": 2,
+      "Interpolation": 2,
+      "KeyDeviceSensor": 2,
+      "Lighting": 2,
+      "Navigation": 2,
+      "Networking": 3,
+      "PointingDeviceSensor": 1,
+      "Rendering": 3,
+      "Scripting": 1,
+      "Shape": 2,
+      "Sound": 1,
+      "Text": 1,
+      "Texturing": 3,
+      "Time": 1
+    },
+    "Interactive": {
+      "Core": 1,
+      "EnvironmentalEffects": 1,
+      "EnvironmentalSensor": 1,
+      "EventUtilities": 1,
+      "Geometry3D": 3,
+      "Grouping": 2,
+      "Interpolation": 2,
+      "KeyDeviceSensor": 1,
+      "Lighting": 2,
+      "Navigation": 1,
+      "Networking": 2,
+      "PointingDeviceSensor": 1,
+      "Rendering": 3,
+      "Shape": 1,
+      "Texturing": 2,
+      "Time": 1
+    },
+    "Interchange": {
+      "Core": 1,
+      "EnvironmentalEffects": 1,
+      "Geometry3D": 2,
+      "Grouping": 1,
+      "Interpolation": 2,
+      "Lighting": 1,
+      "Navigation": 1,
+      "Networking": 1,
+      "Rendering": 3,
+      "Shape": 1,
+      "Texturing": 2,
+      "Time": 1
+    },
+    "MPEG4Interactive": {
+      "Core": 1,
+      "EnvironmentalEffects": 1,
+      "EnvironmentalSensor": 1,
+      "Geometry3D": 2,
+      "Grouping": 2,
+      "Interpolation": 2,
+      "Lighting": 2,
+      "Navigation": 1,
+      "Networking": 2,
+      "PointingDeviceSensor": 1,
+      "Rendering": 1,
+      "Shape": 1,
+      "Texturing": 1,
+      "Time": 1
+    },
+    "MedicalInterchange": {
+      "Core": 1,
+      "EnvironmentalEffects": 1,
+      "EventUtilities": 1,
+      "Geometry2D": 2,
+      "Geometry3D": 2,
+      "Grouping": 3,
+      "Interpolation": 2,
+      "Lighting": 1,
+      "Navigation": 3,
+      "Networking": 2,
+      "Rendering": 5,
+      "Shape": 3,
+      "Text": 1,
+      "Texturing": 2,
+      "Texturing3D": 2,
+      "Time": 1,
+      "VolumeRendering": 4
+    }
+  },
+  "profile_node_sets": {
+    "CADInterchange": [
+      "Anchor",
+      "Appearance",
+      "Billboard",
+      "CADAssembly",
+      "CADFace",
+      "CADLayer",
+      "CADPart",
+      "Collision",
+      "Color",
+      "ColorRGBA",
+      "Coordinate",
+      "DirectionalLight",
+      "FillProperties",
+      "FragmentShader",
+      "Group",
+      "ImageTexture",
+      "IndexedLineSet",
+      "IndexedQuadSet",
+      "IndexedTriangleFanSet",
+      "IndexedTriangleSet",
+      "IndexedTriangleStripSet",
+      "Inline",
+      "LOD",
+      "LineProperties",
+      "LineSet",
+      "Material",
+      "MetadataBoolean",
+      "MetadataDouble",
+      "MetadataFloat",
+      "MetadataInteger",
+      "MetadataSet",
+      "MetadataString",
+      "MultiShader",
+      "MultiTexture",
+      "MultiTextureCoordinate",
+      "MultiTextureTransform",
+      "NavigationInfo",
+      "Normal",
+      "OrthoViewpoint",
+      "PixelTexture",
+      "PointProperties",
+      "PointSet",
+      "QuadSet",
+      "Shader",
+      "ShaderAppearance",
+      "Shape",
+      "TextureCoordinate",
+      "TextureCoordinateGenerator",
+      "TextureTransform",
+      "Transform",
+      "TriangleFanSet",
+      "TriangleSet",
+      "TriangleStripSet",
+      "VertexShader",
+      "Viewpoint",
+      "ViewpointGroup",
+      "WorldInfo"
+    ],
+    "Full": [
+      "Anchor",
+      "Appearance",
+      "Arc2D",
+      "ArcClose2D",
+      "AudioClip",
+      "Background",
+      "BallJoint",
+      "Billboard",
+      "BlendedVolumeStyle",
+      "BooleanFilter",
+      "BooleanSequencer",
+      "BooleanToggle",
+      "BooleanTrigger",
+      "BoundaryEnhancementVolumeStyle",
+      "BoundedPhysicsModel",
+      "Box",
+      "CADAssembly",
+      "CADFace",
+      "CADLayer",
+      "CADPart",
+      "CartoonVolumeStyle",
+      "Circle2D",
+      "ClipPlane",
+      "CollidableOffset",
+      "CollidableShape",
+      "Collision",
+      "CollisionCollection",
+      "CollisionSensor",
+      "CollisionSpace",
+      "Color",
+      "ColorChaser",
+      "ColorDamper",
+      "ColorInterpolator",
+      "ColorRGBA",
+      "ComposedCubeMapTexture",
+      "ComposedShader",
+      "ComposedTexture3D",
+      "ComposedVolumeStyle",
+      "Cone",
+      "ConeEmitter",
+      "Contact",
+      "Contour2D",
+      "ContourPolyline2D",
+      "Coordinate",
+      "CoordinateChaser",
+      "CoordinateDamper",
+      "CoordinateDouble",
+      "CoordinateInterpolator",
+      "CoordinateInterpolator2D",
+      "Cylinder",
+      "CylinderSensor",
+      "DISEntityManager",
+      "DISEntityTypeMapping",
+      "DirectionalLight",
+      "Disk2D",
+      "DoubleAxisHingeJoint",
+      "EaseInEaseOut",
+      "EdgeEnhancementVolumeStyle",
+      "ElevationGrid",
+      "EspduTransform",
+      "ExplosionEmitter",
+      "Extrusion",
+      "FillProperties",
+      "FloatVertexAttribute",
+      "Fog",
+      "FogCoordinate",
+      "FontStyle",
+      "ForcePhysicsModel",
+      "GeneratedCubeMapTexture",
+      "GeoCoordinate",
+      "GeoElevationGrid",
+      "GeoLOD",
+      "GeoLocation",
+      "GeoMetadata",
+      "GeoOrigin",
+      "GeoPositionInterpolator",
+      "GeoProximitySensor",
+      "GeoTouchSensor",
+      "GeoTransform",
+      "GeoViewpoint",
+      "Group",
+      "HAnimDisplacer",
+      "HAnimHumanoid",
+      "HAnimJoint",
+      "HAnimSegment",
+      "HAnimSite",
+      "ImageCubeMapTexture",
+      "ImageTexture",
+      "ImageTexture3D",
+      "IndexedFaceSet",
+      "IndexedLineSet",
+      "IndexedQuadSet",
+      "IndexedTriangleFanSet",
+      "IndexedTriangleSet",
+      "IndexedTriangleStripSet",
+      "Inline",
+      "IntegerSequencer",
+      "IntegerTrigger",
+      "IsoSurfaceVolumeData",
+      "KeySensor",
+      "LOD",
+      "Layer",
+      "LayerSet",
+      "Layout",
+      "LayoutGroup",
+      "LayoutLayer",
+      "LinePickSensor",
+      "LineProperties",
+      "LineSet",
+      "LoadSensor",
+      "LocalFog",
+      "Material",
+      "Matrix3VertexAttribute",
+      "Matrix4VertexAttribute",
+      "MetadataBoolean",
+      "MetadataDouble",
+      "MetadataFloat",
+      "MetadataInteger",
+      "MetadataSet",
+      "MetadataString",
+      "MotorJoint",
+      "MovieTexture",
+      "MultiTexture",
+      "MultiTextureCoordinate",
+      "MultiTextureTransform",
+      "NavigationInfo",
+      "Normal",
+      "NormalInterpolator",
+      "NurbsCurve",
+      "NurbsCurve2D",
+      "NurbsOrientationInterpolator",
+      "NurbsPatchSurface",
+      "NurbsPositionInterpolator",
+      "NurbsSet",
+      "NurbsSurfaceInterpolator",
+      "NurbsSweptSurface",
+      "NurbsSwungSurface",
+      "NurbsTextureCoordinate",
+      "NurbsTrimmedSurface",
+      "OrientationChaser",
+      "OrientationDamper",
+      "OrientationInterpolator",
+      "OrthoViewpoint",
+      "PackagedShader",
+      "ParticleSystem",
+      "PickableGroup",
+      "PixelTexture",
+      "PixelTexture3D",
+      "PlaneSensor",
+      "PointEmitter",
+      "PointLight",
+      "PointPickSensor",
+      "PointSet",
+      "Polyline2D",
+      "PolylineEmitter",
+      "Polypoint2D",
+      "PositionChaser",
+      "PositionChaser2D",
+      "PositionDamper",
+      "PositionDamper2D",
+      "PositionInterpolator",
+      "PositionInterpolator2D",
+      "PrimitivePickSensor",
+      "ProgramShader",
+      "ProjectionVolumeStyle",
+      "ProximitySensor",
+      "QuadSet",
+      "ReceiverPDU",
+      "Rectangle2D",
+      "RigidBody",
+      "RigidBodyCollection",
+      "ScalarChaser",
+      "ScalarDamper",
+      "ScalarInterpolator",
+      "ScreenFontStyle",
+      "ScreenGroup",
+      "Script",
+      "SegmentedVolumeData",
+      "ShadedVolumeStyle",
+      "ShaderPart",
+      "ShaderProgram",
+      "Shape",
+      "SignalPDU",
+      "SilhouetteEnhancementVolumeStyle",
+      "SingleAxisHingeJoint",
+      "SliderJoint",
+      "Sound",
+      "Sphere",
+      "SphereSensor",
+      "SplinePositionInterpolator",
+      "SplinePositionInterpolator2D",
+      "SplineScalarInterpolator",
+      "SpotLight",
+      "SquadOrientationInterpolator",
+      "StaticGroup",
+      "StringSensor",
+      "SurfaceEmitter",
+      "Switch",
+      "TexCoordChaser2D",
+      "TexCoordDamper2D",
+      "Text",
+      "TextureBackground",
+      "TextureCoordinate",
+      "TextureCoordinate3D",
+      "TextureCoordinate4D",
+      "TextureCoordinateGenerator",
+      "TextureProperties",
+      "TextureTransform",
+      "TextureTransform3D",
+      "TextureTransformMatrix3D",
+      "TimeSensor",
+      "TimeTrigger",
+      "TouchSensor",
+      "Transform",
+      "TransformSensor",
+      "TransmitterPDU",
+      "TriangleFanSet",
+      "TriangleSet",
+      "TriangleSet2D",
+      "TriangleStripSet",
+      "TwoSidedMaterial",
+      "UniversalJoint",
+      "Viewpoint",
+      "ViewpointGroup",
+      "Viewport",
+      "VisibilitySensor",
+      "VolumeData",
+      "VolumeEmitter",
+      "VolumePickSensor",
+      "WindPhysicsModel",
+      "WorldInfo"
+    ],
+    "Immersive": [
+      "Anchor",
+      "Appearance",
+      "AudioClip",
+      "Background",
+      "Billboard",
+      "BooleanFilter",
+      "BooleanSequencer",
+      "BooleanToggle",
+      "BooleanTrigger",
+      "Box",
+      "Collision",
+      "Color",
+      "ColorInterpolator",
+      "ColorRGBA",
+      "Cone",
+      "Coordinate",
+      "CoordinateInterpolator",
+      "Cylinder",
+      "CylinderSensor",
+      "DirectionalLight",
+      "ElevationGrid",
+      "Extrusion",
+      "Fog",
+      "FontStyle",
+      "Group",
+      "ImageTexture",
+      "IndexedFaceSet",
+      "IndexedLineSet",
+      "IndexedTriangleFanSet",
+      "IndexedTriangleSet",
+      "IndexedTriangleStripSet",
+      "Inline",
+      "IntegerSequencer",
+      "IntegerTrigger",
+      "KeySensor",
+      "LOD",
+      "LineProperties",
+      "LineSet",
+      "LoadSensor",
+      "Material",
+      "MetadataBoolean",
+      "MetadataDouble",
+      "MetadataFloat",
+      "MetadataInteger",
+      "MetadataSet",
+      "MetadataString",
+      "MovieTexture",
+      "MultiTexture",
+      "MultiTextureCoordinate",
+      "MultiTextureTransform",
+      "NavigationInfo",
+      "Normal",
+      "NormalInterpolator",
+      "OrientationInterpolator",
+      "PixelTexture",
+      "PlaneSensor",
+      "PointLight",
+      "PointSet",
+      "Polyline2D",
+      "Polypoint2D",
+      "PositionInterpolator",
+      "ProximitySensor",
+      "Rectangle2D",
+      "ScalarInterpolator",
+      "Script",
+      "Shape",
+      "Sound",
+      "Sphere",
+      "SphereSensor",
+      "SpotLight",
+      "StringSensor",
+      "Switch",
+      "Text",
+      "TextureCoordinate",
+      "TextureCoordinateGenerator",
+      "TextureTransform",
+      "TimeSensor",
+      "TimeTrigger",
+      "TouchSensor",
+      "Transform",
+      "TriangleFanSet",
+      "TriangleSet",
+      "TriangleSet2D",
+      "TriangleStripSet",
+      "Viewpoint",
+      "VisibilitySensor",
+      "WorldInfo"
+    ],
+    "Interactive": [
+      "Anchor",
+      "Appearance",
+      "Background",
+      "BooleanFilter",
+      "BooleanSequencer",
+      "BooleanToggle",
+      "BooleanTrigger",
+      "Box",
+      "Color",
+      "ColorInterpolator",
+      "ColorRGBA",
+      "Cone",
+      "Coordinate",
+      "CoordinateInterpolator",
+      "Cylinder",
+      "CylinderSensor",
+      "DirectionalLight",
+      "ElevationGrid",
+      "Group",
+      "ImageTexture",
+      "IndexedFaceSet",
+      "IndexedLineSet",
+      "IndexedTriangleFanSet",
+      "IndexedTriangleSet",
+      "IndexedTriangleStripSet",
+      "Inline",
+      "IntegerSequencer",
+      "IntegerTrigger",
+      "KeySensor",
+      "LineSet",
+      "Material",
+      "MetadataBoolean",
+      "MetadataDouble",
+      "MetadataFloat",
+      "MetadataInteger",
+      "MetadataSet",
+      "MetadataString",
+      "MultiTexture",
+      "MultiTextureCoordinate",
+      "MultiTextureTransform",
+      "NavigationInfo",
+      "Normal",
+      "NormalInterpolator",
+      "OrientationInterpolator",
+      "PixelTexture",
+      "PlaneSensor",
+      "PointLight",
+      "PointSet",
+      "PositionInterpolator",
+      "ProximitySensor",
+      "ScalarInterpolator",
+      "Shape",
+      "Sphere",
+      "SphereSensor",
+      "SpotLight",
+      "StringSensor",
+      "Switch",
+      "TextureCoordinate",
+      "TextureCoordinateGenerator",
+      "TextureTransform",
+      "TimeSensor",
+      "TimeTrigger",
+      "TouchSensor",
+      "Transform",
+      "TriangleFanSet",
+      "TriangleSet",
+      "TriangleStripSet",
+      "Viewpoint",
+      "VisibilitySensor",
+      "WorldInfo"
+    ],
+    "Interchange": [
+      "Appearance",
+      "Background",
+      "Box",
+      "Color",
+      "ColorInterpolator",
+      "ColorRGBA",
+      "Cone",
+      "Coordinate",
+      "CoordinateInterpolator",
+      "Cylinder",
+      "DirectionalLight",
+      "Group",
+      "ImageTexture",
+      "IndexedFaceSet",
+      "IndexedLineSet",
+      "IndexedTriangleFanSet",
+      "IndexedTriangleSet",
+      "IndexedTriangleStripSet",
+      "LineSet",
+      "Material",
+      "MetadataBoolean",
+      "MetadataDouble",
+      "MetadataFloat",
+      "MetadataInteger",
+      "MetadataSet",
+      "MetadataString",
+      "MultiTexture",
+      "MultiTextureCoordinate",
+      "MultiTextureTransform",
+      "NavigationInfo",
+      "Normal",
+      "NormalInterpolator",
+      "OrientationInterpolator",
+      "PixelTexture",
+      "PointSet",
+      "PositionInterpolator",
+      "ScalarInterpolator",
+      "Shape",
+      "Sphere",
+      "TextureCoordinate",
+      "TextureCoordinateGenerator",
+      "TextureTransform",
+      "TimeSensor",
+      "Transform",
+      "TriangleFanSet",
+      "TriangleSet",
+      "TriangleStripSet",
+      "Viewpoint",
+      "WorldInfo"
+    ],
+    "MPEG4Interactive": [
+      "Anchor",
+      "Appearance",
+      "Background",
+      "Box",
+      "Color",
+      "ColorInterpolator",
+      "ColorRGBA",
+      "Cone",
+      "Coordinate",
+      "CoordinateInterpolator",
+      "Cylinder",
+      "CylinderSensor",
+      "DirectionalLight",
+      "ElevationGrid",
+      "Group",
+      "ImageTexture",
+      "IndexedFaceSet",
+      "IndexedLineSet",
+      "Inline",
+      "LineSet",
+      "Material",
+      "MetadataBoolean",
+      "MetadataDouble",
+      "MetadataFloat",
+      "MetadataInteger",
+      "MetadataSet",
+      "MetadataString",
+      "NavigationInfo",
+      "NormalInterpolator",
+      "OrientationInterpolator",
+      "PixelTexture",
+      "PlaneSensor",
+      "PointLight",
+      "PointSet",
+      "PositionInterpolator",
+      "ProximitySensor",
+      "ScalarInterpolator",
+      "Shape",
+      "Sphere",
+      "SphereSensor",
+      "SpotLight",
+      "Switch",
+      "TextureCoordinate",
+      "TextureTransform",
+      "TimeSensor",
+      "TouchSensor",
+      "Transform",
+      "Viewpoint",
+      "WorldInfo"
+    ],
+    "MedicalInterchange": [
+      "Anchor",
+      "Appearance",
+      "Arc2D",
+      "ArcClose2D",
+      "Background",
+      "Billboard",
+      "BlendedVolumeStyle",
+      "BooleanFilter",
+      "BooleanSequencer",
+      "BooleanToggle",
+      "BooleanTrigger",
+      "BoundaryEnhancementVolumeStyle",
+      "Box",
+      "CartoonVolumeStyle",
+      "Circle2D",
+      "ClipPlane",
+      "Collision",
+      "Color",
+      "ColorInterpolator",
+      "ColorRGBA",
+      "ComposedVolumeStyle",
+      "CompositeTexture3D",
+      "Cone",
+      "Coordinate",
+      "CoordinateDouble",
+      "CoordinateInterpolator",
+      "Cylinder",
+      "DirectionalLight",
+      "Disk2D",
+      "EdgeEnhancementVolumeStyle",
+      "FillProperties",
+      "FontStyle",
+      "Group",
+      "ImageTexture",
+      "ImageTexture3D",
+      "IndexedFaceSet",
+      "IndexedLineSet",
+      "IndexedTriangleFanSet",
+      "IndexedTriangleSet",
+      "IndexedTriangleStripSet",
+      "Inline",
+      "IntegerSequencer",
+      "IntegerTrigger",
+      "IsoSurfaceVolumeData",
+      "LOD",
+      "LineProperties",
+      "LineSet",
+      "Material",
+      "MetadataBoolean",
+      "MetadataDouble",
+      "MetadataFloat",
+      "MetadataInteger",
+      "MetadataSet",
+      "MetadataString",
+      "MultiTexture",
+      "MultiTextureCoordinate",
+      "MultiTextureTransform",
+      "NavigationInfo",
+      "Normal",
+      "NormalInterpolator",
+      "OctTree",
+      "OpacityMapVolumeStyle",
+      "OrientationInterpolator",
+      "OrthoViewpoint",
+      "PixelTexture",
+      "PixelTexture3D",
+      "PointSet",
+      "Polyline2D",
+      "Polypoint2D",
+      "PositionInterpolator",
+      "ProjectionVolumeStyle",
+      "Rectangle2D",
+      "ScalarInterpolator",
+      "SegmentedVolumeData",
+      "ShadedVolumeStyle",
+      "Shape",
+      "SilhouetteEnhancementVolumeStyle",
+      "Sphere",
+      "StaticGroup",
+      "Switch",
+      "Text",
+      "TextureCoordinate",
+      "TextureCoordinate3D",
+      "TextureCoordinate4D",
+      "TextureCoordinateGenerator",
+      "TextureProperties",
+      "TextureTransform",
+      "TextureTransform3D",
+      "TextureTransformMatrix3D",
+      "TimeSensor",
+      "TimeTrigger",
+      "ToneMappedVolumeStyle",
+      "Transform",
+      "TriangleFanSet",
+      "TriangleSet",
+      "TriangleStripSet",
+      "Viewpoint",
+      "ViewpointGroup",
+      "VolumeData",
+      "WorldInfo"
+    ]
+  },
+  "component_prerequisites": {
+    "CADGeometry": {
+      "1": {
+        "Core": 1,
+        "Grouping": 1,
+        "Rendering": 1,
+        "Shape": 1
+      },
+      "2": {
+        "Core": 1,
+        "Grouping": 1,
+        "Rendering": 1,
+        "Shape": 1
+      }
+    },
+    "Core": {
+      "1": {},
+      "2": {}
+    },
+    "CubeMapTexturing": {
+      "1": {
+        "Core": 1,
+        "Grouping": 1,
+        "Rendering": 1,
+        "Shape": 1,
+        "Texturing": 1
+      },
+      "2": {
+        "Core": 1,
+        "Grouping": 1,
+        "Rendering": 1,
+        "Shape": 1,
+        "Texturing": 1
+      },
+      "3": {
+        "Core": 1,
+        "Grouping": 1,
+        "Rendering": 1,
+        "Shape": 1,
+        "Texturing": 1
+      }
+    },
+    "DIS": {
+      "1": {
+        "Core": 1,
+        "Geometry3D": 1,
+        "Grouping": 3,
+        "Interpolation": 1,
+        "Navigation": 1,
+        "Networking": 3,
+        "PointingDeviceSensor": 1,
+        "Rendering": 1,
+        "Shape": 1,
+        "Time": 1
+      },
+      "2": {
+        "Core": 1,
+        "Geometry3D": 1,
+        "Grouping": 3,
+        "Interpolation": 1,
+        "Navigation": 1,
+        "Networking": 3,
+        "PointingDeviceSensor": 1,
+        "Rendering": 1,
+        "Shape": 1,
+        "Time": 1
+      }
+    },
+    "EnvironmentalEffects": {
+      "1": {
+        "Core": 1,
+        "Grouping": 1,
+        "Time": 1
+      },
+      "2": {
+        "Core": 1,
+        "Grouping": 1,
+        "Time": 1
+      },
+      "3": {
+        "Core": 1,
+        "Grouping": 1,
+        "Time": 1
+      },
+      "4": {
+        "Core": 1,
+        "Grouping": 1,
+        "Time": 1
+      }
+    },
+    "EnvironmentalSensor": {
+      "1": {
+        "Core": 1,
+        "Grouping": 1,
+        "Navigation": 1,
+        "Time": 1
+      },
+      "2": {
+        "Core": 1,
+        "Grouping": 1,
+        "Navigation": 1,
+        "Time": 1
+      },
+      "3": {
+        "Core": 1,
+        "Grouping": 1,
+        "Navigation": 1,
+        "Time": 1
+      }
+    },
+    "EventUtilities": {
+      "1": {
+        "Core": 1,
+        "Grouping": 1
+      }
+    },
+    "Followers": {
+      "1": {
+        "Core": 1,
+        "Grouping": 1,
+        "Rendering": 1,
+        "Shape": 1
+      }
+    },
+    "Geometry2D": {
+      "1": {
+        "Core": 1,
+        "Grouping": 1,
+        "Rendering": 1,
+        "Shape": 1
+      },
+      "2": {
+        "Core": 1,
+        "Grouping": 1,
+        "Rendering": 1,
+        "Shape": 1
+      }
+    },
+    "Geometry3D": {
+      "1": {
+        "Core": 1,
+        "Grouping": 1,
+        "Rendering": 1,
+        "Shape": 1
+      },
+      "2": {
+        "Core": 1,
+        "Grouping": 1,
+        "Rendering": 1,
+        "Shape": 1
+      },
+      "3": {
+        "Core": 1,
+        "Grouping": 1,
+        "Rendering": 1,
+        "Shape": 1
+      },
+      "4": {
+        "Core": 1,
+        "Grouping": 1,
+        "Rendering": 1,
+        "Shape": 1
+      }
+    },
+    "Geospatial": {
+      "1": {
+        "Core": 1,
+        "Geometry3D": 1,
+        "Grouping": 3,
+        "Interpolation": 1,
+        "Navigation": 1,
+        "Networking": 1,
+        "PointingDeviceSensor": 1,
+        "Rendering": 1,
+        "Shape": 1,
+        "Time": 1
+      },
+      "2": {
+        "Core": 1,
+        "EnvironmentalSensor": 1,
+        "Geometry3D": 1,
+        "Grouping": 3,
+        "Interpolation": 1,
+        "Navigation": 1,
+        "Networking": 1,
+        "Rendering": 1,
+        "Shape": 1,
+        "Time": 1
+      }
+    },
+    "Grouping": {
+      "1": {
+        "Core": 1
+      },
+      "2": {
+        "Core": 1
+      },
+      "3": {
+        "Core": 1
+      }
+    },
+    "HAnim": {
+      "1": {
+        "Core": 1,
+        "Geometry3D": 2,
+        "Grouping": 1,
+        "Navigation": 2,
+        "Shape": 1,
+        "Texturing": 1
+      },
+      "2": {
+        "Core": 1,
+        "Geometry3D": 2,
+        "Grouping": 1,
+        "Navigation": 2,
+        "Shape": 1,
+        "Texturing": 1
+      },
+      "3": {
+        "Core": 1,
+        "Geometry3D": 2,
+        "Grouping": 1,
+        "Navigation": 2,
+        "Shape": 1,
+        "Texturing": 1
+      }
+    },
+    "Interpolation": {
+      "1": {
+        "Core": 1,
+        "Grouping": 1,
+        "Shape": 1
+      },
+      "2": {
+        "Core": 1,
+        "Grouping": 1,
+        "Shape": 1
+      },
+      "3": {
+        "Core": 1,
+        "Grouping": 1,
+        "Shape": 1
+      },
+      "4": {
+        "Core": 1,
+        "Grouping": 1,
+        "Shape": 1
+      },
+      "5": {
+        "Core": 1,
+        "Grouping": 1,
+        "Shape": 1
+      }
+    },
+    "KeyDeviceSensor": {
+      "1": {
+        "Core": 1
+      },
+      "2": {
+        "Core": 1
+      }
+    },
+    "Layering": {
+      "1": {
+        "Core": 1,
+        "Grouping": 1
+      }
+    },
+    "Layout": {
+      "1": {
+        "Core": 1,
+        "Grouping": 1,
+        "Layering": 1
+      },
+      "2": {
+        "Core": 1,
+        "Grouping": 1,
+        "Layering": 1,
+        "Text": 1
+      }
+    },
+    "Lighting": {
+      "1": {
+        "Core": 1,
+        "Shape": 1
+      },
+      "2": {
+        "Core": 1,
+        "Shape": 1
+      },
+      "3": {
+        "Core": 1,
+        "Shape": 2
+      }
+    },
+    "NURBS": {
+      "1": {
+        "Core": 1,
+        "Grouping": 1,
+        "Interpolation": 1,
+        "Rendering": 1,
+        "Shape": 1,
+        "Texturing": 1
+      },
+      "2": {
+        "Core": 1,
+        "Grouping": 1,
+        "Interpolation": 1,
+        "Shape": 1,
+        "Texturing": 1
+      },
+      "3": {
+        "Core": 1,
+        "Grouping": 1,
+        "Interpolation": 1,
+        "Shape": 1,
+        "Texturing": 1
+      },
+      "4": {
+        "Core": 1,
+        "Grouping": 1,
+        "Interpolation": 1,
+        "Shape": 1,
+        "Texturing": 1
+      }
+    },
+    "Navigation": {
+      "1": {
+        "Core": 1
+      },
+      "2": {
+        "Core": 1,
+        "EnvironmentalSensor": 2,
+        "Grouping": 1,
+        "Shape": 1
+      },
+      "3": {
+        "Core": 1,
+        "EnvironmentalSensor": 2,
+        "Grouping": 1,
+        "Shape": 1
+      }
+    },
+    "Networking": {
+      "1": {
+        "Core": 1
+      },
+      "2": {
+        "Core": 1,
+        "Grouping": 1
+      },
+      "3": {
+        "Core": 1,
+        "Grouping": 1
+      },
+      "4": {
+        "Core": 1,
+        "Grouping": 1
+      }
+    },
+    "ParticleSystems": {
+      "1": {
+        "Core": 1,
+        "Grouping": 1,
+        "Rendering": 1,
+        "Shape": 1
+      },
+      "2": {
+        "Core": 1,
+        "Grouping": 1,
+        "Rendering": 1,
+        "Shape": 1,
+        "Texturing": 1
+      },
+      "3": {
+        "Core": 1,
+        "Grouping": 1,
+        "Rendering": 1,
+        "Shape": 1,
+        "Texturing": 1
+      }
+    },
+    "Picking": {
+      "1": {
+        "Core": 1,
+        "Grouping": 1,
+        "Rendering": 1,
+        "Shape": 1
+      },
+      "2": {
+        "Core": 1,
+        "Grouping": 1,
+        "Rendering": 1,
+        "Shape": 1
+      },
+      "3": {
+        "Core": 1,
+        "Grouping": 1,
+        "Rendering": 1,
+        "Shape": 1
+      }
+    },
+    "PointingDeviceSensor": {
+      "1": {
+        "Core": 1,
+        "Grouping": 1,
+        "Shape": 1
+      }
+    },
+    "Rendering": {
+      "1": {
+        "Core": 1,
+        "Grouping": 1
+      },
+      "2": {
+        "Core": 1,
+        "Grouping": 1
+      },
+      "3": {
+        "Core": 1,
+        "Grouping": 1
+      },
+      "4": {
+        "Core": 1,
+        "Grouping": 1
+      },
+      "5": {
+        "Core": 1,
+        "Grouping": 1
+      }
+    },
+    "RigidBodyPhysics": {
+      "1": {
+        "Core": 1,
+        "Geometry3D": 1,
+        "Grouping": 1,
+        "Shape": 1
+      },
+      "2": {
+        "Core": 1,
+        "Geometry3D": 1,
+        "Grouping": 1,
+        "Shape": 1
+      }
+    },
+    "Scripting": {
+      "1": {
+        "Core": 1
+      }
+    },
+    "Shaders": {
+      "1": {
+        "Core": 1,
+        "Grouping": 1,
+        "Rendering": 1,
+        "Shape": 1
+      }
+    },
+    "Shape": {
+      "1": {
+        "Core": 1,
+        "Rendering": 1,
+        "Texturing": 1
+      },
+      "2": {
+        "Core": 1,
+        "Lighting": 4,
+        "Rendering": 1,
+        "Texturing": 1
+      },
+      "3": {
+        "Core": 1,
+        "Lighting": 4,
+        "Rendering": 1,
+        "Texturing": 1
+      },
+      "4": {
+        "Core": 1,
+        "Grouping": 1,
+        "Lighting": 4,
+        "Rendering": 1
+      }
+    },
+    "Sound": {
+      "1": {
+        "Core": 1,
+        "Time": 1
+      },
+      "2": {
+        "Core": 1,
+        "Time": 1
+      },
+      "3": {
+        "Core": 1,
+        "Time": 1
+      }
+    },
+    "Text": {
+      "1": {
+        "Core": 1,
+        "Grouping": 1,
+        "Rendering": 1,
+        "Shape": 1
+      }
+    },
+    "TextureProjection": {
+      "1": {
+        "Core": 1,
+        "Grouping": 1,
+        "Rendering": 1,
+        "Shape": 1,
+        "Texturing": 1
+      },
+      "2": {
+        "Core": 1,
+        "Grouping": 1,
+        "Rendering": 1,
+        "Shape": 1,
+        "Texturing": 1
+      }
+    },
+    "Texturing": {
+      "1": {
+        "Core": 1,
+        "Grouping": 1,
+        "Rendering": 1,
+        "Shape": 1
+      },
+      "2": {
+        "Core": 1,
+        "Grouping": 1,
+        "Rendering": 1,
+        "Shape": 1
+      },
+      "3": {
+        "Core": 1,
+        "Grouping": 1,
+        "Rendering": 1,
+        "Shape": 1
+      },
+      "4": {
+        "Core": 1,
+        "Grouping": 1,
+        "Rendering": 1,
+        "Shape": 1
+      }
+    },
+    "Texturing3D": {
+      "1": {
+        "Core": 1,
+        "Grouping": 1,
+        "Rendering": 1,
+        "Shape": 1,
+        "Texturing": 1
+      },
+      "2": {
+        "Core": 1,
+        "Grouping": 1,
+        "Rendering": 1,
+        "Shape": 1,
+        "Texturing": 1
+      }
+    },
+    "Time": {
+      "1": {
+        "Core": 1
+      },
+      "2": {
+        "Core": 1
+      }
+    },
+    "VolumeRendering": {
+      "1": {
+        "Core": 1,
+        "Grouping": 1,
+        "Rendering": 1,
+        "Shape": 1
+      },
+      "2": {
+        "Core": 1,
+        "Grouping": 1,
+        "Rendering": 1,
+        "Shape": 1
+      },
+      "3": {
+        "Core": 1,
+        "Grouping": 1,
+        "Rendering": 1,
+        "Shape": 1
+      },
+      "4": {
+        "Core": 1,
+        "Grouping": 1,
+        "Rendering": 1,
+        "Shape": 1
+      }
+    }
+  }
+}

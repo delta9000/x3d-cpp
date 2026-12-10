@@ -66,7 +66,7 @@ private:
     float &last = projectors_[projector];
     if (ratio == last) return;
     last = ratio;
-    ctx.postEvent(projector, "aspectRatio", std::any(x3d::core::SFFloat(ratio)));
+    ctx.postPhysicalEvent(projector, "aspectRatio", std::any(x3d::core::SFFloat(ratio)));
   }
 
   std::unordered_map<X3DNode *, float> projectors_; // last ratio sent (0: none).

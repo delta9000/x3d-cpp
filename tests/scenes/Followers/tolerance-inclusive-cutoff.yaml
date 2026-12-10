@@ -6,6 +6,11 @@ run: {fps: 10, duration: 0.5}
 inputs:
   - {at: 0.3, send: Outside.tolerance, value: 2}
 expect:
+  - event: AtLimit.value_changed
+    at: 0
+    count: 1
+    equals: 1
+    why: "§39.3.2, §4.4.8.3: the already converged damper publishes one destination value on initialization"
   - field: AtLimit.value_changed
     at: 0.1
     equals: 1
@@ -13,7 +18,7 @@ expect:
   - field: AtLimit.isActive
     at: 0.1
     equals: false
-    why: "§39.3.2: equality with positive tolerance terminates the initial transition"
+    why: "§39.3.2: equality with positive tolerance leaves the damper settled"
   - field: Outside.value_changed
     at: 0.2
     min: 0

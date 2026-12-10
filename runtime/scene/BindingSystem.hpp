@@ -64,19 +64,50 @@ public:
     layerOf_ = std::move(layerOf);
     activeLayer_ = std::move(active);
   }
+  void setViewpointSelectionResolver(std::function<bool()> selection,
+                                     std::function<void(X3DNode *)> inactiveReselection) {
+    viewpointSelection_ = std::move(selection);
+    inactiveViewpointReselection_ = std::move(inactiveReselection);
+  }
   const X3DNode *activeLayer() const { return activeLayer_ ? activeLayer_() : nullptr; }
 
   // Enrol every bindable node; wire its set_bind handler to post via `poster`.
   void enrollScene(const Scene &scene, Poster poster, Clock clock,
-                   TransitionSink sink = {}) {
+                   TransitionSink sink = {}, std::function<bool(const X3DNode *)> frozen = {},
+                   X3DNode *initialViewpoint = nullptr) {
     poster_ = std::move(poster);
     clock_ = std::move(clock);
     sink_ = std::move(sink);
+    frozen_ = std::move(frozen);
     std::unordered_set<const X3DNode *> seen;
     for (const auto &root : scene.rootNodes)
       walk(root.get(), seen);
     for (const auto &peer : scene.protoPeerNodes)
       walk(peer.get(), seen);
+
+    initialFirst_.clear();
+    if (scene.expandedInlines.empty()) {
+      for (const auto &[key, nodes] : enrolled_)
+        if (!nodes.empty()) initialFirst_.emplace(key, nodes.front());
+    } else {
+      // §7.2.2: eagerly expanded Inline nodes are live bind targets, but
+      // cannot occupy the initial stacks of the containing world.
+      seen.clear();
+      for (const auto &root : scene.rootNodes) findInitial(root.get(), scene, seen);
+      std::unordered_set<const X3DNode *> placedPeers;
+      for (const auto &placement : scene.protoPeerPlacements) {
+        const auto peer = placement.peer.lock();
+        if (!peer) continue;
+        placedPeers.insert(peer.get());
+        if (const auto primary = placement.primary.lock(); primary && seen.contains(primary.get()))
+          findInitial(peer.get(), scene, seen);
+      }
+      for (const auto &peer : scene.protoPeerNodes)
+        if (!placedPeers.contains(peer.get())) findInitial(peer.get(), scene, seen);
+    }
+    // §23.3.1: a URL-named Viewpoint is considered first during the read.
+    if (initialViewpoint && seen.contains(initialViewpoint) && category(initialViewpoint) == "Viewpoint")
+      initialFirst_[Key{layerOf(initialViewpoint), "Viewpoint"}] = initialViewpoint;
   }
 
   // Dynamically loaded Inline content is enrolled without initial binding.
@@ -94,12 +125,11 @@ public:
       setIsBound(n, bound);
       setBindTime(n, t);
     };
-    for (auto &kv : enrolled_) {
-      const Key &key = kv.first;
-      if (!kv.second.empty() && !stacks_[key].top()) {
+    for (const auto &[key, first] : initialFirst_) {
+      if (!stacks_[key].top()) {
         if (sink_ && key.second == "Viewpoint" && key.first == activeLayer())
           sink_(BindTransition::Push);
-        stacks_[key].pushDefault(kv.second.front(), emit);
+        stacks_[key].pushDefault(first, emit);
       }
     }
     // §23.3.1: a viewpoint's navigationInfo receives set_bind TRUE when the
@@ -148,31 +178,39 @@ public:
     return it == enrolled_.end() ? kNone : it->second;
   }
 
-  // §7.2.2 r9 / §23.3.1 r9: a deleted bound node behaves as set_bind FALSE
-  // pop it from its stack so the next entry becomes bound (isBound/bindTime).
-  void removeNode(X3DNode *node) {
-    if (!node || !poster_) return;
-    const std::string cat = category(node);
-    if (auto *b = dynamic_cast<X3DBindableNode *>(node))
-      b->setOnSet_bindHandler({});
-    for (auto &[key, nodes] : enrolled_)
-      if (key.second == cat) nodes.erase(std::remove(nodes.begin(), nodes.end(), node), nodes.end());
-    BindingStack::Emit emit = [this, node](X3DNode *t, bool bound) {
-      if (t == node) {
-        setIsBound(t, false);
-        setBindTime(t, clock_());
+  void removeNode(X3DNode *node) { removeNodes({node}); }
+
+  // §7.2.2 r9 / §23.3.1 r9: a deleted bound node behaves as set_bind FALSE.
+  // Publish while its outgoing ROUTEs are live during ordinary scene edits.
+  // Other teardown paths may already have suspended the departing nodes.
+  void removeNodes(const std::unordered_set<const X3DNode *> &nodes,
+                   const std::function<bool(X3DNode *)> &publishDeparture = {}) {
+    if (nodes.empty() || !poster_) return;
+    const auto removed = [&](const X3DNode *node) { return nodes.contains(node); };
+    for (const auto *node : nodes)
+      if (auto *bindable = dynamic_cast<X3DBindableNode *>(const_cast<X3DNode *>(node)))
+        bindable->setOnSet_bindHandler({});
+    for (auto &[_, entries] : enrolled_) std::erase_if(entries, removed);
+    std::erase_if(initialFirst_, [&](const auto &entry) { return removed(entry.second); });
+
+    const BindingStack::Emit emit = [&](X3DNode *node, bool bound) {
+      if (removed(node) && (!publishDeparture || !publishDeparture(node))) {
+        setIsBound(node, false);
+        setBindTime(node, clock_());
       } else {
-        poster_(t, "isBound", std::any(SFBool(bound)));
-        poster_(t, "bindTime", std::any(SFTime(clock_())));
+        poster_(node, "isBound", std::any(SFBool(bound)));
+        poster_(node, "bindTime", std::any(SFTime(clock_())));
       }
-      followNavigationInfo(t, bound);
+      if (auto *nav = navigationInfoOf(node); nav && !removed(nav))
+        poster_(nav, "set_bind", std::any(SFBool(bound)));
     };
     for (auto &[key, stack] : stacks_) {
-      if (key.second != cat) continue;
-      // signal Pop before unbinding (after, the top has changed).
-      if (sink_ && cat == "Viewpoint" && stack.top() == node && key.first == activeLayer())
-        sink_(BindTransition::Pop);
-      stack.unbind(node, emit);
+      stack.removeBuriedIf(removed);
+      auto *top = stack.top();
+      if (!top || !removed(top)) continue;
+      if (sink_ && key.second == "Viewpoint" && key.first == activeLayer())
+        sink_(viewpointPop(stack));
+      stack.unbind(top, emit);
     }
   }
 
@@ -197,6 +235,19 @@ private:
 
   const X3DNode *layerOf(const X3DNode *n) const { return layerOf_ ? layerOf_(n) : nullptr; }
 
+  static BindTransition viewpointPop(const BindingStack &stack) {
+    // §23.3.1 uses the jump fields at the time of unbinding. Capture them
+    // before deletion or later events at the same timestamp change them.
+    const auto preservesView = [](const X3DNode *node) {
+      const auto *field = node ? findField(*node, "jump") : nullptr;
+      if (!field) return false;
+      const FieldRef<SFBool> jump(*node, *field);
+      return jump && !*jump;
+    };
+    return preservesView(stack.top()) || preservesView(stack.belowTop())
+        ? BindTransition::PopContinuous : BindTransition::Pop;
+  }
+
   void enroll(X3DNode *node) {
     auto *b = dynamic_cast<X3DBindableNode *>(node);
     if (!b) return;
@@ -216,10 +267,17 @@ private:
       auto &stack = stacks_[Key{layer, cat}];
       const bool navigation = sink_ && cat == "Viewpoint" && layer == activeLayer();
       if (v) {
-        if (navigation) sink_(BindTransition::Push);
-        stack.bind(node, emit);
+        if (cat == "Viewpoint" && viewpointSelection_ && viewpointSelection_()) {
+          const bool reselect = stack.top() == node;
+          if (navigation) sink_(reselect ? BindTransition::Reselect : BindTransition::Push);
+          else if (reselect && inactiveViewpointReselection_) inactiveViewpointReselection_(node);
+          stack.select(node, emit);
+        } else {
+          if (navigation && stack.top() != node) sink_(BindTransition::Push);
+          stack.bind(node, emit);
+        }
       } else {
-        if (navigation && stack.top() == node) sink_(BindTransition::Pop);
+        if (navigation && stack.top() == node) sink_(viewpointPop(stack));
         stack.unbind(node, emit);
       }
     }));
@@ -228,7 +286,7 @@ private:
   void walk(X3DNode *n, std::unordered_set<const X3DNode *> &seen) {
     // Binding state is per node. Keep the first depth-first encounter so
     // shared placements never change which Viewpoint is the default.
-    if (!n || !seen.insert(n).second) return;
+    if (!n || (frozen_ && frozen_(n)) || !seen.insert(n).second) return;
     enroll(n);
     forEachChildNode(*n, [&](const FieldInfo &f, const std::shared_ptr<X3DNode> &c) {
       // §18.4.7: a RenderedTexture's Viewpoint, Background, Fog and
@@ -238,14 +296,30 @@ private:
     });
   }
 
+  void findInitial(X3DNode *node, const Scene &scene,
+                   std::unordered_set<const X3DNode *> &seen) {
+    if (!node || scene.expandedInlines.contains(node) ||
+        (frozen_ && frozen_(node)) || !seen.insert(node).second)
+      return;
+    if (dynamic_cast<X3DBindableNode *>(node))
+      initialFirst_.try_emplace(Key{layerOf(node), category(node)}, node);
+    forEachChildNode(*node, [&](const FieldInfo &field, const auto &child) {
+      if (!rendered::isSceneField(*node, field)) findInitial(child.get(), scene, seen);
+    });
+  }
+
   CallbackLifetime callbacks_;
   Poster poster_;
   Clock clock_;
   TransitionSink sink_;
+  std::function<bool(const X3DNode *)> frozen_;
   LayerOf layerOf_;
   ActiveLayer activeLayer_;
+  std::function<bool()> viewpointSelection_;
+  std::function<void(X3DNode *)> inactiveViewpointReselection_;
   std::map<Key, BindingStack> stacks_;
   std::map<Key, std::vector<X3DNode *>> enrolled_;
+  std::map<Key, X3DNode *> initialFirst_;
 };
 
 } // namespace x3d::runtime

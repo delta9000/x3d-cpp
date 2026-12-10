@@ -10,7 +10,7 @@ lighting + textured PBR path on a real, reasonably complex mesh.
 
 | File | What |
 |------|------|
-| `lion_head.x3d` | The mesh as one `IndexedFaceSet` (Coordinate + Normal + TextureCoordinate, `normalPerVertex`) with a `PhysicalMaterial` wiring the three maps below. Generated — see recipe. |
+| `lion_head.x3d` | The mesh as Immersive-profile `IndexedFaceSet` chunks with local coordinates, normals, and texture coordinates. The chunks share a `PhysicalMaterial` with the three maps below. |
 | `lion_head_diff_1k.jpg` | base color (sRGB) |
 | `lion_head_arm_1k.jpg` | ORM pack → `metallicRoughnessTexture` (AO / Roughness / Metalness) |
 | `lion_head_nor_gl_1k.jpg` | tangent-space normal map |
@@ -19,9 +19,7 @@ lighting + textured PBR path on a real, reasonably complex mesh.
 
 ## Regenerating `lion_head.x3d`
 
-The mesh is converted from the CC0 glTF with `../gltf_to_x3d.py` (the in-repo
-OBJ/glTF→X3D converter, ADR-0017 Spec 2/3, is not built yet — this is a small
-consumer-side converter for vendoring demo models):
+The mesh is converted from the CC0 glTF with `../gltf_to_x3d.py`.
 
 ```sh
 # fetch the CC0 glTF + .bin from Poly Haven (URLs from the API)

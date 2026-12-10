@@ -104,7 +104,9 @@ inline void runImmersiveFixtures(const std::function<std::shared_ptr<AudioBacken
   check(behindOut < 1e-6, "ellipsoid: behind, beyond maxBack (4) is silent though maxFront is 10");
   NodeParams quiet = ellipsoidParams(0.5f);
   quiet.intensity = 0.25f;
-  check(std::fabs(ellipsoidRms(make(), quiet) / inside - 0.25) < 0.01, "ellipsoid: intensity scales");
+  const double quietGain = std::pow(10.0, -0.75);
+  check(std::fabs(ellipsoidRms(make(), quiet) / inside - quietGain) < 0.01,
+        "ellipsoid: intensity 0.25 gives a -15 dB gain");
 
   // Non-spatialized: equal channels.
   {

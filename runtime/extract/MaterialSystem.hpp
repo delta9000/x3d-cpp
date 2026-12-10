@@ -77,6 +77,13 @@ struct RefBudget {
 inline TextureRef refOf(const std::shared_ptr<X3DNode> &texNode, TextureRef::Slot slot,
                         material_detail::RefBudget &budget);
 
+// §33.4.2: an empty URL list disables the volume texture. Explicit volume
+// and shader bindings retain their declared type, but material slots omit it.
+inline bool disabledVolumeTexture(const X3DNode &node) {
+  return node.nodeTypeName() == "ImageTexture3D" &&
+         geombounds::getField<MFString>(node, "url", {}).empty();
+}
+
 // Resolve one texture node into a TextureRef for the given slot, recursively
 // retaining cube faces and MultiTexture stages.
 inline TextureRef refOf(const std::shared_ptr<X3DNode> &texNode,
@@ -149,14 +156,14 @@ inline TextureRef refOf(const std::shared_ptr<X3DNode> &texNode, TextureRef::Slo
   } else if (t == "PixelTexture3D") {
     // §33.4.3: inline voxel data — no IO, materialised verbatim.
     ref.source = TextureRef::Source::Tex3D;
-    ref.repeatR = geombounds::getField<bool>(*texNode, "repeatR", true);
+    ref.repeatR = ref.extSampler.repeatR;
     ref.tex3d = pixelTexture3DDesc(
         geombounds::getField<MFInt32>(*texNode, "image", {}));
   } else if (t == "ComposedTexture3D") {
     // §33.4.2: a stack of 2D texture nodes, one per depth slice. Reuses
     // the 2D refOf path per slice; width/height resolve when the slices decode.
     ref.source = TextureRef::Source::Tex3D;
-    ref.repeatR = geombounds::getField<bool>(*texNode, "repeatR", true);
+    ref.repeatR = ref.extSampler.repeatR;
     for (const auto &slice : geombounds::getField<MFNode>(*texNode, "texture", {}))
       ref.tex3dSlices.push_back(refOf(slice, slot, budget));
     ref.tex3d.depth = static_cast<uint32_t>(ref.tex3dSlices.size());
@@ -164,7 +171,7 @@ inline TextureRef refOf(const std::shared_ptr<X3DNode> &texNode, TextureRef::Slo
     // §33.4.2: a volume file (DDS, NRRD) the TextureResolver decodes into
     // resolvedPixels with TexturePixels::depth slices. load FALSE defers it.
     ref.source = TextureRef::Source::Tex3D;
-    ref.repeatR = geombounds::getField<bool>(*texNode, "repeatR", false);
+    ref.repeatR = ref.extSampler.repeatR;
     if (geombounds::getField<bool>(*texNode, "load", true))
       ref.url = geombounds::getField<MFString>(*texNode, "url", {});
   } else if (t == "MultiTexture") {
@@ -176,7 +183,7 @@ inline TextureRef refOf(const std::shared_ptr<X3DNode> &texNode, TextureRef::Slo
     const auto color = geombounds::getField<SFColor>(*texNode, "color", {1, 1, 1});
     const auto alpha = geombounds::getField<float>(*texNode, "alpha", 1.0f);
     for (std::size_t i = 0; i < kids.size(); ++i) {
-      if (!kids[i]) continue;
+      if (!kids[i] || disabledVolumeTexture(*kids[i])) continue;
       TextureRef stage = refOf(kids[i], slot, budget);
       stage.channel = static_cast<int>(i);
       stage.multiStage = true;
@@ -206,7 +213,7 @@ inline bool appendSlot(const X3DNode &materialNode, const char *fieldName,
                        TextureRef::Slot slot, std::vector<TextureRef> &out) {
   if (!geombounds::hasField(materialNode, fieldName)) return false;
   auto node = geombounds::getNode(materialNode, fieldName);
-  if (!node) return false;
+  if (!node || disabledVolumeTexture(*node)) return false;
   // §34.4.3: "When the url field contains no values, texturing is disabled."
   if (node->nodeTypeName() == "ImageCubeMapTexture" &&
       geombounds::getField<MFString>(*node, "url", {}).empty())
@@ -261,43 +268,47 @@ inline bool materialSlotTextures(const X3DNode &material,
   return any;
 }
 
-// §12.2.3 backMaterial texture-set match: same (slot, channel) multiset. The
-// channel distinguishes MultiTexture stages, so a front MultiTexture of 2 stages
-// does not match a back single texture.
-inline bool sameTextureSlotSet(const std::vector<TextureRef> &a,
-                               const std::vector<TextureRef> &b) {
-  if (a.size() != b.size()) return false;
-  auto key = [](const TextureRef &t) {
-    return static_cast<int>(t.slot) * 64 + t.channel;
-  };
-  std::vector<int> ka, kb;
-  ka.reserve(a.size());
-  kb.reserve(b.size());
-  for (const auto &t : a) ka.push_back(key(t));
-  for (const auto &t : b) kb.push_back(key(t));
-  std::sort(ka.begin(), ka.end());
-  std::sort(kb.begin(), kb.end());
-  return ka == kb;
+// §12.2.3 compares the authored texture node references and mapping values.
+// The effective texture list can include an Appearance fallback or omit a
+// disabled texture, so it cannot determine whether the authored pair is valid.
+inline std::string backMaterialIssue(const X3DNode *front, const X3DNode *back) {
+  if (!back) return {};
+  if (!front) return "requires a front material";
+  const auto type = front->nodeTypeName();
+  if (type == "TwoSidedMaterial")
+    return "cannot be used with TwoSidedMaterial";
+  if (type != back->nodeTypeName() ||
+      (type != "Material" && type != "PhysicalMaterial" && type != "UnlitMaterial"))
+    return "requires the same one-sided material class as the front";
+  for (const auto &field : front->fields()) {
+    const std::string_view name = field.x3dName;
+    if (name.ends_with("Texture") && field.type == X3DFieldType::SFNode &&
+        geombounds::getNode(*front, field.x3dName.c_str()) != geombounds::getNode(*back, field.x3dName.c_str()))
+      return "must share the front material's " + std::string(name);
+    if (name.ends_with("TextureMapping") && field.type == X3DFieldType::SFString &&
+        geombounds::getField<SFString>(*front, field.x3dName.c_str(), {}) !=
+            geombounds::getField<SFString>(*back, field.x3dName.c_str(), {}))
+      return "must share the front material's " + std::string(name);
+  }
+  return {};
 }
 
 } // namespace matsys
 
 // Forward decl: materialOf fills MaterialDesc::textures via texturesOf (defined
 // below) so the two free functions can reference each other.
-inline std::vector<TextureRef> texturesOf(const X3DNode *appearance);
+inline std::vector<TextureRef> texturesOf(const X3DNode *appearance, bool pointSprite = false);
 
 // materialOf — resolve an Appearance node to a tagged MaterialDesc.
 //
-//   * appearance == nullptr        => Unlit white  (always-draws debug fallback).
-//   * Appearance present, material null => Phong 0.8 grey (spec default Material).
+//   * An absent Appearance or material defaults to unlit white (§12.2.5).
 //   * Material         => Phong.
 //   * PhysicalMaterial => Physical.
 //   * UnlitMaterial    => Unlit.
 // alphaMode/alphaCutoff are read off the Appearance regardless of material type.
-inline MaterialDesc materialOf(const X3DNode *appearance) {
+inline MaterialDesc materialOf(const X3DNode *appearance, const X3DNode *geometry = nullptr) {
   using matsys::alphaModeFromToken;
   using matsys::materialSlotTextures;
-  using matsys::sameTextureSlotSet;
   MaterialDesc m;
 
   if (!appearance) {
@@ -321,7 +332,7 @@ inline MaterialDesc materialOf(const X3DNode *appearance) {
     m.fill.hatchStyle = geombounds::getField<int>(*fp, "hatchStyle", 1);
   }
 
-  // §12.4.6 / §12.4.8: LineProperties / PointProperties children of the
+  // §12.4.4 and §12.4.7: LineProperties and PointProperties children of the
   // Appearance — read before the material dispatch so they are
   // surfaced even when the Appearance has no material (the usual lines/points
   // case, which hits the early "default UnlitMaterial" return below).
@@ -332,6 +343,8 @@ inline MaterialDesc materialOf(const X3DNode *appearance) {
         geombounds::getField<float>(*lp, "linewidthScaleFactor", 0.0f);
   }
   if (auto pp = geombounds::getNode(*appearance, "pointProperties")) {
+    m.point.sprite = geometry && geometry->nodeTypeName() == "PointSet" &&
+                     geombounds::getNode(*appearance, "texture");
     m.point.attenuation =
         geombounds::getField<SFVec3f>(*pp, "attenuation", SFVec3f{1.0f, 0.0f, 0.0f});
     m.point.pointSizeScaleFactor =
@@ -355,6 +368,8 @@ inline MaterialDesc materialOf(const X3DNode *appearance) {
   }
 
   auto material = geombounds::getNode(*appearance, "material");
+  auto backNode = geombounds::getNode(*appearance, "backMaterial");
+  m.backMaterialConstraintMet = matsys::backMaterialIssue(material.get(), backNode.get()).empty();
   if (!material) {
     // Present Appearance, material=NULL => equivalent to a default UnlitMaterial:
     // lighting off, unlit object colour white (1,1,1), and Appearance.texture acts
@@ -412,22 +427,20 @@ inline MaterialDesc materialOf(const X3DNode *appearance) {
   };
   decodeMaterial(*material, m);
 
-  m.textures = texturesOf(appearance);
+  m.textures = texturesOf(appearance, m.point.sprite);
 
   // X3D v4 Appearance.backMaterial.
-  if (auto backNode = geombounds::getNode(*appearance, "backMaterial")) {
+  if (backNode) {
     MaterialDesc bm;
     decodeMaterial(*backNode, bm);
     bm.alphaMode = m.alphaMode; // Appearance fields: both sides share them
     bm.alphaCutoff = m.alphaCutoff;
-    // §12.2.3: the back MaterialDesc carries ITS own texture set (from the back
-    // material node's slots), so the constraint can compare both the model type
-    // and the texture set against the front.
-    materialSlotTextures(*backNode, bm.textures);
-    // Constraint (design §2): backMaterial must be the same model type and the
-    // same texture-slot set as the front. Surfaced as a diagnostic; not enforced.
-    m.backMaterialConstraintMet =
-        (bm.model == m.model) && sameTextureSlotSet(m.textures, bm.textures);
+    // A valid back material sees the same effective texture inputs, including
+    // any Appearance.texture that supplies a missing main slot.
+    if (m.backMaterialConstraintMet)
+      bm.textures = m.textures;
+    else
+      materialSlotTextures(*backNode, bm.textures);
     m.backMaterial = std::make_unique<MaterialDesc>(std::move(bm));
     m.doubleSided = true;
   } else if (material->nodeTypeName() == "TwoSidedMaterial") {
@@ -473,7 +486,7 @@ inline MaterialDesc materialOf(const X3DNode *appearance) {
 //     the lighting equations mix into the colour: Material.diffuseTexture,
 //     PhysicalMaterial.baseTexture or UnlitMaterial.emissiveTexture. It is
 //     surfaced whenever that field is NULL, whatever the other slots hold.
-inline std::vector<TextureRef> texturesOf(const X3DNode *appearance) {
+inline std::vector<TextureRef> texturesOf(const X3DNode *appearance, bool pointSprite) {
   using matsys::appendSlot;
   using matsys::materialSlotTextures;
   std::vector<TextureRef> out;
@@ -483,11 +496,19 @@ inline std::vector<TextureRef> texturesOf(const X3DNode *appearance) {
   if (auto material = geombounds::getNode(*appearance, "material")) {
     materialSlotTextures(*material, out);
     const std::string t = material->nodeTypeName();
-    const TextureRef::Slot mixed = t == "PhysicalMaterial" ? TextureRef::Slot::BaseColor
-                                   : t == "UnlitMaterial"  ? TextureRef::Slot::Emissive
-                                                           : TextureRef::Slot::Diffuse;
-    for (const TextureRef &r : out)
-      mixedSlot = mixedSlot || r.slot == mixed;
+    const char *mixedField = t == "PhysicalMaterial" ? "baseTexture"
+                             : t == "UnlitMaterial"  ? "emissiveTexture"
+                                                     : "diffuseTexture";
+    // A disabled texture still occupies the authored slot. A fallback is
+    // selected only when that field is NULL (§12.2.5).
+    mixedSlot = static_cast<bool>(geombounds::getNode(*material, mixedField));
+    if (mixedSlot && pointSprite) {
+      const auto primary = t == "PhysicalMaterial" ? TextureRef::Slot::BaseColor
+                         : t == "UnlitMaterial" ? TextureRef::Slot::Emissive
+                                                : TextureRef::Slot::Diffuse;
+      std::erase_if(out, [primary](const TextureRef &ref) { return ref.slot == primary; });
+      mixedSlot = false;
+    }
   }
 
   if (!mixedSlot)

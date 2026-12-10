@@ -96,6 +96,10 @@ public:
     (void)ctx;
   }
 
+  /// Sample a continuous source before the tick's discrete input events
+  /// (§8.2.3). Its ordinary update can still respond to those inputs.
+  virtual void sampleContinuous(double, X3DExecutionContext &) {}
+
   /**
    * @brief Act once on everything this timestamp delivered.
    * @details Called once per tick, after this tick's input events and `update`

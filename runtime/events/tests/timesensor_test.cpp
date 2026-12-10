@@ -215,11 +215,11 @@ TEST_CASE("timesensor: pause resume") {
 // cycleInterval <= 0 guard (non-looping deactivates after one tick)
 TEST_CASE("timesensor: zero cycle interval guard") {
   Rig r;
-  r.ts->setCycleInterval(0.0); // spec-min is 0; guard treats <=0 as immediate
+  r.ts->setCycleInterval(0.0); // invalid interval; the runtime completes it immediately
   r.ts->setStartTime(0.0);
   r.ts->setLoop(false);
 
-  // Activates, emits final fraction, then deactivates in the same tick.
+  // A shot that completes immediately publishes its final state.
   r.ctx.tick(0.0);
   CHECK_MESSAGE((active(r.ts) == false), ("zero-cycle: non-looping deactivates after one tick"));
   CHECK_MESSAGE((deq(r.ts->getFraction_changed(), 1.0)),

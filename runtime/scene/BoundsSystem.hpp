@@ -9,6 +9,7 @@
 #include "DirtyTracker.hpp"
 #include "GeometryBounds.hpp"
 #include "TransformSystem.hpp"
+#include "x3d/nodes/Collision.hpp"
 #include "x3d/nodes/ParticleSystem.hpp"
 #include "x3d/nodes/X3DNode.hpp"
 #include "X3DScene.hpp"
@@ -29,8 +30,9 @@ class BoundsSystem {
 public:
   // Optional FontMetrics seam for the advance-cell bounds of the Text layout.
   // With the seam unset, Text uses its heuristic bounds.
-  void setFontMetrics(extract::FontMetrics fm) {
+  void setFontMetrics(extract::FontMetrics fm, extract::FontShaper shaper = {}) {
     fontMetrics_ = std::move(fm);
+    fontShaper_ = std::move(shaper);
   }
 
   /// §40: the local extent of a ParticleSystem's live particles. Its emitter,
@@ -207,18 +209,29 @@ private:
     if (!computing_.insert(n).second) return kCycleEmpty;
     Aabb childUnion;
     auto it = children_.find(n);
-    if (it != children_.end())
+    if (it != children_.end()) {
+      const X3DNode *proxyOnly = nullptr;
+      if (const auto *collision = dynamic_cast<const x3d::nodes::Collision *>(n)) {
+        const auto &children = collision->getChildren();
+        const auto &proxy = collision->getProxy();
+        // §23.4.2: the box encloses the children. A separately placed USE
+        // of the proxy is also a child and contributes to the box.
+        if (proxy && std::find(children.begin(), children.end(), proxy) == children.end())
+          proxyOnly = proxy.get();
+      }
       for (const X3DNode *c : it->second) {
         Aabb cb = compute(c, ts); // post-order: child entry set first
+        if (c == proxyOnly) continue;
         if (TransformSystem::isTransform(c)) cb = cb.transformed(TransformSystem::localMatrix(c, ts.geoProjection()));
         childUnion.unionWith(cb);
       }
+    }
     Aabb a;
     if (!authorBounds(n, a)) {       // author bbox is authoritative; else compute
       if (dynamic_cast<const x3d::nodes::ParticleSystem *>(n)) {
         if (particleSource_) a = particleSource_(n); // the live particles only
       } else {
-        a = localGeometryBounds(n, ts.geoProjection(), fontMetrics_); // empty unless n is itself a geometry node
+        a = localGeometryBounds(n, ts.geoProjection(), fontMetrics_, fontShaper_); // empty unless n is itself a geometry node
         a.unionWith(childUnion);
       }
     }
@@ -244,6 +257,7 @@ private:
   std::unordered_set<const X3DNode *> computing_; // nodes in-progress in compute() (cycle break)
   static inline const Aabb kCycleEmpty{};         // back-edge contribution on a cycle
   extract::FontMetrics fontMetrics_{};
+  extract::FontShaper fontShaper_{};
   ParticleSource particleSource_;            // empty => heuristic Text bounds
   std::uint64_t revision_ = 0;                    // monotonic local-bound revision
 };

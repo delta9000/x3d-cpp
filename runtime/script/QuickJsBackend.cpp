@@ -974,7 +974,6 @@ struct QuickJsBackend::Impl {
             last != e.lastOutput.end() ? last->second : fieldTypeDefault(info.type);
         if (!assigned && sameFieldValue(info.type, current, before)) continue;
         e.lastOutput[info.x3dName] = current;
-        e.sai->context().authorFields().setValue(*e.node, info.x3dName, current);
         e.sai->setField(e.node, info.x3dName, current);
         continue;
       }

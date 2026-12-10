@@ -81,6 +81,7 @@ TEST_CASE("Followers activate before animating unequal initial values") {
     ctx.tick(0.0);
     REQUIRE(events == std::vector<std::string>{"isActive"});
     step(system, 0.0, ctx); // the transition starts at the first update
+    ctx.process(); // drain the first sample before advancing to the next timestamp
     step(system, 0.1, ctx);
     ctx.tick(0.1);
     REQUIRE(events.size() >= 2);
@@ -99,6 +100,39 @@ TEST_CASE("Followers activate before animating unequal initial values") {
     ChaserSystem<ScalarChaser, float> system;
     verify(node, system);
   }
+}
+
+TEST_CASE("Damper zero tolerance completes on exact agreement after a routed reset") {
+  ScalarDamper src;
+  ScalarDamper exact;
+  ScalarDamper defaultCutoff;
+  X3DExecutionContext ctx;
+  auto system = std::make_shared<DamperSystem<ScalarDamper, float>>();
+  for (ScalarDamper *node : {&exact, &defaultCutoff}) {
+    node->setInitialValueUnchecked(0.f);
+    node->setInitialDestinationUnchecked(0.0005f);
+    node->setOrderUnchecked(1);
+    node->setTauUnchecked(1.0);
+  }
+  exact.setTolerance(0.f);
+  defaultCutoff.setTolerance(-1.f);
+  system->attach(&exact, ctx);
+  system->attach(&defaultCutoff, ctx);
+  ctx.addSystem(system);
+  ctx.addRoute({&src, "value_changed"}, {&exact, "set_value"});
+
+  ctx.tick(0.0);
+  CHECK(exact.getIsActive());
+  CHECK(exact.getValue_changed() == 0.f);
+  CHECK_FALSE(defaultCutoff.getIsActive());
+  CHECK(defaultCutoff.getValue_changed() == 0.0005f);
+
+  ctx.postOutputEvent(&src, "value_changed", 0.0005f);
+  ctx.tick(0.5);
+  CHECK_FALSE(exact.getIsActive());
+  CHECK(exact.getValue_changed() == 0.0005f);
+  ctx.tick(1.0);
+  CHECK_FALSE(exact.getIsActive());
 }
 
 TEST_CASE("follower conformance: arith") {
@@ -529,6 +563,41 @@ TEST_CASE("Orientation followers treat equal non-axis-aligned rotations as zero 
     system.attach(&node, ctx);
     CHECK_FALSE(node.getIsActive());
     step(system, 0.0, ctx);
+    CHECK_FALSE(node.getIsActive());
+  }
+}
+
+TEST_CASE("OrientationChaser simultaneous inputs interpolate directly from the reset value") {
+  const SFRotation oldDestination{1, 0, 0, 1.3f};
+  const SFRotation reset{0, 0, 1, 0.7f};
+  const SFRotation destination{0, 1, 0, 1.8f};
+  using Arith = FollowerArith<SFRotation>;
+  const auto midpoint = Arith::lerp(reset, destination, 0.5f);
+
+  for (const bool resetFirst : {false, true}) {
+    CAPTURE(resetFirst);
+    OrientationChaser node;
+    node.setInitialDestinationUnchecked(oldDestination);
+    ChaserSystem<OrientationChaser, SFRotation> system;
+    X3DExecutionContext ctx;
+    system.attach(&node, ctx);
+    step(system, 0, ctx);
+    system.beginTick(0.25, ctx);
+    if (resetFirst) {
+      node.onSet_value(reset);
+      node.onSet_destination(destination);
+    } else {
+      node.onSet_destination(destination);
+      node.onSet_value(reset);
+    }
+    system.endTick(0.25, ctx);
+    CHECK(Arith::dist(node.getValue_changed(), reset) < 1e-5f);
+    CHECK_FALSE(node.getIsActive());
+    step(system, 0.75, ctx);
+    CHECK(Arith::dist(node.getValue_changed(), midpoint) < 1e-5f);
+    CHECK(node.getIsActive());
+    step(system, 1.25, ctx);
+    CHECK(Arith::dist(node.getValue_changed(), destination) < 1e-5f);
     CHECK_FALSE(node.getIsActive());
   }
 }

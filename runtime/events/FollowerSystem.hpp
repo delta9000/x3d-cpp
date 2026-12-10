@@ -8,6 +8,7 @@
 #include <cmath>
 #include <memory>
 #include <numbers>
+#include <optional>
 #include <vector>
 namespace x3d::runtime {
 
@@ -34,6 +35,11 @@ class DamperSystem : public System {
   };
   std::vector<std::unique_ptr<Entry>> entries_;
 
+  static float toleranceOf(const NodeT &node) {
+    const float tolerance = node.getTolerance();
+    return tolerance < 0 ? 0.001f : tolerance;
+  }
+
 public:
   ~DamperSystem() override { retireCallbacksBeforeDestruction(); }
 
@@ -43,10 +49,15 @@ public:
     auto e = std::make_unique<Entry>();
     e->node = d;
     int order = std::clamp(d->getOrder(), 0, 5); // the field range is [0,5]
-    e->filters.assign(order + 1, d->getInitialValue());
+    const auto &initial = d->getInitialValue();
     e->destination = d->getInitialDestination();
     e->held = e->destination;
-    bool initiallyActive = FollowerArith<ValueT>::dist(d->getInitialValue(), d->getInitialDestination()) > 0.0f;
+    // Run the first convergence check before publishing an active transition.
+    // A passthrough or already converged filter settles at initialization.
+    using Arith = FollowerArith<ValueT>;
+    const bool initiallyActive = order > 0 && d->getTau() > 0.0 &&
+        Arith::dist(Arith::reshapeLike(initial, e->destination), e->destination) > toleranceOf(*d);
+    e->filters.assign(order + 1, initiallyActive ? initial : e->destination);
     e->active = initiallyActive;
     Entry *ep = e.get();
     entries_.push_back(std::move(e));
@@ -54,11 +65,13 @@ public:
     // isActive to go `TRUE` when a transition begins).
     if (initiallyActive) {
       d->emitIsActive(SFBool{true});
-      ctx.postEvent(d, "isActive", std::any(SFBool{true}));
+      ctx.postPhysicalEvent(d, "isActive", {});
     } else {
-      // ISO/IEC 19775-1 39.3.3: equal initial values produce one event.
-      d->emitValue_changed(d->getInitialValue());
-      ctx.postEvent(d, "value_changed", std::any(d->getInitialValue()));
+      // ISO/IEC 19775-1 39.3.2–3: publish the settled value once.
+      // Read the value when that event drains. A native set_value before
+      // the first drain can already have replaced the initialized sample.
+      d->emitValue_changed(d->getInitialDestination());
+      ctx.postPhysicalEvent(d, "value_changed", {});
     }
     // set_destination: update target, activate if not already active.
     d->setOnSet_destinationHandler(ctx.guardCallback(*this, [ep, d, &ctx](const ValueT &v) {
@@ -69,11 +82,11 @@ public:
         ep->held = v;
         ep->restart = false;
         d->emitValue_changed(v);
-        ctx.postEvent(d, "value_changed", std::any(v));
+        ctx.postPhysicalEvent(d, "value_changed", std::any(v));
         if (ep->active) {
           ep->active = false;
           d->emitIsActive(false);
-          ctx.postEvent(d, "isActive", std::any(SFBool{false}));
+          ctx.postPhysicalEvent(d, "isActive", std::any(SFBool{false}));
         }
         return;
       }
@@ -83,7 +96,7 @@ public:
         ep->lastTick = ep->settled = ctx.now();
         ep->active = true;
         d->emitIsActive(SFBool{true});
-        ctx.postEvent(d, "isActive", std::any(SFBool{true}));
+        ctx.postPhysicalEvent(d, "isActive", std::any(SFBool{true}));
       }
     }));
     // set_value (§39.3.3): stop the transition, output v, then start a new
@@ -94,7 +107,7 @@ public:
       for (auto &f : ep->filters) f = v;
       ep->lastTick = ep->settled = ctx.now(); // the next tick moves from v
       d->emitValue_changed(v);
-      ctx.postEvent(d, "value_changed", std::any(v));
+      ctx.postPhysicalEvent(d, "value_changed", std::any(v));
       const bool wasActive = ep->active;
       const bool moves =
           FollowerArith<ValueT>::dist(FollowerArith<ValueT>::reshapeLike(v, ep->destination), ep->destination) > 0.0f;
@@ -103,11 +116,11 @@ public:
         ep->active = false;
         ep->restart = moves;
         d->emitIsActive(SFBool{false});
-        ctx.postEvent(d, "isActive", std::any(SFBool{false}));
+        ctx.postPhysicalEvent(d, "isActive", std::any(SFBool{false}));
       } else if (moves) {
         ep->active = true;
         d->emitIsActive(SFBool{true});
-        ctx.postEvent(d, "isActive", std::any(SFBool{true}));
+        ctx.postPhysicalEvent(d, "isActive", std::any(SFBool{true}));
       }
     }));
   }
@@ -135,7 +148,7 @@ public:
         e->restart = false;
         e->active = true;
         e->node->emitIsActive(SFBool{true});
-        ctx.postEvent(e->node, "isActive", std::any(SFBool{true}));
+        ctx.postPhysicalEvent(e->node, "isActive", std::any(SFBool{true}));
       }
       if (!e->active) {
         e->lastTick = now;
@@ -150,16 +163,15 @@ public:
       NodeT *d = e->node;
       int order = std::clamp(d->getOrder(), 0, 5); // the field range is [0,5]
       double tau = d->getTau();
-      float tol = d->getTolerance();
-      if (tol < 0) tol = 0.001f; // §39.3.2: tolerance<0 means use a default
+      const float tol = toleranceOf(*d); // §39.3.2: use the default for a negative tolerance
 
       // Passthrough: order==0 or tau<=0 → snap immediately.
       if (order == 0 || tau <= 0.0) {
         d->emitValue_changed(e->destination);
-        ctx.postEvent(d, "value_changed", std::any(e->destination));
+        ctx.postPhysicalEvent(d, "value_changed", std::any(e->destination));
         e->active = false;
         d->emitIsActive(false);
-        ctx.postEvent(d, "isActive", std::any(SFBool{false}));
+        ctx.postPhysicalEvent(d, "isActive", std::any(SFBool{false}));
         continue;
       }
 
@@ -187,11 +199,11 @@ public:
         // arrived in this timestamp starts the next transition from there.
         for (int i = 1; i <= order; ++i) e->filters[i] = e->held;
         d->emitValue_changed(e->held);
-        ctx.postEvent(d, "value_changed", std::any(e->held));
+        ctx.postPhysicalEvent(d, "value_changed", std::any(e->held));
         if (FollowerArith<ValueT>::dist(e->held, e->destination) > 0.0f) continue;
         e->active = false;
         d->emitIsActive(false);
-        ctx.postEvent(d, "isActive", std::any(SFBool{false}));
+        ctx.postPhysicalEvent(d, "isActive", std::any(SFBool{false}));
         continue;
       }
 
@@ -201,7 +213,7 @@ public:
         e->filters[i] = FollowerArith<ValueT>::lerp(e->filters[i - 1], e->filters[i], a);
 
       d->emitValue_changed(e->filters[order]);
-      ctx.postEvent(d, "value_changed", std::any(e->filters[order]));
+      ctx.postPhysicalEvent(d, "value_changed", std::any(e->filters[order]));
     }
   }
 };
@@ -225,7 +237,8 @@ class ChaserSystem : public System {
     bool active = false;
     bool restart = false; // set_value stopped a transition; the next one starts on a later tick
     double lastTick = -1.0; // the current timestamp once the tick began
-    double settled = -1.0;  // timestamp whose output a set_value already sent
+    std::optional<double> settled; // timestamp whose output a set_value already sent
+    bool stoppedAtReset = false;
   };
   std::vector<std::unique_ptr<Entry>> entries_;
   static constexpr double kUnstarted = -1.0; // tap queued before the first tick
@@ -272,23 +285,31 @@ public:
 
     if (initiallyActive) {
       c->emitIsActive(SFBool{true});
-      ctx.postEvent(c, "isActive", std::any(SFBool{true}));
+      ctx.postPhysicalEvent(c, "isActive", {});
     } else {
       c->emitValue_changed(c->getInitialValue());
-      ctx.postEvent(c, "value_changed", std::any(c->getInitialValue()));
+      ctx.postPhysicalEvent(c, "value_changed", {});
     }
 
     // Keep each event's delta; transitions inside duration add independently.
     c->setOnSet_destinationHandler(ctx.guardCallback(*this, [ep, c, &ctx](const ValueT &v) {
-      ValueT previous = Arith::reshapeLike(ep->destination, v);
-      ValueT next = FollowerArith<ValueT>::reshapeLike(v, v);
-      Delta delta = Arith::delta(previous, next);
-      pushTap(*ep, {delta, next, (ep->lastTick < 0) ? kUnstarted : ep->lastTick});
+      const bool resetNow = ep->settled == ep->lastTick;
+      // §39.3.3: a destination in the same timestamp as set_value replaces
+      // the reset's provisional tap. Composing two scaled rotation deltas
+      // would retain the old destination in the resulting motion.
+      ValueT previous = Arith::reshapeLike(resetNow ? ep->baseline : ep->destination, v);
+      const bool moves = !resetNow || Arith::dist(previous, v) > 0.0f;
+      if (resetNow) {
+        ep->taps.clear();
+        ep->restart = moves && ep->stoppedAtReset;
+      }
+      if (moves)
+        pushTap(*ep, {Arith::delta(previous, v), v, (ep->lastTick < 0) ? kUnstarted : ep->lastTick});
       ep->destination = v;
-      if (!ep->active && !ep->restart) {
+      if (moves && !ep->active && !ep->restart) {
         ep->active = true;
         c->emitIsActive(SFBool{true});
-        ctx.postEvent(c, "isActive", std::any(SFBool{true}));
+        ctx.postPhysicalEvent(c, "isActive", std::any(SFBool{true}));
       }
     }));
 
@@ -302,8 +323,9 @@ public:
       ep->taps.clear();
       ep->settled = ep->lastTick; // the value is this timestamp's output
       c->emitValue_changed(v);
-      ctx.postEvent(c, "value_changed", std::any(v));
+      ctx.postPhysicalEvent(c, "value_changed", std::any(v));
       const bool wasActive = ep->active;
+      ep->stoppedAtReset = wasActive;
       ValueT start = Arith::reshapeLike(v, ep->destination);
       const bool moves = Arith::dist(start, ep->destination) > 0.0f;
       if (moves)
@@ -314,11 +336,11 @@ public:
         ep->active = false;
         ep->restart = moves;
         c->emitIsActive(SFBool{false});
-        ctx.postEvent(c, "isActive", std::any(SFBool{false}));
+        ctx.postPhysicalEvent(c, "isActive", std::any(SFBool{false}));
       } else if (moves) {
         ep->active = true;
         c->emitIsActive(SFBool{true});
-        ctx.postEvent(c, "isActive", std::any(SFBool{true}));
+        ctx.postPhysicalEvent(c, "isActive", std::any(SFBool{true}));
       }
     }));
   }
@@ -353,7 +375,7 @@ public:
         e->restart = false;
         e->active = true;
         c->emitIsActive(SFBool{true});
-        ctx.postEvent(c, "isActive", std::any(SFBool{true}));
+        ctx.postPhysicalEvent(c, "isActive", std::any(SFBool{true}));
       }
       e->lastTick = now;
       for (auto &tap : e->taps)
@@ -372,11 +394,11 @@ public:
         out = Arith::applyTap(out, tap.delta, response);
       }
       c->emitValue_changed(out);
-      ctx.postEvent(c, "value_changed", std::any(out));
+      ctx.postPhysicalEvent(c, "value_changed", std::any(out));
       if (e->taps.empty() && e->active) {
         e->active = false;
         c->emitIsActive(SFBool{false});
-        ctx.postEvent(c, "isActive", std::any(SFBool{false}));
+        ctx.postPhysicalEvent(c, "isActive", std::any(SFBool{false}));
       }
     }
   }

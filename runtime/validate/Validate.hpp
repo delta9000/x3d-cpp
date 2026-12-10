@@ -18,6 +18,8 @@
 
 namespace x3d::runtime {
 
+class RuntimeSession;
+
 /// What a diagnostic is about. `categoryName` gives the stable token the CLI
 /// and the wire protocols print.
 enum class DiagnosticCategory : std::uint8_t {
@@ -25,10 +27,10 @@ enum class DiagnosticCategory : std::uint8_t {
   Proto,          ///< "proto": unresolved EXTERNPROTO, missing declaration, ...
   Inline,         ///< "inline": an Inline that did not load
   UnknownNode,    ///< "node": an unknown node element
-  Value,          ///< "value": a malformed value the reader coerced
+  Value,          ///< "value": a malformed value or one that violates a field constraint
   CyclicUse,      ///< "use": a USE inside the node it names
   Version,        ///< "version": content newer than the declared version
-  ProfileToken,   ///< "profile": an unknown profile token coerced to Interchange
+  ProfileToken,   ///< "profile": a missing or unknown profile declaration
   ProfileExceeded,///< "profile": a component above the declared profile
   Route,          ///< "route": a ROUTE that does not resolve or bind
   DuplicateMeta,  ///< "dup-meta": the same <meta> pair twice
@@ -36,9 +38,9 @@ enum class DiagnosticCategory : std::uint8_t {
   IfsCoordIndex,  ///< "ifs-coord-index": IndexedFaceSet coordinates, no coordIndex
   IlsCoordIndex,  ///< "ils-coord-index": IndexedLineSet coordinates, no coordIndex
   HAnim,          ///< "hanim": an HAnimHumanoid finding
-  DefName,        ///< "def": a DEF name that is not an XML Name
+  DefName,        ///< "def": invalid DEF name or an authored name collision
   UnknownField,   ///< "field": a field name the node type does not have
-  Syntax,         ///< "syntax": a ClassicVRML/VRML97 syntax recovery
+  Syntax,         ///< "syntax": malformed syntax or invalid scene structure
 };
 
 enum class DiagnosticSeverity : std::uint8_t { Warning, Error };
@@ -47,7 +49,7 @@ struct Diagnostic {
   DiagnosticCategory category;
   DiagnosticSeverity severity;
   std::string message;
-  /// The typed resource failure behind a Proto or Inline diagnostic, if any.
+  /// The typed source or resource diagnostic, if any.
   std::optional<extract::ResourceDiagnostic> resource;
 };
 
@@ -55,12 +57,16 @@ std::string_view categoryName(DiagnosticCategory category);
 std::string_view severityName(DiagnosticSeverity severity);
 
 /// Checks beyond the reader's own diagnostics (range, proto, inline, reader,
-/// duplicate meta, unused PROTO, coordIndex), which always run.
+/// duplicate meta, unused PROTO, coordIndex, LayerSet placement), which always run.
 struct ValidateOptions {
   bool routes = true;   ///< ROUTE resolution and binding (on a copy of the scene)
   bool hanim = true;    ///< HAnimHumanoid structure and names
   bool profile = true;  ///< components above the declared profile and components
   bool defNames = true; ///< DEF names that are not XML Names
+  bool fileHeader = false; ///< require an authored file header and profile on parsed X3D inputs
+  /// Optional asset bytes for profile file limits that depend on resolved URLs.
+  /// Validation never opens files or fetches URLs on its own.
+  extract::ResourceResolver resourceResolver{};
 };
 
 struct ValidationReport {
@@ -76,6 +82,12 @@ struct ValidationReport {
 /// Every diagnostic for `doc`, in a stable order: reader diagnostics, document
 /// checks, routes, HAnim, profile exceedances, DEF names.
 ValidationReport validate(const X3DDocument &doc, const ValidateOptions &options = {});
+
+/// Check the X3D 4.0 simultaneous-light limit for the current presentation.
+/// Call after tick() to include the current ROUTEs, selection and placements.
+/// Uses the session's traversal budget and reports incomplete walks. Does not
+/// advance the simulation, build meshes or change the extraction baseline.
+std::vector<Diagnostic> validateActiveLighting(const RuntimeSession &session);
 
 } // namespace x3d::runtime
 

@@ -7,6 +7,7 @@ run: {fps: 10, duration: 1}
 inputs:
   - {at: 0.3, send: Walk.set_frameDuration, value: 0.25}
   - {at: 0.5, send: Walk.set_frameIndex, value: 5}
+  - {at: 0.6, send: Walk.set_values, value: "0 0 0.1 0"}
   - {at: 0.7, send: Walk.set_enabled, value: false}
 expect:
   - feed: items
@@ -24,7 +25,11 @@ expect:
   - field: Walk.endFrame
     at: 0
     equals: 2
-    why: "§26.3.4: endFrame is the SFInt32 index of the last frame in [0,∞), declared here as 2"
+    why: "ISO/IEC 19774-2 §6.3: omitted endFrame follows the last of the three available frames"
+  - field: Walk.frameCount
+    at: 0
+    equals: 3
+    why: "ISO/IEC 19774-2 §6.3: three complete groups of two motion values give three frames"
   - field: Walk.frameIncrement
     at: 0
     equals: 1
@@ -47,11 +52,20 @@ expect:
     why: "§26.3.4: frameDuration is an inputOutput SFTime in (0,∞) and stores the sent 0.25"
   - field: Walk.frameIndex
     at: 0.5
-    equals: 5
-    why: "§26.3.4: frameIndex is an inputOutput field in [0,∞) and stores the sent 5"
+    equals: 2
+    why: "§26.3.4 and ISO/IEC 19774-2 §6.3: a frameIndex beyond the three available frames stores the last frame index, 2"
   - field: Walk.frameIndex
-    changes: 1
-    why: "§26.3.4: the stored frameIndex changes on exactly the tick of the one send"
+    at: 0.6
+    equals: 1
+    why: "ISO/IEC 19774-2 §6.3: after replacing the samples with two frames, the last available frame index is one"
+  - field: Walk.frameCount
+    at: 0.6
+    equals: 2
+    why: "ISO/IEC 19774-2 §6.3: replacing the samples leaves two groups of two channel values"
+  - field: Walk.endFrame
+    at: 0.6
+    equals: 1
+    why: "ISO/IEC 19774-2 §6.3: changing frameCount resets the omitted endFrame to the new last frame"
   - field: Walk.enabled
     at: 0.7
     equals: false

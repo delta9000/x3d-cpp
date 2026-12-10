@@ -81,6 +81,20 @@ public:
     slotOf_.erase(it);
   }
 
+  /// Resolve the same logical instance to its newly materialized node.
+  void replace(const x3d::nodes::X3DNode *placeholder,
+               const std::shared_ptr<x3d::nodes::X3DNode> &node) {
+    if (!node || slotOf_.contains(node.get())) return;
+    auto mapping = slotOf_.extract(placeholder);
+    if (mapping.empty()) return;
+    auto &slot = slots_[mapping.mapped()];
+    slot.node = node.get();
+    slot.owner = node;
+    slot.tracked = true;
+    mapping.key() = node.get();
+    slotOf_.insert(std::move(mapping));
+  }
+
   std::size_t size() const { return slotOf_.size(); }
 
 private:

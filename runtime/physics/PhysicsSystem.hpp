@@ -102,7 +102,7 @@ public:
       ctx.addPostCascadeHook(ctx.guardCallback(*this, [this](X3DExecutionContext &c) {
         step(c.now(), c);
         c.process();
-      }));
+      }), X3DExecutionContext::PostCascadePhase::Physics);
     }
     if (auto *sensor = dynamic_cast<xn::CollisionSensor *>(node)) {
       reporter_.addSensor(sensor);
@@ -356,15 +356,15 @@ public:
       backend_->getBodyVelocity(m.world, m.handle, lin, ang);
       m.pos = pos;
       m.ori = ori;
-      ctx.postEvent(m.body, "position", std::any(pos));
-      ctx.postEvent(m.body, "orientation", std::any(ori));
+      ctx.postPhysicalEvent(m.body, "position", std::any(pos));
+      ctx.postPhysicalEvent(m.body, "orientation", std::any(ori));
       if (!same(lin, m.lin)) {
         m.lin = lin;
-        ctx.postEvent(m.body, "linearVelocity", std::any(lin));
+        ctx.postPhysicalEvent(m.body, "linearVelocity", std::any(lin));
       }
       if (!same(ang, m.ang)) {
         m.ang = ang;
-        ctx.postEvent(m.body, "angularVelocity", std::any(ang));
+        ctx.postPhysicalEvent(m.body, "angularVelocity", std::any(ang));
       }
       autoDisable(m, lin, ang, substeps * fixedStep_);
       // §37.3.1: each collidable sits at its authored offset from the body's
@@ -376,9 +376,9 @@ public:
         const SFVec3f at{pos.x + float(v.x), pos.y + float(v.y), pos.z + float(v.z)};
         const SFRotation turn = rotationFromQuat(quatMul(q, quatFromRotation(c.rotation)));
         if (!same(at, c.node->getTranslation()))
-          ctx.postEvent(c.node, "translation", std::any(at));
+          ctx.postPhysicalEvent(c.node, "translation", std::any(at));
         if (!same(turn, c.node->getRotation()))
-          ctx.postEvent(c.node, "rotation", std::any(turn));
+          ctx.postPhysicalEvent(c.node, "rotation", std::any(turn));
       }
     }
     // A kinematic body stops at its target until the host moves it again.

@@ -105,6 +105,7 @@ uniform vec3 uLightAmbient[kMaxLights]; // rgb * ambientIntensity: the ambient t
 uniform int uLightType[kMaxLights]; // 0 directional, 1 point, 2 spot.
 uniform vec3 uLightPosEye[kMaxLights];
 uniform vec3 uLightAttenuation[kMaxLights];
+uniform mat3 uLightEyeToFalloff[kMaxLights];
 uniform float uLightRadius[kMaxLights];
 uniform vec2 uLightCone[kMaxLights]; // beamWidth, cutOffAngle in radians.
 
@@ -118,13 +119,16 @@ bool resolveLight(int i, vec3 posEye, out vec3 L, out float atten) {
         return true;
     }
     vec3 toLight = uLightPosEye[i] - posEye;
-    float dist = length(toLight);
+    float eyeDistance = length(toLight);
+    L = eyeDistance > 1e-6 ? toLight / eyeDistance : vec3(0.0, 0.0, 1.0);
+    vec3 fromLight = uLightEyeToFalloff[i] * -toLight;
+    float dist = length(fromLight);
     if (dist > uLightRadius[i]) return false;
-    L = dist > 1e-6 ? toLight / dist : vec3(0.0, 0.0, 1.0);
     vec3 a = uLightAttenuation[i];
     atten = 1.0 / max(a.x + a.y * dist + a.z * dist * dist, 1.0);
-    if (uLightType[i] == 2) {
-        float ang = acos(clamp(dot(normalize(uLightDirEye[i]), -L), -1.0, 1.0));
+    if (uLightType[i] == 2 && dist > 0.0) {
+        vec3 axis = normalize(uLightEyeToFalloff[i] * uLightDirEye[i]);
+        float ang = acos(clamp(dot(axis, fromLight) / dist, -1.0, 1.0));
         if (ang >= uLightCone[i].y) return false;
         if (ang > uLightCone[i].x && uLightCone[i].y > uLightCone[i].x)
             atten *= (uLightCone[i].y - ang) / (uLightCone[i].y - uLightCone[i].x);
@@ -138,10 +142,11 @@ bool resolveLight(int i, vec3 posEye, out vec3 L, out float atten) {
 uniform int uGammaOutput; // 1 => apply LINEARtoSRGB before writing FragColor.
 
 // Fog (§24.4.2 / §17 Table 17.5)
-// visibilityRange is already world-scaled by the extractor; 0 disables fog.
+// Fragment distance and visibility range use the same scaled fog frame.
 uniform vec3  uFogColor;
 uniform int   uFogType;            // 0 = LINEAR, 1 = EXPONENTIAL.
 uniform float uFogVisibilityRange;
+uniform mat3 uEyeToFogDistance;
 
 // sRGB gamma encoding (approx pow(1/2.2) via piecewise; cleaner than raw pow).
 vec3 linearToSRGB(vec3 lin) {
@@ -155,15 +160,16 @@ vec3 linearToSRGB(vec3 lin) {
 
 in float vFogDepth; // §24.4.3 FogCoordinate depth; < 0 = none.
 
-// §17 fog: fogInterpolant(d) then blend with the fog colour. d = eye-space
+// §17 fog: fogInterpolant(d) then blend with the fog colour. d = fog-frame
 // distance to the viewer, V = visibilityRange. LINEAR f = (V-d)/V (d<V else 0);
 // EXPONENTIAL f = exp(-d/(V-d)) (d<V else 0). result = f*color + (1-f)*fogColor.
-vec3 applyFog(vec3 color, float d) {
+vec3 applyFog(vec3 color, vec3 posEye) {
     float V = uFogVisibilityRange;
     if (V <= 0.0) return color;       // fog disabled.
     // §24.4.3 FogCoordinate: the authored depth (interpolated, in [0,1])
     // replaces the distance-derived one, whatever the fog type.
     if (vFogDepth >= 0.0) return mix(color, uFogColor, min(vFogDepth, 1.0));
+    float d = length(uEyeToFogDistance * posEye);
     float f = 0.0;                    // d >= V => fully fogged.
     if (d < V)
         f = (uFogType == 1) ? exp(-d / (V - d)) : (V - d) / V;
@@ -221,7 +227,9 @@ void main() {
             vec3 T = normalize((dPdx * dUVdy.y - dPdy * dUVdx.y) / det);
             // Re-orthogonalise T against Ngeo (Gram-Schmidt).
             T = normalize(T - dot(T, Ngeo) * Ngeo);
+            vec3 uvBitangent = (dPdy * dUVdx.x - dPdx * dUVdy.x) / det;
             vec3 B = cross(Ngeo, T);
+            if (dot(B, uvBitangent) < 0.0) B = -B;
             // Transform tsN into eye space.
             N = normalize(T * tsN.x + B * tsN.y + Ngeo * tsN.z);
         }
@@ -303,7 +311,7 @@ void main() {
         lit = linearToSRGB(lit);
 
     // §17: fog is the final step, applied to the output (display) colour.
-    lit = applyFog(hatch ? uHatchColor : lit, length(vPosEye));
+    lit = applyFog(hatch ? uHatchColor : lit, vPosEye);
 
     FragColor = vec4(lit, alpha);
 }

@@ -6,6 +6,9 @@
 
 #include "DynamicField.hpp"
 #include "X3DExecutionContext.hpp"
+#include "X3DParse.hpp"
+#include "X3DSceneBridge.hpp"
+#include "x3d/nodes/DirectionalLight.hpp"
 
 #include "x3d/nodes/Script.hpp"
 #include "x3d/nodes/Transform.hpp"
@@ -69,6 +72,147 @@ TEST_CASE("author field owner isolation") {
   SaiContext explicitSai(explicitOwner, script, "b", "v");
   CHECK_MESSAGE((&explicitOwner.authorFields() == declaredFields.get() &&
             std::any_cast<SFFloat>(explicitSai.getField(&script, "level")) == 4), "explicit context owner retains fields declared before construction");
+}
+
+TEST_CASE("prototype ROUTEs and SDK access prefer the declared field over a same-named body field") {
+  auto doc = codec::parseDocument(R"(<X3D profile='Full' version='4.0'><Scene>
+    <ProtoDeclare name='ColorRelay'><ProtoInterface>
+      <field name='translation' type='SFColor' accessType='inputOutput' value='0 1 0'/>
+    </ProtoInterface><ProtoBody><Transform translation='1 2 3'/></ProtoBody></ProtoDeclare>
+    <DirectionalLight DEF='Source'/>
+    <DirectionalLight DEF='Sink'/>
+    <DirectionalLight DEF='Dynamic'/>
+    <ProtoInstance name='ColorRelay' DEF='Relay'/>
+    <ROUTE fromNode='Source' fromField='color_changed' toNode='Relay' toField='set_translation'/>
+    <ROUTE fromNode='Relay' fromField='translation_changed' toNode='Sink' toField='set_color'/>
+  </Scene></X3D>)");
+  auto body = std::dynamic_pointer_cast<Transform>(doc.scene.resolve("Relay"));
+  auto source = std::dynamic_pointer_cast<DirectionalLight>(doc.scene.resolve("Source"));
+  auto sink = std::dynamic_pointer_cast<DirectionalLight>(doc.scene.resolve("Sink"));
+  auto dynamicSink = std::dynamic_pointer_cast<DirectionalLight>(doc.scene.resolve("Dynamic"));
+  REQUIRE(body);
+  REQUIRE(source);
+  REQUIRE(sink);
+  REQUIRE(dynamicSink);
+  X3DExecutionContext ctx;
+  ctx.buildSceneGraph(doc.scene);
+  const auto routes = ctx.buildFrom(doc.scene);
+  REQUIRE(routes.ok());
+  CHECK(routes.routesAdded == 2);
+  CHECK(ctx.fieldType(body.get(), "translation") == X3DFieldType::SFColor);
+  Script script;
+  script.setDirectOutputUnchecked(true);
+  SaiContext sai(ctx, script, "b", "v");
+  CHECK(std::any_cast<SFColor>(sai.getField(body.get(), "translation")) == SFColor{0, 1, 0});
+  REQUIRE(sai.fieldInfo(*body, "set_translation"));
+  CHECK(sai.fieldInfo(*body, "set_translation")->type == X3DFieldType::SFColor);
+  sai.addRoute(body.get(), "translation_changed", dynamicSink.get(), "set_color");
+
+  std::vector<SFColor> heard;
+  ctx.observe(body.get(), "translation_changed", [&](const auto &event) {
+    heard.push_back(std::any_cast<SFColor>(event.value));
+  });
+  const SFColor red{1, 0, 0};
+  const SFColor blue{0, 0, 1};
+  REQUIRE(ctx.postEvent(source.get(), "set_color", red) == FieldWriteResult::Ok);
+  ctx.tick(1);
+  CHECK(sink->getColor() == red);
+  CHECK(dynamicSink->getColor() == red);
+  CHECK(heard == std::vector<SFColor>{red});
+  CHECK(veq(body->getTranslation(), 1, 2, 3));
+
+  sai.deleteRoute(body.get(), "translation", dynamicSink.get(), "color");
+  sai.setField(body.get(), "set_translation", blue);
+  sai.commitDirectWrites();
+  ctx.tick(2);
+  CHECK(sink->getColor() == blue);
+  CHECK(dynamicSink->getColor() == red);
+  CHECK(heard == std::vector<SFColor>{red, blue});
+
+  REQUIRE(ctx.postPhysicalEvent(body.get(), "translation", SFVec3f{4, 5, 6}) == FieldWriteResult::Ok);
+  ctx.tick(3);
+  CHECK(veq(body->getTranslation(), 4, 5, 6));
+  CHECK(std::any_cast<SFColor>(sai.getField(body.get(), "translation")) == blue);
+  CHECK(heard == std::vector<SFColor>{red, blue});
+
+  REQUIRE(ctx.writeField(body.get(), "translation", FieldValue::of(X3DFieldType::SFColor, red)) == FieldWriteResult::Ok);
+  CHECK(std::any_cast<SFColor>(sai.getField(body.get(), "translation")) == red);
+  CHECK(veq(body->getTranslation(), 4, 5, 6));
+
+  ctx.tick(4, std::vector<X3DExecutionContext::RetainedInput>{{{body.get(), "translation"}, blue}});
+  CHECK(sink->getColor() == blue);
+  CHECK(std::any_cast<SFColor>(sai.getField(body.get(), "translation")) == blue);
+  CHECK(veq(body->getTranslation(), 4, 5, 6));
+
+  REQUIRE(ctx.removeRootNode(doc.scene, body.get()));
+  CHECK(ctx.postEvent(body.get(), "set_translation", red) == FieldWriteResult::DetachedNode);
+  REQUIRE(ctx.addRootNode(doc.scene, body));
+  REQUIRE(ctx.postEvent(body.get(), "set_translation", red) == FieldWriteResult::Ok);
+  ctx.tick(5);
+  CHECK(sink->getColor() == red);
+  CHECK(veq(body->getTranslation(), 4, 5, 6));
+}
+
+TEST_CASE("prototype field lookup survives the document used to build the context") {
+  X3DExecutionContext ctx;
+  std::shared_ptr<X3DNode> relay;
+  {
+    auto doc = codec::parseDocument(R"(<X3D profile='Full' version='4.0'><Scene>
+      <ProtoDeclare name='ColorRelay'><ProtoInterface>
+        <field name='translation' type='SFColor' accessType='inputOutput' value='0 1 0'/>
+      </ProtoInterface><ProtoBody><Transform/></ProtoBody></ProtoDeclare>
+      <ProtoInstance name='ColorRelay' DEF='Relay'/>
+    </Scene></X3D>)");
+    relay = doc.scene.resolve("Relay");
+    REQUIRE(relay);
+    ctx.buildSceneGraph(doc.scene);
+    REQUIRE(ctx.buildFrom(doc.scene).ok());
+  }
+  CHECK(ctx.fieldType(relay.get(), "translation") == X3DFieldType::SFColor);
+  REQUIRE(ctx.postEvent(relay.get(), "set_translation", SFColor{1, 0, 0}) == FieldWriteResult::Ok);
+  ctx.process();
+  const auto field = ctx.protoFieldInfo(*relay, "translation");
+  REQUIRE(field);
+  CHECK(std::any_cast<SFColor>(field->get(*relay)) == SFColor{1, 0, 0});
+}
+
+TEST_CASE("SAI: a PROTO array output retains the latest body value across topology refresh") {
+  auto doc = x3d::codec::parseDocument(R"(<X3D profile='Full' version='4.0'><Scene>
+    <ProtoDeclare name='Merged'><ProtoInterface>
+      <field name='points' type='MFVec3f' accessType='outputOnly'/>
+    </ProtoInterface><ProtoBody><Group>
+      <CoordinateInterpolator><IS><connect nodeField='value_changed' protoField='points'/></IS></CoordinateInterpolator>
+      <CoordinateInterpolator><IS><connect nodeField='value_changed' protoField='points'/></IS></CoordinateInterpolator>
+    </Group></ProtoBody></ProtoDeclare>
+    <ProtoInstance DEF='Combined' name='Merged'/>
+  </Scene></X3D>)");
+  X3DExecutionContext ctx;
+  ctx.buildSceneGraph(doc.scene);
+  ctx.buildFrom(doc.scene);
+  const auto primary = doc.scene.resolve("Combined");
+  REQUIRE(primary);
+  const auto iface = ctx.protoInterfaceField(primary.get(), "points", true);
+  REQUIRE(iface);
+  REQUIRE(iface->targets.size() == 2);
+  Script script;
+  SaiContext sai(ctx, script, "b", "v");
+  const auto info = sai.fieldInfo(*primary, "points");
+  REQUIRE(info);
+  CHECK(info->access == AccessType::OutputOnly);
+  const MFVec3f first{{1, 2, 3}};
+  const MFVec3f latest{{4, 5, 6}, {7, 8, 9}};
+  const MFVec3f earlier{{1, 1, 1}};
+  ctx.postOutputEvent(iface->targets[0].node, iface->targets[0].field, first);
+  ctx.tick(1);
+  CHECK(std::any_cast<MFVec3f>(sai.getField(primary.get(), "points")) == first);
+  ctx.postOutputEvent(iface->targets[1].node, iface->targets[1].field, latest);
+  ctx.tick(3);
+  CHECK(std::any_cast<MFVec3f>(sai.getField(primary.get(), "points")) == latest);
+  ctx.refreshSceneTopology(doc.scene);
+  CHECK(std::any_cast<MFVec3f>(info->get(*primary)) == latest);
+  ctx.postOutputEvent(iface->targets[0].node, iface->targets[0].field, earlier);
+  ctx.tick(2);
+  CHECK(std::any_cast<MFVec3f>(sai.getField(primary.get(), "points")) == latest);
 }
 
 // field get/set round-trip, on the owning script's own node
@@ -231,6 +375,29 @@ TEST_CASE("route gate and effect") {
     CHECK_MESSAGE((veq(transformTranslation(b), 0, 0, 0)),
                   "deleted route no longer carries events");
   }
+}
+
+TEST_CASE("dynamic SAI routes deduplicate author field aliases") {
+  X3DExecutionContext ctx;
+  Script script;
+  script.setDirectOutputUnchecked(true);
+  ctx.authorFields().addAuthorField(script, {"position", X3DFieldType::SFVec3f,
+                                            AccessType::InputOutput, SFVec3f{}});
+  Transform target;
+  SaiContext sai(ctx, script, "b", "v");
+  sai.addRoute(&script, "position", &target, "translation");
+  sai.addRoute(&script, "position_changed", &target, "set_translation");
+  CHECK(ctx.graph().routeCount() == 1);
+
+  int deliveries = 0;
+  ctx.observe(&target, "translation", [&](const auto &) { ++deliveries; });
+  ctx.postEvent(&script, "position", std::any(SFVec3f{7, 8, 9}));
+  ctx.process();
+  CHECK(deliveries == 1);
+  CHECK(veq(transformTranslation(target), 7, 8, 9));
+
+  sai.deleteRoute(&script, "position_changed", &target, "set_translation");
+  CHECK(ctx.graph().routeCount() == 0);
 }
 
 // browser info

@@ -83,6 +83,7 @@ enum class FieldWriteResult {
 const char *fieldWriteResultName(FieldWriteResult r);
 
 class Scene;
+struct ExternProtoSplice;
 struct BridgeResult;
 struct AnchorActivation;
 struct InteractionOptions;
@@ -118,9 +119,9 @@ struct ViewpointDesc {
   bool bound = false;         ///< currently bound in its layer
   /// Enclosing ViewpointGroups, outermost first (the viewpoint list's tree path).
   std::vector<ViewpointGroupDesc> groups;
-  /// §23.4.7: every enclosing group is in range, so a user may select it.
+  /// §23.4.7: at least one placement has every enclosing group in range.
   bool usable = true;
-  /// usable, and every enclosing group is displayed: show it in the list.
+  /// At least one usable placement also has every enclosing group displayed.
   bool listed = true;
 };
 
@@ -213,9 +214,14 @@ public:
   /// Build the scene-graph layer for a parsed Scene: index the Transform
   /// hierarchy and route the cascade's field deliveries into the dirty tracker.
   void buildSceneGraph(Scene &scene);
+  void buildSceneGraph(Scene &scene, std::string_view worldUrl);
 
   // Called after an Inline subtree is spliced into the live Scene.
   void refreshSceneTopology(Scene &scene);
+  /// Finish replacing live EXTERNPROTO placeholders, preserving their IDs,
+  /// ROUTEs and field observations without posting initialization events.
+  void attachResolvedExterns(Scene &scene, const std::vector<ExternProtoSplice> &splices,
+                             std::size_t firstBodyRoute);
 
   /// Make `node` a root of the running scene (SAI X3DScene.addRootNode). Its
   /// subtree attaches to every System and the topology indices rebuild. False
@@ -229,6 +235,7 @@ public:
   bool removeRootNode(Scene &scene, const X3DNode *node);
 
   void attachNewSubtree(X3DNode *root);
+  bool isStaticDescendant(const X3DNode *node) const { return cascade_.frozen_.contains(node); }
 
   void collectSubtreeNodes(const X3DNode *root,
                            std::unordered_set<const X3DNode *> &nodes,
@@ -241,6 +248,10 @@ public:
   /// is not deletion).
   void detachNodes(const std::unordered_set<const X3DNode *> &nodes,
                    bool eraseAuthorFields = true);
+
+  /// Retire a resource subtree. A departing active bindable keeps its
+  /// identity and outgoing ROUTEs until the current cascade delivers unbind.
+  void retireResourceNodes(const std::unordered_set<const X3DNode *> &nodes);
 
   // Structural field writes advance this automatically. Call explicitly after
   // direct root/PROTO-route edits that bypass writeField and cascade delivery.
@@ -265,33 +276,25 @@ public:
     return nullptr;
   }
 
-  /**
-   * @brief Register a post-cascade hook run after the per-tick cascade drains.
-   * @details ISO 19775-1 §29.2.4 requires a Script's eventsProcessed() to run
-   *          after the batch of received events has drained — i.e. after the
-   *          cascade, not in the pre-cascade System pass. The ScriptSystem
-   *          installs its eventsProcessed phase here; it is invoked each tick
-   *          after `cascade_.process()` and may post + drain further events.
-   *          Hooks run in registration order. (Generic so the context need not
-   *          depend on ScriptSystem's type.)
-   */
-  void addPostCascadeHook(std::function<void(X3DExecutionContext &)> hook) {
-    postCascade_.push_back(std::move(hook));
+  /// X3D §4.4.8.3 orders the simulation phases after sensor and ROUTE
+  /// processing, regardless of a host's system registration order.
+  enum class PostCascadePhase { Particles, Physics, Completion };
+
+  /// Register work after the sensor cascade settles. Hooks run in registration
+  /// order within their phase. Completion includes Script eventsProcessed().
+  void addPostCascadeHook(std::function<void(X3DExecutionContext &)> hook,
+                          PostCascadePhase phase = PostCascadePhase::Completion) {
+    postCascade_[static_cast<std::size_t>(phase)].push_back(std::move(hook));
   }
 
-  /**
-   * @brief Convenience: register a ScriptSystem as the first System (so its
-   *        prepareEvents/update runs before other sensors and the cascade) and
-   *        wire its post-cascade eventsProcessed phase.
-   * @details `sys` must expose `update(now, ctx)` (prepareEvents phase) and
-   *          `runEventsProcessed(ctx)` (post-cascade phase), and `shutdown()`
-   *          (ISO/IEC 19775-1 §29.2.3). Templated so this
-   *          header stays free of a ScriptSystem include (avoids the cycle:
-   *          ScriptSystem includes this header).
-   */
+  /// Register Script lifecycle, prepareEvents before the initial ROUTEs, and
+  /// eventsProcessed after the cascade. The template avoids a ScriptSystem
+  /// include cycle.
   template <class ScriptSystemT>
   void addScriptSystem(std::shared_ptr<ScriptSystemT> sys) {
-    systems_.insert(systems_.begin(), sys);  // first: prepareEvents before routes
+    systems_.insert(systems_.begin(), sys);
+    beforeInitialCascade_.insert(beforeInitialCascade_.begin(),
+        [sys](X3DExecutionContext &ctx) { sys->update(ctx.now(), ctx); });
     scriptShutdown_.push_back([sys] { sys->shutdown(); });
     addPostCascadeHook(
         [sys](X3DExecutionContext &ctx) { sys->runEventsProcessed(ctx); });
@@ -309,6 +312,9 @@ public:
   /// when the cascade delivers the occurrence.
   FieldWriteResult postEvent(X3DNode *node, const std::string &field, std::any value);
 
+  /// Queue a seed on an already-resolved body field, as runtime systems do.
+  FieldWriteResult postPhysicalEvent(X3DNode *node, const std::string &field, std::any value);
+
   /// The declared type of `field` on `node` (aliases resolved, author fields
   /// included), or nothing when the node has no such field.
   std::optional<X3DFieldType> fieldType(const X3DNode *node, const std::string &field) const;
@@ -317,22 +323,25 @@ public:
   /// field's declared type (an SFDouble for an SFTime field) is TypeMismatch.
   FieldWriteResult postEvent(X3DNode *node, const std::string &field, const FieldValue &value);
 
-  /// A PROTO instance interface field that is IS-connected to body fields.
+  /// A PROTO instance interface field and its resolved storage or body targets.
   struct ProtoInterfaceField {
     std::string name;                 ///< declared interface field name
     X3DFieldType type;                ///< declared interface type
     AccessType access;                ///< declared interface access
-    std::vector<FieldAddress> targets; ///< IS-connected body fields, in order
+    std::vector<FieldAddress> targets; ///< Resolved field addresses, in order
   };
   /// When `node` is the primary node of an expanded PROTO instance (in the
   /// built scene or one of its Inlines) and `field` names one of the
-  /// instance's IS-connected interface fields, that field. `asSource` picks
+  /// instance's mapped interface fields, that field. `asSource` picks
   /// which inputOutput alias (`set_x` or `x_changed`) also matches. Host
-  /// writeField, postEvent, fieldType, observe and retained ingress use this
-  /// for a field the primary node does not have itself.
+  /// access resolves these targets before looking up native body fields.
   std::optional<ProtoInterfaceField> protoInterfaceField(const X3DNode *node,
                                                          const std::string &field,
                                                          bool asSource = false) const;
+  /// Readable descriptor for an IS-connected outputOnly PROTO field.
+  std::optional<FieldInfo> protoOutputField(const X3DNode &node, const std::string &field) const;
+  /// Describe a mapped prototype interface by its public name and access mode.
+  std::optional<FieldInfo> protoFieldInfo(const X3DNode &node, const std::string &field) const;
 
   /// writeField with a typed value, checked against the declared type as
   /// postEvent(FieldValue) is.
@@ -341,8 +350,8 @@ public:
 
   /// Queue an outputOnly production for first-admitted, per-timestamp delivery.
   /// Producers must not call a node emitter/setter before this: the cascade
-  /// owns admission and storage mutation together. Legacy postEvent producers
-  /// are unchanged and are outside this scoped generated-output guarantee.
+  /// owns admission and storage mutation together. Generated outputOnly
+  /// fields also get this cap when a producer queues them through postEvent.
   void postOutputEvent(X3DNode *node, const std::string &field, std::any value);
 
   void addInputFilter(std::function<bool(const FieldAddress &, const std::any &)> filter) {
@@ -363,6 +372,9 @@ public:
   [[nodiscard]] FieldWriteResult writeField(X3DNode *node,
                                             const std::string &field,
                                             std::any value);
+
+  /// Write an already-resolved body field without reapplying its PROTO interface.
+  [[nodiscard]] FieldWriteResult writePhysicalField(X3DNode *node, const std::string &field, std::any value);
 
   /**
    * @brief Advance to time `now`: update active nodes, then drain the cascade.
@@ -458,6 +470,8 @@ public:
   void markActiveChildChanged(X3DNode *n) {
     if (n) dirty_.markDirty(n, DirtyActiveChild);
   }
+  const ForcedLodLevels &forcedLodLevels() const { return forcedLodLevels_; }
+  void publishForcedLodLevels(ForcedLodLevels levels) { forcedLodLevels_ = std::move(levels); }
   /// §9.3.2 autoRefresh: a url node's content is due for reload
   /// (UrlRefreshSystem). Marks it DirtyField without a field write, so the
   /// next delta() re-reads the materials that use it.
@@ -506,6 +520,23 @@ public:
   Aabb worldBounds(const X3DNode *n) const {
     return bounds_.localBounds(n).transformed(transforms_.worldTransformAny(n));
   }
+  Aabb visibleSceneBounds() const;
+
+  struct SoundPlacement {
+    Mat4 world;
+    const X3DNode *layer;
+  };
+  using SoundPlacements = std::unordered_map<const X3DNode *, SoundPlacement>;
+  /// First traversed placement of each classic Sound. No value for a standalone
+  /// execution context without a scene graph.
+  std::optional<SoundPlacements> visibleSoundPlacements() const;
+
+  struct SoundInstance {
+    extract::PathKey path;
+    SoundPlacement placement;
+  };
+  /// All traversed Sound and SpatialSound placements, in scene order.
+  std::optional<std::vector<SoundInstance>> visibleSoundInstances() const;
 
   /// §35 layers. Every node belongs to one layer: a LayerSet.layers entry, or
   /// layer 0 (null) for everything outside them. The index is rebuilt lazily
@@ -541,6 +572,22 @@ public:
   // side-channel — kind of the latest viewpoint bind transition.
   BindTransition lastViewpointBindTransition() const { return lastVpTransition_; }
   void setLastViewpointBindTransition(BindTransition k) { lastVpTransition_ = k; }
+  bool bindViewpointFragment(const X3DNode *source, const std::string &fragment);
+  /// Queue a selection from the optional viewpoint list (§23.2.5).
+  bool postViewpointSelection(X3DNode *node);
+  void markViewpointJump() { viewpointJumpTick_ = tickGeneration_; }
+  bool viewpointJumped(const X3DNode *layer) const {
+    return layer == activeLayer() && viewpointJumpTick_ == tickGeneration_;
+  }
+  void markViewpointLanding() { ++viewpointLandingRevision_; }
+  std::uint64_t viewpointLandingRevision() const { return viewpointLandingRevision_; }
+  void markViewpointFramed() {
+    framedLayer_ = activeLayer();
+    viewpointFrameTick_ = tickGeneration_;
+  }
+  bool viewpointFramed(const X3DNode *layer) const {
+    return layer == framedLayer_ && viewpointFrameTick_ == tickGeneration_;
+  }
   // Consumer → runtime pointer input (input seam, spec §4.1/§6).
   // Call these between ticks to feed the current pointer state; each
   // bumps PointerState::revision so PointingSensorSystem can skip ticks
@@ -649,6 +696,11 @@ public:
                const DynamicFieldStore *author)
         : address(a), node(a.node), field(a.field), value(v), time(t), turn(n), author_(author) {}
 
+    FieldEvent(const FieldAddress &a, const std::any &v, double t, std::uint64_t n,
+               X3DFieldType type)
+        : address(a), node(a.node), field(a.field), value(v), time(t), turn(n), author_(nullptr),
+          resolved_(true), type_(type), access_(AccessType::OutputOnly) {}
+
   private:
     void resolve() const;
     const DynamicFieldStore *author_;
@@ -740,6 +792,9 @@ private:
   // True when `value` (an SFNode or MFNode) reaches `node` through
   // containment fields, so writing it into `node` would close a cycle.
   static bool wouldContain(const X3DNode &node, const std::any &value);
+  bool wouldCrossStaticGroup(const std::any &value,
+                             const std::unordered_set<const X3DNode *> *stagedNodes = nullptr,
+                             const std::unordered_set<const X3DNode *> *stagedFrozen = nullptr) const;
 
 public:
   void setPointerConsumedBySensor(bool v) { pointerConsumedBySensor_ = v; }
@@ -791,6 +846,11 @@ public:
   std::shared_ptr<const extract::MeshData> particlePickMesh(const X3DNode *system) const {
     return pick_.particleMesh(system);
   }
+  /// Configure Text bounds before building the scene graph.
+  void setTextBoundsMetrics(extract::FontMetrics metrics, extract::FontShaper shaper = {}) {
+    bounds_.setFontMetrics(std::move(metrics), std::move(shaper));
+  }
+
   /// §40: the source of ParticleSystem bounds (installParticleSystems).
   void setParticleBoundsSource(BoundsSystem::ParticleSource source) {
     bounds_.setParticleSource(std::move(source));
@@ -814,10 +874,15 @@ public:
   PickResult pickPointerLayer(const PointerState::LayerRay &bearing) const;
 
   /// Avatar collision query (ISO 19775-1 §23.4.2): the closest collidable hit of
-  /// a world ray within maxDist; `groups` receives the enclosing enabled
-  /// Collision nodes. See PickSystem::castCollidable for the traversal rules.
+  /// a world ray within maxDist in the active navigation layer. `groups`
+  /// receives the enclosing enabled Collision nodes.
   PickResult collide(const Ray &worldRay, float maxDist,
                      std::vector<X3DNode *> *groups = nullptr) const;
+
+  /// Sweep a spherical avatar through the active layer. With zero travel
+  /// query existing surface contact, independent of the centre path direction.
+  PickResult collideAvatar(const AvatarSweep &sweep,
+                           std::vector<X3DNode *> *groups = nullptr) const;
 
   /// §36.4.3: a LayoutLayer without a bound Viewpoint is seen through a default
   /// OrthoViewpoint (position 0 0 10, fieldOfView -1 -1 1 1), as X_ITE does.
@@ -836,15 +901,11 @@ public:
   std::vector<ViewpointDesc> viewpoints(const X3DNode *layer);
   std::vector<ViewpointDesc> viewpoints() { return viewpoints(activeLayer()); }
 
-  /// The ViewpointGroups enclosing viewpoint `vp` (§23.4.7), outermost first,
-  /// at its first place in the scene, with each group's proximity box tested
-  /// against the viewer of `vp`'s layer this frame. Empty when none encloses it.
+  /// The enclosing ViewpointGroups of `vp` (§23.4.7), outermost first.
+  /// Use its first listed placement, otherwise its first usable placement,
+  /// otherwise its first placement. Test each box in its placement frame.
   std::vector<ViewpointGroupDesc> viewpointGroupsOf(const X3DNode *vp);
-
-private:
-  std::vector<ViewpointGroupDesc> describeGroups(const std::vector<const X3DNode *> &chain);
-
-public:
+  bool viewpointRetainsOffsets(const X3DNode *vp);
 
   /// The projection parameters a camera takes from viewpoint `vp` (null: none
   /// bound) and NavigationInfo `nav` (null: none bound). §23.3.1: a positive
@@ -882,7 +943,7 @@ public:
   /// World->camera (view) matrix of the navigation layer. An absolute host pose
   /// takes precedence; otherwise view = worldOf · authoredPose · navOffset ·
   /// headPose. Authored position/orientation stay pristine (§23.2.3). With no
-  /// bound Viewpoint, head tracking composes after defaultViewerPose().
+  /// bound Viewpoint, the layer uses its default navigation camera.
   Mat4 viewMatrix() const { return cameraPose().inverse(); }
   /// Camera->world matrix of the navigation layer (the inverse of viewMatrix()).
   Mat4 cameraPose() const;
@@ -892,7 +953,7 @@ public:
   static Mat4 defaultViewerPose() { return Mat4::translation(SFVec3f{0, 0, 10}); }
 
   /// Camera-to-world base of the navigation layer before head tracking: the
-  /// bound Viewpoint's world pose and navigation offset, or defaultViewerPose().
+  /// bound or default Viewpoint's world pose and navigation offset.
   Mat4 viewerBasePose() const;
 
   /// Authored camera-to-world pose of the bound Viewpoint, or identity if none.
@@ -905,7 +966,7 @@ public:
   Mat4 viewpointLocalPose(const X3DNode &vp) const;
 
   // Per-viewpoint user offset (process-local; §23.3.1 relative viewing transform).
-  const ViewpointOffset &viewpointOffset(X3DNode *vp) const;
+  const ViewpointOffset &viewpointOffset(const X3DNode *vp) const;
   void setViewpointOffset(X3DNode *vp, const ViewpointOffset &off) { offsets_[vp] = off; }
 
   /// Override the viewer with a rigid camera-to-world matrix in X3D world
@@ -950,6 +1011,12 @@ public:
   void retainNodes(const std::vector<std::shared_ptr<X3DNode>> &nodes);
 
 private:
+  friend class NavigationSystem;
+  friend class ViewpointBindSystem;
+  X3DNode *navigationViewpoint();
+  const X3DNode *defaultNavigationViewpoint(const X3DNode *layer) const;
+  Mat4 defaultNavigationPose(const X3DNode *layer) const;
+
   using NodeRefs = std::unordered_map<const X3DNode *, std::weak_ptr<X3DNode>>;
 
   // collectSubtreeNodes that also records an owning reference per node, so a
@@ -968,6 +1035,11 @@ private:
   void attachNode(X3DNode *node);
 
   void captureSceneNodes(const Scene &scene);
+  void indexStaticInstancePeers(const Scene &scene);
+  ProtoPeersByPrimary orderedProtoPeers() const;
+  void freezeStaticChildren(const X3DNode *node, std::unordered_set<const X3DNode *> &frozen) const;
+  void rebuildStaticMembership(const std::unordered_set<const X3DNode *> &nodes);
+  friend BridgeResult buildRoutes(Scene &scene, X3DExecutionContext &ctx);
 
   void rootNodesChanged(Scene &scene);
 
@@ -985,6 +1057,8 @@ private:
   // A field was written (cascade delivery or writeField): feed dirty tracking,
   // then the Systems that react to inputOutput writes.
   void onFieldWritten(const FieldAddress &a, std::any retained, const std::any &value);
+  void indexProtoInterfaces(const Scene &scene);
+  std::any readProtoOutputSource(const FieldAddress &source, X3DFieldType type) const;
 
   // X3D 4.1 load reports (TextureOutputs.hpp): they describe the loaded
   // image and change nothing that is drawn, so they do not dirty the texture
@@ -1003,7 +1077,7 @@ private:
   const std::shared_ptr<const geo::GeoProjection> geoProjection_ = geo::builtinProjectionOwner();
   std::shared_ptr<DynamicFieldStore> authorFields_ = std::make_shared<DynamicFieldStore>();
   mutable bool authorOwnerFixed_ = false;
-  const Scene *scene_ = nullptr; // last built scene: PROTO interface lookups
+  const Scene *scene_ = nullptr; // scene for services that need document topology
   CallbackLifetime callbacks_; // revoked in destructor body before any members
   EventGraph graph_;
   EventCascade cascade_{graph_, authorFields_};
@@ -1017,6 +1091,8 @@ private:
   std::vector<std::shared_ptr<X3DNode>> retainedNodes_;
   std::unordered_set<const X3DNode *> sceneNodes_;
   NodeRefs nodeRefs_;      // owning references of sceneNodes_, from the last walk
+  std::unordered_multimap<const X3DNode *, const X3DNode *> staticInstancePeers_;
+  std::vector<Scene::ProtoPeerPlacement> protoPeerPlacements_;
   static constexpr int kMaxSceneSyncPasses = 64;
   bool synchronizingScene_ = false;
   bool resyncScene_ = false;
@@ -1027,15 +1103,18 @@ private:
   // A node at an address whose loose entry has expired starts clean.
   void clearDeadLoose(const X3DNode *node);
   std::unordered_set<const X3DNode *> pendingDetach_;
+  std::unordered_map<const X3DNode *, std::shared_ptr<X3DNode>> retiringBindingSources_;
   std::vector<std::any> retainedNodeValues_;
   std::uint64_t sceneTopologyRevision_ = 0;
-  std::vector<std::function<void(X3DExecutionContext &)>> postCascade_;
+  std::vector<std::function<void(X3DExecutionContext &)>> beforeInitialCascade_;
+  std::array<std::vector<std::function<void(X3DExecutionContext &)>>, 3> postCascade_;
   DirtyTracker dirty_;
   DirtyTracker pendingDirty_;
   bool sceneGraphBuilt_ = false;
   TransformSystem transforms_{geoProjection_};
   BoundsSystem bounds_;
   BindingSystem bindings_;
+  ForcedLodLevels forcedLodLevels_;
   PickSystem pick_{geoProjection_};
   PointerState pointer_;      // latest state, written by the host
   PointerState pointerTick_;  // the state this tick's systems see
@@ -1043,10 +1122,17 @@ private:
   std::optional<Mat4> viewerWorldPose_; // host-owned absolute camera override
   HeadPose head_;                                          // head seam
   layout::Surface surface_;                                // §36 drawing surface
-  std::unordered_map<X3DNode *, ViewpointOffset> offsets_; // per-viewpoint user offset
+  // Private default cameras are created on demand by navigation. They have
+  // no scene identity and never occupy a binding stack.
+  std::unordered_map<const X3DNode *, std::unique_ptr<X3DNode>> defaultViewpoints_;
+  std::unordered_map<const X3DNode *, ViewpointOffset> offsets_; // per-viewpoint user offset
   BindTransition lastVpTransition_ = BindTransition::None; //
   double now_ = 0.0;
   std::uint64_t tickGeneration_ = 0; // monotonic advance count; see tickGeneration()
+  std::optional<std::uint64_t> viewpointJumpTick_;
+  std::uint64_t viewpointLandingRevision_ = 0;
+  std::optional<std::uint64_t> viewpointFrameTick_;
+  const X3DNode *framedLayer_ = nullptr;
   // The last two generations whose tick ended with changes; see
   // droppedDirtyGeneration().
   std::uint64_t lastDirtyGeneration_ = 0;
@@ -1066,7 +1152,17 @@ private:
     ListenerId id;
     std::string field; // canonical
     FieldListener fn;
+    bool protoOutput = false;
   };
+  struct ProtoOutput {
+    X3DFieldType type;
+    std::vector<FieldAddress> sources;
+    std::optional<double> time;
+    std::any value;
+  };
+  std::unordered_map<FieldAddress, ProtoInterfaceField> protoInterfaces_;
+  std::unordered_map<FieldAddress, ProtoOutput> protoOutputs_;
+  std::unordered_map<FieldAddress, std::vector<FieldAddress>> protoOutputsBySource_;
   struct DetachListener {
     ListenerId id;
     NodeDetachListener fn;

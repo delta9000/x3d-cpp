@@ -170,6 +170,7 @@ inline std::vector<EyeLight>
 buildEyeLights(const std::vector<rt::extract::LightDesc> &lights,
                const rt::Mat4 &view, bool headlightOn) {
   using Type = rt::extract::LightDesc::Type;
+  const auto eyeToWorld = view.inverse();
   std::vector<EyeLight> out;
   // Annex B.6 requires eight authored lights; the browser headlight is extra.
   for (const auto &L : lights) {
@@ -183,6 +184,7 @@ buildEyeLights(const std::vector<rt::extract::LightDesc> &lights,
       // Point or Spot: a positional light at an eye-space location.
       e.positional = true;
       e.posEye = view.transformPoint(L.worldLocation);
+      e.eyeToFalloff = L.worldToFalloff * eyeToWorld;
       e.attenuation =
           glsl::vec3{L.attenuation.x, L.attenuation.y, L.attenuation.z};
       e.radius = L.radius;
@@ -297,10 +299,14 @@ inline std::vector<Vertex> toVertices(const rt::extract::MeshData &m,
   for (std::size_t i = 0; i < m.positions.size(); ++i) {
     v[i].pos = m.positions[i];
     if (i < str.size()) v[i].texcoord3 = glsl::vec3(str[i]);
-    if (m.texcoordSets.size() > 1)
+    if (m.isGlyphMesh || m.texcoordSets.size() > 1)
       for (const auto &set : m.texcoordSets)
         v[i].texcoordSets.push_back(i < set.size() ? glsl::vec2(set[i])
                                                    : glsl::vec2{});
+    for (const auto &set : m.texcoordSets3) {
+      auto &str = v[i].texcoordSets3.emplace_back();
+      if (set.size() == m.positions.size()) str = glsl::vec3(set[i]);
+    }
     v[i].normal = (i < m.normals.size()) ? glsl::vec3(m.normals[i])
                                          : glsl::vec3{0, 1, 0};
     v[i].color = (m.hasColors && i < m.colors.size())
@@ -484,14 +490,16 @@ inline void renderView(Framebuffer &fb, rt::extract::SceneExtractor &extractor,
             shadowOf(projectorLights[p], projectors[p].shadowIntensity);
   }
 
-  // §24.4.2: the bound Fog reduced for the fragment shaders. visibilityRange is
-  // world-scaled by the extractor; 0 disables fog (applyFog no-ops).
+  // §24.4.2: both the selected range and the fragment distance use
+  // the same scaled fog frame.
+  const rt::Mat4 cameraToWorld = viewRT.inverse();
   FogParams globalFog;
   {
     const ex::FogDesc &fd = pass.layer.fog;
     globalFog.color = glsl::vec3(fd.color);
     globalFog.type = (fd.fogType == ex::FogDesc::Type::Exponential) ? 1 : 0;
     globalFog.visibilityRange = fd.visibilityRange;
+    globalFog.eyeToFogDistance = fd.worldToFogDistance * cameraToWorld;
   }
 
   // Partition opaque and transparent items.
@@ -589,17 +597,18 @@ inline void renderView(Framebuffer &fb, rt::extract::SceneExtractor &extractor,
       fog.color = glsl::vec3(lf.color);
       fog.type = (lf.fogType == ex::FogDesc::Type::Exponential) ? 1 : 0;
       fog.visibilityRange = lf.visibilityRange;
+      fog.eyeToFogDistance = lf.worldToFogDistance * cameraToWorld;
     }
     // §40: particles are expanded each frame, sprites facing the camera.
-    const rt::Mat4 cameraToWorld = viewRT.inverse();
     const ex::MeshData deformed = it.skin ? extractor.deformedMesh(id)
         : it.particles ? extractor.particleMesh(id, cameraToWorld.transformDirection({1, 0, 0}),
                                                 cameraToWorld.transformDirection({0, 1, 0}))
                        : ex::MeshData{};
     const ex::MeshData &mesh = it.skin || it.particles ? deformed : *it.mesh;
     if (mesh.positions.empty() || mesh.indices.empty()) return;
-    std::vector<Vertex> verts =
-        toVertices(mesh, ex::texture3DBoxDefault(it.material.textures));
+    const bool boxDefault = ex::texture3DBoxDefault(it.material.textures);
+    std::vector<Vertex> verts = toVertices(mesh, boxDefault);
+    raster.setTexcoords3BoxDefault(boxDefault);
     // §17.2.2.3: a Color node keeps the material's alpha. The surface shaders
     // take it from the material; lines, points and author shaders read it here.
     if (mesh.hasColors && !mesh.colorsHaveAlpha)
@@ -620,18 +629,20 @@ inline void renderView(Framebuffer &fb, rt::extract::SceneExtractor &extractor,
       clipEye.push_back(glsl::vec4{q.x, q.y, q.z, q.w});
     }
 
-    // Text glyph quads: sample the glyph atlas (alpha-tested) so letters render
-    // as shapes, not solid cells. Unlit, double-sided (text reads from both
-    // sides), in the material's color. Falls through to the normal path when no
-    // atlas is wired (cells fill flat — the SDK-stub behavior).
-    if (mesh.isGlyphMesh && opt.glyphAtlas) {
+    // Glyph coverage uses atlas UVs. The material shader samples the
+    // independent Text appearance coordinates from the surface UV sets.
+    if (mesh.isGlyphMesh && mesh.atlas && opt.glyphAtlas) {
       const Texture *atlas = opt.glyphAtlas;
-      const glsl::vec4 ink = baseColor;
-      FragmentShader glyphFs = [atlas, ink](const FragmentInput &f,
-                                            glsl::vec4 &out) -> bool {
-        glsl::vec4 t = atlas->sample(f.texcoord);
-        if (t.w < 0.5f) return false; // transparent background -> discard.
-        out = glsl::vec4(ink.xyz(), ink.w);
+      const bool textured = !it.material.textures.empty() ||
+                            (it.material.backMaterial && !it.material.backMaterial->textures.empty());
+      FragmentShader surface;
+      if (textured)
+        surface = makeMaterialShader(it.material, itemLights, VertexColors::of(mesh), false, fog);
+      FragmentShader glyphFs = [atlas, ink = baseColor, surface = std::move(surface)](
+                                   const FragmentInput &f, glsl::vec4 &out) {
+        if (atlas->sample(f.texcoord).w < 0.5f) return false;
+        if (surface) return surface(f, out);
+        out = ink;
         return true;
       };
       raster.drawTriangles(verts, mesh.indices, modelG, viewG, projG, normalMat,
@@ -650,7 +661,7 @@ inline void renderView(Framebuffer &fb, rt::extract::SceneExtractor &extractor,
         : FragmentShader{};
     raster.setPrimitiveBlend(blend);
     if (mesh.topology == ex::Topology::Lines) {
-      // §12.4.6 LineProperties.linewidthScaleFactor (0/absent => default width).
+      // §12.4.4 LineProperties.linewidthScaleFactor (0/absent => default width).
       const float w = it.material.line.applied && it.material.line.linewidthScaleFactor > 0.0f
                           ? it.material.line.linewidthScaleFactor
                           : 1.0f;
@@ -659,14 +670,20 @@ inline void renderView(Framebuffer &fb, rt::extract::SceneExtractor &extractor,
       return;
     }
     if (mesh.topology == ex::Topology::Points) {
-      // §12.4.8 PointProperties: scale + distance attenuation clamped to [min,max].
+      // §12.4.7 PointProperties: scale + distance attenuation clamped to [min,max].
       const ex::PointPropertiesDesc &pp = it.material.point;
+      FragmentShader shader = linePointShader;
+      if (pp.sprite && !shader) {
+        auto material = it.material;
+        material.model = ex::MaterialModel::Unlit;
+        shader = makeUnlitShader(material, VertexColors::of(mesh), fog);
+      }
       raster.drawPoints(verts, mesh.indices, modelG, viewG, projG, linePointColor,
                         mesh.hasColors, pp.pointSizeScaleFactor,
                         glsl::vec3{pp.attenuation.x, pp.attenuation.y,
                                    pp.attenuation.z},
                         pp.pointSizeMinValue, pp.pointSizeMaxValue,
-                        linePointShader);
+                        shader, pp.sprite);
       return;
     }
 
@@ -744,16 +761,15 @@ inline Framebuffer renderScene(const rt::X3DExecutionContext &ctx,
   for (auto &pass : passes) {
     auto &layer = pass.layer;
     auto &camera = layer.camera;
-    const auto *viewpoint = ctx.boundViewpoint(layer.node);
-    if (!bounds.empty) {
-      // No bound Viewpoint: frame the scene from a 3/4 angle.
-      if (!viewpoint)
-        camera.viewMatrix =
-            rt::extract::fitCamera(bounds, camera.fieldOfView, {0.45f, 0.35f, 1.0f}, 1.25f)
-                .viewMatrix;
-      rt::extract::fitClipPlanes(camera, bounds);
+    if (!bounds.empty && !ctx.boundViewpoint(layer.node)) {
+      // Frame the scene when it provides no Viewpoint. A bound NavigationInfo
+      // still supplies the clipping distances for this camera (§23.4.4).
+      camera.viewMatrix =
+          rt::extract::fitCamera(bounds, camera.fieldOfView, {0.45f, 0.35f, 1.0f}, 1.25f)
+              .viewMatrix;
+      if (!layer.navigationInfo) rt::extract::fitClipPlanes(camera, bounds);
     }
-    if (layered) examples::applyClipDistances(pass, ctx, extractor);
+    examples::applyClipDistances(pass, ctx, extractor);
   }
 
   // §18.4.7 RenderedTexture images, drawn before anything samples them

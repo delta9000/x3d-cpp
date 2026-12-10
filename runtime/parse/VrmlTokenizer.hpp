@@ -44,6 +44,7 @@ struct VrmlToken {
   // Payload of the last x3d-cpp metadata comment preceding this token. Ordinary
   // comments stay trivia. Only PROTO/EXTERNPROTO/interface parsers consume it.
   std::string prototypeMetadata{};
+  std::size_t sourceOffset = 0;
 
   bool isPunct(char c) const {
     return kind == Kind::Punct && text.size() == 1 && text[0] == c;
@@ -142,6 +143,7 @@ private:
       out = VrmlToken{VrmlToken::Kind::End, "", false, line_, col_, std::move(metadata)};
       return;
     }
+    const std::size_t startOffset = pos_;
     std::size_t startLine = line_, startCol = col_;
     char c = src_[pos_];
 
@@ -149,7 +151,7 @@ private:
     if (c == '{' || c == '}' || c == '[' || c == ']') {
       bump();
       out = VrmlToken{VrmlToken::Kind::Punct, std::string(1, c), false,
-                      startLine, startCol, std::move(metadata)};
+                      startLine, startCol, std::move(metadata), startOffset};
       return;
     }
 
@@ -172,7 +174,7 @@ private:
       }
       if (pos_ < src_.size())
         bump(); // closing quote
-      out = VrmlToken{VrmlToken::Kind::String, str, true, startLine, startCol, std::move(metadata)};
+      out = VrmlToken{VrmlToken::Kind::String, str, true, startLine, startCol, std::move(metadata), startOffset};
       return;
     }
 
@@ -188,7 +190,7 @@ private:
     std::string text(src_.substr(begin, pos_ - begin));
     VrmlToken::Kind kind = looksNumeric(text) ? VrmlToken::Kind::Number
                                               : VrmlToken::Kind::Identifier;
-    out = VrmlToken{kind, std::move(text), false, startLine, startCol, std::move(metadata)};
+    out = VrmlToken{kind, std::move(text), false, startLine, startCol, std::move(metadata), startOffset};
   }
 
   static bool looksNumeric(std::string_view t) {

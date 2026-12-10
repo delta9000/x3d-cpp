@@ -109,8 +109,8 @@ inline std::any fieldTypeDefault(X3DFieldType type) {
   case X3DFieldType::SFVec2f:      return SFVec2f{0, 0};
   case X3DFieldType::SFVec3d:      return SFVec3d{0, 0, 0};
   case X3DFieldType::SFVec3f:      return SFVec3f{0, 0, 0};
-  case X3DFieldType::SFVec4d:      return SFVec4d{0, 0, 0, 0};
-  case X3DFieldType::SFVec4f:      return SFVec4f{0, 0, 0, 0};
+  case X3DFieldType::SFVec4d:      return SFVec4d{0, 0, 0, 1};
+  case X3DFieldType::SFVec4f:      return SFVec4f{0, 0, 0, 1};
   case X3DFieldType::SFQuaternion: return SFQuaternion{0, 0, 0, 0};
   case X3DFieldType::MFBool:       return MFBool{};
   case X3DFieldType::MFColor:      return MFColor{};
@@ -287,14 +287,21 @@ public:
    * @details The direct store write; the synthesized FieldInfo::set thunk
    *          applies the same checks. Writing an inputOnly field is permitted
    *          (an inputOnly field's set thunk records the last received event
-   *          value here even though it has no get); a read-only
-   *          (outputOnly/initializeOnly) field has no set thunk so the cascade
-   *          never calls this for it.
+   *          value here even though it has no get). Read-only fields have no
+   *          set thunk. The cascade publishes admitted Script outputs here.
    */
   void setValue(const X3DNode &node, const std::string &name, std::any value) {
     std::shared_ptr<NodeEntry> entry = find(&node);
     if (!entry) return;
     writeValue(*entry, *drops_, name, std::move(value));
+  }
+
+  /// Restore authored defaults and discard previous input and output events.
+  void resetValues(const X3DNode &node) {
+    std::shared_ptr<NodeEntry> entry = find(&node);
+    if (!entry) return;
+    std::lock_guard<std::mutex> lock(entry->mutex);
+    entry->values = entry->initialValues;
   }
 
   /** @brief Drop this owner's view of `node`. Copies become inert when the
@@ -348,8 +355,9 @@ private:
     const X3DNode *identity = nullptr; ///< immutable identity, never dereferenced
     std::weak_ptr<const X3DNode> owner; ///< set for lifetime-tracked entries
     bool tracked = false;
-    mutable std::mutex mutex;           ///< guards the three members below
+    mutable std::mutex mutex;           ///< guards the fields below
     std::unordered_map<std::string, std::any> values;  ///< live boxed values
+    std::unordered_map<std::string, std::any> initialValues; ///< authored defaults for reload
     std::unordered_map<std::string, std::size_t> declared; ///< name -> infos idx
     std::vector<FieldInfo> infos;                      ///< synthesized reflection
   };
@@ -472,8 +480,10 @@ private:
     if (decl.access == AccessType::InitializeOnly ||
         decl.access == AccessType::InputOutput) {
       entry->values[decl.x3dName] = decl.initialValue;
+      entry->initialValues[decl.x3dName] = decl.initialValue;
     } else {
       entry->values[decl.x3dName] = std::any{};
+      entry->initialValues.erase(decl.x3dName);
     }
     auto dIt = entry->declared.find(decl.x3dName);
     if (dIt != entry->declared.end()) {
@@ -493,30 +503,50 @@ private:
 };
 
 /**
- * Returns a copy of the generated field table followed by this owner's author fields.
- * Use it for author-field lookup; generated-only consumers can use node.fields().
+ * Returns the generated fields and this owner's author fields.
+ * In an older Script, an authored field can have the same name as a field
+ * introduced in a later X3D edition. Its authored declaration owns that name.
  */
 inline FieldTable effectiveFields(const X3DNode &node,
                                   const DynamicFieldStore &store) {
   FieldTable table = node.fields();  // copy of the static table
   std::vector<FieldInfo> author = store.authorFields(node);
+  if (!author.empty() && node.nodeTypeName() == "Script") {
+    std::erase_if(table, [&](const FieldInfo &generated) {
+      return generated.since > core::X3DVersion{3, 0} &&
+             std::ranges::any_of(author, [&](const FieldInfo &declared) {
+               return declared.x3dName == generated.x3dName;
+             });
+    });
+  }
   table.insert(table.end(), std::make_move_iterator(author.begin()),
                std::make_move_iterator(author.end()));
   return table;
 }
 
 /**
- * Returns the first field, in effectiveFields() order, for which `match` is true,
- * or nothing. Unlike effectiveFields() it reads the generated table in place and
- * copies only the matching entry, so per-event lookups do not copy every field.
+ * Returns the first matching generated or authored field, preferring an authored
+ * Script declaration when the generated interface also has that name.
+ * The generated table is read in place to keep per-event lookups inexpensive.
  */
 template <class Match>
   requires std::is_invocable_r_v<bool, Match &, const FieldInfo &>
 std::optional<FieldInfo> findEffectiveField(const X3DNode &node,
                                             const DynamicFieldStore &store,
                                             Match &&match) {
-  for (const FieldInfo &info : node.fields())
-    if (match(info)) return info;
+  for (const FieldInfo &info : node.fields()) {
+    if (!match(info)) continue;
+    if (node.nodeTypeName() == "Script" && info.since > core::X3DVersion{3, 0}) {
+      auto author = store.authorFields(node);
+      for (FieldInfo &declared : author)
+        if (match(declared)) return std::move(declared);
+      if (std::ranges::any_of(author, [&](const FieldInfo &declared) {
+            return declared.x3dName == info.x3dName;
+          }))
+        continue;
+    }
+    return info;
+  }
   for (FieldInfo &info : store.authorFields(node))
     if (match(info)) return std::move(info);
   return std::nullopt;

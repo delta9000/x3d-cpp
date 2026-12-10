@@ -114,6 +114,7 @@ using x3d::runtime::hanim::standardSegmentNames;
 using x3d::runtime::hanim::standardSiteNames;
 using x3d::runtime::hanim::validateHAnim;
 using x3d::runtime::validate;          ///< every diagnostic, profile fit, version fit
+using x3d::runtime::validateActiveLighting;
 using x3d::runtime::ValidateOptions;
 using x3d::runtime::ValidationReport;
 using x3d::runtime::Diagnostic;
@@ -123,6 +124,9 @@ using x3d::runtime::categoryName;      ///< stable token, e.g. "route"
 using x3d::runtime::severityName;
 using x3d::runtime::isValidDefName;
 using x3d::runtime::ComponentShortfall;
+using x3d::runtime::HostCapabilities;
+using x3d::runtime::ComponentPrerequisiteShortfall;
+using x3d::runtime::hostPrerequisiteShortfalls;
 using x3d::runtime::fittingProfile;    ///< smallest profile covering a Scene
 using x3d::runtime::profileShortfalls; ///< components above a profile
 
@@ -199,6 +203,7 @@ using x3d::runtime::InteractionOptions;
 using x3d::runtime::InteractionTargets;
 using x3d::runtime::AnchorActivation;
 using x3d::runtime::AnchorActivationHandler;
+using x3d::runtime::AnchorCandidateHandler;
 using x3d::runtime::NodeId;       ///< generation-checked node identity (idOf/nodeById)
 using x3d::runtime::NodePath;     ///< a node's name or position (pathOf/findByPath)
 using x3d::runtime::NodePathStep;
@@ -248,6 +253,7 @@ using x3d::runtime::extract::fitCamera;       ///< view-all camera for a boundin
 using x3d::runtime::extract::BackgroundDesc;
 using x3d::runtime::extract::FogDesc; ///< bound Fog (§24.4.2)
 using x3d::runtime::extract::RenderedTextureDesc; ///< X3D 4.1 RenderedTexture scene
+using x3d::runtime::extract::GeoMetadataDesc;    ///< Geospatial summary, targets and metadata links
 using x3d::runtime::extract::FontLibraryDesc;     ///< X3D 4.1 FontLibrary for the font backend
 using x3d::runtime::extract::SplatData;           ///< X3D 4.1 GaussianSplats (MeshData::splats)
 using x3d::runtime::extract::ProjectedSplat;      ///< a splat in screen space
@@ -291,6 +297,10 @@ using x3d::runtime::extract::reportMovieHasSound;
 // Embedder supplies glyph metrics; the SDK performs Text layout (ADR-0025).
 // The default is a monospaced stub.
 using x3d::runtime::extract::FontMetrics;
+using x3d::runtime::extract::FontShaper;
+using x3d::runtime::extract::ShapedGlyph;
+using x3d::runtime::extract::ShapedTextLine;
+using x3d::runtime::extract::TextShapingRequest;
 using x3d::runtime::extract::FontKey;
 using x3d::runtime::extract::GlyphAtlasId;
 using x3d::runtime::extract::GlyphMetrics;

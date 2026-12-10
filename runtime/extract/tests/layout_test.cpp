@@ -6,9 +6,16 @@
 #include "RuntimeSession.hpp"
 #include "SceneExtractor.hpp"
 #include "X3DParse.hpp"
+#include "x3d/nodes/Layout.hpp"
+#include "x3d/nodes/LayoutGroup.hpp"
+#include "x3d/nodes/LayoutLayer.hpp"
+#include "x3d/nodes/LinePickSensor.hpp"
+#include "x3d/nodes/X3DChildNode.hpp"
+#include "x3d/nodes/X3DViewportNode.hpp"
 
 #include "doctest/doctest.h"
 
+#include <algorithm>
 #include <cmath>
 #include <string>
 
@@ -153,6 +160,196 @@ TEST_CASE("Layout: the surface size and LayoutGroup.viewport set the pixel scale
   CHECK(updated);
 }
 
+TEST_CASE("Layout: public defaults, inherited metadata and live NULL group references") {
+  namespace nodes = x3d::nodes;
+  const nodes::Layout defaults;
+  CHECK_FALSE(defaults.getMetadata());
+  CHECK(defaults.getAlign() == std::vector{LayoutAlignChoices::CENTER, LayoutAlignChoices::CENTER});
+  CHECK(defaults.getOffset() == MFFloat{0, 0});
+  CHECK(defaults.getOffsetUnits() == std::vector{LayoutUnitsChoices::WORLD, LayoutUnitsChoices::WORLD});
+  CHECK(defaults.getSize() == MFFloat{1, 1});
+  CHECK(defaults.getSizeUnits() == std::vector{LayoutUnitsChoices::WORLD, LayoutUnitsChoices::WORLD});
+  CHECK(defaults.getScaleMode() == std::vector{LayoutScaleModeChoices::NONE, LayoutScaleModeChoices::NONE});
+
+  auto s = session(hud("<Layout size='0.5'/>",
+                       "<LayoutGroup DEF='Panel'><Layout DEF='ChildLayout' scaleMode='\"PIXEL\"'>"
+                       "<MetadataString DEF='Description' name='purpose'/></Layout>"
+                       "<Viewport DEF='Region' containerField='viewport' clipBoundary='0 0.5 0 1'/>" +
+                           box("PanelShape") + "</LayoutGroup><LayoutGroup>" +
+                           box("Inherited") + "</LayoutGroup>"));
+  auto &ctx = s->context();
+  ctx.setSurface({800, 600});
+  const auto layout = std::dynamic_pointer_cast<nodes::X3DLayoutNode>(s->scene().resolve("ChildLayout"));
+  REQUIRE(layout);
+  CHECK(dynamic_cast<const nodes::X3DChildNode *>(layout.get()));
+  REQUIRE(layout->getMetadata());
+  CHECK(layout->getMetadata() == s->scene().resolve("Description"));
+
+  auto panel = std::dynamic_pointer_cast<nodes::LayoutGroup>(s->scene().resolve("Panel"));
+  REQUIRE(panel);
+  CHECK(panel->getLayout() == layout);
+  CHECK(std::dynamic_pointer_cast<nodes::X3DViewportNode>(panel->getViewport()));
+  CHECK(nodes::LayoutGroup::acceptableLayoutNodeTypes() == std::vector<std::string>{"X3DLayoutNode"});
+  CHECK(nodes::LayoutGroup::acceptableViewportNodeTypes() == std::vector<std::string>{"X3DViewportNode"});
+
+  const auto *initial = itemOf(*s, "PanelShape");
+  REQUIRE(initial);
+  CHECK(initial->viewport.right < 1.0f);
+  const auto initialViewport = initial->viewport;
+  const float initialScale = initial->worldTransform.m[0];
+  auto &ex = s->extractor();
+  const auto published = [&](const RenderDelta &delta, std::string_view def) -> const RenderItem * {
+    for (const auto id : delta.added) {
+      const auto &item = ex.item(id);
+      if (item.path.back()->getDEF() == def) return &item;
+    }
+    return nullptr;
+  };
+
+  REQUIRE(ctx.writeField(panel.get(), "layout", SFNode{}) == FieldWriteResult::Ok);
+  ctx.tick(1);
+  const auto layoutDelta = ex.delta();
+  CHECK_FALSE(layoutDelta.removed.empty());
+  const auto *withoutLayout = published(layoutDelta, "PanelShape");
+  REQUIRE(withoutLayout);
+  CHECK(withoutLayout->viewport == initialViewport);
+  CHECK(withoutLayout->worldTransform.m[0] > initialScale);
+  CHECK_FALSE(panel->getLayout());
+
+  REQUIRE(ctx.writeField(panel.get(), "viewport", SFNode{}) == FieldWriteResult::Ok);
+  ctx.tick(2);
+  const auto viewportDelta = ex.delta();
+  CHECK_FALSE(viewportDelta.removed.empty());
+  const auto *cleared = published(viewportDelta, "PanelShape");
+  const auto *inherited = published(viewportDelta, "Inherited");
+  REQUIRE(cleared);
+  REQUIRE(inherited);
+  CHECK_FALSE(panel->getViewport());
+  CHECK(cleared->viewport == inherited->viewport);
+  CHECK(cleared->worldTransform.m == inherited->worldTransform.m);
+}
+
+TEST_CASE("LayoutLayer: child edits retain the viewport and picking filter") {
+  namespace nodes = x3d::nodes;
+  const auto sensor = [](std::string_view name, std::string_view type) {
+    return "<LinePickSensor DEF='" + std::string(name) + "' objectType='\"" + std::string(type) +
+           "\"'><IndexedLineSet containerField='pickingGeometry' coordIndex='0 1 -1'>"
+           "<Coordinate point='-5 0 0 5 0 0'/></IndexedLineSet>"
+           "<Transform USE='Target' containerField='pickTarget'/></LinePickSensor>";
+  };
+  auto s = session("<LayerSet order='1'><LayoutLayer DEF='HUD' objectType='\"TERRAIN\"'>"
+                   "<Viewport containerField='viewport' clipBoundary='0 0.5 0 1'/>"
+                   "<Transform DEF='Target'>" + box("TargetShape") + "</Transform>" +
+                   sensor("Terrain", "TERRAIN") + sensor("Water", "WATER") +
+                   "</LayoutLayer></LayerSet>");
+  auto &ctx = s->context();
+  auto &ex = s->extractor();
+  ctx.setSurface({800, 600});
+  const auto layer = std::dynamic_pointer_cast<nodes::LayoutLayer>(s->scene().resolve("HUD"));
+  const auto target = s->scene().resolve("Target");
+  const auto terrain = std::dynamic_pointer_cast<nodes::LinePickSensor>(s->scene().resolve("Terrain"));
+  const auto water = std::dynamic_pointer_cast<nodes::LinePickSensor>(s->scene().resolve("Water"));
+  REQUIRE(layer);
+  REQUIRE(target);
+  REQUIRE(terrain);
+  REQUIRE(water);
+
+  ctx.tick(1);
+  const auto *initial = itemOf(*s, "TargetShape");
+  REQUIRE(initial);
+  CHECK(initial->viewport == ViewportFractions{0, 0.5f, 0, 1});
+  CHECK(terrain->getIsActive());
+  CHECK_FALSE(water->getIsActive());
+
+  REQUIRE(ctx.writeField(layer.get(), "removeChildren", MFNode{target}) == FieldWriteResult::Ok);
+  ctx.tick(2);
+  const auto removal = ex.delta();
+  CHECK(removal.removed.size() == 1);
+  CHECK(removal.added.empty());
+  // §38.3.2 still evaluates direct pickTarget references. The target has no
+  // enclosing LayoutLayer at this point, so both sensors can intersect it.
+  CHECK(terrain->getIsActive());
+  CHECK(water->getIsActive());
+
+  REQUIRE(ctx.writeField(layer.get(), "addChildren", MFNode{target, target}) == FieldWriteResult::Ok);
+  ctx.tick(3);
+  const auto addition = ex.delta();
+  REQUIRE(addition.added.size() == 1);
+  CHECK(ex.item(addition.added.front()).viewport == ViewportFractions{0, 0.5f, 0, 1});
+  CHECK(terrain->getIsActive());
+  CHECK_FALSE(water->getIsActive());
+}
+
+TEST_CASE("Layout regions stay at their viewport coordinates during viewpoint and viewer changes") {
+  auto s = session(
+      "<LayerSet activeLayer='1' order='1'><LayoutLayer DEF='HUD'>"
+      "<Viewport containerField='viewport' clipBoundary='0.25 0.75 0.25 0.75'/>"
+      "<Layout align='\"RIGHT\" \"TOP\"' sizeUnits='\"FRACTION\"' size='0.5'/>"
+      "<OrthoViewpoint DEF='Initial'/>"
+      "<OrthoViewpoint DEF='Shifted' position='4 -3 12' orientation='0 0 1 0.6' "
+      "fieldOfView='1 2 5 8' nearDistance='2' farDistance='8'/>"
+      "<Viewpoint DEF='Perspective' position='0 0 -5' orientation='0 1 0 1' fieldOfView='0.48'/>"
+      "<LayoutGroup><Layout align='\"LEFT\" \"BOTTOM\"' sizeUnits='\"PIXEL\"' size='40 20' "
+      "scaleMode='\"FRACTION\"'/>" +
+      box("Panel") + "</LayoutGroup></LayoutLayer></LayerSet>");
+  auto &ctx = s->context();
+  auto &ex = s->extractor();
+  const auto layer = s->scene().resolve("HUD");
+  REQUIRE(layer);
+  const auto check = [&](int width, int height, const RenderDelta &delta) {
+    const auto layers = ex.layers();
+    REQUIRE(layers.size() == 1);
+    const auto &cam = layers.front().camera;
+    const auto region = viewportRegion(layers.front().viewport, width, height);
+    const float x = region.x + 0.5f * region.width + 20;
+    const float y = region.y + 0.5f * region.height + 10;
+    const RenderItem *panel = nullptr;
+    for (const auto *ids : {&delta.added, &delta.updatedTransform}) {
+      for (const auto id : *ids) {
+        const auto &item = ex.item(id);
+        if (item.path.back()->getDEF() == "Panel") panel = &item;
+      }
+    }
+    REQUIRE(panel);
+    const auto ray = cameraRay(cam, region, x, y);
+    const auto eyePoint = cam.viewMatrix.transformPoint(panel->worldTransform.transformPoint({0, 0, 0}));
+    const auto origin = cam.viewMatrix.transformPoint(ray.origin);
+    const auto direction = cam.viewMatrix.transformDirection(ray.direction);
+    const float depth = (eyePoint.z - origin.z) / direction.z;
+    CHECK(eyePoint.z < -cam.nearPlane);
+    CHECK(eyePoint.z > -cam.farPlane);
+    CHECK(eyePoint.x == doctest::Approx(origin.x + depth * direction.x).epsilon(0.0001));
+    CHECK(eyePoint.y == doctest::Approx(origin.y + depth * direction.y).epsilon(0.0001));
+    CHECK(ctx.pick(ray, layer.get()).hit);
+    CHECK_FALSE(ctx.pick(cameraRay(cam, region, x + 25, y), layer.get()).hit);
+  };
+
+  ctx.setSurface({800, 600});
+  ctx.tick(1);
+  CHECK(ctx.boundViewpoint(layer.get()) == s->scene().resolve("Initial").get());
+  check(800, 600, ex.fullSnapshot());
+
+  const auto shifted = s->scene().resolve("Shifted");
+  REQUIRE(shifted);
+  REQUIRE(ctx.writeField(shifted.get(), "set_bind", true) == FieldWriteResult::Ok);
+  ctx.tick(2);
+  CHECK(ctx.boundViewpoint(layer.get()) == shifted.get());
+  check(800, 600, ex.delta());
+
+  const auto perspective = s->scene().resolve("Perspective");
+  REQUIRE(perspective);
+  REQUIRE(ctx.writeField(perspective.get(), "set_bind", true) == FieldWriteResult::Ok);
+  ctx.setSurface({600, 1000});
+  ctx.tick(3);
+  CHECK(ctx.boundViewpoint(layer.get()) == perspective.get());
+  check(600, 1000, ex.delta());
+
+  REQUIRE(ctx.setViewerWorldPose(Mat4::translation({-5, 4, 0}) *
+                                 Mat4::rotation(SFRotation{0, 1, 0, -0.7f})));
+  ctx.tick(4);
+  check(600, 1000, ex.delta());
+}
+
 TEST_CASE("LayoutLayer: its rectangle clips its content, nested viewports included (36.4.3)") {
   auto s = session(
       "<LayerSet order='0 1'><LayoutLayer>"
@@ -246,6 +443,101 @@ TEST_CASE("ScreenGroup keeps one unit per pixel while the camera moves") {
         doctest::Approx(2 * mpp10));
 }
 
+TEST_CASE("Off-axis Billboard ScreenGroup retains screen axes, pixel size and picking") {
+  auto s = session(
+      "<Viewpoint DEF='V' position='0 0 10' orientation='0 0 1 0.35' fieldOfView='1.5707963'/>"
+      "<Transform translation='4 0 0'><Billboard DEF='Aim' axisOfRotation='0 0 0'><ScreenGroup>"
+      "<Shape DEF='Label'><Box size='20 12 0.01'/></Shape></ScreenGroup></Billboard></Transform>");
+  auto &ctx = s->context();
+  ctx.setSurface({800, 600});
+  const auto verify = [&](float depth) {
+    const auto *label = itemOf(*s, "Label");
+    REQUIRE(label);
+    const auto camera = s->extractor().camera();
+    const auto eyeFrame = camera.viewMatrix * label->worldTransform;
+    const float mpp = 2.0f * depth / 600.0f;
+    const auto x = eyeFrame.transformDirection({1, 0, 0});
+    const auto y = eyeFrame.transformDirection({0, 1, 0});
+    CHECK(x.x == doctest::Approx(mpp));
+    CHECK(std::abs(x.y) < 1.0e-5f);
+    CHECK(std::abs(x.z) < 1.0e-5f);
+    CHECK(std::abs(y.x) < 1.0e-5f);
+    CHECK(y.y == doctest::Approx(mpp));
+    CHECK(std::abs(y.z) < 1.0e-5f);
+    const auto origin = label->worldTransform.transformPoint({0, 0, 0});
+    CHECK(origin == SFVec3f{4, 0, 0});
+    const auto eye = ctx.cameraWorldPosition();
+    const auto eyeToWorld = camera.viewMatrix.inverse();
+    const auto rayAtPixelOffset = [&](float xPixels) {
+      const auto point = eyeToWorld.transformPoint(
+          vec3::add(eyeFrame.transformPoint({0, 0, 0}), {xPixels * mpp, 0, 0}));
+      return Ray{eye, vec3::normalize(vec3::sub(point, eye))};
+    };
+    const auto hit = ctx.pick(rayAtPixelOffset(9.5f));
+    REQUIRE(hit.hit);
+    CHECK(hit.node->getDEF() == "Label");
+    CHECK_FALSE(ctx.pick(rayAtPixelOffset(10.5f)).hit);
+  };
+  verify(10.0f);
+  auto vp = s->scene().resolve("V");
+  REQUIRE(vp);
+  ctx.postEvent(vp.get(), "position", SFVec3f{0, 0, 20});
+  ctx.tick(1);
+  CHECK(!s->extractor().delta().updatedTransform.empty());
+  verify(20.0f);
+
+  const auto aim = s->scene().resolve("Aim");
+  REQUIRE(aim);
+  ctx.postEvent(aim.get(), "axisOfRotation", SFVec3f{0, 1, 0});
+  ctx.tick(2);
+  CHECK(!s->extractor().delta().updatedTransform.empty());
+  const auto *label = itemOf(*s, "Label");
+  REQUIRE(label);
+  const auto rotated = s->extractor().camera().viewMatrix * label->worldTransform;
+  CHECK(std::abs(rotated.transformDirection({1, 0, 0}).z) > 1.0e-3f);
+}
+
+TEST_CASE("ScreenGroup derives child bounds and keeps picking in its live pixel frame") {
+  auto s = session(
+      "<Viewpoint DEF='V' position='0 0 10' fieldOfView='1.5707963'/>"
+      "<ScreenGroup DEF='Screen' bboxSize='24 16 4'><Shape DEF='Panel'>"
+      "<Box size='20 12 0.01'/></Shape></ScreenGroup>");
+  auto &ctx = s->context();
+  const auto screen = s->scene().resolve("Screen");
+  const auto viewer = s->scene().resolve("V");
+  REQUIRE(screen);
+  REQUIRE(viewer);
+  CHECK(ctx.localBounds(screen.get()).size() == SFVec3f{24, 16, 4});
+  ctx.setSurface({800, 600});
+  ctx.postEvent(screen.get(), "bboxSize", SFVec3f{-1, -1, -1});
+  ctx.tick(1);
+  const auto local = ctx.localBounds(screen.get()).size();
+  CHECK(local.x == doctest::Approx(20));
+  CHECK(local.y == doctest::Approx(12));
+  CHECK(local.z == doctest::Approx(0.01));
+
+  const auto checkBounds = [&](float depth, float height) {
+    const auto bounds = ctx.visibleSceneBounds();
+    REQUIRE_FALSE(bounds.empty);
+    CHECK(bounds.size().x == doctest::Approx(20 * 2 * depth / height));
+    CHECK(bounds.size().y == doctest::Approx(12 * 2 * depth / height));
+  };
+  const auto edgeRay = [&] {
+    const auto eye = ctx.cameraWorldPosition();
+    return Ray{eye, vec3::normalize(vec3::sub({0.25f, 0, 0}, eye))};
+  };
+  checkBounds(10, 600);
+  CHECK(ctx.pick(edgeRay()).hit);
+  ctx.setSurface({1600, 1200});
+  ctx.tick(2);
+  checkBounds(10, 1200);
+  CHECK_FALSE(ctx.pick(edgeRay()).hit);
+  ctx.postEvent(viewer.get(), "position", SFVec3f{0, 0, 20});
+  ctx.tick(3);
+  checkBounds(20, 1200);
+  CHECK(ctx.pick(edgeRay()).hit);
+}
+
 TEST_CASE("ScreenFontStyle text is sized in points on screen") {
   auto s = session(
       "<Viewpoint position='0 0 10'/>"
@@ -260,6 +552,98 @@ TEST_CASE("ScreenFontStyle text is sized in points on screen") {
   // The glyphs are laid out in points; one point is pixelsPerPoint pixels.
   CHECK(label->worldTransform.m[0] == doctest::Approx(mpp10 * 2.0f));
   CHECK(world->worldTransform.m[0] == doctest::Approx(1.0f));
+}
+
+TEST_CASE("ScreenFontStyle scales row and column baselines with surface density") {
+  auto s = session(hud("",
+      R"(<Shape DEF='Rows'><Text string='"H" "H" "H"'><ScreenFontStyle DEF='RowFont'
+           pointSize='12' spacing='1.5'/></Text></Shape>
+         <Shape DEF='Columns'><Text string='"H" "H" "H"'><ScreenFontStyle
+           pointSize='8' spacing='2' horizontal='false' leftToRight='false'/></Text></Shape>)"));
+  auto &ctx = s->context();
+  auto &ex = s->extractor();
+  const auto pitch = [&](const RenderItem &item, bool horizontal, float expected) {
+    REQUIRE(item.mesh);
+    REQUIRE(item.mesh->positions.size() == 12);
+    for (std::size_t i : {4u, 8u}) {
+      const auto &p = item.mesh->positions;
+      const auto &a = p[i - 4], &b = p[i];
+      const auto step = item.worldTransform.transformDirection({b.x - a.x, b.y - a.y, b.z - a.z});
+      CHECK((horizontal ? step.y : step.x) == doctest::Approx(expected * kMpp));
+      CHECK((horizontal ? step.x : step.y) == doctest::Approx(0));
+    }
+  };
+  ctx.setSurface({800, 600, 1.0f});
+  ctx.tick(1);
+  const auto baseline = ex.fullSnapshot();
+  REQUIRE(baseline.added.size() == 2);
+  for (const auto id : baseline.added) {
+    const auto &item = ex.item(id);
+    const bool horizontal = item.path.back()->getDEF() == "Rows";
+    pitch(item, horizontal, horizontal ? -18.0f : -16.0f);
+  }
+  for (const float ppp : {4.0f / 3.0f, 2.0f}) {
+    ctx.setSurface({800, 600, ppp});
+    ctx.tick(1 + ppp);
+    const auto delta = ex.delta();
+    REQUIRE(delta.updatedTransform.size() == 2);
+    for (const auto id : delta.updatedTransform) {
+      const auto &item = ex.item(id);
+      const bool horizontal = item.path.back()->getDEF() == "Rows";
+      pitch(item, horizontal, (horizontal ? -18.0f : -16.0f) * ppp);
+    }
+  }
+
+  const auto font = s->scene().resolve("RowFont");
+  REQUIRE(font);
+  REQUIRE(ctx.writeField(font.get(), "topToBottom", false) == FieldWriteResult::Ok);
+  ctx.tick(4);
+  const auto *reversed = itemOf(*s, "Rows");
+  REQUIRE(reversed);
+  pitch(*reversed, true, 36);
+
+  REQUIRE(ctx.writeField(font.get(), "spacing", SFFloat{0}) == FieldWriteResult::Ok);
+  ctx.tick(5);
+  const auto *rows = itemOf(*s, "Rows");
+  REQUIRE(rows);
+  pitch(*rows, true, 0);
+}
+
+TEST_CASE("ScreenFontStyle sends font fallback, style and language to the glyph backend") {
+  auto doc = x3d::codec::parseDocument(
+      R"(<X3D profile='Full' version='4.0'><Scene>
+      <Shape DEF='Label'><Text string='"HH"'><ScreenFontStyle family='"Absent" "Selected"'
+        style='BOLDITALIC' language='zh-Hant' pointSize='10' justify='"" "BEGIN"'/>
+      </Text></Shape></Scene></X3D>)");
+  std::vector<FontKey> requests;
+  SessionOptions options;
+  options.meshOptions.fontMetrics = [&](const FontKey &key) {
+    requests.push_back(key);
+    if (key.family != "Selected") return GlyphResult{};
+    GlyphMetrics metrics;
+    metrics.advanceEm = 0.6f;
+    metrics.hasAtlasUv = true;
+    metrics.atlas = 42;
+    metrics.u1 = metrics.v1 = 0.5f;
+    return GlyphResult::makeReady(metrics);
+  };
+  auto s = RuntimeSession::create(std::move(doc), std::move(options));
+  const auto *item = itemOf(*s, "Label");
+  REQUIRE(item);
+  REQUIRE(item->mesh);
+  REQUIRE(item->mesh->positions.size() == 8);
+  CHECK(item->mesh->positions.front().x == doctest::Approx(0));
+  CHECK(item->mesh->positions[2].y == doctest::Approx(0));
+  REQUIRE(item->mesh->atlas);
+  CHECK(*item->mesh->atlas == 42);
+  REQUIRE_FALSE(requests.empty());
+  CHECK(std::ranges::any_of(requests, [](const FontKey &key) { return key.family == "Absent"; }));
+  CHECK(std::ranges::any_of(requests, [](const FontKey &key) {
+    return key.family == "Selected" && key.codepoint == U'H';
+  }));
+  CHECK(std::ranges::all_of(requests, [](const FontKey &key) {
+    return key.style == "BOLDITALIC" && key.language == "zh-Hant";
+  }));
 }
 
 TEST_CASE("Picking a HUD button laid out in pixels, and its TouchSensor frame") {

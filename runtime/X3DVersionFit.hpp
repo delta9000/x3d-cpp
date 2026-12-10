@@ -61,21 +61,18 @@ struct VersionUse {
 namespace version_fit_detail {
 
 /// The reflected field a ROUTE or IS endpoint names, with the set_ / _changed
-/// aliases of an inputOutput field resolved. Null when the node has no such field.
-inline const core::FieldInfo *endpointField(const nodes::X3DNode &node,
-                                            const std::string &name) {
-  const auto &fields = node.fields();
-  for (const auto &f : fields)
-    if (f.x3dName == name) return &f;
+/// aliases of an inputOutput field resolved.
+inline std::optional<core::FieldInfo> endpointField(const nodes::X3DNode &node,
+                                                     const DynamicFieldStore &store,
+                                                     const std::string &name) {
+  if (auto field = findEffectiveField(node, store, std::string_view(name))) return field;
   std::string base;
   if (name.rfind("set_", 0) == 0)
     base = name.substr(4);
   else if (name.size() > 8 && name.compare(name.size() - 8, 8, "_changed") == 0)
     base = name.substr(0, name.size() - 8);
-  if (base.empty()) return nullptr;
-  for (const auto &f : fields)
-    if (f.x3dName == base) return &f;
-  return nullptr;
+  if (base.empty()) return std::nullopt;
+  return findEffectiveField(node, store, std::string_view(base));
 }
 
 struct Collector {
@@ -91,9 +88,9 @@ struct Collector {
   }
 
   void endpoint(const std::shared_ptr<nodes::X3DNode> &node,
-                const std::string &name) {
+                const std::string &name, const DynamicFieldStore &store) {
     if (!node) return;
-    if (const auto *f = endpointField(*node, name)) field(*node, *f);
+    if (const auto f = endpointField(*node, store, name)) field(*node, *f);
   }
 
   void node(const std::shared_ptr<nodes::X3DNode> &n,
@@ -155,17 +152,20 @@ inline std::vector<VersionUse> versionUsesAbove(const Scene &scene,
     auto from = r.from.lock(), to = r.to.lock();
     if (!from) from = scene.resolve(r.fromNode);
     if (!to) to = scene.resolve(r.toNode);
-    c.endpoint(from, r.fromField);
-    c.endpoint(to, r.toField);
+    c.endpoint(from, r.fromField, *scene.authorFields);
+    c.endpoint(to, r.toField, *scene.authorFields);
   }
   for (const auto &decl : scene.protoDeclarations) {
     if (!decl) continue;
     for (const auto &n : decl->body.nodes) c.node(n, decl->authoredScalarFields);
     for (const auto &r : decl->body.routes) {
-      c.endpoint(version_fit_detail::findDef(decl->body.nodes, r.fromNode), r.fromField);
-      c.endpoint(version_fit_detail::findDef(decl->body.nodes, r.toNode), r.toField);
+      c.endpoint(version_fit_detail::findDef(decl->body.nodes, r.fromNode), r.fromField,
+                 *decl->authorFields);
+      c.endpoint(version_fit_detail::findDef(decl->body.nodes, r.toNode), r.toField,
+                 *decl->authorFields);
     }
-    for (const auto &is : decl->body.isConnections) c.endpoint(is.node, is.nodeField);
+    for (const auto &is : decl->body.isConnections)
+      c.endpoint(is.node, is.nodeField, *decl->authorFields);
   }
   return {c.uses.begin(), c.uses.end()};
 }

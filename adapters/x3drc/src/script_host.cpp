@@ -769,9 +769,8 @@ struct ProxyScriptEngine::Impl {
     }
     auto v = decodeAny(self, info->type, value, err);
     if (!v) return false;
-    // Record a self-write before posting it, as the in-process engines do: an
-    // outputOnly author field has no setter, so the store holds its value.
-    if (node == self.node) sai.context().authorFields().setValue(*node, info->x3dName, *v);
+    if (node == self.node && info->access == core::AccessType::InputOutput)
+      sai.context().authorFields().setValue(*node, info->x3dName, *v);
     sai.setField(node, info->x3dName, std::move(*v));
     return true;
   }
@@ -915,7 +914,21 @@ struct ProxyScriptEngine::Impl {
       if (!bf) return {};
       if (method == "sai.addRoute") sai.addRoute(a, *af, b, *bf);
       else sai.deleteRoute(a, *af, b, *bf);
-      return "{}";
+      const auto *canonical = params->member("canonical");
+      if (!canonical || !canonical->isBool() || !canonical->boolean) return "{}";
+
+      // Java's detached scene needs the same endpoint identity as the graph
+      // for its own route listing. Detached nodes already carry their handle
+      // in the request, while a live Script can also be addressed as $self.
+      const auto endpoint = [&](const JsonValue &request, const nodes::X3DNode *node,
+                                const std::string &field) {
+        const auto id = sai.context().idOf(node);
+        const std::string at = id ? "$" + nodeHandle(id) : std::string(request.member("at")->str());
+        if (id) caller->issue(id);
+        return Obj().str("at", at)
+            .str("field", runtime::resolveFieldAlias(node, sai.context().authorFields(), field)).done();
+      };
+      return Obj().raw("from", endpoint(*from, a, *af)).raw("to", endpoint(*to, b, *bf)).done();
     }
     if (method != "sai.getNode" && method != "sai.getField" && method != "sai.setField" &&
         method != "sai.fieldInfo") {
@@ -1074,8 +1087,8 @@ struct ProxyScriptEngine::Impl {
       const auto add = [&](const core::FieldInfo &f) {
         a.raw(Obj().str("name", f.x3dName).str("type", wireTypeName(f.type)).str("access", accessName(f.access)).done());
       };
-      for (const auto &f : node->fields()) add(f);
-      for (const auto &f : sai.context().authorFields().authorFields(*node)) add(f);
+      const auto *scene = sai.browserHooks().scene ? sai.browserHooks().scene() : nullptr;
+      for (const auto &f : runtime::scene_info::fields(sai.context(), scene, *node)) add(f);
       return Obj().raw("value", a.done()).done();
     }
     if (*op == "namedNodes" || *op == "exportedNodes") {
@@ -1116,7 +1129,11 @@ struct ProxyScriptEngine::Impl {
         if (!err.code) err = {-32602, "", "updateNamedNode takes a name and a node"};
         return {};
       }
-      runtime::scene_names::updateNamed(*scene, *name, *node);
+      if (runtime::scene_names::updateNamed(*scene, *name, *node) !=
+          runtime::scene_names::Status::Ok) {
+        err = {-32602, "invalid_name", "node name conflicts with an alias: " + *name};
+        return {};
+      }
       return Obj().raw("value", "null").done();
     }
     if (*op == "document") {
@@ -1181,7 +1198,7 @@ struct ProxyScriptEngine::Impl {
         return {};
       }
       if (nodes::X3DNode *vp = ctx.nodeById(usable[static_cast<std::size_t>(target)].id))
-        (void)ctx.postEvent(vp, "set_bind", std::any(core::SFBool{true}));
+        (void)ctx.postPhysicalEvent(vp, "set_bind", std::any(core::SFBool{true}));
       return Obj().raw("value", "null").done();
     }
     if (*op == "protoDeclarations") {
@@ -1234,7 +1251,12 @@ struct ProxyScriptEngine::Impl {
           err = {-32013, "not_found", "no exported node " + *name};
         return err.code ? std::string() : Obj().raw("value", "null").done();
       }
-      if (runtime::scene_names::updateExported(*scene, *name, *as) != Status::Ok) {
+      const auto status = runtime::scene_names::updateExported(*scene, *name, *as);
+      if (status == Status::NameConflict) {
+        err = {-32602, "invalid_name", "export alias is already in use: " + *as};
+        return {};
+      }
+      if (status != Status::Ok) {
         err = {-32013, "not_found", "no node named " + *name};
         return {};
       }
@@ -1264,6 +1286,7 @@ struct ProxyScriptEngine::Impl {
       switch (runtime::scene_names::updateImported(*scene, inl->get(), *first, *alias)) {
       case Status::Ok: return Obj().raw("value", "null").done();
       case Status::NotExported: err = {-32013, "not_found", "the Inline exports no node " + *first}; return {};
+      case Status::NameConflict: err = {-32602, "invalid_name", "import alias is already in use: " + *alias}; return {};
       default: err = {-32013, "not_found", "the node is not a loaded Inline with a DEF name"}; return {};
       }
     }

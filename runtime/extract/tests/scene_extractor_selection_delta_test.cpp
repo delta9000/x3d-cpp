@@ -141,6 +141,241 @@ TEST_CASE("selection delta: inactive geometry edits are read on reactivation") {
   std::map<RenderItemId, RenderItem> live; apply(live, delta, ex); compare(live, ctx, scene);
 }
 
+TEST_CASE("selection delta: LOD announces the level selected after simultaneous frame edits") {
+  auto s = RuntimeSession::create(x3d::codec::parseDocument(R"(
+    <X3D profile='Full' version='4.0'><Scene>
+      <Viewpoint DEF='View' position='0 0 0'/>
+      <Transform DEF='Parent' translation='3 0 0'>
+        <LOD DEF='Levels' range='5 10'>
+          <Shape DEF='Near'><Box/></Shape>
+          <Shape DEF='Mid'><Sphere/></Shape>
+          <Shape DEF='Far'><Cone/></Shape>
+          <Shape DEF='Excess'><Cylinder/></Shape>
+        </LOD>
+      </Transform>
+    </Scene></X3D>)"));
+  const auto view = s->scene().resolve("View");
+  const auto parent = s->scene().resolve("Parent");
+  const auto lod = s->scene().resolve("Levels");
+  REQUIRE(view);
+  REQUIRE(parent);
+  REQUIRE(lod);
+  std::vector<int> levels;
+  s->context().observe(lod.get(), "level_changed", [&](const X3DExecutionContext::FieldEvent &event) {
+    levels.push_back(std::any_cast<SFInt32>(event.value));
+  });
+  s->tick(0);
+  const auto snap = s->fullSnapshot();
+  REQUIRE(snap.added.size() == 1);
+  CHECK(s->extractor().item(snap.added.front()).path.back() == s->scene().resolve("Near").get());
+
+  // Moving only the viewer to x=4 leaves the LOD close. Moving the ancestor
+  // as well places it exactly at the second boundary in its scaled frame.
+  auto &ctx = s->context();
+  ctx.postEvent(view.get(), "position", SFVec3f{4, 0, 0});
+  ctx.postEvent(parent.get(), "translation", SFVec3f{24, 0, 0});
+  ctx.postEvent(parent.get(), "scale", SFVec3f{2, 2, 2});
+  s->tick(1);
+  const auto delta = s->delta();
+  REQUIRE(delta.removed == snap.added);
+  REQUIRE(delta.added.size() == 1);
+  CHECK(s->extractor().item(delta.added.front()).path.back() == s->scene().resolve("Far").get());
+  CHECK(levels == std::vector<int>{0, 2});
+  s->tick(2);
+  CHECK(s->delta().added.empty());
+  CHECK(levels == std::vector<int>{0, 2});
+}
+
+TEST_CASE("selection delta: nested LOD keeps ROUTEs live in inactive and hidden levels") {
+  auto s = RuntimeSession::create(x3d::codec::parseDocument(R"(
+    <X3D profile='Full' version='4.0'><Scene>
+      <Viewpoint DEF='View' position='0 0 0'/>
+      <LOD DEF='Outer' range='10'>
+        <LOD DEF='Inner' center='0 0 0' range='4'>
+          <Shape DEF='Near'><Box/></Shape>
+          <Group>
+            <TimeSensor DEF='Clock' loop='true' cycleInterval='4'/>
+            <Shape DEF='Mid'><Sphere/></Shape>
+          </Group>
+        </LOD>
+        <Shape DEF='Far'><Cone/></Shape>
+      </LOD>
+      <ScalarInterpolator DEF='Sink' key='0 1' keyValue='0 8'/>
+      <ROUTE fromNode='Clock' fromField='fraction_changed' toNode='Sink' toField='set_fraction'/>
+    </Scene></X3D>)"));
+  const auto view = s->scene().resolve("View");
+  const auto outer = s->scene().resolve("Outer");
+  const auto sink = s->scene().resolve("Sink");
+  REQUIRE(view);
+  REQUIRE(outer);
+  REQUIRE(sink);
+  std::vector<float> outputs;
+  auto &ctx = s->context();
+  ctx.observe(sink.get(), "value_changed", [&](const X3DExecutionContext::FieldEvent &event) {
+    outputs.push_back(std::any_cast<SFFloat>(event.value));
+  });
+  const auto addedShape = [&](const RenderDelta &delta, const char *name) {
+    REQUIRE(delta.added.size() == 1);
+    CHECK(s->extractor().item(delta.added.front()).path.back() == s->scene().resolve(name).get());
+  };
+  s->tick(0);
+  addedShape(s->fullSnapshot(), "Near");
+  s->tick(0.5);
+  REQUIRE_FALSE(outputs.empty());
+  CHECK(outputs.back() == doctest::Approx(1));
+  ctx.postEvent(view.get(), "position", SFVec3f{0, 0, 5});
+  s->tick(1);
+  addedShape(s->delta(), "Mid");
+  ctx.postEvent(view.get(), "position", SFVec3f{0, 0, 12});
+  s->tick(1.5);
+  addedShape(s->delta(), "Far");
+  CHECK(outputs.back() == doctest::Approx(3));
+  ctx.postEvent(outer.get(), "visible", SFBool{false});
+  s->tick(2);
+  const auto hidden = s->delta();
+  CHECK(hidden.removed.size() == 1);
+  CHECK(hidden.added.empty());
+  CHECK(outputs.back() == doctest::Approx(4));
+}
+
+TEST_CASE("selection delta: LOD with no ranges keeps the configured default detail") {
+  auto s = RuntimeSession::create(x3d::codec::parseDocument(R"(
+    <X3D profile='Full' version='4.0'><Scene>
+      <Viewpoint DEF='View' position='0 0 0'/>
+      <LOD DEF='Levels'>
+        <Shape DEF='First'><Box/></Shape><Shape><Sphere/></Shape>
+      </LOD>
+    </Scene></X3D>)"));
+  const auto view = s->scene().resolve("View");
+  const auto lod = s->scene().resolve("Levels");
+  REQUIRE(view);
+  REQUIRE(lod);
+  int announcements = 0;
+  auto &ctx = s->context();
+  ctx.observe(lod.get(), "level_changed", [&](const X3DExecutionContext::FieldEvent &event) {
+    ++announcements;
+    CHECK(std::any_cast<SFInt32>(event.value) == 0);
+  });
+  s->tick(0);
+  const auto snap = s->fullSnapshot();
+  REQUIRE(snap.added.size() == 1);
+  CHECK(s->extractor().item(snap.added.front()).path.back() == s->scene().resolve("First").get());
+  ctx.postEvent(view.get(), "position", SFVec3f{0, 0, 100});
+  s->tick(1);
+  const auto delta = s->delta();
+  CHECK(delta.added.empty());
+  CHECK(delta.removed.empty());
+  CHECK(announcements == 1);
+}
+
+TEST_CASE("selection delta: forced LOD visits every intermediate level in both directions") {
+  auto s = RuntimeSession::create(x3d::codec::parseDocument(R"(
+    <X3D profile='Full' version='4.0'><Scene>
+      <NavigationInfo transitionType='"TELEPORT"'/>
+      <Viewpoint position='0 0 0'/>
+      <Viewpoint DEF='DistantView' position='0 0 20'/>
+      <LOD DEF='Levels' forceTransitions='true' range='5 10'>
+        <Shape DEF='Near'><Box/></Shape>
+        <Group>
+          <PointLight DEF='Lamp'/>
+          <LocalFog DEF='Mist' visibilityRange='10'/>
+          <Shape DEF='Mid'><Sphere DEF='MidGeometry'/></Shape>
+        </Group>
+        <Shape DEF='Far'><Cone/></Shape>
+      </LOD>
+      <LinePickSensor DEF='Probe' intersectionType='GEOMETRY'>
+        <IndexedLineSet containerField='pickingGeometry' coordIndex='0 1 -1'>
+          <Coordinate point='0 0 4  0 0 -4'/>
+        </IndexedLineSet>
+        <LOD USE='Levels' containerField='pickTarget'/>
+      </LinePickSensor>
+    </Scene></X3D>)"));
+  const auto view = s->scene().resolve("DistantView");
+  const auto lod = s->scene().resolve("Levels");
+  const auto probe = s->scene().resolve("Probe");
+  REQUIRE(view);
+  REQUIRE(lod);
+  REQUIRE(probe);
+  std::vector<int> levels;
+  auto &ctx = s->context();
+  ctx.observe(lod.get(), "level_changed", [&](const X3DExecutionContext::FieldEvent &event) {
+    levels.push_back(std::any_cast<SFInt32>(event.value));
+  });
+  const auto checkLevel = [&](const RenderDelta &delta, const char *name, bool middle) {
+    REQUIRE(delta.added.size() == 1);
+    const auto shape = s->scene().resolve(name);
+    const auto &item = s->extractor().item(delta.added.front());
+    CHECK(item.path.back() == shape.get());
+    CHECK(ctx.pick(Ray{{0, 0, 20}, {0, 0, -1}}).node == shape.get());
+    CHECK((item.localFog >= 0) == middle);
+    CHECK(s->extractor().lights().size() == (middle ? 1 : 0));
+  };
+  s->tick(0);
+  checkLevel(s->fullSnapshot(), "Near", false);
+  ctx.postEvent(view.get(), "set_bind", SFBool{true});
+  s->tick(1);
+  checkLevel(s->delta(), "Mid", true);
+  s->tick(2);
+  checkLevel(s->delta(), "Far", false);
+  // Picking sensors report the intersections from the previous frame.
+  const auto picked = geombounds::getField<MFNode>(*probe, "pickedGeometry", {});
+  REQUIRE(picked.size() == 1);
+  CHECK(picked.front() == s->scene().resolve("MidGeometry"));
+  s->tick(3);
+  CHECK(levels == std::vector<int>{0, 1, 2});
+  checkLevel(s->fullSnapshot(), "Far", false);
+
+  ctx.postEvent(view.get(), "set_bind", SFBool{false});
+  s->tick(4);
+  checkLevel(s->delta(), "Mid", true);
+  s->tick(5);
+  checkLevel(s->delta(), "Near", false);
+  CHECK(levels == std::vector<int>{0, 1, 2, 1, 0});
+}
+
+TEST_CASE("selection delta: shared forced LOD steps independently at each placement") {
+  auto s = RuntimeSession::create(x3d::codec::parseDocument(R"(
+    <X3D profile='Full' version='4.0'><Scene>
+      <Viewpoint DEF='View' position='0 0 0'/>
+      <Transform DEF='Left'>
+        <LOD DEF='Levels' forceTransitions='true' range='5 10'>
+          <Shape DEF='Near'><Box/></Shape>
+          <Shape DEF='Mid'><Sphere/></Shape>
+          <Shape DEF='Far'><Cone/></Shape>
+        </LOD>
+      </Transform>
+      <Transform DEF='Right' translation='40 0 0'><LOD USE='Levels'/></Transform>
+    </Scene></X3D>)"));
+  const auto checkLevels = [&](const RenderDelta &delta, const char *left, const char *right) {
+    REQUIRE(delta.added.size() == 2);
+    std::map<const X3DNode *, const X3DNode *> byPlacement;
+    for (auto id : delta.added) {
+      const auto &path = s->extractor().item(id).path;
+      byPlacement.emplace(path.front(), path.back());
+    }
+    CHECK(byPlacement.at(s->scene().resolve("Left").get()) == s->scene().resolve(left).get());
+    CHECK(byPlacement.at(s->scene().resolve("Right").get()) == s->scene().resolve(right).get());
+  };
+  auto &ctx = s->context();
+  const auto view = s->scene().resolve("View");
+  const auto lod = s->scene().resolve("Levels");
+  REQUIRE(view);
+  REQUIRE(lod);
+  std::vector<int> announcements;
+  ctx.observe(lod.get(), "level_changed", [&](const X3DExecutionContext::FieldEvent &e) {
+    announcements.push_back(std::any_cast<SFInt32>(e.value));
+  });
+  s->tick(0);
+  checkLevels(s->fullSnapshot(), "Near", "Far");
+  ctx.postEvent(view.get(), "position", SFVec3f{40, 0, 0});
+  s->tick(1);
+  checkLevels(s->delta(), "Mid", "Mid");
+  checkLevels(s->fullSnapshot(), "Mid", "Mid");
+  s->tick(2);
+  checkLevels(s->delta(), "Far", "Near");
+  CHECK(announcements == std::vector<int>{0, 1, 2});
+}
+
 TEST_CASE("light delta: idle and unrelated animation are quiet; rendered light changes notify") {
   auto light = createX3DNode("PointLight"), moving = createX3DNode("Transform");
   auto lightFrame = createX3DNode("Transform"); set(lightFrame, "children", MFNode{light});

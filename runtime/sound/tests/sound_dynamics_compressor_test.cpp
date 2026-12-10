@@ -1,17 +1,11 @@
-// sound_dynamics_compressor_test.cpp — the §16.4.9 DynamicsCompressor.
+// sound_dynamics_compressor_test.cpp — the §16.4.11 DynamicsCompressor.
 // in two tiers following sound_system_test.cpp:
 // (a) recording tier: a §16 Oscillator -> DynamicsCompressor -> AudioDestination
 //       scene -> SoundSystem.attach(RecordingBackend) -> assert the compressor
 //       subtree is built (3 nodes, 2 child->parent connections), not skipped.
-//   (b) DSP tier (BuiltinDspBackend, direct NodeParams graph — the waveform
-//       seam carries Square, which SoundSystem's §16 OscillatorSource mapping
-//       does not): a SQUARE wave has a constant |x| level, so the gain computer
-//       settles to an exactly predictable value:
-//       gain_dB = (1/ratio - 1) * (level_dB - threshold)  (hard knee, knee = 0).
-//       - a level below the threshold passes ~unchanged (unity gain);
-//       - a level well above the threshold settles at
-//         threshold + (level - threshold)/ratio once the attack ramps in;
-//       - enabled=false passes the input through unchanged.
+//   (b) DSP tier: a constant PCM input gives an exact settled gain based on
+//       gain_dB = (1/ratio - 1) * (level_dB - threshold) at a hard knee.
+//
 //   (c) SoundSystem end-to-end: a sine (the §16 mapping's only waveform) through
 //       the same compressor is compressed to roughly the peak-level ratio law.
 
@@ -24,15 +18,18 @@
 #include "tests/dsp_metrics.hpp"
 
 #include "X3DExecutionContext.hpp"
+#include "X3DParse.hpp"
 #include "X3DScene.hpp"
 
 #include "x3d/nodes/AudioDestination.hpp"
 #include "x3d/nodes/DynamicsCompressor.hpp"
 #include "x3d/nodes/OscillatorSource.hpp"
 
+#include <algorithm>
 #include <cmath>
 #include <cstdio>
 #include <memory>
+#include <stdexcept>
 #include <vector>
 
 using namespace x3d::runtime;
@@ -69,15 +66,15 @@ static CompChain buildCompChain(float oscAmp, float threshold, float knee,
   return c;
 }
 
-// Render Oscillator(Square) -> Compressor -> Destination directly on the
-// built-in backend. The square's constant |x| makes the settled gain exact.
+// Render constant PCM -> Compressor -> Destination directly on the backend.
 static std::vector<float> renderDirect(float oscAmp, float threshold,
                                        bool enabled) {
   BuiltinDspBackend dsp;
   NodeParams op;
-  op.waveform = Waveform::Square;
-  op.gain = oscAmp;
-  const NodeHandle hOsc = dsp.createNode(NodeKind::Oscillator, op);
+  op.samples = {oscAmp};
+  op.sampleRate = kSR;
+  const NodeHandle source = dsp.createNode(NodeKind::Buffer, op);
+  dsp.setParam(source, Param::PlaybackState, 1.0f);
   NodeParams cp;
   cp.threshold = threshold;
   cp.knee = 0.0f;
@@ -85,12 +82,83 @@ static std::vector<float> renderDirect(float oscAmp, float threshold,
   cp.enabled = enabled;
   const NodeHandle hCmp = dsp.createNode(NodeKind::Compressor, cp);
   const NodeHandle hDst = dsp.createNode(NodeKind::Destination, NodeParams{});
-  dsp.connect(hCmp, hOsc);
+  dsp.connect(hCmp, source);
   dsp.connect(hDst, hCmp);
 
   std::vector<float> buf;
   dsp.render(hDst, kFrames, kSR, buf);
   return buf;
+}
+
+TEST_CASE("DynamicsCompressor enforces the documented threshold and ratio domains") {
+  DynamicsCompressor node;
+  CHECK(node.getThreshold() == -24.0f);
+  CHECK(node.getRatio() == 12.0f);
+  CHECK_NOTHROW(node.setThreshold(-100.0f));
+  CHECK_NOTHROW(node.setRatio(1.0f));
+  CHECK_NOTHROW(node.setThreshold(0.0f));
+  CHECK_NOTHROW(node.setRatio(20.0f));
+  CHECK_THROWS_AS(node.setThreshold(-101.0f), std::out_of_range);
+  CHECK_THROWS_AS(node.setThreshold(1.0f), std::out_of_range);
+  CHECK_THROWS_AS(node.setRatio(0.0f), std::out_of_range);
+  CHECK_THROWS_AS(node.setRatio(21.0f), std::out_of_range);
+  CHECK(node.getThreshold() == 0.0f);
+  CHECK(node.getRatio() == 20.0f);
+
+  const auto doc = x3d::codec::parseDocument(
+      "<X3D profile='Full' version='4.0'><Scene>"
+      "<DynamicsCompressor threshold='-100' ratio='1'/>"
+      "<DynamicsCompressor threshold='0' ratio='20'/>"
+      "<DynamicsCompressor DEF='Below' threshold='-101' ratio='0'/>"
+      "<DynamicsCompressor DEF='Above' threshold='1' ratio='21'/>"
+      "</Scene></X3D>");
+  REQUIRE(doc.rangeWarnings.size() == 4);
+  for (const auto &warning : doc.rangeWarnings) {
+    CHECK(warning.nodeType == "DynamicsCompressor");
+  }
+  for (const auto *name : {"Below", "Above"}) {
+    for (const auto *field : {"threshold", "ratio"}) {
+      CHECK(std::count_if(doc.rangeWarnings.begin(), doc.rangeWarnings.end(),
+                          [&](const auto &d) { return d.defName == name && d.fieldName == field; }) == 1);
+    }
+  }
+}
+
+TEST_CASE("DynamicsCompressor uses boundary values in live PCM processing") {
+  CompChain c = buildCompChain(1.0f, -100.0f, 0.0f, 20.0f);
+  c.osc->setFrequency(kSR / 4.0f);
+  c.comp->setAttack(0.0);
+  c.comp->setRelease(0.0);
+
+  auto sound = std::make_shared<SoundSystem>(std::make_shared<BuiltinDspBackend>());
+  auto clock = std::make_shared<SoundTimeSystem>();
+  Scene scene;
+  scene.rootNodes.push_back(c.dest);
+  X3DExecutionContext ctx;
+  ctx.buildSceneGraph(scene);
+  sound->attach(c.dest.get(), ctx);
+  clock->attach(c.osc.get(), ctx);
+  clock->attach(c.comp.get(), ctx);
+  ctx.addSystem(clock);
+  ctx.addSystem(sound);
+  ctx.tick(0.0);
+
+  auto peakDb = [&] {
+    std::vector<float> out;
+    sound->render(4, kSR, out);
+    REQUIRE(out.size() == 4);
+    return 20.0 * std::log10(std::abs(out[1]));
+  };
+  CHECK(peakDb() == doctest::Approx(-95.0));
+
+  REQUIRE(ctx.postEvent(c.comp.get(), "set_ratio", SFFloat{1}) == FieldWriteResult::Ok);
+  ctx.tick(1.0);
+  CHECK(peakDb() == doctest::Approx(0.0));
+
+  REQUIRE(ctx.postEvent(c.comp.get(), "set_ratio", SFFloat{20}) == FieldWriteResult::Ok);
+  REQUIRE(ctx.postEvent(c.comp.get(), "set_threshold", SFFloat{0}) == FieldWriteResult::Ok);
+  ctx.tick(2.0);
+  CHECK(peakDb() == doctest::Approx(0.0));
 }
 
 TEST_CASE("the compressor subtree is recorded") {
@@ -110,7 +178,7 @@ TEST_CASE("the compressor subtree is recorded") {
 
 TEST_CASE("a below-threshold signal passes unchanged") {
   // (b) DSP: a below-threshold signal passes ~unchanged.
-  // A square of amplitude 0.1 sits at -20 dB, below the -12 dB threshold:
+  // A constant sample of 0.1 sits at -20 dB, below the -12 dB threshold:
   // the gain computer stays at unity, so the RMS is untouched.
   const std::vector<float> buf = renderDirect(0.1f, -12.0f, true);
   CHECK_MESSAGE((buf.size() == static_cast<std::size_t>(kFrames)), "rendered kFrames");
@@ -136,6 +204,72 @@ TEST_CASE("a steady above-threshold signal settles at the ratio law") {
   CHECK_MESSAGE((r < 0.4 && r > 0.15), "above-threshold signal is compressed");
   CHECK_MESSAGE((std::fabs(r - expected) < 0.03),
                 ("settled level matches threshold + (level - threshold)/ratio"));
+}
+
+TEST_CASE("DynamicsCompressor soft knee starts at threshold and joins the ratio slope") {
+  constexpr float threshold = -24.0f;
+  struct Probe { int over; double reduction; };
+  for (const Probe probe : {Probe{-3, 0.0}, {0, 0.0}, {6, -0.75}, {12, -3.0}, {18, -6.0}}) {
+    CAPTURE(probe.over);
+    BuiltinDspBackend dsp;
+    const float input = std::pow(10.0f, (threshold + probe.over) / 20.0f);
+    NodeParams bp;
+    bp.samples = {input};
+    bp.sampleRate = kSR;
+    const auto buffer = dsp.createNode(NodeKind::Buffer, bp);
+    dsp.setParam(buffer, Param::PlaybackState, 1.0f);
+    NodeParams cp;
+    cp.threshold = threshold;
+    cp.knee = 12.0f;
+    cp.ratio = 2.0f;
+    cp.attack = 0.0f;
+    const auto compressor = dsp.createNode(NodeKind::Compressor, cp);
+    dsp.connect(compressor, buffer);
+
+    std::vector<float> out;
+    dsp.render(compressor, 1, kSR, out);
+    REQUIRE(out.size() == 1);
+    CHECK(20.0 * std::log10(out[0] / input) == doctest::Approx(probe.reduction).epsilon(1e-5));
+  }
+}
+
+TEST_CASE("DynamicsCompressor attack and release move ten decibels in their stated times") {
+  for (const float sampleRate : {32000.0f, 48000.0f}) {
+    CAPTURE(sampleRate);
+    BuiltinDspBackend dsp;
+    NodeParams bp;
+    bp.samples = {1.0f};
+    bp.sampleRate = sampleRate;
+    const auto buffer = dsp.createNode(NodeKind::Buffer, bp);
+    dsp.setParam(buffer, Param::PlaybackState, 1.0f);
+    NodeParams cp;
+    cp.threshold = -40.0f;
+    cp.knee = 0.0f;
+    cp.ratio = 2.0f;
+    cp.attack = 0.01f;
+    cp.release = 0.02f;
+    const auto compressor = dsp.createNode(NodeKind::Compressor, cp);
+    dsp.connect(compressor, buffer);
+
+    const int attackFrames = static_cast<int>(std::lround(cp.attack * sampleRate));
+    const int releaseFrames = static_cast<int>(std::lround(cp.release * sampleRate));
+    std::vector<float> out;
+    dsp.render(compressor, attackFrames, sampleRate, out);
+    REQUIRE(out.size() == static_cast<std::size_t>(attackFrames));
+    CHECK(20.0 * std::log10(out.back()) == doctest::Approx(-10.0));
+    dsp.render(compressor, attackFrames, sampleRate, out);
+    CHECK(20.0 * std::log10(out.back()) == doctest::Approx(-20.0));
+
+    dsp.setParam(buffer, Param::Gain, 0.001f);
+    dsp.render(compressor, releaseFrames, sampleRate, out);
+    CHECK(20.0 * std::log10(out.back() / 0.001f) == doctest::Approx(-10.0));
+    dsp.setParam(buffer, Param::Gain, 0.0f);
+    dsp.render(compressor, 1, sampleRate, out);
+    CHECK(out == std::vector<float>{0.0f});
+    const auto meter = dsp.measurements(compressor).reduction;
+    REQUIRE(meter);
+    CHECK(*meter == 0.0f);
+  }
 }
 
 TEST_CASE("enabled=false passes the input through") {
@@ -173,10 +307,9 @@ TEST_CASE("a sine runs end to end through SoundSystem") {
   std::vector<float> buf;
   sys->render(kFrames, kSR, buf);
   // Peak-level ratio law for a 0.5 sine: -6.02 dB is 5.98 dB over the -12 dB
-  // threshold -> gain 0.532 -> RMS 0.3536 * 0.532 = 0.188. The one-pole
-  // detector lags the peaks slightly (the attack time constant exceeds a
-  // half period), so allow a loose band; the point is compressed, not
-  // silenced and not unity.
+  // threshold -> gain 0.532 -> RMS 0.3536 * 0.532 = 0.188. The gain
+  // envelope responds to the changing level of the sine, so allow a band
+  // around the steady peak-level estimate.
   const std::vector<float> tail(buf.begin() + 1024, buf.end());
   const double r = rms(tail);
   std::fprintf(stderr, "[dsp sys sine] tail RMS=%.4f (peak-law ~0.188)\n", r);

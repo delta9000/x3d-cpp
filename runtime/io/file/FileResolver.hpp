@@ -10,21 +10,38 @@
 #include "PathConfine.hpp"
 #include "X3DParse.hpp" // detail::activeConfineRoot()
 
+#include <filesystem>
 #include <fstream>
 #include <string>
+#include <system_error>
 
 namespace x3d::runtime::io::file {
 
+namespace detail {
+inline extract::AssetResult readLocalAsset(const std::string &urlIn, const std::string &base,
+                                           const std::string &root) {
+  const std::string url = urlIn.substr(0, urlIn.find('#'));
+  const auto confined = x3d::codec::confineLocalIncludePath(url, base, root);
+  if (!confined) return extract::AssetResult::makeFailed();
+  std::error_code ec;
+  if (!std::filesystem::is_regular_file(*confined, ec)) return extract::AssetResult::makeFailed();
+  std::ifstream f(*confined, std::ios::binary);
+  if (!f) return extract::AssetResult::makeFailed();
+  return extract::AssetResult::makeReady(
+      std::vector<std::uint8_t>(std::istreambuf_iterator<char>(f), {}));
+}
+} // namespace detail
+
 inline extract::AssetResolver makeFileResolver(std::string baseDir = "") {
-  return [base = std::move(baseDir)](const std::string &urlIn,
-                                     extract::AssetKind) -> extract::AssetResult {
-    std::string url = urlIn.substr(0, urlIn.find('#')); // strip fragment
-    auto confined = x3d::codec::confineLocalIncludePath(url, base, x3d::codec::detail::activeConfineRoot());
-    if (!confined) return extract::AssetResult::makeFailed();
-    std::ifstream f(*confined, std::ios::binary);
-    if (!f) return extract::AssetResult::makeFailed();
-    return extract::AssetResult::makeReady(
-        std::vector<std::uint8_t>(std::istreambuf_iterator<char>(f), {}));
+  return [base = std::move(baseDir)](const std::string &url, extract::AssetKind) {
+    return detail::readLocalAsset(url, base, x3d::codec::detail::activeConfineRoot());
+  };
+}
+
+/// Resolve each asset relative to its authoring document within a shared root.
+inline extract::ResourceResolver makeFileResourceResolver(std::string confineRoot) {
+  return [root = std::move(confineRoot)](const extract::ResourceRequest &request) {
+    return detail::readLocalAsset(request.url, request.baseUrl.empty() ? root : request.baseUrl, root);
   };
 }
 

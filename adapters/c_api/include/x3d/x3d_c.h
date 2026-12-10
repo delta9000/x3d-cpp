@@ -86,7 +86,7 @@ enum {
   X3D_RESOURCE_INLINE = 1, X3D_RESOURCE_EXTERNPROTO = 2, X3D_RESOURCE_TEXTURE = 3,
   X3D_RESOURCE_MOVIE = 4, X3D_RESOURCE_AUDIO = 5, X3D_RESOURCE_SHADER = 6,
   X3D_RESOURCE_FONT = 7, X3D_RESOURCE_EXTERNAL_GEOMETRY = 8,
-  X3D_RESOURCE_SCRIPT = 9
+  X3D_RESOURCE_SCRIPT = 9, X3D_RESOURCE_METADATA = 10
 };
 typedef uint32_t x3d_resource_status;
 enum { X3D_RESOURCE_READY = 1, X3D_RESOURCE_PENDING = 2, X3D_RESOURCE_FAILED = 3 };
@@ -140,6 +140,11 @@ typedef struct x3d_load_options {
   uint64_t max_proto_instances;
   uint64_t max_inline_loads;
   uint64_t max_field_elements; /* MF tokens or string characters in one field value. */
+  /* Memory loads only. Accept pending EXTERNPROTO instances placed in the
+   * document or its Inline scenes. A session retries them through the load
+   * handler. Keep resource_handler and resource_user valid until the document
+   * is freed or its session is destroyed. Zero retains the X3D_PENDING path. */
+  uint8_t defer_extern_protos;
 } x3d_load_options;
 /* x3d_doc_load_file with options. encoding, base_dir and the resource handler
  * do not apply: the file's own directory is the base and its Inline and
@@ -197,6 +202,7 @@ X3D_C_API x3d_status x3d_session_tick(x3d_session *session, double now_seconds);
 /* A NULL session is a no-op. A caller in a session callback gets ERR_BUSY. */
 X3D_C_API x3d_status x3d_session_destroy(x3d_session *session);
 /* A borrowed handle to a DEF binding, valid until the session is destroyed.
+ * StaticGroup descendants are hidden from session lookup (ERR_NOT_FOUND).
  * A detached binding is reported as ERR_DETACHED when its handle is used. */
 X3D_C_API x3d_status x3d_session_find_def(const x3d_session *session, const char *def_name,
                                          const x3d_node **out);
@@ -301,8 +307,9 @@ typedef struct x3d_mesh_data {
   size_t vertex_count, index_count;
   x3d_topology topology;
   uint8_t ccw, solid;
-  /* Texture coordinate set 0, 2 floats per vertex, or NULL. Further sets are
-   * read with x3d_mesh_texcoord_set; a texture's texcoord_set selects one. */
+  /* Texture coordinate set 0, or glyph-atlas coordinates when glyph_mesh is 1.
+   * 2 floats per vertex, or NULL. Use x3d_mesh_texcoord_set to read appearance
+   * coordinate sets, including set 0 on a glyph mesh. */
   const float *texcoords;
   size_t texcoord_set_count;
   /* 4 floats (RGBA) per vertex, or NULL. Per-vertex colour replaces the
@@ -347,10 +354,13 @@ X3D_C_API x3d_status x3d_session_item_render_target(const x3d_session *session, 
 X3D_C_API x3d_status x3d_mesh_view(const x3d_mesh *mesh, x3d_mesh_data *out);
 /* 2 floats per vertex for set index < texcoord_set_count. */
 X3D_C_API x3d_status x3d_mesh_texcoord_set(const x3d_mesh *mesh, size_t set, const float **out);
-/* §33 / §34: the authored TextureCoordinate3D or TextureCoordinate4D (s, t, r),
- * 3 floats per vertex (a 4D coordinate is divided by q). X3D_ERR_NOT_FOUND when
- * the mesh has none. */
+/* §33 / §34: authored (s, t, r) for the legacy primary coordinate stream,
+ * 3 floats per vertex (a 4D coordinate is divided by q). X3D_ERR_NOT_FOUND
+ * when the primary coordinates have no R component. */
 X3D_C_API x3d_status x3d_mesh_texcoords3(const x3d_mesh *mesh, const float **out);
+/* Authored (s, t, r), 3 floats per vertex for the selected texcoord_set.
+ * X3D_ERR_NOT_FOUND for an invalid set or a set without authored 3D points. */
+X3D_C_API x3d_status x3d_mesh_texcoord_set3(const x3d_mesh *mesh, size_t set, const float **out);
 /* §31.4.2 one FloatVertexAttribute or Matrix3/4VertexAttribute stream:
  * `components` floats per vertex (a matrix row by row), vertex-major. */
 typedef struct x3d_vertex_attribute_data {
@@ -410,8 +420,9 @@ typedef struct x3d_material_data {
   uint8_t filled, hatched;
   float hatch_color[3];
   int32_t hatch_style;
-  /* §12.2.3: the back material has the front's model and texture slots. A
-   * host may draw both faces with the front when it is 0. 1 without one. */
+  /* §12.2.3: an authored back material shares the front's one-sided class,
+   * texture node references and mappings. A host may draw both faces with
+   * the front when this is 0. */
   uint8_t back_material_constraint_met;
 } x3d_material_data;
 
@@ -436,7 +447,7 @@ enum {
                              * ImageCubeMapTexture has urls. A cube map is fixed
                              * to the world axes. It is sampled along the
                              * texture's generator vector (eye-space modes turned
-                             * to world space), else x3d_mesh_texcoords3, else
+                             * to world space), else x3d_mesh_texcoord_set3, else
                              * the reflection vector in world space, then
                              * texture3d_matrix. */
   X3D_TEXTURE_GENERATED_CUBE = 6, /* Rendered by the host (x3d_session_generated_cube_maps);
@@ -495,7 +506,9 @@ typedef struct x3d_texture_data {
    * render-target key, equal to x3d_session_item_render_target of the placements
    * drawn into it. 0 otherwise. */
   uint64_t target;
-  size_t stage_count;         /* MULTI stages, cube faces, or 3D slices. */
+  /* MULTI stages, cube faces, or 3D slices. Sample a composed 3D volume
+   * with the parent texture's sampler. */
+  size_t stage_count;
   const char *multi_mode;     /* MultiTexture mode of this stage; "" for a texture that is
                                * not a MultiTexture stage. */
   /* Sampling (§18.4.9 TextureProperties; repeatS/T/R without one). */
@@ -538,6 +551,12 @@ X3D_C_API x3d_status x3d_session_item_material(const x3d_session *session, uint3
                                               x3d_material **out);
 /* Views remain valid until the material is freed. */
 X3D_C_API x3d_status x3d_material_view(const x3d_material *material, x3d_material_data *out);
+/* §33.2.4 default for volume sampling. When no authored 3D coordinates
+ * are present, 1 selects geometry-box coordinates and 0 uses (s,t,0)
+ * from the selected 2D coordinate stream. Apply texture3d_matrix after
+ * computing or reading the coordinates. */
+X3D_C_API x3d_status x3d_material_volume_box_default(const x3d_material *material,
+                                                      uint8_t *out);
 X3D_C_API x3d_status x3d_material_texture(const x3d_material *material, size_t index,
                                          x3d_texture_data *out);
 /* Stage `stage` of texture `index` (see x3d_texture_data.stage_count). */
@@ -834,12 +853,12 @@ typedef struct x3d_bbox_display_data {
   float world[16];             /* Column-major; maps the box to world space. */
   float center[3];             /* In the node's coordinate system. */
   float size[3];
-  uint8_t authored;            /* 1: from bboxSize; 0: covers the emitted meshes below. */
+  uint8_t authored;            /* 1: from bboxSize; 0: computed from associated geometry. */
   int32_t layer;               /* x3d_layer_data.ordinal of the layer it is drawn in. */
   uint64_t target;             /* x3d_session_item_render_target of the placements below. */
 } x3d_bbox_display_data;
-/* §10.3.1: one entry per placement of a node with bboxDisplay TRUE that has
- * emitted geometry below it, as of the last extraction. */
+/* §10.3.1: authored or computed boxes for selected placements with
+ * bboxDisplay TRUE, including hidden content. */
 X3D_C_API x3d_status x3d_session_bbox_display_count(const x3d_session *session, size_t *out);
 X3D_C_API x3d_status x3d_session_bbox_display(const x3d_session *session, size_t index,
                                              x3d_bbox_display_data *out);
@@ -1084,6 +1103,15 @@ X3D_C_API void x3d_shader_free(x3d_shader *shader);
 typedef uint8_t (*x3d_shader_validator)(void *user, const x3d_shader *shader,
                                          const char **error);
 
+/* Compile one GLSL stage without linking or changing the active program.
+ * The stage and its strings are borrowed for the call. Return 1 only after
+ * successful compilation. On failure, *error may point to a diagnostic
+ * string, copied immediately after the callback returns. Session calls from
+ * the callback return X3D_ERR_BUSY. */
+typedef uint8_t (*x3d_shader_stage_compiler)(void *user,
+                                             const x3d_shader_stage_data *stage,
+                                             const char **error);
+
 /* ---- Interaction: pointer, keys, navigation, viewpoints, Anchors ---- */
 
 /* An Anchor activation that reaches a non-fragment url (§9.4.1). Every view
@@ -1099,11 +1127,24 @@ typedef struct x3d_anchor_activation {
   const char *description;
 } x3d_anchor_activation;
 typedef void (*x3d_anchor_handler)(void *user, const x3d_anchor_activation *activation);
+/* An ordered external candidate, indexed from zero in activation->urls.
+ * READY accepts the target for dispatch after the tick, PENDING retries this
+ * entry on a later tick, and FAILED tries the next authored URL. Use the
+ * activation's base_url to resolve relative targets. For parsed X3D worlds,
+ * call x3d_session_check_anchor_world before scheduling replacement.
+ * Views are borrowed. */
+typedef x3d_resource_status (*x3d_anchor_candidate_handler)(
+    void *user, const x3d_anchor_activation *activation, size_t candidate);
+/* Call within the session's Anchor candidate handler. The document is borrowed.
+ * X3D_ERR_UNSUPPORTED rejects this candidate and continues the URL list.
+ * X3D_ERR_ARGUMENT indicates a call outside that handler or a NULL document. */
+X3D_C_API x3d_status x3d_session_check_anchor_world(const x3d_session *session,
+                                                   const x3d_doc *world);
 
-/* A Script's Browser.loadURL or Browser.replaceWorld (ISO/IEC 19777-1
- * clause 6). The runtime acts on neither: the host loads the url or makes the
- * next session after the tick returns. Every view is valid only during the
- * callback, which runs inside x3d_session_tick, once per call in call order. */
+/* A Script's external Browser.loadURL or Browser.replaceWorld request.
+ * The host loads the URL or makes the next session after the tick returns.
+ * Every view is valid only during the callback, which runs inside
+ * x3d_session_tick in call order. */
 typedef uint32_t x3d_browser_request_kind;
 enum { X3D_BROWSER_LOAD_URL = 1, X3D_BROWSER_REPLACE_WORLD = 2 };
 typedef struct x3d_world x3d_world;
@@ -1168,7 +1209,7 @@ typedef struct x3d_session_options {
    * ERR_UNSUPPORTED; x3d_session_navigation (mode X3D_NAV_NONE),
    * x3d_session_pointer_target (no hit) and the viewpoint calls still work. */
   uint8_t interactive;
-  x3d_anchor_handler anchor_handler; /* NULL: external Anchor urls do nothing. */
+  x3d_anchor_handler anchor_handler; /* Legacy whole-list dispatch. */
   void *anchor_user;
   /* Emit §37 collision geometry (RigidBodyCollection, CollisionCollection,
    * CollisionSensor.collider) as X3D_ITEM_COLLISION_PROXY items. */
@@ -1183,11 +1224,13 @@ typedef struct x3d_session_options {
    * resource_handler (X3D_RESOURCE_SCRIPT), else from the document's directory.
    * Without an engine the session fails with X3D_ERR_UNSUPPORTED. */
   uint8_t scripts;
-  /* Receives Script Browser.loadURL and replaceWorld calls. NULL: those calls
-   * throw in script code. */
+  /* Receives external Browser.loadURL and replaceWorld requests. NULL: those
+   * requests throw in script code. Local Viewpoint fragments bind in the SDK. */
   x3d_browser_handler browser_handler;
   void *browser_user;
-  /* Browser.getWorldURL and currentScene.worldURL. NULL: empty. Copied. */
+  /* URL of the loaded world. A matching #DEF selects the initial Viewpoint,
+   * even with scripts disabled. Also reports Browser.getWorldURL and
+   * currentScene.worldURL. NULL: empty. Copied. */
   const char *world_url;
   /* Stops x3d_session_create, and is checked before each tick (the tick then
    * changes nothing, queued events included) and during snapshot and delta
@@ -1205,6 +1248,13 @@ typedef struct x3d_session_options {
    * metrics without texcoords. */
   x3d_glyph_handler glyph_handler;
   void *glyph_user;
+  /* Annex I GLSL stage compilation before linking, including live URL edits.
+   * NULL: rely on the program validator for compilation. */
+  x3d_shader_stage_compiler shader_stage_compiler;
+  void *shader_stage_user;
+  /* When supplied, takes precedence over anchor_handler. */
+  x3d_anchor_candidate_handler anchor_candidate_handler;
+  void *anchor_candidate_user;
 } x3d_session_options;
 /* The Script engine linked into this library ("quickjs" or "ecmascript"), or
  * NULL when Scripts cannot run. Static storage. */
@@ -1268,13 +1318,14 @@ X3D_C_API x3d_status x3d_session_nav_move(x3d_session *session, float forward, f
 /* Frame the whole scene (§23.4.6 viewAll), or return to the bound viewpoint. */
 X3D_C_API x3d_status x3d_session_nav_view_all(x3d_session *session);
 X3D_C_API x3d_status x3d_session_nav_reset(x3d_session *session);
-/* Override NavigationInfo.type; X3D_NAV_SCENE restores it. */
+/* Override NavigationInfo.type; X3D_NAV_SCENE restores it. Browser menus
+ * use x3d_session_navigation().offered_modes to restrict user choices. */
 X3D_C_API x3d_status x3d_session_set_nav_mode(x3d_session *session, x3d_nav_mode mode);
 
 typedef struct x3d_navigation_data {
   x3d_nav_mode mode;           /* Mode used by the last tick (NONE before one). */
-  uint32_t offered_modes;      /* Bit (1 << mode) per mode NavigationInfo.type lists;
-                                * every mode for ANY or no NavigationInfo. */
+  uint32_t offered_modes;      /* Bit (1 << mode) per recognized NavigationInfo.type.
+                                * Every mode for ANY, no NavigationInfo, or an unrecognized list. */
   float speed;
   float avatar_size[3];        /* Collision radius, eye height, step height. */
   float visibility_limit;      /* 0: unlimited. */
@@ -1310,8 +1361,10 @@ X3D_C_API x3d_status x3d_session_viewpoint_group_count(const x3d_session *sessio
                                                       size_t *out);
 X3D_C_API x3d_status x3d_session_viewpoint_group(const x3d_session *session, size_t index,
                                                 size_t depth, x3d_viewpoint_group_data *out);
-/* Queue set_bind TRUE on viewpoint `index` for the next tick. X3D_ERR_ARGUMENT
- * when an enclosing ViewpointGroup is out of range (the viewpoint is not usable). */
+/* Queue selection of viewpoint `index` for the next tick. Selection replaces
+ * the current binding. Reselecting the current viewpoint restores its authored
+ * pose unless it retains user offsets. Returns X3D_ERR_ARGUMENT when an
+ * enclosing ViewpointGroup is out of range. */
 X3D_C_API x3d_status x3d_session_bind_viewpoint(x3d_session *session, size_t index);
 
 typedef struct x3d_pointer_target {

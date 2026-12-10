@@ -25,6 +25,19 @@
 # status semantics: open = actionable now; deferred = blocked on a missing
 # subsystem/seam/design; fixed/closed = done (kept for history + closed-rate).
 
+- id: PROTO-IS-INITIALIZE-ACCESS
+  nodes: [PointLight, Sphere, ScalarInterpolator]
+  clause: "4.4.4.3, Table 4.4"
+  severity: low
+  status: closed
+  kind: interpretation
+  summary: An initializeOnly PROTO interface field can initialize an inputOutput body field through IS.
+  note: >-
+    The prose list of interface modes for an inputOutput body field omits
+    initializeOnly. The same clause designates Table 4.4 as the mapping rules,
+    and the table explicitly allows this combination. The SDK applies the
+    initial value without creating an event redirect.
+
 - id: LIFE-STRUCTURAL-DETACH
   interfaces: [X3DNode, X3DGroupingNode]
   nodes: [IntegerTrigger, TimeSensor, ScalarInterpolator, Script]
@@ -204,6 +217,37 @@
   severity: major
   status: closed
   summary: Empty key must emit no events; added a live empty-key guard to all interpolator Systems.
+
+- id: INTERP-SPLINE-VELOCITY-COUNT
+  nodes: [SplinePositionInterpolator, SplinePositionInterpolator2D, SplineScalarInterpolator]
+  component: Interpolation
+  clause: "19.2.4, 19.4.10–19.4.12"
+  severity: low
+  status: closed
+  kind: interpretation
+  summary: Keys and values must pair one to one. Hermite interpolation determines which optional velocities are used.
+  note: >-
+    The individual node clauses require equal lengths for key, keyValue and keyVelocity.
+    The common Hermite algorithm explicitly uses a full velocity list per key, uses a
+    two-item list at the endpoints, and ignores other lengths. Validation requires one
+    value for each key and accepts all velocity lengths so the algorithm can apply these
+    rules. Omitted velocities and unused lengths both leave tangents to the interpolator.
+
+- id: INTERP-FULL-KEY-PAIR-LIMIT
+  nodes: [ScalarInterpolator, GeoPositionInterpolator, SplinePositionInterpolator, SplinePositionInterpolator2D, SplineScalarInterpolator, SquadOrientationInterpolator, NurbsOrientationInterpolator, NurbsPositionInterpolator, NurbsSurfaceInterpolator]
+  clause: "F.5 Table F.3, F.6 Table F.4, 27.4.5, 27.4.7, 27.4.9"
+  severity: low
+  status: closed
+  kind: interpretation
+  summary: Table F.4 counts authored key-value pairs where the node exposes those fields and Table F.3 imposes the limit.
+  note: >-
+    The node-specific Full entries exempt splines and Squad from the general
+    limit on authored pairs. Their key values and velocities retain the same
+    exemption when the field-level capacities are checked.
+    The three NURBS interpolators refer to the general row, but their interfaces
+    have no authored key and keyValue arrays. Their control points, knots, and
+    curve or surface evaluation follow the NURBS component. GeoPositionInterpolator
+    carries its own explicit 1,000-pair entry.
 
 # ── X3DBindableNode (Viewpoint and navigation) ────────────────────────────────
 - id: BIND-01
@@ -474,7 +518,7 @@
   severity: minor
   status: closed
   kind: uom
-  fields: [Sound.children, StreamAudioDestination.isActive, ChannelSplitter.children, ListenerPointSource.gain]
+  fields: [Sound.children, StreamAudioDestination.isActive, StreamAudioSource.channelCount, ChannelSplitter.children, ListenerPointSource.gain]
   summary: "The UOM and the 4.1 draft Sound field tables differ on a few nodes; each difference is settled below."
   note: >-
     Checked against the ISO/IEC 19775-1 v4.1 CD Sound field tables. Added to the bindings through
@@ -483,8 +527,8 @@
     on Sound.spatialize, Delay.tailTime and MFString streamIdentifier. Kept from the UOM, as
     interpretations: StreamAudioDestination.isActive (an extra output the draft table lacks);
     ChannelSplitter.children as MFNode (the draft says SFNode; MFNode accepts every SFNode scene);
-    ListenerPointSource.gain as SFFloat (the draft's SFInt32 is a typo for a gain factor). Not added:
-    StreamAudioSource.channelCount, which 16.2.5 says has no effect on a node without inputs.
+    ListenerPointSource.gain as SFFloat (the draft's SFInt32 is a typo for a gain factor).
+    StreamAudioSource.channelCount is added as the output for the width of the current stream.
     BufferAudioSource.bufferLength is added beside the UOM's bufferlength (16.4.5 spells it with a
     capital L), and both are sent.
 - id: UOM-PICKABLEGROUP-OBJECTTYPE
@@ -1054,7 +1098,7 @@
   severity: minor
   status: closed
   summary: Key-device exclusive-focus arbitration — enabling one sensor must send enabled=FALSE to the others — unimplemented.
-  note: "Enabling a KeySensor/StringSensor sends enabled FALSE to every other enabled key device sensor (§21.2 'only one key device sensor may be active at a time'), via a field-write listener (events_misc_test)."
+  note: "Enabling a KeySensor/StringSensor sends enabled FALSE to every other enabled key device sensor (§21.2 'only one key device sensor may be active at a time'), during keyboard ownership reconciliation (KEY-DEVICE-INITIAL-OWNERSHIP)."
 - id: KDS-7
   nodes: [StringSensor]
   clause: "21.4.2"
@@ -1245,6 +1289,15 @@
   status: closed
   summary: Pop (unbind/delete) does not apply the §23.3.1 r6.3 un-jump (next viewpoint keeps its stored relative transform); ViewpointBindSystem treats a pop like a fresh jump bind.
   note: "Fixed in 1d995c7 — BindTransition side-channel (None/Push/Pop) from BindingSystem to ViewpointBindSystem; Pop branch in onBind preserves the stored offset instead of resetting. 3 tests in viewpoint_bind_test.cpp."
+- id: BIND-POP-JUMP-AND-RETAIN
+  nodes: [Viewpoint, OrthoViewpoint, GeoViewpoint]
+  clause: "23.2.5, 23.3.1"
+  severity: minor
+  status: closed
+  kind: interpretation
+  fields: [Viewpoint.jump, Viewpoint.retainUserOffsets]
+  summary: "On pop the SDK preserves the current viewer pose if either Viewpoint has jump FALSE at unbind. Otherwise it resumes the next Viewpoint with its stored offset."
+  note: "The unbind procedure and the following paragraph describe the resumed and departing jump fields respectively. For a fresh jump bind the SDK follows §23.2.5 and the field definition: retainUserOffsets TRUE retains the offset and FALSE resets it. The last sentence of the §23.3.1 field description contradicts that definition. The pop tests cover both current jump values, later writes at the same timestamp, either retention value, and deletion."
 - id: BIND-UNBOUND-ORIGIN
   nodes: [Viewpoint]
   interfaces: [X3DViewpointNode]
@@ -1364,7 +1417,7 @@
   severity: minor
   status: closed
   summary: "Appearance.backMaterial constraint checks material-model type only — texture-set match between front and back materials is not validated."
-  note: "backMaterial textures are now populated from the BACK material node's own slots (matsys::materialSlotTextures, the same dispatch texturesOf uses for the front), and backMaterialConstraintMet compares both model type AND the (slot, channel) multisets (matsys::sameTextureSlotSet) per §12.2.3. Regression: material_system_test (front+back both diffuse → met; front textured/back not → not met). (2026-06-27)"
+  note: "The validator and runtime compare the authored class, texture node references and mapping values under §12.2.3. A valid pair shares the effective texture inputs, including Appearance.texture when it supplies the main slot. The CPU host draws both sides with the front material for an invalid pair."
 - id: MAT-011
   nodes: [PhysicalMaterial]
   component: Shape
@@ -1654,8 +1707,12 @@
   clause: "26.3.3; ISO/IEC 19774-1:2019 Joint"
   severity: major
   status: fixed
-  summary: "Live joint transforms apply llimit and ulimit in the limitOrientation frame."
-  note: "Skeleton placements determine world transforms and skin poses. Bounds leave the stored rotation, ROUTE payloads, and joint binding rotations intact. A 0..0 pair (the X3D default) leaves its axis free, so content that bounds one axis keeps the others unrestricted."
+  summary: "Joint transforms and skin poses use the stored rotation. The application can apply limits through the SDK inverse-kinematics solver."
+  note: >-
+    Limit fields previously clamped scene transforms automatically. The
+    transform, skin pose, and ROUTE now all use the stored rotation. The
+    explicit IK solver applies limits in the limitOrientation frame and
+    treats an empty limit or stiffness array as a zero triplet.
 - id: HANIM-IMPORT-NAMES
   nodes: [HAnimHumanoid, HAnimJoint]
   component: HAnim
@@ -1913,7 +1970,7 @@
   clause: "42.4.2"
   severity: minor
   status: closed
-  summary: "Not a bug: 'shadowsIntensity' is an X3D 4.1 prose typo; code/UOM correctly use 'shadowIntensity'."
+  summary: "The X3D 4.0 parallel projector table spells the inherited field 'shadowsIntensity'. The canonical X3DTextureProjectorNode field is 'shadowIntensity'."
   note: "texture_projector_test.cpp: Texture projector reads use the generated field name fieldOfView."
 
 - id: TPJ-2
@@ -1963,6 +2020,25 @@
   status: closed
   summary: "Custom vertex-attribute nodes silently dropped — 'attrib' children never read."
   note: "Fixed: MeshBuilder extracts FloatVertexAttribute (1-4 components), Matrix3VertexAttribute (9), and Matrix4VertexAttribute (16) into named MeshData vertex streams, expanded by coordIndex alongside positions. Covered by custom vertex attributes follow expanded coordinate vertices in mesh_builder_attributes_test.cpp."
+- id: TEX3D-PACKED-WORDS
+  nodes: [PixelTexture3D]
+  fields: [PixelTexture3D.image]
+  component: Texturing3D
+  clause: "33.2.5, 33.4.3, 5.3.6, 5.3.7"
+  kind: interpretation
+  severity: major
+  status: fixed
+  summary: "The PixelTexture3D voxel payload accepts the unsigned pixel notation from SFImage in an MFInt32 field."
+  note: "Section 33.4.3 describes four header integers and refers to the SFImage definition for pixel values. Section 5.3.6 reads each pixel as an unsigned number and §5.3.7 defines MFInt32 storage as signed. Readers preserve the bits of unsigned voxel literals and accept their signed equivalents. The header remains signed and writers emit signed MFInt32 values."
+- id: TEX3D-SINGLE-BASE
+  nodes: [ComposedTexture3D, ImageTexture3D, PixelTexture3D]
+  interfaces: [X3DTexture3DNode, X3DSingleTextureNode]
+  component: Texturing3D
+  clause: "33.3.1"
+  severity: major
+  status: fixed
+  summary: "The 4.0 and 4.1 UOM files bypass X3DSingleTextureNode in the X3DTexture3DNode inheritance chain."
+  note: "The published 4.0 standard and 4.1 committee draft specify X3DSingleTextureNode as the base. The generator applies a guarded correction to the C++ hierarchy and interface registry. The generated types and live texture descriptors are covered by the native 3D texture interface and sampler tests."
 - id: T3D-2
   nodes: [ComposedTexture3D, ImageTexture3D, PixelTexture3D]
   interfaces: [X3DTexture3DNode]
@@ -2204,8 +2280,9 @@
   clause: "22.4, 22.4.3"
   severity: major
   status: closed
-  summary: "Environmental sensors in non-selected Switch children / inactive LOD levels are still ticked (active) instead of treated as removed from the transformation hierarchy."
-  note: "view_dependent_test.cpp: Sensors under unselected Switch and LOD branches remain inactive."
+  kind: interpretation
+  summary: "The SDK treats deselected Switch and LOD placements as removed from the active transformation hierarchy for environmental sensor activation. ROUTEs and time-dependent nodes continue participating."
+  note: "ADR-0034 reconciles §22.4 with §10.4.3 and §23.4.3. Covered by view dependent: sensor LOD level gating and selection delta: nested LOD keeps ROUTEs live in inactive and hidden levels."
 
 - id: VIEWPORT-CLIP
   nodes: [Viewport]
@@ -2900,6 +2977,34 @@
     (cameraPose) directly and takes the viewer position, forward and up from it, so a head turn
     leaves the position bit-identical. Found by the ProximitySensor spec model (rule per-field, 217
     of 5,000 cases). Scene: EnvironmentalSensor/turning-in-place-sends-no-position.
+- id: ENV-REMOVAL-POSE-SNAPSHOT
+  nodes: [ProximitySensor, TransformSensor]
+  component: EnvironmentalSensor
+  clause: "4.4.8.3, 22.4.1, 22.4.2"
+  severity: low
+  status: closed
+  kind: interpretation
+  summary: An occupied placement removed in the same timestamp as motion reports its last occupied pose.
+  note: >-
+    Clauses 22.4.1 and 22.4.2 require both pose outputs on removal. The
+    SDK resolves simultaneous removal and motion by reporting the last
+    occupied sample in the disappearing frame when the edit empties the
+    active union. A surviving occupied placement keeps the shared sensor active.
+
+- id: TS-TARGET-BOUNDS-POSITION
+  nodes: [TransformSensor]
+  component: EnvironmentalSensor
+  clause: "22.4.2"
+  severity: low
+  status: closed
+  kind: interpretation
+  summary: The SDK uses the center of the target's bounds for TransformSensor.position_changed.
+  note: >-
+    The clause permits shape and grouping targets and defines the reference
+    coordinate system. The SDK reports the bounds center in that frame, with the target
+    origin as the fallback for empty bounds. The
+    transform-uses-target-bounds-center scene distinguishes the two points.
+
 - id: TS-REGION-FRAME
   nodes: [TransformSensor]
   component: EnvironmentalSensor
@@ -2997,7 +3102,57 @@
   severity: major
   status: closed
   summary: "Viewpoint.viewAll was ignored: binding a viewpoint with viewAll TRUE did not frame the scene or set centerOfRotation."
-  note: "NavigationSystem frames the union of the scene roots' world bounds on bind with viewAll TRUE and on a FALSE to TRUE change, setting centerOfRotation; OrthoViewpoint gets fieldOfView. Tests: navigation_gestures_test Viewpoint.viewAll field; OrthoViewpoint viewAll."
+  note: "NavigationSystem frames visual placements on bind with viewAll TRUE and on a FALSE to TRUE change. The placement walk shares the extractor's live child selection. It sets centerOfRotation, adjusts OrthoViewpoint.fieldOfView or the perspective eye, and fits the clipping distances if needed. Session navigation tests cover authored and host requests, visible placements, transformed viewpoints, and sensor suppression."
+- id: NAV-LIVE-STEERING-ORIENTATION
+  nodes: [Viewpoint, NavigationInfo]
+  component: Navigation
+  clause: "23.3.1"
+  severity: minor
+  status: fixed
+  fields: [Viewpoint.orientation, NavigationInfo.type]
+  summary: WALK and FLY steering use the live viewpoint orientation.
+  note: >-
+    Dragging previously reused yaw and pitch from before an authored
+    orientation change. Each drag increment now starts with the current
+    effective camera orientation. The regression changes the authored pose
+    and parent frame while the pointer remains held, then checks the next
+    movement and view direction in both modes.
+
+- id: NAV-EXAMINE-SPEED
+  nodes: [NavigationInfo]
+  component: Navigation
+  clause: "23.4.4"
+  severity: minor
+  status: closed
+  kind: interpretation
+  fields: [NavigationInfo.speed]
+  summary: "EXAMINE applies speed to translational travel. Orbit remains available at speed zero with unchanged angular response."
+  note: "The clause keeps EXAMINE rotational speed independent of NavigationInfo.speed while restricting travel speed to nonnegative values. The SDK treats orbit around the current pivot as rotation. Explicit host pan and zoom keep their displacement and factor when translation is enabled."
+- id: NAV-VIEWPOINT-LIST-RESELECTION
+  nodes: [Viewpoint, OrthoViewpoint, GeoViewpoint, ViewpointGroup]
+  component: Navigation
+  clause: "23.2.5, 23.3.1"
+  severity: low
+  status: closed
+  kind: interpretation
+  fields: [Viewpoint.set_bind, Viewpoint.isBound, Viewpoint.retainUserOffsets]
+  summary: Reselecting the current menu entry applies the viewpoint offset rule while keeping the same stack entry.
+  note: >-
+    Selection of a different entry publishes the current viewpoint's unbind
+    followed by the selected viewpoint's bind. Same-entry selection applies
+    the pose reset specified in §23.2.5 while its binding remains stable.
+    An authored set_bind TRUE sent to the bound viewpoint follows §23.3.1.
+
+- id: NAV-SHARED-VIEWPOINT-GROUP
+  nodes: [ViewpointGroup, Viewpoint]
+  component: Navigation
+  clause: "23.2.5, 23.4.7, 7.2.2"
+  severity: minor
+  status: closed
+  kind: interpretation
+  fields: [ViewpointGroup.displayed, ViewpointGroup.center, ViewpointGroup.size]
+  summary: "A shared Viewpoint remains eligible when a complete group placement is in range. The SDK lists each Viewpoint node once using its first listed placement, then its first usable placement, then its first authored placement."
+  note: "Each group box is tested in its placement frame against the viewer of the same layer. All enclosing boxes must qualify on the same placement. A hidden group can be usable for selection. §7.2.2 leaves the outcome of binding a multiply instanced Viewpoint undefined."
 - id: AUD-PROTO-1
   nodes: [ProtoInstance]
   component: Core
@@ -3372,6 +3527,16 @@
     copied from Appearance.texture (X3DTextureNode). ISO/IEC 19775-1 §42.3.1 declares
     `SFNode [in,out] texture NULL [X3DTexture2DNode]`. Only the prose disagrees; no overlay is
     needed.
+- id: PROJ-MOVIE-ASPECT
+  nodes: [TextureProjector, TextureProjectorParallel]
+  component: TextureProjection
+  clause: "42.3.1"
+  severity: minor
+  status: fixed
+  fields: [TextureProjector.aspectRatio, TextureProjectorParallel.aspectRatio]
+  summary: Movie frame dimensions reported by a consumer drive both the projector's aspectRatio output and its extracted projection.
+  note: A 4.0 session reported the aspectRatio event from the decoded frame but the extractor still used a square frustum. The extracted movie dimensions now match the load report.
+
 - id: REQ-SHADOW
   nodes: [DirectionalLight, PointLight, SpotLight]
   component: Lighting
@@ -4620,6 +4785,23 @@
     X3DExecutionContext::cameraOf copies positive nearDistance and farDistance into CameraDesc nearPlane and
     farPlane. Tests: tests/scenes/Navigation/active-rebind-preserves-offset.
 
+- id: NAV-VIEWPOINT-CLIP-RECOVERY
+  nodes: [Viewpoint, OrthoViewpoint, GeoViewpoint, NavigationInfo]
+  component: Navigation
+  clause: "23.3.1, 23.4.4"
+  severity: low
+  status: closed
+  kind: interpretation
+  fields: [Viewpoint.nearDistance, Viewpoint.farDistance, NavigationInfo.visibilityLimit]
+  summary: The camera feed keeps an ordered projection when tolerant loading or a runtime edit produces incompatible clipping distances.
+  note: >-
+    On a finite far limit, the SDK reduces an incompatible near plane to
+    half the far distance when representable. With unlimited visibility, it
+    extends the projection far plane past the authored near distance when
+    representable and keeps farLimited false. Validation diagnoses
+    incompatible explicit pairs and an explicit near distance at or beyond
+    the finite visibility limit of a dedicated NavigationInfo.
+
 - id: LOADSENSOR-INLINE-URL-RELOAD
   nodes: [LoadSensor, Inline]
   component: Networking
@@ -4702,8 +4884,8 @@
   status: fixed
   summary: "Enabling a key device sensor did not set isActive TRUE; 21.2 says enabling causes isActive to be set TRUE, before any key is typed."
   note: >-
-    KeyDeviceSensorSystem's enabled listener posts isActive TRUE on the enabled sensor and FALSE on one that
-    loses enabled while active. Tests: tests/scenes/KeyDeviceSensor/enabling-activates-before-typing.
+    KeyDeviceSensorSystem reconciles the accepted enable claims and posts isActive TRUE on the owner
+    and FALSE on the displaced sensor before delivering input. Tests: tests/scenes/KeyDeviceSensor/enabling-activates-before-typing.
 
 - id: NURBS-INTERP-KNOT-PARAMETER
   nodes: [NurbsPositionInterpolator, NurbsOrientationInterpolator, NurbsSurfaceInterpolator]
@@ -4999,18 +5181,28 @@
 - id: LIGHT-SCALE-LARGEST-AXIS
   nodes: [PointLight, SpotLight]
   component: Lighting
-  clause: "17.2.2.3, 17.4.2"
+  clause: "17.2.2.3, 17.4.2, 17.4.3"
   severity: low
-  status: closed
-  kind: interpretation
+  status: fixed
   fields: [PointLight.radius, SpotLight.radius, PointLight.attenuation, SpotLight.attenuation]
-  summary: "Under a non-uniform ancestor scale, radius and attenuation use the largest axis scale."
+  summary: The SDK carries the full ancestor frame for positional light radius, attenuation, and spotlight angle.
   note: >-
-    Read literally, a non-uniform scale turns the sphere of radius into an ellipsoid and makes the
-    attenuation distance depend on direction. LightDesc carries one world radius and one set of
-    world coefficients, resolved with the largest of the three axis scales, so the lit volume is
-    the sphere that contains the ellipsoid. Under a uniform scale the result is exact. The pixel
-    models generate uniform scales only.
+    The previous largest-axis approximation treated the transformed sphere as a
+    larger world-space sphere. Invertible placements now measure displacement
+    and spot angle in the light frame. The radius and coefficients retain their
+    published scaled units, and singular placements retain the approximation.
+
+- id: LIGHT-SPOT-TEMPLATE-ANGLE
+  nodes: [SpotLight]
+  component: Lighting
+  clause: "17.4.3"
+  severity: low
+  status: fixed
+  fields: [SpotLight.beamWidth, SpotLight.cutOffAngle]
+  summary: SpotLight angle validation also checks literals and IS initializers in unused local PROTO declarations.
+  note: >-
+    Each template is checked in its authored angle unit. Expanded instances use
+    their resolved values and their own unit provenance.
 
 - id: LIGHT-SCOPE-ROOT
   nodes: [DirectionalLight, PointLight, SpotLight]
@@ -5186,10 +5378,11 @@
   nodes: [LOD]
   clause: "23.4.3"
   severity: low
-  status: closed
+  status: fixed
   kind: interpretation
   fields: [LOD.forceTransitions]
-  summary: "LOD.forceTransitions is not read: ViewDependentSystem selects the level from the distance on every tick and never skips a transition, which is the behaviour forceTransitions TRUE asks for."
+  summary: "After initial activation, a forced LOD visits intervening levels one at a time on successive SDK ticks, including after a discontinuous Viewpoint bind."
+  note: "Forced transitions advance one child at a time. Each SDK placement initializes from its own viewer distance. Subsequent ticks publish the choice to extraction and picking, and the first active placement supplies the node's level_changed. Repeated reads do not advance it. Tested with LodLevels.forced and the forced LOD selection delta cases."
 
 - id: URL-AUTOREFRESH-LINKS
   nodes: [Anchor, DISEntityTypeMapping, GeoMetadata]
@@ -5315,6 +5508,20 @@
   summary: "A side quad was always split along the same diagonal, so a concave quad (a twist between coincident spine points makes one) drew a triangle outside it facing the other way."
   note: >-
     Found by the Extrusion spec model (rule sides). The split whose worse triangle faces the quad's normal more is taken. Test: mesh_builder_extrusion_scp_test.cpp.
+- id: CAD-QUADSET-INDEX-LIMIT
+  nodes: [QuadSet, IndexedQuadSet]
+  component: CADGeometry
+  clause: "H.5 Table H.3, 32.4.5, 32.4.6"
+  severity: low
+  status: closed
+  kind: interpretation
+  fields: [QuadSet.coord, IndexedQuadSet.index]
+  summary: "The CADInterchange index limit applies to index fields defined by the node."
+  note: >-
+    Table H.3 groups QuadSet with indexed forms. Clause 32.4.6 defines
+    QuadSet faces in groups of four coordinates. The authored Coordinate
+    limit of 16,777,216 points allows 4,194,304 complete quads in one
+    QuadSet. The separate browser face capacity remains a distinct requirement.
 - id: CAD-QUAD-CONCAVE-SPLIT
   nodes: [QuadSet, IndexedQuadSet]
   component: CADGeometry
@@ -5828,6 +6035,36 @@
   note: >-
     NavigationSystem::flyUpdate travels up along the viewpoint-local +Y. Found by the
     FlyNavigation spec model. Test: navigation_session_test.cpp FLY rises along the viewpoint's +Y.
+- id: LAYOUT-SCREEN-BILLBOARD-ALIGNMENT
+  nodes: [ScreenGroup, Billboard]
+  component: Layout
+  clause: "36.4.5"
+  severity: minor
+  status: fixed
+  summary: Off-axis ScreenGroup children of zero-axis Billboards use the screen plane.
+  note: >-
+    The frame previously inherited the Billboard tilt and projected a
+    twenty-unit label across an extra column in the CPU raster test. The
+    layout walker now uses the camera's screen axes for the immediate
+    ScreenGroup child and retains its scene anchor and depth. The same frame
+    drives extraction, bounds, and picking.
+
+- id: NAV-AVATAR-EDGE-CLEARANCE
+  nodes: [NavigationInfo, Collision, Box, TriangleSet]
+  component: Navigation
+  clause: "23.2.4, 23.4.2, 23.4.4"
+  severity: major
+  status: fixed
+  fields: [NavigationInfo.avatarSize]
+  summary: The avatar used to graze geometry that missed its eye ray.
+  note: >-
+    In FLY, a Viewpoint at (0, 0, 5) travelling at speed 10 used to pass a
+    size (2, 2, 2) Box at (1.1, 0, 0) at x = 0 with radius 0.25. The new
+    sweep stops at z = 1.22913, where the avatar touches the box edge.
+    The geometry checks cover oblique faces, mesh triangles, and stationary
+    corner contacts. WALK clips the lower body's collision surfaces at the
+    climbable step height.
+
 - id: COLLISION-AT-LOAD
   nodes: [Collision]
   component: Navigation
@@ -6020,11 +6257,21 @@
     and scale fields are applied", and one sentence rotates after the scale; the matrix and the
     numbered list agree with each other against both sentences. TXF-1 had read the matrix with the
     two centre translations exchanged. applyTextureTransform and makeTextureTransform3x3 now follow
-    the matrix, as texture3DMatrixOf already did for TextureTransform3D (33.4.7), so the 2D and 3D
+    the matrix, as texture3DMatrixOf already did for TextureTransform3D (33.4.6), so the 2D and 3D
     nodes agree. Content that sets center to rotate a texture about that point of the image moves:
     under the matrix it must give the negated point. Tests: texture_extract_test.cpp texture
     transform order; pixel model rules transform-order, transform-sense and readings
     transform-centre and transform-scale-last.
+
+- id: TEX3D-TRANSFORM-ORDER
+  nodes: [TextureTransform3D]
+  component: Texturing3D
+  clause: "33.4.6, 18.4.10"
+  severity: minor
+  status: closed
+  kind: interpretation
+  summary: "TextureTransform3D follows the numbered sequence of translation, rotation and non-uniform scaling."
+  note: "The later rotation-field paragraph in §33.4.6 places rotation after scaling. The numbered sequence agrees with the explicit 2D matrix in §18.4.10, including the signs of the two centre offsets. The SDK retains that reading. The C render feed regression checks a matrix with a nonzero centre, translation and rotation about S combined with unequal scale factors. The CPU reference case samples a blue texel that would be red if scaling preceded rotation."
 
 - id: TEX-SAMPLING-READINGS
   nodes: [TextureProperties, PixelTexture, ImageTexture, Appearance, Material]
@@ -6085,6 +6332,23 @@
     runtime/extract/tests/layout_test.cpp, examples/cpu_raster/tests/layer_compositing_test.cpp,
     adapters/c_api/tests/c_api_feed_doctest.cpp, pixel model rule layer-clip.
 
+- id: LAYOUT-VIEWPORT-FRAME
+  nodes: [Layout, LayoutGroup, LayoutLayer]
+  component: Layout
+  clause: "36.2.1"
+  severity: major
+  status: fixed
+  summary: "Layout rectangles drifted with viewer motion and could move behind the camera after a Viewpoint bind."
+  note: >-
+    The shared frame walker starts an outer rectangle on the viewport projection's
+    center and axes. Nested LayoutGroups place rectangles inside the inherited
+    layout. The reference eye depth matches the default LayoutLayer camera
+    distance, with an interior depth when the configured clip range excludes it.
+    The extractor and picker use this frame while the layer continues to publish
+    its bound Viewpoint. Tests cover live deltas, picking and CPU raster pixels
+    under translated and rotated cameras, asymmetric orthographic extents,
+    perspective projection and surface resizing.
+
 - id: LAYOUT-MODEL-READINGS
   nodes: [Layout, LayoutGroup, LayoutLayer]
   component: Layout
@@ -6095,10 +6359,14 @@
   fields: [Layout.sizeUnits, Layout.offsetUnits]
   summary: "Readings the LayoutRectangles pixel model states where clause 36 leaves nested WORLD units or LayoutGroup clipping open."
   note: >-
-    WORLD units on a LayoutGroup's Layout take the units the nearest enclosing Layout gives that
-    field, falling back to FRACTION when every enclosing Layout says WORLD (ADR-0081). A
-    LayoutGroup's content is not clipped to its layout rectangle, only by its viewport. Pixel model
-    readings world-nested and group-unclipped (tests/spec_models/layout.py).
+    For a nested Layout, §36.4.1 describes WORLD as the parent's current world
+    units. The SDK takes the nearest enclosing Layout's explicit unit for the same
+    field and axis, then falls back to FRACTION. The published text leaves the
+    relation to content scale implicit. The world-nested pixel
+    model distinguishes this reading from using the parent's content scale.
+    A LayoutGroup's content is clipped by its viewport. The group-unclipped
+    pixel model covers content extending past the layout rectangle. Both readings
+    are in tests/spec_models/layout.py.
 
 - id: PHYSICS-STEPS-CLOCK-ORIGIN
   nodes: [RigidBodyCollection, RigidBody]
@@ -6179,6 +6447,32 @@
     §11.4.1 names the clipped half-space without assigning the sign of the
     plane expression to each side. The model takes the normal to point outward,
     so a sample on the positive side survives. The sampled pixels avoid the plane itself.
+
+- id: FOG-AFFINE-DISTANCE
+  nodes: [Fog, LocalFog, FogCoordinate]
+  component: EnvironmentalEffects
+  clause: "17.2.2.3, 24.4.2, 24.4.3, 24.4.4"
+  severity: minor
+  status: fixed
+  fields: [Fog.visibilityRange, LocalFog.visibilityRange, FogCoordinate.depth]
+  summary: Both reference renderers measure the viewer-to-fragment displacement in the selected fog frame.
+  note: >-
+    Invertible placements export the inverse ancestor frame scaled to match the
+    existing range units. Viewer-to-fragment displacement cancels translations.
+    Singular placements retain the existing mean-scale approximation.
+
+- id: NORMAL-MAP-MIRRORED-V
+  nodes: [Material, PhysicalMaterial, TextureTransform]
+  component: Shape
+  clause: "12.3.4, 17.2.2.3"
+  severity: minor
+  status: fixed
+  fields: [Material.normalTexture, PhysicalMaterial.normalTexture, TextureTransform.scale]
+  summary: Both lit material models preserve V direction when the normal texture coordinates are mirrored.
+  note: >-
+    The shaders use the UV derivatives to choose the sign of the orthogonal
+    bitangent. The SDK preserves the selected mapped coordinates and the
+    texture-independent geometric normal.
 
 - id: LOCAL-FOG-ZERO-RANGE
   nodes: [LocalFog, Fog]
@@ -6503,3 +6797,1210 @@
     Table 41.2 identifies the spatial axes but gives no signed encoding.
     VolumeNormals maps the channel range from [0, 1] to [-1, 1] and normalizes
     the resulting vector before applying the warm and cool colour equation.
+
+
+- id: NAV-VIEWPOINT-LANDING-CLEARANCE
+  nodes: [Viewpoint, OrthoViewpoint, GeoViewpoint, NavigationInfo, Collision]
+  component: Navigation
+  clause: "7.2.2, 23.3.1, 23.4.2"
+  severity: major
+  status: fixed
+  summary: A bound viewpoint now adjusts its destination when the avatar intersects collidable geometry.
+  note: >-
+    The navigation system checks the avatar at the initially bound pose,
+    an instantaneous destination, and the end of an animated transition.
+    The collision walk uses the normal proxy, enabled, and layer rules.
+    The destination adjustment uses the closest surface and avatar clearance.
+    Closed shells also detect a center inside the volume. An equally near
+    exit is chosen toward the old eye, or along the layer's up axis on load.
+    The resulting eye is stored in the user offset. A jump past intermediate
+    geometry still reaches an unoccupied destination directly.
+
+- id: BINDABLE-SAME-TIMESTAMP-STATE
+  nodes: [Viewpoint, OrthoViewpoint, NavigationInfo, Background, TextureBackground, Fog]
+  component: Core
+  clause: "4.4.8.3, 7.2.2"
+  severity: low
+  status: closed
+  kind: interpretation
+  summary: A bindable publishes its membership at the first delivery of isBound in a timestamp.
+  note: >-
+    Clause 7.2.2 describes each stack transition, and 4.4.8.3 limits each field
+    to one output per timestamp. When several requests move the same node before
+    its first notification drains, it reports the membership reached by those
+    requests. Further requests in that timestamp still change stack state.
+    The viewpoint-bound-and-unbound-in-one-timestamp scene checks both the
+    notifications and the final membership.
+
+- id: TEXT-JUSTIFICATION-BEARINGS
+  nodes: [FontStyle, ScreenFontStyle, Text]
+  component: Text
+  clause: "15.2.2.3, Tables 15.6 and 15.7"
+  severity: minor
+  status: fixed
+  summary: "Reversing writing direction displaced asymmetric glyphs within their advance cells."
+  note: >-
+    The extractor applies the horizontal bearing from the physical left edge
+    of each cell and the vertical bearing from its physical top edge. The
+    authored directions determine the order of the cells. A Liberation Serif
+    atlas test checks all 128 orientation, direction, and justification pairs,
+    including the logical cross-hair anchors, asymmetric ink boxes, and UV
+    orientation. See [Tables 15.6 and 15.7 of X3D 4.0](https://www.web3d.org/documents/specifications/19775-1/V4.0/Part01/components/text.html#t-horizontalTRUE).
+
+- id: CORE-BIND-REMOVAL-OUTPUT
+  nodes: [Viewpoint]
+  component: Core
+  clause: "7.2.2, 23.3.1"
+  severity: minor
+  status: fixed
+  summary: Scene graph and Inline resource removal route the active viewpoint's unbind output before detaching the source.
+  note: >-
+    Scene synchronization publishes unbind while the node and its ROUTEs
+    are alive. Removing a subtree removes its buried entries before restoring
+    the surviving top. During an Inline unload or URL replacement, the SDK
+    keeps the departing binding source and its outgoing ROUTEs through the
+    removal timestamp's cascade, then releases them. The replacement has its
+    own identity and ROUTEs.
+
+- id: CORE-BIND-EMPTY-NAVIGATION-MODE
+  nodes: [NavigationInfo, Viewpoint]
+  component: Core
+  clause: "7.2.2"
+  severity: minor
+  status: fixed
+  summary: Emptying the viewpoint stack refreshes the reported navigation mode.
+  note: >-
+    The SDK uses the currently bound NavigationInfo or the default Examine mode
+    when reporting the effective mode for a stack with no bound viewpoint.
+
+- id: NAV-UNBOUND-CAMERA
+  nodes: [Viewpoint, OrthoViewpoint, NavigationInfo, LayoutLayer]
+  component: Navigation
+  clause: "7.2.2, 23.3.1, 36.4.3"
+  severity: major
+  status: fixed
+  summary: The SDK navigation system moves the default camera when a layer has an empty viewpoint stack.
+  note: >-
+    Navigation formerly dropped gestures when no authored viewpoint was
+    bound. Each layer now has its own process-local navigation pose based on
+    the default Viewpoint or LayoutLayer OrthoViewpoint fields. Viewpoint
+    queries still report the authored stack. Extraction and sensors use
+    the same effective camera with head tracking, and continuous binds
+    preserve the viewing pose across changes between the default camera
+    and authored viewpoints.
+
+- id: PROFILE-HOST-ADMISSION
+  nodes: [Inline]
+  component: Core
+  clause: "7.2.5.3, 7.2.5.4"
+  severity: major
+  status: fixed
+  summary: A configured RuntimeSession rejects declarations that exceed the host's capabilities.
+  note: >-
+    The host supplies supported profiles and maximum component levels. The
+    SDK checks the edition-qualified profile, its annex exceptions, and
+    explicit component levels before building the session. The Inline
+    resolver also compares annex exceptions with the enclosing document's
+    support. A disabled Inline waits for activation, and missing or
+    incompatible candidates cannot mount content.
+
+- id: PROFILE-BROWSER-SCENE-CREATION
+  nodes: [Script, Inline]
+  component: Core
+  clause: "7.2.5.1"
+  severity: major
+  status: fixed
+  summary: SDK Browser scene creation checks the containing document's capabilities.
+  note: >-
+    The SDK parser receives the declarations of the requesting Script's
+    document, including a Script supplied by an Inline. Complete documents
+    must fit within those declarations. Headerless fragments and VRML97
+    use the containing profile, version, and component levels for admission.
+    A fetched document that exceeds the limit is skipped before any roots
+    are sent to the receiver. Java's stream service submits text through
+    the same path.
+
+- id: SOUND-BUFFER-PCM-CHANNEL-PLANES
+  nodes: [BufferAudioSource, AudioDestination]
+  clause: "16.4.5"
+  severity: major
+  status: fixed
+  summary: Authored BufferAudioSource PCM keeps its separate channels through the SDK and built-in DSP.
+  note: >-
+    Consecutive channel planes share a frame count and playback cursor.
+    The buffer reports frames and channel count. The WAV decoder converts
+    interleaved file data into the same planar layout.
+
+- id: SOUND-BUFFER-TIMING
+  nodes: [BufferAudioSource]
+  clause: "16.4.5"
+  severity: major
+  status: fixed
+  summary: BufferAudioSource computes the PCM duration and clamps out-of-range loop endpoints.
+  note: >-
+    Frame count and the PCM sample rate determine the reported duration
+    for authored and decoded samples. An oversized loop end stops at the
+    buffer end. An oversized loop start begins at the final playable
+    frame, which repeats when the interval collapses there.
+
+- id: PROFILE-PROTO-LEXICAL-DEPTH
+  nodes: [ProtoInstance, Inline, Group]
+  clause: "4.4.4.3–4.4.4.4, E.6 Table E.4, F.6 Table F.4"
+  severity: minor
+  status: fixed
+  summary: Strict Immersive and Full validation counts five lexical PROTO definition levels per X3D 4.0 source.
+  note: >-
+    Count the outer definition as level one and count each definition
+    authored in its scope, including definitions placed inside body nodes.
+    A reference to a sibling or loaded EXTERNPROTO does not add to that
+    depth. Inline and selected EXTERNPROTO sources are checked against
+    their own edition and profile. An external depth diagnostic survives
+    expansion when a local wrapper and an external instance share a
+    primary node.
+
+- id: PROFILE-FULL-NURBS-CAPACITIES
+  nodes: [ContourPolyline2D, NurbsCurve, NurbsCurve2D, NurbsPatchSurface, NurbsSweptSurface, NurbsSwungSurface, NurbsTextureCoordinate, NurbsTrimmedSurface]
+  clause: "F.5 Table F.3, F.6 Table F.4, 27.2.3, 27.3.2, 27.4.2, 27.4.10–27.4.13"
+  severity: low
+  status: fixed
+  kind: interpretation
+  summary: Full-profile NURBS checks the 1,500-control-point file limit and supports order 30 for curves and surfaces with order fields.
+  note: >-
+    Use the authored control-point list or declared surface net. Swept and
+    swung surfaces supply separate curve lists through their component
+    fields. Their derived grid is tessellation data. ContourPolyline2D
+    contributes piecewise-linear points and has no spline order field.
+    The control-point capacity allows one weight per point and the
+    additional knots required by order, independently along each surface
+    axis. Knot-vector fallback and general MFDouble file capacity both
+    remain applicable.
+
+- id: PROFILE-FULL-NUMERIC-NODE-FILE-LIMITS
+  nodes: [Script, ElevationGrid, GeoElevationGrid, IntegerSequencer, Group, NurbsTrimmedSurface]
+  clause: "F.5 and F.6, Tables F.3 and F.4"
+  severity: minor
+  status: fixed
+  summary: Full-profile validation diagnoses oversized authored numeric and node arrays using the named field limits.
+  note: >-
+    The SDK counts authored values, including each occurrence of a USE in a
+    node list. It applies the declaration's profile to lists supplied through
+    IS. ElevationGrid and GeoElevationGrid heights use the 16,000-value cap,
+    trimmed NURBS surfaces use the ten-contour cap, and indexed geometry
+    retains its tighter node-specific index checks.
+
+- id: PROFILE-FULL-STRING-FILE-LIMITS
+  nodes: [Script, Text, WorldInfo, MetadataString]
+  clause: "F.5 and F.6, Tables F.3 and F.4"
+  severity: minor
+  status: fixed
+  summary: X3D 4.0 Full validation checks the UTF-8 string capacities and the Text character-count override.
+  note: >-
+    Table F.4 applies to the exact Table F.3 node set. General string limits
+    count encoded octets. Text.string permits 100 lines of 100 Unicode
+    scalar values each. URL lists retain their URL-specific count diagnostic.
+    DEF and USE are checked as names. Inline source bodies and presentation
+    attributes exposed by the codecs are handled as encoding syntax.
+
+- id: PROFILE-FULL-TUPLE-FILE-LIMITS
+  nodes: [Script, Background, TextureBackground, NurbsCurve2D, ContourPolyline2D, NurbsTextureCoordinate]
+  clause: "F.5 and F.6, Tables F.3 and F.4"
+  severity: minor
+  status: fixed
+  summary: Strict Full-profile validation checks authored color, rotation, and vector arrays and uses the applicable node-specific capacities.
+  note: >-
+    Script and shader interface arrays use the general value count. The
+    three NURBS fields that directly hold two-dimensional control points
+    use the node-specific 1,500-point limit. Coordinate and normal
+    interpolators retain their per-key check so multiple authored rows
+    can exceed the general element count in total.
+
+- id: PROFILE-FULL-MATRIX-TIME-FILE-LIMITS
+  nodes: [Script, Matrix3VertexAttribute, Matrix4VertexAttribute, ComposedShader, PackagedShader, ShaderProgram]
+  clause: "F.5 and F.6, Table F.4"
+  severity: minor
+  status: fixed
+  summary: Full-profile validation diagnoses authored matrix and time arrays beyond Annex F's file limits.
+  note: >-
+    Strict X3D 4.0 profile validation permits 256 matrices or 1,000 times in
+    the applicable built-in vertex attribute and declared Script or shader
+    fields. It uses the containing document or prototype definition's
+    profile. IS-initialized values are checked on the concrete body field.
+    Runtime event payloads remain governed by the field type.
+
+- id: PROFILE-FULL-SFDOUBLE-RANGE
+  nodes: [Script]
+  clause: "F.6, Table F.4; 5.3.4"
+  severity: low
+  status: closed
+  kind: interpretation
+  summary: Full-profile SFDouble retains the signed range and precision of its Clause 5 double-precision representation.
+  note: >-
+    Table F.4 gives the signed notation ±1e±12 and a precision of 1e−7.
+    Read this as including both signs and both exponent endpoints. Verify
+    the 1e−7 increment near unit magnitude, where it is distinguishable with
+    the Clause 5 double-precision type. Adjacent values at larger magnitudes
+    follow the spacing of that representation. The table gives the browser
+    minimum and places no restriction on the file value.
+
+- id: PROFILE-FULL-SCALAR-VECTOR-CAPACITY
+  nodes: [Script]
+  clause: "F.6, Table F.4; 5.3.16–5.3.21"
+  severity: low
+  status: closed
+  kind: interpretation
+  summary: Full-profile SFVec fields hold one fixed-size tuple and the corresponding MFVec fields support 15,000 tuples.
+  note: >-
+    Table F.4 repeats the 15,000-value entries in the scalar and multi-value
+    vector rows. Clause 5 explicitly defines the scalar fields as one
+    two-, three-, or four-component vector and defines each corresponding
+    multi-value field as zero or more vectors. Apply the capacity to the
+    multi-value field of each width and precision and retain the scalar
+    tuple definition in parsing, storage, and event delivery.
+
+- id: POINT-SIZE-RECIPROCAL
+  nodes: [PointProperties, PointSet]
+  component: Shape
+  clause: "12.4.7"
+  severity: minor
+  status: fixed
+  fields: [PointProperties.attenuation, PointProperties.pointSizeScaleFactor, PointProperties.pointSizeMinValue, PointProperties.pointSizeMaxValue]
+  summary: The reference renderers use reciprocal point attenuation before applying the authored size limits.
+  note: A zero denominator saturates at the maximum point size. The document validator diagnoses negative or nonfinite attenuation coefficients.
+
+- id: POINT-SPRITE-COORDINATES
+  nodes: [PointProperties, PointSet, Appearance]
+  component: Shape
+  clause: "12.4.7"
+  severity: minor
+  status: fixed
+  fields: [Appearance.pointProperties, Appearance.texture, Appearance.textureTransform]
+  summary: PointSet with PointProperties uses the Appearance sprite texture across each point footprint.
+  note: Sprite coordinates support texture transforms and preserve the appearance alpha controls.
+
+- id: PROFILE-PREREQUISITE-LIGHTING-LEVEL
+  nodes: [Shape, Appearance, PhysicalMaterial, DirectionalLight]
+  component: Shape
+  clause: "4.5.3, 4.6.3, 12.5, 17.5"
+  severity: major
+  status: open
+  summary: The published Shape table requires a Lighting level that X3D 4.0 leaves undefined.
+  note: >-
+    Table 12.4 requires Lighting level 4 for Shape levels 2 through 4.
+    Table 17.6 defines Lighting levels 1 through 3, and Annex F states
+    Shape level 4 and Lighting level 3 for Full. The SDK audit records both
+    published tables and reports the undefined prerequisite. See the
+    [Shape support table](https://www.web3d.org/documents/specifications/19775-1/V4.0/Part01/components/shape.html#t-supportLevels)
+    and the
+    [Lighting support table](https://www.web3d.org/documents/specifications/19775-1/V4.0/Part01/components/lighting.html#t-supportLevels).
+
+- id: CORE-HEADER-STATEMENT-ORDER
+  nodes: [WorldInfo, Inline]
+  component: Core
+  clause: "7.2.5.1"
+  severity: minor
+  status: fixed
+  summary: Strict validation reports out-of-order X3D headers in ClassicVRML and XML.
+  note: >-
+    The ClassicVRML reader records a syntax error for a misplaced or repeated
+    PROFILE and for out-of-order COMPONENT, UNIT, and META statements. The XML
+    reader checks the position and contents of head. Readers retain recoverable
+    declarations for repair, and Inline diagnostics retain the authored source.
+    JSON object members may appear in any order.
+
+- id: CORE-FILE-HEADER-REQUIRED
+  nodes: [WorldInfo]
+  component: Core
+  clause: "6.2.1, 7.2.5.2, 7.2.5.3"
+  severity: minor
+  status: fixed
+  summary: File validation requires a recognized X3D header and edition.
+  note: >-
+    The CLI now enables file-header validation, and SDK callers can set
+    ValidateOptions::fileHeader for the same checks. XML and JSON require the
+    X3D root and a supported version, and ClassicVRML requires the versioned
+    X3D descriptor with utf8. The readers retain the scenes they can recover
+    and the Browser can still parse headerless scene fragments.
+
+- id: HANIM-BVH-END-SITE-PARENT
+  nodes: [HAnimHumanoid, HAnimJoint, HAnimSegment, HAnimSite]
+  component: HAnim
+  clause: "26.3.2, 26.3.3, 26.3.5, 26.3.6"
+  severity: major
+  status: fixed
+  summary: The BVH importer places end sites inside segments attached to their joints.
+  note: >-
+    The imported humanoid's segment and site lists reference the same nodes
+    placed in its skeleton. Each segment carries its joint's end sites in
+    their original coordinate frame. The XML round-trip test validates the
+    emitted file and checks that motion still reaches the joints and sites.
+
+- id: HANIM-JOINT-LIVE-CHILDREN
+  nodes: [HAnimJoint, HAnimSegment, HAnimSite]
+  component: HAnim
+  clause: "10.2.1, 26.3.3"
+  severity: major
+  status: fixed
+  summary: X3D 4.0 live field updates enforce HAnimJoint child constraints.
+  note: >-
+    The execution context checks replacement, addition, and removal lists
+    before admitting field writes and input events. It rejects an incompatible
+    list as a whole. Duplicate nodes in a replacement list are rejected, and
+    adding an existing joint or segment keeps its position. Tests cover XML,
+    ClassicVRML, JSON, and the edition of an authored joint in a loaded Inline.
+
+- id: HANIM-JOINT-PLACEMENT-EDGES
+  nodes: [HAnimHumanoid, HAnimJoint, GeoLOD, TransformSensor]
+  component: HAnim
+  clause: "26.3.3"
+  severity: major
+  status: fixed
+  summary: X3D 4.0 checks joint placement across node fields and after prototype expansion.
+  note: >-
+    Validation covers fields such as GeoLOD.rootNode and HAnimHumanoid.skin
+    as well as grouping children. The execution context rejects an attempt
+    to install a joint as a root or to write it to an incompatible placement
+    field. Joint indexes, sensor targets, and geospatial metadata associations
+    can refer to a joint. A deferred EXTERNPROTO resolves in place so the
+    document validator can diagnose the resulting placement.
+
+- id: HANIM-JOINT-ARRAY-ADMISSION
+  nodes: [HAnimJoint]
+  component: HAnim
+  clause: "26.3.3"
+  severity: major
+  status: fixed
+  fields: [HAnimJoint.skinCoordIndex, HAnimJoint.skinCoordWeight, HAnimJoint.llimit, HAnimJoint.ulimit, HAnimJoint.stiffness]
+  summary: Authored X3D 4.0 skin weights exceeded their specified range and invalid joint arrays reached the runtime.
+  note: >-
+    Document validation reports weights outside [0, 1]. The execution context
+    checks nonnegative skin indices, the ranges of weights and stiffness, and
+    the permitted hint lengths on writes, queued inputs, and ROUTEs. Indices
+    and weights are individually writable so an application can resize both
+    fields in successive valid updates.
+
+- id: HANIM-SEGMENT-DISPLACER-RANGES
+  nodes: [HAnimSegment, HAnimDisplacer]
+  component: HAnim
+  clause: "26.3.1, 26.3.5; ISO/IEC 19774-1:2019 6.4"
+  severity: major
+  status: fixed
+  fields: [HAnimSegment.mass, HAnimSegment.centerOfMass, HAnimSegment.momentsOfInertia, HAnimDisplacer.coordIndex, HAnimDisplacer.displacements, HAnimDisplacer.weight]
+  summary: X3D 4.0 document validation missed malformed segment inertia and negative displacer indices. Live field writes accepted invalid geometry data.
+  note: >-
+    Validation requires nine inertia entries and nonnegative displacer
+    indices. On live input the context also enforces finite numeric values
+    and the nonnegative ranges of mass and inertia. A displacer can still use
+    negative weights and signed displacement vectors. Rejected writes leave
+    the previous values intact.
+
+- id: HANIM-MOTION-FIELD-RANGES
+  nodes: [HAnimMotion]
+  component: HAnim
+  clause: "26.3.4"
+  severity: major
+  status: fixed
+  fields: [HAnimMotion.startFrame, HAnimMotion.endFrame, HAnimMotion.frameIndex, HAnimMotion.frameDuration, HAnimMotion.loa, HAnimMotion.values]
+  summary: X3D 4.0 validation accepted LOA 5, and live motion fields accepted values outside their declared ranges.
+  note: >-
+    Document validation uses the declared X3D edition to reject LOA 5 in 4.0.
+    The execution context enforces nonnegative startFrame and endFrame,
+    positive finite frame durations, finite sample values, and LOA -1
+    through 4 on direct, queued, and routed inputs. Signed frame increments
+    are allowed. frameIndex uses the normalization specified in ISO/IEC 19774-2.
+
+- id: HANIM-MOTION-FRAME-SELECTION
+  nodes: [HAnimMotion]
+  component: HAnim
+  clause: "26.3.4; ISO/IEC 19774-2:2019 6.3"
+  severity: major
+  status: fixed
+  fields: [HAnimMotion.frameIndex, HAnimMotion.frameCount, HAnimMotion.next, HAnimMotion.previous]
+  summary: Frame selections could reach observers and ROUTEs out of range, and a manual step could use an earlier frame selection.
+  note: >-
+    Live writes clamp negative frameIndex to zero and values beyond the motion
+    data to the last frame. The runtime derives the bound from the current
+    channel and value arrays, including before frameCount is first emitted.
+    Immediate writes, queued events, ROUTEs, and retained ingress all use the
+    normalized value. Each manual step starts from the most recent selection
+    or earlier step in the same timestamp.
+
+- id: HANIM-MOTION-FRAME-BOUNDARIES
+  nodes: [HAnimMotion]
+  component: HAnim
+  clause: "26.3.4; ISO/IEC 19774-2:2019 6.3"
+  severity: major
+  status: fixed
+  fields: [HAnimMotion.startFrame, HAnimMotion.endFrame, HAnimMotion.frameIndex, HAnimMotion.frameCount, HAnimMotion.next, HAnimMotion.previous]
+  summary: Motion playback and codecs lost the distinction between omitted and explicit frame selections.
+  note: >-
+    The generated HAnimMotion records whether endFrame was supplied.
+    An omitted endFrame follows frameCount minus one when frames are
+    available. An explicit zero survives typed writes, PROTO clones,
+    XML, JSON, and ClassicVRML. glTF baking uses the same interval.
+    next and previous follow the authored endpoints and wrap in both
+    ascending and descending intervals. When frameIndex is omitted,
+    playback and glTF export begin at startFrame. The codecs and PROTO
+    clones preserve an explicit frameIndex of zero. The runtime computes
+    frameCount for standalone motions and bounds the live frame fields
+    against available samples, including after sample replacement.
+
+- id: HANIM-HUMANOID-REFERENCE-FIELDS
+  nodes: [HAnimHumanoid]
+  component: HAnim
+  clause: "26.3.2"
+  severity: major
+  status: fixed
+  fields: [HAnimHumanoid.skeleton, HAnimHumanoid.joints, HAnimHumanoid.segments, HAnimHumanoid.sites, HAnimHumanoid.viewpoints, HAnimHumanoid.motions, HAnimHumanoid.version, HAnimHumanoid.loa]
+  summary: X3D 4.0 humanoids accepted incompatible reference nodes and HAnim 2.1 as their version.
+  note: >-
+    The validator and execution context apply the six skeleton and animation
+    reference types and the HAnim 2.0 version constraint. Live LOA writes
+    respect the X3D 4.0 range. The codec round trip preserves informational
+    fields and the identity of DEF/USE references to placed nodes.
+
+- id: HANIM-BIND-POSE-FIELDS
+  nodes: [HAnimHumanoid]
+  component: HAnim
+  clause: "26.3.2; ISO/IEC 19774-1:2019 6.2"
+  severity: major
+  status: fixed
+  fields: [HAnimHumanoid.skeletalConfiguration, HAnimHumanoid.jointBindingPositions, HAnimHumanoid.jointBindingRotations, HAnimHumanoid.jointBindingScales, HAnimHumanoid.skin, HAnimHumanoid.skinCoord, HAnimHumanoid.skinNormal, HAnimHumanoid.skinBindingCoords, HAnimHumanoid.skinBindingNormals]
+  summary: Bind-pose configuration, scale, and node types were unchecked in X3D 4.0.
+  note: >-
+    Authored BASIC humanoids omit the five custom bind fields, and custom
+    configurations supply at least one. Each present joint array can supply
+    one value for every joint or values in joints-list order. Document and live
+    field checks enforce the declared node types and positive finite scales.
+    The skin grammar's IndexedFanSet is read as IndexedTriangleFanSet (§11.4.7).
+    Tests cover an independent coordinate and normal source, the renderer
+    palette, and CPU deformed positions before and after a live coordinate edit.
+
+- id: HANIM-SUPPORT-BIND-FIELD-NAMES
+  nodes: [HAnimHumanoid]
+  component: HAnim
+  clause: "26.3.2, 26.4 Table 26.2"
+  severity: minor
+  status: closed
+  fields: [HAnimHumanoid.skinBindingCoords, HAnimHumanoid.skinBindingNormals]
+  summary: Table 26.2 lists two optional Level 1 fields with singular names.
+  note: >-
+    The support table refers to skinBindingCoords and skinBindingNormals, the
+    names in the node grammar and X3D 4.0 Unified Object Model. The SDK
+    exposes those names in the generated bindings and codecs.
+
+
+- id: SOUND-MERGER-OUTPUT-WORDING
+  nodes: [ChannelMerger]
+  clause: "16.2.5, 16.3.1, 16.4.6"
+  severity: major
+  status: closed
+  kind: interpretation
+  summary: ChannelMerger assembles mono child slots into one multichannel output stream.
+  note: >-
+    Read the single output in §16.4.6 as a stream containing one channel
+    per input slot before channel-width conversion. §16.2.5 maps the
+    X3D effects graph to the corresponding Web Audio interfaces, and
+    §16.3.1 describes both splitting and merging the channels of a
+    stream. The Web3D SplitChannels example recombines two selected
+    channels in one stream, and Web Audio ChannelMergerNode connects the
+    children to indexed inputs. Native tests exercise exact
+    channel identity, stereo downmix in a slot, and an empty slot.
+
+    [Web Audio ChannelMergerNode](https://www.w3.org/TR/2021/REC-webaudio-20210617/#ChannelMergerNode),
+    [Web3D SplitChannels](https://web3d.org/x3d/content/examples/X3dForAdvancedModeling/AudioSpatialSound/SplitChannels.html).
+
+- id: SOUND-SPLITTER-OVERSIZED-BYPASS
+  nodes: [ChannelSplitter]
+  clause: "16.3.1, 16.4.8"
+  severity: minor
+  status: fixed
+  summary: A disabled ChannelSplitter forwards the input to every declared receiver.
+  note: >-
+    Each output keeps its positional index. Enabled taps beyond the
+    supported bus width emit silence. When disabled, all taps bypass
+    selection and gain, including taps beyond the bus width.
+
+
+- id: SOUND-ANALYSER-TIMING-AND-GAIN
+  nodes: [Analyser]
+  clause: "16.4.1"
+  severity: major
+  status: fixed
+  summary: Analyser passes PCM through while its gain and timing change the measurements.
+  note: >-
+    The implementation follows the final paragraph, which states the
+    effect of the inherited fields specifically. The introductory paragraph
+    mentions gain as an exception to pass-through. In the implemented
+    reading gain scales the captured analysis samples, and starting,
+    pausing, resuming, and stopping affect capture without muting the bus.
+
+
+- id: SOUND-COMPRESSOR-ENVELOPE
+  nodes: [DynamicsCompressor]
+  clause: "16.4.11"
+  severity: major
+  status: fixed
+  summary: DynamicsCompressor follows the stated knee, attack, release, and reduction behavior.
+  note: >-
+    A quadratic knee starts above threshold and meets the ratio portion
+    with a continuous slope. The gain moves at the stated rate in
+    decibels without overshooting its target. A silent input block
+    reports zero reduction. The scene field exposes nonnegative
+    attenuation, as specified by the Part 1 table, while backend
+    measurements retain signed decibel gain change.
+
+- id: SOUND-COMPRESSOR-INPUT-DOMAINS
+  nodes: [DynamicsCompressor]
+  component: Sound
+  clause: "16.4.11"
+  severity: minor
+  status: closed
+  kind: interpretation
+  summary: The SDK uses the Web Audio and X3D UOM threshold and ratio domains.
+  note: >-
+    The Part 1 table lists a nonnegative threshold range alongside its
+    negative default. It also allows a zero ratio, for which the curve
+    slope is undefined. For these two fields the SDK follows the X3D
+    4.0 UOM and section 1.19.2 of the dated Web Audio Recommendation
+    (17 June 2021), which agree on inclusive bounds of -100 to 0 dB
+    for threshold and 1 to 20 for ratio. The interpretation preserves
+    the authored defaults and fields' units. Native tests exercise
+    boundary acceptance, typed setter rejection, document range
+    diagnostics, and audible behavior at the boundaries.
+
+
+- id: SOUND-CONVOLVER-NORMALIZE-LATCH
+  nodes: [Convolver]
+  clause: "16.4.9"
+  severity: minor
+  status: fixed
+  summary: Convolver captures the normalization flag when the impulse response is written.
+  note: >-
+    Changing the flag alone leaves the installed response in place.
+    At runtime the same buffer value written again installs the response
+    under the flag in effect at that write. The initial graph uses the
+    authored buffer and normalize fields together.
+
+- id: SOUND-CONVOLVER-BUFFER-LAYOUT
+  nodes: [Convolver]
+  clause: "16.4.9"
+  severity: minor
+  status: open
+  summary: Convolver describes multiple PCM channel planes without a field for their count.
+  note: >-
+    The Part 1 declaration and both checked-in 4.0 and draft 4.1
+    object models specify a flat MFFloat without its impulse-response
+    plane count. Web Audio carries the count in AudioBuffer. The standard X3D
+    graph can express a stereo response matrix using four mono
+    convolvers, explicit routing, and ChannelMerger. That graph and
+    the built-in mono interpretation are verified, while the flat
+    buffer's multichannel representation remains open.
+
+    [Web Audio response configurations](https://www.w3.org/TR/2021/REC-webaudio-20210617/#channel-configurations-for-input-impulse-response-and-output).
+
+- id: SOUND-LISTENER-LAYER-ROUTING
+  nodes: [ListenerPointSource, SpatialSound, Layer]
+  clause: "16.4.13"
+  severity: major
+  status: fixed
+  summary: Spatial sounds can use different active listeners in different layers.
+  note: >-
+    The runtime selects the first active listener enrolled in the
+    panner's own layer, falling back to that layer's view. A host
+    override still applies to all layers. Switching listener identity
+    clears the motion history of the affected panner.
+
+
+- id: SOUND-PERIODICWAVE-CUSTOM-HARMONICS
+  nodes: [PeriodicWave, OscillatorSource]
+  clause: "16.4.15, 16.4.16"
+  severity: major
+  status: fixed
+  summary: Custom waveforms retain the supplied coefficients and normalize high harmonics.
+  note: >-
+    An omitted array supplies zeros and coefficient zero is ignored.
+    An oversampled Fourier grid measures the peak without sampling
+    high harmonics away. The renderer omits harmonics above the
+    Nyquist limit for the current oscillator frequency and render rate.
+    Retuning preserves phase and restarting a stopped oscillator
+    starts the phase at zero.
+
+
+- id: SOUND-PERIODICWAVE-BUILTIN-AND-LENGTHS
+  nodes: [PeriodicWave, OscillatorSource]
+  clause: "16.4.16"
+  severity: major
+  status: fixed
+  summary: Built-in waves follow the reference Fourier phase and custom waves validate their supplied lengths.
+  note: >-
+    The built-in oscillator plays the Web Audio sine coefficients
+    through the available Nyquist range. Discontinuous waves use a
+    band-limited wavetable with a common normalization across pitches.
+    A custom wave uses either supplied coefficient array on its own.
+    When both are supplied the lengths must match. The runtime emits
+    silence while edits leave a custom coefficient pair invalid.
+
+
+
+- id: SOUND-CLASSIC-MEDIA-MIX
+  nodes: [Sound, AudioClip, MovieTexture]
+  clause: "16.4.17"
+  severity: major
+  status: fixed
+  summary: Classic Sound validates its media source and preserves the channel identities of mixed inputs.
+  note: >-
+    The concrete source types follow the clause prose. Graph children can
+    supply audio on their own. The built-in panner applies distance and
+    intensity to every channel and spatial panning adjusts the existing
+    left and right channels without mixing them. Zero intensity mutes
+    and positive values follow the recommended decibel ramp.
+
+
+
+- id: SOUND-TRANSFORMED-ATTENUATION
+  nodes: [Sound]
+  clause: "16.2.3, 16.4.17"
+  severity: major
+  status: fixed
+  summary: Classic Sound evaluates its asymmetric attenuation ellipsoids through ancestor transforms.
+  note: >-
+    The scene runtime supplies local listener geometry. The backend evaluates
+    the distance ratio in that frame and uses world coordinates for panning.
+    PCM checks cover unequal scale, nested rotation, live changes to scale
+    and radii, and front, back and oblique listener rays. The outer boundary
+    reaches minus 20 decibels. When the two boundaries coincide, the inner
+    full-level rule applies at the shared boundary.
+
+
+
+- id: SOUND-TRAVERSAL-CONTINUITY
+  nodes: [Sound, Switch, LOD]
+  clause: "16.4.17"
+  severity: major
+  status: fixed
+  summary: Classic Sound follows scene traversal and retains playback phase while its destination is muted.
+  note: >-
+    The scene visibility walk supplies the first traversed placement of
+    each classic Sound, including its world frame and layer. Hidden voices
+    do not take a voice-budget slot. The built-in backend still pulls the
+    muted destination's input graph when rendering, preserving PCM phase
+    across changes to Switch choice, LOD level and grouping visibility.
+
+
+
+- id: SOUND-CLASSIC-PAN
+  nodes: [Sound, SpatialSound]
+  clause: "16.2.3, 16.4.17, 16.4.18"
+  severity: major
+  status: fixed
+  summary: Classic Sound applies the squared stereo panning factors from the listener's horizontal angle.
+  note: >-
+    Figure 16.1 sets the centre at the front and rear and full pan at
+    either side. The built-in backend interpolates the pan control
+    linearly in azimuth between those directions. Elevation is excluded
+    by the horizontal projection. SpatialSound uses its equal-power or
+    HRTF path.
+
+
+- id: SOUND-VOICE-RECENCY-AND-LEVEL
+  nodes: [Sound, SpatialSound]
+  clause: "16.2.2"
+  severity: major
+  status: fixed
+  summary: Voice ranking compares start times directly and uses authored intensity times attenuation for classic Sound.
+  note: >-
+    For equally high-priority cues, comparing start times gives the
+    recency ordering without rounding unequal cue ages together.
+    The media in Sound.source supplies that start time when assigned.
+    Classic Sound uses its authored intensity in the third sorting key,
+    with the recommended decibel mapping applied during playback.
+
+
+
+- id: SOUND-SPATIAL-PANNER
+  nodes: [SpatialSound]
+  clause: "16.4.17, 16.4.18"
+  severity: major
+  status: fixed
+  summary: SpatialSound follows the Web Audio azimuth and stereo mixing law and applies the X3D distance cap.
+  note: >-
+    The equal-power path mixes inputs to at most two channels before
+    panning about the horizontal listener axis. The structural HRTF
+    remains selectable. The X3D maxDistance prose caps distance in all
+    three attenuation laws. The SDK uses the Web Audio zero-reference
+    rule for inverse and exponential models, and the Web Audio limiting
+    gain at a linear boundary with coincident distances. An inverted
+    distance interval has unity gain. SpatialSound shares Sound's
+    intensity mapping. PCM evidence covers both cone boundaries and
+    the gain between them.
+
+
+
+- id: SOUND-LIVE-MEDIA-BRIDGE
+  nodes: [MicrophoneSource, StreamAudioSource, StreamAudioDestination]
+  clause: "16.4.14, 16.4.19, 16.4.20"
+  severity: major
+  status: fixed
+  summary: The SDK exposes the live stream channel count and delivers PCM through the application media hooks.
+  note: >-
+    The 4.0 and 4.1 field tables declare StreamAudioSource.channelCount.
+    The generator adds that output to both models and the runtime
+    publishes the latest width measured by the built-in backend.
+    A replaced or unavailable input resets its width until new PCM
+    is available. Native checks exercise a route from the output,
+    source and sink identifier updates, scene removal, reattachment,
+    and a microphone opener that declines capture. The application
+    owns device permission and MediaStream track selection and
+    publication.
+
+
+
+- id: SOUND-WAVESHAPER-LIVE-CURVE
+  nodes: [WaveShaper]
+  clause: "16.3.4, 16.4.21"
+  severity: major
+  status: fixed
+  summary: WaveShaper applies changes to its inputOutput curve during playback.
+  note: >-
+    The backend accepts curve edits at the existing audio graph boundary.
+    NONE, 2X and 4X preserve channel separation during shaping.
+    An empty curve skips shaping and applies gain while enabled.
+    Entering or leaving empty-curve bypass clears oversampling history.
+    Disabled playback passes graph inputs through unmodified.
+
+
+
+- id: SOUND-AUDIOCLIP-PCM-LIFECYCLE
+  nodes: [AudioClip, Sound]
+  clause: "16.4.2"
+  severity: major
+  status: fixed
+  summary: AudioClip reloads changed URLs and enters newly decoded PCM at the current playback phase.
+  note: >-
+    The SDK replaces the selected buffer when the authored URL or load
+    field changes and publishes the unpitched duration, or minus one
+    while that resource is unavailable. An auto-refresh can retain
+    the last decoded PCM while it retries. A newly available buffer
+    uses the current elapsed time and captured pitch for its initial
+    sample. Non-looping PCM ends after a single pass even when a render
+    block extends past the end. Native tests cover fallback, delayed
+    availability, replacement, exact PCM cycle endpoints, and positive
+    pitch.
+
+
+
+- id: SOUND-AUDIOCLIP-SCENE-CLOCK
+  nodes: [AudioClip]
+  clause: "16.4.2"
+  severity: major
+  status: fixed
+  summary: An already decoded AudioClip resumes at the scene's playback phase after skipped audio pulls.
+  note: >-
+    The backend aligns new or discontinuous pulls to the clip's elapsed
+    scene time and captured pitch. Each render advances its cursor until
+    the scene supplies a different clock value. Agreement within half an
+    output sample preserves the continuous cursor, including Doppler
+    phase. The media clock excludes paused time. Exact PCM tests cover the
+    first pull, repeated pulls at one timestamp, loop wrap and resume.
+
+
+- id: SOUND-BIQUAD-RESPONSE
+  nodes: [BiquadFilter]
+  clause: "16.4.4, Table 16.2"
+  severity: major
+  status: fixed
+  summary: The SDK renders all eight BiquadFilter responses and applies authored dB gain to shelves and peaking.
+  note: >-
+    The built-in backend previously treated gain as an output multiplier
+    and left the three equalizer responses flat. The native regression
+    measures pass and stop bands, detuned center frequency, Q, allpass
+    phase, the shelf and peak boost or cut, and a live change in type
+    and gain. Table 16.2 leaves the shelf slope unspecified and excludes
+    qualityFactor for shelves. The backend uses the monotonic S = 1
+    shelf from the W3C Audio EQ Cookbook.
+
+
+- id: SOUND-AUDIODESTINATION-CAPACITY
+  nodes: [AudioDestination]
+  clause: "16.4.3"
+  severity: major
+  status: fixed
+  summary: The audio graph applies the live destination channel capacity and reports the resulting channel count.
+  note: >-
+    The authored field defaults to two and can change through the event cascade.
+    The DSP clamps the destination mix to its capacity, fills lanes beyond
+    that limit with silence for fixed-width host pulls, and clears activity
+    at zero capacity. Tests exercise stereo and quad output, a mono limit,
+    zero capacity, reopening, and a change to the selected device ID. OS
+    or browser endpoint selection and playback are application duties.
+
+
+- id: SOUND-DELAY-LIVE-GAIN
+  nodes: [Delay]
+  clause: "16.2.5, 16.3.4, 16.4.10"
+  severity: major
+  status: fixed
+  summary: Delay applies signed linear gain changes to its output during playback.
+  note: >-
+    Delay previously initialized gain on creation and skipped it on
+    subsequent updates. It now uses the common processor parameter update.
+    The native regression observes inversion, mute, and return to unity
+    on a known PCM sample while editing the source, channel selector,
+    delay, gain processor, and destination independently.
+
+
+- id: SOUND-CHANNEL-MIXING-INTERPRETATION
+  nodes: [Gain, ChannelSelector]
+  component: Sound
+  clause: "16.2.5"
+  severity: low
+  status: closed
+  kind: interpretation
+  summary: Channel count mode selects the bus width and channel interpretation controls sample mapping.
+  note: >-
+    The Part 1 list describes discrete channel placement under EXPLICIT
+    and refers to an exact channel count under DISCRETE. Read the width
+    and mapping settings independently, consistent with the dated
+    Web Audio Recommendation of 17 June 2021, sections 1.5.1 and 4.
+    EXPLICIT with SPEAKERS uses the speaker equations at the selected
+    width. DISCRETE copies matching lanes for each of the three width
+    modes. Unrecognized speaker layouts use the same discrete mapping.
+    The native checks read each lane after mixing and cover every
+    directed conversion between mono, stereo, quad and 5.1.
+
+
+- id: SOUND-PROPAGATION-COLLISION-SURFACE
+  nodes: [Collision, AcousticProperties]
+  clause: "16.2.4"
+  severity: major
+  status: fixed
+  summary: A collision ray retains the chosen proxy placement and its transformed surface normal.
+  note: >-
+    The existing collision traversal prefers a proxy over the visible
+    descendants. It now preserves the hit path, normal, and texture
+    coordinate. The test traces a ray past a nearer visible child to
+    a transformed proxy and resolves that proxy's live acoustic
+    coefficients. Audible propagation is supplied by the host backend.
+
+
+- id: SOUND-TABLE-SUPPORT-LEVELS
+  nodes: [AudioClip, Sound, ListenerPointSource, SpatialSound]
+  component: Sound
+  clause: "16.5, Table 16.3"
+  severity: low
+  status: closed
+  kind: interpretation
+  summary: X3D 4.0 Sound follows the three support levels enumerated in Table 16.3.
+  note: >-
+    The introductory sentence describes one level, while the table
+    explicitly defines three levels, gives their Core and Time
+    prerequisites, and distinguishes optional Doppler at level 2
+    from full support at level 3. The SDK records the table levels
+    for declaration admission and prerequisite auditing. Accepting
+    a document with an optional field does not require a host to
+    implement that field at the lower level.
+
+
+- id: SOUND-LISTENER-GRAPH-OUTPUT
+  nodes: [ListenerPointSource, Sound, SpatialSound, StreamAudioDestination]
+  clause: "16.4.13"
+  severity: major
+  status: fixed
+  summary: A connected ListenerPointSource feeds audio at its own pose into the downstream graph.
+  note: >-
+    Previously the node only supplied a pose to the audible scene.
+    A connected listener now has a mix of its layer's scene emitters.
+    It shares their authored audio nodes but evaluates its own panner
+    geometry and output gain. Tests capture two different poses to
+    independent destinations, including a processing node before a
+    sink, and check that a classic Sound recording and audible output
+    keep independent PCM playback cursors.
+
+
+- id: SOUND-LISTENER-SHARED-INPUT
+  nodes: [ListenerPointSource, MicrophoneSource, StreamAudioSource, StreamAudioDestination]
+  clause: "16.4.13, 16.4.19, 16.4.20"
+  severity: major
+  status: fixed
+  summary: Simultaneous listener recordings and audible destinations share a single live input block.
+  note: >-
+    The stream render used to pull the graph once per destination,
+    consuming different input frames even when destinations listened
+    to the same source. The built-in backend now groups the destination
+    renders into one block. The native test uses distinct PCM for each
+    microphone or incoming stream read and checks two listener poses,
+    repeated output from one listener, and simultaneous audible playback.
+
+
+- id: SOUND-LISTENER-CAPTURE-PLACEMENTS
+  nodes: [ListenerPointSource, Sound, SpatialSound]
+  clause: "16.4.13, 16.4.17"
+  severity: major
+  status: fixed
+  summary: Listener recordings spatialize the traversed placements of shared emitters.
+  note: >-
+    Listener capture previously picked a single placement for each
+    emitter, and its live panner updates treated the classic ellipsoid
+    model as inverse distance. Capture now keeps a panner for each
+    traversed path in the listener's layer and uses the appropriate
+    attenuation model. The tests check live gating with continuous PCM
+    phase, independent layer recordings, tracked motion, and Doppler
+    reset across a viewpoint bind.
+
+
+- id: SOUND-AUDIBLE-SHARED-PLACEMENTS
+  nodes: [Sound, SpatialSound]
+  clause: "4.4.3, 16.4.17, 16.4.18, 35.4.2"
+  severity: major
+  status: fixed
+  summary: Audible playback mixes all traversed placements of a shared scene emitter.
+  note: >-
+    Each traversed path uses its own transform and layer listener pose.
+    Playback mixes the paths into the existing destination for that
+    emitter. Each emitter counts once against the voice budget and is
+    ranked by its strongest audible placement. Hiding an existing path
+    through Switch, LOD, or layer traversal gates its output and keeps
+    the source advancing so it can resume in phase.
+
+
+- id: SOUND-PROCESSOR-TAIL-BOUNDARY
+  nodes: [BiquadFilter, Convolver, Delay, DynamicsCompressor, WaveShaper]
+  clause: "16.3.4"
+  severity: minor
+  status: fixed
+  summary: A stopped processor's tail ends at the authored duration within a render block.
+  note: >-
+    The built-in backend used to process silent input for the entire
+    final render block. It now processes only frames inside the tail
+    interval and pads the rest of the output block with silence. The
+    stereo regression observes the same 375-frame tail in a single
+    oversized pull and across two uneven pulls.
+
+
+- id: SOUND-TAIL-AFTER-INPUT
+  nodes: [BiquadFilter, Convolver, Delay, DynamicsCompressor, WaveShaper]
+  clause: "16.3.4"
+  severity: major
+  status: fixed
+  kind: interpretation
+  summary: An active processor uses its authored tailTime when its last input stops supplying frames.
+  note: >-
+    The Sound processor tail applies when its input stream ends. Active
+    sources can supply zero samples as ordinary PCM, consistent with
+    the Web Audio graph lifetime distinction between silence and an
+    inactive source. A finite buffer can end within a render block.
+    Mixing propagates the longest available input through the bus so
+    the tail starts after the last input frame. A downstream processor
+    can still receive the frames of an upstream processor's tail.
+
+
+- id: AUDIOCLIP-PROFILE-FILE-LIMIT
+  nodes: [AudioClip]
+  clause: "9.2.2, 9.3.2, 16.4.2, E.5, F.5"
+  severity: major
+  status: fixed
+  summary: Resource-aware profile validation checks AudioClip PCM WAV format and source duration.
+  note: >-
+    The validator uses the caller's resolver and the authoring
+    document's base. A browser with required PCM WAV support follows
+    URL order, skipping unavailable or uninterpretable formats. The
+    first readable PCM WAV is measured by its stored frame count and
+    sample rate. The thirty-second bound applies before pitch, looping
+    and deferred playback. Pending data stays unverified, which avoids
+    selecting a later candidate while an earlier one is outstanding.
+
+
+- id: PROFILE-ANNEX-STRINGS-AND-GROUPS
+  nodes: [WorldInfo, Text, Group, Transform]
+  clause: "B.5, B.6, C.5, C.6, D.5, D.6, E.5, E.6, F.5, F.6, H.5, H.6, M.5, M.6"
+  severity: major
+  status: fixed
+  summary: The strict validator uses the published annex node sets for string and group child limits.
+  note: >-
+    General string limits apply to nodes listed in each X3D 4.0
+    annex. Text retains its node-specific character and string counts,
+    and the validator checks UTF-8 octets on other strings and counts
+    ordered entries in MFString. The checks follow Inline source
+    profiles and both default and initialized PROTO fields. Group and
+    Transform reject one child beyond 500 for the applicable profiles
+    with that limit. CADInterchange's separate ceiling is 16,777,216
+    children. The native tests verify 501 is accepted there and leave
+    the exact CADInterchange capacity open in the ledger.
+
+
+- id: PROFILE-ANNEX-ARRAY-CAPACITIES
+  nodes: [MetadataDouble, MetadataFloat, MetadataInteger, MetadataSet, Script, ElevationGrid, NormalInterpolator, TextureCoordinate4D, PixelTexture3D]
+  clause: "B.6, C.6, D.6, E.6, F.6, H.6, M.6"
+  severity: major
+  status: fixed
+  summary: Strict X3D 4.0 validation checks general array capacities using typed values and node-specific limits.
+  note: >-
+    The annex array counts apply to the authored values of the nodes
+    listed by each profile. The typed reader counts complete tuples
+    and the same limits apply to declared IS defaults and initialized
+    values. Specific limits retain larger coordinate and geometry
+    buffers, Immersive grid heights, and MedicalInterchange volume
+    and texture payloads. Where the node table gives no per-key
+    exception, interpolator arrays use their general field capacities.
+    Some profiles have no listed standard field of a particular type.
+    Tests exercise those shared type rules through a listed Script
+    where available. The large CADInterchange node-specific
+    capacities remain tracked separately.
+
+
+- id: CAD-GROUP-CHILD-BOUNDARY
+  nodes: [Group, Transform]
+  clause: "H.6 Table H.4"
+  severity: major
+  status: closed
+  summary: CADInterchange supports the published authored group child boundary through the SDK.
+  note: >-
+    The opt-in native test parses a Classic document containing
+    16,777,216 distinct Group children, with maxNodes raised to
+    16,777,217 for the parent and its children. Strict validation
+    accepts that tree and reports a range error after one more
+    distinct child is authored. The configured browser's rendering
+    and presentation capacity remains with the application.
+
+- id: LIGHT-PROFILE-AUTHORED-CAPACITY
+  nodes: [DirectionalLight, PointLight, SpotLight]
+  component: Lighting
+  clause: "B.6, C.6, D.6, E.6, F.6, H.6, M.6"
+  severity: major
+  status: fixed
+  summary: Strict profile validation reports a provable ninth simultaneous authored light.
+  note: >-
+    Previously, x3d validate accepted an Interchange file with nine
+    enabled DirectionalLight nodes and a lit Box in one Group.
+    Strict X3D 4.0 profile validation now counts enabled eligible
+    placements within the initial authored presentation. Disabled
+    lights, unselected Switch branches and unlisted layers
+    contribute nothing. Repeated references under one parent share
+    a placement. Different parents place the light separately.
+    Inline files retain their own profile and capacity scope.
+    For a viewer-dependent LOD, the validator uses the minimum
+    across alternatives to establish a proven excess. Use the live check in LIGHT-PROFILE-ACTIVE-CAPACITY to inspect a
+    viewer-dependent or event-driven state.
+
+- id: LIGHT-PROFILE-ACTIVE-CAPACITY
+  nodes: [DirectionalLight, PointLight, SpotLight, Switch, LOD, GeoLOD]
+  component: Lighting
+  clause: "B.6, C.6, D.6, E.6, F.6, H.6, M.6"
+  severity: major
+  status: fixed
+  summary: The SDK checks the simultaneous-light file limit in an observed runtime state.
+  note: >-
+    The authored validator establishes the limit where a static
+    count is provable. Runtime clients can call validateActiveLighting
+    after a tick to check the selected state using its current layer
+    viewers. Tests exercise repeated valid and invalid transitions
+    after ROUTEs, viewer moves, child edits, Switch selection,
+    prototype placement and GeoLOD tile changes. The live check
+    uses each loaded source's edition and profile and reports when
+    traversal is incomplete. The author or host chooses the states
+    to exercise if future behavior depends on script or viewer inputs.
+
+- id: LIGHT-PROFILE-COUNT-SCOPE
+  nodes: [DirectionalLight, PointLight, SpotLight]
+  component: Lighting
+  clause: "17.2.1, 35.2.2–35.2.3 and the 4.0 profile annex limits"
+  severity: minor
+  status: closed
+  kind: interpretation
+  summary: The authored count applies to enabled placements per presentation layer and per source file.
+  note: >-
+    The [Interchange annex](https://www.web3d.org/specifications/X3Dv4/ISO-IEC19775-1v4-IS/Part01/interchange.html#t-OtherLimitations)
+    specifies a simultaneous-light file limit and a browser minimum.
+    The [Web3D working-group discussion](https://web3d.org/pipermail/x3d-public_web3d.org/2020-December/014226.html)
+    treats per-shape counting as a relaxation of simultaneous
+    enablement. Count enabled placements together even when their
+    grouping scopes or positional influence differ. Apply the limit
+    to each authored layer subscene because
+    [35.2.2 and 35.2.3](https://www.web3d.org/specifications/X3Dv4/ISO-IEC19775-1v4-IS/Part01/components/layering.html)
+    describe ordered render passes and independent subscenes. This
+    interpretation retains the agreed one-based explicit layer
+    ordinals and the per-source boundary of the annex file limit.
+
+- id: LIGHT-ENVIRONMENT-EDITION
+  nodes: [EnvironmentLight]
+  component: Lighting
+  clause: "17.4, 17.5 Table 17.6"
+  severity: minor
+  status: closed
+  kind: interpretation
+  summary: The EnvironmentLight row in X3D 4.0 Table 17.6 is an editorial error.
+  note: >-
+    X3D 4.0 Section 17.4 and its UOM omit a concrete EnvironmentLight
+    definition. The [X3D 4.1 draft's Table 17.6](https://www.web3d.org/specifications/X3Dv4Draft/ISO-IEC19775-1v4.1-CD/Part01/components/lighting.html)
+    explicitly identifies its listing in X3D 4.0 as incorrect and
+    proposes the node for 4.1. The SDK's edition check follows the
+    concrete definitions and reports EnvironmentLight as 4.1 content.
+    Lighting Level 3 presentation checks still apply to the lights
+    and shading models defined in X3D 4.0.
+
+- id: LIGHT-SPOT-AUTHORED-ANGLE
+  nodes: [SpotLight]
+  fields: [SpotLight.beamWidth, SpotLight.cutOffAngle]
+  component: Lighting
+  clause: "4.3.6, 17.4.3"
+  severity: major
+  status: fixed
+  summary: SpotLight document validation uses the declared angle unit and includes the half-pi boundary.
+  note: >-
+    The generated range checks compared authored cone angles directly
+    to the rounded UOM bound 1.570796. This reported a valid 45-degree
+    beam and 90-degree cutoff as out of range, and rejected the
+    float32 representation of pi/2 even in radians. The reader's
+    range collector checks both authored fields in radians, retains
+    the open lower bound, and leaves omitted defaults in radians.
+    The typed setter and prototype cases are recorded in LIGHT-SPOT-TYPED-ANGLE and LIGHT-SPOT-PROTO-ANGLE.
+
+- id: LIGHT-SPOT-TYPED-ANGLE
+  nodes: [SpotLight]
+  fields: [SpotLight.beamWidth, SpotLight.cutOffAngle]
+  component: Lighting
+  clause: "17.4.3"
+  severity: major
+  status: fixed
+  summary: SpotLight typed setters now include the exact half-pi boundary.
+  note: >-
+    Both setters threw at the float32 value of pi/2 because the 4.0
+    and 4.1 UOM maximum was truncated to 1.570796. The guarded
+    generation overlay preserves the UOM snapshots and emits a
+    full-precision bound. Tests cover the inclusive maximum, the
+    adjacent value above it, and zero and negative inputs.
+
+- id: LIGHT-SPOT-PROTO-ANGLE
+  nodes: [SpotLight]
+  fields: [SpotLight.beamWidth, SpotLight.cutOffAngle]
+  component: Lighting
+  clause: "4.3.6, 17.4.3"
+  severity: major
+  status: fixed
+  summary: SpotLight cone values on concrete prototype instances receive range diagnostics.
+  note: >-
+    The pre-expansion reader pass could not see Spotlight cone
+    fields populated through PROTO and IS. Validation checks the
+    expanded fields in the units of the literal, interface default
+    or instance override, including EXTERNPROTO values from a
+    distinct source. The check recognizes values already normalized
+    by the runtime. Uninstantiated prototype declarations are not
+    checked.
+
+- id: KEY-DEVICE-INITIAL-OWNERSHIP
+  nodes: [KeySensor, StringSensor]
+  component: KeyDeviceSensor
+  clause: "21.2"
+  severity: major
+  status: fixed
+  summary: Initial keyboard events reach one enabled sensor.
+  note: >-
+    A scene with default-enabled KeySensor and StringSensor nodes
+    previously delivered the same key to both nodes. Section 21.2
+    requires exclusive activation and leaves simultaneous initial
+    defaults unordered. The SDK selects the first enabled attachment
+    in scene order and preserves explicit handoff. If several explicit
+    enables are accepted in the initial cascade, the last accepted
+    claim owns the next input. Tests exercise both node orders,
+    explicit handoff, default-enabled insertion, owner removal and
+    the same input path through the C binding.

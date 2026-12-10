@@ -4,6 +4,7 @@
 #ifndef X3D_PARSE_JSON_READER_HPP
 #define X3D_PARSE_JSON_READER_HPP
 
+#include "AuthoredNames.hpp"
 #include "X3DReader.hpp"
 #include "X3DRuntime.hpp"
 
@@ -18,6 +19,11 @@ class Value;
 
 namespace x3d::codec {
 
+namespace build {
+class ScriptFieldNames;
+} // namespace build
+
+
 class JsonReader : public X3DReader {
 public:
   Encoding encoding() const override;
@@ -30,16 +36,19 @@ private:
   // Reader-recovery diagnostics accumulated during the current readDocument()
   // call, moved into X3DDocument.readerWarnings on return.
   std::vector<runtime::ReaderWarning> readerWarnings_;
+  std::vector<runtime::ProtoWarning> protoWarnings_;
+  build::AuthoredNames authoredNames_;
+  std::string documentVersion_;
   bool capturingProtoFieldValue_ = false;
   void readHead(const json::Value &head, runtime::Head &out);
   void readScene(const json::Value &scene, runtime::Scene &out);
 
   /// Fill a Route vector from a "ROUTE" member (single object or array).
   void readRoutesInto(const json::Value *v,
-                      std::vector<runtime::Route> &routes);
+                      std::vector<runtime::Route> &routes, bool grouped = false);
 
 
-  void readImports(const json::Value *v, runtime::Scene &out);
+  void readImports(const json::Value *v, runtime::Scene &out, bool grouped = false);
 
   void readExports(const json::Value *v, runtime::Scene &out);
   // Node.
@@ -78,7 +87,8 @@ private:
   /// and ExternProtoDeclare). `field` may be a single object or an array.
   void readJsonInterfaceFields(const json::Value &iface,
                                std::vector<runtime::ProtoField> &out,
-                               runtime::Scene &scene, runtime::ProtoBody *body = nullptr);
+                               runtime::Scene &scene, runtime::ProtoBody *body = nullptr,
+                               build::ScriptFieldNames *names = nullptr);
 
   std::shared_ptr<runtime::ProtoDeclaration>
   readJsonProtoDeclare(const json::Value &obj, runtime::Scene &scene);

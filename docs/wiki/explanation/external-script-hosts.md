@@ -119,7 +119,7 @@ All of these are additions to X3DRC; none are in 0.1.
 | host → runtime | `sai.fieldInfo` | `script`, `call`, `at`, `field` | `{name, type, access}` |
 | host → runtime | `sai.getField` | `script`, `call`, `at`, `field` | `{type, value}` |
 | host → runtime | `sai.setField` | `script`, `call`, `at`, `field`, `value` | `{}` |
-| host → runtime | `sai.addRoute`, `sai.deleteRoute` | `script`, `call`, `from: {at, field}`, `to: {at, field}` | `{}` |
+| host → runtime | `sai.addRoute`, `sai.deleteRoute` | `script`, `call`, `from: {at, field}`, `to: {at, field}`, optional `canonical` | `{from: {at, field}, to: {at, field}}` with canonical endpoint identities if requested, otherwise `{}` |
 | host → runtime | `sai.print` | `script`, `call`, `message` | `{}` |
 | runtime → host | `script.notify` | `script`, `watch`, `time` | `{outputs}` |
 | host → runtime | `sai.watch` | `script`, `call`, `at`, `field` (readable) | `{watch}`; at most `maxWatchesPerScript` (1024) per Script |

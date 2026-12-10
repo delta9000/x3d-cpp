@@ -1,26 +1,18 @@
-#include "Validate.hpp"
-
+#include "ValidateInternal.hpp"
 #include "HAnimNames.hpp"
 #include "RouteDiagnostics.hpp"
 #include "X3DVersionFit.hpp"
-#include "x3d/nodes/Coordinate.hpp"
+#include "x3d/core/X3Denums.hpp"
 #include "x3d/nodes/HAnimHumanoid.hpp"
-#include "x3d/nodes/IndexedFaceSet.hpp"
-#include "x3d/nodes/IndexedLineSet.hpp"
 
 #include <algorithm>
-#include <any>
-#include <map>
-#include <memory>
-#include <unordered_set>
+#include <set>
 #include <utility>
 #include <vector>
 
 namespace x3d::runtime {
 
-using x3d::nodes::X3DNode;
-using Category = DiagnosticCategory;
-using Severity = DiagnosticSeverity;
+using namespace validation_detail;
 
 std::string_view categoryName(DiagnosticCategory category) {
   switch (category) {
@@ -52,35 +44,43 @@ std::string_view severityName(DiagnosticSeverity severity) {
 
 namespace {
 
-using Diagnostics = std::vector<Diagnostic>;
-
-void add(Diagnostics &out, Category category, Severity severity, std::string message,
-         const extract::ResourceDiagnostic *resource = nullptr) {
-  Diagnostic d{category, severity, std::move(message), std::nullopt};
-  if (resource && resource->present()) d.resource = *resource;
-  out.push_back(std::move(d));
-}
-
-template <class Visit> void forEachChild(const X3DNode &node, Visit &&visit) {
-  for (const core::FieldInfo &f : node.fields()) {
-    if (!f.isNode() || !f.isReadable() || !f.get) continue;
-    std::any v = f.get(node);
-    if (f.type == core::X3DFieldType::SFNode) {
-      if (auto child = std::any_cast<std::shared_ptr<X3DNode>>(v)) visit(child);
-    } else {
-      for (const auto &child : std::any_cast<std::vector<std::shared_ptr<X3DNode>>>(v))
-        if (child) visit(child);
-    }
-  }
-}
-
 // --- reader diagnostics ------------------------------------------------------
 
 void readerDiagnostics(const X3DDocument &doc, Diagnostics &out) {
+  using Reason = extract::ResourceDiagnostic::Reason;
+  const auto authoredError = [&](const auto &warning) {
+    if (!warning.resource.isAuthoredDocumentError()) return false;
+    const auto category = warning.resource.isAuthoredNameConflict() ? Category::DefName
+                        : warning.resource.isAuthoredRouteOrderError() ? Category::Route
+                        : warning.resource.isAuthoredProtoFieldNameError() ? Category::Proto
+                        : Category::Syntax;
+    add(out, category, Severity::Error, warning.detail, &warning.resource);
+    return true;
+  };
+  const bool requireDeclaredProto = parseX3DVersion(doc.version) == core::X3DVersion{4, 0};
+  const auto isProtoError = [requireDeclaredProto](const auto &resource) {
+    if (resource.reason == Reason::InterfaceMismatch) return true;
+    if (resource.nodeType == "ProtoInstance")
+      return requireDeclaredProto && resource.reason == Reason::Unresolved;
+    if (resource.nodeType == "ProtoDeclare" || resource.nodeType == "ExternProtoDeclare")
+      return resource.reason == Reason::Cycle ||
+             (resource.reason == Reason::Malformed && resource.field == "name");
+    return false;
+  };
   for (const auto &w : doc.rangeWarnings) add(out, Category::Range, Severity::Warning, w.message());
-  for (const auto &w : doc.protoWarnings)
-    add(out, Category::Proto, Severity::Warning, w.instanceName + ": " + w.detail, &w.resource);
+  for (const auto &w : doc.protoWarnings) {
+    if (w.resource.reason == Reason::CapabilityMismatch) continue;
+    if (authoredError(w)) continue;
+    const auto severity = isProtoError(w.resource) ? Severity::Error : Severity::Warning;
+    add(out, Category::Proto, severity, w.instanceName + ": " + w.detail, &w.resource);
+  }
   for (const auto &w : doc.inlineWarnings) {
+    if (w.resource.reason == Reason::CapabilityMismatch) continue;
+    if (authoredError(w)) continue;
+    if (isProtoError(w.resource)) {
+      add(out, Category::Proto, Severity::Error, w.resource.nodeDEF + ": " + w.detail, &w.resource);
+      continue;
+    }
     std::string message = w.detail;
     if (!w.inlineDEF.empty()) message = "Inline DEF=" + w.inlineDEF + ": " + message;
     add(out, Category::Inline, Severity::Warning, std::move(message), &w.resource);
@@ -89,6 +89,7 @@ void readerDiagnostics(const X3DDocument &doc, Diagnostics &out) {
   // exceedance: the document is not valid X3D at the version it declares.
   for (const auto &w : doc.readerWarnings) {
     using Kind = ReaderWarning::Kind;
+    if (authoredError(w)) continue;
     const Category category = w.kind == Kind::UnknownNode    ? Category::UnknownNode
                               : w.kind == Kind::Value        ? Category::Value
                               : w.kind == Kind::CyclicUse    ? Category::CyclicUse
@@ -109,127 +110,6 @@ void duplicateMeta(const X3DDocument &doc, Diagnostics &out) {
       if (metas[i].name == metas[j].name && metas[i].content == metas[j].content)
         add(out, Category::DuplicateMeta, Severity::Warning,
             "duplicate <meta name='" + metas[i].name + "' content='" + metas[i].content + "'/>");
-}
-
-// --- unused PROTO declarations -----------------------------------------------
-
-struct ProtoUse {
-  std::unordered_set<const ProtoDeclaration *> local;
-  std::unordered_set<const ExternProtoDeclaration *> external;
-};
-
-// Authored instances, including templates in locally authored PROTO bodies. An
-// EXTERNPROTO instance can also carry its resolved implementation; its extern
-// declaration is the one this document uses.
-ProtoUse collectProtoUse(const Scene &scene) {
-  ProtoUse used;
-  std::vector<const ProtoDeclaration *> pending;
-  const auto recordInstance = [&](const ProtoInstance &instance) {
-    if (instance.externDeclaration) {
-      used.external.insert(instance.externDeclaration.get());
-    } else if (instance.declaration) {
-      used.local.insert(instance.declaration.get());
-      pending.push_back(instance.declaration.get());
-    }
-  };
-  for (const auto &instance : scene.protoInstances) recordInstance(instance);
-
-  std::unordered_set<const X3DNode *> visitedNodes;
-  const auto visitNode = [&](auto &&self, const std::shared_ptr<X3DNode> &node) -> void {
-    if (!node || !visitedNodes.insert(node.get()).second) return;
-    if (auto wrapper = std::dynamic_pointer_cast<ProtoInstanceTemplate>(node)) {
-      recordInstance(wrapper->instance);
-      for (const auto &value : wrapper->instance.fieldValues)
-        for (const auto &child : value.nodeValue) self(self, child);
-    }
-    forEachChild(*node, [&](const auto &child) { self(self, child); });
-  };
-  for (const auto &instance : scene.protoInstances)
-    for (const auto &value : instance.fieldValues)
-      for (const auto &node : value.nodeValue) visitNode(visitNode, node);
-
-  std::unordered_set<const ProtoDeclaration *> visited;
-  for (const auto &declaration : scene.protoDeclarations)
-    if (declaration) pending.push_back(declaration.get());
-  while (!pending.empty()) {
-    const auto *declaration = pending.back();
-    pending.pop_back();
-    if (!visited.insert(declaration).second) continue;
-    for (const auto &field : declaration->interface)
-      for (const auto &node : field.nodeDefault) visitNode(visitNode, node);
-    for (const auto &node : declaration->body.nodes) visitNode(visitNode, node);
-    for (const auto &instance : declaration->body.nestedInstances) {
-      recordInstance(instance);
-      for (const auto &value : instance.fieldValues)
-        for (const auto &node : value.nodeValue) visitNode(visitNode, node);
-    }
-    for (const auto &statement : declaration->body.statements)
-      if (statement.kind == ProtoBodyStatement::Kind::Proto && statement.proto)
-        pending.push_back(statement.proto.get());
-    for (const auto &[parent, statements] : declaration->body.nodeStatements)
-      if (!parent.expired())
-        for (const auto &statement : statements)
-          if (statement.kind == ProtoBodyStatement::Kind::Proto && statement.proto)
-            pending.push_back(statement.proto.get());
-  }
-  return used;
-}
-
-void unusedProtos(const X3DDocument &doc, Diagnostics &out) {
-  const auto used = collectProtoUse(doc.scene);
-  for (const auto &pd : doc.scene.protoDeclarations)
-    if (pd && !used.local.contains(pd.get()))
-      add(out, Category::UnusedProto, Severity::Warning,
-          "ProtoDeclare '" + pd->name + "' has no corresponding ProtoInstance in the scene");
-  for (const auto &epd : doc.scene.externProtoDeclarations)
-    if (epd && !used.external.contains(epd.get()))
-      add(out, Category::UnusedProto, Severity::Warning,
-          "ExternProtoDeclare '" + epd->name + "' has no corresponding ProtoInstance in the scene");
-}
-
-// --- coordIndex on indexed geometry -------------------------------------------
-
-template <class Geometry>
-void coordIndexCheck(const X3DNode &node, Category category, const char *type, Diagnostics &out) {
-  const auto *geometry = dynamic_cast<const Geometry *>(&node);
-  if (!geometry || !geometry->getCoordIndex().empty()) return;
-  // An empty Coordinate (no points) is not an error.
-  const auto *coord = dynamic_cast<const x3d::nodes::Coordinate *>(geometry->getCoord().get());
-  if (!coord || coord->getPoint().empty()) return;
-  add(out, category, Severity::Error,
-      std::string(type) + " has Coordinate with " + std::to_string(coord->getPoint().size()) +
-          " point(s) but empty coordIndex — coordIndex is required when coord is set");
-}
-
-// Checks each indexed geometry node once, however many USEs reach it, with an
-// explicit stack (a doubling DAG of USEs made the per-use walk exponential).
-void walkCoordIndex(const X3DNode &root, Diagnostics &out,
-                    std::unordered_set<const X3DNode *> &seen) {
-  std::vector<const X3DNode *> stack{&root};
-  while (!stack.empty()) {
-    const X3DNode *node = stack.back();
-    stack.pop_back();
-    if (!seen.insert(node).second) continue;
-    const std::string type = node->nodeTypeName();
-    if (type == "IndexedFaceSet")
-      coordIndexCheck<x3d::nodes::IndexedFaceSet>(*node, Category::IfsCoordIndex, "IndexedFaceSet", out);
-    else if (type == "IndexedLineSet")
-      coordIndexCheck<x3d::nodes::IndexedLineSet>(*node, Category::IlsCoordIndex, "IndexedLineSet", out);
-    forEachChild(*node, [&](const auto &child) { stack.push_back(child.get()); });
-  }
-}
-
-// X3D 4.0 requires coordIndex when coord is set; in older versions an empty
-// coordIndex renders nothing. The readers turn a missing attribute into an
-// empty array, so older files cannot be told apart and are not checked.
-void indexedGeometry(const X3DDocument &doc, Diagnostics &out) {
-  if (doc.version.empty() || doc.version < "4.0") return;
-  std::unordered_set<const X3DNode *> seen;
-  for (const auto &root : doc.scene.rootNodes)
-    if (root) walkCoordIndex(*root, out, seen);
-  // Expanded PROTO bodies keep their non-primary nodes beside the scene.
-  for (const auto &peer : doc.scene.protoPeerNodes)
-    if (peer) walkCoordIndex(*peer, out, seen);
 }
 
 // --- routes ---------------------------------------------------------------------
@@ -278,50 +158,38 @@ void humanoids(const X3DDocument &doc, Diagnostics &out) {
 
 // --- profile --------------------------------------------------------------------
 
-// Inlines can declare capabilities above those used by their current graph.
-void inlineProfileExceedances(const X3DDocument &doc, Diagnostics &out) {
-  const auto edition = parseX3DVersion(doc.version);
-  if (!edition || edition->major < 4 || doc.scene.expandedInlineScenes.empty()) return;
-
-  using Levels = std::map<std::string, int>;
-  const auto merge = [](Levels &levels, const std::vector<Component> &components) {
-    for (const auto &component : components) {
-      int &level = levels[component.name];
-      level = std::max(level, component.level);
+// §7.2.5.4. Readers retain these declarations for repair and round-tripping.
+void componentDeclarations(const X3DDocument &doc, Diagnostics &out) {
+  for (const auto &component : doc.head.components) {
+    if (component.name.empty() || component.name.find_first_of(" \t\r\n\v\f") != std::string::npos) {
+      add(out, Category::Syntax, Severity::Error, "COMPONENT requires a nonempty name without whitespace");
     }
-  };
-
-  Levels provided, required;
-  merge(provided, profileComponents(doc.profile));
-  merge(provided, doc.head.components);
-  std::unordered_set<Profile> profiles;
-  for (const auto &[node, child] : doc.scene.expandedInlineScenes) {
-    if (!child) continue;
-    if (child->sourceProfile && profiles.insert(*child->sourceProfile).second)
-      merge(required, profileComponents(*child->sourceProfile));
-    merge(required, child->sourceComponents);
-  }
-  for (const auto &[component, level] : required) {
-    if (level <= provided[component]) continue;
-    add(out, Category::ProfileExceeded, Severity::Error,
-        "Inline declarations require component " + component + ":" + std::to_string(level) +
-        " above the root profile " + toString(doc.profile) + " and its component declarations");
+    if (component.level < 1)
+      add(out, Category::Syntax, Severity::Error,
+          "COMPONENT '" + component.name + "' requires a positive level");
   }
 }
 
-void profileExceedances(const X3DDocument &doc, Diagnostics &out) {
-  const std::string declared = toString(doc.profile);
-  for (const auto &s : profileShortfalls(doc.scene, doc.profile, doc.head.components)) {
-    std::string message = "component " + s.component + ":" + std::to_string(s.level) +
-                          " exceeds declared profile " + declared;
-    if (!s.nodeTypes.empty()) {
-      message += " (nodes: ";
-      for (size_t i = 0; i < s.nodeTypes.size(); ++i) message += (i ? ", " : "") + s.nodeTypes[i];
-      message += ")";
-    }
-    add(out, Category::ProfileExceeded, Severity::Error, std::move(message));
+// §7.2.5.3. The reader preserves an absent profile and still builds the scene
+// with its fallback. Hand-built documents and unversioned fragments can use
+// the authoring defaults.
+void profileDeclaration(const X3DDocument &doc, bool fileHeader, Diagnostics &out) {
+  const auto edition = doc.scene.sourceVersion;
+  if (!doc.versionDeclared || !edition || (!fileHeader && edition->major < 4) || !doc.profileRaw.empty()) return;
+  if (std::ranges::none_of(doc.readerWarnings, [](const auto &warning) {
+        return warning.kind == ReaderWarning::Kind::ProfileCoerced;
+      }))
+    add(out, Category::ProfileToken, Severity::Error, "X3D document requires a PROFILE declaration");
+}
+
+void fileHeaderDeclaration(const X3DDocument &doc, Diagnostics &out) {
+  if (!doc.fileHeaderError.empty()) {
+    add(out, Category::Syntax, Severity::Error, doc.fileHeaderError);
+  } else if (doc.versionDeclared) {
+    constexpr auto &versions = core::EnumTokens<core::X3dVersionChoices>::values;
+    if (std::ranges::find(versions, doc.version) == std::end(versions))
+      add(out, Category::Version, Severity::Error, "Unsupported X3D header version '" + doc.version + "'");
   }
-  inlineProfileExceedances(doc, out);
 }
 
 // --- DEF names ------------------------------------------------------------------
@@ -343,12 +211,17 @@ ValidationReport validate(const X3DDocument &doc, const ValidateOptions &options
   ValidationReport report;
   auto &out = report.diagnostics;
   readerDiagnostics(doc, out);
+  if (options.fileHeader) fileHeaderDeclaration(doc, out);
+  profileDeclaration(doc, options.fileHeader, out);
+  componentDeclarations(doc, out);
   duplicateMeta(doc, out);
-  unusedProtos(doc, out);
   indexedGeometry(doc, out);
+  const auto apiProfile = parseX3DVersion(doc.version) == core::X3DVersion{4, 0}
+      ? std::optional{doc.profile} : std::nullopt;
+  sceneStructure(doc.scene, options, apiProfile, out);
   if (options.routes) routes(doc, out);
   if (options.hanim) humanoids(doc, out);
-  if (options.profile) profileExceedances(doc, out);
+  if (options.profile) profileExceedances(doc, options.resourceResolver, apiProfile, out);
   if (options.defNames) defNames(doc, out);
   report.profileFit = fittingProfile(doc.scene);
   report.versionFit = requiredVersion(doc.scene);

@@ -37,6 +37,7 @@
 #include "TransformSystem.hpp"
 #include "Vec3.hpp"
 #include "X3DExecutionContext.hpp"
+#include "X3DScene.hpp"
 #include "X3DSystem.hpp"
 
 #include "x3d/nodes/ParticleSystem.hpp"
@@ -64,6 +65,8 @@ namespace x3d::runtime {
  */
 class PickSensorSystem : public System {
 public:
+  explicit PickSensorSystem(const Scene *scene = nullptr) : scene_(scene) {}
+
   void attach(X3DNode *node, X3DExecutionContext & /*ctx*/) override {
     if (node && dynamic_cast<const x3d::nodes::X3DPickSensorNode *>(node) != nullptr &&
         std::find(sensors_.begin(), sensors_.end(), node) == sensors_.end())
@@ -102,6 +105,8 @@ private:
     Mat4 parentWorld;
     std::vector<const X3DNode *> groups;
     bool excluded = false;
+    std::shared_ptr<X3DNode> expandedTarget{};
+    extract::PathKey parentPath;
   };
 
   // One picked geometry and what the sensor reports for it.
@@ -206,13 +211,17 @@ private:
   // The children a pick traversal enters: a Switch's chosen child, an LOD's
   // current level, never a RenderedTexture's scene or a pick sensor's fields.
   template <class F>
-  static void forEachPickChild(const X3DNode *n, F &&f) {
+  static void forEachPickChild(const X3DNode *n, const extract::PathKey &path,
+                               const X3DExecutionContext &ctx, F &&f) {
     const std::string &type = n->nodeTypeName();
     if (type == "Switch" || type == "LOD") {
       const auto kids = geombounds::getField<MFNode>(*n, "children", {});
-      const int which = type == "Switch"
+      int which = type == "Switch"
                             ? geombounds::getField<int>(*n, "whichChoice", -1)
                             : std::max(0, geombounds::getField<int>(*n, "level_changed", 0));
+      if (const auto level = ctx.forcedLodLevels().find(path);
+          level != ctx.forcedLodLevels().end())
+        which = level->second;
       if (which >= 0 && which < static_cast<int>(kids.size()) && kids[which]) f(kids[which]);
       return;
     }
@@ -255,7 +264,11 @@ private:
                  std::size_t &visits, X3DExecutionContext &ctx) {
     if (++visits > kMaxVisits || path.size() >= kMaxDepth) return;
     if (std::find(path.begin(), path.end(), n) != path.end()) return; // cycle
-    if (targets.count(n)) placements_[n].push_back(Placement{world, groups, excluded});
+    if (targets.count(n)) placements_[n].push_back(Placement{world, groups, excluded, {}, path});
+    if (const auto inl = originalInline(n); inl && targets.count(inl.get())) {
+      if (auto expanded = ctx.sceneNodeRef(n))
+        placements_[inl.get()].push_back(Placement{world, groups, excluded, std::move(expanded), path});
+    }
     if (isPickSensor(n)) return; // its pickTarget is not part of the scene's placement
     const bool group = isPickFilter(n);
     if (group) {
@@ -266,7 +279,7 @@ private:
                           ? world * TransformSystem::localMatrix(n, ctx.geoProjection())
                           : world;
     path.push_back(n);
-    forEachPickChild(n, [&](const std::shared_ptr<X3DNode> &c) {
+    forEachPickChild(n, path, ctx, [&](const std::shared_ptr<X3DNode> &c) {
       if (c) placeWalk(c.get(), here, excluded, targets, path, groups, visits, ctx);
     });
     path.pop_back();
@@ -285,14 +298,23 @@ private:
       Mat4 parent = ctx.worldTransformAny(t);
       if (TransformSystem::isTransform(t))
         parent = parent * TransformSystem::localMatrix(t, ctx.geoProjection()).inverse();
-      where.push_back(Placement{parent, {}, false});
+      where.push_back(Placement{parent, {}, false, {}, {}});
     }
     for (const Placement &p : where) {
       if (p.excluded) continue;
-      std::vector<const X3DNode *> groups = p.groups, path;
+      std::vector<const X3DNode *> groups = p.groups, path = p.parentPath;
       std::size_t visits = 0;
-      gatherWalk(target, p.parentWorld, nullptr, groups, path, visits, ctx, out);
+      gatherWalk(p.expandedTarget ? p.expandedTarget : target, p.parentWorld, nullptr,
+                 groups, path, visits, ctx, out);
     }
+  }
+
+  std::shared_ptr<X3DNode> originalInline(const X3DNode *node) const {
+    if (!scene_) return {};
+    const auto found = scene_->expandedInlines.find(const_cast<X3DNode *>(node));
+    if (found == scene_->expandedInlines.end() || found->second->nodeTypeName() != "Inline")
+      return {};
+    return found->second;
   }
 
   void gatherWalk(const std::shared_ptr<X3DNode> &node, const Mat4 &world,
@@ -308,7 +330,10 @@ private:
       if (!geombounds::getField<bool>(*n, "pickable", true)) return;
       groups.push_back(n);
     }
-    if (!inlineWrapper && n->nodeTypeName() == "Inline") inlineWrapper = node;
+    if (!inlineWrapper) {
+      inlineWrapper = originalInline(n);
+      if (n->nodeTypeName() == "Inline") inlineWrapper = node;
+    }
     const Mat4 here = TransformSystem::isTransform(n)
                           ? world * TransformSystem::localMatrix(n, ctx.geoProjection())
                           : world;
@@ -326,7 +351,7 @@ private:
         out.push_back(Candidate{g.get(), inlineWrapper ? inlineWrapper : g, here, groups});
     }
     path.push_back(n);
-    forEachPickChild(n, [&](const std::shared_ptr<X3DNode> &c) {
+    forEachPickChild(n, path, ctx, [&](const std::shared_ptr<X3DNode> &c) {
       if (c) gatherWalk(c, here, inlineWrapper, groups, path, visits, ctx, out);
     });
     path.pop_back();
@@ -645,7 +670,7 @@ private:
     if (!geombounds::getField<bool>(*s, "enabled", true)) {
       // A disabled sensor is not evaluated; drop isActive once.
       if (last.active) {
-        ctx.postEvent(s, "isActive", std::any(SFBool{false}));
+        ctx.postPhysicalEvent(s, "isActive", std::any(SFBool{false}));
         last.active = false;
       }
       return;
@@ -724,16 +749,16 @@ private:
       return true;
     };
     if (!sameNodes(last.geometry, now.geometry))
-      ctx.postEvent(s, "pickedGeometry", std::any(MFNode{now.geometry}));
+      ctx.postPhysicalEvent(s, "pickedGeometry", std::any(MFNode{now.geometry}));
     if (kind == Kind::Line || kind == Kind::Point) {
-      if (last.point != now.point) ctx.postEvent(s, "pickedPoint", std::any(MFVec3f{now.point}));
+      if (last.point != now.point) ctx.postPhysicalEvent(s, "pickedPoint", std::any(MFVec3f{now.point}));
     }
     if (kind == Kind::Line) {
-      if (last.normal != now.normal) ctx.postEvent(s, "pickedNormal", std::any(MFVec3f{now.normal}));
+      if (last.normal != now.normal) ctx.postPhysicalEvent(s, "pickedNormal", std::any(MFVec3f{now.normal}));
       if (last.texCoord != now.texCoord)
-        ctx.postEvent(s, "pickedTextureCoordinate", std::any(MFVec3f{now.texCoord}));
+        ctx.postPhysicalEvent(s, "pickedTextureCoordinate", std::any(MFVec3f{now.texCoord}));
     }
-    if (last.active != now.active) ctx.postEvent(s, "isActive", std::any(SFBool{now.active}));
+    if (last.active != now.active) ctx.postPhysicalEvent(s, "isActive", std::any(SFBool{now.active}));
     last = now;
   }
 
@@ -853,6 +878,7 @@ private:
 
   std::vector<X3DNode *> sensors_;
   std::unordered_map<X3DNode *, Outputs> last_;
+  const Scene *scene_;
   std::unordered_map<const X3DNode *, std::vector<Placement>> placements_;
   std::unordered_map<const X3DNode *, std::shared_ptr<const extract::MeshData>> meshes_;
   std::vector<SFVec3f> pointsOf_; // the PointPickSensor being evaluated: its local points

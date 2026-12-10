@@ -289,25 +289,38 @@ void generateGridTexCoords(MeshData &m, int xDim, int zDim) {
   }
 }
 
-// Authored TextureCoordinate3D/4D points per lattice vertex (lid = j*xDim+i).
-void resolveGridTexCoords3(MeshData &m, const std::vector<SFVec3f> &point) {
-  if (point.empty() || m.latticeIndex.size() != m.positions.size()) return;
-  m.texcoords3.clear();
-  m.texcoords3.reserve(m.positions.size());
-  for (std::uint32_t lid : m.latticeIndex)
-    m.texcoords3.push_back(lid < point.size() ? point[lid] : SFVec3f{0.0f, 0.0f, 0.0f});
+// Authored points per lattice vertex (lid = j*xDim+i).
+template <class Coord>
+std::vector<Coord> gridTextureSet(const MeshData &mesh,
+                                  const std::vector<Coord> &points) {
+  if (points.empty() || mesh.latticeIndex.size() != mesh.positions.size())
+    return {};
+  std::vector<Coord> result;
+  result.reserve(mesh.positions.size());
+  for (std::uint32_t lid : mesh.latticeIndex)
+    result.push_back(lid < points.size() ? points[lid] : Coord{});
+  return result;
 }
 
 bool resolveGridTexCoords(MeshData &m, const std::vector<SFVec2f> &point) {
-  if (point.empty() || m.positions.empty() ||
-      m.latticeIndex.size() != m.positions.size())
-    return false;
-  m.texcoords.clear();
-  m.texcoords.reserve(m.positions.size());
-  for (std::uint32_t lid : m.latticeIndex)
-    m.texcoords.push_back(lid < point.size() ? point[lid]
-                                             : SFVec2f{0.0f, 0.0f});
+  auto coords = gridTextureSet(m, point);
+  if (coords.empty()) return false;
+  m.texcoords = std::move(coords);
   return true;
+}
+
+static void resolveGridTextureSets(MeshData &mesh, const AttrResolvers &attrs,
+                                   int xd, int zd) {
+  if (!resolveGridTexCoords(mesh, attrs.texcoords))
+    generateGridTexCoords(mesh, xd, zd);
+  mesh.texcoords3 = gridTextureSet(mesh, attrs.texcoords3);
+  if (attrs.texcoordSets.size() > 1) {
+    for (const auto &set : attrs.texcoordSets)
+      mesh.texcoordSets.push_back(set.empty() ? mesh.texcoords
+                                             : gridTextureSet(mesh, set));
+  }
+  for (const auto &set : attrs.texcoordSets3)
+    mesh.texcoordSets3.push_back(gridTextureSet(mesh, set));
 }
 
 // §18.4.4: MultiTextureCoordinate.texCoord holds single texture coordinate
@@ -429,6 +442,15 @@ AttrResolvers buildAttrs(const X3DNode &geom) {
     }
     a.hasTexCoord = !a.texcoords.empty();
     a.texcoords3 = texturePoints3D(*tc);
+    if (a.texcoordSets.size() > 1) {
+      for (const auto &child : getField<MFNode>(*tc, "texCoord", {}))
+        a.texcoordSets3.push_back(
+            child && !isMultiTexCoord(child.get()) ? texturePoints3D(*child)
+                                                  : std::vector<SFVec3f>{});
+      if (std::all_of(a.texcoordSets3.begin(), a.texcoordSets3.end(),
+                      [](const auto &set) { return set.empty(); }))
+        a.texcoordSets3.clear();
+    }
   }
 
   // §31.4.2 attrib values are per coordinate vertex; coordIndex therefore
@@ -1330,7 +1352,7 @@ bool buildGeometry2D(MeshData &m, const X3DNode &geom, const std::string &t) {
     if (!(ro > 0.0f))
       return true; // recognized, empty (degenerate radius)
     // innerRadius == outerRadius (a zero-width annulus) -> a circle LINE.
-    if (ri > 0.0f && std::fabs(ri - ro) <= 1e-6f * std::max(1.0f, ro)) {
+    if (ri == ro) {
       emitCircleArcLines(m, ro, 0.0f, kGeometry2DTwoPi);
       return true;
     }
@@ -2085,7 +2107,7 @@ static MeshData buildLocalMeshUnfogged(const X3DNode *geom,
   // the SceneExtractor (it owns the non-const node); buildLocalMesh produces
   // only the geometry here. Returns isGlyphMesh=true, two-sided.
   if (t == "Text") {
-    return buildTextMesh(*geom, opt.fontMetrics);
+    return buildTextMesh(*geom, opt.fontMetrics, nullptr, nullptr, opt.fontShaper);
   }
 
   // ElevationGrid is special: it carries no coord node — positions are
@@ -2134,15 +2156,7 @@ static MeshData buildLocalMeshUnfogged(const X3DNode *geom,
       // texCoord is NULL do we generate the normative s=i/(xDim-1),
       // t=j/(zDim-1) grid parameterization. Either path leaves texcoords
       // parallel to positions.
-      std::vector<SFVec2f> authored;
-      std::vector<SFVec3f> authored3;
-      if (auto tc = geombounds::getNode(*geom, "texCoord")) {
-        authored = texturePoints2D(*tc);
-        authored3 = texturePoints3D(*tc);
-      }
-      if (!resolveGridTexCoords(mesh, authored))
-        generateGridTexCoords(mesh, xd, zd);
-      resolveGridTexCoords3(mesh, authored3);
+      resolveGridTextureSets(mesh, attrs, xd, zd);
     }
     return mesh;
   }
@@ -2198,15 +2212,7 @@ static MeshData buildLocalMeshUnfogged(const X3DNode *geom,
       // ElevationGrid (s=i/(xDim-1), t=j/(zDim-1)); an authored
       // TextureCoordinate always wins, resolved per lattice vertex via
       // latticeIndex.
-      std::vector<SFVec2f> authored;
-      std::vector<SFVec3f> authored3;
-      if (auto tc = geombounds::getNode(*geom, "texCoord")) {
-        authored = texturePoints2D(*tc);
-        authored3 = texturePoints3D(*tc);
-      }
-      if (!resolveGridTexCoords(mesh, authored))
-        generateGridTexCoords(mesh, xd, zd);
-      resolveGridTexCoords3(mesh, authored3);
+      resolveGridTextureSets(mesh, attrs, xd, zd);
     }
     return mesh;
   }
@@ -2309,6 +2315,10 @@ static MeshData buildLocalMeshUnfogged(const X3DNode *geom,
     return mesh;
 
   AttrResolvers attrs = buildAttrs(*geom);
+  // §32.4.5–32.4.6: authored quad normals follow the coordinates.
+  // normalPerVertex controls the generated normals when no Normal is supplied.
+  const bool authoredNormalsPerVertex =
+      attrs.normalPerVertex || t == "IndexedQuadSet" || t == "QuadSet";
   // §11.4.7-§11.4.15, §32.4.5 and §32.4.6: the triangle and quad sets ignore
   // colorPerVertex and always apply colours per vertex.
   {
@@ -2400,7 +2410,7 @@ static MeshData buildLocalMeshUnfogged(const X3DNode *geom,
       const SFVec3f flat = faceNormal(pa, pb, pc); // fallback for OOB corners.
       const auto pickN = [&](const Corner &cr) {
         int s = AttrResolvers::pickIndex(attrs.normals, attrs.normalIndex,
-                                         attrs.normalPerVertex, cr);
+                                         authoredNormalsPerVertex, cr);
         return s < 0 ? flat : attrs.normals[s];
       };
       mesh.normals.push_back(pickN(ca));
@@ -2408,7 +2418,7 @@ static MeshData buildLocalMeshUnfogged(const X3DNode *geom,
       mesh.normals.push_back(pickN(cc));
       for (const Corner &cr : corners) {
         int s = AttrResolvers::pickIndex(attrs.normals, attrs.normalIndex,
-                                         attrs.normalPerVertex, cr);
+                                         authoredNormalsPerVertex, cr);
         mesh.sourceNormalIndex.push_back(s < 0 ? UINT32_MAX : static_cast<std::uint32_t>(s));
       }
     } else {
@@ -2454,38 +2464,26 @@ static MeshData buildLocalMeshUnfogged(const X3DNode *geom,
 
     // TexCoords: per-vertex only (texCoordIndex or coordIndex fallback).
     if (attrs.hasTexCoord) {
-      if (!attrs.texcoordSets.empty() && mesh.texcoordSets.empty())
-        mesh.texcoordSets.resize(attrs.texcoordSets.size());
-      const auto pickT = [&](const Corner &cr) -> SFVec2f {
-        int s = AttrResolvers::pickIndex(attrs.texcoords, attrs.texCoordIndex,
-                                         /*perVertex=*/true, cr);
-        return s < 0 ? SFVec2f{0.0f, 0.0f} : attrs.texcoords[s];
+      const auto appendTriangle = [&]<class Coord>(std::vector<Coord> &dest,
+                                                    const std::vector<Coord> &set) {
+        for (const Corner *corner : {&ca, &cb, &cc}) {
+          const int index = AttrResolvers::pickIndex(set, attrs.texCoordIndex,
+                                                     /*perVertex=*/true, *corner);
+          dest.push_back(index < 0 ? Coord{} : set[index]);
+        }
       };
-      mesh.texcoords.push_back(pickT(ca));
-      mesh.texcoords.push_back(pickT(cb));
-      mesh.texcoords.push_back(pickT(cc));
-      if (!attrs.texcoords3.empty()) {
-        const auto pickT3 = [&](const Corner &cr) -> SFVec3f {
-          int s = AttrResolvers::pickIndex(attrs.texcoords3, attrs.texCoordIndex,
-                                           /*perVertex=*/true, cr);
-          return s < 0 ? SFVec3f{0.0f, 0.0f, 0.0f} : attrs.texcoords3[s];
-        };
-        mesh.texcoords3.push_back(pickT3(ca));
-        mesh.texcoords3.push_back(pickT3(cb));
-        mesh.texcoords3.push_back(pickT3(cc));
-      }
-      for (std::size_t setIndex = 0; setIndex < attrs.texcoordSets.size();
-           ++setIndex) {
-        const auto &set = attrs.texcoordSets[setIndex];
-        const auto pickSetT = [&](const Corner &cr) -> SFVec2f {
-          int s = AttrResolvers::pickIndex(set, attrs.texCoordIndex,
-                                           /*perVertex=*/true, cr);
-          return s < 0 ? SFVec2f{0.0f, 0.0f} : set[s];
-        };
-        mesh.texcoordSets[setIndex].push_back(pickSetT(ca));
-        mesh.texcoordSets[setIndex].push_back(pickSetT(cb));
-        mesh.texcoordSets[setIndex].push_back(pickSetT(cc));
-      }
+      appendTriangle(mesh.texcoords, attrs.texcoords);
+      if (!attrs.texcoords3.empty())
+        appendTriangle(mesh.texcoords3, attrs.texcoords3);
+      if (mesh.texcoordSets.empty())
+        mesh.texcoordSets.resize(attrs.texcoordSets.size());
+      for (std::size_t i = 0; i < attrs.texcoordSets.size(); ++i)
+        appendTriangle(mesh.texcoordSets[i], attrs.texcoordSets[i]);
+      if (mesh.texcoordSets3.empty())
+        mesh.texcoordSets3.resize(attrs.texcoordSets3.size());
+      for (std::size_t i = 0; i < attrs.texcoordSets3.size(); ++i)
+        if (!attrs.texcoordSets3[i].empty())
+          appendTriangle(mesh.texcoordSets3[i], attrs.texcoordSets3[i]);
     }
   };
   // §32.4.5, §32.4.6: a planar quadrilateral, concave or not, drawn as two

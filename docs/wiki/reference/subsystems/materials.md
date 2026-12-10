@@ -110,13 +110,13 @@ ordering without defining a separate hatch opacity.
 When `Appearance.backMaterial` is present:
 
 1. The field is read the same way as the front material — same three-way dispatch, same field reads.
-2. A constraint check validates: `backMaterial.model == front.model` (same material model type) AND that the front and back texture-slot sets match (`sameTextureSlotSet`, §12.2.3). The result is written to `backMaterialConstraintMet`; the check is diagnostic, not enforced by the SDK. The back descriptor's `textures` are populated from the back material node's own slots.
+2. The validator and runtime check for the same one-sided class, texture node references and mapping values (§12.2.3). A valid pair shares the effective textures, including the `Appearance.texture` fallback. The runtime exposes the result through `backMaterialConstraintMet`.
 3. `MaterialDesc::doubleSided` is set `true`.
 4. The back descriptor is stored as `unique_ptr<MaterialDesc> backMaterial` (avoids the self-referential incomplete-type problem of `optional<MaterialDesc>`).
 
-A `TwoSidedMaterial` (§12.4.7) without an `Appearance.backMaterial` decodes as Phong from its front fields and sets `doubleSided`. With `separateBackColor` TRUE it also fills `backMaterial` as a Phong descriptor from `backAmbientIntensity`, `backDiffuseColor`, `backEmissiveColor`, `backShininess`, `backSpecularColor` and `backTransparency`, sharing the front textures, so `backMaterialConstraintMet` is true. With `separateBackColor` FALSE there is no back descriptor and the front fields colour both sides. An authored `Appearance.backMaterial` takes precedence over the back* fields.
+A `TwoSidedMaterial` (§12.4.7) without an `Appearance.backMaterial` decodes as Phong from its front fields and sets `doubleSided`. With `separateBackColor` TRUE it also fills `backMaterial` as a Phong descriptor from `backAmbientIntensity`, `backDiffuseColor`, `backEmissiveColor`, `backShininess`, `backSpecularColor` and `backTransparency`, sharing the front textures, so `backMaterialConstraintMet` is true. With `separateBackColor` FALSE there is no back descriptor and the front fields colour both sides. The validator rejects an explicit `Appearance.backMaterial` with `TwoSidedMaterial`.
 
-The CPU consumer selects this descriptor for back-facing fragments. The OpenGL
+The CPU consumer selects a valid back descriptor for back-facing fragments and uses the front material on both sides for an invalid pair. The OpenGL
 PoC still uses the front material on both faces; its two-sided normal handling
 does not implement a distinct back material. Appearance fill properties apply
 to both faces in either consumer.

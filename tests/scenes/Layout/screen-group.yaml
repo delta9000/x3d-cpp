@@ -39,10 +39,14 @@ expect:
     at: 0.4
     equals: [0, 0, 0]
     why: "§23.4.1: the rotation that faces the viewer pivots about the Billboard's origin, so it moves no origin; §36.4.5: the content maintains its location in the 3D scene when the viewer moves to +X"
+  - feed: items.Tile.world
+    at: 0.4
+    equals: [0.0138072, 0, 0, 0, 0, 0.0138072, 0, 0, 0, 0, 0.0138072, 0, 0, 0, 0, 1]
+    why: "§36.4.5 requires the Tile to stay parallel to the screen. The lateral move leaves the depth at 10, so 2 × 10 × tan(0.7854/2) / 600 still gives the length of each one-pixel axis."
   - feed: items
     at: 0.4
     keys: [Tile]
-    why: "§36.4.5: the screen-aligned content of a ScreenGroup is anchored to the screen rather than to the viewer's direction of travel, so a viewer position change at 0.4 does not remove the Tile from the rendered content"
+    why: "§36.4.5 keeps the Tile at its scene location after a viewer move, with the ScreenGroup still visible."
   - field: Screen.visible
     at: 0.6
     equals: false

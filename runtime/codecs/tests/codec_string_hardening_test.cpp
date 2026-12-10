@@ -839,6 +839,26 @@ TEST_CASE("an undeclared PROTO instance keeps its fieldValue text") {
   CHECK(contains(codec::JsonWriter().writeDocument(doc), "\"@value\": \"1 2 3\""));
 }
 
+TEST_CASE("SFString and MFString keep UTF-8 scalars through every X3D 4.0 encoding") {
+  const auto doc = codec::parseDocument(
+      R"({"X3D":{"@version":"4.0","@profile":"Full","Scene":{"-children":[
+        {"WorldInfo":{"@title":"A\u00E9\u4E2D\uD83D\uDE00","@info":["A","é","中","😀","e\u0301",""]}}
+        ]}}})", codec::Encoding::JSON);
+  const std::string title = "Aé中😀";
+  const core::MFString info{"A", "é", "中", "😀", "e\xCC\x81", ""};
+  const auto expect = [&](const auto &parsed) {
+    const auto world = findNode<WorldInfo>(parsed.scene);
+    REQUIRE(world);
+    CHECK(world->getTitle() == title);
+    CHECK(world->getInfo() == info);
+    CHECK(parsed.readerWarnings.empty());
+  };
+  expect(doc);
+  expect(codec::parseDocument(codec::XmlWriter{}.writeDocument(doc), codec::Encoding::XML));
+  expect(codec::parseDocument(codec::VrmlWriter{}.writeDocument(doc), codec::Encoding::ClassicVRML));
+  expect(codec::parseDocument(codec::JsonWriter{}.writeDocument(doc), codec::Encoding::JSON));
+}
+
 // Malformed UTF-8 (a stray byte, a truncated sequence, an encoded surrogate)
 // never reaches XML, canonical XML or JSON output: each byte becomes U+FFFD.
 TEST_CASE("writers replace malformed UTF-8 with U+FFFD") {

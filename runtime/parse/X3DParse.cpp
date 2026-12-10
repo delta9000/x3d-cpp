@@ -156,8 +156,17 @@ void snapshotSourceProvenance(runtime::X3DDocument &doc,
                               const std::string &baseUrl) {
   if (runtime::isKnownProfileToken(doc.profileRaw))
     doc.scene.sourceProfile = doc.profile;
+  doc.scene.sourceVersion = runtime::parseX3DVersion(doc.version);
   doc.scene.sourceComponents = doc.head.components;
   doc.scene.sourceUnits = doc.head.units;
+  std::unordered_set<runtime::ExternProtoDeclaration *> visitedExterns;
+  const auto visitExtern = [&](const std::shared_ptr<runtime::ExternProtoDeclaration> &decl) {
+    if (!decl || !visitedExterns.insert(decl.get()).second) return;
+    decl->sourceBaseUrl = baseUrl;
+    decl->sourceProfile = doc.scene.sourceProfile;
+    decl->sourceVersion = doc.scene.sourceVersion;
+    decl->sourceComponents = doc.scene.sourceComponents;
+  };
   std::unordered_set<runtime::ProtoDeclaration *> visited;
   std::unordered_set<const x3d::nodes::X3DNode *> visitedNodes;
   auto visitNode = [&](auto &&self,
@@ -168,8 +177,7 @@ void snapshotSourceProvenance(runtime::X3DDocument &doc,
     if (auto wrapper =
             std::dynamic_pointer_cast<runtime::ProtoInstanceTemplate>(node)) {
       visitDecl(wrapper->instance.declaration);
-      if (wrapper->instance.externDeclaration)
-        wrapper->instance.externDeclaration->sourceBaseUrl = baseUrl;
+      visitExtern(wrapper->instance.externDeclaration);
       for (auto &value : wrapper->instance.fieldValues) {
         value.sourceUnits = doc.head.units;
         value.sourceBaseUrl = baseUrl;
@@ -195,6 +203,9 @@ void snapshotSourceProvenance(runtime::X3DDocument &doc,
                    const std::shared_ptr<runtime::ProtoDeclaration> &decl) -> void {
     if (!decl || !visited.insert(decl.get()).second) return;
     decl->sourceUnits = doc.head.units;
+    decl->sourceProfile = doc.scene.sourceProfile;
+    decl->sourceVersion = doc.scene.sourceVersion;
+    decl->sourceComponents = doc.scene.sourceComponents;
     decl->sourceBaseUrl = baseUrl;
     auto visitDecl = [&](const auto &nested) { self(self, nested); };
     for (const auto &field : decl->interface)
@@ -205,21 +216,20 @@ void snapshotSourceProvenance(runtime::X3DDocument &doc,
     for (const auto &statement : decl->body.statements)
       if (statement.kind == runtime::ProtoBodyStatement::Kind::Proto)
         self(self, statement.proto);
-      else if (statement.externProto)
-        statement.externProto->sourceBaseUrl = baseUrl;
+      else
+        visitExtern(statement.externProto);
     for (const auto &[parent, statements] : decl->body.nodeStatements) {
       if (parent.expired()) continue;
       for (const auto &statement : statements) {
         if (statement.kind == runtime::ProtoBodyStatement::Kind::Proto)
           self(self, statement.proto);
-        else if (statement.externProto)
-          statement.externProto->sourceBaseUrl = baseUrl;
+        else
+          visitExtern(statement.externProto);
       }
     }
     for (auto &nested : decl->body.nestedInstances) {
       self(self, nested.declaration);
-      if (nested.externDeclaration)
-        nested.externDeclaration->sourceBaseUrl = baseUrl;
+      visitExtern(nested.externDeclaration);
       for (auto &value : nested.fieldValues) {
         value.sourceUnits = doc.head.units;
         value.sourceBaseUrl = baseUrl;
@@ -231,10 +241,10 @@ void snapshotSourceProvenance(runtime::X3DDocument &doc,
   for (const auto &decl : doc.scene.protoDeclarations)
     visit(visit, decl);
   for (const auto &decl : doc.scene.externProtoDeclarations)
-    if (decl) decl->sourceBaseUrl = baseUrl;
+    visitExtern(decl);
   for (auto &inst : doc.scene.protoInstances) {
     visit(visit, inst.declaration);
-    if (inst.externDeclaration) inst.externDeclaration->sourceBaseUrl = baseUrl;
+    visitExtern(inst.externDeclaration);
     auto visitDecl = [&](const auto &nested) { visit(visit, nested); };
     for (auto &value : inst.fieldValues) {
       value.sourceUnits = doc.head.units;
@@ -419,7 +429,7 @@ parseDocumentImpl(const std::string &text, Encoding hint,
               const std::string &baseUrl,
               const ProtoDeclarationResolver &resolver,
               const runtime::InlineResolver &inlineResolver,
-              const std::string &confineRoot) {
+              const std::string &confineRoot, const std::string &documentUrl = {}) {
   // Establish the  confinement root (ADR-0038) for the default resolvers
   // on the outermost entry; nested re-parses inherit it. When reached via
   // parseFile the root is already set (so this is a no-op); a direct
@@ -465,6 +475,14 @@ parseDocumentImpl(const std::string &text, Encoding hint,
              "); writers replace each malformed byte with U+FFFD"});
   validateUnits(doc);
   snapshotSourceProvenance(doc, baseUrl);
+  for (auto &warning : doc.readerWarnings) {
+    if (!warning.resource.present()) continue;
+    warning.resource.sourceUrl = baseUrl;
+    warning.resource.url = documentUrl;
+  }
+  if (!documentUrl.empty())
+    for (const auto &declaration : doc.scene.protoDeclarations)
+      declaration->sourceDocumentUrl = documentUrl;
   // ADR-0033: drop any PROTO/EXTERNPROTO that reuses a built-in node name (the
   // built-in keeps precedence) before instances are expanded against it.
   quarantineBuiltinShadowingProtos(doc);
@@ -476,7 +494,12 @@ parseDocumentImpl(const std::string &text, Encoding hint,
   runtime::applyVersionDefaults(doc);
   // Surface out-of-range values the lenient readers kept (structured channel;
   // parseFile flows through here, so this is the single collection site).
-  runtime::collectRangeWarnings(doc.scene.rootNodes, doc.rangeWarnings);
+  const auto angleUnit = std::ranges::find_if(doc.head.units, [](const auto &unit) {
+    return unit.category == "angle";
+  });
+  const double angleScale = angleUnit == doc.head.units.end() ? 1.0 : angleUnit->conversionFactor;
+  runtime::collectRangeWarnings(doc.scene.rootNodes, doc.rangeWarnings,
+                                &doc.scene.authoredScalarFields, angleScale);
   // Expand captured PROTO/EXTERNPROTO instances after range-warning collection,
   // splicing primaries into their parent slots. Local PROTOs always expand;
   // EXTERN instances resolve through `resolver` (default: sibling-file lookup).
@@ -500,6 +523,15 @@ runtime::X3DDocument parseDocument(
   activeSession->spend(text.size());
   return scope.finish(
       parseDocumentImpl(text, hint, baseUrl, resolver, inlineResolver, confineRoot));
+}
+
+runtime::X3DDocument detail::parseFetchedDocument(
+    const std::string &text, Encoding hint, const std::string &baseUrl,
+    const std::string &documentUrl, const ProtoDeclarationResolver &resolver,
+    const runtime::InlineResolver &inlineResolver) {
+  ParseScope scope({});
+  activeSession->spend(text.size());
+  return scope.finish(parseDocumentImpl(text, hint, baseUrl, resolver, inlineResolver, {}, documentUrl));
 }
 
 std::shared_ptr<runtime::ProtoDeclaration>
@@ -533,6 +565,20 @@ localFileProtoResolver(const std::vector<std::string> &urls,
         found = sub.scene.findProto(frag);
       else if (!sub.scene.protoDeclarations.empty())
         found = sub.scene.protoDeclarations.front();
+      if (found) {
+        for (auto &warning : sub.readerWarnings) {
+          if (!warning.resource.isAuthoredDocumentError()) continue;
+          found->sourceWarnings.push_back({runtime::ProtoWarning::Kind::SourceWarning,
+              {}, path + ": " + warning.detail, std::move(warning.resource)});
+        }
+        for (auto &warning : sub.protoWarnings)
+          if (warning.resource.isAuthoredDocumentError())
+            found->sourceWarnings.push_back(std::move(warning));
+        for (auto &warning : sub.inlineWarnings)
+          if (warning.resource.isAuthoredDocumentError())
+            found->sourceWarnings.push_back({runtime::ProtoWarning::Kind::SourceWarning,
+                {}, std::move(warning.detail), std::move(warning.resource)});
+      }
     } catch (const ParseResourceLimitError &) {
       throw;
     } catch (const std::bad_alloc &) {
@@ -570,6 +616,25 @@ loadLocalInline(const std::vector<std::string> &urls, const std::string &baseUrl
     try {
       runtime::X3DDocument sub =
           parseFile(path, confineRoot); // recurses (expands sub-Inlines)
+      using Reason = runtime::extract::ResourceDiagnostic::Reason;
+      for (auto &warning : sub.readerWarnings)
+        if (warning.resource.isAuthoredDocumentError())
+          sub.scene.pendingInlineWarnings.push_back({runtime::InlineWarning::Kind::SourceWarning,
+              {}, path + ": " + warning.detail, std::move(warning.resource)});
+      for (auto &warning : sub.inlineWarnings)
+        if (warning.resource.reason == Reason::CapabilityMismatch ||
+            warning.resource.reason == Reason::InterfaceMismatch ||
+            warning.resource.isAuthoredDocumentError())
+          sub.scene.pendingInlineWarnings.push_back(std::move(warning));
+      for (auto &warning : sub.protoWarnings) {
+        const auto reason = warning.resource.reason;
+        if (reason != Reason::CapabilityMismatch && reason != Reason::InterfaceMismatch &&
+            !warning.resource.isAuthoredDocumentError()) continue;
+        const auto kind = reason == Reason::CapabilityMismatch
+            ? runtime::InlineWarning::Kind::CapabilityMismatch : runtime::InlineWarning::Kind::SourceWarning;
+        sub.scene.pendingInlineWarnings.push_back(
+            {kind, {}, std::move(warning.detail), std::move(warning.resource)});
+      }
       result = std::make_shared<runtime::Scene>(std::move(sub.scene));
     } catch (const ParseResourceLimitError &) {
       throw;
@@ -661,7 +726,10 @@ runtime::X3DDocument parseFile(const std::string &path, const std::string &confi
     detail::activeConfineRoot() =
         !confineRoot.empty() ? confineRoot
                              : (base.empty() ? std::string(".") : base);
-  return scope.finish(parseDocumentImpl(bytes, enc, base, resolver, inlineResolver, ""));
+  std::error_code canonicalError;
+  const auto canonical = std::filesystem::weakly_canonical(path, canonicalError);
+  const auto &documentUrl = canonicalError ? path : canonical.string();
+  return scope.finish(parseDocumentImpl(bytes, enc, base, resolver, inlineResolver, {}, documentUrl));
 }
 
 namespace {
@@ -728,26 +796,34 @@ LoadResult loadDocument(const std::string &text, Encoding hint, const std::strin
   });
 }
 
-std::function<std::vector<std::shared_ptr<x3d::nodes::X3DNode>>(const std::string &,
-                                                                 const Budget &)>
-makeStringSceneFactory() {
-  return [](const std::string &text, const Budget &budget) {
+runtime::SceneTextFactory::Simple makeStringSceneFactory() {
+  const auto parse = [](const std::string &text, const Budget &budget, runtime::ModelCapabilities containing) {
     std::string source = text;
     stripUtf8Bom(source);
     const auto first = source.find_first_not_of(" \t\r\n");
     if (first == std::string::npos)
       throw std::runtime_error("createX3DFromString: empty text");
     Encoding encoding = Encoding::Unknown;
+    bool fragment = false;
     if (source[first] == '<') {
       encoding = Encoding::XML;
-      if (source.find("<X3D") == std::string::npos)
-        source = "<X3D profile='Full' version='4.1'><Scene>" + source +
-                 "</Scene></X3D>";
+      fragment = source.find("<X3D") == std::string::npos;
     } else if (source[first] == '{') {
       encoding = Encoding::JSON;
     } else if (source[first] != '#') {
       encoding = Encoding::ClassicVRML;
-      source = "#X3D V4.1 utf8\nPROFILE Full\n" + source;
+      fragment = true;
+    }
+    if (fragment) {
+      const auto scope = containing.limitsReferences() ? containing : runtime::ModelCapabilities{};
+      const auto version = scope.version.value_or(x3d::core::X3DVersion{4, 1});
+      const auto token = std::to_string(version.major) + "." + std::to_string(version.minor);
+      const auto profile = runtime::toString(scope.profile.value_or(runtime::Profile::Full));
+      if (encoding == Encoding::XML)
+        source = "<X3D profile='" + profile + "' version='" + token + "'><Scene>" + source +
+                 "</Scene></X3D>";
+      else
+        source.insert(0, "#X3D V" + token + " utf8\nPROFILE " + profile + "\n");
     }
     // No file access from script-supplied text: both resolvers decline.
     const ProtoDeclarationResolver noProtos =
@@ -762,6 +838,28 @@ makeStringSceneFactory() {
     limits.budget = budget;
     runtime::X3DDocument doc =
         parseDocument(source, encoding, "", noProtos, noInlines, "", limits);
+    if (containing.limitsReferences()) {
+      const bool inherited = fragment ||
+          (!doc.scene.sourceProfile && source.compare(first, 5, "#VRML") == 0);
+      if (!inherited) {
+        if (!doc.scene.sourceProfile)
+          throw std::invalid_argument("scene creation requires an X3D profile declaration");
+        const auto missing = runtime::modelComponentShortfalls(containing,
+            {doc.scene.sourceProfile, doc.scene.sourceVersion, doc.scene.sourceComponents});
+        if (!missing.empty())
+          throw std::invalid_argument("scene creation exceeds containing X3D capabilities: " +
+              missing.front().name + ":" + std::to_string(missing.front().level));
+      }
+      // Fragments and legacy VRML97 use the containing declarations.
+      const auto profile = inherited ? *containing.profile : doc.profile;
+      const auto components = inherited ? containing.components
+                                        : std::span<const runtime::Component>(doc.head.components);
+      const auto edition = inherited ? containing.version : doc.scene.sourceVersion;
+      const auto undeclared = runtime::profileShortfalls(doc.scene, profile, components, edition);
+      if (!undeclared.empty())
+        throw std::invalid_argument("scene content exceeds declared X3D capabilities: " +
+            undeclared.front().component + ":" + std::to_string(undeclared.front().level));
+    }
     std::vector<std::shared_ptr<x3d::nodes::X3DNode>> roots;
     for (const auto &node : doc.scene.rootNodes)
       if (node)
@@ -770,6 +868,7 @@ makeStringSceneFactory() {
       throw std::runtime_error("createX3DFromString: the text contains no nodes");
     return roots;
   };
+  return runtime::SceneTextFactory::withContext(parse);
 }
 
 runtime::X3DDocument documentFromNodes(

@@ -19,13 +19,19 @@ struct ShaderValidation {
   std::string error; // compiler/linker log when !valid
 };
 using ShaderValidator = std::function<ShaderValidation(const ShaderProgramDesc &)>;
+using ShaderStageCompiler = std::function<ShaderValidation(const ShaderStageDesc &)>;
 
-/// Embedder seams for §31 shaders. Both are optional.
+/// Embedder seams for §31 shaders.
 struct ShaderOptions {
   /// Bytes for non-`data:` part urls (AssetKind::Shader). Null = such urls fail.
   AssetResolver resolver = nullptr;
-  /// Compile/link check. Null = structuralShaderValidation().
+  /// Program link check. May also compile stages on hosts with a combined API.
+  /// Null = structuralShaderValidation().
   ShaderValidator validator = nullptr;
+  /// Compile a GLSL stage without linking or disturbing the current program.
+  /// A rejected URL source advances to the next candidate. Null defers stage
+  /// compilation to the host's program check.
+  ShaderStageCompiler compiler = nullptr;
 };
 
 /// The default validator: one VERTEX and one FRAGMENT stage, no duplicates.

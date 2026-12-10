@@ -13,8 +13,10 @@
 #include "doctest/doctest.h"
 
 #include <any>
+#include <array>
 #include <memory>
 #include <string>
+#include <string_view>
 #include <vector>
 
 using namespace x3d::runtime;
@@ -228,10 +230,7 @@ TEST_CASE("proto expand audit: an inputOutput IS redirects both directions") {
   }
   CHECK_MESSAGE((!interfaceRejected), "inputOutput: interface 'color' not rejected (dangling source only)");
 }
-// (4) Self-recursive PROTO (body instantiates itself) hits the depth guard.
-//     Spec §4.4.4.3 mandates that self-referential protos not loop forever;
-//     our defensive cap is ExpandGuard::maxDepth = 32 (per expansion stack).
-TEST_CASE("proto expand audit: a self-recursive PROTO stops at the depth guard") {
+TEST_CASE("proto expand audit: recursion rejects the first repeated declaration") {
 
   auto decl = std::make_shared<ProtoDeclaration>();
   decl->name = "Self";
@@ -255,21 +254,63 @@ TEST_CASE("proto expand audit: a self-recursive PROTO stops at the depth guard")
   scene.protoInstances.push_back(inst);
 
   std::vector<ProtoWarning> w;
-  // Bounded: this must return, not infinite-loop.
   expandScene(scene, noopProtoResolver, "", w);
 
-  bool sawRecursionLimit = false;
-  for (const auto &warn : w) {
-    if (warn.kind == ProtoWarning::Kind::RecursionLimit) sawRecursionLimit = true;
-  }
-  CHECK_MESSAGE((sawRecursionLimit), "self-recursive: RecursionLimit warning recorded (depth cap fired)");
-  // The top-level instance should still produce a Box primary — the top
-  // instance itself is not at the cap; only its nested recursion is.
-  bool foundBox = false;
-  for (auto &n : scene.rootNodes) {
-    if (n && n->nodeTypeName() == "Box") foundBox = true;
-  }
-  CHECK_MESSAGE((foundBox), "self-recursive: top-level primary is a Box");
+  REQUIRE(scene.rootNodes.size() == 1);
+  CHECK(scene.rootNodes.front()->nodeTypeName() == "Box");
+  CHECK(scene.protoPeerNodes.empty());
+  CHECK(scene.expandedSources.size() == 1);
+  REQUIRE(w.size() == 1);
+  CHECK(w.front().resource.reason == extract::ResourceDiagnostic::Reason::Cycle);
+}
+
+TEST_CASE("proto expand audit: a repeated primary chain creates no body placements") {
+  auto a = std::make_shared<ProtoDeclaration>();
+  a->name = "A";
+  auto b = std::make_shared<ProtoDeclaration>();
+  b->name = "B";
+  a->body.nestedInstances.emplace_back().name = "B";
+  b->body.nestedInstances.emplace_back().name = "A";
+  Scene scene;
+  scene.protoDeclarations = {a, b};
+  auto &root = scene.protoInstances.emplace_back();
+  root.name = "A";
+  root.declaration = a;
+  std::vector<ProtoWarning> warnings;
+  expandScene(scene, noopProtoResolver, "", warnings);
+  CHECK(scene.rootNodes.empty());
+  CHECK(scene.protoPeerNodes.empty());
+  CHECK(scene.expandedSources.empty());
+  REQUIRE(warnings.size() == 1);
+  CHECK(warnings.front().resource.reason == extract::ResourceDiagnostic::Reason::Cycle);
+  CHECK(warnings.front().instanceName == "A");
+}
+
+TEST_CASE("proto expand audit: custom resolver copies share a known declaration origin") {
+  unsigned requests = 0;
+  const auto resolver = [&](const auto &, const auto &) {
+    ++requests;
+    auto model = std::make_shared<ProtoDeclaration>();
+    model->name = "Remote";
+    model->sourceBaseUrl = "memory://project/library";
+    model->body.nodes.push_back(createX3DNode("Group"));
+    auto &repeated = model->body.nestedInstances.emplace_back();
+    repeated.name = "Again";
+    repeated.externDeclaration = std::make_shared<ExternProtoDeclaration>();
+    repeated.externDeclaration->name = "Again";
+    repeated.externDeclaration->url = {"./model.x3d#Remote"};
+    return model;
+  };
+  const auto doc = x3d::codec::parseDocument(R"(<X3D profile='Full' version='4.0'><Scene>
+    <ExternProtoDeclare name='Entry' url='"library/model.x3d#Remote"'/>
+    <ProtoInstance DEF='Instance' name='Entry'/>
+  </Scene></X3D>)", x3d::codec::Encoding::XML, "memory://project", resolver);
+  CHECK(requests == 2);
+  CHECK(doc.scene.protoPeerNodes.empty());
+  CHECK(doc.scene.expandedSources.size() == 1);
+  REQUIRE(doc.protoWarnings.size() == 1);
+  CHECK(doc.protoWarnings.front().resource.reason == extract::ResourceDiagnostic::Reason::Cycle);
+  CHECK(doc.protoWarnings.front().resource.url == "memory://project/library/model.x3d");
 }
 
 TEST_CASE("proto expand audit: the depth guard counts per expansion stack") {
@@ -296,6 +337,28 @@ TEST_CASE("proto expand audit: the depth guard counts per expansion stack") {
   int rootCount = 0;
   for (auto &n : scene.rootNodes) if (n) ++rootCount;
   CHECK_MESSAGE((rootCount == 2), "depth-guard: both top-level instances produce a root node");
+}
+
+TEST_CASE("proto expand audit: caller-authored nesting can reuse the same declaration") {
+  auto doc = x3d::codec::parseDocument(R"(<X3D profile='Full' version='4.0'><Scene>
+    <ProtoDeclare name='Nest'><ProtoInterface>
+      <field name='items' type='MFNode' accessType='inputOutput'/>
+    </ProtoInterface><ProtoBody><Group>
+      <IS><connect nodeField='children' protoField='items'/></IS>
+    </Group></ProtoBody></ProtoDeclare>
+    <ProtoInstance DEF='Outer' name='Nest'><fieldValue name='items'>
+      <ProtoInstance name='Nest'><fieldValue name='items'><Shape><Box/></Shape></fieldValue></ProtoInstance>
+    </fieldValue></ProtoInstance>
+  </Scene></X3D>)");
+  CHECK(doc.protoWarnings.empty());
+  const auto outer = doc.scene.resolve("Outer");
+  REQUIRE(outer);
+  const auto *children = fieldByName(*outer, "children");
+  REQUIRE(children);
+  const auto nested = std::any_cast<MFNode>(children->get(*outer));
+  REQUIRE(nested.size() == 1);
+  CHECK(nested.front()->nodeTypeName() == "Group");
+  CHECK(doc.scene.expandedSources.size() == 2);
 }
 // (5) EXTERNPROTO with local file URL resolves and expands. We test via
 //     parseFile(front door) so the resolver seam is the production one.
@@ -686,6 +749,60 @@ TEST_CASE("proto expand audit: a valid redirect still wires") {
   }
   CHECK_MESSAGE((wiredToBody), "valid-redirect: edge wired from TS.touchTime to body.set_triggerTime");
 }
+TEST_CASE("PROTO IS applies all sixteen access combinations from Table 4.4") {
+  struct BodyField {
+    std::string node;
+    std::string field;
+    std::string canonical;
+    std::array<bool, 4> accepted;
+  };
+  const std::array<std::string_view, 4> access{"inputOutput", "initializeOnly", "inputOnly", "outputOnly"};
+  const BodyField cases[]{
+      {"PointLight", "intensity", "intensity", {true, true, true, true}},
+      {"Sphere", "radius", "radius", {false, true, false, false}},
+      {"ScalarInterpolator", "set_fraction", "set_fraction", {false, false, true, false}},
+      {"ScalarInterpolator", "value_changed", "value_changed", {false, false, false, true}},
+      {"PointLight", "set_intensity", "intensity", {false, false, true, false}},
+      {"PointLight", "intensity_changed", "intensity", {false, false, false, true}},
+  };
+  for (const auto &body : cases) {
+    for (std::size_t mode = 0; mode < access.size(); ++mode) {
+      // Explicit input and output aliases are used for their corresponding
+      // event directions. The four canonical rows supply the full matrix.
+      if (body.field != body.canonical && !body.accepted[mode]) continue;
+      CAPTURE(body.field);
+      CAPTURE(access[mode]);
+      const std::string xml = "<X3D profile='Full' version='4.0'><Scene>"
+          "<ProtoDeclare name='Mapped'><ProtoInterface><field name='value' type='SFFloat' accessType='" +
+          std::string(access[mode]) + "'" + (mode < 2 ? " value='0.75'" : "") +
+          "/></ProtoInterface><ProtoBody><" + body.node + "><IS><connect nodeField='" +
+          body.field + "' protoField='value'/></IS></" + body.node +
+          "></ProtoBody></ProtoDeclare><ProtoInstance DEF='Instance' name='Mapped'/></Scene></X3D>";
+      const auto doc = x3d::codec::parseDocument(xml, x3d::codec::Encoding::XML);
+      const auto node = doc.scene.resolve("Instance");
+      REQUIRE(node);
+      const auto mismatch = std::ranges::any_of(doc.protoWarnings, [](const ProtoWarning &warning) {
+        return warning.kind == ProtoWarning::Kind::InterfaceMismatch;
+      });
+      CHECK(mismatch == !body.accepted[mode]);
+      const auto &redirects = doc.scene.protoRedirects.at(node.get());
+      if (body.accepted[mode] && mode != 1) {
+        REQUIRE(redirects.contains("value"));
+        REQUIRE(redirects.at("value").size() == 1);
+        CHECK(redirects.at("value").front().targetField == body.canonical);
+      } else {
+        CHECK_FALSE(redirects.contains("value"));
+      }
+      if (body.accepted[mode] && mode < 2) {
+        const auto *field = fieldByName(*node, body.canonical);
+        REQUIRE(field);
+        REQUIRE(field->get);
+        CHECK(std::any_cast<float>(field->get(*node)) == 0.75f);
+      }
+    }
+  }
+}
+
 // (9) IS access-type validation per Table 4.4 — invalid mappings warn and
 //     are skipped rather than silently creating bad redirects / value forwards.
 TEST_CASE("proto expand audit: an IS from an initializeOnly body field to an inputOnly interface warns") {

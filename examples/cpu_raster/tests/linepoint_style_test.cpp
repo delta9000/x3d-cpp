@@ -1,8 +1,11 @@
-// linepoint_style_test.cpp — §12.4.6 LineProperties /
-// §12.4.8 PointProperties reach the seam (MaterialDesc::line / ::point) and
+// linepoint_style_test.cpp — §12.4.4 LineProperties /
+// §12.4.7 PointProperties reach the seam (MaterialDesc::line / ::point) and
 // the line/point raster honours them. Before the fix every IndexedLineSet drew
 // 1px and every PointSet a single pixel regardless of the authored properties.
 #include "MaterialSystem.hpp"
+#include "RuntimeSession.hpp"
+#include "X3DParse.hpp"
+#include "cpuraster/SceneRender.hpp"
 #include "cpuraster/Framebuffer.hpp"
 #include "cpuraster/Rasterizer.hpp"
 #include "cpuraster/glsl.hpp"
@@ -111,6 +114,26 @@ int main() {
     CHECK(clamped == 9);
   }
 
+  // §12.4.7: multiply the nominal size by the reciprocal attenuation,
+  // then apply both limits. The framebuffer's minimum renderable size is 1px.
+  {
+    const auto footprint = [&](float z, g::vec3 attenuation, float lo, float hi) {
+      Framebuffer image(32, 32);
+      image.clear({0, 0, 0});
+      Rasterizer raster(image);
+      auto point = hline();
+      point.front().pos = {0, 0, z};
+      raster.drawPoints(point, {0}, I, I, I, {1, 0, 0, 1}, false, 8, attenuation, lo, hi);
+      return covered(image);
+    };
+    CHECK(footprint(-0.25f, {0, 4, 0}, 1, 12) == 64);
+    CHECK(footprint(-0.75f, {0, 4, 0}, 1, 12) == 9);
+    CHECK(footprint(-0.75f, {0, 4, 0}, 4, 12) == 16);
+    CHECK(footprint(-0.25f, {0, 0, 2}, 1, 12) == 144);
+    CHECK(footprint(-0.25f, {0, 0, 0}, 1, 6) == 36);
+    CHECK(footprint(-0.25f, {1, 0, 0}, 0, 0) == 0);
+  }
+
   // Extraction: LineProperties / PointProperties surface on MaterialDesc
   {
     auto lp = createX3DNode("LineProperties");
@@ -166,6 +189,55 @@ int main() {
     pointRaster.drawPoints(point, {0}, I, I, I, {1, 0, 0, 1}, false,
                            1.0f, {1, 0, 0}, 1.0f, 1.0f, lit);
     CHECK(pointFb.colorAt(16, 16).y > 0.9f);
+  }
+
+  // The Appearance texture covers each footprint, including alpha cutout.
+  // A competing emissive texture does not replace the author's sprite texture.
+  {
+    auto session = x3d::runtime::RuntimeSession::create(x3d::codec::parseDocument(R"(
+      <X3D profile="Full" version="4.0"><Scene>
+        <Background skyColor="0 0 0"/><Viewpoint position="0 0 10"/>
+        <Shape><Appearance alphaMode="MASK">
+          <UnlitMaterial><PixelTexture containerField="emissiveTexture" image="1 1 3 0x0000ff"/></UnlitMaterial>
+          <PixelTexture DEF="Sprite" image="2 1 4 0xff0000ff 0x00ff0000" repeatS="false" repeatT="false">
+            <TextureProperties magnificationFilter="NEAREST_PIXEL" minificationFilter="NEAREST_PIXEL"/>
+          </PixelTexture>
+          <TextureTransform DEF="Mirror"/>
+          <PointProperties attenuation="0 1 0" pointSizeScaleFactor="80" pointSizeMaxValue="20"/>
+        </Appearance><PointSet><Coordinate point="-0.8 0 5 1.6 0 0"/></PointSet></Shape>
+      </Scene></X3D>
+    )"));
+    const auto snapshot = session->fullSnapshot();
+    CHECK(snapshot.added.size() == 1);
+    if (snapshot.added.empty()) return 1;
+    const auto &material = session->extractor().item(snapshot.added.front()).material;
+    CHECK(material.point.sprite);
+    CHECK(material.textures.size() == 1);
+    if (material.textures.empty()) return 1;
+    CHECK(material.textures.front().sourceNode.lock() == session->scene().resolve("Sprite"));
+    RenderOptions options;
+    options.width = options.height = 96;
+    const auto render = [&] { return renderScene(session->context(), session->extractor(), options); };
+    const auto testColors = [](const Framebuffer &image, int nearX, int farX) {
+      int nearRed = 0, farRed = 0;
+      for (int y = 0; y < image.height(); ++y)
+        for (int x = 0; x < image.width(); ++x) {
+          const auto pixel = image.colorAt(x, y);
+          CHECK(pixel.y == 0 && pixel.z == 0);
+          if (pixel.x > 0.9f) ++(x < 48 ? nearRed : farRed);
+        }
+      CHECK(nearRed >= 3 * farRed);
+      CHECK(farRed > 8);
+      CHECK(image.colorAt(nearX, 48).x > 0.9f);
+      CHECK(image.colorAt(farX, 48).x > 0.9f);
+    };
+    testColors(render(), 25, 65);
+    const auto mirror = session->scene().resolve("Mirror");
+    session->context().postEvent(mirror.get(), "translation", SFVec2f{1, 0});
+    session->context().postEvent(mirror.get(), "scale", SFVec2f{-1, 1});
+    session->tick(1);
+    CHECK(!session->delta().updatedMaterial.empty());
+    testColors(render(), 32, 69);
   }
 
   if (failures) {

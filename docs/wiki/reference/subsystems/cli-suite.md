@@ -98,6 +98,11 @@ remain visible.
 The report also prints `profile fit` (JSON `profileFit`), the smallest profile that covers the scene, and `version fit` (JSON `versionFit`): the lowest X3D version whose
 nodes and fields cover the scene (`requiredVersion`).
 
+Use `x3d validate --assets input.x3d` to check local AudioClip WAV format
+and duration for X3D 4.0 Immersive and Full. Relative URLs use the authoring
+document's directory, with resolution confined to the input file's directory
+and its descendants.
+
 A `node` warning for an unknown element means the XML reader kept it as opaque
 content: `convert` and `canonicalize` to XML re-emit it unchanged, while
 ClassicVRML and JSON output keep only its type name and DEF.

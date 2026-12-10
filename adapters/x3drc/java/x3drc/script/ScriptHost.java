@@ -76,6 +76,16 @@ public final class ScriptHost {
     wire.flush();
   }
 
+  /** The runtime's canonical identity for a route, independent of alias spelling. */
+  record RouteKey(String source, String fromField, String destination, String toField) {
+    static RouteKey fromReply(Object reply) {
+      Map<String, Object> route = Browsers.map(reply);
+      Map<String, Object> from = Browsers.map(route.get("from")), to = Browsers.map(route.get("to"));
+      return new RouteKey((String) from.get("at"), (String) from.get("field"),
+          (String) to.get("at"), (String) to.get("field"));
+    }
+  }
+
   /** A runtime error answer to a nested request. */
   static final class SaiError extends RuntimeException {
     final int code;
@@ -467,12 +477,14 @@ public final class ScriptHost {
     final class RouteImpl implements X3DRoute {
       final NodeRef from, to;
       final String fromField, toField;
+      final RouteKey key;
 
-      RouteImpl(NodeRef from, String fromField, NodeRef to, String toField) {
+      RouteImpl(NodeRef from, String fromField, NodeRef to, String toField, RouteKey key) {
         this.from = from;
         this.fromField = fromField;
         this.to = to;
         this.toField = toField;
+        this.key = key;
       }
 
       public X3DNode getSourceNode() { return from; }
@@ -658,7 +670,7 @@ public final class ScriptHost {
         for (Object o : list(call("routes"))) {
           Map<String, Object> r = Browsers.map(o), from = Browsers.map(r.get("from")), to = Browsers.map(r.get("to"));
           out.add(new RouteImpl(nodeRef((String) from.get("node"), null), (String) from.get("field"),
-              nodeRef((String) to.get("node"), null), (String) to.get("field")));
+              nodeRef((String) to.get("node"), null), (String) to.get("field"), null));
         }
         return out.toArray(new X3DRoute[0]);
       }
@@ -674,19 +686,37 @@ public final class ScriptHost {
         return Map.of("at", ((NodeRef) n).at, "field", field);
       }
 
-      public X3DRoute addRoute(X3DNode from, String fromField, X3DNode to, String toField) {
+      private RouteKey editRoute(String method, X3DNode from, String fromField,
+          X3DNode to, String toField, boolean canonical) {
         Map<String, Object> p = new LinkedHashMap<>();
         p.put("from", end(from, fromField));
         p.put("to", end(to, toField));
-        sai("sai.addRoute", p);
-        return new RouteImpl((NodeRef) from, fromField, (NodeRef) to, toField);
+        if (canonical) p.put("canonical", true);
+        Object reply = sai(method, p);
+        if (!canonical) return null;
+        if (Browsers.map(reply).containsKey("from")) return RouteKey.fromReply(reply);
+        // Protocol 0.1 runtimes predating canonical route replies still
+        // provide the canonical field names through their field descriptors.
+        return new RouteKey(((NodeRef) from).handle(), from.getField(fromField).getDefinition().getName(),
+            ((NodeRef) to).handle(), to.getField(toField).getDefinition().getName());
+      }
+
+      public X3DRoute addRoute(X3DNode from, String fromField, X3DNode to, String toField) {
+        return addRoute(from, fromField, to, toField, false);
+      }
+
+      RouteImpl addRoute(X3DNode from, String fromField, X3DNode to, String toField, boolean canonical) {
+        RouteKey key = editRoute("sai.addRoute", from, fromField, to, toField, canonical);
+        return new RouteImpl((NodeRef) from, fromField, (NodeRef) to, toField, key);
       }
 
       public void removeRoute(X3DRoute route) {
-        Map<String, Object> p = new LinkedHashMap<>();
-        p.put("from", end(route.getSourceNode(), route.getSourceField()));
-        p.put("to", end(route.getDestinationNode(), route.getDestinationField()));
-        sai("sai.deleteRoute", p);
+        removeRoute(route, false);
+      }
+
+      RouteKey removeRoute(X3DRoute route, boolean canonical) {
+        return editRoute("sai.deleteRoute", route.getSourceNode(), route.getSourceField(),
+            route.getDestinationNode(), route.getDestinationField(), canonical);
       }
 
       private List<Map<String, Object>> protos(boolean extern) {

@@ -30,6 +30,10 @@ The system also provides the `HeadPose` seam through which a CAVE consumer can i
 
 The parse-time range diagnostic walk also checks orthographic `fieldOfView` values as a four-value extent tuple. `OrthoViewpoint` retains its ClassicVRML-compatible `MFFloat` storage; `range_detail::orthoFieldOfView4()` provides a fixed `SFVec4f` view for valid tuples.
 
+Interactive Anchor dispatch consults URL candidates in authored order. The SDK
+can change worlds when it finds a compatible X3D document. Anchor destinations
+handled by the embedding application reach its Anchor callback.
+
 ## Key files
 
 | File | Role |
@@ -72,7 +76,7 @@ static constexpr int NavigationSystem::kKeyRight   = 4; // RIGHT arrow / D
 The arrow keys travel in FLY and WALK, zoom (forward/back) and orbit
 (left/right) in EXAMINE and EXPLORE, and do nothing in LOOKAT and NONE.
 
-Gesture calls on the system accumulate until the next `update` consumes them; gestures that arrive while no viewpoint is bound are dropped:
+Gesture calls accumulate until the next `update`. When the active layer has an empty viewpoint stack, navigation uses that layer's private default camera. Its navigation pose is kept per layer, and a continuous bind preserves the eye when switching between the default camera and an authored viewpoint. The default camera contributes no nodes to the viewpoint list. The default camera in a LayoutLayer is orthographic.
 
 | Call | EXAMINE, EXPLORE, LOOKAT | FLY | WALK |
 |---|---|---|---|
@@ -178,7 +182,8 @@ EXPLORE orbits like EXAMINE, with the modifiers selecting the other gestures:
 
 FLY and WALK moves are collision-checked; EXAMINE orbits and LOOKAT transitions are not. `NavigationInfo.avatarSize` gives the collision radius, the eye height above the terrain and the step height (defaults 0.25, 1.6, 0.75); like `speed`, it is scaled by the bound Viewpoint's transform hierarchy.
 
-- Blocking. `resolveMove` casts the move from the eye (and, in WALK, from step height — the body below the eye) with `X3DExecutionContext::collide`, and stops the avatar `radius` short of the first hit. Only the motion direction is probed: a wall parallel to the motion does not push the avatar away.
+- Blocking. Ordinary movement sweeps the avatar along the motion direction, including the lower body above the step plane in WALK. It stops at the first surface that touches the avatar radius.
+- Viewpoint destinations. The initial bind, an instantaneous jump, and the completion of an animated bind check the avatar at the destination (§7.2.2). An overlap moves the eye to surface clearance through the viewpoint's user offset and reports contact there. Jumps skip obstacles between their endpoints (§23.3.1).
 - What collides. `PickSystem::castCollidable` walks the scene with the Collision rules: all geometry collides except line and point geometry; a Collision with `enabled` FALSE removes its whole subtree, nested Collision nodes included; a Collision with a `proxy` collides only through the proxy; a Switch contributes its chosen child and an LOD its first level. Billboards collide unrotated. A ParticleSystem collides by its live QUAD, TRIANGLE or GEOMETRY particles ([Particle systems](particles.md)). A pick sensor's `pickTarget` and `pickedGeometry` are not placements.
 - Events. When contact with geometry inside enabled Collision nodes begins, each enclosing group gets `isActive` TRUE and `collideTime`; an avatar already within `avatarSize[0]` of the geometry collides too: FLY and WALK probe that distance around the eye along the viewpoint's axes (WALK leaves out up and down) on the first tick and again whenever world placements or the scene structure change, so geometry moved into a still avatar collides in the next tick, once its placement is propagated; a stationary avatar resting against the geometry stays in contact; `isActive` FALSE follows when the collision no longer occurs. Geometry outside any Collision node blocks but fires nothing.
 - WALK. Motion stays in the viewpoint-local horizontal plane. Each tick a downward ray keeps the eye `avatarSize[1]` above the ground: rising ground (a step no taller than `avatarSize[2]`; taller ones were blocked) lifts the eye at once, and falling integrates gravity (9.81, scaled into the viewpoint frame) until the eye is back at height. With no ground below, the avatar hovers.

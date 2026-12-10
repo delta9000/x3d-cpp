@@ -44,6 +44,7 @@ Inline and EXTERNPROTO document and every PROTO expansion.
 | Field | Effect |
 |---|---|
 | `encoding`, `base_dir`, `resource_handler`, `resource_user` | Apply to memory loads, as in `x3d_doc_load_memory_with_resources`. A file load uses the file's own directory and the local file system. |
+| `defer_extern_protos` | Memory loads may accept a pending EXTERNPROTO and attach it on a subsequent session tick. Keep the load resource callback and its user data valid until the document is freed or its session is destroyed. The default reports `X3D_PENDING` from the load. |
 | `cancel` | A requested `x3d_cancel` stops the load with `X3D_ERR_CANCELLED`. |
 | `timeout_seconds` | Above 0, the load stops with `X3D_ERR_CANCELLED` once that much time has passed. |
 | `max_input_bytes`, `max_document_depth`, `max_nodes`, `max_proto_instances`, `max_inline_loads`, `max_field_elements` | Each count above its limit stops the load with `X3D_ERR_LIMIT`. `x3d_last_error` names the limit. |
@@ -82,7 +83,8 @@ textures and Anchor activations, not a local directory.
 URL the runtime needs. `url` is fragment-free and resolved against the
 requesting document's base, which may be a URL. `kind` is
 `X3D_RESOURCE_INLINE`, `_EXTERNPROTO`, `_TEXTURE`, `_MOVIE`, `_AUDIO`,
-`_SHADER`, `_FONT`, `_EXTERNAL_GEOMETRY` or `_SCRIPT`.
+`_SHADER`, `_FONT`, `_EXTERNAL_GEOMETRY`, `_SCRIPT`, or `_METADATA`.
+A LoadSensor watching a GeoMetadata node uses `X3D_RESOURCE_METADATA`.
 
 | Return | Effect |
 |---|---|
@@ -104,7 +106,7 @@ the same handler to the document loader and the session. See
 | `x3d_session_create_with_options` | The same, with `x3d_session_options`: `interactive` installs pointing-device sensors, Anchors, key-device sensors and SDK navigation, `anchor_handler` receives Anchor activations, and `emit_collision_proxies` emits §37 collision geometry as collision-proxy items, `resource_handler` fetches Inline documents loaded at run time, LoadSensor resources, Script urls and shader part urls, `scripts` runs Script nodes on the linked engine (see [Scripts](#scripts)), and `shader_validator` checks shader programs (see [Shader programs](#shader-programs)), and `glyph_handler` supplies Text glyph metrics (see [Text glyphs](#text-glyphs)). `struct_size` is the caller's `sizeof`; fields past it keep their zero value. NULL options behave as `x3d_session_create`. |
 | `x3d_session_tick` | Advances to a finite, nondecreasing time in seconds. Equal timestamps are allowed. |
 | `x3d_session_destroy` | Frees the session and invalidates its node handles and listener IDs. |
-| `x3d_session_find_def` | Resolves a case-sensitive scene DEF name or a currently bound IMPORT alias. |
+| `x3d_session_find_def` | Resolves a case-sensitive scene DEF name or a currently bound IMPORT alias. StaticGroup descendants return `X3D_ERR_NOT_FOUND`. |
 | `x3d_session_get_field` | Copies a readable field by its exact reflected X3D name. |
 | `x3d_field_value_view`, `x3d_field_value_free` | Borrow the typed data from a read result, or release the result. |
 | `x3d_session_set_field` | Queues a value for an `inputOutput` field. |
@@ -178,6 +180,12 @@ other url reaches `anchor_handler` during the tick with the authored urls,
 parameters, base url and description. The views last for the callback. The
 host loads the url after the tick returns.
 
+The optional `anchor_candidate_handler` takes precedence over
+`anchor_handler` and receives external URLs one at a time in authored order.
+For a candidate X3D document, use `x3d_session_check_anchor_world` to compare
+its profile and component requirements with the current session before accepting
+it. Local viewpoint fragments can still bind in the runtime.
+
 ### Render feed
 
 | Function | Behavior |
@@ -211,7 +219,7 @@ host loads the url after the tick returns.
 | `x3d_session_environment_lights`, `x3d_environment_lights_count`, `x3d_environment_lights_get`, `x3d_environment_lights_texture`, `x3d_environment_lights_for_item`, `x3d_environment_lights_free` | EnvironmentLights: colour, intensities, 27 diffuse coefficients, origin, environment-to-world rotation and the diffuse and specular textures, and the ones that reach a placement. |
 | `x3d_session_rendered_texture_count`, `x3d_session_rendered_texture`, `x3d_session_rendered_texture_environment` | RenderedTextures: target key, size, colour depth, depth map, whether to draw this frame, camera, output urls and frame number, and the texture scene's Background, Fog and headlight. |
 | `x3d_session_generated_cube_maps`, `x3d_generated_cube_maps_count`, `x3d_generated_cube_maps_get`, `x3d_generated_cube_maps_users`, `x3d_generated_cube_maps_free` | GeneratedCubeMapTextures: target key, face size, `update`, whether to draw this frame, the world origin to draw from and the placements to leave out. Draw the six faces along the world axes ([ADR-0108](../explanation/decisions/0108-world-fixed-cube-maps.md)). |
-| `x3d_session_bbox_display_count`, `x3d_session_bbox_display` | §10.3.1 `bboxDisplay`: node, world matrix, box centre and size in the node's frame, whether `bboxSize` gave it, layer and render target, for each flagged placement with geometry below it. |
+| `x3d_session_bbox_display_count`, `x3d_session_bbox_display` | §10.3.1 `bboxDisplay` data for selected placements, including hidden content. Each entry carries the node, local box centre and size, local-to-world matrix, authored-size flag, layer and render target. Transform the eight corners and take their world-space minima and maxima to draw a world-aligned outline. |
 | `x3d_session_pdu_visual_count`, `x3d_session_pdu_visual` | §28.4.4-6 radio PDU placements whose `whichGeometry` is not −1: node, world matrix, `whichGeometry` and bounding box. |
 | `x3d_session_item_particles`, `x3d_particles_view`, `x3d_particles_free` | A particle placement's live particles: position, velocity, size, age, lifetime, and ramp colour and texture coordinates. |
 | `x3d_session_item_particle_mesh` | The particles expanded to a mesh, with sprites facing the given camera axes. |
@@ -241,6 +249,12 @@ Use the live IDs from the snapshot and deltas for item lookup.
 | `X3D_TEXTURE_CUBE` | ComposedCubeMapTexture faces as stages 0–5; ImageCubeMapTexture as `urls`. Sample along the world axes with the generator's direction, else `x3d_mesh_texcoords3`, else the world reflection vector, then `texture3d_matrix` ([ADR-0108](../explanation/decisions/0108-world-fixed-cube-maps.md)). |
 | `X3D_TEXTURE_GENERATED_CUBE`, `X3D_TEXTURE_RENDERED` | The face or image size and a `target` key. The host draws the image (`x3d_session_generated_cube_maps`, `x3d_session_rendered_texture`); a generated cube is sampled as `X3D_TEXTURE_CUBE`. Placements inside a RenderedTexture's scene report that key from `x3d_session_item_render_target`. |
 | `X3D_TEXTURE_3D` | PixelTexture3D voxels as RGBA8 with `depth` slices, ComposedTexture3D slices as stages, or ImageTexture3D `urls`. |
+
+Use `x3d_mesh_texcoord_set3` to read the authored 3D coordinates for the
+selected stream. If that stream has no authored 3D coordinates,
+`x3d_material_volume_box_default` distinguishes the geometry-box default
+from `(s, t, 0)` on the selected 2D stream. Apply `texture3d_matrix` to
+the resulting coordinates.
 
 Draw each entry of the layer list with the items whose `x3d_item_info.layer`
 equals its ordinal, inside the item's `viewport`, clearing depth between
@@ -288,19 +302,26 @@ A node field's X3DTextureNodes, other nodes skipped, are read with
 `x3d_shader_field_texture` and bind to `sampler2D`, `sampler3D`
 (`X3D_TEXTURE_3D`) or `samplerCube` (`X3D_TEXTURE_CUBE`,
 `X3D_TEXTURE_GENERATED_CUBE`) (Annex I Table I.2). The program's per-vertex
-inputs are the mesh's vertex attribute streams, bound by name. A uniform
-change, a source edit or a re-selection lists the placement in
-`updated_material`; read the program again then.
+inputs are the mesh's vertex attribute streams, bound by name. Read the program
+again when a uniform update or a linked program change lists the placement in
+`updated_material`.
 
 Part urls other than `data:` load through `resource_handler` as
 `X3D_RESOURCE_SHADER`, resolved against the world's base, else from the
-document's directory on the local file system. `shader_validator(user,
-shader, &error)` is the host's compile and link check: it runs on the ticking
-thread, may read the borrowed `shader` with the `x3d_shader_*` calls (session
-calls from it return `X3D_ERR_BUSY`), and returns 1 for a usable program, or 0
-with an optional message. A rejected
-shader reports `isValid` FALSE and selection moves to the next entry. Without
-it the SDK requires one VERTEX and one FRAGMENT part and no duplicate types.
+document's directory on the local file system. Set `shader_stage_compiler` to
+compile a borrowed GLSL stage when its source arrives, including after a URL
+edit. A URL edit keeps the current program active. A TRUE `activate` event
+requests a link and replaces the program on success. The stage compilation
+result also drives GLSL LoadSensor activity independently of program linking.
+
+`shader_validator` checks the assembled program at initial selection and on
+explicit activation. It can read the borrowed program with the `x3d_shader_*`
+calls. It returns 1 for a usable program, or 0 with an optional error. An
+initial failure reports `isValid` FALSE and allows selection of a later
+candidate. A failed replacement preserves the previously linked program. If no
+program validator is supplied, the SDK requires one VERTEX and one FRAGMENT
+part and rejects duplicate stage types. Both shader callbacks run on the
+session thread. Session calls from either callback return `X3D_ERR_BUSY`.
 
 ### Text glyphs
 
@@ -385,7 +406,7 @@ Script world requests reach the host through two more options:
 
 | Option | Effect |
 |---|---|
-| `world_url` | Copied; answers `Browser.getWorldURL()`. NULL: empty |
+| `world_url` | Copied. A matching `#DEF` selects the startup Viewpoint even with scripts disabled. A missing or ineligible name uses the normal default. Also supplies `Browser.getWorldURL()`. NULL means empty. |
 | `browser_handler`, `browser_user` | Called inside `x3d_session_tick`, once per `Browser.loadURL` or `replaceWorld`, in call order, after the tick's cascade. NULL: those calls throw in script code |
 
 | `x3d_browser_request` member | Meaning |

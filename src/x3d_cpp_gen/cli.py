@@ -26,7 +26,8 @@ from x3d_cpp_gen.generator import (
 )
 from x3d_cpp_gen.model.version import SpecVersion
 from x3d_cpp_gen.conformance.errata import (apply_component_levels_model, apply_errata_model,
-                                             apply_field_additions_model)
+                                             apply_field_additions_model,
+                                             apply_texture3d_inheritance_model)
 from x3d_cpp_gen.conformance.node_floor import X3D_VERSIONS, version_key
 from x3d_cpp_gen.emit.versions import parse_version
 from x3d_cpp_gen.model.enums import attach_legacy_tokens
@@ -202,6 +203,8 @@ def main(argv=None) -> int:
     for applied in apply_component_levels_model(spec_version.version, nodes):
         print(f"UOM errata: {applied['node']} {applied['component']} level "
               f"{applied['from']} -> {applied['to']} per {applied['source']}")
+    if apply_texture3d_inheritance_model(spec_version.version, nodes):
+        print("UOM errata: X3DTexture3DNode inherits X3DSingleTextureNode per §33.3.1")
     dependency_graph = build_dependency_graph(nodes)
     enum_defs = parse_enum_definitions(str(spec))
     # Tokens an earlier vendored UOM spells differently stay readable and are

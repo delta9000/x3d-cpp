@@ -192,6 +192,31 @@ TEST_CASE("Session: an Anchor click shorter than a frame still follows the link"
   CHECK(activations == 1);
 }
 
+TEST_CASE("Session: Anchor tries a local viewpoint after an unhandled external URL") {
+  sdk::SessionOptions options;
+  options.interaction.anchors = true;
+  auto session = sdk::RuntimeSession::create(sdk::parseDocument(R"(
+<X3D profile='Interactive' version='4.0'><Scene>
+  <Viewpoint DEF='Start'/><Viewpoint DEF='Destination'/>
+  <Anchor url='"" "external.x3d" "#Missing" "#Destination"'
+          load='false' autoRefresh='0.1' autoRefreshTimeLimit='5'>
+    <Shape><Box/></Shape>
+  </Anchor>
+</Scene></X3D>)"), options);
+
+  auto &ctx = session->context();
+  session->tick(0);
+  ctx.setPointerPresent(true);
+  ctx.setPointer({{0, 0, 10}, {0, 0, -1}});
+  CHECK(ctx.boundViewpoint() == session->scene().resolve("Start").get());
+  ctx.setPointerButton(true);
+  session->tick(1);
+  CHECK(ctx.boundViewpoint() == session->scene().resolve("Start").get());
+  ctx.setPointerButton(false);
+  session->tick(2);
+  CHECK(ctx.boundViewpoint() == session->scene().resolve("Destination").get());
+}
+
 TEST_CASE("Session: interaction targets reflect nested Anchor and sensor arbitration") {
   sdk::SessionOptions options;
   options.interaction.pointingSensors = true;

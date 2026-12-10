@@ -17,9 +17,12 @@
 #include "ClassicVrmlReader.hpp"
 #include "JsonReader.hpp"
 #include "X3DExecutionContext.hpp"
+#include "X3DSceneBridge.hpp"
+#include "Validate.hpp"
 #include "x3d/nodes/Group.hpp"
 #include "x3d/nodes/Collision.hpp"
 #include "x3d/nodes/Shape.hpp"
+#include "x3d/nodes/Transform.hpp"
 
 #include <algorithm>
 #include <any>
@@ -46,6 +49,127 @@ TEST_CASE("front door local expand test") {
   auto doc = x3d::codec::parseDocument(xml);
   REQUIRE((hasRootNamed(doc, "Box")));
   REQUIRE((doc.protoWarnings.empty()));
+}
+
+TEST_CASE("Full profile: five nested PROTO definitions expand through the front door") {
+  std::string declaration =
+      "<ProtoDeclare name='Level5'><ProtoBody>"
+      "<Transform translation='5 0 0'/></ProtoBody></ProtoDeclare>";
+  for (int depth = 4; depth >= 1; --depth) {
+    declaration = "<ProtoDeclare name='Level" + std::to_string(depth) + "'><ProtoBody>" +
+        declaration + "<Group><ProtoInstance name='Level" + std::to_string(depth + 1) +
+        "'/></Group></ProtoBody></ProtoDeclare>";
+  }
+  const auto doc = x3d::codec::parseDocument(
+      "<X3D profile='Full' version='4.0'><Scene>" + declaration +
+      "<ProtoInstance name='Level1' DEF='Top'/></Scene></X3D>");
+  CHECK(doc.protoWarnings.empty());
+  auto node = doc.scene.resolve("Top");
+  for (int depth = 1; depth < 5; ++depth) {
+    const auto group = std::dynamic_pointer_cast<x3d::nodes::Group>(node);
+    REQUIRE(group);
+    REQUIRE(group->getChildren().size() == 1);
+    node = group->getChildren().front();
+  }
+  const auto leaf = std::dynamic_pointer_cast<x3d::nodes::Transform>(node);
+  REQUIRE(leaf);
+  CHECK(leaf->getTranslation().x == 5);
+}
+
+TEST_CASE("Full profile: PROTO and EXTERNPROTO retain 30 fields per access type") {
+  const char *access[] = {"initializeOnly", "inputOnly", "outputOnly", "inputOutput"};
+  std::string local, external;
+  for (int category = 0; category < 4; ++category) {
+    for (int field = 0; field < 30; ++field) {
+      const auto name = "f" + std::to_string(category) + "_" + std::to_string(field);
+      const auto declaration = "<field name='" + name + "' type='SFInt32' accessType='" +
+                               access[category] + "'";
+      external += declaration + "/>";
+      local += declaration + (category == 0 || category == 3 ? " value='17'/>" : "/>");
+    }
+  }
+  const auto doc = x3d::codec::parseDocument(
+      "<X3D profile='Full' version='4.0'><Scene>"
+      "<ProtoDeclare name='Wide'><ProtoInterface>" + local +
+      "</ProtoInterface><ProtoBody><Group/></ProtoBody></ProtoDeclare>"
+      "<ExternProtoDeclare name='External' url='&quot;external.x3d#Wide&quot;'>" +
+      external + "</ExternProtoDeclare><ProtoInstance name='Wide' DEF='Inst'/></Scene></X3D>");
+  REQUIRE(doc.scene.protoDeclarations.size() == 1);
+  REQUIRE(doc.scene.externProtoDeclarations.size() == 1);
+  const auto &interface = doc.scene.protoDeclarations.front()->interface;
+  const auto &externalInterface = doc.scene.externProtoDeclarations.front()->interface;
+  REQUIRE(interface.size() == 120);
+  REQUIRE(externalInterface.size() == 120);
+  for (std::size_t i = 0; i < interface.size(); ++i) {
+    CHECK(interface[i].name == "f" + std::to_string(i / 30) + "_" + std::to_string(i % 30));
+    CHECK(interface[i].name == externalInterface[i].name);
+    CHECK((interface[i].access == externalInterface[i].access));
+  }
+  CHECK(doc.scene.resolve("Inst"));
+}
+
+TEST_CASE("Full and Immersive route the thirtieth local and external prototype fields") {
+  const char *access[] = {"initializeOnly", "inputOnly", "outputOnly", "inputOutput"};
+  std::string interface, external;
+  for (int mode = 0; mode < 4; ++mode) {
+    for (int index = 1; index <= 30; ++index) {
+      const auto field = "<field name='mode" + std::to_string(mode) + "_" + std::to_string(index) +
+          "' type='SFVec3f' accessType='" + access[mode] + "'";
+      interface += field + (mode == 0 || mode == 3 ? " value='1 2 3'/>" : "/>");
+      external += field + "/>";
+    }
+  }
+  const std::string definition = "<ProtoDeclare name='Wide'><ProtoInterface>" + interface +
+      R"(</ProtoInterface><ProtoBody><Group>
+        <Transform><IS><connect nodeField="translation" protoField="mode0_30"/></IS></Transform>
+        <Transform><IS><connect nodeField="translation" protoField="mode1_30"/>
+          <connect nodeField="translation" protoField="mode2_30"/></IS></Transform>
+        <Transform><IS><connect nodeField="translation" protoField="mode3_30"/></IS></Transform>
+      </Group></ProtoBody></ProtoDeclare>)";
+  for (const std::string profile : {"Full", "Immersive"}) {
+    const auto document = [&](const std::string &body) {
+      return "<X3D profile='" + profile + "' version='4.0'><Scene>" + body + "</Scene></X3D>";
+    };
+    const auto library = x3d::codec::parseDocument(document(definition));
+    const auto resolver = [&](const auto &, const auto &) { return library.scene.findProto("Wide"); };
+    for (bool useExternal : {false, true}) {
+      CAPTURE(profile);
+      CAPTURE(useExternal);
+      const std::string declarations = useExternal
+          ? "<ExternProtoDeclare name='Wide' url='&quot;library.x3d#Wide&quot;'>" +
+              external + "</ExternProtoDeclare>"
+          : definition;
+      auto doc = x3d::codec::parseDocument(document(declarations + R"(
+        <ProtoInstance name="Wide" DEF="Instance"/>
+        <Transform DEF="FirstDriver"/><Transform DEF="SecondDriver"/>
+        <Transform DEF="Output"/><Transform DEF="State"/>
+        <ROUTE fromNode="FirstDriver" fromField="translation_changed" toNode="Instance" toField="mode1_30"/>
+        <ROUTE fromNode="SecondDriver" fromField="translation_changed" toNode="Instance" toField="set_mode3_30"/>
+        <ROUTE fromNode="Instance" fromField="mode2_30" toNode="Output" toField="set_translation"/>
+        <ROUTE fromNode="Instance" fromField="mode3_30_changed" toNode="State" toField="set_translation"/>
+      )"), x3d::codec::Encoding::XML, {}, resolver);
+      REQUIRE(doc.protoWarnings.empty());
+      const auto instance = std::dynamic_pointer_cast<x3d::nodes::Group>(doc.scene.resolve("Instance"));
+      REQUIRE(instance);
+      REQUIRE(instance->getChildren().size() == 3);
+      const auto initialized = std::dynamic_pointer_cast<x3d::nodes::Transform>(instance->getChildren()[0]);
+      REQUIRE(initialized);
+      CHECK(initialized->getTranslation() == x3d::core::SFVec3f{1, 2, 3});
+      x3d::runtime::X3DExecutionContext context;
+      context.buildSceneGraph(doc.scene);
+      context.buildFrom(doc.scene);
+      const x3d::core::SFVec3f input{4, 5, 6}, state{7, 8, 9};
+      context.postEvent(doc.scene.resolve("FirstDriver").get(), "translation", std::any(input));
+      context.postEvent(doc.scene.resolve("SecondDriver").get(), "translation", std::any(state));
+      context.tick(1.0);
+      const auto output = std::dynamic_pointer_cast<x3d::nodes::Transform>(doc.scene.resolve("Output"));
+      const auto readback = std::dynamic_pointer_cast<x3d::nodes::Transform>(doc.scene.resolve("State"));
+      REQUIRE(output);
+      REQUIRE(readback);
+      CHECK(output->getTranslation() == input);
+      CHECK(readback->getTranslation() == state);
+    }
+  }
 }
 
 // A PROTO has one DEF table for its interface and body, isolated from the
@@ -165,6 +289,718 @@ TEST_CASE("nested declaration shadowing test") {
     REQUIRE((cross[0].declaration->body.nodes.size() == 1));
     REQUIRE((cross[0].declaration->body.nodes[0]->nodeTypeName() == "Cone"));
     REQUIRE((doc.scene.findProto("Choice") == outer));
+  }
+}
+
+TEST_CASE("front door PROTO and EXTERNPROTO names share a lexical scope") {
+  const struct {
+    x3d::codec::Encoding encoding;
+    const char *source;
+  } cases[] = {
+      {x3d::codec::Encoding::XML, R"(<X3D profile='Full' version='4.0'><Scene>
+        <ProtoDeclare name='First'><ProtoBody><Group/></ProtoBody></ProtoDeclare>
+        <ProtoDeclare name='First'><ProtoBody><Transform/></ProtoBody></ProtoDeclare>
+        <ProtoDeclare name='Second'><ProtoBody><Group/></ProtoBody></ProtoDeclare>
+        <ExternProtoDeclare name='Second' url='"library.x3d"'/>
+        <ExternProtoDeclare name='Third' url='"library.x3d"'/>
+        <ProtoDeclare name='Third'><ProtoBody><Group/></ProtoBody></ProtoDeclare>
+        <ExternProtoDeclare name='Fourth' url='"library.x3d"'/>
+        <ExternProtoDeclare name='Fourth' url='"other.x3d"'/>
+        <ProtoDeclare name='Nested'><ProtoBody><Group>
+          <ProtoDeclare name='First'><ProtoBody><Group/></ProtoBody></ProtoDeclare>
+          <ProtoInstance name='First'/>
+          <ExternProtoDeclare name='First' url='"library.x3d"'/>
+        </Group></ProtoBody></ProtoDeclare>
+        <ProtoInstance name='First' DEF='Global'/>
+      </Scene></X3D>)"},
+      {x3d::codec::Encoding::JSON, R"({"X3D":{"@profile":"Full","@version":"4.0","Scene":{"-children":[
+        {"ProtoDeclare":{"@name":"First","ProtoBody":{"-children":[{"Group":{}}]}}},
+        {"ProtoDeclare":{"@name":"First","ProtoBody":{"-children":[{"Transform":{}}]}}},
+        {"ProtoDeclare":{"@name":"Second","ProtoBody":{"-children":[{"Group":{}}]}}},
+        {"ExternProtoDeclare":{"@name":"Second","@url":["library.x3d"]}},
+        {"ExternProtoDeclare":{"@name":"Third","@url":["library.x3d"]}},
+        {"ProtoDeclare":{"@name":"Third","ProtoBody":{"-children":[{"Group":{}}]}}},
+        {"ExternProtoDeclare":{"@name":"Fourth","@url":["library.x3d"]}},
+        {"ExternProtoDeclare":{"@name":"Fourth","@url":["other.x3d"]}},
+        {"ProtoDeclare":{"@name":"Nested","ProtoBody":{"-children":[{"Group":{"-children":[
+          {"ProtoDeclare":{"@name":"First","ProtoBody":{"-children":[{"Group":{}}]}}},
+          {"ProtoInstance":{"@name":"First"}},
+          {"ExternProtoDeclare":{"@name":"First","@url":["library.x3d"]}}
+        ]}}]}}},
+        {"ProtoInstance":{"@name":"First","@DEF":"Global"}}
+      ]}}})"},
+      {x3d::codec::Encoding::ClassicVRML, R"(#X3D V4.0 utf8
+        PROFILE Full
+        PROTO First [] { Group {} }
+        PROTO First [] { Transform {} }
+        PROTO Second [] { Group {} }
+        EXTERNPROTO Second [] ["library.x3d"]
+        EXTERNPROTO Third [] ["library.x3d"]
+        PROTO Third [] { Group {} }
+        EXTERNPROTO Fourth [] ["library.x3d"]
+        EXTERNPROTO Fourth [] ["other.x3d"]
+        PROTO Nested [] { Group { children [
+          PROTO First [] { Group {} }
+          First {}
+          EXTERNPROTO First [] ["library.x3d"]
+        ] } }
+        DEF Global First {}
+      )"},
+  };
+  for (const auto &entry : cases) {
+    CAPTURE(static_cast<int>(entry.encoding));
+    const auto doc = x3d::codec::parseDocument(entry.source, entry.encoding);
+    const auto global = doc.scene.resolve("Global");
+    REQUIRE(global);
+    CHECK(global->nodeTypeName() == "Transform");
+    const auto nested = doc.scene.findProto("Nested");
+    REQUIRE(nested);
+    REQUIRE(nested->body.nestedInstances.size() == 1);
+    const auto earlier = nested->body.nestedInstances.front().declaration;
+    REQUIRE(earlier);
+    CHECK(earlier != doc.scene.findProto("First"));
+    const auto report = x3d::runtime::validate(doc);
+    CHECK(std::ranges::count_if(report.diagnostics, [](const auto &diagnostic) {
+      return diagnostic.category == x3d::runtime::DiagnosticCategory::Proto &&
+             diagnostic.severity == x3d::runtime::DiagnosticSeverity::Error &&
+             diagnostic.message.find("duplicate prototype declaration") != std::string::npos;
+    }) == 5);
+    auto reader = x3d::codec::makeReader(entry.encoding);
+    REQUIRE(reader);
+    CHECK(reader->readDocument(entry.source).protoWarnings.size() == 5);
+    CHECK(reader->readDocument(entry.source).protoWarnings.size() == 5);
+  }
+}
+
+TEST_CASE("front door rejects duplicate DEFs while keeping USE and prototype scopes distinct") {
+  const struct {
+    x3d::codec::Encoding encoding;
+    const char *source;
+  } cases[] = {
+      {x3d::codec::Encoding::XML, R"(<X3D profile='Full' version='4.0'><Scene>
+        <ProtoDeclare name='Leaf'><ProtoBody><Group/></ProtoBody></ProtoDeclare>
+        <ProtoDeclare name='Wrapper'><ProtoBody><Group>
+          <Transform DEF='Twin'/><Transform USE='Twin'/>
+          <Group DEF='Clash'/><ProtoInstance name='Leaf' DEF='Clash'/>
+        </Group></ProtoBody></ProtoDeclare>
+        <Group DEF='World'>
+          <Transform DEF='Twin'/><Transform USE='Twin'/>
+          <Transform DEF='Twin' translation='1 0 0'/><Transform USE='Twin'/>
+        </Group>
+        <ProtoInstance name='Wrapper' DEF='Nested'/>
+      </Scene></X3D>)"},
+      {x3d::codec::Encoding::JSON, R"({"X3D":{"@profile":"Full","@version":"4.0","Scene":{"-children":[
+        {"ProtoDeclare":{"@name":"Leaf","ProtoBody":{"-children":[{"Group":{}}]}}},
+        {"ProtoDeclare":{"@name":"Wrapper","ProtoBody":{"-children":[{"Group":{"-children":[
+          {"Transform":{"@DEF":"Twin"}},{"Transform":{"@USE":"Twin"}},
+          {"Group":{"@DEF":"Clash"}},{"ProtoInstance":{"@name":"Leaf","@DEF":"Clash"}}
+        ]}}]}}},
+        {"Group":{"@DEF":"World","-children":[
+          {"Transform":{"@DEF":"Twin"}},{"Transform":{"@USE":"Twin"}},
+          {"Transform":{"@DEF":"Twin","@translation":[1,0,0]}},{"Transform":{"@USE":"Twin"}}
+        ]}},
+        {"ProtoInstance":{"@name":"Wrapper","@DEF":"Nested"}}
+      ]}}})"},
+      {x3d::codec::Encoding::ClassicVRML, R"(#X3D V4.0 utf8
+        PROFILE Full
+        PROTO Leaf [] { Group {} }
+        PROTO Wrapper [] { Group { children [
+          DEF Twin Transform {} USE Twin
+          DEF Clash Group {} DEF Clash Leaf {}
+        ] } }
+        DEF World Group { children [
+          DEF Twin Transform {} USE Twin
+          DEF Twin Transform { translation 1 0 0 } USE Twin
+        ] }
+        DEF Nested Wrapper {}
+      )"},
+  };
+  for (const auto &entry : cases) {
+    CAPTURE(static_cast<int>(entry.encoding));
+    const auto doc = x3d::codec::parseDocument(entry.source, entry.encoding);
+    const auto world = std::dynamic_pointer_cast<x3d::nodes::Group>(doc.scene.resolve("World"));
+    const auto nested = std::dynamic_pointer_cast<x3d::nodes::Group>(doc.scene.resolve("Nested"));
+    REQUIRE(world);
+    REQUIRE(nested);
+    const auto &children = world->getChildren();
+    REQUIRE(children.size() == 4);
+    REQUIRE(nested->getChildren().size() == 4);
+    CHECK(children[0] == children[1]);
+    CHECK(children[2] == children[3]);
+    CHECK(children[0] != children[2]);
+    CHECK(nested->getChildren()[0] == nested->getChildren()[1]);
+    CHECK(nested->getChildren()[0] != children[0]);
+    CHECK(doc.scene.resolve("Twin") == children[2]);
+    const auto report = x3d::runtime::validate(doc);
+    for (const auto *def : {"Twin", "Clash"})
+      CHECK(std::ranges::count_if(report.diagnostics, [&](const auto &diagnostic) {
+        return diagnostic.category == x3d::runtime::DiagnosticCategory::DefName &&
+               diagnostic.severity == x3d::runtime::DiagnosticSeverity::Error &&
+               diagnostic.resource && diagnostic.resource->nodeDEF == def &&
+               diagnostic.message.find(std::string("duplicate DEF '") + def + "'") != std::string::npos;
+      }) == 1);
+    auto reader = x3d::codec::makeReader(entry.encoding);
+    REQUIRE(reader);
+    for (int read = 0; read < 2; ++read)
+      CHECK(reader->readDocument(entry.source).readerWarnings.size() == 2);
+  }
+}
+
+TEST_CASE("front door reports forward ROUTE endpoints in each authored scope") {
+  using x3d::codec::Encoding;
+  const struct {
+    Encoding encoding;
+    const char *source;
+  } cases[] = {
+      {Encoding::XML, R"(<X3D profile='Full' version='4.0'><Scene>
+        <Transform DEF='Inner'/>
+        <ROUTE fromNode='Source' fromField='translation_changed' toNode='Sink' toField='set_translation'/>
+        <Transform DEF='Source'/><Transform DEF='Sink'/>
+        <Inline DEF='Child' load='false'/>
+        <ROUTE fromNode='Remote' fromField='translation_changed' toNode='Sink' toField='set_translation'/>
+        <IMPORT inlineDEF='Child' importedDEF='Exported' AS='Remote'/>
+        <ROUTE fromNode='Remote' fromField='translation_changed' toNode='Sink' toField='set_translation'/>
+        <Script DEF='Owner'>
+          <ROUTE fromNode='DefaultNode' fromField='translation_changed' toNode='Sink' toField='set_translation'/>
+          <field accessType='initializeOnly' type='SFNode' name='embedded'>
+            <Transform DEF='DefaultNode'/>
+          </field>
+        </Script>
+        <ProtoDeclare name='Local'><ProtoBody><Group>
+          <Transform DEF='Target'/>
+          <ROUTE fromNode='Inner' fromField='translation_changed' toNode='Target' toField='set_translation'/>
+          <Transform DEF='Inner'/>
+        </Group></ProtoBody></ProtoDeclare>
+      </Scene></X3D>)"},
+      {Encoding::JSON, R"({"X3D":{"@profile":"Full","@version":"4.0","Scene":{"-children":[
+        {"Transform":{"@DEF":"Inner"}},
+        {"ROUTE":{"@fromNode":"Source","@fromField":"translation_changed","@toNode":"Sink","@toField":"set_translation"}},
+        {"Transform":{"@DEF":"Source"}},{"Transform":{"@DEF":"Sink"}},
+        {"Inline":{"@DEF":"Child","@load":false}},
+        {"ROUTE":{"@fromNode":"Remote","@fromField":"translation_changed","@toNode":"Sink","@toField":"set_translation"}},
+        {"IMPORT":{"@inlineDEF":"Child","@importedDEF":"Exported","@AS":"Remote"}},
+        {"ROUTE":{"@fromNode":"Remote","@fromField":"translation_changed","@toNode":"Sink","@toField":"set_translation"}},
+        {"Script":{"@DEF":"Owner","-children":[
+          {"ROUTE":{"@fromNode":"DefaultNode","@fromField":"translation_changed","@toNode":"Sink","@toField":"set_translation"}}
+        ],"field":[{"@accessType":"initializeOnly","@type":"SFNode","@name":"embedded",
+                     "-children":[{"Transform":{"@DEF":"DefaultNode"}}]}]}},
+        {"ProtoDeclare":{"@name":"Local","ProtoBody":{"-children":[{"Group":{"-children":[
+          {"Transform":{"@DEF":"Target"}},
+          {"ROUTE":{"@fromNode":"Inner","@fromField":"translation_changed","@toNode":"Target","@toField":"set_translation"}},
+          {"Transform":{"@DEF":"Inner"}}
+        ]}}]}}}
+      ]}}})"},
+      {Encoding::ClassicVRML, R"(#X3D V4.0 utf8
+        PROFILE Full
+        DEF Inner Transform {}
+        ROUTE Source . translation_changed TO Sink. set_translation
+        DEF Source Transform {} DEF Sink Transform {}
+        DEF Child Inline { load FALSE }
+        ROUTE Remote .translation_changed TO Sink.set_translation
+        IMPORT Child.Exported AS Remote
+        ROUTE Remote.translation_changed TO Sink.set_translation
+        DEF Owner Script {
+          ROUTE DefaultNode.translation_changed TO Sink.set_translation
+          initializeOnly SFNode embedded DEF DefaultNode Transform {}
+        }
+        PROTO Local [] { Group { children [
+          DEF Target Transform {}
+          ROUTE Inner.translation_changed TO Target.set_translation
+          DEF Inner Transform {}
+        ] } }
+      )"},
+  };
+  for (const auto &entry : cases) {
+    CAPTURE(static_cast<int>(entry.encoding));
+    const auto doc = x3d::codec::parseDocument(entry.source, entry.encoding);
+    CHECK(doc.scene.routes.size() == 4);
+    const auto report = x3d::runtime::validate(doc);
+    const auto isOrderError = [](const auto &d) {
+      return d.category == x3d::runtime::DiagnosticCategory::Route &&
+             d.severity == x3d::runtime::DiagnosticSeverity::Error &&
+             d.resource && d.resource->nodeType == "ROUTE";
+    };
+    CHECK(std::ranges::count_if(report.diagnostics, isOrderError) == 5);
+    for (const auto *name : {"Source", "Sink", "Remote", "DefaultNode", "Inner"})
+      CHECK(std::ranges::count_if(report.diagnostics, [&](const auto &d) {
+        return isOrderError(d) && d.resource->nodeDEF == name;
+      }) == 1);
+  }
+}
+
+TEST_CASE("JSON grouped ROUTEs follow child nodes and grouped imports") {
+  const auto doc = x3d::codec::parseDocument(R"({"X3D":{"@profile":"Full","@version":"4.0","Scene":{
+    "ROUTE":{"@fromNode":"Remote","@fromField":"translation_changed","@toNode":"Sink","@toField":"set_translation"},
+    "IMPORT":{"@inlineDEF":"Child","@importedDEF":"Exported","@AS":"Remote"},
+    "-children":[{"Inline":{"@DEF":"Child","@load":false}},{"Transform":{"@DEF":"Sink"}}]
+  }}})", x3d::codec::Encoding::JSON);
+  REQUIRE(doc.scene.routes.size() == 1);
+  REQUIRE(doc.scene.imports.size() == 1);
+  CHECK(std::ranges::none_of(doc.readerWarnings, [](const auto &warning) {
+    return warning.resource.isAuthoredRouteOrderError();
+  }));
+}
+
+TEST_CASE("ISO 19775-1 IS references are validated in unused declarations across encodings") {
+  using x3d::codec::Encoding;
+  const struct {
+    Encoding encoding;
+    const char *source;
+  } cases[] = {
+      {Encoding::XML, R"(<X3D profile='Full' version='4.0'><Scene>
+        <ProtoDeclare name='Leaf'><ProtoInterface>
+          <field name='move' type='SFVec3f' accessType='inputOutput' value='0 0 0'/>
+        </ProtoInterface><ProtoBody><Transform><IS><connect nodeField='translation' protoField='move'/></IS>
+        </Transform></ProtoBody></ProtoDeclare>
+        <ProtoDeclare name='Outer'><ProtoInterface>
+          <field name='tint' type='SFColor' accessType='inputOutput' value='0 0 0'/>
+          <field name='start' type='SFTime' accessType='inputOnly'/>
+        </ProtoInterface><ProtoBody><Group>
+          <Transform DEF='Missing'><IS><connect nodeField='translation' protoField='absent'/></IS></Transform>
+          <Transform DEF='Wrong'><IS><connect nodeField='translation' protoField='tint'/></IS></Transform>
+          <TimeSensor><IS><connect nodeField='set_startTime' protoField='start'/></IS></TimeSensor>
+          <ProtoInstance name='Leaf'><IS><connect nodeField='move' protoField='tint'/></IS></ProtoInstance>
+        </Group></ProtoBody></ProtoDeclare>
+      </Scene></X3D>)"},
+      {Encoding::JSON, R"({"X3D":{"@profile":"Full","@version":"4.0","Scene":{"-children":[
+        {"ProtoDeclare":{"@name":"Leaf","ProtoInterface":{"field":[
+          {"@name":"move","@type":"SFVec3f","@accessType":"inputOutput","@value":[0,0,0]}
+        ]},"ProtoBody":{"-children":[{"Transform":{"IS":{"connect":[{"@nodeField":"translation","@protoField":"move"}]}}}]}}},
+        {"ProtoDeclare":{"@name":"Outer","ProtoInterface":{"field":[
+          {"@name":"tint","@type":"SFColor","@accessType":"inputOutput","@value":[0,0,0]},
+          {"@name":"start","@type":"SFTime","@accessType":"inputOnly"}
+        ]},"ProtoBody":{"-children":[{"Group":{"-children":[
+          {"Transform":{"@DEF":"Missing","IS":{"connect":[{"@nodeField":"translation","@protoField":"absent"}]}}},
+          {"Transform":{"@DEF":"Wrong","IS":{"connect":[{"@nodeField":"translation","@protoField":"tint"}]}}},
+          {"TimeSensor":{"IS":{"connect":[{"@nodeField":"set_startTime","@protoField":"start"}]}}},
+          {"ProtoInstance":{"@name":"Leaf","IS":{"connect":[{"@nodeField":"move","@protoField":"tint"}]}}}
+        ]}}]}}}
+      ]}}})"},
+      {Encoding::ClassicVRML, R"(#X3D V4.0 utf8
+        PROFILE Full
+        PROTO Leaf [inputOutput SFVec3f move 0 0 0] { Transform { translation IS move } }
+        PROTO Outer [inputOutput SFColor tint 0 0 0 inputOnly SFTime start] {
+          Group { children [
+            DEF Missing Transform { translation IS absent }
+            DEF Wrong Transform { translation IS tint }
+            TimeSensor { set_startTime IS start }
+            Leaf { move IS tint }
+          ] }
+        }
+      )"},
+  };
+  for (const auto &entry : cases) {
+    CAPTURE(static_cast<int>(entry.encoding));
+    const auto doc = x3d::codec::parseDocument(entry.source, entry.encoding);
+    REQUIRE(doc.scene.findProto("Outer"));
+    CHECK(doc.scene.expandedSources.empty());
+    const auto report = x3d::runtime::validate(doc);
+    REQUIRE(std::ranges::count_if(report.diagnostics, [](const auto &diagnostic) {
+      return diagnostic.category == x3d::runtime::DiagnosticCategory::Proto &&
+             diagnostic.severity == x3d::runtime::DiagnosticSeverity::Error;
+    }) == 3);
+    for (const char *binding : {"translation IS absent", "translation IS tint", "move IS tint"})
+      CHECK(std::ranges::count_if(report.diagnostics, [&](const auto &diagnostic) {
+        return diagnostic.category == x3d::runtime::DiagnosticCategory::Proto &&
+               diagnostic.severity == x3d::runtime::DiagnosticSeverity::Error &&
+               diagnostic.message.find(binding) != std::string::npos;
+      }) == 1);
+  }
+}
+
+TEST_CASE("IS accepts MFString for a body field stored as an enum list") {
+  const auto doc = x3d::codec::parseDocument(R"(<X3D profile='Full' version='4.0'><Scene>
+    <ProtoDeclare name='Panel'><ProtoInterface>
+      <field name='alignment' type='MFString' accessType='inputOutput' value='"LEFT" "TOP"'/>
+    </ProtoInterface><ProtoBody><LayoutGroup>
+      <Layout><IS><connect nodeField='align' protoField='alignment'/></IS></Layout>
+    </LayoutGroup></ProtoBody></ProtoDeclare>
+    <ProtoInstance DEF='PanelInstance' name='Panel'/>
+  </Scene></X3D>)");
+  const auto panel = doc.scene.resolve("PanelInstance");
+  REQUIRE(panel);
+  const auto *layoutField = x3d::runtime::findField(*panel, "layout");
+  REQUIRE(layoutField);
+  const auto layout = std::any_cast<x3d::core::SFNode>(layoutField->get(*panel));
+  REQUIRE(layout);
+  const auto *align = x3d::runtime::findField(*layout, "align");
+  REQUIRE(align);
+  CHECK(align->getEnumString(*layout) == "LEFT TOP");
+  CHECK(doc.protoWarnings.empty());
+  const auto report = x3d::runtime::validate(doc);
+  CHECK(std::ranges::none_of(report.diagnostics, [](const auto &diagnostic) {
+    return diagnostic.category == x3d::runtime::DiagnosticCategory::Proto &&
+           diagnostic.severity == x3d::runtime::DiagnosticSeverity::Error;
+  }));
+}
+
+TEST_CASE("prototype interface names are checked in XML JSON and Classic") {
+  using x3d::codec::Encoding;
+  const struct {
+    Encoding encoding;
+    const char *source;
+    const char *invalid;
+  } cases[] = {
+      {Encoding::XML, R"(<X3D profile='Full' version='4.0'><Scene>
+        <ProtoDeclare name='Outer'><ProtoInterface>
+          <field accessType='initializeOnly' type='SFInt32' name='résultat' value='3'/>
+        </ProtoInterface><ProtoBody><Group/>
+          <ProtoDeclare name='Inner'><ProtoInterface>
+            <field accessType='inputOutput' type='SFInt32' name='résultat' value='4'/>
+            <field accessType='outputOnly' type='SFInt32' name='résultat_changed'/>
+            <field accessType='inputOnly' type='SFInt32' name='bad name'/>
+          </ProtoInterface><ProtoBody><Group/></ProtoBody></ProtoDeclare>
+        </ProtoBody></ProtoDeclare>
+        <ExternProtoDeclare name='External' url='"missing.x3d"'>
+          <field accessType='inputOnly' type='SFInt32' name='bad name'/>
+          <field accessType='inputOnly' type='SFInt32' name='duplicate'/>
+          <field accessType='outputOnly' type='SFInt32' name='duplicate'/>
+        </ExternProtoDeclare>
+      </Scene></X3D>)", "bad name"},
+      {Encoding::JSON, R"({"X3D":{"@profile":"Full","@version":"4.0","Scene":{"-children":[
+        {"ProtoDeclare":{"@name":"Outer","ProtoInterface":{"field":[
+          {"@accessType":"initializeOnly","@type":"SFInt32","@name":"résultat","@value":3}
+        ]},"ProtoBody":{"-children":[{"Group":{}},{"ProtoDeclare":{"@name":"Inner","ProtoInterface":{"field":[
+          {"@accessType":"inputOutput","@type":"SFInt32","@name":"résultat","@value":4},
+          {"@accessType":"outputOnly","@type":"SFInt32","@name":"résultat_changed"},
+          {"@accessType":"inputOnly","@type":"SFInt32","@name":"bad name"}
+        ]},"ProtoBody":{"-children":[{"Group":{}}]}}}]}}},
+        {"ExternProtoDeclare":{"@name":"External","@url":["missing.x3d"],"field":[
+          {"@accessType":"inputOnly","@type":"SFInt32","@name":"bad name"},
+          {"@accessType":"inputOnly","@type":"SFInt32","@name":"duplicate"},
+          {"@accessType":"outputOnly","@type":"SFInt32","@name":"duplicate"}
+        ]}}
+      ]}}})", "bad name"},
+      {Encoding::ClassicVRML, R"(#X3D V4.0 utf8
+        PROFILE Full
+        PROTO Outer [initializeOnly SFInt32 résultat 3] {
+          Group {}
+          PROTO Inner [
+            inputOutput SFInt32 résultat 4
+            outputOnly SFInt32 résultat_changed
+            inputOnly SFInt32 "quotedName"
+            inputOnly SFInt32 ROUTE
+          ] { Group {} }
+        }
+        EXTERNPROTO External [
+          inputOnly SFInt32 "quotedName"
+          inputOnly SFInt32 duplicate
+          outputOnly SFInt32 duplicate
+        ] "missing.x3d"
+      )", "quotedName"},
+  };
+  for (const auto &entry : cases) {
+    CAPTURE(static_cast<int>(entry.encoding));
+    const auto doc = x3d::codec::parseDocument(entry.source, entry.encoding);
+    REQUIRE(doc.scene.findProto("Outer"));
+    CHECK(doc.scene.findProto("Outer")->interface.front().name == "résultat");
+    REQUIRE(doc.scene.externProtoDeclarations.size() == 1);
+    CHECK(doc.scene.externProtoDeclarations.front()->interface.size() == 3);
+    const auto report = x3d::runtime::validate(doc);
+    const auto matches = [&](std::string_view declaration, std::string_view name) {
+      return std::ranges::count_if(report.diagnostics, [&](const auto &d) {
+        return d.category == x3d::runtime::DiagnosticCategory::Proto &&
+               d.severity == x3d::runtime::DiagnosticSeverity::Error &&
+               d.resource && d.resource->nodeDEF == declaration &&
+               d.message.find("'" + std::string(name) + "'") != std::string::npos;
+      });
+    };
+    CHECK(matches("Inner", entry.invalid) == 1);
+    CHECK(matches("Inner", "résultat_changed") == 1);
+    CHECK(matches("External", entry.invalid) == 1);
+    CHECK(matches("External", "duplicate") == 1);
+    CHECK(matches("Outer", "résultat") == 0);
+    if (entry.encoding == Encoding::ClassicVRML)
+      CHECK(matches("Inner", "ROUTE") == 1);
+  }
+}
+
+TEST_CASE("Classic prototype field keywords follow the declared edition") {
+  const std::string body = " utf8\nPROFILE Full\nPROTO P [inputOnly SFFloat component] { Group {} }";
+  for (const char *version : {"3.3", "4.0"}) {
+    const auto doc = x3d::codec::parseDocument(std::string("#X3D V") + version + body,
+                                               x3d::codec::Encoding::ClassicVRML);
+    CHECK(std::ranges::any_of(doc.readerWarnings, [](const auto &warning) {
+      return warning.resource.isAuthoredProtoFieldNameError();
+    }) == (std::string_view(version) == "4.0"));
+  }
+}
+
+TEST_CASE("front door diagnoses Script interface names before merging declarations") {
+  using x3d::codec::Encoding;
+  const struct {
+    Encoding encoding;
+    const char *source;
+  } cases[] = {
+      {Encoding::XML, R"(<X3D profile='Full' version='4.0'><Scene>
+        <Script DEF='Main'>
+          <field accessType='inputOutput' type='SFFloat' name='value' value='3'/>
+          <field accessType='inputOnly' type='SFInt32' name='value'/>
+          <field accessType='outputOnly' type='SFFloat' name='value_changed'/>
+          <field accessType='inputOnly' type='SFString' name='url'/>
+          <field accessType='inputOnly' type='SFFloat' name='set_metadata'/>
+          <field accessType='inputOnly' type='SFFloat' name='bad name'/>
+          <field accessType='outputOnly' type='SFFloat' name='résultat'/>
+        </Script>
+        <Script DEF='Other'><field accessType='inputOnly' type='SFFloat' name='value'/></Script>
+      </Scene></X3D>)"},
+      {Encoding::JSON, R"({"X3D":{"@profile":"Full","@version":"4.0","Scene":{"-children":[
+        {"Script":{"@DEF":"Main","field":[
+          {"@accessType":"inputOutput","@type":"SFFloat","@name":"value","@value":3},
+          {"@accessType":"inputOnly","@type":"SFInt32","@name":"value"},
+          {"@accessType":"outputOnly","@type":"SFFloat","@name":"value_changed"},
+          {"@accessType":"inputOnly","@type":"SFString","@name":"url"},
+          {"@accessType":"inputOnly","@type":"SFFloat","@name":"set_metadata"},
+          {"@accessType":"inputOnly","@type":"SFFloat","@name":"bad name"},
+          {"@accessType":"outputOnly","@type":"SFFloat","@name":"résultat"}
+        ]}},
+        {"Script":{"@DEF":"Other","field":[{"@accessType":"inputOnly","@type":"SFFloat","@name":"value"}]}}
+      ]}}})"},
+      {Encoding::ClassicVRML, R"(#X3D V4.0 utf8
+        PROFILE Full
+        DEF Main Script {
+          inputOutput SFFloat value 3
+          inputOnly SFInt32 value
+          outputOnly SFFloat value_changed
+          inputOnly SFString url
+          inputOnly SFFloat set_metadata
+          inputOnly SFFloat "bad name"
+          inputOnly SFFloat ROUTE
+          outputOnly SFFloat résultat
+        }
+        DEF Other Script { inputOnly SFFloat value }
+      )"},
+  };
+  for (const auto &entry : cases) {
+    CAPTURE(static_cast<int>(entry.encoding));
+    const auto doc = x3d::codec::parseDocument(entry.source, entry.encoding);
+    const auto main = doc.scene.resolve("Main");
+    const auto other = doc.scene.resolve("Other");
+    REQUIRE(main);
+    REQUIRE(other);
+    const auto fields = doc.scene.authorFields->authorFields(*main);
+    REQUIRE(fields.size() == 2);
+    CHECK(fields[0].x3dName == "value");
+    CHECK(fields[0].access == x3d::core::AccessType::InputOutput);
+    CHECK(std::any_cast<float>(fields[0].get(*main)) == 3.0f);
+    CHECK(fields[1].x3dName == "résultat");
+    REQUIRE(doc.scene.authorFields->authorFields(*other).size() == 1);
+
+    const auto report = x3d::runtime::validate(doc);
+    const auto countNameErrors = [&](const char *name) {
+      return std::ranges::count_if(report.diagnostics, [&](const auto &diagnostic) {
+        return diagnostic.category == x3d::runtime::DiagnosticCategory::Syntax &&
+               diagnostic.severity == x3d::runtime::DiagnosticSeverity::Error &&
+               diagnostic.resource && diagnostic.resource->nodeDEF == "Main" &&
+               diagnostic.message.find(name) != std::string::npos;
+      });
+    };
+    for (const char *name : {"'value'", "'value_changed'", "'url'", "'set_metadata'", "'bad name'"})
+      CHECK(countNameErrors(name) == 1);
+    if (entry.encoding == Encoding::ClassicVRML)
+      CHECK(countNameErrors("'ROUTE'") == 1);
+  }
+}
+
+TEST_CASE("older Script fields can use names introduced by X3D 4.0") {
+  using x3d::codec::Encoding;
+  const struct {
+    Encoding encoding;
+    const char *source;
+  } cases[] = {
+      {Encoding::XML, R"(<X3D profile='Full' version='3.2'><Scene>
+        <Script DEF='Main'><field accessType='initializeOnly' type='SFString'
+          name='description' value='authored'/></Script>
+      </Scene></X3D>)"},
+      {Encoding::JSON, R"({"X3D":{"@profile":"Full","@version":"3.2","Scene":{"-children":[
+        {"Script":{"@DEF":"Main","field":[{"@accessType":"initializeOnly","@type":"SFString",
+          "@name":"description","@value":"authored"}]}}
+      ]}}})"},
+      {Encoding::ClassicVRML, R"(#X3D V3.2 utf8
+        PROFILE Full
+        DEF Main Script { initializeOnly SFString description "authored" }
+      )"},
+  };
+  for (const auto &entry : cases) {
+    CAPTURE(static_cast<int>(entry.encoding));
+    std::string source = entry.source;
+    const auto old = x3d::codec::parseDocument(source, entry.encoding);
+    const auto script = old.scene.resolve("Main");
+    REQUIRE(script);
+    const auto field = x3d::runtime::findEffectiveField(*script, *old.scene.authorFields, "description");
+    REQUIRE(field);
+    CHECK(field->access == x3d::core::AccessType::InitializeOnly);
+    CHECK(std::any_cast<std::string>(field->get(*script)) == "authored");
+    const auto fields = x3d::runtime::effectiveFields(*script, *old.scene.authorFields);
+    CHECK(std::ranges::count(fields, "description", &x3d::core::FieldInfo::x3dName) == 1);
+
+    source.replace(source.find("3.2"), 3, "4.0");
+    const auto current = x3d::codec::parseDocument(source, entry.encoding);
+    const auto report = x3d::runtime::validate(current);
+    CHECK(std::ranges::any_of(report.diagnostics, [](const auto &d) {
+      return d.category == x3d::runtime::DiagnosticCategory::Syntax &&
+             d.message.find("Script interface field 'description' conflicts") != std::string::npos;
+    }));
+  }
+}
+
+TEST_CASE("legacy Script declarations remain the target of prototype IS") {
+  const auto doc = x3d::codec::parseDocument(R"(<X3D profile='Full' version='3.2'><Scene>
+    <ProtoDeclare name='Legacy'><ProtoInterface>
+      <field name='label' type='SFString' accessType='initializeOnly' value='bound'/>
+    </ProtoInterface><ProtoBody>
+      <Script><field name='description' type='SFString' accessType='initializeOnly'/>
+        <IS><connect nodeField='description' protoField='label'/></IS></Script>
+    </ProtoBody></ProtoDeclare>
+    <ProtoInstance name='Legacy' DEF='Expanded'/>
+  </Scene></X3D>)", x3d::codec::Encoding::XML);
+  const auto script = doc.scene.rootNodes.at(0);
+  REQUIRE(script->nodeTypeName() == "Script");
+  const auto field = x3d::runtime::findEffectiveField(*script, *doc.scene.authorFields, "description");
+  REQUIRE(field);
+  CHECK(std::any_cast<std::string>(field->get(*script)) == "bound");
+  const auto report = x3d::runtime::validate(doc);
+  CHECK(std::ranges::none_of(report.diagnostics, [](const auto &d) {
+    return d.message.find("Script.description") != std::string::npos;
+  }));
+}
+
+TEST_CASE("VRML97 allows repeated DEFs and USE selects the closest declaration") {
+  const auto doc = x3d::codec::parseDocument(R"(#VRML V2.0 utf8
+    DEF Main Group { children [
+      DEF Repeat Transform {} USE Repeat
+      DEF Repeat Transform { translation 1 0 0 } USE Repeat
+    ] }
+  )", x3d::codec::Encoding::VRML97);
+  const auto main = std::dynamic_pointer_cast<x3d::nodes::Group>(doc.scene.resolve("Main"));
+  REQUIRE(main);
+  const auto &children = main->getChildren();
+  REQUIRE(children.size() == 4);
+  CHECK(children[0] == children[1]);
+  CHECK(children[2] == children[3]);
+  CHECK(children[0] != children[2]);
+  CHECK(doc.scene.resolve("Repeat") == children[2]);
+  const auto report = x3d::runtime::validate(doc);
+  CHECK(std::ranges::none_of(report.diagnostics, [](const auto &diagnostic) {
+    return diagnostic.category == x3d::runtime::DiagnosticCategory::DefName;
+  }));
+}
+
+TEST_CASE("front door PROTO references require a completed declaration in scope") {
+  const struct {
+    x3d::codec::Encoding encoding;
+    const char *source;
+  } cases[] = {
+      {x3d::codec::Encoding::XML, R"(<X3D profile='Full' version='4.0'><Scene>
+        <ProtoDeclare name='Wrapper'><ProtoBody><Group>
+          <ProtoInstance name='Later'/>
+          <ProtoInstance name='Wrapper'/>
+        </Group></ProtoBody></ProtoDeclare>
+        <ProtoDeclare name='Dormant'><ProtoBody><ProtoInstance name='Later'/></ProtoBody></ProtoDeclare>
+        <ProtoDeclare name='Later'><ProtoBody><Shape><Sphere/></Shape></ProtoBody></ProtoDeclare>
+        <ProtoInstance name='Wrapper' DEF='Early'/>
+        <ProtoInstance name='Later' DEF='Valid'/>
+      </Scene></X3D>)"},
+      {x3d::codec::Encoding::JSON, R"({"X3D":{"@profile":"Full","@version":"4.0","Scene":{"-children":[
+        {"ProtoDeclare":{"@name":"Wrapper","ProtoBody":{"-children":[
+          {"Group":{"-children":[{"ProtoInstance":{"@name":"Later"}},{"ProtoInstance":{"@name":"Wrapper"}}]}}]}}},
+        {"ProtoDeclare":{"@name":"Dormant","ProtoBody":{"-children":[{"ProtoInstance":{"@name":"Later"}}]}}},
+        {"ProtoDeclare":{"@name":"Later","ProtoBody":{"-children":[{"Shape":{"-geometry":{"Sphere":{}}}}]}}},
+        {"ProtoInstance":{"@name":"Wrapper","@DEF":"Early"}},
+        {"ProtoInstance":{"@name":"Later","@DEF":"Valid"}}
+      ]}}})"},
+      {x3d::codec::Encoding::ClassicVRML, R"(#X3D V4.0 utf8
+        PROFILE Full
+        PROTO Wrapper [] { Group { children [ Later {} Wrapper {} ] } }
+        PROTO Dormant [] { Later {} }
+        PROTO Later [] { Shape { geometry Sphere {} } }
+        DEF Early Wrapper {}
+        DEF Valid Later {}
+      )"},
+  };
+  for (const auto &entry : cases) {
+    CAPTURE(static_cast<int>(entry.encoding));
+    const auto doc = x3d::codec::parseDocument(entry.source, entry.encoding);
+    const auto early = std::dynamic_pointer_cast<x3d::nodes::Group>(doc.scene.resolve("Early"));
+    const auto valid = std::dynamic_pointer_cast<x3d::nodes::Shape>(doc.scene.resolve("Valid"));
+    REQUIRE(early);
+    REQUIRE(valid);
+    REQUIRE(valid->getGeometry());
+    CHECK(valid->getGeometry()->nodeTypeName() == "Sphere");
+    CHECK(std::ranges::none_of(early->getChildren(), [](const auto &child) {
+      return child && (child->nodeTypeName() == "Shape" || child->nodeTypeName() == "Group");
+    }));
+    CHECK(doc.scene.expandedSources.size() == 2);
+
+    using Kind = x3d::runtime::ProtoWarning::Kind;
+    if (entry.encoding == x3d::codec::Encoding::ClassicVRML) {
+      CHECK(std::ranges::count_if(doc.readerWarnings, [](const auto &warning) {
+        return warning.kind == x3d::runtime::ReaderWarning::Kind::UnknownNode &&
+               warning.detail.find("'Later'") != std::string::npos;
+      }) == 2);
+      CHECK(std::ranges::count_if(doc.readerWarnings, [](const auto &warning) {
+        return warning.kind == x3d::runtime::ReaderWarning::Kind::UnknownNode &&
+               warning.detail.find("'Wrapper'") != std::string::npos;
+      }) == 1);
+    } else {
+      CHECK(std::ranges::count_if(doc.protoWarnings, [](const auto &warning) {
+        return warning.kind == Kind::MissingDeclaration && warning.instanceName == "Later";
+      }) == 2);
+      CHECK(std::ranges::count_if(doc.protoWarnings, [](const auto &warning) {
+        return warning.kind == Kind::MissingDeclaration && warning.instanceName == "Wrapper";
+      }) == 1);
+      const auto report = x3d::runtime::validate(doc);
+      CHECK(std::ranges::count_if(report.diagnostics, [](const auto &diagnostic) {
+        return diagnostic.category == x3d::runtime::DiagnosticCategory::Proto &&
+               diagnostic.severity == x3d::runtime::DiagnosticSeverity::Error &&
+               diagnostic.message.starts_with("Later:");
+      }) == 2);
+    }
+  }
+}
+
+TEST_CASE("front door PROTO node defaults and field values retain their authored scope") {
+  const struct {
+    x3d::codec::Encoding encoding;
+    const char *source;
+  } cases[] = {
+      {x3d::codec::Encoding::XML, R"(<X3D profile='Full' version='4.0'><Scene>
+        <ProtoDeclare name='Wrapper'><ProtoInterface>
+          <field name='items' type='MFNode' accessType='initializeOnly'><ProtoInstance name='Later'/></field>
+        </ProtoInterface><ProtoBody><Group><IS><connect nodeField='children' protoField='items'/></IS></Group></ProtoBody></ProtoDeclare>
+        <ProtoInstance name='Wrapper' DEF='Early'><fieldValue name='items'><ProtoInstance name='Later'/></fieldValue></ProtoInstance>
+        <ProtoDeclare name='Later'><ProtoBody><Shape><Box/></Shape></ProtoBody></ProtoDeclare>
+        <ProtoInstance name='Wrapper' DEF='Default'/>
+        <ProtoInstance name='Wrapper' DEF='Valid'><fieldValue name='items'><ProtoInstance name='Later'/></fieldValue></ProtoInstance>
+      </Scene></X3D>)"},
+      {x3d::codec::Encoding::JSON, R"({"X3D":{"@profile":"Full","@version":"4.0","Scene":{"-children":[
+        {"ProtoDeclare":{"@name":"Wrapper","ProtoInterface":{"field":[
+          {"@name":"items","@type":"MFNode","@accessType":"initializeOnly","-children":[{"ProtoInstance":{"@name":"Later"}}]}
+        ]},"ProtoBody":{"-children":[{"Group":{"IS":{"connect":[{"@nodeField":"children","@protoField":"items"}]}}}]}}},
+        {"ProtoInstance":{"@name":"Wrapper","@DEF":"Early","fieldValue":[
+          {"@name":"items","-children":[{"ProtoInstance":{"@name":"Later"}}]}
+        ]}},
+        {"ProtoDeclare":{"@name":"Later","ProtoBody":{"-children":[{"Shape":{"-geometry":{"Box":{}}}}]}}},
+        {"ProtoInstance":{"@name":"Wrapper","@DEF":"Default"}},
+        {"ProtoInstance":{"@name":"Wrapper","@DEF":"Valid","fieldValue":[
+          {"@name":"items","-children":[{"ProtoInstance":{"@name":"Later"}}]}
+        ]}}
+      ]}}})"},
+  };
+  for (const auto &entry : cases) {
+    CAPTURE(static_cast<int>(entry.encoding));
+    const auto doc = x3d::codec::parseDocument(entry.source, entry.encoding);
+    REQUIRE(doc.protoWarnings.size() == 2);
+    const auto hasShape = [&](const std::string &def) {
+      const auto group = std::dynamic_pointer_cast<x3d::nodes::Group>(doc.scene.resolve(def));
+      REQUIRE(group);
+      return std::ranges::any_of(group->getChildren(), [](const auto &node) {
+        return node && node->nodeTypeName() == "Shape";
+      });
+    };
+    CHECK_FALSE(hasShape("Early"));
+    CHECK_FALSE(hasShape("Default"));
+    CHECK(hasShape("Valid"));
   }
 }
 

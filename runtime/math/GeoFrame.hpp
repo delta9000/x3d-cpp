@@ -65,6 +65,8 @@ inline bool toGeodetic(const GeoSystem &s, const SFVec3d &c, double &lat, double
     break;
   case F::GC:
     return p.geocentricToGeodetic(Ellipsoid{}, c, lat, lon, h);
+  default:
+    return false;
   }
   if (s.geoidHeights && s.frame != F::GC) {
     double n = 0;  // §25.2.3 "WGS84": elevation above the geoid; N = 0 without a model

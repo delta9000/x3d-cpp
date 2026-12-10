@@ -94,9 +94,12 @@ TEST_CASE("viewpoint bind: retain user offsets") {
 
 // (3b) an enclosing ViewpointGroup's retainUserOffsets=`TRUE` applies to its viewpoints.
 TEST_CASE("viewpoint bind: ViewpointGroup retainUserOffsets") {
+  bool retain = true;
+  SUBCASE("retain the stored offset") {}
+  SUBCASE("return to the authored pose") { retain = false; }
   auto A = std::make_shared<Viewpoint>(); A->setPosition(SFVec3f{0, 0, 10});
   auto G = std::make_shared<ViewpointGroup>();
-  setF(G, "retainUserOffsets", std::any(SFBool{true}));
+  setF(G, "retainUserOffsets", std::any(SFBool{retain}));
   G->setChildren(MFNode{std::static_pointer_cast<X3DNode>(A)});
   auto B = std::make_shared<Viewpoint>(); B->setPosition(SFVec3f{0, 0, 100});
   Scene scene; scene.addRootNode(G); scene.addRootNode(B);
@@ -110,7 +113,7 @@ TEST_CASE("viewpoint bind: ViewpointGroup retainUserOffsets") {
   ctx.tick(2.0);
   ctx.postEvent(A.get(), "set_bind", std::any(SFBool{true}));
   ctx.tick(3.0);
-  CHECK_MESSAGE((feq(ctx.cameraWorldPosition().z, 5)), ("group retainUserOffsets=TRUE: rebind A keeps stored offset (0,0,5)"));
+  CHECK(feq(ctx.cameraWorldPosition().z, retain ? 5.0f : 10.0f));
 }
 
 // (4) binding a viewpoint dispatches set_bind to its navigationInfo.

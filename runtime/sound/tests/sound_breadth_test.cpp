@@ -19,6 +19,9 @@
 
 using namespace x3d::core;
 using namespace x3d::nodes;
+#include "x3d/nodes/Layer.hpp"
+#include "x3d/nodes/LayerSet.hpp"
+
 using namespace x3d::runtime;
 using namespace x3d::test;
 
@@ -171,12 +174,52 @@ TEST_CASE("Convolver applies a mono impulse response across render blocks") {
 
     rig.ctx.postEvent(convolver.get(), "normalize", SFBool{true});
     rig.ctx.tick(2.0);
-    CHECK(rig.mono(32)[0] ==
-          doctest::Approx(0.00125 * 44100.0 / kRate).epsilon(1e-6));
+    CHECK(rig.mono(32)[0] == 0.5f);
+
+    // A same-value write installs the IR again under the current flag.
+    rig.ctx.postEvent(convolver.get(), "buffer", MFFloat{0.5f});
+    rig.ctx.tick(2.25);
+    const auto normalized = doctest::Approx(0.00125 * 44100.0 / kRate).epsilon(1e-6);
+    CHECK(rig.mono(32)[0] == normalized);
+
+    // The two writes belong to one tick. The buffer captures the flag
+    // at the time of the buffer write.
+    REQUIRE(rig.ctx.writeField(convolver.get(), "buffer", MFFloat{1.0f}) == FieldWriteResult::Ok);
+    REQUIRE(rig.ctx.writeField(convolver.get(), "normalize", SFBool{false}) == FieldWriteResult::Ok);
+    rig.ctx.tick(2.5);
+    CHECK(rig.mono(32)[0] == normalized);
+
+    convolver->setBuffer(MFFloat{1.0f});
+    rig.ctx.tick(2.75);
+    CHECK(rig.mono(32)[0] == 1.0f);
 
     rig.ctx.postEvent(convolver.get(), "enabled", SFBool{false});
     rig.ctx.tick(3.0);
     CHECK(rig.mono(32) == samples);
+  }
+}
+
+TEST_CASE("Convolver normalization calibrates to power and render rate on every channel") {
+  for (const float sampleRate : {44100.0f, 48000.0f}) {
+    CAPTURE(sampleRate);
+    auto src = buffer({1.0f, 0.0f, 0.0f, 0.5f});
+    src->setNumberOfChannels(2);
+    src->setSampleRate(sampleRate);
+    auto convolver = std::make_shared<Convolver>();
+    convolver->setBuffer({0.25f, 0.5f});
+    convolver->setNormalize(true);
+    convolver->setGain(0.5f);
+    convolver->setChildren({src});
+    SoundScene rig({destination({convolver})});
+    std::vector<float> out;
+    rig.sound->renderStereo(2, sampleRate, out);
+    REQUIRE(out.size() == 4);
+    const double rmsPower = std::sqrt((0.25 * 0.25 + 0.5 * 0.5) / 2.0);
+    const double scale = 0.5 * 0.00125 * 44100.0 / (sampleRate * rmsPower);
+    CHECK(out[0] == doctest::Approx(0.25 * scale).epsilon(1e-7));
+    CHECK(out[1] == 0.0f);
+    CHECK(out[2] == doctest::Approx(0.5 * scale).epsilon(1e-7));
+    CHECK(out[3] == doctest::Approx(0.125 * scale).epsilon(1e-7));
   }
 }
 
@@ -208,6 +251,22 @@ TEST_CASE(
   }
 }
 
+TEST_CASE("ChannelMerger downmixes each multichannel input in its own slot") {
+  auto stereo = buffer({0.25f, 0.75f});
+  stereo->setNumberOfChannels(2);
+  auto quad = buffer({0.125f, 0.25f, 0.375f, 0.5f});
+  quad->setNumberOfChannels(4);
+  auto merger = std::make_shared<ChannelMerger>();
+  merger->setChildren({stereo, quad});
+  SoundScene rig({destination({merger})});
+  CHECK(rig.stereo(1) == MFFloat{0.5f, 0.3125f});
+  rig.ctx.tick(0.25);
+  CHECK(merger->getChannelCount() == 2);
+  rig.ctx.postEvent(merger.get(), "channelInterpretation", ChannelInterpretationChoices::DISCRETE);
+  rig.ctx.tick(0.5);
+  CHECK(rig.stereo(1) == MFFloat{0.25f, 0.125f});
+}
+
 TEST_CASE("ChannelSplitter outputs feed the corresponding receiving nodes") {
   auto stereo = std::make_shared<ChannelMerger>();
   stereo->setChildren({oscillator(400.0f), oscillator(800.0f)});
@@ -225,6 +284,78 @@ TEST_CASE("ChannelSplitter outputs feed the corresponding receiving nodes") {
   CHECK(goertzel(ear(out, 0), 400.0, kRate) < 1e-5);
   CHECK(goertzel(ear(out, 1), 400.0, kRate) == doctest::Approx(1.0));
   CHECK(goertzel(ear(out, 1), 800.0, kRate) < 1e-5);
+}
+
+TEST_CASE("Split mono convolvers and a merger render a stereo response matrix") {
+  auto source = buffer({1, 0, 0, 0, 0, 0, 0, 0,
+                        0, 1, 0, 0, 0, 0, 0, 0});
+  source->setNumberOfChannels(2);
+  auto splitter = std::make_shared<ChannelSplitter>();
+  splitter->setChildren({source});
+  auto inputLeft = std::make_shared<Gain>();
+  auto inputRight = std::make_shared<Gain>();
+  splitter->setOutputs({inputLeft, inputRight});
+
+  const auto filter = [](const SFNode &input, MFFloat response) {
+    auto convolver = std::make_shared<Convolver>();
+    convolver->setBuffer(std::move(response));
+    convolver->setChildren({input});
+    return convolver;
+  };
+  auto outputLeft = std::make_shared<Gain>();
+  outputLeft->setChildren({filter(inputLeft, {0.5f}), filter(inputRight, {0, 0.25f})});
+  auto outputRight = std::make_shared<Gain>();
+  outputRight->setChildren({filter(inputLeft, {0, 0, -0.125f}), filter(inputRight, {0, 0, 0.75f})});
+  auto merger = std::make_shared<ChannelMerger>();
+  merger->setChildren({outputLeft, outputRight});
+  SoundScene rig({destination({merger}), splitter});
+
+  CHECK(rig.stereo(2) == MFFloat{0.5f, 0, 0, 0});
+  CHECK(rig.stereo(3) == MFFloat{0.25f, -0.125f, 0, 0.75f, 0, 0});
+  rig.ctx.tick(1);
+  CHECK(merger->getChannelCount() == 2);
+}
+
+TEST_CASE("ChannelSplitter preserves sparse output indices across width changes") {
+  MFFloat samples(kMaxAudioChannels, 0.0f);
+  samples.front() = 0.125f;
+  samples.back() = 0.75f;
+  auto source = buffer(std::move(samples));
+  source->setNumberOfChannels(kMaxAudioChannels);
+  auto splitter = std::make_shared<ChannelSplitter>();
+  splitter->setChildren({source});
+  auto first = std::make_shared<Gain>();
+  auto last = std::make_shared<Gain>();
+  auto overflow = std::make_shared<Gain>();
+  MFNode outputs(kMaxAudioChannels + 1);
+  outputs.front() = first;
+  outputs[kMaxAudioChannels - 1] = last;
+  outputs.back() = overflow;
+  splitter->setOutputs(outputs);
+  SoundScene rig({splitter, destination({first}), destination({last}), destination({overflow})});
+  CHECK(rig.mono(1, 0) == MFFloat{0.125f});
+  CHECK(rig.mono(1, 1) == MFFloat{0.75f});
+  CHECK(rig.mono(1, 2) == MFFloat{0.0f});
+  rig.ctx.tick(0.25);
+  CHECK(splitter->getChannelCount() == kMaxAudioChannels);
+
+  source->setBuffer(MFFloat{0.25f, 0.75f});
+  source->setNumberOfChannels(2);
+  outputs.front().reset();
+  outputs[1] = first;
+  splitter->setOutputs(outputs);
+  rig.ctx.tick(0.5);
+  CHECK(rig.mono(1, 0) == MFFloat{0.75f});
+  CHECK(rig.mono(1, 1) == MFFloat{0.0f});
+  rig.ctx.tick(0.75);
+  CHECK(splitter->getChannelCount() == 2);
+
+  splitter->setEnabled(false);
+  splitter->setGain(0.25f);
+  rig.ctx.tick(1.0);
+  CHECK(rig.mono(1, 0) == MFFloat{0.5f});
+  CHECK(rig.mono(1, 1) == MFFloat{0.5f});
+  CHECK(rig.mono(1, 2) == MFFloat{0.5f});
 }
 
 TEST_CASE("Channel meters publish in graph enrollment order") {
@@ -281,6 +412,29 @@ TEST_CASE("ChannelSelector uses the configured width and Web Audio mix rules") {
     SoundScene rig({destination({selector})});
     CHECK(rms(rig.mono(4800)) == 0.0);
   }
+}
+
+TEST_CASE("ChannelSelector accepts the last supported index and bypasses when disabled") {
+  MFFloat samples(kMaxAudioChannels, 0.0f);
+  samples.front() = 0.125f;
+  samples[1] = 0.25f;
+  samples.back() = 0.75f;
+  auto source = buffer(std::move(samples));
+  source->setNumberOfChannels(kMaxAudioChannels);
+  auto selector = std::make_shared<ChannelSelector>();
+  selector->setChildren({source});
+  selector->setGain(0.5f);
+  selector->setChannelSelection(kMaxAudioChannels - 1);
+  SoundScene rig({destination({selector})});
+  CHECK(rig.stereo(1) == MFFloat{0.375f, 0.375f});
+  rig.ctx.tick(0.25);
+  CHECK(selector->getChannelCount() == kMaxAudioChannels);
+  rig.ctx.postEvent(selector.get(), "channelSelection", SFInt32{2147483647});
+  rig.ctx.tick(0.5);
+  CHECK(rig.stereo(1) == MFFloat{0.0f, 0.0f});
+  rig.ctx.postEvent(selector.get(), "enabled", false);
+  rig.ctx.tick(0.75);
+  CHECK(rig.stereo(1) == MFFloat{0.125f, 0.25f});
 }
 
 TEST_CASE("SpatialSound Doppler uses tick motion without retuning a shared dry "
@@ -376,7 +530,7 @@ TEST_CASE("Analyser resizing reads earlier PCM and clamps FFT and byte ranges") 
   CHECK(data->floatFrequencyData.size() == 16);
 }
 
-TEST_CASE("Analyser meters stereo before gain and freezes its snapshot in bypass") {
+TEST_CASE("Analyser measures gained PCM and passes stereo output through") {
   auto merger = std::make_shared<ChannelMerger>();
   merger->setChildren({buffer({1}), buffer({-1})});
   auto analyser = std::make_shared<Analyser>();
@@ -384,7 +538,7 @@ TEST_CASE("Analyser meters stereo before gain and freezes its snapshot in bypass
   analyser->setFftSize(32);
   analyser->setGain(0.5f);
   SoundScene rig({destination({analyser})});
-  CHECK(rig.stereo(1) == MFFloat{0.5f, -0.5f});
+  CHECK(rig.stereo(1) == MFFloat{1.0f, -1.0f});
   auto data = rig.sound->analyserData(*analyser);
   REQUIRE(data);
   CHECK(data->floatTimeDomainData == MFFloat(32, 0));
@@ -404,12 +558,133 @@ TEST_CASE("Analyser meters stereo before gain and freezes its snapshot in bypass
   CHECK(bypass->floatTimeDomainData == data->floatTimeDomainData);
 }
 
-TEST_CASE("Analyser and Convolver respect start, pause, resume and stop times") {
+TEST_CASE("Analyser timing controls measurement without silencing PCM") {
+  auto source = buffer({1.0f});
   auto analyser = std::make_shared<Analyser>();
+  analyser->setChildren({source});
+  analyser->setFftSize(32);
+  analyser->setGain(0.25f);
+  analyser->setStartTime(1);
+  analyser->setPauseTime(2);
+  analyser->setStopTime(4);
+  SoundScene rig({destination({analyser})});
+  const auto analyserData = [&] { return rig.sound->analyserData(*analyser); };
+
+  CHECK(rig.ctx.postEvent(analyser.get(), "tailTime", SFTime{1.0}) == FieldWriteResult::Filtered);
+  CHECK(rig.mono(1) == MFFloat{1.0f});
+  CHECK_FALSE(analyserData());
+  rig.ctx.tick(1);
+  CHECK(rig.mono(1) == MFFloat{1.0f});
+  REQUIRE(analyserData());
+  CHECK(analyserData()->floatTimeDomainData.back() == 0.25f);
+  rig.ctx.postEvent(source.get(), "gain", SFFloat{0.5f});
+  rig.ctx.tick(2);
+  CHECK(analyser->getIsPaused());
+  CHECK(rig.mono(1) == MFFloat{0.5f});
+  REQUIRE(analyserData());
+  CHECK(analyserData()->floatTimeDomainData.back() == 0.25f);
+  rig.ctx.postEvent(analyser.get(), "resumeTime", SFTime{3});
+  rig.ctx.tick(3);
+  CHECK(rig.mono(1) == MFFloat{0.5f});
+  REQUIRE(analyserData());
+  CHECK(analyserData()->floatTimeDomainData.back() == 0.125f);
+  rig.ctx.postEvent(source.get(), "gain", SFFloat{1.0f});
+  rig.ctx.tick(4);
+  CHECK_FALSE(analyser->getIsActive());
+  CHECK(rig.mono(1) == MFFloat{1.0f});
+  REQUIRE(analyserData());
+  CHECK(analyserData()->floatTimeDomainData.back() == 0.125f);
+  CHECK(analyser->getTailTime() == 0);
+}
+
+TEST_CASE("Convolver respects start, pause, resume and stop times") {
   auto convolver = std::make_shared<Convolver>();
-  auto run = [&](auto processor) {
-    processor->setChildren({buffer({1})});
-    processor->setGain(0.25f);
+  convolver->setBuffer({1});
+  convolver->setChildren({buffer({1})});
+  convolver->setGain(0.25f);
+  convolver->setStartTime(1);
+  convolver->setPauseTime(2);
+  convolver->setStopTime(4);
+  SoundScene rig({destination({convolver})});
+  CHECK(rig.mono(1) == MFFloat{0});
+  rig.ctx.tick(1);
+  CHECK(convolver->getIsActive());
+  CHECK(rig.mono(1) == MFFloat{0.25f});
+  rig.ctx.tick(2);
+  CHECK(convolver->getIsPaused());
+  CHECK(rig.mono(1) == MFFloat{0});
+  rig.ctx.postEvent(convolver.get(), "resumeTime", SFTime{3});
+  rig.ctx.tick(3);
+  CHECK_FALSE(convolver->getIsPaused());
+  CHECK(rig.mono(1) == MFFloat{0.25f});
+  rig.ctx.tick(4);
+  CHECK_FALSE(convolver->getIsActive());
+  CHECK(convolver->getElapsedTime() == 2);
+  CHECK(rig.mono(1) == MFFloat{0});
+}
+
+TEST_CASE("Oscillator and buffer sources render only during active unpaused time") {
+  auto tone = oscillator(12000);
+  auto samples = buffer({0, 1, 0, -1});
+  const std::vector<std::shared_ptr<X3DSoundSourceNode>> sources{tone, samples};
+  const MFFloat expected{0, 1, 0, -1};
+  for (const auto &source : sources) {
+    CAPTURE(source->nodeTypeName());
+    source->setStartTime(1);
+    source->setPauseTime(2);
+    source->setStopTime(4);
+    SoundScene rig({destination({source})});
+    const auto audible = [&] {
+      const auto pcm = rig.mono(4);
+      REQUIRE(pcm.size() == expected.size());
+      for (std::size_t i = 0; i < pcm.size(); ++i)
+        CHECK(pcm[i] == doctest::Approx(expected[i]).epsilon(1e-5));
+    };
+    CHECK(rig.mono(4) == MFFloat(4, 0.0f));
+    rig.ctx.tick(1);
+    CHECK(source->getIsActive());
+    audible();
+    rig.ctx.tick(2);
+    CHECK(source->getIsPaused());
+    CHECK(rig.mono(4) == MFFloat(4, 0.0f));
+    rig.ctx.postEvent(source.get(), "resumeTime", SFTime{3});
+    rig.ctx.tick(3);
+    CHECK_FALSE(source->getIsPaused());
+    audible();
+    rig.ctx.tick(4);
+    CHECK_FALSE(source->getIsActive());
+    CHECK(source->getElapsedTime() == 2);
+    CHECK(rig.mono(4) == MFFloat(4, 0.0f));
+  }
+}
+
+TEST_CASE("Timed sound processors gate their signal and bypass when disabled") {
+  auto biquad = std::make_shared<BiquadFilter>();
+  biquad->setType(BiquadTypeFilterChoices::LOWSHELF);
+  biquad->setFrequency(4000);
+  biquad->setGain(-6);
+  biquad->setChildren({buffer({0.5f})});
+  auto delay = std::make_shared<Delay>();
+  delay->setGain(0.5f);
+  delay->setChildren({buffer({0.5f})});
+  auto compressor = std::make_shared<DynamicsCompressor>();
+  compressor->setGain(0.5f);
+  compressor->setChildren({buffer({0.5f})});
+  auto gain = std::make_shared<Gain>();
+  gain->setGain(0.5f);
+  gain->setChildren({buffer({0.5f})});
+  auto shaper = std::make_shared<WaveShaper>();
+  shaper->setGain(0.5f);
+  shaper->setCurve({-1, 1});
+  shaper->setChildren({buffer({0.5f})});
+  auto convolver = std::make_shared<Convolver>();
+  convolver->setBuffer({0.5f});
+  convolver->setChildren({buffer({0.5f})});
+
+  const std::vector<std::shared_ptr<X3DSoundProcessingNode>> processors{
+      biquad, delay, compressor, gain, shaper, convolver};
+  for (const auto &processor : processors) {
+    CAPTURE(processor->nodeTypeName());
     processor->setStartTime(1);
     processor->setPauseTime(2);
     processor->setStopTime(4);
@@ -417,21 +692,65 @@ TEST_CASE("Analyser and Convolver respect start, pause, resume and stop times") 
     CHECK(rig.mono(1) == MFFloat{0});
     rig.ctx.tick(1);
     CHECK(processor->getIsActive());
-    CHECK(rig.mono(1) == MFFloat{0.25f});
+    const auto first = rig.mono(512).back();
+    CHECK(first > 0.0f);
+    CHECK(first < 0.49f);
     rig.ctx.tick(2);
     CHECK(processor->getIsPaused());
     CHECK(rig.mono(1) == MFFloat{0});
     rig.ctx.postEvent(processor.get(), "resumeTime", SFTime{3});
     rig.ctx.tick(3);
     CHECK_FALSE(processor->getIsPaused());
-    CHECK(rig.mono(1) == MFFloat{0.25f});
+    CHECK(rig.mono(512).back() == doctest::Approx(first));
     rig.ctx.tick(4);
     CHECK_FALSE(processor->getIsActive());
     CHECK(processor->getElapsedTime() == 2);
     CHECK(rig.mono(1) == MFFloat{0});
-  };
-  SUBCASE("analyser") { run(analyser); }
-  SUBCASE("convolver") { convolver->setBuffer({1}); run(convolver); }
+    rig.ctx.postEvent(processor.get(), "enabled", SFBool{false});
+    rig.ctx.tick(5);
+    CHECK(rig.mono(4) == MFFloat(4, 0.5f));
+  }
+}
+
+TEST_CASE("Gain applies linear amplification at activation without a tail") {
+  auto gain = std::make_shared<Gain>();
+  gain->setChildren({buffer({0.5f})});
+  gain->setStartTime(1);
+  gain->setStopTime(2);
+  gain->setGain(2.0f);
+  SoundScene rig({destination({gain})});
+  CHECK(rig.ctx.postEvent(gain.get(), "tailTime", SFTime{1.0}) == FieldWriteResult::Filtered);
+  CHECK(rig.mono(1) == MFFloat{0.0f});
+  rig.ctx.tick(1.0);
+  CHECK(rig.mono(1) == MFFloat{1.0f});
+  rig.ctx.postEvent(gain.get(), "gain", SFFloat{-0.5f});
+  rig.ctx.tick(1.5);
+  CHECK(rig.mono(1) == MFFloat{-0.25f});
+  rig.ctx.tick(2.0);
+  CHECK(rig.mono(1) == MFFloat{0.0f});
+  CHECK(gain->getTailTime() == 0);
+}
+
+TEST_CASE("Typed sound processor setters enforce the concrete zero tail") {
+  Gain gain;
+  Analyser analyser;
+  X3DSoundProcessingNode &gainBase = gain;
+  X3DSoundProcessingNode &analyserBase = analyser;
+  const SFTime nonzero = 0.5;
+  CHECK_THROWS_AS(gain.setTailTime(nonzero), std::out_of_range);
+  CHECK_THROWS_AS(gainBase.setTailTime(SFTime{0.25}), std::out_of_range);
+  CHECK_THROWS_AS(analyser.setTailTime(nonzero), std::out_of_range);
+  CHECK_THROWS_AS(analyserBase.setTailTime(SFTime{0.25}), std::out_of_range);
+  CHECK_NOTHROW(gainBase.setTailTime(SFTime{0}));
+  CHECK_NOTHROW(analyserBase.setTailTime(SFTime{0}));
+  CHECK(gain.getTailTime() == 0);
+  CHECK(analyser.getTailTime() == 0);
+
+  Convolver convolver;
+  X3DSoundProcessingNode &convolverBase = convolver;
+  CHECK_NOTHROW(convolverBase.setTailTime(nonzero));
+  CHECK(convolverBase.getTailTime() == nonzero);
+  CHECK_THROWS_AS(convolverBase.setTailTime(SFTime{-1}), std::out_of_range);
 }
 
 TEST_CASE("Convolver isolates stereo histories and clears the tail on IR replacement or stop") {
@@ -461,6 +780,88 @@ TEST_CASE("Convolver isolates stereo histories and clears the tail on IR replace
     rig.ctx.tick(2);
     CHECK(convolver->getIsActive());
     CHECK(rig.stereo(1) == MFFloat{0, 0});
+  }
+}
+
+TEST_CASE("Channel mixing follows every speaker layout and count mode") {
+  constexpr float h = 0.7071067811865476f;
+  const MFFloat mono{0.125f};
+  const MFFloat stereo{0.125f, 0.25f};
+  const MFFloat quad{0.125f, 0.25f, 0.375f, 0.5f};
+  const MFFloat surround{0.125f, 0.25f, 0.375f, 0.5f, 0.625f, 0.75f};
+  struct Conversion {
+    MFFloat input;
+    MFFloat expected;
+  };
+  // Web Audio 1.0 sections 4.4 and 4.5. Values identify each input channel,
+  // including the LFE channel, which must disappear on down-mix.
+  const std::vector<Conversion> conversions{
+      {mono, {mono[0], mono[0]}},
+      {mono, {mono[0], mono[0], 0, 0}},
+      {mono, {0, 0, mono[0], 0, 0, 0}},
+      {stereo, {stereo[0], stereo[1], 0, 0}},
+      {stereo, {stereo[0], stereo[1], 0, 0, 0, 0}},
+      {quad, {quad[0], quad[1], 0, 0, quad[2], quad[3]}},
+      {stereo, {0.5f * (stereo[0] + stereo[1])}},
+      {quad, {0.25f * (quad[0] + quad[1] + quad[2] + quad[3])}},
+      {surround, {h * (surround[0] + surround[1]) + surround[2] +
+                  0.5f * (surround[4] + surround[5])}},
+      {quad, {0.5f * (quad[0] + quad[2]), 0.5f * (quad[1] + quad[3])}},
+      {surround, {surround[0] + h * (surround[2] + surround[4]),
+                  surround[1] + h * (surround[2] + surround[5])}},
+      {surround, {surround[0] + h * surround[2], surround[1] + h * surround[2],
+                  surround[4], surround[5]}},
+      {quad, {quad[0], quad[1], quad[2]}},
+      {{quad[0], quad[1], quad[2]}, {quad[0], quad[1], quad[2], 0}},
+  };
+
+  for (const auto &[input, expected] : conversions) {
+    const int inputWidth = static_cast<int>(input.size());
+    const int targetWidth = static_cast<int>(expected.size());
+    CAPTURE(inputWidth);
+    CAPTURE(targetWidth);
+    BuiltinDspBackend dsp;
+    NodeParams source;
+    source.samples = input;
+    source.sampleChannels = inputWidth;
+    source.sampleRate = kRate;
+    const auto sourceHandle = dsp.createNode(NodeKind::Buffer, source);
+    dsp.setParam(sourceHandle, Param::PlaybackState, 1);
+    NodeParams mixer;
+    mixer.channelCount = targetWidth;
+    const auto mix = dsp.createNode(NodeKind::Gain, mixer);
+    dsp.connect(mix, sourceHandle);
+    const auto probe = dsp.createNode(NodeKind::ChannelSelector, {});
+    dsp.connect(probe, mix);
+
+    auto verify = [&](ChannelCountMode mode, ChannelInterpretation interpretation,
+                      const MFFloat &samples) {
+      CAPTURE(static_cast<int>(mode));
+      CAPTURE(static_cast<int>(interpretation));
+      dsp.setParam(mix, Param::ChannelCountMode, static_cast<float>(mode));
+      dsp.setParam(mix, Param::ChannelInterpretation, static_cast<float>(interpretation));
+      // Read each lane through a selector so the final render's own conversion
+      // cannot stand in for mixing at the Gain node.
+      for (std::size_t i = 0; i <= samples.size(); ++i) {
+        CAPTURE(i);
+        dsp.setParam(probe, Param::ChannelSelection, static_cast<float>(i));
+        MFFloat out;
+        dsp.render(probe, 1, kRate, out);
+        REQUIRE(out.size() == 1);
+        CHECK(out[0] == doctest::Approx(i < samples.size() ? samples[i] : 0.0f));
+      }
+    };
+
+    verify(ChannelCountMode::Max, ChannelInterpretation::Speakers, input);
+    verify(ChannelCountMode::ClampedMax, ChannelInterpretation::Speakers,
+           targetWidth < inputWidth ? expected : input);
+    verify(ChannelCountMode::Explicit, ChannelInterpretation::Speakers, expected);
+    verify(ChannelCountMode::Max, ChannelInterpretation::Discrete, input);
+    MFFloat discrete = input;
+    discrete.resize(std::min(input.size(), expected.size()));
+    verify(ChannelCountMode::ClampedMax, ChannelInterpretation::Discrete, discrete);
+    discrete.resize(expected.size());
+    verify(ChannelCountMode::Explicit, ChannelInterpretation::Discrete, discrete);
   }
 }
 
@@ -551,7 +952,14 @@ TEST_CASE("DynamicsCompressor publishes the applied reduction after a stereo ren
   CHECK(out[0] == 0);
   CHECK(out[1] == doctest::Approx(std::pow(10.0, -6.0 / 20.0)));
   rig.ctx.tick(1);
-  CHECK(compressor->getReduction() == doctest::Approx(-6));
+  CHECK(compressor->getReduction() == doctest::Approx(6));
+  auto right = std::dynamic_pointer_cast<BufferAudioSource>(merger->getChildren()[1]);
+  rig.ctx.postEvent(right.get(), "gain", SFFloat{0.0f});
+  rig.ctx.tick(1.25);
+  CHECK(rig.stereo(1) == MFFloat{0, 0});
+  rig.ctx.tick(1.5);
+  CHECK(compressor->getReduction() == 0);
+  rig.ctx.postEvent(right.get(), "gain", SFFloat{1.0f});
   rig.ctx.postEvent(compressor.get(), "enabled", false);
   rig.ctx.tick(2);
   CHECK(rig.stereo(1) == MFFloat{0, 1});
@@ -647,17 +1055,19 @@ TEST_CASE("SpatialSound uses the selected listener pose, cone and distance param
     rig.ctx.postEvent(source.get(), "intensity", SFFloat{0.5});
     rig.ctx.postEvent(listener.get(), "gain", SFFloat{0.5});
     rig.ctx.tick(1);
-    CHECK(rmsR(rig.stereo(1)) == doctest::Approx(0.75 * 0.125));
+    // Linear distance gain, the two authored linear gains, and -10 dB intensity.
+    const double expected = 0.75 * 0.5 * 0.5 * std::sqrt(0.1);
+    CHECK(rmsR(rig.stereo(1)) == doctest::Approx(expected));
     rig.ctx.postEvent(source.get(), "direction", SFVec3f{1, 0, 0});
     rig.ctx.tick(2);
-    CHECK(rmsR(rig.stereo(1)) == doctest::Approx(0.75 * 0.125 * 0.2));
+    CHECK(rmsR(rig.stereo(1)) == doctest::Approx(expected * 0.2));
     rig.ctx.postEvent(source.get(), "direction", SFVec3f{-1, 1, 0});
     rig.ctx.tick(3);
-    CHECK(rmsR(rig.stereo(1)) == doctest::Approx(0.75 * 0.125 * 0.6));
+    CHECK(rmsR(rig.stereo(1)) == doctest::Approx(expected * 0.6));
     rig.ctx.postEvent(source.get(), "coneInnerAngle", SFFloat{3});
     rig.ctx.postEvent(source.get(), "coneOuterAngle", SFFloat{6});
     rig.ctx.tick(4);
-    CHECK(rmsR(rig.stereo(1)) == doctest::Approx(0.75 * 0.125));
+    CHECK(rmsR(rig.stereo(1)) == doctest::Approx(expected));
   }
   SUBCASE("view tracking replaces the authored pose") {
     listener->setOrientation({0, 1, 0, static_cast<float>(std::acos(-1.0))});
@@ -762,6 +1172,80 @@ TEST_CASE("A scene ListenerPointSource is heard from without host registration")
     CHECK(rig.sound->listener() == nullptr);
     heardFromView(rig);
   }
+}
+
+TEST_CASE("SpatialSound destinations hear simultaneous listeners in their own layers") {
+  auto firstSource = std::make_shared<SpatialSound>();
+  auto secondSource = std::make_shared<SpatialSound>();
+  for (auto source : {firstSource, secondSource}) {
+    source->setChildren({buffer({1.0f})});
+    source->setLocation({1.0f, 0.0f, 0.0f});
+    source->setRolloffFactor(0.0f);
+  }
+  auto firstListener = std::make_shared<ListenerPointSource>();
+  auto secondListener = std::make_shared<ListenerPointSource>();
+  secondListener->setPosition({2.0f, 0.0f, 0.0f});
+  auto firstLayer = std::make_shared<Layer>();
+  auto secondLayer = std::make_shared<Layer>();
+  firstLayer->setChildren({firstListener, firstSource});
+  secondLayer->setChildren({secondListener, secondSource});
+  auto layers = std::make_shared<LayerSet>();
+  layers->setLayers({firstLayer, secondLayer});
+  layers->setOrder({1, 2});
+
+  Scene scene;
+  scene.rootNodes = {layers};
+  X3DExecutionContext ctx;
+  ctx.buildSceneGraph(scene);
+  attachStandardRuntime(scene, ctx);
+  auto sound = std::make_shared<SoundSystem>(std::make_shared<BuiltinDspBackend>());
+  for (X3DNode *node : std::array<X3DNode *, 4>{firstListener.get(), secondListener.get(),
+                                             firstSource.get(), secondSource.get()})
+    sound->attach(node, ctx);
+  ctx.addSystem(sound);
+  ctx.tick(0);
+  REQUIRE(ctx.layerOf(firstSource.get()) == firstLayer.get());
+  REQUIRE(ctx.layerOf(secondSource.get()) == secondLayer.get());
+  CHECK(firstListener->getIsActive());
+  CHECK(secondListener->getIsActive());
+
+  std::vector<float> out;
+  sound->renderStereo(1, kRate, out, 0);
+  CHECK(rmsL(out) < 1e-6);
+  CHECK(rmsR(out) == doctest::Approx(1.0));
+  sound->renderStereo(1, kRate, out, 1);
+  CHECK(rmsL(out) == doctest::Approx(1.0));
+  CHECK(rmsR(out) < 1e-6);
+
+  ctx.postEvent(secondListener.get(), "enabled", false);
+  ctx.tick(1);
+  sound->renderStereo(1, kRate, out, 1);
+  CHECK(rmsR(out) > rmsL(out));
+  sound->renderStereo(1, kRate, out, 0);
+  CHECK(rmsL(out) < 1e-6);
+  CHECK(rmsR(out) == doctest::Approx(1.0));
+
+  REQUIRE(ctx.postEvent(layers.get(), "order", MFInt32{1}) == FieldWriteResult::Ok);
+  ctx.tick(2);
+  sound->renderStereo(1, kRate, out, 1);
+  CHECK(out == MFFloat{0, 0});
+}
+
+TEST_CASE("ListenerPointSource Doppler shifts a stationary source as the listener moves") {
+  auto source = std::make_shared<SpatialSound>();
+  source->setChildren({oscillator(900.0f)});
+  source->setLocation({0.0f, 0.0f, -50.0f});
+  source->setRolloffFactor(0.0f);
+  auto listener = std::make_shared<ListenerPointSource>();
+  listener->setDopplerEnabled(true);
+  SoundScene rig({source, listener});
+  CHECK(goertzel(rig.mono(4800), 900.0, kRate) > 0.45);
+
+  rig.ctx.postEvent(listener.get(), "position", SFVec3f{0.0f, 0.0f, -34.3f});
+  rig.ctx.tick(1);
+  const auto moved = rig.mono(4800);
+  CHECK(goertzel(moved, 990.0, kRate) > 0.45);
+  CHECK(goertzel(moved, 900.0, kRate) < 0.01);
 }
 
 TEST_CASE("Invalid render rates and lengths preserve the latest analyser window") {

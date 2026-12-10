@@ -17,6 +17,9 @@ namespace x3d::runtime::scene_info {
 /// The ROUTEs between scene nodes, in the route graph's order.
 std::vector<std::pair<FieldAddress, FieldAddress>> routes(X3DExecutionContext &ctx);
 
+/// Public field declarations of the node or of its visible prototype.
+FieldTable fields(const X3DExecutionContext &ctx, const Scene *scene, const X3DNode &node);
+
 /// Every profile the runtime supports, smallest first.
 std::vector<Profile> supportedProfiles();
 

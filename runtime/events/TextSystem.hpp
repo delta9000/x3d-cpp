@@ -35,8 +35,9 @@ public:
 
   /// Use the FontMetrics the extractor draws with; every Text is laid out
   /// again and changed outputs are sent.
-  void setFontMetrics(extract::FontMetrics metrics) {
+  void setFontMetrics(extract::FontMetrics metrics, extract::FontShaper shaper = {}) {
     metrics_ = std::move(metrics);
+    shaper_ = std::move(shaper);
     invalidate();
   }
 
@@ -84,7 +85,7 @@ public:
       state.redraw = state.recheck = false;
       extract::TextLayoutResult layout;
       extract::text_detail::GlyphDependencies glyphs;
-      (void)extract::buildTextMesh(*node, metrics_, &layout, &glyphs);
+      (void)extract::buildTextMesh(*node, metrics_, &layout, &glyphs, shaper_);
       state.pending = glyphs.pending;
       Outputs next;
       next.textBounds = SFVec2f{layout.textBoundsX, layout.textBoundsY};
@@ -120,6 +121,7 @@ private:
   }
 
   extract::FontMetrics metrics_;
+  extract::FontShaper shaper_;
   std::unordered_map<X3DNode *, State> texts_;
   std::vector<X3DNode *> order_; // texts_' keys, in attach order
   double lastTick_ = 0;

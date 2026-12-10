@@ -38,6 +38,15 @@ expect:
   - event: Looping.isActive
     count: 1
     why: "§8.2.4.3: isActive TRUE is sent once, when the node becomes active"
+  - event: Looping.cycleTime
+    at: 0
+    count: 1
+    equals: 99
+    why: "§4.4.8.3: the active sensor publishes one cycleTime at the first sample"
+  - field: Looping.cycleTime
+    at: 0
+    equals: 99
+    why: "§8.4.1: the current cycle at now=100 started at 5 + floor((100 - 5) / 2) × 2 = 99"
   - field: Looping.fraction_changed
     at: 0.25
     equals: 0.625

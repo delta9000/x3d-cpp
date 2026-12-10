@@ -3,6 +3,8 @@
 #include "X3DEventCascade.hpp"
 #include "X3DEventGraph.hpp"
 #include "X3DSystem.hpp"
+#include "TimeSensorSystem.hpp"
+#include "x3d/nodes/Material.hpp"
 
 #include "x3d/nodes/Transform.hpp"
 
@@ -244,6 +246,29 @@ TEST_CASE("tick audit: multi pass chain") {
   CHECK_MESSAGE((veq(tr(dst), 3, 0, 0)),
         "multi-pass chain: dst received value from earlier-ordered B");
 }
+TEST_CASE("continuous TimeSensor ROUTEs settle before an independent discrete input") {
+  TimeSensor clock;
+  clock.setLoop(true);
+  Material animated;
+  Transform input;
+  std::vector<float> sampled;
+  X3DExecutionContext ctx;
+  auto clocks = std::make_shared<TimeSensorSystem>();
+  clocks->attach(&clock, ctx);
+  ctx.addSystem(clocks);
+  ctx.addRoute({&clock, "fraction_changed"}, {&animated, "transparency"});
+  ctx.observe(&input, "translation", [&](const auto &event) {
+    CHECK(event.time == 0.25);
+    sampled.push_back(animated.getTransparency());
+  });
+
+  ctx.tick(0);
+  CHECK(animated.getTransparency() == 0.0f);
+  REQUIRE(ctx.postEvent(&input, "set_translation", SFVec3f{1, 0, 0}) == FieldWriteResult::Ok);
+  ctx.tick(0.25);
+  CHECK(sampled == std::vector<float>{0.25f});
+}
+
 // 8. process() standalone (freshTimestamp=true) resets the cap, so
 //    two standalone process() calls do not share a timestamp.
 TEST_CASE("tick audit: standalone process resets timestamp") {

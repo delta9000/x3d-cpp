@@ -4,11 +4,14 @@
 #ifndef X3D_PARSE_NODE_BUILDER_HPP
 #define X3D_PARSE_NODE_BUILDER_HPP
 
+#include "AuthoredNames.hpp"
 #include "x3d/core/X3DReflection.hpp"
 
 #include <memory>
 #include <string>
+#include <span>
 #include <string_view>
+#include <unordered_set>
 #include <vector>
 #include "CoreTypes.hpp"
 
@@ -18,7 +21,13 @@ class X3DNode;
 
 namespace x3d::runtime {
 class Scene;
+class ProtoInstance;
+struct ProtoWarning;
+struct ProtoField;
 struct ReaderWarning;
+struct Import;
+struct Route;
+struct Export;
 }
 
 namespace x3d::codec {
@@ -26,6 +35,38 @@ class VrmlTokenizer;
 }
 
 namespace x3d::codec::build {
+/// Reserve a field name and the event aliases declared by inputOutput.
+bool claimInterfaceFieldName(std::unordered_set<std::string> &names,
+                             const std::string &name, AccessType access);
+
+/// Diagnose a prototype field name while its encoding and token are available.
+void checkPrototypeFieldName(const std::string &name, const std::string &prototype,
+                             const char *nodeType, InterfaceIdentifierSyntax syntax,
+                             std::vector<runtime::ReaderWarning> &warnings, bool quoted = false);
+void checkPrototypeFieldNames(std::span<const runtime::ProtoField> fields,
+                              const std::string &prototype, const char *nodeType,
+                              InterfaceIdentifierSyntax syntax, std::vector<runtime::ReaderWarning> &warnings);
+
+/// Tracks the names available on one authored Script interface.
+class ScriptFieldNames {
+public:
+  ScriptFieldNames(const x3d::nodes::X3DNode &node, const std::string &version);
+  bool accept(const std::string &name, AccessType access, InterfaceIdentifierSyntax syntax,
+              std::vector<runtime::ReaderWarning> &warnings, bool quoted = false);
+
+private:
+  const x3d::nodes::X3DNode &node_;
+  std::unordered_set<std::string> names_;
+};
+
+/// Diagnose EXPORT statements collected in a PROTO's temporary scope.
+void rejectProtoExports(const std::vector<runtime::Export> &exports,
+                        std::vector<runtime::ReaderWarning> &warnings);
+
+/// Bind an explicit ProtoInstance to the declarations visible at its location.
+void bindAuthoredProto(runtime::ProtoInstance &instance, const runtime::Scene &scope,
+                       std::vector<runtime::ProtoWarning> &warnings);
+
 /// Find a field by its X3D name, or null if the node has no such field.
 const FieldInfo *findField(const FieldTable &table, std::string_view name);
 

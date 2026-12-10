@@ -5,6 +5,7 @@
 #ifndef X3D_PARSE_CLASSIC_VRML_READER_HPP
 #define X3D_PARSE_CLASSIC_VRML_READER_HPP
 
+#include "AuthoredNames.hpp"
 #include "Encoding.hpp"
 #include "VrmlTokenizer.hpp"
 #include "X3DReader.hpp"
@@ -19,6 +20,10 @@
 #include "CoreTypes.hpp"
 
 namespace x3d::codec {
+
+namespace build {
+class ScriptFieldNames;
+} // namespace build
 
 class ClassicVrmlReader : public X3DReader {
 public:
@@ -67,10 +72,14 @@ private:
   std::size_t depth_ = 0; // node nesting depth (DoS guard).
   bool capturingProtoFieldValue_ = false;
   bool vrml97Dialect_ = false;
+  build::InterfaceIdentifierSyntax interfaceIdentifierSyntax_ = build::InterfaceIdentifierSyntax::Classic3;
 
   // Reader-recovery diagnostics accumulated during the current readDocument()
   // call, moved into X3DDocument.readerWarnings on return.
   std::vector<runtime::ReaderWarning> readerWarnings_;
+  std::vector<runtime::ProtoWarning> protoWarnings_;
+  build::AuthoredNames authoredNames_;
+  std::string documentVersion_;
   static std::vector<std::string> splitOnSpace(std::string_view line);
   static void parseHeaderLine(const std::vector<std::string> &parts,
                                runtime::X3DDocument &doc);
@@ -195,6 +204,7 @@ private:
 
   // interface := ( accessType FieldType fieldName [defaultValue] )*
   std::vector<runtime::ProtoField> parseInterface(VrmlTokenizer &tok,
+                                                  const std::string &prototype,
                                                   bool allowDefaults,
                                                   runtime::Scene *scope = nullptr,
                                                   runtime::ProtoBody *body = nullptr);
@@ -215,7 +225,8 @@ private:
   void consumeInterfaceDeclaration(VrmlTokenizer &tok,
                                    runtime::Scene &scene,
                                    const std::shared_ptr<X3DNode> &nodeShared,
-                                   runtime::ProtoBody *currentProtoBody);
+                                   runtime::ProtoBody *currentProtoBody,
+                                   build::ScriptFieldNames *names = nullptr);
 
   // Register one author field declaration on `node` in the author-field store. Empty
   // initialValue for input/outputOnly (they carry no persistent value) is the
