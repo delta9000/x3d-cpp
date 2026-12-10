@@ -450,8 +450,13 @@ TEST_CASE("material system: Appearance.backMaterial") {
   MaterialDesc m = materialOf(app.get());
   CHECK((m.backMaterial != nullptr));
   CHECK((m.doubleSided == true));
+  // 12.2.3: each side keeps its own numeric values.
+  CHECK((m.model == MaterialModel::Phong));
+  CHECK((feq(m.phong.diffuse.r, 0.2f)));
+  CHECK((feq(m.phong.diffuse.b, 0.6f)));
   CHECK((m.backMaterial->model == MaterialModel::Phong));
   CHECK((feq(m.backMaterial->phong.diffuse.r, 0.6f)));
+  CHECK((feq(m.backMaterial->phong.diffuse.b, 0.2f)));
 }
 
 TEST_CASE("material system: TwoSidedMaterial back-face fields (12.4.7)") {
