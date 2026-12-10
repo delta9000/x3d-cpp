@@ -4527,6 +4527,15 @@ TEST_CASE("Immersive, Full and MedicalInterchange limit IndexedFaceSet index fie
     const auto longFace = only(mesh(profile, "coordIndex='0 1 2 3 4 5 6 7 8 9 10 -1'"), Category::Range);
     REQUIRE(longFace.size() == 1);
     CHECK(longFace.front().message.ends_with("at most 10 vertices per face"));
+
+    // Tables E.3, F.3 and M.3 also cap the face count at 5,000. Below the
+    // 15,000-entry index cap only short faces can reach that boundary.
+    std::string shortFaces;
+    for (int i = 0; i < 5000; ++i) shortFaces += "0 -1 ";
+    CHECK(only(mesh(profile, "coordIndex='" + shortFaces + "'"), Category::Range).empty());
+    const auto tooManyFaces = only(mesh(profile, "coordIndex='" + shortFaces + "0 -1'"), Category::Range);
+    REQUIRE(tooManyFaces.size() == 1);
+    CHECK(tooManyFaces.front().message.ends_with("at most 5,000 faces"));
   }
   CHECK(only(mesh("Interchange", "coordIndex='" + atLimit + "'"), Category::Range).empty());
 }
