@@ -489,10 +489,10 @@ struct PhysicalParams {
 };
 
 // §12.4.4 LineProperties and §12.4.7 PointProperties are Appearance
-// children. The reference renderers use the defaults for one-pixel primitives.
+// children. Without them the reference renderers draw one-pixel primitives.
 struct LinePropertiesDesc {
   bool applied = true;              // LineProperties.applied
-  int linetype = 1;                 // LineProperties.linetype (unused: only solid)
+  int linetype = 1;                 // LineProperties.linetype (Table 12.3; renderers draw 1-5)
   float linewidthScaleFactor = 0.0f; // LineProperties.linewidthScaleFactor (0 = default width)
   bool operator==(const LinePropertiesDesc &) const = default;
 };
@@ -541,11 +541,52 @@ struct MaterialDesc {
   bool      doubleSided = false;
 
   // §12.4.2: whether the shape is mixed over what lies behind it. BLEND always
-  // is; OPAQUE and MASK never are, whatever the transparency; AUTO is when the
-  // material's transparency is above 0, the X3D 3 rendering.
-  bool blended() const {
+  // is; OPAQUE and MASK never are, whatever the transparency. AUTO is when the
+  // final alpha (§17.2.2) can be below 1: the material's transparency is above
+  // 0, a colour texture has an alpha channel (alphaTexture()), or the mesh has
+  // RGBA vertex colours (`vertexAlpha`, MeshData::colorsHaveAlpha).
+  bool blended(bool vertexAlpha = false) const {
     return alphaMode == AlphaMode::Blend ||
-           (alphaMode == AlphaMode::Auto && transparency > 0.0f);
+           (alphaMode == AlphaMode::Auto &&
+            (transparency > 0.0f || vertexAlpha || alphaTexture()));
+  }
+
+  // A texture that feeds the colour and alpha of the lighting equation (the
+  // Appearance texture, diffuseTexture, baseTexture, or an UnlitMaterial's
+  // emissiveTexture) has an alpha channel: an inline image of 2 or 4
+  // components (§5.3.6), or a decoded image whose components say so, or, when
+  // the decoder did not say, any pixel alpha below 255 (§18.2.2). A URL texture
+  // not yet decoded has none yet.
+  bool alphaTexture() const {
+    for (const TextureRef &t : textures)
+      if ((t.slot == TextureRef::Slot::BaseColor || t.slot == TextureRef::Slot::Diffuse ||
+           (t.slot == TextureRef::Slot::Emissive && model == MaterialModel::Unlit)) &&
+          carriesAlpha(t))
+        return true;
+    return false;
+  }
+
+  static bool carriesAlpha(const TextureRef &t) {
+    using Src = TextureRef::Source;
+    switch (t.source) {
+    case Src::Inline:
+      return t.inlinePixels.numComponents == 2 || t.inlinePixels.numComponents == 4;
+    case Src::Multi:
+      for (const TextureRef &stage : t.multiStages)
+        if (carriesAlpha(stage)) return true;
+      return false;
+    case Src::Url:
+    case Src::Rendered: {
+      if (!t.resolvedPixels.ready() || !t.resolvedPixels.pixels) return false;
+      const TexturePixels &p = *t.resolvedPixels.pixels;
+      if (p.components >= 1 && p.components <= 4) return p.components == 2 || p.components == 4;
+      for (std::size_t i = 3; i < p.rgba.size(); i += 4)
+        if (p.rgba[i] != 255) return true;
+      return false;
+    }
+    default:
+      return false;
+    }
   }
 
   // per-variant (only the block for `model` is valid):

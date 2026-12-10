@@ -45,7 +45,7 @@ output does not depend on the process's `LC_NUMERIC` locale.
 | `Material` | Approximation: diffuse → base colour, metallic 0, roughness `(2 / (128·shininess + 2))^¼`. Specular colour and ambient intensity are lost |
 | `UnlitMaterial`, no material, lines/points without normals | `KHR_materials_unlit` with the emissive colour |
 | `transparency` | base colour alpha |
-| `Appearance.alphaMode` | `Mask` → MASK with its cutoff; `Blend` → BLEND; `Opaque` → glTF's default OPAQUE; `Auto` → BLEND when the base colour alpha or a ColorRGBA alpha is below 1, or `transparency` is animated |
+| `Appearance.alphaMode` | `Mask` → MASK with its cutoff; `Blend` → BLEND; `Opaque` → glTF's default OPAQUE; `Auto` → BLEND when the base colour alpha or a ColorRGBA alpha is below 1, a colour texture has an alpha channel (`MaterialDesc::alphaTexture`), or `transparency` is animated |
 | ColorRGBA | `COLOR_0` with its alpha, and base colour alpha 1 (the node replaces the material's alpha, §17.2.2.3); a Color node keeps the material's alpha |
 | `solid=FALSE` or a two-sided material | `doubleSided` |
 | Textures in the base colour/diffuse, normal, emissive, occlusion and metallic-roughness slots | The matching glTF texture property. On an unlit surface (an `Appearance` with a texture and no `Material`, or `UnlitMaterial.emissiveTexture`) the emissive texture is the `baseColorTexture`, since `KHR_materials_unlit` shows the base colour. Sampler wrap from the boundary modes (§18.4.9): `REPEAT` and `MIRRORED_REPEAT` keep their glTF values, the clamp modes become `CLAMP_TO_EDGE` |

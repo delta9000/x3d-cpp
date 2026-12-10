@@ -1,0 +1,9 @@
+{
+  "routes": {"bound": 2, "rejected": 0},
+  "ticks": [
+    {"t": 0.0, "changes": [["Clock.cycleTime", "0"], ["Clock.elapsedTime", "0"], ["Clock.isActive", "true"], ["Clock.time", "0"], ["Sender.out", "2"], ["Judge.earlier", "true"]], "delta": [0, 0, 0, 0, 0, 0]},
+    {"t": 0.1, "changes": [["Clock.elapsedTime", "0.1"], ["Clock.fraction_changed", "0.1"], ["Clock.time", "0.1"]], "delta": [0, 0, 0, 0, 0, 0]},
+    {"t": 0.2, "changes": [["Clock.elapsedTime", "0.2"], ["Clock.fraction_changed", "0.2"], ["Clock.time", "0.2"]], "delta": [0, 0, 0, 0, 0, 0]}
+  ],
+  "feeds": []
+}

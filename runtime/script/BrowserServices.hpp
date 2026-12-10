@@ -32,8 +32,41 @@ const Op *findOp(std::string_view name);
 /// evaluates kBrowserPrelude; the prelude captures and removes it.
 inline constexpr const char *kNativeName = "__x3dBrowserCall";
 
+/// ISO/IEC 19777-1 6.4: an SAI error a native layer raises, by the token its
+/// message carries. `object` is the exception constructor kBrowserPrelude
+/// defines and `code` the X3DException constant it carries.
+struct SaiError {
+  const char *token;
+  const char *object;
+  const char *code;
+};
+
+/// The SAI error a message names, or null (the engine then throws a plain
+/// TypeError). kBrowserPrelude keeps the same table for errors raised inside
+/// Browser services.
+inline const SaiError *saiErrorFor(std::string_view message) {
+  static constexpr SaiError kErrors[] = {
+      {"DISPOSED", "InvalidNodeException", "SAI_DISPOSED"},
+      {"INVALID_NAME", "InvalidNodeException", "SAI_INVALID_NAME"},
+      {"INVALID_NODE", "InvalidNodeException", "SAI_INVALID_NODE"},
+      {"INVALID_FIELD", "InvalidFieldException", "SAI_INVALID_FIELD"},
+      {"INVALID_ACCESS_TYPE", "InvalidFieldException", "SAI_INVALID_ACCESS_TYPE"},
+      {"INVALID_URL", "InvalidURLException", "SAI_INVALID_URL"},
+      {"INVALID_X3D", "InvalidX3DException", "SAI_INVALID_X3D"},
+      {"INVALID_OPERATION_TIMING", "InvalidOperationTimingException",
+       "SAI_INVALID_OPERATION_TIMING"},
+      {"IMPORTED_NODE", "InvalidImportedNodeException", "SAI_IMPORTED_NODE"},
+      {"NODE_IN_USE", "NodeInUseException", "SAI_NODE_IN_USE"},
+      {"NOT_SUPPORTED", "InvalidInsufficientCapabilityException", "SAI_INSUFFICIENT_CAPABILITY"},
+  };
+  for (const SaiError &e : kErrors)
+    if (message.find(e.token) != std::string_view::npos) return &e;
+  return nullptr;
+}
+
 /// ECMAScript (ES5.1) evaluated once per script after the Browser object
-/// exists. Adds the name/version/currentSpeed properties, getWorldURL,
+/// exists. Defines X3DException and the 6.4 exception objects. Adds the
+/// name/version/currentSpeed properties, getWorldURL,
 /// getCurrentSpeed, getCurrentFrameRate, createX3DFromURL, createVrmlFromURL,
 /// loadURL, replaceWorld and currentScene.
 extern const char *const kBrowserPrelude;

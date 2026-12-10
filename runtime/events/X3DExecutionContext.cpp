@@ -1269,6 +1269,22 @@ void X3DExecutionContext::process() {
   if (!ticking_) flushDetachedNodes();
 }
 
+void X3DExecutionContext::processBeforeNow(const std::function<void()> &then) {
+  if (ticking_) {
+    process();
+    if (then) then();
+    return;
+  }
+  struct Restore {
+    double &now;
+    double saved;
+    ~Restore() { now = saved; }
+  } restore{now_, now_};
+  now_ = std::nextafter(now_, -std::numeric_limits<double>::infinity());
+  process();
+  if (then) then();
+}
+
 const layering::LayerIndex & X3DExecutionContext::layerIndex() const {
   if (!layersValid_ || layersTopology_ != sceneTopologyRevision_) {
     std::vector<const X3DNode *> roots;
