@@ -46,6 +46,7 @@ public:
     doc.version = "3.0";
     doc.versionDeclared = false;
     checkHeaderOrder_ = false;
+    documentVersion_ = doc.version;
     if (!root) {
       doc.fileHeaderError = "An X3D XML file requires an X3D root element";
       return doc;
@@ -62,6 +63,7 @@ public:
       } else {
         doc.fileHeaderError = "The X3D XML root requires a version attribute";
       }
+      documentVersion_ = doc.version;
       checkHeaderOrder_ = doc.version.starts_with("4.");
       bool seenHead = false;
       bool seenScene = false;
@@ -100,6 +102,7 @@ private:
   build::AuthoredNames authoredNames_;
   bool capturingProtoFieldValue_ = false;
   bool checkHeaderOrder_ = false;
+  std::string documentVersion_;
 
   enum class HeadStatement { Component, Unit, Meta };
 
@@ -492,7 +495,7 @@ private:
                                runtime::Scene &scene,
                                runtime::ProtoBody *currentProtoBody) {
     std::vector<runtime::AuthorFieldDecl> decls;
-    build::ScriptFieldNames names(*node);
+    build::ScriptFieldNames names(*node, documentVersion_);
     for (const auto &c : el.children) {
       if (c->name != "field")
         continue;

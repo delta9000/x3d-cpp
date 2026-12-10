@@ -50,7 +50,7 @@ void checkPrototypeFieldNames(std::span<const runtime::ProtoField> fields,
 /// Tracks the names available on one authored Script interface.
 class ScriptFieldNames {
 public:
-  explicit ScriptFieldNames(const x3d::nodes::X3DNode &node);
+  ScriptFieldNames(const x3d::nodes::X3DNode &node, const std::string &version);
   bool accept(const std::string &name, AccessType access, InterfaceIdentifierSyntax syntax,
               std::vector<runtime::ReaderWarning> &warnings, bool quoted = false);
 
