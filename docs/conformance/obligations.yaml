@@ -707,6 +707,11 @@
   status: gap
   summary: A browser meets every minimum in its claimed profile's support tables.
   remaining: Map the individual profile table rows to capacity, media, presentation and input tests.
+  sdk:
+    disposition: host
+    owner: "X3D application integrator"
+    configuration: "X3D 4.0 application with edition-qualified profile and component claims"
+    acceptance: "Run the complete acceptance matrix for the claimed profile on the same host configuration. Exercise capacity, decoded media, presentation and input through the enabled backends."
 
 - id: generator-complexity-latitude
   source: 6.3.1/prose/1
@@ -751,6 +756,11 @@
   status: gap
   summary: Optional behavior listed for one field leaves the node's other behavior required.
   remaining: Check unaffected fields alongside each claimed table allowance.
+  sdk:
+    disposition: host
+    owner: "X3D application integrator"
+    configuration: "X3D 4.0 application with edition-qualified profile and component claims"
+    acceptance: "Enumerate any optional field behavior the implementation omits and exercise the other required behavior of each affected node."
 
 - id: unsupported-shader-false-selection
   source: 31.2.2.3@08c2c8bf01a7
@@ -6479,6 +6489,11 @@
   status: gap
   summary: A claimed profile is the complete set of required components, levels and minimum object support.
   remaining: Select concrete host configurations and substantiate each advertised capability against its annex and component table.
+  sdk:
+    disposition: host
+    owner: "X3D application integrator"
+    configuration: "X3D 4.0 application with edition-qualified profile and component claims"
+    acceptance: "Compare the exact profile claim with the exercised component levels and the annex object-support matrix for the shipped application."
 
 - id: concepts-profile-level-interoperation
   source: 4.7/prose/6
@@ -8390,6 +8405,11 @@
   summary: "Cube faces use the one-to-four channel meanings from the 2D texture format rules."
   evidence: ["model:CubeMapOrientation.direction"]
   remaining: "Verify intensity, alpha and component expansion for every channel count in both renderers."
+  sdk:
+    disposition: host
+    owner: "Renderer integration maintainer"
+    configuration: "X3D 4.0 CubeMapTexturing renderer with image decoding"
+    acceptance: "Render single-channel intensity, intensity-alpha, RGB and RGBA cube faces. Sample expansion and opacity independently in each face."
 
 - id: cubemap-prose-square-power-of-two
   source: 34.2.2@fbf98fb140e8
@@ -9001,6 +9021,11 @@
   summary: "Background supports JPEG and PNG on all six URL faces, with GIF including transparency recommended."
   evidence: ["native:BackgroundDesc: panorama faces resolve through the TextureResolver, memoized", "native:glb: readImage embeds PNG and JPEG files and falls back to the url"]
   remaining: "Verify actual JPEG and PNG samples on each face in both reference hosts and document any GIF limitations."
+  sdk:
+    disposition: host
+    owner: "Renderer integration maintainer"
+    configuration: "X3D 4.0 EnvironmentalEffects application with Background URL faces and JPEG and PNG decoders"
+    acceptance: "Render JPEG and PNG in all six face slots using asymmetric images. If GIF support is provided, exercise its transparency against the gradient."
 
 - id: environmental-prose-global-fog-range
   source: 24.4.2@422896b62318
@@ -16375,6 +16400,11 @@
   summary: "Vertex stages compute vertex data and varyings. Fragment stages compute pixels."
   evidence: ["native:x3d_poc_author_shader_gl"]
   remaining: "Verify the stage boundaries through the selected binding."
+  sdk:
+    disposition: host
+    owner: "Renderer integration maintainer"
+    configuration: "X3D 4.0 GLSL-capable renderer implementing ComposedShader or ProgramShader"
+    acceptance: "Render a program whose vertex stage emits a distinguishing varying and whose fragment stage maps it to known pixels."
 
 - id: shader-prose-language-and-node-mapping
   source: 31.2.2.2/table-31.2/2
@@ -16466,6 +16496,11 @@
   summary: "The per-vertex attribute name identifies the binding-specific input."
   evidence: ["native:custom vertex attributes follow expanded coordinate vertices"]
   remaining: "Verify rendering of named and absent inputs in the supported binding."
+  sdk:
+    disposition: host
+    owner: "Renderer integration maintainer"
+    configuration: "X3D 4.0 Renderer with an authored shader binding and reflected vertex attributes"
+    acceptance: "Present matching and absent attribute names on the same mesh and observe only the matching streams affect rendering."
 
 - id: shader-prose-composed-link
   source: 31.4.1/prose/3
@@ -16491,6 +16526,11 @@
   summary: "Matrix3VertexAttribute and Matrix4VertexAttribute supply one 3 by 3 or 4 by 4 matrix per source vertex."
   evidence: ["native:custom vertex attributes follow expanded coordinate vertices"]
   remaining: "Exercise 3 by 3 and 4 by 4 matrices through actual host shader inputs."
+  sdk:
+    disposition: host
+    owner: "Renderer integration maintainer"
+    configuration: "X3D 4.0 Renderer with a shader binding supporting Matrix3VertexAttribute and Matrix4VertexAttribute"
+    acceptance: "Render specimens with distinguishable values in each authored matrix column and assert their per-vertex contributions to the final pixels."
 
 - id: shader-prose-packaged-shader-source
   source: 31.4.5/prose/3
@@ -19746,6 +19786,11 @@
   summary: "PNG grayscale and RGB distinguish opacity from explicit alpha or simple transparency. Indexed-color applies the equivalent channel layout based on whether all palette colors are gray and whether a transparency chunk exists."
   evidence: ["native:glb: readImage embeds PNG and JPEG files and falls back to the url"]
   remaining: "Build palette and transparency fixtures and verify decoded colors and opacity from each required PNG layout."
+  sdk:
+    disposition: host
+    owner: "Renderer integration maintainer"
+    configuration: "X3D 4.0 Texturing application using a PNG decoder for ImageTexture"
+    acceptance: "Sample grayscale and RGB with and without transparency, plus palette images with grayscale and color entries and with and without transparency. Verify expanded color and opacity."
 
 - id: texturing-prose-jpeg-formats
   source: 18.2.2/prose/11
@@ -19755,6 +19800,11 @@
   summary: "JPEG grayscale is intensity and YCbCr is RGB. Other JPEG formats may be treated as RGB."
   evidence: ["native:glb: readImage embeds PNG and JPEG files and falls back to the url"]
   remaining: "Verify decoded grayscale and YCbCr pixels rather than only GLB embedding."
+  sdk:
+    disposition: host
+    owner: "Renderer integration maintainer"
+    configuration: "X3D 4.0 Texturing application using a JPEG decoder for ImageTexture"
+    acceptance: "Render a grayscale ramp and a YCbCr image with independently identifiable colors and verify their decoded intensity and RGB pixels."
 
 - id: texturing-prose-mpeg-format
   source: 18.2.2/prose/15
@@ -19763,6 +19813,11 @@
   status: gap
   summary: "Movie texture MPEG data is full RGB."
   remaining: "Verify channel outputs using an asymmetric MPEG color chart through the movie decoder."
+  sdk:
+    disposition: host
+    owner: "Renderer integration maintainer"
+    configuration: "X3D 4.0 Texturing application using an MPEG decoder for MovieTexture"
+    acceptance: "Render an MPEG RGB reference chart with asymmetric patches and verify each channel in the selected frame."
 
 - id: texturing-prose-other-file-formats
   source: 18.2.2/prose/16
@@ -19771,6 +19826,11 @@
   status: gap
   summary: "When supported, GIF, JPEG 2000, GeoTIFF, NITF and BIIF use the applicable PNG channel semantics."
   remaining: "Verify any claimed optional decoder against grayscale, RGB, palettes and alpha."
+  sdk:
+    disposition: optional
+    owner: "Application image decoder integration maintainer"
+    configuration: "X3D 4.0 Texturing application with optional GIF, JPEG 2000, GeoTIFF, NITF or BIIF decoding enabled"
+    acceptance: "Exercise the applicable intensity, alpha, RGB and palette mappings for each optional format the application advertises."
 
 - id: texturing-prose-coordinate-wrap
   source: 18.2.3/prose/3
