@@ -173,6 +173,18 @@ export class X3DBrowser extends EventTarget {
     // Inline, EXTERNPROTO and Script bytes, fetched on first request and kept.
     this._resources = new Map();
     this._resourceFn = this.M.addFunction((user, url, kind, data, size) => this._onResource(url, kind, data, size), 'iiiiii');
+    // Text fonts: set `glyphs` before loading to a function of {family, style, codepoint, language}
+    // that returns x3d_glyph_metrics fields, 'pending', or null when the font lacks the glyph.
+    this.glyphs = null;
+    this._glyphFn = this.M.addFunction((user, req, out) => this._onGlyph(req, out), 'iiii');
+  }
+  _onGlyph(reqPtr, out) {
+    const b = this.b, r = b.read('x3d_glyph_request', reqPtr);
+    const m = this.glyphs({ family: b.str(r.family), style: b.str(r.style), codepoint: r.codepoint, language: b.str(r.language) });
+    if (m === 'pending') return C.X3D_GLYPH_PENDING;
+    if (!m) return C.X3D_GLYPH_FAILED;
+    b.write('x3d_glyph_metrics', out, m);
+    return C.X3D_GLYPH_READY;
   }
   /** The script engine in this build ("quickjs"), "page" when `scriptHost`
    *  is set, or null. */
@@ -269,7 +281,8 @@ export class X3DBrowser extends EventTarget {
       interactive: this.interactive === false ? 0 : 1, anchor_handler: this._anchorFn, anchor_user: 0,
       resource_handler: this._resourceFn, resource_user: 0, scripts: this.scriptEngine ? 1 : 0,
       script_host: this.scriptHost ? this.scriptHost.ptr : 0,
-      browser_handler: this._browserFn, browser_user: 0, world_url: a.str(worldURL) });
+      browser_handler: this._browserFn, browser_user: 0, world_url: a.str(worldURL),
+      glyph_handler: this.glyphs ? this._glyphFn : 0, glyph_user: 0 });
     this._check(b.fn.x3d_session_create_with_options(docOut, opts, sessOut));
     this.session = b.u32(sessOut);
   }
@@ -491,6 +504,20 @@ export class X3DBrowser extends EventTarget {
     const b = this.b;
     return b.scoped(a => { const d = a.struct('x3d_camera_data'); this._check(b.fn.x3d_session_camera(this.session, d)); return b.read('x3d_camera_data', d); });
   }
+  /** The drawing surface in pixels (§36 PIXEL units, ScreenGroup, ScreenFontStyle); applies on the next tick. */
+  setSurface(width, height, pixelsPerPoint = 0) {
+    this._check(this.b.fn.x3d_session_set_surface(this.session, Math.max(1, width | 0), Math.max(1, height | 0), pixelsPerPoint));
+  }
+  /** §35 layers back to front: ordinal, viewport fractions, headlight and bound camera. */
+  layers() {
+    const b = this.b;
+    return b.scoped(a => {
+      const n = a.out(); this._check(b.fn.x3d_session_layer_count(this.session, n));
+      const d = a.struct('x3d_layer_data'), list = [];
+      for (let i = 0; i < b.u32(n); i++) { this._check(b.fn.x3d_session_layer(this.session, i, d)); list.push(b.read('x3d_layer_data', d)); }
+      return list;
+    });
+  }
   lights() {
     const b = this.b;
     return b.scoped(a => {
@@ -504,10 +531,13 @@ export class X3DBrowser extends EventTarget {
       } finally { b.fn.x3d_lights_free(lp); }
     });
   }
-  environment() {
+  /** The bound Background, Fog and headlight; of layer `layer` (x3d_session_layer order) when given. */
+  environment(layer) {
     const b = this.b, M = this.M;
     return b.scoped(a => {
-      const out = a.out(); this._check(b.fn.x3d_session_environment(this.session, out));
+      const out = a.out();
+      this._check(layer === undefined ? b.fn.x3d_session_environment(this.session, out)
+        : b.fn.x3d_session_layer_environment(this.session, layer, out));
       const ep = b.u32(out);
       try {
         const d = a.struct('x3d_environment_data'); this._check(b.fn.x3d_environment_view(ep, d));
@@ -543,6 +573,7 @@ function readMaterial(br, a, mp) {
   for (let i = 0; i < m.texture_count; i++) { br._check(b.fn.x3d_material_texture(mp, i, td)); textures.push(readTexture(br, a, td)); }
   return { model: m.model, diffuse: m.diffuse, specular: m.specular, ambientIntensity: m.ambient_intensity,
     shininess: m.shininess, baseColor: m.base_color, metallic: m.metallic, roughness: m.roughness,
+    occlusionStrength: m.occlusion_strength, normalScale: m.normal_scale,
     emissive: m.emissive, transparency: m.transparency, alphaMode: m.alpha_mode, alphaCutoff: m.alpha_cutoff,
     doubleSided: !!m.double_sided, textures };
 }

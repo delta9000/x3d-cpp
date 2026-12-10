@@ -7,8 +7,15 @@ import { C } from './x3d_c.js';
 
 const MAX_LIGHTS = 8;                 // scene lights per frame; the headlight is slot 8
 const LIGHT_BYTES = 80;
-const FRAME_BYTES = 128 + 16 + (MAX_LIGHTS + 1) * LIGHT_BYTES;
-const ITEM_BYTES = 512;               // one dynamic-offset slot per placement (256-aligned)
+const MAX_PROJECTORS = 4;             // §42 texture projectors per frame
+const PROJ_BYTES = 256;
+const LIGHTS_OFF = 160, PROJ_OFF = LIGHTS_OFF + (MAX_LIGHTS + 1) * LIGHT_BYTES;
+const FRAME_BYTES = PROJ_OFF + MAX_PROJECTORS * PROJ_BYTES;
+const ITEM_BYTES = 512;
+const SLOTS = 10;                     // texture slots per placement (see WGSL)
+const TEX_BYTES = 352, TEXS_BYTES = SLOTS * TEX_BYTES + 16;
+const SHARED = new WeakMap();         // device -> shader module, layouts, pipelines
+const STRIDE = 22;                    // floats per vertex: pos 3, normal 3, colour 4, fog 1, uv 4 x 2, authored (s, t, r) 3
 
 export const WGSL = /* wgsl */`
 struct Light {
@@ -18,10 +25,25 @@ struct Light {
   ambient : vec3f, cutoff : f32,      // ambient = rgb * ambientIntensity
   atten : vec3f, pad : f32,
 };
+// §42 texture projector (ADR-0061): a light whose colour is filtered by the texel it
+// projects. Images share one atlas (region: atlas row, width, height, bound).
+struct Projector {
+  view : mat4x4f, proj : mat4x4f,
+  region : vec4f,
+  wrap : vec2u, mag : u32, parallel : u32,
+  border : vec4f,
+  near : f32, far : f32, pad0 : f32, pad1 : f32,
+  at : vec4f,                                // eye-space location (perspective) or direction
+  color : vec4f,                             // rgb * intensity
+  ambient : vec4f,                           // rgb * ambientIntensity
+  pad2 : vec4f,
+};
 struct Frame {
   view : mat4x4f, proj : mat4x4f,
-  numLights : u32, headlight : u32, pad0 : u32, pad1 : u32,
+  numLights : u32, headlight : u32, numProjectors : u32, pad1 : u32,
+  viewport : vec2f, pad2 : f32, pad3 : f32,  // target size in pixels
   lights : array<Light, ${MAX_LIGHTS + 1}>,
+  projectors : array<Projector, ${MAX_PROJECTORS}>,
 };
 struct Item {
   model : mat4x4f, normalModel : mat4x4f,
@@ -30,11 +52,316 @@ struct Item {
   specular : vec3f, shininess : f32,
   shading : u32, hasColors : u32, lightMask : u32, hasNormals : u32,
   fogColor : vec3f, fogType : f32,    // the item's fog: its LocalFog, else the bound Fog
-  fogRange : f32, clipCount : u32, pad0 : u32, pad1 : u32,
+  fogRange : f32, clipCount : u32, alphaMode : u32, alphaCutoff : f32,
+  normalScale : f32, occlusionStrength : f32, hasTc3 : u32, projectorMask : u32,
   clip : array<vec4f, 6>,             // world planes; visible where dot(plane, (p, 1)) >= 0
+  metallic : f32, roughness : f32, glyph : u32, glyphTextured : u32,
+  ink : vec4f,                        // a glyph quad's colour (MaterialDesc::toRGBA)
 };
 @group(0) @binding(0) var<uniform> F : Frame;
+@group(0) @binding(1) var projectorAtlas : texture_2d<f32>;
+@group(0) @binding(2) var glyphAtlas : texture_2d<f32>;
+// Text glyph coverage (SceneRender glyph path): the atlas bilinear and clamped to its edge.
+fn glyphCoverage(uv : vec2f) -> f32 {
+  let n = vec2i(textureDimensions(glyphAtlas));
+  let p = clamp(uv, vec2f(0.5) / vec2f(n), vec2f(1.0) - vec2f(0.5) / vec2f(n)) * vec2f(n) - vec2f(0.5);
+  let i0 = vec2i(floor(p)); let t = p - floor(p);
+  let a = mix(textureLoad(glyphAtlas, clamp(i0, vec2i(0), n - 1), 0).w, textureLoad(glyphAtlas, clamp(i0 + vec2i(1, 0), vec2i(0), n - 1), 0).w, t.x);
+  let b = mix(textureLoad(glyphAtlas, clamp(i0 + vec2i(0, 1), vec2i(0), n - 1), 0).w, textureLoad(glyphAtlas, clamp(i0 + vec2i(1, 1), vec2i(0), n - 1), 0).w, t.x);
+  return mix(a, b, t.y);
+}
 @group(1) @binding(0) var<uniform> I : Item;
+
+// Textures (examples/cpu_raster Texture.hpp, sampled texel by texel so that
+// wrap, border and filter rules are the reference's, not the GPU sampler's).
+// Slots 0-3: base-colour stages (§18.4.3); 4 normal, 5 emissive, 6 specular,
+// 7 occlusion, 8 ambient, 9 shininess.
+struct Tex {
+  size : vec2f, levels : u32, bound : u32,
+  wrap : vec2u, mag : u32, minf : u32,       // x3d_boundary_mode, x3d_mag_filter, x3d_min_filter
+  border : vec4f,
+  channel : u32, aniso : f32, modeRGB : u32, modeA : u32,
+  source : u32, func : u32, genMode : u32, kind : u32,   // kind 1: a §34 cube map
+  factor : vec4f,
+  gp0 : vec4f, gp1 : vec4f,                  // §18.4.8 generator parameters, defaults filled in
+  gx0 : vec4f, gx1 : vec4f, gx2 : vec4f,     // generated_transform rows on (s, t, 1)
+  m3d : mat4x4f,                             // texture3d_matrix on (s, t, r, 1)
+  faces : array<vec4f, 6>,                   // cube faces in CubeFace order: atlas row, width, height, bound
+  srgb : u32, pad0b : u32, pad1b : u32, pad2b : u32,   // srgb: decode colour texels (PhysicalMaterial)
+};
+struct Texs { t : array<Tex, ${SLOTS}>, stages : u32, pad0 : u32, pad1 : u32, pad2 : u32 };
+@group(2) @binding(0) var<uniform> T : Texs;
+${Array.from({ length: SLOTS }, (_, i) => `@group(2) @binding(${i + 1}) var t${i} : texture_2d<f32>;`).join('\n')}
+
+fn load(slot : u32, p : vec2i, level : u32) -> vec4f {
+  switch slot {
+${Array.from({ length: SLOTS }, (_, i) => `    case ${i}u: { return textureLoad(t${i}, p, level); }`).join('\n')}
+    default: { return vec4f(1.0); }
+  }
+}
+fn decode(c : vec4f) -> vec4f {                // Texture::srgbToLinear
+  let lo = c.xyz / 12.92; let hi = pow((c.xyz + vec3f(0.055)) / 1.055, vec3f(2.4));
+  return vec4f(select(hi, lo, c.xyz <= vec3f(0.04045)), c.w);
+}
+fn fetch(slot : u32, p : vec2i, level : u32) -> vec4f {
+  let c = load(slot, p, level);
+  return select(c, decode(c), T.t[slot].srgb != 0u);
+}
+fn levelSize(slot : u32, level : u32) -> vec2i {
+  let s = vec2i(T.t[slot].size);
+  return max(vec2i(1), vec2i(s.x >> level, s.y >> level));
+}
+// Integer wrap (Texture::wrapIndex); -1 marks a border read.
+fn wrapIndex(x : i32, n : i32, m : u32) -> i32 {
+  if (m == 1u) { return ((x % n) + n) % n; }
+  if (m == 5u) { let p = 2 * n; let k = ((x % p) + p) % p; return select(p - 1 - k, k, k < n); }
+  if (m == 3u) { return clamp(x, 0, n - 1); }
+  if (x < 0 || x >= n) { return -1; }
+  return x;
+}
+fn texel(slot : u32, level : u32, x : i32, y : i32) -> vec4f {
+  let n = levelSize(slot, level); let w = T.t[slot].wrap;
+  let ix = wrapIndex(x, n.x, w.x); let iy = wrapIndex(y, n.y, w.y);
+  if (ix < 0 || iy < 0) { return T.t[slot].border; }
+  return fetch(slot, vec2i(ix, iy), level);
+}
+// Coordinate into the mode's §18.4.9 Table 18.7 range (Texture::wrapf).
+fn wrapf(c : f32, m : u32, n : i32) -> f32 {
+  let half = 0.5 / f32(n);
+  if (m == 1u) { return c - floor(c); }
+  if (m == 5u) { let f = c - floor(c); let i = i32(floor(c)); return clamp(select(f, 1.0 - f, (i & 1) != 0), half, 1.0 - half); }
+  if (m == 2u) { return clamp(c, 0.0, 1.0); }
+  if (m == 3u) { return clamp(c, half, 1.0 - half); }
+  if (m == 4u) { return clamp(c, -half, 1.0 + half); }
+  return clamp(c, 0.0, 1.0);
+}
+fn nearestTexel(slot : u32, level : u32, fx : f32, fy : f32) -> vec4f {
+  let n = levelSize(slot, level); let w = T.t[slot].wrap;
+  var ix = i32(floor(fx + 0.5)); var iy = i32(floor(fy + 0.5));
+  if (w.x == 2u && ix >= n.x) { ix = n.x - 1; }   // §18.2.3: CLAMP holds s = 1 on the last pixel
+  if (w.y == 2u && iy >= n.y) { iy = n.y - 1; }
+  return texel(slot, level, ix, iy);
+}
+fn bilinear(slot : u32, level : u32, fx : f32, fy : f32) -> vec4f {
+  let x0 = i32(floor(fx)); let y0 = i32(floor(fy));
+  let tx = fx - f32(x0); let ty = fy - f32(y0);
+  let a = mix(texel(slot, level, x0, y0), texel(slot, level, x0 + 1, y0), tx);
+  let b = mix(texel(slot, level, x0, y0 + 1), texel(slot, level, x0 + 1, y0 + 1), tx);
+  return mix(a, b, ty);
+}
+fn at(slot : u32, level : u32, uv : vec2f, nearest : bool) -> vec4f {
+  let n = levelSize(slot, level); let w = T.t[slot].wrap;
+  let fx = wrapf(uv.x, w.x, n.x) * f32(n.x) - 0.5; let fy = wrapf(uv.y, w.y, n.y) * f32(n.y) - 0.5;
+  if (nearest) { return nearestTexel(slot, level, fx, fy); }
+  return bilinear(slot, level, fx, fy);
+}
+fn sampleMinified(slot : u32, uv : vec2f, lodIn : f32) -> vec4f {
+  let f = T.t[slot].minf;
+  let nearest = f == 5u || f == 6u || f == 7u || f == 8u;
+  let mip = f == 3u || f == 4u || f == 6u || f == 7u;
+  let linearMip = f == 3u || f == 6u;
+  let extra = T.t[slot].levels - 1u;
+  if (!mip || extra == 0u) { return at(slot, 0u, uv, nearest); }
+  let lod = clamp(lodIn, 0.0, f32(extra));
+  if (!linearMip) { return at(slot, u32(floor(lod + 0.5)), uv, nearest); }
+  let low = u32(floor(lod));
+  return mix(at(slot, low, uv, nearest), at(slot, min(low + 1u, extra), uv, nearest), lod - f32(low));
+}
+// Texture::sample(uv, dx, dy): magnification, or footprint-aware minification.
+fn sampleTex(slot : u32, uv : vec2f, dx : vec2f, dy : vec2f) -> vec4f {
+  if (T.t[slot].bound == 0u) { return vec4f(1.0); }
+  let s = T.t[slot].size;
+  let lx = sqrt(dx.x * dx.x * s.x * s.x + dx.y * dx.y * s.y * s.y);
+  let ly = sqrt(dy.x * dy.x * s.x * s.x + dy.y * dy.y * s.y * s.y);
+  let major = max(lx, ly); let minor = max(min(lx, ly), 1.0);
+  if (major <= 1.0) { return at(slot, 0u, uv, T.t[slot].mag == 3u || T.t[slot].mag == 4u); }
+  let taps = i32(ceil(min(major / minor, clamp(T.t[slot].aniso, 1.0, 16.0))));
+  let lod = log2(max(major / f32(taps), 1.0));
+  let axis = select(dy, dx, lx >= ly);
+  var r = vec4f(0.0);
+  for (var i = 0; i < taps; i++) { r += sampleMinified(slot, uv + axis * ((f32(i) + 0.5) / f32(taps) - 0.5), lod); }
+  return r * (1.0 / f32(taps));
+}
+// §34 cube map: six faces stacked in one atlas, each clamped to its edge (Texture::sampleCube).
+fn faceTexel(slot : u32, f : vec4f, x : i32, y : i32) -> vec4f {
+  let w = i32(f.y); let h = i32(f.z);
+  return fetch(slot, vec2i(clamp(x, 0, w - 1), clamp(y, 0, h - 1) + i32(f.x)), 0u);
+}
+fn sampleCube(slot : u32, dir : vec3f) -> vec4f {
+  if (T.t[slot].bound == 0u || all(dir == vec3f(0.0))) { return vec4f(1.0); }
+  let a = abs(dir);
+  var face = 0u; var uv : vec2f;                 // Texture.hpp cubeFaceUv
+  if (a.z >= a.x && a.z >= a.y) {
+    let u = dir.x / a.z; let v = dir.y / a.z;
+    if (dir.z < 0.0) { face = 0u; uv = vec2f(u, v); } else { face = 1u; uv = vec2f(-u, v); }
+  } else if (a.x >= a.y) {
+    let u = -dir.z / a.x; let v = dir.y / a.x;
+    if (dir.x > 0.0) { face = 2u; uv = vec2f(-u, v); } else { face = 3u; uv = vec2f(u, v); }
+  } else {
+    let u = dir.x / a.y; let v = -dir.z / a.y;
+    if (dir.y > 0.0) { face = 4u; uv = vec2f(u, -v); } else { face = 5u; uv = vec2f(u, v); }
+  }
+  uv = uv * 0.5 + vec2f(0.5);
+  let f = T.t[slot].faces[face];
+  if (f.w == 0.0) { return vec4f(1.0); }
+  let n = vec2f(f.y, f.z); let half = vec2f(0.5) / n;
+  let p = clamp(uv, half, vec2f(1.0) - half) * n - vec2f(0.5);
+  let mag = T.t[slot].mag;
+  if (mag == 3u || mag == 4u) { return faceTexel(slot, f, i32(floor(p.x + 0.5)), i32(floor(p.y + 0.5))); }
+  let x0 = i32(floor(p.x)); let y0 = i32(floor(p.y)); let t = p - floor(p);
+  return mix(mix(faceTexel(slot, f, x0, y0), faceTexel(slot, f, x0 + 1, y0), t.x),
+             mix(faceTexel(slot, f, x0, y0 + 1), faceTexel(slot, f, x0 + 1, y0 + 1), t.x), t.y);
+}
+// §33 3D texture: slices stacked in one atlas (faces[0] = width, height, depth, bound;
+// faces[1] = repeat s, t, r, nearest). Texture3D.hpp sampleVolume after texture3d_matrix.
+fn volTexel(slot : u32, i : vec3i) -> vec4f {
+  let d = vec3i(T.t[slot].faces[0].xyz); let r = T.t[slot].faces[1];
+  var j = i;
+  for (var a = 0; a < 3; a++) {
+    if (r[a] != 0.0) { j[a] = ((i[a] % d[a]) + d[a]) % d[a]; } else { j[a] = clamp(i[a], 0, d[a] - 1); }
+  }
+  return load(slot, vec2i(j.x, j.y + j.z * d.y), 0u);
+}
+fn sample3D(slot : u32, strIn : vec3f) -> vec4f {
+  if (T.t[slot].bound == 0u) { return vec4f(1.0); }
+  let m = T.t[slot].m3d * vec4f(strIn, 1.0);
+  let st = m.xyz / select(1.0, m.w, m.w != 0.0);
+  let d = T.t[slot].faces[0].xyz; let r = T.t[slot].faces[1];
+  var c : vec3f;
+  for (var a = 0; a < 3; a++) {
+    let x = st[a];
+    if (x != x || abs(x) > 3.4e38) { c[a] = 0.0; } else if (r[a] != 0.0) { c[a] = x - floor(x); } else { c[a] = clamp(x, -1.0, 2.0); }
+  }
+  if (r.w != 0.0) { let o = volTexel(slot, vec3i(floor(c * d))); return select(o, decode(o), T.t[slot].srgb != 0u); }
+  let u = c * d - vec3f(0.5); let i0 = vec3i(floor(u)); let f = u - floor(u);
+  var out = vec4f(0.0);
+  for (var k = 0; k < 8; k++) {
+    let b = vec3i(k & 1, (k >> 1) & 1, (k >> 2) & 1);
+    let w = select(1.0 - f.x, f.x, b.x == 1) * select(1.0 - f.y, f.y, b.y == 1) * select(1.0 - f.z, f.z, b.z == 1);
+    out += volTexel(slot, i0 + b) * w;
+  }
+  return select(out, decode(out), T.t[slot].srgb != 0u);
+}
+// Deterministic gradient noise (MaterialShader perlinNoise; Table 18.6 names no seed).
+fn perlinGrad(a : i32, b : i32, c : i32, dx : f32, dy : f32, dz : f32, seed : u32) -> f32 {
+  var h = ((u32(a) & 255u) * 374761393u) ^ ((u32(b) & 255u) * 668265263u) ^ ((u32(c) & 255u) * 2246822519u) ^ seed;
+  h = (h ^ (h >> 13u)) * 1274126177u;
+  h = (h ^ (h >> 16u)) & 15u;
+  let u = select(dy, dx, h < 8u);
+  let v = select(select(dz, dx, h == 12u || h == 14u), dy, h < 4u);
+  return select(u, -u, (h & 1u) != 0u) + select(v, -v, (h & 2u) != 0u);
+}
+fn perlinNoise(p : vec3f, seed : u32) -> f32 {
+  let i = vec3i(floor(p % vec3f(256.0)));
+  let q = p - floor(p);
+  let fd = q * q * q * (q * (q * 6.0 - vec3f(15.0)) + vec3f(10.0));
+  var a : array<f32, 2>;
+  for (var k = 0; k < 2; k++) {
+    var b : array<f32, 2>;
+    for (var j = 0; j < 2; j++) {
+      b[j] = mix(perlinGrad(i.x, i.y + j, i.z + k, q.x, q.y - f32(j), q.z - f32(k), seed),
+                 perlinGrad(i.x + 1, i.y + j, i.z + k, q.x - 1.0, q.y - f32(j), q.z - f32(k), seed), fd.x);
+    }
+    a[k] = mix(b[0], b[1], fd.y);
+  }
+  return mix(a[0], a[1], fd.z);
+}
+// §18.4.8 Table 18.6 (MaterialShader texCoordGenVec).
+fn genVec(mode : u32, slot : u32, pe : vec3f, ne : vec3f, pl : vec3f, nlIn : vec3f, front : bool) -> vec3f {
+  let n = select(-normalize(ne), normalize(ne), front);
+  let nl = select(-normalize(nlIn), normalize(nlIn), front);
+  let g0 = T.t[slot].gp0; let g1 = T.t[slot].gp1;
+  switch mode {
+    case 5u: { return nl * 0.5 + vec3f(0.5); }
+    case 6u: { return pl; }
+    case 8u, 9u: {
+      let p = select(pe, pl, mode == 8u) * g0.xyz + vec3f(g0.w, g1.x, g1.y);
+      return vec3f(perlinNoise(p, 0u), perlinNoise(p, 1013u), perlinNoise(p, 2026u));
+    }
+    case 10u, 11u: {
+      let local = mode == 11u;
+      let incident = normalize(select(pe, pl - g0.yzw, local));
+      let nn = -select(n, nl, local);
+      let eta = g0.x; let d = dot(nn, incident);
+      let k = 1.0 - eta * eta * (1.0 - d * d);
+      if (k < 0.0) { return vec3f(0.0); }
+      return incident * eta - nn * (eta * d + sqrt(k));
+    }
+    case 2u: { return n; }
+    case 3u, 7u: { return pe; }
+    case 4u: { return reflect(-normalize(-pe), n); }
+    default: { return n * 0.5 + vec3f(0.5); }
+  }
+}
+fn genUv(slot : u32, pe : vec3f, ne : vec3f, pl : vec3f, nl : vec3f, front : bool) -> vec2f {
+  let v = genVec(T.t[slot].genMode, slot, pe, ne, pl, nl, front);
+  let s = vec3f(v.xy, 1.0);
+  let w = dot(T.t[slot].gx2.xyz, s);
+  return vec2f(dot(T.t[slot].gx0.xyz, s), dot(T.t[slot].gx1.xyz, s)) / select(1.0, w, w != 0.0);
+}
+fn eyeSpaceGen(mode : u32) -> bool { return mode == 2u || mode == 3u || mode == 4u || mode == 7u || mode == 9u || mode == 10u; }
+
+fn projTexel(P : Projector, x : i32, y : i32) -> vec4f {
+  let n = vec2i(P.region.yz);
+  let ix = wrapIndex(x, n.x, P.wrap.x); let iy = wrapIndex(y, n.y, P.wrap.y);
+  if (ix < 0 || iy < 0) { return P.border; }
+  return textureLoad(projectorAtlas, vec2i(ix, iy + i32(P.region.x)), 0);
+}
+// The projected rgb x alpha at a world point (white when unresolved); false outside the volume.
+fn projected(P : Projector, world : vec3f, rgb : ptr<function, vec3f>) -> bool {
+  let e = P.view * vec4f(world, 1.0);
+  let d = -e.z;
+  if (select(d <= 0.0, d < 0.0, P.parallel != 0u)) { return false; }
+  if (P.near > 0.0 && d < P.near) { return false; }
+  if (P.far > 0.0 && d > P.far) { return false; }
+  let c = P.proj * e;
+  if (c.w <= 0.0 || c.x < -c.w || c.x > c.w || c.y < -c.w || c.y > c.w) { return false; }
+  if (P.region.w == 0.0) { *rgb = vec3f(1.0); return true; }
+  let st = c.xy / c.w * 0.5 + vec2f(0.5);
+  let n = vec2i(P.region.yz);
+  let fx = wrapf(st.x, P.wrap.x, n.x) * f32(n.x) - 0.5; let fy = wrapf(st.y, P.wrap.y, n.y) * f32(n.y) - 0.5;
+  var t : vec4f;
+  if (P.mag == 3u || P.mag == 4u) {
+    var ix = i32(floor(fx + 0.5)); var iy = i32(floor(fy + 0.5));
+    if (P.wrap.x == 2u && ix >= n.x) { ix = n.x - 1; }
+    if (P.wrap.y == 2u && iy >= n.y) { iy = n.y - 1; }
+    t = projTexel(P, ix, iy);
+  } else {
+    let x0 = i32(floor(fx)); let y0 = i32(floor(fy)); let tx = fx - f32(x0); let ty = fy - f32(y0);
+    t = mix(mix(projTexel(P, x0, y0), projTexel(P, x0 + 1, y0), tx), mix(projTexel(P, x0, y0 + 1), projTexel(P, x0 + 1, y0 + 1), tx), ty);
+  }
+  *rgb = t.xyz * t.w;
+  return true;
+}
+
+// §18.4.3 MultiTexture stage operator (MaterialShader multiCombine).
+fn combine(mode : u32, func : u32, a1 : vec4f, a2 : vec4f, diffuseAlpha : f32, factorAlpha : f32) -> vec4f {
+  var r : vec4f;
+  switch mode {
+    case 1u: { r = a2; }
+    case 2u: { r = a1; }
+    case 3u: { r = a2; }
+    case 4u: { r = a1 * a2 * 2.0; }
+    case 5u: { r = a1 * a2 * 4.0; }
+    case 6u: { r = a1 + a2; }
+    case 7u: { r = a1 + a2 - vec4f(0.5); }
+    case 8u: { r = (a1 + a2 - vec4f(0.5)) * 2.0; }
+    case 9u: { r = a1 - a2; }
+    case 10u: { r = a1 + a2 - a1 * a2; }
+    case 11u, 12u, 13u, 14u: {
+      var al = a2.w;
+      if (mode == 11u) { al = diffuseAlpha; } else if (mode == 12u) { al = a1.w; } else if (mode == 13u) { al = factorAlpha; }
+      r = a1 * al + a2 * (1.0 - al);
+    }
+    case 15u: { r = vec4f(a1.xyz + a2.xyz * a1.w, a1.w * a2.w); }
+    case 16u: { r = vec4f(a1.xyz + a2.xyz * (1.0 - a1.w), a1.w * a2.w); }
+    case 17u: { r = vec4f((vec3f(1.0) - a1.xyz) * a2.xyz + vec3f(a1.w), a1.w * a2.w); }
+    case 18u: { r = vec4f(dot(a1.xyz * 2.0 - vec3f(1.0), a2.xyz * 2.0 - vec3f(1.0))); }
+    default: { r = a1 * a2; }
+  }
+  if (func == 1u) { r = vec4f(1.0) - r; } else if (func == 2u) { r = vec4f(r.w); }
+  return clamp(r, vec4f(0.0), vec4f(1.0));
+}
 
 struct VOut {
   @builtin(position) clip : vec4f,
@@ -43,11 +370,18 @@ struct VOut {
   @location(2) color : vec4f,
   @location(3) posWorld : vec3f,
   @location(4) fogDepth : f32,
+  @location(5) uv01 : vec4f,          // texture coordinate sets 0 and 1
+  @location(6) uv23 : vec4f,          // sets 2 and 3
+  @location(7) posLocal : vec3f,
+  @location(8) normalLocal : vec3f,
+  @location(9) tc3 : vec3f,           // authored TextureCoordinate3D/4D
 };
 
 @vertex fn vs(@location(0) p : vec3f, @location(1) n : vec3f, @location(2) c : vec4f,
-              @location(3) fd : f32) -> VOut {
+              @location(3) fd : f32, @location(4) uv01 : vec4f, @location(5) uv23 : vec4f,
+              @location(6) tc3 : vec3f) -> VOut {
   var o : VOut;
+  o.uv01 = uv01; o.uv23 = uv23; o.posLocal = p; o.normalLocal = n; o.tc3 = tc3;
   let world = I.model * vec4f(p, 1.0);
   let eye = F.view * world;
   o.posWorld = world.xyz;
@@ -75,6 +409,109 @@ fn resolveLight(L : Light, posEye : vec3f, Lout : ptr<function, vec3f>, att : pt
   return true;
 }
 
+struct Surface {
+  N : vec3f, V : vec3f, base : vec3f, ambient : vec3f, specCol : vec3f, expo : f32,
+  physical : bool, NdV : f32, F0 : vec3f, diffColor : vec3f, alpha2 : f32,
+};
+const PI = 3.14159265358979323846;
+// One light's contribution: direct = its colour x intensity x attenuation, amb = colour x ambientIntensity x attenuation.
+fn lightTerm(S : Surface, L : vec3f, direct : vec3f, amb : vec3f) -> vec3f {
+  if (S.physical) {
+    var r = S.diffColor * amb;
+    let NdL = max(dot(S.N, L), 0.0);
+    if (NdL <= 0.0 || S.NdV <= 0.0) { return r; }
+    let H = normalize(L + S.V);
+    let NdH = max(dot(S.N, H), 0.0); let VdH = max(dot(S.V, H), 0.0);
+    let den = NdH * NdH * (S.alpha2 - 1.0) + 1.0;
+    let D = S.alpha2 / (PI * den * den);
+    let GV = NdL * sqrt(S.NdV * S.NdV * (1.0 - S.alpha2) + S.alpha2);
+    let GL = S.NdV * sqrt(NdL * NdL * (1.0 - S.alpha2) + S.alpha2);
+    let Vis = 0.5 / max(GV + GL, 1e-5);
+    let f = 1.0 - VdH; let grazing = f * f * f * f * f;
+    let F = S.F0 + (vec3f(1.0) - S.F0) * grazing;
+    let diffuse = S.diffColor * (0.96 * (1.0 - grazing) / PI);
+    return r + (diffuse + D * Vis * F) * direct * NdL;
+  }
+  var r = S.ambient * amb + S.base * direct * max(dot(S.N, L), 0.0);
+  let H = L + S.V;
+  let hl = length(H);
+  let ndh = select(0.0, max(dot(S.N, H) / hl, 0.0), hl > 1e-6);
+  return r + S.specCol * direct * select(1.0, pow(ndh, S.expo), S.expo > 0.0);
+}
+fn linearToSRGB(c : vec3f) -> vec3f {
+  let hi = 1.055 * pow(clamp(c, vec3f(0.0), vec3f(1.0)), vec3f(1.0 / 2.4)) - vec3f(0.055);
+  return select(hi, c * 12.92, c < vec3f(0.0031308));
+}
+
+// Lines and points as cpu_raster Rasterizer draws them, one pixel per instance so that the
+// pixels are the reference's: a segment is clipped in clip space, then walked in
+// max(|dx|, |dy|) steps rounded to pixel centres; a point lands on the rounded centre.
+@group(3) @binding(0) var<storage, read> verts : array<f32>;
+@group(3) @binding(1) var<storage, read> indices : array<u32>;
+struct Prim { clip : vec4f, posEye : vec3f, normalEye : vec3f, color : vec4f, fog : f32, world : vec3f };
+fn primVertex(i : u32) -> Prim {
+  let o = i * ${STRIDE}u;
+  let p = vec3f(verts[o], verts[o + 1u], verts[o + 2u]);
+  let n = vec3f(verts[o + 3u], verts[o + 4u], verts[o + 5u]);
+  var r : Prim;
+  let world = I.model * vec4f(p, 1.0);
+  let eye = F.view * world;
+  r.world = world.xyz; r.posEye = eye.xyz; r.clip = F.proj * eye;
+  r.normalEye = (F.view * vec4f((I.normalModel * vec4f(n, 0.0)).xyz, 0.0)).xyz;
+  r.color = vec4f(verts[o + 6u], verts[o + 7u], verts[o + 8u], verts[o + 9u]);
+  r.fog = verts[o + 10u];
+  return r;
+}
+fn lround(x : f32) -> f32 { return select(-floor(-x + 0.5), floor(x + 0.5), x >= 0.0); }
+fn screen(c : vec4f) -> vec3f { let n = c.xyz / c.w; return vec3f((n.xy * 0.5 + vec2f(0.5)) * F.viewport, n.z); }
+fn primOut(px : vec2f, z : f32, a : Prim, b : Prim, t : f32) -> VOut {
+  var o : VOut;
+  o.clip = vec4f((px + vec2f(0.5)) / F.viewport * 2.0 - vec2f(1.0), z, 1.0);
+  o.posEye = mix(a.posEye, b.posEye, t); o.normalEye = mix(a.normalEye, b.normalEye, t);
+  o.color = mix(a.color, b.color, t); o.fogDepth = mix(a.fog, b.fog, t); o.posWorld = mix(a.world, b.world, t);
+  o.normalLocal = vec3f(0.0, 0.0, 1.0);
+  return o;
+}
+fn culled() -> VOut { var o : VOut; o.clip = vec4f(2.0, 2.0, 2.0, 1.0); return o; }
+fn lerpPrim(a : Prim, b : Prim, t : f32) -> Prim {
+  var r : Prim;
+  r.clip = mix(a.clip, b.clip, t); r.posEye = mix(a.posEye, b.posEye, t); r.normalEye = mix(a.normalEye, b.normalEye, t);
+  r.color = mix(a.color, b.color, t); r.fog = mix(a.fog, b.fog, t); r.world = mix(a.world, b.world, t);
+  return r;
+}
+@vertex fn vsLine(@builtin(vertex_index) step : u32, @builtin(instance_index) seg : u32) -> VOut {
+  let a = primVertex(indices[2u * seg]); let b = primVertex(indices[2u * seg + 1u]);
+  var enter = 0.0; var leave = 1.0;
+  for (var k = 0; k < 6; k++) {                 // x, y against w; z against [0, w]
+    var da : f32; var db : f32;
+    let axis = k / 2; let sg = select(-1.0, 1.0, (k & 1) == 1);
+    if (axis < 2) { da = a.clip.w + sg * a.clip[axis]; db = b.clip.w + sg * b.clip[axis]; }
+    else if (sg < 0.0) { da = a.clip.z; db = b.clip.z; }
+    else { da = a.clip.w - a.clip.z; db = b.clip.w - b.clip.z; }
+    if (da < 0.0 && db < 0.0) { leave = -1.0; }
+    else if (da < 0.0) { enter = max(enter, da / (da - db)); }
+    else if (db < 0.0) { leave = min(leave, da / (da - db)); }
+  }
+  if (enter > leave) { return culled(); }
+  let fa = lerpPrim(a, b, enter); let fb = lerpPrim(a, b, leave);
+  if (!(fa.clip.w > 0.0 && fb.clip.w > 0.0)) { return culled(); }
+  let sa = screen(fa.clip); let sb = screen(fb.clip);
+  let steps = max(1u, u32(ceil(max(abs(sb.x - sa.x), abs(sb.y - sa.y)))));
+  if (step > steps) { return culled(); }
+  let t = f32(step) / f32(steps);
+  let pz = sa.z + (sb.z - sa.z) * t;
+  if (pz < 0.0 || pz > 1.0) { return culled(); }
+  return primOut(vec2f(lround(sa.x + (sb.x - sa.x) * t), lround(sa.y + (sb.y - sa.y) * t)), pz, fa, fb, t);
+}
+@vertex fn vsPoint(@builtin(vertex_index) i : u32) -> VOut {
+  let a = primVertex(indices[i]);
+  let c = a.clip;
+  if (!(c.w > 0.0) || abs(c.x) > c.w || abs(c.y) > c.w) { return culled(); }
+  let s = screen(c);
+  if (s.z < 0.0 || s.z > 1.0) { return culled(); }
+  return primOut(vec2f(lround(s.x), lround(s.y)), s.z, a, a, 0.0);
+}
+
 // §24.4.2 fog; §24.4.3 an authored FogCoordinate depth replaces the distance.
 fn applyFog(c : vec3f, posEye : vec3f, fogDepth : f32) -> vec3f {
   let V = I.fogRange;
@@ -90,18 +527,112 @@ fn applyFog(c : vec3f, posEye : vec3f, fogDepth : f32) -> vec3f {
   for (var k = 0u; k < I.clipCount; k++) {       // §11.4.1 ClipPlane
     if (dot(I.clip[k], vec4f(v.posWorld, 1.0)) < 0.0) { discard; }
   }
-  var base = select(I.diffuse.rgb, v.color.rgb, I.hasColors != 0u);
-  let alpha = select(I.diffuse.a, v.color.a, I.hasColors == 2u);
-  if (I.shading != 0u) {                       // unlit: emissive, or the vertex colour
-    let c = select(I.emissive, v.color.rgb, I.hasColors != 0u);
-    return vec4f(clamp(applyFog(c, v.posEye, v.fogDepth), vec3f(0.0), vec3f(1.0)), alpha);
+  // Coordinates and their screen derivatives, in uniform control flow.
+  let ddx01 = dpdxFine(v.uv01); let ddy01 = dpdyFine(v.uv01); let ddx23 = dpdxFine(v.uv23); let ddy23 = dpdyFine(v.uv23);
+  let dPx = dpdxFine(v.posEye); let dPy = dpdyFine(v.posEye);
+  var uvs = array<vec2f, 4>(v.uv01.xy, v.uv01.zw, v.uv23.xy, v.uv23.zw);
+  var dxs = array<vec2f, 4>(ddx01.xy, ddx01.zw, ddx23.xy, ddx23.zw);
+  var dys = array<vec2f, 4>(ddy01.xy, ddy01.zw, ddy23.xy, ddy23.zw);
+  let dNx = dpdxFine(v.normalEye); let dNy = dpdyFine(v.normalEye);
+  let dLx = dpdxFine(v.posLocal); let dLy = dpdyFine(v.posLocal);
+  let dMx = dpdxFine(v.normalLocal); let dMy = dpdyFine(v.normalLocal);
+  let eyeToWorld = transpose(mat3x3f(F.view[0].xyz, F.view[1].xyz, F.view[2].xyz));
+  var texels : array<vec4f, ${SLOTS}>;
+  for (var k = 0u; k < ${SLOTS}u; k++) {
+    let c = min(T.t[k].channel, 3u);
+    let mode = T.t[k].genMode;
+    if (T.t[k].kind == 1u) {                       // Texture3D.hpp cubeLookupDirection
+      var d : vec3f;
+      if (mode != 0u) {
+        d = genVec(mode, k, v.posEye, v.normalEye, v.posLocal, v.normalLocal, front);
+        if (eyeSpaceGen(mode)) { d = eyeToWorld * d; }
+      } else if (I.hasTc3 == 1u) { d = v.tc3; }
+      else { d = eyeToWorld * genVec(4u, k, v.posEye, v.normalEye, v.posLocal, v.normalLocal, front); }
+      let m = T.t[k].m3d * vec4f(d, 1.0);
+      texels[k] = sampleCube(k, m.xyz / select(1.0, m.w, m.w != 0.0));
+    } else if (T.t[k].kind == 2u) {                // MaterialShader volumeTextureCoordinate
+      var str = vec3f(uvs[c], 0.0);
+      if (I.hasTc3 != 0u) { str = v.tc3; }
+      else if (mode != 0u) { str = vec3f(genUv(k, v.posEye, v.normalEye, v.posLocal, v.normalLocal, front), 0.0); }
+      texels[k] = sample3D(k, str);
+    } else if (mode != 0u) {                       // MaterialShader textureCoordinates
+      let uv = genUv(k, v.posEye, v.normalEye, v.posLocal, v.normalLocal, front);
+      let ux = genUv(k, v.posEye + dPx, v.normalEye + dNx, v.posLocal + dLx, v.normalLocal + dMx, front) - uv;
+      let uy = genUv(k, v.posEye + dPy, v.normalEye + dNy, v.posLocal + dLy, v.normalLocal + dMy, front) - uv;
+      texels[k] = sampleTex(k, uv, ux, uy);
+    } else {
+      texels[k] = sampleTex(k, uvs[c], dxs[c], dys[c]);
+    }
   }
-  var N = normalize(v.normalEye);
-  if (I.hasNormals == 0u) { N = normalize(cross(dpdx(v.posEye), dpdy(v.posEye))); }
-  if (!front) { N = -N; }
+
+  // A glyph quad draws where its atlas cell has ink: the material colour, or the textured material.
+  if (I.glyph != 0u) {
+    if (glyphCoverage(v.uv23.zw) < 0.5) { discard; }
+    if (I.glyphTextured == 0u) { return I.ink; }
+  }
+  let unlit = I.shading == 1u;
+  let physical = I.shading == 2u;
+  // Unlit colour is the emissive colour (UnlitMaterial, no material, lines, points).
+  let surface = select(I.diffuse.rgb, I.emissive, unlit);
+  var base = select(surface, v.color.rgb, I.hasColors != 0u);
+  var alpha = select(I.diffuse.a, v.color.a, I.hasColors == 2u);
+  // §18.4.3: fold each base-colour stage into the surface colour.
+  let initial = vec4f(base, alpha);
+  var acc = initial;
+  for (var k = 0u; k < T.stages; k++) {
+    let st = T.t[k];
+    var a2 = acc;
+    if (st.source == 1u) { a2 = vec4f(base, initial.w); }
+    else if (st.source == 2u) { a2 = vec4f(select(I.specular, vec3f(1.0), I.shading != 0u), initial.w); }
+    else if (st.source == 3u) { a2 = st.factor; }
+    let rgb = combine(st.modeRGB, st.func, texels[k], a2, initial.w, st.factor.w);
+    let al = combine(st.modeA, st.func, texels[k], a2, initial.w, st.factor.w);
+    acc = vec4f(rgb.xyz, al.w);
+  }
+  base = acc.rgb; alpha = acc.a;
+  if (I.alphaMode == 2u && alpha < I.alphaCutoff) { discard; }    // §12.4.2 MASK
+  if (unlit) {
+    return vec4f(clamp(applyFog(base, v.posEye, v.fogDepth), vec3f(0.0), vec3f(1.0)), alpha);
+  }
+  var Ngeo = normalize(v.normalEye);
+  if (I.hasNormals == 0u) { Ngeo = normalize(cross(dPx, dPy)); }
+  if (!front) { Ngeo = -Ngeo; }
+  var N = Ngeo;
+  if (T.t[4].bound != 0u) {                     // tangent-space normal map, derivative TBN
+    let c = min(T.t[4].channel, 3u);
+    var tsN = texels[4].xyz * 2.0 - vec3f(1.0);
+    tsN = normalize(vec3f(tsN.xy * I.normalScale, tsN.z));
+    let duvx = dxs[c]; let duvy = dys[c];
+    let det = duvx.x * duvy.y - duvx.y * duvy.x;
+    if (abs(det) > 1e-6) {
+      var Tg = normalize((dPx * duvy.y - dPy * duvx.y) / det);
+      Tg = normalize(Tg - dot(Tg, Ngeo) * Ngeo);
+      let uvB = (dPy * duvx.x - dPx * duvy.x) / det;
+      var B = cross(Ngeo, Tg);
+      if (dot(B, uvB) < 0.0) { B = -B; }
+      N = normalize(Tg * tsN.x + B * tsN.y + Ngeo * tsN.z);
+    }
+  }
   let V = normalize(-v.posEye);
-  let ambient = I.ambientIntensity * base;
-  let expo = I.shininess * 128.0;
+  var emissive = I.emissive;
+  if (T.t[5].bound != 0u) { emissive *= texels[5].xyz; }
+  var S : Surface;
+  S.N = N; S.V = V; S.base = base; S.physical = physical;
+  S.specCol = I.specular;
+  if (!physical && T.t[6].bound != 0u) { S.specCol *= texels[6].xyz; }
+  S.ambient = I.ambientIntensity * base;
+  if (T.t[8].bound != 0u) { S.ambient *= texels[8].xyz; }
+  var shin = 1.0;
+  if (T.t[9].bound != 0u) { shin = texels[9].w; }
+  S.expo = I.shininess * shin * 128.0;
+  // §12.4.6 PhysicalMaterial (MaterialShader makePbrShader): metallic-roughness texture in slot 6.
+  var metallic = I.metallic; var roughness = I.roughness;
+  if (physical && T.t[6].bound != 0u) { roughness *= texels[6].y; metallic *= texels[6].z; }
+  let a2r = max(roughness * roughness, 0.001);
+  S.alpha2 = a2r * a2r;
+  S.NdV = max(dot(N, V), 0.0);
+  S.F0 = mix(vec3f(0.04), base, metallic);
+  S.diffColor = (1.0 - metallic) * base;
   var lit = vec3f(0.0);
   for (var i = 0u; i < ${MAX_LIGHTS + 1}u; i++) {
     if (i < ${MAX_LIGHTS}u) {
@@ -110,18 +641,670 @@ fn applyFog(c : vec3f, posEye : vec3f, fogDepth : f32) -> vec3f {
     let Lt = F.lights[i];
     var L : vec3f; var att = 1.0;
     if (!resolveLight(Lt, v.posEye, &L, &att)) { continue; }
-    lit += ambient * Lt.ambient * att;
-    let lc = Lt.color * att;
-    lit += base * lc * max(dot(N, L), 0.0);
-    let H = L + V;
-    let hl = length(H);
-    let ndh = select(0.0, max(dot(N, H) / hl, 0.0), hl > 1e-6);
-    lit += I.specular * lc * select(1.0, pow(ndh, expo), expo > 0.0);
+    lit += lightTerm(S, L, Lt.color * att, Lt.ambient * att);
   }
-  lit += I.emissive;
+  for (var p = 0u; p < F.numProjectors; p++) {     // §42 projectors as lights, no attenuation
+    if ((I.projectorMask & (1u << p)) == 0u) { continue; }
+    let P = F.projectors[p];
+    var filt : vec3f;
+    if (!projected(P, v.posWorld, &filt)) { continue; }
+    let L = select(normalize(P.at.xyz - v.posEye), normalize(-P.at.xyz), P.parallel != 0u);
+    lit += lightTerm(S, L, P.color.xyz * filt, P.ambient.xyz * filt);
+  }
+  // §17.2.2.3 occlusion(): scales the light sum, not the emissive term.
+  if (T.t[7].bound != 0u) { lit *= mix(1.0, texels[7].x, I.occlusionStrength); }
+  lit += emissive;
+  if (physical) { lit = linearToSRGB(lit); }      // shaded in linear, written encoded
   return vec4f(clamp(applyFog(lit, v.posEye, v.fogDepth), vec3f(0.0), vec3f(1.0)), alpha);
 }
 `;
+
+// §24.4.1 Background: the sky/ground colour ramps and the panorama cube behind the
+// geometry, drawn as cpu_raster SceneRender drawBackground does (one ray per pixel).
+const BG_BYTES = 800;
+export const BG_WGSL = /* wgsl */`
+struct Bg {
+  eyeToBg : mat4x4f,
+  projX : f32, projY : f32, ortho : u32, opacity : f32,
+  nSky : u32, nSkyAng : u32, nGround : u32, nGroundAng : u32,
+  sky : array<vec4f, 16>,             // rgb; .w of entry i + 1 holds angle i
+  ground : array<vec4f, 16>,
+  faces : array<vec4f, 6>,            // CubeFace order: atlas row, width, height, bound
+  faceWrap : array<vec4u, 6>,         // wrap s, wrap t, mag filter
+};
+@group(0) @binding(0) var<uniform> B : Bg;
+@group(0) @binding(1) var atlas : texture_2d<f32>;
+struct VOut { @builtin(position) pos : vec4f, @location(0) ndc : vec2f };
+@vertex fn vs(@builtin(vertex_index) i : u32) -> VOut {
+  let p = vec2f(f32((i << 1u) & 2u), f32(i & 2u)) * 2.0 - vec2f(1.0);
+  var o : VOut; o.pos = vec4f(p, 0.0, 1.0); o.ndc = p; return o;
+}
+fn ramp(ang : f32, ground : bool) -> vec3f {
+  let nc = select(B.nSky, B.nGround, ground); let na = select(B.nSkyAng, B.nGroundAng, ground);
+  var c : array<vec4f, 16> = B.sky;
+  if (ground) { c = B.ground; }
+  if (nc <= 1u || na == 0u) { return c[0].xyz; }
+  let a0 = c[1].w;
+  if (ang <= a0) { return mix(c[0].xyz, c[1].xyz, select(0.0, ang / a0, a0 > 1e-6)); }
+  for (var i = 1u; i < na && i + 1u < nc; i++) {
+    if (ang <= c[i + 1u].w) {
+      let span = c[i + 1u].w - c[i].w;
+      return c[i].xyz + (c[i + 1u].xyz - c[i].xyz) * select(0.0, (ang - c[i].w) / span, span > 1e-6);
+    }
+  }
+  return c[nc - 1u].xyz;
+}
+fn wrapIndex(x : i32, n : i32, m : u32) -> i32 {
+  if (m == 1u) { return ((x % n) + n) % n; }
+  return clamp(x, 0, n - 1);
+}
+fn faceTexel(f : u32, x : i32, y : i32) -> vec4f {
+  let r = B.faces[f]; let w = B.faceWrap[f];
+  return textureLoad(atlas, vec2i(wrapIndex(x, i32(r.y), w.x), wrapIndex(y, i32(r.z), w.y) + i32(r.x)), 0);
+}
+fn wrapf(c : f32, m : u32, n : f32) -> f32 {
+  if (m == 1u) { return c - floor(c); }
+  let half = 0.5 / n; return clamp(c, half, 1.0 - half);
+}
+@fragment fn fs(v : VOut) -> @location(0) vec4f {
+  let ray = select(vec3f(v.ndc.x / B.projX, v.ndc.y / B.projY, -1.0), vec3f(0.0, 0.0, -1.0), B.ortho != 0u);
+  let dir = normalize((B.eyeToBg * vec4f(ray, 0.0)).xyz);
+  let angle = acos(clamp(dir.y, -1.0, 1.0));
+  var color = vec3f(0.0);
+  if (B.nSky > 0u) { color = ramp(angle, false); }
+  if (B.nGround > 0u) {
+    let maxGround = select(0.0, B.ground[B.nGroundAng].w, B.nGroundAng > 0u);
+    if (3.14159265358979323846 - angle <= maxGround) { color = ramp(3.14159265358979323846 - angle, true); }
+  }
+  // Texture.hpp cubeFaceUv
+  let a = abs(dir);
+  var face = 0u; var uv : vec2f;
+  if (a.z >= a.x && a.z >= a.y) {
+    let u = dir.x / a.z; let w = dir.y / a.z;
+    if (dir.z < 0.0) { face = 0u; uv = vec2f(u, w); } else { face = 1u; uv = vec2f(-u, w); }
+  } else if (a.x >= a.y) {
+    let u = -dir.z / a.x; let w = dir.y / a.x;
+    if (dir.x > 0.0) { face = 2u; uv = vec2f(-u, w); } else { face = 3u; uv = vec2f(u, w); }
+  } else {
+    let u = dir.x / a.y; let w = -dir.z / a.y;
+    if (dir.y > 0.0) { face = 4u; uv = vec2f(u, -w); } else { face = 5u; uv = vec2f(u, w); }
+  }
+  uv = uv * 0.5 + vec2f(0.5);
+  var texel = vec4f(0.0);
+  let r = B.faces[face];
+  if (r.w != 0.0) {
+    let wm = B.faceWrap[face];
+    let fx = wrapf(uv.x, wm.x, r.y) * r.y - 0.5; let fy = wrapf(uv.y, wm.y, r.z) * r.z - 0.5;
+    if (wm.z == 3u || wm.z == 4u) { texel = faceTexel(face, i32(floor(fx + 0.5)), i32(floor(fy + 0.5))); }
+    else {
+      let x0 = i32(floor(fx)); let y0 = i32(floor(fy)); let tx = fx - f32(x0); let ty = fy - f32(y0);
+      texel = mix(mix(faceTexel(face, x0, y0), faceTexel(face, x0 + 1, y0), tx), mix(faceTexel(face, x0, y0 + 1), faceTexel(face, x0 + 1, y0 + 1), tx), ty);
+    }
+  }
+  // Premultiplied: the gradient at the Background's opacity, then the face texel over it by its alpha.
+  let ta = clamp(texel.w, 0.0, 1.0);
+  return vec4f(color * B.opacity * (1.0 - ta) + texel.xyz * ta, 1.0 - (1.0 - B.opacity) * (1.0 - ta));
+}
+`;
+
+// Clears depth inside a layer's viewport (§35: each layer starts with an empty depth buffer).
+const CLEAR_WGSL = /* wgsl */`
+@vertex fn vs(@builtin(vertex_index) i : u32) -> @builtin(position) vec4f {
+  return vec4f(vec2f(f32((i << 1u) & 2u), f32(i & 2u)) * 2.0 - vec2f(1.0), 1.0, 1.0);
+}
+@fragment fn fs() -> @location(0) vec4f { return vec4f(0.0); }
+`;
+
+// X3D §41 volumes (cpu_raster VolumeRender.hpp over runtime/extract/VolumeTrace.hpp): one ray per
+// pixel of the box's screen rectangle, marched front to back to the depth already drawn, the style
+// chain applied per sample; blended back to front over the frame without writing depth.
+const VOL_MAX_TEX = 16, VOL_MAX_STYLES = 16, VOL_MAX_LIGHTS = 9, VOL_MAX_ISO = 32, VOL_MAX_SEG = 32, VOL_MAX_OPS = 64;
+const VOL_STYLE_OFF = 412 + VOL_MAX_TEX * 8, VOL_OPS_OFF = VOL_STYLE_OFF + VOL_MAX_STYLES * 64;
+const VOL_FLOATS = VOL_OPS_OFF + VOL_MAX_OPS * 4;
+const VOL_WGSL = /* wgsl */`
+struct VLight { a : vec4f, color : vec4f, ldir : vec4f, lpos : vec4f, wpos : vec4f, wdir : vec4f, atten : vec4f };
+struct VStyle { v : array<vec4f, 16> };
+struct Vol {
+  invVP : mat4x4f, invWorld : mat4x4f, world : mat4x4f,
+  region : vec4f,                 // framebuffer x, top y, width, height
+  dims : vec4f,                   // box size, kind
+  ids : vec4f,                    // voxels, gradients, segment identifiers, light count
+  iso : vec4f,                    // surface tolerance, iso value count, style count, segment flag count
+  values : array<vec4f, 8>, valueStyle : array<vec4f, 8>, segOn : array<vec4f, 8>,
+  lights : array<VLight, 9>,
+  tex : array<vec4f, 32>,         // per texture: (0, first atlas slice, width, height), (depth, components, 0, 0)
+  styles : array<VStyle, 16>,
+  // Each style's chain flattened by the host (style v15 = first op, op count): (0, style) applies a
+  // leaf style; (1, style, voxels2, child on) opens a BlendedVolumeStyle; (2, style) blends it.
+  ops : array<vec4f, ${VOL_MAX_OPS}>,
+};
+@group(0) @binding(0) var<storage, read> V : Vol;
+@group(0) @binding(1) var atlas : texture_3d<f32>;
+@group(0) @binding(2) var depthTex : texture_depth_2d;
+@group(0) @binding(3) var linearClamp : sampler;
+
+var<private> gOrigin : vec3f;
+var<private> gDir : vec3f;
+var<private> gView : vec3f;
+var<private> gDensity : i32;
+var<private> gSpacing : vec3f;
+var<private> gRefStep : f32;
+var<private> gStep : f32;
+
+fn sv(s : i32, k : u32) -> vec4f { return V.styles[s].v[k]; }
+fn texOk(i : i32) -> bool { return i >= 0 && i < ${VOL_MAX_TEX} && V.tex[i * 2].z > 0.0; }
+fn vecTexOk(i : i32) -> bool { return texOk(i) && V.tex[i * 2 + 1].y >= 3.0; }
+// Texture3D.hpp sampleVolume without repeat. Trilinear sampling runs on the sampler: the
+// coordinate is clamped to the outer texel centres, so filtering never reaches a neighbouring
+// texture in the atlas and edges clamp as sampleVolume's do. Nearest reads the texel.
+fn samp(i : i32, stp : vec3f, linear : bool) -> vec4f {
+  if (!texOk(i)) { return vec4f(1.0); }
+  let r = V.tex[i * 2];
+  let dims = vec3f(r.zw, V.tex[i * 2 + 1].x);
+  let c = clamp(stp, vec3f(-1.0), vec3f(2.0)) * dims;
+  if (!linear) {
+    let ix = clamp(vec3i(floor(c)), vec3i(0), vec3i(dims) - 1);
+    return textureLoad(atlas, vec3i(ix.xy, ix.z + i32(r.y)), 0);
+  }
+  return sampAt(r.y, dims, stp);
+}
+// The trilinear sample of the texture at atlas slice z0 with size dims (no checks).
+fn sampAt(z0 : f32, dims : vec3f, stp : vec3f) -> vec4f {
+  let u = clamp(clamp(stp, vec3f(-1.0), vec3f(2.0)) * dims, vec3f(0.5), dims - 0.5);
+  return textureSampleLevel(atlas, linearClamp, (u + vec3f(0.0, 0.0, z0)) / vec3f(textureDimensions(atlas)), 0.0);
+}
+fn voxelsId() -> i32 { return i32(V.ids.x); }
+fn texCoord(p : vec3f) -> vec3f {
+  let d = V.dims.xyz;
+  return select(vec3f(0.5), p / d + 0.5, d != vec3f(0.0));
+}
+fn scalar(stp : vec3f) -> f32 {
+  let vt = V.tex[voxelsId() * 2];
+  return sampAt(vt.y, vec3f(vt.zw, V.tex[voxelsId() * 2 + 1].x), stp).r;
+}
+fn gradient(stp : vec3f) -> vec3f {
+  let gi = i32(V.ids.y);
+  if (vecTexOk(gi)) { let v = samp(gi, stp, true); return v.rgb * 2.0 - 1.0; }
+  let vt = V.tex[voxelsId() * 2];
+  let dims = vec3f(vt.zw, V.tex[voxelsId() * 2 + 1].x);
+  let d = 1.0 / dims;
+  return vec3f(sampAt(vt.y, dims, stp + vec3f(d.x, 0.0, 0.0)).r - sampAt(vt.y, dims, stp - vec3f(d.x, 0.0, 0.0)).r,
+               sampAt(vt.y, dims, stp + vec3f(0.0, d.y, 0.0)).r - sampAt(vt.y, dims, stp - vec3f(0.0, d.y, 0.0)).r,
+               sampAt(vt.y, dims, stp + vec3f(0.0, 0.0, d.z)).r - sampAt(vt.y, dims, stp - vec3f(0.0, 0.0, d.z)).r) * 0.5;
+}
+fn safeNormalize(v : vec3f) -> vec3f { let l = length(v); return select(vec3f(0.0), v / l, l > 0.0); }
+fn normalAt(s : i32, stp : vec3f) -> vec3f {
+  let ni = i32(sv(s, 0u).z);
+  if (vecTexOk(ni)) { return safeNormalize(samp(ni, stp, true).rgb * 2.0 - 1.0); }
+  let g = gradient(stp);
+  if (length(g) < 1e-6) { return vec3f(0.0); }
+  return -safeNormalize(g / gSpacing);
+}
+fn toLight(L : VLight, p : vec3f) -> vec3f {
+  if (L.a.x == 0.0) { return L.ldir.xyz; }
+  return safeNormalize(L.lpos.xyz - p);
+}
+fn lightDistance(L : VLight, p : vec3f) -> f32 {
+  if (L.a.x == 0.0) { return 1e30; }
+  return length(L.lpos.xyz - p);
+}
+// RenderItem.hpp lightFalloff (world frame).
+fn falloff(L : VLight, w : vec3f) -> f32 {
+  if (L.a.x == 0.0) { return 1.0; }
+  let fl = w - L.wpos.xyz;
+  let d = length(fl);
+  if (d > L.a.w) { return 0.0; }
+  var f = 1.0 / max(L.atten.x + L.atten.y * d + L.atten.z * d * d, 1.0);
+  if (L.a.x == 2.0 && d > 0.0) {
+    let ang = acos(clamp(dot(fl, safeNormalize(L.wdir.xyz)) / d, -1.0, 1.0));
+    let beam = L.color.w; let cutoff = L.ldir.w;
+    if (ang >= cutoff) { return 0.0; }
+    if (ang > beam && cutoff > beam) { f *= (ang - cutoff) / (beam - cutoff); }
+  }
+  return f;
+}
+fn opacityMap(s : i32, voxel : vec4f, c : vec4f) -> vec4f {
+  let tf = i32(sv(s, 0u).w);
+  if (!texOk(tf)) { return vec4f(c.rgb, voxel.r); }
+  let comps = V.tex[voxelsId() * 2 + 1].y;
+  var comp = vec3f(voxel.r, 0.0, 0.0);
+  if (comps == 2.0) { comp.y = voxel.a; }
+  if (comps >= 3.0) { comp = vec3f(voxel.r, voxel.g, voxel.b); }
+  let r = select(0.5, comp.z, V.tex[tf * 2 + 1].x > 1.0);
+  let t = select(0.5, comp.y, V.tex[tf * 2].w > 1.0);
+  return samp(tf, vec3f(comp.x, t, r), true);
+}
+fn shadowTransmittance(L : VLight, p : vec3f) -> f32 {
+  let l = toLight(L, p);
+  var t0 = 0.0; var t1 = 0.0;
+  if (!rayBox(p, l, &t0, &t1)) { return 1.0; }
+  t1 = min(t1, lightDistance(L, p));
+  let m = march(0.0, t1, gStep * 2.0);
+  var trans = 1.0;
+  for (var i = 1; i < i32(m.y) && trans > 0.005; i++) {
+    let q = p + l * (f32(i) * m.x);
+    let voxel = samp(voxelsId(), texCoord(q), true);
+    var c = voxel;
+    if (gDensity >= 0) { c = opacityMap(gDensity, voxel, c); } else { c.a = voxel.r; }
+    trans *= pow(1.0 - clamp(c.a, 0.0, 1.0), m.x / gRefStep);
+  }
+  return trans;
+}
+fn weight(f : f32, constant : f32, table : i32, o1 : f32, o2 : f32) -> f32 {
+  if (f == 1.0) { return constant; }
+  if (f == 2.0) { return o1; }
+  if (f == 3.0) { return o2; }
+  if (f == 4.0) { return 1.0 - o1; }
+  if (f == 5.0) { return 1.0 - o2; }
+  if (f == 6.0) { if (texOk(table)) { return samp(table, vec3f(o1, o2, 0.5), true).r; } return o1; }
+  return constant;
+}
+fn toHsv(c : vec3f) -> vec3f {
+  let mx = max(c.r, max(c.g, c.b)); let mn = min(c.r, min(c.g, c.b)); let d = mx - mn;
+  var h = 0.0;
+  if (d > 0.0) {
+    if (mx == c.r) { h = (c.g - c.b) / d; h = h - 6.0 * trunc(h / 6.0); }
+    else if (mx == c.g) { h = (c.b - c.r) / d + 2.0; }
+    else { h = (c.r - c.g) / d + 4.0; }
+    h /= 6.0;
+    if (h < 0.0) { h += 1.0; }
+  }
+  return vec3f(h, select(0.0, d / mx, mx > 0.0), mx);
+}
+fn fromHsv(h : f32, s : f32, v : f32) -> vec3f {
+  let c = v * s; let hp = h * 6.0;
+  let x = c * (1.0 - abs(hp - 2.0 * trunc(hp / 2.0) - 1.0));
+  var rgb = vec3f(c, 0.0, x);
+  if (hp < 1.0) { rgb = vec3f(c, x, 0.0); }
+  else if (hp < 2.0) { rgb = vec3f(x, c, 0.0); }
+  else if (hp < 3.0) { rgb = vec3f(0.0, c, x); }
+  else if (hp < 4.0) { rgb = vec3f(0.0, x, c); }
+  else if (hp < 5.0) { rgb = vec3f(x, 0.0, c); }
+  return rgb + (v - c);
+}
+fn cartoonMix(par : vec4f, orth : vec4f, w : f32) -> vec4f {
+  var a = toHsv(par.rgb); var b = toHsv(orth.rgb);
+  if (a.y == 0.0) { a.x = b.x; }
+  if (b.y == 0.0) { b.x = a.x; }
+  var dh = b.x - a.x;
+  if (dh > 0.5) { dh -= 1.0; }
+  if (dh < -0.5) { dh += 1.0; }
+  var h = a.x + w * dh;
+  if (h < 0.0) { h += 1.0; }
+  if (h >= 1.0) { h -= 1.0; }
+  return vec4f(fromHsv(h, a.y + w * (b.y - a.y), a.z + w * (b.z - a.z)), par.a + w * (orth.a - par.a));
+}
+// §41.4.4-§41.4.13 for every style but Composed and Blended.
+fn applyLeaf(s : i32, p : vec3f, stp : vec3f, voxel : vec4f, cin : vec4f) -> vec4f {
+  var c = cin;
+  if (sv(s, 0u).y == 0.0) { return c; }
+  let kind = u32(sv(s, 0u).x);
+  if (kind == 1u) { return opacityMap(s, voxel, c); }
+  if (kind == 2u) {
+    let vt = V.tex[voxelsId() * 2];
+    let d = 1.0 / vec3f(vt.zw, V.tex[voxelsId() * 2 + 1].x);
+    let f = scalar(stp);
+    let g = vec3f(scalar(stp + vec3f(d.x, 0.0, 0.0)) - f, scalar(stp + vec3f(0.0, d.y, 0.0)) - f, scalar(stp + vec3f(0.0, 0.0, d.z)) - f);
+    let b = sv(s, 1u);
+    c.a = c.a * (b.x + b.y * pow(length(g), b.z));
+    return c;
+  }
+  if (kind == 6u || kind == 4u || kind == 10u) { return c; }
+  let lighting = sv(s, 6u).z; let hasMat = sv(s, 7u).x > 0.0;
+  if (kind == 8u && lighting == 0.0) {
+    if (hasMat) { c = vec4f(sv(s, 8u).xyz, c.a * (1.0 - sv(s, 7u).w)); }
+    return c;
+  }
+  let n = normalAt(s, stp);
+  if (length(n) == 0.0) { return c; }
+  let nv = dot(n, gView);
+  if (kind == 3u) {
+    if (nv < 0.0) { c.a = 0.0; return c; }
+    let theta = acos(min(1.0, nv));
+    let steps = max(1, i32(sv(s, 1u).w));
+    var col = sv(s, 2u);
+    if (steps != 1) {
+      let i = min(steps - 1, i32(theta / 1.5707963 * f32(steps)));
+      var w = 1.0 - (f32(i) + 0.5) / f32(steps);
+      if (i == 0) { w = 1.0; } else if (i == steps - 1) { w = 0.0; }
+      col = cartoonMix(sv(s, 3u), sv(s, 2u), w);
+    }
+    return vec4f(col.rgb, c.a);
+  }
+  if (kind == 5u) {
+    let a = abs(nv);
+    if (a >= cos(sv(s, 5u).x)) { return c; }
+    return vec4f(c.rgb * a + sv(s, 4u).rgb * (1.0 - a), c.a);
+  }
+  if (kind == 7u) {
+    c.a = c.a * (sv(s, 6u).x + sv(s, 5u).w * pow(1.0 - abs(nv), sv(s, 6u).y));
+    return c;
+  }
+  if (kind == 9u) {
+    var rgb = vec3f(0.0);
+    for (var k = 0; k < i32(V.ids.w); k++) {
+      let cc = (1.0 + dot(toLight(V.lights[k], p), n)) / 2.0;
+      rgb += cc * sv(s, 12u).rgb + (1.0 - cc) * sv(s, 11u).rgb;
+    }
+    return vec4f(clamp(rgb, vec3f(0.0), vec3f(1.0)), c.a);
+  }
+  if (kind == 8u) {
+    let om = select(1.0, 1.0 - sv(s, 7u).w, hasMat);
+    let cd = select(c.rgb, sv(s, 8u).xyz, hasMat);
+    let cs = select(vec3f(0.0), sv(s, 9u).xyz, hasMat);
+    let ce = select(vec3f(0.0), sv(s, 10u).xyz, hasMat);
+    let ca = select(0.0, sv(s, 7u).y, hasMat);
+    let shin = select(0.0, sv(s, 7u).z * 128.0, hasMat);
+    var sum = ce;
+    let world = (V.world * vec4f(p, 1.0)).xyz;
+    for (var k = 0; k < i32(V.ids.w); k++) {
+      let L = V.lights[k];
+      let fall = falloff(L, world);
+      if (fall <= 0.0) { continue; }
+      let l = toLight(L, p);
+      let h = safeNormalize(l + gView);
+      let ndl = max(0.0, dot(n, l)); let ndh = max(0.0, dot(n, h));
+      let spec = select(0.0, pow(ndh, shin), cs.x + cs.y + cs.z > 0.0);
+      let shadow = select(1.0, shadowTransmittance(L, p), sv(s, 6u).w > 0.0);
+      let amb = L.a.z * L.color.rgb * cd * ca;
+      let lit = L.a.y * L.color.rgb * (cd * ndl + cs * spec);
+      sum += (amb + lit * shadow) * fall;
+    }
+    return vec4f(clamp(sum, vec3f(0.0), vec3f(1.0)), c.a * om);
+  }
+  return c;
+}
+fn blended(s : i32, c : vec4f, b : vec4f) -> vec4f {
+  let w = sv(s, 13u);
+  let w1 = weight(w.x, sv(s, 9u).w, i32(w.z), c.a, b.a);
+  let w2 = weight(w.y, sv(s, 10u).w, i32(w.w), c.a, b.a);
+  return clamp(c * w1 + b * w2, vec4f(0.0), vec4f(1.0));
+}
+// §41.4.4 ComposedVolumeStyle and §41.4.13 BlendedVolumeStyle as the host's flattened op list.
+fn runStyle(s : i32, p : vec3f, stp : vec3f, voxel : vec4f) -> vec4f {
+  let r = sv(s, 15u);
+  var c = voxel; var vox = voxel;
+  var savedC : array<vec4f, 4>; var savedV : array<vec4f, 4>; var depth = 0;
+  for (var k = 0; k < i32(r.y); k++) {
+    let op = V.ops[i32(r.x) + k];
+    if (op.x == 0.0) { c = applyLeaf(i32(op.y), p, stp, vox, c); }
+    else if (op.x == 1.0) {
+      if (depth < 4) { savedC[depth] = c; savedV[depth] = vox; }
+      depth++;
+      vox = samp(i32(op.z), stp, true);
+      c = select(vec4f(vox.rgb, vox.r), vox, op.w > 0.0);
+    } else {
+      depth--;
+      let d = clamp(depth, 0, 3);
+      c = blended(i32(op.y), savedC[d], c); vox = savedV[d];
+    }
+  }
+  return c;
+}
+// A style index, or -1 for the default OpacityMap (opacity = the scalar); a disabled style is absent.
+fn applyStyle(s : i32, p : vec3f, stp : vec3f, voxel : vec4f) -> vec4f {
+  if (s < 0 || sv(s, 0u).y == 0.0) { return vec4f(voxel.rgb, voxel.r); }
+  return runStyle(s, p, stp, voxel);
+}
+fn rayBox(o : vec3f, d : vec3f, t0 : ptr<function, f32>, t1 : ptr<function, f32>) -> bool {
+  *t0 = -1e30; *t1 = 1e30;
+  let lo = -V.dims.xyz / 2.0;
+  for (var a = 0; a < 3; a++) {
+    if (abs(d[a]) < 1e-12) { if (o[a] < lo[a] || o[a] > -lo[a]) { return false; } continue; }
+    var ta = (lo[a] - o[a]) / d[a]; var tb = (-lo[a] - o[a]) / d[a];
+    if (ta > tb) { let t = ta; ta = tb; tb = t; }
+    *t0 = max(*t0, ta); *t1 = min(*t1, tb);
+  }
+  return *t1 > *t0;
+}
+// (step, count): VolumeTrace March, at most 65536 samples.
+fn march(t0 : f32, t1 : f32, step : f32) -> vec2f {
+  let span = t1 - t0;
+  if (!(span > 0.0) || !(step > 0.0)) { return vec2f(1.0, 0.0); }
+  let n = ceil(span / step);
+  if (!(n <= 65536.0)) { return vec2f(span / 65536.0, 65536.0); }
+  return vec2f(step, n);
+}
+fn over(acc : vec4f, c : vec4f, alpha : f32) -> vec4f {
+  let w = (1.0 - acc.a) * clamp(alpha, 0.0, 1.0);
+  return vec4f(acc.rgb + w * c.rgb, acc.a + w);
+}
+fn finish(acc : vec4f) -> vec4f {
+  if (acc.a <= 0.0) { return vec4f(0.0); }
+  return clamp(vec4f(acc.rgb / acc.a, acc.a), vec4f(0.0), vec4f(1.0));
+}
+struct Proj { best : f32, alpha : f32, sum : f32, alphaSum : f32, count : f32, found : bool, settled : bool };
+fn projectSample(s : i32, pr : ptr<function, Proj>, voxel : vec4f) {
+  let I = (voxel.r + voxel.g + voxel.b) / 3.0;
+  let comps = V.tex[voxelsId() * 2 + 1].y;
+  let a = select(1.0, voxel.a, comps == 2.0 || comps == 4.0);
+  (*pr).count += 1.0; (*pr).sum += I; (*pr).alphaSum += a;
+  if ((*pr).settled) { return; }
+  let ptype = sv(s, 5u).y;
+  if (ptype == 3.0) { return; }
+  let isMax = ptype == 1.0;
+  let thr = sv(s, 5u).z;
+  let better = !(*pr).found || select((I < (*pr).best), (I > (*pr).best), isMax);
+  if (thr > 0.0) {
+    let past = select(((*pr).best < thr), ((*pr).best > thr), isMax);
+    if ((*pr).found && past && !better) { (*pr).settled = true; return; }
+  }
+  if (better) { (*pr).best = I; (*pr).alpha = a; (*pr).found = true; }
+}
+fn projectResult(s : i32, pr : Proj) -> vec4f {
+  if (pr.count == 0.0) { return vec4f(0.0); }
+  if (sv(s, 5u).y == 3.0) { let I = pr.sum / pr.count; return vec4f(I, I, I, pr.alphaSum / pr.count); }
+  return vec4f(pr.best, pr.best, pr.best, pr.alpha);
+}
+fn at(t : f32) -> vec3f { return gOrigin + gDir * t; }
+fn project(s : i32, t0 : f32, t1 : f32) -> vec4f {
+  var pr = Proj(0.0, 1.0, 0.0, 0.0, 0.0, false, false);
+  let m = march(t0, t1, gStep);
+  for (var i = 0; i < i32(m.y) && t0 + (f32(i) + 0.5) * m.x < t1; i++) {
+    projectSample(s, &pr, samp(voxelsId(), texCoord(at(t0 + (f32(i) + 0.5) * m.x)), true));
+  }
+  return clamp(projectResult(s, pr), vec4f(0.0), vec4f(1.0));
+}
+fn segmentAt(stp : vec3f) -> i32 {
+  let ids = i32(V.ids.z);
+  if (!texOk(ids)) { return 0; }
+  let a = V.tex[ids * 2]; let b = V.tex[voxelsId() * 2];
+  if (a.z != b.z || a.w != b.w || V.tex[ids * 2 + 1].x != V.tex[voxelsId() * 2 + 1].x) { return 0; }
+  return i32(round(samp(ids, stp, false).r * 255.0));
+}
+fn segmentOn(id : i32) -> bool {
+  if (id < 0 || f32(id) >= V.iso.w || id >= ${VOL_MAX_SEG}) { return true; }
+  return V.segOn[id / 4][id % 4] > 0.0;
+}
+fn density(s : i32) -> i32 { if (s < 0) { return -1; } return i32(sv(s, 14u).z); }
+fn composite(t0 : f32, t1 : f32) -> vec4f {
+  var acc = vec4f(0.0);
+  var projected : array<Proj, 8>;
+  for (var k = 0; k < 8; k++) { projected[k] = Proj(0.0, 1.0, 0.0, 0.0, 0.0, false, false); }
+  let segmented = V.dims.w == 3.0;
+  let m = march(t0, t1, gStep);
+  for (var i = 0; i < i32(m.y) && t0 + (f32(i) + 0.5) * m.x < t1 && acc.a < 0.995; i++) {
+    let p = at(t0 + (f32(i) + 0.5) * m.x);
+    let stp = texCoord(p);
+    let voxel = samp(voxelsId(), stp, true);
+    var style = 0;
+    if (segmented) {
+      let id = segmentAt(stp);
+      if (!segmentOn(id)) { continue; }
+      style = select(-1, id, id >= 0 && f32(id) < V.iso.z);
+      if (style >= 0 && u32(sv(style, 0u).x) == 6u && sv(style, 0u).y > 0.0) {
+        if (id < 8) { projectSample(style, &projected[id], voxel); }
+        continue;
+      }
+    }
+    gDensity = select(-1, density(style), style >= 0 && sv(style, 0u).y > 0.0);
+    let c = applyStyle(style, p, stp, voxel);
+    acc = over(acc, c, 1.0 - pow(1.0 - clamp(c.a, 0.0, 1.0), m.x / gRefStep));
+  }
+  for (var k = 0; k < 8; k++) {
+    if (projected[k].count > 0.0) { let r = projectResult(k, projected[k]); acc = over(acc, r, r.a); }
+  }
+  return finish(acc);
+}
+fn isoSurfaces(t0 : f32, t1 : f32) -> vec4f {
+  let nv = i32(V.iso.y);
+  if (nv == 0) { return vec4f(0.0); }
+  var acc = vec4f(0.0);
+  var prevT = t0;
+  var prev = scalar(texCoord(at(t0)));
+  let m = march(t0, t1, gStep);
+  var hitT : array<f32, ${VOL_MAX_ISO}>; var hitK : array<i32, ${VOL_MAX_ISO}>;
+  for (var i = 1; i <= max(1, i32(m.y)) && acc.a < 0.995; i++) {
+    let tc = min(t0 + f32(i) * m.x, t1);
+    let cur = scalar(texCoord(at(tc)));
+    var nh = 0;
+    for (var k = 0; k < nv; k++) {
+      let v = V.values[k / 4][k % 4];
+      if ((prev < v && cur >= v) || (prev > v && cur <= v)) {
+        let t = prevT + (v - prev) / (cur - prev) * (tc - prevT);
+        var j = nh;                                   // insertion keeps the crossings ordered by t
+        while (j > 0 && hitT[j - 1] > t) { hitT[j] = hitT[j - 1]; hitK[j] = hitK[j - 1]; j--; }
+        hitT[j] = t; hitK[j] = k; nh++;
+      }
+    }
+    for (var h = 0; h < nh; h++) {
+      let p = at(hitT[h]);
+      let stp = texCoord(p);
+      let g = gradient(stp);
+      if (!(length(g) > V.iso.x)) { continue; }
+      var voxel = samp(voxelsId(), stp, true);
+      voxel.a = 1.0;
+      var c = voxel;
+      let s = i32(V.valueStyle[hitK[h] / 4][hitK[h] % 4]);
+      if (s >= 0 && sv(s, 0u).y > 0.0) { gDensity = density(s); c = runStyle(s, p, stp, voxel); }
+      acc = over(acc, c, c.a);
+    }
+    prev = cur; prevT = tc;
+    if (tc >= t1) { break; }
+  }
+  return finish(acc);
+}
+fn unproject(x : f32, y : f32, z : f32) -> vec3f {
+  let p = V.invVP * vec4f(x, y, z, 1.0);
+  return select(p.xyz, p.xyz / p.w, p.w != 0.0);
+}
+@vertex fn vs(@builtin(vertex_index) i : u32) -> @builtin(position) vec4f {
+  return vec4f(vec2f(f32((i << 1u) & 2u), f32(i & 2u)) * 2.0 - vec2f(1.0), 0.0, 1.0);
+}
+@fragment fn fs(@builtin(position) pos : vec4f) -> @location(0) vec4f {
+  let R = V.region;
+  let nx = (pos.x - R.x) / R.z * 2.0 - 1.0;
+  let ny = (R.y + R.w - pos.y) / R.w * 2.0 - 1.0;
+  let depth = min(1.0, textureLoad(depthTex, vec2i(pos.xy), 0));
+  let o = (V.invWorld * vec4f(unproject(nx, ny, 0.0), 1.0)).xyz;
+  let e = (V.invWorld * vec4f(unproject(nx, ny, depth), 1.0)).xyz;
+  let direction = e - o;
+  let vt = V.tex[voxelsId() * 2];
+  gSpacing = V.dims.xyz / vec3f(vt.zw, V.tex[voxelsId() * 2 + 1].x);
+  gRefStep = max(1e-6, min(abs(gSpacing.x), min(abs(gSpacing.y), abs(gSpacing.z))));
+  gStep = gRefStep;
+  gDir = safeNormalize(direction); gOrigin = o; gDensity = -1;
+  let scale = length(direction);
+  let limit = select(1.0, scale, scale > 0.0);
+  var t0 = 0.0; var t1 = 0.0;
+  if (!rayBox(o, gDir, &t0, &t1)) { discard; }
+  t0 = max(t0, 0.0); t1 = min(t1, limit);
+  if (t1 <= t0) { discard; }
+  gView = -gDir;
+  var c = vec4f(0.0);
+  if (V.dims.w == 2.0) { c = isoSurfaces(t0, t1); }
+  else if (V.dims.w == 1.0 && u32(sv(0, 0u).x) == 6u && sv(0, 0u).y > 0.0) { c = project(0, t0, t1); }
+  else { c = composite(t0, t1); }
+  if (c.a < 1.0 / 255.0) { discard; }
+  return c;
+}
+`;
+
+// X3D 4.1 GaussianSplats (cpu_raster SplatRender.hpp over runtime/extract/SplatProjection.hpp):
+// one instanced quad per splat, written back to front; the EWA projection, conic, 3-sigma radius
+// and spherical-harmonic colour are evaluated here; depth tested, not written.
+const SPLAT_FLOATS = 72;
+const SPLAT_WGSL = /* wgsl */`
+struct Frame { view : mat4x4f, proj : mat4x4f, counts : vec4u, viewport : vec2f };
+@group(0) @binding(0) var<uniform> F : Frame;
+struct Splat { c : vec4f, s0 : vec4f, s1 : vec4f, a0 : vec4f, a1 : vec4f, a2 : vec4f, sh : array<vec4f, 12> };
+@group(1) @binding(0) var<storage, read> S : array<Splat>;
+struct VOut { @builtin(position) pos : vec4f, @location(0) d : vec2f, @location(1) @interpolate(flat) conic : vec3f,
+  @location(2) @interpolate(flat) color : vec4f };
+fn srgb(c : f32) -> f32 { let x = clamp(c, 0.0, 1.0); return select(1.055 * pow(x, 1.0 / 2.4) - 0.055, 12.92 * x, x <= 0.0031308); }
+fn coef(sp : Splat, k : u32) -> vec3f {
+  let i = k * 3u;
+  return vec3f(sp.sh[i / 4u][i % 4u], sp.sh[(i + 1u) / 4u][(i + 1u) % 4u], sp.sh[(i + 2u) / 4u][(i + 2u) % 4u]);
+}
+@vertex fn vs(@builtin(vertex_index) vi : u32, @builtin(instance_index) ii : u32) -> VOut {
+  var o : VOut; o.pos = vec4f(2.0, 2.0, 2.0, 1.0);
+  let sp = S[ii];
+  let w = F.viewport.x; let h = F.viewport.y;
+  let t = (F.view * vec4f(sp.c.xyz, 1.0)).xyz;
+  let z = -t.z;
+  if (z <= 1e-4 || sp.c.w <= 0.0) { return o; }
+  let clip = F.proj * vec4f(t, 1.0);
+  if (clip.w <= 1e-6) { return o; }
+  let ndc = clip.xyz / clip.w;
+  if (ndc.z < 0.0 || ndc.z > 1.0) { return o; }
+  let sx = (ndc.x * 0.5 + 0.5) * w; let sy = (ndc.y * 0.5 + 0.5) * h;
+  let V = mat3x3f(F.view[0].xyz, F.view[1].xyz, F.view[2].xyz);
+  let Sw = mat3x3f(vec3f(sp.s0.x, sp.s0.y, sp.s0.z), vec3f(sp.s0.y, sp.s0.w, sp.s1.x), vec3f(sp.s0.z, sp.s1.x, sp.s1.y));
+  let E = V * Sw * transpose(V);
+  let fx = F.proj[0][0] * w * 0.5; let fy = F.proj[1][1] * h * 0.5;
+  let j0 = vec3f(fx / z, 0.0, fx * t.x / (z * z)); let j1 = vec3f(0.0, fy / z, fy * t.y / (z * z));
+  let a = dot(j0, E * j0) + 0.3; let b = dot(j0, E * j1); let c = dot(j1, E * j1) + 0.3;
+  let det = a * c - b * b;
+  if (det <= 0.0) { return o; }
+  let mid = 0.5 * (a + c);
+  let r = ceil(3.0 * sqrt(mid + sqrt(max(0.1, mid * mid - det))));
+  if (sx + r < 0.0 || sx - r > w || sy + r < 0.0 || sy - r > h) { return o; }
+  // SplatProjection: the view direction in the splats' local frame (normalised model columns).
+  let eye = -(transpose(V) * F.view[3].xyz);
+  var dir = vec3f(dot(sp.a0.xyz, sp.c.xyz - eye), dot(sp.a1.xyz, sp.c.xyz - eye), dot(sp.a2.xyz, sp.c.xyz - eye));
+  dir = select(vec3f(0.0, 0.0, -1.0), normalize(dir), length(dir) > 0.0);
+  let x = dir.x; let y = dir.y; let zz = dir.z;
+  var basis = array<f32, 16>();
+  basis[0] = 0.2820947917738781;
+  let deg = u32(sp.s1.w);
+  if (deg >= 1u) { basis[1] = -0.4886025119029199 * y; basis[2] = 0.4886025119029199 * zz; basis[3] = -0.4886025119029199 * x; }
+  if (deg >= 2u) { basis[4] = 1.092548430592079 * x * y; basis[5] = -1.092548430592079 * y * zz;
+    basis[6] = 0.3153915652525200 * (2.0 * zz * zz - x * x - y * y); basis[7] = -1.092548430592079 * x * zz;
+    basis[8] = 0.5462742152960395 * (x * x - y * y); }
+  if (deg >= 3u) { basis[9] = -0.5900435899266435 * y * (3.0 * x * x - y * y); basis[10] = 2.890611442640554 * x * y * zz;
+    basis[11] = -0.4570457994644657 * y * (4.0 * zz * zz - x * x - y * y);
+    basis[12] = 0.3731763325901154 * zz * (2.0 * zz * zz - 3.0 * x * x - 3.0 * y * y);
+    basis[13] = -0.4570457994644657 * x * (4.0 * zz * zz - x * x - y * y); basis[14] = 1.445305721320277 * zz * (x * x - y * y);
+    basis[15] = -0.5900435899266435 * x * (x * x - 3.0 * y * y); }
+  var rgb = vec3f(0.5);
+  for (var k = 0u; k < (deg + 1u) * (deg + 1u); k++) { rgb += basis[k] * coef(sp, k); }
+  rgb = min(max(rgb, vec3f(0.0)), vec3f(1.0));
+  if (sp.s1.z > 0.0) { rgb = vec3f(srgb(rgb.x), srgb(rgb.y), srgb(rgb.z)); }
+  // The quad spans pixels floor(s - r) .. ceil(s + r) inclusive.
+  let corner = vec2f(f32(vi & 1u), f32((vi >> 1u) & 1u));
+  let lo = floor(vec2f(sx, sy) - r); let hi = ceil(vec2f(sx, sy) + r) + 1.0;
+  let px = mix(lo, hi, corner);
+  o.pos = vec4f(px.x / w * 2.0 - 1.0, px.y / h * 2.0 - 1.0, ndc.z, 1.0);
+  o.d = px - vec2f(sx, sy);
+  o.conic = vec3f(c / det, -b / det, a / det);
+  o.color = vec4f(rgb, sp.c.w);
+  return o;
+}
+@fragment fn fs(v : VOut) -> @location(0) vec4f {
+  let p = -0.5 * (v.conic.x * v.d.x * v.d.x + 2.0 * v.conic.y * v.d.x * v.d.y + v.conic.z * v.d.y * v.d.y);
+  if (p > 0.0 || p < -4.5) { discard; }
+  let a = min(0.99, v.color.a * exp(p));
+  if (a < 1.0 / 255.0) { discard; }
+  return vec4f(v.color.rgb, a);
+}
+`;
+
+// ExtractTypes viewportRegion (truncating edges) and clipRegion (rounded edges), lower-left origin.
+function viewportRegion(f, W, H, round = false) {
+  const e = (x, n) => { const v = Math.min(1, Math.max(0, x)) * n; return round ? Math.round(v) : Math.trunc(v); };
+  const l = e(f[0], W), r = e(f[1], W), b = e(f[2], H), t = e(f[3], H);
+  return { x: l, y: b, width: Math.max(0, r - l), height: Math.max(0, t - b) };
+}
 
 // ---- small column-major mat4 helpers ----
 const mul = (a, b) => { const o = new Float32Array(16);
@@ -169,19 +1352,112 @@ export class X3DWebGPUView {
   constructor(device, browser, format = 'rgba8unorm', options = {}) {
     this.device = device; this.browser = browser; this.format = format;
     this.options = { clearColor: [0.10, 0.12, 0.18], fitCamera: true, ...options };
-    this.module = device.createShaderModule({ code: WGSL });
-    this.frameBuf = device.createBuffer({ size: FRAME_BYTES, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
-    this.frameLayout = device.createBindGroupLayout({ entries: [{ binding: 0, visibility: GPUShaderStage.VERTEX | GPUShaderStage.FRAGMENT, buffer: {} }] });
-    this.itemLayout = device.createBindGroupLayout({ entries: [{ binding: 0, visibility: GPUShaderStage.VERTEX | GPUShaderStage.FRAGMENT, buffer: { hasDynamicOffset: true, minBindingSize: ITEM_BYTES } }] });
-    this.layout = device.createPipelineLayout({ bindGroupLayouts: [this.frameLayout, this.itemLayout] });
-    this.frameGroup = device.createBindGroup({ layout: this.frameLayout, entries: [{ binding: 0, resource: { buffer: this.frameBuf } }] });
-    this.pipelines = new Map(); this.meshes = new Map(); this.items = new Map();
+    // Shader module, layouts and pipelines are shared by every view on a device.
+    let shared = SHARED.get(device);
+    if (!shared) {
+      const frameLayout = device.createBindGroupLayout({ entries: [{ binding: 0, visibility: GPUShaderStage.VERTEX | GPUShaderStage.FRAGMENT, buffer: {} },
+        { binding: 1, visibility: GPUShaderStage.FRAGMENT, texture: { sampleType: 'unfilterable-float' } },
+        { binding: 2, visibility: GPUShaderStage.FRAGMENT, texture: { sampleType: 'unfilterable-float' } }] });
+      const itemLayout = device.createBindGroupLayout({ entries: [{ binding: 0, visibility: GPUShaderStage.VERTEX | GPUShaderStage.FRAGMENT, buffer: { hasDynamicOffset: true, minBindingSize: ITEM_BYTES } }] });
+      const texLayout = device.createBindGroupLayout({ entries: [
+        { binding: 0, visibility: GPUShaderStage.FRAGMENT, buffer: {} },
+        ...Array.from({ length: SLOTS }, (_, i) => ({ binding: i + 1, visibility: GPUShaderStage.FRAGMENT, texture: { sampleType: 'unfilterable-float' } }))] });
+      const primLayout = device.createBindGroupLayout({ entries: [0, 1].map(binding => ({ binding, visibility: GPUShaderStage.VERTEX, buffer: { type: 'read-only-storage' } })) });
+      shared = { module: device.createShaderModule({ code: WGSL }), frameLayout, itemLayout, texLayout, primLayout,
+        primPipelineLayout: device.createPipelineLayout({ bindGroupLayouts: [frameLayout, itemLayout, texLayout, primLayout] }),
+        layout: device.createPipelineLayout({ bindGroupLayouts: [frameLayout, itemLayout, texLayout] }), pipelines: new Map() };
+      const bgModule = device.createShaderModule({ code: BG_WGSL });
+      shared.bgLayout = device.createBindGroupLayout({ entries: [{ binding: 0, visibility: GPUShaderStage.FRAGMENT, buffer: {} },
+        { binding: 1, visibility: GPUShaderStage.FRAGMENT, texture: { sampleType: 'unfilterable-float' } }] });
+      shared.bgPipelines = new Map();
+      const clearModule = device.createShaderModule({ code: CLEAR_WGSL });
+      shared.clearPipelines = new Map();
+      shared.clearPipeline = fmt => {
+        let p = shared.clearPipelines.get(fmt);
+        if (!p) shared.clearPipelines.set(fmt, p = device.createRenderPipeline({ layout: 'auto',
+          vertex: { module: clearModule, entryPoint: 'vs' },
+          fragment: { module: clearModule, entryPoint: 'fs', targets: [{ format: fmt, writeMask: 0 }] },
+          primitive: { topology: 'triangle-list' },
+          depthStencil: { format: 'depth32float', depthWriteEnabled: true, depthCompare: 'always' } }));
+        return p;
+      };
+      shared.bgPipeline = fmt => {
+        let p = shared.bgPipelines.get(fmt);
+        if (!p) shared.bgPipelines.set(fmt, p = device.createRenderPipeline({
+          layout: device.createPipelineLayout({ bindGroupLayouts: [shared.bgLayout] }),
+          vertex: { module: bgModule, entryPoint: 'vs' },
+          fragment: { module: bgModule, entryPoint: 'fs', targets: [{ format: fmt, blend: {
+            color: { srcFactor: 'one', dstFactor: 'one-minus-src-alpha' }, alpha: { srcFactor: 'one', dstFactor: 'one-minus-src-alpha' } } }] },
+          primitive: { topology: 'triangle-list' },
+          depthStencil: { format: 'depth32float', depthWriteEnabled: false, depthCompare: 'always' } }));
+        return p;
+      };
+      const splatModule = device.createShaderModule({ code: SPLAT_WGSL });
+      shared.splatLayout = device.createBindGroupLayout({ entries: [{ binding: 0, visibility: GPUShaderStage.VERTEX, buffer: { type: 'read-only-storage' } }] });
+      shared.splatPipelines = new Map();
+      shared.splatPipeline = fmt => {
+        let p = shared.splatPipelines.get(fmt);
+        if (!p) shared.splatPipelines.set(fmt, p = device.createRenderPipeline({
+          layout: device.createPipelineLayout({ bindGroupLayouts: [frameLayout, shared.splatLayout] }),
+          vertex: { module: splatModule, entryPoint: 'vs' },
+          fragment: { module: splatModule, entryPoint: 'fs', targets: [{ format: fmt, blend: {
+            color: { srcFactor: 'src-alpha', dstFactor: 'one-minus-src-alpha' }, alpha: { srcFactor: 'one', dstFactor: 'one-minus-src-alpha' } } }] },
+          primitive: { topology: 'triangle-strip' },
+          depthStencil: { format: 'depth32float', depthWriteEnabled: false, depthCompare: 'less' } }));
+        return p;
+      };
+      const volModule = device.createShaderModule({ code: VOL_WGSL });
+      shared.volLayout = device.createBindGroupLayout({ entries: [
+        { binding: 0, visibility: GPUShaderStage.FRAGMENT, buffer: { type: 'read-only-storage' } },
+        { binding: 1, visibility: GPUShaderStage.FRAGMENT, texture: { sampleType: 'float', viewDimension: '3d' } },
+        { binding: 2, visibility: GPUShaderStage.FRAGMENT, texture: { sampleType: 'depth' } },
+        { binding: 3, visibility: GPUShaderStage.FRAGMENT, sampler: { type: 'filtering' } }] });
+      shared.linearClamp = device.createSampler({ magFilter: 'linear', minFilter: 'linear' });
+      shared.volPipelines = new Map();
+      shared.volPipeline = fmt => {
+        let p = shared.volPipelines.get(fmt);
+        if (!p) shared.volPipelines.set(fmt, p = device.createRenderPipeline({
+          layout: device.createPipelineLayout({ bindGroupLayouts: [shared.volLayout] }),
+          vertex: { module: volModule, entryPoint: 'vs' },
+          fragment: { module: volModule, entryPoint: 'fs', targets: [{ format: fmt, blend: {
+            color: { srcFactor: 'src-alpha', dstFactor: 'one-minus-src-alpha' }, alpha: { srcFactor: 'one', dstFactor: 'one-minus-src-alpha' } } }] },
+          primitive: { topology: 'triangle-list' },
+          depthStencil: { format: 'depth32float', depthWriteEnabled: false, depthCompare: 'always' } }));
+        return p;
+      };
+      SHARED.set(device, shared);
+    }
+    this.shared = shared;
+    this.layers = []; this.framePool = []; this.bgPool = []; this.splatPool = [];
+    Object.assign(this, { module: shared.module, frameLayout: shared.frameLayout, itemLayout: shared.itemLayout,
+      texLayout: shared.texLayout, layout: shared.layout, pipelines: shared.pipelines });
+    this.white = this._uploadTexture({ width: 1, height: 1, rgba: new Uint8Array([255, 255, 255, 255]) }, false);
+    this.pending = new Set();
+    this.projectors = []; this.projectorAtlas = this.white;
+    // options.glyphAtlas {width, height, rgba}: the atlas the browser's glyph handler indexes.
+    this.glyphAtlas = this.options.glyphAtlas ? this._uploadTexture(this.options.glyphAtlas, false) : this.white;
+    this.meshes = new Map(); this.items = new Map();
     this.itemCap = 0; this._ensureItemBuffer(64);
   }
 
+  _frameGroup(buf) {
+    return this.device.createBindGroup({ layout: this.frameLayout, entries: [{ binding: 0, resource: { buffer: buf } },
+      { binding: 1, resource: this.projectorAtlas.createView() }, { binding: 2, resource: this.glyphAtlas.createView() }] });
+  }
+  _pooled(pool, i, size) {
+    while (pool.length <= i) pool.push(this.device.createBuffer({ size, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST }));
+    return pool[i];
+  }
+
   destroy() {
+    this.destroyed = true;
+    if (this.projectorAtlas !== this.white) this.projectorAtlas.destroy();
+    if (this.glyphAtlas !== this.white) this.glyphAtlas.destroy();
+    for (const L of this.layers) if (L.bgAtlas && L.bgAtlas !== this.white) L.bgAtlas.destroy();
+    for (const b of [...this.framePool, ...this.bgPool, ...this.splatPool]) b.destroy();
+    for (const it of this.items.values()) this._releaseTextures(it.tex);
     for (const g of this.meshes.values()) { g.vb.destroy(); g.ib?.destroy(); }
-    this.meshes.clear(); this.items.clear(); this.itemBuf.destroy(); this.frameBuf.destroy();
+    this.meshes.clear(); this.items.clear(); this.itemBuf.destroy(); this.white.destroy();
   }
 
   _ensureItemBuffer(n) {
@@ -197,11 +1473,24 @@ export class X3DWebGPUView {
     let p = this.pipelines.get(key);
     if (p) return p;
     const tris = topology === C.X3D_TRIANGLES;
+    const blendState = blend ? { color: { srcFactor: 'src-alpha', dstFactor: 'one-minus-src-alpha' },
+      alpha: { srcFactor: 'one', dstFactor: 'one-minus-src-alpha' } } : undefined;
+    if (!tris) {
+      p = this.device.createRenderPipeline({ layout: this.shared.primPipelineLayout,
+        vertex: { module: this.module, entryPoint: topology === C.X3D_LINES ? 'vsLine' : 'vsPoint' },
+        fragment: { module: this.module, entryPoint: 'fs', targets: [{ format: this.format, blend: blendState }] },
+        primitive: { topology: 'point-list' },
+        depthStencil: { format: 'depth32float', depthWriteEnabled: !blend, depthCompare: 'less' } });
+      this.pipelines.set(key, p);
+      return p;
+    }
     p = this.device.createRenderPipeline({
       layout: this.layout,
-      vertex: { module: this.module, entryPoint: 'vs', buffers: [{ arrayStride: 44, attributes: [
+      vertex: { module: this.module, entryPoint: 'vs', buffers: [{ arrayStride: STRIDE * 4, attributes: [
         { shaderLocation: 0, offset: 0, format: 'float32x3' }, { shaderLocation: 1, offset: 12, format: 'float32x3' },
-        { shaderLocation: 2, offset: 24, format: 'float32x4' }, { shaderLocation: 3, offset: 40, format: 'float32' }] }] },
+        { shaderLocation: 2, offset: 24, format: 'float32x4' }, { shaderLocation: 3, offset: 40, format: 'float32' },
+        { shaderLocation: 4, offset: 44, format: 'float32x4' }, { shaderLocation: 5, offset: 60, format: 'float32x4' },
+        { shaderLocation: 6, offset: 76, format: 'float32x3' }] }] },
       fragment: { module: this.module, entryPoint: 'fs', targets: [{ format: this.format, blend: blend ? {
         color: { srcFactor: 'src-alpha', dstFactor: 'one-minus-src-alpha' },
         alpha: { srcFactor: 'one', dstFactor: 'one-minus-src-alpha' } } : undefined }] },
@@ -225,19 +1514,239 @@ export class X3DWebGPUView {
         const m = b.read('x3d_mesh_data', view), n = m.vertex_count;
         const f32 = (p, k) => p ? M.HEAPF32.subarray(p >> 2, (p >> 2) + n * k) : null;
         const P = f32(m.positions, 3), N = f32(m.normals, 3), Cc = f32(m.colors, 4), FD = f32(m.fog_depths, 1);
-        const S = 11, v = new Float32Array(n * S);
+        const S = STRIDE, v = new Float32Array(n * S);
+        const sets = [];
+        for (let k = 0; k < Math.min(4, m.texcoord_set_count); k++) {
+          const o = a.out();
+          sets.push(b.fn.x3d_mesh_texcoord_set(mp, k, o) === C.X3D_OK && b.u32(o) ? M.HEAPF32.subarray(b.u32(o) >> 2, (b.u32(o) >> 2) + n * 2) : null);
+        }
+        const atlasUv = m.glyph_mesh && m.texcoords ? f32(m.texcoords, 2) : null;
+        if (!sets.length && m.texcoords) sets.push(f32(m.texcoords, 2));
+        const o3 = a.out();
+        let T3 = b.fn.x3d_mesh_texcoord_set3(mp, 0, o3) === C.X3D_OK && b.u32(o3) ? b.u32(o3) : 0;
+        if (!T3 && b.fn.x3d_mesh_texcoords3(mp, o3) === C.X3D_OK) T3 = b.u32(o3);
+        const tc3 = T3 ? M.HEAPF32.subarray(T3 >> 2, (T3 >> 2) + n * 3) : null;
+        // §33.2.4 default over the bounding box (Texture3D.hpp texCoords3Of), used when a 3D texture asks for it.
+        const blo = [Infinity, Infinity, Infinity], bhi = [-Infinity, -Infinity, -Infinity];
+        for (let i = 0; i < n * 3; i++) { blo[i % 3] = Math.min(blo[i % 3], P[i]); bhi[i % 3] = Math.max(bhi[i % 3], P[i]); }
+        const binv = blo.map((l, k) => bhi[k] - l > 0 ? 1 / (bhi[k] - l) : 0);
         for (let i = 0; i < n; i++) {
           v.set(P.subarray(i * 3, i * 3 + 3), i * S);
           if (N) v.set(N.subarray(i * 3, i * 3 + 3), i * S + 3);
           if (Cc) v.set(Cc.subarray(i * 4, i * 4 + 4), i * S + 6); else v.fill(1, i * S + 6, i * S + 10);
           v[i * S + 10] = FD ? FD[i] : -1;
+          for (let k = 0; k < 4; k++) {
+            const set = sets[Math.min(k, sets.length - 1)];
+            if (set) { v[i * S + 11 + 2 * k] = set[2 * i]; v[i * S + 12 + 2 * k] = set[2 * i + 1]; }
+          }
+          // A glyph quad's atlas coordinates (x3d_mesh_data.texcoords) ride in set 3; its sets are the surface's.
+          if (atlasUv) { v[i * S + 17] = atlasUv[2 * i]; v[i * S + 18] = atlasUv[2 * i + 1]; }
+          if (tc3) v.set(tc3.subarray(i * 3, i * 3 + 3), i * S + 19);
+          else { v[i * S + 19] = (P[i * 3] - blo[0]) * binv[0]; v[i * S + 20] = (P[i * 3 + 1] - blo[1]) * binv[1]; v[i * S + 21] = (bhi[2] - P[i * 3 + 2]) * binv[2]; }
         }
         const idx = m.index_count ? M.HEAPU32.slice(m.indices >> 2, (m.indices >> 2) + m.index_count) : null;
         return { vertices: v, indices: idx, count: idx ? idx.length : n, topology: m.topology,
-          ccw: !!m.ccw, solid: !!m.solid, hasNormals: !!N, hasColors: Cc ? (m.color_alpha ? 2 : 1) : 0 };
+          ccw: !!m.ccw, solid: !!m.solid && !m.glyph_mesh, glyph: !!m.glyph_mesh, hasNormals: !!N, hasTc3: !!tc3, hasColors: Cc ? (m.color_alpha ? 2 : 1) : 0 };
       } finally { b.fn.x3d_mesh_free(mp); }
     });
   }
+  // A GaussianSplats item: centres (its mesh positions) and attributes, kept on the CPU for the
+  // per-frame back-to-front sort.
+  _readSplats(id, info) {
+    const br = this.browser, b = br.b, M = br.M;
+    const centres = br.itemMesh(id).positions;
+    const sp = b.scoped(a => {
+      const out = a.out();
+      br._check(b.fn.x3d_session_item_splats(br.session, id, out));
+      const h = b.u32(out), s = a.struct('x3d_splat_data');
+      try {
+        br._check(b.fn.x3d_splats_view(h, s));
+        const d = b.read('x3d_splat_data', s), n = d.count, per = (d.sh_degree + 1) ** 2;
+        const f = (p, k) => p ? M.HEAPF32.slice(p >> 2, (p >> 2) + n * k) : new Float32Array(n * k);
+        return { count: n, scales: f(d.scales, 3), rotations: f(d.rotations, 4), opacities: f(d.opacities, 1),
+          degree: d.sh_degree, per, sh: f(d.sh, 3 * per), linear: !!d.linear_color };
+      } finally { b.fn.x3d_splats_free(h); }
+    });
+    const lo = [Infinity, Infinity, Infinity], hi = [-Infinity, -Infinity, -Infinity];
+    for (let i = 0; i < centres.length; i++) { lo[i % 3] = Math.min(lo[i % 3], centres[i]); hi[i % 3] = Math.max(hi[i % 3], centres[i]); }
+    return { id, splats: { ...sp, centres }, mesh: { lo, hi }, model: br.itemTransform(id), layer: info.layer,
+      viewport: Array.from(info.viewport), tex: { texSlots: [] } };
+  }
+
+  // A §41 volume item: its data, styles and textures (x3d_session_item_volume), with the iso
+  // values and styles VolumeDesc::isoValues / isoStyleFor resolve.
+  _readVolume(id, info) {
+    const br = this.browser, b = br.b, M = br.M;
+    const vol = b.scoped(a => {
+      const out = a.out();
+      br._check(b.fn.x3d_session_item_volume(br.session, id, out));
+      const h = b.u32(out);
+      try {
+        const s = a.struct('x3d_volume_data'); br._check(b.fn.x3d_volume_view(h, s));
+        const d = b.read('x3d_volume_data', s), ts = a.struct('x3d_texture_data'), ss = a.struct('x3d_volume_style_data');
+        const textures = [], styles = [];
+        for (let k = 0; k < d.texture_count; k++) {
+          br._check(b.fn.x3d_volume_texture(h, k, ts));
+          const t = b.read('x3d_texture_data', ts), depth = Math.max(1, t.depth), n = t.width * t.height * depth;
+          textures.push(t.rgba && n ? { w: t.width, h: t.height, d: depth, comps: t.components || 4, rgba: M.HEAPU8.slice(t.rgba, t.rgba + n * 4) } : null);
+        }
+        for (let k = 0; k < d.total_style_count; k++) { br._check(b.fn.x3d_volume_style(h, k, ss)); styles.push(b.read('x3d_volume_style_data', ss)); }
+        const surface = d.surface_values ? Array.from(M.HEAPF32.subarray(d.surface_values >> 2, (d.surface_values >> 2) + d.surface_value_count)) : [];
+        const segOn = d.segment_enabled ? Array.from(M.HEAPU8.subarray(d.segment_enabled, d.segment_enabled + d.segment_enabled_count)) : [];
+        return { kind: d.kind, dims: Array.from(d.dimensions), voxels: d.voxels, gradients: d.gradients, segIds: d.segment_identifiers,
+          styleCount: d.style_count, contour: d.contour_step_size, tolerance: d.surface_tolerance, surface, segOn, textures, styles };
+      } finally { b.fn.x3d_volume_free(h); }
+    });
+    // Volume.hpp isoValues and isoStyleFor.
+    const f = Math.fround, sv = vol.surface, values = [];
+    if (sv.length === 1 && vol.contour !== 0) {
+      const base = sv[0], step = Math.abs(vol.contour), kLo = Math.ceil((0 - base) / step), kHi = Math.floor((1 - base) / step);
+      if (Number.isFinite(base) && Number.isFinite(step) && kHi >= kLo && kHi - kLo < 256) {
+        for (let i = 0; i <= kHi - kLo; i++) { const k = kLo + i, v = k === 0 ? base : f(base + k * step); if (v >= 0 && v <= 1) values.push(v); }
+      } else if (base >= 0 && base <= 1) values.push(base);
+      if (base > 1) values.push(base);
+    } else values.push(...[...sv].sort((x, y) => x - y));
+    const isoStyle = v => {
+      if (!vol.styleCount) return -1;
+      let index = 0;
+      if (sv.length === 1 && vol.contour !== 0) {
+        if (v !== sv[0]) { let rank = 1; for (const w of values) { if (w === sv[0]) continue; if (w === v) break; rank++; } index = rank; }
+      } else { const i = sv.indexOf(v); index = i < 0 ? 0 : i; }
+      return Math.min(index, vol.styleCount - 1);
+    };
+    vol.values = values.slice(0, VOL_MAX_ISO); vol.valueStyle = vol.values.map(isoStyle);
+    const half = vol.dims.map(x => x / 2);
+    return { id, volume: vol, mesh: { lo: half.map(x => -x), hi: half }, model: br.itemTransform(id), layer: info.layer,
+      viewport: Array.from(info.viewport), lights: this._itemLights(id), tex: { texSlots: [], gpu: [] } };
+  }
+
+  // The volume's textures stacked along r in one 3D atlas, and its storage buffer.
+  _volumeResources(it) {
+    if (it.vres !== undefined) return it.vres;
+    const v = it.volume, d = this.device, boxes = [];
+    let W = 1, H = 1, D = 0;
+    for (const t of v.textures.slice(0, VOL_MAX_TEX)) { boxes.push(t ? { x: 0, y: D } : null); if (t) { W = Math.max(W, t.w); H = Math.max(H, t.h); D += t.d; } }
+    const max = d.limits.maxTextureDimension3D;
+    if (!v.textures[v.voxels] || W > max || H > max || D > max) return it.vres = null;   // not decoded, or larger than one texture
+    const atlas = d.createTexture({ size: [W, H, Math.max(1, D)], dimension: '3d', format: 'rgba8unorm', usage: GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_DST });
+    v.textures.slice(0, VOL_MAX_TEX).forEach((t, k) => {
+      if (t) d.queue.writeTexture({ texture: atlas, origin: [0, 0, boxes[k].y] }, t.rgba, { bytesPerRow: t.w * 4, rowsPerImage: t.h }, [t.w, t.h, t.d]);
+    });
+    const buf = d.createBuffer({ size: VOL_FLOATS * 4, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST });
+    it.tex.gpu.push(atlas, buf);
+    return it.vres = { atlas, buf, boxes };
+  }
+
+  // Per-frame volume record (VOL_WGSL Vol): camera, frame, region, lights in the volume's frame.
+  _writeVolume(it, res, view, proj, regionFb, headlight) {
+    const v = it.volume, f = new Float32Array(VOL_FLOATS), m = it.model, inv = invert(m);
+    f.set(invert(mul(proj, view)), 0); f.set(inv, 16); f.set(m, 32); f.set(regionFb, 48);
+    f.set([...v.dims, v.kind], 52);
+    const lights = [];
+    for (const li of it.lights) { const L = this.lights[li]; if (L) lights.push(L); }
+    if (headlight) lights.push({ type: C.X3D_LIGHT_DIRECTIONAL, color: [1, 1, 1], intensity: 1, ambient_intensity: 0,
+      direction: xformDir(invert(view), [0, 0, -1]), location: [0, 0, 0], attenuation: [1, 0, 0], radius: 100, beam_width: 1.5708, cut_off_angle: 0.7854 });
+    const nl = Math.min(VOL_MAX_LIGHTS, lights.length);
+    f.set([v.voxels, v.gradients, v.segIds, nl], 56);
+    f.set([v.tolerance, v.values.length, v.styleCount, Math.min(VOL_MAX_SEG, v.segOn.length)], 60);
+    f.set(v.values, 64); f.set(v.valueStyle, 96); f.set(v.segOn.slice(0, VOL_MAX_SEG), 128);
+    const norm = x => { const l = Math.hypot(...x); return l > 0 ? x.map(c => c / l) : [0, 0, 0]; };
+    lights.slice(0, nl).forEach((L, i) => {
+      const o = 160 + i * 28, kind = L.type === C.X3D_LIGHT_DIRECTIONAL ? 0 : L.type === C.X3D_LIGHT_POINT ? 1 : 2;
+      f.set([kind, L.intensity, L.ambient_intensity, L.radius], o);
+      f.set([...L.color, L.beam_width], o + 4);
+      f.set([...norm(xformDir(inv, L.direction.map(c => -c))), L.cut_off_angle], o + 8);
+      f.set(xformPoint(inv, L.location), o + 12); f.set(L.location, o + 16); f.set(L.direction, o + 20); f.set(L.attenuation, o + 24);
+    });
+    v.textures.slice(0, VOL_MAX_TEX).forEach((t, k) => { if (t) f.set([res.boxes[k].x, res.boxes[k].y, t.w, t.h, t.d, t.comps], 412 + k * 8); });
+    // Each style's chain as ops (runStyle): leaves in order, Blended bracketing its child.
+    const ops = [], progs = [];
+    const emit = i => {
+      const S = v.styles[i];
+      if (!S || !S.enabled) return;
+      if (S.kind === C.X3D_VOLUME_STYLE_COMPOSED) { for (let k = 0; k < S.child_count; k++) emit(S.first_child + k); return; }
+      if (S.kind === C.X3D_VOLUME_STYLE_BLENDED) {
+        if (!v.textures[S.voxels] || S.voxels >= VOL_MAX_TEX) return;
+        const child = S.child_count ? S.first_child : -1, on = child >= 0 && v.styles[child]?.enabled;
+        ops.push([1, i, S.voxels, on ? 1 : 0]); if (on) emit(child); ops.push([2, i, 0, 0]);
+        return;
+      }
+      if (S.kind !== C.X3D_VOLUME_STYLE_PROJECTION) ops.push([0, i, 0, 0]);
+    };
+    for (let i = 0; i < Math.min(VOL_MAX_STYLES, v.styles.length); i++) { const start = ops.length; emit(i);
+      progs[i] = [start, Math.max(0, Math.min(ops.length, VOL_MAX_OPS) - start)]; }      // ops past the record are dropped
+    const density = i => {
+      const S = v.styles[i];
+      if (!S || !S.enabled) return -1;
+      if (S.kind === C.X3D_VOLUME_STYLE_OPACITY_MAP) return i;
+      if (S.kind === C.X3D_VOLUME_STYLE_COMPOSED)
+        for (let k = 0; k < S.child_count; k++) { const r = density(S.first_child + k); if (r >= 0) return r; }
+      return -1;
+    };
+    v.styles.slice(0, VOL_MAX_STYLES).forEach((S, i) => {
+      f.set([S.kind, S.enabled, S.surface_normals, S.transfer_function, S.retained_opacity, S.boundary_opacity, S.opacity_factor, S.color_steps,
+        ...S.orthogonal_color, ...S.parallel_color, ...S.edge_color,
+        S.gradient_threshold, S.projection_type, S.intensity_threshold, S.silhouette_boundary_opacity,
+        S.silhouette_retained_opacity, S.silhouette_sharpness, S.lighting, S.shadows,
+        S.has_material, S.ambient_intensity, S.shininess, S.transparency,
+        ...S.diffuse, S.voxels, ...S.specular, S.weight_constant1, ...S.emissive, S.weight_constant2,
+        ...S.cool_color, ...S.warm_color, S.weight_function1, S.weight_function2, S.weight_transfer_function1, S.weight_transfer_function2,
+        S.first_child, S.child_count, density(i), 0, ...(progs[i] || [0, 0]), 0, 0], VOL_STYLE_OFF + i * 64);
+    });
+    f.set(ops.flat().slice(0, VOL_MAX_OPS * 4), VOL_OPS_OFF);
+    this.device.queue.writeBuffer(res.buf, 0, f);
+  }
+
+  // VolumeRender.hpp: the screen rectangle of the box (the whole region when a corner is behind the eye).
+  _volumeRect(it, viewProj, region) {
+    const d = it.volume.dims, lo = [1e9, 1e9], hi = [-1e9, -1e9];
+    for (let c = 0; c < 8; c++) {
+      const w = xformPoint(it.model, [(c & 1 ? 0.5 : -0.5) * d[0], (c & 2 ? 0.5 : -0.5) * d[1], (c & 4 ? 0.5 : -0.5) * d[2]]);
+      const m = viewProj, cw = m[3] * w[0] + m[7] * w[1] + m[11] * w[2] + m[15];
+      if (cw <= 1e-6) return region;
+      const ndc = xformPoint(m, w);
+      for (let k = 0; k < 2; k++) {
+        let x = ndc[k] / cw;
+        x = Number.isFinite(x) ? Math.min(2, Math.max(-2, x)) : x > 0 ? 2 : -2;
+        lo[k] = Math.min(lo[k], x); hi[k] = Math.max(hi[k], x);
+      }
+    }
+    const x0 = Math.max(region.x, region.x + Math.floor((lo[0] * 0.5 + 0.5) * region.width));
+    const x1 = Math.min(region.x + region.width, region.x + Math.ceil((hi[0] * 0.5 + 0.5) * region.width) + 1);
+    const y0 = Math.max(region.y, region.y + Math.floor((lo[1] * 0.5 + 0.5) * region.height));
+    const y1 = Math.min(region.y + region.height, region.y + Math.ceil((hi[1] * 0.5 + 0.5) * region.height) + 1);
+    return { x: x0, y: y0, width: Math.max(0, x1 - x0), height: Math.max(0, y1 - y0) };
+  }
+
+  // Splat records for one layer, sorted far to near by distance from the eye (SplatProjection).
+  _splatRecords(items, view) {
+    const iv = invert(view), eye = [iv[12], iv[13], iv[14]], order = [];
+    for (const it of items) {
+      const s = it.splats, m = it.model;
+      // World covariance M R S S^T R^T M^T (Splats.hpp splatCovariance) and normalised model columns.
+      const cols = [0, 1, 2].map(c => { const v = [m[c * 4], m[c * 4 + 1], m[c * 4 + 2]], l = Math.hypot(...v); return l > 0 ? v.map(x => x / l) : [0, 0, 0]; });
+      for (let i = 0; i < s.count; i++) {
+        const w = xformPoint(m, s.centres.subarray(i * 3, i * 3 + 3));
+        order.push({ d: (w[0] - eye[0]) ** 2 + (w[1] - eye[1]) ** 2 + (w[2] - eye[2]) ** 2, it, i, w, cols });
+      }
+    }
+    order.sort((a, b) => b.d - a.d);
+    const out = new Float32Array(Math.max(1, order.length) * SPLAT_FLOATS);
+    order.forEach(({ it, i, w, cols }, k) => {
+      const s = it.splats, m = it.model, o = k * SPLAT_FLOATS;
+      const [sx, sy, sz] = s.scales.subarray(i * 3, i * 3 + 3), [x, y, z, q] = s.rotations.subarray(i * 4, i * 4 + 4);
+      const R = [[sx * (1 - 2 * (y * y + z * z)), sy * 2 * (x * y - q * z), sz * 2 * (x * z + q * y)],
+        [sx * 2 * (x * y + q * z), sy * (1 - 2 * (x * x + z * z)), sz * 2 * (y * z - q * x)],
+        [sx * 2 * (x * z - q * y), sy * 2 * (y * z + q * x), sz * (1 - 2 * (x * x + y * y))]];
+      const MR = [0, 1, 2].map(r => [0, 1, 2].map(c => m[r] * R[0][c] + m[4 + r] * R[1][c] + m[8 + r] * R[2][c]));
+      const dt = (a, b) => MR[a][0] * MR[b][0] + MR[a][1] * MR[b][1] + MR[a][2] * MR[b][2];
+      out.set([...w, s.opacities[i], dt(0, 0), dt(0, 1), dt(0, 2), dt(1, 1), dt(1, 2), dt(2, 2), s.linear ? 1 : 0, s.degree,
+        ...cols[0], 0, ...cols[1], 0, ...cols[2], 0], o);
+      out.set(s.sh.subarray(i * 3 * s.per, (i + 1) * 3 * s.per), o + 24);
+    });
+    return { data: out, count: order.length };
+  }
+
   _itemLights(id) {
     const br = this.browser, b = br.b, M = br.M;
     return b.scoped(a => {
@@ -251,39 +1760,418 @@ export class X3DWebGPUView {
     let g = this.meshes.get(key);
     if (!g) {
       const m = this._readMesh(id), d = this.device;
-      const vb = d.createBuffer({ size: Math.max(16, m.vertices.byteLength), usage: GPUBufferUsage.VERTEX | GPUBufferUsage.COPY_DST });
+      const vb = d.createBuffer({ size: Math.max(16, m.vertices.byteLength), usage: GPUBufferUsage.VERTEX | GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST });
       d.queue.writeBuffer(vb, 0, m.vertices);
       let ib = null;
-      if (m.indices) { ib = d.createBuffer({ size: Math.max(16, m.indices.byteLength), usage: GPUBufferUsage.INDEX | GPUBufferUsage.COPY_DST });
+      if (m.indices) { ib = d.createBuffer({ size: Math.max(16, m.indices.byteLength), usage: GPUBufferUsage.INDEX | GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST });
         d.queue.writeBuffer(ib, 0, m.indices); }
+      const primGroup = m.topology !== C.X3D_TRIANGLES && ib ? d.createBindGroup({ layout: this.shared.primLayout,
+        entries: [{ binding: 0, resource: { buffer: vb } }, { binding: 1, resource: { buffer: ib } }] }) : null;
       const lo = [Infinity, Infinity, Infinity], hi = [-Infinity, -Infinity, -Infinity];
-      for (let i = 0; i < m.vertices.length; i += 11) for (let k = 0; k < 3; k++) {
+      for (let i = 0; i < m.vertices.length; i += STRIDE) for (let k = 0; k < 3; k++) {
         lo[k] = Math.min(lo[k], m.vertices[i + k]); hi[k] = Math.max(hi[k], m.vertices[i + k]); }
-      g = { ...m, vertices: null, indices: null, vb, ib, lo, hi };
+      const centroid = [0, 0, 0], n = m.vertices.length / STRIDE;
+      for (let i = 0; i < m.vertices.length; i += STRIDE) for (let k = 0; k < 3; k++) centroid[k] += m.vertices[i + k] / n;
+      g = { ...m, vertices: null, indices: null, vb, ib, lo, hi, centroid, primGroup };
       this.meshes.set(key, g);
     }
     return g;
   }
 
+  // ---- textures ----
+  static MODES = ['MODULATE', 'OFF', 'REPLACE', 'SELECTARG2', 'MODULATE2X', 'MODULATE4X', 'ADD', 'ADDSIGNED',
+    'ADDSIGNED2X', 'SUBTRACT', 'ADDSMOOTH', 'BLENDDIFFUSEALPHA', 'BLENDTEXTUREALPHA', 'BLENDFACTORALPHA',
+    'BLENDCURRENTALPHA', 'MODULATEALPHA_ADDCOLOR', 'MODULATEINVALPHA_ADDCOLOR', 'MODULATEINVCOLOR_ADDALPHA', 'DOTPRODUCT3'];
+  static modeId(name) {
+    const n = (name || '').trim();
+    if (n === 'SELECTARG1') return 2;
+    const i = X3DWebGPUView.MODES.indexOf(n);
+    return i < 0 ? 0 : i;
+  }
+
+  // RGBA8 rows from the bottom; levels 1.. are the 2 x 2 box averages Texture.hpp builds.
+  _uploadTexture(img, mipmaps) {
+    const levels = [img.rgba];
+    let w = img.width, h = img.height;
+    if (mipmaps) {
+      let prev = img.rgba, pw = w, ph = h;
+      while (pw > 1 || ph > 1) {
+        const lw = Math.max(1, pw >> 1), lh = Math.max(1, ph >> 1), out = new Uint8Array(lw * lh * 4);
+        for (let y = 0; y < lh; y++) for (let x = 0; x < lw; x++) for (let c = 0; c < 4; c++) {
+          let sum = 0;
+          for (let j = 0; j < 2; j++) for (let i = 0; i < 2; i++)
+            sum += prev[(Math.min(ph - 1, 2 * y + j) * pw + Math.min(pw - 1, 2 * x + i)) * 4 + c];
+          out[(y * lw + x) * 4 + c] = (sum + 2) >> 2;
+        }
+        levels.push(out); prev = out; pw = lw; ph = lh;
+      }
+    }
+    const t = this.device.createTexture({ size: [w, h], format: 'rgba8unorm', mipLevelCount: levels.length,
+      usage: GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_DST });
+    levels.forEach((data, level) => {
+      const lw = Math.max(1, w >> level), lh = Math.max(1, h >> level);
+      this.device.queue.writeTexture({ texture: t, mipLevel: level }, data, { bytesPerRow: lw * 4 }, [lw, lh]);
+    });
+    t.levels = levels.length;
+    return t;
+  }
+
+  // Six faces (CubeFace order, null when unresolved) stacked bottom to top in one atlas.
+  _uploadCube(faces) {
+    const ok = faces.map(fc => fc && fc.rgba && fc.width && fc.height ? fc : null);
+    if (!ok.some(Boolean)) return this.white;
+    const W = Math.max(...ok.map(fc => fc ? fc.width : 1)), H = ok.reduce((s, fc) => s + (fc ? fc.height : 0), 0);
+    const t = this.device.createTexture({ size: [W, H], format: 'rgba8unorm', usage: GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_DST });
+    let y = 0;
+    t.faces = ok.map(fc => {
+      if (!fc) return [0, 0, 0, 0];
+      this.device.queue.writeTexture({ texture: t, origin: [0, y] }, fc.rgba, { bytesPerRow: fc.width * 4 }, [fc.width, fc.height]);
+      const r = [y, fc.width, fc.height, 1]; y += fc.height; return r;
+    });
+    t.levels = 1;
+    return t;
+  }
+
+  // A volume (RGBA8, x fastest, then y, then z) as its slices stacked bottom to top. A
+  // ComposedTexture3D takes the first slice's size; others are sampled to it (nearest).
+  _uploadVolume(vol) {
+    let { width: w, height: h, depth: d, rgba } = vol;
+    if (vol.slices) {
+      const sl = vol.slices;
+      if (!sl.length || sl.some(x => !x || !x.rgba || !x.width || !x.height)) return this.white;
+      w = sl[0].width; h = sl[0].height; d = sl.length; rgba = new Uint8Array(w * h * d * 4);
+      sl.forEach((p, z) => { for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+        const sx = Math.floor(x * p.width / w), sy = Math.floor(y * p.height / h);
+        rgba.set(p.rgba.subarray((sy * p.width + sx) * 4, (sy * p.width + sx) * 4 + 4), ((z * h + y) * w + x) * 4); } });
+    }
+    if (!w || !h || !d || !rgba) return this.white;
+    const t = this.device.createTexture({ size: [w, h * d], format: 'rgba8unorm', usage: GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_DST });
+    this.device.queue.writeTexture({ texture: t }, rgba, { bytesPerRow: w * 4 }, [w, h * d]);
+    t.levels = 1; t.volume = [w, h, d, 1];
+    return t;
+  }
+
+  // Decode an ImageTexture url the SDK has no pixels for: RGBA8, bottom row first, no colour conversion.
+  async _decodeURL(urls, base) {
+    for (const u of urls) {
+      try {
+        const res = await fetch(new URL(u, base || document.baseURI));
+        if (!res.ok) continue;
+        const bmp = await createImageBitmap(await res.blob(), { colorSpaceConversion: 'none', premultiplyAlpha: 'none', imageOrientation: 'flipY' });
+        const d = this.device, t = d.createTexture({ size: [bmp.width, bmp.height], format: 'rgba8unorm',
+          usage: GPUTextureUsage.COPY_DST | GPUTextureUsage.COPY_SRC | GPUTextureUsage.RENDER_ATTACHMENT });
+        d.queue.copyExternalImageToTexture({ source: bmp, flipY: false }, { texture: t, premultipliedAlpha: false }, [bmp.width, bmp.height]);
+        const row = Math.ceil(bmp.width * 4 / 256) * 256, buf = d.createBuffer({ size: row * bmp.height, usage: GPUBufferUsage.COPY_DST | GPUBufferUsage.MAP_READ });
+        const enc = d.createCommandEncoder();
+        enc.copyTextureToBuffer({ texture: t }, { buffer: buf, bytesPerRow: row }, [bmp.width, bmp.height]);
+        d.queue.submit([enc.finish()]);
+        await buf.mapAsync(GPUMapMode.READ);
+        const src = new Uint8Array(buf.getMappedRange()), rgba = new Uint8Array(bmp.width * bmp.height * 4);
+        for (let y = 0; y < bmp.height; y++) rgba.set(src.subarray(y * row, y * row + bmp.width * 4), y * bmp.width * 4);
+        buf.unmap(); buf.destroy(); t.destroy();
+        return { width: bmp.width, height: bmp.height, rgba };
+      } catch { /* next url */ }
+    }
+    return null;
+  }
+
+  _readTextures(id) {
+    const br = this.browser, b = br.b, M = br.M;
+    return b.scoped(a => {
+      const out = a.out();
+      br._check(b.fn.x3d_session_item_material(br.session, id, out));
+      const mp = b.u32(out);
+      try {
+        const md = a.struct('x3d_material_data'); br._check(b.fn.x3d_material_view(mp, md));
+        const m = b.read('x3d_material_data', md), td = a.struct('x3d_texture_data'), list = [];
+        const image = t => {
+          const n = t.width * t.height * 4;
+          return { urls: Array.from({ length: t.url_count }, (_, k) => b.xstr(b.read('x3d_string', t.urls + k * 8))),
+            base: b.str(t.base_url), width: t.width, height: t.height,
+            rgba: t.rgba && n && t.depth <= 1 ? M.HEAPU8.slice(t.rgba, t.rgba + n) : null };
+        };
+        for (let i = 0; i < m.texture_count; i++) {
+          br._check(b.fn.x3d_material_texture(mp, i, td));
+          const t = b.read('x3d_texture_data', td), n = t.width * t.height * 4;
+          // §34.4: cube faces arrive front, back, left, right, top, bottom; kept in Texture.hpp CubeFace order.
+          let faces = null;
+          if (t.source === C.X3D_TEXTURE_CUBE) {
+            faces = new Array(6).fill(null);
+            const order = [0, 1, 3, 2, 4, 5];
+            if (t.depth === 6 && t.rgba && n) {
+              for (let k = 0; k < 6; k++) faces[order[k]] = { width: t.width, height: t.height, rgba: M.HEAPU8.slice(t.rgba + n * k, t.rgba + n * (k + 1)) };
+            } else {
+              const sd = a.struct('x3d_texture_data');
+              for (let k = 0; k < Math.min(6, t.stage_count); k++)
+                if (b.fn.x3d_material_texture_stage(mp, i, k, sd) === C.X3D_OK) faces[order[k]] = image(b.read('x3d_texture_data', sd));
+            }
+          }
+          let volume = null;
+          if (t.source === C.X3D_TEXTURE_3D) {
+            if (t.rgba && n && t.depth >= 1) volume = { width: t.width, height: t.height, depth: t.depth, rgba: M.HEAPU8.slice(t.rgba, t.rgba + n * t.depth) };
+            else {
+              const sd = a.struct('x3d_texture_data'), slices = [];
+              for (let k = 0; k < t.stage_count; k++)
+                slices.push(b.fn.x3d_material_texture_stage(mp, i, k, sd) === C.X3D_OK ? image(b.read('x3d_texture_data', sd)) : null);
+              if (slices.length) volume = { slices };
+            }
+            if (volume) volume.repeat = [t.repeat_s, t.repeat_t, t.repeat_r];
+          }
+          const P = t.tex_coord_gen_parameter ? Array.from(M.HEAPF32.subarray(t.tex_coord_gen_parameter >> 2, (t.tex_coord_gen_parameter >> 2) + t.tex_coord_gen_parameter_count)) : [];
+          list.push({ slot: t.slot, source: t.source, channel: t.texcoord_set, ...image(t), faces, volume,
+            genMode: t.has_tex_coord_gen ? (t.tex_coord_gen_mode || 1) : 0, genParams: P,
+            genXform: Array.from(t.generated_transform), m3d: Array.from(t.texture3d_matrix),
+            wrap: [t.boundary_mode[0] || (t.repeat_s ? 1 : 3), t.boundary_mode[1] || (t.repeat_t ? 1 : 3)],
+            border: t.border_color, mag: t.mag_filter, min: t.min_filter, mipmaps: !!t.generate_mipmaps,
+            aniso: t.anisotropic_degree || 1, mode: b.str(t.multi_mode), sourceArg: b.str(t.multi_source),
+            func: b.str(t.multi_function), factor: [...t.multi_color, t.multi_alpha] });
+        }
+        const box = a.bytes(4); b.fn.x3d_material_volume_box_default(mp, box);
+        return { model: m.model, list, boxDefault: !!M.HEAPU8[box] };
+      } finally { b.fn.x3d_material_free(mp); }
+    });
+  }
+
+  // Material textures into slots: base stages first (BASE_COLOR, DIFFUSE, or EMISSIVE on an
+  // unlit material, in authored order), then one texture per other slot (MaterialShader buildTextures).
+  _itemTextures(id) {
+    const { model, list, boxDefault } = this._readTextures(id);
+    const unlit = model === C.X3D_MATERIAL_UNLIT;
+    const isBase = t => t.slot === C.X3D_TEXTURE_BASE_COLOR || t.slot === C.X3D_TEXTURE_DIFFUSE || (unlit && t.slot === C.X3D_TEXTURE_EMISSIVE);
+    const slots = new Array(SLOTS).fill(null);
+    const stages = list.filter(isBase).slice(0, 4);
+    stages.forEach((t, k) => { slots[k] = t; });
+    const phys = model === C.X3D_MATERIAL_PHYSICAL;
+    const other = { [C.X3D_TEXTURE_NORMAL]: 4, [C.X3D_TEXTURE_EMISSIVE]: 5,
+      [phys ? C.X3D_TEXTURE_METALLIC_ROUGHNESS : C.X3D_TEXTURE_SPECULAR]: 6,
+      [C.X3D_TEXTURE_OCCLUSION]: 7, [C.X3D_TEXTURE_AMBIENT]: 8, [C.X3D_TEXTURE_SHININESS]: 9 };
+    for (const t of list) { const k = other[t.slot]; if (k !== undefined && !slots[k] && !(unlit && t.slot === C.X3D_TEXTURE_EMISSIVE)) slots[k] = t; }
+    const buf = this.device.createBuffer({ size: TEXS_BYTES, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
+    const entry = { texBuffer: buf, texGroup: null, texViews: new Array(SLOTS).fill(this.white), texSlots: slots, stageCount: stages.length, boxDefault };
+    const write = () => {
+      const data = new ArrayBuffer(TEXS_BYTES), f = new Float32Array(data), u = new Uint32Array(data);
+      slots.forEach((t, k) => {
+        const o = k * TEX_BYTES / 4, tex = entry.texViews[k];
+        if (!t) return;
+        const bound = tex !== this.white;
+        f[o] = tex.width; f[o + 1] = tex.height; u[o + 2] = tex.levels || 1; u[o + 3] = bound ? 1 : 0;
+        u[o + 4] = t.wrap[0]; u[o + 5] = t.wrap[1]; u[o + 6] = t.mag; u[o + 7] = t.min;
+        f.set(t.border, o + 8);
+        u[o + 12] = t.channel; f[o + 13] = t.aniso;
+        const [mr, ma] = (t.mode || 'MODULATE').split(',');
+        u[o + 14] = X3DWebGPUView.modeId(mr); u[o + 15] = X3DWebGPUView.modeId(ma ?? mr);
+        u[o + 16] = { DIFFUSE: 1, SPECULAR: 2, FACTOR: 3 }[t.sourceArg] || 0;
+        u[o + 17] = { COMPLEMENT: 1, ALPHAREPLICATE: 2 }[t.func] || 0;
+        u[o + 84] = phys && (k < 4 || k === 5) ? 1 : 0;   // colour textures decode from sRGB (buildTextures)
+        u[o + 18] = t.genMode; u[o + 19] = t.faces ? 1 : t.volume ? 2 : 0;
+        f.set(t.factor, o + 20);
+        const g = (i, fb) => i < t.genParams.length ? t.genParams[i] : fb;
+        if (t.genMode === 8 || t.genMode === 9) { f.set([g(0, 1), g(1, 1), g(2, 1), g(3, 0), g(4, 0), g(5, 0)], o + 24); }
+        else if (t.genMode === 10 || t.genMode === 11) { f.set([g(0, 1), g(1, 0), g(2, 0), g(3, 0)], o + 24); }
+        for (let r = 0; r < 3; r++) f.set(t.genXform.slice(r * 3, r * 3 + 3), o + 32 + r * 4);
+        for (let c = 0; c < 4; c++) for (let r = 0; r < 4; r++) f[o + 44 + c * 4 + r] = t.m3d[r * 4 + c];
+        if (tex.faces) tex.faces.forEach((fc, i) => f.set(fc, o + 60 + i * 4));
+        if (tex.volume) { f.set(tex.volume, o + 60); f.set([...t.volume.repeat.map(Number), t.mag === 3 || t.mag === 4 ? 1 : 0], o + 64); }
+      });
+      u[SLOTS * TEX_BYTES / 4] = stages.length;
+      this.device.queue.writeBuffer(buf, 0, data);
+      entry.texGroup = this.device.createBindGroup({ layout: this.texLayout, entries: [{ binding: 0, resource: { buffer: buf } },
+        ...entry.texViews.map((t, k) => ({ binding: k + 1, resource: t.createView() }))] });
+    };
+    slots.forEach((t, k) => {
+      if (!t) return;
+      const mip = t.mipmaps && [3, 4, 6, 7].includes(t.min);
+      if (t.volume) {
+        const sl = t.volume.slices;
+        if (!sl || !sl.some(x => x && !x.rgba && x.urls.length)) { entry.texViews[k] = this._uploadVolume(t.volume); return; }
+        const p = Promise.all(sl.map(x => x && !x.rgba && x.urls.length ? this._decodeURL(x.urls, x.base) : x)).then(imgs => {
+          if (!this.destroyed && !entry.released) { entry.texViews[k] = this._uploadVolume({ ...t.volume, slices: imgs }); write(); }
+        }).finally(() => this.pending.delete(p));
+        this.pending.add(p);
+        return;
+      }
+      if (t.faces) {
+        const need = t.faces.map(fc => fc && !fc.rgba && fc.urls.length ? this._decodeURL(fc.urls, fc.base) : null);
+        if (!need.some(Boolean)) { entry.texViews[k] = this._uploadCube(t.faces); return; }
+        const p = Promise.all(need).then(imgs => {
+          const faces = t.faces.map((fc, i) => imgs[i] || (fc && fc.rgba ? fc : null));
+          if (!this.destroyed && !entry.released) { entry.texViews[k] = this._uploadCube(faces); write(); }
+        }).finally(() => this.pending.delete(p));
+        this.pending.add(p);
+        return;
+      }
+      if (t.rgba && t.width && t.height) entry.texViews[k] = this._uploadTexture(t, mip);
+      else if (t.source === C.X3D_TEXTURE_URL && t.urls.length) {
+        const p = this._decodeURL(t.urls, t.base).then(img => {
+          if (img && !this.destroyed && !entry.released) { entry.texViews[k] = this._uploadTexture({ ...img }, mip); write(); }
+        }).finally(() => this.pending.delete(p));
+        this.pending.add(p);
+      }
+    });
+    write();
+    return entry;
+  }
+  _releaseTextures(entry) {
+    if (entry.gpu) for (const g of entry.gpu) g.destroy();
+    if (!entry.texBuffer) return;                 // splat and volume items own no material textures
+    entry.released = true; entry.texBuffer.destroy();
+    for (const t of entry.texViews) if (t !== this.white) t.destroy();
+  }
+  /** Resolves when every texture image started so far has been decoded. */
+  async texturesReady() { while (this.pending.size) await Promise.all([...this.pending]); }
+
+  // §42 projectors, the images they project (one atlas) and the items each reaches.
+  _readProjectors() {
+    const br = this.browser, b = br.b, M = br.M;
+    const gen = (this.projectorGen = (this.projectorGen || 0) + 1);
+    const read = b.scoped(a => {
+      const out = a.out(); br._check(b.fn.x3d_session_projectors(br.session, out));
+      const pp = b.u32(out);
+      try {
+        const cnt = a.out(); br._check(b.fn.x3d_projectors_count(pp, cnt));
+        const n = Math.min(MAX_PROJECTORS, b.u32(cnt)), pd = a.struct('x3d_projector_data'), td = a.struct('x3d_texture_data'), list = [];
+        for (let i = 0; i < n; i++) {
+          br._check(b.fn.x3d_projectors_get(pp, i, pd));
+          const P = b.read('x3d_projector_data', pd);
+          let img = null;
+          if (b.fn.x3d_projectors_texture(pp, i, td) === C.X3D_OK) {
+            const t = b.read('x3d_texture_data', td), bytes = t.width * t.height * 4;
+            img = { urls: Array.from({ length: t.url_count }, (_, k) => b.xstr(b.read('x3d_string', t.urls + k * 8))), base: b.str(t.base_url),
+              width: t.width, height: t.height, rgba: t.rgba && bytes && t.depth <= 1 ? M.HEAPU8.slice(t.rgba, t.rgba + bytes) : null,
+              wrap: [t.boundary_mode[0] || (t.repeat_s ? 1 : 3), t.boundary_mode[1] || (t.repeat_t ? 1 : 3)], mag: t.mag_filter, border: t.border_color };
+          }
+          list.push({ ...P, img });
+        }
+        const masks = new Map(), buf = a.bytes(4 * 64), got = a.out();
+        for (const id of this.items.keys()) {
+          let mask = 0;
+          if (n && b.fn.x3d_projectors_for_item(pp, br.session, id, buf, 64, got) === C.X3D_OK)
+            for (const k of M.HEAPU32.subarray(buf >> 2, (buf >> 2) + Math.min(64, b.u32(got)))) if (k < n) mask |= 1 << k;
+          masks.set(id, mask);
+        }
+        return { list, masks };
+      } finally { b.fn.x3d_projectors_free(pp); }
+    });
+    this.projectors = read.list;
+    for (const [id, mask] of read.masks) this.items.get(id).projectorMask = mask;
+    const build = imgs => {
+      if (gen !== this.projectorGen || this.destroyed) return;
+      const ok = imgs.map(im => im && im.rgba && im.width && im.height ? im : null);
+      if (this.projectorAtlas !== this.white) this.projectorAtlas.destroy();
+      this.projectorAtlas = this.white;
+      this.projectors.forEach(P => { P.region = [0, 1, 1, 0]; });
+      if (ok.some(Boolean)) {
+        const W = Math.max(...ok.map(im => im ? im.width : 1)), H = ok.reduce((h, im) => h + (im ? im.height : 0), 0);
+        const t = this.device.createTexture({ size: [W, H], format: 'rgba8unorm', usage: GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_DST });
+        let y = 0;
+        ok.forEach((im, i) => {
+          if (!im) return;
+          this.device.queue.writeTexture({ texture: t, origin: [0, y] }, im.rgba, { bytesPerRow: im.width * 4 }, [im.width, im.height]);
+          this.projectors[i].region = [y, im.width, im.height, 1]; y += im.height;
+        });
+        this.projectorAtlas = t;
+      }
+    };
+    const imgs = this.projectors.map(P => P.img);
+    build(imgs);
+    if (imgs.some(im => im && !im.rgba && im.urls.length)) {
+      const p = Promise.all(imgs.map(im => im && !im.rgba && im.urls.length ? this._decodeURL(im.urls, im.base) : im))
+        .then(dec => build(dec)).finally(() => this.pending.delete(p));
+      this.pending.add(p);
+    }
+  }
+
+  // Background panorama faces (front, back, left, right, top, bottom) into one atlas, CubeFace order.
+  _backgroundFaces(L) {
+    const gen = (L.bgGen = (L.bgGen || 0) + 1);
+    const order = [0, 1, 3, 2, 4, 5], src = new Array(6).fill(null);
+    L.env.faces.forEach((fc, k) => { src[order[k]] = fc; });
+    const build = imgs => {
+      if (gen !== L.bgGen || this.destroyed || L.dropped) return;
+      if (L.bgAtlas && L.bgAtlas !== this.white) L.bgAtlas.destroy();
+      const ok = imgs.map(im => im && im.rgba && im.width && im.height ? im : null);
+      L.bgFaces = src.map(() => [0, 1, 1, 0]);
+      L.bgAtlas = this.white;
+      if (ok.some(Boolean)) {
+        const W = Math.max(...ok.map(im => im ? im.width : 1)), H = ok.reduce((h, im) => h + (im ? im.height : 0), 0);
+        const t = this.device.createTexture({ size: [W, H], format: 'rgba8unorm', usage: GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_DST });
+        let y = 0;
+        ok.forEach((im, i) => {
+          if (!im) return;
+          this.device.queue.writeTexture({ texture: t, origin: [0, y] }, im.rgba.subarray(0, im.width * im.height * 4), { bytesPerRow: im.width * 4 }, [im.width, im.height]);
+          L.bgFaces[i] = [y, im.width, im.height, 1]; y += im.height;
+        });
+        L.bgAtlas = t;
+      }
+    };
+    build(src);
+    if (src.some(fc => fc && !fc.rgba && fc.urls.length)) {
+      const p = Promise.all(src.map(fc => fc && !fc.rgba && fc.urls.length ? this._decodeURL(fc.urls, fc.baseURL) : fc))
+        .then(build).finally(() => this.pending.delete(p));
+      this.pending.add(p);
+    }
+  }
+
+  _writeBackground(L, view, proj, target) {
+    const e = L.env, buf = new ArrayBuffer(BG_BYTES), f = new Float32Array(buf), u = new Uint32Array(buf);
+    f.set(mul(invert(Float32Array.from(e.orientation)), invert(view)), 0);
+    f[16] = proj[0]; f[17] = proj[5]; u[18] = proj[11] === 0 ? 1 : 0; f[19] = 1 - e.transparency;
+    const ramp = (cols, angs, o) => {
+      const nc = Math.min(16, cols.length / 3), na = Math.min(15, angs.length);
+      for (let i = 0; i < nc; i++) { f.set(cols.slice(i * 3, i * 3 + 3), o + i * 4); if (i >= 1 && i - 1 < na) f[o + i * 4 + 3] = angs[i - 1]; }
+      return [nc, na];
+    };
+    [u[20], u[21]] = ramp(e.skyColor, e.skyAngle, 24);
+    [u[22], u[23]] = ramp(e.groundColor, e.groundAngle, 88);
+    // a ground angle past the last colour still bounds the ground (CPU: groundAngle.back())
+    if (e.groundAngle.length && e.groundColor.length / 3 <= e.groundAngle.length) f[88 + Math.min(15, e.groundAngle.length) * 4 + 3] = e.groundAngle[e.groundAngle.length - 1];
+    const order = [0, 1, 3, 2, 4, 5];
+    L.bgFaces.forEach((r, i) => f.set(r, 152 + i * 4));
+    e.faces.forEach((fc, k) => { if (!fc) return; const o = 176 + order[k] * 4; u[o] = fc.repeatS ? 1 : 3; u[o + 1] = fc.repeatT ? 1 : 3; u[o + 2] = 1; });
+    this.device.queue.writeBuffer(target, 0, buf);
+    return this.device.createBindGroup({ layout: this.shared.bgLayout, entries: [{ binding: 0, resource: { buffer: target } },
+      { binding: 1, resource: L.bgAtlas.createView() }] });
+  }
+
   /** Pull the whole feed (snapshot) or the changes since the last call. */
   sync(full = false) {
     const br = this.browser, d = br.delta(full);
-    if (full) this.items.clear();
-    for (const id of d.removed) this.items.delete(id);
+    if (full) { for (const it of this.items.values()) this._releaseTextures(it.tex); this.items.clear(); }
+    for (const id of d.removed) { const it = this.items.get(id); if (it) this._releaseTextures(it.tex); this.items.delete(id); }
     const touched = new Set([...d.added, ...d.geometry, ...d.transform, ...d.material, ...d.skin]);
     if (d.lights) for (const id of this.items.keys()) touched.add(id);
     for (const id of touched) {
       const info = br.b.scoped(a => { const s = a.struct('x3d_item_info');
         br._check(br.b.fn.x3d_session_item_info(br.session, id, s)); return br.b.read('x3d_item_info', s); });
-      if (info.kind !== C.X3D_ITEM_MESH || info.role !== C.X3D_ITEM_VISUAL) continue;
-      this.items.set(id, { id, mesh: this._mesh(id), model: br.itemTransform(id), material: br.itemMaterial(id),
-        lights: this._itemLights(id), localFog: info.local_fog,
+      if (info.role !== C.X3D_ITEM_VISUAL) continue;
+      if (info.kind === C.X3D_ITEM_SPLATS || info.kind === C.X3D_ITEM_VOLUME) {
+        const old = this.items.get(id);
+        if (old) this._releaseTextures(old.tex);
+        this.items.set(id, info.kind === C.X3D_ITEM_SPLATS ? this._readSplats(id, info) : this._readVolume(id, info));
+        continue;
+      }
+      if (info.kind !== C.X3D_ITEM_MESH) continue;
+      const old = this.items.get(id);
+      if (old) this._releaseTextures(old.tex);
+      const mesh = this._mesh(id), material = br.itemMaterial(id);
+      this.items.set(id, { id, mesh, model: br.itemTransform(id), material, tex: this._itemTextures(id),
+        lights: this._itemLights(id), localFog: info.local_fog, layer: info.layer, viewport: Array.from(info.viewport),
+        clip: br.b.scoped(a => { const c = a.bytes(16); br._check(br.b.fn.x3d_session_item_clip(br.session, id, c)); return Array.from(br.M.HEAPF32.subarray(c >> 2, (c >> 2) + 4)); }),
         clipCount: Math.min(6, info.clip_plane_count), clipPlanes: Float32Array.from(info.clip_planes) });
     }
-    if (d.camera || full) { this.camera = br.camera(); this.unbound = !br.viewpoints().some(v => v.bound); }
+    if (d.camera || full) this.unbound = !br.viewpoints().some(v => v.bound);
+    // §35 layers: re-read each sync (cameras follow navigation); environments when they change.
+    const layers = br.layers(), envChanged = d.background || d.fog || full || layers.length !== this.layers.length;
+    if (envChanged) for (const L of this.layers) { L.dropped = true; if (L.bgAtlas && L.bgAtlas !== this.white) L.bgAtlas.destroy(); }
+    this.layers = layers.map((ld, i) => {
+      const L = envChanged ? { env: br.environment(i) } : this.layers[i];
+      Object.assign(L, { ordinal: ld.ordinal, viewport: Array.from(ld.viewport), headlight: !!ld.headlight, camera: ld.camera });
+      if (envChanged) this._backgroundFaces(L);
+      return L;
+    });
     if (d.lights || full) this.lights = br.lights();
+    if (d.lights || full || touched.size) this._readProjectors();
     if (d.background || d.fog || full) {
-      this.env = br.environment();
       this.localFogs = br.b.scoped(a => {
         const n = a.out(); br._check(br.b.fn.x3d_session_local_fog_count(br.session, n));
         const s = a.struct('x3d_local_fog_data'), list = [];
@@ -344,16 +2232,15 @@ export class X3DWebGPUView {
     return cam;
   }
 
-  _writeFrame(aspect) {
-    if (this.options.fitCamera && this.unbound) this.camera = this._fittedCamera();
+  _writeFrame(aspect, vw, vh, target, headlight) {
     const view = new Float32Array(this.camera.view), buf = new ArrayBuffer(FRAME_BYTES);
     const f = new Float32Array(buf), u = new Uint32Array(buf);
     f.set(view, 0); f.set(this._projection(aspect), 16);
     const e = this.env;
     const lights = this.lights.slice(0, MAX_LIGHTS);
-    u[32] = lights.length; u[33] = e.headlight ? 1 : 0;
+    u[32] = lights.length; u[33] = headlight ? 1 : 0; u[34] = this.projectors.length; f[36] = vw; f[37] = vh;
     const put = (slot, kind, dir, pos, color, ambient, radius, beam, cutoff, atten) => {
-      const o = 36 + slot * (LIGHT_BYTES / 4);
+      const o = LIGHTS_OFF / 4 + slot * (LIGHT_BYTES / 4);
       f.set(dir, o); f[o + 3] = kind; f.set(pos, o + 4); f[o + 7] = radius;
       f.set(color, o + 8); f[o + 11] = beam; f.set(ambient, o + 12); f[o + 15] = cutoff; f.set(atten, o + 16);
     };
@@ -364,7 +2251,16 @@ export class X3DWebGPUView {
         l.radius, l.beam_width, l.cut_off_angle, l.attenuation);
     });
     put(MAX_LIGHTS, 0, [0, 0, -1], [0, 0, 0], [1, 1, 1], [0, 0, 0], 0, 0, 0, [1, 0, 0]);   // §23.4.4 headlight
-    this.device.queue.writeBuffer(this.frameBuf, 0, buf);
+    this.projectors.forEach((P, i) => {
+      const o = PROJ_OFF / 4 + i * (PROJ_BYTES / 4), parallel = P.type === C.X3D_PROJECTOR_PARALLEL, im = P.img;
+      f.set(P.view, o); f.set(P.projection, o + 16); f.set(P.region || [0, 1, 1, 0], o + 32);
+      u[o + 36] = im ? im.wrap[0] : 1; u[o + 37] = im ? im.wrap[1] : 1; u[o + 38] = im ? im.mag : 1; u[o + 39] = parallel ? 1 : 0;
+      if (im) f.set(im.border, o + 40);
+      f[o + 44] = P.near_distance; f[o + 45] = P.far_distance;
+      f.set(parallel ? xformDir(view, P.direction) : xformPoint(view, P.location), o + 48);
+      f.set(P.color.map(c => c * P.intensity), o + 52); f.set(P.color.map(c => c * P.ambient_intensity), o + 56);
+    });
+    this.device.queue.writeBuffer(target, 0, buf);
     return view;
   }
 
@@ -375,14 +2271,21 @@ export class X3DWebGPUView {
     f.set(phys ? m.baseColor : m.diffuse, 32); f[35] = 1 - m.transparency;
     f.set(m.emissive, 36); f[39] = phys ? 0 : m.ambientIntensity;
     f.set(phys ? [0, 0, 0] : m.specular, 40); f[43] = m.shininess;
-    u[44] = unlit || it.mesh.topology !== C.X3D_TRIANGLES ? 1 : 0;
+    // §11.2.2.5: authored normals light lines and points; without them they take the unlit colour.
+    u[44] = unlit || (it.mesh.topology !== C.X3D_TRIANGLES && !it.mesh.hasNormals) ? 1 : phys ? 2 : 0;
+    f[84] = m.metallic ?? 1; f[85] = m.roughness ?? 1;
+    u[86] = it.mesh.glyph ? 1 : 0; u[87] = it.tex.texSlots.some(Boolean) ? 1 : 0;
+    f.set([...(unlit ? m.emissive : phys ? m.baseColor : m.diffuse), 1 - m.transparency], 88);
     u[45] = it.mesh.hasColors;
     let mask = 0; for (const li of it.lights) if (li < MAX_LIGHTS) mask |= 1 << li;
     u[46] = mask; u[47] = it.mesh.hasNormals ? 1 : 0;
     const fog = it.localFog >= 0 ? this.localFogs[it.localFog]
       : { color: this.env.fogColor, fog_type: this.env.fogType, visibility_range: this.env.fogVisibilityRange };
     if (fog && fog.visibility_range > 0) { f.set(fog.color, 48); f[51] = fog.fog_type === C.X3D_FOG_EXPONENTIAL ? 2 : 1; f[52] = fog.visibility_range; }
-    u[53] = it.clipCount; f.set(it.clipPlanes.subarray(0, 4 * it.clipCount), 56);
+    u[53] = it.clipCount;
+    u[54] = m.alphaMode === C.X3D_ALPHA_MASK ? 2 : 0; f[55] = m.alphaCutoff;
+    f[56] = m.normalScale ?? 1; f[57] = m.occlusionStrength ?? 1; u[58] = it.mesh.hasTc3 ? 1 : it.tex.boxDefault ? 2 : 0; u[59] = it.projectorMask || 0;
+    f.set(it.clipPlanes.subarray(0, 4 * it.clipCount), 60);
     this.device.queue.writeBuffer(this.itemBuf, slot * ITEM_BYTES, buf);
   }
 
@@ -393,36 +2296,136 @@ export class X3DWebGPUView {
 
   /** Encode one frame into `colorView` (and a matching depth view) of size w x h. */
   render(encoder, colorView, depthView, w, h) {
-    const view = this._writeFrame(w / h), e = this.env;
-    const sky = e.hasBackground && e.skyColor.length >= 3 ? e.skyColor.slice(0, 3) : this.options.clearColor;
+    const sky = this.options.clearColor;
     const items = [...this.items.values()];
     this._ensureItemBuffer(items.length);
-    const opaque = [], blended = [];
-    for (const it of items) (this._blended(it.material) ? blended : opaque).push(it);
-    const depthOf = it => xformPoint(view, xformPoint(it.model, [0, 0, 0]))[2];
-    blended.sort((a, b) => depthOf(a) - depthOf(b));            // far (more negative z) first
-    const order = [...opaque, ...blended];
-    order.forEach((it, i) => this._writeItem(i, it));
-    const pass = encoder.beginRenderPass({
-      colorAttachments: [{ view: colorView, loadOp: 'clear', storeOp: 'store', clearValue: { r: sky[0], g: sky[1], b: sky[2], a: 1 } }],
-      depthStencilAttachment: { view: depthView, depthLoadOp: 'clear', depthStoreOp: 'store', depthClearValue: 1 } });
-    pass.setBindGroup(0, this.frameGroup);
-    order.forEach((it, i) => {
-      const g = it.mesh;
-      pass.setPipeline(this._pipeline(g.topology, g.solid, g.ccw, this._blended(it.material)));
-      pass.setBindGroup(1, this.itemGroup, [i * ITEM_BYTES]);
-      pass.setVertexBuffer(0, g.vb);
-      if (g.ib) { pass.setIndexBuffer(g.ib, 'uint32'); pass.drawIndexed(g.count); } else pass.draw(g.count);
-    });
+    const flip = r => [r.x, h - r.y - r.height, r.width, r.height];   // lower-left regions to WebGPU's top-left
+    // Per layer (back to front): clear its depth, draw its Background, then its opaque and blended
+    // items, each projected into its own viewport and scissored by its Layout clip.
+    const plan = [];
+    let slot = 0, frames = 0, bgs = 0;
+    const layered = this.layers.length !== 1 || this.layers[0].ordinal !== 0;
+    for (const L of this.layers) {
+      const region = viewportRegion(L.viewport, w, h);
+      if (!region.width || !region.height) continue;
+      this.env = L.env; this.camera = L.camera;
+      if (!layered && this.options.fitCamera && this.unbound) this.camera = L.camera = this._fittedCamera();
+      const view = new Float32Array(this.camera.view);
+      const step = { region, bg: null, draws: [] };
+      if (L.env.hasBackground && L.bgAtlas)
+        step.bg = this._writeBackground(L, view, this._projection(region.width / region.height), this._pooled(this.bgPool, bgs++, BG_BYTES));
+      const mine = items.filter(it => it.layer === L.ordinal);
+      const opaque = [], blended = [], splats = [], volumes = [];
+      for (const it of mine) (it.splats ? splats : it.volume ? volumes : this._blended(it.material) ? blended : opaque).push(it);
+      // VolumeRender.hpp: back to front by eye depth of the placement origin; a disabled VolumeData style draws nothing.
+      step.volumes = [];
+      const proj = this._projection(region.width / region.height), viewProj = mul(proj, view);
+      volumes.sort((a, b) => xformPoint(view, xformPoint(a.model, [0, 0, 0]))[2] - xformPoint(view, xformPoint(b.model, [0, 0, 0]))[2]);
+      for (const it of volumes) {
+        const v = it.volume;
+        if (v.kind === C.X3D_VOLUME_DATA && v.styles[0] && !v.styles[0].enabled) continue;
+        const res = this._volumeResources(it);
+        if (!res) continue;
+        const rect = this._volumeRect(it, viewProj, region);
+        if (!rect.width || !rect.height) continue;
+        this._writeVolume(it, res, view, proj, [region.x, h - region.y - region.height, region.width, region.height], L.headlight);
+        step.volumes.push({ res, rect });
+      }
+      if (splats.length) {
+        const rec = this._splatRecords(splats, view);
+        if (rec.count) {
+          let sb = this.splatPool[plan.length];
+          if (!sb || sb.size < rec.data.byteLength) {
+            sb?.destroy();
+            sb = this.splatPool[plan.length] = this.device.createBuffer({ size: rec.data.byteLength, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST });
+          }
+          this.device.queue.writeBuffer(sb, 0, rec.data);
+          const fb = this._pooled(this.framePool, frames++, FRAME_BYTES);
+          this._writeFrame(region.width / region.height, region.width, region.height, fb, L.headlight);
+          step.splats = { count: rec.count, frame: this._frameGroup(fb),
+            group: this.device.createBindGroup({ layout: this.shared.splatLayout, entries: [{ binding: 0, resource: { buffer: sb } }] }) };
+        }
+      }
+      const depthOf = it => xformPoint(view, xformPoint(it.model, it.mesh.centroid))[2];   // SceneRender: mesh centroid
+      blended.sort((a, b) => depthOf(a) - depthOf(b));            // far (more negative z) first
+      const groups = new Map();
+      for (const it of [...opaque, ...blended]) {
+        const r = viewportRegion(it.viewport, w, h);
+        if (!r.width || !r.height) continue;
+        const key = `${r.x},${r.y},${r.width},${r.height}`;
+        let g = groups.get(key);
+        if (!g) {
+          const buf = this._pooled(this.framePool, frames++, FRAME_BYTES);
+          this._writeFrame(r.width / r.height, r.width, r.height, buf, L.headlight);
+          groups.set(key, g = { region: r, group: this._frameGroup(buf) });
+        }
+        const c = viewportRegion(it.clip, w, h, true);
+        const x0 = Math.max(r.x, c.x), y0 = Math.max(r.y, c.y), x1 = Math.min(r.x + r.width, c.x + c.width), y1 = Math.min(r.y + r.height, c.y + c.height);
+        if (x1 <= x0 || y1 <= y0) continue;
+        this._writeItem(slot, it);
+        step.draws.push({ it, slot: slot++, frame: g, scissor: { x: x0, y: y0, width: x1 - x0, height: y1 - y0 } });
+      }
+      plan.push(step);
+    }
+    // Volumes read the layer's depth: they draw in a pass whose depth attachment is read-only.
+    const begin = (first, readOnly) => encoder.beginRenderPass({
+      colorAttachments: [{ view: colorView, loadOp: first ? 'clear' : 'load', storeOp: 'store', clearValue: { r: sky[0], g: sky[1], b: sky[2], a: 1 } }],
+      depthStencilAttachment: readOnly ? { view: depthView, depthReadOnly: true }
+        : { view: depthView, depthLoadOp: first ? 'clear' : 'load', depthStoreOp: 'store', depthClearValue: 1 } });
+    let pass = begin(true, false);
+    for (const step of plan) {
+      pass.setViewport(...flip(step.region), 0, 1); pass.setScissorRect(...flip(step.region));
+      pass.setPipeline(this.shared.clearPipeline(this.format)); pass.draw(3);
+      if (step.bg) { pass.setPipeline(this.shared.bgPipeline(this.format)); pass.setBindGroup(0, step.bg); pass.draw(3); }
+      for (const { it, slot: i, frame, scissor } of step.draws) {
+        const g = it.mesh, r = frame.region;
+        pass.setViewport(...flip(r), 0, 1); pass.setScissorRect(...flip(scissor));
+        pass.setBindGroup(0, frame.group);
+        pass.setPipeline(this._pipeline(g.topology, g.solid, g.ccw, this._blended(it.material)));
+        pass.setBindGroup(1, this.itemGroup, [i * ITEM_BYTES]);
+        pass.setBindGroup(2, it.tex.texGroup);
+        if (g.topology !== C.X3D_TRIANGLES) {
+          if (!g.primGroup) continue;                 // cpu_raster draws only indexed lines and points
+          pass.setBindGroup(3, g.primGroup);
+          // one instance per segment, one vertex per possible step (the longest walk spans the viewport)
+          if (g.topology === C.X3D_LINES) pass.draw(Math.max(r.width, r.height) + 2, Math.floor(g.count / 2));
+          else pass.draw(g.count);
+          continue;
+        }
+        pass.setVertexBuffer(0, g.vb);
+        if (g.ib) { pass.setIndexBuffer(g.ib, 'uint32'); pass.drawIndexed(g.count); } else pass.draw(g.count);
+      }
+      if (step.volumes.length) {
+        pass.end(); pass = begin(false, true);
+        pass.setViewport(...flip(step.region), 0, 1);
+        pass.setPipeline(this.shared.volPipeline(this.format));
+        for (const { res, rect } of step.volumes) {
+          pass.setScissorRect(...flip(rect));
+          pass.setBindGroup(0, this.device.createBindGroup({ layout: this.shared.volLayout, entries: [
+            { binding: 0, resource: { buffer: res.buf } }, { binding: 1, resource: res.atlas.createView() }, { binding: 2, resource: depthView },
+            { binding: 3, resource: this.shared.linearClamp }] }));
+          pass.draw(3);
+        }
+      }
+      if (step.splats) {
+        pass.setViewport(...flip(step.region), 0, 1); pass.setScissorRect(...flip(step.region));
+        pass.setPipeline(this.shared.splatPipeline(this.format));
+        pass.setBindGroup(0, step.splats.frame); pass.setBindGroup(1, step.splats.group);
+        pass.draw(4, step.splats.count);
+      }
+      if (step.volumes.length) { pass.end(); pass = begin(false, false); }
+    }
     pass.end();
   }
+
 }
 
 /** Render the current feed into an offscreen w x h image; resolves to RGBA bytes, top row first. */
 export async function renderToPixels(view, w, h) {
   const d = view.device;
   const color = d.createTexture({ size: [w, h], format: view.format, usage: GPUTextureUsage.RENDER_ATTACHMENT | GPUTextureUsage.COPY_SRC });
-  const depth = d.createTexture({ size: [w, h], format: 'depth32float', usage: GPUTextureUsage.RENDER_ATTACHMENT });
+  // Volumes sample the depth buffer, so it is also a texture.
+  const depth = d.createTexture({ size: [w, h], format: 'depth32float', usage: GPUTextureUsage.RENDER_ATTACHMENT | GPUTextureUsage.TEXTURE_BINDING });
   const row = Math.ceil(w * 4 / 256) * 256;
   const out = d.createBuffer({ size: row * h, usage: GPUBufferUsage.COPY_DST | GPUBufferUsage.MAP_READ });
   const enc = d.createCommandEncoder();
