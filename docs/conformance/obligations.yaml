@@ -5941,6 +5941,11 @@
     - "native:view dependent: camera pose"
     - "native:transform system: world transforms build and propagate incrementally"
   remaining: Check the host's display axes and handedness with a scene that distinguishes all three axes.
+  sdk:
+    disposition: host
+    owner: "X3D application integrator"
+    configuration: "X3D 4.0 application consuming SDK default view and scene transforms"
+    acceptance: "Present an asymmetric XYZ axes scene in the default view and verify the right-handed arrangement and viewing direction along negative Z."
 
 - id: concepts-behavior-graph-edits
   source: 4.3.7/prose/1
@@ -7734,6 +7739,11 @@
   summary: "IndexedQuadSet uses solid to control whether the back of a quad is rendered."
   evidence: ["scene:CADGeometry/indexed-quad-set:items.Quads.solid"]
   remaining: "Check the two directions from a host rasterizer and picking backend."
+  sdk:
+    disposition: host
+    owner: "Renderer integration maintainer"
+    configuration: "X3D 4.0 CADGeometry renderer with front and back face tests enabled"
+    acceptance: "Render IndexedQuadSet from both sides with solid TRUE and FALSE, and verify visible colors on the applicable sides."
 
 - id: cad-prose-quad-grouping
   source: 32.4.6@28d370546568
@@ -7765,6 +7775,11 @@
   summary: "QuadSet uses solid to control whether the back of a quad is rendered."
   evidence: ["scene:CADGeometry/quad-set:items.Quads.solid"]
   remaining: "Verify backface behavior in configured hosts."
+  sdk:
+    disposition: host
+    owner: "Renderer integration maintainer"
+    configuration: "X3D 4.0 CADGeometry renderer with front and back face tests enabled"
+    acceptance: "Render QuadSet from both sides with solid TRUE and FALSE, and verify visible colors on the applicable sides."
 
 - id: cad-prose-level-1
   source: 32.5/table-32.2/2
@@ -10063,6 +10078,11 @@
   summary: "A filled planar face viewed edge-on has no visible area."
   evidence: ["scene:Geometry2D/planar-geometry-follows-spatial-transforms:items.Panel.worldMax"]
   remaining: "Exercise edge-on rendering and picking in both host consumers."
+  sdk:
+    disposition: host
+    owner: "Renderer integration maintainer"
+    configuration: "X3D 4.0 Geometry2D renderer with a planar face at an edge-on view"
+    acceptance: "Render the same visible face first head-on and then edge-on. Verify the edge-on case covers no pixels."
 
 - id: geometry2d-prose-appearance
   source: 14.2.4/prose/1
@@ -10139,6 +10159,11 @@
   summary: "ArcClose2D maps an upright image over the exact shape bounds."
   evidence: ["native:geom2d: ArcClose2D textures span the exact shape's box", "model:ArcClose2D.face-texcoord"]
   remaining: "Verify matching image orientation on both faces and exercise a nontrivial TextureTransform in a host."
+  sdk:
+    disposition: host
+    owner: "Renderer integration maintainer"
+    configuration: "X3D 4.0 Geometry2D renderer applying extracted texture coordinates"
+    acceptance: "Render both visible sides of ArcClose2D using asymmetrical labeled texels and a nontrivial TextureTransform. Confirm upright placement relative to the clamped arc and closure bounds."
 
 - id: geometry2d-prose-circle-radius
   source: 14.3.3@8616fc0ef742
@@ -10186,6 +10211,11 @@
   summary: "Disk2D maps an upright image over the outer disk square."
   evidence: ["model:Disk2D.face-texcoord"]
   remaining: "Exercise front and back sampling with asymmetric pixels and a TextureTransform."
+  sdk:
+    disposition: host
+    owner: "Renderer integration maintainer"
+    configuration: "X3D 4.0 Geometry2D renderer applying extracted texture coordinates"
+    acceptance: "Render both visible sides of Disk2D using asymmetrical labeled texels and a nontrivial TextureTransform. Confirm upright placement relative to the exact square of the outer disk."
 
 - id: geometry2d-prose-polyline
   source: 14.3.5/prose/1
@@ -10223,6 +10253,11 @@
   summary: "Rectangle2D maps upright coordinates from its full extents and allows TextureTransform to affect placement."
   evidence: ["model:Rectangle2D.face-texcoord"]
   remaining: "Check both faces in rendered asymmetric textures with a transform."
+  sdk:
+    disposition: host
+    owner: "Renderer integration maintainer"
+    configuration: "X3D 4.0 Geometry2D renderer applying extracted texture coordinates"
+    acceptance: "Render both visible sides of Rectangle2D using asymmetrical labeled texels and a nontrivial TextureTransform. Confirm upright placement relative to the full rectangle extents."
 
 - id: geometry2d-prose-triangles-count
   source: 14.3.8@a4e9191a55c0
@@ -10245,6 +10280,11 @@
   summary: "TriangleSet2D supplies upright face coordinates and allows a TextureTransform to affect them."
   evidence: ["model:TriangleSet2D.face-texcoord"]
   remaining: "Check front and back renders with an asymmetric image and transform."
+  sdk:
+    disposition: host
+    owner: "Renderer integration maintainer"
+    configuration: "X3D 4.0 Geometry2D renderer applying extracted texture coordinates"
+    acceptance: "Render both visible sides of TriangleSet2D using asymmetrical labeled texels and a nontrivial TextureTransform. Confirm upright placement relative to the combined bounds of the authored triangles."
 
 - id: geometry2d-prose-level-1
   source: 14.4/table-14.2/2
@@ -10553,6 +10593,11 @@
   summary: "Intersection uses the host-supplied bearing, and the closest intersected geometry is eligible for activation."
   evidence: ["native:pointing sensor: nearest geometry"]
   remaining: "Verify pointing-device motion and contact from a configured three-dimensional input device."
+  sdk:
+    disposition: host
+    owner: "Pointer device integration maintainer"
+    configuration: "X3D 4.0 application using a three-dimensional pointing device provided by the host"
+    acceptance: "Use the physical device to send a bearing through two sensor targets. Verify that the device contact follows its movement and activates the nearest eligible target."
 
 - id: pointing-prose-interfaces
   source: 20.3.2/grammar/1
@@ -17224,6 +17269,11 @@
   summary: "The solid fields on Box, Cone, Cylinder and Sphere determine whether their inner faces are visible."
   evidence: ["model:Box.solid", "model:Cone.solid", "model:Cylinder.solid", "model:Sphere.solid"]
   remaining: "Render each primitive from inside with both solid settings."
+  sdk:
+    disposition: host
+    owner: "Renderer integration maintainer"
+    configuration: "X3D 4.0 Geometry3D renderer with primitive face culling"
+    acceptance: "Place the viewer inside each Box, Cone, Cylinder and Sphere and check inner-face visibility with both solid settings."
 
 - id: geometry3d-prose-grid-lattice
   source: 13.3.4/prose/2
@@ -17524,6 +17574,11 @@
   summary: "Solid NURBS surfaces display their counterclockwise side in the specified u-v quad order."
   evidence: ["native:nurbs_surface_planar_normals"]
   remaining: "Render both solid settings from front and rear on a curved surface."
+  sdk:
+    disposition: host
+    owner: "Renderer integration maintainer"
+    configuration: "X3D 4.0 NURBS renderer using SDK tessellated surfaces"
+    acceptance: "Render a curved counterclockwise surface from its front and rear with both solid settings and compare visible coverage."
 
 - id: nurbs-prose-contour-segments
   source: 27.4.1/prose/1
@@ -19277,6 +19332,11 @@
   status: gap
   summary: "Level 4 makes ColorRGBA alpha support mandatory."
   remaining: "Exercise actual RGBA compositing in a claimed level 4 host."
+  sdk:
+    disposition: host
+    owner: "Renderer integration maintainer"
+    configuration: "X3D 4.0 application claiming Rendering level 4"
+    acceptance: "Composite overlapping primitives that use ColorRGBA data. Sample fully opaque, fully transparent and partially transparent vertex colors across face interiors."
 
 - id: rendering-prose-level-five
   source: 11.5/table-11.2/32
