@@ -273,3 +273,104 @@ TEST_CASE("positional light falloff uses all axes of a nonuniform ancestor frame
   CHECK(wide.beamWidth == wide.cutOffAngle);
   CHECK(extract::lightFalloff(wide, toWorld(side, 0, depth)) == doctest::Approx(0.125f));
 }
+
+TEST_CASE("light system: ambientIntensity pass-through for PointLight and SpotLight") {
+  // X3D 4.0 §17.2.1.1/prose/7: "All light sources contain an intensity, a color,
+  // and an ambientIntensity field ... the ambientIntensity specifies the intensity
+  // of the ambient emission from the light." The pass-through must hold for every
+  // light source node type, not only DirectionalLight.
+  for (const std::string node : {"PointLight", "SpotLight"}) {
+    CAPTURE(node);
+    auto light = createX3DNode(node);
+    setF(light, "color", std::any(SFColor{0.2f, 0.4f, 0.6f}));
+    setF(light, "intensity", std::any(0.5f));
+    setF(light, "ambientIntensity", std::any(0.35f));
+    Scene scene;
+    scene.addRootNode(light);
+    X3DExecutionContext ctx;
+    ctx.buildSceneGraph(scene);
+    extract::LightSystem ls;
+    auto lights = ls.collect(scene, ctx.geoProjection());
+    REQUIRE((lights.size() == 1));
+    const extract::LightDesc &L = lights[0];
+    CHECK((feq(L.color.r, 0.2f) && feq(L.color.g, 0.4f) && feq(L.color.b, 0.6f)));
+    CHECK((feq(L.intensity, 0.5f)));
+    CHECK((feq(L.ambientIntensity, 0.35f)));
+
+    // Boundary of the ambient range: 0.0 is the last value below the range and
+    // 1.0 the last valid one; the authored value must still be carried through.
+    setF(light, "ambientIntensity", std::any(1.0f));
+    ctx.buildSceneGraph(scene);
+    auto upper = ls.collect(scene, ctx.geoProjection());
+    REQUIRE((upper.size() == 1));
+    CHECK((feq(upper[0].ambientIntensity, 1.0f)));
+    setF(light, "ambientIntensity", std::any(0.0f));
+    ctx.buildSceneGraph(scene);
+    auto lower = ls.collect(scene, ctx.geoProjection());
+    REQUIRE((lower.size() == 1));
+    CHECK((feq(lower[0].ambientIntensity, 0.0f)));
+  }
+}
+
+TEST_CASE("spot light direction follows ancestor rotation") {
+  auto parent = createX3DNode("Transform");
+  setF(parent, "rotation", std::any(SFRotation{0, 1, 0, 1.57079632679f}));
+  setF(parent, "translation", std::any(SFVec3f{4, 6, 8}));
+  auto spot = createX3DNode("SpotLight");
+  setF(spot, "radius", std::any(3.0f));
+  setF(spot, "beamWidth", std::any(0.25f));
+  setF(spot, "cutOffAngle", std::any(0.5f));
+  addChild(parent, spot);
+  Scene scene;
+  scene.addRootNode(parent);
+  const auto lights = extract::LightSystem{}.collect(scene, geo::builtinProjection());
+  REQUIRE(lights.size() == 1);
+  const auto &s = lights[0];
+  CHECK(s.worldLocation.x == doctest::Approx(4));
+  CHECK(s.worldLocation.y == doctest::Approx(6));
+  CHECK(s.worldLocation.z == doctest::Approx(8));
+  // local direction (0,0,-1) rotated by +90 deg about Y is (-1,0,0)
+  CHECK(s.worldDirection.x == doctest::Approx(-1));
+  CHECK(s.worldDirection.y == doctest::Approx(0));
+  CHECK(s.worldDirection.z == doctest::Approx(0));
+  // on the rotated cone axis, inside the radius: full factor
+  CHECK(extract::lightFalloff(s, {2, 6, 8}) == doctest::Approx(1.0f));
+  // 0.3 rad off the rotated axis: (0.3-0.5)/(0.25-0.5) = 0.8
+  const float a = 0.3f;
+  CHECK(extract::lightFalloff(s, {4 - 2 * std::cos(a), 6 + 2 * std::sin(a), 8}) ==
+        doctest::Approx(0.8f));
+  // the un-rotated local axis is 90 deg away: outside the cone
+  CHECK(extract::lightFalloff(s, {4, 6, 6}) == 0);
+  // beyond the radius along the rotated axis
+  CHECK(extract::lightFalloff(s, {0, 6, 8}) == 0);
+}
+
+TEST_CASE("light system: PointLight shadow controls: defaults + authored (X3D 4.0 §17.4.2)") {
+  // Default (spec §17.4.2 grammar): shadows FALSE, shadowIntensity 1.
+  auto pl = createX3DNode("PointLight");
+  Scene scene;
+  scene.addRootNode(pl);
+  X3DExecutionContext ctx;
+  ctx.buildSceneGraph(scene);
+  extract::LightSystem ls;
+  auto lights = ls.collect(scene, ctx.geoProjection());
+  REQUIRE((lights.size() == 1));
+  CHECK((lights[0].type == extract::LightDesc::Type::Point));
+  CHECK((lights[0].shadows == false));
+  CHECK((feq(lights[0].shadowIntensity, 1.0f)));
+
+  // Authored: a PointLight opts into shadows at reduced intensity.
+  auto pl2 = createX3DNode("PointLight");
+  setF(pl2, "shadows", std::any(true));
+  setF(pl2, "shadowIntensity", std::any(0.35f));
+  Scene scene2;
+  scene2.addRootNode(pl2);
+  X3DExecutionContext ctx2;
+  ctx2.buildSceneGraph(scene2);
+  extract::LightSystem ls2;
+  auto lights2 = ls2.collect(scene2, ctx2.geoProjection());
+  REQUIRE((lights2.size() == 1));
+  CHECK((lights2[0].type == extract::LightDesc::Type::Point));
+  CHECK((lights2[0].shadows == true));
+  CHECK((feq(lights2[0].shadowIntensity, 0.35f)));
+}

@@ -175,7 +175,7 @@ public:
 private:
   SFString _description{};
 
-  SFTime _elapsedTime{};
+  SFTime _elapsedTime{-1.0};
 
   SFBool _isActive{};
 

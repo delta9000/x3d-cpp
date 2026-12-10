@@ -357,7 +357,8 @@ TEST_CASE("AudioClip loads replacement URLs and enters decoded PCM at its curren
   REQUIRE(ctx.writeField(clip.get(), "load", SFBool{false}) == FieldWriteResult::Ok);
   CHECK(blockAt(1.75, 1) == MFFloat{0.0f});
   CHECK(clip->getDuration_changed() == -1.0);
-  CHECK(durations == std::vector<SFTime>{-1.0, 1.0, -1.0, 2.0, -1.0});
+  // The pending first load leaves the initial -1 unchanged, so it sends nothing.
+  CHECK(durations == std::vector<SFTime>{1.0, -1.0, 2.0, -1.0});
 }
 
 TEST_CASE("AudioClip resumes PCM at scene time across skipped audio pulls") {

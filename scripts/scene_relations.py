@@ -314,19 +314,20 @@ def shift(case: suite.Case, text: str) -> Variant:
                         for v in value.replace(",", " ").split())
 
     def restore(result: dict) -> dict:
-        # The trace lists a field when its value changes. An output that
-        # starts at 0 and is first sent the time 0 does not change in the
-        # original run; under the shift it does, so that entry is dropped.
-        sent: set[str] = set()
-        for tick in result["ticks"]:
+        # Time outputs start at -1 (§5.3.15), so a first send of the start
+        # time is a change in both runs. One exception: the read binds the
+        # default bindables and stamps bindTime with the clock before the
+        # first tick, which is 0 in both runs (§23.3.1 case 1). The original
+        # run's first-tick bindTime of 0 is then no change; the shifted run's
+        # is, so that entry is dropped.
+        start = float(case.doc["run"].get("t0", 0))
+        for i, tick in enumerate(result["ticks"]):
             changes = []
             for name, value in tick["changes"]:
-                fld = kind(name)
-                if fld:
+                if kind(name):
                     value = earlier(value)
-                    first = name not in sent
-                    sent.add(name)
-                    if first and fld not in SCHEDULE and float(value) == 0:
+                    if (i == 0 and name.endswith(".bindTime") and start == 0
+                            and float(value) == 0):
                         continue
                 changes.append([name, value])
             tick["changes"] = changes

@@ -431,7 +431,11 @@ SFImage toSFImage(JSContext *c, JSValueConst obj, std::size_t &pixelBudget) {
 // caller wraps it or hands it where QuickJS takes ownership). Mirrors the
 // Duktape backend's ecmascript::pushValue case-for-case.
 
-JSValue pushValue(JSContext *ctx, const std::any &v, X3DFieldType type) {
+JSValue pushValue(JSContext *ctx, const std::any &value, X3DFieldType type) {
+  // An empty value reads as the type's §5.3 default (SFTime -1, identity
+  // matrices, ...); the per-case fallbacks cover the types it leaves empty.
+  const std::any defaulted = value.has_value() ? std::any{} : fieldTypeDefault(type);
+  const std::any &v = value.has_value() ? value : defaulted;
   const bool has = v.has_value();
   switch (type) {
     // scalars
@@ -475,7 +479,7 @@ JSValue pushValue(JSContext *ctx, const std::any &v, X3DFieldType type) {
                              has ? std::any_cast<SFColorRGBA>(v) : SFColorRGBA{});
     case X3DFieldType::SFRotation:
       return pushSFRotation(ctx,
-                            has ? std::any_cast<SFRotation>(v) : SFRotation{});
+                            has ? std::any_cast<SFRotation>(v) : SFRotation{0, 0, 1, 0});
     case X3DFieldType::SFNode:
       return pushNode(ctx, has ? std::any_cast<SFNode>(v) : SFNode{});
     // MF

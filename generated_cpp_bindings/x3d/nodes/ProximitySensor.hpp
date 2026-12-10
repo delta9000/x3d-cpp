@@ -158,11 +158,11 @@ private:
 
   SFVec3f _centerOfRotation_changed{};
 
-  SFTime _enterTime{};
+  SFTime _enterTime{-1.0};
 
-  SFTime _exitTime{};
+  SFTime _exitTime{-1.0};
 
-  SFRotation _orientation_changed{};
+  SFRotation _orientation_changed{SFRotation{0, 0, 1, 0}};
 
   SFVec3f _position_changed{};
 };

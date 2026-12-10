@@ -19,6 +19,8 @@
 #include "x3d/nodes/NurbsPositionInterpolator.hpp"
 #include "x3d/nodes/NurbsOrientationInterpolator.hpp"
 #include "x3d/nodes/NurbsSurfaceInterpolator.hpp"
+#include "x3d/nodes/OrientationInterpolator.hpp"
+#include "x3d/nodes/PositionInterpolator.hpp"
 
 #include "X3DDocument.hpp" // out-of-line Scene::addRootNode definition
 #include "x3d/nodes/X3DNodeFactory.hpp"
@@ -417,6 +419,28 @@ TEST_CASE("interpolator_initial_value_readback") {
   SplineInterpolatorSystem<SplineScalarInterpolator, float> splineSystem;
   splineSystem.attach(&spline, ctx);
   CHECK(feq(spline.getValue_changed(), 5.0f));
+}
+
+TEST_CASE("interpolators with an empty keyValue read back the field type default") {
+  X3DExecutionContext ctx;
+  ScalarInterpolator scalar;
+  InterpolatorSystem<ScalarInterpolator, float> scalarSystem(
+      [](const float &a, const float &b, float t) { return lerpf(a, b, t); });
+  scalarSystem.attach(&scalar, ctx);
+  CHECK(feq(scalar.getValue_changed(), 0.0f));
+
+  PositionInterpolator position;
+  InterpolatorSystem<PositionInterpolator, SFVec3f> positionSystem(
+      [](const SFVec3f &a, const SFVec3f &b, float t) { return lerpVec3(a, b, t); });
+  positionSystem.attach(&position, ctx);
+  CHECK((position.getValue_changed() == SFVec3f{0, 0, 0}));
+
+  // Table 5.1: the SFRotation default is 0 0 1 0, not a zero axis.
+  OrientationInterpolator orientation;
+  InterpolatorSystem<OrientationInterpolator, SFRotation> orientationSystem(
+      [](const SFRotation &a, const SFRotation &b, float t) { return slerpRotation(a, b, t); });
+  orientationSystem.attach(&orientation, ctx);
+  CHECK((orientation.getValue_changed() == SFRotation{0, 0, 1, 0}));
 }
 
 TEST_CASE("Interchange capacity: 1000 keys with 15000 coordinates per key") {

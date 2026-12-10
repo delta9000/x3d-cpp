@@ -99,7 +99,7 @@ public:
 private:
   SFRotation _offset{SFRotation{0, 1, 0, 0}};
 
-  SFRotation _rotation_changed{};
+  SFRotation _rotation_changed{SFRotation{0, 0, 1, 0}};
 };
 
 } // namespace x3d::nodes

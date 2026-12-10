@@ -175,3 +175,29 @@ TEST_CASE("SpatialSound priority ranks with Sound priority") {
   CHECK_FALSE(sys.voices()[1].playing);
   CHECK(level(sys, sys.voices()[1].destination) < 1e-6);
 }
+
+TEST_CASE("voices at priority exactly 0.5 get no recency preference; just above 0.5 they do") {
+  // Returns true when the older, louder voice ranks first. Recency would put
+  // the newer, quieter voice first; level would put the older voice first.
+  auto olderRanksFirst = [](float priority) {
+    SoundSystem sys(std::make_shared<BuiltinDspBackend>());
+    X3DExecutionContext ctx;
+    ctx.setViewerWorldPose(Mat4::identity());
+    Voice older = voice(priority, 0.0);                    // at the listener, started first
+    Voice newer = voice(priority, 8.0, SFVec3f{0, 0, 5});  // quieter, started later
+    sys.attach(older.sound.get(), ctx);
+    sys.attach(newer.sound.get(), ctx);
+    sys.update(10.0, ctx);
+
+    const auto &voices = sys.voices();
+    REQUIRE(voices.size() == 2);
+    // Level breaks the tie at or below 0.5; above 0.5 recency overrides level.
+    if (priority > 0.5f) CHECK(voices[0].level < voices[1].level);
+    else CHECK(voices[0].level > voices[1].level);
+    return voices[0].node == older.sound.get();
+  };
+
+  CHECK(olderRanksFirst(0.4f));   // below 0.5: level decides
+  CHECK(olderRanksFirst(0.5f));   // exactly 0.5 is not above 0.5: level decides
+  CHECK_FALSE(olderRanksFirst(0.51f)); // above 0.5: recency decides
+}

@@ -870,3 +870,36 @@ TEST_CASE("texture extract: texture3DBoxDefault and the 2D fallback") {
   CHECK(feq(texCoords3Of(m, true)[0].z, 0.0f)); // front (+z) is R = 0
   CHECK(feq(texCoords3Of(m, true)[2].z, 1.0f));
 }
+
+TEST_CASE("texture extract: empty texCoordIndex falls back to coordIndex") {
+  // §13.3.6/prose/20: with texCoordIndex empty, the coordIndex array chooses the
+  // texture coordinates. The face below reorders the vertices (2 0 1), so the
+  // fallback must follow coordIndex, not the positional order of the corners.
+  auto coord = createX3DNode("Coordinate");
+  setF(coord, "point", std::any(std::vector<SFVec3f>{{0, 0, 0}, {2, 0, 0}, {2, 1, 0}}));
+  auto tc = createX3DNode("TextureCoordinate");
+  setF(tc, "point", std::any(std::vector<SFVec2f>{{0.1f, 0.2f}, {0.9f, 0.8f}, {0.3f, 0.4f}}));
+  auto ifs = createX3DNode("IndexedFaceSet");
+  setF(ifs, "coord", std::any(std::shared_ptr<X3DNode>(coord)));
+  setF(ifs, "texCoord", std::any(std::shared_ptr<X3DNode>(tc)));
+  setF(ifs, "coordIndex", std::any(std::vector<int>{2, 0, 1, -1}));
+  MeshData m = buildLocalMesh(ifs.get(), geo::builtinProjection());
+  REQUIRE(m.texcoords.size() == m.positions.size());
+  REQUIRE(m.positions.size() == 3);
+  // coordIndex 2 0 1: corner 0 is coordinate 2 -> point 2, corner 1 is
+  // coordinate 0 -> point 0, corner 2 is coordinate 1 -> point 1. Positional
+  // order would instead give points 0, 1, 2, so these values discriminate.
+  CHECK((feq(m.texcoords[0].x, 0.3f) && feq(m.texcoords[0].y, 0.4f)));
+  CHECK((feq(m.texcoords[1].x, 0.1f) && feq(m.texcoords[1].y, 0.2f)));
+  CHECK((feq(m.texcoords[2].x, 0.9f) && feq(m.texcoords[2].y, 0.8f)));
+
+  // Boundary of the fallback: an explicit texCoordIndex overrides coordIndex
+  // (§13.3.6/prose/19), so the same document with texCoordIndex='0 1 2 -1'
+  // selects the coordinates in positional order instead.
+  setF(ifs, "texCoordIndex", std::any(std::vector<int>{0, 1, 2, -1}));
+  MeshData m2 = buildLocalMesh(ifs.get(), geo::builtinProjection());
+  REQUIRE(m2.texcoords.size() == m2.positions.size());
+  CHECK((feq(m2.texcoords[0].x, 0.1f) && feq(m2.texcoords[0].y, 0.2f)));
+  CHECK((feq(m2.texcoords[1].x, 0.9f) && feq(m2.texcoords[1].y, 0.8f)));
+  CHECK((feq(m2.texcoords[2].x, 0.3f) && feq(m2.texcoords[2].y, 0.4f)));
+}

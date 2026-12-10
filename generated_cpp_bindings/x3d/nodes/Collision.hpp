@@ -101,7 +101,7 @@ public:
   void accept(NodeVisitor &visitor) const override;
 
 private:
-  SFTime _collideTime{};
+  SFTime _collideTime{-1.0};
 
   SFNode _proxy{nullptr};
 };

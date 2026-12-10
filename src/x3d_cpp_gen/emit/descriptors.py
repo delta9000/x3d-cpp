@@ -219,6 +219,22 @@ class FieldDescriptor:
         return self.default_init_expr is not None
 
     @property
+    def type_default_expr(self) -> Optional[str]:
+        """Member initializer for a field without a spec default.
+
+        Most types value-initialize to their §5.3 uninitialized default. Two do
+        not: SFRotation (``{}`` is the degenerate 0 0 0 0, so outputs such as
+        ``OrientationInterpolator.value_changed`` start at 0 0 1 0) and SFTime
+        (``{}`` is 0, a valid timestamp; outputs such as ``TouchSensor.touchTime``
+        start at -1).
+        """
+        if self.x3d_type is X3DType.SFRotation:
+            return "SFRotation{0, 0, 1, 0}"
+        if self.x3d_type is X3DType.SFTime:
+            return "-1.0"
+        return None
+
+    @property
     def has_constraints(self) -> bool:
         return self.constraint_checks is not None
 

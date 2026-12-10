@@ -1658,7 +1658,7 @@ private:
 
   SFVec3f _center{SFVec3f{0, 0, 0}};
 
-  SFTime _collideTime{};
+  SFTime _collideTime{-1.0};
 
   SFInt32 _collisionType{0};
 
@@ -1666,7 +1666,7 @@ private:
 
   SFString _description{};
 
-  SFTime _detonateTime{};
+  SFTime _detonateTime{-1.0};
 
   SFVec3f _detonationLocation{SFVec3f{0, 0, 0}};
 
@@ -1704,7 +1704,7 @@ private:
 
   SFBool _fired2{false};
 
-  SFTime _firedTime{};
+  SFTime _firedTime{-1.0};
 
   SFInt32 _fireMissionIndex{0};
 
@@ -1820,7 +1820,7 @@ private:
 
   SFInt32 _siteID{0};
 
-  SFTime _timestamp{};
+  SFTime _timestamp{-1.0};
 
   SFVec3f _translation{SFVec3f{0, 0, 0}};
 

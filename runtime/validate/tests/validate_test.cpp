@@ -209,6 +209,31 @@ TEST_CASE("validate checks expanded SpotLight literals and IS values in their so
   CHECK(tooWide.front().message.find("cutOffAngle") != std::string::npos);
 }
 
+TEST_CASE("validate rejects non-positive SpotLight beamWidth delivered through a PROTO IS connection") {
+  const auto instance = [](std::string_view defaultBeam, std::string_view override) {
+    const auto overrideElement = override.empty() ? std::string{} :
+        "<fieldValue name='beam' value='" + std::string(override) + "'/>";
+    return sdk::parseDocument(
+        "<X3D profile='Immersive' version='4.0'><Scene>"
+        "<ProtoDeclare name='Lamp'><ProtoInterface>"
+        "<field name='beam' type='SFFloat' accessType='inputOutput' value='" +
+        std::string(defaultBeam) + "'/></ProtoInterface><ProtoBody>"
+        "<SpotLight beamWidth='0.5'><IS><connect nodeField='beamWidth' protoField='beam'/>"
+        "</IS></SpotLight></ProtoBody></ProtoDeclare>"
+        "<ProtoInstance name='Lamp' DEF='Light'>" + overrideElement +
+        "</ProtoInstance></Scene></X3D>");
+  };
+
+  CHECK(only(instance("0.5", ""), Category::Range).empty());
+  CHECK(only(instance("0.5", "0.5"), Category::Range).empty());
+  for (const std::string override : {"0", "-1"}) {
+    CAPTURE(override);
+    const auto diags = only(instance("0.5", override), Category::Range);
+    REQUIRE(diags.size() == 1);
+    CHECK(diags.front().message.find("beamWidth") != std::string::npos);
+  }
+}
+
 TEST_CASE("validate reports ROUTEs to or from StaticGroup descendants") {
   const auto issues = routeDiags(R"(<X3D version="4.0" profile="Full"><Scene>)"
       R"(<Transform DEF="Live"/><StaticGroup>)"
@@ -4504,6 +4529,25 @@ TEST_CASE("validate checks authored Normal vectors have unit length") {
   }
 }
 
+TEST_CASE("Immersive and Full limit Extrusion crossSection points times spine points to 2,500") {
+  const auto extrusion = [](const std::string &profile, int spinePoints) {
+    std::string crossSection, spine;
+    for (int i = 0; i < 50; ++i) crossSection += std::to_string(i) + " 0 ";
+    for (int i = 0; i < spinePoints; ++i) spine += "0 " + std::to_string(i) + " 0 ";
+    const std::string xml = "<X3D version='4.0' profile='" + profile + "'><Scene><Shape><Extrusion crossSection='" +
+        crossSection + "' spine='" + spine + "'/></Shape></Scene></X3D>";
+    return only(parse(xml.c_str()), Category::Range);
+  };
+  for (const std::string profile : {"Immersive", "Full"}) {
+    CAPTURE(profile);
+    CHECK(extrusion(profile, 50).empty());  // 50 x 50 = 2,500
+    const auto over = extrusion(profile, 51);  // 50 x 51 = 2,550
+    REQUIRE(over.size() == 1);
+    CHECK(over.front().message ==
+          "Extrusion.crossSection allows at most 2,500 crossSection points times spine points in " + profile);
+  }
+}
+
 TEST_CASE("Immersive, Full and MedicalInterchange limit IndexedFaceSet index fields") {
   const auto mesh = [](const std::string &profile, const std::string &attributes) {
     const std::string xml = "<X3D version='4.0' profile='" + profile + "'><Scene>"
@@ -4527,6 +4571,15 @@ TEST_CASE("Immersive, Full and MedicalInterchange limit IndexedFaceSet index fie
     const auto longFace = only(mesh(profile, "coordIndex='0 1 2 3 4 5 6 7 8 9 10 -1'"), Category::Range);
     REQUIRE(longFace.size() == 1);
     CHECK(longFace.front().message.ends_with("at most 10 vertices per face"));
+
+    // Tables E.3, F.3 and M.3 also cap the face count at 5,000. Below the
+    // 15,000-entry index cap only short faces can reach that boundary.
+    std::string shortFaces;
+    for (int i = 0; i < 5000; ++i) shortFaces += "0 -1 ";
+    CHECK(only(mesh(profile, "coordIndex='" + shortFaces + "'"), Category::Range).empty());
+    const auto tooManyFaces = only(mesh(profile, "coordIndex='" + shortFaces + "0 -1'"), Category::Range);
+    REQUIRE(tooManyFaces.size() == 1);
+    CHECK(tooManyFaces.front().message.ends_with("at most 5,000 faces"));
   }
   CHECK(only(mesh("Interchange", "coordIndex='" + atLimit + "'"), Category::Range).empty());
 }
@@ -4869,4 +4922,59 @@ TEST_CASE("Annex array capacities preserve larger geometry and texture overrides
   const auto textures = annexRepeated("<PixelTexture/>", 512);
   CHECK(only(annexArrayDocument("MedicalInterchange", "<ComposedTexture3D>" + textures +
                                "</ComposedTexture3D>"), Category::Range).empty());
+}
+
+TEST_CASE("EnvironmentLight is rejected when Lighting is declared below level 3") {
+  const auto document = [](int level, std::string_view version) {
+    return sdk::parseDocument("<X3D version='" + std::string(version) + "' profile='Core'>"
+        "<head><component name='Lighting' level='" + std::to_string(level) +
+        "'/></head><Scene><EnvironmentLight/></Scene></X3D>");
+  };
+  // Table 17.6 places EnvironmentLight at Lighting level 3 only.
+  for (int level = 1; level <= 2; ++level) {
+    CAPTURE(level);
+    const auto diags = only(document(level, "4.1"), Category::ProfileExceeded);
+    REQUIRE(diags.size() == 1);
+    CHECK(diags.front().message ==
+          "component Lighting:3 exceeds declared profile Core (nodes: EnvironmentLight)");
+  }
+  // Level 3 admits EnvironmentLight (4.1 edition).
+  CHECK(only(document(3, "4.1"), Category::ProfileExceeded).empty());
+}
+
+TEST_CASE("validate diagnoses invalid property and transform Appearance child types across encodings") {
+  for (const auto &doc : {
+      parse(R"(<X3D profile='Full' version='4.0'><Scene><Shape><Appearance>
+        <Box containerField='acousticProperties'/>
+        <Box containerField='lineProperties'/>
+        <Box containerField='pointProperties'/>
+        <Box containerField='material'/>
+        <Box containerField='textureTransform'/>
+      </Appearance><Box/></Shape></Scene></X3D>)"),
+      sdk::parseDocument("#X3D V4.0 utf8\nPROFILE Full\n"
+        "Shape { appearance Appearance { acousticProperties Box {} lineProperties Box {} "
+        "pointProperties Box {} material Box {} textureTransform Box {} } geometry Box {} }",
+        sdk::Encoding::ClassicVRML),
+      sdk::parseDocument(R"({"X3D":{"@profile":"Full","@version":"4.0","Scene":{"-children":[
+        {"Shape":{"-appearance":{"Appearance":{
+          "-acousticProperties":{"Box":{}},"-lineProperties":{"Box":{}},
+          "-pointProperties":{"Box":{}},"-material":{"Box":{}},
+          "-textureTransform":{"Box":{}}}},
+          "-geometry":{"Box":{}}}}
+      ]}}})", sdk::Encoding::JSON),
+  }) {
+    const auto issues = only(doc, Category::Value);
+    REQUIRE(issues.size() == 5);
+    for (const std::string_view message : {
+        "Appearance.acousticProperties requires AcousticProperties, got Box",
+        "Appearance.lineProperties requires LineProperties, got Box",
+        "Appearance.pointProperties requires PointProperties, got Box",
+        "Appearance.material requires X3DMaterialNode, got Box",
+        "Appearance.textureTransform requires X3DTextureTransformNode, got Box"}) {
+      CAPTURE(message);
+      CHECK(std::ranges::any_of(issues, [&](const auto &issue) {
+        return issue.severity == Severity::Error && issue.message == message;
+      }));
+    }
+  }
 }

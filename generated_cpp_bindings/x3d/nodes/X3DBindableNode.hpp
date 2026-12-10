@@ -101,7 +101,7 @@ public:
   void accept(NodeVisitor &visitor) const override;
 
 private:
-  SFTime _bindTime{};
+  SFTime _bindTime{-1.0};
 
   SFBool _isBound{};
 

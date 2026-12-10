@@ -7087,7 +7087,7 @@
   note: >-
     Table 12.4 requires Lighting level 4 for Shape levels 2 through 4.
     Table 17.6 defines Lighting levels 1 through 3, and Annex F states
-    Shape level 4 and Lighting level 3 for Full. The SDK audit records both
+    Shape level 4 and Lighting level 3 for Full. The host prerequisite check keeps both
     published tables and reports the undefined prerequisite. See the
     [Shape support table](https://www.web3d.org/documents/specifications/19775-1/V4.0/Part01/components/shape.html#t-supportLevels)
     and the
@@ -7825,7 +7825,7 @@
     Transform reject one child beyond 500 for the applicable profiles
     with that limit. CADInterchange's separate ceiling is 16,777,216
     children. The native tests verify 501 is accepted there and leave
-    the exact CADInterchange capacity open in the ledger.
+    the exact 16,777,216 boundary untested.
 
 
 - id: PROFILE-ANNEX-ARRAY-CAPACITIES

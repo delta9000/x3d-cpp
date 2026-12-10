@@ -559,8 +559,11 @@ SFImage toSFImage(duk_context *c, duk_idx_t idx, std::size_t &pixelBudget) {
 
 // pushValue: std::any -> JS, by X3DFieldType.
 
-void ecmascript::pushValue(duk_context *ctx, const std::any &v, X3DFieldType type) {
-  // Helper: cast-or-default for scalar SF types when the any is empty.
+void ecmascript::pushValue(duk_context *ctx, const std::any &value, X3DFieldType type) {
+  // An empty value reads as the type's §5.3 default (SFTime -1, identity
+  // matrices, ...); the per-case fallbacks cover the types it leaves empty.
+  const std::any defaulted = value.has_value() ? std::any{} : fieldTypeDefault(type);
+  const std::any &v = value.has_value() ? value : defaulted;
   auto has = v.has_value();
   switch (type) {
     // scalars
@@ -600,7 +603,7 @@ void ecmascript::pushValue(duk_context *ctx, const std::any &v, X3DFieldType typ
       pushSFColorRGBA(ctx, has ? std::any_cast<SFColorRGBA>(v) : SFColorRGBA{});
       return;
     case X3DFieldType::SFRotation:
-      pushSFRotation(ctx, has ? std::any_cast<SFRotation>(v) : SFRotation{});
+      pushSFRotation(ctx, has ? std::any_cast<SFRotation>(v) : SFRotation{0, 0, 1, 0});
       return;
     case X3DFieldType::SFNode:
       pushNode(ctx, has ? std::any_cast<SFNode>(v) : SFNode{}); return;

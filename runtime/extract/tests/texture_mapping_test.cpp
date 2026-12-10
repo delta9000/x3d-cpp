@@ -452,3 +452,35 @@ TEST_CASE("Normal-map inputs preserve mirrored UVs and follow shape, light and v
   CHECK(changed.updatedGeometry == std::vector<RenderItemId>{id});
   check(id, false, {4, 3, 7}, {1, 0, 0});
 }
+
+TEST_CASE("Normal-map texture data reaches the render feed as the PixelTexture RGB bytes verbatim") {
+  // §12.3.4/prose/6-8: the normal direction is computed from the texture's RGB
+  // sample, so the render feed must carry the PixelTexture's linear RGB bytes
+  // unchanged (§5.3.6/prose/2-3: three-component pixels are red, green, blue).
+  auto session = RuntimeSession::create(x3d::codec::parseDocument(R"(
+    <X3D profile="Full" version="4.0"><Scene>
+      <Shape><Appearance>
+        <PhysicalMaterial normalScale="2">
+          <PixelTexture containerField="normalTexture" image="2 1 3 0x80ffa0 0x40"/>
+        </PhysicalMaterial>
+      </Appearance><IndexedFaceSet coordIndex="0 1 2 -1">
+        <Coordinate point="0 0 0 1 0 0 0 1 0"/>
+        <TextureCoordinate point="0 0 1 0 0 1"/>
+      </IndexedFaceSet></Shape>
+    </Scene></X3D>
+  )"));
+  const auto initial = session->fullSnapshot();
+  REQUIRE(initial.added.size() == 1);
+  const auto &item = session->extractor().item(initial.added.front());
+  REQUIRE(item.material.textures.size() == 1);
+  const auto &ref = item.material.textures.front();
+  CHECK(ref.slot == TextureRef::Slot::Normal);
+  CHECK(ref.source == TextureRef::Source::Inline);
+  // The RGB payload is verbatim: width, height, component count and bytes.
+  CHECK(ref.inlinePixels.width == 2);
+  CHECK(ref.inlinePixels.height == 1);
+  CHECK(ref.inlinePixels.numComponents == 3);
+  CHECK(ref.inlinePixels.data == std::vector<unsigned char>{0x80, 0xff, 0xa0, 0x00, 0x00, 0x40});
+  // normalScale is a separate scalar and does not alter the texture data.
+  CHECK(item.material.normalScale == doctest::Approx(2.0f));
+}
